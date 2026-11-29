@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent } from "react";
+import { rowLink } from "../../../components/rowLink";
 import { errorText, formatDateTime } from "../../../api";
 import { FilterBar } from "../../../components/FilterBar";
 import { InfoTip } from "../../../components/InfoTip";
@@ -968,14 +969,7 @@ function HostRowView({ host, selected }: { host: ZbxHostRow; selected: boolean }
   const path = `${MONITORING_ZABBIX_HOSTS_PATH}/${host.hostid}`;
   const state = hostState(host);
   return (
-    <tr
-      className={selected ? "case-row is-selected" : "case-row"}
-      onClick={(event) => {
-        if (!(event.target as HTMLElement).closest("a")) {
-          navigate(path);
-        }
-      }}
-    >
+    <tr {...rowLink({ href: path, selected: selected, className: "case-row" })}>
       <td className="case-title-cell">
         <span className="case-meta small">
           {host.site ?? "ohne Standort"}

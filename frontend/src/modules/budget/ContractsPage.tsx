@@ -1,4 +1,5 @@
 import { InfoTip } from "../../components/InfoTip";
+import { rowLink } from "../../components/rowLink";
 import { useEffect, useRef, useState, type CSSProperties, type FormEvent } from "react";
 import { errorText } from "../../api";
 import { FilterBar } from "../../components/FilterBar";
@@ -934,14 +935,7 @@ function ContractRow({
   const badge = deadlineBadge(entry);
   const path = `${BUDGET_CONTRACTS_PATH}/${entry.id}`;
   return (
-    <tr
-      className={selected ? "case-row is-selected" : "case-row"}
-      onClick={(event) => {
-        if (!(event.target as HTMLElement).closest("a, button")) {
-          onOpen();
-        }
-      }}
-    >
+    <tr {...rowLink({ onOpen, selected: selected, className: "case-row" })}>
       <td className="case-title-cell">
         <span className="case-meta small">
           {entry.partner_name}

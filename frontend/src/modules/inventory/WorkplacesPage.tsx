@@ -1,4 +1,5 @@
 import { useEffect, useState, type FormEvent } from "react";
+import { rowLink } from "../../components/rowLink";
 import {
   ErrorSummary,
   Field,
@@ -590,7 +591,7 @@ export function WorkplacesPage({ roles }: { roles: readonly string[] }) {
               </thead>
               <tbody>
                 {list.map((entry) => (
-                  <tr key={entry.id}>
+                  <tr key={entry.id} {...rowLink({ href: workplacePath(entry.id) })}>
                     <th scope="row">
                       <Link to={workplacePath(entry.id)}>{workplaceName(entry)}</Link>
                     </th>

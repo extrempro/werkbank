@@ -1,4 +1,5 @@
 import { useEffect, useState, type FormEvent } from "react";
+import { rowLink } from "../../components/rowLink";
 import {
   ErrorSummary,
   Field,
@@ -275,7 +276,7 @@ export function PositionsPage({ roles }: { roles: readonly string[] }) {
               </thead>
               <tbody>
                 {list.map((entry) => (
-                  <tr key={entry.id}>
+                  <tr key={entry.id} {...rowLink({ href: positionPath(entry.id) })}>
                     <th scope="row">
                       <Link to={positionPath(entry.id)}>{entry.name}</Link>
                       <span className="small mono tenant-part">{entry.number}</span>

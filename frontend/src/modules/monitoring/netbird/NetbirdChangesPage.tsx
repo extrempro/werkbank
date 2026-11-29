@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { LinkRow } from "../../../components/rowLink";
 import { errorText, formatDateTime } from "../../../api";
 import { useConfirm } from "../../../components/ConfirmDialog";
 import { Feedback, type FeedbackMessage } from "../../../components/Feedback";
@@ -316,7 +317,7 @@ export function NetbirdChangesPage() {
                     {day.rows.map((row) => {
                       const isSelected = String(row.id) === selected;
                       return (
-                        <tr key={row.id} className={isSelected ? "is-selected" : undefined}>
+                        <LinkRow key={row.id} onOpen={() => choose(row.id)} selected={isSelected}>
                           <td data-label="Uhrzeit">{timeLabel(row.detected_at)}</td>
                           <th scope="row">
                             <button
@@ -347,7 +348,7 @@ export function NetbirdChangesPage() {
                               {STATUS_LABELS[row.status]}
                             </span>
                           </td>
-                        </tr>
+                        </LinkRow>
                       );
                     })}
                   </tbody>

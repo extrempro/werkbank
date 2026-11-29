@@ -65,7 +65,8 @@ test("FortiGate: Übersicht, Policies mit IP-Suche und Adressen & Dienste", asyn
   const table = page.getByRole("table", { name: "Policies" });
   const row = table.getByRole("row", { name: /LAN ins Internet/ });
   await expect(row).toContainText("10.20.30.15 in Quelle");
-  await row.getByRole("button", { name: /fw-edge/ }).click();
+  // Ganze Zeile klickbar: Klick in eine Zelle außerhalb des Titels öffnet das Detail
+  await row.locator("td").last().click();
   const detail = page.getByRole("complementary", { name: "Detail der Policy" });
   await expect(
     detail.getByRole("heading", { name: "LAN ins Internet" }),
@@ -75,7 +76,11 @@ test("FortiGate: Übersicht, Policies mit IP-Suche und Adressen & Dienste", asyn
 
   await page.goto("/monitoring/fortigate/objekte?art=address_groups");
   const groups = page.getByRole("table", { name: "Adressgruppen" });
-  await groups.getByRole("button", { name: "Grp-Server" }).click();
+  await groups
+    .getByRole("row", { name: /Grp-Server/ })
+    .locator("td")
+    .first()
+    .click();
   const objectDetail = page.getByRole("complementary", {
     name: "Detail des Objekts",
   });

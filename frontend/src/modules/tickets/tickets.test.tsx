@@ -628,9 +628,9 @@ describe("TicketTable", () => {
       />,
     );
     const rows = screen.getAllByRole("row").slice(1);
-    expect(rows[0]?.className).toBe("bereich-orange ticket-row-mine");
+    expect(rows[0]?.className).toBe("row-link bereich-orange ticket-row-mine");
     expect(within(rows[0]!).getByText("Du")).toBeTruthy();
-    expect(rows[1]?.className).toBe("bereich-orange");
+    expect(rows[1]?.className).toBe("row-link bereich-orange");
     expect(within(rows[1]!).queryByText("Du")).toBeNull();
     // Der Name des Bereichs steht immer neben der Farbe
     expect(within(rows[1]!).getByText("IT")).toBeTruthy();

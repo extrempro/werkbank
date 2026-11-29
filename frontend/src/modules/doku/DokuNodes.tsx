@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useId, useState, type FormEvent } from "react";
+import { rowLink } from "../../components/rowLink";
 import { FixedChoice, ListChoice } from "../../components/ListChoice";
 import { ComboField, type ComboItem } from "../../components/ComboField";
 import { Field, Segmented } from "../../components/Field";
@@ -511,7 +512,7 @@ function LiveTable({ data }: { data: LiveData }) {
         </thead>
         <tbody>
           {rows.map((row) => (
-            <tr key={`${row.href}-${row.number}`}>
+            <tr key={`${row.href}-${row.number}`} {...rowLink({ href: row.href })}>
               <td>
                 <Link to={row.href}>{row.number}</Link>
               </td>

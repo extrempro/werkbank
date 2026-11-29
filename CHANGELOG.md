@@ -4,6 +4,13 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.166.0] – 2026-11-29
+
+### Geändert
+
+- **Ganze Zeile klickbar.** Neue gemeinsame Funktion `components/rowLink.tsx` (`rowLink`, `LinkRow`): Klick in eine Zeile öffnet das Detail, eigene Bedienelemente der Zeile behalten ihre Aktion, kein Öffnen bei markiertem Text, Strg/Cmd- und Mittelklick öffnen Ziele in einem neuen Tab, Hover- und Auswahlstil einheitlich. Umgestellt: Tickets, FortiGate (Policies, Objekte, Befunde), NetBird (Peers, Änderungen), Bestand (Geräte, Stellen, Arbeitsplätze, Vorgänge), Budget (Importe, Partner, Verträge, Posten, Rechnungen), Projekte, Lizenzen, Zabbix-Hosts, Berechtigungen, Gerätezuordnung, Doku-Live-Baustein mit Tickets.
+- Regel „Klickbare Zeilen“ in `docs/design.md` und `CLAUDE.md`, Handbuch („Aufbau der Oberfläche“).
+
 ## [0.165.0] – 2026-11-29
 
 ### Neu

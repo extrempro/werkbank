@@ -1,4 +1,5 @@
 import { useEffect, useState, type FormEvent } from "react";
+import { rowLink } from "../../components/rowLink";
 import { errorText } from "../../api";
 import { Link } from "../../components/Link";
 import { BUDGET_PARTNERS_PATH } from "../../navigation";
@@ -254,7 +255,10 @@ export function PartnersPage({ roles }: { roles: readonly string[] }) {
             </thead>
             <tbody>
               {partners.map((partner) => (
-                <tr key={partner.id}>
+                <tr
+                  key={partner.id}
+                  {...rowLink({ href: `${BUDGET_PARTNERS_PATH}/${partner.id}` })}
+                >
                   <th scope="row">
                     <Link to={`${BUDGET_PARTNERS_PATH}/${partner.id}`}>{partner.name}</Link>
                   </th>

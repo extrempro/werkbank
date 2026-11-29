@@ -115,6 +115,7 @@ export const AREAS: readonly Area[] = [
                   "Auf dem Handy steht unten eine Leiste mit Start, Suche, Aufgaben und Menü. „Menü“ zeigt erst die Seiten des aktuellen Bereichs; über „Alle Bereiche“ kommst du in jeden anderen.",
                   "Bei Aktionen mit Folgen, etwa Löschen, Buchen, Abschließen, Freigeben oder andere Geräte abmelden, fragt die Werkbank in einem eigenen Fenster nach, am Handy als Blatt von unten. Dort steht, was genau passiert. Lässt sich etwas nicht rückgängig machen, ist der Knopf rot und es steht ein Hinweis dabei. „Abbrechen“, Esc, ein Klick daneben oder am Handy Wischen nach unten brechen ab.",
                   "Meldungen nach einer Aktion, zum Beispiel „gespeichert“ oder ein Fehler, erscheinen unten in der Mitte des Bildschirms, am Handy über der Leiste unten. So siehst du sie auch auf langen Seiten. Erfolgsmeldungen verschwinden nach ein paar Sekunden von selbst, solange die Maus nicht darauf steht; Fehler bleiben stehen, bis du sie mit „×“ schließt.",
+                  "In Tabellen öffnet ein Klick irgendwo in die Zeile die Einzelheiten, nicht nur der Klick auf den Titel. Knöpfe und Links in der Zeile behalten ihre eigene Aktion. Mit Strg (am Mac Cmd) oder der mittleren Maustaste öffnest du eine Zeile in einem neuen Tab, wenn sie zu einer eigenen Seite führt. Markierst du Text in einer Zeile, zum Beispiel eine IP-Adresse, öffnet sich nichts.",
                   "Über Listen stehen Suche und Filter. Am Computer und Tablet wählst du den Status mit den Knöpfen darunter, „Filter aufheben“ setzt alles zurück. Auf dem Handy wählst du den Status aus einer Liste; die übrigen Filter öffnest du mit „Weitere Filter“, die Zahl daran zeigt, wie viele gesetzt sind. Auf dem Handy steht jeder Eintrag als eigene Karte untereinander.",
                 ],
               },
@@ -1266,7 +1267,7 @@ export const AREAS: readonly Area[] = [
             blocks: [
               {
                 kind: "text",
-                text: "Die Liste zeigt die Policies aller Geräte in der Reihenfolge, in der die FortiGate sie prüft: Je Gerät greift die erste passende Policy, die späteren nicht mehr. Offene Angaben wie „all“, „ALL“ oder „any“ sind farbig markiert. Ein Klick auf eine Zeile zeigt rechts alle Angaben, am Handy darunter.",
+                text: "Die Liste zeigt die Policies aller Geräte in der Reihenfolge, in der die FortiGate sie prüft: Je Gerät greift die erste passende Policy, die späteren nicht mehr. Offene Angaben wie „all“, „ALL“ oder „any“ sind farbig markiert. Ein Klick irgendwo in eine Zeile zeigt rechts alle Angaben, am Handy darunter.",
               },
               {
                 kind: "list",

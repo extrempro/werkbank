@@ -1,4 +1,5 @@
 import { ConfirmButton, useConfirm } from "../../components/ConfirmDialog";
+import { rowLink } from "../../components/rowLink";
 import { InfoTip } from "../../components/InfoTip";
 import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { FilterBar } from "../../components/FilterBar";
@@ -1097,7 +1098,7 @@ export function DeviceAssociationPage() {
               </thead>
               <tbody>
                 {entries.map((device) => (
-                  <tr key={device.id}>
+                  <tr key={device.id} {...rowLink({ onOpen: () => setSelected(device) })}>
                     <td>
                       <button
                         type="button"

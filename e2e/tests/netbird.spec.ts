@@ -62,11 +62,15 @@ test("NetBird: Übersicht mit Hinweisen und Peers mit Detail", async ({
     0,
   );
   await page.getByRole("searchbox", { name: "Suchen" }).fill("Max");
+  const peer = page
+    .getByRole("table", { name: "Peers" })
+    .getByRole("row", { name: /nb-peer-19/ });
+  await expect(peer).toContainText("Anmeldung abgelaufen");
+  // Ganze Zeile klickbar: Klick auf die Person öffnet das Detail
+  await peer.locator("td").first().click();
   await expect(
-    page
-      .getByRole("table", { name: "Peers" })
-      .getByRole("row", { name: /nb-peer-19/ }),
-  ).toContainText("Anmeldung abgelaufen");
+    detail.getByRole("heading", { name: "nb-peer-19" }),
+  ).toBeVisible();
   await expectNoA11yViolations(page);
 });
 

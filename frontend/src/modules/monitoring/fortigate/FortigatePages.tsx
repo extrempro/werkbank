@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { LinkRow, rowLink } from "../../../components/rowLink";
 import { errorText, formatDateTime } from "../../../api";
 import { Feedback, type FeedbackMessage } from "../../../components/Feedback";
 import { FilterBar } from "../../../components/FilterBar";
@@ -519,12 +520,11 @@ export function FortigatePoliciesPage({ roles }: { roles: readonly string[] }) {
                     const key = selectionKey(row);
                     const isSelected = key === selected;
                     return (
-                      <tr
+                      <LinkRow
                         key={key}
-                        className={[
-                          isSelected ? "is-selected" : "",
-                          row.status ? "" : "fg-disabled",
-                        ].join(" ")}
+                        onOpen={() => choose(row)}
+                        selected={isSelected}
+                        className={row.status ? "" : "fg-disabled"}
                       >
                         <th scope="row">
                           <button
@@ -588,7 +588,7 @@ export function FortigatePoliciesPage({ roles }: { roles: readonly string[] }) {
                           {hits(row.hits)}
                         </td>
                         <td data-label="Zuletzt genutzt">{lastUsed(row.last_used)}</td>
-                      </tr>
+                      </LinkRow>
                     );
                   })}
                 </tbody>
@@ -964,7 +964,7 @@ function ObjectRow({
 }) {
   const fabric = row.devices.filter((entry) => entry.fabric).length;
   return (
-    <tr className={selected ? "is-selected" : undefined}>
+    <tr {...rowLink({ onOpen: onPick, selected })}>
       <th scope="row">
         <button
           type="button"

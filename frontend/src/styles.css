@@ -8541,8 +8541,28 @@ td > .budget-row-actions {
   vertical-align: middle;
 }
 
+/* Klickbare Zeilen (components/rowLink.ts, design.md „Klickbare Zeilen“) */
+.row-link,
 .case-row {
   cursor: pointer;
+}
+
+.row-link:hover > td,
+.row-link:hover > th {
+  background: var(--farbe-hover);
+}
+
+.row-link.is-selected > td,
+.row-link.is-selected > th {
+  background: var(--farbe-auswahl);
+}
+
+.row-link:hover > th a[href],
+.row-link:hover > th .button-link,
+.row-link:hover > td:first-child a[href],
+.row-link:hover .case-title-cell a[href],
+.row-link:hover .case-title-cell .button-link {
+  text-decoration: underline;
 }
 
 .case-row:hover td {
