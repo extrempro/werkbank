@@ -24,6 +24,23 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.164.0",
+    date: "2026-11-29",
+    summary:
+      "Neue Startseite und „Was ist passiert?“: auf einen Blick, was seit deinem letzten Besuch neu ist.",
+    sections: [
+      {
+        area: "Startseite",
+        entries: [
+          "„Braucht dich“ zeigt, was gerade für dich zu tun ist. Neu dabei: Änderungen in NetBird, die du bestätigen sollst, dir zugewiesene Tickets und offene Kommentare in der Doku, an denen du beteiligt bist.",
+          "„Seit deinem letzten Besuch“ zeigt je Bereich, wie viel Neues es gibt und wie viel davon dich braucht oder wichtig ist. Es ersetzt „Letzte Aktivitäten“.",
+          "Die neue Seite „Was ist passiert?“ sortiert alles nach „Braucht dich“, „Wichtig“ und „Zur Info“ und fasst gleiche Meldungen zusammen. Du wählst den Zeitraum und den Bereich; mit „Alles gesehen“ fängst du neu an.",
+          "Du siehst nur, was du auch öffnen darfst.",
+        ],
+      },
+    ],
+  },
+  {
     version: "0.163.1",
     date: "2026-11-29",
     summary: "Sicherheit: FortiGate-Gegenprüfung zeigt keine technischen Fehlerdetails mehr.",

@@ -390,7 +390,7 @@ def make_notify_job(
 router = APIRouter(prefix="/api/notifications")
 
 
-def _allowed_kinds(user: CurrentUser) -> list[str]:
+def allowed_kinds(user: CurrentUser) -> list[str]:
     return [kind for kind, info in KINDS.items() if user.has_any_role(*info.roles)]
 
 
@@ -452,7 +452,7 @@ def list_notifications(
     user: CurrentUserDep, db: DbDep, limit: int = Query(20, ge=1, le=LIST_MAX)
 ) -> NotificationsOut:
     """Die neuesten Benachrichtigungen der angemeldeten Person und die Zahl der ungelesenen."""
-    kinds = _allowed_kinds(user)
+    kinds = allowed_kinds(user)
     mine = (Notification.user_id == user.user_id, Notification.kind.in_(kinds))
     rows = db.scalars(
         select(Notification)
@@ -483,7 +483,7 @@ def _unread(db: Session, user: CurrentUser) -> UnreadOut:
         .select_from(Notification)
         .where(
             Notification.user_id == user.user_id,
-            Notification.kind.in_(_allowed_kinds(user)),
+            Notification.kind.in_(allowed_kinds(user)),
             Notification.read_at.is_(None),
         )
     )
@@ -560,7 +560,7 @@ def get_settings(user: CurrentUserDep, db: DbDep) -> SettingsOut:
                 teams=kind in teams,
                 push=kind in push,
             )
-            for kind in _allowed_kinds(user)
+            for kind in allowed_kinds(user)
         ],
         channels=_channels(db, user),
     )
@@ -588,7 +588,7 @@ def put_settings(body: SettingsIn, user: CurrentUserDep, db: DbDep) -> SettingsO
     named = [*body.disabled, *(body.mail or []), *(body.teams or []), *(body.push or [])]
     if any(kind not in KINDS for kind in named):
         raise HTTPException(status_code=422, detail="Unbekannte Art einer Benachrichtigung")
-    allowed = set(_allowed_kinds(user))
+    allowed = set(allowed_kinds(user))
     wanted = {kind for kind in body.disabled if kind in allowed}
     current = set(
         db.scalars(select(NotificationMute.kind).where(NotificationMute.user_id == user.user_id))

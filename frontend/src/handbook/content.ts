@@ -126,11 +126,11 @@ export const AREAS: readonly Area[] = [
           },
           {
             id: "aufgaben",
-            title: "Startseite und „Meine Aufgaben“",
+            title: "Startseite und „Braucht dich“",
             blocks: [
               {
                 kind: "text",
-                text: "Die Startseite sammelt, was gerade für dich zu tun ist, aus allen Bereichen: zum Beispiel Änderungen bewerten, Vorgänge in deinem Schritt, Rechnungen buchen oder ablaufende Zertifikate. Jede Aufgabe führt mit einem Klick auf die passende Seite.",
+                text: "Unter „Braucht dich“ sammelt die Startseite, was gerade für dich zu tun ist, aus allen Bereichen: zum Beispiel Änderungen bewerten oder bestätigen, dir zugewiesene Tickets, offene Kommentare in der Doku, Rechnungen buchen oder ablaufende Zertifikate. Jede Aufgabe führt mit einem Klick auf die passende Seite.",
               },
               {
                 kind: "text",
@@ -138,10 +138,42 @@ export const AREAS: readonly Area[] = [
               },
               {
                 kind: "text",
-                text: "„Letzte Aktivitäten“ zeigt die acht neuesten Meldungen der Glocke, gelesen oder nicht, zum Beispiel neue Änderungen, Vorgänge oder Störungen. Ein Klick öffnet die passende Seite und markiert die Meldung als gelesen. Welche Arten du bekommst, stellst du im Konto unter Benachrichtigungen ein.",
+                text: "„Seit deinem letzten Besuch“ zeigt je Bereich, wie viel Neues es gibt und wie viel davon dich braucht oder wichtig ist. Ein Klick auf einen Bereich oder auf „Was ist passiert?“ oben öffnet die Einzelheiten.",
               },
             ],
             links: [{ to: "/", label: "Zur Startseite" }],
+          },
+          {
+            id: "was-ist-passiert",
+            title: "Was ist passiert?",
+            blocks: [
+              {
+                kind: "text",
+                text: "Die Seite „Was ist passiert?“ fasst zusammen, was sich in deinen Bereichen getan hat, während du weg warst. Grundlage sind deine Benachrichtigungen und Seiten in der Doku, die andere geändert haben.",
+              },
+              {
+                kind: "list",
+                items: [
+                  "„Braucht dich“: Dinge, bei denen du etwas tun sollst, zum Beispiel eine Rechnung prüfen, ein zugewiesenes Ticket, eine Erwähnung oder eine Änderung in NetBird, die du bestätigen sollst.",
+                  "„Wichtig“: Dinge, die du kennen solltest, zum Beispiel Störungen, kritische Änderungen, Fristen oder fehlgeschlagene Abrufe.",
+                  "„Zur Info“: alles andere, zum Beispiel geänderte Doku-Seiten.",
+                  "Mehrere Meldungen derselben Art stehen gebündelt in einer Zeile. Mit einem Klick klappst du sie auf.",
+                ],
+              },
+              {
+                kind: "text",
+                text: "Du siehst nur, was du auch öffnen darfst; was dir verborgen ist, zählt auch nicht mit. Was du selbst geändert hast, steht nicht dabei. Arten, die du unter Konto › Benachrichtigungen abgeschaltet hast, fehlen auch hier.",
+              },
+              {
+                kind: "list",
+                items: [
+                  "Zeitraum: „Seit letztem Besuch“, 24 Stunden, 7 Tage oder 30 Tage. Deine Wahl gilt für dein Konto, also auf jedem Gerät.",
+                  "Bereich: zeigt nur einen Bereich, zum Beispiel nur Tickets.",
+                  "Ein neuer Besuch beginnt, wenn du die Startseite nach mehr als zwei Stunden wieder öffnest. „Alles gesehen“ setzt den Stand sofort auf jetzt.",
+                ],
+              },
+            ],
+            links: [{ to: "/was-ist-passiert", label: "Zu „Was ist passiert?“" }],
           },
           {
             id: "anheften",

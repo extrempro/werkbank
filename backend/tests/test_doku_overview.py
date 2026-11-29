@@ -101,3 +101,33 @@ def test_overview_for_me_recent_and_rights(db: Session, space: int) -> None:  # 
     empty = otto.get(f"{BASE}/overview").json()
     assert empty["recent"] == [] and empty["spaces"] == []
     assert client_for("Nora Niemand", ["Werkbank.Admin"]).get(f"{BASE}/overview").status_code == 403
+
+
+def test_doku_tasks_and_catchup_changes(db: Session, space: int) -> None:  # noqa: F811
+    ina = client_for("Ina Beispiel")
+    lea = client_for("Lea Leser")
+    otto = client_for("Otto Ohne")
+    drucker = new_page(ina, space, "Drucker")
+    lea.post(
+        f"{BASE}/pages/{drucker['id']}/threads",
+        json={"anchor": ANCHOR, "quote": "Toner", "text": "Wer bestellt?", "mentions": []},
+    )
+    # Lea: offener Kommentar mit Beteiligung als Aufgabe auf der Startseite
+    tasks_lea = [t for t in lea.get("/api/tasks").json()["tasks"] if t["module"] == "Dokumentation"]
+    assert tasks_lea == [
+        {
+            "module": "Dokumentation",
+            "title": "Offene Kommentare, an denen du beteiligt bist",
+            "subtitle": "auf einer Seite",
+            "link": "/doku",
+            "count": 1,
+        }
+    ]
+    # Was ist passiert: Lea sieht Inas Seite, Ina ihre eigene Änderung nicht, Otto gar nichts
+    changed = lea.get("/api/catchup", params={"period": "24h"}).json()
+    info = next(level for level in changed["levels"] if level["level"] == "info")
+    assert info["entries"][0]["kind"] == "doku.geaendert"
+    assert info["entries"][0]["items"][0]["title"] == "Drucker"
+    assert info["entries"][0]["items"][0]["link"] == f"/doku/seite/{drucker['id']}"
+    assert ina.get("/api/catchup", params={"period": "24h"}).json()["total"] == 0
+    assert otto.get("/api/catchup", params={"period": "24h"}).json()["total"] == 0

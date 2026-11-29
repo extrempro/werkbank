@@ -216,6 +216,16 @@ Module werden über die Verwaltung aktiviert oder deaktiviert.
 - Zähler in der Kopfzeile und in der Navigation.
 - Stand: Die Aufgaben werden bei jeder Abfrage aus dem Stand der Module ermittelt (`/api/tasks`) und nicht gespeichert; der Zähler steht in der Navigation beim Eintrag „Start“. M365-Konfiguration meldet offene Änderungen und Abweichungen vom Soll-Wert (`Config.Reviewer`) sowie einen fehlgeschlagenen Abruf (`Werkbank.Admin`). Der Zähler steht auch in der Kopfzeile. Die Zähler laden die Aufgaben bei jedem Seitenwechsel, nach jeder Änderung, wenn das Fenster wieder in den Vordergrund kommt, und alle fünf Minuten neu. Evergreen meldet Bearbeitern je Software die Zahl neuer Einträge. Eine Tabelle `tasks` für einzeln zugewiesene Aufgaben ist bisher nicht nötig und nicht umgesetzt.
 
+- Aufgaben aus NetBird (offene Änderungen an Gruppen und Policies, nur `NetBird.Approver`), Tickets (dir zugewiesene offene Tickets aus Bereichen, die die Person lesen darf) und Dokumentation (offene Kommentare mit Beteiligung auf lesbaren Seiten) (0.164.0). Auf der Startseite heißt die Liste „Braucht dich“.
+
+### 6.2a Startseite und „Was ist passiert?“
+
+- Kopf der Startseite: Begrüßung, Datum, Zahl der offenen Aufgaben und der Neuigkeiten seit dem letzten Besuch, Knopf „Was ist passiert?“. Darunter „Braucht dich“ (Aufgaben aus 6.2), „Seit deinem letzten Besuch“ je Bereich (gesamt, davon „braucht dich“ und „wichtig“), „Angeheftet“, „Zuletzt besucht“ und die Modul-Kacheln. „Letzte Aktivitäten“ entfällt (ersetzt durch „Seit deinem letzten Besuch“).
+- Seite `/was-ist-passiert`: Einträge im Zeitraum (seit letztem Besuch, 24 Stunden, 7 Tage, 30 Tage), Filter nach Bereich, drei Stufen „Braucht dich“, „Wichtig“, „Zur Info“; mehrere Einträge derselben Art gebündelt (höchstens zehn aufklappbar, der Rest unter „Benachrichtigungen“); „Alles gesehen“ setzt den Stand auf jetzt.
+- Quellen: Benachrichtigungen der Person (6.7; beim Lesen wie in der Glocke nach den Rollen der laufenden Sitzung gefiltert, abgeschaltete Arten fehlen) und Doku-Seiten, die andere geändert haben und die die Person lesen darf. Was die Person nicht sehen darf, erscheint weder als Eintrag noch als Zahl. Eigene Änderungen erzeugen keine Benachrichtigung, eigene Doku-Änderungen werden ausgelassen.
+- Relevanz je Art fest im Code (`core/catchup.py`): z. B. Rechnung prüfen, Ticket zugewiesen, Erwähnung, NetBird-Änderung bestätigen → „Braucht dich“; Störungen, kritische Änderungen, Fristen, fehlgeschlagene Abrufe → „Wichtig“; alles andere „Zur Info“.
+- Letzter Besuch serverseitig je Person (`users.catchup_visit_at`, `catchup_since`): Ein neuer Besuch beginnt, wenn die Startseite nach mehr als zwei Stunden wieder geöffnet wird; dann gilt der Beginn des vorigen Besuchs. Ohne Besuch sieben Tage, höchstens 30 Tage zurück. Der gewählte Zeitraum gilt je Person (`users.catchup_period`). API: `GET /api/catchup`, `GET /api/catchup/summary`, `PUT /api/catchup/period`, `POST /api/catchup/seen`.
+
 ### 6.3 Workflow-Engine
 
 Entfernt in 0.124.2 (entschieden, Migration 0085): Die Engine für Abläufe in YAML (Schritte, Rollen, Aktionen, unveränderliches Protokoll) wurde seit dem Umbau von Evergreen in 0.76 von keinem Bereich mehr genutzt. Code, Tabellen (`workflow_instances`, `workflow_events`, Migration 0085) und die Abhängigkeit `pyyaml` sind entfernt. Braucht ein Bereich wieder einen festen Ablauf, wird er dort umgesetzt oder die Engine neu aufgebaut.
@@ -1038,7 +1048,8 @@ Evergreen:
 | Screen | Rollen | Inhalt |
 |---|---|---|
 | Login | alle | App-Name, „Mit Microsoft anmelden“, Datenschutzhinweis |
-| Start / Meine Aufgaben | alle | Aufgaben aus allen Modulen, Modul-Kacheln, letzte Aktivitäten (die neuesten acht Meldungen der Glocke, gelesen oder nicht, damit nach Rolle und eigener Einstellung gefiltert; Verweis auf alle Benachrichtigungen) |
+| Start / Braucht dich | alle | Aufgaben aus allen Modulen („Braucht dich“), „Seit deinem letzten Besuch“ je Bereich, Angeheftet, Zuletzt besucht, Modul-Kacheln (6.2a) |
+| Was ist passiert? | alle | Neuigkeiten im Zeitraum nach Relevanz, gebündelt, nur mit Recht (6.2a) |
 | M365 › Übersicht | Config.* | Kennzahlen, Änderungen pro Tag, letzte Änderungen, Collector-Hinweise |
 | M365 › Änderungen | Config.* | Liste mit Filtern (Status, Dienst und Bereich), gegliedert nach Dienst › Bereich (Bereich mit der neuesten Änderung zuerst, „Alle auswählen“ je Bereich), Detailbereich mit Vorher/Nachher, Audit-Eintrag, Beschreibung, Bewertung mit Kommentarregeln |
 | M365 › Einstellungen | Config.* | Baum Dienst › Bereich › Objekt › Eigenschaft (aufklappbar, Zähler für offene Änderungen und Abweichungen je Knoten, Eigenschaften erst beim Aufklappen eines Objekts geladen; `GET /api/m365-config/settings/tree`, `GET …/settings?area=&object_id=`), Detail: Wert, gültig seit, Kritikalität, Empfehlung, Soll-Wert/BR-Beschluss, Beschreibung, Begründung, Microsoft-Schema, Verlauf |
