@@ -24,6 +24,27 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.163.0",
+    date: "2026-11-29",
+    summary: "Neue Übersicht in der Dokumentation und ein verstellbares Seitenmenü.",
+    sections: [
+      {
+        area: "Dokumentation",
+        entries: [
+          "Die Übersicht zeigt oben eine Suche über alle Arbeitsbereiche, unter „Für dich“ Erwähnungen, offene Kommentare und offene Aufgaben auf deinen Seiten und unter „Zuletzt geändert“ die jüngsten Änderungen.",
+          "Die Arbeitsbereiche stehen als Kacheln mit Zahl der Seiten, letzter Änderung und deiner Rolle da.",
+          "Über dem Seitenbaum klappst du mit zwei Knöpfen alles auf oder alles zu. Der Weg zur offenen Seite bleibt sichtbar.",
+        ],
+      },
+      {
+        area: "Bedienung",
+        entries: [
+          "Das Seitenmenü links lässt sich breiter oder schmaler ziehen: am kleinen Anfasser mit Punkten am rechten Rand. Ein Doppelklick setzt die Breite zurück.",
+        ],
+      },
+    ],
+  },
+  {
     version: "0.162.0",
     date: "2026-11-28",
     summary: "NetBird erkennt jetzt Änderungen an Gruppen und Policies.",

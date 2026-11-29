@@ -18892,3 +18892,285 @@ textarea.field-control {
   gap: 8px;
   margin-block: 12px;
 }
+
+/* Seitenmenü verstellbar: Breite aus dem Griff, sonst die Vorgabe */
+.app-nav .side-menu {
+  flex-basis: var(--side-menu-breite, calc(256px * var(--nav-scale)));
+  width: var(--side-menu-breite, calc(256px * var(--nav-scale)));
+}
+
+.side-resizer {
+  position: relative;
+  flex: 0 0 0;
+  width: 0;
+  z-index: 3;
+}
+
+.side-resizer-grip {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: -7px;
+  width: 14px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: col-resize;
+  touch-action: none;
+}
+
+.side-resizer-line {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 6px;
+  width: 2px;
+  background: transparent;
+}
+
+.side-resizer-knob {
+  position: absolute;
+  top: 50%;
+  left: 0;
+  width: 14px;
+  height: 40px;
+  box-sizing: border-box;
+  transform: translateY(-50%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--farbe-rand-kontrast);
+  border-radius: 7px;
+  background: var(--farbe-flaeche);
+  color: var(--farbe-text-leise);
+  box-shadow: 0 1px 2px rgb(20 33 61 / 12%);
+}
+
+.side-resizer-grip:hover .side-resizer-line,
+.side-resizer-grip:focus-visible .side-resizer-line,
+.side-resizer.is-dragging .side-resizer-line {
+  background: var(--farbe-primaer);
+}
+
+.side-resizer-grip:hover .side-resizer-knob,
+.side-resizer-grip:focus-visible .side-resizer-knob,
+.side-resizer.is-dragging .side-resizer-knob {
+  border-color: var(--farbe-primaer);
+  background: var(--farbe-primaer);
+  color: var(--farbe-auf-primaer);
+}
+
+.side-resizer-grip:focus-visible {
+  outline: 2px solid var(--farbe-primaer);
+  outline-offset: 0;
+}
+
+.side-resizer-value {
+  position: absolute;
+  top: 12px;
+  left: 14px;
+  padding: 4px 8px;
+  border-radius: 6px;
+  background: var(--farbe-kopf);
+  color: var(--farbe-auf-kopf);
+  font-size: 0.75rem;
+  white-space: nowrap;
+}
+
+body.is-resizing,
+body.is-resizing * {
+  cursor: col-resize !important;
+  user-select: none;
+}
+
+@media (forced-colors: active) {
+  .side-resizer-knob {
+    border-color: CanvasText;
+  }
+}
+
+/* Doku: alles auf- und zuklappen über dem Seitenbaum */
+.doku-tree-tools {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 8px 4px 12px;
+}
+
+.doku-tree-tools .side-subhead {
+  flex: 1;
+  margin: 0;
+}
+
+.doku-tree-tools .row-button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+/* Doku: Übersicht */
+.doku-home {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.doku-home-head {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 20px 24px;
+}
+
+.doku-home-title-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.doku-home-title-row h1 {
+  margin: 0;
+}
+
+.doku-home-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr));
+  gap: 20px;
+}
+
+.doku-home-card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 18px 20px;
+}
+
+.doku-home-card-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.doku-home-card-head h2 {
+  flex: 1;
+  margin: 0;
+  font-size: 1.125rem;
+}
+
+.doku-home-badge {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--farbe-warn-flaeche);
+  color: var(--farbe-zaehler);
+  font-size: 0.75rem;
+  font-weight: 700;
+}
+
+.doku-home-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.doku-home-list li {
+  display: flex;
+  gap: 12px;
+  padding: 10px 2px;
+  border-bottom: 1px solid var(--farbe-trenner);
+}
+
+.doku-home-list li:last-child {
+  border-bottom: 0;
+}
+
+.doku-home-list p {
+  margin: 2px 0 0;
+}
+
+.doku-home-recent li {
+  justify-content: space-between;
+}
+
+.doku-home-when {
+  text-align: right;
+  white-space: nowrap;
+}
+
+.doku-home-dot {
+  flex: 0 0 32px;
+  height: 32px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--farbe-neutral-flaeche);
+  color: var(--farbe-text-mittel);
+  font-weight: 700;
+}
+
+.doku-home-dot-accent {
+  background: var(--farbe-auswahl);
+  color: var(--farbe-auswahl-text);
+}
+
+.doku-home-spaces {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.doku-home-space-grid {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 240px), 1fr));
+  gap: 16px;
+}
+
+.doku-home-space {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 16px 18px;
+  border: 1px solid var(--farbe-rand);
+  border-radius: 12px;
+  background: var(--farbe-flaeche);
+}
+
+.doku-home-space h3 {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0;
+  font-size: 1rem;
+}
+
+.doku-home-space p {
+  margin: 0;
+}
+
+.doku-home-space-icon {
+  flex: 0 0 36px;
+  height: 36px;
+  border-radius: 10px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--farbe-auswahl);
+  color: var(--farbe-auswahl-text);
+  font-weight: 700;
+}
+
+.doku-home-space-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+}
+
+.doku-home-space-tags {
+  display: flex;
+  gap: 6px;
+}

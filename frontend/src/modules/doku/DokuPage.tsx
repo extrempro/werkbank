@@ -14,14 +14,12 @@ import { DokuEditor } from "./DokuEditor";
 import { DokuComments } from "./DokuComments";
 import { clearRefCache } from "./DokuNodes";
 import { refreshCommentMarks, type CommentMarksOptions, type MarkedThread } from "./commentMarks";
-import { DokuMenuContent, useDokuTree } from "./DokuMenu";
-import { NewPageDialog } from "./NewPageDialog";
+import { DokuMenuContent } from "./DokuMenu";
 import { MovePageDialog } from "./MovePageDialog";
 import { RightsDialog } from "./RightsDialog";
 import { VersionsPanel } from "./VersionsPanel";
 import { useLiveDoc, type LiveStatus } from "./useLiveDoc";
 import {
-  buildTree,
   deletePage,
   DOKU_PATH,
   fetchPage,
@@ -110,7 +108,7 @@ function initials(name: string): string {
 }
 
 /** Am Handy: Knopf „Seiten“, der das Doku-Menü als Blatt öffnet. */
-function PhonePages({ pageId }: { pageId: string | null }) {
+export function PhonePages({ pageId }: { pageId: string | null }) {
   const phone = useMediaQuery(PHONE_QUERY);
   const [open, setOpen] = useState(false);
   const sheet = useRef<HTMLDivElement>(null);
@@ -166,83 +164,6 @@ function PhonePages({ pageId }: { pageId: string | null }) {
         </div>
       )}
     </>
-  );
-}
-
-/** Startseite der Dokumentation: Arbeitsbereiche mit ihren obersten Seiten. */
-export function DokuStartPage() {
-  const { spaces, failed } = useDokuTree();
-  const [creating, setCreating] = useState(false);
-  const canCreate = (spaces ?? []).some(
-    (space) => !space.archived && (space.role === "edit" || space.role === "manage"),
-  );
-  return (
-    <div className="page page-wide">
-      <header className="page-head">
-        <p className="module-label">Dokumentation</p>
-        <h1>Übersicht</h1>
-        <p className="page-sub">
-          Seiten deiner Arbeitsbereiche. Jede Änderung wird automatisch gespeichert.
-        </p>
-      </header>
-      <PhonePages pageId={null} />
-      {failed && (
-        <p className="hint-box hint-bad" role="alert">
-          {failed}
-        </p>
-      )}
-      {!spaces && !failed && <p role="status">Wird geladen …</p>}
-      {spaces?.length === 0 && (
-        <p className="hint-box">
-          Du bist noch in keinem Arbeitsbereich. Die Doku-Verwaltung ordnet dich einem zu.
-        </p>
-      )}
-      {canCreate && (
-        <button type="button" className="button button-primary" onClick={() => setCreating(true)}>
-          <Icon name="plus" />
-          Neue Seite
-        </button>
-      )}
-      <div className="doku-spaces">
-        {spaces?.map((space) => {
-          const top = buildTree(space.pages);
-          return (
-            <section
-              key={space.id}
-              className="panel doku-space-card"
-              aria-labelledby={`bereich-${space.id}`}
-            >
-              <h2 id={`bereich-${space.id}`}>
-                {space.icon && <span aria-hidden="true">{space.icon} </span>}
-                {space.name}
-                {space.archived && <span className="doku-badge">Archiv</span>}
-              </h2>
-              {space.description && <p className="small">{space.description}</p>}
-              {top.length === 0 ? (
-                <p className="small">Noch keine Seiten.</p>
-              ) : (
-                <ul className="doku-space-pages">
-                  {top.slice(0, 12).map((page) => (
-                    <li key={page.id}>
-                      <Link to={pagePath(page.id)}>
-                        {page.icon && <span aria-hidden="true">{page.icon} </span>}
-                        {page.title}
-                      </Link>
-                      {page.children.length > 0 && (
-                        <span className="small"> · {page.children.length} Unterseiten</span>
-                      )}
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </section>
-          );
-        })}
-      </div>
-      {creating && spaces && (
-        <NewPageDialog spaces={spaces} parentId={null} onClose={() => setCreating(false)} />
-      )}
-    </div>
   );
 }
 

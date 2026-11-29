@@ -8,6 +8,7 @@ import {
   useState,
   type MouseEvent,
   type ReactNode,
+  type CSSProperties,
 } from "react";
 import { fetchTasks, TASKS_CHANGED, type Me, type Task } from "../api";
 import {
@@ -155,6 +156,7 @@ import { areasFor as areasForHandbook, findTopic, parseHandbookPath } from "../h
 import { HandbookMenu } from "./nav/HandbookMenu";
 import { DokuAdminPage } from "../modules/doku/DokuAdminPage";
 import { DokuMenu } from "../modules/doku/DokuMenu";
+import { SideResizer, useSideWidth } from "./SideResizer";
 import {
   parseAdminPath as parseDokuAdminPath,
   parsePagePath as parseDokuPagePath,
@@ -250,7 +252,9 @@ const DokuPageView = lazy(() =>
   import("../modules/doku/DokuPage").then((module) => ({ default: module.DokuPageView })),
 );
 const DokuStartPage = lazy(() =>
-  import("../modules/doku/DokuPage").then((module) => ({ default: module.DokuStartPage })),
+  import("../modules/doku/DokuOverviewPage").then((module) => ({
+    default: module.DokuStartPage,
+  })),
 );
 
 export function listViewPage(path: string): string | null {
@@ -375,6 +379,7 @@ export function Layout({ me }: LayoutProps) {
     event.preventDefault();
     go(target);
   };
+  const [sideWidth, setSideWidth] = useSideWidth();
   const setMenu = (next: boolean, target: string = path) => {
     setCollapsed(next);
     saveCollapsed(next);
@@ -831,7 +836,14 @@ export function Layout({ me }: LayoutProps) {
           </div>
         </header>
         <div className="app-body">
-          <div className="app-nav">
+          <div
+            className="app-nav"
+            style={
+              sideWidth === null
+                ? undefined
+                : ({ "--side-menu-breite": `${sideWidth}px` } as CSSProperties)
+            }
+          >
             <AreaBar
               areas={areas}
               currentId={handbookRoute ? undefined : currentArea?.id}
@@ -874,6 +886,9 @@ export function Layout({ me }: LayoutProps) {
                 onCollapse={() => setMenu(true)}
                 extra={ticketBarFor(currentArea, "side", onNavClick)}
               />
+            )}
+            {!collapsed && (handbookRoute || currentArea) && (
+              <SideResizer width={sideWidth} menuId={sideMenuId} onChange={setSideWidth} />
             )}
           </div>
           <main id="inhalt" className="app-main" tabIndex={-1}>
