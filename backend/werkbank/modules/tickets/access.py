@@ -19,6 +19,7 @@ from typing import Annotated, Any, Protocol
 import httpx
 from fastapi import Depends, HTTPException, status
 from sqlalchemy import delete, select
+from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import Session
 
 from werkbank.config import Settings
@@ -249,12 +250,19 @@ def member_groups(db: Session, settings: Settings, source: GroupSource, oid: str
     except GroupSourceError as exc:
         logger.warning("Gruppen für eine Person nicht abfragbar: %s", exc)
         return set()
-    if cached is None:
-        db.add(TicketMembershipCache(oid=oid, group_ids=sorted(groups), checked_at=now))
-    else:
-        cached.group_ids = sorted(groups)
-        cached.checked_at = now
+    # Einfügen oder aktualisieren in einem Schritt: Zwei gleichzeitige Anfragen derselben
+    # Person (z. B. Aufgaben der Startseite und Tickets) dürfen sich nicht ins Gehege kommen.
+    db.execute(
+        pg_insert(TicketMembershipCache)
+        .values(oid=oid, group_ids=sorted(groups), checked_at=now)
+        .on_conflict_do_update(
+            index_elements=[TicketMembershipCache.oid],
+            set_={"group_ids": sorted(groups), "checked_at": now},
+        )
+    )
     db.commit()
+    if cached is not None:
+        db.refresh(cached)
     return groups
 
 

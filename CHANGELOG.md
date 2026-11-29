@@ -4,6 +4,17 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.164.0] – 2026-11-29
+
+### Neu
+
+- **Startseite neu und „Was ist passiert?“.** „Braucht dich“ (bisher „Meine Aufgaben“) mit neuen Aufgaben aus NetBird (offene Änderungen für `NetBird.Approver`), Tickets (zugewiesene offene Tickets aus lesbaren Bereichen) und Doku (offene Kommentare mit Beteiligung). „Seit deinem letzten Besuch“ je Bereich ersetzt „Letzte Aktivitäten“. Neue Seite `/was-ist-passiert` mit Zeitraum (seit letztem Besuch, 24 h, 7 Tage, 30 Tage), Bereichsfilter, drei Relevanzstufen, Bündelung je Art und „Alles gesehen“. Quellen: Benachrichtigungen der Person und Doku-Seiten, die andere geändert haben, beide nur mit Recht. Letzter Besuch und Zeitraum serverseitig je Person (Migration 0106). Neue Endpunkte `/api/catchup`, `/api/catchup/summary`, `/api/catchup/period`, `/api/catchup/seen`.
+- Doku: `spec.md` (6.2, 6.2a), `datenschutz.md`, `security/asvs-l2.md`, Handbuch, Info-Symbole.
+
+### Behoben
+
+- **Tickets:** Der Zwischenspeicher der Gruppenmitgliedschaft wird in einem Schritt eingefügt oder aktualisiert; zwei gleichzeitige Anfragen derselben Person führten sonst zu einem Fehler und ausgeblendeten Tickets.
+
 ## [0.163.1] – 2026-11-29
 
 ### Sicherheit
