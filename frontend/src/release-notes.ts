@@ -24,6 +24,20 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.165.0",
+    date: "2026-11-29",
+    summary: "FortiGate: Geräte mit eigenem Zertifikat lassen sich jetzt sicher anbinden.",
+    sections: [
+      {
+        area: "Verwaltung",
+        entries: [
+          "Unter Verwaltung › FortiGate zeigt „Zertifikat prüfen“ das Zertifikat eines Geräts mit seinem Fingerabdruck. Nach deiner Bestätigung vertraut die Werkbank bei diesem Gerät nur noch genau diesem Zertifikat, auch wenn es selbst signiert ist.",
+          "Ändert sich das Zertifikat, schlägt der Abruf fehl, bis du das neue prüfst und bestätigst. „Bestätigung aufheben“ schaltet zurück auf die übliche Prüfung.",
+        ],
+      },
+    ],
+  },
+  {
     version: "0.164.0",
     date: "2026-11-29",
     summary:

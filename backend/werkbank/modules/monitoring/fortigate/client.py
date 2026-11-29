@@ -4,16 +4,24 @@ Die Werkbank fragt jedes Gerät direkt ab, nie über den Fabric Root, und nur mi
 mit dem API-Token eines Nur-Lese-Benutzers im Header `Authorization: Bearer …`. Erreicht wird
 nur die eingetragene https-Adresse, ohne Weiterleitungen, mit TLS-Prüfung (optional gegen ein
 eigenes CA-Zertifikat, z. B. das der internen PKI).
+
+Alternativ je Gerät ein bestätigtes Zertifikat (Fingerabdruck SHA-256, z. B. das selbst signierte
+Werkszertifikat): Dann vertraut die Verbindung genau diesem Zertifikat und sonst keinem. Die
+Prüfung geschieht beim Verbindungsaufbau, bevor das Token gesendet wird; der Name in der Adresse
+muss dann nicht zum Zertifikat passen.
 """
 
 import json
 import ssl
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
+from datetime import datetime
 from typing import Any
 from urllib.parse import urlsplit
 
 import httpx
+from cryptography import x509
+from cryptography.hazmat.primitives import hashes
 
 TIMEOUT_SECONDS = 20.0
 MAX_RESPONSE_BYTES = 40 * 1024 * 1024
@@ -51,13 +59,36 @@ class DeviceConfig:
     url: str
     token: str
     ca_pem: str | None = None
+    # Bestätigtes Zertifikat des Geräts (PEM); geht vor ca_pem
+    pinned_pem: str | None = None
 
 
 # Holt einen Pfad unter /api/v2/: Gerät, Pfad, Parameter → JSON-Antwort
 Transport = Callable[[DeviceConfig, str, Mapping[str, str]], Any]
 
 
+def pinned_context(pem: str) -> ssl.SSLContext:
+    """Vertraut nur diesem einen Zertifikat (auch selbst signiert), Laufzeit wird geprüft.
+
+    Der Name wird nicht geprüft: Das Werkszertifikat trägt die Seriennummer statt der Adresse.
+    Sicher bleibt es trotzdem, weil nur genau dieses Zertifikat (samt Schlüssel) passt.
+    """
+    context = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+    context.minimum_version = ssl.TLSVersion.TLSv1_2
+    context.check_hostname = False
+    context.verify_mode = ssl.CERT_REQUIRED
+    # Das Zertifikat selbst ist der Vertrauensanker, auch wenn es von einer CA stammt
+    context.verify_flags |= ssl.VERIFY_X509_PARTIAL_CHAIN
+    try:
+        context.load_verify_locations(cadata=pem)
+    except ssl.SSLError as error:
+        raise FortiGateError("Das bestätigte Zertifikat lässt sich nicht lesen.") from error
+    return context
+
+
 def _verify(config: DeviceConfig) -> ssl.SSLContext | bool:
+    if config.pinned_pem:
+        return pinned_context(config.pinned_pem)
     if not config.ca_pem:
         return True
     context = ssl.create_default_context()
@@ -105,6 +136,14 @@ def http_transport(config: DeviceConfig, path: str, params: Mapping[str, str]) -
         raise FortiGateError("Das Gerät antwortet nicht rechtzeitig.") from error
     except httpx.ConnectError as error:
         text = str(error)
+        if config.pinned_pem and (
+            "CERTIFICATE_VERIFY_FAILED" in text or "certificate" in text.lower()
+        ):
+            raise FortiGateError(
+                "Das Zertifikat des Geräts passt nicht zum bestätigten Fingerabdruck oder ist "
+                "abgelaufen. Hat es sich geändert? Dann in der Verwaltung neu abrufen, prüfen "
+                "und bestätigen."
+            ) from error
         if "CERTIFICATE_VERIFY_FAILED" in text or "certificate" in text.lower():
             raise FortiGateError(
                 "Das Zertifikat des Geräts ist nicht vertrauenswürdig. Ist das CA-Zertifikat "
@@ -117,6 +156,62 @@ def http_transport(config: DeviceConfig, path: str, params: Mapping[str, str]) -
         return json.loads(bytes(data))
     except ValueError as error:
         raise FortiGateError("Die Antwort des Geräts ist kein JSON.") from error
+
+
+@dataclass(frozen=True)
+class CertInfo:
+    """Zertifikat, das ein Gerät beim Verbindungsaufbau zeigt."""
+
+    pem: str
+    sha256: str
+    subject: str
+    issuer: str
+    not_before: datetime
+    not_after: datetime
+
+    @property
+    def self_signed(self) -> bool:
+        return self.subject == self.issuer
+
+
+def fingerprint_text(sha256: str) -> str:
+    """„AB:CD:…“ wie in FortiOS und im Browser."""
+    value = sha256.upper()
+    return ":".join(value[i : i + 2] for i in range(0, len(value), 2))
+
+
+def cert_info(pem: str) -> CertInfo:
+    try:
+        cert = x509.load_pem_x509_certificate(pem.encode())
+    except ValueError as error:
+        raise FortiGateError("Das Gerät zeigt kein lesbares Zertifikat.") from error
+    return CertInfo(
+        pem=pem,
+        sha256=cert.fingerprint(hashes.SHA256()).hex(),
+        subject=cert.subject.rfc4514_string()[:300],
+        issuer=cert.issuer.rfc4514_string()[:300],
+        not_before=cert.not_valid_before_utc,
+        not_after=cert.not_valid_after_utc,
+    )
+
+
+def fetch_certificate(url: str) -> CertInfo:
+    """Liest nur das Zertifikat (TLS-Verbindungsaufbau, keine Anfrage, kein Token)."""
+    parts = urlsplit(url)
+    if not valid_url(url) or not parts.hostname:
+        raise FortiGateError("Die Adresse des Geräts ist ungültig.")
+    try:
+        pem = ssl.get_server_certificate(
+            (parts.hostname, parts.port or 443), timeout=TIMEOUT_SECONDS
+        )
+    except TimeoutError as error:
+        raise FortiGateError("Das Gerät antwortet nicht rechtzeitig.") from error
+    except (OSError, ssl.SSLError) as error:
+        raise FortiGateError("Das Gerät ist nicht erreichbar.") from error
+    return cert_info(pem)
+
+
+CertFetcher = Callable[[str], CertInfo]
 
 
 @dataclass(frozen=True)

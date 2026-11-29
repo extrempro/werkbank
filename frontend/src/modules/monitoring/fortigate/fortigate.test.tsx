@@ -319,6 +319,75 @@ describe("FortiGate", () => {
     );
   });
 
+  it("zeigt das Zertifikat eines Geräts und bestätigt es erst nach Rückfrage", async () => {
+    const device = {
+      id: 7,
+      name: "fw-edge",
+      url: "https://fw-edge.example.com",
+      enabled: true,
+      token_set: true,
+      last_run_at: null,
+      last_ok: false,
+      last_error: "Das Zertifikat des Geräts ist nicht vertrauenswürdig.",
+      cert_fingerprint: null,
+      cert_not_after: null,
+      cert_pinned_at: null,
+    };
+    const settings: FgAdminSettings = {
+      interval_minutes: 60,
+      intervals: [60],
+      retention_months: 3,
+      ca_set: false,
+      analyzer_enabled: false,
+      analyzer_url: "",
+      analyzer_adom: "root",
+      analyzer_key_set: false,
+      token_storage_available: true,
+      devices: [device],
+    };
+    const fingerprint = Array.from({ length: 32 }, () => "AB").join(":");
+    const calls = stub({
+      "GET /api/admin/settings/fortigate/rules": rules,
+      "GET /api/admin/settings/fortigate": settings,
+      "POST /api/admin/settings/fortigate/devices/7/certificate": {
+        fingerprint,
+        sha256: "ab".repeat(32),
+        subject: "CN=FGT60FTK00000000",
+        issuer: "CN=FGT60FTK00000000",
+        self_signed: true,
+        not_before: "2026-01-01T00:00:00Z",
+        not_after: "2036-01-01T00:00:00Z",
+        expired: false,
+        pinned: false,
+      },
+      "PUT /api/admin/settings/fortigate/devices/7/certificate": {
+        ...settings,
+        devices: [
+          {
+            ...device,
+            cert_fingerprint: fingerprint,
+            cert_not_after: "2036-01-01T00:00:00Z",
+            cert_pinned_at: "2026-11-29T10:00:00Z",
+          },
+        ],
+      },
+    });
+    render(<FortigateAdminPage />);
+    fireEvent.click(await screen.findByRole("button", { name: "Zertifikat prüfen" }));
+    const dialog = await screen.findByRole("alertdialog", {
+      name: "Zertifikat von fw-edge bestätigen?",
+    });
+    expect(dialog).toHaveTextContent(fingerprint);
+    expect(dialog).toHaveTextContent("selbst signiert");
+    expect(calls.some((call) => call.startsWith("PUT"))).toBe(false);
+    fireEvent.click(within(dialog).getByRole("button", { name: "Bestätigen" }));
+    await waitFor(() =>
+      expect(calls).toContain("PUT /api/admin/settings/fortigate/devices/7/certificate"),
+    );
+    expect(await screen.findByText("bestätigt")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Bestätigung aufheben" })).toBeInTheDocument();
+  });
+
   it("prüft das Gerät beim Anlegen und fragt vor dem Verkürzen der Aufbewahrung", async () => {
     const settings: FgAdminSettings = {
       interval_minutes: 60,

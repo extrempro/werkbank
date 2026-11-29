@@ -507,6 +507,24 @@ export interface FgAdminDevice {
   last_run_at: string | null;
   last_ok: boolean | null;
   last_error: string | null;
+  /** Bestätigtes Zertifikat: Fingerabdruck „AB:CD:…“ (SHA-256) */
+  cert_fingerprint: string | null;
+  cert_not_after: string | null;
+  cert_pinned_at: string | null;
+}
+
+/** Zertifikat, das ein Gerät gerade vorlegt */
+export interface FgCertificate {
+  fingerprint: string;
+  sha256: string;
+  subject: string;
+  issuer: string;
+  self_signed: boolean;
+  not_before: string;
+  not_after: string;
+  expired: boolean;
+  /** Entspricht dem bereits bestätigten */
+  pinned: boolean;
 }
 
 export interface FgAdminSettings {
@@ -570,6 +588,18 @@ export function testFgDevice(
   id: number,
 ): Promise<{ hostname: string; model: string; version: string; policies: number }> {
   return postJson(`${ADMIN}/devices/${id}/test`);
+}
+
+export function readFgCertificate(id: number): Promise<FgCertificate> {
+  return postJson(`${ADMIN}/devices/${id}/certificate`);
+}
+
+export function pinFgCertificate(id: number, sha256: string): Promise<FgAdminSettings> {
+  return putJson(`${ADMIN}/devices/${id}/certificate`, { sha256 });
+}
+
+export function unpinFgCertificate(id: number): Promise<FgAdminSettings> {
+  return deleteJson(`${ADMIN}/devices/${id}/certificate`);
 }
 
 export interface FgRules {
