@@ -3,6 +3,7 @@
 import csv
 import io
 import ipaddress
+import logging
 from dataclasses import asdict
 from datetime import UTC, datetime, timedelta
 from typing import Annotated, Any, Literal
@@ -26,6 +27,12 @@ from werkbank.modules.monitoring.fortigate.config import device_config, load_opt
 from werkbank.modules.monitoring.fortigate.findings import RULES_BY_CODE, SEVERITY_LABELS
 from werkbank.modules.monitoring.fortigate.models import FgDevice, FgException
 from werkbank.worker.jobs import enqueue
+
+logger = logging.getLogger(__name__)
+LOOKUP_FAILED = (
+    "Gegenprüfung nicht möglich: Das Gerät antwortet nicht oder lehnt die Abfrage ab. "
+    "Den Grund zeigt „Verbindung prüfen“ in der Verwaltung."
+)
 
 router = APIRouter(prefix="/api/monitoring/fortigate")
 MODULE = "monitoring"
@@ -566,8 +573,11 @@ def _lookup(
         params |= {"sourceport": "50000", "destport": str(flow.port or 0)}
     try:
         answer = FortiGateClient(config, transport).monitor("firewall/policy-lookup", **params)
-    except FortiGateError as error:
-        return {"ok": False, "text": f"Gegenprüfung nicht möglich: {error}"}
+    except FortiGateError:
+        # Fester Text: keine Inhalte aus der Ausnahme in der Antwort (Code-Scanning-Fund #19).
+        # Warum das Gerät nicht antwortet, zeigt „Verbindung prüfen“ in der Verwaltung.
+        logger.info("FortiGate %s: Policy-Lookup fehlgeschlagen", device.id if device else "-")
+        return {"ok": False, "text": LOOKUP_FAILED}
     result = (
         answer.results[0] if isinstance(answer.results, list) and answer.results else answer.results
     )
