@@ -534,3 +534,21 @@ export interface Backlink {
 export function fetchBacklinks(kind: RefKind, id: string): Promise<Backlink[]> {
   return getJson(`${BASE}/backlinks?kind=${kind}&id=${encodeURIComponent(id)}`);
 }
+
+// --- Übersicht ----------------------------------------------------------------------------
+
+export interface DokuOverview {
+  name: string;
+  mentions: { page_id: string; page_title: string; by: string; at: string }[];
+  open_threads: { count: number; pages: string[] };
+  open_tasks: { count: number; pages: string[] };
+  recent: { id: string; title: string; icon: string; path: string; by: string; at: string }[];
+  recent_total: number;
+  spaces: { id: number; pages: number; changed_at: string | null }[];
+}
+
+export type DokuChanges = "alle" | "ich" | "andere";
+
+export function fetchDokuOverview(changes: DokuChanges, limit: number): Promise<DokuOverview> {
+  return getJson(`${BASE}/overview?changes=${changes}&limit=${limit}`);
+}

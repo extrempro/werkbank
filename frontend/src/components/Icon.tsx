@@ -203,6 +203,7 @@ const PATHS = {
   weiterleiten: ["M15 14l5-5-5-5", "M20 9H9.5A5.5 5.5 0 0 0 4 14.5V20"],
   notiz: ["M5 3h10l4 4v14H5z", "M15 3v4h4", "M9 12h6v5H9z", "M10.5 12v-1.5a1.5 1.5 0 0 1 3 0V12"],
   "alles-einklappen": ["M7 20l5-5 5 5", "M7 4l5 5 5-5"],
+  "alles-ausklappen": ["M7 15l5 5 5-5", "M7 9l5-5 5 5"],
 } as const;
 
 export type IconName = keyof typeof PATHS;

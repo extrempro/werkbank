@@ -110,6 +110,7 @@ export const AREAS: readonly Area[] = [
                   "Ein Punkt an einem Symbol zeigt: In diesem Bereich warten Aufgaben auf dich.",
                   "Seitenmenü daneben: oben der Name des Bereichs, darunter seine Seiten in Gruppen. Eine Gruppe klappst du mit einem Klick auf ihre Überschrift auf oder zu; dein Browser merkt sich das. Zähler zeigen, wie viele Aufgaben auf einer Seite warten.",
                   "„Menü einklappen“ unten im Seitenmenü lässt nur die Bereichsleiste stehen. Ein Klick auf einen Bereich öffnet das Menü wieder.",
+                  "Am rechten Rand des Seitenmenüs sitzt ein kleiner Anfasser mit Punkten. Zieh ihn, um das Menü schmaler oder breiter zu machen (200 bis 480 Pixel). Mit der Tastatur geht es über die Pfeiltasten, ein Doppelklick setzt die Breite zurück. Dein Browser merkt sich die Breite für alle Bereiche.",
                   "Kontomenü oben rechts: Konto, Release Notes, Handbuch, Verwaltung (nur für Admins), hell, dunkel oder automatisch, „Zuletzt besucht leeren“ und „Abmelden“.",
                   "Auf dem Handy steht unten eine Leiste mit Start, Suche, Aufgaben und Menü. „Menü“ zeigt erst die Seiten des aktuellen Bereichs; über „Alle Bereiche“ kommst du in jeden anderen.",
                   "Bei Aktionen mit Folgen, etwa Löschen, Buchen, Abschließen, Freigeben oder andere Geräte abmelden, fragt die Werkbank in einem eigenen Fenster nach, am Handy als Blatt von unten. Dort steht, was genau passiert. Lässt sich etwas nicht rückgängig machen, ist der Knopf rot und es steht ein Hinweis dabei. „Abbrechen“, Esc, ein Klick daneben oder am Handy Wischen nach unten brechen ab.",
@@ -2304,7 +2305,11 @@ export const AREAS: readonly Area[] = [
             blocks: [
               {
                 kind: "text",
-                text: "Die Dokumentation besteht aus Arbeitsbereichen, zum Beispiel einem je Abteilung. Darin stehen Seiten, die wiederum Unterseiten haben können. Links im Menü siehst du alle Arbeitsbereiche, in denen du Mitglied bist, mit ihren Seiten als Baum. Der Pfeil klappt Unterseiten auf und zu, ein Klick auf den Titel öffnet die Seite. Mit „Seiten durchsuchen“ findest du Seiten über Titel und Text.",
+                text: "Die Dokumentation besteht aus Arbeitsbereichen, zum Beispiel einem je Abteilung. Darin stehen Seiten, die wiederum Unterseiten haben können. Links im Menü siehst du alle Arbeitsbereiche, in denen du Mitglied bist, mit ihren Seiten als Baum. Der Pfeil klappt Unterseiten auf und zu, ein Klick auf den Titel öffnet die Seite. Die zwei Knöpfe neben „Seitenbaum“ klappen alles auf oder alles zu; der Weg zur geöffneten Seite bleibt dabei sichtbar. Mit „Seiten durchsuchen“ findest du Seiten über Titel und Text.",
+              },
+              {
+                kind: "text",
+                text: "Die Übersicht der Dokumentation zeigt oben eine Suche über alle Arbeitsbereiche. „Für dich“ nennt, wo dich jemand in einem Kommentar erwähnt hat (30 Tage), offene Kommentare, in denen du mitschreibst, und offene Aufgaben auf Seiten, die du angelegt oder zuletzt geändert hast. „Zuletzt geändert“ zeigt die jüngsten Änderungen, wahlweise alle, nur deine oder nur die anderer. Darunter stehen die Arbeitsbereiche mit Zahl der Seiten, letzter Änderung und deiner Rolle; archivierte zeigst du bei Bedarf dazu. Du siehst immer nur Seiten, die du lesen darfst.",
               },
               {
                 kind: "steps",

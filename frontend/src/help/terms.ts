@@ -512,6 +512,11 @@ export const HELP = {
     topic: ["verwaltung", "berechtigungen"],
   },
   // Dokumentation
+  "doku.fuer_dich": {
+    term: "Für dich",
+    text: "Erwähnungen der letzten 30 Tage, offene Kommentare, in denen du mitschreibst, und offene Aufgaben auf Seiten, die du angelegt oder zuletzt geändert hast.",
+    topic: ["doku", "seiten"],
+  },
   "doku.eigene-rechte": {
     term: "Eigene Rechte",
     text: "Gelten für diese Seite und ihre Unterseiten statt der Rechte des Arbeitsbereichs. Im Seitenbaum steht dann ein Schloss.",
