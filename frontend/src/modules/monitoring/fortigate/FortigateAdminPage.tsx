@@ -14,8 +14,12 @@ import {
   testFgAnalyzer,
   saveFgSettings,
   testFgDevice,
+  pinFgCertificate,
+  readFgCertificate,
+  unpinFgCertificate,
   updateFgDevice,
   type FgAdminDevice,
+  type FgCertificate,
   type FgAdminSettings,
   type FgRules,
   type FgSettingsUpdate,
@@ -97,6 +101,30 @@ export function FortigateAdminPage() {
 
 // --- Geräte -------------------------------------------------------------------------------
 
+/** Angaben im Dialog „Zertifikat bestätigen“ */
+function CertDetails({ cert }: { cert: FgCertificate }) {
+  return (
+    <>
+      <p>
+        Vergleiche den Fingerabdruck mit dem auf dem Gerät (System › Zertifikate) oder im Browser.
+        Danach vertraut die Werkbank bei diesem Gerät nur noch genau diesem Zertifikat.
+      </p>
+      <dl className="fg-cert">
+        <dt>Fingerabdruck (SHA-256)</dt>
+        <dd className="mono fg-cert-fingerprint">{cert.fingerprint}</dd>
+        <dt>Ausgestellt für</dt>
+        <dd className="mono">{cert.subject}</dd>
+        <dt>Ausgestellt von</dt>
+        <dd className="mono">{cert.self_signed ? "selbst signiert" : cert.issuer}</dd>
+        <dt>Gültig</dt>
+        <dd>
+          {formatDateTime(cert.not_before)} bis {formatDateTime(cert.not_after)}
+        </dd>
+      </dl>
+    </>
+  );
+}
+
 function Devices({
   data,
   onChanged,
@@ -108,6 +136,55 @@ function Devices({
 }) {
   const [editing, setEditing] = useState<FgAdminDevice | "neu" | null>(null);
   const [busy, setBusy] = useState<number | null>(null);
+  const [ask, dialog] = useConfirm();
+
+  const checkCert = (device: FgAdminDevice) => {
+    setBusy(device.id);
+    readFgCertificate(device.id)
+      .then((cert) => {
+        if (cert.pinned) {
+          onMessage({
+            kind: "status",
+            text: `${device.name}: Das Gerät zeigt das bestätigte Zertifikat.`,
+          });
+        } else if (cert.expired) {
+          onMessage({
+            kind: "alert",
+            text: `${device.name}: Das Zertifikat ist abgelaufen. Bitte auf dem Gerät ein gültiges hinterlegen.`,
+          });
+        } else {
+          ask(
+            {
+              title: `Zertifikat von ${device.name} bestätigen?`,
+              text: <CertDetails cert={cert} />,
+              action: "Bestätigen",
+            },
+            () =>
+              pinFgCertificate(device.id, cert.sha256).then(
+                (next) => {
+                  onChanged(next);
+                  onMessage({
+                    kind: "status",
+                    text: `${device.name}: Zertifikat bestätigt.`,
+                  });
+                },
+                (error: unknown) =>
+                  onMessage({
+                    kind: "alert",
+                    text: `${device.name}: ${errorText(error, "Das Zertifikat konnte nicht bestätigt werden.")}`,
+                  }),
+              ),
+          );
+        }
+      })
+      .catch((error: unknown) =>
+        onMessage({
+          kind: "alert",
+          text: `${device.name}: ${errorText(error, "Das Gerät ist nicht erreichbar.")}`,
+        }),
+      )
+      .finally(() => setBusy(null));
+  };
 
   const test = (device: FgAdminDevice) => {
     setBusy(device.id);
@@ -173,6 +250,9 @@ function Devices({
                   <th scope="col">Name</th>
                   <th scope="col">Adresse</th>
                   <th scope="col">Abruf</th>
+                  <th scope="col">
+                    Zertifikat <InfoTip term="fortigate.zertifikat" />
+                  </th>
                   <th scope="col">Letzter Abruf</th>
                   <th scope="col">
                     <span className="visually-hidden">Aktionen</span>
@@ -183,7 +263,7 @@ function Devices({
                 {data.devices.map((device) =>
                   editing !== "neu" && editing?.id === device.id ? (
                     <tr key={device.id}>
-                      <td colSpan={5}>
+                      <td colSpan={6}>
                         <DeviceForm
                           device={device}
                           onCancel={() => setEditing(null)}
@@ -208,6 +288,24 @@ function Devices({
                           <span className="pill pill-neutral">aus</span>
                         )}
                       </td>
+                      <td data-label="Zertifikat">
+                        {device.cert_fingerprint ? (
+                          <>
+                            <span className="pill pill-ok">bestätigt</span>{" "}
+                            <span className="small mono" title={device.cert_fingerprint}>
+                              {device.cert_fingerprint.slice(0, 23)} …
+                            </span>
+                            {device.cert_not_after && (
+                              <span className="small">
+                                {" "}
+                                bis {formatDateTime(device.cert_not_after)}
+                              </span>
+                            )}
+                          </>
+                        ) : (
+                          <span className="small">übliche Prüfung</span>
+                        )}
+                      </td>
                       <td data-label="Letzter Abruf">
                         {device.last_run_at ? formatDateTime(device.last_run_at) : "noch keiner"}
                         {device.last_ok === false && (
@@ -224,6 +322,45 @@ function Devices({
                           >
                             Verbindung prüfen
                           </button>
+                          <button
+                            type="button"
+                            className="button button-secondary"
+                            disabled={busy === device.id}
+                            onClick={() => checkCert(device)}
+                          >
+                            Zertifikat prüfen
+                          </button>
+                          {device.cert_fingerprint && (
+                            <ConfirmButton
+                              className="button button-secondary"
+                              confirm={{
+                                title: `Bestätigung für ${device.name} aufheben?`,
+                                text: "Danach gilt wieder die übliche Prüfung über die Zertifizierungsstellen. Mit einem selbst signierten Zertifikat schlägt der Abruf dann fehl.",
+                                action: "Aufheben",
+                              }}
+                              onConfirm={() =>
+                                unpinFgCertificate(device.id).then(
+                                  (next) => {
+                                    onChanged(next);
+                                    onMessage({
+                                      kind: "status",
+                                      text: `${device.name}: Bestätigung aufgehoben.`,
+                                    });
+                                  },
+                                  (error: unknown) =>
+                                    onMessage({
+                                      kind: "alert",
+                                      text: errorText(
+                                        error,
+                                        "Die Bestätigung konnte nicht aufgehoben werden.",
+                                      ),
+                                    }),
+                                )
+                              }
+                            >
+                              Bestätigung aufheben
+                            </ConfirmButton>
+                          )}
                           <button
                             type="button"
                             className="button button-secondary"
@@ -271,6 +408,7 @@ function Devices({
           </div>
         )}
       </div>
+      {dialog}
     </section>
   );
 }

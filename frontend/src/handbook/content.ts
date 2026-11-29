@@ -1466,8 +1466,21 @@ export const AREAS: readonly Area[] = [
                 items: [
                   "Lege auf jeder FortiGate einen REST-API-Benutzer mit einem Nur-Lese-Profil an. Trag unter Trusted Hosts die Adresse des Servers der Werkbank ein und erzeuge ein API-Token.",
                   "Öffne Verwaltung › FortiGate und wähle „Gerät hinzufügen“. Trag Name, die https-Adresse der Verwaltung (bei HA die Adresse des Clusters) und das Token ein.",
-                  "Wähle „Verbindung prüfen“. Stammt das Zertifikat aus einer eigenen Zertifizierungsstelle, füge deren CA-Zertifikat unten im PEM-Format ein.",
+                  "Wähle „Verbindung prüfen“. Stammt das Zertifikat aus einer eigenen Zertifizierungsstelle, füge deren CA-Zertifikat unten im PEM-Format ein. Nutzt das Gerät sein eigenes (selbst signiertes) Zertifikat, wähle stattdessen „Zertifikat prüfen“ (siehe unten).",
                   "Leg Abrufabstand und Aufbewahrung fest und speichere. Den Bereich sieht nur, wem du unter Berechtigungen „FortiGate: Lesen“ oder „Bearbeiten“ gibst, auch in der Admin-Gruppe.",
+                ],
+              },
+              {
+                kind: "text",
+                text: "„Zertifikat prüfen“ zeigt das Zertifikat, das das Gerät gerade vorlegt, mit seinem Fingerabdruck (SHA-256). Vergleiche ihn mit dem auf der FortiGate unter System › Zertifikate und bestätige ihn. Danach vertraut die Werkbank bei diesem Gerät nur noch genau diesem Zertifikat, auch wenn es selbst signiert ist oder der Name nicht zur Adresse passt. Ein Zertifikat einfach zu ignorieren geht bewusst nicht: Sonst könnte jemand dazwischen das Token mitlesen.",
+              },
+              {
+                kind: "list",
+                items: [
+                  "Zeigt das Gerät später ein anderes Zertifikat, zum Beispiel nach einer Erneuerung, schlägt der Abruf fehl. Prüfe dann den neuen Fingerabdruck und bestätige ihn erneut.",
+                  "Ein abgelaufenes Zertifikat lässt sich nicht bestätigen.",
+                  "Änderst du die Adresse eines Geräts, fällt die Bestätigung weg.",
+                  "„Bestätigung aufheben“ schaltet zurück auf die übliche Prüfung. Jede Bestätigung steht im Audit.",
                 ],
               },
               {

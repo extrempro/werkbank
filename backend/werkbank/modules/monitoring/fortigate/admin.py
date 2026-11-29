@@ -23,9 +23,14 @@ from werkbank.core.audit import write_audit
 from werkbank.core.deps import DbDep, SettingsDep
 from werkbank.core.sessions import now_utc
 from werkbank.modules.monitoring.fortigate.client import (
+    CertFetcher,
+    CertInfo,
     FortiGateClient,
     FortiGateError,
     Transport,
+    cert_info,
+    fetch_certificate,
+    fingerprint_text,
     http_transport,
     valid_url,
 )
@@ -62,6 +67,14 @@ def get_fortigate_transport() -> Transport:
 
 
 TransportDep = Annotated[Transport, Depends(get_fortigate_transport)]
+
+
+def get_cert_fetcher() -> CertFetcher:
+    """In Tests ersetzbar."""
+    return fetch_certificate
+
+
+CertFetcherDep = Annotated[CertFetcher, Depends(get_cert_fetcher)]
 
 
 def _secret(settings: SettingsDep, value: str) -> str:
@@ -111,6 +124,10 @@ class DeviceOut(BaseModel):
     last_run_at: datetime | None
     last_ok: bool | None
     last_error: str | None
+    # Bestätigtes Zertifikat: Fingerabdruck „AB:CD:…“ und Ablauf
+    cert_fingerprint: str | None
+    cert_not_after: datetime | None
+    cert_pinned_at: datetime | None
 
 
 class SettingsOut(BaseModel):
@@ -124,6 +141,15 @@ class SettingsOut(BaseModel):
     analyzer_key_set: bool
     token_storage_available: bool
     devices: list[DeviceOut]
+
+
+def _not_after(pem: str | None) -> datetime | None:
+    if not pem:
+        return None
+    try:
+        return cert_info(pem).not_after
+    except FortiGateError:
+        return None
 
 
 def _out(db: DbDep, settings: SettingsDep) -> SettingsOut:
@@ -141,6 +167,11 @@ def _out(db: DbDep, settings: SettingsDep) -> SettingsOut:
                 last_run_at=run.started_at if run else None,
                 last_ok=run.ok if run else None,
                 last_error=run.error if run and not run.ok else None,
+                cert_fingerprint=fingerprint_text(device.cert_sha256)
+                if device.cert_sha256
+                else None,
+                cert_not_after=_not_after(device.cert_pem),
+                cert_pinned_at=device.cert_pinned_at,
             )
         )
     return SettingsOut(
@@ -321,6 +352,10 @@ def update_device(
 ) -> SettingsOut:
     device = _device(db, device_id)
     url = _check_device(db, body, device.id)
+    pin_dropped = url != device.url and device.cert_pem is not None
+    if pin_dropped:
+        # Neue Adresse: das bestätigte Zertifikat gehört zum alten Gerät
+        _drop_pin(device)
     device.name = body.name
     device.url = url
     device.enabled = body.enabled
@@ -332,7 +367,12 @@ def update_device(
         user,
         "geraet_geaendert",
         str(device.id),
-        {"name": body.name, "eingeschaltet": body.enabled, "token_geaendert": bool(body.token)},
+        {
+            "name": body.name,
+            "eingeschaltet": body.enabled,
+            "token_geaendert": bool(body.token),
+            "zertifikat_entfernt": pin_dropped,
+        },
     )
     db.commit()
     return _out(db, settings)
@@ -391,6 +431,110 @@ def test_device(
     if failure is not None or result is None:
         raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=failure)
     return result
+
+
+# --- Bestätigtes Zertifikat je Gerät ------------------------------------------------------
+
+
+class CertOut(BaseModel):
+    fingerprint: str
+    sha256: str
+    subject: str
+    issuer: str
+    self_signed: bool
+    not_before: datetime
+    not_after: datetime
+    expired: bool
+    # Entspricht dem bereits bestätigten Zertifikat
+    pinned: bool
+
+
+class PinIn(BaseModel):
+    sha256: str = Field(pattern=r"^[0-9a-fA-F]{64}$")
+
+
+def _drop_pin(device: FgDevice) -> None:
+    device.cert_pem = None
+    device.cert_sha256 = None
+    device.cert_pinned_at = None
+
+
+def _cert_out(device: FgDevice, info: CertInfo) -> CertOut:
+    return CertOut(
+        fingerprint=fingerprint_text(info.sha256),
+        sha256=info.sha256,
+        subject=info.subject,
+        issuer=info.issuer,
+        self_signed=info.self_signed,
+        not_before=info.not_before,
+        not_after=info.not_after,
+        expired=info.not_after < now_utc(),
+        pinned=device.cert_sha256 == info.sha256,
+    )
+
+
+def _fetch(device: FgDevice, fetcher: CertFetcher) -> CertInfo:
+    try:
+        return fetcher(device.url)
+    except FortiGateError as error:
+        raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=str(error)) from error
+
+
+@router.post("/devices/{device_id}/certificate")
+def read_certificate(
+    request: Request, device_id: int, user: AdminUser, db: DbDep, fetcher: CertFetcherDep
+) -> CertOut:
+    """Zeigt das Zertifikat, das das Gerät gerade vorlegt (ohne Token, ohne Anfrage)."""
+    device = _device(db, device_id)
+    info = _fetch(device, fetcher)
+    _audit(db, request, user, "zertifikat_abgerufen", str(device.id), {"sha256": info.sha256})
+    db.commit()
+    return _cert_out(device, info)
+
+
+@router.put("/devices/{device_id}/certificate")
+def pin_certificate(
+    request: Request,
+    device_id: int,
+    body: PinIn,
+    user: AdminUser,
+    db: DbDep,
+    settings: SettingsDep,
+    fetcher: CertFetcherDep,
+) -> SettingsOut:
+    """Bestätigt das Zertifikat. Es wird noch einmal abgerufen und muss zum geprüften passen."""
+    device = _device(db, device_id)
+    info = _fetch(device, fetcher)
+    if info.sha256 != body.sha256.lower():
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Das Gerät zeigt inzwischen ein anderes Zertifikat. Bitte noch einmal abrufen "
+            "und den Fingerabdruck prüfen.",
+        )
+    if info.not_after < now_utc():
+        raise HTTPException(
+            status_code=422,
+            detail="Das Zertifikat ist abgelaufen. Bitte auf dem Gerät ein gültiges hinterlegen.",
+        )
+    device.cert_pem = info.pem
+    device.cert_sha256 = info.sha256
+    device.cert_pinned_at = now_utc()
+    _audit(db, request, user, "zertifikat_bestaetigt", str(device.id), {"sha256": info.sha256})
+    db.commit()
+    return _out(db, settings)
+
+
+@router.delete("/devices/{device_id}/certificate")
+def unpin_certificate(
+    request: Request, device_id: int, user: AdminUser, db: DbDep, settings: SettingsDep
+) -> SettingsOut:
+    """Entfernt das bestätigte Zertifikat; danach gilt wieder die normale Prüfung."""
+    device = _device(db, device_id)
+    previous = device.cert_sha256
+    _drop_pin(device)
+    _audit(db, request, user, "zertifikat_entfernt", str(device.id), {"sha256": previous})
+    db.commit()
+    return _out(db, settings)
 
 
 # --- Prüfregeln der Befunde ----------------------------------------------------------------

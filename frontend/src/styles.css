@@ -2090,6 +2090,33 @@ section + section {
   gap: 6px;
 }
 
+/* FortiGate: Zertifikat bestätigen */
+.fg-cert {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 6px 12px;
+  margin: 12px 0 0;
+}
+
+.fg-cert dt {
+  font-weight: 600;
+}
+
+.fg-cert dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 760px) {
+  .fg-cert {
+    grid-template-columns: 1fr;
+  }
+
+  .fg-cert dd {
+    margin-bottom: 6px;
+  }
+}
+
 /* Was ist passiert? */
 .catchup-head {
   display: flex;

@@ -187,6 +187,11 @@ export const HELP = {
     topic: ["it-monitoring", "zabbix-uebersicht"],
   },
   // IT-Monitoring: FortiGate
+  "fortigate.zertifikat": {
+    term: "Zertifikat",
+    text: "„bestätigt“: Die Werkbank vertraut bei diesem Gerät nur dem Zertifikat mit diesem Fingerabdruck. Sonst gilt die übliche Prüfung über Zertifizierungsstellen.",
+    topic: ["it-monitoring", "fortigate-einrichten"],
+  },
   "fortigate.aenderungen": {
     term: "Änderungen",
     text: "So viele neue Konfigurationsstände gab es in den letzten 24 Stunden über alle Geräte. Ein Stand entsteht nur, wenn sich an einem Gerät etwas geändert hat.",

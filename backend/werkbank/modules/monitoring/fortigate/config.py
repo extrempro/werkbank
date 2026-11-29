@@ -75,7 +75,9 @@ def device_config(device: FgDevice, settings: Settings, ca_pem: str | None) -> D
     token = decrypt_secret(settings, device.token_encrypted) if device.token_encrypted else None
     if not token:
         return None
-    return DeviceConfig(name=device.name, url=device.url, token=token, ca_pem=ca_pem)
+    return DeviceConfig(
+        name=device.name, url=device.url, token=token, ca_pem=ca_pem, pinned_pem=device.cert_pem
+    )
 
 
 def months_ago(now: datetime, months: int) -> datetime:

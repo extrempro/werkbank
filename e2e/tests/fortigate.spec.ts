@@ -102,6 +102,11 @@ test("FortiGate: Verwaltung mit Geräten, Bearbeiten und Jetzt abrufen", async (
   ).toBeVisible();
   const row = page.getByRole("row", { name: /fw-core/ });
   await expect(row).toBeVisible();
+  // Ohne bestätigtes Zertifikat: übliche Prüfung; „Zertifikat prüfen“ zeigt es vor dem Bestätigen
+  await expect(row.getByText("übliche Prüfung")).toBeVisible();
+  await expect(
+    row.getByRole("button", { name: "Zertifikat prüfen" }),
+  ).toBeVisible();
   await expectNoA11yViolations(page);
   await row.getByRole("button", { name: "Bearbeiten" }).click();
   const name = page.getByRole("textbox", { name: /Name/ });

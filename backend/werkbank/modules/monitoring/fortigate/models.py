@@ -28,6 +28,10 @@ class FgDevice(Base):
     # Letzter Laufzeitstand: Version, HA, Treffer je Policy (nur der jüngste, kein Verlauf)
     runtime: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict)
     runtime_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # Bestätigtes Zertifikat (PEM) und sein Fingerabdruck SHA-256; geht vor dem CA-Zertifikat
+    cert_pem: Mapped[str | None] = mapped_column(Text)
+    cert_sha256: Mapped[str | None] = mapped_column(String(64))
+    cert_pinned_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
