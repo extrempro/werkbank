@@ -21,6 +21,7 @@ from werkbank.core.app_settings import FORTIGATE_KEY, encrypt_secret
 from werkbank.core.models import AppSetting, AuditLog, Job, JobStatus
 from werkbank.core.sessions import now_utc
 from werkbank.modules.monitoring.fortigate import analysis, collector, sample
+from werkbank.modules.monitoring.fortigate import api as fortigate_api
 from werkbank.modules.monitoring.fortigate.admin import get_fortigate_transport
 from werkbank.modules.monitoring.fortigate.client import (
     DeviceConfig,
@@ -1151,6 +1152,17 @@ def test_api_path_exits_and_lookup(db: Session, tmp_path: Path) -> None:
     assert data["hops"][0]["check"]["ok"] is True
     assert data["hops"][1]["check"]["text"] == "Policy-Lookup bestätigt #18"
     assert "Internet-Dienste" in data["limits"]
+
+    # Gerät lehnt ab: fester Text ohne Inhalt aus der Ausnahme
+    def refusing(config: Any, path: str, params: Any) -> Any:
+        if path.endswith("policy-lookup"):
+            raise FortiGateError("Das API-Token wird abgelehnt (HTTP 401).")
+        return sample.sample_transport(config, path, params)
+
+    app.dependency_overrides[get_fortigate_transport] = lambda: refusing
+    failed = client.get(f"{BASE}/path", params={**params, "check": "true"}).json()
+    assert failed["hops"][0]["check"] == {"ok": False, "text": fortigate_api.LOOKUP_FAILED}
+    app.dependency_overrides[get_fortigate_transport] = lambda: sample.sample_transport
     assert client.get(f"{BASE}/path", params={**params, "port": ""}).status_code == 422
     assert client.get(f"{BASE}/path", params={**params, "src": "kein-ip"}).status_code == 422
     assert (

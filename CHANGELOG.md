@@ -4,6 +4,12 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.163.1] – 2026-11-29
+
+### Sicherheit
+
+- **FortiGate-Pfad-Check:** Schlägt die Gegenprüfung (Policy-Lookup) fehl, liefert die API einen festen Text statt des Ausnahmetextes; Details nur noch im Server-Log (Code-Scanning-Fund #19, ASVS V16).
+
 ## [0.163.0] – 2026-11-29
 
 ### Neu

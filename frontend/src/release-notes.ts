@@ -24,6 +24,19 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.163.1",
+    date: "2026-11-29",
+    summary: "Sicherheit: FortiGate-Gegenprüfung zeigt keine technischen Fehlerdetails mehr.",
+    sections: [
+      {
+        area: "Sicherheit",
+        entries: [
+          "Schlägt beim Pfad-Check die Gegenprüfung an der FortiGate fehl, steht dort jetzt ein fester Hinweis. Den genauen Grund zeigt „Verbindung prüfen“ in der Verwaltung.",
+        ],
+      },
+    ],
+  },
+  {
     version: "0.163.0",
     date: "2026-11-29",
     summary: "Neue Übersicht in der Dokumentation und ein verstellbares Seitenmenü.",
