@@ -1,4 +1,5 @@
 import { useEffect, useState, type ChangeEvent } from "react";
+import { rowLink } from "../../components/rowLink";
 import { ConfirmButton } from "../../components/ConfirmDialog";
 import { FilterBar } from "../../components/FilterBar";
 import { errorText, formatDateTime } from "../../api";
@@ -358,7 +359,7 @@ export function ImportsPage() {
               </thead>
               <tbody>
                 {shown.slice(0, paging.limit).map((entry) => (
-                  <tr key={entry.id}>
+                  <tr key={entry.id} {...rowLink({ href: importPath(entry.id) })}>
                     <th scope="row">
                       <Link to={importPath(entry.id)}>{entry.file_name}</Link>
                       <span className="small tenant-part">

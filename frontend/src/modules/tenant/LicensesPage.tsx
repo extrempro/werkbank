@@ -1,4 +1,5 @@
 import { InfoTip } from "../../components/InfoTip";
+import { rowLink } from "../../components/rowLink";
 import { useEffect, useState } from "react";
 import { ApiError, formatDateTime } from "../../api";
 import { LineChart, formatDay } from "../../components/LineChart";
@@ -133,7 +134,7 @@ function LicenseListPage({ now }: { now: number }) {
               </thead>
               <tbody>
                 {entries.map((license) => (
-                  <tr key={license.id}>
+                  <tr key={license.id} {...rowLink({ href: `${LICENSES_PATH}/${license.id}` })}>
                     <th scope="row">
                       <Link to={`${LICENSES_PATH}/${license.id}`} className="row-title">
                         {license.name}

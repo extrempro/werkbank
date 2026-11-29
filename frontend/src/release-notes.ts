@@ -24,6 +24,20 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.166.0",
+    date: "2026-11-29",
+    summary: "In Tabellen öffnet jetzt ein Klick irgendwo in die Zeile die Einzelheiten.",
+    sections: [
+      {
+        area: "Bedienung",
+        entries: [
+          "In Tabellen mit Einzelheiten, zum Beispiel Tickets, Policies und Peers, Geräte, Projekte, Lizenzen, Partner oder Änderungen, genügt jetzt ein Klick irgendwo in die Zeile, nicht nur auf den Titel.",
+          "Knöpfe und Links in der Zeile tun weiter, was sie tun. Mit Strg (am Mac Cmd) oder der mittleren Maustaste öffnest du die Zeile in einem neuen Tab. Markierst du Text in einer Zeile, öffnet sich nichts.",
+        ],
+      },
+    ],
+  },
+  {
     version: "0.165.0",
     date: "2026-11-29",
     summary: "FortiGate: Geräte mit eigenem Zertifikat lassen sich jetzt sicher anbinden.",

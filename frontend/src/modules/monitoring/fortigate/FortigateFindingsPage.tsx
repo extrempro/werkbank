@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { LinkRow } from "../../../components/rowLink";
 import { errorText, formatDateTime } from "../../../api";
 import { ConfirmButton, useConfirm } from "../../../components/ConfirmDialog";
 import { Feedback, type FeedbackMessage } from "../../../components/Feedback";
@@ -225,7 +226,7 @@ export function FortigateFindingsPage() {
                   {rows.map((row) => {
                     const isSelected = row.key === selected;
                     return (
-                      <tr key={row.key} className={isSelected ? "is-selected" : undefined}>
+                      <LinkRow key={row.key} onOpen={() => choose(row)} selected={isSelected}>
                         <td data-label="Stufe">
                           <SeverityPill severity={row.severity} />
                         </td>
@@ -243,7 +244,7 @@ export function FortigateFindingsPage() {
                         <td data-label="Gerät">{row.device || "alle Geräte"}</td>
                         <td data-label="Gegenstand">{row.label}</td>
                         <td data-label="Seit">{row.since ? formatDateTime(row.since) : "–"}</td>
-                      </tr>
+                      </LinkRow>
                     );
                   })}
                 </tbody>

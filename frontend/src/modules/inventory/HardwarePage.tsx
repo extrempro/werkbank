@@ -1,4 +1,5 @@
 import { useEffect, useState, type FormEvent } from "react";
+import { rowLink } from "../../components/rowLink";
 import {
   ErrorSummary,
   Field,
@@ -539,7 +540,7 @@ export function HardwarePage({ roles }: { roles: readonly string[] }) {
               </thead>
               <tbody role="rowgroup">
                 {shown.map((device) => (
-                  <tr key={device.id} role="row">
+                  <tr key={device.id} role="row" {...rowLink({ href: hardwarePath(device.id) })}>
                     <th scope="row" role="rowheader">
                       <Link to={hardwarePath(device.id)}>{device.name}</Link>
                       {device.hostname && (

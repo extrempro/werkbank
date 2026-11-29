@@ -1,4 +1,5 @@
 import { ConfirmButton } from "../../components/ConfirmDialog";
+import { rowLink } from "../../components/rowLink";
 import { InfoTip } from "../../components/InfoTip";
 import {
   useEffect,
@@ -1469,14 +1470,7 @@ function ItemTableRow({
   // Das PDF der neuesten Rechnung mit Beleg, zum direkten Öffnen
   const pdf = (item.invoices ?? []).find((ref) => ref.has_document);
   return (
-    <tr
-      className={selected ? "case-row is-selected" : "case-row"}
-      onClick={(event) => {
-        if (!(event.target as HTMLElement).closest("button, a")) {
-          onOpen();
-        }
-      }}
-    >
+    <tr {...rowLink({ onOpen, selected: selected, className: "case-row" })}>
       <td className="col-nr mono nowrap">{item.number}</td>
       <td className="case-title-cell">
         <span className="case-meta small">

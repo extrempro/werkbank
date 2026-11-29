@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { LinkRow } from "../../../components/rowLink";
 import { errorText, formatDateTime } from "../../../api";
 import { Feedback, type FeedbackMessage } from "../../../components/Feedback";
 import { FilterBar } from "../../../components/FilterBar";
@@ -665,7 +666,7 @@ export function NetbirdPeersPage() {
                   {rows.slice(0, limit).map((row) => {
                     const isSelected = row.id === selected;
                     return (
-                      <tr key={row.id} className={isSelected ? "is-selected" : undefined}>
+                      <LinkRow key={row.id} onOpen={() => choose(row.id)} selected={isSelected}>
                         <th scope="row">
                           <button
                             type="button"
@@ -708,7 +709,7 @@ export function NetbirdPeersPage() {
                                 </span>
                               ))}
                         </td>
-                      </tr>
+                      </LinkRow>
                     );
                   })}
                 </tbody>

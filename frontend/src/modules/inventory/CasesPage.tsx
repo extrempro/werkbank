@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState, type CSSProperties, type FormEvent } from "react";
+import { rowLink } from "../../components/rowLink";
 import { errorText } from "../../api";
 import { Link } from "../../components/Link";
 import { INVENTORY_CASES_PATH as CASES_PATH } from "../../navigation";
@@ -635,14 +636,7 @@ function CaseRow({ entry, selected }: { entry: CaseSummary; selected: boolean })
   const path = casePath(entry.id);
   const open = () => navigate(path);
   return (
-    <tr
-      className={selected ? "case-row is-selected" : "case-row"}
-      onClick={(event) => {
-        if (!(event.target as HTMLElement).closest("a")) {
-          open();
-        }
-      }}
-    >
+    <tr {...rowLink({ href: path, selected: selected, className: "case-row" })}>
       <td className="col-nr mono nowrap">{entry.number}</td>
       <td className="case-title-cell">
         <span className="case-meta small">

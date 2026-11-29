@@ -1,4 +1,5 @@
 import { useEffect, useState, type FormEvent } from "react";
+import { rowLink } from "../../components/rowLink";
 import {
   ErrorSummary,
   Field,
@@ -273,7 +274,7 @@ export function ProjectsPage({ roles }: { roles: readonly string[] }) {
                 </thead>
                 <tbody>
                   {shown.map((project) => (
-                    <tr key={project.id}>
+                    <tr key={project.id} {...rowLink({ href: projectPath(project.id) })}>
                       <th scope="row">
                         <Link to={projectPath(project.id)}>{project.name}</Link>
                         {project.description && (

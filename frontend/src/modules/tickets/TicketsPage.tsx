@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { rowLink } from "../../components/rowLink";
 import { errorText, formatDateTime } from "../../api";
 import { FilterBar } from "../../components/FilterBar";
 import { InfoTip } from "../../components/InfoTip";
@@ -309,7 +310,10 @@ export function TicketTable({
               .filter(Boolean)
               .join(" ");
             return (
-              <tr key={ticket.number} className={classes || undefined}>
+              <tr
+                key={ticket.number}
+                {...rowLink({ href: ticketPath(ticket.number), className: classes })}
+              >
                 <th scope="row">
                   <Link to={ticketPath(ticket.number)}>
                     <span className="mono">{ticketLabel(ticket.number)}</span> {ticket.subject}

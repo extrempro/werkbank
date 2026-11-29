@@ -1,3 +1,4 @@
+import { rowLink } from "../../components/rowLink";
 import {
   useEffect,
   useRef,
@@ -1208,12 +1209,11 @@ export function InvoicesPage({
                       return (
                         <tr
                           key={entry.id}
-                          className={isSelected ? "case-row is-selected" : "case-row"}
-                          onClick={(event) => {
-                            if (!(event.target as HTMLElement).closest("button, a")) {
-                              openIt();
-                            }
-                          }}
+                          {...rowLink({
+                            onOpen: openIt,
+                            selected: isSelected,
+                            className: "case-row",
+                          })}
                         >
                           <td className="case-title-cell">
                             <span className="case-meta small">

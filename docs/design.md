@@ -60,6 +60,18 @@ Ziel: Jeder Screen sieht gleich aufgebaut aus und wird gleich bedient. Maßstab 
 - Gruppieren und Sortieren über eine Auswahl gibt es nur bei den Budgetposten (nach Konto, Partner oder nicht gruppiert; am Handy sortieren über eine Auswahl, weil die Spaltenköpfe fehlen).
 - Ausnahme Gerätezuordnung: Das Detail öffnet als modale Seitenleiste von rechts (am Handy volle Breite), der Scan als Dialog in drei Schritten (am Handy bildschirmfüllend), weil beide Abläufe vor allem am Handy neben dem Gerät laufen. Am Handy Karten statt Tabelle; der Fortschritt steht als vier Striche neben dem Status-Badge.
 
+### Klickbare Zeilen
+
+- Führt eine Zeile in einer Tabelle zu einem Detail (eigene Seite, Detail daneben, Seitenblatt oder Dialog), ist die **ganze Zeile** klickbar, nicht nur der Titel. Gilt für bestehende und neue Listen.
+- Für Tastatur und Screenreader bleibt ein echter Link oder Knopf im Titel zuständig. Die Zeile selbst bekommt keine `role`, kein `tabindex` und keinen eigenen Namen.
+- Andere Bedienelemente in der Zeile (Links zu anderen Dingen, Knöpfe, Checkboxen, Auswahlfelder, Menüs) behalten ihre eigene Aktion und öffnen das Detail nicht.
+- Kein Öffnen, wenn in der Zeile Text markiert ist (z. B. eine IP zum Kopieren).
+- Hat die Zeile ein Ziel (Link), öffnen Strg/Cmd-Klick und Mittelklick es in einem neuen Tab.
+- Beim Überfahren: Mauszeiger als Hand, Zeile hinterlegt (`--farbe-hover`), Titel unterstrichen. Die gewählte Zeile bleibt markiert (`--farbe-auswahl`, `is-selected`).
+- Umsetzung nur über `components/rowLink.tsx`: `<tr {...rowLink({ href })}>` für ein Ziel, `rowLink({ onOpen, selected })` für ein Detail auf derselben Seite, `<LinkRow …>` wenn das Öffnen auf Refs der Seite zugreift. Nicht je Seite nachbauen.
+- Tests: Unit-Test und E2E-Test je Liste mit Detail: Klick in eine Zelle außerhalb des Titels öffnet das Detail.
+- Zeilen ohne Detail (z. B. Protokolle, deren Links zu anderen Dingen führen) bleiben, wie sie sind.
+
 ## 3. Buttons und Aktionen
 
 | Art | Aussehen | Verwendung |

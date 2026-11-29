@@ -152,7 +152,12 @@ test("Tickets: Status und Zuständigkeit gelten erst nach „Bestätigen“, Not
   const link = page.getByRole("link", { name: new RegExp(`T-${s.number}`) });
   await expect(link).toBeVisible();
   await expectNoA11yViolations(page);
-  await link.click();
+  // Ganze Zeile klickbar: Klick auf den Status öffnet das Ticket
+  await page
+    .getByRole("row", { name: new RegExp(`T-${s.number}`) })
+    .locator("td")
+    .first()
+    .click();
 
   await expect(page).toHaveURL(new RegExp(`/tickets/${s.number}$`));
   await expect(page.getByText("Anruf erfasst")).toBeVisible();

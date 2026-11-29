@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { rowLink } from "../components/rowLink";
 import { errorText, formatDateTime, getJson, postJson, putJson } from "../api";
 import { Avatar } from "../components/Avatar";
 import { useConfirm } from "../components/ConfirmDialog";
@@ -348,14 +349,7 @@ function PersonRow({
       ? { tone: "neutral", text: rights.length === 1 ? "1 Bereich" : `${rights.length} Bereiche` }
       : { tone: "neutral", text: "ohne Rechte" };
   return (
-    <tr
-      className={selected ? "case-row is-selected" : "case-row"}
-      onClick={(event) => {
-        if (!(event.target as HTMLElement).closest("a, button")) {
-          onOpen();
-        }
-      }}
-    >
+    <tr {...rowLink({ onOpen, selected: selected, className: "case-row" })}>
       <td className="case-title-cell">
         <span className="case-meta small">
           {person.last_login_at
