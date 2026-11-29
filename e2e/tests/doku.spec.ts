@@ -104,7 +104,7 @@ test("Doku: Seite anlegen, schreiben, Versionen, Rechte, Sperren und Papierkorb"
   await loginAs(page, ["Doku.Nutzer"], s.editor);
   await page.goto("/doku");
   await expect(
-    page.getByRole("heading", { level: 2, name: s.space }),
+    page.getByRole("heading", { level: 3, name: s.space }),
   ).toBeVisible();
   await expectNoA11yViolations(page);
 
@@ -704,7 +704,7 @@ test("Doku: Seite und Unterseite über das Plus im Baum, mit Emoji", async ({
   await loginAs(page, ["Doku.Nutzer"], s.editor);
   await page.goto("/doku");
   await expect(
-    page.getByRole("heading", { level: 2, name: s.space }),
+    page.getByRole("heading", { level: 3, name: s.space }),
   ).toBeVisible();
 
   // Seite oben im Arbeitsbereich
@@ -863,4 +863,64 @@ test("Doku: Baustein „Bitwarden-Einträge“ mit Link in den Tresor", async ({
   await expect(
     readerBlock.getByRole("button", { name: "Firewall bearbeiten" }),
   ).toHaveCount(0);
+});
+
+test("Doku: Übersicht, alles auf- und zuklappen, Seitenmenü verstellen", async ({
+  page,
+  browser,
+}, testInfo) => {
+  const stamp = `${testInfo.project.name}-${Date.now()}`.replace(/\s+/g, "-");
+  const s = await setup(browser, stamp);
+  const ina = await apiAs(browser, ["Doku.Nutzer"], s.editor);
+  const parent = await ina.post("/api/doku/pages", {
+    data: { space_id: s.spaceId, parent_id: null, title: `Netzwerk ${stamp}` },
+    headers: HEADERS,
+  });
+  expect(parent.status()).toBe(201);
+  const parentId = ((await parent.json()) as { id: string }).id;
+  const child = await ina.post("/api/doku/pages", {
+    data: { space_id: s.spaceId, parent_id: parentId, title: `VLAN ${stamp}` },
+    headers: HEADERS,
+  });
+  expect(child.status()).toBe(201);
+
+  await loginAs(page, ["Doku.Nutzer"], s.editor);
+  await page.goto("/doku");
+  await expect(page.getByRole("heading", { level: 1 })).toContainText("Ina");
+  const recent = page.getByRole("region", { name: "Zuletzt geändert" });
+  await expect(
+    recent.getByRole("link", { name: `VLAN ${stamp}` }),
+  ).toBeVisible();
+  await expect(page.getByRole("region", { name: /Für dich/ })).toBeVisible();
+  const spaces = page.getByRole("region", { name: "Arbeitsbereiche" });
+  await expect(
+    spaces.getByRole("heading", { level: 3, name: s.space }),
+  ).toBeVisible();
+  await expectNoA11yViolations(page);
+
+  const menu = await tree(page);
+  await menu.getByRole("button", { name: "Alle aufklappen" }).click();
+  await expect(menu.getByRole("link", { name: `VLAN ${stamp}` })).toBeVisible();
+  await menu.getByRole("button", { name: "Alle zuklappen" }).click();
+  await expect(menu.getByRole("link", { name: `VLAN ${stamp}` })).toBeHidden();
+
+  if (!isPhone(page)) {
+    const nav = page.getByRole("navigation", { name: "Seiten: Dokumentation" });
+    const grip = page.getByRole("button", {
+      name: /Breite des Seitenmenüs ändern/,
+    });
+    await grip.focus();
+    await page.keyboard.press("End");
+    await expect
+      .poll(async () => Math.round((await nav.boundingBox())?.width ?? 0))
+      .toBe(480);
+    await page.reload();
+    await expect
+      .poll(async () => Math.round((await nav.boundingBox())?.width ?? 0))
+      .toBe(480);
+    await grip.dblclick();
+    await expect
+      .poll(async () => Math.round((await nav.boundingBox())?.width ?? 0))
+      .toBeLessThan(480);
+  }
 });

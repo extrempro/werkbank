@@ -210,6 +210,27 @@ export function DokuMenuContent({ pageId, adminOpen, onNavigate, onCreated }: Me
   const canCreate = (spaces ?? []).some(
     (space) => space.role === "edit" || space.role === "manage",
   );
+  // Alles auf- und zuklappen: alle Arbeitsbereiche und Seiten mit Unterseiten
+  const foldable = useMemo(() => {
+    const keys: { key: string; fallback: boolean }[] = [];
+    for (const space of spaces ?? []) {
+      keys.push({ key: `s${space.id}`, fallback: (spaces ?? []).length <= 3 && !space.archived });
+      const parents = new Set(space.pages.map((page) => page.parent_id).filter(Boolean));
+      for (const page of space.pages) {
+        if (parents.has(page.id)) {
+          keys.push({ key: page.id, fallback: false });
+        }
+      }
+    }
+    return keys;
+  }, [spaces]);
+  const allOpen = foldable.every(({ key, fallback }) => isOpen(key, fallback));
+  // Beim Zuklappen bleibt der Weg zur offenen Seite sichtbar
+  const allClosed = foldable.every(
+    ({ key, fallback }) => onPath.has(key) || !isOpen(key, fallback),
+  );
+  const setAll = (value: boolean) =>
+    setOpen(Object.fromEntries(foldable.map(({ key }) => [key, value || onPath.has(key)])));
 
   const link = (path: string, children: React.ReactNode, current: boolean, className?: string) => (
     <a
@@ -372,6 +393,31 @@ export function DokuMenuContent({ pageId, adminOpen, onNavigate, onCreated }: Me
                 )}
               </li>
             </ul>
+            {foldable.length > 0 && (
+              <div className="doku-tree-tools">
+                <span className="side-subhead">Seitenbaum</span>
+                <button
+                  type="button"
+                  className="row-button"
+                  aria-label="Alle aufklappen"
+                  title="Alle aufklappen"
+                  disabled={allOpen}
+                  onClick={() => setAll(true)}
+                >
+                  <Icon name="alles-ausklappen" />
+                </button>
+                <button
+                  type="button"
+                  className="row-button"
+                  aria-label="Alle zuklappen"
+                  title="Alle zuklappen"
+                  disabled={allClosed}
+                  onClick={() => setAll(false)}
+                >
+                  <Icon name="alles-einklappen" />
+                </button>
+              </div>
+            )}
             {spaces === null && !failed && <p className="small">Wird geladen …</p>}
             {spaces?.map((space) => {
               const key = `s${space.id}`;

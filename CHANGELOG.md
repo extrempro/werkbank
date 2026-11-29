@@ -4,6 +4,15 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.163.0] – 2026-11-29
+
+### Neu
+
+- **Dokumentation: neue Übersicht.** Suche über alle Arbeitsbereiche, „Für dich“ (Erwähnungen, offene Kommentare mit Beteiligung, offene Aufgaben auf eigenen Seiten), „Zuletzt geändert“ (alle, von mir, von anderen) und Arbeitsbereiche als Kacheln mit Zahl der Seiten, letzter Änderung und Rolle. Neuer Endpunkt `GET /api/doku/overview`, nur lesbare Seiten.
+- **Dokumentation: Seitenbaum alles auf- und zuklappen.** Zwei Knöpfe über dem Baum; der Weg zur offenen Seite bleibt beim Zuklappen sichtbar.
+- **Seitenmenü verstellbar.** Anfasser am rechten Rand des Seitenmenüs (ziehen, Pfeiltasten, Doppelklick zurück), Breite 200 bis 480 px, gilt für alle Bereiche und wird im Browser gemerkt.
+- Doku: `spec.md`, `design.md`, `security/asvs-l2.md`, Handbuch, Info-Symbole.
+
 ## [0.162.0] – 2026-11-28
 
 ### Neu
