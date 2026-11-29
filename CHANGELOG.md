@@ -4,6 +4,13 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.165.0] – 2026-11-29
+
+### Neu
+
+- **FortiGate: Zertifikat je Gerät bestätigen.** „Zertifikat prüfen“ in Verwaltung › FortiGate liest nur das vorgelegte Zertifikat (TLS-Aufbau ohne Token und ohne Anfrage) und zeigt Fingerabdruck SHA-256, Inhaber, Aussteller und Gültigkeit. Bestätigen mit Rückfrage; der Server ruft erneut ab und speichert nur bei gleichem Fingerabdruck und gültiger Laufzeit. Danach ist genau dieses Zertifikat der einzige Vertrauensanker für das Gerät (TLS ab 1.2, ohne Namensprüfung, geprüft vor dem Senden des Tokens). Adresswechsel oder „Bestätigung aufheben“ entfernt es; alles im Audit. Kein Schalter zum Abschalten der TLS-Prüfung. Migration 0107, Endpunkte `POST`/`PUT`/`DELETE /api/admin/settings/fortigate/devices/{id}/certificate`.
+- Doku: `spec.md`, `security/asvs-l2.md`, Handbuch („FortiGate einrichten“), Info-Symbol „Zertifikat“.
+
 ## [0.164.0] – 2026-11-29
 
 ### Neu
