@@ -512,6 +512,11 @@ export const HELP = {
     topic: ["verwaltung", "berechtigungen"],
   },
   // Dokumentation
+  "start.was_ist_passiert": {
+    term: "Was ist passiert?",
+    text: "Neuigkeiten aus deinen Bereichen seit deinem letzten Besuch, sortiert nach „Braucht dich“, „Wichtig“ und „Zur Info“. Du siehst nur, was du auch öffnen darfst.",
+    topic: ["grundlagen", "was-ist-passiert"],
+  },
   "doku.fuer_dich": {
     term: "Für dich",
     text: "Erwähnungen der letzten 30 Tage, offene Kommentare, in denen du mitschreibst, und offene Aufgaben auf Seiten, die du angelegt oder zuletzt geändert hast.",
@@ -707,6 +712,7 @@ export const PAGE_HELP: Readonly<Record<string, readonly TopicRef[]>> = {
   "/konto": [["grundlagen", "konto"]],
   "/konto/rueckmeldungen": [["grundlagen", "rueckmeldung"]],
   "/neuigkeiten": [["grundlagen", "konto"]],
+  "/was-ist-passiert": [["grundlagen", "was-ist-passiert"]],
   "/benachrichtigungen": [["grundlagen", "benachrichtigungen"]],
   "/konto/benachrichtigungen": [["grundlagen", "benachrichtigungen"]],
   "/m365": [["m365", "uebersicht"]],

@@ -13,10 +13,17 @@ from typing import Annotated, Any, Literal
 from fastapi import APIRouter, Query
 from pydantic import BaseModel
 from sqlalchemy import or_, select
+from sqlalchemy.orm import Session
 
 from werkbank.core.deps import DbDep
 from werkbank.core.sessions import now_utc
-from werkbank.modules.doku.access import LEVEL, AccessDep, RightsResolver, space_pages
+from werkbank.modules.doku.access import (
+    LEVEL,
+    AccessDep,
+    DokuAccess,
+    RightsResolver,
+    space_pages,
+)
 from werkbank.modules.doku.models import (
     ROLE_READ,
     DokuComment,
@@ -94,15 +101,10 @@ def _path(page: DokuPage, pages: dict[uuid.UUID, DokuPage], space: str) -> str:
     return SEP.join([space, *reversed(names)])
 
 
-@router.get("/overview")
-def overview(
-    access: AccessDep,
-    db: DbDep,
-    changes: Annotated[Literal["alle", "ich", "andere"], Query()] = "alle",
-    limit: Annotated[int, Query(ge=1, le=RECENT_MAX)] = 5,
-) -> OverviewOut:
-    name = access.name
-    now = now_utc()
+def readable_pages(
+    db: Session, access: DokuAccess
+) -> tuple[dict[uuid.UUID, DokuPage], dict[int, str], list[SpaceStats]]:
+    """Seiten, die die Person lesen darf, Namen der Arbeitsbereiche und Kennzahlen je Bereich."""
     visible: dict[uuid.UUID, DokuPage] = {}
     space_names: dict[int, str] = {}
     stats: list[SpaceStats] = []
@@ -120,6 +122,35 @@ def overview(
                     changed_at=max((p.updated_at for p in own), default=None),
                 )
             )
+    return visible, space_names, stats
+
+
+def open_threads(db: Session, access: DokuAccess, ids: list[uuid.UUID]) -> list[DokuThread]:
+    """Offene Kommentare auf diesen Seiten, die die Person begonnen oder beantwortet hat."""
+    if not access.oid or not ids:
+        return []
+    involved = select(DokuComment.thread_id).where(DokuComment.author_oid == access.oid)
+    return list(
+        db.scalars(
+            select(DokuThread).where(
+                DokuThread.page_id.in_(ids),
+                DokuThread.resolved_at.is_(None),
+                or_(DokuThread.created_by_oid == access.oid, DokuThread.id.in_(involved)),
+            )
+        ).all()
+    )
+
+
+@router.get("/overview")
+def overview(
+    access: AccessDep,
+    db: DbDep,
+    changes: Annotated[Literal["alle", "ich", "andere"], Query()] = "alle",
+    limit: Annotated[int, Query(ge=1, le=RECENT_MAX)] = 5,
+) -> OverviewOut:
+    name = access.name
+    now = now_utc()
+    visible, space_names, stats = readable_pages(db, access)
     all_pages = visible
 
     mentions: list[Mention] = []
@@ -147,14 +178,7 @@ def overview(
                     at=comment.created_at,
                 )
             )
-        involved = select(DokuComment.thread_id).where(DokuComment.author_oid == access.oid)
-        threads = db.scalars(
-            select(DokuThread).where(
-                DokuThread.page_id.in_(ids),
-                DokuThread.resolved_at.is_(None),
-                or_(DokuThread.created_by_oid == access.oid, DokuThread.id.in_(involved)),
-            )
-        ).all()
+        threads = open_threads(db, access, ids)
         open_count = len(threads)
         for thread in threads:
             title = visible[thread.page_id].title

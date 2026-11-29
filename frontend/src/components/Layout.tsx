@@ -162,6 +162,8 @@ import {
   parsePagePath as parseDokuPagePath,
 } from "../modules/doku/api";
 import { NOTIFICATION_SETTINGS_PATH, NOTIFICATIONS_PATH } from "../notifications";
+import { CATCHUP_PATH } from "../catchup";
+import { CatchupPage } from "../pages/CatchupPage";
 import { useMediaQuery } from "./FilterBar";
 import { HelpProvider, topicLink } from "../help/HelpContext";
 import { pageTopics } from "../help/terms";
@@ -498,6 +500,8 @@ export function Layout({ me }: LayoutProps) {
     page = <SearchPage roles={me.roles} />;
   } else if (path === NEWS_PATH) {
     page = <NewsPage onSeen={onNewsSeen} />;
+  } else if (path === CATCHUP_PATH) {
+    page = <CatchupPage />;
   } else if (path === NOTIFICATIONS_PATH) {
     page = <NotificationsPage />;
   } else if (path === FEEDBACK_PATH) {

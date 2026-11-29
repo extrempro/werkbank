@@ -2039,9 +2039,175 @@ section + section {
   background: var(--farbe-grund);
 }
 
-.start-activity {
+.start-main {
   flex: 999 1 520px;
   min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+/* In der Spalte nicht auf die Breite der Zeile strecken */
+.start-main > .panel {
+  flex: none;
+}
+
+/* Seit deinem letzten Besuch: je Bereich eine Zeile mit Zahlen */
+.start-since-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.start-since-list li + li {
+  border-top: 1px solid var(--farbe-rand);
+}
+
+.start-since-link {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 44px;
+  padding: 8px 16px;
+  color: var(--farbe-text);
+  text-decoration: none;
+}
+
+.start-since-link:hover .start-since-name {
+  text-decoration: underline;
+}
+
+.start-since-name {
+  font-weight: 600;
+}
+
+.start-since-chips {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+/* Was ist passiert? */
+.catchup-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.catchup-level {
+  margin-top: 16px;
+}
+
+.panel.catchup-level-braucht_dich {
+  border-left: 4px solid var(--farbe-primaer);
+}
+
+.panel.catchup-level-wichtig {
+  border-left: 4px solid var(--farbe-todo-text);
+}
+
+.catchup-level .panel-head h2 {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.catchup-count {
+  display: inline-block;
+  min-width: 22px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: var(--farbe-neutral-flaeche);
+  color: var(--farbe-text-mittel);
+  font-size: 0.75rem;
+  font-weight: 700;
+  text-align: center;
+}
+
+.catchup-list,
+.catchup-items {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.catchup-entry {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 10px 16px;
+}
+
+.catchup-entry + .catchup-entry {
+  border-top: 1px solid var(--farbe-rand);
+}
+
+.catchup-title {
+  font-weight: 600;
+}
+
+.catchup-bundle summary {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  position: relative;
+  min-height: 24px;
+  padding-left: 18px;
+  cursor: pointer;
+  list-style: none;
+}
+
+.catchup-bundle summary::-webkit-details-marker {
+  display: none;
+}
+
+/* Pfeil: zeigt nach rechts, aufgeklappt nach unten */
+.catchup-bundle summary::before {
+  content: "";
+  position: absolute;
+  left: 2px;
+  top: 0.55em;
+  width: 7px;
+  height: 7px;
+  border-right: 2px solid currentColor;
+  border-bottom: 2px solid currentColor;
+  transform: rotate(-45deg);
+  transition: transform 0.15s;
+}
+
+.catchup-bundle[open] summary::before {
+  transform: rotate(45deg);
+}
+
+.catchup-bundle summary .small {
+  color: var(--farbe-text-mittel);
+}
+
+.catchup-items {
+  margin: 8px 0 0 18px;
+  padding-left: 16px;
+  border-left: 2px solid var(--farbe-rand);
+}
+
+.catchup-items li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
+  padding: 4px 0;
+}
+
+.catchup-items .catchup-title {
+  font-weight: 400;
+}
+
+.catchup-more {
+  margin: 6px 0 0 16px;
 }
 
 .panel {

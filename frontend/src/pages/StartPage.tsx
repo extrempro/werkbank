@@ -1,4 +1,6 @@
+import { useEffect, useState } from "react";
 import type { Me, Task } from "../api";
+import { fetchCatchupSummary, newsText, sinceText, type CatchupSummary } from "../catchup";
 import { Icon } from "../components/Icon";
 import { Link } from "../components/Link";
 import { entriesFor } from "../components/nav/menuGroups";
@@ -7,7 +9,7 @@ import { areasFor, type NavEntry } from "../navigation";
 import { RECENT_SHOWN, useNavPrefs } from "../navPrefs";
 import { firstName, greeting } from "../user";
 import { ModuleTiles } from "./ModuleTiles";
-import { RecentActivity } from "./RecentActivity";
+import { SinceVisit } from "./SinceVisit";
 
 interface StartPageProps {
   me: Me;
@@ -55,6 +57,18 @@ function PageList({ entries, pins }: { entries: NavEntry[]; pins: boolean }) {
 
 export function StartPage({ me, tasks, now = new Date() }: StartPageProps) {
   const prefs = useNavPrefs();
+  // undefined: lädt noch, null: nicht abrufbar
+  const [catchup, setCatchup] = useState<CatchupSummary | null | undefined>(undefined);
+  useEffect(() => {
+    let active = true;
+    fetchCatchupSummary().then(
+      (result) => active && setCatchup(result),
+      () => active && setCatchup(null),
+    );
+    return () => {
+      active = false;
+    };
+  }, []);
   const areas = areasFor(me.roles);
   const pinned = entriesFor(areas, prefs.pinned);
   const recent = entriesFor(areas, prefs.recent).slice(0, RECENT_SHOWN);
@@ -73,44 +87,48 @@ export function StartPage({ me, tasks, now = new Date() }: StartPageProps) {
         <p className="page-sub">
           {date}
           {summary(tasks)}
+          {catchup && ` · ${newsText(catchup.total)} seit ${sinceText(catchup.since, now)}`}
         </p>
       </header>
       <div className="start-columns">
-        <section
-          id="aufgaben"
-          tabIndex={-1}
-          className="panel start-tasks"
-          aria-labelledby="aufgaben-titel"
-        >
-          <div className="panel-head">
-            <h2 id="aufgaben-titel">Meine Aufgaben</h2>
-            <span className="small">aus allen Modulen</span>
-          </div>
-          {tasks === null && (
-            <p role="status" className="panel-empty">
-              Wird geladen …
-            </p>
-          )}
-          {tasks !== null && tasks.length === 0 && (
-            <p className="panel-empty">Keine offenen Aufgaben.</p>
-          )}
-          {tasks !== null && tasks.length > 0 && (
-            <ul className="tasks">
-              {tasks.map((task) => (
-                <li key={`${task.module}-${task.title}`}>
-                  <span className={moduleClass(task.module)}>{task.module}</span>
-                  <span className="task-text">
-                    <Link to={task.link} className="task-title">
-                      {task.title}
-                      {task.count > 1 && ` (${task.count})`}
-                    </Link>
-                    {task.subtitle && <span className="small">{task.subtitle}</span>}
-                  </span>
-                </li>
-              ))}
-            </ul>
-          )}
-        </section>
+        <div className="start-main">
+          <section
+            id="aufgaben"
+            tabIndex={-1}
+            className="panel start-tasks"
+            aria-labelledby="aufgaben-titel"
+          >
+            <div className="panel-head">
+              <h2 id="aufgaben-titel">Braucht dich</h2>
+              <span className="small">Meine Aufgaben aus allen Bereichen</span>
+            </div>
+            {tasks === null && (
+              <p role="status" className="panel-empty">
+                Wird geladen …
+              </p>
+            )}
+            {tasks !== null && tasks.length === 0 && (
+              <p className="panel-empty">Keine offenen Aufgaben.</p>
+            )}
+            {tasks !== null && tasks.length > 0 && (
+              <ul className="tasks">
+                {tasks.map((task) => (
+                  <li key={`${task.module}-${task.title}`}>
+                    <span className={moduleClass(task.module)}>{task.module}</span>
+                    <span className="task-text">
+                      <Link to={task.link} className="task-title">
+                        {task.title}
+                        {task.count > 1 && ` (${task.count})`}
+                      </Link>
+                      {task.subtitle && <span className="small">{task.subtitle}</span>}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+          <SinceVisit summary={catchup} now={now} />
+        </div>
         <div className="start-side">
           <section className="panel start-pinned" aria-labelledby="angeheftet-titel">
             <div className="panel-head">
@@ -135,7 +153,6 @@ export function StartPage({ me, tasks, now = new Date() }: StartPageProps) {
           )}
         </div>
         <ModuleTiles roles={me.roles} />
-        <RecentActivity />
       </div>
     </div>
   );

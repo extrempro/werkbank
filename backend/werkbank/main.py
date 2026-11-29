@@ -13,6 +13,7 @@ from werkbank.core.audit_api import router as audit_router
 from werkbank.core.auth import router as auth_router
 from werkbank.core.avatar import router as avatar_router
 from werkbank.core.branding import router as branding_router
+from werkbank.core.catchup import router as catchup_router
 from werkbank.core.csrf import OriginCheckMiddleware
 from werkbank.core.navigation import router as navigation_router
 from werkbank.core.notifications import router as notifications_router
@@ -34,6 +35,7 @@ from werkbank.modules.doku.api import router as doku_router
 from werkbank.modules.doku.collab import router as doku_live_router
 from werkbank.modules.doku.d3_api import router as doku_d3_router
 from werkbank.modules.doku.overview_api import router as doku_overview_router
+from werkbank.modules.doku.tasks import doku_tasks
 from werkbank.modules.evergreen.api import router as evergreen_router
 from werkbank.modules.evergreen.search import evergreen_search
 from werkbank.modules.evergreen.tasks import evergreen_tasks
@@ -64,6 +66,7 @@ from werkbank.modules.monitoring.fortigate.admin import router as fortigate_admi
 from werkbank.modules.monitoring.fortigate.api import router as fortigate_router
 from werkbank.modules.monitoring.netbird.admin import router as netbird_admin_router
 from werkbank.modules.monitoring.netbird.api import router as netbird_router
+from werkbank.modules.monitoring.netbird.tasks import netbird_tasks
 from werkbank.modules.monitoring.zabbix.admin import router as zabbix_admin_router
 from werkbank.modules.monitoring.zabbix.api import router as zabbix_router
 from werkbank.modules.monitoring.zabbix.reports_api import router as zabbix_reports_router
@@ -81,6 +84,7 @@ from werkbank.modules.tickets.ops_api import router as tickets_ops_router
 from werkbank.modules.tickets.recent_api import router as tickets_recent_router
 from werkbank.modules.tickets.settings_api import router as tickets_settings_router
 from werkbank.modules.tickets.settings_api import test_router as tickets_test_router
+from werkbank.modules.tickets.tasks import tickets_tasks
 from werkbank.modules.tickets.work_api import router as tickets_work_router
 from werkbank.modules.tools.account import router as tools_account_router
 from werkbank.modules.tools.api import router as tools_router
@@ -128,6 +132,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         budget_tasks,
         inventory_tasks,
         devices_tasks,
+        netbird_tasks,
+        tickets_tasks,
+        doku_tasks,
     ]
     # Module, die Treffer für die Suche liefern
     app.state.search_providers = [
@@ -144,6 +151,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(auth_router)
     app.include_router(account_sessions_router)
     app.include_router(audit_router)
+    app.include_router(catchup_router)
     app.include_router(permissions_router)
     app.include_router(avatar_router)
     app.include_router(admin_settings_router)

@@ -95,56 +95,53 @@ describe("StartPage", () => {
     expect(screen.queryByText("Keine offenen Aufgaben.")).toBeNull();
   });
 
-  it("zeigt die letzten Aktivitäten aus der Glocke", async () => {
+  it("zeigt, was seit dem letzten Besuch passiert ist, je Bereich", async () => {
     mockApi({
-      "/api/notifications": {
-        unread: 1,
-        entries: [
-          {
-            id: 5,
-            kind: "m365.aenderung",
-            module: "Microsoft 365",
-            title: "3 neue Änderungen",
-            link: "/m365/aenderungen",
-            created_at: "2026-11-14T08:00:00Z",
-            read: false,
-          },
-          {
-            id: 4,
-            kind: "budget.rechnung",
-            module: "IT-Budget",
-            title: "Rechnung fällig",
-            link: "https://example.com/fremd",
-            created_at: "2026-11-13T08:00:00Z",
-            read: true,
-          },
+      "/api/catchup/summary": {
+        since: "2026-11-13T16:42:00Z",
+        total: 5,
+        needs_you: 2,
+        important: 1,
+        modules: [
+          { module: "IT-Budget", total: 3, needs_you: 2, important: 0 },
+          { module: "Tickets", total: 2, needs_you: 0, important: 1 },
         ],
       },
     });
-    render(<StartPage me={me} tasks={[]} />);
-    const panel = await screen.findByRole("region", { name: "Letzte Aktivitäten" });
-    const first = await within(panel).findByRole("link", { name: /3 neue Änderungen/ });
-    expect(first).toHaveAttribute("href", "/m365/aenderungen");
-    expect(first).toHaveTextContent("Ungelesen:");
-    // Fremde Ziele führen nie aus der Werkbank heraus.
-    expect(within(panel).getByRole("link", { name: /Rechnung fällig/ })).toHaveAttribute(
+    render(<StartPage me={me} tasks={[]} now={new Date(2026, 10, 14, 8, 30)} />);
+    const panel = screen.getByRole("region", { name: /Seit deinem letzten Besuch/ });
+    const budget = await within(panel).findByRole("link", { name: /IT-Budget/ });
+    expect(budget).toHaveAttribute("href", "/was-ist-passiert?bereich=IT-Budget");
+    expect(budget).toHaveTextContent("2 braucht dich");
+    expect(within(panel).getByRole("link", { name: /Tickets/ })).toHaveTextContent("1 wichtig");
+    expect(await screen.findByText(/5 Neuigkeiten seit gestern/)).toBeVisible();
+    expect(within(panel).getByRole("link", { name: "Was ist passiert?" })).toHaveAttribute(
       "href",
-      "/benachrichtigungen",
+      "/was-ist-passiert",
     );
-    expect(within(panel).getByRole("link", { name: "Alle Benachrichtigungen" })).toBeVisible();
   });
 
-  it("sagt, wenn es noch keine Aktivitäten gibt", async () => {
-    mockApi({ "/api/notifications": { unread: 0, entries: [] } });
-    render(<StartPage me={me} tasks={[]} />);
-    expect(await screen.findByText("Noch nichts Neues aus deinen Bereichen.")).toBeVisible();
+  it("sagt, wenn seit dem letzten Besuch nichts passiert ist", async () => {
+    mockApi({
+      "/api/catchup/summary": {
+        since: "2026-11-14T07:10:00Z",
+        total: 0,
+        needs_you: 0,
+        important: 0,
+        modules: [],
+      },
+    });
+    render(<StartPage me={me} tasks={[]} now={new Date(2026, 10, 14, 12, 0)} />);
+    expect(await screen.findByText(/Nichts Neues seit heute/)).toBeVisible();
   });
 
   it("zeigt den leeren Zustand und den Ladezustand", () => {
     const { rerender } = render(<StartPage me={me} tasks={[]} />);
     expect(screen.getByText("Keine offenen Aufgaben.")).toBeVisible();
     rerender(<StartPage me={me} tasks={null} />);
-    expect(screen.getByRole("status")).toHaveTextContent("Wird geladen");
+    expect(
+      screen.getAllByRole("status").some((node) => node.textContent?.includes("Wird geladen")),
+    ).toBe(true);
   });
 
   it("begrüßt nach Tageszeit und nennt Datum und Zahl der Aufgaben", () => {

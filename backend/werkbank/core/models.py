@@ -52,6 +52,13 @@ class User(Base):
     permissions_since: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     # Herkunft beim ersten Setzen: "app_rollen" oder "verwaltung"
     permissions_origin: Mapped[str | None] = mapped_column(String(16))
+    # „Was ist passiert?“ (core/catchup.py): Beginn des laufenden Besuchs zuletzt gesehen,
+    # Stand „seit letztem Besuch“ und gewählter Zeitraum
+    catchup_visit_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    catchup_since: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    catchup_period: Mapped[str] = mapped_column(
+        String(8), default="besuch", server_default="besuch"
+    )
 
 
 class AuditLog(Base):
