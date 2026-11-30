@@ -7431,6 +7431,23 @@ td > .budget-row-actions {
     box-shadow: 0 1px 2px rgb(20 33 61 / 6%);
   }
 
+  /* Klickbare Zeile als Karte: ganze Karte hinterlegen, nicht jede Zelle einzeln */
+  .table-cards tr.row-link:hover,
+  .table-cards tr.row-link.is-selected {
+    background: var(--farbe-hover);
+  }
+
+  .table-cards tr.row-link.is-selected {
+    border-color: var(--farbe-primaer);
+    background: var(--farbe-auswahl);
+  }
+
+  .table-cards tr.row-link > td,
+  .table-cards tr.row-link > th,
+  .fg-table.table-cards tr.is-selected > * {
+    background: transparent;
+  }
+
   /* Zwischenüberschrift einer Gruppe: keine Karte */
   .table-cards tr.card-group {
     display: block;
@@ -18501,6 +18518,90 @@ textarea.field-control {
 
 .fg-list {
   min-width: 0;
+}
+
+/* Ohne gewählte Policy: kein Detail, Tabelle in voller Breite */
+.fg-layout-ohne-detail {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+/* Lange Listen in Quelle, Ziel, Dienst: untereinander, Treffer der Suche zuerst */
+.fg-names ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.fg-names li {
+  overflow-wrap: break-word;
+}
+
+.fg-names li.fg-open {
+  align-self: flex-start;
+}
+
+.fg-name-hit {
+  font-weight: 700;
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 2px;
+}
+
+.fg-open-list {
+  padding: 2px 5px;
+  border: 1px solid var(--farbe-warn-rand-stark);
+  border-radius: 4px;
+  background: var(--farbe-warn-flaeche);
+}
+
+.fg-names-count,
+.fg-names-more {
+  display: block;
+  color: var(--farbe-text-mittel);
+}
+
+.fg-detail .fg-names ul {
+  flex-direction: row;
+  flex-wrap: wrap;
+  gap: 4px 6px;
+  margin-top: 2px;
+}
+
+.fg-detail .fg-names li {
+  padding: 1px 8px;
+  font-size: 0.9rem;
+  font-weight: 500;
+  border: 1px solid var(--farbe-rand);
+  border-radius: 6px;
+  background: var(--farbe-neutral-flaeche);
+}
+
+.fg-detail .fg-names li.fg-open {
+  border-color: var(--farbe-warn-rand-stark);
+  background: var(--farbe-warn-flaeche);
+}
+
+.fg-names-toggle {
+  margin-top: 4px;
+  min-height: 24px;
+}
+
+.fg-detail-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.fg-detail-close {
+  flex: none;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0;
+  font-size: 1.25rem;
 }
 
 .fg-detail {

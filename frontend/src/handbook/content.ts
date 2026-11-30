@@ -1267,7 +1267,7 @@ export const AREAS: readonly Area[] = [
             blocks: [
               {
                 kind: "text",
-                text: "Die Liste zeigt die Policies aller Geräte in der Reihenfolge, in der die FortiGate sie prüft: Je Gerät greift die erste passende Policy, die späteren nicht mehr. Offene Angaben wie „all“, „ALL“ oder „any“ sind farbig markiert. Ein Klick irgendwo in eine Zeile zeigt rechts alle Angaben, am Handy darunter.",
+                text: "Die Liste zeigt die Policies aller Geräte in der Reihenfolge, in der die FortiGate sie prüft: Je Gerät greift die erste passende Policy, die späteren nicht mehr. Offene Angaben wie „all“, „ALL“ oder „any“ sind farbig markiert. Ein Klick irgendwo in eine Zeile zeigt rechts alle Angaben, am Handy darunter. Mit „×“ oder der Esc-Taste schließt du die Angaben wieder, die Tabelle nutzt dann die ganze Breite. Lange Listen in Quelle, Ziel und Dienst stehen untereinander: In der Tabelle siehst du die ersten drei Einträge und „+ N weitere“, Treffer deiner Suche stehen vorn und sind hervorgehoben. In den Angaben rechts steht die ganze Liste mit ihrer Zahl, ab zwölf Einträgen klappst du sie mit „Alle … zeigen“ auf.",
               },
               {
                 kind: "list",

@@ -303,6 +303,8 @@ export function FortigateOverviewPage({ roles }: { roles: readonly string[] }) {
 
 // --- Gemeinsames für Listen ---------------------------------------------------------------
 
+const OPEN_WORDS = new Set(["all", "any"]);
+
 /** Namen einer Policy-Spalte; offene Angaben („all“, „ALL“, „any“) deutlich markiert. */
 function Names({
   names,
@@ -327,6 +329,89 @@ function Names({
     </span>
   );
 }
+
+/** Treffer der Suche nach vorn, damit sie in der gekürzten Liste stehen. */
+function ordered(all: string[], query: string): { name: string; hit: boolean }[] {
+  const q = query.trim().toLowerCase();
+  const items = all.map((name) => ({ name, hit: q.length > 1 && name.toLowerCase().includes(q) }));
+  return [...items.filter((item) => item.hit), ...items.filter((item) => !item.hit)];
+}
+
+/**
+ * Lange Listen (Quelle, Ziel, Dienst) als Liste untereinander: in der Tabelle höchstens drei
+ * Einträge und „+ N weitere“, im Detail alle als Liste mit Zahl, ab 12 aufklappbar.
+ */
+function NameList({
+  names,
+  open,
+  negate = false,
+  extra = [],
+  query = "",
+  limit,
+  label,
+}: {
+  names: string[];
+  open: boolean;
+  negate?: boolean;
+  extra?: string[];
+  query?: string;
+  /** Tabelle: so viele zeigen, Rest als Zahl; ohne Angabe: Detail mit Aufklappen ab 12 */
+  limit?: number;
+  label: string;
+}) {
+  const [expanded, setExpanded] = useState(false);
+  const all = ordered([...names, ...extra], query);
+  if (all.length === 0) {
+    return <span className="fg-muted">–</span>;
+  }
+  const marked = all.some((item) => OPEN_WORDS.has(item.name.toLowerCase()));
+  const cut = limit ?? (expanded ? all.length : DETAIL_LIMIT);
+  const shown = all.slice(0, cut);
+  const rest = all.length - shown.length;
+  return (
+    <div className={open && !marked ? "fg-names fg-open-list" : "fg-names"}>
+      {negate && <span className="fg-negate">nicht:</span>}
+      {limit === undefined && all.length > 1 && (
+        <span className="small fg-names-count">{all.length} Einträge</span>
+      )}
+      <ul aria-label={`${label}${negate ? " (ausgenommen)" : ""}`}>
+        {shown.map((item) => {
+          const isOpen = OPEN_WORDS.has(item.name.toLowerCase());
+          return (
+            <li
+              key={item.name}
+              className={
+                [isOpen ? "fg-open" : "", item.hit ? "fg-name-hit" : ""]
+                  .filter(Boolean)
+                  .join(" ") || undefined
+              }
+            >
+              {item.name}
+              {isOpen && <span className="visually-hidden"> (offen)</span>}
+            </li>
+          );
+        })}
+      </ul>
+      {open && !marked && <span className="visually-hidden"> (offen)</span>}
+      {rest > 0 && limit !== undefined && (
+        <span className="small fg-names-more">+ {rest} weitere</span>
+      )}
+      {limit === undefined && all.length > DETAIL_LIMIT && (
+        <button
+          type="button"
+          className="button-link fg-names-toggle"
+          aria-expanded={expanded}
+          onClick={() => setExpanded(!expanded)}
+        >
+          {expanded ? "Weniger zeigen" : `Alle ${all.length} zeigen`}
+        </button>
+      )}
+    </div>
+  );
+}
+
+const TABLE_LIMIT = 3;
+const DETAIL_LIMIT = 12;
 
 function actionClass(action: string): string {
   return action === "accept" ? "fg-accept" : "fg-deny";
@@ -387,8 +472,16 @@ export function FortigatePoliciesPage({ roles }: { roles: readonly string[] }) {
     [q, device, pair, action, state],
   );
   const detailRef = useRef<HTMLElement>(null);
+  const listRef = useRef<HTMLDivElement>(null);
   const current = data?.rows.find((row) => selectionKey(row) === selected) ?? null;
   const moreActive = [device, pair, action, state].filter(Boolean).length;
+
+  // Detail schließen: Tabelle wieder in voller Breite, Fokus zurück auf die Zeile
+  const close = () => {
+    const title = listRef.current?.querySelector<HTMLElement>("tr.is-selected .fg-pick");
+    replaceParams({ auswahl: "" });
+    title?.focus();
+  };
 
   const choose = (row: FgPolicy) => {
     replaceParams({ auswahl: selectionKey(row) });
@@ -493,8 +586,8 @@ export function FortigatePoliciesPage({ roles }: { roles: readonly string[] }) {
         </p>
       )}
       {!data && !error && <p role="status">Wird geladen …</p>}
-      <div className="fg-layout">
-        <div className="fg-list">
+      <div className={current ? "fg-layout" : "fg-layout fg-layout-ohne-detail"}>
+        <div className="fg-list" ref={listRef}>
           {data && data.rows.length === 0 && (
             <p className="empty">Keine Policy passt zur Auswahl.</p>
           )}
@@ -559,25 +652,34 @@ export function FortigatePoliciesPage({ roles }: { roles: readonly string[] }) {
                           )}
                         </td>
                         <td data-label="Quelle">
-                          <Names
+                          <NameList
+                            label="Quelle"
                             names={row.srcaddr}
                             open={row.open.srcaddr}
                             negate={row.srcaddr_negate}
+                            query={q}
+                            limit={TABLE_LIMIT}
                           />
                         </td>
                         <td data-label="Ziel">
-                          <Names
+                          <NameList
+                            label="Ziel"
                             names={row.dstaddr}
                             extra={row.internet_service}
                             open={row.open.dstaddr}
                             negate={row.dstaddr_negate}
+                            query={q}
+                            limit={TABLE_LIMIT}
                           />
                         </td>
                         <td data-label="Dienst">
-                          <Names
+                          <NameList
+                            label="Dienst"
                             names={row.service}
                             open={row.open.service}
                             negate={row.service_negate}
+                            query={q}
+                            limit={TABLE_LIMIT}
                           />
                         </td>
                         <td data-label="Aktion · NAT">
@@ -596,15 +698,21 @@ export function FortigatePoliciesPage({ roles }: { roles: readonly string[] }) {
             </div>
           )}
         </div>
-        <aside ref={detailRef} className="panel fg-detail" aria-label="Detail der Policy">
-          {current ? (
-            <PolicyDetail row={current} />
-          ) : (
-            <p className="small fg-detail-empty">
-              Wähle eine Policy aus der Liste, um alle Angaben zu sehen.
-            </p>
-          )}
-        </aside>
+        {current && (
+          <aside
+            ref={detailRef}
+            className="panel fg-detail"
+            aria-label="Detail der Policy"
+            onKeyDown={(event) => {
+              if (event.key === "Escape") {
+                event.stopPropagation();
+                close();
+              }
+            }}
+          >
+            <PolicyDetail row={current} onClose={close} />
+          </aside>
+        )}
       </div>
     </div>
   );
@@ -627,15 +735,28 @@ const LOG_LABELS: Record<string, string> = {
   disable: "aus",
 };
 
-function PolicyDetail({ row }: { row: FgPolicy }) {
+function PolicyDetail({ row, onClose }: { row: FgPolicy; onClose: () => void }) {
   const profiles = Object.entries(row.profiles);
   return (
     <div className="detail-body fg-detail-body">
-      <p className="small fg-sub">
-        {row.device} · Policy #{row.id} · Position {row.position}{" "}
-        <InfoTip term="fortigate.position" />
-      </p>
-      <h2 className="fg-detail-title">{row.name || "ohne Namen"}</h2>
+      <div className="fg-detail-head">
+        <div>
+          <p className="small fg-sub">
+            {row.device} · Policy #{row.id} · Position {row.position}{" "}
+            <InfoTip term="fortigate.position" />
+          </p>
+          <h2 className="fg-detail-title">{row.name || "ohne Namen"}</h2>
+        </div>
+        <button
+          type="button"
+          className="button button-secondary fg-detail-close"
+          aria-label="Detail schließen"
+          title="Detail schließen (Esc)"
+          onClick={onClose}
+        >
+          ×
+        </button>
+      </div>
       <dl className="facts">
         <div>
           <dt>Interfaces</dt>
@@ -647,7 +768,12 @@ function PolicyDetail({ row }: { row: FgPolicy }) {
         <div>
           <dt>Quelle</dt>
           <dd>
-            <Names names={row.srcaddr} open={row.open.srcaddr} negate={row.srcaddr_negate} />
+            <NameList
+              label="Quelle"
+              names={row.srcaddr}
+              open={row.open.srcaddr}
+              negate={row.srcaddr_negate}
+            />
             {row.users.length > 0 && (
               <span className="fg-sub">Benutzer: {row.users.join(", ")}</span>
             )}
@@ -656,7 +782,8 @@ function PolicyDetail({ row }: { row: FgPolicy }) {
         <div>
           <dt>Ziel</dt>
           <dd>
-            <Names
+            <NameList
+              label="Ziel"
               names={row.dstaddr}
               extra={row.internet_service}
               open={row.open.dstaddr}
@@ -667,7 +794,12 @@ function PolicyDetail({ row }: { row: FgPolicy }) {
         <div>
           <dt>Dienst</dt>
           <dd>
-            <Names names={row.service} open={row.open.service} negate={row.service_negate} />
+            <NameList
+              label="Dienst"
+              names={row.service}
+              open={row.open.service}
+              negate={row.service_negate}
+            />
           </dd>
         </div>
         <div>

@@ -296,6 +296,73 @@ describe("FortiGate", () => {
     );
   });
 
+  it("schließt das Detail per Knopf und Esc, die Tabelle hat dann die volle Breite", async () => {
+    stub({
+      "GET /api/monitoring/fortigate/overview": overview,
+      "GET /api/monitoring/fortigate/policies": policies,
+    });
+    render(<FortigatePoliciesPage roles={["FortiGate.Reader"]} />);
+    const table = await screen.findByRole("table", { name: "Policies" });
+    // Ohne Auswahl kein Detail
+    expect(screen.queryByRole("complementary", { name: "Detail der Policy" })).toBeNull();
+    const row = within(table).getByRole("row", { name: /Fernwartung Altsystem/ });
+    const title = within(row).getByRole("button", { name: /fw-edge/ });
+    fireEvent.click(title);
+    const detail = await screen.findByRole("complementary", { name: "Detail der Policy" });
+    fireEvent.click(within(detail).getByRole("button", { name: "Detail schließen" }));
+    expect(screen.queryByRole("complementary", { name: "Detail der Policy" })).toBeNull();
+    expect(window.location.search).not.toContain("auswahl=");
+    expect(document.activeElement).toBe(title);
+    expect(table.closest(".fg-layout")).toHaveClass("fg-layout-ohne-detail");
+
+    fireEvent.click(title);
+    const again = await screen.findByRole("complementary", { name: "Detail der Policy" });
+    fireEvent.keyDown(within(again).getByRole("button", { name: "Detail schließen" }), {
+      key: "Escape",
+    });
+    expect(screen.queryByRole("complementary", { name: "Detail der Policy" })).toBeNull();
+  });
+
+  it("zeigt lange Listen gekürzt in der Tabelle und vollständig im Detail", async () => {
+    const many = Array.from({ length: 15 }, (_, i) => `Netz-${String(i + 1).padStart(2, "0")}`);
+    const first = policies.rows[0]!;
+    stub({
+      "GET /api/monitoring/fortigate/overview": overview,
+      "GET /api/monitoring/fortigate/policies": {
+        ...policies,
+        rows: [{ ...first, srcaddr: many, srcaddr_negate: false }],
+        total: 1,
+      },
+    });
+    render(<FortigatePoliciesPage roles={["FortiGate.Reader"]} />);
+    const table = await screen.findByRole("table", { name: "Policies" });
+    const quelle = within(table).getByRole("list", { name: "Quelle" });
+    expect(within(quelle).getAllByRole("listitem")).toHaveLength(3);
+    expect(within(table).getByText("+ 12 weitere")).toBeInTheDocument();
+
+    // Treffer der Suche rücken nach vorn
+    fireEvent.change(screen.getByRole("searchbox", { name: "Suchen" }), {
+      target: { value: "Netz-14" },
+    });
+    await waitFor(() =>
+      expect(
+        within(within(table).getByRole("list", { name: "Quelle" })).getAllByRole("listitem")[0],
+      ).toHaveTextContent("Netz-14"),
+    );
+
+    fireEvent.click(within(table).getAllByRole("button")[0]!);
+    const detail = await screen.findByRole("complementary", { name: "Detail der Policy" });
+    const all = within(detail).getByRole("list", { name: "Quelle" });
+    expect(within(detail).getByText("15 Einträge")).toBeInTheDocument();
+    expect(within(all).getAllByRole("listitem")).toHaveLength(12);
+    fireEvent.click(within(detail).getByRole("button", { name: "Alle 15 zeigen" }));
+    expect(within(all).getAllByRole("listitem")).toHaveLength(15);
+    expect(within(detail).getByRole("button", { name: "Weniger zeigen" })).toHaveAttribute(
+      "aria-expanded",
+      "true",
+    );
+  });
+
   it("zeigt Mitglieder je Gerät und Verweise auf Policies", async () => {
     window.history.replaceState(null, "", "/monitoring/fortigate/objekte?art=address_groups");
     stub({
