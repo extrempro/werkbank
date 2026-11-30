@@ -51,6 +51,10 @@ import { cancelDialog, confirmDialog } from "../../test/confirm";
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
+  // Sortieren und Gruppieren werden gemerkt: jeder Test beginnt mit der Vorgabe
+  window.localStorage.removeItem("werkbank-rechnungen-ansicht");
+  window.localStorage.removeItem("werkbank-budgetposten-ansicht");
+  window.history.replaceState(null, "", window.location.pathname);
 });
 
 const settings: BudgetSettings = {
@@ -1137,6 +1141,7 @@ function invoice(overrides: Partial<Invoice> = {}): Invoice {
     lines: [invoiceLine()],
     status: "zu_pruefen",
     created_by_name: "Ida IT",
+    created_at: "2026-10-13T08:15:00Z",
     booked_by_name: null,
     booked_at: null,
     doc_name: null,
@@ -1193,6 +1198,43 @@ describe("Rechnungen", () => {
       entries: [contract()],
     },
   };
+
+  it("sortiert nach Eingetragen und gruppiert nach Status, gemerkt in der Adresse", async () => {
+    stubFetch({
+      ...routes,
+      "GET /api/budget/invoices": {
+        ...list,
+        entries: [
+          { ...list.entries[0], created_at: "2026-11-02T08:00:00Z" },
+          { ...list.entries[1], created_at: "2026-11-20T08:00:00Z" },
+        ],
+      },
+    });
+    render(<InvoicesPage roles={["Budget.Reader"]} />);
+    const table = within(await screen.findByRole("table"));
+    const numbers = () =>
+      table.getAllByRole("button", { name: /^RE-\d$/ }).map((button) => button.textContent);
+    fireEvent.change(screen.getByLabelText("Sortieren"), { target: { value: "eingetragen-ab" } });
+    expect(numbers()).toEqual(["RE-2", "RE-1"]);
+    expect(table.getByRole("columnheader", { name: /^Eingetragen/ })).toHaveAttribute(
+      "aria-sort",
+      "descending",
+    );
+    expect(window.location.search).toContain("sortierung=eingetragen-ab");
+    // Spaltenkopf: gleiche Spalte dreht die Richtung
+    fireEvent.click(table.getByRole("button", { name: /^Eingetragen/ }));
+    expect(numbers()).toEqual(["RE-1", "RE-2"]);
+
+    fireEvent.change(screen.getByLabelText("Gruppieren"), { target: { value: "status" } });
+    const open = table.getByRole("button", { name: /^Zu prüfen/ });
+    expect(open).toHaveAttribute("aria-expanded", "true");
+    expect(open).toHaveTextContent("1 Rechnung");
+    expect(table.getByRole("button", { name: /^Gebucht/ })).toBeVisible();
+    fireEvent.click(open);
+    expect(numbers()).toEqual(["RE-2"]);
+    expect(window.location.search).toContain("gruppe=status");
+    expect(window.localStorage.getItem("werkbank-rechnungen-ansicht")).toContain("status");
+  });
 
   it("zeigt Lesenden Liste und Ansicht ohne Aktionen", async () => {
     stubFetch(routes);

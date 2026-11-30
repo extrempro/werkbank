@@ -24,6 +24,21 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.172.0",
+    date: "2026-11-30",
+    summary: "IT-Budget: Rechnungen und Budgetposten sortieren und gruppieren.",
+    sections: [
+      {
+        area: "IT-Budget",
+        entries: [
+          "Rechnungen: Neben der Suche sortierst du jetzt auch danach, wann eine Rechnung eingetragen wurde, nach Betrag oder Rechnungssteller, und gruppierst nach Eingang, Monat, Rechnungssteller, Konto oder Status. Eine neue Spalte zeigt, wann und von wem eingetragen.",
+          "Budgetposten: Sortieren und Gruppieren stehen jetzt neben der Suche. Neu sind „Angelegt“ und die Gruppen nach Status, IT-Projekt und Monat des Anlegens.",
+          "Gruppen klappst du mit einem Klick auf den Kopf zu oder auf. Deine Wahl bleibt gemerkt und steht in der Adresse, sodass du sie teilen kannst.",
+        ],
+      },
+    ],
+  },
+  {
     version: "0.171.0",
     date: "2026-11-30",
     summary: "IT-Budget: Ansprechpartner bei Partnern.",

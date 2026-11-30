@@ -1956,3 +1956,33 @@ def test_monthly_contracts_create_one_item_per_payment(db: Session) -> None:
     assert db.scalars(
         select(AuditLog.action).where(AuditLog.action == "budget.monatsposten_angelegt")
     ).all() == ["budget.monatsposten_angelegt", "budget.monatsposten_angelegt"]
+
+
+@pytest.mark.db
+def test_items_and_invoices_carry_created_at(db: Session) -> None:
+    """Sortieren und Gruppieren nach „Angelegt“ und „Eingetragen“ brauchen den Zeitpunkt."""
+    manager = client_for(["Budget.Manager"], "angelegt-verwalter")
+    account = post(
+        manager, "/accounts", {"number": "6815", "name": "Software", "kind": "laufend"}
+    ).json()
+    item = post(manager, "/items", {"account_id": account["id"], "name": "Zeiterfassung"}).json()
+    assert item["created_at"]
+    partner = post(manager, "/partners", {"name": "Beispiel Software GmbH"}).json()
+    year = manager.get(f"{BASE}/settings").json()["current_year"]
+    invoice = post(
+        manager,
+        "/invoices",
+        {
+            "invoicer_id": partner["id"],
+            "number": "RE-1",
+            "invoice_date": f"{year}-02-10",
+            "item_id": item["id"],
+            "net_cents": 10_000,
+            "tax_rate_bp": 1900,
+        },
+    ).json()
+    assert invoice["created_at"]
+    listing = manager.get(f"{BASE}/invoices", params={"year": year}).json()
+    assert listing["entries"][0]["created_at"]
+    overview = manager.get(f"{BASE}/overview", params={"year": year}).json()
+    assert overview["items"][0]["item"]["created_at"]

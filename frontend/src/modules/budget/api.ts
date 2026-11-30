@@ -104,6 +104,8 @@ export interface Item {
   project_name?: string | null;
   /** Rechnungen mit Positionen auf diesem Posten, neueste zuerst. */
   invoices?: InvoiceRef[];
+  /** Zeitpunkt des Anlegens */
+  created_at?: string | null;
 }
 
 export interface ItemUpdate {
@@ -635,6 +637,8 @@ export interface Invoice {
   lines: InvoiceLine[];
   status: InvoiceStatus;
   created_by_name: string | null;
+  /** Zeitpunkt des Eintragens */
+  created_at: string;
   booked_by_name: string | null;
   booked_at: string | null;
   /** PDF-Beleg: Dateiname und Größe in Bytes; null: kein Beleg. */

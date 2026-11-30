@@ -11,7 +11,17 @@ import {
   type ReactNode,
 } from "react";
 import { errorText } from "../../api";
-import { FilterBar, useMediaQuery } from "../../components/FilterBar";
+import { FilterBar } from "../../components/FilterBar";
+import {
+  compareStable,
+  GroupHead,
+  SortGroupFields,
+  SortHeader,
+  useClosedGroups,
+  useSortGroup,
+  type GroupOption,
+  type SortOption,
+} from "../../components/SortGroup";
 import { Link } from "../../components/Link";
 import { SplitHandle, useSplit } from "../../components/SplitHandle";
 import {
@@ -829,17 +839,68 @@ function ItemDetail({
 }
 
 type StatusFilter = "alle" | ItemStatus | "ohne";
-type SortKey = "nr" | "name" | "konto" | "partner" | "plan" | "ist";
-type GroupKey = "konto" | "partner" | "keine";
+type SortKey = "nr" | "name" | "konto" | "partner" | "plan" | "ist" | "angelegt";
+type GroupKey = "konto" | "partner" | "status" | "projekt" | "angelegt" | "keine";
 
-const SORT_LABELS: Record<SortKey, string> = {
-  nr: "Nummer",
-  name: "Name",
-  konto: "Konto",
-  partner: "Partner",
-  plan: "Geplant",
-  ist: "Ist",
-};
+const ITEM_SORTS: readonly SortOption<SortKey>[] = [
+  { key: "nr", label: "Nummer", up: "aufsteigend", down: "absteigend" },
+  { key: "name", label: "Name", up: "A–Z", down: "Z–A" },
+  { key: "angelegt", label: "Angelegt", up: "älteste zuerst", down: "neueste zuerst" },
+  { key: "konto", label: "Konto", up: "aufsteigend", down: "absteigend" },
+  { key: "partner", label: "Partner", up: "A–Z", down: "Z–A" },
+  { key: "plan", label: "Geplant", up: "niedrigster zuerst", down: "höchster zuerst" },
+  { key: "ist", label: "Ist", up: "niedrigster zuerst", down: "höchster zuerst" },
+];
+
+const ITEM_GROUPS: readonly GroupOption<GroupKey>[] = [
+  { key: "konto", label: "nach Konto" },
+  { key: "partner", label: "nach Partner" },
+  { key: "status", label: "nach Status" },
+  { key: "projekt", label: "nach IT-Projekt" },
+  { key: "angelegt", label: "nach Monat des Anlegens" },
+  { key: "keine", label: "nicht gruppieren" },
+];
+
+const STATUS_ORDER: Record<string, string> = { offen: "0", rechnung: "1", abgeschlossen: "2" };
+
+/** Gruppe eines Postens: Schlüssel zum Ordnen und Titel. */
+function itemGroup(row: ItemRow, group: GroupKey): { order: string; title: string } {
+  switch (group) {
+    case "konto": {
+      const title = `${row.item.account_number} ${row.item.account_name}`;
+      return { order: title, title };
+    }
+    case "partner":
+      return row.item.partner_name
+        ? {
+            order: `0${row.item.partner_name.toLocaleLowerCase("de")}`,
+            title: row.item.partner_name,
+          }
+        : { order: "1", title: "Ohne Partner" };
+    case "status":
+      return row.status
+        ? { order: STATUS_ORDER[row.status] ?? "3", title: ITEM_STATUS_LABELS[row.status] }
+        : { order: "3", title: "Ohne Status" };
+    case "projekt":
+      return row.item.project_name
+        ? {
+            order: `0${row.item.project_name.toLocaleLowerCase("de")}`,
+            title: row.item.project_name,
+          }
+        : { order: "1", title: "Ohne IT-Projekt" };
+    case "angelegt": {
+      if (!row.item.created_at) {
+        return { order: "999999", title: "Ohne Datum" };
+      }
+      const at = new Date(row.item.created_at);
+      const title = at.toLocaleDateString("de-DE", { month: "long", year: "numeric" });
+      // Neueste Monate zuerst
+      return { order: String(999999 - (at.getFullYear() * 100 + at.getMonth() + 1)), title };
+    }
+    default:
+      return { order: "", title: "" };
+  }
+}
 
 function compareRows(key: SortKey): (left: ItemRow, right: ItemRow) => number {
   const text = (value: string) => value.toLocaleLowerCase("de");
@@ -860,6 +921,9 @@ function compareRows(key: SortKey): (left: ItemRow, right: ItemRow) => number {
       return (left, right) => (left.expected_cents ?? 0) - (right.expected_cents ?? 0);
     case "ist":
       return (left, right) => left.actual_cents - right.actual_cents;
+    case "angelegt":
+      return (left, right) =>
+        (left.item.created_at ?? "").localeCompare(right.item.created_at ?? "");
     default:
       return (left, right) =>
         left.item.number.localeCompare(right.item.number, "de", { numeric: true });
@@ -867,7 +931,6 @@ function compareRows(key: SortKey): (left: ItemRow, right: ItemRow) => number {
 }
 
 const SPLIT_KEY = "werkbank-budgetposten-breite";
-const NARROW_QUERY = "(max-width: 1023px)";
 
 /** IT-Budget › Budgetposten: Tabelle mit Ansicht rechts. Ein gewählter Posten oder die Maske
  *  öffnet neben der Tabelle; schmal steht nur die Ansicht mit „Zur Liste“. */
@@ -892,7 +955,6 @@ export function ItemsPage({
 }) {
   const canEdit = BUDGET_EDITOR_ROLES.some((role) => roles.includes(role));
   const canOpenProjects = roles.includes("Projekte.Reader") || roles.includes("Projekte.Editor");
-  const narrow = useMediaQuery(NARROW_QUERY);
   // Geschäftsjahr aus der Adresse (?jahr=), etwa aus einem weitergegebenen Link
   const linkedYearText = useSearchParam("jahr");
   const [year, setYear] = useState<number | null>(
@@ -914,8 +976,15 @@ export function ItemsPage({
   const setSearch = (text: string) => setTyped({ from: linked, text });
   const [tagFilter, setTagFilter] = useState("");
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("alle");
-  const [sort, setSort] = useState<{ key: SortKey; up: boolean }>({ key: "nr", up: true });
-  const [group, setGroup] = useState<GroupKey>("konto");
+  const sortGroup = useSortGroup<SortKey, GroupKey>({
+    storageKey: "werkbank-budgetposten-ansicht",
+    sorts: ITEM_SORTS,
+    groups: ITEM_GROUPS,
+    sort: { key: "nr", up: true },
+    group: "konto",
+  });
+  const { sort, group } = sortGroup;
+  const groupsOpen = useClosedGroups(group);
   const [failed, setFailed] = useState(false);
   // Ansicht rechts: ein gewählter Posten, die Maske für einen neuen oder einen gewählten Posten
   const [picked, setView] = useState<
@@ -1017,30 +1086,32 @@ export function ItemsPage({
         matchesStatus(row, statusFilter) &&
         (projectFilter === "" || String(row.item.project_id ?? "") === projectFilter),
     )
-    .sort((left, right) => {
-      const result = compareRows(sort.key)(left, right);
-      return (sort.up ? result : -result) || left.item.id - right.item.id;
-    });
+    .sort(
+      compareStable(compareRows(sort.key), sort.up, (left, right) => left.item.id - right.item.id),
+    );
   const groups: { key: string; title: string; sub: string; rows: ItemRow[] }[] = [];
   if (group === "keine") {
     groups.push({ key: "alle", title: "", sub: "", rows });
   } else {
-    const byKey = new Map<string, ItemRow[]>();
+    const byKey = new Map<string, { title: string; rows: ItemRow[] }>();
     for (const row of rows) {
-      const key =
-        group === "konto"
-          ? `${row.item.account_number} ${row.item.account_name}`
-          : (row.item.partner_name ?? "");
-      byKey.set(key, [...(byKey.get(key) ?? []), row]);
+      const { order, title } = itemGroup(row, group);
+      const bucket = byKey.get(order) ?? { title, rows: [] };
+      bucket.rows.push(row);
+      byKey.set(order, bucket);
     }
     const keys = [...byKey.keys()].sort((left, right) =>
-      left === "" ? 1 : right === "" ? -1 : left.localeCompare(right, "de", { numeric: true }),
+      left.localeCompare(right, "de", { numeric: true }),
     );
     for (const key of keys) {
-      const list = byKey.get(key) ?? [];
+      const bucket = byKey.get(key);
+      if (!bucket) {
+        continue;
+      }
+      const list = bucket.rows;
       groups.push({
         key,
-        title: key || "Ohne Partner",
+        title: bucket.title,
         sub: `${list.length} Posten · geplant ${formatEuro(
           list.reduce((sum, row) => sum + (row.expected_cents ?? 0), 0),
         )} · Ist ${formatEuro(list.reduce((sum, row) => sum + row.actual_cents, 0))}`,
@@ -1054,11 +1125,7 @@ export function ItemsPage({
   };
   const filtered =
     search.trim() !== "" || tagFilter !== "" || statusFilter !== "alle" || projectFilter !== "";
-  const moreActive =
-    (tagFilter !== "" ? 1 : 0) +
-    (projectFilter !== "" ? 1 : 0) +
-    (group !== "konto" ? 1 : 0) +
-    (narrow && (sort.key !== "nr" || !sort.up) ? 1 : 0);
+  const moreActive = (tagFilter !== "" ? 1 : 0) + (projectFilter !== "" ? 1 : 0);
   const yearChoices = [...(overview?.years ?? [])].sort((left, right) => left.year - right.year);
   // Kommt die Nummer eines Postens über die Adresse, öffnet er gleich (bis zum Schließen).
   const [dismissed, setDismissed] = useState("");
@@ -1114,29 +1181,14 @@ export function ItemsPage({
     setTagFilter("");
     setStatusFilter("alle");
     setProjectFilter("");
-    setGroup("konto");
-    setSort({ key: "nr", up: true });
+    sortGroup.reset();
   };
 
-  const sortHeader = (key: SortKey, text: string, className?: string) => {
-    const on = sort.key === key;
-    return (
-      <th
-        scope="col"
-        className={className}
-        aria-sort={on ? (sort.up ? "ascending" : "descending") : "none"}
-      >
-        <button
-          type="button"
-          className="th-sort"
-          onClick={() => setSort({ key, up: on ? !sort.up : true })}
-        >
-          {text}
-          <span aria-hidden="true">{on ? (sort.up ? " ▲" : " ▼") : ""}</span>
-        </button>
-      </th>
-    );
-  };
+  const sortHeader = (key: SortKey, text: string, className?: string) => (
+    <SortHeader state={sortGroup} sortKey={key} className={className}>
+      {text}
+    </SortHeader>
+  );
   const columnCount = 8;
 
   return (
@@ -1239,13 +1291,9 @@ export function ItemsPage({
               },
             ],
           }}
-          moreTitle="Weitere Filter und Sortierung"
+          moreTitle="Weitere Filter"
           moreActive={moreActive}
-          onReset={
-            filtered || group !== "konto" || sort.key !== "nr" || !sort.up
-              ? resetFilters
-              : undefined
-          }
+          onReset={filtered || sortGroup.changed ? resetFilters : undefined}
           more={
             <>
               {knownTags.length > 0 && (
@@ -1277,46 +1325,17 @@ export function ItemsPage({
                   </select>
                 </label>
               )}
-              <label className="filter-field">
-                Gruppieren
-                <select
-                  value={group}
-                  onChange={(event) => setGroup(event.target.value as GroupKey)}
-                >
-                  <option value="konto">nach Konto</option>
-                  <option value="partner">nach Partner</option>
-                  <option value="keine">nicht gruppieren</option>
-                </select>
-              </label>
-              {narrow && (
-                <label className="filter-field">
-                  Sortieren
-                  <select
-                    value={`${sort.key}-${sort.up ? "auf" : "ab"}`}
-                    onChange={(event) => {
-                      const [key, direction] = event.target.value.split("-");
-                      setSort({ key: key as SortKey, up: direction === "auf" });
-                    }}
-                  >
-                    {(Object.keys(SORT_LABELS) as SortKey[]).flatMap((key) => [
-                      <option key={`${key}-auf`} value={`${key}-auf`}>
-                        {SORT_LABELS[key]} aufsteigend
-                      </option>,
-                      <option key={`${key}-ab`} value={`${key}-ab`}>
-                        {SORT_LABELS[key]} absteigend
-                      </option>,
-                    ])}
-                  </select>
-                </label>
-              )}
             </>
           }
           extra={
-            tagFilter !== "" ? (
-              <Link to={`${BUDGET_STATISTICS_PATH}?tag=${encodeURIComponent(tagFilter)}`}>
-                Statistik zu „{tagFilter}“
-              </Link>
-            ) : undefined
+            <>
+              <SortGroupFields state={sortGroup} />
+              {tagFilter !== "" && (
+                <Link to={`${BUDGET_STATISTICS_PATH}?tag=${encodeURIComponent(tagFilter)}`}>
+                  Statistik zu „{tagFilter}“
+                </Link>
+              )}
+            </>
           }
         />
       )}
@@ -1365,24 +1384,27 @@ export function ItemsPage({
                   {groups.map((entry) => (
                     <tbody key={entry.key}>
                       {group !== "keine" && (
-                        <tr className="case-group">
-                          <th scope="rowgroup" colSpan={columnCount}>
-                            {entry.title}
-                            <span className="small budget-muted"> · {entry.sub}</span>
-                          </th>
-                        </tr>
-                      )}
-                      {entry.rows.map((row) => (
-                        <ItemTableRow
-                          key={row.item.id}
-                          row={row}
-                          selected={row.item.id === selectedId}
-                          onOpen={() => {
-                            setMessage(null);
-                            showItem(row.item.id);
-                          }}
+                        <GroupHead
+                          colSpan={columnCount}
+                          title={entry.title}
+                          meta={entry.sub}
+                          open={groupsOpen.isOpen(entry.key)}
+                          onToggle={() => groupsOpen.toggle(entry.key)}
                         />
-                      ))}
+                      )}
+                      {(group !== "keine" && !groupsOpen.isOpen(entry.key) ? [] : entry.rows).map(
+                        (row) => (
+                          <ItemTableRow
+                            key={row.item.id}
+                            row={row}
+                            selected={row.item.id === selectedId}
+                            onOpen={() => {
+                              setMessage(null);
+                              showItem(row.item.id);
+                            }}
+                          />
+                        ),
+                      )}
                     </tbody>
                   ))}
                 </table>
