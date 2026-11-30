@@ -19196,9 +19196,71 @@ textarea.field-control {
   font-weight: 700;
 }
 
-.nb-watch-list {
+/* NetBird › Gruppen & Policies: „Überwacht“ als Kacheln */
+.nb-watch-tiles {
   margin: 0;
-  padding-left: 1.2em;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 12px;
+}
+
+.nb-watch-tile {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 12px 14px;
+  border: 1px solid var(--farbe-rand);
+  border-radius: 10px;
+  background: var(--farbe-neutral-flaeche);
+}
+
+.nb-watch-count {
+  font-size: 1.75rem;
+  font-weight: 700;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+}
+
+.nb-watch-label {
+  font-weight: 600;
+}
+
+.nb-watch-rule {
+  color: var(--farbe-text-mittel);
+}
+
+.nb-watch-prefix {
+  padding: 0 5px;
+  border: 1px solid var(--farbe-rand);
+  border-radius: 4px;
+  background: var(--farbe-flaeche);
+  color: var(--farbe-text);
+}
+
+.nb-watch-names {
+  margin-top: 6px;
+}
+
+.nb-watch-names summary {
+  min-height: 24px;
+  cursor: pointer;
+  color: var(--farbe-link, var(--farbe-primaer));
+}
+
+.nb-watch-names ul {
+  margin: 6px 0 0;
+  padding: 0;
+  list-style: none;
+  max-height: 220px;
+  overflow-y: auto;
+  font-size: 0.9rem;
+}
+
+.nb-watch-names li {
+  padding: 2px 0;
+  overflow-wrap: break-word;
 }
 
 .nb-confirm {

@@ -1612,7 +1612,7 @@ export const AREAS: readonly Area[] = [
             blocks: [
               {
                 kind: "text",
-                text: "Die Werkbank vergleicht bei jedem Abruf die überwachten Gruppen und Policies mit dem Stand davor. Überwacht wird, was mit einem Präfix aus der Verwaltung beginnt, auf Wunsch auch jede Policy, die eine überwachte Gruppe nutzt.",
+                text: "Die Werkbank vergleicht bei jedem Abruf die überwachten Gruppen und Policies mit dem Stand davor. Überwacht wird, was mit einem Präfix aus der Verwaltung beginnt, auf Wunsch auch jede Policy, die eine überwachte Gruppe nutzt. Oben auf der Seite zeigt „Überwacht“ je Art eine Kachel mit der Zahl, dem Präfix und unter „Namen zeigen“ die überwachten Namen.",
               },
               {
                 kind: "list",

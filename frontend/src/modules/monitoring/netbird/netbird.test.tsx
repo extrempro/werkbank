@@ -582,7 +582,16 @@ describe("NetBird", () => {
     expect(within(table).getByRole("row", { name: /pol-beispiel-server/ })).toHaveTextContent(
       "fremde Gruppe",
     );
-    expect(screen.getByText(/Gruppen mit „grp-beispiel-“ \(2 Treffer\)/)).toBeInTheDocument();
+    const watched = screen.getByRole("region", { name: /Überwacht/ });
+    const tiles = within(watched)
+      .getAllByRole("listitem")
+      .filter((li) => li.classList.contains("nb-watch-tile"));
+    expect(tiles).toHaveLength(3);
+    expect(tiles[0]).toHaveTextContent("2Gruppen");
+    expect(tiles[0]).toHaveTextContent("Name beginnt mit grp-beispiel-");
+    expect(within(tiles[0]!).getByText("grp-beispiel-labor")).toBeInTheDocument();
+    expect(tiles[1]).toHaveTextContent("6Policies");
+    expect(tiles[2]).toHaveTextContent("+0Policies über Gruppe");
     const aside = screen.getByRole("complementary", { name: "Detail der Änderung" });
     const diff = await within(aside).findByRole("table", { name: "Vorher und Nachher" });
     expect(within(diff).getByRole("row", { name: /Quelle/ })).toHaveClass("nb-diff-changed");

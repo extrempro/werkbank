@@ -394,6 +394,45 @@ export function NetbirdChangesPage() {
   );
 }
 
+/** Eine Kachel unter „Überwacht“: Zahl, Art, Präfixe und auf Wunsch die Namen. */
+function WatchTile({
+  count,
+  label,
+  prefixes,
+  names,
+}: {
+  count: number | null;
+  label: string;
+  prefixes: string[];
+  names: string[];
+}) {
+  return (
+    <li className="nb-watch-tile">
+      <span className="nb-watch-count">{count ?? "–"}</span>
+      <span className="nb-watch-label">{label}</span>
+      <span className="small nb-watch-rule">
+        Name beginnt mit{" "}
+        {prefixes.map((prefix, index) => (
+          <span key={prefix}>
+            {index > 0 && (index === prefixes.length - 1 ? " oder " : ", ")}
+            <code className="nb-watch-prefix">{prefix}</code>
+          </span>
+        ))}
+      </span>
+      {names.length > 0 && (
+        <details className="nb-watch-names">
+          <summary>Namen zeigen</summary>
+          <ul>
+            {names.map((name) => (
+              <li key={name}>{name}</li>
+            ))}
+          </ul>
+        </details>
+      )}
+    </li>
+  );
+}
+
 function Watched({ data }: { data: NbChanges }) {
   const watch = data.watch;
   return (
@@ -405,22 +444,44 @@ function Watched({ data }: { data: NbChanges }) {
         {data.can_configure && <Link to={ADMIN_NETBIRD_PATH}>Einstellungen</Link>}
       </div>
       {watch.active ? (
-        <ul className="detail-body nb-watch-list">
-          {watch.group_prefixes.length > 0 && (
-            <li>
-              Gruppen mit „{watch.group_prefixes.join("“, „")}“ ({watch.groups.length} Treffer)
-            </li>
+        <div className="detail-body nb-watch">
+          <ul className="nb-watch-tiles">
+            {watch.group_prefixes.length > 0 && (
+              <WatchTile
+                count={watch.groups.length}
+                label={watch.groups.length === 1 ? "Gruppe" : "Gruppen"}
+                prefixes={watch.group_prefixes}
+                names={watch.groups}
+              />
+            )}
+            {watch.policy_prefixes.length > 0 && (
+              <WatchTile
+                count={watch.policies_known ? watch.policies_by_prefix : null}
+                label={watch.policies_by_prefix === 1 ? "Policy" : "Policies"}
+                prefixes={watch.policy_prefixes}
+                names={watch.policies_known ? watch.policies : []}
+              />
+            )}
+            {watch.by_group && watch.group_prefixes.length > 0 && (
+              <li className="nb-watch-tile">
+                <span className="nb-watch-count">
+                  {watch.policies_known ? `+${watch.policies_by_group}` : "–"}
+                </span>
+                <span className="nb-watch-label">
+                  {watch.policies_by_group === 1 ? "Policy" : "Policies"} über Gruppe
+                </span>
+                <span className="small nb-watch-rule">
+                  nutzen eine überwachte Gruppe, auch ohne Präfix im Namen
+                </span>
+              </li>
+            )}
+          </ul>
+          {!watch.policies_known && (
+            <p className="small">
+              NetBird liefert keine Richtlinien, Policies werden nicht gezählt.
+            </p>
           )}
-          {watch.policy_prefixes.length > 0 && (
-            <li>
-              Policies mit „{watch.policy_prefixes.join("“, „")}“ ({watch.policies_by_prefix}{" "}
-              Treffer)
-            </li>
-          )}
-          {watch.by_group && watch.group_prefixes.length > 0 && (
-            <li>Policies mit überwachter Gruppe (+{watch.policies_by_group})</li>
-          )}
-        </ul>
+        </div>
       ) : (
         <p className="detail-body small">
           Noch keine Präfixe eingetragen.{" "}
