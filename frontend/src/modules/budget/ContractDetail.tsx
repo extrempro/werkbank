@@ -16,6 +16,7 @@ import {
   type Account,
   type Contract,
 } from "./api";
+import { ContractContact } from "./PartnerContacts";
 import { DeleteButton } from "./shared";
 import {
   contractPath,
@@ -251,6 +252,13 @@ export function ContractDetail({
           ))}
         </dl>
         {contract.note && <p className="budget-muted">{contract.note}</p>}
+        {canEdit && (
+          <ContractContact
+            partnerId={contract.partner_id}
+            partnerName={contract.partner_name}
+            contactId={contract.contact_id}
+          />
+        )}
         <div className="budget-section-head">
           <h3>Fristen</h3>
         </div>

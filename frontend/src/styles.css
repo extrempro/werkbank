@@ -17283,6 +17283,134 @@ textarea.field-control {
   background: var(--farbe-auswahl);
 }
 
+/* Mehrfachauswahl als Chips (components/Field.tsx, CheckChips) */
+.check-chips {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+
+.check-chips-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 6px;
+}
+
+.check-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 14px;
+  border: 1px solid var(--farbe-rand-kontrast);
+  border-radius: 999px;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+
+.check-chip-on {
+  padding: 0 13px;
+  border: 2px solid var(--farbe-primaer);
+  background: var(--farbe-auswahl);
+}
+
+/* Ansprechpartner bei Partnern (IT-Budget) */
+.contact-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr));
+  gap: 12px;
+}
+
+.contact-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 14px 16px;
+  border: 1px solid var(--farbe-rand);
+  border-radius: 10px;
+  background: var(--farbe-flaeche);
+  min-width: 0;
+}
+
+.contact-card-primary {
+  padding: 13px 15px;
+  border: 2px solid var(--farbe-primaer);
+}
+
+.contact-card-old {
+  opacity: 0.85;
+  background: var(--farbe-grund);
+}
+
+.contact-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.contact-head h3 {
+  margin: 0;
+  font-size: 1.0625rem;
+  overflow-wrap: anywhere;
+}
+
+.contact-ways {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 4px 10px;
+  margin: 0;
+}
+
+.contact-ways dt {
+  color: var(--farbe-text-leise);
+}
+
+.contact-ways dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.contact-ways a {
+  display: inline-block;
+  min-height: 24px;
+}
+
+.contact-topics {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.contact-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: auto;
+  padding-top: 10px;
+  border-top: 1px solid var(--farbe-rand);
+}
+
+.contact-dialog {
+  width: min(600px, 100%);
+  max-height: calc(100dvh - 32px);
+  overflow-y: auto;
+}
+
+.contact-dialog .contact-form {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+
+@media (max-width: 560px) {
+  .contact-dialog .contact-form {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
 .choice-card-text {
   display: flex;
   flex-direction: column;

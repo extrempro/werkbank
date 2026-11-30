@@ -393,6 +393,11 @@ export const HELP = {
     topic: ["it-monitoring", "fortigate-einrichten"],
   },
   // IT-Budget
+  "budget.ansprechpartner": {
+    term: "Ansprechpartner",
+    text: "Personen oder Teams beim Partner und wofür sie zuständig sind. Der Hauptkontakt gilt für alle Verträge ohne eigenen Ansprechpartner.",
+    topic: ["it-budget", "partner"],
+  },
   "budget.geplant": {
     term: "Geplant",
     text: "Was für das gewählte Jahr vorgesehen ist, als Bruttobetrag.",

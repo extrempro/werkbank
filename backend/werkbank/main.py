@@ -24,6 +24,7 @@ from werkbank.core.search import router as search_router
 from werkbank.core.tasks import router as tasks_router
 from werkbank.db import database_ready
 from werkbank.modules.budget.api import router as budget_router
+from werkbank.modules.budget.contacts import router as budget_contacts_router
 from werkbank.modules.budget.imports import router as budget_imports_router
 from werkbank.modules.budget.search import budget_search
 from werkbank.modules.budget.tasks import budget_tasks
@@ -170,6 +171,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(tenant_router)
     app.include_router(tenant_usage_router)
     app.include_router(budget_router)
+    app.include_router(budget_contacts_router)
     app.include_router(budget_imports_router)
     app.include_router(projects_router)
     app.include_router(doku_router)

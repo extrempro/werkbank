@@ -2781,6 +2781,14 @@ export const AREAS: readonly Area[] = [
                 text: "Partner sind Firmen, keine Personen. Die Detailseite zeigt Verträge, Budgetposten und Rechnungen der Firma aus allen Jahren. Nicht mehr gebrauchte Partner legst du still.",
               },
               {
+                kind: "text",
+                text: "Unter „Ansprechpartner“ trägst du ein, wen du bei der Firma wofür erreichst: eine Person oder ein Team (zum Beispiel den Support) mit Funktion, Zuständigkeit, E-Mail, Telefon, Mobil, Web und Notiz. E-Mail und Telefon kannst du direkt anklicken. Einer ist der Hauptkontakt; er steht in der Partnerliste und bei allen Verträgen, denen du keinen eigenen Ansprechpartner zuordnest. Ist jemand ausgeschieden, markierst du ihn als „früher“; er bleibt eingeklappt stehen. „Löschen“ entfernt die Angaben endgültig. Die Suche oben findet Ansprechpartner nach Name, E-Mail und Funktion.",
+              },
+              {
+                kind: "hint",
+                text: "Ansprechpartner sehen nur Personen mit IT-Budget „Bearbeiten“ oder „Verwalten“, nicht mit „Lesen“.",
+              },
+              {
                 kind: "hint",
                 text: "Doppelte Partner legt eine Person mit IT-Budget „Verwalten“ zusammen: Verträge und Rechnungen wandern zum Ziel, der andere Partner wird gelöscht. Das lässt sich nicht rückgängig machen.",
               },

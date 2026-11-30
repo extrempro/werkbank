@@ -298,9 +298,62 @@ export interface Partner {
   customer_number: string;
   note: string;
   active: boolean;
+  /** Nur für Budget-Bearbeiter und -Verwaltung: Hauptkontakt, Zahl und Suchbegriffe. */
+  primary_contact?: string | null;
+  contact_count?: number;
+  contact_terms?: string[];
 }
 
-export type PartnerUpdate = Omit<Partner, "id">;
+export type PartnerUpdate = Omit<
+  Partner,
+  "id" | "primary_contact" | "contact_count" | "contact_terms"
+>;
+
+/** Zuständigkeiten eines Ansprechpartners, in fester Reihenfolge. */
+export const CONTACT_TOPICS = {
+  vertrieb: "Vertrieb",
+  support: "Support",
+  rechnungen: "Rechnungen",
+  verlaengerung: "Verlängerung",
+  technik: "Technik",
+} as const;
+export type ContactTopic = keyof typeof CONTACT_TOPICS;
+
+export interface ContactUpdate {
+  name: string;
+  function: string;
+  topics: ContactTopic[];
+  email: string;
+  phone: string;
+  mobile: string;
+  url: string;
+  note: string;
+  is_primary: boolean;
+  active: boolean;
+  /** Verträge, für die dieser Ansprechpartner eingetragen ist. */
+  contract_ids: number[];
+}
+
+export interface Contact extends ContactUpdate {
+  id: number;
+  partner_id: number;
+}
+
+export function fetchContacts(partnerId: number): Promise<Contact[]> {
+  return getJson<Contact[]>(`/api/budget/partners/${partnerId}/contacts`);
+}
+
+export function createContact(partnerId: number, update: ContactUpdate): Promise<Contact> {
+  return postJson<Contact>(`/api/budget/partners/${partnerId}/contacts`, update);
+}
+
+export function updateContact(id: number, update: ContactUpdate): Promise<Contact> {
+  return putJson<Contact>(`/api/budget/contacts/${id}`, update);
+}
+
+export function deleteContact(id: number): Deleted {
+  return deleteJson(`/api/budget/contacts/${id}`);
+}
 
 export type ContractInterval =
   "monatlich" | "vierteljaehrlich" | "halbjaehrlich" | "jaehrlich" | "einmalig";
@@ -344,6 +397,8 @@ export interface ContractItem {
 export interface Contract extends Omit<ContractUpdate, "item_ids"> {
   id: number;
   partner_name: string;
+  /** Eigener Ansprechpartner; ohne gilt der Hauptkontakt des Partners. */
+  contact_id?: number | null;
   /** Zugeordnete Budgetposten. */
   items: ContractItem[];
   /** Betrag je Zahlung brutto. */

@@ -10,6 +10,7 @@ from sqlalchemy import (
     Date,
     DateTime,
     ForeignKey,
+    Index,
     Integer,
     String,
     UniqueConstraint,
@@ -145,6 +146,47 @@ class BudgetPartner(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
+class BudgetContact(Base):
+    """Ein Ansprechpartner bei einem Partner: eine Person oder ein Team (z. B. Support).
+
+    Personenbezogene Daten: nur für Budget-Bearbeiter und -Verwaltung sichtbar, Löschen
+    entfernt sie endgültig (docs/datenschutz.md)."""
+
+    __tablename__ = "budget_contacts"
+    __table_args__ = (
+        # Höchstens ein Hauptkontakt je Partner
+        Index(
+            "uq_budget_contacts_primary",
+            "partner_id",
+            unique=True,
+            postgresql_where=text("is_primary"),
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    partner_id: Mapped[int] = mapped_column(
+        ForeignKey("budget_partners.id", ondelete="CASCADE"), index=True
+    )
+    name: Mapped[str] = mapped_column(String(160))
+    # Funktion beim Partner, z. B. „Account Managerin“
+    function: Mapped[str] = mapped_column(String(120), default="", server_default="")
+    # Zuständigkeiten aus einer festen Liste (CONTACT_TOPICS)
+    topics: Mapped[list[str]] = mapped_column(
+        JSONB, default=list, server_default=text("'[]'::jsonb")
+    )
+    email: Mapped[str] = mapped_column(String(254), default="", server_default="")
+    phone: Mapped[str] = mapped_column(String(40), default="", server_default="")
+    mobile: Mapped[str] = mapped_column(String(40), default="", server_default="")
+    # Webseite oder Portal (nur https)
+    url: Mapped[str] = mapped_column(String(300), default="", server_default="")
+    note: Mapped[str] = mapped_column(String(500), default="", server_default="")
+    # Hauptkontakt des Partners (höchstens einer je Partner)
+    is_primary: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("false"))
+    # Früherer Ansprechpartner (z. B. ausgeschieden): bleibt sichtbar, aber eingeklappt
+    active: Mapped[bool] = mapped_column(Boolean, default=True, server_default=text("true"))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
 class BudgetContract(Base):
     """Ein Vertrag mit Partner, Kosten und Fristen. Er ist Budgetposten nur zugeordnet;
     ins Budget gehen seine Kosten allein über die Rechnungspositionen."""
@@ -179,6 +221,10 @@ class BudgetContract(Base):
     # monatlich, vierteljaehrlich, halbjaehrlich, jaehrlich oder einmalig
     interval: Mapped[str] = mapped_column(String(20))
     note: Mapped[str] = mapped_column(String(500), default="", server_default="")
+    # Ansprechpartner für diesen Vertrag; ohne Angabe gilt der Hauptkontakt des Partners
+    contact_id: Mapped[int | None] = mapped_column(
+        ForeignKey("budget_contacts.id", ondelete="SET NULL")
+    )
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 

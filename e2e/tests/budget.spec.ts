@@ -335,6 +335,36 @@ test("Budgetverwalter legt ein Konto an und plant es", async ({ page }) => {
   ).toBeVisible();
   await expectNoA11yViolations(page);
 
+  // Ansprechpartner: anlegen (erster ist Hauptkontakt), Dialog barrierefrei, Karte mit Links
+  await page
+    .getByRole("button", { name: "Ansprechpartner hinzufügen" })
+    .click();
+  const contactDialog = page.getByRole("dialog", {
+    name: "Ansprechpartner hinzufügen",
+  });
+  await contactDialog
+    .getByLabel(/Name oder Bezeichnung/)
+    .fill(`Ina Beispiel ${number}`);
+  await contactDialog.getByLabel(/E-Mail/).fill("ina.beispiel@example.com");
+  await contactDialog.getByLabel("Telefon").fill("+49 123 456 780");
+  await contactDialog.getByText("Vertrieb", { exact: true }).click();
+  await expectNoA11yViolations(page);
+  await contactDialog
+    .getByRole("button", { name: "Ansprechpartner anlegen" })
+    .click();
+  const contactCard = page.getByRole("article", {
+    name: `Ina Beispiel ${number}`,
+  });
+  await expect(contactCard).toContainText("Hauptkontakt");
+  await expect(
+    contactCard.getByRole("link", { name: "ina.beispiel@example.com" }),
+  ).toHaveAttribute("href", "mailto:ina.beispiel@example.com");
+  await expectNoA11yViolations(page);
+  await page.goto("/budget/partner");
+  await expect(
+    page.getByRole("row", { name: new RegExp(`Beispiel Partner ${number}`) }),
+  ).toContainText(`Ina Beispiel ${number}`);
+
   await page.goto("/budget/posten");
   const itemRow = page.getByRole("row", {
     name: new RegExp(`Posten ${number}`),

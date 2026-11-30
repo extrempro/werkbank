@@ -4,6 +4,13 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.171.0] – 2026-11-30
+
+### Hinzugefügt
+
+- IT-Budget: Ansprechpartner je Partner (Person oder Team mit Funktion, Zuständigkeiten, E-Mail, Telefon, Mobil, Web, Notiz), ein Hauptkontakt je Partner, „früher“ für Ausgeschiedene, Zuordnung zu Verträgen. Nur für Budget-Bearbeiter und -Verwaltung sichtbar. Spalte „Hauptkontakt“ in der Partnerliste, Block „Ansprechpartner“ beim Vertrag, Treffer in der Suche über alle Module. Migration 0108, Endpunkte `GET/POST /api/budget/partners/{id}/contacts`, `PUT/DELETE /api/budget/contacts/{id}`.
+- Gemeinsame Komponente `CheckChips` (Mehrfachauswahl als Chips) in `components/Field.tsx`, Regel in `docs/design.md`.
+
 ## [0.170.0] – 2026-11-30
 
 ### Hinzugefügt

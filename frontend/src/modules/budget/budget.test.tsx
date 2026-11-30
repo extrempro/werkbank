@@ -1431,6 +1431,7 @@ describe("Partner im Detail", () => {
 
   it("legt erst nach Bestätigung zusammen", async () => {
     const calls = stubFetch({
+      "GET /api/budget/partners/2/contacts": [],
       "GET /api/budget/partners/2": detail,
       "GET /api/budget/partners": [partner, distributor],
       "POST /api/budget/partners/2/merge": {
@@ -1457,6 +1458,107 @@ describe("Partner im Detail", () => {
       expect(calls.find((call) => call.method === "POST")?.body).toEqual({ into_id: 1 }),
     );
     await vi.waitFor(() => expect(window.location.pathname).toBe("/budget/partner/1"));
+  });
+});
+
+describe("Ansprechpartner", () => {
+  const detail = {
+    partner: distributor,
+    contracts: [contract({ invoicer_id: 2, invoicer_name: "Beispiel Distribution AG" })],
+    invoices: [],
+    invoice_total: 0,
+  };
+  const ina = {
+    id: 7,
+    partner_id: 2,
+    name: "Ina Beispiel",
+    function: "Account Managerin",
+    topics: ["vertrieb"],
+    email: "ina.beispiel@example.com",
+    phone: "+49 123 456 780",
+    mobile: "",
+    url: "",
+    note: "",
+    is_primary: true,
+    active: true,
+    contract_ids: [1],
+  };
+  const old = {
+    ...ina,
+    id: 8,
+    name: "Max Muster",
+    is_primary: false,
+    active: false,
+    contract_ids: [],
+  };
+
+  it("zeigt Leser keine Ansprechpartner", async () => {
+    const calls = stubFetch({
+      "GET /api/budget/partners/2": detail,
+      "GET /api/budget/partners": [partner, distributor],
+    });
+    render(<PartnerDetailPage roles={["Budget.Reader"]} partnerId={2} />);
+    await screen.findByRole("region", { name: "Verträge (1)" });
+    expect(screen.queryByRole("region", { name: /Ansprechpartner/ })).toBeNull();
+    expect(calls.some((call) => call.url.includes("/contacts"))).toBe(false);
+  });
+
+  it("zeigt Karten, legt an mit Prüfung und löscht erst nach Rückfrage", async () => {
+    const calls = stubFetch({
+      "GET /api/budget/partners/2/contacts": [ina, old],
+      "POST /api/budget/partners/2/contacts": { ...ina, id: 9, name: "Support-Team" },
+      "DELETE /api/budget/contacts/7": { deleted: true },
+      "GET /api/budget/partners/2": detail,
+      "GET /api/budget/partners": [partner, distributor],
+    });
+    render(<PartnerDetailPage roles={["Budget.Editor"]} partnerId={2} />);
+    const section = within(await screen.findByRole("region", { name: /^Ansprechpartner \(1\)/ }));
+    const card = within(await section.findByRole("article", { name: "Ina Beispiel" }));
+    expect(card.getByText("Hauptkontakt")).toBeVisible();
+    expect(card.getByRole("link", { name: "ina.beispiel@example.com" })).toHaveAttribute(
+      "href",
+      "mailto:ina.beispiel@example.com",
+    );
+    expect(card.getByRole("link", { name: "+49 123 456 780" })).toHaveAttribute(
+      "href",
+      "tel:+49123456780",
+    );
+    expect(card.getByText(/Zuständig für: Wartung Zeiterfassung/)).toBeVisible();
+    // Frühere eingeklappt
+    expect(section.queryByRole("article", { name: "Max Muster" })).toBeNull();
+    fireEvent.click(section.getByRole("button", { name: "1 früheren Ansprechpartner anzeigen" }));
+    expect(section.getByRole("article", { name: "Max Muster" })).toBeVisible();
+
+    fireEvent.click(section.getByRole("button", { name: "Ansprechpartner hinzufügen" }));
+    const dialog = within(
+      await screen.findByRole("dialog", { name: "Ansprechpartner hinzufügen" }),
+    );
+    fireEvent.change(dialog.getByLabelText(/E-Mail/), { target: { value: "kein-mail" } });
+    fireEvent.click(dialog.getByRole("button", { name: "Ansprechpartner anlegen" }));
+    expect(dialog.getByText("2 Angaben fehlen noch", { exact: false })).toBeVisible();
+    expect(calls.some((call) => call.method === "POST")).toBe(false);
+    fireEvent.change(dialog.getByLabelText(/Name oder Bezeichnung/), {
+      target: { value: "Support-Team" },
+    });
+    fireEvent.change(dialog.getByLabelText(/E-Mail/), { target: { value: "support@example.com" } });
+    fireEvent.click(dialog.getByRole("checkbox", { name: "Support" }));
+    fireEvent.click(dialog.getByRole("button", { name: "Ansprechpartner anlegen" }));
+    await vi.waitFor(() =>
+      expect(calls.find((call) => call.method === "POST")?.body).toMatchObject({
+        name: "Support-Team",
+        email: "support@example.com",
+        topics: ["support"],
+        is_primary: false,
+      }),
+    );
+    expect(await screen.findByText("Support-Team ist angelegt.")).toBeInTheDocument();
+
+    fireEvent.click(card.getByRole("button", { name: "Löschen" }));
+    expect(calls.some((call) => call.method === "DELETE")).toBe(false);
+    await confirmDialog("Löschen");
+    await vi.waitFor(() =>
+      expect(calls.some((call) => call.method === "DELETE" && call.url.endsWith("/7"))).toBe(true),
+    );
   });
 });
 
