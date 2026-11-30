@@ -15,7 +15,7 @@ import type {
 import { FortigateAdminPage } from "./FortigateAdminPage";
 import { FortigateChangesPage } from "./FortigateChangesPage";
 import { FortigateFindingsPage } from "./FortigateFindingsPage";
-import { FortigateInternetPage } from "./FortigateInternetPage";
+import { bundleLinks, FortigateInternetPage, placeLabel } from "./FortigateInternetPage";
 import { FortigatePathPage } from "./FortigatePathPage";
 import { FortigateUnusedPage } from "./FortigateUnusedPage";
 import {
@@ -768,7 +768,10 @@ describe("FortiGate", () => {
           { name: "fw-edge", internet: ["wan1"] },
           { name: "fw-core", internet: [] },
         ],
-        links: [{ a: "fw-core", b: "fw-edge", kind: "Route", label: "uplink → lan" }],
+        links: [
+          { a: "fw-core", b: "fw-edge", kind: "Route", label: "uplink → lan" },
+          { a: "fw-edge", b: "fw-core", kind: "IPsec", label: "ipsec-core" },
+        ],
       },
     };
     stub({ "GET /api/monitoring/fortigate/exits": exits });
@@ -782,8 +785,40 @@ describe("FortiGate", () => {
     );
     expect(within(table).getByRole("row", { name: /10.20.31.0/ })).toHaveTextContent("nein");
     expect(screen.getByRole("img", { name: /Skizze der Verbindungen/ })).toBeInTheDocument();
-    expect(screen.getByText("fw-core ↔ fw-edge: Route uplink → lan")).toBeInTheDocument();
-    expect(screen.getByText("fw-edge ↔ Internet: wan1")).toBeInTheDocument();
+    const side = screen.getByRole("heading", { name: "Verbindungen" }).parentElement!;
+    expect(within(side).getByText("fw-core ↔ fw-edge")).toBeInTheDocument();
+    expect(within(side).getByText("Route uplink → lan · IPsec ipsec-core")).toBeInTheDocument();
+    expect(within(side).getByText("fw-edge ↔ Internet")).toBeInTheDocument();
+    const summary = screen.getByRole("list", { name: "Auf einen Blick" });
+    expect(summary).toHaveTextContent("1 von 2Netze mit Internet");
+    expect(summary).toHaveTextContent("1Netze ohne Internet");
+
+    // Filter: nur ohne Internet, dann nach Gerät
+    fireEvent.click(screen.getAllByRole("button", { name: "Ohne Internet" })[0]!);
+    expect(within(table).queryByRole("row", { name: /10.20.30.0/ })).toBeNull();
+    fireEvent.click(screen.getAllByRole("button", { name: "Alle" })[0]!);
+    fireEvent.change(screen.getByRole("combobox", { name: "Gerät" }), {
+      target: { value: "fw-edge" },
+    });
+    expect(screen.getByText("Kein Netz passt zur Auswahl.")).toBeInTheDocument();
+  });
+
+  it("bündelt Verbindungen je Gerätepaar und setzt Schilder ohne Überschneidung", () => {
+    const bundles = bundleLinks({
+      nodes: [],
+      links: [
+        { a: "fw-b", b: "fw-a", kind: "Netz", label: "10.0.0.0/30" },
+        { a: "fw-a", b: "fw-b", kind: "IPsec", label: "vpn-a" },
+        { a: "fw-a", b: "fw-b", kind: "Netz", label: "10.0.0.0/30" },
+      ],
+    });
+    expect(bundles).toEqual([
+      { a: "fw-a", b: "fw-b", vpn: true, lines: ["Netz 10.0.0.0/30", "IPsec vpn-a"] },
+    ]);
+    const taken = [{ x: 100, y: 100, w: 100, h: 40 }];
+    const box = placeLabel({ x: 150, y: 120 }, { w: 80, h: 24 }, taken);
+    const clear = box.x >= 204 || box.x + box.w <= 96 || box.y >= 144 || box.y + box.h <= 96;
+    expect(clear).toBe(true);
   });
 
   it("listet Änderungen mit Feldern und vergleicht zwei Abrufe", async () => {

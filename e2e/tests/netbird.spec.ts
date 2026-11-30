@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { BASE_URL, expectNoA11yViolations, loginAs } from "./helpers";
+import { BASE_URL, expectNoA11yViolations, isPhone, loginAs } from "./helpers";
 
 const ORIGIN = new URL(BASE_URL).origin;
 
@@ -159,14 +159,34 @@ test("NetBird: Richtlinien & Ereignisse mit Prüfung, Setup-Keys und Protokoll",
   await expect(
     check.getByText(/pol-beispiel-admin: Quelle und Ziel/),
   ).toBeVisible();
-  const keys = page.getByRole("table", { name: "Setup-Keys" });
+  const keys = page.getByRole("table", { name: "Gültige Setup-Keys" });
   await expect(
     keys.getByRole("row", { name: /key-beispiel-router/ }),
   ).toContainText("kein Ablauf");
+  await expect(
+    keys.getByRole("row", { name: /key-beispiel-messe/ }),
+  ).toHaveCount(0);
+  await page.getByText("Abgelaufen, widerrufen oder aufgebraucht").click();
+  await expect(
+    page
+      .getByRole("table", { name: "Nicht mehr gültige Setup-Keys" })
+      .getByRole("row", { name: /key-beispiel-messe/ }),
+  ).toContainText("abgelaufen");
   const rules = page.getByRole("table", { name: "Richtlinien" });
   await expect(
     rules.getByRole("row", { name: /pol-beispiel-test/ }),
   ).toContainText("deaktiviert seit");
+  await expectNoA11yViolations(page);
+  // Gesamte Liste, sortiert nach Status
+  if (isPhone(page)) {
+    await page.getByRole("combobox", { name: "Ansicht" }).selectOption("liste");
+  } else {
+    await page.getByRole("button", { name: "Gesamte Liste" }).click();
+  }
+  await page
+    .getByRole("combobox", { name: "Sortieren nach" })
+    .selectOption("status");
+  await expect(rules.getByRole("row").nth(1)).toBeVisible();
   const log = page.getByRole("table", { name: "Ereignisse" });
   await expect(
     log.getByRole("row", { name: /Richtlinie geändert/ }).first(),

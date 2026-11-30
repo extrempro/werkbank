@@ -616,7 +616,10 @@ def test_policies_and_events_api(db: Session, tmp_path: Path) -> None:
     assert data["policies"][-1]["name"] == "pol-beispiel-test"  # deaktivierte zuletzt
     keys = data["setup_keys"]
     assert keys[0]["name"] == "key-beispiel-server" and keys[0]["days_left"] in (5, 6)
-    assert keys[-1]["expires"] is None
+    active = [k for k in keys if k["active"]]
+    assert active[-1]["expires"] is None
+    # Nicht mehr gültige stehen am Ende
+    assert [k["state"] for k in keys if not k["active"]] == ["expired", "revoked"]
     assert "A6160" not in str(data)
 
     events = client.get(f"{BASE}/events").json()

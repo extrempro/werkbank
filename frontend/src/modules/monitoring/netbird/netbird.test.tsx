@@ -474,6 +474,19 @@ describe("NetBird", () => {
       ],
       setup_keys: [
         {
+          id: "k-4",
+          name: "key-beispiel-messe",
+          type: "reusable",
+          groups: ["grp-beispiel-extern"],
+          expires: "2026-10-01T10:00:00Z",
+          days_left: -59,
+          state: "expired",
+          active: false,
+          used_times: 41,
+          usage_limit: 50,
+          ephemeral: false,
+        },
+        {
           id: "k-1",
           name: "key-beispiel-server",
           type: "reusable",
@@ -503,9 +516,15 @@ describe("NetBird", () => {
       "href",
       "/verwaltung/netbird",
     );
-    const keys = screen.getByRole("table", { name: "Setup-Keys" });
+    const keys = screen.getByRole("table", { name: "Gültige Setup-Keys" });
     expect(within(keys).getByRole("row", { name: /key-beispiel-server/ })).toHaveTextContent(
       "in 6 Tagen",
+    );
+    expect(within(keys).queryByText("key-beispiel-messe")).toBeNull();
+    expect(screen.getByText("1 läuft in 7 Tagen ab")).toBeInTheDocument();
+    const old = screen.getByRole("table", { name: "Nicht mehr gültige Setup-Keys" });
+    expect(within(old).getByRole("row", { name: /key-beispiel-messe/ })).toHaveTextContent(
+      "abgelaufen",
     );
     const rules = screen.getByRole("table", { name: "Richtlinien" });
     expect(within(rules).getByRole("row", { name: /pol-beispiel-test/ })).toHaveTextContent(
@@ -517,6 +536,79 @@ describe("NetBird", () => {
       target: { value: "peer" },
     });
     await waitFor(() => expect(calls.some((call) => call.includes("kind=peer"))).toBe(true));
+  });
+
+  it("gruppiert Richtlinien nach Namen, Ziel oder Status und sortiert die ganze Liste", async () => {
+    const policy = (
+      name: string,
+      extra: Partial<NbPolicies["policies"][number]> = {},
+    ): NbPolicies["policies"][number] => ({
+      id: name,
+      name,
+      sources: ["grp-beispiel-it"],
+      destinations: ["grp-beispiel-server"],
+      ports: "TCP 443",
+      posture_checks: ["Client-Version"],
+      enabled: true,
+      disabled_days: null,
+      changed_at: "2026-11-01T10:00:00Z",
+      ...extra,
+    });
+    stub({
+      "GET /api/monitoring/netbird/policies": {
+        ...base,
+        policies_available: true,
+        setup_keys_available: false,
+        events_available: false,
+        server_groups: [],
+        findings: [],
+        policies: [
+          policy("acp-it-ssh"),
+          policy("acp-it-rdp", { changed_at: "2026-11-28T10:00:00Z" }),
+          policy("acp-labor-geraete", {
+            destinations: ["grp-beispiel-labor"],
+            posture_checks: [],
+            sources: ["grp-beispiel-labor", "grp-beispiel-extern"],
+          }),
+          policy("acp-ext-wartung", { enabled: false, disabled_days: 20 }),
+        ],
+        setup_keys: [],
+        categories: [],
+      },
+    });
+    render(<NetbirdPoliciesPage />);
+    const table = await screen.findByRole("table", { name: "Richtlinien" });
+    // Gemeinsamer Anfang „acp“: Gruppen nach dem nächsten Teil
+    const groupButtons = () =>
+      within(screen.getByRole("table", { name: "Richtlinien" }))
+        .getAllByRole("button")
+        .filter((button) => button.classList.contains("nb-group-toggle"));
+    const toggles = groupButtons();
+    expect(toggles.map((button) => button.textContent)).toEqual([
+      "acp-ext-…1 Richtlinie",
+      "acp-it-…2 Richtlinien",
+      "acp-labor-…1 Richtlinie1 ohne Posture Check",
+    ]);
+    fireEvent.click(toggles[1]!);
+    expect(within(table).queryByRole("row", { name: /acp-it-ssh/ })).toBeNull();
+    expect(toggles[1]).toHaveAttribute("aria-expanded", "false");
+
+    fireEvent.change(screen.getByRole("combobox", { name: "Gruppieren nach" }), {
+      target: { value: "status" },
+    });
+    expect(groupButtons()[0]).toHaveTextContent("aktiv, ohne Posture Check");
+
+    fireEvent.click(screen.getAllByRole("button", { name: "Gesamte Liste" })[0]!);
+    fireEvent.change(screen.getByRole("combobox", { name: "Sortieren nach" }), {
+      target: { value: "geaendert" },
+    });
+    const rows = within(screen.getByRole("table", { name: "Richtlinien" })).getAllByRole("row");
+    expect(rows[1]).toHaveTextContent("acp-it-rdp");
+
+    fireEvent.change(screen.getByRole("searchbox", { name: "Richtlinien durchsuchen" }), {
+      target: { value: "labor" },
+    });
+    expect(screen.getByText(/1 von 4 Richtlinien/)).toBeInTheDocument();
   });
 
   it("zeigt Änderungen nach Tagen, Vorher/Nachher und bestätigt mit Kommentar", async () => {

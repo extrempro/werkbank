@@ -4,6 +4,14 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.168.0] – 2026-11-30
+
+### Geändert
+
+- **NetBird › Richtlinien & Ereignisse:** Setup-Keys getrennt in gültige (nach Ablauf sortiert, Zahl der bald ablaufenden im Kopf) und abgelaufene, widerrufene oder aufgebrauchte (zugeklappt). Richtlinien „Gruppiert“ (Anfang des Namens, Ziel-Gruppe, Quell-Gruppe, Status; Gruppen zuklappbar, Zahl ohne Posture Check) oder „Gesamte Liste“ mit Sortierung; Suche. Beispieldaten um einen abgelaufenen und einen widerrufenen Setup-Key ergänzt.
+- **FortiGate › Internet & Topologie:** neue Reihenfolge (Kennzahlen, Topologie mit Liste, Netze), Skizze ohne Überschneidungen (Verbindungen je Gerätepaar gebündelt, Schilder weichen Geräten, Schildern und fremden Linien aus), Netze nach Gerät gruppiert, Filter nach Internet und Gerät (auch per Klick in der Skizze).
+- `docs/spec.md`, Handbuch, Neuigkeiten.
+
 ## [0.167.0] – 2026-11-30
 
 ### Geändert
