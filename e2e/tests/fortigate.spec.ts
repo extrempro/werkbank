@@ -308,10 +308,18 @@ test("FortiGate: Pfad-Analyse mit Gegenprüfung, Internet-Ausgang und Änderunge
   const table = page.getByRole("table", { name: "Internet-Ausgang je Netz" });
   const row = table.getByRole("row", { name: /10\.40\.0\.0\/16/ });
   await expect(row).toContainText("fw-standort-b #3 → fw-edge #18");
+  const links = page.getByRole("list").filter({ hasText: "↔ Internet" });
   await expect(
-    page.getByText("fw-edge ↔ fw-standort-b: IPsec ipsec-standort-b"),
-  ).toBeVisible();
+    links.getByRole("listitem").filter({ hasText: "fw-edge ↔ fw-standort-b" }),
+  ).toContainText("IPsec ipsec-standort-b");
+  await expect(
+    page.getByRole("list", { name: "Auf einen Blick" }),
+  ).toContainText("Netze mit Internet");
   await expectNoA11yViolations(page);
+  // Filter nach Gerät: nur dessen Netze
+  await page.getByRole("combobox", { name: "Gerät" }).selectOption("fw-edge");
+  await expect(row).toHaveCount(0);
+  await page.getByRole("combobox", { name: "Gerät" }).selectOption("");
   await row.getByRole("link", { name: "Pfad im Detail" }).click();
   await expect(
     page.getByRole("status").filter({ hasText: "Ausgang ins Internet" }),

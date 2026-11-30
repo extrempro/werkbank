@@ -18906,30 +18906,131 @@ textarea.field-control {
   font-size: 0.85rem;
 }
 
+.fg-summary {
+  margin: 0 0 16px;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  gap: 12px;
+}
+
+.fg-summary li {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 12px 14px;
+  border: 1px solid var(--farbe-rand);
+  border-radius: 12px;
+  background: var(--farbe-flaeche);
+}
+
+.fg-summary-value {
+  font-size: 1.75rem;
+  font-weight: 700;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+}
+
+.fg-summary-of {
+  font-size: 1rem;
+  font-weight: 500;
+  color: var(--farbe-text-mittel);
+}
+
+.fg-summary-label {
+  font-weight: 600;
+}
+
+.fg-summary .small {
+  color: var(--farbe-text-mittel);
+}
+
+.fg-topology-head {
+  flex-wrap: wrap;
+  gap: 8px 16px;
+}
+
+.fg-topology-legend {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  color: var(--farbe-text-mittel);
+}
+
+.fg-legend-line {
+  display: inline-block;
+  width: 28px;
+  border-top: 2px solid var(--farbe-text-mittel);
+  margin-left: 8px;
+}
+
+.fg-legend-vpn {
+  border-top-style: dashed;
+  border-top-color: var(--farbe-primaer);
+}
+
+.fg-topology-body {
+  display: flex;
+  flex-direction: row;
+  flex-wrap: wrap;
+  gap: 16px 24px;
+  align-items: flex-start;
+}
+
+.fg-topology-drawing {
+  flex: 999 1 560px;
+  min-width: 0;
+  overflow-x: auto;
+}
+
+.fg-topology-side {
+  flex: 1 1 280px;
+  min-width: 0;
+}
+
 .fg-topology {
   width: 100%;
-  max-width: 720px;
+  min-width: 600px;
+  max-width: 860px;
   height: auto;
   display: block;
+  margin: 0 auto;
 }
 
 .fg-topology-line {
+  fill: none;
   stroke: var(--farbe-text-mittel);
   stroke-width: 2;
 }
 
 .fg-topology-vpn {
+  stroke: var(--farbe-primaer);
   stroke-dasharray: 6 4;
 }
 
 .fg-topology-wan {
-  stroke: var(--farbe-rand);
+  stroke: var(--farbe-rand-stark);
 }
 
 .fg-topology-box {
   fill: var(--farbe-flaeche);
-  stroke: var(--farbe-primaer);
+  stroke: var(--farbe-rand-stark);
   stroke-width: 2;
+}
+
+.fg-topology-node {
+  cursor: pointer;
+}
+
+.fg-topology-node:hover .fg-topology-box {
+  stroke: var(--farbe-primaer);
+}
+
+.fg-topology-node.is-selected .fg-topology-box {
+  fill: var(--farbe-auswahl);
+  stroke: var(--farbe-primaer);
 }
 
 .fg-topology-cloud {
@@ -18943,19 +19044,63 @@ textarea.field-control {
   font-weight: 600;
 }
 
-.fg-topology-label {
-  fill: var(--farbe-text-mittel);
+.fg-topology-tag rect {
+  fill: var(--farbe-flaeche);
+  stroke: var(--farbe-rand);
+}
+
+.fg-topology-tag text {
+  fill: var(--farbe-text);
   font-size: 12px;
+}
+
+.fg-topology-tag-vpn text {
+  fill: var(--farbe-primaer);
 }
 
 .fg-topology-list-title {
   font-size: 1rem;
-  margin: 16px 0 8px;
+  margin: 0 0 8px;
 }
 
 .fg-topology-list {
   margin: 0 0 8px;
-  padding-left: 20px;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.fg-topology-list li {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px 10px;
+  border: 1px solid var(--farbe-rand);
+  border-radius: 8px;
+}
+
+.fg-topology-list .small {
+  color: var(--farbe-text-mittel);
+  overflow-wrap: break-word;
+}
+
+.fg-exits-head {
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 12px 16px;
+}
+
+.fg-exits-head > div:first-child {
+  flex: 1 1 320px;
+}
+
+.fg-exits-filter {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 12px;
 }
 
 .fg-change-list {
@@ -19194,6 +19339,99 @@ textarea.field-control {
 .nb-diff-changed td {
   background: var(--farbe-warn-flaeche);
   font-weight: 700;
+}
+
+/* NetBird › Richtlinien & Ereignisse */
+.nb-keys-head {
+  flex-wrap: wrap;
+  gap: 8px 12px;
+}
+
+.nb-keys-counts {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-right: auto;
+}
+
+.nb-count {
+  display: inline-block;
+  min-width: 22px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: var(--farbe-neutral-flaeche);
+  color: var(--farbe-text-mittel);
+  font-size: 0.8rem;
+  font-weight: 700;
+  text-align: center;
+  vertical-align: middle;
+}
+
+.nb-keys-old {
+  border-top: 1px solid var(--farbe-rand);
+}
+
+.nb-keys-old > summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 16px;
+  font-weight: 600;
+  color: var(--farbe-text-mittel);
+  cursor: pointer;
+}
+
+.nb-keys-old .fg-table {
+  color: var(--farbe-text-mittel);
+}
+
+.nb-policy-count {
+  margin: 0;
+}
+
+.nb-group-row > th {
+  padding: 0;
+  background: var(--farbe-neutral-flaeche);
+}
+
+.nb-group-toggle {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  width: 100%;
+  min-height: 44px;
+  padding: 6px 12px;
+  border: 0;
+  background: transparent;
+  color: var(--farbe-text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.nb-group-toggle::before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border-right: 2px solid currentColor;
+  border-bottom: 2px solid currentColor;
+  transform: rotate(-45deg);
+  transition: transform 0.15s;
+}
+
+.nb-group-toggle[aria-expanded="true"]::before {
+  transform: rotate(45deg);
+}
+
+.nb-group-toggle:hover .nb-group-name {
+  text-decoration: underline;
+}
+
+.nb-group-name {
+  font-weight: 700;
+  font-family: var(--schrift-mono, ui-monospace, monospace);
 }
 
 /* NetBird › Gruppen & Policies: „Überwacht“ als Kacheln */
