@@ -165,3 +165,50 @@ def test_contacts_for_contracts_and_merge(db: Session) -> None:
         ("Max Muster", True),
         ("Ina Beispiel", False),
     ]
+
+
+@pytest.mark.db
+def test_notice_reminder_names_the_contact(db: Session) -> None:
+    from datetime import date, timedelta
+
+    from werkbank.config import get_settings
+    from werkbank.core.sessions import now_utc
+    from werkbank.modules.budget.notifications import budget_notifications
+
+    manager = client_for(["Budget.Manager"], "ap-frist")
+    partner = post(manager, "/partners", {"name": "Beispiel Software GmbH"}).json()
+    today = date.today()
+    ends = today + timedelta(days=75)
+    body = {
+        "title": "Lizenzvertrag",
+        "partner_id": partner["id"],
+        "starts_on": (today - timedelta(days=300)).isoformat(),
+        "ends_on": ends.isoformat(),
+        "notice_months": 2,
+        "net_cents": 10_000,
+        "tax_rate_bp": 1900,
+        "interval": "jaehrlich",
+    }
+    contract = post(manager, "/contracts", body)
+    assert contract.status_code == 201, contract.text
+    url = f"{BASE}/partners/{partner['id']}/contacts"
+
+    def reminder() -> str:
+        titles = [
+            event.title
+            for event in budget_notifications(db, get_settings(), now_utc())
+            if event.kind == "budget.kuendigung"
+        ]
+        assert len(titles) == 1
+        return titles[0]
+
+    assert "Ansprechpartner" not in reminder()
+    manager.post(url, json=contact(is_primary=True), headers=HEADERS)
+    assert reminder().endswith("· Ansprechpartner Ina Beispiel (ina.beispiel@example.com)")
+    # Eigener Ansprechpartner des Vertrags geht vor
+    manager.post(
+        url,
+        json=contact(name="Max Muster", email="", contract_ids=[contract.json()["id"]]),
+        headers=HEADERS,
+    )
+    assert reminder().endswith("· Ansprechpartner Max Muster (+49 123 456 780)")

@@ -548,10 +548,13 @@ export function ContractContact({
   partnerId,
   partnerName,
   contactId,
+  deadlineSoon = false,
 }: {
   partnerId: number;
   partnerName: string;
   contactId: number | null | undefined;
+  /** Kündigungstermin steht an: Hinweis, wen du anschreibst */
+  deadlineSoon?: boolean;
 }) {
   const [contacts, setContacts] = useState<Contact[] | null>(null);
   useEffect(() => {
@@ -589,6 +592,12 @@ export function ContractContact({
           <span className="small">
             {own ? "Für diesen Vertrag eingetragen." : "Hauptkontakt des Partners."}
           </span>
+          {deadlineSoon && (
+            <p className="hint-box hint-warn">
+              Der Kündigungstermin steht an. Zum Kündigen oder Verhandeln wendest du dich an{" "}
+              {shown.name}; die Erinnerung in der Glocke nennt den Kontakt ebenfalls.
+            </p>
+          )}
         </>
       ) : (
         <span className="small">Noch kein Ansprechpartner eingetragen.</span>

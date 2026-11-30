@@ -257,6 +257,7 @@ export function ContractDetail({
             partnerId={contract.partner_id}
             partnerName={contract.partner_name}
             contactId={contract.contact_id}
+            deadlineSoon={contract.deadline_soon}
           />
         )}
         <div className="budget-section-head">

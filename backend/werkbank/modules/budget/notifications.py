@@ -10,7 +10,13 @@ from werkbank.config import Settings
 from werkbank.core.notifications import Event
 from werkbank.modules.budget.api import STATUS_BOOKED, _year_lines
 from werkbank.modules.budget.contracts import is_running, notice_deadline
-from werkbank.modules.budget.models import BudgetContract, BudgetInvoice, BudgetItem, BudgetPartner
+from werkbank.modules.budget.models import (
+    BudgetContact,
+    BudgetContract,
+    BudgetInvoice,
+    BudgetItem,
+    BudgetPartner,
+)
 from werkbank.modules.budget.plan import expected_in
 from werkbank.modules.budget.settings import fiscal_year_name, fiscal_year_of, load_settings
 
@@ -23,6 +29,13 @@ EURO = 100
 
 def _euro(cents: int) -> str:
     return f"{cents / EURO:,.2f} €".replace(",", "X").replace(".", ",").replace("X", ".")
+
+
+def _contact_text(contact: BudgetContact | None) -> str:
+    if contact is None:
+        return ""
+    way = contact.email or contact.phone
+    return f" · Ansprechpartner {contact.name}" + (f" ({way})" if way else "")
 
 
 def budget_notifications(db: Session, settings: Settings, now: datetime) -> Iterable[Event]:
@@ -51,6 +64,11 @@ def budget_notifications(db: Session, settings: Settings, now: datetime) -> Iter
             )
 
     today = now.date()
+    # Ansprechpartner für die Erinnerung: der des Vertrags, sonst der Hauptkontakt des Partners.
+    # Die Erinnerung erhalten nur Budget-Bearbeiter und -Verwaltung, die sie auch sehen dürfen;
+    # Mail, Teams und Push nennen keine Inhalte.
+    contacts = {row.id: row for row in db.scalars(select(BudgetContact)) if row.active}
+    primary = {row.partner_id: row for row in contacts.values() if row.is_primary}
     for contract in db.scalars(select(BudgetContract)):
         deadline = notice_deadline(contract, today)
         if deadline is None or not is_running(contract, today):
@@ -61,7 +79,10 @@ def budget_notifications(db: Session, settings: Settings, now: datetime) -> Iter
             yield Event(
                 kind="budget.kuendigung",
                 key=f"{contract.id}:{deadline.isoformat()}:{reached[0]}",
-                title=f"Kündigen bis {deadline:%d.%m.%Y}: {contract.title}",
+                title=f"Kündigen bis {deadline:%d.%m.%Y}: {contract.title}"
+                + _contact_text(
+                    contacts.get(contract.contact_id or 0) or primary.get(contract.partner_id)
+                ),
                 link=f"/budget/vertraege/{contract.id}",
             )
 

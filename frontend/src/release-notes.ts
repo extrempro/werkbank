@@ -24,6 +24,19 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.173.0",
+    date: "2026-11-30",
+    summary: "IT-Budget: Kündigungserinnerung nennt den Ansprechpartner.",
+    sections: [
+      {
+        area: "IT-Budget",
+        entries: [
+          "Steht ein Kündigungstermin an, nennt die Erinnerung in der Glocke den Ansprechpartner des Vertrags oder den Hauptkontakt des Partners, mit E-Mail oder Telefon. Beim Vertrag steht dazu ein Hinweis, an wen du dich wendest.",
+        ],
+      },
+    ],
+  },
+  {
     version: "0.172.0",
     date: "2026-11-30",
     summary: "IT-Budget: Rechnungen und Budgetposten sortieren und gruppieren.",

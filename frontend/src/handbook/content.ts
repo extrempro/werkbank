@@ -2786,7 +2786,7 @@ export const AREAS: readonly Area[] = [
               },
               {
                 kind: "text",
-                text: "Unter „Ansprechpartner“ trägst du ein, wen du bei der Firma wofür erreichst: eine Person oder ein Team (zum Beispiel den Support) mit Funktion, Zuständigkeit, E-Mail, Telefon, Mobil, Web und Notiz. E-Mail und Telefon kannst du direkt anklicken. Einer ist der Hauptkontakt; er steht in der Partnerliste und bei allen Verträgen, denen du keinen eigenen Ansprechpartner zuordnest. Ist jemand ausgeschieden, markierst du ihn als „früher“; er bleibt eingeklappt stehen. „Löschen“ entfernt die Angaben endgültig. Die Suche oben findet Ansprechpartner nach Name, E-Mail und Funktion.",
+                text: "Unter „Ansprechpartner“ trägst du ein, wen du bei der Firma wofür erreichst: eine Person oder ein Team (zum Beispiel den Support) mit Funktion, Zuständigkeit, E-Mail, Telefon, Mobil, Web und Notiz. E-Mail und Telefon kannst du direkt anklicken. Einer ist der Hauptkontakt; er steht in der Partnerliste und bei allen Verträgen, denen du keinen eigenen Ansprechpartner zuordnest. Ist jemand ausgeschieden, markierst du ihn als „früher“; er bleibt eingeklappt stehen. „Löschen“ entfernt die Angaben endgültig. Die Suche oben findet Ansprechpartner nach Name, E-Mail und Funktion. Steht ein Kündigungstermin an, nennt die Erinnerung in der Glocke den Ansprechpartner des Vertrags (sonst den Hauptkontakt) mit E-Mail oder Telefon, und beim Vertrag steht ein Hinweis, an wen du dich wendest.",
               },
               {
                 kind: "hint",
