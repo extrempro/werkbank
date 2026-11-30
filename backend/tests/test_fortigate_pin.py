@@ -35,6 +35,9 @@ from werkbank.modules.monitoring.fortigate.client import (
     fingerprint_text,
     http_transport,
 )
+from werkbank.modules.monitoring.fortigate.config import analyzer_config
+from werkbank.modules.monitoring.fortigate.faz import AnalyzerConfig, AnalyzerError
+from werkbank.modules.monitoring.fortigate.faz import http_transport as analyzer_transport
 from werkbank.modules.monitoring.fortigate.models import FgDevice
 
 
@@ -69,6 +72,17 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self) -> None:
         Handler.seen.append(self.headers.get("Authorization", ""))
         body = json.dumps({"results": {"hostname": "fw-test"}, "version": "v7.6.1"}).encode()
+        self.send_response(200)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def do_POST(self) -> None:
+        Handler.seen.append(self.headers.get("Authorization", ""))
+        length = int(self.headers.get("Content-Length", "0"))
+        self.rfile.read(length)
+        body = json.dumps({"result": [{"status": {"code": 0}, "tid": 7}]}).encode()
         self.send_response(200)
         self.send_header("Content-Type", "application/json")
         self.send_header("Content-Length", str(len(body)))
@@ -208,3 +222,83 @@ def test_cert_info_dataclass() -> None:
     pem, _ = make_cert("FGT-X")
     info = cert_info(pem)
     assert isinstance(info, CertInfo) and info.pem == pem
+
+
+def test_analyzer_pinned_certificate_trusted_others_refused(server: tuple[str, str]) -> None:
+    url, pem = server
+    key = "faz-schluessel"  # erfunden
+    payload = {"id": 1, "method": "get", "params": []}
+    with pytest.raises(AnalyzerError, match="nicht vertrauenswürdig"):
+        analyzer_transport(AnalyzerConfig(url=url, adom="root", key=key), payload)
+    assert Handler.seen == []
+    answer = analyzer_transport(
+        AnalyzerConfig(url=url, adom="root", key=key, pinned_pem=pem), payload
+    )
+    assert answer["result"][0]["tid"] == 7
+    assert Handler.seen == [f"Bearer {key}"]
+    Handler.seen = []
+    other, _ = make_cert("FAZ-ANDERS")
+    with pytest.raises(AnalyzerError, match="Fingerabdruck"):
+        analyzer_transport(AnalyzerConfig(url=url, adom="root", key=key, pinned_pem=other), payload)
+    assert Handler.seen == []
+
+
+def test_admin_analyzer_read_pin_and_remove(db: Session, tmp_path: Path) -> None:
+    settings = settings_with_key(tmp_path)
+    client = admin(settings)
+    app: Any = client.app
+    current = {"pem": make_cert("FAZ-A")[0]}
+    seen: list[str] = []
+
+    def fetch(url: str) -> CertInfo:
+        seen.append(url)
+        return cert_info(current["pem"])
+
+    app.dependency_overrides[get_cert_fetcher] = lambda: fetch
+    base = f"{ADMIN}/analyzer/certificate"
+    # Ohne Adresse geht es nicht
+    assert client.post(base, headers=HEADERS).status_code == 409
+
+    form = {
+        "interval_minutes": 60,
+        "retention_months": 3,
+        "analyzer_enabled": True,
+        "analyzer_url": "https://faz.example.com",
+        "analyzer_key": "faz-geheim",
+    }
+    saved = client.put(ADMIN, json=form, headers=HEADERS).json()
+    assert saved["analyzer_cert_fingerprint"] is None
+
+    shown = client.post(base, headers=HEADERS).json()
+    assert shown["pinned"] is False and seen == ["https://faz.example.com"]
+    current["pem"] = make_cert("FAZ-B")[0]
+    assert client.put(base, json={"sha256": shown["sha256"]}, headers=HEADERS).status_code == 409
+    fresh = client.post(base, headers=HEADERS).json()
+    pinned = client.put(base, json={"sha256": fresh["sha256"]}, headers=HEADERS).json()
+    assert pinned["analyzer_cert_fingerprint"] == fresh["fingerprint"]
+    assert pinned["analyzer_cert_not_after"] and pinned["analyzer_cert_pinned_at"]
+    assert client.post(base, headers=HEADERS).json()["pinned"] is True
+    config = analyzer_config(db, settings)
+    assert config is not None and config.pinned_pem == current["pem"]
+
+    # Speichern ohne neue Adresse behält die Bestätigung, mit neuer fällt sie weg
+    kept = client.put(ADMIN, json={**form, "analyzer_key": None}, headers=HEADERS).json()
+    assert kept["analyzer_cert_fingerprint"] == fresh["fingerprint"]
+    moved = client.put(
+        ADMIN,
+        json={**form, "analyzer_key": None, "analyzer_url": "https://faz2.example.com"},
+        headers=HEADERS,
+    ).json()
+    assert moved["analyzer_cert_fingerprint"] is None
+
+    # Abgelaufen: nicht bestätigbar
+    current["pem"] = make_cert("FAZ-C", days=-2)[0]
+    old = client.post(base, headers=HEADERS).json()
+    assert client.put(base, json={"sha256": old["sha256"]}, headers=HEADERS).status_code == 422
+
+    current["pem"] = make_cert("FAZ-D")[0]
+    again = client.post(base, headers=HEADERS).json()
+    client.put(base, json={"sha256": again["sha256"]}, headers=HEADERS)
+    removed = client.delete(base, headers=HEADERS).json()
+    assert removed["analyzer_cert_fingerprint"] is None
+    assert client.post(base).status_code == 403

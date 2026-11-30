@@ -14,8 +14,11 @@ import {
   testFgAnalyzer,
   saveFgSettings,
   testFgDevice,
+  pinFgAnalyzerCertificate,
   pinFgCertificate,
+  readFgAnalyzerCertificate,
   readFgCertificate,
+  unpinFgAnalyzerCertificate,
   unpinFgCertificate,
   updateFgDevice,
   type FgAdminDevice,
@@ -102,12 +105,13 @@ export function FortigateAdminPage() {
 // --- Geräte -------------------------------------------------------------------------------
 
 /** Angaben im Dialog „Zertifikat bestätigen“ */
-function CertDetails({ cert }: { cert: FgCertificate }) {
+function CertDetails({ cert, analyzer = false }: { cert: FgCertificate; analyzer?: boolean }) {
   return (
     <>
       <p>
-        Vergleiche den Fingerabdruck mit dem auf dem Gerät (System › Zertifikate) oder im Browser.
-        Danach vertraut die Werkbank bei diesem Gerät nur noch genau diesem Zertifikat.
+        {analyzer
+          ? "Vergleiche den Fingerabdruck mit dem auf dem FortiAnalyzer (System Settings › Certificates) oder im Browser. Danach vertraut die Werkbank beim FortiAnalyzer nur noch genau diesem Zertifikat."
+          : "Vergleiche den Fingerabdruck mit dem auf dem Gerät (System › Zertifikate) oder im Browser. Danach vertraut die Werkbank bei diesem Gerät nur noch genau diesem Zertifikat."}
       </p>
       <dl className="fg-cert">
         <dt>Fingerabdruck (SHA-256)</dt>
@@ -763,6 +767,9 @@ function SettingsForm({
               />
             )}
           </Field>
+          {data.analyzer_url && (
+            <AnalyzerCertificate data={data} onChanged={onSaved} onMessage={onMessage} />
+          )}
           {data.analyzer_enabled && data.analyzer_key_set && (
             <div className="actions">
               <button
@@ -796,6 +803,107 @@ function SettingsForm({
         {confirmDialog}
       </form>
     </section>
+  );
+}
+
+/** Bestätigtes Zertifikat des FortiAnalyzers: anzeigen, prüfen, bestätigen, aufheben */
+function AnalyzerCertificate({
+  data,
+  onChanged,
+  onMessage,
+}: {
+  data: FgAdminSettings;
+  onChanged: (data: FgAdminSettings) => void;
+  onMessage: (message: FeedbackMessage) => void;
+}) {
+  const [busy, setBusy] = useState(false);
+  const [ask, dialog] = useConfirm();
+  const fail = (error: unknown, fallback: string) =>
+    onMessage({ kind: "alert", text: `FortiAnalyzer: ${errorText(error, fallback)}` });
+
+  const check = () => {
+    setBusy(true);
+    readFgAnalyzerCertificate()
+      .then((cert) => {
+        if (cert.pinned) {
+          onMessage({
+            kind: "status",
+            text: "FortiAnalyzer: Er zeigt das bestätigte Zertifikat.",
+          });
+        } else if (cert.expired) {
+          onMessage({
+            kind: "alert",
+            text: "FortiAnalyzer: Das Zertifikat ist abgelaufen. Bitte auf dem FortiAnalyzer ein gültiges hinterlegen.",
+          });
+        } else {
+          ask(
+            {
+              title: "Zertifikat des FortiAnalyzers bestätigen?",
+              text: <CertDetails cert={cert} analyzer />,
+              action: "Bestätigen",
+            },
+            () =>
+              pinFgAnalyzerCertificate(cert.sha256).then(
+                (next) => {
+                  onChanged(next);
+                  onMessage({ kind: "status", text: "FortiAnalyzer: Zertifikat bestätigt." });
+                },
+                (error: unknown) => fail(error, "Das Zertifikat konnte nicht bestätigt werden."),
+              ),
+          );
+        }
+      })
+      .catch((error: unknown) => fail(error, "Der FortiAnalyzer ist nicht erreichbar."))
+      .finally(() => setBusy(false));
+  };
+
+  return (
+    <div className="fg-analyzer-cert">
+      <p className="small">
+        Zertifikat
+        <InfoTip term="fortigate.zertifikat" />:{" "}
+        {data.analyzer_cert_fingerprint ? (
+          <>
+            <span className="pill pill-ok">bestätigt</span>{" "}
+            <span className="mono" title={data.analyzer_cert_fingerprint}>
+              {data.analyzer_cert_fingerprint.slice(0, 23)} …
+            </span>
+            {data.analyzer_cert_not_after && (
+              <> bis {formatDateTime(data.analyzer_cert_not_after)}</>
+            )}
+          </>
+        ) : (
+          "übliche Prüfung"
+        )}
+      </p>
+      <div className="actions">
+        <button type="button" className="button button-secondary" disabled={busy} onClick={check}>
+          Zertifikat prüfen
+        </button>
+        {data.analyzer_cert_fingerprint && (
+          <ConfirmButton
+            className="button button-secondary"
+            confirm={{
+              title: "Bestätigung für den FortiAnalyzer aufheben?",
+              text: "Danach gilt wieder die übliche Prüfung über die Zertifizierungsstellen. Mit einem selbst signierten Zertifikat schlägt die Abfrage dann fehl.",
+              action: "Aufheben",
+            }}
+            onConfirm={() =>
+              unpinFgAnalyzerCertificate().then(
+                (next) => {
+                  onChanged(next);
+                  onMessage({ kind: "status", text: "FortiAnalyzer: Bestätigung aufgehoben." });
+                },
+                (error: unknown) => fail(error, "Die Bestätigung konnte nicht aufgehoben werden."),
+              )
+            }
+          >
+            Bestätigung aufheben
+          </ConfirmButton>
+        )}
+      </div>
+      {dialog}
+    </div>
   );
 }
 

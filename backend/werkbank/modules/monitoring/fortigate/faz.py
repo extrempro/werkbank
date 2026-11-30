@@ -3,7 +3,9 @@
 Gelesen werden Event-Logs der Konfiguration (Log-ID 0100044547, „Attribute configured“) über
 die JSON-RPC-API (`/jsonrpc`, Log-Suche: anlegen, Ergebnis holen). Anmeldung mit dem
 API-Schlüssel eines Benutzers mit Leserecht. Wie bei den FortiGates: nur die eingetragene
-https-Adresse, keine Weiterleitungen, TLS-Prüfung, Zeitlimit und Größenlimit.
+https-Adresse, keine Weiterleitungen, TLS-Prüfung, Zeitlimit und Größenlimit. Wie bei den
+FortiGates lässt sich auch hier ein Zertifikat bestätigen (Fingerabdruck SHA-256); dann vertraut
+die Verbindung nur genau diesem Zertifikat.
 """
 
 import json
@@ -20,6 +22,7 @@ from werkbank.modules.monitoring.fortigate.client import (
     MAX_RESPONSE_BYTES,
     TIMEOUT_SECONDS,
     FortiGateError,
+    pinned_context,
 )
 
 CONFIG_LOGID = "0100044547"
@@ -39,6 +42,8 @@ class AnalyzerConfig:
     adom: str
     key: str
     ca_pem: str | None = None
+    # Bestätigtes Zertifikat des FortiAnalyzers (PEM); geht vor ca_pem
+    pinned_pem: str | None = None
 
 
 # Schickt eine JSON-RPC-Anfrage und liefert die Antwort
@@ -47,7 +52,12 @@ AnalyzerTransport = Callable[[AnalyzerConfig, dict[str, Any]], dict[str, Any]]
 
 def http_transport(config: AnalyzerConfig, payload: dict[str, Any]) -> dict[str, Any]:
     verify: ssl.SSLContext | bool = True
-    if config.ca_pem:
+    if config.pinned_pem:
+        try:
+            verify = pinned_context(config.pinned_pem)
+        except FortiGateError as error:
+            raise AnalyzerError(str(error)) from error
+    elif config.ca_pem:
         verify = ssl.create_default_context()
         try:
             verify.load_verify_locations(cadata=config.ca_pem)
@@ -78,6 +88,20 @@ def http_transport(config: AnalyzerConfig, payload: dict[str, Any]) -> dict[str,
                     raise AnalyzerError("Die Antwort des FortiAnalyzers ist zu groß.")
     except httpx.TimeoutException as error:
         raise AnalyzerError("Der FortiAnalyzer antwortet nicht rechtzeitig.") from error
+    except httpx.ConnectError as error:
+        text = str(error)
+        if "CERTIFICATE_VERIFY_FAILED" in text or "certificate" in text.lower():
+            if config.pinned_pem:
+                raise AnalyzerError(
+                    "Das Zertifikat des FortiAnalyzers passt nicht zum bestätigten Fingerabdruck "
+                    "oder ist abgelaufen. Hat es sich geändert? Dann in der Verwaltung neu "
+                    "abrufen, prüfen und bestätigen."
+                ) from error
+            raise AnalyzerError(
+                "Das Zertifikat des FortiAnalyzers ist nicht vertrauenswürdig. Ist das "
+                "CA-Zertifikat hinterlegt, oder bestätigst du sein Zertifikat?"
+            ) from error
+        raise AnalyzerError("Der FortiAnalyzer ist nicht erreichbar.") from error
     except httpx.HTTPError as error:
         raise AnalyzerError("Der FortiAnalyzer ist nicht erreichbar.") from error
     try:

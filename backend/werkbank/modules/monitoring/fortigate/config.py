@@ -33,6 +33,10 @@ class Analyzer:
     url: str
     adom: str
     key_set: bool
+    # Bestätigtes Zertifikat (PEM, SHA-256, Zeitpunkt als ISO-Text)
+    cert_pem: str | None = None
+    cert_sha256: str | None = None
+    cert_pinned_at: str | None = None
 
 
 @dataclass(frozen=True)
@@ -46,6 +50,10 @@ class FortiGateSettings:
 def stored(db: Session) -> dict[str, Any]:
     value = get_setting(db, FORTIGATE_KEY)
     return value if isinstance(value, dict) else {}
+
+
+def _text(value: object) -> str | None:
+    return value if isinstance(value, str) and value else None
 
 
 def load_settings(db: Session) -> FortiGateSettings:
@@ -66,6 +74,9 @@ def load_settings(db: Session) -> FortiGateSettings:
             url=str(faz.get("url") or ""),
             adom=str(faz.get("adom") or ADOM_DEFAULT),
             key_set=bool(faz.get("key_encrypted")),
+            cert_pem=_text(faz.get("cert_pem")),
+            cert_sha256=_text(faz.get("cert_sha256")),
+            cert_pinned_at=_text(faz.get("cert_pinned_at")),
         ),
     )
 
@@ -125,5 +136,9 @@ def analyzer_config(db: Session, settings: Settings) -> AnalyzerConfig | None:
     if not key:
         return None
     return AnalyzerConfig(
-        url=options.analyzer.url, adom=options.analyzer.adom, key=key, ca_pem=options.ca_pem
+        url=options.analyzer.url,
+        adom=options.analyzer.adom,
+        key=key,
+        ca_pem=options.ca_pem,
+        pinned_pem=options.analyzer.cert_pem,
     )

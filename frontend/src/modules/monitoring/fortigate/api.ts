@@ -536,6 +536,9 @@ export interface FgAdminSettings {
   analyzer_url: string;
   analyzer_adom: string;
   analyzer_key_set: boolean;
+  analyzer_cert_fingerprint: string | null;
+  analyzer_cert_not_after: string | null;
+  analyzer_cert_pinned_at: string | null;
   token_storage_available: boolean;
   devices: FgAdminDevice[];
 }
@@ -600,6 +603,18 @@ export function pinFgCertificate(id: number, sha256: string): Promise<FgAdminSet
 
 export function unpinFgCertificate(id: number): Promise<FgAdminSettings> {
   return deleteJson(`${ADMIN}/devices/${id}/certificate`);
+}
+
+export function readFgAnalyzerCertificate(): Promise<FgCertificate> {
+  return postJson(`${ADMIN}/analyzer/certificate`);
+}
+
+export function pinFgAnalyzerCertificate(sha256: string): Promise<FgAdminSettings> {
+  return putJson(`${ADMIN}/analyzer/certificate`, { sha256 });
+}
+
+export function unpinFgAnalyzerCertificate(): Promise<FgAdminSettings> {
+  return deleteJson(`${ADMIN}/analyzer/certificate`);
 }
 
 export interface FgRules {

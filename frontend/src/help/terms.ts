@@ -189,7 +189,7 @@ export const HELP = {
   // IT-Monitoring: FortiGate
   "fortigate.zertifikat": {
     term: "Zertifikat",
-    text: "„bestätigt“: Die Werkbank vertraut bei diesem Gerät nur dem Zertifikat mit diesem Fingerabdruck. Sonst gilt die übliche Prüfung über Zertifizierungsstellen.",
+    text: "„bestätigt“: Die Werkbank vertraut hier nur dem Zertifikat mit diesem Fingerabdruck. Sonst gilt die übliche Prüfung über Zertifizierungsstellen.",
     topic: ["it-monitoring", "fortigate-einrichten"],
   },
   "fortigate.aenderungen": {

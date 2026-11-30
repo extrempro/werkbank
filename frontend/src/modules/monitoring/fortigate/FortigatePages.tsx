@@ -20,6 +20,8 @@ import { replaceParams } from "./params";
 import { SeverityPill } from "./FortigateFindingsPage";
 import { useDebounced } from "../../inventory/paged";
 import { age } from "../zabbix/ZabbixPages";
+import { closeDetail, DetailPane, detailLayout } from "../../../components/DetailPane";
+import { NAME_TABLE_LIMIT, NameList } from "../../../components/NameList";
 import {
   FG_EDITOR,
   fetchFgObjects,
@@ -306,8 +308,6 @@ export function FortigateOverviewPage({ roles }: { roles: readonly string[] }) {
 
 // --- Gemeinsames für Listen ---------------------------------------------------------------
 
-const OPEN_WORDS = new Set(["all", "any"]);
-
 /** Namen einer Policy-Spalte; offene Angaben („all“, „ALL“, „any“) deutlich markiert. */
 function Names({
   names,
@@ -332,89 +332,6 @@ function Names({
     </span>
   );
 }
-
-/** Treffer der Suche nach vorn, damit sie in der gekürzten Liste stehen. */
-function ordered(all: string[], query: string): { name: string; hit: boolean }[] {
-  const q = query.trim().toLowerCase();
-  const items = all.map((name) => ({ name, hit: q.length > 1 && name.toLowerCase().includes(q) }));
-  return [...items.filter((item) => item.hit), ...items.filter((item) => !item.hit)];
-}
-
-/**
- * Lange Listen (Quelle, Ziel, Dienst) als Liste untereinander: in der Tabelle höchstens drei
- * Einträge und „+ N weitere“, im Detail alle als Liste mit Zahl, ab 12 aufklappbar.
- */
-function NameList({
-  names,
-  open,
-  negate = false,
-  extra = [],
-  query = "",
-  limit,
-  label,
-}: {
-  names: string[];
-  open: boolean;
-  negate?: boolean;
-  extra?: string[];
-  query?: string;
-  /** Tabelle: so viele zeigen, Rest als Zahl; ohne Angabe: Detail mit Aufklappen ab 12 */
-  limit?: number;
-  label: string;
-}) {
-  const [expanded, setExpanded] = useState(false);
-  const all = ordered([...names, ...extra], query);
-  if (all.length === 0) {
-    return <span className="fg-muted">–</span>;
-  }
-  const marked = all.some((item) => OPEN_WORDS.has(item.name.toLowerCase()));
-  const cut = limit ?? (expanded ? all.length : DETAIL_LIMIT);
-  const shown = all.slice(0, cut);
-  const rest = all.length - shown.length;
-  return (
-    <div className={open && !marked ? "fg-names fg-open-list" : "fg-names"}>
-      {negate && <span className="fg-negate">nicht:</span>}
-      {limit === undefined && all.length > 1 && (
-        <span className="small fg-names-count">{all.length} Einträge</span>
-      )}
-      <ul aria-label={`${label}${negate ? " (ausgenommen)" : ""}`}>
-        {shown.map((item) => {
-          const isOpen = OPEN_WORDS.has(item.name.toLowerCase());
-          return (
-            <li
-              key={item.name}
-              className={
-                [isOpen ? "fg-open" : "", item.hit ? "fg-name-hit" : ""]
-                  .filter(Boolean)
-                  .join(" ") || undefined
-              }
-            >
-              {item.name}
-              {isOpen && <span className="visually-hidden"> (offen)</span>}
-            </li>
-          );
-        })}
-      </ul>
-      {open && !marked && <span className="visually-hidden"> (offen)</span>}
-      {rest > 0 && limit !== undefined && (
-        <span className="small fg-names-more">+ {rest} weitere</span>
-      )}
-      {limit === undefined && all.length > DETAIL_LIMIT && (
-        <button
-          type="button"
-          className="button-link fg-names-toggle"
-          aria-expanded={expanded}
-          onClick={() => setExpanded(!expanded)}
-        >
-          {expanded ? "Weniger zeigen" : `Alle ${all.length} zeigen`}
-        </button>
-      )}
-    </div>
-  );
-}
-
-const TABLE_LIMIT = 3;
-const DETAIL_LIMIT = 12;
 
 function actionClass(action: string): string {
   return action === "accept" ? "fg-accept" : "fg-deny";
@@ -671,7 +588,12 @@ export function FortigatePoliciesPage({ roles }: { roles: readonly string[] }) {
       >
         {data && rows.length === 0 && <p className="empty">Keine Policy passt zur Auswahl.</p>}
         {data && rows.length > 0 && (
-          <div className="table-wrap card-wrap fg-policy-wrap">
+          <div
+            className="table-wrap card-wrap table-sticky fg-policy-wrap"
+            role="region"
+            aria-label="Liste der Policies"
+            tabIndex={0}
+          >
             <table className="table-cards fg-table fg-policy-table" aria-label="Policies">
               <thead>
                 <tr>
@@ -815,7 +737,7 @@ function PolicyRow({
           open={row.open.srcaddr}
           negate={row.srcaddr_negate}
           query={q}
-          limit={TABLE_LIMIT}
+          limit={NAME_TABLE_LIMIT}
         />
       </td>
       <td data-label="Ziel">
@@ -826,7 +748,7 @@ function PolicyRow({
           open={row.open.dstaddr}
           negate={row.dstaddr_negate}
           query={q}
-          limit={TABLE_LIMIT}
+          limit={NAME_TABLE_LIMIT}
         />
       </td>
       <td data-label="Dienst">
@@ -836,7 +758,7 @@ function PolicyRow({
           open={row.open.service}
           negate={row.service_negate}
           query={q}
-          limit={TABLE_LIMIT}
+          limit={NAME_TABLE_LIMIT}
         />
       </td>
       <td data-label="Aktion · NAT">
@@ -1112,7 +1034,10 @@ export function FortigateObjectsPage() {
     [kind, q, device, sync],
   );
   const detailRef = useRef<HTMLElement>(null);
+  const objectListRef = useRef<HTMLDivElement>(null);
   const current = data?.rows.find((row) => row.name === selected) ?? null;
+  const closeObject = () =>
+    closeDetail(objectListRef.current, () => replaceParams({ auswahl: "" }));
 
   return (
     <div className="page page-wide fg-page">
@@ -1204,8 +1129,8 @@ export function FortigateObjectsPage() {
         </p>
       )}
       {!data && !error && <p role="status">Wird geladen …</p>}
-      <div className="fg-layout">
-        <div className="fg-list">
+      <div className={detailLayout(Boolean(current))}>
+        <div className="fg-list" ref={objectListRef}>
           {data && data.rows.length === 0 && (
             <p className="empty">Kein Objekt passt zur Auswahl.</p>
           )}
@@ -1248,15 +1173,11 @@ export function FortigateObjectsPage() {
             </div>
           )}
         </div>
-        <aside ref={detailRef} className="panel fg-detail" aria-label="Detail des Objekts">
-          {current ? (
+        {current && (
+          <DetailPane ref={detailRef} label="Detail des Objekts" onClose={closeObject}>
             <ObjectDetail row={current} kind={kind} />
-          ) : (
-            <p className="small fg-detail-empty">
-              Wähle ein Objekt aus der Liste, um Werte je Gerät und die Verwendungen zu sehen.
-            </p>
-          )}
-        </aside>
+          </DetailPane>
+        )}
       </div>
       <p className="small fg-legend">
         Fabric-Sync <InfoTip term="fortigate.fabric-sync" /> · Verwendet{" "}

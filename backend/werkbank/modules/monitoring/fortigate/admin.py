@@ -139,6 +139,9 @@ class SettingsOut(BaseModel):
     analyzer_url: str
     analyzer_adom: str
     analyzer_key_set: bool
+    analyzer_cert_fingerprint: str | None
+    analyzer_cert_not_after: datetime | None
+    analyzer_cert_pinned_at: datetime | None
     token_storage_available: bool
     devices: list[DeviceOut]
 
@@ -149,6 +152,15 @@ def _not_after(pem: str | None) -> datetime | None:
     try:
         return cert_info(pem).not_after
     except FortiGateError:
+        return None
+
+
+def _parse_time(value: str | None) -> datetime | None:
+    if not value:
+        return None
+    try:
+        return datetime.fromisoformat(value)
+    except ValueError:
         return None
 
 
@@ -183,6 +195,11 @@ def _out(db: DbDep, settings: SettingsDep) -> SettingsOut:
         analyzer_url=options.analyzer.url,
         analyzer_adom=options.analyzer.adom,
         analyzer_key_set=options.analyzer.key_set,
+        analyzer_cert_fingerprint=fingerprint_text(options.analyzer.cert_sha256)
+        if options.analyzer.cert_sha256
+        else None,
+        analyzer_cert_not_after=_not_after(options.analyzer.cert_pem),
+        analyzer_cert_pinned_at=_parse_time(options.analyzer.cert_pinned_at),
         token_storage_available=secret_key_available(settings),
         devices=devices,
     )
@@ -240,6 +257,11 @@ def put_settings(
             status_code=422,
             detail="Zum Einschalten des FortiAnalyzers fehlen Adresse oder API-Schlüssel.",
         )
+    # Das bestätigte Zertifikat gehört zur Adresse; bei neuer Adresse fällt es weg
+    pin = {name: faz_prev.get(name) for name in ("cert_pem", "cert_sha256", "cert_pinned_at")}
+    pin_dropped = bool(pin["cert_sha256"]) and faz_url != str(faz_prev.get("url") or "")
+    if pin_dropped:
+        pin = {name: None for name in pin}
     set_setting(
         db,
         FORTIGATE_KEY,
@@ -252,6 +274,7 @@ def put_settings(
                 "url": faz_url,
                 "adom": body.analyzer_adom.strip() or ADOM_DEFAULT,
                 "key_encrypted": key,
+                **pin,
             },
             # Prüfregeln haben eigene Speicherung (PUT …/rules) und bleiben erhalten
             "rules": previous.get("rules") or {},
@@ -264,6 +287,8 @@ def put_settings(
         "fortianalyzer_eingeschaltet": body.analyzer_enabled,
         "fortianalyzer_schluessel_geaendert": body.analyzer_key is not None,
     }
+    if pin_dropped:
+        details["fortianalyzer_zertifikat_entfernt"] = True
     if body.retention_months != before.retention_months:
         details["aufbewahrung_monate_vorher"] = before.retention_months
         details["aufbewahrung_monate"] = body.retention_months
@@ -459,7 +484,7 @@ def _drop_pin(device: FgDevice) -> None:
     device.cert_pinned_at = None
 
 
-def _cert_out(device: FgDevice, info: CertInfo) -> CertOut:
+def _cert_out(pinned_sha256: str | None, info: CertInfo) -> CertOut:
     return CertOut(
         fingerprint=fingerprint_text(info.sha256),
         sha256=info.sha256,
@@ -469,7 +494,7 @@ def _cert_out(device: FgDevice, info: CertInfo) -> CertOut:
         not_before=info.not_before,
         not_after=info.not_after,
         expired=info.not_after < now_utc(),
-        pinned=device.cert_sha256 == info.sha256,
+        pinned=pinned_sha256 == info.sha256,
     )
 
 
@@ -489,7 +514,7 @@ def read_certificate(
     info = _fetch(device, fetcher)
     _audit(db, request, user, "zertifikat_abgerufen", str(device.id), {"sha256": info.sha256})
     db.commit()
-    return _cert_out(device, info)
+    return _cert_out(device.cert_sha256, info)
 
 
 @router.put("/devices/{device_id}/certificate")
@@ -674,3 +699,111 @@ def test_analyzer(
     _audit(db, request, user, "fortianalyzer_geprueft", FORTIGATE_KEY, {"ereignisse": len(events)})
     db.commit()
     return AnalyzerTestOut(device=devname, events=len(events))
+
+
+# --- Zertifikat des FortiAnalyzers bestätigen --------------------------------------------
+
+
+def _analyzer_url(db: DbDep) -> str:
+    url = load_settings(db).analyzer.url
+    if not url:
+        raise HTTPException(
+            status_code=409,
+            detail="Bitte trag erst die Adresse des FortiAnalyzers ein und speichere.",
+        )
+    return url
+
+
+def _fetch_analyzer(url: str, fetcher: CertFetcher) -> CertInfo:
+    try:
+        return fetcher(url)
+    except FortiGateError as error:
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail=str(error).replace("Das Gerät", "Der FortiAnalyzer"),
+        ) from error
+
+
+def _store_analyzer_pin(db: DbDep, user: AdminUser, values: dict[str, Any]) -> None:
+    data = dict(stored(db))
+    raw = data.get("analyzer")
+    faz: dict[str, Any] = dict(raw) if isinstance(raw, dict) else {}
+    faz.update(values)
+    data["analyzer"] = faz
+    set_setting(db, FORTIGATE_KEY, data, user.user_id)
+
+
+@router.post("/analyzer/certificate")
+def read_analyzer_certificate(
+    request: Request, user: AdminUser, db: DbDep, fetcher: CertFetcherDep
+) -> CertOut:
+    """Zeigt das Zertifikat, das der FortiAnalyzer gerade vorlegt (ohne Schlüssel, ohne Anfrage)."""
+    info = _fetch_analyzer(_analyzer_url(db), fetcher)
+    _audit(
+        db,
+        request,
+        user,
+        "fortianalyzer_zertifikat_abgerufen",
+        FORTIGATE_KEY,
+        {"sha256": info.sha256},
+    )
+    db.commit()
+    return _cert_out(load_settings(db).analyzer.cert_sha256, info)
+
+
+@router.put("/analyzer/certificate")
+def pin_analyzer_certificate(
+    request: Request,
+    body: PinIn,
+    user: AdminUser,
+    db: DbDep,
+    settings: SettingsDep,
+    fetcher: CertFetcherDep,
+) -> SettingsOut:
+    """Bestätigt das Zertifikat. Es wird noch einmal abgerufen und muss zum geprüften passen."""
+    info = _fetch_analyzer(_analyzer_url(db), fetcher)
+    if info.sha256 != body.sha256.lower():
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Der FortiAnalyzer zeigt inzwischen ein anderes Zertifikat. Bitte noch einmal "
+            "abrufen und den Fingerabdruck prüfen.",
+        )
+    if info.not_after < now_utc():
+        raise HTTPException(
+            status_code=422,
+            detail="Das Zertifikat ist abgelaufen. Bitte auf dem FortiAnalyzer ein gültiges "
+            "hinterlegen.",
+        )
+    _store_analyzer_pin(
+        db,
+        user,
+        {
+            "cert_pem": info.pem,
+            "cert_sha256": info.sha256,
+            "cert_pinned_at": now_utc().isoformat(),
+        },
+    )
+    _audit(
+        db,
+        request,
+        user,
+        "fortianalyzer_zertifikat_bestaetigt",
+        FORTIGATE_KEY,
+        {"sha256": info.sha256},
+    )
+    db.commit()
+    return _out(db, settings)
+
+
+@router.delete("/analyzer/certificate")
+def unpin_analyzer_certificate(
+    request: Request, user: AdminUser, db: DbDep, settings: SettingsDep
+) -> SettingsOut:
+    """Entfernt das bestätigte Zertifikat; danach gilt wieder die normale Prüfung."""
+    previous = load_settings(db).analyzer.cert_sha256
+    _store_analyzer_pin(db, user, {"cert_pem": None, "cert_sha256": None, "cert_pinned_at": None})
+    _audit(
+        db, request, user, "fortianalyzer_zertifikat_entfernt", FORTIGATE_KEY, {"sha256": previous}
+    )
+    db.commit()
+    return _out(db, settings)

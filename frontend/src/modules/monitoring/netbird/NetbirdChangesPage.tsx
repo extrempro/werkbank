@@ -23,6 +23,7 @@ import {
   type NbChangeStatus,
   type NbChanges,
 } from "./api";
+import { closeDetail, DetailPane, detailLayout } from "../../../components/DetailPane";
 
 /* IT-Monitoring › NetBird › Gruppen & Policies: erkannte Änderungen, melden, bestätigen. */
 
@@ -101,6 +102,9 @@ export function NetbirdChangesPage() {
   );
   const selected = useSearchParam("auswahl");
   const detailRef = useRef<HTMLElement>(null);
+  const listRef = useRef<HTMLDivElement>(null);
+  const open = /^\d+$/.test(selected);
+  const close = () => closeDetail(listRef.current, () => replaceParams({ auswahl: "" }));
   const change = (next: Partial<Omit<NbChangeFilter, "q">>) => {
     setFilter((current) => ({ ...current, ...next }));
     setLimit(PAGE);
@@ -286,8 +290,8 @@ export function NetbirdChangesPage() {
           )}
         </div>
       )}
-      <div className="fg-layout">
-        <div className="fg-list">
+      <div className={detailLayout(open)}>
+        <div className="fg-list" ref={listRef}>
           {data && items.length === 0 && (
             <p className="empty">
               {data.watch.active
@@ -368,8 +372,8 @@ export function NetbirdChangesPage() {
             </div>
           )}
         </div>
-        <aside ref={detailRef} className="panel fg-detail" aria-label="Detail der Änderung">
-          {selected && /^\d+$/.test(selected) ? (
+        {open && (
+          <DetailPane ref={detailRef} label="Detail der Änderung" onClose={close}>
             <ChangeDetail
               key={`${selected}-${version}`}
               id={Number(selected)}
@@ -381,12 +385,8 @@ export function NetbirdChangesPage() {
               onError={(text) => setMessage({ kind: "alert", text })}
               onObject={(objectId) => change({ object: objectId, state: "" })}
             />
-          ) : (
-            <p className="small fg-detail-empty">
-              Wähle eine Änderung aus der Liste, um Vorher und Nachher zu sehen.
-            </p>
-          )}
-        </aside>
+          </DetailPane>
+        )}
       </div>
       <Feedback message={message} onClose={() => setMessage(null)} />
       {dialog}

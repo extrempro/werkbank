@@ -31,6 +31,7 @@ import {
   type NbPeers,
   type NbStatus,
 } from "./api";
+import { closeDetail, DetailPane, detailLayout } from "../../../components/DetailPane";
 
 /* IT-Monitoring › NetBird: Übersicht und Peers. Nur lesend. */
 
@@ -530,6 +531,8 @@ export function NetbirdPeersPage() {
   );
   const selected = useSearchParam("auswahl");
   const detailRef = useRef<HTMLElement>(null);
+  const listRef = useRef<HTMLDivElement>(null);
+  const close = () => closeDetail(listRef.current, () => replaceParams({ auswahl: "" }));
   const change = (next: Partial<Omit<NbPeerFilter, "q">>) => {
     setFilter((current) => ({ ...current, ...next }));
     setLimit(PAGE);
@@ -646,8 +649,8 @@ export function NetbirdPeersPage() {
         </p>
       )}
       {!data && !error && <p role="status">Wird geladen …</p>}
-      <div className="fg-layout">
-        <div className="fg-list">
+      <div className={detailLayout(Boolean(selected))}>
+        <div className="fg-list" ref={listRef}>
           {data && rows.length === 0 && <p className="empty">Kein Peer passt zur Auswahl.</p>}
           {rows.length > 0 && (
             <div className="table-wrap card-wrap">
@@ -728,15 +731,11 @@ export function NetbirdPeersPage() {
             </div>
           )}
         </div>
-        <aside ref={detailRef} className="panel fg-detail" aria-label="Detail des Peers">
-          {selected ? (
+        {selected && (
+          <DetailPane ref={detailRef} label="Detail des Peers" onClose={close}>
             <PeerDetail key={selected} id={selected} dashboard={data?.dashboard_url ?? ""} />
-          ) : (
-            <p className="small fg-detail-empty">
-              Wähle einen Peer aus der Liste, um alle Angaben zu sehen.
-            </p>
-          )}
-        </aside>
+          </DetailPane>
+        )}
       </div>
     </div>
   );
