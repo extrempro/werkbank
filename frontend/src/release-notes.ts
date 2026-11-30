@@ -24,6 +24,23 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.168.0",
+    date: "2026-11-30",
+    summary:
+      "NetBird: Setup-Keys und Richtlinien übersichtlicher. FortiGate: Internet & Topologie neu aufgebaut.",
+    sections: [
+      {
+        area: "IT-Monitoring",
+        entries: [
+          "NetBird › Richtlinien & Ereignisse: Oben stehen nur die gültigen Setup-Keys, der nächste Ablauf zuerst. Abgelaufene, widerrufene und aufgebrauchte stehen getrennt darunter zum Aufklappen.",
+          "Die Richtlinien lassen sich gruppieren, nach dem Anfang des Namens, nach Ziel- oder Quell-Gruppe oder nach Status, oder als ganze Liste mit verschiedenen Sortierungen zeigen. Die Suche findet Namen, Gruppen, Ports und Posture Checks.",
+          "FortiGate › Internet & Topologie: Oben stehen die wichtigsten Zahlen, danach die Topologie und erst dann die Netze. In der Skizze überschneiden sich die Beschriftungen nicht mehr; mehrere Verbindungen zwischen zwei Geräten stehen auf einem Schild.",
+          "Die Netze sind nach Gerät gruppiert. Du filterst nach „Ins Internet“ oder „Ohne Internet“ und nach Gerät, auch mit einem Klick auf das Gerät in der Skizze.",
+        ],
+      },
+    ],
+  },
+  {
     version: "0.167.0",
     date: "2026-11-30",
     summary: "FortiGate-Policies: Detail schließbar, lange Listen übersichtlicher.",
