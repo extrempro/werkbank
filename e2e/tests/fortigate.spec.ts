@@ -81,6 +81,13 @@ test("FortiGate: Übersicht, Policies mit IP-Suche und Adressen & Dienste", asyn
   await detail.getByRole("button", { name: "Detail schließen" }).click();
   await expect(detail).toHaveCount(0);
   await expect(page).not.toHaveURL(/auswahl=/);
+  // Angehefteter Kopf: bleibt beim Scrollen im Rahmen der Tabelle stehen
+  const wrap = page.getByRole("region", { name: "Liste der Policies" });
+  const headPosition = await wrap
+    .locator("thead th")
+    .first()
+    .evaluate((node) => getComputedStyle(node).position);
+  expect(headPosition).toBe("sticky");
 
   await page.goto("/monitoring/fortigate/objekte?art=address_groups");
   const groups = page.getByRole("table", { name: "Adressgruppen" });
@@ -96,6 +103,14 @@ test("FortiGate: Übersicht, Policies mit IP-Suche und Adressen & Dienste", asyn
     objectDetail.getByRole("row", { name: /srv-druck/ }),
   ).toContainText("fehlt");
   await expectNoA11yViolations(page);
+  // Esc schließt das Detail, die Tabelle nutzt wieder die ganze Breite
+  await objectDetail.getByRole("link", { name: /Policy #31/ }).press("Escape");
+  await expect(objectDetail).toHaveCount(0);
+  await groups
+    .getByRole("row", { name: /Grp-Server/ })
+    .locator("td")
+    .first()
+    .click();
   await objectDetail.getByRole("link", { name: /Policy #31/ }).click();
   await expect(page).toHaveURL(/\/monitoring\/fortigate\/policies\?/);
   await expect(

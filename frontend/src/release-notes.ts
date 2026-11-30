@@ -24,6 +24,32 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.170.0",
+    date: "2026-11-30",
+    summary: "FortiGate und NetBird: Details schließbar, Kopf der Policies bleibt stehen.",
+    sections: [
+      {
+        area: "Start",
+        entries: [
+          "„Was ist passiert?“: In der Budget-Verwaltung siehst du neue Budgetposten und Rechnungen, die andere angelegt haben.",
+        ],
+      },
+      {
+        area: "IT-Monitoring",
+        entries: [
+          "FortiGate Policies: Beim Scrollen bleiben die Spaltennamen oben stehen.",
+          "Bei FortiGate › Adressen & Dienste und Befunde sowie NetBird › Peers und Gruppen & Policies schließt du die Angaben rechts mit „×“ oder Esc. Die Tabelle nutzt dann die ganze Breite.",
+        ],
+      },
+      {
+        area: "Verwaltung",
+        entries: [
+          "FortiGate: Auch beim FortiAnalyzer kannst du sein Zertifikat prüfen und bestätigen, zum Beispiel ein selbst signiertes.",
+        ],
+      },
+    ],
+  },
+  {
     version: "0.169.0",
     date: "2026-11-30",
     summary: "FortiGate: Policies übersichtlicher.",

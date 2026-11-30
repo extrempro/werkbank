@@ -1623,6 +1623,29 @@ th {
   color: var(--farbe-text-leise);
 }
 
+/* Lange Tabellen: Der Kopf bleibt beim Scrollen stehen. Die Tabelle scrollt dafür in ihrem
+   Rahmen (höchstens so hoch wie der Bildschirm); am Handy scrollt die Seite wie gewohnt. */
+
+.table-sticky {
+  max-height: calc(100dvh - 7rem);
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+
+.table-sticky thead th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  box-shadow: inset 0 -1px 0 var(--farbe-rand);
+}
+
+@media (max-width: 760px) {
+  .table-sticky {
+    max-height: none;
+    overflow-y: visible;
+  }
+}
+
 tbody tr:last-child td {
   border-bottom: 0;
 }
@@ -2091,6 +2114,10 @@ section + section {
 }
 
 /* FortiGate: Zertifikat bestätigen */
+.fg-analyzer-cert {
+  margin-top: 12px;
+}
+
 .fg-cert {
   display: grid;
   grid-template-columns: max-content 1fr;
@@ -18628,6 +18655,28 @@ textarea.field-control {
   grid-template-columns: minmax(0, 1fr);
 }
 
+/* Schließbares Detail neben einer Liste (components/DetailPane.tsx) */
+.detail-pane {
+  position: relative;
+}
+
+.detail-pane-close {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  z-index: 1;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0;
+  font-size: 1.25rem;
+  /* Beim Hinscrollen nicht unter der Kopfzeile */
+  scroll-margin-top: calc(var(--kopf-hoehe, 56px) + 16px);
+}
+
+.detail-pane h2:first-of-type {
+  padding-right: 48px;
+}
+
 /* Lange Listen in Quelle, Ziel, Dienst: untereinander, Treffer der Suche zuerst */
 .fg-names ul {
   margin: 0;
@@ -18724,6 +18773,11 @@ textarea.field-control {
     position: static;
     max-height: none;
     overflow: visible;
+  }
+
+  /* Bezug für „×“ im schließbaren Detail */
+  .fg-detail.detail-pane {
+    position: relative;
   }
 }
 
@@ -18841,6 +18895,13 @@ textarea.field-control {
   display: flex;
   flex-direction: column;
   gap: 6px;
+}
+
+/* Links untereinander: groß genug zum Tippen (mindestens 24px) */
+.fg-plain a {
+  display: inline-block;
+  min-height: 24px;
+  padding-block: 2px;
 }
 
 .fg-members {

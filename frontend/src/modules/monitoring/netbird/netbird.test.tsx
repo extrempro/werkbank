@@ -226,6 +226,11 @@ describe("NetBird", () => {
     );
     expect(within(aside).getByText("Büronetz")).toBeInTheDocument();
     expect(window.location.search).toContain("auswahl=p-07");
+    fireEvent.click(within(aside).getByRole("button", { name: "Detail schließen" }));
+    await waitFor(() =>
+      expect(screen.queryByRole("complementary", { name: "Detail des Peers" })).toBeNull(),
+    );
+    expect(window.location.search).not.toContain("auswahl=");
     fireEvent.change(screen.getByRole("searchbox", { name: "Suchen" }), {
       target: { value: "Ina" },
     });

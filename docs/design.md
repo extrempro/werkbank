@@ -56,7 +56,8 @@ Ziel: Jeder Screen sieht gleich aufgebaut aus und wird gleich bedient. Maßstab 
 - Desktop: Liste links (oder Tabelle oben), Detail rechts.
 - Tablet und Handy: Das Detail steht unter der Liste bzw. auf einer eigenen Seite mit „Zurück“.
 - Solange nichts gewählt ist, zeigt der Detailbereich auf breiten Bildschirmen einen schraffierten Platzhalter mit Hinweis (`components/Placeholder`).
-- Ausnahme schließbares Detail (Vorgänge, FortiGate-Policies): Ohne Auswahl gibt es keinen Detailbereich, die Tabelle nutzt die ganze Breite. Das Detail hat oben rechts „×“ („Detail schließen“), Esc schließt es auch; danach steht der Fokus wieder auf dem Titel der Zeile.
+- Ausnahme schließbares Detail (Vorgänge, FortiGate-Objekte und -Befunde, NetBird-Peers und -Änderungen): Ohne Auswahl gibt es keinen Detailbereich, die Tabelle nutzt die ganze Breite. Das Detail hat oben rechts „×“ („Detail schließen“), Esc schließt es auch; danach steht der Fokus wieder auf dem Titel der Zeile. Umsetzung über `components/DetailPane.tsx` (`DetailPane`, `detailLayout`, `closeDetail`).
+- Ausnahme Blatt von rechts (FortiGate-Policies): Bei breiten Tabellen öffnet das Detail als modales Blatt von rechts (`useModal`: Fokus im Blatt, Esc und Klick daneben schließen, Fokus zurück), mit „‹ Vorherige“ und „Nächste ›“.
 - Ausgewähltes Element sichtbar markiert (Rahmen bzw. Hintergrund **und** `aria-current`).
 - Gruppieren und Sortieren über eine Auswahl gibt es nur bei den Budgetposten (nach Konto, Partner oder nicht gruppiert; am Handy sortieren über eine Auswahl, weil die Spaltenköpfe fehlen).
 - Ausnahme Gerätezuordnung: Das Detail öffnet als modale Seitenleiste von rechts (am Handy volle Breite), der Scan als Dialog in drei Schritten (am Handy bildschirmfüllend), weil beide Abläufe vor allem am Handy neben dem Gerät laufen. Am Handy Karten statt Tabelle; der Fortschritt steht als vier Striche neben dem Status-Badge.
@@ -72,6 +73,15 @@ Ziel: Jeder Screen sieht gleich aufgebaut aus und wird gleich bedient. Maßstab 
 - Umsetzung nur über `components/rowLink.tsx`: `<tr {...rowLink({ href })}>` für ein Ziel, `rowLink({ onOpen, selected })` für ein Detail auf derselben Seite, `<LinkRow …>` wenn das Öffnen auf Refs der Seite zugreift. Nicht je Seite nachbauen.
 - Tests: Unit-Test und E2E-Test je Liste mit Detail: Klick in eine Zelle außerhalb des Titels öffnet das Detail.
 - Zeilen ohne Detail (z. B. Protokolle, deren Links zu anderen Dingen führen) bleiben, wie sie sind.
+
+### Lange Listen
+
+- Tabellen, die länger als eine Bildschirmhöhe werden können, haben einen **angehefteten Kopf**: Die Spaltennamen bleiben beim Scrollen oben stehen, auf PC und Tablet. Die Tabelle scrollt dafür in ihrem Rahmen (höchstens so hoch wie der Bildschirm). Am Handy, wo Zeilen als Karten erscheinen, scrollt die Seite wie gewohnt. Umsetzung nur über die Klasse `table-sticky` am Rahmen (`table-wrap`); der Rahmen bekommt `role="region"`, einen Namen und `tabIndex={0}`, damit er mit der Tastatur scrollbar ist.
+- Über der Liste steht die Trefferzahl („N von M“), als `role="status"`.
+- Ab 200 Zeilen zeigt die Liste nicht alles auf einmal, sondern darunter „Weitere N anzeigen“.
+- Lange Aufzählungen in einer Zelle (z. B. Adressen, Gruppen) zeigen die ersten drei Einträge und „+ N weitere“, Suchtreffer zuerst und hervorgehoben; die ganze Liste steht im Detail (ab zwölf Einträgen aufklappbar). Umsetzung über `NameList`.
+- Ist die Tabelle breit, öffnet das Detail als Blatt von rechts statt daneben (siehe oben).
+- Tests: Unit- und E2E-Test je langer Liste (angehefteter Kopf, „Weitere anzeigen“, gekürzte Aufzählungen).
 
 ## 3. Buttons und Aktionen
 

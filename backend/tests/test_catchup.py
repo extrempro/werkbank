@@ -12,6 +12,15 @@ from werkbank.core import catchup
 from werkbank.core.models import Notification, User
 from werkbank.core.notifications import KINDS
 from werkbank.core.sessions import now_utc
+from werkbank.modules.budget.models import (
+    BudgetAccount,
+    BudgetContract,
+    BudgetInvoice,
+    BudgetItem,
+    BudgetPartner,
+    BudgetStatistic,
+    BudgetTag,
+)
 from werkbank.modules.monitoring.netbird.models import NbChange
 
 BASE = "/api/catchup"
@@ -22,6 +31,16 @@ HEADERS = {"Origin": ORIGIN}
 def db(db_session: Session) -> Session:
     db_session.execute(delete(Notification))
     db_session.execute(delete(NbChange))
+    for model in (
+        BudgetStatistic,
+        BudgetTag,
+        BudgetInvoice,
+        BudgetContract,
+        BudgetItem,
+        BudgetPartner,
+        BudgetAccount,
+    ):
+        db_session.execute(delete(model))
     db_session.commit()
     return db_session
 
@@ -165,3 +184,45 @@ def test_netbird_task_only_for_approvers(db: Session) -> None:
     assert netbird and netbird[0]["count"] == 1
     assert "davon 1 kritisch" in netbird[0]["subtitle"]
     assert not [t for t in reader.get("/api/tasks").json()["tasks"] if "NetBird" in t["title"]]
+
+
+@pytest.mark.db
+def test_budget_managers_see_new_items_and_invoices_of_others(db: Session) -> None:
+    from tests.test_budget import post
+
+    editor = client_for(["Budget.Editor"], "catchup-budget-it")
+    manager = client_for(["Budget.Manager"], "catchup-budget-verwalter")
+    account = post(
+        editor, "/accounts", {"number": "6815", "name": "Software", "kind": "laufend"}
+    ).json()
+    item = post(editor, "/items", {"account_id": account["id"], "name": "Zeiterfassung"}).json()
+    post(manager, "/items", {"account_id": account["id"], "name": "Eigener Posten"})
+    partner = post(editor, "/partners", {"name": "Beispiel Software GmbH"}).json()
+    year = manager.get("/api/budget/settings").json()["current_year"]
+    invoice = {
+        "invoicer_id": partner["id"],
+        "number": "RE-1",
+        "invoice_date": f"{year}-02-10",
+        "lines": [
+            {"item_id": item["id"], "net_cents": 10_000, "tax_rate_bp": 1900, "description": "x"}
+        ],
+    }
+    assert post(editor, "/invoices", invoice).status_code == 201
+    # Eigene Rechnung des Verwalters (gleich gebucht) zählt nicht
+    assert post(manager, "/invoices", {**invoice, "number": "RE-2"}).status_code == 201
+
+    data = manager.get(BASE, params={"period": "24h"}).json()
+    info = {level["level"]: level for level in data["levels"]}["info"]
+    entries = {entry["kind"]: entry for entry in info["entries"]}
+    items = entries["budget.posten_neu"]
+    assert items["count"] == 1 and items["module"] == "IT-Budget"
+    assert items["items"][0]["title"].endswith("Zeiterfassung")
+    assert items["items"][0]["link"] == f"/budget/posten/{item['id']}"
+    invoices = entries["budget.rechnung_neu"]
+    assert invoices["count"] == 1
+    assert invoices["items"][0]["title"] == "Rechnung RE-1 von Beispiel Software GmbH"
+    assert "IT-Budget" in [m["module"] for m in data["modules"]]
+
+    # Die IT (Bearbeiter) sieht das nicht
+    other = editor.get(BASE, params={"period": "24h"}).json()
+    assert "budget.posten_neu" not in str(other) and "budget.rechnung_neu" not in str(other)

@@ -19,6 +19,7 @@ import {
   type FgFindings,
   type FgSeverity,
 } from "./api";
+import { closeDetail, DetailPane, detailLayout } from "../../../components/DetailPane";
 
 /* IT-Monitoring › FortiGate › Befunde: Prüfregeln über alle Geräte, mit Ausnahmen. */
 
@@ -61,6 +62,7 @@ export function FortigateFindingsPage() {
   const [reload, setReload] = useState(0);
   const selected = useSearchParam("auswahl");
   const detailRef = useRef<HTMLElement>(null);
+  const listRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     let active = true;
@@ -96,6 +98,7 @@ export function FortigateFindingsPage() {
       }
     }, 0);
   };
+  const close = () => closeDetail(listRef.current, () => replaceParams({ auswahl: "" }));
   const done = (text: string) => {
     setMessage({ kind: "status", text });
     replaceParams({ auswahl: "" });
@@ -199,8 +202,8 @@ export function FortigateFindingsPage() {
         </p>
       )}
       {!data && !error && <p role="status">Wird geladen …</p>}
-      <div className="fg-layout">
-        <div className="fg-list">
+      <div className={detailLayout(Boolean(current))}>
+        <div className="fg-list" ref={listRef}>
           {data && rows.length === 0 && (
             <p className="empty">
               {filter.excepted
@@ -252,8 +255,8 @@ export function FortigateFindingsPage() {
             </div>
           )}
         </div>
-        <aside ref={detailRef} className="panel fg-detail" aria-label="Detail des Befunds">
-          {current ? (
+        {current && (
+          <DetailPane ref={detailRef} label="Detail des Befunds" onClose={close}>
             <FindingDetail
               key={current.key}
               row={current}
@@ -264,13 +267,8 @@ export function FortigateFindingsPage() {
               onDone={done}
               onError={(text) => setMessage({ kind: "alert", text })}
             />
-          ) : (
-            <p className="small fg-detail-empty">
-              Wähle einen Befund aus der Liste, um ihn zu prüfen
-              {data?.can_except ? " oder als Ausnahme hinzunehmen" : ""}.
-            </p>
-          )}
-        </aside>
+          </DetailPane>
+        )}
       </div>
       <Feedback message={message} onClose={() => setMessage(null)} />
     </div>

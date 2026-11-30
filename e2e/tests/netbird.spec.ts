@@ -72,6 +72,9 @@ test("NetBird: Übersicht mit Hinweisen und Peers mit Detail", async ({
     detail.getByRole("heading", { name: "nb-peer-19" }),
   ).toBeVisible();
   await expectNoA11yViolations(page);
+  await detail.getByRole("button", { name: "Detail schließen" }).click();
+  await expect(detail).toHaveCount(0);
+  await expect(page).not.toHaveURL(/auswahl=/);
 });
 
 test("NetBird: Verwaltung mit Zugang und Abruf für Admins mit Recht", async ({

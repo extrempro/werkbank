@@ -402,7 +402,12 @@ describe("FortiGate", () => {
     expect(screen.getByRole("link", { name: "Nur unbenutzte anzeigen (4)" })).toBeInTheDocument();
     expect(screen.getByRole("region", { name: "Objekt-Synchronisierung" })).toHaveTextContent(
       "1 abweichend",
+    ); // Esc schließt das Detail, der Fokus geht zurück auf die Zeile
+    fireEvent.keyDown(within(detail).getByRole("link", { name: /Policy #31/ }), { key: "Escape" });
+    await waitFor(() =>
+      expect(screen.queryByRole("complementary", { name: "Detail des Objekts" })).toBeNull(),
     );
+    expect(within(table).getByRole("button", { name: "Grp-Server" })).toHaveFocus();
   });
 
   it("zeigt das Zertifikat eines Geräts und bestätigt es erst nach Rückfrage", async () => {
@@ -428,6 +433,9 @@ describe("FortiGate", () => {
       analyzer_url: "",
       analyzer_adom: "root",
       analyzer_key_set: false,
+      analyzer_cert_fingerprint: null,
+      analyzer_cert_not_after: null,
+      analyzer_cert_pinned_at: null,
       token_storage_available: true,
       devices: [device],
     };
@@ -474,6 +482,59 @@ describe("FortiGate", () => {
     expect(screen.getByRole("button", { name: "Bestätigung aufheben" })).toBeInTheDocument();
   });
 
+  it("bestätigt das Zertifikat des FortiAnalyzers erst nach Rückfrage", async () => {
+    const settings: FgAdminSettings = {
+      interval_minutes: 60,
+      intervals: [60],
+      retention_months: 3,
+      ca_set: false,
+      analyzer_enabled: true,
+      analyzer_url: "https://faz.example.com",
+      analyzer_adom: "root",
+      analyzer_key_set: true,
+      analyzer_cert_fingerprint: null,
+      analyzer_cert_not_after: null,
+      analyzer_cert_pinned_at: null,
+      token_storage_available: true,
+      devices: [],
+    };
+    const fingerprint = Array.from({ length: 32 }, () => "CD").join(":");
+    const calls = stub({
+      "GET /api/admin/settings/fortigate/rules": rules,
+      "GET /api/admin/settings/fortigate": settings,
+      "POST /api/admin/settings/fortigate/analyzer/certificate": {
+        fingerprint,
+        sha256: "cd".repeat(32),
+        subject: "CN=FAZ-VM0000000000",
+        issuer: "CN=FAZ-VM0000000000",
+        self_signed: true,
+        not_before: "2026-01-01T00:00:00Z",
+        not_after: "2036-01-01T00:00:00Z",
+        expired: false,
+        pinned: false,
+      },
+      "PUT /api/admin/settings/fortigate/analyzer/certificate": {
+        ...settings,
+        analyzer_cert_fingerprint: fingerprint,
+        analyzer_cert_not_after: "2036-01-01T00:00:00Z",
+        analyzer_cert_pinned_at: "2026-11-30T10:00:00Z",
+      },
+    });
+    render(<FortigateAdminPage />);
+    fireEvent.click(await screen.findByRole("button", { name: "Zertifikat prüfen" }));
+    const dialog = await screen.findByRole("alertdialog", {
+      name: "Zertifikat des FortiAnalyzers bestätigen?",
+    });
+    expect(dialog).toHaveTextContent(fingerprint);
+    expect(calls.some((call) => call.startsWith("PUT"))).toBe(false);
+    fireEvent.click(within(dialog).getByRole("button", { name: "Bestätigen" }));
+    await waitFor(() =>
+      expect(calls).toContain("PUT /api/admin/settings/fortigate/analyzer/certificate"),
+    );
+    expect(await screen.findByText("bestätigt")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Bestätigung aufheben" })).toBeInTheDocument();
+  });
+
   it("prüft das Gerät beim Anlegen und fragt vor dem Verkürzen der Aufbewahrung", async () => {
     const settings: FgAdminSettings = {
       interval_minutes: 60,
@@ -484,6 +545,9 @@ describe("FortiGate", () => {
       analyzer_url: "",
       analyzer_adom: "root",
       analyzer_key_set: false,
+      analyzer_cert_fingerprint: null,
+      analyzer_cert_not_after: null,
+      analyzer_cert_pinned_at: null,
       token_storage_available: true,
       devices: [],
     };
@@ -645,6 +709,9 @@ describe("FortiGate", () => {
       analyzer_url: "",
       analyzer_adom: "root",
       analyzer_key_set: false,
+      analyzer_cert_fingerprint: null,
+      analyzer_cert_not_after: null,
+      analyzer_cert_pinned_at: null,
       token_storage_available: true,
       devices: [],
     };

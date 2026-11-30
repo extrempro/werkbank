@@ -4,6 +4,23 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.170.0] – 2026-11-30
+
+### Hinzugefügt
+
+- „Was ist passiert?“: Die Budget-Verwaltung sieht neue Budgetposten und Rechnungen, die andere angelegt haben (direkt aus dem IT-Budget, auch gleich gebuchte), unter „Zur Info“.
+- FortiAnalyzer: Zertifikat bestätigen wie bei den FortiGates (Fingerabdruck SHA-256, erneuter Abruf vor dem Speichern, nicht abgelaufen; neue Adresse entfernt die Bestätigung; Audit). Endpunkte `POST/PUT/DELETE /api/admin/settings/fortigate/analyzer/certificate`.
+
+### Geändert
+
+- Schließbares Detail mit „×“ und Esc auch bei FortiGate › Adressen & Dienste und Befunde sowie NetBird › Peers und Gruppen & Policies; ohne Auswahl nutzt die Tabelle die ganze Breite. Gemeinsame Komponente `components/DetailPane.tsx`.
+- FortiGate Policies: Tabellenkopf beim Scrollen angeheftet (gemeinsame Klasse `table-sticky`). `NameList` ist jetzt eine gemeinsame Komponente.
+- Neue Regel „Lange Listen“ in `CLAUDE.md` und `docs/design.md`.
+
+### Behoben
+
+- Links unter „Verwendet in“ bei Adressen & Dienste sind groß genug zum Tippen.
+
 ## [0.169.0] – 2026-11-30
 
 ### Geändert

@@ -2,7 +2,8 @@
 
 Quelle sind die Benachrichtigungen der Person (die beim Anlegen schon nach Rollen ausgewählt
 und beim Lesen wie in der Glocke noch einmal nach den Rollen der laufenden Sitzung gefiltert
-werden) und geänderte Doku-Seiten, die die Person lesen darf. Was jemand nicht sehen darf,
+werden), geänderte Doku-Seiten, die die Person lesen darf, und für die Budget-Verwaltung neue
+Budgetposten und Rechnungen anderer (direkt aus dem IT-Budget). Was jemand nicht sehen darf,
 taucht auch nicht als Zahl auf. Abgeschaltete Arten fehlen wie in der Glocke, eigene Änderungen
 erzeugen keine Benachrichtigung, eigene Doku-Änderungen werden ausgelassen.
 
@@ -16,11 +17,11 @@ from typing import Annotated, Literal
 
 from fastapi import APIRouter, Query
 from pydantic import BaseModel
-from sqlalchemy import select
+from sqlalchemy import String, cast, or_, select
 from sqlalchemy.orm import Session
 
 from werkbank.core.deps import CurrentUserDep, DbDep
-from werkbank.core.models import Notification, User
+from werkbank.core.models import AuditLog, Notification, User
 from werkbank.core.notifications import KINDS, allowed_kinds
 from werkbank.core.roles import Role
 from werkbank.core.sessions import CurrentUser, now_utc
@@ -91,6 +92,12 @@ IMPORTANT: frozenset[str] = frozenset(
         "kern.auftrag_fehlgeschlagen",
     }
 )
+
+BUDGET_MODULE = "IT-Budget"
+BUDGET_ITEMS_KIND = "budget.posten_neu"
+BUDGET_ITEMS_LABEL = "Neue Budgetposten von anderen"
+BUDGET_INVOICES_KIND = "budget.rechnung_neu"
+BUDGET_INVOICES_LABEL = "Neue Rechnungen von anderen"
 
 DOKU_KIND = "doku.geaendert"
 DOKU_MODULE = "Dokumentation"
@@ -206,6 +213,86 @@ def _doku_items(db: Session, user: CurrentUser, since: datetime) -> list[Catchup
     ]
 
 
+def _budget_entries(db: Session, user: CurrentUser, since: datetime) -> list[CatchupEntry]:
+    """Für die Budget-Verwaltung: neue Posten und Rechnungen, die andere angelegt haben.
+
+    Direkt aus dem IT-Budget, nicht aus den Benachrichtigungen, damit auch gleich gebuchte
+    Rechnungen und Posten (für die es keine Benachrichtigung gibt) erscheinen.
+    """
+    if not user.has_any_role(Role.BUDGET_MANAGER):
+        return []
+    # Erst hier laden: das IT-Budget hängt selbst vom Kern ab
+    from werkbank.modules.budget.models import BudgetInvoice, BudgetItem, BudgetPartner
+    from werkbank.modules.budget.numbers import item_number
+
+    own_items = (
+        select(AuditLog.object_id)
+        .where(
+            AuditLog.action == "budget.posten_angelegt",
+            AuditLog.user_id == user.user_id,
+            AuditLog.occurred_at > since,
+        )
+        .scalar_subquery()
+    )
+    items = db.scalars(
+        select(BudgetItem)
+        .where(BudgetItem.created_at > since, cast(BudgetItem.id, String).not_in(own_items))
+        .order_by(BudgetItem.created_at.desc(), BudgetItem.id.desc())
+        .limit(ROWS_MAX)
+    ).all()
+    invoices = db.execute(
+        select(BudgetInvoice, BudgetPartner.name)
+        .join(BudgetPartner, BudgetPartner.id == BudgetInvoice.invoicer_id)
+        .where(
+            BudgetInvoice.created_at > since,
+            or_(BudgetInvoice.created_by.is_(None), BudgetInvoice.created_by != user.user_id),
+        )
+        .order_by(BudgetInvoice.created_at.desc(), BudgetInvoice.id.desc())
+        .limit(ROWS_MAX)
+    ).all()
+    out: list[CatchupEntry] = []
+    if items:
+        out.append(
+            CatchupEntry(
+                kind=BUDGET_ITEMS_KIND,
+                module=BUDGET_MODULE,
+                label=BUDGET_ITEMS_LABEL,
+                count=len(items),
+                at=items[0].created_at,
+                items=[
+                    CatchupItem(
+                        title=f"{item_number(row.number_year, row.number_seq)} {row.name}",
+                        link=f"/budget/posten/{row.id}",
+                        at=row.created_at,
+                        read=True,
+                    )
+                    for row in items[:ITEMS_MAX]
+                ],
+            )
+        )
+    if invoices:
+        out.append(
+            CatchupEntry(
+                kind=BUDGET_INVOICES_KIND,
+                module=BUDGET_MODULE,
+                label=BUDGET_INVOICES_LABEL,
+                count=len(invoices),
+                at=invoices[0][0].created_at,
+                items=[
+                    CatchupItem(
+                        title=f"Rechnung {invoice.number} von {partner}"
+                        + (" · gebucht" if invoice.status == "gebucht" else ""),
+                        link=f"/budget/rechnungen/{invoice.id}",
+                        at=invoice.created_at,
+                        read=True,
+                    )
+                    for invoice, partner in invoices[:ITEMS_MAX]
+                ],
+            )
+        )
+    return out
+
+
 def collect(db: Session, user: CurrentUser, since: datetime) -> list[tuple[Level, CatchupEntry]]:
     """Alle Einträge seit dem Zeitpunkt, gebündelt je Art, neueste zuerst."""
     rows = db.scalars(
@@ -256,6 +343,7 @@ def collect(db: Session, user: CurrentUser, since: datetime) -> list[tuple[Level
                 ),
             )
         )
+    result.extend(("info", entry) for entry in _budget_entries(db, user, since))
     result.sort(key=lambda pair: pair[1].at, reverse=True)
     return result
 

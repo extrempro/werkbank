@@ -150,7 +150,7 @@ export const AREAS: readonly Area[] = [
             blocks: [
               {
                 kind: "text",
-                text: "Die Seite „Was ist passiert?“ fasst zusammen, was sich in deinen Bereichen getan hat, während du weg warst. Grundlage sind deine Benachrichtigungen und Seiten in der Doku, die andere geändert haben.",
+                text: "Die Seite „Was ist passiert?“ fasst zusammen, was sich in deinen Bereichen getan hat, während du weg warst. Grundlage sind deine Benachrichtigungen und Seiten in der Doku, die andere geändert haben. In der Budget-Verwaltung siehst du außerdem neue Budgetposten und Rechnungen, die andere angelegt haben, auch schon gebuchte.",
               },
               {
                 kind: "list",
@@ -1267,7 +1267,7 @@ export const AREAS: readonly Area[] = [
             blocks: [
               {
                 kind: "text",
-                text: "Oben wählst du das Gerät; jeder Reiter zeigt die Zahl seiner Policies. Die Liste steht in der Reihenfolge, in der die FortiGate sie prüft: Es greift die erste passende Policy, die späteren nicht mehr. Die Spalte „Pos.“ zeigt den Platz und darunter die ID. Mit „Ansicht“ wählst du „Nach Interface-Paar“ (Policies je Weg, zum Beispiel lan → wan1, mit Zahl und Treffern; ein Klick auf den Kopf klappt die Gruppe zu oder auf) oder „Reihenfolge“ (eine durchgehende Liste). Offene Angaben wie „all“, „ALL“ oder „any“ sind farbig markiert. Ein Klick irgendwo in eine Zeile öffnet die Angaben als Blatt von rechts; mit „‹ Vorherige“ und „Nächste ›“ blätterst du, mit „×“, der Esc-Taste oder einem Klick daneben schließt du es. Lange Listen in Quelle, Ziel und Dienst stehen untereinander: In der Tabelle siehst du die ersten drei Einträge und „+ N weitere“, Treffer deiner Suche stehen vorn und sind hervorgehoben. Im Blatt steht die ganze Liste mit ihrer Zahl, ab zwölf Einträgen klappst du sie mit „Alle … zeigen“ auf.",
+                text: "Oben wählst du das Gerät; jeder Reiter zeigt die Zahl seiner Policies. Die Liste steht in der Reihenfolge, in der die FortiGate sie prüft: Es greift die erste passende Policy, die späteren nicht mehr. Die Spalte „Pos.“ zeigt den Platz und darunter die ID. Mit „Ansicht“ wählst du „Nach Interface-Paar“ (Policies je Weg, zum Beispiel lan → wan1, mit Zahl und Treffern; ein Klick auf den Kopf klappt die Gruppe zu oder auf) oder „Reihenfolge“ (eine durchgehende Liste). Offene Angaben wie „all“, „ALL“ oder „any“ sind farbig markiert. Ein Klick irgendwo in eine Zeile öffnet die Angaben als Blatt von rechts; mit „‹ Vorherige“ und „Nächste ›“ blätterst du, mit „×“, der Esc-Taste oder einem Klick daneben schließt du es. Lange Listen in Quelle, Ziel und Dienst stehen untereinander: In der Tabelle siehst du die ersten drei Einträge und „+ N weitere“, Treffer deiner Suche stehen vorn und sind hervorgehoben. Im Blatt steht die ganze Liste mit ihrer Zahl, ab zwölf Einträgen klappst du sie mit „Alle … zeigen“ auf. Beim Scrollen bleiben die Spaltennamen oben stehen.",
               },
               {
                 kind: "list",
@@ -1299,7 +1299,7 @@ export const AREAS: readonly Area[] = [
             blocks: [
               {
                 kind: "text",
-                text: "Hier stehen Adressen, Adressgruppen, Dienste, Dienstgruppen und VIPs aller Geräte, nach Namen zusammengefasst. Gibt es ein Objekt auf mehreren Geräten mit unterschiedlichem Inhalt, steht „unterschiedlich je Gerät“ da; rechts siehst du die Werte je Gerät und bei Gruppen die Mitglieder je Gerät.",
+                text: "Hier stehen Adressen, Adressgruppen, Dienste, Dienstgruppen und VIPs aller Geräte, nach Namen zusammengefasst. Gibt es ein Objekt auf mehreren Geräten mit unterschiedlichem Inhalt, steht „unterschiedlich je Gerät“ da; rechts siehst du die Werte je Gerät und bei Gruppen die Mitglieder je Gerät (am Handy darunter). Mit „×“ oder der Esc-Taste schließt du die Angaben wieder, die Tabelle nutzt dann die ganze Breite.",
               },
               {
                 kind: "terms",
@@ -1372,7 +1372,7 @@ export const AREAS: readonly Area[] = [
             blocks: [
               {
                 kind: "text",
-                text: "„Befunde“ zeigt, was die Prüfregeln in den Policies und Objekten aller Geräte finden. Geprüft werden nur eingeschaltete Policies, die etwas erlauben; „all“ in einer Policy, die etwas verbietet, ist kein Befund. Als Internet-Seite zählen Interfaces mit der Rolle „WAN“ und Zonen mit einem solchen Interface.",
+                text: "„Befunde“ zeigt, was die Prüfregeln in den Policies und Objekten aller Geräte finden. Geprüft werden nur eingeschaltete Policies, die etwas erlauben; „all“ in einer Policy, die etwas verbietet, ist kein Befund. Als Internet-Seite zählen Interfaces mit der Rolle „WAN“ und Zonen mit einem solchen Interface. Ein Klick in eine Zeile zeigt den Befund rechts, am Handy darunter. Mit „×“ oder der Esc-Taste schließt du die Angaben wieder, die Tabelle nutzt dann die ganze Breite.",
               },
               {
                 kind: "terms",
@@ -1482,6 +1482,7 @@ export const AREAS: readonly Area[] = [
                   "Ein abgelaufenes Zertifikat lässt sich nicht bestätigen.",
                   "Änderst du die Adresse eines Geräts, fällt die Bestätigung weg.",
                   "„Bestätigung aufheben“ schaltet zurück auf die übliche Prüfung. Jede Bestätigung steht im Audit.",
+                  "Beim FortiAnalyzer geht es genauso: Unter „FortiAnalyzer“ steht „Zertifikat prüfen“, sobald eine Adresse gespeichert ist. Geprüft wird die gespeicherte Adresse; änderst du sie, fällt die Bestätigung weg.",
                 ],
               },
               {
@@ -1538,7 +1539,7 @@ export const AREAS: readonly Area[] = [
             blocks: [
               {
                 kind: "text",
-                text: "„Peers“ listet alle Geräte mit Person, Status, NetBird-IP, System und Version. Filtere nach Status, Gruppe, Betriebssystem oder nur Geräten mit Hinweis; die Suche findet Name, Person und IP.",
+                text: "„Peers“ listet alle Geräte mit Person, Status, NetBird-IP, System und Version. Filtere nach Status, Gruppe, Betriebssystem oder nur Geräten mit Hinweis; die Suche findet Name, Person und IP. Ein Klick in eine Zeile zeigt alle Angaben rechts, am Handy darunter. Mit „×“ oder der Esc-Taste schließt du die Angaben wieder, die Tabelle nutzt dann die ganze Breite.",
               },
               {
                 kind: "list",
@@ -1622,7 +1623,7 @@ export const AREAS: readonly Area[] = [
                   "„Ausgelöst von“ kommt aus dem Ereignisprotokoll. Ohne passendes Ereignis steht dort „Entra (SCIM)“ bei Gruppen aus Entra, sonst „unbekannt (per Abgleich erkannt)“.",
                   "„fremde Gruppe“ (kritisch): Eine überwachte Policy nutzt jetzt eine Gruppe ohne Präfix oder „All“. „von Hand“: Eine Gruppe mit Präfix kommt nicht über SCIM.",
                   "Status: offen (gemeldet, noch nicht bestätigt), bestätigt, automatisch (nur protokolliert, nicht gemeldet).",
-                  "Die Liste ist nach Tagen gruppiert. Filter: Status, Objekt, Art, ausgelöst von, Zeitraum und Suche. Rechts siehst du Vorher und Nachher, wer und wie es erkannt wurde und wem es gemeldet wurde.",
+                  "Die Liste ist nach Tagen gruppiert. Filter: Status, Objekt, Art, ausgelöst von, Zeitraum und Suche. Rechts siehst du Vorher und Nachher, wer und wie es erkannt wurde und wem es gemeldet wurde; mit „×“ oder Esc schließt du das wieder.",
                 ],
               },
               {
