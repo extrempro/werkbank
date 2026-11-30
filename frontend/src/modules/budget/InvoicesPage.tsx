@@ -10,6 +10,16 @@ import {
 import { errorText } from "../../api";
 import { ConfirmButton } from "../../components/ConfirmDialog";
 import { FilterBar } from "../../components/FilterBar";
+import {
+  compareStable,
+  GroupHead,
+  SortGroupFields,
+  SortHeader,
+  useClosedGroups,
+  useSortGroup,
+  type GroupOption,
+  type SortOption,
+} from "../../components/SortGroup";
 import { Link } from "../../components/Link";
 import { SplitHandle, useSplit } from "../../components/SplitHandle";
 import { BUDGET_INVOICES_PATH } from "../../navigation";
@@ -864,6 +874,105 @@ type InvoiceView =
   | { kind: "bearbeiten"; id: number }
   | null;
 
+type InvoiceSort = "eingetragen" | "datum" | "betrag" | "steller" | "nummer";
+type InvoiceGroup = "keine" | "eingang" | "monat" | "steller" | "konto" | "status";
+
+const INVOICE_SORTS: readonly SortOption<InvoiceSort>[] = [
+  { key: "datum", label: "Rechnungsdatum", up: "älteste zuerst", down: "neueste zuerst" },
+  { key: "eingetragen", label: "Eingetragen", up: "älteste zuerst", down: "neueste zuerst" },
+  { key: "betrag", label: "Betrag", up: "niedrigster zuerst", down: "höchster zuerst" },
+  { key: "steller", label: "Rechnungssteller", up: "A–Z", down: "Z–A" },
+  { key: "nummer", label: "Rechnungsnummer", up: "aufsteigend", down: "absteigend" },
+];
+
+const INVOICE_GROUPS: readonly GroupOption<InvoiceGroup>[] = [
+  { key: "keine", label: "nicht gruppieren" },
+  { key: "eingang", label: "nach Eingang" },
+  { key: "monat", label: "nach Monat des Rechnungsdatums" },
+  { key: "steller", label: "nach Rechnungssteller" },
+  { key: "konto", label: "nach Konto" },
+  { key: "status", label: "nach Status" },
+];
+
+function compareInvoices(key: InvoiceSort): (left: Invoice, right: Invoice) => number {
+  switch (key) {
+    case "eingetragen":
+      return (left, right) => left.created_at.localeCompare(right.created_at);
+    case "betrag":
+      return (left, right) => left.gross_cents - right.gross_cents;
+    case "steller":
+      return (left, right) => left.invoicer_name.localeCompare(right.invoicer_name, "de");
+    case "nummer":
+      return (left, right) => left.number.localeCompare(right.number, "de", { numeric: true });
+    default:
+      return (left, right) => left.invoice_date.localeCompare(right.invoice_date);
+  }
+}
+
+/** Montag 0:00 der Woche des Tages (Ortszeit). */
+function weekStart(day: Date): number {
+  const start = new Date(day.getFullYear(), day.getMonth(), day.getDate());
+  start.setDate(start.getDate() - ((start.getDay() + 6) % 7));
+  return start.getTime();
+}
+
+const WEEK = 7 * 24 * 60 * 60 * 1000;
+
+/** Gruppe einer Rechnung: Schlüssel zum Ordnen und Titel. */
+function invoiceGroup(
+  entry: Invoice,
+  group: InvoiceGroup,
+  now: Date,
+): { order: string; title: string } {
+  switch (group) {
+    case "eingang": {
+      const thisWeek = weekStart(now);
+      const at = new Date(entry.created_at).getTime();
+      if (at >= thisWeek) {
+        return { order: "0", title: "Diese Woche" };
+      }
+      if (at >= thisWeek - WEEK) {
+        return { order: "1", title: "Letzte Woche" };
+      }
+      return { order: "2", title: "Früher" };
+    }
+    case "monat": {
+      const [year, month] = entry.invoice_date.split("-");
+      const title = new Date(Number(year), Number(month) - 1, 1).toLocaleDateString("de-DE", {
+        month: "long",
+        year: "numeric",
+      });
+      // Neueste Monate zuerst
+      return { order: String(999999 - Number(`${year}${month}`)), title };
+    }
+    case "steller":
+      return { order: entry.invoicer_name.toLocaleLowerCase("de"), title: entry.invoicer_name };
+    case "konto": {
+      const accounts = [
+        ...new Set(entry.lines.map((line) => `${line.account_number} ${line.account_name}`)),
+      ].sort((left, right) => left.localeCompare(right, "de", { numeric: true }));
+      const title = accounts.join(", ") || "Ohne Konto";
+      return { order: title, title };
+    }
+    case "status":
+      return entry.status === "gebucht"
+        ? { order: "1", title: "Gebucht" }
+        : { order: "0", title: "Zu prüfen" };
+    default:
+      return { order: "", title: "" };
+  }
+}
+
+function formatEntered(value: string): string {
+  return new Date(value).toLocaleString("de-DE", {
+    day: "2-digit",
+    month: "2-digit",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+}
+
 export function InvoicesPage({
   roles,
   selectedId: linkedId,
@@ -990,6 +1099,14 @@ export function InvoicesPage({
       .catch((error: unknown) => fail(error, "Der Beleg konnte nicht gespeichert werden."));
   };
 
+  const sortGroup = useSortGroup<InvoiceSort, InvoiceGroup>({
+    storageKey: "werkbank-rechnungen-ansicht",
+    sorts: INVOICE_SORTS,
+    groups: INVOICE_GROUPS,
+    sort: { key: "datum", up: false },
+    group: "keine",
+  });
+  const groupsOpen = useClosedGroups(sortGroup.group);
   const entries = data?.list.entries ?? [];
   const open = entries.filter((entry) => entry.status !== "gebucht").length;
   // Gebuchtes ändert nur der Budgetverwalter.
@@ -1023,6 +1140,32 @@ export function InvoicesPage({
   ].sort((left, right) => left[0].localeCompare(right[0], "de", { numeric: true }));
   const filtered =
     needle !== "" || statusFilter !== "alle" || invoicerFilter !== "" || accountFilter !== "";
+  const ordered = [...shown].sort(
+    compareStable(compareInvoices(sortGroup.sort.key), sortGroup.sort.up, (left, right) =>
+      sortGroup.sort.up ? left.id - right.id : right.id - left.id,
+    ),
+  );
+  const now = new Date();
+  const grouped: { key: string; title: string; rows: Invoice[] }[] = [];
+  if (sortGroup.group === "keine") {
+    grouped.push({ key: "alle", title: "", rows: ordered });
+  } else {
+    const byKey = new Map<string, { title: string; rows: Invoice[] }>();
+    for (const entry of ordered) {
+      const { order, title } = invoiceGroup(entry, sortGroup.group, now);
+      const bucket = byKey.get(order) ?? { title, rows: [] };
+      bucket.rows.push(entry);
+      byKey.set(order, bucket);
+    }
+    for (const key of [...byKey.keys()].sort((left, right) =>
+      left.localeCompare(right, "de", { numeric: true }),
+    )) {
+      const bucket = byKey.get(key);
+      if (bucket) {
+        grouped.push({ key, ...bucket });
+      }
+    }
+  }
   const selectedId = view && view.kind !== "neu" ? view.id : null;
   const selected =
     selectedId === null ? null : (entries.find((entry) => entry.id === selectedId) ?? null);
@@ -1106,15 +1249,17 @@ export function InvoicesPage({
           }}
           moreActive={(invoicerFilter !== "" ? 1 : 0) + (accountFilter !== "" ? 1 : 0)}
           onReset={
-            filtered
+            filtered || sortGroup.changed
               ? () => {
                   setSearch("");
                   setStatusFilter("alle");
                   setInvoicerFilter("");
                   setAccountFilter("");
+                  sortGroup.reset();
                 }
               : undefined
           }
+          extra={<SortGroupFields state={sortGroup} />}
           more={
             <>
               <label className="filter-field">
@@ -1183,94 +1328,125 @@ export function InvoicesPage({
                   </caption>
                   <thead>
                     <tr>
-                      <th scope="col">Rechnung</th>
-                      <th scope="col" className="col-extra">
+                      <SortHeader state={sortGroup} sortKey="nummer">
+                        Rechnung
+                      </SortHeader>
+                      <SortHeader state={sortGroup} sortKey="datum" className="col-extra">
                         Datum
-                      </th>
-                      <th scope="col" className="col-extra">
+                      </SortHeader>
+                      <SortHeader state={sortGroup} sortKey="eingetragen" className="col-extra">
+                        Eingetragen
+                      </SortHeader>
+                      <SortHeader state={sortGroup} sortKey="steller" className="col-extra">
                         Rechnungssteller
-                      </th>
+                      </SortHeader>
                       <th scope="col" className="col-extra">
                         Budgetposten
                       </th>
                       <th scope="col">Status</th>
-                      <th scope="col" className="col-extra betrag">
+                      <SortHeader state={sortGroup} sortKey="betrag" className="col-extra betrag">
                         Brutto
-                      </th>
+                      </SortHeader>
                     </tr>
                   </thead>
-                  <tbody>
-                    {shown.map((entry) => {
-                      const isSelected = entry.id === selectedId;
-                      const openIt = () => {
-                        setMessage(null);
-                        setView({ kind: "rechnung", id: entry.id });
-                      };
-                      return (
-                        <tr
-                          key={entry.id}
-                          {...rowLink({
-                            onOpen: openIt,
-                            selected: isSelected,
-                            className: "case-row",
-                          })}
-                        >
-                          <td className="case-title-cell">
-                            <span className="case-meta small">
-                              {formatBudgetDay(entry.invoice_date)} · {entry.invoicer_name}
-                            </span>
-                            <button
-                              type="button"
-                              className="button-link budget-row-title"
-                              aria-current={isSelected ? "true" : undefined}
-                              onClick={openIt}
+                  {grouped.map((bucket) => (
+                    <tbody key={bucket.key}>
+                      {bucket.title && (
+                        <GroupHead
+                          colSpan={7}
+                          title={bucket.title}
+                          meta={`${bucket.rows.length} ${bucket.rows.length === 1 ? "Rechnung" : "Rechnungen"} · ${formatEuro(bucket.rows.reduce((sum, entry) => sum + entry.gross_cents, 0))}${(() => {
+                            const waiting = bucket.rows.filter(
+                              (entry) => entry.status !== "gebucht",
+                            ).length;
+                            return waiting ? ` · ${waiting} zu prüfen` : "";
+                          })()}`}
+                          open={groupsOpen.isOpen(bucket.key)}
+                          onToggle={() => groupsOpen.toggle(bucket.key)}
+                        />
+                      )}
+                      {(bucket.title && !groupsOpen.isOpen(bucket.key) ? [] : bucket.rows).map(
+                        (entry) => {
+                          const isSelected = entry.id === selectedId;
+                          const openIt = () => {
+                            setMessage(null);
+                            setView({ kind: "rechnung", id: entry.id });
+                          };
+                          return (
+                            <tr
+                              key={entry.id}
+                              {...rowLink({
+                                onOpen: openIt,
+                                selected: isSelected,
+                                className: "case-row",
+                              })}
                             >
-                              {entry.number}
-                            </button>
-                            {entry.internal_number && (
-                              <span className="small budget-muted tenant-part">
-                                intern {entry.internal_number}
-                              </span>
-                            )}
-                          </td>
-                          <td className="col-extra nowrap">
-                            {formatBudgetDay(entry.invoice_date)}
-                          </td>
-                          <td className="col-extra">{entry.invoicer_name}</td>
-                          <td className="col-extra">
-                            {entry.lines.length === 1
-                              ? entry.lines[0]?.item_name
-                              : `${entry.lines.length} Posten`}
-                            <span className="small budget-muted tenant-part">
-                              {[
-                                ...new Set(
-                                  entry.lines.map(
-                                    (line) => `${line.account_number} ${line.account_name}`,
-                                  ),
-                                ),
-                              ].join(", ")}
-                            </span>
-                          </td>
-                          <td className="nowrap budget-status-cell">
-                            <span
-                              className={
-                                entry.status === "gebucht" ? "pill pill-ok" : "pill pill-todo"
-                              }
-                            >
-                              {STATUS_LABELS[entry.status]}
-                            </span>
-                            {entry.doc_name !== null && (
-                              <PdfLink invoiceId={entry.id} number={entry.number} small />
-                            )}
-                            <span className="case-meta small betrag">
-                              {formatEuro(entry.gross_cents)}
-                            </span>
-                          </td>
-                          <td className="col-extra betrag">{formatEuro(entry.gross_cents)}</td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
+                              <td className="case-title-cell">
+                                <span className="case-meta small">
+                                  {formatBudgetDay(entry.invoice_date)} · {entry.invoicer_name}
+                                </span>
+                                <button
+                                  type="button"
+                                  className="button-link budget-row-title"
+                                  aria-current={isSelected ? "true" : undefined}
+                                  onClick={openIt}
+                                >
+                                  {entry.number}
+                                </button>
+                                {entry.internal_number && (
+                                  <span className="small budget-muted tenant-part">
+                                    intern {entry.internal_number}
+                                  </span>
+                                )}
+                              </td>
+                              <td className="col-extra nowrap">
+                                {formatBudgetDay(entry.invoice_date)}
+                              </td>
+                              <td className="col-extra nowrap">
+                                {formatEntered(entry.created_at)}
+                                {entry.created_by_name && (
+                                  <span className="small budget-muted tenant-part">
+                                    von {entry.created_by_name}
+                                  </span>
+                                )}
+                              </td>
+                              <td className="col-extra">{entry.invoicer_name}</td>
+                              <td className="col-extra">
+                                {entry.lines.length === 1
+                                  ? entry.lines[0]?.item_name
+                                  : `${entry.lines.length} Posten`}
+                                <span className="small budget-muted tenant-part">
+                                  {[
+                                    ...new Set(
+                                      entry.lines.map(
+                                        (line) => `${line.account_number} ${line.account_name}`,
+                                      ),
+                                    ),
+                                  ].join(", ")}
+                                </span>
+                              </td>
+                              <td className="nowrap budget-status-cell">
+                                <span
+                                  className={
+                                    entry.status === "gebucht" ? "pill pill-ok" : "pill pill-todo"
+                                  }
+                                >
+                                  {STATUS_LABELS[entry.status]}
+                                </span>
+                                {entry.doc_name !== null && (
+                                  <PdfLink invoiceId={entry.id} number={entry.number} small />
+                                )}
+                                <span className="case-meta small betrag">
+                                  {formatEuro(entry.gross_cents)}
+                                </span>
+                              </td>
+                              <td className="col-extra betrag">{formatEuro(entry.gross_cents)}</td>
+                            </tr>
+                          );
+                        },
+                      )}
+                    </tbody>
+                  ))}
                 </table>
               )}
             </div>

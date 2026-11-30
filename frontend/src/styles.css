@@ -10974,6 +10974,51 @@ td > .budget-row-actions {
   text-decoration: underline;
 }
 
+/* Gruppenkopf in Tabellen (components/SortGroup.tsx) */
+.group-head > th {
+  padding: 0;
+  background: var(--farbe-neutral-flaeche);
+  text-align: left;
+}
+
+.group-toggle {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  width: 100%;
+  min-height: 44px;
+  padding: 6px 12px;
+  border: 0;
+  background: transparent;
+  color: var(--farbe-text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.group-toggle::before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border-right: 2px solid currentColor;
+  border-bottom: 2px solid currentColor;
+  transform: rotate(-45deg);
+  transition: transform 0.15s;
+}
+
+.group-toggle[aria-expanded="true"]::before {
+  transform: rotate(45deg);
+}
+
+.group-toggle-name {
+  font-weight: 700;
+}
+
+.group-toggle:hover .group-toggle-name {
+  text-decoration: underline;
+}
+
 /* Masken in nummerierten Abschnitten (Ansicht rechts) */
 .form-step {
   min-width: 0;

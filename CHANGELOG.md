@@ -4,6 +4,17 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.172.0] – 2026-11-30
+
+### Hinzugefügt
+
+- Gemeinsamer Baustein `components/SortGroup.tsx` für Sortieren und Gruppieren (Auswahl in der Filterleiste, sortierende Spaltenköpfe, zuklappbare Gruppenköpfe, Wahl in der Adresse und im Browser gemerkt); neue Regel „Sortieren und Gruppieren“ in `CLAUDE.md` und `docs/design.md`.
+- IT-Budget, Rechnungen: Sortieren nach Rechnungsdatum, Eingetragen, Betrag, Rechnungssteller, Rechnungsnummer; Gruppieren nach Eingang, Monat, Rechnungssteller, Konto, Status; Spalte „Eingetragen“ (`created_at` in der Antwort).
+
+### Geändert
+
+- IT-Budget, Budgetposten: Sortieren und Gruppieren neben der Suche statt unter „Weitere Filter“; neu Sortieren nach „Angelegt“ (`created_at` in der Antwort) und Gruppieren nach Status, IT-Projekt und Monat des Anlegens; Gruppen zuklappbar.
+
 ## [0.171.0] – 2026-11-30
 
 ### Hinzugefügt

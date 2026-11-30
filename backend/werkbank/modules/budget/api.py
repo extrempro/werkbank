@@ -231,6 +231,8 @@ class ItemOut(BaseModel):
     partner_name: str | None = None
     # Rechnungen mit Positionen auf diesem Posten, neueste zuerst
     invoices: list[InvoiceRef] = Field(default_factory=list)
+    # Zeitpunkt des Anlegens (Sortieren und Gruppieren in der Liste)
+    created_at: datetime | None = None
 
 
 class ItemIn(BaseModel):
@@ -529,6 +531,7 @@ def item_out(
         partner_id=row.partner_id,
         partner_name=row.partner.name if row.partner is not None else None,
         invoices=(invoices or {}).get(row.id, []),
+        created_at=row.created_at,
     )
 
 
@@ -1794,6 +1797,8 @@ class InvoiceOut(BaseModel):
     lines: list[InvoiceLineOut]
     status: str
     created_by_name: str | None
+    # Zeitpunkt des Eintragens (Sortieren und Gruppieren in der Liste)
+    created_at: datetime
     booked_by_name: str | None
     booked_at: datetime | None
     # PDF-Beleg: Dateiname und Größe in Bytes; None: kein Beleg
@@ -1911,6 +1916,7 @@ def _invoice_rows(db: DbDep, rows: list[BudgetInvoice]) -> list[InvoiceOut]:
                 lines=[line_out(line) for line in row.lines],
                 status=row.status,
                 created_by_name=names.get(row.created_by),
+                created_at=row.created_at,
                 booked_by_name=names.get(row.booked_by),
                 booked_at=row.booked_at,
                 doc_name=row.doc_name,

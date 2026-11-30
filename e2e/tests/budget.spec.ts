@@ -13,7 +13,7 @@ const ORIGIN = new URL(BASE_URL).origin;
 
 test("Budgetverwalter legt ein Konto an und plant es", async ({ page }) => {
   // Ein langer Durchlauf durch alle Seiten des Budgets; die Vorgabe von 30 Sekunden reicht nicht.
-  test.setTimeout(90_000);
+  test.setTimeout(150_000);
   // Eigene Kontonummer je Lauf, damit eine Wiederholung nicht an einem vorhandenen Konto scheitert.
   const number = `T${Date.now() % 100_000_000}`;
   await loginAs(page, ["Budget.Manager"], "Bodo Budget");
@@ -374,6 +374,20 @@ test("Budgetverwalter legt ein Konto an und plant es", async ({ page }) => {
   await expect(itemRow).toContainText("1.500,00");
   await expect(itemRow).toContainText("172,50");
   await expectNoA11yViolations(page);
+
+  // Sortieren und Gruppieren neben der Suche, gemerkt in der Adresse
+  await page.getByLabel("Gruppieren").selectOption("status");
+  await expect(
+    page
+      .getByRole("table")
+      .getByRole("button", { name: /^Rechnung liegt vor/ })
+      .first(),
+  ).toHaveAttribute("aria-expanded", "true");
+  await page.getByLabel("Sortieren").selectOption("angelegt-ab");
+  await expect(page).toHaveURL(/sortierung=angelegt-ab&gruppe=status/);
+  await expectNoA11yViolations(page);
+  await page.getByLabel("Gruppieren").selectOption("konto");
+  await page.getByLabel("Sortieren").selectOption("nr-auf");
 
   // Tags: in der Liste filtern, dann über fünf Jahre auswerten und die Auswahl speichern.
   await chooseFilter(page, "Tag", `Tag ${number} (1)`);

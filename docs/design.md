@@ -74,6 +74,15 @@ Ziel: Jeder Screen sieht gleich aufgebaut aus und wird gleich bedient. Maßstab 
 - Tests: Unit-Test und E2E-Test je Liste mit Detail: Klick in eine Zelle außerhalb des Titels öffnet das Detail.
 - Zeilen ohne Detail (z. B. Protokolle, deren Links zu anderen Dingen führen) bleiben, wie sie sind.
 
+### Sortieren und Gruppieren
+
+- Listen, in denen man etwas sucht oder abarbeitet, bieten „Sortieren“ und, wo es natürliche Gruppen gibt (Konto, Partner, Status, Monat, Eingang), „Gruppieren“. Beides steht als Auswahl in der Filterleiste rechts neben der Suche (`FilterBar` `extra`), nicht unter „Weitere Filter“. Die Auswahl „Sortieren“ nennt Merkmal und Richtung in Worten („Eingetragen, neueste zuerst“), „Gruppieren“ beginnt mit „nach …“ und hat immer „nicht gruppieren“.
+- Am PC sortieren auch die Spaltenüberschriften: Knopf in der Kopfzelle, `aria-sort` an der Zelle, Pfeil ▲/▼ an der gewählten Spalte; ein zweiter Klick dreht die Richtung. Am Handy (Karten) nur die Auswahl.
+- Jede Liste hat eine sinnvolle Vorgabe, bei Datumswerten das neueste zuerst. Wo Menschen Einträge anlegen, gibt es „Eingetragen“ bzw. „Angelegt“ als Sortierung (und bei Bedarf als Spalte mit Zeitpunkt und Person). Bei Gleichstand wird nach einem festen Merkmal (z. B. der ID) weitersortiert, damit die Reihenfolge nicht springt.
+- Gruppen haben einen Kopf (`GroupHead`) über die ganze Breite: Name fett, dahinter Zahl und bei Beträgen die Summe, mindestens 44 px hoch; ein Klick klappt die Gruppe zu oder auf (`aria-expanded`). Eine neue Gruppierung klappt alles wieder auf.
+- Die Wahl steht in der Adresse (`?sortierung=<merkmal>-auf|ab&gruppe=<merkmal>`, teilbar) und wird je Person im Browser gemerkt (ohne Adresse gilt die gemerkte, sonst die Vorgabe). Sie ersetzt den Eintrag im Verlauf, damit „Zurück“ nicht durch jede Sortierung führt. „Filter aufheben“ stellt auch Sortierung und Gruppierung auf die Vorgabe zurück.
+- Umsetzung nur über `components/SortGroup.tsx` (`useSortGroup`, `SortGroupFields`, `SortHeader`, `GroupHead`, `useClosedGroups`, `compareStable`).
+
 ### Lange Listen
 
 - Tabellen, die länger als eine Bildschirmhöhe werden können, haben einen **angehefteten Kopf**: Die Spaltennamen bleiben beim Scrollen oben stehen, auf PC und Tablet. Die Tabelle scrollt dafür in ihrem Rahmen (höchstens so hoch wie der Bildschirm). Am Handy, wo Zeilen als Karten erscheinen, scrollt die Seite wie gewohnt. Umsetzung nur über die Klasse `table-sticky` am Rahmen (`table-wrap`); der Rahmen bekommt `role="region"`, einen Namen und `tabIndex={0}`, damit er mit der Tastatur scrollbar ist.

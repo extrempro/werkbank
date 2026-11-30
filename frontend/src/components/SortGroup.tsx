@@ -1,0 +1,276 @@
+import { useState, type ReactNode } from "react";
+import { useSearchParam } from "../router";
+
+/*
+ * Sortieren und Gruppieren für Listen (docs/design.md, Abschnitt „Sortieren und Gruppieren“).
+ *
+ * - `useSortGroup`: Wahl in der Adresse (`?sortierung=<schluessel>-auf|ab&gruppe=<schluessel>`,
+ *   teilbar) und je Person im Browser gemerkt; ohne beides gilt die Vorgabe der Liste.
+ * - `SortGroupFields`: „Gruppieren“ und „Sortieren“ als Auswahl in der Filterleiste.
+ * - `SortHeader`: sortierender Spaltenkopf (Knopf mit `aria-sort` und Pfeil).
+ * - `GroupHead`: Kopfzeile einer Gruppe mit Name, Zahl und Summen, zuklappbar.
+ * - `compareStable`: Sortieren mit festem Merkmal bei Gleichstand.
+ */
+
+export interface SortOption<S extends string> {
+  key: S;
+  /** Name der Spalte oder des Merkmals, z. B. „Eingetragen“ */
+  label: string;
+  /** Richtung in Worten, z. B. „älteste zuerst“ / „neueste zuerst“ */
+  up: string;
+  down: string;
+}
+
+export interface GroupOption<G extends string> {
+  key: G;
+  /** z. B. „nach Konto“; die Vorgabe „nicht gruppieren“ heißt `none` */
+  label: string;
+}
+
+export interface SortState<S extends string> {
+  key: S;
+  up: boolean;
+}
+
+export interface SortGroup<S extends string, G extends string> {
+  sort: SortState<S>;
+  group: G;
+  sorts: readonly SortOption<S>[];
+  groups: readonly GroupOption<G>[];
+  setSort: (next: SortState<S>) => void;
+  setGroup: (next: G) => void;
+  /** Auf einen Spaltenkopf geklickt: gleiche Spalte dreht die Richtung */
+  toggle: (key: S) => void;
+  /** Weicht die Wahl von der Vorgabe ab? */
+  changed: boolean;
+  reset: () => void;
+}
+
+const SORT_PARAM = "sortierung";
+const GROUP_PARAM = "gruppe";
+
+function remembered(storageKey: string): { sort?: string; group?: string } {
+  try {
+    const raw = window.localStorage.getItem(storageKey);
+    const value: unknown = raw ? JSON.parse(raw) : null;
+    if (value && typeof value === "object") {
+      const entry = value as { sort?: unknown; group?: unknown };
+      return {
+        sort: typeof entry.sort === "string" ? entry.sort : undefined,
+        group: typeof entry.group === "string" ? entry.group : undefined,
+      };
+    }
+  } catch {
+    // Speicher gesperrt oder kaputt: Vorgabe
+  }
+  return {};
+}
+
+function remember(storageKey: string, sort: string, group: string): void {
+  try {
+    window.localStorage.setItem(storageKey, JSON.stringify({ sort, group }));
+  } catch {
+    // ohne Speicher eben nicht gemerkt
+  }
+}
+
+function writeAddress(sort: string, group: string, isDefault: boolean): void {
+  const query = new URLSearchParams(window.location.search);
+  if (isDefault) {
+    query.delete(SORT_PARAM);
+    query.delete(GROUP_PARAM);
+  } else {
+    query.set(SORT_PARAM, sort);
+    query.set(GROUP_PARAM, group);
+  }
+  const text = query.toString();
+  // Ersetzt den Eintrag im Verlauf: Zurück im Browser führt nicht durch jede Sortierung
+  window.history.replaceState(null, "", `${window.location.pathname}${text ? `?${text}` : ""}`);
+  window.dispatchEvent(new Event("werkbank:navigate"));
+}
+
+function parseSort<S extends string>(
+  text: string | undefined,
+  sorts: readonly SortOption<S>[],
+): SortState<S> | null {
+  const match = /^(.+)-(auf|ab)$/.exec(text ?? "");
+  const found = match ? sorts.find((option) => option.key === match[1]) : undefined;
+  return found && match ? { key: found.key, up: match[2] === "auf" } : null;
+}
+
+export function sortText<S extends string>(sort: SortState<S>): string {
+  return `${sort.key}-${sort.up ? "auf" : "ab"}`;
+}
+
+export function useSortGroup<S extends string, G extends string>({
+  storageKey,
+  sorts,
+  groups,
+  sort: defaultSort,
+  group: defaultGroup,
+}: {
+  /** Schlüssel im Browser, z. B. „werkbank-rechnungen-ansicht“ */
+  storageKey: string;
+  sorts: readonly SortOption<S>[];
+  groups: readonly GroupOption<G>[];
+  sort: SortState<S>;
+  group: G;
+}): SortGroup<S, G> {
+  const fromAddressSort = useSearchParam(SORT_PARAM);
+  const fromAddressGroup = useSearchParam(GROUP_PARAM);
+  const [stored, setStored] = useState(() => remembered(storageKey));
+  const sort =
+    parseSort(fromAddressSort || undefined, sorts) ?? parseSort(stored.sort, sorts) ?? defaultSort;
+  const groupText = fromAddressGroup || stored.group;
+  const group = groups.find((option) => option.key === groupText)?.key ?? defaultGroup;
+  const apply = (nextSort: SortState<S>, nextGroup: G) => {
+    const isDefault =
+      nextSort.key === defaultSort.key &&
+      nextSort.up === defaultSort.up &&
+      nextGroup === defaultGroup;
+    setStored({ sort: sortText(nextSort), group: nextGroup });
+    remember(storageKey, sortText(nextSort), nextGroup);
+    writeAddress(sortText(nextSort), nextGroup, isDefault);
+  };
+
+  return {
+    sort,
+    group,
+    sorts,
+    groups,
+    setSort: (next) => apply(next, group),
+    setGroup: (next) => apply(sort, next),
+    toggle: (key) => apply({ key, up: sort.key === key ? !sort.up : true }, group),
+    changed: sort.key !== defaultSort.key || sort.up !== defaultSort.up || group !== defaultGroup,
+    reset: () => apply(defaultSort, defaultGroup),
+  };
+}
+
+/** „Gruppieren“ und „Sortieren“ in der Filterleiste (FilterBar `extra`), rechts neben der Suche. */
+export function SortGroupFields<S extends string, G extends string>({
+  state,
+}: {
+  state: SortGroup<S, G>;
+}) {
+  return (
+    <>
+      {state.groups.length > 1 && (
+        <label className="filter-field">
+          Gruppieren
+          <select value={state.group} onChange={(event) => state.setGroup(event.target.value as G)}>
+            {state.groups.map((option) => (
+              <option key={option.key} value={option.key}>
+                {option.label}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+      <label className="filter-field">
+        Sortieren
+        <select
+          value={sortText(state.sort)}
+          onChange={(event) => {
+            const next = parseSort(event.target.value, state.sorts);
+            if (next) {
+              state.setSort(next);
+            }
+          }}
+        >
+          {state.sorts.flatMap((option) => [
+            <option key={`${option.key}-auf`} value={`${option.key}-auf`}>
+              {option.label}, {option.up}
+            </option>,
+            <option key={`${option.key}-ab`} value={`${option.key}-ab`}>
+              {option.label}, {option.down}
+            </option>,
+          ])}
+        </select>
+      </label>
+    </>
+  );
+}
+
+/** Spaltenkopf, der nach seiner Spalte sortiert. */
+export function SortHeader<S extends string, G extends string>({
+  state,
+  sortKey,
+  className,
+  children,
+}: {
+  state: SortGroup<S, G>;
+  sortKey: S;
+  className?: string;
+  children: ReactNode;
+}) {
+  const on = state.sort.key === sortKey;
+  return (
+    <th
+      scope="col"
+      className={className}
+      aria-sort={on ? (state.sort.up ? "ascending" : "descending") : "none"}
+    >
+      <button type="button" className="th-sort" onClick={() => state.toggle(sortKey)}>
+        {children}
+        <span aria-hidden="true">{on ? (state.sort.up ? " ▲" : " ▼") : ""}</span>
+      </button>
+    </th>
+  );
+}
+
+/** Zugeklappte Gruppen je Liste; neue Gruppierung klappt alles wieder auf. */
+export function useClosedGroups(resetKey: string) {
+  const [state, setState] = useState<{ key: string; closed: ReadonlySet<string> }>({
+    key: resetKey,
+    closed: new Set(),
+  });
+  const closed = state.key === resetKey ? state.closed : new Set<string>();
+  return {
+    isOpen: (group: string) => !closed.has(group),
+    toggle: (group: string) => {
+      const next = new Set(closed);
+      if (next.has(group)) {
+        next.delete(group);
+      } else {
+        next.add(group);
+      }
+      setState({ key: resetKey, closed: next });
+    },
+  };
+}
+
+/** Kopfzeile einer Gruppe in einer Tabelle: Name, Zahl und Summen; ein Klick klappt zu oder auf. */
+export function GroupHead({
+  colSpan,
+  title,
+  meta,
+  open,
+  onToggle,
+}: {
+  colSpan: number;
+  title: string;
+  /** z. B. „3 Rechnungen · 10.690,90 €“ */
+  meta: string;
+  open: boolean;
+  onToggle: () => void;
+}) {
+  return (
+    <tr className="card-group group-head">
+      <th scope="rowgroup" colSpan={colSpan}>
+        <button type="button" className="group-toggle" aria-expanded={open} onClick={onToggle}>
+          <span className="group-toggle-name">{title}</span>
+          <span className="small">{meta}</span>
+        </button>
+      </th>
+    </tr>
+  );
+}
+
+/** Sortiert stabil: bei Gleichstand nach `tie` (z. B. der ID), damit nichts springt. */
+export function compareStable<T>(
+  compare: (left: T, right: T) => number,
+  up: boolean,
+  tie: (left: T, right: T) => number,
+): (left: T, right: T) => number {
+  return (left, right) => (up ? compare(left, right) : -compare(left, right)) || tie(left, right);
+}
