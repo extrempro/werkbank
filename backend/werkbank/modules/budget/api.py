@@ -38,6 +38,7 @@ from werkbank.modules.budget.documents import (
 )
 from werkbank.modules.budget.models import (
     BudgetAccount,
+    BudgetContact,
     BudgetContract,
     BudgetContractItem,
     BudgetInvoice,
@@ -1071,6 +1072,11 @@ class PartnerOut(BaseModel):
     customer_number: str
     note: str
     active: bool
+    # Nur für Budget-Bearbeiter und -Verwaltung (personenbezogen): Name des Hauptkontakts,
+    # Zahl der aktiven Ansprechpartner und Suchbegriffe (Namen, E-Mail-Adressen)
+    primary_contact: str | None = None
+    contact_count: int = 0
+    contact_terms: list[str] = Field(default_factory=list)
 
 
 class PartnerIn(BaseModel):
@@ -1133,7 +1139,18 @@ def _apply_partner(row: BudgetPartner, body: PartnerIn) -> None:
 @router.get("/partners")
 def list_partners(user: Reader, db: DbDep) -> list[PartnerOut]:
     rows = db.scalars(select(BudgetPartner)).all()
-    return [partner_out(row) for row in sorted(rows, key=lambda row: (row.name.lower(), row.id))]
+    out = [partner_out(row) for row in sorted(rows, key=lambda row: (row.name.lower(), row.id))]
+    if user.has_any_role(Role.BUDGET_EDITOR, Role.BUDGET_MANAGER):
+        by_id = {entry.id: entry for entry in out}
+        for contact in db.scalars(select(BudgetContact).where(BudgetContact.active.is_(True))):
+            entry = by_id.get(contact.partner_id)
+            if entry is None:
+                continue
+            entry.contact_count += 1
+            entry.contact_terms.extend(term for term in (contact.name, contact.email) if term)
+            if contact.is_primary:
+                entry.primary_contact = contact.name
+    return out
 
 
 @router.post("/partners", status_code=status.HTTP_201_CREATED)
@@ -1230,6 +1247,8 @@ class ContractOut(BaseModel):
     amount_cents: int
     interval: str
     note: str
+    # Eigener Ansprechpartner des Vertrags (Angaben nur über die Ansprechpartner des Partners)
+    contact_id: int | None
     # Hat begonnen oder beginnt noch und ist nicht beendet
     running: bool
     # Ende der laufenden Laufzeit (bei Verlängerung das nächste)
@@ -1366,6 +1385,7 @@ def contract_out(
         amount_cents=row.amount_cents,
         interval=row.interval,
         note=row.note,
+        contact_id=row.contact_id,
         running=running,
         term_end=term_end(row, today),
         notice_deadline=deadline,
@@ -2232,6 +2252,10 @@ def merge_partner(
         target.customer_number = source.customer_number
     if not target.note:
         target.note = source.note
+    # Erst hier laden: die Ansprechpartner bauen auf diesem Modul auf
+    from werkbank.modules.budget.contacts import move_contacts
+
+    move_contacts(db, source.id, target.id)
     write_audit(
         db,
         module=MODULE,

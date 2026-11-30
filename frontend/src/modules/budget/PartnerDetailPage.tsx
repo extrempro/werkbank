@@ -2,11 +2,13 @@ import { useEffect, useState } from "react";
 import { ListChoice } from "../../components/ListChoice";
 import { ApiError, errorText } from "../../api";
 import { ConfirmButton } from "../../components/ConfirmDialog";
+import { Feedback, type FeedbackMessage } from "../../components/Feedback";
 import { Link } from "../../components/Link";
 import { BUDGET_CONTRACTS_PATH, BUDGET_PARTNERS_PATH } from "../../navigation";
 import { navigate } from "../../router";
 import {
   contractItemsText,
+  BUDGET_EDITOR_ROLES,
   BUDGET_MANAGER_ROLE,
   fetchPartnerDetail,
   fetchPartners,
@@ -18,6 +20,7 @@ import {
   type Partner,
   type PartnerDetail,
 } from "./api";
+import { PartnerContacts } from "./PartnerContacts";
 import { BudgetHead, ReadOnlyNote } from "./shared";
 
 interface Props {
@@ -28,6 +31,9 @@ interface Props {
 /** IT-Budget › Partner › eine Firma: ihre Verträge, Budgetposten und Rechnungen; zusammenlegen. */
 export function PartnerDetailPage({ roles, partnerId }: Props) {
   const canMerge = roles.includes(BUDGET_MANAGER_ROLE);
+  // Ansprechpartner sind personenbezogen: nur für Bearbeiter und Verwaltung
+  const canEdit = BUDGET_EDITOR_ROLES.some((role) => roles.includes(role));
+  const [message, setMessage] = useState<FeedbackMessage | null>(null);
   const [detail, setDetail] = useState<PartnerDetail | null>(null);
   const [others, setOthers] = useState<Partner[]>([]);
   const [state, setState] = useState<"laden" | "fehler" | "fehlt" | "da">("laden");
@@ -121,6 +127,15 @@ export function PartnerDetailPage({ roles, partnerId }: Props) {
               <span className="pill pill-neutral">Kundennummer {partner.customer_number}</span>
             )}
           </p>
+
+          {canEdit && (
+            <PartnerContacts
+              partnerId={partner.id}
+              contracts={detail.contracts.map((entry) => ({ id: entry.id, title: entry.title }))}
+              canEdit={canEdit}
+              onMessage={setMessage}
+            />
+          )}
 
           <section className="panel budget-section" aria-labelledby="partner-vertraege">
             <h2 id="partner-vertraege">Verträge ({detail.contracts.length})</h2>
@@ -249,6 +264,7 @@ export function PartnerDetailPage({ roles, partnerId }: Props) {
           )}
         </>
       )}
+      <Feedback message={message} onClose={() => setMessage(null)} />
     </div>
   );
 }

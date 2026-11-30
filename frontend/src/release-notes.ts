@@ -24,6 +24,21 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.171.0",
+    date: "2026-11-30",
+    summary: "IT-Budget: Ansprechpartner bei Partnern.",
+    sections: [
+      {
+        area: "IT-Budget",
+        entries: [
+          "Bei jedem Partner kannst du Ansprechpartner eintragen: Personen oder Teams mit Funktion, Zuständigkeit, E-Mail, Telefon und Notiz. E-Mail und Telefon lassen sich direkt anklicken.",
+          "Einer ist der Hauptkontakt. Er steht in der Partnerliste und bei den Verträgen; einem Vertrag kannst du auch einen eigenen Ansprechpartner geben.",
+          "Ausgeschiedene markierst du als „früher“. Die Suche oben findet Ansprechpartner nach Name und E-Mail.",
+        ],
+      },
+    ],
+  },
+  {
     version: "0.170.0",
     date: "2026-11-30",
     summary: "FortiGate und NetBird: Details schließbar, Kopf der Policies bleibt stehen.",

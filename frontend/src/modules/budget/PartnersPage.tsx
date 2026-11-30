@@ -177,8 +177,18 @@ export function PartnersPage({ roles }: { roles: readonly string[] }) {
     };
   }, []);
 
-  const onSaved = (saved: Partner) => {
-    const others = (partners ?? []).filter((entry) => entry.id !== saved.id);
+  const onSaved = (changed: Partner) => {
+    const others = (partners ?? []).filter((entry) => entry.id !== changed.id);
+    const before = (partners ?? []).find((entry) => entry.id === changed.id);
+    // Die Antwort beim Speichern hat keine Ansprechpartner: die bisherigen behalten
+    const saved: Partner = before
+      ? {
+          ...changed,
+          primary_contact: before.primary_contact,
+          contact_count: before.contact_count,
+          contact_terms: before.contact_terms,
+        }
+      : changed;
     setPartners(
       [...others, saved].sort((a, b) => a.name.toLowerCase().localeCompare(b.name.toLowerCase())),
     );
@@ -248,6 +258,7 @@ export function PartnersPage({ roles }: { roles: readonly string[] }) {
                 <th scope="col">Name</th>
                 <th scope="col">Rolle</th>
                 <th scope="col">Kundennummer</th>
+                {canEdit && <th scope="col">Hauptkontakt</th>}
                 <th scope="col">Notiz</th>
                 <th scope="col">Stand</th>
                 {canEdit && <th scope="col">Aktion</th>}
@@ -264,6 +275,19 @@ export function PartnersPage({ roles }: { roles: readonly string[] }) {
                   </th>
                   <td data-label="Rolle">{partnerRoles(partner)}</td>
                   <td data-label="Kundennummer">{partner.customer_number || "–"}</td>
+                  {canEdit && (
+                    <td data-label="Hauptkontakt">
+                      {partner.primary_contact ?? (partner.contact_count ? "–" : "noch keiner")}
+                      {(partner.contact_count ?? 0) > (partner.primary_contact ? 1 : 0) && (
+                        <span className="budget-muted">
+                          {" "}
+                          · {partner.primary_contact ? "+" : ""}
+                          {(partner.contact_count ?? 0) - (partner.primary_contact ? 1 : 0)}
+                          {partner.primary_contact ? "" : " Kontakte"}
+                        </span>
+                      )}
+                    </td>
+                  )}
                   <td data-label="Notiz">{partner.note || "–"}</td>
                   <td data-label="Stand">
                     <span className={partner.active ? "pill pill-ok" : "pill pill-neutral"}>

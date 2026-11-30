@@ -316,3 +316,62 @@ export function Segmented<T extends string>({
     </div>
   );
 }
+
+/**
+ * Mehrfachauswahl aus wenigen festen Werten oder Einträgen (bis etwa acht), z. B.
+ * Zuständigkeiten: Chips mit echten Kontrollkästchen, die umbrechen. Gewählt: blauer
+ * Rahmen, leicht hinterlegt. Für mehr Einträge eine Auswahl mit Suche nehmen.
+ */
+export function CheckChips<T extends string | number>({
+  legend,
+  value,
+  options,
+  onChange,
+  hint,
+  wide = true,
+}: {
+  legend: string;
+  value: readonly T[];
+  options: readonly { value: T; label: string }[];
+  onChange: (value: T[]) => void;
+  hint?: ReactNode;
+  /** über beide Spalten einer zweispaltigen Maske (Standard) */
+  wide?: boolean;
+}) {
+  const noteId = useId();
+  const toggle = (entry: T) =>
+    onChange(
+      options
+        .map((option) => option.value)
+        .filter((item) => (item === entry ? !value.includes(item) : value.includes(item))),
+    );
+  return (
+    <fieldset
+      className={wide ? "check-chips field-wide" : "check-chips"}
+      aria-describedby={hint ? noteId : undefined}
+    >
+      <legend className="field-label">{legend}</legend>
+      <div className="check-chips-row">
+        {options.map((option) => (
+          <label
+            key={option.value}
+            className={value.includes(option.value) ? "check-chip check-chip-on" : "check-chip"}
+          >
+            <input
+              type="checkbox"
+              className="check"
+              checked={value.includes(option.value)}
+              onChange={() => toggle(option.value)}
+            />
+            <span>{option.label}</span>
+          </label>
+        ))}
+      </div>
+      {hint && (
+        <p id={noteId} className="field-hint">
+          {hint}
+        </p>
+      )}
+    </fieldset>
+  );
+}
