@@ -24,6 +24,22 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.167.0",
+    date: "2026-11-30",
+    summary: "FortiGate-Policies: Detail schließbar, lange Listen übersichtlicher.",
+    sections: [
+      {
+        area: "IT-Monitoring",
+        entries: [
+          "Bei den Policies schließt du die Angaben rechts mit „×“ oder der Esc-Taste. Ohne gewählte Policy nutzt die Tabelle die ganze Breite.",
+          "Quelle, Ziel und Dienst stehen untereinander statt als lange Zeile. Die Tabelle zeigt die ersten drei Einträge und „+ N weitere“, Treffer deiner Suche stehen vorn und sind hervorgehoben. Rechts steht die ganze Liste mit ihrer Zahl, ab zwölf Einträgen zum Aufklappen.",
+          "Gewählte Zeilen in der Kartenansicht sind jetzt als ganze Karte markiert.",
+          "NetBird › Gruppen & Policies: „Überwacht“ zeigt Gruppen, Policies und Policies über Gruppe als Kacheln mit Zahl und Präfix; unter „Namen zeigen“ stehen die überwachten Namen.",
+        ],
+      },
+    ],
+  },
+  {
     version: "0.166.0",
     date: "2026-11-29",
     summary: "In Tabellen öffnet jetzt ein Klick irgendwo in die Zeile die Einzelheiten.",

@@ -1267,7 +1267,7 @@ export const AREAS: readonly Area[] = [
             blocks: [
               {
                 kind: "text",
-                text: "Die Liste zeigt die Policies aller Geräte in der Reihenfolge, in der die FortiGate sie prüft: Je Gerät greift die erste passende Policy, die späteren nicht mehr. Offene Angaben wie „all“, „ALL“ oder „any“ sind farbig markiert. Ein Klick irgendwo in eine Zeile zeigt rechts alle Angaben, am Handy darunter.",
+                text: "Die Liste zeigt die Policies aller Geräte in der Reihenfolge, in der die FortiGate sie prüft: Je Gerät greift die erste passende Policy, die späteren nicht mehr. Offene Angaben wie „all“, „ALL“ oder „any“ sind farbig markiert. Ein Klick irgendwo in eine Zeile zeigt rechts alle Angaben, am Handy darunter. Mit „×“ oder der Esc-Taste schließt du die Angaben wieder, die Tabelle nutzt dann die ganze Breite. Lange Listen in Quelle, Ziel und Dienst stehen untereinander: In der Tabelle siehst du die ersten drei Einträge und „+ N weitere“, Treffer deiner Suche stehen vorn und sind hervorgehoben. In den Angaben rechts steht die ganze Liste mit ihrer Zahl, ab zwölf Einträgen klappst du sie mit „Alle … zeigen“ auf.",
               },
               {
                 kind: "list",
@@ -1612,7 +1612,7 @@ export const AREAS: readonly Area[] = [
             blocks: [
               {
                 kind: "text",
-                text: "Die Werkbank vergleicht bei jedem Abruf die überwachten Gruppen und Policies mit dem Stand davor. Überwacht wird, was mit einem Präfix aus der Verwaltung beginnt, auf Wunsch auch jede Policy, die eine überwachte Gruppe nutzt.",
+                text: "Die Werkbank vergleicht bei jedem Abruf die überwachten Gruppen und Policies mit dem Stand davor. Überwacht wird, was mit einem Präfix aus der Verwaltung beginnt, auf Wunsch auch jede Policy, die eine überwachte Gruppe nutzt. Oben auf der Seite zeigt „Überwacht“ je Art eine Kachel mit der Zahl, dem Präfix und unter „Namen zeigen“ die überwachten Namen.",
               },
               {
                 kind: "list",

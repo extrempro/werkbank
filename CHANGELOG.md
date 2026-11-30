@@ -4,6 +4,15 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.167.0] – 2026-11-30
+
+### Geändert
+
+- **FortiGate-Policies:** Detail schließbar („×“, Esc), ohne Auswahl kein Detailbereich und Tabelle in voller Breite, Fokus zurück auf die Zeile. Quelle, Ziel und Dienst als Liste untereinander (`NameList`): Tabelle höchstens drei Einträge und „+ N weitere“, Suchtreffer vorn und hervorgehoben, Detail mit Zahl und Aufklappen ab zwölf Einträgen.
+- **Kartenansicht:** Hover und Auswahl klickbarer Zeilen färben die ganze Karte statt einzelner Zellen.
+- **NetBird › Gruppen & Policies:** „Überwacht“ als Kacheln (Zahl, Art, Präfix, aufklappbare Namen) statt Aufzählung.
+- `docs/design.md` (schließbares Detail), Handbuch.
+
 ## [0.166.0] – 2026-11-29
 
 ### Geändert

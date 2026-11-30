@@ -73,6 +73,10 @@ test("FortiGate: Übersicht, Policies mit IP-Suche und Adressen & Dienste", asyn
   ).toBeVisible();
   await expect(detail).toContainText("SNAT");
   await expectNoA11yViolations(page);
+  // Detail schließen: Tabelle wieder in voller Breite
+  await detail.getByRole("button", { name: "Detail schließen" }).click();
+  await expect(detail).toHaveCount(0);
+  await expect(page).not.toHaveURL(/auswahl=/);
 
   await page.goto("/monitoring/fortigate/objekte?art=address_groups");
   const groups = page.getByRole("table", { name: "Adressgruppen" });
