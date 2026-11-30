@@ -150,7 +150,7 @@ export const AREAS: readonly Area[] = [
             blocks: [
               {
                 kind: "text",
-                text: "Die Seite „Was ist passiert?“ fasst zusammen, was sich in deinen Bereichen getan hat, während du weg warst. Grundlage sind deine Benachrichtigungen und Seiten in der Doku, die andere geändert haben.",
+                text: "Die Seite „Was ist passiert?“ fasst zusammen, was sich in deinen Bereichen getan hat, während du weg warst. Grundlage sind deine Benachrichtigungen und Seiten in der Doku, die andere geändert haben. In der Budget-Verwaltung siehst du außerdem neue Budgetposten und Rechnungen, die andere angelegt haben, auch schon gebuchte.",
               },
               {
                 kind: "list",

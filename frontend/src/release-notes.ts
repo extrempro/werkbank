@@ -29,6 +29,12 @@ export const RELEASES: readonly Release[] = [
     summary: "FortiGate und NetBird: Details schließbar, Kopf der Policies bleibt stehen.",
     sections: [
       {
+        area: "Start",
+        entries: [
+          "„Was ist passiert?“: In der Budget-Verwaltung siehst du neue Budgetposten und Rechnungen, die andere angelegt haben.",
+        ],
+      },
+      {
         area: "IT-Monitoring",
         entries: [
           "FortiGate Policies: Beim Scrollen bleiben die Spaltennamen oben stehen.",

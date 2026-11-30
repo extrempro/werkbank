@@ -8,6 +8,7 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ### Hinzugefügt
 
+- „Was ist passiert?“: Die Budget-Verwaltung sieht neue Budgetposten und Rechnungen, die andere angelegt haben (direkt aus dem IT-Budget, auch gleich gebuchte), unter „Zur Info“.
 - FortiAnalyzer: Zertifikat bestätigen wie bei den FortiGates (Fingerabdruck SHA-256, erneuter Abruf vor dem Speichern, nicht abgelaufen; neue Adresse entfernt die Bestätigung; Audit). Endpunkte `POST/PUT/DELETE /api/admin/settings/fortigate/analyzer/certificate`.
 
 ### Geändert
