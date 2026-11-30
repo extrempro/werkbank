@@ -1267,7 +1267,7 @@ export const AREAS: readonly Area[] = [
             blocks: [
               {
                 kind: "text",
-                text: "Die Liste zeigt die Policies aller Geräte in der Reihenfolge, in der die FortiGate sie prüft: Je Gerät greift die erste passende Policy, die späteren nicht mehr. Offene Angaben wie „all“, „ALL“ oder „any“ sind farbig markiert. Ein Klick irgendwo in eine Zeile zeigt rechts alle Angaben, am Handy darunter. Mit „×“ oder der Esc-Taste schließt du die Angaben wieder, die Tabelle nutzt dann die ganze Breite. Lange Listen in Quelle, Ziel und Dienst stehen untereinander: In der Tabelle siehst du die ersten drei Einträge und „+ N weitere“, Treffer deiner Suche stehen vorn und sind hervorgehoben. In den Angaben rechts steht die ganze Liste mit ihrer Zahl, ab zwölf Einträgen klappst du sie mit „Alle … zeigen“ auf.",
+                text: "Oben wählst du das Gerät; jeder Reiter zeigt die Zahl seiner Policies. Die Liste steht in der Reihenfolge, in der die FortiGate sie prüft: Es greift die erste passende Policy, die späteren nicht mehr. Die Spalte „Pos.“ zeigt den Platz und darunter die ID. Mit „Ansicht“ wählst du „Nach Interface-Paar“ (Policies je Weg, zum Beispiel lan → wan1, mit Zahl und Treffern; ein Klick auf den Kopf klappt die Gruppe zu oder auf) oder „Reihenfolge“ (eine durchgehende Liste). Offene Angaben wie „all“, „ALL“ oder „any“ sind farbig markiert. Ein Klick irgendwo in eine Zeile öffnet die Angaben als Blatt von rechts; mit „‹ Vorherige“ und „Nächste ›“ blätterst du, mit „×“, der Esc-Taste oder einem Klick daneben schließt du es. Lange Listen in Quelle, Ziel und Dienst stehen untereinander: In der Tabelle siehst du die ersten drei Einträge und „+ N weitere“, Treffer deiner Suche stehen vorn und sind hervorgehoben. Im Blatt steht die ganze Liste mit ihrer Zahl, ab zwölf Einträgen klappst du sie mit „Alle … zeigen“ auf.",
               },
               {
                 kind: "list",
@@ -1275,7 +1275,7 @@ export const AREAS: readonly Area[] = [
                   "Suche nach einer IP: Treffer sind auch Policies mit Netzen, Bereichen oder Gruppen, in denen die IP liegt. „all“ zählt dabei nicht, sonst würde fast jede Policy passen.",
                   "Suche nach einer Zahl: als Port (auch in Dienstgruppen) und als Policy-ID. „tcp/443“ sucht nur TCP, „#12“ nur die Policy-ID.",
                   "Sonst sucht das Feld in Namen, Kommentaren, Interfaces, Adressen und Diensten.",
-                  "Weitere Filter: Gerät, Interface-Paar, Aktion und Status. „CSV exportieren“ lädt die gefilterte Liste herunter.",
+                  "„Zeigen“ filtert schnell: mit Befunden, deaktiviert, ohne Treffer oder mit „all“ in Quelle, Ziel oder Dienst. Unter „Weitere Filter“ stehen Aktion und Status. „CSV exportieren“ lädt die gefilterte Liste des Geräts herunter.",
                 ],
               },
               {

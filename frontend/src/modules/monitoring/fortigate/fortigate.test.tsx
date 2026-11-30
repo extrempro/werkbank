@@ -275,9 +275,14 @@ describe("FortiGate", () => {
     const table = await screen.findByRole("table", { name: "Policies" });
     const row = within(table).getByRole("row", { name: /Fernwartung Altsystem/ });
     expect(within(row).getAllByText("(offen)")).toHaveLength(2);
-    expect(screen.getByText("2 von 9 Policies")).toBeInTheDocument();
-    fireEvent.click(within(row).getByRole("button", { name: /fw-edge/ }));
-    const detail = await screen.findByRole("complementary", { name: "Detail der Policy" });
+    expect(screen.getByText("2 von 2 Policies auf fw-edge")).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: "fw-edge (2)" })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+    expect(screen.getByRole("tab", { name: "fw-standort-b (0)" })).toBeInTheDocument();
+    fireEvent.click(within(row).getByRole("button", { name: "Fernwartung Altsystem" }));
+    const detail = await screen.findByRole("dialog", { name: "Detail der Policy" });
     expect(
       within(detail).getByRole("heading", { name: "Fernwartung Altsystem" }),
     ).toBeInTheDocument();
@@ -286,7 +291,7 @@ describe("FortiGate", () => {
     expect(screen.getByRole("button", { name: "Jetzt abrufen" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "CSV exportieren" })).toHaveAttribute(
       "href",
-      "/api/monitoring/fortigate/policies.csv",
+      "/api/monitoring/fortigate/policies.csv?device=fw-edge",
     );
     fireEvent.change(screen.getByRole("searchbox", { name: "Suchen" }), {
       target: { value: "10.20.30.15" },
@@ -296,31 +301,45 @@ describe("FortiGate", () => {
     );
   });
 
-  it("schließt das Detail per Knopf und Esc, die Tabelle hat dann die volle Breite", async () => {
+  it("öffnet das Detail als Blatt, blättert und schließt per Knopf und Esc", async () => {
     stub({
       "GET /api/monitoring/fortigate/overview": overview,
       "GET /api/monitoring/fortigate/policies": policies,
     });
     render(<FortigatePoliciesPage roles={["FortiGate.Reader"]} />);
     const table = await screen.findByRole("table", { name: "Policies" });
-    // Ohne Auswahl kein Detail
-    expect(screen.queryByRole("complementary", { name: "Detail der Policy" })).toBeNull();
-    const row = within(table).getByRole("row", { name: /Fernwartung Altsystem/ });
-    const title = within(row).getByRole("button", { name: /fw-edge/ });
-    fireEvent.click(title);
-    const detail = await screen.findByRole("complementary", { name: "Detail der Policy" });
-    fireEvent.click(within(detail).getByRole("button", { name: "Detail schließen" }));
-    expect(screen.queryByRole("complementary", { name: "Detail der Policy" })).toBeNull();
+    expect(screen.queryByRole("dialog", { name: "Detail der Policy" })).toBeNull();
+    // Gruppiert nach Interface-Paar
+    expect(within(table).getByRole("button", { name: /wan1 → lan/ })).toHaveTextContent(
+      "2 Policies",
+    );
+    const row = within(table).getByRole("row", { name: /LAN ins Internet/ });
+    // Ganze Zeile: Klick auf die Treffer öffnet das Detail
+    fireEvent.click(within(row).getByText("41"));
+    const detail = await screen.findByRole("dialog", { name: "Detail der Policy" });
+    expect(within(detail).getByRole("heading", { name: "LAN ins Internet" })).toBeInTheDocument();
+    expect(within(detail).getByRole("button", { name: "Nächste ›" })).toBeDisabled();
+    fireEvent.click(within(detail).getByRole("button", { name: "‹ Vorherige" }));
+    expect(
+      await within(screen.getByRole("dialog", { name: "Detail der Policy" })).findByRole(
+        "heading",
+        { name: "Fernwartung Altsystem" },
+      ),
+    ).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Detail schließen" }));
+    expect(screen.queryByRole("dialog", { name: "Detail der Policy" })).toBeNull();
     expect(window.location.search).not.toContain("auswahl=");
-    expect(document.activeElement).toBe(title);
-    expect(table.closest(".fg-layout")).toHaveClass("fg-layout-ohne-detail");
 
-    fireEvent.click(title);
-    const again = await screen.findByRole("complementary", { name: "Detail der Policy" });
-    fireEvent.keyDown(within(again).getByRole("button", { name: "Detail schließen" }), {
-      key: "Escape",
-    });
-    expect(screen.queryByRole("complementary", { name: "Detail der Policy" })).toBeNull();
+    fireEvent.click(within(table).getByRole("button", { name: "LAN ins Internet" }));
+    await screen.findByRole("dialog", { name: "Detail der Policy" });
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(screen.queryByRole("dialog", { name: "Detail der Policy" })).toBeNull();
+
+    // Schnellfilter und Reihenfolge
+    fireEvent.click(screen.getAllByRole("button", { name: /^Mit Befunden/ })[0]!);
+    expect(within(table).queryByRole("row", { name: /LAN ins Internet/ })).toBeNull();
+    fireEvent.click(screen.getAllByRole("button", { name: "Reihenfolge" })[0]!);
+    expect(within(table).queryByRole("button", { name: /wan1 → lan/ })).toBeNull();
   });
 
   it("zeigt lange Listen gekürzt in der Tabelle und vollständig im Detail", async () => {
@@ -350,8 +369,8 @@ describe("FortiGate", () => {
       ).toHaveTextContent("Netz-14"),
     );
 
-    fireEvent.click(within(table).getAllByRole("button")[0]!);
-    const detail = await screen.findByRole("complementary", { name: "Detail der Policy" });
+    fireEvent.click(within(table).getByRole("button", { name: first.name }));
+    const detail = await screen.findByRole("dialog", { name: "Detail der Policy" });
     const all = within(detail).getByRole("list", { name: "Quelle" });
     expect(within(detail).getByText("15 Einträge")).toBeInTheDocument();
     expect(within(all).getAllByRole("listitem")).toHaveLength(12);
@@ -601,8 +620,8 @@ describe("FortiGate", () => {
     const table = await screen.findByRole("table", { name: "Policies" });
     const row = within(table).getByRole("row", { name: /Fernwartung Altsystem/ });
     expect(row).toHaveTextContent("1 Befund");
-    fireEvent.click(within(row).getByRole("button", { name: /fw-edge/ }));
-    const detail = await screen.findByRole("complementary", { name: "Detail der Policy" });
+    fireEvent.click(within(row).getByRole("button", { name: "Fernwartung Altsystem" }));
+    const detail = await screen.findByRole("dialog", { name: "Detail der Policy" });
     expect(within(detail).getByRole("link", { name: /Aus dem Internet/ })).toHaveAttribute(
       "href",
       "/monitoring/fortigate/befunde?geraet=fw-edge&auswahl=fw-edge%7Cwan_any_internal%7Cpolicy%3A7",

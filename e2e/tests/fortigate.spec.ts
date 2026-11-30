@@ -61,19 +61,23 @@ test("FortiGate: Übersicht, Policies mit IP-Suche und Adressen & Dienste", asyn
     page.getByRole("heading", { level: 1, name: "Policies" }),
   ).toBeVisible();
   await page.getByRole("searchbox", { name: "Suchen" }).fill("10.20.30.15");
-  await expect(page.getByText(/^4 von \d+ Policies/)).toBeVisible();
+  await expect(page.getByText(/^\d+ von \d+ Policies auf fw-/)).toBeVisible();
+  // Reiter je Gerät mit der Zahl der Treffer
+  await expect(
+    page.getByRole("tab", { name: /^fw-edge \(\d+\)$/ }),
+  ).toBeVisible();
   const table = page.getByRole("table", { name: "Policies" });
   const row = table.getByRole("row", { name: /LAN ins Internet/ });
   await expect(row).toContainText("10.20.30.15 in Quelle");
   // Ganze Zeile klickbar: Klick in eine Zelle außerhalb des Titels öffnet das Detail
   await row.locator("td").last().click();
-  const detail = page.getByRole("complementary", { name: "Detail der Policy" });
+  const detail = page.getByRole("dialog", { name: "Detail der Policy" });
   await expect(
     detail.getByRole("heading", { name: "LAN ins Internet" }),
   ).toBeVisible();
   await expect(detail).toContainText("SNAT");
   await expectNoA11yViolations(page);
-  // Detail schließen: Tabelle wieder in voller Breite
+  // Detail schließen
   await detail.getByRole("button", { name: "Detail schließen" }).click();
   await expect(detail).toHaveCount(0);
   await expect(page).not.toHaveURL(/auswahl=/);
@@ -96,7 +100,7 @@ test("FortiGate: Übersicht, Policies mit IP-Suche und Adressen & Dienste", asyn
   await expect(page).toHaveURL(/\/monitoring\/fortigate\/policies\?/);
   await expect(
     page
-      .getByRole("complementary", { name: "Detail der Policy" })
+      .getByRole("dialog", { name: "Detail der Policy" })
       .getByRole("heading", { name: "Buero zu Servern" }),
   ).toBeVisible();
 });
@@ -252,7 +256,7 @@ test("FortiGate: Befunde mit Ausnahme und Verweis auf die Policy", async ({
   await page.goto(
     "/monitoring/fortigate/policies?geraet=fw-core&q=%2344&auswahl=fw-core%3A44",
   );
-  const policyDetail = page.getByRole("complementary", {
+  const policyDetail = page.getByRole("dialog", {
     name: "Detail der Policy",
   });
   await policyDetail.getByRole("link", { name: "Verdeckte Policy" }).click();

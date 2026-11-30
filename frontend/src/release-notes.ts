@@ -24,6 +24,21 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.169.0",
+    date: "2026-11-30",
+    summary: "FortiGate: Policies übersichtlicher.",
+    sections: [
+      {
+        area: "IT-Monitoring",
+        entries: [
+          "FortiGate Policies: Oben wählst du das Gerät. Die Policies stehen nach Weg gruppiert (zum Beispiel lan → wan1) oder als durchgehende Reihenfolge, Position und ID haben eine eigene Spalte.",
+          "Mit „Zeigen“ findest du schnell Policies mit Befunden, ohne Treffer, deaktivierte oder solche mit „all“.",
+          "Die Angaben einer Policy öffnen sich als Blatt von rechts. Du blätterst mit „Vorherige“ und „Nächste“ und schließt mit Esc oder einem Klick daneben.",
+        ],
+      },
+    ],
+  },
+  {
     version: "0.168.0",
     date: "2026-11-30",
     summary:
