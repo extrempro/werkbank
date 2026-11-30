@@ -4,6 +4,12 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.173.0] – 2026-11-30
+
+### Geändert
+
+- IT-Budget: Die Erinnerung an den Kündigungstermin nennt den Ansprechpartner des Vertrags, sonst den Hauptkontakt des Partners, mit E-Mail oder Telefon (nur in der Glocke; Mail, Teams und Push weiter ohne Inhalt). Beim Vertrag steht bei anstehender Frist ein Hinweis, an wen man sich wendet.
+
 ## [0.172.0] – 2026-11-30
 
 ### Hinzugefügt

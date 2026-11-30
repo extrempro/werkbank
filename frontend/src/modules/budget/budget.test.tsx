@@ -41,6 +41,7 @@ async function pick(scope: ReturnType<typeof within>, label: RegExp, text: strin
   fireEvent.change(box, { target: { value: text } });
   fireEvent.click(await scope.findByRole("option", { name: new RegExp(text) }));
 }
+import { ContractContact } from "./PartnerContacts";
 import { PartnerDetailPage } from "./PartnerDetailPage";
 import { PartnersPage } from "./PartnersPage";
 import { PlanningPage } from "./PlanningPage";
@@ -1533,6 +1534,27 @@ describe("Ansprechpartner", () => {
     active: false,
     contract_ids: [],
   };
+
+  it("nennt beim Vertrag den eigenen Kontakt, sonst den Hauptkontakt, mit Hinweis zur Frist", async () => {
+    stubFetch({ "GET /api/budget/partners/2/contacts": [ina, { ...old, id: 9, active: true }] });
+    const { unmount } = render(
+      <ContractContact
+        partnerId={2}
+        partnerName="Beispiel Distribution AG"
+        contactId={9}
+        deadlineSoon
+      />,
+    );
+    expect(await screen.findByText("Für diesen Vertrag eingetragen.")).toBeVisible();
+    expect(screen.getByText(/wendest du dich an Max Muster/)).toBeVisible();
+    unmount();
+    render(
+      <ContractContact partnerId={2} partnerName="Beispiel Distribution AG" contactId={null} />,
+    );
+    expect(await screen.findByText("Hauptkontakt des Partners.")).toBeVisible();
+    expect(screen.getByText(/Ina Beispiel/)).toBeVisible();
+    expect(screen.queryByText(/Kündigungstermin steht an/)).toBeNull();
+  });
 
   it("zeigt Leser keine Ansprechpartner", async () => {
     const calls = stubFetch({
