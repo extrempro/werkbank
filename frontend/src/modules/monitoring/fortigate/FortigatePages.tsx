@@ -2,7 +2,10 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { LinkRow, rowLink } from "../../../components/rowLink";
 import { errorText, formatDateTime } from "../../../api";
 import { Feedback, type FeedbackMessage } from "../../../components/Feedback";
+import { Segmented } from "../../../components/Field";
 import { FilterBar } from "../../../components/FilterBar";
+import { tabIds, Tabs } from "../../../components/Tabs";
+import { useModal } from "../../../components/nav/useModal";
 import { InfoTip } from "../../../components/InfoTip";
 import { Link } from "../../../components/Link";
 import {
@@ -448,6 +451,36 @@ const STATES = [
   { value: "deaktiviert", label: "Nur deaktivierte" },
 ];
 
+type PolicyView = "paare" | "reihenfolge";
+type PolicyQuick = "" | "befunde" | "aus" | "kalt" | "offen";
+
+const POLICY_VIEWS: { value: PolicyView; label: string }[] = [
+  { value: "paare", label: "Nach Interface-Paar" },
+  { value: "reihenfolge", label: "Reihenfolge" },
+];
+
+const QUICK: {
+  value: Exclude<PolicyQuick, "">;
+  label: string;
+  test: (row: FgPolicy) => boolean;
+}[] = [
+  { value: "befunde", label: "Mit Befunden", test: (row) => row.findings.length > 0 },
+  { value: "aus", label: "Deaktiviert", test: (row) => !row.status },
+  { value: "kalt", label: "Ohne Treffer", test: (row) => row.status && (row.hits ?? 0) === 0 },
+  {
+    value: "offen",
+    label: "„all“ in Quelle, Ziel oder Dienst",
+    test: (row) => row.open.srcaddr || row.open.dstaddr || row.open.service,
+  },
+];
+
+/** So viele Zeilen je Ansicht auf einmal; der Rest über „Weitere anzeigen“. */
+const POLICY_ROWS = 200;
+
+function hitsTotal(rows: readonly FgPolicy[]): number {
+  return rows.reduce((sum, row) => sum + (row.hits ?? 0), 0);
+}
+
 export function FortigatePoliciesPage({ roles }: { roles: readonly string[] }) {
   const overview = useLoaded<FgOverview>(
     fetchFgOverview,
@@ -460,46 +493,91 @@ export function FortigatePoliciesPage({ roles }: { roles: readonly string[] }) {
   const [device, setDevice] = useState(
     () => new URLSearchParams(window.location.search).get("geraet") ?? "",
   );
-  const [pair, setPair] = useState("");
   const [action, setAction] = useState("");
   const [state, setState] = useState("");
+  const [quick, setQuick] = useState<PolicyQuick>("");
+  const [view, setView] = useState<PolicyView>("paare");
+  const [closed, setClosed] = useState<ReadonlySet<string>>(new Set());
+  const [limit, setLimit] = useState(POLICY_ROWS);
   const selected = useSearchParam("auswahl");
   const q = useDebounced(search.trim());
-  const filter: FgPolicyFilter = { q, device, pair, action, state };
+  // Alle Geräte laden: die Reiter zeigen, wie viele Treffer jedes Gerät hat
+  const filter: FgPolicyFilter = { q, device: "", pair: "", action, state };
   const { data, error } = useLoaded<FgPolicies>(
     () => fetchFgPolicies(filter),
     "Die Policies konnten nicht geladen werden.",
-    [q, device, pair, action, state],
+    [q, action, state],
   );
-  const detailRef = useRef<HTMLElement>(null);
-  const listRef = useRef<HTMLDivElement>(null);
+  const devices = data?.devices ?? [];
+  const shownDevice = devices.includes(device) ? device : (devices[0] ?? "");
+  const mine = useMemo(
+    () => (data?.rows ?? []).filter((row) => row.device === shownDevice),
+    [data, shownDevice],
+  );
+  const quickTest = QUICK.find((entry) => entry.value === quick)?.test;
+  const rows = quickTest ? mine.filter(quickTest) : mine;
+  const groups = useMemo(() => {
+    const byPair = new Map<string, FgPolicy[]>();
+    for (const row of rows) {
+      byPair.set(row.pair, [...(byPair.get(row.pair) ?? []), row]);
+    }
+    return [...byPair.entries()];
+  }, [rows]);
   const current = data?.rows.find((row) => selectionKey(row) === selected) ?? null;
-  const moreActive = [device, pair, action, state].filter(Boolean).length;
+  const moreActive = [action, state].filter(Boolean).length;
 
-  // Detail schließen: Tabelle wieder in voller Breite, Fokus zurück auf die Zeile
-  const close = () => {
-    const title = listRef.current?.querySelector<HTMLElement>("tr.is-selected .fg-pick");
-    replaceParams({ auswahl: "" });
-    title?.focus();
+  const pickDevice = (name: string) => {
+    setDevice(name);
+    setLimit(POLICY_ROWS);
+    replaceParams({ geraet: name, auswahl: "" });
+  };
+  const choose = (row: FgPolicy) => replaceParams({ auswahl: selectionKey(row) });
+  const close = () => replaceParams({ auswahl: "" });
+  const index = current ? rows.findIndex((row) => selectionKey(row) === selected) : -1;
+  const step = (by: number) => {
+    const next = rows[index + by];
+    if (next) {
+      choose(next);
+    }
+  };
+  const toggle = (pair: string) => {
+    const key = `${shownDevice}|${pair}`;
+    const next = new Set(closed);
+    if (next.has(key)) {
+      next.delete(key);
+    } else {
+      next.add(key);
+    }
+    setClosed(next);
   };
 
-  const choose = (row: FgPolicy) => {
-    replaceParams({ auswahl: selectionKey(row) });
-    window.setTimeout(() => {
-      if (detailRef.current && window.matchMedia?.("(max-width: 1023px)").matches) {
-        detailRef.current.scrollIntoView({ block: "start" });
-      }
-    }, 0);
-  };
+  const counts = (name: string) => (data?.rows ?? []).filter((row) => row.device === name).length;
+  // Höchstens `limit` Zeilen zeigen, über die offenen Gruppen hinweg
+  const parts = new Map<string, FgPolicy[]>();
+  let left = limit;
+  for (const [pair, list] of groups) {
+    if (closed.has(`${shownDevice}|${pair}`)) {
+      parts.set(pair, []);
+      continue;
+    }
+    const part = list.slice(0, Math.max(left, 0));
+    left -= part.length;
+    parts.set(pair, part);
+  }
+  const flat = rows.slice(0, limit);
 
   return (
     <div className="page page-wide fg-page">
       <FgHead
         title="Policies"
-        sub="Alle Geräte in FortiOS-Reihenfolge: Je Gerät greift die erste passende Policy."
+        sub="Je Gerät in FortiOS-Reihenfolge: Die erste passende Policy greift."
         actions={
           <>
-            <a className="button button-secondary" href={policiesCsvUrl(filter)} download>
+            <a
+              className="button button-secondary"
+              href={policiesCsvUrl({ ...filter, device: shownDevice })}
+              download
+            >
               CSV exportieren
             </a>
             {roles.includes(FG_EDITOR) && overview.data?.configured && <RefreshButton />}
@@ -507,50 +585,50 @@ export function FortigatePoliciesPage({ roles }: { roles: readonly string[] }) {
         }
       />
       <DataBar overview={overview.data} />
-      <FilterBar<string>
+      {devices.length > 0 && (
+        <Tabs
+          label="Gerät"
+          prefix="fg-policies"
+          tabs={devices.map((name) => ({ id: name, label: `${name} (${counts(name)})` }))}
+          value={shownDevice}
+          onChange={pickDevice}
+        />
+      )}
+      <FilterBar<PolicyQuick>
         search={{
           label: "Suchen",
           value: search,
-          placeholder: "Name, Adresse, IP, Port, Policy-ID",
+          placeholder: "Name, Adresse, IP wie 10.0.0.1, Port wie 443, #ID",
           onChange: setSearch,
         }}
+        status={{
+          label: "Zeigen",
+          value: quick,
+          onChange: setQuick,
+          options: [
+            { value: "", label: "Alle", count: mine.length },
+            ...QUICK.map((entry) => ({
+              value: entry.value,
+              label: entry.label,
+              count: mine.filter(entry.test).length,
+            })),
+          ],
+        }}
+        extra={<Segmented label="Ansicht" value={view} options={POLICY_VIEWS} onChange={setView} />}
         moreTitle="Weitere Filter"
         moreActive={moreActive}
         onReset={
-          search || moreActive
+          search || moreActive || quick
             ? () => {
                 setSearch("");
-                setDevice("");
-                setPair("");
                 setAction("");
                 setState("");
+                setQuick("");
               }
             : undefined
         }
         more={
           <>
-            <label className="filter-field">
-              Gerät
-              <select value={device} onChange={(event) => setDevice(event.target.value)}>
-                <option value="">Alle Geräte</option>
-                {(data?.devices ?? []).map((name) => (
-                  <option key={name} value={name}>
-                    {name}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="filter-field">
-              Interface-Paar
-              <select value={pair} onChange={(event) => setPair(event.target.value)}>
-                <option value="">Alle Paare</option>
-                {(data?.pairs ?? []).map((name) => (
-                  <option key={name} value={name}>
-                    {name}
-                  </option>
-                ))}
-              </select>
-            </label>
             <label className="filter-field">
               Aktion
               <select value={action} onChange={(event) => setAction(event.target.value)}>
@@ -581,138 +659,243 @@ export function FortigatePoliciesPage({ roles }: { roles: readonly string[] }) {
       )}
       {data && (
         <p className="small fg-count" role="status">
-          {data.rows.length} von {data.total} Policies
+          {rows.length} von {mine.length} Policies auf {shownDevice || "–"}
           {data.query && QUERY_HINT[data.query] ? ` · ${QUERY_HINT[data.query]}` : ""}
         </p>
       )}
       {!data && !error && <p role="status">Wird geladen …</p>}
-      <div className={current ? "fg-layout" : "fg-layout fg-layout-ohne-detail"}>
-        <div className="fg-list" ref={listRef}>
-          {data && data.rows.length === 0 && (
-            <p className="empty">Keine Policy passt zur Auswahl.</p>
-          )}
-          {data && data.rows.length > 0 && (
-            <div className="table-wrap card-wrap">
-              <table className="table-cards fg-table" aria-label="Policies">
-                <thead>
-                  <tr>
-                    <th scope="col">Gerät · ID</th>
-                    <th scope="col">Name und Interfaces</th>
-                    <th scope="col">Quelle</th>
-                    <th scope="col">Ziel</th>
-                    <th scope="col">Dienst</th>
-                    <th scope="col">Aktion · NAT</th>
-                    <th scope="col" className="number">
-                      Treffer
-                    </th>
-                    <th scope="col">Zuletzt genutzt</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {data.rows.map((row) => {
-                    const key = selectionKey(row);
-                    const isSelected = key === selected;
-                    return (
-                      <LinkRow
-                        key={key}
-                        onOpen={() => choose(row)}
-                        selected={isSelected}
-                        className={row.status ? "" : "fg-disabled"}
-                      >
-                        <th scope="row">
+      <div
+        role={devices.length > 0 ? "tabpanel" : undefined}
+        id={devices.length > 0 ? tabIds("fg-policies", shownDevice).panel : undefined}
+        aria-labelledby={devices.length > 0 ? tabIds("fg-policies", shownDevice).tab : undefined}
+      >
+        {data && rows.length === 0 && <p className="empty">Keine Policy passt zur Auswahl.</p>}
+        {data && rows.length > 0 && (
+          <div className="table-wrap card-wrap fg-policy-wrap">
+            <table className="table-cards fg-table fg-policy-table" aria-label="Policies">
+              <thead>
+                <tr>
+                  <th scope="col" className="number">
+                    Pos. <InfoTip term="fortigate.position" />
+                  </th>
+                  <th scope="col">Name</th>
+                  <th scope="col">Quelle</th>
+                  <th scope="col">Ziel</th>
+                  <th scope="col">Dienst</th>
+                  <th scope="col">Aktion · NAT</th>
+                  <th scope="col" className="number">
+                    Treffer
+                  </th>
+                  <th scope="col">Zuletzt</th>
+                </tr>
+              </thead>
+              {view === "paare" ? (
+                groups.map(([pair, list]) => {
+                  const open = !closed.has(`${shownDevice}|${pair}`);
+                  const part = parts.get(pair) ?? [];
+                  return (
+                    <tbody key={pair}>
+                      <tr className="card-group fg-pair-row">
+                        <th scope="rowgroup" colSpan={8}>
                           <button
                             type="button"
-                            className="button-link fg-pick"
-                            aria-pressed={isSelected}
-                            onClick={() => choose(row)}
+                            className="fg-pair-toggle"
+                            aria-expanded={open}
+                            onClick={() => toggle(pair)}
                           >
-                            {row.device}
-                            <span className="fg-sub">
-                              #{row.id} · Position {row.position}
+                            <span className="fg-pair-name">{pair}</span>
+                            <span className="small">
+                              {list.length === 1 ? "1 Policy" : `${list.length} Policies`} ·{" "}
+                              {hits(hitsTotal(list))} Treffer
                             </span>
                           </button>
                         </th>
-                        <td data-label="Name und Interfaces">
-                          <span className="fg-name">{row.name || "ohne Namen"}</span>
-                          {!row.status && <span className="pill pill-neutral">deaktiviert</span>}
-                          <span className="fg-sub">
-                            <Names names={row.srcintf} open={row.open.srcintf} /> →{" "}
-                            <Names names={row.dstintf} open={row.open.dstintf} />
-                          </span>
-                          {row.match && row.match !== "Text" && (
-                            <span className="fg-match">{row.match}</span>
-                          )}
-                          {row.findings.length > 0 && (
-                            <span className="fg-findings">
-                              <SeverityPill severity={worst(row.findings)} />{" "}
-                              {row.findings.length === 1
-                                ? "1 Befund"
-                                : `${row.findings.length} Befunde`}
-                            </span>
-                          )}
-                        </td>
-                        <td data-label="Quelle">
-                          <NameList
-                            label="Quelle"
-                            names={row.srcaddr}
-                            open={row.open.srcaddr}
-                            negate={row.srcaddr_negate}
-                            query={q}
-                            limit={TABLE_LIMIT}
-                          />
-                        </td>
-                        <td data-label="Ziel">
-                          <NameList
-                            label="Ziel"
-                            names={row.dstaddr}
-                            extra={row.internet_service}
-                            open={row.open.dstaddr}
-                            negate={row.dstaddr_negate}
-                            query={q}
-                            limit={TABLE_LIMIT}
-                          />
-                        </td>
-                        <td data-label="Dienst">
-                          <NameList
-                            label="Dienst"
-                            names={row.service}
-                            open={row.open.service}
-                            negate={row.service_negate}
-                            query={q}
-                            limit={TABLE_LIMIT}
-                          />
-                        </td>
-                        <td data-label="Aktion · NAT">
-                          <span className={actionClass(row.action)}>{row.action}</span>
-                          {row.nat && <span className="fg-sub">{row.nat}</span>}
-                        </td>
-                        <td data-label="Treffer" className="number">
-                          {hits(row.hits)}
-                        </td>
-                        <td data-label="Zuletzt genutzt">{lastUsed(row.last_used)}</td>
-                      </LinkRow>
-                    );
-                  })}
+                      </tr>
+                      {part.map((row) => (
+                        <PolicyRow
+                          key={selectionKey(row)}
+                          row={row}
+                          q={q}
+                          selected={selectionKey(row) === selected}
+                          showPair={false}
+                          onPick={() => choose(row)}
+                        />
+                      ))}
+                    </tbody>
+                  );
+                })
+              ) : (
+                <tbody>
+                  {flat.map((row) => (
+                    <PolicyRow
+                      key={selectionKey(row)}
+                      row={row}
+                      q={q}
+                      selected={selectionKey(row) === selected}
+                      showPair
+                      onPick={() => choose(row)}
+                    />
+                  ))}
                 </tbody>
-              </table>
-            </div>
-          )}
-        </div>
-        {current && (
-          <aside
-            ref={detailRef}
-            className="panel fg-detail"
-            aria-label="Detail der Policy"
-            onKeyDown={(event) => {
-              if (event.key === "Escape") {
-                event.stopPropagation();
-                close();
-              }
-            }}
-          >
-            <PolicyDetail row={current} onClose={close} />
-          </aside>
+              )}
+            </table>
+          </div>
         )}
+        {rows.length > limit && (
+          <p className="detail-body">
+            <button
+              type="button"
+              className="button button-secondary"
+              onClick={() => setLimit(limit + POLICY_ROWS)}
+            >
+              Weitere {Math.min(POLICY_ROWS, rows.length - limit)} anzeigen
+            </button>
+          </p>
+        )}
+      </div>
+      {current && (
+        <PolicyDrawer
+          row={current}
+          onClose={close}
+          onPrev={index > 0 ? () => step(-1) : undefined}
+          onNext={index >= 0 && index < rows.length - 1 ? () => step(1) : undefined}
+        />
+      )}
+    </div>
+  );
+}
+
+function PolicyRow({
+  row,
+  q,
+  selected,
+  showPair,
+  onPick,
+}: {
+  row: FgPolicy;
+  q: string;
+  selected: boolean;
+  showPair: boolean;
+  onPick: () => void;
+}) {
+  return (
+    <LinkRow onOpen={onPick} selected={selected} className={row.status ? "" : "fg-disabled"}>
+      <td data-label="Position" className="number fg-pos">
+        {row.position}
+        <span className="fg-sub">#{row.id}</span>
+      </td>
+      <th scope="row">
+        <button
+          type="button"
+          className="button-link fg-pick"
+          aria-pressed={selected}
+          onClick={onPick}
+        >
+          {row.name || "ohne Namen"}
+        </button>
+        {!row.status && <span className="pill pill-neutral">deaktiviert</span>}
+        {row.findings.length > 0 && (
+          <span className="fg-findings">
+            <SeverityPill severity={worst(row.findings)} />{" "}
+            {row.findings.length === 1 ? "1 Befund" : `${row.findings.length} Befunde`}
+          </span>
+        )}
+        {showPair && (
+          <span className="fg-sub">
+            <Names names={row.srcintf} open={row.open.srcintf} /> →{" "}
+            <Names names={row.dstintf} open={row.open.dstintf} />
+          </span>
+        )}
+        {row.match && row.match !== "Text" && <span className="fg-match">{row.match}</span>}
+      </th>
+      <td data-label="Quelle">
+        <NameList
+          label="Quelle"
+          names={row.srcaddr}
+          open={row.open.srcaddr}
+          negate={row.srcaddr_negate}
+          query={q}
+          limit={TABLE_LIMIT}
+        />
+      </td>
+      <td data-label="Ziel">
+        <NameList
+          label="Ziel"
+          names={row.dstaddr}
+          extra={row.internet_service}
+          open={row.open.dstaddr}
+          negate={row.dstaddr_negate}
+          query={q}
+          limit={TABLE_LIMIT}
+        />
+      </td>
+      <td data-label="Dienst">
+        <NameList
+          label="Dienst"
+          names={row.service}
+          open={row.open.service}
+          negate={row.service_negate}
+          query={q}
+          limit={TABLE_LIMIT}
+        />
+      </td>
+      <td data-label="Aktion · NAT">
+        <span className={actionClass(row.action)}>{row.action}</span>
+        {row.nat && <span className="fg-sub">{row.nat}</span>}
+      </td>
+      <td data-label="Treffer" className="number">
+        {hits(row.hits)}
+      </td>
+      <td data-label="Zuletzt">{lastUsed(row.last_used)}</td>
+    </LinkRow>
+  );
+}
+
+/** Detail als Blatt von rechts über der Liste (am Handy volle Breite), mit Blättern. */
+function PolicyDrawer({
+  row,
+  onClose,
+  onPrev,
+  onNext,
+}: {
+  row: FgPolicy;
+  onClose: () => void;
+  onPrev?: () => void;
+  onNext?: () => void;
+}) {
+  const box = useRef<HTMLDivElement>(null);
+  useModal(box, true, onClose);
+  return (
+    <div
+      className="fg-backdrop"
+      onMouseDown={(event) => event.target === event.currentTarget && onClose()}
+    >
+      <div
+        ref={box}
+        className="fg-drawer"
+        role="dialog"
+        aria-modal="true"
+        aria-label="Detail der Policy"
+      >
+        <PolicyDetail row={row} onClose={onClose} />
+        <div className="fg-drawer-steps">
+          <button
+            type="button"
+            className="button button-secondary"
+            disabled={!onPrev}
+            onClick={onPrev}
+          >
+            ‹ Vorherige
+          </button>
+          <button
+            type="button"
+            className="button button-secondary"
+            disabled={!onNext}
+            onClick={onNext}
+          >
+            Nächste ›
+          </button>
+        </div>
       </div>
     </div>
   );

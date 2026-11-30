@@ -4,6 +4,12 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.169.0] – 2026-11-30
+
+### Geändert
+
+- FortiGate Policies neu aufgebaut: Reiter je Gerät, Ansicht nach Interface-Paar (zuklappbare Gruppen mit Zahl und Treffern) oder als Reihenfolge, eigene Spalte für Position und ID, Schnellfilter (mit Befunden, deaktiviert, ohne Treffer, offene Angaben), Detail als Blatt von rechts mit Vorherige/Nächste, Esc und Klick daneben; Liste bis 200 Zeilen mit „Weitere anzeigen“. CSV gilt für das gewählte Gerät.
+
 ## [0.168.0] – 2026-11-30
 
 ### Geändert

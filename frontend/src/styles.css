@@ -10310,7 +10310,8 @@ td > .budget-row-actions {
 
 /* Seitenleiste und Dialog */
 
-.dev-backdrop {
+.dev-backdrop,
+.fg-backdrop {
   position: fixed;
   inset: 0;
   z-index: 60;
@@ -10326,7 +10327,8 @@ td > .budget-row-actions {
 }
 
 .dev-drawer,
-.dev-dialog {
+.dev-dialog,
+.fg-drawer {
   display: flex;
   flex-direction: column;
   background: var(--farbe-flaeche);
@@ -18518,6 +18520,107 @@ textarea.field-control {
 
 .fg-list {
   min-width: 0;
+}
+
+/* Policies: je Gerät, nach Interface-Paar, Detail als Blatt von rechts */
+.fg-policy-table .fg-pos {
+  width: 1%;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+  color: var(--farbe-text-mittel);
+}
+
+.fg-policy-table th[scope="row"] {
+  min-width: 12rem;
+}
+
+/* Breit genug, dass Namen nicht mitten im Wort umbrechen; sonst seitlich verschieben */
+.fg-policy-table thead th,
+.fg-policy-table td[data-label="Zuletzt"],
+.fg-policy-table td[data-label="Treffer"],
+.fg-policy-table .fg-names li {
+  white-space: nowrap;
+}
+
+@container (min-width: 761px) {
+  .fg-policy-table {
+    min-width: 920px;
+  }
+}
+
+.fg-policy-table th[scope="row"] .fg-pick {
+  font-weight: 600;
+  text-align: left;
+}
+
+.fg-pair-row > th {
+  padding: 0;
+  background: var(--farbe-neutral-flaeche);
+}
+
+.fg-pair-toggle {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+  width: 100%;
+  min-height: 44px;
+  padding: 6px 12px;
+  border: 0;
+  background: transparent;
+  color: var(--farbe-text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.fg-pair-toggle::before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border-right: 2px solid currentColor;
+  border-bottom: 2px solid currentColor;
+  transform: rotate(-45deg);
+  transition: transform 0.15s;
+}
+
+.fg-pair-toggle[aria-expanded="true"]::before {
+  transform: rotate(45deg);
+}
+
+.fg-pair-toggle:hover .fg-pair-name {
+  text-decoration: underline;
+}
+
+.fg-pair-name {
+  font-weight: 700;
+  font-family: var(--schrift-mono, ui-monospace, monospace);
+}
+
+.fg-pair-toggle .small {
+  color: var(--farbe-text-mittel);
+}
+
+.fg-drawer {
+  width: min(520px, 100%);
+  height: 100%;
+  overflow-y: auto;
+  border-left: 1px solid var(--farbe-rand-stark);
+}
+
+.fg-drawer .fg-detail-body {
+  flex: 1 0 auto;
+}
+
+.fg-drawer-steps {
+  position: sticky;
+  bottom: 0;
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 12px 18px;
+  border-top: 1px solid var(--farbe-trenner);
+  background: var(--farbe-flaeche);
 }
 
 /* Ohne gewählte Policy: kein Detail, Tabelle in voller Breite */
