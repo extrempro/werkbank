@@ -66,7 +66,7 @@ export const HELP = {
   },
   "lizenzen.dienste": {
     term: "Dienste eines Pakets",
-    text: "Welche Dienste der Lizenz in der Gruppe eingeschaltet sind. Die Werkbank liest das aus Entra und ändert dort nichts.",
+    text: "Oben steht, wie viele Dienste der Lizenz in der Gruppe an sind und welche aus; unter „Alle Dienste“ die ganze Liste nach Gruppen. Die Werkbank liest das aus Entra und ändert dort nichts.",
     topic: ["m365", "lizenzpakete"],
   },
   "lizenzen.geplant": {

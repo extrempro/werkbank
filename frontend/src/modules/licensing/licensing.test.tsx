@@ -28,8 +28,8 @@ const PACKAGES: Package[] = [
     sku_id: "sku-e3",
     sku_name: "Microsoft 365 E3",
     services: [
-      { name: "Exchange", on: true },
-      { name: "Intune", on: true },
+      { name: "Exchange", on: true, group: "Kommunikation und Zusammenarbeit" },
+      { name: "Intune", on: true, group: "Sicherheit und Verwaltung" },
     ],
     members: 4,
     planned: 2,
@@ -46,8 +46,8 @@ const PACKAGES: Package[] = [
     sku_id: "sku-e3",
     sku_name: "Microsoft 365 E3",
     services: [
-      { name: "Exchange", on: true },
-      { name: "Intune", on: false },
+      { name: "Exchange", on: true, group: "Kommunikation und Zusammenarbeit" },
+      { name: "Intune", on: false, group: "Sicherheit und Verwaltung" },
     ],
     members: null,
     planned: 0,
@@ -209,8 +209,14 @@ describe("Pakete", () => {
     await screen.findByRole("table", { name: "Lizenzpakete" });
     expect(screen.getByText("Die Gruppe weist keine Lizenz zu.")).toBeTruthy();
     const limited = screen.getByRole("rowheader", { name: /E3 limited/ }).closest("tr");
+    // Oben die Zahl und was aus ist, die ganze Liste nach Gruppen zum Aufklappen
+    const cell = within(limited as HTMLElement);
+    expect(cell.getByText("1 an · 1 aus")).toBeTruthy();
+    expect(cell.getByText("Intune", { selector: ".lz-service-off" })).toBeTruthy();
+    expect(cell.getByText("Alle 2 Dienste")).toBeTruthy();
+    const security = cell.getByRole("region", { name: "Sicherheit und Verwaltung" });
     expect(
-      within(limited as HTMLElement)
+      within(security)
         .getByText(/Intune/)
         .closest("li")?.className,
     ).toBe("lz-off");
@@ -583,8 +589,8 @@ describe("Lizenz im IT-Bestand", () => {
         planned_package: "E3 limited",
         planned_license: "Microsoft 365 E3",
         services: [
-          { name: "Exchange", on: true },
-          { name: "Intune", on: false },
+          { name: "Exchange", on: true, group: "Kommunikation und Zusammenarbeit" },
+          { name: "Intune", on: false, group: "Sicherheit und Verwaltung" },
         ],
         groups: ["E3 full"],
         enabled: true,

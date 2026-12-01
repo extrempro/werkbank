@@ -24,6 +24,23 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.180.0",
+    date: "2026-12-01",
+    summary: "Lizenzpakete übersichtlicher, Doku-Startseite heißt „Übersicht“.",
+    sections: [
+      {
+        area: "Microsoft 365",
+        entries: [
+          "Bei den Lizenzpaketen siehst du zuerst, wie viele Dienste an sind und welche aus. „Alle Dienste“ zeigt die ganze Liste nach Gruppen, technische Namen stehen eingeklappt am Ende. Mehr Dienste haben jetzt einen verständlichen Namen.",
+        ],
+      },
+      {
+        area: "Dokumentation",
+        entries: ["Die Startseite der Dokumentation heißt jetzt „Übersicht“."],
+      },
+    ],
+  },
+  {
     version: "0.179.1",
     date: "2026-12-01",
     summary: "FortiAnalyzer: Geduld mit langsamen Suchen.",

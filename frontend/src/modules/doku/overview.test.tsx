@@ -102,7 +102,7 @@ describe("Doku: Übersicht", () => {
   it("zeigt Für dich, Zuletzt geändert und Arbeitsbereiche", async () => {
     const calls = stub();
     render(<DokuStartPage />);
-    expect(await screen.findByRole("heading", { level: 1, name: /, Ina$/ })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { level: 1, name: "Übersicht" })).toBeInTheDocument();
     const forMe = screen.getByRole("region", { name: /Für dich/ });
     expect(
       within(forMe).getByRole("link", { name: "Max Muster hat dich erwähnt" }),

@@ -8,6 +8,8 @@ export const LICENSE_MANAGER = "Lizenzen.Verwaltung";
 export interface Service {
   name: string;
   on: boolean;
+  /** Gruppe für die Anzeige, z. B. „Sicherheit und Verwaltung“ */
+  group: string;
 }
 
 export interface Package {
