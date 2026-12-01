@@ -21,7 +21,14 @@ from werkbank.modules.licensing.entra import (
     get_directory,
     services_of,
 )
-from werkbank.modules.licensing.models import LicOrg, LicPackage, LicPosition, LicPositionEvent
+from werkbank.modules.licensing.models import (
+    LicDeviationSeen,
+    LicGroupMember,
+    LicOrg,
+    LicPackage,
+    LicPosition,
+    LicPositionEvent,
+)
 from werkbank.modules.tenant.models import TenantLicense
 
 BASE = "/api/licensing"
@@ -88,7 +95,15 @@ def overrides(client: TestClient) -> dict[Any, Any]:
 @pytest.fixture
 def db(db_session: Session) -> Iterator[Session]:
     def clean() -> None:
-        for model in (LicPositionEvent, LicPosition, LicPackage, LicOrg, TenantLicense):
+        for model in (
+            LicDeviationSeen,
+            LicGroupMember,
+            LicPositionEvent,
+            LicPosition,
+            LicPackage,
+            LicOrg,
+            TenantLicense,
+        ):
             db_session.execute(delete(model))
         db_session.commit()
 
@@ -322,3 +337,124 @@ def test_people_search(manager: tuple[TestClient, FakeDirectory]) -> None:
 
     overrides(client)[get_people_finder] = lambda: broken
     assert client.get(f"{BASE}/people", params={"q": "ina"}).status_code == 503
+
+
+OTHER = "55555555-0000-0000-0000-000000000001"
+MAX = "55555555-0000-0000-0000-000000000002"
+
+
+@pytest.mark.db
+def test_deviations_notifications_and_tasks(
+    manager: tuple[TestClient, FakeDirectory], db: Session
+) -> None:
+    from datetime import UTC, datetime
+
+    from werkbank.config import Settings
+    from werkbank.modules.licensing.notifications import licensing_notifications
+
+    client, directory = manager
+    directory.member_lists = {
+        GROUP_FULL: [
+            Member(PERSON, "Ina Beispiel", "ina@example.com", "Ina", "Beispiel", True),
+            Member(OTHER, "Otto Muster", "otto@example.com", "Otto", "Muster", False),
+        ],
+        GROUP_LIMITED: [Member(PERSON, "Ina Beispiel", "ina@example.com", "Ina", "Beispiel", True)],
+    }
+    full = post(client, "/packages", {"name": "E3 full", "group_oid": GROUP_FULL})
+    post(client, "/packages", {"name": "E3 limited", "group_oid": GROUP_LIMITED})
+    f3 = post(client, "/packages", {"name": "F3 full", "group_oid": GROUP_F3})
+    assert full["members"] == 2
+    assert (
+        db.scalar(select(LicGroupMember.name).where(LicGroupMember.oid == OTHER)) == "Otto Muster"
+    )
+    lic = db.scalar(select(TenantLicense).where(TenantLicense.sku_id == SKU_E3))
+    assert lic is not None
+    lic.total = 1
+    db.commit()
+    org = post(client, "/orgs", {"name": "Organisation A"})[0]
+    ina = {"oid": PERSON, "name": "Ina Beispiel", "upn": "ina@example.com"}
+    base = {"org_id": org["id"]}
+    a = post(client, "/positions", {**base, "title": "A", "person": ina, "package_id": f3["id"]})
+    b = post(
+        client,
+        "/positions",
+        {
+            **base,
+            "title": "B",
+            "person": {"oid": MAX, "name": "Max Muster"},
+            "package_id": full["id"],
+        },
+    )
+    post(client, "/positions", {**base, "title": "C", "package_id": full["id"]})
+    post(client, "/positions", {**base, "title": "D", "person": ina})
+
+    # Erster Abgleich: Ausgangsstand, nichts ist „neu“, die Glocke bleibt still
+    assert client.post(f"{BASE}/packages/refresh", headers=HEADERS).status_code == 200
+    listing = client.get(f"{BASE}/deviations").json()
+    kinds = sorted(entry["kind"] for entry in listing["entries"])
+    assert kinds == sorted(
+        [
+            "anderes_paket",
+            "nicht_in_gruppe",
+            "frei_mit_lizenz",
+            "ohne_plan",
+            "doppelte_stelle",
+            "ohne_stelle",
+            "deaktiviert",
+            "mehrere_pakete",
+            "ueberplant",
+        ]
+    )
+    assert not any(entry["new"] for entry in listing["entries"])
+    settings = Settings(environment="test")
+    now = datetime(2026, 12, 1, tzinfo=UTC)
+    assert list(licensing_notifications(db, settings, now)) == []
+
+    # Stellen tragen ihre Abweichungen, das Detail nennt sie
+    rows = {row["title"]: row for row in client.get(f"{BASE}/positions").json()}
+    assert set(rows["A"]["deviations"]) == {"anderes_paket", "mehrere_pakete", "doppelte_stelle"}
+    assert rows["B"]["deviations"] == ["nicht_in_gruppe"]
+    detail = client.get(f"{BASE}/positions/{b['id']}").json()
+    assert detail["deviation_details"] == [
+        "Geplant, aber nicht in der Gruppe: Stelle B plant „E3 full“"
+    ]
+
+    # Neue Abweichung nach dem Ausgangsstand: wird gemeldet
+    client.put(
+        f"{BASE}/positions/{a['id']}",
+        json={**base, "title": "A", "person": ina, "package_id": None},
+        headers=HEADERS,
+    )
+    client.post(f"{BASE}/packages/refresh", headers=HEADERS)
+    fresh = [entry for entry in client.get(f"{BASE}/deviations").json()["entries"] if entry["new"]]
+    assert [entry["kind"] for entry in fresh] == ["ohne_plan"]
+    events = list(licensing_notifications(db, settings, now))
+    assert [event.kind for event in events] == ["lizenzen.abweichung"]
+    assert "In einer Paketgruppe, Stelle plant keine Lizenz" in events[0].title
+
+    overview = client.get(f"{BASE}/overview").json()
+    assert overview["warnings"] >= 6 and overview["hints"] == 2
+    assert {row["name"]: row["members"] for row in overview["packages"]}["E3 full"] == 2
+
+    tasks = client.get("/api/tasks").json()["tasks"]
+    task = next(entry for entry in tasks if entry["module"] == "Lizenzverwaltung")
+    assert task["count"] == overview["warnings"]
+
+    # Gruppe in Entra gelöscht: Mitglieder fallen weg
+    del directory.groups[GROUP_LIMITED]
+    client.post(f"{BASE}/packages/refresh", headers=HEADERS)
+    assert not any(
+        entry["kind"] == "mehrere_pakete"
+        for entry in client.get(f"{BASE}/deviations").json()["entries"]
+    )
+
+
+@pytest.mark.db
+def test_sync_job_without_entra_does_nothing(db: Session) -> None:
+    from werkbank.config import Settings
+    from werkbank.modules.licensing.sync import sync_job
+
+    db.add(LicPackage(name="P", group_oid=GROUP_FULL))
+    db.commit()
+    sync_job(db, Settings(environment="test"), {})
+    assert db.scalar(select(LicPackage.fetched_at)) is None
