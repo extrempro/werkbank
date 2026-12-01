@@ -24,6 +24,21 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.182.0",
+    date: "2026-12-01",
+    summary: "Nachrichtencenter: Die KI schlägt Texte für die Bewertung vor.",
+    sections: [
+      {
+        area: "M365-Nachrichtencenter",
+        entries: [
+          "Neu: Im Reiter „Unsere Bewertung“ schlägt die KI Kurzfassung, Änderung für Mitarbeitende und Schulung vor. Du übernimmst einzelne Texte oder alle leeren Felder, prüfst sie und speicherst. Von selbst landet nichts in der Bewertung.",
+          "Zur Mitbestimmung gibt die KI nur einen Hinweis mit Begründung. Ob eine Neuerung mitbestimmungsrelevant ist, entscheidest weiter du.",
+          "Mit „Vorschlag neu anfordern“ fragst du die KI erneut, mit „Verwerfen“ entfernst du den Vorschlag.",
+        ],
+      },
+    ],
+  },
+  {
     version: "0.181.0",
     date: "2026-12-01",
     summary: "Lizenzen: neue Leserolle, gekaufte Lizenzen in der Lizenzverwaltung.",
