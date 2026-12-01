@@ -1,4 +1,5 @@
 import { rowLink } from "../../components/rowLink";
+import { ColumnResetButton, useColumnResize } from "../../components/ColumnResize";
 import {
   useEffect,
   useRef,
@@ -981,6 +982,8 @@ export function InvoicesPage({
   /** Gesetzt (eigene Adresse /budget/rechnungen/{id}): diese Rechnung steht in der Ansicht. */
   selectedId?: number;
 }) {
+  const columnsRef = useRef<HTMLTableElement>(null);
+  const columns = useColumnResize(columnsRef, "budget-rechnungen");
   const canEdit = BUDGET_EDITOR_ROLES.some((role) => roles.includes(role));
   const canBook = roles.includes(BUDGET_MANAGER_ROLE);
   // Geschäftsjahr aus der Adresse (?jahr=), etwa aus einem weitergegebenen Link
@@ -1317,12 +1320,13 @@ export function InvoicesPage({
           style={{ "--case-split": split } as CSSProperties}
         >
           <div className="panel case-list">
+            <ColumnResetButton state={columns} />
             <div className="case-scroll">
               {entries.length > 0 && shown.length === 0 && (
                 <p className="empty">Keine Rechnung passt zu Suche und Filter.</p>
               )}
               {shown.length > 0 && (
-                <table className="case-table budget-invoices-table">
+                <table ref={columnsRef} className="case-table budget-invoices-table">
                   <caption className="visually-hidden">
                     Rechnungen im {data.yearLabel} {data.list.year_name}, die neueste zuerst
                   </caption>
