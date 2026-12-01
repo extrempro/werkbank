@@ -485,7 +485,7 @@ describe("Import", () => {
     ],
   };
   const checked: ImportCheck = {
-    packages: { E3: null },
+    packages: { "Organisation A": { E3: null } },
     counts: { eindeutig: 1, mehrdeutig: 1 },
     people_error: "",
     rows: [
@@ -566,11 +566,17 @@ describe("Import", () => {
     const kim = screen.getByLabelText("Person für Leitung (Zeile 2)") as HTMLSelectElement;
     expect(kim.value).toBe("text");
     fireEvent.change(kim, { target: { value: "o-kim2" } });
-    fireEvent.change(screen.getByLabelText("„E3“"), { target: { value: "2" } });
+    // Lizenzwerte je Organisation zuordnen
+    expect(screen.getByRole("group", { name: "Organisation A (neu)" })).toBeTruthy();
+    fireEvent.change(screen.getByLabelText("Paket für „E3“ in Organisation A (neu)"), {
+      target: { value: "2" },
+    });
     await waitFor(() =>
       expect(calls.filter((call) => call.url.endsWith("/import/check"))).toHaveLength(2),
     );
-    expect(calls.at(-1)?.body).toMatchObject({ packages: { E3: 2 } });
+    expect(calls.at(-1)?.body).toMatchObject({
+      packages: { "Organisation A": { E3: 2 } },
+    });
     await screen.findByRole("table", { name: "Zeilen des Imports" });
     fireEvent.change(screen.getByLabelText("Person für Leitung (Zeile 2)"), {
       target: { value: "o-kim2" },

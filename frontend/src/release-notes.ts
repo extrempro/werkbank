@@ -24,6 +24,20 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.190.0",
+    date: "2026-12-01",
+    summary: "Import: Lizenzwerte je Organisation einem Paket zuordnen.",
+    sections: [
+      {
+        area: "Lizenzverwaltung",
+        entries: [
+          "Beim Import ordnest du die Werte der Lizenzspalte (zum Beispiel E3 oder F3) jetzt für jede Organisation einzeln einem Paket zu. So kann „E3“ in einer Organisation „E3 full“ sein und in der anderen „E3 limited“.",
+          "Unter „Pakete“ sind die Spalten wieder lesbar: Knöpfe wie „Bearbeiten“ brechen nicht mehr mitten im Wort um.",
+        ],
+      },
+    ],
+  },
+  {
     version: "0.189.0",
     date: "2026-12-01",
     summary: "Budgetposten: mehrere auf einmal bearbeiten, abschließen, löschen und exportieren.",

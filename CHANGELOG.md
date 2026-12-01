@@ -4,6 +4,16 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.190.0] – 2026-12-01
+
+### Geändert
+
+- M365 › Lizenzverwaltung › Import: Lizenzwerte werden je Organisation (Blatt) einem Paket zugeordnet, nicht mehr einmal für alle. „E3“ kann so in einer Organisation „E3 full“ und in einer anderen „E3 limited“ sein. `POST /api/licensing/import/check` nimmt und liefert `packages` als `{Blatt: {Wert: Paket}}`.
+
+### Behoben
+
+- Breite Tabellen: Knöpfe und Kennzeichen in Tabellen brechen nicht mehr mitten im Wort um, und die Zeilenüberschrift behält mindestens 12rem. Vorher quetschte eine Spalte mit viel Text (z. B. Dienste unter „Pakete“) die übrigen Spalten auf wenige Zeichen.
+
 ## [0.189.0] – 2026-12-01
 
 ### Hinzugefügt

@@ -281,6 +281,12 @@ test("Excel-Import liest Blätter, prüft und übernimmt", async ({
   await checkButton.click();
   const table = page.getByRole("table", { name: "Zeilen des Imports" });
   await expect(table).toBeVisible();
+  // Lizenzwerte je Organisation den Paketen zuordnen
+  await expect(
+    page
+      .getByRole("group", { name: "Organisation Import (neu)" })
+      .getByLabel("Paket für „E3“ in Organisation Import (neu)"),
+  ).toBeVisible();
   // Ohne Entra bleiben Namen Text; die doppelte Zeile wird weggelassen
   await expect(
     page.getByText(/4 Zeilen · 3 anlegen · 0 aktualisieren · 1 weglassen/),

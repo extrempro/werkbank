@@ -229,12 +229,11 @@ def test_import_read_check_apply(manager: tuple[TestClient, FakeDirectory], db: 
     checked = client.post(
         f"{BASE}/import/check", json={"sheets": sheets_in()}, headers=HEADERS
     ).json()
-    # E3 full eindeutig, E3 limited eindeutig, F3 gibt es nicht, „E3“ passt auf zwei Pakete
+    # Je Organisation: E3 full eindeutig, E3 limited eindeutig, F3 gibt es nicht,
+    # „E3“ passt auf zwei Pakete
     assert checked["packages"] == {
-        "E3 full": full["id"],
-        "E3 limited": limited["id"],
-        "F3": None,
-        "E3": None,
+        "Organisation A": {"E3 full": full["id"], "E3 limited": limited["id"], "F3": None},
+        "Organisation B": {"E3": None},
     }
     rows = {row["id"]: row for row in checked["rows"]}
     # Die Summenzeile fällt weg
@@ -256,19 +255,48 @@ def test_import_read_check_apply(manager: tuple[TestClient, FakeDirectory], db: 
     # Lizenzwerte von Hand zuordnen
     checked = client.post(
         f"{BASE}/import/check",
-        json={"sheets": sheets_in(), "packages": {"E3": limited["id"], "F3": None}},
+        json={
+            "sheets": sheets_in(),
+            "packages": {"Organisation A": {"F3": None}, "Organisation B": {"E3": limited["id"]}},
+        },
         headers=HEADERS,
     ).json()
-    assert checked["packages"]["E3"] == limited["id"]
+    assert checked["packages"]["Organisation B"]["E3"] == limited["id"]
     rows = {row["id"]: row for row in checked["rows"]}
     assert rows["Organisation B:1"]["package_id"] == limited["id"]
+
+    # Derselbe Wert gilt nur in seiner Organisation: „E3 full“ in A umgestellt, B bleibt
+    other = client.post(
+        f"{BASE}/import/check",
+        json={
+            "sheets": sheets_in(),
+            "packages": {
+                "Organisation A": {"E3 full": limited["id"]},
+                "Organisation B": {"E3 full": None},
+            },
+        },
+        headers=HEADERS,
+    ).json()
+    other_rows = {row["id"]: row for row in other["rows"]}
+    assert other_rows["Organisation A:1"]["package_id"] == limited["id"]
+    assert other_rows["Organisation B:1"]["package_id"] is None
+    assert "E3 full" not in other["packages"]["Organisation B"]
+    bad_package = client.post(
+        f"{BASE}/import/check",
+        json={"sheets": sheets_in(), "packages": {"Organisation A": {"F3": 999999}}},
+        headers=HEADERS,
+    )
+    assert bad_package.status_code == 422
 
     # Paket für Zeilen ohne Lizenz je Organisation: gilt nur für Zeilen ohne Lizenzwert
     with_default = sheets_in()
     with_default[0]["default_package_id"] = full["id"]
     defaulted = client.post(
         f"{BASE}/import/check",
-        json={"sheets": with_default, "packages": {"E3": limited["id"], "F3": None}},
+        json={
+            "sheets": with_default,
+            "packages": {"Organisation A": {"F3": None}, "Organisation B": {"E3": limited["id"]}},
+        },
         headers=HEADERS,
     ).json()
     by_id = {row["id"]: row for row in defaulted["rows"]}
@@ -332,7 +360,11 @@ def test_import_read_check_apply(manager: tuple[TestClient, FakeDirectory], db: 
     # Assistenz in neuer Abteilung: über die Person (Max) gefunden, als Änderung
     update = client.post(
         f"{BASE}/import/check",
-        json={"sheets": sheets_in(), "mode": "aktualisieren", "packages": {"E3": limited["id"]}},
+        json={
+            "sheets": sheets_in(),
+            "mode": "aktualisieren",
+            "packages": {"Organisation B": {"E3": limited["id"]}},
+        },
         headers=HEADERS,
     ).json()
     assistenz = next(row for row in update["rows"] if row["id"] == "Organisation A:2")
