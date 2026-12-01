@@ -20599,3 +20599,8 @@ body.is-resizing * {
   border-radius: 8px;
   font: inherit;
 }
+
+.col-pick {
+  width: 1%;
+  white-space: nowrap;
+}

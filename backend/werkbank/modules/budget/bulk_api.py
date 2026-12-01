@@ -1,0 +1,341 @@
+"""Mehrfachbearbeitung und Excel-Export der Budgetposten (design.md „Mehrfachbearbeitung und
+Export“).
+
+Vorschau und Ausführen nehmen dieselbe Anfrage. Was nicht geht (z. B. Löschen mit Rechnung,
+gleiche Bezeichnung im Ziel-Konto), wird mit Grund übersprungen, statt alles abzubrechen.
+"""
+
+from typing import Literal
+
+from fastapi import APIRouter, HTTPException, Request, Response, status
+from pydantic import BaseModel, Field
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session
+
+from werkbank.core.audit import write_audit
+from werkbank.core.bulk import MAX_IDS, BulkPreview, BulkResult, Plan
+from werkbank.core.deps import DbDep
+from werkbank.core.sessions import CurrentUser
+from werkbank.core.xlsx import XLSX_TYPE, Cell, Money, Sheet, workbook
+from werkbank.modules.budget.api import (
+    MODULE,
+    Editor,
+    Reader,
+    _accounts,
+    _item_contracts,
+    _known_tags,
+    _project_names,
+    _year_lines,
+    client_ip,
+    item_invoices,
+    item_out,
+)
+from werkbank.modules.budget.models import (
+    BudgetAccount,
+    BudgetContractItem,
+    BudgetInvoiceLine,
+    BudgetItem,
+    BudgetItemClosure,
+    BudgetPartner,
+)
+from werkbank.modules.budget.plan import ITEM_CLOSED, item_status
+from werkbank.modules.budget.settings import YEAR_MAX, YEAR_MIN, fiscal_year_name, load_settings
+from werkbank.modules.projects.models import Project
+
+router = APIRouter(prefix="/api/budget")
+
+ItemField = Literal["account_id", "partner_id", "project_id", "active", "tag_add", "tag_remove"]
+FIELD_LABELS = {
+    "account_id": "Konto",
+    "partner_id": "Partner",
+    "project_id": "IT-Projekt",
+    "active": "Aktiv",
+    "tag_add": "Tag hinzugefügt",
+    "tag_remove": "Tag entfernt",
+}
+
+
+class ItemBulk(BaseModel):
+    ids: list[int] = Field(min_length=1, max_length=MAX_IDS)
+    action: Literal["setzen", "abschliessen", "loeschen"]
+    field: ItemField | None = None
+    # ID als Text, „ja“/„nein“ bei Aktiv, Name bei Tags; leer = kein Projekt
+    value: str = Field(default="", max_length=120)
+    # Geschäftsjahr fürs Abschließen
+    year: int | None = Field(default=None, ge=YEAR_MIN, le=YEAR_MAX)
+
+
+class ItemExportIn(BaseModel):
+    ids: list[int] | None = Field(default=None, max_length=MAX_IDS)
+    year: int | None = Field(default=None, ge=YEAR_MIN, le=YEAR_MAX)
+
+
+def _rows(db: Session, ids: list[int]) -> list[BudgetItem]:
+    rows = list(
+        db.scalars(select(BudgetItem).where(BudgetItem.id.in_(set(ids))).order_by(BudgetItem.id))
+    )
+    if len(rows) != len(set(ids)):
+        raise HTTPException(status_code=422, detail="Nicht alle Budgetposten gibt es noch.")
+    return rows
+
+
+def _number(db: Session, value: str, model: type, missing: str) -> int:
+    try:
+        target = int(value)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=missing) from exc
+    if db.get(model, target) is None:
+        raise HTTPException(status_code=422, detail=missing)
+    return target
+
+
+def _title(row: BudgetItem) -> str:
+    return row.name
+
+
+def _plan(db: Session, body: ItemBulk, rows: list[BudgetItem]) -> tuple[Plan, object]:
+    """Folgen je Posten; zweiter Wert: der neue Wert (oder das Jahr)."""
+    plan = Plan(delete=body.action == "loeschen")
+    if body.action == "loeschen":
+        for row in rows:
+            contracts = db.scalar(select(func.count()).where(BudgetContractItem.item_id == row.id))
+            invoices = db.scalar(select(func.count()).where(BudgetInvoiceLine.item_id == row.id))
+            if invoices:
+                plan.add_blocked(row.id, "Rechnung liegt auf dem Posten (stattdessen stilllegen)")
+            elif contracts:
+                plan.add_blocked(row.id, "Vertrag liegt auf dem Posten")
+            else:
+                plan.add_change(row.id, _title(row), row.name, "gelöscht")
+        return plan, None
+    if body.action == "abschliessen":
+        if body.year is None:
+            raise HTTPException(status_code=422, detail="Für welches Geschäftsjahr?")
+        start_month = load_settings(db).start_month
+        lines = _year_lines(db, [body.year], start_month)
+        name = fiscal_year_name(body.year, start_month)
+        for row in rows:
+            state = item_status(row, body.year, lines.get((row.id, body.year)))
+            if state is None:
+                plan.add_blocked(row.id, f"läuft {name} nicht")
+            elif state == ITEM_CLOSED:
+                plan.same.append(row.id)
+            else:
+                plan.add_change(row.id, _title(row), state, f"abgeschlossen {name}")
+        return plan, body.year
+    if body.field is None:
+        raise HTTPException(status_code=422, detail="Welches Feld soll sich ändern?")
+    if body.field == "account_id":
+        target = _number(db, body.value, BudgetAccount, "Das Konto gibt es nicht.")
+        account = db.get(BudgetAccount, target)
+        label = f"{account.number} {account.name}" if account else ""
+        taken = {
+            name.lower()
+            for name in db.scalars(select(BudgetItem.name).where(BudgetItem.account_id == target))
+        }
+        for row in rows:
+            if row.account_id == target:
+                plan.same.append(row.id)
+            elif row.name.lower() in taken:
+                plan.add_blocked(row.id, "gleiche Bezeichnung gibt es im Ziel-Konto schon")
+            else:
+                taken.add(row.name.lower())
+                old = db.get(BudgetAccount, row.account_id)
+                plan.add_change(row.id, _title(row), old.number if old else "", label)
+        return plan, target
+    if body.field == "partner_id":
+        target = _number(db, body.value, BudgetPartner, "Den Partner gibt es nicht.")
+        partner = db.get(BudgetPartner, target)
+        for row in rows:
+            if row.partner_id == target:
+                plan.same.append(row.id)
+            else:
+                before = row.partner.name if row.partner is not None else "ohne"
+                plan.add_change(row.id, _title(row), before, partner.name if partner else "")
+        return plan, target
+    if body.field == "project_id":
+        project: Project | None = None
+        if body.value.strip():
+            project = db.get(
+                Project, _number(db, body.value, Project, "Das Projekt gibt es nicht.")
+            )
+        names = _project_names(db)
+        for row in rows:
+            target_id = project.id if project else None
+            if row.project_id == target_id:
+                plan.same.append(row.id)
+            elif project is not None and project.status == "abgeschlossen":
+                plan.add_blocked(row.id, "Projekt ist abgeschlossen")
+            else:
+                before = names.get(row.project_id, "ohne") if row.project_id else "ohne"
+                plan.add_change(row.id, _title(row), before, project.name if project else "ohne")
+        return plan, project.id if project else None
+    if body.field == "active":
+        if body.value not in ("ja", "nein"):
+            raise HTTPException(status_code=422, detail="Aktiv: „ja“ oder „nein“.")
+        active = body.value == "ja"
+        for row in rows:
+            if row.active == active:
+                plan.same.append(row.id)
+            else:
+                plan.add_change(
+                    row.id,
+                    _title(row),
+                    "aktiv" if row.active else "stillgelegt",
+                    "aktiv" if active else "stillgelegt",
+                )
+        return plan, active
+    known = {tag.casefold(): tag for tag in _known_tags(db)}
+    tag = known.get(body.value.strip().casefold())
+    if tag is None:
+        raise HTTPException(status_code=422, detail="Diesen Tag gibt es nicht.")
+    for row in rows:
+        has = tag in row.tags
+        if (body.field == "tag_add") == has:
+            plan.same.append(row.id)
+        else:
+            before = ", ".join(row.tags) or "keine"
+            after = (
+                [*row.tags, tag]
+                if body.field == "tag_add"
+                else [entry for entry in row.tags if entry != tag]
+            )
+            plan.add_change(row.id, _title(row), before, ", ".join(after) or "keine")
+    return plan, tag
+
+
+@router.post("/items/bulk/preview")
+def bulk_preview(body: ItemBulk, user: Editor, db: DbDep) -> BulkPreview:
+    """Was die Mehrfachaktion bewirken würde, ohne etwas zu ändern."""
+    rows = _rows(db, body.ids)
+    plan, _ = _plan(db, body, rows)
+    return plan.preview(len(rows))
+
+
+@router.post("/items/bulk/apply")
+def bulk_apply(request: Request, body: ItemBulk, user: Editor, db: DbDep) -> BulkResult:
+    """Führt die Mehrfachaktion aus; was nicht geht oder schon so ist, bleibt unverändert."""
+    rows = _rows(db, body.ids)
+    plan, value = _plan(db, body, rows)
+    chosen = {row.id: row for row in rows if row.id in set(plan.change)}
+    for row in chosen.values():
+        if body.action == "loeschen":
+            db.delete(row)
+        elif body.action == "abschliessen":
+            db.add(BudgetItemClosure(item_id=row.id, year=body.year or 0, closed_by=user.user_id))
+        elif body.field == "tag_add":
+            row.tags = [*row.tags, str(value)]
+        elif body.field == "tag_remove":
+            row.tags = [tag for tag in row.tags if tag != value]
+        elif body.field == "partner_id":
+            row.partner_id = value  # type: ignore[assignment]
+            row.partner = db.get(BudgetPartner, value)
+        else:
+            setattr(row, str(body.field), value)
+    result = plan.result()
+    _audit(db, request, user, body, result)
+    db.commit()
+    return result
+
+
+def _audit(
+    db: Session, request: Request, user: CurrentUser, body: ItemBulk, result: BulkResult
+) -> None:
+    action = {
+        "loeschen": "budget.posten_mehrfach_geloescht",
+        "abschliessen": "budget.posten_mehrfach_abgeschlossen",
+    }.get(body.action, "budget.posten_mehrfach_geaendert")
+    write_audit(
+        db,
+        module=MODULE,
+        action=action,
+        user_id=user.user_id,
+        object_type="posten",
+        object_id="mehrere",
+        ip=client_ip(request),
+        details={
+            "feld": FIELD_LABELS.get(body.field or "", body.action),
+            "jahr": body.year,
+            "posten": result.affected,
+            "gleich": result.unchanged,
+            "uebersprungen": result.skipped,
+        },
+    )
+
+
+@router.post("/items/export")
+def export_items(body: ItemExportIn, user: Reader, db: DbDep) -> Response:
+    """Budgetposten als Excel-Datei: alle oder die gewählten, mit Status im Geschäftsjahr."""
+    start_month = load_settings(db).start_month
+    accounts = {row.id: row for row in _accounts(db)}
+    query = select(BudgetItem).order_by(BudgetItem.number_year, BudgetItem.number_seq)
+    if body.ids is not None:
+        query = query.where(BudgetItem.id.in_(set(body.ids)))
+    rows = list(db.scalars(query))
+    contracts = _item_contracts(db)
+    projects = _project_names(db)
+    invoices = item_invoices(db)
+    lines = _year_lines(db, [body.year], start_month) if body.year is not None else {}
+    status_names = {
+        "offen": "offen",
+        "rechnung": "Rechnung liegt vor",
+        "abgeschlossen": "abgeschlossen",
+    }
+    table: list[list[Cell]] = [
+        [
+            "Nummer",
+            "Konto",
+            "Bezeichnung",
+            "Partner",
+            "Erwartet brutto",
+            "Erwartet netto",
+            "Laufzeit ab",
+            "Laufzeit bis",
+            "Status",
+            "Tags",
+            "IT-Projekt",
+            "Vertrag",
+            "Aktiv",
+            "Notiz",
+        ]
+    ]
+    for row in rows:
+        state = (
+            item_status(row, body.year, lines.get((row.id, body.year)))
+            if body.year is not None
+            else None
+        )
+        out = item_out(row, accounts, start_month, state, contracts.get(row.id), projects, invoices)
+        table.append(
+            [
+                out.number,
+                f"{out.account_number} {out.account_name}".strip(),
+                out.name,
+                out.partner_name,
+                Money(out.amount_cents),
+                Money(out.net_cents),
+                out.start_year_name,
+                out.end_year_name or "bis auf Weiteres",
+                status_names.get(state or ""),
+                ", ".join(out.tags) or None,
+                out.project_name,
+                out.contract_title,
+                "ja" if out.active else "nein",
+                out.note or None,
+            ]
+        )
+    write_audit(
+        db,
+        module=MODULE,
+        action="budget.posten_exportiert",
+        user_id=user.user_id,
+        object_type="posten",
+        object_id="mehrere",
+        details={"posten": len(rows), "jahr": body.year},
+    )
+    db.commit()
+    return Response(
+        content=workbook([Sheet(name="Budgetposten", rows=table)]),
+        media_type=XLSX_TYPE,
+        headers={"Content-Disposition": 'attachment; filename="budgetposten.xlsx"'},
+        status_code=status.HTTP_200_OK,
+    )

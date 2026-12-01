@@ -1,4 +1,5 @@
-import { ConfirmButton } from "../../components/ConfirmDialog";
+import { ConfirmButton, useConfirm } from "../../components/ConfirmDialog";
+import { BULK_TYPE_LIMIT, BulkSummary, SelectionBar, useSelection } from "../../components/Bulk";
 import { ColumnResetButton, useColumnResize } from "../../components/ColumnResize";
 import { rowLink } from "../../components/rowLink";
 import { InfoTip } from "../../components/InfoTip";
@@ -66,6 +67,11 @@ import {
   type Overview,
   type Partner,
   type TagCount,
+  applyItemBulk,
+  exportItems,
+  previewItemBulk,
+  type ItemBulk,
+  type ItemBulkField,
 } from "./api";
 import { DeleteButton, FormStep, ReadOnlyNote } from "./shared";
 import { AmountFields, amountValue, readAmount, type AmountValue } from "./AmountFields";
@@ -1014,6 +1020,11 @@ export function ItemsPage({
     }
   }
   const [round, setRound] = useState(0);
+  const [bulkField, setBulkField] = useState<ItemBulkField | "">("");
+  const [bulkValue, setBulkValue] = useState("");
+  const [bulkOpen, setBulkOpen] = useState(false);
+  const [bulkBusy, setBulkBusy] = useState(false);
+  const [ask, confirmDialog] = useConfirm();
   const [message, setMessage] = useState<{ kind: "status" | "alert"; text: string } | null>(null);
   const layoutRef = useRef<HTMLDivElement>(null);
   const [split, changeSplit] = useSplit(SPLIT_KEY);
@@ -1192,7 +1203,80 @@ export function ItemsPage({
       {text}
     </SortHeader>
   );
-  const columnCount = 8;
+  const selection = useSelection(
+    rows.map((row) => row.item.id),
+    rows.map((row) => row.item.id),
+  );
+  const columnCount = canEdit ? 9 : 8;
+  const noun = (count: number) => `${count} Budgetposten`;
+  const exportRows = (ids: number[] | null) =>
+    exportItems(ids, shownYear).catch((problem: unknown) =>
+      setMessage({
+        kind: "alert",
+        text: errorText(problem, "Der Excel-Export ist fehlgeschlagen."),
+      }),
+    );
+  // Mehrfachaktion: erst die Vorschau vom Server, dann der Dialog mit Zusammenfassung
+  const runBulk = (body: ItemBulk, title: string, action: string, danger: boolean) => {
+    setBulkBusy(true);
+    previewItemBulk(body)
+      .then((preview) => {
+        ask(
+          {
+            title,
+            action:
+              preview.affected === 0 ? "Schließen" : action.replace("{n}", noun(preview.affected)),
+            danger,
+            typeToConfirm:
+              danger && preview.affected >= BULK_TYPE_LIMIT ? String(preview.affected) : undefined,
+            text: (
+              <>
+                <BulkSummary preview={preview} showChange={!danger} />
+                <p>
+                  <button
+                    type="button"
+                    className="button-link"
+                    onClick={() => void exportRows(body.ids)}
+                  >
+                    Ganze Liste als Excel
+                  </button>
+                </p>
+              </>
+            ),
+          },
+          () =>
+            preview.affected === 0
+              ? undefined
+              : applyItemBulk(body).then(
+                  (done) => {
+                    selection.clear();
+                    setBulkOpen(false);
+                    const skipped = done.skipped > 0 ? `, ${done.skipped} übersprungen` : "";
+                    setMessage({
+                      kind: "status",
+                      text: `${noun(done.affected)} ${
+                        body.action === "loeschen"
+                          ? "gelöscht"
+                          : body.action === "abschliessen"
+                            ? "abgeschlossen"
+                            : "geändert"
+                      }${skipped}.`,
+                    });
+                    setRound((current) => current + 1);
+                  },
+                  (problem: unknown) =>
+                    setMessage({
+                      kind: "alert",
+                      text: errorText(problem, "Die Budgetposten ließen sich nicht ändern."),
+                    }),
+                ),
+        );
+      })
+      .catch((problem: unknown) =>
+        setMessage({ kind: "alert", text: errorText(problem, "Die Vorschau ist fehlgeschlagen.") }),
+      )
+      .finally(() => setBulkBusy(false));
+  };
 
   return (
     <div className="page page-wide budget-page">
@@ -1343,12 +1427,35 @@ export function ItemsPage({
         />
       )}
       {overview && accounts.length > 0 && (
-        <p role="status" className="small budget-muted">
-          {all.length === 0
-            ? `In ${overview.year_name} läuft noch kein Budgetposten.`
-            : `${filtered ? `${rows.length} von ${all.length}` : rows.length} Budgetposten · geplant ${formatEuro(sums.expected)} · Ist ${formatEuro(sums.actual)}`}
-        </p>
+        <div className="list-head">
+          <p role="status" className="small budget-muted">
+            {all.length === 0
+              ? `In ${overview.year_name} läuft noch kein Budgetposten.`
+              : `${filtered ? `${rows.length} von ${all.length}` : rows.length} Budgetposten · geplant ${formatEuro(sums.expected)} · Ist ${formatEuro(sums.actual)}`}
+          </p>
+          {rows.length > 0 && (
+            <span className="list-head-actions">
+              {canEdit && (
+                <button
+                  type="button"
+                  className="button button-secondary"
+                  onClick={() => selection.toggleVisible(!selection.allVisible)}
+                >
+                  {selection.allVisible ? "Auswahl der angezeigten aufheben" : "Angezeigte wählen"}
+                </button>
+              )}
+              <button
+                type="button"
+                className="button button-secondary"
+                onClick={() => void exportRows(filtered ? rows.map((row) => row.item.id) : null)}
+              >
+                Excel-Export
+              </button>
+            </span>
+          )}
+        </div>
       )}
+      {confirmDialog}
       <Feedback message={message} onClose={() => setMessage(null)} />
       {overview && (all.length > 0 || paneOpen) && (
         <div
@@ -1373,6 +1480,17 @@ export function ItemsPage({
                   </caption>
                   <thead>
                     <tr>
+                      {canEdit && (
+                        <th scope="col" className="col-pick">
+                          <input
+                            type="checkbox"
+                            className="check"
+                            aria-label="Alle angezeigten Budgetposten auswählen"
+                            checked={selection.allVisible}
+                            onChange={(event) => selection.toggleVisible(event.target.checked)}
+                          />
+                        </th>
+                      )}
                       {sortHeader("nr", "Nr.", "col-nr")}
                       {sortHeader("name", "Budgetposten")}
                       {sortHeader("konto", "Konto", "col-extra")}
@@ -1401,6 +1519,14 @@ export function ItemsPage({
                           <ItemTableRow
                             key={row.item.id}
                             row={row}
+                            pick={
+                              canEdit
+                                ? {
+                                    checked: selection.has(row.item.id),
+                                    onChange: (on) => selection.toggle(row.item.id, on),
+                                  }
+                                : undefined
+                            }
                             selected={row.item.id === selectedId}
                             onOpen={() => {
                               setMessage(null);
@@ -1414,6 +1540,150 @@ export function ItemsPage({
                 </table>
               )}
             </div>
+            {canEdit && (
+              <SelectionBar
+                selection={selection}
+                total={rows.length}
+                noun={["Budgetposten", "Budgetposten"]}
+              >
+                <button
+                  type="button"
+                  className="button button-secondary"
+                  aria-expanded={bulkOpen}
+                  onClick={() => setBulkOpen(!bulkOpen)}
+                >
+                  Bearbeiten
+                </button>
+                {shownYear !== null && (
+                  <button
+                    type="button"
+                    className="button button-secondary"
+                    disabled={bulkBusy}
+                    onClick={() =>
+                      runBulk(
+                        { ids: selection.ids, action: "abschliessen", year: shownYear },
+                        `${noun(selection.count)} für ${overview.year_name} abschließen?`,
+                        "{n} abschließen",
+                        false,
+                      )
+                    }
+                  >
+                    Abschließen
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className="button button-secondary"
+                  onClick={() => void exportRows(selection.ids)}
+                >
+                  Auswahl exportieren
+                </button>
+                <button
+                  type="button"
+                  className="button button-secondary button-danger"
+                  disabled={bulkBusy}
+                  onClick={() =>
+                    runBulk(
+                      { ids: selection.ids, action: "loeschen" },
+                      `${noun(selection.count)} löschen?`,
+                      "{n} löschen",
+                      true,
+                    )
+                  }
+                >
+                  Löschen
+                </button>
+              </SelectionBar>
+            )}
+            {canEdit && bulkOpen && selection.count > 0 && (
+              <div
+                className="actions bulk-edit"
+                role="group"
+                aria-label="Mehrere Budgetposten bearbeiten"
+              >
+                <label className="filter-field">
+                  Feld
+                  <select
+                    value={bulkField}
+                    onChange={(event) => {
+                      setBulkField(event.target.value as ItemBulkField | "");
+                      setBulkValue("");
+                    }}
+                  >
+                    <option value="">bitte wählen</option>
+                    <option value="account_id">Konto</option>
+                    <option value="partner_id">Partner</option>
+                    <option value="project_id">IT-Projekt</option>
+                    <option value="active">Aktiv oder stillgelegt</option>
+                    <option value="tag_add">Tag hinzufügen</option>
+                    <option value="tag_remove">Tag entfernen</option>
+                  </select>
+                </label>
+                {bulkField !== "" && (
+                  <label className="filter-field">
+                    Neuer Wert
+                    <select
+                      value={bulkValue}
+                      onChange={(event) => setBulkValue(event.target.value)}
+                    >
+                      <option value="">
+                        {bulkField === "project_id" ? "kein IT-Projekt" : "bitte wählen"}
+                      </option>
+                      {bulkField === "account_id" &&
+                        accounts.map((account) => (
+                          <option key={account.id} value={account.id}>
+                            {account.number} {account.name}
+                          </option>
+                        ))}
+                      {bulkField === "partner_id" &&
+                        partners.map((partner) => (
+                          <option key={partner.id} value={partner.id}>
+                            {partner.name}
+                          </option>
+                        ))}
+                      {bulkField === "project_id" &&
+                        projects
+                          .filter((project) => project.status !== "abgeschlossen")
+                          .map((project) => (
+                            <option key={project.id} value={project.id}>
+                              {project.name}
+                            </option>
+                          ))}
+                      {bulkField === "active" && (
+                        <>
+                          <option value="ja">aktiv</option>
+                          <option value="nein">stillgelegt</option>
+                        </>
+                      )}
+                      {(bulkField === "tag_add" || bulkField === "tag_remove") &&
+                        knownTags.map((tag) => (
+                          <option key={tag.id} value={tag.tag}>
+                            {tag.tag}
+                          </option>
+                        ))}
+                    </select>
+                  </label>
+                )}
+                <button
+                  type="button"
+                  className="button button-primary"
+                  disabled={
+                    !bulkField || bulkBusy || (bulkField !== "project_id" && bulkValue === "")
+                  }
+                  onClick={() =>
+                    bulkField &&
+                    runBulk(
+                      { ids: selection.ids, action: "setzen", field: bulkField, value: bulkValue },
+                      `${noun(selection.count)} ändern?`,
+                      "{n} ändern",
+                      false,
+                    )
+                  }
+                >
+                  Vorschau und bestätigen
+                </button>
+              </div>
+            )}
           </div>
           {paneOpen && (
             <SplitHandle value={split} onChange={changeSplit} container={() => layoutRef.current} />
@@ -1485,10 +1755,13 @@ export function ItemsPage({
 /** Zeile der Tabelle: ganz anklickbar; für Tastatur und Screenreader zählt der Name. */
 function ItemTableRow({
   row,
+  pick,
   selected,
   onOpen,
 }: {
   row: ItemRow;
+  /** Kästchen zur Mehrfachbearbeitung (nur mit Bearbeitungsrecht) */
+  pick?: { checked: boolean; onChange: (on: boolean) => void };
   selected: boolean;
   onOpen: () => void;
 }) {
@@ -1497,6 +1770,17 @@ function ItemTableRow({
   const pdf = (item.invoices ?? []).find((ref) => ref.has_document);
   return (
     <tr {...rowLink({ onOpen, selected: selected, className: "case-row" })}>
+      {pick && (
+        <td className="col-pick">
+          <input
+            type="checkbox"
+            className="check"
+            aria-label={`${item.name} auswählen`}
+            checked={pick.checked}
+            onChange={(event) => pick.onChange(event.target.checked)}
+          />
+        </td>
+      )}
       <td className="col-nr mono nowrap">{item.number}</td>
       <td className="case-title-cell">
         <span className="case-meta small">
