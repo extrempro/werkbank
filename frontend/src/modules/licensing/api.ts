@@ -79,6 +79,10 @@ export interface Position {
   updated_at: string;
   /** Arten der Abweichungen aus dem Abgleich mit Entra */
   deviations: string[];
+  /** Verknüpfte Stelle im IT-Bestand (von Hand oder über die Person) */
+  inventory_position_id: number | null;
+  inventory_label: string | null;
+  inventory_via: "manuell" | "person" | null;
 }
 
 export interface PositionEvent {
@@ -104,6 +108,7 @@ export interface PositionUpdate {
   person_text: string;
   package_id: number | null;
   note: string;
+  inventory_position_id: number | null;
 }
 
 export interface LicenseSum {
@@ -375,3 +380,31 @@ export const addQuotaMember = (
 ): Promise<Quota> => postJson(`${BASE}/quotas/${id}/members`, person);
 export const removeQuotaMember = (id: number, oid: string): Promise<Quota> =>
   deleteJson(`${BASE}/quotas/${id}/members/${oid}`);
+
+// --- IT-Bestand -------------------------------------------------------------------------------
+
+export interface InventoryLicense {
+  /** „manuell“, „person“ oder „kontingent“; null: keine Verknüpfung */
+  via: "manuell" | "person" | "kontingent" | null;
+  planned_package: string | null;
+  planned_license: string | null;
+  services: Service[];
+  groups: string[];
+  enabled: boolean | null;
+  fetched_at: string | null;
+  hints: string[];
+  /** Nur für den Lizenz-Verwalter */
+  manage_path: string | null;
+}
+
+export interface InventoryHit {
+  id: number;
+  number: string;
+  name: string;
+  person_name: string;
+}
+
+export const fetchInventoryLicense = (positionId: number): Promise<InventoryLicense> =>
+  getJson(`/api/inventory/positions/${positionId}/license`);
+export const searchInventoryPositions = (query: string): Promise<InventoryHit[]> =>
+  getJson(`${BASE}/inventory-positions?q=${encodeURIComponent(query)}`);

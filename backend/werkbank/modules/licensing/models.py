@@ -78,6 +78,10 @@ class LicPosition(Base):
         ForeignKey("lic_packages.id", ondelete="SET NULL"), index=True
     )
     note: Mapped[str] = mapped_column(String(500), default="", server_default="")
+    # Von Hand verknüpfte Stelle im IT-Bestand (sonst über die Person)
+    inventory_position_id: Mapped[int | None] = mapped_column(
+        ForeignKey("inventory_positions.id", ondelete="SET NULL"), index=True
+    )
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()

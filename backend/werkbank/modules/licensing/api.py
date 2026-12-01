@@ -18,6 +18,7 @@ from werkbank.core.audit import write_audit
 from werkbank.core.deps import DbDep, require_roles
 from werkbank.core.roles import Role
 from werkbank.core.sessions import CurrentUser, now_utc
+from werkbank.modules.inventory.models import InventoryPosition
 from werkbank.modules.inventory.people import (
     PeopleError,
     PeopleFinder,
@@ -62,6 +63,7 @@ FIELD_LABELS = {
     "group_label": "Gruppe",
     "org_id": "Organisation",
     "note": "Notiz",
+    "inventory_position_id": "Verknüpfung mit dem IT-Bestand",
 }
 
 
@@ -452,6 +454,7 @@ class PositionIn(BaseModel):
     person_text: str = Field(default="", max_length=200)
     package_id: int | None = Field(default=None, ge=1)
     note: str = Field(default="", max_length=500)
+    inventory_position_id: int | None = Field(default=None, ge=1)
 
     @field_validator(
         "title", "staff_group", "cost_center", "department", "group_label", "person_text", "note"
@@ -495,6 +498,10 @@ class PositionOut(BaseModel):
     updated_at: datetime
     # Arten der Abweichungen aus dem Abgleich (siehe /deviations)
     deviations: list[str] = []
+    # Verknüpfte Stelle im IT-Bestand: von Hand oder über die Person
+    inventory_position_id: int | None = None
+    inventory_label: str | None = None
+    inventory_via: str | None = None
 
 
 class PositionDetailOut(PositionOut):
@@ -518,7 +525,35 @@ def _event(db: Session, position_id: int, user: CurrentUser | None, text: str) -
     )
 
 
+def _inventory_links(db: Session, rows: list[LicPosition]) -> dict[int, tuple[int, str, str]]:
+    """Stelle im IT-Bestand je Stelle: (ID, „Nummer Bezeichnung“, „manuell“ oder „person“)."""
+    manual = {row.inventory_position_id for row in rows if row.inventory_position_id}
+    oids = {row.person_oid for row in rows if row.person_oid and not row.inventory_position_id}
+    found: dict[int, tuple[int, str, str]] = {}
+    if not manual and not oids:
+        return found
+    inv_rows = list(
+        db.scalars(
+            select(InventoryPosition).where(
+                InventoryPosition.id.in_(manual) | InventoryPosition.person_oid.in_(oids)
+            )
+        )
+    )
+    by_id = {row.id: row for row in inv_rows}
+    by_oid = {row.person_oid: row for row in inv_rows if row.person_oid}
+    for row in rows:
+        inv = by_id.get(row.inventory_position_id) if row.inventory_position_id else None
+        via = "manuell"
+        if inv is None and row.person_oid:
+            inv = by_oid.get(row.person_oid)
+            via = "person"
+        if inv is not None:
+            found[row.id] = (inv.id, f"{inv.number} {inv.name}", via)
+    return found
+
+
 def positions_out(db: Session, rows: list[LicPosition]) -> list[PositionOut]:
+    links = _inventory_links(db, rows)
     by_position: dict[int, list[str]] = {}
     for item in compute(db):
         if item.position_id is not None:
@@ -550,6 +585,9 @@ def positions_out(db: Session, rows: list[LicPosition]) -> list[PositionOut]:
                 created_at=row.created_at,
                 updated_at=row.updated_at,
                 deviations=by_position.get(row.id, []),
+                inventory_position_id=links[row.id][0] if row.id in links else None,
+                inventory_label=links[row.id][1] if row.id in links else None,
+                inventory_via=links[row.id][2] if row.id in links else None,
             )
         )
     return result
@@ -577,6 +615,11 @@ def _detail(db: Session, row: LicPosition) -> PositionDetailOut:
 def _check_refs(db: Session, body: PositionIn) -> None:
     if db.get(LicOrg, body.org_id) is None:
         raise HTTPException(status_code=422, detail="Diese Organisation gibt es nicht.")
+    if (
+        body.inventory_position_id is not None
+        and db.get(InventoryPosition, body.inventory_position_id) is None
+    ):
+        raise HTTPException(status_code=422, detail="Diese Stelle im IT-Bestand gibt es nicht.")
     if body.package_id is not None and db.get(LicPackage, body.package_id) is None:
         raise HTTPException(status_code=422, detail="Dieses Paket gibt es nicht.")
 
@@ -883,3 +926,32 @@ def list_deviations(user: Manager, db: DbDep) -> DeviationListOut:
         kinds={kind: title for kind, (_, title) in DEVIATION_KINDS.items()},
         fetched_at=min(stamps) if stamps else None,
     )
+
+
+class InventoryHitOut(BaseModel):
+    id: int
+    number: str
+    name: str
+    person_name: str
+
+
+@router.get("/inventory-positions")
+def search_inventory_positions(
+    user: Manager, db: DbDep, q: Annotated[str, Query(min_length=1, max_length=60)]
+) -> list[InventoryHitOut]:
+    """Stellen im IT-Bestand zum Verknüpfen (Nummer, Bezeichnung, Person); höchstens 20."""
+    needle = f"%{q.replace('\\', '').replace('%', '').replace('_', '')}%"
+    rows = db.scalars(
+        select(InventoryPosition)
+        .where(
+            InventoryPosition.number.ilike(needle)
+            | InventoryPosition.name.ilike(needle)
+            | InventoryPosition.person_name.ilike(needle)
+        )
+        .order_by(InventoryPosition.number)
+        .limit(20)
+    )
+    return [
+        InventoryHitOut(id=row.id, number=row.number, name=row.name, person_name=row.person_name)
+        for row in rows
+    ]

@@ -2271,6 +2271,10 @@ export const AREAS: readonly Area[] = [
                 text: "Im Reiter „Hardware“ einer Stelle stehen zwei Teile: „Direkt an der Stelle“ sind Geräte, die der Stelle selbst zugeordnet sind. „Über Arbeitsplätze“ sind Geräte an den Arbeitsplätzen der Stelle, je Arbeitsplatz mit dem Hinweis „über Arbeitsplatz“ und, bei geteilten Plätzen, mit wie vielen weiteren Stellen er geteilt ist. Die Zahl in der Liste der Stellen zählt nur die direkt zugeordnete Hardware.",
               },
               {
+                kind: "text",
+                text: "In der Übersicht einer Stelle steht der Block „Lizenz“: welches Microsoft-365-Paket für die Stelle geplant ist, in welcher Lizenzgruppe die Person in Entra ist, welche Dienste das Paket hat und ob Planung und Entra zusammenpassen. Die Werkbank verknüpft die Stelle über die Person; freie Stellen verknüpft der Lizenz-Verwalter von Hand. Den Block siehst du, wenn du den IT-Bestand lesen darfst; den Verweis in die Lizenzverwaltung nur als Lizenz-Verwalter.",
+              },
+              {
                 kind: "steps",
                 items: [
                   "Tippe unter „Stellen“ auf „Stelle anlegen“.",

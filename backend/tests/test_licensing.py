@@ -524,3 +524,91 @@ def test_quotas(manager: tuple[TestClient, FakeDirectory], db: Session) -> None:
     assert client.delete(f"{url}/{quota['id']}", headers=HEADERS).status_code == 200
     assert db.scalar(select(LicQuotaMember.id)) is None
     assert client.delete(f"{BASE}/orgs/{org['id']}", headers=HEADERS).status_code == 200
+
+
+@pytest.mark.db
+def test_inventory_license_block(manager: tuple[TestClient, FakeDirectory], db: Session) -> None:
+    from werkbank.modules.inventory.models import InventoryPosition
+
+    client, directory = manager
+    directory.member_lists = {
+        GROUP_FULL: [Member(PERSON, "Ina Beispiel", "ina@example.com", "Ina", "Beispiel", True)]
+    }
+    for row in db.scalars(select(InventoryPosition).where(InventoryPosition.number.like("LZ-%"))):
+        db.delete(row)
+    db.commit()
+    filled = InventoryPosition(number="LZ-1", name="Sachbearbeitung", person_oid=PERSON)
+    free = InventoryPosition(number="LZ-2", name="Assistenz")
+    db.add_all([filled, free])
+    db.commit()
+    try:
+        full = post(client, "/packages", {"name": "E3 full", "group_oid": GROUP_FULL})
+        limited = post(client, "/packages", {"name": "E3 limited", "group_oid": GROUP_LIMITED})
+        org = post(client, "/orgs", {"name": "Organisation A"})[0]
+        ina = {"oid": PERSON, "name": "Ina Beispiel", "upn": "ina@example.com"}
+        position = post(
+            client,
+            "/positions",
+            {"org_id": org["id"], "title": "A", "person": ina, "package_id": limited["id"]},
+        )
+        # Über die Person verknüpft; die Liste nennt die Stelle im IT-Bestand
+        assert position["inventory_label"] == "LZ-1 Sachbearbeitung"
+        assert position["inventory_via"] == "person"
+        client.post(f"{BASE}/packages/refresh", headers=HEADERS)
+
+        reader = client_for(["Bestand.Reader"], "lz-bestand")
+        block = reader.get(f"/api/inventory/positions/{filled.id}/license").json()
+        assert block["via"] == "person" and block["planned_package"] == "E3 limited"
+        assert block["groups"] == ["E3 full"] and block["enabled"] is True
+        assert any("anderen Paketgruppe" in hint for hint in block["hints"])
+        # Nur der Lizenz-Verwalter bekommt den Verweis
+        assert block["manage_path"] is None
+        assert (
+            client_for(["Tenant.Reader"], "lz-x")
+            .get(f"/api/inventory/positions/{filled.id}/license")
+            .status_code
+            == 403
+        )
+
+        empty = reader.get(f"/api/inventory/positions/{free.id}/license").json()
+        assert empty["via"] is None and empty["planned_package"] is None
+
+        # Freie Stelle von Hand verknüpfen (Suche nur für den Lizenz-Verwalter)
+        hits = client.get(f"{BASE}/inventory-positions", params={"q": "LZ-2"}).json()
+        assert [hit["id"] for hit in hits] == [free.id]
+        assert reader.get(f"{BASE}/inventory-positions", params={"q": "LZ"}).status_code == 403
+        frei = post(
+            client,
+            "/positions",
+            {
+                "org_id": org["id"],
+                "title": "Assistenz",
+                "package_id": full["id"],
+                "inventory_position_id": free.id,
+            },
+        )
+        assert frei["inventory_via"] == "manuell"
+        both = client_for(["Bestand.Reader", "Lizenzen.Verwaltung"], "lz-beides")
+        linked = both.get(f"/api/inventory/positions/{free.id}/license").json()
+        assert linked["via"] == "manuell" and linked["planned_package"] == "E3 full"
+        assert linked["manage_path"] == f"/m365/lizenzverwaltung/stellen?auswahl={frei['id']}"
+        assert {service["name"] for service in linked["services"]} == {
+            "Exchange",
+            "Teams",
+            "Intune",
+        }
+        bad = client.post(
+            f"{BASE}/positions",
+            json={"org_id": org["id"], "title": "X", "inventory_position_id": 999999},
+            headers=HEADERS,
+        )
+        assert bad.status_code == 422
+    finally:
+        db.rollback()
+        for model in (LicPositionEvent, LicPosition):
+            db.execute(delete(model))
+        for row in db.scalars(
+            select(InventoryPosition).where(InventoryPosition.number.like("LZ-%"))
+        ):
+            db.delete(row)
+        db.commit()

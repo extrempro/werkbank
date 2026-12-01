@@ -1,3 +1,4 @@
+import { InventoryLicenseBlock } from "../licensing/InventoryLicenseBlock";
 import { useEffect, useState, type FormEvent } from "react";
 import { rowLink } from "../../components/rowLink";
 import {
@@ -508,6 +509,10 @@ export function PositionDetailPage({
           {tab === "uebersicht" && (
             <>
               <Overview position={position} canEdit={canEdit} onChange={setPosition} />
+              <InventoryLicenseBlock
+                key={`lizenz-${position.id}-${position.person?.oid ?? ""}`}
+                positionId={position.id}
+              />
               <RelatedTickets
                 key={position.id}
                 title="Tickets der Person"

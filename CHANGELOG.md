@@ -4,6 +4,12 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.179.0] – 2026-12-01
+
+### Hinzugefügt
+
+- Lizenzverwaltung, IT-Bestand (Phase 5): Block „Lizenz“ an jeder Stelle im IT-Bestand für alle mit Leserecht (`GET /api/inventory/positions/{id}/license`): geplantes Paket mit Lizenz und Diensten, Paketgruppen der Person in Entra, Kontostatus, Abweichungen oder „passt“. Verknüpfung über die Person (Stelle oder Kontingent) oder von Hand für freie Stellen (`lic_positions.inventory_position_id`, Migration `0112`, Suche `GET /api/licensing/inventory-positions`). Der Verweis in die Lizenzverwaltung nur für den Lizenz-Verwalter.
+
 ## [0.178.0] – 2026-12-01
 
 ### Hinzugefügt

@@ -221,7 +221,10 @@ test("Kontingent anlegen, bearbeiten und löschen", async ({
   await expect(
     page.getByRole("button", { name: "Kontingent anlegen" }),
   ).toBeVisible();
-  const choose = page.getByRole("combobox", { name: "Organisation", exact: true });
+  const choose = page.getByRole("combobox", {
+    name: "Organisation",
+    exact: true,
+  });
   if (await choose.count()) {
     await choose.selectOption({ label: org });
     await expect(page).toHaveURL(/organisation=/);
@@ -255,4 +258,71 @@ test("Kontingent anlegen, bearbeiten und löschen", async ({
   await expect(
     page.getByRole("status").filter({ hasText: `${org} ist gelöscht` }),
   ).toBeVisible();
+});
+
+test("IT-Bestand zeigt an der Stelle den Block Lizenz und verknüpft freie Stellen", async ({
+  page,
+}, testInfo) => {
+  test.setTimeout(120_000);
+  const suffix = `${testInfo.project.name}-${Date.now()}`;
+  const origin = { Origin: new URL("http://localhost:8080").origin };
+  await loginAs(
+    page,
+    ["Bestand.Editor", "Bestand.Reader", "Lizenzen.Verwaltung"],
+    "Bea Bestand",
+  );
+  const created = await page.request.post("/api/inventory/positions", {
+    data: { name: `Empfang ${suffix}` },
+    headers: origin,
+  });
+  expect(created.status()).toBe(201);
+  const inv = (await created.json()) as { id: number; number: string };
+
+  await page.goto(`/bestand/stellen/${inv.id}`);
+  const block = page.getByRole("region", { name: /Lizenz/ }).or(
+    page.locator("section", {
+      has: page.getByRole("heading", { name: /^Lizenz/ }),
+    }),
+  );
+  await expect(block.first()).toContainText(
+    "in der Lizenzverwaltung nichts geplant",
+  );
+  await expectNoA11yViolations(page);
+
+  // In der Lizenzverwaltung eine freie Stelle von Hand verknüpfen
+  const orgs = await page.request.post("/api/licensing/orgs", {
+    data: { name: `Organisation V ${suffix}` },
+    headers: origin,
+  });
+  const org = ((await orgs.json()) as { id: number; name: string }[]).find(
+    (entry) => entry.name.endsWith(suffix),
+  );
+  expect(org).toBeTruthy();
+  const lic = await page.request.post("/api/licensing/positions", {
+    data: {
+      org_id: org?.id,
+      title: `Empfang ${suffix}`,
+      inventory_position_id: inv.id,
+    },
+    headers: origin,
+  });
+  expect(lic.status()).toBe(201);
+  const licId = ((await lic.json()) as { id: number }).id;
+
+  await page.reload();
+  await expect(page.getByText("von Hand verknüpft")).toBeVisible();
+  await page
+    .getByRole("link", { name: "In der Lizenzverwaltung öffnen" })
+    .click();
+  await expect(page).toHaveURL(new RegExp(`auswahl=${licId}`));
+  await expect(
+    page.getByRole("complementary", { name: "Detail der Stelle" }),
+  ).toContainText(inv.number);
+
+  await page.request.delete(`/api/licensing/positions/${licId}`, {
+    headers: origin,
+  });
+  await page.request.delete(`/api/licensing/orgs/${org?.id}`, {
+    headers: origin,
+  });
 });
