@@ -4,6 +4,16 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.187.0] – 2026-12-01
+
+### Geändert
+
+- Lizenzverwaltung, Import: vier Schritte (Datei, Blätter zuordnen, Prüfen, Übernommen) mit Leiste oben; immer nur ein Schritt offen, beim Wechsel Sprung und Fokus zum neuen Abschnitt. Blätter als Karten mit Kurzfassung, Spalten zum Aufklappen; „Zurück“ und „Weiter zu Prüfen“; Ergebnis mit „Zu den Stellen“ und „Neuen Import starten“.
+
+### Hinzugefügt
+
+- `components/FileDrop.tsx`: Datei wählen als Ablagefläche, nach der Wahl Karte mit Name, Größe, Ergebnis und „Andere Datei“ (zuerst im Lizenz-Import).
+
 ## [0.186.0] – 2026-12-01
 
 ### Geändert

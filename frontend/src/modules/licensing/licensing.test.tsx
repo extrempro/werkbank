@@ -512,7 +512,7 @@ describe("Import", () => {
     }) as HTMLSelectElement;
     await waitFor(() => expect(fallback.options.length).toBeGreaterThan(1));
     fireEvent.change(fallback, { target: { value: "2" } });
-    fireEvent.click(screen.getByRole("button", { name: "Prüfen" }));
+    fireEvent.click(screen.getByRole("button", { name: "Weiter zu Prüfen" }));
     await screen.findByRole("table", { name: "Zeilen des Imports" });
     expect(calls.find((call) => call.url.endsWith("/import/check"))?.body).toMatchObject({
       sheets: [{ default_package_id: 2 }],
@@ -538,6 +538,34 @@ describe("Import", () => {
     const apply = calls.find((call) => call.url.endsWith("/import/apply"));
     const body = apply?.body as { rows: { person: { oid: string } | null; person_text: string }[] };
     expect(body.rows.map((row) => row.person?.oid ?? row.person_text)).toEqual(["o-ina", "o-kim2"]);
+    // Schritt 4: Ergebnis mit Weg zu den Stellen und zu einem neuen Import
+    expect(screen.getByRole("heading", { name: "Import übernommen" })).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Zu den Stellen" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Neuen Import starten" }));
+    expect(screen.getByRole("button", { name: "Datei auswählen" })).toBeTruthy();
+  });
+
+  it("führt in Schritten und klappt Blätter auf und zu", async () => {
+    stubFetch({
+      "GET /api/licensing/orgs": ORGS,
+      "GET /api/licensing/packages": PACKAGES,
+      "POST /api/licensing/import/read": { sheets: [sheet] },
+    });
+    render(<ImportPage />);
+    expect(screen.getByRole("list", { name: "Schritte des Imports" })).toHaveTextContent("1 Datei");
+    fireEvent.change(screen.getByLabelText(/Excel-Datei/), {
+      target: { files: [new File(["x"], "liste.xlsx")] },
+    });
+    const toggle = await screen.findByRole("button", {
+      name: "Zuordnung von Organisation A zuklappen",
+    });
+    expect(screen.getByText(/neu anlegen · Stellen · Paket ohne Lizenz: keine/)).toBeTruthy();
+    fireEvent.click(toggle);
+    expect(screen.queryByLabelText("Spalte Name übernehmen als")).toBeNull();
+    // Zurück zu Schritt 1: die gewählte Datei steht als Karte da
+    fireEvent.click(screen.getByRole("button", { name: "Zurück" }));
+    expect(screen.getByText("liste.xlsx")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Andere Datei" })).toBeTruthy();
   });
 });
 

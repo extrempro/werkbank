@@ -24,6 +24,20 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.187.0",
+    date: "2026-12-01",
+    summary: "Lizenz-Import in klaren Schritten.",
+    sections: [
+      {
+        area: "Microsoft 365",
+        entries: [
+          "Der Import der Lizenzliste läuft jetzt in vier Schritten, oben siehst du, wo du bist. Jedes Blatt steht als Karte mit Kurzfassung da, die Spalten klappst du bei Bedarf auf. Nach dem Übernehmen siehst du das Ergebnis.",
+          "Die Excel-Datei ziehst du in eine Fläche oder wählst sie aus; danach steht sie als Karte mit Name und Größe da.",
+        ],
+      },
+    ],
+  },
+  {
     version: "0.186.0",
     date: "2026-12-01",
     summary: "Gekaufte Lizenzen: kostenlose zählen nicht mehr mit.",
