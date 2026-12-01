@@ -83,9 +83,9 @@ KINDS: dict[str, KindInfo] = {
         (Role.TENANT_READER,),
     ),
     "tenant.lizenzen": KindInfo(
-        "M365-Tenant",
+        "M365-Lizenzen",
         "Lizenzen voll, überbucht oder Stichtag naht",
-        (Role.TENANT_READER, Role.LICENSE_MANAGER),
+        (Role.LICENSE_READER, Role.LICENSE_MANAGER),
     ),
     "lizenzen.abweichung": KindInfo(
         "M365-Lizenzen",

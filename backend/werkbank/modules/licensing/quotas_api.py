@@ -28,6 +28,8 @@ from werkbank.modules.licensing.models import (
 router = APIRouter(prefix="/api/licensing")
 
 Manager = Annotated[CurrentUser, Depends(require_roles(Role.LICENSE_MANAGER))]
+# Lesen: Lizenz-Leser und Lizenz-Verwalter
+Reader = Annotated[CurrentUser, Depends(require_roles(Role.LICENSE_READER, Role.LICENSE_MANAGER))]
 QuotaId = Annotated[int, Path(ge=1)]
 OrgId = Annotated[int, Path(ge=1)]
 
@@ -150,7 +152,7 @@ def _check_refs(db: Session, body: QuotaIn) -> None:
 
 
 @router.get("/orgs/{org_id}/quotas")
-def list_quotas(org_id: OrgId, user: Manager, db: DbDep) -> list[QuotaOut]:
+def list_quotas(org_id: OrgId, user: Reader, db: DbDep) -> list[QuotaOut]:
     if db.get(LicOrg, org_id) is None:
         raise HTTPException(status_code=404, detail="Nicht gefunden")
     rows = list(

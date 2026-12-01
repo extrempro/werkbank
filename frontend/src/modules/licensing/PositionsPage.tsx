@@ -48,7 +48,7 @@ import {
   type PositionDetail,
   type PositionUpdate,
 } from "./api";
-import { LicensingHead } from "./shared";
+import { LicensingHead, LicensingReadOnlyNote, useCanEditLicensing } from "./shared";
 
 /** Ab so vielen Zeilen zeigt die Liste nicht alles auf einmal (design.md, „Lange Listen“). */
 const PAGE = 200;
@@ -160,6 +160,32 @@ const findInventory = (query: string) =>
     total: hits.length,
   }));
 
+/** Angaben einer Stelle zum Lesen (für `Lizenzen.Leser`). */
+function PositionFacts({ detail }: { detail: PositionDetail }) {
+  const rows: [string, string][] = [
+    ["Organisation", detail.org_name],
+    ["Beschäftigungsgruppe", detail.staff_group],
+    ["Kostenstelle", detail.cost_center],
+    ["Abteilung", detail.department],
+    ["Gruppe", detail.group_label],
+    ["Person", personLabel(detail) || "frei"],
+    ["Geplantes Paket", detail.package_name ?? "keine Lizenz"],
+    ["Notiz", detail.note],
+  ];
+  return (
+    <dl className="facts">
+      {rows
+        .filter(([, value]) => value)
+        .map(([label, value]) => (
+          <div key={label}>
+            <dt>{label}</dt>
+            <dd>{value}</dd>
+          </div>
+        ))}
+    </dl>
+  );
+}
+
 /** Anlegen oder Bearbeiten einer Stelle mit Verlauf (im Detail neben der Liste). */
 function PositionEditor({
   id,
@@ -177,6 +203,7 @@ function PositionEditor({
   onSaved: (saved: PositionDetail, created: boolean) => void;
   onDeleted: (title: string) => void;
 }) {
+  const canEdit = useCanEditLicensing();
   const [detail, setDetail] = useState<PositionDetail | null>(null);
   const [form, setForm] = useState<PositionUpdate>(() => emptyForm(defaultOrg));
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -309,133 +336,137 @@ function PositionEditor({
           </ul>
         </div>
       )}
-      <form className="settings-form" onSubmit={submit} noValidate>
-        <RequiredNote />
-        <ErrorSummary problems={problems} />
-        <div className="form-grid">
-          <Field label="Organisation" id="lz-org" required error={problemFor(problems, "lz-org")}>
+      {canEdit ? (
+        <form className="settings-form" onSubmit={submit} noValidate>
+          <RequiredNote />
+          <ErrorSummary problems={problems} />
+          <div className="form-grid">
+            <Field label="Organisation" id="lz-org" required error={problemFor(problems, "lz-org")}>
+              {(control) => (
+                <select
+                  {...control}
+                  value={form.org_id || ""}
+                  onChange={(event) => set("org_id", Number(event.target.value))}
+                >
+                  <option value="">bitte wählen</option>
+                  {orgs.map((org) => (
+                    <option key={org.id} value={org.id}>
+                      {org.name}
+                    </option>
+                  ))}
+                </select>
+              )}
+            </Field>
+            {input("title", "Stelle", "lz-stelle", 160, { required: true })}
+            {input("staff_group", "Beschäftigungsgruppe", "lz-beschaeftigung", 120)}
+            {input("cost_center", "Kostenstelle", "lz-kostenstelle", 120)}
+            {input("department", "Abteilung", "lz-abteilung", 120)}
+            {input("group_label", "Gruppe", "lz-gruppe-text", 40, { hint: "z. B. Gruppe 1" })}
+          </div>
+          <PersonPicker
+            id="lz-person"
+            label="Person auf der Stelle"
+            hint="Person aus Entra; leer lassen, wenn die Stelle frei ist."
+            find={searchLicensePeople}
+            value={person}
+            onChange={(next) =>
+              set("person", next ? { oid: next.oid, name: next.name, upn: next.upn } : null)
+            }
+          />
+          {!form.person && (
+            <Field
+              label="Name ohne Konto in Entra"
+              hint="Nur, wenn die Person kein Konto hat, z. B. weil sie erst anfängt."
+            >
+              {(control) => (
+                <input
+                  {...control}
+                  type="text"
+                  value={form.person_text}
+                  maxLength={200}
+                  onChange={(event) => set("person_text", event.target.value)}
+                />
+              )}
+            </Field>
+          )}
+          <Field
+            label="Geplantes Paket"
+            info={<InfoTip term="lizenzen.paket" />}
+            hint={
+              packages.length === 0 ? (
+                <>
+                  Noch keine Pakete; leg sie unter <Link to={LICENSING_PACKAGES_PATH}>Pakete</Link>{" "}
+                  an.
+                </>
+              ) : undefined
+            }
+          >
             {(control) => (
               <select
                 {...control}
-                value={form.org_id || ""}
-                onChange={(event) => set("org_id", Number(event.target.value))}
+                value={form.package_id ?? ""}
+                onChange={(event) =>
+                  set("package_id", event.target.value ? Number(event.target.value) : null)
+                }
               >
-                <option value="">bitte wählen</option>
-                {orgs.map((org) => (
-                  <option key={org.id} value={org.id}>
-                    {org.name}
+                <option value="">keine Lizenz</option>
+                {packages.map((pack) => (
+                  <option key={pack.id} value={pack.id}>
+                    {pack.name}
+                    {pack.sku_name ? ` (${pack.sku_name})` : ""}
                   </option>
                 ))}
               </select>
             )}
           </Field>
-          {input("title", "Stelle", "lz-stelle", 160, { required: true })}
-          {input("staff_group", "Beschäftigungsgruppe", "lz-beschaeftigung", 120)}
-          {input("cost_center", "Kostenstelle", "lz-kostenstelle", 120)}
-          {input("department", "Abteilung", "lz-abteilung", 120)}
-          {input("group_label", "Gruppe", "lz-gruppe-text", 40, { hint: "z. B. Gruppe 1" })}
-        </div>
-        <PersonPicker
-          id="lz-person"
-          label="Person auf der Stelle"
-          hint="Person aus Entra; leer lassen, wenn die Stelle frei ist."
-          find={searchLicensePeople}
-          value={person}
-          onChange={(next) =>
-            set("person", next ? { oid: next.oid, name: next.name, upn: next.upn } : null)
-          }
-        />
-        {!form.person && (
-          <Field
-            label="Name ohne Konto in Entra"
-            hint="Nur, wenn die Person kein Konto hat, z. B. weil sie erst anfängt."
-          >
-            {(control) => (
-              <input
-                {...control}
-                type="text"
-                value={form.person_text}
-                maxLength={200}
-                onChange={(event) => set("person_text", event.target.value)}
-              />
-            )}
-          </Field>
-        )}
-        <Field
-          label="Geplantes Paket"
-          info={<InfoTip term="lizenzen.paket" />}
-          hint={
-            packages.length === 0 ? (
-              <>
-                Noch keine Pakete; leg sie unter <Link to={LICENSING_PACKAGES_PATH}>Pakete</Link>{" "}
-                an.
-              </>
-            ) : undefined
-          }
-        >
-          {(control) => (
-            <select
-              {...control}
-              value={form.package_id ?? ""}
-              onChange={(event) =>
-                set("package_id", event.target.value ? Number(event.target.value) : null)
-              }
-            >
-              <option value="">keine Lizenz</option>
-              {packages.map((pack) => (
-                <option key={pack.id} value={pack.id}>
-                  {pack.name}
-                  {pack.sku_name ? ` (${pack.sku_name})` : ""}
-                </option>
-              ))}
-            </select>
-          )}
-        </Field>
-        {detail?.inventory_via === "person" && !form.inventory_position_id ? (
-          <p className="small">
-            Mit dem IT-Bestand über die Person verknüpft: {detail.inventory_label}
-          </p>
-        ) : (
-          <ComboField<InventoryItem>
-            label="Stelle im IT-Bestand"
-            hint="Nur nötig, wenn die Stelle frei ist; sonst verknüpft die Werkbank über die Person."
-            minLength={1}
-            placeholder="Nummer, Bezeichnung oder Person"
-            search={findInventory}
-            nothingFound={(query) => `Keine Stelle im IT-Bestand gefunden für „${query}“.`}
-            value={inventory}
-            onChange={(item) => {
-              setInventory(item);
-              set("inventory_position_id", item ? Number(item.id) : null);
-            }}
-          />
-        )}
-        {input("note", "Notiz", "lz-notiz", 500, { wide: true })}
-        {error && (
-          <p role="alert" className="hint-box hint-bad">
-            {error}
-          </p>
-        )}
-        <div className="actions">
-          <button type="submit" className="button button-primary" disabled={busy}>
-            {id === null ? "Stelle speichern" : "Änderungen speichern"}
-          </button>
-          {detail && (
-            <ConfirmButton
-              className="button button-secondary"
-              confirm={{
-                title: `Stelle ${detail.title} löschen?`,
-                text: "Die Stelle und ihr Verlauf werden gelöscht. In Entra ändert sich nichts.",
-                action: "Löschen",
-                danger: true,
+          {detail?.inventory_via === "person" && !form.inventory_position_id ? (
+            <p className="small">
+              Mit dem IT-Bestand über die Person verknüpft: {detail.inventory_label}
+            </p>
+          ) : (
+            <ComboField<InventoryItem>
+              label="Stelle im IT-Bestand"
+              hint="Nur nötig, wenn die Stelle frei ist; sonst verknüpft die Werkbank über die Person."
+              minLength={1}
+              placeholder="Nummer, Bezeichnung oder Person"
+              search={findInventory}
+              nothingFound={(query) => `Keine Stelle im IT-Bestand gefunden für „${query}“.`}
+              value={inventory}
+              onChange={(item) => {
+                setInventory(item);
+                set("inventory_position_id", item ? Number(item.id) : null);
               }}
-              onConfirm={() => deletePosition(detail.id).then(() => onDeleted(detail.title))}
-            >
-              Stelle löschen
-            </ConfirmButton>
+            />
           )}
-        </div>
-      </form>
+          {input("note", "Notiz", "lz-notiz", 500, { wide: true })}
+          {error && (
+            <p role="alert" className="hint-box hint-bad">
+              {error}
+            </p>
+          )}
+          <div className="actions">
+            <button type="submit" className="button button-primary" disabled={busy}>
+              {id === null ? "Stelle speichern" : "Änderungen speichern"}
+            </button>
+            {detail && (
+              <ConfirmButton
+                className="button button-secondary"
+                confirm={{
+                  title: `Stelle ${detail.title} löschen?`,
+                  text: "Die Stelle und ihr Verlauf werden gelöscht. In Entra ändert sich nichts.",
+                  action: "Löschen",
+                  danger: true,
+                }}
+                onConfirm={() => deletePosition(detail.id).then(() => onDeleted(detail.title))}
+              >
+                Stelle löschen
+              </ConfirmButton>
+            )}
+          </div>
+        </form>
+      ) : (
+        detail && <PositionFacts detail={detail} />
+      )}
       {detail && detail.events.length > 0 && (
         <section aria-labelledby="lz-verlauf">
           <h3 id="lz-verlauf">Verlauf</h3>
@@ -459,6 +490,7 @@ function PositionEditor({
 
 /** M365 › Lizenzverwaltung › Stellen: Stellen mit Person und geplantem Paket. */
 export function PositionsPage() {
+  const canEdit = useCanEditLicensing();
   const [positions, setPositions] = useState<Position[] | null>(null);
   const [orgs, setOrgs] = useState<Org[]>([]);
   const [packages, setPackages] = useState<Package[]>([]);
@@ -586,7 +618,7 @@ export function PositionsPage() {
         title="Stellen"
         sub="Jede Stelle mit Organisation, Kostenstelle, Person und dem geplanten Lizenzpaket."
         actions={
-          positions && orgs.length > 0 ? (
+          canEdit && positions && orgs.length > 0 ? (
             <button
               type="button"
               className="button button-primary"
@@ -606,6 +638,7 @@ export function PositionsPage() {
         </p>
       )}
       {!failed && !positions && <p role="status">Wird geladen …</p>}
+      <LicensingReadOnlyNote />
       {positions && orgs.length === 0 && (
         <p className="panel panel-empty">
           Leg zuerst unter <Link to={LICENSING_PACKAGES_PATH}>Pakete</Link> eine Organisation an.
@@ -709,21 +742,23 @@ export function PositionsPage() {
                 <table className="table-cards fg-table" aria-label="Stellen">
                   <thead>
                     <tr>
-                      <th scope="col">
-                        <input
-                          type="checkbox"
-                          className="check"
-                          aria-label="Alle angezeigten Stellen auswählen"
-                          checked={allPicked}
-                          onChange={(event) =>
-                            setPicked(
-                              event.target.checked
-                                ? new Set(shown.map((row) => row.id))
-                                : new Set(),
-                            )
-                          }
-                        />
-                      </th>
+                      {canEdit && (
+                        <th scope="col">
+                          <input
+                            type="checkbox"
+                            className="check"
+                            aria-label="Alle angezeigten Stellen auswählen"
+                            checked={allPicked}
+                            onChange={(event) =>
+                              setPicked(
+                                event.target.checked
+                                  ? new Set(shown.map((row) => row.id))
+                                  : new Set(),
+                              )
+                            }
+                          />
+                        </th>
+                      )}
                       <SortHeader state={sortGroup} sortKey="stelle">
                         Stelle
                       </SortHeader>
@@ -742,7 +777,7 @@ export function PositionsPage() {
                     <tbody key={bucket.key || "alle"}>
                       {bucket.key && (
                         <GroupHead
-                          colSpan={5}
+                          colSpan={canEdit ? 5 : 4}
                           title={bucket.key}
                           meta={`${bucket.rows.length} ${bucket.rows.length === 1 ? "Stelle" : "Stellen"}`}
                           open={groupsOpen.isOpen(bucket.key)}
@@ -758,25 +793,27 @@ export function PositionsPage() {
                               onOpen={() => choose(String(row.id))}
                               selected={isSelected}
                             >
-                              <td data-label="Auswahl">
-                                <input
-                                  type="checkbox"
-                                  className="check"
-                                  aria-label={`${row.title} auswählen`}
-                                  checked={picked.has(row.id)}
-                                  onChange={(event) =>
-                                    setPicked((current) => {
-                                      const next = new Set(current);
-                                      if (event.target.checked) {
-                                        next.add(row.id);
-                                      } else {
-                                        next.delete(row.id);
-                                      }
-                                      return next;
-                                    })
-                                  }
-                                />
-                              </td>
+                              {canEdit && (
+                                <td data-label="Auswahl">
+                                  <input
+                                    type="checkbox"
+                                    className="check"
+                                    aria-label={`${row.title} auswählen`}
+                                    checked={picked.has(row.id)}
+                                    onChange={(event) =>
+                                      setPicked((current) => {
+                                        const next = new Set(current);
+                                        if (event.target.checked) {
+                                          next.add(row.id);
+                                        } else {
+                                          next.delete(row.id);
+                                        }
+                                        return next;
+                                      })
+                                    }
+                                  />
+                                </td>
+                              )}
                               <th scope="row">
                                 <button
                                   type="button"
@@ -839,7 +876,7 @@ export function PositionsPage() {
                 </button>
               </p>
             )}
-            {shown.length > 0 && (
+            {canEdit && shown.length > 0 && (
               <div className="actions fg-cleanup">
                 <label className="filter-field">
                   Paket für die Auswahl

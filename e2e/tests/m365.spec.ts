@@ -112,10 +112,11 @@ test("Empfehlungen: Seite erklärt, wenn der Abruf nicht eingeschaltet ist", asy
 test("Tenant: Lizenzen und Benutzer erklären den leeren Zustand, nur mit der Rolle", async ({
   page,
 }) => {
-  await loginAs(page, ["Tenant.Reader"], "Tom Tenant");
+  // Gekaufte Lizenzen nur mit einer Lizenz-Rolle, nicht mehr mit Tenant.Reader allein
+  await loginAs(page, ["Tenant.Reader", "Lizenzen.Leser"], "Tom Tenant");
   await page.goto("/m365/lizenzen");
   await expect(
-    page.getByRole("heading", { level: 1, name: "Lizenzen" }),
+    page.getByRole("heading", { level: 1, name: "Gekaufte Lizenzen" }),
   ).toBeVisible();
   await expect(
     page.getByText(/ist in dieser Installation nicht eingeschaltet/),

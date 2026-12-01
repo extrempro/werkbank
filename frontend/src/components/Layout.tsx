@@ -207,6 +207,7 @@ import { UsersPage } from "../modules/tenant/UsersPage";
 import { DeviationsPage as LicenseDeviationsPage } from "../modules/licensing/DeviationsPage";
 import { ImportPage as LicenseImportPage } from "../modules/licensing/ImportPage";
 import { LicensingOverviewPage } from "../modules/licensing/LicensingOverviewPage";
+import { LicensingEditContext } from "../modules/licensing/shared";
 import { QuotasPage as LicenseQuotasPage } from "../modules/licensing/QuotasPage";
 import { PackagesPage as LicensePackagesPage } from "../modules/licensing/PackagesPage";
 import { PositionsPage as LicensePositionsPage } from "../modules/licensing/PositionsPage";
@@ -796,6 +797,14 @@ export function Layout({ me }: LayoutProps) {
     page = <PlaceholderPage title={current.label} />;
   } else {
     page = <NotFoundPage />;
+  }
+  // Lizenz-Leser sehen die Lizenzverwaltung nur zum Lesen.
+  if (path.startsWith(LICENSING_PATH)) {
+    page = (
+      <LicensingEditContext.Provider value={me.roles.includes("Lizenzen.Verwaltung")}>
+        {page}
+      </LicensingEditContext.Provider>
+    );
   }
 
   return (

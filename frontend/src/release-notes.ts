@@ -24,6 +24,21 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.181.0",
+    date: "2026-12-01",
+    summary: "Lizenzen: neue Leserolle, gekaufte Lizenzen in der Lizenzverwaltung.",
+    sections: [
+      {
+        area: "Microsoft 365",
+        entries: [
+          "Neu: Lizenz-Leser. Mit dieser Rolle siehst du die ganze Lizenzverwaltung und die gekauften Lizenzen, änderst aber nichts. Oben auf jeder Seite steht dann „Nur Lesezugriff“.",
+          "Die gekauften Lizenzen stehen jetzt in der Lizenzverwaltung unter „Gekaufte Lizenzen“ statt unter Tenant. Wer nur den Tenant lesen darf, sieht sie nicht mehr.",
+          "Die Benachrichtigung zu knappen Lizenzen bekommen jetzt Lizenz-Leser und Lizenz-Verwalter.",
+        ],
+      },
+    ],
+  },
+  {
     version: "0.180.0",
     date: "2026-12-01",
     summary: "Lizenzpakete übersichtlicher, Doku-Startseite heißt „Übersicht“.",

@@ -31,7 +31,7 @@ import {
   type Quota,
   type QuotaMember,
 } from "./api";
-import { LicensingHead } from "./shared";
+import { LicensingHead, LicensingReadOnlyNote, useCanEditLicensing } from "./shared";
 
 function QuotaForm({
   orgId,
@@ -215,6 +215,7 @@ function QuotaCard({
   onDeleted: () => void;
   onMessage: (message: FeedbackMessage) => void;
 }) {
+  const canEdit = useCanEditLicensing();
   const [person, setPerson] = useState<Person | null>(null);
   const [busy, setBusy] = useState(false);
   const assigned = quota.members.length;
@@ -269,7 +270,7 @@ function QuotaCard({
                 <tr>
                   <th scope="col">Person</th>
                   <th scope="col">Abgleich</th>
-                  <th scope="col">Aktion</th>
+                  {canEdit && <th scope="col">Aktion</th>}
                 </tr>
               </thead>
               <tbody>
@@ -289,32 +290,40 @@ function QuotaCard({
                           </span>
                         ))}
                       </td>
-                      <td>
-                        <ConfirmButton
-                          className="button button-secondary"
-                          aria-label={`${member.name} aus ${quota.name} entfernen`}
-                          confirm={{
-                            title: `${member.name} aus ${quota.name} entfernen?`,
-                            text: "Die Person zählt dann nicht mehr zu diesem Kontingent. In Entra ändert sich nichts.",
-                            action: "Entfernen",
-                          }}
-                          onConfirm={() =>
-                            removeQuotaMember(quota.id, member.oid).then(
-                              (next) => {
-                                onChanged(next);
-                                onMessage({ kind: "status", text: `${member.name} ist entfernt.` });
-                              },
-                              (problem: unknown) =>
-                                onMessage({
-                                  kind: "alert",
-                                  text: errorText(problem, "Die Person ließ sich nicht entfernen."),
-                                }),
-                            )
-                          }
-                        >
-                          Entfernen
-                        </ConfirmButton>
-                      </td>
+                      {canEdit && (
+                        <td>
+                          <ConfirmButton
+                            className="button button-secondary"
+                            aria-label={`${member.name} aus ${quota.name} entfernen`}
+                            confirm={{
+                              title: `${member.name} aus ${quota.name} entfernen?`,
+                              text: "Die Person zählt dann nicht mehr zu diesem Kontingent. In Entra ändert sich nichts.",
+                              action: "Entfernen",
+                            }}
+                            onConfirm={() =>
+                              removeQuotaMember(quota.id, member.oid).then(
+                                (next) => {
+                                  onChanged(next);
+                                  onMessage({
+                                    kind: "status",
+                                    text: `${member.name} ist entfernt.`,
+                                  });
+                                },
+                                (problem: unknown) =>
+                                  onMessage({
+                                    kind: "alert",
+                                    text: errorText(
+                                      problem,
+                                      "Die Person ließ sich nicht entfernen.",
+                                    ),
+                                  }),
+                              )
+                            }
+                          >
+                            Entfernen
+                          </ConfirmButton>
+                        </td>
+                      )}
                     </tr>
                   );
                 })}
@@ -322,48 +331,52 @@ function QuotaCard({
             </table>
           </div>
         )}
-        <div className="lz-quota-add">
-          <PersonPicker
-            id={`lz-kontingent-person-${quota.id}`}
-            label="Person zuordnen"
-            hint="Person aus Entra"
-            find={searchLicensePeople}
-            value={person}
-            onChange={setPerson}
-          />
-          <button
-            type="button"
-            className="button button-primary"
-            disabled={!person || busy}
-            onClick={add}
-          >
-            Zuordnen
-          </button>
-        </div>
-        <div className="actions">
-          <button type="button" className="button button-secondary" onClick={onEdit}>
-            Kontingent bearbeiten
-          </button>
-          <ConfirmButton
-            className="button button-secondary"
-            confirm={{
-              title: `Kontingent ${quota.name} löschen?`,
-              text: `Das Kontingent und die Zuordnung von ${assigned} ${assigned === 1 ? "Person" : "Personen"} werden gelöscht. In Entra ändert sich nichts.`,
-              action: "Löschen",
-              danger: true,
-            }}
-            onConfirm={() =>
-              deleteQuota(quota.id).then(onDeleted, (problem: unknown) =>
-                onMessage({
-                  kind: "alert",
-                  text: errorText(problem, "Das Kontingent ließ sich nicht löschen."),
-                }),
-              )
-            }
-          >
-            Kontingent löschen
-          </ConfirmButton>
-        </div>
+        {canEdit && (
+          <>
+            <div className="lz-quota-add">
+              <PersonPicker
+                id={`lz-kontingent-person-${quota.id}`}
+                label="Person zuordnen"
+                hint="Person aus Entra"
+                find={searchLicensePeople}
+                value={person}
+                onChange={setPerson}
+              />
+              <button
+                type="button"
+                className="button button-primary"
+                disabled={!person || busy}
+                onClick={add}
+              >
+                Zuordnen
+              </button>
+            </div>
+            <div className="actions">
+              <button type="button" className="button button-secondary" onClick={onEdit}>
+                Kontingent bearbeiten
+              </button>
+              <ConfirmButton
+                className="button button-secondary"
+                confirm={{
+                  title: `Kontingent ${quota.name} löschen?`,
+                  text: `Das Kontingent und die Zuordnung von ${assigned} ${assigned === 1 ? "Person" : "Personen"} werden gelöscht. In Entra ändert sich nichts.`,
+                  action: "Löschen",
+                  danger: true,
+                }}
+                onConfirm={() =>
+                  deleteQuota(quota.id).then(onDeleted, (problem: unknown) =>
+                    onMessage({
+                      kind: "alert",
+                      text: errorText(problem, "Das Kontingent ließ sich nicht löschen."),
+                    }),
+                  )
+                }
+              >
+                Kontingent löschen
+              </ConfirmButton>
+            </div>
+          </>
+        )}
       </div>
     </section>
   );
@@ -371,6 +384,7 @@ function QuotaCard({
 
 /** M365 › Lizenzverwaltung › Kontingente: feste Mengen je Bereich mit zugeordneten Personen. */
 export function QuotasPage() {
+  const canEdit = useCanEditLicensing();
   const [orgs, setOrgs] = useState<Org[] | null>(null);
   const [packages, setPackages] = useState<Package[]>([]);
   const [loaded, setLoaded] = useState<{ orgId: number; rows: Quota[] } | null>(null);
@@ -427,6 +441,7 @@ export function QuotasPage() {
         </p>
       )}
       {!failed && !orgs && <p role="status">Wird geladen …</p>}
+      <LicensingReadOnlyNote />
       {orgs && orgs.length === 0 && (
         <p className="panel panel-empty">
           Es gibt noch keine Organisation mit der Zählweise „Kontingente“. Leg sie unter{" "}
@@ -453,17 +468,19 @@ export function QuotasPage() {
               </select>
             </label>
           )}
-          <button
-            type="button"
-            className="button button-primary"
-            aria-expanded={editing !== null}
-            onClick={() => {
-              setMessage(null);
-              setEditing("neu");
-            }}
-          >
-            Kontingent anlegen
-          </button>
+          {canEdit && (
+            <button
+              type="button"
+              className="button button-primary"
+              aria-expanded={editing !== null}
+              onClick={() => {
+                setMessage(null);
+                setEditing("neu");
+              }}
+            >
+              Kontingent anlegen
+            </button>
+          )}
         </div>
       )}
       {quotas && quotas.length > 0 && (
@@ -472,7 +489,7 @@ export function QuotasPage() {
           {total} Plätzen vergeben
         </p>
       )}
-      {editing !== null && orgId !== null && (
+      {canEdit && editing !== null && orgId !== null && (
         <QuotaForm
           key={editing === "neu" ? "neu" : editing.id}
           orgId={orgId}

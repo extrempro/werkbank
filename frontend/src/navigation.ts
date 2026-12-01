@@ -27,6 +27,8 @@ const PROJECT_ROLES = ["Projekte.Reader", "Projekte.Editor"];
 const INVENTORY_ROLES = ["Bestand.Reader", "Bestand.Editor"];
 const TENANT_READER = "Tenant.Reader";
 const LICENSE_MANAGER = "Lizenzen.Verwaltung";
+const LICENSE_READER = "Lizenzen.Leser";
+const LICENSE_ROLES = [LICENSE_READER, LICENSE_MANAGER];
 const DEVICES_ROLE = "Geraete.Zuordnung";
 const BUDGET_MANAGER = "Budget.Manager";
 const BUDGET_ROLES = ["Budget.Reader", "Budget.Editor", BUDGET_MANAGER];
@@ -168,7 +170,7 @@ export function areasFor(roles: readonly string[]): NavArea[] {
     hasAny(roles, [
       ...CONFIG_ROLES,
       TENANT_READER,
-      LICENSE_MANAGER,
+      ...LICENSE_ROLES,
       DEVICES_ROLE,
       ...EVERGREEN_ROLES,
     ])
@@ -192,7 +194,7 @@ export function areasFor(roles: readonly string[]): NavArea[] {
         items: [{ path: EVERGREEN_M365_PATH, label: "Nachrichtencenter", icon: "evergreen" }],
       });
     }
-    if (roles.includes(LICENSE_MANAGER)) {
+    if (hasAny(roles, LICENSE_ROLES)) {
       groups.push({
         title: "Lizenzverwaltung",
         items: [
@@ -201,7 +203,10 @@ export function areasFor(roles: readonly string[]): NavArea[] {
           { path: LICENSING_QUOTAS_PATH, label: "Kontingente", icon: "statistik" },
           { path: LICENSING_DEVIATIONS_PATH, label: "Abgleich", icon: "aenderungen" },
           { path: LICENSING_PACKAGES_PATH, label: "Pakete", icon: "lizenzen" },
-          { path: LICENSING_IMPORT_PATH, label: "Import", icon: "import" },
+          { path: LICENSES_PATH, label: "Gekaufte Lizenzen", icon: "lizenzen" },
+          ...(roles.includes(LICENSE_MANAGER)
+            ? [{ path: LICENSING_IMPORT_PATH, label: "Import", icon: "import" as const }]
+            : []),
         ],
       });
     }
@@ -210,7 +215,6 @@ export function areasFor(roles: readonly string[]): NavArea[] {
       groups.push({
         title: "Tenant",
         items: [
-          { path: LICENSES_PATH, label: "Lizenzen", icon: "lizenzen" },
           { path: USERS_PATH, label: "Benutzer", icon: "benutzer" },
           ...(roles.includes(TENANT_READER)
             ? [
@@ -242,10 +246,10 @@ export function areasFor(roles: readonly string[]): NavArea[] {
         ? "/m365"
         : hasAny(roles, EVERGREEN_ROLES)
           ? EVERGREEN_M365_PATH
-          : roles.includes(LICENSE_MANAGER)
+          : hasAny(roles, LICENSE_ROLES)
             ? LICENSING_PATH
             : roles.includes(TENANT_READER)
-              ? LICENSES_PATH
+              ? USERS_PATH
               : DEVICE_ASSOCIATION_PATH,
       groups,
     });

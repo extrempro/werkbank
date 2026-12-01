@@ -173,6 +173,25 @@ def test_rights(db: Session) -> None:
 
 
 @pytest.mark.db
+def test_reader_sees_everything_but_changes_nothing(db: Session) -> None:
+    leser = client_for(["Lizenzen.Leser"], "lz-leser")
+    for path in ("/packages", "/orgs", "/positions", "/overview", "/deviations"):
+        assert leser.get(f"{BASE}{path}").status_code == 200, path
+    assert leser.get("/api/tenant/licenses").status_code == 200
+    # Kein Tenant außer den gekauften Lizenzen
+    assert leser.get("/api/tenant/users").status_code == 403
+    assert leser.get("/api/tenant/credentials").status_code == 403
+    # Nichts ändern, nichts importieren, keine Suche in Entra
+    assert leser.post(f"{BASE}/orgs", json={"name": "X"}, headers=HEADERS).status_code == 403
+    assert leser.post(f"{BASE}/positions", json={}, headers=HEADERS).status_code == 403
+    assert leser.post(f"{BASE}/quotas", json={}, headers=HEADERS).status_code == 403
+    assert leser.post(f"{BASE}/packages/refresh", headers=HEADERS).status_code == 403
+    assert leser.get(f"{BASE}/groups", params={"q": "lic"}).status_code == 403
+    assert leser.get(f"{BASE}/people", params={"q": "ina"}).status_code == 403
+    assert leser.post(f"{BASE}/import/check", json={}, headers=HEADERS).status_code == 403
+
+
+@pytest.mark.db
 def test_packages(manager: tuple[TestClient, FakeDirectory], db: Session) -> None:
     client, directory = manager
     hits = client.get(f"{BASE}/groups", params={"q": "lic"}).json()

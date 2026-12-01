@@ -120,7 +120,12 @@ const RIGHT_AREAS: readonly RightArea[] = [
       [
         "Verwalten",
         "Lizenzen.Verwaltung",
-        "Lizenzverwaltung; im Tenant Lizenzen, Benutzer, Dienststatus und Nutzung",
+        "Lizenzverwaltung ändern und importieren; im Tenant Benutzer, Dienststatus und Nutzung",
+      ],
+      [
+        "Lesen",
+        "Lizenzen.Leser",
+        "Lizenzverwaltung und gekaufte Lizenzen ansehen, ohne Änderungen",
       ],
     ],
   },

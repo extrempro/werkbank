@@ -226,7 +226,11 @@ def test_api_lists_licenses_and_history_for_readers_only(db: Session) -> None:
     assert stranger.get(f"{BASE}/licenses").status_code == 403
     assert stranger.get(f"{BASE}/users").status_code == 403
 
-    reader = client_for(["Tenant.Reader"], "tenant-leser")
+    # Gekaufte Lizenzen nur noch für die Lizenz-Rollen, nicht mehr für Tenant.Reader
+    tenant_only = client_for(["Tenant.Reader"], "tenant-nur")
+    assert tenant_only.get(f"{BASE}/licenses").status_code == 403
+    assert tenant_only.get(f"{BASE}/users").status_code == 200
+    reader = client_for(["Lizenzen.Leser", "Tenant.Reader"], "tenant-leser")
     data = reader.get(f"{BASE}/licenses").json()
     assert data["enabled"] is False
     assert (data["total"], data["consumed"]) == (70, 73)
@@ -249,7 +253,7 @@ def test_api_lists_licenses_and_history_for_readers_only(db: Session) -> None:
 
 @pytest.mark.db
 def test_api_is_empty_before_first_fetch(db: Session) -> None:
-    reader = client_for(["Tenant.Reader"], "tenant-leer")
+    reader = client_for(["Lizenzen.Leser", "Tenant.Reader"], "tenant-leer")
     data = reader.get(f"{BASE}/licenses").json()
     assert (data["fetched_at"], data["entries"]) == (None, [])
     users = reader.get(f"{BASE}/users").json()

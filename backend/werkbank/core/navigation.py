@@ -29,6 +29,7 @@ EVERGREEN = (Role.EVERGREEN_READER, Role.EVERGREEN_EDITOR)
 BUDGET = (Role.BUDGET_READER, Role.BUDGET_EDITOR, Role.BUDGET_MANAGER)
 PROJECTS = (Role.PROJECTS_READER, Role.PROJECTS_EDITOR)
 INVENTORY = (Role.INVENTORY_READER, Role.INVENTORY_EDITOR)
+LICENSES = (Role.LICENSE_READER, Role.LICENSE_MANAGER)
 EVERYONE: tuple[str, ...] = ()
 
 # Seite → Rollen (eine davon genügt; leer = alle Angemeldeten). Wie areasFor im Frontend.
@@ -40,17 +41,17 @@ PAGES: dict[str, tuple[str, ...]] = {
     "/m365/einstellungen": CONFIG,
     "/m365/empfehlungen": CONFIG,
     "/m365/snapshots": CONFIG,
-    "/m365/lizenzen": (Role.TENANT_READER, Role.LICENSE_MANAGER),
+    "/m365/lizenzen": LICENSES,
     "/m365/benutzer": (Role.TENANT_READER, Role.LICENSE_MANAGER),
     "/m365/zugangsdaten": (Role.TENANT_READER,),
     "/m365/dienststatus": (Role.TENANT_READER, Role.LICENSE_MANAGER),
     "/m365/nutzung": (Role.TENANT_READER, Role.LICENSE_MANAGER),
-    "/m365/lizenzverwaltung": (Role.LICENSE_MANAGER,),
-    "/m365/lizenzverwaltung/stellen": (Role.LICENSE_MANAGER,),
-    "/m365/lizenzverwaltung/pakete": (Role.LICENSE_MANAGER,),
-    "/m365/lizenzverwaltung/abgleich": (Role.LICENSE_MANAGER,),
+    "/m365/lizenzverwaltung": LICENSES,
+    "/m365/lizenzverwaltung/stellen": LICENSES,
+    "/m365/lizenzverwaltung/pakete": LICENSES,
+    "/m365/lizenzverwaltung/abgleich": LICENSES,
     "/m365/lizenzverwaltung/import": (Role.LICENSE_MANAGER,),
-    "/m365/lizenzverwaltung/kontingente": (Role.LICENSE_MANAGER,),
+    "/m365/lizenzverwaltung/kontingente": LICENSES,
     "/m365/geraete/zuordnung": (Role.DEVICES_ASSOCIATION,),
     "/m365/neuerungen": EVERGREEN,
     "/budget": BUDGET,

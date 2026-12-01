@@ -116,7 +116,8 @@ Wenn alle einmal angemeldet waren und die Gruppen eingetragen sind, können die 
 | Evergreen Bearbeiter | `Evergreen.Editor` | Evergreen-Einträge anlegen, bewerten, Notizen anfügen, abschließen und wieder öffnen |
 | IT-Tools Nutzer | `Tools.User` | Bereich IT-Tools öffnen (Rechner, Generatoren, Konverter) |
 | Tenant Leser | `Tenant.Reader` | Lizenzen und Benutzerzahlen des Tenants mit Verlauf ansehen |
-| Lizenz-Verwalter | `Lizenzen.Verwaltung` | Lizenzverwaltung (Pakete, Stellen, Übersicht); Lizenzen, Benutzer, Dienststatus und Nutzung ohne Zertifikate und Secrets |
+| Lizenz-Verwalter | `Lizenzen.Verwaltung` | Lizenzverwaltung ändern und importieren, gekaufte Lizenzen; im Tenant Benutzer, Dienststatus und Nutzung ohne Zertifikate und Secrets |
+| Lizenz-Leser | `Lizenzen.Leser` | Lizenzverwaltung (Übersicht, Stellen, Kontingente, Pakete, Abgleich) und gekaufte Lizenzen nur lesen |
 | Budget Bearbeiter | `Budget.Editor` | IT-Budget ansehen; Konten, Budgetposten, Verträge, Partner und Rechnungen pflegen |
 | Budgetverwalter | `Budget.Manager` | Wie Bearbeiter, dazu Rechnungen buchen und die Einstellungen festlegen |
 | Budget Leser | `Budget.Reader` | IT-Budget ansehen |
@@ -173,6 +174,7 @@ Je Rolle eine Sicherheitsgruppe. **Die Gruppennamen sind frei wählbar**, z. B. 
 | `GG-Werkbank-Tools` | Tools.User |
 | `GG-Werkbank-Tenant` | Tenant.Reader |
 | `GG-Werkbank-Lizenzen` | Lizenzen.Verwaltung |
+| `GG-Werkbank-Lizenzen-Lesen` | Lizenzen.Leser |
 | `GG-Werkbank-Budget-IT` | Budget.Editor |
 | `GG-Werkbank-Budget-Verwaltung` | Budget.Manager |
 | `GG-Werkbank-Monitoring` | Monitoring.Reader |

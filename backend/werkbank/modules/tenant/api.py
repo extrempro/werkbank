@@ -28,6 +28,10 @@ router = APIRouter(prefix="/api/tenant")
 Reader = Annotated[CurrentUser, Depends(require_roles(Role.TENANT_READER))]
 # Lizenzen, Benutzer und Dienststatus sieht auch der Lizenz-Verwalter (Zugangsdaten nicht)
 Viewer = Annotated[CurrentUser, Depends(require_roles(Role.TENANT_READER, Role.LICENSE_MANAGER))]
+# Gekaufte Lizenzen: nur die Lizenz-Rollen (seit 0.181.0 nicht mehr Tenant.Reader)
+LicenseViewer = Annotated[
+    CurrentUser, Depends(require_roles(Role.LICENSE_READER, Role.LICENSE_MANAGER))
+]
 LicenseId = Annotated[int, Path(ge=1)]
 # Zeitraum des Verlaufs in Tagen
 Days = Annotated[int, Query(ge=30, le=1095)]
@@ -130,7 +134,7 @@ def _since(days: int) -> date:
 
 
 @router.get("/licenses")
-def list_licenses(user: Viewer, db: DbDep, settings: SettingsDep) -> LicenseListOut:
+def list_licenses(user: LicenseViewer, db: DbDep, settings: SettingsDep) -> LicenseListOut:
     rows = db.scalars(select(TenantLicense).where(TenantLicense.active.is_(True))).all()
     entries = sorted(
         (license_out(row) for row in rows), key=lambda entry: (entry.name.lower(), entry.sku_id)
@@ -147,7 +151,7 @@ def list_licenses(user: Viewer, db: DbDep, settings: SettingsDep) -> LicenseList
 
 @router.get("/licenses/{license_id}")
 def get_license(
-    user: Viewer, db: DbDep, license_id: LicenseId, days: Days = 90
+    user: LicenseViewer, db: DbDep, license_id: LicenseId, days: Days = 90
 ) -> LicenseDetailOut:
     row: TenantLicense | None = db.get(TenantLicense, license_id)
     if row is None:

@@ -152,7 +152,7 @@ describe("LicensesPage", () => {
     expect(urls[0]).toBe("/api/tenant/licenses/2?days=90");
     fireEvent.click(screen.getByRole("button", { name: "1 Jahr" }));
     await vi.waitFor(() => expect(urls).toContain("/api/tenant/licenses/2?days=365"));
-    expect(screen.getByRole("link", { name: "Zurück zu den Lizenzen" })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: "Zurück zu den gekauften Lizenzen" })).toHaveAttribute(
       "href",
       "/m365/lizenzen",
     );
