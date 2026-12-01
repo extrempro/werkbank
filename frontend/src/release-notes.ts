@@ -24,6 +24,19 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.186.0",
+    date: "2026-12-01",
+    summary: "Gekaufte Lizenzen: kostenlose zählen nicht mehr mit.",
+    sections: [
+      {
+        area: "Microsoft 365",
+        entries: [
+          "Bei den gekauften Lizenzen zählen „Gekauft“ und „Zugewiesen“ nur noch Lizenzen mit Stichtag. Lizenzen ohne Stichtag, etwa kostenlose, stehen weiter in der Liste, mit dem Hinweis „ohne Stichtag, nicht mitgezählt“.",
+        ],
+      },
+    ],
+  },
+  {
     version: "0.185.0",
     date: "2026-12-01",
     summary: "Tabellen passen auf den Bildschirm, Spalten lassen sich breiter ziehen.",
