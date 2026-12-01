@@ -12,6 +12,7 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ### Geändert
 
+- Handbuch: Die Angabe „Für: …“ über einem Thema bricht am Handy um, statt die Seite zu verbreitern.
 - Berechtigungen: Der Bereich „Evergreen“ heißt jetzt „M365-Nachrichtencenter“ (Verwaltung, Konto, Handbuch, Benachrichtigungen); die Rollen `Evergreen.Reader` und `Evergreen.Editor` bleiben. „M365-Lizenzen“ steht jetzt auch unter „Meine Rechte“ und in der Übersicht der Rechte im Handbuch.
 
 ## [0.177.0] – 2026-12-01

@@ -20192,3 +20192,9 @@ body.is-resizing * {
 .lz-quota-add > :first-child {
   flex: 1 1 280px;
 }
+
+/* Lange Pillen (z. B. „Für: …“ im Handbuch) brechen um, statt die Seite zu verbreitern */
+.pill-wrap {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
