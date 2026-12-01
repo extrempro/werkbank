@@ -4,6 +4,10 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+### Sicherheit
+
+- Frontend (nur Werkzeuge): `cross-spawn` per npm-Override auf 7.1.2 (GHSA-ghv9-86vm-4v8m, Befehlseinschleusung unter Windows beim Start von Batch-Dateien; kam über eslint). Bewusste Ausnahme von der 7-Tage-Regel, da Sicherheitskorrektur; betrifft nur Windows und den Build, nicht die laufende Anwendung.
+
 ## [0.185.0] – 2026-12-01
 
 ### Hinzugefügt
