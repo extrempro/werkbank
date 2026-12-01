@@ -5,6 +5,8 @@ import type { Org, Overview, Package, Position } from "./api";
 import { LicensingOverviewPage } from "./LicensingOverviewPage";
 import { PackagesPage } from "./PackagesPage";
 import { PositionsPage } from "./PositionsPage";
+import { DeviationsPage } from "./DeviationsPage";
+import type { DeviationList } from "./api";
 
 afterEach(() => {
   cleanup();
@@ -77,6 +79,7 @@ function position(overrides: Partial<Position>): Position {
     note: "",
     created_at: "2026-12-01T08:00:00Z",
     updated_at: "2026-12-01T08:00:00Z",
+    deviations: [],
     ...overrides,
   };
 }
@@ -88,7 +91,14 @@ const POSITIONS: Position[] = [
     person_name: "Ina Beispiel",
   }),
   position({ id: 2, title: "Assistenz", cost_center: "KST 200", person_text: "Max Muster" }),
-  position({ id: 3, title: "Leitung", package_id: null, package_name: null, sku_name: null }),
+  position({
+    id: 3,
+    title: "Leitung",
+    package_id: null,
+    package_name: null,
+    sku_name: null,
+    deviations: ["ohne_plan"],
+  }),
 ];
 
 function stubFetch(routes: Record<string, unknown>) {
@@ -116,6 +126,7 @@ describe("Navigation", () => {
     expect(paths).toEqual([
       "/m365/lizenzverwaltung",
       "/m365/lizenzverwaltung/stellen",
+      "/m365/lizenzverwaltung/abgleich",
       "/m365/lizenzverwaltung/pakete",
       "/m365/lizenzen",
       "/m365/benutzer",
@@ -149,6 +160,12 @@ describe("Übersicht", () => {
       cost_centers: [
         { cost_center: "KST 100", counts: { "Gruppe 1": { "Microsoft 365 E3": 3 } }, total: 4 },
       ],
+      packages: [
+        { id: 1, name: "E3 full", sku_name: "Microsoft 365 E3", planned: 3, members: 4 },
+        { id: 2, name: "E3 limited", sku_name: "Microsoft 365 E3", planned: 2, members: 2 },
+      ],
+      warnings: 5,
+      hints: 1,
       positions: 4,
       filled: 3,
       without_license: 1,
@@ -160,6 +177,12 @@ describe("Übersicht", () => {
     expect(within(table).getByText("E3 full, E3 limited")).toBeTruthy();
     expect(screen.getByText("3 × Microsoft 365 E3")).toBeTruthy();
     expect(screen.getByRole("columnheader", { name: "ohne Gruppe" })).toBeTruthy();
+    const packs = screen.getByRole("table", { name: "Geplant und in der Gruppe je Paket" });
+    expect(within(packs).getByText("+1")).toBeTruthy();
+    expect(within(packs).getByText("passt")).toBeTruthy();
+    expect(screen.getByRole("link", { name: "5" }).getAttribute("href")).toBe(
+      "/m365/lizenzverwaltung/abgleich",
+    );
   });
 });
 
@@ -265,5 +288,101 @@ describe("Stellen", () => {
     const row = screen.getByRole("rowheader", { name: /Assistenz/ }).closest("tr");
     fireEvent.click(within(row as HTMLElement).getByText("KST 200"));
     expect(window.location.search).toContain("auswahl=2");
+  });
+});
+
+describe("Abgleich", () => {
+  const list: DeviationList = {
+    kinds: {
+      nicht_in_gruppe: "Geplant, aber nicht in der Gruppe",
+      ohne_stelle: "In einer Paketgruppe ohne Stelle",
+      frei_mit_lizenz: "Stelle frei, aber Lizenz geplant",
+    },
+    fetched_at: "2026-12-01T08:00:00Z",
+    entries: [
+      {
+        key: "nicht_in_gruppe:1",
+        kind: "nicht_in_gruppe",
+        level: "warnung",
+        title: "Geplant, aber nicht in der Gruppe",
+        subject: "Ina Beispiel",
+        detail: "Stelle Sachbearbeitung plant „E3 full“",
+        position_id: 1,
+        package_id: 1,
+        first_seen: "2026-12-01T08:00:00Z",
+        new: true,
+      },
+      {
+        key: "ohne_stelle:x",
+        kind: "ohne_stelle",
+        level: "warnung",
+        title: "In einer Paketgruppe ohne Stelle",
+        subject: "Otto Muster",
+        detail: "In E3 full",
+        position_id: null,
+        package_id: 1,
+        first_seen: "2026-11-30T08:00:00Z",
+        new: false,
+      },
+      {
+        key: "frei_mit_lizenz:2",
+        kind: "frei_mit_lizenz",
+        level: "hinweis",
+        title: "Stelle frei, aber Lizenz geplant",
+        subject: "Assistenz",
+        detail: "Plant „E3 full“",
+        position_id: 2,
+        package_id: 1,
+        first_seen: null,
+        new: false,
+      },
+    ],
+  };
+
+  it("gruppiert nach Art, filtert und führt zur Stelle", async () => {
+    stubFetch({ "GET /api/licensing/deviations": list });
+    render(<DeviationsPage />);
+    await screen.findByRole("table", { name: "Abweichungen" });
+    expect(screen.getByRole("button", { name: /Geplant, aber nicht in der Gruppe/ })).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Ina Beispiel" }).getAttribute("href")).toBe(
+      "/m365/lizenzverwaltung/stellen?auswahl=1",
+    );
+    expect(screen.getByRole("link", { name: "Otto Muster" }).getAttribute("href")).toBe(
+      "/m365/lizenzverwaltung/pakete",
+    );
+    fireEvent.click(screen.getByRole("button", { name: /^Neu/ }));
+    expect(screen.getByText("1 von 3 Abweichungen")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /^Hinweise/ }));
+    const table = screen.getByRole("table", { name: "Abweichungen" });
+    expect([...table.querySelectorAll("th[scope=row]")].map((cell) => cell.textContent)).toEqual([
+      "Assistenz",
+    ]);
+  });
+
+  it("gleicht auf Knopfdruck neu ab", async () => {
+    const calls = stubFetch({
+      "GET /api/licensing/deviations": { ...list, entries: [] },
+      "POST /api/licensing/packages/refresh": [],
+    });
+    render(<DeviationsPage />);
+    expect(await screen.findByText("Planung und Entra passen zusammen.")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Jetzt abgleichen" }));
+    await screen.findByText("Der Abgleich mit Entra ist aktuell.");
+    expect(calls.some((call) => call.url.endsWith("/packages/refresh"))).toBe(true);
+  });
+});
+
+describe("Stellen mit Abweichung", () => {
+  it("zeigt die Zahl in der Liste und filtert danach", async () => {
+    stubFetch({
+      "GET /api/licensing/positions": POSITIONS,
+      "GET /api/licensing/orgs": ORGS,
+      "GET /api/licensing/packages": PACKAGES,
+    });
+    render(<PositionsPage />);
+    await screen.findByRole("table", { name: "Stellen" });
+    expect(screen.getByText("1 Abweichung")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /^Mit Abweichung/ }));
+    expect(screen.getByText("1 von 3 Stellen")).toBeTruthy();
   });
 });

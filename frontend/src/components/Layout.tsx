@@ -75,6 +75,7 @@ import {
   INVENTORY_POSITIONS_PATH,
   INVENTORY_WORKPLACES_PATH,
   LICENSES_PATH,
+  LICENSING_DEVIATIONS_PATH,
   LICENSING_PACKAGES_PATH,
   LICENSING_PATH,
   LICENSING_POSITIONS_PATH,
@@ -201,6 +202,7 @@ import { HealthPage } from "../modules/tenant/HealthPage";
 import { LicensesPage } from "../modules/tenant/LicensesPage";
 import { UsagePage } from "../modules/tenant/UsagePage";
 import { UsersPage } from "../modules/tenant/UsersPage";
+import { DeviationsPage as LicenseDeviationsPage } from "../modules/licensing/DeviationsPage";
 import { LicensingOverviewPage } from "../modules/licensing/LicensingOverviewPage";
 import { PackagesPage as LicensePackagesPage } from "../modules/licensing/PackagesPage";
 import { PositionsPage as LicensePositionsPage } from "../modules/licensing/PositionsPage";
@@ -569,6 +571,8 @@ export function Layout({ me }: LayoutProps) {
     page = <LicensingOverviewPage />;
   } else if (path === LICENSING_POSITIONS_PATH && current) {
     page = <LicensePositionsPage />;
+  } else if (path === LICENSING_DEVIATIONS_PATH && current) {
+    page = <LicenseDeviationsPage />;
   } else if (path === LICENSING_PACKAGES_PATH && current) {
     page = <LicensePackagesPage />;
   } else if (path === USERS_PATH && current) {
