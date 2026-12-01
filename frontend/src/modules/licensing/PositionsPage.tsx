@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { errorText, formatDateTime } from "../../api";
+import { ComboField, type ComboItem } from "../../components/ComboField";
 import { ConfirmButton } from "../../components/ConfirmDialog";
 import { closeDetail, DetailPane, detailLayout } from "../../components/DetailPane";
 import { Feedback, type FeedbackMessage } from "../../components/Feedback";
@@ -38,6 +39,7 @@ import {
   fetchPosition,
   fetchPositions,
   personLabel,
+  searchInventoryPositions,
   searchLicensePeople,
   updatePosition,
   type Org,
@@ -121,6 +123,7 @@ function emptyForm(orgId: number | null): PositionUpdate {
     person_text: "",
     package_id: null,
     note: "",
+    inventory_position_id: null,
   };
 }
 
@@ -138,8 +141,24 @@ function formOf(position: PositionDetail): PositionUpdate {
     person_text: position.person_text,
     package_id: position.package_id,
     note: position.note,
+    inventory_position_id:
+      position.inventory_via === "manuell" ? position.inventory_position_id : null,
   };
 }
+
+interface InventoryItem extends ComboItem {
+  id: number;
+}
+
+const findInventory = (query: string) =>
+  searchInventoryPositions(query.trim()).then((hits) => ({
+    items: hits.map((hit) => ({
+      id: hit.id,
+      label: `${hit.number} ${hit.name}`,
+      detail: hit.person_name || "unbesetzt",
+    })),
+    total: hits.length,
+  }));
 
 /** Anlegen oder Bearbeiten einer Stelle mit Verlauf (im Detail neben der Liste). */
 function PositionEditor({
@@ -164,6 +183,7 @@ function PositionEditor({
   const [problems, setProblems] = useState<Problem[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [inventory, setInventory] = useState<InventoryItem | null>(null);
 
   useEffect(() => {
     if (id === null) {
@@ -175,6 +195,13 @@ function PositionEditor({
         if (active) {
           setDetail(loaded);
           setForm(formOf(loaded));
+          setInventory(
+            loaded.inventory_via === "manuell" &&
+              loaded.inventory_position_id &&
+              loaded.inventory_label
+              ? { id: loaded.inventory_position_id, label: loaded.inventory_label, detail: "" }
+              : null,
+          );
         }
       },
       (problem: unknown) =>
@@ -364,6 +391,25 @@ function PositionEditor({
             </select>
           )}
         </Field>
+        {detail?.inventory_via === "person" && !form.inventory_position_id ? (
+          <p className="small">
+            Mit dem IT-Bestand über die Person verknüpft: {detail.inventory_label}
+          </p>
+        ) : (
+          <ComboField<InventoryItem>
+            label="Stelle im IT-Bestand"
+            hint="Nur nötig, wenn die Stelle frei ist; sonst verknüpft die Werkbank über die Person."
+            minLength={1}
+            placeholder="Nummer, Bezeichnung oder Person"
+            search={findInventory}
+            nothingFound={(query) => `Keine Stelle im IT-Bestand gefunden für „${query}“.`}
+            value={inventory}
+            onChange={(item) => {
+              setInventory(item);
+              set("inventory_position_id", item ? Number(item.id) : null);
+            }}
+          />
+        )}
         {input("note", "Notiz", "lz-notiz", 500, { wide: true })}
         {error && (
           <p role="alert" className="hint-box hint-bad">

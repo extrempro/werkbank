@@ -56,6 +56,7 @@ from werkbank.modules.inventory.statistics import router as inventory_statistics
 from werkbank.modules.inventory.tasks import inventory_tasks
 from werkbank.modules.inventory.whereabouts import router as inventory_whereabouts_router
 from werkbank.modules.licensing.api import router as licensing_router
+from werkbank.modules.licensing.bestand_api import router as licensing_bestand_router
 from werkbank.modules.licensing.import_api import router as licensing_import_router
 from werkbank.modules.licensing.notifications import licensing_tasks
 from werkbank.modules.licensing.quotas_api import router as licensing_quotas_router
@@ -226,6 +227,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(licensing_import_router)
     app.include_router(licensing_quotas_router)
     app.include_router(licensing_router)
+    app.include_router(licensing_bestand_router)
 
     @app.get("/health", include_in_schema=False)
     def health() -> dict[str, str]:

@@ -24,6 +24,25 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.179.0",
+    date: "2026-12-01",
+    summary: "IT-Bestand: Lizenz an der Stelle.",
+    sections: [
+      {
+        area: "IT-Bestand",
+        entries: [
+          "In der Übersicht einer Stelle steht jetzt der Block „Lizenz“: welches Microsoft-365-Paket geplant ist, in welcher Lizenzgruppe die Person in Entra ist, welche Dienste sie hat und ob alles zusammenpasst.",
+        ],
+      },
+      {
+        area: "Microsoft 365",
+        entries: [
+          "In der Lizenzverwaltung verknüpfst du freie Stellen von Hand mit einer Stelle im IT-Bestand; besetzte verknüpft die Werkbank über die Person.",
+        ],
+      },
+    ],
+  },
+  {
     version: "0.178.0",
     date: "2026-12-01",
     summary: "FortiAnalyzer: Geräte von Hand zuordnen.",

@@ -8,6 +8,7 @@ import { PositionsPage } from "./PositionsPage";
 import { DeviationsPage } from "./DeviationsPage";
 import { ImportPage } from "./ImportPage";
 import { QuotasPage } from "./QuotasPage";
+import { InventoryLicenseBlock } from "./InventoryLicenseBlock";
 import type { DeviationList, ImportCheck, Quota } from "./api";
 
 afterEach(() => {
@@ -82,6 +83,9 @@ function position(overrides: Partial<Position>): Position {
     created_at: "2026-12-01T08:00:00Z",
     updated_at: "2026-12-01T08:00:00Z",
     deviations: [],
+    inventory_position_id: null,
+    inventory_label: null,
+    inventory_via: null,
     ...overrides,
   };
 }
@@ -568,5 +572,55 @@ describe("Kontingente", () => {
     fireEvent.change(screen.getByLabelText(/Menge/), { target: { value: "zwei" } });
     fireEvent.click(screen.getByRole("button", { name: "Kontingent speichern" }));
     expect(await screen.findByText("2 Angaben fehlen noch.")).toBeTruthy();
+  });
+});
+
+describe("Lizenz im IT-Bestand", () => {
+  it("zeigt Plan, Stand in Entra, Dienste und Abweichungen", async () => {
+    stubFetch({
+      "GET /api/inventory/positions/7/license": {
+        via: "person",
+        planned_package: "E3 limited",
+        planned_license: "Microsoft 365 E3",
+        services: [
+          { name: "Exchange", on: true },
+          { name: "Intune", on: false },
+        ],
+        groups: ["E3 full"],
+        enabled: true,
+        fetched_at: "2026-12-01T08:00:00Z",
+        hints: ["In einer anderen Paketgruppe als geplant: Geplant „E3 limited“, in E3 full"],
+        manage_path: null,
+      },
+    });
+    render(<InventoryLicenseBlock positionId={7} />);
+    expect(await screen.findByText("E3 limited")).toBeTruthy();
+    expect(screen.getByText("über die Person")).toBeTruthy();
+    expect(screen.getByText("E3 full")).toBeTruthy();
+    expect(screen.getByText("Planung und Entra passen nicht")).toBeTruthy();
+    expect(screen.queryByRole("link", { name: "In der Lizenzverwaltung öffnen" })).toBeNull();
+  });
+
+  it("verweist den Lizenz-Verwalter in die Lizenzverwaltung", async () => {
+    stubFetch({
+      "GET /api/inventory/positions/8/license": {
+        via: "manuell",
+        planned_package: "E3 full",
+        planned_license: "Microsoft 365 E3",
+        services: [],
+        groups: ["E3 full"],
+        enabled: true,
+        fetched_at: "2026-12-01T08:00:00Z",
+        hints: [],
+        manage_path: "/m365/lizenzverwaltung/stellen?auswahl=3",
+      },
+    });
+    render(<InventoryLicenseBlock positionId={8} />);
+    expect(
+      (await screen.findByRole("link", { name: "In der Lizenzverwaltung öffnen" })).getAttribute(
+        "href",
+      ),
+    ).toBe("/m365/lizenzverwaltung/stellen?auswahl=3");
+    expect(screen.getByText("passt")).toBeTruthy();
   });
 });

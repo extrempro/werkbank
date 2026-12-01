@@ -94,6 +94,11 @@ export const HELP = {
     text: "Eine feste Menge eines Pakets für einen Bereich. Die Menge zählt als geplant; sind mehr Personen zugeordnet, gilt das Kontingent als überbucht.",
     topic: ["m365", "lizenz-kontingente"],
   },
+  "lizenzen.bestand": {
+    term: "Lizenz einer Stelle",
+    text: "Was die Lizenzverwaltung für diese Stelle plant und in welcher Lizenzgruppe die Person in Entra ist. Verknüpft wird über die Person, freie Stellen von Hand.",
+    topic: ["it-bestand", "stellen"],
+  },
   "lizenzen.zaehlweise": {
     term: "Zählweise einer Organisation",
     text: "„Stellen“ zählt jede Stelle einzeln mit ihrem Paket. „Kontingente“ ist für Organisationen, die feste Mengen je Bereich bekommen; die Personen ordnest du dort zu.",
