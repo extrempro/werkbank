@@ -20,20 +20,36 @@ import httpx
 
 from werkbank.modules.monitoring.fortigate.client import (
     MAX_RESPONSE_BYTES,
-    TIMEOUT_SECONDS,
     FortiGateError,
     pinned_context,
 )
 
 CONFIG_LOGID = "0100044547"
 EVENTS_MAX = 200
-POLL_TRIES = 10
-POLL_WAIT = 0.5
+# Der FortiAnalyzer kann langsam sein: Abruf im Hintergrund wartet länger als die Prüfung
+COLLECT_WAIT = 240.0
+TEST_WAIT = 45.0
+POLL_FIRST = 0.5
+POLL_MAX = 5.0
+# Zeitlimit je Anfrage an den FortiAnalyzer (Suchen anlegen kann dauern)
+REQUEST_TIMEOUT = 60.0
 TEXT_MAX = 255
 
 
 class AnalyzerError(FortiGateError):
     """Der FortiAnalyzer ließ sich nicht abfragen; die Meldung ist für Menschen gedacht."""
+
+
+class AnalyzerPendingError(AnalyzerError):
+    """Die Suche ist angelegt, aber nach der Wartezeit noch nicht fertig."""
+
+    def __init__(self, percentage: int, waited: float) -> None:
+        super().__init__(
+            f"Die Suche im FortiAnalyzer dauert zu lange (nach {waited:.0f} s erst "
+            f"{percentage} % fertig)."
+        )
+        self.percentage = percentage
+        self.waited = waited
 
 
 @dataclass(frozen=True)
@@ -70,7 +86,7 @@ def http_transport(config: AnalyzerConfig, payload: dict[str, Any]) -> dict[str,
     }
     try:
         with (
-            httpx.Client(timeout=TIMEOUT_SECONDS, follow_redirects=False, verify=verify) as client,
+            httpx.Client(timeout=REQUEST_TIMEOUT, follow_redirects=False, verify=verify) as client,
             client.stream(
                 "POST", f"{config.url.rstrip('/')}/jsonrpc", json=payload, headers=headers
             ) as res,
@@ -116,9 +132,10 @@ def http_transport(config: AnalyzerConfig, payload: dict[str, Any]) -> dict[str,
 # Hinweis bei „Access denied“ (Code -32603): angemeldet, aber ohne Recht für diese Anfrage
 ACCESS_DENIED_HINT = (
     "Der API-Admin ist angemeldet, darf diese Anfrage aber nicht. Die Log-Suche legt eine "
-    "Suchaufgabe an (Methode „add“) und braucht deshalb „JSON API Access: Read-Write“; das "
-    "Admin-Profil sollte dann nur „Log View“ lesen dürfen. Nach Änderungen an Rechten den "
-    "API-Schlüssel neu erzeugen, der FortiAnalyzer merkt sich den alten Stand."
+    "Suchaufgabe an (Methode „add“) und braucht deshalb „JSON API Access: Read-Write“ und im "
+    "Admin-Profil „Log View/FortiView: Read-Write“; für die Geräteliste „Device Manager: "
+    "Read-Only“, alles andere auf „None“. Nach Änderungen an Rechten den API-Schlüssel neu "
+    "erzeugen, der FortiAnalyzer merkt sich den alten Stand."
 )
 
 # Häufige Fehlercodes der JSON-RPC-API mit einem Hinweis, woran es liegt
@@ -168,8 +185,13 @@ def config_events(
     end: datetime,
     transport: AnalyzerTransport | None = None,
     sleep: Callable[[float], None] = time.sleep,
+    max_wait: float = COLLECT_WAIT,
 ) -> list[dict[str, Any]]:
-    """Änderungen an der Konfiguration eines Geräts im Zeitraum (höchstens EVENTS_MAX)."""
+    """Änderungen an der Konfiguration eines Geräts im Zeitraum (höchstens EVENTS_MAX).
+
+    Fragt das Ergebnis mit wachsenden Pausen ab (0,5 s bis 5 s), bis höchstens `max_wait`
+    Sekunden gewartet wurde; danach AnalyzerPendingError mit dem Fortschritt.
+    """
     send = transport or http_transport
     url = f"/logview/adom/{config.adom}/logsearch"
     created = _result(
@@ -199,7 +221,10 @@ def config_events(
     tid = created.get("tid")
     if not isinstance(tid, int):
         raise AnalyzerError("Der FortiAnalyzer hat die Suche nicht angelegt.")
-    for _ in range(POLL_TRIES):
+    waited = 0.0
+    pause = POLL_FIRST
+    percentage = 0
+    while True:
         answer = _result(
             send(
                 config,
@@ -228,8 +253,14 @@ def config_events(
                 for row in rows[:EVENTS_MAX]
                 if isinstance(row, dict)
             ]
-        sleep(POLL_WAIT)
-    raise AnalyzerError("Die Suche im FortiAnalyzer dauert zu lange.")
+        raw = answer.get("percentage")
+        percentage = int(raw) if isinstance(raw, int | float) else percentage
+        if waited >= max_wait:
+            raise AnalyzerPendingError(percentage, waited)
+        step = min(pause, max_wait - waited)
+        sleep(step)
+        waited += step
+        pause = min(pause * 1.5, POLL_MAX)
 
 
 @dataclass(frozen=True)
@@ -335,7 +366,19 @@ def diagnose(
         # Ohne Recht für den Device Manager kann die Log-Suche trotzdem gehen
         steps.append(DiagnosisStep("Geräte der ADOM", False, str(error)))
     try:
-        events = config_events(config, devname, start, end, send, sleep)
+        events = config_events(config, devname, start, end, send, sleep, TEST_WAIT)
+    except AnalyzerPendingError as pending:
+        # Rechte und Suche passen, nur das Ergebnis braucht länger als die Prüfung wartet
+        steps.append(
+            DiagnosisStep(
+                "Log-Suche",
+                True,
+                f"Die Suche ist angelegt, die Rechte passen. Nach {pending.waited:.0f} s war sie "
+                f"erst zu {pending.percentage} % fertig; der FortiAnalyzer ist langsam. Der "
+                f"Abruf im Hintergrund wartet bis zu {COLLECT_WAIT / 60:.0f} Minuten.",
+            )
+        )
+        return steps, None
     except AnalyzerError as error:
         steps.append(DiagnosisStep("Log-Suche", False, str(error)))
         return steps, None

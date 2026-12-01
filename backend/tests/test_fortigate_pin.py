@@ -330,3 +330,63 @@ def test_analyzer_errors_are_explained() -> None:
     assert run({"id": 1, "geheim": "x"}) == (
         "Unerwartete Antwort des FortiAnalyzers (Felder: geheim, id)."
     )
+
+
+def _slow_transport(done_after: int) -> tuple[list[str], Any]:
+    """FortiAnalyzer, dessen Suche erst nach `done_after` Abfragen fertig ist."""
+    calls: list[str] = []
+    searches: list[int] = []
+
+    def send(config: Any, payload: dict[str, Any]) -> dict[str, Any]:
+        calls.append(payload["method"])
+        url = payload["params"][0]["url"]
+        if payload["method"] == "add":
+            return {"jsonrpc": "2.0", "id": 1, "result": {"tid": 42}}
+        if url == "/sys/status":
+            return {"id": 1, "result": {"data": {"Version": "v7.6"}}}
+        if url.endswith("/device"):
+            return {"id": 2, "result": {"data": [{"name": "fw-a"}]}}
+        gets = len(searches)
+        searches.append(1)
+        if gets < done_after:
+            return {"id": 2, "result": {"percentage": min(90, 5 * gets), "data": []}}
+        return {"id": 2, "result": {"percentage": 100, "data": [{"user": "admin"}]}}
+
+    return calls, send
+
+
+def test_analyzer_waits_for_slow_search() -> None:
+    from werkbank.modules.monitoring.fortigate.faz import (
+        AnalyzerConfig,
+        AnalyzerPendingError,
+        config_events,
+    )
+
+    config = AnalyzerConfig(url="https://faz.example.com", adom="root", key="k")
+    now = datetime(2026, 12, 1, tzinfo=UTC)
+    pauses: list[float] = []
+    # Langsam, aber innerhalb der Wartezeit: Pausen wachsen bis 5 s
+    _, send = _slow_transport(done_after=12)
+    events = config_events(config, "fw-a", now, now, send, pauses.append)
+    assert events[0]["user"] == "admin"
+    assert pauses[:3] == [0.5, 0.75, 1.125] and max(pauses) == 5.0
+    # Zu langsam: Fortschritt in der Meldung, höchstens max_wait gewartet
+    pauses.clear()
+    _, send = _slow_transport(done_after=1000)
+    with pytest.raises(AnalyzerPendingError) as caught:
+        config_events(config, "fw-a", now, now, send, pauses.append, max_wait=20)
+    assert sum(pauses) == 20
+    assert "nach 20 s erst" in str(caught.value) and "%" in str(caught.value)
+
+
+def test_analyzer_diagnosis_counts_slow_search_as_ok() -> None:
+    from werkbank.modules.monitoring.fortigate.faz import AnalyzerConfig, diagnose
+
+    config = AnalyzerConfig(url="https://faz.example.com", adom="root", key="k")
+    _, send = _slow_transport(done_after=1000)
+    now = datetime(2026, 12, 1, tzinfo=UTC)
+    steps, events = diagnose(config, "fw-a", now, now, send, lambda seconds: None)
+    assert events is None
+    last = steps[-1]
+    assert last.label == "Log-Suche" and last.ok
+    assert "die Rechte passen" in last.text and "4 Minuten" in last.text

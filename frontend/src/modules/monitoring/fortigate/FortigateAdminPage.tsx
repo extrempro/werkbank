@@ -760,7 +760,7 @@ function SettingsForm({
             hint={
               data.analyzer_key_set
                 ? "Ein Schlüssel ist gespeichert. Leer lassen, um ihn zu behalten."
-                : "REST-API-Admin mit „JSON API Access: Read-Write“ (die Log-Suche legt eine Suchaufgabe an) und einem Profil, das nur „Log View“ lesen darf."
+                : "REST-API-Admin mit „JSON API Access: Read-Write“ und einem eigenen Profil: „Log View/FortiView: Read-Write“, „Device Manager: Read-Only“, sonst „None“."
             }
           >
             {(control) => (

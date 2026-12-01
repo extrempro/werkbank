@@ -24,6 +24,20 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.179.1",
+    date: "2026-12-01",
+    summary: "FortiAnalyzer: Geduld mit langsamen Suchen.",
+    sections: [
+      {
+        area: "FortiGate",
+        entries: [
+          "Ist der FortiAnalyzer langsam, wartet die Werkbank jetzt länger auf das Ergebnis der Log-Suche, statt nach wenigen Sekunden aufzugeben. „FortiAnalyzer prüfen“ zeigt, wie weit die Suche schon ist.",
+          "Die Hinweise zu den nötigen Rechten im FortiAnalyzer sind korrigiert: „Log View/FortiView“ braucht Lesen und Schreiben, „Device Manager“ Lesen.",
+        ],
+      },
+    ],
+  },
+  {
     version: "0.179.0",
     date: "2026-12-01",
     summary: "IT-Bestand: Lizenz an der Stelle.",
