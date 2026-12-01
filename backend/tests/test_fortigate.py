@@ -1242,3 +1242,78 @@ def test_admin_analyzer_test(db: Session, tmp_path: Path) -> None:
     answer = client.post(f"{ADMIN}/analyzer/test", headers=HEADERS).json()
     assert [step["ok"] for step in answer["steps"]] == [True, True, False]
     assert "Read-Write" in answer["steps"][2]["text"]
+
+
+@pytest.mark.db
+def test_admin_analyzer_device_mapping(db: Session, tmp_path: Path) -> None:
+    from werkbank.modules.monitoring.fortigate.admin import get_analyzer_transport
+
+    settings = settings_with_key(tmp_path)
+    client = admin(settings)
+    calls: list[dict[str, Any]] = []
+    client.app.dependency_overrides[get_analyzer_transport] = lambda: _faz_transport(calls)  # type: ignore[attr-defined]
+    # Ohne FortiAnalyzer gibt es keine Geräteliste
+    assert client.get(f"{ADMIN}/analyzer/devices").status_code == 409
+    client.put(
+        ADMIN,
+        json={
+            "interval_minutes": 60,
+            "retention_months": 3,
+            "analyzer_enabled": True,
+            "analyzer_url": "https://faz.example.com",
+            "analyzer_key": "faz-schluessel",
+        },
+        headers=HEADERS,
+    )
+    add_devices(db, settings, ("fw-neu",))
+    device_id = db.scalar(select(FgDevice.id).where(FgDevice.name == "fw-neu"))
+
+    listing = client.get(f"{ADMIN}/analyzer/devices").json()
+    assert [device["name"] for device in listing["devices"]] == ["fw-b", "fw-edge"]
+
+    # Ohne Zuordnung sucht die Prüfung unter dem eigenen Namen und nennt die Geräte der ADOM
+    answer = client.post(f"{ADMIN}/analyzer/test", headers=HEADERS).json()
+    assert answer["device"] == "fw-neu"
+    assert not answer["steps"][1]["ok"] and "(fw-b, fw-edge)" in answer["steps"][1]["text"]
+
+    mapped = client.put(
+        f"{ADMIN}/devices/{device_id}/analyzer", json={"name": "fw-edge"}, headers=HEADERS
+    )
+    assert mapped.status_code == 200
+    assert {d["name"]: d["analyzer_name"] for d in mapped.json()["devices"]}["fw-neu"] == "fw-edge"
+    answer = client.post(f"{ADMIN}/analyzer/test", headers=HEADERS).json()
+    assert answer["ok"] and answer["device"] == "fw-edge"
+    search = [call for call in calls if call["method"] == "add"][-1]
+    assert search["params"][0]["device"] == [{"devname": "fw-edge"}]
+
+    # Speichern der übrigen Einstellungen behält die Zuordnung
+    client.put(
+        ADMIN,
+        json={
+            "interval_minutes": 30,
+            "retention_months": 3,
+            "analyzer_enabled": True,
+            "analyzer_url": "https://faz.example.com",
+        },
+        headers=HEADERS,
+    )
+    devices = client.get(ADMIN).json()["devices"]
+    assert {d["name"]: d["analyzer_name"] for d in devices}["fw-neu"] == "fw-edge"
+
+    # Aufheben, Steuerzeichen und unbekanntes Gerät
+    cleared = client.put(
+        f"{ADMIN}/devices/{device_id}/analyzer", json={"name": ""}, headers=HEADERS
+    )
+    assert {d["name"]: d["analyzer_name"] for d in cleared.json()["devices"]}["fw-neu"] is None
+    bad = client.put(
+        f"{ADMIN}/devices/{device_id}/analyzer", json={"name": "a\nb"}, headers=HEADERS
+    )
+    assert bad.status_code == 422
+    assert (
+        client.put(
+            f"{ADMIN}/devices/999999/analyzer", json={"name": "x"}, headers=HEADERS
+        ).status_code
+        == 404
+    )
+    actions = set(db.scalars(select(AuditLog.action).where(AuditLog.module == "verwaltung")))
+    assert "einstellungen.fortigate_fortianalyzer_zugeordnet" in actions

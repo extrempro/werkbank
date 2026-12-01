@@ -81,6 +81,27 @@ def load_settings(db: Session) -> FortiGateSettings:
     )
 
 
+def analyzer_devices(db: Session) -> dict[int, str]:
+    """Zuordnung FortiGate → Gerätename im FortiAnalyzer (von Hand in der Verwaltung)."""
+    raw = stored(db).get("analyzer_devices")
+    if not isinstance(raw, dict):
+        return {}
+    result: dict[int, str] = {}
+    for key, value in raw.items():
+        if str(key).isdigit() and isinstance(value, str) and value:
+            result[int(key)] = value
+    return result
+
+
+def analyzer_devname(db: Session, device: FgDevice, runtime: dict[str, Any] | None = None) -> str:
+    """Name des Geräts im FortiAnalyzer: zugeordnet, sonst Hostname, sonst Name in der Werkbank."""
+    mapped = analyzer_devices(db).get(device.id)
+    if mapped:
+        return mapped
+    source = runtime if runtime is not None else device.runtime or {}
+    return str(source.get("hostname") or device.name)
+
+
 def device_config(device: FgDevice, settings: Settings, ca_pem: str | None) -> DeviceConfig | None:
     """Zugang zu einem Gerät; None, wenn sich das Token nicht entschlüsseln lässt."""
     token = decrypt_secret(settings, device.token_encrypted) if device.token_encrypted else None

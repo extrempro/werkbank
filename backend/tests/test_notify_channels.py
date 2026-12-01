@@ -69,7 +69,7 @@ def test_digest_counts_modules_without_content() -> None:
         "Erika Beispiel",
     )
     assert digest.total == 3
-    assert digest.modules == [("Evergreen", 1), ("IT-Budget", 2)]
+    assert digest.modules == [("IT-Budget", 2), ("M365-Nachrichtencenter", 1)]
 
 
 def test_mail_is_branded_plain_and_html_with_embedded_logo() -> None:
@@ -108,7 +108,7 @@ def test_teams_card_names_recipient_and_link_only() -> None:
     card = payload["attachments"][0]["content"]
     assert card["type"] == "AdaptiveCard"
     assert "2 neue Benachrichtigungen" in card["body"][1]["text"]
-    assert card["body"][2]["facts"] == [{"title": "Evergreen", "value": "2"}]
+    assert card["body"][2]["facts"] == [{"title": "M365-Nachrichtencenter", "value": "2"}]
     assert card["actions"][0]["url"] == "https://werkbank.example.com/benachrichtigungen"
 
 

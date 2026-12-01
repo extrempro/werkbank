@@ -24,6 +24,26 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.178.0",
+    date: "2026-12-01",
+    summary: "FortiAnalyzer: Geräte von Hand zuordnen.",
+    sections: [
+      {
+        area: "FortiGate",
+        entries: [
+          "Heißt eine FortiGate im FortiAnalyzer anders als ihr Hostname, ordnest du in der Verwaltung unter „Geräte im FortiAnalyzer“ das passende Gerät zu. „Geändert von“ und „FortiAnalyzer prüfen“ finden sie dann.",
+          "Fehlt eine FortiGate im FortiAnalyzer, nennt „FortiAnalyzer prüfen“ die Geräte, die es dort gibt.",
+        ],
+      },
+      {
+        area: "Berechtigungen",
+        entries: [
+          "Das Recht „Evergreen“ heißt jetzt „M365-Nachrichtencenter“, so wie die Seite. An den Rollen ändert sich nichts.",
+        ],
+      },
+    ],
+  },
+  {
     version: "0.177.0",
     date: "2026-12-01",
     summary: "Lizenzverwaltung: Kontingente.",

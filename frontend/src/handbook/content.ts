@@ -406,7 +406,14 @@ export const AREAS: readonly Area[] = [
                     "M365-Einstellungen",
                     "Lesen (mit Lizenzen und Dienststatus des Tenants) oder Prüfen (Änderungen bewerten, Soll-Werte pflegen)",
                   ],
-                  ["Evergreen", "Lesen oder Bearbeiten: anlegen, bewerten, abschließen"],
+                  [
+                    "M365-Lizenzen",
+                    "Verwalten: Lizenzverwaltung sowie Lizenzen, Benutzer, Dienststatus und Nutzung im Tenant",
+                  ],
+                  [
+                    "M365-Nachrichtencenter (früher Evergreen)",
+                    "Lesen oder Bearbeiten: Neuerungen bewerten, Steckbrief pflegen, abschließen",
+                  ],
                   ["IT-Tools", "Rechner, Generatoren und Konverter"],
                   [
                     "Verwaltung",
@@ -1655,7 +1662,7 @@ export const AREAS: readonly Area[] = [
                   "Änderst du die Adresse eines Geräts, fällt die Bestätigung weg.",
                   "„Bestätigung aufheben“ schaltet zurück auf die übliche Prüfung. Jede Bestätigung steht im Audit.",
                   "Beim FortiAnalyzer geht es genauso: Unter „FortiAnalyzer“ steht „Zertifikat prüfen“, sobald eine Adresse gespeichert ist. Geprüft wird die gespeicherte Adresse; änderst du sie, fällt die Bestätigung weg.",
-                  "Für den FortiAnalyzer brauchst du einen REST-API-Admin mit „JSON API Access: Read-Write“, weil die Werkbank für die Suche in den Logs eine Suchaufgabe anlegt. Gib ihm ein eigenes Profil, das nur „Log View“ lesen darf, damit der Schlüssel sonst nichts ändern kann. Nach Änderungen an den Rechten erzeugst du den Schlüssel neu und trägst ihn ein. „FortiAnalyzer prüfen“ zeigt Schritt für Schritt, ob Anmelden, Geräte lesen und die Log-Suche klappen.",
+                  "Für den FortiAnalyzer brauchst du einen REST-API-Admin mit „JSON API Access: Read-Write“, weil die Werkbank für die Suche in den Logs eine Suchaufgabe anlegt. Gib ihm ein eigenes Profil, das nur „Log View“ lesen darf, damit der Schlüssel sonst nichts ändern kann. Nach Änderungen an den Rechten erzeugst du den Schlüssel neu und trägst ihn ein. „FortiAnalyzer prüfen“ zeigt Schritt für Schritt, ob Anmelden, Geräte lesen und die Log-Suche klappen. Heißt eine FortiGate im FortiAnalyzer anders als ihr Hostname, liest du unter „Geräte im FortiAnalyzer“ die Geräte der ADOM und ordnest das passende zu.",
                 ],
               },
               {

@@ -511,6 +511,8 @@ export interface FgAdminDevice {
   cert_fingerprint: string | null;
   cert_not_after: string | null;
   cert_pinned_at: string | null;
+  /** Von Hand zugeordnetes Gerät im FortiAnalyzer; null: Hostname der FortiGate */
+  analyzer_name: string | null;
 }
 
 /** Zertifikat, das ein Gerät gerade vorlegt */
@@ -648,6 +650,22 @@ export interface FgAnalyzerTest {
   events: number;
   /** Schritte der Prüfung: lesen, Geräte der ADOM, Log-Suche */
   steps: FgAnalyzerStep[];
+}
+
+/** Gerät in der ADOM des FortiAnalyzers */
+export interface FgAnalyzerDevice {
+  name: string;
+  hostname: string;
+  sn: string;
+}
+
+export function fetchFgAnalyzerDevices(): Promise<{ devices: FgAnalyzerDevice[] }> {
+  return getJson(`${ADMIN}/analyzer/devices`);
+}
+
+/** Ordnet der FortiGate ihr Gerät im FortiAnalyzer zu; leer: Hostname verwenden. */
+export function mapFgAnalyzerDevice(deviceId: number, name: string): Promise<FgAdminSettings> {
+  return putJson(`${ADMIN}/devices/${deviceId}/analyzer`, { name });
 }
 
 export function testFgAnalyzer(): Promise<FgAnalyzerTest> {

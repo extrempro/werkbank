@@ -12,6 +12,8 @@ import {
   fetchRetentionPreview,
   saveFgRules,
   testFgAnalyzer,
+  fetchFgAnalyzerDevices,
+  mapFgAnalyzerDevice,
   saveFgSettings,
   testFgDevice,
   pinFgAnalyzerCertificate,
@@ -22,6 +24,7 @@ import {
   unpinFgCertificate,
   updateFgDevice,
   type FgAdminDevice,
+  type FgAnalyzerDevice,
   type FgAnalyzerTest,
   type FgCertificate,
   type FgAdminSettings,
@@ -95,6 +98,9 @@ export function FortigateAdminPage() {
             onSaved={setData}
             onMessage={setMessage}
           />
+          {data.analyzer_enabled && data.analyzer_key_set && data.devices.length > 0 && (
+            <AnalyzerMapping data={data} onChanged={setData} onMessage={setMessage} />
+          )}
           <RulesSection onMessage={setMessage} />
         </>
       )}
@@ -826,6 +832,146 @@ function SettingsForm({
 }
 
 /** Bestätigtes Zertifikat des FortiAnalyzers: anzeigen, prüfen, bestätigen, aufheben */
+/** Zuordnung FortiGate → Gerät im FortiAnalyzer, wenn der Hostname dort anders heißt. */
+function AnalyzerMapping({
+  data,
+  onChanged,
+  onMessage,
+}: {
+  data: FgAdminSettings;
+  onChanged: (data: FgAdminSettings) => void;
+  onMessage: (message: FeedbackMessage) => void;
+}) {
+  const [devices, setDevices] = useState<FgAnalyzerDevice[] | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [choice, setChoice] = useState<Record<number, string>>({});
+  const [saving, setSaving] = useState<number | null>(null);
+  const load = () => {
+    setLoading(true);
+    fetchFgAnalyzerDevices()
+      .then(
+        (result) => setDevices(result.devices),
+        (error: unknown) =>
+          onMessage({
+            kind: "alert",
+            text: errorText(error, "Die Geräte des FortiAnalyzers ließen sich nicht lesen."),
+          }),
+      )
+      .finally(() => setLoading(false));
+  };
+  const label = (device: FgAnalyzerDevice) =>
+    [device.hostname && device.hostname !== device.name ? device.hostname : "", device.sn]
+      .filter(Boolean)
+      .join(", ");
+  return (
+    <section className="panel" aria-labelledby="fg-admin-faz-zuordnung">
+      <div className="panel-head">
+        <h2 id="fg-admin-faz-zuordnung">Geräte im FortiAnalyzer</h2>
+        <button type="button" className="button button-secondary" disabled={loading} onClick={load}>
+          {loading
+            ? "Wird gelesen …"
+            : devices
+              ? "Neu lesen"
+              : "Geräte aus dem FortiAnalyzer lesen"}
+        </button>
+      </div>
+      <p className="detail-body small">
+        Für „Geändert von“ sucht die Werkbank die FortiGate im FortiAnalyzer unter ihrem Hostnamen.
+        Heißt sie dort anders, ordne hier das passende Gerät zu.
+      </p>
+      <div className="table-wrap card-wrap" tabIndex={0} role="region" aria-label="Zuordnung">
+        <table className="table-cards">
+          <caption className="visually-hidden">FortiGates und ihr Gerät im FortiAnalyzer</caption>
+          <thead>
+            <tr>
+              <th scope="col">FortiGate</th>
+              <th scope="col">Gerät im FortiAnalyzer</th>
+              <th scope="col">Aktion</th>
+            </tr>
+          </thead>
+          <tbody>
+            {data.devices.map((device) => {
+              const current = device.analyzer_name ?? "";
+              const value = choice[device.id] ?? current;
+              const known = devices?.some((entry) => entry.name === current) ?? true;
+              return (
+                <tr key={device.id}>
+                  <th scope="row">{device.name}</th>
+                  <td data-label="Gerät im FortiAnalyzer">
+                    {devices ? (
+                      <select
+                        aria-label={`Gerät im FortiAnalyzer für ${device.name}`}
+                        value={value}
+                        onChange={(event) =>
+                          setChoice((prev) => ({ ...prev, [device.id]: event.target.value }))
+                        }
+                      >
+                        <option value="">Hostname der FortiGate verwenden</option>
+                        {current && !known && (
+                          <option value={current}>{current} (nicht gefunden)</option>
+                        )}
+                        {devices.map((entry) => (
+                          <option key={entry.name} value={entry.name}>
+                            {entry.name}
+                            {label(entry) ? ` (${label(entry)})` : ""}
+                          </option>
+                        ))}
+                      </select>
+                    ) : (
+                      current || <span className="small">Hostname der FortiGate</span>
+                    )}
+                  </td>
+                  <td>
+                    {devices && (
+                      <button
+                        type="button"
+                        className="button button-secondary"
+                        aria-label={`Zuordnung für ${device.name} speichern`}
+                        disabled={value === current || saving === device.id}
+                        onClick={() => {
+                          setSaving(device.id);
+                          mapFgAnalyzerDevice(device.id, value)
+                            .then(
+                              (saved) => {
+                                onChanged(saved);
+                                setChoice((prev) => {
+                                  const next = { ...prev };
+                                  delete next[device.id];
+                                  return next;
+                                });
+                                onMessage({
+                                  kind: "status",
+                                  text: value
+                                    ? `${device.name} ist dem Gerät ${value} im FortiAnalyzer zugeordnet.`
+                                    : `${device.name} nutzt wieder den Hostnamen.`,
+                                });
+                              },
+                              (error: unknown) =>
+                                onMessage({
+                                  kind: "alert",
+                                  text: errorText(
+                                    error,
+                                    "Die Zuordnung konnte nicht gespeichert werden.",
+                                  ),
+                                }),
+                            )
+                            .finally(() => setSaving(null));
+                        }}
+                      >
+                        Speichern
+                      </button>
+                    )}
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+    </section>
+  );
+}
+
 /** Ergebnis von „FortiAnalyzer prüfen“: je Schritt geklappt oder nicht, mit Text. */
 function AnalyzerSteps({ test }: { test: FgAnalyzerTest }) {
   return (

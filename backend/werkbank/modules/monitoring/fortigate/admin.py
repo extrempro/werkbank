@@ -41,14 +41,18 @@ from werkbank.modules.monitoring.fortigate.config import (
     RETENTION_MAX,
     RETENTION_MIN,
     analyzer_config,
+    analyzer_devices,
+    analyzer_devname,
     device_config,
     load_options,
     load_settings,
     stored,
 )
 from werkbank.modules.monitoring.fortigate.faz import (
+    AnalyzerError,
     AnalyzerTransport,
     diagnose,
+    list_devices,
 )
 from werkbank.modules.monitoring.fortigate.faz import http_transport as analyzer_http
 from werkbank.modules.monitoring.fortigate.findings import RULES, UNUSED_DAYS
@@ -127,6 +131,8 @@ class DeviceOut(BaseModel):
     cert_fingerprint: str | None
     cert_not_after: datetime | None
     cert_pinned_at: datetime | None
+    # Von Hand zugeordnetes Gerät im FortiAnalyzer; None: Hostname der FortiGate
+    analyzer_name: str | None = None
 
 
 class SettingsOut(BaseModel):
@@ -165,6 +171,7 @@ def _parse_time(value: str | None) -> datetime | None:
 
 def _out(db: DbDep, settings: SettingsDep) -> SettingsOut:
     options = load_settings(db)
+    mapping = analyzer_devices(db)
     devices = []
     for device in db.scalars(select(FgDevice).order_by(FgDevice.position, FgDevice.id)):
         run = last_run(db, device.id)
@@ -183,6 +190,7 @@ def _out(db: DbDep, settings: SettingsDep) -> SettingsOut:
                 else None,
                 cert_not_after=_not_after(device.cert_pem),
                 cert_pinned_at=device.cert_pinned_at,
+                analyzer_name=mapping.get(device.id),
             )
         )
     return SettingsOut(
@@ -277,6 +285,8 @@ def put_settings(
             },
             # Prüfregeln haben eigene Speicherung (PUT …/rules) und bleiben erhalten
             "rules": previous.get("rules") or {},
+            # Zuordnung der Geräte zum FortiAnalyzer (PUT …/devices/{id}/analyzer) bleibt erhalten
+            "analyzer_devices": previous.get("analyzer_devices") or {},
         },
         user.user_id,
     )
@@ -687,7 +697,7 @@ def test_analyzer(
     ).first()
     if device is None:
         raise HTTPException(status_code=409, detail="Es ist noch kein Gerät eingetragen.")
-    devname = str((device.runtime or {}).get("hostname") or device.name)
+    devname = analyzer_devname(db, device)
     now = now_utc()
     steps, events = diagnose(config, devname, now - timedelta(days=7), now, transport)
     ok = events is not None
@@ -814,6 +824,81 @@ def unpin_analyzer_certificate(
     _store_analyzer_pin(db, user, {"cert_pem": None, "cert_sha256": None, "cert_pinned_at": None})
     _audit(
         db, request, user, "fortianalyzer_zertifikat_entfernt", FORTIGATE_KEY, {"sha256": previous}
+    )
+    db.commit()
+    return _out(db, settings)
+
+
+# --- Geräte dem FortiAnalyzer zuordnen ----------------------------------------------------
+
+
+class AnalyzerDeviceOut(BaseModel):
+    name: str
+    hostname: str
+    sn: str
+
+
+class AnalyzerDevicesOut(BaseModel):
+    devices: list[AnalyzerDeviceOut]
+
+
+class AnalyzerMappingIn(BaseModel):
+    # Leer: wieder den Hostnamen der FortiGate nehmen
+    name: str = Field(default="", max_length=80, pattern=r"^[^\x00-\x1f\x7f]*$")
+
+
+@router.get("/analyzer/devices")
+def analyzer_device_list(
+    user: AdminUser,
+    db: DbDep,
+    settings: SettingsDep,
+    transport: Annotated[AnalyzerTransport, Depends(get_analyzer_transport)],
+) -> AnalyzerDevicesOut:
+    """Geräte der ADOM im FortiAnalyzer, zur Auswahl für die Zuordnung."""
+    config = analyzer_config(db, settings)
+    if config is None:
+        raise HTTPException(
+            status_code=409,
+            detail="Der FortiAnalyzer ist nicht eingeschaltet oder der API-Schlüssel fehlt.",
+        )
+    try:
+        devices = list_devices(config, transport)
+    except AnalyzerError as error:
+        raise HTTPException(status_code=502, detail=str(error)) from error
+    return AnalyzerDevicesOut(devices=[AnalyzerDeviceOut(**device) for device in devices])
+
+
+@router.put("/devices/{device_id}/analyzer")
+def map_analyzer_device(
+    request: Request,
+    device_id: int,
+    body: AnalyzerMappingIn,
+    user: AdminUser,
+    db: DbDep,
+    settings: SettingsDep,
+) -> SettingsOut:
+    """Ordnet der FortiGate von Hand ihr Gerät im FortiAnalyzer zu (oder hebt es auf)."""
+    device = db.get(FgDevice, device_id)
+    if device is None:
+        raise HTTPException(status_code=404, detail="Nicht gefunden")
+    name = body.name.strip()
+    data = dict(stored(db))
+    raw = data.get("analyzer_devices")
+    mapping: dict[str, str] = dict(raw) if isinstance(raw, dict) else {}
+    before = mapping.get(str(device.id))
+    if name:
+        mapping[str(device.id)] = name
+    else:
+        mapping.pop(str(device.id), None)
+    data["analyzer_devices"] = mapping
+    set_setting(db, FORTIGATE_KEY, data, user.user_id)
+    _audit(
+        db,
+        request,
+        user,
+        "fortianalyzer_zugeordnet",
+        FORTIGATE_KEY,
+        {"geraet": device.name, "vorher": before, "nachher": name or None},
     )
     db.commit()
     return _out(db, settings)

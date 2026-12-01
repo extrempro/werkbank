@@ -4,6 +4,16 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.178.0] – 2026-12-01
+
+### Hinzugefügt
+
+- FortiGate: Gerät im FortiAnalyzer von Hand zuordnen. Verwaltung › FortiGate › „Geräte im FortiAnalyzer“ liest die Geräte der ADOM (`GET …/analyzer/devices`) und speichert je FortiGate den Namen im FortiAnalyzer (`PUT …/devices/{id}/analyzer`, in den Einstellungen unter `analyzer_devices`). „Geändert von“ und „FortiAnalyzer prüfen“ suchen unter diesem Namen; ohne Zuordnung wie bisher unter dem Hostnamen. Fehlt das Gerät in der ADOM, nennt die Prüfung die Geräte dort.
+
+### Geändert
+
+- Berechtigungen: Der Bereich „Evergreen“ heißt jetzt „M365-Nachrichtencenter“ (Verwaltung, Konto, Handbuch, Benachrichtigungen); die Rollen `Evergreen.Reader` und `Evergreen.Editor` bleiben. „M365-Lizenzen“ steht jetzt auch unter „Meine Rechte“ und in der Übersicht der Rechte im Handbuch.
+
 ## [0.177.0] – 2026-12-01
 
 ### Hinzugefügt
