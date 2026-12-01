@@ -657,7 +657,7 @@ export const AREAS: readonly Area[] = [
               },
               {
                 kind: "text",
-                text: "Die Werkbank zeigt dann Lizenz, Dienste (an oder aus) und wie viele Personen in der Gruppe sind. „Aus Entra neu lesen“ holt den aktuellen Stand; das passiert auch stündlich von selbst. Vergibt eine Gruppe keine oder mehrere Lizenzen, steht ein Hinweis am Paket.",
+                text: "Die Werkbank zeigt dann Lizenz, Dienste und wie viele Personen in der Gruppe sind. Bei den Diensten siehst du zuerst, wie viele an sind und welche aus; „Alle Dienste“ klappt die ganze Liste nach Gruppen auf (Kommunikation, Office, Sicherheit und Verwaltung, Windows und weitere). Dienste, für die es keinen verständlichen Namen gibt, stehen mit ihrem technischen Namen eingeklappt am Ende. „Aus Entra neu lesen“ holt den aktuellen Stand; das passiert auch stündlich von selbst. Vergibt eine Gruppe keine oder mehrere Lizenzen, steht ein Hinweis am Paket.",
               },
               {
                 kind: "text",

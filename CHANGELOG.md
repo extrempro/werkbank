@@ -4,6 +4,13 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.180.0] – 2026-12-01
+
+### Geändert
+
+- Lizenzverwaltung, Pakete: Die Dienste einer Lizenz stehen übersichtlicher da. Oben steht, wie viele an sind und welche aus; „Alle Dienste“ klappt die Liste nach Gruppen auf (Kommunikation und Zusammenarbeit, Office, Planen und Aufgaben, Power Platform und KI, Sicherheit und Verwaltung, Windows, Viva und Analyse). Technische Namen ohne Übersetzung stehen eingeklappt am Ende. Mehr Service-Pläne haben einen verständlichen Namen (z. B. Bookings, Loop, Defender, Windows Autopatch); `ServiceOut` hat das Feld `group`, gespeicherte Dienste werden bei der Ausgabe nach Gruppen sortiert. Neue Namen erscheinen nach dem nächsten Abgleich mit Entra.
+- Dokumentation: Die Startseite heißt „Übersicht“ statt einer Begrüßung mit Vornamen.
+
 ## [0.179.1] – 2026-12-01
 
 ### Behoben

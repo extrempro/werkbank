@@ -31,26 +31,116 @@ _OID = re.compile(r"^[0-9a-fA-F-]{36}$")
 # technischen Namen. Reihenfolge = Reihenfolge der Anzeige.
 SERVICE_NAMES: tuple[tuple[str, str], ...] = (
     ("EXCHANGE_S_", "Exchange"),
+    ("SHAREPOINTWAC", "Office im Browser"),
     ("SHAREPOINT", "SharePoint und OneDrive"),
+    ("MCOSTANDARD", "Teams-Telefonie (Basis)"),
+    ("MICROSOFT_TEAMS_EVENTS", "Teams-Veranstaltungen"),
     ("TEAMS", "Teams"),
     ("OFFICESUBSCRIPTION", "Office-Apps"),
     ("OFFICEMOBILE_SUBSCRIPTION", "Office mobil"),
-    ("SHAREPOINTWAC", "Office im Browser"),
     ("INTUNE_A", "Intune"),
+    ("INTUNE_O365", "Intune (Basis für Office)"),
+    ("INTUNE_P2", "Intune Plan 2"),
     ("AAD_PREMIUM", "Entra ID P1"),
-    ("MCOSTANDARD", "Teams-Telefonie (Basis)"),
     ("YAMMER", "Viva Engage"),
+    ("VIVAENGAGE", "Viva Engage (Basis)"),
     ("PROJECTWORKMANAGEMENT", "Planner"),
+    ("PROJECT_O365", "Project (Basis)"),
     ("BPOS_S_TODO", "To Do"),
     ("FORMS_PLAN", "Forms"),
     ("STREAM", "Stream"),
     ("SWAY", "Sway"),
+    ("MICROSOFTBOOKINGS", "Bookings"),
+    ("MICROSOFT_LOOP", "Loop"),
+    ("CLIPCHAMP", "Clipchamp"),
+    ("WHITEBOARD", "Whiteboard"),
+    ("KAIZALA", "Kaizala"),
     ("FLOW_O365", "Power Automate"),
     ("POWERAPPS_O365", "Power Apps"),
-    ("WHITEBOARD", "Whiteboard"),
+    ("POWER_VIRTUAL_AGENTS", "Copilot Studio (Basis)"),
+    ("CDS_O365", "Dataverse"),
+    ("DYN365_CDS_O365", "Dataverse"),
     ("RMS_S_", "Rights Management"),
     ("MIP_S_", "Information Protection"),
+    ("ATP_ENTERPRISE", "Defender für Office 365"),
+    ("MDE_LITE", "Defender für Endpunkt P1"),
+    ("MFA_PREMIUM", "Mehrstufige Authentifizierung"),
+    ("ADALLOM_S_DISCOVERY", "Defender for Cloud Apps (Discovery)"),
+    ("BING_CHAT_ENTERPRISE", "Copilot-Chat"),
+    ("WIN10_PRO_ENT_SUB", "Windows Enterprise"),
+    ("WINDOWSUPDATEFORBUSINESS", "Windows Update for Business"),
+    ("WINDOWS_AUTOPATCH", "Windows Autopatch"),
+    ("UNIVERSAL_PRINT", "Universal Print"),
+    ("REMOTE_HELP", "Remote Help"),
+    ("MICROSOFT_ECDN", "Teams eCDN"),
+    ("MICROSOFT_SEARCH", "Microsoft Search"),
+    ("MYANALYTICS", "Viva Insights"),
+    ("INSIGHTS_BY_MYANALYTICS", "Viva Insights"),
+    ("VIVA_LEARNING", "Viva Learning"),
 )
+
+# Gruppen für die Anzeige der Dienste; was hier fehlt, steht unter „Weitere“
+SERVICE_GROUPS: tuple[tuple[str, tuple[str, ...]], ...] = (
+    (
+        "Kommunikation und Zusammenarbeit",
+        (
+            "Exchange",
+            "SharePoint und OneDrive",
+            "Teams",
+            "Teams-Telefonie (Basis)",
+            "Teams-Veranstaltungen",
+            "Teams eCDN",
+            "Viva Engage",
+            "Viva Engage (Basis)",
+            "Stream",
+            "Bookings",
+            "Loop",
+            "Whiteboard",
+            "Kaizala",
+        ),
+    ),
+    ("Office", ("Office-Apps", "Office mobil", "Office im Browser", "Clipchamp", "Sway")),
+    ("Planen und Aufgaben", ("Planner", "To Do", "Forms", "Project (Basis)")),
+    (
+        "Power Platform und KI",
+        ("Power Automate", "Power Apps", "Copilot Studio (Basis)", "Dataverse", "Copilot-Chat"),
+    ),
+    (
+        "Sicherheit und Verwaltung",
+        (
+            "Entra ID P1",
+            "Mehrstufige Authentifizierung",
+            "Intune",
+            "Intune (Basis für Office)",
+            "Intune Plan 2",
+            "Rights Management",
+            "Information Protection",
+            "Defender für Office 365",
+            "Defender für Endpunkt P1",
+            "Defender for Cloud Apps (Discovery)",
+            "Remote Help",
+        ),
+    ),
+    (
+        "Windows",
+        (
+            "Windows Enterprise",
+            "Windows Update for Business",
+            "Windows Autopatch",
+            "Universal Print",
+        ),
+    ),
+    ("Viva und Analyse", ("Viva Insights", "Viva Learning", "Microsoft Search")),
+)
+OTHER_GROUP = "Weitere (technische Namen)"
+
+
+def service_group(label: str) -> str:
+    """Gruppe eines Dienstes für die Anzeige."""
+    for group, labels in SERVICE_GROUPS:
+        if label in labels:
+            return group
+    return OTHER_GROUP
 
 
 class DirectoryError(RuntimeError):
@@ -109,6 +199,26 @@ def service_label(plan_name: str) -> str:
     return plan_name
 
 
+def _service_order() -> dict[str, int]:
+    order: dict[str, int] = {}
+    for _, labels_in_group in SERVICE_GROUPS:
+        for label in labels_in_group:
+            order.setdefault(label, len(order))
+    return order
+
+
+def ordered_services(items: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Gespeicherte Dienste in der Reihenfolge der Gruppen (auch ältere Stände)."""
+    order = _service_order()
+    return sorted(
+        items,
+        key=lambda item: (
+            order.get(str(item.get("name", "")), len(order)),
+            str(item.get("name", "")).lower(),
+        ),
+    )
+
+
 def services_of(plans: SkuPlans | None, disabled: frozenset[str]) -> list[dict[str, object]]:
     """Dienste einer Lizenz mit an/aus; bekannte zuerst, gleiche Namen zusammengefasst."""
     if plans is None:
@@ -117,8 +227,8 @@ def services_of(plans: SkuPlans | None, disabled: frozenset[str]) -> list[dict[s
     for plan_id, plan_name in plans.plans:
         label = service_label(plan_name)
         merged[label] = merged.get(label, False) or plan_id.lower() not in disabled
-    order = {label: index for index, (_, label) in enumerate(SERVICE_NAMES)}
-    labels = sorted(merged, key=lambda label: (order.get(label, len(order)), label))
+    order = _service_order()
+    labels = sorted(merged, key=lambda label: (order.get(label, len(order)), label.lower()))
     return [{"name": label, "on": merged[label]} for label in labels]
 
 

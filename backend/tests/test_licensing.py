@@ -612,3 +612,24 @@ def test_inventory_license_block(manager: tuple[TestClient, FakeDirectory], db: 
         ):
             db.delete(row)
         db.commit()
+
+
+def test_service_names_and_groups() -> None:
+    from werkbank.modules.licensing.entra import OTHER_GROUP, service_group, service_label
+
+    assert service_label("MICROSOFTBOOKINGS") == "Bookings"
+    assert service_label("Windows_Autopatch") == "Windows Autopatch"
+    assert service_label("MICROSOFT_TEAMS_EVENTS") == "Teams-Veranstaltungen"
+    assert service_label("TEAMS1") == "Teams"
+    assert service_label("SHAREPOINTWAC") == "Office im Browser"
+    assert service_label("SHAREPOINTENTERPRISE") == "SharePoint und OneDrive"
+    assert service_group("Intune") == "Sicherheit und Verwaltung"
+    assert service_group("Bookings") == "Kommunikation und Zusammenarbeit"
+    assert service_group("Nucleus") == OTHER_GROUP
+    # Gruppen bestimmen die Reihenfolge, technische Namen stehen am Ende
+    plans = SkuPlans(SKU_E3, (("a", "Nucleus"), ("b", "INTUNE_A"), ("c", "EXCHANGE_S_ENTERPRISE")))
+    assert [item["name"] for item in services_of(plans, frozenset())] == [
+        "Exchange",
+        "Intune",
+        "Nucleus",
+    ]

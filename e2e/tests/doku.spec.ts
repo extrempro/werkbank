@@ -886,7 +886,9 @@ test("Doku: Übersicht, alles auf- und zuklappen, Seitenmenü verstellen", async
 
   await loginAs(page, ["Doku.Nutzer"], s.editor);
   await page.goto("/doku");
-  await expect(page.getByRole("heading", { level: 1 })).toContainText("Ina");
+  await expect(
+    page.getByRole("heading", { level: 1, name: "Übersicht" }),
+  ).toBeVisible();
   const recent = page.getByRole("region", { name: "Zuletzt geändert" });
   await expect(
     recent.getByRole("link", { name: `VLAN ${stamp}` }),

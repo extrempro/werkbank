@@ -24,13 +24,6 @@ import {
 const RECENT = 5;
 const RECENT_MORE = 20;
 
-function greeting(name: string, now: Date = new Date()): string {
-  const first = name.trim().split(/\s+/)[0] ?? "";
-  const hour = now.getHours();
-  const hello = hour < 11 ? "Guten Morgen" : hour < 18 ? "Guten Tag" : "Guten Abend";
-  return first ? `${hello}, ${first}` : hello;
-}
-
 function initials(name: string): string {
   const letters = name
     .split(/[\s-]+/)
@@ -120,7 +113,7 @@ export function DokuStartPage() {
         <div className="doku-home-title-row">
           <div>
             <p className="module-label">Dokumentation</p>
-            <h1 id="doku-home-title">{data ? greeting(data.name) : "Übersicht"}</h1>
+            <h1 id="doku-home-title">Übersicht</h1>
           </div>
           {canCreate && (
             <button

@@ -20198,3 +20198,35 @@ body.is-resizing * {
   white-space: normal;
   overflow-wrap: anywhere;
 }
+
+/* Lizenzverwaltung: Dienste eines Pakets zusammengefasst, ganze Liste nach Gruppen */
+.lz-service-box {
+  display: grid;
+  gap: 2px;
+}
+
+.lz-service-sum {
+  margin: 0;
+  font-weight: 600;
+}
+
+.lz-service-off {
+  margin: 0;
+  font-size: 0.8125rem;
+}
+
+.lz-service-all > summary,
+.lz-service-group > summary {
+  min-height: 32px;
+  font-size: 0.8125rem;
+}
+
+.lz-service-group {
+  margin: 6px 0 0;
+}
+
+.lz-service-group h4 {
+  margin: 0 0 2px;
+  font-size: 0.8125rem;
+  color: var(--farbe-text-leise);
+}

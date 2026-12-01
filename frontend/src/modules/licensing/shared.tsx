@@ -23,13 +23,12 @@ export function LicensingHead({
   );
 }
 
-/** Dienste eines Pakets als kurze Liste: an mit Haken, aus durchgestrichen. */
-export function ServiceList({ services }: { services: readonly Service[] }) {
-  if (services.length === 0) {
-    return <span className="small">–</span>;
-  }
+/** Gruppe für Dienste ohne bekannten Namen; steht immer am Ende und ist eingeklappt. */
+const OTHER_GROUP = "Weitere (technische Namen)";
+
+function ServiceItems({ services }: { services: readonly Service[] }) {
   return (
-    <ul className="lz-services" aria-label="Dienste">
+    <ul className="lz-services">
       {services.map((service) => (
         <li key={service.name} className={service.on ? "lz-on" : "lz-off"}>
           <span aria-hidden="true">{service.on ? "✓ " : "✕ "}</span>
@@ -38,5 +37,57 @@ export function ServiceList({ services }: { services: readonly Service[] }) {
         </li>
       ))}
     </ul>
+  );
+}
+
+/**
+ * Dienste eines Pakets: oben, wie viele an und welche aus sind; die ganze Liste nach Gruppen
+ * zum Aufklappen, technische Namen ohne Übersetzung darin noch einmal eingeklappt.
+ */
+export function ServiceList({ services }: { services: readonly Service[] }) {
+  if (services.length === 0) {
+    return <span className="small">–</span>;
+  }
+  const off = services.filter((service) => !service.on);
+  const groups = new Map<string, Service[]>();
+  for (const service of services) {
+    const group = service.group || OTHER_GROUP;
+    groups.set(group, [...(groups.get(group) ?? []), service]);
+  }
+  const named = [...groups.entries()].filter(([group]) => group !== OTHER_GROUP);
+  const technical = groups.get(OTHER_GROUP) ?? [];
+  return (
+    <div className="lz-service-box">
+      <p className="lz-service-sum">
+        {services.length - off.length} an
+        {off.length > 0 ? ` · ${off.length} aus` : " · alle an"}
+      </p>
+      {off.length > 0 && (
+        <p className="lz-service-off">
+          <span className="small">Aus: </span>
+          {off.map((service) => service.name).join(", ")}
+        </p>
+      )}
+      <details className="more lz-service-all">
+        <summary>Alle {services.length} Dienste</summary>
+        {named.map(([group, items]) => (
+          <section key={group} className="lz-service-group" aria-label={group}>
+            <h4>{group}</h4>
+            <ServiceItems services={items} />
+          </section>
+        ))}
+        {technical.length > 0 && (
+          <details className="more lz-service-group">
+            <summary>
+              {OTHER_GROUP}: {technical.length}
+              {technical.some((service) => !service.on)
+                ? `, davon ${technical.filter((service) => !service.on).length} aus`
+                : ""}
+            </summary>
+            <ServiceItems services={technical} />
+          </details>
+        )}
+      </details>
+    </div>
   );
 }

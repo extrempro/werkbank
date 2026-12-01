@@ -17,6 +17,7 @@ from werkbank.core.roles import Role
 from werkbank.modules.inventory.api import Reader
 from werkbank.modules.inventory.models import InventoryPosition
 from werkbank.modules.licensing.deviations import compute
+from werkbank.modules.licensing.entra import ordered_services, service_group
 from werkbank.modules.licensing.models import (
     LicGroupMember,
     LicPackage,
@@ -33,6 +34,8 @@ router = APIRouter(prefix="/api/inventory")
 class ServiceOut(BaseModel):
     name: str
     on: bool
+    # Gruppe für die Anzeige (z. B. „Sicherheit und Verwaltung“)
+    group: str = ""
 
 
 class InventoryLicenseOut(BaseModel):
@@ -109,8 +112,12 @@ def position_license(
         planned_package=pack.name if pack else None,
         planned_license=(names.get(pack.sku_id, pack.sku_id) or None) if pack else None,
         services=[
-            ServiceOut(name=str(item.get("name", "")), on=bool(item.get("on")))
-            for item in (pack.services if pack else [])
+            ServiceOut(
+                name=str(item.get("name", "")),
+                on=bool(item.get("on")),
+                group=service_group(str(item.get("name", ""))),
+            )
+            for item in ordered_services(pack.services if pack else [])
         ],
         groups=sorted(packs[row.package_id].name for row in members if row.package_id in packs),
         enabled=members[0].enabled if members else None,

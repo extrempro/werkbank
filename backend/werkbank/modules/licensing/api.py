@@ -31,6 +31,8 @@ from werkbank.modules.licensing.entra import (
     DirectoryError,
     LicenseDirectory,
     get_directory,
+    ordered_services,
+    service_group,
 )
 from werkbank.modules.licensing.models import (
     LicDeviationSeen,
@@ -116,6 +118,8 @@ def _directory_error(exc: DirectoryError) -> HTTPException:
 class ServiceOut(BaseModel):
     name: str
     on: bool
+    # Gruppe für die Anzeige (z. B. „Sicherheit und Verwaltung“)
+    group: str = ""
 
 
 class PackageOut(BaseModel):
@@ -204,8 +208,12 @@ def package_out(row: LicPackage, names: dict[str, str], planned: dict[int, int])
         sku_id=row.sku_id,
         sku_name=names.get(row.sku_id, row.sku_id) if row.sku_id else "",
         services=[
-            ServiceOut(name=str(item.get("name", "")), on=bool(item.get("on")))
-            for item in row.services or []
+            ServiceOut(
+                name=str(item.get("name", "")),
+                on=bool(item.get("on")),
+                group=service_group(str(item.get("name", ""))),
+            )
+            for item in ordered_services(row.services or [])
         ],
         members=row.members,
         planned=planned.get(row.id, 0),
