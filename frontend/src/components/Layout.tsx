@@ -77,6 +77,7 @@ import {
   LICENSES_PATH,
   LICENSING_DEVIATIONS_PATH,
   LICENSING_IMPORT_PATH,
+  LICENSING_QUOTAS_PATH,
   LICENSING_PACKAGES_PATH,
   LICENSING_PATH,
   LICENSING_POSITIONS_PATH,
@@ -206,6 +207,7 @@ import { UsersPage } from "../modules/tenant/UsersPage";
 import { DeviationsPage as LicenseDeviationsPage } from "../modules/licensing/DeviationsPage";
 import { ImportPage as LicenseImportPage } from "../modules/licensing/ImportPage";
 import { LicensingOverviewPage } from "../modules/licensing/LicensingOverviewPage";
+import { QuotasPage as LicenseQuotasPage } from "../modules/licensing/QuotasPage";
 import { PackagesPage as LicensePackagesPage } from "../modules/licensing/PackagesPage";
 import { PositionsPage as LicensePositionsPage } from "../modules/licensing/PositionsPage";
 import { CATEGORY_LABELS, findTool, type ToolCategory } from "../tools";
@@ -573,6 +575,8 @@ export function Layout({ me }: LayoutProps) {
     page = <LicensingOverviewPage />;
   } else if (path === LICENSING_POSITIONS_PATH && current) {
     page = <LicensePositionsPage />;
+  } else if (path === LICENSING_QUOTAS_PATH && current) {
+    page = <LicenseQuotasPage />;
   } else if (path === LICENSING_IMPORT_PATH && current) {
     page = <LicenseImportPage />;
   } else if (path === LICENSING_DEVIATIONS_PATH && current) {

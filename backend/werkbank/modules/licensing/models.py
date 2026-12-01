@@ -7,7 +7,7 @@ in Entra; sie liest Gruppen und Mitglieder nur, um Plan und Stand abzugleichen.
 
 from datetime import datetime
 
-from sqlalchemy import Boolean, DateTime, ForeignKey, Integer, String, func
+from sqlalchemy import Boolean, DateTime, ForeignKey, Integer, String, UniqueConstraint, func
 from sqlalchemy import text as sql_text
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
@@ -126,3 +126,37 @@ class LicDeviationSeen(Base):
     last_seen: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     # Beim ersten Abgleich gefunden: Ausgangsstand, wird nicht gemeldet
     baseline: Mapped[bool] = mapped_column(Boolean, default=False, server_default=sql_text("false"))
+
+
+class LicQuota(Base):
+    """Kontingent einer Organisation mit Zählweise „Kontingente“: feste Menge eines Pakets."""
+
+    __tablename__ = "lic_quotas"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    org_id: Mapped[int] = mapped_column(ForeignKey("lic_orgs.id", ondelete="RESTRICT"), index=True)
+    name: Mapped[str] = mapped_column(String(120))
+    package_id: Mapped[int | None] = mapped_column(
+        ForeignKey("lic_packages.id", ondelete="SET NULL"), index=True
+    )
+    amount: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    note: Mapped[str] = mapped_column(String(300), default="", server_default="")
+    sort: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class LicQuotaMember(Base):
+    """Person aus Entra, die einem Kontingent zugeordnet ist."""
+
+    __tablename__ = "lic_quota_members"
+    __table_args__ = (UniqueConstraint("quota_id", "person_oid"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    quota_id: Mapped[int] = mapped_column(
+        ForeignKey("lic_quotas.id", ondelete="CASCADE"), index=True
+    )
+    person_oid: Mapped[str] = mapped_column(String(36), index=True)
+    person_name: Mapped[str] = mapped_column(String(200), default="", server_default="")
+    person_upn: Mapped[str] = mapped_column(String(200), default="", server_default="")
+    added_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    added_by: Mapped[str] = mapped_column(String(200), default="", server_default="")

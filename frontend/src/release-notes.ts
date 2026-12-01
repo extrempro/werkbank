@@ -24,6 +24,19 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.177.0",
+    date: "2026-12-01",
+    summary: "Lizenzverwaltung: Kontingente.",
+    sections: [
+      {
+        area: "Microsoft 365",
+        entries: [
+          "Für Organisationen, die feste Mengen je Bereich bekommen, gibt es jetzt „Kontingente“: Bereich, Paket und Menge festlegen und die Personen aus Entra zuordnen. Je Person siehst du, ob sie in der richtigen Lizenzgruppe ist; ein überbuchtes Kontingent erscheint im Abgleich.",
+        ],
+      },
+    ],
+  },
+  {
     version: "0.176.0",
     date: "2026-12-01",
     summary: "Lizenzverwaltung: Import aus Excel.",

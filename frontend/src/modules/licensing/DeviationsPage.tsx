@@ -15,7 +15,11 @@ import {
   type GroupOption,
   type SortOption,
 } from "../../components/SortGroup";
-import { LICENSING_PACKAGES_PATH, LICENSING_POSITIONS_PATH } from "../../navigation";
+import {
+  LICENSING_PACKAGES_PATH,
+  LICENSING_POSITIONS_PATH,
+  LICENSING_QUOTAS_PATH,
+} from "../../navigation";
 import { fetchDeviations, refreshPackages, type Deviation, type DeviationList } from "./api";
 import { LicensingHead } from "./shared";
 
@@ -41,9 +45,10 @@ const LEVEL_LABELS = { warnung: "Warnung", hinweis: "Hinweis" } as const;
 
 /** Wohin eine Abweichung führt: zur Stelle, sonst zu den Paketen. */
 export function deviationHref(item: Deviation): string {
-  return item.position_id !== null
-    ? `${LICENSING_POSITIONS_PATH}?auswahl=${item.position_id}`
-    : LICENSING_PACKAGES_PATH;
+  if (item.position_id !== null) {
+    return `${LICENSING_POSITIONS_PATH}?auswahl=${item.position_id}`;
+  }
+  return item.quota_id !== null ? LICENSING_QUOTAS_PATH : LICENSING_PACKAGES_PATH;
 }
 
 /** M365 › Lizenzverwaltung › Abgleich: Plan gegen Lizenzgruppen in Entra. */

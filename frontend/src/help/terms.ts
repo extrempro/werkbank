@@ -89,9 +89,14 @@ export const HELP = {
     text: "Die Werkbank sucht jede Person über Vor- und Nachname in Entra. Übernommen wird nur, was eindeutig ist oder was du bestätigst; sonst bleibt der Name als Text an der Stelle.",
     topic: ["m365", "lizenz-import"],
   },
+  "lizenzen.kontingent": {
+    term: "Kontingent",
+    text: "Eine feste Menge eines Pakets für einen Bereich. Die Menge zählt als geplant; sind mehr Personen zugeordnet, gilt das Kontingent als überbucht.",
+    topic: ["m365", "lizenz-kontingente"],
+  },
   "lizenzen.zaehlweise": {
     term: "Zählweise einer Organisation",
-    text: "„Stellen“ zählt jede Stelle einzeln mit ihrem Paket. „Kontingente“ ist für Organisationen, die feste Mengen je Bereich bekommen.",
+    text: "„Stellen“ zählt jede Stelle einzeln mit ihrem Paket. „Kontingente“ ist für Organisationen, die feste Mengen je Bereich bekommen; die Personen ordnest du dort zu.",
     topic: ["m365", "lizenz-stellen"],
   },
   // Microsoft 365: Tenant und Geräte
@@ -779,6 +784,7 @@ export const PAGE_HELP: Readonly<Record<string, readonly TopicRef[]>> = {
   "/m365/lizenzverwaltung/pakete": [["m365", "lizenzpakete"]],
   "/m365/lizenzverwaltung/abgleich": [["m365", "lizenz-abgleich"]],
   "/m365/lizenzverwaltung/import": [["m365", "lizenz-import"]],
+  "/m365/lizenzverwaltung/kontingente": [["m365", "lizenz-kontingente"]],
   "/m365/geraete/zuordnung": [["m365", "worum-es-geht"]],
   "/m365/neuerungen": [["evergreen", "liste"]],
   "/monitoring/dns": [["it-monitoring", "dns-abgleich"]],

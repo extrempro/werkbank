@@ -20179,3 +20179,16 @@ body.is-resizing * {
   max-width: 100%;
   margin-top: 4px;
 }
+
+/* Lizenzverwaltung: Person einem Kontingent zuordnen */
+.lz-quota-add {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  align-items: flex-end;
+  margin-top: 12px;
+}
+
+.lz-quota-add > :first-child {
+  flex: 1 1 280px;
+}
