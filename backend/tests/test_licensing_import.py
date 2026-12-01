@@ -23,7 +23,13 @@ from tests.test_licensing import (
 from tests.test_licensing import db as licensing_db  # noqa: F401
 from tests.test_licensing import manager as licensing_manager  # noqa: F401
 from werkbank.modules.licensing.entra import Member
-from werkbank.modules.licensing.importer import PeopleIndex, normalize, suggest_role
+from werkbank.modules.licensing.importer import (
+    PeopleIndex,
+    map_rows,
+    normalize,
+    suggest_role,
+    suggest_roles,
+)
 from werkbank.modules.licensing.models import LicOrg, LicPosition, LicPositionEvent
 
 MAX = "66666666-0000-0000-0000-000000000001"
@@ -137,6 +143,23 @@ def test_normalize_and_roles() -> None:
     assert suggest_role("Summe KST", []) == "ignore"
     assert suggest_role("E3", []) == "license_mark"
     assert suggest_role("Lizenz E3/F3", []) == "license"
+    # Lücke, doppelte Überschriften und zwei Spalten für die Stelle
+    assert suggest_roles(
+        [
+            "Bezeichnung der Position",
+            "Beschäftigungs-Gruppe / Position",
+            "Name, Vorname",
+            "Lizenz",
+            "",
+            "Abteilungen",
+            "E3",
+            "E3",
+        ],
+        [],
+    ) == ["title", "staff_group", "name", "license", "ignore", "ignore", "ignore", "ignore"]
+    assert suggest_roles(["E3", "F3", "E3"], []) == ["license_mark", "license_mark", "ignore"]
+    rows = map_rows("A", ["title", "group_label"], [["Stelle", "2"]], ["Stelle", "Gruppe"])
+    assert rows[0].group_label == "Gruppe 2"
     index = PeopleIndex(USERS)
     assert index.match("Beispiel, Ina").category == "eindeutig"
     assert index.match("Kim Neu").category == "mehrdeutig"

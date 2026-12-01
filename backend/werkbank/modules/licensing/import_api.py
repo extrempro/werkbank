@@ -28,7 +28,7 @@ from werkbank.modules.licensing.importer import (
     normalize,
     package_for,
     sheet_table,
-    suggest_role,
+    suggest_roles,
 )
 from werkbank.modules.licensing.models import LicOrg, LicPackage, LicPosition, LicPositionEvent
 
@@ -111,12 +111,13 @@ async def read_file(request: Request, user: Manager, db: DbDep) -> ReadOut:
         table = sheet_table(name, sheet)
         if table is None or not table.rows:
             continue
+        roles = suggest_roles(table.headers, package_names)
         result.append(
             SheetOut(
                 name=table.name,
                 columns=[
-                    ColumnOut(header=header, role=suggest_role(header, package_names))
-                    for header in table.headers
+                    ColumnOut(header=header, role=role)
+                    for header, role in zip(table.headers, roles, strict=True)
                 ],
                 rows=table.rows,
                 org_id=orgs.get(normalize(table.name)),

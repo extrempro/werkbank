@@ -133,7 +133,7 @@ def suggest_role(header: str, package_names: list[str]) -> str:
         return "department"
     if "position" in text or text in ("stelle", "stellenbezeichnung", "funktion"):
         return "title"
-    if "beschaeftigungsgruppe" in text:
+    if "beschaeftigungsgruppe" in text.replace(" ", ""):
         return "staff_group"
     if "name" in text:
         return "name"
@@ -147,6 +147,33 @@ def suggest_role(header: str, package_names: list[str]) -> str:
     if text in short or re.fullmatch(r"[ef]\d", text):
         return "license_mark"
     return "ignore"
+
+
+def suggest_roles(headers: list[str], package_names: list[str]) -> list[str]:
+    """Vorschläge für alle Spalten: rechts einer Lücke (leere Überschrift) steht meist eine
+    eigene Tabelle (z. B. Zählung), gleiche Überschriften zählen nur beim ersten Mal, und gibt
+    es schon eine Spalte „Stelle“, wird „Beschäftigungsgruppe / Position“ zur Gruppe."""
+    roles: list[str] = []
+    seen: set[str] = set()
+    gap = False
+    for header in headers:
+        key = normalize(header)
+        if not key:
+            gap = True
+            roles.append("ignore")
+            continue
+        role = "ignore" if gap or key in seen else suggest_role(header, package_names)
+        seen.add(key)
+        roles.append(role)
+    titles = [index for index, role in enumerate(roles) if role == "title"]
+    for index in titles[1:]:
+        if "beschaeftigungsgruppe" in normalize(headers[index]).replace(" ", ""):
+            roles[index] = "staff_group"
+    if len(titles) > 1 and "beschaeftigungsgruppe" in normalize(headers[titles[0]]).replace(
+        " ", ""
+    ):
+        roles[titles[0]] = "staff_group"
+    return roles
 
 
 @dataclass
@@ -178,6 +205,9 @@ def map_rows(
             if not value or role == "ignore":
                 continue
             header = headers[col] if col < len(headers) else ""
+            if role == "group_label" and value.isdigit():
+                # Nur eine Zahl in der Spalte „Gruppe“: „Gruppe 1“
+                value = f"{header or 'Gruppe'} {value}".strip()
             if role in TEXT_FIELDS:
                 current = getattr(item, role)
                 setattr(item, role, f"{current} {value}".strip() if current else value)
