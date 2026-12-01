@@ -690,7 +690,7 @@ export const AREAS: readonly Area[] = [
               },
               {
                 kind: "text",
-                text: "Willst du mehreren Stellen dasselbe Paket geben, hak sie in der Liste an und wähle unten „Paket setzen“. Jede Stelle hat einen Verlauf: wer wann was geändert hat. Namen von Personen stehen dort nicht.",
+                text: "Hak mehrere Stellen in der Liste an, dann erscheint unten eine Leiste: „Bearbeiten“ setzt für alle ein Feld (Paket, Abteilung, Gruppe, Kostenstelle oder Beschäftigungsgruppe), „Auswahl exportieren“ lädt sie als Excel-Datei, „Löschen“ entfernt sie. Vorher zeigt ein Fenster, was passiert: wie viele sich ändern, wie viele schon so sind, die ersten Einträge mit vorher und nachher und die ganze Liste als Excel. Löschst du 50 oder mehr, tippst du zur Bestätigung die Zahl ein. Sind alle sichtbaren angehakt, wählst du mit „Alle N Treffer wählen“ auch die übrigen Treffer des Filters. „Excel-Export“ über der Liste lädt alle Treffer. Jede Stelle hat einen Verlauf: wer wann was geändert hat. Namen von Personen stehen dort nicht.",
               },
             ],
             links: [{ to: "/m365/lizenzverwaltung/stellen", label: "Zu den Stellen" }],
