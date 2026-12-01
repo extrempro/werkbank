@@ -24,6 +24,20 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.176.0",
+    date: "2026-12-01",
+    summary: "Lizenzverwaltung: Import aus Excel.",
+    sections: [
+      {
+        area: "Microsoft 365",
+        entries: [
+          "Neu in der Lizenzverwaltung: der Import. Du liest deine bisherige Excel-Liste ein, ordnest die Spalten zu und entscheidest je Zeile. Personen sucht die Werkbank über Vor- und Nachname in Entra; Eindeutiges ist vorausgewählt, alles andere bestätigst du.",
+          "Doppelte Personen und Zeilen sowie schon vorhandene Stellen werden erkannt. Bei einer neueren Liste übernimmst du nur Neues oder aktualisierst mit einer Liste der Änderungen. Die Datei wird nicht gespeichert.",
+        ],
+      },
+    ],
+  },
+  {
     version: "0.175.0",
     date: "2026-12-01",
     summary: "Lizenzverwaltung: Abgleich mit Entra.",
