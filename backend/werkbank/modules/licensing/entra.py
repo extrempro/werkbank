@@ -315,6 +315,9 @@ class _Unavailable:
     def sku_plans(self) -> dict[str, SkuPlans]:
         self._fail()
 
+    def users(self) -> list[Member]:
+        self._fail()
+
 
 def get_directory(settings: SettingsDep) -> LicenseDirectory:
     """Abhängigkeit für die API; in Tests ersetzbar. Ohne Einrichtung kein Fehler 500."""
