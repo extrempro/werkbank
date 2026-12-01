@@ -92,6 +92,7 @@ Seit 0.121.0 vergibt die Werkbank die Rechte selbst (6.2). Zwei Gruppen in Entra
 | IT-Budget | Lesen (`Budget.Reader`), Bearbeiten (+ `Budget.Editor`), Verwalten (+ `Budget.Manager`) |
 | IT-Monitoring | Nur Berichte (`Monitoring.Berichte`), Lesen (`Monitoring.Reader`) |
 | M365-Einstellungen | Lesen (`Config.Reader`, `Tenant.Reader`), Prüfen (+ `Config.Reviewer`) |
+| M365-Lizenzen | Verwalten (`Lizenzen.Verwaltung`) |
 | Evergreen | Lesen (`Evergreen.Reader`), Bearbeiten (+ `Evergreen.Editor`) |
 | IT-Tools | Nutzen (`Tools.User`) |
 
@@ -106,6 +107,7 @@ Seit 0.121.0 vergibt die Werkbank die Rechte selbst (6.2). Zwei Gruppen in Entra
 | `Evergreen.Editor` | Evergreen | Einträge anlegen, bewerten, Notizen anfügen, abschließen und wieder öffnen; Aufgabe und Benachrichtigung bei neuen Einträgen |
 | `Tools.User` | IT-Tools | Bereich IT-Tools öffnen. Die Tools rechnen vollständig im Browser und haben keine Daten auf dem Server; die Rolle steuert deshalb nur, wer den Bereich sieht |
 | `Tenant.Reader` | Tenant | Lizenzen, Benutzerzahlen und Nutzung der Dienste mit Verlauf, Zertifikate und Secrets, Dienststatus ansehen |
+| `Lizenzen.Verwaltung` | Lizenzverwaltung | Lizenzverwaltung (Pakete, Organisationen, Stellen, Übersicht); im Tenant Lizenzen, Benutzer, Dienststatus und Nutzung, ohne Zertifikate und Secrets |
 | `Budget.Editor` | IT-Budget | Budget ansehen; Konten, Budgetposten, Verträge, Partner und Rechnungen pflegen |
 | `Budget.Manager` | IT-Budget | wie `Budget.Editor`, dazu Rechnungen buchen, Partner zusammenlegen und die Einstellungen des Budgets festlegen |
 | `Budget.Reader` | IT-Budget | Budget ansehen (z. B. Geschäftsführung, Controlling) |
@@ -288,9 +290,9 @@ Standardregeln:
 | Kritische Änderung | M365-Konfiguration | Config.Reviewer | offene Änderung an einer Einstellung mit Kritikalität hoch (letzte 7 Tage) |
 | Abweichung | M365-Konfiguration | Config.Reviewer | neue Abweichung vom Soll-Wert (je Einstellung und Version) |
 | Abruf fehlgeschlagen | M365-Konfiguration | Werkbank.Admin | letzter Snapshot fehlgeschlagen |
-| Störung | M365-Tenant | Tenant.Reader | Störung (nicht Hinweis) beginnt und ist behoben |
+| Störung | M365-Tenant | Tenant.Reader, Lizenzen.Verwaltung | Störung (nicht Hinweis) beginnt und ist behoben |
 | Zugangsdaten | M365-Tenant | Tenant.Reader | Geheimnis oder Zertifikat erreicht Warnung, dringend, abgelaufen |
-| Lizenzen | M365-Tenant | Tenant.Reader | aufgebraucht, überbucht, Stichtag in 30 Tagen |
+| Lizenzen | M365-Tenant | Tenant.Reader, Lizenzen.Verwaltung | aufgebraucht, überbucht, Stichtag in 30 Tagen |
 | Neue Einträge | Evergreen | Evergreen.Editor | neue Einträge je Software (ein Hinweis mit Anzahl; erneut, sobald weitere dazukommen) |
 | Rechnung prüfen | IT-Budget | Budget.Manager | neue, noch nicht gebuchte Rechnung |
 | Rechnung gebucht | IT-Budget | wer sie erfasst hat | gebucht von einer anderen Person |
@@ -508,7 +510,7 @@ Seit 0.144: Liste über die volle Breite, nach Kategorien geordnet; ein Eintrag 
 
 Überblick über den Microsoft-365-Tenant mit Verlauf. Die Daten kommen über Microsoft Graph mit der Collector-App; der Abruf ist freiwillig (`TENANT_MONITOR_ENABLED`).
 
-- **Zugriff:** Rolle `Tenant.Reader`. Die Seiten stehen im Bereich Microsoft 365 unter „Tenant“.
+- **Zugriff:** Rolle `Tenant.Reader`. Die Seiten stehen im Bereich Microsoft 365 unter „Tenant“. `Lizenzen.Verwaltung` sieht Lizenzen, Benutzer, Dienststatus und Nutzung, nicht Zertifikate und Secrets (7a.1).
 - **Datensparsamkeit:** Gespeichert werden nur Summen. Die Werkbank liest keine Namen von Personen und keine Nutzungsdaten einzelner Konten.
 - **Verlauf:** Je Tag ein Eintrag (der letzte Abruf des Tages gilt). Aufbewahrung: drei Jahre, danach löscht der Abruf alte Einträge.
 - **Diagramme:** Liniendiagramm, höchstens drei Reihen in fester Farbfolge; jede Reihe in einem eigenen Feld mit eigener, enger Achse um ihre Werte (mindestens vier Einheiten, nicht unter null bei positiven Werten), damit kleine Änderungen sichtbar sind; Werte eines Tages per Zeiger oder Regler, dazu immer eine Tabelle.
@@ -516,6 +518,21 @@ Seit 0.144: Liste über die volle Breite, nach Kategorien geordnet; ein Eintrag 
 - **Zertifikate und Secrets:** Der Abruf (`TENANT_CREDENTIALS_ENABLED`, Berechtigung `Application.Read.All`) liest App-Registrierungen und Unternehmensanwendungen mit SAML. Gespeichert werden Anwendung, Art, Bezeichnung, Beginn und Ablauf, nie der geheime Wert. Einstufung nach Restlaufzeit: Hinweis, Warnung, dringend, abgelaufen; der Vorlauf (Standard 60, 30 und 7 Tage) steht in der Verwaltung unter „Allgemein“. Ab dem Hinweis stehen die Einträge als Aufgabe auf der Startseite (Rolle `Tenant.Reader`); die Glocke meldet sie (Art `tenant.zugangsdaten`), per Mail, Teams oder Push, sobald die Person den Weg im Konto einschaltet (6.7).
 - **Dienststatus:** Der Abruf (`TENANT_HEALTH_ENABLED`, Berechtigung `ServiceHealth.Read.All`, alle 15 Minuten) liest den Zustand von Exchange Online, Microsoft Teams, SharePoint Online und Microsoft Entra sowie deren Störungen und Hinweise samt Mitteilungen von Microsoft (als Text ohne HTML). Die Seite „Dienststatus“ zeigt je Dienst eine Ampel aus den offenen Meldungen (Störung, Hinweis, in Ordnung; offen ist eine Meldung, solange Microsoft sie nicht als behoben, beendet oder Fehlalarm führt; das Schwerste oben) mit den offenen Meldungen als Grund und Sprung dorthin; den Zustand laut Microsoft nur klein dazu, offene und in den letzten 30 Tagen beendete Störungen und Hinweise sowie „Ausfälle je Dienst“ (Störungen, Stunden mit Störung und Hinweise je Jahr; Stunden als Vereinigung der Zeiträume je Dienst, Fehlalarme zählen nirgends). Diagramme: Kalender der letzten 90 Tage je Dienst im Würfel der Kachel (Wochen als Spalten, Montag oben; Tag mit Störung, Hinweis oder ohne Meldung; Tage in UTC), dazu die Liste der Meldungen des Zeitraums (Art, Dienst, Titel, Zeitraum, Dauer), Ausfalldauer je Dienst als waagerechte Balken je Jahr, Störungen pro Monat über 36 Monate, wählbar je Dienst; dazu immer Text oder Tabelle. Jede Meldung verlinkt auf dieselbe Meldung im Microsoft 365 Admin Center (Anmeldung dort nötig). Störungen und Hinweise bleiben drei Jahre. Aufgaben auf der Startseite gibt es dafür nicht; Beginn und Ende einer Störung meldet die Glocke (6.7).
 - **Nutzung:** Der Abruf (`TENANT_USAGE_ENABLED`, Berechtigung `Reports.Read.All`, alle 12 Stunden) liest die Nutzungsberichte von Microsoft 365 mit Summen: `getOffice365ServicesUserCounts` für 7, 30, 90 und 180 Tage (aktive und inaktive Benutzer je Dienst) und `getOffice365ActiveUserCounts` über 180 Tage (aktive Benutzer je Dienst und Tag). Dienste: Exchange, OneDrive, SharePoint, Teams, Viva Engage. Berichte je Person liest die Werkbank nicht. Graph leitet auf einen vorab angemeldeten Download um (`reports.office.com` oder ein regionaler Host `reports…`.office.com); den ruft die Werkbank über HTTPS ohne Token ab, andere Adressen lehnt sie ab und nennt dabei nur den Host, nie den Pfad mit dem Download-Schlüssel. Die Berichte haben bei Microsoft etwa zwei Tage Verzug; die Seite nennt den Stand. Die Tageswerte bleiben drei Jahre. Die Seite „Nutzung“ zeigt je Dienst aktiv und inaktiv für den gewählten Zeitraum und den Verlauf der aktiven Benutzer je Dienst (auch als Tabelle). Aufgaben und Benachrichtigungen gibt es dafür nicht.
+
+### 7a.1 Lizenzverwaltung
+
+Planung, welche Stelle welche Microsoft-365-Lizenz bekommt; ersetzt eine von Hand geführte Tabelle. Die Werkbank plant und gleicht ab, sie schreibt nichts in Entra. Lizenzen vergibt der Tenant über Lizenzgruppen.
+
+- **Zugriff:** Rolle `Lizenzen.Verwaltung` (Bereich „M365-Lizenzen“, Stufe Verwalten). Seiten unter Microsoft 365 › Lizenzverwaltung: Übersicht, Stellen, Pakete. Die API (`/api/licensing`) prüft die Rolle bei jeder Anfrage.
+- **Pakete:** Ein Paket ist eine Lizenzgruppe in Entra (Objekt-ID eindeutig, Name eindeutig). Die Werkbank liest Name, zugewiesene Lizenz (`assignedLicenses` mit `disabledPlans`) und die Zahl der direkten Mitglieder; die Dienste der Lizenz kommen aus `subscribedSkus` (Service-Pläne, bekannte mit deutschem Namen, gleiche Namen zusammengefasst) und stehen als an/aus am Paket. Vergibt die Gruppe keine oder mehrere Lizenzen, steht ein Hinweis am Paket; gezählt wird nur die erste. „Aus Entra neu lesen“ liest alle Pakete neu. Löschen eines Pakets nimmt es von allen Stellen (Verlauf je Stelle), Entra bleibt unverändert.
+- **Gezählt** wird je Lizenzart (SKU) gegen die gekauften Lizenzen aus dem Modul Tenant, nicht je Paket.
+- **Organisationen:** Name (eindeutig), Zählweise „Stellen“ (jede Stelle einzeln) oder „Kontingente“ (feste Mengen je Bereich; Abgleich folgt in einer späteren Phase). Eine Organisation mit Stellen lässt sich nicht löschen.
+- **Stellen:** Organisation, Stelle, Beschäftigungsgruppe, Kostenstelle, Abteilung, Gruppe, Person aus Entra (Objekt-ID, Name, Anmeldename) oder ein Name als Text ohne Konto, geplantes Paket oder keine Lizenz, Notiz. Mehrere Stellen bekommen ihr Paket auf einmal (`POST /positions/bulk`, mit Bestätigung). Jede Stelle hat einen Verlauf (Zeitpunkt, wer, was geändert wurde); Namen von Personen stehen dort nicht, nur „Person zugeordnet/entfernt“. Die Liste hat Suche, Stand (besetzt, frei, ohne Lizenz), Filter nach Organisation und Paket, Sortieren und Gruppieren (Organisation, Kostenstelle, Gruppe, Paket).
+- **Übersicht:** Je Lizenzart geplant, gekauft, zugewiesen, frei nach Plan (negativ = überplant) und Stichtag; dazu die geplanten Lizenzen je Kostenstelle und Gruppe sowie die Zahl der Stellen, besetzten Stellen und Stellen ohne Lizenz.
+- **Personensuche** über `GET /api/licensing/people` (wie im IT-Bestand, nur Mitglieder).
+- **Audit:** Modul `lizenzen`, Aktionen `lizenzen.paket_angelegt`, `…_geaendert`, `…_geloescht`, `lizenzen.pakete_abgerufen`, `lizenzen.organisation_*`, `lizenzen.stelle_*`, `lizenzen.stellen_lizenz`; ohne Namen von Personen.
+- **Berechtigungen der Collector-App:** `Group.Read.All` (Gruppen und ihre Lizenzen) und `GroupMember.Read.All` (Mitglieder), dazu `Organization.Read.All` (Dienste der Lizenzen) und `User.Read.All` (Personensuche).
+- **Spätere Phasen:** Abgleich mit Entra (Plan gegen Gruppe, Abweichungen, Benachrichtigungen), Excel-Import, Kontingente, Anzeige im IT-Bestand.
 
 ## 7b. Modul IT-Budget
 
@@ -1057,11 +1074,14 @@ Evergreen:
 | M365 › Einstellungen | Config.* | Baum Dienst › Bereich › Objekt › Eigenschaft (aufklappbar, Zähler für offene Änderungen und Abweichungen je Knoten, Eigenschaften erst beim Aufklappen eines Objekts geladen; `GET /api/m365-config/settings/tree`, `GET …/settings?area=&object_id=`), Detail: Wert, gültig seit, Kritikalität, Empfehlung, Soll-Wert/BR-Beschluss, Beschreibung, Begründung, Microsoft-Schema, Verlauf |
 | M365 › Empfehlungen | Config.* (Zuordnen: Config.Reviewer) | Empfehlungen aus Microsoft Secure Score: Liste mit Stand und Punkten (offen, erfüllt, alle), Detail mit Statustext, Umsetzung laut Microsoft und zugeordneten Einstellungen |
 | IT-Tools | Tools.User | Übersicht aller Tools mit Suche und Favoriten, eine Seite je Kategorie (in der Navigation), je Tool eine eigene Seite |
-| M365 › Lizenzen | Tenant.Reader | Liste der Lizenzen mit gekauft, zugewiesen, frei, Stichtag und Hinweisen; Detail mit Verlauf |
-| M365 › Benutzer | Tenant.Reader | Zahl der Konten (Mitglieder, Gäste, aktiv, deaktiviert, mit Lizenz) mit Verlauf |
+| M365 › Lizenzen | Tenant.Reader, Lizenzen.Verwaltung | Liste der Lizenzen mit gekauft, zugewiesen, frei, Stichtag und Hinweisen; Detail mit Verlauf |
+| M365 › Benutzer | Tenant.Reader, Lizenzen.Verwaltung | Zahl der Konten (Mitglieder, Gäste, aktiv, deaktiviert, mit Lizenz) mit Verlauf |
 | M365 › Zertifikate und Secrets | Tenant.Reader | Zertifikate und Secrets der Anwendungen im Tenant mit Ablaufdatum, Restlaufzeit und Einstufung; Ansicht „Handlungsbedarf“ oder alle; zweite Ansicht als Waben mit Einzelheiten nach Auswahl |
-| M365 › Dienststatus | Tenant.Reader | Ampel je Dienst (Exchange Online, Teams, SharePoint Online, Entra), offene und kürzlich beendete Störungen und Hinweise mit den Mitteilungen von Microsoft, Ausfälle je Dienst und Jahr |
-| M365 › Nutzung | Tenant.Reader | Aktive und inaktive Benutzer je Dienst (Exchange, OneDrive, SharePoint, Teams, Viva Engage) für 7, 30, 90 oder 180 Tage, Verlauf der aktiven Benutzer je Dienst; nur Summen |
+| M365 › Dienststatus | Tenant.Reader, Lizenzen.Verwaltung | Ampel je Dienst (Exchange Online, Teams, SharePoint Online, Entra), offene und kürzlich beendete Störungen und Hinweise mit den Mitteilungen von Microsoft, Ausfälle je Dienst und Jahr |
+| M365 › Lizenzverwaltung › Übersicht | Lizenzen.Verwaltung | Geplant, gekauft, zugewiesen und frei nach Plan je Lizenzart; geplante Lizenzen je Kostenstelle und Gruppe |
+| M365 › Lizenzverwaltung › Stellen | Lizenzen.Verwaltung | Stellen mit Organisation, Kostenstelle, Person und Paket; Suche, Filter, Sortieren, Gruppieren, Paket für mehrere setzen; Detail mit Verlauf |
+| M365 › Lizenzverwaltung › Pakete | Lizenzen.Verwaltung | Lizenzgruppen aus Entra mit Lizenz, Diensten an/aus und Mitgliederzahl; Organisationen mit Zählweise |
+| M365 › Nutzung | Tenant.Reader, Lizenzen.Verwaltung | Aktive und inaktive Benutzer je Dienst (Exchange, OneDrive, SharePoint, Teams, Viva Engage) für 7, 30, 90 oder 180 Tage, Verlauf der aktiven Benutzer je Dienst; nur Summen |
 | IT-Budget › Übersicht | Budget.* | Zu erledigen mit Sprung in die Liste (Rechnungen zu prüfen, Posten ohne Partner, Kündigungstermine, Verträge ohne AVV, Konten über dem Plan), Kennzahlen Geplant, Ist, Verfügbar und Budgetposten, Budget nach Konten (laufende Kosten und Investitionen) mit Auslastung, Kündigungstermine der nächsten 120 Tage, zuletzt gebucht |
 | IT-Budget › Budgetposten | Budget.* (Ändern: Budget.Editor, Budget.Manager) | Tabelle mit Ansicht rechts: Posten eines Geschäftsjahrs mit fester Nummer, Konto, Partner, Geplant, Ist, Status und Vorjahr; sortieren nach jeder Spalte, gruppieren nach Konto oder Partner; Ansicht mit Status, Beträgen, Angaben und Rechnungen auf dem Posten; Abschließen und Wieder öffnen; hinzufügen und ändern in der Maske rechts, löschen; Filter nach Suchtext, Status, Tag und IT-Projekt |
 | IT-Budget › Mehrjahresübersicht | Budget.* | Erwartete Kosten, Ist und Status je Budgetposten über fünf Geschäftsjahre, Ausblick oder Rückblick; Export als Excel-Datei |

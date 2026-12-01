@@ -26,6 +26,8 @@ from werkbank.modules.tenant.names import license_name
 router = APIRouter(prefix="/api/tenant")
 
 Reader = Annotated[CurrentUser, Depends(require_roles(Role.TENANT_READER))]
+# Lizenzen, Benutzer und Dienststatus sieht auch der Lizenz-Verwalter (Zugangsdaten nicht)
+Viewer = Annotated[CurrentUser, Depends(require_roles(Role.TENANT_READER, Role.LICENSE_MANAGER))]
 LicenseId = Annotated[int, Path(ge=1)]
 # Zeitraum des Verlaufs in Tagen
 Days = Annotated[int, Query(ge=30, le=1095)]
@@ -128,7 +130,7 @@ def _since(days: int) -> date:
 
 
 @router.get("/licenses")
-def list_licenses(user: Reader, db: DbDep, settings: SettingsDep) -> LicenseListOut:
+def list_licenses(user: Viewer, db: DbDep, settings: SettingsDep) -> LicenseListOut:
     rows = db.scalars(select(TenantLicense).where(TenantLicense.active.is_(True))).all()
     entries = sorted(
         (license_out(row) for row in rows), key=lambda entry: (entry.name.lower(), entry.sku_id)
@@ -145,7 +147,7 @@ def list_licenses(user: Reader, db: DbDep, settings: SettingsDep) -> LicenseList
 
 @router.get("/licenses/{license_id}")
 def get_license(
-    user: Reader, db: DbDep, license_id: LicenseId, days: Days = 90
+    user: Viewer, db: DbDep, license_id: LicenseId, days: Days = 90
 ) -> LicenseDetailOut:
     row: TenantLicense | None = db.get(TenantLicense, license_id)
     if row is None:
@@ -166,7 +168,7 @@ def get_license(
 
 
 @router.get("/users")
-def get_users(user: Reader, db: DbDep, settings: SettingsDep, days: Days = 90) -> UsersOut:
+def get_users(user: Viewer, db: DbDep, settings: SettingsDep, days: Days = 90) -> UsersOut:
     samples = db.scalars(
         select(TenantUserSample)
         .where(TenantUserSample.day >= _since(days))
@@ -501,7 +503,7 @@ def _status_rank(level: str, status_text: str) -> int:
 
 
 @router.get("/health")
-def service_health(user: Reader, db: DbDep, settings: SettingsDep) -> HealthOut:
+def service_health(user: Viewer, db: DbDep, settings: SettingsDep) -> HealthOut:
     """Zustand der beobachteten Dienste, offene und kürzlich beendete Störungen, Auswertung."""
     now = now_utc()
     issues = db.scalars(select(TenantServiceIssue)).all()
@@ -612,7 +614,7 @@ def service_health(user: Reader, db: DbDep, settings: SettingsDep) -> HealthOut:
 
 
 @router.get("/health/issues/{issue_id}")
-def service_issue(user: Reader, db: DbDep, issue_id: IssueId) -> IssueDetailOut:
+def service_issue(user: Viewer, db: DbDep, issue_id: IssueId) -> IssueDetailOut:
     """Eine Störung oder ein Hinweis mit allen Mitteilungen von Microsoft."""
     row = db.get(TenantServiceIssue, issue_id)
     if row is None:

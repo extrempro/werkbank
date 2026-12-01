@@ -26,6 +26,7 @@ const NETBIRD_READER = "NetBird.Reader";
 const PROJECT_ROLES = ["Projekte.Reader", "Projekte.Editor"];
 const INVENTORY_ROLES = ["Bestand.Reader", "Bestand.Editor"];
 const TENANT_READER = "Tenant.Reader";
+const LICENSE_MANAGER = "Lizenzen.Verwaltung";
 const DEVICES_ROLE = "Geraete.Zuordnung";
 const BUDGET_MANAGER = "Budget.Manager";
 const BUDGET_ROLES = ["Budget.Reader", "Budget.Editor", BUDGET_MANAGER];
@@ -39,6 +40,9 @@ export const USERS_PATH = "/m365/benutzer";
 export const CREDENTIALS_PATH = "/m365/zugangsdaten";
 export const HEALTH_PATH = "/m365/dienststatus";
 export const USAGE_PATH = "/m365/nutzung";
+export const LICENSING_PATH = "/m365/lizenzverwaltung";
+export const LICENSING_POSITIONS_PATH = "/m365/lizenzverwaltung/stellen";
+export const LICENSING_PACKAGES_PATH = "/m365/lizenzverwaltung/pakete";
 export const DEVICE_ASSOCIATION_PATH = "/m365/geraete/zuordnung";
 export const BUDGET_PATH = "/budget";
 export const BUDGET_ACCOUNTS_PATH = "/budget/konten";
@@ -157,7 +161,15 @@ export function areasFor(roles: readonly string[]): NavArea[] {
       ],
     },
   ];
-  if (hasAny(roles, [...CONFIG_ROLES, TENANT_READER, DEVICES_ROLE, ...EVERGREEN_ROLES])) {
+  if (
+    hasAny(roles, [
+      ...CONFIG_ROLES,
+      TENANT_READER,
+      LICENSE_MANAGER,
+      DEVICES_ROLE,
+      ...EVERGREEN_ROLES,
+    ])
+  ) {
     const groups: NavGroup[] = [];
     if (hasAny(roles, CONFIG_ROLES)) {
       groups.push({
@@ -177,13 +189,32 @@ export function areasFor(roles: readonly string[]): NavArea[] {
         items: [{ path: EVERGREEN_M365_PATH, label: "Nachrichtencenter", icon: "evergreen" }],
       });
     }
-    if (roles.includes(TENANT_READER)) {
+    if (roles.includes(LICENSE_MANAGER)) {
+      groups.push({
+        title: "Lizenzverwaltung",
+        items: [
+          { path: LICENSING_PATH, label: "Übersicht", icon: "uebersicht" },
+          { path: LICENSING_POSITIONS_PATH, label: "Stellen", icon: "benutzer" },
+          { path: LICENSING_PACKAGES_PATH, label: "Pakete", icon: "lizenzen" },
+        ],
+      });
+    }
+    // Der Lizenz-Verwalter sieht den Tenant ohne Zertifikate und Secrets.
+    if (hasAny(roles, [TENANT_READER, LICENSE_MANAGER])) {
       groups.push({
         title: "Tenant",
         items: [
           { path: LICENSES_PATH, label: "Lizenzen", icon: "lizenzen" },
           { path: USERS_PATH, label: "Benutzer", icon: "benutzer" },
-          { path: CREDENTIALS_PATH, label: "Zertifikate & Secrets", icon: "schluessel" },
+          ...(roles.includes(TENANT_READER)
+            ? [
+                {
+                  path: CREDENTIALS_PATH,
+                  label: "Zertifikate & Secrets",
+                  icon: "schluessel" as const,
+                },
+              ]
+            : []),
           { path: HEALTH_PATH, label: "Dienststatus", icon: "dienststatus" },
           { path: USAGE_PATH, label: "Nutzung", icon: "statistik" },
         ],
@@ -205,9 +236,11 @@ export function areasFor(roles: readonly string[]): NavArea[] {
         ? "/m365"
         : hasAny(roles, EVERGREEN_ROLES)
           ? EVERGREEN_M365_PATH
-          : roles.includes(TENANT_READER)
-            ? LICENSES_PATH
-            : DEVICE_ASSOCIATION_PATH,
+          : roles.includes(LICENSE_MANAGER)
+            ? LICENSING_PATH
+            : roles.includes(TENANT_READER)
+              ? LICENSES_PATH
+              : DEVICE_ASSOCIATION_PATH,
       groups,
     });
   }

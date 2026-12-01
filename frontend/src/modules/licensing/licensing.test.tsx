@@ -1,0 +1,269 @@
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { areasFor } from "../../navigation";
+import type { Org, Overview, Package, Position } from "./api";
+import { LicensingOverviewPage } from "./LicensingOverviewPage";
+import { PackagesPage } from "./PackagesPage";
+import { PositionsPage } from "./PositionsPage";
+
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+  window.history.replaceState(null, "", "/");
+  window.localStorage.clear();
+});
+
+const PACKAGES: Package[] = [
+  {
+    id: 1,
+    name: "E3 full",
+    note: "",
+    group_oid: "11111111-1111-1111-1111-111111111111",
+    group_name: "LIC-E3-Full",
+    sku_id: "sku-e3",
+    sku_name: "Microsoft 365 E3",
+    services: [
+      { name: "Exchange", on: true },
+      { name: "Intune", on: true },
+    ],
+    members: 4,
+    planned: 2,
+    sort: 0,
+    fetched_at: "2026-12-01T08:00:00Z",
+    fetch_error: "",
+  },
+  {
+    id: 2,
+    name: "E3 limited",
+    note: "",
+    group_oid: "22222222-2222-2222-2222-222222222222",
+    group_name: "LIC-E3-Limited",
+    sku_id: "sku-e3",
+    sku_name: "Microsoft 365 E3",
+    services: [
+      { name: "Exchange", on: true },
+      { name: "Intune", on: false },
+    ],
+    members: null,
+    planned: 0,
+    sort: 1,
+    fetched_at: null,
+    fetch_error: "Die Gruppe weist keine Lizenz zu.",
+  },
+];
+
+const ORGS: Org[] = [
+  { id: 1, name: "Organisation A", mode: "stellen", sort: 0, positions: 3 },
+  { id: 2, name: "Organisation B", mode: "kontingente", sort: 1, positions: 0 },
+];
+
+function position(overrides: Partial<Position>): Position {
+  return {
+    id: 1,
+    org_id: 1,
+    org_name: "Organisation A",
+    title: "Sachbearbeitung",
+    staff_group: "",
+    cost_center: "KST 100",
+    department: "Fachgruppe A",
+    group_label: "Gruppe 1",
+    person_oid: null,
+    person_name: "",
+    person_upn: "",
+    person_text: "",
+    package_id: 1,
+    package_name: "E3 full",
+    sku_name: "Microsoft 365 E3",
+    note: "",
+    created_at: "2026-12-01T08:00:00Z",
+    updated_at: "2026-12-01T08:00:00Z",
+    ...overrides,
+  };
+}
+
+const POSITIONS: Position[] = [
+  position({
+    id: 1,
+    person_oid: "44444444-4444-4444-4444-444444444444",
+    person_name: "Ina Beispiel",
+  }),
+  position({ id: 2, title: "Assistenz", cost_center: "KST 200", person_text: "Max Muster" }),
+  position({ id: 3, title: "Leitung", package_id: null, package_name: null, sku_name: null }),
+];
+
+function stubFetch(routes: Record<string, unknown>) {
+  const calls: { url: string; method: string; body: unknown }[] = [];
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (url: string, init?: RequestInit) => {
+      const method = init?.method ?? "GET";
+      calls.push({ url, method, body: init?.body ? JSON.parse(String(init.body)) : null });
+      const key = `${method} ${url.split("?")[0]}`;
+      if (key in routes) {
+        return new Response(JSON.stringify(routes[key]), { status: 200 });
+      }
+      return new Response(JSON.stringify({ detail: "nicht gefunden" }), { status: 404 });
+    }),
+  );
+  return calls;
+}
+
+describe("Navigation", () => {
+  it("zeigt dem Lizenz-Verwalter die Lizenzverwaltung und den Tenant ohne Zertifikate", () => {
+    const m365 = areasFor(["Lizenzen.Verwaltung"]).find((area) => area.id === "m365");
+    const paths = m365?.groups.flatMap((group) => group.items.map((item) => item.path)) ?? [];
+    expect(m365?.home).toBe("/m365/lizenzverwaltung");
+    expect(paths).toEqual([
+      "/m365/lizenzverwaltung",
+      "/m365/lizenzverwaltung/stellen",
+      "/m365/lizenzverwaltung/pakete",
+      "/m365/lizenzen",
+      "/m365/benutzer",
+      "/m365/dienststatus",
+      "/m365/nutzung",
+    ]);
+    const reader = areasFor(["Tenant.Reader"]).find((area) => area.id === "m365");
+    const readerPaths = reader?.groups.flatMap((group) => group.items.map((item) => item.path));
+    expect(readerPaths).toContain("/m365/zugangsdaten");
+    expect(readerPaths).not.toContain("/m365/lizenzverwaltung");
+  });
+});
+
+describe("Übersicht", () => {
+  it("zeigt geplant gegen gekauft und markiert Überplanung", async () => {
+    const overview: Overview = {
+      licenses: [
+        {
+          sku_id: "sku-e3",
+          name: "Microsoft 365 E3",
+          planned: 12,
+          bought: 10,
+          assigned: 9,
+          free_after_plan: -2,
+          next_lifecycle: "2027-03-01T00:00:00Z",
+          packages: ["E3 full", "E3 limited"],
+        },
+      ],
+      groups: ["Gruppe 1", "-"],
+      license_names: ["Microsoft 365 E3"],
+      cost_centers: [
+        { cost_center: "KST 100", counts: { "Gruppe 1": { "Microsoft 365 E3": 3 } }, total: 4 },
+      ],
+      positions: 4,
+      filled: 3,
+      without_license: 1,
+    };
+    stubFetch({ "GET /api/licensing/overview": overview });
+    render(<LicensingOverviewPage />);
+    const table = await screen.findByRole("table", { name: "Geplante und gekaufte Lizenzen" });
+    expect(within(table).getByText("-2 überplant")).toBeTruthy();
+    expect(within(table).getByText("E3 full, E3 limited")).toBeTruthy();
+    expect(screen.getByText("3 × Microsoft 365 E3")).toBeTruthy();
+    expect(screen.getByRole("columnheader", { name: "ohne Gruppe" })).toBeTruthy();
+  });
+});
+
+describe("Pakete", () => {
+  it("zeigt Dienste an und aus, Hinweise und fragt vor dem Löschen", async () => {
+    const calls = stubFetch({
+      "GET /api/licensing/packages": PACKAGES,
+      "GET /api/licensing/orgs": ORGS,
+      "DELETE /api/licensing/packages/1": null,
+    });
+    render(<PackagesPage />);
+    await screen.findByRole("table", { name: "Lizenzpakete" });
+    expect(screen.getByText("Die Gruppe weist keine Lizenz zu.")).toBeTruthy();
+    const limited = screen.getByRole("rowheader", { name: /E3 limited/ }).closest("tr");
+    expect(
+      within(limited as HTMLElement)
+        .getByText(/Intune/)
+        .closest("li")?.className,
+    ).toBe("lz-off");
+    // Organisation mit Stellen hat keinen Löschknopf
+    expect(screen.queryByRole("button", { name: "Organisation A löschen" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Organisation B löschen" })).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "E3 full löschen" }));
+    const dialog = await screen.findByRole("alertdialog");
+    expect(within(dialog).getByText(/2 Stellen planen dieses Paket/)).toBeTruthy();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Löschen" }));
+    await waitFor(() => expect(calls.some((call) => call.method === "DELETE")).toBe(true));
+    await waitFor(() => expect(screen.queryByRole("rowheader", { name: /E3 full/ })).toBeNull());
+  });
+
+  it("verlangt Gruppe und Namen für ein neues Paket", async () => {
+    stubFetch({ "GET /api/licensing/packages": [], "GET /api/licensing/orgs": [] });
+    render(<PackagesPage />);
+    fireEvent.click(await screen.findByRole("button", { name: "Paket anlegen" }));
+    fireEvent.click(screen.getByRole("button", { name: "Paket speichern" }));
+    expect(await screen.findByText("2 Angaben fehlen noch.")).toBeTruthy();
+  });
+});
+
+describe("Stellen", () => {
+  const routes = {
+    "GET /api/licensing/positions": POSITIONS,
+    "GET /api/licensing/orgs": ORGS,
+    "GET /api/licensing/packages": PACKAGES,
+  };
+
+  it("filtert, zählt, gruppiert und sortiert", async () => {
+    stubFetch(routes);
+    render(<PositionsPage />);
+    await screen.findByRole("table", { name: "Stellen" });
+    expect(screen.getByText("3 Stellen")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /^Ohne Lizenz/ }));
+    expect(screen.getByText("1 von 3 Stellen")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /^Alle/ }));
+
+    fireEvent.change(screen.getByLabelText("Gruppieren"), { target: { value: "kostenstelle" } });
+    expect(screen.getByRole("button", { name: /KST 100/ }).getAttribute("aria-expanded")).toBe(
+      "true",
+    );
+    expect(window.location.search).toContain("gruppe=kostenstelle");
+
+    fireEvent.change(screen.getByLabelText("Gruppieren"), { target: { value: "keine" } });
+    fireEvent.click(screen.getByRole("button", { name: "Stelle" }));
+    const titles = screen
+      .getAllByRole("rowheader")
+      .map((cell) => within(cell).getByRole("button").textContent);
+    expect(titles).toEqual(["Sachbearbeitung", "Leitung", "Assistenz"]);
+    expect(screen.getByText("ohne Konto in Entra")).toBeTruthy();
+  });
+
+  it("setzt ein Paket für mehrere Stellen nach Rückfrage", async () => {
+    const calls = stubFetch({
+      ...routes,
+      "POST /api/licensing/positions/bulk": [
+        position({ id: 3, title: "Leitung", package_id: 2, package_name: "E3 limited" }),
+      ],
+    });
+    render(<PositionsPage />);
+    await screen.findByRole("table", { name: "Stellen" });
+    fireEvent.click(screen.getByRole("checkbox", { name: "Leitung auswählen" }));
+    fireEvent.change(screen.getByLabelText("Paket für die Auswahl"), { target: { value: "2" } });
+    fireEvent.click(screen.getByRole("button", { name: "Paket setzen (1)" }));
+    const dialog = await screen.findByRole("alertdialog");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Paket setzen" }));
+    await screen.findByText("1 Stelle plant jetzt „E3 limited“.");
+    const bulk = calls.find((call) => call.url.endsWith("/positions/bulk"));
+    expect(bulk?.body).toEqual({ ids: [3], package_id: 2 });
+  });
+
+  it("öffnet das Detail mit Verlauf über die ganze Zeile", async () => {
+    stubFetch({
+      ...routes,
+      "GET /api/licensing/positions/2": {
+        ...POSITIONS[1],
+        events: [
+          { at: "2026-12-01T09:00:00Z", user_name: "Rita Reviewer", text: "Gruppe geändert" },
+        ],
+      },
+    });
+    render(<PositionsPage />);
+    await screen.findByRole("table", { name: "Stellen" });
+    const row = screen.getByRole("rowheader", { name: /Assistenz/ }).closest("tr");
+    fireEvent.click(within(row as HTMLElement).getByText("KST 200"));
+    expect(window.location.search).toContain("auswahl=2");
+  });
+});

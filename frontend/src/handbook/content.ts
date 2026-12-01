@@ -6,6 +6,7 @@ const CONFIG_REVIEWER = "Config.Reviewer";
 const EV_READER = "Evergreen.Reader";
 const EV_EDITOR = "Evergreen.Editor";
 const TENANT = "Tenant.Reader";
+const LICENSE_MANAGER = "Lizenzen.Verwaltung";
 const BUDGET_READER = "Budget.Reader";
 const BUDGET_EDITOR = "Budget.Editor";
 const BUDGET_MANAGER = "Budget.Manager";
@@ -423,7 +424,7 @@ export const AREAS: readonly Area[] = [
     id: "m365",
     title: "Microsoft 365",
     summary:
-      "Einstellungen des Tenants mit Verlauf und Soll-Werten, Lizenzen und Dienststatus sowie die Gerätezuordnung.",
+      "Einstellungen des Tenants mit Verlauf und Soll-Werten, Lizenzen, Lizenzverwaltung und Dienststatus sowie die Gerätezuordnung.",
     roles: null,
     parts: [
       {
@@ -605,8 +606,92 @@ export const AREAS: readonly Area[] = [
         ],
       },
       {
+        title: "Lizenzverwaltung",
+        roles: [LICENSE_MANAGER],
+        topics: [
+          {
+            id: "lizenzverwaltung",
+            title: "So funktioniert die Lizenzverwaltung",
+            blocks: [
+              {
+                kind: "text",
+                text: "In der Lizenzverwaltung planst du, welche Stelle welche Microsoft-365-Lizenz bekommt. Sie ersetzt die Liste, die du bisher in einer Tabelle geführt hast. Die Werkbank plant nur: Sie liest Gruppen und Lizenzen aus Entra und ändert dort nichts. Wer eine Lizenz bekommt, legst du weiter über die Lizenzgruppen in Entra fest.",
+              },
+              {
+                kind: "list",
+                items: [
+                  "Pakete: Ein Paket ist eine Lizenzgruppe in Entra, zum Beispiel E3 mit allen Diensten oder E3 eingeschränkt. Die Werkbank liest, welche Lizenz die Gruppe vergibt und welche Dienste darin eingeschaltet sind.",
+                  "Stellen: Jede Stelle gehört zu einer Organisation, hat Kostenstelle, Abteilung und Gruppe und plant ein Paket oder keine Lizenz. Sitzt jemand auf der Stelle, wählst du die Person aus Entra.",
+                  "Übersicht: Je Lizenzart siehst du, wie viele Stellen sie planen, wie viele gekauft und zugewiesen sind und wie viele nach dem Plan frei bleiben. Darunter stehen die geplanten Lizenzen je Kostenstelle und Gruppe.",
+                ],
+              },
+              {
+                kind: "hint",
+                text: "Gezählt wird je Lizenzart, nicht je Paket: E3 mit allen Diensten und E3 eingeschränkt verbrauchen beide eine E3-Lizenz.",
+              },
+              {
+                kind: "text",
+                text: "Als Lizenz-Verwalter siehst du unter Tenant auch Lizenzen, Benutzer, Dienststatus und Nutzung, aber keine Zertifikate und Secrets. Benachrichtigungen zu knappen Lizenzen und Störungen bekommst du ebenfalls.",
+              },
+            ],
+            links: [{ to: "/m365/lizenzverwaltung", label: "Zur Übersicht" }],
+          },
+          {
+            id: "lizenzpakete",
+            title: "Pakete und Organisationen",
+            blocks: [
+              {
+                kind: "steps",
+                items: [
+                  "Öffne „Pakete“ und wähle „Paket anlegen“.",
+                  "Such die Lizenzgruppe in Entra. Gruppen, die eine Lizenz vergeben, stehen oben.",
+                  "Gib dem Paket einen kurzen Namen, zum Beispiel „E3 eingeschränkt“, und speichere.",
+                ],
+              },
+              {
+                kind: "text",
+                text: "Die Werkbank zeigt dann Lizenz, Dienste (an oder aus) und wie viele Personen in der Gruppe sind. „Aus Entra neu lesen“ holt den aktuellen Stand. Vergibt eine Gruppe keine oder mehrere Lizenzen, steht ein Hinweis am Paket.",
+              },
+              {
+                kind: "text",
+                text: "Löschst du ein Paket, planen die Stellen damit keine Lizenz mehr; das steht im Verlauf jeder Stelle. Die Gruppe in Entra bleibt unverändert.",
+              },
+              {
+                kind: "text",
+                text: "Unter „Organisationen“ legst du an, wofür du Stellen führst, zum Beispiel für jeden Mandanten eine. Die Zählweise „Stellen“ zählt jede Stelle einzeln. „Kontingente“ ist für Organisationen, die feste Mengen je Bereich bekommen. Eine Organisation mit Stellen lässt sich erst löschen, wenn die Stellen weg sind.",
+              },
+            ],
+            links: [{ to: "/m365/lizenzverwaltung/pakete", label: "Zu den Paketen" }],
+          },
+          {
+            id: "lizenz-stellen",
+            title: "Stellen",
+            blocks: [
+              {
+                kind: "text",
+                text: "Die Liste zeigt alle Stellen mit Organisation, Kostenstelle, Gruppe, Person und geplantem Paket. Du kannst suchen, nach Organisation oder Paket filtern, sortieren und gruppieren, zum Beispiel nach Kostenstelle.",
+              },
+              {
+                kind: "steps",
+                items: [
+                  "Wähle „Stelle anlegen“ oder klick auf eine Stelle.",
+                  "Trag Stelle, Beschäftigungsgruppe, Kostenstelle, Abteilung und Gruppe ein.",
+                  "Wähle die Person aus Entra. Hat sie kein Konto, kannst du den Namen als Text eintragen; ist die Stelle frei, lässt du beides leer.",
+                  "Wähle das Paket oder „keine Lizenz“ und speichere.",
+                ],
+              },
+              {
+                kind: "text",
+                text: "Willst du mehreren Stellen dasselbe Paket geben, hak sie in der Liste an und wähle unten „Paket setzen“. Jede Stelle hat einen Verlauf: wer wann was geändert hat. Namen von Personen stehen dort nicht.",
+              },
+            ],
+            links: [{ to: "/m365/lizenzverwaltung/stellen", label: "Zu den Stellen" }],
+          },
+        ],
+      },
+      {
         title: "Tenant",
-        roles: [TENANT],
+        roles: [TENANT, LICENSE_MANAGER],
         topics: [
           {
             id: "lizenzen",
@@ -636,6 +721,7 @@ export const AREAS: readonly Area[] = [
           },
           {
             id: "zertifikate",
+            roles: [TENANT],
             title: "Zertifikate und Secrets",
             blocks: [
               {

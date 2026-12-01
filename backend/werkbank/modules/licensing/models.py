@@ -1,0 +1,100 @@
+"""Datenmodell der Lizenzverwaltung.
+
+Ein Paket ist eine Lizenzgruppe in Entra (gruppenbasierte Lizenzierung, z. B. „E3 full“).
+Je Organisation werden Stellen mit einem geplanten Paket gepflegt. Die Werkbank schreibt nichts
+in Entra; sie liest Gruppen und Mitglieder nur, um Plan und Stand abzugleichen.
+"""
+
+from datetime import datetime
+
+from sqlalchemy import Boolean, DateTime, ForeignKey, Integer, String, func
+from sqlalchemy import text as sql_text
+from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy.orm import Mapped, mapped_column
+
+from werkbank.db import Base
+
+
+class LicPackage(Base):
+    """Ein Lizenzpaket: eine Entra-Gruppe, die eine Lizenz mit bestimmten Diensten zuweist."""
+
+    __tablename__ = "lic_packages"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String(80), unique=True)
+    note: Mapped[str] = mapped_column(String(300), default="", server_default="")
+    # Entra-Gruppe (Objekt-ID) und ihr Name beim letzten Abruf
+    group_oid: Mapped[str] = mapped_column(String(36), unique=True)
+    group_name: Mapped[str] = mapped_column(String(256), default="", server_default="")
+    # Lizenz, die die Gruppe zuweist (SKU); leer, wenn die Gruppe keine zuweist
+    sku_id: Mapped[str] = mapped_column(String(64), default="", server_default="")
+    # Dienste der Lizenz: [{"plan": "EXCHANGE_S_ENTERPRISE", "name": "Exchange", "on": true}]
+    services: Mapped[list[dict[str, object]]] = mapped_column(
+        JSONB, default=list, server_default=sql_text("'[]'::jsonb")
+    )
+    # Mitglieder der Gruppe beim letzten Abruf (direkte Mitglieder, Personen)
+    members: Mapped[int | None] = mapped_column(Integer)
+    sort: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    fetched_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # Fehler beim letzten Abruf der Gruppe (z. B. gelöscht oder keine Berechtigung)
+    fetch_error: Mapped[str] = mapped_column(String(300), default="", server_default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class LicOrg(Base):
+    """Eine Organisation (z. B. ein Blatt der früheren Excel-Liste) mit ihrer Zählweise."""
+
+    __tablename__ = "lic_orgs"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String(120), unique=True)
+    # „stellen“: je Stelle eine Person; „kontingente“: zusätzlich Anzahlen je Gruppe
+    mode: Mapped[str] = mapped_column(String(20), default="stellen", server_default="stellen")
+    sort: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class LicPosition(Base):
+    """Eine Stelle mit geplantem Lizenzpaket. Die Person stammt aus Entra (oder ist nur Text)."""
+
+    __tablename__ = "lic_positions"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    org_id: Mapped[int] = mapped_column(ForeignKey("lic_orgs.id", ondelete="RESTRICT"), index=True)
+    title: Mapped[str] = mapped_column(String(160))
+    # Beschäftigungsgruppe, Kostenstelle, Abteilung und Gruppe wie in der früheren Liste
+    staff_group: Mapped[str] = mapped_column(String(120), default="", server_default="")
+    cost_center: Mapped[str] = mapped_column(String(120), default="", server_default="")
+    department: Mapped[str] = mapped_column(String(120), default="", server_default="")
+    group_label: Mapped[str] = mapped_column(String(40), default="", server_default="")
+    # Person aus Entra (Objekt-ID, Name und Anmeldename zum Zeitpunkt der Auswahl)
+    person_oid: Mapped[str | None] = mapped_column(String(36), index=True)
+    person_name: Mapped[str] = mapped_column(String(200), default="", server_default="")
+    person_upn: Mapped[str] = mapped_column(String(200), default="", server_default="")
+    # Name aus einem Import, der noch keinem Entra-Konto zugeordnet ist
+    person_text: Mapped[str] = mapped_column(String(200), default="", server_default="")
+    # Geplantes Paket; leer = keine Lizenz
+    package_id: Mapped[int | None] = mapped_column(
+        ForeignKey("lic_packages.id", ondelete="SET NULL"), index=True
+    )
+    note: Mapped[str] = mapped_column(String(500), default="", server_default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
+    )
+
+
+class LicPositionEvent(Base):
+    """Verlauf einer Stelle: was sich wann geändert hat (ohne Werte von Personen)."""
+
+    __tablename__ = "lic_position_events"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    position_id: Mapped[int] = mapped_column(
+        ForeignKey("lic_positions.id", ondelete="CASCADE"), index=True
+    )
+    at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    user_name: Mapped[str] = mapped_column(String(200), default="", server_default="")
+    text: Mapped[str] = mapped_column(String(300))
+    # True bei Änderungen aus einem Import
+    imported: Mapped[bool] = mapped_column(Boolean, default=False, server_default=sql_text("false"))

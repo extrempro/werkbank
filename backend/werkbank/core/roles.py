@@ -17,6 +17,8 @@ class Role(StrEnum):
     EVERGREEN_EDITOR = "Evergreen.Editor"
     TOOLS_USER = "Tools.User"
     TENANT_READER = "Tenant.Reader"
+    # Lizenz-Verwalter: Lizenzen, Benutzer, Dienststatus, Nutzung und die Lizenzverwaltung
+    LICENSE_MANAGER = "Lizenzen.Verwaltung"
     BUDGET_EDITOR = "Budget.Editor"
     BUDGET_MANAGER = "Budget.Manager"
     BUDGET_READER = "Budget.Reader"

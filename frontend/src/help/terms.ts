@@ -58,6 +58,32 @@ export const HELP = {
     text: "„Teilweise“ heißt: Ein Teil der Typen konnte nicht gelesen werden. Deren Einstellungen bleiben unverändert stehen und gelten nicht als entfernt.",
     topic: ["m365", "snapshots"],
   },
+  // Microsoft 365: Lizenzverwaltung
+  "lizenzen.paket": {
+    term: "Lizenzpaket",
+    text: "Ein Paket ist eine Lizenzgruppe in Entra, zum Beispiel E3 mit allen Diensten oder E3 eingeschränkt. Wer in der Gruppe ist, bekommt die Lizenz mit genau diesen Diensten.",
+    topic: ["m365", "lizenzpakete"],
+  },
+  "lizenzen.dienste": {
+    term: "Dienste eines Pakets",
+    text: "Welche Dienste der Lizenz in der Gruppe eingeschaltet sind. Die Werkbank liest das aus Entra und ändert dort nichts.",
+    topic: ["m365", "lizenzpakete"],
+  },
+  "lizenzen.geplant": {
+    term: "Geplante Lizenzen",
+    text: "So viele Stellen planen eine Lizenz dieser Art, über alle Pakete zusammen.",
+    topic: ["m365", "lizenzverwaltung"],
+  },
+  "lizenzen.frei-nach-plan": {
+    term: "Frei nach Plan",
+    text: "Gekaufte Lizenzen minus geplante. Ist die Zahl negativ, planst du mehr Lizenzen, als gekauft sind.",
+    topic: ["m365", "lizenzverwaltung"],
+  },
+  "lizenzen.zaehlweise": {
+    term: "Zählweise einer Organisation",
+    text: "„Stellen“ zählt jede Stelle einzeln mit ihrem Paket. „Kontingente“ ist für Organisationen, die feste Mengen je Bereich bekommen.",
+    topic: ["m365", "lizenz-stellen"],
+  },
   // Microsoft 365: Tenant und Geräte
   "tenant.frei": {
     term: "Freie Lizenzen",
@@ -738,6 +764,9 @@ export const PAGE_HELP: Readonly<Record<string, readonly TopicRef[]>> = {
   "/m365/zugangsdaten": [["m365", "zertifikate"]],
   "/m365/dienststatus": [["m365", "dienststatus"]],
   "/m365/nutzung": [["m365", "nutzung"]],
+  "/m365/lizenzverwaltung": [["m365", "lizenzverwaltung"]],
+  "/m365/lizenzverwaltung/stellen": [["m365", "lizenz-stellen"]],
+  "/m365/lizenzverwaltung/pakete": [["m365", "lizenzpakete"]],
   "/m365/geraete/zuordnung": [["m365", "worum-es-geht"]],
   "/m365/neuerungen": [["evergreen", "liste"]],
   "/monitoring/dns": [["it-monitoring", "dns-abgleich"]],

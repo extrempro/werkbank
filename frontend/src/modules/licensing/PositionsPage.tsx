@@ -1,0 +1,862 @@
+import { useEffect, useRef, useState, type FormEvent } from "react";
+import { errorText, formatDateTime } from "../../api";
+import { ConfirmButton } from "../../components/ConfirmDialog";
+import { closeDetail, DetailPane, detailLayout } from "../../components/DetailPane";
+import { Feedback, type FeedbackMessage } from "../../components/Feedback";
+import {
+  ErrorSummary,
+  Field,
+  problemFor,
+  RequiredNote,
+  type Problem,
+} from "../../components/Field";
+import { FilterBar } from "../../components/FilterBar";
+import { InfoTip } from "../../components/InfoTip";
+import { Link } from "../../components/Link";
+import { LinkRow } from "../../components/rowLink";
+import {
+  compareStable,
+  GroupHead,
+  SortGroupFields,
+  SortHeader,
+  useClosedGroups,
+  useSortGroup,
+  type GroupOption,
+  type SortOption,
+} from "../../components/SortGroup";
+import { LICENSING_PACKAGES_PATH } from "../../navigation";
+import { useSearchParam } from "../../router";
+import type { Person } from "../inventory/api";
+import { PersonPicker } from "../inventory/PersonPicker";
+import { replaceParams } from "../monitoring/fortigate/params";
+import {
+  bulkPackage,
+  createPosition,
+  deletePosition,
+  fetchOrgs,
+  fetchPackages,
+  fetchPosition,
+  fetchPositions,
+  personLabel,
+  searchLicensePeople,
+  updatePosition,
+  type Org,
+  type Package,
+  type Position,
+  type PositionDetail,
+  type PositionUpdate,
+} from "./api";
+import { LicensingHead } from "./shared";
+
+/** Ab so vielen Zeilen zeigt die Liste nicht alles auf einmal (design.md, „Lange Listen“). */
+const PAGE = 200;
+const NONE = "keine";
+
+type PositionSort = "stelle" | "kostenstelle" | "person" | "paket" | "angelegt";
+type PositionGroup = "keine" | "organisation" | "kostenstelle" | "gruppe" | "paket";
+type PositionFilter = "alle" | "besetzt" | "frei" | "ohne";
+
+const SORTS: readonly SortOption<PositionSort>[] = [
+  { key: "stelle", label: "Stelle", up: "A–Z", down: "Z–A" },
+  { key: "kostenstelle", label: "Kostenstelle", up: "aufsteigend", down: "absteigend" },
+  { key: "person", label: "Person", up: "A–Z", down: "Z–A" },
+  { key: "paket", label: "Paket", up: "A–Z", down: "Z–A" },
+  { key: "angelegt", label: "Angelegt", up: "älteste zuerst", down: "neueste zuerst" },
+];
+
+const GROUPS: readonly GroupOption<PositionGroup>[] = [
+  { key: "keine", label: "nicht gruppieren" },
+  { key: "organisation", label: "nach Organisation" },
+  { key: "kostenstelle", label: "nach Kostenstelle" },
+  { key: "gruppe", label: "nach Gruppe" },
+  { key: "paket", label: "nach Paket" },
+];
+
+const text = (value: string) => value.toLocaleLowerCase("de");
+const byText = (left: string, right: string) =>
+  left.localeCompare(right, "de", { numeric: true, sensitivity: "base" });
+
+function compareBy(key: PositionSort): (left: Position, right: Position) => number {
+  switch (key) {
+    case "kostenstelle":
+      return (left, right) => byText(left.cost_center, right.cost_center);
+    case "person":
+      // Freie Stellen ans Ende
+      return (left, right) =>
+        Number(!personLabel(left)) - Number(!personLabel(right)) ||
+        byText(personLabel(left), personLabel(right));
+    case "paket":
+      return (left, right) => byText(left.package_name ?? "~", right.package_name ?? "~");
+    case "angelegt":
+      return (left, right) => left.created_at.localeCompare(right.created_at);
+    default:
+      return (left, right) => byText(left.title, right.title);
+  }
+}
+
+function groupOf(position: Position, group: PositionGroup): string {
+  switch (group) {
+    case "organisation":
+      return position.org_name;
+    case "kostenstelle":
+      return position.cost_center || "Ohne Kostenstelle";
+    case "gruppe":
+      return position.group_label || "Ohne Gruppe";
+    case "paket":
+      return position.package_name ?? "Keine Lizenz";
+    default:
+      return "";
+  }
+}
+
+function emptyForm(orgId: number | null): PositionUpdate {
+  return {
+    org_id: orgId ?? 0,
+    title: "",
+    staff_group: "",
+    cost_center: "",
+    department: "",
+    group_label: "",
+    person: null,
+    person_text: "",
+    package_id: null,
+    note: "",
+  };
+}
+
+function formOf(position: PositionDetail): PositionUpdate {
+  return {
+    org_id: position.org_id,
+    title: position.title,
+    staff_group: position.staff_group,
+    cost_center: position.cost_center,
+    department: position.department,
+    group_label: position.group_label,
+    person: position.person_oid
+      ? { oid: position.person_oid, name: position.person_name, upn: position.person_upn }
+      : null,
+    person_text: position.person_text,
+    package_id: position.package_id,
+    note: position.note,
+  };
+}
+
+/** Anlegen oder Bearbeiten einer Stelle mit Verlauf (im Detail neben der Liste). */
+function PositionEditor({
+  id,
+  orgs,
+  packages,
+  defaultOrg,
+  onSaved,
+  onDeleted,
+}: {
+  /** null: neue Stelle */
+  id: number | null;
+  orgs: readonly Org[];
+  packages: readonly Package[];
+  defaultOrg: number | null;
+  onSaved: (saved: PositionDetail, created: boolean) => void;
+  onDeleted: (title: string) => void;
+}) {
+  const [detail, setDetail] = useState<PositionDetail | null>(null);
+  const [form, setForm] = useState<PositionUpdate>(() => emptyForm(defaultOrg));
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [problems, setProblems] = useState<Problem[]>([]);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    if (id === null) {
+      return;
+    }
+    let active = true;
+    fetchPosition(id).then(
+      (loaded) => {
+        if (active) {
+          setDetail(loaded);
+          setForm(formOf(loaded));
+        }
+      },
+      (problem: unknown) =>
+        active && setLoadError(errorText(problem, "Die Stelle konnte nicht geladen werden.")),
+    );
+    return () => {
+      active = false;
+    };
+  }, [id]);
+
+  const set = <K extends keyof PositionUpdate>(key: K, value: PositionUpdate[K]) =>
+    setForm((current) => ({ ...current, [key]: value }));
+
+  const person: Person | null = form.person
+    ? { oid: form.person.oid, name: form.person.name, upn: form.person.upn }
+    : null;
+
+  const submit = (event: FormEvent) => {
+    event.preventDefault();
+    const found: Problem[] = [];
+    if (!form.org_id) {
+      found.push({ id: "lz-org", label: "Organisation", text: "Wähl die Organisation." });
+    }
+    if (!form.title.trim()) {
+      found.push({ id: "lz-stelle", label: "Stelle", text: "Trag ein, um welche Stelle es geht." });
+    }
+    setProblems(found);
+    if (found.length) {
+      return;
+    }
+    const body: PositionUpdate = {
+      ...form,
+      title: form.title.trim(),
+      staff_group: form.staff_group.trim(),
+      cost_center: form.cost_center.trim(),
+      department: form.department.trim(),
+      group_label: form.group_label.trim(),
+      person_text: form.person ? "" : form.person_text.trim(),
+      note: form.note.trim(),
+    };
+    setBusy(true);
+    setError(null);
+    (id === null ? createPosition(body) : updatePosition(id, body)).then(
+      (saved) => {
+        setBusy(false);
+        setDetail(saved);
+        setForm(formOf(saved));
+        onSaved(saved, id === null);
+      },
+      (problem: unknown) => {
+        setBusy(false);
+        setError(errorText(problem, "Die Stelle konnte nicht gespeichert werden."));
+      },
+    );
+  };
+
+  if (loadError) {
+    return (
+      <p role="alert" className="hint-box hint-bad">
+        {loadError}
+      </p>
+    );
+  }
+  if (id !== null && !detail) {
+    return <p role="status">Wird geladen …</p>;
+  }
+
+  const input = (
+    key: "title" | "staff_group" | "cost_center" | "department" | "group_label" | "note",
+    label: string,
+    fieldId: string,
+    max: number,
+    extra: { required?: boolean; hint?: string; wide?: boolean } = {},
+  ) => (
+    <Field
+      label={label}
+      id={fieldId}
+      required={extra.required}
+      hint={extra.hint}
+      wide={extra.wide}
+      error={problemFor(problems, fieldId)}
+    >
+      {(control) => (
+        <input
+          {...control}
+          type="text"
+          value={form[key]}
+          maxLength={max}
+          onChange={(event) => set(key, event.target.value)}
+        />
+      )}
+    </Field>
+  );
+
+  return (
+    <div className="detail-body">
+      <h2>{id === null ? "Stelle anlegen" : detail?.title}</h2>
+      <form className="settings-form" onSubmit={submit} noValidate>
+        <RequiredNote />
+        <ErrorSummary problems={problems} />
+        <div className="form-grid">
+          <Field label="Organisation" id="lz-org" required error={problemFor(problems, "lz-org")}>
+            {(control) => (
+              <select
+                {...control}
+                value={form.org_id || ""}
+                onChange={(event) => set("org_id", Number(event.target.value))}
+              >
+                <option value="">bitte wählen</option>
+                {orgs.map((org) => (
+                  <option key={org.id} value={org.id}>
+                    {org.name}
+                  </option>
+                ))}
+              </select>
+            )}
+          </Field>
+          {input("title", "Stelle", "lz-stelle", 160, { required: true })}
+          {input("staff_group", "Beschäftigungsgruppe", "lz-beschaeftigung", 120)}
+          {input("cost_center", "Kostenstelle", "lz-kostenstelle", 120)}
+          {input("department", "Abteilung", "lz-abteilung", 120)}
+          {input("group_label", "Gruppe", "lz-gruppe-text", 40, { hint: "z. B. Gruppe 1" })}
+        </div>
+        <PersonPicker
+          id="lz-person"
+          label="Person auf der Stelle"
+          hint="Person aus Entra; leer lassen, wenn die Stelle frei ist."
+          find={searchLicensePeople}
+          value={person}
+          onChange={(next) =>
+            set("person", next ? { oid: next.oid, name: next.name, upn: next.upn } : null)
+          }
+        />
+        {!form.person && (
+          <Field
+            label="Name ohne Konto in Entra"
+            hint="Nur, wenn die Person kein Konto hat, z. B. weil sie erst anfängt."
+          >
+            {(control) => (
+              <input
+                {...control}
+                type="text"
+                value={form.person_text}
+                maxLength={200}
+                onChange={(event) => set("person_text", event.target.value)}
+              />
+            )}
+          </Field>
+        )}
+        <Field
+          label="Geplantes Paket"
+          info={<InfoTip term="lizenzen.paket" />}
+          hint={
+            packages.length === 0 ? (
+              <>
+                Noch keine Pakete; leg sie unter <Link to={LICENSING_PACKAGES_PATH}>Pakete</Link>{" "}
+                an.
+              </>
+            ) : undefined
+          }
+        >
+          {(control) => (
+            <select
+              {...control}
+              value={form.package_id ?? ""}
+              onChange={(event) =>
+                set("package_id", event.target.value ? Number(event.target.value) : null)
+              }
+            >
+              <option value="">keine Lizenz</option>
+              {packages.map((pack) => (
+                <option key={pack.id} value={pack.id}>
+                  {pack.name}
+                  {pack.sku_name ? ` (${pack.sku_name})` : ""}
+                </option>
+              ))}
+            </select>
+          )}
+        </Field>
+        {input("note", "Notiz", "lz-notiz", 500, { wide: true })}
+        {error && (
+          <p role="alert" className="hint-box hint-bad">
+            {error}
+          </p>
+        )}
+        <div className="actions">
+          <button type="submit" className="button button-primary" disabled={busy}>
+            {id === null ? "Stelle speichern" : "Änderungen speichern"}
+          </button>
+          {detail && (
+            <ConfirmButton
+              className="button button-secondary"
+              confirm={{
+                title: `Stelle ${detail.title} löschen?`,
+                text: "Die Stelle und ihr Verlauf werden gelöscht. In Entra ändert sich nichts.",
+                action: "Löschen",
+                danger: true,
+              }}
+              onConfirm={() => deletePosition(detail.id).then(() => onDeleted(detail.title))}
+            >
+              Stelle löschen
+            </ConfirmButton>
+          )}
+        </div>
+      </form>
+      {detail && detail.events.length > 0 && (
+        <section aria-labelledby="lz-verlauf">
+          <h3 id="lz-verlauf">Verlauf</h3>
+          <ul className="lz-events">
+            {detail.events.map((event, index) => (
+              <li key={index}>
+                <span className="small budget-muted">
+                  {formatDateTime(event.at)}
+                  {event.user_name ? ` · ${event.user_name}` : ""}
+                </span>
+                <br />
+                {event.text}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+    </div>
+  );
+}
+
+/** M365 › Lizenzverwaltung › Stellen: Stellen mit Person und geplantem Paket. */
+export function PositionsPage() {
+  const [positions, setPositions] = useState<Position[] | null>(null);
+  const [orgs, setOrgs] = useState<Org[]>([]);
+  const [packages, setPackages] = useState<Package[]>([]);
+  const [failed, setFailed] = useState(false);
+  const [search, setSearch] = useState("");
+  const [status, setStatus] = useState<PositionFilter>("alle");
+  const [orgFilter, setOrgFilter] = useState("");
+  const [packageFilter, setPackageFilter] = useState("");
+  const [limit, setLimit] = useState(PAGE);
+  const [picked, setPicked] = useState<ReadonlySet<number>>(new Set());
+  const [bulkTarget, setBulkTarget] = useState("");
+  const [message, setMessage] = useState<FeedbackMessage | null>(null);
+  const selected = useSearchParam("auswahl");
+  const listRef = useRef<HTMLDivElement>(null);
+  const detailRef = useRef<HTMLElement>(null);
+  const sortGroup = useSortGroup<PositionSort, PositionGroup>({
+    storageKey: "werkbank-lizenz-stellen-ansicht",
+    sorts: SORTS,
+    groups: GROUPS,
+    sort: { key: "stelle", up: true },
+    group: "keine",
+  });
+  const groupsOpen = useClosedGroups(sortGroup.group);
+
+  useEffect(() => {
+    let active = true;
+    Promise.all([fetchPositions(), fetchOrgs(), fetchPackages()])
+      .then(([rows, orgList, packs]) => {
+        if (active) {
+          setPositions(rows);
+          setOrgs(orgList);
+          setPackages(packs);
+        }
+      })
+      .catch(() => active && setFailed(true));
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const all = positions ?? [];
+  const needle = text(search.trim());
+  const isFree = (row: Position) => !row.person_oid && !row.person_text;
+  const shown = all.filter(
+    (row) =>
+      (status === "alle" ||
+        (status === "besetzt" && !isFree(row)) ||
+        (status === "frei" && isFree(row)) ||
+        (status === "ohne" && row.package_id === null)) &&
+      (orgFilter === "" || String(row.org_id) === orgFilter) &&
+      (packageFilter === "" ||
+        (packageFilter === NONE
+          ? row.package_id === null
+          : String(row.package_id) === packageFilter)) &&
+      (needle === "" ||
+        [
+          row.title,
+          row.staff_group,
+          row.cost_center,
+          row.department,
+          row.group_label,
+          personLabel(row),
+          row.person_upn,
+        ].some((value) => text(value).includes(needle))),
+  );
+  const ordered = [...shown].sort(
+    compareStable(
+      compareBy(sortGroup.sort.key),
+      sortGroup.sort.up,
+      (left, right) => left.id - right.id,
+    ),
+  );
+  const visible = ordered.slice(0, limit);
+  const buckets: { key: string; rows: Position[] }[] = [];
+  if (sortGroup.group === "keine") {
+    buckets.push({ key: "", rows: visible });
+  } else {
+    const byKey = new Map<string, Position[]>();
+    for (const row of visible) {
+      const key = groupOf(row, sortGroup.group);
+      byKey.set(key, [...(byKey.get(key) ?? []), row]);
+    }
+    for (const key of [...byKey.keys()].sort(byText)) {
+      buckets.push({ key, rows: byKey.get(key) ?? [] });
+    }
+  }
+  const filtered = needle !== "" || status !== "alle" || orgFilter !== "" || packageFilter !== "";
+  const pickedShown = shown.filter((row) => picked.has(row.id));
+  const allPicked = shown.length > 0 && pickedShown.length === shown.length;
+  const selectedId = selected === "neu" ? null : Number(selected) || null;
+  const paneOpen = selected === "neu" || selectedId !== null;
+
+  const choose = (value: string) => {
+    replaceParams({ auswahl: value });
+    window.setTimeout(() => {
+      if (detailRef.current && window.matchMedia?.("(max-width: 1023px)").matches) {
+        detailRef.current.scrollIntoView({ block: "start" });
+      }
+    }, 0);
+  };
+  const close = () => closeDetail(listRef.current, () => replaceParams({ auswahl: "" }));
+  const merge = (changed: Position[]) =>
+    setPositions((current) => {
+      const byId = new Map((current ?? []).map((row) => [row.id, row]));
+      for (const row of changed) {
+        byId.set(row.id, row);
+      }
+      return [...byId.values()];
+    });
+  const counts = {
+    besetzt: all.filter((row) => !isFree(row)).length,
+    frei: all.filter(isFree).length,
+    ohne: all.filter((row) => row.package_id === null).length,
+  };
+  const bulkName =
+    bulkTarget === NONE
+      ? "keine Lizenz"
+      : (packages.find((pack) => String(pack.id) === bulkTarget)?.name ?? "");
+
+  return (
+    <div className="page page-wide fg-page">
+      <LicensingHead
+        title="Stellen"
+        sub="Jede Stelle mit Organisation, Kostenstelle, Person und dem geplanten Lizenzpaket."
+        actions={
+          positions && orgs.length > 0 ? (
+            <button
+              type="button"
+              className="button button-primary"
+              onClick={() => {
+                setMessage(null);
+                choose("neu");
+              }}
+            >
+              Stelle anlegen
+            </button>
+          ) : undefined
+        }
+      />
+      {failed && (
+        <p role="alert" className="panel panel-empty">
+          Die Stellen konnten nicht geladen werden.
+        </p>
+      )}
+      {!failed && !positions && <p role="status">Wird geladen …</p>}
+      {positions && orgs.length === 0 && (
+        <p className="panel panel-empty">
+          Leg zuerst unter <Link to={LICENSING_PACKAGES_PATH}>Pakete</Link> eine Organisation an.
+          Stellen gehören immer zu einer Organisation.
+        </p>
+      )}
+      {positions && all.length > 0 && (
+        <FilterBar<PositionFilter>
+          search={{
+            label: "Suchen",
+            value: search,
+            placeholder: "Stelle, Person, Kostenstelle oder Abteilung",
+            onChange: (value) => {
+              setSearch(value);
+              setLimit(PAGE);
+            },
+          }}
+          status={{
+            label: "Stand",
+            value: status,
+            onChange: (value) => {
+              setStatus(value);
+              setLimit(PAGE);
+            },
+            options: [
+              { value: "alle", label: "Alle", count: all.length },
+              { value: "besetzt", label: "Besetzt", count: counts.besetzt },
+              { value: "frei", label: "Frei", count: counts.frei },
+              { value: "ohne", label: "Ohne Lizenz", count: counts.ohne },
+            ],
+          }}
+          moreActive={(orgFilter ? 1 : 0) + (packageFilter ? 1 : 0)}
+          onReset={
+            filtered || sortGroup.changed
+              ? () => {
+                  setSearch("");
+                  setStatus("alle");
+                  setOrgFilter("");
+                  setPackageFilter("");
+                  setLimit(PAGE);
+                  sortGroup.reset();
+                }
+              : undefined
+          }
+          extra={<SortGroupFields state={sortGroup} />}
+          more={
+            <>
+              <label className="filter-field">
+                Organisation
+                <select value={orgFilter} onChange={(event) => setOrgFilter(event.target.value)}>
+                  <option value="">alle</option>
+                  {orgs.map((org) => (
+                    <option key={org.id} value={org.id}>
+                      {org.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="filter-field">
+                Paket
+                <select
+                  value={packageFilter}
+                  onChange={(event) => setPackageFilter(event.target.value)}
+                >
+                  <option value="">alle</option>
+                  <option value={NONE}>keine Lizenz</option>
+                  {packages.map((pack) => (
+                    <option key={pack.id} value={pack.id}>
+                      {pack.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </>
+          }
+        />
+      )}
+      {positions && all.length > 0 && (
+        <p className="small fg-count" role="status">
+          {filtered ? `${shown.length} von ${all.length}` : all.length}{" "}
+          {all.length === 1 ? "Stelle" : "Stellen"}
+        </p>
+      )}
+      {positions && all.length === 0 && orgs.length > 0 && !paneOpen && (
+        <p className="panel panel-empty">Es gibt noch keine Stelle.</p>
+      )}
+      {positions && (all.length > 0 || paneOpen) && (
+        <div className={detailLayout(paneOpen)}>
+          <div className="fg-list" ref={listRef}>
+            {all.length > 0 && shown.length === 0 && (
+              <p className="empty">Keine Stelle passt zu Suche und Filter.</p>
+            )}
+            {shown.length > 0 && (
+              <div
+                className="table-wrap card-wrap table-sticky"
+                role="region"
+                aria-label="Liste der Stellen"
+                tabIndex={0}
+              >
+                <table className="table-cards fg-table" aria-label="Stellen">
+                  <thead>
+                    <tr>
+                      <th scope="col">
+                        <input
+                          type="checkbox"
+                          className="check"
+                          aria-label="Alle angezeigten Stellen auswählen"
+                          checked={allPicked}
+                          onChange={(event) =>
+                            setPicked(
+                              event.target.checked
+                                ? new Set(shown.map((row) => row.id))
+                                : new Set(),
+                            )
+                          }
+                        />
+                      </th>
+                      <SortHeader state={sortGroup} sortKey="stelle">
+                        Stelle
+                      </SortHeader>
+                      <SortHeader state={sortGroup} sortKey="kostenstelle">
+                        Kostenstelle · Gruppe
+                      </SortHeader>
+                      <SortHeader state={sortGroup} sortKey="person">
+                        Person
+                      </SortHeader>
+                      <SortHeader state={sortGroup} sortKey="paket">
+                        Paket
+                      </SortHeader>
+                    </tr>
+                  </thead>
+                  {buckets.map((bucket) => (
+                    <tbody key={bucket.key || "alle"}>
+                      {bucket.key && (
+                        <GroupHead
+                          colSpan={5}
+                          title={bucket.key}
+                          meta={`${bucket.rows.length} ${bucket.rows.length === 1 ? "Stelle" : "Stellen"}`}
+                          open={groupsOpen.isOpen(bucket.key)}
+                          onToggle={() => groupsOpen.toggle(bucket.key)}
+                        />
+                      )}
+                      {(bucket.key && !groupsOpen.isOpen(bucket.key) ? [] : bucket.rows).map(
+                        (row) => {
+                          const isSelected = row.id === selectedId;
+                          return (
+                            <LinkRow
+                              key={row.id}
+                              onOpen={() => choose(String(row.id))}
+                              selected={isSelected}
+                            >
+                              <td data-label="Auswahl">
+                                <input
+                                  type="checkbox"
+                                  className="check"
+                                  aria-label={`${row.title} auswählen`}
+                                  checked={picked.has(row.id)}
+                                  onChange={(event) =>
+                                    setPicked((current) => {
+                                      const next = new Set(current);
+                                      if (event.target.checked) {
+                                        next.add(row.id);
+                                      } else {
+                                        next.delete(row.id);
+                                      }
+                                      return next;
+                                    })
+                                  }
+                                />
+                              </td>
+                              <th scope="row">
+                                <button
+                                  type="button"
+                                  className="button-link fg-pick"
+                                  aria-pressed={isSelected}
+                                  onClick={() => choose(String(row.id))}
+                                >
+                                  {row.title}
+                                </button>
+                                <span className="fg-sub">
+                                  {[row.org_name, row.staff_group, row.department]
+                                    .filter(Boolean)
+                                    .join(" · ")}
+                                </span>
+                              </th>
+                              <td data-label="Kostenstelle · Gruppe">
+                                {row.cost_center || "–"}
+                                {row.group_label && (
+                                  <span className="fg-sub">{row.group_label}</span>
+                                )}
+                              </td>
+                              <td data-label="Person">
+                                {personLabel(row) || (
+                                  <span className="pill pill-neutral">frei</span>
+                                )}
+                                {row.person_text && !row.person_oid && (
+                                  <span className="fg-sub">ohne Konto in Entra</span>
+                                )}
+                              </td>
+                              <td data-label="Paket">
+                                {row.package_name ?? "keine Lizenz"}
+                                {row.sku_name && <span className="fg-sub">{row.sku_name}</span>}
+                              </td>
+                            </LinkRow>
+                          );
+                        },
+                      )}
+                    </tbody>
+                  ))}
+                </table>
+              </div>
+            )}
+            {ordered.length > limit && (
+              <p className="detail-body">
+                <button
+                  type="button"
+                  className="button button-secondary"
+                  onClick={() => setLimit(limit + PAGE)}
+                >
+                  Weitere {Math.min(PAGE, ordered.length - limit)} anzeigen
+                </button>
+              </p>
+            )}
+            {shown.length > 0 && (
+              <div className="actions fg-cleanup">
+                <label className="filter-field">
+                  Paket für die Auswahl
+                  <select
+                    value={bulkTarget}
+                    onChange={(event) => setBulkTarget(event.target.value)}
+                  >
+                    <option value="">bitte wählen</option>
+                    <option value={NONE}>keine Lizenz</option>
+                    {packages.map((pack) => (
+                      <option key={pack.id} value={pack.id}>
+                        {pack.name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <ConfirmButton
+                  className="button button-primary"
+                  disabled={pickedShown.length === 0 || bulkTarget === ""}
+                  confirm={{
+                    title: `Paket für ${pickedShown.length} ${pickedShown.length === 1 ? "Stelle" : "Stellen"} setzen?`,
+                    text: `Die ausgewählten Stellen planen danach „${bulkName}“. In Entra ändert sich nichts.`,
+                    action: "Paket setzen",
+                  }}
+                  onConfirm={() =>
+                    bulkPackage(
+                      pickedShown.map((row) => row.id),
+                      bulkTarget === NONE ? null : Number(bulkTarget),
+                    ).then(
+                      (changed) => {
+                        merge(changed);
+                        setPicked(new Set());
+                        setMessage({
+                          kind: "status",
+                          text: `${changed.length} ${changed.length === 1 ? "Stelle plant" : "Stellen planen"} jetzt „${bulkName}“.`,
+                        });
+                      },
+                      (problem: unknown) =>
+                        setMessage({
+                          kind: "alert",
+                          text: errorText(problem, "Das Paket konnte nicht gesetzt werden."),
+                        }),
+                    )
+                  }
+                >
+                  Paket setzen ({pickedShown.length})
+                </ConfirmButton>
+              </div>
+            )}
+          </div>
+          {paneOpen && (
+            <DetailPane
+              ref={detailRef}
+              label={selected === "neu" ? "Neue Stelle" : "Detail der Stelle"}
+              onClose={close}
+            >
+              <PositionEditor
+                key={selected}
+                id={selectedId}
+                orgs={orgs}
+                packages={packages}
+                defaultOrg={orgFilter ? Number(orgFilter) : (orgs[0]?.id ?? null)}
+                onSaved={(saved, created) => {
+                  merge([saved]);
+                  setMessage({
+                    kind: "status",
+                    text: created
+                      ? `Die Stelle ${saved.title} ist angelegt.`
+                      : `${saved.title} ist gespeichert.`,
+                  });
+                  if (created) {
+                    replaceParams({ auswahl: String(saved.id) });
+                  }
+                }}
+                onDeleted={(title) => {
+                  setPositions((current) => (current ?? []).filter((row) => row.id !== selectedId));
+                  replaceParams({ auswahl: "" });
+                  setMessage({ kind: "status", text: `${title} ist gelöscht.` });
+                }}
+              />
+            </DetailPane>
+          )}
+        </div>
+      )}
+      <Feedback message={message} onClose={() => setMessage(null)} />
+    </div>
+  );
+}

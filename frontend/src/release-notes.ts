@@ -24,6 +24,26 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.174.0",
+    date: "2026-12-01",
+    summary: "Microsoft 365: neue Lizenzverwaltung für Lizenz-Verwalter.",
+    sections: [
+      {
+        area: "Microsoft 365",
+        entries: [
+          "Neu: die Lizenzverwaltung. Mit der Rolle Lizenz-Verwalter planst du, welche Stelle welches Lizenzpaket bekommt, statt in einer Tabelle. Pakete sind die Lizenzgruppen aus Entra mit ihren Diensten; die Übersicht zeigt je Lizenzart, wie viele geplant, gekauft und zugewiesen sind. Die Werkbank plant nur und ändert nichts in Entra.",
+          "Als Lizenz-Verwalter siehst du unter Tenant auch Lizenzen, Benutzer, Dienststatus und Nutzung und bekommst die Benachrichtigungen zu Lizenzen und Störungen.",
+        ],
+      },
+      {
+        area: "Handy",
+        entries: [
+          "Das Detail neben Listen (zum Beispiel bei NetBird-Peers) rutscht nicht mehr nach unten; der letzte Knopf liegt nicht mehr unter der Leiste unten.",
+        ],
+      },
+    ],
+  },
+  {
     version: "0.173.1",
     date: "2026-12-01",
     summary: "FortiAnalyzer: verständliche Fehlermeldungen.",

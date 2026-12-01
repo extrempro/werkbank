@@ -1,0 +1,167 @@
+import { deleteJson, getJson, postJson, putJson } from "../../api";
+import type { Person } from "../inventory/api";
+
+const BASE = "/api/licensing";
+
+export const LICENSE_MANAGER = "Lizenzen.Verwaltung";
+
+export interface Service {
+  name: string;
+  on: boolean;
+}
+
+export interface Package {
+  id: number;
+  name: string;
+  note: string;
+  group_oid: string;
+  group_name: string;
+  sku_id: string;
+  sku_name: string;
+  services: Service[];
+  /** Mitglieder der Gruppe in Entra; null, wenn sie sich nicht lesen ließen */
+  members: number | null;
+  /** Stellen, die dieses Paket planen */
+  planned: number;
+  sort: number;
+  fetched_at: string | null;
+  fetch_error: string;
+}
+
+export interface PackageUpdate {
+  name: string;
+  note: string;
+  sort: number;
+}
+
+export interface GroupHit {
+  oid: string;
+  name: string;
+  sku_names: string[];
+  used: boolean;
+}
+
+export type OrgMode = "stellen" | "kontingente";
+
+export interface Org {
+  id: number;
+  name: string;
+  mode: OrgMode;
+  sort: number;
+  positions: number;
+}
+
+export interface OrgUpdate {
+  name: string;
+  mode: OrgMode;
+  sort: number;
+}
+
+export interface Position {
+  id: number;
+  org_id: number;
+  org_name: string;
+  title: string;
+  staff_group: string;
+  cost_center: string;
+  department: string;
+  group_label: string;
+  person_oid: string | null;
+  person_name: string;
+  person_upn: string;
+  /** Name ohne Konto in Entra (z. B. aus einem Import) */
+  person_text: string;
+  package_id: number | null;
+  package_name: string | null;
+  sku_name: string | null;
+  note: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface PositionEvent {
+  at: string;
+  user_name: string;
+  text: string;
+}
+
+export interface PositionDetail extends Position {
+  events: PositionEvent[];
+}
+
+export interface PositionUpdate {
+  org_id: number;
+  title: string;
+  staff_group: string;
+  cost_center: string;
+  department: string;
+  group_label: string;
+  person: { oid: string; name: string; upn: string } | null;
+  person_text: string;
+  package_id: number | null;
+  note: string;
+}
+
+export interface LicenseSum {
+  sku_id: string;
+  name: string;
+  planned: number;
+  bought: number | null;
+  assigned: number | null;
+  free_after_plan: number | null;
+  next_lifecycle: string | null;
+  packages: string[];
+}
+
+export interface CostRow {
+  cost_center: string;
+  counts: Record<string, Record<string, number>>;
+  total: number;
+}
+
+export interface Overview {
+  licenses: LicenseSum[];
+  groups: string[];
+  license_names: string[];
+  cost_centers: CostRow[];
+  positions: number;
+  filled: number;
+  without_license: number;
+}
+
+export const fetchPackages = (): Promise<Package[]> => getJson(`${BASE}/packages`);
+export const searchGroups = (query: string): Promise<GroupHit[]> =>
+  getJson(`${BASE}/groups?q=${encodeURIComponent(query)}`);
+export const createPackage = (body: PackageUpdate & { group_oid: string }): Promise<Package> =>
+  postJson(`${BASE}/packages`, body);
+export const updatePackage = (id: number, body: PackageUpdate): Promise<Package> =>
+  putJson(`${BASE}/packages/${id}`, body);
+export const deletePackage = (id: number): Promise<void> => deleteJson(`${BASE}/packages/${id}`);
+export const refreshPackages = (): Promise<Package[]> => postJson(`${BASE}/packages/refresh`);
+
+export const fetchOrgs = (): Promise<Org[]> => getJson(`${BASE}/orgs`);
+export const createOrg = (body: OrgUpdate): Promise<Org[]> => postJson(`${BASE}/orgs`, body);
+export const updateOrg = (id: number, body: OrgUpdate): Promise<Org[]> =>
+  putJson(`${BASE}/orgs/${id}`, body);
+export const deleteOrg = (id: number): Promise<void> => deleteJson(`${BASE}/orgs/${id}`);
+
+export const fetchPositions = (): Promise<Position[]> => getJson(`${BASE}/positions`);
+export const fetchPosition = (id: number): Promise<PositionDetail> =>
+  getJson(`${BASE}/positions/${id}`);
+export const createPosition = (body: PositionUpdate): Promise<PositionDetail> =>
+  postJson(`${BASE}/positions`, body);
+export const updatePosition = (id: number, body: PositionUpdate): Promise<PositionDetail> =>
+  putJson(`${BASE}/positions/${id}`, body);
+export const deletePosition = (id: number): Promise<void> => deleteJson(`${BASE}/positions/${id}`);
+export const bulkPackage = (ids: number[], packageId: number | null): Promise<Position[]> =>
+  postJson(`${BASE}/positions/bulk`, { ids, package_id: packageId });
+
+export const searchLicensePeople = (query: string): Promise<Person[]> =>
+  getJson(`${BASE}/people?q=${encodeURIComponent(query)}`);
+
+export const fetchOverview = (): Promise<Overview> => getJson(`${BASE}/overview`);
+
+/** Wer auf der Stelle sitzt, für Listen: Person aus Entra, sonst der Name als Text */
+export function personLabel(position: Position): string {
+  return position.person_name || position.person_text;
+}

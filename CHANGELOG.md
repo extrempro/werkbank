@@ -4,6 +4,19 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.174.0] – 2026-12-01
+
+### Hinzugefügt
+
+- Microsoft 365, Lizenzverwaltung (Phase 1): neue Rolle `Lizenzen.Verwaltung` (Bereich „M365-Lizenzen“). Pakete als Lizenzgruppen aus Entra (Lizenz, Dienste an/aus aus `assignedLicenses`/`disabledPlans` und `subscribedSkus`, Mitgliederzahl), Organisationen mit Zählweise, Stellen mit Person aus Entra oder Name als Text und geplantem Paket, Verlauf je Stelle ohne Namen, Paket für mehrere Stellen auf einmal, Übersicht geplant gegen gekauft je Lizenzart und je Kostenstelle und Gruppe. Nur Planung, die Werkbank schreibt nichts in Entra. Neues Modul `modules/licensing`, Migration `0109`, API unter `/api/licensing`.
+- Der Lizenz-Verwalter sieht unter Tenant Lizenzen, Benutzer, Dienststatus und Nutzung (ohne Zertifikate und Secrets) und bekommt die Benachrichtigungen zu Lizenzen und Störungen.
+- `PersonPicker` nimmt eine eigene Suche (`find`), damit andere Bereiche ihn mit ihren Rechten nutzen.
+
+### Behoben
+
+- Detail neben Listen (z. B. NetBird › Peers, FortiGate › Objekte) rutschte am Handy um die Höhe der Kopfzeile nach unten; der letzte Knopf lag dann unter der Leiste unten.
+- Am Handy landen Fokus und Sprungziele nicht mehr unter der Leiste unten (`scroll-padding-bottom`).
+
 ## [0.173.1] – 2026-12-01
 
 ### Behoben

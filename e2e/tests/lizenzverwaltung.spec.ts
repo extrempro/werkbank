@@ -1,0 +1,124 @@
+import { expect, test } from "@playwright/test";
+import {
+  confirmDialog,
+  expectNoA11yViolations,
+  isPhone,
+  loginAs,
+} from "./helpers";
+
+// Die Testumgebung hat keinen Zugang zu Entra: Pakete lassen sich nicht anlegen. Geprüft
+// werden Rechte, Organisationen, Stellen ohne Paket, Übersicht und Barrierefreiheit.
+// Pakete mit Gruppen aus Entra decken die Backend- und Komponententests ab.
+
+test("Lizenz-Verwalter sieht Lizenzverwaltung und Tenant ohne Zertifikate", async ({
+  page,
+}) => {
+  await loginAs(page, ["Lizenzen.Verwaltung"], "Lena Lizenz");
+  const zugangsdaten = await page.request.get("/api/tenant/credentials");
+  expect(zugangsdaten.status()).toBe(403);
+  expect((await page.request.get("/api/tenant/licenses")).status()).toBe(200);
+
+  await page.goto("/m365/lizenzverwaltung");
+  await expect(
+    page.getByRole("heading", { level: 1, name: "Übersicht" }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: "Je Lizenzart" }),
+  ).toBeVisible();
+  await expectNoA11yViolations(page);
+
+  await page.goto("/m365/lizenzverwaltung/pakete");
+  await expect(
+    page.getByRole("heading", { level: 1, name: "Pakete" }),
+  ).toBeVisible();
+  await expectNoA11yViolations(page);
+
+  // Andere Rollen kommen nicht an die Lizenzverwaltung
+  await loginAs(page, ["Tenant.Reader"], "Tom Tenant");
+  expect((await page.request.get("/api/licensing/positions")).status()).toBe(
+    403,
+  );
+});
+
+test("Organisation und Stelle anlegen, finden, bearbeiten und löschen", async ({
+  page,
+}, testInfo) => {
+  test.setTimeout(120_000);
+  const suffix = `${testInfo.project.name.replace(/\W+/g, "-")}-${Date.now()}`;
+  const org = `Organisation ${suffix}`;
+  const title = `Sachbearbeitung ${suffix}`;
+  await loginAs(page, ["Lizenzen.Verwaltung"], "Lena Lizenz");
+
+  await page.goto("/m365/lizenzverwaltung/pakete");
+  await page.getByRole("button", { name: "Organisation anlegen" }).click();
+  await page.getByRole("button", { name: "Organisation speichern" }).click();
+  await expect(page.getByText("1 Angabe fehlt noch.")).toBeVisible();
+  await page.getByRole("textbox", { name: "Name", exact: true }).fill(org);
+  await page.getByRole("button", { name: "Organisation speichern" }).click();
+  await expect(
+    page.getByRole("status").filter({ hasText: `${org} ist gespeichert` }),
+  ).toBeVisible();
+
+  await page.goto("/m365/lizenzverwaltung/stellen");
+  await page.getByRole("button", { name: "Stelle anlegen" }).click();
+  const detail = page.getByRole("complementary", { name: "Neue Stelle" });
+  await expect(detail).toBeVisible();
+  await detail.getByLabel("Organisation").selectOption({ label: org });
+  await detail
+    .getByRole("textbox", { name: "Stelle", exact: true })
+    .fill(title);
+  await detail
+    .getByRole("textbox", { name: "Kostenstelle", exact: true })
+    .fill("KST 100");
+  await detail
+    .getByRole("textbox", { name: "Gruppe", exact: true })
+    .fill("Gruppe 1");
+  await detail.getByLabel("Name ohne Konto in Entra").fill("Max Muster");
+  await expectNoA11yViolations(page);
+  await detail.getByRole("button", { name: "Stelle speichern" }).click();
+  await expect(
+    page
+      .getByRole("status")
+      .filter({ hasText: `Die Stelle ${title} ist angelegt` }),
+  ).toBeVisible();
+  await expect(
+    page.getByText("Stelle angelegt, Lizenz geplant: keine Lizenz"),
+  ).toBeVisible();
+
+  // Suche und Gruppieren
+  await page.getByRole("button", { name: "Detail schließen" }).click();
+  await page.getByLabel("Suchen").fill(suffix);
+  await expect(
+    page.getByRole("rowheader", { name: new RegExp(title) }),
+  ).toBeVisible();
+  if (!isPhone(page)) {
+    await page.getByLabel("Gruppieren").selectOption("kostenstelle");
+    await expect(page.getByRole("button", { name: /KST 100/ })).toBeVisible();
+    await expect(page).toHaveURL(/gruppe=kostenstelle/);
+    await page.getByLabel("Gruppieren").selectOption("keine");
+  }
+
+  // Bearbeiten über die ganze Zeile, Verlauf ohne Namen
+  await page
+    .getByRole("rowheader", { name: new RegExp(title) })
+    .getByRole("button")
+    .click();
+  const edit = page.getByRole("complementary", { name: "Detail der Stelle" });
+  await edit.getByRole("textbox", { name: "Abteilung" }).fill("Fachgruppe A");
+  await edit.getByRole("button", { name: "Änderungen speichern" }).click();
+  await expect(edit.getByText("Abteilung geändert")).toBeVisible();
+
+  await edit.getByRole("button", { name: "Stelle löschen" }).click();
+  await confirmDialog(page, "Löschen", true);
+  await expect(
+    page.getByRole("status").filter({ hasText: `${title} ist gelöscht` }),
+  ).toBeVisible();
+
+  // Leere Organisation lässt sich löschen
+  await page.goto("/m365/lizenzverwaltung/pakete");
+  await page.getByRole("button", { name: `${org} löschen` }).click();
+  await confirmDialog(page, "Löschen");
+  await expect(
+    page.getByRole("status").filter({ hasText: `${org} ist gelöscht` }),
+  ).toBeVisible();
+});

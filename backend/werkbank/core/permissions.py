@@ -129,6 +129,13 @@ AREAS: tuple[Area, ...] = (
         ),
     ),
     Area(
+        "lizenzen",
+        "M365-Lizenzen",
+        "Verwalten: Lizenzverwaltung (Pakete, Stellen, Abgleich) sowie Lizenzen, Benutzer, "
+        "Dienststatus und Nutzung im Tenant, ohne Zertifikate und Secrets.",
+        _levels(("Verwalten", [Role.LICENSE_MANAGER])),
+    ),
+    Area(
         "evergreen",
         "Evergreen",
         "Einträge mit Bewertung ansehen oder anlegen und bewerten.",

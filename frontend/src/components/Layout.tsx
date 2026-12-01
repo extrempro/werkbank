@@ -75,6 +75,9 @@ import {
   INVENTORY_POSITIONS_PATH,
   INVENTORY_WORKPLACES_PATH,
   LICENSES_PATH,
+  LICENSING_PACKAGES_PATH,
+  LICENSING_PATH,
+  LICENSING_POSITIONS_PATH,
   NEWS_PATH,
   toolCategoryPath,
   TOOLS_HISTORY_PATH,
@@ -198,6 +201,9 @@ import { HealthPage } from "../modules/tenant/HealthPage";
 import { LicensesPage } from "../modules/tenant/LicensesPage";
 import { UsagePage } from "../modules/tenant/UsagePage";
 import { UsersPage } from "../modules/tenant/UsersPage";
+import { LicensingOverviewPage } from "../modules/licensing/LicensingOverviewPage";
+import { PackagesPage as LicensePackagesPage } from "../modules/licensing/PackagesPage";
+import { PositionsPage as LicensePositionsPage } from "../modules/licensing/PositionsPage";
 import { CATEGORY_LABELS, findTool, type ToolCategory } from "../tools";
 import { ToolPage, TOOLS_PATH, ToolsOverviewPage } from "../tools/ToolsPage";
 import { ToolsHistoryPage } from "../tools/ToolsHistoryPage";
@@ -559,6 +565,12 @@ export function Layout({ me }: LayoutProps) {
     page = <LicensesPage />;
   } else if (licenseId !== null && items.some((item) => item.path === LICENSES_PATH)) {
     page = <LicensesPage selectedId={licenseId} />;
+  } else if (path === LICENSING_PATH && current) {
+    page = <LicensingOverviewPage />;
+  } else if (path === LICENSING_POSITIONS_PATH && current) {
+    page = <LicensePositionsPage />;
+  } else if (path === LICENSING_PACKAGES_PATH && current) {
+    page = <LicensePackagesPage />;
   } else if (path === USERS_PATH && current) {
     page = <UsersPage />;
   } else if (path === CREDENTIALS_PATH && current) {

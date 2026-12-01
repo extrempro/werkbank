@@ -1,0 +1,321 @@
+"""Lizenzverwaltung: Rolle, Pakete, Organisationen, Stellen und Übersicht."""
+
+from collections.abc import Iterator
+from typing import Any, cast
+
+import pytest
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+from sqlalchemy import delete, select
+from sqlalchemy.orm import Session
+
+from tests.test_m365_api import ORIGIN, client_for
+from werkbank.core.models import AuditLog
+from werkbank.modules.inventory.people import PeopleError, Person, get_people_finder
+from werkbank.modules.licensing.entra import (
+    DirectoryError,
+    GroupHit,
+    GroupInfo,
+    Member,
+    SkuPlans,
+    get_directory,
+    services_of,
+)
+from werkbank.modules.licensing.models import LicOrg, LicPackage, LicPosition, LicPositionEvent
+from werkbank.modules.tenant.models import TenantLicense
+
+BASE = "/api/licensing"
+HEADERS = {"Origin": ORIGIN}
+SKU_E3 = "05e9a617-0261-4cee-bb44-138d3ef5d965"
+SKU_F3 = "66b55226-6b4f-492c-910c-a3b7a3c9d993"
+GROUP_FULL = "11111111-1111-1111-1111-111111111111"
+GROUP_LIMITED = "22222222-2222-2222-2222-222222222222"
+GROUP_F3 = "33333333-3333-3333-3333-333333333333"
+PLAN_EXCHANGE = "aaaaaaaa-0000-0000-0000-000000000001"
+PLAN_TEAMS = "aaaaaaaa-0000-0000-0000-000000000002"
+PLAN_INTUNE = "aaaaaaaa-0000-0000-0000-000000000003"
+PERSON = "44444444-4444-4444-4444-444444444444"
+
+
+class FakeDirectory:
+    def __init__(self) -> None:
+        self.broken = False
+        self.groups = {
+            GROUP_FULL: GroupInfo(GROUP_FULL, "LIC-E3-Full", {SKU_E3: frozenset()}),
+            GROUP_LIMITED: GroupInfo(
+                GROUP_LIMITED, "LIC-E3-Limited", {SKU_E3: frozenset({PLAN_INTUNE, PLAN_TEAMS})}
+            ),
+            GROUP_F3: GroupInfo(GROUP_F3, "LIC-F3-Full", {SKU_F3: frozenset()}),
+        }
+        self.member_lists = {
+            GROUP_FULL: [Member(PERSON, "Ina Beispiel", "ina@example.com", "Ina", "Beispiel", True)]
+        }
+
+    def _check(self) -> None:
+        if self.broken:
+            raise DirectoryError("Testfehler")
+
+    def search_groups(self, query: str) -> list[GroupHit]:
+        self._check()
+        return [
+            GroupHit(info.oid, info.name, tuple(info.licenses))
+            for info in self.groups.values()
+            if query.lower() in info.name.lower()
+        ] + [GroupHit("55555555-5555-5555-5555-555555555555", "LIC-Ohne", ())]
+
+    def group(self, oid: str) -> GroupInfo | None:
+        self._check()
+        return self.groups.get(oid)
+
+    def members(self, oid: str) -> list[Member]:
+        self._check()
+        return self.member_lists.get(oid, [])
+
+    def sku_plans(self) -> dict[str, SkuPlans]:
+        self._check()
+        plans = (
+            (PLAN_EXCHANGE, "EXCHANGE_S_ENTERPRISE"),
+            (PLAN_TEAMS, "TEAMS1"),
+            (PLAN_INTUNE, "INTUNE_A"),
+        )
+        return {SKU_E3: SkuPlans(SKU_E3, plans), SKU_F3: SkuPlans(SKU_F3, plans[:2])}
+
+
+def overrides(client: TestClient) -> dict[Any, Any]:
+    return cast(FastAPI, client.app).dependency_overrides
+
+
+@pytest.fixture
+def db(db_session: Session) -> Iterator[Session]:
+    def clean() -> None:
+        for model in (LicPositionEvent, LicPosition, LicPackage, LicOrg, TenantLicense):
+            db_session.execute(delete(model))
+        db_session.commit()
+
+    clean()
+    db_session.add_all(
+        [
+            TenantLicense(sku_id=SKU_E3, part_number="SPE_E3", total=10, consumed=7),
+            TenantLicense(sku_id=SKU_F3, part_number="SPE_F1", total=5, consumed=5),
+        ]
+    )
+    db_session.commit()
+    yield db_session
+    db_session.rollback()
+    clean()
+
+
+@pytest.fixture
+def manager(db: Session) -> tuple[TestClient, FakeDirectory]:
+    client = client_for(["Lizenzen.Verwaltung"], "lz-verwalter")
+    directory = FakeDirectory()
+    overrides(client)[get_directory] = lambda: directory
+    return client, directory
+
+
+def post(client: TestClient, path: str, body: dict[str, Any]) -> Any:
+    response = client.post(f"{BASE}{path}", json=body, headers=HEADERS)
+    assert response.status_code == 201, response.text
+    return response.json()
+
+
+def test_services_of_merges_and_orders() -> None:
+    plans = SkuPlans(
+        SKU_E3, (("b", "YAMMER_ENTERPRISE"), ("a", "EXCHANGE_S_ENTERPRISE"), ("c", "XYZ"))
+    )
+    assert services_of(plans, frozenset({"b"})) == [
+        {"name": "Exchange", "on": True},
+        {"name": "Viva Engage", "on": False},
+        {"name": "XYZ", "on": True},
+    ]
+    assert services_of(None, frozenset()) == []
+
+
+@pytest.mark.db
+def test_rights(db: Session) -> None:
+    for roles in (["Tenant.Reader"], ["Werkbank.Admin"], ["Bestand.Editor"]):
+        other = client_for(roles, "lz-fremd")
+        assert other.get(f"{BASE}/positions").status_code == 403
+        assert other.post(f"{BASE}/orgs", json={"name": "X"}, headers=HEADERS).status_code == 403
+    # Der Lizenz-Verwalter sieht Lizenzen, Benutzer, Dienststatus und Nutzung im Tenant,
+    # aber keine Zertifikate und Secrets
+    lz = client_for(["Lizenzen.Verwaltung"], "lz-verwalter")
+    assert lz.get("/api/tenant/licenses").status_code == 200
+    assert lz.get("/api/tenant/credentials").status_code == 403
+    assert lz.get("/api/tenant/users").status_code == 200
+    assert lz.get("/api/tenant/usage").status_code != 403
+
+
+@pytest.mark.db
+def test_packages(manager: tuple[TestClient, FakeDirectory], db: Session) -> None:
+    client, directory = manager
+    hits = client.get(f"{BASE}/groups", params={"q": "lic"}).json()
+    # Gruppen mit Lizenz zuerst
+    assert [hit["name"] for hit in hits][-1] == "LIC-Ohne"
+    assert hits[0]["sku_names"] == ["Microsoft 365 E3"] and not hits[0]["used"]
+
+    full = post(client, "/packages", {"name": "E3 full", "group_oid": GROUP_FULL})
+    assert full["group_name"] == "LIC-E3-Full" and full["sku_name"] == "Microsoft 365 E3"
+    assert all(service["on"] for service in full["services"]) and full["members"] == 1
+    limited = post(client, "/packages", {"name": "E3 limited", "group_oid": GROUP_LIMITED})
+    assert {s["name"]: s["on"] for s in limited["services"]} == {
+        "Exchange": True,
+        "Teams": False,
+        "Intune": False,
+    }
+    assert client.get(f"{BASE}/groups", params={"q": "full"}).json()[0]["used"]
+
+    # Doppelte Gruppe oder doppelter Name, unbekannte Gruppe, kaputte ID
+    for body, code in (
+        ({"name": "Noch eins", "group_oid": GROUP_FULL}, 409),
+        ({"name": "e3 FULL", "group_oid": GROUP_F3}, 409),
+        ({"name": "Neu", "group_oid": "99999999-9999-9999-9999-999999999999"}, 422),
+        ({"name": "Neu", "group_oid": "x" * 36}, 422),
+        ({"name": "Zwei\nZeilen", "group_oid": GROUP_F3}, 422),
+    ):
+        response = client.post(f"{BASE}/packages", json=body, headers=HEADERS)
+        assert response.status_code == code, body
+
+    directory.broken = True
+    assert client.get(f"{BASE}/groups", params={"q": "lic"}).status_code == 503
+    refreshed = client.post(f"{BASE}/packages/refresh", headers=HEADERS).json()
+    assert all(row["fetch_error"] for row in refreshed)
+    directory.broken = False
+    del directory.groups[GROUP_LIMITED]
+    refreshed = {
+        row["name"]: row for row in client.post(f"{BASE}/packages/refresh", headers=HEADERS).json()
+    }
+    assert refreshed["E3 full"]["fetch_error"] == ""
+    assert "nicht mehr" in refreshed["E3 limited"]["fetch_error"]
+
+    renamed = client.put(
+        f"{BASE}/packages/{full['id']}",
+        json={"name": "E3 voll", "note": "fast alles", "sort": 1},
+        headers=HEADERS,
+    )
+    assert renamed.status_code == 200 and renamed.json()["name"] == "E3 voll"
+
+    # Löschen nimmt die geplante Lizenz von den Stellen und schreibt es in den Verlauf
+    org = post(client, "/orgs", {"name": "Organisation A"})[0]
+    position = post(
+        client,
+        "/positions",
+        {"org_id": org["id"], "title": "Sachbearbeitung", "package_id": full["id"]},
+    )
+    assert client.delete(f"{BASE}/packages/{full['id']}", headers=HEADERS).status_code == 200
+    detail = client.get(f"{BASE}/positions/{position['id']}").json()
+    assert detail["package_id"] is None
+    assert detail["events"][0]["text"].startswith("Paket „E3 voll“ entfernt")
+    actions = set(db.scalars(select(AuditLog.action).where(AuditLog.module == "lizenzen")))
+    assert {"lizenzen.paket_angelegt", "lizenzen.paket_geloescht"} <= actions
+
+
+@pytest.mark.db
+def test_orgs_and_positions(manager: tuple[TestClient, FakeDirectory], db: Session) -> None:
+    client, _ = manager
+    e3 = post(client, "/packages", {"name": "E3 full", "group_oid": GROUP_FULL})
+    f3 = post(client, "/packages", {"name": "F3 full", "group_oid": GROUP_F3})
+    orgs = post(client, "/orgs", {"name": "Organisation A"})
+    orgs = post(client, "/orgs", {"name": "Organisation B", "mode": "kontingente", "sort": 2})
+    org_a, org_b = orgs
+    assert org_b["mode"] == "kontingente"
+    assert (
+        client.post(f"{BASE}/orgs", json={"name": "organisation a"}, headers=HEADERS).status_code
+        == 409
+    )
+    assert (
+        client.post(f"{BASE}/orgs", json={"name": "X", "mode": "egal"}, headers=HEADERS).status_code
+        == 422
+    )
+
+    base = {"org_id": org_a["id"], "cost_center": "KST 100", "group_label": "Gruppe 1"}
+    first = post(
+        client,
+        "/positions",
+        {
+            **base,
+            "title": "Sachbearbeitung",
+            "department": "Fachgruppe A",
+            "person": {"oid": PERSON.upper(), "name": "Ina Beispiel", "upn": "ina@example.com"},
+            "package_id": e3["id"],
+        },
+    )
+    assert first["person_oid"] == PERSON and first["package_name"] == "E3 full"
+    assert first["sku_name"] == "Microsoft 365 E3"
+    assert first["events"][0]["text"] == "Stelle angelegt, Lizenz geplant: E3 full"
+    free = post(client, "/positions", {**base, "title": "Assistenz", "person_text": "Max Muster"})
+    third = post(client, "/positions", {**base, "group_label": "Gruppe 2", "title": "Leitung"})
+
+    for bad in (
+        {**base, "title": " "},
+        {**base, "title": "A", "package_id": 999999},
+        {**base, "org_id": 999999, "title": "A"},
+        {**base, "title": "A", "person": {"oid": "kaputt"}},
+        {**base, "title": "A", "note": "zwei\nZeilen"},
+    ):
+        assert client.post(f"{BASE}/positions", json=bad, headers=HEADERS).status_code == 422, bad
+
+    # Ändern: Verlauf nennt, was sich geändert hat, ohne Namen von Personen
+    changed = client.put(
+        f"{BASE}/positions/{first['id']}",
+        json={
+            **base,
+            "title": "Sachbearbeitung",
+            "department": "Fachgruppe B",
+            "package_id": f3["id"],
+        },
+        headers=HEADERS,
+    ).json()
+    texts = [event["text"] for event in changed["events"]]
+    assert {"Abteilung geändert", "Person entfernt", "Lizenz geplant: F3 full"} <= set(texts)
+    assert not any("Ina" in text for text in texts)
+    assert changed["person_oid"] is None and changed["person_name"] == ""
+
+    # Mehrere auf einmal
+    bulk = client.post(
+        f"{BASE}/positions/bulk",
+        json={"ids": [free["id"], third["id"]], "package_id": e3["id"]},
+        headers=HEADERS,
+    )
+    assert bulk.status_code == 200 and {row["package_name"] for row in bulk.json()} == {"E3 full"}
+    missing = client.post(
+        f"{BASE}/positions/bulk",
+        json={"ids": [free["id"], 999999], "package_id": None},
+        headers=HEADERS,
+    )
+    assert missing.status_code == 422
+
+    assert len(client.get(f"{BASE}/positions", params={"org_id": org_a["id"]}).json()) == 3
+    assert client.get(f"{BASE}/positions", params={"org_id": org_b["id"]}).json() == []
+
+    overview = client.get(f"{BASE}/overview").json()
+    sums = {row["name"]: row for row in overview["licenses"]}
+    assert sums["Microsoft 365 E3"]["planned"] == 2 and sums["Microsoft 365 E3"]["bought"] == 10
+    assert sums["Microsoft 365 E3"]["free_after_plan"] == 8
+    assert (
+        overview["positions"] == 3 and overview["filled"] == 1 and overview["without_license"] == 0
+    )
+    row = overview["cost_centers"][0]
+    assert row["cost_center"] == "KST 100" and row["total"] == 3
+    assert row["counts"]["Gruppe 2"] == {"Microsoft 365 E3": 1}
+
+    # Organisation mit Stellen lässt sich nicht löschen
+    assert client.delete(f"{BASE}/orgs/{org_a['id']}", headers=HEADERS).status_code == 409
+    assert client.delete(f"{BASE}/orgs/{org_b['id']}", headers=HEADERS).status_code == 200
+    assert client.delete(f"{BASE}/positions/{third['id']}", headers=HEADERS).status_code == 200
+    assert client.get(f"{BASE}/positions/{third['id']}").status_code == 404
+
+
+@pytest.mark.db
+def test_people_search(manager: tuple[TestClient, FakeDirectory]) -> None:
+    client, _ = manager
+    person = Person(PERSON, "Ina Beispiel", "ina@example.com", "Fachgruppe A", "", True)
+    overrides(client)[get_people_finder] = lambda: lambda query: [person]
+    result = client.get(f"{BASE}/people", params={"q": "ina"}).json()
+    assert result[0]["oid"] == PERSON
+
+    def broken(query: str) -> list[Person]:
+        raise PeopleError("aus")
+
+    overrides(client)[get_people_finder] = lambda: broken
+    assert client.get(f"{BASE}/people", params={"q": "ina"}).status_code == 503
