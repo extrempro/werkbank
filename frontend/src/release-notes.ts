@@ -24,6 +24,25 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.182.2",
+    date: "2026-12-01",
+    summary: "Lange Listen ohne zweiten Scrollbalken, Stellen als Blatt.",
+    sections: [
+      {
+        area: "Allgemein",
+        entries: [
+          "Lange Tabellen, etwa die Policies der FortiGates, haben keinen eigenen Scrollbalken mehr. Du scrollst die Seite, die Spaltennamen bleiben oben stehen.",
+        ],
+      },
+      {
+        area: "Microsoft 365",
+        entries: [
+          "Lizenzverwaltung: Eine Stelle anlegen oder ansehen öffnet sich jetzt als Blatt von rechts über der Liste. Esc oder ein Klick daneben schließt es.",
+        ],
+      },
+    ],
+  },
+  {
     version: "0.182.1",
     date: "2026-12-01",
     summary: "Lizenzverwaltung: Import wieder übersichtlich.",

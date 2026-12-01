@@ -4,6 +4,13 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.182.2] – 2026-12-01
+
+### Geändert
+
+- Lange Tabellen (`table-sticky`: FortiGate-Policies, Lizenz-Stellen, Abgleich, Import) scrollen nicht mehr in einem eigenen Rahmen mit zweitem Scrollbalken. Es scrollt die Seite, die Spaltenköpfe haften unter der Kopfzeile. design.md „Lange Listen“ angepasst.
+- Lizenzverwaltung › Stellen: Anlegen und Detail öffnen als Blatt von rechts statt im schmalen Detail neben der Liste; neuer gemeinsamer Baustein `components/DetailSheet.tsx`.
+
 ## [0.182.1] – 2026-12-01
 
 ### Behoben
