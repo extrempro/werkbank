@@ -290,23 +290,67 @@ describe("Stellen", () => {
     expect(screen.getByText("ohne Konto in Entra")).toBeTruthy();
   });
 
-  it("setzt ein Paket für mehrere Stellen nach Rückfrage", async () => {
+  it("ändert mehrere Stellen mit Vorschau und löscht ab 50 nur mit eingetippter Zahl", async () => {
+    const preview = {
+      total: 1,
+      affected: 1,
+      groups: [{ kind: "aendern", count: 1, reason: "" }],
+      samples: [{ id: 3, title: "Leitung", before: "keine Lizenz", after: "E3 limited" }],
+    };
     const calls = stubFetch({
       ...routes,
-      "POST /api/licensing/positions/bulk": [
-        position({ id: 3, title: "Leitung", package_id: 2, package_name: "E3 limited" }),
-      ],
+      "POST /api/licensing/positions/bulk/preview": preview,
+      "POST /api/licensing/positions/bulk/apply": { affected: 1, unchanged: 0 },
+    });
+    render(<PositionsPage />);
+    await screen.findByRole("table", { name: "Stellen" });
+    expect(screen.queryByRole("region", { name: "Auswahl" })).toBeNull();
+    fireEvent.click(screen.getByRole("checkbox", { name: "Leitung auswählen" }));
+    const bar = screen.getByRole("region", { name: "Auswahl" });
+    expect(bar).toHaveTextContent("1 Stelle ausgewählt");
+    fireEvent.click(within(bar).getByRole("button", { name: "Bearbeiten" }));
+    fireEvent.change(screen.getByLabelText("Feld"), { target: { value: "package_id" } });
+    fireEvent.change(screen.getByLabelText("Neues Paket"), { target: { value: "2" } });
+    fireEvent.click(screen.getByRole("button", { name: "Vorschau und bestätigen" }));
+    const dialog = await screen.findByRole("alertdialog");
+    expect(dialog).toHaveTextContent("1 werden geändert");
+    expect(within(dialog).getByRole("row", { name: /Leitung/ })).toHaveTextContent("E3 limited");
+    fireEvent.click(within(dialog).getByRole("button", { name: "1 Stelle ändern" }));
+    await screen.findByText("1 Stelle geändert, 0 unverändert.");
+    expect(calls.find((call) => call.url.endsWith("/bulk/apply"))?.body).toEqual({
+      ids: [3],
+      action: "setzen",
+      field: "package_id",
+      value: "2",
+    });
+  });
+
+  it("verlangt beim Löschen vieler Stellen die eingetippte Zahl", async () => {
+    stubFetch({
+      ...routes,
+      "POST /api/licensing/positions/bulk/preview": {
+        total: 60,
+        affected: 60,
+        groups: [{ kind: "loeschen", count: 60, reason: "" }],
+        samples: [{ id: 3, title: "Leitung", before: "Leitung", after: "gelöscht" }],
+      },
     });
     render(<PositionsPage />);
     await screen.findByRole("table", { name: "Stellen" });
     fireEvent.click(screen.getByRole("checkbox", { name: "Leitung auswählen" }));
-    fireEvent.change(screen.getByLabelText("Paket für die Auswahl"), { target: { value: "2" } });
-    fireEvent.click(screen.getByRole("button", { name: "Paket setzen (1)" }));
+    fireEvent.click(
+      within(screen.getByRole("region", { name: "Auswahl" })).getByRole("button", {
+        name: "Löschen",
+      }),
+    );
     const dialog = await screen.findByRole("alertdialog");
-    fireEvent.click(within(dialog).getByRole("button", { name: "Paket setzen" }));
-    await screen.findByText("1 Stelle plant jetzt „E3 limited“.");
-    const bulk = calls.find((call) => call.url.endsWith("/positions/bulk"));
-    expect(bulk?.body).toEqual({ ids: [3], package_id: 2 });
+    expect(dialog).toHaveTextContent("+ 59 weitere");
+    const run = within(dialog).getByRole("button", { name: "60 Stellen löschen" });
+    expect(run).toBeDisabled();
+    fireEvent.change(within(dialog).getByLabelText(/Zur Bestätigung eintippen/), {
+      target: { value: "60" },
+    });
+    expect(run).toBeEnabled();
   });
 
   it("öffnet das Detail mit Verlauf über die ganze Zeile", async () => {

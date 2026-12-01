@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState, type FormEvent } from "react";
 import { ColumnResetButton, useColumnResize } from "../../components/ColumnResize";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { errorText, formatDateTime } from "../../api";
 import { ComboField, type ComboItem } from "../../components/ComboField";
 import { ConfirmButton } from "../../components/ConfirmDialog";
@@ -32,9 +32,10 @@ import type { Person } from "../inventory/api";
 import { PersonPicker } from "../inventory/PersonPicker";
 import { replaceParams } from "../monitoring/fortigate/params";
 import {
-  bulkPackage,
+  applyPositionBulk,
   createPosition,
   deletePosition,
+  exportPositions,
   fetchOrgs,
   fetchPackages,
   fetchPosition,
@@ -46,9 +47,14 @@ import {
   type Org,
   type Package,
   type Position,
+  type PositionBulk,
+  type PositionBulkField,
   type PositionDetail,
   type PositionUpdate,
+  previewPositionBulk,
 } from "./api";
+import { BULK_TYPE_LIMIT, BulkSummary, SelectionBar, useSelection } from "../../components/Bulk";
+import { useConfirm } from "../../components/ConfirmDialog";
 import { LicensingHead, LicensingReadOnlyNote, useCanEditLicensing } from "./shared";
 
 /** Ab so vielen Zeilen zeigt die Liste nicht alles auf einmal (design.md, „Lange Listen“). */
@@ -503,8 +509,11 @@ export function PositionsPage() {
   const [orgFilter, setOrgFilter] = useState("");
   const [packageFilter, setPackageFilter] = useState("");
   const [limit, setLimit] = useState(PAGE);
-  const [picked, setPicked] = useState<ReadonlySet<number>>(new Set());
-  const [bulkTarget, setBulkTarget] = useState("");
+  const [bulkField, setBulkField] = useState<PositionBulkField | "">("");
+  const [bulkValue, setBulkValue] = useState("");
+  const [bulkOpen, setBulkOpen] = useState(false);
+  const [bulkBusy, setBulkBusy] = useState(false);
+  const [ask, confirmDialog] = useConfirm();
   const [message, setMessage] = useState<FeedbackMessage | null>(null);
   const selected = useSearchParam("auswahl");
   const listRef = useRef<HTMLDivElement>(null);
@@ -581,8 +590,10 @@ export function PositionsPage() {
     }
   }
   const filtered = needle !== "" || status !== "alle" || orgFilter !== "" || packageFilter !== "";
-  const pickedShown = shown.filter((row) => picked.has(row.id));
-  const allPicked = shown.length > 0 && pickedShown.length === shown.length;
+  const selection = useSelection(
+    visible.map((row) => row.id),
+    ordered.map((row) => row.id),
+  );
   const selectedId = selected === "neu" ? null : Number(selected) || null;
   const paneOpen = selected === "neu" || selectedId !== null;
 
@@ -603,10 +614,74 @@ export function PositionsPage() {
     ohne: all.filter((row) => row.package_id === null).length,
     abweichung: all.filter((row) => row.deviations.length > 0).length,
   };
-  const bulkName =
-    bulkTarget === NONE
-      ? "keine Lizenz"
-      : (packages.find((pack) => String(pack.id) === bulkTarget)?.name ?? "");
+  const reload = () =>
+    fetchPositions().then(setPositions, () =>
+      setMessage({ kind: "alert", text: "Die Stellen ließen sich nicht neu laden." }),
+    );
+  const noun = (count: number) => `${count} ${count === 1 ? "Stelle" : "Stellen"}`;
+  const exportRows = (ids?: number[]) =>
+    exportPositions(ids).catch((problem: unknown) =>
+      setMessage({
+        kind: "alert",
+        text: errorText(problem, "Der Excel-Export ist fehlgeschlagen."),
+      }),
+    );
+  // Mehrfachaktion: erst die Vorschau vom Server, dann der Dialog mit Zusammenfassung
+  const runBulk = (body: PositionBulk, title: string, action: string, danger: boolean) => {
+    setBulkBusy(true);
+    previewPositionBulk(body)
+      .then((preview) => {
+        const many = danger && preview.affected >= BULK_TYPE_LIMIT;
+        ask(
+          {
+            title,
+            action:
+              preview.affected === 0 ? "Schließen" : action.replace("{n}", noun(preview.affected)),
+            danger,
+            typeToConfirm: many ? String(preview.affected) : undefined,
+            text: (
+              <>
+                <BulkSummary preview={preview} showChange={!danger} />
+                <p>
+                  <button
+                    type="button"
+                    className="button-link"
+                    onClick={() => void exportRows(body.ids)}
+                  >
+                    Ganze Liste als Excel
+                  </button>
+                </p>
+              </>
+            ),
+          },
+          () =>
+            preview.affected === 0
+              ? undefined
+              : applyPositionBulk(body).then(
+                  (done) => {
+                    selection.clear();
+                    setBulkOpen(false);
+                    setMessage({
+                      kind: "status",
+                      text: danger
+                        ? `${noun(done.affected)} gelöscht.`
+                        : `${noun(done.affected)} geändert, ${done.unchanged} unverändert.`,
+                    });
+                    return reload();
+                  },
+                  (problem: unknown) =>
+                    setMessage({
+                      kind: "alert",
+                      text: errorText(problem, "Die Stellen ließen sich nicht ändern."),
+                    }),
+                ),
+        );
+      })
+      .catch((problem: unknown) =>
+        setMessage({ kind: "alert", text: errorText(problem, "Die Vorschau ist fehlgeschlagen.") }),
+      )
+      .finally(() => setBulkBusy(false));
+  };
 
   return (
     <div className="page page-wide fg-page">
@@ -714,10 +789,30 @@ export function PositionsPage() {
         />
       )}
       {positions && all.length > 0 && (
-        <p className="small fg-count" role="status">
-          {filtered ? `${shown.length} von ${all.length}` : all.length}{" "}
-          {all.length === 1 ? "Stelle" : "Stellen"}
-        </p>
+        <div className="list-head">
+          <p className="small fg-count" role="status">
+            {filtered ? `${shown.length} von ${all.length}` : all.length}{" "}
+            {all.length === 1 ? "Stelle" : "Stellen"}
+          </p>
+          <span className="list-head-actions">
+            {canEdit && shown.length > 0 && (
+              <button
+                type="button"
+                className="button button-secondary"
+                onClick={() => selection.toggleVisible(!selection.allVisible)}
+              >
+                {selection.allVisible ? "Auswahl der angezeigten aufheben" : "Angezeigte wählen"}
+              </button>
+            )}
+            <button
+              type="button"
+              className="button button-secondary"
+              onClick={() => void exportRows(filtered ? ordered.map((row) => row.id) : undefined)}
+            >
+              Excel-Export
+            </button>
+          </span>
+        </div>
       )}
       {positions && all.length === 0 && orgs.length > 0 && !paneOpen && (
         <p className="panel panel-empty">Es gibt noch keine Stelle.</p>
@@ -746,14 +841,8 @@ export function PositionsPage() {
                               type="checkbox"
                               className="check"
                               aria-label="Alle angezeigten Stellen auswählen"
-                              checked={allPicked}
-                              onChange={(event) =>
-                                setPicked(
-                                  event.target.checked
-                                    ? new Set(shown.map((row) => row.id))
-                                    : new Set(),
-                                )
-                              }
+                              checked={selection.allVisible}
+                              onChange={(event) => selection.toggleVisible(event.target.checked)}
                             />
                           </th>
                         )}
@@ -797,17 +886,9 @@ export function PositionsPage() {
                                       type="checkbox"
                                       className="check"
                                       aria-label={`${row.title} auswählen`}
-                                      checked={picked.has(row.id)}
+                                      checked={selection.has(row.id)}
                                       onChange={(event) =>
-                                        setPicked((current) => {
-                                          const next = new Set(current);
-                                          if (event.target.checked) {
-                                            next.add(row.id);
-                                          } else {
-                                            next.delete(row.id);
-                                          }
-                                          return next;
-                                        })
+                                        selection.toggle(row.id, event.target.checked)
                                       }
                                     />
                                   </td>
@@ -875,54 +956,116 @@ export function PositionsPage() {
                 </button>
               </p>
             )}
-            {canEdit && shown.length > 0 && (
-              <div className="actions fg-cleanup">
-                <label className="filter-field">
-                  Paket für die Auswahl
-                  <select
-                    value={bulkTarget}
-                    onChange={(event) => setBulkTarget(event.target.value)}
-                  >
-                    <option value="">bitte wählen</option>
-                    <option value={NONE}>keine Lizenz</option>
-                    {packages.map((pack) => (
-                      <option key={pack.id} value={pack.id}>
-                        {pack.name}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                <ConfirmButton
-                  className="button button-primary"
-                  disabled={pickedShown.length === 0 || bulkTarget === ""}
-                  confirm={{
-                    title: `Paket für ${pickedShown.length} ${pickedShown.length === 1 ? "Stelle" : "Stellen"} setzen?`,
-                    text: `Die ausgewählten Stellen planen danach „${bulkName}“. In Entra ändert sich nichts.`,
-                    action: "Paket setzen",
-                  }}
-                  onConfirm={() =>
-                    bulkPackage(
-                      pickedShown.map((row) => row.id),
-                      bulkTarget === NONE ? null : Number(bulkTarget),
-                    ).then(
-                      (changed) => {
-                        merge(changed);
-                        setPicked(new Set());
-                        setMessage({
-                          kind: "status",
-                          text: `${changed.length} ${changed.length === 1 ? "Stelle plant" : "Stellen planen"} jetzt „${bulkName}“.`,
-                        });
-                      },
-                      (problem: unknown) =>
-                        setMessage({
-                          kind: "alert",
-                          text: errorText(problem, "Das Paket konnte nicht gesetzt werden."),
-                        }),
+            {canEdit && (
+              <SelectionBar
+                selection={selection}
+                total={ordered.length}
+                noun={["Stelle", "Stellen"]}
+              >
+                <button
+                  type="button"
+                  className="button button-secondary"
+                  aria-expanded={bulkOpen}
+                  onClick={() => setBulkOpen(!bulkOpen)}
+                >
+                  Bearbeiten
+                </button>
+                <button
+                  type="button"
+                  className="button button-secondary"
+                  onClick={() => void exportRows(selection.ids)}
+                >
+                  Auswahl exportieren
+                </button>
+                <button
+                  type="button"
+                  className="button button-secondary button-danger"
+                  disabled={bulkBusy}
+                  onClick={() =>
+                    runBulk(
+                      { ids: selection.ids, action: "loeschen" },
+                      `${noun(selection.count)} löschen?`,
+                      "{n} löschen",
+                      true,
                     )
                   }
                 >
-                  Paket setzen ({pickedShown.length})
-                </ConfirmButton>
+                  Löschen
+                </button>
+              </SelectionBar>
+            )}
+            {canEdit && bulkOpen && selection.count > 0 && (
+              <div
+                className="actions bulk-edit"
+                role="group"
+                aria-label="Mehrere Stellen bearbeiten"
+              >
+                <label className="filter-field">
+                  Feld
+                  <select
+                    value={bulkField}
+                    onChange={(event) => {
+                      setBulkField(event.target.value as PositionBulkField | "");
+                      setBulkValue("");
+                    }}
+                  >
+                    <option value="">bitte wählen</option>
+                    <option value="package_id">Geplantes Paket</option>
+                    <option value="department">Abteilung</option>
+                    <option value="group_label">Gruppe</option>
+                    <option value="cost_center">Kostenstelle</option>
+                    <option value="staff_group">Beschäftigungsgruppe</option>
+                  </select>
+                </label>
+                {bulkField === "package_id" ? (
+                  <label className="filter-field">
+                    Neues Paket
+                    <select
+                      value={bulkValue}
+                      onChange={(event) => setBulkValue(event.target.value)}
+                    >
+                      <option value="">keine Lizenz</option>
+                      {packages.map((pack) => (
+                        <option key={pack.id} value={pack.id}>
+                          {pack.name}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                ) : (
+                  bulkField && (
+                    <label className="filter-field">
+                      Neuer Wert
+                      <input
+                        value={bulkValue}
+                        maxLength={200}
+                        placeholder="leer lassen zum Leeren"
+                        onChange={(event) => setBulkValue(event.target.value)}
+                      />
+                    </label>
+                  )
+                )}
+                <button
+                  type="button"
+                  className="button button-primary"
+                  disabled={!bulkField || bulkBusy}
+                  onClick={() =>
+                    bulkField &&
+                    runBulk(
+                      {
+                        ids: selection.ids,
+                        action: "setzen",
+                        field: bulkField,
+                        value: bulkValue,
+                      },
+                      `${noun(selection.count)} ändern?`,
+                      "{n} ändern",
+                      false,
+                    )
+                  }
+                >
+                  Vorschau und bestätigen
+                </button>
               </div>
             )}
           </div>
@@ -959,6 +1102,7 @@ export function PositionsPage() {
           )}
         </div>
       )}
+      {confirmDialog}
       <Feedback message={message} onClose={() => setMessage(null)} />
     </div>
   );

@@ -154,6 +154,30 @@ async function sendJson<T>(
   return result;
 }
 
+/** Datei vom Server holen (z. B. Excel-Export per POST) und im Browser speichern. */
+export async function downloadFile(url: string, body: unknown, filename: string): Promise<void> {
+  const response = await fetch(url, {
+    method: "POST",
+    credentials: "same-origin",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body ?? {}),
+  });
+  if (!response.ok) {
+    if (response.status === 401) {
+      reportAuthProblem("abgemeldet");
+    }
+    throw new ApiError(response.status, stepUpRequired(response), await errorDetail(response));
+  }
+  const blob = await response.blob();
+  const link = document.createElement("a");
+  link.href = URL.createObjectURL(blob);
+  link.download = filename;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  window.setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+}
+
 /** Verändernde Anfrage mit JSON-Inhalt. */
 export function postJson<T>(url: string, body?: unknown, options?: SendOptions): Promise<T> {
   return sendJson("POST", url, body, options);

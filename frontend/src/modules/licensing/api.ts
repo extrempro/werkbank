@@ -1,4 +1,5 @@
-import { ApiError, deleteJson, getJson, postJson, putJson } from "../../api";
+import { ApiError, deleteJson, downloadFile, getJson, postJson, putJson } from "../../api";
+import type { BulkPreview } from "../../components/Bulk";
 import type { Person } from "../inventory/api";
 
 const BASE = "/api/licensing";
@@ -175,6 +176,30 @@ export const createPosition = (body: PositionUpdate): Promise<PositionDetail> =>
 export const updatePosition = (id: number, body: PositionUpdate): Promise<PositionDetail> =>
   putJson(`${BASE}/positions/${id}`, body);
 export const deletePosition = (id: number): Promise<void> => deleteJson(`${BASE}/positions/${id}`);
+/** Mehrfachaktion für Stellen: ein Feld setzen oder löschen. */
+export type PositionBulkField =
+  "package_id" | "department" | "group_label" | "cost_center" | "staff_group";
+
+export interface PositionBulk {
+  ids: number[];
+  action: "setzen" | "loeschen";
+  field?: PositionBulkField;
+  /** Paket-ID als Text oder Text des Felds; leer = keine Lizenz bzw. leer */
+  value?: string;
+}
+
+export const previewPositionBulk = (body: PositionBulk): Promise<BulkPreview> =>
+  postJson(`${BASE}/positions/bulk/preview`, body, { quiet: true });
+
+export const applyPositionBulk = (
+  body: PositionBulk,
+): Promise<{ affected: number; unchanged: number }> =>
+  postJson(`${BASE}/positions/bulk/apply`, body);
+
+/** Stellen als Excel-Datei: alle (ids weglassen) oder die gewählten. */
+export const exportPositions = (ids?: number[]): Promise<void> =>
+  downloadFile(`${BASE}/positions/export`, { ids: ids ?? null }, "stellen.xlsx");
+
 export const bulkPackage = (ids: number[], packageId: number | null): Promise<Position[]> =>
   postJson(`${BASE}/positions/bulk`, { ids, package_id: packageId });
 

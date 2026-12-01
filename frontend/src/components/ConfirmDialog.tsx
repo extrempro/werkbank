@@ -19,6 +19,8 @@ export interface ConfirmOptions {
   action: string;
   /** Lässt sich nicht rückgängig machen: roter Knopf, Warnsymbol und Hinweis. */
   danger?: boolean;
+  /** Erst ausführbar, wenn genau dieser Text eingetippt ist (z. B. die Zahl beim Löschen vieler). */
+  typeToConfirm?: string;
 }
 
 /** So weit muss das Blatt am Handy nach unten gezogen werden, damit es abbricht. */
@@ -45,6 +47,9 @@ export function ConfirmDialog({
   const titleId = useId();
   const textId = useId();
   const [drag, setDrag] = useState<{ start: number; offset: number } | null>(null);
+  const [typed, setTyped] = useState("");
+  const typedId = useId();
+  const locked = options.typeToConfirm !== undefined && typed.trim() !== options.typeToConfirm;
   const close = useCallback(() => {
     if (!busy) {
       onCancel();
@@ -116,6 +121,20 @@ export function ConfirmDialog({
                 <p className="confirm-warning">Das lässt sich nicht rückgängig machen.</p>
               )}
             </div>
+            {options.typeToConfirm !== undefined && (
+              <div className="confirm-type">
+                <label htmlFor={typedId}>
+                  Zur Bestätigung eintippen: <strong>{options.typeToConfirm}</strong>
+                </label>
+                <input
+                  id={typedId}
+                  inputMode="numeric"
+                  autoComplete="off"
+                  value={typed}
+                  onChange={(event) => setTyped(event.target.value)}
+                />
+              </div>
+            )}
           </div>
         </div>
         <div className="confirm-actions">
@@ -131,7 +150,7 @@ export function ConfirmDialog({
           <button
             type="button"
             className={options.danger ? "button confirm-button-danger" : "button button-primary"}
-            disabled={busy}
+            disabled={busy || locked}
             aria-busy={busy || undefined}
             onClick={onConfirm}
           >
