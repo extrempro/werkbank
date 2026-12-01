@@ -111,6 +111,11 @@ updates:
 
   - package-ecosystem: "docker-compose"
     directory: "/deploy"
+    ignore:
+      # Postgres: Hauptversionen brauchen pg_upgrade oder dump/restore der Daten und neue
+      # Client-Werkzeuge im Backend-Image (Datensicherung); nur bewusst in einem eigenen PR
+      - dependency-name: "postgres"
+        update-types: ["version-update:semver-major"]
     cooldown:
       default-days: 7
     schedule:
