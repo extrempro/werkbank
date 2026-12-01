@@ -187,6 +187,7 @@ export interface Deviation {
   detail: string;
   position_id: number | null;
   package_id: number | null;
+  quota_id: number | null;
   first_seen: string | null;
   /** Nach dem ersten Abgleich dazugekommen */
   new: boolean;
@@ -326,3 +327,51 @@ export const applyImport = (body: {
   sheets: { name: string; org_id: number | null; mode: OrgMode }[];
   rows: ImportApplyRow[];
 }): Promise<ImportApplyResult> => postJson(`${BASE}/import/apply`, body);
+
+// --- Kontingente ------------------------------------------------------------------------------
+
+export interface QuotaMember {
+  oid: string;
+  name: string;
+  upn: string;
+  added_at: string;
+  added_by: string;
+  /** In der Gruppe des Pakets; null, solange die Gruppe nicht gelesen wurde */
+  in_group: boolean | null;
+  enabled: boolean | null;
+  hints: string[];
+}
+
+export interface Quota {
+  id: number;
+  org_id: number;
+  name: string;
+  package_id: number | null;
+  package_name: string | null;
+  amount: number;
+  note: string;
+  sort: number;
+  members: QuotaMember[];
+}
+
+export interface QuotaUpdate {
+  org_id: number;
+  name: string;
+  package_id: number | null;
+  amount: number;
+  note: string;
+  sort: number;
+}
+
+export const fetchQuotas = (orgId: number): Promise<Quota[]> =>
+  getJson(`${BASE}/orgs/${orgId}/quotas`);
+export const createQuota = (body: QuotaUpdate): Promise<Quota> => postJson(`${BASE}/quotas`, body);
+export const updateQuota = (id: number, body: QuotaUpdate): Promise<Quota> =>
+  putJson(`${BASE}/quotas/${id}`, body);
+export const deleteQuota = (id: number): Promise<void> => deleteJson(`${BASE}/quotas/${id}`);
+export const addQuotaMember = (
+  id: number,
+  person: { oid: string; name: string; upn: string },
+): Promise<Quota> => postJson(`${BASE}/quotas/${id}/members`, person);
+export const removeQuotaMember = (id: number, oid: string): Promise<Quota> =>
+  deleteJson(`${BASE}/quotas/${id}/members/${oid}`);

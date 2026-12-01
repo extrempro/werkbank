@@ -658,7 +658,7 @@ export const AREAS: readonly Area[] = [
               },
               {
                 kind: "text",
-                text: "Unter „Organisationen“ legst du an, wofür du Stellen führst, zum Beispiel für jeden Mandanten eine. Die Zählweise „Stellen“ zählt jede Stelle einzeln. „Kontingente“ ist für Organisationen, die feste Mengen je Bereich bekommen. Eine Organisation mit Stellen lässt sich erst löschen, wenn die Stellen weg sind.",
+                text: "Unter „Organisationen“ legst du an, wofür du Stellen führst, zum Beispiel für jeden Mandanten eine. Die Zählweise „Stellen“ zählt jede Stelle einzeln. „Kontingente“ ist für Organisationen, die feste Mengen je Bereich bekommen; die Personen ordnest du dann unter „Kontingente“ zu. Eine Organisation mit Stellen oder Kontingenten lässt sich erst löschen, wenn diese weg sind.",
               },
             ],
             links: [{ to: "/m365/lizenzverwaltung/pakete", label: "Zu den Paketen" }],
@@ -701,7 +701,8 @@ export const AREAS: readonly Area[] = [
                   "Geplant, aber nicht in der Gruppe: Die Stelle plant ein Paket, die Person ist aber nicht in dessen Gruppe.",
                   "In einer anderen Paketgruppe als geplant: zum Beispiel E3 eingeschränkt geplant, aber in E3 mit allen Diensten.",
                   "In einer Paketgruppe, Stelle plant keine Lizenz.",
-                  "In einer Paketgruppe ohne Stelle: Die Person hat eine Lizenz, steht aber auf keiner Stelle.",
+                  "In einer Paketgruppe ohne Stelle oder Kontingent: Die Person hat eine Lizenz, steht aber auf keiner Stelle und in keinem Kontingent.",
+                  "Kontingent überbucht: mehr Personen zugeordnet als vorgesehen.",
                   "Konto deaktiviert, aber in einer Paketgruppe: Die Lizenz ist belegt, wird aber nicht genutzt.",
                   "In mehreren Paketgruppen.",
                   "Person auf mehreren Stellen und Stelle frei, aber Lizenz geplant: Das sind Hinweise, sie können gewollt sein.",
@@ -748,6 +749,29 @@ export const AREAS: readonly Area[] = [
               },
             ],
             links: [{ to: "/m365/lizenzverwaltung/import", label: "Zum Import" }],
+          },
+          {
+            id: "lizenz-kontingente",
+            title: "Kontingente",
+            blocks: [
+              {
+                kind: "text",
+                text: "Manche Organisationen zählen nicht nach Stellen, sondern bekommen feste Mengen je Bereich, zum Beispiel zehnmal E3 für eine Abteilung. Stell dafür die Zählweise der Organisation unter „Pakete“ auf „Kontingente“.",
+              },
+              {
+                kind: "steps",
+                items: [
+                  "Öffne „Kontingente“ und wähle, wenn es mehrere gibt, die Organisation.",
+                  "Leg mit „Kontingent anlegen“ Bereich, Paket und Menge fest.",
+                  "Ordne unter „Person zuordnen“ die Personen aus Entra zu.",
+                ],
+              },
+              {
+                kind: "text",
+                text: "Je Person siehst du, ob sie in der Gruppe des Pakets ist und ob ihr Konto aktiv ist; Hinweise nennen, wenn sie auch auf einer Stelle oder in einem anderen Kontingent steht. Die Menge zählt in der Übersicht als geplant. Sind mehr Personen zugeordnet als vorgesehen, erscheint das Kontingent im Abgleich als überbucht.",
+              },
+            ],
+            links: [{ to: "/m365/lizenzverwaltung/kontingente", label: "Zu den Kontingenten" }],
           },
         ],
       },

@@ -195,3 +195,64 @@ test("Excel-Import liest Blätter, prüft und übernimmt", async ({
   ).toBeVisible();
   await cleanup();
 });
+
+test("Kontingent anlegen, bearbeiten und löschen", async ({
+  page,
+}, testInfo) => {
+  test.setTimeout(120_000);
+  const suffix = `${testInfo.project.name}-${Date.now()}`;
+  const org = `Organisation K ${suffix}`;
+  await loginAs(page, ["Lizenzen.Verwaltung"], "Lena Lizenz");
+  await page.goto("/m365/lizenzverwaltung/pakete");
+  await page.getByRole("button", { name: "Organisation anlegen" }).click();
+  await page.getByRole("textbox", { name: "Name", exact: true }).fill(org);
+  await page
+    .getByLabel("Zählweise", { exact: true })
+    .selectOption("kontingente");
+  await page.getByRole("button", { name: "Organisation speichern" }).click();
+  await expect(
+    page.getByRole("status").filter({ hasText: `${org} ist gespeichert` }),
+  ).toBeVisible();
+
+  await page.goto("/m365/lizenzverwaltung/kontingente");
+  await expect(
+    page.getByRole("heading", { level: 1, name: "Kontingente" }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Kontingent anlegen" }),
+  ).toBeVisible();
+  const choose = page.getByRole("combobox", { name: "Organisation", exact: true });
+  if (await choose.count()) {
+    await choose.selectOption({ label: org });
+    await expect(page).toHaveURL(/organisation=/);
+  }
+  await page.getByRole("button", { name: "Kontingent anlegen" }).click();
+  await page.getByRole("textbox", { name: "Bereich" }).fill("Bereich A");
+  await page.getByRole("textbox", { name: /Menge/ }).fill("5");
+  await page.getByRole("button", { name: "Kontingent speichern" }).click();
+  await expect(
+    page
+      .getByRole("status")
+      .filter({ hasText: "Das Kontingent Bereich A ist angelegt" }),
+  ).toBeVisible();
+  await expect(page.getByText("0 von 5", { exact: true })).toBeVisible();
+  await expectNoA11yViolations(page);
+
+  await page.getByRole("button", { name: "Kontingent bearbeiten" }).click();
+  await page.getByRole("textbox", { name: /Menge/ }).fill("7");
+  await page.getByRole("button", { name: "Änderungen speichern" }).click();
+  await expect(page.getByText("0 von 7", { exact: true })).toBeVisible();
+
+  await page.getByRole("button", { name: "Kontingent löschen" }).click();
+  await confirmDialog(page, "Löschen");
+  await expect(
+    page.getByRole("status").filter({ hasText: "Bereich A ist gelöscht" }),
+  ).toBeVisible();
+
+  await page.goto("/m365/lizenzverwaltung/pakete");
+  await page.getByRole("button", { name: `${org} löschen` }).click();
+  await confirmDialog(page, "Löschen");
+  await expect(
+    page.getByRole("status").filter({ hasText: `${org} ist gelöscht` }),
+  ).toBeVisible();
+});

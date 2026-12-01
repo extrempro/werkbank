@@ -7,7 +7,8 @@ import { PackagesPage } from "./PackagesPage";
 import { PositionsPage } from "./PositionsPage";
 import { DeviationsPage } from "./DeviationsPage";
 import { ImportPage } from "./ImportPage";
-import type { DeviationList, ImportCheck } from "./api";
+import { QuotasPage } from "./QuotasPage";
+import type { DeviationList, ImportCheck, Quota } from "./api";
 
 afterEach(() => {
   cleanup();
@@ -131,6 +132,7 @@ describe("Navigation", () => {
     expect(paths).toEqual([
       "/m365/lizenzverwaltung",
       "/m365/lizenzverwaltung/stellen",
+      "/m365/lizenzverwaltung/kontingente",
       "/m365/lizenzverwaltung/abgleich",
       "/m365/lizenzverwaltung/pakete",
       "/m365/lizenzverwaltung/import",
@@ -315,6 +317,7 @@ describe("Abgleich", () => {
         detail: "Stelle Sachbearbeitung plant „E3 full“",
         position_id: 1,
         package_id: 1,
+        quota_id: null,
         first_seen: "2026-12-01T08:00:00Z",
         new: true,
       },
@@ -327,6 +330,7 @@ describe("Abgleich", () => {
         detail: "In E3 full",
         position_id: null,
         package_id: 1,
+        quota_id: null,
         first_seen: "2026-11-30T08:00:00Z",
         new: false,
       },
@@ -339,6 +343,7 @@ describe("Abgleich", () => {
         detail: "Plant „E3 full“",
         position_id: 2,
         package_id: 1,
+        quota_id: null,
         first_seen: null,
         new: false,
       },
@@ -496,5 +501,72 @@ describe("Import", () => {
     const apply = calls.find((call) => call.url.endsWith("/import/apply"));
     const body = apply?.body as { rows: { person: { oid: string } | null; person_text: string }[] };
     expect(body.rows.map((row) => row.person?.oid ?? row.person_text)).toEqual(["o-ina", "o-kim2"]);
+  });
+});
+
+describe("Kontingente", () => {
+  const quota: Quota = {
+    id: 5,
+    org_id: 2,
+    name: "Bereich A",
+    package_id: 1,
+    package_name: "E3 full",
+    amount: 1,
+    note: "",
+    sort: 0,
+    members: [
+      {
+        oid: "o-ina",
+        name: "Ina Beispiel",
+        upn: "ina@example.com",
+        added_at: "2026-12-01T08:00:00Z",
+        added_by: "Lena Lizenz",
+        in_group: true,
+        enabled: true,
+        hints: [],
+      },
+      {
+        oid: "o-max",
+        name: "Max Muster",
+        upn: "max@example.com",
+        added_at: "2026-12-01T08:00:00Z",
+        added_by: "Lena Lizenz",
+        in_group: false,
+        enabled: null,
+        hints: ["Person auf mehreren Stellen oder Kontingenten: Assistenz, Kontingent Bereich A"],
+      },
+    ],
+  };
+
+  it("zeigt Plätze, Abgleich je Person und entfernt nach Rückfrage", async () => {
+    const calls = stubFetch({
+      "GET /api/licensing/orgs": ORGS,
+      "GET /api/licensing/packages": PACKAGES,
+      "GET /api/licensing/orgs/2/quotas": [quota],
+      "DELETE /api/licensing/quotas/5/members/o-max": { ...quota, members: [quota.members[0]] },
+    });
+    render(<QuotasPage />);
+    expect(await screen.findByText("2 von 1 – überbucht")).toBeTruthy();
+    expect(screen.getByText("in der Gruppe")).toBeTruthy();
+    expect(screen.getByText("nicht in der Gruppe")).toBeTruthy();
+    expect(screen.getByText(/Person auf mehreren Stellen/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Max Muster aus Bereich A entfernen" }));
+    const dialog = await screen.findByRole("alertdialog");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Entfernen" }));
+    await screen.findByText("1 von 1");
+    expect(calls.some((call) => call.method === "DELETE")).toBe(true);
+  });
+
+  it("verlangt Bereich und eine ganze Zahl als Menge", async () => {
+    stubFetch({
+      "GET /api/licensing/orgs": ORGS,
+      "GET /api/licensing/packages": PACKAGES,
+      "GET /api/licensing/orgs/2/quotas": [],
+    });
+    render(<QuotasPage />);
+    fireEvent.click(await screen.findByRole("button", { name: "Kontingent anlegen" }));
+    fireEvent.change(screen.getByLabelText(/Menge/), { target: { value: "zwei" } });
+    fireEvent.click(screen.getByRole("button", { name: "Kontingent speichern" }));
+    expect(await screen.findByText("2 Angaben fehlen noch.")).toBeTruthy();
   });
 });

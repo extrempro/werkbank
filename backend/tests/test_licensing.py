@@ -28,6 +28,8 @@ from werkbank.modules.licensing.models import (
     LicPackage,
     LicPosition,
     LicPositionEvent,
+    LicQuota,
+    LicQuotaMember,
 )
 from werkbank.modules.tenant.models import TenantLicense
 
@@ -100,6 +102,8 @@ def overrides(client: TestClient) -> dict[Any, Any]:
 def db(db_session: Session) -> Iterator[Session]:
     def clean() -> None:
         for model in (
+            LicQuotaMember,
+            LicQuota,
             LicDeviationSeen,
             LicGroupMember,
             LicPositionEvent,
@@ -462,3 +466,61 @@ def test_sync_job_without_entra_does_nothing(db: Session) -> None:
     db.commit()
     sync_job(db, Settings(environment="test"), {})
     assert db.scalar(select(LicPackage.fetched_at)) is None
+
+
+@pytest.mark.db
+def test_quotas(manager: tuple[TestClient, FakeDirectory], db: Session) -> None:
+    client, directory = manager
+    directory.member_lists = {
+        GROUP_FULL: [
+            Member(PERSON, "Ina Beispiel", "ina@example.com", "Ina", "Beispiel", True),
+            Member(OTHER, "Otto Muster", "otto@example.com", "Otto", "Muster", False),
+        ],
+    }
+    full = post(client, "/packages", {"name": "E3 full", "group_oid": GROUP_FULL})
+    stellen = post(client, "/orgs", {"name": "Organisation A"})[0]
+    orgs = post(client, "/orgs", {"name": "Organisation B", "mode": "kontingente"})
+    org = next(entry for entry in orgs if entry["mode"] == "kontingente")
+    url = f"{BASE}/quotas"
+    body = {"org_id": org["id"], "name": "Bereich A", "package_id": full["id"], "amount": 1}
+    # Nur Organisationen mit Zählweise Kontingente
+    assert (
+        client.post(url, json={**body, "org_id": stellen["id"]}, headers=HEADERS).status_code == 422
+    )
+    assert client.post(url, json={**body, "amount": -1}, headers=HEADERS).status_code == 422
+    quota = post(client, "/quotas", body)
+    assert quota["package_name"] == "E3 full" and quota["members"] == []
+    ina = {"oid": PERSON, "name": "Ina Beispiel", "upn": "ina@example.com"}
+    added = client.post(f"{url}/{quota['id']}/members", json=ina, headers=HEADERS)
+    assert added.status_code == 201
+    assert client.post(f"{url}/{quota['id']}/members", json=ina, headers=HEADERS).status_code == 409
+    max_ = {"oid": MAX, "name": "Max Muster", "upn": "max@example.com"}
+    client.post(f"{url}/{quota['id']}/members", json=max_, headers=HEADERS)
+    otto = {"oid": OTHER, "name": "Otto Muster", "upn": "otto@example.com"}
+    client.post(f"{url}/{quota['id']}/members", json=otto, headers=HEADERS)
+
+    client.post(f"{BASE}/packages/refresh", headers=HEADERS)
+    listing = client.get(f"{BASE}/orgs/{org['id']}/quotas").json()
+    members = {member["name"]: member for member in listing[0]["members"]}
+    assert members["Ina Beispiel"]["in_group"] is True
+    assert members["Max Muster"]["in_group"] is False
+    assert members["Otto Muster"]["enabled"] is False
+    assert any("deaktiviert" in hint for hint in members["Otto Muster"]["hints"])
+
+    kinds = {entry["kind"] for entry in client.get(f"{BASE}/deviations").json()["entries"]}
+    # Mitglieder eines Kontingents gelten nicht als „ohne Stelle“; Max fehlt in der Gruppe
+    assert "ohne_stelle" not in kinds
+    assert {"nicht_in_gruppe", "kontingent_voll", "deaktiviert"} <= kinds
+
+    # Geplant zählt die Menge des Kontingents
+    overview = client.get(f"{BASE}/overview").json()
+    assert overview["licenses"][0]["planned"] == 1
+    assert client.get(f"{BASE}/packages").json()[0]["planned"] == 1
+
+    removed = client.delete(f"{url}/{quota['id']}/members/{MAX}", headers=HEADERS)
+    assert removed.status_code == 200 and len(removed.json()["members"]) == 2
+    # Organisation mit Kontingenten lässt sich nicht löschen
+    assert client.delete(f"{BASE}/orgs/{org['id']}", headers=HEADERS).status_code == 409
+    assert client.delete(f"{url}/{quota['id']}", headers=HEADERS).status_code == 200
+    assert db.scalar(select(LicQuotaMember.id)) is None
+    assert client.delete(f"{BASE}/orgs/{org['id']}", headers=HEADERS).status_code == 200

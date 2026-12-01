@@ -4,6 +4,12 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.177.0] – 2026-12-01
+
+### Hinzugefügt
+
+- Lizenzverwaltung, Kontingente (Phase 4): Für Organisationen mit Zählweise „Kontingente“ Bereiche mit Paket und Menge (`lic_quotas`) und zugeordneten Personen aus Entra (`lic_quota_members`, Migration `0111`), API unter `/api/licensing/quotas` und `/orgs/{id}/quotas`. Je Person Abgleich mit der Gruppe des Pakets, Kontostatus und Hinweise. Die Menge zählt als geplant (Übersicht, Pakete, „mehr geplant als gekauft“); der Abgleich prüft Kontingente mit und meldet „Kontingent überbucht“. Organisationen mit Kontingenten lassen sich nicht löschen.
+
 ## [0.176.0] – 2026-12-01
 
 ### Hinzugefügt

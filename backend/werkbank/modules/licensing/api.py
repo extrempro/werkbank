@@ -25,6 +25,7 @@ from werkbank.modules.inventory.people import (
 )
 from werkbank.modules.licensing.deviations import KINDS as DEVIATION_KINDS
 from werkbank.modules.licensing.deviations import compute, record_seen
+from werkbank.modules.licensing.deviations import planned_by_sku as planned_by_sku_of
 from werkbank.modules.licensing.entra import (
     DirectoryError,
     LicenseDirectory,
@@ -36,6 +37,7 @@ from werkbank.modules.licensing.models import (
     LicPackage,
     LicPosition,
     LicPositionEvent,
+    LicQuota,
 )
 from werkbank.modules.licensing.sync import packages, refresh_package, refresh_packages
 from werkbank.modules.tenant.models import TenantLicense
@@ -178,7 +180,16 @@ def _planned_by_package(db: Session) -> dict[int, int]:
         .where(LicPosition.package_id.is_not(None))
         .group_by(LicPosition.package_id)
     ).all()
-    return {package_id: count for package_id, count in rows if package_id is not None}
+    planned = {package_id: count for package_id, count in rows if package_id is not None}
+    # Kontingente planen ihre ganze Menge
+    for package_id, amount in db.execute(
+        select(LicQuota.package_id, func.sum(LicQuota.amount))
+        .where(LicQuota.package_id.is_not(None))
+        .group_by(LicQuota.package_id)
+    ).all():
+        if package_id is not None:
+            planned[package_id] = planned.get(package_id, 0) + int(amount or 0)
+    return planned
 
 
 def package_out(row: LicPackage, names: dict[str, str], planned: dict[int, int]) -> PackageOut:
@@ -393,6 +404,11 @@ def delete_org(request: Request, org_id: OrgId, user: Manager, db: DbDep) -> dic
     row = db.get(LicOrg, org_id)
     if row is None:
         raise _not_found()
+    if db.scalar(select(LicQuota.id).where(LicQuota.org_id == row.id).limit(1)):
+        raise HTTPException(
+            status_code=409,
+            detail="Die Organisation hat noch Kontingente. Lösch sie zuerst.",
+        )
     if db.scalar(select(LicPosition.id).where(LicPosition.org_id == row.id).limit(1)):
         raise HTTPException(
             status_code=409,
@@ -757,14 +773,14 @@ def overview(user: Manager, db: DbDep) -> OverviewOut:
     pack_sku = {row.id: row.sku_id for row in pack_rows}
     tenant = {row.sku_id: row for row in db.scalars(select(TenantLicense))}
     rows = list(db.scalars(select(LicPosition)))
-    planned_by_sku: dict[str, int] = {}
+    planned_by_sku: dict[str, int] = dict(
+        planned_by_sku_of(rows, list(db.scalars(select(LicQuota))), {p.id: p for p in pack_rows})
+    )
     cost: dict[str, dict[str, dict[str, int]]] = {}
     cost_total: dict[str, int] = {}
     groups: set[str] = set()
     for row in rows:
         sku = pack_sku.get(row.package_id or 0, "")
-        if sku:
-            planned_by_sku[sku] = planned_by_sku.get(sku, 0) + 1
         center = row.cost_center or "Ohne Kostenstelle"
         group = row.group_label or "-"
         groups.add(group)
@@ -830,6 +846,7 @@ class DeviationOut(BaseModel):
     detail: str
     position_id: int | None
     package_id: int | None
+    quota_id: int | None
     first_seen: datetime | None
     # Nach dem ersten Abgleich dazugekommen
     new: bool
@@ -857,6 +874,7 @@ def list_deviations(user: Manager, db: DbDep) -> DeviationListOut:
                 detail=item.detail,
                 position_id=item.position_id,
                 package_id=item.package_id,
+                quota_id=item.quota_id,
                 first_seen=seen[item.key].first_seen if item.key in seen else None,
                 new=item.key in seen and not seen[item.key].baseline,
             )
