@@ -24,6 +24,21 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.189.0",
+    date: "2026-12-01",
+    summary: "Budgetposten: mehrere auf einmal bearbeiten, abschließen, löschen und exportieren.",
+    sections: [
+      {
+        area: "IT-Budget",
+        entries: [
+          "In der Liste der Budgetposten hakst du mehrere an und änderst für alle Konto, Partner, IT-Projekt oder Tags, legst sie still, schließt sie für das Geschäftsjahr ab, exportierst sie als Excel oder löschst sie.",
+          "Vorher siehst du, was passiert und was nicht geht, zum Beispiel Posten mit Rechnung beim Löschen. Die übrigen werden trotzdem bearbeitet.",
+          "„Excel-Export“ über der Liste lädt alle Budgetposten, die zu deiner Suche passen.",
+        ],
+      },
+    ],
+  },
+  {
     version: "0.188.0",
     date: "2026-12-01",
     summary: "Stellen: mehrere auf einmal bearbeiten, löschen und als Excel exportieren.",
