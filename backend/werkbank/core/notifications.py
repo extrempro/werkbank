@@ -75,7 +75,7 @@ KINDS: dict[str, KindInfo] = {
     "tenant.stoerung": KindInfo(
         "M365-Tenant",
         "Störung eines Microsoft-365-Dienstes beginnt oder ist behoben",
-        (Role.TENANT_READER,),
+        (Role.TENANT_READER, Role.LICENSE_MANAGER),
     ),
     "tenant.zugangsdaten": KindInfo(
         "M365-Tenant",
@@ -85,7 +85,7 @@ KINDS: dict[str, KindInfo] = {
     "tenant.lizenzen": KindInfo(
         "M365-Tenant",
         "Lizenzen voll, überbucht oder Stichtag naht",
-        (Role.TENANT_READER,),
+        (Role.TENANT_READER, Role.LICENSE_MANAGER),
     ),
     "evergreen.neu": KindInfo(
         "Evergreen",

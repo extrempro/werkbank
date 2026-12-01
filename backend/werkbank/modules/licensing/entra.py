@@ -1,0 +1,305 @@
+"""Lesender Zugriff auf Entra für die Lizenzverwaltung (Microsoft Graph).
+
+Gelesen werden Lizenzgruppen (Name, zugewiesene Lizenz, abgeschaltete Dienste), die Dienste der
+Lizenzen des Tenants und (für den Abgleich) die direkten Mitglieder der Gruppen. Die Werkbank
+schreibt nichts in Entra. Braucht die Anwendungsberechtigungen `Group.Read.All` (Gruppen und
+ihre Lizenzen) und `GroupMember.Read.All` (Mitglieder) der Collector-App.
+"""
+
+import re
+from collections.abc import Callable
+from dataclasses import dataclass, field
+from typing import Any, NoReturn, Protocol
+
+import httpx
+
+from werkbank.config import Settings
+from werkbank.core.deps import SettingsDep
+from werkbank.modules.inventory.people import search_term
+from werkbank.modules.m365_config.utcm import (
+    GRAPH_URL,
+    UtcmClient,
+    UtcmError,
+    graph_token_provider,
+)
+
+HTTP_TIMEOUT_SECONDS = 30
+MAX_GROUP_HITS = 15
+_OID = re.compile(r"^[0-9a-fA-F-]{36}$")
+
+# Bekannte Dienste (Service Plans) mit lesbarem Namen; die übrigen zeigt die Werkbank mit ihrem
+# technischen Namen. Reihenfolge = Reihenfolge der Anzeige.
+SERVICE_NAMES: tuple[tuple[str, str], ...] = (
+    ("EXCHANGE_S_", "Exchange"),
+    ("SHAREPOINT", "SharePoint und OneDrive"),
+    ("TEAMS", "Teams"),
+    ("OFFICESUBSCRIPTION", "Office-Apps"),
+    ("OFFICEMOBILE_SUBSCRIPTION", "Office mobil"),
+    ("SHAREPOINTWAC", "Office im Browser"),
+    ("INTUNE_A", "Intune"),
+    ("AAD_PREMIUM", "Entra ID P1"),
+    ("MCOSTANDARD", "Teams-Telefonie (Basis)"),
+    ("YAMMER", "Viva Engage"),
+    ("PROJECTWORKMANAGEMENT", "Planner"),
+    ("BPOS_S_TODO", "To Do"),
+    ("FORMS_PLAN", "Forms"),
+    ("STREAM", "Stream"),
+    ("SWAY", "Sway"),
+    ("FLOW_O365", "Power Automate"),
+    ("POWERAPPS_O365", "Power Apps"),
+    ("WHITEBOARD", "Whiteboard"),
+    ("RMS_S_", "Rights Management"),
+    ("MIP_S_", "Information Protection"),
+)
+
+
+class DirectoryError(RuntimeError):
+    """Entra ist nicht erreichbar oder die Lizenzverwaltung ist nicht eingerichtet."""
+
+
+@dataclass(frozen=True)
+class GroupHit:
+    oid: str
+    name: str
+    # Lizenzen, die die Gruppe zuweist (SKU-IDs, klein)
+    sku_ids: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
+class GroupInfo:
+    oid: str
+    name: str
+    # Zugewiesene Lizenzen: SKU-ID → abgeschaltete Dienste (Service-Plan-IDs, klein)
+    licenses: dict[str, frozenset[str]] = field(default_factory=dict)
+
+
+@dataclass(frozen=True)
+class Member:
+    oid: str
+    name: str
+    upn: str
+    given_name: str
+    surname: str
+    enabled: bool
+
+
+@dataclass(frozen=True)
+class SkuPlans:
+    sku_id: str
+    # Dienste der Lizenz: (Service-Plan-ID, technischer Name)
+    plans: tuple[tuple[str, str], ...]
+
+
+class LicenseDirectory(Protocol):
+    def search_groups(self, query: str) -> list[GroupHit]: ...
+
+    def group(self, oid: str) -> GroupInfo | None: ...
+
+    def members(self, oid: str) -> list[Member]: ...
+
+    def sku_plans(self) -> dict[str, SkuPlans]: ...
+
+
+def service_label(plan_name: str) -> str:
+    for prefix, label in SERVICE_NAMES:
+        if plan_name.upper().startswith(prefix):
+            return label
+    return plan_name
+
+
+def services_of(plans: SkuPlans | None, disabled: frozenset[str]) -> list[dict[str, object]]:
+    """Dienste einer Lizenz mit an/aus; bekannte zuerst, gleiche Namen zusammengefasst."""
+    if plans is None:
+        return []
+    merged: dict[str, bool] = {}
+    for plan_id, plan_name in plans.plans:
+        label = service_label(plan_name)
+        merged[label] = merged.get(label, False) or plan_id.lower() not in disabled
+    order = {label: index for index, (_, label) in enumerate(SERVICE_NAMES)}
+    labels = sorted(merged, key=lambda label: (order.get(label, len(order)), label))
+    return [{"name": label, "on": merged[label]} for label in labels]
+
+
+def _text(value: Any, limit: int) -> str:
+    return value.strip()[:limit] if isinstance(value, str) else ""
+
+
+def _licenses(value: Any) -> dict[str, frozenset[str]]:
+    result: dict[str, frozenset[str]] = {}
+    for entry in value if isinstance(value, list) else []:
+        if not isinstance(entry, dict):
+            continue
+        sku = entry.get("skuId")
+        if not isinstance(sku, str) or not sku:
+            continue
+        disabled = entry.get("disabledPlans")
+        result[sku.lower()] = frozenset(
+            item.lower() for item in disabled or [] if isinstance(item, str)
+        )
+    return result
+
+
+class GraphLicenseDirectory(UtcmClient):
+    def search_groups(self, query: str) -> list[GroupHit]:
+        term = search_term(query)
+        if len(term) < 2:
+            return []
+        data = self._json(
+            "GET",
+            f"{GRAPH_URL}/groups",
+            params={
+                "$search": f'"displayName:{term}"',
+                "$select": "id,displayName,assignedLicenses",
+                "$orderby": "displayName",
+                "$top": str(MAX_GROUP_HITS),
+                "$count": "true",
+            },
+            headers={"ConsistencyLevel": "eventual"},
+        )
+        hits: list[GroupHit] = []
+        for item in data.get("value") or []:
+            if not isinstance(item, dict):
+                continue
+            oid = item.get("id")
+            if not isinstance(oid, str) or not _OID.match(oid):
+                continue
+            hits.append(
+                GroupHit(
+                    oid=oid.lower(),
+                    name=_text(item.get("displayName"), 256),
+                    sku_ids=tuple(_licenses(item.get("assignedLicenses"))),
+                )
+            )
+        return hits
+
+    def group(self, oid: str) -> GroupInfo | None:
+        if not _OID.match(oid):
+            return None
+        try:
+            data = self._json(
+                "GET",
+                f"{GRAPH_URL}/groups/{oid.lower()}",
+                params={"$select": "id,displayName,assignedLicenses"},
+            )
+        except UtcmError as exc:
+            if exc.status == 404:
+                return None
+            raise
+        return GroupInfo(
+            oid=oid.lower(),
+            name=_text(data.get("displayName"), 256),
+            licenses=_licenses(data.get("assignedLicenses")),
+        )
+
+    def members(self, oid: str) -> list[Member]:
+        """Direkte Mitglieder (Personen). Verschachtelte Gruppen vergeben keine Lizenzen."""
+        if not _OID.match(oid):
+            return []
+        items = self._pages(
+            f"{GRAPH_URL}/groups/{oid.lower()}/members/microsoft.graph.user",
+            {
+                "$select": "id,displayName,userPrincipalName,givenName,surname,accountEnabled",
+                "$top": "999",
+            },
+        )
+        members: list[Member] = []
+        for item in items:
+            member_oid = item.get("id")
+            if not isinstance(member_oid, str) or not _OID.match(member_oid):
+                continue
+            members.append(
+                Member(
+                    oid=member_oid.lower(),
+                    name=_text(item.get("displayName"), 200),
+                    upn=_text(item.get("userPrincipalName"), 200),
+                    given_name=_text(item.get("givenName"), 120),
+                    surname=_text(item.get("surname"), 120),
+                    enabled=item.get("accountEnabled") is not False,
+                )
+            )
+        return members
+
+    def sku_plans(self) -> dict[str, SkuPlans]:
+        result: dict[str, SkuPlans] = {}
+        for sku in self._pages(f"{GRAPH_URL}/subscribedSkus", {}):
+            sku_id = sku.get("skuId")
+            if not isinstance(sku_id, str):
+                continue
+            plans = tuple(
+                (plan["servicePlanId"].lower(), plan.get("servicePlanName") or "")
+                for plan in sku.get("servicePlans") or []
+                if isinstance(plan, dict) and isinstance(plan.get("servicePlanId"), str)
+            )
+            result[sku_id.lower()] = SkuPlans(sku_id=sku_id.lower(), plans=plans)
+        return result
+
+
+class _GuardedDirectory:
+    """Übersetzt Graph-Fehler in DirectoryError und öffnet je Aufruf eine Verbindung."""
+
+    def __init__(self, token: Callable[[], str]) -> None:
+        self._token = token
+
+    def _run[T](self, call: Callable[[GraphLicenseDirectory], T]) -> T:
+        try:
+            with httpx.Client(timeout=HTTP_TIMEOUT_SECONDS, follow_redirects=False) as http:
+                return call(GraphLicenseDirectory(http, self._token))
+        except UtcmError as exc:
+            raise DirectoryError(str(exc)) from exc
+
+    def search_groups(self, query: str) -> list[GroupHit]:
+        return self._run(lambda client: client.search_groups(query))
+
+    def group(self, oid: str) -> GroupInfo | None:
+        return self._run(lambda client: client.group(oid))
+
+    def members(self, oid: str) -> list[Member]:
+        return self._run(lambda client: client.members(oid))
+
+    def sku_plans(self) -> dict[str, SkuPlans]:
+        return self._run(lambda client: client.sku_plans())
+
+
+_TOKENS: dict[int, Callable[[], str]] = {}
+
+
+def graph_directory(settings: Settings) -> LicenseDirectory:
+    if not settings.collector_configured:
+        raise DirectoryError("Die Verbindung zu Entra ist nicht eingerichtet.")
+    token = _TOKENS.get(id(settings))
+    if token is None:
+        try:
+            token = _TOKENS.setdefault(id(settings), graph_token_provider(settings))
+        except (OSError, ValueError) as exc:
+            raise DirectoryError("Die Anmeldedaten für Entra sind nicht lesbar.") from exc
+    return _GuardedDirectory(token)
+
+
+class _Unavailable:
+    """Ohne Verbindung zu Entra: jeder Aufruf meldet den Grund (die API antwortet mit 503)."""
+
+    def __init__(self, reason: str) -> None:
+        self._reason = reason
+
+    def _fail(self) -> NoReturn:
+        raise DirectoryError(self._reason)
+
+    def search_groups(self, query: str) -> list[GroupHit]:
+        self._fail()
+
+    def group(self, oid: str) -> GroupInfo | None:
+        self._fail()
+
+    def members(self, oid: str) -> list[Member]:
+        self._fail()
+
+    def sku_plans(self) -> dict[str, SkuPlans]:
+        self._fail()
+
+
+def get_directory(settings: SettingsDep) -> LicenseDirectory:
+    """Abhängigkeit für die API; in Tests ersetzbar. Ohne Einrichtung kein Fehler 500."""
+    try:
+        return graph_directory(settings)
+    except DirectoryError as exc:
+        return _Unavailable(str(exc))

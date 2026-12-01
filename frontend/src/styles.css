@@ -1362,6 +1362,11 @@ a {
     display: none;
   }
 
+  /* Fokus und Sprungziele landen nicht unter der Leiste unten (WCAG 2.4.11) */
+  html {
+    scroll-padding-bottom: calc(76px + env(safe-area-inset-bottom));
+  }
+
   /* Kontomenü endet über der Leiste unten */
   .account-popup {
     max-height: calc(100dvh - 140px - env(safe-area-inset-bottom));
@@ -18948,9 +18953,11 @@ textarea.field-control {
     overflow: visible;
   }
 
-  /* Bezug für „×“ im schließbaren Detail */
+  /* Bezug für „×“ im schließbaren Detail; ohne den Versatz des haftenden Details am PC
+     (sonst rutscht es um die Höhe der Kopfzeile nach unten unter die Leiste) */
   .fg-detail.detail-pane {
     position: relative;
+    top: auto;
   }
 }
 
@@ -20125,6 +20132,30 @@ body.is-resizing * {
 .doku-home-space-tags {
   display: flex;
   gap: 6px;
+}
+
+/* Lizenzverwaltung: Dienste eines Pakets und Verlauf einer Stelle */
+.lz-services {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 0.8125rem;
+}
+
+.lz-services .lz-off {
+  color: var(--farbe-text-leise);
+  text-decoration: line-through;
+}
+
+.lz-events {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 8px;
 }
 
 /* FortiGate-Verwaltung: Schritte von „FortiAnalyzer prüfen“ */

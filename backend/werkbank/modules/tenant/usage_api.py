@@ -15,7 +15,7 @@ from werkbank.modules.tenant.usage import PERIODS, SERVICES
 
 router = APIRouter(prefix="/api/tenant/usage")
 
-Reader = Annotated[CurrentUser, Depends(require_roles(Role.TENANT_READER))]
+Reader = Annotated[CurrentUser, Depends(require_roles(Role.TENANT_READER, Role.LICENSE_MANAGER))]
 Period = Annotated[int, Query(ge=1, le=366)]
 
 

@@ -30,6 +30,7 @@ export function PersonPicker({
   required = false,
   error = null,
   id,
+  find = searchPeople,
 }: {
   value: Person | null;
   onChange: (next: Person | null) => void;
@@ -38,14 +39,16 @@ export function PersonPicker({
   required?: boolean;
   error?: string | null;
   id?: string;
+  /** Suche in Entra; Vorgabe ist die des IT-Bestands (andere Bereiche haben eigene Rechte). */
+  find?: (query: string) => Promise<Person[]>;
 }) {
   const search = useCallback(
     (query: string) =>
-      searchPeople(query.trim()).then((people) => ({
+      find(query.trim()).then((people) => ({
         items: people.map(personItem),
         total: people.length,
       })),
-    [],
+    [find],
   );
   return (
     <ComboField<PersonItem>
