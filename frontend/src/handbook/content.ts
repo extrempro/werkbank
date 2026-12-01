@@ -1483,6 +1483,7 @@ export const AREAS: readonly Area[] = [
                   "Änderst du die Adresse eines Geräts, fällt die Bestätigung weg.",
                   "„Bestätigung aufheben“ schaltet zurück auf die übliche Prüfung. Jede Bestätigung steht im Audit.",
                   "Beim FortiAnalyzer geht es genauso: Unter „FortiAnalyzer“ steht „Zertifikat prüfen“, sobald eine Adresse gespeichert ist. Geprüft wird die gespeicherte Adresse; änderst du sie, fällt die Bestätigung weg.",
+                  "Für den FortiAnalyzer brauchst du einen REST-API-Admin mit „JSON API Access: Read-Write“, weil die Werkbank für die Suche in den Logs eine Suchaufgabe anlegt. Gib ihm ein eigenes Profil, das nur „Log View“ lesen darf, damit der Schlüssel sonst nichts ändern kann. Nach Änderungen an den Rechten erzeugst du den Schlüssel neu und trägst ihn ein. „FortiAnalyzer prüfen“ zeigt Schritt für Schritt, ob Anmelden, Geräte lesen und die Log-Suche klappen.",
                 ],
               },
               {

@@ -113,6 +113,14 @@ def http_transport(config: AnalyzerConfig, payload: dict[str, Any]) -> dict[str,
     return body
 
 
+# Hinweis bei „Access denied“ (Code -32603): angemeldet, aber ohne Recht für diese Anfrage
+ACCESS_DENIED_HINT = (
+    "Der API-Admin ist angemeldet, darf diese Anfrage aber nicht. Die Log-Suche legt eine "
+    "Suchaufgabe an (Methode „add“) und braucht deshalb „JSON API Access: Read-Write“; das "
+    "Admin-Profil sollte dann nur „Log View“ lesen dürfen. Nach Änderungen an Rechten den "
+    "API-Schlüssel neu erzeugen, der FortiAnalyzer merkt sich den alten Stand."
+)
+
 # Häufige Fehlercodes der JSON-RPC-API mit einem Hinweis, woran es liegt
 ERROR_HINTS = {
     -11: "Dem API-Benutzer fehlt das Recht (JSON-API-Zugriff „Lesen“ und Zugriff auf die ADOM).",
@@ -124,6 +132,8 @@ ERROR_HINTS = {
 def _fault(code: object, message: object) -> AnalyzerError:
     text = " ".join(str(message or "").split())[:200] if message else "ohne Text"
     hint = ERROR_HINTS.get(code) if isinstance(code, int) else None
+    if "access denied" in text.lower():
+        hint = ACCESS_DENIED_HINT
     return AnalyzerError(
         f"Der FortiAnalyzer meldet einen Fehler ({code}: {text})." + (f" {hint}" if hint else "")
     )
@@ -220,3 +230,93 @@ def config_events(
             ]
         sleep(POLL_WAIT)
     raise AnalyzerError("Die Suche im FortiAnalyzer dauert zu lange.")
+
+
+@dataclass(frozen=True)
+class DiagnosisStep:
+    label: str
+    ok: bool
+    text: str
+
+
+def _device_names(body: dict[str, Any]) -> list[str]:
+    result = _result(body)
+    data = result.get("data")
+    rows = data if isinstance(data, list) else []
+    return [str(row.get("name")) for row in rows if isinstance(row, dict) and row.get("name")]
+
+
+def diagnose(
+    config: AnalyzerConfig,
+    devname: str,
+    start: datetime,
+    end: datetime,
+    transport: AnalyzerTransport | None = None,
+    sleep: Callable[[float], None] = time.sleep,
+) -> tuple[list[DiagnosisStep], list[dict[str, Any]] | None]:
+    """Prüft die Verbindung in Schritten, damit klar ist, woran es scheitert.
+
+    1. Anmelden und lesen (`/sys/status`), 2. Geräte der ADOM lesen, 3. Log-Suche für das
+    Gerät. Scheitert die Anmeldung, folgt nichts mehr. Liefert die Schritte und bei Erfolg
+    die gefundenen Änderungen.
+    """
+    send = transport or http_transport
+    steps: list[DiagnosisStep] = []
+    try:
+        status = _result(
+            send(
+                config,
+                {"id": 1, "jsonrpc": "2.0", "method": "get", "params": [{"url": "/sys/status"}]},
+            )
+        )
+        data = status.get("data") if isinstance(status.get("data"), dict) else {}
+        version = _clip(data.get("Version") or data.get("version")) if data else ""
+        steps.append(
+            DiagnosisStep(
+                "Anmelden und lesen",
+                True,
+                f"Angemeldet{f', Version {version}' if version else ''}.",
+            )
+        )
+    except AnalyzerError as error:
+        steps.append(DiagnosisStep("Anmelden und lesen", False, str(error)))
+        return steps, None
+    try:
+        names = _device_names(
+            send(
+                config,
+                {
+                    "id": 2,
+                    "jsonrpc": "2.0",
+                    "method": "get",
+                    "params": [{"url": f"/dvmdb/adom/{config.adom}/device", "fields": ["name"]}],
+                },
+            )
+        )
+        if devname in names:
+            steps.append(
+                DiagnosisStep("Geräte der ADOM", True, f"{devname} ist in der ADOM {config.adom}.")
+            )
+        else:
+            steps.append(
+                DiagnosisStep(
+                    "Geräte der ADOM",
+                    False,
+                    f"{devname} steht nicht unter den {len(names)} Geräten der ADOM "
+                    f"{config.adom}. Stimmen ADOM und Hostname der FortiGate?",
+                )
+            )
+    except AnalyzerError as error:
+        # Ohne Recht für den Device Manager kann die Log-Suche trotzdem gehen
+        steps.append(DiagnosisStep("Geräte der ADOM", False, str(error)))
+    try:
+        events = config_events(config, devname, start, end, send, sleep)
+    except AnalyzerError as error:
+        steps.append(DiagnosisStep("Log-Suche", False, str(error)))
+        return steps, None
+    steps.append(
+        DiagnosisStep(
+            "Log-Suche", True, f"{len(events)} Änderungen an {devname} in den letzten 7 Tagen."
+        )
+    )
+    return steps, events

@@ -4,8 +4,11 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.173.2] – 2026-12-01
+
 ### Geändert
 
+- FortiGate, FortiAnalyzer: „FortiAnalyzer prüfen“ prüft in Schritten (Anmelden und lesen über `get /sys/status`, Geräte der ADOM, Log-Suche) und zeigt je Schritt, ob er geklappt hat. Bei „Access denied“ (Code -32603) nennt die Meldung die Ursache: Die Log-Suche braucht „JSON API Access: Read-Write“, das Profil sollte nur „Log View“ lesen; nach Änderungen an den Rechten den API-Schlüssel neu erzeugen. Hinweis am Schlüsselfeld, Handbuch und Spec angepasst. Die Antwort von `/analyzer/test` ist jetzt immer 200 mit `ok` und `steps`.
 - Dependabot schlägt keine Hauptversionen von Postgres mehr vor; ein solches Upgrade braucht eine Migration der Daten und kommt als eigener, geplanter PR.
 
 ## [0.173.1] – 2026-12-01

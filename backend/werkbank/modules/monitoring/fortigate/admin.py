@@ -47,9 +47,8 @@ from werkbank.modules.monitoring.fortigate.config import (
     stored,
 )
 from werkbank.modules.monitoring.fortigate.faz import (
-    AnalyzerError,
     AnalyzerTransport,
-    config_events,
+    diagnose,
 )
 from werkbank.modules.monitoring.fortigate.faz import http_transport as analyzer_http
 from werkbank.modules.monitoring.fortigate.findings import RULES, UNUSED_DAYS
@@ -654,9 +653,17 @@ def get_analyzer_transport() -> AnalyzerTransport:
     return analyzer_http
 
 
+class AnalyzerStepOut(BaseModel):
+    label: str
+    ok: bool
+    text: str
+
+
 class AnalyzerTestOut(BaseModel):
+    ok: bool
     device: str
     events: int
+    steps: list[AnalyzerStepOut]
 
 
 @router.post("/analyzer/test")
@@ -667,7 +674,7 @@ def test_analyzer(
     settings: SettingsDep,
     transport: Annotated[AnalyzerTransport, Depends(get_analyzer_transport)],
 ) -> AnalyzerTestOut:
-    """Sucht die Konfigurationsänderungen der letzten 7 Tage am ersten Gerät (nur lesend)."""
+    """Prüft den FortiAnalyzer in Schritten: lesen, Geräte, Log-Suche am ersten Gerät."""
     config = analyzer_config(db, settings)
     if config is None:
         raise HTTPException(
@@ -682,23 +689,26 @@ def test_analyzer(
         raise HTTPException(status_code=409, detail="Es ist noch kein Gerät eingetragen.")
     devname = str((device.runtime or {}).get("hostname") or device.name)
     now = now_utc()
-    try:
-        events = config_events(config, devname, now - timedelta(days=7), now, transport)
-    except AnalyzerError as error:
-        _audit(
-            db,
-            request,
-            user,
-            "fortianalyzer_geprueft",
-            FORTIGATE_KEY,
-            note=str(error)[:300],
-            ok=False,
-        )
-        db.commit()
-        raise HTTPException(status_code=502, detail=str(error)) from error
-    _audit(db, request, user, "fortianalyzer_geprueft", FORTIGATE_KEY, {"ereignisse": len(events)})
+    steps, events = diagnose(config, devname, now - timedelta(days=7), now, transport)
+    ok = events is not None
+    failed = next((step for step in steps if not step.ok), None)
+    _audit(
+        db,
+        request,
+        user,
+        "fortianalyzer_geprueft",
+        FORTIGATE_KEY,
+        {"ereignisse": len(events)} if events is not None else None,
+        note=None if ok or failed is None else f"{failed.label}: {failed.text}"[:300],
+        ok=ok,
+    )
     db.commit()
-    return AnalyzerTestOut(device=devname, events=len(events))
+    return AnalyzerTestOut(
+        ok=ok,
+        device=devname,
+        events=len(events) if events is not None else 0,
+        steps=[AnalyzerStepOut(label=step.label, ok=step.ok, text=step.text) for step in steps],
+    )
 
 
 # --- Zertifikat des FortiAnalyzers bestätigen --------------------------------------------

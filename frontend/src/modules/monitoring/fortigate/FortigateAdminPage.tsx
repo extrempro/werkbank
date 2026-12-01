@@ -22,6 +22,7 @@ import {
   unpinFgCertificate,
   updateFgDevice,
   type FgAdminDevice,
+  type FgAnalyzerTest,
   type FgCertificate,
   type FgAdminSettings,
   type FgRules,
@@ -570,6 +571,8 @@ function SettingsForm({
   const [fazAdom, setFazAdom] = useState(data.analyzer_adom);
   const [fazKey, setFazKey] = useState("");
   const [busy, setBusy] = useState(false);
+  const [testing, setTesting] = useState(false);
+  const [test, setTest] = useState<FgAnalyzerTest | null>(null);
   const [ask, confirmDialog] = useConfirm();
 
   const save = () => {
@@ -751,7 +754,7 @@ function SettingsForm({
             hint={
               data.analyzer_key_set
                 ? "Ein Schlüssel ist gespeichert. Leer lassen, um ihn zu behalten."
-                : "API-Schlüssel eines Benutzers mit JSON-API-Zugriff „Lesen“."
+                : "REST-API-Admin mit „JSON API Access: Read-Write“ (die Log-Suche legt eine Suchaufgabe an) und einem Profil, das nur „Log View“ lesen darf."
             }
           >
             {(control) => (
@@ -775,25 +778,41 @@ function SettingsForm({
               <button
                 type="button"
                 className="button button-secondary"
-                onClick={() =>
-                  testFgAnalyzer().then(
-                    (result) =>
-                      onMessage({
-                        kind: "status",
-                        text: `Der FortiAnalyzer antwortet: ${result.events} Änderungen an ${result.device} in den letzten 7 Tagen.`,
-                      }),
-                    (error: unknown) =>
-                      onMessage({
-                        kind: "alert",
-                        text: errorText(error, "Der FortiAnalyzer ließ sich nicht abfragen."),
-                      }),
-                  )
-                }
+                disabled={testing}
+                onClick={() => {
+                  setTesting(true);
+                  testFgAnalyzer()
+                    .then(
+                      (result) => {
+                        setTest(result);
+                        onMessage(
+                          result.ok
+                            ? {
+                                kind: "status",
+                                text: `Der FortiAnalyzer antwortet: ${result.events} Änderungen an ${result.device} in den letzten 7 Tagen.`,
+                              }
+                            : {
+                                kind: "alert",
+                                text: "Die Prüfung des FortiAnalyzers ist nicht durchgelaufen. Die Schritte stehen unter dem Knopf.",
+                              },
+                        );
+                      },
+                      (error: unknown) => {
+                        setTest(null);
+                        onMessage({
+                          kind: "alert",
+                          text: errorText(error, "Der FortiAnalyzer ließ sich nicht abfragen."),
+                        });
+                      },
+                    )
+                    .finally(() => setTesting(false));
+                }}
               >
-                FortiAnalyzer prüfen
+                {testing ? "Wird geprüft …" : "FortiAnalyzer prüfen"}
               </button>
             </div>
           )}
+          {test && <AnalyzerSteps test={test} />}
         </fieldset>
         <div className="actions">
           <button type="submit" className="button button-primary" disabled={busy}>
@@ -807,6 +826,27 @@ function SettingsForm({
 }
 
 /** Bestätigtes Zertifikat des FortiAnalyzers: anzeigen, prüfen, bestätigen, aufheben */
+/** Ergebnis von „FortiAnalyzer prüfen“: je Schritt geklappt oder nicht, mit Text. */
+function AnalyzerSteps({ test }: { test: FgAnalyzerTest }) {
+  return (
+    <section className="fg-faz-steps" aria-labelledby="fg-faz-steps-titel">
+      <h3 id="fg-faz-steps-titel" className="small">
+        Ergebnis der Prüfung
+      </h3>
+      <ol>
+        {test.steps.map((step) => (
+          <li key={step.label}>
+            <span className={step.ok ? "pill pill-ok" : "pill pill-bad"}>
+              {step.ok ? "geklappt" : "fehlgeschlagen"}
+            </span>{" "}
+            <strong>{step.label}:</strong> {step.text}
+          </li>
+        ))}
+      </ol>
+    </section>
+  );
+}
+
 function AnalyzerCertificate({
   data,
   onChanged,
