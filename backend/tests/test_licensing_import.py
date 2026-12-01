@@ -263,6 +263,28 @@ def test_import_read_check_apply(manager: tuple[TestClient, FakeDirectory], db: 
     rows = {row["id"]: row for row in checked["rows"]}
     assert rows["Organisation B:1"]["package_id"] == limited["id"]
 
+    # Paket für Zeilen ohne Lizenz je Organisation: gilt nur für Zeilen ohne Lizenzwert
+    with_default = sheets_in()
+    with_default[0]["default_package_id"] = full["id"]
+    defaulted = client.post(
+        f"{BASE}/import/check",
+        json={"sheets": with_default, "packages": {"E3": limited["id"], "F3": None}},
+        headers=HEADERS,
+    ).json()
+    by_id = {row["id"]: row for row in defaulted["rows"]}
+    assert by_id["Organisation A:7"]["package_id"] == full["id"]
+    assert by_id["Organisation A:8"]["package_id"] == full["id"]
+    # „F3“ ist von Hand auf keine Lizenz gesetzt und bleibt so
+    assert by_id["Organisation A:4"]["package_id"] is None
+    assert by_id["Organisation A:2"]["package_id"] == limited["id"]
+    with_default[0]["default_package_id"] = 999999
+    assert (
+        client.post(
+            f"{BASE}/import/check", json={"sheets": with_default}, headers=HEADERS
+        ).status_code
+        == 422
+    )
+
     def apply_row(row: dict[str, Any], **extra: Any) -> dict[str, Any]:
         person = row["person"] if row["match"] == "eindeutig" else None
         return {

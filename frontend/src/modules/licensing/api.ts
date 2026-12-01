@@ -278,6 +278,8 @@ export interface ImportCheck {
 export interface ImportSheetIn {
   name: string;
   org_id: number | null;
+  /** Paket für Zeilen ohne eigenen Lizenzwert; null: keine Lizenz */
+  default_package_id: number | null;
   roles: ColumnRole[];
   headers: string[];
   rows: string[][];

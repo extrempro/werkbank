@@ -24,6 +24,19 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.184.0",
+    date: "2026-12-01",
+    summary: "Lizenz-Import: Paket je Organisation vorgeben.",
+    sections: [
+      {
+        area: "Microsoft 365",
+        entries: [
+          "Beim Import der Excel-Liste gibst du je Organisation ein Paket vor. Alle Zeilen ohne eigenen Lizenzwert bekommen dieses Paket, zum Beispiel wenn die Liste keine Lizenzspalte hat.",
+        ],
+      },
+    ],
+  },
+  {
     version: "0.183.0",
     date: "2026-12-01",
     summary: "Tickets: Beteiligte über An und Cc.",

@@ -61,6 +61,8 @@ interface SheetChoice {
   /** Bestehende Organisation; null: neue mit dem Namen des Blatts */
   orgId: number | null;
   mode: OrgMode;
+  /** Paket für Zeilen ohne eigenen Lizenzwert; null: keine Lizenz */
+  packageId: number | null;
   roles: ColumnRole[];
 }
 
@@ -129,6 +131,7 @@ export function ImportPage() {
             include: true,
             orgId: sheet.org_id,
             mode: "stellen",
+            packageId: null,
             roles: sheet.columns.map((column) => column.role),
           })),
         );
@@ -146,6 +149,7 @@ export function ImportPage() {
             {
               name: sheet.name,
               org_id: choice.orgId,
+              default_package_id: choice.packageId,
               roles: choice.roles,
               headers: sheet.columns.map((column) => column.header),
               rows: sheet.rows,
@@ -315,6 +319,24 @@ export function ImportPage() {
                           </select>
                         </label>
                       )}
+                      <label className="filter-field">
+                        Paket für Zeilen ohne Lizenz <InfoTip term="lizenzen.import-paket" />
+                        <select
+                          value={choice.packageId ?? ""}
+                          onChange={(event) =>
+                            setSheet(index, {
+                              packageId: event.target.value ? Number(event.target.value) : null,
+                            })
+                          }
+                        >
+                          <option value="">keine Lizenz</option>
+                          {packages.map((pack) => (
+                            <option key={pack.id} value={pack.id}>
+                              {pack.name}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
                     </div>
                     <div
                       className="table-wrap"

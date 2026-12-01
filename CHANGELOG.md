@@ -4,6 +4,12 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.184.0] – 2026-12-01
+
+### Hinzugefügt
+
+- Lizenzverwaltung, Import: Je Blatt (Organisation) lässt sich ein „Paket für Zeilen ohne Lizenz“ vorgeben (`default_package_id` in `POST /api/licensing/import/check`). Zeilen ohne eigenen Lizenzwert bekommen dieses Paket; Zeilen mit Lizenzwert behalten die Zuordnung ihres Werts.
+
 ## [0.183.0] – 2026-12-01
 
 ### Geändert
