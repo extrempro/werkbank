@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { ColumnResetButton, useColumnResize } from "../../../components/ColumnResize";
 import { LinkRow, rowLink } from "../../../components/rowLink";
 import { errorText, formatDateTime } from "../../../api";
 import { Feedback, type FeedbackMessage } from "../../../components/Feedback";
@@ -399,6 +400,8 @@ function hitsTotal(rows: readonly FgPolicy[]): number {
 }
 
 export function FortigatePoliciesPage({ roles }: { roles: readonly string[] }) {
+  const columnsRef = useRef<HTMLTableElement>(null);
+  const columns = useColumnResize(columnsRef, "fortigate-policies");
   const overview = useLoaded<FgOverview>(
     fetchFgOverview,
     "Der Stand konnte nicht geladen werden.",
@@ -588,80 +591,89 @@ export function FortigatePoliciesPage({ roles }: { roles: readonly string[] }) {
       >
         {data && rows.length === 0 && <p className="empty">Keine Policy passt zur Auswahl.</p>}
         {data && rows.length > 0 && (
-          <div
-            className="table-wrap card-wrap table-sticky fg-policy-wrap"
-            role="region"
-            aria-label="Liste der Policies"
-            tabIndex={0}
-          >
-            <table className="table-cards fg-table fg-policy-table" aria-label="Policies">
-              <thead>
-                <tr>
-                  <th scope="col" className="number">
-                    Pos. <InfoTip term="fortigate.position" />
-                  </th>
-                  <th scope="col">Name</th>
-                  <th scope="col">Quelle</th>
-                  <th scope="col">Ziel</th>
-                  <th scope="col">Dienst</th>
-                  <th scope="col">Aktion · NAT</th>
-                  <th scope="col" className="number">
-                    Treffer
-                  </th>
-                  <th scope="col">Zuletzt</th>
-                </tr>
-              </thead>
-              {view === "paare" ? (
-                groups.map(([pair, list]) => {
-                  const open = !closed.has(`${shownDevice}|${pair}`);
-                  const part = parts.get(pair) ?? [];
-                  return (
-                    <tbody key={pair}>
-                      <tr className="card-group fg-pair-row">
-                        <th scope="rowgroup" colSpan={8}>
-                          <button
-                            type="button"
-                            className="fg-pair-toggle"
-                            aria-expanded={open}
-                            onClick={() => toggle(pair)}
-                          >
-                            <span className="fg-pair-name">{pair}</span>
-                            <span className="small">
-                              {list.length === 1 ? "1 Policy" : `${list.length} Policies`} ·{" "}
-                              {hits(hitsTotal(list))} Treffer
-                            </span>
-                          </button>
-                        </th>
-                      </tr>
-                      {part.map((row) => (
-                        <PolicyRow
-                          key={selectionKey(row)}
-                          row={row}
-                          q={q}
-                          selected={selectionKey(row) === selected}
-                          showPair={false}
-                          onPick={() => choose(row)}
-                        />
-                      ))}
-                    </tbody>
-                  );
-                })
-              ) : (
-                <tbody>
-                  {flat.map((row) => (
-                    <PolicyRow
-                      key={selectionKey(row)}
-                      row={row}
-                      q={q}
-                      selected={selectionKey(row) === selected}
-                      showPair
-                      onPick={() => choose(row)}
-                    />
-                  ))}
-                </tbody>
-              )}
-            </table>
-          </div>
+          <>
+            <ColumnResetButton state={columns} />
+            <div
+              className="table-wrap card-wrap table-sticky fg-policy-wrap"
+              role="region"
+              aria-label="Liste der Policies"
+              tabIndex={0}
+            >
+              <table
+                ref={columnsRef}
+                className="table-cards fg-table fg-policy-table"
+                aria-label="Policies"
+              >
+                <thead>
+                  <tr>
+                    <th scope="col" className="number">
+                      Pos. <InfoTip term="fortigate.position" />
+                    </th>
+                    <th scope="col">Name</th>
+                    <th scope="col">Quelle</th>
+                    <th scope="col">Ziel</th>
+                    <th scope="col">Dienst</th>
+                    <th scope="col">Aktion · NAT</th>
+                    <th scope="col" className="number fg-col-wide">
+                      Treffer
+                    </th>
+                    <th scope="col" className="fg-col-wide">
+                      Zuletzt
+                    </th>
+                  </tr>
+                </thead>
+                {view === "paare" ? (
+                  groups.map(([pair, list]) => {
+                    const open = !closed.has(`${shownDevice}|${pair}`);
+                    const part = parts.get(pair) ?? [];
+                    return (
+                      <tbody key={pair}>
+                        <tr className="card-group fg-pair-row">
+                          <th scope="rowgroup" colSpan={8}>
+                            <button
+                              type="button"
+                              className="fg-pair-toggle"
+                              aria-expanded={open}
+                              onClick={() => toggle(pair)}
+                            >
+                              <span className="fg-pair-name">{pair}</span>
+                              <span className="small">
+                                {list.length === 1 ? "1 Policy" : `${list.length} Policies`} ·{" "}
+                                {hits(hitsTotal(list))} Treffer
+                              </span>
+                            </button>
+                          </th>
+                        </tr>
+                        {part.map((row) => (
+                          <PolicyRow
+                            key={selectionKey(row)}
+                            row={row}
+                            q={q}
+                            selected={selectionKey(row) === selected}
+                            showPair={false}
+                            onPick={() => choose(row)}
+                          />
+                        ))}
+                      </tbody>
+                    );
+                  })
+                ) : (
+                  <tbody>
+                    {flat.map((row) => (
+                      <PolicyRow
+                        key={selectionKey(row)}
+                        row={row}
+                        q={q}
+                        selected={selectionKey(row) === selected}
+                        showPair
+                        onPick={() => choose(row)}
+                      />
+                    ))}
+                  </tbody>
+                )}
+              </table>
+            </div>
+          </>
         )}
         {rows.length > limit && (
           <p className="detail-body">
@@ -764,11 +776,17 @@ function PolicyRow({
       <td data-label="Aktion · NAT">
         <span className={actionClass(row.action)}>{row.action}</span>
         {row.nat && <span className="fg-sub">{row.nat}</span>}
+        {/* Bei wenig Platz stehen Treffer und Zuletzt hier statt in eigenen Spalten */}
+        <span className="fg-sub fg-when-narrow">
+          {hits(row.hits)} Treffer · {lastUsed(row.last_used)}
+        </span>
       </td>
-      <td data-label="Treffer" className="number">
+      <td data-label="Treffer" className="number fg-col-wide">
         {hits(row.hits)}
       </td>
-      <td data-label="Zuletzt">{lastUsed(row.last_used)}</td>
+      <td data-label="Zuletzt" className="fg-col-wide">
+        {lastUsed(row.last_used)}
+      </td>
     </LinkRow>
   );
 }
@@ -1014,6 +1032,9 @@ function isKind(value: string): value is FgKind {
 }
 
 export function FortigateObjectsPage() {
+  const kindForColumns = useSearchParam("art");
+  const columnsRef = useRef<HTMLTableElement>(null);
+  const columns = useColumnResize(columnsRef, `fortigate-objekte-${kindForColumns || "addresses"}`);
   const overview = useLoaded<FgOverview>(
     fetchFgOverview,
     "Der Stand konnte nicht geladen werden.",
@@ -1135,42 +1156,49 @@ export function FortigateObjectsPage() {
             <p className="empty">Kein Objekt passt zur Auswahl.</p>
           )}
           {data && data.rows.length > 0 && (
-            <div className="table-wrap card-wrap">
-              <table className="table-cards fg-table" aria-label={KIND_LABELS[kind]}>
-                <thead>
-                  <tr>
-                    <th scope="col">Name</th>
-                    <th scope="col">Wert</th>
-                    <th scope="col">Geräte</th>
-                    <th scope="col">Fabric-Sync</th>
-                    <th scope="col" className="number">
-                      Verwendet
-                    </th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {data.rows.map((row) => (
-                    <ObjectRow
-                      key={row.name}
-                      row={row}
-                      total={data.devices.length}
-                      selected={row.name === selected}
-                      onPick={() => {
-                        replaceParams({ auswahl: row.name });
-                        window.setTimeout(() => {
-                          if (
-                            detailRef.current &&
-                            window.matchMedia?.("(max-width: 1023px)").matches
-                          ) {
-                            detailRef.current.scrollIntoView({ block: "start" });
-                          }
-                        }, 0);
-                      }}
-                    />
-                  ))}
-                </tbody>
-              </table>
-            </div>
+            <>
+              <ColumnResetButton state={columns} />
+              <div className="table-wrap card-wrap">
+                <table
+                  ref={columnsRef}
+                  className="table-cards fg-table"
+                  aria-label={KIND_LABELS[kind]}
+                >
+                  <thead>
+                    <tr>
+                      <th scope="col">Name</th>
+                      <th scope="col">Wert</th>
+                      <th scope="col">Geräte</th>
+                      <th scope="col">Fabric-Sync</th>
+                      <th scope="col" className="number">
+                        Verwendet
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {data.rows.map((row) => (
+                      <ObjectRow
+                        key={row.name}
+                        row={row}
+                        total={data.devices.length}
+                        selected={row.name === selected}
+                        onPick={() => {
+                          replaceParams({ auswahl: row.name });
+                          window.setTimeout(() => {
+                            if (
+                              detailRef.current &&
+                              window.matchMedia?.("(max-width: 1023px)").matches
+                            ) {
+                              detailRef.current.scrollIntoView({ block: "start" });
+                            }
+                          }, 0);
+                        }}
+                      />
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </>
           )}
         </div>
         {current && (
