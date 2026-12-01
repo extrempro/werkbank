@@ -24,6 +24,19 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.182.1",
+    date: "2026-12-01",
+    summary: "Lizenzverwaltung: Import wieder übersichtlich.",
+    sections: [
+      {
+        area: "Microsoft 365",
+        entries: [
+          "Beim Import der Excel-Liste stehen die Blätter, ihre Spalten und der Knopf „Prüfen“ wieder untereinander in voller Breite, statt gequetscht nebeneinander.",
+        ],
+      },
+    ],
+  },
+  {
     version: "0.182.0",
     date: "2026-12-01",
     summary: "Nachrichtencenter: Die KI schlägt Texte für die Bewertung vor.",

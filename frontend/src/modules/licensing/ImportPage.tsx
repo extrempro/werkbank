@@ -233,7 +233,7 @@ export function ImportPage() {
   const hinted = rows.filter((row) => row.flags.length > 0 || row.changes.length > 0).length;
 
   return (
-    <div className="page page-wide fg-page">
+    <div className="page page-wide fg-page lz-import-page">
       <LicensingHead
         title="Import"
         sub="Stellen aus der bisherigen Excel-Liste übernehmen. Die Datei wird nicht gespeichert; Personen werden über Vor- und Nachname in Entra gesucht."

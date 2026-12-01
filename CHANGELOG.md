@@ -4,6 +4,12 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.182.1] – 2026-12-01
+
+### Behoben
+
+- Lizenzverwaltung, Import: Im Schritt „Blätter und Spalten zuordnen“ standen Blätter, „Schon vorhandene Stellen“ und „Prüfen“ als Spalten nebeneinander; Tabellen waren abgeschnitten und der Knopf gestreckt. Jetzt stehen alle Schritte untereinander in voller Breite.
+
 ## [0.182.0] – 2026-12-01
 
 ### Hinzugefügt
