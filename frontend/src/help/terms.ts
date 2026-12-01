@@ -166,6 +166,11 @@ export const HELP = {
     text: "Diesen Wert hat die Werkbank aus der Meldung gelesen. Mit dem Speichern der Bewertung gilt er als geprüft.",
     topic: ["evergreen", "bewerten"],
   },
+  "evergreen.ki-bewertung": {
+    term: "Vorschlag der KI für die Bewertung",
+    text: "Die KI liest nur Titel, Dienste und den Text von Microsoft und schlägt Kurzfassung, Änderung für Mitarbeitende und Schulung vor, dazu einen Hinweis zur Mitbestimmung. Nichts davon landet von selbst in der Bewertung: Du übernimmst einzeln oder alle leeren Felder und speicherst dann. Die Mitbestimmung entscheidest immer du.",
+    topic: ["evergreen", "bewerten"],
+  },
   "evergreen.ki-vorschlag": {
     term: "KI-Vorschlag, ungeprüft",
     text: "Diesen Wert hat die KI aus dem Text von Microsoft gelesen. Prüf ihn; mit dem Speichern der Bewertung gilt er als geprüft.",

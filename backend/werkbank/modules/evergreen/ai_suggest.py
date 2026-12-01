@@ -1,9 +1,12 @@
-"""Vorschläge der KI für Rollout-Phasen und Steckbrief (spec.md 8.4, 6.9).
+"""Vorschläge der KI für Rollout-Phasen, Steckbrief und Bewertung (spec.md 8.4, 6.9).
 
-An den Anbieter gehen nur Titel, Dienste und drei Abschnitte der Meldung von Microsoft (öffentlicher
+An den Anbieter gehen nur Titel, Dienste und die Abschnitte der Meldung von Microsoft (öffentlicher
 Text), nie Notizen, Bewertungen oder Daten aus dem Tenant. Die Antwort muss ein festes JSON-Format
 haben; was nicht passt, verwirft die Werkbank. Vorschläge ersetzen nur Felder, die noch niemand
 geprüft hat, und sind als „KI-Vorschlag, ungeprüft“ markiert, bis jemand die Bewertung speichert.
+Der Vorschlag für die Bewertung (Kurzfassung, Mitarbeitende, Schulung, Hinweis zur Mitbestimmung)
+überschreibt nie ein Feld: Er steht in `ai_assessment`, übernommen wird er nur von Hand. Die
+Mitbestimmung setzt die KI nie, sie gibt nur einen Hinweis.
 """
 
 import json
@@ -31,6 +34,11 @@ GENERATE_AI_SUGGESTIONS = "evergreen.ki_vorschlaege"
 EVERGREEN_FLAG = "evergreen"
 SECTION_MAX = 3000
 SECTIONS_FOR_AI = (
+    # worum es geht (seit 0.182 für die Kurzfassung)
+    "introduction",
+    "what and why",
+    "what is changing",
+    "why are we making this change",
     *SCHEDULE_HEADS,
     "how this affects your organization",
     "how this will affect your organization",
@@ -48,7 +56,12 @@ davor oder danach:
  "affected": "..." | null,
  "default_state": "an" | "aus" | "entfaellt" | null,
  "controllable": true | false | null,
- "controllable_how": "..." | null}
+ "controllable_how": "..." | null,
+ "summary": "..." | null,
+ "staff_change": "..." | null,
+ "training": "..." | null,
+ "codetermination_hint": "ja" | "nein" | null,
+ "codetermination_reason": "..." | null}
 Regeln:
 - phases: Rollout-Phasen aus dem Zeitplan, höchstens 6, in zeitlicher Reihenfolge. Beginn und Ende
   als Monat (JJJJ-MM); „early/mid/late“ zählen zum Monat. Steht nur ein Monat da, sind Beginn und
@@ -62,6 +75,18 @@ Regeln:
   Schalter.
 - controllable: ob Admins die Funktion abschalten oder einschränken können; controllable_how kurz
   auf Deutsch womit (höchstens 120 Zeichen), sonst null.
+- summary: Kurzfassung in Klartext auf Deutsch, auch für Menschen ohne IT-Hintergrund, zwei bis
+  vier Sätze (höchstens 600 Zeichen).
+- staff_change: was sich für Mitarbeitende im Alltag ändert, kurz auf Deutsch (höchstens 400
+  Zeichen); „Nichts Sichtbares“, wenn nur Admins betroffen sind.
+- training: ob und wie Mitarbeitende informiert oder geschult werden sollten, kurz auf Deutsch
+  (höchstens 300 Zeichen), z. B. „Kurze Info im Intranet genügt“.
+- codetermination_hint: nur ein Hinweis für die IT, keine Entscheidung. „ja“, wenn die Änderung
+  Daten über Verhalten oder Leistung von Mitarbeitenden erfasst, auswertet oder anzeigt (z. B.
+  Nutzungs- und Aktivitätsberichte, Anwesenheit, Standort, Aufzeichnungen, Transkripte,
+  Auswertungen durch Copilot) oder Arbeitsabläufe spürbar ändert; „nein“ bei reinen Änderungen an
+  Oberfläche, Verwaltung oder Sicherheit ohne solche Daten. codetermination_reason: ein Satz auf
+  Deutsch, warum (höchstens 300 Zeichen).
 - Was der Text nicht hergibt, ist null. Nichts erfinden."""
 
 
@@ -77,6 +102,11 @@ class AiAnswer(BaseModel):
     default_state: Literal["an", "aus", "entfaellt"] | None = None
     controllable: bool | None = None
     controllable_how: str | None = Field(default=None, max_length=300)
+    summary: str | None = Field(default=None, max_length=1200)
+    staff_change: str | None = Field(default=None, max_length=800)
+    training: str | None = Field(default=None, max_length=600)
+    codetermination_hint: Literal["ja", "nein"] | None = None
+    codetermination_reason: str | None = Field(default=None, max_length=600)
 
 
 def evergreen_ai_enabled(db: Session) -> bool:
@@ -106,11 +136,14 @@ def build_prompt(entry: EvEntry) -> str | None:
         if isinstance(head, str) and isinstance(text, str) and head.casefold() in SECTIONS_FOR_AI:
             parts.append(f"[{head}]\n{text[:SECTION_MAX]}")
             found = True
+        elif head is None and isinstance(text, str) and text.strip():
+            # Einleitung ohne Überschrift: worum es geht (für die Kurzfassung)
+            parts.append(f"[Einleitung]\n{text[:SECTION_MAX]}")
     if not found:
         # Meldung ohne bekannte Überschriften: der ganze Text, gekürzt
         if not entry.body:
             return None
-        parts.append(f"[Text]\n{entry.body[: SECTION_MAX * 2]}")
+        parts = [*parts[:2], f"[Text]\n{entry.body[: SECTION_MAX * 2]}"]
     return "\n\n".join(parts)
 
 
@@ -170,6 +203,21 @@ def apply_answer(entry: EvEntry, answer: AiAnswer) -> list[str]:
     return changed
 
 
+ASSESSMENT_FIELDS = ("summary", "staff_change", "training")
+
+
+def assessment_of(answer: AiAnswer) -> dict[str, Any] | None:
+    """Vorschlag für die Bewertung aus der Antwort; None, wenn die KI nichts dazu sagt."""
+    values: dict[str, Any] = {
+        field: (getattr(answer, field) or "").strip() or None for field in ASSESSMENT_FIELDS
+    }
+    values["codetermination_hint"] = answer.codetermination_hint
+    values["codetermination_reason"] = (answer.codetermination_reason or "").strip() or None
+    if not any(values.values()):
+        return None
+    return values
+
+
 def used_last_hour(db: Session) -> int:
     since = now_utc() - timedelta(hours=1)
     return db.scalar(select(func.count()).where(EvEntry.ai_at >= since)) or 0
@@ -195,6 +243,10 @@ def suggest(
         return []
     changed = apply_answer(entry, answer)
     labels = [FIELD_LABELS[field] for field in changed]
+    assessment = assessment_of(answer)
+    if assessment is not None:
+        entry.ai_assessment = {**assessment, "at": now.isoformat(), "model": config.model}
+        labels.append("Bewertung")
     text = (
         f"KI-Vorschlag für: {', '.join(labels)}."
         if labels

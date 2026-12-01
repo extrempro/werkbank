@@ -384,6 +384,60 @@ describe("EntriesPage", () => {
     expect(screen.getAllByText("KI-Vorschlag, ungeprüft").length).toBeGreaterThan(1);
   });
 
+  it("zeigt den Vorschlag der KI für die Bewertung und übernimmt nur von Hand", async () => {
+    const suggestion = {
+      summary: "Teams fasst Besprechungen zusammen.",
+      staff_change: "Nach Besprechungen erscheint eine Zusammenfassung.",
+      training: "Kurze Info im Intranet genügt.",
+      codetermination_hint: "ja" as const,
+      codetermination_reason: "Wertet Inhalte von Besprechungen aus.",
+      at: "2026-12-01T10:00:00Z",
+    };
+    const calls = stubFetch({
+      ...routes,
+      "GET /api/evergreen/entries/5": {
+        ...entry,
+        summary: "Eigene Kurzfassung",
+        staff_change: null,
+        training: null,
+        codetermination: null,
+        codetermination_reason: null,
+        ai_assessment: suggestion,
+      },
+      "DELETE /api/evergreen/entries/5/ai-assessment": { ...entry, ai_assessment: null },
+    });
+    render(<EntriesPage software="m365" entryId={5} roles={["Evergreen.Editor"]} />);
+    expect(await screen.findByRole("heading", { name: "Vorschlag der KI" })).toBeVisible();
+    // Nichts ist von selbst übernommen
+    expect(screen.getByLabelText("Kurzfassung")).toHaveValue("Eigene Kurzfassung");
+    expect(screen.getByLabelText("Was ändert sich für Mitarbeitende?")).toHaveValue("");
+    expect(screen.getByRole("radio", { name: "Noch prüfen" })).not.toBeChecked();
+    expect(screen.getByText("Eher mitbestimmungsrelevant")).toBeVisible();
+
+    // Alle leeren Felder: Kurzfassung bleibt, der Rest kommt aus dem Vorschlag
+    fireEvent.click(screen.getByRole("button", { name: "Alle leeren Felder übernehmen" }));
+    expect(screen.getByLabelText("Kurzfassung")).toHaveValue("Eigene Kurzfassung");
+    expect(screen.getByLabelText("Was ändert sich für Mitarbeitende?")).toHaveValue(
+      suggestion.staff_change,
+    );
+    expect(screen.getByLabelText("Begründung")).toHaveValue(suggestion.codetermination_reason);
+    // Ersetzen für ein gefülltes Feld
+    fireEvent.click(screen.getByRole("button", { name: "Ersetzen: Kurzfassung" }));
+    expect(screen.getByLabelText("Kurzfassung")).toHaveValue(suggestion.summary);
+    for (const radio of screen.getAllByRole("radio")) {
+      expect(radio).not.toBeChecked();
+    }
+
+    fireEvent.click(screen.getByRole("button", { name: "Verwerfen" }));
+    await confirmDialog("Verwerfen");
+    await waitFor(() =>
+      expect(screen.queryByRole("heading", { name: "Vorschlag der KI" })).toBeNull(),
+    );
+    expect(calls.some((call) => call.method === "DELETE")).toBe(true);
+    // Die übernommenen Texte bleiben in der Maske
+    expect(screen.getByLabelText("Kurzfassung")).toHaveValue(suggestion.summary);
+  });
+
   it("fügt als Bearbeiter eine Notiz an und schließt ab", async () => {
     const calls = stubFetch(routes);
     render(<EntriesPage software="m365" entryId={5} roles={["Evergreen.Editor"]} />);

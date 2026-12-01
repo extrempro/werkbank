@@ -50,6 +50,16 @@ GOOD = json.dumps(
         "controllable_how": "Besprechungsrichtlinie",
     }
 )
+WITH_ASSESSMENT = json.dumps(
+    {
+        **json.loads(GOOD),
+        "summary": "Teams fasst Besprechungen automatisch zusammen.",
+        "staff_change": "Nach Besprechungen erscheint eine Zusammenfassung.",
+        "training": "Kurze Info im Intranet genügt.",
+        "codetermination_hint": "ja",
+        "codetermination_reason": "Wertet Inhalte von Besprechungen aus.",
+    }
+)
 
 
 def message(db: Session, ref: str = "MC700001", **extra: Any) -> EvEntry:
@@ -99,7 +109,8 @@ def test_prompt_contains_only_microsoft_text(db: Session) -> None:
     prompt = build_prompt(entry)
     assert prompt is not None
     assert "previously February" in prompt and "meeting policy" in prompt
-    assert "What and why" not in prompt
+    # Seit 0.182 auch „What and why“ (für die Kurzfassung), weiter nur Text von Microsoft
+    assert "Teams summarizes meetings" in prompt
     assert "Geheime" not in prompt and "Interna" not in prompt
     assert "JSON" in SYSTEM_PROMPT
 
@@ -207,3 +218,54 @@ def test_admin_switch_for_evergreen(db: Session, tmp_path: Path) -> None:
         headers=HEADERS,
     )
     assert missing.status_code == 422
+
+
+def test_assessment_suggestion_never_overwrites_fields(db: Session, tmp_path: Path) -> None:
+    entry = message(db)
+    entry.summary = "Unsere eigene Kurzfassung"
+    db.commit()
+    entry_id = entry.id
+    app = make_app(settings_with_key(tmp_path))
+    app.dependency_overrides[get_ai_completer] = lambda: lambda *args: WITH_ASSESSMENT
+    set_setting(db, AI_KEY, {**AI, "evergreen": True}, None)
+    db.commit()
+    client = client_for(app)
+    login_as(client, ["Evergreen.Editor"], oid="ev-ki-bewertung")
+    data = client.post(f"{BASE}/entries/{entry_id}/ai-suggestion", headers=HEADERS).json()
+    # Felder bleiben, der Vorschlag steht daneben
+    assert data["summary"] == "Unsere eigene Kurzfassung"
+    assert data["staff_change"] is None and data["training"] is None
+    # Die KI setzt die Mitbestimmung nie, sie gibt nur einen Hinweis
+    assert data["codetermination"] is None
+    suggestion = data["ai_assessment"]
+    assert suggestion["summary"] == "Teams fasst Besprechungen automatisch zusammen."
+    assert suggestion["codetermination_hint"] == "ja"
+    assert suggestion["codetermination_reason"].startswith("Wertet")
+    assert "Bewertung" in data["notes"][-1]["text"]
+
+    # Leser sehen den Vorschlag nicht
+    reader = client_for(app)
+    login_as(reader, ["Evergreen.Reader"], oid="ev-ki-bewertung-leser")
+    assert reader.get(f"{BASE}/entries/{entry_id}").json()["ai_assessment"] is None
+    url = f"{BASE}/entries/{entry_id}/ai-assessment"
+    assert reader.delete(url, headers=HEADERS).status_code == 403
+
+    # Speichern lässt den Vorschlag stehen, Verwerfen entfernt ihn
+    saved = client.put(
+        f"{BASE}/entries/{entry_id}/assessment",
+        json={"summary": suggestion["summary"], "phases": data["phases"]},
+        headers=HEADERS,
+    ).json()
+    assert saved["summary"] == suggestion["summary"] and saved["ai_assessment"] is not None
+    gone = client.delete(url, headers=HEADERS).json()
+    assert gone["ai_assessment"] is None and gone["summary"] == suggestion["summary"]
+    actions = db.scalars(
+        select(AuditLog.action).where(AuditLog.action == "eintrag.ki_bewertung_verworfen")
+    ).all()
+    assert len(actions) == 1
+
+
+def test_parse_answer_assessment_hint_only_ja_or_nein() -> None:
+    assert parse_answer('{"codetermination_hint": "vielleicht"}') is None
+    answer = parse_answer(WITH_ASSESSMENT)
+    assert answer is not None and answer.codetermination_hint == "ja"

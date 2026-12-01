@@ -193,6 +193,60 @@ test("Leser sehen Einträge ohne Bearbeitung und haben keine Aufgaben", async ({
   expect(tasks.filter((task) => task.module === "Evergreen")).toEqual([]);
 });
 
+test("Vorschlag der KI für die Bewertung: nur von Hand übernehmen", async ({
+  page,
+}) => {
+  await loginAs(page, ["Evergreen.Editor"], "Ina Beispiel");
+  const created = await page.request.post("/api/evergreen/entries", {
+    data: { title: `KI-Bewertung ${Date.now()}` },
+    headers: { Origin: ORIGIN },
+  });
+  expect(created.status()).toBe(201);
+  const id = (await created.json()).id as number;
+  // Ohne KI-Anbieter in der Testumgebung: der Vorschlag kommt aus einer abgefangenen Antwort
+  const suggestion = {
+    summary: "Teams fasst Besprechungen zusammen.",
+    staff_change: "Nach Besprechungen erscheint eine Zusammenfassung.",
+    training: "Kurze Info im Intranet genügt.",
+    codetermination_hint: "ja",
+    codetermination_reason: "Wertet Inhalte von Besprechungen aus.",
+    at: "2026-12-01T10:00:00Z",
+  };
+  await page.route(`**/api/evergreen/entries/${id}`, async (route) => {
+    const response = await route.fetch();
+    const body = await response.json();
+    await route.fulfill({
+      response,
+      json: { ...body, ai_assessment: suggestion },
+    });
+  });
+  await page.goto(`/m365/neuerungen/${id}`);
+  await expect(
+    page.getByRole("heading", { name: "Vorschlag der KI" }),
+  ).toBeVisible();
+  await expect(page.getByLabel("Kurzfassung", { exact: true })).toHaveValue("");
+  await expect(page.getByText("Eher mitbestimmungsrelevant")).toBeVisible();
+  await expectNoA11yViolations(page);
+
+  await page
+    .getByRole("button", { name: "Alle leeren Felder übernehmen" })
+    .click();
+  await expect(page.getByLabel("Kurzfassung", { exact: true })).toHaveValue(
+    suggestion.summary,
+  );
+  await expect(page.getByLabel("Begründung", { exact: true })).toHaveValue(
+    suggestion.codetermination_reason,
+  );
+  await page.getByRole("button", { name: "Bewertung speichern" }).click();
+  await expect(page.getByText("Gespeichert.")).toBeVisible();
+  const saved = await (
+    await page.request.get(`/api/evergreen/entries/${id}`)
+  ).json();
+  expect(saved.summary).toBe(suggestion.summary);
+  // Die KI setzt die Mitbestimmung nie
+  expect(saved.codetermination).toBeNull();
+});
+
 test("Ohne Evergreen-Rolle bleibt der Bereich verschlossen", async ({
   page,
 }) => {

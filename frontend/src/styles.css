@@ -9387,6 +9387,69 @@ td > .budget-row-actions {
   margin: 10px 0 4px;
 }
 
+/* Vorschlag der KI für die Bewertung (spec.md 8.4) */
+.ev-ai-box {
+  margin: 0 0 16px;
+  padding: 12px 14px;
+  border: 1px solid var(--farbe-ki-text);
+  border-radius: 8px;
+  background: var(--farbe-ki-flaeche);
+}
+
+.ev-ai-box-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+}
+
+.ev-ai-box-head h3 {
+  margin: 0;
+  font-size: 0.9375rem;
+  color: var(--farbe-ki-text);
+}
+
+.ev-ai-box .small {
+  margin: 6px 0 10px;
+}
+
+.ev-ai-box-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.ev-ai-field {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px 12px;
+  margin-top: 6px;
+  padding: 8px 10px;
+  border: 1px dashed var(--farbe-ki-text);
+  border-radius: 6px;
+}
+
+.ev-ai-field-text {
+  flex: 1 1 260px;
+  min-width: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.ev-ai-field-label {
+  display: block;
+  color: var(--farbe-ki-text);
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+
+.ev-ai-hint-note {
+  display: block;
+  margin-top: 4px;
+}
+
 .ev-changed {
   padding: 2px 8px;
   border: 1px solid var(--farbe-warn-rand);
