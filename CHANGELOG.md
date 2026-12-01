@@ -4,6 +4,12 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.173.1] – 2026-12-01
+
+### Behoben
+
+- FortiGate, FortiAnalyzer: Fehler der JSON-RPC-API (Feld `error`, z. B. fehlendes Recht oder falsche ADOM) erscheinen jetzt mit Code, Text und Hinweis statt als „Unerwartete Antwort des FortiAnalyzers“. Bei einer wirklich unbekannten Antwort nennt die Meldung die Feldnamen (ohne Inhalte).
+
 ## [0.173.0] – 2026-11-30
 
 ### Geändert

@@ -302,3 +302,31 @@ def test_admin_analyzer_read_pin_and_remove(db: Session, tmp_path: Path) -> None
     removed = client.delete(base, headers=HEADERS).json()
     assert removed["analyzer_cert_fingerprint"] is None
     assert client.post(base).status_code == 403
+
+
+def test_analyzer_errors_are_explained() -> None:
+    from datetime import UTC, datetime
+
+    from werkbank.modules.monitoring.fortigate.faz import (
+        AnalyzerConfig,
+        AnalyzerError,
+        config_events,
+    )
+
+    config = AnalyzerConfig(url="https://faz.example.com", adom="root", key="k")
+    now = datetime(2026, 12, 1, tzinfo=UTC)
+
+    def run(answer: dict[str, object]) -> str:
+        with pytest.raises(AnalyzerError) as caught:
+            config_events(config, "fw-a", now, now, transport=lambda c, p: answer)
+        return str(caught.value)
+
+    # JSON-RPC 2.0 meldet Fehler unter „error“
+    text = run({"jsonrpc": "2.0", "id": 1, "error": {"code": -11, "message": "No permission"}})
+    assert "(-11: No permission)" in text and "Recht" in text
+    text = run({"id": 1, "result": [{"status": {"code": -6, "message": "Invalid url"}}]})
+    assert "(-6: Invalid url)" in text and "ADOM" in text
+    # Sonst nur die Feldnamen, keine Inhalte
+    assert run({"id": 1, "geheim": "x"}) == (
+        "Unerwartete Antwort des FortiAnalyzers (Felder: geheim, id)."
+    )
