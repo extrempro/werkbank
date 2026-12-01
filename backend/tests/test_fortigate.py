@@ -1042,6 +1042,11 @@ def test_diff_configs() -> None:
 def _faz_transport(calls: list[dict[str, Any]]) -> Any:
     def send(config: Any, payload: dict[str, Any]) -> dict[str, Any]:
         calls.append(payload)
+        url = payload["params"][0]["url"]
+        if url == "/sys/status":
+            return {"result": {"data": {"Version": "v7.6.4"}, "status": {"code": 0}}}
+        if url.startswith("/dvmdb/"):
+            return {"result": {"data": [{"name": "fw-edge"}, {"name": "fw-b"}]}}
         if payload["method"] == "add":
             return {"result": {"tid": 42}}
         return {
@@ -1204,11 +1209,35 @@ def test_admin_analyzer_test(db: Session, tmp_path: Path) -> None:
     assert client.post(f"{ADMIN}/analyzer/test", headers=HEADERS).status_code == 409  # kein Gerät
     add_devices(db, settings, ("fw-edge",))
     result = client.post(f"{ADMIN}/analyzer/test", headers=HEADERS).json()
-    assert result == {"device": "fw-edge", "events": 1}
+    assert result["ok"] and result["device"] == "fw-edge" and result["events"] == 1
+    assert [(step["label"], step["ok"]) for step in result["steps"]] == [
+        ("Anmelden und lesen", True),
+        ("Geräte der ADOM", True),
+        ("Log-Suche", True),
+    ]
+    assert "v7.6.4" in result["steps"][0]["text"]
 
     def failing(config: Any, payload: dict[str, Any]) -> dict[str, Any]:
         raise AnalyzerError("Der FortiAnalyzer ist nicht erreichbar.")
 
     client.app.dependency_overrides[get_analyzer_transport] = lambda: failing  # type: ignore[attr-defined]
-    answer = client.post(f"{ADMIN}/analyzer/test", headers=HEADERS)
-    assert answer.status_code == 502 and "nicht erreichbar" in answer.json()["detail"]
+    answer = client.post(f"{ADMIN}/analyzer/test", headers=HEADERS).json()
+    assert not answer["ok"] and len(answer["steps"]) == 1
+    assert "nicht erreichbar" in answer["steps"][0]["text"]
+
+    # Lesen geht, Log-Suche verweigert: die Schritte zeigen es, mit Hinweis auf Read-Write
+    def denied(config: Any, payload: dict[str, Any]) -> dict[str, Any]:
+        if payload["method"] == "add":
+            return {
+                "jsonrpc": "2.0",
+                "error": {
+                    "code": -32603,
+                    "message": "Internal error: Access denied. user=werkbank",
+                },
+            }
+        return _faz_transport([])(config, payload)
+
+    client.app.dependency_overrides[get_analyzer_transport] = lambda: denied  # type: ignore[attr-defined]
+    answer = client.post(f"{ADMIN}/analyzer/test", headers=HEADERS).json()
+    assert [step["ok"] for step in answer["steps"]] == [True, True, False]
+    assert "Read-Write" in answer["steps"][2]["text"]
