@@ -9420,6 +9420,9 @@ td > .budget-row-actions {
 }
 
 .ev-ai-field {
+  box-sizing: border-box;
+  align-self: stretch;
+  width: 100%;
   display: flex;
   flex-wrap: wrap;
   align-items: flex-start;
