@@ -88,7 +88,7 @@ def make_workbook(sheets: list[tuple[str, list[list[Any]]]]) -> bytes:
     return buffer.getvalue()
 
 
-SHEET_A = [
+SHEET_A: list[list[Any]] = [
     ["Lizenzliste"],
     [
         "Kostenstelle",
@@ -111,7 +111,7 @@ SHEET_A = [
     ["KST 200", "Frei", "Fachgruppe B", None, "x", None, "E3 full", None],
     ["Summe", None, None, 3, 4, None, None, 9],
 ]
-SHEET_B = [["Position", "Name", "E3"], ["Werkstatt", "Max Muster", "x"]]
+SHEET_B: list[list[Any]] = [["Position", "Name", "E3"], ["Werkstatt", "Max Muster", "x"]]
 
 
 @pytest.fixture
