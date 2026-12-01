@@ -4,6 +4,10 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+### Geändert
+
+- Dependabot schlägt keine Hauptversionen von Postgres mehr vor; ein solches Upgrade braucht eine Migration der Daten und kommt als eigener, geplanter PR.
+
 ## [0.173.1] – 2026-12-01
 
 ### Behoben
