@@ -4,6 +4,18 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.181.0] – 2026-12-01
+
+### Hinzugefügt
+
+- Berechtigungen: neue Stufe „Lesen“ im Bereich „M365-Lizenzen“ mit der Rolle `Lizenzen.Leser` (Entra-Gruppe z. B. `GG-Werkbank-Lizenzen-Lesen`). Sie sieht alles in der Lizenzverwaltung (Übersicht, Stellen, Kontingente, Pakete, Abgleich) und die gekauften Lizenzen, ohne Knöpfe zum Ändern und mit dem Hinweis „Nur Lesezugriff“; kein Import, keine Suche in Entra. Die API erlaubt ihr nur die lesenden Endpunkte.
+
+### Geändert
+
+- Microsoft 365: „Lizenzen“ steht nicht mehr unter Tenant, sondern als „Gekaufte Lizenzen“ in der Lizenzverwaltung (Adresse bleibt `/m365/lizenzen`). `Tenant.Reader` sieht die gekauften Lizenzen nicht mehr (`/api/tenant/licenses` nur für `Lizenzen.Leser` und `Lizenzen.Verwaltung`); seine Startseite im Bereich ist jetzt „Benutzer“.
+- Benachrichtigung „Lizenzen voll, überbucht oder Stichtag naht“ gehört jetzt zu „M365-Lizenzen“ und geht an `Lizenzen.Leser` und `Lizenzen.Verwaltung`, nicht mehr an `Tenant.Reader`.
+- IT-Bestand: Der Verweis „In der Lizenzverwaltung öffnen“ im Block „Lizenz“ steht auch für Lizenz-Leser.
+
 ## [0.180.0] – 2026-12-01
 
 ### Geändert
