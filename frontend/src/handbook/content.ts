@@ -1113,7 +1113,7 @@ export const AREAS: readonly Area[] = [
               },
               {
                 kind: "text",
-                text: "Ist in der Verwaltung „Vorschläge für Evergreen“ eingeschaltet, liest die KI bei jeder neuen Meldung und bei jedem geänderten Zeitplan Rollout, Betroffen, Standard und Steuerbar aus dem Text von Microsoft. Mit „KI-Vorschlag holen“ oben im Eintrag fragst du sie sofort. Die Kurzfassung und die Mitbestimmung bleiben eure eigene Einschätzung.",
+                text: "Ist in der Verwaltung „Vorschläge für Evergreen“ eingeschaltet, liest die KI bei jeder neuen Meldung und bei jedem geänderten Zeitplan Rollout, Betroffen, Standard und Steuerbar aus dem Text von Microsoft. Mit „KI-Vorschlag holen“ oben im Eintrag oder „Vorschlag neu anfordern“ unter der Bewertung fragst du sie sofort. Die KI schlägt auch Kurzfassung, Änderung für Mitarbeitende und Schulung vor; der Vorschlag steht im violetten Kasten „Vorschlag der KI“ und gestrichelt unter jedem Feld. Nichts davon landet von selbst in der Bewertung: Übernimm einzelne Texte mit „Übernehmen“ oder „Ersetzen“ oder alle leeren Felder auf einmal, prüf sie und speichere. Zur Mitbestimmung gibt die KI nur einen Hinweis mit Begründung; ob eine Neuerung mitbestimmungsrelevant ist, entscheidest du. „Verwerfen“ entfernt den Vorschlag, deine Texte bleiben.",
               },
             ],
           },

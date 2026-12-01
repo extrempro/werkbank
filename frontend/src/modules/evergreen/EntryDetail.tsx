@@ -22,9 +22,11 @@ import {
   formatDate,
   kindPill,
   reopenEntry,
+  discardAiAssessment,
   requestAiSuggestion,
   saveAssessment,
   searchSettings,
+  type AiAssessment,
   type Codetermination,
   type DefaultState,
   type Entry,
@@ -236,7 +238,7 @@ function Profile({
             <span className="small">
               {entry.ai_pending
                 ? "Die KI schaut sich die Meldung auch beim nächsten stündlichen Lauf an."
-                : "Liest Rollout und Steckbrief aus dem Text von Microsoft. Geprüfte Werte bleiben."}
+                : "Liest Rollout, Steckbrief und einen Vorschlag für die Bewertung aus dem Text von Microsoft. Geprüfte Werte bleiben."}
             </span>
           </div>
         )}
@@ -279,7 +281,54 @@ function settingItem(entry: Entry): LookupItem | null {
 }
 
 /** Reiter „Unsere Bewertung“ für Bearbeiter: Formular in Abschnitten. */
-function AssessmentForm({ entry, onSaved }: { entry: Entry; onSaved: (entry: Entry) => void }) {
+/** Vorschlag der KI zu einem Textfeld: gestrichelt, mit „Übernehmen“ oder „Ersetzen“. */
+function AiFieldSuggestion({
+  label,
+  text,
+  current,
+  onTake,
+}: {
+  label: string;
+  text: string | null;
+  current: string;
+  onTake: (text: string) => void;
+}) {
+  if (!text) {
+    return null;
+  }
+  const taken = current.trim() === text.trim();
+  return (
+    <div className="ev-ai-field" role="group" aria-label={`Vorschlag der KI: ${label}`}>
+      <p className="ev-ai-field-text">
+        <span className="ev-ai-field-label">Vorschlag der KI</span>
+        {text}
+      </p>
+      {taken ? (
+        <span className="pill pill-ok">Übernommen</span>
+      ) : (
+        <button
+          type="button"
+          className="button button-secondary"
+          aria-label={`${current.trim() ? "Ersetzen" : "Übernehmen"}: ${label}`}
+          onClick={() => onTake(text)}
+        >
+          {current.trim() ? "Ersetzen" : "Übernehmen"}
+        </button>
+      )}
+    </div>
+  );
+}
+
+function AssessmentForm({
+  entry,
+  onSaved,
+  onAiChanged,
+}: {
+  entry: Entry;
+  onSaved: (entry: Entry) => void;
+  /** Neuer Vorschlag der KI: Maske neu aufsetzen (Steckbrief kann sich ändern) */
+  onAiChanged: (entry: Entry) => void;
+}) {
   const [summary, setSummary] = useState(entry.summary ?? "");
   const [staffChange, setStaffChange] = useState(entry.staff_change ?? "");
   const [training, setTraining] = useState(entry.training ?? "");
@@ -298,7 +347,49 @@ function AssessmentForm({ entry, onSaved }: { entry: Entry; onSaved: (entry: Ent
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [ai, setAi] = useState<AiAssessment | null>(entry.ai_assessment ?? null);
+  const [aiBusy, setAiBusy] = useState(false);
+  const [aiError, setAiError] = useState<string | null>(null);
+  const canAskAi = entry.source === "nachrichtencenter" && entry.ai_available;
   const id = useId();
+  const takeEmpty = () => {
+    if (!ai) {
+      return;
+    }
+    if (!summary.trim() && ai.summary) setSummary(ai.summary);
+    if (!staffChange.trim() && ai.staff_change) setStaffChange(ai.staff_change);
+    if (!training.trim() && ai.training) setTraining(ai.training);
+    if (!reason.trim() && ai.codetermination_reason) setReason(ai.codetermination_reason);
+  };
+  const discardAi = () => {
+    setAiBusy(true);
+    setAiError(null);
+    discardAiAssessment(entry.id).then(
+      (updated) => {
+        setAiBusy(false);
+        setAi(null);
+        onSaved(updated);
+      },
+      (problem: unknown) => {
+        setAiBusy(false);
+        setAiError(errorText(problem, "Der Vorschlag konnte nicht verworfen werden."));
+      },
+    );
+  };
+  const askAi = () => {
+    setAiBusy(true);
+    setAiError(null);
+    requestAiSuggestion(entry.id).then(
+      (updated) => {
+        setAiBusy(false);
+        onAiChanged(updated);
+      },
+      (problem: unknown) => {
+        setAiBusy(false);
+        setAiError(errorText(problem, "Die KI hat keinen Vorschlag geliefert."));
+      },
+    );
+  };
   const changePhase = (index: number, patch: Partial<Phase>) =>
     setPhases(phases.map((phase, at) => (at === index ? { ...phase, ...patch } : phase)));
 
@@ -348,6 +439,7 @@ function AssessmentForm({ entry, onSaved }: { entry: Entry; onSaved: (entry: Ent
     value: string,
     onChange: (value: string) => void,
     hint?: string,
+    suggestion?: string | null,
   ) => (
     <div className="form-wide form-field ev-field">
       <label htmlFor={`${id}-${key}`} className="form-label">
@@ -366,6 +458,9 @@ function AssessmentForm({ entry, onSaved }: { entry: Entry; onSaved: (entry: Ent
         value={value}
         onChange={(event) => onChange(event.target.value)}
       />
+      {ai && suggestion !== undefined && (
+        <AiFieldSuggestion label={label} text={suggestion} current={value} onTake={onChange} />
+      )}
     </div>
   );
 
@@ -376,6 +471,42 @@ function AssessmentForm({ entry, onSaved }: { entry: Entry; onSaved: (entry: Ent
           {error}
         </p>
       )}
+      {ai && (
+        <section className="ev-ai-box" aria-labelledby={`${id}-ai-title`}>
+          <div className="ev-ai-box-head">
+            <h3 id={`${id}-ai-title`}>Vorschlag der KI</h3>
+            <span className="pill pill-ki">aus dem Text der Meldung, ungeprüft</span>
+            <InfoTip term="evergreen.ki-bewertung" />
+          </div>
+          <p className="small">
+            Die KI schlägt Texte für die Bewertung vor. Übernimm, was passt, und prüf es vor dem
+            Speichern. An die KI gehen nur Titel, Dienste und der Text von Microsoft, nie eure
+            Bewertung oder Notizen.
+          </p>
+          <div className="ev-ai-box-actions">
+            <button type="button" className="button button-secondary" onClick={takeEmpty}>
+              Alle leeren Felder übernehmen
+            </button>
+            <ConfirmButton
+              className="button button-secondary"
+              disabled={aiBusy}
+              confirm={{
+                title: "Vorschlag der KI verwerfen?",
+                text: "Der Vorschlag verschwindet. Was schon in den Feldern steht, bleibt.",
+                action: "Verwerfen",
+              }}
+              onConfirm={discardAi}
+            >
+              Verwerfen
+            </ConfirmButton>
+          </div>
+        </section>
+      )}
+      {aiError && (
+        <p role="alert" className="hint-box hint-bad">
+          {aiError}
+        </p>
+      )}
       <FormStep number={1} title="Bewertung">
         {textField(
           "summary",
@@ -383,9 +514,24 @@ function AssessmentForm({ entry, onSaved }: { entry: Entry; onSaved: (entry: Ent
           summary,
           setSummary,
           "In Klartext, auch für Menschen ohne IT-Hintergrund.",
+          ai?.summary ?? null,
         )}
-        {textField("staff", "Was ändert sich für Mitarbeitende?", staffChange, setStaffChange)}
-        {textField("training", "Schulung / Kommunikation", training, setTraining)}
+        {textField(
+          "staff",
+          "Was ändert sich für Mitarbeitende?",
+          staffChange,
+          setStaffChange,
+          undefined,
+          ai?.staff_change ?? null,
+        )}
+        {textField(
+          "training",
+          "Schulung / Kommunikation",
+          training,
+          setTraining,
+          undefined,
+          ai?.training ?? null,
+        )}
       </FormStep>
       <FormStep number={2} title="Mitbestimmungsrelevant?">
         <div className="form-wide form-field">
@@ -415,6 +561,34 @@ function AssessmentForm({ entry, onSaved }: { entry: Entry; onSaved: (entry: Ent
             ))}
           </div>
         </div>
+        {ai?.codetermination_hint && (
+          <div className="form-wide ev-ai-field ev-ai-hint" role="note">
+            <p className="ev-ai-field-text">
+              <span className="ev-ai-field-label">Hinweis der KI</span>
+              <strong>
+                {ai.codetermination_hint === "ja"
+                  ? "Eher mitbestimmungsrelevant"
+                  : "Eher nicht mitbestimmungsrelevant"}
+              </strong>
+              {ai.codetermination_reason && <> – {ai.codetermination_reason}</>}
+              <span className="small ev-ai-hint-note">
+                Nur ein Hinweis. Ob die Neuerung mitbestimmungsrelevant ist, entscheidest du.
+              </span>
+            </p>
+            {ai.codetermination_reason &&
+              (reason.trim() === ai.codetermination_reason.trim() ? (
+                <span className="pill pill-ok">Übernommen</span>
+              ) : (
+                <button
+                  type="button"
+                  className="button button-secondary"
+                  onClick={() => setReason(ai.codetermination_reason ?? "")}
+                >
+                  Begründung übernehmen
+                </button>
+              ))}
+          </div>
+        )}
         {textField("reason", "Begründung", reason, setReason)}
       </FormStep>
       <FormStep number={3} title="Verknüpfte Einstellung" hint="optional">
@@ -553,6 +727,20 @@ function AssessmentForm({ entry, onSaved }: { entry: Entry; onSaved: (entry: Ent
         <button type="submit" className="button button-primary" disabled={busy}>
           Bewertung speichern
         </button>
+        {canAskAi && (
+          <button
+            type="button"
+            className="button button-secondary"
+            disabled={aiBusy}
+            onClick={askAi}
+          >
+            {aiBusy
+              ? "KI liest die Meldung …"
+              : ai
+                ? "Vorschlag neu anfordern"
+                : "Vorschlag der KI anfordern"}
+          </button>
+        )}
       </div>
       <Feedback
         message={saved ? { kind: "status", text: "Gespeichert." } : null}
@@ -860,7 +1048,15 @@ export function EntryDetail({
           "bewertung",
           <>
             {entry.can_edit ? (
-              <AssessmentForm key={`${entry.id}-${formRound}`} entry={entry} onSaved={update} />
+              <AssessmentForm
+                key={`${entry.id}-${formRound}`}
+                entry={entry}
+                onSaved={update}
+                onAiChanged={(updated) => {
+                  update(updated);
+                  setFormRound((round) => round + 1);
+                }}
+              />
             ) : (
               <AssessmentView entry={entry} />
             )}

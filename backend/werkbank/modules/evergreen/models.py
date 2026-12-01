@@ -142,6 +142,9 @@ class EvEntry(Base):
     ai_pending: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("false"))
     # Zeitpunkt der letzten Anfrage an die KI (für die Höchstzahl je Stunde)
     ai_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # Seit 0.182: Vorschlag der KI für die Bewertung (Kurzfassung, Mitarbeitende, Schulung,
+    # Hinweis zur Mitbestimmung). Steht neben den Feldern und überschreibt nichts; null = keiner.
+    ai_assessment: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
 
     @property
     def number(self) -> str:

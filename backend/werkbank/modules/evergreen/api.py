@@ -165,6 +165,19 @@ class EntryOut(EntrySummaryOut):
     setting: LinkedSettingOut | None
     notes: list[NoteOut]
     can_edit: bool
+    ai_assessment: AiAssessmentOut | None = None
+
+
+class AiAssessmentOut(BaseModel):
+    """Vorschlag der KI für die Bewertung, nur für Bearbeitende. Übernommen wird von Hand."""
+
+    summary: str | None = None
+    staff_change: str | None = None
+    training: str | None = None
+    # nur ein Hinweis („ja“/„nein“), die KI setzt die Mitbestimmung nie
+    codetermination_hint: str | None = None
+    codetermination_reason: str | None = None
+    at: datetime | None = None
 
 
 class AssessmentIn(BaseModel):
@@ -349,7 +362,20 @@ def _entry_out(db: Session, entry: EvEntry, user: CurrentUser) -> EntryOut:
             for note in notes
         ],
         can_edit=user.has_any_role(*EDITOR_ROLES),
+        ai_assessment=_ai_assessment(entry) if user.has_any_role(*EDITOR_ROLES) else None,
     )
+
+
+def _ai_assessment(entry: EvEntry) -> AiAssessmentOut | None:
+    data = entry.ai_assessment
+    if not isinstance(data, dict):
+        return None
+    try:
+        return AiAssessmentOut.model_validate(
+            {key: data.get(key) for key in AiAssessmentOut.model_fields}
+        )
+    except ValueError:
+        return None
 
 
 def _entry(db: Session, entry_id: int) -> EvEntry:
@@ -691,7 +717,7 @@ def ai_suggestion(
     settings: SettingsDep,
     completer: AiCompleterDep,
 ) -> EntryOut:
-    """Fragt die KI sofort nach Rollout-Phasen und Steckbrief (spec.md 8.4)."""
+    """Fragt die KI sofort nach Rollout-Phasen, Steckbrief und Bewertung (spec.md 8.4)."""
     entry = _entry(db, entry_id)
     if entry.source != EntrySource.MESSAGE_CENTER:
         raise HTTPException(
@@ -725,6 +751,17 @@ def ai_suggestion(
         db.rollback()
         raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=str(error)) from error
     db.commit()
+    return _entry_out(db, entry, user)
+
+
+@router.delete("/entries/{entry_id}/ai-assessment")
+def discard_ai_assessment(request: Request, entry_id: EntryId, user: Editor, db: DbDep) -> EntryOut:
+    """Verwirft den Vorschlag der KI für die Bewertung. Die Felder bleiben, wie sie sind."""
+    entry = _entry(db, entry_id)
+    if entry.ai_assessment is not None:
+        entry.ai_assessment = None
+        _audit(db, request, user, "eintrag.ki_bewertung_verworfen", entry)
+        db.commit()
     return _entry_out(db, entry, user)
 
 

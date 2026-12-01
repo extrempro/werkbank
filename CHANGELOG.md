@@ -4,6 +4,16 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.182.0] – 2026-12-01
+
+### Hinzugefügt
+
+- M365-Nachrichtencenter: Vorschlag der KI für die Bewertung. Dieselbe Anfrage an die KI liefert jetzt auch Kurzfassung, „Was ändert sich für Mitarbeitende?“, „Schulung / Kommunikation“ und einen Hinweis zur Mitbestimmung (eher ja/nein mit Begründung). Der Vorschlag steht getrennt in `ev_entries.ai_assessment` (Migration `0113`), nur Bearbeitende sehen ihn, und er überschreibt nie ein Feld. Im Reiter „Unsere Bewertung“: Kasten „Vorschlag der KI“ mit „Alle leeren Felder übernehmen“ und „Verwerfen“ (`DELETE /api/evergreen/entries/{id}/ai-assessment`, Audit `eintrag.ki_bewertung_verworfen`), je Feld „Übernehmen“ oder „Ersetzen“, zur Mitbestimmung nur ein Hinweis mit „Begründung übernehmen“; unten „Vorschlag neu anfordern“. Die Auswahl Ja/Nein/Noch prüfen setzt die KI nie.
+
+### Geändert
+
+- KI im Nachrichtencenter: Neben Zeitplan, Auswirkung und Vorbereitung gehen jetzt auch Einleitung und „What and why“ / „What is changing“ der Meldung an die KI (weiter nur öffentlicher Text von Microsoft, nie Bewertungen, Notizen oder Daten aus dem Tenant).
+
 ## [0.181.0] – 2026-12-01
 
 ### Hinzugefügt

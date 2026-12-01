@@ -1,4 +1,4 @@
-import { getJson, postJson, putJson } from "../../api";
+import { deleteJson, getJson, postJson, putJson } from "../../api";
 import type { LookupResult } from "../inventory/api";
 
 const BASE = "/api/evergreen";
@@ -163,6 +163,18 @@ export interface Entry extends EntrySummary, Assessment {
   setting: LinkedSetting | null;
   notes: Note[];
   can_edit: boolean;
+  /** Vorschlag der KI für die Bewertung, nur für Bearbeitende; übernommen wird von Hand. */
+  ai_assessment?: AiAssessment | null;
+}
+
+export interface AiAssessment {
+  summary: string | null;
+  staff_change: string | null;
+  training: string | null;
+  /** Nur ein Hinweis, die KI setzt die Mitbestimmung nie. */
+  codetermination_hint: "ja" | "nein" | null;
+  codetermination_reason: string | null;
+  at: string | null;
 }
 
 /** Neuerungen aus dem Nachrichtencenter stehen unter Microsoft 365. */
@@ -293,9 +305,14 @@ export function saveAssessment(
   return putJson(`${BASE}/entries/${id}/assessment`, body);
 }
 
-/** Fragt die KI sofort nach Rollout-Phasen und Steckbrief. */
+/** Fragt die KI sofort nach Rollout-Phasen, Steckbrief und Bewertung. */
 export function requestAiSuggestion(id: number): Promise<Entry> {
   return postJson(`${BASE}/entries/${id}/ai-suggestion`, {});
+}
+
+/** Verwirft den Vorschlag der KI für die Bewertung; die Felder bleiben. */
+export function discardAiAssessment(id: number): Promise<Entry> {
+  return deleteJson(`${BASE}/entries/${id}/ai-assessment`);
 }
 
 /** Einstellungen der M365-Konfiguration zum Verknüpfen (für die Auswahl mit Suche). */
