@@ -20157,3 +20157,11 @@ body.is-resizing * {
   display: grid;
   gap: 8px;
 }
+
+/* FortiGate-Verwaltung: Schritte von „FortiAnalyzer prüfen“ */
+.fg-faz-steps ol {
+  display: grid;
+  gap: 6px;
+  margin: 4px 0 0;
+  padding-left: 1.25rem;
+}

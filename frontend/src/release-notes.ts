@@ -44,6 +44,19 @@ export const RELEASES: readonly Release[] = [
     ],
   },
   {
+    version: "0.173.2",
+    date: "2026-12-01",
+    summary: "FortiAnalyzer prüfen zeigt, woran es hakt.",
+    sections: [
+      {
+        area: "FortiGate",
+        entries: [
+          "„FortiAnalyzer prüfen“ in der Verwaltung geht jetzt Schritt für Schritt vor: Anmelden, Geräte lesen, in den Logs suchen. Du siehst, welcher Schritt klappt und welcher nicht, mit einem Hinweis, was auf dem FortiAnalyzer einzustellen ist.",
+        ],
+      },
+    ],
+  },
+  {
     version: "0.173.1",
     date: "2026-12-01",
     summary: "FortiAnalyzer: verständliche Fehlermeldungen.",

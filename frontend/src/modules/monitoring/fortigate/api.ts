@@ -636,6 +636,20 @@ export function saveFgRules(update: {
   return putJson(`${ADMIN}/rules`, update);
 }
 
-export function testFgAnalyzer(): Promise<{ device: string; events: number }> {
+export interface FgAnalyzerStep {
+  label: string;
+  ok: boolean;
+  text: string;
+}
+
+export interface FgAnalyzerTest {
+  ok: boolean;
+  device: string;
+  events: number;
+  /** Schritte der Prüfung: lesen, Geräte der ADOM, Log-Suche */
+  steps: FgAnalyzerStep[];
+}
+
+export function testFgAnalyzer(): Promise<FgAnalyzerTest> {
   return postJson(`${ADMIN}/analyzer/test`);
 }
