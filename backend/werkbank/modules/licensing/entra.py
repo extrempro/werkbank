@@ -9,7 +9,7 @@ ihre Lizenzen) und `GroupMember.Read.All` (Mitglieder) der Collector-App.
 import re
 from collections.abc import Callable
 from dataclasses import dataclass, field
-from typing import Any, Protocol
+from typing import Any, NoReturn, Protocol
 
 import httpx
 
@@ -275,6 +275,31 @@ def graph_directory(settings: Settings) -> LicenseDirectory:
     return _GuardedDirectory(token)
 
 
+class _Unavailable:
+    """Ohne Verbindung zu Entra: jeder Aufruf meldet den Grund (die API antwortet mit 503)."""
+
+    def __init__(self, reason: str) -> None:
+        self._reason = reason
+
+    def _fail(self) -> NoReturn:
+        raise DirectoryError(self._reason)
+
+    def search_groups(self, query: str) -> list[GroupHit]:
+        self._fail()
+
+    def group(self, oid: str) -> GroupInfo | None:
+        self._fail()
+
+    def members(self, oid: str) -> list[Member]:
+        self._fail()
+
+    def sku_plans(self) -> dict[str, SkuPlans]:
+        self._fail()
+
+
 def get_directory(settings: SettingsDep) -> LicenseDirectory:
-    """Abhängigkeit für die API; in Tests ersetzbar."""
-    return graph_directory(settings)
+    """Abhängigkeit für die API; in Tests ersetzbar. Ohne Einrichtung kein Fehler 500."""
+    try:
+        return graph_directory(settings)
+    except DirectoryError as exc:
+        return _Unavailable(str(exc))

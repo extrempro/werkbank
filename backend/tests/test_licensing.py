@@ -140,6 +140,9 @@ def test_rights(db: Session) -> None:
     # Der Lizenz-Verwalter sieht Lizenzen, Benutzer, Dienststatus und Nutzung im Tenant,
     # aber keine Zertifikate und Secrets
     lz = client_for(["Lizenzen.Verwaltung"], "lz-verwalter")
+    # Ohne Verbindung zu Entra: verständlicher Fehler statt 500
+    no_entra = lz.get(f"{BASE}/groups", params={"q": "lic"})
+    assert no_entra.status_code == 503 and "nicht eingerichtet" in no_entra.json()["detail"]
     assert lz.get("/api/tenant/licenses").status_code == 200
     assert lz.get("/api/tenant/credentials").status_code == 403
     assert lz.get("/api/tenant/users").status_code == 200
