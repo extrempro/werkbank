@@ -168,7 +168,7 @@ export const HELP = {
   },
   "evergreen.ki-bewertung": {
     term: "Vorschlag der KI für die Bewertung",
-    text: "Die KI liest nur Titel, Dienste und den Text von Microsoft und schlägt Kurzfassung, Änderung für Mitarbeitende und Schulung vor, dazu einen Hinweis zur Mitbestimmung. Nichts davon landet von selbst in der Bewertung: Du übernimmst einzeln oder alle leeren Felder und speicherst dann. Die Mitbestimmung entscheidest immer du.",
+    text: "Die KI liest nur den Text von Microsoft und schlägt Texte für die Bewertung vor, dazu einen Hinweis zur Mitbestimmung. Nichts landet von selbst in der Bewertung: Du übernimmst, prüfst und speicherst.",
     topic: ["evergreen", "bewerten"],
   },
   "evergreen.ki-vorschlag": {
