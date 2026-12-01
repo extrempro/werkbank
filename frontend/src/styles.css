@@ -20233,6 +20233,15 @@ body.is-resizing * {
 }
 
 /* Lizenzverwaltung: Import */
+/* Import: Blätter, Tabellen und Aktionen untereinander in voller Breite, nicht als Spalten */
+.lz-import-page .form-step-body {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.lz-import-page .actions {
+  align-items: flex-end;
+}
+
 .lz-import-sheet {
   display: grid;
   gap: 8px;

@@ -210,8 +210,18 @@ test("Excel-Import liest Blätter, prüft und übernimmt", async ({
   await expect(page.getByLabel("Spalte Gruppe 1 übernehmen als")).toHaveValue(
     "group_mark",
   );
+  // Blätter und Aktionen stehen untereinander in voller Breite, nicht als Spalten
+  const sheetBox = await page
+    .getByRole("region", { name: "Blatt Organisation Import" })
+    .boundingBox();
+  const checkButton = page.getByRole("button", { name: "Prüfen" });
+  const buttonBox = await checkButton.boundingBox();
+  expect(sheetBox && buttonBox).toBeTruthy();
+  expect(buttonBox!.y).toBeGreaterThan(sheetBox!.y + sheetBox!.height - 1);
+  expect(buttonBox!.height).toBeLessThan(80);
+  expect(sheetBox!.width).toBeGreaterThan(600);
   await expectNoA11yViolations(page);
-  await page.getByRole("button", { name: "Prüfen" }).click();
+  await checkButton.click();
   const table = page.getByRole("table", { name: "Zeilen des Imports" });
   await expect(table).toBeVisible();
   // Ohne Entra bleiben Namen Text; die doppelte Zeile wird weggelassen
