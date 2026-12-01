@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { ColumnResetButton, useColumnResize } from "../../components/ColumnResize";
 import { rowLink } from "../../components/rowLink";
 import { errorText, formatDateTime } from "../../api";
 import { FilterBar } from "../../components/FilterBar";
@@ -283,80 +284,88 @@ export function TicketTable({
 }) {
   const showCategory = items.some((t) => t.category);
   const showDue = items.some((t) => t.sla_solution_due);
+  const columnsRef = useRef<HTMLTableElement>(null);
+  const columns = useColumnResize(
+    columnsRef,
+    `tickets${showArea ? "-bereich" : ""}${showCategory ? "-kategorie" : ""}${showDue ? "-frist" : ""}`,
+  );
   return (
-    <div className="table-wrap card-wrap" tabIndex={0} role="region" aria-label="Ticketliste">
-      <table className="table-cards ticket-table">
-        <caption className="visually-hidden">Tickets, zuletzt geändert zuerst</caption>
-        <thead>
-          <tr>
-            <th scope="col">Ticket</th>
-            <th scope="col">Status</th>
-            {showArea && <th scope="col">Bereich</th>}
-            {showCategory && <th scope="col">Kategorie</th>}
-            <th scope="col">Priorität</th>
-            {showDue && <th scope="col">Frist</th>}
-            <th scope="col">Zuständig</th>
-            <th scope="col">Melder</th>
-            <th scope="col">Geändert</th>
-          </tr>
-        </thead>
-        <tbody>
-          {items.map((ticket) => {
-            const mine = Boolean(meOid) && ticket.assignee_oid === meOid;
-            const classes = [
-              colors ? areaColorClass(colors[ticket.area.id]) : "",
-              mine ? "ticket-row-mine" : "",
-            ]
-              .filter(Boolean)
-              .join(" ");
-            return (
-              <tr
-                key={ticket.number}
-                {...rowLink({ href: ticketPath(ticket.number), className: classes })}
-              >
-                <th scope="row">
-                  <Link to={ticketPath(ticket.number)}>
-                    <span className="mono">{ticketLabel(ticket.number)}</span> {ticket.subject}
-                  </Link>
-                </th>
-                <td data-label="Status">
-                  <span className={STATUS_PILLS[ticket.status]}>
-                    {STATUS_LABELS[ticket.status]}
-                  </span>
-                  {ticket.status === "reminder" && ticket.reminder_at && (
-                    <span className="small"> bis {formatDateTime(ticket.reminder_at)}</span>
-                  )}
-                </td>
-                {showArea && (
-                  <td data-label="Bereich">
-                    {colors ? (
-                      <AreaTag name={ticket.area.name} color={colors[ticket.area.id]} />
-                    ) : (
-                      ticket.area.name
+    <>
+      <ColumnResetButton state={columns} />
+      <div className="table-wrap card-wrap" tabIndex={0} role="region" aria-label="Ticketliste">
+        <table ref={columnsRef} className="table-cards ticket-table">
+          <caption className="visually-hidden">Tickets, zuletzt geändert zuerst</caption>
+          <thead>
+            <tr>
+              <th scope="col">Ticket</th>
+              <th scope="col">Status</th>
+              {showArea && <th scope="col">Bereich</th>}
+              {showCategory && <th scope="col">Kategorie</th>}
+              <th scope="col">Priorität</th>
+              {showDue && <th scope="col">Frist</th>}
+              <th scope="col">Zuständig</th>
+              <th scope="col">Melder</th>
+              <th scope="col">Geändert</th>
+            </tr>
+          </thead>
+          <tbody>
+            {items.map((ticket) => {
+              const mine = Boolean(meOid) && ticket.assignee_oid === meOid;
+              const classes = [
+                colors ? areaColorClass(colors[ticket.area.id]) : "",
+                mine ? "ticket-row-mine" : "",
+              ]
+                .filter(Boolean)
+                .join(" ");
+              return (
+                <tr
+                  key={ticket.number}
+                  {...rowLink({ href: ticketPath(ticket.number), className: classes })}
+                >
+                  <th scope="row">
+                    <Link to={ticketPath(ticket.number)}>
+                      <span className="mono">{ticketLabel(ticket.number)}</span> {ticket.subject}
+                    </Link>
+                  </th>
+                  <td data-label="Status">
+                    <span className={STATUS_PILLS[ticket.status]}>
+                      {STATUS_LABELS[ticket.status]}
+                    </span>
+                    {ticket.status === "reminder" && ticket.reminder_at && (
+                      <span className="small"> bis {formatDateTime(ticket.reminder_at)}</span>
                     )}
                   </td>
-                )}
-                {showCategory && <td data-label="Kategorie">{ticket.category || "–"}</td>}
-                <td data-label="Priorität">{PRIORITY_LABELS[ticket.priority]}</td>
-                {showDue && (
-                  <td className="nowrap" data-label="Frist">
-                    {ticket.sla_solution_due ? formatDateTime(ticket.sla_solution_due) : "–"}
-                    {ticket.sla_overdue && <span className="pill pill-bad">überfällig</span>}
+                  {showArea && (
+                    <td data-label="Bereich">
+                      {colors ? (
+                        <AreaTag name={ticket.area.name} color={colors[ticket.area.id]} />
+                      ) : (
+                        ticket.area.name
+                      )}
+                    </td>
+                  )}
+                  {showCategory && <td data-label="Kategorie">{ticket.category || "–"}</td>}
+                  <td data-label="Priorität">{PRIORITY_LABELS[ticket.priority]}</td>
+                  {showDue && (
+                    <td className="nowrap" data-label="Frist">
+                      {ticket.sla_solution_due ? formatDateTime(ticket.sla_solution_due) : "–"}
+                      {ticket.sla_overdue && <span className="pill pill-bad">überfällig</span>}
+                    </td>
+                  )}
+                  <td data-label="Zuständig">
+                    {mine && <span className="badge-du">Du</span>}
+                    {ticket.assignee_name || "–"}
                   </td>
-                )}
-                <td data-label="Zuständig">
-                  {mine && <span className="badge-du">Du</span>}
-                  {ticket.assignee_name || "–"}
-                </td>
-                <td data-label="Melder">{ticket.reporter_name || "–"}</td>
-                <td className="nowrap" data-label="Geändert">
-                  {formatDateTime(ticket.updated_at)}
-                </td>
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
-    </div>
+                  <td data-label="Melder">{ticket.reporter_name || "–"}</td>
+                  <td className="nowrap" data-label="Geändert">
+                    {formatDateTime(ticket.updated_at)}
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+    </>
   );
 }

@@ -140,6 +140,8 @@ class SheetIn(BaseModel):
     name: str = Field(max_length=120)
     # Bestehende Organisation oder None: neue mit dem Namen des Blatts
     org_id: int | None = None
+    # Paket für Zeilen ohne eigenen Lizenzwert (None: keine Lizenz)
+    default_package_id: int | None = None
     roles: list[Role_] = Field(max_length=100)
     headers: list[str] = Field(max_length=100)
     rows: list[list[str]] = Field(max_length=3000)
@@ -258,10 +260,14 @@ def check(body: CheckIn, user: Manager, db: DbDep, directory: DirectoryDep) -> C
         people_error = f"Personen aus Entra ließen sich nicht lesen: {exc}"
     rows: list[ImportRow] = []
     org_of_sheet: dict[str, int | None] = {}
+    default_of_sheet: dict[str, int | None] = {}
     for sheet in body.sheets:
         if sheet.org_id is not None and db.get(LicOrg, sheet.org_id) is None:
             raise HTTPException(status_code=422, detail="Diese Organisation gibt es nicht.")
+        if sheet.default_package_id is not None and sheet.default_package_id not in package_names:
+            raise HTTPException(status_code=422, detail="Dieses Paket gibt es nicht.")
         org_of_sheet[sheet.name] = sheet.org_id
+        default_of_sheet[sheet.name] = sheet.default_package_id
         rows.extend(map_rows(sheet.name, list(sheet.roles), sheet.rows, sheet.headers))
     mapping: dict[str, int | None] = {}
     for row in rows:
@@ -337,7 +343,8 @@ def check(body: CheckIn, user: Manager, db: DbDep, directory: DirectoryDep) -> C
                 match_existing = by_place.get((org_id, place))
         if oid and any(item is not match_existing for item in on_position.get(oid, [])):
             flags.append("schon_auf_stelle")
-        package_id = mapping.get(row.license) if row.license else None
+        # Ohne eigenen Lizenzwert: das Paket, das für die Organisation vorgegeben ist
+        package_id = mapping.get(row.license) if row.license else default_of_sheet.get(row.sheet)
         changes = _changes(match_existing, row, package_id, oid) if match_existing else []
         if "gleich" in flags:
             action = "weglassen"

@@ -24,6 +24,46 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.185.0",
+    date: "2026-12-01",
+    summary: "Tabellen passen auf den Bildschirm, Spalten lassen sich breiter ziehen.",
+    sections: [
+      {
+        area: "Allgemein",
+        entries: [
+          "Breite Listen wie die Policies der FortiGates machen die Seite nicht mehr breiter als den Bildschirm. Lange Werte brechen um, bei wenig Platz rücken Nebenspalten unter eine Hauptspalte.",
+          "In großen Listen ziehst du Spalten am rechten Rand des Spaltenkopfs breiter oder schmaler, auch mit den Pfeiltasten. Dein Browser merkt sich die Breiten; „Spaltenbreiten zurücksetzen“ stellt sie zurück.",
+        ],
+      },
+    ],
+  },
+  {
+    version: "0.184.0",
+    date: "2026-12-01",
+    summary: "Lizenz-Import: Paket je Organisation vorgeben.",
+    sections: [
+      {
+        area: "Microsoft 365",
+        entries: [
+          "Beim Import der Excel-Liste gibst du je Organisation ein Paket vor. Alle Zeilen ohne eigenen Lizenzwert bekommen dieses Paket, zum Beispiel wenn die Liste keine Lizenzspalte hat.",
+        ],
+      },
+    ],
+  },
+  {
+    version: "0.183.0",
+    date: "2026-12-01",
+    summary: "Tickets: Beteiligte über An und Cc.",
+    sections: [
+      {
+        area: "Tickets",
+        entries: [
+          "Beim Melder gibt es kein eigenes Feld mehr, um Beteiligte hinzuzufügen. Neue Beteiligte trägst du beim Antworten in „An“ oder „Cc“ ein. Herausnehmen kannst du sie weiter beim Melder.",
+        ],
+      },
+    ],
+  },
+  {
     version: "0.182.2",
     date: "2026-12-01",
     summary: "Lange Listen ohne zweiten Scrollbalken, Stellen als Blatt.",

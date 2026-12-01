@@ -35,6 +35,21 @@ export async function expectNoA11yViolations(page: Page) {
     results.violations,
     JSON.stringify(results.violations, null, 2),
   ).toEqual([]);
+  // Breite Tabellen (design.md): Nichts macht die Seite breiter als den Bildschirm
+  const overflow = await page.evaluate(() => {
+    const extra = document.documentElement.scrollWidth - window.innerWidth;
+    if (extra <= 1) {
+      return null;
+    }
+    const wide = [...document.querySelectorAll<HTMLElement>("main *")]
+      .filter(
+        (node) => node.getBoundingClientRect().right > window.innerWidth + 1,
+      )
+      .slice(0, 3)
+      .map((node) => `${node.tagName.toLowerCase()}.${node.className}`);
+    return `Seite ${extra}px breiter als der Bildschirm: ${wide.join(", ")}`;
+  });
+  expect(overflow, overflow ?? "").toBeNull();
 }
 
 function escape(text: string): string {
