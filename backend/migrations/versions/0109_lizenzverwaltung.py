@@ -65,9 +65,7 @@ def upgrade() -> None:
         sa.Column("person_name", sa.String(200), nullable=False, server_default=""),
         sa.Column("person_upn", sa.String(200), nullable=False, server_default=""),
         sa.Column("person_text", sa.String(200), nullable=False, server_default=""),
-        sa.Column(
-            "package_id", sa.Integer, sa.ForeignKey("lic_packages.id", ondelete="SET NULL")
-        ),
+        sa.Column("package_id", sa.Integer, sa.ForeignKey("lic_packages.id", ondelete="SET NULL")),
         sa.Column("note", sa.String(500), nullable=False, server_default=""),
         sa.Column(
             "created_at", sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now()
