@@ -60,8 +60,10 @@ class LicenseListOut(BaseModel):
     # False: Der Abruf ist in dieser Installation nicht eingeschaltet.
     enabled: bool
     fetched_at: datetime | None
+    # Summen nur über Lizenzen mit Stichtag; ohne Stichtag (z. B. kostenlose) zählen nicht mit
     total: int
     consumed: int
+    uncounted: int = 0
     entries: list[LicenseOut]
 
 
@@ -143,8 +145,9 @@ def list_licenses(user: LicenseViewer, db: DbDep, settings: SettingsDep) -> Lice
     return LicenseListOut(
         enabled=settings.tenant_monitor_enabled and settings.collector_configured,
         fetched_at=fetched_at,
-        total=sum(entry.total for entry in entries),
-        consumed=sum(entry.consumed for entry in entries),
+        total=sum(entry.total for entry in entries if entry.next_lifecycle),
+        consumed=sum(entry.consumed for entry in entries if entry.next_lifecycle),
+        uncounted=sum(1 for entry in entries if not entry.next_lifecycle),
         entries=entries,
     )
 

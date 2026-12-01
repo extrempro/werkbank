@@ -105,6 +105,11 @@ export const HELP = {
     topic: ["m365", "lizenz-stellen"],
   },
   // Microsoft 365: Tenant und Geräte
+  "tenant.gekauft": {
+    term: "Gekauft (Summe)",
+    text: "Summe aller Lizenzen mit Stichtag. Lizenzen ohne Stichtag, etwa kostenlose, zählen nicht mit.",
+    topic: ["m365", "lizenzen"],
+  },
   "tenant.frei": {
     term: "Freie Lizenzen",
     text: "Gekaufte Lizenzen minus zugewiesene. Ist die Zahl negativ, sind mehr Lizenzen vergeben als gekauft.",
