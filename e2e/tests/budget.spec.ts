@@ -499,6 +499,77 @@ test("Budgetverwalter legt ein Konto an und plant es", async ({ page }) => {
   await expectNoA11yViolations(page);
 });
 
+test("Mehrere Budgetposten bearbeiten, exportieren und löschen", async ({
+  page,
+}) => {
+  await loginAs(page, ["Budget.Manager"], "Bea Budget");
+  const headers = { Origin: ORIGIN };
+  const suffix = `${Date.now()}`.slice(-6);
+  const account = await (
+    await page.request.post("/api/budget/accounts", {
+      data: {
+        number: `M${suffix}`,
+        name: `Mehrfach ${suffix}`,
+        kind: "laufend",
+      },
+      headers,
+    })
+  ).json();
+  const partner = await (
+    await page.request.post("/api/budget/partners", {
+      data: { name: `Partner ${suffix}` },
+      headers,
+    })
+  ).json();
+  await page.request.post("/api/budget/partners", {
+    data: { name: `Neuer Partner ${suffix}` },
+    headers,
+  });
+  for (const name of [`Alpha ${suffix}`, `Beta ${suffix}`]) {
+    const created = await page.request.post("/api/budget/items", {
+      data: {
+        account_id: account.id,
+        partner_id: partner.id,
+        name,
+        amount_cents: 10_000,
+      },
+      headers,
+    });
+    expect(created.status()).toBe(201);
+  }
+  await page.goto("/budget/posten");
+  await page.getByLabel("Suchen").fill(suffix);
+  await expect(page.getByText(/^2 von \d+ Budgetposten/)).toBeVisible();
+  const download = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Excel-Export" }).click();
+  expect((await download).suggestedFilename()).toBe("budgetposten.xlsx");
+
+  await page.getByRole("button", { name: "Angezeigte wählen" }).click();
+  const bar = page.getByRole("region", { name: "Auswahl" });
+  await expect(bar).toContainText("2 Budgetposten ausgewählt");
+  await bar.getByRole("button", { name: "Bearbeiten" }).click();
+  await page.getByLabel("Feld").selectOption("partner_id");
+  await page
+    .getByLabel("Neuer Wert")
+    .selectOption({ label: `Neuer Partner ${suffix}` });
+  await page.getByRole("button", { name: "Vorschau und bestätigen" }).click();
+  const dialog = page.getByRole("alertdialog");
+  await expect(dialog).toContainText("2 werden geändert");
+  await expectNoA11yViolations(page);
+  await dialog.getByRole("button", { name: "2 Budgetposten ändern" }).click();
+  await expect(
+    page.getByRole("status").filter({ hasText: "2 Budgetposten geändert" }),
+  ).toBeVisible();
+
+  await page.getByRole("button", { name: "Angezeigte wählen" }).click();
+  await bar.getByRole("button", { name: "Löschen" }).click();
+  await expect(dialog).toContainText("2 werden gelöscht");
+  await dialog.getByRole("button", { name: "2 Budgetposten löschen" }).click();
+  await expect(
+    page.getByRole("status").filter({ hasText: "2 Budgetposten gelöscht" }),
+  ).toBeVisible();
+});
+
 test("Lesende sehen das Budget, ändern aber nichts", async ({ page }) => {
   await loginAs(page, ["Budget.Reader"], "Lena Lesend");
   await page.goto("/budget");

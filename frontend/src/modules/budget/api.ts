@@ -1,4 +1,5 @@
-import { ApiError, deleteJson, getJson, postJson, putJson } from "../../api";
+import { ApiError, deleteJson, downloadFile, getJson, postJson, putJson } from "../../api";
+import type { BulkPreview } from "../../components/Bulk";
 
 export type AccountKind = "laufend" | "investition";
 
@@ -1017,4 +1018,33 @@ export function niceMax(value: number): number {
   const power = 10 ** Math.floor(Math.log10(value));
   const step = [1, 2, 5, 10].find((factor) => factor * power >= value) ?? 10;
   return step * power;
+}
+
+/** Mehrfachaktion für Budgetposten: Feld setzen, abschließen oder löschen. */
+export type ItemBulkField =
+  "account_id" | "partner_id" | "project_id" | "active" | "tag_add" | "tag_remove";
+
+export interface ItemBulk {
+  ids: number[];
+  action: "setzen" | "abschliessen" | "loeschen";
+  field?: ItemBulkField;
+  /** ID als Text, „ja“/„nein“ bei Aktiv, Name bei Tags; leer = kein Projekt */
+  value?: string;
+  /** Geschäftsjahr fürs Abschließen */
+  year?: number;
+}
+
+export function previewItemBulk(body: ItemBulk): Promise<BulkPreview> {
+  return postJson("/api/budget/items/bulk/preview", body, { quiet: true });
+}
+
+export function applyItemBulk(
+  body: ItemBulk,
+): Promise<{ affected: number; unchanged: number; skipped: number }> {
+  return postJson("/api/budget/items/bulk/apply", body);
+}
+
+/** Budgetposten als Excel-Datei (alle oder die gewählten), mit Status im Geschäftsjahr. */
+export function exportItems(ids: number[] | null, year: number | null): Promise<void> {
+  return downloadFile("/api/budget/items/export", { ids, year }, "budgetposten.xlsx");
 }

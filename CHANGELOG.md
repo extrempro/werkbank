@@ -4,6 +4,13 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.189.0] – 2026-12-01
+
+### Hinzugefügt
+
+- IT-Budget › Budgetposten: Mehrfachbearbeitung und Excel-Export. Auswahl per Kästchen, „Angezeigte wählen“, „Alle N Treffer wählen“; Aktionsleiste mit „Bearbeiten“ (Konto, Partner, IT-Projekt, aktiv/stillgelegt, Tag hinzufügen/entfernen), „Abschließen“ (gezeigtes Geschäftsjahr), „Auswahl exportieren“, „Löschen“. Vorschau mit „geht nicht“ und Grund (`POST /api/budget/items/bulk/preview`, `…/bulk/apply`), was nicht geht, wird übersprungen. „Excel-Export“ aller Treffer mit Status im Geschäftsjahr (`POST /api/budget/items/export`, alle Budget-Rollen).
+- Gemeinsamer Baustein `core/bulk.py` für Vorschau und Ergebnis von Mehrfachaktionen.
+
 ### Sicherheit
 
 - Frontend (nur Werkzeuge): `cross-spawn` per npm-Override auf 7.1.2 (GHSA-ghv9-86vm-4v8m, Befehlseinschleusung unter Windows beim Start von Batch-Dateien; kam über eslint). Bewusste Ausnahme von der 7-Tage-Regel, da Sicherheitskorrektur; betrifft nur Windows und den Build, nicht die laufende Anwendung.

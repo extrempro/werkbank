@@ -386,6 +386,35 @@ describe("Budgetposten", () => {
     expect(screen.queryByRole("region", { name: "Server" })).toBeNull();
   });
 
+  it("bearbeitet mehrere Posten mit Vorschau und überspringt, was nicht geht", async () => {
+    const calls = stubFetch({
+      "POST /api/budget/items/bulk/preview": {
+        total: 2,
+        affected: 1,
+        groups: [
+          { kind: "aendern", count: 1, reason: "" },
+          { kind: "nicht_moeglich", count: 1, reason: "Rechnung liegt auf dem Posten" },
+        ],
+        samples: [{ id: 12, title: "Server", before: "Server", after: "gelöscht" }],
+      },
+      "POST /api/budget/items/bulk/apply": { affected: 1, unchanged: 0, skipped: 1 },
+      "GET /api/budget/overview": overview(),
+      "GET /api/budget/accounts": [hardware, software],
+    });
+    render(<ItemsPage roles={["Budget.Editor"]} />);
+    await screen.findByRole("table");
+    fireEvent.click(screen.getByRole("button", { name: "Angezeigte wählen" }));
+    const bar = screen.getByRole("region", { name: "Auswahl" });
+    expect(bar).toHaveTextContent(/ausgewählt/);
+    fireEvent.click(within(bar).getByRole("button", { name: "Löschen" }));
+    const dialog = await screen.findByRole("alertdialog");
+    expect(dialog).toHaveTextContent("1 gehen nicht: Rechnung liegt auf dem Posten");
+    fireEvent.click(within(dialog).getByRole("button", { name: "1 Budgetposten löschen" }));
+    expect(await screen.findByText("1 Budgetposten gelöscht, 1 übersprungen.")).toBeVisible();
+    const apply = calls.find((call) => call.url.endsWith("/bulk/apply"));
+    expect(apply?.body).toMatchObject({ action: "loeschen" });
+  });
+
   it("legt einen Posten in der Maske rechts an und ändert einen", async () => {
     const calls = stubFetch({
       "GET /api/budget/overview": overview(),
