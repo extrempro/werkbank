@@ -1,7 +1,7 @@
 {
   "name": "werkbank-e2e",
   "private": true,
-  "version": "0.184.0",
+  "version": "0.186.0",
   "type": "module",
   "scripts": {
     "test": "playwright test"

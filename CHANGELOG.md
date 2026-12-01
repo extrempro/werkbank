@@ -4,6 +4,23 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.186.0] – 2026-12-01
+
+### Geändert
+
+- Gekaufte Lizenzen: Die Summen „Gekauft“ und „Zugewiesen“ zählen nur Lizenzen mit Stichtag; Lizenzen ohne Stichtag (z. B. kostenlose) nennt ein Hinweis mit ihrer Zahl (`uncounted` in `GET /api/tenant/licenses`), in der Liste tragen sie „ohne Stichtag, nicht mitgezählt“.
+
+## [0.185.0] – 2026-12-01
+
+### Hinzugefügt
+
+- Breite Tabellen: Spaltenbreiten zum Ziehen (Maus, Finger, Pfeiltasten; Doppelklick oder „Spaltenbreiten zurücksetzen“ stellt die Vorgabe wieder her), gemerkt je Tabelle im Browser, bei FortiGate-Policies und -Objekten, Lizenz-Stellen und -Abgleich, Budgetposten, Rechnungen und Tickets (`components/ColumnResize.tsx`).
+
+### Geändert
+
+- Tabellen machen die Seite nie breiter als den Bildschirm: lange Werte brechen um; FortiGate-Policies zeigen „Treffer“ und „Zuletzt“ bei wenig Platz unter der Aktion statt in eigenen Spalten (vorher feste Mindestbreite, die Seite lief unter die Kopfzeile).
+- Regel „Breite Tabellen“ in CLAUDE.md und design.md; der E2E-Helfer `expectNoA11yViolations` prüft, dass keine Seite breiter als der Bildschirm ist.
+
 ## [0.184.0] – 2026-12-01
 
 ### Hinzugefügt
