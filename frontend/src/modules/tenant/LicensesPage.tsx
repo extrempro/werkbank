@@ -102,7 +102,9 @@ function LicenseListPage({ now }: { now: number }) {
               <dd className="kpi-number">{formatCount(entries.length)}</dd>
             </div>
             <div className="kpi">
-              <dt>Gekauft</dt>
+              <dt>
+                Gekauft <InfoTip term="tenant.gekauft" />
+              </dt>
               <dd className="kpi-number">{formatCount(list.total)}</dd>
             </div>
             <div className="kpi">
@@ -110,6 +112,14 @@ function LicenseListPage({ now }: { now: number }) {
               <dd className="kpi-number">{formatCount(list.consumed)}</dd>
             </div>
           </dl>
+          {list.uncounted > 0 && (
+            <p className="hint-box">
+              {list.uncounted === 1
+                ? "1 Lizenzart ohne Stichtag zählt bei „Gekauft“ und „Zugewiesen“ nicht mit"
+                : `${list.uncounted} Lizenzarten ohne Stichtag zählen bei „Gekauft“ und „Zugewiesen“ nicht mit`}
+              , zum Beispiel kostenlose Lizenzen. Sie stehen weiter in der Liste.
+            </p>
+          )}
           <p className="small" role="status">
             Stand {formatDateTime(list.fetched_at)}
           </p>

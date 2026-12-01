@@ -788,7 +788,7 @@ export const AREAS: readonly Area[] = [
             blocks: [
               {
                 kind: "text",
-                text: "„Gekaufte Lizenzen“ zeigt je Lizenz aus dem Tenant: gekauft, zugewiesen, frei, Einheiten in der Kulanzfrist oder gesperrt, den nächsten Stichtag des Abos und ob es ein Testabo ist. Hinweise markieren Lizenzen, die aufgebraucht oder überbucht sind oder deren Stichtag in höchstens 30 Tagen liegt.",
+                text: "„Gekaufte Lizenzen“ zeigt je Lizenz aus dem Tenant: gekauft, zugewiesen, frei, Einheiten in der Kulanzfrist oder gesperrt, den nächsten Stichtag des Abos und ob es ein Testabo ist. Hinweise markieren Lizenzen, die aufgebraucht oder überbucht sind oder deren Stichtag in höchstens 30 Tagen liegt. Lizenzen ohne Stichtag, etwa kostenlose, zählen oben bei „Gekauft“ und „Zugewiesen“ nicht mit; sie tragen den Hinweis „ohne Stichtag, nicht mitgezählt“.",
               },
               {
                 kind: "text",

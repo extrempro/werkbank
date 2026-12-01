@@ -8,6 +8,12 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 - Frontend (nur Werkzeuge): `cross-spawn` per npm-Override auf 7.1.2 (GHSA-ghv9-86vm-4v8m, Befehlseinschleusung unter Windows beim Start von Batch-Dateien; kam über eslint). Bewusste Ausnahme von der 7-Tage-Regel, da Sicherheitskorrektur; betrifft nur Windows und den Build, nicht die laufende Anwendung.
 
+## [0.186.0] – 2026-12-01
+
+### Geändert
+
+- Gekaufte Lizenzen: Die Summen „Gekauft“ und „Zugewiesen“ zählen nur Lizenzen mit Stichtag; Lizenzen ohne Stichtag (z. B. kostenlose) nennt ein Hinweis mit ihrer Zahl (`uncounted` in `GET /api/tenant/licenses`), in der Liste tragen sie „ohne Stichtag, nicht mitgezählt“.
+
 ## [0.185.0] – 2026-12-01
 
 ### Hinzugefügt

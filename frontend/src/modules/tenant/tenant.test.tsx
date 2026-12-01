@@ -80,6 +80,7 @@ describe("Hinweise zu einer Lizenz", () => {
     expect(texts({ next_lifecycle: "2026-11-25T00:00:00Z" })).toEqual(["Stichtag in 10 Tagen"]);
     expect(texts({ next_lifecycle: "2026-11-01T00:00:00Z" })).toEqual(["Stichtag überschritten"]);
     expect(texts({ trial: true })).toEqual(["Testabo"]);
+    expect(texts({ next_lifecycle: null })).toEqual(["ohne Stichtag, nicht mitgezählt"]);
     expect(daysUntil("2026-11-16T12:00:00Z", NOW)).toBe(1);
   });
 });
@@ -92,10 +93,18 @@ describe("LicensesPage", () => {
         fetched_at: "2026-11-15T06:00:00Z",
         total: 70,
         consumed: 73,
+        uncounted: 1,
         entries: [
           license(),
           license({ id: 2, part_number: "SPE_F1", name: "Microsoft 365 F3", free: -5 }),
           license({ id: 3, part_number: "SONDER_X", name: "SONDER_X" }),
+          license({
+            id: 4,
+            part_number: "FLOW_FREE",
+            name: "Power Automate Free",
+            total: 10000,
+            next_lifecycle: null,
+          }),
         ],
       },
     });
@@ -112,6 +121,11 @@ describe("LicensesPage", () => {
     // Der technische Name steht nur dabei, wenn es einen lesbaren Namen gibt.
     expect(table.getAllByText("SONDER_X")).toHaveLength(1);
     expect(screen.getByText("Gekauft", { selector: "dt" }).nextSibling).toHaveTextContent("70");
+    // Ohne Stichtag: nicht in der Summe, mit Hinweis
+    expect(screen.getByText(/1 Lizenzart ohne Stichtag zählt/)).toBeVisible();
+    expect(table.getByRole("row", { name: /^Power Automate Free/ })).toHaveTextContent(
+      "ohne Stichtag, nicht mitgezählt",
+    );
   });
 
   it("erklärt, wenn der Abruf nicht eingeschaltet ist, und meldet Fehler", async () => {

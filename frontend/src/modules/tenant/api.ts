@@ -25,8 +25,11 @@ export interface LicenseList {
   /** `false`: Der Abruf ist in dieser Installation nicht eingeschaltet. */
   enabled: boolean;
   fetched_at: string | null;
+  /** Summen nur über Lizenzen mit Stichtag */
   total: number;
   consumed: number;
+  /** Lizenzarten ohne Stichtag (z. B. kostenlose), in den Summen nicht mitgezählt */
+  uncounted: number;
   entries: License[];
 }
 
@@ -165,6 +168,9 @@ export function licenseNotes(license: License, now: number): LicenseNote[] {
   }
   if (license.trial) {
     notes.push({ text: "Testabo", tone: "neutral" });
+  }
+  if (!license.next_lifecycle) {
+    notes.push({ text: "ohne Stichtag, nicht mitgezählt", tone: "neutral" });
   }
   return notes;
 }
