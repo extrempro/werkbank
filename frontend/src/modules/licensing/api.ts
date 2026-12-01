@@ -395,7 +395,7 @@ export interface InventoryLicense {
   enabled: boolean | null;
   fetched_at: string | null;
   hints: string[];
-  /** Nur für den Lizenz-Verwalter */
+  /** Nur für Lizenz-Leser und Lizenz-Verwalter */
   manage_path: string | null;
 }
 

@@ -139,8 +139,8 @@ describe("Navigation", () => {
       "/m365/lizenzverwaltung/kontingente",
       "/m365/lizenzverwaltung/abgleich",
       "/m365/lizenzverwaltung/pakete",
-      "/m365/lizenzverwaltung/import",
       "/m365/lizenzen",
+      "/m365/lizenzverwaltung/import",
       "/m365/benutzer",
       "/m365/dienststatus",
       "/m365/nutzung",
@@ -149,6 +149,24 @@ describe("Navigation", () => {
     const readerPaths = reader?.groups.flatMap((group) => group.items.map((item) => item.path));
     expect(readerPaths).toContain("/m365/zugangsdaten");
     expect(readerPaths).not.toContain("/m365/lizenzverwaltung");
+    // Gekaufte Lizenzen gehören zur Lizenzverwaltung, nicht mehr zum Tenant
+    expect(readerPaths).not.toContain("/m365/lizenzen");
+    expect(reader?.home).toBe("/m365/benutzer");
+  });
+
+  it("zeigt dem Lizenz-Leser die Lizenzverwaltung ohne Import und ohne Tenant", () => {
+    const m365 = areasFor(["Lizenzen.Leser"]).find((area) => area.id === "m365");
+    expect(m365?.home).toBe("/m365/lizenzverwaltung");
+    expect(m365?.groups.map((group) => group.title)).toEqual(["Lizenzverwaltung"]);
+    const paths = m365?.groups.flatMap((group) => group.items.map((item) => item.path)) ?? [];
+    expect(paths).toEqual([
+      "/m365/lizenzverwaltung",
+      "/m365/lizenzverwaltung/stellen",
+      "/m365/lizenzverwaltung/kontingente",
+      "/m365/lizenzverwaltung/abgleich",
+      "/m365/lizenzverwaltung/pakete",
+      "/m365/lizenzen",
+    ]);
   });
 });
 

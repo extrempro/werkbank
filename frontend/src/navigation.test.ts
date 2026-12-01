@@ -157,13 +157,12 @@ describe("areasFor", () => {
     expect(id("/audit")).toBe("verwaltung");
   });
 
-  it("zeigt Lizenzen und Benutzer nur mit der Rolle für den Tenant", () => {
+  it("zeigt Benutzer nur mit der Rolle für den Tenant, gekaufte Lizenzen nur mit Lizenz-Rolle", () => {
     const config = areasFor(["Config.Reader"]).find((area) => area.id === "m365");
     expect(allNavItems(config?.groups ?? []).map((item) => item.label)).not.toContain("Lizenzen");
     const tenant = areasFor(["Tenant.Reader"]).find((area) => area.id === "m365");
-    expect(tenant?.home).toBe("/m365/lizenzen");
+    expect(tenant?.home).toBe("/m365/benutzer");
     expect(allNavItems(tenant?.groups ?? []).map((item) => item.label)).toEqual([
-      "Lizenzen",
       "Benutzer",
       "Zertifikate & Secrets",
       "Dienststatus",

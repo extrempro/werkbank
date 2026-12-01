@@ -7,6 +7,7 @@ const EV_READER = "Evergreen.Reader";
 const EV_EDITOR = "Evergreen.Editor";
 const TENANT = "Tenant.Reader";
 const LICENSE_MANAGER = "Lizenzen.Verwaltung";
+const LICENSE_READER = "Lizenzen.Leser";
 const BUDGET_READER = "Budget.Reader";
 const BUDGET_EDITOR = "Budget.Editor";
 const BUDGET_MANAGER = "Budget.Manager";
@@ -614,7 +615,7 @@ export const AREAS: readonly Area[] = [
       },
       {
         title: "Lizenzverwaltung",
-        roles: [LICENSE_MANAGER],
+        roles: [LICENSE_READER, LICENSE_MANAGER],
         topics: [
           {
             id: "lizenzverwaltung",
@@ -638,7 +639,7 @@ export const AREAS: readonly Area[] = [
               },
               {
                 kind: "text",
-                text: "Als Lizenz-Verwalter siehst du unter Tenant auch Lizenzen, Benutzer, Dienststatus und Nutzung, aber keine Zertifikate und Secrets. Benachrichtigungen zu knappen Lizenzen und Störungen bekommst du ebenfalls.",
+                text: "Es gibt zwei Stufen. Lizenz-Leser sehen alles in der Lizenzverwaltung und die gekauften Lizenzen, ändern aber nichts und importieren nichts. Lizenz-Verwalter ändern und importieren und sehen unter Tenant zusätzlich Benutzer, Dienststatus und Nutzung, aber keine Zertifikate und Secrets. Benachrichtigungen zu knappen Lizenzen bekommen beide, zu Störungen nur Lizenz-Verwalter.",
               },
             ],
             links: [{ to: "/m365/lizenzverwaltung", label: "Zur Übersicht" }],
@@ -725,6 +726,7 @@ export const AREAS: readonly Area[] = [
           },
           {
             id: "lizenz-import",
+            roles: [LICENSE_MANAGER],
             title: "Import aus Excel",
             blocks: [
               {
@@ -780,27 +782,27 @@ export const AREAS: readonly Area[] = [
             ],
             links: [{ to: "/m365/lizenzverwaltung/kontingente", label: "Zu den Kontingenten" }],
           },
-        ],
-      },
-      {
-        title: "Tenant",
-        roles: [TENANT, LICENSE_MANAGER],
-        topics: [
           {
             id: "lizenzen",
-            title: "Lizenzen",
+            title: "Gekaufte Lizenzen",
             blocks: [
               {
                 kind: "text",
-                text: "Die Liste zeigt je Lizenz: gekauft, zugewiesen, frei, Einheiten in der Kulanzfrist oder gesperrt, den nächsten Stichtag des Abos und ob es ein Testabo ist. Hinweise markieren Lizenzen, die aufgebraucht oder überbucht sind oder deren Stichtag in höchstens 30 Tagen liegt.",
+                text: "„Gekaufte Lizenzen“ zeigt je Lizenz aus dem Tenant: gekauft, zugewiesen, frei, Einheiten in der Kulanzfrist oder gesperrt, den nächsten Stichtag des Abos und ob es ein Testabo ist. Hinweise markieren Lizenzen, die aufgebraucht oder überbucht sind oder deren Stichtag in höchstens 30 Tagen liegt.",
               },
               {
                 kind: "text",
                 text: "Ein Klick öffnet den Verlauf als Diagramm. Jede Linie hat ihr eigenes Feld mit eigener Achse, die eng um ihre Werte liegt; so sind auch kleine Änderungen zu sehen. Achte deshalb auf die Zahlen an der Achse. Wähle den Zeitraum über die Knöpfe darüber; die Werte eines Tages zeigt der Zeiger oder der Regler, alle Werte stehen auch in einer Tabelle. Die Werkbank speichert je Tag einen Stand und bewahrt ihn drei Jahre auf.",
               },
             ],
-            links: [{ to: "/m365/lizenzen", label: "Zu den Lizenzen" }],
+            links: [{ to: "/m365/lizenzen", label: "Zu den gekauften Lizenzen" }],
           },
+        ],
+      },
+      {
+        title: "Tenant",
+        roles: [TENANT, LICENSE_MANAGER],
+        topics: [
           {
             id: "benutzer",
             title: "Benutzer",

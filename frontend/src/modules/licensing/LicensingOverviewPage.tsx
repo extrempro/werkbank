@@ -8,7 +8,7 @@ import {
   LICENSING_POSITIONS_PATH,
 } from "../../navigation";
 import { fetchOverview, type Overview } from "./api";
-import { LicensingHead } from "./shared";
+import { LicensingHead, LicensingReadOnlyNote } from "./shared";
 
 const count = (value: number | null) => (value === null ? "–" : value.toLocaleString("de-DE"));
 
@@ -33,6 +33,7 @@ export function LicensingOverviewPage() {
         title="Übersicht"
         sub="Wie viele Lizenzen die Stellen planen, verglichen mit dem, was im Tenant gekauft und zugewiesen ist."
       />
+      <LicensingReadOnlyNote />
       {failed && (
         <p role="alert" className="panel panel-empty">
           Die Übersicht konnte nicht geladen werden.

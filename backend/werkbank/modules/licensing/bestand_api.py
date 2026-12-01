@@ -98,7 +98,7 @@ def position_license(
                 if text not in hints:
                     hints.append(text)
     stamps = [row.fetched_at for row in packs.values() if row.fetched_at]
-    manager = user.has_any_role(Role.LICENSE_MANAGER)
+    manager = user.has_any_role(Role.LICENSE_READER, Role.LICENSE_MANAGER)
     manage_path = None
     if manager:
         if lic is not None:

@@ -21,7 +21,7 @@ import {
   LICENSING_QUOTAS_PATH,
 } from "../../navigation";
 import { fetchDeviations, refreshPackages, type Deviation, type DeviationList } from "./api";
-import { LicensingHead } from "./shared";
+import { LicensingHead, LicensingReadOnlyNote, useCanEditLicensing } from "./shared";
 
 const PAGE = 200;
 
@@ -53,6 +53,7 @@ export function deviationHref(item: Deviation): string {
 
 /** M365 › Lizenzverwaltung › Abgleich: Plan gegen Lizenzgruppen in Entra. */
 export function DeviationsPage() {
+  const canEdit = useCanEditLicensing();
   const [data, setData] = useState<DeviationList | null>(null);
   const [failed, setFailed] = useState(false);
   const [search, setSearch] = useState("");
@@ -158,16 +159,19 @@ export function DeviationsPage() {
         title="Abgleich"
         sub="Wo die Planung und die Lizenzgruppen in Entra nicht zusammenpassen. Die Werkbank gleicht stündlich ab und ändert nichts in Entra."
         actions={
-          <button
-            type="button"
-            className="button button-secondary"
-            disabled={busy}
-            onClick={refresh}
-          >
-            {busy ? "Wird abgeglichen …" : "Jetzt abgleichen"}
-          </button>
+          canEdit ? (
+            <button
+              type="button"
+              className="button button-secondary"
+              disabled={busy}
+              onClick={refresh}
+            >
+              {busy ? "Wird abgeglichen …" : "Jetzt abgleichen"}
+            </button>
+          ) : undefined
         }
       />
+      <LicensingReadOnlyNote />
       {failed && (
         <p role="alert" className="panel panel-empty">
           Der Abgleich konnte nicht geladen werden.

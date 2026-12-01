@@ -74,7 +74,7 @@ function LicenseListPage({ now }: { now: number }) {
     <div className="page page-wide">
       <header className="page-head">
         <p className="module-label">Microsoft 365 › Tenant</p>
-        <h1>Lizenzen</h1>
+        <h1>Gekaufte Lizenzen</h1>
         <p className="page-sub">
           Gekaufte und zugewiesene Lizenzen deines Tenants. Der Stand wird täglich festgehalten; ein
           Klick auf eine Lizenz zeigt den Verlauf.
@@ -202,7 +202,7 @@ function LicenseDetailPage({ id, now }: { id: number; now: number }) {
 
   const back = (
     <p className="back back-always">
-      <Link to={LICENSES_PATH}>Zurück zu den Lizenzen</Link>
+      <Link to={LICENSES_PATH}>Zurück zu den gekauften Lizenzen</Link>
     </p>
   );
   if (state.status !== "ready") {

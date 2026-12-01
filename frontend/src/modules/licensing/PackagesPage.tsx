@@ -27,7 +27,7 @@ import {
   type OrgMode,
   type Package,
 } from "./api";
-import { LicensingHead, ServiceList } from "./shared";
+import { LicensingHead, LicensingReadOnlyNote, ServiceList, useCanEditLicensing } from "./shared";
 
 interface GroupItem extends ComboItem {
   group: GroupHit;
@@ -272,6 +272,7 @@ function OrgForm({
 
 /** M365 › Lizenzverwaltung › Pakete: Lizenzgruppen aus Entra und Organisationen. */
 export function PackagesPage() {
+  const canEdit = useCanEditLicensing();
   const [packages, setPackages] = useState<Package[] | null>(null);
   const [orgs, setOrgs] = useState<Org[] | null>(null);
   const [failed, setFailed] = useState(false);
@@ -317,7 +318,7 @@ export function PackagesPage() {
         title="Pakete"
         sub="Ein Paket ist eine Lizenzgruppe in Entra mit ihrer Lizenz und den eingeschalteten Diensten. Die Werkbank liest nur und ändert nichts in Entra."
         actions={
-          packages && packages.length > 0 ? (
+          canEdit && packages && packages.length > 0 ? (
             <button
               type="button"
               className="button button-secondary"
@@ -335,7 +336,8 @@ export function PackagesPage() {
         </p>
       )}
       {!failed && !packages && <p role="status">Wird geladen …</p>}
-      {packages && (
+      <LicensingReadOnlyNote />
+      {packages && canEdit && (
         <div className="budget-toolbar">
           <button
             type="button"
@@ -395,7 +397,7 @@ export function PackagesPage() {
                 <th scope="col" className="number">
                   Geplant
                 </th>
-                <th scope="col">Aktion</th>
+                {canEdit && <th scope="col">Aktion</th>}
               </tr>
             </thead>
             <tbody>
@@ -426,45 +428,47 @@ export function PackagesPage() {
                   <td data-label="Geplant" className="number">
                     {pack.planned}
                   </td>
-                  <td>
-                    <span className="budget-row-actions">
-                      <button
-                        type="button"
-                        className="button button-secondary"
-                        aria-label={`${pack.name} bearbeiten`}
-                        onClick={() => {
-                          setMessage(null);
-                          setEditing(pack);
-                        }}
-                      >
-                        Bearbeiten
-                      </button>
-                      <ConfirmButton
-                        className="button button-secondary"
-                        aria-label={`${pack.name} löschen`}
-                        confirm={{
-                          title: `Paket ${pack.name} löschen?`,
-                          text:
-                            pack.planned > 0
-                              ? `${pack.planned} ${pack.planned === 1 ? "Stelle plant" : "Stellen planen"} dieses Paket und planen danach keine Lizenz mehr. Die Gruppe in Entra bleibt unverändert.`
-                              : "Die Gruppe in Entra bleibt unverändert.",
-                          action: "Löschen",
-                          danger: true,
-                        }}
-                        onConfirm={() =>
-                          deletePackage(pack.id).then(() => {
-                            setPackages((current) =>
-                              (current ?? []).filter((entry) => entry.id !== pack.id),
-                            );
-                            setEditing(null);
-                            setMessage({ kind: "status", text: `${pack.name} ist gelöscht.` });
-                          })
-                        }
-                      >
-                        Löschen
-                      </ConfirmButton>
-                    </span>
-                  </td>
+                  {canEdit && (
+                    <td>
+                      <span className="budget-row-actions">
+                        <button
+                          type="button"
+                          className="button button-secondary"
+                          aria-label={`${pack.name} bearbeiten`}
+                          onClick={() => {
+                            setMessage(null);
+                            setEditing(pack);
+                          }}
+                        >
+                          Bearbeiten
+                        </button>
+                        <ConfirmButton
+                          className="button button-secondary"
+                          aria-label={`${pack.name} löschen`}
+                          confirm={{
+                            title: `Paket ${pack.name} löschen?`,
+                            text:
+                              pack.planned > 0
+                                ? `${pack.planned} ${pack.planned === 1 ? "Stelle plant" : "Stellen planen"} dieses Paket und planen danach keine Lizenz mehr. Die Gruppe in Entra bleibt unverändert.`
+                                : "Die Gruppe in Entra bleibt unverändert.",
+                            action: "Löschen",
+                            danger: true,
+                          }}
+                          onConfirm={() =>
+                            deletePackage(pack.id).then(() => {
+                              setPackages((current) =>
+                                (current ?? []).filter((entry) => entry.id !== pack.id),
+                              );
+                              setEditing(null);
+                              setMessage({ kind: "status", text: `${pack.name} ist gelöscht.` });
+                            })
+                          }
+                        >
+                          Löschen
+                        </ConfirmButton>
+                      </span>
+                    </td>
+                  )}
                 </tr>
               ))}
             </tbody>
@@ -476,17 +480,19 @@ export function PackagesPage() {
         <section className="panel" aria-labelledby="lz-orgs">
           <div className="panel-head">
             <h2 id="lz-orgs">Organisationen</h2>
-            <button
-              type="button"
-              className="button button-secondary"
-              aria-expanded={orgEditing !== null}
-              onClick={() => {
-                setMessage(null);
-                setOrgEditing("neu");
-              }}
-            >
-              Organisation anlegen
-            </button>
+            {canEdit && (
+              <button
+                type="button"
+                className="button button-secondary"
+                aria-expanded={orgEditing !== null}
+                onClick={() => {
+                  setMessage(null);
+                  setOrgEditing("neu");
+                }}
+              >
+                Organisation anlegen
+              </button>
+            )}
           </div>
           {orgEditing !== null && (
             <OrgForm
@@ -520,7 +526,7 @@ export function PackagesPage() {
                     <th scope="col" className="number">
                       Stellen
                     </th>
-                    <th scope="col">Aktion</th>
+                    {canEdit && <th scope="col">Aktion</th>}
                   </tr>
                 </thead>
                 <tbody>
@@ -531,43 +537,48 @@ export function PackagesPage() {
                       <td data-label="Stellen" className="number">
                         {org.positions}
                       </td>
-                      <td>
-                        <span className="budget-row-actions">
-                          <button
-                            type="button"
-                            className="button button-secondary"
-                            aria-label={`${org.name} bearbeiten`}
-                            onClick={() => {
-                              setMessage(null);
-                              setOrgEditing(org);
-                            }}
-                          >
-                            Bearbeiten
-                          </button>
-                          {org.positions === 0 && (
-                            <ConfirmButton
+                      {canEdit && (
+                        <td>
+                          <span className="budget-row-actions">
+                            <button
+                              type="button"
                               className="button button-secondary"
-                              aria-label={`${org.name} löschen`}
-                              confirm={{
-                                title: `Organisation ${org.name} löschen?`,
-                                text: "Sie hat keine Stellen mehr.",
-                                action: "Löschen",
-                                danger: true,
+                              aria-label={`${org.name} bearbeiten`}
+                              onClick={() => {
+                                setMessage(null);
+                                setOrgEditing(org);
                               }}
-                              onConfirm={() =>
-                                deleteOrg(org.id).then(() => {
-                                  setOrgs((current) =>
-                                    (current ?? []).filter((entry) => entry.id !== org.id),
-                                  );
-                                  setMessage({ kind: "status", text: `${org.name} ist gelöscht.` });
-                                })
-                              }
                             >
-                              Löschen
-                            </ConfirmButton>
-                          )}
-                        </span>
-                      </td>
+                              Bearbeiten
+                            </button>
+                            {org.positions === 0 && (
+                              <ConfirmButton
+                                className="button button-secondary"
+                                aria-label={`${org.name} löschen`}
+                                confirm={{
+                                  title: `Organisation ${org.name} löschen?`,
+                                  text: "Sie hat keine Stellen mehr.",
+                                  action: "Löschen",
+                                  danger: true,
+                                }}
+                                onConfirm={() =>
+                                  deleteOrg(org.id).then(() => {
+                                    setOrgs((current) =>
+                                      (current ?? []).filter((entry) => entry.id !== org.id),
+                                    );
+                                    setMessage({
+                                      kind: "status",
+                                      text: `${org.name} ist gelöscht.`,
+                                    });
+                                  })
+                                }
+                              >
+                                Löschen
+                              </ConfirmButton>
+                            )}
+                          </span>
+                        </td>
+                      )}
                     </tr>
                   ))}
                 </tbody>

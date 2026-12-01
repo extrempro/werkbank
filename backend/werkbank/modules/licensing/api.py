@@ -50,6 +50,8 @@ router = APIRouter(prefix="/api/licensing")
 
 MODULE = "lizenzen"
 Manager = Annotated[CurrentUser, Depends(require_roles(Role.LICENSE_MANAGER))]
+# Lesen: Lizenz-Leser und Lizenz-Verwalter
+Reader = Annotated[CurrentUser, Depends(require_roles(Role.LICENSE_READER, Role.LICENSE_MANAGER))]
 DirectoryDep = Annotated[LicenseDirectory, Depends(get_directory)]
 PackageId = Annotated[int, Path(ge=1)]
 OrgId = Annotated[int, Path(ge=1)]
@@ -224,7 +226,7 @@ def package_out(row: LicPackage, names: dict[str, str], planned: dict[int, int])
 
 
 @router.get("/packages")
-def list_packages(user: Manager, db: DbDep) -> list[PackageOut]:
+def list_packages(user: Reader, db: DbDep) -> list[PackageOut]:
     names = _sku_names(db)
     planned = _planned_by_package(db)
     return [package_out(row, names, planned) for row in packages(db)]
@@ -375,7 +377,7 @@ def orgs(db: Session) -> list[OrgOut]:
 
 
 @router.get("/orgs")
-def list_orgs(user: Manager, db: DbDep) -> list[OrgOut]:
+def list_orgs(user: Reader, db: DbDep) -> list[OrgOut]:
     return orgs(db)
 
 
@@ -665,7 +667,7 @@ def _apply(db: Session, row: LicPosition, body: PositionIn, user: CurrentUser) -
 
 @router.get("/positions")
 def list_positions(
-    user: Manager, db: DbDep, org_id: Annotated[int | None, Query(ge=1)] = None
+    user: Reader, db: DbDep, org_id: Annotated[int | None, Query(ge=1)] = None
 ) -> list[PositionOut]:
     query = select(LicPosition).order_by(LicPosition.title, LicPosition.id)
     if org_id is not None:
@@ -674,7 +676,7 @@ def list_positions(
 
 
 @router.get("/positions/{position_id}")
-def get_position(position_id: PositionId, user: Manager, db: DbDep) -> PositionDetailOut:
+def get_position(position_id: PositionId, user: Reader, db: DbDep) -> PositionDetailOut:
     row = db.get(LicPosition, position_id)
     if row is None:
         raise _not_found()
@@ -818,7 +820,7 @@ class OverviewOut(BaseModel):
 
 
 @router.get("/overview")
-def overview(user: Manager, db: DbDep) -> OverviewOut:
+def overview(user: Reader, db: DbDep) -> OverviewOut:
     pack_rows = packages(db)
     names = _sku_names(db)
     pack_sku = {row.id: row.sku_id for row in pack_rows}
@@ -911,7 +913,7 @@ class DeviationListOut(BaseModel):
 
 
 @router.get("/deviations")
-def list_deviations(user: Manager, db: DbDep) -> DeviationListOut:
+def list_deviations(user: Reader, db: DbDep) -> DeviationListOut:
     seen = {row.key: row for row in db.scalars(select(LicDeviationSeen))}
     stamps = [row.fetched_at for row in packages(db) if row.fetched_at is not None]
     return DeviationListOut(

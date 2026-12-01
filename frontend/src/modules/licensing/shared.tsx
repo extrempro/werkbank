@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { createContext, useContext, type ReactNode } from "react";
 import type { Service } from "./api";
 
 /** Kopf einer Seite der Lizenzverwaltung. */
@@ -89,5 +89,25 @@ export function ServiceList({ services }: { services: readonly Service[] }) {
         )}
       </details>
     </div>
+  );
+}
+
+/** Darf die Person ändern (Lizenz-Verwalter) oder nur lesen (`Lizenzen.Leser`)? */
+export const LicensingEditContext = createContext(true);
+
+export function useCanEditLicensing(): boolean {
+  return useContext(LicensingEditContext);
+}
+
+/** Hinweis oben auf den Seiten der Lizenzverwaltung für Lesende. */
+export function LicensingReadOnlyNote() {
+  if (useCanEditLicensing()) {
+    return null;
+  }
+  return (
+    <p className="hint-box budget-readonly">
+      <strong>Nur Lesezugriff.</strong> Du siehst Planung, Abgleich und gekaufte Lizenzen, kannst
+      aber nichts ändern. Die Rolle kommt aus der Entra-Gruppe.
+    </p>
   );
 }

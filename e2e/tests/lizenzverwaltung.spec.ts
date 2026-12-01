@@ -40,6 +40,45 @@ test("Lizenz-Verwalter sieht Lizenzverwaltung und Tenant ohne Zertifikate", asyn
   );
 });
 
+test("Lizenz-Leser sieht die Lizenzverwaltung nur zum Lesen", async ({
+  page,
+}) => {
+  await loginAs(page, ["Lizenzen.Leser"], "Lea Leser");
+  expect((await page.request.get("/api/licensing/positions")).status()).toBe(
+    200,
+  );
+  expect((await page.request.get("/api/tenant/licenses")).status()).toBe(200);
+  expect((await page.request.get("/api/tenant/users")).status()).toBe(403);
+
+  await page.goto("/m365/lizenzverwaltung/stellen");
+  await expect(
+    page.getByRole("heading", { level: 1, name: "Stellen" }),
+  ).toBeVisible();
+  await expect(page.getByText("Nur Lesezugriff.")).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Stelle anlegen" }),
+  ).toHaveCount(0);
+  await expectNoA11yViolations(page);
+
+  await page.goto("/m365/lizenzverwaltung/pakete");
+  await expect(page.getByText("Nur Lesezugriff.")).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Organisation anlegen" }),
+  ).toHaveCount(0);
+
+  await page.goto("/m365/lizenzen");
+  await expect(
+    page.getByRole("heading", { level: 1, name: "Gekaufte Lizenzen" }),
+  ).toBeVisible();
+  await expectNoA11yViolations(page);
+
+  // Kein Import für Leser
+  await page.goto("/m365/lizenzverwaltung/import");
+  await expect(
+    page.getByRole("heading", { level: 1, name: "Import" }),
+  ).toHaveCount(0);
+});
+
 test("Organisation und Stelle anlegen, finden, bearbeiten und löschen", async ({
   page,
 }, testInfo) => {
