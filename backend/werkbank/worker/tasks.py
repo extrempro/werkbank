@@ -43,6 +43,10 @@ from werkbank.modules.inventory.loans import LOAN_JOB, LOAN_JOB_INTERVAL, loan_j
 from werkbank.modules.inventory.notifications import inventory_notifications
 from werkbank.modules.inventory.psref_sync import PSREF_SYNC, PSREF_SYNC_INTERVAL, psref_job
 from werkbank.modules.inventory.sync import NINJA_SYNC, NINJA_SYNC_INTERVAL, ninja_sync_job
+from werkbank.modules.licensing.notifications import licensing_notifications
+from werkbank.modules.licensing.sync import SYNC_INTERVAL as LICENSING_SYNC_INTERVAL
+from werkbank.modules.licensing.sync import SYNC_JOB as LICENSING_SYNC
+from werkbank.modules.licensing.sync import sync_job as licensing_sync_job
 from werkbank.modules.m365_config.ai_texts import GENERATE_AI_TEXTS, generate_ai_texts_job
 from werkbank.modules.m365_config.jobs import COLLECT, collect_job
 from werkbank.modules.m365_config.notifications import m365_config_notifications
@@ -165,6 +169,7 @@ NOTIFICATION_SOURCES = (
     core_notifications,
     m365_config_notifications,
     tenant_notifications,
+    licensing_notifications,
     evergreen_notifications,
     budget_notifications,
     monitoring_notifications,
@@ -212,6 +217,9 @@ def build_registry(settings: Settings) -> dict[str, JobType]:
     if settings.collector_configured:
         registry[COLLECT] = JobType(
             handler=collect_job, interval=timedelta(hours=max(settings.collector_interval_hours, 1))
+        )
+        registry[LICENSING_SYNC] = JobType(
+            handler=licensing_sync_job, interval=LICENSING_SYNC_INTERVAL
         )
         registry[FETCH_MESSAGES] = JobType(
             handler=fetch_messages_job,

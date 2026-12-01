@@ -54,7 +54,7 @@ const NONE = "keine";
 
 type PositionSort = "stelle" | "kostenstelle" | "person" | "paket" | "angelegt";
 type PositionGroup = "keine" | "organisation" | "kostenstelle" | "gruppe" | "paket";
-type PositionFilter = "alle" | "besetzt" | "frei" | "ohne";
+type PositionFilter = "alle" | "besetzt" | "frei" | "ohne" | "abweichung";
 
 const SORTS: readonly SortOption<PositionSort>[] = [
   { key: "stelle", label: "Stelle", up: "A–Z", down: "Z–A" },
@@ -272,6 +272,16 @@ function PositionEditor({
   return (
     <div className="detail-body">
       <h2>{id === null ? "Stelle anlegen" : detail?.title}</h2>
+      {detail && detail.deviation_details.length > 0 && (
+        <div className="hint-box hint-bad">
+          <strong>Abgleich mit Entra</strong>
+          <ul>
+            {detail.deviation_details.map((text) => (
+              <li key={text}>{text}</li>
+            ))}
+          </ul>
+        </div>
+      )}
       <form className="settings-form" onSubmit={submit} noValidate>
         <RequiredNote />
         <ErrorSummary problems={problems} />
@@ -451,7 +461,8 @@ export function PositionsPage() {
       (status === "alle" ||
         (status === "besetzt" && !isFree(row)) ||
         (status === "frei" && isFree(row)) ||
-        (status === "ohne" && row.package_id === null)) &&
+        (status === "ohne" && row.package_id === null) ||
+        (status === "abweichung" && row.deviations.length > 0)) &&
       (orgFilter === "" || String(row.org_id) === orgFilter) &&
       (packageFilter === "" ||
         (packageFilter === NONE
@@ -516,6 +527,7 @@ export function PositionsPage() {
     besetzt: all.filter((row) => !isFree(row)).length,
     frei: all.filter(isFree).length,
     ohne: all.filter((row) => row.package_id === null).length,
+    abweichung: all.filter((row) => row.deviations.length > 0).length,
   };
   const bulkName =
     bulkTarget === NONE
@@ -577,6 +589,7 @@ export function PositionsPage() {
               { value: "besetzt", label: "Besetzt", count: counts.besetzt },
               { value: "frei", label: "Frei", count: counts.frei },
               { value: "ohne", label: "Ohne Lizenz", count: counts.ohne },
+              { value: "abweichung", label: "Mit Abweichung", count: counts.abweichung },
             ],
           }}
           moreActive={(orgFilter ? 1 : 0) + (packageFilter ? 1 : 0)}
@@ -750,6 +763,15 @@ export function PositionsPage() {
                               <td data-label="Paket">
                                 {row.package_name ?? "keine Lizenz"}
                                 {row.sku_name && <span className="fg-sub">{row.sku_name}</span>}
+                                {row.deviations.length > 0 && (
+                                  <span className="fg-sub">
+                                    <span className="pill pill-bad">
+                                      {row.deviations.length === 1
+                                        ? "1 Abweichung"
+                                        : `${row.deviations.length} Abweichungen`}
+                                    </span>
+                                  </span>
+                                )}
                               </td>
                             </LinkRow>
                           );

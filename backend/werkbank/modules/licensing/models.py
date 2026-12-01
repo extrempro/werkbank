@@ -98,3 +98,31 @@ class LicPositionEvent(Base):
     text: Mapped[str] = mapped_column(String(300))
     # True bei Änderungen aus einem Import
     imported: Mapped[bool] = mapped_column(Boolean, default=False, server_default=sql_text("false"))
+
+
+class LicGroupMember(Base):
+    """Direktes Mitglied (Person) einer Paketgruppe beim letzten Abgleich."""
+
+    __tablename__ = "lic_group_members"
+
+    package_id: Mapped[int] = mapped_column(
+        ForeignKey("lic_packages.id", ondelete="CASCADE"), primary_key=True
+    )
+    oid: Mapped[str] = mapped_column(String(36), primary_key=True, index=True)
+    name: Mapped[str] = mapped_column(String(200), default="", server_default="")
+    upn: Mapped[str] = mapped_column(String(200), default="", server_default="")
+    given_name: Mapped[str] = mapped_column(String(100), default="", server_default="")
+    surname: Mapped[str] = mapped_column(String(100), default="", server_default="")
+    enabled: Mapped[bool] = mapped_column(Boolean, default=True, server_default=sql_text("true"))
+
+
+class LicDeviationSeen(Base):
+    """Seit wann eine Abweichung besteht; für „neu“ und damit jede nur einmal gemeldet wird."""
+
+    __tablename__ = "lic_deviations_seen"
+
+    key: Mapped[str] = mapped_column(String(200), primary_key=True)
+    first_seen: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    last_seen: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    # Beim ersten Abgleich gefunden: Ausgangsstand, wird nicht gemeldet
+    baseline: Mapped[bool] = mapped_column(Boolean, default=False, server_default=sql_text("false"))

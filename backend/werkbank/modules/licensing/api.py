@@ -23,19 +23,21 @@ from werkbank.modules.inventory.people import (
     PeopleFinder,
     get_people_finder,
 )
+from werkbank.modules.licensing.deviations import KINDS as DEVIATION_KINDS
+from werkbank.modules.licensing.deviations import compute, record_seen
 from werkbank.modules.licensing.entra import (
     DirectoryError,
     LicenseDirectory,
-    SkuPlans,
     get_directory,
-    services_of,
 )
 from werkbank.modules.licensing.models import (
+    LicDeviationSeen,
     LicOrg,
     LicPackage,
     LicPosition,
     LicPositionEvent,
 )
+from werkbank.modules.licensing.sync import packages, refresh_package, refresh_packages
 from werkbank.modules.tenant.models import TenantLicense
 from werkbank.modules.tenant.names import license_name
 
@@ -200,60 +202,6 @@ def package_out(row: LicPackage, names: dict[str, str], planned: dict[int, int])
     )
 
 
-def packages(db: Session) -> list[LicPackage]:
-    return list(db.scalars(select(LicPackage).order_by(LicPackage.sort, LicPackage.name)))
-
-
-def refresh_package(
-    db: Session, row: LicPackage, directory: LicenseDirectory, plans: dict[str, SkuPlans]
-) -> None:
-    """Liest Name, Lizenz, Dienste und Mitgliederzahl der Gruppe neu."""
-    now = now_utc()
-    try:
-        info = directory.group(row.group_oid)
-    except DirectoryError as exc:
-        row.fetch_error = str(exc)[:300]
-        return
-    if info is None:
-        row.fetch_error = "Die Gruppe gibt es in Entra nicht mehr."
-        row.fetched_at = now
-        return
-    row.group_name = info.name or row.group_name
-    if info.licenses:
-        sku_id, disabled = next(iter(info.licenses.items()))
-        row.sku_id = sku_id
-        row.services = services_of(plans.get(sku_id), disabled)
-        row.fetch_error = (
-            "Die Gruppe weist mehrere Lizenzen zu; gezählt wird nur die erste."
-            if len(info.licenses) > 1
-            else ""
-        )
-    else:
-        row.sku_id = ""
-        row.services = []
-        row.fetch_error = "Die Gruppe weist keine Lizenz zu."
-    try:
-        row.members = len(directory.members(row.group_oid))
-    except DirectoryError:
-        row.members = None
-    row.fetched_at = now
-
-
-def refresh_packages(db: Session, directory: LicenseDirectory) -> int:
-    rows = packages(db)
-    if not rows:
-        return 0
-    try:
-        plans = directory.sku_plans()
-    except DirectoryError as exc:
-        for row in rows:
-            row.fetch_error = str(exc)[:300]
-        return 0
-    for row in rows:
-        refresh_package(db, row, directory, plans)
-    return len(rows)
-
-
 @router.get("/packages")
 def list_packages(user: Manager, db: DbDep) -> list[PackageOut]:
     names = _sku_names(db)
@@ -362,6 +310,7 @@ def refresh_all_packages(
     request: Request, user: Manager, db: DbDep, directory: DirectoryDep
 ) -> list[PackageOut]:
     count = refresh_packages(db, directory)
+    record_seen(db, now_utc())
     _audit(db, request, user, "pakete_abgerufen", "paket", "alle", {"pakete": count})
     db.commit()
     return list_packages(user, db)
@@ -528,10 +477,14 @@ class PositionOut(BaseModel):
     note: str
     created_at: datetime
     updated_at: datetime
+    # Arten der Abweichungen aus dem Abgleich (siehe /deviations)
+    deviations: list[str] = []
 
 
 class PositionDetailOut(PositionOut):
     events: list[EventOut]
+    # Abweichungen zu dieser Stelle (Titel und Einzelheiten)
+    deviation_details: list[str] = []
 
 
 class BulkIn(BaseModel):
@@ -550,6 +503,10 @@ def _event(db: Session, position_id: int, user: CurrentUser | None, text: str) -
 
 
 def positions_out(db: Session, rows: list[LicPosition]) -> list[PositionOut]:
+    by_position: dict[int, list[str]] = {}
+    for item in compute(db):
+        if item.position_id is not None:
+            by_position.setdefault(item.position_id, []).append(item.kind)
     org_names = dict(db.execute(select(LicOrg.id, LicOrg.name)).all())
     pack_rows = {row.id: row for row in packages(db)}
     names = _sku_names(db)
@@ -576,6 +533,7 @@ def positions_out(db: Session, rows: list[LicPosition]) -> list[PositionOut]:
                 note=row.note,
                 created_at=row.created_at,
                 updated_at=row.updated_at,
+                deviations=by_position.get(row.id, []),
             )
         )
     return result
@@ -591,6 +549,9 @@ def _detail(db: Session, row: LicPosition) -> PositionDetailOut:
     base = positions_out(db, [row])[0]
     return PositionDetailOut(
         **base.model_dump(),
+        deviation_details=[
+            f"{item.title}: {item.detail}" for item in compute(db) if item.position_id == row.id
+        ],
         events=[
             EventOut(at=event.at, user_name=event.user_name, text=event.text) for event in events
         ],
@@ -767,8 +728,20 @@ class CostRowOut(BaseModel):
     total: int
 
 
+class PackageSumOut(BaseModel):
+    id: int
+    name: str
+    sku_name: str
+    planned: int
+    # Mitglieder der Gruppe in Entra; None, solange nicht gelesen
+    members: int | None
+
+
 class OverviewOut(BaseModel):
     licenses: list[LicenseSumOut]
+    packages: list[PackageSumOut]
+    warnings: int
+    hints: int
     groups: list[str]
     license_names: list[str]
     cost_centers: list[CostRowOut]
@@ -817,8 +790,22 @@ def overview(user: Manager, db: DbDep) -> OverviewOut:
                 packages=[row.name for row in pack_rows if row.sku_id == sku],
             )
         )
+    planned_packs = _planned_by_package(db)
+    found = compute(db)
     return OverviewOut(
         licenses=licenses,
+        packages=[
+            PackageSumOut(
+                id=row.id,
+                name=row.name,
+                sku_name=names.get(row.sku_id, row.sku_id),
+                planned=planned_packs.get(row.id, 0),
+                members=row.members,
+            )
+            for row in pack_rows
+        ],
+        warnings=sum(1 for item in found if item.level == "warnung"),
+        hints=sum(1 for item in found if item.level == "hinweis"),
         groups=sorted(groups, key=lambda value: (value == "-", value)),
         license_names=[names.get(sku, sku) for sku in skus],
         cost_centers=[
@@ -828,4 +815,53 @@ def overview(user: Manager, db: DbDep) -> OverviewOut:
         positions=len(rows),
         filled=sum(1 for row in rows if row.person_oid or row.person_text),
         without_license=sum(1 for row in rows if row.package_id is None),
+    )
+
+
+# --- Abgleich ---------------------------------------------------------------------------------
+
+
+class DeviationOut(BaseModel):
+    key: str
+    kind: str
+    level: str
+    title: str
+    subject: str
+    detail: str
+    position_id: int | None
+    package_id: int | None
+    first_seen: datetime | None
+    # Nach dem ersten Abgleich dazugekommen
+    new: bool
+
+
+class DeviationListOut(BaseModel):
+    entries: list[DeviationOut]
+    kinds: dict[str, str]
+    # Ältester Stand der Paketgruppen; None, solange nichts gelesen wurde
+    fetched_at: datetime | None
+
+
+@router.get("/deviations")
+def list_deviations(user: Manager, db: DbDep) -> DeviationListOut:
+    seen = {row.key: row for row in db.scalars(select(LicDeviationSeen))}
+    stamps = [row.fetched_at for row in packages(db) if row.fetched_at is not None]
+    return DeviationListOut(
+        entries=[
+            DeviationOut(
+                key=item.key,
+                kind=item.kind,
+                level=item.level,
+                title=item.title,
+                subject=item.subject,
+                detail=item.detail,
+                position_id=item.position_id,
+                package_id=item.package_id,
+                first_seen=seen[item.key].first_seen if item.key in seen else None,
+                new=item.key in seen and not seen[item.key].baseline,
+            )
+            for item in compute(db)
+        ],
+        kinds={kind: title for kind, (_, title) in DEVIATION_KINDS.items()},
+        fetched_at=min(stamps) if stamps else None,
     )

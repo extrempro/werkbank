@@ -56,6 +56,7 @@ from werkbank.modules.inventory.statistics import router as inventory_statistics
 from werkbank.modules.inventory.tasks import inventory_tasks
 from werkbank.modules.inventory.whereabouts import router as inventory_whereabouts_router
 from werkbank.modules.licensing.api import router as licensing_router
+from werkbank.modules.licensing.notifications import licensing_tasks
 from werkbank.modules.m365_config.api import router as m365_config_router
 from werkbank.modules.m365_config.permissions import router as collector_check_router
 from werkbank.modules.m365_config.recommendations_api import router as recommendations_router
@@ -136,6 +137,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         devices_tasks,
         netbird_tasks,
         tickets_tasks,
+        licensing_tasks,
         doku_tasks,
     ]
     # Module, die Treffer für die Suche liefern

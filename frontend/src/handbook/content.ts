@@ -650,7 +650,7 @@ export const AREAS: readonly Area[] = [
               },
               {
                 kind: "text",
-                text: "Die Werkbank zeigt dann Lizenz, Dienste (an oder aus) und wie viele Personen in der Gruppe sind. „Aus Entra neu lesen“ holt den aktuellen Stand. Vergibt eine Gruppe keine oder mehrere Lizenzen, steht ein Hinweis am Paket.",
+                text: "Die Werkbank zeigt dann Lizenz, Dienste (an oder aus) und wie viele Personen in der Gruppe sind. „Aus Entra neu lesen“ holt den aktuellen Stand; das passiert auch stündlich von selbst. Vergibt eine Gruppe keine oder mehrere Lizenzen, steht ein Hinweis am Paket.",
               },
               {
                 kind: "text",
@@ -686,6 +686,34 @@ export const AREAS: readonly Area[] = [
               },
             ],
             links: [{ to: "/m365/lizenzverwaltung/stellen", label: "Zu den Stellen" }],
+          },
+          {
+            id: "lizenz-abgleich",
+            title: "Abgleich mit Entra",
+            blocks: [
+              {
+                kind: "text",
+                text: "Einmal in der Stunde liest die Werkbank die Mitglieder der Lizenzgruppen und vergleicht sie mit den Stellen. Mit „Jetzt abgleichen“ geht es sofort. Die Werkbank ändert dabei nichts in Entra; was sie findet, setzt du selbst in Entra um oder passt die Planung an.",
+              },
+              {
+                kind: "list",
+                items: [
+                  "Geplant, aber nicht in der Gruppe: Die Stelle plant ein Paket, die Person ist aber nicht in dessen Gruppe.",
+                  "In einer anderen Paketgruppe als geplant: zum Beispiel E3 eingeschränkt geplant, aber in E3 mit allen Diensten.",
+                  "In einer Paketgruppe, Stelle plant keine Lizenz.",
+                  "In einer Paketgruppe ohne Stelle: Die Person hat eine Lizenz, steht aber auf keiner Stelle.",
+                  "Konto deaktiviert, aber in einer Paketgruppe: Die Lizenz ist belegt, wird aber nicht genutzt.",
+                  "In mehreren Paketgruppen.",
+                  "Person auf mehreren Stellen und Stelle frei, aber Lizenz geplant: Das sind Hinweise, sie können gewollt sein.",
+                  "Mehr geplant als gekauft: für eine Lizenzart.",
+                ],
+              },
+              {
+                kind: "text",
+                text: "Was beim ersten Abgleich schon da ist, gilt als Ausgangsstand. Danach meldet die Glocke jede neue Abweichung einmal, und auf der Startseite steht eine Aufgabe, solange es Warnungen gibt. In der Liste der Stellen findest du betroffene Stellen über „Mit Abweichung“; im Detail steht, was nicht passt.",
+              },
+            ],
+            links: [{ to: "/m365/lizenzverwaltung/abgleich", label: "Zum Abgleich" }],
           },
         ],
       },

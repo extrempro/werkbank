@@ -43,6 +43,7 @@ export const USAGE_PATH = "/m365/nutzung";
 export const LICENSING_PATH = "/m365/lizenzverwaltung";
 export const LICENSING_POSITIONS_PATH = "/m365/lizenzverwaltung/stellen";
 export const LICENSING_PACKAGES_PATH = "/m365/lizenzverwaltung/pakete";
+export const LICENSING_DEVIATIONS_PATH = "/m365/lizenzverwaltung/abgleich";
 export const DEVICE_ASSOCIATION_PATH = "/m365/geraete/zuordnung";
 export const BUDGET_PATH = "/budget";
 export const BUDGET_ACCOUNTS_PATH = "/budget/konten";
@@ -195,6 +196,7 @@ export function areasFor(roles: readonly string[]): NavArea[] {
         items: [
           { path: LICENSING_PATH, label: "Übersicht", icon: "uebersicht" },
           { path: LICENSING_POSITIONS_PATH, label: "Stellen", icon: "benutzer" },
+          { path: LICENSING_DEVIATIONS_PATH, label: "Abgleich", icon: "aenderungen" },
           { path: LICENSING_PACKAGES_PATH, label: "Pakete", icon: "lizenzen" },
         ],
       });

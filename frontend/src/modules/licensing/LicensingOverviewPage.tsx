@@ -2,7 +2,11 @@ import { useEffect, useState } from "react";
 import { InfoTip } from "../../components/InfoTip";
 import { Link } from "../../components/Link";
 import { formatDay } from "../../components/LineChart";
-import { LICENSING_PACKAGES_PATH, LICENSING_POSITIONS_PATH } from "../../navigation";
+import {
+  LICENSING_DEVIATIONS_PATH,
+  LICENSING_PACKAGES_PATH,
+  LICENSING_POSITIONS_PATH,
+} from "../../navigation";
 import { fetchOverview, type Overview } from "./api";
 import { LicensingHead } from "./shared";
 
@@ -49,6 +53,15 @@ export function LicensingOverviewPage() {
             <div className="kpi">
               <dt>Ohne Lizenz geplant</dt>
               <dd className="kpi-number">{count(data.without_license)}</dd>
+            </div>
+            <div className="kpi">
+              <dt>
+                Abweichungen <InfoTip term="lizenzen.abgleich" />
+              </dt>
+              <dd className="kpi-number">
+                <Link to={LICENSING_DEVIATIONS_PATH}>{count(data.warnings)}</Link>
+              </dd>
+              {data.hints > 0 && <dd className="small">dazu {count(data.hints)} Hinweise</dd>}
             </div>
           </dl>
 
@@ -122,6 +135,60 @@ export function LicensingOverviewPage() {
               </div>
             )}
           </section>
+
+          {data.packages.length > 0 && (
+            <section className="panel" aria-labelledby="lz-pakete">
+              <div className="panel-head">
+                <h2 id="lz-pakete">Je Paket</h2>
+              </div>
+              <div
+                className="table-wrap card-wrap"
+                tabIndex={0}
+                role="region"
+                aria-label="Lizenzen je Paket"
+              >
+                <table className="table-cards">
+                  <caption className="visually-hidden">Geplant und in der Gruppe je Paket</caption>
+                  <thead>
+                    <tr>
+                      <th scope="col">Paket</th>
+                      <th scope="col">Lizenz</th>
+                      <th scope="col" className="number">
+                        Geplant
+                      </th>
+                      <th scope="col" className="number">
+                        In der Gruppe
+                      </th>
+                      <th scope="col" className="number">
+                        Unterschied
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {data.packages.map((row) => (
+                      <tr key={row.id}>
+                        <th scope="row">{row.name}</th>
+                        <td data-label="Lizenz">{row.sku_name || "–"}</td>
+                        <td data-label="Geplant" className="number">
+                          {count(row.planned)}
+                        </td>
+                        <td data-label="In der Gruppe" className="number">
+                          {count(row.members)}
+                        </td>
+                        <td data-label="Unterschied" className="number">
+                          {row.members === null
+                            ? "–"
+                            : row.members === row.planned
+                              ? "passt"
+                              : `${row.members > row.planned ? "+" : ""}${row.members - row.planned}`}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </section>
+          )}
 
           <section className="panel" aria-labelledby="lz-kostenstellen">
             <div className="panel-head">

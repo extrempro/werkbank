@@ -77,6 +77,8 @@ export interface Position {
   note: string;
   created_at: string;
   updated_at: string;
+  /** Arten der Abweichungen aus dem Abgleich mit Entra */
+  deviations: string[];
 }
 
 export interface PositionEvent {
@@ -87,6 +89,8 @@ export interface PositionEvent {
 
 export interface PositionDetail extends Position {
   events: PositionEvent[];
+  /** Abweichungen zu dieser Stelle in Worten */
+  deviation_details: string[];
 }
 
 export interface PositionUpdate {
@@ -119,8 +123,19 @@ export interface CostRow {
   total: number;
 }
 
+export interface PackageSum {
+  id: number;
+  name: string;
+  sku_name: string;
+  planned: number;
+  members: number | null;
+}
+
 export interface Overview {
   licenses: LicenseSum[];
+  packages: PackageSum[];
+  warnings: number;
+  hints: number;
   groups: string[];
   license_names: string[];
   cost_centers: CostRow[];
@@ -160,6 +175,31 @@ export const searchLicensePeople = (query: string): Promise<Person[]> =>
   getJson(`${BASE}/people?q=${encodeURIComponent(query)}`);
 
 export const fetchOverview = (): Promise<Overview> => getJson(`${BASE}/overview`);
+
+export type DeviationLevel = "warnung" | "hinweis";
+
+export interface Deviation {
+  key: string;
+  kind: string;
+  level: DeviationLevel;
+  title: string;
+  subject: string;
+  detail: string;
+  position_id: number | null;
+  package_id: number | null;
+  first_seen: string | null;
+  /** Nach dem ersten Abgleich dazugekommen */
+  new: boolean;
+}
+
+export interface DeviationList {
+  entries: Deviation[];
+  /** Art → Titel, in fester Reihenfolge */
+  kinds: Record<string, string>;
+  fetched_at: string | null;
+}
+
+export const fetchDeviations = (): Promise<DeviationList> => getJson(`${BASE}/deviations`);
 
 /** Wer auf der Stelle sitzt, für Listen: Person aus Entra, sonst der Name als Text */
 export function personLabel(position: Position): string {

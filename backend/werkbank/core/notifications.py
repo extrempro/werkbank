@@ -87,6 +87,11 @@ KINDS: dict[str, KindInfo] = {
         "Lizenzen voll, überbucht oder Stichtag naht",
         (Role.TENANT_READER, Role.LICENSE_MANAGER),
     ),
+    "lizenzen.abweichung": KindInfo(
+        "M365-Lizenzen",
+        "Neue Abweichung zwischen Lizenzplanung und Lizenzgruppen in Entra",
+        (Role.LICENSE_MANAGER,),
+    ),
     "evergreen.neu": KindInfo(
         "Evergreen",
         "Neue Einträge zum Sichten",
