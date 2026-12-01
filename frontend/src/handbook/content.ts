@@ -737,7 +737,7 @@ export const AREAS: readonly Area[] = [
                 kind: "steps",
                 items: [
                   "Wähle unter „Import“ die Excel-Datei.",
-                  "Jedes Blatt wird eine Organisation. Wähle eine bestehende oder lass sie neu anlegen.",
+                  "Jedes Blatt wird eine Organisation. Wähle eine bestehende oder lass sie neu anlegen. Unter „Paket für Zeilen ohne Lizenz“ gibst du ein Paket vor, das alle Zeilen ohne eigenen Lizenzwert bekommen, zum Beispiel wenn die Liste einer Organisation gar keine Lizenzspalte hat.",
                   "Prüf, als was jede Spalte übernommen wird, zum Beispiel Kostenstelle, Stelle oder Name. Spalten mit Kreuzen (etwa „Gruppe 1“ oder „E3“) übernimmst du als „Kreuz in der Spalte“. Summen stellst du auf „nicht übernehmen“; eine eigene Zählung rechts neben der Liste (nach einer leeren Spalte) schlägt die Werkbank gar nicht erst vor.",
                   "Wähle „Prüfen“. Ordne danach jeden Wert der Lizenzspalte einem Paket zu.",
                   "Geh die Zeilen durch, entscheide je Zeile über Person und Aktion und wähle „Übernehmen“.",
@@ -1900,7 +1900,7 @@ export const AREAS: readonly Area[] = [
               },
               {
                 kind: "text",
-                text: "Eine interne Notiz sieht nur, wer im Bereich Mitglied ist. Der Melder sieht sie nicht und bekommt keine Mail. Rechts stehen Bereich, Priorität und Beteiligte. Über „Verschieben nach“ gibst du ein Ticket an einen anderen Bereich ab; bist du dort nicht Mitglied, siehst du es danach nicht mehr.",
+                text: "Eine interne Notiz sieht nur, wer im Bereich Mitglied ist. Der Melder sieht sie nicht und bekommt keine Mail. Rechts stehen Bereich, Priorität und Beteiligte; dort nimmst du Beteiligte heraus, neue kommen über „An“ und „Cc“ beim Antworten dazu. Über „Verschieben nach“ gibst du ein Ticket an einen anderen Bereich ab; bist du dort nicht Mitglied, siehst du es danach nicht mehr.",
               },
               {
                 kind: "text",

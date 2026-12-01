@@ -506,8 +506,17 @@ describe("Import", () => {
     expect((screen.getByLabelText("Spalte Name übernehmen als") as HTMLSelectElement).value).toBe(
       "name",
     );
+    // Paket für Zeilen ohne Lizenz je Organisation
+    const fallback = screen.getByLabelText(/Paket für Zeilen ohne Lizenz/, {
+      selector: "select",
+    }) as HTMLSelectElement;
+    await waitFor(() => expect(fallback.options.length).toBeGreaterThan(1));
+    fireEvent.change(fallback, { target: { value: "2" } });
     fireEvent.click(screen.getByRole("button", { name: "Prüfen" }));
     await screen.findByRole("table", { name: "Zeilen des Imports" });
+    expect(calls.find((call) => call.url.endsWith("/import/check"))?.body).toMatchObject({
+      sheets: [{ default_package_id: 2 }],
+    });
     expect(screen.getByText("Person mehrmals in der Datei")).toBeTruthy();
     // Mehrdeutig: vorbelegt ist der Name als Text, eine Person lässt sich wählen
     const kim = screen.getByLabelText("Person für Leitung (Zeile 2)") as HTMLSelectElement;

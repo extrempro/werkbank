@@ -99,6 +99,11 @@ export const HELP = {
     text: "Was die Lizenzverwaltung für diese Stelle plant und in welcher Lizenzgruppe die Person in Entra ist. Verknüpft wird über die Person, freie Stellen von Hand.",
     topic: ["it-bestand", "stellen"],
   },
+  "lizenzen.import-paket": {
+    term: "Paket für Zeilen ohne Lizenz",
+    text: "Dieses Paket bekommen alle Zeilen des Blatts, in denen keine Lizenz steht. Zeilen mit eigenem Lizenzwert behalten dessen Paket.",
+    topic: ["m365", "lizenz-import"],
+  },
   "lizenzen.zaehlweise": {
     term: "Zählweise einer Organisation",
     text: "„Stellen“ zählt jede Stelle einzeln mit ihrem Paket. „Kontingente“ ist für Organisationen, die feste Mengen je Bereich bekommen; die Personen ordnest du dort zu.",
@@ -656,7 +661,7 @@ export const HELP = {
   },
   "tickets.beteiligte": {
     term: "Beteiligte",
-    text: "Personen, die Antworten an den Melder in Kopie bekommen.",
+    text: "Personen, die Antworten an alle in Kopie bekommen. Neue kommen über „An“ und „Cc“ beim Antworten dazu.",
     topic: ["tickets", "ticket"],
   },
   "tickets.zuweisung": {
