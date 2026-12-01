@@ -4,6 +4,13 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.179.1] – 2026-12-01
+
+### Behoben
+
+- FortiAnalyzer: Bei einem langsamen FortiAnalyzer brach die Log-Suche nach 5 Sekunden mit „dauert zu lange“ ab. Jetzt fragt die Werkbank mit wachsenden Pausen (0,5 bis 5 s) nach, je Anfrage höchstens 60 s; der Abruf im Hintergrund wartet bis zu 4 Minuten, „FortiAnalyzer prüfen“ bis zu 45 s und zählt eine dann noch laufende Suche als geklappt (mit Fortschritt). Die Meldung bei „dauert zu lange“ nennt Wartezeit und Fortschritt.
+- Hinweis bei „Access denied“, Handbuch und Spec nennen die nötigen Rechte richtig: „Log View/FortiView: Read-Write“ und „Device Manager: Read-Only“ (vorher „Log View lesen“).
+
 ## [0.179.0] – 2026-12-01
 
 ### Hinzugefügt
