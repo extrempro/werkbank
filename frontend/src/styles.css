@@ -1643,6 +1643,21 @@ th {
   overflow-wrap: anywhere;
 }
 
+/* Aber: Knöpfe und Kennzeichen brechen nie mitten im Wort, und die Zeilenüberschrift behält
+   eine lesbare Breite. Sonst gibt die Tabelle einer Spalte mit viel Fließtext (z. B. Dienste
+   der Lizenzpakete) fast den ganzen Platz und quetscht die übrigen Spalten auf wenige Zeichen. */
+.table-wrap td :is(.button, .pill),
+.case-table td :is(.button, .pill) {
+  overflow-wrap: normal;
+  white-space: nowrap;
+}
+
+@container (min-width: 761px) {
+  .table-wrap th[scope="row"] {
+    min-width: 12rem;
+  }
+}
+
 /* Spaltenbreiten ziehen (components/ColumnResize.tsx). Bezug für den Griff; angeheftete
    Köpfe (table-sticky, case-table) bleiben angeheftet, darum ohne Gewicht (:where). */
 :where(.col-resize-on) thead th {
