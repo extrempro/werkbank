@@ -157,8 +157,9 @@ class SheetIn(BaseModel):
 
 class CheckIn(BaseModel):
     sheets: list[SheetIn] = Field(min_length=1, max_length=20)
-    # Wert der Lizenzspalte → Paket (None: keine Lizenz); fehlende Werte schlägt der Server vor
-    packages: dict[str, int | None] = {}
+    # Je Blatt (Organisation): Wert der Lizenzspalte → Paket (None: keine Lizenz);
+    # fehlende Werte schlägt der Server vor
+    packages: dict[str, dict[str, int | None]] = {}
     mode: Literal["neu", "aktualisieren"] = "neu"
 
 
@@ -194,8 +195,8 @@ class CheckRowOut(BaseModel):
 
 class CheckOut(BaseModel):
     rows: list[CheckRowOut]
-    # Werte der Lizenzspalte mit Paket (vorgeschlagen oder gewählt)
-    packages: dict[str, int | None]
+    # Je Blatt: Werte der Lizenzspalte mit Paket (vorgeschlagen oder gewählt)
+    packages: dict[str, dict[str, int | None]]
     counts: dict[str, int]
     # Personen aus Entra nicht lesbar: Abgleich fehlt, Namen bleiben Text
     people_error: str
@@ -269,16 +270,19 @@ def check(body: CheckIn, user: Manager, db: DbDep, directory: DirectoryDep) -> C
         org_of_sheet[sheet.name] = sheet.org_id
         default_of_sheet[sheet.name] = sheet.default_package_id
         rows.extend(map_rows(sheet.name, list(sheet.roles), sheet.rows, sheet.headers))
-    mapping: dict[str, int | None] = {}
+    # Jede Organisation kann denselben Lizenzwert (z. B. „E3“) einem anderen Paket zuordnen
+    mapping: dict[str, dict[str, int | None]] = {}
     for row in rows:
-        if row.license and row.license not in mapping:
-            chosen = body.packages.get(row.license, -1)
+        of_sheet = mapping.setdefault(row.sheet, {})
+        if row.license and row.license not in of_sheet:
+            chosen = body.packages.get(row.sheet, {}).get(row.license, -1)
             if chosen == -1:
-                mapping[row.license] = package_for(row.license, package_names)
+                of_sheet[row.license] = package_for(row.license, package_names)
             else:
                 if chosen is not None and chosen not in package_names:
                     raise HTTPException(status_code=422, detail="Dieses Paket gibt es nicht.")
-                mapping[row.license] = chosen
+                of_sheet[row.license] = chosen
+    mapping = {sheet: values for sheet, values in mapping.items() if values}
 
     matches = [index.match(row.name) for row in rows]
     by_oid: dict[str, list[int]] = defaultdict(list)
@@ -344,7 +348,11 @@ def check(body: CheckIn, user: Manager, db: DbDep, directory: DirectoryDep) -> C
         if oid and any(item is not match_existing for item in on_position.get(oid, [])):
             flags.append("schon_auf_stelle")
         # Ohne eigenen Lizenzwert: das Paket, das für die Organisation vorgegeben ist
-        package_id = mapping.get(row.license) if row.license else default_of_sheet.get(row.sheet)
+        package_id = (
+            mapping.get(row.sheet, {}).get(row.license)
+            if row.license
+            else default_of_sheet.get(row.sheet)
+        )
         changes = _changes(match_existing, row, package_id, oid) if match_existing else []
         if "gleich" in flags:
             action = "weglassen"

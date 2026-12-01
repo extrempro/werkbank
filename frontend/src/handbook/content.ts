@@ -739,7 +739,7 @@ export const AREAS: readonly Area[] = [
                   "Der Import läuft in vier Schritten, oben siehst du, wo du bist; erledigte Schritte öffnest du dort wieder. Zieh unter „Import“ die Excel-Datei in die Fläche oder wähle sie aus.",
                   "Jedes Blatt wird eine Organisation. Wähle eine bestehende oder lass sie neu anlegen. Unter „Paket für Zeilen ohne Lizenz“ gibst du ein Paket vor, das alle Zeilen ohne eigenen Lizenzwert bekommen, zum Beispiel wenn die Liste einer Organisation gar keine Lizenzspalte hat.",
                   "Prüf, als was jede Spalte übernommen wird, zum Beispiel Kostenstelle, Stelle oder Name. Spalten mit Kreuzen (etwa „Gruppe 1“ oder „E3“) übernimmst du als „Kreuz in der Spalte“. Summen stellst du auf „nicht übernehmen“; eine eigene Zählung rechts neben der Liste (nach einer leeren Spalte) schlägt die Werkbank gar nicht erst vor.",
-                  "Jedes Blatt steht als Karte mit einer Kurzfassung da; mit „Aufklappen“ siehst du die Spalten. Wähle „Weiter zu Prüfen“. Ordne danach jeden Wert der Lizenzspalte einem Paket zu.",
+                  "Jedes Blatt steht als Karte mit einer Kurzfassung da; mit „Aufklappen“ siehst du die Spalten. Wähle „Weiter zu Prüfen“. Ordne danach je Organisation jeden Wert der Lizenzspalte einem Paket zu: „E3“ kann in einer Organisation „E3 full“ sein und in der anderen „E3 limited“.",
                   "Geh die Zeilen durch, entscheide je Zeile über Person und Aktion und wähle „Übernehmen“. Danach siehst du das Ergebnis und kommst zu den Stellen oder zu einem neuen Import.",
                 ],
               },

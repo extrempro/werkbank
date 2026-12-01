@@ -19,6 +19,7 @@ import {
   type ImportApplyResult,
   type ImportCheck,
   type ImportCheckRow,
+  type ImportPackageMap,
   type ImportSheet,
   type MatchCategory,
   type Org,
@@ -138,7 +139,7 @@ export function ImportPage() {
   const [sheets, setSheets] = useState<ImportSheet[] | null>(null);
   const [choices, setChoices] = useState<SheetChoice[]>([]);
   const [check, setCheck] = useState<ImportCheck | null>(null);
-  const [packageMap, setPackageMap] = useState<Record<string, number | null>>({});
+  const [packageMap, setPackageMap] = useState<ImportPackageMap>({});
   const [mode, setMode] = useState<"neu" | "aktualisieren">("neu");
   const [rowChoices, setRowChoices] = useState<Record<string, RowChoice>>({});
   const [filter, setFilter] = useState<Filter>("alle");
@@ -290,7 +291,7 @@ export function ImportPage() {
         group_label: row.group_label,
         person: candidate ? { oid: candidate.oid, name: candidate.name, upn: candidate.upn } : null,
         person_text: !candidate && choice.person === "text" ? row.name : "",
-        package_id: row.license ? (packageMap[row.license] ?? null) : row.package_id,
+        package_id: row.license ? (packageMap[row.sheet]?.[row.license] ?? null) : row.package_id,
       };
     });
     return applyImport({ sheets: sheetsOut, rows: rowsOut }).then(
@@ -552,31 +553,51 @@ export function ImportPage() {
           {Object.keys(packageMap).length > 0 && (
             <section aria-labelledby="lz-import-lizenzen">
               <h3 id="lz-import-lizenzen">Lizenzwerte den Paketen zuordnen</h3>
-              <div className="tool-row">
-                {Object.keys(packageMap).map((value) => (
-                  <label key={value} className="filter-field">
-                    „{value}“
-                    <select
-                      value={packageMap[value] ?? ""}
-                      onChange={(event) => {
-                        const next = {
-                          ...packageMap,
-                          [value]: event.target.value ? Number(event.target.value) : null,
-                        };
-                        setPackageMap(next);
-                        runCheck(next);
-                      }}
-                    >
-                      <option value="">keine Lizenz</option>
-                      {packages.map((pack) => (
-                        <option key={pack.id} value={pack.id}>
-                          {pack.name}
-                        </option>
+              <p className="small">
+                Je Organisation, denn „E3“ kann überall ein anderes Paket sein.
+              </p>
+              {Object.entries(packageMap).map(([sheetName, values]) => {
+                const orgId =
+                  choices[(sheets ?? []).findIndex((sheet) => sheet.name === sheetName)]?.orgId;
+                const orgName =
+                  orgId == null
+                    ? `${sheetName} (neu)`
+                    : (orgs.find((org) => org.id === orgId)?.name ?? sheetName);
+                return (
+                  <fieldset key={sheetName} className="lz-import-packages">
+                    <legend>{orgName}</legend>
+                    <div className="tool-row">
+                      {Object.keys(values).map((value) => (
+                        <label key={value} className="filter-field">
+                          „{value}“
+                          <select
+                            aria-label={`Paket für „${value}“ in ${orgName}`}
+                            value={values[value] ?? ""}
+                            onChange={(event) => {
+                              const next = {
+                                ...packageMap,
+                                [sheetName]: {
+                                  ...values,
+                                  [value]: event.target.value ? Number(event.target.value) : null,
+                                },
+                              };
+                              setPackageMap(next);
+                              runCheck(next);
+                            }}
+                          >
+                            <option value="">keine Lizenz</option>
+                            {packages.map((pack) => (
+                              <option key={pack.id} value={pack.id}>
+                                {pack.name}
+                              </option>
+                            ))}
+                          </select>
+                        </label>
                       ))}
-                    </select>
-                  </label>
-                ))}
-              </div>
+                    </div>
+                  </fieldset>
+                );
+              })}
             </section>
           )}
           <FilterBar<Filter>
@@ -651,7 +672,9 @@ export function ImportPage() {
                         item !== null &&
                         all.findIndex((other) => other?.oid === item.oid) === position,
                     );
-                    const packId = row.license ? packageMap[row.license] : row.package_id;
+                    const packId = row.license
+                      ? packageMap[row.sheet]?.[row.license]
+                      : row.package_id;
                     return (
                       <tr key={row.id}>
                         <th scope="row">

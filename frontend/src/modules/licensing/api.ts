@@ -293,9 +293,12 @@ export interface ImportCheckRow {
   action: ImportAction;
 }
 
+/** Je Blatt (Organisation): Wert der Lizenzspalte → Paket; null: keine Lizenz */
+export type ImportPackageMap = Record<string, Record<string, number | null>>;
+
 export interface ImportCheck {
   rows: ImportCheckRow[];
-  packages: Record<string, number | null>;
+  packages: ImportPackageMap;
   counts: Partial<Record<MatchCategory, number>>;
   people_error: string;
 }
@@ -353,7 +356,7 @@ export async function readImportFile(file: File): Promise<{ sheets: ImportSheet[
 
 export const checkImport = (body: {
   sheets: ImportSheetIn[];
-  packages: Record<string, number | null>;
+  packages: ImportPackageMap;
   mode: "neu" | "aktualisieren";
 }): Promise<ImportCheck> => postJson(`${BASE}/import/check`, body, { quiet: true });
 

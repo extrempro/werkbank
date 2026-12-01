@@ -20599,3 +20599,16 @@ body.is-resizing * {
   border-radius: 8px;
   font: inherit;
 }
+
+/* M365 › Lizenzverwaltung › Import: Lizenzwerte je Organisation den Paketen zuordnen */
+.lz-import-packages {
+  margin: 12px 0 0;
+  padding: 8px 16px 16px;
+  border: 1px solid var(--farbe-rand);
+  border-radius: var(--radius);
+}
+
+.lz-import-packages legend {
+  padding: 0 6px;
+  font-weight: 600;
+}
