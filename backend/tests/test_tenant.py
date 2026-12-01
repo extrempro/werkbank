@@ -221,7 +221,10 @@ def test_job_only_when_enabled() -> None:
 
 @pytest.mark.db
 def test_api_lists_licenses_and_history_for_readers_only(db: Session) -> None:
-    fetch_inventory(db, FakeGraph().client())
+    graph = FakeGraph()
+    # Kostenlose Lizenz ohne Abo: kein Stichtag, zählt in den Summen nicht mit
+    graph.skus.append(sku("6470687e-a428-4b7a-bef2-8a291ad947c9", "FLOW_FREE", 10000, 3))
+    fetch_inventory(db, graph.client())
     stranger = client_for(["Config.Reader"], "tenant-fremd")
     assert stranger.get(f"{BASE}/licenses").status_code == 403
     assert stranger.get(f"{BASE}/users").status_code == 403
@@ -233,9 +236,12 @@ def test_api_lists_licenses_and_history_for_readers_only(db: Session) -> None:
     reader = client_for(["Lizenzen.Leser", "Tenant.Reader"], "tenant-leser")
     data = reader.get(f"{BASE}/licenses").json()
     assert data["enabled"] is False
-    assert (data["total"], data["consumed"]) == (70, 73)
-    assert [entry["name"] for entry in data["entries"]] == ["Microsoft 365 E3", "Microsoft 365 F3"]
-    f3 = data["entries"][1]
+    assert (data["total"], data["consumed"], data["uncounted"]) == (70, 73, 1)
+    names = [entry["part_number"] for entry in data["entries"]]
+    assert sorted(names) == ["FLOW_FREE", "SPE_E3", "SPE_F1"]
+    free = next(entry for entry in data["entries"] if entry["part_number"] == "FLOW_FREE")
+    assert free["next_lifecycle"] is None and free["total"] == 10000
+    f3 = next(entry for entry in data["entries"] if entry["part_number"] == "SPE_F1")
     assert (f3["free"], f3["warning"], f3["trial"]) == (-5, 5, True)
 
     detail = reader.get(f"{BASE}/licenses/{f3['id']}").json()

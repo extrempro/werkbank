@@ -1,4 +1,5 @@
 import { ConfirmButton } from "../../components/ConfirmDialog";
+import { ColumnResetButton, useColumnResize } from "../../components/ColumnResize";
 import { rowLink } from "../../components/rowLink";
 import { InfoTip } from "../../components/InfoTip";
 import {
@@ -953,6 +954,8 @@ export function ItemsPage({
   /** Gesetzt (eigene Adresse /budget/posten/{id}): dieser Posten steht in der Ansicht. */
   selectedId?: number;
 }) {
+  const columnsRef = useRef<HTMLTableElement>(null);
+  const columns = useColumnResize(columnsRef, "budget-posten");
   const canEdit = BUDGET_EDITOR_ROLES.some((role) => roles.includes(role));
   const canOpenProjects = roles.includes("Projekte.Reader") || roles.includes("Projekte.Editor");
   // Geschäftsjahr aus der Adresse (?jahr=), etwa aus einem weitergegebenen Link
@@ -1358,12 +1361,13 @@ export function ItemsPage({
           style={{ "--case-split": split } as CSSProperties}
         >
           <div className="panel case-list">
+            <ColumnResetButton state={columns} />
             <div className="case-scroll">
               {all.length > 0 && rows.length === 0 && (
                 <p className="empty">Kein Budgetposten passt zu Suche und Filter.</p>
               )}
               {rows.length > 0 && (
-                <table className="case-table budget-items-table">
+                <table ref={columnsRef} className="case-table budget-items-table">
                   <caption className="visually-hidden">
                     Budgetposten im {label} {overview.year_name}
                   </caption>

@@ -24,6 +24,33 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.186.0",
+    date: "2026-12-01",
+    summary: "Gekaufte Lizenzen: kostenlose zählen nicht mehr mit.",
+    sections: [
+      {
+        area: "Microsoft 365",
+        entries: [
+          "Bei den gekauften Lizenzen zählen „Gekauft“ und „Zugewiesen“ nur noch Lizenzen mit Stichtag. Lizenzen ohne Stichtag, etwa kostenlose, stehen weiter in der Liste, mit dem Hinweis „ohne Stichtag, nicht mitgezählt“.",
+        ],
+      },
+    ],
+  },
+  {
+    version: "0.185.0",
+    date: "2026-12-01",
+    summary: "Tabellen passen auf den Bildschirm, Spalten lassen sich breiter ziehen.",
+    sections: [
+      {
+        area: "Allgemein",
+        entries: [
+          "Breite Listen wie die Policies der FortiGates machen die Seite nicht mehr breiter als den Bildschirm. Lange Werte brechen um, bei wenig Platz rücken Nebenspalten unter eine Hauptspalte.",
+          "In großen Listen ziehst du Spalten am rechten Rand des Spaltenkopfs breiter oder schmaler, auch mit den Pfeiltasten. Dein Browser merkt sich die Breiten; „Spaltenbreiten zurücksetzen“ stellt sie zurück.",
+        ],
+      },
+    ],
+  },
+  {
     version: "0.184.0",
     date: "2026-12-01",
     summary: "Lizenz-Import: Paket je Organisation vorgeben.",

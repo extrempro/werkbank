@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { ColumnResetButton, useColumnResize } from "../../components/ColumnResize";
 import { errorText, formatDateTime } from "../../api";
 import { Feedback, type FeedbackMessage } from "../../components/Feedback";
 import { FilterBar } from "../../components/FilterBar";
@@ -53,6 +54,8 @@ export function deviationHref(item: Deviation): string {
 
 /** M365 › Lizenzverwaltung › Abgleich: Plan gegen Lizenzgruppen in Entra. */
 export function DeviationsPage() {
+  const columnsRef = useRef<HTMLTableElement>(null);
+  const columns = useColumnResize(columnsRef, "lizenz-abgleich");
   const canEdit = useCanEditLicensing();
   const [data, setData] = useState<DeviationList | null>(null);
   const [failed, setFailed] = useState(false);
@@ -252,69 +255,72 @@ export function DeviationsPage() {
         <p className="empty">Keine Abweichung passt zu Suche und Filter.</p>
       )}
       {shown.length > 0 && (
-        <div
-          className="table-wrap card-wrap table-sticky"
-          role="region"
-          aria-label="Liste der Abweichungen"
-          tabIndex={0}
-        >
-          <table className="table-cards fg-table" aria-label="Abweichungen">
-            <thead>
-              <tr>
-                <SortHeader state={sortGroup} sortKey="art">
-                  Art
-                </SortHeader>
-                <SortHeader state={sortGroup} sortKey="betrifft">
-                  Betrifft
-                </SortHeader>
-                <th scope="col">Einzelheiten</th>
-                <SortHeader state={sortGroup} sortKey="seit">
-                  Seit
-                </SortHeader>
-              </tr>
-            </thead>
-            {buckets.map((bucket) => (
-              <tbody key={bucket.key || "alle"}>
-                {bucket.key && (
-                  <GroupHead
-                    colSpan={4}
-                    title={bucket.title}
-                    meta={`${bucket.rows.length} ${bucket.rows.length === 1 ? "Abweichung" : "Abweichungen"}`}
-                    open={groupsOpen.isOpen(bucket.key)}
-                    onToggle={() => groupsOpen.toggle(bucket.key)}
-                  />
-                )}
-                {(bucket.key && !groupsOpen.isOpen(bucket.key) ? [] : bucket.rows).map((item) => (
-                  <tr key={item.key} {...rowLink({ href: deviationHref(item) })}>
-                    <td data-label="Art">
-                      <span
-                        className={item.level === "warnung" ? "pill pill-bad" : "pill pill-info"}
-                      >
-                        {LEVEL_LABELS[item.level]}
-                      </span>{" "}
-                      {item.title}
-                    </td>
-                    <th scope="row">
-                      <Link to={deviationHref(item)} className="row-title">
-                        {item.subject}
-                      </Link>
-                    </th>
-                    <td data-label="Einzelheiten">{item.detail}</td>
-                    <td data-label="Seit" className="nowrap">
-                      {item.first_seen ? formatDateTime(item.first_seen) : "–"}
-                      {item.new && (
-                        <>
-                          {" "}
-                          <span className="pill pill-todo">neu</span>
-                        </>
-                      )}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            ))}
-          </table>
-        </div>
+        <>
+          <ColumnResetButton state={columns} />
+          <div
+            className="table-wrap card-wrap table-sticky"
+            role="region"
+            aria-label="Liste der Abweichungen"
+            tabIndex={0}
+          >
+            <table ref={columnsRef} className="table-cards fg-table" aria-label="Abweichungen">
+              <thead>
+                <tr>
+                  <SortHeader state={sortGroup} sortKey="art">
+                    Art
+                  </SortHeader>
+                  <SortHeader state={sortGroup} sortKey="betrifft">
+                    Betrifft
+                  </SortHeader>
+                  <th scope="col">Einzelheiten</th>
+                  <SortHeader state={sortGroup} sortKey="seit">
+                    Seit
+                  </SortHeader>
+                </tr>
+              </thead>
+              {buckets.map((bucket) => (
+                <tbody key={bucket.key || "alle"}>
+                  {bucket.key && (
+                    <GroupHead
+                      colSpan={4}
+                      title={bucket.title}
+                      meta={`${bucket.rows.length} ${bucket.rows.length === 1 ? "Abweichung" : "Abweichungen"}`}
+                      open={groupsOpen.isOpen(bucket.key)}
+                      onToggle={() => groupsOpen.toggle(bucket.key)}
+                    />
+                  )}
+                  {(bucket.key && !groupsOpen.isOpen(bucket.key) ? [] : bucket.rows).map((item) => (
+                    <tr key={item.key} {...rowLink({ href: deviationHref(item) })}>
+                      <td data-label="Art">
+                        <span
+                          className={item.level === "warnung" ? "pill pill-bad" : "pill pill-info"}
+                        >
+                          {LEVEL_LABELS[item.level]}
+                        </span>{" "}
+                        {item.title}
+                      </td>
+                      <th scope="row">
+                        <Link to={deviationHref(item)} className="row-title">
+                          {item.subject}
+                        </Link>
+                      </th>
+                      <td data-label="Einzelheiten">{item.detail}</td>
+                      <td data-label="Seit" className="nowrap">
+                        {item.first_seen ? formatDateTime(item.first_seen) : "–"}
+                        {item.new && (
+                          <>
+                            {" "}
+                            <span className="pill pill-todo">neu</span>
+                          </>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              ))}
+            </table>
+          </div>
+        </>
       )}
       {ordered.length > limit && (
         <p className="detail-body">

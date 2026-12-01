@@ -1,3 +1,4 @@
+import { ColumnResetButton, useColumnResize } from "../../components/ColumnResize";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { errorText, formatDateTime } from "../../api";
 import { ComboField, type ComboItem } from "../../components/ComboField";
@@ -496,6 +497,8 @@ function PositionEditor({
 
 /** M365 › Lizenzverwaltung › Stellen: Stellen mit Person und geplantem Paket. */
 export function PositionsPage() {
+  const columnsRef = useRef<HTMLTableElement>(null);
+  const columns = useColumnResize(columnsRef, "lizenz-stellen");
   const canEdit = useCanEditLicensing();
   const [positions, setPositions] = useState<Position[] | null>(null);
   const [orgs, setOrgs] = useState<Org[]>([]);
@@ -821,123 +824,126 @@ export function PositionsPage() {
               <p className="empty">Keine Stelle passt zu Suche und Filter.</p>
             )}
             {shown.length > 0 && (
-              <div
-                className="table-wrap card-wrap table-sticky"
-                role="region"
-                aria-label="Liste der Stellen"
-                tabIndex={0}
-              >
-                <table className="table-cards fg-table" aria-label="Stellen">
-                  <thead>
-                    <tr>
-                      {canEdit && (
-                        <th scope="col">
-                          <input
-                            type="checkbox"
-                            className="check"
-                            aria-label="Alle angezeigten Stellen auswählen"
-                            checked={selection.allVisible}
-                            onChange={(event) => selection.toggleVisible(event.target.checked)}
+              <>
+                <ColumnResetButton state={columns} />
+                <div
+                  className="table-wrap card-wrap table-sticky"
+                  role="region"
+                  aria-label="Liste der Stellen"
+                  tabIndex={0}
+                >
+                  <table ref={columnsRef} className="table-cards fg-table" aria-label="Stellen">
+                    <thead>
+                      <tr>
+                        {canEdit && (
+                          <th scope="col">
+                            <input
+                              type="checkbox"
+                              className="check"
+                              aria-label="Alle angezeigten Stellen auswählen"
+                              checked={selection.allVisible}
+                              onChange={(event) => selection.toggleVisible(event.target.checked)}
+                            />
+                          </th>
+                        )}
+                        <SortHeader state={sortGroup} sortKey="stelle">
+                          Stelle
+                        </SortHeader>
+                        <SortHeader state={sortGroup} sortKey="kostenstelle">
+                          Kostenstelle · Gruppe
+                        </SortHeader>
+                        <SortHeader state={sortGroup} sortKey="person">
+                          Person
+                        </SortHeader>
+                        <SortHeader state={sortGroup} sortKey="paket">
+                          Paket
+                        </SortHeader>
+                      </tr>
+                    </thead>
+                    {buckets.map((bucket) => (
+                      <tbody key={bucket.key || "alle"}>
+                        {bucket.key && (
+                          <GroupHead
+                            colSpan={canEdit ? 5 : 4}
+                            title={bucket.key}
+                            meta={`${bucket.rows.length} ${bucket.rows.length === 1 ? "Stelle" : "Stellen"}`}
+                            open={groupsOpen.isOpen(bucket.key)}
+                            onToggle={() => groupsOpen.toggle(bucket.key)}
                           />
-                        </th>
-                      )}
-                      <SortHeader state={sortGroup} sortKey="stelle">
-                        Stelle
-                      </SortHeader>
-                      <SortHeader state={sortGroup} sortKey="kostenstelle">
-                        Kostenstelle · Gruppe
-                      </SortHeader>
-                      <SortHeader state={sortGroup} sortKey="person">
-                        Person
-                      </SortHeader>
-                      <SortHeader state={sortGroup} sortKey="paket">
-                        Paket
-                      </SortHeader>
-                    </tr>
-                  </thead>
-                  {buckets.map((bucket) => (
-                    <tbody key={bucket.key || "alle"}>
-                      {bucket.key && (
-                        <GroupHead
-                          colSpan={canEdit ? 5 : 4}
-                          title={bucket.key}
-                          meta={`${bucket.rows.length} ${bucket.rows.length === 1 ? "Stelle" : "Stellen"}`}
-                          open={groupsOpen.isOpen(bucket.key)}
-                          onToggle={() => groupsOpen.toggle(bucket.key)}
-                        />
-                      )}
-                      {(bucket.key && !groupsOpen.isOpen(bucket.key) ? [] : bucket.rows).map(
-                        (row) => {
-                          const isSelected = row.id === selectedId;
-                          return (
-                            <LinkRow
-                              key={row.id}
-                              onOpen={() => choose(String(row.id))}
-                              selected={isSelected}
-                            >
-                              {canEdit && (
-                                <td data-label="Auswahl">
-                                  <input
-                                    type="checkbox"
-                                    className="check"
-                                    aria-label={`${row.title} auswählen`}
-                                    checked={selection.has(row.id)}
-                                    onChange={(event) =>
-                                      selection.toggle(row.id, event.target.checked)
-                                    }
-                                  />
-                                </td>
-                              )}
-                              <th scope="row">
-                                <button
-                                  type="button"
-                                  className="button-link fg-pick"
-                                  aria-pressed={isSelected}
-                                  onClick={() => choose(String(row.id))}
-                                >
-                                  {row.title}
-                                </button>
-                                <span className="fg-sub">
-                                  {[row.org_name, row.staff_group, row.department]
-                                    .filter(Boolean)
-                                    .join(" · ")}
-                                </span>
-                              </th>
-                              <td data-label="Kostenstelle · Gruppe">
-                                {row.cost_center || "–"}
-                                {row.group_label && (
-                                  <span className="fg-sub">{row.group_label}</span>
+                        )}
+                        {(bucket.key && !groupsOpen.isOpen(bucket.key) ? [] : bucket.rows).map(
+                          (row) => {
+                            const isSelected = row.id === selectedId;
+                            return (
+                              <LinkRow
+                                key={row.id}
+                                onOpen={() => choose(String(row.id))}
+                                selected={isSelected}
+                              >
+                                {canEdit && (
+                                  <td data-label="Auswahl">
+                                    <input
+                                      type="checkbox"
+                                      className="check"
+                                      aria-label={`${row.title} auswählen`}
+                                      checked={selection.has(row.id)}
+                                      onChange={(event) =>
+                                        selection.toggle(row.id, event.target.checked)
+                                      }
+                                    />
+                                  </td>
                                 )}
-                              </td>
-                              <td data-label="Person">
-                                {personLabel(row) || (
-                                  <span className="pill pill-neutral">frei</span>
-                                )}
-                                {row.person_text && !row.person_oid && (
-                                  <span className="fg-sub">ohne Konto in Entra</span>
-                                )}
-                              </td>
-                              <td data-label="Paket">
-                                {row.package_name ?? "keine Lizenz"}
-                                {row.sku_name && <span className="fg-sub">{row.sku_name}</span>}
-                                {row.deviations.length > 0 && (
+                                <th scope="row">
+                                  <button
+                                    type="button"
+                                    className="button-link fg-pick"
+                                    aria-pressed={isSelected}
+                                    onClick={() => choose(String(row.id))}
+                                  >
+                                    {row.title}
+                                  </button>
                                   <span className="fg-sub">
-                                    <span className="pill pill-bad">
-                                      {row.deviations.length === 1
-                                        ? "1 Abweichung"
-                                        : `${row.deviations.length} Abweichungen`}
-                                    </span>
+                                    {[row.org_name, row.staff_group, row.department]
+                                      .filter(Boolean)
+                                      .join(" · ")}
                                   </span>
-                                )}
-                              </td>
-                            </LinkRow>
-                          );
-                        },
-                      )}
-                    </tbody>
-                  ))}
-                </table>
-              </div>
+                                </th>
+                                <td data-label="Kostenstelle · Gruppe">
+                                  {row.cost_center || "–"}
+                                  {row.group_label && (
+                                    <span className="fg-sub">{row.group_label}</span>
+                                  )}
+                                </td>
+                                <td data-label="Person">
+                                  {personLabel(row) || (
+                                    <span className="pill pill-neutral">frei</span>
+                                  )}
+                                  {row.person_text && !row.person_oid && (
+                                    <span className="fg-sub">ohne Konto in Entra</span>
+                                  )}
+                                </td>
+                                <td data-label="Paket">
+                                  {row.package_name ?? "keine Lizenz"}
+                                  {row.sku_name && <span className="fg-sub">{row.sku_name}</span>}
+                                  {row.deviations.length > 0 && (
+                                    <span className="fg-sub">
+                                      <span className="pill pill-bad">
+                                        {row.deviations.length === 1
+                                          ? "1 Abweichung"
+                                          : `${row.deviations.length} Abweichungen`}
+                                      </span>
+                                    </span>
+                                  )}
+                                </td>
+                              </LinkRow>
+                            );
+                          },
+                        )}
+                      </tbody>
+                    ))}
+                  </table>
+                </div>
+              </>
             )}
             {ordered.length > limit && (
               <p className="detail-body">

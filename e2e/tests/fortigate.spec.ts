@@ -70,7 +70,7 @@ test("FortiGate: Übersicht, Policies mit IP-Suche und Adressen & Dienste", asyn
   const row = table.getByRole("row", { name: /LAN ins Internet/ });
   await expect(row).toContainText("10.20.30.15 in Quelle");
   // Ganze Zeile klickbar: Klick in eine Zelle außerhalb des Titels öffnet das Detail
-  await row.locator("td").last().click();
+  await row.locator('td[data-label="Aktion · NAT"]').click();
   const detail = page.getByRole("dialog", { name: "Detail der Policy" });
   await expect(
     detail.getByRole("heading", { name: "LAN ins Internet" }),

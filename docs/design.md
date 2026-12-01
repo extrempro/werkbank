@@ -90,6 +90,14 @@ Ziel: Jeder Screen sieht gleich aufgebaut aus und wird gleich bedient. Maßstab 
 - Ab 200 Zeilen zeigt die Liste nicht alles auf einmal, sondern darunter „Weitere N anzeigen“.
 - Lange Aufzählungen in einer Zelle (z. B. Adressen, Gruppen) zeigen die ersten drei Einträge und „+ N weitere“, Suchtreffer zuerst und hervorgehoben; die ganze Liste steht im Detail (ab zwölf Einträgen aufklappbar). Umsetzung über `NameList`.
 - Ist die Tabelle breit, öffnet das Detail als Blatt von rechts statt daneben (siehe oben).
+
+### Breite Tabellen
+
+- **Nie breiter als der Platz:** Eine Tabelle macht die Seite nie breiter als den Bildschirm, auf PC, Tablet und Handy. Der E2E-Helfer `expectNoA11yViolations` prüft das auf jeder geprüften Seite.
+- **Umbrechen statt drücken:** Lange Werte (Namen, Adressen, IP-Listen) brechen um (`overflow-wrap: anywhere` in `table-wrap` und `case-table`). Einzeilig bleiben nur kurze Werte wie Zahlen, Datum oder Status. Keine feste Mindestbreite für die ganze Tabelle.
+- **Spalten nach Wichtigkeit:** Wird es eng, rücken Nebenspalten als Unterzeile in eine Hauptzelle oder werden ausgeblendet, gesteuert über die Breite der Tabelle (Container-Query am `card-wrap`), nicht über die Fenstergröße. Beispiel: FortiGate-Policies zeigen „Treffer“ und „Zuletzt“ zwischen 761 und 1100 px unter der Aktion.
+- **Karten als letzte Stufe:** Reicht das nicht, zeigt die Tabelle Karten wie am Handy (`table-cards`).
+- **Spaltenbreiten ziehen** bei breiten Arbeitslisten (FortiGate-Policies und -Objekte, Lizenz-Stellen und -Abgleich, Budgetposten, Rechnungen, Tickets): Griff am rechten Rand jedes Spaltenkopfs, mit Maus oder Finger ziehen, mit der Tastatur Pfeiltasten (Alternative zum Ziehen nach WCAG 2.5.7). Breiter ziehen nimmt der rechten Nachbarspalte Platz weg; jede Spalte behält mindestens 56 px; die Breiten gelten in Prozent, die Tabelle bleibt so breit wie ihr Platz. Der Browser merkt sich die Breiten je Tabelle; „Spaltenbreiten zurücksetzen“ über der Tabelle oder Doppelklick auf einen Griff stellt die Vorgabe wieder her. In der Kartenansicht gibt es keine Griffe. Umsetzung nur über `components/ColumnResize.tsx` (`useColumnResize`, `ColumnResetButton`).
 - Tests: Unit- und E2E-Test je langer Liste (angehefteter Kopf, „Weitere anzeigen“, gekürzte Aufzählungen).
 
 ### Datei wählen
