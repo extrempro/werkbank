@@ -56,6 +56,7 @@ from werkbank.modules.inventory.statistics import router as inventory_statistics
 from werkbank.modules.inventory.tasks import inventory_tasks
 from werkbank.modules.inventory.whereabouts import router as inventory_whereabouts_router
 from werkbank.modules.licensing.api import router as licensing_router
+from werkbank.modules.licensing.import_api import router as licensing_import_router
 from werkbank.modules.licensing.notifications import licensing_tasks
 from werkbank.modules.m365_config.api import router as m365_config_router
 from werkbank.modules.m365_config.permissions import router as collector_check_router
@@ -221,6 +222,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(tickets_recent_router)
     app.include_router(tickets_achievements_router)
     app.include_router(tickets_router)
+    app.include_router(licensing_import_router)
     app.include_router(licensing_router)
 
     @app.get("/health", include_in_schema=False)
