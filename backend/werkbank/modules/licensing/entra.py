@@ -99,6 +99,8 @@ class LicenseDirectory(Protocol):
 
     def sku_plans(self) -> dict[str, SkuPlans]: ...
 
+    def users(self) -> list[Member]: ...
+
 
 def service_label(plan_name: str) -> str:
     for prefix, label in SERVICE_NAMES:
@@ -195,13 +197,27 @@ class GraphLicenseDirectory(UtcmClient):
         """Direkte Mitglieder (Personen). Verschachtelte Gruppen vergeben keine Lizenzen."""
         if not _OID.match(oid):
             return []
-        items = self._pages(
+        return self._people(
             f"{GRAPH_URL}/groups/{oid.lower()}/members/microsoft.graph.user",
             {
                 "$select": "id,displayName,userPrincipalName,givenName,surname,accountEnabled",
                 "$top": "999",
             },
         )
+
+    def users(self) -> list[Member]:
+        """Alle Mitglieder des Tenants (keine Gäste) für den Abgleich beim Import."""
+        return self._people(
+            f"{GRAPH_URL}/users",
+            {
+                "$select": "id,displayName,userPrincipalName,givenName,surname,accountEnabled",
+                "$filter": "userType eq 'Member'",
+                "$top": "999",
+            },
+        )
+
+    def _people(self, url: str, params: dict[str, str]) -> list[Member]:
+        items = self._pages(url, params)
         members: list[Member] = []
         for item in items:
             member_oid = item.get("id")
@@ -259,6 +275,9 @@ class _GuardedDirectory:
     def sku_plans(self) -> dict[str, SkuPlans]:
         return self._run(lambda client: client.sku_plans())
 
+    def users(self) -> list[Member]:
+        return self._run(lambda client: client.users())
+
 
 _TOKENS: dict[int, Callable[[], str]] = {}
 
@@ -294,6 +313,9 @@ class _Unavailable:
         self._fail()
 
     def sku_plans(self) -> dict[str, SkuPlans]:
+        self._fail()
+
+    def users(self) -> list[Member]:
         self._fail()
 
 

@@ -122,3 +122,76 @@ test("Organisation und Stelle anlegen, finden, bearbeiten und löschen", async (
     page.getByRole("status").filter({ hasText: `${org} ist gelöscht` }),
   ).toBeVisible();
 });
+
+test("Excel-Import liest Blätter, prüft und übernimmt", async ({
+  page,
+}, testInfo) => {
+  // Ein Blatt, eine Organisation: nur einmal je Lauf, nicht je Gerät
+  test.skip(testInfo.project.name !== "desktop", "nur einmal ausführen");
+  test.setTimeout(120_000);
+  await loginAs(page, ["Lizenzen.Verwaltung"], "Lena Lizenz");
+  const cleanup = async () => {
+    const orgs = (await (
+      await page.request.get("/api/licensing/orgs")
+    ).json()) as {
+      id: number;
+      name: string;
+    }[];
+    const org = orgs.find((entry) => entry.name === "Organisation Import");
+    if (!org) {
+      return;
+    }
+    const rows = (await (
+      await page.request.get(`/api/licensing/positions?org_id=${org.id}`)
+    ).json()) as { id: number }[];
+    const headers = {
+      Origin: new URL(page.url() || "http://localhost:8080").origin,
+    };
+    for (const row of rows) {
+      await page.request.delete(`/api/licensing/positions/${row.id}`, {
+        headers,
+      });
+    }
+    await page.request.delete(`/api/licensing/orgs/${org.id}`, { headers });
+  };
+  await page.goto("/m365/lizenzverwaltung/import");
+  await cleanup();
+  await expect(
+    page.getByRole("heading", { level: 1, name: "Import" }),
+  ).toBeVisible();
+  await page
+    .getByLabel(/Excel-Datei/)
+    .setInputFiles("tests/fixtures/lizenz-import.xlsx");
+  await expect(
+    page.getByText(/Blatt „Organisation Import“ übernehmen/),
+  ).toBeVisible();
+  await expect(page.getByLabel("Spalte Summe übernehmen als")).toHaveValue(
+    "ignore",
+  );
+  await expect(page.getByLabel("Spalte Gruppe 1 übernehmen als")).toHaveValue(
+    "group_mark",
+  );
+  await expectNoA11yViolations(page);
+  await page.getByRole("button", { name: "Prüfen" }).click();
+  const table = page.getByRole("table", { name: "Zeilen des Imports" });
+  await expect(table).toBeVisible();
+  // Ohne Entra bleiben Namen Text; die doppelte Zeile wird weggelassen
+  await expect(
+    page.getByText(/4 Zeilen · 3 anlegen · 0 aktualisieren · 1 weglassen/),
+  ).toBeVisible();
+  await expect(
+    table.getByText("gleiche Zeile schon weiter oben"),
+  ).toBeVisible();
+  await expectNoA11yViolations(page);
+  await page.getByRole("button", { name: "Übernehmen" }).click();
+  await confirmDialog(page, "Übernehmen");
+  await expect(
+    page.getByRole("status").filter({ hasText: "Übernommen: 3 angelegt" }),
+  ).toBeVisible();
+  await page.getByRole("link", { name: "Zu den Stellen" }).click();
+  await page.getByLabel("Suchen").fill("Fachgruppe A");
+  await expect(
+    page.getByRole("rowheader", { name: /Assistenz/ }),
+  ).toBeVisible();
+  await cleanup();
+});

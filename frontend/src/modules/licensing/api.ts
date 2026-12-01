@@ -1,4 +1,4 @@
-import { deleteJson, getJson, postJson, putJson } from "../../api";
+import { ApiError, deleteJson, getJson, postJson, putJson } from "../../api";
 import type { Person } from "../inventory/api";
 
 const BASE = "/api/licensing";
@@ -205,3 +205,124 @@ export const fetchDeviations = (): Promise<DeviationList> => getJson(`${BASE}/de
 export function personLabel(position: Position): string {
   return position.person_name || position.person_text;
 }
+
+// --- Import aus Excel -------------------------------------------------------------------------
+
+export type ColumnRole =
+  | "title"
+  | "staff_group"
+  | "cost_center"
+  | "department"
+  | "group_label"
+  | "group_mark"
+  | "name"
+  | "license"
+  | "license_mark"
+  | "ignore";
+
+export interface ImportSheet {
+  name: string;
+  columns: { header: string; role: ColumnRole }[];
+  rows: string[][];
+  org_id: number | null;
+}
+
+export type MatchCategory =
+  "eindeutig" | "mehrdeutig" | "aehnlich" | "deaktiviert" | "nicht_gefunden" | "ohne_namen";
+
+export interface ImportCandidate {
+  oid: string;
+  name: string;
+  upn: string;
+  enabled: boolean;
+}
+
+export type ImportAction = "anlegen" | "aktualisieren" | "weglassen";
+
+export interface ImportCheckRow {
+  id: string;
+  sheet: string;
+  line: number;
+  title: string;
+  staff_group: string;
+  cost_center: string;
+  department: string;
+  group_label: string;
+  name: string;
+  license: string;
+  package_id: number | null;
+  match: MatchCategory;
+  person: ImportCandidate | null;
+  candidates: ImportCandidate[];
+  flags: string[];
+  existing_id: number | null;
+  changes: string[];
+  action: ImportAction;
+}
+
+export interface ImportCheck {
+  rows: ImportCheckRow[];
+  packages: Record<string, number | null>;
+  counts: Partial<Record<MatchCategory, number>>;
+  people_error: string;
+}
+
+export interface ImportSheetIn {
+  name: string;
+  org_id: number | null;
+  roles: ColumnRole[];
+  headers: string[];
+  rows: string[][];
+}
+
+export interface ImportApplyRow {
+  sheet: string;
+  action: ImportAction;
+  existing_id: number | null;
+  title: string;
+  staff_group: string;
+  cost_center: string;
+  department: string;
+  group_label: string;
+  person: { oid: string; name: string; upn: string } | null;
+  person_text: string;
+  package_id: number | null;
+}
+
+export interface ImportApplyResult {
+  created: number;
+  updated: number;
+  skipped: number;
+  orgs_created: number;
+}
+
+export async function readImportFile(file: File): Promise<{ sheets: ImportSheet[] }> {
+  const response = await fetch(`${BASE}/import/read`, {
+    method: "POST",
+    credentials: "same-origin",
+    headers: { Accept: "application/json", "Content-Type": "application/octet-stream" },
+    body: file,
+  });
+  if (!response.ok) {
+    const detail = await response
+      .json()
+      .then((body: unknown) => {
+        const value = (body as { detail?: unknown } | null)?.detail;
+        return typeof value === "string" ? value : null;
+      })
+      .catch(() => null);
+    throw new ApiError(response.status, false, detail);
+  }
+  return (await response.json()) as { sheets: ImportSheet[] };
+}
+
+export const checkImport = (body: {
+  sheets: ImportSheetIn[];
+  packages: Record<string, number | null>;
+  mode: "neu" | "aktualisieren";
+}): Promise<ImportCheck> => postJson(`${BASE}/import/check`, body, { quiet: true });
+
+export const applyImport = (body: {
+  sheets: { name: string; org_id: number | null; mode: OrgMode }[];
+  rows: ImportApplyRow[];
+}): Promise<ImportApplyResult> => postJson(`${BASE}/import/apply`, body);

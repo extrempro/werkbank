@@ -119,44 +119,79 @@ def excel_date(serial: float) -> date | None:
     return EXCEL_EPOCH + timedelta(days=int(serial))
 
 
-def _first_sheet(archive: zipfile.ZipFile) -> str:
+def _sheet_targets(archive: zipfile.ZipFile) -> list[tuple[str, str]]:
+    """Sichtbare Blätter in der Reihenfolge der Mappe: (Name, Pfad im Archiv)."""
     workbook = _read(archive, "xl/workbook.xml")
     rels = _read(archive, "xl/_rels/workbook.xml.rels")
     if workbook is None or rels is None:
         raise XlsxError("Die Datei ist keine Excel-Datei (.xlsx).")
     targets = {rel.get("Id"): rel.get("Target", "") for rel in _xml(rels).iter(PKG_REL)}
+    found: list[tuple[str, str]] = []
     for sheet in _xml(workbook).iterfind("m:sheets/m:sheet", NS):
         if sheet.get("state") in ("hidden", "veryHidden"):
             continue
         target = targets.get(sheet.get(f"{{{REL_NS}}}id"), "")
         if target:
             target = target.lstrip("/")
-            return target if target.startswith("xl/") else f"xl/{target}"
-    raise XlsxError("Die Datei enthält kein Blatt.")
+            found.append(
+                (sheet.get("name", ""), target if target.startswith("xl/") else f"xl/{target}")
+            )
+    if not found:
+        raise XlsxError("Die Datei enthält kein Blatt.")
+    return found
 
 
-def read_first_sheet(data: bytes) -> Sheet:
-    """Zellen des ersten sichtbaren Blatts als {(Zeile, Spalte): Cell}, beide ab 1."""
+def _first_sheet(archive: zipfile.ZipFile) -> str:
+    return _sheet_targets(archive)[0][1]
+
+
+def _open(data: bytes) -> zipfile.ZipFile:
     try:
         archive = zipfile.ZipFile(io.BytesIO(data))
     except zipfile.BadZipFile as error:
         raise XlsxError("Die Datei ist keine Excel-Datei (.xlsx).") from error
-    with archive:
-        infos = archive.infolist()
-        if len(infos) > ENTRIES_MAX or sum(info.file_size for info in infos) > TOTAL_MAX_BYTES:
-            raise XlsxError("Die Datei ist zu groß.")
+    infos = archive.infolist()
+    if len(infos) > ENTRIES_MAX or sum(info.file_size for info in infos) > TOTAL_MAX_BYTES:
+        archive.close()
+        raise XlsxError("Die Datei ist zu groß.")
+    return archive
+
+
+def _shared_and_dates(archive: zipfile.ZipFile) -> tuple[list[str], set[int]]:
+    shared_raw = _read(archive, "xl/sharedStrings.xml")
+    shared = (
+        [_text(item) for item in _xml(shared_raw).iterfind("m:si", NS)]
+        if shared_raw is not None
+        else []
+    )
+    return shared, _date_styles(_read(archive, "xl/styles.xml"))
+
+
+def read_first_sheet(data: bytes) -> Sheet:
+    """Zellen des ersten sichtbaren Blatts als {(Zeile, Spalte): Cell}, beide ab 1."""
+    with _open(data) as archive:
         sheet_name = _first_sheet(archive)
-        shared_raw = _read(archive, "xl/sharedStrings.xml")
-        shared = (
-            [_text(item) for item in _xml(shared_raw).iterfind("m:si", NS)]
-            if shared_raw is not None
-            else []
-        )
-        dates = _date_styles(_read(archive, "xl/styles.xml"))
+        shared, dates = _shared_and_dates(archive)
         sheet_raw = _read(archive, sheet_name)
         if sheet_raw is None:
             raise XlsxError("Die Datei enthält kein Blatt.")
         root = _xml(sheet_raw)
+    return _cells(root, shared, dates)
+
+
+def read_sheets(data: bytes) -> list[tuple[str, Sheet]]:
+    """Alle sichtbaren Blätter mit Namen, in der Reihenfolge der Mappe."""
+    with _open(data) as archive:
+        shared, dates = _shared_and_dates(archive)
+        result: list[tuple[str, Sheet]] = []
+        for name, target in _sheet_targets(archive):
+            raw = _read(archive, target)
+            if raw is not None:
+                result.append((name, _cells(_xml(raw), shared, dates)))
+    return result
+
+
+def _cells(root: ElementTree.Element, shared: list[str], dates: set[int]) -> Sheet:
     cells: Sheet = {}
     for row in root.iterfind("m:sheetData/m:row", NS):
         for cell in row.iterfind("m:c", NS):

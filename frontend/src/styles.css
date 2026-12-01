@@ -20165,3 +20165,17 @@ body.is-resizing * {
   margin: 4px 0 0;
   padding-left: 1.25rem;
 }
+
+/* Lizenzverwaltung: Import */
+.lz-import-sheet {
+  display: grid;
+  gap: 8px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--farbe-rand);
+}
+
+.lz-import-person {
+  display: block;
+  max-width: 100%;
+  margin-top: 4px;
+}

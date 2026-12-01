@@ -84,6 +84,11 @@ export const HELP = {
     text: "Die Werkbank vergleicht stündlich die geplanten Pakete der Stellen mit den Mitgliedern der Lizenzgruppen in Entra. Abweichungen zeigen, wo Planung und Wirklichkeit auseinanderlaufen.",
     topic: ["m365", "lizenz-abgleich"],
   },
+  "lizenzen.import-abgleich": {
+    term: "Abgleich der Namen beim Import",
+    text: "Die Werkbank sucht jede Person über Vor- und Nachname in Entra. Übernommen wird nur, was eindeutig ist oder was du bestätigst; sonst bleibt der Name als Text an der Stelle.",
+    topic: ["m365", "lizenz-import"],
+  },
   "lizenzen.zaehlweise": {
     term: "Zählweise einer Organisation",
     text: "„Stellen“ zählt jede Stelle einzeln mit ihrem Paket. „Kontingente“ ist für Organisationen, die feste Mengen je Bereich bekommen.",
@@ -773,6 +778,7 @@ export const PAGE_HELP: Readonly<Record<string, readonly TopicRef[]>> = {
   "/m365/lizenzverwaltung/stellen": [["m365", "lizenz-stellen"]],
   "/m365/lizenzverwaltung/pakete": [["m365", "lizenzpakete"]],
   "/m365/lizenzverwaltung/abgleich": [["m365", "lizenz-abgleich"]],
+  "/m365/lizenzverwaltung/import": [["m365", "lizenz-import"]],
   "/m365/geraete/zuordnung": [["m365", "worum-es-geht"]],
   "/m365/neuerungen": [["evergreen", "liste"]],
   "/monitoring/dns": [["it-monitoring", "dns-abgleich"]],

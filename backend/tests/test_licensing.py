@@ -78,6 +78,10 @@ class FakeDirectory:
         self._check()
         return self.member_lists.get(oid, [])
 
+    def users(self) -> list[Member]:
+        self._check()
+        return []
+
     def sku_plans(self) -> dict[str, SkuPlans]:
         self._check()
         plans = (

@@ -1,0 +1,530 @@
+"""API des Excel-Imports der Lizenzverwaltung (lesen, prüfen, übernehmen).
+
+Die Datei wird nicht gespeichert: „lesen“ gibt Blätter und Zeilen an den Browser zurück, „prüfen“
+und „übernehmen“ bekommen sie wieder. Personen werden mit Entra abgeglichen; übernommen werden
+nur Personen, die der Lizenz-Verwalter bestätigt hat (eindeutige sind vorbelegt). Es wird nichts
+gelöscht.
+"""
+
+from collections import defaultdict
+from typing import Annotated, Literal
+
+from fastapi import APIRouter, Depends, HTTPException, Request, status
+from pydantic import BaseModel, Field, field_validator
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session
+
+from werkbank.core.deps import DbDep, require_roles
+from werkbank.core.roles import Role
+from werkbank.core.sessions import CurrentUser
+from werkbank.modules.budget.xlsx_read import XlsxError, read_sheets
+from werkbank.modules.licensing.api import _audit, line
+from werkbank.modules.licensing.entra import DirectoryError, LicenseDirectory, get_directory
+from werkbank.modules.licensing.importer import (
+    Candidate,
+    ImportRow,
+    PeopleIndex,
+    map_rows,
+    normalize,
+    package_for,
+    sheet_table,
+    suggest_roles,
+)
+from werkbank.modules.licensing.models import LicOrg, LicPackage, LicPosition, LicPositionEvent
+
+router = APIRouter(prefix="/api/licensing/import")
+
+Manager = Annotated[CurrentUser, Depends(require_roles(Role.LICENSE_MANAGER))]
+DirectoryDep = Annotated[LicenseDirectory, Depends(get_directory)]
+FILE_MAX_BYTES = 10 * 1024 * 1024
+XLSX_TYPES = {
+    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    "application/octet-stream",
+}
+Role_ = Literal[
+    "title",
+    "staff_group",
+    "cost_center",
+    "department",
+    "group_label",
+    "group_mark",
+    "name",
+    "license",
+    "license_mark",
+    "ignore",
+]
+
+
+# --- 1. Lesen ---------------------------------------------------------------------------------
+
+
+class ColumnOut(BaseModel):
+    header: str
+    role: str
+
+
+class SheetOut(BaseModel):
+    name: str
+    columns: list[ColumnOut]
+    rows: list[list[str]]
+    # Vorschlag: Organisation mit gleichem Namen
+    org_id: int | None
+
+
+class ReadOut(BaseModel):
+    sheets: list[SheetOut]
+
+
+@router.post("/read")
+async def read_file(request: Request, user: Manager, db: DbDep) -> ReadOut:
+    """Liest alle sichtbaren Blätter. Der Inhalt der Anfrage ist die Datei; sie wird nicht
+    gespeichert."""
+    content_type = request.headers.get("content-type", "").split(";")[0].strip().lower()
+    if content_type not in XLSX_TYPES:
+        raise HTTPException(
+            status_code=status.HTTP_415_UNSUPPORTED_MEDIA_TYPE, detail="Nur Excel-Dateien (.xlsx)."
+        )
+    too_large = HTTPException(
+        status_code=status.HTTP_413_CONTENT_TOO_LARGE,
+        detail=f"Die Datei ist größer als {FILE_MAX_BYTES // (1024 * 1024)} MB.",
+    )
+    declared = request.headers.get("content-length", "")
+    if declared.isdigit() and int(declared) > FILE_MAX_BYTES:
+        raise too_large
+    chunks: list[bytes] = []
+    size = 0
+    async for chunk in request.stream():
+        size += len(chunk)
+        if size > FILE_MAX_BYTES:
+            raise too_large
+        chunks.append(chunk)
+    try:
+        sheets = read_sheets(b"".join(chunks))
+    except XlsxError as error:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(error)
+        ) from error
+    package_names = list(db.scalars(select(LicPackage.name)))
+    orgs = {normalize(row.name): row.id for row in db.scalars(select(LicOrg))}
+    result: list[SheetOut] = []
+    for name, sheet in sheets:
+        table = sheet_table(name, sheet)
+        if table is None or not table.rows:
+            continue
+        roles = suggest_roles(table.headers, package_names)
+        result.append(
+            SheetOut(
+                name=table.name,
+                columns=[
+                    ColumnOut(header=header, role=role)
+                    for header, role in zip(table.headers, roles, strict=True)
+                ],
+                rows=table.rows,
+                org_id=orgs.get(normalize(table.name)),
+            )
+        )
+    if not result:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="In der Datei steht kein Blatt mit einer Kopfzeile und Zeilen darunter.",
+        )
+    _audit(db, request, user, "import_gelesen", "import", "datei", {"blaetter": len(result)})
+    db.commit()
+    return ReadOut(sheets=result)
+
+
+# --- 2. Prüfen --------------------------------------------------------------------------------
+
+
+class SheetIn(BaseModel):
+    name: str = Field(max_length=120)
+    # Bestehende Organisation oder None: neue mit dem Namen des Blatts
+    org_id: int | None = None
+    roles: list[Role_] = Field(max_length=100)
+    headers: list[str] = Field(max_length=100)
+    rows: list[list[str]] = Field(max_length=3000)
+
+    @field_validator("rows")
+    @classmethod
+    def short_cells(cls, rows: list[list[str]]) -> list[list[str]]:
+        for row in rows:
+            if len(row) > 100 or any(len(cell) > 200 for cell in row):
+                raise ValueError("Zeile zu lang")
+        return [[line(cell) for cell in row] for row in rows]
+
+
+class CheckIn(BaseModel):
+    sheets: list[SheetIn] = Field(min_length=1, max_length=20)
+    # Wert der Lizenzspalte → Paket (None: keine Lizenz); fehlende Werte schlägt der Server vor
+    packages: dict[str, int | None] = {}
+    mode: Literal["neu", "aktualisieren"] = "neu"
+
+
+class CandidateOut(BaseModel):
+    oid: str
+    name: str
+    upn: str
+    enabled: bool
+
+
+class CheckRowOut(BaseModel):
+    id: str
+    sheet: str
+    line: int
+    title: str
+    staff_group: str
+    cost_center: str
+    department: str
+    group_label: str
+    name: str
+    license: str
+    package_id: int | None
+    match: str
+    person: CandidateOut | None
+    candidates: list[CandidateOut]
+    # Hinweise: doppelt (gleiche Person mehrmals), gleich (gleiche Zeile), schon auf einer Stelle
+    flags: list[str]
+    existing_id: int | None
+    changes: list[str]
+    # Vorschlag: anlegen, aktualisieren, weglassen
+    action: str
+
+
+class CheckOut(BaseModel):
+    rows: list[CheckRowOut]
+    # Werte der Lizenzspalte mit Paket (vorgeschlagen oder gewählt)
+    packages: dict[str, int | None]
+    counts: dict[str, int]
+    # Personen aus Entra nicht lesbar: Abgleich fehlt, Namen bleiben Text
+    people_error: str
+
+
+def _candidate(item: Candidate) -> CandidateOut:
+    return CandidateOut(
+        oid=item.oid,
+        name=item.name,
+        upn=item.upn,
+        enabled=item.enabled,
+    )
+
+
+def _changes(
+    existing: LicPosition, row: ImportRow, package_id: int | None, oid: str | None
+) -> list[str]:
+    labels = {
+        "title": "Stelle",
+        "staff_group": "Beschäftigungsgruppe",
+        "cost_center": "Kostenstelle",
+        "department": "Abteilung",
+        "group_label": "Gruppe",
+    }
+    changes = [
+        f"{label}: {getattr(existing, key) or '-'} → {getattr(row, key) or '-'}"
+        for key, label in labels.items()
+        if (getattr(row, key) or "") != (getattr(existing, key) or "")
+    ]
+    if package_id != existing.package_id:
+        changes.append("Paket geändert")
+    if oid and oid != existing.person_oid:
+        changes.append("Person geändert")
+    return changes
+
+
+def _key(*parts: str) -> str:
+    return "|".join(normalize(part) for part in parts)
+
+
+def _row_key(row: ImportRow) -> str:
+    return _key(
+        row.sheet,
+        row.title,
+        row.staff_group,
+        row.cost_center,
+        row.department,
+        row.group_label,
+        row.name,
+        row.license,
+    )
+
+
+@router.post("/check")
+def check(body: CheckIn, user: Manager, db: DbDep, directory: DirectoryDep) -> CheckOut:
+    package_names = {row.id: row.name for row in db.scalars(select(LicPackage))}
+    people_error = ""
+    try:
+        index = PeopleIndex(directory.users())
+    except DirectoryError as exc:
+        index = PeopleIndex([])
+        people_error = f"Personen aus Entra ließen sich nicht lesen: {exc}"
+    rows: list[ImportRow] = []
+    org_of_sheet: dict[str, int | None] = {}
+    for sheet in body.sheets:
+        if sheet.org_id is not None and db.get(LicOrg, sheet.org_id) is None:
+            raise HTTPException(status_code=422, detail="Diese Organisation gibt es nicht.")
+        org_of_sheet[sheet.name] = sheet.org_id
+        rows.extend(map_rows(sheet.name, list(sheet.roles), sheet.rows, sheet.headers))
+    mapping: dict[str, int | None] = {}
+    for row in rows:
+        if row.license and row.license not in mapping:
+            chosen = body.packages.get(row.license, -1)
+            if chosen == -1:
+                mapping[row.license] = package_for(row.license, package_names)
+            else:
+                if chosen is not None and chosen not in package_names:
+                    raise HTTPException(status_code=422, detail="Dieses Paket gibt es nicht.")
+                mapping[row.license] = chosen
+
+    matches = [index.match(row.name) for row in rows]
+    by_oid: dict[str, list[int]] = defaultdict(list)
+    by_row: dict[str, list[int]] = defaultdict(list)
+    for position, (row, found) in enumerate(zip(rows, matches, strict=True)):
+        if found.person is not None:
+            by_oid[found.person.oid].append(position)
+        by_row[
+            _key(
+                row.sheet,
+                row.title,
+                row.staff_group,
+                row.cost_center,
+                row.department,
+                row.group_label,
+                row.name,
+                row.license,
+            )
+        ].append(position)
+
+    existing = list(db.scalars(select(LicPosition)))
+    on_position: dict[str, list[LicPosition]] = defaultdict(list)
+    for item in existing:
+        if item.person_oid:
+            on_position[item.person_oid].append(item)
+    by_place: dict[tuple[int, str], LicPosition] = {}
+    for item in existing:
+        by_place.setdefault(
+            (item.org_id, _key(item.title, item.department, item.group_label)), item
+        )
+
+    result: list[CheckRowOut] = []
+    counts: dict[str, int] = defaultdict(int)
+    for position, (row, found) in enumerate(zip(rows, matches, strict=True)):
+        counts[found.category] += 1
+        oid = found.person.oid if found.person is not None else None
+        flags: list[str] = []
+        if oid and len(by_oid[oid]) > 1:
+            flags.append("doppelt")
+        dup = by_row[
+            _key(
+                row.sheet,
+                row.title,
+                row.staff_group,
+                row.cost_center,
+                row.department,
+                row.group_label,
+                row.name,
+                row.license,
+            )
+        ]
+        if len(dup) > 1 and dup[0] != position:
+            flags.append("gleich")
+        org_id = org_of_sheet.get(row.sheet)
+        match_existing: LicPosition | None = None
+        same_org = [item for item in on_position.get(oid or "", []) if item.org_id == org_id]
+        if org_id is not None:
+            if same_org:
+                match_existing = same_org[0]
+            else:
+                place = _key(row.title, row.department, row.group_label)
+                match_existing = by_place.get((org_id, place))
+        if oid and any(item is not match_existing for item in on_position.get(oid, [])):
+            flags.append("schon_auf_stelle")
+        package_id = mapping.get(row.license) if row.license else None
+        changes = _changes(match_existing, row, package_id, oid) if match_existing else []
+        if "gleich" in flags:
+            action = "weglassen"
+        elif match_existing is not None:
+            action = "aktualisieren" if body.mode == "aktualisieren" and changes else "weglassen"
+        else:
+            action = "anlegen"
+        result.append(
+            CheckRowOut(
+                id=f"{row.sheet}:{row.line}",
+                sheet=row.sheet,
+                line=row.line,
+                title=row.title,
+                staff_group=row.staff_group,
+                cost_center=row.cost_center,
+                department=row.department,
+                group_label=row.group_label,
+                name=row.name,
+                license=row.license,
+                package_id=package_id,
+                match=found.category,
+                person=_candidate(found.person) if found.person is not None else None,
+                candidates=[_candidate(item) for item in found.candidates],
+                flags=flags,
+                existing_id=match_existing.id if match_existing else None,
+                changes=changes,
+                action=action,
+            )
+        )
+    return CheckOut(rows=result, packages=mapping, counts=dict(counts), people_error=people_error)
+
+
+# --- 3. Übernehmen ----------------------------------------------------------------------------
+
+
+class ApplyPerson(BaseModel):
+    oid: str = Field(min_length=36, max_length=36, pattern=r"^[0-9a-fA-F-]{36}$")
+    name: str = Field(default="", max_length=200)
+    upn: str = Field(default="", max_length=200)
+
+
+class ApplyRow(BaseModel):
+    sheet: str = Field(max_length=120)
+    action: Literal["anlegen", "aktualisieren", "weglassen"]
+    existing_id: int | None = None
+    title: str = Field(min_length=1, max_length=160)
+    staff_group: str = Field(default="", max_length=120)
+    cost_center: str = Field(default="", max_length=120)
+    department: str = Field(default="", max_length=120)
+    group_label: str = Field(default="", max_length=40)
+    person: ApplyPerson | None = None
+    person_text: str = Field(default="", max_length=200)
+    package_id: int | None = None
+
+    @field_validator(
+        "sheet", "title", "staff_group", "cost_center", "department", "group_label", "person_text"
+    )
+    @classmethod
+    def plain(cls, value: str) -> str:
+        return line(value)
+
+
+class ApplySheet(BaseModel):
+    name: str = Field(max_length=120)
+    org_id: int | None = None
+    mode: Literal["stellen", "kontingente"] = "stellen"
+
+    @field_validator("name")
+    @classmethod
+    def plain(cls, value: str) -> str:
+        value = line(value)
+        if not value:
+            raise ValueError("Darf nicht leer sein")
+        return value
+
+
+class ApplyIn(BaseModel):
+    sheets: list[ApplySheet] = Field(min_length=1, max_length=20)
+    rows: list[ApplyRow] = Field(max_length=10000)
+
+
+class ApplyOut(BaseModel):
+    created: int
+    updated: int
+    skipped: int
+    orgs_created: int
+
+
+def _imported(db: Session, position_id: int, user: CurrentUser, text: str) -> None:
+    db.add(
+        LicPositionEvent(
+            position_id=position_id, user_name=user.display_name, text=text, imported=True
+        )
+    )
+
+
+def _org_for(db: Session, sheet: ApplySheet) -> tuple[LicOrg, bool]:
+    if sheet.org_id is not None:
+        org = db.get(LicOrg, sheet.org_id)
+        if org is None:
+            raise HTTPException(status_code=422, detail="Diese Organisation gibt es nicht.")
+        return org, False
+    existing = db.scalar(select(LicOrg).where(func.lower(LicOrg.name) == sheet.name.lower()))
+    if existing is not None:
+        return existing, False
+    new_org = LicOrg(name=sheet.name, mode=sheet.mode)
+    db.add(new_org)
+    db.flush()
+    return new_org, True
+
+
+@router.post("/apply")
+def apply(request: Request, body: ApplyIn, user: Manager, db: DbDep) -> ApplyOut:
+    packages = set(db.scalars(select(LicPackage.id)))
+    orgs: dict[str, LicOrg] = {}
+    created_orgs = 0
+    for sheet in body.sheets:
+        org, created = _org_for(db, sheet)
+        orgs[sheet.name] = org
+        created_orgs += int(created)
+    counts = {"anlegen": 0, "aktualisieren": 0, "weglassen": 0}
+    for row in body.rows:
+        if row.action == "weglassen":
+            counts["weglassen"] += 1
+            continue
+        target_org = orgs.get(row.sheet)
+        if target_org is None:
+            raise HTTPException(status_code=422, detail="Zeile gehört zu keinem Blatt.")
+        if row.package_id is not None and row.package_id not in packages:
+            raise HTTPException(status_code=422, detail="Dieses Paket gibt es nicht.")
+        if row.action == "aktualisieren":
+            target = db.get(LicPosition, row.existing_id) if row.existing_id else None
+            if target is None:
+                raise HTTPException(status_code=422, detail="Die Stelle gibt es nicht mehr.")
+            changed = []
+            for key in ("title", "staff_group", "cost_center", "department", "group_label"):
+                if getattr(target, key) != getattr(row, key):
+                    setattr(target, key, getattr(row, key))
+                    changed.append(key)
+            if target.package_id != row.package_id:
+                target.package_id = row.package_id
+                changed.append("package")
+            if row.person is not None and target.person_oid != row.person.oid.lower():
+                target.person_oid = row.person.oid.lower()
+                target.person_name = row.person.name
+                target.person_upn = row.person.upn
+                target.person_text = ""
+                changed.append("person")
+            if changed:
+                _imported(db, target.id, user, "Aus Excel-Import aktualisiert")
+            counts["aktualisieren"] += 1
+            continue
+        position = LicPosition(
+            org_id=target_org.id,
+            title=row.title,
+            staff_group=row.staff_group,
+            cost_center=row.cost_center,
+            department=row.department,
+            group_label=row.group_label,
+            person_oid=row.person.oid.lower() if row.person else None,
+            person_name=row.person.name if row.person else "",
+            person_upn=row.person.upn if row.person else "",
+            person_text="" if row.person else row.person_text,
+            package_id=row.package_id,
+        )
+        db.add(position)
+        db.flush()
+        _imported(db, position.id, user, "Aus Excel-Import angelegt")
+        counts["anlegen"] += 1
+    _audit(
+        db,
+        request,
+        user,
+        "import_uebernommen",
+        "import",
+        "datei",
+        {
+            "angelegt": counts["anlegen"],
+            "aktualisiert": counts["aktualisieren"],
+            "weggelassen": counts["weglassen"],
+            "organisationen": created_orgs,
+        },
+    )
+    db.commit()
+    return ApplyOut(
+        created=counts["anlegen"],
+        updated=counts["aktualisieren"],
+        skipped=counts["weglassen"],
+        orgs_created=created_orgs,
+    )

@@ -4,6 +4,12 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.176.0] – 2026-12-01
+
+### Hinzugefügt
+
+- Lizenzverwaltung, Excel-Import (Phase 3): Seite „Import“ mit `POST /api/licensing/import/read`, `/check` und `/apply`; die Datei wird nicht gespeichert. Alle sichtbaren Blätter (je Blatt eine Organisation), Kopfzeile automatisch, Spaltenrollen mit Vorschlag (auch Kreuz-Spalten für Gruppe und Lizenz), Summen fallen weg. Lizenzwerte werden Paketen zugeordnet. Personenabgleich über Vor- und Nachname aus Entra (`/users`, Normalisierung von Groß/Klein, Umlauten, Akzenten, Bindestrichen): eindeutig, mehrdeutig, ähnlich, deaktiviert, nicht gefunden, ohne Namen. Dublettenprüfung (gleiche Person, gleiche Zeile, schon auf einer Stelle), erneuter Import mit „nur Neues“ oder „aktualisieren“ samt Änderungsliste, es wird nichts gelöscht. `xlsx_read.read_sheets` liest alle Blätter.
+
 ## [0.175.0] – 2026-12-01
 
 ### Hinzugefügt
