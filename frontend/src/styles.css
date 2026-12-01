@@ -20257,6 +20257,119 @@ body.is-resizing * {
   align-items: flex-end;
 }
 
+/* Import als Schrittfolge (Schritte oben, Blätter zum Aufklappen) */
+.lz-import-steps-wrap {
+  scroll-margin-top: calc(var(--kopf-hoehe) + 16px);
+}
+
+.lz-import-steps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 4px;
+  margin: 0 0 16px;
+  padding: 0;
+  list-style: none;
+  font-size: 0.9375rem;
+}
+
+.lz-import-steps li {
+  padding: 4px 12px;
+  border-radius: 999px;
+  color: var(--farbe-text-leise);
+}
+
+.lz-import-steps li + li::before {
+  content: "›";
+  margin-right: 8px;
+  color: var(--farbe-text-leise);
+}
+
+.lz-import-steps li.is-current {
+  background: var(--farbe-auswahl);
+  color: var(--farbe-text);
+  font-weight: 600;
+}
+
+.lz-import-steps li.is-done {
+  color: var(--farbe-ok-text);
+}
+
+.form-step:focus,
+.lz-import-done:focus {
+  outline: none;
+}
+
+.lz-import-sheet-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+}
+
+.lz-import-sheet-sum {
+  flex: 1 1 18rem;
+  color: var(--farbe-text-mittel);
+}
+
+.lz-import-sheet-toggle {
+  margin-left: auto;
+}
+
+.lz-import-actions .button-primary {
+  margin-left: auto;
+}
+
+.lz-import-done {
+  padding: 16px 18px;
+}
+
+/* Datei wählen (components/FileDrop.tsx) */
+.file-drop-field {
+  display: grid;
+  gap: 6px;
+}
+
+.file-drop-zone {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 24px 16px;
+  border: 2px dashed var(--farbe-rand-stark);
+  border-radius: var(--radius);
+  background: var(--farbe-flaeche);
+  text-align: center;
+}
+
+.file-drop-zone.is-over {
+  border-color: var(--farbe-primaer);
+  background: var(--farbe-auswahl);
+}
+
+.file-drop-icon {
+  font-size: 1.5rem;
+  line-height: 1;
+  color: var(--farbe-primaer);
+}
+
+.file-drop-card {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 12px;
+  padding: 12px 14px;
+  border: 1px solid var(--farbe-rand-stark);
+  border-radius: var(--radius);
+  background: var(--farbe-flaeche);
+}
+
+.file-drop-name {
+  display: grid;
+  flex: 1 1 12rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
 .lz-import-sheet {
   display: grid;
   gap: 8px;

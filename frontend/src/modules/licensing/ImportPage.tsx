@@ -1,7 +1,8 @@
-import { useEffect, useState, type ChangeEvent } from "react";
+import { useEffect, useRef, useState } from "react";
 import { errorText } from "../../api";
 import { ConfirmButton } from "../../components/ConfirmDialog";
 import { Feedback, type FeedbackMessage } from "../../components/Feedback";
+import { FileDrop } from "../../components/FileDrop";
 import { FilterBar } from "../../components/FilterBar";
 import { FormStep } from "../../components/FormStep";
 import { InfoTip } from "../../components/InfoTip";
@@ -82,6 +83,54 @@ function defaultChoice(row: ImportCheckRow): RowChoice {
 
 type Filter = "alle" | MatchCategory | "hinweise";
 
+type Step = 1 | 2 | 3 | 4;
+
+const STEPS: { step: Step; label: string }[] = [
+  { step: 1, label: "Datei" },
+  { step: 2, label: "Blätter zuordnen" },
+  { step: 3, label: "Prüfen" },
+  { step: 4, label: "Übernommen" },
+];
+
+/** Schritte oben: erledigte lassen sich wieder öffnen, der aktuelle ist markiert. */
+function ImportSteps({
+  current,
+  reached,
+  onGo,
+}: {
+  current: Step;
+  reached: Step;
+  onGo: (step: Step) => void;
+}) {
+  return (
+    <ol className="lz-import-steps" aria-label="Schritte des Imports">
+      {STEPS.map(({ step, label }) => {
+        const done = step < current;
+        const text = `${step} ${label}`;
+        return (
+          <li
+            key={step}
+            className={step === current ? "is-current" : done ? "is-done" : undefined}
+            aria-current={step === current ? "step" : undefined}
+          >
+            {done && step <= reached && current !== 4 ? (
+              <button type="button" className="button-link" onClick={() => onGo(step)}>
+                <span aria-hidden="true">✓ </span>
+                {text}
+              </button>
+            ) : (
+              <span>
+                {done && <span aria-hidden="true">✓ </span>}
+                {text}
+              </span>
+            )}
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
+
 /** M365 › Lizenzverwaltung › Import: Stellen aus der bisherigen Excel-Liste übernehmen. */
 export function ImportPage() {
   const [orgs, setOrgs] = useState<Org[]>([]);
@@ -98,6 +147,28 @@ export function ImportPage() {
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<ImportApplyResult | null>(null);
   const [message, setMessage] = useState<FeedbackMessage | null>(null);
+  const [step, setStep] = useState<Step>(1);
+  const [file, setFile] = useState<{ name: string; size: number } | null>(null);
+  const [openSheets, setOpenSheets] = useState<ReadonlySet<number>>(new Set([0]));
+  const stepsRef = useRef<HTMLDivElement>(null);
+  const firstRender = useRef(true);
+
+  // Neuer Schritt: nach oben zu den Schritten, damit der neue Abschnitt sichtbar ist
+  useEffect(() => {
+    if (firstRender.current) {
+      firstRender.current = false;
+      return;
+    }
+    // Fokus auf den neuen Abschnitt, damit Tastatur und Screenreader dort weitermachen
+    const section = stepsRef.current?.parentElement?.querySelector<HTMLElement>(
+      ".form-step, .lz-import-done",
+    );
+    stepsRef.current?.scrollIntoView?.({ block: "start" });
+    if (section) {
+      section.setAttribute("tabindex", "-1");
+      section.focus({ preventScroll: true });
+    }
+  }, [step]);
 
   useEffect(() => {
     Promise.all([fetchOrgs(), fetchPackages()]).then(
@@ -113,19 +184,17 @@ export function ImportPage() {
   const fail = (problem: unknown, text: string) =>
     setMessage({ kind: "alert", text: errorText(problem, text) });
 
-  const onPick = (event: ChangeEvent<HTMLInputElement>) => {
-    const file = event.target.files?.[0];
-    event.target.value = "";
-    if (!file) {
-      return;
-    }
+  const onPick = (picked: File) => {
     setBusy(true);
     setMessage(null);
     setCheck(null);
     setResult(null);
-    readImportFile(file)
+    readImportFile(picked)
       .then((read) => {
+        setFile({ name: picked.name, size: picked.size });
         setSheets(read.sheets);
+        setOpenSheets(new Set([0]));
+        setStep(2);
         setChoices(
           read.sheets.map((sheet) => ({
             include: true,
@@ -158,12 +227,15 @@ export function ImportPage() {
         : [];
     });
 
-  const runCheck = (nextMap = packageMap, nextMode = mode) => {
+  const runCheck = (nextMap = packageMap, nextMode = mode, next = false) => {
     setBusy(true);
     setMessage(null);
     checkImport({ sheets: sheetsIn(), packages: nextMap, mode: nextMode })
       .then((checked) => {
         setCheck(checked);
+        if (next) {
+          setStep(3);
+        }
         setPackageMap(checked.packages);
         setRowChoices(Object.fromEntries(checked.rows.map((row) => [row.id, defaultChoice(row)])));
         setLimit(PAGE);
@@ -224,6 +296,7 @@ export function ImportPage() {
     return applyImport({ sheets: sheetsOut, rows: rowsOut }).then(
       (done) => {
         setResult(done);
+        setStep(4);
         setMessage({
           kind: "status",
           text: `Übernommen: ${done.created} angelegt, ${done.updated} aktualisiert, ${done.skipped} weggelassen.`,
@@ -243,24 +316,46 @@ export function ImportPage() {
         sub="Stellen aus der bisherigen Excel-Liste übernehmen. Die Datei wird nicht gespeichert; Personen werden über Vor- und Nachname in Entra gesucht."
       />
 
-      <FormStep number={1} title="Datei wählen">
-        <label className="filter-field">
-          Excel-Datei (.xlsx, bis 10 MB)
-          <input
-            type="file"
-            accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
-            disabled={busy}
-            onChange={onPick}
-          />
-        </label>
-        <p className="small">
-          Jedes Blatt wird eine Organisation. Die erste Zeile mit mehreren Überschriften gilt als
-          Kopfzeile; Summenzeilen und -spalten werden nicht übernommen.
-        </p>
-        {busy && !sheets && <p role="status">Die Datei wird gelesen …</p>}
-      </FormStep>
+      <div ref={stepsRef} className="lz-import-steps-wrap">
+        <ImportSteps
+          current={step}
+          reached={check ? 3 : sheets ? 2 : 1}
+          onGo={(target) => setStep(target)}
+        />
+      </div>
 
-      {sheets && (
+      {step === 1 && (
+        <FormStep number={1} title="Datei wählen">
+          <div className="form-wide">
+            <FileDrop
+              label="Excel-Datei (.xlsx, bis 10 MB)"
+              accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+              disabled={busy}
+              file={file}
+              detail={
+                sheets
+                  ? `${sheets.length} ${sheets.length === 1 ? "Blatt" : "Blätter"} gelesen`
+                  : undefined
+              }
+              onFile={onPick}
+            />
+          </div>
+          <p className="small form-wide">
+            Jedes Blatt wird eine Organisation. Die erste Zeile mit mehreren Überschriften gilt als
+            Kopfzeile; Summenzeilen und -spalten werden nicht übernommen.
+          </p>
+          {busy && <p role="status">Die Datei wird gelesen …</p>}
+          {sheets && !busy && (
+            <div className="actions">
+              <button type="button" className="button button-primary" onClick={() => setStep(2)}>
+                Weiter zu den Blättern
+              </button>
+            </div>
+          )}
+        </FormStep>
+      )}
+
+      {sheets && step === 2 && (
         <FormStep number={2} title="Blätter und Spalten zuordnen">
           {sheets.map((sheet, index) => {
             const choice = choices[index];
@@ -273,18 +368,53 @@ export function ImportPage() {
                 className="lz-import-sheet"
                 aria-label={`Blatt ${sheet.name}`}
               >
-                <label className="check-label">
-                  <input
-                    type="checkbox"
-                    className="check"
-                    checked={choice.include}
-                    onChange={(event) => setSheet(index, { include: event.target.checked })}
-                  />
-                  <span>
-                    Blatt „{sheet.name}“ übernehmen ({sheet.rows.length} Zeilen)
-                  </span>
-                </label>
-                {choice.include && (
+                <div className="lz-import-sheet-head">
+                  <label className="check-label">
+                    <input
+                      type="checkbox"
+                      className="check"
+                      checked={choice.include}
+                      onChange={(event) => setSheet(index, { include: event.target.checked })}
+                    />
+                    <span>
+                      Blatt „{sheet.name}“ übernehmen ({sheet.rows.length} Zeilen)
+                    </span>
+                  </label>
+                  {choice.include && (
+                    <span className="small lz-import-sheet-sum">
+                      {choice.orgId === null
+                        ? `neu anlegen · ${choice.mode === "stellen" ? "Stellen" : "Kontingente"}`
+                        : (orgs.find((org) => org.id === choice.orgId)?.name ?? "bestehend")}
+                      {" · Paket ohne Lizenz: "}
+                      {packages.find((pack) => pack.id === choice.packageId)?.name ?? "keine"}
+                      {" · "}
+                      {choice.roles.filter((role) => role !== "ignore").length} von{" "}
+                      {choice.roles.length} Spalten
+                    </span>
+                  )}
+                  {choice.include && (
+                    <button
+                      type="button"
+                      className="button button-secondary lz-import-sheet-toggle"
+                      aria-expanded={openSheets.has(index)}
+                      aria-label={`Zuordnung von ${sheet.name} ${openSheets.has(index) ? "zuklappen" : "aufklappen"}`}
+                      onClick={() =>
+                        setOpenSheets((current) => {
+                          const next = new Set(current);
+                          if (next.has(index)) {
+                            next.delete(index);
+                          } else {
+                            next.add(index);
+                          }
+                          return next;
+                        })
+                      }
+                    >
+                      {openSheets.has(index) ? "Zuklappen" : "Aufklappen"}
+                    </button>
+                  )}
+                </div>
+                {choice.include && openSheets.has(index) && (
                   <>
                     <div className="tool-row">
                       <label className="filter-field">
@@ -390,7 +520,10 @@ export function ImportPage() {
               </section>
             );
           })}
-          <div className="actions">
+          <div className="actions lz-import-actions">
+            <button type="button" className="button button-secondary" onClick={() => setStep(1)}>
+              Zurück
+            </button>
             <label className="filter-field">
               Schon vorhandene Stellen
               <select
@@ -405,15 +538,15 @@ export function ImportPage() {
               type="button"
               className="button button-primary"
               disabled={busy || included.length === 0}
-              onClick={() => runCheck()}
+              onClick={() => runCheck(packageMap, mode, true)}
             >
-              {busy ? "Wird geprüft …" : "Prüfen"}
+              {busy ? "Wird geprüft …" : "Weiter zu Prüfen"}
             </button>
           </div>
         </FormStep>
       )}
 
-      {check && (
+      {check && step === 3 && (
         <FormStep number={3} title="Prüfen und entscheiden">
           {check.people_error && <p className="hint-box hint-bad">{check.people_error}</p>}
           {Object.keys(packageMap).length > 0 && (
@@ -621,7 +754,10 @@ export function ImportPage() {
               </button>
             </p>
           )}
-          <div className="actions">
+          <div className="actions lz-import-actions">
+            <button type="button" className="button button-secondary" onClick={() => setStep(2)}>
+              Zurück
+            </button>
             <ConfirmButton
               className="button button-primary"
               disabled={busy || toCreate + toUpdate === 0}
@@ -634,9 +770,37 @@ export function ImportPage() {
             >
               Übernehmen
             </ConfirmButton>
-            {result && <Link to={LICENSING_POSITIONS_PATH}>Zu den Stellen</Link>}
           </div>
         </FormStep>
+      )}
+      {result && step === 4 && (
+        <section className="panel lz-import-done" aria-labelledby="lz-import-done-title">
+          <h2 id="lz-import-done-title">Import übernommen</h2>
+          <p>
+            {result.created} Stellen angelegt, {result.updated} aktualisiert, {result.skipped}{" "}
+            Zeilen weggelassen
+            {result.orgs_created > 0 ? `, ${result.orgs_created} Organisationen neu` : ""}.
+          </p>
+          <div className="actions">
+            <Link to={LICENSING_POSITIONS_PATH} className="button button-primary">
+              Zu den Stellen
+            </Link>
+            <button
+              type="button"
+              className="button button-secondary"
+              onClick={() => {
+                setSheets(null);
+                setChoices([]);
+                setCheck(null);
+                setResult(null);
+                setFile(null);
+                setStep(1);
+              }}
+            >
+              Neuen Import starten
+            </button>
+          </div>
+        </section>
       )}
       <Feedback message={message} onClose={() => setMessage(null)} />
     </div>
