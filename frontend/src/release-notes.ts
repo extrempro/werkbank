@@ -24,6 +24,21 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.188.0",
+    date: "2026-12-01",
+    summary: "Stellen: mehrere auf einmal bearbeiten, löschen und als Excel exportieren.",
+    sections: [
+      {
+        area: "Microsoft 365",
+        entries: [
+          "In der Lizenzverwaltung hakst du mehrere Stellen an und änderst für alle auf einmal Paket, Abteilung, Gruppe, Kostenstelle oder Beschäftigungsgruppe, exportierst sie oder löschst sie. Vorher siehst du, was passiert: wie viele sich ändern, die ersten mit vorher und nachher und die ganze Liste als Excel.",
+          "Löschst du 50 oder mehr Stellen, tippst du zur Bestätigung die Zahl ein.",
+          "„Excel-Export“ über der Liste lädt alle Stellen, die zu deiner Suche passen.",
+        ],
+      },
+    ],
+  },
+  {
     version: "0.187.0",
     date: "2026-12-01",
     summary: "Lizenz-Import in klaren Schritten.",

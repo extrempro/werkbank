@@ -4,6 +4,18 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.188.0] – 2026-12-01
+
+### Hinzugefügt
+
+- Lizenzverwaltung › Stellen: Mehrfachbearbeitung und Excel-Export. Auswahl per Kästchen, „Angezeigte wählen“, „Alle N Treffer wählen“; Aktionsleiste mit „Bearbeiten“ (Paket, Abteilung, Gruppe, Kostenstelle, Beschäftigungsgruppe), „Auswahl exportieren“, „Löschen“. Bestätigung mit Vorschau des Servers (`POST /api/licensing/positions/bulk/preview`, `…/bulk/apply`), ab 50 Stellen beim Löschen mit eingetippter Zahl; „Excel-Export“ aller Treffer (`POST /api/licensing/positions/export`, auch für Lizenz-Leser).
+- Gemeinsame Bausteine `components/Bulk.tsx` (`useSelection`, `SelectionBar`, `BulkSummary`), `typeToConfirm` im Bestätigungsdialog, `downloadFile` in `api.ts`.
+- Regeln „Datei wählen“ und „Mehrfachbearbeitung und Excel-Export“ in CLAUDE.md und design.md.
+
+### Geändert
+
+- Stellen: „Paket setzen“ unter der Liste ersetzt durch die Aktionsleiste.
+
 ## [0.187.0] – 2026-12-01
 
 ### Geändert
