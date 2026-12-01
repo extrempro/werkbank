@@ -1900,7 +1900,7 @@ export const AREAS: readonly Area[] = [
               },
               {
                 kind: "text",
-                text: "Eine interne Notiz sieht nur, wer im Bereich Mitglied ist. Der Melder sieht sie nicht und bekommt keine Mail. Rechts stehen Bereich, Priorität und Beteiligte. Über „Verschieben nach“ gibst du ein Ticket an einen anderen Bereich ab; bist du dort nicht Mitglied, siehst du es danach nicht mehr.",
+                text: "Eine interne Notiz sieht nur, wer im Bereich Mitglied ist. Der Melder sieht sie nicht und bekommt keine Mail. Rechts stehen Bereich, Priorität und Beteiligte; dort nimmst du Beteiligte heraus, neue kommen über „An“ und „Cc“ beim Antworten dazu. Über „Verschieben nach“ gibst du ein Ticket an einen anderen Bereich ab; bist du dort nicht Mitglied, siehst du es danach nicht mehr.",
               },
               {
                 kind: "text",

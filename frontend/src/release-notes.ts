@@ -24,6 +24,19 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.183.0",
+    date: "2026-12-01",
+    summary: "Tickets: Beteiligte über An und Cc.",
+    sections: [
+      {
+        area: "Tickets",
+        entries: [
+          "Beim Melder gibt es kein eigenes Feld mehr, um Beteiligte hinzuzufügen. Neue Beteiligte trägst du beim Antworten in „An“ oder „Cc“ ein. Herausnehmen kannst du sie weiter beim Melder.",
+        ],
+      },
+    ],
+  },
+  {
     version: "0.182.2",
     date: "2026-12-01",
     summary: "Lange Listen ohne zweiten Scrollbalken, Stellen als Blatt.",

@@ -724,9 +724,7 @@ function Participants({
   onSaved: (ticket: Ticket) => void;
   onMessage: (message: FeedbackMessage) => void;
 }) {
-  const [mail, setMail] = useState("");
   const [busy, setBusy] = useState(false);
-  const mailId = useId();
   const save = (participants: Participant[], done: string) => {
     setBusy(true);
     changeDetails(ticket.number, {
@@ -736,7 +734,6 @@ function Participants({
     })
       .then((result) => {
         onSaved(result);
-        setMail("");
         onMessage({ kind: "status", text: done });
       })
       .catch((problem: unknown) =>
@@ -777,35 +774,6 @@ function Participants({
           </li>
         ))}
       </ul>
-      {ticket.permissions.edit && (
-        <form
-          className="ticket-participant-add"
-          onSubmit={(event) => {
-            event.preventDefault();
-            if (mail.trim()) {
-              save(
-                [...ticket.participants, { name: "", mail: mail.trim() }],
-                "Die Person wurde hinzugefügt.",
-              );
-            }
-          }}
-        >
-          <label htmlFor={mailId} className="visually-hidden">
-            Mailadresse einer beteiligten Person
-          </label>
-          <input
-            id={mailId}
-            type="email"
-            placeholder="name@example.com"
-            value={mail}
-            maxLength={320}
-            onChange={(event) => setMail(event.target.value)}
-          />
-          <button type="submit" className="button" disabled={busy || !mail.trim()}>
-            Hinzufügen
-          </button>
-        </form>
-      )}
     </div>
   );
 }

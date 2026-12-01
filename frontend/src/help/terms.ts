@@ -656,7 +656,7 @@ export const HELP = {
   },
   "tickets.beteiligte": {
     term: "Beteiligte",
-    text: "Personen, die Antworten an den Melder in Kopie bekommen.",
+    text: "Personen, die Antworten an alle in Kopie bekommen. Neue kommen über „An“ und „Cc“ beim Antworten dazu.",
     topic: ["tickets", "ticket"],
   },
   "tickets.zuweisung": {
