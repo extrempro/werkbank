@@ -100,7 +100,7 @@ test("Organisation und Stelle anlegen, finden, bearbeiten und löschen", async (
 
   await page.goto("/m365/lizenzverwaltung/stellen");
   await page.getByRole("button", { name: "Stelle anlegen" }).click();
-  const detail = page.getByRole("complementary", { name: "Neue Stelle" });
+  const detail = page.getByRole("dialog", { name: "Neue Stelle" });
   await expect(detail).toBeVisible();
   await detail.getByLabel("Organisation").selectOption({ label: org });
   await detail
@@ -142,7 +142,7 @@ test("Organisation und Stelle anlegen, finden, bearbeiten und löschen", async (
     .getByRole("rowheader", { name: new RegExp(title) })
     .getByRole("button")
     .click();
-  const edit = page.getByRole("complementary", { name: "Detail der Stelle" });
+  const edit = page.getByRole("dialog", { name: "Detail der Stelle" });
   await edit.getByRole("textbox", { name: "Abteilung" }).fill("Fachgruppe A");
   await edit.getByRole("button", { name: "Änderungen speichern" }).click();
   await expect(edit.getByText("Abteilung geändert")).toBeVisible();
@@ -365,7 +365,7 @@ test("IT-Bestand zeigt an der Stelle den Block Lizenz und verknüpft freie Stell
     .click();
   await expect(page).toHaveURL(new RegExp(`auswahl=${licId}`));
   await expect(
-    page.getByRole("complementary", { name: "Detail der Stelle" }),
+    page.getByRole("dialog", { name: "Detail der Stelle" }),
   ).toContainText(inv.number);
 
   await page.request.delete(`/api/licensing/positions/${licId}`, {
