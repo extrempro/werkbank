@@ -92,6 +92,23 @@ Ziel: Jeder Screen sieht gleich aufgebaut aus und wird gleich bedient. Maßstab 
 - Ist die Tabelle breit, öffnet das Detail als Blatt von rechts statt daneben (siehe oben).
 - Tests: Unit- und E2E-Test je langer Liste (angehefteter Kopf, „Weitere anzeigen“, gekürzte Aufzählungen).
 
+### Datei wählen
+
+- Jede Dateiauswahl ist eine **Fläche zum Hineinziehen oder Auswählen** (`components/FileDrop.tsx`): Symbol, „Datei hierher ziehen“, „oder“, Knopf „Datei auswählen“; erlaubte Typen und Größe stehen in der Beschriftung darüber.
+- Nach der Wahl wird daraus eine **Karte** mit Name, Größe und Ergebnis (z. B. „2 Blätter gelesen“), dazu „Andere Datei“ und, wo eine Datei wieder entfernt werden kann, „Entfernen“ (×).
+- Das native Dateifeld bleibt für Screenreader und Tests erhalten, ist aber nicht sichtbar; bedient wird über den Knopf (Tastatur) oder per Ablegen.
+- Mehrere Dateien (z. B. Anhänge) stehen als Liste von Karten. Fehler zu Typ oder Größe stehen direkt an der Fläche (`role="alert"`).
+
+### Mehrfachbearbeitung und Export
+
+- **Auswahl:** Kästchen je Zeile; im Kopf ein Kästchen für alle angezeigten Zeilen und über der Liste „Angezeigte wählen“ (auch in der Kartenansicht am Handy). Sind alle angezeigten gewählt und gibt es mehr Treffer, bietet die Leiste „Alle N Treffer wählen“; die Auswahl folgt dann dem Filter.
+- **Aktionsleiste:** Sobald etwas gewählt ist, haftet unten eine Leiste mit „N ausgewählt“ (`role="status"`), den Aktionen „Bearbeiten“, „Auswahl exportieren“, „Löschen“ und rechts „Auswahl aufheben“. „Bearbeiten“ öffnet darunter Feld und neuen Wert und „Vorschau und bestätigen“.
+- **Bestätigen mit Vorschau:** Der Server rechnet die Folgen aus (Vorschau-Endpunkt, ändert nichts). Der Dialog zeigt sie zusammengefasst: Zahl je Folge („werden geändert“, „sind schon so und bleiben unverändert“, „gehen nicht“ mit Grund, „werden gelöscht“), die ersten fünf Einträge vorher → nachher (beim Löschen nur die Namen), „+ N weitere“ und „Ganze Liste als Excel“. Der Knopf nennt die Zahl, die sich wirklich ändert („1.168 Stellen ändern“).
+- **Viele Einträge:** Ab 50 Einträgen beim Löschen tippt man die Zahl zur Bestätigung ein (`typeToConfirm`). Ab 500 läuft die Aktion im Hintergrund; die Glocke meldet das Ergebnis mit Liste der übersprungenen Einträge.
+- **Server:** prüft Rolle und jeden Eintrag; was nicht geht, wird übersprungen und genannt, statt alles abzubrechen. Je Vorgang ein Audit-Eintrag (nur Zahlen), im Verlauf jedes Eintrags die Änderung.
+- **Excel-Export:** „Excel-Export“ über der Liste lädt alle Treffer des Filters, „Auswahl exportieren“ die gewählten, jeweils mit den Spalten der Liste. Erzeugt wird die Datei auf dem Server (`core/xlsx.py`, Texte nie als Formel); jeder Export steht im Audit-Log. Leserechte genügen für den Export.
+- Bausteine: `components/Bulk.tsx` (`useSelection`, `SelectionBar`, `BulkSummary`, `BULK_TYPE_LIMIT`), `useConfirm` aus `components/ConfirmDialog.tsx` und `downloadFile` aus `api.ts`.
+
 ## 3. Buttons und Aktionen
 
 | Art | Aussehen | Verwendung |

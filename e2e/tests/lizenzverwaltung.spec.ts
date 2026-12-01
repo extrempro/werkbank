@@ -162,6 +162,63 @@ test("Organisation und Stelle anlegen, finden, bearbeiten und löschen", async (
   ).toBeVisible();
 });
 
+test("Mehrere Stellen bearbeiten, exportieren und löschen", async ({
+  page,
+}) => {
+  await loginAs(page, ["Lizenzen.Verwaltung"], "Lena Lizenz");
+  await page.goto("/m365/lizenzverwaltung/stellen");
+  const origin = { Origin: new URL(page.url()).origin };
+  const suffix = `M${Date.now()}`;
+  const orgs = await (
+    await page.request.post("/api/licensing/orgs", {
+      data: { name: `Organisation ${suffix}` },
+      headers: origin,
+    })
+  ).json();
+  const org = (orgs as { id: number; name: string }[]).find(
+    (entry) => entry.name === `Organisation ${suffix}`,
+  );
+  for (const title of [`Alpha ${suffix}`, `Beta ${suffix}`]) {
+    await page.request.post("/api/licensing/positions", {
+      data: { org_id: org?.id, title },
+      headers: origin,
+    });
+  }
+  await page.goto("/m365/lizenzverwaltung/stellen");
+  await page.getByLabel("Suchen").fill(suffix);
+  await expect(page.getByText(/^2 von \d+ Stellen$/)).toBeVisible();
+  // Excel-Export der Treffer
+  const download = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Excel-Export" }).click();
+  expect((await download).suggestedFilename()).toBe("stellen.xlsx");
+
+  await page.getByRole("button", { name: "Angezeigte wählen" }).click();
+  const bar = page.getByRole("region", { name: "Auswahl" });
+  await expect(bar).toContainText("2 Stellen ausgewählt");
+  await bar.getByRole("button", { name: "Bearbeiten" }).click();
+  await page.getByLabel("Feld").selectOption("department");
+  await page.getByLabel("Neuer Wert").fill("Fachgruppe Z");
+  await page.getByRole("button", { name: "Vorschau und bestätigen" }).click();
+  const dialog = page.getByRole("alertdialog");
+  await expect(dialog).toContainText("2 werden geändert");
+  await expectNoA11yViolations(page);
+  await dialog.getByRole("button", { name: "2 Stellen ändern" }).click();
+  await expect(
+    page.getByRole("status").filter({ hasText: "2 Stellen geändert" }),
+  ).toBeVisible();
+
+  await page.getByRole("button", { name: "Angezeigte wählen" }).click();
+  await bar.getByRole("button", { name: "Löschen" }).click();
+  await expect(dialog).toContainText("2 werden gelöscht");
+  await dialog.getByRole("button", { name: "2 Stellen löschen" }).click();
+  await expect(
+    page.getByRole("status").filter({ hasText: "2 Stellen gelöscht" }),
+  ).toBeVisible();
+  await page.request.delete(`/api/licensing/orgs/${org?.id}`, {
+    headers: origin,
+  });
+});
+
 test("Excel-Import liest Blätter, prüft und übernimmt", async ({
   page,
 }, testInfo) => {

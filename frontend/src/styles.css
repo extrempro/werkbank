@@ -20320,3 +20320,103 @@ body.is-resizing * {
   font-size: 0.8125rem;
   color: var(--farbe-text-leise);
 }
+
+/* Mehrfachbearbeitung und Export (components/Bulk.tsx, design.md) */
+.list-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  margin-bottom: 8px;
+}
+
+.list-head .fg-count {
+  margin: 0;
+}
+
+.list-head-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.selection-bar {
+  position: sticky;
+  bottom: max(12px, env(safe-area-inset-bottom));
+  z-index: 5;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  margin-top: 12px;
+  padding: 10px 14px;
+  border: 1px solid var(--farbe-rand-stark);
+  border-radius: var(--radius);
+  background: var(--farbe-flaeche);
+  box-shadow: 0 6px 18px rgb(0 0 0 / 12%);
+}
+
+.selection-count {
+  font-weight: 600;
+}
+
+.selection-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.selection-bar > .button:last-child {
+  margin-left: auto;
+}
+
+.bulk-edit {
+  align-items: flex-end;
+  margin-top: 8px;
+  padding: 12px 14px;
+  border: 1px solid var(--farbe-rand);
+  border-radius: var(--radius);
+  background: var(--farbe-flaeche);
+}
+
+.bulk-summary {
+  display: grid;
+  gap: 10px;
+}
+
+.bulk-groups {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.bulk-samples {
+  width: 100%;
+  font-size: 0.875rem;
+  border-collapse: collapse;
+}
+
+.bulk-samples th,
+.bulk-samples td {
+  padding: 4px 6px 4px 0;
+  border-bottom: 1px solid var(--farbe-rand);
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+
+.confirm-type {
+  display: grid;
+  gap: 6px;
+  margin-top: 12px;
+}
+
+.confirm-type input {
+  min-height: 44px;
+  padding: 0 10px;
+  border: 1px solid var(--farbe-rand-kontrast);
+  border-radius: 8px;
+  font: inherit;
+}
