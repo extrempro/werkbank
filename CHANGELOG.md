@@ -4,6 +4,12 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.186.0] – 2026-12-01
+
+### Geändert
+
+- Gekaufte Lizenzen: Die Summen „Gekauft“ und „Zugewiesen“ zählen nur Lizenzen mit Stichtag; Lizenzen ohne Stichtag (z. B. kostenlose) nennt ein Hinweis mit ihrer Zahl (`uncounted` in `GET /api/tenant/licenses`), in der Liste tragen sie „ohne Stichtag, nicht mitgezählt“.
+
 ## [0.185.0] – 2026-12-01
 
 ### Hinzugefügt
