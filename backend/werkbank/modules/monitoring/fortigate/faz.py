@@ -113,17 +113,37 @@ def http_transport(config: AnalyzerConfig, payload: dict[str, Any]) -> dict[str,
     return body
 
 
+# Häufige Fehlercodes der JSON-RPC-API mit einem Hinweis, woran es liegt
+ERROR_HINTS = {
+    -11: "Dem API-Benutzer fehlt das Recht (JSON-API-Zugriff „Lesen“ und Zugriff auf die ADOM).",
+    -3: "Die ADOM oder die Adresse der Log-Suche gibt es nicht. Stimmt der Name der ADOM?",
+    -6: "Die ADOM oder die Adresse der Log-Suche gibt es nicht. Stimmt der Name der ADOM?",
+}
+
+
+def _fault(code: object, message: object) -> AnalyzerError:
+    text = " ".join(str(message or "").split())[:200] if message else "ohne Text"
+    hint = ERROR_HINTS.get(code) if isinstance(code, int) else None
+    return AnalyzerError(
+        f"Der FortiAnalyzer meldet einen Fehler ({code}: {text})." + (f" {hint}" if hint else "")
+    )
+
+
 def _result(body: dict[str, Any]) -> dict[str, Any]:
+    # JSON-RPC 2.0 (apiver 3) meldet Fehler als „error“ statt „result“
+    error = body.get("error")
+    if isinstance(error, dict):
+        raise _fault(error.get("code"), error.get("message"))
     result = body.get("result")
     if isinstance(result, list):
         result = result[0] if result else {}
     if not isinstance(result, dict):
-        raise AnalyzerError("Unerwartete Antwort des FortiAnalyzers.")
+        # Nur die Feldnamen nennen, keine Inhalte
+        fields = ", ".join(sorted(str(key)[:40] for key in body)[:8]) or "keine"
+        raise AnalyzerError(f"Unerwartete Antwort des FortiAnalyzers (Felder: {fields}).")
     status = result.get("status")
     if isinstance(status, dict) and status.get("code") not in (0, None):
-        raise AnalyzerError(
-            f"Der FortiAnalyzer meldet einen Fehler: {str(status.get('message'))[:200]}"
-        )
+        raise _fault(status.get("code"), status.get("message"))
     return result
 
 

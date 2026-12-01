@@ -24,6 +24,19 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.173.1",
+    date: "2026-12-01",
+    summary: "FortiAnalyzer: verständliche Fehlermeldungen.",
+    sections: [
+      {
+        area: "FortiGate",
+        entries: [
+          "Lehnt der FortiAnalyzer eine Abfrage ab (zum Beispiel, weil dem API-Benutzer ein Recht fehlt oder die ADOM nicht stimmt), zeigt die Werkbank jetzt seine Fehlermeldung mit einem Hinweis, woran es liegt, statt nur „Unerwartete Antwort“.",
+        ],
+      },
+    ],
+  },
+  {
     version: "0.173.0",
     date: "2026-11-30",
     summary: "IT-Budget: Kündigungserinnerung nennt den Ansprechpartner.",
