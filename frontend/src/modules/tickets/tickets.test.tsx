@@ -342,6 +342,9 @@ describe("Antwort an den Melder", () => {
     );
     render(<TicketPage number={1042} />);
     fireEvent.click(await screen.findByRole("button", { name: /^Antworten( \(Entwurf\))?$/ }));
+    // Beteiligte kommen nur noch über An und Cc dazu, nicht über ein eigenes Feld beim Melder
+    expect(screen.queryByLabelText("Mailadresse einer beteiligten Person")).toBeNull();
+    expect(screen.getByRole("button", { name: "kopie@example.com entfernen" })).toBeTruthy();
     // „Antworten“: Melder in An, Cc leer
     expect(screen.getByRole("list", { name: "An: gewählte Empfänger" })).toHaveTextContent(
       "m.muster@example.com",
