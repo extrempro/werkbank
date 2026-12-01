@@ -24,6 +24,20 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.175.0",
+    date: "2026-12-01",
+    summary: "Lizenzverwaltung: Abgleich mit Entra.",
+    sections: [
+      {
+        area: "Microsoft 365",
+        entries: [
+          "Die Lizenzverwaltung vergleicht jetzt stündlich die Planung mit den Lizenzgruppen in Entra. Die neue Seite „Abgleich“ zeigt, wo etwas nicht passt, zum Beispiel wenn jemand in der falschen Gruppe ist, eine Lizenz ohne Stelle hat oder das Konto deaktiviert ist.",
+          "Neue Abweichungen meldet die Glocke, und auf der Startseite steht eine Aufgabe, solange es Warnungen gibt. In der Liste der Stellen findest du betroffene Stellen über „Mit Abweichung“.",
+        ],
+      },
+    ],
+  },
+  {
     version: "0.174.0",
     date: "2026-12-01",
     summary: "Microsoft 365: neue Lizenzverwaltung für Lizenz-Verwalter.",

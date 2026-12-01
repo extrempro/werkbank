@@ -4,6 +4,12 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.175.0] – 2026-12-01
+
+### Hinzugefügt
+
+- Lizenzverwaltung, Abgleich (Phase 2): Der Worker liest stündlich (`lizenzen.abgleich`) die Paketgruppen und ihre direkten Mitglieder (`lic_group_members`, Migration `0110`). Abweichungen werden bei jeder Anfrage gerechnet (`GET /api/licensing/deviations`): geplant, aber nicht in der Gruppe; andere Paketgruppe; Paketgruppe ohne Plan; Paketgruppe ohne Stelle; Konto deaktiviert; mehrere Paketgruppen; mehr geplant als gekauft; Hinweise doppelte Stelle und freie Stelle mit Lizenz. Ausgangsstand beim ersten Abgleich, danach meldet die Glocke neue Abweichungen einmal (`lizenzen.abweichung`, `lic_deviations_seen`); Aufgabe auf der Startseite. Neue Seite „Abgleich“, Filter „Mit Abweichung“ und Hinweis im Detail der Stellen, Übersicht mit Warnungen und je Paket geplant gegen Mitglieder.
+
 ## [0.174.0] – 2026-12-01
 
 ### Hinzugefügt
