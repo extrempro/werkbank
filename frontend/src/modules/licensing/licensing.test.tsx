@@ -6,7 +6,8 @@ import { LicensingOverviewPage } from "./LicensingOverviewPage";
 import { PackagesPage } from "./PackagesPage";
 import { PositionsPage } from "./PositionsPage";
 import { DeviationsPage } from "./DeviationsPage";
-import type { DeviationList } from "./api";
+import { ImportPage } from "./ImportPage";
+import type { DeviationList, ImportCheck } from "./api";
 
 afterEach(() => {
   cleanup();
@@ -107,7 +108,11 @@ function stubFetch(routes: Record<string, unknown>) {
     "fetch",
     vi.fn(async (url: string, init?: RequestInit) => {
       const method = init?.method ?? "GET";
-      calls.push({ url, method, body: init?.body ? JSON.parse(String(init.body)) : null });
+      let body: unknown = null;
+      if (typeof init?.body === "string") {
+        body = JSON.parse(init.body);
+      }
+      calls.push({ url, method, body });
       const key = `${method} ${url.split("?")[0]}`;
       if (key in routes) {
         return new Response(JSON.stringify(routes[key]), { status: 200 });
@@ -128,6 +133,7 @@ describe("Navigation", () => {
       "/m365/lizenzverwaltung/stellen",
       "/m365/lizenzverwaltung/abgleich",
       "/m365/lizenzverwaltung/pakete",
+      "/m365/lizenzverwaltung/import",
       "/m365/lizenzen",
       "/m365/benutzer",
       "/m365/dienststatus",
@@ -384,5 +390,111 @@ describe("Stellen mit Abweichung", () => {
     expect(screen.getByText("1 Abweichung")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: /^Mit Abweichung/ }));
     expect(screen.getByText("1 von 3 Stellen")).toBeTruthy();
+  });
+});
+
+describe("Import", () => {
+  const sheet = {
+    name: "Organisation A",
+    org_id: null,
+    columns: [
+      { header: "Position", role: "title" },
+      { header: "Name", role: "name" },
+      { header: "Lizenz", role: "license" },
+    ],
+    rows: [
+      ["Sachbearbeitung", "Ina Beispiel", "E3"],
+      ["Leitung", "Kim Neu", "E3"],
+    ],
+  };
+  const checked: ImportCheck = {
+    packages: { E3: null },
+    counts: { eindeutig: 1, mehrdeutig: 1 },
+    people_error: "",
+    rows: [
+      {
+        id: "Organisation A:1",
+        sheet: "Organisation A",
+        line: 1,
+        title: "Sachbearbeitung",
+        staff_group: "",
+        cost_center: "",
+        department: "",
+        group_label: "",
+        name: "Ina Beispiel",
+        license: "E3",
+        package_id: null,
+        match: "eindeutig",
+        person: { oid: "o-ina", name: "Ina Beispiel", upn: "ina@example.com", enabled: true },
+        candidates: [],
+        flags: [],
+        existing_id: null,
+        changes: [],
+        action: "anlegen",
+      },
+      {
+        id: "Organisation A:2",
+        sheet: "Organisation A",
+        line: 2,
+        title: "Leitung",
+        staff_group: "",
+        cost_center: "",
+        department: "",
+        group_label: "",
+        name: "Kim Neu",
+        license: "E3",
+        package_id: null,
+        match: "mehrdeutig",
+        person: null,
+        candidates: [
+          { oid: "o-kim1", name: "Kim Neu", upn: "kim1@example.com", enabled: true },
+          { oid: "o-kim2", name: "Kim Neu", upn: "kim2@example.com", enabled: true },
+        ],
+        flags: ["doppelt"],
+        existing_id: null,
+        changes: [],
+        action: "anlegen",
+      },
+    ],
+  };
+
+  it("liest, prüft, ordnet Lizenzen zu und übernimmt die Entscheidungen", async () => {
+    const calls = stubFetch({
+      "GET /api/licensing/orgs": ORGS,
+      "GET /api/licensing/packages": PACKAGES,
+      "POST /api/licensing/import/read": { sheets: [sheet] },
+      "POST /api/licensing/import/check": checked,
+      "POST /api/licensing/import/apply": { created: 2, updated: 0, skipped: 0, orgs_created: 1 },
+    });
+    render(<ImportPage />);
+    const input = screen.getByLabelText(/Excel-Datei/);
+    fireEvent.change(input, { target: { files: [new File(["x"], "liste.xlsx")] } });
+    expect(await screen.findByText(/Blatt „Organisation A“ übernehmen/)).toBeTruthy();
+    expect((screen.getByLabelText("Spalte Name übernehmen als") as HTMLSelectElement).value).toBe(
+      "name",
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Prüfen" }));
+    await screen.findByRole("table", { name: "Zeilen des Imports" });
+    expect(screen.getByText("Person mehrmals in der Datei")).toBeTruthy();
+    // Mehrdeutig: vorbelegt ist der Name als Text, eine Person lässt sich wählen
+    const kim = screen.getByLabelText("Person für Leitung (Zeile 2)") as HTMLSelectElement;
+    expect(kim.value).toBe("text");
+    fireEvent.change(kim, { target: { value: "o-kim2" } });
+    fireEvent.change(screen.getByLabelText("„E3“"), { target: { value: "2" } });
+    await waitFor(() =>
+      expect(calls.filter((call) => call.url.endsWith("/import/check"))).toHaveLength(2),
+    );
+    expect(calls.at(-1)?.body).toMatchObject({ packages: { E3: 2 } });
+    await screen.findByRole("table", { name: "Zeilen des Imports" });
+    fireEvent.change(screen.getByLabelText("Person für Leitung (Zeile 2)"), {
+      target: { value: "o-kim2" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Übernehmen" }));
+    const dialog = await screen.findByRole("alertdialog");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Übernehmen" }));
+    await screen.findByText(/Übernommen: 2 angelegt/);
+    const apply = calls.find((call) => call.url.endsWith("/import/apply"));
+    const body = apply?.body as { rows: { person: { oid: string } | null; person_text: string }[] };
+    expect(body.rows.map((row) => row.person?.oid ?? row.person_text)).toEqual(["o-ina", "o-kim2"]);
   });
 });

@@ -715,6 +715,40 @@ export const AREAS: readonly Area[] = [
             ],
             links: [{ to: "/m365/lizenzverwaltung/abgleich", label: "Zum Abgleich" }],
           },
+          {
+            id: "lizenz-import",
+            title: "Import aus Excel",
+            blocks: [
+              {
+                kind: "text",
+                text: "Mit dem Import übernimmst du deine bisherige Excel-Liste. Die Datei wird nur gelesen und nicht gespeichert.",
+              },
+              {
+                kind: "steps",
+                items: [
+                  "Wähle unter „Import“ die Excel-Datei.",
+                  "Jedes Blatt wird eine Organisation. Wähle eine bestehende oder lass sie neu anlegen.",
+                  "Prüf, als was jede Spalte übernommen wird, zum Beispiel Kostenstelle, Stelle oder Name. Spalten mit Kreuzen (etwa „Gruppe 1“ oder „E3“) übernimmst du als „Kreuz in der Spalte“. Summen stellst du auf „nicht übernehmen“.",
+                  "Wähle „Prüfen“. Ordne danach jeden Wert der Lizenzspalte einem Paket zu.",
+                  "Geh die Zeilen durch, entscheide je Zeile über Person und Aktion und wähle „Übernehmen“.",
+                ],
+              },
+              {
+                kind: "list",
+                items: [
+                  "Eindeutig: genau eine Person mit diesem Vor- und Nachnamen. Sie ist vorausgewählt.",
+                  "Mehrdeutig oder ähnlich: Wähl die richtige Person aus oder übernimm den Namen als Text.",
+                  "Konto deaktiviert: Die Person ist gefunden, ihr Konto aber aus. Standard ist der Name als Text.",
+                  "Nicht gefunden: Der Name bleibt als Text an der Stelle. Ohne Namen wird die Stelle frei angelegt.",
+                ],
+              },
+              {
+                kind: "text",
+                text: "Hinweise zeigen, wenn eine Person mehrmals in der Datei steht (du entscheidest: beide behalten, eine Stelle frei oder weglassen), wenn eine Zeile genau doppelt ist (wird weggelassen) und wenn die Person schon auf einer Stelle steht. Liest du später eine neuere Liste ein, erkennt die Werkbank vorhandene Stellen an der Person, sonst an Stelle, Abteilung und Gruppe. Wähle dann „nur Neues übernehmen“ oder „aktualisieren“; beim Aktualisieren siehst du je Stelle, was sich ändert. Gelöscht wird nie etwas.",
+              },
+            ],
+            links: [{ to: "/m365/lizenzverwaltung/import", label: "Zum Import" }],
+          },
         ],
       },
       {
