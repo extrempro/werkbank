@@ -1235,7 +1235,8 @@ def test_admin_analyzer_test(db: Session, tmp_path: Path) -> None:
                     "message": "Internal error: Access denied. user=werkbank",
                 },
             }
-        return _faz_transport([])(config, payload)
+        answer: dict[str, Any] = _faz_transport([])(config, payload)
+        return answer
 
     client.app.dependency_overrides[get_analyzer_transport] = lambda: denied  # type: ignore[attr-defined]
     answer = client.post(f"{ADMIN}/analyzer/test", headers=HEADERS).json()
