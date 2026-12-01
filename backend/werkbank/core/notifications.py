@@ -93,7 +93,7 @@ KINDS: dict[str, KindInfo] = {
         (Role.LICENSE_MANAGER,),
     ),
     "evergreen.neu": KindInfo(
-        "Evergreen",
+        "M365-Nachrichtencenter",
         "Neue Einträge zum Sichten",
         (Role.EVERGREEN_EDITOR,),
     ),

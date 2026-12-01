@@ -115,10 +115,20 @@ const RIGHT_AREAS: readonly RightArea[] = [
     ],
   },
   {
-    name: "Evergreen",
+    name: "M365-Lizenzen",
     levels: [
-      ["Bearbeiten", "Evergreen.Editor", "Einträge anlegen, bewerten und abschließen"],
-      ["Lesen", "Evergreen.Reader", "Einträge mit Bewertung und Notizen ansehen"],
+      [
+        "Verwalten",
+        "Lizenzen.Verwaltung",
+        "Lizenzverwaltung; im Tenant Lizenzen, Benutzer, Dienststatus und Nutzung",
+      ],
+    ],
+  },
+  {
+    name: "M365-Nachrichtencenter",
+    levels: [
+      ["Bearbeiten", "Evergreen.Editor", "Neuerungen bewerten, Steckbrief pflegen, abschließen"],
+      ["Lesen", "Evergreen.Reader", "Neuerungen mit Bewertung und Notizen ansehen"],
     ],
   },
   {

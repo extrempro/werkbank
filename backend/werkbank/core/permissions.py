@@ -137,8 +137,9 @@ AREAS: tuple[Area, ...] = (
     ),
     Area(
         "evergreen",
-        "Evergreen",
-        "Einträge mit Bewertung ansehen oder anlegen und bewerten.",
+        "M365-Nachrichtencenter",
+        "Neuerungen aus dem Nachrichtencenter (früher Evergreen): Lesen: mit Bewertung ansehen. "
+        "Bearbeiten: bewerten, Steckbrief und Rollout pflegen, abschließen.",
         _levels(
             ("Lesen", [Role.EVERGREEN_READER]),
             ("Bearbeiten", [Role.EVERGREEN_READER, Role.EVERGREEN_EDITOR]),

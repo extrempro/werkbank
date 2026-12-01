@@ -23,6 +23,7 @@ from werkbank.modules.monitoring.fortigate.client import (
 )
 from werkbank.modules.monitoring.fortigate.config import (
     analyzer_config,
+    analyzer_devname,
     device_config,
     load_settings,
     months_ago,
@@ -152,7 +153,7 @@ def collect_device(
         previous = latest_snapshot(db, device.id)
         snapshot, changed = store(db, device, fetched, now)
         if changed and previous is not None and analyzer is not None:
-            devname = str(fetched.runtime.get("hostname") or device.name)
+            devname = analyzer_devname(db, device, fetched.runtime)
             snapshot.analyzer = changed_by(
                 analyzer, devname, previous.seen_at, now, analyzer_transport
             )

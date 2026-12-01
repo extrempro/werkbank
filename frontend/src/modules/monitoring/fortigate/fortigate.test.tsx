@@ -423,6 +423,7 @@ describe("FortiGate", () => {
       cert_fingerprint: null,
       cert_not_after: null,
       cert_pinned_at: null,
+      analyzer_name: null,
     };
     const settings: FgAdminSettings = {
       interval_minutes: 60,
@@ -480,6 +481,72 @@ describe("FortiGate", () => {
     );
     expect(await screen.findByText("bestätigt")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Bestätigung aufheben" })).toBeInTheDocument();
+  });
+
+  it("ordnet einer FortiGate ihr Gerät im FortiAnalyzer zu", async () => {
+    const device = {
+      id: 7,
+      name: "fw-neu",
+      url: "https://fw-neu.example.com",
+      enabled: true,
+      token_set: true,
+      last_run_at: null,
+      last_ok: true,
+      last_error: null,
+      cert_fingerprint: null,
+      cert_not_after: null,
+      cert_pinned_at: null,
+      analyzer_name: null,
+    };
+    const settings: FgAdminSettings = {
+      interval_minutes: 60,
+      intervals: [60],
+      retention_months: 3,
+      ca_set: false,
+      analyzer_enabled: true,
+      analyzer_url: "https://faz.example.com",
+      analyzer_adom: "root",
+      analyzer_key_set: true,
+      analyzer_cert_fingerprint: null,
+      analyzer_cert_not_after: null,
+      analyzer_cert_pinned_at: null,
+      token_storage_available: true,
+      devices: [device],
+    };
+    const calls = stub({
+      "GET /api/admin/settings/fortigate/analyzer/devices": {
+        devices: [
+          { name: "fw-b", hostname: "fw-b", sn: "FGT00000000B" },
+          { name: "fw-edge", hostname: "fw-edge-1", sn: "FGT00000000E" },
+        ],
+      },
+      "PUT /api/admin/settings/fortigate/devices/7/analyzer": {
+        ...settings,
+        devices: [{ ...device, analyzer_name: "fw-edge" }],
+      },
+      "GET /api/admin/settings/fortigate/rules": rules,
+      "GET /api/admin/settings/fortigate": settings,
+    });
+    render(<FortigateAdminPage />);
+    const section = await screen.findByRole("region", { name: "Geräte im FortiAnalyzer" });
+    expect(within(section).getByText("Hostname der FortiGate")).toBeInTheDocument();
+    fireEvent.click(
+      within(section).getByRole("button", { name: "Geräte aus dem FortiAnalyzer lesen" }),
+    );
+    const select = await within(section).findByRole("combobox", {
+      name: "Gerät im FortiAnalyzer für fw-neu",
+    });
+    expect(
+      within(select).getByRole("option", { name: "fw-edge (fw-edge-1, FGT00000000E)" }),
+    ).toBeInTheDocument();
+    const save = within(section).getByRole("button", { name: "Zuordnung für fw-neu speichern" });
+    expect(save).toBeDisabled();
+    fireEvent.change(select, { target: { value: "fw-edge" } });
+    fireEvent.click(save);
+    expect(
+      await screen.findByText("fw-neu ist dem Gerät fw-edge im FortiAnalyzer zugeordnet."),
+    ).toBeInTheDocument();
+    expect(calls).toContain("PUT /api/admin/settings/fortigate/devices/7/analyzer");
   });
 
   it("bestätigt das Zertifikat des FortiAnalyzers erst nach Rückfrage", async () => {

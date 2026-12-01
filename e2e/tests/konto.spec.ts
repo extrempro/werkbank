@@ -19,10 +19,12 @@ test("Konto zeigt Angaben, Rechte, Geräte, Darstellung und Version", async ({
     page.getByRole("heading", { level: 1, name: "Konto" }),
   ).toBeVisible();
   const rights = page.getByRole("region", { name: "Meine Rechte" });
-  await expect(rights.getByText("Evergreen", { exact: true })).toBeVisible();
+  await expect(
+    rights.getByText("M365-Nachrichtencenter", { exact: true }),
+  ).toBeVisible();
   await expect(rights.getByText("Lesen", { exact: true })).toBeVisible();
   await expect(
-    rights.getByText("Einträge mit Bewertung und Notizen ansehen"),
+    rights.getByText("Neuerungen mit Bewertung und Notizen ansehen"),
   ).toBeVisible();
   await expect(
     page.getByRole("heading", { name: "Angemeldete Geräte" }),

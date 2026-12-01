@@ -85,7 +85,7 @@ describe("AccountPage", () => {
     expect(screen.getByText("EB")).toBeInTheDocument();
     expect(screen.getByText("M365-Einstellungen")).toBeVisible();
     expect(screen.getByText("Prüfen")).toBeVisible();
-    expect(screen.getByText("Evergreen")).toBeVisible();
+    expect(screen.getByText("M365-Nachrichtencenter")).toBeVisible();
     // Keine internen Rollennamen mehr
     expect(screen.queryByText("Evergreen.Editor")).toBeNull();
     expect(await screen.findByText("Edge unter Windows")).toBeVisible();

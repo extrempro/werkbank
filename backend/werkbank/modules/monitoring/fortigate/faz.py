@@ -240,10 +240,42 @@ class DiagnosisStep:
 
 
 def _device_names(body: dict[str, Any]) -> list[str]:
+    return [device["name"] for device in _devices(body)]
+
+
+def _devices(body: dict[str, Any]) -> list[dict[str, str]]:
     result = _result(body)
     data = result.get("data")
     rows = data if isinstance(data, list) else []
-    return [str(row.get("name")) for row in rows if isinstance(row, dict) and row.get("name")]
+    return [
+        {
+            "name": _clip(row.get("name")),
+            "hostname": _clip(row.get("hostname")),
+            "sn": _clip(row.get("sn")),
+        }
+        for row in rows
+        if isinstance(row, dict) and row.get("name")
+    ]
+
+
+def _device_request(config: AnalyzerConfig) -> dict[str, Any]:
+    return {
+        "id": 2,
+        "jsonrpc": "2.0",
+        "method": "get",
+        "params": [
+            {"url": f"/dvmdb/adom/{config.adom}/device", "fields": ["name", "hostname", "sn"]}
+        ],
+    }
+
+
+def list_devices(
+    config: AnalyzerConfig, transport: AnalyzerTransport | None = None
+) -> list[dict[str, str]]:
+    """Geräte der ADOM (Name im FortiAnalyzer, Hostname, Seriennummer), nach Name sortiert."""
+    send = transport or http_transport
+    devices = _devices(send(config, _device_request(config)))
+    return sorted(devices, key=lambda device: device["name"].lower())
 
 
 def diagnose(
@@ -282,17 +314,7 @@ def diagnose(
         steps.append(DiagnosisStep("Anmelden und lesen", False, str(error)))
         return steps, None
     try:
-        names = _device_names(
-            send(
-                config,
-                {
-                    "id": 2,
-                    "jsonrpc": "2.0",
-                    "method": "get",
-                    "params": [{"url": f"/dvmdb/adom/{config.adom}/device", "fields": ["name"]}],
-                },
-            )
-        )
+        names = _device_names(send(config, _device_request(config)))
         if devname in names:
             steps.append(
                 DiagnosisStep("Geräte der ADOM", True, f"{devname} ist in der ADOM {config.adom}.")
@@ -303,7 +325,10 @@ def diagnose(
                     "Geräte der ADOM",
                     False,
                     f"{devname} steht nicht unter den {len(names)} Geräten der ADOM "
-                    f"{config.adom}. Stimmen ADOM und Hostname der FortiGate?",
+                    f"{config.adom}"
+                    + (f" ({', '.join(sorted(names)[:20])})" if names else "")
+                    + ". Ordne der FortiGate in der Verwaltung das passende Gerät im "
+                    "FortiAnalyzer zu.",
                 )
             )
     except AnalyzerError as error:

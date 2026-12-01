@@ -189,7 +189,9 @@ function TopicView({ current, roles }: { current: TopicRef; roles: readonly stri
         </p>
         <h1>{topic.title}</h1>
         <div className="handbook-meta">
-          <span className="pill pill-neutral">Für: {rolesText(topicRoles(area, part, topic))}</span>
+          <span className="pill pill-neutral pill-wrap">
+            Für: {rolesText(topicRoles(area, part, topic))}
+          </span>
           {first && (
             <Link to={first.to} className="handbook-open">
               {first.label} ›
