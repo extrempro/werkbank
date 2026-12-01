@@ -271,7 +271,7 @@ test("Excel-Import liest Blätter, prüft und übernimmt", async ({
   const sheetBox = await page
     .getByRole("region", { name: "Blatt Organisation Import" })
     .boundingBox();
-  const checkButton = page.getByRole("button", { name: "Prüfen" });
+  const checkButton = page.getByRole("button", { name: "Weiter zu Prüfen" });
   const buttonBox = await checkButton.boundingBox();
   expect(sheetBox && buttonBox).toBeTruthy();
   expect(buttonBox!.y).toBeGreaterThan(sheetBox!.y + sheetBox!.height - 1);
