@@ -8,6 +8,16 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 - Frontend (nur Werkzeuge): `cross-spawn` per npm-Override auf 7.1.2 (GHSA-ghv9-86vm-4v8m, Befehlseinschleusung unter Windows beim Start von Batch-Dateien; kam über eslint). Bewusste Ausnahme von der 7-Tage-Regel, da Sicherheitskorrektur; betrifft nur Windows und den Build, nicht die laufende Anwendung.
 
+## [0.187.0] – 2026-12-01
+
+### Geändert
+
+- Lizenzverwaltung, Import: vier Schritte (Datei, Blätter zuordnen, Prüfen, Übernommen) mit Leiste oben; immer nur ein Schritt offen, beim Wechsel Sprung und Fokus zum neuen Abschnitt. Blätter als Karten mit Kurzfassung, Spalten zum Aufklappen; „Zurück“ und „Weiter zu Prüfen“; Ergebnis mit „Zu den Stellen“ und „Neuen Import starten“.
+
+### Hinzugefügt
+
+- `components/FileDrop.tsx`: Datei wählen als Ablagefläche, nach der Wahl Karte mit Name, Größe, Ergebnis und „Andere Datei“ (zuerst im Lizenz-Import).
+
 ## [0.186.0] – 2026-12-01
 
 ### Geändert
