@@ -1628,27 +1628,27 @@ th {
   color: var(--farbe-text-leise);
 }
 
-/* Lange Tabellen: Der Kopf bleibt beim Scrollen stehen. Die Tabelle scrollt dafür in ihrem
-   Rahmen (höchstens so hoch wie der Bildschirm); am Handy scrollt die Seite wie gewohnt. */
+/* Lange Tabellen: Der Kopf bleibt beim Scrollen der Seite unter der Kopfzeile stehen. Die
+   Tabelle scrollt nicht in einem eigenen Rahmen (kein zweiter Scrollbalken); am Handy mit
+   Karten scrollt die Seite wie gewohnt. */
 
 .table-sticky {
-  max-height: calc(100dvh - 7rem);
-  overflow: auto;
-  overscroll-behavior: contain;
+  overflow: visible;
 }
 
 .table-sticky thead th {
   position: sticky;
-  top: 0;
+  top: var(--kopf-hoehe);
   z-index: 2;
   box-shadow: inset 0 -1px 0 var(--farbe-rand);
 }
 
-@media (max-width: 760px) {
-  .table-sticky {
-    max-height: none;
-    overflow-y: visible;
-  }
+.table-sticky thead th:first-child {
+  border-top-left-radius: var(--radius);
+}
+
+.table-sticky thead th:last-child {
+  border-top-right-radius: var(--radius);
 }
 
 tbody tr:last-child td {
@@ -18892,6 +18892,21 @@ textarea.field-control {
   padding: 12px 18px;
   border-top: 1px solid var(--farbe-trenner);
   background: var(--farbe-flaeche);
+}
+
+/* Blatt von rechts für breite Listen (components/DetailSheet.tsx); „×“ bleibt beim Scrollen
+   im Blatt sichtbar */
+.detail-sheet > .detail-pane-close {
+  position: sticky;
+  top: 8px;
+  align-self: flex-end;
+  flex: 0 0 auto;
+  width: 44px;
+  margin: 8px 8px -52px 0;
+}
+
+.detail-sheet > .detail-body > h2:first-child {
+  padding-right: 48px;
 }
 
 /* Ohne gewählte Policy: kein Detail, Tabelle in voller Breite */

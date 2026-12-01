@@ -88,6 +88,10 @@ test("FortiGate: Übersicht, Policies mit IP-Suche und Adressen & Dienste", asyn
     .first()
     .evaluate((node) => getComputedStyle(node).position);
   expect(headPosition).toBe("sticky");
+  // Kein eigener Scrollrahmen: die Seite scrollt, der Kopf haftet unter der Kopfzeile
+  expect(await wrap.evaluate((node) => getComputedStyle(node).overflowY)).toBe(
+    "visible",
+  );
 
   await page.goto("/monitoring/fortigate/objekte?art=address_groups");
   const groups = page.getByRole("table", { name: "Adressgruppen" });

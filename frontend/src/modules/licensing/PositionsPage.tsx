@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { errorText, formatDateTime } from "../../api";
 import { ComboField, type ComboItem } from "../../components/ComboField";
 import { ConfirmButton } from "../../components/ConfirmDialog";
-import { closeDetail, DetailPane, detailLayout } from "../../components/DetailPane";
+import { DetailSheet } from "../../components/DetailSheet";
 import { Feedback, type FeedbackMessage } from "../../components/Feedback";
 import {
   ErrorSummary,
@@ -505,7 +505,6 @@ export function PositionsPage() {
   const [message, setMessage] = useState<FeedbackMessage | null>(null);
   const selected = useSearchParam("auswahl");
   const listRef = useRef<HTMLDivElement>(null);
-  const detailRef = useRef<HTMLElement>(null);
   const sortGroup = useSortGroup<PositionSort, PositionGroup>({
     storageKey: "werkbank-lizenz-stellen-ansicht",
     sorts: SORTS,
@@ -584,15 +583,9 @@ export function PositionsPage() {
   const selectedId = selected === "neu" ? null : Number(selected) || null;
   const paneOpen = selected === "neu" || selectedId !== null;
 
-  const choose = (value: string) => {
-    replaceParams({ auswahl: value });
-    window.setTimeout(() => {
-      if (detailRef.current && window.matchMedia?.("(max-width: 1023px)").matches) {
-        detailRef.current.scrollIntoView({ block: "start" });
-      }
-    }, 0);
-  };
-  const close = () => closeDetail(listRef.current, () => replaceParams({ auswahl: "" }));
+  const choose = (value: string) => replaceParams({ auswahl: value });
+  // Das Blatt gibt den Fokus beim Schließen selbst zurück (useModal)
+  const close = () => replaceParams({ auswahl: "" });
   const merge = (changed: Position[]) =>
     setPositions((current) => {
       const byId = new Map((current ?? []).map((row) => [row.id, row]));
@@ -727,7 +720,7 @@ export function PositionsPage() {
         <p className="panel panel-empty">Es gibt noch keine Stelle.</p>
       )}
       {positions && (all.length > 0 || paneOpen) && (
-        <div className={detailLayout(paneOpen)}>
+        <div>
           <div className="fg-list" ref={listRef}>
             {all.length > 0 && shown.length === 0 && (
               <p className="empty">Keine Stelle passt zu Suche und Filter.</p>
@@ -928,8 +921,7 @@ export function PositionsPage() {
             )}
           </div>
           {paneOpen && (
-            <DetailPane
-              ref={detailRef}
+            <DetailSheet
               label={selected === "neu" ? "Neue Stelle" : "Detail der Stelle"}
               onClose={close}
             >
@@ -957,7 +949,7 @@ export function PositionsPage() {
                   setMessage({ kind: "status", text: `${title} ist gelöscht.` });
                 }}
               />
-            </DetailPane>
+            </DetailSheet>
           )}
         </div>
       )}
