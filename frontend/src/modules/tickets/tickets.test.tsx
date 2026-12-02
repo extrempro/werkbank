@@ -225,6 +225,36 @@ describe("TicketPage", () => {
     expect(await screen.findByText("Die Änderung wurde gespeichert.")).toBeTruthy();
   });
 
+  it("bietet bei freien Tickets alle Personen an, bei fremden keine Auswahl", async () => {
+    const names = () =>
+      Array.from((screen.getByLabelText("Zuständig") as HTMLSelectElement).options).map(
+        (option) => option.text,
+      );
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response(JSON.stringify(ticket()), { status: 200 })),
+    );
+    const { unmount } = render(<TicketPage number={1042} />);
+    await screen.findByText("Drucker druckt nicht");
+    expect(names()).toEqual(expect.arrayContaining(["Ina Beispiel", "Max Muster"]));
+    expect((screen.getByLabelText("Zuständig") as HTMLSelectElement).disabled).toBe(false);
+    unmount();
+    // Ticket gehört Max: Ina (Bearbeiten) kann die Zuständigkeit nicht ändern
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(
+        async () =>
+          new Response(
+            JSON.stringify(ticket({ assignee_oid: "oid-max", assignee_name: "Max Muster" })),
+            { status: 200 },
+          ),
+      ),
+    );
+    render(<TicketPage number={1042} />);
+    await screen.findByText("Drucker druckt nicht");
+    expect((screen.getByLabelText("Zuständig") as HTMLSelectElement).disabled).toBe(true);
+  });
+
   it("fragt beim Wechsel auf Gelöst nach der Lösung", async () => {
     const calls: { body: unknown }[] = [];
     vi.stubGlobal(

@@ -4,6 +4,12 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.196.0] – 2026-12-01
+
+### Geändert
+
+- Tickets: Wer im Bereich „Bearbeiten“ hat, darf ein freies Ticket jetzt direkt jeder Person des Bereichs zuweisen, nicht nur sich selbst; das gilt auch für die Mehrfachbearbeitung. Fremde Tickets übergibt weiterhin nur die zuständige Person oder die Bereichsverwaltung.
+
 ## [0.195.0] – 2026-12-01
 
 ### Hinzugefügt

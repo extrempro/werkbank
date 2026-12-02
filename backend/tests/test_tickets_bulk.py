@@ -59,6 +59,7 @@ def test_bulk_assignee_follows_handover_rules(db: Session, areas: dict[str, int]
     olga = client_for("Olga Ober")
     ina = client_for("Ina Beispiel")
     free = new_ticket(max_, areas["it"])["number"]
+    other_free = new_ticket(max_, areas["it"], subject="Noch frei")["number"]
     olgas = new_ticket(olga, areas["it"], subject="Olgas Ticket")["number"]
     olga.post(f"{BASE}/bulk/apply", json={"numbers": [olgas], "field": "assignee", "value": "ich"})
 
@@ -70,6 +71,9 @@ def test_bulk_assignee_follows_handover_rules(db: Session, areas: dict[str, int]
         "übergeben darf nur die zuständige Person oder die Bereichsverwaltung"
     )
     assert max_.post(f"{BASE}/bulk/apply", json=take).json()["skipped"] == 1
+    # Seit 0.196: ein freies Ticket weist Max auch direkt Olga zu
+    give = {"numbers": [other_free], "field": "assignee", "value": oid_of("Olga Ober")}
+    assert max_.post(f"{BASE}/bulk/apply", json=give).json()["affected"] == 1
     # Die Bereichsverwaltung weist beide Olga zu; Hans aus der Haustechnik geht nicht
     to_olga = {"numbers": [free, olgas], "field": "assignee", "value": oid_of("Olga Ober")}
     assert ina.post(f"{BASE}/bulk/apply", json=to_olga).json() == {

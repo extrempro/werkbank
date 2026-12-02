@@ -24,6 +24,20 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.196.0",
+    date: "2026-12-01",
+    summary: "Tickets: freie Tickets direkt an Kolleginnen und Kollegen zuweisen.",
+    sections: [
+      {
+        area: "Tickets",
+        entries: [
+          "Ein freies Ticket kannst du jetzt bei „Zuständig“ gleich einer anderen Person des Bereichs zuweisen, ohne es vorher selbst zu übernehmen.",
+          "Tickets, für die schon jemand anderes zuständig ist, gibt weiterhin nur diese Person oder die Bereichsverwaltung weiter.",
+        ],
+      },
+    ],
+  },
+  {
     version: "0.195.0",
     date: "2026-12-01",
     summary: "Tickets: mehrere auf einmal übernehmen, lösen oder umsortieren.",
