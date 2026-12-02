@@ -163,6 +163,8 @@ class LoanSummary(BaseModel):
     id: int
     number: str
     person_name: str
+    # Objekt-ID der Person (Avatar und Profil)
+    person_oid: str | None = None
     issued_on: date
     due_on: date
     returned_on: date | None
@@ -243,6 +245,7 @@ def _summary(loan: InventoryLoan, items: list[InventoryLoanItem], today: date) -
         id=loan.id,
         number=loan.number,
         person_name=loan.person_name,
+        person_oid=loan.person_oid or None,
         issued_on=loan.issued_on,
         due_on=loan.due_on,
         returned_on=loan.returned_on,

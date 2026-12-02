@@ -163,8 +163,10 @@ describe("SettingDetailPage", () => {
     expect(await screen.findByText("✗ weicht ab")).toBeVisible();
     expect(screen.queryByText("Geregelt durch Evergreen-Vorgang")).toBeNull();
     expect(screen.getByText("1 Änderung")).toBeVisible();
-    const entry = screen.getByText(/bewertet von Rita Reviewer · Nicht abgestimmt/);
-    expect(entry).toHaveTextContent("von ada@example.com");
+    const entry = screen.getAllByText("Rita Reviewer")[0]?.closest("p");
+    expect(entry).toHaveTextContent(
+      /von ada@example\.com · bewertet von .*Rita Reviewer · Nicht abgestimmt/,
+    );
     expect(screen.getByText("Ungewollt")).toBeVisible();
   });
 });

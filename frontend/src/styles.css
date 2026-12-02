@@ -20754,3 +20754,9 @@ body.is-resizing * {
 .ticket-upload-list .file-drop-card {
   padding: 8px 12px;
 }
+
+.doku-version-authors {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+}

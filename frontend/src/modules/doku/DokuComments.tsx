@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from "react";
+import { PersonName } from "../../components/PersonName";
 import type { Editor } from "@tiptap/react";
 import { errorText, formatDateTime } from "../../api";
 import { useConfirm } from "../../components/ConfirmDialog";
@@ -337,8 +338,10 @@ export function DokuComments({
                   {thread.comments.map((comment) => (
                     <li key={comment.id}>
                       <p className="small">
-                        <strong>{comment.author_name}</strong> ·{" "}
-                        {formatDateTime(comment.created_at)}
+                        <strong>
+                          <PersonName oid={comment.author_oid} name={comment.author_name} />
+                        </strong>{" "}
+                        · {formatDateTime(comment.created_at)}
                         {comment.own && canComment && (
                           <button
                             type="button"
@@ -372,7 +375,9 @@ export function DokuComments({
                 </ol>
                 {thread.resolved_at && (
                   <p className="small">
-                    Erledigt von {thread.resolved_by_name} am {formatDateTime(thread.resolved_at)}
+                    Erledigt von{" "}
+                    <PersonName oid={thread.resolved_by_oid} name={thread.resolved_by_name} /> am{" "}
+                    {formatDateTime(thread.resolved_at)}
                   </p>
                 )}
                 {canComment && !active && (

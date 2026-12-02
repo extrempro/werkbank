@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type MouseEvent } from "react";
+import { PersonName } from "../../components/PersonName";
 import { ApiError, errorText, formatDateTime } from "../../api";
 import { useConfirm } from "../../components/ConfirmDialog";
 import { EmojiPicker } from "../../components/EmojiPicker";
@@ -530,8 +531,10 @@ export function DokuPageView({ pageId }: { pageId: string }) {
         <div className="hint-box doku-banner" role="note">
           <Icon name="schloss" />
           <span>
-            <strong>Gesperrt</strong> von {page.locked_by_name} am {formatDateTime(page.locked_at)}.
-            Niemand kann den Inhalt ändern. <InfoTip term="doku.sperren" />
+            <strong>Gesperrt</strong> von{" "}
+            <PersonName oid={page.locked_by_oid} name={page.locked_by_name} /> am{" "}
+            {formatDateTime(page.locked_at)}. Niemand kann den Inhalt ändern.{" "}
+            <InfoTip term="doku.sperren" />
           </span>
         </div>
       )}
@@ -634,9 +637,20 @@ export function DokuPageView({ pageId }: { pageId: string }) {
             <h2 id="doku-seite-info">Seite</h2>
             <p className="small">
               Angelegt am {formatDateTime(page.created_at)}
-              {page.created_by_name && ` von ${page.created_by_name}`}. Zuletzt geändert am{" "}
-              {formatDateTime(page.updated_at)}
-              {page.updated_by_name && ` von ${page.updated_by_name}`}. {page.versions} Versionen.
+              {page.created_by_name && (
+                <>
+                  {" von "}
+                  <PersonName oid={page.created_by_oid} name={page.created_by_name} />
+                </>
+              )}
+              . Zuletzt geändert am {formatDateTime(page.updated_at)}
+              {page.updated_by_name && (
+                <>
+                  {" von "}
+                  <PersonName oid={page.updated_by_oid} name={page.updated_by_name} />
+                </>
+              )}
+              . {page.versions} Versionen.
             </p>
             {page.rights_from && page.rights_from.id !== page.id && (
               <p className="small">

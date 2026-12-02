@@ -258,6 +258,7 @@ def test_live_sync_rights_and_save(server: str, db: Session) -> None:
     wait_for(saved)
     data = ina.get(f"/api/doku/pages/{page_id}").json()
     assert data["updated_by_name"] == "Ina Beispiel"
+    assert data["updated_by_oid"] == "test:ina-beispiel"
     assert ina.get("/api/doku/search", params={"q": "Neu von"}).json()[0]["id"] == page_id
 
     # Sperren trennt alle (4001), danach darf niemand mehr schreiben

@@ -200,7 +200,8 @@ describe("Doku: Seite", () => {
       [`GET /api/doku/pages/${ID}/versions`]: [],
     });
     render(<DokuPageView pageId={ID} />);
-    expect(await screen.findByText(/von Max Muster am/)).toBeInTheDocument();
+    expect(await screen.findByText(/Gesperrt/)).toBeInTheDocument();
+    expect(screen.getByText("Max Muster")).toBeInTheDocument();
     expect(screen.queryByRole("textbox", { name: "Inhalt der Seite" })).toBeNull();
     expect(screen.getByRole("button", { name: "Entsperren" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /In den Papierkorb/ })).toBeNull();

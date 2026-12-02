@@ -88,6 +88,7 @@ class OwnRightsPage(BaseModel):
     # z. B. „2 Personen mit eigenem Recht, 1 ohne Zugriff“
     summary: str
     changed_by_name: str
+    changed_by_oid: str | None = None
     changed_at: datetime | None
 
 
@@ -97,6 +98,7 @@ class TrashItem(BaseModel):
     space: str
     pages: int
     deleted_by_name: str
+    deleted_by_oid: str | None = None
     deleted_at: datetime
     purge_at: datetime
 
@@ -264,6 +266,7 @@ def own_rights_pages(access: AdminDep, db: DbDep) -> list[OwnRightsPage]:
                 space=names.get(page.space_id, ""),
                 summary=", ".join(parts) or "wie der Arbeitsbereich",
                 changed_by_name=latest.changed_by_name if latest else "",
+                changed_by_oid=(latest.changed_by_oid or None) if latest else None,
                 changed_at=latest.changed_at if latest else None,
             )
         )
@@ -337,6 +340,7 @@ def list_trash(access: AdminDep, db: DbDep) -> list[TrashItem]:
                 space=names.get(page.space_id, ""),
                 pages=count or 1,
                 deleted_by_name=page.deleted_by_name,
+                deleted_by_oid=page.deleted_by_oid or None,
                 deleted_at=page.deleted_at,
                 purge_at=page.deleted_at + timedelta(days=TRASH_DAYS),
             )

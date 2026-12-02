@@ -286,6 +286,8 @@ class RetireOut(BaseModel):
 class EventOut(BaseModel):
     occurred_at: datetime
     who: str
+    # Objekt-ID der Person (Avatar und Profil); leer bei Einträgen der Werkbank selbst
+    who_oid: str | None = None
     text: str
 
 
@@ -338,6 +340,7 @@ class LoanRef(BaseModel):
     id: int
     number: str
     person_name: str
+    person_oid: str | None = None
     due_on: date
 
 
@@ -581,7 +584,13 @@ def active_issue(db: Session, hardware_id: int) -> InventoryIssue | None:
 def loan_ref(loan: InventoryLoan | None) -> LoanRef | None:
     if loan is None:
         return None
-    return LoanRef(id=loan.id, number=loan.number, person_name=loan.person_name, due_on=loan.due_on)
+    return LoanRef(
+        id=loan.id,
+        number=loan.number,
+        person_name=loan.person_name,
+        person_oid=loan.person_oid or None,
+        due_on=loan.due_on,
+    )
 
 
 def psref_out(model: InventoryModel | None) -> PsrefOut | None:
@@ -621,7 +630,7 @@ def hardware_out(db: Session, row: InventoryHardware) -> HardwareOut:
             note=row.retire_note,
         )
     events = db.execute(
-        select(InventoryEvent.occurred_at, InventoryEvent.text, User.display_name)
+        select(InventoryEvent.occurred_at, InventoryEvent.text, User.display_name, User.entra_oid)
         .outerjoin(User, User.id == InventoryEvent.user_id)
         .where(InventoryEvent.hardware_id == row.id)
         .order_by(InventoryEvent.occurred_at.desc(), InventoryEvent.id.desc())
@@ -672,7 +681,13 @@ def hardware_out(db: Session, row: InventoryHardware) -> HardwareOut:
         created_at=row.created_at,
         retire=retire,
         events=[
-            EventOut(occurred_at=at, who=name or "Werkbank", text=text) for at, text, name in events
+            EventOut(
+                occurred_at=at,
+                who=name or "Werkbank",
+                who_oid=oid.lower() if oid else None,
+                text=text,
+            )
+            for at, text, name, oid in events
         ],
     )
 

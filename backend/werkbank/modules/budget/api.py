@@ -12,6 +12,7 @@ from werkbank.core.app_settings import set_setting
 from werkbank.core.audit import write_audit
 from werkbank.core.deps import DbDep, SettingsDep, require_roles
 from werkbank.core.models import User
+from werkbank.core.people import oid_of, user_oids
 from werkbank.core.roles import Role
 from werkbank.core.sessions import CurrentUser, now_utc
 from werkbank.core.xlsx import XLSX_TYPE, Cell, Money, Sheet, workbook
@@ -1797,9 +1798,12 @@ class InvoiceOut(BaseModel):
     lines: list[InvoiceLineOut]
     status: str
     created_by_name: str | None
+    # Objekt-IDs für Avatar und Profil (design.md „Personen anzeigen“)
+    created_by_oid: str | None = None
     # Zeitpunkt des Eintragens (Sortieren und Gruppieren in der Liste)
     created_at: datetime
     booked_by_name: str | None
+    booked_by_oid: str | None = None
     booked_at: datetime | None
     # PDF-Beleg: Dateiname und Größe in Bytes; None: kein Beleg
     doc_name: str | None
@@ -1877,6 +1881,7 @@ def _invoice_rows(db: DbDep, rows: list[BudgetInvoice]) -> list[InvoiceOut]:
             user.id: user.display_name
             for user in db.scalars(select(User).where(User.id.in_(user_ids))).all()
         }
+    oids = user_oids(db, user_ids)
 
     def line_out(line: BudgetInvoiceLine) -> InvoiceLineOut:
         item = items.get(line.item_id)
@@ -1916,8 +1921,10 @@ def _invoice_rows(db: DbDep, rows: list[BudgetInvoice]) -> list[InvoiceOut]:
                 lines=[line_out(line) for line in row.lines],
                 status=row.status,
                 created_by_name=names.get(row.created_by),
+                created_by_oid=oid_of(oids, row.created_by),
                 created_at=row.created_at,
                 booked_by_name=names.get(row.booked_by),
+                booked_by_oid=oid_of(oids, row.booked_by),
                 booked_at=row.booked_at,
                 doc_name=row.doc_name,
                 doc_size=row.doc_size,

@@ -638,6 +638,8 @@ export interface Invoice {
   lines: InvoiceLine[];
   status: InvoiceStatus;
   created_by_name: string | null;
+  created_by_oid?: string | null;
+  booked_by_oid?: string | null;
   /** Zeitpunkt des Eintragens */
   created_at: string;
   booked_by_name: string | null;

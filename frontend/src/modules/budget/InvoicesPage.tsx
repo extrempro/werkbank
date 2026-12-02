@@ -1,4 +1,5 @@
 import { rowLink } from "../../components/rowLink";
+import { PersonName } from "../../components/PersonName";
 import { ColumnResetButton, useColumnResize } from "../../components/ColumnResize";
 import {
   useEffect,
@@ -681,10 +682,20 @@ function InvoiceDetail({
     ["Interne Nummer", entry.internal_number || "–"],
     ["Netto", formatEuro(entry.net_cents)],
     ["Brutto", formatEuro(entry.gross_cents)],
-    ["Erfasst von", entry.created_by_name ?? "–"],
+    [
+      "Erfasst von",
+      entry.created_by_name ? (
+        <PersonName oid={entry.created_by_oid} name={entry.created_by_name} />
+      ) : (
+        "–"
+      ),
+    ],
   ];
   if (entry.booked_by_name) {
-    facts.push(["Geprüft von", entry.booked_by_name]);
+    facts.push([
+      "Geprüft von",
+      <PersonName key="gebucht" oid={entry.booked_by_oid} name={entry.booked_by_name} />,
+    ]);
   }
   // Verknüpft: je Position der Budgetposten und dessen Vertrag, jeder nur einmal
   const linkedEntries: LinkedEntry[] = [];
@@ -1518,7 +1529,12 @@ export function InvoicesPage({
                                 {formatEntered(entry.created_at)}
                                 {entry.created_by_name && (
                                   <span className="small budget-muted tenant-part">
-                                    von {entry.created_by_name}
+                                    von{" "}
+                                    <PersonName
+                                      oid={entry.created_by_oid}
+                                      name={entry.created_by_name}
+                                      link={false}
+                                    />
                                   </span>
                                 )}
                               </td>

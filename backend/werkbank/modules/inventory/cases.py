@@ -149,6 +149,8 @@ class CaseSummary(BaseModel):
     title: str
     created_at: datetime
     assignee: str | None
+    # Objekt-ID der bearbeitenden Person (Avatar und Profil)
+    assignee_oid: str | None = None
 
 
 class HardwareRef(BaseModel):
@@ -226,13 +228,17 @@ class SyncStatusOut(BaseModel):
 # --- Hilfsfunktionen ------------------------------------------------------------------------
 
 
-def _users(db: Session, ids: set[Any]) -> dict[Any, str]:
+def _users(db: Session, ids: set[Any]) -> dict[Any, tuple[str, str]]:
     if not ids:
         return {}
-    return dict(db.execute(select(User.id, User.display_name).where(User.id.in_(ids))).all())
+    rows = db.execute(
+        select(User.id, User.display_name, User.entra_oid).where(User.id.in_(ids))
+    ).all()
+    return {row[0]: (row[1], row[2].lower()) for row in rows}
 
 
-def _summary(row: InventoryCase, names: dict[Any, str]) -> CaseSummary:
+def _summary(row: InventoryCase, names: dict[Any, tuple[str, str]]) -> CaseSummary:
+    person = names.get(row.assignee_id) if row.assignee_id else None
     return CaseSummary(
         id=row.id,
         number=row.number,
@@ -241,7 +247,8 @@ def _summary(row: InventoryCase, names: dict[Any, str]) -> CaseSummary:
         status=row.status,
         title=row.title,
         created_at=row.created_at,
-        assignee=names.get(row.assignee_id) if row.assignee_id else None,
+        assignee=person[0] if person else None,
+        assignee_oid=person[1] if person else None,
     )
 
 
@@ -259,7 +266,7 @@ def _ref(db: Session, hardware_id: int | None) -> HardwareRef | None:
 def case_out(db: Session, row: InventoryCase) -> CaseOut:
     names = _users(db, {row.assignee_id} if row.assignee_id else set())
     events = db.execute(
-        select(InventoryEvent.occurred_at, InventoryEvent.text, User.display_name)
+        select(InventoryEvent.occurred_at, InventoryEvent.text, User.display_name, User.entra_oid)
         .outerjoin(User, User.id == InventoryEvent.user_id)
         .where(InventoryEvent.case_id == row.id)
         .order_by(InventoryEvent.occurred_at.desc(), InventoryEvent.id.desc())
@@ -274,8 +281,13 @@ def case_out(db: Session, row: InventoryCase) -> CaseOut:
         hardware=_ref(db, row.hardware_id),
         hint=_ref(db, row.hint_hardware_id),
         events=[
-            EventOut(occurred_at=at, who=name or "Werkbank (Abgleich)", text=text)
-            for at, text, name in events
+            EventOut(
+                occurred_at=at,
+                who=name or "Werkbank (Abgleich)",
+                who_oid=oid.lower() if oid else None,
+                text=text,
+            )
+            for at, text, name, oid in events
         ],
     )
 

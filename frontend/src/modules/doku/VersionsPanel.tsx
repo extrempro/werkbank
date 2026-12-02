@@ -1,4 +1,5 @@
 import { useEffect, useId, useState, type FormEvent } from "react";
+import { PersonName } from "../../components/PersonName";
 import { errorText, formatDateTime } from "../../api";
 import type { FeedbackMessage } from "../../components/Feedback";
 import { InfoTip } from "../../components/InfoTip";
@@ -115,7 +116,17 @@ export function VersionsPanel({
                   {version.name && <span className="doku-badge">benannt</span>}
                 </span>
                 {version.name && <strong>{version.name}</strong>}
-                {version.authors && <span className="small">{version.authors}</span>}
+                {version.authors && (
+                  <span className="small doku-version-authors">
+                    {version.authors
+                      .split(",")
+                      .map((name) => name.trim())
+                      .filter(Boolean)
+                      .map((name) => (
+                        <PersonName key={name} name={name} link={false} />
+                      ))}
+                  </span>
+                )}
                 {version.note && <span className="small">{version.note}</span>}
               </button>
             </li>

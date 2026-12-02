@@ -106,6 +106,7 @@ export interface Note {
   kind: string;
   text: string | null;
   author: string | null;
+  author_oid?: string | null;
   created_at: string;
   changes: NoteChange[];
 }

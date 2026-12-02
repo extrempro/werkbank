@@ -1,4 +1,5 @@
 import { useEffect, useId, useState, type FormEvent } from "react";
+import { PersonName } from "../components/PersonName";
 import {
   errorText,
   fetchBackup,
@@ -316,7 +317,12 @@ function BackupLists({ state }: { state: BackupState }) {
                         </td>
                         <td data-label="Anlass">
                           {TRIGGERS[run.trigger]}
-                          {run.started_by ? ` (${run.started_by})` : ""}
+                          {run.started_by && (
+                            <>
+                              {" ("}
+                              <PersonName name={run.started_by} />)
+                            </>
+                          )}
                         </td>
                         <td data-label="Ergebnis">
                           <span className={className}>{label}</span>

@@ -170,6 +170,8 @@ class ImportSummary(BaseModel):
     skipped: int
     created_at: datetime
     created_by: str | None
+    # Objekt-ID für Avatar und Profil
+    created_by_oid: str | None = None
     finished_at: datetime | None
 
 
@@ -267,15 +269,21 @@ def _accounts_by_key(db: Session) -> dict[str, BudgetAccount]:
     return {account_key(row.number): row for row in db.scalars(select(BudgetAccount)).all()}
 
 
-def _creator_names(db: Session, rows: list[BudgetImport]) -> dict[Any, str]:
+def _creator_names(db: Session, rows: list[BudgetImport]) -> dict[Any, tuple[str, str]]:
     ids = {row.created_by for row in rows if row.created_by is not None}
     if not ids:
         return {}
-    return {user.id: user.display_name for user in db.scalars(select(User).where(User.id.in_(ids)))}
+    return {
+        user.id: (user.display_name, user.entra_oid.lower())
+        for user in db.scalars(select(User).where(User.id.in_(ids)))
+    }
 
 
 def _summary(
-    row: BudgetImport, rows: list[BudgetImportRow], names: dict[Any, str], start_month: int
+    row: BudgetImport,
+    rows: list[BudgetImportRow],
+    names: dict[Any, tuple[str, str]],
+    start_month: int,
 ) -> dict[str, Any]:
     open_rows, taken, skipped = _counts(rows)
     return {
@@ -289,7 +297,8 @@ def _summary(
         "taken": taken,
         "skipped": skipped,
         "created_at": row.created_at,
-        "created_by": names.get(row.created_by),
+        "created_by": names[row.created_by][0] if row.created_by in names else None,
+        "created_by_oid": names[row.created_by][1] if row.created_by in names else None,
         "finished_at": row.finished_at,
     }
 

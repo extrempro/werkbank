@@ -1,4 +1,5 @@
 import { InfoTip } from "../../components/InfoTip";
+import { PersonName } from "../../components/PersonName";
 import { useId, useState } from "react";
 import { formatDateTime } from "../../api";
 import { Link } from "../../components/Link";
@@ -124,7 +125,8 @@ export function ChangeDetail({
 
         {change.reviewed_by && (
           <p className="small">
-            Bewertet von {change.reviewed_by}, {formatDateTime(change.reviewed_at)}
+            Bewertet von <PersonName oid={change.reviewed_by_oid} name={change.reviewed_by} />,{" "}
+            {formatDateTime(change.reviewed_at)}
             {change.comment && `: ${change.comment}`}
           </p>
         )}

@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState, type CSSProperties, type FormEvent } from "react";
+import { PersonName } from "../../components/PersonName";
 import { rowLink } from "../../components/rowLink";
 import { errorText } from "../../api";
 import { Link } from "../../components/Link";
@@ -454,7 +455,12 @@ function CaseDetail({
               <span className={`pill ${CASE_STATES[shown.status].pill}`}>
                 {CASE_STATES[shown.status].label}
               </span>{" "}
-              Bearbeiter: {shown.assignee ?? "noch niemand"}
+              Bearbeiter:{" "}
+              {shown.assignee ? (
+                <PersonName oid={shown.assignee_oid} name={shown.assignee} />
+              ) : (
+                "noch niemand"
+              )}
             </p>
           </div>
           {canEdit && open && (
@@ -660,7 +666,13 @@ function CaseRow({ entry, selected }: { entry: CaseSummary; selected: boolean })
       </td>
       <td className="col-extra nowrap">{entry.kind_label}</td>
       <td className="col-extra nowrap">{formatDate(entry.created_at)}</td>
-      <td className="col-extra">{entry.assignee ?? "–"}</td>
+      <td className="col-extra">
+        {entry.assignee ? (
+          <PersonName oid={entry.assignee_oid} name={entry.assignee} link={false} />
+        ) : (
+          "–"
+        )}
+      </td>
       <td className="nowrap">
         <span className={`pill ${CASE_STATES[entry.status].pill}`}>
           {CASE_STATES[entry.status].label}

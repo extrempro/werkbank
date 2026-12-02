@@ -11,6 +11,7 @@ Abschluss ganz gelöscht. Benachrichtigungen (Glocke) nennen nur die Nummer.
 import base64
 import binascii
 import re
+import uuid
 from datetime import datetime, timedelta
 from typing import Annotated, Any, Literal
 
@@ -21,6 +22,7 @@ from sqlalchemy.orm import Session
 
 from werkbank.core.audit import truncate_ip, write_audit
 from werkbank.core.deps import CurrentUserDep, DbDep, require_roles
+from werkbank.core.people import oid_of, user_oids
 from werkbank.core.roles import Role
 from werkbank.core.sessions import CurrentUser, now_utc
 from werkbank.modules.feedback.models import FeedbackEntry, FeedbackReply
@@ -138,6 +140,8 @@ class ReplyIn(BaseModel):
 class ReplyOut(BaseModel):
     id: int
     author: str
+    # Objekt-ID für Avatar und Profil
+    author_oid: str | None = None
     text: str
     created_at: datetime
 
@@ -150,6 +154,7 @@ class FeedbackSummary(BaseModel):
     title: str
     page: str
     user_name: str
+    user_oid: str | None = None
     has_screenshot: bool
     replies: int
     created_at: datetime
@@ -189,7 +194,9 @@ def _replies(db: Session, entry_ids: list[int]) -> dict[int, list[FeedbackReply]
     return result
 
 
-def _summary(entry: FeedbackEntry, replies: list[FeedbackReply]) -> FeedbackSummary:
+def _summary(
+    entry: FeedbackEntry, replies: list[FeedbackReply], oids: dict[uuid.UUID, str] | None = None
+) -> FeedbackSummary:
     return FeedbackSummary(
         id=entry.id,
         number=number(entry.id),
@@ -198,6 +205,7 @@ def _summary(entry: FeedbackEntry, replies: list[FeedbackReply]) -> FeedbackSumm
         title=_title(entry.text),
         page=entry.page,
         user_name=entry.user_name,
+        user_oid=oid_of(oids or {}, entry.user_id),
         has_screenshot=entry.screenshot is not None,
         replies=len(replies),
         created_at=entry.created_at,
@@ -206,7 +214,8 @@ def _summary(entry: FeedbackEntry, replies: list[FeedbackReply]) -> FeedbackSumm
 
 def _out(db: Session, entry: FeedbackEntry, *, admin: bool) -> FeedbackOut:
     replies = _replies(db, [entry.id]).get(entry.id, [])
-    summary = _summary(entry, replies)
+    oids = user_oids(db, [entry.user_id, *(row.author_id for row in replies)])
+    summary = _summary(entry, replies, oids)
     if not admin:
         summary.has_screenshot = False
     return FeedbackOut(
@@ -214,7 +223,13 @@ def _out(db: Session, entry: FeedbackEntry, *, admin: bool) -> FeedbackOut:
         text=entry.text,
         technical=dict(entry.technical or {}) if admin else {},
         reply_list=[
-            ReplyOut(id=row.id, author=row.author_name, text=row.text, created_at=row.created_at)
+            ReplyOut(
+                id=row.id,
+                author=row.author_name,
+                author_oid=oid_of(oids, row.author_id),
+                text=row.text,
+                created_at=row.created_at,
+            )
             for row in replies
         ],
         status_changed_at=entry.status_changed_at,
@@ -360,8 +375,10 @@ def list_feedback(
     open_count = db.scalar(
         select(func.count()).select_from(FeedbackEntry).where(FeedbackEntry.status.not_in(CLOSED))
     )
+    oids = user_oids(db, [row.user_id for row in rows])
     return FeedbackListOut(
-        entries=[_summary(row, replies.get(row.id, [])) for row in rows], open=open_count or 0
+        entries=[_summary(row, replies.get(row.id, []), oids) for row in rows],
+        open=open_count or 0,
     )
 
 

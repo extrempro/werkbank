@@ -57,6 +57,8 @@ export interface Retire {
 export interface HardwareEvent {
   occurred_at: string;
   who: string;
+  /** Objekt-ID der Person; leer bei Einträgen der Werkbank */
+  who_oid?: string | null;
   text: string;
 }
 
@@ -1346,6 +1348,7 @@ export interface CaseSummary {
   title: string;
   created_at: string;
   assignee: string | null;
+  assignee_oid?: string | null;
 }
 
 export interface HardwareRef {
@@ -1708,6 +1711,7 @@ export interface LoanRef {
   id: number;
   number: string;
   person_name: string;
+  person_oid?: string | null;
   due_on: string;
 }
 
@@ -1715,6 +1719,7 @@ export interface LoanSummary {
   id: number;
   number: string;
   person_name: string;
+  person_oid?: string | null;
   issued_on: string;
   due_on: string;
   returned_on: string | null;

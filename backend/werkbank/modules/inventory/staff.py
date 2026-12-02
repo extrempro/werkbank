@@ -342,13 +342,21 @@ def add_staff_event(
 def _events(db: Session, **target: int) -> list[EventOut]:
     ((column, value),) = target.items()
     rows = db.execute(
-        select(InventoryEvent.occurred_at, InventoryEvent.text, User.display_name)
+        select(InventoryEvent.occurred_at, InventoryEvent.text, User.display_name, User.entra_oid)
         .outerjoin(User, User.id == InventoryEvent.user_id)
         .where(getattr(InventoryEvent, column) == value)
         .order_by(InventoryEvent.occurred_at.desc(), InventoryEvent.id.desc())
         .limit(EVENTS_MAX)
     ).all()
-    return [EventOut(occurred_at=at, who=name or "Werkbank", text=text) for at, text, name in rows]
+    return [
+        EventOut(
+            occurred_at=at,
+            who=name or "Werkbank",
+            who_oid=oid.lower() if oid else None,
+            text=text,
+        )
+        for at, text, name, oid in rows
+    ]
 
 
 def format_number(prefix: str, value: int) -> str:

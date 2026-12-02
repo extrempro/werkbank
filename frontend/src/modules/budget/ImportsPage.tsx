@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { PersonName } from "../../components/PersonName";
 import { FileDrop } from "../../components/FileDrop";
 import { rowLink } from "../../components/rowLink";
 import { ConfirmButton } from "../../components/ConfirmDialog";
@@ -360,7 +361,16 @@ export function ImportsPage() {
                       <Link to={importPath(entry.id)}>{entry.file_name}</Link>
                       <span className="small tenant-part">
                         {formatDateTime(entry.created_at)}
-                        {entry.created_by ? ` von ${entry.created_by}` : ""}
+                        {entry.created_by && (
+                          <>
+                            {" von "}
+                            <PersonName
+                              oid={entry.created_by_oid}
+                              name={entry.created_by}
+                              link={false}
+                            />
+                          </>
+                        )}
                       </span>
                     </th>
                     <td data-label="Geschäftsjahr">{entry.year_name}</td>

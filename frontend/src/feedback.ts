@@ -39,6 +39,7 @@ export const FEEDBACK_FILTERS: { id: FeedbackFilter; label: string }[] = [
 export interface FeedbackReply {
   id: number;
   author: string;
+  author_oid?: string | null;
   text: string;
   created_at: string;
 }
@@ -51,6 +52,7 @@ export interface FeedbackSummary {
   title: string;
   page: string;
   user_name: string;
+  user_oid?: string | null;
   has_screenshot: boolean;
   replies: number;
   created_at: string;

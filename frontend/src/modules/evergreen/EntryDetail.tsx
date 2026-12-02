@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { PersonName } from "../../components/PersonName";
 import { errorText } from "../../api";
 import { ConfirmButton } from "../../components/ConfirmDialog";
 import { InfoTip } from "../../components/InfoTip";
@@ -872,7 +873,12 @@ function History({ entry, onChanged }: { entry: Entry; onChanged: (entry: Entry)
               <div className="timeline-head">
                 <strong>{NOTE_LABELS[item.kind] ?? item.kind}</strong>
                 <span className="small">
-                  {formatDate(item.created_at)} · {item.author ?? "Werkbank"}
+                  {formatDate(item.created_at)} ·{" "}
+                  {item.author ? (
+                    <PersonName oid={item.author_oid} name={item.author} />
+                  ) : (
+                    "Werkbank"
+                  )}
                 </span>
               </div>
               {item.text && <span className="ev-note">{item.text}</span>}

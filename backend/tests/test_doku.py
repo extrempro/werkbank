@@ -318,6 +318,8 @@ def test_own_rights_lock_and_guests(db: Session, space: int) -> None:
     max_ = client_for("Max Muster")
     locked = max_.post(f"{BASE}/pages/{page['id']}/lock").json()
     assert locked["locked"] is True and locked["locked_by_name"] == "Max Muster"
+    # Objekt-ID für Avatar und Profil (design.md „Personen anzeigen“)
+    assert locked["locked_by_oid"] == oid_of("Max Muster")
     assert save(ina, locked, "neu").status_code == 409
     assert ina.delete(f"{BASE}/pages/{page['id']}").status_code == 409
     unlocked = ina.delete(f"{BASE}/pages/{page['id']}/lock").json()

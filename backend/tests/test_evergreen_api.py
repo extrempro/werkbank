@@ -245,6 +245,7 @@ def test_assessment_saves_logs_and_sets_status(db: Session) -> None:
     assert data["phases"] == ASSESSMENT["phases"]
     note = data["notes"][-1]
     assert note["kind"] == "bewertet" and note["author"] == "Ina Beispiel"
+    assert note["author_oid"] and note["author_oid"].startswith("test:")
     fields = [change["field"] for change in note["changes"]]
     assert "Kurzfassung" in fields and "Rollout" in fields and len(fields) == 10
     assert {"field": "Standard", "old": None, "new": "eingeschaltet"} in note["changes"]

@@ -75,8 +75,10 @@ export interface Device {
   association_state: string | null;
   policy_name: string | null;
   scanned_by: string | null;
+  scanned_by_oid?: string | null;
   scanned_at: string;
   approved_by: string | null;
+  approved_by_oid?: string | null;
   approved_admin: string | null;
   approved_at: string | null;
   associated_at: string | null;

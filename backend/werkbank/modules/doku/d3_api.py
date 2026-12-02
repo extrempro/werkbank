@@ -139,6 +139,7 @@ class ResolveIn(BaseModel):
 class CommentOut(BaseModel):
     id: uuid.UUID
     author_name: str
+    author_oid: str | None = None
     text: str
     mentions: list[str]
     created_at: datetime
@@ -150,9 +151,11 @@ class ThreadOut(BaseModel):
     anchor: dict[str, str] | None
     quote: str
     created_by_name: str
+    created_by_oid: str | None = None
     created_at: datetime
     resolved_at: datetime | None
     resolved_by_name: str
+    resolved_by_oid: str | None = None
     comments: list[CommentOut]
 
 
@@ -200,13 +203,16 @@ def _threads_out(db: Session, access: DokuAccess, threads: list[DokuThread]) -> 
             anchor=t.anchor,
             quote=t.quote,
             created_by_name=t.created_by_name,
+            created_by_oid=t.created_by_oid or None,
             created_at=t.created_at,
             resolved_at=t.resolved_at,
             resolved_by_name=t.resolved_by_name,
+            resolved_by_oid=t.resolved_by_oid or None,
             comments=[
                 CommentOut(
                     id=c.id,
                     author_name=c.author_name,
+                    author_oid=c.author_oid or None,
                     text=c.text,
                     mentions=list(c.mentions or []),
                     created_at=c.created_at,
@@ -290,6 +296,7 @@ def set_resolved(
     thread, _ = _thread(db, access, thread_id)
     thread.resolved_at = now_utc() if body.resolved else None
     thread.resolved_by_name = access.name if body.resolved else ""
+    thread.resolved_by_oid = access.oid if body.resolved else ""
     db.commit()
     return _threads_out(db, access, [thread])[0]
 
@@ -442,6 +449,7 @@ class BacklinkOut(BaseModel):
     path: str
     updated_at: datetime
     updated_by_name: str
+    updated_by_oid: str | None = None
     snippet: str
 
 
@@ -482,6 +490,7 @@ def backlinks(
                 path=SEP.join(crumbs),
                 updated_at=page.updated_at,
                 updated_by_name=page.updated_by_name,
+                updated_by_oid=page.updated_by_oid or None,
                 snippet=page.text[:160],
             )
         )

@@ -621,7 +621,9 @@ def change_row(change: NbChange) -> dict[str, Any]:
     }
 
 
-def change_detail(change: NbChange, related: int) -> dict[str, Any]:
+def change_detail(
+    change: NbChange, related: int, confirmed_oid: str | None = None
+) -> dict[str, Any]:
     return {
         **change_row(change),
         "fields": change.fields,
@@ -630,6 +632,8 @@ def change_detail(change: NbChange, related: int) -> dict[str, Any]:
         "notified": change.notified,
         "reported": change.reported,
         "confirmed_by_name": change.confirmed_by_name,
+        # Objekt-ID der bestätigenden Person (Avatar und Profil)
+        "confirmed_by_oid": confirmed_oid,
         "confirmed_at": change.confirmed_at,
         "comment": change.comment,
         "related": related,

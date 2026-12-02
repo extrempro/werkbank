@@ -82,6 +82,7 @@ export interface MetaHistoryEntry {
   old_value: unknown;
   new_value: unknown;
   user: string | null;
+  user_oid?: string | null;
   changed_at: string;
 }
 
@@ -120,6 +121,7 @@ export interface Change {
   new_value: unknown;
   changed_by: string | null;
   reviewed_by: string | null;
+  reviewed_by_oid?: string | null;
   reviewed_at: string | null;
   comment: string | null;
 }

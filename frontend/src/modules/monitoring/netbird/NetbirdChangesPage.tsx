@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { PersonName } from "../../../components/PersonName";
 import { LinkRow } from "../../../components/rowLink";
 import { errorText, formatDateTime } from "../../../api";
 import { useConfirm } from "../../../components/ConfirmDialog";
@@ -604,7 +605,12 @@ function ChangeDetail({
       </div>
       {data.status === "bestaetigt" ? (
         <p className="hint-box">
-          Bestätigt von {data.confirmed_by_name || "unbekannt"}
+          Bestätigt von{" "}
+          {data.confirmed_by_name ? (
+            <PersonName oid={data.confirmed_by_oid} name={data.confirmed_by_name} />
+          ) : (
+            "unbekannt"
+          )}
           {data.confirmed_at ? `, ${formatDateTime(data.confirmed_at)}` : ""}
           {data.comment ? `: „${data.comment}“` : "."} Nicht mehr änderbar.
         </p>

@@ -92,18 +92,26 @@ class DokuPage(Base):
     own_rights: Mapped[bool] = mapped_column(
         Boolean, default=False, server_default=sql_text("false")
     )
+    # Objekt-ID zum Namen (seit Migration 0116; ältere Einträge leer)
+    locked_by_oid: Mapped[str] = mapped_column(String(64), default="", server_default="")
     locked_by_name: Mapped[str] = mapped_column(String(256), default="", server_default="")
     locked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     # Seit der letzten Version wird bearbeitet (für die automatische Version), und von wem
     editing_since: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     editors: Mapped[str] = mapped_column(String(500), default="", server_default="")
+    # Objekt-ID zum Namen (seit Migration 0116; ältere Einträge leer)
+    created_by_oid: Mapped[str] = mapped_column(String(64), default="", server_default="")
     created_by_name: Mapped[str] = mapped_column(String(256), default="", server_default="")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    # Objekt-ID zum Namen (seit Migration 0116; ältere Einträge leer)
+    updated_by_oid: Mapped[str] = mapped_column(String(64), default="", server_default="")
     updated_by_name: Mapped[str] = mapped_column(String(256), default="", server_default="")
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     # Papierkorb: gelöscht mit allen Unterseiten (gleicher Zeitpunkt); `deleted_root` ist die
     # Seite, die gelöscht wurde
     deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), index=True)
+    # Objekt-ID zum Namen (seit Migration 0116; ältere Einträge leer)
+    deleted_by_oid: Mapped[str] = mapped_column(String(64), default="", server_default="")
     deleted_by_name: Mapped[str] = mapped_column(String(256), default="", server_default="")
     deleted_root: Mapped[bool] = mapped_column(
         Boolean, default=False, server_default=sql_text("false")
@@ -121,6 +129,8 @@ class DokuPageRight(Base):
     oid: Mapped[str] = mapped_column(String(64), primary_key=True)
     name: Mapped[str] = mapped_column(String(256), default="", server_default="")
     role: Mapped[str] = mapped_column(String(16))
+    # Objekt-ID zum Namen (seit Migration 0116; ältere Einträge leer)
+    changed_by_oid: Mapped[str] = mapped_column(String(64), default="", server_default="")
     changed_by_name: Mapped[str] = mapped_column(String(256), default="", server_default="")
     changed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
@@ -161,6 +171,8 @@ class DokuThread(Base):
     created_by_name: Mapped[str] = mapped_column(String(256), default="", server_default="")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     resolved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # Objekt-ID zum Namen (seit Migration 0116; ältere Einträge leer)
+    resolved_by_oid: Mapped[str] = mapped_column(String(64), default="", server_default="")
     resolved_by_name: Mapped[str] = mapped_column(String(256), default="", server_default="")
 
 

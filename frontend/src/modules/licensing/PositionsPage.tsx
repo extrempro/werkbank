@@ -509,7 +509,12 @@ function PositionEditor({
               <li key={index}>
                 <span className="small budget-muted">
                   {formatDateTime(event.at)}
-                  {event.user_name ? ` · ${event.user_name}` : ""}
+                  {event.user_name && (
+                    <>
+                      {" · "}
+                      <PersonName name={event.user_name} />
+                    </>
+                  )}
                 </span>
                 <br />
                 {event.text}
