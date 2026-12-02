@@ -58,9 +58,7 @@ test("NetBird: Übersicht mit Hinweisen und Peers mit Detail", async ({
     detail.getByRole("heading", { name: "nb-peer-07" }),
   ).toBeVisible();
   await expect(detail).toContainText("grp-beispiel-it");
-  await expect(page.getByRole("link", { name: "CSV exportieren" })).toHaveCount(
-    0,
-  );
+  await expect(page.getByRole("link", { name: "Excel-Export" })).toHaveCount(0);
   await page.getByRole("searchbox", { name: "Suchen" }).fill("Max");
   const peer = page
     .getByRole("table", { name: "Peers" })
@@ -114,9 +112,7 @@ test("NetBird: Verwaltung mit Zugang und Abruf für Admins mit Recht", async ({
     page.getByRole("status").filter({ hasText: "Der Abruf ist angestoßen" }),
   ).toBeVisible();
   await page.goto("/monitoring/netbird/peers");
-  await expect(
-    page.getByRole("link", { name: "CSV exportieren" }),
-  ).toBeVisible();
+  await expect(page.getByRole("link", { name: "Excel-Export" })).toBeVisible();
 });
 
 test("NetBird: Netze & Dienste mit Ausfallweg und Dienstprüfung", async ({

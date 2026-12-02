@@ -176,8 +176,8 @@ export function fetchFgPolicies(filter: FgPolicyFilter): Promise<FgPolicies> {
   return getJson(`${BASE}/policies${policyQuery(filter)}`);
 }
 
-export function policiesCsvUrl(filter: FgPolicyFilter): string {
-  return `${BASE}/policies.csv${policyQuery(filter)}`;
+export function policiesExportUrl(filter: FgPolicyFilter): string {
+  return `${BASE}/policies.xlsx${policyQuery(filter)}`;
 }
 
 export function objectQuery(kind: FgKind, q: string, device: string, sync = ""): string {
@@ -193,8 +193,8 @@ export function fetchFgObjects(
   return getJson(`${BASE}/objects${objectQuery(kind, q, device, sync)}`);
 }
 
-export function objectsCsvUrl(kind: FgKind, q: string, device: string, sync = ""): string {
-  return `${BASE}/objects.csv${objectQuery(kind, q, device, sync)}`;
+export function objectsExportUrl(kind: FgKind, q: string, device: string, sync = ""): string {
+  return `${BASE}/objects.xlsx${objectQuery(kind, q, device, sync)}`;
 }
 
 // --- Unbenutzte Objekte -------------------------------------------------------------------
@@ -241,16 +241,16 @@ export function fetchFgUnused(filter: FgUnusedFilter): Promise<FgUnused> {
   return getJson(`${BASE}/unused${unusedQuery(filter)}`);
 }
 
-export function unusedCsvUrl(filter: FgUnusedFilter): string {
-  return `${BASE}/unused.csv${unusedQuery(filter)}`;
+export function unusedExportUrl(filter: FgUnusedFilter): string {
+  return `${BASE}/unused.xlsx${unusedQuery(filter)}`;
 }
 
-/** Aufräumliste der gewählten Objekte als CSV herunterladen. */
+/** Aufräumliste der gewählten Objekte als Excel-Datei herunterladen. */
 export async function downloadCleanupList(
   items: { kind: FgUnusedKind; name: string }[],
   filter: FgUnusedFilter,
 ): Promise<void> {
-  const response = await fetch(`${BASE}/unused/cleanup.csv`, {
+  const response = await fetch(`${BASE}/unused/cleanup.xlsx`, {
     method: "POST",
     credentials: "same-origin",
     headers: { "Content-Type": "application/json" },
@@ -267,7 +267,7 @@ export async function downloadCleanupList(
   const url = URL.createObjectURL(await response.blob());
   const link = document.createElement("a");
   link.href = url;
-  link.download = "fortigate-aufraeumliste.csv";
+  link.download = "fortigate-aufraeumliste.xlsx";
   document.body.append(link);
   link.click();
   link.remove();
@@ -337,8 +337,8 @@ export function fetchFgFindings(filter: FgFindingFilter): Promise<FgFindings> {
   return getJson(`${BASE}/findings${findingQuery(filter)}`);
 }
 
-export function findingsCsvUrl(filter: FgFindingFilter): string {
-  return `${BASE}/findings.csv${findingQuery(filter)}`;
+export function findingsExportUrl(filter: FgFindingFilter): string {
+  return `${BASE}/findings.xlsx${findingQuery(filter)}`;
 }
 
 export function createFgException(

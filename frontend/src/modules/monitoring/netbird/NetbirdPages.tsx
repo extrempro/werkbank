@@ -17,7 +17,7 @@ import { useDebounced } from "../../inventory/paged";
 import { replaceParams } from "../fortigate/params";
 import { NbEventTable } from "./NetbirdEvents";
 import {
-  PEERS_CSV_URL,
+  PEERS_EXPORT_URL,
   fetchNbOverview,
   fetchNbPeer,
   fetchNbPeers,
@@ -559,8 +559,8 @@ export function NetbirdPeersPage() {
         sub="Geräte im NetBird-Netz mit Person, Status und Version."
         actions={
           data?.can_export ? (
-            <a className="button button-secondary" href={PEERS_CSV_URL} download>
-              CSV exportieren
+            <a className="button button-secondary" href={PEERS_EXPORT_URL} download>
+              Excel-Export
             </a>
           ) : undefined
         }

@@ -198,7 +198,7 @@ test("FortiGate: Fabric-Sync und unbenutzte Objekte mit Aufräumliste", async ({
     .getByRole("button", { name: "Auswahl als Aufräumliste (1)" })
     .click();
   expect((await download).suggestedFilename()).toBe(
-    "fortigate-aufraeumliste.csv",
+    "fortigate-aufraeumliste.xlsx",
   );
   await expect(
     page.getByRole("status").filter({ hasText: "Gelöscht wurde nichts" }),

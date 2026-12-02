@@ -1,7 +1,5 @@
 """Audit-Log ansehen und exportieren (spec.md 6.6, 10)."""
 
-import csv
-import io
 from datetime import UTC, date, datetime, time, timedelta
 from typing import Annotated, Any
 
@@ -15,6 +13,7 @@ from werkbank.core.deps import DbDep, require_recent_login, require_roles
 from werkbank.core.models import AuditLog, User
 from werkbank.core.roles import Role
 from werkbank.core.sessions import CurrentUser
+from werkbank.core.xlsx import download, table
 
 router = APIRouter(prefix="/api")
 
@@ -97,14 +96,14 @@ def list_audit(
 
 
 def safe_cell(value: object) -> str:
-    """Schützt vor Formel-Injektion beim Öffnen der CSV in Tabellenprogrammen."""
+    """Schützt vor Formel-Injektion beim Öffnen einer CSV-Datei in Tabellenprogrammen."""
     text = "" if value is None else str(value)
     if text[:1] in ("=", "+", "-", "@", "\t", "\r"):
         return "'" + text
     return text
 
 
-@router.get("/audit/export.csv")
+@router.get("/audit/export.xlsx")
 def export_audit(
     request: Request,
     user: AuditReader,
@@ -114,11 +113,9 @@ def export_audit(
     since: DateFilter = None,
     until: DateFilter = None,
 ) -> Response:
-    """Audit-Einträge als CSV (höchstens 10 000). Der Export selbst wird protokolliert."""
+    """Audit-Einträge als Excel-Datei (höchstens 10 000). Der Export selbst wird protokolliert."""
     rows = db.execute(_query(module, action, since, until).limit(EXPORT_LIMIT)).all()
-    buffer = io.StringIO()
-    writer = csv.writer(buffer, delimiter=";")
-    writer.writerow(
+    table_rows: list[list[Any]] = [
         [
             "Zeitpunkt (UTC)",
             "Person",
@@ -129,18 +126,18 @@ def export_audit(
             "Objekt-ID",
             "Herkunft (gekürzte IP)",
         ]
-    )
+    ]
     for entry, name in rows:
-        writer.writerow(
+        table_rows.append(
             [
-                safe_cell(entry.occurred_at.astimezone(UTC).isoformat()),
-                safe_cell(name),
-                safe_cell(entry.module),
-                safe_cell(entry.action),
-                safe_cell(entry.result),
-                safe_cell(entry.object_type),
-                safe_cell(entry.object_id),
-                safe_cell(entry.ip_truncated),
+                entry.occurred_at.astimezone(UTC).strftime("%Y-%m-%d %H:%M:%S"),
+                name,
+                entry.module,
+                entry.action,
+                entry.result,
+                entry.object_type,
+                entry.object_id,
+                entry.ip_truncated,
             ]
         )
     write_audit(
@@ -160,12 +157,5 @@ def export_audit(
         },
     )
     db.commit()
-    filename = f"werkbank-audit-{datetime.now(UTC):%Y%m%d-%H%M}.csv"
-    return Response(
-        content="﻿" + buffer.getvalue(),
-        media_type="text/csv; charset=utf-8",
-        headers={
-            "Content-Disposition": f'attachment; filename="{filename}"',
-            "Cache-Control": "no-store",
-        },
-    )
+    filename = f"werkbank-audit-{datetime.now(UTC):%Y%m%d-%H%M}.xlsx"
+    return download([table("Audit", table_rows)], filename)

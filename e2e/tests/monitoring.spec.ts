@@ -109,9 +109,7 @@ test("IT-Monitoring: Berichte für die Rolle nur mit Berichten", async ({
     page.getByRole("heading", { level: 1, name: "Berichte" }),
   ).toBeVisible();
   await expect(page.getByText("99,50 %")).toBeVisible();
-  await expect(
-    page.getByRole("link", { name: "Als CSV exportieren" }),
-  ).toBeVisible();
+  await expect(page.getByRole("link", { name: "Excel-Export" })).toBeVisible();
   // Ohne Hostdetails: keine Auslöser, keine anderen Zabbix-Seiten
   await expect(
     page.getByRole("heading", { name: "Häufigste Auslöser" }),
@@ -127,11 +125,11 @@ test("IT-Monitoring: Berichte für die Rolle nur mit Berichten", async ({
   expect(
     (await page.request.get("/api/monitoring/zabbix/hosts")).status(),
   ).toBe(403);
-  const csv = await page.request.get(
-    "/api/monitoring/zabbix/reports/export.csv",
+  const excel = await page.request.get(
+    "/api/monitoring/zabbix/reports/export.xlsx",
   );
-  expect(csv.status()).toBe(200);
-  expect(await csv.text()).toContain("Gesamt");
+  expect(excel.status()).toBe(200);
+  expect(excel.headers()["content-type"]).toContain("spreadsheetml");
 });
 
 test("IT-Monitoring: Berichte mit Auslösern für Monitoring.Reader", async ({

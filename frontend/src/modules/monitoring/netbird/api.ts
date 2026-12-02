@@ -133,7 +133,7 @@ export function fetchNbPeer(id: string): Promise<NbPeerDetail> {
   return getJson(`${BASE}/peers/${encodeURIComponent(id)}`);
 }
 
-export const PEERS_CSV_URL = `${BASE}/peers.csv`;
+export const PEERS_EXPORT_URL = `${BASE}/peers.xlsx`;
 
 export type NbNetworkState = "erreichbar" | "ohne_ausfallweg" | "nicht_erreichbar" | "ohne_router";
 

@@ -13,7 +13,7 @@ import {
   createFgException,
   deleteFgException,
   fetchFgFindings,
-  findingsCsvUrl,
+  findingsExportUrl,
   type FgFinding,
   type FgFindingFilter,
   type FgFindings,
@@ -117,8 +117,8 @@ export function FortigateFindingsPage() {
           </p>
         </div>
         <div className="fg-head-actions">
-          <a className="button button-secondary" href={findingsCsvUrl(filter)} download>
-            CSV exportieren
+          <a className="button button-secondary" href={findingsExportUrl(filter)} download>
+            Excel-Export
           </a>
         </div>
       </header>

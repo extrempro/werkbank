@@ -1,12 +1,10 @@
 """IT-Monitoring, NetBird: Übersicht und Peers (nur lesend).
 
 Sichtbar nur mit `NetBird.Reader`; die Admin-Gruppe bekommt keinen automatischen Zugriff, weil
-die Peer-Liste personenbezogen ist. „Jetzt abrufen“ und der CSV-Export brauchen zusätzlich
+die Peer-Liste personenbezogen ist. „Jetzt abrufen“ und der Excel-Export brauchen zusätzlich
 `Werkbank.Admin`.
 """
 
-import csv
-import io
 from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
@@ -15,11 +13,11 @@ from sqlalchemy import delete, func, select, update
 
 from werkbank.core.admin_settings import client_ip
 from werkbank.core.audit import write_audit
-from werkbank.core.audit_api import safe_cell
 from werkbank.core.deps import DbDep, SettingsDep, require_roles
 from werkbank.core.models import Job, JobStatus
 from werkbank.core.roles import Role
 from werkbank.core.sessions import CurrentUser, now_utc
+from werkbank.core.xlsx import download, table
 from werkbank.modules.monitoring.netbird import views
 from werkbank.modules.monitoring.netbird.collector import NETBIRD_JOB
 from werkbank.modules.monitoring.netbird.models import NbChange
@@ -268,30 +266,24 @@ def get_peer(user: ReaderUser, db: DbDep, peer_id: str) -> dict[str, Any]:
     return data
 
 
-@router.get("/peers.csv")
+@router.get("/peers.xlsx")
 def export_peers(request: Request, user: ReaderUser, db: DbDep) -> Response:
-    """CSV der Peers, nur für System-Admins (personenbezogen), im Audit."""
+    """Excel-Datei der Peers, nur für System-Admins (personenbezogen), im Audit."""
     _admin(user)
     data = views.peers(db, now_utc())
-    buffer = io.StringIO()
-    writer = csv.writer(buffer, delimiter=";")
-    writer.writerow(
+    rows: list[list[Any]] = [
         ["Name", "Person", "Status", "NetBird-IP", "System", "Version", "Zuletzt gesehen"]
-    )
+    ]
     for row in data["rows"]:
-        seen = row["last_seen"].strftime("%d.%m.%Y %H:%M") if row["last_seen"] else ""
-        writer.writerow(
+        rows.append(
             [
-                safe_cell(str(value))
-                for value in (
-                    row["name"],
-                    row["person"],
-                    row["status_label"],
-                    row["ip"],
-                    row["os"],
-                    row["version"],
-                    seen,
-                )
+                row["name"],
+                row["person"],
+                row["status_label"],
+                row["ip"],
+                row["os"],
+                row["version"],
+                row["last_seen"],
             ]
         )
     write_audit(
@@ -305,14 +297,7 @@ def export_peers(request: Request, user: ReaderUser, db: DbDep) -> Response:
         details={"zeilen": len(data["rows"])},
     )
     db.commit()
-    return Response(
-        content="﻿" + buffer.getvalue(),
-        media_type="text/csv; charset=utf-8",
-        headers={
-            "Content-Disposition": 'attachment; filename="netbird-peers.csv"',
-            "Cache-Control": "no-store",
-        },
-    )
+    return download([table("Peers", rows)], "netbird-peers.xlsx")
 
 
 class RefreshOut(BaseModel):

@@ -50,7 +50,7 @@ def test_default_rules_cover_login_export_and_api() -> None:
     rules = {rule.name: rule for rule in default_rules(Settings())}
     assert rules["anmeldung"].matches("/auth/login")
     assert rules["anmeldung"].matches("/auth/callback")
-    assert rules["export"].matches("/api/audit/export.csv")
+    assert rules["export"].matches("/api/audit/export.xlsx")
     assert rules["api"].matches("/api/audit")
     assert not any(rule.matches("/assets/app.js") for rule in rules.values())
 

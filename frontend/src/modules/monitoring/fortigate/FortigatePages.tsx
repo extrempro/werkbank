@@ -28,8 +28,8 @@ import {
   fetchFgObjects,
   fetchFgOverview,
   fetchFgPolicies,
-  objectsCsvUrl,
-  policiesCsvUrl,
+  objectsExportUrl,
+  policiesExportUrl,
   refreshFortigate,
   type FgKind,
   type FgObject,
@@ -495,10 +495,10 @@ export function FortigatePoliciesPage({ roles }: { roles: readonly string[] }) {
           <>
             <a
               className="button button-secondary"
-              href={policiesCsvUrl({ ...filter, device: shownDevice })}
+              href={policiesExportUrl({ ...filter, device: shownDevice })}
               download
             >
-              CSV exportieren
+              Excel-Export
             </a>
             {roles.includes(FG_EDITOR) && overview.data?.configured && <RefreshButton />}
           </>
@@ -1072,10 +1072,10 @@ export function FortigateObjectsPage() {
             </Link>
             <a
               className="button button-secondary"
-              href={objectsCsvUrl(kind, q, device, sync)}
+              href={objectsExportUrl(kind, q, device, sync)}
               download
             >
-              CSV exportieren
+              Excel-Export
             </a>
           </>
         }
