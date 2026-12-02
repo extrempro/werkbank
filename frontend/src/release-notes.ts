@@ -24,6 +24,20 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.203.0",
+    date: "2026-12-01",
+    summary: "Bild und Profil jetzt bei allen Personen.",
+    sections: [
+      {
+        area: "Überall",
+        entries: [
+          "Vor jedem Personennamen steht jetzt ihr Bild oder ihre Initialen, auch in der Doku, im IT-Bestand, im IT-Budget, bei Rückmeldungen und in den Verläufen.",
+          "Ein Klick auf den Namen öffnet ihr Profil. Bei älteren Einträgen, die nur den Namen kennen, stehen nur die Initialen.",
+        ],
+      },
+    ],
+  },
+  {
     version: "0.202.0",
     date: "2026-12-01",
     summary: "Tickets: Anhänge an Antworten und Notizen.",
