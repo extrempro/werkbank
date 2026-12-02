@@ -624,7 +624,7 @@ test("IT-Tools: QR-Code, Bild-Konverter und Zertifikate", async ({ page }) => {
   await expectNoA11yViolations(page);
   // PDF in beide Richtungen: Bild und PDF zu einer PDF, eine PDF-Seite als PNG
   await page
-    .getByLabel("Bilder oder PDFs auswählen oder hierher ziehen")
+    .getByLabel("Bilder oder PDFs", { exact: true })
     .setInputFiles([
       "tests/fixtures/drei-seiten.pdf",
       "tests/fixtures/logo.png",

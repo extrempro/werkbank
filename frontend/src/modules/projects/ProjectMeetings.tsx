@@ -1,4 +1,5 @@
-import { useEffect, useId, useState, type ChangeEvent, type FormEvent } from "react";
+import { useEffect, useId, useState, type FormEvent } from "react";
+import { FileDrop } from "../../components/FileDrop";
 import { ConfirmButton } from "../../components/ConfirmDialog";
 import { errorText } from "../../api";
 import { fileSize } from "../budget/api";
@@ -145,16 +146,10 @@ interface FilesProps {
 }
 
 function Files({ projectId, meeting, canEdit, onChanged }: FilesProps) {
-  const id = useId();
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<Message>(null);
 
-  const onPick = (event: ChangeEvent<HTMLInputElement>) => {
-    const file = event.target.files?.[0];
-    event.target.value = "";
-    if (!file) {
-      return;
-    }
+  const onPick = (file: File) => {
     if (file.size > FILE_MAX_MB * 1024 * 1024) {
       setMessage({ kind: "alert", text: `Die Datei ist größer als ${FILE_MAX_MB} MB.` });
       return;
@@ -226,16 +221,12 @@ function Files({ projectId, meeting, canEdit, onChanged }: FilesProps) {
         </ul>
       )}
       {canEdit && meeting.files.length < FILES_MAX && (
-        <div className="settings-form">
-          <label htmlFor={`${id}-datei`}>PDF anhängen (bis {FILE_MAX_MB} MB)</label>
-          <input
-            id={`${id}-datei`}
-            type="file"
-            accept="application/pdf,.pdf"
-            disabled={busy}
-            onChange={onPick}
-          />
-        </div>
+        <FileDrop
+          label={`PDF anhängen (bis ${FILE_MAX_MB} MB)`}
+          accept="application/pdf,.pdf"
+          disabled={busy}
+          onFile={onPick}
+        />
       )}
       <Feedback message={message} onClose={() => setMessage(null)} />
     </div>

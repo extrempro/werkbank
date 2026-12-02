@@ -1,4 +1,5 @@
 import { FixedChoice } from "../../components/ListChoice";
+import { FileDrop } from "../../components/FileDrop";
 import { useEffect, useState } from "react";
 import { useToolParams } from "../params";
 import { CopyButton, ErrorBox } from "../ui";
@@ -76,22 +77,14 @@ export default function HashTool() {
       />
       {fileMode ? (
         <div className="tool-field">
-          <label>
-            Datei
-            <input
-              type="file"
-              onChange={(event) => {
-                const next = event.target.files?.[0];
-                setPicked(next ? { file: next, number: (picked?.number ?? 0) + 1 } : null);
-              }}
-            />
-          </label>
-          {picked && (
-            <p className="small">
-              {picked.file.name} · {picked.file.size.toLocaleString("de-DE")} Bytes. Die Datei wird
-              nur im Browser gelesen.
-            </p>
-          )}
+          <FileDrop
+            label="Datei"
+            hint="Die Datei wird nur im Browser gelesen."
+            file={picked ? picked.file : null}
+            detail={picked ? `${picked.file.size.toLocaleString("de-DE")} Bytes` : undefined}
+            onFile={(next) => setPicked({ file: next, number: (picked?.number ?? 0) + 1 })}
+            onClear={() => setPicked(null)}
+          />
         </div>
       ) : (
         <label>

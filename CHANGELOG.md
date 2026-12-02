@@ -4,6 +4,12 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.198.0] – 2026-12-01
+
+### Geändert
+
+- Datei wählen überall gleich: Budget-Import, Rechnungsbeleg, Grundriss, Anhänge im Jour Fixe, Bildschirmfoto in der Rückmeldung, Bilder im Branding und die IT-Tools (Hash, E-Mail-Header, Zertifikate, QR-Logo, Bild-Konverter) nutzen die Fläche zum Hineinziehen oder Auswählen (`FileDrop`, jetzt auch für mehrere Dateien und mit Fehler an der Fläche).
+
 ## [0.197.0] – 2026-12-01
 
 ### Hinzugefügt

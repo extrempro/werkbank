@@ -34,4 +34,16 @@ describe("FileDrop", () => {
     fireEvent.click(screen.getByRole("button", { name: "liste.xlsx entfernen" }));
     expect(onClear).toHaveBeenCalled();
   });
+
+  it("nimmt mehrere Dateien an und zeigt Fehler an der Fläche", () => {
+    const onFiles = vi.fn();
+    render(
+      <FileDrop label="Zertifikate" multiple error="Diese Datei ist zu groß." onFiles={onFiles} />,
+    );
+    const files = [new File(["a"], "a.pem"), new File(["b"], "b.pem")];
+    fireEvent.change(screen.getByLabelText("Zertifikate"), { target: { files } });
+    expect(onFiles).toHaveBeenCalledWith(files);
+    expect(screen.getByRole("button", { name: "Dateien auswählen" })).toBeTruthy();
+    expect(screen.getByRole("alert").textContent).toBe("Diese Datei ist zu groß.");
+  });
 });

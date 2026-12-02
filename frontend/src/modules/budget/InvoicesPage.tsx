@@ -10,6 +10,7 @@ import {
 } from "react";
 import { errorText } from "../../api";
 import { BULK_TYPE_LIMIT, BulkSummary, SelectionBar, useSelection } from "../../components/Bulk";
+import { FileDrop } from "../../components/FileDrop";
 import { ConfirmButton, useConfirm } from "../../components/ConfirmDialog";
 import { FilterBar } from "../../components/FilterBar";
 import {
@@ -803,19 +804,11 @@ function InvoiceDetail({
             )}
           </p>
         ) : mayChange ? (
-          <label className="button button-secondary budget-upload">
-            Beleg hochladen
-            <input
-              type="file"
-              accept="application/pdf,.pdf"
-              className="visually-hidden"
-              aria-label={`Beleg zu Rechnung ${entry.number} hochladen (PDF)`}
-              onChange={(event) => {
-                onUpload(event.target.files?.[0]);
-                event.target.value = "";
-              }}
-            />
-          </label>
+          <FileDrop
+            label={`Beleg zu Rechnung ${entry.number} (PDF, bis ${DOCUMENT_MAX_MB} MB)`}
+            accept="application/pdf,.pdf"
+            onFile={onUpload}
+          />
         ) : (
           <p className="small budget-muted">kein Beleg</p>
         )}

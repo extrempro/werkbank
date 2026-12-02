@@ -1,4 +1,5 @@
 import { useMemo, useState, type DragEvent } from "react";
+import { FileDrop } from "../../components/FileDrop";
 import { Link } from "../../components/Link";
 import { TOOLS_PATH } from "../../navigation";
 import { findTool } from "../index";
@@ -118,17 +119,11 @@ export default function MailHeaderTool() {
                 onChange={(event) => setRaw(event.target.value)}
               />
             </label>
-            <label>
-              Oder eine Datei öffnen (.eml, .msg)
-              <input
-                type="file"
-                accept=".eml,.msg,.txt,message/rfc822,application/vnd.ms-outlook"
-                onChange={(event) => {
-                  void openFile(event.target.files?.[0]);
-                  event.target.value = "";
-                }}
-              />
-            </label>
+            <FileDrop
+              label="Oder eine Datei öffnen (.eml, .msg)"
+              accept=".eml,.msg,.txt,message/rfc822,application/vnd.ms-outlook"
+              onFile={(picked) => void openFile(picked)}
+            />
           </>
         )}
         <p className="small">

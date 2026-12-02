@@ -1,5 +1,6 @@
 import { FixedChoice } from "../../components/ListChoice";
-import { useCallback, useEffect, useRef, useState, type DragEvent } from "react";
+import { FileDrop } from "../../components/FileDrop";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { downloadBlob } from "../download";
 import { clampInt, useToolParams } from "../params";
 import { ErrorBox, ToolSection } from "../ui";
@@ -148,7 +149,6 @@ export default function ImageConvertTool() {
   const [combined, setCombined] = useState<Combined | null>(null);
   const [encoders, setEncoders] = useState<Set<OutputFormat> | null>(null);
   const [busy, setBusy] = useState(false);
-  const [dragging, setDragging] = useState(false);
   const itemsRef = useRef(items);
   useEffect(() => {
     itemsRef.current = items;
@@ -259,12 +259,6 @@ export default function ImageConvertTool() {
     window.addEventListener("paste", onPaste);
     return () => window.removeEventListener("paste", onPaste);
   }, [addFiles]);
-
-  const onDrop = (event: DragEvent) => {
-    event.preventDefault();
-    setDragging(false);
-    void addFiles([...event.dataTransfer.files]);
-  };
 
   /** Gewählte Seiten einer PDF oder null, wenn die Angabe nicht passt. */
   const pagesFor = (item: Item): number[] | null =>
@@ -447,30 +441,13 @@ export default function ImageConvertTool() {
 
   return (
     <div className="tool-body settings-form">
-      <label
-        className={dragging ? "tool-drop tool-drop-active" : "tool-drop"}
-        onDragOver={(event) => {
-          event.preventDefault();
-          setDragging(true);
-        }}
-        onDragLeave={() => setDragging(false)}
-        onDrop={onDrop}
-      >
-        Bilder oder PDFs auswählen oder hierher ziehen
-        <input
-          type="file"
-          multiple
-          accept="image/*,.svg,.ico,.heic,.heif,.avif,application/pdf,.pdf"
-          onChange={(event) => {
-            void addFiles([...(event.target.files ?? [])]);
-            event.target.value = "";
-          }}
-        />
-      </label>
-      <p className="small">
-        PNG, JPEG, WebP, GIF, BMP, SVG, ICO, AVIF und PDF, mehrere Dateien auf einmal. Ein
-        Screenshot lässt sich mit Strg+V einfügen.
-      </p>
+      <FileDrop
+        label="Bilder oder PDFs"
+        hint="PNG, JPEG, WebP, GIF, BMP, SVG, ICO, AVIF und PDF, mehrere Dateien auf einmal. Ein Screenshot lässt sich mit Strg+V einfügen."
+        accept="image/*,.svg,.ico,.heic,.heif,.avif,application/pdf,.pdf"
+        multiple
+        onFiles={(picked) => void addFiles(picked)}
+      />
 
       <ToolSection title="Zielformat">
         <div className="chips" role="group" aria-label="Zielformat">

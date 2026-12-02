@@ -1915,7 +1915,7 @@ describe("Belege", () => {
     });
     render(<InvoicesPage roles={["Budget.Editor"]} />);
     fireEvent.click(await screen.findByRole("button", { name: "RE-1" }));
-    const input = screen.getByLabelText("Beleg zu Rechnung RE-1 hochladen (PDF)");
+    const input = screen.getByLabelText("Beleg zu Rechnung RE-1 (PDF, bis 15 MB)");
     const big = new File(["x"], "gross.pdf", { type: "application/pdf" });
     Object.defineProperty(big, "size", { value: 16 * 1024 * 1024 });
     fireEvent.change(input, { target: { files: [big] } });

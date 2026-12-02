@@ -20,6 +20,7 @@ import {
 } from "../feedback";
 import { navigate } from "../router";
 import { ChoiceCards, Field } from "./Field";
+import { FileDrop } from "./FileDrop";
 import { Icon } from "./Icon";
 import { useModal } from "./nav/useModal";
 
@@ -48,7 +49,6 @@ export function FeedbackDialog({
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [sent, setSent] = useState<Feedback | null>(null);
-  const file = useRef<HTMLInputElement>(null);
   const tech = technicalInfo();
 
   const close = () => {
@@ -210,9 +210,9 @@ export function FeedbackDialog({
                 </Field>
                 {kind === "fehler" && (
                   <div className="feedback-shot">
-                    <span className="field-label">Bildschirmfoto (freiwillig)</span>
                     {shot ? (
                       <div className="feedback-shot-preview">
+                        <span className="field-label">Bildschirmfoto (freiwillig)</span>
                         <img
                           src={`data:image/jpeg;base64,${shot}`}
                           alt="Vorschau des Bildschirmfotos"
@@ -228,8 +228,15 @@ export function FeedbackDialog({
                       </div>
                     ) : (
                       <>
-                        <div className="project-actions">
-                          {canCaptureScreen() && (
+                        <FileDrop
+                          label="Bildschirmfoto (freiwillig)"
+                          hint="Bild als PNG, JPEG oder WebP; oder mit Strg + V einfügen. Du siehst es vor dem Senden."
+                          accept="image/png,image/jpeg,image/webp"
+                          error={shotProblem}
+                          onFile={(picked) => takeImage(imageFileToJpeg(picked))}
+                        />
+                        {canCaptureScreen() && (
+                          <div className="project-actions">
                             <button
                               type="button"
                               className="button button-secondary"
@@ -237,35 +244,11 @@ export function FeedbackDialog({
                             >
                               <Icon name="kamera" /> Bildschirm aufnehmen
                             </button>
-                          )}
-                          <button
-                            type="button"
-                            className="button button-secondary"
-                            onClick={() => file.current?.click()}
-                          >
-                            <Icon name="bild" /> Bild auswählen
-                          </button>
-                          <input
-                            ref={file}
-                            type="file"
-                            accept="image/png,image/jpeg,image/webp"
-                            hidden
-                            aria-label="Bild auswählen"
-                            onChange={(event) => {
-                              const picked = event.target.files?.[0];
-                              event.target.value = "";
-                              if (picked) {
-                                takeImage(imageFileToJpeg(picked));
-                              }
-                            }}
-                          />
-                        </div>
-                        <span className="small">
-                          Oder mit Strg + V einfügen. Du siehst es vor dem Senden.
-                        </span>
+                          </div>
+                        )}
                       </>
                     )}
-                    {shotProblem && (
+                    {shot && shotProblem && (
                       <p role="alert" className="field-error">
                         {shotProblem}
                       </p>

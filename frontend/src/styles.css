@@ -5649,17 +5649,6 @@ td > .budget-row-actions {
   white-space: normal;
 }
 
-.budget-upload {
-  display: inline-flex;
-  align-items: center;
-  cursor: pointer;
-}
-
-.budget-upload:focus-within {
-  outline: 2px solid var(--farbe-primaer);
-  outline-offset: 2px;
-}
-
 .snapshot-error {
   display: block;
   max-width: 60ch;
@@ -11228,10 +11217,6 @@ td > .budget-row-actions {
 .budget-form .tool-row > label {
   flex: 1 1 200px;
   min-width: 0;
-}
-
-.budget-pane .budget-upload {
-  align-self: flex-start;
 }
 
 .form-field {
