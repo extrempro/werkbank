@@ -24,6 +24,22 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.208.0",
+    date: "2026-12-01",
+    summary:
+      "Änderungen und Neuerungen: mehrere auf einmal bearbeiten, sortieren und als Excel exportieren.",
+    sections: [
+      {
+        area: "Microsoft 365",
+        entries: [
+          "Änderungen bewertest du jetzt über die Leiste unter der Liste. Vorher zeigt ein Fenster, was passiert; Änderungen mit Kritikalität „hoch“ ohne Kommentar werden übersprungen.",
+          "Die Liste der Änderungen lässt sich sortieren, ohne Gruppen anzeigen und als Excel herunterladen.",
+          "In den Neuerungen schließt du mehrere Einträge auf einmal ab, öffnest sie wieder oder setzt ihre Kategorie. Auch hier gibt es Sortieren und Excel-Export.",
+        ],
+      },
+    ],
+  },
+  {
     version: "0.207.0",
     date: "2026-12-01",
     summary: "IT-Budget: Verträge und Partner sortieren, gruppieren und durchsuchen.",

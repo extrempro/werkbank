@@ -4,6 +4,13 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.208.0] – 2026-12-01
+
+### Hinzugefügt
+
+- M365-Änderungen: Auswahl mit „Angezeigte wählen“ und „Alle N Treffer wählen“, Bewerten über die gemeinsame Aktionsleiste mit Vorschau des Servers (`POST /api/m365-config/changes/bulk/preview` und `…/apply`, ab 500 im Hintergrund), „Excel-Export“ (`POST /changes/export`), Sortieren (`sort`) und „nicht gruppieren“; die Liste nennt die Trefferzahl.
+- Neuerungen (Evergreen): mehrere Einträge abschließen, wieder öffnen oder ihre Kategorie setzen (`POST /api/evergreen/entries/bulk/…`), „Excel-Export“ (`POST /entries/export`), Sortieren und „nicht gruppieren“.
+
 ## [0.207.0] – 2026-12-01
 
 ### Hinzugefügt
