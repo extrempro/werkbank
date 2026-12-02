@@ -24,6 +24,21 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.191.0",
+    date: "2026-12-01",
+    summary: "Hardware: mehrere Geräte auf einmal bearbeiten, ausmustern und exportieren.",
+    sections: [
+      {
+        area: "IT-Bestand",
+        entries: [
+          "In der Liste „Hardware“ hakst du mehrere Geräte an und setzt für alle denselben Raum, dieselbe Art, dasselbe Modell oder dasselbe Anschaffungsdatum.",
+          "Mehrere Geräte lassen sich zusammen ausmustern. Vorher siehst du, was nicht geht, zum Beispiel ein verliehenes Gerät; die übrigen werden trotzdem ausgemustert.",
+          "„Excel-Export“ über der Liste lädt alle Geräte, die zu Suche und Filter passen.",
+        ],
+      },
+    ],
+  },
+  {
     version: "0.190.0",
     date: "2026-12-01",
     summary: "Import: Lizenzwerte je Organisation einem Paket zuordnen.",
