@@ -24,6 +24,21 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.202.0",
+    date: "2026-12-01",
+    summary: "Tickets: Anhänge an Antworten und Notizen.",
+    sections: [
+      {
+        area: "Tickets",
+        entries: [
+          "An Antworten und interne Notizen hängst du jetzt Dateien: unter „Anhänge“ hineinziehen oder auswählen.",
+          "Eine Antwort schickt die Dateien als Anhang an die Empfänger mit.",
+          "Erlaubt sind dieselben Dateitypen und Größen wie beim Eingang des Bereichs.",
+        ],
+      },
+    ],
+  },
+  {
     version: "0.201.0",
     date: "2026-12-01",
     summary: "Snapshots: Stand eines Abrufs als Excel.",
