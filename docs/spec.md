@@ -309,7 +309,7 @@ Ab 0.151.0 (`modules/feedback`, Migration 0095). Knopf mit Daumen oben rechts in
 
 ### 6.8 Reports
 
-- Erzeugung als PDF und CSV im Worker.
+- Erzeugung als PDF und Excel im Worker.
 - Geplanter Versand per Mail mit Link, kein Anhang mit Inhalten. Abruf nach Anmeldung.
 - Vorlagen liefern die Module (Kapitel 8.7; für die M365-Konfiguration entfällt das, 7.7).
 
@@ -1107,7 +1107,7 @@ Evergreen:
 | IT-Budget › Partner | Budget.* (Ändern: Budget.Editor, Budget.Manager) | Vertragspartner und Rechnungssteller; anlegen, ändern, stilllegen; Detail je Firma mit Verträgen, Budgetposten und Rechnungen; zusammenlegen (Budget.Manager) |
 | IT-Budget › Konten | Budget.* (Ändern: Budget.Editor, Budget.Manager) | Liste der Konten; anlegen, ändern, stilllegen |
 | IT-Budget › Einstellungen | Budget.Manager | Beginn und Bezeichnung des Geschäftsjahrs, Kostenstelle; Liste der Tags anlegen, umbenennen, löschen |
-| M365 › Snapshots | Config.* | Abrufe mit Status; Vergleich zweier Abrufe (neu, geändert, entfernt mit Vorher/Nachher); Stand eines Abrufs als JSON und CSV nur für `Werkbank.Admin` (Server prüft, Spalte sonst ausgeblendet) |
+| M365 › Snapshots | Config.* | Abrufe mit Status; Vergleich zweier Abrufe (neu, geändert, entfernt mit Vorher/Nachher); Stand eines Abrufs als JSON und Excel (seit 0.201, vorher CSV) nur für `Werkbank.Admin` (Server prüft, Spalte sonst ausgeblendet) |
 | Microsoft 365 › Neuerungen › Nachrichtencenter | Evergreen.Reader, Evergreen.Editor | Liste nach Kategorien (8.3) mit Suche, Status (Offen, Neu, Mit Frist, Abgeschlossen), Kategorie und „Reine Info-Meldungen ausblenden“; Seite des Eintrags mit Pfad, Steckbrief, Kategorie, Rollout, Reitern Unsere Bewertung, Text von Microsoft, Notizen und Verlauf sowie Blättern in der Kategorie; Bearbeiter: Neuer Eintrag, Kategorie ändern, Bewertung speichern, Notiz anfügen, Abschließen, Wieder öffnen |
 | Reports | später | Berichtsvorlagen, Download, geplanter Versand. Noch nicht gebaut; ohne Eintrag in der Navigation |
 | Verwaltung (über das Kontomenü oben rechts, Seiten im Seitenmenü) | Admin (mit Step-up) | Seiten **Allgemein** (Branding mit Logo, Fußzeile und Datenschutz-Link für alle Mails, Aufbewahrung des Audit-Logs, Vorlauf für ablaufende Zertifikate und Secrets), **Rollen** (nach Rolle oder nach Person, jeweils mit den Rollen der letzten Anmeldung), **Mail & Teams** (SMTP-Server, Teams), **Verbindungen** (KI-Texte, NetBox, Abfragen ins Internet), **Datensicherung** (täglich zu einer Uhrzeit, Aufbewahrung als Anzahl, „Jetzt sichern“, Zustand von Schlüssel und Zielordner, vorhandene Sicherungen und letzte Läufe, Anleitung zum Einrichten und Zurückspielen) und **Audit-Log**. Später: Module, Kommentarregeln |
