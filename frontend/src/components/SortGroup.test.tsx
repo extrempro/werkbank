@@ -1,6 +1,7 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import { SortGroupFields, SortHeader, useSortGroup, type SortOption } from "./SortGroup";
+import { groupedBy, sortedBy } from "./SortGroup";
 
 const SORTS: readonly SortOption<"name" | "datum">[] = [
   { key: "name", label: "Name", up: "A–Z", down: "Z–A" },
@@ -75,5 +76,38 @@ describe("SortGroup", () => {
     render(<Demo />);
     expect(screen.getByRole("status")).toHaveTextContent("name-ab-keine");
     window.history.replaceState(null, "", "/?sortierung=kaputt");
+  });
+});
+
+describe("sortedBy und groupedBy", () => {
+  const rows = [
+    { id: 1, name: "b2", day: null as string | null },
+    { id: 2, name: "B10", day: "2026-01-02" },
+    { id: 3, name: "a", day: "2026-01-01" },
+  ];
+  const values = {
+    name: (row: (typeof rows)[0]) => row.name,
+    tag: (row: (typeof rows)[0]) => row.day,
+  };
+  const tie = (left: (typeof rows)[0], right: (typeof rows)[0]) => left.id - right.id;
+
+  it("sortiert natürlich und ohne Rücksicht auf Groß- und Kleinschreibung", () => {
+    expect(sortedBy(rows, { key: "name", up: true }, values, tie).map((row) => row.id)).toEqual([
+      3, 1, 2,
+    ]);
+  });
+
+  it("lässt leere Werte in beiden Richtungen am Ende", () => {
+    expect(sortedBy(rows, { key: "tag", up: false }, values, tie).map((row) => row.id)).toEqual([
+      2, 3, 1,
+    ]);
+  });
+
+  it("legt gleiche Gruppen zusammen, ohne Gruppe zuletzt", () => {
+    const groups = groupedBy(rows, (row) => (row.day ? row.day.slice(0, 4) : ""));
+    expect(groups.map((group) => [group.key, group.rows.length])).toEqual([
+      ["2026", 2],
+      ["", 1],
+    ]);
   });
 });

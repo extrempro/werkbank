@@ -3,6 +3,17 @@ import { LinkRow } from "../../../components/rowLink";
 import { errorText, formatDateTime } from "../../../api";
 import { Feedback, type FeedbackMessage } from "../../../components/Feedback";
 import { FilterBar } from "../../../components/FilterBar";
+import {
+  GroupHead,
+  groupedBy,
+  SortGroupFields,
+  SortHeader,
+  sortedBy,
+  useClosedGroups,
+  useSortGroup,
+  type GroupOption,
+  type SortOption,
+} from "../../../components/SortGroup";
 import { InfoTip } from "../../../components/InfoTip";
 import { Link } from "../../../components/Link";
 import { Segmented } from "../../../components/Field";
@@ -28,6 +39,7 @@ import {
   type NbOverview,
   type NbPeerDetail,
   type NbPeerFilter,
+  type NbPeerRow,
   type NbPeers,
   type NbStatus,
 } from "./api";
@@ -514,6 +526,24 @@ function initial(name: string): string {
   return new URLSearchParams(window.location.search).get(name) ?? "";
 }
 
+type PeerSort = "name" | "person" | "status" | "ip" | "system" | "zuletzt";
+type PeerGroup = "keine" | "status" | "system" | "person";
+
+const PEER_SORTS: SortOption<PeerSort>[] = [
+  { key: "name", label: "Name", up: "A bis Z", down: "Z bis A" },
+  { key: "person", label: "Person", up: "A bis Z", down: "Z bis A" },
+  { key: "status", label: "Status", up: "A bis Z", down: "Z bis A" },
+  { key: "ip", label: "NetBird-IP", up: "aufsteigend", down: "absteigend" },
+  { key: "system", label: "System", up: "A bis Z", down: "Z bis A" },
+  { key: "zuletzt", label: "Zuletzt gesehen", up: "längste Zeit zuerst", down: "jüngste zuerst" },
+];
+const PEER_GROUPS: GroupOption<PeerGroup>[] = [
+  { key: "keine", label: "nicht gruppieren" },
+  { key: "status", label: "nach Status" },
+  { key: "system", label: "nach Betriebssystem" },
+  { key: "person", label: "nach Person" },
+];
+
 export function NetbirdPeersPage() {
   const [search, setSearch] = useState(() => initial("q"));
   const [filter, setFilter] = useState<Omit<NbPeerFilter, "q">>(() => ({
@@ -538,7 +568,37 @@ export function NetbirdPeersPage() {
     setLimit(PAGE);
   };
   const moreActive = [filter.group, filter.os, filter.hinted ? "1" : ""].filter(Boolean).length;
-  const rows = data?.rows ?? [];
+  const sortGroup = useSortGroup<PeerSort, PeerGroup>({
+    storageKey: "werkbank-netbird-peers-ansicht",
+    sorts: PEER_SORTS,
+    groups: PEER_GROUPS,
+    sort: { key: "name", up: true },
+    group: "keine",
+  });
+  const groupsOpen = useClosedGroups(sortGroup.group);
+  const sorted = sortedBy(
+    data?.rows ?? [],
+    sortGroup.sort,
+    {
+      name: (row) => row.name,
+      person: (row) => row.person,
+      status: (row) => row.status_label,
+      ip: (row) => row.ip,
+      system: (row) => row.os,
+      zuletzt: (row) => (row.status === "verbunden" ? "9999" : row.last_seen),
+    },
+    (left, right) => left.id.localeCompare(right.id),
+  );
+  const peerGroupKey =
+    sortGroup.group === "keine"
+      ? null
+      : (row: NbPeerRow) =>
+          sortGroup.group === "status"
+            ? row.status_label
+            : sortGroup.group === "system"
+              ? row.os_family || "unbekannt"
+              : row.person || "ohne Person";
+  const rows = groupedBy(sorted, peerGroupKey).flatMap((bucket) => bucket.rows);
   const statuses = (["verbunden", "offline", "abgelaufen", "freigabe"] as NbStatus[]).filter(
     (key) => key !== "freigabe" || data?.approval_known,
   );
@@ -592,13 +652,15 @@ export function NetbirdPeersPage() {
         statusSelect
         moreActive={moreActive}
         onReset={
-          search || filter.state || moreActive
+          search || filter.state || moreActive || sortGroup.changed
             ? () => {
                 setSearch("");
                 change({ state: "", group: "", os: "", hinted: false });
+                sortGroup.reset();
               }
             : undefined
         }
+        extra={<SortGroupFields state={sortGroup} />}
         more={
           <>
             <label className="filter-field">
@@ -653,69 +715,105 @@ export function NetbirdPeersPage() {
         <div className="fg-list" ref={listRef}>
           {data && rows.length === 0 && <p className="empty">Kein Peer passt zur Auswahl.</p>}
           {rows.length > 0 && (
-            <div className="table-wrap card-wrap">
+            <div
+              className="table-wrap card-wrap table-sticky"
+              role="region"
+              aria-label="Liste der Peers"
+              tabIndex={0}
+            >
               <table className="table-cards fg-table" aria-label="Peers">
                 <thead>
                   <tr>
-                    <th scope="col">Name</th>
-                    <th scope="col">Person</th>
-                    <th scope="col">Status</th>
-                    <th scope="col">NetBird-IP</th>
-                    <th scope="col">System · Version</th>
+                    <SortHeader state={sortGroup} sortKey="name">
+                      Name
+                    </SortHeader>
+                    <SortHeader state={sortGroup} sortKey="person">
+                      Person
+                    </SortHeader>
+                    <SortHeader state={sortGroup} sortKey="status">
+                      Status
+                    </SortHeader>
+                    <SortHeader state={sortGroup} sortKey="ip">
+                      NetBird-IP
+                    </SortHeader>
+                    <SortHeader state={sortGroup} sortKey="system">
+                      System · Version
+                    </SortHeader>
                     <th scope="col">Hinweis</th>
                   </tr>
                 </thead>
-                <tbody>
-                  {rows.slice(0, limit).map((row) => {
-                    const isSelected = row.id === selected;
-                    return (
-                      <LinkRow key={row.id} onOpen={() => choose(row.id)} selected={isSelected}>
-                        <th scope="row">
-                          <button
-                            type="button"
-                            className="button-link fg-pick"
-                            aria-pressed={isSelected}
-                            onClick={() => choose(row.id)}
-                          >
-                            {row.name}
-                          </button>
-                          {row.router && <span className="fg-sub">Routing-Peer</span>}
-                        </th>
-                        <td data-label="Person">{row.person || "–"}</td>
-                        <td data-label="Status">
-                          <span className={STATUS_CLASS[row.status]}>{row.status_label}</span>
-                          <span className="fg-sub">
-                            {row.status === "verbunden"
-                              ? "jetzt"
-                              : row.last_seen
-                                ? `zuletzt ${formatDateTime(row.last_seen)}`
-                                : "nie gesehen"}
-                          </span>
-                        </td>
-                        <td data-label="NetBird-IP">{row.ip}</td>
-                        <td data-label="System · Version">
-                          {row.os || "–"}
-                          <span
-                            className={
-                              row.behind !== null && row.behind >= 2 ? "fg-sub nb-warn" : "fg-sub"
-                            }
-                          >
-                            {row.version || "–"}
-                          </span>
-                        </td>
-                        <td data-label="Hinweis">
-                          {row.hints.length === 0
-                            ? "–"
-                            : row.hints.map((hint) => (
-                                <span key={hint.key} className="fg-sub">
-                                  <LevelPill level={hint.level} /> {hint.title}
+                {groupedBy(rows.slice(0, limit), peerGroupKey).map((bucket) => {
+                  const open = groupsOpen.isOpen(bucket.key);
+                  return (
+                    <tbody key={bucket.key || "alle"}>
+                      {peerGroupKey && (
+                        <GroupHead
+                          colSpan={6}
+                          title={bucket.key}
+                          meta={`${bucket.rows.length} ${bucket.rows.length === 1 ? "Peer" : "Peers"}`}
+                          open={open}
+                          onToggle={() => groupsOpen.toggle(bucket.key)}
+                        />
+                      )}
+                      {open &&
+                        bucket.rows.map((row) => {
+                          const isSelected = row.id === selected;
+                          return (
+                            <LinkRow
+                              key={row.id}
+                              onOpen={() => choose(row.id)}
+                              selected={isSelected}
+                            >
+                              <th scope="row">
+                                <button
+                                  type="button"
+                                  className="button-link fg-pick"
+                                  aria-pressed={isSelected}
+                                  onClick={() => choose(row.id)}
+                                >
+                                  {row.name}
+                                </button>
+                                {row.router && <span className="fg-sub">Routing-Peer</span>}
+                              </th>
+                              <td data-label="Person">{row.person || "–"}</td>
+                              <td data-label="Status">
+                                <span className={STATUS_CLASS[row.status]}>{row.status_label}</span>
+                                <span className="fg-sub">
+                                  {row.status === "verbunden"
+                                    ? "jetzt"
+                                    : row.last_seen
+                                      ? `zuletzt ${formatDateTime(row.last_seen)}`
+                                      : "nie gesehen"}
                                 </span>
-                              ))}
-                        </td>
-                      </LinkRow>
-                    );
-                  })}
-                </tbody>
+                              </td>
+                              <td data-label="NetBird-IP">{row.ip}</td>
+                              <td data-label="System · Version">
+                                {row.os || "–"}
+                                <span
+                                  className={
+                                    row.behind !== null && row.behind >= 2
+                                      ? "fg-sub nb-warn"
+                                      : "fg-sub"
+                                  }
+                                >
+                                  {row.version || "–"}
+                                </span>
+                              </td>
+                              <td data-label="Hinweis">
+                                {row.hints.length === 0
+                                  ? "–"
+                                  : row.hints.map((hint) => (
+                                      <span key={hint.key} className="fg-sub">
+                                        <LevelPill level={hint.level} /> {hint.title}
+                                      </span>
+                                    ))}
+                              </td>
+                            </LinkRow>
+                          );
+                        })}
+                    </tbody>
+                  );
+                })}
               </table>
               {rows.length > limit && (
                 <p className="detail-body">
@@ -724,7 +822,7 @@ export function NetbirdPeersPage() {
                     className="button button-secondary"
                     onClick={() => setLimit(limit + PAGE)}
                   >
-                    Mehr anzeigen ({rows.length - limit} weitere)
+                    Weitere {Math.min(PAGE, rows.length - limit)} anzeigen
                   </button>
                 </p>
               )}

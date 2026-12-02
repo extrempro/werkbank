@@ -1339,3 +1339,7 @@ Ein Ordner `powershell/` kommt mit den Diensten, die PowerShell brauchen (Phase 
 | 12 | ASVS-Version | Entschieden: OWASP ASVS 5.0.0 |
 | 16 | Evergreen: BR-Vorlage | Hinfällig: Seit dem Umbau in 0.76 ist Evergreen nur noch für die IT, ohne Vorlage an Betriebsrat und Geschäftsführung |
 | 17 | Evergreen: Steckbrief automatisch | Entschieden: Phasen und Steckbrief per KI (eigener Schalter in der Verwaltung), Regeln als Ersatz. Seit 0.182 schlägt die KI auch Texte für die Bewertung vor; übernommen wird nur von Hand, die Mitbestimmung entscheidet immer ein Mensch (8.4). Freigabe des Anbieters für diesen Zweck klärt der Betreiber mit dem Datenschutz |
+
+### Listen im IT-Monitoring (seit 0.209)
+
+- Sortieren und Gruppieren in der Oberfläche (Listen kommen ganz vom Server; `sortedBy`, `groupedBy` in `components/SortGroup.tsx`): FortiGate-Befunde (Stufe, Befund, Gerät, Gegenstand, Seit; Gruppen Gerät, Befund, Stufe), unbenutzte FortiGate-Objekte (Name, Art, Wert, Geräte, Unbenutzt seit), NetBird-Peers (Name, Person, Status, IP, System, Zuletzt gesehen; Gruppen Status, Betriebssystem, Person), Zabbix-Hosts (Host, Standort, Gruppen, Zustand, Probleme; Gruppen Standort, erste Gruppe, Zustand). Angehefteter Kopf und Trefferzahl; NetBird-Änderungen mit angeheftetem Kopf und „N von M“. Policies und Objekte der FortiGate behalten ihre Reihenfolge (Reihenfolge der Policy bzw. Name), Verläufe (Änderungen) bleiben nach Zeit.
