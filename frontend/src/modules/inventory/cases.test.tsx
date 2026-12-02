@@ -4,7 +4,7 @@ import { NinjaSettings } from "../../pages/NinjaSettings";
 import { casePath, ninjaFactRows, parseCasePath, parseHardwarePath, type Case } from "./api";
 import { CasesPage } from "./CasesPage";
 
-vi.mock("../../router", () => ({ navigate: vi.fn() }));
+vi.mock("../../router", () => ({ navigate: vi.fn(), useSearchParam: () => "" }));
 
 afterEach(() => {
   cleanup();

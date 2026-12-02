@@ -1,6 +1,6 @@
 import { InventoryLicenseBlock } from "../licensing/InventoryLicenseBlock";
 import { PersonName } from "../../components/PersonName";
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { rowLink } from "../../components/rowLink";
 import {
   ErrorSummary,
@@ -14,7 +14,23 @@ import { DokuBacklinks } from "../doku/DokuBacklinks";
 import { fetchPositionTickets } from "../tickets/api";
 import { RelatedTickets } from "../tickets/RelatedTickets";
 import { errorText } from "../../api";
-import { ConfirmButton } from "../../components/ConfirmDialog";
+import { ConfirmButton, useConfirm } from "../../components/ConfirmDialog";
+import { SelectionBar, useBulkRun, useSelection } from "../../components/Bulk";
+import { ColumnResetButton, useColumnResize } from "../../components/ColumnResize";
+import { Feedback, type FeedbackMessage } from "../../components/Feedback";
+import { FilterBar } from "../../components/FilterBar";
+import {
+  GroupHead,
+  groupRuns,
+  listView,
+  SortGroupFields,
+  SortHeader,
+  useClosedGroups,
+  useSortGroup,
+  type GroupCount,
+  type GroupOption,
+  type SortOption,
+} from "../../components/SortGroup";
 import { InfoTip } from "../../components/InfoTip";
 import { Link } from "../../components/Link";
 import { INVENTORY_MASTER_PATH, INVENTORY_POSITIONS_PATH } from "../../navigation";
@@ -23,8 +39,12 @@ import { PersonPicker } from "./PersonPicker";
 import { LocationPanel, PlaceLine } from "./PlaceInfo";
 import { DeviceList, EventPanel } from "./parts";
 import {
+  applyPositionBulk,
   createPosition,
   deletePosition,
+  exportPositions,
+  previewPositionBulk,
+  type PositionBulk,
   fetchMasterData,
   fetchPosition,
   fetchPositions,
@@ -165,14 +185,70 @@ function PositionForm({
   );
 }
 
+type PositionSort =
+  | "stelle"
+  | "nummer"
+  | "person"
+  | "abteilung"
+  | "arbeitsplaetze"
+  | "hardware"
+  | "standorte"
+  | "angelegt";
+type PositionGroup = "keine" | "abteilung" | "besetzung" | "standorte";
+
+const POSITION_SORTS: SortOption<PositionSort>[] = [
+  { key: "stelle", label: "Stelle", up: "A bis Z", down: "Z bis A" },
+  { key: "nummer", label: "Nummer", up: "aufsteigend", down: "absteigend" },
+  { key: "person", label: "Besetzt durch", up: "A bis Z", down: "Z bis A" },
+  { key: "abteilung", label: "Abteilung", up: "A bis Z", down: "Z bis A" },
+  { key: "arbeitsplaetze", label: "Arbeitsplätze", up: "wenigste zuerst", down: "meiste zuerst" },
+  { key: "hardware", label: "Hardware", up: "wenigste zuerst", down: "meiste zuerst" },
+  { key: "standorte", label: "Standorte", up: "A bis Z", down: "Z bis A" },
+  { key: "angelegt", label: "Angelegt", up: "älteste zuerst", down: "neueste zuerst" },
+];
+const POSITION_GROUPS: GroupOption<PositionGroup>[] = [
+  { key: "keine", label: "nicht gruppieren" },
+  { key: "abteilung", label: "nach Abteilung" },
+  { key: "besetzung", label: "nach Besetzung" },
+  { key: "standorte", label: "nach Standorten" },
+];
+const POSITION_GROUP_OF: Record<
+  Exclude<PositionGroup, "keine">,
+  (row: PositionSummary) => string
+> = {
+  abteilung: (row) => row.department,
+  besetzung: (row) => (row.person ? "besetzt" : "unbesetzt"),
+  standorte: (row) => row.sites,
+};
+const POSITION_GROUP_EMPTY: Record<Exclude<PositionGroup, "keine">, string> = {
+  abteilung: "ohne Abteilung",
+  besetzung: "",
+  standorte: "ohne Standort",
+};
+
 const EMPTY_POSITION: PositionInput = { name: "", department_id: null, person: null, note: "" };
 
-/** IT-Bestand › Stellen: Liste mit Suche, neue Stelle. */
+/** IT-Bestand › Stellen: Liste mit Suche, Sortierung, Auswahl und Export, neue Stelle. */
 export function PositionsPage({ roles }: { roles: readonly string[] }) {
   const canEdit = roles.includes(INVENTORY_EDITOR_ROLE);
   const [departments, setDepartments] = useState<Department[] | null>(null);
   const [query, setQuery] = useState("");
   const [creating, setCreating] = useState(false);
+  const [round, setRound] = useState(0);
+  const [message, setMessage] = useState<FeedbackMessage | null>(null);
+  const [bulkOpen, setBulkOpen] = useState(false);
+  const [bulkDepartment, setBulkDepartment] = useState("");
+  const [ask, confirmDialog] = useConfirm();
+  const columnsRef = useRef<HTMLTableElement>(null);
+  const columns = useColumnResize(columnsRef, "bestand-stellen");
+  const sortGroup = useSortGroup<PositionSort, PositionGroup>({
+    storageKey: "werkbank-bestand-stellen-ansicht",
+    sorts: POSITION_SORTS,
+    groups: POSITION_GROUPS,
+    sort: { key: "stelle", up: true },
+    group: "keine",
+  });
+  const groupsOpen = useClosedGroups(sortGroup.group);
 
   useEffect(() => {
     let active = true;
@@ -188,15 +264,49 @@ export function PositionsPage({ roles }: { roles: readonly string[] }) {
   }, [canEdit]);
 
   const search = useDebounced(query);
-  const paged = usePagedList<PositionSummary, null>(
-    search,
-    0,
+  const view = listView(sortGroup);
+  const paged = usePagedList<PositionSummary, { ids: number[]; groups: GroupCount[] }>(
+    `${search}|${view.sort}|${view.group}`,
+    round,
     (offset, limit) =>
-      fetchPositions(search, offset, limit).then((result) => ({ ...result, extra: null })),
+      fetchPositions(search, offset, limit, view).then((result) => ({
+        items: result.items,
+        total: result.total,
+        extra: { ids: result.ids ?? [], groups: result.groups ?? [] },
+      })),
     "Die Stellen konnten nicht geladen werden.",
   );
   const list = paged.items;
   const listFailed = paged.error;
+  const shownIds = (list ?? []).map((entry) => entry.id);
+  const selection = useSelection(shownIds, paged.extra?.ids ?? shownIds);
+  const noun = (count: number) => (count === 1 ? "1 Stelle" : `${count} Stellen`);
+  const filterExport = { q: search, sort: view.sort, group: view.group };
+  const exportRows = (ids?: number[]) =>
+    exportPositions(ids ? { ...filterExport, ids } : filterExport).catch((problem: unknown) =>
+      setMessage({
+        kind: "alert",
+        text: errorText(problem, "Der Excel-Export ist fehlgeschlagen."),
+      }),
+    );
+  const bulk = useBulkRun<PositionBulk>({
+    preview: previewPositionBulk,
+    apply: applyPositionBulk,
+    noun,
+    ask,
+    onMessage: setMessage,
+    onDone: () => {
+      selection.clear();
+      setBulkOpen(false);
+      setRound((current) => current + 1);
+    },
+    onExport: (ids) => void exportRows(ids),
+    failText: "Die Stellen ließen sich nicht ändern.",
+  });
+  const groupKey = sortGroup.group === "keine" ? null : POSITION_GROUP_OF[sortGroup.group];
+  const counts = new Map((paged.extra?.groups ?? []).map((group) => [group.key, group.count]));
+  const runs = groupRuns(list ?? [], groupKey);
+  const columnCount = canEdit ? 7 : 6;
 
   return (
     <div className="page page-wide">
@@ -215,6 +325,8 @@ export function PositionsPage({ roles }: { roles: readonly string[] }) {
           </button>
         )}
       </header>
+      <Feedback message={message} onClose={() => setMessage(null)} />
+      {confirmDialog}
 
       {canEdit && creating && departments && (
         <section className="panel" aria-labelledby="stelle-neu">
@@ -238,18 +350,25 @@ export function PositionsPage({ roles }: { roles: readonly string[] }) {
         <div className="panel-head">
           <h2 id="stellen-liste">Alle Stellen</h2>
         </div>
+        <FilterBar
+          plain
+          search={{
+            label: "Stellen durchsuchen",
+            value: query,
+            placeholder: "Stelle, Person, Abteilung …",
+            onChange: setQuery,
+          }}
+          onReset={
+            query !== "" || sortGroup.changed
+              ? () => {
+                  setQuery("");
+                  sortGroup.reset();
+                }
+              : undefined
+          }
+          extra={<SortGroupFields state={sortGroup} />}
+        />
         <div className="detail-body settings-form">
-          <label>
-            Stellen durchsuchen
-            <input
-              type="search"
-              value={query}
-              maxLength={100}
-              autoComplete="off"
-              placeholder="Stelle, Person, Abteilung …"
-              onChange={(event) => setQuery(event.target.value)}
-            />
-          </label>
           {listFailed && (
             <p role="alert" className="hint-box hint-bad">
               {listFailed}
@@ -263,42 +382,135 @@ export function PositionsPage({ roles }: { roles: readonly string[] }) {
           )}
         </div>
         {list && list.length > 0 && (
-          <div className="table-wrap card-wrap">
-            <table className="table-cards">
-              <caption className="visually-hidden">Stellen im IT-Bestand</caption>
-              <thead>
-                <tr>
-                  <th scope="col">Stelle</th>
-                  <th scope="col">Besetzt durch</th>
-                  <th scope="col">Abteilung</th>
-                  <th scope="col">Arbeitsplätze</th>
-                  <th scope="col">Hardware</th>
-                  <th scope="col">Standorte</th>
-                </tr>
-              </thead>
-              <tbody>
-                {list.map((entry) => (
-                  <tr key={entry.id} {...rowLink({ href: positionPath(entry.id) })}>
-                    <th scope="row">
-                      <Link to={positionPath(entry.id)}>{entry.name}</Link>
-                      <span className="small mono tenant-part">{entry.number}</span>
-                    </th>
-                    <td data-label="Besetzt durch">
-                      {entry.person ? (
-                        <PersonName oid={entry.person.oid} name={entry.person.name} link={false} />
-                      ) : (
-                        <span className="pill pill-neutral">unbesetzt</span>
-                      )}
-                    </td>
-                    <td data-label="Abteilung">{entry.department || "–"}</td>
-                    <td data-label="Arbeitsplätze">{entry.workplaces}</td>
-                    <td data-label="Hardware">{entry.hardware}</td>
-                    <td data-label="Standorte">{entry.sites || "–"}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+          <div className="list-head">
+            <p className="small" role="status">
+              {list.length < paged.total ? `${list.length} von ${paged.total}` : paged.total}{" "}
+              {paged.total === 1 ? "Stelle" : "Stellen"}
+            </p>
+            <span className="list-head-actions">
+              {canEdit && (
+                <button
+                  type="button"
+                  className="button button-secondary"
+                  onClick={() => selection.toggleVisible(!selection.allVisible)}
+                >
+                  {selection.allVisible ? "Auswahl der angezeigten aufheben" : "Angezeigte wählen"}
+                </button>
+              )}
+              <button
+                type="button"
+                className="button button-secondary"
+                onClick={() => void exportRows()}
+              >
+                Excel-Export
+              </button>
+            </span>
           </div>
+        )}
+        {list && list.length > 0 && (
+          <>
+            <ColumnResetButton state={columns} />
+            <div
+              className="table-wrap card-wrap table-sticky"
+              role="region"
+              aria-label="Liste der Stellen"
+              tabIndex={0}
+            >
+              <table ref={columnsRef} className="table-cards">
+                <caption className="visually-hidden">Stellen im IT-Bestand</caption>
+                <thead>
+                  <tr>
+                    {canEdit && (
+                      <th scope="col" className="col-pick">
+                        <input
+                          type="checkbox"
+                          className="check"
+                          aria-label="Alle angezeigten Stellen auswählen"
+                          checked={selection.allVisible}
+                          onChange={(event) => selection.toggleVisible(event.target.checked)}
+                        />
+                      </th>
+                    )}
+                    <SortHeader state={sortGroup} sortKey="stelle">
+                      Stelle
+                    </SortHeader>
+                    <SortHeader state={sortGroup} sortKey="person">
+                      Besetzt durch
+                    </SortHeader>
+                    <SortHeader state={sortGroup} sortKey="abteilung">
+                      Abteilung
+                    </SortHeader>
+                    <SortHeader state={sortGroup} sortKey="arbeitsplaetze">
+                      Arbeitsplätze
+                    </SortHeader>
+                    <SortHeader state={sortGroup} sortKey="hardware">
+                      Hardware
+                    </SortHeader>
+                    <SortHeader state={sortGroup} sortKey="standorte">
+                      Standorte
+                    </SortHeader>
+                  </tr>
+                </thead>
+                {runs.map((run) => {
+                  const name =
+                    groupKey && sortGroup.group !== "keine"
+                      ? run.key || POSITION_GROUP_EMPTY[sortGroup.group]
+                      : "";
+                  const open = groupsOpen.isOpen(run.key);
+                  return (
+                    <tbody key={run.key || "ohne"}>
+                      {groupKey && (
+                        <GroupHead
+                          colSpan={columnCount}
+                          title={name}
+                          meta={noun(counts.get(run.key) ?? run.rows.length)}
+                          open={open}
+                          onToggle={() => groupsOpen.toggle(run.key)}
+                        />
+                      )}
+                      {open &&
+                        run.rows.map((entry) => (
+                          <tr key={entry.id} {...rowLink({ href: positionPath(entry.id) })}>
+                            {canEdit && (
+                              <td className="col-pick">
+                                <input
+                                  type="checkbox"
+                                  className="check"
+                                  aria-label={`${entry.name} auswählen`}
+                                  checked={selection.has(entry.id)}
+                                  onChange={(event) =>
+                                    selection.toggle(entry.id, event.target.checked)
+                                  }
+                                />
+                              </td>
+                            )}
+                            <th scope="row">
+                              <Link to={positionPath(entry.id)}>{entry.name}</Link>
+                              <span className="small mono tenant-part">{entry.number}</span>
+                            </th>
+                            <td data-label="Besetzt durch">
+                              {entry.person ? (
+                                <PersonName
+                                  oid={entry.person.oid}
+                                  name={entry.person.name}
+                                  link={false}
+                                />
+                              ) : (
+                                <span className="pill pill-neutral">unbesetzt</span>
+                              )}
+                            </td>
+                            <td data-label="Abteilung">{entry.department || "–"}</td>
+                            <td data-label="Arbeitsplätze">{entry.workplaces}</td>
+                            <td data-label="Hardware">{entry.hardware}</td>
+                            <td data-label="Standorte">{entry.sites || "–"}</td>
+                          </tr>
+                        ))}
+                    </tbody>
+                  );
+                })}
+              </table>
+            </div>
+          </>
         )}
         {list && (
           <MoreButton
@@ -307,6 +519,78 @@ export function PositionsPage({ roles }: { roles: readonly string[] }) {
             loading={paged.loadingMore}
             onMore={paged.more}
           />
+        )}
+        {canEdit && (
+          <SelectionBar selection={selection} total={paged.total} noun={["Stelle", "Stellen"]}>
+            <button
+              type="button"
+              className="button button-secondary"
+              aria-expanded={bulkOpen}
+              onClick={() => setBulkOpen((current) => !current)}
+            >
+              Bearbeiten
+            </button>
+            <button
+              type="button"
+              className="button button-secondary"
+              onClick={() => void exportRows(selection.ids)}
+            >
+              Auswahl exportieren
+            </button>
+            <button
+              type="button"
+              className="button button-secondary button-danger"
+              disabled={bulk.busy}
+              onClick={() =>
+                bulk.run(
+                  { ids: selection.ids, action: "loeschen" },
+                  {
+                    title: `${noun(selection.count)} löschen?`,
+                    action: "{n} löschen",
+                    verb: "gelöscht",
+                    danger: true,
+                  },
+                )
+              }
+            >
+              Löschen
+            </button>
+          </SelectionBar>
+        )}
+        {canEdit && bulkOpen && selection.count > 0 && (
+          <div className="actions bulk-edit" role="group" aria-label="Mehrere Stellen bearbeiten">
+            <label className="filter-field">
+              Neue Abteilung
+              <select
+                value={bulkDepartment}
+                onChange={(event) => setBulkDepartment(event.target.value)}
+              >
+                <option value="">keine Abteilung</option>
+                {(departments ?? []).map((entry) => (
+                  <option key={entry.id} value={String(entry.id)}>
+                    {entry.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <button
+              type="button"
+              className="button button-primary"
+              disabled={bulk.busy}
+              onClick={() =>
+                bulk.run(
+                  { ids: selection.ids, action: "setzen", value: bulkDepartment },
+                  {
+                    title: `${noun(selection.count)} ändern?`,
+                    action: "{n} ändern",
+                    verb: "geändert",
+                  },
+                )
+              }
+            >
+              Vorschau und bestätigen
+            </button>
+          </div>
         )}
       </section>
     </div>

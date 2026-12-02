@@ -34,6 +34,7 @@ from werkbank.modules.inventory.api import (
     _model_label,
     active_issue,
     add_event,
+    arranged_hardware,
     client_ip,
     filtered_hardware,
     holder_text,
@@ -92,6 +93,9 @@ class HardwareExportIn(BaseModel):
     state: HardwareState = "aktiv"
     q: str = Field(default="", max_length=100)
     kind: int | None = Field(default=None, ge=1, le=2_000_000_000)
+    # Reihenfolge wie in der Liste
+    sort: str = Field(default="", max_length=60, pattern=r"^([a-z_]+-(auf|ab))?$")
+    group: str = Field(default="", max_length=40, pattern=r"^[a-z_]*$")
 
 
 def _rows(db: Session, ids: list[int]) -> list[InventoryHardware]:
@@ -330,6 +334,7 @@ def export_hardware(body: HardwareExportIn, user: Reader, db: DbDep) -> Response
         summaries = [entry for entry in summaries if entry.id in wanted]
     else:
         summaries, _ = filtered_hardware(db, body.state, body.q, body.kind)
+    summaries, _groups = arranged_hardware(summaries, body.sort, body.group)
     rows = {
         row.id: row
         for row in db.scalars(

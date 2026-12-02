@@ -1,4 +1,6 @@
-import { deleteJson, getJson, postJson, putJson } from "../../api";
+import { deleteJson, downloadFile, getJson, postJson, putJson } from "../../api";
+import { addView, type GroupCount, type ListView } from "../../components/SortGroup";
+import type { ExportFilter } from "./api";
 import { INVENTORY_ISSUES_PATH, INVENTORY_RETURNS_PATH } from "../../navigation";
 
 const BASE = "/api/inventory";
@@ -151,6 +153,7 @@ export interface IssueList {
   preparing: number;
   ready: number;
   total: number;
+  groups?: GroupCount[];
 }
 
 export interface FreeDevice {
@@ -227,6 +230,7 @@ export interface ReturnList {
   returns: ReturnSummary[];
   open: number;
   total: number;
+  groups?: GroupCount[];
 }
 
 export interface ReturnItemInput {
@@ -237,7 +241,13 @@ export interface ReturnItemInput {
   wiped: boolean;
 }
 
-function listQuery(state: string, query: string, offset: number, limit: number): string {
+function listQuery(
+  state: string,
+  query: string,
+  offset: number,
+  limit: number,
+  view?: ListView,
+): string {
   const params = new URLSearchParams({
     state,
     offset: String(offset),
@@ -246,7 +256,7 @@ function listQuery(state: string, query: string, offset: number, limit: number):
   if (query.trim()) {
     params.set("q", query.trim());
   }
-  return params.toString();
+  return addView(params, view).toString();
 }
 
 // --- Pfade ---------------------------------------------------------------------------------
@@ -364,8 +374,13 @@ export function fetchIssues(
   query = "",
   offset = 0,
   limit = PAGE_SIZE,
+  view?: ListView,
 ): Promise<IssueList> {
-  return getJson(`${BASE}/issues?${listQuery(filter, query, offset, limit)}`);
+  return getJson(`${BASE}/issues?${listQuery(filter, query, offset, limit, view)}`);
+}
+
+export function exportIssues(filter: ExportFilter): Promise<void> {
+  return downloadFile(`${BASE}/issues/export`, filter, "ausgaben.xlsx");
 }
 
 export function fetchIssue(id: number): Promise<Issue> {
@@ -436,8 +451,13 @@ export function fetchReturns(
   query = "",
   offset = 0,
   limit = PAGE_SIZE,
+  view?: ListView,
 ): Promise<ReturnList> {
-  return getJson(`${BASE}/returns?${listQuery(filter, query, offset, limit)}`);
+  return getJson(`${BASE}/returns?${listQuery(filter, query, offset, limit, view)}`);
+}
+
+export function exportReturns(filter: ExportFilter): Promise<void> {
+  return downloadFile(`${BASE}/returns/export`, filter, "rueckgaben.xlsx");
 }
 
 export function fetchReturn(id: number): Promise<Return> {

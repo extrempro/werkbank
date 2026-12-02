@@ -161,6 +161,7 @@ def test_inventory_needs_its_roles(db: Session) -> None:
         "total": 0,
         "kinds": [],
         "ids": [],
+        "groups": [],
     }
     kinds = {kind["name"]: kind for kind in reader.get(f"{BASE}/master-data").json()["kinds"]}
     assert kinds["Notebook"]["has_storage"] is True

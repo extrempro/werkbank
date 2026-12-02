@@ -1,4 +1,7 @@
 import { useCallback, useMemo, useState, type ReactNode } from "react";
+import { errorText } from "../api";
+import type { ConfirmOptions } from "./ConfirmDialog";
+import type { FeedbackMessage } from "./Feedback";
 
 /* Mehrfachbearbeitung (design.md „Mehrfachbearbeitung und Export“): Auswahl per Kästchen,
    „alle N Treffer wählen“, Aktionsleiste und die Zusammenfassung für den Bestätigungsdialog.
@@ -188,4 +191,108 @@ export function BulkSummary({
       {rest > 0 && <p className="small">+ {rest} weitere</p>}
     </div>
   );
+}
+
+/** Ergebnis einer Mehrfachaktion vom Server. */
+export interface BulkDone {
+  affected: number;
+  unchanged: number;
+  skipped: number;
+  /** Läuft im Hintergrund (ab BULK_BACKGROUND_FROM); das Ergebnis meldet die Glocke */
+  queued?: boolean;
+}
+
+/**
+ * Ablauf einer Mehrfachaktion: Vorschau vom Server holen, Bestätigungsdialog mit
+ * Zusammenfassung zeigen (beim Löschen ab BULK_TYPE_LIMIT die Zahl eintippen), ausführen und
+ * die Rückmeldung geben. `ask` kommt aus `useConfirm`.
+ */
+export function useBulkRun<B extends { ids: number[] }>({
+  preview,
+  apply,
+  noun,
+  ask,
+  onMessage,
+  onDone,
+  onExport,
+  failText,
+}: {
+  preview: (body: B) => Promise<BulkPreview>;
+  apply: (body: B) => Promise<BulkDone>;
+  /** z. B. (3) → „3 Stellen“ */
+  noun: (count: number) => string;
+  ask: (options: ConfirmOptions, run: () => unknown) => void;
+  onMessage: (message: FeedbackMessage) => void;
+  /** Nach dem Ausführen (auch im Hintergrund): Auswahl aufheben, Liste neu laden */
+  onDone: (done: BulkDone) => void;
+  /** „Ganze Liste als Excel“ im Dialog */
+  onExport: (ids: number[]) => void;
+  failText: string;
+}) {
+  const [busy, setBusy] = useState(false);
+  const run = (
+    body: B,
+    {
+      title,
+      action,
+      verb,
+      danger = false,
+    }: {
+      title: string;
+      /** Knopf, „{n}“ wird durch die Zahl ersetzt, z. B. „{n} löschen“ */
+      action: string;
+      /** Rückmeldung danach, z. B. „gelöscht“ */
+      verb: string;
+      danger?: boolean;
+    },
+  ) => {
+    setBusy(true);
+    preview(body)
+      .then((result) => {
+        const many = danger && result.affected >= BULK_TYPE_LIMIT;
+        ask(
+          {
+            title,
+            action:
+              result.affected === 0 ? "Schließen" : action.replace("{n}", noun(result.affected)),
+            danger: danger && result.affected > 0,
+            typeToConfirm: many ? String(result.affected) : undefined,
+            text: (
+              <>
+                <BulkSummary preview={result} showChange={!danger} />
+                <p>
+                  <button type="button" className="button-link" onClick={() => onExport(body.ids)}>
+                    Ganze Liste als Excel
+                  </button>
+                </p>
+              </>
+            ),
+          },
+          () =>
+            result.affected === 0
+              ? undefined
+              : apply(body).then(
+                  (done) => {
+                    onDone(done);
+                    if (done.queued) {
+                      onMessage({ kind: "status", text: `${noun(done.affected)} ${BULK_QUEUED}` });
+                      return;
+                    }
+                    const skipped = done.skipped > 0 ? `, ${done.skipped} übersprungen` : "";
+                    onMessage({
+                      kind: "status",
+                      text: `${noun(done.affected)} ${verb}${skipped}.`,
+                    });
+                  },
+                  (problem: unknown) =>
+                    onMessage({ kind: "alert", text: errorText(problem, failText) }),
+                ),
+        );
+      })
+      .catch((problem: unknown) =>
+        onMessage({ kind: "alert", text: errorText(problem, "Die Vorschau ist fehlgeschlagen.") }),
+      )
+      .finally(() => setBusy(false));
+  };
+  return { busy, run };
 }

@@ -274,3 +274,60 @@ export function compareStable<T>(
 ): (left: T, right: T) => number {
   return (left, right) => (up ? compare(left, right) : -compare(left, right)) || tie(left, right);
 }
+
+/** Gruppe der ganzen Trefferliste, wie sie der Server zählt (leerer Schlüssel: „ohne …“). */
+export interface GroupCount {
+  key: string;
+  count: number;
+}
+
+/**
+ * Sortierung und Gruppe als Anfrage an den Server (`core/listing.py`); „keine“ gruppiert nicht.
+ * Die Vorgabe der Liste schickt die Oberfläche nicht mit (leer): der Server hat dieselbe.
+ */
+export interface ListView {
+  sort: string;
+  group: string;
+}
+
+export function listView<S extends string, G extends string>(state: SortGroup<S, G>): ListView {
+  return {
+    sort: state.changed ? sortText(state.sort) : "",
+    group: state.group === "keine" ? "" : state.group,
+  };
+}
+
+/** Hängt Sortierung und Gruppe an eine Abfrage an, wenn gesetzt. */
+export function addView(params: URLSearchParams, view?: ListView): URLSearchParams {
+  if (view?.sort) {
+    params.set("sort", view.sort);
+  }
+  if (view?.group) {
+    params.set("group", view.group);
+  }
+  return params;
+}
+
+/**
+ * Teilt eine schon nach Gruppen sortierte Liste in Abschnitte gleicher Gruppe. Für Listen, die
+ * der Server seitenweise und gruppiert liefert: die Gruppen hängen zusammen.
+ */
+export function groupRuns<T>(
+  rows: readonly T[],
+  keyOf: ((row: T) => string) | null,
+): { key: string; rows: T[] }[] {
+  if (!keyOf) {
+    return [{ key: "", rows: [...rows] }];
+  }
+  const result: { key: string; rows: T[] }[] = [];
+  for (const row of rows) {
+    const key = keyOf(row);
+    const last = result.at(-1);
+    if (last && last.key === key) {
+      last.rows.push(row);
+    } else {
+      result.push({ key, rows: [row] });
+    }
+  }
+  return result;
+}

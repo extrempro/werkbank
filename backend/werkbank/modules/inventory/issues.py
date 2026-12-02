@@ -19,6 +19,7 @@ import hashlib
 import html
 import logging
 import secrets
+from collections.abc import Callable
 from datetime import datetime, timedelta
 from email.message import EmailMessage
 from email.utils import formataddr
@@ -33,6 +34,7 @@ from werkbank.config import Settings
 from werkbank.core.app_settings import get_setting, set_setting
 from werkbank.core.audit import write_audit
 from werkbank.core.deps import DbDep, SettingsDep
+from werkbank.core.listing import GroupCount, GroupQuery, SortQuery, grouped, ordered
 from werkbank.core.mail import MailError, SmtpConfig, load_smtp_config, send_message
 from werkbank.core.mail_layout import add_html, footer_text, render_html
 from werkbank.core.mail_layout import paragraphs as paragraphs_html
@@ -336,6 +338,8 @@ class IssueListOut(BaseModel):
     preparing: int
     ready: int
     total: int
+    # Gruppen der ganzen Trefferliste mit Anzahl (nur beim Gruppieren)
+    groups: list[GroupCount] = []
 
 
 class FreeDeviceOut(BaseModel):
@@ -415,6 +419,50 @@ class ReturnListOut(BaseModel):
     returns: list[ReturnSummary]
     open: int
     total: int
+    groups: list[GroupCount] = []
+
+
+ISSUE_SORTS: dict[str, Callable[[IssueSummary], object]] = {
+    "nummer": lambda entry: entry.number,
+    "person": lambda entry: entry.person_name,
+    "stelle": lambda entry: entry.position,
+    "grund": lambda entry: entry.reason,
+    "status": lambda entry: entry.state,
+    "angelegt": lambda entry: entry.created_at,
+    "uebergeben": lambda entry: entry.handed_at,
+}
+ISSUE_GROUPS: dict[str, Callable[[IssueSummary], str]] = {
+    "status": lambda entry: entry.state,
+    "grund": lambda entry: entry.reason,
+}
+RETURN_SORTS: dict[str, Callable[[ReturnSummary], object]] = {
+    "nummer": lambda entry: entry.number,
+    "person": lambda entry: entry.person_name,
+    "grund": lambda entry: entry.reason,
+    "status": lambda entry: entry.state,
+    "angelegt": lambda entry: entry.created_at,
+    "abgeschlossen": lambda entry: entry.closed_at,
+}
+RETURN_GROUPS: dict[str, Callable[[ReturnSummary], str]] = {
+    "status": lambda entry: entry.state,
+    "grund": lambda entry: entry.reason,
+}
+
+
+def arranged_issues(
+    rows: list[IssueSummary], sort: str, group: str
+) -> tuple[list[IssueSummary], list[GroupCount]]:
+    """Sortiert (Vorgabe: neueste zuerst) und bei Gruppierung nach Gruppen zusammengelegt."""
+    rows = ordered(rows, sort, ISSUE_SORTS, "angelegt-ab", lambda entry: -entry.id)
+    return grouped(rows, group, ISSUE_GROUPS)
+
+
+def arranged_returns(
+    rows: list[ReturnSummary], sort: str, group: str
+) -> tuple[list[ReturnSummary], list[GroupCount]]:
+    """Sortiert (Vorgabe: neueste zuerst) und bei Gruppierung nach Gruppen zusammengelegt."""
+    rows = ordered(rows, sort, RETURN_SORTS, "angelegt-ab", lambda entry: -entry.id)
+    return grouped(rows, group, RETURN_GROUPS)
 
 
 # --- Stammdaten: Zubehör, Checklisten-Vorlagen, Nutzungsregeln -----------------------------------
@@ -811,17 +859,11 @@ def _decode_png(data: str) -> bytes:
 # --- Ausgabe: Endpunkte ---------------------------------------------------------------------
 
 
-@router.get("/issues")
-def list_issues(
-    user: Reader,
-    db: DbDep,
-    state: Annotated[
-        Literal["laufend", "vorbereitung", "bereit", "uebergeben", "abgebrochen", "alle"], Query()
-    ] = "laufend",
-    q: Annotated[str, Query(max_length=100)] = "",
-    offset: Annotated[int, Query(ge=0, le=100_000)] = 0,
-    limit: Annotated[int, Query(ge=1, le=PAGE_MAX)] = PAGE_SIZE,
-) -> IssueListOut:
+IssueState = Literal["laufend", "vorbereitung", "bereit", "uebergeben", "abgebrochen", "alle"]
+
+
+def filtered_issues(db: Session, state: str, q: str) -> list[IssueSummary]:
+    """Ausgaben nach Status und Suche (Nummer, Person, Geräte)."""
     query = select(InventoryIssue)
     if state == "laufend":
         query = query.where(InventoryIssue.state.in_(ACTIVE_STATES))
@@ -851,12 +893,7 @@ def list_issues(
                 InventoryIssue.id.in_(devices),
             )
         )
-    total = db.scalar(select(func.count()).select_from(query.subquery())) or 0
-    rows = db.scalars(
-        query.order_by(InventoryIssue.created_at.desc(), InventoryIssue.id.desc())
-        .offset(offset)
-        .limit(limit)
-    ).all()
+    rows = db.scalars(query).all()
     ids = [row.id for row in rows]
     items: dict[int, list[InventoryIssueItem]] = {}
     tasks: dict[int, list[InventoryIssueTask]] = {}
@@ -877,6 +914,26 @@ def list_issues(
             )
         ).all()
     }
+    return [
+        _issue_summary(
+            row, items.get(row.id, []), tasks.get(row.id, []), positions.get(row.position_id)
+        )
+        for row in rows
+    ]
+
+
+@router.get("/issues")
+def list_issues(
+    user: Reader,
+    db: DbDep,
+    state: Annotated[IssueState, Query()] = "laufend",
+    q: Annotated[str, Query(max_length=100)] = "",
+    offset: Annotated[int, Query(ge=0, le=100_000)] = 0,
+    limit: Annotated[int, Query(ge=1, le=PAGE_MAX)] = PAGE_SIZE,
+    sort: SortQuery = "",
+    group: GroupQuery = "",
+) -> IssueListOut:
+    summaries, groups = arranged_issues(filtered_issues(db, state, q), sort, group)
     counts = dict(
         db.execute(
             select(InventoryIssue.state, func.count())
@@ -885,15 +942,11 @@ def list_issues(
         ).all()
     )
     return IssueListOut(
-        issues=[
-            _issue_summary(
-                row, items.get(row.id, []), tasks.get(row.id, []), positions.get(row.position_id)
-            )
-            for row in rows
-        ],
+        issues=summaries[offset : offset + limit],
         preparing=counts.get(STATE_PREP, 0),
         ready=counts.get(STATE_READY, 0),
-        total=total,
+        total=len(summaries),
+        groups=groups,
     )
 
 
@@ -1606,15 +1659,11 @@ def ensure_exit_return(db: Session, oid: str, name: str) -> bool:
     return create_return(db, oid, name, REASON_EXIT, None) is not None
 
 
-@router.get("/returns")
-def list_returns(
-    user: Reader,
-    db: DbDep,
-    state: Annotated[Literal["offen", "abgeschlossen", "alle"], Query()] = "offen",
-    q: Annotated[str, Query(max_length=100)] = "",
-    offset: Annotated[int, Query(ge=0, le=100_000)] = 0,
-    limit: Annotated[int, Query(ge=1, le=PAGE_MAX)] = PAGE_SIZE,
-) -> ReturnListOut:
+ReturnState = Literal["offen", "abgeschlossen", "alle"]
+
+
+def filtered_returns(db: Session, state: str, q: str) -> list[ReturnSummary]:
+    """Rückgaben nach Status und Suche (Nummer, Person)."""
     query = select(InventoryReturn)
     if state != "alle":
         query = query.where(InventoryReturn.state == state)
@@ -1627,12 +1676,7 @@ def list_returns(
                 func.lower(InventoryReturn.person_name).like(pattern, escape="\\"),
             )
         )
-    total = db.scalar(select(func.count()).select_from(query.subquery())) or 0
-    rows = db.scalars(
-        query.order_by(InventoryReturn.created_at.desc(), InventoryReturn.id.desc())
-        .offset(offset)
-        .limit(limit)
-    ).all()
+    rows = db.scalars(query).all()
     items: dict[int, list[InventoryReturnItem]] = {}
     if rows:
         for item in db.scalars(
@@ -1641,15 +1685,31 @@ def list_returns(
             )
         ).all():
             items.setdefault(item.return_id, []).append(item)
+    return [_return_summary(row, items.get(row.id, [])) for row in rows]
+
+
+@router.get("/returns")
+def list_returns(
+    user: Reader,
+    db: DbDep,
+    state: Annotated[ReturnState, Query()] = "offen",
+    q: Annotated[str, Query(max_length=100)] = "",
+    offset: Annotated[int, Query(ge=0, le=100_000)] = 0,
+    limit: Annotated[int, Query(ge=1, le=PAGE_MAX)] = PAGE_SIZE,
+    sort: SortQuery = "",
+    group: GroupQuery = "",
+) -> ReturnListOut:
+    summaries, groups = arranged_returns(filtered_returns(db, state, q), sort, group)
     open_count = db.scalar(
         select(func.count())
         .select_from(InventoryReturn)
         .where(InventoryReturn.state == RETURN_OPEN)
     )
     return ReturnListOut(
-        returns=[_return_summary(row, items.get(row.id, [])) for row in rows],
+        returns=summaries[offset : offset + limit],
         open=open_count or 0,
-        total=total,
+        total=len(summaries),
+        groups=groups,
     )
 
 

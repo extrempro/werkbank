@@ -82,12 +82,13 @@ Ziel: Jeder Screen sieht gleich aufgebaut aus und wird gleich bedient. Maßstab 
 - Gruppen haben einen Kopf (`GroupHead`) über die ganze Breite: Name fett, dahinter Zahl und bei Beträgen die Summe, mindestens 44 px hoch; ein Klick klappt die Gruppe zu oder auf (`aria-expanded`). Eine neue Gruppierung klappt alles wieder auf.
 - Die Wahl steht in der Adresse (`?sortierung=<merkmal>-auf|ab&gruppe=<merkmal>`, teilbar) und wird je Person im Browser gemerkt (ohne Adresse gilt die gemerkte, sonst die Vorgabe). Sie ersetzt den Eintrag im Verlauf, damit „Zurück“ nicht durch jede Sortierung führt. „Filter aufheben“ stellt auch Sortierung und Gruppierung auf die Vorgabe zurück.
 - Umsetzung nur über `components/SortGroup.tsx` (`useSortGroup`, `SortGroupFields`, `SortHeader`, `GroupHead`, `useClosedGroups`, `compareStable`).
+- **Seitenweise Listen** (der Server liefert 50 Einträge und „Weitere N anzeigen“, z. B. IT-Bestand): Sortieren und Gruppieren macht der Server über die ganze Trefferliste (`core/listing.py`, Anfrage `sort=<merkmal>-auf|ab`, `group=<merkmal>`; leere Werte stehen immer am Ende). Er legt gleiche Gruppen zusammen und liefert die Zahl je Gruppe (`groups`), die Oberfläche teilt die geladenen Zeilen mit `groupRuns` und zeigt im Gruppenkopf die Zahl des Servers. Die Vorgabe der Liste schickt die Oberfläche nicht mit (`listView`); Server und Oberfläche haben dieselbe. Kartenlisten neben einer Ansicht (Ausgabe, Verleih, Rückgabe) bieten nur „Sortieren“; Trefferzahl und „Excel-Export“ stehen darüber (`ListCount`).
 
 ### Lange Listen
 
 - Tabellen, die länger als eine Bildschirmhöhe werden können, haben einen **angehefteten Kopf**: Die Spaltennamen bleiben beim Scrollen unter der Kopfzeile stehen, auf PC und Tablet. Es scrollt immer die Seite, die Tabelle hat keinen eigenen Scrollrahmen und keinen zweiten Scrollbalken. Am Handy, wo Zeilen als Karten erscheinen, gibt es keinen angehefteten Kopf. Umsetzung nur über die Klasse `table-sticky` am Rahmen (`table-wrap`); der Rahmen bekommt `role="region"` und einen Namen.
 - Über der Liste steht die Trefferzahl („N von M“), als `role="status"`.
-- Ab 200 Zeilen zeigt die Liste nicht alles auf einmal, sondern darunter „Weitere N anzeigen“.
+- Ab 200 Zeilen zeigt die Liste nicht alles auf einmal, sondern darunter „Weitere N anzeigen“. Seitenweise Listen des IT-Bestands laden je 50.
 - Lange Aufzählungen in einer Zelle (z. B. Adressen, Gruppen) zeigen die ersten drei Einträge und „+ N weitere“, Suchtreffer zuerst und hervorgehoben; die ganze Liste steht im Detail (ab zwölf Einträgen aufklappbar). Umsetzung über `NameList`.
 - Ist die Tabelle breit, öffnet das Detail als Blatt von rechts statt daneben (siehe oben).
 
@@ -127,7 +128,7 @@ Ziel: Jeder Screen sieht gleich aufgebaut aus und wird gleich bedient. Maßstab 
 - **Viele Einträge:** Ab 50 Einträgen beim Löschen tippt man die Zahl zur Bestätigung ein (`typeToConfirm`). Ab 500 läuft die Aktion im Hintergrund; die Glocke meldet das Ergebnis mit Liste der übersprungenen Einträge.
 - **Server:** prüft Rolle und jeden Eintrag; was nicht geht, wird übersprungen und genannt, statt alles abzubrechen. Je Vorgang ein Audit-Eintrag (nur Zahlen), im Verlauf jedes Eintrags die Änderung.
 - **Excel-Export:** „Excel-Export“ über der Liste lädt alle Treffer des Filters, „Auswahl exportieren“ die gewählten, jeweils mit den Spalten der Liste. Erzeugt wird die Datei auf dem Server (`core/xlsx.py`, Texte nie als Formel); jeder Export steht im Audit-Log. Leserechte genügen für den Export.
-- Bausteine: `components/Bulk.tsx` (`useSelection`, `SelectionBar`, `BulkSummary`, `BULK_TYPE_LIMIT`), `useConfirm` aus `components/ConfirmDialog.tsx` und `downloadFile` aus `api.ts`.
+- Bausteine: `components/Bulk.tsx` (`useSelection`, `SelectionBar`, `BulkSummary`, `BULK_TYPE_LIMIT`, `useBulkRun` für Vorschau, Dialog und Rückmeldung in einem), `useConfirm` aus `components/ConfirmDialog.tsx` und `downloadFile` aus `api.ts`.
 
 ## 3. Buttons und Aktionen
 

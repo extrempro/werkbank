@@ -1,5 +1,6 @@
 """API des Bereichs IT-Bestand: Hardware, Inventurnummer, Ausmustern und Stammdaten."""
 
+from collections.abc import Callable
 from datetime import date, datetime, timedelta
 from typing import Annotated, Literal
 
@@ -10,6 +11,7 @@ from sqlalchemy.orm import Session
 
 from werkbank.core.audit import write_audit
 from werkbank.core.deps import DbDep, require_roles
+from werkbank.core.listing import GroupCount, GroupQuery, SortQuery, grouped, ordered
 from werkbank.core.models import User
 from werkbank.core.roles import Role
 from werkbank.core.sessions import CurrentUser, now_utc
@@ -273,6 +275,7 @@ class HardwareSummary(BaseModel):
     place: str | None
     # Stelle oder Arbeitsplatz als Text, z. B. „ST-004 Sachbearbeitung“
     holder: str | None
+    created_at: datetime | None = None
 
 
 class RetireOut(BaseModel):
@@ -370,7 +373,6 @@ class HardwareOut(HardwareSummary):
     maker_id: int | None
     note: str
     has_storage: bool
-    created_at: datetime
     retire: RetireOut | None
     events: list[EventOut]
 
@@ -552,6 +554,7 @@ def _summary(
         status=row.status,
         place=(places or {}).get(row.room_id) if row.room_id else None,
         holder=holder_text(row, known),
+        created_at=row.created_at,
     )
 
 
@@ -678,7 +681,6 @@ def hardware_out(db: Session, row: InventoryHardware) -> HardwareOut:
         maker_id=model.maker_id if model else None,
         note=row.note,
         has_storage=bool(kind and kind.has_storage),
-        created_at=row.created_at,
         retire=retire,
         events=[
             EventOut(
@@ -774,6 +776,8 @@ class HardwareListOut(BaseModel):
     kinds: list[KindChoice]
     # IDs aller Treffer, für „Alle N Treffer wählen“ bei der Mehrfachbearbeitung
     ids: list[int] = []
+    # Gruppen der ganzen Trefferliste mit Anzahl (nur beim Gruppieren)
+    groups: list[GroupCount] = []
 
 
 def _matches(needle: str, values: list[str | None]) -> bool:
@@ -781,6 +785,32 @@ def _matches(needle: str, values: list[str | None]) -> bool:
 
 
 HardwareState = Literal["aktiv", "ausgemustert", "alle"]
+
+# Sortieren und Gruppieren der Liste (Schlüssel wie in der Oberfläche)
+HARDWARE_SORTS: dict[str, Callable[[HardwareSummary], object]] = {
+    "geraet": lambda entry: entry.name,
+    "art": lambda entry: entry.kind,
+    "modell": lambda entry: " ".join(part for part in (entry.maker, entry.model) if part),
+    "seriennummer": lambda entry: entry.serial,
+    "inventurnummer": lambda entry: entry.inventory_no,
+    "standort": lambda entry: entry.place,
+    "herkunft": lambda entry: entry.source,
+    "angelegt": lambda entry: entry.created_at,
+}
+HARDWARE_GROUPS: dict[str, Callable[[HardwareSummary], str]] = {
+    "art": lambda entry: entry.kind,
+    "hersteller": lambda entry: entry.maker or "",
+    "standort": lambda entry: entry.place or "",
+    "herkunft": lambda entry: entry.source,
+}
+
+
+def arranged_hardware(
+    summaries: list[HardwareSummary], sort: str, group: str
+) -> tuple[list[HardwareSummary], list[GroupCount]]:
+    """Treffer sortiert (Vorgabe: Bezeichnung) und bei Gruppierung nach Gruppen zusammengelegt."""
+    rows = ordered(summaries, sort, HARDWARE_SORTS, "geraet-auf", lambda entry: entry.id)
+    return grouped(rows, group, HARDWARE_GROUPS)
 
 
 def filtered_hardware(
@@ -832,10 +862,13 @@ def list_hardware(
     kind: Annotated[int | None, Query(ge=1, le=2_000_000_000)] = None,
     offset: Annotated[int, Query(ge=0, le=1_000_000)] = 0,
     limit: Annotated[int, Query(ge=1, le=PAGE_MAX)] = PAGE_SIZE,
+    sort: SortQuery = "",
+    group: GroupQuery = "",
 ) -> HardwareListOut:
     """Geräte seitenweise nach Status; ``q`` sucht in Bezeichnung, Art, Hersteller, Modell,
     Serien- und Inventurnummer, Hostname, Standort und Zuordnung."""
     summaries, present = filtered_hardware(db, state, q, kind)
+    summaries, groups = arranged_hardware(summaries, sort, group)
     return HardwareListOut(
         items=summaries[offset : offset + limit],
         total=len(summaries),
@@ -844,6 +877,7 @@ def list_hardware(
             for key, name in sorted(present.items(), key=lambda item: item[1].casefold())
         ],
         ids=[entry.id for entry in summaries],
+        groups=groups,
     )
 
 
