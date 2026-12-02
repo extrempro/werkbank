@@ -785,6 +785,10 @@ export const AREAS: readonly Area[] = [
                 kind: "text",
                 text: "Je Person siehst du, ob sie in der Gruppe des Pakets ist und ob ihr Konto aktiv ist; Hinweise nennen, wenn sie auch auf einer Stelle oder in einem anderen Kontingent steht. Die Menge zählt in der Übersicht als geplant. Sind mehr Personen zugeordnet als vorgesehen, erscheint das Kontingent im Abgleich als überbucht.",
               },
+              {
+                kind: "text",
+                text: "Mehrere Personen eines Kontingents hakst du an und entfernst sie auf einmal oder verschiebst sie in ein anderes Kontingent derselben Organisation. Vorher siehst du, was passiert; wer im Ziel schon steht, wird übersprungen. In Entra ändert sich dabei nichts. „Excel-Export“ lädt alle Kontingente der Organisation mit Belegung und den Personen samt Abgleich herunter.",
+              },
             ],
             links: [{ to: "/m365/lizenzverwaltung/kontingente", label: "Zu den Kontingenten" }],
           },
