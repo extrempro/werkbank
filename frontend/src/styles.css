@@ -20574,6 +20574,11 @@ body.is-resizing * {
   background: var(--farbe-flaeche);
 }
 
+/* Feld über die ganze Breite der Bearbeiten-Leiste, z. B. Raumsuche oder Bestätigung */
+.bulk-edit-wide {
+  flex-basis: 100%;
+}
+
 .bulk-summary {
   display: grid;
   gap: 10px;

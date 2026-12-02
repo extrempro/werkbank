@@ -156,7 +156,12 @@ def test_inventory_needs_its_roles(db: Session) -> None:
     assert stranger.get(f"{BASE}/master-data").status_code == 403
 
     reader = client_for(["Bestand.Reader"], "bestand-leser")
-    assert reader.get(f"{BASE}/hardware").json() == {"items": [], "total": 0, "kinds": []}
+    assert reader.get(f"{BASE}/hardware").json() == {
+        "items": [],
+        "total": 0,
+        "kinds": [],
+        "ids": [],
+    }
     kinds = {kind["name"]: kind for kind in reader.get(f"{BASE}/master-data").json()["kinds"]}
     assert kinds["Notebook"]["has_storage"] is True
     assert kinds["Monitor"]["has_storage"] is False

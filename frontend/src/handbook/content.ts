@@ -2196,6 +2196,14 @@ export const AREAS: readonly Area[] = [
                 text: "Ein Gerät hat die Reiter Übersicht und Verlauf. Im Verlauf steht jede Änderung mit Datum und Person, zum Beispiel eine neue Inventurnummer oder das Ausmustern.",
               },
               {
+                kind: "text",
+                text: "Mehrere Geräte auf einmal: Hake sie in der Liste an oder wähle „Angezeigte wählen“ und danach „Alle Treffer wählen“. Mit „Bearbeiten“ setzt du für alle denselben Raum, dieselbe Art, dasselbe Modell oder dasselbe Anschaffungsdatum, mit „Ausmustern“ musterst du sie zusammen aus. Vorher zeigt die Werkbank, was sich ändert und was nicht geht, zum Beispiel ein verliehenes Gerät; die übrigen werden trotzdem bearbeitet. Jedes Gerät bekommt den Eintrag in seinem Verlauf.",
+              },
+              {
+                kind: "text",
+                text: "„Excel-Export“ über der Liste lädt alle Geräte, die zu Suche und Filter passen; „Auswahl exportieren“ nur die angehakten.",
+              },
+              {
                 kind: "hint",
                 text: "Auf schmalen Bildschirmen wird die Liste zu Karten: oben das Gerät, darunter die Angaben mit ihrer Bezeichnung.",
               },
