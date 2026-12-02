@@ -10,6 +10,17 @@ import {
 } from "../../components/Bulk";
 import { useConfirm } from "../../components/ConfirmDialog";
 import { Link } from "../../components/Link";
+import { FilterBar } from "../../components/FilterBar";
+import {
+  compareStable,
+  GroupHead,
+  SortGroupFields,
+  SortHeader,
+  useClosedGroups,
+  useSortGroup,
+  type GroupOption,
+  type SortOption,
+} from "../../components/SortGroup";
 import { BUDGET_PARTNERS_PATH } from "../../navigation";
 import {
   applyPartnerBulk,
@@ -157,6 +168,45 @@ function PartnerForm({ partner, onSaved, onCancel }: FormProps) {
   );
 }
 
+type PartnerFilter = "aktiv" | "stillgelegt" | "alle";
+type PartnerSort = "name" | "rolle" | "kundennummer" | "stand";
+type PartnerGroup = "keine" | "rolle" | "stand";
+
+const PARTNER_SORTS: SortOption<PartnerSort>[] = [
+  { key: "name", label: "Name", up: "A bis Z", down: "Z bis A" },
+  { key: "rolle", label: "Rolle", up: "A bis Z", down: "Z bis A" },
+  { key: "kundennummer", label: "Kundennummer", up: "aufsteigend", down: "absteigend" },
+  { key: "stand", label: "Stand", up: "aktive zuerst", down: "stillgelegte zuerst" },
+];
+const PARTNER_GROUPS: GroupOption<PartnerGroup>[] = [
+  { key: "keine", label: "nicht gruppieren" },
+  { key: "rolle", label: "nach Rolle" },
+  { key: "stand", label: "nach Stand" },
+];
+
+function partnerValue(partner: Partner, key: PartnerSort): string {
+  switch (key) {
+    case "name":
+      return partner.name;
+    case "rolle":
+      return partnerRoles(partner);
+    case "kundennummer":
+      return partner.customer_number;
+    case "stand":
+      return partner.active ? "0" : "1";
+  }
+}
+
+function partnerGroup(partner: Partner, group: PartnerGroup): string {
+  if (group === "rolle") {
+    return partnerRoles(partner);
+  }
+  if (group === "stand") {
+    return partner.active ? "aktiv" : "stillgelegt";
+  }
+  return "";
+}
+
 /** IT-Budget › Partner: Vertragspartner und Rechnungssteller. */
 export function PartnersPage({ roles }: { roles: readonly string[] }) {
   const canEdit = BUDGET_EDITOR_ROLES.some((role) => roles.includes(role));
@@ -177,7 +227,60 @@ export function PartnersPage({ roles }: { roles: readonly string[] }) {
   const [bulkField, setBulkField] = useState<PartnerBulk["field"] | "">("");
   const [bulkValue, setBulkValue] = useState("");
   const [bulkBusy, setBulkBusy] = useState(false);
-  const ids = (partners ?? []).map((partner) => partner.id);
+  const [search, setSearch] = useState("");
+  const [filter, setFilter] = useState<PartnerFilter>("alle");
+  const sortGroup = useSortGroup<PartnerSort, PartnerGroup>({
+    storageKey: "werkbank-partner-ansicht",
+    sorts: PARTNER_SORTS,
+    groups: PARTNER_GROUPS,
+    sort: { key: "name", up: true },
+    group: "keine",
+  });
+  const groupsOpen = useClosedGroups(sortGroup.group);
+  const all = partners ?? [];
+  const needle = search.trim().toLocaleLowerCase("de");
+  const shown = all
+    .filter(
+      (partner) =>
+        (filter === "alle" || partner.active === (filter === "aktiv")) &&
+        (needle === "" ||
+          [
+            partner.name,
+            partner.customer_number,
+            partner.note,
+            partner.primary_contact ?? "",
+            ...(partner.contact_terms ?? []),
+          ].some((text) => text.toLocaleLowerCase("de").includes(needle))),
+    )
+    .sort(
+      compareStable(
+        (left, right) =>
+          partnerValue(left, sortGroup.sort.key).localeCompare(
+            partnerValue(right, sortGroup.sort.key),
+            "de",
+          ),
+        sortGroup.sort.up,
+        (left, right) => left.name.localeCompare(right.name, "de") || left.id - right.id,
+      ),
+    );
+  if (sortGroup.group !== "keine") {
+    const group = sortGroup.group;
+    shown.sort((left, right) =>
+      partnerGroup(left, group).localeCompare(partnerGroup(right, group), "de"),
+    );
+  }
+  const buckets: { key: string; rows: Partner[] }[] = [];
+  for (const partner of shown) {
+    const key = partnerGroup(partner, sortGroup.group);
+    const last = buckets.at(-1);
+    if (last && last.key === key) {
+      last.rows.push(partner);
+    } else {
+      buckets.push({ key, rows: [partner] });
+    }
+  }
+  const filtered = needle !== "" || filter !== "alle";
+  const ids = shown.map((partner) => partner.id);
   const selection = useSelection(ids, ids);
   const noun = (count: number) => `${count} Partner`;
   const exportRows = (chosen: number[] | null) =>
@@ -327,9 +430,43 @@ export function PartnersPage({ roles }: { roles: readonly string[] }) {
         <p className="panel panel-empty">Es sind noch keine Partner angelegt.</p>
       )}
       {partners && partners.length > 0 && (
+        <FilterBar<PartnerFilter>
+          search={{
+            label: "Suchen",
+            value: search,
+            placeholder: "Name, Kundennummer, Kontakt …",
+            onChange: setSearch,
+          }}
+          status={{
+            label: "Stand",
+            value: filter,
+            onChange: setFilter,
+            options: [
+              { value: "aktiv", label: "Aktiv", count: all.filter((p) => p.active).length },
+              {
+                value: "stillgelegt",
+                label: "Stillgelegt",
+                count: all.filter((p) => !p.active).length,
+              },
+              { value: "alle", label: "Alle", count: all.length },
+            ],
+          }}
+          onReset={
+            filtered || sortGroup.changed
+              ? () => {
+                  setSearch("");
+                  setFilter("alle");
+                  sortGroup.reset();
+                }
+              : undefined
+          }
+          extra={<SortGroupFields state={sortGroup} />}
+        />
+      )}
+      {partners && partners.length > 0 && (
         <div className="list-head">
           <p role="status" className="small budget-muted">
-            {partners.length} Partner
+            {filtered ? `${shown.length} von ${all.length}` : all.length} Partner
           </p>
           <span className="list-head-actions">
             {canEdit && (
@@ -344,7 +481,7 @@ export function PartnersPage({ roles }: { roles: readonly string[] }) {
             <button
               type="button"
               className="button button-secondary"
-              onClick={() => void exportRows(null)}
+              onClick={() => void exportRows(filtered ? ids : null)}
             >
               Excel-Export
             </button>
@@ -352,9 +489,12 @@ export function PartnersPage({ roles }: { roles: readonly string[] }) {
         </div>
       )}
       {confirmDialog}
-      {partners && partners.length > 0 && (
+      {partners && partners.length > 0 && shown.length === 0 && (
+        <p className="panel panel-empty">Kein Partner passt zu Suche und Filter.</p>
+      )}
+      {partners && shown.length > 0 && (
         <div
-          className="table-wrap card-wrap budget-table"
+          className="table-wrap card-wrap budget-table table-sticky"
           tabIndex={0}
           role="region"
           aria-label="Partner"
@@ -374,87 +514,113 @@ export function PartnersPage({ roles }: { roles: readonly string[] }) {
                     />
                   </th>
                 )}
-                <th scope="col">Name</th>
-                <th scope="col">Rolle</th>
-                <th scope="col">Kundennummer</th>
+                <SortHeader state={sortGroup} sortKey="name">
+                  Name
+                </SortHeader>
+                <SortHeader state={sortGroup} sortKey="rolle">
+                  Rolle
+                </SortHeader>
+                <SortHeader state={sortGroup} sortKey="kundennummer">
+                  Kundennummer
+                </SortHeader>
                 {canEdit && <th scope="col">Hauptkontakt</th>}
                 <th scope="col">Notiz</th>
-                <th scope="col">Stand</th>
+                <SortHeader state={sortGroup} sortKey="stand">
+                  Stand
+                </SortHeader>
                 {canEdit && <th scope="col">Aktion</th>}
               </tr>
             </thead>
-            <tbody>
-              {partners.map((partner) => (
-                <tr
-                  key={partner.id}
-                  {...rowLink({ href: `${BUDGET_PARTNERS_PATH}/${partner.id}` })}
-                >
-                  {canEdit && (
-                    <td className="col-pick">
-                      <input
-                        type="checkbox"
-                        className="check"
-                        aria-label={`${partner.name} auswählen`}
-                        checked={selection.has(partner.id)}
-                        onChange={(event) => selection.toggle(partner.id, event.target.checked)}
-                      />
-                    </td>
+            {buckets.map((bucket) => {
+              const open = groupsOpen.isOpen(bucket.key);
+              return (
+                <tbody key={bucket.key || "alle"}>
+                  {sortGroup.group !== "keine" && (
+                    <GroupHead
+                      colSpan={canEdit ? 8 : 5}
+                      title={bucket.key}
+                      meta={noun(bucket.rows.length)}
+                      open={open}
+                      onToggle={() => groupsOpen.toggle(bucket.key)}
+                    />
                   )}
-                  <th scope="row">
-                    <Link to={`${BUDGET_PARTNERS_PATH}/${partner.id}`}>{partner.name}</Link>
-                  </th>
-                  <td data-label="Rolle">{partnerRoles(partner)}</td>
-                  <td data-label="Kundennummer">{partner.customer_number || "–"}</td>
-                  {canEdit && (
-                    <td data-label="Hauptkontakt">
-                      {partner.primary_contact ?? (partner.contact_count ? "–" : "noch keiner")}
-                      {(partner.contact_count ?? 0) > (partner.primary_contact ? 1 : 0) && (
-                        <span className="budget-muted">
-                          {" "}
-                          · {partner.primary_contact ? "+" : ""}
-                          {(partner.contact_count ?? 0) - (partner.primary_contact ? 1 : 0)}
-                          {partner.primary_contact ? "" : " Kontakte"}
-                        </span>
-                      )}
-                    </td>
-                  )}
-                  <td data-label="Notiz">{partner.note || "–"}</td>
-                  <td data-label="Stand">
-                    <span className={partner.active ? "pill pill-ok" : "pill pill-neutral"}>
-                      {partner.active ? "aktiv" : "stillgelegt"}
-                    </span>
-                  </td>
-                  {canEdit && (
-                    <td>
-                      <span className="budget-row-actions">
-                        <button
-                          type="button"
-                          className="button button-secondary"
-                          aria-label={`${partner.name} bearbeiten`}
-                          onClick={() => {
-                            setStatus(null);
-                            setEditing(partner);
-                          }}
-                        >
-                          Bearbeiten
-                        </button>
-                        <DeleteButton
-                          what={`Partner ${partner.name}`}
-                          run={() => deletePartner(partner.id)}
-                          onDeleted={() => {
-                            setPartners(
-                              (partners ?? []).filter((entry) => entry.id !== partner.id),
-                            );
-                            closeForm();
-                            setStatus(`${partner.name} ist gelöscht.`);
-                          }}
-                        />
-                      </span>
-                    </td>
-                  )}
-                </tr>
-              ))}
-            </tbody>
+                  {open &&
+                    bucket.rows.map((partner) => (
+                      <tr
+                        key={partner.id}
+                        {...rowLink({ href: `${BUDGET_PARTNERS_PATH}/${partner.id}` })}
+                      >
+                        {canEdit && (
+                          <td className="col-pick">
+                            <input
+                              type="checkbox"
+                              className="check"
+                              aria-label={`${partner.name} auswählen`}
+                              checked={selection.has(partner.id)}
+                              onChange={(event) =>
+                                selection.toggle(partner.id, event.target.checked)
+                              }
+                            />
+                          </td>
+                        )}
+                        <th scope="row">
+                          <Link to={`${BUDGET_PARTNERS_PATH}/${partner.id}`}>{partner.name}</Link>
+                        </th>
+                        <td data-label="Rolle">{partnerRoles(partner)}</td>
+                        <td data-label="Kundennummer">{partner.customer_number || "–"}</td>
+                        {canEdit && (
+                          <td data-label="Hauptkontakt">
+                            {partner.primary_contact ??
+                              (partner.contact_count ? "–" : "noch keiner")}
+                            {(partner.contact_count ?? 0) > (partner.primary_contact ? 1 : 0) && (
+                              <span className="budget-muted">
+                                {" "}
+                                · {partner.primary_contact ? "+" : ""}
+                                {(partner.contact_count ?? 0) - (partner.primary_contact ? 1 : 0)}
+                                {partner.primary_contact ? "" : " Kontakte"}
+                              </span>
+                            )}
+                          </td>
+                        )}
+                        <td data-label="Notiz">{partner.note || "–"}</td>
+                        <td data-label="Stand">
+                          <span className={partner.active ? "pill pill-ok" : "pill pill-neutral"}>
+                            {partner.active ? "aktiv" : "stillgelegt"}
+                          </span>
+                        </td>
+                        {canEdit && (
+                          <td>
+                            <span className="budget-row-actions">
+                              <button
+                                type="button"
+                                className="button button-secondary"
+                                aria-label={`${partner.name} bearbeiten`}
+                                onClick={() => {
+                                  setStatus(null);
+                                  setEditing(partner);
+                                }}
+                              >
+                                Bearbeiten
+                              </button>
+                              <DeleteButton
+                                what={`Partner ${partner.name}`}
+                                run={() => deletePartner(partner.id)}
+                                onDeleted={() => {
+                                  setPartners(
+                                    (partners ?? []).filter((entry) => entry.id !== partner.id),
+                                  );
+                                  closeForm();
+                                  setStatus(`${partner.name} ist gelöscht.`);
+                                }}
+                              />
+                            </span>
+                          </td>
+                        )}
+                      </tr>
+                    ))}
+                </tbody>
+              );
+            })}
           </table>
         </div>
       )}

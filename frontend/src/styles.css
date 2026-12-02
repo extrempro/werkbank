@@ -20761,6 +20761,16 @@ body.is-resizing * {
   gap: 4px 10px;
 }
 
+/* Partner: angehefteter Kopf ohne eigenen Scrollrahmen; Köpfe und Aktionen dürfen umbrechen,
+   damit die Tabelle nie breiter als der Platz wird (design.md „Breite Tabellen“) */
+.budget-table.table-sticky thead th {
+  white-space: normal;
+}
+
+.budget-table.table-sticky td > .budget-row-actions {
+  flex-wrap: wrap;
+}
+
 /* Neues Ticket: links Melder und Anliegen, rechts Einordnen (am Handy untereinander) */
 .ticket-new {
   display: grid;
