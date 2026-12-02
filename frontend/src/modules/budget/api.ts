@@ -1034,6 +1034,27 @@ export interface ItemBulk {
   year?: number;
 }
 
+/** Mehrfachaktion für Rechnungen: buchen (nur Budgetverwalter) oder löschen. */
+export interface InvoiceBulk {
+  ids: number[];
+  action: "buchen" | "loeschen";
+}
+
+export function previewInvoiceBulk(body: InvoiceBulk): Promise<BulkPreview> {
+  return postJson("/api/budget/invoices/bulk/preview", body, { quiet: true });
+}
+
+export function applyInvoiceBulk(
+  body: InvoiceBulk,
+): Promise<{ affected: number; unchanged: number; skipped: number }> {
+  return postJson("/api/budget/invoices/bulk/apply", body);
+}
+
+/** Rechnungen als Excel-Datei (alle des Geschäftsjahrs oder die gewählten), mit Positionen. */
+export function exportInvoices(ids: number[] | null, year: number | null): Promise<void> {
+  return downloadFile("/api/budget/invoices/export", { ids, year }, "rechnungen.xlsx");
+}
+
 export function previewItemBulk(body: ItemBulk): Promise<BulkPreview> {
   return postJson("/api/budget/items/bulk/preview", body, { quiet: true });
 }

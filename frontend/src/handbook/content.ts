@@ -2927,6 +2927,10 @@ export const AREAS: readonly Area[] = [
                 kind: "text",
                 text: "Neben der Suche wählst du unter „Sortieren“ nach Rechnungsdatum, Eingetragen (wann die Rechnung in der Werkbank erfasst wurde), Betrag, Rechnungssteller oder Rechnungsnummer und unter „Gruppieren“ nach Eingang (diese Woche, letzte Woche, früher), Monat des Rechnungsdatums, Rechnungssteller, Konto, Status oder ohne Gruppen. Die Spalte „Eingetragen“ zeigt Zeitpunkt und wer erfasst hat. Gruppenköpfe zeigen Zahl, Summe und wie viele noch zu prüfen sind; ein Klick klappt sie zu oder auf. Deine Wahl steht in der Adresse und bleibt in diesem Browser gemerkt.",
               },
+              {
+                kind: "text",
+                text: "Mehrere auf einmal: Hake Rechnungen an oder wähle „Angezeigte wählen“, zum Beispiel nach dem Filter „Zu prüfen“. Unten erscheint eine Leiste mit „Buchen“, „Auswahl exportieren“ und „Löschen“. Vorher zeigt ein Fenster, was passiert; schon gebuchte bleiben, wie sie sind. Die Personen mit IT-Budget „Bearbeiten“ sehen „Buchen“ nicht und können nur Rechnungen löschen, die noch zu prüfen sind. „Excel-Export“ über der Liste lädt alle Rechnungen des Geschäftsjahrs oder die Treffer deines Filters, mit einem Blatt für die Rechnungen und einem für die Positionen.",
+              },
             ],
           },
           {

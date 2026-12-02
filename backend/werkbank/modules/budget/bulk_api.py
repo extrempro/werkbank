@@ -14,14 +14,18 @@ from sqlalchemy.orm import Session
 
 from werkbank.core.audit import write_audit
 from werkbank.core.bulk import MAX_IDS, BulkPreview, BulkResult, Plan
-from werkbank.core.deps import DbDep
-from werkbank.core.sessions import CurrentUser
+from werkbank.core.deps import DbDep, SettingsDep
+from werkbank.core.roles import Role
+from werkbank.core.sessions import CurrentUser, now_utc
 from werkbank.core.xlsx import XLSX_TYPE, Cell, Money, Sheet, workbook
 from werkbank.modules.budget.api import (
     MODULE,
+    STATUS_BOOKED,
+    STATUS_LABELS,
     Editor,
     Reader,
     _accounts,
+    _invoice_rows,
     _item_contracts,
     _known_tags,
     _project_names,
@@ -30,16 +34,25 @@ from werkbank.modules.budget.api import (
     item_invoices,
     item_out,
 )
+from werkbank.modules.budget.documents import remove_document
 from werkbank.modules.budget.models import (
     BudgetAccount,
     BudgetContractItem,
+    BudgetInvoice,
     BudgetInvoiceLine,
     BudgetItem,
     BudgetItemClosure,
     BudgetPartner,
 )
 from werkbank.modules.budget.plan import ITEM_CLOSED, item_status
-from werkbank.modules.budget.settings import YEAR_MAX, YEAR_MIN, fiscal_year_name, load_settings
+from werkbank.modules.budget.settings import (
+    YEAR_MAX,
+    YEAR_MIN,
+    fiscal_year_name,
+    fiscal_year_of,
+    fiscal_year_range,
+    load_settings,
+)
 from werkbank.modules.projects.models import Project
 
 router = APIRouter(prefix="/api/budget")
@@ -337,5 +350,209 @@ def export_items(body: ItemExportIn, user: Reader, db: DbDep) -> Response:
         content=workbook([Sheet(name="Budgetposten", rows=table)]),
         media_type=XLSX_TYPE,
         headers={"Content-Disposition": 'attachment; filename="budgetposten.xlsx"'},
+        status_code=status.HTTP_200_OK,
+    )
+
+
+# --- Rechnungen ---------------------------------------------------------------------------------
+
+
+class InvoiceBulk(BaseModel):
+    ids: list[int] = Field(min_length=1, max_length=MAX_IDS)
+    action: Literal["buchen", "loeschen"]
+
+
+class InvoiceExportIn(BaseModel):
+    # Gewählte Rechnungen; ohne: alle des Geschäftsjahrs
+    ids: list[int] | None = Field(default=None, max_length=MAX_IDS)
+    year: int | None = Field(default=None, ge=YEAR_MIN, le=YEAR_MAX)
+
+
+def _invoices(db: Session, ids: list[int]) -> list[BudgetInvoice]:
+    rows = list(
+        db.scalars(
+            select(BudgetInvoice).where(BudgetInvoice.id.in_(set(ids))).order_by(BudgetInvoice.id)
+        )
+    )
+    if len(rows) != len(set(ids)):
+        raise HTTPException(status_code=422, detail="Nicht alle Rechnungen gibt es noch.")
+    return rows
+
+
+def _invoice_title(row: BudgetInvoice) -> str:
+    return row.number
+
+
+def _invoice_plan(user: CurrentUser, body: InvoiceBulk, rows: list[BudgetInvoice]) -> Plan:
+    manager = user.has_any_role(Role.BUDGET_MANAGER)
+    if body.action == "buchen" and not manager:
+        raise HTTPException(status_code=403, detail="Buchen darf nur der Budgetverwalter.")
+    plan = Plan(delete=body.action == "loeschen")
+    for row in rows:
+        if body.action == "buchen":
+            if row.status == STATUS_BOOKED:
+                plan.same.append(row.id)
+            else:
+                plan.add_change(row.id, _invoice_title(row), "zu prüfen", "gebucht")
+        elif row.status == STATUS_BOOKED and not manager:
+            plan.add_blocked(row.id, "gebucht, löschen darf nur der Budgetverwalter")
+        else:
+            plan.add_change(row.id, _invoice_title(row), row.number, "gelöscht")
+    return plan
+
+
+@router.post("/invoices/bulk/preview")
+def invoice_bulk_preview(body: InvoiceBulk, user: Editor, db: DbDep) -> BulkPreview:
+    """Was die Mehrfachaktion bewirken würde, ohne etwas zu ändern."""
+    rows = _invoices(db, body.ids)
+    return _invoice_plan(user, body, rows).preview(len(rows))
+
+
+@router.post("/invoices/bulk/apply")
+def invoice_bulk_apply(
+    request: Request, body: InvoiceBulk, user: Editor, db: DbDep, settings: SettingsDep
+) -> BulkResult:
+    """Bucht oder löscht mehrere Rechnungen; was nicht geht oder schon so ist, bleibt."""
+    rows = _invoices(db, body.ids)
+    plan = _invoice_plan(user, body, rows)
+    chosen = set(plan.change)
+    documents: list[str] = []
+    now = now_utc()
+    for row in rows:
+        if row.id not in chosen:
+            continue
+        if body.action == "buchen":
+            row.status = STATUS_BOOKED
+            row.booked_by = user.user_id
+            row.booked_at = now
+        else:
+            if row.doc_key:
+                documents.append(row.doc_key)
+            db.delete(row)
+    result = plan.result()
+    write_audit(
+        db,
+        module=MODULE,
+        action="budget.rechnungen_mehrfach_gebucht"
+        if body.action == "buchen"
+        else "budget.rechnungen_mehrfach_geloescht",
+        user_id=user.user_id,
+        object_type="rechnung",
+        object_id="mehrere",
+        ip=client_ip(request),
+        details={
+            "rechnungen": result.affected,
+            "gleich": result.unchanged,
+            "uebersprungen": result.skipped,
+        },
+    )
+    db.commit()
+    for key in documents:
+        remove_document(settings.budget_documents_dir, key)
+    return result
+
+
+@router.post("/invoices/export")
+def export_invoices(body: InvoiceExportIn, user: Reader, db: DbDep) -> Response:
+    """Rechnungen als Excel-Datei: Blatt „Rechnungen“ und Blatt „Positionen“."""
+    query = select(BudgetInvoice).order_by(BudgetInvoice.invoice_date.desc(), BudgetInvoice.id)
+    if body.ids is not None:
+        query = query.where(BudgetInvoice.id.in_(set(body.ids)))
+    else:
+        start_month = load_settings(db).start_month
+        year = body.year if body.year is not None else fiscal_year_of(now_utc().date(), start_month)
+        first_day, last_day = fiscal_year_range(year, start_month)
+        query = query.where(BudgetInvoice.invoice_date.between(first_day, last_day))
+    entries = _invoice_rows(db, list(db.scalars(query)))
+    invoices: list[list[Cell]] = [
+        [
+            "Rechnungsnummer",
+            "Interne Nummer",
+            "Rechnungssteller",
+            "Rechnungsdatum",
+            "Netto",
+            "Brutto",
+            "Status",
+            "Budgetposten",
+            "Konten",
+            "Eingetragen am",
+            "Eingetragen von",
+            "Gebucht am",
+            "Gebucht von",
+            "Beleg",
+        ]
+    ]
+    lines: list[list[Cell]] = [
+        [
+            "Rechnungsnummer",
+            "Rechnungssteller",
+            "Rechnungsdatum",
+            "Budgetposten",
+            "Bezeichnung",
+            "Konto",
+            "Vertrag",
+            "Beschreibung",
+            "Netto",
+            "Steuersatz",
+            "Brutto",
+            "Status",
+        ]
+    ]
+    for entry in entries:
+        invoices.append(
+            [
+                entry.number,
+                entry.internal_number or None,
+                entry.invoicer_name,
+                entry.invoice_date,
+                Money(entry.net_cents),
+                Money(entry.gross_cents),
+                STATUS_LABELS.get(entry.status, entry.status),
+                ", ".join(line.item_number for line in entry.lines),
+                ", ".join(
+                    dict.fromkeys(
+                        f"{line.account_number} {line.account_name}" for line in entry.lines
+                    )
+                ),
+                entry.created_at.date(),
+                entry.created_by_name,
+                entry.booked_at.date() if entry.booked_at else None,
+                entry.booked_by_name,
+                "ja" if entry.doc_name else "nein",
+            ]
+        )
+        for line in entry.lines:
+            lines.append(
+                [
+                    entry.number,
+                    entry.invoicer_name,
+                    entry.invoice_date,
+                    line.item_number,
+                    line.item_name,
+                    f"{line.account_number} {line.account_name}",
+                    line.contract_title,
+                    line.description or None,
+                    Money(line.net_cents),
+                    f"{line.tax_rate_bp / 100:g} %",
+                    Money(line.gross_cents),
+                    STATUS_LABELS.get(entry.status, entry.status),
+                ]
+            )
+    write_audit(
+        db,
+        module=MODULE,
+        action="budget.rechnungen_exportiert",
+        user_id=user.user_id,
+        object_type="rechnung",
+        object_id="mehrere",
+        details={"rechnungen": len(entries), "jahr": body.year},
+    )
+    db.commit()
+    return Response(
+        content=workbook(
+            [Sheet(name="Rechnungen", rows=invoices), Sheet(name="Positionen", rows=lines)]
+        ),
+        media_type=XLSX_TYPE,
+        headers={"Content-Disposition": 'attachment; filename="rechnungen.xlsx"'},
         status_code=status.HTTP_200_OK,
     )

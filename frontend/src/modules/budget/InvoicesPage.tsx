@@ -9,7 +9,8 @@ import {
   type ReactNode,
 } from "react";
 import { errorText } from "../../api";
-import { ConfirmButton } from "../../components/ConfirmDialog";
+import { BULK_TYPE_LIMIT, BulkSummary, SelectionBar, useSelection } from "../../components/Bulk";
+import { ConfirmButton, useConfirm } from "../../components/ConfirmDialog";
 import { FilterBar } from "../../components/FilterBar";
 import {
   compareStable,
@@ -60,6 +61,10 @@ import {
   type Item,
   type ItemStatus,
   type Partner,
+  applyInvoiceBulk,
+  exportInvoices,
+  previewInvoiceBulk,
+  type InvoiceBulk,
 } from "./api";
 import { AmountFields, amountValue, readAmount, type AmountValue } from "./AmountFields";
 import { BudgetHead, DeleteButton, FormStep, ReadOnlyNote } from "./shared";
@@ -1028,6 +1033,8 @@ export function InvoicesPage({
   const [invoicerFilter, setInvoicerFilter] = useState("");
   const [accountFilter, setAccountFilter] = useState("");
   const [message, setMessage] = useState<{ kind: "status" | "alert"; text: string } | null>(null);
+  const [ask, confirmDialog] = useConfirm();
+  const [bulkBusy, setBulkBusy] = useState(false);
   const layoutRef = useRef<HTMLDivElement>(null);
   const [split, changeSplit] = useSplit(SPLIT_KEY);
 
@@ -1148,6 +1155,67 @@ export function InvoicesPage({
       sortGroup.sort.up ? left.id - right.id : right.id - left.id,
     ),
   );
+  // Mehrfachauswahl über die Treffer (design.md „Mehrfachbearbeitung und Export“)
+  const selection = useSelection(
+    ordered.map((entry) => entry.id),
+    ordered.map((entry) => entry.id),
+  );
+  const columnCount = canEdit ? 8 : 7;
+  const noun = (count: number) => `${count} ${count === 1 ? "Rechnung" : "Rechnungen"}`;
+  const exportRows = (ids: number[] | null) =>
+    exportInvoices(ids, data?.list.year ?? null).catch((problem: unknown) =>
+      setMessage({
+        kind: "alert",
+        text: errorText(problem, "Der Excel-Export ist fehlgeschlagen."),
+      }),
+    );
+  const runBulk = (body: InvoiceBulk, title: string, action: string, danger: boolean) => {
+    setBulkBusy(true);
+    previewInvoiceBulk(body)
+      .then((preview) => {
+        ask(
+          {
+            title,
+            action:
+              preview.affected === 0 ? "Schließen" : action.replace("{n}", noun(preview.affected)),
+            danger,
+            typeToConfirm:
+              danger && preview.affected >= BULK_TYPE_LIMIT ? String(preview.affected) : undefined,
+            text: (
+              <>
+                <BulkSummary preview={preview} showChange={!danger} />
+                <p>
+                  <button
+                    type="button"
+                    className="button-link"
+                    onClick={() => void exportRows(body.ids)}
+                  >
+                    Ganze Liste als Excel
+                  </button>
+                </p>
+              </>
+            ),
+          },
+          () =>
+            preview.affected === 0
+              ? undefined
+              : applyInvoiceBulk(body).then(
+                  (result) => {
+                    selection.clear();
+                    const skipped = result.skipped > 0 ? `, ${result.skipped} übersprungen` : "";
+                    done(
+                      `${noun(result.affected)} ${
+                        body.action === "buchen" ? "gebucht" : "gelöscht"
+                      }${skipped}.`,
+                    );
+                  },
+                  (problem: unknown) => fail(problem, "Die Rechnungen ließen sich nicht ändern."),
+                ),
+        );
+      })
+      .catch((problem: unknown) => fail(problem, "Die Vorschau ist fehlgeschlagen."))
+      .finally(() => setBulkBusy(false));
+  };
   const now = new Date();
   const grouped: { key: string; title: string; rows: Invoice[] }[] = [];
   if (sortGroup.group === "keine") {
@@ -1298,11 +1366,34 @@ export function InvoicesPage({
         />
       )}
       {data && entries.length > 0 && (
-        <p role="status" className="small budget-muted">
-          {filtered ? `${shown.length} von ${entries.length}` : entries.length}{" "}
-          {entries.length === 1 ? "Rechnung" : "Rechnungen"} · {open} zu prüfen
-        </p>
+        <div className="list-head">
+          <p role="status" className="small budget-muted">
+            {filtered ? `${shown.length} von ${entries.length}` : entries.length}{" "}
+            {entries.length === 1 ? "Rechnung" : "Rechnungen"} · {open} zu prüfen
+          </p>
+          {shown.length > 0 && (
+            <span className="list-head-actions">
+              {canEdit && (
+                <button
+                  type="button"
+                  className="button button-secondary"
+                  onClick={() => selection.toggleVisible(!selection.allVisible)}
+                >
+                  {selection.allVisible ? "Auswahl der angezeigten aufheben" : "Angezeigte wählen"}
+                </button>
+              )}
+              <button
+                type="button"
+                className="button button-secondary"
+                onClick={() => void exportRows(filtered ? shown.map((entry) => entry.id) : null)}
+              >
+                Excel-Export
+              </button>
+            </span>
+          )}
+        </div>
       )}
+      {confirmDialog}
       <Feedback message={message} onClose={() => setMessage(null)} />
       {data && entries.length === 0 && !paneOpen && (
         <p className="panel panel-empty">
@@ -1332,6 +1423,17 @@ export function InvoicesPage({
                   </caption>
                   <thead>
                     <tr>
+                      {canEdit && (
+                        <th scope="col" className="col-pick">
+                          <input
+                            type="checkbox"
+                            className="check"
+                            aria-label="Alle angezeigten Rechnungen auswählen"
+                            checked={selection.allVisible}
+                            onChange={(event) => selection.toggleVisible(event.target.checked)}
+                          />
+                        </th>
+                      )}
                       <SortHeader state={sortGroup} sortKey="nummer">
                         Rechnung
                       </SortHeader>
@@ -1357,7 +1459,7 @@ export function InvoicesPage({
                     <tbody key={bucket.key}>
                       {bucket.title && (
                         <GroupHead
-                          colSpan={7}
+                          colSpan={columnCount}
                           title={bucket.title}
                           meta={`${bucket.rows.length} ${bucket.rows.length === 1 ? "Rechnung" : "Rechnungen"} · ${formatEuro(bucket.rows.reduce((sum, entry) => sum + entry.gross_cents, 0))}${(() => {
                             const waiting = bucket.rows.filter(
@@ -1385,6 +1487,19 @@ export function InvoicesPage({
                                 className: "case-row",
                               })}
                             >
+                              {canEdit && (
+                                <td className="col-pick">
+                                  <input
+                                    type="checkbox"
+                                    className="check"
+                                    aria-label={`Rechnung ${entry.number} auswählen`}
+                                    checked={selection.has(entry.id)}
+                                    onChange={(event) =>
+                                      selection.toggle(entry.id, event.target.checked)
+                                    }
+                                  />
+                                </td>
+                              )}
                               <td className="case-title-cell">
                                 <span className="case-meta small">
                                   {formatBudgetDay(entry.invoice_date)} · {entry.invoicer_name}
@@ -1454,6 +1569,53 @@ export function InvoicesPage({
                 </table>
               )}
             </div>
+            {canEdit && (
+              <SelectionBar
+                selection={selection}
+                total={ordered.length}
+                noun={["Rechnung", "Rechnungen"]}
+              >
+                {canBook && (
+                  <button
+                    type="button"
+                    className="button button-secondary"
+                    disabled={bulkBusy}
+                    onClick={() =>
+                      runBulk(
+                        { ids: selection.ids, action: "buchen" },
+                        `${noun(selection.count)} buchen?`,
+                        "{n} buchen",
+                        false,
+                      )
+                    }
+                  >
+                    Buchen
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className="button button-secondary"
+                  onClick={() => void exportRows(selection.ids)}
+                >
+                  Auswahl exportieren
+                </button>
+                <button
+                  type="button"
+                  className="button button-secondary button-danger"
+                  disabled={bulkBusy}
+                  onClick={() =>
+                    runBulk(
+                      { ids: selection.ids, action: "loeschen" },
+                      `${noun(selection.count)} löschen?`,
+                      "{n} löschen",
+                      true,
+                    )
+                  }
+                >
+                  Löschen
+                </button>
+              </SelectionBar>
+            )}
           </div>
           {paneOpen && (
             <SplitHandle value={split} onChange={changeSplit} container={() => layoutRef.current} />
