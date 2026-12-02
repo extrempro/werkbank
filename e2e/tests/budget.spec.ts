@@ -570,6 +570,89 @@ test("Mehrere Budgetposten bearbeiten, exportieren und löschen", async ({
   ).toBeVisible();
 });
 
+test("Mehrere Rechnungen buchen, exportieren und löschen", async ({
+  page,
+  browser,
+}) => {
+  await loginAs(page, ["Budget.Manager"], "Bea Budget");
+  const headers = { Origin: ORIGIN };
+  const suffix = `${Date.now()}`.slice(-6);
+  const account = await (
+    await page.request.post("/api/budget/accounts", {
+      data: {
+        number: `R${suffix}`,
+        name: `Rechnung ${suffix}`,
+        kind: "laufend",
+      },
+      headers,
+    })
+  ).json();
+  const partner = await (
+    await page.request.post("/api/budget/partners", {
+      data: { name: `Steller ${suffix}` },
+      headers,
+    })
+  ).json();
+  const item = await (
+    await page.request.post("/api/budget/items", {
+      data: {
+        account_id: account.id,
+        partner_id: partner.id,
+        name: `Posten ${suffix}`,
+      },
+      headers,
+    })
+  ).json();
+  const settings = await (
+    await page.request.get("/api/budget/settings")
+  ).json();
+  // Vorlegen als IT: Die Rechnungen warten auf die Prüfung
+  const it = await browser.newContext({ baseURL: BASE_URL });
+  const itPage = await it.newPage();
+  await loginAs(itPage, ["Budget.Editor"], "Ida IT");
+  for (const number of [`RE-A-${suffix}`, `RE-B-${suffix}`]) {
+    const created = await itPage.request.post("/api/budget/invoices", {
+      data: {
+        invoicer_id: partner.id,
+        number,
+        invoice_date: `${settings.current_year}-02-10`,
+        lines: [{ item_id: item.id, net_cents: 10_000, tax_rate_bp: 1900 }],
+      },
+      headers,
+    });
+    expect(created.status(), await created.text()).toBe(201);
+  }
+  await it.close();
+
+  await page.goto(`/budget/rechnungen?jahr=${settings.current_year}`);
+  await page.getByLabel("Suchen").fill(suffix);
+  await expect(page.getByText(/^2 von \d+ Rechnungen/)).toBeVisible();
+  const download = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Excel-Export" }).click();
+  expect((await download).suggestedFilename()).toBe("rechnungen.xlsx");
+
+  await page.getByRole("button", { name: "Angezeigte wählen" }).click();
+  const bar = page.getByRole("region", { name: "Auswahl" });
+  await expect(bar).toContainText("2 Rechnungen ausgewählt");
+  await expectNoA11yViolations(page);
+  await bar.getByRole("button", { name: "Buchen" }).click();
+  const dialog = page.getByRole("alertdialog");
+  await expect(dialog).toContainText("2 werden geändert");
+  await expectNoA11yViolations(page);
+  await dialog.getByRole("button", { name: "2 Rechnungen buchen" }).click();
+  await expect(
+    page.getByRole("status").filter({ hasText: "2 Rechnungen gebucht" }),
+  ).toBeVisible();
+
+  await page.getByRole("button", { name: "Angezeigte wählen" }).click();
+  await bar.getByRole("button", { name: "Löschen" }).click();
+  await expect(dialog).toContainText("2 werden gelöscht");
+  await dialog.getByRole("button", { name: "2 Rechnungen löschen" }).click();
+  await expect(
+    page.getByRole("status").filter({ hasText: "2 Rechnungen gelöscht" }),
+  ).toBeVisible();
+});
+
 test("Lesende sehen das Budget, ändern aber nichts", async ({ page }) => {
   await loginAs(page, ["Budget.Reader"], "Lena Lesend");
   await page.goto("/budget");

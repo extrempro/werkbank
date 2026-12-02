@@ -99,3 +99,73 @@ def test_bulk_change_close_delete_and_export(db: Session) -> None:
         "budget.posten_mehrfach_geloescht",
         "budget.posten_exportiert",
     } <= actions
+
+
+@pytest.mark.db
+def test_invoices_book_delete_and_export(db: Session) -> None:
+    manager = client_for(["Budget.Manager"], "mehrfach-rechnung-verwalter")
+    editor = client_for(["Budget.Editor"], "mehrfach-rechnung-it")
+    reader = client_for(["Budget.Reader"], "mehrfach-rechnung-leser")
+    account = post(
+        manager, "/accounts", {"number": "6815", "name": "Software", "kind": "laufend"}
+    ).json()
+    item = post(manager, "/items", {"account_id": account["id"], "name": "Zeiterfassung"}).json()
+    partner = post(manager, "/partners", {"name": "Beispiel Software GmbH"}).json()
+    year = manager.get(f"{BASE}/settings").json()["current_year"]
+    base = {
+        "invoicer_id": partner["id"],
+        "invoice_date": f"{year}-02-10",
+        "item_id": item["id"],
+        "net_cents": 10_000,
+        "tax_rate_bp": 1900,
+    }
+    # Zwei legt die IT vor (zu prüfen), eine erfasst der Verwalter (gleich gebucht)
+    open_ids = [
+        post(editor, "/invoices", {**base, "number": f"RE-{n}"}).json()["id"] for n in (1, 2)
+    ]
+    booked = post(manager, "/invoices", {**base, "number": "RE-3"}).json()["id"]
+    ids = [*open_ids, booked]
+
+    def step(client: TestClient, name: str, body: Mapping[str, object]) -> Response:
+        response: Response = client.post(f"{BASE}/invoices/bulk/{name}", json=body, headers=HEADERS)
+        return response
+
+    book = {"ids": ids, "action": "buchen"}
+    # Buchen darf nur der Verwalter
+    assert step(editor, "preview", book).status_code == 403
+    assert step(reader, "preview", book).status_code == 403
+    preview = step(manager, "preview", book).json()
+    assert (preview["affected"], preview["samples"][0]["after"]) == (2, "gebucht")
+    assert {"kind": "gleich", "count": 1, "reason": ""} in preview["groups"]
+    assert step(manager, "apply", book).json() == {"affected": 2, "unchanged": 1, "skipped": 0}
+    statuses = {
+        entry["id"]: entry["status"]
+        for entry in reader.get(f"{BASE}/invoices", params={"year": year}).json()["entries"]
+    }
+    assert set(statuses.values()) == {"gebucht"}
+
+    # Export: Rechnungen und Positionen, alle des Jahrs oder die gewählten
+    exported = reader.post(f"{BASE}/invoices/export", json={"year": year}, headers=HEADERS)
+    assert exported.status_code == 200
+    with zipfile.ZipFile(io.BytesIO(exported.content)) as archive:
+        first = archive.read("xl/worksheets/sheet1.xml").decode()
+        second = archive.read("xl/worksheets/sheet2.xml").decode()
+    assert "RE-1" in first and "RE-3" in first and "Zeiterfassung" in second
+    chosen = reader.post(f"{BASE}/invoices/export", json={"ids": [booked]}, headers=HEADERS)
+    with zipfile.ZipFile(io.BytesIO(chosen.content)) as archive:
+        only = archive.read("xl/worksheets/sheet1.xml").decode()
+    assert "RE-3" in only and "RE-1" not in only
+
+    # Löschen: Gebuchtes nur der Verwalter, die IT bekommt „geht nicht“
+    delete = {"ids": ids, "action": "loeschen"}
+    blocked = step(editor, "preview", delete).json()
+    assert blocked["affected"] == 0
+    assert blocked["groups"][-1]["reason"] == "gebucht, löschen darf nur der Budgetverwalter"
+    assert step(manager, "apply", delete).json() == {"affected": 3, "unchanged": 0, "skipped": 0}
+    assert reader.get(f"{BASE}/invoices", params={"year": year}).json()["entries"] == []
+    actions = set(db.scalars(select(AuditLog.action).where(AuditLog.module == "budget")))
+    assert {
+        "budget.rechnungen_mehrfach_gebucht",
+        "budget.rechnungen_mehrfach_geloescht",
+        "budget.rechnungen_exportiert",
+    } <= actions

@@ -1307,6 +1307,49 @@ describe("Rechnungen", () => {
     expect(split.getByText("Bodo Budget")).toBeVisible();
   });
 
+  it("bucht mehrere Rechnungen mit Vorschau und exportiert", async () => {
+    const calls = stubFetch({
+      ...routes,
+      "POST /api/budget/invoices/bulk/preview": {
+        total: 2,
+        affected: 1,
+        groups: [
+          { kind: "aendern", count: 1, reason: "" },
+          { kind: "gleich", count: 1, reason: "" },
+        ],
+        samples: [{ id: 1, title: "RE-1", before: "zu prüfen", after: "gebucht" }],
+      },
+      "POST /api/budget/invoices/bulk/apply": { affected: 1, unchanged: 1, skipped: 0 },
+    });
+    render(<InvoicesPage roles={["Budget.Manager"]} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Angezeigte wählen" }));
+    const bar = screen.getByRole("region", { name: "Auswahl" });
+    expect(bar).toHaveTextContent("2 Rechnungen ausgewählt");
+    fireEvent.click(within(bar).getByRole("button", { name: "Buchen" }));
+    const dialog = await screen.findByRole("alertdialog", { name: "2 Rechnungen buchen?" });
+    expect(dialog).toHaveTextContent("1 werden geändert");
+    fireEvent.click(within(dialog).getByRole("button", { name: "1 Rechnung buchen" }));
+    expect(await screen.findByText("1 Rechnung gebucht.")).toBeVisible();
+    expect(calls.find((call) => call.url.endsWith("/bulk/apply"))?.body).toEqual({
+      ids: [2, 1],
+      action: "buchen",
+    });
+  });
+
+  it("zeigt der IT kein Buchen in der Auswahl und Lesenden keine Auswahl", async () => {
+    stubFetch(routes);
+    const { unmount } = render(<InvoicesPage roles={["Budget.Editor"]} />);
+    fireEvent.click(await screen.findByRole("checkbox", { name: "Rechnung RE-1 auswählen" }));
+    const bar = screen.getByRole("region", { name: "Auswahl" });
+    expect(within(bar).queryByRole("button", { name: "Buchen" })).toBeNull();
+    expect(within(bar).getByRole("button", { name: "Löschen" })).toBeVisible();
+    unmount();
+    render(<InvoicesPage roles={["Budget.Reader"]} />);
+    await screen.findByRole("table");
+    expect(screen.queryByRole("checkbox")).toBeNull();
+    expect(screen.getByRole("button", { name: "Excel-Export" })).toBeVisible();
+  });
+
   it("lässt die IT nur Offenes ändern und den Budgetverwalter buchen und löschen", async () => {
     const calls = stubFetch({
       ...routes,

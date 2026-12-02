@@ -24,6 +24,21 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.193.0",
+    date: "2026-12-01",
+    summary: "Rechnungen: mehrere auf einmal buchen, löschen und als Excel exportieren.",
+    sections: [
+      {
+        area: "IT-Budget",
+        entries: [
+          "In der Liste „Rechnungen“ hakst du mehrere an und buchst sie zusammen, zum Beispiel alle zu prüfenden. Vorher siehst du, was passiert; schon gebuchte bleiben, wie sie sind.",
+          "Mehrere Rechnungen lassen sich auch zusammen löschen. Gebuchte löscht nur der Budgetverwalter.",
+          "„Excel-Export“ lädt die Rechnungen des Geschäftsjahrs mit einem Blatt für die Positionen.",
+        ],
+      },
+    ],
+  },
+  {
     version: "0.192.1",
     date: "2026-12-01",
     summary: "Zusatzpakete wieder ordentlich dargestellt.",

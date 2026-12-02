@@ -4,6 +4,12 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.193.0] – 2026-12-01
+
+### Hinzugefügt
+
+- IT-Budget › Rechnungen: Mehrfachauswahl mit „Buchen“ (nur Budgetverwalter) und „Löschen“ (gebuchte nur Budgetverwalter), Vorschau mit „ist schon so“ und „geht nicht“ (`POST /api/budget/invoices/bulk/preview`, `…/bulk/apply`). „Excel-Export“ des Geschäftsjahrs oder der Auswahl mit den Blättern „Rechnungen“ und „Positionen“ (`POST /api/budget/invoices/export`, alle Budget-Rollen).
+
 ## [0.192.1] – 2026-12-01
 
 ### Behoben
