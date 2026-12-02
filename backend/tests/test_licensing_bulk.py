@@ -9,7 +9,15 @@ from fastapi.testclient import TestClient
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from tests.test_licensing import BASE, GROUP_FULL, HEADERS, FakeDirectory, post
+from tests.test_licensing import (
+    BASE,
+    GROUP_F3,
+    GROUP_FULL,
+    GROUP_LIMITED,
+    HEADERS,
+    FakeDirectory,
+    post,
+)
 from tests.test_licensing import db as licensing_db  # noqa: F401
 from tests.test_licensing import manager as licensing_manager  # noqa: F401
 from tests.test_m365_api import client_for
@@ -35,6 +43,10 @@ def test_bulk_preview_apply_delete_export(
 ) -> None:
     client, _ = manager
     full = post(client, "/packages", {"name": "E3 full", "group_oid": GROUP_FULL})
+    f3 = post(client, "/packages", {"name": "F3 full", "group_oid": GROUP_F3})
+    extra = post(
+        client, "/packages", {"name": "Zusatz A", "group_oid": GROUP_LIMITED, "kind": "zusatz"}
+    )
     org = post(client, "/orgs", {"name": "Organisation A"})[0]
     ids = [
         post(
@@ -46,11 +58,11 @@ def test_bulk_preview_apply_delete_export(
     ]
     client.put(
         f"{BASE}/positions/{ids[0]}",
-        json={"org_id": org["id"], "title": "Stelle 0", "package_id": full["id"]},
+        json={"org_id": org["id"], "title": "Stelle 0", "package_ids": [full["id"]]},
         headers=HEADERS,
     )
 
-    body = {"ids": ids, "action": "setzen", "field": "package_id", "value": str(full["id"])}
+    body = {"ids": ids, "action": "setzen", "field": "package_add", "value": str(full["id"])}
     preview = client.post(f"{BASE}/positions/bulk/preview", json=body, headers=HEADERS).json()
     assert (preview["total"], preview["affected"]) == (3, 2)
     assert [(group["kind"], group["count"]) for group in preview["groups"]] == [
@@ -64,12 +76,32 @@ def test_bulk_preview_apply_delete_export(
         "after": "E3 full",
     }
     # Die Vorschau ändert nichts
-    assert db.get(LicPosition, ids[1]).package_id is None  # type: ignore[union-attr]
+    assert db.get(LicPosition, ids[1]).package_ids == []  # type: ignore[union-attr]
 
     done = client.post(f"{BASE}/positions/bulk/apply", json=body, headers=HEADERS).json()
-    assert done == {"affected": 2, "unchanged": 1}
+    assert done == {"affected": 2, "unchanged": 1, "skipped": 0}
     db.expire_all()
-    assert {db.get(LicPosition, i).package_id for i in ids} == {full["id"]}  # type: ignore[union-attr]
+    assert [db.get(LicPosition, i).package_ids for i in ids] == [[full["id"]]] * 3  # type: ignore[union-attr]
+
+    # Zusatzpaket kommt dazu, ein anderes Basispaket ersetzt das bisherige
+    add = {**body, "value": str(extra["id"])}
+    assert (
+        client.post(f"{BASE}/positions/bulk/apply", json=add, headers=HEADERS).json()["affected"]
+        == 3
+    )
+    swap = {**body, "value": str(f3["id"])}
+    preview = client.post(f"{BASE}/positions/bulk/preview", json=swap, headers=HEADERS).json()
+    assert preview["samples"][0]["before"] == "E3 full, Zusatz A"
+    assert preview["samples"][0]["after"] == "F3 full, Zusatz A"
+    client.post(f"{BASE}/positions/bulk/apply", json=swap, headers=HEADERS)
+    remove = {**body, "field": "package_remove", "value": str(extra["id"])}
+    client.post(f"{BASE}/positions/bulk/apply", json=remove, headers=HEADERS)
+    db.expire_all()
+    assert db.get(LicPosition, ids[0]).package_ids == [f3["id"]]  # type: ignore[union-attr]
+    clear = {"ids": ids[:1], "action": "setzen", "field": "package_clear"}
+    client.post(f"{BASE}/positions/bulk/apply", json=clear, headers=HEADERS)
+    db.expire_all()
+    assert db.get(LicPosition, ids[0]).package_ids == []  # type: ignore[union-attr]
     events = db.scalars(
         select(LicPositionEvent.text).where(LicPositionEvent.position_id == ids[1])
     ).all()
@@ -81,8 +113,9 @@ def test_bulk_preview_apply_delete_export(
     assert client.post(f"{BASE}/positions/bulk/apply", json=text, headers=HEADERS).json() == {
         "affected": 3,
         "unchanged": 0,
+        "skipped": 0,
     }
-    bad = {"ids": ids, "action": "setzen", "field": "package_id", "value": "999999"}
+    bad = {"ids": ids, "action": "setzen", "field": "package_add", "value": "999999"}
     assert client.post(f"{BASE}/positions/bulk/apply", json=bad, headers=HEADERS).status_code == 422
     nofield = {"ids": ids, "action": "setzen"}
     assert (
@@ -102,7 +135,7 @@ def test_bulk_preview_apply_delete_export(
     )
     with zipfile.ZipFile(io.BytesIO(exported.content)) as archive:
         sheet = archive.read("xl/worksheets/sheet1.xml").decode()
-    assert "Geplantes Paket" in sheet and "Stelle 0" in sheet and "Stelle 2" not in sheet
+    assert "Geplante Pakete" in sheet and "Stelle 0" in sheet and "Stelle 2" not in sheet
 
     # Leser dürfen exportieren, aber nichts ändern
     reader = client_for(["Lizenzen.Leser"], "lz-bulk-leser")
@@ -121,6 +154,7 @@ def test_bulk_preview_apply_delete_export(
     assert client.post(f"{BASE}/positions/bulk/apply", json=delete, headers=HEADERS).json() == {
         "affected": 3,
         "unchanged": 0,
+        "skipped": 0,
     }
     db.expire_all()
     assert db.scalars(select(LicPosition).where(LicPosition.id.in_(ids))).all() == []

@@ -245,12 +245,12 @@ def test_packages(manager: tuple[TestClient, FakeDirectory], db: Session) -> Non
     position = post(
         client,
         "/positions",
-        {"org_id": org["id"], "title": "Sachbearbeitung", "package_id": full["id"]},
+        {"org_id": org["id"], "title": "Sachbearbeitung", "package_ids": [full["id"]]},
     )
     assert client.delete(f"{BASE}/packages/{full['id']}", headers=HEADERS).status_code == 200
     detail = client.get(f"{BASE}/positions/{position['id']}").json()
-    assert detail["package_id"] is None
-    assert detail["events"][0]["text"].startswith("Paket „E3 voll“ entfernt")
+    assert detail["package_ids"] == []
+    assert detail["events"][0]["text"].startswith("Paket „E3 voll“ gelöscht")
     actions = set(db.scalars(select(AuditLog.action).where(AuditLog.module == "lizenzen")))
     assert {"lizenzen.paket_angelegt", "lizenzen.paket_geloescht"} <= actions
 
@@ -282,18 +282,19 @@ def test_orgs_and_positions(manager: tuple[TestClient, FakeDirectory], db: Sessi
             "title": "Sachbearbeitung",
             "department": "Fachgruppe A",
             "person": {"oid": PERSON.upper(), "name": "Ina Beispiel", "upn": "ina@example.com"},
-            "package_id": e3["id"],
+            "package_ids": [e3["id"]],
         },
     )
-    assert first["person_oid"] == PERSON and first["package_name"] == "E3 full"
-    assert first["sku_name"] == "Microsoft 365 E3"
+    assert first["person_oid"] == PERSON and first["package_ids"] == [e3["id"]]
+    assert first["packages"][0]["name"] == "E3 full"
+    assert first["packages"][0]["sku_name"] == "Microsoft 365 E3"
     assert first["events"][0]["text"] == "Stelle angelegt, Lizenz geplant: E3 full"
     free = post(client, "/positions", {**base, "title": "Assistenz", "person_text": "Max Muster"})
     third = post(client, "/positions", {**base, "group_label": "Gruppe 2", "title": "Leitung"})
 
     for bad in (
         {**base, "title": " "},
-        {**base, "title": "A", "package_id": 999999},
+        {**base, "title": "A", "package_ids": [999999]},
         {**base, "org_id": 999999, "title": "A"},
         {**base, "title": "A", "person": {"oid": "kaputt"}},
         {**base, "title": "A", "note": "zwei\nZeilen"},
@@ -307,7 +308,7 @@ def test_orgs_and_positions(manager: tuple[TestClient, FakeDirectory], db: Sessi
             **base,
             "title": "Sachbearbeitung",
             "department": "Fachgruppe B",
-            "package_id": f3["id"],
+            "package_ids": [f3["id"]],
         },
         headers=HEADERS,
     ).json()
@@ -316,20 +317,18 @@ def test_orgs_and_positions(manager: tuple[TestClient, FakeDirectory], db: Sessi
     assert not any("Ina" in text for text in texts)
     assert changed["person_oid"] is None and changed["person_name"] == ""
 
-    # Mehrere auf einmal
-    bulk = client.post(
-        f"{BASE}/positions/bulk",
-        json={"ids": [free["id"], third["id"]], "package_id": e3["id"]},
-        headers=HEADERS,
-    )
-    assert bulk.status_code == 200 and {row["package_name"] for row in bulk.json()} == {"E3 full"}
-    missing = client.post(
-        f"{BASE}/positions/bulk",
-        json={"ids": [free["id"], 999999], "package_id": None},
-        headers=HEADERS,
-    )
-    assert missing.status_code == 422
-
+    for position in (free, third):
+        client.put(
+            f"{BASE}/positions/{position['id']}",
+            json={
+                **base,
+                "title": position["title"],
+                "group_label": position["group_label"],
+                "person_text": position["person_text"],
+                "package_ids": [e3["id"]],
+            },
+            headers=HEADERS,
+        )
     assert len(client.get(f"{BASE}/positions", params={"org_id": org_a["id"]}).json()) == 3
     assert client.get(f"{BASE}/positions", params={"org_id": org_b["id"]}).json() == []
 
@@ -401,7 +400,7 @@ def test_deviations_notifications_and_tasks(
     org = post(client, "/orgs", {"name": "Organisation A"})[0]
     ina = {"oid": PERSON, "name": "Ina Beispiel", "upn": "ina@example.com"}
     base = {"org_id": org["id"]}
-    a = post(client, "/positions", {**base, "title": "A", "person": ina, "package_id": f3["id"]})
+    a = post(client, "/positions", {**base, "title": "A", "person": ina, "package_ids": [f3["id"]]})
     b = post(
         client,
         "/positions",
@@ -409,10 +408,10 @@ def test_deviations_notifications_and_tasks(
             **base,
             "title": "B",
             "person": {"oid": MAX, "name": "Max Muster"},
-            "package_id": full["id"],
+            "package_ids": [full["id"]],
         },
     )
-    post(client, "/positions", {**base, "title": "C", "package_id": full["id"]})
+    post(client, "/positions", {**base, "title": "C", "package_ids": [full["id"]]})
     post(client, "/positions", {**base, "title": "D", "person": ina})
 
     # Erster Abgleich: Ausgangsstand, nichts ist „neu“, die Glocke bleibt still
@@ -424,7 +423,6 @@ def test_deviations_notifications_and_tasks(
             "anderes_paket",
             "nicht_in_gruppe",
             "frei_mit_lizenz",
-            "ohne_plan",
             "doppelte_stelle",
             "ohne_stelle",
             "deaktiviert",
@@ -449,14 +447,15 @@ def test_deviations_notifications_and_tasks(
     # Neue Abweichung nach dem Ausgangsstand: wird gemeldet
     client.put(
         f"{BASE}/positions/{a['id']}",
-        json={**base, "title": "A", "person": ina, "package_id": None},
+        json={**base, "title": "A", "person": ina, "package_ids": []},
         headers=HEADERS,
     )
     client.post(f"{BASE}/packages/refresh", headers=HEADERS)
     fresh = [entry for entry in client.get(f"{BASE}/deviations").json()["entries"] if entry["new"]]
-    assert [entry["kind"] for entry in fresh] == ["ohne_plan"]
+    # Ina plant nirgends mehr etwas: Stellen A und D ohne Plan
+    assert [entry["kind"] for entry in fresh] == ["ohne_plan", "ohne_plan"]
     events = list(licensing_notifications(db, settings, now))
-    assert [event.kind for event in events] == ["lizenzen.abweichung"]
+    assert [event.kind for event in events] == ["lizenzen.abweichung"] * 2
     assert "In einer Paketgruppe, Stelle plant keine Lizenz" in events[0].title
 
     overview = client.get(f"{BASE}/overview").json()
@@ -568,7 +567,7 @@ def test_inventory_license_block(manager: tuple[TestClient, FakeDirectory], db: 
         position = post(
             client,
             "/positions",
-            {"org_id": org["id"], "title": "A", "person": ina, "package_id": limited["id"]},
+            {"org_id": org["id"], "title": "A", "person": ina, "package_ids": [limited["id"]]},
         )
         # Über die Person verknüpft; die Liste nennt die Stelle im IT-Bestand
         assert position["inventory_label"] == "LZ-1 Sachbearbeitung"
@@ -602,7 +601,7 @@ def test_inventory_license_block(manager: tuple[TestClient, FakeDirectory], db: 
             {
                 "org_id": org["id"],
                 "title": "Assistenz",
-                "package_id": full["id"],
+                "package_ids": [full["id"]],
                 "inventory_position_id": free.id,
             },
         )
@@ -652,3 +651,63 @@ def test_service_names_and_groups() -> None:
         "Intune",
         "Nucleus",
     ]
+
+
+@pytest.mark.db
+def test_basis_and_extra_packages(manager: tuple[TestClient, FakeDirectory], db: Session) -> None:
+    """Eine Stelle plant höchstens ein Basispaket und beliebig viele Zusatzpakete."""
+    client, directory = manager
+    directory.member_lists = {
+        GROUP_FULL: [Member(PERSON, "Ina Beispiel", "ina@example.com", "Ina", "Beispiel", True)],
+        GROUP_LIMITED: [],
+        GROUP_F3: [],
+    }
+    full = post(client, "/packages", {"name": "E3 full", "group_oid": GROUP_FULL})
+    f3 = post(client, "/packages", {"name": "F3 full", "group_oid": GROUP_F3})
+    extra = post(
+        client, "/packages", {"name": "Zusatz A", "group_oid": GROUP_LIMITED, "kind": "zusatz"}
+    )
+    assert extra["kind"] == "zusatz" and full["kind"] == "basis"
+    org = post(client, "/orgs", {"name": "Organisation A"})[0]
+    ina = {"oid": PERSON, "name": "Ina Beispiel", "upn": "ina@example.com"}
+    two_basis = client.post(
+        f"{BASE}/positions",
+        json={"org_id": org["id"], "title": "A", "package_ids": [full["id"], f3["id"]]},
+        headers=HEADERS,
+    )
+    assert two_basis.status_code == 422 and "Basispaket" in two_basis.json()["detail"]
+    position = post(
+        client,
+        "/positions",
+        {
+            "org_id": org["id"],
+            "title": "A",
+            "person": ina,
+            "package_ids": [extra["id"], full["id"]],
+        },
+    )
+    # Basispaket zuerst
+    assert [pack["name"] for pack in position["packages"]] == ["E3 full", "Zusatz A"]
+    assert position["events"][0]["text"] == "Stelle angelegt, Lizenz geplant: E3 full, Zusatz A"
+
+    # Ina ist nur in der Gruppe des Basispakets: das Zusatzpaket fehlt
+    client.post(f"{BASE}/packages/refresh", headers=HEADERS)
+    rows = {row["title"]: row for row in client.get(f"{BASE}/positions").json()}
+    assert rows["A"]["deviations"] == ["nicht_in_gruppe"]
+    overview = client.get(f"{BASE}/overview").json()
+    planned = {row["name"]: row["planned"] for row in overview["packages"]}
+    assert planned["E3 full"] == 1 and planned["Zusatz A"] == 1
+
+    # In beiden Gruppen: keine Abweichung, auch nicht „mehrere Basispakete“
+    directory.member_lists[GROUP_LIMITED] = directory.member_lists[GROUP_FULL]
+    client.post(f"{BASE}/packages/refresh", headers=HEADERS)
+    rows = {row["title"]: row for row in client.get(f"{BASE}/positions").json()}
+    assert rows["A"]["deviations"] == []
+
+    # Zum Basispaket machen geht nicht, solange die Stelle schon eines plant
+    clash = client.put(
+        f"{BASE}/packages/{extra['id']}",
+        json={"name": "Zusatz A", "kind": "basis"},
+        headers=HEADERS,
+    )
+    assert clash.status_code == 409

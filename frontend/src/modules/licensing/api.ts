@@ -13,10 +13,19 @@ export interface Service {
   group: string;
 }
 
+/** Basis (z. B. E3, F3; höchstens eines je Stelle) oder Zusatz (z. B. Entra ID P2) */
+export type PackageKind = "basis" | "zusatz";
+
+export const PACKAGE_KIND_LABELS: Record<PackageKind, string> = {
+  basis: "Basispaket",
+  zusatz: "Zusatzpaket",
+};
+
 export interface Package {
   id: number;
   name: string;
   note: string;
+  kind: PackageKind;
   group_oid: string;
   group_name: string;
   sku_id: string;
@@ -34,6 +43,7 @@ export interface Package {
 export interface PackageUpdate {
   name: string;
   note: string;
+  kind: PackageKind;
   sort: number;
 }
 
@@ -60,6 +70,13 @@ export interface OrgUpdate {
   sort: number;
 }
 
+export interface PlannedPackage {
+  id: number;
+  name: string;
+  kind: PackageKind;
+  sku_name: string;
+}
+
 export interface Position {
   id: number;
   org_id: number;
@@ -74,9 +91,9 @@ export interface Position {
   person_upn: string;
   /** Name ohne Konto in Entra (z. B. aus einem Import) */
   person_text: string;
-  package_id: number | null;
-  package_name: string | null;
-  sku_name: string | null;
+  /** Geplante Pakete, Basispaket zuerst; leer = keine Lizenz */
+  package_ids: number[];
+  packages: PlannedPackage[];
   note: string;
   created_at: string;
   updated_at: string;
@@ -109,7 +126,7 @@ export interface PositionUpdate {
   group_label: string;
   person: { oid: string; name: string; upn: string } | null;
   person_text: string;
-  package_id: number | null;
+  package_ids: number[];
   note: string;
   inventory_position_id: number | null;
 }
@@ -178,13 +195,19 @@ export const updatePosition = (id: number, body: PositionUpdate): Promise<Positi
 export const deletePosition = (id: number): Promise<void> => deleteJson(`${BASE}/positions/${id}`);
 /** Mehrfachaktion für Stellen: ein Feld setzen oder löschen. */
 export type PositionBulkField =
-  "package_id" | "department" | "group_label" | "cost_center" | "staff_group";
+  | "package_add"
+  | "package_remove"
+  | "package_clear"
+  | "department"
+  | "group_label"
+  | "cost_center"
+  | "staff_group";
 
 export interface PositionBulk {
   ids: number[];
   action: "setzen" | "loeschen";
   field?: PositionBulkField;
-  /** Paket-ID als Text oder Text des Felds; leer = keine Lizenz bzw. leer */
+  /** Paket-ID als Text (hinzufügen, entfernen) oder Text des Felds */
   value?: string;
 }
 
@@ -193,15 +216,12 @@ export const previewPositionBulk = (body: PositionBulk): Promise<BulkPreview> =>
 
 export const applyPositionBulk = (
   body: PositionBulk,
-): Promise<{ affected: number; unchanged: number }> =>
+): Promise<{ affected: number; unchanged: number; skipped: number }> =>
   postJson(`${BASE}/positions/bulk/apply`, body);
 
 /** Stellen als Excel-Datei: alle (ids weglassen) oder die gewählten. */
 export const exportPositions = (ids?: number[]): Promise<void> =>
   downloadFile(`${BASE}/positions/export`, { ids: ids ?? null }, "stellen.xlsx");
-
-export const bulkPackage = (ids: number[], packageId: number | null): Promise<Position[]> =>
-  postJson(`${BASE}/positions/bulk`, { ids, package_id: packageId });
 
 export const searchLicensePeople = (query: string): Promise<Person[]> =>
   getJson(`${BASE}/people?q=${encodeURIComponent(query)}`);
@@ -235,6 +255,11 @@ export interface DeviationList {
 export const fetchDeviations = (): Promise<DeviationList> => getJson(`${BASE}/deviations`);
 
 /** Wer auf der Stelle sitzt, für Listen: Person aus Entra, sonst der Name als Text */
+/** Geplante Pakete als Text, z. B. „E3 full, Entra ID P2“; leer ohne Lizenz. */
+export function packagesLabel(position: Position): string {
+  return position.packages.map((pack) => pack.name).join(", ");
+}
+
 export function personLabel(position: Position): string {
   return position.person_name || position.person_text;
 }
@@ -283,7 +308,8 @@ export interface ImportCheckRow {
   group_label: string;
   name: string;
   license: string;
-  package_id: number | null;
+  /** Pakete aus den Lizenzwerten bzw. das Paket des Blatts */
+  package_ids: number[];
   match: MatchCategory;
   person: ImportCandidate | null;
   candidates: ImportCandidate[];
@@ -305,7 +331,8 @@ export interface ImportCheck {
 
 export interface ImportSheetIn {
   name: string;
-  org_id: number | null;
+  /** Vorhandene Organisation (Pflicht) */
+  org_id: number;
   /** Paket für Zeilen ohne eigenen Lizenzwert; null: keine Lizenz */
   default_package_id: number | null;
   roles: ColumnRole[];
@@ -324,14 +351,13 @@ export interface ImportApplyRow {
   group_label: string;
   person: { oid: string; name: string; upn: string } | null;
   person_text: string;
-  package_id: number | null;
+  package_ids: number[];
 }
 
 export interface ImportApplyResult {
   created: number;
   updated: number;
   skipped: number;
-  orgs_created: number;
 }
 
 export async function readImportFile(file: File): Promise<{ sheets: ImportSheet[] }> {
@@ -358,10 +384,12 @@ export const checkImport = (body: {
   sheets: ImportSheetIn[];
   packages: ImportPackageMap;
   mode: "neu" | "aktualisieren";
+  /** Von Hand gewählte Personen je Zeile: Objekt-ID oder leer (keine Person) */
+  persons?: Record<string, string>;
 }): Promise<ImportCheck> => postJson(`${BASE}/import/check`, body, { quiet: true });
 
 export const applyImport = (body: {
-  sheets: { name: string; org_id: number | null; mode: OrgMode }[];
+  sheets: { name: string; org_id: number }[];
   rows: ImportApplyRow[];
 }): Promise<ImportApplyResult> => postJson(`${BASE}/import/apply`, body);
 

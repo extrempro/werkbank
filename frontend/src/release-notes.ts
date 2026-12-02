@@ -24,6 +24,24 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.192.0",
+    date: "2026-12-01",
+    summary: "Lizenzverwaltung: mehrere Pakete je Stelle, Import ohne doppelte Stellen.",
+    sections: [
+      {
+        area: "Lizenzverwaltung",
+        entries: [
+          "Eine Stelle kann jetzt mehrere Pakete planen: ein Basispaket wie E3 oder F3 und dazu Zusatzpakete wie Entra ID P2. Die Art stellst du unter „Pakete“ ein.",
+          "Bei mehreren Stellen fügst du ein Paket hinzu, entfernst es oder stellst auf „Keine Lizenz“.",
+          "Der Abgleich prüft jedes geplante Paket. Basis- und Zusatzpaket zusammen sind keine Warnung mehr.",
+          "Beim Import wählst du für jedes Blatt eine vorhandene Organisation; neue legst du vorher unter „Pakete“ an.",
+          "Mehrere Lizenzen in einer Zelle, zum Beispiel „E3, P2“, werden zu mehreren Paketen.",
+          "Ein erneuter Import legt Personen nicht mehr doppelt an und überschreibt keine Stelle, auf der schon jemand anderes sitzt.",
+        ],
+      },
+    ],
+  },
+  {
     version: "0.191.0",
     date: "2026-12-01",
     summary: "Hardware: mehrere Geräte auf einmal bearbeiten, ausmustern und exportieren.",

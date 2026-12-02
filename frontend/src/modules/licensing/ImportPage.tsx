@@ -2,12 +2,13 @@ import { useEffect, useRef, useState } from "react";
 import { errorText } from "../../api";
 import { ConfirmButton } from "../../components/ConfirmDialog";
 import { Feedback, type FeedbackMessage } from "../../components/Feedback";
+import { Field } from "../../components/Field";
 import { FileDrop } from "../../components/FileDrop";
 import { FilterBar } from "../../components/FilterBar";
 import { FormStep } from "../../components/FormStep";
 import { InfoTip } from "../../components/InfoTip";
 import { Link } from "../../components/Link";
-import { LICENSING_POSITIONS_PATH } from "../../navigation";
+import { LICENSING_PACKAGES_PATH, LICENSING_POSITIONS_PATH } from "../../navigation";
 import {
   applyImport,
   checkImport,
@@ -23,7 +24,6 @@ import {
   type ImportSheet,
   type MatchCategory,
   type Org,
-  type OrgMode,
   type Package,
 } from "./api";
 import { LicensingHead } from "./shared";
@@ -56,13 +56,13 @@ const FLAG_LABELS: Record<string, string> = {
   doppelt: "Person mehrmals in der Datei",
   gleich: "gleiche Zeile schon weiter oben",
   schon_auf_stelle: "Person steht schon auf einer anderen Stelle",
+  mehrere_basis: "Mehrere Basispakete in der Zeile: nur das erste übernommen",
 };
 
 interface SheetChoice {
   include: boolean;
-  /** Bestehende Organisation; null: neue mit dem Namen des Blatts */
+  /** Vorhandene Organisation; null: noch nicht gewählt (Pflicht) */
   orgId: number | null;
-  mode: OrgMode;
   /** Paket für Zeilen ohne eigenen Lizenzwert; null: keine Lizenz */
   packageId: number | null;
   roles: ColumnRole[];
@@ -75,11 +75,23 @@ interface RowChoice {
   action: ImportAction;
 }
 
-function defaultChoice(row: ImportCheckRow): RowChoice {
+function defaultChoice(row: ImportCheckRow, picked?: string): RowChoice {
   return {
-    person: row.match === "eindeutig" && row.person ? row.person.oid : row.name ? "text" : "keine",
+    person:
+      picked ??
+      (row.match === "eindeutig" && row.person ? row.person.oid : row.name ? "text" : "keine"),
     action: row.action,
   };
+}
+
+/** Von Hand gewählte Personen für den Server: Objekt-ID oder leer (Text oder frei). */
+function personsIn(picked: Record<string, string>): Record<string, string> {
+  return Object.fromEntries(
+    Object.entries(picked).map(([id, value]) => [
+      id,
+      value === "text" || value === "keine" ? "" : value,
+    ]),
+  );
 }
 
 type Filter = "alle" | MatchCategory | "hinweise";
@@ -142,6 +154,8 @@ export function ImportPage() {
   const [packageMap, setPackageMap] = useState<ImportPackageMap>({});
   const [mode, setMode] = useState<"neu" | "aktualisieren">("neu");
   const [rowChoices, setRowChoices] = useState<Record<string, RowChoice>>({});
+  // Von Hand gewählte Personen je Zeile; die Prüfung rechnet Zuordnung und Vorschlag damit neu
+  const [personMap, setPersonMap] = useState<Record<string, string>>({});
   const [filter, setFilter] = useState<Filter>("alle");
   const [search, setSearch] = useState("");
   const [limit, setLimit] = useState(PAGE);
@@ -200,7 +214,6 @@ export function ImportPage() {
           read.sheets.map((sheet) => ({
             include: true,
             orgId: sheet.org_id,
-            mode: "stellen",
             packageId: null,
             roles: sheet.columns.map((column) => column.role),
           })),
@@ -211,10 +224,14 @@ export function ImportPage() {
   };
 
   const included = (sheets ?? []).filter((_, index) => choices[index]?.include);
+  // Jedes übernommene Blatt braucht eine vorhandene Organisation
+  const missingOrg = (sheets ?? []).filter(
+    (_, index) => choices[index]?.include && choices[index]?.orgId === null,
+  );
   const sheetsIn = () =>
     (sheets ?? []).flatMap((sheet, index) => {
       const choice = choices[index];
-      return choice?.include
+      return choice?.include && choice.orgId !== null
         ? [
             {
               name: sheet.name,
@@ -228,17 +245,45 @@ export function ImportPage() {
         : [];
     });
 
-  const runCheck = (nextMap = packageMap, nextMode = mode, next = false) => {
+  const runCheck = (
+    nextMap = packageMap,
+    nextMode = mode,
+    next = false,
+    nextPersons = next ? {} : personMap,
+  ) => {
     setBusy(true);
     setMessage(null);
-    checkImport({ sheets: sheetsIn(), packages: nextMap, mode: nextMode })
+    const before = check;
+    checkImport({
+      sheets: sheetsIn(),
+      packages: nextMap,
+      mode: nextMode,
+      persons: personsIn(nextPersons),
+    })
       .then((checked) => {
         setCheck(checked);
         if (next) {
           setStep(3);
         }
         setPackageMap(checked.packages);
-        setRowChoices(Object.fromEntries(checked.rows.map((row) => [row.id, defaultChoice(row)])));
+        setPersonMap(nextPersons);
+        // Von Hand geänderte Aktionen bleiben, solange sie zur Zeile noch passen
+        const oldRows = new Map((before?.rows ?? []).map((row) => [row.id, row]));
+        setRowChoices((current) =>
+          Object.fromEntries(
+            checked.rows.map((row) => {
+              const fresh = defaultChoice(row, nextPersons[row.id]);
+              const old = oldRows.get(row.id);
+              const mine = current[row.id];
+              const valid =
+                mine !== undefined &&
+                (mine.action === "weglassen" ||
+                  (mine.action === "anlegen") === (row.existing_id === null));
+              const changedByHand = !next && old && mine && mine.action !== old.action;
+              return [row.id, changedByHand && valid ? { ...fresh, action: mine.action } : fresh];
+            }),
+          ),
+        );
         setLimit(PAGE);
       })
       .catch((problem: unknown) => fail(problem, "Die Prüfung ist fehlgeschlagen."))
@@ -276,7 +321,9 @@ export function ImportPage() {
   const apply = () => {
     const sheetsOut = (sheets ?? []).flatMap((sheet, index) => {
       const choice = choices[index];
-      return choice?.include ? [{ name: sheet.name, org_id: choice.orgId, mode: choice.mode }] : [];
+      return choice?.include && choice.orgId !== null
+        ? [{ name: sheet.name, org_id: choice.orgId }]
+        : [];
     });
     const rowsOut = decided.map(({ row, choice }) => {
       const candidate = [row.person, ...row.candidates].find((item) => item?.oid === choice.person);
@@ -291,7 +338,7 @@ export function ImportPage() {
         group_label: row.group_label,
         person: candidate ? { oid: candidate.oid, name: candidate.name, upn: candidate.upn } : null,
         person_text: !candidate && choice.person === "text" ? row.name : "",
-        package_id: row.license ? (packageMap[row.sheet]?.[row.license] ?? null) : row.package_id,
+        package_ids: row.package_ids,
       };
     });
     return applyImport({ sheets: sheetsOut, rows: rowsOut }).then(
@@ -358,6 +405,13 @@ export function ImportPage() {
 
       {sheets && step === 2 && (
         <FormStep number={2} title="Blätter und Spalten zuordnen">
+          {orgs.length === 0 && (
+            <p className="hint-box hint-warn">
+              Es gibt noch keine Organisation. Leg sie zuerst unter{" "}
+              <Link to={LICENSING_PACKAGES_PATH}>Pakete</Link> bei „Organisationen“ an, dann ordnest
+              du hier jedes Blatt einer Organisation zu.
+            </p>
+          )}
           {sheets.map((sheet, index) => {
             const choice = choices[index];
             if (!choice) {
@@ -384,7 +438,7 @@ export function ImportPage() {
                   {choice.include && (
                     <span className="small lz-import-sheet-sum">
                       {choice.orgId === null
-                        ? `neu anlegen · ${choice.mode === "stellen" ? "Stellen" : "Kontingente"}`
+                        ? "Organisation fehlt"
                         : (orgs.find((org) => org.id === choice.orgId)?.name ?? "bestehend")}
                       {" · Paket ohne Lizenz: "}
                       {packages.find((pack) => pack.id === choice.packageId)?.name ?? "keine"}
@@ -415,12 +469,21 @@ export function ImportPage() {
                     </button>
                   )}
                 </div>
-                {choice.include && openSheets.has(index) && (
-                  <>
-                    <div className="tool-row">
-                      <label className="filter-field">
-                        Organisation
+                {choice.include && (
+                  <div className="tool-row">
+                    <Field
+                      label="Organisation"
+                      required
+                      error={
+                        choice.orgId === null
+                          ? "Wähle eine Organisation. Neue legst du unter „Pakete“ an."
+                          : undefined
+                      }
+                    >
+                      {(control) => (
                         <select
+                          {...control}
+                          aria-label={`Organisation für ${sheet.name}`}
                           value={choice.orgId ?? ""}
                           onChange={(event) =>
                             setSheet(index, {
@@ -428,28 +491,20 @@ export function ImportPage() {
                             })
                           }
                         >
-                          <option value="">neu anlegen: {sheet.name}</option>
+                          <option value="">bitte wählen</option>
                           {orgs.map((org) => (
                             <option key={org.id} value={org.id}>
                               {org.name}
                             </option>
                           ))}
                         </select>
-                      </label>
-                      {choice.orgId === null && (
-                        <label className="filter-field">
-                          Zählweise <InfoTip term="lizenzen.zaehlweise" />
-                          <select
-                            value={choice.mode}
-                            onChange={(event) =>
-                              setSheet(index, { mode: event.target.value as OrgMode })
-                            }
-                          >
-                            <option value="stellen">Stellen</option>
-                            <option value="kontingente">Kontingente</option>
-                          </select>
-                        </label>
                       )}
+                    </Field>
+                  </div>
+                )}
+                {choice.include && openSheets.has(index) && (
+                  <>
+                    <div className="tool-row">
                       <label className="filter-field">
                         Paket für Zeilen ohne Lizenz <InfoTip term="lizenzen.import-paket" />
                         <select
@@ -538,7 +593,7 @@ export function ImportPage() {
             <button
               type="button"
               className="button button-primary"
-              disabled={busy || included.length === 0}
+              disabled={busy || included.length === 0 || missingOrg.length > 0}
               onClick={() => runCheck(packageMap, mode, true)}
             >
               {busy ? "Wird geprüft …" : "Weiter zu Prüfen"}
@@ -672,9 +727,9 @@ export function ImportPage() {
                         item !== null &&
                         all.findIndex((other) => other?.oid === item.oid) === position,
                     );
-                    const packId = row.license
-                      ? packageMap[row.sheet]?.[row.license]
-                      : row.package_id;
+                    const packNames = row.package_ids.map(
+                      (id) => packages.find((pack) => pack.id === id)?.name ?? "?",
+                    );
                     return (
                       <tr key={row.id}>
                         <th scope="row">
@@ -709,7 +764,13 @@ export function ImportPage() {
                               className="lz-import-person"
                               aria-label={`Person für ${row.title} (Zeile ${row.line})`}
                               value={choice.person}
-                              onChange={(event) => setRow(row.id, { person: event.target.value })}
+                              disabled={busy}
+                              onChange={(event) =>
+                                runCheck(packageMap, mode, false, {
+                                  ...personMap,
+                                  [row.id]: event.target.value,
+                                })
+                              }
                             >
                               {options.map((item) =>
                                 item ? (
@@ -724,9 +785,7 @@ export function ImportPage() {
                           )}
                         </td>
                         <td data-label="Paket">
-                          {packId
-                            ? (packages.find((pack) => pack.id === packId)?.name ?? "–")
-                            : "keine Lizenz"}
+                          {packNames.length > 0 ? packNames.join(", ") : "keine Lizenz"}
                           {row.license && <span className="fg-sub">aus „{row.license}“</span>}
                         </td>
                         <td data-label="Hinweise">
@@ -801,8 +860,7 @@ export function ImportPage() {
           <h2 id="lz-import-done-title">Import übernommen</h2>
           <p>
             {result.created} Stellen angelegt, {result.updated} aktualisiert, {result.skipped}{" "}
-            Zeilen weggelassen
-            {result.orgs_created > 0 ? `, ${result.orgs_created} Organisationen neu` : ""}.
+            Zeilen weggelassen.
           </p>
           <div className="actions">
             <Link to={LICENSING_POSITIONS_PATH} className="button button-primary">

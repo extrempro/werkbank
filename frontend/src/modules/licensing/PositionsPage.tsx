@@ -6,6 +6,7 @@ import { ConfirmButton } from "../../components/ConfirmDialog";
 import { DetailSheet } from "../../components/DetailSheet";
 import { Feedback, type FeedbackMessage } from "../../components/Feedback";
 import {
+  CheckChips,
   ErrorSummary,
   Field,
   problemFor,
@@ -40,11 +41,13 @@ import {
   fetchPackages,
   fetchPosition,
   fetchPositions,
+  packagesLabel,
   personLabel,
   searchInventoryPositions,
   searchLicensePeople,
   updatePosition,
   type Org,
+  PACKAGE_KIND_LABELS,
   type Package,
   type Position,
   type PositionBulk,
@@ -95,7 +98,7 @@ function compareBy(key: PositionSort): (left: Position, right: Position) => numb
         Number(!personLabel(left)) - Number(!personLabel(right)) ||
         byText(personLabel(left), personLabel(right));
     case "paket":
-      return (left, right) => byText(left.package_name ?? "~", right.package_name ?? "~");
+      return (left, right) => byText(packagesLabel(left) || "~", packagesLabel(right) || "~");
     case "angelegt":
       return (left, right) => left.created_at.localeCompare(right.created_at);
     default:
@@ -112,7 +115,7 @@ function groupOf(position: Position, group: PositionGroup): string {
     case "gruppe":
       return position.group_label || "Ohne Gruppe";
     case "paket":
-      return position.package_name ?? "Keine Lizenz";
+      return packagesLabel(position) || "Keine Lizenz";
     default:
       return "";
   }
@@ -128,7 +131,7 @@ function emptyForm(orgId: number | null): PositionUpdate {
     group_label: "",
     person: null,
     person_text: "",
-    package_id: null,
+    package_ids: [],
     note: "",
     inventory_position_id: null,
   };
@@ -146,7 +149,7 @@ function formOf(position: PositionDetail): PositionUpdate {
       ? { oid: position.person_oid, name: position.person_name, upn: position.person_upn }
       : null,
     person_text: position.person_text,
-    package_id: position.package_id,
+    package_ids: position.package_ids,
     note: position.note,
     inventory_position_id:
       position.inventory_via === "manuell" ? position.inventory_position_id : null,
@@ -176,7 +179,7 @@ function PositionFacts({ detail }: { detail: PositionDetail }) {
     ["Abteilung", detail.department],
     ["Gruppe", detail.group_label],
     ["Person", personLabel(detail) || "frei"],
-    ["Geplantes Paket", detail.package_name ?? "keine Lizenz"],
+    ["Geplante Pakete", packagesLabel(detail) || "keine Lizenz"],
     ["Notiz", detail.note],
   ];
   return (
@@ -246,6 +249,8 @@ function PositionEditor({
     };
   }, [id]);
 
+  const kindOf = (id: number) => packages.find((pack) => pack.id === id)?.kind;
+  const basisOf = (ids: readonly number[]) => ids.find((id) => kindOf(id) === "basis");
   const set = <K extends keyof PositionUpdate>(key: K, value: PositionUpdate[K]) =>
     setForm((current) => ({ ...current, [key]: value }));
 
@@ -397,7 +402,7 @@ function PositionEditor({
             </Field>
           )}
           <Field
-            label="Geplantes Paket"
+            label="Basispaket"
             info={<InfoTip term="lizenzen.paket" />}
             hint={
               packages.length === 0 ? (
@@ -411,21 +416,42 @@ function PositionEditor({
             {(control) => (
               <select
                 {...control}
-                value={form.package_id ?? ""}
+                value={basisOf(form.package_ids) ?? ""}
                 onChange={(event) =>
-                  set("package_id", event.target.value ? Number(event.target.value) : null)
+                  set("package_ids", [
+                    ...form.package_ids.filter((id) => kindOf(id) !== "basis"),
+                    ...(event.target.value ? [Number(event.target.value)] : []),
+                  ])
                 }
               >
-                <option value="">keine Lizenz</option>
-                {packages.map((pack) => (
-                  <option key={pack.id} value={pack.id}>
-                    {pack.name}
-                    {pack.sku_name ? ` (${pack.sku_name})` : ""}
-                  </option>
-                ))}
+                <option value="">kein Basispaket</option>
+                {packages
+                  .filter((pack) => pack.kind === "basis")
+                  .map((pack) => (
+                    <option key={pack.id} value={pack.id}>
+                      {pack.name}
+                      {pack.sku_name ? ` (${pack.sku_name})` : ""}
+                    </option>
+                  ))}
               </select>
             )}
           </Field>
+          {packages.some((pack) => pack.kind === "zusatz") && (
+            <CheckChips
+              legend="Zusatzpakete"
+              value={form.package_ids.filter((id) => kindOf(id) === "zusatz")}
+              options={packages
+                .filter((pack) => pack.kind === "zusatz")
+                .map((pack) => ({ value: pack.id, label: pack.name }))}
+              onChange={(chosen) =>
+                set("package_ids", [
+                  ...form.package_ids.filter((id) => kindOf(id) !== "zusatz"),
+                  ...chosen,
+                ])
+              }
+              hint="Zusätzlich zum Basispaket, z. B. für mehr Sicherheit."
+            />
+          )}
           {detail?.inventory_via === "person" && !form.inventory_position_id ? (
             <p className="small">
               Mit dem IT-Bestand über die Person verknüpft: {detail.inventory_label}
@@ -550,13 +576,13 @@ export function PositionsPage() {
       (status === "alle" ||
         (status === "besetzt" && !isFree(row)) ||
         (status === "frei" && isFree(row)) ||
-        (status === "ohne" && row.package_id === null) ||
+        (status === "ohne" && row.package_ids.length === 0) ||
         (status === "abweichung" && row.deviations.length > 0)) &&
       (orgFilter === "" || String(row.org_id) === orgFilter) &&
       (packageFilter === "" ||
         (packageFilter === NONE
-          ? row.package_id === null
-          : String(row.package_id) === packageFilter)) &&
+          ? row.package_ids.length === 0
+          : row.package_ids.includes(Number(packageFilter)))) &&
       (needle === "" ||
         [
           row.title,
@@ -611,7 +637,7 @@ export function PositionsPage() {
   const counts = {
     besetzt: all.filter((row) => !isFree(row)).length,
     frei: all.filter(isFree).length,
-    ohne: all.filter((row) => row.package_id === null).length,
+    ohne: all.filter((row) => row.package_ids.length === 0).length,
     abweichung: all.filter((row) => row.deviations.length > 0).length,
   };
   const reload = () =>
@@ -923,8 +949,16 @@ export function PositionsPage() {
                                   )}
                                 </td>
                                 <td data-label="Paket">
-                                  {row.package_name ?? "keine Lizenz"}
-                                  {row.sku_name && <span className="fg-sub">{row.sku_name}</span>}
+                                  {packagesLabel(row) || "keine Lizenz"}
+                                  {row.packages.some((pack) => pack.sku_name) && (
+                                    <span className="fg-sub">
+                                      {[
+                                        ...new Set(
+                                          row.packages.map((pack) => pack.sku_name).filter(Boolean),
+                                        ),
+                                      ].join(", ")}
+                                    </span>
+                                  )}
                                   {row.deviations.length > 0 && (
                                     <span className="fg-sub">
                                       <span className="pill pill-bad">
@@ -1010,30 +1044,33 @@ export function PositionsPage() {
                     }}
                   >
                     <option value="">bitte wählen</option>
-                    <option value="package_id">Geplantes Paket</option>
+                    <option value="package_add">Paket hinzufügen</option>
+                    <option value="package_remove">Paket entfernen</option>
+                    <option value="package_clear">Keine Lizenz</option>
                     <option value="department">Abteilung</option>
                     <option value="group_label">Gruppe</option>
                     <option value="cost_center">Kostenstelle</option>
                     <option value="staff_group">Beschäftigungsgruppe</option>
                   </select>
                 </label>
-                {bulkField === "package_id" ? (
+                {bulkField === "package_add" || bulkField === "package_remove" ? (
                   <label className="filter-field">
-                    Neues Paket
+                    Welches Paket
                     <select
                       value={bulkValue}
                       onChange={(event) => setBulkValue(event.target.value)}
                     >
-                      <option value="">keine Lizenz</option>
+                      <option value="">bitte wählen</option>
                       {packages.map((pack) => (
                         <option key={pack.id} value={pack.id}>
-                          {pack.name}
+                          {pack.name} ({PACKAGE_KIND_LABELS[pack.kind]})
                         </option>
                       ))}
                     </select>
                   </label>
                 ) : (
-                  bulkField && (
+                  bulkField &&
+                  bulkField !== "package_clear" && (
                     <label className="filter-field">
                       Neuer Wert
                       <input
@@ -1048,7 +1085,12 @@ export function PositionsPage() {
                 <button
                   type="button"
                   className="button button-primary"
-                  disabled={!bulkField || bulkBusy}
+                  disabled={
+                    !bulkField ||
+                    bulkBusy ||
+                    ((bulkField === "package_add" || bulkField === "package_remove") &&
+                      bulkValue === "")
+                  }
                   onClick={() =>
                     bulkField &&
                     runBulk(

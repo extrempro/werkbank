@@ -35,6 +35,8 @@ ROLES = (
 )
 TEXT_FIELDS = ("title", "staff_group", "cost_center", "department", "group_label")
 SUM_WORDS = ("summe", "gesamt", "anzahl", "total")
+# Trennzeichen zwischen mehreren Lizenzwerten in einer Zelle
+LICENSE_SPLIT = re.compile(r"\s*(?:[,;+\n]|\bund\b)\s*", re.IGNORECASE)
 
 # Ergebnis des Personenabgleichs
 MATCH_UNIQUE = "eindeutig"
@@ -188,6 +190,8 @@ class ImportRow:
     department: str = ""
     group_label: str = ""
     name: str = ""
+    # Werte der Lizenzspalten, z. B. ["E3", "P2"]; „license“ ist sie als Text („E3, P2“)
+    licenses: list[str] = field(default_factory=list)
     license: str = ""
 
 
@@ -214,15 +218,18 @@ def map_rows(
             elif role == "name":
                 item.name = f"{item.name} {value}".strip() if item.name else value
             elif role == "license":
-                licenses.append(value)
+                # Mehrere Werte in einer Zelle, z. B. „E3, P2“ oder „E3 + P2“
+                licenses.extend(part.strip() for part in LICENSE_SPLIT.split(value))
             elif role == "license_mark":
                 licenses.append(header)
             elif role == "group_mark":
                 marks.append(header)
         if marks and not item.group_label:
             item.group_label = ", ".join(marks)
-        if licenses:
-            item.license = licenses[0]
+        unique = list(dict.fromkeys(value for value in licenses if value))
+        if unique:
+            item.licenses = unique
+            item.license = ", ".join(unique)
         if not item.title and not item.name:
             continue
         if any(word in normalize(item.title) for word in SUM_WORDS):

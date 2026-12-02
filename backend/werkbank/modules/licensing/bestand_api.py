@@ -41,8 +41,10 @@ class ServiceOut(BaseModel):
 class InventoryLicenseOut(BaseModel):
     # Verknüpft über: „manuell“, „person“ (Stelle) oder „kontingent“; None: keine Verknüpfung
     via: str | None
+    # Geplante Pakete und ihre Lizenzen, Basispaket zuerst (mit Komma getrennt)
     planned_package: str | None
     planned_license: str | None
+    # Dienste des Basispakets (sonst des ersten geplanten)
     services: list[ServiceOut]
     # Paketgruppen in Entra, in denen die Person ist, und ob ihr Konto aktiv ist
     groups: list[str]
@@ -84,8 +86,14 @@ def position_license(
             via = "kontingent" if quota else None
     if lic is not None and lic.person_oid:
         oid = lic.person_oid
-    package_id = lic.package_id if lic else (quota.package_id if quota else None)
-    pack = packs.get(package_id) if package_id else None
+    planned_ids = (
+        lic.package_ids if lic else ([quota.package_id] if quota and quota.package_id else [])
+    )
+    planned = sorted(
+        (packs[pid] for pid in planned_ids if pid in packs),
+        key=lambda item: (item.kind != "basis", item.name.lower()),
+    )
+    pack = planned[0] if planned else None
     names = {row.sku_id: license_name(row.part_number) for row in db.scalars(select(TenantLicense))}
     members = (
         list(db.scalars(select(LicGroupMember).where(LicGroupMember.oid == oid))) if oid else []
@@ -109,8 +117,11 @@ def position_license(
             manage_path = "/m365/lizenzverwaltung/stellen"
     return InventoryLicenseOut(
         via=via,
-        planned_package=pack.name if pack else None,
-        planned_license=(names.get(pack.sku_id, pack.sku_id) or None) if pack else None,
+        planned_package=", ".join(item.name for item in planned) or None,
+        planned_license=", ".join(
+            dict.fromkeys(names.get(item.sku_id, item.sku_id) for item in planned if item.sku_id)
+        )
+        or None,
         services=[
             ServiceOut(
                 name=str(item.get("name", "")),

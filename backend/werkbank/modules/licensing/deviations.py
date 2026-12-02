@@ -34,7 +34,8 @@ KINDS: dict[str, tuple[str, str]] = {
     "ohne_stelle": ("warnung", "In einer Paketgruppe ohne Stelle oder Kontingent"),
     "kontingent_voll": ("warnung", "Kontingent überbucht"),
     "deaktiviert": ("warnung", "Konto deaktiviert, aber in einer Paketgruppe"),
-    "mehrere_pakete": ("warnung", "In mehreren Paketgruppen"),
+    "mehrere_pakete": ("warnung", "In mehreren Basispaketen"),
+    "ungeplant": ("warnung", "In einer Paketgruppe, die für die Person nicht geplant ist"),
     "doppelte_stelle": ("hinweis", "Person auf mehreren Stellen oder Kontingenten"),
     "frei_mit_lizenz": ("hinweis", "Stelle frei, aber Lizenz geplant"),
     "ueberplant": ("warnung", "Mehr geplant als gekauft"),
@@ -88,8 +89,9 @@ def planned_by_sku(
     """Geplante Lizenzen je Lizenzart: Stellen mit Paket und die Menge der Kontingente."""
     planned: dict[str, int] = defaultdict(int)
     for row in positions:
-        if row.package_id and row.package_id in packs and packs[row.package_id].sku_id:
-            planned[packs[row.package_id].sku_id] += 1
+        for sku in {packs[pid].sku_id for pid in row.package_ids if pid in packs}:
+            if sku:
+                planned[sku] += 1
     for quota in quotas:
         if quota.package_id and quota.package_id in packs and packs[quota.package_id].sku_id:
             planned[packs[quota.package_id].sku_id] += quota.amount
@@ -126,66 +128,80 @@ def compute(db: Session) -> list[Deviation]:
         pack = packs.get(package_id)
         return pack.name if pack else "?"
 
+    # Was für eine Person insgesamt geplant ist (alle Stellen und Kontingente)
+    planned_of: dict[str, set[int]] = defaultdict(set)
+    for row in positions:
+        if row.person_oid:
+            planned_of[row.person_oid].update(row.package_ids)
+    for oid, entries in quota_members.items():
+        for entry in entries:
+            quota = quotas[entry.quota_id]
+            if quota.package_id is not None:
+                planned_of[oid].add(quota.package_id)
+
+    def names(ids: set[int] | list[int]) -> str:
+        return ", ".join(sorted(pack_name(pid) for pid in ids))
+
     for row in positions:
         label = f"{row.title}" + (f" ({row.cost_center})" if row.cost_center else "")
-        if row.person_oid is None and not row.person_text and row.package_id is not None:
+        planned = row.package_ids
+        if row.person_oid is None and not row.person_text and planned:
             found.append(
                 _make(
                     "frei_mit_lizenz",
                     str(row.id),
                     label,
-                    f"Plant „{pack_name(row.package_id)}“",
+                    f"Plant „{names(planned)}“",
                     position_id=row.id,
-                    package_id=row.package_id,
+                    package_id=planned[0],
                 )
             )
         if not row.person_oid:
             continue
         person = row.person_name or row.person_upn or row.person_oid
         groups = {member.package_id for member in members_by_oid.get(row.person_oid, [])}
-        if row.package_id is None:
-            if groups:
+        if not planned:
+            if groups and not planned_of[row.person_oid]:
                 found.append(
                     _make(
                         "ohne_plan",
                         f"{row.id}:{row.person_oid}",
                         person,
-                        f"Stelle {label} plant keine Lizenz, Person ist in "
-                        + ", ".join(sorted(pack_name(pid) for pid in groups)),
+                        f"Stelle {label} plant keine Lizenz, Person ist in {names(groups)}",
                         position_id=row.id,
                         person_oid=row.person_oid,
                     )
                 )
             continue
-        if row.package_id not in synced:
-            continue
-        if row.package_id in groups:
-            continue
-        if groups:
-            found.append(
-                _make(
-                    "anderes_paket",
-                    f"{row.id}:{row.person_oid}:{row.package_id}",
-                    person,
-                    f"Geplant „{pack_name(row.package_id)}“, in "
-                    + ", ".join(sorted(pack_name(pid) for pid in groups)),
-                    position_id=row.id,
-                    package_id=row.package_id,
-                    person_oid=row.person_oid,
+        # In Gruppen, die für die Person nirgends geplant sind
+        unplanned = groups - planned_of[row.person_oid]
+        for package_id in planned:
+            if package_id not in synced or package_id in groups:
+                continue
+            if unplanned:
+                found.append(
+                    _make(
+                        "anderes_paket",
+                        f"{row.id}:{row.person_oid}:{package_id}",
+                        person,
+                        f"Geplant „{pack_name(package_id)}“, in {names(groups)}",
+                        position_id=row.id,
+                        package_id=package_id,
+                        person_oid=row.person_oid,
+                    )
                 )
-            )
-        else:
-            found.append(
-                _make(
-                    "nicht_in_gruppe",
-                    f"{row.id}:{row.person_oid}:{row.package_id}",
-                    person,
-                    f"Stelle {label} plant „{pack_name(row.package_id)}“",
-                    position_id=row.id,
-                    package_id=row.package_id,
-                    person_oid=row.person_oid,
+            else:
+                found.append(
+                    _make(
+                        "nicht_in_gruppe",
+                        f"{row.id}:{row.person_oid}:{package_id}",
+                        person,
+                        f"Stelle {label} plant „{pack_name(package_id)}“",
+                        position_id=row.id,
+                        package_id=package_id,
+                        person_oid=row.person_oid,
+                    )
                 )
-            )
 
     for oid, members in members_by_oid.items():
         first = members[0]
@@ -213,13 +229,35 @@ def compute(db: Session) -> list[Deviation]:
                     position_id=by_person[oid][0].id if oid in by_person else None,
                 )
             )
-        if len(members) > 1:
+        basis = [
+            m.package_id
+            for m in members
+            if m.package_id in packs and packs[m.package_id].kind == "basis"
+        ]
+        if len(basis) > 1:
             found.append(
                 _make(
                     "mehrere_pakete",
                     oid,
                     person,
-                    ", ".join(sorted(pack_name(m.package_id) for m in members)),
+                    names(basis),
+                    person_oid=oid,
+                    position_id=by_person[oid][0].id if oid in by_person else None,
+                )
+            )
+        # In einer Gruppe, die die Person nirgends plant, obwohl sonst etwas geplant ist
+        extra = {m.package_id for m in members} - planned_of[oid]
+        has_missing = any(
+            pid in synced and pid not in {m.package_id for m in members} for pid in planned_of[oid]
+        )
+        if extra and planned_of[oid] and not has_missing:
+            found.append(
+                _make(
+                    "ungeplant",
+                    f"{oid}:{','.join(str(pid) for pid in sorted(extra))}",
+                    person,
+                    f"In {names(extra)}, geplant {names(planned_of[oid])}",
+                    package_id=min(extra),
                     person_oid=oid,
                     position_id=by_person[oid][0].id if oid in by_person else None,
                 )
@@ -255,7 +293,7 @@ def compute(db: Session) -> list[Deviation]:
             if quota.package_id in groups:
                 continue
             person = item.person_name or item.person_upn or oid
-            kind = "anderes_paket" if groups else "nicht_in_gruppe"
+            kind = "anderes_paket" if groups - planned_of[oid] else "nicht_in_gruppe"
             detail = (
                 f"Kontingent {quota.name} plant „{pack_name(quota.package_id)}“, in "
                 + ", ".join(sorted(pack_name(pid) for pid in groups))
@@ -287,15 +325,15 @@ def compute(db: Session) -> list[Deviation]:
                 )
             )
 
-    planned = planned_by_sku(positions, list(quotas.values()), packs)
-    for lic in db.scalars(select(TenantLicense).where(TenantLicense.sku_id.in_(list(planned)))):
-        if planned[lic.sku_id] > lic.total:
+    by_sku = planned_by_sku(positions, list(quotas.values()), packs)
+    for lic in db.scalars(select(TenantLicense).where(TenantLicense.sku_id.in_(list(by_sku)))):
+        if by_sku[lic.sku_id] > lic.total:
             found.append(
                 _make(
                     "ueberplant",
                     lic.sku_id,
                     license_name(lic.part_number),
-                    f"{planned[lic.sku_id]} geplant, {lic.total} gekauft",
+                    f"{by_sku[lic.sku_id]} geplant, {lic.total} gekauft",
                 )
             )
     order = list(KINDS)

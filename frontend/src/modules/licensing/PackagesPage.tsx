@@ -8,6 +8,7 @@ import {
   Field,
   problemFor,
   RequiredNote,
+  Segmented,
   type Problem,
 } from "../../components/Field";
 import { InfoTip } from "../../components/InfoTip";
@@ -22,10 +23,12 @@ import {
   searchGroups,
   updateOrg,
   updatePackage,
+  PACKAGE_KIND_LABELS,
   type GroupHit,
   type Org,
   type OrgMode,
   type Package,
+  type PackageKind,
 } from "./api";
 import { LicensingHead, LicensingReadOnlyNote, ServiceList, useCanEditLicensing } from "./shared";
 
@@ -60,6 +63,7 @@ function PackageForm({
   const [group, setGroup] = useState<GroupItem | null>(null);
   const [name, setName] = useState(pack?.name ?? "");
   const [note, setNote] = useState(pack?.note ?? "");
+  const [kind, setKind] = useState<PackageKind>(pack?.kind ?? "basis");
   const [problems, setProblems] = useState<Problem[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -85,7 +89,7 @@ function PackageForm({
     if (found.length) {
       return;
     }
-    const body = { name: name.trim(), note: note.trim(), sort: pack?.sort ?? 0 };
+    const body = { name: name.trim(), note: note.trim(), kind, sort: pack?.sort ?? 0 };
     setBusy(true);
     setError(null);
     (pack
@@ -151,6 +155,18 @@ function PackageForm({
               />
             )}
           </Field>
+          <Segmented<PackageKind>
+            label="Art"
+            info={<InfoTip term="lizenzen.paket-art" />}
+            wide
+            value={kind}
+            options={[
+              { value: "basis", label: "Basispaket, z. B. E3 oder F3" },
+              { value: "zusatz", label: "Zusatzpaket, z. B. Entra ID P2" },
+            ]}
+            onChange={setKind}
+            hint="Eine Stelle plant höchstens ein Basispaket und beliebig viele Zusatzpakete."
+          />
           <Field label="Notiz" wide>
             {(control) => (
               <input
@@ -405,6 +421,13 @@ export function PackagesPage() {
                 <tr key={pack.id}>
                   <th scope="row">
                     {pack.name}
+                    <span className="small tenant-part">
+                      <span
+                        className={pack.kind === "basis" ? "pill pill-neutral" : "pill pill-ok"}
+                      >
+                        {PACKAGE_KIND_LABELS[pack.kind]}
+                      </span>
+                    </span>
                     <span className="small budget-muted tenant-part">{pack.group_name}</span>
                     {pack.note && <span className="small tenant-part">{pack.note}</span>}
                     {pack.fetch_error && (

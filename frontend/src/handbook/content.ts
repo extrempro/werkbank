@@ -653,8 +653,13 @@ export const AREAS: readonly Area[] = [
                 items: [
                   "Öffne „Pakete“ und wähle „Paket anlegen“.",
                   "Such die Lizenzgruppe in Entra. Gruppen, die eine Lizenz vergeben, stehen oben.",
-                  "Gib dem Paket einen kurzen Namen, zum Beispiel „E3 eingeschränkt“, und speichere.",
+                  "Gib dem Paket einen kurzen Namen, zum Beispiel „E3 eingeschränkt“.",
+                  "Wähle die Art: „Basispaket“ für die Hauptlizenz wie E3 oder F3, „Zusatzpaket“ für Lizenzen, die dazukommen, wie Entra ID P2. Dann speichere.",
                 ],
+              },
+              {
+                kind: "hint",
+                text: "Eine Stelle plant höchstens ein Basispaket und beliebig viele Zusatzpakete. Ein Zusatzpaket lässt sich nur zum Basispaket machen, wenn keine Stelle damit schon ein anderes Basispaket plant.",
               },
               {
                 kind: "text",
@@ -677,7 +682,7 @@ export const AREAS: readonly Area[] = [
             blocks: [
               {
                 kind: "text",
-                text: "Die Liste zeigt alle Stellen mit Organisation, Kostenstelle, Gruppe, Person und geplantem Paket. Du kannst suchen, nach Organisation oder Paket filtern, sortieren und gruppieren, zum Beispiel nach Kostenstelle.",
+                text: "Die Liste zeigt alle Stellen mit Organisation, Kostenstelle, Gruppe, Person und geplanten Paketen. Du kannst suchen, nach Organisation oder Paket filtern (es erscheinen alle Stellen, die das Paket planen, auch neben anderen), sortieren und gruppieren, zum Beispiel nach Kostenstelle.",
               },
               {
                 kind: "steps",
@@ -685,12 +690,12 @@ export const AREAS: readonly Area[] = [
                   "Wähle „Stelle anlegen“ oder klick auf eine Stelle.",
                   "Trag Stelle, Beschäftigungsgruppe, Kostenstelle, Abteilung und Gruppe ein.",
                   "Wähle die Person aus Entra. Hat sie kein Konto, kannst du den Namen als Text eintragen; ist die Stelle frei, lässt du beides leer.",
-                  "Wähle das Paket oder „keine Lizenz“ und speichere.",
+                  "Wähle das Basispaket oder „kein Basispaket“, hak bei Bedarf Zusatzpakete an und speichere.",
                 ],
               },
               {
                 kind: "text",
-                text: "Hak mehrere Stellen in der Liste an, dann erscheint unten eine Leiste: „Bearbeiten“ setzt für alle ein Feld (Paket, Abteilung, Gruppe, Kostenstelle oder Beschäftigungsgruppe), „Auswahl exportieren“ lädt sie als Excel-Datei, „Löschen“ entfernt sie. Vorher zeigt ein Fenster, was passiert: wie viele sich ändern, wie viele schon so sind, die ersten Einträge mit vorher und nachher und die ganze Liste als Excel. Löschst du 50 oder mehr, tippst du zur Bestätigung die Zahl ein. Sind alle sichtbaren angehakt, wählst du mit „Alle N Treffer wählen“ auch die übrigen Treffer des Filters. „Excel-Export“ über der Liste lädt alle Treffer. Jede Stelle hat einen Verlauf: wer wann was geändert hat. Namen von Personen stehen dort nicht.",
+                text: "Hak mehrere Stellen in der Liste an, dann erscheint unten eine Leiste: „Bearbeiten“ ändert für alle dasselbe: „Paket hinzufügen“ (ein Basispaket ersetzt das bisherige, ein Zusatzpaket kommt dazu), „Paket entfernen“, „Keine Lizenz“ oder ein Feld wie Abteilung, Gruppe, Kostenstelle oder Beschäftigungsgruppe; „Auswahl exportieren“ lädt sie als Excel-Datei, „Löschen“ entfernt sie. Vorher zeigt ein Fenster, was passiert: wie viele sich ändern, wie viele schon so sind, die ersten Einträge mit vorher und nachher und die ganze Liste als Excel. Löschst du 50 oder mehr, tippst du zur Bestätigung die Zahl ein. Sind alle sichtbaren angehakt, wählst du mit „Alle N Treffer wählen“ auch die übrigen Treffer des Filters. „Excel-Export“ über der Liste lädt alle Treffer. Jede Stelle hat einen Verlauf: wer wann was geändert hat. Namen von Personen stehen dort nicht.",
               },
             ],
             links: [{ to: "/m365/lizenzverwaltung/stellen", label: "Zu den Stellen" }],
@@ -706,13 +711,14 @@ export const AREAS: readonly Area[] = [
               {
                 kind: "list",
                 items: [
-                  "Geplant, aber nicht in der Gruppe: Die Stelle plant ein Paket, die Person ist aber nicht in dessen Gruppe.",
+                  "Geplant, aber nicht in der Gruppe: Die Stelle plant ein Paket, die Person ist aber nicht in dessen Gruppe. Bei mehreren Paketen gilt das je Paket.",
                   "In einer anderen Paketgruppe als geplant: zum Beispiel E3 eingeschränkt geplant, aber in E3 mit allen Diensten.",
                   "In einer Paketgruppe, Stelle plant keine Lizenz.",
                   "In einer Paketgruppe ohne Stelle oder Kontingent: Die Person hat eine Lizenz, steht aber auf keiner Stelle und in keinem Kontingent.",
                   "Kontingent überbucht: mehr Personen zugeordnet als vorgesehen.",
                   "Konto deaktiviert, aber in einer Paketgruppe: Die Lizenz ist belegt, wird aber nicht genutzt.",
-                  "In mehreren Paketgruppen.",
+                  "In mehreren Basispaketen: zum Beispiel in E3 und F3 zugleich. Basis- und Zusatzpaket zusammen sind in Ordnung.",
+                  "In einer Paketgruppe, die für die Person nicht geplant ist: zusätzlich zu dem, was ihre Stellen und Kontingente planen.",
                   "Person auf mehreren Stellen und Stelle frei, aber Lizenz geplant: Das sind Hinweise, sie können gewollt sein.",
                   "Mehr geplant als gekauft: für eine Lizenzart.",
                 ],
@@ -737,9 +743,9 @@ export const AREAS: readonly Area[] = [
                 kind: "steps",
                 items: [
                   "Der Import läuft in vier Schritten, oben siehst du, wo du bist; erledigte Schritte öffnest du dort wieder. Zieh unter „Import“ die Excel-Datei in die Fläche oder wähle sie aus.",
-                  "Jedes Blatt wird eine Organisation. Wähle eine bestehende oder lass sie neu anlegen. Unter „Paket für Zeilen ohne Lizenz“ gibst du ein Paket vor, das alle Zeilen ohne eigenen Lizenzwert bekommen, zum Beispiel wenn die Liste einer Organisation gar keine Lizenzspalte hat.",
+                  "Ordne jedes Blatt einer vorhandenen Organisation zu; eine gleichnamige ist vorgewählt. Neue Organisationen legst du vorher unter „Pakete“ an, der Import legt keine an. Unter „Paket für Zeilen ohne Lizenz“ gibst du ein Paket vor, das alle Zeilen ohne eigenen Lizenzwert bekommen, zum Beispiel wenn die Liste einer Organisation gar keine Lizenzspalte hat.",
                   "Prüf, als was jede Spalte übernommen wird, zum Beispiel Kostenstelle, Stelle oder Name. Spalten mit Kreuzen (etwa „Gruppe 1“ oder „E3“) übernimmst du als „Kreuz in der Spalte“. Summen stellst du auf „nicht übernehmen“; eine eigene Zählung rechts neben der Liste (nach einer leeren Spalte) schlägt die Werkbank gar nicht erst vor.",
-                  "Jedes Blatt steht als Karte mit einer Kurzfassung da; mit „Aufklappen“ siehst du die Spalten. Wähle „Weiter zu Prüfen“. Ordne danach je Organisation jeden Wert der Lizenzspalte einem Paket zu: „E3“ kann in einer Organisation „E3 full“ sein und in der anderen „E3 limited“.",
+                  "Jedes Blatt steht als Karte mit einer Kurzfassung da; mit „Aufklappen“ siehst du die Spalten. Wähle „Weiter zu Prüfen“. Ordne danach je Organisation jeden Wert der Lizenzspalte einem Paket zu: „E3“ kann in einer Organisation „E3 full“ sein und in der anderen „E3 limited“. Stehen mehrere Lizenzen in einer Zelle, zum Beispiel „E3, P2“ oder „E3 + P2“, bekommt die Stelle alle diese Pakete. Sitzt eine Person schon auf einer Stelle oder steht sie mehrmals in der Datei, schlägt der Import „weglassen“ vor, damit sie nicht doppelt geführt wird. Wählst du eine Person von Hand, prüft die Werkbank die Zeile gleich noch einmal.",
                   "Geh die Zeilen durch, entscheide je Zeile über Person und Aktion und wähle „Übernehmen“. Danach siehst du das Ergebnis und kommst zu den Stellen oder zu einem neuen Import.",
                 ],
               },
