@@ -24,6 +24,19 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.192.1",
+    date: "2026-12-01",
+    summary: "Zusatzpakete wieder ordentlich dargestellt.",
+    sections: [
+      {
+        area: "Lizenzverwaltung",
+        entries: [
+          "Bei „Zusatzpakete“ an der Stelle steht das Kästchen wieder links neben dem Namen, wie bei anderen Auswahl-Chips auch.",
+        ],
+      },
+    ],
+  },
+  {
     version: "0.192.0",
     date: "2026-12-01",
     summary: "Lizenzverwaltung: mehrere Pakete je Stelle, Import ohne doppelte Stellen.",
