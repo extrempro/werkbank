@@ -1,5 +1,6 @@
 import { ApiError, deleteJson, downloadFile, getJson, postJson, putJson } from "../../api";
-import type { BulkPreview } from "../../components/Bulk";
+import type { BulkDone, BulkPreview } from "../../components/Bulk";
+import { addView, type GroupCount, type ListView } from "../../components/SortGroup";
 import {
   INVENTORY_CASES_PATH,
   INVENTORY_HARDWARE_PATH,
@@ -224,6 +225,8 @@ export interface HardwareList {
   kinds: { id: number; name: string }[];
   /** IDs aller Treffer, für „Alle N Treffer wählen“ */
   ids: number[];
+  /** Gruppen der ganzen Trefferliste (nur beim Gruppieren) */
+  groups?: GroupCount[];
 }
 
 export function fetchHardwareList(
@@ -232,8 +235,9 @@ export function fetchHardwareList(
   kindId: number | null = null,
   offset = 0,
   limit = PAGE_SIZE,
+  view?: ListView,
 ): Promise<HardwareList> {
-  const params = pageQuery(state, query, offset, limit);
+  const params = pageQuery(state, query, offset, limit, view);
   return getJson(`${BASE}/hardware?${params}${kindId === null ? "" : `&kind=${kindId}`}`);
 }
 
@@ -260,7 +264,9 @@ export function applyHardwareBulk(
 
 /** Geräte als Excel-Datei: die gewählten (`ids`) oder alle Treffer des Filters. */
 export function exportHardware(
-  filter: { ids: number[] } | { state: ListState; q: string; kind: number | null },
+  filter:
+    | { ids: number[] }
+    | { state: ListState; q: string; kind: number | null; sort?: string; group?: string },
 ): Promise<void> {
   return downloadFile(`${BASE}/hardware/export`, filter, "hardware.xlsx");
 }
@@ -910,6 +916,8 @@ export interface WorkplaceSummary {
   /** null ohne Vorlage */
   complete: boolean | null;
   missing: number;
+  /** Standort (Gebäude) des Raums */
+  site?: string | null;
 }
 
 export interface Workplace extends WorkplaceSummary {
@@ -1013,14 +1021,91 @@ export function searchPeople(query: string): Promise<Person[]> {
 export interface PageOf<T> {
   items: T[];
   total: number;
+  /** IDs aller Treffer, für „Alle N Treffer wählen“ */
+  ids?: number[];
+  /** Gruppen der ganzen Trefferliste (nur beim Gruppieren) */
+  groups?: GroupCount[];
 }
 
 export function fetchPositions(
   query = "",
   offset = 0,
   limit = PAGE_SIZE,
+  view?: ListView,
 ): Promise<PageOf<PositionSummary>> {
-  return getJson(`${BASE}/positions?${listQuery({}, query, offset, limit)}`);
+  return getJson(`${BASE}/positions?${listQuery({}, query, offset, limit, view)}`);
+}
+
+/** Filter einer Liste für den Excel-Export; mit `ids` nur die gewählten. */
+export interface ExportFilter {
+  ids?: number[];
+  q?: string;
+  sort?: string;
+  group?: string;
+  state?: string;
+  kind?: string;
+  filter?: string;
+}
+
+export function exportPositions(filter: ExportFilter): Promise<void> {
+  return downloadFile(`${BASE}/positions/export`, filter, "stellen.xlsx");
+}
+
+export interface PositionBulk {
+  ids: number[];
+  action: "setzen" | "loeschen";
+  /** Abteilung als ID; leer = keine */
+  value?: string;
+}
+
+export function previewPositionBulk(body: PositionBulk): Promise<BulkPreview> {
+  return postJson(`${BASE}/positions/bulk/preview`, body, { quiet: true });
+}
+
+export function applyPositionBulk(body: PositionBulk): Promise<BulkDone> {
+  return postJson(`${BASE}/positions/bulk/apply`, body);
+}
+
+export function exportWorkplaces(filter: ExportFilter): Promise<void> {
+  return downloadFile(`${BASE}/workplaces/export`, filter, "arbeitsplaetze.xlsx");
+}
+
+export interface WorkplaceBulk {
+  ids: number[];
+  action: "setzen" | "loeschen";
+  field?: "room_id" | "kit_id";
+  /** ID als Text; leer = kein Raum bzw. keine Vorlage */
+  value?: string;
+}
+
+export function previewWorkplaceBulk(body: WorkplaceBulk): Promise<BulkPreview> {
+  return postJson(`${BASE}/workplaces/bulk/preview`, body, { quiet: true });
+}
+
+export function applyWorkplaceBulk(body: WorkplaceBulk): Promise<BulkDone> {
+  return postJson(`${BASE}/workplaces/bulk/apply`, body);
+}
+
+export function exportCases(filter: ExportFilter): Promise<void> {
+  return downloadFile(`${BASE}/cases/export`, filter, "vorgaenge.xlsx");
+}
+
+export interface CaseBulk {
+  ids: number[];
+  action: "uebernehmen" | "status";
+  status?: "neu" | "arbeit";
+}
+
+export function previewCaseBulk(body: CaseBulk): Promise<BulkPreview> {
+  return postJson(`${BASE}/cases/bulk/preview`, body, { quiet: true });
+}
+
+export function applyCaseBulk(body: CaseBulk): Promise<BulkDone> {
+  return postJson(`${BASE}/cases/bulk/apply`, body);
+}
+
+export function exportLoans(filter: ExportFilter): Promise<void> {
+  return downloadFile(`${BASE}/loans/export`, filter, "verleih.xlsx");
 }
 
 export function fetchPosition(id: number): Promise<Position> {
@@ -1044,9 +1129,10 @@ export function fetchWorkplaces(
   query = "",
   offset = 0,
   limit = PAGE_SIZE,
+  view?: ListView,
 ): Promise<PageOf<WorkplaceSummary>> {
   const base: Record<string, string> = filter === "alle" ? {} : { filter };
-  return getJson(`${BASE}/workplaces?${listQuery(base, query, offset, limit)}`);
+  return getJson(`${BASE}/workplaces?${listQuery(base, query, offset, limit, view)}`);
 }
 
 export function fetchWorkplace(id: number): Promise<Workplace> {
@@ -1374,6 +1460,8 @@ export interface CaseList {
   open: number;
   /** Treffer insgesamt (Status und Suche) */
   total: number;
+  ids?: number[];
+  groups?: GroupCount[];
 }
 
 export type CaseFilter = "offen" | "neu" | "arbeit" | "fertig" | "alle";
@@ -1573,8 +1661,14 @@ export function parseCasePath(path: string): { id: number | null } | null {
 /** Einträge je Seite in den seitenweisen Listen (Hardware, Stellen, Arbeitsplätze, Vorgänge, Verleih) */
 export const PAGE_SIZE = 50;
 
-function pageQuery(filter: string, query: string, offset: number, limit: number): string {
-  return listQuery({ state: filter }, query, offset, limit);
+function pageQuery(
+  filter: string,
+  query: string,
+  offset: number,
+  limit: number,
+  view?: ListView,
+): string {
+  return listQuery({ state: filter }, query, offset, limit, view);
 }
 
 /** Suche und Seite als Abfrage, dazu feste Filter wie ``state``. */
@@ -1583,6 +1677,7 @@ function listQuery(
   query: string,
   offset: number,
   limit: number,
+  view?: ListView,
 ): string {
   const params = new URLSearchParams(base);
   if (query.trim()) {
@@ -1594,7 +1689,7 @@ function listQuery(
   if (limit !== PAGE_SIZE) {
     params.set("limit", String(limit));
   }
-  return params.toString();
+  return addView(params, view).toString();
 }
 
 export function fetchCases(
@@ -1603,8 +1698,9 @@ export function fetchCases(
   offset = 0,
   limit = PAGE_SIZE,
   kind: CaseKind | "alle" = "alle",
+  view?: ListView,
 ): Promise<CaseList> {
-  const params = pageQuery(filter, query, offset, limit);
+  const params = pageQuery(filter, query, offset, limit, view);
   return getJson(`${BASE}/cases?${params}${kind === "alle" ? "" : `&kind=${kind}`}`);
 }
 
@@ -1764,6 +1860,7 @@ export interface LoanList {
   overdue: number;
   /** Treffer insgesamt (Status und Suche) */
   total: number;
+  groups?: GroupCount[];
 }
 
 export interface LoanableDevice {
@@ -1825,8 +1922,9 @@ export function fetchLoans(
   query = "",
   offset = 0,
   limit = PAGE_SIZE,
+  view?: ListView,
 ): Promise<LoanList> {
-  return getJson(`${BASE}/loans?${pageQuery(filter, query, offset, limit)}`);
+  return getJson(`${BASE}/loans?${pageQuery(filter, query, offset, limit, view)}`);
 }
 
 export function fetchLoan(id: number): Promise<Loan> {

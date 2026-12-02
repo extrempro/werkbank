@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { errorText } from "../../api";
+import { Feedback } from "../../components/Feedback";
 import { PAGE_SIZE } from "./api";
 
 /** Wert erst übernehmen, wenn eine Weile nichts mehr getippt wurde. */
@@ -114,7 +115,7 @@ export function usePagedList<T, S>(
   };
 }
 
-/** „50 von 312“ und „Mehr anzeigen“ unter einer Liste. */
+/** „50 von 312“ und „Weitere N anzeigen“ unter einer Liste. */
 export function MoreButton({
   shown,
   total,
@@ -141,9 +142,52 @@ export function MoreButton({
           onClick={onMore}
           disabled={loading}
         >
-          {loading ? "Wird geladen …" : "Mehr anzeigen"}
+          {loading ? "Wird geladen …" : `Weitere ${Math.min(PAGE_SIZE, total - shown)} anzeigen`}
         </button>
       )}
+    </div>
+  );
+}
+
+/**
+ * Kopf einer Kartenliste (Ausgaben, Verleih, Rückgaben): Trefferzahl „N von M“ und
+ * „Excel-Export“ aller Treffer. Ein fehlgeschlagener Export erscheint als Rückmeldung.
+ */
+export function ListCount({
+  shown,
+  total,
+  noun,
+  onExport,
+}: {
+  shown: number;
+  total: number;
+  /** z. B. ["Ausgabe", "Ausgaben"] */
+  noun: [string, string];
+  onExport: () => Promise<void>;
+}) {
+  const [failed, setFailed] = useState<string | null>(null);
+  return (
+    <div className="list-head">
+      <p className="small" role="status">
+        {shown < total ? `${shown} von ${total}` : total} {total === 1 ? noun[0] : noun[1]}
+      </p>
+      <span className="list-head-actions">
+        <button
+          type="button"
+          className="button button-secondary"
+          onClick={() =>
+            void onExport().catch((problem: unknown) =>
+              setFailed(errorText(problem, "Der Excel-Export ist fehlgeschlagen.")),
+            )
+          }
+        >
+          Excel-Export
+        </button>
+      </span>
+      <Feedback
+        message={failed ? { kind: "alert", text: failed } : null}
+        onClose={() => setFailed(null)}
+      />
     </div>
   );
 }

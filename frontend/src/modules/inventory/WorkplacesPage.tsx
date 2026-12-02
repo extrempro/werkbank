@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { rowLink } from "../../components/rowLink";
 import {
   ErrorSummary,
@@ -11,7 +11,21 @@ import {
 import { ListChoice } from "../../components/ListChoice";
 import { DokuBacklinks } from "../doku/DokuBacklinks";
 import { errorText } from "../../api";
-import { ConfirmButton } from "../../components/ConfirmDialog";
+import { ConfirmButton, useConfirm } from "../../components/ConfirmDialog";
+import { SelectionBar, useBulkRun, useSelection } from "../../components/Bulk";
+import { ColumnResetButton, useColumnResize } from "../../components/ColumnResize";
+import {
+  GroupHead,
+  groupRuns,
+  listView,
+  SortGroupFields,
+  SortHeader,
+  useClosedGroups,
+  useSortGroup,
+  type GroupCount,
+  type GroupOption,
+  type SortOption,
+} from "../../components/SortGroup";
 import { FilterBar } from "../../components/FilterBar";
 import { InfoTip } from "../../components/InfoTip";
 import { Link } from "../../components/Link";
@@ -22,8 +36,12 @@ import { LookupPicker } from "./LookupPicker";
 import { PlanView, planSpots } from "./PlanView";
 import { LocationPanel, PlaceLine } from "./PlaceInfo";
 import {
+  applyWorkplaceBulk,
   createWorkplace,
   deleteWorkplace,
+  exportWorkplaces,
+  previewWorkplaceBulk,
+  type WorkplaceBulk,
   equipmentLabel,
   fetchAssignees,
   fetchFloor,
@@ -57,7 +75,7 @@ import {
   type WorkplaceTab,
 } from "./api";
 import { MoreButton, useDebounced, usePagedList } from "./paged";
-import { Feedback } from "../../components/Feedback";
+import { Feedback, type FeedbackMessage } from "../../components/Feedback";
 
 interface Choices {
   assignees: Assignees;
@@ -470,26 +488,134 @@ const EMPTY_WORKPLACE: WorkplaceInput = {
 };
 
 /** IT-Bestand › Arbeitsplätze: Liste mit Filtern, neuer Arbeitsplatz. */
+type WorkplaceSort = "arbeitsplatz" | "typ" | "ort" | "stellen" | "ausstattung" | "angelegt";
+type WorkplaceGroup = "keine" | "typ" | "standort" | "vorlage";
+
+const WORKPLACE_SORTS: SortOption<WorkplaceSort>[] = [
+  { key: "arbeitsplatz", label: "Arbeitsplatz", up: "aufsteigend", down: "absteigend" },
+  { key: "typ", label: "Typ", up: "A bis Z", down: "Z bis A" },
+  { key: "ort", label: "Ort", up: "A bis Z", down: "Z bis A" },
+  { key: "stellen", label: "Stellen", up: "aufsteigend", down: "absteigend" },
+  {
+    key: "ausstattung",
+    label: "Ausstattung",
+    up: "vollständige zuerst",
+    down: "lückenhafte zuerst",
+  },
+  { key: "angelegt", label: "Angelegt", up: "älteste zuerst", down: "neueste zuerst" },
+];
+const WORKPLACE_GROUPS: GroupOption<WorkplaceGroup>[] = [
+  { key: "keine", label: "nicht gruppieren" },
+  { key: "typ", label: "nach Typ" },
+  { key: "standort", label: "nach Standort" },
+  { key: "vorlage", label: "nach Vorlage" },
+];
+const WORKPLACE_GROUP_OF: Record<
+  Exclude<WorkplaceGroup, "keine">,
+  (row: WorkplaceSummary) => string
+> = {
+  typ: (row) => (row.pool ? "Pool" : row.shared ? "geteilt" : "einzeln"),
+  standort: (row) => row.site ?? "",
+  vorlage: (row) => row.kit ?? "",
+};
+const WORKPLACE_GROUP_EMPTY: Record<Exclude<WorkplaceGroup, "keine">, string> = {
+  typ: "",
+  standort: "ohne Standort",
+  vorlage: "ohne Vorlage",
+};
+const TYPE_NAMES: Record<string, string> = {
+  Pool: "Pool-Arbeitsplätze",
+  geteilt: "Geteilte Arbeitsplätze",
+  einzeln: "Einzelarbeitsplätze",
+};
+
 export function WorkplacesPage({ roles }: { roles: readonly string[] }) {
   const canEdit = roles.includes(INVENTORY_EDITOR_ROLE);
   const [filter, setFilter] = useState<WorkplaceFilter>("alle");
   const [query, setQuery] = useState("");
   const [choices, setChoices] = useState<Choices | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [message, setMessage] = useState<FeedbackMessage | null>(null);
+  const [round, setRound] = useState(0);
+  const [bulkOpen, setBulkOpen] = useState(false);
+  const [bulkField, setBulkField] = useState<"" | "room_id" | "kit_id">("");
+  const [bulkRoom, setBulkRoom] = useState<LookupItem | null>(null);
+  const [bulkKit, setBulkKit] = useState("");
+  const [kits, setKits] = useState<Kit[] | null>(null);
+  const [ask, confirmDialog] = useConfirm();
+  const columnsRef = useRef<HTMLTableElement>(null);
+  const columns = useColumnResize(columnsRef, "bestand-arbeitsplaetze");
+  const sortGroup = useSortGroup<WorkplaceSort, WorkplaceGroup>({
+    storageKey: "werkbank-bestand-arbeitsplaetze-ansicht",
+    sorts: WORKPLACE_SORTS,
+    groups: WORKPLACE_GROUPS,
+    sort: { key: "arbeitsplatz", up: true },
+    group: "keine",
+  });
+  const groupsOpen = useClosedGroups(sortGroup.group);
 
   const search = useDebounced(query);
-  const paged = usePagedList<WorkplaceSummary, null>(
-    `${filter}|${search}`,
-    0,
+  const view = listView(sortGroup);
+  const paged = usePagedList<WorkplaceSummary, { ids: number[]; groups: GroupCount[] }>(
+    `${filter}|${search}|${view.sort}|${view.group}`,
+    round,
     (offset, limit) =>
-      fetchWorkplaces(filter, search, offset, limit).then((result) => ({
-        ...result,
-        extra: null,
+      fetchWorkplaces(filter, search, offset, limit, view).then((result) => ({
+        items: result.items,
+        total: result.total,
+        extra: { ids: result.ids ?? [], groups: result.groups ?? [] },
       })),
     "Die Arbeitsplätze konnten nicht geladen werden.",
   );
   const list = paged.items;
   const failed = paged.error;
+  const shownIds = (list ?? []).map((entry) => entry.id);
+  const selection = useSelection(shownIds, paged.extra?.ids ?? shownIds);
+  const noun = (count: number) => (count === 1 ? "1 Arbeitsplatz" : `${count} Arbeitsplätze`);
+  const filterExport = { filter, q: search, sort: view.sort, group: view.group };
+  const exportRows = (ids?: number[]) =>
+    exportWorkplaces(ids ? { ...filterExport, ids } : filterExport).catch((problem: unknown) =>
+      setMessage({
+        kind: "alert",
+        text: errorText(problem, "Der Excel-Export ist fehlgeschlagen."),
+      }),
+    );
+  const bulk = useBulkRun<WorkplaceBulk>({
+    preview: previewWorkplaceBulk,
+    apply: applyWorkplaceBulk,
+    noun,
+    ask,
+    onMessage: setMessage,
+    onDone: () => {
+      selection.clear();
+      setBulkOpen(false);
+      setRound((current) => current + 1);
+    },
+    onExport: (ids) => void exportRows(ids),
+    failText: "Die Arbeitsplätze ließen sich nicht ändern.",
+  });
+  const openBulk = () => {
+    setBulkOpen((current) => !current);
+    if (kits === null) {
+      fetchMasterData().then(
+        (master) => setKits(master.kits),
+        () => setKits([]),
+      );
+    }
+  };
+  const groupKey = sortGroup.group === "keine" ? null : WORKPLACE_GROUP_OF[sortGroup.group];
+  const counts = new Map((paged.extra?.groups ?? []).map((group) => [group.key, group.count]));
+  const runs = groupRuns(list ?? [], groupKey);
+  const columnCount = canEdit ? 6 : 5;
+  const groupName = (key: string) => {
+    if (sortGroup.group === "keine") {
+      return "";
+    }
+    if (sortGroup.group === "typ") {
+      return TYPE_NAMES[key] ?? key;
+    }
+    return key || WORKPLACE_GROUP_EMPTY[sortGroup.group];
+  };
 
   const startCreate = () => {
     setNotice(null);
@@ -516,9 +642,13 @@ export function WorkplacesPage({ roles }: { roles: readonly string[] }) {
         )}
       </header>
       <Feedback
-        message={notice ? { kind: "alert", text: notice } : null}
-        onClose={() => setNotice(null)}
+        message={notice ? { kind: "alert", text: notice } : message}
+        onClose={() => {
+          setNotice(null);
+          setMessage(null);
+        }}
       />
+      {confirmDialog}
       {canEdit && choices && (
         <section className="panel" aria-labelledby="platz-neu">
           <div className="panel-head">
@@ -567,6 +697,16 @@ export function WorkplacesPage({ roles }: { roles: readonly string[] }) {
             onChange: setFilter,
             options: WORKPLACE_FILTERS.map((entry) => ({ value: entry.id, label: entry.label })),
           }}
+          onReset={
+            query !== "" || filter !== "alle" || sortGroup.changed
+              ? () => {
+                  setQuery("");
+                  setFilter("alle");
+                  sortGroup.reset();
+                }
+              : undefined
+          }
+          extra={<SortGroupFields state={sortGroup} />}
         />
         <div className="detail-body">
           {!failed && !list && <p role="status">Wird geladen …</p>}
@@ -577,46 +717,129 @@ export function WorkplacesPage({ roles }: { roles: readonly string[] }) {
           )}
         </div>
         {list && list.length > 0 && (
-          <div className="table-wrap card-wrap">
-            <table className="table-cards">
-              <caption className="visually-hidden">Arbeitsplätze im IT-Bestand</caption>
-              <thead>
-                <tr>
-                  <th scope="col">Arbeitsplatz</th>
-                  <th scope="col">Typ</th>
-                  <th scope="col">Ort</th>
-                  <th scope="col">Stellen</th>
-                  <th scope="col">Ausstattung</th>
-                </tr>
-              </thead>
-              <tbody>
-                {list.map((entry) => (
-                  <tr key={entry.id} {...rowLink({ href: workplacePath(entry.id) })}>
-                    <th scope="row">
-                      <Link to={workplacePath(entry.id)}>{workplaceName(entry)}</Link>
-                    </th>
-                    <td data-label="Typ">
-                      {workplaceKind(entry)}
-                      {entry.pool && entry.purpose && (
-                        <span className="small"> · {entry.purpose}</span>
-                      )}
-                    </td>
-                    <td data-label="Ort">{entry.place ?? "–"}</td>
-                    <td data-label="Stellen">
-                      {entry.pool
-                        ? (entry.department ?? "–")
-                        : entry.positions.length === 0
-                          ? "frei"
-                          : entry.positions
-                              .map((position) => position.person_name || position.name)
-                              .join(", ")}
-                    </td>
-                    <td data-label="Ausstattung">{equipmentPill(entry)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+          <div className="list-head">
+            <p className="small" role="status">
+              {list.length < paged.total ? `${list.length} von ${paged.total}` : paged.total}{" "}
+              {paged.total === 1 ? "Arbeitsplatz" : "Arbeitsplätze"}
+            </p>
+            <span className="list-head-actions">
+              {canEdit && (
+                <button
+                  type="button"
+                  className="button button-secondary"
+                  onClick={() => selection.toggleVisible(!selection.allVisible)}
+                >
+                  {selection.allVisible ? "Auswahl der angezeigten aufheben" : "Angezeigte wählen"}
+                </button>
+              )}
+              <button
+                type="button"
+                className="button button-secondary"
+                onClick={() => void exportRows()}
+              >
+                Excel-Export
+              </button>
+            </span>
           </div>
+        )}
+        {list && list.length > 0 && (
+          <>
+            <ColumnResetButton state={columns} />
+            <div
+              className="table-wrap card-wrap table-sticky"
+              role="region"
+              aria-label="Liste der Arbeitsplätze"
+              tabIndex={0}
+            >
+              <table ref={columnsRef} className="table-cards">
+                <caption className="visually-hidden">Arbeitsplätze im IT-Bestand</caption>
+                <thead>
+                  <tr>
+                    {canEdit && (
+                      <th scope="col" className="col-pick">
+                        <input
+                          type="checkbox"
+                          className="check"
+                          aria-label="Alle angezeigten Arbeitsplätze auswählen"
+                          checked={selection.allVisible}
+                          onChange={(event) => selection.toggleVisible(event.target.checked)}
+                        />
+                      </th>
+                    )}
+                    <SortHeader state={sortGroup} sortKey="arbeitsplatz">
+                      Arbeitsplatz
+                    </SortHeader>
+                    <SortHeader state={sortGroup} sortKey="typ">
+                      Typ
+                    </SortHeader>
+                    <SortHeader state={sortGroup} sortKey="ort">
+                      Ort
+                    </SortHeader>
+                    <SortHeader state={sortGroup} sortKey="stellen">
+                      Stellen
+                    </SortHeader>
+                    <SortHeader state={sortGroup} sortKey="ausstattung">
+                      Ausstattung
+                    </SortHeader>
+                  </tr>
+                </thead>
+                {runs.map((run) => {
+                  const open = groupsOpen.isOpen(run.key);
+                  return (
+                    <tbody key={run.key || "ohne"}>
+                      {groupKey && (
+                        <GroupHead
+                          colSpan={columnCount}
+                          title={groupName(run.key)}
+                          meta={noun(counts.get(run.key) ?? run.rows.length)}
+                          open={open}
+                          onToggle={() => groupsOpen.toggle(run.key)}
+                        />
+                      )}
+                      {open &&
+                        run.rows.map((entry) => (
+                          <tr key={entry.id} {...rowLink({ href: workplacePath(entry.id) })}>
+                            {canEdit && (
+                              <td className="col-pick">
+                                <input
+                                  type="checkbox"
+                                  className="check"
+                                  aria-label={`${workplaceName(entry)} auswählen`}
+                                  checked={selection.has(entry.id)}
+                                  onChange={(event) =>
+                                    selection.toggle(entry.id, event.target.checked)
+                                  }
+                                />
+                              </td>
+                            )}
+                            <th scope="row">
+                              <Link to={workplacePath(entry.id)}>{workplaceName(entry)}</Link>
+                            </th>
+                            <td data-label="Typ">
+                              {workplaceKind(entry)}
+                              {entry.pool && entry.purpose && (
+                                <span className="small"> · {entry.purpose}</span>
+                              )}
+                            </td>
+                            <td data-label="Ort">{entry.place ?? "–"}</td>
+                            <td data-label="Stellen">
+                              {entry.pool
+                                ? (entry.department ?? "–")
+                                : entry.positions.length === 0
+                                  ? "frei"
+                                  : entry.positions
+                                      .map((position) => position.person_name || position.name)
+                                      .join(", ")}
+                            </td>
+                            <td data-label="Ausstattung">{equipmentPill(entry)}</td>
+                          </tr>
+                        ))}
+                    </tbody>
+                  );
+                })}
+              </table>
+            </div>
+          </>
         )}
         {list && (
           <MoreButton
@@ -625,6 +848,121 @@ export function WorkplacesPage({ roles }: { roles: readonly string[] }) {
             loading={paged.loadingMore}
             onMore={paged.more}
           />
+        )}
+        {canEdit && (
+          <SelectionBar
+            selection={selection}
+            total={paged.total}
+            noun={["Arbeitsplatz", "Arbeitsplätze"]}
+          >
+            <button
+              type="button"
+              className="button button-secondary"
+              aria-expanded={bulkOpen}
+              onClick={openBulk}
+            >
+              Bearbeiten
+            </button>
+            <button
+              type="button"
+              className="button button-secondary"
+              onClick={() => void exportRows(selection.ids)}
+            >
+              Auswahl exportieren
+            </button>
+            <button
+              type="button"
+              className="button button-secondary button-danger"
+              disabled={bulk.busy}
+              onClick={() =>
+                bulk.run(
+                  { ids: selection.ids, action: "loeschen" },
+                  {
+                    title: `${noun(selection.count)} löschen?`,
+                    action: "{n} löschen",
+                    verb: "gelöscht",
+                    danger: true,
+                  },
+                )
+              }
+            >
+              Löschen
+            </button>
+          </SelectionBar>
+        )}
+        {canEdit && bulkOpen && selection.count > 0 && (
+          <div
+            className="actions bulk-edit"
+            role="group"
+            aria-label="Mehrere Arbeitsplätze bearbeiten"
+          >
+            <label className="filter-field">
+              Feld
+              <select
+                value={bulkField}
+                onChange={(event) => {
+                  setBulkField(event.target.value as "" | "room_id" | "kit_id");
+                  setBulkRoom(null);
+                  setBulkKit("");
+                }}
+              >
+                <option value="">bitte wählen</option>
+                <option value="room_id">Raum</option>
+                <option value="kit_id">Vorlage</option>
+              </select>
+            </label>
+            {bulkField === "room_id" && (
+              <div className="bulk-edit-wide">
+                <LookupPicker
+                  kind="room"
+                  label="Neuer Raum"
+                  hint="Der Platz im Grundriss entfällt."
+                  placeholder="Raum, Etage oder Standort …"
+                  value={bulkRoom}
+                  onChange={setBulkRoom}
+                />
+              </div>
+            )}
+            {bulkField === "kit_id" && (
+              <label className="filter-field">
+                Neue Vorlage
+                <select value={bulkKit} onChange={(event) => setBulkKit(event.target.value)}>
+                  <option value="">keine Vorlage</option>
+                  {(kits ?? []).map((kit) => (
+                    <option key={kit.id} value={String(kit.id)}>
+                      {kit.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
+            <button
+              type="button"
+              className="button button-primary"
+              disabled={
+                bulk.busy || bulkField === "" || (bulkField === "room_id" && bulkRoom === null)
+              }
+              onClick={() =>
+                bulkField &&
+                bulk.run(
+                  {
+                    ids: selection.ids,
+                    action: "setzen",
+                    field: bulkField,
+                    value:
+                      bulkField === "room_id" ? (bulkRoom ? String(bulkRoom.id) : "") : bulkKit,
+                  },
+                  {
+                    title: `${noun(selection.count)} ändern?`,
+                    action: "{n} ändern",
+                    verb: "geändert",
+                  },
+                )
+              }
+            >
+              Vorschau und bestätigen
+            </button>
+          </div>
         )}
       </section>
     </div>

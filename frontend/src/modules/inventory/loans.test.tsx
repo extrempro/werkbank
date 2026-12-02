@@ -269,9 +269,9 @@ describe("Suche und Mehr anzeigen", () => {
     });
     render(<LoansPage loanId={null} roles={["Bestand.Reader"]} />);
     expect(await screen.findByText("50 von 52")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Mehr anzeigen" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Weitere \d+ anzeigen$/ }));
     expect(await screen.findByText("52 von 52")).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "Mehr anzeigen" })).toBeNull();
+    expect(screen.queryByRole("button", { name: /^Weitere \d+ anzeigen$/ })).toBeNull();
 
     fireEvent.change(screen.getByLabelText("Suchen"), {
       target: { value: "L-052" },

@@ -12,6 +12,13 @@ import {
   type Problem,
 } from "../../components/Field";
 import { FilterBar } from "../../components/FilterBar";
+import {
+  listView,
+  SortGroupFields,
+  useSortGroup,
+  type GroupOption,
+  type SortOption,
+} from "../../components/SortGroup";
 import { FormStep } from "../../components/FormStep";
 import { InfoTip } from "../../components/InfoTip";
 import { Link } from "../../components/Link";
@@ -28,6 +35,7 @@ import {
   fetchFreeDevices,
   fetchIssue,
   fetchIssues,
+  exportIssues,
   fetchPersonPositions,
   filterFree,
   formatDateTime,
@@ -52,7 +60,7 @@ import {
   type IssueSummary,
   type PersonPosition,
 } from "./issuesApi";
-import { MoreButton, useDebounced, usePagedList } from "./paged";
+import { ListCount, MoreButton, useDebounced, usePagedList } from "./paged";
 import { PersonPicker } from "./PersonPicker";
 
 const MESSAGE_LABELS: Record<string, string> = {
@@ -924,6 +932,19 @@ function IssueDetail({
 }
 
 /** IT-Bestand › Ausgabe: laufende und erledigte Ausgaben, neue Ausgabe. */
+type IssueSort = "angelegt" | "nummer" | "person" | "stelle" | "grund" | "status" | "uebergeben";
+
+const ISSUE_SORTS: SortOption<IssueSort>[] = [
+  { key: "angelegt", label: "Angelegt", up: "älteste zuerst", down: "neueste zuerst" },
+  { key: "nummer", label: "Nummer", up: "aufsteigend", down: "absteigend" },
+  { key: "person", label: "Person", up: "A bis Z", down: "Z bis A" },
+  { key: "stelle", label: "Stelle", up: "A bis Z", down: "Z bis A" },
+  { key: "grund", label: "Anlass", up: "A bis Z", down: "Z bis A" },
+  { key: "status", label: "Status", up: "A bis Z", down: "Z bis A" },
+  { key: "uebergeben", label: "Übergeben", up: "älteste zuerst", down: "neueste zuerst" },
+];
+const NO_GROUPS: GroupOption<"keine">[] = [{ key: "keine", label: "nicht gruppieren" }];
+
 export function IssuesPage({
   issueId,
   roles,
@@ -936,11 +957,19 @@ export function IssuesPage({
   const [reload, setReload] = useState(0);
   const [search, setSearch] = useState("");
   const query = useDebounced(search);
+  const sortGroup = useSortGroup<IssueSort, "keine">({
+    storageKey: "werkbank-bestand-ausgaben-ansicht",
+    sorts: ISSUE_SORTS,
+    groups: NO_GROUPS,
+    sort: { key: "angelegt", up: false },
+    group: "keine",
+  });
+  const view = listView(sortGroup);
   const paged = usePagedList<IssueSummary, { preparing: number; ready: number }>(
-    `${filter}|${query}`,
+    `${filter}|${query}|${view.sort}`,
     reload,
     (offset, limit) =>
-      fetchIssues(filter, query, offset, limit).then((result) => ({
+      fetchIssues(filter, query, offset, limit, view).then((result) => ({
         items: result.issues,
         total: result.total,
         extra: { preparing: result.preparing, ready: result.ready },
@@ -1007,8 +1036,17 @@ export function IssuesPage({
                           : null,
                 })),
               }}
+              extra={<SortGroupFields state={sortGroup} />}
             />
           </div>
+          {issues && issues.length > 0 && (
+            <ListCount
+              shown={issues.length}
+              total={paged.total}
+              noun={["Ausgabe", "Ausgaben"]}
+              onExport={() => exportIssues({ state: filter, q: query, sort: view.sort })}
+            />
+          )}
           <div className="case-scroll">
             {!issues && !paged.error && <p role="status">Wird geladen …</p>}
             {issues && issues.length === 0 && (

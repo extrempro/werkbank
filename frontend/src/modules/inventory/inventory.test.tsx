@@ -253,6 +253,8 @@ describe("Hardware mehrfach bearbeiten", () => {
         state: "aktiv",
         q: "",
         kind: null,
+        sort: "",
+        group: "",
       }),
     );
   });
