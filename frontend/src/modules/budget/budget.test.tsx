@@ -943,6 +943,48 @@ describe("Partner", () => {
   });
 });
 
+describe("Partner mehrfach", () => {
+  it("legt mehrere Partner still und löscht nur, was geht", async () => {
+    const calls = stubFetch({
+      "POST /api/budget/partners/bulk/preview": {
+        total: 2,
+        affected: 1,
+        groups: [
+          { kind: "aendern", count: 1, reason: "" },
+          {
+            kind: "nicht_moeglich",
+            count: 1,
+            reason: "hat Verträge, Rechnungen oder Budgetposten (stattdessen stilllegen)",
+          },
+        ],
+        samples: [{ id: 2, title: "Beispiel Distribution AG", before: "aktiv", after: "gelöscht" }],
+      },
+      "POST /api/budget/partners/bulk/apply": { affected: 1, unchanged: 0, skipped: 1 },
+      "GET /api/budget/partners": [partner, distributor],
+    });
+    render(<PartnersPage roles={["Budget.Editor"]} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Angezeigte wählen" }));
+    const bar = screen.getByRole("region", { name: "Auswahl" });
+    expect(bar).toHaveTextContent("2 Partner ausgewählt");
+    fireEvent.click(within(bar).getByRole("button", { name: "Löschen" }));
+    const dialog = await screen.findByRole("alertdialog", { name: "2 Partner löschen?" });
+    expect(dialog).toHaveTextContent("stattdessen stilllegen");
+    fireEvent.click(within(dialog).getByRole("button", { name: "1 Partner löschen" }));
+    expect(await screen.findByText("1 Partner gelöscht, 1 übersprungen.")).toBeVisible();
+    expect(calls.find((call) => call.url.endsWith("/bulk/apply"))?.body).toEqual({
+      ids: [1, 2],
+      action: "loeschen",
+    });
+  });
+
+  it("zeigt Lesenden nur den Export", async () => {
+    stubFetch({ "GET /api/budget/partners": [partner] });
+    render(<PartnersPage roles={["Budget.Reader"]} />);
+    expect(await screen.findByRole("button", { name: "Excel-Export" })).toBeVisible();
+    expect(screen.queryByRole("checkbox")).toBeNull();
+  });
+});
+
 describe("Verträge", () => {
   const routes = {
     "GET /api/budget/contracts": {
@@ -988,6 +1030,39 @@ describe("Verträge", () => {
     fireEvent.click(screen.getByRole("button", { name: "Filter aufheben" }));
     fireEvent.change(screen.getByLabelText("Suchen"), { target: { value: "wartung" } });
     expect(table.getByRole("row", { name: /Wartung Zeiterfassung/ })).toBeVisible();
+  });
+
+  it("setzt AVV für mehrere Verträge mit Vorschau", async () => {
+    const calls = stubFetch({
+      "POST /api/budget/contracts/bulk/preview": {
+        total: 1,
+        affected: 1,
+        groups: [{ kind: "aendern", count: 1, reason: "" }],
+        samples: [{ id: 1, title: "Wartung Zeiterfassung", before: "fehlt", after: "vorhanden" }],
+      },
+      "POST /api/budget/contracts/bulk/apply": { affected: 1, unchanged: 0, skipped: 0 },
+      ...routes,
+    });
+    render(<ContractsPage roles={["Budget.Editor"]} />);
+    fireEvent.click(
+      await screen.findByRole("checkbox", { name: "Wartung Zeiterfassung auswählen" }),
+    );
+    const bar = screen.getByRole("region", { name: "Auswahl" });
+    expect(bar).toHaveTextContent("1 Vertrag ausgewählt");
+    fireEvent.click(within(bar).getByRole("button", { name: "Bearbeiten" }));
+    const panel = within(screen.getByRole("group", { name: "Mehrere Verträge bearbeiten" }));
+    fireEvent.change(panel.getByLabelText("Feld"), { target: { value: "dpa_status" } });
+    fireEvent.change(panel.getByLabelText("Neuer Wert"), { target: { value: "vorhanden" } });
+    fireEvent.click(panel.getByRole("button", { name: "Vorschau und bestätigen" }));
+    const dialog = await screen.findByRole("alertdialog", { name: "1 Vertrag ändern?" });
+    fireEvent.click(within(dialog).getByRole("button", { name: "1 Vertrag ändern" }));
+    expect(await screen.findByText("1 Vertrag geändert.")).toBeVisible();
+    expect(calls.find((call) => call.url.endsWith("/bulk/apply"))?.body).toEqual({
+      ids: [1],
+      action: "setzen",
+      field: "dpa_status",
+      value: "vorhanden",
+    });
   });
 
   it("zeigt Monatsbetrag mit Jahressumme sowie Soll und Ist im Geschäftsjahr", async () => {

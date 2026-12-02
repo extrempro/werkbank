@@ -653,6 +653,95 @@ test("Mehrere Rechnungen buchen, exportieren und löschen", async ({
   ).toBeVisible();
 });
 
+test("Mehrere Verträge und Partner bearbeiten, exportieren und löschen", async ({
+  page,
+}) => {
+  await loginAs(page, ["Budget.Manager"], "Bea Budget");
+  const headers = { Origin: ORIGIN };
+  const suffix = `${Date.now()}`.slice(-6);
+  const partners = [];
+  for (const name of [
+    `Vertragsfirma A ${suffix}`,
+    `Vertragsfirma B ${suffix}`,
+  ]) {
+    const created = await page.request.post("/api/budget/partners", {
+      data: { name },
+      headers,
+    });
+    expect(created.status()).toBe(201);
+    partners.push(await created.json());
+  }
+  const settings = await (
+    await page.request.get("/api/budget/settings")
+  ).json();
+  for (const title of [`Vertrag A ${suffix}`, `Vertrag B ${suffix}`]) {
+    const created = await page.request.post("/api/budget/contracts", {
+      data: {
+        title,
+        partner_id: partners[0].id,
+        starts_on: `${settings.current_year}-01-01`,
+        net_cents: 10_000,
+        tax_rate_bp: 1900,
+        interval: "monatlich",
+        dpa_status: "fehlt",
+      },
+      headers,
+    });
+    expect(created.status(), await created.text()).toBe(201);
+  }
+
+  await page.goto("/budget/vertraege");
+  await page.getByLabel("Suchen").fill(suffix);
+  await expect(page.getByText(/^2 von \d+ Verträge/)).toBeVisible();
+  const download = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Excel-Export" }).click();
+  expect((await download).suggestedFilename()).toBe("vertraege.xlsx");
+  await page.getByRole("button", { name: "Angezeigte wählen" }).click();
+  const bar = page.getByRole("region", { name: "Auswahl" });
+  await expect(bar).toContainText("2 Verträge ausgewählt");
+  await bar.getByRole("button", { name: "Bearbeiten" }).click();
+  const edit = page.getByRole("group", { name: "Mehrere Verträge bearbeiten" });
+  await edit.getByLabel("Feld").selectOption("dpa_status");
+  await edit.getByLabel("Neuer Wert").selectOption("vorhanden");
+  await expectNoA11yViolations(page);
+  await edit.getByRole("button", { name: "Vorschau und bestätigen" }).click();
+  const dialog = page.getByRole("alertdialog");
+  await expect(dialog).toContainText("2 werden geändert");
+  await dialog.getByRole("button", { name: "2 Verträge ändern" }).click();
+  await expect(
+    page.getByRole("status").filter({ hasText: "2 Verträge geändert" }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Angezeigte wählen" }).click();
+  await bar.getByRole("button", { name: "Löschen" }).click();
+  await dialog.getByRole("button", { name: "2 Verträge löschen" }).click();
+  await expect(
+    page.getByRole("status").filter({ hasText: "2 Verträge gelöscht" }),
+  ).toBeVisible();
+
+  // Partner: beide stilllegen
+  await page.goto("/budget/partner");
+  for (const partner of partners) {
+    await page
+      .getByRole("checkbox", { name: `${partner.name} auswählen` })
+      .check();
+  }
+  await expect(bar).toContainText("2 Partner ausgewählt");
+  await expectNoA11yViolations(page);
+  await bar.getByRole("button", { name: "Bearbeiten" }).click();
+  const partnerEdit = page.getByRole("group", {
+    name: "Mehrere Partner bearbeiten",
+  });
+  await partnerEdit.getByLabel("Feld").selectOption("active");
+  await partnerEdit.getByLabel("Neuer Wert").selectOption("nein");
+  await partnerEdit
+    .getByRole("button", { name: "Vorschau und bestätigen" })
+    .click();
+  await dialog.getByRole("button", { name: "2 Partner ändern" }).click();
+  await expect(
+    page.getByRole("status").filter({ hasText: "2 Partner geändert" }),
+  ).toBeVisible();
+});
+
 test("Lesende sehen das Budget, ändern aber nichts", async ({ page }) => {
   await loginAs(page, ["Budget.Reader"], "Lena Lesend");
   await page.goto("/budget");

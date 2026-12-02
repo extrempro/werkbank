@@ -1065,6 +1065,54 @@ export function applyItemBulk(
   return postJson("/api/budget/items/bulk/apply", body);
 }
 
+/** Mehrfachaktion für Verträge: Vertragspartner, Rechnungssteller oder AVV setzen, löschen. */
+export interface ContractBulk {
+  ids: number[];
+  action: "setzen" | "loeschen";
+  field?: "partner_id" | "invoicer_id" | "dpa_status";
+  /** Partner-ID als Text (Rechnungssteller leer = wie Vertragspartner) oder AVV-Stand */
+  value?: string;
+}
+
+export function previewContractBulk(body: ContractBulk): Promise<BulkPreview> {
+  return postJson("/api/budget/contracts/bulk/preview", body, { quiet: true });
+}
+
+export function applyContractBulk(
+  body: ContractBulk,
+): Promise<{ affected: number; unchanged: number; skipped: number }> {
+  return postJson("/api/budget/contracts/bulk/apply", body);
+}
+
+/** Verträge als Excel-Datei (alle oder die gewählten), mit Soll und Ist im Geschäftsjahr. */
+export function exportContracts(ids: number[] | null, year: number | null): Promise<void> {
+  return downloadFile("/api/budget/contracts/export", { ids, year }, "vertraege.xlsx");
+}
+
+/** Mehrfachaktion für Partner: aktiv/stillgelegt, Rollen setzen, löschen. */
+export interface PartnerBulk {
+  ids: number[];
+  action: "setzen" | "loeschen";
+  field?: "active" | "is_contract_partner" | "is_invoicer";
+  /** „ja“ oder „nein“ */
+  value?: string;
+}
+
+export function previewPartnerBulk(body: PartnerBulk): Promise<BulkPreview> {
+  return postJson("/api/budget/partners/bulk/preview", body, { quiet: true });
+}
+
+export function applyPartnerBulk(
+  body: PartnerBulk,
+): Promise<{ affected: number; unchanged: number; skipped: number }> {
+  return postJson("/api/budget/partners/bulk/apply", body);
+}
+
+/** Partner als Excel-Datei (alle oder die gewählten). */
+export function exportPartners(ids: number[] | null): Promise<void> {
+  return downloadFile("/api/budget/partners/export", { ids }, "partner.xlsx");
+}
+
 /** Budgetposten als Excel-Datei (alle oder die gewählten), mit Status im Geschäftsjahr. */
 export function exportItems(ids: number[] | null, year: number | null): Promise<void> {
   return downloadFile("/api/budget/items/export", { ids, year }, "budgetposten.xlsx");

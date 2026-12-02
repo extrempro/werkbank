@@ -169,3 +169,105 @@ def test_invoices_book_delete_and_export(db: Session) -> None:
         "budget.rechnungen_mehrfach_geloescht",
         "budget.rechnungen_exportiert",
     } <= actions
+
+
+@pytest.mark.db
+def test_contracts_set_delete_and_export(db: Session) -> None:
+    editor = client_for(["Budget.Editor"], "mehrfach-vertrag-it")
+    reader = client_for(["Budget.Reader"], "mehrfach-vertrag-leser")
+    account = post(
+        editor, "/accounts", {"number": "6815", "name": "Software", "kind": "laufend"}
+    ).json()
+    first = post(editor, "/partners", {"name": "Beispiel A GmbH"}).json()
+    second = post(editor, "/partners", {"name": "Beispiel B GmbH"}).json()
+    item = post(editor, "/items", {"account_id": account["id"], "name": "Wartung"}).json()
+    year = editor.get(f"{BASE}/settings").json()["current_year"]
+    base = {
+        "partner_id": first["id"],
+        "starts_on": f"{year}-01-01",
+        "net_cents": 10_000,
+        "tax_rate_bp": 1900,
+        "interval": "monatlich",
+    }
+    ids = [
+        post(editor, "/contracts", {**base, "title": "Vertrag 1", "item_ids": [item["id"]]}).json()[
+            "id"
+        ],
+        post(editor, "/contracts", {**base, "title": "Vertrag 2", "dpa_status": "fehlt"}).json()[
+            "id"
+        ],
+    ]
+
+    def step(name: str, body: Mapping[str, object]) -> Response:
+        response: Response = editor.post(
+            f"{BASE}/contracts/bulk/{name}", json=body, headers=HEADERS
+        )
+        return response
+
+    dpa = {"ids": ids, "action": "setzen", "field": "dpa_status", "value": "vorhanden"}
+    preview = step("preview", dpa).json()
+    assert preview["affected"] == 2
+    assert step("apply", dpa).json() == {"affected": 2, "unchanged": 0, "skipped": 0}
+    # Rechnungssteller: derselbe wie der Vertragspartner ist „wie Vertragspartner“
+    invoicer = {"ids": ids, "action": "setzen", "field": "invoicer_id", "value": str(first["id"])}
+    assert step("preview", invoicer).json()["affected"] == 0
+    move = {"ids": ids, "action": "setzen", "field": "partner_id", "value": str(second["id"])}
+    assert step("preview", move).json()["samples"][0]["after"] == "Beispiel B GmbH"
+    step("apply", move)
+    listing = reader.get(f"{BASE}/contracts").json()["entries"]
+    assert {entry["partner_name"] for entry in listing} == {"Beispiel B GmbH"}
+    assert step("preview", {**move, "value": "999999"}).status_code == 422
+    assert reader.post(f"{BASE}/contracts/bulk/apply", json=dpa, headers=HEADERS).status_code == 403
+
+    exported = reader.post(f"{BASE}/contracts/export", json={"ids": ids[:1]}, headers=HEADERS)
+    with zipfile.ZipFile(io.BytesIO(exported.content)) as archive:
+        sheet = archive.read("xl/worksheets/sheet1.xml").decode()
+    assert "Vertrag 1" in sheet and "Vertrag 2" not in sheet and "Wartung" in sheet
+
+    assert step("apply", {"ids": ids, "action": "loeschen"}).json()["affected"] == 2
+    assert reader.get(f"{BASE}/contracts").json()["entries"] == []
+    # Der Budgetposten bleibt
+    assert db.get(BudgetItem, item["id"]) is not None
+
+
+@pytest.mark.db
+def test_partners_set_delete_and_export(db: Session) -> None:
+    editor = client_for(["Budget.Editor"], "mehrfach-partner-it")
+    reader = client_for(["Budget.Reader"], "mehrfach-partner-leser")
+    account = post(
+        editor, "/accounts", {"number": "6815", "name": "Software", "kind": "laufend"}
+    ).json()
+    used = post(editor, "/partners", {"name": "Beispiel A GmbH"}).json()
+    free = post(
+        editor, "/partners", {"name": "Beispiel B GmbH", "is_contract_partner": False}
+    ).json()
+    post(
+        editor, "/items", {"account_id": account["id"], "name": "Wartung", "partner_id": used["id"]}
+    )
+    ids = [used["id"], free["id"]]
+
+    def step(name: str, body: Mapping[str, object]) -> Response:
+        response: Response = editor.post(f"{BASE}/partners/bulk/{name}", json=body, headers=HEADERS)
+        return response
+
+    still = {"ids": ids, "action": "setzen", "field": "active", "value": "nein"}
+    assert step("apply", still).json()["affected"] == 2
+    # B ist nur Rechnungssteller: die Rolle lässt sich nicht auch noch abwählen
+    no_invoicer = {"ids": ids, "action": "setzen", "field": "is_invoicer", "value": "nein"}
+    preview = step("preview", no_invoicer).json()
+    assert preview["affected"] == 1
+    assert preview["groups"][-1]["reason"] == "wäre weder Vertragspartner noch Rechnungssteller"
+    # Löschen: A hat einen Budgetposten
+    delete = {"ids": ids, "action": "loeschen"}
+    blocked = step("preview", delete).json()
+    assert blocked["affected"] == 1
+    assert step("apply", delete).json() == {"affected": 1, "unchanged": 0, "skipped": 1}
+    names = [entry["name"] for entry in reader.get(f"{BASE}/partners").json()]
+    assert "Beispiel A GmbH" in names and "Beispiel B GmbH" not in names
+
+    exported = reader.post(f"{BASE}/partners/export", json={}, headers=HEADERS)
+    with zipfile.ZipFile(io.BytesIO(exported.content)) as archive:
+        sheet = archive.read("xl/worksheets/sheet1.xml").decode()
+    # Lesende sehen keine Ansprechpartner
+    assert "Beispiel A GmbH" in sheet and "Hauptkontakt" not in sheet
+    assert step("preview", {**still, "value": "vielleicht"}).status_code == 422

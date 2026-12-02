@@ -24,6 +24,21 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.194.0",
+    date: "2026-12-01",
+    summary: "Verträge und Partner: mehrere auf einmal bearbeiten, löschen und exportieren.",
+    sections: [
+      {
+        area: "IT-Budget",
+        entries: [
+          "In der Liste „Verträge“ hakst du mehrere an und setzt für alle denselben Vertragspartner, Rechnungssteller oder AVV-Stand, oder du löschst sie. Ihre Budgetposten bleiben.",
+          "Unter „Partner“ legst du mehrere Firmen auf einmal still, aktivierst sie oder änderst ihre Rolle. Löschen geht nur bei Partnern ohne Verträge, Rechnungen und Budgetposten.",
+          "Beide Listen haben jetzt einen „Excel-Export“.",
+        ],
+      },
+    ],
+  },
+  {
     version: "0.193.0",
     date: "2026-12-01",
     summary: "Rechnungen: mehrere auf einmal buchen, löschen und als Excel exportieren.",
