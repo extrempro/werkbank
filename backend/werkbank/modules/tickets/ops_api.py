@@ -9,12 +9,13 @@ from typing import Annotated, Any, Literal
 from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import func, or_, select
+from sqlalchemy.orm import Session
 
 from werkbank.core.deps import DbDep, SettingsDep
 from werkbank.core.sessions import now_utc
 from werkbank.core.xlsx import XLSX_TYPE, Cell, Sheet, workbook
 from werkbank.modules.inventory.people import PeopleError, PeopleFinder, get_people_finder
-from werkbank.modules.tickets.access import AccessDep, forbidden, not_found
+from werkbank.modules.tickets.access import AccessDep, TicketAccess, forbidden, not_found
 from werkbank.modules.tickets.api import (
     TicketItem,
     TicketNumber,
@@ -258,6 +259,21 @@ def _local(value: datetime | None) -> str:
     return value.astimezone(work_zone()).strftime("%d.%m.%Y %H:%M")
 
 
+class ExportIn(BaseModel):
+    # Gewählte Tickets (Nummern)
+    numbers: list[int] = Field(min_length=1, max_length=EXPORT_MAX)
+
+
+@router.post("/export")
+def export_selection(body: ExportIn, access: AccessDep, db: DbDep) -> Response:
+    """Gewählte Tickets als Excel-Datei; wie die Liste nur aus Bereichen mit Bereichsverwaltung."""
+    allowed = access.admin_areas
+    if not allowed:
+        raise forbidden("Exportieren darf nur die Bereichsverwaltung.")
+    where = [Ticket.number.in_(set(body.numbers)), Ticket.area_id.in_(allowed)]
+    return _export(access, db, where, None, "auswahl", False)
+
+
 @router.get("/export")
 def export(
     access: AccessDep,
@@ -273,6 +289,18 @@ def export(
     if area is not None and area not in allowed:
         raise not_found()
     where = [*_conditions(access, view, area, q), Ticket.area_id.in_(allowed)]
+    return _export(access, db, where, area, view, bool(q.strip()))
+
+
+def _export(
+    access: TicketAccess,
+    db: Session,
+    where: list[Any],
+    area: int | None,
+    view: str,
+    searched: bool,
+) -> Response:
+    allowed = access.admin_areas
     rows = db.scalars(
         select(Ticket)
         .where(*where)
@@ -340,7 +368,7 @@ def export(
             details={
                 "anzahl": per_area.get(area_id, 0),
                 "ansicht": view,
-                "suche": bool(q.strip()),
+                "suche": searched,
             },
         )
     db.commit()

@@ -1881,6 +1881,10 @@ export const AREAS: readonly Area[] = [
                 kind: "text",
                 text: "„Alle Tickets“ zeigt zuerst die offenen Tickets, zuletzt geänderte oben. Über die Auswahl wechselst du zu „Mir zugewiesen“, „Nicht zugewiesen“, „Wartet“, „Gelöst und geschlossen“ oder „Alle“. Neben „Offen“, „Mir zugewiesen“ und „Nicht zugewiesen“ steht, wie viele Tickets es dort gerade gibt. Tickets, für die du zuständig bist, sind hervorgehoben: getönte Zeile, fetter Betreff und „Du“ bei der Zuständigkeit. Jeder Bereich hat eine Farbe; sie steht als Streifen am Anfang der Zeile und als Punkt neben dem Namen des Bereichs, oben in der Liste erklärt. Der Name steht immer dabei, die Farbe hilft nur beim schnellen Erkennen. Die Suche findet Nummer, Betreff und Melder. Ein Ticket von Hand legst du unter „Neues Ticket“ an, zum Beispiel nach einem Anruf. Beim Namen des Melders erscheinen ab zwei Buchstaben Vorschläge aus Entra; wählst du einen, trägt die Werkbank die Mailadresse mit ein. Du kannst Name und Mailadresse auch frei eintragen.",
               },
+              {
+                kind: "text",
+                text: "Mehrere Tickets auf einmal: Hake sie an oder wähle „Angezeigte wählen“ und danach „Alle Treffer wählen“. Mit „Bearbeiten“ setzt du für alle denselben Status (In Arbeit, Wartet, Gelöst oder Geschlossen), dieselbe Zuständigkeit, Priorität oder Kategorie. Vorher zeigt ein Fenster, was sich ändert und was nicht geht, zum Beispiel ein Ticket in einem Bereich, in dem du nur liest, oder das Ticket einer anderen Person, das nur die Bereichsverwaltung weitergeben darf. Die Melder bekommen dabei keine Mail. Die Bereichsverwaltung kann die Auswahl außerdem als Excel exportieren.",
+              },
             ],
             links: [
               { to: "/tickets/uebersicht", label: "Zur Übersicht" },

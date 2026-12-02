@@ -155,8 +155,7 @@ test("Tickets: Status und Zuständigkeit gelten erst nach „Bestätigen“, Not
   // Ganze Zeile klickbar: Klick auf den Status öffnet das Ticket
   await page
     .getByRole("row", { name: new RegExp(`T-${s.number}`) })
-    .locator("td")
-    .first()
+    .locator('td[data-label="Status"]')
     .click();
 
   await expect(page).toHaveURL(new RegExp(`/tickets/${s.number}$`));
@@ -218,6 +217,66 @@ test("Tickets: Status und Zuständigkeit gelten erst nach „Bestätigen“, Not
   const facts = page.getByRole("complementary", { name: "Angaben zum Ticket" });
   await expect(facts.getByText("Toner gewechselt.")).toBeAttached();
   await expect(facts.getByText("nur intern")).toBeAttached();
+});
+
+test("Tickets: mehrere Tickets auf einmal übernehmen und lösen", async ({
+  page,
+  browser,
+}, testInfo) => {
+  const stamp = `${testInfo.project.name}-${Date.now()}`.replace(/\s+/g, "-");
+  const s = await setup(browser, stamp);
+  // Ein zweites Ticket im selben Bereich
+  const editorApi = await apiAs(browser, ["Tickets.Nutzer"], s.editor);
+  const second = await editorApi.post("/api/tickets", {
+    data: {
+      area_id: (
+        (await (await editorApi.get("/api/tickets/me")).json()) as {
+          areas: { id: number; name: string }[];
+        }
+      ).areas.find((entry) => entry.name === s.areaName)!.id,
+      subject: `Monitor flackert ${stamp}`,
+      reporter_name: "M. Muster",
+      body: "Seit gestern.",
+    },
+    headers: HEADERS,
+  });
+  expect(second.status()).toBe(201);
+  await loginAs(page, ["Tickets.Nutzer"], s.editor);
+  await page.goto("/tickets");
+  await page.getByRole("combobox", { name: "Suchen", exact: true }).fill(stamp);
+  await expect(page.getByText("2 von 2 Tickets")).toBeVisible();
+  await page.getByRole("button", { name: "Angezeigte wählen" }).click();
+  const bar = page.getByRole("region", { name: "Auswahl" });
+  await expect(bar).toContainText("2 Tickets ausgewählt");
+  await expectNoA11yViolations(page);
+
+  await bar.getByRole("button", { name: "Bearbeiten" }).click();
+  const edit = page.getByRole("group", { name: "Mehrere Tickets bearbeiten" });
+  await edit.getByLabel("Feld").selectOption("assignee");
+  await edit.getByLabel("Neuer Wert").selectOption("ich");
+  await edit.getByRole("button", { name: "Vorschau und bestätigen" }).click();
+  const dialog = page.getByRole("alertdialog");
+  await expect(dialog).toContainText("2 werden geändert");
+  await expect(dialog).toContainText("Die Melder bekommen dazu keine Mail.");
+  await expectNoA11yViolations(page);
+  await dialog.getByRole("button", { name: "2 Tickets ändern" }).click();
+  await expect(
+    page.getByRole("status").filter({ hasText: "2 Tickets geändert" }),
+  ).toBeVisible();
+
+  await page.getByRole("button", { name: "Angezeigte wählen" }).click();
+  await bar.getByRole("button", { name: "Bearbeiten" }).click();
+  await edit.getByLabel("Feld").selectOption("status");
+  await edit.getByLabel("Neuer Wert").selectOption("solved");
+  await edit.getByRole("button", { name: "Vorschau und bestätigen" }).click();
+  await dialog.getByRole("button", { name: "2 Tickets ändern" }).click();
+  await expect(
+    page.getByRole("status").filter({ hasText: "2 Tickets geändert" }),
+  ).toBeVisible();
+  // In der Auswahl „offen“ stehen sie nicht mehr
+  await expect(
+    page.getByText("Keine Tickets für diese Auswahl."),
+  ).toBeVisible();
 });
 
 test("Tickets: fremder Bereich ist nicht sichtbar, auch nicht per Direktaufruf; Gruppe entzogen", async ({

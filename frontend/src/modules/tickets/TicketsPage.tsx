@@ -3,13 +3,22 @@ import { ColumnResetButton, useColumnResize } from "../../components/ColumnResiz
 import { rowLink } from "../../components/rowLink";
 import { errorText, formatDateTime } from "../../api";
 import { FilterBar } from "../../components/FilterBar";
+import { BulkSummary, SelectionBar, useSelection, type Selection } from "../../components/Bulk";
+import { useConfirm } from "../../components/ConfirmDialog";
+import { Feedback, type FeedbackMessage } from "../../components/Feedback";
 import { InfoTip } from "../../components/InfoTip";
 import { Link } from "../../components/Link";
 import { useDebounced } from "../inventory/paged";
 import { AreaTag } from "./AreaTag";
 import { areaColorClass, colorsOf } from "./areaColors";
 import {
+  applyTicketBulk,
+  exportTickets,
   exportUrl,
+  fetchAreaCategories,
+  fetchAssignable,
+  previewTicketBulk,
+  type TicketBulk,
   fetchStats,
   fetchTickets,
   PRIORITY_LABELS,
@@ -24,6 +33,9 @@ import {
   type TicketStatus,
   type View,
 } from "./api";
+
+/** Wert in der Auswahl für „niemand“ bzw. „keine Kategorie“ (an den Server geht leer). */
+const NOBODY = "-";
 
 const VIEWS: View[] = ["open", "mine", "unassigned", "waiting", "reminder", "done", "all"];
 
@@ -56,7 +68,18 @@ export function TicketsPage({ access }: { access: TicketAccess }) {
     items: TicketItem[];
     total: number;
     hasMore: boolean;
+    numbers: number[];
   } | null>(null);
+  const [round, setRound] = useState(0);
+  const [message, setMessage] = useState<FeedbackMessage | null>(null);
+  const [ask, confirmDialog] = useConfirm();
+  // Mehrfachbearbeitung: Feld und neuer Wert, Personen und Kategorien für die Auswahl
+  const [bulkOpen, setBulkOpen] = useState(false);
+  const [bulkField, setBulkField] = useState<TicketBulk["field"] | "">("");
+  const [bulkValue, setBulkValue] = useState("");
+  const [bulkBusy, setBulkBusy] = useState(false);
+  const [people, setPeople] = useState<{ oid: string; name: string }[]>([]);
+  const [categories, setCategories] = useState<{ id: number; label: string }[]>([]);
   const [failed, setFailed] = useState<string | null>(null);
   const current = result && result.key === key ? result : null;
   const items = current ? current.items : null;
@@ -65,6 +88,8 @@ export function TicketsPage({ access }: { access: TicketAccess }) {
   const [loadingMore, setLoadingMore] = useState(false);
   const [counts, setCounts] = useState<Stats | null>(null);
   const canCreate = access.areas.some((a) => a.role === "edit" || a.role === "admin");
+  // Mehrfachbearbeitung, wer in einem Bereich bearbeiten darf
+  const canBulk = canCreate;
   // Export nur für die Bereichsverwaltung, nur aus deren Bereichen
   const adminAreas = access.areas.filter((a) => a.role === "admin");
   const canExport =
@@ -81,6 +106,7 @@ export function TicketsPage({ access }: { access: TicketAccess }) {
             items: page.items,
             total: page.total,
             hasMore: page.has_more,
+            numbers: page.numbers ?? page.items.map((item) => item.number),
           });
         }
       },
@@ -90,7 +116,7 @@ export function TicketsPage({ access }: { access: TicketAccess }) {
     return () => {
       active = false;
     };
-  }, [view, area, query]);
+  }, [view, area, query, round]);
 
   // Zahlen der Schnellfilter, je gewähltem Bereich
   useEffect(() => {
@@ -123,6 +149,86 @@ export function TicketsPage({ access }: { access: TicketAccess }) {
       .finally(() => setLoadingMore(false));
   };
 
+  const visibleNumbers = (items ?? []).map((ticket) => ticket.number);
+  const selection = useSelection(visibleNumbers, current?.numbers ?? visibleNumbers);
+  const noun = (count: number) => `${count} ${count === 1 ? "Ticket" : "Tickets"}`;
+  const openBulk = () => {
+    setBulkOpen(!bulkOpen);
+    if (people.length === 0) {
+      fetchAssignable().then(setPeople, () => setPeople([]));
+    }
+    if (categories.length === 0) {
+      const editable = access.areas.filter((a) => a.role === "edit" || a.role === "admin");
+      Promise.all(
+        editable.map((a) =>
+          fetchAreaCategories(a.id).then((list) =>
+            list
+              .filter((entry) => entry.active)
+              .map((entry) => ({
+                id: entry.id,
+                label: editable.length > 1 ? `${entry.name} (${a.name})` : entry.name,
+              })),
+          ),
+        ),
+      ).then(
+        (lists) => setCategories(lists.flat()),
+        () => setCategories([]),
+      );
+    }
+  };
+  const runBulk = (body: TicketBulk) => {
+    setBulkBusy(true);
+    previewTicketBulk(body)
+      .then((preview) =>
+        ask(
+          {
+            title: `${noun(body.numbers.length)} ändern?`,
+            action: preview.affected === 0 ? "Schließen" : `${noun(preview.affected)} ändern`,
+            text: (
+              <>
+                <BulkSummary preview={preview} />
+                <p className="small">Die Melder bekommen dazu keine Mail.</p>
+                {canExport && (
+                  <p>
+                    <button
+                      type="button"
+                      className="button-link"
+                      onClick={() => void exportTickets(body.numbers)}
+                    >
+                      Ganze Liste als Excel
+                    </button>
+                  </p>
+                )}
+              </>
+            ),
+          },
+          () =>
+            preview.affected === 0
+              ? undefined
+              : applyTicketBulk(body).then(
+                  (done) => {
+                    selection.clear();
+                    setBulkOpen(false);
+                    const skipped = done.skipped > 0 ? `, ${done.skipped} übersprungen` : "";
+                    setMessage({
+                      kind: "status",
+                      text: `${noun(done.affected)} geändert${skipped}.`,
+                    });
+                    setRound((value) => value + 1);
+                  },
+                  (problem: unknown) =>
+                    setMessage({
+                      kind: "alert",
+                      text: errorText(problem, "Die Tickets ließen sich nicht ändern."),
+                    }),
+                ),
+        ),
+      )
+      .catch((problem: unknown) =>
+        setMessage({ kind: "alert", text: errorText(problem, "Die Vorschau ist fehlgeschlagen.") }),
+      )
+      .finally(() => setBulkBusy(false));
+  };
   const filtered = view !== "open" || area !== null || search.trim() !== "";
   const showArea = access.areas.length > 1;
   const colors = colorsOf(access.areas);
@@ -245,15 +351,146 @@ export function TicketsPage({ access }: { access: TicketAccess }) {
           </p>
         )}
         {items && (
-          <p className="small detail-body" role="status">
-            {items.length === 0
-              ? "Keine Tickets für diese Auswahl."
-              : `${items.length} von ${total} Tickets`}
-          </p>
+          <div className="list-head detail-body">
+            <p className="small" role="status">
+              {items.length === 0
+                ? "Keine Tickets für diese Auswahl."
+                : `${items.length} von ${total} Tickets`}
+            </p>
+            {canBulk && items.length > 0 && (
+              <span className="list-head-actions">
+                <button
+                  type="button"
+                  className="button button-secondary"
+                  onClick={() => selection.toggleVisible(!selection.allVisible)}
+                >
+                  {selection.allVisible ? "Auswahl der angezeigten aufheben" : "Angezeigte wählen"}
+                </button>
+              </span>
+            )}
+          </div>
         )}
         {items && items.length > 0 && (
-          <TicketTable items={items} showArea={showArea} colors={colors} meOid={access.oid} />
+          <TicketTable
+            items={items}
+            showArea={showArea}
+            colors={colors}
+            meOid={access.oid}
+            selection={canBulk ? selection : undefined}
+          />
         )}
+        {canBulk && (
+          <SelectionBar selection={selection} total={total} noun={["Ticket", "Tickets"]}>
+            <button
+              type="button"
+              className="button button-secondary"
+              aria-expanded={bulkOpen}
+              onClick={openBulk}
+            >
+              Bearbeiten
+            </button>
+            {canExport && (
+              <button
+                type="button"
+                className="button button-secondary"
+                onClick={() =>
+                  void exportTickets(selection.ids).catch((problem: unknown) =>
+                    setMessage({
+                      kind: "alert",
+                      text: errorText(problem, "Der Excel-Export ist fehlgeschlagen."),
+                    }),
+                  )
+                }
+              >
+                Auswahl exportieren
+              </button>
+            )}
+          </SelectionBar>
+        )}
+        {canBulk && bulkOpen && selection.count > 0 && (
+          <div className="actions bulk-edit" role="group" aria-label="Mehrere Tickets bearbeiten">
+            <label className="filter-field">
+              Feld
+              <select
+                value={bulkField}
+                onChange={(event) => {
+                  setBulkField(event.target.value as TicketBulk["field"] | "");
+                  setBulkValue("");
+                }}
+              >
+                <option value="">bitte wählen</option>
+                <option value="status">Status</option>
+                <option value="assignee">Zuständig</option>
+                <option value="priority">Priorität</option>
+                <option value="category">Kategorie</option>
+              </select>
+            </label>
+            {bulkField !== "" && (
+              <label className="filter-field">
+                Neuer Wert
+                <select value={bulkValue} onChange={(event) => setBulkValue(event.target.value)}>
+                  <option value="">bitte wählen</option>
+                  {bulkField === "status" &&
+                    (["in_progress", "waiting", "solved", "closed"] as TicketStatus[]).map(
+                      (key) => (
+                        <option key={key} value={key}>
+                          {STATUS_LABELS[key]}
+                        </option>
+                      ),
+                    )}
+                  {bulkField === "priority" &&
+                    (Object.keys(PRIORITY_LABELS) as (keyof typeof PRIORITY_LABELS)[]).map(
+                      (key) => (
+                        <option key={key} value={key}>
+                          {PRIORITY_LABELS[key]}
+                        </option>
+                      ),
+                    )}
+                  {bulkField === "assignee" && (
+                    <>
+                      <option value="ich">Mir zuweisen</option>
+                      <option value={NOBODY}>Niemand</option>
+                      {people
+                        .filter((person) => person.oid !== access.oid)
+                        .map((person) => (
+                          <option key={person.oid} value={person.oid}>
+                            {person.name}
+                          </option>
+                        ))}
+                    </>
+                  )}
+                  {bulkField === "category" && (
+                    <>
+                      <option value={NOBODY}>keine Kategorie</option>
+                      {categories.map((entry) => (
+                        <option key={entry.id} value={entry.id}>
+                          {entry.label}
+                        </option>
+                      ))}
+                    </>
+                  )}
+                </select>
+              </label>
+            )}
+            <button
+              type="button"
+              className="button button-primary"
+              disabled={!bulkField || bulkValue === "" || bulkBusy}
+              onClick={() =>
+                bulkField &&
+                runBulk({
+                  numbers: selection.ids,
+                  field: bulkField,
+                  value: bulkValue === NOBODY ? "" : bulkValue,
+                })
+              }
+            >
+              Vorschau und bestätigen
+            </button>
+          </div>
+        )}
+        {confirmDialog}
+        <Feedback message={message} onClose={() => setMessage(null)} />
         {hasMore && (
           <p className="detail-body">
             <button type="button" className="button" onClick={loadMore} disabled={loadingMore}>
@@ -276,11 +513,14 @@ export function TicketTable({
   showArea,
   colors,
   meOid,
+  selection,
 }: {
   items: TicketItem[];
   showArea: boolean;
   colors?: Record<number, string>;
   meOid?: string;
+  /** Mehrfachauswahl per Kästchen (nur, wer bearbeiten darf) */
+  selection?: Selection;
 }) {
   const showCategory = items.some((t) => t.category);
   const showDue = items.some((t) => t.sla_solution_due);
@@ -297,6 +537,17 @@ export function TicketTable({
           <caption className="visually-hidden">Tickets, zuletzt geändert zuerst</caption>
           <thead>
             <tr>
+              {selection && (
+                <th scope="col" className="col-pick">
+                  <input
+                    type="checkbox"
+                    className="check"
+                    aria-label="Alle angezeigten Tickets auswählen"
+                    checked={selection.allVisible}
+                    onChange={(event) => selection.toggleVisible(event.target.checked)}
+                  />
+                </th>
+              )}
               <th scope="col">Ticket</th>
               <th scope="col">Status</th>
               {showArea && <th scope="col">Bereich</th>}
@@ -322,6 +573,17 @@ export function TicketTable({
                   key={ticket.number}
                   {...rowLink({ href: ticketPath(ticket.number), className: classes })}
                 >
+                  {selection && (
+                    <td className="col-pick">
+                      <input
+                        type="checkbox"
+                        className="check"
+                        aria-label={`${ticketLabel(ticket.number)} auswählen`}
+                        checked={selection.has(ticket.number)}
+                        onChange={(event) => selection.toggle(ticket.number, event.target.checked)}
+                      />
+                    </td>
+                  )}
                   <th scope="row">
                     <Link to={ticketPath(ticket.number)}>
                       <span className="mono">{ticketLabel(ticket.number)}</span> {ticket.subject}
