@@ -39,6 +39,22 @@ function stubFetch() {
     "fetch",
     vi.fn(async (url: string, init?: RequestInit) => {
       calls.push({ url, init });
+      if (init?.method === "POST" && url.endsWith("/changes/bulk/preview")) {
+        return new Response(
+          JSON.stringify({
+            total: 1,
+            affected: 1,
+            groups: [{ kind: "aendern", count: 1, reason: "" }],
+            samples: [{ id: 7, title: change.path, before: "offen", after: "ungewollt" }],
+          }),
+          { status: 200 },
+        );
+      }
+      if (init?.method === "POST" && url.endsWith("/changes/bulk/apply")) {
+        return new Response(JSON.stringify({ affected: 1, unchanged: 0, skipped: 0 }), {
+          status: 200,
+        });
+      }
       if (init?.method === "POST") {
         return new Response(JSON.stringify({ updated: 1 }), { status: 200 });
       }
@@ -108,7 +124,7 @@ describe("ChangesPage", () => {
     const exchangeHead = screen.getByRole("heading", { name: "Exchange › Transportregeln" })
       .parentElement as HTMLElement;
     fireEvent.click(within(exchangeHead).getByRole("button", { name: /^Alle auswählen/ }));
-    expect(screen.getByText("1 ausgewählt")).toBeVisible();
+    expect(screen.getByText("1 Änderung ausgewählt")).toBeVisible();
     expect(within(exchangeHead).getByRole("button", { name: /^Auswahl aufheben/ })).toBeVisible();
 
     const select = screen.getByRole("combobox", { name: "Dienst und Bereich" });
@@ -127,7 +143,7 @@ describe("ChangesPage", () => {
     ).toBeVisible();
     expect(screen.queryByRole("button", { name: "MFA für alle – State" })).toBeNull();
     // Die Auswahl gilt nur für den bisherigen Filter.
-    expect(screen.getByText("0 ausgewählt")).toBeVisible();
+    expect(screen.queryByRole("region", { name: "Auswahl" })).toBeNull();
   });
 
   it("lädt beim Wechsel des Filters neu", async () => {
@@ -173,21 +189,21 @@ describe("ChangesPage", () => {
     render(<ChangesPage me={me(["Config.Reader"])} />);
     await screen.findByRole("button", { name: "MFA für alle – State" });
     expect(screen.queryByRole("checkbox")).toBeNull();
-    expect(screen.queryByRole("button", { name: "Als gewollt bewerten" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Bewerten" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "MFA für alle – State" }));
     expect(screen.queryByRole("button", { name: "Als gewollt markieren" })).toBeNull();
   });
 
-  it("verlangt Auswahl und bei ungewollt einen Kommentar", async () => {
+  it("verlangt bei ungewollt einen Kommentar", async () => {
     const calls = stubFetch();
     render(<ChangesPage me={me(["Config.Reviewer"])} />);
     await screen.findByRole("button", { name: "MFA für alle – State" });
-
-    fireEvent.click(screen.getByRole("button", { name: "Als gewollt bewerten" }));
-    expect(screen.getByRole("alert")).toHaveTextContent("mindestens eine Änderung");
+    // Ohne Auswahl gibt es die Leiste nicht
+    expect(screen.queryByRole("button", { name: "Bewerten" })).toBeNull();
 
     fireEvent.click(screen.getByRole("checkbox", { name: "MFA für alle – State auswählen" }));
-    fireEvent.click(screen.getByRole("button", { name: "Als ungewollt bewerten" }));
+    fireEvent.change(screen.getByLabelText("Bewertung"), { target: { value: "ungewollt" } });
+    fireEvent.click(screen.getByRole("button", { name: "Bewerten" }));
     expect(screen.getByRole("alert")).toHaveTextContent("Kommentar nötig");
     expect(calls.some((call) => call.init?.method === "POST")).toBe(false);
   });
@@ -210,20 +226,22 @@ describe("ChangesPage", () => {
     });
   });
 
-  it("sendet die Bewertung und lädt neu", async () => {
+  it("sendet die Bewertung nach Vorschau und lädt neu", async () => {
     const calls = stubFetch();
     render(<ChangesPage me={me(["Config.Reviewer"])} />);
     await screen.findByRole("button", { name: "MFA für alle – State" });
 
     fireEvent.click(screen.getByRole("checkbox", { name: "MFA für alle – State auswählen" }));
-    fireEvent.change(screen.getByLabelText(/Kommentar/), {
+    fireEvent.change(screen.getByLabelText("Bewertung"), { target: { value: "ungewollt" } });
+    fireEvent.change(screen.getByLabelText(/^Kommentar \(Pflicht/), {
       target: { value: " Nicht abgestimmt " },
     });
-    fireEvent.click(screen.getByRole("button", { name: "Als ungewollt bewerten" }));
+    fireEvent.click(screen.getByRole("button", { name: "Bewerten" }));
+    const dialog = await screen.findByRole("alertdialog");
+    fireEvent.click(within(dialog).getByRole("button", { name: "1 Änderung bewerten" }));
 
-    expect(await screen.findByText("1 Änderung(en) als ungewollt bewertet.")).toBeVisible();
-    const post = calls.find((call) => call.init?.method === "POST");
-    expect(post?.url).toBe("/api/m365-config/changes/review");
+    expect(await screen.findByText("1 Änderung bewertet.")).toBeVisible();
+    const post = calls.find((call) => call.url.endsWith("/changes/bulk/apply"));
     expect(JSON.parse(String(post?.init?.body))).toEqual({
       ids: [7],
       status: "ungewollt",

@@ -522,14 +522,14 @@ export const AREAS: readonly Area[] = [
             blocks: [
               {
                 kind: "text",
-                text: "Die Seite „Änderungen“ listet erkannte Änderungen mit Art (neu, geändert, entfernt), Zeitpunkt und, wenn bekannt, wer geändert hat. Ein Klick zeigt vorher und nachher. Filter: offen, ungewollt, gewollt, alle. Die Liste ist nach Dienst und Bereich gegliedert, der Bereich mit der neuesten Änderung oben. Über „Dienst und Bereich“ zeigst du nur einen Dienst oder einen Bereich.",
+                text: "Die Seite „Änderungen“ listet erkannte Änderungen mit Art (neu, geändert, entfernt), Zeitpunkt und, wenn bekannt, wer geändert hat. Ein Klick zeigt vorher und nachher. Filter: offen, ungewollt, gewollt, alle. Die Liste ist nach Dienst und Bereich gegliedert, der Bereich mit der neuesten Änderung oben. Über „Dienst und Bereich“ zeigst du nur einen Dienst oder einen Bereich. Neben den Filtern sortierst du nach Erkannt, Einstellung, Art oder Bewertung; „nicht gruppieren“ zeigt alle in einer Liste. Über der Liste steht die Zahl der Treffer, „Excel-Export“ lädt alle Treffer, „Auswahl exportieren“ nur die gewählten.",
               },
               {
                 kind: "steps",
                 items: [
-                  "Wähle eine oder mehrere Änderungen aus. „Alle auswählen“ an einem Bereich wählt alle geladenen Änderungen darin.",
-                  "Unter „Auswahl bewerten“ wählst du „gewollt“ oder „ungewollt“ und schreibst bei Bedarf einen Kommentar.",
-                  "Bestätige. Alle gewählten Änderungen bekommen dieselbe Bewertung und denselben Kommentar.",
+                  "Wähle eine oder mehrere Änderungen aus. „Alle auswählen“ an einem Bereich wählt alle geladenen Änderungen darin, „Angezeigte wählen“ über der Liste alle geladenen und danach „Alle N Treffer wählen“ auch die übrigen.",
+                  "In der Leiste unten wählst du unter „Bewertung“ „gewollt“, „ungewollt“ oder „zurücksetzen“, schreibst bei Bedarf einen Kommentar und tippst auf „Bewerten“.",
+                  "Ein Fenster zeigt vorher, was passiert. Änderungen mit Kritikalität „hoch“ ohne Kommentar werden bei „gewollt“ übersprungen. Bestätige; alle übrigen bekommen dieselbe Bewertung und denselben Kommentar. Bei 500 und mehr läuft das im Hintergrund, die Glocke meldet das Ergebnis.",
                 ],
               },
               {
@@ -1064,7 +1064,7 @@ export const AREAS: readonly Area[] = [
             blocks: [
               {
                 kind: "text",
-                text: "Die Liste ordnet die Einträge nach Kategorien, zum Beispiel „Exchange & Outlook“, „Teams“ oder „Copilot & KI“. Jede Kategorie hat eine Farbe und zeigt, wie viele Meldungen sie hat, wie viele davon neu sind oder eine Frist haben und welche Dienste vorkommen. Mit einem Klick auf die Überschrift klappst du eine Kategorie zu oder auf. Innerhalb einer Kategorie stehen zuerst die Einträge mit einer Frist von Microsoft (die früheste oben), dann neue, dann die übrigen.",
+                text: "Die Liste ordnet die Einträge nach Kategorien, zum Beispiel „Exchange & Outlook“, „Teams“ oder „Copilot & KI“. Jede Kategorie hat eine Farbe und zeigt, wie viele Meldungen sie hat, wie viele davon neu sind oder eine Frist haben und welche Dienste vorkommen. Mit einem Klick auf die Überschrift klappst du eine Kategorie zu oder auf. Innerhalb einer Kategorie stehen zuerst die Einträge mit einer Frist von Microsoft (die früheste oben), dann neue, dann die übrigen. Unter „Sortieren“ wählst du stattdessen Eingetragen, Titel oder Frist, unter „Gruppieren“ auch „nicht gruppieren“. Bearbeiter haken mehrere Einträge an und schließen sie auf einmal ab, öffnen sie wieder oder setzen ihre Kategorie; vorher zeigt ein Fenster, was passiert. „Excel-Export“ lädt alle Treffer.",
               },
               {
                 kind: "text",
