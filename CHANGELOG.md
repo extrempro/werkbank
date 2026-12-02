@@ -4,6 +4,22 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.192.0] – 2026-12-01
+
+### Hinzugefügt
+
+- M365 › Lizenzverwaltung: Mehrere Pakete je Stelle. Pakete haben eine Art (Basispaket wie E3 oder F3, Zusatzpaket wie Entra ID P2); eine Stelle plant höchstens ein Basispaket und beliebig viele Zusatzpakete (`lic_position_packages`, `lic_packages.kind`, Migration `0114` übernimmt die bisherigen Pakete). Maske „Basispaket“ und „Zusatzpakete“, Liste und Excel-Export mit allen Paketen, Mehrfachbearbeitung „Paket hinzufügen“, „Paket entfernen“, „Keine Lizenz“. Abgleich je geplantem Paket; „In mehreren Basispaketen“ nur noch bei zwei Basispaketen, neu „In einer Paketgruppe, die für die Person nicht geplant ist“.
+- Import: mehrere Lizenzwerte in einer Zelle („E3, P2“, „E3 + P2“) ergeben mehrere Pakete; bei zwei Basispaketen gilt das erste (Hinweis).
+
+### Geändert
+
+- Import: Jedes übernommene Blatt muss einer vorhandenen Organisation zugeordnet werden; der Import legt keine Organisation mehr an (`org_id` Pflicht in `check` und `apply`).
+- Mehrfachbearbeitung der Stellen nutzt den gemeinsamen Baustein `core/bulk.py`; `POST /api/licensing/positions/bulk` (ein Paket für mehrere) entfällt.
+
+### Behoben
+
+- Import: Ein erneuter Import legt Personen nicht mehr doppelt an und übernimmt keine Stelle, auf der schon eine andere Person sitzt. Jede vorhandene Stelle passt zu höchstens einer Zeile (zuerst die eigene Stelle der Person, dann freie Stellen oder solche mit demselben Namen als Text). Sitzt eine Person schon auf einer Stelle oder steht sie mehrmals in der Datei, ist „weglassen“ vorgeschlagen. Von Hand gewählte Personen gehen an die Prüfung (`persons`).
+
 ## [0.191.0] – 2026-12-01
 
 ### Hinzugefügt
