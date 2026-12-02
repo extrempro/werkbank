@@ -24,6 +24,21 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.190.1",
+    date: "2026-12-01",
+    summary: "Import: keine doppelten Stellen mehr.",
+    sections: [
+      {
+        area: "Lizenzverwaltung",
+        entries: [
+          "Ein erneuter Import legt Personen nicht mehr doppelt an und überschreibt keine Stelle, auf der schon jemand anderes sitzt.",
+          "Sitzt eine Person schon auf einer Stelle oder steht sie mehrmals in der Datei, schlägt der Import „weglassen“ vor. Du kannst das je Zeile ändern.",
+          "Wählst du eine Person von Hand, prüft die Werkbank die Zeile gleich noch einmal.",
+        ],
+      },
+    ],
+  },
+  {
     version: "0.190.0",
     date: "2026-12-01",
     summary: "Import: Lizenzwerte je Organisation einem Paket zuordnen.",
