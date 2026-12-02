@@ -4,6 +4,12 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.191.0] – 2026-12-01
+
+### Hinzugefügt
+
+- IT-Bestand › Hardware: Mehrfachbearbeitung und Excel-Export. Auswahl per Kästchen, „Angezeigte wählen“, „Alle N Treffer wählen“ (`GET /api/inventory/hardware` liefert `ids`). „Bearbeiten“ setzt Raum, Art, Hersteller und Modell oder Anschaffungsdatum, „Ausmustern“ mit Grund, Verbleib, Datum und Bestätigung für Datenträger. Vorschau mit „geht nicht“ und Grund (verliehen, reserviert, Datenträger nicht bestätigt), Eintrag im Verlauf je Gerät, Audit je Vorgang (`POST /api/inventory/hardware/bulk/preview`, `…/bulk/apply`). „Excel-Export“ aller Treffer oder der Auswahl (`POST /api/inventory/hardware/export`, beide Rollen).
+
 ## [0.190.0] – 2026-12-01
 
 ### Geändert

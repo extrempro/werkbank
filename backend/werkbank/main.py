@@ -43,6 +43,7 @@ from werkbank.modules.evergreen.search import evergreen_search
 from werkbank.modules.evergreen.tasks import evergreen_tasks
 from werkbank.modules.feedback.api import router as feedback_router
 from werkbank.modules.inventory.api import router as inventory_router
+from werkbank.modules.inventory.bulk_api import router as inventory_bulk_router
 from werkbank.modules.inventory.cases import router as inventory_cases_router
 from werkbank.modules.inventory.issues import public_router as inventory_issue_public_router
 from werkbank.modules.inventory.issues import router as inventory_issues_router
@@ -188,6 +189,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(doku_overview_router)
     app.include_router(doku_admin_router)
     app.include_router(doku_live_router)
+    app.include_router(inventory_bulk_router)
     app.include_router(inventory_router)
     app.include_router(inventory_locations_router)
     app.include_router(inventory_staff_router)

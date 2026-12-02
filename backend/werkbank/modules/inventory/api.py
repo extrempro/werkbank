@@ -757,24 +757,21 @@ class HardwareListOut(BaseModel):
     total: int
     # Arten, die es mit diesem Status gibt (für den Filter)
     kinds: list[KindChoice]
+    # IDs aller Treffer, für „Alle N Treffer wählen“ bei der Mehrfachbearbeitung
+    ids: list[int] = []
 
 
 def _matches(needle: str, values: list[str | None]) -> bool:
     return any(needle in (value or "").casefold() for value in values)
 
 
-@router.get("/hardware")
-def list_hardware(
-    user: Reader,
-    db: DbDep,
-    state: Annotated[Literal["aktiv", "ausgemustert", "alle"], Query()] = "aktiv",
-    q: Annotated[str, Query(max_length=100)] = "",
-    kind: Annotated[int | None, Query(ge=1, le=2_000_000_000)] = None,
-    offset: Annotated[int, Query(ge=0, le=1_000_000)] = 0,
-    limit: Annotated[int, Query(ge=1, le=PAGE_MAX)] = PAGE_SIZE,
-) -> HardwareListOut:
-    """Geräte seitenweise nach Status; ``q`` sucht in Bezeichnung, Art, Hersteller, Modell,
-    Serien- und Inventurnummer, Hostname, Standort und Zuordnung."""
+HardwareState = Literal["aktiv", "ausgemustert", "alle"]
+
+
+def filtered_hardware(
+    db: Session, state: HardwareState, q: str, kind: int | None
+) -> tuple[list[HardwareSummary], dict[int, str]]:
+    """Treffer nach Status, Art und Suche; zweiter Wert: Arten mit diesem Status."""
     query = select(InventoryHardware)
     if state != "alle":
         query = query.where(InventoryHardware.status == state)
@@ -808,6 +805,22 @@ def list_hardware(
                 ],
             )
         ]
+    return summaries, present
+
+
+@router.get("/hardware")
+def list_hardware(
+    user: Reader,
+    db: DbDep,
+    state: Annotated[HardwareState, Query()] = "aktiv",
+    q: Annotated[str, Query(max_length=100)] = "",
+    kind: Annotated[int | None, Query(ge=1, le=2_000_000_000)] = None,
+    offset: Annotated[int, Query(ge=0, le=1_000_000)] = 0,
+    limit: Annotated[int, Query(ge=1, le=PAGE_MAX)] = PAGE_SIZE,
+) -> HardwareListOut:
+    """Geräte seitenweise nach Status; ``q`` sucht in Bezeichnung, Art, Hersteller, Modell,
+    Serien- und Inventurnummer, Hostname, Standort und Zuordnung."""
+    summaries, present = filtered_hardware(db, state, q, kind)
     return HardwareListOut(
         items=summaries[offset : offset + limit],
         total=len(summaries),
@@ -815,6 +828,7 @@ def list_hardware(
             KindChoice(id=key, name=name)
             for key, name in sorted(present.items(), key=lambda item: item[1].casefold())
         ],
+        ids=[entry.id for entry in summaries],
     )
 
 

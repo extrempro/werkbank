@@ -1,4 +1,5 @@
-import { ApiError, deleteJson, getJson, postJson, putJson } from "../../api";
+import { ApiError, deleteJson, downloadFile, getJson, postJson, putJson } from "../../api";
+import type { BulkPreview } from "../../components/Bulk";
 import {
   INVENTORY_CASES_PATH,
   INVENTORY_HARDWARE_PATH,
@@ -219,6 +220,8 @@ export interface HardwareList {
   total: number;
   /** Arten, die es mit diesem Status gibt */
   kinds: { id: number; name: string }[];
+  /** IDs aller Treffer, für „Alle N Treffer wählen“ */
+  ids: number[];
 }
 
 export function fetchHardwareList(
@@ -230,6 +233,34 @@ export function fetchHardwareList(
 ): Promise<HardwareList> {
   const params = pageQuery(state, query, offset, limit);
   return getJson(`${BASE}/hardware?${params}${kindId === null ? "" : `&kind=${kindId}`}`);
+}
+
+export type HardwareBulkField = "room_id" | "kind_id" | "model_id" | "purchased_on";
+
+export interface HardwareBulk {
+  ids: number[];
+  action: "setzen" | "ausmustern";
+  field?: HardwareBulkField;
+  /** ID als Text, Datum JJJJ-MM-TT; leer = kein Raum, kein Modell, Datum unbekannt */
+  value?: string;
+  retire?: RetireInput;
+}
+
+export function previewHardwareBulk(body: HardwareBulk): Promise<BulkPreview> {
+  return postJson(`${BASE}/hardware/bulk/preview`, body, { quiet: true });
+}
+
+export function applyHardwareBulk(
+  body: HardwareBulk,
+): Promise<{ affected: number; unchanged: number; skipped: number }> {
+  return postJson(`${BASE}/hardware/bulk/apply`, body);
+}
+
+/** Geräte als Excel-Datei: die gewählten (`ids`) oder alle Treffer des Filters. */
+export function exportHardware(
+  filter: { ids: number[] } | { state: ListState; q: string; kind: number | null },
+): Promise<void> {
+  return downloadFile(`${BASE}/hardware/export`, filter, "hardware.xlsx");
 }
 
 export function fetchHardware(id: number): Promise<Hardware> {
