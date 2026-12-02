@@ -74,7 +74,7 @@ STATUS_NAMES = {
     "merged": "Zusammengeführt",
 }
 PRIORITY_NAMES = {"low": "Niedrig", "medium": "Mittel", "high": "Hoch"}
-CHANNEL_NAMES = {"mail": "E-Mail", "manual": "Von Hand", "phone": "Telefon"}
+CHANNEL_NAMES = {"mail": "E-Mail", "manual": "Von Hand", "phone": "Telefon", "person": "Persönlich"}
 
 
 # --- Übersicht -----------------------------------------------------------------------------
@@ -224,6 +224,10 @@ class PersonOut(BaseModel):
     name: str
     mail: str
     detail: str
+    # Für die Karte des Melders (Avatar, Funktion, Telefon)
+    oid: str = ""
+    job_title: str = ""
+    phone: str = ""
 
 
 @router.get("/people")
@@ -244,10 +248,67 @@ def search_reporters(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=str(exc)
         ) from exc
     return [
-        PersonOut(name=p.name, mail=p.mail or p.upn, detail=p.department)
+        PersonOut(
+            name=p.name,
+            mail=p.mail or p.upn,
+            detail=p.department,
+            oid=p.oid.lower(),
+            job_title=p.job_title,
+            phone=p.phone,
+        )
         for p in people
         if p.enabled
     ][:8]
+
+
+class ReporterTicket(BaseModel):
+    number: int
+    subject: str
+    status: str
+    area: str
+
+
+class ReporterOpenOut(BaseModel):
+    # Offene Tickets der Mailadresse in Bereichen, die ich lesen darf
+    total: int
+    tickets: list[ReporterTicket]
+
+
+REPORTER_OPEN_SHOWN = 5
+
+
+@router.get("/people/open")
+def reporter_open(
+    access: AccessDep,
+    db: DbDep,
+    mail: Annotated[str, Query(min_length=3, max_length=320)],
+) -> ReporterOpenOut:
+    """Offene Tickets eines Melders, damit beim Anlegen doppelte Meldungen auffallen."""
+    if not access.can_create:
+        raise forbidden("Tickets anlegen darf, wer in einem Bereich „Bearbeiten“ hat.")
+    areas = access.visible_areas
+    if not areas or "@" not in mail:
+        return ReporterOpenOut(total=0, tickets=[])
+    where = [
+        func.lower(Ticket.reporter_mail) == mail.strip().lower(),
+        Ticket.status.in_(OPEN_STATUSES),
+        Ticket.area_id.in_(areas),
+    ]
+    total = db.scalar(select(func.count()).select_from(Ticket).where(*where)) or 0
+    rows = db.execute(
+        select(Ticket.number, Ticket.subject, Ticket.status, TicketArea.name)
+        .join(TicketArea, TicketArea.id == Ticket.area_id)
+        .where(*where)
+        .order_by(Ticket.created_at.desc(), Ticket.id.desc())
+        .limit(REPORTER_OPEN_SHOWN)
+    ).all()
+    return ReporterOpenOut(
+        total=total,
+        tickets=[
+            ReporterTicket(number=row[0], subject=row[1], status=row[2], area=row[3])
+            for row in rows
+        ],
+    )
 
 
 # --- Export --------------------------------------------------------------------------------

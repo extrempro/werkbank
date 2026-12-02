@@ -19,7 +19,7 @@ export type AreaRole = "admin" | "edit";
 export type TicketStatus =
   "new" | "in_progress" | "waiting" | "reminder" | "solved" | "closed" | "merged";
 export type Priority = "low" | "medium" | "high";
-export type Channel = "mail" | "manual" | "phone";
+export type Channel = "mail" | "manual" | "phone" | "person";
 export type EntryKind = "inbound" | "reply" | "note" | "system" | "forward";
 export type View = "open" | "mine" | "unassigned" | "waiting" | "reminder" | "done" | "all";
 
@@ -49,6 +49,7 @@ export const CHANNEL_LABELS: Record<Channel, string> = {
   mail: "E-Mail",
   manual: "Von Hand erfasst",
   phone: "Anruf",
+  person: "Persönlich",
 };
 export const ROLE_LABELS: Record<AreaRole, string> = {
   admin: "Bereichsverwaltung",
@@ -315,10 +316,12 @@ export interface NewTicket {
   reporter_name: string;
   reporter_mail: string | null;
   priority: Priority;
-  channel: "manual" | "phone";
+  channel: "manual" | "phone" | "person";
   body: string;
   participants: Participant[];
-  assign_to_me: boolean;
+  /** Zuständig: ich, niemand (Regel des Bereichs, z. B. reihum) oder eine Person des Bereichs */
+  assignee: "me" | "none" | "person";
+  assignee_oid?: string | null;
   category_id: number | null;
 }
 
@@ -1051,7 +1054,26 @@ export function fetchPositionTickets(positionId: number): Promise<TicketRefs> {
 export interface ReporterHit {
   name: string;
   mail: string;
+  /** Abteilung */
   detail: string;
+  oid?: string;
+  job_title?: string;
+  phone?: string;
+}
+
+/** Offene Tickets eines Melders (nur aus Bereichen, die ich sehe), die neuesten zuerst. */
+export interface ReporterOpen {
+  total: number;
+  tickets: { number: number; subject: string; status: TicketStatus; area: string }[];
+}
+
+export function fetchReporterOpen(mail: string): Promise<ReporterOpen> {
+  return getJson(`${BASE}/people/open?${new URLSearchParams({ mail }).toString()}`);
+}
+
+/** Hochgeladene eigene Dateien an das Anliegen eines gerade angelegten Tickets hängen. */
+export function attachToOriginal(number: number, ids: string[]): Promise<{ attached: number }> {
+  return postJson(`${BASE}/${number}/uploads/original`, { attachments: ids }, { quiet: true });
 }
 
 export function searchReporters(q: string): Promise<ReporterHit[]> {
