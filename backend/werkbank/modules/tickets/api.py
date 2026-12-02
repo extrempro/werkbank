@@ -201,6 +201,8 @@ class EntryOut(BaseModel):
     body: str
     quote: str
     author_name: str
+    # Objekt-ID, wenn eine Person der Werkbank den Eintrag geschrieben hat (Avatar, Profil)
+    author_oid: str | None = None
     original: bool
     created_at: datetime
     attachments: list[AttachmentOut]
@@ -450,6 +452,7 @@ def _detail(db: Session, settings: Settings, access: TicketAccess, ticket: Ticke
                 quote=e.quote,
                 from_number=e.from_number,
                 author_name=e.author_name,
+                author_oid=e.author_oid if e.kind != "inbound" else None,
                 original=e.original,
                 created_at=e.created_at,
                 attachments=files.get(e.id, []),

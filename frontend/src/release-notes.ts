@@ -24,6 +24,34 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.201.0",
+    date: "2026-12-01",
+    summary: "Snapshots: Stand eines Abrufs als Excel.",
+    sections: [
+      {
+        area: "Microsoft 365",
+        entries: [
+          "Den Stand eines Abrufs lädst du jetzt als JSON oder Excel herunter; CSV entfällt.",
+        ],
+      },
+    ],
+  },
+  {
+    version: "0.200.0",
+    date: "2026-12-01",
+    summary: "Personen mit Bild und Profilseite.",
+    sections: [
+      {
+        area: "Überall",
+        entries: [
+          "Vor dem Namen einer Person steht jetzt ihr Bild oder ihre Initialen, zum Beispiel bei Tickets, im Audit-Log und in der Lizenzverwaltung.",
+          "Ein Klick auf den Namen öffnet ihr Profil mit Funktion, Abteilung, E-Mail und Telefon.",
+          "Dort siehst du auch gemeinsame Ticket-Bereiche mit ihren offenen Tickets und, wenn sie das freigegeben hat, ihre Vitrine.",
+        ],
+      },
+    ],
+  },
+  {
     version: "0.199.1",
     date: "2026-12-01",
     summary: "Tickets: „Angezeigte wählen“ steht wieder an der richtigen Stelle.",

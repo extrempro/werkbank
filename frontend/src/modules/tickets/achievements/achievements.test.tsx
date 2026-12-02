@@ -1,6 +1,5 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { AchievementPeek } from "./AchievementPeek";
 import { AchievementsPage } from "./AchievementsPage";
 import { AchievementToast, TOAST_MS } from "./AchievementToast";
 import type { Achievements } from "./api";
@@ -155,35 +154,5 @@ describe("AchievementToast", () => {
       vi.advanceTimersByTime(TOAST_MS + 10);
     });
     expect(screen.queryByText("Chronist · Holz V")).toBeNull();
-  });
-});
-
-describe("AchievementPeek", () => {
-  it("zeigt die Vitrine einer anderen Person im eigenen Stil, sonst einen Hinweis", async () => {
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(async (url: string) => {
-        if (url.includes("/personen/")) {
-          return url.includes("olga")
-            ? new Response(
-                JSON.stringify({
-                  total: 12,
-                  showcase: [{ id: "staffel", name: "Staffelläufer", level: 13 }],
-                }),
-                { status: 200 },
-              )
-            : new Response(JSON.stringify({ detail: "Nicht gefunden." }), { status: 404 });
-        }
-        return new Response(JSON.stringify(data({ style: "neon" })), { status: 200 });
-      }),
-    );
-    render(<AchievementPeek oid="test:olga" name="Olga" />);
-    fireEvent.click(screen.getByRole("button", { name: "Erfolge von Olga" }));
-    expect(await screen.findByText("Staffelläufer · Puls III")).toBeTruthy();
-    expect(screen.getByText("Gesamtstufe 12")).toBeTruthy();
-    cleanup();
-    render(<AchievementPeek oid="test:max" name="Max" />);
-    fireEvent.click(screen.getByRole("button", { name: "Erfolge von Max" }));
-    expect(await screen.findByText("Max zeigt keine Erfolge.")).toBeTruthy();
   });
 });

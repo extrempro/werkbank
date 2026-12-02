@@ -174,6 +174,8 @@ export interface Entry {
   /** Antworten seit 0.148: Kopie getrennt; null bei älteren Einträgen */
   recipients_cc: string | null;
   author_name: string;
+  /** Objekt-ID, wenn eine Person der Werkbank den Eintrag geschrieben hat */
+  author_oid?: string | null;
   original: boolean;
   created_at: string;
   attachments: Attachment[];

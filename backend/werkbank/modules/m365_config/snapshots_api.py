@@ -5,8 +5,6 @@ die beim Ende des Abrufs galt (valid_from ≤ Ende < valid_to). Exportiert werde
 des Tenants, wie sie die Werkbank gelesen hat; Bewertungen und Kommentare nicht.
 """
 
-import csv
-import io
 import json
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -18,10 +16,10 @@ from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
 from werkbank.core.audit import write_audit
-from werkbank.core.audit_api import safe_cell
 from werkbank.core.deps import DbDep, require_roles
 from werkbank.core.roles import Role
 from werkbank.core.sessions import CurrentUser
+from werkbank.core.xlsx import download, table
 from werkbank.modules.m365_config.collector import MODULE
 from werkbank.modules.m365_config.models import (
     CfgSetting,
@@ -226,14 +224,16 @@ def export_json(request: Request, snapshot_id: SnapshotId, user: Exporter, db: D
     )
 
 
-@router.get("/{snapshot_id}/export.csv")
-def export_csv(request: Request, snapshot_id: SnapshotId, user: Exporter, db: DbDep) -> Response:
-    """Stand eines Abrufs als CSV (Semikolon, UTF-8 mit BOM für Excel)."""
+# Excel nimmt höchstens 32.767 Zeichen je Zelle; längere Werte stehen vollständig im JSON-Export
+CELL_MAX = 32_000
+
+
+@router.get("/{snapshot_id}/export.xlsx")
+def export_xlsx(request: Request, snapshot_id: SnapshotId, user: Exporter, db: DbDep) -> Response:
+    """Stand eines Abrufs als Excel-Datei (Texte nie als Formel)."""
     snapshot = _snapshot(db, snapshot_id)
     state = state_at(db, snapshot)
-    buffer = io.StringIO()
-    writer = csv.writer(buffer, delimiter=";")
-    writer.writerow(
+    rows: list[list[Any]] = [
         [
             "Dienst",
             "Bereich",
@@ -244,31 +244,26 @@ def export_csv(request: Request, snapshot_id: SnapshotId, user: Exporter, db: Db
             "Gilt seit (UTC)",
             "Pfad",
         ]
-    )
+    ]
     for entry in state.values():
         value = (
             entry.value
             if isinstance(entry.value, str)
             else json.dumps(entry.value, ensure_ascii=False)
         )
-        writer.writerow(
+        if len(value) > CELL_MAX:
+            value = value[:CELL_MAX] + " … (gekürzt, vollständig im JSON-Export)"
+        rows.append(
             [
-                safe_cell(entry.workload),
-                safe_cell(entry.area),
-                safe_cell(entry.object_name),
-                safe_cell(entry.object_id),
-                safe_cell(entry.property),
-                safe_cell(value),
-                safe_cell(entry.valid_from.astimezone(UTC).isoformat()),
-                safe_cell(entry.path),
+                entry.workload,
+                entry.area,
+                entry.object_name,
+                entry.object_id,
+                entry.property,
+                value,
+                entry.valid_from.astimezone(UTC).strftime("%Y-%m-%d %H:%M:%S"),
+                entry.path,
             ]
         )
-    _audit(request, db, user, snapshot, "csv", len(state))
-    return Response(
-        content="﻿" + buffer.getvalue(),
-        media_type="text/csv; charset=utf-8",
-        headers={
-            "Content-Disposition": f'attachment; filename="{_filename(snapshot, "csv")}"',
-            "Cache-Control": "no-store",
-        },
-    )
+    _audit(request, db, user, snapshot, "excel", len(state))
+    return download([table("Stand", rows)], _filename(snapshot, "xlsx"))

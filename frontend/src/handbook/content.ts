@@ -319,6 +319,10 @@ export const AREAS: readonly Area[] = [
                 kind: "text",
                 text: "Gibt es eine neue Version der Werkbank, zeigt sie „Neue Version verfügbar“. Lade dann neu, sobald du mit deiner Eingabe fertig bist.",
               },
+              {
+                kind: "text",
+                text: "Vor dem Namen einer Person steht ihr Bild aus Microsoft oder ihre Initialen, zum Beispiel bei Tickets, im Audit-Log und in der Lizenzverwaltung. Ein Klick auf den Namen öffnet ihr Profil: Abteilung, Funktion, E-Mail und Telefon, dazu gemeinsame Ticket-Bereiche mit ihren offenen Tickets und, wenn sie das freigegeben hat, ihre Vitrine. Externe Melder haben ein neutrales Symbol und kein Profil.",
+              },
             ],
             links: [
               { to: "/konto", label: "Zum Konto" },
@@ -606,7 +610,7 @@ export const AREAS: readonly Area[] = [
               },
               {
                 kind: "text",
-                text: "Admins der Werkbank laden über JSON oder CSV in der Spalte Export den Stand eines Abrufs herunter: alle Einstellungen mit dem Wert, der damals galt. Die CSV öffnet sich direkt in Excel. Jeder Export steht im Audit-Log. Alle anderen sehen die Spalte nicht.",
+                text: "Admins der Werkbank laden über JSON oder Excel in der Spalte Export den Stand eines Abrufs herunter: alle Einstellungen mit dem Wert, der damals galt. Jeder Export steht im Audit-Log. Alle anderen sehen die Spalte nicht.",
               },
             ],
             links: [{ to: "/m365/snapshots", label: "Zu den Snapshots" }],
@@ -2001,7 +2005,7 @@ export const AREAS: readonly Area[] = [
               },
               {
                 kind: "text",
-                text: "Den Stil der Abzeichen wählst du selbst: Wappen, Neon, Fantasy, Pixel, Flach, Rangabzeichen oder Sammelkarte. Bis zu drei erreichte Erfolge stellst du mit „In die Vitrine“ aus. Wählst du „Mitglieder meiner Bereiche“, sehen Personen aus deinen Ticket-Bereichen auf der Ticketseite bei „Erfolge“ neben deinem Namen deine Gesamtstufe und deine Vitrine, in ihrem eigenen Stil und ohne Zahlen. Mit „Nur ich“ sieht sie niemand sonst. Auf Wunsch blendet die Werkbank eine neue Stufe kurz unten ein.",
+                text: "Den Stil der Abzeichen wählst du selbst: Wappen, Neon, Fantasy, Pixel, Flach, Rangabzeichen oder Sammelkarte. Bis zu drei erreichte Erfolge stellst du mit „In die Vitrine“ aus. Wählst du „Mitglieder meiner Bereiche“, sehen Personen aus deinen Ticket-Bereichen auf deinem Profil (Klick auf deinen Namen) deine Gesamtstufe und deine Vitrine, in ihrem eigenen Stil und ohne Zahlen. Mit „Nur ich“ sieht sie niemand sonst. Auf Wunsch blendet die Werkbank eine neue Stufe kurz unten ein.",
               },
             ],
             links: [{ to: "/tickets/erfolge", label: "Zu meinen Erfolgen" }],

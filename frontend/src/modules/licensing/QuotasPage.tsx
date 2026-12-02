@@ -1,4 +1,5 @@
 import { useEffect, useState, type FormEvent } from "react";
+import { PersonName } from "../../components/PersonName";
 import { errorText } from "../../api";
 import { BULK_TYPE_LIMIT, BulkSummary, SelectionBar, useSelection } from "../../components/Bulk";
 import { ConfirmButton, useConfirm } from "../../components/ConfirmDialog";
@@ -385,7 +386,7 @@ function QuotaCard({
                         </td>
                       )}
                       <th scope="row">
-                        {member.name || member.upn}
+                        <PersonName oid={member.oid} name={member.name || member.upn} />
                         <span className="fg-sub">{member.upn}</span>
                       </th>
                       <td data-label="Abgleich">

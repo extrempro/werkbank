@@ -298,10 +298,10 @@ export function SnapshotsPage({ canExport = false }: { canExport?: boolean }) {
                             </a>
                             {" · "}
                             <a
-                              href={snapshotExportUrl(snapshot.id, "csv")}
-                              aria-label={`Stand vom ${formatDateTime(snapshot.started_at)} als CSV`}
+                              href={snapshotExportUrl(snapshot.id, "xlsx")}
+                              aria-label={`Stand vom ${formatDateTime(snapshot.started_at)} als Excel`}
                             >
-                              CSV
+                              Excel
                             </a>
                           </>
                         ) : (

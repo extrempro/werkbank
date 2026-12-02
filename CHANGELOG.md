@@ -4,6 +4,23 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.201.0] – 2026-12-01
+
+### Geändert
+
+- M365 › Snapshots: Der Stand eines Abrufs lässt sich als JSON oder Excel herunterladen (`GET /api/m365-config/snapshots/{id}/export.xlsx`); den CSV-Export gibt es nicht mehr. Sehr lange Werte werden in Excel gekürzt und stehen vollständig im JSON.
+
+## [0.200.0] – 2026-12-01
+
+### Hinzugefügt
+
+- Avatar vor Personennamen (Bild aus Entra, sonst Initialen in fester Farbe je Person; externe Melder mit neutralem Symbol): Tickets (Liste, Ticketkopf, Verlauf, Melder), Verwaltung › Berechtigungen, Audit-Log, Lizenzverwaltung (Stellen, Kontingente). Baustein `PersonName`, Bild über `GET /api/personen/{oid}/bild`.
+- Profilseite `/personen/{oid}` über einen Klick auf den Namen: Funktion, Abteilung, E-Mail und Telefon aus Entra (`GET /api/personen/{oid}`), gemeinsame Ticket-Bereiche mit offenen Tickets (`GET /api/tickets/personen/{oid}`) und, falls freigegeben, die Vitrine.
+
+### Geändert
+
+- Die Vitrine anderer Personen steht jetzt auf deren Profilseite statt hinter „Erfolge von …“ auf der Ticketseite.
+
 ## [0.199.1] – 2026-12-01
 
 ### Behoben
