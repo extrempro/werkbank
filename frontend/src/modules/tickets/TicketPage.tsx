@@ -59,7 +59,7 @@ import {
 import { formatDate, hardwarePath, positionPath } from "../inventory/api";
 import { parseMails } from "./NewTicketPage";
 import { EntryContent } from "./AttachmentPreview";
-import { AchievementPeek } from "./achievements/AchievementPeek";
+import { PersonName } from "../../components/PersonName";
 import { AchievementToast } from "./achievements/AchievementToast";
 import { AreaTag } from "./AreaTag";
 import { SolutionFields } from "./SolutionFields";
@@ -193,7 +193,12 @@ function EntryItem({
       <li className="ticket-entry ticket-entry-system">
         <span>{entry.body}</span>
         <span className="small">
-          {entry.author_name} · {formatDateTime(entry.created_at)}
+          {entry.author_oid ? (
+            <PersonName oid={entry.author_oid} name={entry.author_name} />
+          ) : (
+            entry.author_name
+          )}{" "}
+          · {formatDateTime(entry.created_at)}
         </span>
       </li>
     );
@@ -225,7 +230,13 @@ function EntryItem({
       </div>
       <p className="ticket-parties">
         <span className="visually-hidden">Von </span>
-        <span className="ticket-party ticket-party-from">{parties.from}</span>
+        <span className="ticket-party ticket-party-from">
+          <PersonName
+            oid={entry.author_oid}
+            name={entry.author_name || parties.from}
+            label={parties.from}
+          />
+        </span>
         <span className="ticket-party-arrow" aria-hidden="true">
           →
         </span>
@@ -988,7 +999,9 @@ function Facts({
             </h2>
             <div className="ticket-fact">
               <span>
-                <strong>{ticket.reporter_name || "–"}</strong>
+                <strong>
+                  <PersonName name={ticket.reporter_name || ticket.reporter_mail || "–"} />
+                </strong>
                 {ticket.reporter_mail && (
                   <>
                     <br />
@@ -1763,11 +1776,11 @@ export function TicketPage({ number }: { number: number }) {
               Mir zuweisen
             </button>
           )}
-          {ticket.assignee_oid !== null && ticket.assignee_oid !== ticket.me_oid && (
-            <AchievementPeek
-              key={ticket.assignee_oid}
+          {ticket.assignee_oid !== null && (
+            <PersonName
+              className="ticket-head-person"
               oid={ticket.assignee_oid}
-              name={ticket.assignee_name || "der Person"}
+              name={ticket.assignee_name || "Unbekannt"}
             />
           )}
           {canEdit && (

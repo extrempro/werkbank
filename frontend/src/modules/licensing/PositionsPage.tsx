@@ -1,4 +1,5 @@
 import { ColumnResetButton, useColumnResize } from "../../components/ColumnResize";
+import { PersonName } from "../../components/PersonName";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { errorText, formatDateTime } from "../../api";
 import { ComboField, type ComboItem } from "../../components/ComboField";
@@ -941,7 +942,13 @@ export function PositionsPage() {
                                   )}
                                 </td>
                                 <td data-label="Person">
-                                  {personLabel(row) || (
+                                  {personLabel(row) ? (
+                                    <PersonName
+                                      oid={row.person_oid}
+                                      name={personLabel(row)}
+                                      link={false}
+                                    />
+                                  ) : (
                                     <span className="pill pill-neutral">frei</span>
                                   )}
                                   {row.person_text && !row.person_oid && (

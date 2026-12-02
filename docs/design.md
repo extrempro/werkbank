@@ -100,6 +100,15 @@ Ziel: Jeder Screen sieht gleich aufgebaut aus und wird gleich bedient. Maßstab 
 - **Spaltenbreiten ziehen** bei breiten Arbeitslisten (FortiGate-Policies und -Objekte, Lizenz-Stellen und -Abgleich, Budgetposten, Rechnungen, Tickets): Griff am rechten Rand jedes Spaltenkopfs, mit Maus oder Finger ziehen, mit der Tastatur Pfeiltasten (Alternative zum Ziehen nach WCAG 2.5.7). Breiter ziehen nimmt der rechten Nachbarspalte Platz weg; jede Spalte behält mindestens 56 px; die Breiten gelten in Prozent, die Tabelle bleibt so breit wie ihr Platz. Der Browser merkt sich die Breiten je Tabelle; „Spaltenbreiten zurücksetzen“ über der Tabelle oder Doppelklick auf einen Griff stellt die Vorgabe wieder her. In der Kartenansicht gibt es keine Griffe. Umsetzung nur über `components/ColumnResize.tsx` (`useColumnResize`, `ColumnResetButton`).
 - Tests: Unit- und E2E-Test je langer Liste (angehefteter Kopf, „Weitere anzeigen“, gekürzte Aufzählungen).
 
+### Personen anzeigen (Avatar und Profil)
+
+- Überall, wo eine Person der Werkbank genannt wird, steht vor dem Namen ihr **Avatar** (24 px rund, im Profilkopf groß). Baustein: `components/PersonName.tsx` (`Avatar` + Name), keine eigenen Varianten je Seite.
+- **Bild oder Initialen:** Das Bild kommt aus Entra (bei der Anmeldung gespeichert), geladen über `GET /api/personen/<objekt-id>/bild` (ohne Bild 404, beides eine Stunde im Browser). Die Initialen liegen darunter und bleiben stehen, wenn es kein Bild gibt. Ihre Farbe ist eine von sechs, fest aus der Objekt-ID berechnet. Der Avatar ist schmückend (`aria-hidden`), vorgelesen wird nur der Name.
+- **Personen außerhalb der Werkbank** (externe Melder, Mailadressen) haben ein neutrales Personen-Symbol und keinen Link.
+- **Klick auf den Namen** öffnet die Profilseite `/personen/<objekt-id>`. In Zeilen, die selbst ein Link sind, ist der Name nur Text (`link={false}`).
+- **Profilseite:** großer Avatar, Name, Funktion und Abteilung, E-Mail und Telefon aus Entra (für alle Angemeldeten, `GET /api/personen/<objekt-id>`); gemeinsame Ticket-Bereiche mit offenen Tickets der Person (`GET /api/tickets/personen/<objekt-id>`, sonst 404); die Vitrine nach der Regel der Erfolge. Was nicht freigegeben ist, fehlt ohne Hinweis.
+- Eingesetzt (seit 0.200): Tickets (Liste, Ticketkopf, Verlauf, Melder), Verwaltung › Berechtigungen, Audit-Log, Lizenzverwaltung (Stellen, Kontingente). Module, die bisher nur Namen ohne Objekt-ID liefern (Doku, IT-Bestand, Rückmeldungen), folgen, sobald ihre Schnittstellen die Objekt-ID mitgeben.
+
 ### Datei wählen
 
 - Jede Dateiauswahl ist eine **Fläche zum Hineinziehen oder Auswählen** (`components/FileDrop.tsx`): Symbol, „Datei hierher ziehen“, „oder“, Knopf „Datei auswählen“; erlaubte Typen und Größe stehen in der Beschriftung darüber.

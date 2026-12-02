@@ -509,6 +509,119 @@ a {
   font-size: 1.5rem;
 }
 
+/* Avatar vor Namen (design.md „Personen anzeigen“): Initialen darunter, Bild darüber */
+.avatar {
+  position: relative;
+  overflow: hidden;
+}
+
+.avatar > img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.avatar-tiny {
+  width: 24px;
+  height: 24px;
+  font-size: 0.625rem;
+}
+
+.avatar-tone-0 {
+  background: #dbe7fb;
+  color: #173f7a;
+}
+.avatar-tone-1 {
+  background: #e9e1fb;
+  color: #4b2a8c;
+}
+.avatar-tone-2 {
+  background: #d9f1e6;
+  color: #145a3c;
+}
+.avatar-tone-3 {
+  background: #fbe3d6;
+  color: #7a3412;
+}
+.avatar-tone-4 {
+  background: #f8dde9;
+  color: #7d1f4b;
+}
+.avatar-tone-5 {
+  background: #dcf0f3;
+  color: #0e5560;
+}
+
+:root[data-theme="dunkel"] .avatar-tone-0 {
+  background: #1f3a63;
+  color: #dbe7fb;
+}
+:root[data-theme="dunkel"] .avatar-tone-1 {
+  background: #3b2a66;
+  color: #e9e1fb;
+}
+:root[data-theme="dunkel"] .avatar-tone-2 {
+  background: #174a35;
+  color: #d9f1e6;
+}
+:root[data-theme="dunkel"] .avatar-tone-3 {
+  background: #5c2e17;
+  color: #fbe3d6;
+}
+:root[data-theme="dunkel"] .avatar-tone-4 {
+  background: #5c1f3b;
+  color: #f8dde9;
+}
+:root[data-theme="dunkel"] .avatar-tone-5 {
+  background: #13474f;
+  color: #dcf0f3;
+}
+
+.avatar-extern {
+  background: var(--farbe-flaeche);
+  color: var(--farbe-text-leise);
+  border: 1px solid var(--farbe-rand);
+}
+
+.person-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  max-width: 100%;
+  vertical-align: middle;
+}
+
+.person-name-text {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.person-profile-head {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.person-facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 12px 20px;
+  margin: 0;
+}
+
+.person-facts dt {
+  font-size: 0.8125rem;
+  color: var(--farbe-text-leise);
+}
+
+.person-facts dd {
+  margin: 2px 0 0;
+  overflow-wrap: anywhere;
+}
+
 .app-body {
   display: flex;
   align-items: stretch;

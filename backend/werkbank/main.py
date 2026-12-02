@@ -79,6 +79,7 @@ from werkbank.modules.monitoring.netbird.tasks import netbird_tasks
 from werkbank.modules.monitoring.zabbix.admin import router as zabbix_admin_router
 from werkbank.modules.monitoring.zabbix.api import router as zabbix_router
 from werkbank.modules.monitoring.zabbix.reports_api import router as zabbix_reports_router
+from werkbank.modules.people.api import router as people_router
 from werkbank.modules.projects.api import router as projects_router
 from werkbank.modules.projects.search import projects_search
 from werkbank.modules.tenant.api import router as tenant_router
@@ -91,6 +92,7 @@ from werkbank.modules.tickets.mail_api import router as tickets_mail_router
 from werkbank.modules.tickets.mail_api import test_router as tickets_mail_test_router
 from werkbank.modules.tickets.mailbox import is_test
 from werkbank.modules.tickets.ops_api import router as tickets_ops_router
+from werkbank.modules.tickets.people_api import router as tickets_people_router
 from werkbank.modules.tickets.recent_api import router as tickets_recent_router
 from werkbank.modules.tickets.settings_api import router as tickets_settings_router
 from werkbank.modules.tickets.settings_api import test_router as tickets_test_router
@@ -230,12 +232,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(tickets_recent_router)
     app.include_router(tickets_achievements_router)
     app.include_router(tickets_bulk_router)
+    app.include_router(tickets_people_router)
     app.include_router(tickets_router)
     app.include_router(licensing_import_router)
     app.include_router(licensing_bulk_router)
     app.include_router(licensing_quotas_router)
     app.include_router(licensing_router)
     app.include_router(licensing_bestand_router)
+    app.include_router(people_router)
 
     @app.get("/health", include_in_schema=False)
     def health() -> dict[str, str]:
