@@ -396,6 +396,8 @@ export const applyImport = (body: {
 // --- Kontingente ------------------------------------------------------------------------------
 
 export interface QuotaMember {
+  /** Kennung der Zuordnung (für die Mehrfachauswahl) */
+  id: number;
   oid: string;
   name: string;
   upn: string;
@@ -440,6 +442,28 @@ export const addQuotaMember = (
 ): Promise<Quota> => postJson(`${BASE}/quotas/${id}/members`, person);
 export const removeQuotaMember = (id: number, oid: string): Promise<Quota> =>
   deleteJson(`${BASE}/quotas/${id}/members/${oid}`);
+
+export interface QuotaMemberBulk {
+  ids: number[];
+  action: "entfernen" | "verschieben";
+  target_quota_id?: number | null;
+}
+
+export const previewQuotaMemberBulk = (
+  quotaId: number,
+  body: QuotaMemberBulk,
+): Promise<BulkPreview> =>
+  postJson(`${BASE}/quotas/${quotaId}/members/bulk/preview`, body, { quiet: true });
+
+export const applyQuotaMemberBulk = (
+  quotaId: number,
+  body: QuotaMemberBulk,
+): Promise<{ affected: number; unchanged: number; skipped: number }> =>
+  postJson(`${BASE}/quotas/${quotaId}/members/bulk/apply`, body);
+
+/** Kontingente einer Organisation mit Personen als Excel-Datei. */
+export const exportQuotas = (orgId: number): Promise<void> =>
+  downloadFile(`${BASE}/orgs/${orgId}/quotas/export`, {}, "kontingente.xlsx");
 
 // --- IT-Bestand -------------------------------------------------------------------------------
 

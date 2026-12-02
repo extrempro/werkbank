@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { errorText } from "../../api";
-import { ConfirmButton } from "../../components/ConfirmDialog";
+import { BULK_TYPE_LIMIT, BulkSummary, SelectionBar, useSelection } from "../../components/Bulk";
+import { ConfirmButton, useConfirm } from "../../components/ConfirmDialog";
 import { Feedback, type FeedbackMessage } from "../../components/Feedback";
 import {
   ErrorSummary,
@@ -18,11 +19,14 @@ import type { Person } from "../inventory/api";
 import { PersonPicker } from "../inventory/PersonPicker";
 import {
   addQuotaMember,
+  applyQuotaMemberBulk,
   createQuota,
   deleteQuota,
+  exportQuotas,
   fetchOrgs,
   fetchPackages,
   fetchQuotas,
+  previewQuotaMemberBulk,
   removeQuotaMember,
   searchLicensePeople,
   updateQuota,
@@ -30,6 +34,7 @@ import {
   type Package,
   type Quota,
   type QuotaMember,
+  type QuotaMemberBulk,
 } from "./api";
 import { LicensingHead, LicensingReadOnlyNote, useCanEditLicensing } from "./shared";
 
@@ -204,13 +209,19 @@ function memberState(member: QuotaMember): { className: string; text: string } {
 
 function QuotaCard({
   quota,
+  others,
   onChanged,
+  onReload,
   onEdit,
   onDeleted,
   onMessage,
 }: {
   quota: Quota;
+  /** Die übrigen Kontingente der Organisation (Ziel beim Verschieben) */
+  others: readonly Quota[];
   onChanged: (next: Quota) => void;
+  /** Nach dem Verschieben ändern sich zwei Kontingente: alle neu laden */
+  onReload: () => Promise<void>;
   onEdit: () => void;
   onDeleted: () => void;
   onMessage: (message: FeedbackMessage) => void;
@@ -218,8 +229,68 @@ function QuotaCard({
   const canEdit = useCanEditLicensing();
   const [person, setPerson] = useState<Person | null>(null);
   const [busy, setBusy] = useState(false);
+  const [target, setTarget] = useState("");
+  const [ask, confirmDialog] = useConfirm();
   const assigned = quota.members.length;
   const over = assigned > quota.amount;
+  const memberIds = quota.members.map((member) => member.id);
+  const selection = useSelection(memberIds, memberIds);
+  const people = (count: number) => `${count} ${count === 1 ? "Person" : "Personen"}`;
+
+  // Mehrere Personen: erst die Vorschau vom Server, dann der Dialog mit Zusammenfassung
+  const runBulk = (body: QuotaMemberBulk) => {
+    const removing = body.action === "entfernen";
+    const goal = others.find((row) => row.id === body.target_quota_id);
+    setBusy(true);
+    previewQuotaMemberBulk(quota.id, body)
+      .then((preview) => {
+        const verb = removing ? "entfernen" : "verschieben";
+        ask(
+          {
+            title: removing
+              ? `${people(selection.count)} aus ${quota.name} entfernen?`
+              : `${people(selection.count)} nach ${goal?.name ?? ""} verschieben?`,
+            action: preview.affected === 0 ? "Schließen" : `${people(preview.affected)} ${verb}`,
+            danger: removing,
+            typeToConfirm:
+              removing && preview.affected >= BULK_TYPE_LIMIT
+                ? String(preview.affected)
+                : undefined,
+            text: (
+              <>
+                <BulkSummary preview={preview} showChange={!removing} />
+                <p className="small">In Entra ändert sich nichts.</p>
+              </>
+            ),
+          },
+          () =>
+            preview.affected === 0
+              ? undefined
+              : applyQuotaMemberBulk(quota.id, body).then(
+                  (done) => {
+                    selection.clear();
+                    setTarget("");
+                    onMessage({
+                      kind: "status",
+                      text: removing
+                        ? `${people(done.affected)} aus ${quota.name} entfernt.`
+                        : `${people(done.affected)} nach ${goal?.name ?? ""} verschoben.`,
+                    });
+                    return onReload();
+                  },
+                  (problem: unknown) =>
+                    onMessage({
+                      kind: "alert",
+                      text: errorText(problem, "Die Personen ließen sich nicht ändern."),
+                    }),
+                ),
+        );
+      })
+      .catch((problem: unknown) =>
+        onMessage({ kind: "alert", text: errorText(problem, "Die Vorschau ist fehlgeschlagen.") }),
+      )
+      .finally(() => setBusy(false));
+  };
 
   const add = () => {
     if (!person) {
@@ -255,6 +326,19 @@ function QuotaCard({
           Paket: {quota.package_name ?? "kein Paket"}
           {quota.note ? ` · ${quota.note}` : ""}
         </p>
+        {canEdit && quota.members.length > 1 && (
+          <p>
+            {/* Auf Tablet und Handy fehlt der Tabellenkopf mit dem Kästchen für alle */}
+            <button
+              type="button"
+              className="button-link"
+              aria-label={`${selection.allVisible ? "Auswahl aufheben" : "Alle Personen wählen"} in ${quota.name}`}
+              onClick={() => selection.toggleVisible(!selection.allVisible)}
+            >
+              {selection.allVisible ? "Auswahl aufheben" : "Alle Personen wählen"}
+            </button>
+          </p>
+        )}
         {quota.members.length === 0 ? (
           <p className="small">Noch niemand zugeordnet.</p>
         ) : (
@@ -268,6 +352,17 @@ function QuotaCard({
               <caption className="visually-hidden">Personen im Kontingent {quota.name}</caption>
               <thead>
                 <tr>
+                  {canEdit && (
+                    <th scope="col">
+                      <input
+                        type="checkbox"
+                        className="check"
+                        aria-label={`Alle Personen in ${quota.name} auswählen`}
+                        checked={selection.allVisible}
+                        onChange={(event) => selection.toggleVisible(event.target.checked)}
+                      />
+                    </th>
+                  )}
                   <th scope="col">Person</th>
                   <th scope="col">Abgleich</th>
                   {canEdit && <th scope="col">Aktion</th>}
@@ -278,6 +373,17 @@ function QuotaCard({
                   const state = memberState(member);
                   return (
                     <tr key={member.oid}>
+                      {canEdit && (
+                        <td data-label="Auswahl">
+                          <input
+                            type="checkbox"
+                            className="check"
+                            aria-label={`${member.name || member.upn} auswählen`}
+                            checked={selection.has(member.id)}
+                            onChange={(event) => selection.toggle(member.id, event.target.checked)}
+                          />
+                        </td>
+                      )}
                       <th scope="row">
                         {member.name || member.upn}
                         <span className="fg-sub">{member.upn}</span>
@@ -332,6 +438,47 @@ function QuotaCard({
           </div>
         )}
         {canEdit && (
+          <SelectionBar selection={selection} total={assigned} noun={["Person", "Personen"]}>
+            {others.length > 0 && (
+              <>
+                <label className="filter-field">
+                  Verschieben nach
+                  <select value={target} onChange={(event) => setTarget(event.target.value)}>
+                    <option value="">bitte wählen</option>
+                    {others.map((row) => (
+                      <option key={row.id} value={row.id}>
+                        {row.name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <button
+                  type="button"
+                  className="button button-secondary"
+                  disabled={target === "" || busy}
+                  onClick={() =>
+                    runBulk({
+                      ids: selection.ids,
+                      action: "verschieben",
+                      target_quota_id: Number(target),
+                    })
+                  }
+                >
+                  Vorschau und verschieben
+                </button>
+              </>
+            )}
+            <button
+              type="button"
+              className="button button-secondary button-danger"
+              disabled={busy}
+              onClick={() => runBulk({ ids: selection.ids, action: "entfernen" })}
+            >
+              Entfernen
+            </button>
+          </SelectionBar>
+        )}
+        {canEdit && (
           <>
             <div className="lz-quota-add">
               <PersonPicker
@@ -378,6 +525,7 @@ function QuotaCard({
           </>
         )}
       </div>
+      {confirmDialog}
     </section>
   );
 }
@@ -424,6 +572,23 @@ export function QuotasPage() {
   const setQuotas = (change: (rows: Quota[]) => Quota[]) =>
     setLoaded((current) => (current ? { ...current, rows: change(current.rows) } : current));
 
+  const reload = () =>
+    orgId === null
+      ? Promise.resolve()
+      : fetchQuotas(orgId).then(
+          (rows) => setLoaded({ orgId, rows }),
+          () => setMessage({ kind: "alert", text: "Die Kontingente ließen sich nicht neu laden." }),
+        );
+  const exportAll = () => {
+    if (orgId !== null) {
+      exportQuotas(orgId).catch((problem: unknown) =>
+        setMessage({
+          kind: "alert",
+          text: errorText(problem, "Der Excel-Export ist fehlgeschlagen."),
+        }),
+      );
+    }
+  };
   const replace = (next: Quota) =>
     setQuotas((rows) => rows.map((row) => (row.id === next.id ? next : row)));
   const total = (quotas ?? []).reduce((sum, quota) => sum + quota.amount, 0);
@@ -481,6 +646,11 @@ export function QuotasPage() {
               Kontingent anlegen
             </button>
           )}
+          {quotas && quotas.length > 0 && (
+            <button type="button" className="button button-secondary" onClick={exportAll}>
+              Excel-Export
+            </button>
+          )}
         </div>
       )}
       {quotas && quotas.length > 0 && (
@@ -517,7 +687,9 @@ export function QuotasPage() {
         <QuotaCard
           key={quota.id}
           quota={quota}
+          others={(quotas ?? []).filter((row) => row.id !== quota.id)}
           onChanged={replace}
+          onReload={reload}
           onEdit={() => setEditing(quota)}
           onDeleted={() => {
             setQuotas((rows) => rows.filter((row) => row.id !== quota.id));
