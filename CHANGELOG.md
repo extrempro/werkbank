@@ -4,6 +4,12 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.199.1] – 2026-12-01
+
+### Behoben
+
+- Tickets › Alle Tickets: Trefferzahl und „Angezeigte wählen“ stehen wieder in einer Zeile (Zahl links, Knopf rechts) statt untereinander in der Mitte.
+
 ## [0.199.0] – 2026-12-01
 
 ### Geändert
