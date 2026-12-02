@@ -1871,7 +1871,7 @@ export const AREAS: readonly Area[] = [
               },
               {
                 kind: "text",
-                text: "In jedem Bereich hast du eine von zwei Rollen: Mit „Bearbeiten“ legst du Tickets an, schreibst Antworten und interne Notizen, änderst den Status, nimmst dir freie Tickets und übergibst deine eigenen. Die Bereichsverwaltung darf zusätzlich jedes Ticket zuweisen und die Einstellungen des Bereichs pflegen.",
+                text: "In jedem Bereich hast du eine von zwei Rollen: Mit „Bearbeiten“ legst du Tickets an, schreibst Antworten und interne Notizen, änderst den Status, weist freie Tickets dir oder einer anderen Person des Bereichs zu und übergibst deine eigenen. Die Bereichsverwaltung darf zusätzlich jedes Ticket zuweisen und die Einstellungen des Bereichs pflegen.",
               },
               {
                 kind: "text",
@@ -1902,7 +1902,7 @@ export const AREAS: readonly Area[] = [
               },
               {
                 kind: "text",
-                text: "Ein freies Ticket nimmst du dir mit „Mir zuweisen“. Dein eigenes Ticket kannst du an eine andere Person des Bereichs übergeben und dabei eine Übergabenotiz schreiben. Andere Tickets übergibt nur die Bereichsverwaltung. Gelöste Tickets schließt die Werkbank nach 5 Tagen von selbst.",
+                text: "Ein freies Ticket nimmst du dir mit „Mir zuweisen“ oder weist es bei „Zuständig“ gleich einer anderen Person des Bereichs zu. Dein eigenes Ticket kannst du an eine andere Person des Bereichs übergeben und dabei eine Übergabenotiz schreiben. Andere Tickets übergibt nur die Bereichsverwaltung. Gelöste Tickets schließt die Werkbank nach 5 Tagen von selbst.",
               },
               {
                 kind: "text",

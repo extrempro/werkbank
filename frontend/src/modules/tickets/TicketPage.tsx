@@ -1667,17 +1667,16 @@ export function TicketPage({ number }: { number: number }) {
   }
 
   const canEdit = ticket.permissions.edit && ticket.status !== "merged";
-  // Wer darf welche Person wählen? Bereichsverwaltung alle; sonst sich selbst ein freies
-  // Ticket nehmen oder das eigene übergeben (der Server prüft das noch einmal).
+  // Wer darf die Zuständigkeit ändern? Bereichsverwaltung immer; sonst bei einem freien
+  // oder dem eigenen Ticket, dann an jede Person des Bereichs (der Server prüft das noch einmal).
   const mayChooseAssignee =
     canEdit &&
     (ticket.permissions.assign_any ||
       ticket.assignee_oid === null ||
       (meOid !== null && ticket.assignee_oid === meOid));
-  const assigneeChoices =
-    ticket.permissions.assign_any || ticket.assignee_oid === meOid
-      ? ticket.assignees
-      : ticket.assignees.filter((p) => p.oid === meOid);
+  const assigneeChoices = mayChooseAssignee
+    ? ticket.assignees
+    : ticket.assignees.filter((p) => p.oid === meOid);
 
   const confirm = () => {
     setBusy(true);

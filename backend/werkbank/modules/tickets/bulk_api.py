@@ -173,12 +173,10 @@ def _plan(
             ):
                 plan.add_blocked(ticket.number, "Person kann in diesem Bereich nicht bearbeiten")
                 continue
-            # Wie beim einzelnen Ticket: Bereichsverwaltung alles; sonst ein freies Ticket sich
-            # selbst nehmen oder ein eigenes übergeben bzw. freigeben
+            # Wie beim einzelnen Ticket: Bereichsverwaltung alles; sonst ein freies Ticket
+            # zuweisen oder ein eigenes übergeben bzw. freigeben
             allowed = (
-                access.is_area_admin(ticket.area_id)
-                or (current is None and target_oid == access.oid)
-                or current == access.oid
+                access.is_area_admin(ticket.area_id) or current is None or current == access.oid
             )
             if not allowed:
                 plan.add_blocked(
