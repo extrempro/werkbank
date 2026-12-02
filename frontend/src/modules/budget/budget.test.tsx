@@ -971,10 +971,13 @@ describe("Partner mehrfach", () => {
     expect(dialog).toHaveTextContent("stattdessen stilllegen");
     fireEvent.click(within(dialog).getByRole("button", { name: "1 Partner löschen" }));
     expect(await screen.findByText("1 Partner gelöscht, 1 übersprungen.")).toBeVisible();
-    expect(calls.find((call) => call.url.endsWith("/bulk/apply"))?.body).toEqual({
-      ids: [1, 2],
-      action: "loeschen",
-    });
+    // Die Liste ist nach Namen sortiert, die Auswahl folgt ihr
+    const body = calls.find((call) => call.url.endsWith("/bulk/apply"))?.body as {
+      ids: number[];
+      action: string;
+    };
+    expect(body.action).toBe("loeschen");
+    expect([...body.ids].sort()).toEqual([1, 2]);
   });
 
   it("zeigt Lesenden nur den Export", async () => {
@@ -2401,5 +2404,61 @@ describe("Statistik", () => {
         start: 2022,
       }),
     );
+  });
+});
+
+describe("Verträge und Partner sortieren und gruppieren", () => {
+  it("sortiert Verträge über den Spaltenkopf und gruppiert nach Partner mit Summe", async () => {
+    stubFetch({
+      "GET /api/budget/contracts": {
+        year: 2026,
+        years: [{ year: 2026, name: "2026/27" }],
+        current_year_name: "2026/27",
+        notice_warn_days: 60,
+        entries: [
+          contract(),
+          contract({
+            id: 2,
+            title: "Antivirus",
+            partner_id: 2,
+            partner_name: "Beispiel Distribution AG",
+            current_year_cents: 100_000,
+          }),
+        ],
+      },
+      "GET /api/budget/partners": [partner, distributor],
+      "GET /api/budget/items": [office, server],
+    });
+    window.localStorage.clear();
+    render(<ContractsPage roles={["Budget.Reader"]} />);
+    const table = within(await screen.findByRole("table"));
+    fireEvent.click(table.getByRole("button", { name: /^Vertrag/ }));
+    const first = () => table.getAllByRole("row")[1]?.textContent ?? "";
+    expect(first()).toContain("Antivirus");
+    fireEvent.click(table.getByRole("button", { name: /^Vertrag/ }));
+    expect(first()).toContain("Wartung Zeiterfassung");
+    fireEvent.change(screen.getByLabelText("Gruppieren"), { target: { value: "partner" } });
+    const head = table.getByRole("button", { name: /Beispiel Distribution AG/ });
+    expect(plain(head.textContent)).toContain("1 Vertrag · Soll 1.000,00 €");
+    fireEvent.click(head);
+    expect(table.queryByRole("row", { name: /Antivirus/ })).toBeNull();
+    window.localStorage.clear();
+  });
+
+  it("sucht Partner, filtert nach Stand und sortiert", async () => {
+    stubFetch({
+      "GET /api/budget/partners": [partner, { ...distributor, active: false }],
+    });
+    window.localStorage.clear();
+    render(<PartnersPage roles={["Budget.Reader"]} />);
+    const region = within(await screen.findByRole("region", { name: "Partner" }));
+    // Nach Namen sortiert: Distribution vor Software
+    expect(region.getAllByRole("row")[1]).toHaveTextContent("Beispiel Distribution AG");
+    fireEvent.change(screen.getByLabelText("Suchen"), { target: { value: "Software" } });
+    expect(await screen.findByText("1 von 2 Partner")).toBeVisible();
+    fireEvent.change(screen.getByLabelText("Suchen"), { target: { value: "" } });
+    fireEvent.click(screen.getByRole("button", { name: "Stillgelegt · 1" }));
+    expect(region.queryByRole("row", { name: /Beispiel Software GmbH/ })).toBeNull();
+    window.localStorage.clear();
   });
 });

@@ -2998,7 +2998,7 @@ export const AREAS: readonly Area[] = [
               },
               {
                 kind: "text",
-                text: "Mehrere Verträge auf einmal: Hake sie an oder wähle „Angezeigte wählen“. Mit „Bearbeiten“ setzt du für alle denselben Vertragspartner, Rechnungssteller oder AVV-Stand; „Löschen“ entfernt die Verträge, ihre Budgetposten bleiben. Wechselt der Vertragspartner, entfällt ein eigener Ansprechpartner des Vertrags. „Excel-Export“ über der Liste lädt alle Treffer mit Soll und Ist im gewählten Geschäftsjahr.",
+                text: "Mehrere Verträge auf einmal: Hake sie an oder wähle „Angezeigte wählen“. Mit „Bearbeiten“ setzt du für alle denselben Vertragspartner, Rechnungssteller oder AVV-Stand; „Löschen“ entfernt die Verträge, ihre Budgetposten bleiben. Wechselt der Vertragspartner, entfällt ein eigener Ansprechpartner des Vertrags. „Excel-Export“ über der Liste lädt alle Treffer mit Soll und Ist im gewählten Geschäftsjahr. Neben der Suche sortierst du nach Kündigung, Vertrag, Partner, Kosten, Soll, Ist oder AVV und gruppierst nach Vertragspartner, Zahlweise oder AVV; der Gruppenkopf nennt die Zahl und das Soll. Am PC sortiert auch ein Klick auf die Spaltenüberschrift. Bei mehr als 200 Verträgen zeigt „Weitere anzeigen“ den Rest.",
               },
             ],
             links: [{ to: "/budget/vertraege", label: "Zu den Verträgen" }],
@@ -3018,7 +3018,7 @@ export const AREAS: readonly Area[] = [
               },
               {
                 kind: "text",
-                text: "Mehrere Partner auf einmal: Hake sie an oder wähle „Angezeigte wählen“. Mit „Bearbeiten“ legst du sie still oder aktivierst sie, oder du setzt „Vertragspartner“ bzw. „Rechnungssteller“. Ein Partner bleibt immer mindestens eines von beiden. „Löschen“ geht nur bei Partnern ohne Verträge, Rechnungen und Budgetposten; die anderen stehen in der Vorschau unter „geht nicht“. „Excel-Export“ lädt alle Partner mit der Zahl ihrer Verträge, Rechnungen und Budgetposten.",
+                text: "Mehrere Partner auf einmal: Hake sie an oder wähle „Angezeigte wählen“. Mit „Bearbeiten“ legst du sie still oder aktivierst sie, oder du setzt „Vertragspartner“ bzw. „Rechnungssteller“. Ein Partner bleibt immer mindestens eines von beiden. „Löschen“ geht nur bei Partnern ohne Verträge, Rechnungen und Budgetposten; die anderen stehen in der Vorschau unter „geht nicht“. „Excel-Export“ lädt alle Partner mit der Zahl ihrer Verträge, Rechnungen und Budgetposten, bei gesetzter Suche oder Filter nur die Treffer. Über der Liste suchst du nach Name, Kundennummer oder Ansprechpartner, wählst den Stand (aktiv, stillgelegt, alle) und sortierst oder gruppierst nach Rolle oder Stand.",
               },
               {
                 kind: "text",

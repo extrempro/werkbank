@@ -4,6 +4,12 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.207.0] – 2026-12-01
+
+### Hinzugefügt
+
+- IT-Budget: Verträge lassen sich sortieren (auch über die Spaltenüberschriften) und nach Vertragspartner, Zahlweise oder AVV gruppieren, mit Zahl und Soll im Gruppenkopf; ab 200 Zeilen „Weitere anzeigen“. Partner haben eine Suche, einen Filter nach Stand, „Sortieren“ und „Gruppieren“ und einen angehefteten Tabellenkopf; der Excel-Export folgt Suche und Filter.
+
 ## [0.206.0] – 2026-12-01
 
 ### Geändert
