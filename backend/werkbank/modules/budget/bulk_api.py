@@ -9,7 +9,7 @@ from typing import Literal
 
 from fastapi import APIRouter, HTTPException, Request, Response, status
 from pydantic import BaseModel, Field
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
 from werkbank.core.audit import write_audit
@@ -33,10 +33,13 @@ from werkbank.modules.budget.api import (
     client_ip,
     item_invoices,
     item_out,
+    list_contracts,
+    list_partners,
 )
 from werkbank.modules.budget.documents import remove_document
 from werkbank.modules.budget.models import (
     BudgetAccount,
+    BudgetContract,
     BudgetContractItem,
     BudgetInvoice,
     BudgetInvoiceLine,
@@ -554,5 +557,432 @@ def export_invoices(body: InvoiceExportIn, user: Reader, db: DbDep) -> Response:
         ),
         media_type=XLSX_TYPE,
         headers={"Content-Disposition": 'attachment; filename="rechnungen.xlsx"'},
+        status_code=status.HTTP_200_OK,
+    )
+
+
+# --- Verträge -----------------------------------------------------------------------------------
+
+DPA_LABELS = {
+    "vorhanden": "vorhanden",
+    "fehlt": "fehlt",
+    "nicht_erforderlich": "nicht erforderlich",
+}
+INTERVAL_LABELS = {
+    "monatlich": "monatlich",
+    "vierteljaehrlich": "vierteljährlich",
+    "halbjaehrlich": "halbjährlich",
+    "jaehrlich": "jährlich",
+    "einmalig": "einmalig",
+}
+CONTRACT_FIELDS = {
+    "partner_id": "Vertragspartner",
+    "invoicer_id": "Rechnungssteller",
+    "dpa_status": "AVV",
+}
+
+
+class ContractBulk(BaseModel):
+    ids: list[int] = Field(min_length=1, max_length=MAX_IDS)
+    action: Literal["setzen", "loeschen"]
+    field: Literal["partner_id", "invoicer_id", "dpa_status"] | None = None
+    # Partner-ID als Text (Rechnungssteller leer = wie Vertragspartner) bzw. AVV-Stand
+    value: str = Field(default="", max_length=40)
+
+
+class ContractExportIn(BaseModel):
+    ids: list[int] | None = Field(default=None, max_length=MAX_IDS)
+    year: int | None = Field(default=None, ge=YEAR_MIN, le=YEAR_MAX)
+
+
+def _contracts(db: Session, ids: list[int]) -> list[BudgetContract]:
+    rows = list(
+        db.scalars(
+            select(BudgetContract)
+            .where(BudgetContract.id.in_(set(ids)))
+            .order_by(BudgetContract.id)
+        )
+    )
+    if len(rows) != len(set(ids)):
+        raise HTTPException(status_code=422, detail="Nicht alle Verträge gibt es noch.")
+    return rows
+
+
+def _partner_name(db: Session, partner_id: int | None) -> str:
+    if partner_id is None:
+        return "wie Vertragspartner"
+    partner = db.get(BudgetPartner, partner_id)
+    return partner.name if partner else "?"
+
+
+def _contract_plan(
+    db: Session, body: ContractBulk, rows: list[BudgetContract]
+) -> tuple[Plan, object]:
+    plan = Plan(delete=body.action == "loeschen")
+    if body.action == "loeschen":
+        for row in rows:
+            plan.add_change(row.id, row.title, row.title, "gelöscht")
+        return plan, None
+    if body.field is None:
+        raise HTTPException(status_code=422, detail="Welches Feld soll sich ändern?")
+    if body.field == "dpa_status":
+        if body.value not in DPA_LABELS:
+            raise HTTPException(
+                status_code=422, detail="AVV: vorhanden, fehlt oder nicht erforderlich."
+            )
+        for row in rows:
+            if row.dpa_status == body.value:
+                plan.same.append(row.id)
+            else:
+                plan.add_change(
+                    row.id, row.title, DPA_LABELS.get(row.dpa_status, ""), DPA_LABELS[body.value]
+                )
+        return plan, body.value
+    target: int | None = None
+    if body.value.strip():
+        target = _number(db, body.value, BudgetPartner, "Den Partner gibt es nicht.")
+    elif body.field == "partner_id":
+        raise HTTPException(status_code=422, detail="Welcher Vertragspartner?")
+    for row in rows:
+        if body.field == "partner_id":
+            if row.partner_id == target:
+                plan.same.append(row.id)
+            else:
+                plan.add_change(
+                    row.id, row.title, _partner_name(db, row.partner_id), _partner_name(db, target)
+                )
+        else:
+            # Derselbe Partner als Rechnungssteller ist keine Abweichung
+            wanted = None if target == row.partner_id else target
+            if row.invoicer_id == wanted:
+                plan.same.append(row.id)
+            else:
+                plan.add_change(
+                    row.id, row.title, _partner_name(db, row.invoicer_id), _partner_name(db, wanted)
+                )
+    return plan, target
+
+
+@router.post("/contracts/bulk/preview")
+def contract_bulk_preview(body: ContractBulk, user: Editor, db: DbDep) -> BulkPreview:
+    """Was die Mehrfachaktion bewirken würde, ohne etwas zu ändern."""
+    rows = _contracts(db, body.ids)
+    plan, _ = _contract_plan(db, body, rows)
+    return plan.preview(len(rows))
+
+
+@router.post("/contracts/bulk/apply")
+def contract_bulk_apply(
+    request: Request, body: ContractBulk, user: Editor, db: DbDep
+) -> BulkResult:
+    """Setzt ein Feld für mehrere Verträge oder löscht sie (die Budgetposten bleiben)."""
+    rows = _contracts(db, body.ids)
+    plan, value = _contract_plan(db, body, rows)
+    chosen = set(plan.change)
+    for row in rows:
+        if row.id not in chosen:
+            continue
+        if body.action == "loeschen":
+            db.execute(delete(BudgetContractItem).where(BudgetContractItem.contract_id == row.id))
+            db.delete(row)
+        elif body.field == "dpa_status":
+            row.dpa_status = str(value)
+        elif body.field == "partner_id" and isinstance(value, int):
+            row.partner_id = value
+            # Der eigene Ansprechpartner gehört zum bisherigen Partner
+            row.contact_id = None
+            if row.invoicer_id == value:
+                row.invoicer_id = None
+        else:
+            target = value if isinstance(value, int) else None
+            row.invoicer_id = None if target == row.partner_id else target
+    result = plan.result()
+    write_audit(
+        db,
+        module=MODULE,
+        action="budget.vertraege_mehrfach_geloescht"
+        if body.action == "loeschen"
+        else "budget.vertraege_mehrfach_geaendert",
+        user_id=user.user_id,
+        object_type="vertrag",
+        object_id="mehrere",
+        ip=client_ip(request),
+        details={
+            "feld": CONTRACT_FIELDS.get(body.field or "", body.action),
+            "vertraege": result.affected,
+            "gleich": result.unchanged,
+        },
+    )
+    db.commit()
+    return result
+
+
+@router.post("/contracts/export")
+def export_contracts(body: ContractExportIn, user: Reader, db: DbDep) -> Response:
+    """Verträge als Excel-Datei: alle oder die gewählten, mit Soll und Ist im Geschäftsjahr."""
+    listing = list_contracts(user, db, body.year)
+    entries = listing.entries
+    if body.ids is not None:
+        wanted = set(body.ids)
+        entries = [entry for entry in entries if entry.id in wanted]
+    table: list[list[Cell]] = [
+        [
+            "Vertrag",
+            "Nummer",
+            "Vertragspartner",
+            "Rechnungssteller",
+            "AVV",
+            "Beginn",
+            "Ende",
+            "Verlängerung (Monate)",
+            "Kündigungsfrist (Monate)",
+            "Kündigen bis",
+            "Gekündigt zum",
+            "Netto je Zahlung",
+            "Steuersatz",
+            "Brutto je Zahlung",
+            "Zahlung",
+            "Kosten im Jahr",
+            f"Soll {listing.current_year_name}",
+            f"Ist {listing.current_year_name}",
+            "Budgetposten",
+            "Läuft",
+            "Notiz",
+        ]
+    ]
+    for entry in entries:
+        table.append(
+            [
+                entry.title,
+                entry.number or None,
+                entry.partner_name,
+                entry.invoicer_name,
+                DPA_LABELS.get(entry.dpa_status, entry.dpa_status),
+                entry.starts_on,
+                entry.ends_on,
+                entry.renewal_months,
+                entry.notice_months,
+                entry.notice_deadline,
+                entry.cancelled_to,
+                Money(entry.net_cents),
+                f"{entry.tax_rate_bp / 100:g} %",
+                Money(entry.amount_cents),
+                INTERVAL_LABELS.get(entry.interval, entry.interval),
+                Money(entry.yearly_cents) if entry.yearly_cents is not None else None,
+                Money(entry.current_year_cents),
+                Money(entry.year_actual_cents),
+                ", ".join(f"{item.number} {item.name}" for item in entry.items) or None,
+                "ja" if entry.running else "nein",
+                entry.note or None,
+            ]
+        )
+    write_audit(
+        db,
+        module=MODULE,
+        action="budget.vertraege_exportiert",
+        user_id=user.user_id,
+        object_type="vertrag",
+        object_id="mehrere",
+        details={"vertraege": len(entries), "jahr": listing.year},
+    )
+    db.commit()
+    return Response(
+        content=workbook([Sheet(name="Verträge", rows=table)]),
+        media_type=XLSX_TYPE,
+        headers={"Content-Disposition": 'attachment; filename="vertraege.xlsx"'},
+        status_code=status.HTTP_200_OK,
+    )
+
+
+# --- Partner ------------------------------------------------------------------------------------
+
+PARTNER_FIELDS = {
+    "active": "Aktiv",
+    "is_contract_partner": "Vertragspartner",
+    "is_invoicer": "Rechnungssteller",
+}
+
+
+class PartnerBulk(BaseModel):
+    ids: list[int] = Field(min_length=1, max_length=MAX_IDS)
+    action: Literal["setzen", "loeschen"]
+    field: Literal["active", "is_contract_partner", "is_invoicer"] | None = None
+    # „ja“ oder „nein“
+    value: str = Field(default="", max_length=10)
+
+
+class PartnerExportIn(BaseModel):
+    ids: list[int] | None = Field(default=None, max_length=MAX_IDS)
+
+
+def _partners(db: Session, ids: list[int]) -> list[BudgetPartner]:
+    rows = list(
+        db.scalars(
+            select(BudgetPartner).where(BudgetPartner.id.in_(set(ids))).order_by(BudgetPartner.id)
+        )
+    )
+    if len(rows) != len(set(ids)):
+        raise HTTPException(status_code=422, detail="Nicht alle Partner gibt es noch.")
+    return rows
+
+
+def _partner_use(db: Session) -> dict[int, tuple[int, int, int]]:
+    """Je Partner: Verträge (auch als Rechnungssteller), Rechnungen, Budgetposten."""
+    use: dict[int, list[int]] = {}
+    for partner_id, invoicer_id in db.execute(
+        select(BudgetContract.partner_id, BudgetContract.invoicer_id)
+    ):
+        use.setdefault(partner_id, [0, 0, 0])[0] += 1
+        if invoicer_id is not None and invoicer_id != partner_id:
+            use.setdefault(invoicer_id, [0, 0, 0])[0] += 1
+    for (invoice_partner,) in db.execute(select(BudgetInvoice.invoicer_id)):
+        use.setdefault(invoice_partner, [0, 0, 0])[1] += 1
+    for (item_partner,) in db.execute(
+        select(BudgetItem.partner_id).where(BudgetItem.partner_id.is_not(None))
+    ):
+        if item_partner is not None:
+            use.setdefault(item_partner, [0, 0, 0])[2] += 1
+    return {key: (value[0], value[1], value[2]) for key, value in use.items()}
+
+
+def _yes_no(value: bool) -> str:
+    return "ja" if value else "nein"
+
+
+def _partner_plan(db: Session, body: PartnerBulk, rows: list[BudgetPartner]) -> Plan:
+    plan = Plan(delete=body.action == "loeschen")
+    if body.action == "loeschen":
+        use = _partner_use(db)
+        for row in rows:
+            contracts, invoices, items = use.get(row.id, (0, 0, 0))
+            if contracts or invoices or items:
+                plan.add_blocked(
+                    row.id, "hat Verträge, Rechnungen oder Budgetposten (stattdessen stilllegen)"
+                )
+            else:
+                plan.add_change(row.id, row.name, row.name, "gelöscht")
+        return plan
+    if body.field is None:
+        raise HTTPException(status_code=422, detail="Welches Feld soll sich ändern?")
+    if body.value not in ("ja", "nein"):
+        raise HTTPException(status_code=422, detail="Wert: „ja“ oder „nein“.")
+    wanted = body.value == "ja"
+    for row in rows:
+        current = getattr(row, body.field)
+        if current == wanted:
+            plan.same.append(row.id)
+            continue
+        other = "is_invoicer" if body.field == "is_contract_partner" else "is_contract_partner"
+        if body.field != "active" and not wanted and not getattr(row, other):
+            plan.add_blocked(row.id, "wäre weder Vertragspartner noch Rechnungssteller")
+            continue
+        if body.field == "active":
+            plan.add_change(
+                row.id,
+                row.name,
+                "aktiv" if current else "stillgelegt",
+                "aktiv" if wanted else "stillgelegt",
+            )
+        else:
+            plan.add_change(row.id, row.name, _yes_no(current), _yes_no(wanted))
+    return plan
+
+
+@router.post("/partners/bulk/preview")
+def partner_bulk_preview(body: PartnerBulk, user: Editor, db: DbDep) -> BulkPreview:
+    """Was die Mehrfachaktion bewirken würde, ohne etwas zu ändern."""
+    rows = _partners(db, body.ids)
+    return _partner_plan(db, body, rows).preview(len(rows))
+
+
+@router.post("/partners/bulk/apply")
+def partner_bulk_apply(request: Request, body: PartnerBulk, user: Editor, db: DbDep) -> BulkResult:
+    """Stilllegen, aktivieren, Rolle setzen oder löschen für mehrere Partner."""
+    rows = _partners(db, body.ids)
+    plan = _partner_plan(db, body, rows)
+    chosen = set(plan.change)
+    for row in rows:
+        if row.id not in chosen:
+            continue
+        if body.action == "loeschen":
+            db.delete(row)
+        elif body.field is not None:
+            setattr(row, body.field, body.value == "ja")
+    result = plan.result()
+    write_audit(
+        db,
+        module=MODULE,
+        action="budget.partner_mehrfach_geloescht"
+        if body.action == "loeschen"
+        else "budget.partner_mehrfach_geaendert",
+        user_id=user.user_id,
+        object_type="partner",
+        object_id="mehrere",
+        ip=client_ip(request),
+        details={
+            "feld": PARTNER_FIELDS.get(body.field or "", body.action),
+            "partner": result.affected,
+            "gleich": result.unchanged,
+            "uebersprungen": result.skipped,
+        },
+    )
+    db.commit()
+    return result
+
+
+@router.post("/partners/export")
+def export_partners(body: PartnerExportIn, user: Reader, db: DbDep) -> Response:
+    """Partner als Excel-Datei: alle oder die gewählten, mit Zahl der Verträge und Rechnungen."""
+    entries = list_partners(user, db)
+    if body.ids is not None:
+        wanted = set(body.ids)
+        entries = [entry for entry in entries if entry.id in wanted]
+    use = _partner_use(db)
+    # Ansprechpartner sind personenbezogen: nur für Bearbeitende wie in der Liste
+    contacts = user.has_any_role(Role.BUDGET_EDITOR, Role.BUDGET_MANAGER)
+    header: list[Cell] = [
+        "Partner",
+        "Vertragspartner",
+        "Rechnungssteller",
+        "Kundennummer",
+        "Aktiv",
+        "Verträge",
+        "Rechnungen",
+        "Budgetposten",
+    ]
+    if contacts:
+        header += ["Hauptkontakt", "Ansprechpartner"]
+    header.append("Notiz")
+    table: list[list[Cell]] = [header]
+    for entry in entries:
+        counts = use.get(entry.id, (0, 0, 0))
+        row: list[Cell] = [
+            entry.name,
+            _yes_no(entry.is_contract_partner),
+            _yes_no(entry.is_invoicer),
+            entry.customer_number or None,
+            _yes_no(entry.active),
+            counts[0],
+            counts[1],
+            counts[2],
+        ]
+        if contacts:
+            row += [entry.primary_contact, entry.contact_count]
+        row.append(entry.note or None)
+        table.append(row)
+    write_audit(
+        db,
+        module=MODULE,
+        action="budget.partner_exportiert",
+        user_id=user.user_id,
+        object_type="partner",
+        object_id="mehrere",
+        details={"partner": len(entries)},
+    )
+    db.commit()
+    return Response(
+        content=workbook([Sheet(name="Partner", rows=table)]),
+        media_type=XLSX_TYPE,
+        headers={"Content-Disposition": 'attachment; filename="partner.xlsx"'},
         status_code=status.HTTP_200_OK,
     )

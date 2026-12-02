@@ -2972,6 +2972,10 @@ export const AREAS: readonly Area[] = [
                   "Gekündigt: Das Soll zählt nur die Zahlungen bis zum Kündigungstag, im folgenden Geschäftsjahr nichts mehr.",
                 ],
               },
+              {
+                kind: "text",
+                text: "Mehrere Verträge auf einmal: Hake sie an oder wähle „Angezeigte wählen“. Mit „Bearbeiten“ setzt du für alle denselben Vertragspartner, Rechnungssteller oder AVV-Stand; „Löschen“ entfernt die Verträge, ihre Budgetposten bleiben. Wechselt der Vertragspartner, entfällt ein eigener Ansprechpartner des Vertrags. „Excel-Export“ über der Liste lädt alle Treffer mit Soll und Ist im gewählten Geschäftsjahr.",
+              },
             ],
             links: [{ to: "/budget/vertraege", label: "Zu den Verträgen" }],
           },
@@ -2987,6 +2991,10 @@ export const AREAS: readonly Area[] = [
               {
                 kind: "text",
                 text: "Partner sind Firmen, keine Personen. Die Detailseite zeigt Verträge, Budgetposten und Rechnungen der Firma aus allen Jahren. Nicht mehr gebrauchte Partner legst du still.",
+              },
+              {
+                kind: "text",
+                text: "Mehrere Partner auf einmal: Hake sie an oder wähle „Angezeigte wählen“. Mit „Bearbeiten“ legst du sie still oder aktivierst sie, oder du setzt „Vertragspartner“ bzw. „Rechnungssteller“. Ein Partner bleibt immer mindestens eines von beiden. „Löschen“ geht nur bei Partnern ohne Verträge, Rechnungen und Budgetposten; die anderen stehen in der Vorschau unter „geht nicht“. „Excel-Export“ lädt alle Partner mit der Zahl ihrer Verträge, Rechnungen und Budgetposten.",
               },
               {
                 kind: "text",
