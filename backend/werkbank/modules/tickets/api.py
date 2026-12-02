@@ -82,6 +82,7 @@ from werkbank.modules.tickets.service import (
     system_entry,
 )
 from werkbank.modules.tickets.sla import on_first_response, recalc, work_zone
+from werkbank.modules.tickets.uploads import UPLOADS_MAX, attach, pending_uploads, read_files
 
 router = APIRouter(prefix="/api/tickets")
 
@@ -1032,6 +1033,8 @@ class NoteIn(BaseModel):
     body: str = Field(min_length=1, max_length=BODY_MAX)
     # Eingefügte Textbausteine (für den Erfolg „Wissensquelle“ der Person, die sie angelegt hat)
     templates: list[int] = Field(default_factory=list, max_length=10)
+    # Vorher hochgeladene eigene Dateien (`POST …/uploads`)
+    attachments: list[uuid.UUID] = Field(default_factory=list, max_length=UPLOADS_MAX)
 
     @field_validator("body")
     @classmethod
@@ -1048,6 +1051,7 @@ def add_note(
 ) -> TicketOut:
     """Interne Notiz. Der Melder sieht sie nicht und bekommt keine Mail."""
     ticket = _visible_ticket(db, access, number, write=True)
+    uploads = pending_uploads(db, ticket, access.oid, body.attachments)
     entry = TicketEntry(
         ticket_id=ticket.id,
         kind=ENTRY_NOTE,
@@ -1057,6 +1061,7 @@ def add_note(
     )
     db.add(entry)
     db.flush()
+    attach(uploads, entry)
     achievements.templates_used(db, ticket, body.templates, access.oid, f"entry:{entry.id}")
     ticket.updated_at = now_utc()
     db.commit()
@@ -1072,6 +1077,8 @@ class ReplyIn(BaseModel):
     body: str = Field(min_length=1, max_length=BODY_MAX)
     # Eingefügte Textbausteine (für den Erfolg „Wissensquelle“ der Person, die sie angelegt hat)
     templates: list[int] = Field(default_factory=list, max_length=10)
+    # Vorher hochgeladene eigene Dateien (`POST …/uploads`), gehen als Anhang mit
+    attachments: list[uuid.UUID] = Field(default_factory=list, max_length=UPLOADS_MAX)
     # Status danach: "" = unverändert
     status_after: Literal["", "waiting", "solved"] = ""
     # An alle: Beteiligte in Kopie; sonst nur an den Melder (gilt nur ohne `to`)
@@ -1144,6 +1151,8 @@ def send_reply(
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=problem)
     me_actor = actor(access)
     recipients = _reply_recipients(db, area, ticket, body)
+    uploads = pending_uploads(db, ticket, access.oid, body.attachments)
+    files = read_files(settings, uploads)
     solving = body.status_after == STATUS_SOLVED and ticket.status != STATUS_SOLVED
     before = (ticket.solution_type_id, ticket.solution_text, ticket.solution_public)
     if solving:
@@ -1173,6 +1182,7 @@ def send_reply(
             status=body.status_after
             or (STATUS_IN_PROGRESS if ticket.status == "new" else ticket.status),
             author=me_actor.name,
+            files=files,
         )
     if message_id is None:
         ticket.solution_type_id, ticket.solution_text, ticket.solution_public = before
@@ -1192,6 +1202,8 @@ def send_reply(
         recipients_cc=", ".join(recipients[1])[:2000] if recipients else None,
     )
     db.add(reply_entry)
+    db.flush()
+    attach(uploads, reply_entry)
     if recipients:
         _add_participants(db, ticket, [*recipients[0], *recipients[1]])
     db.flush()

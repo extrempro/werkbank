@@ -1,4 +1,12 @@
-import { deleteJson, downloadFile, getJson, patchJson, postJson, putJson } from "../../api";
+import {
+  ApiError,
+  deleteJson,
+  downloadFile,
+  getJson,
+  patchJson,
+  postJson,
+  putJson,
+} from "../../api";
 import type { BulkPreview } from "../../components/Bulk";
 
 const BASE = "/api/tickets";
@@ -352,8 +360,53 @@ export function moveTicket(
   return postJson(`${BASE}/${number}/move`, { area_id: areaId });
 }
 
-export function addNote(number: number, body: string, templates: number[] = []): Promise<Ticket> {
-  return postJson(`${BASE}/${number}/notes`, { body, templates });
+export function addNote(
+  number: number,
+  body: string,
+  templates: number[] = [],
+  attachments: string[] = [],
+): Promise<Ticket> {
+  return postJson(`${BASE}/${number}/notes`, { body, templates, attachments });
+}
+
+/** Höchstens so viele Anhänge je Antwort oder Notiz (Server: `uploads.UPLOADS_MAX`). */
+export const UPLOADS_MAX = 10;
+
+export interface Upload {
+  id: string;
+  filename: string;
+  size: number;
+  content_type: string;
+}
+
+/** Datei für eine Antwort oder Notiz hochladen; zugeordnet wird sie erst beim Senden. */
+export async function uploadTicketFile(number: number, file: File): Promise<Upload> {
+  const response = await fetch(`${BASE}/${number}/uploads`, {
+    method: "POST",
+    credentials: "same-origin",
+    headers: {
+      Accept: "application/json",
+      "Content-Type": "application/octet-stream",
+      // Der Dateiname kann Umlaute enthalten; Kopfzeilen vertragen nur ASCII.
+      "X-Dateiname": encodeURIComponent(file.name),
+    },
+    body: file,
+  });
+  if (!response.ok) {
+    const detail = await response
+      .json()
+      .then((body: unknown) => {
+        const value = (body as { detail?: unknown } | null)?.detail;
+        return typeof value === "string" ? value : null;
+      })
+      .catch(() => null);
+    throw new ApiError(response.status, false, detail);
+  }
+  return (await response.json()) as Upload;
+}
+
+export function discardTicketFile(number: number, id: string): Promise<{ ok: boolean }> {
+  return deleteJson(`${BASE}/${number}/uploads/${encodeURIComponent(id)}`);
 }
 
 export type StatusAfter = "" | "waiting" | "solved";
@@ -365,6 +418,7 @@ export function sendReply(
   recipients: { to: string[]; cc: string[] },
   solution: SolutionInput | null = null,
   templates: number[] = [],
+  attachments: string[] = [],
 ): Promise<Ticket> {
   return postJson(`${BASE}/${number}/replies`, {
     body,
@@ -373,6 +427,7 @@ export function sendReply(
     cc: recipients.cc,
     solution: statusAfter === "solved" ? solution : null,
     templates,
+    attachments,
   });
 }
 

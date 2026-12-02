@@ -95,6 +95,7 @@ from werkbank.modules.tickets.recent_api import router as tickets_recent_router
 from werkbank.modules.tickets.settings_api import router as tickets_settings_router
 from werkbank.modules.tickets.settings_api import test_router as tickets_test_router
 from werkbank.modules.tickets.tasks import tickets_tasks
+from werkbank.modules.tickets.uploads_api import router as tickets_uploads_router
 from werkbank.modules.tickets.work_api import router as tickets_work_router
 from werkbank.modules.tools.account import router as tools_account_router
 from werkbank.modules.tools.api import router as tools_router
@@ -230,6 +231,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(tickets_recent_router)
     app.include_router(tickets_achievements_router)
     app.include_router(tickets_bulk_router)
+    app.include_router(tickets_uploads_router)
     app.include_router(tickets_router)
     app.include_router(licensing_import_router)
     app.include_router(licensing_bulk_router)

@@ -197,6 +197,7 @@ def build_message(
     recipients: tuple[list[str], list[str]] | None = None,
     status: str | None = None,
     author: str = "",
+    files: Sequence[tuple[str, str, bytes]] = (),
 ) -> tuple[EmailMessage, str, list[str]]:
     """MIME-Nachricht an den Melder, mit `cc_all` auch an die Beteiligten in Kopie; liefert
     (Nachricht, Message-ID, Empfänger). Automatische Mails gehen nur an den Melder.
@@ -248,7 +249,20 @@ def build_message(
         lambda cid: render_html(area, brand, ticket, body, cid, status, extra, author),
         domain,
     )
+    add_files(message, files)
     return message, message_id.strip("<>").lower(), [*to, *cc]
+
+
+def add_files(message: EmailMessage, files: Sequence[tuple[str, str, bytes]]) -> None:
+    """Anhänge (Name, Typ, Inhalt) an die Nachricht hängen."""
+    for filename, content_type, data in files:
+        maintype, _, subtype = content_type.partition("/")
+        message.add_attachment(
+            data,
+            maintype=maintype or "application",
+            subtype=subtype or "octet-stream",
+            filename=filename,
+        )
 
 
 def send_to_reporter(
@@ -265,6 +279,7 @@ def send_to_reporter(
     sent_to: list[str] | None = None,
     status: str | None = None,
     author: str = "",
+    files: Sequence[tuple[str, str, bytes]] = (),
 ) -> tuple[str | None, str]:
     """Senden und im Ausgang vermerken. Liefert (Message-ID oder None, Fehlertext); die
     Empfänger landen in `sent_to`, wenn angegeben."""
@@ -284,6 +299,7 @@ def send_to_reporter(
         recipients=None if auto else recipients,
         status=status,
         author=author,
+        files=files,
     )
     if sent_to is not None:
         sent_to.extend(addresses)
@@ -358,12 +374,5 @@ def build_forward(
         ),
         domain,
     )
-    for filename, content_type, data in files:
-        maintype, _, subtype = content_type.partition("/")
-        message.add_attachment(
-            data,
-            maintype=maintype or "application",
-            subtype=subtype or "octet-stream",
-            filename=filename,
-        )
+    add_files(message, files)
     return message, message_id.strip("<>").lower()

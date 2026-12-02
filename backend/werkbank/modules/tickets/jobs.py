@@ -108,7 +108,11 @@ def prune_intake_log(db: Session, now: datetime) -> int:
 
 
 def housekeeping_job(db: Session, settings: Settings, payload: dict[str, Any]) -> None:
+    from werkbank.modules.tickets.uploads import prune_pending
+
     housekeeping(db)
+    prune_pending(db, settings)
+    db.commit()
 
 
 def sla_missed_mails(db: Session, settings: Settings) -> int:

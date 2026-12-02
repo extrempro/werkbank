@@ -195,8 +195,18 @@ test("Tickets: Status und Zuständigkeit gelten erst nach „Bestätigen“, Not
   await page
     .getByRole("textbox", { name: /^Interne Notiz/ })
     .fill("Toner ist bestellt");
+  // Anhang an die Notiz: hochladen, dann mit der Notiz speichern
+  await page.getByLabel("Anhänge (freiwillig)").setInputFiles({
+    name: "Bestellung.pdf",
+    mimeType: "application/pdf",
+    buffer: Buffer.from("%PDF-1.4\n%%EOF\n"),
+  });
+  await expect(
+    page.getByRole("button", { name: "Bestellung.pdf entfernen" }),
+  ).toBeVisible();
   await page.getByRole("button", { name: "Interne Notiz speichern" }).click();
   await expect(page.getByText("Toner ist bestellt")).toBeVisible();
+  await expect(page.getByText("Bestellung.pdf").first()).toBeVisible();
   await page
     .getByRole("group", { name: "Verlauf filtern" })
     .getByRole("button", { name: "Nur Nachrichten" })

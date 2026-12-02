@@ -20626,3 +20626,18 @@ body.is-resizing * {
   padding: 0 6px;
   font-weight: 600;
 }
+
+/* Anhänge an Antworten und Notizen */
+.ticket-uploads {
+  display: grid;
+  gap: 8px;
+}
+
+.ticket-upload-list {
+  display: grid;
+  gap: 6px;
+}
+
+.ticket-upload-list .file-drop-card {
+  padding: 8px 12px;
+}
