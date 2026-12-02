@@ -5,6 +5,18 @@ import { Field, Segmented } from "../../components/Field";
 import { errorText, formatDateTime } from "../../api";
 import { useConfirm } from "../../components/ConfirmDialog";
 import { Feedback, type FeedbackMessage } from "../../components/Feedback";
+import { FilterBar } from "../../components/FilterBar";
+import {
+  GroupHead,
+  groupedBy,
+  SortGroupFields,
+  SortHeader,
+  sortedBy,
+  useClosedGroups,
+  useSortGroup,
+  type GroupOption,
+  type SortOption,
+} from "../../components/SortGroup";
 import { InfoTip } from "../../components/InfoTip";
 import { Tabs, tabIds } from "../../components/Tabs";
 import { navigate } from "../../router";
@@ -34,6 +46,43 @@ import {
 } from "./api";
 
 type Notify = (message: FeedbackMessage) => void;
+
+type SpaceSort = "name" | "personen" | "seiten" | "schloss" | "geaendert";
+const SPACE_SORTS: readonly SortOption<SpaceSort>[] = [
+  { key: "name", label: "Name", up: "A–Z", down: "Z–A" },
+  { key: "personen", label: "Personen", up: "wenigste zuerst", down: "meiste zuerst" },
+  { key: "seiten", label: "Seiten", up: "wenigste zuerst", down: "meiste zuerst" },
+  { key: "schloss", label: "mit Schloss", up: "wenigste zuerst", down: "meiste zuerst" },
+  { key: "geaendert", label: "Zuletzt geändert", up: "älteste zuerst", down: "neueste zuerst" },
+];
+const NO_GROUPS: readonly GroupOption<"keine">[] = [{ key: "keine", label: "nicht gruppieren" }];
+
+type RightsSort = "seite" | "bereich" | "geaendert";
+const RIGHTS_SORTS: readonly SortOption<RightsSort>[] = [
+  { key: "seite", label: "Seite", up: "A–Z", down: "Z–A" },
+  { key: "bereich", label: "Arbeitsbereich", up: "A–Z", down: "Z–A" },
+  { key: "geaendert", label: "Geändert", up: "älteste zuerst", down: "neueste zuerst" },
+];
+
+type TrashSort = "seite" | "bereich" | "geloescht" | "weg";
+const TRASH_SORTS: readonly SortOption<TrashSort>[] = [
+  { key: "seite", label: "Seite", up: "A–Z", down: "Z–A" },
+  { key: "bereich", label: "Arbeitsbereich", up: "A–Z", down: "Z–A" },
+  { key: "geloescht", label: "Gelöscht am", up: "älteste zuerst", down: "neueste zuerst" },
+  { key: "weg", label: "Endgültig weg am", up: "früheste zuerst", down: "späteste zuerst" },
+];
+
+type SpaceGroup = "keine" | "bereich";
+const SPACE_GROUPS: readonly GroupOption<SpaceGroup>[] = [
+  { key: "keine", label: "nicht gruppieren" },
+  { key: "bereich", label: "nach Arbeitsbereich" },
+];
+
+/** Suche über Titel und Arbeitsbereich in den Listen der Verwaltung. */
+function matches(needle: string, ...values: string[]): boolean {
+  const text = needle.trim().toLowerCase();
+  return !text || values.some((value) => value.toLowerCase().includes(text));
+}
 
 function SpaceForm({
   space,
@@ -139,6 +188,26 @@ function SpacesTab({ notify }: { notify: Notify }) {
     );
   }, [notify]);
   useEffect(load, [load]);
+  const [query, setQuery] = useState("");
+  const sortGroup = useSortGroup<SpaceSort, "keine">({
+    storageKey: "werkbank-doku-bereiche-ansicht",
+    sorts: SPACE_SORTS,
+    groups: NO_GROUPS,
+    sort: { key: "name", up: true },
+    group: "keine",
+  });
+  const shown = sortedBy(
+    (spaces ?? []).filter((space) => matches(query, space.name, space.description ?? "")),
+    sortGroup.sort,
+    {
+      name: (space) => space.name,
+      personen: (space) => space.people,
+      seiten: (space) => space.pages,
+      schloss: (space) => space.own_rights,
+      geaendert: (space) => space.updated_at,
+    },
+    (left, right) => left.name.localeCompare(right.name, "de"),
+  );
   return (
     <>
       <p className="page-sub">
@@ -164,21 +233,50 @@ function SpacesTab({ notify }: { notify: Notify }) {
       {spaces === null && <p role="status">Wird geladen …</p>}
       {spaces?.length === 0 && <p>Noch keine Arbeitsbereiche.</p>}
       {spaces && spaces.length > 0 && (
-        <div className="table-wrap card-wrap">
+        <FilterBar
+          plain
+          search={{
+            label: "Suchen",
+            placeholder: "Name oder Beschreibung",
+            value: query,
+            onChange: setQuery,
+          }}
+          extra={<SortGroupFields state={sortGroup} />}
+        />
+      )}
+      {spaces && spaces.length > 0 && (
+        <p className="small" role="status">
+          {shown.length === 0
+            ? "Kein Arbeitsbereich passt zur Suche."
+            : `${shown.length} von ${spaces.length} Arbeitsbereichen`}
+        </p>
+      )}
+      {shown.length > 0 && (
+        <div className="table-wrap card-wrap table-sticky">
           <table className="table-cards">
             <caption className="visually-hidden">Arbeitsbereiche</caption>
             <thead>
               <tr>
-                <th scope="col">Name</th>
-                <th scope="col">Personen</th>
-                <th scope="col">Seiten</th>
-                <th scope="col">mit Schloss</th>
-                <th scope="col">Zuletzt geändert</th>
+                <SortHeader state={sortGroup} sortKey="name">
+                  Name
+                </SortHeader>
+                <SortHeader state={sortGroup} sortKey="personen">
+                  Personen
+                </SortHeader>
+                <SortHeader state={sortGroup} sortKey="seiten">
+                  Seiten
+                </SortHeader>
+                <SortHeader state={sortGroup} sortKey="schloss">
+                  mit Schloss
+                </SortHeader>
+                <SortHeader state={sortGroup} sortKey="geaendert">
+                  Zuletzt geändert
+                </SortHeader>
                 <th scope="col">Aktionen</th>
               </tr>
             </thead>
             <tbody>
-              {spaces.map((space) => (
+              {shown.map((space) => (
                 <tr key={space.id}>
                   <th scope="row">
                     {space.icon && <span aria-hidden="true">{space.icon} </span>}
@@ -258,6 +356,26 @@ function RightsTab({ notify }: { notify: Notify }) {
     );
   }, [notify]);
   useEffect(load, [load]);
+  const [query, setQuery] = useState("");
+  const sortGroup = useSortGroup<RightsSort, SpaceGroup>({
+    storageKey: "werkbank-doku-rechte-ansicht",
+    sorts: RIGHTS_SORTS,
+    groups: SPACE_GROUPS,
+    sort: { key: "seite", up: true },
+    group: "keine",
+  });
+  const groupsOpen = useClosedGroups(sortGroup.group);
+  const shown = sortedBy(
+    (pages ?? []).filter((page) => matches(query, page.title, page.space)),
+    sortGroup.sort,
+    {
+      seite: (page) => page.title,
+      bereich: (page) => page.space,
+      geaendert: (page) => page.changed_at,
+    },
+    (left, right) => left.title.localeCompare(right.title, "de") || left.id.localeCompare(right.id),
+  );
+  const buckets = groupedBy(shown, sortGroup.group === "bereich" ? (page) => page.space : null);
   return (
     <>
       <p className="page-sub">
@@ -266,69 +384,114 @@ function RightsTab({ notify }: { notify: Notify }) {
       {pages === null && <p role="status">Wird geladen …</p>}
       {pages?.length === 0 && <p>Keine Seite hat eigene Rechte.</p>}
       {pages && pages.length > 0 && (
-        <div className="table-wrap card-wrap">
+        <FilterBar
+          plain
+          search={{
+            label: "Suchen",
+            placeholder: "Seite oder Arbeitsbereich",
+            value: query,
+            onChange: setQuery,
+          }}
+          extra={<SortGroupFields state={sortGroup} />}
+        />
+      )}
+      {pages && pages.length > 0 && (
+        <p className="small" role="status">
+          {shown.length === 0
+            ? "Keine Seite passt zur Suche."
+            : `${shown.length} von ${pages.length} ${pages.length === 1 ? "Seite mit eigenen Rechten" : "Seiten mit eigenen Rechten"}`}
+        </p>
+      )}
+      {shown.length > 0 && (
+        <div className="table-wrap card-wrap table-sticky">
           <table className="table-cards">
             <caption className="visually-hidden">Seiten mit eigenen Rechten</caption>
             <thead>
               <tr>
-                <th scope="col">Seite</th>
-                <th scope="col">Arbeitsbereich</th>
+                <SortHeader state={sortGroup} sortKey="seite">
+                  Seite
+                </SortHeader>
+                <SortHeader state={sortGroup} sortKey="bereich">
+                  Arbeitsbereich
+                </SortHeader>
                 <th scope="col">Abweichung</th>
-                <th scope="col">Geändert von</th>
+                <SortHeader state={sortGroup} sortKey="geaendert">
+                  Geändert von
+                </SortHeader>
                 <th scope="col">Aktionen</th>
               </tr>
             </thead>
-            <tbody>
-              {pages.map((page) => (
-                <tr key={page.id}>
-                  <th scope="row">{page.title}</th>
-                  <td data-label="Arbeitsbereich">{page.space}</td>
-                  <td data-label="Abweichung">{page.summary}</td>
-                  <td data-label="Geändert von">
-                    {page.changed_by_name && (
-                      <PersonName oid={page.changed_by_oid} name={page.changed_by_name} />
-                    )}
-                    {page.changed_at && (
-                      <span className="small doku-cell-sub">{formatDateTime(page.changed_at)}</span>
-                    )}
-                  </td>
-                  <td data-label="Aktionen">
-                    <button
-                      type="button"
-                      className="button button-secondary"
-                      onClick={() =>
-                        ask(
-                          {
-                            title: `Rechte von „${page.title}“ zurücksetzen?`,
-                            text: "Die eigenen Rechte werden entfernt. Danach gelten wieder die Rechte des Arbeitsbereichs, auch für die Unterseiten.",
-                            action: "Zurücksetzen",
-                          },
-                          () =>
-                            resetRights(page.id).then(
-                              () => {
-                                notifyTreeChanged();
-                                notify({
-                                  kind: "status",
-                                  text: "Die Rechte wurden zurückgesetzt.",
-                                });
-                                load();
-                              },
-                              (problem: unknown) =>
-                                notify({
-                                  kind: "alert",
-                                  text: errorText(problem, "Konnte nicht zurückgesetzt werden."),
-                                }),
-                            ),
-                        )
-                      }
-                    >
-                      Auf Arbeitsbereich zurücksetzen
-                      <span className="visually-hidden">{`: ${page.title}`}</span>
-                    </button>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
+            {buckets.map((bucket) => {
+              const open = groupsOpen.isOpen(bucket.key);
+              return (
+                <tbody key={bucket.key || "alle"}>
+                  {sortGroup.group === "bereich" && (
+                    <GroupHead
+                      colSpan={5}
+                      title={bucket.key || "ohne Arbeitsbereich"}
+                      meta={`${bucket.rows.length} ${bucket.rows.length === 1 ? "Seite" : "Seiten"}`}
+                      open={open}
+                      onToggle={() => groupsOpen.toggle(bucket.key)}
+                    />
+                  )}
+                  {open &&
+                    bucket.rows.map((page) => (
+                      <tr key={page.id}>
+                        <th scope="row">{page.title}</th>
+                        <td data-label="Arbeitsbereich">{page.space}</td>
+                        <td data-label="Abweichung">{page.summary}</td>
+                        <td data-label="Geändert von">
+                          {page.changed_by_name && (
+                            <PersonName oid={page.changed_by_oid} name={page.changed_by_name} />
+                          )}
+                          {page.changed_at && (
+                            <span className="small doku-cell-sub">
+                              {formatDateTime(page.changed_at)}
+                            </span>
+                          )}
+                        </td>
+                        <td data-label="Aktionen">
+                          <button
+                            type="button"
+                            className="button button-secondary"
+                            onClick={() =>
+                              ask(
+                                {
+                                  title: `Rechte von „${page.title}“ zurücksetzen?`,
+                                  text: "Die eigenen Rechte werden entfernt. Danach gelten wieder die Rechte des Arbeitsbereichs, auch für die Unterseiten.",
+                                  action: "Zurücksetzen",
+                                },
+                                () =>
+                                  resetRights(page.id).then(
+                                    () => {
+                                      notifyTreeChanged();
+                                      notify({
+                                        kind: "status",
+                                        text: "Die Rechte wurden zurückgesetzt.",
+                                      });
+                                      load();
+                                    },
+                                    (problem: unknown) =>
+                                      notify({
+                                        kind: "alert",
+                                        text: errorText(
+                                          problem,
+                                          "Konnte nicht zurückgesetzt werden.",
+                                        ),
+                                      }),
+                                  ),
+                              )
+                            }
+                          >
+                            Auf Arbeitsbereich zurücksetzen
+                            <span className="visually-hidden">{`: ${page.title}`}</span>
+                          </button>
+                        </td>
+                      </tr>
+                    ))}
+                </tbody>
+              );
+            })}
           </table>
         </div>
       )}
@@ -420,6 +583,27 @@ function TrashTab({ notify }: { notify: Notify }) {
     );
   }, [notify]);
   useEffect(load, [load]);
+  const [query, setQuery] = useState("");
+  const sortGroup = useSortGroup<TrashSort, SpaceGroup>({
+    storageKey: "werkbank-doku-papierkorb-ansicht",
+    sorts: TRASH_SORTS,
+    groups: SPACE_GROUPS,
+    sort: { key: "geloescht", up: false },
+    group: "keine",
+  });
+  const groupsOpen = useClosedGroups(sortGroup.group);
+  const shown = sortedBy(
+    (items ?? []).filter((item) => matches(query, item.title, item.space)),
+    sortGroup.sort,
+    {
+      seite: (item) => item.title,
+      bereich: (item) => item.space,
+      geloescht: (item) => item.deleted_at,
+      weg: (item) => item.purge_at,
+    },
+    (left, right) => left.title.localeCompare(right.title, "de") || left.id.localeCompare(right.id),
+  );
+  const buckets = groupedBy(shown, sortGroup.group === "bereich" ? (item) => item.space : null);
   const done = (text: string) => () => {
     notifyTreeChanged();
     notify({ kind: "status", text });
@@ -435,71 +619,119 @@ function TrashTab({ notify }: { notify: Notify }) {
       {items === null && <p role="status">Wird geladen …</p>}
       {items?.length === 0 && <p>Der Papierkorb ist leer.</p>}
       {items && items.length > 0 && (
-        <div className="table-wrap card-wrap">
+        <FilterBar
+          plain
+          search={{
+            label: "Suchen",
+            placeholder: "Seite oder Arbeitsbereich",
+            value: query,
+            onChange: setQuery,
+          }}
+          extra={<SortGroupFields state={sortGroup} />}
+        />
+      )}
+      {items && items.length > 0 && (
+        <p className="small" role="status">
+          {shown.length === 0
+            ? "Keine Seite passt zur Suche."
+            : `${shown.length} von ${items.length} ${items.length === 1 ? "Seite im Papierkorb" : "Seiten im Papierkorb"}`}
+        </p>
+      )}
+      {shown.length > 0 && (
+        <div className="table-wrap card-wrap table-sticky">
           <table className="table-cards">
             <caption className="visually-hidden">Papierkorb</caption>
             <thead>
               <tr>
-                <th scope="col">Seite</th>
-                <th scope="col">Arbeitsbereich</th>
-                <th scope="col">Gelöscht von</th>
-                <th scope="col">Endgültig weg am</th>
+                <SortHeader state={sortGroup} sortKey="seite">
+                  Seite
+                </SortHeader>
+                <SortHeader state={sortGroup} sortKey="bereich">
+                  Arbeitsbereich
+                </SortHeader>
+                <SortHeader state={sortGroup} sortKey="geloescht">
+                  Gelöscht von
+                </SortHeader>
+                <SortHeader state={sortGroup} sortKey="weg">
+                  Endgültig weg am
+                </SortHeader>
                 <th scope="col">Aktionen</th>
               </tr>
             </thead>
-            <tbody>
-              {items.map((item) => (
-                <tr key={item.id}>
-                  <th scope="row">
-                    {item.title}
-                    {item.pages > 1 && (
-                      <span className="small doku-cell-sub">mit {item.pages - 1} Unterseiten</span>
-                    )}
-                  </th>
-                  <td data-label="Arbeitsbereich">{item.space}</td>
-                  <td data-label="Gelöscht von">
-                    <PersonName oid={item.deleted_by_oid} name={item.deleted_by_name} />
-                    <span className="small doku-cell-sub">{formatDateTime(item.deleted_at)}</span>
-                  </td>
-                  <td data-label="Endgültig weg am">{formatDateTime(item.purge_at)}</td>
-                  <td className="doku-row-actions" data-label="Aktionen">
-                    <button
-                      type="button"
-                      className="button button-secondary"
-                      onClick={() =>
-                        restoreTrash(item.id).then(
-                          done("Die Seite wurde wiederhergestellt."),
-                          failed("Konnte nicht wiederhergestellt werden."),
-                        )
-                      }
-                    >
-                      Wiederherstellen<span className="visually-hidden">{`: ${item.title}`}</span>
-                    </button>
-                    <button
-                      type="button"
-                      className="button button-secondary doku-danger"
-                      onClick={() =>
-                        ask(
-                          {
-                            title: `„${item.title}“ endgültig löschen?`,
-                            text: "Die Seite, ihre Unterseiten und alle Versionen werden sofort gelöscht. Das lässt sich nicht rückgängig machen.",
-                            action: "Endgültig löschen",
-                            danger: true,
-                          },
-                          () =>
-                            purgeTrash(item.id).then(
-                              done("Die Seite wurde endgültig gelöscht."),
-                              failed("Konnte nicht gelöscht werden."),
-                            ),
-                        )
-                      }
-                    >
-                      Endgültig löschen<span className="visually-hidden">{`: ${item.title}`}</span>
-                    </button>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
+            {buckets.map((bucket) => {
+              const open = groupsOpen.isOpen(bucket.key);
+              return (
+                <tbody key={bucket.key || "alle"}>
+                  {sortGroup.group === "bereich" && (
+                    <GroupHead
+                      colSpan={5}
+                      title={bucket.key || "ohne Arbeitsbereich"}
+                      meta={`${bucket.rows.length} ${bucket.rows.length === 1 ? "Seite" : "Seiten"}`}
+                      open={open}
+                      onToggle={() => groupsOpen.toggle(bucket.key)}
+                    />
+                  )}
+                  {open &&
+                    bucket.rows.map((item) => (
+                      <tr key={item.id}>
+                        <th scope="row">
+                          {item.title}
+                          {item.pages > 1 && (
+                            <span className="small doku-cell-sub">
+                              mit {item.pages - 1} Unterseiten
+                            </span>
+                          )}
+                        </th>
+                        <td data-label="Arbeitsbereich">{item.space}</td>
+                        <td data-label="Gelöscht von">
+                          <PersonName oid={item.deleted_by_oid} name={item.deleted_by_name} />
+                          <span className="small doku-cell-sub">
+                            {formatDateTime(item.deleted_at)}
+                          </span>
+                        </td>
+                        <td data-label="Endgültig weg am">{formatDateTime(item.purge_at)}</td>
+                        <td className="doku-row-actions" data-label="Aktionen">
+                          <button
+                            type="button"
+                            className="button button-secondary"
+                            onClick={() =>
+                              restoreTrash(item.id).then(
+                                done("Die Seite wurde wiederhergestellt."),
+                                failed("Konnte nicht wiederhergestellt werden."),
+                              )
+                            }
+                          >
+                            Wiederherstellen
+                            <span className="visually-hidden">{`: ${item.title}`}</span>
+                          </button>
+                          <button
+                            type="button"
+                            className="button button-secondary doku-danger"
+                            onClick={() =>
+                              ask(
+                                {
+                                  title: `„${item.title}“ endgültig löschen?`,
+                                  text: "Die Seite, ihre Unterseiten und alle Versionen werden sofort gelöscht. Das lässt sich nicht rückgängig machen.",
+                                  action: "Endgültig löschen",
+                                  danger: true,
+                                },
+                                () =>
+                                  purgeTrash(item.id).then(
+                                    done("Die Seite wurde endgültig gelöscht."),
+                                    failed("Konnte nicht gelöscht werden."),
+                                  ),
+                              )
+                            }
+                          >
+                            Endgültig löschen
+                            <span className="visually-hidden">{`: ${item.title}`}</span>
+                          </button>
+                        </td>
+                      </tr>
+                    ))}
+                </tbody>
+              );
+            })}
           </table>
         </div>
       )}

@@ -253,6 +253,44 @@ describe("Doku: Rechte", () => {
 });
 
 describe("Doku: Verwaltung", () => {
+  it("sucht im Papierkorb und gruppiert nach Arbeitsbereich", async () => {
+    window.localStorage.clear();
+    const item = {
+      id: ID,
+      title: "Alt",
+      space: "IT",
+      pages: 1,
+      deleted_by_name: "Max Muster",
+      deleted_at: "2026-11-20T10:00:00Z",
+      purge_at: "2026-12-20T10:00:00Z",
+    };
+    stubFetch({
+      "GET /api/doku/admin/trash": [
+        item,
+        { ...item, id: "b", title: "Netzplan", space: "Netz", deleted_at: "2026-11-25T10:00:00Z" },
+        { ...item, id: "c", title: "Drucker", space: "IT", deleted_at: "2026-11-22T10:00:00Z" },
+      ],
+    });
+    render(<DokuAdminPage tab="papierkorb" />);
+    await screen.findByRole("row", { name: /Netzplan/ });
+    const titles = () =>
+      screen
+        .getAllByRole("row")
+        .slice(1)
+        .map((row) => row.querySelector("th")?.textContent ?? "");
+    // Vorgabe: zuletzt gelöscht zuerst
+    expect(titles()).toEqual(["Netzplan", "Drucker", "Alt"]);
+    expect(screen.getByRole("status")).toHaveTextContent("3 von 3 Seiten im Papierkorb");
+    fireEvent.change(screen.getByLabelText("Gruppieren"), { target: { value: "bereich" } });
+    expect(screen.getByRole("button", { name: /^IT/ })).toHaveTextContent("2 Seiten");
+    fireEvent.change(screen.getByRole("searchbox", { name: "Suchen" }), {
+      target: { value: "netz" },
+    });
+    expect(screen.getByRole("status")).toHaveTextContent("1 von 3 Seiten im Papierkorb");
+    window.localStorage.clear();
+    window.history.replaceState(null, "", "/");
+  });
+
   it("zeigt den Papierkorb und stellt wieder her", async () => {
     const calls = stubFetch({
       "GET /api/doku/admin/trash": [

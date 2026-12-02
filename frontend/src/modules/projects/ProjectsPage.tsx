@@ -10,6 +10,17 @@ import {
 } from "../../components/Field";
 import { errorText } from "../../api";
 import { FilterBar } from "../../components/FilterBar";
+import {
+  GroupHead,
+  groupedBy,
+  SortGroupFields,
+  SortHeader,
+  sortedBy,
+  useClosedGroups,
+  useSortGroup,
+  type GroupOption,
+  type SortOption,
+} from "../../components/SortGroup";
 import { Link } from "../../components/Link";
 import { navigate } from "../../router";
 import { formatEuro } from "../budget/api";
@@ -35,6 +46,32 @@ const VIEWS: { id: View; label: string }[] = [
   { id: "abgeschlossen", label: "Abgeschlossen" },
   { id: "alle", label: "Alle" },
 ];
+
+type ProjectSort = "name" | "status" | "veranschlagt" | "geplant" | "ist" | "offen" | "jourfixe";
+type ProjectGroup = "keine" | "status";
+
+const PROJECT_SORTS: readonly SortOption<ProjectSort>[] = [
+  { key: "name", label: "Projekt", up: "A–Z", down: "Z–A" },
+  { key: "status", label: "Status", up: "geplant zuerst", down: "abgeschlossen zuerst" },
+  { key: "veranschlagt", label: "Veranschlagt", up: "kleinste zuerst", down: "größte zuerst" },
+  { key: "geplant", label: "Geplant", up: "kleinste zuerst", down: "größte zuerst" },
+  { key: "ist", label: "Ist", up: "kleinste zuerst", down: "größte zuerst" },
+  { key: "offen", label: "Offene Punkte", up: "wenigste zuerst", down: "meiste zuerst" },
+  { key: "jourfixe", label: "Letzter Jour Fixe", up: "älteste zuerst", down: "neueste zuerst" },
+];
+
+const PROJECT_GROUPS: readonly GroupOption<ProjectGroup>[] = [
+  { key: "keine", label: "nicht gruppieren" },
+  { key: "status", label: "nach Status" },
+];
+
+/** Reihenfolge des Status beim Sortieren und Gruppieren: wie ein Projekt läuft. */
+const STATUS_ORDER: Record<ProjectStatus, number> = {
+  geplant: 1,
+  aktiv: 2,
+  pausiert: 3,
+  abgeschlossen: 4,
+};
 
 function money(cents: number | null): string {
   return cents === null ? "–" : formatEuro(cents);
@@ -171,6 +208,33 @@ export function ProjectsPage({ roles }: { roles: readonly string[] }) {
   }, []);
 
   const shown = projects ? filterProjects(projects, view, query) : [];
+  const sortGroup = useSortGroup<ProjectSort, ProjectGroup>({
+    storageKey: "werkbank-projekte-ansicht",
+    sorts: PROJECT_SORTS,
+    groups: PROJECT_GROUPS,
+    sort: { key: "name", up: true },
+    group: "keine",
+  });
+  const groupsOpen = useClosedGroups(sortGroup.group);
+  const ordered = sortedBy(
+    shown,
+    sortGroup.sort,
+    {
+      name: (project) => project.name,
+      status: (project) => STATUS_ORDER[project.status],
+      veranschlagt: (project) => project.budget.budget_cents,
+      geplant: (project) => project.budget.planned_cents,
+      ist: (project) => project.budget.actual_cents,
+      offen: (project) => project.open_tasks,
+      jourfixe: (project) => project.last_meeting_on,
+    },
+    (left, right) => left.name.localeCompare(right.name, "de") || left.id - right.id,
+  );
+  // Gruppen in der Reihenfolge des Status, nicht nach Alphabet
+  const buckets =
+    sortGroup.group === "status"
+      ? groupedBy(ordered, (project) => String(STATUS_ORDER[project.status]))
+      : groupedBy(ordered, null);
 
   return (
     <div className="page page-wide">
@@ -238,6 +302,7 @@ export function ProjectsPage({ roles }: { roles: readonly string[] }) {
               onChange: setView,
               options: VIEWS.map((entry) => ({ value: entry.id, label: entry.label })),
             }}
+            extra={<SortGroupFields state={sortGroup} />}
           />
           <div className="detail-body settings-form">
             <p className="small" role="status">
@@ -248,7 +313,7 @@ export function ProjectsPage({ roles }: { roles: readonly string[] }) {
           </div>
           {shown.length > 0 && (
             <div
-              className="table-wrap card-wrap"
+              className="table-wrap card-wrap table-sticky"
               tabIndex={0}
               role="region"
               aria-label="Projektliste"
@@ -257,49 +322,75 @@ export function ProjectsPage({ roles }: { roles: readonly string[] }) {
                 <caption className="visually-hidden">Projekte mit Budget und Stand</caption>
                 <thead>
                   <tr>
-                    <th scope="col">Projekt</th>
-                    <th scope="col">Status</th>
-                    <th scope="col" className="betrag">
+                    <SortHeader state={sortGroup} sortKey="name">
+                      Projekt
+                    </SortHeader>
+                    <SortHeader state={sortGroup} sortKey="status">
+                      Status
+                    </SortHeader>
+                    <SortHeader state={sortGroup} sortKey="veranschlagt" className="betrag">
                       Veranschlagt
-                    </th>
-                    <th scope="col" className="betrag">
+                    </SortHeader>
+                    <SortHeader state={sortGroup} sortKey="geplant" className="betrag">
                       Geplant
-                    </th>
-                    <th scope="col" className="betrag">
+                    </SortHeader>
+                    <SortHeader state={sortGroup} sortKey="ist" className="betrag">
                       Ist
-                    </th>
-                    <th scope="col">Offene Punkte</th>
-                    <th scope="col">Letzter Jour Fixe</th>
+                    </SortHeader>
+                    <SortHeader state={sortGroup} sortKey="offen">
+                      Offene Punkte
+                    </SortHeader>
+                    <SortHeader state={sortGroup} sortKey="jourfixe">
+                      Letzter Jour Fixe
+                    </SortHeader>
                   </tr>
                 </thead>
-                <tbody>
-                  {shown.map((project) => (
-                    <tr key={project.id} {...rowLink({ href: projectPath(project.id) })}>
-                      <th scope="row">
-                        <Link to={projectPath(project.id)}>{project.name}</Link>
-                        {project.description && (
-                          <span className="small tenant-part">{project.description}</span>
-                        )}
-                      </th>
-                      <td data-label="Status">
-                        <span className={STATUS_PILLS[project.status]}>
-                          {STATUS_LABELS[project.status]}
-                        </span>
-                      </td>
-                      <td className="betrag" data-label="Veranschlagt">
-                        {money(project.budget.budget_cents)}
-                      </td>
-                      <td className="betrag" data-label="Geplant">
-                        {formatEuro(project.budget.planned_cents)}
-                      </td>
-                      <td className="betrag" data-label="Ist">
-                        {formatEuro(project.budget.actual_cents)}
-                      </td>
-                      <td data-label="Offene Punkte">{project.open_tasks}</td>
-                      <td data-label="Letzter Jour Fixe">{formatDay(project.last_meeting_on)}</td>
-                    </tr>
-                  ))}
-                </tbody>
+                {buckets.map((bucket) => {
+                  const open = groupsOpen.isOpen(bucket.key);
+                  const first = bucket.rows[0];
+                  return (
+                    <tbody key={bucket.key || "alle"}>
+                      {sortGroup.group === "status" && first && (
+                        <GroupHead
+                          colSpan={7}
+                          title={STATUS_LABELS[first.status]}
+                          meta={`${bucket.rows.length} ${bucket.rows.length === 1 ? "Projekt" : "Projekte"} · Geplant ${formatEuro(bucket.rows.reduce((sum, project) => sum + project.budget.planned_cents, 0))}`}
+                          open={open}
+                          onToggle={() => groupsOpen.toggle(bucket.key)}
+                        />
+                      )}
+                      {open &&
+                        bucket.rows.map((project) => (
+                          <tr key={project.id} {...rowLink({ href: projectPath(project.id) })}>
+                            <th scope="row">
+                              <Link to={projectPath(project.id)}>{project.name}</Link>
+                              {project.description && (
+                                <span className="small tenant-part">{project.description}</span>
+                              )}
+                            </th>
+                            <td data-label="Status">
+                              <span className={STATUS_PILLS[project.status]}>
+                                {STATUS_LABELS[project.status]}
+                              </span>
+                            </td>
+                            <td className="betrag" data-label="Veranschlagt">
+                              {money(project.budget.budget_cents)}
+                            </td>
+                            <td className="betrag" data-label="Geplant">
+                              {formatEuro(project.budget.planned_cents)}
+                            </td>
+                            <td className="betrag" data-label="Ist">
+                              {formatEuro(project.budget.actual_cents)}
+                            </td>
+                            <td data-label="Offene Punkte">{project.open_tasks}</td>
+                            <td data-label="Letzter Jour Fixe">
+                              {formatDay(project.last_meeting_on)}
+                            </td>
+                          </tr>
+                        ))}
+                    </tbody>
+                  );
+                })}
               </table>
             </div>
           )}

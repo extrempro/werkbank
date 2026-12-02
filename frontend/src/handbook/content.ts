@@ -2767,6 +2767,7 @@ export const AREAS: readonly Area[] = [
                   "„Seiten mit eigenen Rechten“ listet alle Seiten mit Schloss und was dort anders ist. „Auf Arbeitsbereich zurücksetzen“ entfernt die eigenen Rechte.",
                   "„Versionen“: nach wie vielen Minuten Bearbeitung eine Version entsteht (5, 10 oder 30) und ob automatische Versionen ein Jahr oder immer bleiben. Nach einem Jahr bleibt je Tag die jüngste; benannte bleiben immer.",
                   "„Papierkorb“: gelöschte Seiten mit Unterseiten. Nach 30 Tagen werden sie endgültig gelöscht; vorher kannst du sie wiederherstellen oder sofort endgültig löschen.",
+                  "Arbeitsbereiche, Seiten mit eigenen Rechten und Papierkorb lassen sich durchsuchen und über die Spaltenköpfe sortieren; die Seiten mit eigenen Rechten und den Papierkorb gruppierst du nach Arbeitsbereich.",
                 ],
               },
             ],
@@ -3118,7 +3119,7 @@ export const AREAS: readonly Area[] = [
             blocks: [
               {
                 kind: "text",
-                text: "Unter „Alle Projekte“ stehen alle IT-Projekte mit Status, veranschlagtem Budget, geplanten und tatsächlichen Kosten, offenen Punkten und dem letzten Jour Fixe. Vorgabe ist die Ansicht „Laufend und geplant“; abgeschlossene Projekte findest du unter „Abgeschlossen“ oder „Alle“.",
+                text: "Unter „Alle Projekte“ stehen alle IT-Projekte mit Status, veranschlagtem Budget, geplanten und tatsächlichen Kosten, offenen Punkten und dem letzten Jour Fixe. Vorgabe ist die Ansicht „Laufend und geplant“; abgeschlossene Projekte findest du unter „Abgeschlossen“ oder „Alle“. Mit „Sortieren“ oder einem Klick auf einen Spaltenkopf ordnest du die Liste zum Beispiel nach offenen Punkten oder Kosten, „Gruppieren“ fasst die Projekte nach Status zusammen.",
               },
               {
                 kind: "text",
