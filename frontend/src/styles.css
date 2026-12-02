@@ -20504,6 +20504,8 @@ body.is-resizing * {
 /* Mehrfachbearbeitung und Export (components/Bulk.tsx, design.md) */
 .list-head {
   display: flex;
+  /* auch zusammen mit .detail-body (Spalte) nebeneinander: Zahl links, Knöpfe rechts */
+  flex-direction: row;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
@@ -20511,7 +20513,8 @@ body.is-resizing * {
   margin-bottom: 8px;
 }
 
-.list-head .fg-count {
+.list-head .fg-count,
+.list-head > p {
   margin: 0;
 }
 
