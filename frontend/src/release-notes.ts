@@ -24,6 +24,22 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.195.0",
+    date: "2026-12-01",
+    summary: "Tickets: mehrere auf einmal übernehmen, lösen oder umsortieren.",
+    sections: [
+      {
+        area: "Tickets",
+        entries: [
+          "Unter „Alle Tickets“ hakst du mehrere Tickets an und setzt für alle denselben Status, dieselbe Zuständigkeit, Priorität oder Kategorie.",
+          "Vorher siehst du, was sich ändert und was nicht geht, zum Beispiel Tickets, die nur die Bereichsverwaltung weitergeben darf.",
+          "Die Melder bekommen dabei keine Mail.",
+          "Die Bereichsverwaltung kann die Auswahl als Excel exportieren.",
+        ],
+      },
+    ],
+  },
+  {
     version: "0.194.0",
     date: "2026-12-01",
     summary: "Verträge und Partner: mehrere auf einmal bearbeiten, löschen und exportieren.",
