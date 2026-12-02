@@ -1,4 +1,5 @@
-import { deleteJson, getJson, patchJson, postJson, putJson } from "../../api";
+import { deleteJson, downloadFile, getJson, patchJson, postJson, putJson } from "../../api";
+import type { BulkPreview } from "../../components/Bulk";
 
 const BASE = "/api/tickets";
 
@@ -94,6 +95,36 @@ export interface TicketList {
   items: TicketItem[];
   total: number;
   has_more: boolean;
+  /** Nummern aller Treffer, für „Alle N Treffer wählen“ */
+  numbers: number[];
+}
+
+/** Mehrfachaktion: ein Feld für mehrere Tickets ändern (ohne Mails an die Melder). */
+export interface TicketBulk {
+  numbers: number[];
+  field: "status" | "assignee" | "priority" | "category";
+  /** Status, Objekt-ID („ich“: ich selbst, leer: niemand), Priorität oder Kategorie-ID */
+  value: string;
+}
+
+export function previewTicketBulk(body: TicketBulk): Promise<BulkPreview> {
+  return postJson(`${BASE}/bulk/preview`, body, { quiet: true });
+}
+
+export function applyTicketBulk(
+  body: TicketBulk,
+): Promise<{ affected: number; unchanged: number; skipped: number }> {
+  return postJson(`${BASE}/bulk/apply`, body);
+}
+
+/** Personen, denen sich Tickets zuweisen lassen, mit ihren Bereichen. */
+export function fetchAssignable(): Promise<{ oid: string; name: string; areas: number[] }[]> {
+  return getJson(`${BASE}/bulk/assignable`);
+}
+
+/** Gewählte Tickets als Excel-Datei (nur Bereichsverwaltung). */
+export function exportTickets(numbers: number[]): Promise<void> {
+  return downloadFile(`${BASE}/export`, { numbers }, "tickets.xlsx");
 }
 
 export interface Participant {

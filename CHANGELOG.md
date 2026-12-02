@@ -4,6 +4,12 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.195.0] – 2026-12-01
+
+### Hinzugefügt
+
+- Tickets › Alle Tickets: Mehrfachauswahl für alle, die in einem Bereich bearbeiten dürfen. „Bearbeiten“ setzt Status (ohne Erinnerung), Zuständigkeit, Priorität oder Kategorie; je Ticket gelten die Rechte wie beim einzelnen Ticket, sonst „geht nicht“ mit Grund. Ohne automatische Mails an die Melder. „Auswahl exportieren“ für die Bereichsverwaltung (`POST /api/tickets/bulk/preview`, `…/bulk/apply`, `GET …/bulk/assignable`, `POST /api/tickets/export`; die Liste liefert `numbers` aller Treffer).
+
 ## [0.194.0] – 2026-12-01
 
 ### Hinzugefügt

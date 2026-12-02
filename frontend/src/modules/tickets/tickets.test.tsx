@@ -547,6 +547,79 @@ describe("TicketsPage", () => {
   });
 });
 
+describe("TicketsPage: mehrere Tickets", () => {
+  it("setzt den Status für alle Treffer, ohne Mails an die Melder", async () => {
+    const calls: { url: string; body: unknown }[] = [];
+    const routes: [string, unknown][] = [
+      [
+        "/api/tickets/bulk/preview",
+        {
+          total: 3,
+          affected: 2,
+          groups: [
+            { kind: "aendern", count: 2, reason: "" },
+            { kind: "nicht_moeglich", count: 1, reason: "nur lesen in diesem Bereich" },
+          ],
+          samples: [{ id: 1042, title: "T-1042", before: "Neu", after: "Gelöst" }],
+        },
+      ],
+      ["/api/tickets/bulk/apply", { affected: 2, unchanged: 0, skipped: 1 }],
+      ["/api/tickets/bulk/assignable", []],
+      ["/api/tickets/areas/1/categories", []],
+      ["/api/tickets/stats", {}],
+      [
+        "/api/tickets",
+        {
+          items: [ticket(), ticket({ number: 1043 })],
+          total: 3,
+          has_more: true,
+          numbers: [1042, 1043, 1044],
+        },
+      ],
+    ];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string, init?: RequestInit) => {
+        const body = typeof init?.body === "string" ? JSON.parse(init.body) : undefined;
+        calls.push({ url, body });
+        const found = routes.find(([prefix]) => url.startsWith(prefix));
+        return new Response(JSON.stringify(found ? found[1] : {}), { status: 200 });
+      }),
+    );
+    render(
+      <TicketsPage
+        access={{
+          oid: "test:ina",
+          manager: false,
+          settings: false,
+          areas: [{ id: 1, name: "IT", role: "edit" }],
+        }}
+      />,
+    );
+    fireEvent.click(await screen.findByRole("button", { name: "Angezeigte wählen" }));
+    const bar = screen.getByRole("region", { name: "Auswahl" });
+    fireEvent.click(within(bar).getByRole("button", { name: "Alle 3 Treffer wählen" }));
+    expect(bar).toHaveTextContent("3 Tickets ausgewählt");
+    // Nur die Bereichsverwaltung exportiert
+    expect(within(bar).queryByRole("button", { name: "Auswahl exportieren" })).toBeNull();
+    fireEvent.click(within(bar).getByRole("button", { name: "Bearbeiten" }));
+    const panel = within(screen.getByRole("group", { name: "Mehrere Tickets bearbeiten" }));
+    fireEvent.change(panel.getByLabelText("Feld"), { target: { value: "status" } });
+    fireEvent.change(panel.getByLabelText("Neuer Wert"), { target: { value: "solved" } });
+    fireEvent.click(panel.getByRole("button", { name: "Vorschau und bestätigen" }));
+    const dialog = await screen.findByRole("alertdialog", { name: "3 Tickets ändern?" });
+    expect(dialog).toHaveTextContent("Die Melder bekommen dazu keine Mail.");
+    expect(dialog).toHaveTextContent("nur lesen in diesem Bereich");
+    fireEvent.click(within(dialog).getByRole("button", { name: "2 Tickets ändern" }));
+    expect(await screen.findByText("2 Tickets geändert, 1 übersprungen.")).toBeTruthy();
+    expect(calls.find((call) => call.url.endsWith("/bulk/apply"))?.body).toEqual({
+      numbers: [1042, 1043, 1044],
+      field: "status",
+      value: "solved",
+    });
+  });
+});
+
 function template(id: number, shortcut: string, extra: Partial<Template> = {}): Template {
   return {
     id,

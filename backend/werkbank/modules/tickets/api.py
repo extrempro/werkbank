@@ -158,6 +158,8 @@ class TicketListOut(BaseModel):
     items: list[TicketItem]
     total: int
     has_more: bool
+    # Nummern aller Treffer, für „Alle N Treffer wählen“ bei der Mehrfachbearbeitung
+    numbers: list[int] = []
 
 
 class ParticipantOut(BaseModel):
@@ -624,10 +626,19 @@ def list_tickets(
         .limit(PAGE_SIZE)
     ).all()
     names = _area_names(db)
+    numbers = list(
+        db.scalars(
+            select(Ticket.number)
+            .where(*where)
+            .order_by(Ticket.updated_at.desc(), Ticket.number.desc())
+            .limit(5000)
+        )
+    )
     return TicketListOut(
         items=[_item(t, names, access, _category_names(db)) for t in rows],
         total=total,
         has_more=offset + len(rows) < total,
+        numbers=numbers,
     )
 
 
