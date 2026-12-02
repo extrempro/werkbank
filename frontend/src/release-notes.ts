@@ -24,6 +24,25 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.210.0",
+    date: "2026-12-01",
+    summary: "Projekte und Doku-Verwaltung: sortieren, gruppieren, durchsuchen.",
+    sections: [
+      {
+        area: "IT-Projekte",
+        entries: [
+          "Die Projektliste sortierst du nach offenen Punkten, Kosten oder dem letzten Jour Fixe und gruppierst sie nach Status.",
+        ],
+      },
+      {
+        area: "Dokumentation",
+        entries: [
+          "In der Verwaltung lassen sich Arbeitsbereiche, Seiten mit eigenen Rechten und der Papierkorb durchsuchen und sortieren; Rechte und Papierkorb gruppierst du nach Arbeitsbereich.",
+        ],
+      },
+    ],
+  },
+  {
     version: "0.209.0",
     date: "2026-12-01",
     summary: "IT-Monitoring: Befunde, Peers und Hosts sortieren und gruppieren.",
