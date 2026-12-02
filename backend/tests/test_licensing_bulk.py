@@ -158,3 +158,81 @@ def test_bulk_preview_apply_delete_export(
     }
     db.expire_all()
     assert db.scalars(select(LicPosition).where(LicPosition.id.in_(ids))).all() == []
+
+
+@pytest.mark.db
+def test_quota_members_bulk_and_export(
+    manager: tuple[TestClient, FakeDirectory], db: Session
+) -> None:
+    client, _directory = manager
+    full = post(client, "/packages", {"name": "E3 full", "group_oid": GROUP_FULL})
+    orgs = post(client, "/orgs", {"name": "Organisation B", "mode": "kontingente"})
+    org = next(entry for entry in orgs if entry["mode"] == "kontingente")
+    other_org = post(client, "/orgs", {"name": "Organisation C", "mode": "kontingente"})
+    other = next(entry for entry in other_org if entry["name"] == "Organisation C")
+    base = {"package_id": full["id"], "amount": 1}
+    first = post(client, "/quotas", {**base, "org_id": org["id"], "name": "Bereich A"})
+    second = post(client, "/quotas", {**base, "org_id": org["id"], "name": "Bereich B"})
+    foreign = post(client, "/quotas", {**base, "org_id": other["id"], "name": "Fremd"})
+    people = [
+        ("44444444-4444-4444-4444-444444444444", "Ina Beispiel"),
+        ("66666666-6666-6666-6666-666666666666", "Max Muster"),
+        ("77777777-7777-7777-7777-777777777777", "Otto Muster"),
+    ]
+    for oid, name in people:
+        body = {"oid": oid, "name": name, "upn": f"{name.split()[0].lower()}@example.com"}
+        client.post(f"{BASE}/quotas/{first['id']}/members", json=body, headers=HEADERS)
+    # Ina ist schon in Bereich B
+    ina = {"oid": people[0][0], "name": "Ina Beispiel", "upn": "ina@example.com"}
+    client.post(f"{BASE}/quotas/{second['id']}/members", json=ina, headers=HEADERS)
+    listing = client.get(f"{BASE}/orgs/{org['id']}/quotas").json()
+    ids = {member["name"]: member["id"] for member in listing[0]["members"]}
+
+    url = f"{BASE}/quotas/{first['id']}/members/bulk"
+    move = {"ids": list(ids.values()), "action": "verschieben", "target_quota_id": second["id"]}
+    # Ziel aus einer anderen Organisation oder ohne Ziel: 422
+    bad = {**move, "target_quota_id": foreign["id"]}
+    assert client.post(f"{url}/preview", json=bad, headers=HEADERS).status_code == 422
+    no_target = {**move, "target_quota_id": None}
+    assert client.post(f"{url}/preview", json=no_target, headers=HEADERS).status_code == 422
+    # Leser darf nicht
+    leser = client_for(["Lizenzen.Leser"], "lz-leser")
+    assert leser.post(f"{url}/preview", json=move, headers=HEADERS).status_code == 403
+
+    preview = client.post(f"{url}/preview", json=move, headers=HEADERS).json()
+    assert preview["affected"] == 2
+    assert {"kind": "nicht_moeglich", "count": 1, "reason": "schon in Bereich B"} in preview[
+        "groups"
+    ]
+    result = client.post(f"{url}/apply", json=move, headers=HEADERS).json()
+    assert result == {"affected": 2, "unchanged": 0, "skipped": 1}
+    listing = client.get(f"{BASE}/orgs/{org['id']}/quotas").json()
+    by_name = {row["name"]: {m["name"] for m in row["members"]} for row in listing}
+    assert by_name == {
+        "Bereich A": {"Ina Beispiel"},
+        "Bereich B": {"Ina Beispiel", "Max Muster", "Otto Muster"},
+    }
+
+    # Entfernen: Ina aus A; eine fremde Kennung wird übersprungen
+    remove = {"ids": [ids["Ina Beispiel"], ids["Max Muster"]], "action": "entfernen"}
+    assert client.post(f"{url}/apply", json=remove, headers=HEADERS).json() == {
+        "affected": 1,
+        "unchanged": 0,
+        "skipped": 1,
+    }
+    actions = set(db.scalars(select(AuditLog.action)))
+    assert {
+        "lizenzen.kontingent_personen_verschoben",
+        "lizenzen.kontingent_personen_entfernt",
+    } <= actions
+
+    # Export: auch für Leser, zwei Blätter
+    exported = leser.post(f"{BASE}/orgs/{org['id']}/quotas/export", headers=HEADERS)
+    assert exported.status_code == 200
+    with zipfile.ZipFile(io.BytesIO(exported.content)) as archive:
+        quotas = archive.read("xl/worksheets/sheet1.xml").decode()
+        persons = archive.read("xl/worksheets/sheet2.xml").decode()
+    assert "Bereich B" in quotas and "Überbucht" in quotas
+    assert "Otto Muster" in persons and "otto@example.com" in persons
+    assert "lizenzen.kontingente_exportiert" in set(db.scalars(select(AuditLog.action)))
+    assert client.post(f"{BASE}/orgs/999999/quotas/export", headers=HEADERS).status_code == 404

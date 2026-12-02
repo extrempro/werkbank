@@ -686,6 +686,7 @@ describe("Kontingente", () => {
     sort: 0,
     members: [
       {
+        id: 51,
         oid: "o-ina",
         name: "Ina Beispiel",
         upn: "ina@example.com",
@@ -696,6 +697,7 @@ describe("Kontingente", () => {
         hints: [],
       },
       {
+        id: 52,
         oid: "o-max",
         name: "Max Muster",
         upn: "max@example.com",
@@ -725,6 +727,47 @@ describe("Kontingente", () => {
     fireEvent.click(within(dialog).getByRole("button", { name: "Entfernen" }));
     await screen.findByText("1 von 1");
     expect(calls.some((call) => call.method === "DELETE")).toBe(true);
+  });
+
+  it("verschiebt mehrere Personen nach Vorschau in ein anderes Kontingent", async () => {
+    const other: Quota = { ...quota, id: 6, name: "Bereich B", members: [] };
+    const preview = {
+      total: 2,
+      affected: 2,
+      groups: [{ kind: "aendern", count: 2, reason: "" }],
+      samples: [{ id: 51, title: "Ina Beispiel", before: "Bereich A", after: "Bereich B" }],
+    };
+    const calls = stubFetch({
+      "GET /api/licensing/orgs": ORGS,
+      "GET /api/licensing/packages": PACKAGES,
+      "GET /api/licensing/orgs/2/quotas": [quota, other],
+      "POST /api/licensing/quotas/5/members/bulk/preview": preview,
+      "POST /api/licensing/quotas/5/members/bulk/apply": { affected: 2, unchanged: 0, skipped: 0 },
+    });
+    render(<QuotasPage />);
+    fireEvent.click(await screen.findByLabelText("Alle Personen in Bereich A auswählen"));
+    expect(screen.getByText("2 Personen ausgewählt")).toBeTruthy();
+    fireEvent.change(screen.getByLabelText("Verschieben nach"), { target: { value: "6" } });
+    fireEvent.click(screen.getByRole("button", { name: "Vorschau und verschieben" }));
+    const dialog = await screen.findByRole("alertdialog");
+    expect(within(dialog).getByText(/In Entra ändert sich nichts/)).toBeTruthy();
+    fireEvent.click(within(dialog).getByRole("button", { name: "2 Personen verschieben" }));
+    expect(await screen.findByText("2 Personen nach Bereich B verschoben.")).toBeTruthy();
+    const apply = calls.find((call) => call.url.endsWith("/bulk/apply"));
+    expect(apply?.body).toEqual({ ids: [51, 52], action: "verschieben", target_quota_id: 6 });
+  });
+
+  it("exportiert die Kontingente als Excel", async () => {
+    const calls = stubFetch({
+      "GET /api/licensing/orgs": ORGS,
+      "GET /api/licensing/packages": PACKAGES,
+      "GET /api/licensing/orgs/2/quotas": [quota],
+    });
+    render(<QuotasPage />);
+    fireEvent.click(await screen.findByRole("button", { name: "Excel-Export" }));
+    await waitFor(() =>
+      expect(calls.some((call) => call.url.endsWith("/orgs/2/quotas/export"))).toBe(true),
+    );
   });
 
   it("verlangt Bereich und eine ganze Zahl als Menge", async () => {

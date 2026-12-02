@@ -24,6 +24,22 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.197.0",
+    date: "2026-12-01",
+    summary:
+      "Kontingente: mehrere Personen auf einmal verschieben oder entfernen, Export als Excel.",
+    sections: [
+      {
+        area: "Lizenzverwaltung",
+        entries: [
+          "In einem Kontingent hakst du mehrere Personen an und entfernst sie auf einmal oder verschiebst sie in ein anderes Kontingent.",
+          "Vorher siehst du, was passiert; wer im Ziel schon steht, wird übersprungen. In Entra ändert sich nichts.",
+          "„Excel-Export“ lädt alle Kontingente der Organisation mit Belegung und Personen herunter.",
+        ],
+      },
+    ],
+  },
+  {
     version: "0.196.0",
     date: "2026-12-01",
     summary: "Tickets: freie Tickets direkt an Kolleginnen und Kollegen zuweisen.",

@@ -4,6 +4,12 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.197.0] – 2026-12-01
+
+### Hinzugefügt
+
+- Lizenzverwaltung › Kontingente: Mehrere Personen eines Kontingents per Kästchen wählen und auf einmal entfernen oder in ein anderes Kontingent derselben Organisation verschieben, mit Vorschau; wer im Ziel schon steht, wird übersprungen (`POST /api/licensing/quotas/{id}/members/bulk/preview`, `…/apply`). „Excel-Export“ aller Kontingente einer Organisation mit Belegung und Personen samt Abgleich (`POST /api/licensing/orgs/{id}/quotas/export`, auch für Lizenz-Leser).
+
 ## [0.196.0] – 2026-12-01
 
 ### Geändert

@@ -1,10 +1,13 @@
 import { expect, test } from "@playwright/test";
 import {
+  BASE_URL,
   confirmDialog,
   expectNoA11yViolations,
   isPhone,
   loginAs,
 } from "./helpers";
+
+const ORIGIN = new URL(BASE_URL).origin;
 
 // Die Testumgebung hat keinen Zugang zu Entra: Pakete lassen sich nicht anlegen. Geprüft
 // werden Rechte, Organisationen, Stellen ohne Paket, Übersicht und Barrierefreiheit.
@@ -447,5 +450,81 @@ test("IT-Bestand zeigt an der Stelle den Block Lizenz und verknüpft freie Stell
   });
   await page.request.delete(`/api/licensing/orgs/${org?.id}`, {
     headers: origin,
+  });
+});
+
+test("Mehrere Personen eines Kontingents verschieben und exportieren", async ({
+  page,
+}, testInfo) => {
+  test.setTimeout(120_000);
+  const suffix = `${testInfo.project.name}-${Date.now()}`;
+  const org = `Organisation M ${suffix}`;
+  await loginAs(page, ["Lizenzen.Verwaltung"], "Lena Lizenz");
+  const api = async (path: string, data: unknown) => {
+    const response = await page.request.post(`/api/licensing${path}`, {
+      data,
+      headers: { Origin: ORIGIN },
+    });
+    expect(response.status()).toBe(201);
+    return response.json();
+  };
+  const orgs = (await api("/orgs", { name: org, mode: "kontingente" })) as {
+    id: number;
+    name: string;
+  }[];
+  const orgId = orgs.find((row) => row.name === org)!.id;
+  const first = await api("/quotas", {
+    org_id: orgId,
+    name: "Bereich A",
+    amount: 5,
+  });
+  await api("/quotas", { org_id: orgId, name: "Bereich B", amount: 5 });
+  const people = [
+    ["a1a1a1a1-0000-0000-0000-000000000001", "Ina Beispiel"],
+    ["a1a1a1a1-0000-0000-0000-000000000002", "Max Muster"],
+  ];
+  for (const [oid, name] of people) {
+    await api(`/quotas/${first.id}/members`, {
+      oid,
+      name,
+      upn: `${oid}@example.com`,
+    });
+  }
+
+  await page.goto(`/m365/lizenzverwaltung/kontingente?organisation=${orgId}`);
+  await expect(page.getByText("2 von 5", { exact: true })).toBeVisible();
+  await page
+    .getByRole("button", { name: "Alle Personen wählen in Bereich A" })
+    .click();
+  await expect(page.getByText("2 Personen ausgewählt")).toBeVisible();
+  await expectNoA11yViolations(page);
+  await page
+    .getByLabel("Verschieben nach")
+    .selectOption({ label: "Bereich B" });
+  await page.getByRole("button", { name: "Vorschau und verschieben" }).click();
+  await confirmDialog(page, "2 Personen verschieben");
+  await expect(
+    page
+      .getByRole("status")
+      .filter({ hasText: "2 Personen nach Bereich B verschoben" }),
+  ).toBeVisible();
+  await expect(page.getByText("0 von 5", { exact: true })).toBeVisible();
+  await expect(page.getByText("2 von 5", { exact: true })).toBeVisible();
+
+  const download = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Excel-Export" }).click();
+  expect((await download).suggestedFilename()).toBe("kontingente.xlsx");
+
+  // Aufräumen
+  const quotas = (await (
+    await page.request.get(`/api/licensing/orgs/${orgId}/quotas`)
+  ).json()) as { id: number }[];
+  for (const quota of quotas) {
+    await page.request.delete(`/api/licensing/quotas/${quota.id}`, {
+      headers: { Origin: ORIGIN },
+    });
+  }
+  await page.request.delete(`/api/licensing/orgs/${orgId}`, {
+    headers: { Origin: ORIGIN },
   });
 });
