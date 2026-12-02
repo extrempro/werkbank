@@ -24,6 +24,21 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.209.0",
+    date: "2026-12-01",
+    summary: "IT-Monitoring: Befunde, Peers und Hosts sortieren und gruppieren.",
+    sections: [
+      {
+        area: "IT-Monitoring",
+        entries: [
+          "FortiGate-Befunde sortierst du nach Stufe, Gerät oder Datum und gruppierst sie nach Gerät, Befund oder Stufe. Unbenutzte Objekte lassen sich ebenfalls sortieren.",
+          "NetBird-Peers und Zabbix-Hosts lassen sich sortieren und gruppieren, zum Beispiel nach Status, Betriebssystem oder Standort.",
+          "Die Spaltennamen bleiben beim Scrollen stehen, über den Listen steht die Zahl der Treffer.",
+        ],
+      },
+    ],
+  },
+  {
     version: "0.208.0",
     date: "2026-12-01",
     summary:

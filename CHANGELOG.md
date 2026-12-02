@@ -4,6 +4,16 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.209.0] – 2026-12-01
+
+### Hinzugefügt
+
+- IT-Monitoring: FortiGate-Befunde, unbenutzte FortiGate-Objekte, NetBird-Peers und Zabbix-Hosts lassen sich sortieren (auch über die Spaltenüberschriften) und, wo es Gruppen gibt, gruppieren; angehefteter Tabellenkopf und Trefferzahl. NetBird-Änderungen mit angeheftetem Kopf und „N von M“. Neue Hilfen `sortedBy` und `groupedBy` in `components/SortGroup.tsx`.
+
+### Geändert
+
+- „Mehr anzeigen“ heißt bei NetBird jetzt „Weitere N anzeigen“.
+
 ## [0.208.0] – 2026-12-01
 
 ### Hinzugefügt
