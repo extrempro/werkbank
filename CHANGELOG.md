@@ -4,6 +4,12 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.192.1] – 2026-12-01
+
+### Behoben
+
+- Masken: Auswahl als Kästchen-Chips (z. B. „Zusatzpakete“ an der Stelle, Zuständigkeiten bei Ansprechpartnern) steht wieder in einer Zeile mit Kästchen links, statt Kästchen über dem Text. Die allgemeine Regel für Beschriftungen in `.settings-form` nimmt `.check-chip` jetzt aus.
+
 ## [0.192.0] – 2026-12-01
 
 ### Hinzugefügt
