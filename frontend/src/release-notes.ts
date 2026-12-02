@@ -24,6 +24,20 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.198.0",
+    date: "2026-12-01",
+    summary: "Dateien überall per Ziehen oder Auswählen hochladen.",
+    sections: [
+      {
+        area: "Überall",
+        entries: [
+          "Wo du eine Datei hochlädst, ziehst du sie jetzt auf eine Fläche oder wählst sie über „Datei auswählen“: beim Budget-Import, Rechnungsbeleg, Grundriss, Jour Fixe, Bildschirmfoto in der Rückmeldung, Branding und in den IT-Tools.",
+          "Passt eine Datei nicht (Typ oder Größe), steht der Hinweis direkt an der Fläche.",
+        ],
+      },
+    ],
+  },
+  {
     version: "0.197.0",
     date: "2026-12-01",
     summary:
