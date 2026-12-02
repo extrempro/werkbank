@@ -13,6 +13,17 @@ import {
 import { useConfirm } from "../../components/ConfirmDialog";
 import { Link } from "../../components/Link";
 import { SplitHandle, useSplit } from "../../components/SplitHandle";
+import { ShowMore, useShowMore } from "../../components/ShowMore";
+import {
+  compareStable,
+  GroupHead,
+  SortGroupFields,
+  SortHeader,
+  useClosedGroups,
+  useSortGroup,
+  type GroupOption,
+  type SortOption,
+} from "../../components/SortGroup";
 import { BUDGET_CONTRACTS_PATH } from "../../navigation";
 import { navigate } from "../../router";
 import {
@@ -567,6 +578,14 @@ export function ContractsPage({
   const [round, setRound] = useState(0);
   const layoutRef = useRef<HTMLDivElement>(null);
   const [split, changeSplit] = useSplit(SPLIT_KEY);
+  const sortGroup = useSortGroup<ContractSort, ContractGroup>({
+    storageKey: "werkbank-vertraege-ansicht",
+    sorts: CONTRACT_SORTS,
+    groups: CONTRACT_GROUPS,
+    sort: { key: "kuendigung", up: true },
+    group: "keine",
+  });
+  const groupsOpen = useClosedGroups(sortGroup.group);
 
   useEffect(() => {
     let active = true;
@@ -637,6 +656,28 @@ export function ContractsPage({
           .concat(entry.items.flatMap((item) => [item.name, item.number]))
           .some((text) => text.toLowerCase().includes(needle))),
   );
+  const ordered = [...shown].sort(compareContracts(sortGroup.sort.key, sortGroup.sort.up));
+  if (sortGroup.group !== "keine") {
+    const group = sortGroup.group;
+    ordered.sort((left, right) =>
+      contractGroup(left, group).localeCompare(contractGroup(right, group), "de"),
+    );
+  }
+  const more = useShowMore(
+    CONTRACTS_STEP,
+    `${filter}|${needle}|${partnerFilter}|${intervalFilter}|${sortGroup.group}`,
+  );
+  const visible = ordered.slice(0, more.limit);
+  const buckets: { key: string; rows: Contract[] }[] = [];
+  for (const entry of visible) {
+    const key = contractGroup(entry, sortGroup.group);
+    const last = buckets.at(-1);
+    if (last && last.key === key) {
+      last.rows.push(entry);
+    } else {
+      buckets.push({ key, rows: [entry] });
+    }
+  }
   const soon = running.filter(isSoon).length;
   const missingDpa = running.filter((entry) => entry.dpa_status === "fehlt").length;
   const target = all.reduce((sum, entry) => sum + entry.current_year_cents, 0);
@@ -657,8 +698,8 @@ export function ContractsPage({
     select(null);
   };
   const selection = useSelection(
-    shown.map((entry) => entry.id),
-    shown.map((entry) => entry.id),
+    visible.map((entry) => entry.id),
+    ordered.map((entry) => entry.id),
   );
   const noun = (count: number) => `${count} ${count === 1 ? "Vertrag" : "Verträge"}`;
   const exportRows = (ids: number[] | null) =>
@@ -842,15 +883,17 @@ export function ContractsPage({
           }}
           moreActive={(partnerFilter !== "" ? 1 : 0) + (intervalFilter !== "" ? 1 : 0)}
           onReset={
-            filtered
+            filtered || sortGroup.changed
               ? () => {
                   setSearch("");
                   setFilter("laufend");
                   setPartnerFilter("");
                   setIntervalFilter("");
+                  sortGroup.reset();
                 }
               : undefined
           }
+          extra={<SortGroupFields state={sortGroup} />}
           more={
             <>
               <label className="filter-field">
@@ -907,7 +950,7 @@ export function ContractsPage({
               <button
                 type="button"
                 className="button button-secondary"
-                onClick={() => void exportRows(filtered ? shown.map((entry) => entry.id) : null)}
+                onClick={() => void exportRows(filtered ? ordered.map((entry) => entry.id) : null)}
               >
                 Excel-Export
               </button>
@@ -959,51 +1002,79 @@ export function ContractsPage({
                           />
                         </th>
                       )}
-                      <th scope="col">Vertrag</th>
-                      <th scope="col" className="col-extra betrag">
+                      <SortHeader state={sortGroup} sortKey="vertrag">
+                        Vertrag
+                      </SortHeader>
+                      <SortHeader state={sortGroup} sortKey="kosten" className="col-extra betrag">
                         Kosten
-                      </th>
-                      <th scope="col" className="col-extra betrag">
+                      </SortHeader>
+                      <SortHeader state={sortGroup} sortKey="soll" className="col-extra betrag">
                         Soll {yearName}
-                      </th>
-                      <th scope="col" className="col-extra betrag">
+                      </SortHeader>
+                      <SortHeader state={sortGroup} sortKey="ist" className="col-extra betrag">
                         Ist {yearName}
-                      </th>
-                      <th scope="col">Kündigung</th>
-                      <th scope="col" className="col-extra">
+                      </SortHeader>
+                      <SortHeader state={sortGroup} sortKey="kuendigung">
+                        Kündigung
+                      </SortHeader>
+                      <SortHeader state={sortGroup} sortKey="avv" className="col-extra">
                         AVV
-                      </th>
+                      </SortHeader>
                     </tr>
                   </thead>
-                  <tbody>
-                    {shown.map((entry) => (
-                      <ContractRow
-                        key={entry.id}
-                        entry={entry}
-                        selected={entry.id === selectedId && form?.kind !== "neu"}
-                        pick={
-                          canEdit
-                            ? {
-                                checked: selection.has(entry.id),
-                                onChange: (on) => selection.toggle(entry.id, on),
+                  {buckets.map((bucket) => {
+                    const open = groupsOpen.isOpen(bucket.key);
+                    const rows = ordered.filter(
+                      (entry) => contractGroup(entry, sortGroup.group) === bucket.key,
+                    );
+                    return (
+                      <tbody key={bucket.key || "alle"}>
+                        {sortGroup.group !== "keine" && (
+                          <GroupHead
+                            colSpan={canEdit ? 7 : 6}
+                            title={bucket.key}
+                            meta={`${noun(rows.length)} · Soll ${formatEuro(rows.reduce((sum, entry) => sum + entry.current_year_cents, 0))}`}
+                            open={open}
+                            onToggle={() => groupsOpen.toggle(bucket.key)}
+                          />
+                        )}
+                        {open &&
+                          bucket.rows.map((entry) => (
+                            <ContractRow
+                              key={entry.id}
+                              entry={entry}
+                              selected={entry.id === selectedId && form?.kind !== "neu"}
+                              pick={
+                                canEdit
+                                  ? {
+                                      checked: selection.has(entry.id),
+                                      onChange: (on) => selection.toggle(entry.id, on),
+                                    }
+                                  : undefined
                               }
-                            : undefined
-                        }
-                        onOpen={() => {
-                          setStatus(null);
-                          setForm(null);
-                          select(entry.id);
-                        }}
-                      />
-                    ))}
-                  </tbody>
+                              onOpen={() => {
+                                setStatus(null);
+                                setForm(null);
+                                select(entry.id);
+                              }}
+                            />
+                          ))}
+                      </tbody>
+                    );
+                  })}
                 </table>
               )}
+              <ShowMore
+                shown={visible.length}
+                total={ordered.length}
+                onMore={more.more}
+                onAll={more.all}
+              />
             </div>
             {canEdit && (
               <SelectionBar
                 selection={selection}
-                total={shown.length}
+                total={ordered.length}
                 noun={["Vertrag", "Verträge"]}
               >
                 <button
@@ -1174,6 +1245,83 @@ export function ContractsPage({
 }
 
 /** Zeile der Vertragstabelle: ganz anklickbar; für Tastatur zählt der Verweis im Titel. */
+type ContractSort = "kuendigung" | "vertrag" | "partner" | "kosten" | "soll" | "ist" | "avv";
+type ContractGroup = "keine" | "partner" | "intervall" | "avv";
+
+const CONTRACT_SORTS: SortOption<ContractSort>[] = [
+  { key: "kuendigung", label: "Kündigung", up: "nächste zuerst", down: "späteste zuerst" },
+  { key: "vertrag", label: "Vertrag", up: "A bis Z", down: "Z bis A" },
+  { key: "partner", label: "Vertragspartner", up: "A bis Z", down: "Z bis A" },
+  { key: "kosten", label: "Kosten im Jahr", up: "niedrigste zuerst", down: "höchste zuerst" },
+  { key: "soll", label: "Soll", up: "niedrigstes zuerst", down: "höchstes zuerst" },
+  { key: "ist", label: "Ist", up: "niedrigstes zuerst", down: "höchstes zuerst" },
+  { key: "avv", label: "AVV", up: "A bis Z", down: "Z bis A" },
+];
+const CONTRACT_GROUPS: GroupOption<ContractGroup>[] = [
+  { key: "keine", label: "nicht gruppieren" },
+  { key: "partner", label: "nach Vertragspartner" },
+  { key: "intervall", label: "nach Zahlweise" },
+  { key: "avv", label: "nach AVV" },
+];
+// Bis so viele Zeilen zeigt die Liste auf einmal, darunter „Weitere anzeigen“
+const CONTRACTS_STEP = 200;
+
+function contractValue(entry: Contract, key: ContractSort): string | number | null {
+  switch (key) {
+    case "kuendigung":
+      return entry.notice_deadline;
+    case "vertrag":
+      return entry.title.toLocaleLowerCase("de");
+    case "partner":
+      return entry.partner_name.toLocaleLowerCase("de");
+    case "kosten":
+      return entry.yearly_cents ?? entry.amount_cents;
+    case "soll":
+      return entry.current_year_cents;
+    case "ist":
+      return entry.year_actual_cents;
+    case "avv":
+      return DPA_LABELS[entry.dpa_status];
+  }
+}
+
+/** Vergleich für die Sortierung; leere Werte stehen immer am Ende. */
+function compareContracts(key: ContractSort, up: boolean) {
+  const base = compareStable<Contract>(
+    (left, right) => {
+      const a = contractValue(left, key);
+      const b = contractValue(right, key);
+      if (typeof a === "number" && typeof b === "number") {
+        return a - b;
+      }
+      return String(a).localeCompare(String(b), "de");
+    },
+    up,
+    (left, right) => left.id - right.id,
+  );
+  return (left: Contract, right: Contract) => {
+    const emptyLeft = contractValue(left, key) === null;
+    const emptyRight = contractValue(right, key) === null;
+    if (emptyLeft !== emptyRight) {
+      return emptyLeft ? 1 : -1;
+    }
+    return base(left, right);
+  };
+}
+
+function contractGroup(entry: Contract, group: ContractGroup): string {
+  switch (group) {
+    case "partner":
+      return entry.partner_name;
+    case "intervall":
+      return INTERVAL_LABELS[entry.interval];
+    case "avv":
+      return DPA_LABELS[entry.dpa_status];
+    default:
+      return "";
+  }
+}
+
 function ContractRow({
   entry,
   selected,
