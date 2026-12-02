@@ -1,7 +1,8 @@
-import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { Segmented } from "../../components/Field";
 import { errorText } from "../../api";
 import { ConfirmButton } from "../../components/ConfirmDialog";
+import { FileDrop } from "../../components/FileDrop";
 import { Icon } from "../../components/Icon";
 import { Link } from "../../components/Link";
 import { navigate } from "../../router";
@@ -958,7 +959,6 @@ export function LocationsPage({
   const [collapses, setCollapses] = useState(0);
   const [notice, setNotice] = useState<string | null>(null);
   const [saved, setSaved] = useState<string | null>(null);
-  const fileInput = useRef<HTMLInputElement>(null);
   const nodeKey = node ? `${node.level}-${node.id}` : "";
 
   useEffect(() => {
@@ -1028,10 +1028,8 @@ export function LocationsPage({
     saveTreeHidden(hidden);
   };
 
-  const onFile = (event: ChangeEvent<HTMLInputElement>) => {
-    const file = event.target.files?.[0];
-    event.target.value = "";
-    if (!file || !shownFloor) {
+  const onFile = (file: File) => {
+    if (!shownFloor) {
       return;
     }
     if (!PLAN_TYPES.includes(file.type)) {
@@ -1267,23 +1265,13 @@ export function LocationsPage({
                   <div className="detail-body">
                     {canEdit && floorSettings && (
                       <div id="etage-einstellungen" className="loc-floor-settings">
+                        <FileDrop
+                          label={shownFloor.plan ? "Grundriss ersetzen" : "Grundriss hochladen"}
+                          hint="Bild als PNG, JPEG oder WebP"
+                          accept={PLAN_TYPES.join(",")}
+                          onFile={onFile}
+                        />
                         <div className="project-actions">
-                          <input
-                            ref={fileInput}
-                            type="file"
-                            accept={PLAN_TYPES.join(",")}
-                            className="visually-hidden"
-                            tabIndex={-1}
-                            aria-hidden="true"
-                            onChange={onFile}
-                          />
-                          <button
-                            type="button"
-                            className="button button-secondary"
-                            onClick={() => fileInput.current?.click()}
-                          >
-                            {shownFloor.plan ? "Grundriss ersetzen" : "Grundriss hochladen"}
-                          </button>
                           {shownFloor.plan && (
                             <ConfirmButton
                               className="button button-secondary"

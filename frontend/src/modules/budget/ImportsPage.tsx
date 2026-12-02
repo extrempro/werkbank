@@ -1,4 +1,5 @@
-import { useEffect, useState, type ChangeEvent } from "react";
+import { useEffect, useState } from "react";
+import { FileDrop } from "../../components/FileDrop";
 import { rowLink } from "../../components/rowLink";
 import { ConfirmButton } from "../../components/ConfirmDialog";
 import { FilterBar } from "../../components/FilterBar";
@@ -200,6 +201,7 @@ export function ImportsPage() {
   const [draft, setDraft] = useState<ImportDetail | null>(null);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
+  const [fileError, setFileError] = useState<string | null>(null);
   const [round, setRound] = useState(0);
 
   useEffect(() => {
@@ -213,16 +215,12 @@ export function ImportsPage() {
     };
   }, [round]);
 
-  const onPick = (event: ChangeEvent<HTMLInputElement>) => {
-    const file = event.target.files?.[0];
-    event.target.value = "";
-    if (!file) {
-      return;
-    }
+  const onPick = (file: File) => {
     if (file.size > FILE_MAX_MB * 1024 * 1024) {
-      setMessage(`Die Datei ist größer als ${FILE_MAX_MB} MB.`);
+      setFileError(`Die Datei ist größer als ${FILE_MAX_MB} MB.`);
       return;
     }
+    setFileError(null);
     setBusy(true);
     setMessage(null);
     uploadImport(file)
@@ -273,15 +271,13 @@ export function ImportsPage() {
             <h2 id="import-datei">Datei importieren</h2>
           </div>
           <div className="detail-body settings-form">
-            <label>
-              Excel-Datei (.xlsx, bis {FILE_MAX_MB} MB)
-              <input
-                type="file"
-                accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
-                disabled={busy}
-                onChange={onPick}
-              />
-            </label>
+            <FileDrop
+              label={`Excel-Datei (.xlsx, bis ${FILE_MAX_MB} MB)`}
+              accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+              disabled={busy}
+              error={fileError}
+              onFile={onPick}
+            />
             <p className="small">
               Gelesen wird das erste Blatt: Überschrift mit dem Geschäftsjahr, die Tabelle mit
               Rech.Nr., Firma, Kosten, Datum, RE, Bezeichnung, den Kontospalten und „Jährlich“ und

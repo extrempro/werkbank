@@ -1,5 +1,6 @@
 import { FixedChoice } from "../../components/ListChoice";
-import { useEffect, useMemo, useState, type ChangeEvent, type ReactNode } from "react";
+import { FileDrop } from "../../components/FileDrop";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Link } from "../../components/Link";
 import { TOOLS_PATH } from "../../navigation";
 import { downloadBlob } from "../download";
@@ -699,9 +700,7 @@ export default function CertDecodeTool() {
     };
   }, [sources, password]);
 
-  const onFiles = async (event: ChangeEvent<HTMLInputElement>) => {
-    const picked = Array.from(event.target.files ?? []);
-    event.target.value = "";
+  const onFiles = async (picked: File[]) => {
     setFileError(null);
     const tooBig = picked.filter((file) => file.size > MAX_FILE);
     if (tooBig.length > 0) {
@@ -741,15 +740,14 @@ export default function CertDecodeTool() {
           />
         </label>
         <div className="tool-field">
-          <label>
-            Dateien öffnen
-            <input type="file" multiple accept={ACCEPT} onChange={(event) => void onFiles(event)} />
-          </label>
-          <p className="small">
-            .pem, .crt, .cer, .der, .p7b, .csr, .key, .pfx/.p12 und .p15 (APC), mehrere Dateien
-            möglich.
-          </p>
-          {fileError && <ErrorBox>{fileError}</ErrorBox>}
+          <FileDrop
+            label="Dateien öffnen"
+            hint=".pem, .crt, .cer, .der, .p7b, .csr, .key, .pfx/.p12 und .p15 (APC), mehrere Dateien möglich."
+            accept={ACCEPT}
+            multiple
+            error={fileError}
+            onFiles={(picked) => void onFiles(picked)}
+          />
         </div>
         {files.length > 0 && (
           <ul className="tool-row cert-files">

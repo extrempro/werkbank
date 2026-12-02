@@ -202,7 +202,10 @@ def test_api_for_readers_only(db: Session) -> None:
     assert len(exchange) == 3
     assert sum(entry["incidents"] for entry in exchange) == 1
     assert sum(entry["advisories"] for entry in exchange) == 1
-    assert sum(entry["incident_hours"] for entry in exchange) == 3.0
+    # Die offene Störung zählt bis jetzt; NOW steht seit dem Laden des Moduls fest, im
+    # vollen Testlauf vergehen bis hier Minuten. Daher 3 Stunden plus Laufzeit.
+    hours = sum(entry["incident_hours"] for entry in exchange)
+    assert 3.0 <= hours < 3.5
 
     # Monate: 36, der laufende zuletzt; nur Störungen zählen
     months = sorted({entry["month"] for entry in data["months"]})

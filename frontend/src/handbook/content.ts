@@ -338,7 +338,7 @@ export const AREAS: readonly Area[] = [
                 items: [
                   "Wähle „Fehler“ oder „Idee“.",
                   "Beschreib, was passiert ist oder was besser werden kann (5 bis 2000 Zeichen). Trag keine Passwörter oder Daten anderer Personen ein.",
-                  "Bei einem Fehler kannst du ein Bildschirmfoto mitschicken: am Rechner den Bildschirm aufnehmen, ein Bild auswählen oder mit Strg + V einfügen. Du siehst es vor dem Senden und kannst es wieder entfernen.",
+                  "Bei einem Fehler kannst du ein Bildschirmfoto mitschicken: ein Bild auf die Fläche ziehen oder auswählen, am Rechner den Bildschirm aufnehmen oder mit Strg + V einfügen. Du siehst es vor dem Senden und kannst es wieder entfernen.",
                   "Tippe auf „Senden“.",
                 ],
               },
@@ -2376,7 +2376,7 @@ export const AREAS: readonly Area[] = [
                 kind: "steps",
                 items: [
                   "Eine neue Stadt legst du unten im Baum unter „Neue Stadt“ an. Den Standort legst du in der Stadt an, den Gebäudeabschnitt im Standort und die Etage im Abschnitt, jeweils rechts unter „Neuer …“.",
-                  "Tippe in der Etage auf „Etage bearbeiten“ und wähle „Grundriss hochladen“ (PNG, JPEG oder WebP). Dort benennst du die Etage auch um, änderst die Reihenfolge oder löschst sie.",
+                  "Tippe in der Etage auf „Etage bearbeiten“ und zieh bei „Grundriss hochladen“ ein Bild (PNG, JPEG oder WebP) auf die Fläche oder wähle es aus. Dort benennst du die Etage auch um, änderst die Reihenfolge oder löschst sie.",
                   "Liegt der Grundriss quer oder auf dem Kopf, wählst du dort unter „Ausrichtung des Grundrisses“, wie er gedreht wird: 90° nach rechts, auf den Kopf oder 90° nach links. Räume und Plätze drehen mit, die Namen bleiben waagerecht. Das Bild selbst ändert sich nicht, „Wie hochgeladen“ stellt es zurück.",
                   "Tippe auf „Räume bearbeiten“ und zieh auf freier Fläche ein Rechteck auf. Trag danach den Namen des Raums ein und tippe auf „Raum anlegen“.",
                   "Räume verschiebst du durch Ziehen; der Griff unten rechts ändert die Größe. Ohne Maus wählst du den Raum und trägst die Lage in Prozent ein.",

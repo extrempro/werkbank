@@ -1,4 +1,4 @@
-import { useId, useState, type ChangeEvent, type FormEvent } from "react";
+import { useId, useState, type FormEvent } from "react";
 import { Segmented } from "../components/Field";
 import {
   errorText,
@@ -18,6 +18,7 @@ import {
   type Size,
 } from "../imageResize";
 import { Feedback } from "../components/Feedback";
+import { FileDrop } from "../components/FileDrop";
 
 type Message = { kind: "status" | "alert"; text: string };
 
@@ -147,13 +148,7 @@ export function BrandingSettings() {
       .finally(() => setBusy(false));
   };
 
-  const onFile = (slot: ImageSlot, event: ChangeEvent<HTMLInputElement>) => {
-    const input = event.target;
-    const file = input.files?.[0];
-    if (!file) {
-      return;
-    }
-    input.value = "";
+  const onFile = (slot: ImageSlot, file: File) => {
     if (!INPUT_TYPES.includes(file.type)) {
       setImageMessage({ kind: "alert", text: "Erlaubt sind PNG-, WebP- und JPEG-Dateien." });
       return;
@@ -338,16 +333,18 @@ export function BrandingSettings() {
                   {url ? <img src={url} alt="" /> : <span>Kein eigenes Bild</span>}
                 </div>
                 <p className="small">{slot.hint}</p>
-                <label>
-                  {url ? "Bild ersetzen" : "Bild hochladen"}{" "}
-                  <span className="visually-hidden">– {slot.title}</span>
-                  <input
-                    type="file"
-                    accept={ACCEPT}
-                    disabled={busy}
-                    onChange={(event) => onFile(slot, event)}
-                  />
-                </label>
+                <FileDrop
+                  label={
+                    <>
+                      {url ? "Bild ersetzen" : "Bild hochladen"}
+                      <span className="visually-hidden"> – {slot.title}</span>
+                    </>
+                  }
+                  hint="PNG, WebP oder JPEG"
+                  accept={ACCEPT}
+                  disabled={busy}
+                  onFile={(file) => onFile(slot, file)}
+                />
                 {url && (
                   <div className="actions">
                     <ConfirmButton

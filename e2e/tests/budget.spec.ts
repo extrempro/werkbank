@@ -268,7 +268,7 @@ test("Budgetverwalter legt ein Konto an und plant es", async ({ page }) => {
     "%PDF-1.4\n1 0 obj\n<<>>\nendobj\ntrailer\n<<>>\n%%EOF\n",
   );
   await invoicePane
-    .getByLabel(`Beleg zu Rechnung RE-${number} hochladen (PDF)`)
+    .getByLabel(`Beleg zu Rechnung RE-${number} (PDF, bis 15 MB)`)
     .setInputFiles({
       name: "Rechnung Test.pdf",
       mimeType: "application/pdf",

@@ -113,7 +113,7 @@ describe("Rückmeldung geben", () => {
       target: { value: "kaputt" },
     });
     expect(within(dialog).getByText("Was zusätzlich mitgeht")).toBeTruthy();
-    expect(within(dialog).getByRole("button", { name: /Bild auswählen/ })).toBeTruthy();
+    expect(within(dialog).getByRole("button", { name: "Datei auswählen" })).toBeTruthy();
     fireEvent.change(within(dialog).getByLabelText(/Was ist passiert/), {
       target: { value: "ok" },
     });
