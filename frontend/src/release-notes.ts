@@ -24,6 +24,19 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.204.0",
+    date: "2026-12-01",
+    summary: "Große Mehrfachaktionen laufen im Hintergrund.",
+    sections: [
+      {
+        area: "Überall",
+        entries: [
+          "Änderst oder löschst du 500 oder mehr Einträge auf einmal, läuft das im Hintergrund weiter, auch wenn du die Seite verlässt. Die Glocke meldet dir, wenn es fertig ist, und nennt, was übersprungen wurde und warum.",
+        ],
+      },
+    ],
+  },
+  {
     version: "0.203.0",
     date: "2026-12-01",
     summary: "Bild und Profil jetzt bei allen Personen.",

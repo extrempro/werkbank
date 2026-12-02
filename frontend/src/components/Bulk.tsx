@@ -6,6 +6,11 @@ import { useCallback, useMemo, useState, type ReactNode } from "react";
 
 /** Ab so vielen Einträgen muss beim Löschen die Zahl eingetippt werden. */
 export const BULK_TYPE_LIMIT = 50;
+/** Ab so vielen Einträgen, die sich ändern, läuft die Aktion im Hintergrund (Server). */
+export const BULK_BACKGROUND_FROM = 500;
+/** Meldung, wenn die Aktion im Hintergrund läuft (nach „N Einträge“). */
+export const BULK_QUEUED =
+  "werden im Hintergrund bearbeitet. Die Glocke meldet, wenn es fertig ist.";
 /** So viele Beispiele zeigt die Zusammenfassung; der Rest steht als „+ N weitere“ da. */
 const SHOWN_SAMPLES = 5;
 

@@ -53,7 +53,7 @@ def test_bulk_change_close_delete_and_export(db: Session) -> None:
     }
     assert preview["samples"][0]["after"] == "0420 Hardware"
     done = bulk(editor, "apply", move).json()
-    assert done == {"affected": 2, "unchanged": 0, "skipped": 1}
+    assert done == {"affected": 2, "unchanged": 0, "skipped": 1, "queued": False}
     db.expire_all()
     assert db.get(BudgetItem, ids[1]).account_id == software["id"]  # type: ignore[union-attr]
     assert db.get(BudgetItem, ids[0]).account_id == hardware["id"]  # type: ignore[union-attr]
@@ -137,7 +137,12 @@ def test_invoices_book_delete_and_export(db: Session) -> None:
     preview = step(manager, "preview", book).json()
     assert (preview["affected"], preview["samples"][0]["after"]) == (2, "gebucht")
     assert {"kind": "gleich", "count": 1, "reason": ""} in preview["groups"]
-    assert step(manager, "apply", book).json() == {"affected": 2, "unchanged": 1, "skipped": 0}
+    assert step(manager, "apply", book).json() == {
+        "affected": 2,
+        "unchanged": 1,
+        "skipped": 0,
+        "queued": False,
+    }
     statuses = {
         entry["id"]: entry["status"]
         for entry in reader.get(f"{BASE}/invoices", params={"year": year}).json()["entries"]
@@ -161,7 +166,12 @@ def test_invoices_book_delete_and_export(db: Session) -> None:
     blocked = step(editor, "preview", delete).json()
     assert blocked["affected"] == 0
     assert blocked["groups"][-1]["reason"] == "gebucht, löschen darf nur der Budgetverwalter"
-    assert step(manager, "apply", delete).json() == {"affected": 3, "unchanged": 0, "skipped": 0}
+    assert step(manager, "apply", delete).json() == {
+        "affected": 3,
+        "unchanged": 0,
+        "skipped": 0,
+        "queued": False,
+    }
     assert reader.get(f"{BASE}/invoices", params={"year": year}).json()["entries"] == []
     actions = set(db.scalars(select(AuditLog.action).where(AuditLog.module == "budget")))
     assert {
@@ -207,7 +217,12 @@ def test_contracts_set_delete_and_export(db: Session) -> None:
     dpa = {"ids": ids, "action": "setzen", "field": "dpa_status", "value": "vorhanden"}
     preview = step("preview", dpa).json()
     assert preview["affected"] == 2
-    assert step("apply", dpa).json() == {"affected": 2, "unchanged": 0, "skipped": 0}
+    assert step("apply", dpa).json() == {
+        "affected": 2,
+        "unchanged": 0,
+        "skipped": 0,
+        "queued": False,
+    }
     # Rechnungssteller: derselbe wie der Vertragspartner ist „wie Vertragspartner“
     invoicer = {"ids": ids, "action": "setzen", "field": "invoicer_id", "value": str(first["id"])}
     assert step("preview", invoicer).json()["affected"] == 0
@@ -261,7 +276,12 @@ def test_partners_set_delete_and_export(db: Session) -> None:
     delete = {"ids": ids, "action": "loeschen"}
     blocked = step("preview", delete).json()
     assert blocked["affected"] == 1
-    assert step("apply", delete).json() == {"affected": 1, "unchanged": 0, "skipped": 1}
+    assert step("apply", delete).json() == {
+        "affected": 1,
+        "unchanged": 0,
+        "skipped": 1,
+        "queued": False,
+    }
     names = [entry["name"] for entry in reader.get(f"{BASE}/partners").json()]
     assert "Beispiel A GmbH" in names and "Beispiel B GmbH" not in names
 

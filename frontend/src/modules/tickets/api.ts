@@ -121,7 +121,7 @@ export function previewTicketBulk(body: TicketBulk): Promise<BulkPreview> {
 
 export function applyTicketBulk(
   body: TicketBulk,
-): Promise<{ affected: number; unchanged: number; skipped: number }> {
+): Promise<{ affected: number; unchanged: number; skipped: number; queued?: boolean }> {
   return postJson(`${BASE}/bulk/apply`, body);
 }
 

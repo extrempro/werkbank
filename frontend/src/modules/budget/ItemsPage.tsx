@@ -1,5 +1,11 @@
 import { ConfirmButton, useConfirm } from "../../components/ConfirmDialog";
-import { BULK_TYPE_LIMIT, BulkSummary, SelectionBar, useSelection } from "../../components/Bulk";
+import {
+  BULK_QUEUED,
+  BULK_TYPE_LIMIT,
+  BulkSummary,
+  SelectionBar,
+  useSelection,
+} from "../../components/Bulk";
 import { ColumnResetButton, useColumnResize } from "../../components/ColumnResize";
 import { rowLink } from "../../components/rowLink";
 import { InfoTip } from "../../components/InfoTip";
@@ -1251,6 +1257,10 @@ export function ItemsPage({
                   (done) => {
                     selection.clear();
                     setBulkOpen(false);
+                    if (done.queued) {
+                      setMessage({ kind: "status", text: `${noun(done.affected)} ${BULK_QUEUED}` });
+                      return;
+                    }
                     const skipped = done.skipped > 0 ? `, ${done.skipped} übersprungen` : "";
                     setMessage({
                       kind: "status",

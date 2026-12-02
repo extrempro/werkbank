@@ -12,8 +12,10 @@ from pydantic import BaseModel, Field
 from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
+from werkbank.config import Settings
 from werkbank.core.audit import write_audit
 from werkbank.core.bulk import MAX_IDS, BulkPreview, BulkResult, Plan
+from werkbank.core.bulk_jobs import register_bulk, run_bulk
 from werkbank.core.deps import DbDep, SettingsDep
 from werkbank.core.roles import Role
 from werkbank.core.sessions import CurrentUser, now_utc
@@ -228,8 +230,24 @@ def bulk_preview(body: ItemBulk, user: Editor, db: DbDep) -> BulkPreview:
 
 
 @router.post("/items/bulk/apply")
-def bulk_apply(request: Request, body: ItemBulk, user: Editor, db: DbDep) -> BulkResult:
-    """Führt die Mehrfachaktion aus; was nicht geht oder schon so ist, bleibt unverändert."""
+def bulk_apply(
+    request: Request, body: ItemBulk, user: Editor, db: DbDep, settings: SettingsDep
+) -> BulkResult:
+    """Führt die Mehrfachaktion aus; ab 500 Posten im Hintergrund."""
+    plan, _ = _plan(db, body, _rows(db, body.ids))
+    return run_bulk(db, settings, "budget.posten", user, body, client_ip(request), plan)
+
+
+@register_bulk(
+    "budget.posten",
+    ItemBulk,
+    ("Budgetposten", "Budgetposten"),
+    "/budget/posten",
+    (Role.BUDGET_EDITOR, Role.BUDGET_MANAGER),
+)
+def _apply_items(
+    db: Session, settings: Settings, user: CurrentUser, body: ItemBulk, ip: str | None
+) -> BulkResult:
     rows = _rows(db, body.ids)
     plan, value = _plan(db, body, rows)
     chosen = {row.id: row for row in rows if row.id in set(plan.change)}
@@ -248,13 +266,13 @@ def bulk_apply(request: Request, body: ItemBulk, user: Editor, db: DbDep) -> Bul
         else:
             setattr(row, str(body.field), value)
     result = plan.result()
-    _audit(db, request, user, body, result)
+    _audit(db, ip, user, body, result)
     db.commit()
     return result
 
 
 def _audit(
-    db: Session, request: Request, user: CurrentUser, body: ItemBulk, result: BulkResult
+    db: Session, ip: str | None, user: CurrentUser, body: ItemBulk, result: BulkResult
 ) -> None:
     action = {
         "loeschen": "budget.posten_mehrfach_geloescht",
@@ -267,7 +285,7 @@ def _audit(
         user_id=user.user_id,
         object_type="posten",
         object_id="mehrere",
-        ip=client_ip(request),
+        ip=ip,
         details={
             "feld": FIELD_LABELS.get(body.field or "", body.action),
             "jahr": body.year,
@@ -415,7 +433,21 @@ def invoice_bulk_preview(body: InvoiceBulk, user: Editor, db: DbDep) -> BulkPrev
 def invoice_bulk_apply(
     request: Request, body: InvoiceBulk, user: Editor, db: DbDep, settings: SettingsDep
 ) -> BulkResult:
-    """Bucht oder löscht mehrere Rechnungen; was nicht geht oder schon so ist, bleibt."""
+    """Bucht oder löscht mehrere Rechnungen; ab 500 im Hintergrund."""
+    plan = _invoice_plan(user, body, _invoices(db, body.ids))
+    return run_bulk(db, settings, "budget.rechnungen", user, body, client_ip(request), plan)
+
+
+@register_bulk(
+    "budget.rechnungen",
+    InvoiceBulk,
+    ("Rechnung", "Rechnungen"),
+    "/budget/rechnungen",
+    (Role.BUDGET_EDITOR, Role.BUDGET_MANAGER),
+)
+def _apply_invoices(
+    db: Session, settings: Settings, user: CurrentUser, body: InvoiceBulk, ip: str | None
+) -> BulkResult:
     rows = _invoices(db, body.ids)
     plan = _invoice_plan(user, body, rows)
     chosen = set(plan.change)
@@ -442,7 +474,7 @@ def invoice_bulk_apply(
         user_id=user.user_id,
         object_type="rechnung",
         object_id="mehrere",
-        ip=client_ip(request),
+        ip=ip,
         details={
             "rechnungen": result.affected,
             "gleich": result.unchanged,
@@ -673,9 +705,23 @@ def contract_bulk_preview(body: ContractBulk, user: Editor, db: DbDep) -> BulkPr
 
 @router.post("/contracts/bulk/apply")
 def contract_bulk_apply(
-    request: Request, body: ContractBulk, user: Editor, db: DbDep
+    request: Request, body: ContractBulk, user: Editor, db: DbDep, settings: SettingsDep
 ) -> BulkResult:
     """Setzt ein Feld für mehrere Verträge oder löscht sie (die Budgetposten bleiben)."""
+    plan, _ = _contract_plan(db, body, _contracts(db, body.ids))
+    return run_bulk(db, settings, "budget.vertraege", user, body, client_ip(request), plan)
+
+
+@register_bulk(
+    "budget.vertraege",
+    ContractBulk,
+    ("Vertrag", "Verträge"),
+    "/budget/vertraege",
+    (Role.BUDGET_EDITOR, Role.BUDGET_MANAGER),
+)
+def _apply_contracts(
+    db: Session, settings: Settings, user: CurrentUser, body: ContractBulk, ip: str | None
+) -> BulkResult:
     rows = _contracts(db, body.ids)
     plan, value = _contract_plan(db, body, rows)
     chosen = set(plan.change)
@@ -706,7 +752,7 @@ def contract_bulk_apply(
         user_id=user.user_id,
         object_type="vertrag",
         object_id="mehrere",
-        ip=client_ip(request),
+        ip=ip,
         details={
             "feld": CONTRACT_FIELDS.get(body.field or "", body.action),
             "vertraege": result.affected,
@@ -896,8 +942,24 @@ def partner_bulk_preview(body: PartnerBulk, user: Editor, db: DbDep) -> BulkPrev
 
 
 @router.post("/partners/bulk/apply")
-def partner_bulk_apply(request: Request, body: PartnerBulk, user: Editor, db: DbDep) -> BulkResult:
+def partner_bulk_apply(
+    request: Request, body: PartnerBulk, user: Editor, db: DbDep, settings: SettingsDep
+) -> BulkResult:
     """Stilllegen, aktivieren, Rolle setzen oder löschen für mehrere Partner."""
+    plan = _partner_plan(db, body, _partners(db, body.ids))
+    return run_bulk(db, settings, "budget.partner", user, body, client_ip(request), plan)
+
+
+@register_bulk(
+    "budget.partner",
+    PartnerBulk,
+    ("Partner", "Partner"),
+    "/budget/partner",
+    (Role.BUDGET_EDITOR, Role.BUDGET_MANAGER),
+)
+def _apply_partners(
+    db: Session, settings: Settings, user: CurrentUser, body: PartnerBulk, ip: str | None
+) -> BulkResult:
     rows = _partners(db, body.ids)
     plan = _partner_plan(db, body, rows)
     chosen = set(plan.change)
@@ -918,7 +980,7 @@ def partner_bulk_apply(request: Request, body: PartnerBulk, user: Editor, db: Db
         user_id=user.user_id,
         object_type="partner",
         object_id="mehrere",
-        ip=client_ip(request),
+        ip=ip,
         details={
             "feld": PARTNER_FIELDS.get(body.field or "", body.action),
             "partner": result.affected,

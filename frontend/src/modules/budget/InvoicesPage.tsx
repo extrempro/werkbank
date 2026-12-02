@@ -10,7 +10,13 @@ import {
   type ReactNode,
 } from "react";
 import { errorText } from "../../api";
-import { BULK_TYPE_LIMIT, BulkSummary, SelectionBar, useSelection } from "../../components/Bulk";
+import {
+  BULK_QUEUED,
+  BULK_TYPE_LIMIT,
+  BulkSummary,
+  SelectionBar,
+  useSelection,
+} from "../../components/Bulk";
 import { FileDrop } from "../../components/FileDrop";
 import { ConfirmButton, useConfirm } from "../../components/ConfirmDialog";
 import { FilterBar } from "../../components/FilterBar";
@@ -1206,6 +1212,10 @@ export function InvoicesPage({
               : applyInvoiceBulk(body).then(
                   (result) => {
                     selection.clear();
+                    if (result.queued) {
+                      done(`${noun(result.affected)} ${BULK_QUEUED}`);
+                      return;
+                    }
                     const skipped = result.skipped > 0 ? `, ${result.skipped} übersprungen` : "";
                     done(
                       `${noun(result.affected)} ${

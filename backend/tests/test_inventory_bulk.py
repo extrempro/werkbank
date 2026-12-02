@@ -77,7 +77,7 @@ def test_bulk_set_room_and_model_with_history(db: Session) -> None:
     assert preview["samples"][0]["before"] == "kein Raum"
     assert "T.42" in preview["samples"][0]["after"]
     done = editor.post(f"{BASE}/hardware/bulk/apply", json=body, headers=HEADERS).json()
-    assert done == {"affected": 2, "unchanged": 0, "skipped": 0}
+    assert done == {"affected": 2, "unchanged": 0, "skipped": 0, "queued": False}
     # Noch einmal: ist schon so
     again = editor.post(f"{BASE}/hardware/bulk/preview", json=body, headers=HEADERS).json()
     assert again["affected"] == 0
@@ -124,14 +124,14 @@ def test_bulk_retire_skips_what_cannot_be_retired(db: Session) -> None:
         for group in preview["groups"]
     )
     done = editor.post(f"{BASE}/hardware/bulk/apply", json=body, headers=HEADERS).json()
-    assert done == {"affected": 1, "unchanged": 0, "skipped": 1}
+    assert done == {"affected": 1, "unchanged": 0, "skipped": 1, "queued": False}
     assert editor.get(f"{BASE}/hardware/{monitor}").json()["status"] == "ausgemustert"
     assert editor.get(f"{BASE}/hardware/{notebook}").json()["status"] == "aktiv"
 
     # Mit Bestätigung geht das Notebook; der Monitor ist schon ausgemustert
     wiped = {**body, "retire": {**retire, "wiped": True}}
     second = editor.post(f"{BASE}/hardware/bulk/apply", json=wiped, headers=HEADERS).json()
-    assert second == {"affected": 1, "unchanged": 1, "skipped": 0}
+    assert second == {"affected": 1, "unchanged": 1, "skipped": 0, "queued": False}
     device = editor.get(f"{BASE}/hardware/{notebook}").json()
     assert device["retire"]["wiped"] is True
     # Standort ausgemusterter Geräte bleibt, wie er war

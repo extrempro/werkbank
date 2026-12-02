@@ -13,9 +13,11 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from werkbank.config import Settings
 from werkbank.core.audit import write_audit
 from werkbank.core.bulk import MAX_IDS, BulkPreview, BulkResult, Plan
-from werkbank.core.deps import DbDep, require_roles
+from werkbank.core.bulk_jobs import register_bulk, run_bulk
+from werkbank.core.deps import DbDep, SettingsDep, require_roles
 from werkbank.core.roles import Role
 from werkbank.core.sessions import CurrentUser
 from werkbank.core.xlsx import XLSX_TYPE, Cell, Sheet, workbook
@@ -133,8 +135,25 @@ def bulk_preview(body: BulkChange, user: Manager, db: DbDep) -> BulkPreview:
 
 
 @router.post("/positions/bulk/apply")
-def bulk_apply(request: Request, body: BulkChange, user: Manager, db: DbDep) -> BulkResult:
-    """Führt die Mehrfachaktion aus. Was schon so ist, bleibt unverändert."""
+def bulk_apply(
+    request: Request, body: BulkChange, user: Manager, db: DbDep, settings: SettingsDep
+) -> BulkResult:
+    """Führt die Mehrfachaktion aus; ab 500 Stellen im Hintergrund."""
+    plan, _ = _plan(db, body, _rows(db, body.ids))
+    ip = request.client.host if request.client else None
+    return run_bulk(db, settings, "lizenzen.stellen", user, body, ip, plan)
+
+
+@register_bulk(
+    "lizenzen.stellen",
+    BulkChange,
+    ("Stelle", "Stellen"),
+    "/m365/lizenzverwaltung/stellen",
+    (Role.LICENSE_MANAGER,),
+)
+def _apply(
+    db: Session, settings: Settings, user: CurrentUser, body: BulkChange, ip: str | None
+) -> BulkResult:
     rows = _rows(db, body.ids)
     plan, value = _plan(db, body, rows)
     chosen = set(plan.change)
@@ -172,7 +191,7 @@ def bulk_apply(request: Request, body: BulkChange, user: Manager, db: DbDep) -> 
         user_id=user.user_id,
         object_type="stelle",
         object_id="mehrere",
-        ip=request.client.host if request.client else None,
+        ip=ip,
         details={
             "feld": body.field,
             "stellen": result.affected,

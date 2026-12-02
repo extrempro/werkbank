@@ -287,6 +287,8 @@ Standardregeln:
 
 **Glocke (umgesetzt):** Ein Auftrag im Worker (`kern.benachrichtigungen`, alle 5 Minuten) fragt die Quellen der Module ab. Jede Quelle meldet die aktuell vorliegenden Ereignisse mit festem Schlüssel; gemeldet wird nur, was neu ist, jedes Ereignis einmal. Beim ersten Lauf einer Art gilt der Bestand als gemeldet (keine Flut alter Meldungen). Empfänger sind alle Personen, deren Rollen bei der letzten Anmeldung passen; die API zeigt zusätzlich nur Arten, die zu den Rollen der laufenden Sitzung passen. Alle Arten sind eingeschaltet; jede Person kann einzelne Arten im Konto ausschalten. Gespeichert werden Art, Titel, Link und Zeitpunkt (Titel nennt z. B. Vorgang, Vertrag oder Rechnungsnummer), Aufbewahrung 90 Tage.
 
+**Mehrfachaktionen im Hintergrund (umgesetzt, seit 0.204):** Ändert eine Mehrfachaktion 500 oder mehr Einträge, führt der Endpunkt sie nicht sofort aus, sondern trägt einen Auftrag `kern.mehrfachaktion` ein und antwortet mit der Vorschau-Zahl und `queued: true` (`core/bulk_jobs.py`, `BACKGROUND_FROM`). Der Worker führt die Aktion mit den aktuellen Rechten der Person aus (Rolle und jeder Eintrag werden erneut geprüft, Audit wie beim sofortigen Ausführen) und meldet das Ergebnis nur dieser Person über die Glocke (Art `kern.mehrfachaktion`): Zahl der geänderten, gleichen und übersprungenen Einträge mit Gründen. Fehlt das Recht inzwischen, wird nichts ausgeführt und die Glocke meldet das. Angebunden: Stellen (Lizenzen), Budgetposten, Rechnungen, Verträge, Partner, Hardware, Tickets.
+
 | Art | Bereich | Rollen | Auslöser |
 |---|---|---|---|
 | Kritische Änderung | M365-Konfiguration | Config.Reviewer | offene Änderung an einer Einstellung mit Kritikalität hoch (letzte 7 Tage) |
@@ -301,6 +303,7 @@ Standardregeln:
 | Kündigung | IT-Budget | Budget.Editor, Budget.Manager | 60, 30 und 7 Tage vor dem Kündigungstermin |
 | Ist über Plan | IT-Budget | Budget.Editor, Budget.Manager | Ist eines Postens im laufenden Geschäftsjahr übersteigt den Plan |
 | Auftrag fehlgeschlagen | Werkbank | Werkbank.Admin | Hintergrundauftrag fehlgeschlagen (außer dem Abruf der Einstellungen) |
+| Mehrfachaktion fertig | Werkbank | alle (nur die Person, die sie gestartet hat) | Mehrfachaktion im Hintergrund ausgeführt oder wegen fehlenden Rechts nicht ausgeführt |
 - Regeln je Modul in der Verwaltung, z. B. „Änderung an Kritikalität Hoch → sofort Teams“.
 
 ### 6.7a Rückmeldungen (Fehler und Ideen)

@@ -1048,7 +1048,7 @@ export function previewInvoiceBulk(body: InvoiceBulk): Promise<BulkPreview> {
 
 export function applyInvoiceBulk(
   body: InvoiceBulk,
-): Promise<{ affected: number; unchanged: number; skipped: number }> {
+): Promise<{ affected: number; unchanged: number; skipped: number; queued?: boolean }> {
   return postJson("/api/budget/invoices/bulk/apply", body);
 }
 
@@ -1063,7 +1063,7 @@ export function previewItemBulk(body: ItemBulk): Promise<BulkPreview> {
 
 export function applyItemBulk(
   body: ItemBulk,
-): Promise<{ affected: number; unchanged: number; skipped: number }> {
+): Promise<{ affected: number; unchanged: number; skipped: number; queued?: boolean }> {
   return postJson("/api/budget/items/bulk/apply", body);
 }
 
@@ -1082,7 +1082,7 @@ export function previewContractBulk(body: ContractBulk): Promise<BulkPreview> {
 
 export function applyContractBulk(
   body: ContractBulk,
-): Promise<{ affected: number; unchanged: number; skipped: number }> {
+): Promise<{ affected: number; unchanged: number; skipped: number; queued?: boolean }> {
   return postJson("/api/budget/contracts/bulk/apply", body);
 }
 
@@ -1106,7 +1106,7 @@ export function previewPartnerBulk(body: PartnerBulk): Promise<BulkPreview> {
 
 export function applyPartnerBulk(
   body: PartnerBulk,
-): Promise<{ affected: number; unchanged: number; skipped: number }> {
+): Promise<{ affected: number; unchanged: number; skipped: number; queued?: boolean }> {
   return postJson("/api/budget/partners/bulk/apply", body);
 }
 

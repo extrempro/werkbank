@@ -216,7 +216,7 @@ export const previewPositionBulk = (body: PositionBulk): Promise<BulkPreview> =>
 
 export const applyPositionBulk = (
   body: PositionBulk,
-): Promise<{ affected: number; unchanged: number; skipped: number }> =>
+): Promise<{ affected: number; unchanged: number; skipped: number; queued?: boolean }> =>
   postJson(`${BASE}/positions/bulk/apply`, body);
 
 /** Stellen als Excel-Datei: alle (ids weglassen) oder die gewählten. */
@@ -458,7 +458,7 @@ export const previewQuotaMemberBulk = (
 export const applyQuotaMemberBulk = (
   quotaId: number,
   body: QuotaMemberBulk,
-): Promise<{ affected: number; unchanged: number; skipped: number }> =>
+): Promise<{ affected: number; unchanged: number; skipped: number; queued?: boolean }> =>
   postJson(`${BASE}/quotas/${quotaId}/members/bulk/apply`, body);
 
 /** Kontingente einer Organisation mit Personen als Excel-Datei. */

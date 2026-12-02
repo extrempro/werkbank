@@ -31,6 +31,7 @@ def test_bulk_status_priority_and_rights(db: Session, areas: dict[str, int]) -> 
         "affected": 2,
         "unchanged": 0,
         "skipped": 0,
+        "queued": False,
     }
     detail = max_.get(f"{BASE}/{first}").json()
     assert detail["status"] == "solved"
@@ -80,6 +81,7 @@ def test_bulk_assignee_follows_handover_rules(db: Session, areas: dict[str, int]
         "affected": 1,
         "unchanged": 1,
         "skipped": 0,
+        "queued": False,
     }
     to_hans = {**to_olga, "value": oid_of("Hans Haus")}
     blocked = ina.post(f"{BASE}/bulk/preview", json=to_hans).json()

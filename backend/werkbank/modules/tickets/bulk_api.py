@@ -9,15 +9,24 @@ Eintrag im Verlauf, das Protokoll einen Eintrag je Bereich und Vorgang.
 
 from typing import Literal
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from werkbank.config import Settings
 from werkbank.core.bulk import MAX_IDS, BulkPreview, BulkResult, Plan
-from werkbank.core.deps import DbDep
-from werkbank.core.sessions import now_utc
-from werkbank.modules.tickets.access import AccessDep, TicketAccess, area_people
+from werkbank.core.bulk_jobs import register_bulk, run_bulk
+from werkbank.core.deps import DbDep, SettingsDep
+from werkbank.core.roles import Role
+from werkbank.core.sessions import CurrentUser, now_utc
+from werkbank.modules.tickets.access import (
+    AccessDep,
+    TicketAccess,
+    area_people,
+    get_access,
+    group_source,
+)
 from werkbank.modules.tickets.api import actor
 from werkbank.modules.tickets.models import (
     AREA_ADMIN,
@@ -206,8 +215,27 @@ def bulk_preview(body: TicketBulk, access: AccessDep, db: DbDep) -> BulkPreview:
 
 
 @router.post("/bulk/apply")
-def bulk_apply(body: TicketBulk, access: AccessDep, db: DbDep) -> BulkResult:
-    """Führt die Mehrfachaktion aus, ohne Mails an die Melder."""
+def bulk_apply(
+    request: Request, body: TicketBulk, access: AccessDep, db: DbDep, settings: SettingsDep
+) -> BulkResult:
+    """Führt die Mehrfachaktion aus, ohne Mails an die Melder; ab 500 Tickets im Hintergrund."""
+    plan, _ = _plan(db, access, body, _tickets(db, access, body.numbers))
+    ip = request.client.host if request.client else None
+    return run_bulk(db, settings, "tickets.mehrfach", access.user, body, ip, plan)
+
+
+@register_bulk(
+    "tickets.mehrfach",
+    TicketBulk,
+    ("Ticket", "Tickets"),
+    "/tickets",
+    (Role.TICKETS_USER,),
+)
+def _apply(
+    db: Session, settings: Settings, user: CurrentUser, body: TicketBulk, ip: str | None
+) -> BulkResult:
+    # Rechte je Bereich frisch aus der Datenbank (auch im Hintergrund)
+    access = get_access(user, db, settings, group_source(db, settings))
     rows = _tickets(db, access, body.numbers)
     plan, values = _plan(db, access, body, rows)
     chosen = set(plan.change)
