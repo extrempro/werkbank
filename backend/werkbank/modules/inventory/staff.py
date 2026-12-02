@@ -7,6 +7,7 @@ haben; die Werkbank zeigt dann, was fehlt.
 """
 
 import re
+from collections.abc import Callable
 from datetime import datetime
 from typing import Annotated, Literal
 
@@ -16,6 +17,7 @@ from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
 from werkbank.core.deps import DbDep
+from werkbank.core.listing import GroupCount, GroupQuery, SortQuery, grouped, ordered
 from werkbank.core.models import User
 from werkbank.core.sessions import CurrentUser, now_utc
 from werkbank.modules.inventory.api import (
@@ -194,12 +196,17 @@ class PositionSummary(BaseModel):
     hardware: int
     # Standorte der Arbeitsplätze, z. B. „Haus Nord, Haus Süd“
     sites: str
+    created_at: datetime
 
 
 class PositionListOut(BaseModel):
     items: list[PositionSummary]
     # Treffer insgesamt (Suche), für „Mehr anzeigen“
     total: int
+    # IDs aller Treffer, für „Alle N Treffer wählen“ bei der Mehrfachbearbeitung
+    ids: list[int] = []
+    # Gruppen der ganzen Trefferliste mit Anzahl (nur beim Gruppieren)
+    groups: list[GroupCount] = []
 
 
 class DeletedOut(BaseModel):
@@ -217,7 +224,6 @@ class WorkplaceHardwareOut(BaseModel):
 
 class PositionOut(PositionSummary):
     note: str
-    created_at: datetime
     workplace_list: list[WorkplaceBrief]
     # Nur Hardware, die direkt an der Stelle hängt
     hardware_list: list[HardwareSummary]
@@ -290,12 +296,17 @@ class WorkplaceSummary(BaseModel):
     # None ohne Vorlage
     complete: bool | None
     missing: int
+    # Standort (Gebäude) des Raums
+    site: str | None = None
+    created_at: datetime
 
 
 class WorkplaceListOut(BaseModel):
     items: list[WorkplaceSummary]
     # Treffer insgesamt (Filter, Suche), für „Mehr anzeigen“
     total: int
+    ids: list[int] = []
+    groups: list[GroupCount] = []
 
 
 class WorkplaceOut(WorkplaceSummary):
@@ -304,7 +315,6 @@ class WorkplaceOut(WorkplaceSummary):
     # Platz im Raum (Prozent des Raums), None = nicht gesetzt
     spot_x: float | None
     spot_y: float | None
-    created_at: datetime
     hardware_list: list[HardwareSummary]
     equipment: Equipment | None
     events: list[EventOut]
@@ -508,6 +518,7 @@ def position_summaries(db: Session, only: int | None = None) -> list[PositionSum
                 workplaces=len(own),
                 hardware=hardware.get(row.id, 0),
                 sites=_sites_text(names),
+                created_at=row.created_at,
             )
         )
     return result
@@ -554,7 +565,6 @@ def position_out(db: Session, row: InventoryPosition) -> PositionOut:
     return PositionOut(
         **summary.model_dump(),
         note=row.note,
-        created_at=row.created_at,
         workplace_list=briefs,
         hardware_list=_hardware_of(db, position_id=row.id),
         workplace_hardware=via_workplaces,
@@ -620,6 +630,7 @@ def workplace_summaries(db: Session, only: int | None = None) -> list[WorkplaceS
         query = query.where(InventoryWorkplace.id == only)
     rows = db.scalars(query.order_by(InventoryWorkplace.number, InventoryWorkplace.id)).all()
     places = _places(db)
+    sites = _site_names(db)
     kits = {row.id: row.name for row in db.scalars(select(InventoryKit)).all()}
     purposes = {row.id: row.name for row in db.scalars(select(InventoryWorkplacePurpose)).all()}
     departments = {row.id: row.name for row in db.scalars(select(InventoryDepartment)).all()}
@@ -657,6 +668,8 @@ def workplace_summaries(db: Session, only: int | None = None) -> list[WorkplaceS
                 kit=kits.get(row.kit_id) if row.kit_id else None,
                 complete=check.complete if check else None,
                 missing=check.missing if check else 0,
+                site=sites.get(row.room_id) if row.room_id else None,
+                created_at=row.created_at,
             )
         )
     return result
@@ -671,7 +684,6 @@ def workplace_out(db: Session, row: InventoryWorkplace) -> WorkplaceOut:
         location=LocationOut(**vars(place)) if place else None,
         spot_x=row.spot_x if row.room_id else None,
         spot_y=row.spot_y if row.room_id else None,
-        created_at=row.created_at,
         hardware_list=_hardware_of(db, workplace_id=row.id),
         equipment=equipment(db, row),
         events=_events(db, workplace_id=row.id),
@@ -767,6 +779,54 @@ def _found(needle: str, values: list[str | None]) -> bool:
     return any(needle in (value or "").casefold() for value in values)
 
 
+POSITION_SORTS: dict[str, Callable[[PositionSummary], object]] = {
+    "stelle": lambda entry: entry.name,
+    "nummer": lambda entry: entry.number,
+    "person": lambda entry: entry.person.name if entry.person else None,
+    "abteilung": lambda entry: entry.department,
+    "arbeitsplaetze": lambda entry: entry.workplaces,
+    "hardware": lambda entry: entry.hardware,
+    "standorte": lambda entry: entry.sites,
+    "angelegt": lambda entry: entry.created_at,
+}
+POSITION_GROUPS: dict[str, Callable[[PositionSummary], str]] = {
+    "abteilung": lambda entry: entry.department,
+    "besetzung": lambda entry: "besetzt" if entry.person else "unbesetzt",
+    "standorte": lambda entry: entry.sites,
+}
+
+
+def filtered_positions(db: Session, q: str) -> list[PositionSummary]:
+    """Stellen, die zur Suche passen (Nummer, Name, Person, Abteilung, Standorte)."""
+    rows = position_summaries(db)
+    needle = q.strip().casefold()
+    if not needle:
+        return rows
+    return [
+        entry
+        for entry in rows
+        if _found(
+            needle,
+            [
+                entry.number,
+                entry.name,
+                entry.person.name if entry.person else "",
+                entry.person.upn if entry.person else "",
+                entry.department,
+                entry.sites,
+            ],
+        )
+    ]
+
+
+def arranged_positions(
+    rows: list[PositionSummary], sort: str, group: str
+) -> tuple[list[PositionSummary], list[GroupCount]]:
+    """Sortiert (Vorgabe: Bezeichnung) und bei Gruppierung nach Gruppen zusammengelegt."""
+    rows = ordered(rows, sort, POSITION_SORTS, "stelle-auf", lambda entry: entry.id)
+    return grouped(rows, group, POSITION_GROUPS)
+
+
 @router.get("/positions")
 def list_positions(
     user: Reader,
@@ -774,27 +834,17 @@ def list_positions(
     q: Annotated[str, Query(max_length=100)] = "",
     offset: Annotated[int, Query(ge=0, le=1_000_000)] = 0,
     limit: Annotated[int, Query(ge=1, le=PAGE_MAX)] = PAGE_SIZE,
+    sort: SortQuery = "",
+    group: GroupQuery = "",
 ) -> PositionListOut:
     """Stellen seitenweise; ``q`` sucht in Nummer, Name, Person, Abteilung und Standorten."""
-    rows = position_summaries(db)
-    needle = q.strip().casefold()
-    if needle:
-        rows = [
-            entry
-            for entry in rows
-            if _found(
-                needle,
-                [
-                    entry.number,
-                    entry.name,
-                    entry.person.name if entry.person else "",
-                    entry.person.upn if entry.person else "",
-                    entry.department,
-                    entry.sites,
-                ],
-            )
-        ]
-    return PositionListOut(items=rows[offset : offset + limit], total=len(rows))
+    rows, groups = arranged_positions(filtered_positions(db, q), sort, group)
+    return PositionListOut(
+        items=rows[offset : offset + limit],
+        total=len(rows),
+        ids=[entry.id for entry in rows],
+        groups=groups,
+    )
 
 
 @router.post("/positions", status_code=status.HTTP_201_CREATED)
@@ -1030,43 +1080,87 @@ def _workplace_filter(entry: WorkplaceSummary, filter_: str) -> bool:
     return True
 
 
+WorkplaceFilter = Literal["alle", "einzeln", "geteilt", "pool", "frei", "unvollstaendig"]
+
+
+def _workplace_type(entry: WorkplaceSummary) -> str:
+    if entry.pool:
+        return "Pool"
+    return "geteilt" if entry.shared else "einzeln"
+
+
+def _equipment_rank(entry: WorkplaceSummary) -> int | None:
+    """Ausstattung zum Sortieren: fehlende Geräte; ohne Vorlage leer."""
+    return None if entry.complete is None else entry.missing
+
+
+WORKPLACE_SORTS: dict[str, Callable[[WorkplaceSummary], object]] = {
+    "arbeitsplatz": lambda entry: entry.number,
+    "typ": _workplace_type,
+    "ort": lambda entry: entry.place,
+    "stellen": lambda entry: entry.positions[0].number if entry.positions else None,
+    "ausstattung": _equipment_rank,
+    "angelegt": lambda entry: entry.created_at,
+}
+WORKPLACE_GROUPS: dict[str, Callable[[WorkplaceSummary], str]] = {
+    "typ": _workplace_type,
+    "standort": lambda entry: entry.site or "",
+    "vorlage": lambda entry: entry.kit or "",
+}
+
+
+def filtered_workplaces(db: Session, filter_: str, q: str) -> list[WorkplaceSummary]:
+    """Arbeitsplätze nach Filter und Suche (Nummer, Name, Raum, Vorlage, Zweck, Stellen)."""
+    rows = [entry for entry in workplace_summaries(db) if _workplace_filter(entry, filter_)]
+    needle = q.strip().casefold()
+    if not needle:
+        return rows
+    return [
+        entry
+        for entry in rows
+        if _found(
+            needle,
+            [
+                entry.number,
+                entry.name,
+                entry.place,
+                entry.kit,
+                entry.purpose,
+                entry.department,
+                "pool" if entry.pool else None,
+                *(f"{brief.number} {brief.name} {brief.person_name}" for brief in entry.positions),
+            ],
+        )
+    ]
+
+
+def arranged_workplaces(
+    rows: list[WorkplaceSummary], sort: str, group: str
+) -> tuple[list[WorkplaceSummary], list[GroupCount]]:
+    """Sortiert (Vorgabe: Nummer) und bei Gruppierung nach Gruppen zusammengelegt."""
+    rows = ordered(rows, sort, WORKPLACE_SORTS, "arbeitsplatz-auf", lambda entry: entry.id)
+    return grouped(rows, group, WORKPLACE_GROUPS)
+
+
 @router.get("/workplaces")
 def list_workplaces(
     user: Reader,
     db: DbDep,
-    filter_: Annotated[
-        Literal["alle", "einzeln", "geteilt", "pool", "frei", "unvollstaendig"],
-        Query(alias="filter"),
-    ] = "alle",
+    filter_: Annotated[WorkplaceFilter, Query(alias="filter")] = "alle",
     q: Annotated[str, Query(max_length=100)] = "",
     offset: Annotated[int, Query(ge=0, le=1_000_000)] = 0,
     limit: Annotated[int, Query(ge=1, le=PAGE_MAX)] = PAGE_SIZE,
+    sort: SortQuery = "",
+    group: GroupQuery = "",
 ) -> WorkplaceListOut:
     """Arbeitsplätze seitenweise; ``q`` sucht in Nummer, Name, Raum, Vorlage und Stellen."""
-    rows = [entry for entry in workplace_summaries(db) if _workplace_filter(entry, filter_)]
-    needle = q.strip().casefold()
-    if needle:
-        rows = [
-            entry
-            for entry in rows
-            if _found(
-                needle,
-                [
-                    entry.number,
-                    entry.name,
-                    entry.place,
-                    entry.kit,
-                    entry.purpose,
-                    entry.department,
-                    "pool" if entry.pool else None,
-                    *(
-                        f"{brief.number} {brief.name} {brief.person_name}"
-                        for brief in entry.positions
-                    ),
-                ],
-            )
-        ]
-    return WorkplaceListOut(items=rows[offset : offset + limit], total=len(rows))
+    rows, groups = arranged_workplaces(filtered_workplaces(db, filter_, q), sort, group)
+    return WorkplaceListOut(
+        items=rows[offset : offset + limit],
+        total=len(rows),
+        ids=[entry.id for entry in rows],
+        groups=groups,
+    )
 
 
 @router.get("/assignees")
