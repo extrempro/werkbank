@@ -358,6 +358,8 @@ export const checkImport = (body: {
   sheets: ImportSheetIn[];
   packages: ImportPackageMap;
   mode: "neu" | "aktualisieren";
+  /** Von Hand gewählte Personen je Zeile: Objekt-ID oder leer (keine Person) */
+  persons?: Record<string, string>;
 }): Promise<ImportCheck> => postJson(`${BASE}/import/check`, body, { quiet: true });
 
 export const applyImport = (body: {

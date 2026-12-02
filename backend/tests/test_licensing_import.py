@@ -337,11 +337,20 @@ def test_import_read_check_apply(manager: tuple[TestClient, FakeDirectory], db: 
             {"name": "Organisation A", "org_id": None, "mode": "stellen"},
             {"name": "Organisation B", "org_id": existing_org["id"]},
         ],
-        "rows": [apply_row(row) for row in checked["rows"]],
+        # Max steht auch auf Blatt B: vorgeschlagen ist „weglassen“, hier von Hand „anlegen“
+        "rows": [
+            apply_row(row, action="anlegen") if row["id"] == "Organisation B:1" else apply_row(row)
+            for row in checked["rows"]
+        ],
     }
+    by_row = {row["id"]: row for row in checked["rows"]}
+    # Gleiche Zeile und dieselbe Person noch einmal: nicht doppelt anlegen
+    assert by_row["Organisation A:5"]["action"] == "weglassen"
+    assert by_row["Organisation A:6"]["action"] == "weglassen"
+    assert by_row["Organisation B:1"]["action"] == "weglassen"
     applied = client.post(f"{BASE}/import/apply", json=body, headers=HEADERS)
     assert applied.status_code == 200, applied.text
-    assert applied.json() == {"created": 9, "updated": 0, "skipped": 1, "orgs_created": 1}
+    assert applied.json() == {"created": 8, "updated": 0, "skipped": 2, "orgs_created": 1}
     assert db.scalar(select(LicOrg.mode).where(LicOrg.name == "Organisation A")) == "stellen"
     kim = db.scalar(select(LicPosition).where(LicPosition.title == "Leitung"))
     assert kim is not None and kim.person_oid is None and kim.person_text == "Kim Neu"
@@ -401,3 +410,57 @@ def test_import_rights(db: Session) -> None:
         == 403
     )
     assert other.post(f"{BASE}/import/apply", json={}, headers=HEADERS).status_code == 403
+
+
+@pytest.mark.db
+def test_update_import_never_doubles_or_overwrites_people(
+    db: Session, manager: tuple[TestClient, FakeDirectory]
+) -> None:
+    """Gleicher Platz, verschiedene Personen: jede Stelle passt zu höchstens einer Zeile."""
+    client, _ = manager
+    org = LicOrg(name="Organisation C", mode="stellen")
+    db.add(org)
+    db.flush()
+    max_oid = MAX
+    held = LicPosition(org_id=org.id, title="Verwaltung", person_oid=max_oid, person_name="Max")
+    free = LicPosition(org_id=org.id, title="Verwaltung", person_text="Olga Alt")
+    db.add_all([held, free])
+    db.commit()
+    sheets = [
+        {
+            "name": "Organisation C",
+            "org_id": org.id,
+            "roles": ["title", "name"],
+            "headers": ["Stelle", "Name"],
+            "rows": [
+                ["Verwaltung", "Ina Beispiel"],
+                ["Verwaltung", "Olga Alt"],
+                ["Verwaltung", "Max Muster"],
+                ["Verwaltung", "Kim Neu"],
+            ],
+        }
+    ]
+    checked = client.post(
+        f"{BASE}/import/check",
+        json={"sheets": sheets, "mode": "aktualisieren", "persons": {"Organisation C:4": max_oid}},
+        headers=HEADERS,
+    )
+    assert checked.status_code == 200, checked.text
+    rows = {row["id"]: row for row in checked.json()["rows"]}
+    # Ina bekommt nicht Max' Stelle, sondern eine neue
+    assert rows["Organisation C:1"]["existing_id"] is None
+    assert rows["Organisation C:1"]["action"] == "anlegen"
+    # Olga findet ihre Stelle mit dem Namen als Text
+    assert rows["Organisation C:2"]["existing_id"] == free.id
+    # Max bleibt auf seiner Stelle
+    assert rows["Organisation C:3"]["existing_id"] == held.id
+    # Kim ist von Hand Max zugeordnet: der sitzt schon, also weglassen
+    assert rows["Organisation C:4"]["person"]["oid"] == max_oid
+    assert rows["Organisation C:4"]["action"] == "weglassen"
+    assert "doppelt" in rows["Organisation C:4"]["flags"]
+    bad = client.post(
+        f"{BASE}/import/check",
+        json={"sheets": sheets, "persons": {"Organisation C:4": "0" * 36}},
+        headers=HEADERS,
+    )
+    assert bad.status_code == 422

@@ -6,6 +6,7 @@ nur Personen, die der Lizenz-Verwalter bestätigt hat (eindeutige sind vorbelegt
 gelöscht.
 """
 
+import re
 from collections import defaultdict
 from typing import Annotated, Literal
 
@@ -155,12 +156,26 @@ class SheetIn(BaseModel):
         return [[line(cell) for cell in row] for row in rows]
 
 
+OID_PATTERN = re.compile(r"[0-9a-fA-F-]{36}")
+
+
 class CheckIn(BaseModel):
     sheets: list[SheetIn] = Field(min_length=1, max_length=20)
     # Je Blatt (Organisation): Wert der Lizenzspalte → Paket (None: keine Lizenz);
     # fehlende Werte schlägt der Server vor
     packages: dict[str, dict[str, int | None]] = {}
     mode: Literal["neu", "aktualisieren"] = "neu"
+    # Von Hand gewählte Personen je Zeile („Blatt:Zeile“): Objekt-ID oder leer (keine Person,
+    # Name bleibt Text). Damit rechnet die Prüfung Zuordnung und Vorschlag mit der Wahl.
+    persons: dict[str, str] = Field(default={}, max_length=5000)
+
+    @field_validator("persons")
+    @classmethod
+    def valid_oids(cls, value: dict[str, str]) -> dict[str, str]:
+        for key, oid in value.items():
+            if len(key) > 140 or (oid and not OID_PATTERN.fullmatch(oid)):
+                raise ValueError("Ungültige Person")
+        return value
 
 
 class CandidateOut(BaseModel):
@@ -285,67 +300,119 @@ def check(body: CheckIn, user: Manager, db: DbDep, directory: DirectoryDep) -> C
     mapping = {sheet: values for sheet, values in mapping.items() if values}
 
     matches = [index.match(row.name) for row in rows]
+    members = {member.oid.lower(): member for member in index.members}
+    # Person je Zeile: von Hand gewählt (persons) oder aus dem Abgleich
+    people: list[Candidate | None] = []
+    for row, found in zip(rows, matches, strict=True):
+        picked = body.persons.get(f"{row.sheet}:{row.line}")
+        if picked is None:
+            people.append(found.person)
+        elif picked == "":
+            people.append(None)
+        else:
+            member = members.get(picked.lower())
+            if member is None:
+                raise HTTPException(status_code=422, detail="Diese Person gibt es in Entra nicht.")
+            people.append(Candidate(member.oid, member.name, member.upn, member.enabled))
+    oids = [person.oid.lower() if person is not None else None for person in people]
+
     by_oid: dict[str, list[int]] = defaultdict(list)
     by_row: dict[str, list[int]] = defaultdict(list)
-    for position, (row, found) in enumerate(zip(rows, matches, strict=True)):
-        if found.person is not None:
-            by_oid[found.person.oid].append(position)
-        by_row[
-            _key(
-                row.sheet,
-                row.title,
-                row.staff_group,
-                row.cost_center,
-                row.department,
-                row.group_label,
-                row.name,
-                row.license,
-            )
-        ].append(position)
+    for position, (row, oid) in enumerate(zip(rows, oids, strict=True)):
+        if oid is not None:
+            by_oid[oid].append(position)
+        by_row[_row_key(row)].append(position)
 
-    existing = list(db.scalars(select(LicPosition)))
+    existing = list(db.scalars(select(LicPosition).order_by(LicPosition.id)))
     on_position: dict[str, list[LicPosition]] = defaultdict(list)
+    by_place: dict[tuple[int, str], list[LicPosition]] = defaultdict(list)
     for item in existing:
         if item.person_oid:
-            on_position[item.person_oid].append(item)
-    by_place: dict[tuple[int, str], LicPosition] = {}
-    for item in existing:
-        by_place.setdefault(
-            (item.org_id, _key(item.title, item.department, item.group_label)), item
+            on_position[item.person_oid.lower()].append(item)
+        by_place[(item.org_id, _key(item.title, item.department, item.group_label))].append(item)
+
+    # Jede bestehende Stelle passt zu höchstens einer Zeile. Zuerst die eigenen Stellen der
+    # Personen in der Organisation, dann freie Stellen am gleichen Platz. Eine Stelle mit einer
+    # anderen Person wird nie übernommen.
+    claimed: set[int] = set()
+    found_position: dict[int, LicPosition] = {}
+
+    def repeat(position: int) -> bool:
+        """Wiederholung einer Zeile (alle Spalten gleich)."""
+        return by_row[_row_key(rows[position])][0] != position
+
+    for position, (row, oid) in enumerate(zip(rows, oids, strict=True)):
+        org_id = org_of_sheet.get(row.sheet)
+        if oid is None or org_id is None or repeat(position):
+            continue
+        place = _key(row.title, row.department, row.group_label)
+        own = [
+            item
+            for item in on_position.get(oid, [])
+            if item.org_id == org_id and item.id not in claimed
+        ]
+        if own:
+            pick = next(
+                (
+                    item
+                    for item in own
+                    if _key(item.title, item.department, item.group_label) == place
+                ),
+                own[0],
+            )
+            found_position[position] = pick
+            claimed.add(pick.id)
+
+    def placed_elsewhere(position: int) -> bool:
+        """Person sitzt schon auf einer Stelle oder kommt in einer früheren Zeile vor."""
+        oid = oids[position]
+        if oid is None or position in found_position:
+            return False
+        if on_position.get(oid):
+            return True
+        return any(
+            other != position and (other in found_position or other < position)
+            for other in by_oid[oid]
         )
+
+    for position, row in enumerate(rows):
+        org_id = org_of_sheet.get(row.sheet)
+        if (
+            org_id is None
+            or position in found_position
+            or repeat(position)
+            or placed_elsewhere(position)
+        ):
+            continue
+        place = _key(row.title, row.department, row.group_label)
+        free = [
+            item
+            for item in by_place.get((org_id, place), [])
+            if item.id not in claimed and not item.person_oid
+        ]
+        name = normalize(row.name)
+        pick_free = next(
+            (item for item in free if name and normalize(item.person_text) == name),
+            next((item for item in free if not item.person_text.strip()), None),
+        )
+        if pick_free is not None:
+            found_position[position] = pick_free
+            claimed.add(pick_free.id)
 
     result: list[CheckRowOut] = []
     counts: dict[str, int] = defaultdict(int)
     for position, (row, found) in enumerate(zip(rows, matches, strict=True)):
         counts[found.category] += 1
-        oid = found.person.oid if found.person is not None else None
+        oid = oids[position]
+        person = people[position]
         flags: list[str] = []
         if oid and len(by_oid[oid]) > 1:
             flags.append("doppelt")
-        dup = by_row[
-            _key(
-                row.sheet,
-                row.title,
-                row.staff_group,
-                row.cost_center,
-                row.department,
-                row.group_label,
-                row.name,
-                row.license,
-            )
-        ]
-        if len(dup) > 1 and dup[0] != position:
+        if repeat(position):
             flags.append("gleich")
-        org_id = org_of_sheet.get(row.sheet)
-        match_existing: LicPosition | None = None
-        same_org = [item for item in on_position.get(oid or "", []) if item.org_id == org_id]
-        if org_id is not None:
-            if same_org:
-                match_existing = same_org[0]
-            else:
-                place = _key(row.title, row.department, row.group_label)
-                match_existing = by_place.get((org_id, place))
-        if oid and any(item is not match_existing for item in on_position.get(oid, [])):
+        match_existing = found_position.get(position)
+        elsewhere = [item for item in on_position.get(oid or "", []) if item is not match_existing]
+        if oid and elsewhere:
             flags.append("schon_auf_stelle")
         # Ohne eigenen Lizenzwert: das Paket, das für die Organisation vorgegeben ist
         package_id = (
@@ -354,10 +421,13 @@ def check(body: CheckIn, user: Manager, db: DbDep, directory: DirectoryDep) -> C
             else default_of_sheet.get(row.sheet)
         )
         changes = _changes(match_existing, row, package_id, oid) if match_existing else []
-        if "gleich" in flags:
+        if repeat(position):
             action = "weglassen"
         elif match_existing is not None:
             action = "aktualisieren" if body.mode == "aktualisieren" and changes else "weglassen"
+        elif placed_elsewhere(position):
+            # Person sitzt schon auf einer Stelle oder steht weiter oben: nicht noch eine dazu
+            action = "weglassen"
         else:
             action = "anlegen"
         result.append(
@@ -374,7 +444,7 @@ def check(body: CheckIn, user: Manager, db: DbDep, directory: DirectoryDep) -> C
                 license=row.license,
                 package_id=package_id,
                 match=found.category,
-                person=_candidate(found.person) if found.person is not None else None,
+                person=_candidate(person) if person is not None else None,
                 candidates=[_candidate(item) for item in found.candidates],
                 flags=flags,
                 existing_id=match_existing.id if match_existing else None,

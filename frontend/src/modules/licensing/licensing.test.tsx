@@ -566,21 +566,32 @@ describe("Import", () => {
     const kim = screen.getByLabelText("Person für Leitung (Zeile 2)") as HTMLSelectElement;
     expect(kim.value).toBe("text");
     fireEvent.change(kim, { target: { value: "o-kim2" } });
+    // Die Wahl geht an die Prüfung, damit Zuordnung und Vorschlag stimmen
+    await waitFor(() =>
+      expect(calls.filter((call) => call.url.endsWith("/import/check"))).toHaveLength(2),
+    );
+    expect(
+      Object.values((calls.at(-1)?.body as { persons: Record<string, string> }).persons),
+    ).toEqual(["o-kim2"]);
+    await screen.findByRole("table", { name: "Zeilen des Imports" });
+    expect((screen.getByLabelText("Person für Leitung (Zeile 2)") as HTMLSelectElement).value).toBe(
+      "o-kim2",
+    );
     // Lizenzwerte je Organisation zuordnen
     expect(screen.getByRole("group", { name: "Organisation A (neu)" })).toBeTruthy();
     fireEvent.change(screen.getByLabelText("Paket für „E3“ in Organisation A (neu)"), {
       target: { value: "2" },
     });
     await waitFor(() =>
-      expect(calls.filter((call) => call.url.endsWith("/import/check"))).toHaveLength(2),
+      expect(calls.filter((call) => call.url.endsWith("/import/check"))).toHaveLength(3),
     );
     expect(calls.at(-1)?.body).toMatchObject({
       packages: { "Organisation A": { E3: 2 } },
     });
+    expect(
+      Object.values((calls.at(-1)?.body as { persons: Record<string, string> }).persons),
+    ).toEqual(["o-kim2"]);
     await screen.findByRole("table", { name: "Zeilen des Imports" });
-    fireEvent.change(screen.getByLabelText("Person für Leitung (Zeile 2)"), {
-      target: { value: "o-kim2" },
-    });
     fireEvent.click(screen.getByRole("button", { name: "Übernehmen" }));
     const dialog = await screen.findByRole("alertdialog");
     fireEvent.click(within(dialog).getByRole("button", { name: "Übernehmen" }));

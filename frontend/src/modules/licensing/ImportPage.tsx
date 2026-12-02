@@ -75,11 +75,23 @@ interface RowChoice {
   action: ImportAction;
 }
 
-function defaultChoice(row: ImportCheckRow): RowChoice {
+function defaultChoice(row: ImportCheckRow, picked?: string): RowChoice {
   return {
-    person: row.match === "eindeutig" && row.person ? row.person.oid : row.name ? "text" : "keine",
+    person:
+      picked ??
+      (row.match === "eindeutig" && row.person ? row.person.oid : row.name ? "text" : "keine"),
     action: row.action,
   };
+}
+
+/** Von Hand gewählte Personen für den Server: Objekt-ID oder leer (Text oder frei). */
+function personsIn(picked: Record<string, string>): Record<string, string> {
+  return Object.fromEntries(
+    Object.entries(picked).map(([id, value]) => [
+      id,
+      value === "text" || value === "keine" ? "" : value,
+    ]),
+  );
 }
 
 type Filter = "alle" | MatchCategory | "hinweise";
@@ -142,6 +154,8 @@ export function ImportPage() {
   const [packageMap, setPackageMap] = useState<ImportPackageMap>({});
   const [mode, setMode] = useState<"neu" | "aktualisieren">("neu");
   const [rowChoices, setRowChoices] = useState<Record<string, RowChoice>>({});
+  // Von Hand gewählte Personen je Zeile; die Prüfung rechnet Zuordnung und Vorschlag damit neu
+  const [personMap, setPersonMap] = useState<Record<string, string>>({});
   const [filter, setFilter] = useState<Filter>("alle");
   const [search, setSearch] = useState("");
   const [limit, setLimit] = useState(PAGE);
@@ -228,17 +242,45 @@ export function ImportPage() {
         : [];
     });
 
-  const runCheck = (nextMap = packageMap, nextMode = mode, next = false) => {
+  const runCheck = (
+    nextMap = packageMap,
+    nextMode = mode,
+    next = false,
+    nextPersons = next ? {} : personMap,
+  ) => {
     setBusy(true);
     setMessage(null);
-    checkImport({ sheets: sheetsIn(), packages: nextMap, mode: nextMode })
+    const before = check;
+    checkImport({
+      sheets: sheetsIn(),
+      packages: nextMap,
+      mode: nextMode,
+      persons: personsIn(nextPersons),
+    })
       .then((checked) => {
         setCheck(checked);
         if (next) {
           setStep(3);
         }
         setPackageMap(checked.packages);
-        setRowChoices(Object.fromEntries(checked.rows.map((row) => [row.id, defaultChoice(row)])));
+        setPersonMap(nextPersons);
+        // Von Hand geänderte Aktionen bleiben, solange sie zur Zeile noch passen
+        const oldRows = new Map((before?.rows ?? []).map((row) => [row.id, row]));
+        setRowChoices((current) =>
+          Object.fromEntries(
+            checked.rows.map((row) => {
+              const fresh = defaultChoice(row, nextPersons[row.id]);
+              const old = oldRows.get(row.id);
+              const mine = current[row.id];
+              const valid =
+                mine !== undefined &&
+                (mine.action === "weglassen" ||
+                  (mine.action === "anlegen") === (row.existing_id === null));
+              const changedByHand = !next && old && mine && mine.action !== old.action;
+              return [row.id, changedByHand && valid ? { ...fresh, action: mine.action } : fresh];
+            }),
+          ),
+        );
         setLimit(PAGE);
       })
       .catch((problem: unknown) => fail(problem, "Die Prüfung ist fehlgeschlagen."))
@@ -709,7 +751,13 @@ export function ImportPage() {
                               className="lz-import-person"
                               aria-label={`Person für ${row.title} (Zeile ${row.line})`}
                               value={choice.person}
-                              onChange={(event) => setRow(row.id, { person: event.target.value })}
+                              disabled={busy}
+                              onChange={(event) =>
+                                runCheck(packageMap, mode, false, {
+                                  ...personMap,
+                                  [row.id]: event.target.value,
+                                })
+                              }
                             >
                               {options.map((item) =>
                                 item ? (
