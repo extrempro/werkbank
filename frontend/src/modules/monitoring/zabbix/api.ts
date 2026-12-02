@@ -430,8 +430,8 @@ function reportQuery(year: number | null, split: ReportSplit): string {
 export const fetchZabbixReport = (year: number | null, split: ReportSplit): Promise<ZbxReport> =>
   getJson(`/api/monitoring/zabbix/reports?${reportQuery(year, split)}`);
 
-export const reportCsvUrl = (year: number, split: ReportSplit): string =>
-  `/api/monitoring/zabbix/reports/export.csv?${reportQuery(year, split)}`;
+export const reportExportUrl = (year: number, split: ReportSplit): string =>
+  `/api/monitoring/zabbix/reports/export.xlsx?${reportQuery(year, split)}`;
 
 /** Hält den Druck (oder „als PDF speichern“) im Audit fest. */
 export const reportPrinted = (year: number, split: ReportSplit): Promise<{ ok: boolean }> =>

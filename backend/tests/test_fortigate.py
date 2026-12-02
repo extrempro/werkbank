@@ -16,6 +16,7 @@ from sqlalchemy.orm import Session
 
 from tests.test_admin_settings import HEADERS, admin, settings_with_key
 from tests.test_auth import client_for, login_as, make_app
+from tests.xlsx_util import sheet_rows
 from werkbank.config import Settings
 from werkbank.core.app_settings import FORTIGATE_KEY, encrypt_secret
 from werkbank.core.models import AppSetting, AuditLog, Job, JobStatus
@@ -373,9 +374,11 @@ def test_api_rights_and_views(db: Session, tmp_path: Path) -> None:
     assert [r["name"] for r in services["rows"]] == ["HTTPS"]
     assert client.get(f"{BASE}/objects", params={"kind": "unbekannt"}).status_code == 422
 
-    export = client.get(f"{BASE}/policies.csv", params={"device": "fw-core"})
-    assert export.status_code == 200 and export.text.startswith("﻿Gerät;Position")
-    assert "Buero zu Servern" in export.text
+    export = client.get(f"{BASE}/policies.xlsx", params={"device": "fw-core"})
+    assert export.status_code == 200
+    rows = sheet_rows(export.content)
+    assert rows[0][:2] == ["Gerät", "Position"]
+    assert any("Buero zu Servern" in " ".join(row) for row in rows)
     assert db.scalar(
         select(func.count()).select_from(AuditLog).where(AuditLog.action == "fortigate.export")
     )
@@ -635,13 +638,14 @@ def test_api_unused_and_sync(db: Session, tmp_path: Path) -> None:
     assert client.get(f"{BASE}/unused", params={"days": 7}).status_code == 422
 
     listing = client.post(
-        f"{BASE}/unused/cleanup.csv",
+        f"{BASE}/unused/cleanup.xlsx",
         json={"items": [{"kind": "addresses", "name": "Netz-Gast-alt"}]},
         headers=HEADERS,
     )
     assert listing.status_code == 200
-    assert listing.text.count("\n") == 2 and "Netz-Gast-alt" in listing.text
-    assert client.get(f"{BASE}/unused.csv").text.startswith("﻿Art;Name")
+    rows = sheet_rows(listing.content)
+    assert len(rows) == 2 and "Netz-Gast-alt" in rows[1]
+    assert sheet_rows(client.get(f"{BASE}/unused.xlsx").content)[0][:2] == ["Art", "Name"]
 
     objects = client.get(f"{BASE}/objects", params={"kind": "address_groups"}).json()
     server = next(r for r in objects["rows"] if r["name"] == "Grp-Server")
@@ -842,8 +846,8 @@ def test_findings_api_exceptions_and_bell(db: Session, tmp_path: Path) -> None:
     assert client.post(f"{BASE}/exceptions", json=body, headers=HEADERS).status_code == 403
     policies = client.get(f"{BASE}/policies", params={"q": "#7"}).json()["rows"]
     assert any(f["code"] == "wan_any_internal" for f in policies[0]["findings"])
-    csv_text = client.get(f"{BASE}/findings.csv").text
-    assert "Fernwartung Altsystem" in csv_text
+    findings = sheet_rows(client.get(f"{BASE}/findings.xlsx").content)
+    assert any("Fernwartung Altsystem" in " ".join(row) for row in findings)
 
     editor = client_for(make_app(settings))
     login_as(editor, ["FortiGate.Reader", "FortiGate.Editor"], oid="fg-befund-editor")

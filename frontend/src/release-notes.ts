@@ -24,6 +24,20 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.199.0",
+    date: "2026-12-01",
+    summary: "Exporte kommen jetzt als Excel-Datei.",
+    sections: [
+      {
+        area: "Überall",
+        entries: [
+          "FortiGate, NetBird, Zabbix-Berichte und das Audit-Log exportierst du jetzt als Excel-Datei statt als CSV; der Knopf heißt „Excel-Export“.",
+          "Zahlen wie Verfügbarkeit und Stunden sind in Excel gleich als Zahlen nutzbar.",
+        ],
+      },
+    ],
+  },
+  {
     version: "0.198.0",
     date: "2026-12-01",
     summary: "Dateien überall per Ziehen oder Auswählen hochladen.",

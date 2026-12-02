@@ -1,16 +1,14 @@
-"""Berichte der Quelle Zabbix: Verfügbarkeit je Geschäftsjahr, Export als CSV.
+"""Berichte der Quelle Zabbix: Verfügbarkeit je Geschäftsjahr, Export als Excel.
 
 Lesen dürfen `Monitoring.Reader` und `Monitoring.Berichte`. Wer nur
 `Monitoring.Berichte` hat, sieht Summen je Standort oder Gruppe, keine Hostnamen und keine
 Auslöser.
 """
 
-import csv
-import io
 from collections.abc import Iterable
 from dataclasses import dataclass, field
 from datetime import date, datetime, time, timedelta
-from typing import Annotated, Literal
+from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends, Query, Request, Response
 from pydantic import BaseModel, Field
@@ -19,10 +17,10 @@ from sqlalchemy.orm import Session
 
 from werkbank.core.admin_settings import client_ip
 from werkbank.core.audit import write_audit
-from werkbank.core.audit_api import safe_cell
 from werkbank.core.deps import DbDep, require_roles
 from werkbank.core.roles import Role
 from werkbank.core.sessions import CurrentUser, now_utc
+from werkbank.core.xlsx import download, table
 from werkbank.modules.budget.settings import (
     YEAR_MAX,
     YEAR_MIN,
@@ -297,27 +295,25 @@ def report(
     return build_report(db, user, year, split)
 
 
-def _percent(value: float | None) -> str:
-    return "" if value is None else f"{value:.3f}".replace(".", ",")
+def _percent(value: float | None) -> float | None:
+    return None if value is None else round(value, 3)
 
 
-def _hours(seconds: int) -> str:
-    return f"{seconds / 3600:.2f}".replace(".", ",")
+def _hours(seconds: int) -> float:
+    return round(seconds / 3600, 2)
 
 
-@router.get("/export.csv")
-def export_csv(
+@router.get("/export.xlsx")
+def export_xlsx(
     request: Request,
     user: ReportUser,
     db: DbDep,
     year: YearQuery = None,
     split: SplitQuery = "standort",
 ) -> Response:
-    """Verfügbarkeit je Standort oder Hostgruppe und Monat (Semikolon, UTF-8 mit BOM)."""
+    """Verfügbarkeit je Standort oder Hostgruppe und Monat als Excel-Datei."""
     data = build_report(db, user, year, split)
-    buffer = io.StringIO()
-    writer = csv.writer(buffer, delimiter=";")
-    writer.writerow(
+    rows: list[list[Any]] = [
         [
             "Standort" if split == "standort" else "Hostgruppe",
             "Hosts",
@@ -325,9 +321,7 @@ def export_csv(
             "Ausfall h",
             "Wartung h",
             *(f"{month.label} %" for month in data.months),
-        ]
-    )
-    writer.writerow(
+        ],
         [
             "Gesamt",
             data.hosts,
@@ -335,12 +329,12 @@ def export_csv(
             _hours(data.downtime_s),
             _hours(data.maintenance_s),
             *(_percent(month.availability) for month in data.months),
-        ]
-    )
+        ],
+    ]
     for row in data.rows:
-        writer.writerow(
+        rows.append(
             [
-                safe_cell(row.name),
+                row.name,
                 row.hosts,
                 _percent(row.availability),
                 _hours(row.downtime_s),
@@ -348,16 +342,10 @@ def export_csv(
                 *(_percent(value) for value in row.months),
             ]
         )
-    _audit(db, request, user, data, "csv")
+    _audit(db, request, user, data, "excel")
     db.commit()
-    filename = f"zabbix-verfuegbarkeit-{data.year}-{split}.csv"
-    return Response(
-        content="﻿" + buffer.getvalue(),
-        media_type="text/csv; charset=utf-8",
-        headers={
-            "Content-Disposition": f'attachment; filename="{filename}"',
-            "Cache-Control": "no-store",
-        },
+    return download(
+        [table("Verfügbarkeit", rows)], f"zabbix-verfuegbarkeit-{data.year}-{split}.xlsx"
     )
 
 

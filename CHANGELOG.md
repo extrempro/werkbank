@@ -4,6 +4,12 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.199.0] – 2026-12-01
+
+### Geändert
+
+- Exporte als Excel statt CSV: FortiGate (Policies, Adressen & Dienste, unbenutzte Objekte, Aufräumliste, Befunde), NetBird (Peers), Zabbix-Berichte und Audit-Log. Neue Pfade `….xlsx`, die alten `….csv` entfallen. Zahlen stehen als Zahlen in der Datei, Texte nie als Formel. Der Knopf heißt überall „Excel-Export“. Der Stand eines Abrufs (M365) bleibt vorerst als JSON und CSV.
+
 ## [0.198.0] – 2026-12-01
 
 ### Geändert

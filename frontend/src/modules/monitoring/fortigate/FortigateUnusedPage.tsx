@@ -8,7 +8,7 @@ import { MONITORING_FORTIGATE_OBJECTS_PATH } from "../../../navigation";
 import {
   downloadCleanupList,
   fetchFgUnused,
-  unusedCsvUrl,
+  unusedExportUrl,
   type FgUnused,
   type FgUnusedFilter,
   type FgUnusedKind,
@@ -109,8 +109,8 @@ export function FortigateUnusedPage() {
           <Link className="button button-secondary" to={MONITORING_FORTIGATE_OBJECTS_PATH}>
             Alle Objekte anzeigen
           </Link>
-          <a className="button button-secondary" href={unusedCsvUrl(filter)} download>
-            CSV exportieren
+          <a className="button button-secondary" href={unusedExportUrl(filter)} download>
+            Excel-Export
           </a>
         </div>
       </header>
@@ -283,7 +283,7 @@ export function FortigateUnusedPage() {
             >
               Auswahl als Aufräumliste ({picked.size})
             </button>
-            <span className="small">Lädt eine CSV-Liste herunter. Gelöscht wird nichts.</span>
+            <span className="small">Lädt eine Excel-Liste herunter. Gelöscht wird nichts.</span>
           </div>
         </>
       )}

@@ -99,9 +99,9 @@ describe("ZabbixReportsPage", () => {
     expect(screen.getAllByText("unter Ziel").length).toBeGreaterThan(0);
     expect(screen.getByRole("heading", { name: "Häufigste Auslöser" })).toBeVisible();
     expect(screen.getByText("läuft noch")).toBeVisible();
-    expect(screen.getByRole("link", { name: "Als CSV exportieren" })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: "Excel-Export" })).toHaveAttribute(
       "href",
-      "/api/monitoring/zabbix/reports/export.csv?split=standort&year=2026",
+      "/api/monitoring/zabbix/reports/export.xlsx?split=standort&year=2026",
     );
     fireEvent.change(screen.getByLabelText("Aufteilen nach"), { target: { value: "gruppe" } });
     expect(await screen.findByText("Server")).toBeVisible();

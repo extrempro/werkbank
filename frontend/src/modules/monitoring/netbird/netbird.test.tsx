@@ -209,7 +209,7 @@ describe("NetBird", () => {
     expect(within(table).getByRole("row", { name: /nb-peer-19/ })).toHaveTextContent(
       "Anmeldung abgelaufen",
     );
-    expect(screen.queryByRole("link", { name: "CSV exportieren" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Excel-Export" })).not.toBeInTheDocument();
     fireEvent.click(within(peer).getByRole("button", { name: "nb-peer-07" }));
     const aside = await screen.findByRole("complementary", { name: "Detail des Peers" });
     expect(await within(aside).findByText("nb-peer-07.netbird.example.com")).toBeInTheDocument();

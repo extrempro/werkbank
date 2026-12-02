@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session
 
 from tests.test_admin_settings import HEADERS, admin, settings_with_key
 from tests.test_auth import client_for, login_as, make_app
+from tests.xlsx_util import sheet_rows
 from werkbank.config import Settings
 from werkbank.core.app_settings import (
     ZABBIX_KEY,
@@ -760,11 +761,12 @@ def test_reports_downtime_and_rights(db: Session, tmp_path: Path) -> None:
     assert "Switch B" not in json.dumps(limited)
     assert reporter.get("/api/monitoring/zabbix/hosts").status_code == 403
     assert reporter.get("/api/monitoring/zabbix").status_code == 403
-    csv_response = reporter.get("/api/monitoring/zabbix/reports/export.csv")
-    assert csv_response.status_code == 200
-    text = csv_response.content.decode("utf-8-sig")
-    assert text.startswith("Standort;Hosts;Verfügbarkeit %") and "Gesamt" in text
-    assert "Switch B" not in text
+    exported = reporter.get("/api/monitoring/zabbix/reports/export.xlsx")
+    assert exported.status_code == 200
+    export_rows = sheet_rows(exported.content)
+    assert export_rows[0][:3] == ["Standort", "Hosts", "Verfügbarkeit %"]
+    assert export_rows[1][0] == "Gesamt"
+    assert "Switch B" not in str(export_rows)
     assert (
         reporter.post(
             "/api/monitoring/zabbix/reports/printed",
