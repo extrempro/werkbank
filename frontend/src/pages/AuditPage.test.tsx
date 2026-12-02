@@ -35,9 +35,9 @@ describe("AuditPage", () => {
     expect(screen.getByText("Ada Admin")).toBeVisible();
     expect(screen.getByText("methode: entra")).toBeVisible();
     expect(screen.getByText("203.0.113.0/24")).toBeVisible();
-    expect(screen.getByRole("link", { name: "Als CSV exportieren" })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: "Excel-Export" })).toHaveAttribute(
       "href",
-      "/api/audit/export.csv?",
+      "/api/audit/export.xlsx?",
     );
   });
 

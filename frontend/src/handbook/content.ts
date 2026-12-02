@@ -1295,7 +1295,7 @@ export const AREAS: readonly Area[] = [
                 kind: "list",
                 items: [
                   "Oben wählst du das Geschäftsjahr und ob nach Standort oder nach Hostgruppe aufgeteilt wird. Ein Host in mehreren Gruppen zählt in jeder.",
-                  "„Als CSV exportieren“ lädt die Tabelle mit allen Monaten herunter, zum Beispiel für eine Tabellenkalkulation.",
+                  "„Excel-Export“ lädt die Tabelle mit allen Monaten als Excel-Datei herunter.",
                   "„Drucken oder als PDF“ öffnet den Druckdialog; dort kannst du auch „Als PDF speichern“ wählen. Menüs und Knöpfe erscheinen im Ausdruck nicht.",
                   "Wer das ganze IT-Monitoring sehen darf, findet darunter die häufigsten Auslöser und die längsten Ausfälle mit Host. Mit IT-Monitoring „Nur Berichte“ siehst du die Summen ohne Hostnamen.",
                 ],
@@ -1466,7 +1466,7 @@ export const AREAS: readonly Area[] = [
                   "Suche nach einer IP: Treffer sind auch Policies mit Netzen, Bereichen oder Gruppen, in denen die IP liegt. „all“ zählt dabei nicht, sonst würde fast jede Policy passen.",
                   "Suche nach einer Zahl: als Port (auch in Dienstgruppen) und als Policy-ID. „tcp/443“ sucht nur TCP, „#12“ nur die Policy-ID.",
                   "Sonst sucht das Feld in Namen, Kommentaren, Interfaces, Adressen und Diensten.",
-                  "„Zeigen“ filtert schnell: mit Befunden, deaktiviert, ohne Treffer oder mit „all“ in Quelle, Ziel oder Dienst. Unter „Weitere Filter“ stehen Aktion und Status. „CSV exportieren“ lädt die gefilterte Liste des Geräts herunter.",
+                  "„Zeigen“ filtert schnell: mit Befunden, deaktiviert, ohne Treffer oder mit „all“ in Quelle, Ziel oder Dienst. Unter „Weitere Filter“ stehen Aktion und Status. „Excel-Export“ lädt die gefilterte Liste des Geräts als Excel-Datei herunter.",
                 ],
               },
               {
@@ -1548,7 +1548,7 @@ export const AREAS: readonly Area[] = [
                 items: [
                   "„Nur in deaktivierten Policies zählt als unbenutzt“ und „Nur in unbenutzten Gruppen zählt als unbenutzt“ sind vorab an; schaltest du sie aus, zählen auch diese Verweise als Verwendung.",
                   "„Unbenutzt seit mindestens“ filtert nach dem Datum, seit dem die Werkbank das Objekt als unbenutzt sieht. Das Datum gibt es erst ab Einbau dieser Funktion, nicht rückwirkend, und es bleibt, solange das Objekt besteht und unbenutzt ist.",
-                  "Hake Objekte an und wähle „Auswahl als Aufräumliste“: Du bekommst eine CSV-Liste zum Abarbeiten auf den Geräten. Die Werkbank löscht nichts.",
+                  "Hake Objekte an und wähle „Auswahl als Aufräumliste“: Du bekommst eine Excel-Liste zum Abarbeiten auf den Geräten. Die Werkbank löscht nichts.",
                 ],
               },
             ],
@@ -1739,7 +1739,7 @@ export const AREAS: readonly Area[] = [
                   "Rechts siehst du alle Angaben zum gewählten Peer: DNS-Name, Anmeldung bis, Land der Verbindung, ob er ein Routing-Peer ist, Gruppen und an welchen der letzten 7 Tage er verbunden war.",
                   "Mit Zugriff auf den IT-Bestand steht dort ein Gerät mit gleichem Hostnamen. Das ist nur ein Hinweis, keine feste Zuordnung.",
                   "„In NetBird öffnen“ führt zum Gerät in NetBird.",
-                  "Die Liste ist personenbezogen. Sie sieht nur, wer „NetBird: Lesen“ hat; den CSV-Export gibt es nur für System-Admins.",
+                  "Die Liste ist personenbezogen. Sie sieht nur, wer „NetBird: Lesen“ hat; den Excel-Export gibt es nur für System-Admins.",
                 ],
               },
             ],
@@ -1845,7 +1845,7 @@ export const AREAS: readonly Area[] = [
               },
               {
                 kind: "text",
-                text: "„Jetzt abrufen“ und den CSV-Export gibt es nur für System-Admins, die zusätzlich „NetBird: Lesen“ haben. Lässt sich NetBird dreimal hintereinander nicht abrufen, meldet die Glocke das den Admins. Neue Hinweise meldet die Glocke allen mit „NetBird: Lesen“; trifft ein Hinweis nicht mehr zu, gilt seine Meldung als gelesen.",
+                text: "„Jetzt abrufen“ und den Excel-Export gibt es nur für System-Admins, die zusätzlich „NetBird: Lesen“ haben. Lässt sich NetBird dreimal hintereinander nicht abrufen, meldet die Glocke das den Admins. Neue Hinweise meldet die Glocke allen mit „NetBird: Lesen“; trifft ein Hinweis nicht mehr zu, gilt seine Meldung als gelesen.",
               },
             ],
             links: [{ to: "/verwaltung/netbird", label: "Zur Verwaltung › NetBird" }],

@@ -114,9 +114,9 @@ export function AuditPage() {
           </button>
           <a
             className="button button-secondary"
-            href={`/api/audit/export.csv?${auditQuery(filter)}`}
+            href={`/api/audit/export.xlsx?${auditQuery(filter)}`}
           >
-            Als CSV exportieren
+            Excel-Export
           </a>
         </div>
       </form>

@@ -289,9 +289,9 @@ describe("FortiGate", () => {
     expect(within(detail).getByText("<b>nicht fett</b>")).toBeInTheDocument();
     expect(window.location.search).toContain("auswahl=fw-edge%3A7");
     expect(screen.getByRole("button", { name: "Jetzt abrufen" })).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "CSV exportieren" })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: "Excel-Export" })).toHaveAttribute(
       "href",
-      "/api/monitoring/fortigate/policies.csv?device=fw-edge",
+      "/api/monitoring/fortigate/policies.xlsx?device=fw-edge",
     );
     fireEvent.change(screen.getByRole("searchbox", { name: "Suchen" }), {
       target: { value: "10.20.30.15" },
@@ -683,7 +683,7 @@ describe("FortiGate", () => {
     };
     const calls = stub({
       "GET /api/monitoring/fortigate/unused": unused,
-      "POST /api/monitoring/fortigate/unused/cleanup.csv": "Art;Name",
+      "POST /api/monitoring/fortigate/unused/cleanup.xlsx": "Art;Name",
     });
     URL.createObjectURL = vi.fn(() => "blob:test");
     URL.revokeObjectURL = vi.fn();
@@ -706,7 +706,7 @@ describe("FortiGate", () => {
       await screen.findByText(/Aufräumliste mit 1 Objekten ist heruntergeladen/),
     ).toBeInTheDocument();
     expect(
-      calls.some((call) => call.startsWith("POST /api/monitoring/fortigate/unused/cleanup.csv")),
+      calls.some((call) => call.startsWith("POST /api/monitoring/fortigate/unused/cleanup.xlsx")),
     ).toBe(true);
   });
 

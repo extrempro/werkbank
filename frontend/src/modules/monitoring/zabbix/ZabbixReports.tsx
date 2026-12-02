@@ -3,7 +3,7 @@ import { errorText, formatDateTime } from "../../../api";
 import { InfoTip } from "../../../components/InfoTip";
 import {
   fetchZabbixReport,
-  reportCsvUrl,
+  reportExportUrl,
   reportPrinted,
   type ReportSplit,
   type ZbxReport,
@@ -143,10 +143,10 @@ export function ZabbixReportsPage() {
               <div className="filter-actions">
                 <a
                   className="button button-secondary"
-                  href={reportCsvUrl(data.year, data.split)}
+                  href={reportExportUrl(data.year, data.split)}
                   download
                 >
-                  Als CSV exportieren
+                  Excel-Export
                 </a>
                 <button type="button" className="button button-secondary" onClick={print}>
                   Drucken oder als PDF

@@ -13,6 +13,7 @@ from sqlalchemy.orm import Session
 
 from tests.test_admin_settings import HEADERS, admin, settings_with_key
 from tests.test_auth import client_for, login_as, make_app
+from tests.xlsx_util import sheet_rows
 from werkbank.config import Settings
 from werkbank.core.app_settings import NETBIRD_KEY, encrypt_secret, set_setting
 from werkbank.core.models import AppSetting, AuditLog, Job, Notification, NotificationKind, User
@@ -242,11 +243,11 @@ def test_api_rights_overview_peers(db: Session, tmp_path: Path) -> None:
     assert client.get(f"{BASE}/peers/gibt-es-nicht").status_code == 404
 
     # CSV und „Jetzt abrufen“ nur für System-Admins mit Recht
-    assert client.get(f"{BASE}/peers.csv").status_code == 403
+    assert client.get(f"{BASE}/peers.xlsx").status_code == 403
     assert client.post(f"{BASE}/refresh", headers=HEADERS).status_code == 403
     login_as(client, ["NetBird.Reader", "Werkbank.Admin"], oid="nb-admin-mit-recht")
-    export = client.get(f"{BASE}/peers.csv")
-    assert export.status_code == 200 and "Ina Beispiel" in export.text
+    export = client.get(f"{BASE}/peers.xlsx")
+    assert export.status_code == 200 and "Ina Beispiel" in str(sheet_rows(export.content))
     assert client.post(f"{BASE}/refresh", headers=HEADERS).json() == {"scheduled": True}
     assert db.scalar(select(func.count()).select_from(Job).where(Job.type == collector.NETBIRD_JOB))
     assert db.scalars(select(AuditLog).where(AuditLog.action == "netbird.export")).first()

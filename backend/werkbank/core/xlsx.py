@@ -8,8 +8,11 @@ import io
 import re
 import zipfile
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, datetime
+from typing import Any
 from xml.sax.saxutils import escape
+
+from fastapi import Response
 
 XLSX_TYPE = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 
@@ -183,3 +186,33 @@ def workbook(sheets: list[Sheet]) -> bytes:
         for name, text in files.items():
             archive.writestr(name, text)
     return buffer.getvalue()
+
+
+def as_cell(value: Any) -> Cell:
+    """Wert aus einer Exportzeile als Zelle: leerer Text bleibt leer, Unbekanntes wird Text."""
+    if value is None or value == "":
+        return None
+    if isinstance(value, datetime):
+        return value.strftime("%d.%m.%Y %H:%M")
+    if isinstance(value, bool):
+        return "ja" if value else "nein"
+    if isinstance(value, str | int | float | Money | date):
+        return value
+    return str(value)
+
+
+def download(sheets: list[Sheet], filename: str) -> Response:
+    """Excel-Datei als Download, nicht zwischengespeichert."""
+    return Response(
+        content=workbook(sheets),
+        media_type=XLSX_TYPE,
+        headers={
+            "Content-Disposition": f'attachment; filename="{filename}"',
+            "Cache-Control": "no-store",
+        },
+    )
+
+
+def table(name: str, rows: list[list[Any]]) -> Sheet:
+    """Ein Blatt aus Exportzeilen (erste Zeile Überschriften)."""
+    return Sheet(name=name, rows=[[as_cell(value) for value in row] for row in rows])

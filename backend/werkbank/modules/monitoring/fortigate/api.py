@@ -1,7 +1,5 @@
 """IT-Monitoring, FortiGate: Übersicht, Policies, Adressen und Dienste (nur lesend)."""
 
-import csv
-import io
 import ipaddress
 import logging
 from dataclasses import asdict
@@ -14,11 +12,11 @@ from sqlalchemy import select
 
 from werkbank.core.admin_settings import client_ip
 from werkbank.core.audit import write_audit
-from werkbank.core.audit_api import safe_cell
 from werkbank.core.deps import DbDep, SettingsDep, require_roles
 from werkbank.core.models import Job, JobStatus
 from werkbank.core.roles import Role
 from werkbank.core.sessions import CurrentUser, now_utc
+from werkbank.core.xlsx import download, table
 from werkbank.modules.monitoring.fortigate import analysis, path, views
 from werkbank.modules.monitoring.fortigate.admin import get_fortigate_transport
 from werkbank.modules.monitoring.fortigate.client import FortiGateClient, FortiGateError, Transport
@@ -53,6 +51,14 @@ UnusedKindQuery = Annotated[
     Query(),
 ]
 DaysQuery = Annotated[int | None, Query(ge=1, le=3650)]
+# Blattnamen im Excel-Export der Objekte
+OBJECT_SHEETS = {
+    "addresses": "Adressen",
+    "address_groups": "Adressgruppen",
+    "services": "Dienste",
+    "service_groups": "Dienstgruppen",
+    "vips": "VIPs",
+}
 DAYS = (30, 90, 365)
 
 
@@ -124,19 +130,8 @@ def _query_kind(query: analysis.Query) -> str:
     return "text"
 
 
-def _csv(rows: list[list[Any]], filename: str) -> Response:
-    buffer = io.StringIO()
-    writer = csv.writer(buffer, delimiter=";")
-    for row in rows:
-        writer.writerow([safe_cell(value) if isinstance(value, str) else value for value in row])
-    return Response(
-        content="﻿" + buffer.getvalue(),
-        media_type="text/csv; charset=utf-8",
-        headers={
-            "Content-Disposition": f'attachment; filename="{filename}"',
-            "Cache-Control": "no-store",
-        },
-    )
+def _xlsx(rows: list[list[Any]], filename: str, sheet: str) -> Response:
+    return download([table(sheet, rows)], filename)
 
 
 def _audit_export(db: DbDep, request: Request, user: CurrentUser, what: str, count: int) -> None:
@@ -153,7 +148,7 @@ def _audit_export(db: DbDep, request: Request, user: CurrentUser, what: str, cou
     db.commit()
 
 
-@router.get("/policies.csv")
+@router.get("/policies.xlsx")
 def export_policies(
     request: Request,
     user: ReaderUser,
@@ -209,7 +204,7 @@ def export_policies(
             ]
         )
     _audit_export(db, request, user, "policies", len(lines) - 1)
-    return _csv(lines, "fortigate-policies.csv")
+    return _xlsx(lines, "fortigate-policies.xlsx", "Policies")
 
 
 @router.get("/objects")
@@ -229,7 +224,7 @@ def get_objects(
     return data
 
 
-@router.get("/objects.csv")
+@router.get("/objects.xlsx")
 def export_objects(
     request: Request,
     user: ReaderUser,
@@ -255,7 +250,7 @@ def export_objects(
             ]
         )
     _audit_export(db, request, user, kind, len(lines) - 1)
-    return _csv(lines, f"fortigate-{kind}.csv")
+    return _xlsx(lines, f"fortigate-{kind}.xlsx", OBJECT_SHEETS.get(kind, "Objekte"))
 
 
 UNUSED_LABELS = {
@@ -334,7 +329,7 @@ def _unused_lines(rows: list[dict[str, Any]]) -> list[list[Any]]:
     return lines
 
 
-@router.get("/unused.csv")
+@router.get("/unused.xlsx")
 def export_unused(
     request: Request,
     user: ReaderUser,
@@ -348,7 +343,7 @@ def export_unused(
 ) -> Response:
     rows = _unused(db, device, kind, days, disabled, groups, defaults)
     _audit_export(db, request, user, "unbenutzt", len(rows))
-    return _csv(_unused_lines(rows), "fortigate-unbenutzte-objekte.csv")
+    return _xlsx(_unused_lines(rows), "fortigate-unbenutzte-objekte.xlsx", "Unbenutzte Objekte")
 
 
 class CleanupItem(BaseModel):
@@ -363,9 +358,9 @@ class CleanupIn(BaseModel):
     defaults: bool = False
 
 
-@router.post("/unused/cleanup.csv")
+@router.post("/unused/cleanup.xlsx")
 def cleanup_list(request: Request, body: CleanupIn, user: ReaderUser, db: DbDep) -> Response:
-    """Aufräumliste der gewählten unbenutzten Objekte als CSV. Gelöscht wird nichts."""
+    """Aufräumliste der gewählten unbenutzten Objekte als Excel. Gelöscht wird nichts."""
     wanted = {(item.kind, item.name) for item in body.items}
     rows = [
         row
@@ -373,7 +368,7 @@ def cleanup_list(request: Request, body: CleanupIn, user: ReaderUser, db: DbDep)
         if (row["kind"], row["name"]) in wanted
     ]
     _audit_export(db, request, user, "aufraeumliste", len(rows))
-    return _csv(_unused_lines(rows), "fortigate-aufraeumliste.csv")
+    return _xlsx(_unused_lines(rows), "fortigate-aufraeumliste.xlsx", "Aufräumliste")
 
 
 # --- Befunde und Ausnahmen -----------------------------------------------------------------
@@ -417,7 +412,7 @@ def get_findings(
     return data
 
 
-@router.get("/findings.csv")
+@router.get("/findings.xlsx")
 def export_findings(
     request: Request,
     user: ReaderUser,
@@ -448,7 +443,7 @@ def export_findings(
             ]
         )
     _audit_export(db, request, user, "befunde", len(rows))
-    return _csv(lines, "fortigate-befunde.csv")
+    return _xlsx(lines, "fortigate-befunde.xlsx", "Befunde")
 
 
 class ExceptionIn(BaseModel):

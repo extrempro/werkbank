@@ -1,5 +1,3 @@
-import csv
-import io
 from datetime import date
 
 import pytest
@@ -8,10 +6,12 @@ from fastapi.testclient import TestClient
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from tests.xlsx_util import sheet_rows
 from werkbank.config import Settings
 from werkbank.core.audit import write_audit
 from werkbank.core.audit_api import safe_cell
 from werkbank.core.models import AuditLog
+from werkbank.core.xlsx import XLSX_TYPE
 from werkbank.main import create_app
 
 ORIGIN = "https://testserver"
@@ -58,7 +58,7 @@ def test_audit_requires_login() -> None:
 def test_audit_forbidden_for_other_roles(migrated_db: None) -> None:
     client = login(["Config.Reader"], "audit-leser")
     assert client.get("/api/audit").status_code == 403
-    assert client.get("/api/audit/export.csv").status_code == 403
+    assert client.get("/api/audit/export.xlsx").status_code == 403
     assert client.get("/api/admin/permissions").status_code == 403
 
 
@@ -85,17 +85,19 @@ def test_audit_list_and_filter(migrated_db: None, db_session: Session) -> None:
 
 
 @pytest.mark.db
-def test_audit_export_is_csv_and_logged(migrated_db: None, db_session: Session) -> None:
+def test_audit_export_is_excel_and_logged(migrated_db: None, db_session: Session) -> None:
     write_audit(db_session, module="kern", action="=gefaehrlich")
     db_session.commit()
     client = login(["Werkbank.Admin"], "audit-export")
-    response = client.get("/api/audit/export.csv", params={"until": date.today().isoformat()})
+    response = client.get("/api/audit/export.xlsx", params={"until": date.today().isoformat()})
     assert response.status_code == 200
-    assert response.headers["content-type"].startswith("text/csv")
+    assert response.headers["content-type"] == XLSX_TYPE
     assert "attachment" in response.headers["content-disposition"]
-    rows = list(csv.reader(io.StringIO(response.text.lstrip("﻿")), delimiter=";"))
+    rows = sheet_rows(response.content)
     assert rows[0][0] == "Zeitpunkt (UTC)"
-    assert any(row[3] == "'=gefaehrlich" for row in rows[1:])
+    # Als Text in der Zelle, nie als Formel
+    assert any("=gefaehrlich" in row for row in rows[1:])
+    assert b"<f>" not in response.content
     exports = db_session.scalars(select(AuditLog).where(AuditLog.action == "audit.export")).all()
     assert exports
 
@@ -107,7 +109,7 @@ def test_audit_shows_truncated_origin(migrated_db: None, db_session: Session) ->
     client = login(["Werkbank.Admin"], "audit-herkunft")
     entries = client.get("/api/audit", params={"action": "test.herkunft"}).json()["entries"]
     assert entries[0]["origin"] == "203.0.113.0/24"
-    export = client.get("/api/audit/export.csv", params={"action": "test.herkunft"})
-    rows = list(csv.reader(io.StringIO(export.text.lstrip("\ufeff")), delimiter=";"))
+    export = client.get("/api/audit/export.xlsx", params={"action": "test.herkunft"})
+    rows = sheet_rows(export.content)
     assert rows[0][-1] == "Herkunft (gekürzte IP)"
     assert rows[1][-1] == "203.0.113.0/24"
