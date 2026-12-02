@@ -43,6 +43,8 @@ class Person:
     enabled: bool
     # Mailadresse aus Entra (leer, wenn keine Postfach-Adresse eingetragen ist)
     mail: str = ""
+    # Erste Telefonnummer (Büro, sonst mobil); leer, wenn keine eingetragen ist
+    phone: str = ""
 
 
 def search_term(query: str) -> str:
@@ -52,6 +54,15 @@ def search_term(query: str) -> str:
 
 def _text(value: Any, limit: int) -> str:
     return value.strip()[:limit] if isinstance(value, str) else ""
+
+
+def _phone(item: dict[str, Any]) -> str:
+    phones = item.get("businessPhones")
+    if isinstance(phones, list):
+        for value in phones:
+            if isinstance(value, str) and value.strip():
+                return value.strip()[:40]
+    return _text(item.get("mobilePhone"), 40)
 
 
 def parse_people(items: list[dict[str, Any]]) -> list[Person]:
@@ -69,6 +80,7 @@ def parse_people(items: list[dict[str, Any]]) -> list[Person]:
                 job_title=_text(item.get("jobTitle"), 120),
                 enabled=item.get("accountEnabled") is not False,
                 mail=_text(item.get("mail"), 200),
+                phone=_phone(item),
             )
         )
     return people
@@ -77,7 +89,10 @@ def parse_people(items: list[dict[str, Any]]) -> list[Person]:
 PeopleFinder = Callable[[str], list[Person]]
 # Eine Person über die Objekt-ID; None, wenn es sie in Entra nicht gibt
 PersonLookup = Callable[[str], Person | None]
-SELECT = "id,displayName,userPrincipalName,department,jobTitle,accountEnabled,mail"
+SELECT = (
+    "id,displayName,userPrincipalName,department,jobTitle,accountEnabled,mail,"
+    "businessPhones,mobilePhone"
+)
 
 
 class GraphPeople(UtcmClient):

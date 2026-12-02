@@ -12,12 +12,12 @@ from dataclasses import dataclass
 from typing import Annotated
 
 import httpx
-from fastapi import APIRouter, Depends, HTTPException, Response, status
-from sqlalchemy import select
+from fastapi import APIRouter, Depends, HTTPException, Path, Response, status
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from werkbank.core.deps import CurrentUserDep, DbDep
-from werkbank.core.models import UserAvatar
+from werkbank.core.models import User, UserAvatar
 from werkbank.core.sessions import now_utc
 
 PHOTO_URL = "https://graph.microsoft.com/v1.0/me/photos/120x120/$value"
@@ -131,6 +131,38 @@ def get_avatar(user: CurrentUserDep, db: DbDep, user_id: uuid.UUID) -> Response:
         media_type=avatar.content_type,
         headers={
             "Cache-Control": "private, max-age=86400",
+            "ETag": f'"{avatar.etag}"',
+            "Content-Disposition": "inline",
+        },
+    )
+
+
+@router.get("/personen/{oid}/bild")
+def get_avatar_by_oid(
+    user: CurrentUserDep,
+    db: DbDep,
+    oid: Annotated[str, Path(pattern=r"^[0-9A-Za-z:._-]{1,64}$")],
+) -> Response:
+    """Profilbild über die Objekt-ID aus Entra, für Listen mit Personen (Tickets, Projekte …).
+
+    Ohne Bild 404; die Oberfläche zeigt dann die Initialen. Beides darf der Browser eine Stunde
+    behalten, damit eine Liste nicht für jede Zeile neu fragt.
+    """
+    avatar = db.scalar(
+        select(UserAvatar)
+        .join(User, User.id == UserAvatar.user_id)
+        .where(func.lower(User.entra_oid) == oid.lower())
+    )
+    if avatar is None:
+        return Response(
+            status_code=status.HTTP_404_NOT_FOUND,
+            headers={"Cache-Control": "private, max-age=3600"},
+        )
+    return Response(
+        content=avatar.data,
+        media_type=avatar.content_type,
+        headers={
+            "Cache-Control": "private, max-age=3600",
             "ETag": f'"{avatar.etag}"',
             "Content-Disposition": "inline",
         },

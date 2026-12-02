@@ -32,6 +32,8 @@ class AuditEntryOut(BaseModel):
     id: int
     occurred_at: datetime
     user: str | None
+    # Objekt-ID der Person (Avatar und Profil); leer bei Einträgen ohne Person
+    user_oid: str | None = None
     module: str
     action: str
     object_type: str | None
@@ -48,9 +50,11 @@ class AuditListOut(BaseModel):
 
 def _query(
     module: str | None, action: str | None, since: date | None, until: date | None
-) -> Select[AuditLog, str]:
+) -> Select[AuditLog, str, str]:
     """Gefilterte Abfrage, neueste zuerst. Datumsgrenzen in UTC, „bis“ einschließlich."""
-    query = select(AuditLog, User.display_name).outerjoin(User, User.id == AuditLog.user_id)
+    query = select(AuditLog, User.display_name, User.entra_oid).outerjoin(
+        User, User.id == AuditLog.user_id
+    )
     if module:
         query = query.where(AuditLog.module == module)
     if action:
@@ -63,11 +67,12 @@ def _query(
     return query.order_by(AuditLog.id.desc())
 
 
-def _to_out(entry: AuditLog, display_name: str | None) -> AuditEntryOut:
+def _to_out(entry: AuditLog, display_name: str | None, oid: str | None) -> AuditEntryOut:
     return AuditEntryOut(
         id=entry.id,
         occurred_at=entry.occurred_at,
         user=display_name,
+        user_oid=oid.lower() if oid else None,
         module=entry.module,
         action=entry.action,
         object_type=entry.object_type,
@@ -91,7 +96,7 @@ def list_audit(
 ) -> AuditListOut:
     """Audit-Einträge seitenweise (nur Admin)."""
     rows = db.execute(_query(module, action, since, until).limit(limit + 1).offset(offset)).all()
-    entries = [_to_out(entry, name) for entry, name in rows[:limit]]
+    entries = [_to_out(entry, name, oid) for entry, name, oid in rows[:limit]]
     return AuditListOut(entries=entries, has_more=len(rows) > limit)
 
 
@@ -127,7 +132,7 @@ def export_audit(
             "Herkunft (gekürzte IP)",
         ]
     ]
-    for entry, name in rows:
+    for entry, name, _oid in rows:
         table_rows.append(
             [
                 entry.occurred_at.astimezone(UTC).strftime("%Y-%m-%d %H:%M:%S"),

@@ -217,6 +217,8 @@ export interface AuditEntry {
   id: number;
   occurred_at: string;
   user: string | null;
+  /** Objekt-ID der Person (Avatar und Profil) */
+  user_oid?: string | null;
   module: string;
   action: string;
   object_type: string | null;

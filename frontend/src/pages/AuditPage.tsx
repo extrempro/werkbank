@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { PersonName } from "../components/PersonName";
 import {
   ApiError,
   auditQuery,
@@ -152,7 +153,9 @@ export function AuditPage() {
                   <td className="nowrap" data-label="Zeitpunkt">
                     {formatDateTime(entry.occurred_at)}
                   </td>
-                  <td data-label="Person">{entry.user ?? "–"}</td>
+                  <td data-label="Person">
+                    {entry.user ? <PersonName oid={entry.user_oid} name={entry.user} /> : "–"}
+                  </td>
                   <td data-label="Modul">{entry.module}</td>
                   <td className="mono" data-label="Aktion">
                     {entry.action}

@@ -1068,10 +1068,15 @@ test("Tickets: Erfolge einschalten, Lösung zählt, Vitrine für Kolleginnen und
   await page.evaluate(() => window.scrollTo(0, 0));
   await expectNoA11yViolations(page);
 
-  // Kollegin sieht die Vitrine auf der Ticketseite, in ihrem eigenen Stil (Standard: Wappen)
+  // Kollegin öffnet über den Namen das Profil und sieht die Vitrine in ihrem eigenen Stil
   await loginAs(page, ["Tickets.Nutzer"], colleague);
   await page.goto(`/tickets/${s.number}`);
-  await page.getByRole("button", { name: `Erfolge von ${s.editor}` }).click();
+  await page.getByRole("link", { name: s.editor, exact: true }).first().click();
+  await expect(page).toHaveURL(/\/personen\//);
+  await expect(
+    page.getByRole("heading", { level: 1, name: s.editor }),
+  ).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Vitrine" })).toBeVisible();
   await expect(page.getByText("Chronist · Holz I")).toBeVisible();
   await expectNoA11yViolations(page);
 });
