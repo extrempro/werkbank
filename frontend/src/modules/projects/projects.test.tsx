@@ -257,6 +257,35 @@ describe("Seiten", () => {
     expect(screen.getByRole("alert")).toHaveTextContent("Name: Trag einen Namen ein.");
   });
 
+  it("sortiert die Projekte über den Spaltenkopf und gruppiert nach Status", async () => {
+    window.localStorage.clear();
+    stubFetch({
+      "GET /api/projects": [
+        summary,
+        { ...summary, id: 4, name: "Archiv", status: "geplant", open_tasks: 9 },
+        { ...summary, id: 5, name: "Zentrale", status: "aktiv", open_tasks: 0 },
+      ],
+    });
+    render(<ProjectsPage roles={["Projekte.Reader"]} />);
+    const region = await screen.findByRole("region", { name: "Projektliste" });
+    const names = () =>
+      within(region)
+        .getAllByRole("link")
+        .map((link) => link.textContent);
+    expect(names()).toEqual(["Archiv", "WLAN-Erneuerung", "Zentrale"]);
+    fireEvent.click(within(region).getByRole("button", { name: /Offene Punkte/ }));
+    expect(names()).toEqual(["Zentrale", "WLAN-Erneuerung", "Archiv"]);
+    fireEvent.change(screen.getByLabelText("Gruppieren"), { target: { value: "status" } });
+    const heads = within(region).getAllByRole("button", { expanded: true });
+    expect(heads.map((head) => head.textContent)).toEqual([
+      expect.stringContaining("geplant"),
+      expect.stringContaining("aktiv"),
+    ]);
+    expect(heads[1]).toHaveTextContent("2 Projekte");
+    window.localStorage.clear();
+    window.history.replaceState(null, "", "/");
+  });
+
   it("zeigt Lesenden keinen Knopf für neue Projekte", async () => {
     stubFetch({ "GET /api/projects": [] });
     render(<ProjectsPage roles={["Projekte.Reader"]} />);

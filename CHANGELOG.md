@@ -4,6 +4,13 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.210.0] – 2026-12-01
+
+### Hinzugefügt
+
+- IT-Projekte: Die Projektliste lässt sich sortieren (auch über die Spaltenköpfe, z. B. nach offenen Punkten oder Kosten) und nach Status gruppieren; angehefteter Tabellenkopf.
+- Doku-Verwaltung: Arbeitsbereiche, Seiten mit eigenen Rechten und Papierkorb mit Suche, Trefferzahl, sortierenden Spaltenköpfen und angeheftetem Kopf; Rechte und Papierkorb lassen sich nach Arbeitsbereich gruppieren.
+
 ## [0.209.0] – 2026-12-01
 
 ### Hinzugefügt

@@ -1348,3 +1348,9 @@ Ein Ordner `powershell/` kommt mit den Diensten, die PowerShell brauchen (Phase 
 ### Listen im IT-Monitoring (seit 0.209)
 
 - Sortieren und Gruppieren in der Oberfläche (Listen kommen ganz vom Server; `sortedBy`, `groupedBy` in `components/SortGroup.tsx`): FortiGate-Befunde (Stufe, Befund, Gerät, Gegenstand, Seit; Gruppen Gerät, Befund, Stufe), unbenutzte FortiGate-Objekte (Name, Art, Wert, Geräte, Unbenutzt seit), NetBird-Peers (Name, Person, Status, IP, System, Zuletzt gesehen; Gruppen Status, Betriebssystem, Person), Zabbix-Hosts (Host, Standort, Gruppen, Zustand, Probleme; Gruppen Standort, erste Gruppe, Zustand). Angehefteter Kopf und Trefferzahl; NetBird-Änderungen mit angeheftetem Kopf und „N von M“. Policies und Objekte der FortiGate behalten ihre Reihenfolge (Reihenfolge der Policy bzw. Name), Verläufe (Änderungen) bleiben nach Zeit.
+
+### Listen in IT-Projekten und Doku-Verwaltung (seit 0.210)
+
+- **Projekte:** „Sortieren“ (Projekt als Vorgabe, Status in der Reihenfolge geplant, aktiv, pausiert, abgeschlossen, Veranschlagt, Geplant, Ist, Offene Punkte, Letzter Jour Fixe) und „Gruppieren“ (nach Status, mit Zahl und geplanter Summe im Gruppenkopf); angehefteter Tabellenkopf. Die Liste kommt ganz vom Server, sortiert wird in der Oberfläche.
+- **Doku-Verwaltung:** Arbeitsbereiche, Seiten mit eigenen Rechten und Papierkorb haben eine Suche (Titel bzw. Name und Arbeitsbereich), Trefferzahl, sortierende Spaltenköpfe und einen angehefteten Kopf. Rechte und Papierkorb lassen sich nach Arbeitsbereich gruppieren; der Papierkorb zeigt zuletzt Gelöschtes zuerst.
+- Unverändert: Das Audit-Log bleibt nach Zeit (seitenweise vom Server, Export über den Filter), Aufgaben und Jour Fixe im Projekt behalten ihre eigene Reihenfolge, die Rechte-Übersicht der Verwaltung ist eine Matrix ohne Listenansicht.
