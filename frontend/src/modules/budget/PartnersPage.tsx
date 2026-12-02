@@ -1,11 +1,17 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { rowLink } from "../../components/rowLink";
 import { errorText } from "../../api";
+import { BULK_TYPE_LIMIT, BulkSummary, SelectionBar, useSelection } from "../../components/Bulk";
+import { useConfirm } from "../../components/ConfirmDialog";
 import { Link } from "../../components/Link";
 import { BUDGET_PARTNERS_PATH } from "../../navigation";
 import {
+  applyPartnerBulk,
   BUDGET_EDITOR_ROLES,
   deletePartner,
+  exportPartners,
+  previewPartnerBulk,
+  type PartnerBulk,
   createPartner,
   fetchPartners,
   partnerRoles,
@@ -158,6 +164,72 @@ export function PartnersPage({ roles }: { roles: readonly string[] }) {
     setFormOpen(false);
   };
   const [status, setStatus] = useState<string | null>(null);
+  const [alert, setAlert] = useState<string | null>(null);
+  const [round, setRound] = useState(0);
+  const [ask, confirmDialog] = useConfirm();
+  const [bulkOpen, setBulkOpen] = useState(false);
+  const [bulkField, setBulkField] = useState<PartnerBulk["field"] | "">("");
+  const [bulkValue, setBulkValue] = useState("");
+  const [bulkBusy, setBulkBusy] = useState(false);
+  const ids = (partners ?? []).map((partner) => partner.id);
+  const selection = useSelection(ids, ids);
+  const noun = (count: number) => `${count} Partner`;
+  const exportRows = (chosen: number[] | null) =>
+    exportPartners(chosen).catch((problem: unknown) =>
+      setAlert(errorText(problem, "Der Excel-Export ist fehlgeschlagen.")),
+    );
+  // Mehrfachaktion: erst die Vorschau vom Server, dann der Dialog mit Zusammenfassung
+  const runBulk = (body: PartnerBulk, title: string, action: string, danger: boolean) => {
+    setBulkBusy(true);
+    setAlert(null);
+    previewPartnerBulk(body)
+      .then((preview) =>
+        ask(
+          {
+            title,
+            action:
+              preview.affected === 0 ? "Schließen" : action.replace("{n}", noun(preview.affected)),
+            danger,
+            typeToConfirm:
+              danger && preview.affected >= BULK_TYPE_LIMIT ? String(preview.affected) : undefined,
+            text: (
+              <>
+                <BulkSummary preview={preview} showChange={!danger} />
+                <p>
+                  <button
+                    type="button"
+                    className="button-link"
+                    onClick={() => void exportRows(body.ids)}
+                  >
+                    Ganze Liste als Excel
+                  </button>
+                </p>
+              </>
+            ),
+          },
+          () =>
+            preview.affected === 0
+              ? undefined
+              : applyPartnerBulk(body).then(
+                  (result) => {
+                    selection.clear();
+                    setBulkOpen(false);
+                    const skipped = result.skipped > 0 ? `, ${result.skipped} übersprungen` : "";
+                    setStatus(
+                      `${noun(result.affected)} ${
+                        body.action === "loeschen" ? "gelöscht" : "geändert"
+                      }${skipped}.`,
+                    );
+                    setRound((current) => current + 1);
+                  },
+                  (problem: unknown) =>
+                    setAlert(errorText(problem, "Die Partner ließen sich nicht ändern.")),
+                ),
+        ),
+      )
+      .catch((problem: unknown) => setAlert(errorText(problem, "Die Vorschau ist fehlgeschlagen.")))
+      .finally(() => setBulkBusy(false));
+  };
 
   useEffect(() => {
     let active = true;
@@ -175,7 +247,7 @@ export function PartnersPage({ roles }: { roles: readonly string[] }) {
     return () => {
       active = false;
     };
-  }, []);
+  }, [round]);
 
   const onSaved = (changed: Partner) => {
     const others = (partners ?? []).filter((entry) => entry.id !== changed.id);
@@ -245,6 +317,32 @@ export function PartnersPage({ roles }: { roles: readonly string[] }) {
         <p className="panel panel-empty">Es sind noch keine Partner angelegt.</p>
       )}
       {partners && partners.length > 0 && (
+        <div className="list-head">
+          <p role="status" className="small budget-muted">
+            {partners.length} Partner
+          </p>
+          <span className="list-head-actions">
+            {canEdit && (
+              <button
+                type="button"
+                className="button button-secondary"
+                onClick={() => selection.toggleVisible(!selection.allVisible)}
+              >
+                {selection.allVisible ? "Auswahl der angezeigten aufheben" : "Angezeigte wählen"}
+              </button>
+            )}
+            <button
+              type="button"
+              className="button button-secondary"
+              onClick={() => void exportRows(null)}
+            >
+              Excel-Export
+            </button>
+          </span>
+        </div>
+      )}
+      {confirmDialog}
+      {partners && partners.length > 0 && (
         <div
           className="table-wrap card-wrap budget-table"
           tabIndex={0}
@@ -255,6 +353,17 @@ export function PartnersPage({ roles }: { roles: readonly string[] }) {
             <caption className="visually-hidden">Vertragspartner und Rechnungssteller</caption>
             <thead>
               <tr>
+                {canEdit && (
+                  <th scope="col" className="col-pick">
+                    <input
+                      type="checkbox"
+                      className="check"
+                      aria-label="Alle Partner auswählen"
+                      checked={selection.allVisible}
+                      onChange={(event) => selection.toggleVisible(event.target.checked)}
+                    />
+                  </th>
+                )}
                 <th scope="col">Name</th>
                 <th scope="col">Rolle</th>
                 <th scope="col">Kundennummer</th>
@@ -270,6 +379,17 @@ export function PartnersPage({ roles }: { roles: readonly string[] }) {
                   key={partner.id}
                   {...rowLink({ href: `${BUDGET_PARTNERS_PATH}/${partner.id}` })}
                 >
+                  {canEdit && (
+                    <td className="col-pick">
+                      <input
+                        type="checkbox"
+                        className="check"
+                        aria-label={`${partner.name} auswählen`}
+                        checked={selection.has(partner.id)}
+                        onChange={(event) => selection.toggle(partner.id, event.target.checked)}
+                      />
+                    </td>
+                  )}
                   <th scope="row">
                     <Link to={`${BUDGET_PARTNERS_PATH}/${partner.id}`}>{partner.name}</Link>
                   </th>
@@ -328,9 +448,93 @@ export function PartnersPage({ roles }: { roles: readonly string[] }) {
           </table>
         </div>
       )}
+      {canEdit && (
+        <SelectionBar selection={selection} total={ids.length} noun={["Partner", "Partner"]}>
+          <button
+            type="button"
+            className="button button-secondary"
+            aria-expanded={bulkOpen}
+            onClick={() => setBulkOpen(!bulkOpen)}
+          >
+            Bearbeiten
+          </button>
+          <button
+            type="button"
+            className="button button-secondary"
+            onClick={() => void exportRows(selection.ids)}
+          >
+            Auswahl exportieren
+          </button>
+          <button
+            type="button"
+            className="button button-secondary button-danger"
+            disabled={bulkBusy}
+            onClick={() =>
+              runBulk(
+                { ids: selection.ids, action: "loeschen" },
+                `${noun(selection.count)} löschen?`,
+                "{n} löschen",
+                true,
+              )
+            }
+          >
+            Löschen
+          </button>
+        </SelectionBar>
+      )}
+      {canEdit && bulkOpen && selection.count > 0 && (
+        <div className="actions bulk-edit" role="group" aria-label="Mehrere Partner bearbeiten">
+          <label className="filter-field">
+            Feld
+            <select
+              value={bulkField}
+              onChange={(event) => {
+                setBulkField(event.target.value as PartnerBulk["field"] | "");
+                setBulkValue("");
+              }}
+            >
+              <option value="">bitte wählen</option>
+              <option value="active">Aktiv oder stillgelegt</option>
+              <option value="is_contract_partner">Vertragspartner</option>
+              <option value="is_invoicer">Rechnungssteller</option>
+            </select>
+          </label>
+          {bulkField !== "" && (
+            <label className="filter-field">
+              Neuer Wert
+              <select value={bulkValue} onChange={(event) => setBulkValue(event.target.value)}>
+                <option value="">bitte wählen</option>
+                <option value="ja">{bulkField === "active" ? "aktiv" : "ja"}</option>
+                <option value="nein">{bulkField === "active" ? "stillgelegt" : "nein"}</option>
+              </select>
+            </label>
+          )}
+          <button
+            type="button"
+            className="button button-primary"
+            disabled={!bulkField || bulkValue === "" || bulkBusy}
+            onClick={() =>
+              bulkField &&
+              runBulk(
+                { ids: selection.ids, action: "setzen", field: bulkField, value: bulkValue },
+                `${noun(selection.count)} ändern?`,
+                "{n} ändern",
+                false,
+              )
+            }
+          >
+            Vorschau und bestätigen
+          </button>
+        </div>
+      )}
       <Feedback
-        message={status ? { kind: "status", text: status } : null}
-        onClose={() => setStatus(null)}
+        message={
+          alert ? { kind: "alert", text: alert } : status ? { kind: "status", text: status } : null
+        }
+        onClose={() => {
+          setStatus(null);
+          setAlert(null);
+        }}
       />
     </div>
   );

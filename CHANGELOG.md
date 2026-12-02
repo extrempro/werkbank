@@ -4,6 +4,13 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.194.0] – 2026-12-01
+
+### Hinzugefügt
+
+- IT-Budget › Verträge: Mehrfachauswahl mit „Bearbeiten“ (Vertragspartner, Rechnungssteller, AVV), „Löschen“ (Budgetposten bleiben) und „Excel-Export“ mit Laufzeit, Kündigung, Beträgen, Soll und Ist (`POST /api/budget/contracts/bulk/preview`, `…/bulk/apply`, `…/export`).
+- IT-Budget › Partner: Mehrfachauswahl mit „Bearbeiten“ (aktiv/stillgelegt, Vertragspartner, Rechnungssteller), „Löschen“ nur ohne Verträge, Rechnungen und Budgetposten, und „Excel-Export“ (`POST /api/budget/partners/bulk/preview`, `…/bulk/apply`, `…/export`).
+
 ## [0.193.0] – 2026-12-01
 
 ### Hinzugefügt
