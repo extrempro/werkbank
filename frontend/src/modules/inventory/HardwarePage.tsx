@@ -1,4 +1,6 @@
 import { useEffect, useState, type FormEvent } from "react";
+import { BulkSummary, SelectionBar, useSelection } from "../../components/Bulk";
+import { Feedback, type FeedbackMessage } from "../../components/Feedback";
 import { rowLink } from "../../components/rowLink";
 import {
   ErrorSummary,
@@ -16,19 +18,26 @@ import { Link } from "../../components/Link";
 import { INVENTORY_MASTER_PATH } from "../../navigation";
 import { navigate } from "../../router";
 import {
+  applyHardwareBulk,
   createHardware,
+  exportHardware,
   fetchHardwareList,
   fetchMasterData,
   hardwarePath,
   INVENTORY_EDITOR_ROLE,
   modelLabel,
+  previewHardwareBulk,
   SOURCE_LABELS,
   today,
+  WHEREABOUTS_LABELS,
+  type HardwareBulk,
+  type HardwareBulkField,
   type HardwareList,
   type HardwareSummary,
   type LookupItem,
   type ListState,
   type MasterData,
+  type Whereabouts,
 } from "./api";
 import { LookupPicker } from "./LookupPicker";
 import { MoreButton, useDebounced, usePagedList } from "./paged";
@@ -373,6 +382,20 @@ export function HardwarePage({ roles }: { roles: readonly string[] }) {
   const [query, setQuery] = useState("");
   const [kindId, setKindId] = useState<number | null>(null);
   const [creating, setCreating] = useState(false);
+  const [round, setRound] = useState(0);
+  const [message, setMessage] = useState<FeedbackMessage | null>(null);
+  const [ask, confirmDialog] = useConfirm();
+  // Mehrfachbearbeitung: offenes Feld („bearbeiten“ oder „ausmustern“) und Eingaben
+  const [bulkPanel, setBulkPanel] = useState<"" | "bearbeiten" | "ausmustern">("");
+  const [bulkBusy, setBulkBusy] = useState(false);
+  const [bulkField, setBulkField] = useState<HardwareBulkField | "">("");
+  const [bulkValue, setBulkValue] = useState("");
+  const [bulkRoom, setBulkRoom] = useState<LookupItem | null>(null);
+  const [retireReason, setRetireReason] = useState("");
+  const [retireWhere, setRetireWhere] = useState<Whereabouts | "">("");
+  const [retireDay, setRetireDay] = useState(today());
+  const [retireWiped, setRetireWiped] = useState(false);
+  const [retireNote, setRetireNote] = useState("");
 
   useEffect(() => {
     let active = true;
@@ -387,20 +410,94 @@ export function HardwarePage({ roles }: { roles: readonly string[] }) {
   }, []);
 
   const search = useDebounced(query);
-  const paged = usePagedList<HardwareSummary, { kinds: HardwareList["kinds"] }>(
+  const paged = usePagedList<
+    HardwareSummary,
+    { kinds: HardwareList["kinds"]; ids: HardwareList["ids"] }
+  >(
     `${state}|${kindId ?? ""}|${search}`,
-    0,
+    round,
     (offset, limit) =>
       fetchHardwareList(state, search, kindId, offset, limit).then((result) => ({
         items: result.items,
         total: result.total,
-        extra: { kinds: result.kinds },
+        extra: { kinds: result.kinds, ids: result.ids },
       })),
     "Die Hardware konnte nicht geladen werden.",
   );
   const shown = paged.items;
   const kindsInList = paged.extra?.kinds ?? [];
   const listFailed = paged.error;
+  const shownIds = (shown ?? []).map((device) => device.id);
+  const selection = useSelection(shownIds, paged.extra?.ids ?? shownIds);
+  const noun = (count: number) => (count === 1 ? "1 Gerät" : `${count} Geräte`);
+  const models = (master?.makers ?? []).flatMap((maker) =>
+    maker.models.map((model) => ({ id: model.id, label: `${maker.name} ${model.name}` })),
+  );
+
+  const exportRows = (ids: number[] | null) =>
+    exportHardware(ids ? { ids } : { state, q: search, kind: kindId }).catch((problem: unknown) =>
+      setMessage({
+        kind: "alert",
+        text: errorText(problem, "Der Excel-Export ist fehlgeschlagen."),
+      }),
+    );
+
+  // Mehrfachaktion: erst die Vorschau vom Server, dann der Dialog mit Zusammenfassung
+  const runBulk = (body: HardwareBulk, title: string, action: string) => {
+    setBulkBusy(true);
+    previewHardwareBulk(body)
+      .then((preview) => {
+        ask(
+          {
+            title,
+            action:
+              preview.affected === 0 ? "Schließen" : action.replace("{n}", noun(preview.affected)),
+            text: (
+              <>
+                <BulkSummary preview={preview} />
+                <p>
+                  <button
+                    type="button"
+                    className="button-link"
+                    onClick={() => void exportRows(body.ids)}
+                  >
+                    Ganze Liste als Excel
+                  </button>
+                </p>
+              </>
+            ),
+          },
+          () =>
+            preview.affected === 0
+              ? undefined
+              : applyHardwareBulk(body).then(
+                  (done) => {
+                    selection.clear();
+                    setBulkPanel("");
+                    const skipped = done.skipped > 0 ? `, ${done.skipped} übersprungen` : "";
+                    setMessage({
+                      kind: "status",
+                      text: `${noun(done.affected)} ${
+                        body.action === "ausmustern" ? "ausgemustert" : "geändert"
+                      }${skipped}.`,
+                    });
+                    setRound((current) => current + 1);
+                  },
+                  (problem: unknown) =>
+                    setMessage({
+                      kind: "alert",
+                      text: errorText(problem, "Die Geräte ließen sich nicht ändern."),
+                    }),
+                ),
+        );
+      })
+      .catch((problem: unknown) =>
+        setMessage({ kind: "alert", text: errorText(problem, "Die Vorschau ist fehlgeschlagen.") }),
+      )
+      .finally(() => setBulkBusy(false));
+  };
+  const bulkReady = bulkField !== "" && (bulkField !== "kind_id" || bulkValue !== "") && !bulkBusy;
+  const retireReady = retireReason !== "" && retireWhere !== "" && retireDay !== "" && !bulkBusy;
 
   return (
     <div className="page page-wide">
@@ -440,6 +537,8 @@ export function HardwarePage({ roles }: { roles: readonly string[] }) {
           {failed}
         </p>
       )}
+      <Feedback message={message} onClose={() => setMessage(null)} />
+      {confirmDialog}
 
       <section className="panel" aria-labelledby="hardware-liste">
         <div className="panel-head">
@@ -510,11 +609,48 @@ export function HardwarePage({ roles }: { roles: readonly string[] }) {
           )}
         </div>
         {shown && shown.length > 0 && (
+          <div className="list-head">
+            <p className="small">
+              {shown.length < paged.total ? `${shown.length} von ${paged.total}` : paged.total}{" "}
+              {paged.total === 1 ? "Gerät" : "Geräte"}
+            </p>
+            <span className="list-head-actions">
+              {canEdit && (
+                <button
+                  type="button"
+                  className="button button-secondary"
+                  onClick={() => selection.toggleVisible(!selection.allVisible)}
+                >
+                  {selection.allVisible ? "Auswahl der angezeigten aufheben" : "Angezeigte wählen"}
+                </button>
+              )}
+              <button
+                type="button"
+                className="button button-secondary"
+                onClick={() => void exportRows(null)}
+              >
+                Excel-Export
+              </button>
+            </span>
+          </div>
+        )}
+        {shown && shown.length > 0 && (
           <div className="table-wrap card-wrap">
             <table className="table-cards" role="table">
               <caption className="visually-hidden">Geräte im IT-Bestand</caption>
               <thead role="rowgroup">
                 <tr role="row">
+                  {canEdit && (
+                    <th scope="col" role="columnheader" className="col-pick">
+                      <input
+                        type="checkbox"
+                        className="check"
+                        aria-label="Alle angezeigten Geräte auswählen"
+                        checked={selection.allVisible}
+                        onChange={(event) => selection.toggleVisible(event.target.checked)}
+                      />
+                    </th>
+                  )}
                   <th scope="col" role="columnheader">
                     Gerät
                   </th>
@@ -541,6 +677,17 @@ export function HardwarePage({ roles }: { roles: readonly string[] }) {
               <tbody role="rowgroup">
                 {shown.map((device) => (
                   <tr key={device.id} role="row" {...rowLink({ href: hardwarePath(device.id) })}>
+                    {canEdit && (
+                      <td role="cell" className="col-pick">
+                        <input
+                          type="checkbox"
+                          className="check"
+                          aria-label={`${device.name} auswählen`}
+                          checked={selection.has(device.id)}
+                          onChange={(event) => selection.toggle(device.id, event.target.checked)}
+                        />
+                      </td>
+                    )}
                     <th scope="row" role="rowheader">
                       <Link to={hardwarePath(device.id)}>{device.name}</Link>
                       {device.hostname && (
@@ -581,6 +728,205 @@ export function HardwarePage({ roles }: { roles: readonly string[] }) {
             loading={paged.loadingMore}
             onMore={paged.more}
           />
+        )}
+        {canEdit && (
+          <SelectionBar selection={selection} total={paged.total} noun={["Gerät", "Geräte"]}>
+            <button
+              type="button"
+              className="button button-secondary"
+              aria-expanded={bulkPanel === "bearbeiten"}
+              onClick={() => setBulkPanel(bulkPanel === "bearbeiten" ? "" : "bearbeiten")}
+            >
+              Bearbeiten
+            </button>
+            <button
+              type="button"
+              className="button button-secondary"
+              aria-expanded={bulkPanel === "ausmustern"}
+              onClick={() => setBulkPanel(bulkPanel === "ausmustern" ? "" : "ausmustern")}
+            >
+              Ausmustern
+            </button>
+            <button
+              type="button"
+              className="button button-secondary"
+              onClick={() => void exportRows(selection.ids)}
+            >
+              Auswahl exportieren
+            </button>
+          </SelectionBar>
+        )}
+        {canEdit && bulkPanel === "bearbeiten" && selection.count > 0 && master && (
+          <div className="actions bulk-edit" role="group" aria-label="Mehrere Geräte bearbeiten">
+            <label className="filter-field">
+              Feld
+              <select
+                value={bulkField}
+                onChange={(event) => {
+                  setBulkField(event.target.value as HardwareBulkField | "");
+                  setBulkValue("");
+                  setBulkRoom(null);
+                }}
+              >
+                <option value="">bitte wählen</option>
+                <option value="room_id">Raum</option>
+                <option value="kind_id">Art</option>
+                <option value="model_id">Hersteller und Modell</option>
+                <option value="purchased_on">Angeschafft am</option>
+              </select>
+            </label>
+            {bulkField === "room_id" && (
+              <div className="bulk-edit-wide">
+                <LookupPicker
+                  kind="room"
+                  label="Neuer Raum"
+                  hint="leer: kein Raum"
+                  placeholder="Raum, Etage oder Standort …"
+                  value={bulkRoom}
+                  onChange={setBulkRoom}
+                />
+              </div>
+            )}
+            {(bulkField === "kind_id" || bulkField === "model_id") && (
+              <label className="filter-field">
+                Neuer Wert
+                <select value={bulkValue} onChange={(event) => setBulkValue(event.target.value)}>
+                  <option value="">
+                    {bulkField === "model_id" ? "kein Modell" : "bitte wählen"}
+                  </option>
+                  {bulkField === "kind_id" &&
+                    master.kinds.map((kind) => (
+                      <option key={kind.id} value={kind.id}>
+                        {kind.name}
+                      </option>
+                    ))}
+                  {bulkField === "model_id" &&
+                    models.map((model) => (
+                      <option key={model.id} value={model.id}>
+                        {model.label}
+                      </option>
+                    ))}
+                </select>
+              </label>
+            )}
+            {bulkField === "purchased_on" && (
+              <label className="filter-field">
+                Neues Datum (leer: unbekannt)
+                <input
+                  type="date"
+                  value={bulkValue}
+                  min="1990-01-01"
+                  max={today()}
+                  onChange={(event) => setBulkValue(event.target.value)}
+                />
+              </label>
+            )}
+            <button
+              type="button"
+              className="button button-primary"
+              disabled={!bulkReady}
+              onClick={() =>
+                bulkField &&
+                runBulk(
+                  {
+                    ids: selection.ids,
+                    action: "setzen",
+                    field: bulkField,
+                    value:
+                      bulkField === "room_id" ? (bulkRoom ? String(bulkRoom.id) : "") : bulkValue,
+                  },
+                  `${noun(selection.count)} ändern?`,
+                  "{n} ändern",
+                )
+              }
+            >
+              Vorschau und bestätigen
+            </button>
+          </div>
+        )}
+        {canEdit && bulkPanel === "ausmustern" && selection.count > 0 && master && (
+          <div className="actions bulk-edit" role="group" aria-label="Mehrere Geräte ausmustern">
+            <label className="filter-field">
+              Grund
+              <select
+                value={retireReason}
+                onChange={(event) => setRetireReason(event.target.value)}
+              >
+                <option value="">bitte wählen</option>
+                {master.reasons.map((reason) => (
+                  <option key={reason.id} value={reason.id}>
+                    {reason.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="filter-field">
+              Verbleib
+              <select
+                value={retireWhere}
+                onChange={(event) => setRetireWhere(event.target.value as Whereabouts | "")}
+              >
+                <option value="">bitte wählen</option>
+                {(Object.keys(WHEREABOUTS_LABELS) as Whereabouts[]).map((key) => (
+                  <option key={key} value={key}>
+                    {WHEREABOUTS_LABELS[key]}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="filter-field">
+              Datum
+              <input
+                type="date"
+                value={retireDay}
+                max={today()}
+                onChange={(event) => setRetireDay(event.target.value)}
+              />
+            </label>
+            <label className="filter-field">
+              Notiz (freiwillig)
+              <input
+                type="text"
+                value={retireNote}
+                maxLength={300}
+                onChange={(event) => setRetireNote(event.target.value)}
+              />
+            </label>
+            <label className="check-label bulk-edit-wide">
+              <input
+                type="checkbox"
+                checked={retireWiped}
+                onChange={(event) => setRetireWiped(event.target.checked)}
+              />
+              Bei Geräten mit Datenträger ist er gelöscht oder vernichtet. Ohne Haken werden sie
+              übersprungen.
+            </label>
+            <button
+              type="button"
+              className="button button-primary"
+              disabled={!retireReady}
+              onClick={() =>
+                retireWhere &&
+                runBulk(
+                  {
+                    ids: selection.ids,
+                    action: "ausmustern",
+                    retire: {
+                      reason_id: Number(retireReason),
+                      whereabouts: retireWhere,
+                      retired_on: retireDay,
+                      wiped: retireWiped,
+                      note: retireNote.trim(),
+                    },
+                  },
+                  `${noun(selection.count)} ausmustern?`,
+                  "{n} ausmustern",
+                )
+              }
+            >
+              Vorschau und bestätigen
+            </button>
+          </div>
         )}
       </section>
     </div>

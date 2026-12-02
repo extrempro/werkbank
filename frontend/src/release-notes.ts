@@ -24,16 +24,16 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
-    version: "0.190.1",
+    version: "0.191.0",
     date: "2026-12-01",
-    summary: "Import: keine doppelten Stellen mehr.",
+    summary: "Hardware: mehrere Geräte auf einmal bearbeiten, ausmustern und exportieren.",
     sections: [
       {
-        area: "Lizenzverwaltung",
+        area: "IT-Bestand",
         entries: [
-          "Ein erneuter Import legt Personen nicht mehr doppelt an und überschreibt keine Stelle, auf der schon jemand anderes sitzt.",
-          "Sitzt eine Person schon auf einer Stelle oder steht sie mehrmals in der Datei, schlägt der Import „weglassen“ vor. Du kannst das je Zeile ändern.",
-          "Wählst du eine Person von Hand, prüft die Werkbank die Zeile gleich noch einmal.",
+          "In der Liste „Hardware“ hakst du mehrere Geräte an und setzt für alle denselben Raum, dieselbe Art, dasselbe Modell oder dasselbe Anschaffungsdatum.",
+          "Mehrere Geräte lassen sich zusammen ausmustern. Vorher siehst du, was nicht geht, zum Beispiel ein verliehenes Gerät; die übrigen werden trotzdem ausgemustert.",
+          "„Excel-Export“ über der Liste lädt alle Geräte, die zu Suche und Filter passen.",
         ],
       },
     ],

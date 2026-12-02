@@ -4,11 +4,11 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
-## [0.190.1] – 2026-12-01
+## [0.191.0] – 2026-12-01
 
-### Behoben
+### Hinzugefügt
 
-- M365 › Lizenzverwaltung › Import: Ein erneuter Import legt Personen nicht mehr doppelt an und übernimmt keine Stelle, auf der schon eine andere Person sitzt. Jede vorhandene Stelle passt zu höchstens einer Zeile (zuerst die eigene Stelle der Person in der Organisation, dann freie Stellen oder solche mit demselben Namen als Text am gleichen Platz). Sitzt eine Person schon auf einer Stelle oder steht sie mehrmals in der Datei, ist „weglassen“ vorgeschlagen. Von Hand gewählte Personen gehen an die Prüfung (`persons`), die Zuordnung und Vorschlag damit neu rechnet.
+- IT-Bestand › Hardware: Mehrfachbearbeitung und Excel-Export. Auswahl per Kästchen, „Angezeigte wählen“, „Alle N Treffer wählen“ (`GET /api/inventory/hardware` liefert `ids`). „Bearbeiten“ setzt Raum, Art, Hersteller und Modell oder Anschaffungsdatum, „Ausmustern“ mit Grund, Verbleib, Datum und Bestätigung für Datenträger. Vorschau mit „geht nicht“ und Grund (verliehen, reserviert, Datenträger nicht bestätigt), Eintrag im Verlauf je Gerät, Audit je Vorgang (`POST /api/inventory/hardware/bulk/preview`, `…/bulk/apply`). „Excel-Export“ aller Treffer oder der Auswahl (`POST /api/inventory/hardware/export`, beide Rollen).
 
 ## [0.190.0] – 2026-12-01
 

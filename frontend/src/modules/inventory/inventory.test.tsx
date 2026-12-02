@@ -187,6 +187,77 @@ describe("Hardware-Liste", () => {
   });
 });
 
+describe("Hardware mehrfach bearbeiten", () => {
+  it("wählt alle Treffer, zeigt die Vorschau und mustert nach Bestätigung aus", async () => {
+    const kinds = [{ id: 1, name: "Notebook" }];
+    const calls = stubFetch({
+      // Bulk-Routen vor der Liste: stubFetch vergleicht mit startsWith
+      "POST /api/inventory/hardware/bulk/preview": {
+        total: 3,
+        affected: 2,
+        groups: [
+          { kind: "aendern", count: 2, reason: "" },
+          { kind: "nicht_moeglich", count: 1, reason: "Datenträger nicht als gelöscht bestätigt" },
+        ],
+        samples: [{ id: 8, title: "Monitor 27 Zoll", before: "im Bestand", after: "ausgemustert" }],
+      },
+      "POST /api/inventory/hardware/bulk/apply": { affected: 2, unchanged: 0, skipped: 1 },
+      "GET /api/inventory/hardware": {
+        items: [notebook, monitor],
+        total: 3,
+        kinds,
+        ids: [7, 8, 12],
+      },
+      "GET /api/inventory/master-data": master,
+    });
+    render(<HardwarePage roles={["Bestand.Editor"]} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Angezeigte wählen" }));
+    expect(screen.getByText("2 Geräte ausgewählt")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Alle 3 Treffer wählen" }));
+    expect(screen.getByText("3 Geräte ausgewählt")).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "Ausmustern" }));
+    const panel = screen.getByRole("group", { name: "Mehrere Geräte ausmustern" });
+    const start = within(panel).getByRole("button", { name: "Vorschau und bestätigen" });
+    expect(start).toBeDisabled();
+    fireEvent.change(within(panel).getByLabelText("Grund"), { target: { value: "3" } });
+    fireEvent.change(within(panel).getByLabelText("Verbleib"), { target: { value: "entsorgt" } });
+    fireEvent.click(start);
+    expect(await screen.findByRole("alertdialog", { name: "3 Geräte ausmustern?" })).toBeTruthy();
+    expect(screen.getByText(/Datenträger nicht als gelöscht bestätigt/)).toBeTruthy();
+    const preview = calls.find((call) => call.url.endsWith("/bulk/preview"));
+    expect(preview?.body).toMatchObject({
+      ids: [7, 8, 12],
+      action: "ausmustern",
+      retire: { reason_id: 3, whereabouts: "entsorgt", wiped: false },
+    });
+
+    await confirmDialog("2 Geräte ausmustern");
+    expect(await screen.findByText("2 Geräte ausgemustert, 1 übersprungen.")).toBeTruthy();
+    expect(calls.some((call) => call.url.endsWith("/bulk/apply"))).toBe(true);
+  });
+
+  it("exportiert alle Treffer mit dem Filter und Leser sehen keine Auswahl", async () => {
+    const calls = stubFetch({
+      "POST /api/inventory/hardware/export": {},
+      "GET /api/inventory/hardware": { items: [notebook], total: 1, kinds: [], ids: [7] },
+      "GET /api/inventory/master-data": master,
+    });
+    vi.stubGlobal("URL", { ...URL, createObjectURL: () => "blob:x", revokeObjectURL: () => {} });
+    render(<HardwarePage roles={["Bestand.Reader"]} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Excel-Export" }));
+    expect(screen.queryByRole("button", { name: "Angezeigte wählen" })).toBeNull();
+    expect(screen.queryByRole("checkbox")).toBeNull();
+    await vi.waitFor(() =>
+      expect(calls.find((call) => call.url.endsWith("/hardware/export"))?.body).toEqual({
+        state: "aktiv",
+        q: "",
+        kind: null,
+      }),
+    );
+  });
+});
+
 describe("Gerät", () => {
   it("zeigt im Reiter Technik die Daten aus Lenovo PSREF und holt sie neu", async () => {
     const psref = {
