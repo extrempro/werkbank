@@ -44,6 +44,8 @@ class AreaOut(BaseModel):
 
 class PersonOut(BaseModel):
     id: uuid.UUID
+    # Objekt-ID aus Entra (Profilseite)
+    oid: str
     display_name: str
     email: str | None
     avatar_url: str | None
@@ -65,6 +67,7 @@ class OverviewOut(BaseModel):
 def _person(user: User, etag: str | None) -> PersonOut:
     return PersonOut(
         id=user.id,
+        oid=user.entra_oid.lower(),
         display_name=user.display_name,
         email=user.email,
         avatar_url=avatar_url(user.id, etag),

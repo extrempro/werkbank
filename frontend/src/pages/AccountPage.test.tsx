@@ -125,10 +125,11 @@ describe("AccountPage", () => {
     stubSessions();
     const url = "/api/users/11111111-1111-1111-1111-111111111111/avatar?v=abc";
     const { container } = render(<AccountPage me={{ ...me, avatar_url: url }} />);
-    const image = container.querySelector("img.avatar");
+    // Die Initialen liegen unter dem Bild; fällt das Bild aus, bleiben nur sie
+    const image = container.querySelector(".avatar img");
     expect(image).toHaveAttribute("src", url);
-    expect(screen.queryByText("EB")).toBeNull();
     fireEvent.error(image as Element);
+    expect(container.querySelector(".avatar img")).toBeNull();
     expect(screen.getByText("EB")).toBeInTheDocument();
   });
 

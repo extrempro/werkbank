@@ -9,6 +9,7 @@ import { Feedback, type FeedbackMessage } from "../../components/Feedback";
 import { InfoTip } from "../../components/InfoTip";
 import { Link } from "../../components/Link";
 import { useDebounced } from "../inventory/paged";
+import { PersonName } from "../../components/PersonName";
 import { AreaTag } from "./AreaTag";
 import { areaColorClass, colorsOf } from "./areaColors";
 import {
@@ -616,9 +617,19 @@ export function TicketTable({
                   )}
                   <td data-label="Zuständig">
                     {mine && <span className="badge-du">Du</span>}
-                    {ticket.assignee_name || "–"}
+                    {ticket.assignee_oid ? (
+                      <PersonName
+                        oid={ticket.assignee_oid}
+                        name={ticket.assignee_name || "Unbekannt"}
+                        link={false}
+                      />
+                    ) : (
+                      "–"
+                    )}
                   </td>
-                  <td data-label="Melder">{ticket.reporter_name || "–"}</td>
+                  <td data-label="Melder">
+                    {ticket.reporter_name ? <PersonName name={ticket.reporter_name} /> : "–"}
+                  </td>
                   <td className="nowrap" data-label="Geändert">
                     {formatDateTime(ticket.updated_at)}
                   </td>

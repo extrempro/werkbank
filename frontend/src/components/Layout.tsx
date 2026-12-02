@@ -91,6 +91,8 @@ import {
   TICKETS_MEMBER,
 } from "../navigation";
 import { AccountPage } from "../pages/AccountPage";
+import { PersonPage } from "../pages/PersonPage";
+import { PERSON_PATH } from "./PersonName";
 import { AdminPage } from "../pages/AdminPage";
 import { AuditPage } from "../pages/AuditPage";
 import { NewsPage } from "../pages/NewsPage";
@@ -492,6 +494,9 @@ export function Layout({ me }: LayoutProps) {
   const licenseMatch = /^\/m365\/lizenzen\/(\d{1,9})$/.exec(path);
   const licenseId = licenseMatch ? Number(licenseMatch[1]) : null;
 
+  const personMatch = new RegExp(`^${PERSON_PATH}/([^/]{1,80})$`).exec(path);
+  const personOid = personMatch ? decodeURIComponent(personMatch[1] as string) : null;
+
   const handbookRoute = parseHandbookPath(path);
   const dokuPage = parseDokuPagePath(path);
   const dokuAdmin = parseDokuAdminPath(path);
@@ -509,6 +514,10 @@ export function Layout({ me }: LayoutProps) {
     page = <StartPage me={me} tasks={tasks} />;
   } else if (path === ACCOUNT_PATH) {
     page = <AccountPage me={me} tickets={navRoles.includes(TICKETS_MEMBER)} />;
+  } else if (personOid !== null) {
+    page = (
+      <PersonPage key={personOid} oid={personOid} tickets={navRoles.includes(TICKETS_MEMBER)} />
+    );
   } else if (path === SEARCH_PATH) {
     page = <SearchPage roles={me.roles} />;
   } else if (path === NEWS_PATH) {

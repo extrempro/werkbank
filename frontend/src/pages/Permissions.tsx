@@ -2,6 +2,8 @@ import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties }
 import { rowLink } from "../components/rowLink";
 import { errorText, formatDateTime, getJson, postJson, putJson } from "../api";
 import { Avatar } from "../components/Avatar";
+import { Link } from "../components/Link";
+import { PersonName, personPath } from "../components/PersonName";
 import { useConfirm } from "../components/ConfirmDialog";
 import { Feedback, type FeedbackMessage } from "../components/Feedback";
 import { FilterBar } from "../components/FilterBar";
@@ -21,6 +23,7 @@ export interface PermissionArea {
 
 export interface PermissionPerson {
   id: string;
+  oid: string;
   display_name: string;
   email: string | null;
   avatar_url: string | null;
@@ -364,7 +367,12 @@ function PersonRow({
             onOpen();
           }}
         >
-          {person.display_name}
+          <PersonName
+            oid={person.oid}
+            name={person.display_name}
+            avatarUrl={person.avatar_url}
+            link={false}
+          />
         </a>
         {person.email && <span className="small perm-mail">{person.email}</span>}
       </td>
@@ -431,7 +439,8 @@ function PersonDetail({
               {person.email ?? "ohne Mail-Adresse"} ·{" "}
               {person.last_login_at
                 ? `zuletzt angemeldet ${formatDateTime(person.last_login_at)}`
-                : "noch nie angemeldet"}
+                : "noch nie angemeldet"}{" "}
+              · <Link to={personPath(person.oid)}>Profil ansehen</Link>
             </p>
           </div>
         </div>
