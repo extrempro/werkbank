@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { PersonName } from "../../../components/PersonName";
 import { LinkRow } from "../../../components/rowLink";
 import { errorText, formatDateTime } from "../../../api";
 import { ConfirmButton, useConfirm } from "../../../components/ConfirmDialog";
@@ -358,8 +359,16 @@ function FindingDetail({
                 {row.exception.expires_at
                   ? `gilt bis ${formatDateTime(row.exception.expires_at)}`
                   : "unbegrenzt, bis sich der Gegenstand ändert"}
-                {row.exception.created_by ? ` · von ${row.exception.created_by}` : ""} · am{" "}
-                {formatDateTime(row.exception.created_at)}
+                {row.exception.created_by && (
+                  <>
+                    {" · von "}
+                    <PersonName
+                      oid={row.exception.created_by_oid}
+                      name={row.exception.created_by}
+                    />
+                  </>
+                )}{" "}
+                · am {formatDateTime(row.exception.created_at)}
               </span>
             </dd>
           </div>

@@ -1,4 +1,5 @@
 import { EmojiPicker } from "../../components/EmojiPicker";
+import { PersonName } from "../../components/PersonName";
 import { useCallback, useEffect, useId, useState, type FormEvent } from "react";
 import { Field, Segmented } from "../../components/Field";
 import { errorText, formatDateTime } from "../../api";
@@ -284,7 +285,9 @@ function RightsTab({ notify }: { notify: Notify }) {
                   <td data-label="Arbeitsbereich">{page.space}</td>
                   <td data-label="Abweichung">{page.summary}</td>
                   <td data-label="Geändert von">
-                    {page.changed_by_name}
+                    {page.changed_by_name && (
+                      <PersonName oid={page.changed_by_oid} name={page.changed_by_name} />
+                    )}
                     {page.changed_at && (
                       <span className="small doku-cell-sub">{formatDateTime(page.changed_at)}</span>
                     )}
@@ -455,7 +458,7 @@ function TrashTab({ notify }: { notify: Notify }) {
                   </th>
                   <td data-label="Arbeitsbereich">{item.space}</td>
                   <td data-label="Gelöscht von">
-                    {item.deleted_by_name}
+                    <PersonName oid={item.deleted_by_oid} name={item.deleted_by_name} />
                     <span className="small doku-cell-sub">{formatDateTime(item.deleted_at)}</span>
                   </td>
                   <td data-label="Endgültig weg am">{formatDateTime(item.purge_at)}</td>

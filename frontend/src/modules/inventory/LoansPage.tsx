@@ -1,4 +1,5 @@
 import { useEffect, useId, useState, type FormEvent } from "react";
+import { PersonName } from "../../components/PersonName";
 import { errorText } from "../../api";
 import { ConfirmButton } from "../../components/ConfirmDialog";
 import { FilterBar } from "../../components/FilterBar";
@@ -331,7 +332,9 @@ function LoanDetail({
               {loan.state === "geplant" ? "geplant ab" : "ausgegeben am"}{" "}
               {formatDay(loan.issued_on)}
             </p>
-            <h2 id="verleih-titel">{loan.person_name}</h2>
+            <h2 id="verleih-titel">
+              <PersonName oid={loan.person_oid} name={loan.person_name} size="small" />
+            </h2>
             <p className="small">
               <span className={`pill ${LOAN_STATES[loan.state].pill}`}>
                 {LOAN_STATES[loan.state].label}
@@ -629,7 +632,9 @@ export function LoansPage({
                           {LOAN_STATES[entry.state].label}
                         </span>
                       </span>
-                      <strong>{entry.person_name}</strong>
+                      <strong>
+                        <PersonName oid={entry.person_oid} name={entry.person_name} link={false} />
+                      </strong>
                       <span className="small">
                         {entry.items === 1 ? "1 Gerät" : `${entry.items} Geräte`}
                         {entry.items_open > 0 && entry.items_open < entry.items

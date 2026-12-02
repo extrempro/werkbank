@@ -1,4 +1,5 @@
 import { useConfirm } from "../../components/ConfirmDialog";
+import { PersonName } from "../../components/PersonName";
 import { DokuBacklinks } from "../doku/DokuBacklinks";
 import { InfoTip } from "../../components/InfoTip";
 import { useEffect, useState, type FormEvent } from "react";
@@ -402,7 +403,8 @@ function Overview({
     <>
       {device.loan && (
         <p className="hint-box">
-          Verliehen an {device.loan.person_name} bis {formatDay(device.loan.due_on)} ·{" "}
+          Verliehen an <PersonName oid={device.loan.person_oid} name={device.loan.person_name} />{" "}
+          bis {formatDay(device.loan.due_on)} ·{" "}
           <Link to={loanPath(device.loan.id)}>Verleih {device.loan.number} öffnen</Link>
         </p>
       )}
@@ -590,7 +592,13 @@ function History({ device }: { device: Hardware }) {
               <li key={`${event.occurred_at}-${index}`}>
                 <div className="timeline-head">
                   <strong>{formatDate(event.occurred_at)}</strong>
-                  <span className="small">{event.who}</span>
+                  <span className="small">
+                    {event.who_oid ? (
+                      <PersonName oid={event.who_oid} name={event.who} />
+                    ) : (
+                      event.who
+                    )}
+                  </span>
                 </div>
                 <span>{event.text}</span>
               </li>

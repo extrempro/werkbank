@@ -321,7 +321,7 @@ export const AREAS: readonly Area[] = [
               },
               {
                 kind: "text",
-                text: "Vor dem Namen einer Person steht ihr Bild aus Microsoft oder ihre Initialen, zum Beispiel bei Tickets, im Audit-Log und in der Lizenzverwaltung. Ein Klick auf den Namen öffnet ihr Profil: Abteilung, Funktion, E-Mail und Telefon, dazu gemeinsame Ticket-Bereiche mit ihren offenen Tickets und, wenn sie das freigegeben hat, ihre Vitrine. Externe Melder haben ein neutrales Symbol und kein Profil.",
+                text: "Vor dem Namen einer Person steht überall ihr Bild aus Microsoft oder ihre Initialen, zum Beispiel bei Tickets, in der Doku, im IT-Bestand, im IT-Budget und im Audit-Log. Bei älteren Einträgen, die nur den Namen kennen, stehen nur die Initialen, ohne Klick aufs Profil. Ein Klick auf den Namen öffnet ihr Profil: Abteilung, Funktion, E-Mail und Telefon, dazu gemeinsame Ticket-Bereiche mit ihren offenen Tickets und, wenn sie das freigegeben hat, ihre Vitrine. Externe Melder haben ein neutrales Symbol und kein Profil.",
               },
             ],
             links: [

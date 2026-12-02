@@ -4,6 +4,12 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.203.0] – 2026-12-01
+
+### Geändert
+
+- Avatar und Link aufs Profil jetzt überall, wo Personen genannt werden: IT-Budget (Rechnungen, Import), Doku (Seite, Sperre, Kommentare, Versionen, Rechte, Papierkorb), IT-Bestand (Stellen, Ausgaben, Verleih, Rückgaben, Vorgänge, Verlauf), Gerätezuordnung, M365 (Bewertung, Verlauf der Angaben), Evergreen (Notizen), FortiGate (Ausnahmen), NetBird (Bestätigung), Rückmeldungen, Datensicherung, Aufbewahrung von Tickets und Verlauf von Lizenzstellen. Schnittstellen geben dafür die Objekt-ID mit (`…_oid`, `core/people.py`); die Doku speichert sie zu neuen Einträgen (Migration 0116). Ältere Einträge ohne Objekt-ID zeigen die Initialen ohne Link.
+
 ## [0.202.0] – 2026-12-01
 
 ### Hinzugefügt

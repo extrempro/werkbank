@@ -241,6 +241,7 @@ function EntryItem({
             oid={entry.author_oid}
             name={entry.author_name || parties.from}
             label={parties.from}
+            external={entry.kind === "inbound"}
           />
         </span>
         <span className="ticket-party-arrow" aria-hidden="true">
@@ -1095,7 +1096,7 @@ function Facts({
             <div className="ticket-fact">
               <span>
                 <strong>
-                  <PersonName name={ticket.reporter_name || ticket.reporter_mail || "–"} />
+                  <PersonName name={ticket.reporter_name || ticket.reporter_mail || "–"} external />
                 </strong>
                 {ticket.reporter_mail && (
                   <>
@@ -1206,7 +1207,12 @@ function RetentionSection({
           <span className="small">
             {" "}
             · {r.hold_reason}
-            {r.hold_by && ` (${r.hold_by})`}
+            {r.hold_by && (
+              <>
+                {" ("}
+                <PersonName name={r.hold_by} />)
+              </>
+            )}
           </span>
         </span>
       )}

@@ -273,6 +273,8 @@ class IssueSummary(BaseModel):
     id: int
     number: str
     person_name: str
+    # Objekt-ID der Person (Avatar und Profil)
+    person_oid: str | None = None
     position: str
     reason: str
     state: str
@@ -379,6 +381,7 @@ class ReturnSummary(BaseModel):
     id: int
     number: str
     person_name: str
+    person_oid: str | None = None
     reason: str
     state: str
     items: int
@@ -598,6 +601,7 @@ def _issue_summary(
         id=issue.id,
         number=issue.number,
         person_name=issue.person_name,
+        person_oid=issue.person_oid or None,
         position=_position_label(position),
         reason=issue.reason,
         state=issue.state,
@@ -1467,6 +1471,7 @@ def _return_summary(row: InventoryReturn, items: list[InventoryReturnItem]) -> R
         id=row.id,
         number=row.number,
         person_name=row.person_name,
+        person_oid=row.person_oid or None,
         reason=row.reason,
         state=row.state,
         items=len(items),

@@ -107,12 +107,18 @@ def snapshot(
 
 
 def record_edit(
-    db: Session, page: DokuPage, editor: str, settings: DokuSettings, now: datetime | None = None
+    db: Session,
+    page: DokuPage,
+    editor: str,
+    settings: DokuSettings,
+    now: datetime | None = None,
+    oid: str = "",
 ) -> None:
     """Nach dem Speichern: Bearbeitung merken, nach der eingestellten Zeit eine Version."""
     now = now or now_utc()
     page.updated_at = now
     page.updated_by_name = editor
+    page.updated_by_oid = oid
     page.revision += 1
     _add_editor(page, editor)
     if page.editing_since is None:
@@ -163,13 +169,14 @@ def subtree(db: Session, root: DokuPage, *, deleted_at: datetime | None = None) 
     return result
 
 
-def trash(db: Session, page: DokuPage, name: str) -> int:
+def trash(db: Session, page: DokuPage, name: str, oid: str = "") -> int:
     """In den Papierkorb, mit allen Unterseiten."""
     now = now_utc()
     pages = subtree(db, page)
     for entry in pages:
         entry.deleted_at = now
         entry.deleted_by_name = name
+        entry.deleted_by_oid = oid
         entry.deleted_root = entry.id == page.id
     return len(pages)
 
@@ -186,6 +193,7 @@ def restore(db: Session, page: DokuPage) -> int:
     for entry in pages:
         entry.deleted_at = None
         entry.deleted_by_name = ""
+        entry.deleted_by_oid = ""
         entry.deleted_root = False
     return len(pages)
 

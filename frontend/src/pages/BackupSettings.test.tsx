@@ -81,7 +81,7 @@ describe("BackupSettings", () => {
     expect(
       within(runs).getByText("Der Zielordner fehlt oder ist nicht beschreibbar."),
     ).toBeVisible();
-    expect(within(runs).getByText("Verwaltung (Ada Admin)")).toBeVisible();
+    expect(within(runs).getByText("Ada Admin")).toBeVisible();
   });
 
   it("speichert Zeitplan und Aufbewahrung", async () => {

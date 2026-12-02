@@ -78,12 +78,15 @@ export interface DokuPageData {
   archived: boolean;
   locked: boolean;
   locked_by_name: string;
+  locked_by_oid?: string | null;
   locked_at: string | null;
   own_rights: boolean;
   rights_from: Crumb | null;
   created_by_name: string;
+  created_by_oid?: string | null;
   created_at: string;
   updated_by_name: string;
+  updated_by_oid?: string | null;
   updated_at: string;
   versions: number;
 }
@@ -286,6 +289,7 @@ export interface OwnRightsPage {
   space: string;
   summary: string;
   changed_by_name: string;
+  changed_by_oid?: string | null;
   changed_at: string | null;
 }
 
@@ -295,6 +299,7 @@ export interface TrashItem {
   space: string;
   pages: number;
   deleted_by_name: string;
+  deleted_by_oid?: string | null;
   deleted_at: string;
   purge_at: string;
 }
@@ -376,6 +381,7 @@ export function buildTree(pages: TreePage[]): PageNode[] {
 export interface DokuComment {
   id: string;
   author_name: string;
+  author_oid?: string | null;
   text: string;
   mentions: string[];
   created_at: string;
@@ -388,9 +394,11 @@ export interface DokuThread {
   anchor: { from: string; to: string } | null;
   quote: string;
   created_by_name: string;
+  created_by_oid?: string | null;
   created_at: string;
   resolved_at: string | null;
   resolved_by_name: string;
+  resolved_by_oid?: string | null;
   comments: DokuComment[];
 }
 
@@ -528,6 +536,7 @@ export interface Backlink {
   path: string;
   updated_at: string;
   updated_by_name: string;
+  updated_by_oid?: string | null;
   snippet: string;
 }
 

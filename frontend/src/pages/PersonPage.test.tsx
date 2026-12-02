@@ -80,7 +80,8 @@ describe("PersonName", () => {
     render(
       <>
         <PersonName oid="test:olga" name="Olga Ober" />
-        <PersonName name="M. Muster" />
+        <PersonName name="M. Muster" external />
+        <PersonName name="Alt Eintrag" />
         <PersonName oid="test:max" name="Max Muster" link={false} />
       </>,
     );
@@ -90,5 +91,8 @@ describe("PersonName", () => {
     );
     expect(screen.queryByRole("link", { name: /M\. Muster/ })).toBeNull();
     expect(screen.queryByRole("link", { name: /Max Muster/ })).toBeNull();
+    // Ohne Objekt-ID (ältere Einträge): Initialen, aber kein Link
+    expect(screen.getByText("AE")).toBeTruthy();
+    expect(screen.queryByRole("link", { name: /Alt Eintrag/ })).toBeNull();
   });
 });

@@ -1,4 +1,5 @@
 import { ConfirmButton, useConfirm } from "../../components/ConfirmDialog";
+import { PersonName } from "../../components/PersonName";
 import { rowLink } from "../../components/rowLink";
 import { InfoTip } from "../../components/InfoTip";
 import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from "react";
@@ -388,12 +389,23 @@ function DeviceDrawer({ device, admin, onClose, onChanged }: DrawerProps) {
               <dt>Richtlinie</dt>
               <dd>{device.policy_name ?? "–"}</dd>
               <dt>Gescannt von</dt>
-              <dd>{device.scanned_by ?? "–"}</dd>
+              <dd>
+                {device.scanned_by ? (
+                  <PersonName oid={device.scanned_by_oid} name={device.scanned_by} />
+                ) : (
+                  "–"
+                )}
+              </dd>
               <dt>Freigegeben von</dt>
               <dd>
-                {device.approved_by
-                  ? `${device.approved_by}${device.approved_admin ? ` (${device.approved_admin})` : ""}`
-                  : "–"}
+                {device.approved_by ? (
+                  <>
+                    <PersonName oid={device.approved_by_oid} name={device.approved_by} />
+                    {device.approved_admin ? ` (${device.approved_admin})` : ""}
+                  </>
+                ) : (
+                  "–"
+                )}
               </dd>
               <dt>Letzte Prüfung</dt>
               <dd>{when(device.last_checked_at)}</dd>

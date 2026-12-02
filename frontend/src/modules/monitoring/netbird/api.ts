@@ -315,6 +315,7 @@ export interface NbChangeDetail extends NbChange {
   notified: string;
   reported: boolean;
   confirmed_by_name: string;
+  confirmed_by_oid?: string | null;
   confirmed_at: string | null;
   comment: string;
   related: number;

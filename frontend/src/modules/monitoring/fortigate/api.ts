@@ -292,6 +292,7 @@ export interface FgException {
   expires_at: string | null;
   created_at: string;
   created_by: string;
+  created_by_oid?: string | null;
 }
 
 export interface FgFinding {

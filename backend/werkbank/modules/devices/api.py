@@ -123,8 +123,11 @@ class EntryOut(BaseModel):
     association_state: str | None
     policy_name: str | None
     scanned_by: str | None
+    # Objekt-IDs für Avatar und Profil
+    scanned_by_oid: str | None = None
     scanned_at: str
     approved_by: str | None
+    approved_by_oid: str | None = None
     approved_admin: str | None
     approved_at: str | None
     associated_at: str | None
@@ -169,15 +172,20 @@ def _iso(value: Any) -> str | None:
     return value.isoformat() if value is not None else None
 
 
-def _names(db: Session, rows: list[DeviceAssociation]) -> dict[Any, str]:
+def _names(db: Session, rows: list[DeviceAssociation]) -> dict[Any, tuple[str, str]]:
     ids = {r.scanned_by for r in rows} | {r.approved_by for r in rows}
     ids.discard(None)
     if not ids:
         return {}
-    return dict(db.execute(select(User.id, User.display_name).where(User.id.in_(ids))).all())
+    found = db.execute(
+        select(User.id, User.display_name, User.entra_oid).where(User.id.in_(ids))
+    ).all()
+    return {row[0]: (row[1], row[2].lower()) for row in found}
 
 
-def _out(row: DeviceAssociation, names: dict[Any, str]) -> EntryOut:
+def _out(row: DeviceAssociation, people: dict[Any, tuple[str, str]]) -> EntryOut:
+    names = {key: value[0] for key, value in people.items()}
+    oids = {key: value[1] for key, value in people.items()}
     return EntryOut(
         id=row.id,
         serial_number=row.serial_number,
@@ -187,8 +195,10 @@ def _out(row: DeviceAssociation, names: dict[Any, str]) -> EntryOut:
         association_state=row.association_state,
         policy_name=row.policy_name,
         scanned_by=names.get(row.scanned_by),
+        scanned_by_oid=oids.get(row.scanned_by),
         scanned_at=row.scanned_at.isoformat(),
         approved_by=names.get(row.approved_by),
+        approved_by_oid=oids.get(row.approved_by),
         approved_admin=row.approved_admin,
         approved_at=_iso(row.approved_at),
         associated_at=_iso(row.associated_at),

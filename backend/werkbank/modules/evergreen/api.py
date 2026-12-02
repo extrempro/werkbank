@@ -18,6 +18,7 @@ from werkbank.core.ai import AiCompleterDep, AiError
 from werkbank.core.audit import write_audit
 from werkbank.core.deps import DbDep, SettingsDep, require_roles
 from werkbank.core.models import User
+from werkbank.core.people import oid_of, user_oids
 from werkbank.core.roles import Role
 from werkbank.core.sessions import CurrentUser, now_utc
 from werkbank.modules.evergreen.ai_suggest import (
@@ -111,6 +112,8 @@ class NoteOut(BaseModel):
     kind: str
     text: str | None
     author: str | None
+    # Objekt-ID für Avatar und Profil
+    author_oid: str | None = None
     created_at: datetime
     changes: list[NoteChange]
 
@@ -322,6 +325,7 @@ def _note_changes(details: Any) -> list[NoteChange]:
 def _entry_out(db: Session, entry: EvEntry, user: CurrentUser) -> EntryOut:
     notes = db.scalars(select(EvNote).where(EvNote.entry_id == entry.id).order_by(EvNote.id)).all()
     names = _names(db, {note.user_id for note in notes if note.user_id})
+    note_oids = user_oids(db, [note.user_id for note in notes])
     return EntryOut(
         **_summary(entry, _last_editors(db, [entry.id])),
         category=entry.category,
@@ -356,6 +360,7 @@ def _entry_out(db: Session, entry: EvEntry, user: CurrentUser) -> EntryOut:
                 kind=note.kind,
                 text=note.text,
                 author=names.get(note.user_id) if note.user_id else None,
+                author_oid=oid_of(note_oids, note.user_id),
                 created_at=note.created_at,
                 changes=_note_changes(note.details),
             )

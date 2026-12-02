@@ -1,4 +1,5 @@
 import { useEffect, useState, type FormEvent } from "react";
+import { PersonName } from "../../components/PersonName";
 import { errorText } from "../../api";
 import { ConfirmButton } from "../../components/ConfirmDialog";
 import { Feedback } from "../../components/Feedback";
@@ -524,7 +525,9 @@ function IssueDetail({
               <span className="mono">{issue.number}</span> · {REASON_LABELS[issue.reason]} ·
               angelegt am {formatDateTime(issue.created_at)}
             </p>
-            <h2 id="ausgabe-titel">{issue.person_name}</h2>
+            <h2 id="ausgabe-titel">
+              <PersonName oid={issue.person_oid} name={issue.person_name} size="small" />
+            </h2>
             <p className="small">
               <span className={`pill ${ISSUE_STATES[issue.state].pill}`}>
                 {ISSUE_STATES[issue.state].label}
@@ -1031,7 +1034,9 @@ export function IssuesPage({
                           {ISSUE_STATES[entry.state].label}
                         </span>
                       </span>
-                      <strong>{entry.person_name}</strong>
+                      <strong>
+                        <PersonName oid={entry.person_oid} name={entry.person_name} link={false} />
+                      </strong>
                       <span className="small">
                         {entry.items === 1 ? "1 Gerät" : `${entry.items} Geräte`}
                         {entry.state === "vorbereitung" && entry.tasks > 0

@@ -89,6 +89,7 @@ export interface IssueSummary {
   id: number;
   number: string;
   person_name: string;
+  person_oid?: string | null;
   position: string;
   reason: IssueReason;
   state: IssueState;
@@ -192,6 +193,7 @@ export interface ReturnSummary {
   id: number;
   number: string;
   person_name: string;
+  person_oid?: string | null;
   reason: string;
   state: ReturnState;
   items: number;

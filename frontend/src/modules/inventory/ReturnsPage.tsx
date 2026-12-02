@@ -1,4 +1,5 @@
 import { useEffect, useState, type FormEvent } from "react";
+import { PersonName } from "../../components/PersonName";
 import { errorText } from "../../api";
 import { ConfirmButton } from "../../components/ConfirmDialog";
 import { Feedback } from "../../components/Feedback";
@@ -251,7 +252,9 @@ function ReturnDetail({
             <span className="mono">{row.number}</span> · {RETURN_REASONS[row.reason] ?? row.reason}{" "}
             · angelegt am {formatDateTime(row.created_at)}
           </p>
-          <h2 id="rueckgabe-titel">Rückgabe von {row.person_name}</h2>
+          <h2 id="rueckgabe-titel">
+            Rückgabe von <PersonName oid={row.person_oid} name={row.person_name} size="small" />
+          </h2>
           <p className="small">
             <span className={`pill ${RETURN_STATES[row.state].pill}`}>
               {RETURN_STATES[row.state].label}
@@ -428,7 +431,9 @@ export function ReturnsPage({
                           {RETURN_STATES[entry.state].label}
                         </span>
                       </span>
-                      <strong>{entry.person_name}</strong>
+                      <strong>
+                        <PersonName oid={entry.person_oid} name={entry.person_name} link={false} />
+                      </strong>
                       <span className="small">
                         {entry.items_back} von {entry.items} zurück
                         {entry.items_missing > 0 ? ` · ${entry.items_missing} fehlt` : ""}

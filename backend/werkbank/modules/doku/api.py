@@ -125,13 +125,16 @@ class PageOut(BaseModel):
     archived: bool
     locked: bool
     locked_by_name: str
+    locked_by_oid: str | None = None
     locked_at: datetime | None
     own_rights: bool
     # Seite, von der die eigenen Rechte kommen (sie selbst oder darüber); None: Arbeitsbereich
     rights_from: Crumb | None
     created_by_name: str
+    created_by_oid: str | None = None
     created_at: datetime
     updated_by_name: str
+    updated_by_oid: str | None = None
     updated_at: datetime
     versions: int
 
@@ -357,12 +360,15 @@ def _page_out(db: Session, access: DokuAccess, page: DokuPage, role: str) -> Pag
         archived=space.archived,
         locked=page.locked_at is not None,
         locked_by_name=page.locked_by_name,
+        locked_by_oid=page.locked_by_oid or None,
         locked_at=page.locked_at,
         own_rights=page.own_rights,
         rights_from=Crumb(id=source.id, title=source.title) if source is not None else None,
         created_by_name=page.created_by_name,
+        created_by_oid=page.created_by_oid or None,
         created_at=page.created_at,
         updated_by_name=page.updated_by_name,
+        updated_by_oid=page.updated_by_oid or None,
         updated_at=page.updated_at,
         versions=versions,
     )
@@ -507,8 +513,10 @@ def create_page(body: PageIn, access: AccessDep, db: DbDep) -> PageOut:
         content=empty_doc(),
         text="",
         created_by_name=access.name,
+        created_by_oid=access.oid,
         created_at=now,
         updated_by_name=access.name,
+        updated_by_oid=access.oid,
         updated_at=now,
     )
     db.add(page)
@@ -529,7 +537,7 @@ def save_page(page_id: PageId, body: SaveIn, access: AccessDep, db: DbDep) -> Pa
     if body.content is None:
         if body.title != page.title:
             page.title = body.title
-            record_edit(db, page, access.name, load_settings(db))
+            record_edit(db, page, access.name, load_settings(db), oid=access.oid)
             db.commit()
             db.refresh(page)
         return _page_out(db, access, page, role)
@@ -551,7 +559,7 @@ def save_page(page_id: PageId, body: SaveIn, access: AccessDep, db: DbDep) -> Pa
     page.content = content
     page.text = text
     page.ystate = None
-    record_edit(db, page, access.name, load_settings(db))
+    record_edit(db, page, access.name, load_settings(db), oid=access.oid)
     db.commit()
     reset_page(page.id, persist=False)
     db.refresh(page)
@@ -567,6 +575,7 @@ def set_icon(page_id: PageId, body: IconIn, access: AccessDep, db: DbDep) -> Pag
         page.icon = body.icon
         page.updated_at = now_utc()
         page.updated_by_name = access.name
+        page.updated_by_oid = access.oid
         db.commit()
         db.refresh(page)
     return _page_out(db, access, page, role)
@@ -610,7 +619,7 @@ def delete_page(page_id: PageId, access: AccessDep, db: DbDep) -> dict[str, bool
     page, _ = visible_page(db, access, page_id, write=True)
     _writable(page)
     ids = [entry.id for entry in subtree(db, page)]
-    count = trash(db, page, access.name)
+    count = trash(db, page, access.name, access.oid)
     _audit(db, access, "seite_geloescht", str(page.id), {"seiten": count})
     db.commit()
     for entry_id in ids:
@@ -625,6 +634,7 @@ def lock_page(page_id: PageId, access: AccessDep, db: DbDep) -> PageOut:
     if page.locked_at is None:
         page.locked_at = now_utc()
         page.locked_by_name = access.name
+        page.locked_by_oid = access.oid
         _audit(db, access, "seite_gesperrt", str(page.id), None)
         db.commit()
         reset_page(page.id, persist=True)
@@ -638,6 +648,7 @@ def unlock_page(page_id: PageId, access: AccessDep, db: DbDep) -> PageOut:
     if page.locked_at is not None:
         page.locked_at = None
         page.locked_by_name = ""
+        page.locked_by_oid = ""
         _audit(db, access, "seite_entsperrt", str(page.id), None)
         db.commit()
         reset_page(page.id, persist=True)
@@ -718,7 +729,7 @@ def restore_version(
     page.content = v.content
     page.ystate = None
     _, page.text = clean_content(v.content)
-    record_edit(db, page, access.name, load_settings(db))
+    record_edit(db, page, access.name, load_settings(db), oid=access.oid)
     note = f"Wiederhergestellt: Stand vom {stamp}" + (
         f". Grund: {body.reason}" if body.reason else ""
     )
@@ -789,6 +800,7 @@ def save_rights(page_id: PageId, body: PageRightsIn, access: AccessDep, db: DbDe
                     name=entry.name,
                     role=entry.role,
                     changed_by_name=access.name,
+                    changed_by_oid=access.oid,
                 )
             )
     _audit(

@@ -1,4 +1,5 @@
 import { useEffect, useState, type FormEvent } from "react";
+import { PersonName } from "../components/PersonName";
 import { errorText } from "../api";
 import { Feedback } from "../components/Feedback";
 import { Field } from "../components/Field";
@@ -96,7 +97,12 @@ function FeedbackDetail({ id, onChanged }: { id: number; onChanged: () => void }
         <div>
           <p className="small">
             <span className="mono">{entry.number}</span> · {FEEDBACK_KIND_LABELS[entry.kind]} · von{" "}
-            {entry.user_name || "unbekannt"} · {when(entry.created_at)}
+            {entry.user_name ? (
+              <PersonName oid={entry.user_oid} name={entry.user_name} />
+            ) : (
+              "unbekannt"
+            )}{" "}
+            · {when(entry.created_at)}
           </p>
           <h2 id="rm-titel">{entry.title}</h2>
         </div>
@@ -185,7 +191,10 @@ function FeedbackDetail({ id, onChanged }: { id: number; onChanged: () => void }
             {entry.reply_list.map((item) => (
               <div key={item.id} className="feedback-reply">
                 <p className="small">
-                  <strong>{item.author}</strong> · {when(item.created_at)}
+                  <strong>
+                    <PersonName oid={item.author_oid} name={item.author} />
+                  </strong>{" "}
+                  · {when(item.created_at)}
                 </p>
                 <p>{item.text}</p>
               </div>
@@ -292,7 +301,12 @@ export function FeedbackAdminPage({ id }: { id: number | null }) {
                       </span>
                       <strong>{entry.title}</strong>
                       <span className="small">
-                        {FEEDBACK_KIND_LABELS[entry.kind]} · {entry.user_name || "unbekannt"}
+                        {FEEDBACK_KIND_LABELS[entry.kind]} ·{" "}
+                        {entry.user_name ? (
+                          <PersonName oid={entry.user_oid} name={entry.user_name} link={false} />
+                        ) : (
+                          "unbekannt"
+                        )}
                         {entry.has_screenshot ? " · mit Bildschirmfoto" : ""}
                       </span>
                     </button>

@@ -1,4 +1,5 @@
 import { InventoryLicenseBlock } from "../licensing/InventoryLicenseBlock";
+import { PersonName } from "../../components/PersonName";
 import { useEffect, useState, type FormEvent } from "react";
 import { rowLink } from "../../components/rowLink";
 import {
@@ -284,7 +285,7 @@ export function PositionsPage({ roles }: { roles: readonly string[] }) {
                     </th>
                     <td data-label="Besetzt durch">
                       {entry.person ? (
-                        entry.person.name
+                        <PersonName oid={entry.person.oid} name={entry.person.name} link={false} />
                       ) : (
                         <span className="pill pill-neutral">unbesetzt</span>
                       )}
@@ -400,7 +401,7 @@ function Overview({
               <dd>
                 {position.person ? (
                   <>
-                    {position.person.name}
+                    <PersonName oid={position.person.oid} name={position.person.name} />
                     {position.person.upn && <span className="small"> · {position.person.upn}</span>}
                   </>
                 ) : (

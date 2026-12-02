@@ -130,6 +130,7 @@ class MetaHistoryOut(BaseModel):
     old_value: Any
     new_value: Any
     user: str | None
+    user_oid: str | None = None
     changed_at: datetime
 
 
@@ -210,6 +211,8 @@ class ChangeOut(BaseModel):
     new_value: Any
     changed_by: str | None
     reviewed_by: str | None
+    # Objekt-ID der bewertenden Person (Avatar und Profil)
+    reviewed_by_oid: str | None = None
     reviewed_at: datetime | None
     comment: str | None
 
@@ -346,7 +349,11 @@ CURRENT_VERSION = and_(
 
 
 def _change_out(
-    change: CfgChange, setting: CfgSetting, reviewer: str | None, meta: CfgSettingMeta | None
+    change: CfgChange,
+    setting: CfgSetting,
+    reviewer: str | None,
+    meta: CfgSettingMeta | None,
+    reviewer_oid: str | None = None,
 ) -> ChangeOut:
     return ChangeOut(
         id=change.id,
@@ -365,6 +372,7 @@ def _change_out(
         new_value=change.new_value,
         changed_by=change.changed_by,
         reviewed_by=reviewer,
+        reviewed_by_oid=reviewer_oid.lower() if reviewer_oid else None,
         reviewed_at=change.reviewed_at,
         comment=change.comment,
     )
@@ -680,7 +688,7 @@ def _ai_text_out(ai_text: CfgAiText | None) -> AiTextOut | None:
 
 def _changes_query() -> Any:
     return (
-        select(CfgChange, CfgSetting, User.display_name, CfgSettingMeta)
+        select(CfgChange, CfgSetting, User.display_name, CfgSettingMeta, User.entra_oid)
         .join(CfgSetting, CfgSetting.id == CfgChange.setting_id)
         .outerjoin(User, User.id == CfgChange.reviewed_by)
         .outerjoin(CfgSettingMeta, CfgSettingMeta.setting_id == CfgChange.setting_id)
@@ -711,7 +719,7 @@ def get_setting(
     meta = db.get(CfgSettingMeta, setting_id)
     ai_text = _ai_text_for(db, setting)
     history = db.execute(
-        select(CfgSettingMetaHistory, User.display_name)
+        select(CfgSettingMetaHistory, User.display_name, User.entra_oid)
         .outerjoin(User, User.id == CfgSettingMetaHistory.user_id)
         .where(CfgSettingMetaHistory.setting_id == setting_id)
         .order_by(CfgSettingMetaHistory.id.desc())
@@ -735,6 +743,7 @@ def get_setting(
                 old_value=row[0].old_value,
                 new_value=row[0].new_value,
                 user=row[1],
+                user_oid=row[2].lower() if row[2] else None,
                 changed_at=row[0].changed_at,
             )
             for row in history
@@ -748,7 +757,7 @@ def get_setting(
             )
             for version in versions
         ],
-        changes=[_change_out(row[0], row[1], row[2], row[3]) for row in changes],
+        changes=[_change_out(row[0], row[1], row[2], row[3], row[4]) for row in changes],
     )
 
 
@@ -777,7 +786,7 @@ def list_changes(
     if status_filter:
         query = query.where(CfgChange.status == status_filter)
     rows = db.execute(query.order_by(CfgChange.id.desc()).limit(limit + 1).offset(offset)).all()
-    entries = [_change_out(row[0], row[1], row[2], row[3]) for row in rows[:limit]]
+    entries = [_change_out(row[0], row[1], row[2], row[3], row[4]) for row in rows[:limit]]
     # Zähler je Status gelten für Dienst und Bereich, aber unabhängig vom Status-Filter.
     per_status = {
         str(row[0]): int(row[1])

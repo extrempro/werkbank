@@ -549,14 +549,15 @@ def findings(
     items = current_findings(db, rows_state, options, now)
     since = {row.key: row.first_seen for row in db.scalars(select(FgFinding))}
     exceptions = {row.key: row for row in db.scalars(select(FgException))}
-    names = {
-        user.id: user.display_name
-        for user in db.scalars(
+    creators = list(
+        db.scalars(
             select(User).where(
                 User.id.in_([e.created_by for e in exceptions.values() if e.created_by])
             )
         )
-    }
+    )
+    names = {user.id: user.display_name for user in creators}
+    oids = {user.id: user.entra_oid.lower() for user in creators}
     counts = {key: 0 for key in SEVERITIES}
     excepted_count = 0
     rows: list[dict[str, Any]] = []
@@ -595,6 +596,9 @@ def findings(
                     "created_by": names.get(exception.created_by, "")
                     if exception.created_by
                     else "",
+                    "created_by_oid": oids.get(exception.created_by)
+                    if exception.created_by
+                    else None,
                 }
                 if exception is not None and active
                 else None,

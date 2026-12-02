@@ -68,6 +68,8 @@ class Peer:
     ws: WebSocket
     name: str
     can_write: bool
+    # Objekt-ID der Person (letzte Änderung mit Avatar und Profil)
+    oid: str = ""
     # Kennungen der Browser-Fenster dieser Verbindung (Anwesenheit) mit letztem Zähler
     clients: dict[int, int] = field(default_factory=dict)
 
@@ -80,7 +82,8 @@ class Room:
     peers: list[Peer] = field(default_factory=list)
     # Anwesenheit aller Verbundenen: Kennung → (Zähler, Zustand als JSON)
     awareness: dict[int, tuple[int, str]] = field(default_factory=dict)
-    editors: list[str] = field(default_factory=list)
+    # Wer seit dem letzten Speichern geändert hat: (Name, Objekt-ID)
+    editors: list[tuple[str, str]] = field(default_factory=list)
     dirty: bool = False
     save_task: asyncio.Task[None] | None = None
     closed: bool = False
@@ -159,6 +162,7 @@ def _with_name(state: str, name: str) -> str:
 class Entry:
     can_write: bool
     name: str
+    oid: str = ""
 
 
 def _check(settings: Settings, cookie: str | None, page_id: uuid.UUID) -> Entry | None:
@@ -177,7 +181,7 @@ def _check(settings: Settings, cookie: str | None, page_id: uuid.UUID) -> Entry 
             can_edit(role) and page.locked_at is None and page.space_id not in access.archived
         )
         db.commit()
-        return Entry(can_write=writable, name=user.display_name)
+        return Entry(can_write=writable, name=user.display_name, oid=access.oid)
 
 
 def _load(page_id: uuid.UUID) -> tuple[Doc[Any], int] | None:
@@ -193,7 +197,9 @@ def _load(page_id: uuid.UUID) -> tuple[Doc[Any], int] | None:
         return doc, page.space_id
 
 
-def _save(page_id: uuid.UUID, state: bytes, content: dict[str, Any], editors: list[str]) -> bool:
+def _save(
+    page_id: uuid.UUID, state: bytes, content: dict[str, Any], editors: list[tuple[str, str]]
+) -> bool:
     """Geprüften Inhalt speichern. False: Inhalt nicht erlaubt (nichts gespeichert)."""
     try:
         cleaned, text = clean_content(content)
@@ -210,8 +216,8 @@ def _save(page_id: uuid.UUID, state: bytes, content: dict[str, Any], editors: li
             page.content = cleaned
             page.text = text
             settings = load_settings(db)
-            for name in editors or [""]:
-                record_edit(db, page, name, settings)
+            for name, oid in editors or [("", "")]:
+                record_edit(db, page, name, settings, oid=oid)
         db.commit()
     return True
 
@@ -306,8 +312,8 @@ async def _handle(room: Room, peer: Peer, message: bytes) -> None:
             return
         room.doc.apply_update(update)
         await _broadcast(room, create_update_message(update), skip=peer)
-        if peer.name not in room.editors:
-            room.editors.append(peer.name)
+        if (peer.name, peer.oid) not in room.editors:
+            room.editors.append((peer.name, peer.oid))
         room.dirty = True
         _schedule_save(room)
     elif kind == YMessageType.AWARENESS and body:
@@ -367,7 +373,7 @@ async def live(websocket: WebSocket, page_id: uuid.UUID) -> None:
     if room is None or len(room.peers) >= PEERS_MAX:
         await websocket.close(CLOSE_FORBIDDEN if room is None else 1013)
         return
-    peer = Peer(ws=websocket, name=entry.name, can_write=entry.can_write)
+    peer = Peer(ws=websocket, name=entry.name, can_write=entry.can_write, oid=entry.oid)
     room.peers.append(peer)
     try:
         await _send(peer, create_sync_message(room.doc))

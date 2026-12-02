@@ -15,6 +15,7 @@ from werkbank.core.admin_settings import client_ip
 from werkbank.core.audit import write_audit
 from werkbank.core.deps import DbDep, SettingsDep, require_roles
 from werkbank.core.models import Job, JobStatus
+from werkbank.core.people import oid_of, user_oids
 from werkbank.core.roles import Role
 from werkbank.core.sessions import CurrentUser, now_utc
 from werkbank.core.xlsx import download, table
@@ -134,7 +135,11 @@ def get_change(user: ReaderUser, db: DbDep, change_id: int) -> dict[str, Any]:
     related = db.scalar(
         select(func.count()).select_from(NbChange).where(NbChange.object_id == change.object_id)
     )
-    data = views.change_detail(change, related or 0)
+    data = views.change_detail(
+        change,
+        related or 0,
+        oid_of(user_oids(db, [change.confirmed_by]), change.confirmed_by),
+    )
     data["can_confirm"] = user.has_any_role(Role.NETBIRD_APPROVER)
     return data
 
@@ -196,7 +201,11 @@ def confirm_change(
         details={"objekt": change.object_name, "kommentar": bool(change.comment)},
     )
     db.commit()
-    return views.change_detail(change, 0)
+    return views.change_detail(
+        change,
+        0,
+        oid_of(user_oids(db, [change.confirmed_by]), change.confirmed_by),
+    )
 
 
 class ConfirmAllOut(BaseModel):

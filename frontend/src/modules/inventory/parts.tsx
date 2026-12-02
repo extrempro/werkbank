@@ -1,4 +1,5 @@
 import { Link } from "../../components/Link";
+import { PersonName } from "../../components/PersonName";
 import {
   formatDate,
   hardwarePath,
@@ -23,7 +24,13 @@ export function EventPanel({ id, events }: { id: string; events: HardwareEvent[]
               <li key={`${event.occurred_at}-${index}`}>
                 <div className="timeline-head">
                   <strong>{formatDate(event.occurred_at)}</strong>
-                  <span className="small">{event.who}</span>
+                  <span className="small">
+                    {event.who_oid ? (
+                      <PersonName oid={event.who_oid} name={event.who} />
+                    ) : (
+                      event.who
+                    )}
+                  </span>
                 </div>
                 <span>{event.text}</span>
               </li>

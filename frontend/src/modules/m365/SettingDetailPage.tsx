@@ -1,4 +1,5 @@
 import { InfoTip } from "../../components/InfoTip";
+import { PersonName } from "../../components/PersonName";
 import { useEffect, useState } from "react";
 import { ApiError, formatDateTime, type Me } from "../../api";
 import { Link } from "../../components/Link";
@@ -336,7 +337,12 @@ export function SettingDetailPage({ id, me }: SettingDetailPageProps) {
                   </div>
                   <p className="small">
                     von {change.changed_by ?? "unbekannt"}
-                    {change.reviewed_by && ` · bewertet von ${change.reviewed_by}`}
+                    {change.reviewed_by && (
+                      <>
+                        {" · bewertet von "}
+                        <PersonName oid={change.reviewed_by_oid} name={change.reviewed_by} />
+                      </>
+                    )}
                     {change.comment && ` · ${change.comment}`}
                   </p>
                 </li>
@@ -395,7 +401,9 @@ export function SettingDetailPage({ id, me }: SettingDetailPageProps) {
                   {history.map((entry) => (
                     <tr key={entry.id}>
                       <td className="nowrap">{formatDateTime(entry.changed_at)}</td>
-                      <td>{entry.user ?? "–"}</td>
+                      <td>
+                        {entry.user ? <PersonName oid={entry.user_oid} name={entry.user} /> : "–"}
+                      </td>
                       <td>{metaFieldLabel(entry.field)}</td>
                       <td className="value">{formatMetaValue(entry.field, entry.old_value)}</td>
                       <td className="value">{formatMetaValue(entry.field, entry.new_value)}</td>

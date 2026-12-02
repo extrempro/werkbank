@@ -628,7 +628,11 @@ export function TicketTable({
                     )}
                   </td>
                   <td data-label="Melder">
-                    {ticket.reporter_name ? <PersonName name={ticket.reporter_name} /> : "–"}
+                    {ticket.reporter_name ? (
+                      <PersonName name={ticket.reporter_name} external />
+                    ) : (
+                      "–"
+                    )}
                   </td>
                   <td className="nowrap" data-label="Geändert">
                     {formatDateTime(ticket.updated_at)}
