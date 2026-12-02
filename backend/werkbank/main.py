@@ -39,6 +39,7 @@ from werkbank.modules.doku.d3_api import router as doku_d3_router
 from werkbank.modules.doku.overview_api import router as doku_overview_router
 from werkbank.modules.doku.tasks import doku_tasks
 from werkbank.modules.evergreen.api import router as evergreen_router
+from werkbank.modules.evergreen.bulk_api import router as evergreen_bulk_router
 from werkbank.modules.evergreen.search import evergreen_search
 from werkbank.modules.evergreen.tasks import evergreen_tasks
 from werkbank.modules.feedback.api import router as feedback_router
@@ -66,6 +67,7 @@ from werkbank.modules.licensing.import_api import router as licensing_import_rou
 from werkbank.modules.licensing.notifications import licensing_tasks
 from werkbank.modules.licensing.quotas_api import router as licensing_quotas_router
 from werkbank.modules.m365_config.api import router as m365_config_router
+from werkbank.modules.m365_config.bulk_api import router as m365_bulk_router
 from werkbank.modules.m365_config.permissions import router as collector_check_router
 from werkbank.modules.m365_config.recommendations_api import router as recommendations_router
 from werkbank.modules.m365_config.search import m365_config_search
@@ -180,6 +182,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(notifications_router)
     app.include_router(feedback_router)
     app.include_router(m365_snapshots_router)
+    app.include_router(m365_bulk_router)
     app.include_router(m365_config_router)
     app.include_router(recommendations_router)
     app.include_router(collector_check_router)
@@ -222,6 +225,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(fortigate_admin_router)
     app.include_router(netbird_router)
     app.include_router(netbird_admin_router)
+    app.include_router(evergreen_bulk_router)
     app.include_router(evergreen_router)
     app.include_router(devices_admin_router)
     app.include_router(devices_router)

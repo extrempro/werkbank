@@ -1,4 +1,5 @@
-import { deleteJson, getJson, postJson, putJson } from "../../api";
+import { deleteJson, downloadFile, getJson, postJson, putJson } from "../../api";
+import type { BulkDone, BulkPreview } from "../../components/Bulk";
 
 const BASE = "/api/m365-config";
 
@@ -299,6 +300,9 @@ export interface ChangeList {
   counts?: ChangeCounts;
   /** Änderungen je Dienst und Bereich (mit dem Status-Filter) */
   groups?: ChangeGroup[];
+  /** Treffer insgesamt und ihre IDs, für „N von M“ und „Alle N Treffer wählen“ */
+  total?: number;
+  ids?: number[];
 }
 
 export function fetchChanges(
@@ -306,8 +310,12 @@ export function fetchChanges(
   offset: number,
   limit = 50,
   place: { workload?: string; area?: string } = {},
+  sort = "",
 ): Promise<ChangeList> {
   const params = new URLSearchParams({ offset: String(offset), limit: String(limit) });
+  if (sort) {
+    params.set("sort", sort);
+  }
   if (status) {
     params.set("status", status);
   }
@@ -326,6 +334,32 @@ export function reviewChanges(
   comment: string,
 ): Promise<{ updated: number }> {
   return postJson(`${BASE}/changes/review`, { ids, status, comment: comment || null });
+}
+
+/** Mehrfachbewertung: Vorschau und Ausführen mit derselben Anfrage. */
+export interface ChangeBulk {
+  ids: number[];
+  status: ReviewStatus;
+  comment: string | null;
+}
+
+export function previewChangeBulk(body: ChangeBulk): Promise<BulkPreview> {
+  return postJson(`${BASE}/changes/bulk/preview`, body, { quiet: true });
+}
+
+export function applyChangeBulk(body: ChangeBulk): Promise<BulkDone> {
+  return postJson(`${BASE}/changes/bulk/apply`, body);
+}
+
+/** Änderungen als Excel: die gewählten (`ids`) oder alle Treffer des Filters. */
+export function exportChanges(filter: {
+  ids?: number[];
+  status?: string | null;
+  workload?: string | null;
+  area?: string | null;
+  sort?: string;
+}): Promise<void> {
+  return downloadFile(`${BASE}/changes/export`, filter, "aenderungen.xlsx");
 }
 
 export function startCollect(): Promise<{ queued: boolean }> {

@@ -99,6 +99,8 @@ class EntryListOut(BaseModel):
     due: int
     done: int
     can_edit: bool
+    # IDs aller Treffer (Filter und Suche), für „Alle N Treffer wählen“
+    ids: list[int] = []
 
 
 class NoteChange(BaseModel):
@@ -419,20 +421,11 @@ def _info_filter(query: Any) -> Any:
     return query.where(or_(EvEntry.category.is_(None), EvEntry.category != "stayInformed", impact))
 
 
-@router.get("/entries")
-def list_entries(
-    user: Reader,
-    db: DbDep,
-    software: Annotated[SoftwareKey, Query()] = "m365",
-    state: Annotated[
-        Literal["offen", "neu", "frist", "bearbeitet", "abgeschlossen", "alle"], Query()
-    ] = "offen",
-    q: Annotated[str, Query(max_length=100)] = "",
-    hide_info: Annotated[bool, Query()] = False,
-    limit: Annotated[int, Query(ge=1, le=LIST_MAX)] = LIST_MAX,
-) -> EntryListOut:
-    """Einträge einer Software, neueste zuerst (höchstens 500); ``q`` sucht in Nummer, Titel,
-    Kennung der Meldung (z. B. MC123456), Diensten und Text. Die Gruppen bildet die Oberfläche."""
+EntryState = Literal["offen", "neu", "frist", "bearbeitet", "abgeschlossen", "alle"]
+
+
+def entries_query(software: str, state: str, q: str, hide_info: bool) -> tuple[Any, Any]:
+    """Abfrage der Treffer und die Grundabfrage ohne Status und Suche (für die Zähler)."""
     base = select(EvEntry).where(EvEntry.software == software)
     if hide_info:
         base = _info_filter(base)
@@ -464,6 +457,24 @@ def list_entries(
                 ).like(pattern, escape="\\"),
             )
         )
+    return query, base
+
+
+@router.get("/entries")
+def list_entries(
+    user: Reader,
+    db: DbDep,
+    software: Annotated[SoftwareKey, Query()] = "m365",
+    state: Annotated[
+        Literal["offen", "neu", "frist", "bearbeitet", "abgeschlossen", "alle"], Query()
+    ] = "offen",
+    q: Annotated[str, Query(max_length=100)] = "",
+    hide_info: Annotated[bool, Query()] = False,
+    limit: Annotated[int, Query(ge=1, le=LIST_MAX)] = LIST_MAX,
+) -> EntryListOut:
+    """Einträge einer Software, neueste zuerst (höchstens 500); ``q`` sucht in Nummer, Titel,
+    Kennung der Meldung (z. B. MC123456), Diensten und Text. Die Gruppen bildet die Oberfläche."""
+    query, base = entries_query(software, state, q, hide_info)
     total = db.scalar(select(func.count()).select_from(query.subquery())) or 0
     rows = db.scalars(
         query.order_by(EvEntry.created_at.desc(), EvEntry.id.desc()).limit(limit)
@@ -490,6 +501,13 @@ def list_entries(
         due=int(due),
         done=int(counts.get(EntryStatus.DONE, 0)),
         can_edit=user.has_any_role(*EDITOR_ROLES),
+        ids=list(
+            db.scalars(
+                query.with_only_columns(EvEntry.id).order_by(
+                    EvEntry.created_at.desc(), EvEntry.id.desc()
+                )
+            )
+        ),
     )
 
 

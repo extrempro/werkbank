@@ -21,7 +21,7 @@ test("Bearbeiter legen einen Eintrag an, bewerten ihn, fügen Notizen an und sch
     page.getByRole("heading", { level: 1, name: "Nachrichtencenter" }),
   ).toBeVisible();
   await page.getByRole("button", { name: "Neuer Eintrag" }).click();
-  await page.getByLabel("Titel").fill(title);
+  await page.getByRole("textbox", { name: "Titel" }).fill(title);
   await page.getByLabel("Dienst (optional)").fill("Microsoft Teams");
   await expectNoA11yViolations(page);
   await page.getByRole("button", { name: "Anlegen" }).click();
@@ -256,4 +256,38 @@ test("Ohne Evergreen-Rolle bleibt der Bereich verschlossen", async ({
     page.getByRole("heading", { name: "Seite nicht gefunden" }),
   ).toBeVisible();
   expect((await page.request.get("/api/evergreen/entries")).status()).toBe(403);
+});
+
+test("Mehrere Einträge abschließen und exportieren", async ({
+  page,
+}, testInfo) => {
+  const stamp = `${testInfo.project.name}-${Date.now()}`.replace(/\s+/g, "-");
+  await loginAs(page, ["Evergreen.Editor"], "Ina Beispiel");
+  for (const letter of ["A", "B"]) {
+    const response = await page.request.post("/api/evergreen/entries", {
+      data: { title: `Mehrfach ${letter} ${stamp}` },
+      headers: { Origin: ORIGIN },
+    });
+    expect(response.ok(), await response.text()).toBe(true);
+  }
+  await page.goto("/m365/neuerungen");
+  await page.getByLabel("Suchen", { exact: true }).fill(stamp);
+  await expect(
+    page.locator(".ev-card", { hasText: `Mehrfach B ${stamp}` }),
+  ).toBeVisible();
+  await page.getByLabel("Gruppieren").selectOption("keine");
+  await page.getByRole("button", { name: "Angezeigte wählen" }).click();
+  await expect(page.getByText("2 Einträge ausgewählt")).toBeVisible();
+  await expectNoA11yViolations(page);
+
+  const download = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Auswahl exportieren" }).click();
+  expect((await download).suggestedFilename()).toBe("evergreen.xlsx");
+
+  await page.getByRole("button", { name: "Abschließen", exact: true }).click();
+  await confirmDialog(page, "2 Einträge abschließen", true);
+  await expect(page.getByText("2 Einträge abgeschlossen.")).toBeVisible();
+  await expect(
+    page.locator(".ev-card", { hasText: `Mehrfach B ${stamp}` }),
+  ).toHaveCount(0);
 });

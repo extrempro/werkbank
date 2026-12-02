@@ -12,6 +12,7 @@ from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import and_, func, or_, select
 
 from werkbank.core.audit import write_audit
+from werkbank.core.bulk import MAX_IDS
 from werkbank.core.deps import DbDep, SettingsDep, require_roles
 from werkbank.core.models import Job, JobStatus, User
 from werkbank.core.roles import Role
@@ -236,6 +237,9 @@ class ChangeListOut(BaseModel):
     counts: ChangeCountsOut
     # Änderungen je Dienst und Bereich (mit dem Status-Filter), für Auswahl und Überschriften
     groups: list[ChangeGroupOut]
+    # Treffer insgesamt und ihre IDs, für „N von M“ und „Alle N Treffer wählen“
+    total: int = 0
+    ids: list[int] = []
 
 
 class AiTextOut(BaseModel):
@@ -686,6 +690,22 @@ def _ai_text_out(ai_text: CfgAiText | None) -> AiTextOut | None:
     )
 
 
+CHANGE_SORTS = {
+    "erkannt": CfgChange.detected_at,
+    "einstellung": CfgSetting.path,
+    "art": CfgChange.kind,
+    "status": CfgChange.status,
+}
+
+
+def change_order(sort: str) -> list[Any]:
+    """Reihenfolge der Änderungen; bei Gleichstand die neueste zuerst."""
+    key, _, way = (sort or "erkannt-ab").rpartition("-")
+    column = CHANGE_SORTS.get(key, CfgChange.detected_at)
+    first = column.asc() if way == "auf" and key in CHANGE_SORTS else column.desc()
+    return [first, CfgChange.id.desc()]
+
+
 def _changes_query() -> Any:
     return (
         select(CfgChange, CfgSetting, User.display_name, CfgSettingMeta, User.entra_oid)
@@ -772,8 +792,12 @@ def list_changes(
     area: Annotated[str | None, Query(max_length=128)] = None,
     limit: Limit = 50,
     offset: Offset = 0,
+    sort: Annotated[str, Query(max_length=40, pattern=r"^([a-z]+-(auf|ab))?$")] = "",
 ) -> ChangeListOut:
-    """Erkannte Änderungen, neueste zuerst; filterbar nach Status, Dienst und Bereich."""
+    """Erkannte Änderungen, neueste zuerst; filterbar nach Status, Dienst und Bereich.
+
+    ``sort``: erkannt, einstellung, art oder status mit -auf/-ab (Vorgabe: erkannt-ab).
+    """
 
     def by_place(query: Any) -> Any:
         if workload:
@@ -785,7 +809,13 @@ def list_changes(
     query = by_place(_changes_query())
     if status_filter:
         query = query.where(CfgChange.status == status_filter)
-    rows = db.execute(query.order_by(CfgChange.id.desc()).limit(limit + 1).offset(offset)).all()
+    rows = db.execute(query.order_by(*change_order(sort)).limit(limit + 1).offset(offset)).all()
+    matching = by_place(
+        select(CfgChange.id).join(CfgSetting, CfgSetting.id == CfgChange.setting_id)
+    )
+    if status_filter:
+        matching = matching.where(CfgChange.status == status_filter)
+    ids = list(db.scalars(matching.order_by(*change_order(sort)).limit(MAX_IDS)))
     entries = [_change_out(row[0], row[1], row[2], row[3], row[4]) for row in rows[:limit]]
     # Zähler je Status gelten für Dienst und Bereich, aber unabhängig vom Status-Filter.
     per_status = {
@@ -817,7 +847,14 @@ def list_changes(
         gewollt=per_status.get(ChangeStatus.INTENDED, 0),
         ungewollt=per_status.get(ChangeStatus.UNINTENDED, 0),
     )
-    return ChangeListOut(entries=entries, has_more=len(rows) > limit, counts=counts, groups=groups)
+    return ChangeListOut(
+        entries=entries,
+        has_more=len(rows) > limit,
+        counts=counts,
+        groups=groups,
+        total=len(ids),
+        ids=ids,
+    )
 
 
 @router.post("/changes/review")
