@@ -917,7 +917,8 @@ def _check_handover(db: Session, access: TicketAccess, ticket: Ticket, new_oid: 
     """Wer darf die Zuständigkeit wie ändern (spec.md 8e)?
 
     - Bereichsverwaltung: jede Änderung.
-    - Bearbeiten: ein freies Ticket sich selbst nehmen; ein eigenes Ticket übergeben oder freigeben.
+    - Bearbeiten: ein freies Ticket sich selbst oder einer anderen Person des Bereichs zuweisen;
+      ein eigenes Ticket übergeben oder freigeben (seit 0.196).
     Neue zuständige Person muss im Bereich bearbeiten dürfen.
     """
     if new_oid is not None:
@@ -929,7 +930,7 @@ def _check_handover(db: Session, access: TicketAccess, ticket: Ticket, new_oid: 
             )
     if access.is_area_admin(ticket.area_id):
         return
-    if ticket.assignee_oid is None and new_oid == access.oid:
+    if ticket.assignee_oid is None:
         return
     if ticket.assignee_oid == access.oid:
         return

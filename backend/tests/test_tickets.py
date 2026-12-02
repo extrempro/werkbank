@@ -282,6 +282,22 @@ def test_status_and_handover_rules(db: Session, areas: dict[str, int]) -> None:
         },
     )
     assert ok.json()["assignee_oid"] is None
+    # Seit 0.196: Max (Bearbeiten) weist das freie Ticket direkt Olga zu, aber nicht Hans
+    # aus einem anderen Bereich
+    free = {
+        "expected_status": "in_progress",
+        "expected_assignee_oid": None,
+        "change_assignee": True,
+    }
+    outsider = max_.patch(f"{BASE}/{number}", json={**free, "assignee_oid": oid_of("Hans Haus")})
+    assert outsider.status_code == 422
+    given = max_.patch(f"{BASE}/{number}", json={**free, "assignee_oid": oid_of("Olga Ober")})
+    assert given.status_code == 200, given.text
+    assert given.json()["assignee_name"] == "Olga Ober"
+    # Olgas Ticket darf Max danach nicht mehr ändern
+    back = {**free, "expected_assignee_oid": oid_of("Olga Ober"), "assignee_oid": None}
+    assert max_.patch(f"{BASE}/{number}", json=back).status_code == 403
+    assert ina.patch(f"{BASE}/{number}", json=back).status_code == 200
     # Unzulässige Status
     assert (
         ina.patch(
