@@ -11,16 +11,16 @@ import uuid
 from urllib.parse import unquote
 
 from fastapi import APIRouter, HTTPException, Request, status
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 
 from werkbank.core.deps import DbDep, SettingsDep
-from werkbank.modules.tickets.access import AccessDep, not_found
+from werkbank.modules.tickets.access import AccessDep, forbidden, not_found
 from werkbank.modules.tickets.api import TicketNumber, _visible_ticket
 from werkbank.modules.tickets.files import remove_file, store_file
 from werkbank.modules.tickets.mailparse import CONTENT_TYPES, detect_type, safe_filename
-from werkbank.modules.tickets.models import TicketArea, TicketAttachment
-from werkbank.modules.tickets.uploads import UPLOADS_MAX
+from werkbank.modules.tickets.models import TicketArea, TicketAttachment, TicketEntry
+from werkbank.modules.tickets.uploads import UPLOADS_MAX, attach, pending_uploads
 
 router = APIRouter(prefix="/api/tickets")
 
@@ -128,3 +128,31 @@ def discard(
     db.commit()
     remove_file(settings.tickets_files_dir, key)
     return {"ok": True}
+
+
+class OriginalIn(BaseModel):
+    attachments: list[uuid.UUID] = Field(min_length=1, max_length=UPLOADS_MAX)
+
+
+@router.post("/{number}/uploads/original")
+def attach_to_original(
+    number: TicketNumber, body: OriginalIn, access: AccessDep, db: DbDep
+) -> dict[str, int]:
+    """Hochgeladene Dateien an das Anliegen hängen, gleich nach dem Anlegen von Hand.
+
+    Nur wer das Ticket angelegt hat (Verfasser des ersten Eintrags), und nur eigene,
+    noch nicht gesendete Dateien. Es geht keine Mail hinaus.
+    """
+    ticket = _visible_ticket(db, access, number, write=True)
+    entry = db.scalar(
+        select(TicketEntry)
+        .where(TicketEntry.ticket_id == ticket.id, TicketEntry.original.is_(True))
+        .order_by(TicketEntry.id)
+        .limit(1)
+    )
+    if entry is None or entry.author_oid != access.oid or ticket.channel == "mail":
+        raise forbidden("Anhänge ans Anliegen hängt nur, wer das Ticket von Hand angelegt hat.")
+    rows = pending_uploads(db, ticket, access.oid, body.attachments)
+    attach(rows, entry)
+    db.commit()
+    return {"attached": len(rows)}

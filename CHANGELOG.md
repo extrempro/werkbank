@@ -4,6 +4,16 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.206.0] – 2026-12-01
+
+### Geändert
+
+- Tickets: „Neues Ticket“ folgt der Reihenfolge eines Anrufs. Links „Wer meldet sich“ und „Worum es geht“, rechts „Einordnen“ (am Handy darunter). Eine Person aus Entra steht als Karte mit Avatar, Funktion, Abteilung, Mailadresse und Telefon da (`GET /api/tickets/people` liefert `oid`, `job_title`, `phone`). „Beteiligte in Kopie“ ist eingeklappt, „Zuständig“ wählt „Ich“, „Niemand“ oder eine Person des Bereichs (`assignee`, `assignee_oid`; `assign_to_me` gilt weiter).
+
+### Hinzugefügt
+
+- Tickets: Hinweis auf offene Tickets derselben Mailadresse beim Anlegen (`GET /api/tickets/people/open`), Anhänge gleich beim Anlegen (`POST /api/tickets/{nummer}/uploads/original`), Eingangsweg „Persönlich“ (Migration 0117) und „Anlegen und nächstes“.
+
 ## [0.205.0] – 2026-12-01
 
 ### Hinzugefügt

@@ -230,7 +230,7 @@ def test_stats_only_own_areas(db: Session, areas: dict[str, int]) -> None:
     assert stats["unassigned_new"] == stats["unassigned"] == 1
     assert stats["overdue"] is None and stats["sla"] is None
     channels = {c["key"]: c["count"] for c in stats["created_by_channel"]}
-    assert channels == {"mail": 0, "manual": 1, "phone": 1}
+    assert channels == {"mail": 0, "manual": 1, "phone": 1, "person": 0}
     assert stats["open_by_category"] == [{"key": "0", "label": "Ohne Kategorie", "count": 2}]
     assert len(stats["mine_list"]) == 1 and len(stats["unassigned_list"]) == 1
     assert max_.get(f"{BASE}/stats?area={areas['ht']}").status_code == 404

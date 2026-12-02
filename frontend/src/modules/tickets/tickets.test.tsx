@@ -1235,7 +1235,7 @@ describe("Melder und IT-Bestand", () => {
         }}
       />,
     );
-    fireEvent.change(screen.getByRole("textbox", { name: "Name des Melders" }), {
+    fireEvent.change(screen.getByRole("textbox", { name: "Name oder Mailadresse" }), {
       target: { value: "Ina" },
     });
     const list = await screen.findByRole(
@@ -1244,13 +1244,102 @@ describe("Melder und IT-Bestand", () => {
       { timeout: 2000 },
     );
     fireEvent.click(within(list).getByRole("button", { name: "Ina Beispiel" }));
+    // Statt der Felder steht die Person als Karte da
+    expect(screen.getByText("Ina Beispiel")).toBeTruthy();
+    expect(screen.getByText(/IT · ina@example.com/)).toBeTruthy();
+    expect(screen.queryByRole("textbox", { name: "Name oder Mailadresse" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Ändern" }));
     expect(
-      (screen.getByRole("textbox", { name: "Name des Melders" }) as HTMLInputElement).value,
+      (screen.getByRole("textbox", { name: "Name oder Mailadresse" }) as HTMLInputElement).value,
     ).toBe("Ina Beispiel");
-    expect((screen.getByLabelText("Mailadresse des Melders") as HTMLInputElement).value).toBe(
-      "ina@example.com",
+  });
+
+  it("warnt vor offenen Tickets, legt mit Anhang an und leert für das nächste", async () => {
+    const calls: { url: string; method: string; body: unknown }[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string, init?: RequestInit) => {
+        const method = init?.method ?? "GET";
+        const body = typeof init?.body === "string" ? JSON.parse(init.body) : undefined;
+        calls.push({ url, method, body });
+        if (url.includes("/people/open")) {
+          return new Response(
+            JSON.stringify({
+              total: 1,
+              tickets: [{ number: 1038, subject: "VPN geht nicht", status: "new", area: "IT" }],
+            }),
+            { status: 200 },
+          );
+        }
+        if (url.endsWith("/api/tickets") && method === "POST") {
+          return new Response(JSON.stringify({ number: 1050 }), { status: 201 });
+        }
+        if (url.endsWith("/1050/uploads")) {
+          return new Response(
+            JSON.stringify({
+              id: "a1",
+              filename: "foto.png",
+              size: 3,
+              content_type: "image/png",
+            }),
+            { status: 201 },
+          );
+        }
+        if (url.endsWith("/1050/uploads/original")) {
+          return new Response(JSON.stringify({ attached: 1 }), { status: 200 });
+        }
+        return new Response(JSON.stringify([]), { status: 200 });
+      }),
     );
-    expect(screen.queryByRole("list", { name: "Vorschläge aus Entra" })).toBeNull();
+    render(
+      <NewTicketPage
+        access={{
+          oid: "test:ina",
+          manager: false,
+          settings: false,
+          areas: [{ id: 1, name: "IT", role: "edit" }],
+        }}
+      />,
+    );
+    fireEvent.change(screen.getByRole("textbox", { name: "Name oder Mailadresse" }), {
+      target: { value: "Max Muster" },
+    });
+    fireEvent.change(screen.getByLabelText("Mailadresse"), {
+      target: { value: "max@example.com" },
+    });
+    expect(
+      await screen.findByText(/Es gibt schon ein offenes Ticket/, undefined, { timeout: 2000 }),
+    ).toBeTruthy();
+    expect(screen.getByRole("link", { name: "#1038 VPN geht nicht" })).toBeTruthy();
+    fireEvent.change(screen.getByRole("textbox", { name: "Betreff" }), {
+      target: { value: "Bildschirm schwarz" },
+    });
+    fireEvent.change(screen.getByRole("textbox", { name: "Anliegen" }), {
+      target: { value: "Seit heute früh." },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Persönlich" }));
+    fireEvent.change(screen.getByLabelText("Anhänge (freiwillig)"), {
+      target: { files: [new File(["png"], "foto.png", { type: "image/png" })] },
+    });
+    expect(screen.getByText("foto.png")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Anlegen und nächstes" }));
+    expect(await screen.findByText("Ticket 1050 ist angelegt.")).toBeTruthy();
+    const created = calls.find(
+      (call) => call.url.endsWith("/api/tickets") && call.method === "POST",
+    );
+    expect(created?.body).toMatchObject({
+      area_id: 1,
+      reporter_name: "Max Muster",
+      reporter_mail: "max@example.com",
+      channel: "person",
+      assignee: "me",
+    });
+    expect(calls.find((call) => call.url.endsWith("/uploads/original"))?.body).toEqual({
+      attachments: ["a1"],
+    });
+    // Maske leer, Bereich bleibt
+    expect((screen.getByRole("textbox", { name: "Betreff" }) as HTMLInputElement).value).toBe("");
+    expect(screen.queryByText("foto.png")).toBeNull();
   });
 
   it("zeigt Stelle, Geräte und Verleih des Melders nur mit Angaben aus dem IT-Bestand", async () => {

@@ -24,6 +24,24 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.206.0",
+    date: "2026-12-01",
+    summary:
+      "„Neues Ticket“ neu aufgebaut: wie bei einem Anruf, mit Anhängen und Hinweis auf offene Tickets.",
+    sections: [
+      {
+        area: "Tickets",
+        entries: [
+          "„Neues Ticket“ beginnt jetzt mit der Person, die sich meldet. Wählst du sie aus Entra, siehst du eine Karte mit Bild, Abteilung, Mailadresse und Telefon.",
+          "Hat die Person schon offene Tickets, zeigt ein Hinweis sie gleich an, damit nichts doppelt angelegt wird.",
+          "Anhänge, zum Beispiel ein Foto der Fehlermeldung, hängst du gleich beim Anlegen an.",
+          "Bereich, Kategorie, Priorität, Eingangsweg und Zuständigkeit stehen am PC rechts daneben. Neu sind der Eingangsweg „Persönlich“ und die Wahl einer anderen zuständigen Person.",
+          "„Anlegen und nächstes“ leert die Maske für den nächsten Anruf.",
+        ],
+      },
+    ],
+  },
+  {
     version: "0.205.0",
     date: "2026-12-01",
     summary:

@@ -132,9 +132,9 @@ def test_reporter_search_from_entra(db: Session, areas: dict[str, int]) -> None:
     max_ = client_for("Max Muster")
     max_.app.dependency_overrides[get_people_finder] = lambda: fake  # type: ignore[attr-defined]
     found = max_.get(f"{BASE}/people", params={"q": "Bei"}).json()
-    assert found == [
-        {"name": "Ina Beispiel", "mail": "ina.beispiel@example.com", "detail": "IT"},
-        {"name": "Ohne Mail", "mail": "ohne@example.com", "detail": ""},
+    assert [(entry["name"], entry["mail"], entry["detail"], entry["oid"]) for entry in found] == [
+        ("Ina Beispiel", "ina.beispiel@example.com", "IT", "1"),
+        ("Ohne Mail", "ohne@example.com", "", "3"),
     ]
     assert max_.get(f"{BASE}/people", params={"q": "B"}).json() == []
     # Nur lesen oder ohne Bereich: nicht

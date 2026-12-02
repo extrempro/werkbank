@@ -56,7 +56,7 @@ STATUSES = (
 OPEN_STATUSES = (STATUS_NEW, STATUS_IN_PROGRESS, STATUS_WAITING, STATUS_REMINDER)
 
 PRIORITIES = ("low", "medium", "high")
-CHANNELS = ("mail", "manual", "phone")
+CHANNELS = ("mail", "manual", "phone", "person")
 
 RETENTION_ANONYMIZE = "anonymize"
 RETENTION_DELETE = "delete"
@@ -259,7 +259,9 @@ class Ticket(Base):
             name="ck_ticket_status",
         ),
         CheckConstraint("priority IN ('low', 'medium', 'high')", name="ck_ticket_priority"),
-        CheckConstraint("channel IN ('mail', 'manual', 'phone')", name="ck_ticket_channel"),
+        CheckConstraint(
+            "channel IN ('mail', 'manual', 'phone', 'person')", name="ck_ticket_channel"
+        ),
         Index("ix_tickets_area_status", "area_id", "status"),
     )
 
