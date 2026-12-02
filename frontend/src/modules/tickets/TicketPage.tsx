@@ -101,6 +101,9 @@ export function entryMarker(entry: Entry, ticket: Ticket): string {
   if (entry.kind === "inbound" && entry.original && ticket.channel === "phone") {
     return "Anruf erfasst";
   }
+  if (entry.kind === "inbound" && entry.original && ticket.channel === "person") {
+    return "Persönlich erfasst";
+  }
   if (entry.origin === "participant") {
     return "Eingang von Beteiligten";
   }

@@ -896,11 +896,56 @@ test("Tickets: Melder im IT-Bestand nur mit Rechten dort; Melder frei eintragbar
 
   // Neues Ticket: Name frei eintragbar, auch ohne Vorschläge aus Entra
   await page.goto("/tickets/neu");
-  await page.getByLabel("Name des Melders").fill("Paul Beispiel");
-  await expect(page.getByLabel("Name des Melders")).toHaveValue(
+  await page.getByLabel("Name oder Mailadresse").fill("Paul Beispiel");
+  await expect(page.getByLabel("Name oder Mailadresse")).toHaveValue(
     "Paul Beispiel",
   );
   await expectNoA11yViolations(page);
+});
+
+test("Tickets: neues Ticket persönlich, mit Hinweis auf offene Tickets und „Anlegen und nächstes“", async ({
+  page,
+  browser,
+}, testInfo) => {
+  const stamp = `${testInfo.project.name}-${Date.now()}`.replace(/\s+/g, "-");
+  const s = await setup(browser, stamp);
+  const mail = `neu-${stamp.toLowerCase()}@example.com`;
+  await loginAs(page, ["Tickets.Nutzer"], s.editor);
+  await page.goto("/tickets/neu");
+  await expect(
+    page.getByRole("heading", { level: 1, name: "Neues Ticket" }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("complementary", { name: "Einordnen" }),
+  ).toBeVisible();
+
+  const fill = async (subject: string) => {
+    await page.getByLabel("Name oder Mailadresse").fill("Paula Beispiel");
+    await page.getByLabel("Mailadresse", { exact: true }).fill(mail);
+    await page.getByRole("textbox", { name: "Betreff" }).fill(subject);
+    await page
+      .getByRole("textbox", { name: "Anliegen" })
+      .fill("Seit heute früh.");
+  };
+  await fill(`Erstes ${stamp}`);
+  await page.getByRole("button", { name: "Persönlich" }).click();
+  await expectNoA11yViolations(page);
+  await page.getByRole("button", { name: "Anlegen und nächstes" }).click();
+  await expect(page.getByText(/Ticket \d+ ist angelegt\./)).toBeVisible();
+  await expect(page.getByRole("textbox", { name: "Betreff" })).toHaveValue("");
+
+  // Dieselbe Person noch einmal: Hinweis auf das offene Ticket
+  await fill(`Zweites ${stamp}`);
+  await expect(
+    page.getByText(/Es gibt schon ein offenes Ticket/),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("link", { name: new RegExp(`Erstes ${stamp}`) }),
+  ).toBeVisible();
+  await expectNoA11yViolations(page);
+  await page.getByRole("button", { name: "Ticket anlegen" }).click();
+  await expect(page).toHaveURL(/\/tickets\/\d+$/);
+  await expect(page.getByText("Persönlich erfasst")).toBeVisible();
 });
 
 const PNG_1PX =

@@ -662,10 +662,14 @@ class TicketIn(BaseModel):
     reporter_name: str = Field(min_length=1, max_length=200)
     reporter_mail: Mail | None = None
     priority: Priority = "medium"
-    channel: Literal["manual", "phone"] = "manual"
+    channel: Literal["manual", "phone", "person"] = "manual"
     body: str = Field(min_length=1, max_length=BODY_MAX)
     participants: list[ParticipantIn] = Field(default_factory=list, max_length=PARTICIPANTS_MAX)
+    # Veraltet, gilt wie assignee="me"; neue Oberfläche nutzt `assignee`
     assign_to_me: bool = False
+    # Zuständig: ich, niemand (Regel des Bereichs, z. B. reihum) oder eine Person des Bereichs
+    assignee: Literal["me", "none", "person"] | None = None
+    assignee_oid: str | None = Field(default=None, max_length=64)
     category_id: int | None = Field(default=None, ge=1, le=2_000_000_000)
 
     @field_validator("subject", "reporter_name", "body")
@@ -734,9 +738,27 @@ def create_ticket(body: TicketIn, access: AccessDep, db: DbDep, settings: Settin
         )
     )
     _set_participants(db, ticket, body.participants)
-    if body.assign_to_me:
+    choice = body.assignee or ("me" if body.assign_to_me else "none")
+    if choice == "me":
         assign(ticket, access.oid, me_actor.name, access.oid)
         system_entry(db, ticket, f"Zuständig: {me_actor.name}", me_actor)
+    elif choice == "person":
+        wanted = (body.assignee_oid or "").lower()
+        members = {
+            member.oid.lower(): member.name
+            for member, _ in area_people(db, area.id, (AREA_ADMIN, AREA_EDIT))
+        }
+        if wanted == access.oid:
+            assign(ticket, access.oid, me_actor.name, access.oid)
+            system_entry(db, ticket, f"Zuständig: {me_actor.name}", me_actor)
+        elif wanted in members:
+            assign(ticket, wanted, members[wanted], access.oid)
+            system_entry(db, ticket, f"Zuständig: {members[wanted]}", me_actor)
+        else:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                detail="Diese Person kann im Bereich keine Tickets bearbeiten.",
+            )
     else:
         assign_new(db, ticket, area)
     protocol(db, me_actor, "ticket_angelegt", ticket=ticket, details={"eingang": body.channel})
