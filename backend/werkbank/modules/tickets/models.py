@@ -412,6 +412,8 @@ class TicketAttachment(Base):
     removed_reason: Mapped[str] = mapped_column(String(200), default="", server_default="")
     # Eingebettetes Bild: Nummer in der Nachricht, passend zu „[Bild n]“ im Text
     inline_number: Mapped[int | None] = mapped_column(Integer)
+    # Von Hand hochgeladen (Antwort, Notiz): wer; bis zum Senden ohne Eintrag (Migration 0115)
+    uploaded_by_oid: Mapped[str | None] = mapped_column(String(64))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 

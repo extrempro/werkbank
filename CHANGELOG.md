@@ -4,6 +4,12 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.202.0] – 2026-12-01
+
+### Hinzugefügt
+
+- Tickets: Anhänge an Antworten und internen Notizen. Dateien unter „Anhänge“ hineinziehen oder auswählen (bis 10); eine Antwort schickt sie als Mail-Anhang mit. Es gelten Größengrenze und erlaubte Dateitypen des Bereichs, der Typ wird am Inhalt geprüft. Nicht gesendete Dateien löscht die Wartung nach einem Tag (`POST`/`DELETE /api/tickets/{nr}/uploads`, `attachments` in Antwort und Notiz; Migration 0115).
+
 ## [0.201.0] – 2026-12-01
 
 ### Geändert

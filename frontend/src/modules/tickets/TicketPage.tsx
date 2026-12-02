@@ -15,11 +15,16 @@ import { DokuBacklinks } from "../doku/DokuBacklinks";
 import { ApiError, errorText, formatDateTime } from "../../api";
 import { useConfirm } from "../../components/ConfirmDialog";
 import { Feedback, type FeedbackMessage } from "../../components/Feedback";
+import { FileDrop } from "../../components/FileDrop";
 import { Icon } from "../../components/Icon";
 import { InfoTip } from "../../components/InfoTip";
 import { Link } from "../../components/Link";
 import {
   addNote,
+  discardTicketFile,
+  uploadTicketFile,
+  UPLOADS_MAX,
+  type Upload,
   changeDetails,
   changeTicket,
   CHANNEL_LABELS,
@@ -57,6 +62,7 @@ import {
   type SolutionInput,
 } from "./api";
 import { formatDate, hardwarePath, positionPath } from "../inventory/api";
+import { fileSize } from "../budget/api";
 import { parseMails } from "./NewTicketPage";
 import { EntryContent } from "./AttachmentPreview";
 import { PersonName } from "../../components/PersonName";
@@ -383,6 +389,11 @@ function Composer({
   const [cc, setCc] = useState<string[]>([]);
   const [toMissing, setToMissing] = useState(false);
   const [busy, setBusy] = useState(false);
+  // Anhänge je Entwurf (hochgeladen, zugeordnet erst beim Senden)
+  const [replyFiles, setReplyFiles] = useState<Upload[]>([]);
+  const [noteFiles, setNoteFiles] = useState<Upload[]>([]);
+  const [uploading, setUploading] = useState(0);
+  const [fileError, setFileError] = useState<string | null>(null);
   const [templates, setTemplates] = useState<TemplatesForTicket | null>(null);
   const [slash, setSlash] = useState<{ start: number; word: string } | null>(null);
   const [active, setActive] = useState(0);
@@ -491,16 +502,32 @@ function Composer({
     setBusy(true);
     const request =
       mode === "note"
-        ? addNote(ticket.number, text, noteTemplates)
-        : sendReply(ticket.number, text, statusAfter, { to, cc }, replySolution, replyTemplates);
+        ? addNote(
+            ticket.number,
+            text,
+            noteTemplates,
+            noteFiles.map((file) => file.id),
+          )
+        : sendReply(
+            ticket.number,
+            text,
+            statusAfter,
+            { to, cc },
+            replySolution,
+            replyTemplates,
+            replyFiles.map((file) => file.id),
+          );
     request
       .then((result) => {
+        setFileError(null);
         if (mode !== "note") {
+          setReplyFiles([]);
           setReplyTemplates([]);
           setReply("");
           setStatusAfter("");
           setReplySolution(EMPTY_SOLUTION);
         } else {
+          setNoteFiles([]);
           setNoteTemplates([]);
           setNote("");
         }
@@ -526,6 +553,32 @@ function Composer({
         }),
       )
       .finally(() => setBusy(false));
+  };
+
+  const files = mode === "note" ? noteFiles : replyFiles;
+  const setFiles = mode === "note" ? setNoteFiles : setReplyFiles;
+  const addFiles = (picked: File[]) => {
+    const room = UPLOADS_MAX - files.length - uploading;
+    if (picked.length > room) {
+      setFileError(`Höchstens ${UPLOADS_MAX} Anhänge je Nachricht.`);
+    } else {
+      setFileError(null);
+    }
+    for (const file of picked.slice(0, Math.max(room, 0))) {
+      setUploading((count) => count + 1);
+      uploadTicketFile(ticket.number, file)
+        .then((saved) => setFiles((current) => [...current, saved]))
+        .catch((problem: unknown) =>
+          setFileError(
+            `${file.name}: ${errorText(problem, "Die Datei ließ sich nicht hochladen.")}`,
+          ),
+        )
+        .finally(() => setUploading((count) => count - 1));
+    }
+  };
+  const dropFile = (file: Upload) => {
+    setFiles((current) => current.filter((entry) => entry.id !== file.id));
+    discardTicketFile(ticket.number, file.id).catch(() => undefined);
   };
 
   if (!ticket.permissions.note) {
@@ -680,6 +733,48 @@ function Composer({
             <InfoTip term="tickets.textbausteine" />
           </p>
         )}
+        <div className="ticket-uploads">
+          <FileDrop
+            label="Anhänge (freiwillig)"
+            hint={
+              isReply
+                ? `Gehen mit der Mail raus; bis ${UPLOADS_MAX} Dateien, erlaubt sind die Dateitypen des Bereichs.`
+                : `Bis ${UPLOADS_MAX} Dateien, erlaubt sind die Dateitypen des Bereichs.`
+            }
+            multiple
+            disabled={busy}
+            error={fileError}
+            onFiles={addFiles}
+          />
+          {(files.length > 0 || uploading > 0) && (
+            <ul className="plain ticket-upload-list">
+              {files.map((file) => (
+                <li key={file.id} className="file-drop-card">
+                  <span className="file-drop-name">
+                    <strong>{file.filename}</strong>
+                    <span className="small">{fileSize(file.size)}</span>
+                  </span>
+                  <button
+                    type="button"
+                    className="button button-secondary"
+                    aria-label={`${file.filename} entfernen`}
+                    disabled={busy}
+                    onClick={() => dropFile(file)}
+                  >
+                    ×
+                  </button>
+                </li>
+              ))}
+              {uploading > 0 && (
+                <li role="status" className="small">
+                  {uploading === 1
+                    ? "1 Datei wird hochgeladen …"
+                    : `${uploading} Dateien werden hochgeladen …`}
+                </li>
+              )}
+            </ul>
+          )}
+        </div>
         <div className="actions ticket-composer-actions">
           {isReply && (
             <label htmlFor={afterId} className="ticket-after">
@@ -707,7 +802,7 @@ function Composer({
           <button
             type="submit"
             className="button button-primary"
-            disabled={busy || !(isReply ? reply : note).trim()}
+            disabled={busy || uploading > 0 || !(isReply ? reply : note).trim()}
           >
             {busy
               ? isReply

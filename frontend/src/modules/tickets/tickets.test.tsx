@@ -331,7 +331,58 @@ describe("TicketPage", () => {
       target: { value: "Toner bestellt" },
     });
     fireEvent.click(screen.getByRole("button", { name: "Interne Notiz speichern" }));
-    await waitFor(() => expect(bodies).toEqual([{ body: "Toner bestellt", templates: [] }]));
+    await waitFor(() =>
+      expect(bodies).toEqual([{ body: "Toner bestellt", templates: [], attachments: [] }]),
+    );
+  });
+
+  it("lädt Anhänge zur Notiz hoch, zeigt sie und schickt ihre Kennungen mit", async () => {
+    const bodies: unknown[] = [];
+    const deleted: string[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string, init?: RequestInit) => {
+        if (init?.method === "POST" && url.endsWith("/uploads")) {
+          const name = decodeURIComponent(new Headers(init.headers).get("X-Dateiname") ?? "");
+          return new Response(
+            JSON.stringify({
+              id: `u-${name}`,
+              filename: name,
+              size: 2048,
+              content_type: "application/pdf",
+            }),
+            { status: 201 },
+          );
+        }
+        if (init?.method === "DELETE") {
+          deleted.push(url);
+          return new Response(JSON.stringify({ ok: true }), { status: 200 });
+        }
+        if (init?.method === "POST" && url.endsWith("/notes")) {
+          bodies.push(JSON.parse(String(init.body)));
+        }
+        return new Response(JSON.stringify(ticket()), { status: 200 });
+      }),
+    );
+    render(<TicketPage number={1042} />);
+    fireEvent.click(await screen.findByRole("button", { name: /^Interne Notiz/ }));
+    fireEvent.change(screen.getByLabelText("Anhänge (freiwillig)"), {
+      target: {
+        files: [new File(["%PDF"], "Plan März.pdf"), new File(["%PDF"], "alt.pdf")],
+      },
+    });
+    expect(await screen.findByText("Plan März.pdf")).toBeTruthy();
+    fireEvent.click(await screen.findByRole("button", { name: "alt.pdf entfernen" }));
+    await waitFor(() => expect(deleted).toHaveLength(1));
+    fireEvent.change(screen.getByRole("textbox", { name: /^Interne Notiz/ }), {
+      target: { value: "Plan anbei" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Interne Notiz speichern" }));
+    await waitFor(() =>
+      expect(bodies).toEqual([
+        { body: "Plan anbei", templates: [], attachments: ["u-Plan März.pdf"] },
+      ]),
+    );
   });
 
   it("öffnet bei der letzten Mitteilung, nicht bei Systemeinträgen", async () => {
@@ -416,6 +467,7 @@ describe("Antwort an den Melder", () => {
           cc: ["kopie@example.com"],
           solution: null,
           templates: [],
+          attachments: [],
         },
       ]),
     );
