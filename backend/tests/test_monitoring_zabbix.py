@@ -763,10 +763,10 @@ def test_reports_downtime_and_rights(db: Session, tmp_path: Path) -> None:
     assert reporter.get("/api/monitoring/zabbix").status_code == 403
     exported = reporter.get("/api/monitoring/zabbix/reports/export.xlsx")
     assert exported.status_code == 200
-    rows = sheet_rows(exported.content)
-    assert rows[0][:3] == ["Standort", "Hosts", "Verfügbarkeit %"]
-    assert rows[1][0] == "Gesamt"
-    assert "Switch B" not in str(rows)
+    export_rows = sheet_rows(exported.content)
+    assert export_rows[0][:3] == ["Standort", "Hosts", "Verfügbarkeit %"]
+    assert export_rows[1][0] == "Gesamt"
+    assert "Switch B" not in str(export_rows)
     assert (
         reporter.post(
             "/api/monitoring/zabbix/reports/printed",
