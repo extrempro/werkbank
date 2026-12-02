@@ -3986,7 +3986,8 @@ p.badges {
   gap: 12px 16px;
 }
 
-.settings-form label:not(.check-label, .choice-card, .field-label, .color-choice-option) {
+.settings-form
+  label:not(.check-label, .check-chip, .choice-card, .field-label, .color-choice-option) {
   display: flex;
   flex-direction: column;
   gap: 4px;
