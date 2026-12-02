@@ -27,6 +27,7 @@ const PACKAGES: Package[] = [
     group_name: "LIC-E3-Full",
     sku_id: "sku-e3",
     sku_name: "Microsoft 365 E3",
+    kind: "basis",
     services: [
       { name: "Exchange", on: true, group: "Kommunikation und Zusammenarbeit" },
       { name: "Intune", on: true, group: "Sicherheit und Verwaltung" },
@@ -45,6 +46,7 @@ const PACKAGES: Package[] = [
     group_name: "LIC-E3-Limited",
     sku_id: "sku-e3",
     sku_name: "Microsoft 365 E3",
+    kind: "basis",
     services: [
       { name: "Exchange", on: true, group: "Kommunikation und Zusammenarbeit" },
       { name: "Intune", on: false, group: "Sicherheit und Verwaltung" },
@@ -76,9 +78,8 @@ function position(overrides: Partial<Position>): Position {
     person_name: "",
     person_upn: "",
     person_text: "",
-    package_id: 1,
-    package_name: "E3 full",
-    sku_name: "Microsoft 365 E3",
+    package_ids: [1],
+    packages: [{ id: 1, name: "E3 full", kind: "basis", sku_name: "Microsoft 365 E3" }],
     note: "",
     created_at: "2026-12-01T08:00:00Z",
     updated_at: "2026-12-01T08:00:00Z",
@@ -100,9 +101,8 @@ const POSITIONS: Position[] = [
   position({
     id: 3,
     title: "Leitung",
-    package_id: null,
-    package_name: null,
-    sku_name: null,
+    package_ids: [],
+    packages: [],
     deviations: ["ohne_plan"],
   }),
 ];
@@ -309,8 +309,8 @@ describe("Stellen", () => {
     const bar = screen.getByRole("region", { name: "Auswahl" });
     expect(bar).toHaveTextContent("1 Stelle ausgewählt");
     fireEvent.click(within(bar).getByRole("button", { name: "Bearbeiten" }));
-    fireEvent.change(screen.getByLabelText("Feld"), { target: { value: "package_id" } });
-    fireEvent.change(screen.getByLabelText("Neues Paket"), { target: { value: "2" } });
+    fireEvent.change(screen.getByLabelText("Feld"), { target: { value: "package_add" } });
+    fireEvent.change(screen.getByLabelText("Welches Paket"), { target: { value: "2" } });
     fireEvent.click(screen.getByRole("button", { name: "Vorschau und bestätigen" }));
     const dialog = await screen.findByRole("alertdialog");
     expect(dialog).toHaveTextContent("1 werden geändert");
@@ -320,7 +320,7 @@ describe("Stellen", () => {
     expect(calls.find((call) => call.url.endsWith("/bulk/apply"))?.body).toEqual({
       ids: [3],
       action: "setzen",
-      field: "package_id",
+      field: "package_add",
       value: "2",
     });
   });
@@ -368,6 +368,39 @@ describe("Stellen", () => {
     const row = screen.getByRole("rowheader", { name: /Assistenz/ }).closest("tr");
     fireEvent.click(within(row as HTMLElement).getByText("KST 200"));
     expect(window.location.search).toContain("auswahl=2");
+  });
+});
+
+describe("Stelle mit mehreren Paketen", () => {
+  it("plant ein Basispaket und Zusatzpakete", async () => {
+    const extra = { ...PACKAGES[0], id: 9, name: "Zusatz A", kind: "zusatz" as const };
+    const calls = stubFetch({
+      "GET /api/licensing/positions": POSITIONS,
+      "GET /api/licensing/orgs": ORGS,
+      "GET /api/licensing/packages": [...PACKAGES, extra],
+      "POST /api/licensing/positions": { ...POSITIONS[0], id: 7, events: [] },
+    });
+    window.history.replaceState(null, "", "/m365/lizenzverwaltung/stellen?auswahl=neu");
+    render(<PositionsPage />);
+    await screen.findByRole("heading", { name: "Stelle anlegen" });
+    fireEvent.change(document.getElementById("lz-stelle") as HTMLInputElement, {
+      target: { value: "Verwaltung" },
+    });
+    fireEvent.change(document.getElementById("lz-org") as HTMLSelectElement, {
+      target: { value: "1" },
+    });
+    const basis = screen.getByLabelText("Basispaket") as HTMLSelectElement;
+    // Nur Basispakete in der Auswahl, Zusatzpakete als Kästchen
+    expect([...basis.options].map((option) => option.value)).toEqual(["", "1", "2"]);
+    fireEvent.change(basis, { target: { value: "2" } });
+    fireEvent.click(screen.getByRole("checkbox", { name: "Zusatz A" }));
+    fireEvent.change(basis, { target: { value: "1" } });
+    fireEvent.click(screen.getByRole("button", { name: /speichern/ }));
+    await waitFor(() =>
+      expect(calls.find((call) => call.method === "POST")?.body).toMatchObject({
+        package_ids: [9, 1],
+      }),
+    );
   });
 });
 
@@ -500,7 +533,7 @@ describe("Import", () => {
         group_label: "",
         name: "Ina Beispiel",
         license: "E3",
-        package_id: null,
+        package_ids: [],
         match: "eindeutig",
         person: { oid: "o-ina", name: "Ina Beispiel", upn: "ina@example.com", enabled: true },
         candidates: [],
@@ -520,7 +553,7 @@ describe("Import", () => {
         group_label: "",
         name: "Kim Neu",
         license: "E3",
-        package_id: null,
+        package_ids: [],
         match: "mehrdeutig",
         person: null,
         candidates: [
@@ -541,7 +574,7 @@ describe("Import", () => {
       "GET /api/licensing/packages": PACKAGES,
       "POST /api/licensing/import/read": { sheets: [sheet] },
       "POST /api/licensing/import/check": checked,
-      "POST /api/licensing/import/apply": { created: 2, updated: 0, skipped: 0, orgs_created: 1 },
+      "POST /api/licensing/import/apply": { created: 2, updated: 0, skipped: 0 },
     });
     render(<ImportPage />);
     const input = screen.getByLabelText(/Excel-Datei/);
@@ -556,10 +589,21 @@ describe("Import", () => {
     }) as HTMLSelectElement;
     await waitFor(() => expect(fallback.options.length).toBeGreaterThan(1));
     fireEvent.change(fallback, { target: { value: "2" } });
-    fireEvent.click(screen.getByRole("button", { name: "Weiter zu Prüfen" }));
+    // Ohne Organisation geht es nicht weiter; neu angelegt wird im Import keine
+    const next = screen.getByRole("button", { name: "Weiter zu Prüfen" });
+    expect(next).toBeDisabled();
+    expect(screen.getByText(/Wähle eine Organisation/)).toBeTruthy();
+    const org = screen.getByLabelText("Organisation für Organisation A") as HTMLSelectElement;
+    expect([...org.options].map((option) => option.text)).toEqual([
+      "bitte wählen",
+      "Organisation A",
+      "Organisation B",
+    ]);
+    fireEvent.change(org, { target: { value: "1" } });
+    fireEvent.click(next);
     await screen.findByRole("table", { name: "Zeilen des Imports" });
     expect(calls.find((call) => call.url.endsWith("/import/check"))?.body).toMatchObject({
-      sheets: [{ default_package_id: 2 }],
+      sheets: [{ default_package_id: 2, org_id: 1 }],
     });
     expect(screen.getByText("Person mehrmals in der Datei")).toBeTruthy();
     // Mehrdeutig: vorbelegt ist der Name als Text, eine Person lässt sich wählen
@@ -578,8 +622,8 @@ describe("Import", () => {
       "o-kim2",
     );
     // Lizenzwerte je Organisation zuordnen
-    expect(screen.getByRole("group", { name: "Organisation A (neu)" })).toBeTruthy();
-    fireEvent.change(screen.getByLabelText("Paket für „E3“ in Organisation A (neu)"), {
+    expect(screen.getByRole("group", { name: "Organisation A" })).toBeTruthy();
+    fireEvent.change(screen.getByLabelText("Paket für „E3“ in Organisation A"), {
       target: { value: "2" },
     });
     await waitFor(() =>
@@ -620,7 +664,7 @@ describe("Import", () => {
     const toggle = await screen.findByRole("button", {
       name: "Zuordnung von Organisation A zuklappen",
     });
-    expect(screen.getByText(/neu anlegen · Stellen · Paket ohne Lizenz: keine/)).toBeTruthy();
+    expect(screen.getByText(/Organisation fehlt · Paket ohne Lizenz: keine/)).toBeTruthy();
     fireEvent.click(toggle);
     expect(screen.queryByLabelText("Spalte Name übernehmen als")).toBeNull();
     // Zurück zu Schritt 1: die gewählte Datei steht als Karte da

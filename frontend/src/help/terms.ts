@@ -64,6 +64,11 @@ export const HELP = {
     text: "Ein Paket ist eine Lizenzgruppe in Entra, zum Beispiel E3 mit allen Diensten oder E3 eingeschränkt. Wer in der Gruppe ist, bekommt die Lizenz mit genau diesen Diensten.",
     topic: ["m365", "lizenzpakete"],
   },
+  "lizenzen.paket-art": {
+    term: "Basis- und Zusatzpaket",
+    text: "Ein Basispaket wie E3 oder F3 ist die Hauptlizenz; jede Stelle plant höchstens eines. Zusatzpakete wie Entra ID P2 kommen dazu, davon darf eine Stelle mehrere planen.",
+    topic: ["m365", "lizenzpakete"],
+  },
   "lizenzen.dienste": {
     term: "Dienste eines Pakets",
     text: "Oben steht, wie viele Dienste der Lizenz in der Gruppe an sind und welche aus; unter „Alle Dienste“ die ganze Liste nach Gruppen. Die Werkbank liest das aus Entra und ändert dort nichts.",

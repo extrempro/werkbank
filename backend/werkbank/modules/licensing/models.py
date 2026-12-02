@@ -1,16 +1,27 @@
 """Datenmodell der Lizenzverwaltung.
 
 Ein Paket ist eine Lizenzgruppe in Entra (gruppenbasierte Lizenzierung, z. B. „E3 full“).
-Je Organisation werden Stellen mit einem geplanten Paket gepflegt. Die Werkbank schreibt nichts
+Je Organisation werden Stellen mit ihren geplanten Paketen gepflegt (höchstens ein Basispaket
+wie E3 oder F3, dazu beliebig viele Zusatzpakete wie Entra ID P2). Die Werkbank schreibt nichts
 in Entra; sie liest Gruppen und Mitglieder nur, um Plan und Stand abzugleichen.
 """
 
 from datetime import datetime
 
-from sqlalchemy import Boolean, DateTime, ForeignKey, Integer, String, UniqueConstraint, func
+from sqlalchemy import (
+    Boolean,
+    Column,
+    DateTime,
+    ForeignKey,
+    Integer,
+    String,
+    Table,
+    UniqueConstraint,
+    func,
+)
 from sqlalchemy import text as sql_text
 from sqlalchemy.dialects.postgresql import JSONB
-from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from werkbank.db import Base
 
@@ -23,6 +34,8 @@ class LicPackage(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     name: Mapped[str] = mapped_column(String(80), unique=True)
     note: Mapped[str] = mapped_column(String(300), default="", server_default="")
+    # „basis“ (z. B. E3, F3; höchstens eines je Stelle) oder „zusatz“ (z. B. Entra ID P2)
+    kind: Mapped[str] = mapped_column(String(10), default="basis", server_default="basis")
     # Entra-Gruppe (Objekt-ID) und ihr Name beim letzten Abruf
     group_oid: Mapped[str] = mapped_column(String(36), unique=True)
     group_name: Mapped[str] = mapped_column(String(256), default="", server_default="")
@@ -54,8 +67,28 @@ class LicOrg(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
+# Geplante Pakete je Stelle
+lic_position_packages = Table(
+    "lic_position_packages",
+    Base.metadata,
+    Column(
+        "position_id",
+        Integer,
+        ForeignKey("lic_positions.id", ondelete="CASCADE"),
+        primary_key=True,
+    ),
+    Column(
+        "package_id",
+        Integer,
+        ForeignKey("lic_packages.id", ondelete="CASCADE"),
+        primary_key=True,
+        index=True,
+    ),
+)
+
+
 class LicPosition(Base):
-    """Eine Stelle mit geplantem Lizenzpaket. Die Person stammt aus Entra (oder ist nur Text)."""
+    """Eine Stelle mit geplanten Lizenzpaketen. Die Person stammt aus Entra (oder ist nur Text)."""
 
     __tablename__ = "lic_positions"
 
@@ -73,9 +106,9 @@ class LicPosition(Base):
     person_upn: Mapped[str] = mapped_column(String(200), default="", server_default="")
     # Name aus einem Import, der noch keinem Entra-Konto zugeordnet ist
     person_text: Mapped[str] = mapped_column(String(200), default="", server_default="")
-    # Geplantes Paket; leer = keine Lizenz
-    package_id: Mapped[int | None] = mapped_column(
-        ForeignKey("lic_packages.id", ondelete="SET NULL"), index=True
+    # Geplante Pakete; leer = keine Lizenz
+    packages: Mapped[list[LicPackage]] = relationship(
+        secondary=lic_position_packages, lazy="selectin", order_by=LicPackage.id
     )
     note: Mapped[str] = mapped_column(String(500), default="", server_default="")
     # Von Hand verknüpfte Stelle im IT-Bestand (sonst über die Person)
@@ -86,6 +119,10 @@ class LicPosition(Base):
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
     )
+
+    @property
+    def package_ids(self) -> list[int]:
+        return [pack.id for pack in self.packages]
 
 
 class LicPositionEvent(Base):

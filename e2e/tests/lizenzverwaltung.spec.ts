@@ -252,6 +252,13 @@ test("Excel-Import liest Blätter, prüft und übernimmt", async ({
   };
   await page.goto("/m365/lizenzverwaltung/import");
   await cleanup();
+  // Organisationen legt der Import nicht an: vorher unter „Pakete“
+  const created = await page.request.post("/api/licensing/orgs", {
+    data: { name: "Organisation Import", mode: "stellen" },
+    headers: { Origin: new URL(page.url()).origin },
+  });
+  expect(created.ok(), await created.text()).toBe(true);
+  await page.reload();
   await expect(
     page.getByRole("heading", { level: 1, name: "Import" }),
   ).toBeVisible();
@@ -261,6 +268,10 @@ test("Excel-Import liest Blätter, prüft und übernimmt", async ({
   await expect(
     page.getByText(/Blatt „Organisation Import“ übernehmen/),
   ).toBeVisible();
+  // Gleichnamige Organisation ist vorgewählt
+  await expect(
+    page.getByLabel("Organisation für Organisation Import"),
+  ).toHaveValue(/\d+/);
   await expect(page.getByLabel("Spalte Summe übernehmen als")).toHaveValue(
     "ignore",
   );
@@ -284,8 +295,8 @@ test("Excel-Import liest Blätter, prüft und übernimmt", async ({
   // Lizenzwerte je Organisation den Paketen zuordnen
   await expect(
     page
-      .getByRole("group", { name: "Organisation Import (neu)" })
-      .getByLabel("Paket für „E3“ in Organisation Import (neu)"),
+      .getByRole("group", { name: "Organisation Import" })
+      .getByLabel("Paket für „E3“ in Organisation Import"),
   ).toBeVisible();
   // Ohne Entra bleiben Namen Text; die doppelte Zeile wird weggelassen
   await expect(

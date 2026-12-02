@@ -14,66 +14,48 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from werkbank.core.audit import write_audit
+from werkbank.core.bulk import MAX_IDS, BulkPreview, BulkResult, Plan
 from werkbank.core.deps import DbDep, require_roles
 from werkbank.core.roles import Role
 from werkbank.core.sessions import CurrentUser
 from werkbank.core.xlsx import XLSX_TYPE, Cell, Sheet, workbook
-from werkbank.modules.licensing.api import _event, line, positions_out
+from werkbank.modules.licensing.api import _event, line, packages_label, positions_out
 from werkbank.modules.licensing.models import LicPackage, LicPosition
 
 router = APIRouter(prefix="/api/licensing")
+
 Manager = Annotated[CurrentUser, Depends(require_roles(Role.LICENSE_MANAGER))]
 Reader = Annotated[CurrentUser, Depends(require_roles(Role.LICENSE_READER, Role.LICENSE_MANAGER))]
 
-MAX_IDS = 5000
-SAMPLES = 10
 # Felder, die sich für mehrere Stellen auf einmal setzen lassen
 FIELD_LABELS = {
-    "package_id": "Geplantes Paket",
+    "package_add": "Paket hinzugefügt",
+    "package_remove": "Paket entfernt",
+    "package_clear": "Keine Lizenz",
     "department": "Abteilung",
     "group_label": "Gruppe",
     "cost_center": "Kostenstelle",
     "staff_group": "Beschäftigungsgruppe",
 }
+TEXT_FIELDS = ("department", "group_label", "cost_center", "staff_group")
 
-
-BulkField = Literal["package_id", "department", "group_label", "cost_center", "staff_group"]
+BulkField = Literal[
+    "package_add",
+    "package_remove",
+    "package_clear",
+    "department",
+    "group_label",
+    "cost_center",
+    "staff_group",
+]
 
 
 class BulkChange(BaseModel):
     ids: list[int] = Field(min_length=1, max_length=MAX_IDS)
     action: Literal["setzen", "loeschen"]
-    field: (
-        Literal["package_id", "department", "group_label", "cost_center", "staff_group"] | None
-    ) = None
-    # Neuer Wert: Paket-ID als Text, leer = keine Lizenz bzw. leeres Feld
+    field: BulkField | None = None
+    # Neuer Wert: Paket-ID als Text (hinzufügen, entfernen) bzw. Text des Felds
     value: str = Field(default="", max_length=200)
-
-
-class BulkSample(BaseModel):
-    id: int
-    title: str
-    before: str
-    after: str
-
-
-class BulkGroup(BaseModel):
-    # aendern, gleich, nicht_moeglich, loeschen
-    kind: str
-    count: int
-    reason: str = ""
-
-
-class BulkPreview(BaseModel):
-    total: int
-    affected: int
-    groups: list[BulkGroup]
-    samples: list[BulkSample]
-
-
-class BulkResult(BaseModel):
-    affected: int
-    unchanged: int
 
 
 class ExportIn(BaseModel):
@@ -90,118 +72,115 @@ def _rows(db: Session, ids: list[int]) -> list[LicPosition]:
     return rows
 
 
-def _target(db: Session, body: BulkChange) -> tuple[str, int | str | None, str]:
-    """Feld, neuer Wert und dessen Anzeige; prüft Paket und Pflichtangaben."""
+def _package(db: Session, value: str) -> LicPackage:
+    try:
+        pack = db.get(LicPackage, int(value))
+    except ValueError:
+        pack = None
+    if pack is None:
+        raise HTTPException(status_code=422, detail="Dieses Paket gibt es nicht.")
+    return pack
+
+
+def _next_packages(row: LicPosition, field: str, pack: LicPackage | None) -> list[LicPackage]:
+    """Pakete nach der Änderung. Ein neues Basispaket ersetzt das bisherige."""
+    current = list(row.packages)
+    if field == "package_clear" or pack is None:
+        return []
+    if field == "package_remove":
+        return [item for item in current if item.id != pack.id]
+    if any(item.id == pack.id for item in current):
+        return current
+    if pack.kind == "basis":
+        current = [item for item in current if item.kind != "basis"]
+    return sorted([*current, pack], key=lambda item: item.id)
+
+
+def _plan(db: Session, body: BulkChange, rows: list[LicPosition]) -> tuple[Plan, object]:
+    """Folgen je Stelle; zweiter Wert: neues Paket bzw. neuer Text."""
+    plan = Plan(delete=body.action == "loeschen")
     if body.action == "loeschen":
-        return "", None, ""
+        for row in rows:
+            plan.add_change(row.id, row.title, row.title, "gelöscht")
+        return plan, None
     if body.field is None:
         raise HTTPException(status_code=422, detail="Welches Feld soll sich ändern?")
-    if body.field == "package_id":
-        if not body.value.strip():
-            return "package_id", None, "keine Lizenz"
-        try:
-            package_id = int(body.value)
-        except ValueError as exc:
-            raise HTTPException(status_code=422, detail="Dieses Paket gibt es nicht.") from exc
-        pack = db.get(LicPackage, package_id)
-        if pack is None:
-            raise HTTPException(status_code=422, detail="Dieses Paket gibt es nicht.")
-        return "package_id", package_id, pack.name
-    text = line(body.value)
-    return body.field, text, text or "leer"
-
-
-def _shown(db: Session, field: str, value: object) -> str:
-    if field == "package_id":
-        if value is None:
-            return "keine Lizenz"
-        pack = db.get(LicPackage, value)
-        return pack.name if pack else "?"
-    return str(value) if value else "leer"
+    if body.field in TEXT_FIELDS:
+        text = line(body.value)
+        for row in rows:
+            before = getattr(row, body.field)
+            if before == text:
+                plan.same.append(row.id)
+            else:
+                plan.add_change(row.id, row.title, before or "leer", text or "leer")
+        return plan, text
+    pack = None if body.field == "package_clear" else _package(db, body.value)
+    for row in rows:
+        after = _next_packages(row, body.field, pack)
+        if [item.id for item in after] == row.package_ids:
+            plan.same.append(row.id)
+        else:
+            plan.add_change(row.id, row.title, packages_label(row.packages), packages_label(after))
+    return plan, pack
 
 
 @router.post("/positions/bulk/preview")
 def bulk_preview(body: BulkChange, user: Manager, db: DbDep) -> BulkPreview:
     """Was die Mehrfachaktion bewirken würde, ohne etwas zu ändern."""
     rows = _rows(db, body.ids)
-    field, value, label = _target(db, body)
-    if body.action == "loeschen":
-        return BulkPreview(
-            total=len(rows),
-            affected=len(rows),
-            groups=[BulkGroup(kind="loeschen", count=len(rows))],
-            samples=[
-                BulkSample(id=row.id, title=row.title, before=row.title, after="gelöscht")
-                for row in rows[:SAMPLES]
-            ],
-        )
-    change = [row for row in rows if getattr(row, field) != value]
-    same = len(rows) - len(change)
-    groups = [BulkGroup(kind="aendern", count=len(change))]
-    if same:
-        groups.append(BulkGroup(kind="gleich", count=same))
-    return BulkPreview(
-        total=len(rows),
-        affected=len(change),
-        groups=groups,
-        samples=[
-            BulkSample(
-                id=row.id,
-                title=row.title,
-                before=_shown(db, field, getattr(row, field)),
-                after=label,
-            )
-            for row in change[:SAMPLES]
-        ],
-    )
+    plan, _ = _plan(db, body, rows)
+    return plan.preview(len(rows))
 
 
 @router.post("/positions/bulk/apply")
 def bulk_apply(request: Request, body: BulkChange, user: Manager, db: DbDep) -> BulkResult:
     """Führt die Mehrfachaktion aus. Was schon so ist, bleibt unverändert."""
     rows = _rows(db, body.ids)
-    field, value, label = _target(db, body)
-    ip = request.client.host if request.client else None
-    if body.action == "loeschen":
-        for row in rows:
-            db.delete(row)
-        write_audit(
-            db,
-            module="lizenzen",
-            action="lizenzen.stellen_geloescht",
-            user_id=user.user_id,
-            object_type="stelle",
-            object_id="mehrere",
-            ip=ip,
-            details={"stellen": len(rows)},
-        )
-        db.commit()
-        return BulkResult(affected=len(rows), unchanged=0)
-    changed = 0
+    plan, value = _plan(db, body, rows)
+    chosen = set(plan.change)
     for row in rows:
-        if getattr(row, field) == value:
+        if row.id not in chosen:
             continue
-        before = _shown(db, field, getattr(row, field))
-        setattr(row, field, value)
-        _event(
-            db,
-            row.id,
-            user,
-            f"{FIELD_LABELS[field]} geändert (mehrere Stellen): {before} → {label}",
-        )
-        changed += 1
+        if body.action == "loeschen":
+            db.delete(row)
+        elif body.field in TEXT_FIELDS:
+            before = getattr(row, body.field) or "leer"
+            setattr(row, body.field, value)
+            _event(
+                db,
+                row.id,
+                user,
+                f"{FIELD_LABELS[body.field]} geändert (mehrere Stellen): {before} → "
+                f"{value or 'leer'}",
+            )
+        elif body.field is not None:
+            pack = value if isinstance(value, LicPackage) else None
+            row.packages = _next_packages(row, body.field, pack)
+            _event(
+                db,
+                row.id,
+                user,
+                f"Lizenz geplant (mehrere Stellen): {packages_label(row.packages)}",
+            )
+    result = plan.result()
     write_audit(
         db,
         module="lizenzen",
-        action="lizenzen.stellen_mehrfach",
+        action="lizenzen.stellen_geloescht"
+        if body.action == "loeschen"
+        else "lizenzen.stellen_mehrfach",
         user_id=user.user_id,
         object_type="stelle",
         object_id="mehrere",
-        ip=ip,
-        details={"feld": field, "stellen": changed, "gleich": len(rows) - changed},
+        ip=request.client.host if request.client else None,
+        details={
+            "feld": body.field,
+            "stellen": result.affected,
+            "gleich": result.unchanged,
+        },
     )
     db.commit()
-    return BulkResult(affected=changed, unchanged=len(rows) - changed)
+    return result
 
 
 @router.post("/positions/export")
@@ -221,8 +200,8 @@ def export_positions(body: ExportIn, user: Reader, db: DbDep) -> Response:
             "Gruppe",
             "Person",
             "Anmeldename",
-            "Geplantes Paket",
-            "Lizenz",
+            "Geplante Pakete",
+            "Lizenzen",
             "Abweichungen",
             "Notiz",
         ]
@@ -238,8 +217,9 @@ def export_positions(body: ExportIn, user: Reader, db: DbDep) -> Response:
                 row.group_label,
                 row.person_name or row.person_text or "frei",
                 row.person_upn,
-                row.package_name or "keine Lizenz",
-                row.sku_name,
+                ", ".join(pack.name for pack in row.packages) or "keine Lizenz",
+                ", ".join(sorted({pack.sku_name for pack in row.packages if pack.sku_name}))
+                or None,
                 len(row.deviations) or None,
                 row.note,
             ]

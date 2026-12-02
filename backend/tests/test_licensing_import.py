@@ -13,6 +13,7 @@ from sqlalchemy.orm import Session
 
 from tests.test_licensing import (
     BASE,
+    GROUP_F3,
     GROUP_FULL,
     GROUP_LIMITED,
     HEADERS,
@@ -226,6 +227,12 @@ def test_import_read_check_apply(manager: tuple[TestClient, FakeDirectory], db: 
             for sheet in sheets
         ]
 
+    # Ohne Organisation geht es nicht: angelegt wird sie unter „Stellen“, nicht im Import
+    without = client.post(f"{BASE}/import/check", json={"sheets": sheets_in()}, headers=HEADERS)
+    assert without.status_code == 422
+    org_a = post(client, "/orgs", {"name": "Organisation A"})
+    sheets[0]["org_id"] = next(org["id"] for org in org_a if org["name"] == "Organisation A")
+
     checked = client.post(
         f"{BASE}/import/check", json={"sheets": sheets_in()}, headers=HEADERS
     ).json()
@@ -263,7 +270,7 @@ def test_import_read_check_apply(manager: tuple[TestClient, FakeDirectory], db: 
     ).json()
     assert checked["packages"]["Organisation B"]["E3"] == limited["id"]
     rows = {row["id"]: row for row in checked["rows"]}
-    assert rows["Organisation B:1"]["package_id"] == limited["id"]
+    assert rows["Organisation B:1"]["package_ids"] == [limited["id"]]
 
     # Derselbe Wert gilt nur in seiner Organisation: „E3 full“ in A umgestellt, B bleibt
     other = client.post(
@@ -278,8 +285,8 @@ def test_import_read_check_apply(manager: tuple[TestClient, FakeDirectory], db: 
         headers=HEADERS,
     ).json()
     other_rows = {row["id"]: row for row in other["rows"]}
-    assert other_rows["Organisation A:1"]["package_id"] == limited["id"]
-    assert other_rows["Organisation B:1"]["package_id"] is None
+    assert other_rows["Organisation A:1"]["package_ids"] == [limited["id"]]
+    assert other_rows["Organisation B:1"]["package_ids"] == []
     assert "E3 full" not in other["packages"]["Organisation B"]
     bad_package = client.post(
         f"{BASE}/import/check",
@@ -300,11 +307,11 @@ def test_import_read_check_apply(manager: tuple[TestClient, FakeDirectory], db: 
         headers=HEADERS,
     ).json()
     by_id = {row["id"]: row for row in defaulted["rows"]}
-    assert by_id["Organisation A:7"]["package_id"] == full["id"]
-    assert by_id["Organisation A:8"]["package_id"] == full["id"]
+    assert by_id["Organisation A:7"]["package_ids"] == [full["id"]]
+    assert by_id["Organisation A:8"]["package_ids"] == [full["id"]]
     # „F3“ ist von Hand auf keine Lizenz gesetzt und bleibt so
-    assert by_id["Organisation A:4"]["package_id"] is None
-    assert by_id["Organisation A:2"]["package_id"] == limited["id"]
+    assert by_id["Organisation A:4"]["package_ids"] == []
+    assert by_id["Organisation A:2"]["package_ids"] == [limited["id"]]
     with_default[0]["default_package_id"] = 999999
     assert (
         client.post(
@@ -328,13 +335,13 @@ def test_import_read_check_apply(manager: tuple[TestClient, FakeDirectory], db: 
             if person
             else None,
             "person_text": "" if person else row["name"],
-            "package_id": row["package_id"],
+            "package_ids": row["package_ids"],
             **extra,
         }
 
     body = {
         "sheets": [
-            {"name": "Organisation A", "org_id": None, "mode": "stellen"},
+            {"name": "Organisation A", "org_id": sheets[0]["org_id"]},
             {"name": "Organisation B", "org_id": existing_org["id"]},
         ],
         # Max steht auch auf Blatt B: vorgeschlagen ist „weglassen“, hier von Hand „anlegen“
@@ -350,8 +357,7 @@ def test_import_read_check_apply(manager: tuple[TestClient, FakeDirectory], db: 
     assert by_row["Organisation B:1"]["action"] == "weglassen"
     applied = client.post(f"{BASE}/import/apply", json=body, headers=HEADERS)
     assert applied.status_code == 200, applied.text
-    assert applied.json() == {"created": 8, "updated": 0, "skipped": 2, "orgs_created": 1}
-    assert db.scalar(select(LicOrg.mode).where(LicOrg.name == "Organisation A")) == "stellen"
+    assert applied.json() == {"created": 8, "updated": 0, "skipped": 2}
     kim = db.scalar(select(LicPosition).where(LicPosition.title == "Leitung"))
     assert kim is not None and kim.person_oid is None and kim.person_text == "Kim Neu"
     assert db.scalar(
@@ -464,3 +470,79 @@ def test_update_import_never_doubles_or_overwrites_people(
         headers=HEADERS,
     )
     assert bad.status_code == 422
+
+
+@pytest.mark.db
+def test_several_licenses_in_one_cell(
+    db: Session, manager: tuple[TestClient, FakeDirectory]
+) -> None:
+    """„E3 full + Zusatz A“ in einer Zelle: zwei Pakete; zwei Basispakete: nur das erste."""
+    client, _ = manager
+    full = post(client, "/packages", {"name": "E3 full", "group_oid": GROUP_FULL})
+    limited = post(client, "/packages", {"name": "E3 limited", "group_oid": GROUP_LIMITED})
+    extra = post(client, "/packages", {"name": "Zusatz A", "group_oid": GROUP_F3, "kind": "zusatz"})
+    org = LicOrg(name="Organisation D", mode="stellen")
+    db.add(org)
+    db.commit()
+    sheets = [
+        {
+            "name": "Organisation D",
+            "org_id": org.id,
+            "roles": ["title", "name", "license"],
+            "headers": ["Stelle", "Name", "Lizenz"],
+            "rows": [
+                ["Verwaltung", "Ina Beispiel", "E3 full + Zusatz A"],
+                ["Technik", "Max Muster", "E3 full, E3 limited"],
+            ],
+        }
+    ]
+    checked = client.post(f"{BASE}/import/check", json={"sheets": sheets}, headers=HEADERS)
+    assert checked.status_code == 200, checked.text
+    body = checked.json()
+    assert body["packages"]["Organisation D"] == {
+        "E3 full": full["id"],
+        "Zusatz A": extra["id"],
+        "E3 limited": limited["id"],
+    }
+    rows = {row["id"]: row for row in body["rows"]}
+    assert rows["Organisation D:1"]["package_ids"] == sorted([full["id"], extra["id"]])
+    assert rows["Organisation D:1"]["license"] == "E3 full, Zusatz A"
+    assert rows["Organisation D:2"]["package_ids"] == [full["id"]]
+    assert "mehrere_basis" in rows["Organisation D:2"]["flags"]
+
+    applied = client.post(
+        f"{BASE}/import/apply",
+        json={
+            "sheets": [{"name": "Organisation D", "org_id": org.id}],
+            "rows": [
+                {
+                    "sheet": "Organisation D",
+                    "action": "anlegen",
+                    "title": "Verwaltung",
+                    "person_text": "Ina Beispiel",
+                    "package_ids": rows["Organisation D:1"]["package_ids"],
+                }
+            ],
+        },
+        headers=HEADERS,
+    )
+    assert applied.status_code == 200, applied.text
+    position = db.scalar(select(LicPosition).where(LicPosition.title == "Verwaltung"))
+    assert position is not None
+    assert position.package_ids == sorted([full["id"], extra["id"]])
+    two_basis = client.post(
+        f"{BASE}/import/apply",
+        json={
+            "sheets": [{"name": "Organisation D", "org_id": org.id}],
+            "rows": [
+                {
+                    "sheet": "Organisation D",
+                    "action": "anlegen",
+                    "title": "Technik",
+                    "package_ids": [full["id"], limited["id"]],
+                }
+            ],
+        },
+        headers=HEADERS,
+    )
+    assert two_basis.status_code == 422

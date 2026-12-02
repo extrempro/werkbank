@@ -11,7 +11,7 @@ from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request, status
 from pydantic import BaseModel, Field, field_validator
-from sqlalchemy import func, select, update
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from werkbank.core.audit import write_audit
@@ -41,6 +41,7 @@ from werkbank.modules.licensing.models import (
     LicPosition,
     LicPositionEvent,
     LicQuota,
+    lic_position_packages,
 )
 from werkbank.modules.licensing.sync import packages, refresh_package, refresh_packages
 from werkbank.modules.tenant.models import TenantLicense
@@ -124,10 +125,15 @@ class ServiceOut(BaseModel):
     group: str = ""
 
 
+PackageKind = Literal["basis", "zusatz"]
+
+
 class PackageOut(BaseModel):
     id: int
     name: str
     note: str
+    # „basis“ (höchstens eines je Stelle, z. B. E3) oder „zusatz“ (z. B. Entra ID P2)
+    kind: str
     group_oid: str
     group_name: str
     sku_id: str
@@ -143,6 +149,7 @@ class PackageOut(BaseModel):
 class PackageIn(BaseModel):
     name: str = Field(min_length=1, max_length=80)
     note: str = Field(default="", max_length=300)
+    kind: PackageKind = "basis"
     sort: int = Field(default=0, ge=0, le=999)
 
     @field_validator("name", "note")
@@ -184,11 +191,11 @@ def _sku_names(db: Session) -> dict[str, str]:
 
 def _planned_by_package(db: Session) -> dict[int, int]:
     rows = db.execute(
-        select(LicPosition.package_id, func.count())
-        .where(LicPosition.package_id.is_not(None))
-        .group_by(LicPosition.package_id)
+        select(lic_position_packages.c.package_id, func.count()).group_by(
+            lic_position_packages.c.package_id
+        )
     ).all()
-    planned = {package_id: count for package_id, count in rows if package_id is not None}
+    planned = {package_id: count for package_id, count in rows}
     # Kontingente planen ihre ganze Menge
     for package_id, amount in db.execute(
         select(LicQuota.package_id, func.sum(LicQuota.amount))
@@ -205,6 +212,7 @@ def package_out(row: LicPackage, names: dict[str, str], planned: dict[int, int])
         id=row.id,
         name=row.name,
         note=row.note,
+        kind=row.kind,
         group_oid=row.group_oid,
         group_name=row.group_name,
         sku_id=row.sku_id,
@@ -276,6 +284,7 @@ def create_package(
     row = LicPackage(
         name=body.name,
         note=body.note,
+        kind=body.kind,
         sort=body.sort,
         group_oid=body.group_oid,
         group_name=info.name,
@@ -302,7 +311,28 @@ def update_package(
     )
     if clash:
         raise HTTPException(status_code=409, detail="Ein Paket mit diesem Namen gibt es schon.")
-    row.name, row.note, row.sort = body.name, body.note, body.sort
+    if body.kind == "basis" and row.kind != "basis":
+        # Wird es Basispaket, darf keine Stelle damit schon ein anderes Basispaket planen
+        both = [
+            position
+            for position in db.scalars(
+                select(LicPosition).where(
+                    LicPosition.id.in_(
+                        select(lic_position_packages.c.position_id).where(
+                            lic_position_packages.c.package_id == row.id
+                        )
+                    )
+                )
+            )
+            if any(pack.kind == "basis" and pack.id != row.id for pack in position.packages)
+        ]
+        if both:
+            raise HTTPException(
+                status_code=409,
+                detail=f"{len(both)} Stellen planen mit diesem Paket schon ein Basispaket. "
+                "Eine Stelle kann nur ein Basispaket haben.",
+            )
+    row.name, row.note, row.sort, row.kind = body.name, body.note, body.sort, body.kind
     _audit(db, request, user, "paket_geaendert", "paket", row.id)
     db.commit()
     return package_out(row, _sku_names(db), _planned_by_package(db))
@@ -316,14 +346,17 @@ def delete_package(
     row = db.get(LicPackage, package_id)
     if row is None:
         raise _not_found()
-    affected = db.scalar(
-        select(func.count()).select_from(LicPosition).where(LicPosition.package_id == row.id)
+    affected = list(
+        db.scalars(
+            select(lic_position_packages.c.position_id).where(
+                lic_position_packages.c.package_id == row.id
+            )
+        )
     )
-    for position_id in db.scalars(select(LicPosition.id).where(LicPosition.package_id == row.id)):
-        _event(db, position_id, user, f"Paket „{row.name}“ entfernt: keine Lizenz geplant")
-    db.execute(update(LicPosition).where(LicPosition.package_id == row.id).values(package_id=None))
+    for position_id in affected:
+        _event(db, position_id, user, f"Paket „{row.name}“ gelöscht, nicht mehr geplant")
     db.delete(row)
-    _audit(db, request, user, "paket_geloescht", "paket", package_id, {"stellen": affected or 0})
+    _audit(db, request, user, "paket_geloescht", "paket", package_id, {"stellen": len(affected)})
     db.commit()
     return {"ok": True}
 
@@ -462,7 +495,8 @@ class PositionIn(BaseModel):
     group_label: str = Field(default="", max_length=40)
     person: PersonIn | None = None
     person_text: str = Field(default="", max_length=200)
-    package_id: int | None = Field(default=None, ge=1)
+    # Geplante Pakete: höchstens ein Basispaket, dazu Zusatzpakete; leer = keine Lizenz
+    package_ids: list[int] = Field(default=[], max_length=20)
     note: str = Field(default="", max_length=500)
     inventory_position_id: int | None = Field(default=None, ge=1)
 
@@ -480,11 +514,25 @@ class PositionIn(BaseModel):
             raise ValueError("Darf nicht leer sein")
         return value
 
+    @field_validator("package_ids")
+    @classmethod
+    def unique_ids(cls, value: list[int]) -> list[int]:
+        if any(item < 1 for item in value):
+            raise ValueError("Ungültiges Paket")
+        return sorted(set(value))
+
 
 class EventOut(BaseModel):
     at: datetime
     user_name: str
     text: str
+
+
+class PackageRefOut(BaseModel):
+    id: int
+    name: str
+    kind: str
+    sku_name: str
 
 
 class PositionOut(BaseModel):
@@ -500,9 +548,9 @@ class PositionOut(BaseModel):
     person_name: str
     person_upn: str
     person_text: str
-    package_id: int | None
-    package_name: str | None
-    sku_name: str | None
+    # Geplante Pakete, Basispaket zuerst
+    package_ids: list[int]
+    packages: list[PackageRefOut]
     note: str
     created_at: datetime
     updated_at: datetime
@@ -518,11 +566,6 @@ class PositionDetailOut(PositionOut):
     events: list[EventOut]
     # Abweichungen zu dieser Stelle (Titel und Einzelheiten)
     deviation_details: list[str] = []
-
-
-class BulkIn(BaseModel):
-    ids: list[int] = Field(min_length=1, max_length=2000)
-    package_id: int | None = Field(default=None, ge=1)
 
 
 def _event(db: Session, position_id: int, user: CurrentUser | None, text: str) -> None:
@@ -573,7 +616,10 @@ def positions_out(db: Session, rows: list[LicPosition]) -> list[PositionOut]:
     names = _sku_names(db)
     result: list[PositionOut] = []
     for row in rows:
-        pack = pack_rows.get(row.package_id) if row.package_id else None
+        planned = sorted(
+            (pack_rows[pid] for pid in row.package_ids if pid in pack_rows),
+            key=lambda pack: (pack.kind != "basis", pack.sort, pack.name.lower()),
+        )
         result.append(
             PositionOut(
                 id=row.id,
@@ -588,9 +634,16 @@ def positions_out(db: Session, rows: list[LicPosition]) -> list[PositionOut]:
                 person_name=row.person_name,
                 person_upn=row.person_upn,
                 person_text=row.person_text,
-                package_id=row.package_id,
-                package_name=pack.name if pack else None,
-                sku_name=(names.get(pack.sku_id, pack.sku_id) or None) if pack else None,
+                package_ids=[pack.id for pack in planned],
+                packages=[
+                    PackageRefOut(
+                        id=pack.id,
+                        name=pack.name,
+                        kind=pack.kind,
+                        sku_name=names.get(pack.sku_id, pack.sku_id) if pack.sku_id else "",
+                    )
+                    for pack in planned
+                ],
                 note=row.note,
                 created_at=row.created_at,
                 updated_at=row.updated_at,
@@ -630,15 +683,31 @@ def _check_refs(db: Session, body: PositionIn) -> None:
         and db.get(InventoryPosition, body.inventory_position_id) is None
     ):
         raise HTTPException(status_code=422, detail="Diese Stelle im IT-Bestand gibt es nicht.")
-    if body.package_id is not None and db.get(LicPackage, body.package_id) is None:
+    planned_packages(db, body.package_ids)
+
+
+def planned_packages(db: Session, package_ids: list[int]) -> list[LicPackage]:
+    """Die Pakete zu den IDs; prüft, dass es sie gibt und höchstens eines ein Basispaket ist."""
+    if not package_ids:
+        return []
+    rows = list(db.scalars(select(LicPackage).where(LicPackage.id.in_(set(package_ids)))))
+    if len(rows) != len(set(package_ids)):
         raise HTTPException(status_code=422, detail="Dieses Paket gibt es nicht.")
+    if sum(1 for row in rows if row.kind == "basis") > 1:
+        raise HTTPException(
+            status_code=422,
+            detail="Eine Stelle kann nur ein Basispaket haben (z. B. E3 oder F3), "
+            "dazu beliebig viele Zusatzpakete.",
+        )
+    return sorted(rows, key=lambda row: row.id)
 
 
-def _package_label(db: Session, package_id: int | None) -> str:
-    if package_id is None:
+def packages_label(rows: list[LicPackage]) -> str:
+    """Text für den Verlauf, z. B. „E3 full, Entra ID P2“ oder „keine Lizenz“."""
+    if not rows:
         return "keine Lizenz"
-    row = db.get(LicPackage, package_id)
-    return row.name if row else "keine Lizenz"
+    ordered = sorted(rows, key=lambda row: (row.kind != "basis", row.name.lower()))
+    return ", ".join(row.name for row in ordered)
 
 
 def _apply(db: Session, row: LicPosition, body: PositionIn, user: CurrentUser) -> list[str]:
@@ -658,10 +727,11 @@ def _apply(db: Session, row: LicPosition, body: PositionIn, user: CurrentUser) -
         row.person_name = body.person.name if body.person else ""
         row.person_upn = body.person.upn if body.person else ""
         row.person_text = "" if body.person else body.person_text
-    if row.package_id != body.package_id:
+    if row.package_ids != body.package_ids:
+        planned = planned_packages(db, body.package_ids)
         if row.id is not None:
-            changes.append(f"Lizenz geplant: {_package_label(db, body.package_id)}")
-        row.package_id = body.package_id
+            changes.append(f"Lizenz geplant: {packages_label(planned)}")
+        row.packages = planned
     return changes
 
 
@@ -692,9 +762,7 @@ def create_position(
     _apply(db, row, body, user)
     db.add(row)
     db.flush()
-    _event(
-        db, row.id, user, f"Stelle angelegt, Lizenz geplant: {_package_label(db, row.package_id)}"
-    )
+    _event(db, row.id, user, f"Stelle angelegt, Lizenz geplant: {packages_label(row.packages)}")
     _audit(db, request, user, "stelle_angelegt", "stelle", row.id)
     db.commit()
     return _detail(db, row)
@@ -728,34 +796,6 @@ def delete_position(
     _audit(db, request, user, "stelle_geloescht", "stelle", position_id)
     db.commit()
     return {"ok": True}
-
-
-@router.post("/positions/bulk")
-def bulk_package(request: Request, body: BulkIn, user: Manager, db: DbDep) -> list[PositionOut]:
-    """Setzt für mehrere Stellen auf einmal das geplante Paket (oder keine Lizenz)."""
-    if body.package_id is not None and db.get(LicPackage, body.package_id) is None:
-        raise HTTPException(status_code=422, detail="Dieses Paket gibt es nicht.")
-    rows = list(db.scalars(select(LicPosition).where(LicPosition.id.in_(body.ids))))
-    if len(rows) != len(set(body.ids)):
-        raise HTTPException(status_code=422, detail="Nicht alle Stellen gibt es noch.")
-    label = _package_label(db, body.package_id)
-    changed = 0
-    for row in rows:
-        if row.package_id != body.package_id:
-            row.package_id = body.package_id
-            _event(db, row.id, user, f"Lizenz geplant: {label}")
-            changed += 1
-    _audit(
-        db,
-        request,
-        user,
-        "stellen_lizenz",
-        "stelle",
-        "mehrere",
-        {"stellen": changed, "paket": body.package_id},
-    )
-    db.commit()
-    return positions_out(db, rows)
 
 
 @router.get("/people")
@@ -833,12 +873,13 @@ def overview(user: Reader, db: DbDep) -> OverviewOut:
     cost_total: dict[str, int] = {}
     groups: set[str] = set()
     for row in rows:
-        sku = pack_sku.get(row.package_id or 0, "")
         center = row.cost_center or "Ohne Kostenstelle"
         group = row.group_label or "-"
         groups.add(group)
         cost_total[center] = cost_total.get(center, 0) + 1
-        if sku:
+        for sku in {pack_sku.get(pid, "") for pid in row.package_ids}:
+            if not sku:
+                continue
             label = names.get(sku, sku)
             bucket = cost.setdefault(center, {}).setdefault(group, {})
             bucket[label] = bucket.get(label, 0) + 1
@@ -883,7 +924,7 @@ def overview(user: Reader, db: DbDep) -> OverviewOut:
         ],
         positions=len(rows),
         filled=sum(1 for row in rows if row.person_oid or row.person_text),
-        without_license=sum(1 for row in rows if row.package_id is None),
+        without_license=sum(1 for row in rows if not row.packages),
     )
 
 
