@@ -193,7 +193,7 @@ export function compareSnapshots(from: number, to: number): Promise<SnapshotComp
   return getJson(`${BASE}/snapshots/compare?${params.toString()}`);
 }
 
-export function snapshotExportUrl(id: number, format: "json" | "csv"): string {
+export function snapshotExportUrl(id: number, format: "json" | "xlsx"): string {
   return `${BASE}/snapshots/${id}/export.${format}`;
 }
 

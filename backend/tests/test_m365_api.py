@@ -6,9 +6,11 @@ from fastapi.testclient import TestClient
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
+from tests.xlsx_util import sheet_rows
 from werkbank.config import Settings
 from werkbank.core.models import AuditLog, Job, JobStatus
 from werkbank.core.sessions import now_utc
+from werkbank.core.xlsx import XLSX_TYPE
 from werkbank.main import create_app
 from werkbank.modules.m365_config.jobs import COLLECT
 from werkbank.modules.m365_config.models import (
@@ -583,13 +585,13 @@ def test_compare_unknown_snapshot(db: Session) -> None:
     assert response.status_code == 404
 
 
-def test_snapshot_export_json_and_csv(db: Session) -> None:
+def test_snapshot_export_json_and_excel(db: Session) -> None:
     first, second = snapshot_ids(db)
     # Nur Systemadmins exportieren; Lesende und Prüfende nicht
     for roles in (["Config.Reader"], ["Config.Reviewer"]):
         reader = client_for(roles, f"oid-export-{roles[0]}")
         assert reader.get(f"{BASE}/snapshots/{first}/export.json").status_code == 403
-        assert reader.get(f"{BASE}/snapshots/{first}/export.csv").status_code == 403
+        assert reader.get(f"{BASE}/snapshots/{first}/export.xlsx").status_code == 403
     client = client_for(["Werkbank.Admin"], "oid-export")
     response = client.get(f"{BASE}/snapshots/{first}/export.json")
     assert response.status_code == 200, response.text
@@ -605,21 +607,21 @@ def test_snapshot_export_json_and_csv(db: Session) -> None:
     )
     assert state["wert"] == "enabled"
 
-    response = client.get(f"{BASE}/snapshots/{second}/export.csv")
+    response = client.get(f"{BASE}/snapshots/{second}/export.xlsx")
     assert response.status_code == 200, response.text
-    assert response.headers["content-type"].startswith("text/csv")
-    text = response.content.decode("utf-8")
-    assert text.startswith("﻿Dienst;Bereich;Objekt")
-    assert "Neu 100%" in text
-    assert "Alt;" not in text
+    assert response.headers["content-type"] == XLSX_TYPE
+    rows = sheet_rows(response.content)
+    assert rows[0][:3] == ["Dienst", "Bereich", "Objekt"]
+    assert any("Neu 100%" in row for row in rows)
+    assert not any("Alt" in row for row in rows)
     actions = db.scalars(select(AuditLog.details).where(AuditLog.action == "snapshot.export")).all()
-    assert sorted(item["format"] for item in actions) == ["csv", "json"]
+    assert sorted(item["format"] for item in actions) == ["excel", "json"]
 
 
 def test_snapshot_compare_needs_config_role(db: Session) -> None:
     first, _ = snapshot_ids(db)
     client = client_for(["Tenant.Reader"], "oid-export-403")
-    assert client.get(f"{BASE}/snapshots/{first}/export.csv").status_code == 403
+    assert client.get(f"{BASE}/snapshots/{first}/export.xlsx").status_code == 403
     assert (
         client.get(f"{BASE}/snapshots/compare", params={"from": first, "to": first}).status_code
         == 403

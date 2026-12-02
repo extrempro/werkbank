@@ -606,7 +606,7 @@ export const AREAS: readonly Area[] = [
               },
               {
                 kind: "text",
-                text: "Admins der Werkbank laden über JSON oder CSV in der Spalte Export den Stand eines Abrufs herunter: alle Einstellungen mit dem Wert, der damals galt. Die CSV öffnet sich direkt in Excel. Jeder Export steht im Audit-Log. Alle anderen sehen die Spalte nicht.",
+                text: "Admins der Werkbank laden über JSON oder Excel in der Spalte Export den Stand eines Abrufs herunter: alle Einstellungen mit dem Wert, der damals galt. Jeder Export steht im Audit-Log. Alle anderen sehen die Spalte nicht.",
               },
             ],
             links: [{ to: "/m365/snapshots", label: "Zu den Snapshots" }],

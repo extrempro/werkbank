@@ -76,19 +76,19 @@ describe("SnapshotsPage", () => {
     render(<SnapshotsPage />);
     const table = await screen.findByRole("region", { name: "Abrufe" });
     expect(within(table).queryByRole("columnheader", { name: "Export" })).toBeNull();
-    expect(within(table).queryAllByRole("link", { name: /als (JSON|CSV)$/ })).toHaveLength(0);
+    expect(within(table).queryAllByRole("link", { name: /als (JSON|Excel)$/ })).toHaveLength(0);
   });
 
   it("bietet Export nur für Abrufe mit eigenem Stand", async () => {
     stubFetch();
     render(<SnapshotsPage canExport />);
     const table = await screen.findByRole("region", { name: "Abrufe" });
-    const links = within(table).getAllByRole("link", { name: /als (JSON|CSV)$/ });
+    const links = within(table).getAllByRole("link", { name: /als (JSON|Excel)$/ });
     expect(links.map((link) => link.getAttribute("href"))).toEqual([
       "/api/m365-config/snapshots/3/export.json",
-      "/api/m365-config/snapshots/3/export.csv",
+      "/api/m365-config/snapshots/3/export.xlsx",
       "/api/m365-config/snapshots/1/export.json",
-      "/api/m365-config/snapshots/1/export.csv",
+      "/api/m365-config/snapshots/1/export.xlsx",
     ]);
   });
 
