@@ -57,7 +57,13 @@ import {
   type PositionUpdate,
   previewPositionBulk,
 } from "./api";
-import { BULK_TYPE_LIMIT, BulkSummary, SelectionBar, useSelection } from "../../components/Bulk";
+import {
+  BULK_QUEUED,
+  BULK_TYPE_LIMIT,
+  BulkSummary,
+  SelectionBar,
+  useSelection,
+} from "../../components/Bulk";
 import { useConfirm } from "../../components/ConfirmDialog";
 import { LicensingHead, LicensingReadOnlyNote, useCanEditLicensing } from "./shared";
 
@@ -693,6 +699,10 @@ export function PositionsPage() {
                   (done) => {
                     selection.clear();
                     setBulkOpen(false);
+                    if (done.queued) {
+                      setMessage({ kind: "status", text: `${noun(done.affected)} ${BULK_QUEUED}` });
+                      return;
+                    }
                     setMessage({
                       kind: "status",
                       text: danger

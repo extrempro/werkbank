@@ -240,6 +240,9 @@ KINDS: dict[str, KindInfo] = {
     "kern.auftrag_fehlgeschlagen": KindInfo(
         "Werkbank", "Ein Hintergrundauftrag ist fehlgeschlagen", (Role.WERKBANK_ADMIN,)
     ),
+    "kern.mehrfachaktion": KindInfo(
+        "Werkbank", "Deine Mehrfachaktion im Hintergrund ist fertig", ALL_ROLES
+    ),
 }
 
 

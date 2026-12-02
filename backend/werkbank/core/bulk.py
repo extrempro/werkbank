@@ -40,6 +40,8 @@ class BulkResult(BaseModel):
     unchanged: int
     # Übersprungen, weil es nicht ging (mit Grund in der Vorschau)
     skipped: int = 0
+    # Läuft im Hintergrund (ab BACKGROUND_FROM Einträgen); das Ergebnis meldet die Glocke
+    queued: bool = False
 
 
 @dataclass

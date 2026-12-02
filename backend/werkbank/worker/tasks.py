@@ -13,6 +13,7 @@ from werkbank.backup.jobs import backup_job
 from werkbank.config import Settings
 from werkbank.core.app_settings import audit_retention_days
 from werkbank.core.audit import write_audit
+from werkbank.core.bulk_jobs import BULK_JOB, bulk_job
 from werkbank.core.models import AuditLog, AuthFlow, Job, JobStatus, UserSession
 from werkbank.core.notifications import NOTIFY, NOTIFY_INTERVAL, Event, make_notify_job
 from werkbank.core.notify_channels import DELIVER, DELIVER_INTERVAL, deliver_job
@@ -183,7 +184,14 @@ NOTIFICATION_SOURCES = (
     feedback_notifications,
 )
 
+# Mehrfachaktionen der Listen: Import trägt die Ausführungen ein (register_bulk)
+from werkbank.modules.budget import bulk_api as _budget_bulk  # noqa: E402, F401
+from werkbank.modules.inventory import bulk_api as _inventory_bulk  # noqa: E402, F401
+from werkbank.modules.licensing import bulk_api as _licensing_bulk  # noqa: E402, F401
+from werkbank.modules.tickets import bulk_api as _tickets_bulk  # noqa: E402, F401
+
 REGISTRY: dict[str, JobType] = {
+    BULK_JOB: JobType(handler=bulk_job),
     CLEANUP: JobType(handler=cleanup, interval=timedelta(hours=1)),
     BACKUP_JOB: JobType(handler=backup_job, interval=BACKUP_JOB_INTERVAL),
     NOTIFY: JobType(handler=make_notify_job(NOTIFICATION_SOURCES), interval=NOTIFY_INTERVAL),

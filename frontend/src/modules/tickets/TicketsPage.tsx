@@ -3,7 +3,13 @@ import { ColumnResetButton, useColumnResize } from "../../components/ColumnResiz
 import { rowLink } from "../../components/rowLink";
 import { errorText, formatDateTime } from "../../api";
 import { FilterBar } from "../../components/FilterBar";
-import { BulkSummary, SelectionBar, useSelection, type Selection } from "../../components/Bulk";
+import {
+  BULK_QUEUED,
+  BulkSummary,
+  SelectionBar,
+  useSelection,
+  type Selection,
+} from "../../components/Bulk";
 import { useConfirm } from "../../components/ConfirmDialog";
 import { Feedback, type FeedbackMessage } from "../../components/Feedback";
 import { InfoTip } from "../../components/InfoTip";
@@ -210,6 +216,10 @@ export function TicketsPage({ access }: { access: TicketAccess }) {
                   (done) => {
                     selection.clear();
                     setBulkOpen(false);
+                    if (done.queued) {
+                      setMessage({ kind: "status", text: `${noun(done.affected)} ${BULK_QUEUED}` });
+                      return;
+                    }
                     const skipped = done.skipped > 0 ? `, ${done.skipped} übersprungen` : "";
                     setMessage({
                       kind: "status",

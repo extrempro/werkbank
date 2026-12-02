@@ -3,7 +3,13 @@ import { rowLink } from "../../components/rowLink";
 import { useEffect, useRef, useState, type CSSProperties, type FormEvent } from "react";
 import { errorText } from "../../api";
 import { FilterBar } from "../../components/FilterBar";
-import { BULK_TYPE_LIMIT, BulkSummary, SelectionBar, useSelection } from "../../components/Bulk";
+import {
+  BULK_QUEUED,
+  BULK_TYPE_LIMIT,
+  BulkSummary,
+  SelectionBar,
+  useSelection,
+} from "../../components/Bulk";
 import { useConfirm } from "../../components/ConfirmDialog";
 import { Link } from "../../components/Link";
 import { SplitHandle, useSplit } from "../../components/SplitHandle";
@@ -695,6 +701,10 @@ export function ContractsPage({
                   (result) => {
                     selection.clear();
                     setBulkOpen(false);
+                    if (result.queued) {
+                      setStatus(`${noun(result.affected)} ${BULK_QUEUED}`);
+                      return;
+                    }
                     const skipped = result.skipped > 0 ? `, ${result.skipped} übersprungen` : "";
                     setStatus(
                       `${noun(result.affected)} ${

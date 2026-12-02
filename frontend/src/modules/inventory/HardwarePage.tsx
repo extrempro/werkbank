@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from "react";
-import { BulkSummary, SelectionBar, useSelection } from "../../components/Bulk";
+import { BULK_QUEUED, BulkSummary, SelectionBar, useSelection } from "../../components/Bulk";
 import { Feedback, type FeedbackMessage } from "../../components/Feedback";
 import { rowLink } from "../../components/rowLink";
 import {
@@ -474,6 +474,10 @@ export function HardwarePage({ roles }: { roles: readonly string[] }) {
                   (done) => {
                     selection.clear();
                     setBulkPanel("");
+                    if (done.queued) {
+                      setMessage({ kind: "status", text: `${noun(done.affected)} ${BULK_QUEUED}` });
+                      return;
+                    }
                     const skipped = done.skipped > 0 ? `, ${done.skipped} übersprungen` : "";
                     setMessage({
                       kind: "status",

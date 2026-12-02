@@ -241,6 +241,10 @@ export const AREAS: readonly Area[] = [
               },
               {
                 kind: "hint",
+                text: "Änderst du in einer Liste 500 oder mehr Einträge auf einmal, läuft das im Hintergrund weiter, auch wenn du die Seite verlässt. Die Glocke meldet dir, wenn es fertig ist, wie viele sich geändert haben und was aus welchem Grund übersprungen wurde.",
+              },
+              {
+                kind: "hint",
                 text: "Die Glocke kennt nur Arten, die zu deinen Rollen passen. Bekommst du eine neue Rolle, meldet sie ab deiner nächsten Anmeldung auch die neuen Arten. Schaltest du eine Art in der Glocke aus, gibt es dafür auch keine Mail und kein Teams. Mail und Teams lassen sich nur wählen, wenn die Verwaltung sie eingerichtet hat.",
               },
             ],

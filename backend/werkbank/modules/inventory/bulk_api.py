@@ -14,9 +14,12 @@ from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from werkbank.config import Settings
 from werkbank.core.audit import write_audit
 from werkbank.core.bulk import MAX_IDS, BulkPreview, BulkResult, Plan
-from werkbank.core.deps import DbDep
+from werkbank.core.bulk_jobs import register_bulk, run_bulk
+from werkbank.core.deps import DbDep, SettingsDep
+from werkbank.core.roles import Role
 from werkbank.core.sessions import CurrentUser, now_utc
 from werkbank.core.xlsx import XLSX_TYPE, Cell, Sheet, workbook
 from werkbank.modules.inventory.api import (
@@ -228,8 +231,24 @@ def bulk_preview(body: HardwareBulk, user: Editor, db: DbDep) -> BulkPreview:
 
 
 @router.post("/hardware/bulk/apply")
-def bulk_apply(request: Request, body: HardwareBulk, user: Editor, db: DbDep) -> BulkResult:
-    """Führt die Mehrfachaktion aus; was nicht geht oder schon so ist, bleibt unverändert."""
+def bulk_apply(
+    request: Request, body: HardwareBulk, user: Editor, db: DbDep, settings: SettingsDep
+) -> BulkResult:
+    """Führt die Mehrfachaktion aus; ab 500 Geräten im Hintergrund."""
+    plan, _, _ = _plan(db, body, _rows(db, body.ids))
+    return run_bulk(db, settings, "bestand.geraete", user, body, client_ip(request), plan)
+
+
+@register_bulk(
+    "bestand.geraete",
+    HardwareBulk,
+    ("Gerät", "Geräte"),
+    "/bestand/hardware",
+    (Role.INVENTORY_EDITOR,),
+)
+def _apply(
+    db: Session, settings: Settings, user: CurrentUser, body: HardwareBulk, ip: str | None
+) -> BulkResult:
     rows = _rows(db, body.ids)
     plan, target, reason = _plan(db, body, rows)
     chosen = set(plan.change)
@@ -266,13 +285,13 @@ def bulk_apply(request: Request, body: HardwareBulk, user: Editor, db: DbDep) ->
                 f"{_label(db, body.field, target)} (Mehrfachbearbeitung)",
             )
     result = plan.result()
-    _audit(db, request, user, body, result)
+    _audit(db, ip, user, body, result)
     db.commit()
     return result
 
 
 def _audit(
-    db: Session, request: Request, user: CurrentUser, body: HardwareBulk, result: BulkResult
+    db: Session, ip: str | None, user: CurrentUser, body: HardwareBulk, result: BulkResult
 ) -> None:
     details: dict[str, object] = {
         "geraete": result.affected,
@@ -297,7 +316,7 @@ def _audit(
         user_id=user.user_id,
         object_type="geraet",
         object_id="mehrere",
-        ip=client_ip(request),
+        ip=ip,
         details=details,
     )
 

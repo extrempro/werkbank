@@ -79,7 +79,7 @@ def test_bulk_preview_apply_delete_export(
     assert db.get(LicPosition, ids[1]).package_ids == []  # type: ignore[union-attr]
 
     done = client.post(f"{BASE}/positions/bulk/apply", json=body, headers=HEADERS).json()
-    assert done == {"affected": 2, "unchanged": 1, "skipped": 0}
+    assert done == {"affected": 2, "unchanged": 1, "skipped": 0, "queued": False}
     db.expire_all()
     assert [db.get(LicPosition, i).package_ids for i in ids] == [[full["id"]]] * 3  # type: ignore[union-attr]
 
@@ -114,6 +114,7 @@ def test_bulk_preview_apply_delete_export(
         "affected": 3,
         "unchanged": 0,
         "skipped": 0,
+        "queued": False,
     }
     bad = {"ids": ids, "action": "setzen", "field": "package_add", "value": "999999"}
     assert client.post(f"{BASE}/positions/bulk/apply", json=bad, headers=HEADERS).status_code == 422
@@ -155,6 +156,7 @@ def test_bulk_preview_apply_delete_export(
         "affected": 3,
         "unchanged": 0,
         "skipped": 0,
+        "queued": False,
     }
     db.expire_all()
     assert db.scalars(select(LicPosition).where(LicPosition.id.in_(ids))).all() == []
@@ -205,7 +207,7 @@ def test_quota_members_bulk_and_export(
         "groups"
     ]
     result = client.post(f"{url}/apply", json=move, headers=HEADERS).json()
-    assert result == {"affected": 2, "unchanged": 0, "skipped": 1}
+    assert result == {"affected": 2, "unchanged": 0, "skipped": 1, "queued": False}
     listing = client.get(f"{BASE}/orgs/{org['id']}/quotas").json()
     by_name = {row["name"]: {m["name"] for m in row["members"]} for row in listing}
     assert by_name == {
@@ -219,6 +221,7 @@ def test_quota_members_bulk_and_export(
         "affected": 1,
         "unchanged": 0,
         "skipped": 1,
+        "queued": False,
     }
     actions = set(db.scalars(select(AuditLog.action)))
     assert {

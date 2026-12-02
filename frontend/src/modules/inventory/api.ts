@@ -254,7 +254,7 @@ export function previewHardwareBulk(body: HardwareBulk): Promise<BulkPreview> {
 
 export function applyHardwareBulk(
   body: HardwareBulk,
-): Promise<{ affected: number; unchanged: number; skipped: number }> {
+): Promise<{ affected: number; unchanged: number; skipped: number; queued?: boolean }> {
   return postJson(`${BASE}/hardware/bulk/apply`, body);
 }
 
