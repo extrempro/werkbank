@@ -5,6 +5,7 @@ neu, in Bearbeitung oder fertig. Abgeschlossen wird er mit einer Entscheidung, d
 ausführt (Gerät anlegen und zuordnen, mit einem vorhandenen Gerät verknüpfen, übergehen …).
 """
 
+from collections.abc import Callable
 from datetime import date, datetime
 from typing import Annotated, Any, Literal
 
@@ -15,6 +16,7 @@ from sqlalchemy.orm import Session
 
 from werkbank.core.app_settings import NINJA_KEY, get_setting
 from werkbank.core.deps import DbDep
+from werkbank.core.listing import GroupCount, GroupQuery, SortQuery, grouped, ordered
 from werkbank.core.models import Job, JobStatus, User
 from werkbank.core.sessions import CurrentUser, now_utc
 from werkbank.modules.inventory.api import (
@@ -176,6 +178,10 @@ class CaseListOut(BaseModel):
     open: int
     # Treffer insgesamt (Status und Suche), für „Mehr anzeigen“
     total: int
+    # IDs aller Treffer, für „Alle N Treffer wählen“ bei der Mehrfachbearbeitung
+    ids: list[int] = []
+    # Gruppen der ganzen Trefferliste mit Anzahl (nur beim Gruppieren)
+    groups: list[GroupCount] = []
 
 
 class NoteIn(BaseModel):
@@ -578,21 +584,26 @@ def _decide_person(
     _close(db, user, row, "nachfolge", f"Entschieden: neu besetzt mit {position.person_name}")
 
 
-@router.get("/cases")
-def list_cases(
-    user: Reader,
-    db: DbDep,
-    state: Annotated[Literal["offen", "neu", "arbeit", "fertig", "alle"], Query()] = "offen",
-    q: Annotated[str, Query(max_length=100)] = "",
-    kind: Annotated[
-        Literal["alle", "neu", "weg", "monitor", "person_inaktiv", "rueckgabe", "ueberfaellig"],
-        Query(),
-    ] = "alle",
-    offset: Annotated[int, Query(ge=0, le=100_000)] = 0,
-    limit: Annotated[int, Query(ge=1, le=PAGE_MAX)] = PAGE_SIZE,
-) -> CaseListOut:
-    """Vorgänge seitenweise, neueste zuerst; ``q`` sucht in Nummer, Titel und Angaben,
-    ``kind`` grenzt auf eine Art ein (z. B. nur Rückgaben)."""
+CaseState = Literal["offen", "neu", "arbeit", "fertig", "alle"]
+CaseKind = Literal["alle", "neu", "weg", "monitor", "person_inaktiv", "rueckgabe", "ueberfaellig"]
+
+CASE_SORTS: dict[str, Callable[[CaseSummary], object]] = {
+    "nummer": lambda entry: entry.number,
+    "titel": lambda entry: entry.title,
+    "art": lambda entry: entry.kind_label,
+    "eingang": lambda entry: entry.created_at,
+    "bearbeiter": lambda entry: entry.assignee,
+    "status": lambda entry: entry.status,
+}
+CASE_GROUPS: dict[str, Callable[[CaseSummary], str]] = {
+    "art": lambda entry: entry.kind_label,
+    "status": lambda entry: entry.status,
+    "bearbeiter": lambda entry: entry.assignee or "",
+}
+
+
+def filtered_cases(db: Session, state: str, q: str, kind: str) -> list[CaseSummary]:
+    """Vorgänge nach Status, Art und Suche (Nummer, Titel, Angaben)."""
     query = select(InventoryCase)
     if kind != "alle":
         query = query.where(InventoryCase.kind == kind)
@@ -610,18 +621,43 @@ def list_cases(
                 func.lower(cast(InventoryCase.facts, Text)).like(pattern, escape="\\"),
             )
         )
-    total = db.scalar(select(func.count()).select_from(query.subquery())) or 0
-    rows = db.scalars(
-        query.order_by(InventoryCase.created_at.desc(), InventoryCase.id.desc())
-        .offset(offset)
-        .limit(limit)
-    ).all()
+    rows = db.scalars(query).all()
     names = _users(db, {row.assignee_id for row in rows if row.assignee_id})
+    return [_summary(row, names) for row in rows]
+
+
+def arranged_cases(
+    rows: list[CaseSummary], sort: str, group: str
+) -> tuple[list[CaseSummary], list[GroupCount]]:
+    """Sortiert (Vorgabe: neueste zuerst) und bei Gruppierung nach Gruppen zusammengelegt."""
+    rows = ordered(rows, sort, CASE_SORTS, "eingang-ab", lambda entry: -entry.id)
+    return grouped(rows, group, CASE_GROUPS)
+
+
+@router.get("/cases")
+def list_cases(
+    user: Reader,
+    db: DbDep,
+    state: Annotated[CaseState, Query()] = "offen",
+    q: Annotated[str, Query(max_length=100)] = "",
+    kind: Annotated[CaseKind, Query()] = "alle",
+    offset: Annotated[int, Query(ge=0, le=100_000)] = 0,
+    limit: Annotated[int, Query(ge=1, le=PAGE_MAX)] = PAGE_SIZE,
+    sort: SortQuery = "",
+    group: GroupQuery = "",
+) -> CaseListOut:
+    """Vorgänge seitenweise, neueste zuerst; ``q`` sucht in Nummer, Titel und Angaben,
+    ``kind`` grenzt auf eine Art ein (z. B. nur Rückgaben)."""
+    rows, groups = arranged_cases(filtered_cases(db, state, q, kind), sort, group)
     open_count = db.scalar(
         select(func.count()).select_from(InventoryCase).where(InventoryCase.status.in_(OPEN_STATES))
     )
     return CaseListOut(
-        cases=[_summary(row, names) for row in rows], open=open_count or 0, total=total
+        cases=rows[offset : offset + limit],
+        open=open_count or 0,
+        total=len(rows),
+        ids=[entry.id for entry in rows],
+        groups=groups,
     )
 
 

@@ -32,8 +32,12 @@ test("IT-Bestand: Gerät erfassen, Inventurnummer setzen, ausmustern", async ({
     .getByRole("textbox", { name: "Bezeichnung", exact: true })
     .fill(name);
   await pickChoice(page.locator("#inhalt"), "Art", "Monitor");
-  await page.getByLabel("Seriennummer", { exact: true }).fill(`SN-${stamp}`);
-  await page.getByLabel("Inventurnummer", { exact: true }).fill(`INV-${stamp}`);
+  await page
+    .getByRole("textbox", { name: "Seriennummer", exact: true })
+    .fill(`SN-${stamp}`);
+  await page
+    .getByRole("textbox", { name: "Inventurnummer", exact: true })
+    .fill(`INV-${stamp}`);
   await page.getByRole("button", { name: "Gerät anlegen" }).click();
   await confirmDialog(page, "Gerät anlegen", true);
   await expect(page).toHaveURL(/\/bestand\/hardware\/\d+$/);
@@ -128,6 +132,72 @@ test("IT-Bestand: Mehrere Geräte ändern, exportieren und ausmustern", async ({
   await confirmDialog(page, "2 Geräte ausmustern", true);
   await expect(page.getByText("2 Geräte ausgemustert.")).toBeVisible();
   await expect(page.getByText("Keine Geräte für diese Auswahl.")).toBeVisible();
+});
+
+test("IT-Bestand: Stellen sortieren, gruppieren, mehrfach ändern und löschen", async ({
+  page,
+}, testInfo) => {
+  const stamp = `${testInfo.project.name}-${Date.now()}`.replace(/\s+/g, "-");
+  await loginAs(page, ["Bestand.Editor"], "Bernd Bestand");
+  const headers = { Origin: new URL(BASE_URL).origin };
+  const master = await (
+    await page.request.post("/api/inventory/departments", {
+      data: { name: `Liste ${stamp}` },
+      headers,
+    })
+  ).json();
+  const department = master.departments.find(
+    (entry: { name: string }) => entry.name === `Liste ${stamp}`,
+  );
+  for (const letter of ["A", "B"]) {
+    const response = await page.request.post("/api/inventory/positions", {
+      data: { name: `Liste ${letter} ${stamp}` },
+      headers,
+    });
+    expect(response.ok(), await response.text()).toBe(true);
+  }
+  await page.goto("/bestand/stellen");
+  await page.getByLabel("Stellen durchsuchen").fill(stamp);
+  await expect(
+    page.getByRole("link", { name: `Liste B ${stamp}` }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("region", { name: "Liste der Stellen" }),
+  ).toHaveClass(/table-sticky/);
+
+  // Sortieren und Gruppieren über die Filterleiste
+  await page.getByLabel("Sortieren").selectOption("stelle-ab");
+  await expect(
+    page.getByRole("link").filter({ hasText: stamp }).first(),
+  ).toHaveText(`Liste B ${stamp}`);
+  await page.getByLabel("Gruppieren").selectOption("abteilung");
+  await expect(
+    page.getByRole("button", { name: /ohne Abteilung/ }),
+  ).toBeVisible();
+  await expectNoA11yViolations(page);
+  await page.getByLabel("Gruppieren").selectOption("keine");
+
+  // Abteilung für beide setzen
+  await page.getByRole("button", { name: "Angezeigte wählen" }).click();
+  await expect(page.getByText("2 Stellen ausgewählt")).toBeVisible();
+  await page.getByRole("button", { name: "Bearbeiten", exact: true }).click();
+  const edit = page.getByRole("group", { name: "Mehrere Stellen bearbeiten" });
+  await edit.getByLabel("Neue Abteilung").selectOption(String(department.id));
+  await edit.getByRole("button", { name: "Vorschau und bestätigen" }).click();
+  await confirmDialog(page, "2 Stellen ändern", true);
+  await expect(page.getByText("2 Stellen geändert.")).toBeVisible();
+
+  // Export der Treffer
+  const download = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Excel-Export" }).click();
+  expect((await download).suggestedFilename()).toBe("stellen.xlsx");
+
+  // Löschen
+  await page.getByRole("button", { name: "Angezeigte wählen" }).click();
+  await page.getByRole("button", { name: "Löschen", exact: true }).click();
+  await confirmDialog(page, "2 Stellen löschen", true);
+  await expect(page.getByText("2 Stellen gelöscht.")).toBeVisible();
+  await expect(page.getByText("Keine Stellen für diese Suche.")).toBeVisible();
 });
 
 test("IT-Bestand: Lesende ändern nichts, ohne Rolle gibt es den Bereich nicht", async ({

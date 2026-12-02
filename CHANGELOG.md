@@ -4,6 +4,18 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.205.0] – 2026-12-01
+
+### Hinzugefügt
+
+- IT-Bestand: Hardware, Stellen, Arbeitsplätze und Vorgänge haben einen angehefteten Tabellenkopf, „Sortieren“ und „Gruppieren“ (auch über die Spaltenüberschriften), die Trefferzahl über der Liste und „Excel-Export“; Hardware, Stellen und Arbeitsplätze zusätzlich Spaltenbreiten zum Ziehen. Ausgaben, Verleih und Rückgaben bieten „Sortieren“, Trefferzahl und „Excel-Export“. Sortiert und gruppiert wird auf dem Server über alle Treffer (`core/listing.py`, Parameter `sort` und `group`); Exporte unter `POST /api/inventory/{positions,workplaces,cases,issues,loans,returns}/export` mit Audit.
+- IT-Bestand: Mehrfachbearbeitung für Stellen (Abteilung setzen, löschen), Arbeitsplätze (Raum oder Vorlage setzen, löschen) und Vorgänge (übernehmen, Status setzen), mit Vorschau, Verlauf je Eintrag, Audit und ab 500 Einträgen im Hintergrund (`staff_bulk_api.py`).
+- Gemeinsamer Baustein `useBulkRun` (`components/Bulk.tsx`) für Vorschau, Bestätigung und Rückmeldung einer Mehrfachaktion; `groupRuns`, `listView` und `addView` in `components/SortGroup.tsx` für seitenweise Listen.
+
+### Geändert
+
+- Seitenweise Listen im IT-Bestand zeigen „Weitere N anzeigen“ statt „Mehr anzeigen“. Die Suche in der Liste der Stellen nutzt die gemeinsame Filterleiste.
+
 ## [0.204.0] – 2026-12-01
 
 ### Hinzugefügt

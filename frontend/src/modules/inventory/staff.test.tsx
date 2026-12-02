@@ -18,7 +18,7 @@ import {
 import { PositionDetailPage, PositionsPage } from "./PositionsPage";
 import { WorkplaceDetailPage, WorkplacesPage } from "./WorkplacesPage";
 
-vi.mock("../../router", () => ({ navigate: vi.fn() }));
+vi.mock("../../router", () => ({ navigate: vi.fn(), useSearchParam: () => "" }));
 
 afterEach(() => {
   cleanup();
@@ -188,10 +188,10 @@ describe("Stellen: Seiten", () => {
     });
     render(<PositionsPage roles={["Bestand.Reader"]} />);
     expect(await screen.findByText("1 von 2")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Mehr anzeigen" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Weitere \d+ anzeigen$/ }));
     expect(await screen.findByRole("link", { name: "Lager" })).toBeTruthy();
     expect(screen.getByText("2 von 2")).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "Mehr anzeigen" })).toBeNull();
+    expect(screen.queryByRole("button", { name: /^Weitere \d+ anzeigen$/ })).toBeNull();
     expect(calls.map((call) => call.url)).toContain("/api/inventory/positions?offset=1");
   });
 

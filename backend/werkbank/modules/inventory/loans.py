@@ -13,6 +13,7 @@ an Konten des eigenen Tenants gehen.
 
 import html
 import logging
+from collections.abc import Callable
 from datetime import date, datetime, timedelta
 from email.message import EmailMessage
 from email.utils import formataddr
@@ -26,6 +27,7 @@ from sqlalchemy.orm import Session
 
 from werkbank.config import Settings
 from werkbank.core.deps import DbDep
+from werkbank.core.listing import GroupCount, GroupQuery, SortQuery, grouped, ordered
 from werkbank.core.mail import MailError, SmtpConfig, load_smtp_config, send_message
 from werkbank.core.mail_layout import add_html, footer_text, render_html
 from werkbank.core.mail_layout import paragraphs as paragraphs_html
@@ -209,6 +211,29 @@ class LoanListOut(BaseModel):
     overdue: int
     # Treffer insgesamt (Status und Suche), für „Mehr anzeigen“
     total: int
+    # Gruppen der ganzen Trefferliste mit Anzahl (nur beim Gruppieren)
+    groups: list[GroupCount] = []
+
+
+LOAN_SORTS: dict[str, Callable[[LoanSummary], object]] = {
+    "nummer": lambda entry: entry.number,
+    "person": lambda entry: entry.person_name,
+    "ausgegeben": lambda entry: entry.issued_on,
+    "faellig": lambda entry: entry.due_on,
+    "zurueck": lambda entry: entry.returned_on,
+    "status": lambda entry: entry.state,
+}
+LOAN_GROUPS: dict[str, Callable[[LoanSummary], str]] = {
+    "status": lambda entry: entry.state,
+}
+
+
+def arranged_loans(
+    rows: list[LoanSummary], sort: str, group: str
+) -> tuple[list[LoanSummary], list[GroupCount]]:
+    """Sortiert (Vorgabe: zuerst fällig) und bei Gruppierung nach Gruppen zusammengelegt."""
+    rows = ordered(rows, sort, LOAN_SORTS, "faellig-auf", lambda entry: -entry.id)
+    return grouped(rows, group, LOAN_GROUPS)
 
 
 class AvailableOut(BaseModel):
@@ -381,18 +406,11 @@ def close_overdue_cases(db: Session, loan: InventoryLoan, user: CurrentUser | No
 # --- Endpunkte ------------------------------------------------------------------------------
 
 
-@router.get("/loans")
-def list_loans(
-    user: Reader,
-    db: DbDep,
-    state: Annotated[
-        Literal["offen", "geplant", "ueberfaellig", "zurueck", "alle"], Query()
-    ] = "offen",
-    q: Annotated[str, Query(max_length=100)] = "",
-    offset: Annotated[int, Query(ge=0, le=100_000)] = 0,
-    limit: Annotated[int, Query(ge=1, le=PAGE_MAX)] = PAGE_SIZE,
-) -> LoanListOut:
-    """Verleihe seitenweise; ``q`` sucht in Nummer, Person und den Geräten."""
+LoanState = Literal["offen", "geplant", "ueberfaellig", "zurueck", "alle"]
+
+
+def filtered_loans(db: Session, state: str, q: str) -> list[LoanSummary]:
+    """Verleihe nach Status und Suche (Nummer, Person, Geräte)."""
     today = local_today()
     query = select(InventoryLoan)
     if state == "offen":
@@ -427,18 +445,30 @@ def list_loans(
                 InventoryLoan.id.in_(devices),
             )
         )
-    total = db.scalar(select(func.count()).select_from(query.subquery())) or 0
-    rows = db.scalars(
-        query.order_by(InventoryLoan.due_on.asc(), InventoryLoan.id.desc())
-        .offset(offset)
-        .limit(limit)
-    ).all()
+    rows = db.scalars(query).all()
     items: dict[int, list[InventoryLoanItem]] = {}
     if rows:
         for item in db.scalars(
             select(InventoryLoanItem).where(InventoryLoanItem.loan_id.in_([r.id for r in rows]))
         ).all():
             items.setdefault(item.loan_id, []).append(item)
+    return [_summary(row, items.get(row.id, []), today) for row in rows]
+
+
+@router.get("/loans")
+def list_loans(
+    user: Reader,
+    db: DbDep,
+    state: Annotated[LoanState, Query()] = "offen",
+    q: Annotated[str, Query(max_length=100)] = "",
+    offset: Annotated[int, Query(ge=0, le=100_000)] = 0,
+    limit: Annotated[int, Query(ge=1, le=PAGE_MAX)] = PAGE_SIZE,
+    sort: SortQuery = "",
+    group: GroupQuery = "",
+) -> LoanListOut:
+    """Verleihe seitenweise; ``q`` sucht in Nummer, Person und den Geräten."""
+    today = local_today()
+    summaries, groups = arranged_loans(filtered_loans(db, state, q), sort, group)
     open_count = db.scalar(
         select(func.count()).select_from(InventoryLoan).where(InventoryLoan.returned_on.is_(None))
     )
@@ -448,10 +478,11 @@ def list_loans(
         .where(InventoryLoan.returned_on.is_(None), InventoryLoan.due_on < today)
     )
     return LoanListOut(
-        loans=[_summary(row, items.get(row.id, []), today) for row in rows],
+        loans=summaries[offset : offset + limit],
         open=open_count or 0,
         overdue=overdue or 0,
-        total=total,
+        total=len(summaries),
+        groups=groups,
     )
 
 

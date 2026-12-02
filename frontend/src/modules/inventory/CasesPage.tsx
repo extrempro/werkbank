@@ -13,6 +13,10 @@ import { EventPanel } from "./parts";
 import { PersonPicker } from "./PersonPicker";
 import {
   addCaseNote,
+  applyCaseBulk,
+  exportCases,
+  previewCaseBulk,
+  type CaseBulk,
   CASE_FILTERS,
   CASE_KIND_SHORT,
   CASE_STATES,
@@ -43,7 +47,21 @@ import {
   type LookupItem,
   type SyncStatus,
 } from "./api";
-import { Feedback } from "../../components/Feedback";
+import { Feedback, type FeedbackMessage } from "../../components/Feedback";
+import { SelectionBar, useBulkRun, useSelection } from "../../components/Bulk";
+import { useConfirm } from "../../components/ConfirmDialog";
+import {
+  GroupHead,
+  groupRuns,
+  listView,
+  SortGroupFields,
+  SortHeader,
+  useClosedGroups,
+  useSortGroup,
+  type GroupCount,
+  type GroupOption,
+  type SortOption,
+} from "../../components/SortGroup";
 
 function formatMoment(value: string): string {
   const date = new Date(value);
@@ -638,11 +656,31 @@ const SPLIT_KEY = "werkbank-vorgaenge-breite";
 
 /** Zeile der Vorgangstabelle. Die ganze Zeile ist anklickbar, für Tastatur und Screenreader
  *  zählt der Verweis im Titel. */
-function CaseRow({ entry, selected }: { entry: CaseSummary; selected: boolean }) {
+function CaseRow({
+  entry,
+  selected,
+  pick,
+}: {
+  entry: CaseSummary;
+  selected: boolean;
+  /** Kästchen für die Mehrfachbearbeitung (nur Bearbeiter) */
+  pick?: { checked: boolean; onChange: (on: boolean) => void };
+}) {
   const path = casePath(entry.id);
   const open = () => navigate(path);
   return (
     <tr {...rowLink({ href: path, selected: selected, className: "case-row" })}>
+      {pick && (
+        <td className="col-pick">
+          <input
+            type="checkbox"
+            className="check"
+            aria-label={`${entry.number} auswählen`}
+            checked={pick.checked}
+            onChange={(event) => pick.onChange(event.target.checked)}
+          />
+        </td>
+      )}
       <td className="col-nr mono nowrap">{entry.number}</td>
       <td className="case-title-cell">
         <span className="case-meta small">
@@ -682,6 +720,29 @@ function CaseRow({ entry, selected }: { entry: CaseSummary; selected: boolean })
   );
 }
 
+type CaseSort = "nummer" | "titel" | "art" | "eingang" | "bearbeiter" | "status";
+type CaseGroup = "keine" | "art" | "status" | "bearbeiter";
+
+const CASE_SORTS: SortOption<CaseSort>[] = [
+  { key: "eingang", label: "Eingang", up: "älteste zuerst", down: "neueste zuerst" },
+  { key: "nummer", label: "Nummer", up: "aufsteigend", down: "absteigend" },
+  { key: "titel", label: "Titel", up: "A bis Z", down: "Z bis A" },
+  { key: "art", label: "Art", up: "A bis Z", down: "Z bis A" },
+  { key: "bearbeiter", label: "Bearbeitet von", up: "A bis Z", down: "Z bis A" },
+  { key: "status", label: "Status", up: "A bis Z", down: "Z bis A" },
+];
+const CASE_GROUPS: GroupOption<CaseGroup>[] = [
+  { key: "keine", label: "nicht gruppieren" },
+  { key: "art", label: "nach Art" },
+  { key: "status", label: "nach Status" },
+  { key: "bearbeiter", label: "nach Bearbeiter" },
+];
+const CASE_GROUP_OF: Record<Exclude<CaseGroup, "keine">, (row: CaseSummary) => string> = {
+  art: (row) => row.kind_label,
+  status: (row) => row.status,
+  bearbeiter: (row) => row.assignee ?? "",
+};
+
 /** IT-Bestand › Vorgänge: Eingang für neue und fehlende Geräte aus NinjaOne.
  *  Breit: Tabelle über die ganze Breite, ein gewählter Vorgang öffnet rechts daneben.
  *  Schmal: erst die Liste, gewählt nur die Ansicht mit „Zur Liste“. */
@@ -692,20 +753,68 @@ export function CasesPage({ caseId, roles }: { caseId: number | null; roles: rea
   const [reload, setReload] = useState(0);
   const [search, setSearch] = useState("");
   const query = useDebounced(search);
-  const paged = usePagedList<CaseSummary, { open: number }>(
-    `${filter}|${kind}|${query}`,
+  const [message, setMessage] = useState<FeedbackMessage | null>(null);
+  const [bulkStatus, setBulkStatus] = useState<"neu" | "arbeit">("arbeit");
+  const [ask, confirmDialog] = useConfirm();
+  const sortGroup = useSortGroup<CaseSort, CaseGroup>({
+    storageKey: "werkbank-bestand-vorgaenge-ansicht",
+    sorts: CASE_SORTS,
+    groups: CASE_GROUPS,
+    sort: { key: "eingang", up: false },
+    group: "keine",
+  });
+  const groupsOpen = useClosedGroups(sortGroup.group);
+  const view = listView(sortGroup);
+  const paged = usePagedList<CaseSummary, { open: number; ids: number[]; groups: GroupCount[] }>(
+    `${filter}|${kind}|${query}|${view.sort}|${view.group}`,
     reload,
     (offset, limit) =>
-      fetchCases(filter, query, offset, limit, kind).then((result) => ({
+      fetchCases(filter, query, offset, limit, kind, view).then((result) => ({
         items: result.cases,
         total: result.total,
-        extra: { open: result.open },
+        extra: { open: result.open, ids: result.ids ?? [], groups: result.groups ?? [] },
       })),
     "Die Vorgänge konnten nicht geladen werden.",
   );
   const failed = paged.error;
   const cases = paged.items;
   const openCount = paged.extra ? paged.extra.open : null;
+  const shownIds = (cases ?? []).map((entry) => entry.id);
+  const selection = useSelection(shownIds, paged.extra?.ids ?? shownIds);
+  const noun = (count: number) => (count === 1 ? "1 Vorgang" : `${count} Vorgänge`);
+  const filterExport = {
+    state: filter,
+    kind,
+    q: query,
+    sort: view.sort,
+    group: view.group,
+  };
+  const exportRows = (ids?: number[]) =>
+    exportCases(ids ? { ...filterExport, ids } : filterExport).catch((problem: unknown) =>
+      setMessage({
+        kind: "alert",
+        text: errorText(problem, "Der Excel-Export ist fehlgeschlagen."),
+      }),
+    );
+  const bulk = useBulkRun<CaseBulk>({
+    preview: previewCaseBulk,
+    apply: applyCaseBulk,
+    noun,
+    ask,
+    onMessage: setMessage,
+    onDone: () => {
+      selection.clear();
+      setReload((current) => current + 1);
+    },
+    onExport: (ids) => void exportRows(ids),
+    failText: "Die Vorgänge ließen sich nicht ändern.",
+  });
+  const groupKey = sortGroup.group === "keine" ? null : CASE_GROUP_OF[sortGroup.group];
+  const groupCounts = new Map((paged.extra?.groups ?? []).map((group) => [group.key, group.count]));
+  const groupName = (key: string) =>
+    sortGroup.group === "status"
+      ? (CASE_STATES[key as CaseSummary["status"]]?.label ?? key)
+      : key || "niemand";
   const backToList = () => navigate(CASES_PATH);
   const layoutRef = useRef<HTMLDivElement>(null);
   const [split, changeSplit] = useSplit(SPLIT_KEY);
@@ -725,6 +834,8 @@ export function CasesPage({ caseId, roles }: { caseId: number | null; roles: rea
           {failed}
         </p>
       )}
+      <Feedback message={message} onClose={() => setMessage(null)} />
+      {confirmDialog}
       <FilterBar<CaseFilter>
         search={{
           label: "Suchen",
@@ -752,14 +863,16 @@ export function CasesPage({ caseId, roles }: { caseId: number | null; roles: rea
         }}
         moreActive={kind !== "alle" ? 1 : 0}
         onReset={
-          search !== "" || filter !== "offen" || kind !== "alle"
+          search !== "" || filter !== "offen" || kind !== "alle" || sortGroup.changed
             ? () => {
                 setSearch("");
                 setFilter("offen");
                 setKind("alle");
+                sortGroup.reset();
               }
             : undefined
         }
+        extra={<SortGroupFields state={sortGroup} />}
         more={
           <label className="filter-field">
             Art
@@ -787,6 +900,34 @@ export function CasesPage({ caseId, roles }: { caseId: number | null; roles: rea
         style={{ "--case-split": split } as CSSProperties}
       >
         <div className="panel case-list">
+          {cases && cases.length > 0 && (
+            <div className="list-head">
+              <p className="small" role="status">
+                {cases.length < paged.total ? `${cases.length} von ${paged.total}` : paged.total}{" "}
+                {paged.total === 1 ? "Vorgang" : "Vorgänge"}
+              </p>
+              <span className="list-head-actions">
+                {canEdit && (
+                  <button
+                    type="button"
+                    className="button button-secondary"
+                    onClick={() => selection.toggleVisible(!selection.allVisible)}
+                  >
+                    {selection.allVisible
+                      ? "Auswahl der angezeigten aufheben"
+                      : "Angezeigte wählen"}
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className="button button-secondary"
+                  onClick={() => void exportRows()}
+                >
+                  Excel-Export
+                </button>
+              </span>
+            </div>
+          )}
           <div className="case-scroll">
             {!cases && !failed && <p role="status">Wird geladen …</p>}
             {cases && cases.length === 0 && (
@@ -800,27 +941,69 @@ export function CasesPage({ caseId, roles }: { caseId: number | null; roles: rea
               <table className="case-table" aria-label="Vorgänge">
                 <thead>
                   <tr>
-                    <th scope="col" className="col-nr">
+                    {canEdit && (
+                      <th scope="col" className="col-pick">
+                        <input
+                          type="checkbox"
+                          className="check"
+                          aria-label="Alle angezeigten Vorgänge auswählen"
+                          checked={selection.allVisible}
+                          onChange={(event) => selection.toggleVisible(event.target.checked)}
+                        />
+                      </th>
+                    )}
+                    <SortHeader state={sortGroup} sortKey="nummer" className="col-nr">
                       Nr.
-                    </th>
-                    <th scope="col">Titel</th>
-                    <th scope="col" className="col-extra">
+                    </SortHeader>
+                    <SortHeader state={sortGroup} sortKey="titel">
+                      Titel
+                    </SortHeader>
+                    <SortHeader state={sortGroup} sortKey="art" className="col-extra">
                       Art
-                    </th>
-                    <th scope="col" className="col-extra">
+                    </SortHeader>
+                    <SortHeader state={sortGroup} sortKey="eingang" className="col-extra">
                       Eingang
-                    </th>
-                    <th scope="col" className="col-extra">
+                    </SortHeader>
+                    <SortHeader state={sortGroup} sortKey="bearbeiter" className="col-extra">
                       Bearbeitet von
-                    </th>
-                    <th scope="col">Status</th>
+                    </SortHeader>
+                    <SortHeader state={sortGroup} sortKey="status">
+                      Status
+                    </SortHeader>
                   </tr>
                 </thead>
-                <tbody>
-                  {cases.map((entry) => (
-                    <CaseRow key={entry.id} entry={entry} selected={entry.id === caseId} />
-                  ))}
-                </tbody>
+                {groupRuns(cases, groupKey).map((run) => {
+                  const open = groupsOpen.isOpen(run.key);
+                  return (
+                    <tbody key={run.key || "ohne"}>
+                      {groupKey && (
+                        <GroupHead
+                          colSpan={canEdit ? 7 : 6}
+                          title={groupName(run.key)}
+                          meta={noun(groupCounts.get(run.key) ?? run.rows.length)}
+                          open={open}
+                          onToggle={() => groupsOpen.toggle(run.key)}
+                        />
+                      )}
+                      {open &&
+                        run.rows.map((entry) => (
+                          <CaseRow
+                            key={entry.id}
+                            entry={entry}
+                            selected={entry.id === caseId}
+                            pick={
+                              canEdit
+                                ? {
+                                    checked: selection.has(entry.id),
+                                    onChange: (on) => selection.toggle(entry.id, on),
+                                  }
+                                : undefined
+                            }
+                          />
+                        ))}
+                    </tbody>
+                  );
+                })}
               </table>
             )}
             {cases && (
@@ -832,6 +1015,61 @@ export function CasesPage({ caseId, roles }: { caseId: number | null; roles: rea
               />
             )}
           </div>
+          {canEdit && (
+            <SelectionBar selection={selection} total={paged.total} noun={["Vorgang", "Vorgänge"]}>
+              <button
+                type="button"
+                className="button button-secondary"
+                disabled={bulk.busy}
+                onClick={() =>
+                  bulk.run(
+                    { ids: selection.ids, action: "uebernehmen" },
+                    {
+                      title: `${noun(selection.count)} übernehmen?`,
+                      action: "{n} übernehmen",
+                      verb: "übernommen",
+                    },
+                  )
+                }
+              >
+                Übernehmen
+              </button>
+              <label className="filter-field">
+                Status
+                <select
+                  value={bulkStatus}
+                  onChange={(event) => setBulkStatus(event.target.value as "neu" | "arbeit")}
+                >
+                  <option value="arbeit">In Bearbeitung</option>
+                  <option value="neu">Neu</option>
+                </select>
+              </label>
+              <button
+                type="button"
+                className="button button-secondary"
+                disabled={bulk.busy}
+                onClick={() =>
+                  bulk.run(
+                    { ids: selection.ids, action: "status", status: bulkStatus },
+                    {
+                      title: `Status für ${noun(selection.count)} setzen?`,
+                      action: "Für {n} setzen",
+                      verb: "geändert",
+                    },
+                  )
+                }
+              >
+                Status setzen
+              </button>
+              <button
+                type="button"
+                className="button button-secondary"
+                onClick={() => void exportRows(selection.ids)}
+              >
+                Auswahl exportieren
+              </button>
+            </SelectionBar>
+          )}
         </div>
         {caseId !== null && (
           <SplitHandle value={split} onChange={changeSplit} container={() => layoutRef.current} />

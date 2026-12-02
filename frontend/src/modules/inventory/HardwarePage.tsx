@@ -1,4 +1,17 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
+import { ColumnResetButton, useColumnResize } from "../../components/ColumnResize";
+import {
+  GroupHead,
+  groupRuns,
+  listView,
+  SortGroupFields,
+  SortHeader,
+  useClosedGroups,
+  useSortGroup,
+  type GroupCount,
+  type GroupOption,
+  type SortOption,
+} from "../../components/SortGroup";
 import { BULK_QUEUED, BulkSummary, SelectionBar, useSelection } from "../../components/Bulk";
 import { Feedback, type FeedbackMessage } from "../../components/Feedback";
 import { rowLink } from "../../components/rowLink";
@@ -41,6 +54,50 @@ import {
 } from "./api";
 import { LookupPicker } from "./LookupPicker";
 import { MoreButton, useDebounced, usePagedList } from "./paged";
+
+type HardwareSort =
+  | "geraet"
+  | "art"
+  | "modell"
+  | "seriennummer"
+  | "inventurnummer"
+  | "standort"
+  | "herkunft"
+  | "angelegt";
+type HardwareGroup = "keine" | "art" | "hersteller" | "standort" | "herkunft";
+
+const HARDWARE_SORTS: SortOption<HardwareSort>[] = [
+  { key: "geraet", label: "Gerät", up: "A bis Z", down: "Z bis A" },
+  { key: "art", label: "Art", up: "A bis Z", down: "Z bis A" },
+  { key: "modell", label: "Hersteller und Modell", up: "A bis Z", down: "Z bis A" },
+  { key: "seriennummer", label: "Seriennummer", up: "aufsteigend", down: "absteigend" },
+  { key: "inventurnummer", label: "Inventurnummer", up: "aufsteigend", down: "absteigend" },
+  { key: "standort", label: "Standort", up: "A bis Z", down: "Z bis A" },
+  { key: "herkunft", label: "Herkunft", up: "A bis Z", down: "Z bis A" },
+  { key: "angelegt", label: "Erfasst", up: "älteste zuerst", down: "neueste zuerst" },
+];
+const HARDWARE_GROUPS: GroupOption<HardwareGroup>[] = [
+  { key: "keine", label: "nicht gruppieren" },
+  { key: "art", label: "nach Art" },
+  { key: "hersteller", label: "nach Hersteller" },
+  { key: "standort", label: "nach Standort" },
+  { key: "herkunft", label: "nach Herkunft" },
+];
+const HARDWARE_GROUP_OF: Record<
+  Exclude<HardwareGroup, "keine">,
+  (row: HardwareSummary) => string
+> = {
+  art: (row) => row.kind,
+  hersteller: (row) => row.maker ?? "",
+  standort: (row) => row.place ?? "",
+  herkunft: (row) => row.source,
+};
+const HARDWARE_GROUP_EMPTY: Record<Exclude<HardwareGroup, "keine">, string> = {
+  art: "ohne Art",
+  hersteller: "ohne Hersteller",
+  standort: "ohne Standort",
+  herkunft: "",
+};
 
 const STATES: { id: ListState; label: string }[] = [
   { id: "aktiv", label: "Im Bestand" },
@@ -410,17 +467,28 @@ export function HardwarePage({ roles }: { roles: readonly string[] }) {
   }, []);
 
   const search = useDebounced(query);
+  const columnsRef = useRef<HTMLTableElement>(null);
+  const columns = useColumnResize(columnsRef, "bestand-hardware");
+  const sortGroup = useSortGroup<HardwareSort, HardwareGroup>({
+    storageKey: "werkbank-bestand-hardware-ansicht",
+    sorts: HARDWARE_SORTS,
+    groups: HARDWARE_GROUPS,
+    sort: { key: "geraet", up: true },
+    group: "keine",
+  });
+  const groupsOpen = useClosedGroups(sortGroup.group);
+  const view = listView(sortGroup);
   const paged = usePagedList<
     HardwareSummary,
-    { kinds: HardwareList["kinds"]; ids: HardwareList["ids"] }
+    { kinds: HardwareList["kinds"]; ids: HardwareList["ids"]; groups: GroupCount[] }
   >(
-    `${state}|${kindId ?? ""}|${search}`,
+    `${state}|${kindId ?? ""}|${search}|${view.sort}|${view.group}`,
     round,
     (offset, limit) =>
-      fetchHardwareList(state, search, kindId, offset, limit).then((result) => ({
+      fetchHardwareList(state, search, kindId, offset, limit, view).then((result) => ({
         items: result.items,
         total: result.total,
-        extra: { kinds: result.kinds, ids: result.ids },
+        extra: { kinds: result.kinds, ids: result.ids, groups: result.groups ?? [] },
       })),
     "Die Hardware konnte nicht geladen werden.",
   );
@@ -430,12 +498,25 @@ export function HardwarePage({ roles }: { roles: readonly string[] }) {
   const shownIds = (shown ?? []).map((device) => device.id);
   const selection = useSelection(shownIds, paged.extra?.ids ?? shownIds);
   const noun = (count: number) => (count === 1 ? "1 Gerät" : `${count} Geräte`);
+  const groupKey = sortGroup.group === "keine" ? null : HARDWARE_GROUP_OF[sortGroup.group];
+  const groupCounts = new Map((paged.extra?.groups ?? []).map((group) => [group.key, group.count]));
+  const groupName = (key: string) => {
+    if (sortGroup.group === "keine") {
+      return "";
+    }
+    if (sortGroup.group === "herkunft") {
+      return SOURCE_LABELS[key] ?? key;
+    }
+    return key || HARDWARE_GROUP_EMPTY[sortGroup.group];
+  };
   const models = (master?.makers ?? []).flatMap((maker) =>
     maker.models.map((model) => ({ id: model.id, label: `${maker.name} ${model.name}` })),
   );
 
   const exportRows = (ids: number[] | null) =>
-    exportHardware(ids ? { ids } : { state, q: search, kind: kindId }).catch((problem: unknown) =>
+    exportHardware(
+      ids ? { ids } : { state, q: search, kind: kindId, sort: view.sort, group: view.group },
+    ).catch((problem: unknown) =>
       setMessage({
         kind: "alert",
         text: errorText(problem, "Der Excel-Export ist fehlgeschlagen."),
@@ -572,14 +653,16 @@ export function HardwarePage({ roles }: { roles: readonly string[] }) {
           }}
           moreActive={kindId === null ? 0 : 1}
           onReset={
-            query !== "" || state !== "aktiv" || kindId !== null
+            query !== "" || state !== "aktiv" || kindId !== null || sortGroup.changed
               ? () => {
                   setQuery("");
                   setState("aktiv");
                   setKindId(null);
+                  sortGroup.reset();
                 }
               : undefined
           }
+          extra={<SortGroupFields state={sortGroup} />}
           more={
             <label className="filter-field">
               Nach Art filtern
@@ -614,7 +697,7 @@ export function HardwarePage({ roles }: { roles: readonly string[] }) {
         </div>
         {shown && shown.length > 0 && (
           <div className="list-head">
-            <p className="small">
+            <p className="small" role="status">
               {shown.length < paged.total ? `${shown.length} von ${paged.total}` : paged.total}{" "}
               {paged.total === 1 ? "Gerät" : "Geräte"}
             </p>
@@ -638,9 +721,15 @@ export function HardwarePage({ roles }: { roles: readonly string[] }) {
             </span>
           </div>
         )}
+        {shown && shown.length > 0 && <ColumnResetButton state={columns} />}
         {shown && shown.length > 0 && (
-          <div className="table-wrap card-wrap">
-            <table className="table-cards" role="table">
+          <div
+            className="table-wrap card-wrap table-sticky"
+            role="region"
+            aria-label="Liste der Geräte"
+            tabIndex={0}
+          >
+            <table ref={columnsRef} className="table-cards" role="table">
               <caption className="visually-hidden">Geräte im IT-Bestand</caption>
               <thead role="rowgroup">
                 <tr role="row">
@@ -655,73 +744,94 @@ export function HardwarePage({ roles }: { roles: readonly string[] }) {
                       />
                     </th>
                   )}
-                  <th scope="col" role="columnheader">
+                  <SortHeader state={sortGroup} sortKey="geraet">
                     Gerät
-                  </th>
-                  <th scope="col" role="columnheader">
+                  </SortHeader>
+                  <SortHeader state={sortGroup} sortKey="art">
                     Art
-                  </th>
-                  <th scope="col" role="columnheader">
+                  </SortHeader>
+                  <SortHeader state={sortGroup} sortKey="modell">
                     Hersteller und Modell
-                  </th>
-                  <th scope="col" role="columnheader">
+                  </SortHeader>
+                  <SortHeader state={sortGroup} sortKey="seriennummer">
                     Seriennummer
-                  </th>
-                  <th scope="col" role="columnheader">
+                  </SortHeader>
+                  <SortHeader state={sortGroup} sortKey="inventurnummer">
                     Inventurnummer
-                  </th>
-                  <th scope="col" role="columnheader">
+                  </SortHeader>
+                  <SortHeader state={sortGroup} sortKey="standort">
                     Standort
-                  </th>
-                  <th scope="col" role="columnheader">
+                  </SortHeader>
+                  <SortHeader state={sortGroup} sortKey="herkunft">
                     Herkunft
-                  </th>
+                  </SortHeader>
                 </tr>
               </thead>
-              <tbody role="rowgroup">
-                {shown.map((device) => (
-                  <tr key={device.id} role="row" {...rowLink({ href: hardwarePath(device.id) })}>
-                    {canEdit && (
-                      <td role="cell" className="col-pick">
-                        <input
-                          type="checkbox"
-                          className="check"
-                          aria-label={`${device.name} auswählen`}
-                          checked={selection.has(device.id)}
-                          onChange={(event) => selection.toggle(device.id, event.target.checked)}
-                        />
-                      </td>
+              {groupRuns(shown, groupKey).map((run) => {
+                const open = groupsOpen.isOpen(run.key);
+                return (
+                  <tbody role="rowgroup" key={run.key || "ohne"}>
+                    {groupKey && (
+                      <GroupHead
+                        colSpan={canEdit ? 8 : 7}
+                        title={groupName(run.key)}
+                        meta={noun(groupCounts.get(run.key) ?? run.rows.length)}
+                        open={open}
+                        onToggle={() => groupsOpen.toggle(run.key)}
+                      />
                     )}
-                    <th scope="row" role="rowheader">
-                      <Link to={hardwarePath(device.id)}>{device.name}</Link>
-                      {device.hostname && (
-                        <span className="small tenant-part mono">{device.hostname}</span>
-                      )}
-                      {device.status === "ausgemustert" && (
-                        <span className="pill pill-neutral">ausgemustert</span>
-                      )}
-                    </th>
-                    <td role="cell" data-label="Art">
-                      {device.kind}
-                    </td>
-                    <td role="cell" data-label="Hersteller und Modell">
-                      {modelLabel(device)}
-                    </td>
-                    <td role="cell" data-label="Seriennummer" className="mono">
-                      {device.serial || "–"}
-                    </td>
-                    <td role="cell" data-label="Inventurnummer" className="mono">
-                      {device.inventory_no ?? "–"}
-                    </td>
-                    <td role="cell" data-label="Standort">
-                      {device.place ?? "–"}
-                    </td>
-                    <td role="cell" data-label="Herkunft">
-                      {SOURCE_LABELS[device.source] ?? device.source}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
+                    {open &&
+                      run.rows.map((device) => (
+                        <tr
+                          key={device.id}
+                          role="row"
+                          {...rowLink({ href: hardwarePath(device.id) })}
+                        >
+                          {canEdit && (
+                            <td role="cell" className="col-pick">
+                              <input
+                                type="checkbox"
+                                className="check"
+                                aria-label={`${device.name} auswählen`}
+                                checked={selection.has(device.id)}
+                                onChange={(event) =>
+                                  selection.toggle(device.id, event.target.checked)
+                                }
+                              />
+                            </td>
+                          )}
+                          <th scope="row" role="rowheader">
+                            <Link to={hardwarePath(device.id)}>{device.name}</Link>
+                            {device.hostname && (
+                              <span className="small tenant-part mono">{device.hostname}</span>
+                            )}
+                            {device.status === "ausgemustert" && (
+                              <span className="pill pill-neutral">ausgemustert</span>
+                            )}
+                          </th>
+                          <td role="cell" data-label="Art">
+                            {device.kind}
+                          </td>
+                          <td role="cell" data-label="Hersteller und Modell">
+                            {modelLabel(device)}
+                          </td>
+                          <td role="cell" data-label="Seriennummer" className="mono">
+                            {device.serial || "–"}
+                          </td>
+                          <td role="cell" data-label="Inventurnummer" className="mono">
+                            {device.inventory_no ?? "–"}
+                          </td>
+                          <td role="cell" data-label="Standort">
+                            {device.place ?? "–"}
+                          </td>
+                          <td role="cell" data-label="Herkunft">
+                            {SOURCE_LABELS[device.source] ?? device.source}
+                          </td>
+                        </tr>
+                      ))}
+                  </tbody>
+                );
+              })}
             </table>
           </div>
         )}

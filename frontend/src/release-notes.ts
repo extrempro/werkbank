@@ -24,6 +24,23 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.205.0",
+    date: "2026-12-01",
+    summary:
+      "IT-Bestand: Listen sortieren, gruppieren, exportieren und mehrere Einträge auf einmal ändern.",
+    sections: [
+      {
+        area: "IT-Bestand",
+        entries: [
+          "Hardware, Stellen, Arbeitsplätze und Vorgänge lassen sich sortieren und gruppieren, auch per Klick auf die Spaltenüberschrift. Die Spaltennamen bleiben beim Scrollen stehen, die Spaltenbreiten kannst du ziehen.",
+          "Jede Liste hat „Excel-Export“, auch Ausgaben, Verleih und Rückgaben. Dort wählst du außerdem die Sortierung.",
+          "Mehrere Stellen auf einmal: Abteilung setzen oder löschen. Mehrere Arbeitsplätze: Raum oder Vorlage setzen oder löschen. Mehrere Vorgänge: übernehmen oder Status setzen.",
+          "Unter langen Listen steht jetzt „Weitere 50 anzeigen“.",
+        ],
+      },
+    ],
+  },
+  {
     version: "0.204.0",
     date: "2026-12-01",
     summary: "Große Mehrfachaktionen laufen im Hintergrund.",

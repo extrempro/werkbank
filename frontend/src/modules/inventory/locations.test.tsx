@@ -21,7 +21,7 @@ import { HardwareDetailPage } from "./HardwareDetailPage";
 import { LocationsPage } from "./LocationsPage";
 import { PlanView } from "./PlanView";
 
-vi.mock("../../router", () => ({ navigate: vi.fn() }));
+vi.mock("../../router", () => ({ navigate: vi.fn(), useSearchParam: () => "" }));
 
 afterEach(() => {
   cleanup();

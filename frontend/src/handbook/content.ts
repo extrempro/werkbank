@@ -2137,7 +2137,7 @@ export const AREAS: readonly Area[] = [
               },
               {
                 kind: "text",
-                text: "Unter „Vorgänge“ landet, was eine Entscheidung braucht: ein neues Gerät in NinjaOne, ein Gerät, das dort nicht mehr auftaucht, eine Rückgabe aus dem Verleih oder ein überfälliger Verleih. Neben der Überschrift siehst du, wann zuletzt abgeglichen wurde. In der Zeile darunter suchst du nach Nummer, Titel, Gerät oder Seriennummer und wählst den Status und die Art, zum Beispiel nur Rückgaben. Die Vorgänge stehen in einer Tabelle mit Nummer, Titel, Art, Eingang, Bearbeiter und Status. Ein Klick auf eine Zeile öffnet den Vorgang rechts daneben; die Tabelle zeigt dann nur Nummer, Titel und Status, mit „×“ schließt du die Ansicht. Die Breite verschiebst du am Trenner zwischen Tabelle und Ansicht (ziehen oder mit den Pfeiltasten, Doppelklick stellt sie zurück); dein Browser merkt sie sich. Ist die Tabelle breit genug, zeigt sie wieder alle Spalten. Bei der Entscheidung erklärt das kleine „i“ neben jeder Möglichkeit, was sie bewirkt. Es werden zuerst 50 Vorgänge gezeigt, mit „Mehr anzeigen“ kommen weitere dazu. Auf dem Handy und dem Tablet im Hochformat steht je Vorgang eine kurze Zeile, ein Vorgang öffnet sich über die ganze Breite, mit „Zur Liste“ geht es zurück. Beim Verleih stehen Liste und Ansicht nebeneinander, schmal gilt dasselbe wie bei den Vorgängen. Wenn du den Bestand pflegst, stehen offene Vorgänge als Aufgabe auf deiner Startseite, und das Symbol „Bestand“ in der Bereichsleiste bekommt einen Punkt.",
+                text: "Unter „Vorgänge“ landet, was eine Entscheidung braucht: ein neues Gerät in NinjaOne, ein Gerät, das dort nicht mehr auftaucht, eine Rückgabe aus dem Verleih oder ein überfälliger Verleih. Neben der Überschrift siehst du, wann zuletzt abgeglichen wurde. In der Zeile darunter suchst du nach Nummer, Titel, Gerät oder Seriennummer und wählst den Status und die Art, zum Beispiel nur Rückgaben. Die Vorgänge stehen in einer Tabelle mit Nummer, Titel, Art, Eingang, Bearbeiter und Status. Ein Klick auf eine Zeile öffnet den Vorgang rechts daneben; die Tabelle zeigt dann nur Nummer, Titel und Status, mit „×“ schließt du die Ansicht. Die Breite verschiebst du am Trenner zwischen Tabelle und Ansicht (ziehen oder mit den Pfeiltasten, Doppelklick stellt sie zurück); dein Browser merkt sie sich. Ist die Tabelle breit genug, zeigt sie wieder alle Spalten. Bei der Entscheidung erklärt das kleine „i“ neben jeder Möglichkeit, was sie bewirkt. Es werden zuerst 50 Vorgänge gezeigt, mit „Weitere 50 anzeigen“ kommen weitere dazu. Neben der Suche wählst du unter „Sortieren“ und „Gruppieren“ die Reihenfolge und Gruppen nach Art, Status oder Bearbeiter; am PC sortiert auch ein Klick auf eine Spaltenüberschrift. Mit den Kästchen oder „Angezeigte wählen“ markierst du mehrere Vorgänge und übernimmst sie auf einmal oder setzt ihren Status auf „neu“ oder „in Bearbeitung“; abgeschlossene werden übersprungen. Entscheiden geht weiter nur einzeln. „Excel-Export“ lädt alle Treffer, „Auswahl exportieren“ nur die angehakten. Auf dem Handy und dem Tablet im Hochformat steht je Vorgang eine kurze Zeile, ein Vorgang öffnet sich über die ganze Breite, mit „Zur Liste“ geht es zurück. Beim Verleih stehen Liste und Ansicht nebeneinander, schmal gilt dasselbe wie bei den Vorgängen. Wenn du den Bestand pflegst, stehen offene Vorgänge als Aufgabe auf deiner Startseite, und das Symbol „Bestand“ in der Bereichsleiste bekommt einen Punkt.",
               },
               {
                 kind: "steps",
@@ -2223,7 +2223,7 @@ export const AREAS: readonly Area[] = [
               },
               {
                 kind: "text",
-                text: "„Excel-Export“ über der Liste lädt alle Geräte, die zu Suche und Filter passen; „Auswahl exportieren“ nur die angehakten.",
+                text: "„Excel-Export“ über der Liste lädt alle Geräte, die zu Suche und Filter passen, in der Reihenfolge der Liste; „Auswahl exportieren“ nur die angehakten. Unter „Sortieren“ und „Gruppieren“ neben der Suche ordnest du die Liste, zum Beispiel nach Art oder Standort gruppiert. Am PC sortiert auch ein Klick auf eine Spaltenüberschrift, und die Spaltenbreiten ziehst du am Rand der Überschrift. Deine Wahl steht in der Adresse und bleibt in diesem Browser gemerkt.",
               },
               {
                 kind: "hint",
@@ -2300,6 +2300,10 @@ export const AREAS: readonly Area[] = [
               },
               {
                 kind: "text",
+                text: "Die Liste sortierst und gruppierst du neben der Suche, zum Beispiel nach Abteilung oder danach, ob eine Stelle besetzt ist. Mehrere Stellen hakst du an: „Bearbeiten“ setzt für alle dieselbe Abteilung, „Löschen“ entfernt sie. Stellen, an denen noch Hardware hängt, werden dabei übersprungen. Vorher zeigt ein Fenster, was passiert. „Excel-Export“ lädt alle Treffer, „Auswahl exportieren“ nur die angehakten.",
+              },
+              {
+                kind: "text",
                 text: "Im Reiter „Hardware“ einer Stelle stehen zwei Teile: „Direkt an der Stelle“ sind Geräte, die der Stelle selbst zugeordnet sind. „Über Arbeitsplätze“ sind Geräte an den Arbeitsplätzen der Stelle, je Arbeitsplatz mit dem Hinweis „über Arbeitsplatz“ und, bei geteilten Plätzen, mit wie vielen weiteren Stellen er geteilt ist. Die Zahl in der Liste der Stellen zählt nur die direkt zugeordnete Hardware.",
               },
               {
@@ -2329,6 +2333,10 @@ export const AREAS: readonly Area[] = [
               {
                 kind: "text",
                 text: "Ein Arbeitsplatz steht in einem Raum. Ein Einzelarbeitsplatz gehört zu genau einer Stelle, ein geteilter Arbeitsplatz zu mehreren. Ein Pool-Arbeitsplatz gehört absichtlich keiner Stelle, etwa beim Desk-Sharing, für Gäste oder Schulungen: Er hat einen Zweck aus den Stammdaten und auf Wunsch eine verantwortliche Abteilung, und er zählt nie als „frei“. Über der Liste suchst du nach Nummer, Raum, Stelle oder Zweck; mit den Filtern findest du zum Beispiel Pool-Arbeitsplätze, freie Plätze oder Plätze, an denen Ausstattung fehlt.",
+              },
+              {
+                kind: "text",
+                text: "Neben der Suche sortierst du die Liste und gruppierst sie nach Typ, Standort oder Vorlage. Mehrere Arbeitsplätze hakst du an: „Bearbeiten“ setzt für alle denselben Raum (der Platz im Grundriss entfällt dabei) oder dieselbe Vorlage, „Löschen“ entfernt sie. Plätze, an denen noch Hardware hängt, werden übersprungen. „Excel-Export“ lädt alle Treffer, „Auswahl exportieren“ nur die angehakten.",
               },
               {
                 kind: "steps",
@@ -2413,7 +2421,7 @@ export const AREAS: readonly Area[] = [
             blocks: [
               {
                 kind: "text",
-                text: "Unter „Verleih“ siehst du, welche Geräte gerade ausgeliehen sind, welche überfällig sind und was zurück ist. Ein Verleih hat eine eigene Nummer (z. B. L-001) und kann mehrere Geräte umfassen.",
+                text: "Unter „Verleih“ siehst du, welche Geräte gerade ausgeliehen sind, welche überfällig sind und was zurück ist. Ein Verleih hat eine eigene Nummer (z. B. L-001) und kann mehrere Geräte umfassen. Über der Liste stehen die Zahl der Treffer und „Excel-Export“; unter „Sortieren“ wählst du zum Beispiel „Fällig“ oder „Person“. So geht es auch bei Ausgaben und Rückgaben.",
               },
               {
                 kind: "steps",

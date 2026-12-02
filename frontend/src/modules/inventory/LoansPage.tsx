@@ -3,11 +3,18 @@ import { PersonName } from "../../components/PersonName";
 import { errorText } from "../../api";
 import { ConfirmButton } from "../../components/ConfirmDialog";
 import { FilterBar } from "../../components/FilterBar";
+import {
+  listView,
+  SortGroupFields,
+  useSortGroup,
+  type GroupOption,
+  type SortOption,
+} from "../../components/SortGroup";
 import { InfoTip } from "../../components/InfoTip";
 import { Link } from "../../components/Link";
 import { INVENTORY_LOANS_PATH } from "../../navigation";
 import { navigate } from "../../router";
-import { MoreButton, useDebounced, usePagedList } from "./paged";
+import { ListCount, MoreButton, useDebounced, usePagedList } from "./paged";
 import { PersonPicker } from "./PersonPicker";
 import {
   casePath,
@@ -19,6 +26,7 @@ import {
   fetchLoan,
   fetchLoanable,
   fetchLoans,
+  exportLoans,
   filterLoanable,
   formatDate,
   formatDay,
@@ -525,6 +533,18 @@ function LoanDetail({
 }
 
 /** IT-Bestand › Verleih: ausgeliehene Geräte, Rückgaben und neue Verleihe. */
+type LoanSort = "faellig" | "nummer" | "person" | "ausgegeben" | "zurueck" | "status";
+
+const LOAN_SORTS: SortOption<LoanSort>[] = [
+  { key: "faellig", label: "Fällig", up: "zuerst fällig", down: "zuletzt fällig" },
+  { key: "nummer", label: "Nummer", up: "aufsteigend", down: "absteigend" },
+  { key: "person", label: "Person", up: "A bis Z", down: "Z bis A" },
+  { key: "ausgegeben", label: "Ausgegeben", up: "älteste zuerst", down: "neueste zuerst" },
+  { key: "zurueck", label: "Zurück", up: "älteste zuerst", down: "neueste zuerst" },
+  { key: "status", label: "Status", up: "A bis Z", down: "Z bis A" },
+];
+const NO_GROUPS: GroupOption<"keine">[] = [{ key: "keine", label: "nicht gruppieren" }];
+
 export function LoansPage({
   loanId,
   roles,
@@ -537,11 +557,19 @@ export function LoansPage({
   const [reload, setReload] = useState(0);
   const [search, setSearch] = useState("");
   const query = useDebounced(search);
+  const sortGroup = useSortGroup<LoanSort, "keine">({
+    storageKey: "werkbank-bestand-verleih-ansicht",
+    sorts: LOAN_SORTS,
+    groups: NO_GROUPS,
+    sort: { key: "faellig", up: true },
+    group: "keine",
+  });
+  const view = listView(sortGroup);
   const paged = usePagedList<LoanSummary, { open: number; overdue: number }>(
-    `${filter}|${query}`,
+    `${filter}|${query}|${view.sort}`,
     reload,
     (offset, limit) =>
-      fetchLoans(filter, query, offset, limit).then((result) => ({
+      fetchLoans(filter, query, offset, limit, view).then((result) => ({
         items: result.loans,
         total: result.total,
         extra: { open: result.open, overdue: result.overdue },
@@ -607,8 +635,17 @@ export function LoansPage({
                         : null,
                 })),
               }}
+              extra={<SortGroupFields state={sortGroup} />}
             />
           </div>
+          {loans && loans.length > 0 && (
+            <ListCount
+              shown={loans.length}
+              total={paged.total}
+              noun={["Verleih", "Verleihe"]}
+              onExport={() => exportLoans({ state: filter, q: query, sort: view.sort })}
+            />
+          )}
           <div className="case-scroll">
             {!loans && !failed && <p role="status">Wird geladen …</p>}
             {loans && loans.length === 0 && (

@@ -4,6 +4,13 @@ import { errorText } from "../../api";
 import { ConfirmButton } from "../../components/ConfirmDialog";
 import { Feedback } from "../../components/Feedback";
 import { FilterBar } from "../../components/FilterBar";
+import {
+  listView,
+  SortGroupFields,
+  useSortGroup,
+  type GroupOption,
+  type SortOption,
+} from "../../components/SortGroup";
 import { FixedChoice } from "../../components/ListChoice";
 import { InfoTip } from "../../components/InfoTip";
 import { Link } from "../../components/Link";
@@ -14,6 +21,7 @@ import {
   completeReturn,
   fetchReturn,
   fetchReturns,
+  exportReturns,
   formatDateTime,
   RETURN_CONDITION_LABELS,
   RETURN_FILTERS,
@@ -30,7 +38,7 @@ import {
   type ReturnSummary,
 } from "./issuesApi";
 import { LookupPicker } from "./LookupPicker";
-import { MoreButton, useDebounced, usePagedList } from "./paged";
+import { ListCount, MoreButton, useDebounced, usePagedList } from "./paged";
 
 const ITEM_STATES: { value: ReturnItemState; label: string }[] = [
   { value: "zurueck", label: "Zurück" },
@@ -325,6 +333,18 @@ function ReturnDetail({
 }
 
 /** IT-Bestand › Rückgabe: offene und abgeschlossene Rückgaben. */
+type ReturnSort = "angelegt" | "nummer" | "person" | "grund" | "status" | "abgeschlossen";
+
+const RETURN_SORTS: SortOption<ReturnSort>[] = [
+  { key: "angelegt", label: "Angelegt", up: "älteste zuerst", down: "neueste zuerst" },
+  { key: "nummer", label: "Nummer", up: "aufsteigend", down: "absteigend" },
+  { key: "person", label: "Person", up: "A bis Z", down: "Z bis A" },
+  { key: "grund", label: "Anlass", up: "A bis Z", down: "Z bis A" },
+  { key: "status", label: "Status", up: "A bis Z", down: "Z bis A" },
+  { key: "abgeschlossen", label: "Abgeschlossen", up: "älteste zuerst", down: "neueste zuerst" },
+];
+const NO_GROUPS: GroupOption<"keine">[] = [{ key: "keine", label: "nicht gruppieren" }];
+
 export function ReturnsPage({
   returnId,
   roles,
@@ -337,11 +357,19 @@ export function ReturnsPage({
   const [reload, setReload] = useState(0);
   const [search, setSearch] = useState("");
   const query = useDebounced(search);
+  const sortGroup = useSortGroup<ReturnSort, "keine">({
+    storageKey: "werkbank-bestand-rueckgaben-ansicht",
+    sorts: RETURN_SORTS,
+    groups: NO_GROUPS,
+    sort: { key: "angelegt", up: false },
+    group: "keine",
+  });
+  const view = listView(sortGroup);
   const paged = usePagedList<ReturnSummary, { open: number }>(
-    `${filter}|${query}`,
+    `${filter}|${query}|${view.sort}`,
     reload,
     (offset, limit) =>
-      fetchReturns(filter, query, offset, limit).then((result) => ({
+      fetchReturns(filter, query, offset, limit, view).then((result) => ({
         items: result.returns,
         total: result.total,
         extra: { open: result.open },
@@ -404,8 +432,17 @@ export function ReturnsPage({
                   count: entry.id === "offen" && paged.extra ? paged.extra.open : null,
                 })),
               }}
+              extra={<SortGroupFields state={sortGroup} />}
             />
           </div>
+          {rows && rows.length > 0 && (
+            <ListCount
+              shown={rows.length}
+              total={paged.total}
+              noun={["Rückgabe", "Rückgaben"]}
+              onExport={() => exportReturns({ state: filter, q: query, sort: view.sort })}
+            />
+          )}
           <div className="case-scroll">
             {!rows && !paged.error && <p role="status">Wird geladen …</p>}
             {rows && rows.length === 0 && (
