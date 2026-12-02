@@ -24,6 +24,19 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.199.1",
+    date: "2026-12-01",
+    summary: "Tickets: „Angezeigte wählen“ steht wieder an der richtigen Stelle.",
+    sections: [
+      {
+        area: "Tickets",
+        entries: [
+          "In „Alle Tickets“ stehen die Trefferzahl links und „Angezeigte wählen“ rechts in einer Zeile.",
+        ],
+      },
+    ],
+  },
+  {
     version: "0.199.0",
     date: "2026-12-01",
     summary: "Exporte kommen jetzt als Excel-Datei.",
