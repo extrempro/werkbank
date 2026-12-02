@@ -1,4 +1,5 @@
 import { FixedChoice } from "../../components/ListChoice";
+import { FileDrop } from "../../components/FileDrop";
 import { useMemo, useState } from "react";
 import { downloadBlob } from "../download";
 import { clampInt, useToolParams } from "../params";
@@ -452,17 +453,13 @@ export default function QrCodeTool() {
             )}
             {centerMode === "logo" && (
               <div className="tool-field">
-                <label>
-                  {logo ? "Anderes Logo wählen" : "Logo auswählen"}
-                  <input
-                    type="file"
-                    accept="image/png,image/jpeg,image/webp,image/svg+xml,image/gif"
-                    onChange={(event) => {
-                      loadLogo(event.target.files?.[0]);
-                      event.target.value = "";
-                    }}
-                  />
-                </label>
+                <FileDrop
+                  label={logo ? "Anderes Logo wählen" : "Logo auswählen"}
+                  hint="PNG, JPG, WebP, SVG oder GIF, bis 1 MB"
+                  accept="image/png,image/jpeg,image/webp,image/svg+xml,image/gif"
+                  error={logoError}
+                  onFile={loadLogo}
+                />
                 {logo && (
                   <div className="tool-row">
                     <span className="small tool-break">{logo.name}</span>
@@ -475,7 +472,6 @@ export default function QrCodeTool() {
                     </button>
                   </div>
                 )}
-                {logoError && <ErrorBox>{logoError}</ErrorBox>}
                 <p className="small">
                   Am besten ein quadratisches Logo mit deckendem Hintergrund. Die Datei bleibt im
                   Browser und wird nirgends gespeichert.

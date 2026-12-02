@@ -216,14 +216,13 @@ test("IT-Bestand: Standorte anlegen und Etage öffnen", async ({
   ).toBeVisible();
   await page.getByRole("button", { name: "Etage bearbeiten" }).click();
   await expect(
-    page.getByRole("button", { name: "Grundriss hochladen" }),
+    page.getByText("Grundriss hochladen", { exact: true }),
   ).toBeVisible();
   await expectNoA11yViolations(page);
 
   // Grundriss quer hochladen und hochkant drehen: Räume drehen mit, gespeichert wird ungedreht
   const floorId = new URL(page.url()).pathname.split("/").pop();
-  await page.getByRole("button", { name: "Grundriss hochladen" }).click();
-  await page.locator('input[type="file"]').setInputFiles({
+  await page.getByLabel("Grundriss hochladen").setInputFiles({
     name: "grundriss.png",
     mimeType: "image/png",
     buffer: png(200, 100),
