@@ -1,4 +1,5 @@
-import { deleteJson, getJson, postJson, putJson } from "../../api";
+import { deleteJson, downloadFile, getJson, postJson, putJson } from "../../api";
+import type { BulkDone, BulkPreview } from "../../components/Bulk";
 import type { LookupResult } from "../inventory/api";
 
 const BASE = "/api/evergreen";
@@ -93,6 +94,8 @@ export interface EntryList {
   due: number;
   done: number;
   can_edit: boolean;
+  /** IDs aller Treffer, für „Alle N Treffer wählen“ */
+  ids?: number[];
 }
 
 export interface NoteChange {
@@ -272,6 +275,33 @@ export function fetchEntries(
     params.set("q", query.trim());
   }
   return getJson(`${BASE}/entries?${params.toString()}`);
+}
+
+/** Mehrfachaktion: abschließen, wieder öffnen oder Kategorie setzen (leer: automatisch). */
+export interface EntryBulk {
+  ids: number[];
+  action: "abschliessen" | "oeffnen" | "kategorie";
+  topic?: string | null;
+  note?: string;
+}
+
+export function previewEntryBulk(body: EntryBulk): Promise<BulkPreview> {
+  return postJson(`${BASE}/entries/bulk/preview`, body, { quiet: true });
+}
+
+export function applyEntryBulk(body: EntryBulk): Promise<BulkDone> {
+  return postJson(`${BASE}/entries/bulk/apply`, body);
+}
+
+/** Einträge als Excel: die gewählten (`ids`) oder alle Treffer von Filter und Suche. */
+export function exportEntries(filter: {
+  ids?: number[];
+  software?: string;
+  state?: string;
+  q?: string;
+  hide_info?: boolean;
+}): Promise<void> {
+  return downloadFile(`${BASE}/entries/export`, filter, "evergreen.xlsx");
 }
 
 export function fetchEntry(id: number): Promise<Entry> {

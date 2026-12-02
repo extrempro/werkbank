@@ -20806,3 +20806,20 @@ body.is-resizing * {
   color: var(--farbe-text-leise);
   overflow-wrap: anywhere;
 }
+
+/* Evergreen: Kästchen für die Mehrfachbearbeitung links neben der Karte */
+.ev-pick-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.ev-pick-row > .check {
+  flex: 0 0 auto;
+  margin-top: 14px;
+}
+
+.ev-pick-row > .ev-card {
+  flex: 1 1 auto;
+  min-width: 0;
+}

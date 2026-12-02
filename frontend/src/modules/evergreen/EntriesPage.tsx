@@ -1,6 +1,16 @@
 import { useEffect, useId, useState, type FormEvent, type MouseEvent } from "react";
 import { errorText } from "../../api";
 import { FilterBar } from "../../components/FilterBar";
+import { SelectionBar, useBulkRun, useSelection } from "../../components/Bulk";
+import { useConfirm } from "../../components/ConfirmDialog";
+import { Feedback, type FeedbackMessage } from "../../components/Feedback";
+import {
+  compareStable,
+  SortGroupFields,
+  useSortGroup,
+  type GroupOption,
+  type SortOption,
+} from "../../components/SortGroup";
 import { InfoTip } from "../../components/InfoTip";
 import { Link } from "../../components/Link";
 import { FixedChoice } from "../../components/ListChoice";
@@ -15,7 +25,11 @@ import {
   TOPICS,
   TOPIC_COLORS,
   TOPIC_LABELS,
+  applyEntryBulk,
   createEntry,
+  exportEntries,
+  previewEntryBulk,
+  type EntryBulk,
   entriesPath,
   entryPath,
   fetchEntries,
@@ -72,6 +86,46 @@ export function groupEntries(entries: readonly EntrySummary[]): Group[] {
   ].filter((group) => group.entries.length > 0);
 }
 
+type EntrySort = "dringlich" | "angelegt" | "titel" | "frist";
+type EntryGrouping = "kategorie" | "keine";
+
+const ENTRY_SORTS: SortOption<EntrySort>[] = [
+  { key: "dringlich", label: "Dringlichkeit", up: "Frist und neu zuerst", down: "umgekehrt" },
+  { key: "angelegt", label: "Eingetragen", up: "älteste zuerst", down: "neueste zuerst" },
+  { key: "titel", label: "Titel", up: "A bis Z", down: "Z bis A" },
+  { key: "frist", label: "Frist", up: "früheste zuerst", down: "späteste zuerst" },
+];
+const ENTRY_GROUPS: GroupOption<EntryGrouping>[] = [
+  { key: "kategorie", label: "nach Kategorie" },
+  { key: "keine", label: "nicht gruppieren" },
+];
+
+/** Reihenfolge innerhalb einer Gruppe; „Dringlichkeit“ ist die Vorgabe (Frist, neu, Rest). */
+function sortEntries(key: EntrySort, up: boolean) {
+  return (entries: EntrySummary[]): EntrySummary[] => {
+    if (key === "dringlich") {
+      const ordered = groupEntries(entries).flatMap((group) => group.entries);
+      return up ? ordered : ordered.reverse();
+    }
+    const value = (entry: EntrySummary): string =>
+      key === "angelegt"
+        ? entry.created_at
+        : key === "titel"
+          ? entry.title.toLocaleLowerCase("de")
+          : (entry.action_required_by ?? "");
+    const withValue = entries.filter((entry) => value(entry) !== "");
+    const without = entries.filter((entry) => value(entry) === "");
+    withValue.sort(
+      compareStable(
+        (left, right) => value(left).localeCompare(value(right), "de"),
+        up,
+        (left, right) => right.id - left.id,
+      ),
+    );
+    return [...withValue, ...without];
+  };
+}
+
 export interface TopicGroup {
   topic: Topic;
   entries: EntrySummary[];
@@ -116,7 +170,14 @@ function groupSummary(group: TopicGroup): string {
 }
 
 /** Eine Meldung als eigene Karte; die ganze Karte ist ein Verweis auf die Seite des Eintrags. */
-function EntryItem({ entry }: { entry: EntrySummary }) {
+function EntryItem({
+  entry,
+  pick,
+}: {
+  entry: EntrySummary;
+  /** Kästchen für die Mehrfachbearbeitung (nur Bearbeiter) */
+  pick?: { checked: boolean; onChange: (on: boolean) => void };
+}) {
   const path = entryPath(entry.id);
   const state = ENTRY_STATES[entry.status];
   const onClick = (event: MouseEvent<HTMLAnchorElement>) => {
@@ -128,7 +189,16 @@ function EntryItem({ entry }: { entry: EntrySummary }) {
     navigate(path);
   };
   return (
-    <li>
+    <li className={pick ? "ev-pick-row" : undefined}>
+      {pick && (
+        <input
+          type="checkbox"
+          className="check"
+          aria-label={`${entry.number} auswählen`}
+          checked={pick.checked}
+          onChange={(event) => pick.onChange(event.target.checked)}
+        />
+      )}
       <a className="ev-card" href={path} onClick={onClick}>
         <span className="ev-card-head">
           <span className="mono">{entry.number}</span>
@@ -253,6 +323,16 @@ export function EntriesPage({
   const [current, setCurrent] = useState<{ id: number; topic: string } | null>(null);
   const query = useDebounced(search);
   const infoId = useId();
+  const [message, setMessage] = useState<FeedbackMessage | null>(null);
+  const [bulkTopic, setBulkTopic] = useState("");
+  const [ask, confirmDialog] = useConfirm();
+  const sortGroup = useSortGroup<EntrySort, EntryGrouping>({
+    storageKey: "werkbank-evergreen-ansicht",
+    sorts: ENTRY_SORTS,
+    groups: ENTRY_GROUPS,
+    sort: { key: "dringlich", up: true },
+    group: "kategorie",
+  });
   const key = `${software}|${filter}|${query}|${hideInfo}`;
 
   useEffect(() => {
@@ -284,7 +364,50 @@ export function EntriesPage({
     abgeschlossen: data ? data.done : null,
   };
   const allGroups = entries ? groupByTopic(entries) : null;
-  const groups = allGroups?.filter((group) => topic === "alle" || group.topic === topic) ?? null;
+  const topicGroups =
+    allGroups?.filter((group) => topic === "alle" || group.topic === topic) ?? null;
+  const ordering = sortEntries(sortGroup.sort.key, sortGroup.sort.up);
+  const groups: TopicGroup[] | null =
+    topicGroups === null
+      ? null
+      : sortGroup.group === "keine"
+        ? topicGroups.length === 0
+          ? []
+          : [
+              {
+                topic: "allgemein",
+                entries: ordering(topicGroups.flatMap((group) => group.entries)),
+                services: [],
+                newCount: topicGroups.reduce((sum, group) => sum + group.newCount, 0),
+                dueCount: topicGroups.reduce((sum, group) => sum + group.dueCount, 0),
+              },
+            ]
+        : topicGroups.map((group) => ({ ...group, entries: ordering(group.entries) }));
+  const shownIds = (groups ?? []).flatMap((group) => group.entries.map((entry) => entry.id));
+  const matchingIds = topic === "alle" ? (data?.ids ?? shownIds) : shownIds;
+  const selection = useSelection(shownIds, matchingIds);
+  const noun = (count: number) => (count === 1 ? "1 Eintrag" : `${count} Einträge`);
+  const exportRows = (ids?: number[]) =>
+    exportEntries(ids ? { ids } : { software, state: filter, q: query, hide_info: hideInfo }).catch(
+      (problem: unknown) =>
+        setMessage({
+          kind: "alert",
+          text: errorText(problem, "Der Excel-Export ist fehlgeschlagen."),
+        }),
+    );
+  const bulk = useBulkRun<EntryBulk>({
+    preview: previewEntryBulk,
+    apply: applyEntryBulk,
+    noun,
+    ask,
+    onMessage: setMessage,
+    onDone: () => {
+      selection.clear();
+      setReload((value) => value + 1);
+    },
+    onExport: (ids) => void exportRows(ids),
+    failText: "Die Einträge ließen sich nicht ändern.",
+  });
   const toggle = (key: Topic) =>
     setClosed((before) => {
       const next = new Set(before);
@@ -412,7 +535,15 @@ export function EntriesPage({
           }
           moreTitle="Kategorie"
           moreActive={topic === "alle" ? 0 : 1}
-          onReset={topic === "alle" ? undefined : () => setTopicFilter("alle")}
+          onReset={
+            topic === "alle" && !sortGroup.changed
+              ? undefined
+              : () => {
+                  setTopicFilter("alle");
+                  sortGroup.reset();
+                }
+          }
+          extra={<SortGroupFields state={sortGroup} />}
         />
         <div className="ev-info-row">
           <label className="check-label ev-info-toggle" htmlFor={infoId}>
@@ -430,6 +561,36 @@ export function EntriesPage({
           </label>
           <InfoTip term="evergreen.info-meldungen" />
         </div>
+        <Feedback message={message} onClose={() => setMessage(null)} />
+        {confirmDialog}
+        {entries && entries.length > 0 && (
+          <div className="list-head">
+            <p className="small" role="status">
+              {shownIds.length < (data?.total ?? 0)
+                ? `${shownIds.length} von ${data?.total ?? 0}`
+                : shownIds.length}{" "}
+              {shownIds.length === 1 ? "Eintrag" : "Einträge"}
+            </p>
+            <span className="list-head-actions">
+              {canEdit && (
+                <button
+                  type="button"
+                  className="button button-secondary"
+                  onClick={() => selection.toggleVisible(!selection.allVisible)}
+                >
+                  {selection.allVisible ? "Auswahl der angezeigten aufheben" : "Angezeigte wählen"}
+                </button>
+              )}
+              <button
+                type="button"
+                className="button button-secondary"
+                onClick={() => void exportRows(topic === "alle" ? undefined : shownIds)}
+              >
+                Excel-Export
+              </button>
+            </span>
+          </div>
+        )}
         {!entries && !failed && <p role="status">Wird geladen …</p>}
         {groups && groups.length === 0 && (
           <p className="empty">
@@ -457,7 +618,9 @@ export function EntriesPage({
                   <span className="ev-topic-chevron" aria-hidden="true">
                     {open ? "▾" : "▸"}
                   </span>
-                  <span className="ev-topic-name">{TOPIC_LABELS[group.topic]}</span>
+                  <span className="ev-topic-name">
+                    {sortGroup.group === "keine" ? "Alle Einträge" : TOPIC_LABELS[group.topic]}
+                  </span>
                   <span className="ev-group-count">{group.entries.length}</span>
                 </button>
               </h2>
@@ -467,12 +630,100 @@ export function EntriesPage({
               </p>
               <ul id={bodyId} hidden={!open}>
                 {group.entries.map((entry) => (
-                  <EntryItem key={entry.id} entry={entry} />
+                  <EntryItem
+                    key={entry.id}
+                    entry={entry}
+                    pick={
+                      canEdit
+                        ? {
+                            checked: selection.has(entry.id),
+                            onChange: (on) => selection.toggle(entry.id, on),
+                          }
+                        : undefined
+                    }
+                  />
                 ))}
               </ul>
             </section>
           );
         })}
+        {canEdit && (
+          <SelectionBar
+            selection={selection}
+            total={matchingIds.length}
+            noun={["Eintrag", "Einträge"]}
+          >
+            <button
+              type="button"
+              className="button button-secondary"
+              disabled={bulk.busy}
+              onClick={() =>
+                bulk.run(
+                  { ids: selection.ids, action: "abschliessen" },
+                  {
+                    title: `${noun(selection.count)} abschließen?`,
+                    action: "{n} abschließen",
+                    verb: "abgeschlossen",
+                  },
+                )
+              }
+            >
+              Abschließen
+            </button>
+            <button
+              type="button"
+              className="button button-secondary"
+              disabled={bulk.busy}
+              onClick={() =>
+                bulk.run(
+                  { ids: selection.ids, action: "oeffnen" },
+                  {
+                    title: `${noun(selection.count)} wieder öffnen?`,
+                    action: "{n} öffnen",
+                    verb: "wieder geöffnet",
+                  },
+                )
+              }
+            >
+              Wieder öffnen
+            </button>
+            <label className="filter-field">
+              Kategorie
+              <select value={bulkTopic} onChange={(event) => setBulkTopic(event.target.value)}>
+                <option value="">automatisch</option>
+                {TOPICS.map((item) => (
+                  <option key={item} value={item}>
+                    {TOPIC_LABELS[item]}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <button
+              type="button"
+              className="button button-secondary"
+              disabled={bulk.busy}
+              onClick={() =>
+                bulk.run(
+                  { ids: selection.ids, action: "kategorie", topic: bulkTopic || null },
+                  {
+                    title: `Kategorie für ${noun(selection.count)} setzen?`,
+                    action: "Für {n} setzen",
+                    verb: "geändert",
+                  },
+                )
+              }
+            >
+              Kategorie setzen
+            </button>
+            <button
+              type="button"
+              className="button button-secondary"
+              onClick={() => void exportRows(selection.ids)}
+            >
+              Auswahl exportieren
+            </button>
+          </SelectionBar>
+        )}
         {entries && data && data.total > entries.length && (
           <p className="small ev-more" role="status">
             {entries.length} von {data.total} Einträgen – grenze die Suche ein (höchstens {LIST_MAX}

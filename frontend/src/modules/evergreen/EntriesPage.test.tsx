@@ -1,11 +1,11 @@
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { navigate } from "../../router";
 import { entryPath, parseEvergreenPath, type Entry, type EntrySummary } from "./api";
 import { EntriesPage, groupByTopic, groupEntries } from "./EntriesPage";
 import { confirmDialog } from "../../test/confirm";
 
-vi.mock("../../router", () => ({ navigate: vi.fn() }));
+vi.mock("../../router", () => ({ navigate: vi.fn(), useSearchParam: () => "" }));
 
 afterEach(() => {
   cleanup();
@@ -479,5 +479,44 @@ describe("EntriesPage", () => {
       title: "Neuerung aus der Presse",
       service: "Teams",
     });
+  });
+});
+
+describe("Mehrere Einträge", () => {
+  it("sortiert, schließt die Auswahl ab und exportiert", async () => {
+    const calls = stubFetch({
+      ...routes,
+      "GET /api/evergreen/entries": { ...list, ids: listed.map((item) => item.id) },
+      "POST /api/evergreen/entries/bulk/preview": {
+        total: 3,
+        affected: 3,
+        groups: [{ kind: "aendern", count: 3, reason: "" }],
+        samples: [],
+      },
+      "POST /api/evergreen/entries/bulk/apply": { affected: 3, unchanged: 0, skipped: 0 },
+    });
+    render(<EntriesPage software="m365" entryId={null} roles={["Evergreen.Editor"]} />);
+    await screen.findByText("3 Einträge");
+    fireEvent.change(screen.getByLabelText("Gruppieren"), { target: { value: "keine" } });
+    expect(await screen.findByText("Alle Einträge")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Angezeigte wählen" }));
+    fireEvent.click(screen.getByRole("button", { name: "Abschließen" }));
+    const dialog = await screen.findByRole("alertdialog");
+    fireEvent.click(within(dialog).getByRole("button", { name: "3 Einträge abschließen" }));
+    expect(await screen.findByText("3 Einträge abgeschlossen.")).toBeTruthy();
+    const apply = calls.find((call) => call.url.endsWith("/entries/bulk/apply"));
+    expect(apply?.body).toMatchObject({ action: "abschliessen" });
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string, init?: RequestInit) => {
+        calls.push({ url, method: init?.method ?? "GET", body: init?.body });
+        return new Response(new Blob(["x"]), { status: 200 });
+      }),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Excel-Export" }));
+    await waitFor(() =>
+      expect(calls.some((call) => call.url.endsWith("/entries/export"))).toBe(true),
+    );
   });
 });

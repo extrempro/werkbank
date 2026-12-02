@@ -8,7 +8,11 @@ import {
   areaLabel,
   fetchChanges,
   kindLabel,
+  applyChangeBulk,
+  exportChanges,
+  previewChangeBulk,
   reviewChanges,
+  type ChangeBulk,
   settingTitle,
   statusClass,
   statusLabel,
@@ -20,6 +24,29 @@ import {
 } from "./api";
 import { ChangeDetail } from "./ChangeDetail";
 import { Feedback } from "../../components/Feedback";
+import { SelectionBar, useBulkRun, useSelection } from "../../components/Bulk";
+import { useConfirm } from "../../components/ConfirmDialog";
+import {
+  listView,
+  SortGroupFields,
+  useSortGroup,
+  type GroupOption,
+  type SortOption,
+} from "../../components/SortGroup";
+
+type ChangeSort = "erkannt" | "einstellung" | "art" | "status";
+type ChangeGrouping = "bereich" | "keine";
+
+const CHANGE_SORTS: SortOption<ChangeSort>[] = [
+  { key: "erkannt", label: "Erkannt", up: "älteste zuerst", down: "neueste zuerst" },
+  { key: "einstellung", label: "Einstellung", up: "A bis Z", down: "Z bis A" },
+  { key: "art", label: "Art", up: "A bis Z", down: "Z bis A" },
+  { key: "status", label: "Bewertung", up: "A bis Z", down: "Z bis A" },
+];
+const CHANGE_GROUPS: GroupOption<ChangeGrouping>[] = [
+  { key: "bereich", label: "nach Dienst und Bereich" },
+  { key: "keine", label: "nicht gruppieren" },
+];
 
 interface ChangesPageProps {
   me: Me;
@@ -104,8 +131,23 @@ export function ChangesPage({ me }: ChangesPageProps) {
   const [hasMore, setHasMore] = useState(false);
   const [status, setStatus] = useState<"loading" | "ready" | "error">("loading");
   const [current, setCurrent] = useState<number | null>(null);
-  const [selected, setSelected] = useState<number[]>([]);
+  const [total, setTotal] = useState(0);
+  const [allIds, setAllIds] = useState<number[]>([]);
+  const [bulkStatus, setBulkStatus] = useState<ReviewStatus>("gewollt");
   const [bulkComment, setBulkComment] = useState("");
+  const [ask, confirmDialog] = useConfirm();
+  const sortGroup = useSortGroup<ChangeSort, ChangeGrouping>({
+    storageKey: "werkbank-aenderungen-ansicht",
+    sorts: CHANGE_SORTS,
+    groups: CHANGE_GROUPS,
+    sort: { key: "erkannt", up: false },
+    group: "bereich",
+  });
+  const sort = listView(sortGroup).sort;
+  const selection = useSelection(
+    entries.map((entry) => entry.id),
+    allIds,
+  );
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<Message | null>(null);
   const detailRef = useRef<HTMLDivElement>(null);
@@ -114,10 +156,12 @@ export function ChangesPage({ me }: ChangesPageProps) {
 
   useEffect(() => {
     let active = true;
-    fetchChanges(filter, 0, 50, place)
+    fetchChanges(filter, 0, 50, place, sort)
       .then((page) => {
         if (active) {
           setEntries(page.entries);
+          setTotal(page.total ?? page.entries.length);
+          setAllIds(page.ids ?? page.entries.map((entry) => entry.id));
           setHasMore(page.has_more);
           setCounts(page.counts ?? null);
           setGroups(page.groups ?? []);
@@ -132,10 +176,10 @@ export function ChangesPage({ me }: ChangesPageProps) {
     return () => {
       active = false;
     };
-  }, [filter, place, reloadKey]);
+  }, [filter, place, reloadKey, sort]);
 
   const loadMore = () => {
-    fetchChanges(filter, entries.length, 50, place)
+    fetchChanges(filter, entries.length, 50, place, sort)
       .then((page) => {
         setEntries((previous) => [...previous, ...page.entries]);
         setHasMore(page.has_more);
@@ -150,7 +194,7 @@ export function ChangesPage({ me }: ChangesPageProps) {
       return;
     }
     setStatus("loading");
-    setSelected([]);
+    selection.clear();
     setCurrent(null);
     setMessage(null);
     setFilter(value);
@@ -158,7 +202,7 @@ export function ChangesPage({ me }: ChangesPageProps) {
 
   const pickPlace = (value: string) => {
     setStatus("loading");
-    setSelected([]);
+    selection.clear();
     setCurrent(null);
     setMessage(null);
     setPlace(parsePlace(value));
@@ -167,10 +211,10 @@ export function ChangesPage({ me }: ChangesPageProps) {
   /** Wählt alle geladenen Änderungen eines Bereichs aus oder hebt die Auswahl auf. */
   const toggleSection = (section: Section) => {
     const ids = section.entries.map((entry) => entry.id);
-    const all = ids.every((id) => selected.includes(id));
-    setSelected((list) =>
-      all ? list.filter((id) => !ids.includes(id)) : [...new Set([...list, ...ids])],
-    );
+    const all = ids.every((id) => selection.has(id));
+    for (const id of ids) {
+      selection.toggle(id, !all);
+    }
   };
 
   const open = (id: number) => {
@@ -223,23 +267,48 @@ export function ChangesPage({ me }: ChangesPageProps) {
       .finally(() => setBusy(false));
   };
 
-  const reviewSelection = (target: ReviewStatus) => {
-    if (selected.length === 0) {
-      setMessage({ kind: "alert", text: "Bitte wähle zuerst mindestens eine Änderung aus." });
-      return;
-    }
-    if (target === "ungewollt" && bulkComment.trim() === "") {
+  const noun = (count: number) => plural(count);
+  const exportRows = (ids?: number[]) =>
+    exportChanges(
+      ids
+        ? { ids, sort }
+        : {
+            status: filter || null,
+            workload: place.workload || null,
+            area: place.area || null,
+            sort,
+          },
+    ).catch(() => setMessage({ kind: "alert", text: "Der Excel-Export ist fehlgeschlagen." }));
+  const bulk = useBulkRun<ChangeBulk>({
+    preview: previewChangeBulk,
+    apply: applyChangeBulk,
+    noun,
+    ask,
+    onMessage: setMessage,
+    onDone: () => {
+      selection.clear();
+      setBulkComment("");
+      setReloadKey((key) => key + 1);
+    },
+    onExport: (ids) => void exportRows(ids),
+    failText: "Die Bewertung konnte nicht gespeichert werden.",
+  });
+  const reviewSelection = () => {
+    if (bulkStatus === "ungewollt" && bulkComment.trim() === "") {
       setMessage({ kind: "alert", text: "Für „ungewollt“ ist ein Kommentar nötig." });
       return;
     }
-    send(selected, target, bulkComment.trim(), () => {
-      setSelected([]);
-      setBulkComment("");
-    });
-  };
-
-  const toggle = (id: number) => {
-    setSelected((list) => (list.includes(id) ? list.filter((item) => item !== id) : [...list, id]));
+    bulk.run(
+      { ids: selection.ids, status: bulkStatus, comment: bulkComment.trim() || null },
+      {
+        title:
+          bulkStatus === "offen"
+            ? `Bewertung von ${noun(selection.count)} zurücksetzen?`
+            : `${noun(selection.count)} als ${statusLabel(bulkStatus).toLowerCase()} bewerten?`,
+        action: bulkStatus === "offen" ? "Für {n} zurücksetzen" : "{n} bewerten",
+        verb: bulkStatus === "offen" ? "zurückgesetzt" : "bewertet",
+      },
+    );
   };
 
   const shown = entries.find((entry) => entry.id === current) ?? null;
@@ -268,6 +337,18 @@ export function ChangesPage({ me }: ChangesPageProps) {
         }}
         moreTitle="Dienst und Bereich"
         moreActive={place.workload ? 1 : 0}
+        onReset={
+          filter !== "offen" || place.workload || sortGroup.changed
+            ? () => {
+                pickFilter("offen");
+                if (place.workload) {
+                  pickPlace("");
+                }
+                sortGroup.reset();
+              }
+            : undefined
+        }
+        extra={<SortGroupFields state={sortGroup} />}
         more={
           groups.length > 0 || place.workload ? (
             <label className="filter-field changes-place">
@@ -308,6 +389,33 @@ export function ChangesPage({ me }: ChangesPageProps) {
       />
 
       <Feedback message={message} onClose={() => setMessage(null)} />
+      {confirmDialog}
+      {entries.length > 0 && (
+        <div className="list-head">
+          <p className="small" role="status">
+            {entries.length < total ? `${entries.length} von ${total}` : total}{" "}
+            {total === 1 ? "Änderung" : "Änderungen"}
+          </p>
+          <span className="list-head-actions">
+            {canReview && (
+              <button
+                type="button"
+                className="button button-secondary"
+                onClick={() => selection.toggleVisible(!selection.allVisible)}
+              >
+                {selection.allVisible ? "Auswahl der angezeigten aufheben" : "Angezeigte wählen"}
+              </button>
+            )}
+            <button
+              type="button"
+              className="button button-secondary"
+              onClick={() => void exportRows()}
+            >
+              Excel-Export
+            </button>
+          </span>
+        </div>
+      )}
 
       {status === "error" && <p role="alert">Die Änderungen konnten nicht geladen werden.</p>}
       {status === "loading" && <p role="status">Wird geladen …</p>}
@@ -319,16 +427,23 @@ export function ChangesPage({ me }: ChangesPageProps) {
         <div className="split">
           <div className="split-list">
             <section className="panel" aria-label="Änderungen">
-              {sections(entries).map((section) => {
+              {(sortGroup.group === "keine"
+                ? [{ key: "alle", workload: "", area: "", entries }]
+                : sections(entries)
+              ).map((section) => {
                 const total = groups.find(
                   (group) => group.workload === section.workload && group.area === section.area,
                 )?.count;
                 const titleId = `bereich-${section.key.replace(/[^A-Za-z0-9-]/g, "-")}`;
-                const allSelected = section.entries.every((entry) => selected.includes(entry.id));
+                const allSelected = section.entries.every((entry) => selection.has(entry.id));
                 return (
                   <div key={section.key} className="change-section">
                     <div className="change-section-head">
-                      <h2 id={titleId}>{placeTitle(section.workload, section.area)}</h2>
+                      <h2 id={titleId}>
+                        {section.workload
+                          ? placeTitle(section.workload, section.area)
+                          : "Alle Änderungen"}
+                      </h2>
                       <span className="small">
                         {total !== undefined && total > section.entries.length
                           ? `${section.entries.length} von ${total} geladen`
@@ -341,10 +456,12 @@ export function ChangesPage({ me }: ChangesPageProps) {
                           onClick={() => toggleSection(section)}
                         >
                           {allSelected ? "Auswahl aufheben" : "Alle auswählen"}
-                          <span className="visually-hidden">
-                            {" "}
-                            in {placeTitle(section.workload, section.area)}
-                          </span>
+                          {section.workload && (
+                            <span className="visually-hidden">
+                              {" "}
+                              in {placeTitle(section.workload, section.area)}
+                            </span>
+                          )}
                         </button>
                       )}
                     </div>
@@ -358,8 +475,8 @@ export function ChangesPage({ me }: ChangesPageProps) {
                             <input
                               type="checkbox"
                               className="check"
-                              checked={selected.includes(entry.id)}
-                              onChange={() => toggle(entry.id)}
+                              checked={selection.has(entry.id)}
+                              onChange={(event) => selection.toggle(entry.id, event.target.checked)}
                               aria-label={`${settingTitle(entry)} auswählen`}
                             />
                           )}
@@ -393,54 +510,47 @@ export function ChangesPage({ me }: ChangesPageProps) {
                 className="button button-secondary load-more"
                 onClick={loadMore}
               >
-                Weitere laden
+                Weitere {Math.min(50, Math.max(total - entries.length, 0))} anzeigen
               </button>
             )}
 
             {canReview && (
-              <section className="panel bulk" aria-labelledby="bewerten-titel">
-                <div className="panel-head">
-                  <h2 id="bewerten-titel">Auswahl bewerten</h2>
-                  <span className="small">{selected.length} ausgewählt</span>
-                </div>
-                <div className="detail-body">
-                  <label>
-                    Kommentar für die Auswahl (Pflicht bei „ungewollt“)
-                    <textarea
-                      value={bulkComment}
-                      maxLength={2000}
-                      rows={2}
-                      onChange={(event) => setBulkComment(event.target.value)}
-                    />
-                  </label>
-                  <div className="actions">
-                    <button
-                      type="button"
-                      className="button button-primary"
-                      disabled={busy}
-                      onClick={() => reviewSelection("gewollt")}
-                    >
-                      Als gewollt bewerten
-                    </button>
-                    <button
-                      type="button"
-                      className="button button-danger"
-                      disabled={busy}
-                      onClick={() => reviewSelection("ungewollt")}
-                    >
-                      Als ungewollt bewerten
-                    </button>
-                    <button
-                      type="button"
-                      className="button button-link"
-                      disabled={busy}
-                      onClick={() => reviewSelection("offen")}
-                    >
-                      Bewertung zurücksetzen
-                    </button>
-                  </div>
-                </div>
-              </section>
+              <SelectionBar selection={selection} total={total} noun={["Änderung", "Änderungen"]}>
+                <label className="filter-field">
+                  Bewertung
+                  <select
+                    value={bulkStatus}
+                    onChange={(event) => setBulkStatus(event.target.value as ReviewStatus)}
+                  >
+                    <option value="gewollt">gewollt</option>
+                    <option value="ungewollt">ungewollt</option>
+                    <option value="offen">zurücksetzen</option>
+                  </select>
+                </label>
+                <label className="filter-field">
+                  Kommentar (Pflicht bei „ungewollt“)
+                  <input
+                    value={bulkComment}
+                    maxLength={2000}
+                    onChange={(event) => setBulkComment(event.target.value)}
+                  />
+                </label>
+                <button
+                  type="button"
+                  className="button button-primary"
+                  disabled={bulk.busy || busy}
+                  onClick={reviewSelection}
+                >
+                  Bewerten
+                </button>
+                <button
+                  type="button"
+                  className="button button-secondary"
+                  onClick={() => void exportRows(selection.ids)}
+                >
+                  Auswahl exportieren
+                </button>
+              </SelectionBar>
             )}
           </div>
 
