@@ -24,6 +24,20 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.207.0",
+    date: "2026-12-01",
+    summary: "IT-Budget: Verträge und Partner sortieren, gruppieren und durchsuchen.",
+    sections: [
+      {
+        area: "IT-Budget",
+        entries: [
+          "Verträge sortierst du nach Kündigung, Kosten, Soll, Ist oder AVV und gruppierst sie nach Vertragspartner, Zahlweise oder AVV. Der Gruppenkopf zeigt die Summe des Solls.",
+          "Partner haben jetzt eine Suche, einen Filter „aktiv“ oder „stillgelegt“ und lassen sich sortieren und gruppieren.",
+        ],
+      },
+    ],
+  },
+  {
     version: "0.206.0",
     date: "2026-12-01",
     summary:
