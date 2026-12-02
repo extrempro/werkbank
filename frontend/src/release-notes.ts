@@ -24,6 +24,19 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.201.0",
+    date: "2026-12-01",
+    summary: "Snapshots: Stand eines Abrufs als Excel.",
+    sections: [
+      {
+        area: "Microsoft 365",
+        entries: [
+          "Den Stand eines Abrufs lädst du jetzt als JSON oder Excel herunter; CSV entfällt.",
+        ],
+      },
+    ],
+  },
+  {
     version: "0.200.0",
     date: "2026-12-01",
     summary: "Personen mit Bild und Profilseite.",

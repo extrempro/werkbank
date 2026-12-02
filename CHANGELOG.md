@@ -4,6 +4,12 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.201.0] – 2026-12-01
+
+### Geändert
+
+- M365 › Snapshots: Der Stand eines Abrufs lässt sich als JSON oder Excel herunterladen (`GET /api/m365-config/snapshots/{id}/export.xlsx`); den CSV-Export gibt es nicht mehr. Sehr lange Werte werden in Excel gekürzt und stehen vollständig im JSON.
+
 ## [0.200.0] – 2026-12-01
 
 ### Hinzugefügt
