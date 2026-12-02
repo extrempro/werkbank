@@ -2,6 +2,17 @@ import { useEffect, useMemo, useRef, useState, type CSSProperties, type FormEven
 import { rowLink } from "../../../components/rowLink";
 import { errorText, formatDateTime } from "../../../api";
 import { FilterBar } from "../../../components/FilterBar";
+import {
+  GroupHead,
+  groupedBy,
+  SortGroupFields,
+  SortHeader,
+  sortedBy,
+  useClosedGroups,
+  useSortGroup,
+  type GroupOption,
+  type SortOption,
+} from "../../../components/SortGroup";
 import { InfoTip } from "../../../components/InfoTip";
 import type { HelpKey } from "../../../help/terms";
 import { Link } from "../../../components/Link";
@@ -782,6 +793,23 @@ function initialFilter(): HostFilter {
   return HOST_FILTERS.some((entry) => entry.value === value) ? (value as HostFilter) : "alle";
 }
 
+type HostSort = "host" | "standort" | "gruppen" | "zustand" | "probleme";
+type HostGroup = "keine" | "standort" | "gruppe" | "zustand";
+
+const HOST_SORTS: SortOption<HostSort>[] = [
+  { key: "host", label: "Host", up: "A bis Z", down: "Z bis A" },
+  { key: "standort", label: "Standort", up: "A bis Z", down: "Z bis A" },
+  { key: "gruppen", label: "Gruppen", up: "A bis Z", down: "Z bis A" },
+  { key: "zustand", label: "Zustand", up: "A bis Z", down: "Z bis A" },
+  { key: "probleme", label: "Probleme", up: "schwerste zuletzt", down: "schwerste zuerst" },
+];
+const HOST_GROUPS: GroupOption<HostGroup>[] = [
+  { key: "keine", label: "nicht gruppieren" },
+  { key: "standort", label: "nach Standort" },
+  { key: "gruppe", label: "nach erster Gruppe" },
+  { key: "zustand", label: "nach Zustand" },
+];
+
 export function ZabbixHostsPage({
   hostId,
   roles,
@@ -819,6 +847,35 @@ export function ZabbixHostsPage({
         host.groups.some((group) => group.toLowerCase().includes(needle))),
   );
   const backToList = () => navigate(MONITORING_ZABBIX_HOSTS_PATH);
+  const sortGroup = useSortGroup<HostSort, HostGroup>({
+    storageKey: "werkbank-zabbix-hosts-ansicht",
+    sorts: HOST_SORTS,
+    groups: HOST_GROUPS,
+    sort: { key: "host", up: true },
+    group: "keine",
+  });
+  const groupsOpen = useClosedGroups(sortGroup.group);
+  const ordered = sortedBy(
+    shown,
+    sortGroup.sort,
+    {
+      host: (host) => host.name,
+      standort: (host) => host.site,
+      gruppen: (host) => host.groups.join(", "),
+      zustand: (host) => hostState(host).label,
+      probleme: (host) => (host.problems > 0 ? (host.worst ?? 0) * 100000 + host.problems : 0),
+    },
+    (left, right) => left.hostid.localeCompare(right.hostid),
+  );
+  const hostGroupKey =
+    sortGroup.group === "keine"
+      ? null
+      : (host: ZbxHostRow) =>
+          sortGroup.group === "standort"
+            ? (host.site ?? "")
+            : sortGroup.group === "gruppe"
+              ? (host.groups[0] ?? "")
+              : hostState(host).label;
 
   return (
     <div className="page page-wide case-page">
@@ -859,14 +916,16 @@ export function ZabbixHostsPage({
         }}
         moreActive={site !== "alle" ? 1 : 0}
         onReset={
-          search !== "" || filter !== "alle" || site !== "alle"
+          search !== "" || filter !== "alle" || site !== "alle" || sortGroup.changed
             ? () => {
                 setSearch("");
                 setFilter("alle");
                 setSite("alle");
+                sortGroup.reset();
               }
             : undefined
         }
+        extra={<SortGroupFields state={sortGroup} />}
         more={
           <label className="filter-field">
             Standort
@@ -907,33 +966,62 @@ export function ZabbixHostsPage({
                 {data && shown.length === 0 && (
                   <p className="empty">Kein Host passt zur Auswahl.</p>
                 )}
+                {data && shown.length > 0 && (
+                  <p className="small" role="status">
+                    {shown.length < data.length
+                      ? `${shown.length} von ${data.length}`
+                      : data.length}{" "}
+                    Hosts
+                  </p>
+                )}
                 {shown.length > 0 && (
                   <table className="case-table" aria-label="Hosts">
                     <thead>
                       <tr>
-                        <th scope="col">Host</th>
-                        <th scope="col" className="col-extra">
+                        <SortHeader state={sortGroup} sortKey="host">
+                          Host
+                        </SortHeader>
+                        <SortHeader state={sortGroup} sortKey="standort" className="col-extra">
                           Standort
-                        </th>
-                        <th scope="col" className="col-extra">
+                        </SortHeader>
+                        <SortHeader state={sortGroup} sortKey="gruppen" className="col-extra">
                           Gruppen
-                        </th>
-                        <th scope="col">Zustand</th>
-                        <th scope="col">Probleme</th>
+                        </SortHeader>
+                        <SortHeader state={sortGroup} sortKey="zustand">
+                          Zustand
+                        </SortHeader>
+                        <SortHeader state={sortGroup} sortKey="probleme">
+                          Probleme
+                        </SortHeader>
                         <th scope="col" className="col-extra">
                           IT-Bestand
                         </th>
                       </tr>
                     </thead>
-                    <tbody>
-                      {shown.map((host) => (
-                        <HostRowView
-                          key={host.hostid}
-                          host={host}
-                          selected={host.hostid === hostId}
-                        />
-                      ))}
-                    </tbody>
+                    {groupedBy(ordered, hostGroupKey).map((bucket) => {
+                      const open = groupsOpen.isOpen(bucket.key);
+                      return (
+                        <tbody key={bucket.key || "ohne"}>
+                          {hostGroupKey && (
+                            <GroupHead
+                              colSpan={6}
+                              title={bucket.key || "ohne Angabe"}
+                              meta={`${bucket.rows.length} ${bucket.rows.length === 1 ? "Host" : "Hosts"}`}
+                              open={open}
+                              onToggle={() => groupsOpen.toggle(bucket.key)}
+                            />
+                          )}
+                          {open &&
+                            bucket.rows.map((host) => (
+                              <HostRowView
+                                key={host.hostid}
+                                host={host}
+                                selected={host.hostid === hostId}
+                              />
+                            ))}
+                        </tbody>
+                      );
+                    })}
                   </table>
                 )}
               </>

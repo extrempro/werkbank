@@ -331,3 +331,50 @@ export function groupRuns<T>(
   }
   return result;
 }
+
+/**
+ * Sortiert eine ganz geladene Liste nach dem Merkmal der Wahl; leere Werte stehen immer am
+ * Ende, bei Gleichstand entscheidet `tie`. Texte nach deutscher Schreibweise.
+ */
+export function sortedBy<T, S extends string>(
+  rows: readonly T[],
+  sort: SortState<S>,
+  values: Record<S, (row: T) => string | number | null | undefined>,
+  tie: (left: T, right: T) => number,
+): T[] {
+  const value = values[sort.key];
+  const empty = (row: T) => {
+    const found = value(row);
+    return found === null || found === undefined || found === "";
+  };
+  const filled = rows.filter((row) => !empty(row));
+  const missing = rows.filter(empty).sort(tie);
+  filled.sort(
+    compareStable(
+      (left, right) => {
+        const a = value(left) ?? "";
+        const b = value(right) ?? "";
+        return typeof a === "number" && typeof b === "number"
+          ? a - b
+          : String(a).localeCompare(String(b), "de", { numeric: true });
+      },
+      sort.up,
+      tie,
+    ),
+  );
+  return [...filled, ...missing];
+}
+
+/** Legt gleiche Gruppen zusammen (Name nach Alphabet, leer zuletzt), Reihenfolge innen bleibt. */
+export function groupedBy<T>(
+  rows: readonly T[],
+  keyOf: ((row: T) => string) | null,
+): { key: string; rows: T[] }[] {
+  if (!keyOf) {
+    return [{ key: "", rows: [...rows] }];
+  }
+  const keys = [...new Set(rows.map(keyOf))].sort((left, right) =>
+    left === "" ? 1 : right === "" ? -1 : left.localeCompare(right, "de", { numeric: true }),
+  );
+  return keys.map((key) => ({ key, rows: rows.filter((row) => keyOf(row) === key) }));
+}

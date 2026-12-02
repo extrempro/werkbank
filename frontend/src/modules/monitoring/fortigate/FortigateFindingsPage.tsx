@@ -6,6 +6,17 @@ import { ConfirmButton, useConfirm } from "../../../components/ConfirmDialog";
 import { Feedback, type FeedbackMessage } from "../../../components/Feedback";
 import { ChoiceCards, Field } from "../../../components/Field";
 import { FilterBar } from "../../../components/FilterBar";
+import {
+  GroupHead,
+  groupedBy,
+  SortGroupFields,
+  SortHeader,
+  sortedBy,
+  useClosedGroups,
+  useSortGroup,
+  type GroupOption,
+  type SortOption,
+} from "../../../components/SortGroup";
 import { InfoTip } from "../../../components/InfoTip";
 import { Link } from "../../../components/Link";
 import { replaceParams } from "./params";
@@ -50,6 +61,23 @@ function initial(name: string): string {
   return new URLSearchParams(window.location.search).get(name) ?? "";
 }
 
+type FindingSort = "stufe" | "befund" | "geraet" | "gegenstand" | "seit";
+type FindingGroup = "keine" | "geraet" | "befund" | "stufe";
+
+const FINDING_SORTS: SortOption<FindingSort>[] = [
+  { key: "stufe", label: "Stufe", up: "höchste zuerst", down: "niedrigste zuerst" },
+  { key: "befund", label: "Befund", up: "A bis Z", down: "Z bis A" },
+  { key: "geraet", label: "Gerät", up: "A bis Z", down: "Z bis A" },
+  { key: "gegenstand", label: "Gegenstand", up: "A bis Z", down: "Z bis A" },
+  { key: "seit", label: "Seit", up: "älteste zuerst", down: "neueste zuerst" },
+];
+const FINDING_GROUPS: GroupOption<FindingGroup>[] = [
+  { key: "keine", label: "nicht gruppieren" },
+  { key: "geraet", label: "nach Gerät" },
+  { key: "befund", label: "nach Befund" },
+  { key: "stufe", label: "nach Stufe" },
+];
+
 export function FortigateFindingsPage() {
   const [filter, setFilter] = useState<FgFindingFilter>(() => ({
     severity: initial("stufe"),
@@ -86,7 +114,36 @@ export function FortigateFindingsPage() {
     setFilter((current) => ({ ...current, ...next }));
     replaceParams({ auswahl: "" });
   };
-  const rows = data?.rows ?? [];
+  const sortGroup = useSortGroup<FindingSort, FindingGroup>({
+    storageKey: "werkbank-fortigate-befunde-ansicht",
+    sorts: FINDING_SORTS,
+    groups: FINDING_GROUPS,
+    sort: { key: "stufe", up: true },
+    group: "keine",
+  });
+  const groupsOpen = useClosedGroups(sortGroup.group);
+  const rows = sortedBy(
+    data?.rows ?? [],
+    sortGroup.sort,
+    {
+      stufe: (row) => SEVERITIES.indexOf(row.severity),
+      befund: (row) => row.rule,
+      geraet: (row) => row.device,
+      gegenstand: (row) => row.label,
+      seit: (row) => row.since,
+    },
+    (left, right) => left.key.localeCompare(right.key),
+  );
+  const groupKey =
+    sortGroup.group === "keine"
+      ? null
+      : (row: FgFinding) =>
+          sortGroup.group === "geraet"
+            ? row.device || "alle Geräte"
+            : sortGroup.group === "befund"
+              ? row.rule
+              : SEVERITY_LABELS[row.severity];
+  const buckets = groupedBy(rows, groupKey);
   const current = rows.find((row) => row.key === selected) ?? null;
   const moreActive = [filter.device, filter.code].filter(Boolean).length;
   const total = data ? SEVERITIES.reduce((sum, key) => sum + data.counts[key], 0) : null;
@@ -139,10 +196,14 @@ export function FortigateFindingsPage() {
         }}
         moreActive={moreActive}
         onReset={
-          moreActive || filter.severity
-            ? () => change({ device: "", code: "", severity: "" })
+          moreActive || filter.severity || sortGroup.changed
+            ? () => {
+                change({ device: "", code: "", severity: "" });
+                sortGroup.reset();
+              }
             : undefined
         }
+        extra={<SortGroupFields state={sortGroup} />}
         more={
           <>
             <label className="filter-field">
@@ -199,7 +260,8 @@ export function FortigateFindingsPage() {
             ? `${rows.length} ${rows.length === 1 ? "Ausnahme" : "Ausnahmen"}`
             : `${rows.length} ${rows.length === 1 ? "Befund" : "Befunde"}`}
           {data.rules.some((rule) => !rule.active) &&
-            " · einige Regeln sind in der Verwaltung abgeschaltet"}
+            " · einige Regeln sind in der Verwaltung abgeschaltet"}{" "}
+          <InfoTip term="fortigate.befund-stufe" />
         </p>
       )}
       {!data && !error && <p role="status">Wird geladen …</p>}
@@ -213,45 +275,75 @@ export function FortigateFindingsPage() {
             </p>
           )}
           {rows.length > 0 && (
-            <div className="table-wrap card-wrap">
+            <div
+              className="table-wrap card-wrap table-sticky"
+              role="region"
+              aria-label="Liste der Befunde"
+              tabIndex={0}
+            >
               <table className="table-cards fg-table" aria-label="Befunde">
                 <thead>
                   <tr>
-                    <th scope="col">
-                      Stufe <InfoTip term="fortigate.befund-stufe" />
-                    </th>
-                    <th scope="col">Befund</th>
-                    <th scope="col">Gerät</th>
-                    <th scope="col">Gegenstand</th>
-                    <th scope="col">Seit</th>
+                    <SortHeader state={sortGroup} sortKey="stufe">
+                      Stufe
+                    </SortHeader>
+                    <SortHeader state={sortGroup} sortKey="befund">
+                      Befund
+                    </SortHeader>
+                    <SortHeader state={sortGroup} sortKey="geraet">
+                      Gerät
+                    </SortHeader>
+                    <SortHeader state={sortGroup} sortKey="gegenstand">
+                      Gegenstand
+                    </SortHeader>
+                    <SortHeader state={sortGroup} sortKey="seit">
+                      Seit
+                    </SortHeader>
                   </tr>
                 </thead>
-                <tbody>
-                  {rows.map((row) => {
-                    const isSelected = row.key === selected;
-                    return (
-                      <LinkRow key={row.key} onOpen={() => choose(row)} selected={isSelected}>
-                        <td data-label="Stufe">
-                          <SeverityPill severity={row.severity} />
-                        </td>
-                        <th scope="row">
-                          <button
-                            type="button"
-                            className="button-link fg-pick"
-                            aria-pressed={isSelected}
-                            onClick={() => choose(row)}
-                          >
-                            {row.rule}
-                          </button>
-                          <span className="fg-sub">{row.detail}</span>
-                        </th>
-                        <td data-label="Gerät">{row.device || "alle Geräte"}</td>
-                        <td data-label="Gegenstand">{row.label}</td>
-                        <td data-label="Seit">{row.since ? formatDateTime(row.since) : "–"}</td>
-                      </LinkRow>
-                    );
-                  })}
-                </tbody>
+                {buckets.map((bucket) => {
+                  const open = groupsOpen.isOpen(bucket.key);
+                  return (
+                    <tbody key={bucket.key || "alle"}>
+                      {groupKey && (
+                        <GroupHead
+                          colSpan={5}
+                          title={bucket.key}
+                          meta={`${bucket.rows.length} ${bucket.rows.length === 1 ? "Befund" : "Befunde"}`}
+                          open={open}
+                          onToggle={() => groupsOpen.toggle(bucket.key)}
+                        />
+                      )}
+                      {open &&
+                        bucket.rows.map((row) => {
+                          const isSelected = row.key === selected;
+                          return (
+                            <LinkRow key={row.key} onOpen={() => choose(row)} selected={isSelected}>
+                              <td data-label="Stufe">
+                                <SeverityPill severity={row.severity} />
+                              </td>
+                              <th scope="row">
+                                <button
+                                  type="button"
+                                  className="button-link fg-pick"
+                                  aria-pressed={isSelected}
+                                  onClick={() => choose(row)}
+                                >
+                                  {row.rule}
+                                </button>
+                                <span className="fg-sub">{row.detail}</span>
+                              </th>
+                              <td data-label="Gerät">{row.device || "alle Geräte"}</td>
+                              <td data-label="Gegenstand">{row.label}</td>
+                              <td data-label="Seit">
+                                {row.since ? formatDateTime(row.since) : "–"}
+                              </td>
+                            </LinkRow>
+                          );
+                        })}
+                    </tbody>
+                  );
+                })}
               </table>
             </div>
           )}

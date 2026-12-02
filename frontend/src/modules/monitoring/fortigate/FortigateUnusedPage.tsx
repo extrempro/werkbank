@@ -2,6 +2,14 @@ import { useEffect, useState } from "react";
 import { errorText, formatDateTime } from "../../../api";
 import { Feedback, type FeedbackMessage } from "../../../components/Feedback";
 import { FilterBar } from "../../../components/FilterBar";
+import {
+  SortGroupFields,
+  SortHeader,
+  sortedBy,
+  useSortGroup,
+  type GroupOption,
+  type SortOption,
+} from "../../../components/SortGroup";
 import { InfoTip } from "../../../components/InfoTip";
 import { Link } from "../../../components/Link";
 import { MONITORING_FORTIGATE_OBJECTS_PATH } from "../../../navigation";
@@ -36,6 +44,17 @@ const DAYS = [
 function key(row: FgUnusedRow): string {
   return `${row.kind}|${row.name}`;
 }
+
+type UnusedSort = "name" | "art" | "wert" | "geraete" | "seit";
+
+const UNUSED_SORTS: SortOption<UnusedSort>[] = [
+  { key: "name", label: "Name", up: "A bis Z", down: "Z bis A" },
+  { key: "art", label: "Art", up: "A bis Z", down: "Z bis A" },
+  { key: "wert", label: "Wert", up: "aufsteigend", down: "absteigend" },
+  { key: "geraete", label: "Geräte", up: "A bis Z", down: "Z bis A" },
+  { key: "seit", label: "Unbenutzt seit", up: "am längsten zuerst", down: "am kürzesten zuerst" },
+];
+const NO_GROUPS: GroupOption<"keine">[] = [{ key: "keine", label: "nicht gruppieren" }];
 
 export function FortigateUnusedPage() {
   const [filter, setFilter] = useState<FgUnusedFilter>({
@@ -72,7 +91,26 @@ export function FortigateUnusedPage() {
 
   const change = (next: Partial<FgUnusedFilter>) =>
     setFilter((current) => ({ ...current, ...next }));
-  const rows = data?.rows ?? [];
+  const sortGroup = useSortGroup<UnusedSort, "keine">({
+    storageKey: "werkbank-fortigate-unbenutzt-ansicht",
+    sorts: UNUSED_SORTS,
+    groups: NO_GROUPS,
+    sort: { key: "name", up: true },
+    group: "keine",
+  });
+  const rows = sortedBy(
+    data?.rows ?? [],
+    sortGroup.sort,
+    {
+      name: (row) => row.name,
+      art: (row) => KIND_LABELS[row.kind],
+      wert: (row) => row.value,
+      geraete: (row) => row.devices.join(", "),
+      // Früheres Datum heißt länger unbenutzt
+      seit: (row) => row.since,
+    },
+    (left, right) => key(left).localeCompare(key(right)),
+  );
   const allPicked = rows.length > 0 && rows.every((row) => picked.has(key(row)));
   const moreActive = [filter.device, filter.days].filter(Boolean).length;
 
@@ -131,8 +169,14 @@ export function FortigateUnusedPage() {
         statusSelect
         moreActive={moreActive}
         onReset={
-          moreActive || filter.kind ? () => change({ device: "", days: "", kind: "" }) : undefined
+          moreActive || filter.kind || sortGroup.changed
+            ? () => {
+                change({ device: "", days: "", kind: "" });
+                sortGroup.reset();
+              }
+            : undefined
         }
+        extra={<SortGroupFields state={sortGroup} />}
         more={
           <>
             <label className="filter-field">
@@ -202,7 +246,8 @@ export function FortigateUnusedPage() {
       {data && (
         <p className="small fg-count" role="status">
           {rows.length === 1 ? "1 unbenutztes Objekt" : `${rows.length} unbenutzte Objekte`} ·
-          Fabric-Objekte zählen erst, wenn sie auf keinem Gerät genutzt werden.
+          Fabric-Objekte zählen erst, wenn sie auf keinem Gerät genutzt werden.{" "}
+          <InfoTip term="fortigate.unbenutzt-seit" />
         </p>
       )}
       {!data && !error && <p role="status">Wird geladen …</p>}
@@ -211,7 +256,12 @@ export function FortigateUnusedPage() {
       )}
       {rows.length > 0 && (
         <>
-          <div className="table-wrap card-wrap">
+          <div
+            className="table-wrap card-wrap table-sticky"
+            role="region"
+            aria-label="Liste der unbenutzten Objekte"
+            tabIndex={0}
+          >
             <table className="table-cards fg-table" aria-label="Unbenutzte Objekte">
               <thead>
                 <tr>
@@ -226,13 +276,21 @@ export function FortigateUnusedPage() {
                       }
                     />
                   </th>
-                  <th scope="col">Name</th>
-                  <th scope="col">Art</th>
-                  <th scope="col">Wert</th>
-                  <th scope="col">Geräte</th>
-                  <th scope="col">
-                    Unbenutzt seit <InfoTip term="fortigate.unbenutzt-seit" />
-                  </th>
+                  <SortHeader state={sortGroup} sortKey="name">
+                    Name
+                  </SortHeader>
+                  <SortHeader state={sortGroup} sortKey="art">
+                    Art
+                  </SortHeader>
+                  <SortHeader state={sortGroup} sortKey="wert">
+                    Wert
+                  </SortHeader>
+                  <SortHeader state={sortGroup} sortKey="geraete">
+                    Geräte
+                  </SortHeader>
+                  <SortHeader state={sortGroup} sortKey="seit">
+                    Unbenutzt seit
+                  </SortHeader>
                   <th scope="col">Grund</th>
                 </tr>
               </thead>

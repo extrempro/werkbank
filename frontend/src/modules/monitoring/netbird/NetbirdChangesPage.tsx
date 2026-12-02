@@ -281,7 +281,9 @@ export function NetbirdChangesPage() {
       {data && (
         <div className="nb-open-bar">
           <p className="small fg-count" role="status">
-            {data.open_count === 1 ? "1 offene Änderung" : `${data.open_count} offene Änderungen`}
+            {items.length < data.total ? `${items.length} von ${data.total}` : data.total}{" "}
+            {data.total === 1 ? "Änderung" : "Änderungen"} ·{" "}
+            {data.open_count === 1 ? "1 offen" : `${data.open_count} offen`}
             {!data.can_confirm && " · bestätigen nur mit „NetBird: Bestätigen“"}
           </p>
           {data.can_confirm && data.open_count > 0 && (
@@ -301,7 +303,12 @@ export function NetbirdChangesPage() {
             </p>
           )}
           {items.length > 0 && (
-            <div className="table-wrap card-wrap">
+            <div
+              className="table-wrap card-wrap table-sticky"
+              role="region"
+              aria-label="Liste der Änderungen"
+              tabIndex={0}
+            >
               <table className="table-cards fg-table" aria-label="Änderungen">
                 <thead>
                   <tr>
@@ -366,7 +373,7 @@ export function NetbirdChangesPage() {
                     className="button button-secondary"
                     onClick={() => setLimit(limit + PAGE)}
                   >
-                    Mehr anzeigen ({data.total - items.length} weitere)
+                    Weitere {Math.min(PAGE, data.total - items.length)} anzeigen
                   </button>
                 </p>
               )}

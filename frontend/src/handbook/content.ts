@@ -1215,7 +1215,7 @@ export const AREAS: readonly Area[] = [
                 kind: "list",
                 items: [
                   "Übersicht: oben eine farbige Karte mit dem Gesamtstand (grün: alles in Ordnung, gelb: Probleme ohne schwere, rot: schwere Probleme), daneben wie viele Hosts erreichbar sind und was zu erledigen ist. Darunter die offenen Probleme als Balken nach Schweregrad und je Standort eine Kachel mit einem Kästchen je Host: Die Farbe zeigt den schlimmsten offenen Zustand, schwarz umrandet heißt nicht erreichbar, grau in Wartung. Ein Klick auf einen Schweregrad oder eine Kachel filtert die Liste „Aktuelle Probleme“; „Filter zurücksetzen“ zeigt wieder alles. Rechts daneben stehen die offenen Probleme der letzten 24 Stunden, die nicht erreichbaren Hosts und die Wartungen, ganz unten „Zu erledigen“.",
-                  "Hosts: Tabelle mit Suche nach Name, Gruppe oder Seriennummer und den Filtern Alle, Mit Problemen, Nicht erreichbar, In Wartung, Ohne Bestandseintrag, Seriennummer fehlt, Nicht überwacht und In Zabbix abgeschaltet. Die Spalte IT-Bestand zeigt das verknüpfte Gerät. Ein Klick öffnet den Host rechts daneben mit offenen Problemen, Schnittstellen, Hostgruppen, Templates und Seriennummer.",
+                  "Hosts: Tabelle mit Suche nach Name, Gruppe oder Seriennummer und den Filtern Alle, Mit Problemen, Nicht erreichbar, In Wartung, Ohne Bestandseintrag, Seriennummer fehlt, Nicht überwacht und In Zabbix abgeschaltet. Die Spalte IT-Bestand zeigt das verknüpfte Gerät. Ein Klick öffnet den Host rechts daneben mit offenen Problemen, Schnittstellen, Hostgruppen, Templates und Seriennummer. Unter „Sortieren“ und „Gruppieren“ ordnest du die Hosts nach Standort, Gruppe, Zustand oder Problemen.",
                   "Wartungen: laufend, kommend und in den letzten 30 Tagen abgelaufen, mit Zeitraum und Zahl der Hosts.",
                   "„In Zabbix öffnen“ führt in einem neuen Tab zum Host oder zum Problem in Zabbix. Dort meldest du dich mit deinem eigenen Zabbix-Konto an.",
                 ],
@@ -1549,7 +1549,7 @@ export const AREAS: readonly Area[] = [
               },
               {
                 kind: "text",
-                text: "„Unbenutzte Objekte“ listet, was nirgends gebraucht wird. Als genutzt zählt jeder Verweis: Firewall-, Local-in- und DoS-Policies, Gruppen, VIP-Gruppen, IP-Pools in Policies, statische Routen, Policy-Routen, SD-WAN-Regeln und VPN-Selektoren. Fabric-Objekte zählen erst, wenn sie auf keinem Gerät genutzt werden. Standardobjekte von FortiOS (z. B. „all“ oder die mitgelieferten Dienste) sind ausgeblendet, bis du sie einschaltest.",
+                text: "„Unbenutzte Objekte“ listet, was nirgends gebraucht wird. Als genutzt zählt jeder Verweis: Firewall-, Local-in- und DoS-Policies, Gruppen, VIP-Gruppen, IP-Pools in Policies, statische Routen, Policy-Routen, SD-WAN-Regeln und VPN-Selektoren. Fabric-Objekte zählen erst, wenn sie auf keinem Gerät genutzt werden. Standardobjekte von FortiOS (z. B. „all“ oder die mitgelieferten Dienste) sind ausgeblendet, bis du sie einschaltest. Unter „Sortieren“ ordnest du nach Name, Art, Wert, Geräten oder „Unbenutzt seit“.",
               },
               {
                 kind: "list",
@@ -1571,7 +1571,7 @@ export const AREAS: readonly Area[] = [
             blocks: [
               {
                 kind: "text",
-                text: "„Befunde“ zeigt, was die Prüfregeln in den Policies und Objekten aller Geräte finden. Geprüft werden nur eingeschaltete Policies, die etwas erlauben; „all“ in einer Policy, die etwas verbietet, ist kein Befund. Als Internet-Seite zählen Interfaces mit der Rolle „WAN“ und Zonen mit einem solchen Interface. Ein Klick in eine Zeile zeigt den Befund rechts, am Handy darunter. Mit „×“ oder der Esc-Taste schließt du die Angaben wieder, die Tabelle nutzt dann die ganze Breite.",
+                text: "„Befunde“ zeigt, was die Prüfregeln in den Policies und Objekten aller Geräte finden. Geprüft werden nur eingeschaltete Policies, die etwas erlauben; „all“ in einer Policy, die etwas verbietet, ist kein Befund. Als Internet-Seite zählen Interfaces mit der Rolle „WAN“ und Zonen mit einem solchen Interface. Ein Klick in eine Zeile zeigt den Befund rechts, am Handy darunter. Mit „×“ oder der Esc-Taste schließt du die Angaben wieder, die Tabelle nutzt dann die ganze Breite. Die Liste sortierst du nach Stufe, Befund, Gerät, Gegenstand oder Seit und gruppierst sie nach Gerät, Befund oder Stufe; am PC sortiert auch ein Klick auf die Spaltenüberschrift.",
               },
               {
                 kind: "terms",
@@ -1739,7 +1739,7 @@ export const AREAS: readonly Area[] = [
             blocks: [
               {
                 kind: "text",
-                text: "„Peers“ listet alle Geräte mit Person, Status, NetBird-IP, System und Version. Filtere nach Status, Gruppe, Betriebssystem oder nur Geräten mit Hinweis; die Suche findet Name, Person und IP. Ein Klick in eine Zeile zeigt alle Angaben rechts, am Handy darunter. Mit „×“ oder der Esc-Taste schließt du die Angaben wieder, die Tabelle nutzt dann die ganze Breite.",
+                text: "„Peers“ listet alle Geräte mit Person, Status, NetBird-IP, System und Version. Filtere nach Status, Gruppe, Betriebssystem oder nur Geräten mit Hinweis; die Suche findet Name, Person und IP. Ein Klick in eine Zeile zeigt alle Angaben rechts, am Handy darunter. Mit „×“ oder der Esc-Taste schließt du die Angaben wieder, die Tabelle nutzt dann die ganze Breite. Neben dem Filter sortierst du nach Name, Person, Status, IP, System oder „Zuletzt gesehen“ und gruppierst nach Status, Betriebssystem oder Person.",
               },
               {
                 kind: "list",
