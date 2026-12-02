@@ -4,6 +4,12 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.204.0] – 2026-12-01
+
+### Hinzugefügt
+
+- Mehrfachaktionen mit 500 oder mehr Einträgen, die sich ändern, laufen im Hintergrund (`core/bulk_jobs.py`, Auftrag `kern.mehrfachaktion`): Stellen, Budgetposten, Rechnungen, Verträge, Partner, Hardware und Tickets. Der Worker prüft Rolle und jeden Eintrag erneut und meldet das Ergebnis nur der Person, die die Aktion gestartet hat, über die Glocke (neue Art „Mehrfachaktion fertig“), mit den Gründen für Übersprungenes. Die Antwort von `…/bulk/apply` hat dafür das Feld `queued`.
+
 ## [0.203.0] – 2026-12-01
 
 ### Geändert
