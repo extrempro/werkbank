@@ -90,8 +90,8 @@ export const HELP = {
     topic: ["m365", "lizenz-abgleich"],
   },
   "lizenzen.import-abgleich": {
-    term: "Abgleich der Namen beim Import",
-    text: "Die Werkbank sucht jede Person über Vor- und Nachname in Entra. Übernommen wird nur, was eindeutig ist oder was du bestätigst; sonst bleibt der Name als Text an der Stelle.",
+    term: "Personen im Abgleich mit der Personalliste",
+    text: "Die Werkbank sucht jede Person über Vorname und Nachname einzeln in Entra, mit und ohne Vorsatzwort. Nur Eindeutiges wird direkt verknüpft, alles andere wird ein Vorgang.",
     topic: ["m365", "lizenz-import"],
   },
   "lizenzen.kontingent": {
@@ -105,9 +105,24 @@ export const HELP = {
     topic: ["it-bestand", "stellen"],
   },
   "lizenzen.import-paket": {
-    term: "Paket für Zeilen ohne Lizenz",
-    text: "Dieses Paket bekommen alle Zeilen des Blatts, in denen keine Lizenz steht. Zeilen mit eigenem Lizenzwert behalten dessen Paket.",
+    term: "Paket für neue Stellen",
+    text: "Dieses Paket bekommen Stellen, die der Abgleich neu anlegt. Bestehende Stellen behalten ihre Pakete.",
     topic: ["m365", "lizenz-import"],
+  },
+  "lizenzen.vorgang-person": {
+    term: "Person nicht eindeutig",
+    text: "Der Name aus der Personalliste passt zu keinem oder zu mehreren Konten in Entra. Wähl das richtige Konto oder lass den Namen als Text auf der Stelle.",
+    topic: ["m365", "lizenz-vorgaenge"],
+  },
+  "lizenzen.vorgang-bezeichnung": {
+    term: "Bezeichnung fehlt",
+    text: "In der Personalliste ist die Beschäftigungsgruppe leer. Vorläufig heißt die Stelle wie die Kostenstelle; behalte das oder trag eine Bezeichnung ein.",
+    topic: ["m365", "lizenz-vorgaenge"],
+  },
+  "lizenzen.vorgang-nicht-in-liste": {
+    term: "Nicht in der Personalliste",
+    text: "Auf der Stelle sitzt eine Person, die in der Personalliste fehlt. Trag sie aus, dann ist die Stelle frei, oder lass es so.",
+    topic: ["m365", "lizenz-vorgaenge"],
   },
   "lizenzen.zaehlweise": {
     term: "Zählweise einer Organisation",
@@ -809,6 +824,7 @@ export const PAGE_HELP: Readonly<Record<string, readonly TopicRef[]>> = {
   "/m365/lizenzverwaltung/pakete": [["m365", "lizenzpakete"]],
   "/m365/lizenzverwaltung/abgleich": [["m365", "lizenz-abgleich"]],
   "/m365/lizenzverwaltung/import": [["m365", "lizenz-import"]],
+  "/m365/lizenzverwaltung/vorgaenge": [["m365", "lizenz-vorgaenge"]],
   "/m365/lizenzverwaltung/kontingente": [["m365", "lizenz-kontingente"]],
   "/m365/geraete/zuordnung": [["m365", "worum-es-geht"]],
   "/m365/neuerungen": [["evergreen", "liste"]],

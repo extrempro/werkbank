@@ -1,5 +1,5 @@
 import { ApiError, deleteJson, downloadFile, getJson, postJson, putJson } from "../../api";
-import type { BulkPreview } from "../../components/Bulk";
+import type { BulkDone, BulkPreview } from "../../components/Bulk";
 import type { Person } from "../inventory/api";
 
 const BASE = "/api/licensing";
@@ -264,19 +264,10 @@ export function personLabel(position: Position): string {
   return position.person_name || position.person_text;
 }
 
-// --- Import aus Excel -------------------------------------------------------------------------
+// --- Abgleich mit der Personalliste (Excel) -----------------------------------------------------
 
 export type ColumnRole =
-  | "title"
-  | "staff_group"
-  | "cost_center"
-  | "department"
-  | "group_label"
-  | "group_mark"
-  | "name"
-  | "license"
-  | "license_mark"
-  | "ignore";
+  "cost_center" | "given_name" | "name_prefix" | "surname" | "staff_group" | "ignore";
 
 export interface ImportSheet {
   name: string;
@@ -295,69 +286,63 @@ export interface ImportCandidate {
   enabled: boolean;
 }
 
-export type ImportAction = "anlegen" | "aktualisieren" | "weglassen";
+export type ImportAction = "anlegen" | "aktualisieren" | "unveraendert" | "weglassen";
 
-export interface ImportCheckRow {
+export type CaseKind = "person" | "bezeichnung" | "nicht_in_liste";
+
+export interface ImportPreviewRow {
   id: string;
   sheet: string;
   line: number;
-  title: string;
-  staff_group: string;
   cost_center: string;
-  department: string;
-  group_label: string;
   name: string;
-  license: string;
-  /** Pakete aus den Lizenzwerten bzw. das Paket des Blatts */
-  package_ids: number[];
+  staff_group: string;
+  /** Bezeichnung nach dem Abgleich; title_open: vorläufig aus der Kostenstelle */
+  title: string;
+  title_open: boolean;
   match: MatchCategory;
   person: ImportCandidate | null;
   candidates: ImportCandidate[];
-  flags: string[];
-  existing_id: number | null;
-  changes: string[];
   action: ImportAction;
+  changes: string[];
+  cases: CaseKind[];
+  note: string;
+  existing_id: number | null;
 }
 
-/** Je Blatt (Organisation): Wert der Lizenzspalte → Paket; null: keine Lizenz */
-export type ImportPackageMap = Record<string, Record<string, number | null>>;
+export interface ImportMissing {
+  position_id: number;
+  org_name: string;
+  title: string;
+  cost_center: string;
+  person_name: string;
+  person_oid: string | null;
+}
 
-export interface ImportCheck {
-  rows: ImportCheckRow[];
-  packages: ImportPackageMap;
-  counts: Partial<Record<MatchCategory, number>>;
+export interface ImportPreview {
+  rows: ImportPreviewRow[];
+  missing: ImportMissing[];
+  untouched_free: number;
+  counts: Record<string, number>;
   people_error: string;
 }
 
 export interface ImportSheetIn {
   name: string;
-  /** Vorhandene Organisation (Pflicht) */
   org_id: number;
-  /** Paket für Zeilen ohne eigenen Lizenzwert; null: keine Lizenz */
   default_package_id: number | null;
   roles: ColumnRole[];
   headers: string[];
   rows: string[][];
 }
 
-export interface ImportApplyRow {
-  sheet: string;
-  action: ImportAction;
-  existing_id: number | null;
-  title: string;
-  staff_group: string;
-  cost_center: string;
-  department: string;
-  group_label: string;
-  person: { oid: string; name: string; upn: string } | null;
-  person_text: string;
-  package_ids: number[];
-}
-
 export interface ImportApplyResult {
   created: number;
   updated: number;
+  unchanged: number;
   skipped: number;
+  cases_new: number;
+  cases_closed: number;
 }
 
 export async function readImportFile(file: File): Promise<{ sheets: ImportSheet[] }> {
@@ -380,18 +365,73 @@ export async function readImportFile(file: File): Promise<{ sheets: ImportSheet[
   return (await response.json()) as { sheets: ImportSheet[] };
 }
 
-export const checkImport = (body: {
-  sheets: ImportSheetIn[];
-  packages: ImportPackageMap;
-  mode: "neu" | "aktualisieren";
-  /** Von Hand gewählte Personen je Zeile: Objekt-ID oder leer (keine Person) */
-  persons?: Record<string, string>;
-}): Promise<ImportCheck> => postJson(`${BASE}/import/check`, body, { quiet: true });
+export const previewImport = (body: { sheets: ImportSheetIn[] }): Promise<ImportPreview> =>
+  postJson(`${BASE}/import/preview`, body, { quiet: true });
 
-export const applyImport = (body: {
-  sheets: { name: string; org_id: number }[];
-  rows: ImportApplyRow[];
-}): Promise<ImportApplyResult> => postJson(`${BASE}/import/apply`, body);
+export const applyImport = (body: { sheets: ImportSheetIn[] }): Promise<ImportApplyResult> =>
+  postJson(`${BASE}/import/apply`, body);
+
+// --- Vorgänge aus dem Abgleich ----------------------------------------------------------------
+
+export type CaseStatus = "offen" | "erledigt";
+
+export interface LicenseCase {
+  id: number;
+  kind: CaseKind;
+  kind_label: string;
+  status: CaseStatus;
+  position_id: number;
+  org_name: string;
+  title: string;
+  cost_center: string;
+  staff_group: string;
+  person_oid: string | null;
+  person_name: string;
+  person_text: string;
+  /** Name in der Personalliste, Ergebnis des Abgleichs, Vorschläge aus Entra */
+  list_name: string;
+  match: string;
+  candidates: ImportCandidate[];
+  provisional_title: string;
+  created_at: string;
+  closed_at: string | null;
+  closed_by: string;
+  resolution: string;
+}
+
+export interface LicenseCaseList {
+  cases: LicenseCase[];
+  open_counts: Partial<Record<CaseKind, number>>;
+}
+
+export type CaseBulkAction = "bezeichnung_behalten" | "ohne_konto" | "lassen" | "austragen";
+
+export const fetchCases = (status: CaseStatus | "alle"): Promise<LicenseCaseList> =>
+  getJson(`${BASE}/cases?status=${status}`);
+export const linkCasePerson = (
+  id: number,
+  person: { oid: string; name: string; upn: string },
+): Promise<LicenseCase> => postJson(`${BASE}/cases/${id}/person`, person);
+export const caseWithoutAccount = (id: number): Promise<LicenseCase> =>
+  postJson(`${BASE}/cases/${id}/ohne-konto`);
+export const setCaseTitle = (id: number, title: string): Promise<LicenseCase> =>
+  postJson(`${BASE}/cases/${id}/bezeichnung`, { title });
+export const freeCasePosition = (id: number): Promise<LicenseCase> =>
+  postJson(`${BASE}/cases/${id}/austragen`);
+export const keepCase = (id: number): Promise<LicenseCase> =>
+  postJson(`${BASE}/cases/${id}/lassen`);
+export const previewCaseBulk = (body: {
+  ids: number[];
+  action: CaseBulkAction;
+}): Promise<BulkPreview> => postJson(`${BASE}/cases/bulk/preview`, body, { quiet: true });
+export const applyCaseBulk = (body: { ids: number[]; action: CaseBulkAction }): Promise<BulkDone> =>
+  postJson(`${BASE}/cases/bulk/apply`, body);
+export const exportCases = (status: CaseStatus | "alle", ids?: number[]): Promise<void> =>
+  downloadFile(
+    `${BASE}/cases/export`,
+    ids ? { ids, status } : { ids: null, status },
+    "lizenz-vorgaenge.xlsx",
+  );
 
 // --- Kontingente ------------------------------------------------------------------------------
 

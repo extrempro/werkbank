@@ -22,6 +22,7 @@ from werkbank.modules.licensing.entra import (
     services_of,
 )
 from werkbank.modules.licensing.models import (
+    LicCase,
     LicDeviationSeen,
     LicGroupMember,
     LicOrg,
@@ -106,6 +107,7 @@ def db(db_session: Session) -> Iterator[Session]:
             LicQuota,
             LicDeviationSeen,
             LicGroupMember,
+            LicCase,
             LicPositionEvent,
             LicPosition,
             LicPackage,
@@ -188,7 +190,7 @@ def test_reader_sees_everything_but_changes_nothing(db: Session) -> None:
     assert leser.post(f"{BASE}/packages/refresh", headers=HEADERS).status_code == 403
     assert leser.get(f"{BASE}/groups", params={"q": "lic"}).status_code == 403
     assert leser.get(f"{BASE}/people", params={"q": "ina"}).status_code == 403
-    assert leser.post(f"{BASE}/import/check", json={}, headers=HEADERS).status_code == 403
+    assert leser.post(f"{BASE}/import/preview", json={}, headers=HEADERS).status_code == 403
 
 
 @pytest.mark.db

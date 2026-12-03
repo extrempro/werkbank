@@ -75,10 +75,17 @@ test("Lizenz-Leser sieht die Lizenzverwaltung nur zum Lesen", async ({
   ).toBeVisible();
   await expectNoA11yViolations(page);
 
-  // Kein Import für Leser
+  // Kein Abgleich und keine Vorgänge für Leser
   await page.goto("/m365/lizenzverwaltung/import");
   await expect(
-    page.getByRole("heading", { level: 1, name: "Import" }),
+    page.getByRole("heading", {
+      level: 1,
+      name: "Abgleich mit der Personalliste",
+    }),
+  ).toHaveCount(0);
+  await page.goto("/m365/lizenzverwaltung/vorgaenge");
+  await expect(
+    page.getByRole("heading", { level: 1, name: "Vorgänge" }),
   ).toHaveCount(0);
 });
 
@@ -222,104 +229,79 @@ test("Mehrere Stellen bearbeiten, exportieren und löschen", async ({
   });
 });
 
-test("Excel-Import liest Blätter, prüft und übernimmt", async ({
+test("Abgleich mit der Personalliste: Spalten, Vorschau, ohne Entra nicht übernehmen", async ({
   page,
 }, testInfo) => {
   // Ein Blatt, eine Organisation: nur einmal je Lauf, nicht je Gerät
   test.skip(testInfo.project.name !== "desktop", "nur einmal ausführen");
   test.setTimeout(120_000);
   await loginAs(page, ["Lizenzen.Verwaltung"], "Lena Lizenz");
-  const cleanup = async () => {
-    const orgs = (await (
-      await page.request.get("/api/licensing/orgs")
-    ).json()) as {
-      id: number;
-      name: string;
-    }[];
-    const org = orgs.find((entry) => entry.name === "Organisation Import");
-    if (!org) {
-      return;
-    }
-    const rows = (await (
-      await page.request.get(`/api/licensing/positions?org_id=${org.id}`)
-    ).json()) as { id: number }[];
-    const headers = {
-      Origin: new URL(page.url() || "http://localhost:8080").origin,
-    };
-    for (const row of rows) {
-      await page.request.delete(`/api/licensing/positions/${row.id}`, {
-        headers,
-      });
-    }
-    await page.request.delete(`/api/licensing/orgs/${org.id}`, { headers });
-  };
+  const name = "Organisation Abgleich";
   await page.goto("/m365/lizenzverwaltung/import");
-  await cleanup();
-  // Organisationen legt der Import nicht an: vorher unter „Pakete“
-  const created = await page.request.post("/api/licensing/orgs", {
-    data: { name: "Organisation Import", mode: "stellen" },
-    headers: { Origin: new URL(page.url()).origin },
-  });
-  expect(created.ok(), await created.text()).toBe(true);
-  await page.reload();
+  const headers = { Origin: new URL(page.url()).origin };
+  const orgs = (await (
+    await page.request.get("/api/licensing/orgs")
+  ).json()) as {
+    id: number;
+    name: string;
+  }[];
+  if (!orgs.some((entry) => entry.name === name)) {
+    const created = await page.request.post("/api/licensing/orgs", {
+      data: { name, mode: "stellen" },
+      headers,
+    });
+    expect(created.ok(), await created.text()).toBe(true);
+    await page.reload();
+  }
   await expect(
-    page.getByRole("heading", { level: 1, name: "Import" }),
+    page.getByRole("heading", {
+      level: 1,
+      name: "Abgleich mit der Personalliste",
+    }),
   ).toBeVisible();
   await page
     .getByLabel(/Excel-Datei/)
-    .setInputFiles("tests/fixtures/lizenz-import.xlsx");
+    .setInputFiles("tests/fixtures/personalliste.xlsx");
   await expect(
-    page.getByText(/Blatt „Organisation Import“ übernehmen/),
+    page.getByText(`Blatt „${name}“ übernehmen`, { exact: false }),
   ).toBeVisible();
-  // Gleichnamige Organisation ist vorgewählt
+  await expect(page.getByLabel(`Organisation für ${name}`)).toHaveValue(/\d+/);
   await expect(
-    page.getByLabel("Organisation für Organisation Import"),
-  ).toHaveValue(/\d+/);
-  await expect(page.getByLabel("Spalte Summe übernehmen als")).toHaveValue(
-    "ignore",
-  );
-  await expect(page.getByLabel("Spalte Gruppe 1 übernehmen als")).toHaveValue(
-    "group_mark",
-  );
-  // Blätter und Aktionen stehen untereinander in voller Breite, nicht als Spalten
-  const sheetBox = await page
-    .getByRole("region", { name: "Blatt Organisation Import" })
-    .boundingBox();
-  const checkButton = page.getByRole("button", { name: "Weiter zu Prüfen" });
-  const buttonBox = await checkButton.boundingBox();
-  expect(sheetBox && buttonBox).toBeTruthy();
-  expect(buttonBox!.y).toBeGreaterThan(sheetBox!.y + sheetBox!.height - 1);
-  expect(buttonBox!.height).toBeLessThan(80);
-  expect(sheetBox!.width).toBeGreaterThan(600);
+    page.getByLabel("Spalte Vorsatzwort übernehmen als"),
+  ).toHaveValue("name_prefix");
+  await expect(
+    page.getByLabel("Spalte Bezeichnung d.KST übernehmen als"),
+  ).toHaveValue("cost_center");
   await expectNoA11yViolations(page);
-  await checkButton.click();
-  const table = page.getByRole("table", { name: "Zeilen des Imports" });
+  await page.getByRole("button", { name: "Weiter zur Vorschau" }).click();
+  const table = page.getByRole("table", { name: "Zeilen der Personalliste" });
   await expect(table).toBeVisible();
-  // Lizenzwerte je Organisation den Paketen zuordnen
+  await expect(table.getByText("vorläufig")).toBeVisible();
+  await expect(table.getByText("unbesetzt")).toBeVisible();
+  // Ohne Verbindung zu Entra (Testumgebung) wird nicht übernommen
   await expect(
-    page
-      .getByRole("group", { name: "Organisation Import" })
-      .getByLabel("Paket für „E3“ in Organisation Import"),
-  ).toBeVisible();
-  // Ohne Entra bleiben Namen Text; die doppelte Zeile wird weggelassen
-  await expect(
-    page.getByText(/4 Zeilen · 3 anlegen · 0 aktualisieren · 1 weglassen/),
+    page.getByText(/Ohne Entra lässt sich nicht abgleichen/),
   ).toBeVisible();
   await expect(
-    table.getByText("gleiche Zeile schon weiter oben"),
+    page.getByRole("button", { name: "Abgleich übernehmen" }),
+  ).toBeDisabled();
+  await expectNoA11yViolations(page);
+});
+
+test("Vorgänge: leere Liste mit Weg zum Abgleich", async ({ page }) => {
+  await loginAs(page, ["Lizenzen.Verwaltung"], "Lena Lizenz");
+  await page.goto("/m365/lizenzverwaltung/vorgaenge");
+  await expect(
+    page.getByRole("heading", { level: 1, name: "Vorgänge" }),
+  ).toBeVisible();
+  await expect(page.getByLabel("Stand")).toHaveValue("offen");
+  // In der Testumgebung entstehen keine Vorgänge (kein Entra): Hinweis mit Weg zum Abgleich
+  await expect(
+    page.getByRole("link", { name: "Abgleich mit der Personalliste" }),
   ).toBeVisible();
   await expectNoA11yViolations(page);
-  await page.getByRole("button", { name: "Übernehmen" }).click();
-  await confirmDialog(page, "Übernehmen");
-  await expect(
-    page.getByRole("status").filter({ hasText: "Übernommen: 3 angelegt" }),
-  ).toBeVisible();
-  await page.getByRole("link", { name: "Zu den Stellen" }).click();
-  await page.getByLabel("Suchen").fill("Fachgruppe A");
-  await expect(
-    page.getByRole("rowheader", { name: /Assistenz/ }),
-  ).toBeVisible();
-  await cleanup();
+  await page.getByLabel("Stand").selectOption("erledigt");
+  await expect(page.getByText("Noch keine erledigten Vorgänge.")).toBeVisible();
 });
 
 test("Kontingent anlegen, bearbeiten und löschen", async ({

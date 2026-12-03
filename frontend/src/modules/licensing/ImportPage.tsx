@@ -8,38 +8,40 @@ import { FilterBar } from "../../components/FilterBar";
 import { FormStep } from "../../components/FormStep";
 import { InfoTip } from "../../components/InfoTip";
 import { Link } from "../../components/Link";
-import { LICENSING_PACKAGES_PATH, LICENSING_POSITIONS_PATH } from "../../navigation";
+import { PersonName } from "../../components/PersonName";
+import {
+  LICENSING_CASES_PATH,
+  LICENSING_PACKAGES_PATH,
+  LICENSING_POSITIONS_PATH,
+} from "../../navigation";
 import {
   applyImport,
-  checkImport,
   fetchOrgs,
   fetchPackages,
+  previewImport,
   readImportFile,
   type ColumnRole,
   type ImportAction,
   type ImportApplyResult,
-  type ImportCheck,
-  type ImportCheckRow,
-  type ImportPackageMap,
+  type ImportPreview,
+  type ImportPreviewRow,
   type ImportSheet,
+  type ImportSheetIn,
   type MatchCategory,
   type Org,
   type Package,
 } from "./api";
+import { CASE_KIND_LABELS } from "./CasesPage";
 import { LicensingHead } from "./shared";
 
 const PAGE = 200;
 
 export const ROLE_LABELS: Record<ColumnRole, string> = {
-  title: "Stelle",
+  cost_center: "Bezeichnung der Kostenstelle",
+  given_name: "Vorname",
+  name_prefix: "Vorsatzwort (von, van …)",
+  surname: "Nachname",
   staff_group: "Beschäftigungsgruppe",
-  cost_center: "Kostenstelle",
-  department: "Abteilung",
-  group_label: "Gruppe (Text)",
-  group_mark: "Gruppe (Kreuz in der Spalte)",
-  name: "Name der Person",
-  license: "Lizenz (Text)",
-  license_mark: "Lizenz (Kreuz in der Spalte)",
   ignore: "nicht übernehmen",
 };
 
@@ -49,59 +51,33 @@ export const MATCH_LABELS: Record<MatchCategory, string> = {
   aehnlich: "Ähnlich",
   deaktiviert: "Konto deaktiviert",
   nicht_gefunden: "Nicht gefunden",
-  ohne_namen: "Ohne Namen",
+  ohne_namen: "Unbesetzt",
 };
 
-const FLAG_LABELS: Record<string, string> = {
-  doppelt: "Person mehrmals in der Datei",
-  gleich: "gleiche Zeile schon weiter oben",
-  schon_auf_stelle: "Person steht schon auf einer anderen Stelle",
-  mehrere_basis: "Mehrere Basispakete in der Zeile: nur das erste übernommen",
+const ACTION_LABELS: Record<ImportAction, string> = {
+  anlegen: "Neu",
+  aktualisieren: "Geändert",
+  unveraendert: "Unverändert",
+  weglassen: "Weggelassen",
 };
 
 interface SheetChoice {
   include: boolean;
   /** Vorhandene Organisation; null: noch nicht gewählt (Pflicht) */
   orgId: number | null;
-  /** Paket für Zeilen ohne eigenen Lizenzwert; null: keine Lizenz */
+  /** Paket für neu angelegte Stellen; null: keine Lizenz */
   packageId: number | null;
   roles: ColumnRole[];
 }
 
-/** Entscheidung je Zeile: wer auf die Stelle kommt und was passiert. */
-interface RowChoice {
-  /** Objekt-ID, „text“ (Name als Text) oder „keine“ (frei) */
-  person: string;
-  action: ImportAction;
-}
-
-function defaultChoice(row: ImportCheckRow, picked?: string): RowChoice {
-  return {
-    person:
-      picked ??
-      (row.match === "eindeutig" && row.person ? row.person.oid : row.name ? "text" : "keine"),
-    action: row.action,
-  };
-}
-
-/** Von Hand gewählte Personen für den Server: Objekt-ID oder leer (Text oder frei). */
-function personsIn(picked: Record<string, string>): Record<string, string> {
-  return Object.fromEntries(
-    Object.entries(picked).map(([id, value]) => [
-      id,
-      value === "text" || value === "keine" ? "" : value,
-    ]),
-  );
-}
-
-type Filter = "alle" | MatchCategory | "hinweise";
+type Filter = "alle" | ImportAction | "vorgang";
 
 type Step = 1 | 2 | 3 | 4;
 
 const STEPS: { step: Step; label: string }[] = [
   { step: 1, label: "Datei" },
   { step: 2, label: "Blätter zuordnen" },
-  { step: 3, label: "Prüfen" },
+  { step: 3, label: "Vorschau" },
   { step: 4, label: "Übernommen" },
 ];
 
@@ -144,18 +120,13 @@ function ImportSteps({
   );
 }
 
-/** M365 › Lizenzverwaltung › Import: Stellen aus der bisherigen Excel-Liste übernehmen. */
+/** M365 › Lizenzverwaltung › Abgleich Personalliste: Stellen mit der Personalliste abgleichen. */
 export function ImportPage() {
   const [orgs, setOrgs] = useState<Org[]>([]);
   const [packages, setPackages] = useState<Package[]>([]);
   const [sheets, setSheets] = useState<ImportSheet[] | null>(null);
   const [choices, setChoices] = useState<SheetChoice[]>([]);
-  const [check, setCheck] = useState<ImportCheck | null>(null);
-  const [packageMap, setPackageMap] = useState<ImportPackageMap>({});
-  const [mode, setMode] = useState<"neu" | "aktualisieren">("neu");
-  const [rowChoices, setRowChoices] = useState<Record<string, RowChoice>>({});
-  // Von Hand gewählte Personen je Zeile; die Prüfung rechnet Zuordnung und Vorschlag damit neu
-  const [personMap, setPersonMap] = useState<Record<string, string>>({});
+  const [check, setCheck] = useState<ImportPreview | null>(null);
   const [filter, setFilter] = useState<Filter>("alle");
   const [search, setSearch] = useState("");
   const [limit, setLimit] = useState(PAGE);
@@ -228,7 +199,7 @@ export function ImportPage() {
   const missingOrg = (sheets ?? []).filter(
     (_, index) => choices[index]?.include && choices[index]?.orgId === null,
   );
-  const sheetsIn = () =>
+  const sheetsIn = (): ImportSheetIn[] =>
     (sheets ?? []).flatMap((sheet, index) => {
       const choice = choices[index];
       return choice?.include && choice.orgId !== null
@@ -245,48 +216,18 @@ export function ImportPage() {
         : [];
     });
 
-  const runCheck = (
-    nextMap = packageMap,
-    nextMode = mode,
-    next = false,
-    nextPersons = next ? {} : personMap,
-  ) => {
+  const runPreview = () => {
     setBusy(true);
     setMessage(null);
-    const before = check;
-    checkImport({
-      sheets: sheetsIn(),
-      packages: nextMap,
-      mode: nextMode,
-      persons: personsIn(nextPersons),
-    })
+    previewImport({ sheets: sheetsIn() })
       .then((checked) => {
         setCheck(checked);
-        if (next) {
-          setStep(3);
-        }
-        setPackageMap(checked.packages);
-        setPersonMap(nextPersons);
-        // Von Hand geänderte Aktionen bleiben, solange sie zur Zeile noch passen
-        const oldRows = new Map((before?.rows ?? []).map((row) => [row.id, row]));
-        setRowChoices((current) =>
-          Object.fromEntries(
-            checked.rows.map((row) => {
-              const fresh = defaultChoice(row, nextPersons[row.id]);
-              const old = oldRows.get(row.id);
-              const mine = current[row.id];
-              const valid =
-                mine !== undefined &&
-                (mine.action === "weglassen" ||
-                  (mine.action === "anlegen") === (row.existing_id === null));
-              const changedByHand = !next && old && mine && mine.action !== old.action;
-              return [row.id, changedByHand && valid ? { ...fresh, action: mine.action } : fresh];
-            }),
-          ),
-        );
+        setFilter("alle");
+        setSearch("");
         setLimit(PAGE);
+        setStep(3);
       })
-      .catch((problem: unknown) => fail(problem, "Die Prüfung ist fehlgeschlagen."))
+      .catch((problem: unknown) => fail(problem, "Der Abgleich ist fehlgeschlagen."))
       .finally(() => setBusy(false));
   };
 
@@ -294,74 +235,43 @@ export function ImportPage() {
     setChoices((current) =>
       current.map((choice, position) => (position === index ? { ...choice, ...change } : choice)),
     );
-  const setRow = (id: string, change: Partial<RowChoice>) =>
-    setRowChoices((current) => {
-      const before = current[id];
-      return before ? { ...current, [id]: { ...before, ...change } } : current;
-    });
 
   const rows = check?.rows ?? [];
+  const missing = check?.missing ?? [];
+  const counts = check?.counts ?? {};
+  const caseCount =
+    (counts.vorgang_person ?? 0) +
+    (counts.vorgang_bezeichnung ?? 0) +
+    (counts.vorgang_nicht_in_liste ?? 0);
   const needle = search.trim().toLocaleLowerCase("de");
   const shown = rows.filter(
     (row) =>
       (filter === "alle" ||
-        (filter === "hinweise"
-          ? row.flags.length > 0 || row.changes.length > 0
-          : row.match === filter)) &&
+        (filter === "vorgang" ? row.cases.length > 0 : row.action === filter)) &&
       (needle === "" ||
-        [row.title, row.name, row.cost_center, row.department, row.sheet].some((text) =>
+        [row.title, row.name, row.cost_center, row.staff_group].some((text) =>
           text.toLocaleLowerCase("de").includes(needle),
         )),
   );
-  const decided = rows.map((row) => ({ row, choice: rowChoices[row.id] ?? defaultChoice(row) }));
-  const toCreate = decided.filter((item) => item.choice.action === "anlegen").length;
-  const toUpdate = decided.filter((item) => item.choice.action === "aktualisieren").length;
-  const toSkip = decided.length - toCreate - toUpdate;
 
-  const apply = () => {
-    const sheetsOut = (sheets ?? []).flatMap((sheet, index) => {
-      const choice = choices[index];
-      return choice?.include && choice.orgId !== null
-        ? [{ name: sheet.name, org_id: choice.orgId }]
-        : [];
-    });
-    const rowsOut = decided.map(({ row, choice }) => {
-      const candidate = [row.person, ...row.candidates].find((item) => item?.oid === choice.person);
-      return {
-        sheet: row.sheet,
-        action: choice.action,
-        existing_id: row.existing_id,
-        title: row.title,
-        staff_group: row.staff_group,
-        cost_center: row.cost_center,
-        department: row.department,
-        group_label: row.group_label,
-        person: candidate ? { oid: candidate.oid, name: candidate.name, upn: candidate.upn } : null,
-        person_text: !candidate && choice.person === "text" ? row.name : "",
-        package_ids: row.package_ids,
-      };
-    });
-    return applyImport({ sheets: sheetsOut, rows: rowsOut }).then(
+  const apply = () =>
+    applyImport({ sheets: sheetsIn() }).then(
       (done) => {
         setResult(done);
         setStep(4);
         setMessage({
           kind: "status",
-          text: `Übernommen: ${done.created} angelegt, ${done.updated} aktualisiert, ${done.skipped} weggelassen.`,
+          text: `Abgleich übernommen: ${done.created} angelegt, ${done.updated} aktualisiert, ${done.cases_new} neue Vorgänge.`,
         });
       },
-      (problem: unknown) => fail(problem, "Der Import ließ sich nicht übernehmen."),
+      (problem: unknown) => fail(problem, "Der Abgleich ließ sich nicht übernehmen."),
     );
-  };
-
-  const counts = check?.counts ?? {};
-  const hinted = rows.filter((row) => row.flags.length > 0 || row.changes.length > 0).length;
 
   return (
     <div className="page page-wide fg-page lz-import-page">
       <LicensingHead
-        title="Import"
-        sub="Stellen aus der bisherigen Excel-Liste übernehmen. Die Datei wird nicht gespeichert; Personen werden über Vor- und Nachname in Entra gesucht."
+        title="Abgleich mit der Personalliste"
+        sub="Die Personalliste gibt den Stand vor. Eindeutiges wird übernommen, alles, was eine Entscheidung braucht, wird ein Vorgang. Die Datei wird nicht gespeichert, gelöscht wird nichts."
       />
 
       <div ref={stepsRef} className="lz-import-steps-wrap">
@@ -389,8 +299,9 @@ export function ImportPage() {
             />
           </div>
           <p className="small form-wide">
-            Jedes Blatt wird eine Organisation. Die erste Zeile mit mehreren Überschriften gilt als
-            Kopfzeile; Summenzeilen und -spalten werden nicht übernommen.
+            Die Personalliste mit Bezeichnung der Kostenstelle, Vorname, Vorsatzwort, Nachname und
+            Beschäftigungsgruppe. Jedes Blatt gehört zu einer Organisation; die erste Zeile mit
+            mehreren Überschriften gilt als Kopfzeile.
           </p>
           {busy && <p role="status">Die Datei wird gelesen …</p>}
           {sheets && !busy && (
@@ -440,7 +351,7 @@ export function ImportPage() {
                       {choice.orgId === null
                         ? "Organisation fehlt"
                         : (orgs.find((org) => org.id === choice.orgId)?.name ?? "bestehend")}
-                      {" · Paket ohne Lizenz: "}
+                      {" · Paket für neue Stellen: "}
                       {packages.find((pack) => pack.id === choice.packageId)?.name ?? "keine"}
                       {" · "}
                       {choice.roles.filter((role) => role !== "ignore").length} von{" "}
@@ -506,7 +417,7 @@ export function ImportPage() {
                   <>
                     <div className="tool-row">
                       <label className="filter-field">
-                        Paket für Zeilen ohne Lizenz <InfoTip term="lizenzen.import-paket" />
+                        Paket für neue Stellen <InfoTip term="lizenzen.import-paket" />
                         <select
                           value={choice.packageId ?? ""}
                           onChange={(event) =>
@@ -580,81 +491,67 @@ export function ImportPage() {
             <button type="button" className="button button-secondary" onClick={() => setStep(1)}>
               Zurück
             </button>
-            <label className="filter-field">
-              Schon vorhandene Stellen
-              <select
-                value={mode}
-                onChange={(event) => setMode(event.target.value as "neu" | "aktualisieren")}
-              >
-                <option value="neu">nur Neues übernehmen</option>
-                <option value="aktualisieren">aktualisieren (mit Liste der Änderungen)</option>
-              </select>
-            </label>
             <button
               type="button"
               className="button button-primary"
               disabled={busy || included.length === 0 || missingOrg.length > 0}
-              onClick={() => runCheck(packageMap, mode, true)}
+              onClick={runPreview}
             >
-              {busy ? "Wird geprüft …" : "Weiter zu Prüfen"}
+              {busy ? "Wird abgeglichen …" : "Weiter zur Vorschau"}
             </button>
           </div>
         </FormStep>
       )}
 
       {check && step === 3 && (
-        <FormStep number={3} title="Prüfen und entscheiden">
-          {check.people_error && <p className="hint-box hint-bad">{check.people_error}</p>}
-          {Object.keys(packageMap).length > 0 && (
-            <section aria-labelledby="lz-import-lizenzen">
-              <h3 id="lz-import-lizenzen">Lizenzwerte den Paketen zuordnen</h3>
-              <p className="small">
-                Je Organisation, denn „E3“ kann überall ein anderes Paket sein.
-              </p>
-              {Object.entries(packageMap).map(([sheetName, values]) => {
-                const orgId =
-                  choices[(sheets ?? []).findIndex((sheet) => sheet.name === sheetName)]?.orgId;
-                const orgName =
-                  orgId == null
-                    ? `${sheetName} (neu)`
-                    : (orgs.find((org) => org.id === orgId)?.name ?? sheetName);
-                return (
-                  <fieldset key={sheetName} className="lz-import-packages">
-                    <legend>{orgName}</legend>
-                    <div className="tool-row">
-                      {Object.keys(values).map((value) => (
-                        <label key={value} className="filter-field">
-                          „{value}“
-                          <select
-                            aria-label={`Paket für „${value}“ in ${orgName}`}
-                            value={values[value] ?? ""}
-                            onChange={(event) => {
-                              const next = {
-                                ...packageMap,
-                                [sheetName]: {
-                                  ...values,
-                                  [value]: event.target.value ? Number(event.target.value) : null,
-                                },
-                              };
-                              setPackageMap(next);
-                              runCheck(next);
-                            }}
-                          >
-                            <option value="">keine Lizenz</option>
-                            {packages.map((pack) => (
-                              <option key={pack.id} value={pack.id}>
-                                {pack.name}
-                              </option>
-                            ))}
-                          </select>
-                        </label>
-                      ))}
-                    </div>
-                  </fieldset>
-                );
-              })}
-            </section>
+        <FormStep number={3} title="Vorschau">
+          {check.people_error && (
+            <p className="hint-box hint-bad">
+              {check.people_error} Ohne Entra lässt sich nicht abgleichen.
+            </p>
           )}
+          <ul className="lz-import-summary">
+            <li>
+              <strong>{counts.anlegen ?? 0}</strong> Stellen werden angelegt
+            </li>
+            <li>
+              <strong>{counts.aktualisieren ?? 0}</strong> Stellen werden aktualisiert
+            </li>
+            <li>
+              <strong>{counts.unveraendert ?? 0}</strong> unverändert
+            </li>
+            {(counts.weglassen ?? 0) > 0 && (
+              <li>
+                <strong>{counts.weglassen}</strong> Zeilen weggelassen (siehe Hinweis)
+              </li>
+            )}
+            <li>
+              <strong>{caseCount}</strong> Vorgänge zum Durcharbeiten{" "}
+              <InfoTip term="lizenzen.import-abgleich" />
+              {caseCount > 0 && (
+                <span className="fg-sub">
+                  {[
+                    counts.vorgang_person
+                      ? `${counts.vorgang_person} × ${CASE_KIND_LABELS.person}`
+                      : "",
+                    counts.vorgang_bezeichnung
+                      ? `${counts.vorgang_bezeichnung} × ${CASE_KIND_LABELS.bezeichnung}`
+                      : "",
+                    counts.vorgang_nicht_in_liste
+                      ? `${counts.vorgang_nicht_in_liste} × ${CASE_KIND_LABELS.nicht_in_liste}`
+                      : "",
+                  ]
+                    .filter(Boolean)
+                    .join(" · ")}
+                </span>
+              )}
+            </li>
+            {check.untouched_free > 0 && (
+              <li>
+                <strong>{check.untouched_free}</strong> freie Stellen bleiben, wie sie sind
+              </li>
+            )}
+          </ul>
           <FilterBar<Filter>
             search={{
               label: "Suchen",
@@ -666,7 +563,7 @@ export function ImportPage() {
               },
             }}
             status={{
-              label: "Abgleich",
+              label: "Ergebnis",
               value: filter,
               onChange: (value) => {
                 setFilter(value);
@@ -674,14 +571,18 @@ export function ImportPage() {
               },
               options: [
                 { value: "alle", label: "Alle", count: rows.length },
-                ...(Object.keys(MATCH_LABELS) as MatchCategory[])
+                ...(Object.keys(ACTION_LABELS) as ImportAction[])
                   .filter((key) => counts[key])
                   .map((key) => ({
                     value: key,
-                    label: MATCH_LABELS[key],
+                    label: ACTION_LABELS[key],
                     count: counts[key] ?? 0,
                   })),
-                { value: "hinweise", label: "Mit Hinweis", count: hinted },
+                {
+                  value: "vorgang",
+                  label: "Mit Vorgang",
+                  count: rows.filter((row) => row.cases.length > 0).length,
+                },
               ],
             }}
             statusSelect
@@ -696,7 +597,7 @@ export function ImportPage() {
           />
           <p className="small fg-count" role="status">
             {shown.length === rows.length ? rows.length : `${shown.length} von ${rows.length}`}{" "}
-            Zeilen · {toCreate} anlegen · {toUpdate} aktualisieren · {toSkip} weglassen
+            Zeilen der Liste
           </p>
           {shown.length === 0 ? (
             <p className="empty">Keine Zeile passt zu Suche und Filter.</p>
@@ -704,123 +605,22 @@ export function ImportPage() {
             <div
               className="table-wrap card-wrap table-sticky"
               role="region"
-              aria-label="Zeilen des Imports"
+              aria-label="Zeilen der Personalliste"
               tabIndex={0}
             >
-              <table className="table-cards fg-table" aria-label="Zeilen des Imports">
+              <table className="table-cards fg-table" aria-label="Zeilen der Personalliste">
                 <thead>
                   <tr>
                     <th scope="col">Stelle</th>
-                    <th scope="col">
-                      Person <InfoTip term="lizenzen.import-abgleich" />
-                    </th>
-                    <th scope="col">Paket</th>
-                    <th scope="col">Hinweise</th>
-                    <th scope="col">Aktion</th>
+                    <th scope="col">Person</th>
+                    <th scope="col">Ergebnis</th>
+                    <th scope="col">Vorgang</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {shown.slice(0, limit).map((row) => {
-                    const choice = rowChoices[row.id] ?? defaultChoice(row);
-                    const options = [row.person, ...row.candidates].filter(
-                      (item, position, all) =>
-                        item !== null &&
-                        all.findIndex((other) => other?.oid === item.oid) === position,
-                    );
-                    const packNames = row.package_ids.map(
-                      (id) => packages.find((pack) => pack.id === id)?.name ?? "?",
-                    );
-                    return (
-                      <tr key={row.id}>
-                        <th scope="row">
-                          {row.title}
-                          <span className="fg-sub">
-                            {[
-                              row.sheet,
-                              `Zeile ${row.line}`,
-                              row.cost_center,
-                              row.department,
-                              row.group_label,
-                            ]
-                              .filter(Boolean)
-                              .join(" · ")}
-                          </span>
-                        </th>
-                        <td data-label="Person">
-                          <span
-                            className={
-                              row.match === "eindeutig"
-                                ? "pill pill-ok"
-                                : row.match === "ohne_namen"
-                                  ? "pill pill-neutral"
-                                  : "pill pill-todo"
-                            }
-                          >
-                            {MATCH_LABELS[row.match]}
-                          </span>{" "}
-                          {row.name || "–"}
-                          {row.match !== "ohne_namen" && (
-                            <select
-                              className="lz-import-person"
-                              aria-label={`Person für ${row.title} (Zeile ${row.line})`}
-                              value={choice.person}
-                              disabled={busy}
-                              onChange={(event) =>
-                                runCheck(packageMap, mode, false, {
-                                  ...personMap,
-                                  [row.id]: event.target.value,
-                                })
-                              }
-                            >
-                              {options.map((item) =>
-                                item ? (
-                                  <option key={item.oid} value={item.oid}>
-                                    {item.name} ({item.upn}){item.enabled ? "" : ", deaktiviert"}
-                                  </option>
-                                ) : null,
-                              )}
-                              <option value="text">Name als Text, ohne Konto</option>
-                              <option value="keine">Stelle frei</option>
-                            </select>
-                          )}
-                        </td>
-                        <td data-label="Paket">
-                          {packNames.length > 0 ? packNames.join(", ") : "keine Lizenz"}
-                          {row.license && <span className="fg-sub">aus „{row.license}“</span>}
-                        </td>
-                        <td data-label="Hinweise">
-                          {row.flags.length === 0 && row.changes.length === 0
-                            ? "–"
-                            : [
-                                ...row.flags.map((flag) => FLAG_LABELS[flag] ?? flag),
-                                ...row.changes,
-                              ].map((text) => (
-                                <span key={text} className="fg-sub">
-                                  {text}
-                                </span>
-                              ))}
-                        </td>
-                        <td data-label="Aktion">
-                          <select
-                            aria-label={`Aktion für ${row.title} (Zeile ${row.line})`}
-                            value={choice.action}
-                            onChange={(event) =>
-                              setRow(row.id, { action: event.target.value as ImportAction })
-                            }
-                          >
-                            {row.existing_id === null && <option value="anlegen">anlegen</option>}
-                            {row.existing_id !== null && (
-                              <option value="aktualisieren">bestehende aktualisieren</option>
-                            )}
-                            {row.existing_id !== null && (
-                              <option value="anlegen">zusätzlich anlegen</option>
-                            )}
-                            <option value="weglassen">weglassen</option>
-                          </select>
-                        </td>
-                      </tr>
-                    );
-                  })}
+                  {shown.slice(0, limit).map((row) => (
+                    <PreviewRow key={row.id} row={row} />
+                  ))}
                 </tbody>
               </table>
             </div>
@@ -836,34 +636,62 @@ export function ImportPage() {
               </button>
             </p>
           )}
+          {missing.length > 0 && (
+            <section aria-labelledby="lz-import-missing">
+              <h3 id="lz-import-missing">
+                Nicht in der Personalliste ({missing.length}){" "}
+                <InfoTip term="lizenzen.vorgang-nicht-in-liste" />
+              </h3>
+              <p className="small">
+                Auf diesen Stellen sitzt jemand, der in der Liste fehlt. Sie bleiben, wie sie sind;
+                du entscheidest im Vorgang, ob die Person ausgetragen wird.
+              </p>
+              <ul className="lz-import-missing">
+                {missing.slice(0, 20).map((item) => (
+                  <li key={item.position_id}>
+                    <PersonName oid={item.person_oid} name={item.person_name} /> –{" "}
+                    {[item.title, item.org_name, item.cost_center].filter(Boolean).join(" · ")}
+                  </li>
+                ))}
+              </ul>
+              {missing.length > 20 && (
+                <p className="small">+ {missing.length - 20} weitere (alle danach als Vorgang)</p>
+              )}
+            </section>
+          )}
           <div className="actions lz-import-actions">
             <button type="button" className="button button-secondary" onClick={() => setStep(2)}>
               Zurück
             </button>
             <ConfirmButton
               className="button button-primary"
-              disabled={busy || toCreate + toUpdate === 0}
+              disabled={busy || Boolean(check.people_error)}
               confirm={{
-                title: "Import übernehmen?",
-                text: `${toCreate} Stellen werden angelegt, ${toUpdate} aktualisiert, ${toSkip} Zeilen weggelassen. Gelöscht wird nichts, in Entra ändert sich nichts.`,
+                title: "Abgleich übernehmen?",
+                text: `${counts.anlegen ?? 0} Stellen werden angelegt, ${counts.aktualisieren ?? 0} aktualisiert und ${caseCount} Vorgänge angelegt oder aktualisiert. Gelöscht wird nichts, Pakete bestehender Stellen bleiben.`,
                 action: "Übernehmen",
               }}
               onConfirm={apply}
             >
-              Übernehmen
+              Abgleich übernehmen
             </ConfirmButton>
           </div>
         </FormStep>
       )}
+
       {result && step === 4 && (
         <section className="panel lz-import-done" aria-labelledby="lz-import-done-title">
-          <h2 id="lz-import-done-title">Import übernommen</h2>
+          <h2 id="lz-import-done-title">Abgleich übernommen</h2>
           <p>
-            {result.created} Stellen angelegt, {result.updated} aktualisiert, {result.skipped}{" "}
-            Zeilen weggelassen.
+            {result.created} Stellen angelegt, {result.updated} aktualisiert, {result.unchanged}{" "}
+            unverändert, {result.skipped} Zeilen weggelassen. {result.cases_new} neue Vorgänge,{" "}
+            {result.cases_closed} erledigt.
           </p>
           <div className="actions">
-            <Link to={LICENSING_POSITIONS_PATH} className="button button-primary">
+            <Link to={LICENSING_CASES_PATH} className="button button-primary">
+              Zu den Vorgängen
+            </Link>
+            <Link to={LICENSING_POSITIONS_PATH} className="button button-secondary">
               Zu den Stellen
             </Link>
             <button
@@ -878,12 +706,58 @@ export function ImportPage() {
                 setStep(1);
               }}
             >
-              Neuen Import starten
+              Weitere Liste abgleichen
             </button>
           </div>
         </section>
       )}
       <Feedback message={message} onClose={() => setMessage(null)} />
     </div>
+  );
+}
+
+function PreviewRow({ row }: { row: ImportPreviewRow }) {
+  return (
+    <tr>
+      <th scope="row">
+        {row.title}
+        {row.title_open && <span className="pill pill-todo">vorläufig</span>}
+        <span className="fg-sub">
+          {[row.cost_center, `Zeile ${row.line}`].filter(Boolean).join(" · ")}
+        </span>
+      </th>
+      <td data-label="Person">
+        {row.name ? (
+          <PersonName oid={row.person?.oid ?? null} name={row.person?.name ?? row.name} />
+        ) : (
+          "unbesetzt"
+        )}
+        {row.name && (
+          <span className="fg-sub">
+            <span className={row.match === "eindeutig" ? "pill pill-ok" : "pill pill-todo"}>
+              {MATCH_LABELS[row.match]}
+            </span>
+          </span>
+        )}
+      </td>
+      <td data-label="Ergebnis">
+        {ACTION_LABELS[row.action]}
+        {row.changes.map((text) => (
+          <span key={text} className="fg-sub">
+            {text}
+          </span>
+        ))}
+        {row.note && <span className="fg-sub">{row.note}</span>}
+      </td>
+      <td data-label="Vorgang">
+        {row.cases.length === 0
+          ? "–"
+          : row.cases.map((kind) => (
+              <span key={kind} className="fg-sub">
+                {CASE_KIND_LABELS[kind]}
+              </span>
+            ))}
+      </td>
+    </tr>
   );
 }
