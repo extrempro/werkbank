@@ -261,6 +261,42 @@ export interface SettingTree extends TreeCounts {
 }
 
 /** Dienst › Bereich › Objekt mit Zählern; Eigenschaften lädt fetchSettings je Objekt. */
+/** Objekt-IDs aller Treffer des Filters (für „Alle N Treffer wählen“). */
+export function fetchSettingIds(filter: SettingFilter): Promise<{ ids: number[]; total: number }> {
+  return getJson(`${BASE}/setting-ids?${settingParams(filter).toString()}`);
+}
+
+export interface SettingBulk {
+  ids: number[];
+  field: "criticality" | "owner" | "target_current";
+  /** Kritikalität bzw. Verantwortlich; leer: Feld leeren */
+  value?: string;
+}
+
+export function previewSettingBulk(body: SettingBulk): Promise<BulkPreview> {
+  return postJson(`${BASE}/settings/bulk/preview`, body, { quiet: true });
+}
+
+export function applySettingBulk(body: SettingBulk): Promise<BulkDone> {
+  return postJson(`${BASE}/settings/bulk/apply`, body);
+}
+
+/** Einstellungen als Excel: die gewählten oder alle Treffer des Filters. */
+export function exportSettings(filter: SettingFilter, ids?: number[]): Promise<void> {
+  return downloadFile(
+    `${BASE}/settings/export`,
+    ids
+      ? { ids }
+      : {
+          search: filter.search || null,
+          workload: filter.workload || null,
+          include_removed: filter.includeRemoved,
+          only_deviating: filter.onlyDeviating,
+        },
+    "einstellungen.xlsx",
+  );
+}
+
 export function fetchSettingTree(filter: SettingFilter): Promise<SettingTree> {
   return getJson(`${BASE}/settings/tree?${settingParams(filter).toString()}`);
 }

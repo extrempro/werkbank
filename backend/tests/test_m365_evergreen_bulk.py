@@ -13,7 +13,7 @@ from tests.test_m365_api import BASE, ORIGIN, client_for
 from tests.test_m365_api import db as m365_db  # noqa: F401
 from werkbank.core.models import AuditLog
 from werkbank.modules.evergreen.models import EvEntry
-from werkbank.modules.m365_config.models import CfgChange, CfgSettingMeta
+from werkbank.modules.m365_config.models import CfgChange, CfgSettingMeta, CfgSettingMetaHistory
 
 ORIGIN_HEADERS = {"Origin": ORIGIN}
 
@@ -70,6 +70,50 @@ def test_changes_sort_bulk_review_and_export(m365_db: Session) -> None:  # noqa:
     assert "Bewertung" in text and "gewollt" in text
 
 
+def test_settings_bulk_meta_target_and_export(m365_db: Session) -> None:  # noqa: F811
+    db = m365_db
+    reviewer = client_for(["Config.Reviewer"], "m365-einstellungen-mehrfach")
+    reader = client_for(["Config.Reader"], "m365-einstellungen-leser")
+    found = reader.get(f"{BASE}/setting-ids").json()
+    ids = found["ids"]
+    assert found["total"] == len(ids) and len(ids) >= 2
+    url = f"{BASE}/settings/bulk"
+
+    crit = {"ids": ids, "field": "criticality", "value": "hoch"}
+    preview = reviewer.post(f"{url}/preview", json=crit, headers=ORIGIN_HEADERS).json()
+    assert preview["affected"] == len(ids)
+    assert reviewer.post(f"{url}/apply", json=crit, headers=ORIGIN_HEADERS).json()[
+        "affected"
+    ] == len(ids)
+    again = reviewer.post(f"{url}/preview", json=crit, headers=ORIGIN_HEADERS).json()
+    assert again["affected"] == 0
+    bad = {**crit, "value": "extrem"}
+    assert reviewer.post(f"{url}/preview", json=bad, headers=ORIGIN_HEADERS).status_code == 422
+
+    owner = {"ids": ids[:1], "field": "owner", "value": "Team Beispiel"}
+    reviewer.post(f"{url}/apply", json=owner, headers=ORIGIN_HEADERS)
+    target = {"ids": ids, "field": "target_current"}
+    done = reviewer.post(f"{url}/apply", json=target, headers=ORIGIN_HEADERS).json()
+    assert done["affected"] + done["skipped"] == len(ids)
+    db.expire_all()
+    meta = db.get(CfgSettingMeta, ids[0])
+    assert meta is not None and meta.criticality == "hoch" and meta.owner == "Team Beispiel"
+    fields = set(
+        db.scalars(
+            select(CfgSettingMetaHistory.field).where(CfgSettingMetaHistory.setting_id == ids[0])
+        )
+    )
+    assert {"kritikalitaet", "verantwortlich"} <= fields
+    # Soll-Wert = aktueller Wert: weicht danach nicht ab
+    deviating = reader.get(f"{BASE}/setting-ids", params={"only_deviating": True}).json()
+    assert not set(deviating["ids"]) & set(ids[: done["affected"]])
+    assert reader.post(f"{url}/apply", json=crit, headers=ORIGIN_HEADERS).status_code == 403
+    assert db.scalar(select(AuditLog.id).where(AuditLog.action == "metadaten.mehrfach_geaendert"))
+    exported = reader.post(f"{BASE}/settings/export", json={"ids": ids[:1]}, headers=ORIGIN_HEADERS)
+    assert exported.status_code == 200
+    assert "Team Beispiel" in sheet(exported.content)
+
+
 def test_evergreen_bulk_close_reopen_topic_and_export(ev_db: Session) -> None:  # noqa: F811
     db = ev_db
     client = editor()
@@ -98,6 +142,28 @@ def test_evergreen_bulk_close_reopen_topic_and_export(ev_db: Session) -> None:  
     bad = {**topic, "topic": "gibtsnicht"}
     assert client.post(f"{url}/preview", json=bad, headers=HEADERS).status_code == 422
     assert reader.post(f"{url}/apply", json=topic, headers=HEADERS).status_code == 403
+
+    # Notiz an mehrere: abgeschlossene gehen nicht, neue werden „bearbeitet“
+    client.post(f"{url}/apply", json=close | {"ids": ids[:1]}, headers=HEADERS)
+    assert (
+        client.post(f"{url}/preview", json={"ids": ids, "action": "notiz"}, headers=HEADERS)
+    ).status_code == 422
+    noted = {"ids": ids, "action": "notiz", "note": "Mit dem Team besprochen"}
+    preview = client.post(f"{url}/preview", json=noted, headers=HEADERS).json()
+    assert preview["affected"] == 2
+    assert {
+        "kind": "nicht_moeglich",
+        "count": 1,
+        "reason": "abgeschlossen, erst wieder öffnen",
+    } in preview["groups"]
+    assert client.post(f"{url}/apply", json=noted, headers=HEADERS).json()["affected"] == 2
+    # Als gelesen: nur neue Einträge ändern sich
+    fresh = new_entry(client, "Neuerung neu")
+    read = {"ids": [*ids, fresh], "action": "gelesen"}
+    done = client.post(f"{url}/apply", json=read, headers=HEADERS).json()
+    assert (done["affected"], done["unchanged"]) == (1, 3)
+    db.expire_all()
+    assert db.get(EvEntry, fresh).status == "bearbeitet"  # type: ignore[union-attr]
 
     db.execute(update(EvEntry).values(topic=None))
     db.commit()

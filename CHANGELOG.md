@@ -4,6 +4,13 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.213.0] – 2026-12-01
+
+### Hinzugefügt
+
+- M365 › Einstellungen: **Mehrfachaktionen** im Baum (Kästchen vor den Eigenschaften aufgeklappter Objekte, „Angezeigte wählen“, „Alle N Treffer wählen“): Kritikalität setzen oder leeren, Verantwortlich setzen oder leeren, aktuellen Wert als Soll-Wert festschreiben; Vorschau, Verlauf der Angaben je Einstellung, ab 500 im Hintergrund. Excel-Export aller Treffer bzw. der Auswahl. Endpunkte `settings/bulk/preview|apply`, `setting-ids`, `settings/export`.
+- M365 › Neuerungen: Mehrfachaktionen **Notiz anfügen** (abgeschlossene werden übersprungen) und **Als gelesen markieren** (neu → bearbeitet).
+
 ## [0.212.0] – 2026-12-01
 
 ### Geändert
