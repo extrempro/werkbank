@@ -24,6 +24,22 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.213.0",
+    date: "2026-12-01",
+    summary:
+      "M365: mehrere Einstellungen auf einmal pflegen, Notiz und „gelesen“ für mehrere Neuerungen.",
+    sections: [
+      {
+        area: "Microsoft 365",
+        entries: [
+          "Unter „Einstellungen“ hakst du mehrere Eigenschaften an und setzt für alle auf einmal Kritikalität oder Verantwortlich oder schreibst den heutigen Wert als Soll-Wert fest. Vorher zeigt ein Fenster, was sich ändert.",
+          "Die Einstellungen lassen sich als Excel-Datei herunterladen, alle Treffer oder nur die gewählten.",
+          "Bei den Neuerungen fügst du mehreren Einträgen dieselbe Notiz an oder markierst neue als gelesen.",
+        ],
+      },
+    ],
+  },
+  {
     version: "0.212.0",
     date: "2026-12-01",
     summary:
