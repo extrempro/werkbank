@@ -4,6 +4,14 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.218.0] – 2026-12-03
+
+### Neu
+- DNS-Abgleich mit NetBox: „Bewusst so lassen“ für Abweichungen (nur Werkbank-Admins mit Monitoring-Lesen), mit Pflichtgrund; gilt, bis sich Status oder Werte ändern (Fingerabdruck), gelassene Einträge zählen nicht als Problem und melden sich nicht in der Glocke. Ansicht „Bewusst so gelassen“ mit „Wieder öffnen“. Tabelle `mon_dns_accepted` (Migration 0120), `POST /api/monitoring/dns/accept` und `/dns/reopen`, Audit.
+
+### Geändert
+- DNS-Abgleich: jeder Eintrag öffnet als Prüfblatt von rechts (NetBox gegen öffentlich, Name und Werte zum Kopieren, „In NetBox öffnen“, ↑↓ blättern, nach einer Entscheidung weiter zum nächsten).
+
 ## [0.217.0] – 2026-12-03
 
 ### Geändert

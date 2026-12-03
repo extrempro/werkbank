@@ -4,7 +4,7 @@ from datetime import datetime, timedelta
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, HTTPException, Request
-from pydantic import BaseModel
+from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -13,16 +13,21 @@ from werkbank.core.app_settings import NETBOX_KEY, get_setting
 from werkbank.core.audit import write_audit
 from werkbank.core.deps import DbDep, require_roles
 from werkbank.core.models import Job, JobStatus
+from werkbank.core.people import oid_of, user_oids
 from werkbank.core.roles import Role
 from werkbank.core.sessions import CurrentUser, now_utc
+from werkbank.modules.monitoring.compare import PROBLEMS
 from werkbank.modules.monitoring.dns_check import (
     DNS_CHECK,
     DNS_CHECK_INTERVAL,
     KEEP_RUNS_DAYS,
+    accepted_keys,
+    accepted_rows,
+    fingerprint,
     latest_ok_runs,
     new_problem_keys,
 )
-from werkbank.modules.monitoring.models import MonDnsRow, MonDnsRun
+from werkbank.modules.monitoring.models import MonDnsAccepted, MonDnsRow, MonDnsRun
 from werkbank.worker.jobs import enqueue
 
 router = APIRouter(prefix="/api/monitoring")
@@ -61,6 +66,12 @@ class RowOut(BaseModel):
     extra: list[str]
     notes: list[str]
     netbox_url: str | None
+    # „Bewusst so lassen“ (nur bei Problemen, solange sich Status und Werte nicht ändern)
+    accepted: bool = False
+    accepted_reason: str = ""
+    accepted_by: str = ""
+    accepted_by_oid: str | None = None
+    accepted_at: datetime | None = None
 
 
 class HistoryOut(BaseModel):
@@ -129,13 +140,19 @@ def dns_overview(user: MonitoringUser, db: DbDep) -> DnsOut:
     _, new_keys = new_problem_keys(db)
     rows: list[RowOut] = []
     if result is not None:
-        for row in db.scalars(
-            select(MonDnsRow)
-            .where(MonDnsRow.run_id == result.id)
-            .order_by(MonDnsRow.zone, MonDnsRow.fqdn, MonDnsRow.type)
-        ):
+        stored = list(
+            db.scalars(
+                select(MonDnsRow)
+                .where(MonDnsRow.run_id == result.id)
+                .order_by(MonDnsRow.zone, MonDnsRow.fqdn, MonDnsRow.type)
+            )
+        )
+        kept = accepted_rows(db, stored)
+        oids = user_oids(db, [item.accepted_by_id for item in kept.values()])
+        for row in stored:
             data = row.data if isinstance(row.data, dict) else {}
             url = data.get("netbox_url")
+            decision = kept.get(row.key)
             rows.append(
                 RowOut(
                     key=row.key,
@@ -151,6 +168,11 @@ def dns_overview(user: MonitoringUser, db: DbDep) -> DnsOut:
                     extra=_strings(data.get("extra")),
                     notes=_strings(data.get("notes")),
                     netbox_url=url if isinstance(url, str) and url.startswith("https://") else None,
+                    accepted=decision is not None,
+                    accepted_reason=decision.reason if decision else "",
+                    accepted_by=decision.accepted_by if decision else "",
+                    accepted_by_oid=oid_of(oids, decision.accepted_by_id) if decision else None,
+                    accepted_at=decision.accepted_at if decision else None,
                 )
             )
     since = now_utc() - timedelta(days=KEEP_RUNS_DAYS)
@@ -198,7 +220,11 @@ def dns_summary(user: MonitoringUser, db: DbDep) -> DnsSummaryOut:
         last_run_at=last.started_at if last else None,
         last_status=last.status if last else None,
         result_at=result.finished_at or result.started_at if result else None,
-        deviations=sum(int(v) for k, v in counts.items() if k != "ok" and isinstance(v, int)),
+        deviations=max(
+            sum(int(v) for k, v in counts.items() if k != "ok" and isinstance(v, int))
+            - (len(accepted_keys(db, result.id)) if result is not None else 0),
+            0,
+        ),
         next_run_at=_next_run(db),
     )
 
@@ -235,3 +261,97 @@ def run_now(request: Request, user: AdminUser, db: DbDep) -> RunNowOut:
     )
     db.commit()
     return RunNowOut(scheduled_at=planned.scheduled_at)
+
+
+class AcceptIn(BaseModel):
+    key: str = Field(min_length=1, max_length=300)
+    reason: str = Field(min_length=1, max_length=300)
+
+    @field_validator("reason")
+    @classmethod
+    def plain(cls, value: str) -> str:
+        value = _one_line(value)
+        if not value:
+            raise ValueError("Darf nicht leer sein")
+        return value
+
+
+class KeyIn(BaseModel):
+    key: str = Field(min_length=1, max_length=300)
+
+
+def _one_line(value: str) -> str:
+    """Zeilenumbrüche und Steuerzeichen raus, Leerraum zusammenfassen."""
+    return " ".join("".join(char if char.isprintable() else " " for char in value).split())
+
+
+def _admin_reader(user: CurrentUser) -> None:
+    if not user.has_any_role(Role.MONITORING_READER):
+        raise HTTPException(status_code=403, detail="Keine Berechtigung.")
+
+
+def _current_row(db: Session, key: str) -> MonDnsRow:
+    ok_runs = latest_ok_runs(db, 1)
+    row = (
+        db.scalars(
+            select(MonDnsRow).where(MonDnsRow.run_id == ok_runs[0].id, MonDnsRow.key == key)
+        ).first()
+        if ok_runs
+        else None
+    )
+    if row is None:
+        raise HTTPException(status_code=404, detail="Diesen Eintrag gibt es im Abgleich nicht.")
+    return row
+
+
+@router.post("/dns/accept")
+def accept_row(request: Request, body: AcceptIn, user: AdminUser, db: DbDep) -> dict[str, bool]:
+    """Abweichung bewusst so lassen (Admins mit Monitoring-Lesen), mit Pflichtgrund."""
+    _admin_reader(user)
+    row = _current_row(db, body.key)
+    if row.status not in PROBLEMS:
+        raise HTTPException(status_code=422, detail="Der Eintrag ist in Ordnung.")
+    stamp = fingerprint(row.status, row.data)
+    stored = db.get(MonDnsAccepted, row.key)
+    if stored is not None and stored.fingerprint == stamp:
+        raise HTTPException(status_code=409, detail="Der Eintrag ist schon bewusst so gelassen.")
+    if stored is None:
+        stored = MonDnsAccepted(key=row.key)
+        db.add(stored)
+    stored.fingerprint = stamp
+    stored.reason = body.reason
+    stored.accepted_by = user.display_name
+    stored.accepted_by_id = user.user_id
+    stored.accepted_at = now_utc()
+    write_audit(
+        db,
+        module=MODULE,
+        action="dns.abweichung_gelassen",
+        user_id=user.user_id,
+        object_type="dns_eintrag",
+        object_id=row.key,
+        ip=client_ip(request),
+    )
+    db.commit()
+    return {"accepted": True}
+
+
+@router.post("/dns/reopen")
+def reopen_row(request: Request, body: KeyIn, user: AdminUser, db: DbDep) -> dict[str, bool]:
+    """„Bewusst so lassen“ zurücknehmen: der Eintrag zählt wieder als Abweichung."""
+    _admin_reader(user)
+    stored = db.get(MonDnsAccepted, body.key)
+    if stored is None:
+        raise HTTPException(status_code=404, detail="Der Eintrag ist nicht bewusst so gelassen.")
+    db.delete(stored)
+    write_audit(
+        db,
+        module=MODULE,
+        action="dns.abweichung_wieder_offen",
+        user_id=user.user_id,
+        object_type="dns_eintrag",
+        object_id=body.key,
+        ip=client_ip(request),
+    )
+    db.commit()
+    return {"accepted": False}

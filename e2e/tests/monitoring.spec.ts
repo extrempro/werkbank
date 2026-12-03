@@ -259,3 +259,79 @@ test("IT-Monitoring: Zabbix-Übersicht mit Gesamtstand, Standorten und Filtern",
   await expect(page.getByText("Beispielproblem 2")).toBeVisible();
   await expectNoA11yViolations(page);
 });
+
+test("DNS-Abgleich: Abweichung im Prüfblatt bewusst so lassen", async ({
+  page,
+}) => {
+  await loginAs(page, ["Werkbank.Admin", "Monitoring.Reader"], "Ada Admin");
+  // Ohne NetBox gibt es keine Zeilen: Antwort des Servers vorgeben
+  const run = {
+    id: 1,
+    started_at: "2026-12-01T08:00:00Z",
+    finished_at: "2026-12-01T08:01:00Z",
+    status: "ok",
+    error: null,
+    zones: 1,
+    records: 2,
+    queries: 2,
+    counts: { abweichend: 2 },
+    delegations: [],
+    skipped_types: {},
+  };
+  const row = (fqdn: string) => ({
+    key: `${fqdn}|A`,
+    fqdn,
+    type: "A",
+    zone: "example.com",
+    status: "abweichend",
+    new: false,
+    netbox: ["192.0.2.5"],
+    inactive: [],
+    public: ["192.0.2.6"],
+    missing: ["192.0.2.5"],
+    extra: ["192.0.2.6"],
+    notes: [],
+    netbox_url: null,
+  });
+  let reason = "";
+  await page.route("**/api/monitoring/dns", (route) =>
+    route.fulfill({
+      json: {
+        enabled: true,
+        interval_hours: 4,
+        last_run: run,
+        result_run: run,
+        next_run_at: null,
+        rows: [row("mail.example.com"), row("www.example.com")],
+        history: [],
+      },
+    }),
+  );
+  await page.route("**/api/monitoring/dns/accept", (route) => {
+    reason = (route.request().postDataJSON() as { reason: string }).reason;
+    return route.fulfill({ json: { accepted: true } });
+  });
+  await page.goto("/monitoring/dns");
+  await page.getByRole("button", { name: "mail.example.com" }).click();
+  const sheet = page.getByRole("dialog", {
+    name: "DNS-Eintrag: mail.example.com (A)",
+  });
+  await expect(sheet.getByRole("region", { name: "NetBox" })).toContainText(
+    "192.0.2.5",
+  );
+  await expect(sheet.getByText("1 von 2")).toBeVisible();
+  await expectNoA11yViolations(page);
+  await sheet.getByLabel(/Grund/).fill("Umzug geplant");
+  await sheet.getByRole("button", { name: "So lassen" }).click();
+  await page
+    .getByRole("alertdialog")
+    .getByRole("button", { name: "So lassen" })
+    .click();
+  await expect(
+    page.getByText("Der Eintrag ist bewusst so gelassen."),
+  ).toBeVisible();
+  expect(reason).toBe("Umzug geplant");
+  await expect(
+    page.getByRole("dialog", { name: "DNS-Eintrag: www.example.com (A)" }),
+  ).toBeVisible();
+});

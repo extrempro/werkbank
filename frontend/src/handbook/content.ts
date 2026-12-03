@@ -1421,8 +1421,10 @@ export const AREAS: readonly Area[] = [
               {
                 kind: "list",
                 items: [
-                  "Die Filter über der Liste: „Probleme“ zeigt abweichende, fehlende und fehlerhafte Einträge, „Abweichend“, „Fehlt öffentlich“, „Fehler“ und „In Ordnung“ je einen Stand, „Neu“ nur die, die beim letzten Lauf dazukamen, „Alle“ alles. Ein Klick auf eine Kachel oben filtert genauso. Das Suchfeld filtert nach Name, Zone, Typ und Wert.",
-                  "Abweichende Werte sind in den Spalten NetBox und Öffentlich markiert. „In NetBox öffnen“ führt zum Eintrag in NetBox.",
+                  "Die Filter über der Liste: „Probleme“ zeigt abweichende, fehlende und fehlerhafte Einträge, „Abweichend“, „Fehlt öffentlich“, „Fehler“ und „In Ordnung“ je einen Stand, „Neu“ nur die, die beim letzten Lauf dazukamen, „Bewusst so gelassen“ die bewusst so gelassenen, „Alle“ alles. Ein Klick auf eine Kachel oben filtert genauso. Das Suchfeld filtert nach Name, Zone, Typ und Wert.",
+                  "Abweichende Werte sind in den Spalten NetBox und Öffentlich markiert.",
+                  "Ein Klick auf einen Eintrag öffnet ein Blatt von rechts: NetBox und öffentlich nebeneinander, Name und Werte zum Kopieren und „In NetBox öffnen“. Mit ↑↓ blätterst du, Esc oder Zurück im Browser schließt das Blatt.",
+                  "Admins lassen eine Abweichung unter „Bewusst so lassen“ mit einem Grund stehen, zum Beispiel wenn sie gewollt ist. Sie zählt dann nicht mehr als Problem und meldet sich nicht in der Glocke, bis sich Status oder Werte ändern. Unter dem Filter „Bewusst so gelassen“ findest du sie wieder; „Wieder öffnen“ hebt das auf.",
                   "Das Diagramm zeigt für die letzten 90 Tage je Tag den letzten Lauf.",
                   "Nicht geprüft werden Reverse-Zonen privater Adressen, nicht aktive Zonen und extern verwaltete Subdomains (in NetBox als NS-Delegation erfasst; nur deren NS-Einträge werden geprüft).",
                 ],

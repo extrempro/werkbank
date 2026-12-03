@@ -4,20 +4,31 @@ import { errorText, formatDateTime } from "../../api";
 import { LineChart } from "../../components/LineChart";
 import { Link } from "../../components/Link";
 import {
+  acceptDnsRow,
   dailyHistory,
   fetchDnsOverview,
   filterRows,
   groupByZone,
+  reopenDnsRow,
   runDnsCheckNow,
   STATUS_LABELS,
   viewCounts,
   viewFromSearch,
   type DnsOverview,
+  PROBLEM_STATUSES,
   type DnsRow,
   type DnsStatus,
   type DnsView,
 } from "./api";
 import { Feedback } from "../../components/Feedback";
+import { CopyButton } from "../../components/CopyButton";
+import { PersonName } from "../../components/PersonName";
+import { rowLink } from "../../components/rowLink";
+import {
+  ReviewSheet,
+  useReviewSelection,
+  type ReviewSelection,
+} from "../../components/ReviewSheet";
 
 const numbers = new Intl.NumberFormat("de-DE");
 
@@ -36,6 +47,7 @@ const VIEWS: { id: DnsView; label: string }[] = [
   { id: "fehler", label: "Fehler" },
   { id: "ok", label: "In Ordnung" },
   { id: "neu", label: "Neu" },
+  { id: "gelassen", label: "Bewusst so gelassen" },
   { id: "alle", label: "Alle" },
 ];
 
@@ -65,16 +77,27 @@ function Values({ values, marked }: { values: string[]; marked: string[] }) {
   );
 }
 
-function RowView({ row }: { row: DnsRow }) {
+function RowView({
+  row,
+  selected,
+  onOpen,
+}: {
+  row: DnsRow;
+  selected: boolean;
+  onOpen: () => void;
+}) {
   return (
-    <tr>
+    <tr {...rowLink({ onOpen, selected })}>
       <th scope="row" className="dns-name">
-        <code>{row.fqdn}</code>
+        <button type="button" className="button-link row-title" onClick={onOpen}>
+          <code>{row.fqdn}</code>
+        </button>
         {row.new && <span className="pill pill-todo dns-new">neu</span>}
       </th>
       <td data-label="Typ">{row.type}</td>
       <td data-label="Status">
         <span className={PILL[row.status]}>{STATUS_LABELS[row.status]}</span>
+        {row.accepted && <span className="pill pill-neutral">bewusst so gelassen</span>}
       </td>
       <td data-label="NetBox">
         <Values values={row.netbox.length ? row.netbox : row.inactive} marked={row.missing} />
@@ -91,14 +114,179 @@ function RowView({ row }: { row: DnsRow }) {
             {note}
           </p>
         ))}
-        {row.netbox_url && (
-          <a href={row.netbox_url} target="_blank" rel="noopener noreferrer" className="small">
-            In NetBox öffnen
-            <span className="visually-hidden"> (neues Fenster)</span>
-          </a>
-        )}
       </td>
     </tr>
+  );
+}
+
+/** Was an einem Eintrag nicht stimmt, in einem Satz. */
+const SUMMARY: Record<DnsStatus, string> = {
+  ok: "Der Eintrag steht öffentlich genau so im DNS wie in NetBox.",
+  abweichend: "Öffentlich stehen andere Werte im DNS als in NetBox.",
+  fehlt: "Den Eintrag aus NetBox gibt es öffentlich nicht.",
+  fehler: "Die öffentliche Abfrage ist fehlgeschlagen.",
+  inaktiv: "Der Eintrag ist in NetBox nicht aktiv.",
+};
+
+/** Prüfblatt eines DNS-Eintrags: NetBox gegen öffentlich, in NetBox oder beim DNS-Anbieter
+ *  beheben, oder bewusst so lassen. */
+function DnsSheet({
+  row,
+  review,
+  canEdit,
+  onDone,
+  onError,
+}: {
+  row: DnsRow;
+  review: ReviewSelection<DnsRow>;
+  canEdit: boolean;
+  onDone: (text: string) => void;
+  onError: (text: string) => void;
+}) {
+  const [busy, setBusy] = useState(false);
+  const problem = PROBLEM_STATUSES.includes(row.status);
+  const run = (call: () => Promise<unknown>, text: string, failText: string) => {
+    setBusy(true);
+    call()
+      .then(
+        () => onDone(text),
+        (error: unknown) => onError(errorText(error, failText)),
+      )
+      .finally(() => setBusy(false));
+  };
+  const expected = row.netbox.length ? row.netbox : row.inactive;
+  return (
+    <ReviewSheet
+      label={`DNS-Eintrag: ${row.fqdn} (${row.type})`}
+      badges={
+        <>
+          <span className={PILL[row.status]}>{STATUS_LABELS[row.status]}</span>
+          {row.new && <span className="pill pill-todo">neu</span>}
+        </>
+      }
+      title={
+        <>
+          <code>{row.fqdn}</code> {row.type}
+        </>
+      }
+      summary={SUMMARY[row.status]}
+      position={review.position}
+      total={review.total}
+      onPrev={review.prev}
+      onNext={review.next}
+      onClose={review.close}
+      compare={{
+        left: {
+          title: row.netbox.length === 0 && row.inactive.length > 0 ? "NetBox (inaktiv)" : "NetBox",
+          body: <Values values={expected} marked={row.missing} />,
+        },
+        right: { title: "Öffentlich", body: <Values values={row.public} marked={row.extra} /> },
+      }}
+      facts={
+        <>
+          <div>
+            <dt>Zone</dt>
+            <dd>
+              <code>{row.zone}</code>
+            </dd>
+          </div>
+          <div>
+            <dt>Typ</dt>
+            <dd>{row.type}</dd>
+          </div>
+          {row.notes.length > 0 && (
+            <div>
+              <dt>Hinweise</dt>
+              <dd>
+                {row.notes.map((note) => (
+                  <p key={note} className="small dns-note">
+                    {note}
+                  </p>
+                ))}
+              </dd>
+            </div>
+          )}
+        </>
+      }
+      actions={
+        problem ? (
+          <>
+            <p className="small">
+              Die Werkbank ändert nichts an NetBox oder am DNS. Ist NetBox richtig, trag die Werte
+              beim DNS-Anbieter ein; ist das DNS richtig, pass den Eintrag in NetBox an. Beim
+              nächsten Abgleich ist die Abweichung dann weg.
+            </p>
+            <ul className="review-copy">
+              <li>
+                Name: <code>{row.fqdn}</code> <CopyButton value={row.fqdn} label="Namen kopieren" />
+              </li>
+              {expected.length > 0 && (
+                <li>
+                  Werte aus NetBox: <code>{expected.join(", ")}</code>{" "}
+                  <CopyButton value={expected.join("\n")} label="Werte aus NetBox kopieren" />
+                </li>
+              )}
+            </ul>
+            {row.netbox_url && (
+              <div className="actions">
+                <a
+                  className="button button-secondary"
+                  href={row.netbox_url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  In NetBox öffnen
+                  <span className="visually-hidden"> (neues Fenster)</span>
+                </a>
+              </div>
+            )}
+          </>
+        ) : row.netbox_url ? (
+          <div className="actions">
+            <a
+              className="button button-secondary"
+              href={row.netbox_url}
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              In NetBox öffnen
+              <span className="visually-hidden"> (neues Fenster)</span>
+            </a>
+          </div>
+        ) : undefined
+      }
+      keep={
+        problem
+          ? {
+              accepted: Boolean(row.accepted),
+              reason: row.accepted_reason ?? "",
+              by: row.accepted_by ? (
+                <PersonName oid={row.accepted_by_oid ?? null} name={row.accepted_by} />
+              ) : (
+                ""
+              ),
+              at: row.accepted_at ? formatDateTime(row.accepted_at) : "",
+              canEdit,
+              busy,
+              hint: "Zum Beispiel: absichtlich anders, Umzug geplant.",
+              effect:
+                "Der Eintrag zählt nicht mehr als Abweichung und meldet sich nicht in der Glocke. Ändern sich Status oder Werte, ist er wieder offen.",
+              onAccept: (reason) =>
+                run(
+                  () => acceptDnsRow(row.key, reason),
+                  "Der Eintrag ist bewusst so gelassen.",
+                  "Das ließ sich nicht speichern.",
+                ),
+              onReopen: () =>
+                run(
+                  () => reopenDnsRow(row.key),
+                  "Der Eintrag ist wieder offen.",
+                  "Das ließ sich nicht speichern.",
+                ),
+            }
+          : undefined
+      }
+    />
   );
 }
 
@@ -111,6 +299,8 @@ export function DnsCheckPage({ isAdmin }: { isAdmin: boolean }) {
   const [message, setMessage] = useState<{ kind: "status" | "alert"; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
 
+  const [reload, setReload] = useState(0);
+
   useEffect(() => {
     let active = true;
     fetchDnsOverview().then(
@@ -121,7 +311,14 @@ export function DnsCheckPage({ isAdmin }: { isAdmin: boolean }) {
     return () => {
       active = false;
     };
-  }, []);
+  }, [reload]);
+
+  const shown = data ? filterRows(data.rows, view, query) : [];
+  const zones = groupByZone(shown);
+  const review = useReviewSelection(
+    zones.flatMap(([, rows]) => rows),
+    (row) => row.key,
+  );
 
   const onRunNow = () => {
     setBusy(true);
@@ -175,7 +372,6 @@ export function DnsCheckPage({ isAdmin }: { isAdmin: boolean }) {
   const run = data.result_run;
   const last = data.last_run;
   const counts = viewCounts(data.rows);
-  const shown = filterRows(data.rows, view, query);
   const pick = (next: DnsView) => {
     setView(next);
     document.getElementById("dns-eintraege")?.scrollIntoView?.({ block: "start" });
@@ -319,7 +515,7 @@ export function DnsCheckPage({ isAdmin }: { isAdmin: boolean }) {
                 : `${numbers.format(shown.length)} ${shown.length === 1 ? "Eintrag" : "Einträge"}`}
             </p>
           </div>
-          {groupByZone(shown).map(([zone, rows]) => (
+          {zones.map(([zone, rows]) => (
             <div key={zone} className="dns-zone">
               <h3 className="dns-zone-title">
                 <code>{zone}</code>{" "}
@@ -342,7 +538,12 @@ export function DnsCheckPage({ isAdmin }: { isAdmin: boolean }) {
                   </thead>
                   <tbody>
                     {rows.map((row) => (
-                      <RowView key={row.key} row={row} />
+                      <RowView
+                        key={row.key}
+                        row={row}
+                        selected={row.key === review.key}
+                        onOpen={() => review.open(row.key)}
+                      />
                     ))}
                   </tbody>
                 </table>
@@ -388,6 +589,21 @@ export function DnsCheckPage({ isAdmin }: { isAdmin: boolean }) {
             </p>
           </div>
         </section>
+      )}
+      {review.current && (
+        <DnsSheet
+          key={review.current.key}
+          row={review.current}
+          review={review}
+          canEdit={isAdmin}
+          onDone={(text) => {
+            setMessage({ kind: "status", text });
+            // Entschieden: der Eintrag fällt aus der Ansicht, weiter zum nächsten
+            review.advance();
+            setReload((value) => value + 1);
+          }}
+          onError={(text) => setMessage({ kind: "alert", text })}
+        />
       )}
     </div>
   );
