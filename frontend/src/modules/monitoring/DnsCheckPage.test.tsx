@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { DnsOverview, DnsRow } from "./api";
 import { DnsCheckPage } from "./DnsCheckPage";
@@ -69,18 +69,86 @@ function stubFetch(body: unknown) {
 }
 
 describe("DnsCheckPage", () => {
+  it("lässt eine Abweichung mit Grund bewusst so und zeigt sie im eigenen Filter", async () => {
+    const calls: { url: string; body: unknown }[] = [];
+    let accepted = false;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string, init?: RequestInit) => {
+        if (init?.method === "POST") {
+          calls.push({ url, body: JSON.parse(String(init.body)) });
+          accepted = url.endsWith("/accept");
+          return new Response(JSON.stringify({ accepted }), { status: 200 });
+        }
+        const rows = overview.rows.map((item) =>
+          item.status !== "ok" && accepted
+            ? {
+                ...item,
+                accepted: true,
+                accepted_reason: "Umzug geplant",
+                accepted_by: "Ina Beispiel",
+              }
+            : item,
+        );
+        return new Response(JSON.stringify({ ...overview, rows }), { status: 200 });
+      }),
+    );
+    render(<DnsCheckPage isAdmin />);
+    fireEvent.click(await screen.findByRole("button", { name: "mail.example.com" }));
+    const sheet = screen.getByRole("dialog", { name: /mail\.example\.com/ });
+    fireEvent.change(within(sheet).getByLabelText(/Grund/), { target: { value: "Umzug geplant" } });
+    fireEvent.click(within(sheet).getByRole("button", { name: "So lassen" }));
+    const dialog = await screen.findByRole("alertdialog");
+    fireEvent.click(within(dialog).getByRole("button", { name: "So lassen" }));
+    expect(await screen.findByText("Der Eintrag ist bewusst so gelassen.")).toBeVisible();
+    expect(calls[0]).toEqual({
+      url: "/api/monitoring/dns/accept",
+      body: { key: "mail.example.com|A", reason: "Umzug geplant" },
+    });
+    // Kein weiteres Problem: das Blatt schließt, der Eintrag steht nur noch unter „Bewusst so gelassen“
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    await waitFor(() =>
+      expect(
+        screen.getByText("Keine Probleme: Alle Einträge aus NetBox stehen öffentlich so im DNS."),
+      ).toBeVisible(),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Bewusst so gelassen · 1" }));
+    fireEvent.click(screen.getByRole("button", { name: "mail.example.com" }));
+    const kept = screen.getByRole("dialog", { name: /mail\.example\.com/ });
+    expect(within(kept).getByRole("region", { name: "Bewusst so gelassen" })).toHaveTextContent(
+      "Umzug geplant",
+    );
+    fireEvent.click(within(kept).getByRole("button", { name: "Wieder öffnen" }));
+    fireEvent.click(
+      within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Wieder öffnen" }),
+    );
+    expect(await screen.findByText("Der Eintrag ist wieder offen.")).toBeVisible();
+    expect(calls[1]?.url).toBe("/api/monitoring/dns/reopen");
+  });
+
   it("zeigt Probleme mit Werten, Hinweisen und Link nach NetBox", async () => {
     stubFetch(overview);
     render(<DnsCheckPage isAdmin={false} />);
     expect(await screen.findByText("mail.example.com")).toBeVisible();
     expect(screen.queryByText("www.example.com")).toBeNull();
     expect(screen.getByText("neu")).toBeVisible();
-    expect(screen.getByRole("link", { name: /In NetBox öffnen/ })).toHaveAttribute(
+    expect(screen.getByText("kunde.example.com")).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Jetzt prüfen" })).toBeNull();
+    // Die Zeile öffnet das Prüfblatt mit NetBox gegen öffentlich und dem Weg nach NetBox
+    fireEvent.click(screen.getByRole("button", { name: "mail.example.com" }));
+    const sheet = screen.getByRole("dialog", { name: "DNS-Eintrag: mail.example.com (A)" });
+    expect(window.location.search).toBe("?auswahl=mail.example.com%7CA");
+    expect(within(sheet).getByRole("region", { name: "NetBox" })).toHaveTextContent("192.0.2.5");
+    expect(within(sheet).getByRole("region", { name: "Öffentlich" })).toHaveTextContent(
+      "192.0.2.6",
+    );
+    expect(within(sheet).getByRole("link", { name: /In NetBox öffnen/ })).toHaveAttribute(
       "href",
       "https://netbox.example.com/x/1",
     );
-    expect(screen.getByText("kunde.example.com")).toBeVisible();
-    expect(screen.queryByRole("button", { name: "Jetzt prüfen" })).toBeNull();
+    // Ohne Admin-Recht kein „Bewusst so lassen“
+    expect(within(sheet).queryByRole("button", { name: "So lassen" })).toBeNull();
+    fireEvent.click(within(sheet).getByRole("button", { name: "Detail schließen" }));
 
     fireEvent.click(screen.getByRole("button", { name: "Alle · 2" }));
     expect(screen.getByText("www.example.com")).toBeVisible();

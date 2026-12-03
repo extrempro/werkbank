@@ -20,6 +20,7 @@ from werkbank.modules.monitoring.admin import get_netbox_getter
 from werkbank.modules.monitoring.dns_check import (
     DNS_CHECK,
     DnsCheckConfig,
+    fingerprint,
     load_config,
     record_run,
     run_check,
@@ -514,3 +515,59 @@ def test_admin_netbox_settings_and_run_now(db: Session, tmp_path: Path) -> None:
         == 1
     )
     assert planned[0].scheduled_at <= now_utc() + timedelta(seconds=1)
+
+
+@pytest.mark.db
+def test_keep_deviation_as_is(db: Session, tmp_path: Path) -> None:
+    settings = settings_with_key(tmp_path)
+    configure(db, settings)
+    record_run(db, settings, checker=lambda c: run_check(CONFIG, get=fake_get, fetch=fake_fetch))
+    client = client_for(make_app(settings))
+    key = "mail.example.com|A"
+    body = {"key": key, "reason": "Wird\nbald umgezogen"}
+    # Leser dürfen nicht, Admins ohne Monitoring-Lesen auch nicht
+    login_as(client, ["Monitoring.Reader"], oid="mon-leser")
+    assert client.post("/api/monitoring/dns/accept", json=body, headers=HEADERS).status_code == 403
+    login_as(client, ["Werkbank.Admin"], oid="nur-admin")
+    assert client.post("/api/monitoring/dns/accept", json=body, headers=HEADERS).status_code == 403
+    login_as(client, ["Werkbank.Admin", "Monitoring.Reader"], oid="dns-admin")
+    unknown = {"key": "gibt.es.nicht|A", "reason": "x"}
+    assert (
+        client.post("/api/monitoring/dns/accept", json=unknown, headers=HEADERS).status_code == 404
+    )
+    ok_row = next(
+        row["key"]
+        for row in client.get("/api/monitoring/dns").json()["rows"]
+        if row["status"] == "ok"
+    )
+    assert (
+        client.post(
+            "/api/monitoring/dns/accept", json={"key": ok_row, "reason": "x"}, headers=HEADERS
+        ).status_code
+        == 422
+    )
+    assert client.post("/api/monitoring/dns/accept", json=body, headers=HEADERS).status_code == 200
+    assert client.post("/api/monitoring/dns/accept", json=body, headers=HEADERS).status_code == 409
+    data = client.get("/api/monitoring/dns").json()
+    mail = next(row for row in data["rows"] if row["key"] == key)
+    assert mail["accepted"] is True and mail["accepted_reason"] == "Wird bald umgezogen"
+    assert mail["accepted_by"] and mail["accepted_at"]
+    # Zählt nicht mehr als Abweichung, keine Glocke dafür
+    assert client.get("/api/monitoring/dns/summary").json()["deviations"] == 1
+    assert list(monitoring_notifications(db, settings, NOW)) == []
+    # Wieder öffnen
+    reopen = {"key": key}
+    assert (
+        client.post("/api/monitoring/dns/reopen", json=reopen, headers=HEADERS).status_code == 200
+    )
+    assert (
+        client.post("/api/monitoring/dns/reopen", json=reopen, headers=HEADERS).status_code == 404
+    )
+    assert client.get("/api/monitoring/dns/summary").json()["deviations"] == 2
+
+
+def test_fingerprint_changes_with_values() -> None:
+    first = fingerprint("abweichend", {"netbox": ["192.0.2.5"], "public": ["192.0.2.6"]})
+    assert first == fingerprint("abweichend", {"public": ["192.0.2.6"], "netbox": ["192.0.2.5"]})
+    assert first != fingerprint("abweichend", {"netbox": ["192.0.2.5"], "public": ["192.0.2.7"]})
+    assert first != fingerprint("fehlt", {"netbox": ["192.0.2.5"], "public": ["192.0.2.6"]})

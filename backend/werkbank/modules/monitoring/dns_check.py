@@ -4,6 +4,8 @@ NetBox lesen, jeden Eintrag (Name und Typ) einmal öffentlich abfragen (DNS übe
 festen öffentlichen Resolver), vergleichen und das Ergebnis speichern. Gesucht wird nichts Neues.
 """
 
+import hashlib
+import json
 import logging
 import time
 from collections.abc import Callable
@@ -31,7 +33,7 @@ from werkbank.modules.monitoring.compare import (
     strip_dot,
 )
 from werkbank.modules.monitoring.dnswire import WireError, parse_response
-from werkbank.modules.monitoring.models import MonDnsRow, MonDnsRun
+from werkbank.modules.monitoring.models import MonDnsAccepted, MonDnsRow, MonDnsRun
 from werkbank.modules.monitoring.netbox import (
     Getter,
     NetboxConfig,
@@ -316,12 +318,51 @@ def problem_keys(db: Session, run_id: int) -> set[str]:
     )
 
 
+def fingerprint(status: str, data: dict[str, Any] | None) -> str:
+    """Fingerabdruck einer Zeile für „bewusst so lassen“: Status und Werte aus NetBox und DNS."""
+    values = data if isinstance(data, dict) else {}
+    content = {
+        "status": status,
+        **{
+            name: sorted(str(item) for item in values.get(name) or [])
+            for name in ("netbox", "inactive", "public")
+        },
+    }
+    return hashlib.sha256(json.dumps(content, sort_keys=True).encode()).hexdigest()
+
+
+def accepted_rows(db: Session, rows: list[MonDnsRow]) -> dict[str, MonDnsAccepted]:
+    """Gültige Entscheidungen „bewusst so lassen“ für diese Zeilen (Fingerabdruck passt)."""
+    keys = [row.key for row in rows if row.status in PROBLEMS]
+    if not keys:
+        return {}
+    stored = {
+        item.key: item
+        for item in db.scalars(select(MonDnsAccepted).where(MonDnsAccepted.key.in_(keys)))
+    }
+    return {
+        row.key: stored[row.key]
+        for row in rows
+        if row.key in stored and stored[row.key].fingerprint == fingerprint(row.status, row.data)
+    }
+
+
+def accepted_keys(db: Session, run_id: int) -> set[str]:
+    rows = list(
+        db.scalars(
+            select(MonDnsRow).where(MonDnsRow.run_id == run_id, MonDnsRow.status.in_(PROBLEMS))
+        )
+    )
+    return set(accepted_rows(db, rows))
+
+
 def new_problem_keys(db: Session) -> tuple[MonDnsRun | None, set[str]]:
-    """Probleme des letzten Laufs, die im vorletzten noch nicht da waren."""
+    """Probleme des letzten Laufs, die im vorletzten noch nicht da waren (ohne die bewusst so
+    gelassenen)."""
     runs = latest_ok_runs(db)
     if not runs:
         return None, set()
-    current = problem_keys(db, runs[0].id)
+    current = problem_keys(db, runs[0].id) - accepted_keys(db, runs[0].id)
     previous = problem_keys(db, runs[1].id) if len(runs) > 1 else set()
     return runs[0], current - previous
 

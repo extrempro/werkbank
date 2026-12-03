@@ -33,6 +33,12 @@ export interface DnsRow {
   extra: string[];
   notes: string[];
   netbox_url: string | null;
+  /** Bewusst so gelassen (gilt, solange sich Status und Werte nicht ändern) */
+  accepted?: boolean;
+  accepted_reason?: string;
+  accepted_by?: string;
+  accepted_by_oid?: string | null;
+  accepted_at?: string | null;
 }
 
 export interface DnsHistory {
@@ -59,6 +65,15 @@ export function runDnsCheckNow(): Promise<{ scheduled_at: string }> {
   return postJson("/api/monitoring/dns/run");
 }
 
+/** Abweichung bewusst so lassen (Admins), mit Grund. */
+export function acceptDnsRow(key: string, reason: string): Promise<{ accepted: boolean }> {
+  return postJson("/api/monitoring/dns/accept", { key, reason });
+}
+
+export function reopenDnsRow(key: string): Promise<{ accepted: boolean }> {
+  return postJson("/api/monitoring/dns/reopen", { key });
+}
+
 export const PROBLEM_STATUSES: readonly DnsStatus[] = ["abweichend", "fehlt", "fehler"];
 
 export const STATUS_LABELS: Record<DnsStatus, string> = {
@@ -70,7 +85,28 @@ export const STATUS_LABELS: Record<DnsStatus, string> = {
 };
 
 /** Ansicht der Einträge: Gruppen oder ein einzelner Status. */
-export type DnsView = "probleme" | "neu" | "alle" | "ok" | "abweichend" | "fehlt" | "fehler";
+export type DnsView =
+  "probleme" | "neu" | "alle" | "ok" | "abweichend" | "fehlt" | "fehler" | "gelassen";
+
+/** Bewusst so gelassene Zeilen stehen nur unter „Bewusst so gelassen“ und „Alle“. */
+function inView(row: DnsRow, view: DnsView): boolean {
+  if (view === "alle") {
+    return true;
+  }
+  if (view === "gelassen") {
+    return Boolean(row.accepted);
+  }
+  if (row.accepted) {
+    return false;
+  }
+  if (view === "probleme") {
+    return PROBLEM_STATUSES.includes(row.status);
+  }
+  if (view === "neu") {
+    return row.new;
+  }
+  return row.status === view;
+}
 
 const STATUS_VIEWS: readonly DnsView[] = ["ok", "abweichend", "fehlt", "fehler"];
 
@@ -78,13 +114,7 @@ const STATUS_VIEWS: readonly DnsView[] = ["ok", "abweichend", "fehlt", "fehler"]
 export function filterRows(rows: DnsRow[], view: DnsView, query: string): DnsRow[] {
   const words = query.toLowerCase().split(/\s+/).filter(Boolean);
   return rows.filter((row) => {
-    if (view === "probleme" && !PROBLEM_STATUSES.includes(row.status)) {
-      return false;
-    }
-    if (view === "neu" && !row.new) {
-      return false;
-    }
-    if (STATUS_VIEWS.includes(view) && row.status !== view) {
+    if (!inView(row, view)) {
       return false;
     }
     const text = [row.fqdn, row.zone, row.type, ...row.netbox, ...row.public]
@@ -121,7 +151,7 @@ export function dailyHistory(
 /** Ansicht aus der Adresse (…?ansicht=neu); sonst Probleme. */
 export function viewFromSearch(search: string): DnsView {
   const value = new URLSearchParams(search).get("ansicht");
-  const views: readonly string[] = ["neu", "alle", ...STATUS_VIEWS];
+  const views: readonly string[] = ["neu", "alle", "gelassen", ...STATUS_VIEWS];
   return value && views.includes(value) ? (value as DnsView) : "probleme";
 }
 
@@ -172,14 +202,15 @@ export function testNetbox(): Promise<NetboxTest> {
 
 /** Anzahl der Zeilen je Ansicht, für die Filter. */
 export function viewCounts(rows: DnsRow[]): Record<DnsView, number> {
-  const count = (test: (row: DnsRow) => boolean) => rows.filter(test).length;
+  const count = (view: DnsView) => rows.filter((row) => inView(row, view)).length;
   return {
-    probleme: count((row) => PROBLEM_STATUSES.includes(row.status)),
-    neu: count((row) => row.new),
+    probleme: count("probleme"),
+    neu: count("neu"),
     alle: rows.length,
-    ok: count((row) => row.status === "ok"),
-    abweichend: count((row) => row.status === "abweichend"),
-    fehlt: count((row) => row.status === "fehlt"),
-    fehler: count((row) => row.status === "fehler"),
+    ok: count("ok"),
+    abweichend: count("abweichend"),
+    fehlt: count("fehlt"),
+    fehler: count("fehler"),
+    gelassen: count("gelassen"),
   };
 }
