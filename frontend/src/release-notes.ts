@@ -24,6 +24,24 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.210.1",
+    date: "2026-12-01",
+    summary: "Neues Ticket: Melder-Suche überarbeitet, Suche auch nach Mailadresse.",
+    sections: [
+      {
+        area: "Tickets",
+        entries: [
+          "Bei „Neues Ticket“ erscheinen die Vorschläge aus Entra jetzt in einem Fenster über der Maske, mit Bild, Mailadresse und Abteilung. Mit den Pfeiltasten wählst du, Enter übernimmt, Esc schließt.",
+          "Du kannst den Namen weiter frei eintragen; Enter übernimmt nie ungefragt einen Vorschlag.",
+        ],
+      },
+      {
+        area: "Allgemein",
+        entries: ["Die Personensuche in Entra findet jetzt auch über die Mailadresse."],
+      },
+    ],
+  },
+  {
     version: "0.210.0",
     date: "2026-12-01",
     summary: "Projekte und Doku-Verwaltung: sortieren, gruppieren, durchsuchen.",

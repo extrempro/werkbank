@@ -896,10 +896,12 @@ test("Tickets: Melder im IT-Bestand nur mit Rechten dort; Melder frei eintragbar
 
   // Neues Ticket: Name frei eintragbar, auch ohne Vorschläge aus Entra
   await page.goto("/tickets/neu");
-  await page.getByLabel("Name oder Mailadresse").fill("Paul Beispiel");
-  await expect(page.getByLabel("Name oder Mailadresse")).toHaveValue(
-    "Paul Beispiel",
-  );
+  await page
+    .getByRole("combobox", { name: "Name oder Mailadresse" })
+    .fill("Paul Beispiel");
+  await expect(
+    page.getByRole("combobox", { name: "Name oder Mailadresse" }),
+  ).toHaveValue("Paul Beispiel");
   await expectNoA11yViolations(page);
 });
 
@@ -920,7 +922,9 @@ test("Tickets: neues Ticket persönlich, mit Hinweis auf offene Tickets und „A
   ).toBeVisible();
 
   const fill = async (subject: string) => {
-    await page.getByLabel("Name oder Mailadresse").fill("Paula Beispiel");
+    await page
+      .getByRole("combobox", { name: "Name oder Mailadresse" })
+      .fill("Paula Beispiel");
     await page.getByLabel("Mailadresse", { exact: true }).fill(mail);
     await page.getByRole("textbox", { name: "Betreff" }).fill(subject);
     await page
