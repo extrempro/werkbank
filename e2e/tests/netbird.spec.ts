@@ -238,9 +238,10 @@ test("NetBird: Gruppen & Policies – Leser sehen, Bestätiger bestätigen", asy
     page.getByRole("button", { name: "Alle offenen bestätigen" }),
   ).toHaveCount(0);
   await server.getByRole("button", { name: "pol-beispiel-server" }).click();
-  const detail = page.getByRole("complementary", {
-    name: "Detail der Änderung",
+  const detail = page.getByRole("dialog", {
+    name: "Änderung: pol-beispiel-server",
   });
+  await expect(page).toHaveURL(/auswahl=\d+/);
   await expect(
     detail.getByRole("table", { name: "Vorher und Nachher" }),
   ).toContainText("grp-beispiel-vertrieb");
@@ -265,6 +266,12 @@ test("NetBird: Gruppen & Policies – Leser sehen, Bestätiger bestätigen", asy
   await expect(
     page.getByRole("status").filter({ hasText: "Die Änderung ist bestätigt." }),
   ).toBeVisible();
+  // Das Blatt springt zur nächsten offenen Änderung (oder schließt, wenn keine mehr da ist)
+  await expect(detail).toHaveCount(0);
+  if ((await page.getByRole("dialog").count()) > 0) {
+    await page.keyboard.press("Escape");
+  }
+  await expect(page.getByRole("dialog")).toHaveCount(0);
   await page.getByRole("button", { name: "Alle offenen bestätigen" }).click();
   await page
     .getByRole("alertdialog", { name: /offene Änderungen bestätigen/ })

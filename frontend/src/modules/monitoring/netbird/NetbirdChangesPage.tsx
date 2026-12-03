@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { PersonName } from "../../../components/PersonName";
 import { LinkRow } from "../../../components/rowLink";
 import { errorText, formatDateTime } from "../../../api";
@@ -9,9 +9,7 @@ import { FilterBar } from "../../../components/FilterBar";
 import { InfoTip } from "../../../components/InfoTip";
 import { Link } from "../../../components/Link";
 import { ADMIN_NETBIRD_PATH } from "../../../navigation";
-import { useSearchParam } from "../../../router";
 import { useDebounced } from "../../inventory/paged";
-import { replaceParams } from "../fortigate/params";
 import { NbDataBar, NbHead, useLoaded } from "./NetbirdPages";
 import {
   confirmAllNbChanges,
@@ -24,7 +22,11 @@ import {
   type NbChangeStatus,
   type NbChanges,
 } from "./api";
-import { closeDetail, DetailPane, detailLayout } from "../../../components/DetailPane";
+import {
+  ReviewSheet,
+  useReviewSelection,
+  type ReviewSelection,
+} from "../../../components/ReviewSheet";
 
 /* IT-Monitoring › NetBird › Gruppen & Policies: erkannte Änderungen, melden, bestätigen. */
 
@@ -101,11 +103,6 @@ export function NetbirdChangesPage() {
       version,
     ],
   );
-  const selected = useSearchParam("auswahl");
-  const detailRef = useRef<HTMLElement>(null);
-  const listRef = useRef<HTMLDivElement>(null);
-  const open = /^\d+$/.test(selected);
-  const close = () => closeDetail(listRef.current, () => replaceParams({ auswahl: "" }));
   const change = (next: Partial<Omit<NbChangeFilter, "q">>) => {
     setFilter((current) => ({ ...current, ...next }));
     setLimit(PAGE);
@@ -129,14 +126,9 @@ export function NetbirdChangesPage() {
     }
   }
 
-  const choose = (id: number) => {
-    replaceParams({ auswahl: String(id) });
-    window.setTimeout(() => {
-      if (detailRef.current && window.matchMedia?.("(max-width: 1023px)").matches) {
-        detailRef.current.scrollIntoView({ block: "start" });
-      }
-    }, 0);
-  };
+  const review = useReviewSelection(items, (row) => String(row.id));
+  const selected = review.key;
+  const choose = (id: number) => review.open(String(id));
 
   const confirmAll = () =>
     ask(
@@ -293,109 +285,111 @@ export function NetbirdChangesPage() {
           )}
         </div>
       )}
-      <div className={detailLayout(open)}>
-        <div className="fg-list" ref={listRef}>
-          {data && items.length === 0 && (
-            <p className="empty">
-              {data.watch.active
-                ? "Keine Änderung passt zur Auswahl."
-                : "Es wird noch nichts überwacht. Ein Admin legt die Präfixe in der Verwaltung fest."}
-            </p>
-          )}
-          {items.length > 0 && (
-            <div
-              className="table-wrap card-wrap table-sticky"
-              role="region"
-              aria-label="Liste der Änderungen"
-              tabIndex={0}
-            >
-              <table className="table-cards fg-table" aria-label="Änderungen">
-                <thead>
-                  <tr>
-                    <th scope="col">Uhrzeit</th>
-                    <th scope="col">Objekt</th>
-                    <th scope="col">Änderung</th>
-                    <th scope="col">Ausgelöst von</th>
-                    <th scope="col">Status</th>
+      <div className="fg-list">
+        {data && items.length === 0 && (
+          <p className="empty">
+            {data.watch.active
+              ? "Keine Änderung passt zur Auswahl."
+              : "Es wird noch nichts überwacht. Ein Admin legt die Präfixe in der Verwaltung fest."}
+          </p>
+        )}
+        {items.length > 0 && (
+          <div
+            className="table-wrap card-wrap table-sticky"
+            role="region"
+            aria-label="Liste der Änderungen"
+            tabIndex={0}
+          >
+            <table className="table-cards fg-table" aria-label="Änderungen">
+              <thead>
+                <tr>
+                  <th scope="col">Uhrzeit</th>
+                  <th scope="col">Objekt</th>
+                  <th scope="col">Änderung</th>
+                  <th scope="col">Ausgelöst von</th>
+                  <th scope="col">Status</th>
+                </tr>
+              </thead>
+              {days.map((day) => (
+                <tbody key={day.label}>
+                  <tr className="nb-day-row">
+                    <th scope="colgroup" colSpan={5}>
+                      {day.label}
+                    </th>
                   </tr>
-                </thead>
-                {days.map((day) => (
-                  <tbody key={day.label}>
-                    <tr className="nb-day-row">
-                      <th scope="colgroup" colSpan={5}>
-                        {day.label}
-                      </th>
-                    </tr>
-                    {day.rows.map((row) => {
-                      const isSelected = String(row.id) === selected;
-                      return (
-                        <LinkRow key={row.id} onOpen={() => choose(row.id)} selected={isSelected}>
-                          <td data-label="Uhrzeit">{timeLabel(row.detected_at)}</td>
-                          <th scope="row">
-                            <button
-                              type="button"
-                              className="button-link fg-pick"
-                              aria-pressed={isSelected}
-                              onClick={() => choose(row.id)}
+                  {day.rows.map((row) => {
+                    const isSelected = String(row.id) === selected;
+                    return (
+                      <LinkRow key={row.id} onOpen={() => choose(row.id)} selected={isSelected}>
+                        <td data-label="Uhrzeit">{timeLabel(row.detected_at)}</td>
+                        <th scope="row">
+                          <button
+                            type="button"
+                            className="button-link fg-pick"
+                            aria-pressed={isSelected}
+                            onClick={() => choose(row.id)}
+                          >
+                            {row.object_name}
+                          </button>
+                          <span className="fg-sub">{KIND_LABELS[row.kind]}</span>
+                        </th>
+                        <td data-label="Änderung">
+                          {row.summary}
+                          {row.flag && (
+                            <span
+                              className={
+                                row.flag === "fremde_gruppe" ? "fg-sub nb-bad" : "fg-sub nb-warn"
+                              }
                             >
-                              {row.object_name}
-                            </button>
-                            <span className="fg-sub">{KIND_LABELS[row.kind]}</span>
-                          </th>
-                          <td data-label="Änderung">
-                            {row.summary}
-                            {row.flag && (
-                              <span
-                                className={
-                                  row.flag === "fremde_gruppe" ? "fg-sub nb-bad" : "fg-sub nb-warn"
-                                }
-                              >
-                                {FLAG_LABELS[row.flag]}
-                              </span>
-                            )}
-                          </td>
-                          <td data-label="Ausgelöst von">{row.initiator}</td>
-                          <td data-label="Status">
-                            <span className={STATUS_CLASS[row.status]}>
-                              {STATUS_LABELS[row.status]}
+                              {FLAG_LABELS[row.flag]}
                             </span>
-                          </td>
-                        </LinkRow>
-                      );
-                    })}
-                  </tbody>
-                ))}
-              </table>
-              {data && data.total > items.length && (
-                <p className="detail-body">
-                  <button
-                    type="button"
-                    className="button button-secondary"
-                    onClick={() => setLimit(limit + PAGE)}
-                  >
-                    Weitere {Math.min(PAGE, data.total - items.length)} anzeigen
-                  </button>
-                </p>
-              )}
-            </div>
-          )}
-        </div>
-        {open && (
-          <DetailPane ref={detailRef} label="Detail der Änderung" onClose={close}>
-            <ChangeDetail
-              key={`${selected}-${version}`}
-              id={Number(selected)}
-              dashboard={data?.dashboard_url ?? ""}
-              onConfirmed={(text) => {
-                setMessage({ kind: "status", text });
-                setVersion((value) => value + 1);
-              }}
-              onError={(text) => setMessage({ kind: "alert", text })}
-              onObject={(objectId) => change({ object: objectId, state: "" })}
-            />
-          </DetailPane>
+                          )}
+                        </td>
+                        <td data-label="Ausgelöst von">{row.initiator}</td>
+                        <td data-label="Status">
+                          <span className={STATUS_CLASS[row.status]}>
+                            {STATUS_LABELS[row.status]}
+                          </span>
+                        </td>
+                      </LinkRow>
+                    );
+                  })}
+                </tbody>
+              ))}
+            </table>
+            {data && data.total > items.length && (
+              <p className="detail-body">
+                <button
+                  type="button"
+                  className="button button-secondary"
+                  onClick={() => setLimit(limit + PAGE)}
+                >
+                  Weitere {Math.min(PAGE, data.total - items.length)} anzeigen
+                </button>
+              </p>
+            )}
+          </div>
         )}
       </div>
+      {/^\d+$/.test(selected) && (
+        <ChangeDetail
+          key={selected}
+          id={Number(selected)}
+          review={review}
+          dashboard={data?.dashboard_url ?? ""}
+          onConfirmed={(text) => {
+            setMessage({ kind: "status", text });
+            // Bestätigt: das Blatt springt zur nächsten Änderung, die Liste lädt neu
+            review.advance();
+            setVersion((value) => value + 1);
+          }}
+          onError={(text) => setMessage({ kind: "alert", text })}
+          onObject={(objectId) => {
+            review.close();
+            change({ object: objectId, state: "" });
+          }}
+        />
+      )}
       <Feedback message={message} onClose={() => setMessage(null)} />
       {dialog}
     </div>
@@ -504,14 +498,17 @@ function Watched({ data }: { data: NbChanges }) {
   );
 }
 
+/** Prüfblatt einer Änderung: was geändert wurde, vorher gegen nachher, bestätigen. */
 function ChangeDetail({
   id,
+  review,
   dashboard,
   onConfirmed,
   onError,
   onObject,
 }: {
   id: number;
+  review: ReviewSelection<NbChange>;
   dashboard: string;
   onConfirmed: (text: string) => void;
   onError: (text: string) => void;
@@ -532,21 +529,31 @@ function ChangeDetail({
       active = false;
     };
   }, [id]);
-  if (error) {
-    return (
-      <p role="alert" className="hint-box hint-bad">
-        {error}
-      </p>
-    );
-  }
+  const nav = {
+    position: review.position,
+    total: review.total,
+    onPrev: review.prev,
+    onNext: review.next,
+    onClose: review.close,
+  };
   if (!data) {
-    return <p role="status">Wird geladen …</p>;
+    return (
+      <ReviewSheet label="Änderung" title="Änderung" {...nav}>
+        {error ? (
+          <p role="alert" className="hint-box hint-bad">
+            {error}
+          </p>
+        ) : (
+          <p role="status">Wird geladen …</p>
+        )}
+      </ReviewSheet>
+    );
   }
   const confirm = () =>
     ask(
       {
         title: "Änderung bestätigen?",
-        text: "Person, Zeitpunkt und Kommentar werden gespeichert und lassen sich danach nicht mehr ändern.",
+        text: "Die Änderung gilt dann als geprüft. Person, Zeitpunkt und Kommentar werden gespeichert und lassen sich danach nicht mehr ändern.",
         action: "Bestätigen",
       },
       () =>
@@ -557,14 +564,119 @@ function ChangeDetail({
         ),
     );
   const path = data.kind === "policy" ? "/access-control" : "/groups";
+  const canConfirm = data.status === "offen" && data.can_confirm;
+  const links = (data.related > 1 || dashboard) && (
+    <div className="actions">
+      {data.related > 1 && (
+        <button
+          type="button"
+          className="button button-secondary"
+          onClick={() => onObject(data.object_id)}
+        >
+          Alle Änderungen an diesem Objekt ({data.related})
+        </button>
+      )}
+      {dashboard && (
+        <a
+          className="button button-secondary"
+          href={`${dashboard}${path}`}
+          target="_blank"
+          rel="noreferrer noopener"
+        >
+          In NetBird öffnen
+        </a>
+      )}
+    </div>
+  );
   return (
-    <div className="detail-body fg-detail-body">
-      <p className="small fg-sub">
-        {KIND_LABELS[data.kind]} · {dayLabel(data.detected_at)} {timeLabel(data.detected_at)} ·{" "}
-        <span className={STATUS_CLASS[data.status]}>{STATUS_LABELS[data.status]}</span>
-      </p>
-      <h2 className="fg-detail-title">{data.object_name}</h2>
-      <p>{data.summary}</p>
+    <ReviewSheet
+      label={`Änderung: ${data.object_name}`}
+      badges={
+        <>
+          <span>{KIND_LABELS[data.kind]}</span>
+          <span className={STATUS_CLASS[data.status]}>{STATUS_LABELS[data.status]}</span>
+          {data.flag && (
+            <span className={data.flag === "fremde_gruppe" ? "pill pill-bad" : "pill pill-todo"}>
+              {FLAG_LABELS[data.flag]}
+            </span>
+          )}
+        </>
+      }
+      title={data.object_name}
+      summary={data.summary}
+      {...nav}
+      facts={
+        <>
+          <div>
+            <dt>Erkannt</dt>
+            <dd>
+              {dayLabel(data.detected_at)} {timeLabel(data.detected_at)}
+            </dd>
+          </div>
+          <div>
+            <dt>Ausgelöst von</dt>
+            <dd>{data.initiator}</dd>
+          </div>
+          <div>
+            <dt>Erkannt über</dt>
+            <dd>{data.via}</dd>
+          </div>
+          <div>
+            <dt>Gemeldet an</dt>
+            <dd>{data.notified}</dd>
+          </div>
+        </>
+      }
+      actions={
+        canConfirm || links ? (
+          <>
+            {canConfirm && (
+              <div className="nb-confirm">
+                <Field
+                  label="Kommentar (freiwillig)"
+                  hint={`Höchstens ${COMMENT_MAX} Zeichen. Wird mit der Bestätigung gespeichert.`}
+                >
+                  {(control) => (
+                    <textarea
+                      {...control}
+                      rows={3}
+                      value={comment}
+                      maxLength={COMMENT_MAX}
+                      onChange={(event) => setComment(event.target.value)}
+                    />
+                  )}
+                </Field>
+                <button type="button" className="button button-primary" onClick={confirm}>
+                  Änderung bestätigen
+                </button>
+              </div>
+            )}
+            {links}
+          </>
+        ) : undefined
+      }
+      history={
+        data.status === "bestaetigt" ? (
+          <p>
+            Bestätigt von{" "}
+            {data.confirmed_by_name ? (
+              <PersonName oid={data.confirmed_by_oid} name={data.confirmed_by_name} />
+            ) : (
+              "unbekannt"
+            )}
+            {data.confirmed_at ? `, ${formatDateTime(data.confirmed_at)}` : ""}
+            {data.comment ? `: „${data.comment}“` : "."} Nicht mehr änderbar.
+          </p>
+        ) : data.status === "automatisch" ? (
+          <p className="small">Nur protokolliert, nicht gemeldet: automatisch bestätigt.</p>
+        ) : (
+          <p className="small">
+            Noch offen.
+            {!data.can_confirm && " Bestätigen kann nur, wer „NetBird: Bestätigen“ hat."}
+          </p>
+        )
+      }
+    >
       {data.flag && (
         <p className={data.flag === "fremde_gruppe" ? "hint-box hint-bad" : "hint-box hint-warn"}>
           <strong>{FLAG_LABELS[data.flag]}:</strong> {data.flag_text}{" "}
@@ -573,20 +685,7 @@ function ChangeDetail({
           />
         </p>
       )}
-      <dl className="facts">
-        <div>
-          <dt>Ausgelöst von</dt>
-          <dd>{data.initiator}</dd>
-        </div>
-        <div>
-          <dt>Erkannt über</dt>
-          <dd>{data.via}</dd>
-        </div>
-        <div>
-          <dt>Gemeldet an</dt>
-          <dd>{data.notified}</dd>
-        </div>
-      </dl>
+      {/* Gegenüberstellung je Feld: vorher gegen nachher */}
       <div className="table-wrap">
         <table className="nb-mini-table nb-diff" aria-label="Vorher und Nachher">
           <thead>
@@ -610,64 +709,7 @@ function ChangeDetail({
           </tbody>
         </table>
       </div>
-      {data.status === "bestaetigt" ? (
-        <p className="hint-box">
-          Bestätigt von{" "}
-          {data.confirmed_by_name ? (
-            <PersonName oid={data.confirmed_by_oid} name={data.confirmed_by_name} />
-          ) : (
-            "unbekannt"
-          )}
-          {data.confirmed_at ? `, ${formatDateTime(data.confirmed_at)}` : ""}
-          {data.comment ? `: „${data.comment}“` : "."} Nicht mehr änderbar.
-        </p>
-      ) : data.status === "offen" && data.can_confirm ? (
-        <div className="nb-confirm">
-          <Field
-            label="Kommentar (freiwillig)"
-            hint={`Höchstens ${COMMENT_MAX} Zeichen. Wird mit der Bestätigung gespeichert.`}
-          >
-            {(control) => (
-              <textarea
-                {...control}
-                rows={3}
-                value={comment}
-                maxLength={COMMENT_MAX}
-                onChange={(event) => setComment(event.target.value)}
-              />
-            )}
-          </Field>
-          <button type="button" className="button button-primary" onClick={confirm}>
-            Änderung bestätigen
-          </button>
-        </div>
-      ) : data.status === "automatisch" ? (
-        <p className="small">Nur protokolliert, nicht gemeldet: automatisch bestätigt.</p>
-      ) : (
-        <p className="small">Bestätigen kann nur, wer „NetBird: Bestätigen“ hat.</p>
-      )}
-      <div className="actions">
-        {data.related > 1 && (
-          <button
-            type="button"
-            className="button button-secondary"
-            onClick={() => onObject(data.object_id)}
-          >
-            Alle Änderungen an diesem Objekt ({data.related})
-          </button>
-        )}
-        {dashboard && (
-          <a
-            className="button button-secondary"
-            href={`${dashboard}${path}`}
-            target="_blank"
-            rel="noreferrer noopener"
-          >
-            In NetBird öffnen
-          </a>
-        )}
-      </div>
       {dialog}
-    </div>
+    </ReviewSheet>
   );
 }

@@ -57,7 +57,7 @@ Ziel: Jeder Screen sieht gleich aufgebaut aus und wird gleich bedient. Maßstab 
 - Tablet und Handy: Das Detail steht unter der Liste bzw. auf einer eigenen Seite mit „Zurück“.
 - Solange nichts gewählt ist, zeigt der Detailbereich auf breiten Bildschirmen einen schraffierten Platzhalter mit Hinweis (`components/Placeholder`).
 - Arbeitslisten, in denen Einträge geprüft und entschieden werden (Abweichungen, Vorgänge, Befunde, Änderungen), öffnen das Prüfblatt, siehe „Prüfen und entscheiden“. Listen, die noch das schließbare Detail nutzen, wandern bei der nächsten Änderung dorthin.
-- Ausnahme schließbares Detail (FortiGate-Objekte, NetBird-Peers; bis zur Umstellung auch FortiGate-Befunde und NetBird-Änderungen): Ohne Auswahl gibt es keinen Detailbereich, die Tabelle nutzt die ganze Breite. Das Detail hat oben rechts „×“ („Detail schließen“), Esc schließt es auch; danach steht der Fokus wieder auf dem Titel der Zeile. Umsetzung über `components/DetailPane.tsx` (`DetailPane`, `detailLayout`, `closeDetail`).
+- Ausnahme schließbares Detail (FortiGate-Objekte, NetBird-Peers; bis zur Umstellung auch FortiGate-Befunde): Ohne Auswahl gibt es keinen Detailbereich, die Tabelle nutzt die ganze Breite. Das Detail hat oben rechts „×“ („Detail schließen“), Esc schließt es auch; danach steht der Fokus wieder auf dem Titel der Zeile. Umsetzung über `components/DetailPane.tsx` (`DetailPane`, `detailLayout`, `closeDetail`).
 - Ausnahme Blatt von rechts (FortiGate-Policies, Lizenzverwaltung › Stellen): Bei breiten Tabellen öffnet das Detail als modales Blatt von rechts (`useModal`: Fokus im Blatt, Esc und Klick daneben schließen, Fokus zurück), bei den Policies mit „‹ Vorherige“ und „Nächste ›“. Neue Blätter über `components/DetailSheet.tsx`.
 - Ausgewähltes Element sichtbar markiert (Rahmen bzw. Hintergrund **und** `aria-current`).
 - Gruppieren und Sortieren über eine Auswahl gibt es nur bei den Budgetposten (nach Konto, Partner oder nicht gruppiert; am Handy sortieren über eine Auswahl, weil die Spaltenköpfe fehlen).
@@ -139,7 +139,7 @@ Für Listen, in denen Einträge einzeln geprüft und entschieden werden: Abweich
 - **Aufbau, immer in dieser Reihenfolge:**
   1. Kopf: „↑ Vorige“, „N von M“, „Nächste ↓“ (auch per Pfeiltaste, nicht in Eingabefeldern); darunter Art bzw. Stufe als Badge und der Titel.
   2. Was nicht stimmt, in einem Satz (mit Info-Symbol, wo der Begriff erklärt werden muss).
-  3. Gegenüberstellung (Soll gegen Ist, vorher gegen nachher) in zwei Kästen nebeneinander, am Handy untereinander.
+  3. Gegenüberstellung (Soll gegen Ist, vorher gegen nachher) in zwei Kästen nebeneinander, am Handy untereinander; bei vielen Feldern als Tabelle „Feld · Vorher · Nachher“ mit hervorgehobenen Änderungen.
   4. Betroffene Personen (`PersonName`) und Objekte als Links in einer `dl.facts`.
   5. „Was du tun kannst“: die Aktionen, die der Server für diesen Eintrag anbietet (nie im Browser hergeleitet), jede mit Bestätigungsdialog, der das Ergebnis nennt. Kann die Werkbank etwas nicht selbst ändern, stehen dort die Angaben zum Kopieren (`CopyButton`) und ein Link ins richtige System.
   6. „Bewusst so lassen“, wo Ausnahmen gewollt sein können: Pflichtfeld „Grund“, Bestätigung. Der Eintrag verschwindet aus den offenen, aus Aufgaben und Glocke, bis sich seine Einzelheiten ändern. Die Liste hat dafür den Filter „Bewusst so gelassen“; dort zeigt das Blatt Grund, wer und wann, und „Wieder öffnen“ statt der Aktionen.
