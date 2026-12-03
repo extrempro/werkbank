@@ -24,6 +24,22 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.215.0",
+    date: "2026-12-03",
+    summary:
+      "Vorgänge im IT-Bestand arbeitest du jetzt im selben Blatt ab wie in der Lizenzverwaltung.",
+    sections: [
+      {
+        area: "IT-Bestand",
+        entries: [
+          "Ein Vorgang öffnet sich als Blatt von rechts, die Liste bleibt dabei ganz zu sehen. Mit ↑↓ blätterst du durch die Vorgänge.",
+          "Nach einer Entscheidung springt das Blatt zum nächsten Vorgang. Vorher fragt die Werkbank kurz nach, was passieren wird.",
+          "Die Adresse zeigt auf den geöffneten Vorgang, so kannst du ihn weitergeben.",
+        ],
+      },
+    ],
+  },
+  {
     version: "0.214.0",
     date: "2026-12-03",
     summary:
