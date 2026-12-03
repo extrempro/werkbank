@@ -526,7 +526,7 @@ export const AREAS: readonly Area[] = [
             blocks: [
               {
                 kind: "text",
-                text: "Die Seite „Änderungen“ listet erkannte Änderungen mit Art (neu, geändert, entfernt), Zeitpunkt und, wenn bekannt, wer geändert hat. Ein Klick zeigt vorher und nachher. Filter: offen, ungewollt, gewollt, alle. Die Liste ist nach Dienst und Bereich gegliedert, der Bereich mit der neuesten Änderung oben. Über „Dienst und Bereich“ zeigst du nur einen Dienst oder einen Bereich. Neben den Filtern sortierst du nach Erkannt, Einstellung, Art oder Bewertung; „nicht gruppieren“ zeigt alle in einer Liste. Über der Liste steht die Zahl der Treffer, „Excel-Export“ lädt alle Treffer, „Auswahl exportieren“ nur die gewählten.",
+                text: "Die Seite „Änderungen“ listet erkannte Änderungen mit Art (neu, geändert, entfernt), Zeitpunkt und, wenn bekannt, wer geändert hat. Ein Klick öffnet ein Blatt von rechts mit Vorher und Nachher nebeneinander, der Beschreibung und der Bewertung; die Liste bleibt stehen. Mit ↑↓ blätterst du, Esc oder Zurück im Browser schließt das Blatt. Jede Bewertung bestätigst du kurz, danach springt das Blatt zur nächsten Änderung. Filter: offen, ungewollt, gewollt, alle. Die Liste ist nach Dienst und Bereich gegliedert, der Bereich mit der neuesten Änderung oben. Über „Dienst und Bereich“ zeigst du nur einen Dienst oder einen Bereich. Neben den Filtern sortierst du nach Erkannt, Einstellung, Art oder Bewertung; „nicht gruppieren“ zeigt alle in einer Liste. Über der Liste steht die Zahl der Treffer, „Excel-Export“ lädt alle Treffer, „Auswahl exportieren“ nur die gewählten.",
               },
               {
                 kind: "steps",
@@ -554,7 +554,7 @@ export const AREAS: readonly Area[] = [
             blocks: [
               {
                 kind: "text",
-                text: "Die Seite „Änderungen“ listet erkannte Änderungen mit Art (neu, geändert, entfernt), Zeitpunkt, wer geändert hat und der Bewertung. Ein Klick zeigt vorher und nachher. Bewerten dürfen Personen mit M365-Einstellungen „Prüfen“.",
+                text: "Die Seite „Änderungen“ listet erkannte Änderungen mit Art (neu, geändert, entfernt), Zeitpunkt, wer geändert hat und der Bewertung. Ein Klick öffnet ein Blatt von rechts mit vorher und nachher. Bewerten dürfen Personen mit M365-Einstellungen „Prüfen“.",
               },
             ],
             links: [{ to: "/m365/aenderungen", label: "Zu den Änderungen" }],

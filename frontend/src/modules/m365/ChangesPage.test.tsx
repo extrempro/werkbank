@@ -6,6 +6,7 @@ import { ChangesPage } from "./ChangesPage";
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
+  window.history.replaceState(null, "", "/");
 });
 
 const change = {
@@ -97,7 +98,9 @@ describe("ChangesPage", () => {
     expect(calls[0]?.url).toContain("status=offen");
 
     fireEvent.click(row);
-    const detail = screen.getByRole("article", { name: "Details zur Änderung" });
+    const detail = screen.getByRole("dialog", { name: "Änderung: MFA für alle – State" });
+    expect(window.location.search).toBe("?auswahl=7");
+    expect(within(detail).getByRole("region", { name: "Vorher" })).toHaveTextContent("enabled");
     expect(within(detail).getByText("enabled")).toBeVisible();
     expect(within(detail).getByText("disabled")).toBeVisible();
     expect(within(detail).getByText("ada@example.com")).toBeVisible();
@@ -160,7 +163,7 @@ describe("ChangesPage", () => {
     const calls = stubFetch();
     render(<ChangesPage me={me(["Config.Reviewer"])} />);
     fireEvent.click(await screen.findByRole("button", { name: "MFA für alle – State" }));
-    const detail = screen.getByRole("article", { name: "Details zur Änderung" });
+    const detail = screen.getByRole("dialog", { name: "Änderung: MFA für alle – State" });
     const intended = within(detail).getByRole("button", { name: "Als gewollt markieren" });
     expect(intended).toBeDisabled();
     expect(within(detail).getByText(/Für beide Bewertungen ist ein Kommentar nötig/)).toBeVisible();
@@ -174,6 +177,10 @@ describe("ChangesPage", () => {
     });
     expect(intended).toBeEnabled();
     fireEvent.click(intended);
+    // Bestätigen nennt das Ergebnis
+    const confirm = await screen.findByRole("alertdialog", { name: "Als gewollt markieren?" });
+    expect(calls.some((call) => call.init?.method === "POST")).toBe(false);
+    fireEvent.click(within(confirm).getByRole("button", { name: "Gewollt" }));
 
     expect(await screen.findByText("1 Änderung(en) als gewollt bewertet.")).toBeVisible();
     const post = calls.find((call) => call.init?.method === "POST");
