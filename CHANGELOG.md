@@ -4,6 +4,12 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.217.0] – 2026-12-03
+
+### Geändert
+- FortiGate › Befunde: ein Befund öffnet als Prüfblatt von rechts (Auswahl in `?auswahl=`, ↑↓ blättern, nach einer Entscheidung weiter zum nächsten). Die Ausnahme heißt dort „Bewusst so lassen“ (Grund und Frist), aufheben „Wieder öffnen“; der Schalter heißt „Bewusst so gelassene zeigen“.
+- `ReviewSheet`: „Bewusst so lassen“ kann weitere Angaben aufnehmen (z. B. die Frist), „von“ auch als `PersonName`.
+
 ## [0.216.0] – 2026-12-03
 
 ### Geändert
