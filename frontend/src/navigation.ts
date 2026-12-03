@@ -47,6 +47,7 @@ export const LICENSING_POSITIONS_PATH = "/m365/lizenzverwaltung/stellen";
 export const LICENSING_PACKAGES_PATH = "/m365/lizenzverwaltung/pakete";
 export const LICENSING_DEVIATIONS_PATH = "/m365/lizenzverwaltung/abgleich";
 export const LICENSING_IMPORT_PATH = "/m365/lizenzverwaltung/import";
+export const LICENSING_CASES_PATH = "/m365/lizenzverwaltung/vorgaenge";
 export const LICENSING_QUOTAS_PATH = "/m365/lizenzverwaltung/kontingente";
 export const DEVICE_ASSOCIATION_PATH = "/m365/geraete/zuordnung";
 export const BUDGET_PATH = "/budget";
@@ -205,7 +206,14 @@ export function areasFor(roles: readonly string[]): NavArea[] {
           { path: LICENSING_PACKAGES_PATH, label: "Pakete", icon: "lizenzen" },
           { path: LICENSES_PATH, label: "Gekaufte Lizenzen", icon: "lizenzen" },
           ...(roles.includes(LICENSE_MANAGER)
-            ? [{ path: LICENSING_IMPORT_PATH, label: "Import", icon: "import" as const }]
+            ? [
+                { path: LICENSING_CASES_PATH, label: "Vorgänge", icon: "vorgaenge" as const },
+                {
+                  path: LICENSING_IMPORT_PATH,
+                  label: "Abgleich Personalliste",
+                  icon: "import" as const,
+                },
+              ]
             : []),
         ],
       });

@@ -4,6 +4,16 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.211.0] – 2026-12-01
+
+### Geändert
+
+- Lizenzverwaltung: Der Import der bisherigen Lizenzliste ist ersetzt durch den **Abgleich mit der Personalliste** (Bezeichnung der Kostenstelle, Vorname, Vorsatzwort, Nachname, Beschäftigungsgruppe). Personen werden über Vorname und Nachname einzeln in Entra gesucht, mit und ohne Vorsatzwort. Eindeutiges wird übernommen (neue Stellen mit dem Paket des Blatts, bestehende Stellen bekommen Kostenstelle, Beschäftigungsgruppe und Bezeichnung, Pakete bleiben), unbesetzte Zeilen werden freie Stellen. Ohne Verbindung zu Entra wird nicht übernommen. Endpunkte `import/preview` und `import/apply` statt `import/check`.
+
+### Hinzugefügt
+
+- Lizenzverwaltung: **Vorgänge** aus dem Abgleich (Migration 0118, `lic_cases`): Person nicht eindeutig, Bezeichnung fehlt (Beschäftigungsgruppe leer, vorläufig die Kostenstelle), nicht in der Personalliste. Je Stelle und Art ein offener Vorgang, ein neuer Abgleich legt nichts doppelt an; Vorgänge schließen sich selbst, wenn das Problem an der Stelle weg ist. Seite „Vorgänge“ mit Detail als Blatt, Entscheidungen, Mehrfachaktion und Excel-Export.
+
 ## [0.210.1] – 2026-12-01
 
 ### Behoben

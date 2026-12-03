@@ -741,37 +741,59 @@ export const AREAS: readonly Area[] = [
           {
             id: "lizenz-import",
             roles: [LICENSE_MANAGER],
-            title: "Import aus Excel",
+            title: "Abgleich mit der Personalliste",
             blocks: [
               {
                 kind: "text",
-                text: "Mit dem Import übernimmst du deine bisherige Excel-Liste. Die Datei wird nur gelesen und nicht gespeichert.",
+                text: "Die Personalliste gibt vor, wer auf welcher Stelle sitzt: je Zeile Bezeichnung der Kostenstelle, Vorname, Vorsatzwort, Nachname und Beschäftigungsgruppe. Die Werkbank gleicht ihre Stellen damit ab. Die Datei wird nur gelesen und nicht gespeichert, gelöscht wird nie etwas.",
               },
               {
                 kind: "steps",
                 items: [
-                  "Der Import läuft in vier Schritten, oben siehst du, wo du bist; erledigte Schritte öffnest du dort wieder. Zieh unter „Import“ die Excel-Datei in die Fläche oder wähle sie aus.",
-                  "Ordne jedes Blatt einer vorhandenen Organisation zu; eine gleichnamige ist vorgewählt. Neue Organisationen legst du vorher unter „Pakete“ an, der Import legt keine an. Unter „Paket für Zeilen ohne Lizenz“ gibst du ein Paket vor, das alle Zeilen ohne eigenen Lizenzwert bekommen, zum Beispiel wenn die Liste einer Organisation gar keine Lizenzspalte hat.",
-                  "Prüf, als was jede Spalte übernommen wird, zum Beispiel Kostenstelle, Stelle oder Name. Spalten mit Kreuzen (etwa „Gruppe 1“ oder „E3“) übernimmst du als „Kreuz in der Spalte“. Summen stellst du auf „nicht übernehmen“; eine eigene Zählung rechts neben der Liste (nach einer leeren Spalte) schlägt die Werkbank gar nicht erst vor.",
-                  "Jedes Blatt steht als Karte mit einer Kurzfassung da; mit „Aufklappen“ siehst du die Spalten. Wähle „Weiter zu Prüfen“. Ordne danach je Organisation jeden Wert der Lizenzspalte einem Paket zu: „E3“ kann in einer Organisation „E3 full“ sein und in der anderen „E3 limited“. Stehen mehrere Lizenzen in einer Zelle, zum Beispiel „E3, P2“ oder „E3 + P2“, bekommt die Stelle alle diese Pakete. Sitzt eine Person schon auf einer Stelle oder steht sie mehrmals in der Datei, schlägt der Import „weglassen“ vor, damit sie nicht doppelt geführt wird. Wählst du eine Person von Hand, prüft die Werkbank die Zeile gleich noch einmal.",
-                  "Geh die Zeilen durch, entscheide je Zeile über Person und Aktion und wähle „Übernehmen“. Danach siehst du das Ergebnis und kommst zu den Stellen oder zu einem neuen Import.",
+                  "Öffne „Abgleich Personalliste“ und zieh die Excel-Datei in die Fläche oder wähle sie aus.",
+                  "Ordne jedes Blatt einer vorhandenen Organisation zu; eine gleichnamige ist vorgewählt. Neue Organisationen legst du vorher unter „Pakete“ an. Unter „Paket für neue Stellen“ wählst du das Paket, das neu angelegte Stellen bekommen; bestehende Stellen behalten ihre Pakete.",
+                  "Prüf, als was jede Spalte übernommen wird. Die Werkbank schlägt es nach der Überschrift vor.",
+                  "Wähle „Weiter zur Vorschau“. Oben steht, wie viele Stellen angelegt und aktualisiert werden und wie viele Vorgänge entstehen; darunter jede Zeile der Liste und die Stellen, deren Person in der Liste fehlt.",
+                  "Wähle „Abgleich übernehmen“. Danach geht es mit „Zu den Vorgängen“ weiter.",
                 ],
               },
               {
                 kind: "list",
                 items: [
-                  "Eindeutig: genau eine Person mit diesem Vor- und Nachnamen. Sie ist vorausgewählt.",
-                  "Mehrdeutig oder ähnlich: Wähl die richtige Person aus oder übernimm den Namen als Text.",
-                  "Konto deaktiviert: Die Person ist gefunden, ihr Konto aber aus. Standard ist der Name als Text.",
-                  "Nicht gefunden: Der Name bleibt als Text an der Stelle. Ohne Namen wird die Stelle frei angelegt.",
+                  "Personen sucht die Werkbank über Vorname und Nachname einzeln in Entra, mit und ohne Vorsatzwort („von“, „van“ …). Nur wer eindeutig gefunden wird, wird direkt verknüpft.",
+                  "Die passende Stelle ist die mit derselben Person, sonst eine freie Stelle mit gleicher Kostenstelle und Bezeichnung. Sonst legt der Abgleich eine neue Stelle an.",
+                  "Die Beschäftigungsgruppe wird die Bezeichnung der Stelle. Ist sie leer, heißt eine neue Stelle vorläufig wie die Kostenstelle.",
+                  "Zeilen ohne Namen sind unbesetzte Stellen.",
+                  "Steht eine Person zweimal in der Liste oder sitzt sie schon auf einer Stelle einer anderen Organisation, wird die Zeile weggelassen; die Vorschau sagt, warum.",
+                  "Freie Stellen, die in der Liste nicht vorkommen, bleiben, wie sie sind.",
+                ],
+              },
+            ],
+            links: [{ to: "/m365/lizenzverwaltung/import", label: "Zum Abgleich" }],
+          },
+          {
+            id: "lizenz-vorgaenge",
+            roles: [LICENSE_MANAGER],
+            title: "Vorgänge aus dem Abgleich",
+            blocks: [
+              {
+                kind: "text",
+                text: "Was der Abgleich nicht allein entscheiden kann, wird ein Vorgang. Unter „Vorgänge“ arbeitest du sie durch: Klick auf eine Zeile, dann siehst du rechts, was nicht passt und was du tun kannst. Mehrere gleiche Vorgänge erledigst du über die Auswahl auf einmal.",
+              },
+              {
+                kind: "list",
+                items: [
+                  "Person nicht eindeutig: Der Name passt zu keinem oder zu mehreren Konten. Wähl das richtige Konto, such eine andere Person oder lass den Namen ohne Konto als Text auf der Stelle. Verknüpfen kannst du ihn auch später an der Stelle.",
+                  "Bezeichnung fehlt: Die Beschäftigungsgruppe war leer. Behalte die Bezeichnung der Kostenstelle oder trag eine eigene ein.",
+                  "Nicht in der Personalliste: Auf der Stelle sitzt jemand, der in der Liste fehlt. Trag die Person aus (die Stelle wird frei und behält ihre Pakete) oder lass es so.",
                 ],
               },
               {
                 kind: "text",
-                text: "Hinweise zeigen, wenn eine Person mehrmals in der Datei steht (du entscheidest: beide behalten, eine Stelle frei oder weglassen), wenn eine Zeile genau doppelt ist (wird weggelassen) und wenn die Person schon auf einer Stelle steht. Liest du später eine neuere Liste ein, erkennt die Werkbank vorhandene Stellen an der Person, sonst an Stelle, Abteilung und Gruppe. Wähle dann „nur Neues übernehmen“ oder „aktualisieren“; beim Aktualisieren siehst du je Stelle, was sich ändert. Gelöscht wird nie etwas.",
+                text: "Ein Vorgang erledigt sich von selbst, wenn das Problem an der Stelle weg ist, zum Beispiel weil du die Person an der Stelle verknüpft hast. Ein neuer Abgleich legt keinen Vorgang doppelt an; „So lassen“ und „Ohne Konto lassen“ gelten auch beim nächsten Abgleich. Erledigte Vorgänge findest du unter „Stand: erledigt“.",
               },
             ],
-            links: [{ to: "/m365/lizenzverwaltung/import", label: "Zum Import" }],
+            links: [{ to: "/m365/lizenzverwaltung/vorgaenge", label: "Zu den Vorgängen" }],
           },
           {
             id: "lizenz-kontingente",

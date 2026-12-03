@@ -190,6 +190,7 @@ from werkbank.modules.evergreen import bulk_api as _evergreen_bulk  # noqa: E402
 from werkbank.modules.inventory import bulk_api as _inventory_bulk  # noqa: E402, F401
 from werkbank.modules.inventory import staff_bulk_api as _inventory_staff_bulk  # noqa: E402, F401
 from werkbank.modules.licensing import bulk_api as _licensing_bulk  # noqa: E402, F401
+from werkbank.modules.licensing import cases_api as _licensing_cases  # noqa: E402, F401
 from werkbank.modules.m365_config import bulk_api as _m365_bulk  # noqa: E402, F401
 from werkbank.modules.tickets import bulk_api as _tickets_bulk  # noqa: E402, F401
 

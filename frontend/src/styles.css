@@ -20569,6 +20569,21 @@ body.is-resizing * {
   overflow-wrap: anywhere;
 }
 
+.lz-import-summary,
+.lz-import-missing {
+  margin: 0 0 12px;
+  padding-left: 1.2em;
+}
+
+.lz-import-summary li + li,
+.lz-import-missing li + li {
+  margin-top: 4px;
+}
+
+.lz-case h2 {
+  margin: 4px 0 12px;
+}
+
 .lz-import-sheet {
   display: grid;
   gap: 8px;

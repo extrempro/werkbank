@@ -13,6 +13,7 @@ from sqlalchemy import (
     Column,
     DateTime,
     ForeignKey,
+    Index,
     Integer,
     String,
     Table,
@@ -201,3 +202,42 @@ class LicQuotaMember(Base):
     person_upn: Mapped[str] = mapped_column(String(200), default="", server_default="")
     added_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     added_by: Mapped[str] = mapped_column(String(200), default="", server_default="")
+
+
+class LicCase(Base):
+    """Vorgang aus dem Abgleich mit der Personalliste: etwas, das jemand entscheiden muss.
+
+    Arten: „person“ (Person nicht eindeutig in Entra, Name steht vorläufig als Text auf der
+    Stelle), „bezeichnung“ (Beschäftigungsgruppe leer, Bezeichnung vorläufig aus der Kostenstelle),
+    „nicht_in_liste“ (Person auf der Stelle steht nicht in der Personalliste). Je Stelle und Art
+    höchstens ein offener Vorgang; ein neuer Abgleich aktualisiert ihn statt einen zweiten
+    anzulegen.
+    """
+
+    __tablename__ = "lic_cases"
+    __table_args__ = (
+        Index(
+            "uq_lic_cases_open",
+            "position_id",
+            "kind",
+            unique=True,
+            postgresql_where=sql_text("status = 'offen'"),
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    position_id: Mapped[int] = mapped_column(
+        ForeignKey("lic_positions.id", ondelete="CASCADE"), index=True
+    )
+    kind: Mapped[str] = mapped_column(String(20))
+    status: Mapped[str] = mapped_column(String(10), default="offen", server_default="offen")
+    # Angaben aus der Liste: Name, Ergebnis des Abgleichs, Vorschläge aus Entra,
+    # vorläufige Bezeichnung, Kostenstelle
+    detail: Mapped[dict[str, object]] = mapped_column(JSONB, default=dict, server_default="{}")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
+    )
+    closed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    closed_by: Mapped[str] = mapped_column(String(200), default="", server_default="")
+    resolution: Mapped[str] = mapped_column(String(300), default="", server_default="")

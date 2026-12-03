@@ -9,7 +9,8 @@ import { DeviationsPage } from "./DeviationsPage";
 import { ImportPage } from "./ImportPage";
 import { QuotasPage } from "./QuotasPage";
 import { InventoryLicenseBlock } from "./InventoryLicenseBlock";
-import type { DeviationList, ImportCheck, Quota } from "./api";
+import type { DeviationList, ImportPreview, LicenseCase, Quota } from "./api";
+import { CasesPage } from "./CasesPage";
 
 afterEach(() => {
   cleanup();
@@ -140,6 +141,7 @@ describe("Navigation", () => {
       "/m365/lizenzverwaltung/abgleich",
       "/m365/lizenzverwaltung/pakete",
       "/m365/lizenzen",
+      "/m365/lizenzverwaltung/vorgaenge",
       "/m365/lizenzverwaltung/import",
       "/m365/benutzer",
       "/m365/dienststatus",
@@ -503,174 +505,275 @@ describe("Stellen mit Abweichung", () => {
   });
 });
 
-describe("Import", () => {
+describe("Abgleich mit der Personalliste", () => {
   const sheet = {
-    name: "Organisation A",
+    name: "Personalliste",
     org_id: null,
     columns: [
-      { header: "Position", role: "title" },
-      { header: "Name", role: "name" },
-      { header: "Lizenz", role: "license" },
+      { header: "Bezeichnung d.KST", role: "cost_center" },
+      { header: "Vorname", role: "given_name" },
+      { header: "Vorsatzwort", role: "name_prefix" },
+      { header: "Nachname", role: "surname" },
+      { header: "Beschäftigungs-Gruppe", role: "staff_group" },
     ],
     rows: [
-      ["Sachbearbeitung", "Ina Beispiel", "E3"],
-      ["Leitung", "Kim Neu", "E3"],
+      ["Verwaltung", "Ina", "", "Beispiel", "Sachbearbeitung"],
+      ["Technik", "Kim", "", "Neu", ""],
     ],
   };
-  const checked: ImportCheck = {
-    packages: { "Organisation A": { E3: null } },
-    counts: { eindeutig: 1, mehrdeutig: 1 },
+  const preview: ImportPreview = {
+    counts: { anlegen: 2, vorgang_person: 1, vorgang_bezeichnung: 1, vorgang_nicht_in_liste: 1 },
     people_error: "",
+    untouched_free: 3,
+    missing: [
+      {
+        position_id: 9,
+        org_name: "Organisation A",
+        title: "Hilfe",
+        cost_center: "Technik",
+        person_name: "Olga Alt",
+        person_oid: "o-olga",
+      },
+    ],
     rows: [
       {
-        id: "Organisation A:1",
-        sheet: "Organisation A",
+        id: "Personalliste:1",
+        sheet: "Personalliste",
         line: 1,
-        title: "Sachbearbeitung",
-        staff_group: "",
-        cost_center: "",
-        department: "",
-        group_label: "",
+        cost_center: "Verwaltung",
         name: "Ina Beispiel",
-        license: "E3",
-        package_ids: [],
+        staff_group: "Sachbearbeitung",
+        title: "Sachbearbeitung",
+        title_open: false,
         match: "eindeutig",
         person: { oid: "o-ina", name: "Ina Beispiel", upn: "ina@example.com", enabled: true },
         candidates: [],
-        flags: [],
-        existing_id: null,
-        changes: [],
         action: "anlegen",
+        changes: [],
+        cases: [],
+        note: "",
+        existing_id: null,
       },
       {
-        id: "Organisation A:2",
-        sheet: "Organisation A",
+        id: "Personalliste:2",
+        sheet: "Personalliste",
         line: 2,
-        title: "Leitung",
-        staff_group: "",
-        cost_center: "",
-        department: "",
-        group_label: "",
+        cost_center: "Technik",
         name: "Kim Neu",
-        license: "E3",
-        package_ids: [],
+        staff_group: "",
+        title: "Technik",
+        title_open: true,
         match: "mehrdeutig",
         person: null,
-        candidates: [
-          { oid: "o-kim1", name: "Kim Neu", upn: "kim1@example.com", enabled: true },
-          { oid: "o-kim2", name: "Kim Neu", upn: "kim2@example.com", enabled: true },
-        ],
-        flags: ["doppelt"],
-        existing_id: null,
-        changes: [],
+        candidates: [],
         action: "anlegen",
+        changes: [],
+        cases: ["bezeichnung", "person"],
+        note: "",
+        existing_id: null,
       },
     ],
   };
 
-  it("liest, prüft, ordnet Lizenzen zu und übernimmt die Entscheidungen", async () => {
+  it("liest, ordnet Spalten zu, zeigt die Vorschau und übernimmt", async () => {
     const calls = stubFetch({
       "GET /api/licensing/orgs": ORGS,
       "GET /api/licensing/packages": PACKAGES,
       "POST /api/licensing/import/read": { sheets: [sheet] },
-      "POST /api/licensing/import/check": checked,
-      "POST /api/licensing/import/apply": { created: 2, updated: 0, skipped: 0 },
+      "POST /api/licensing/import/preview": preview,
+      "POST /api/licensing/import/apply": {
+        created: 2,
+        updated: 0,
+        unchanged: 0,
+        skipped: 0,
+        cases_new: 3,
+        cases_closed: 0,
+      },
     });
     render(<ImportPage />);
-    const input = screen.getByLabelText(/Excel-Datei/);
-    fireEvent.change(input, { target: { files: [new File(["x"], "liste.xlsx")] } });
-    expect(await screen.findByText(/Blatt „Organisation A“ übernehmen/)).toBeTruthy();
-    expect((screen.getByLabelText("Spalte Name übernehmen als") as HTMLSelectElement).value).toBe(
-      "name",
-    );
-    // Paket für Zeilen ohne Lizenz je Organisation
-    const fallback = screen.getByLabelText(/Paket für Zeilen ohne Lizenz/, {
+    fireEvent.change(screen.getByLabelText(/Excel-Datei/), {
+      target: { files: [new File(["x"], "liste.xlsx")] },
+    });
+    expect(await screen.findByText(/Blatt „Personalliste“ übernehmen/)).toBeTruthy();
+    expect(
+      (screen.getByLabelText("Spalte Vorsatzwort übernehmen als") as HTMLSelectElement).value,
+    ).toBe("name_prefix");
+    const fallback = screen.getByLabelText(/Paket für neue Stellen/, {
       selector: "select",
     }) as HTMLSelectElement;
     await waitFor(() => expect(fallback.options.length).toBeGreaterThan(1));
     fireEvent.change(fallback, { target: { value: "2" } });
-    // Ohne Organisation geht es nicht weiter; neu angelegt wird im Import keine
-    const next = screen.getByRole("button", { name: "Weiter zu Prüfen" });
+    const next = screen.getByRole("button", { name: "Weiter zur Vorschau" });
     expect(next).toBeDisabled();
-    expect(screen.getByText(/Wähle eine Organisation/)).toBeTruthy();
-    const org = screen.getByLabelText("Organisation für Organisation A") as HTMLSelectElement;
-    expect([...org.options].map((option) => option.text)).toEqual([
-      "bitte wählen",
-      "Organisation A",
-      "Organisation B",
-    ]);
-    fireEvent.change(org, { target: { value: "1" } });
+    fireEvent.change(screen.getByLabelText("Organisation für Personalliste"), {
+      target: { value: "1" },
+    });
     fireEvent.click(next);
-    await screen.findByRole("table", { name: "Zeilen des Imports" });
-    expect(calls.find((call) => call.url.endsWith("/import/check"))?.body).toMatchObject({
-      sheets: [{ default_package_id: 2, org_id: 1 }],
-    });
-    expect(screen.getByText("Person mehrmals in der Datei")).toBeTruthy();
-    // Mehrdeutig: vorbelegt ist der Name als Text, eine Person lässt sich wählen
-    const kim = screen.getByLabelText("Person für Leitung (Zeile 2)") as HTMLSelectElement;
-    expect(kim.value).toBe("text");
-    fireEvent.change(kim, { target: { value: "o-kim2" } });
-    // Die Wahl geht an die Prüfung, damit Zuordnung und Vorschlag stimmen
-    await waitFor(() =>
-      expect(calls.filter((call) => call.url.endsWith("/import/check"))).toHaveLength(2),
-    );
-    expect(
-      Object.values((calls.at(-1)?.body as { persons: Record<string, string> }).persons),
-    ).toEqual(["o-kim2"]);
-    await screen.findByRole("table", { name: "Zeilen des Imports" });
-    expect((screen.getByLabelText("Person für Leitung (Zeile 2)") as HTMLSelectElement).value).toBe(
-      "o-kim2",
-    );
-    // Lizenzwerte je Organisation zuordnen
-    expect(screen.getByRole("group", { name: "Organisation A" })).toBeTruthy();
-    fireEvent.change(screen.getByLabelText("Paket für „E3“ in Organisation A"), {
-      target: { value: "2" },
-    });
-    await waitFor(() =>
-      expect(calls.filter((call) => call.url.endsWith("/import/check"))).toHaveLength(3),
-    );
-    expect(calls.at(-1)?.body).toMatchObject({
-      packages: { "Organisation A": { E3: 2 } },
+    const table = await screen.findByRole("table", { name: "Zeilen der Personalliste" });
+    expect(calls.find((call) => call.url.endsWith("/import/preview"))?.body).toMatchObject({
+      sheets: [{ default_package_id: 2, org_id: 1, roles: sheet.columns.map((c) => c.role) }],
     });
     expect(
-      Object.values((calls.at(-1)?.body as { persons: Record<string, string> }).persons),
-    ).toEqual(["o-kim2"]);
-    await screen.findByRole("table", { name: "Zeilen des Imports" });
-    fireEvent.click(screen.getByRole("button", { name: "Übernehmen" }));
+      screen.getByText(
+        (_, element) =>
+          element?.tagName === "LI" &&
+          (element.textContent ?? "").startsWith("3 Vorgänge zum Durcharbeiten"),
+      ),
+    ).toBeTruthy();
+    expect(within(table).getByText("vorläufig")).toBeTruthy();
+    expect(within(table).getByText("Bezeichnung fehlt")).toBeTruthy();
+    expect(screen.getByRole("heading", { name: /Nicht in der Personalliste \(1\)/ })).toBeTruthy();
+    // Filter „Mit Vorgang“
+    fireEvent.change(screen.getByLabelText("Ergebnis"), { target: { value: "vorgang" } });
+    expect(within(table).queryByText("Sachbearbeitung")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Abgleich übernehmen" }));
     const dialog = await screen.findByRole("alertdialog");
     fireEvent.click(within(dialog).getByRole("button", { name: "Übernehmen" }));
-    await screen.findByText(/Übernommen: 2 angelegt/);
-    const apply = calls.find((call) => call.url.endsWith("/import/apply"));
-    const body = apply?.body as { rows: { person: { oid: string } | null; person_text: string }[] };
-    expect(body.rows.map((row) => row.person?.oid ?? row.person_text)).toEqual(["o-ina", "o-kim2"]);
-    // Schritt 4: Ergebnis mit Weg zu den Stellen und zu einem neuen Import
-    expect(screen.getByRole("heading", { name: "Import übernommen" })).toBeTruthy();
-    expect(screen.getByRole("link", { name: "Zu den Stellen" })).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Neuen Import starten" }));
+    await screen.findByRole("heading", { name: "Abgleich übernommen" });
+    expect(calls.find((call) => call.url.endsWith("/import/apply"))?.body).toMatchObject({
+      sheets: [{ org_id: 1, default_package_id: 2 }],
+    });
+    expect(screen.getByRole("link", { name: "Zu den Vorgängen" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Weitere Liste abgleichen" }));
     expect(screen.getByRole("button", { name: "Datei auswählen" })).toBeTruthy();
   });
 
-  it("führt in Schritten und klappt Blätter auf und zu", async () => {
+  it("übernimmt nicht ohne Verbindung zu Entra", async () => {
     stubFetch({
       "GET /api/licensing/orgs": ORGS,
       "GET /api/licensing/packages": PACKAGES,
-      "POST /api/licensing/import/read": { sheets: [sheet] },
+      "POST /api/licensing/import/read": { sheets: [{ ...sheet, org_id: 1 }] },
+      "POST /api/licensing/import/preview": { ...preview, people_error: "Kein Zugang." },
     });
     render(<ImportPage />);
-    expect(screen.getByRole("list", { name: "Schritte des Imports" })).toHaveTextContent("1 Datei");
     fireEvent.change(screen.getByLabelText(/Excel-Datei/), {
       target: { files: [new File(["x"], "liste.xlsx")] },
     });
-    const toggle = await screen.findByRole("button", {
-      name: "Zuordnung von Organisation A zuklappen",
+    fireEvent.click(await screen.findByRole("button", { name: "Weiter zur Vorschau" }));
+    expect(await screen.findByText(/Ohne Entra lässt sich nicht abgleichen/)).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Abgleich übernehmen" })).toBeDisabled();
+  });
+});
+
+describe("Vorgänge", () => {
+  const base: LicenseCase = {
+    id: 1,
+    kind: "person",
+    kind_label: "Person in Entra nicht eindeutig",
+    status: "offen",
+    position_id: 7,
+    org_name: "Organisation A",
+    title: "Technik",
+    cost_center: "Technik",
+    staff_group: "",
+    person_oid: null,
+    person_name: "",
+    person_text: "Kim Neu",
+    list_name: "Kim Neu",
+    match: "mehrdeutig",
+    candidates: [
+      { oid: "o-kim1", name: "Kim Neu", upn: "kim1@example.com", enabled: true },
+      { oid: "o-kim2", name: "Kim Neu", upn: "kim2@example.com", enabled: true },
+    ],
+    provisional_title: "",
+    created_at: "2026-12-03T08:00:00Z",
+    closed_at: null,
+    closed_by: "",
+    resolution: "",
+  };
+  const list = [
+    base,
+    {
+      ...base,
+      id: 2,
+      kind: "bezeichnung" as const,
+      kind_label: "Bezeichnung fehlt",
+      candidates: [],
+      provisional_title: "Technik",
+    },
+    {
+      ...base,
+      id: 3,
+      kind: "nicht_in_liste" as const,
+      kind_label: "Nicht in der Personalliste",
+      title: "Hilfe",
+      person_oid: "o-olga",
+      person_name: "Olga Alt",
+      person_text: "",
+      list_name: "",
+      candidates: [],
+    },
+  ];
+
+  it("gruppiert nach Art, öffnet das Detail und verknüpft eine Person", async () => {
+    const calls = stubFetch({
+      "GET /api/licensing/cases": {
+        cases: list,
+        open_counts: { person: 1, bezeichnung: 1, nicht_in_liste: 1 },
+      },
+      "POST /api/licensing/cases/1/person": {
+        ...base,
+        status: "erledigt",
+        resolution: "Person aus Entra verknüpft",
+      },
     });
-    expect(screen.getByText(/Organisation fehlt · Paket ohne Lizenz: keine/)).toBeTruthy();
-    fireEvent.click(toggle);
-    expect(screen.queryByLabelText("Spalte Name übernehmen als")).toBeNull();
-    // Zurück zu Schritt 1: die gewählte Datei steht als Karte da
-    fireEvent.click(screen.getByRole("button", { name: "Zurück" }));
-    expect(screen.getByText("liste.xlsx")).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Andere Datei" })).toBeTruthy();
+    render(<CasesPage />);
+    const region = await screen.findByRole("region", { name: "Liste der Vorgänge" });
+    expect(screen.getByText("3 Vorgänge")).toBeTruthy();
+    const heads = within(region).getAllByRole("button", { expanded: true });
+    expect(heads.map((head) => head.textContent)).toEqual([
+      expect.stringContaining("Person nicht eindeutig"),
+      expect.stringContaining("Bezeichnung fehlt"),
+      expect.stringContaining("Nicht in der Personalliste"),
+    ]);
+    // Die ganze Zeile öffnet das Blatt
+    fireEvent.click(within(region).getAllByRole("row")[2] as HTMLElement);
+    const sheetDialog = await screen.findByRole("dialog", { name: "Vorgang: Technik" });
+    expect(within(sheetDialog).getByText(/mehrere Konten mit diesem Namen/)).toBeTruthy();
+    const link = within(sheetDialog).getByRole("button", { name: "Verknüpfen" });
+    expect(link).toBeDisabled();
+    fireEvent.click(within(sheetDialog).getByLabelText(/kim2@example.com/));
+    fireEvent.click(link);
+    await screen.findByText("Person verknüpft.");
+    expect(calls.find((call) => call.url.endsWith("/cases/1/person"))?.body).toMatchObject({
+      oid: "o-kim2",
+    });
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("erledigt mehrere Vorgänge nach Vorschau", async () => {
+    const calls = stubFetch({
+      "GET /api/licensing/cases": {
+        cases: list,
+        open_counts: { person: 1, bezeichnung: 1, nicht_in_liste: 1 },
+      },
+      "POST /api/licensing/cases/bulk/preview": {
+        total: 3,
+        affected: 1,
+        groups: [
+          { kind: "aendern", count: 1, reason: "" },
+          { kind: "nicht_moeglich", count: 2, reason: "passt nicht" },
+        ],
+        samples: [
+          { id: 3, title: "Hilfe", before: "Nicht in der Personalliste", after: "So gelassen" },
+        ],
+      },
+      "POST /api/licensing/cases/bulk/apply": { affected: 1, unchanged: 0, skipped: 2 },
+    });
+    render(<CasesPage />);
+    await screen.findByRole("region", { name: "Liste der Vorgänge" });
+    fireEvent.click(screen.getByRole("button", { name: "Angezeigte wählen" }));
+    expect(screen.getByText("3 Vorgänge ausgewählt")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "So lassen" }));
+    const dialog = await screen.findByRole("alertdialog");
+    expect(within(dialog).getByText(/passt nicht/)).toBeTruthy();
+    fireEvent.click(within(dialog).getByRole("button", { name: "1 Vorgang erledigen" }));
+    await waitFor(() =>
+      expect(calls.find((call) => call.url.endsWith("/cases/bulk/apply"))?.body).toEqual({
+        ids: [1, 2, 3],
+        action: "lassen",
+      }),
+    );
   });
 });
 

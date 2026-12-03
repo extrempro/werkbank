@@ -76,6 +76,7 @@ import {
   INVENTORY_WORKPLACES_PATH,
   LICENSES_PATH,
   LICENSING_DEVIATIONS_PATH,
+  LICENSING_CASES_PATH,
   LICENSING_IMPORT_PATH,
   LICENSING_QUOTAS_PATH,
   LICENSING_PACKAGES_PATH,
@@ -207,6 +208,7 @@ import { LicensesPage } from "../modules/tenant/LicensesPage";
 import { UsagePage } from "../modules/tenant/UsagePage";
 import { UsersPage } from "../modules/tenant/UsersPage";
 import { DeviationsPage as LicenseDeviationsPage } from "../modules/licensing/DeviationsPage";
+import { CasesPage as LicenseCasesPage } from "../modules/licensing/CasesPage";
 import { ImportPage as LicenseImportPage } from "../modules/licensing/ImportPage";
 import { LicensingOverviewPage } from "../modules/licensing/LicensingOverviewPage";
 import { LicensingEditContext } from "../modules/licensing/shared";
@@ -589,6 +591,8 @@ export function Layout({ me }: LayoutProps) {
     page = <LicenseQuotasPage />;
   } else if (path === LICENSING_IMPORT_PATH && current) {
     page = <LicenseImportPage />;
+  } else if (path === LICENSING_CASES_PATH && current) {
+    page = <LicenseCasesPage />;
   } else if (path === LICENSING_DEVIATIONS_PATH && current) {
     page = <LicenseDeviationsPage />;
   } else if (path === LICENSING_PACKAGES_PATH && current) {

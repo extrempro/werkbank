@@ -24,6 +24,21 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.211.0",
+    date: "2026-12-01",
+    summary: "Lizenzen: Abgleich mit der Personalliste und Vorgänge zum Durcharbeiten.",
+    sections: [
+      {
+        area: "Lizenzverwaltung",
+        entries: [
+          "Statt der alten Lizenzliste gleichst du die Stellen jetzt mit der Personalliste ab. Personen werden über Vorname und Nachname einzeln in Entra gesucht, auch mit „von“ oder „van“.",
+          "Was eindeutig ist, übernimmt der Abgleich selbst. Alles, was eine Entscheidung braucht, landet als Vorgang unter „Vorgänge“: Person nicht eindeutig, Bezeichnung fehlt oder Person nicht mehr in der Liste.",
+          "In den Vorgängen klickst du eine Zeile an und entscheidest rechts, zum Beispiel welches Konto passt oder ob die Person ausgetragen wird. Mehrere gleiche Vorgänge erledigst du auf einmal.",
+        ],
+      },
+    ],
+  },
+  {
     version: "0.210.1",
     date: "2026-12-01",
     summary: "Neues Ticket: Melder-Suche überarbeitet, Suche auch nach Mailadresse.",
