@@ -406,3 +406,29 @@ def test_import_and_cases_rights(db: Session) -> None:
         assert other.post(f"{BASE}/import/apply", json={}, headers=HEADERS).status_code == 403
         assert other.get(f"{BASE}/cases").status_code == 403
         assert other.post(f"{BASE}/cases/1/lassen", headers=HEADERS).status_code == 403
+
+
+@pytest.mark.db
+def test_keep_case_with_reason(manager: tuple[TestClient, FakeDirectory], db: Session) -> None:
+    client, _ = manager
+    orgs = post(client, "/orgs", {"name": "Organisation B"})
+    org = next(item for item in orgs if item["name"] == "Organisation B")
+    position = LicPosition(org_id=org["id"], title="Sachbearbeitung", person_text="Ina Beispiel")
+    db.add(position)
+    db.flush()
+    case = LicCase(position_id=position.id, kind="nicht_in_liste", detail={"name": "Ina Beispiel"})
+    db.add(case)
+    db.commit()
+    too_long = client.post(
+        f"{BASE}/cases/{case.id}/lassen", json={"reason": "x" * 301}, headers=HEADERS
+    )
+    assert too_long.status_code == 422
+    kept = client.post(
+        f"{BASE}/cases/{case.id}/lassen", json={"reason": "Elternzeit"}, headers=HEADERS
+    )
+    assert kept.status_code == 200
+    assert kept.json()["resolution"] == "So gelassen: Elternzeit"
+    # Schon entschieden
+    again = client.post(f"{BASE}/cases/{case.id}/lassen", json={"reason": "x"}, headers=HEADERS)
+    assert again.status_code == 409
+    assert client.post(f"{BASE}/cases/999999/lassen", headers=HEADERS).status_code == 404

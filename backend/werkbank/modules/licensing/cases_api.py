@@ -271,11 +271,24 @@ def free_position(request: Request, case_id: CaseId, user: Manager, db: DbDep) -
     return _done(db, request, user, case, position, "Person ausgetragen, Stelle frei", "austragen")
 
 
+class KeepIn(BaseModel):
+    reason: str = Field(default="", max_length=300)
+
+    @field_validator("reason")
+    @classmethod
+    def plain(cls, value: str) -> str:
+        return line(value)
+
+
 @router.post("/{case_id}/lassen")
-def keep_as_is(request: Request, case_id: CaseId, user: Manager, db: DbDep) -> CaseOut:
-    """So lassen: die Person bleibt auf der Stelle."""
+def keep_as_is(
+    request: Request, case_id: CaseId, user: Manager, db: DbDep, body: KeepIn | None = None
+) -> CaseOut:
+    """Bewusst so lassen: die Person bleibt auf der Stelle; der Grund steht im Verlauf."""
     case, position = _open(db, case_id, KIND_MISSING)
-    return _done(db, request, user, case, position, "So gelassen", "lassen")
+    reason = body.reason if body else ""
+    resolution = f"So gelassen: {reason}" if reason else "So gelassen"
+    return _done(db, request, user, case, position, resolution, "lassen")
 
 
 # --- Mehrfachaktion und Export ----------------------------------------------------------------

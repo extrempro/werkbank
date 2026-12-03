@@ -24,6 +24,23 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.214.0",
+    date: "2026-12-03",
+    summary:
+      "Abweichungen und Vorgänge der Lizenzverwaltung prüfst du jetzt in einem einheitlichen Blatt.",
+    sections: [
+      {
+        area: "Lizenzverwaltung",
+        entries: [
+          "Abgleich und Vorgänge öffnen sich als Blatt von rechts mit immer gleichem Aufbau: was nicht stimmt, die Gegenüberstellung, wer betroffen ist und was du tun kannst.",
+          "Die Adresse zeigt auf den geöffneten Eintrag, so kannst du ihn weitergeben. Zurück im Browser schließt das Blatt.",
+          "Nach einer Entscheidung springt das Blatt zum nächsten offenen Eintrag.",
+          "Bei Vorgängen „Nicht in der Personalliste“ gibst du für „Bewusst so lassen“ einen Grund an.",
+        ],
+      },
+    ],
+  },
+  {
     version: "0.213.0",
     date: "2026-12-01",
     summary:

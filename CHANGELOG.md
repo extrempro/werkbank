@@ -4,6 +4,13 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.214.0] – 2026-12-03
+
+### Geändert
+- Prüfblatt: Einträge, die man prüft und entscheidet, öffnen als einheitliches Blatt von rechts (neuer Baustein `components/ReviewSheet.tsx` mit `useReviewSelection`): Kopf mit Blättern (↑↓), was nicht stimmt, Gegenüberstellung, Betroffene, „Was du tun kannst“, „Bewusst so lassen“ mit Pflichtgrund, Verlauf. Die Auswahl steht in der Adresse (`?auswahl=`), Zurück schließt, nach einer Entscheidung springt das Blatt zum nächsten offenen Eintrag. Zuerst umgestellt: Lizenzverwaltung › Abgleich und › Vorgänge.
+- Lizenz-Vorgänge: „So lassen“ bei „Nicht in der Personalliste“ verlangt einen Grund (`POST /api/licensing/cases/{id}/lassen` mit `reason`), der im Ergebnis steht.
+- Regel „Prüfen und entscheiden (Prüfblatt)“ in `CLAUDE.md` und Abschnitt in `docs/design.md`.
+
 ## [0.213.0] – 2026-12-01
 
 ### Hinzugefügt

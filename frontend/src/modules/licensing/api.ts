@@ -458,8 +458,8 @@ export const setCaseTitle = (id: number, title: string): Promise<LicenseCase> =>
   postJson(`${BASE}/cases/${id}/bezeichnung`, { title });
 export const freeCasePosition = (id: number): Promise<LicenseCase> =>
   postJson(`${BASE}/cases/${id}/austragen`);
-export const keepCase = (id: number): Promise<LicenseCase> =>
-  postJson(`${BASE}/cases/${id}/lassen`);
+export const keepCase = (id: number, reason: string): Promise<LicenseCase> =>
+  postJson(`${BASE}/cases/${id}/lassen`, { reason });
 export const previewCaseBulk = (body: {
   ids: number[];
   action: CaseBulkAction;

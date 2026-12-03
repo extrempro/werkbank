@@ -845,7 +845,9 @@ describe("Vorgänge", () => {
     expect(calls.find((call) => call.url.endsWith("/cases/1/person"))?.body).toMatchObject({
       oid: "o-kim2",
     });
-    expect(screen.queryByRole("dialog")).toBeNull();
+    // Das Blatt springt zum nächsten offenen Vorgang, die Auswahl steht in der Adresse
+    await waitFor(() => expect(window.location.search).toBe("?auswahl=2"));
+    expect(await screen.findByText("2 von 3")).toBeTruthy();
   });
 
   it("erledigt mehrere Vorgänge nach Vorschau", async () => {

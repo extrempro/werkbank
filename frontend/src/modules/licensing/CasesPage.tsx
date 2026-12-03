@@ -1,14 +1,18 @@
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { errorText, formatDateTime } from "../../api";
 import { SelectionBar, useBulkRun, useSelection } from "../../components/Bulk";
 import { ConfirmButton, useConfirm } from "../../components/ConfirmDialog";
-import { DetailSheet } from "../../components/DetailSheet";
 import { Feedback, type FeedbackMessage } from "../../components/Feedback";
 import { ChoiceCards, Field } from "../../components/Field";
 import { FilterBar } from "../../components/FilterBar";
 import { InfoTip } from "../../components/InfoTip";
 import { Link } from "../../components/Link";
 import { PersonName } from "../../components/PersonName";
+import {
+  ReviewSheet,
+  useReviewSelection,
+  type ReviewSelection,
+} from "../../components/ReviewSheet";
 import { rowLink } from "../../components/rowLink";
 import {
   GroupHead,
@@ -89,7 +93,6 @@ export function CasesPage() {
   const [data, setData] = useState<LicenseCaseList | null>(null);
   const [failed, setFailed] = useState(false);
   const [limit, setLimit] = useState(PAGE);
-  const [openId, setOpenId] = useState<number | null>(null);
   const [message, setMessage] = useState<FeedbackMessage | null>(null);
   const [reload, setReload] = useState(0);
   const [ask, confirmDialog] = useConfirm();
@@ -173,25 +176,17 @@ export function CasesPage() {
     onExport: (ids) => void exportRows(ids),
     failText: "Die Vorgänge ließen sich nicht erledigen.",
   });
-  const opened = cases.find((item) => item.id === openId) ?? null;
+  const review = useReviewSelection(ordered, (item) => String(item.id));
   const counts = data?.open_counts ?? {};
   const openTotal = Object.values(counts).reduce((sum, value) => sum + (value ?? 0), 0);
 
-  const decided = useCallback((saved: LicenseCase, text: string) => {
-    setData((current) =>
-      current
-        ? {
-            cases: current.cases.map((item) => (item.id === saved.id ? saved : item)),
-            open_counts: {
-              ...current.open_counts,
-              [saved.kind]: Math.max((current.open_counts[saved.kind] ?? 1) - 1, 0),
-            },
-          }
-        : current,
-    );
-    setOpenId(null);
+  // Nach einer Entscheidung: Rückmeldung, das Blatt springt zum nächsten offenen Vorgang,
+  // die Liste lädt neu
+  const decided = (text: string) => {
     setMessage({ kind: "status", text });
-  }, []);
+    review.advance();
+    setReload((value) => value + 1);
+  };
 
   const bulkButton = (action: CaseBulkAction, label: string, verb: string, danger = false) => (
     <button
@@ -368,7 +363,7 @@ export function CasesPage() {
                     />
                   )}
                   {(bucket.key && !open ? [] : bucket.rows).map((item) => (
-                    <tr key={item.id} {...rowLink({ onOpen: () => setOpenId(item.id) })}>
+                    <tr key={item.id} {...rowLink({ onOpen: () => review.open(String(item.id)) })}>
                       {status === "offen" && (
                         <td data-label="Auswahl">
                           <input
@@ -384,7 +379,7 @@ export function CasesPage() {
                         <button
                           type="button"
                           className="button-link row-title"
-                          onClick={() => setOpenId(item.id)}
+                          onClick={() => review.open(String(item.id))}
                         >
                           {item.title}
                         </button>
@@ -454,83 +449,154 @@ export function CasesPage() {
           </button>
         </SelectionBar>
       )}
-      {opened && (
-        <DetailSheet label={`Vorgang: ${opened.title}`} onClose={() => setOpenId(null)}>
-          <CaseDetail
-            item={opened}
-            onDone={decided}
-            onFail={(problem, text) =>
-              setMessage({ kind: "alert", text: errorText(problem, text) })
-            }
-          />
-        </DetailSheet>
+      {review.current && (
+        <CaseDetail
+          key={review.current.id}
+          item={review.current}
+          review={review}
+          onDone={decided}
+          onFail={(problem, text) => setMessage({ kind: "alert", text: errorText(problem, text) })}
+        />
       )}
     </div>
   );
 }
 
-/** Detail eines Vorgangs: was nicht stimmt und was du tun kannst. */
+/** Was an einem Vorgang nicht stimmt, in einem Satz. */
+function caseSummary(item: LicenseCase) {
+  switch (item.kind) {
+    case "person":
+      return (
+        <>
+          {MATCH_TEXT[item.match] ?? "Die Person ließ sich nicht eindeutig zuordnen."} Bis zur
+          Entscheidung steht der Name als Text auf der Stelle.{" "}
+          <InfoTip term="lizenzen.vorgang-person" />
+        </>
+      );
+    case "bezeichnung":
+      return (
+        <>
+          In der Personalliste fehlt die Beschäftigungsgruppe. Vorläufig heißt die Stelle wie die
+          Kostenstelle („{item.provisional_title || item.cost_center}“).{" "}
+          <InfoTip term="lizenzen.vorgang-bezeichnung" />
+        </>
+      );
+    default:
+      return (
+        <>
+          Die Person auf dieser Stelle steht nicht in der Personalliste, zum Beispiel weil sie
+          ausgeschieden ist. Gelöscht wird nichts.{" "}
+          <InfoTip term="lizenzen.vorgang-nicht-in-liste" />
+        </>
+      );
+  }
+}
+
+/** Prüfblatt eines Vorgangs: was nicht stimmt und was du tun kannst. */
 function CaseDetail({
   item,
+  review,
   onDone,
   onFail,
 }: {
   item: LicenseCase;
-  onDone: (saved: LicenseCase, text: string) => void;
+  review: ReviewSelection<LicenseCase>;
+  onDone: (text: string) => void;
   onFail: (problem: unknown, text: string) => void;
 }) {
   const [busy, setBusy] = useState(false);
-  const run = (call: () => Promise<LicenseCase>, text: string) => {
+  const run: Run = (call, text) => {
     setBusy(true);
     call()
-      .then((saved) => onDone(saved, text))
+      .then(() => onDone(text))
       .catch((problem: unknown) => onFail(problem, "Das ließ sich nicht speichern."))
       .finally(() => setBusy(false));
   };
   const positionHref = `${LICENSING_POSITIONS_PATH}?auswahl=${item.position_id}`;
+  const open = item.status === "offen";
   return (
-    <div className="detail-body lz-case">
-      <p className="small">{CASE_KIND_LABELS[item.kind]}</p>
-      <h2>{item.title}</h2>
-      <dl className="facts">
-        <dt>Organisation</dt>
-        <dd>{item.org_name}</dd>
-        <dt>Kostenstelle</dt>
-        <dd>{item.cost_center || "–"}</dd>
-        <dt>Person auf der Stelle</dt>
-        <dd>
-          {item.person_name || item.person_text ? (
-            <PersonName oid={item.person_oid} name={item.person_name || item.person_text} />
-          ) : (
-            "frei"
+    <ReviewSheet
+      label={`Vorgang: ${item.title}`}
+      badges={
+        <span className={open ? "pill pill-todo" : "pill pill-ok"}>
+          {CASE_KIND_LABELS[item.kind]}
+        </span>
+      }
+      title={item.title}
+      summary={open ? caseSummary(item) : undefined}
+      position={review.position}
+      total={review.total}
+      onPrev={review.prev}
+      onNext={review.next}
+      onClose={review.close}
+      facts={
+        <>
+          <dt>Stelle</dt>
+          <dd>
+            <Link to={positionHref}>{item.title}</Link>
+          </dd>
+          <dt>Organisation</dt>
+          <dd>{item.org_name}</dd>
+          <dt>Kostenstelle</dt>
+          <dd>{item.cost_center || "–"}</dd>
+          <dt>Person auf der Stelle</dt>
+          <dd>
+            {item.person_name || item.person_text ? (
+              <PersonName oid={item.person_oid} name={item.person_name || item.person_text} />
+            ) : (
+              "frei"
+            )}
+            {item.person_text && !item.person_oid && (
+              <span className="fg-sub">ohne Konto in Entra</span>
+            )}
+          </dd>
+          {item.list_name && (
+            <>
+              <dt>In der Personalliste</dt>
+              <dd>{item.list_name}</dd>
+            </>
           )}
-          {item.person_text && !item.person_oid && (
-            <span className="fg-sub">ohne Konto in Entra</span>
+        </>
+      }
+      actions={
+        !open ? undefined : item.kind === "person" ? (
+          <PersonDecision item={item} busy={busy} run={run} />
+        ) : item.kind === "bezeichnung" ? (
+          <TitleDecision item={item} busy={busy} run={run} />
+        ) : (
+          <MissingDecision item={item} busy={busy} run={run} />
+        )
+      }
+      keep={
+        open && item.kind === "nicht_in_liste"
+          ? {
+              accepted: false,
+              reason: "",
+              by: "",
+              at: "",
+              canEdit: true,
+              busy,
+              hint: "Zum Beispiel: Elternzeit, steht bald wieder in der Liste.",
+              effect:
+                "Die Person bleibt auf der Stelle. Auch beim nächsten Abgleich entsteht dafür kein neuer Vorgang.",
+              onAccept: (reason) => run(() => keepCase(item.id, reason), "Vorgang erledigt."),
+              onReopen: () => undefined,
+            }
+          : undefined
+      }
+      history={
+        <p>
+          Angelegt am {formatDateTime(item.created_at)}
+          {!open && (
+            <>
+              <br />
+              Erledigt am {formatDateTime(item.closed_at ?? item.created_at)}
+              {item.closed_by ? ` von ${item.closed_by}` : " (von selbst)"}: {item.resolution}
+            </>
           )}
-        </dd>
-        {item.list_name && (
-          <>
-            <dt>In der Personalliste</dt>
-            <dd>{item.list_name}</dd>
-          </>
-        )}
-      </dl>
-      <p>
-        <Link to={positionHref}>Stelle öffnen</Link>
-      </p>
-      {item.status === "erledigt" ? (
-        <p className="hint-box">
-          Erledigt am {formatDateTime(item.closed_at ?? item.created_at)}
-          {item.closed_by ? ` von ${item.closed_by}` : " (von selbst)"}: {item.resolution}
         </p>
-      ) : item.kind === "person" ? (
-        <PersonDecision item={item} busy={busy} run={run} />
-      ) : item.kind === "bezeichnung" ? (
-        <TitleDecision item={item} busy={busy} run={run} />
-      ) : (
-        <MissingDecision item={item} busy={busy} run={run} />
-      )}
-    </div>
+      }
+    />
   );
 }
 
@@ -546,14 +612,7 @@ function PersonDecision({ item, busy, run }: { item: LicenseCase; busy: boolean;
       ? other
       : (item.candidates.find((candidate) => candidate.oid === choice) ?? null);
   return (
-    <section aria-labelledby="lz-case-person">
-      <h3 id="lz-case-person">
-        Was du tun kannst <InfoTip term="lizenzen.vorgang-person" />
-      </h3>
-      <p className="small">
-        {MATCH_TEXT[item.match] ?? "Die Person ließ sich nicht eindeutig zuordnen."} Bis zur
-        Entscheidung steht der Name als Text auf der Stelle.
-      </p>
+    <>
       <ChoiceCards<string>
         legend="Konto in Entra"
         value={choice}
@@ -610,7 +669,7 @@ function PersonDecision({ item, busy, run }: { item: LicenseCase; busy: boolean;
           Ohne Konto lassen
         </ConfirmButton>
       </div>
-    </section>
+    </>
   );
 }
 
@@ -618,14 +677,7 @@ function TitleDecision({ item, busy, run }: { item: LicenseCase; busy: boolean; 
   const [title, setTitle] = useState(item.title);
   const clean = title.trim();
   return (
-    <section aria-labelledby="lz-case-title">
-      <h3 id="lz-case-title">
-        Was du tun kannst <InfoTip term="lizenzen.vorgang-bezeichnung" />
-      </h3>
-      <p className="small">
-        In der Personalliste fehlt die Beschäftigungsgruppe. Vorläufig heißt die Stelle wie die
-        Kostenstelle („{item.provisional_title || item.cost_center}“).
-      </p>
+    <>
       <div className="actions">
         <ConfirmButton
           className="button button-secondary"
@@ -663,46 +715,25 @@ function TitleDecision({ item, busy, run }: { item: LicenseCase; busy: boolean; 
           Bezeichnung speichern
         </button>
       </div>
-    </section>
+    </>
   );
 }
 
 function MissingDecision({ item, busy, run }: { item: LicenseCase; busy: boolean; run: Run }) {
   return (
-    <section aria-labelledby="lz-case-missing">
-      <h3 id="lz-case-missing">
-        Was du tun kannst <InfoTip term="lizenzen.vorgang-nicht-in-liste" />
-      </h3>
-      <p className="small">
-        Die Person auf dieser Stelle steht nicht in der Personalliste, zum Beispiel weil sie
-        ausgeschieden ist. Gelöscht wird nichts.
-      </p>
-      <div className="actions">
-        <ConfirmButton
-          className="button button-primary"
-          disabled={busy}
-          confirm={{
-            title: "Person austragen?",
-            text: "Die Person wird von der Stelle genommen. Die Stelle bleibt mit ihren Paketen und ist danach frei.",
-            action: "Austragen",
-          }}
-          onConfirm={() => run(() => freeCasePosition(item.id), "Person ausgetragen, Stelle frei.")}
-        >
-          Person austragen
-        </ConfirmButton>
-        <ConfirmButton
-          className="button button-secondary"
-          disabled={busy}
-          confirm={{
-            title: "So lassen?",
-            text: "Die Person bleibt auf der Stelle. Auch beim nächsten Abgleich entsteht dafür kein neuer Vorgang.",
-            action: "So lassen",
-          }}
-          onConfirm={() => run(() => keepCase(item.id), "Vorgang erledigt.")}
-        >
-          So lassen
-        </ConfirmButton>
-      </div>
-    </section>
+    <div className="actions">
+      <ConfirmButton
+        className="button button-primary"
+        disabled={busy}
+        confirm={{
+          title: "Person austragen?",
+          text: "Die Person wird von der Stelle genommen. Die Stelle bleibt mit ihren Paketen und ist danach frei.",
+          action: "Austragen",
+        }}
+        onConfirm={() => run(() => freeCasePosition(item.id), "Person ausgetragen, Stelle frei.")}
+      >
+        Person austragen
+      </ConfirmButton>
+    </div>
   );
 }

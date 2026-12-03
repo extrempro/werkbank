@@ -587,9 +587,108 @@ test("Abgleich: Abweichung im Blatt mit Plan, Entra und Korrektur", async ({
     sheet.getByRole("button", { name: "Plan an Entra anpassen" }),
   ).toBeVisible();
   await expect(sheet.getByText("1 von 2")).toBeVisible();
+  // Die Auswahl steht in der Adresse, Zurück blättert zurück
+  await expect(page).toHaveURL(/auswahl=anderes_paket%3A1/);
   await expectNoA11yViolations(page);
   await sheet.getByRole("button", { name: "Nächste ↓" }).click();
   await expect(sheet.getByText("2 von 2")).toBeVisible();
+  await expect(page).toHaveURL(/auswahl=anderes_paket%3A2/);
+  await page.goBack();
+  await expect(sheet.getByText("1 von 2")).toBeVisible();
+  // Nach einer Korrektur springt das Blatt zum nächsten Eintrag
+  await page.route("**/api/licensing/deviations/fix", (route) =>
+    route.fulfill({ json: entry }),
+  );
+  await sheet.getByRole("button", { name: "Plan an Entra anpassen" }).click();
+  await page
+    .getByRole("alertdialog")
+    .getByRole("button", { name: "Anpassen" })
+    .click();
+  await expect(page.getByText("Plan angepasst.")).toBeVisible();
+  await expect(page).toHaveURL(/auswahl=anderes_paket%3A2/);
   await page.keyboard.press("Escape");
   await expect(sheet).toHaveCount(0);
+  await expect(page).not.toHaveURL(/auswahl=/);
+  // Direkt aufgerufen öffnet die Adresse das Blatt
+  await page.goto("/m365/lizenzverwaltung/abgleich?auswahl=anderes_paket%3A2");
+  await expect(sheet.getByText("2 von 2")).toBeVisible();
+});
+
+test("Vorgänge: Prüfblatt mit Grund für „So lassen“ und weiter zum nächsten", async ({
+  page,
+}) => {
+  await loginAs(page, ["Lizenzen.Verwaltung"], "Lena Lizenz");
+  // Ohne Entra entstehen keine Vorgänge: Antwort des Servers vorgeben
+  const item = {
+    id: 1,
+    kind: "nicht_in_liste",
+    kind_label: "Nicht in der Personalliste",
+    status: "offen",
+    position_id: 1,
+    org_name: "Organisation A",
+    title: "Sachbearbeitung",
+    cost_center: "KST 100",
+    staff_group: "",
+    person_oid: null,
+    person_name: "",
+    person_text: "Ina Beispiel",
+    list_name: "",
+    match: "",
+    candidates: [],
+    provisional_title: "",
+    created_at: "2026-12-01T08:00:00Z",
+    closed_at: null,
+    closed_by: "",
+    resolution: "",
+  };
+  let kept = "";
+  await page.route(
+    (url) =>
+      url.pathname === "/api/licensing/cases" && url.search === "?status=offen",
+    (route) =>
+      route.fulfill({
+        json: {
+          cases: [
+            item,
+            { ...item, id: 2, title: "Empfang", person_text: "Max Muster" },
+          ],
+          open_counts: { nicht_in_liste: 2 },
+        },
+      }),
+  );
+  await page.route("**/api/licensing/cases/1/lassen", (route) => {
+    kept = (route.request().postDataJSON() as { reason: string }).reason;
+    return route.fulfill({ json: { ...item, status: "erledigt" } });
+  });
+  await page.goto("/m365/lizenzverwaltung/vorgaenge");
+  await page
+    .getByRole("table", { name: "Vorgänge" })
+    .getByRole("row")
+    .filter({ hasText: "Sachbearbeitung" })
+    .click();
+  const sheet = page.getByRole("dialog", { name: "Vorgang: Sachbearbeitung" });
+  await expect(sheet).toBeVisible();
+  await expect(sheet.getByText("1 von 2")).toBeVisible();
+  await expect(
+    sheet.getByText(/steht nicht in der Personalliste/),
+  ).toBeVisible();
+  await expect(
+    sheet.getByRole("region", { name: "Was du tun kannst" }),
+  ).toContainText("Person austragen");
+  await expectNoA11yViolations(page);
+  // „So lassen“ erst mit Grund
+  const keep = sheet.getByRole("button", { name: "So lassen" });
+  await expect(keep).toBeDisabled();
+  await sheet.getByLabel("Grund").fill("Elternzeit");
+  await keep.click();
+  await page
+    .getByRole("alertdialog")
+    .getByRole("button", { name: "So lassen" })
+    .click();
+  await expect(page.getByText("Vorgang erledigt.")).toBeVisible();
+  expect(kept).toBe("Elternzeit");
+  await expect(page).toHaveURL(/auswahl=2/);
+  await expect(
+    page.getByRole("dialog", { name: "Vorgang: Empfang" }),
+  ).toBeVisible();
 });
