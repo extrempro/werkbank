@@ -168,6 +168,12 @@ class LicDeviationSeen(Base):
     last_seen: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     # Beim ersten Abgleich gefunden: Ausgangsstand, wird nicht gemeldet
     baseline: Mapped[bool] = mapped_column(Boolean, default=False, server_default=sql_text("false"))
+    # „Bewusst so lassen“: wer, wann, warum und zu welchem Stand (Einzelheiten). Ändern sich die
+    # Einzelheiten, gilt die Abweichung wieder als offen.
+    accepted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    accepted_by: Mapped[str] = mapped_column(String(200), default="", server_default="")
+    accepted_reason: Mapped[str] = mapped_column(String(300), default="", server_default="")
+    accepted_detail: Mapped[str] = mapped_column(String(500), default="", server_default="")
 
 
 class LicQuota(Base):

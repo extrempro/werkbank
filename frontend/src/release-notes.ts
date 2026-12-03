@@ -24,6 +24,23 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.212.0",
+    date: "2026-12-01",
+    summary:
+      "Abgleich der Lizenzen: Details im Blatt, Plan mit einem Klick anpassen, bewusst so lassen.",
+    sections: [
+      {
+        area: "Lizenzverwaltung",
+        entries: [
+          "Im Abgleich öffnet ein Klick auf eine Abweichung ein Blatt rechts, die Liste bleibt stehen. Dort siehst du nebeneinander, was geplant ist und in welchen Gruppen die Person in Entra ist.",
+          "Mit einem Klick passt du den Plan der Stelle an Entra an. Soll Entra angepasst werden, kopierst du Gruppe und Anmeldenamen und öffnest das Entra Admin Center.",
+          "Ist eine Abweichung gewollt, lässt du sie mit einem Grund bewusst so. Sie verschwindet aus den offenen, bis sich an ihr etwas ändert.",
+          "Mit den Pfeiltasten ↑↓ gehst du im Blatt von Abweichung zu Abweichung.",
+        ],
+      },
+    ],
+  },
+  {
     version: "0.211.0",
     date: "2026-12-01",
     summary: "Lizenzen: Abgleich mit der Personalliste und Vorgänge zum Durcharbeiten.",

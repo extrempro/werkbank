@@ -4,6 +4,18 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.212.0] – 2026-12-01
+
+### Geändert
+
+- Lizenzverwaltung › Abgleich: Ein Klick auf eine Abweichung öffnet ein **Blatt von rechts** auf derselben Seite, statt zu „Stellen“, „Kontingente“ oder „Pakete“ zu springen. Im Blatt stehen „Geplant“ und „In Entra“ (Pakete mit Gruppe) nebeneinander, dazu Person mit Anmeldename und die Stelle bzw. das Kontingent. Mit ↑↓ oder „Vorige“/„Nächste“ geht es zur nächsten Abweichung.
+
+### Hinzugefügt
+
+- Abgleich: **Plan an Entra anpassen** mit einem Klick (anderes Paket, Paket aus dem Plan nehmen, Lizenz aus dem Plan nehmen, Gruppen bzw. Zusatzgruppe übernehmen; `POST /api/licensing/deviations/fix`). Für die andere Richtung zeigt das Blatt Gruppen und Anmeldenamen zum Kopieren und einen Link ins Entra Admin Center.
+- Abgleich: **Bewusst so lassen** mit Grund (Migration 0119). Die Abweichung fehlt dann in Übersicht, Stellen, Kontingenten, Glocke und Aufgaben, bis sich ihre Einzelheiten ändern; Filter „Bewusst so gelassen“ und „Wieder öffnen“.
+- Gemeinsamer Baustein `components/CopyButton.tsx`.
+
 ## [0.211.0] – 2026-12-01
 
 ### Geändert

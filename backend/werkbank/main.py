@@ -64,6 +64,7 @@ from werkbank.modules.licensing.api import router as licensing_router
 from werkbank.modules.licensing.bestand_api import router as licensing_bestand_router
 from werkbank.modules.licensing.bulk_api import router as licensing_bulk_router
 from werkbank.modules.licensing.cases_api import router as licensing_cases_router
+from werkbank.modules.licensing.deviations_api import router as licensing_deviations_router
 from werkbank.modules.licensing.import_api import router as licensing_import_router
 from werkbank.modules.licensing.notifications import licensing_tasks
 from werkbank.modules.licensing.quotas_api import router as licensing_quotas_router
@@ -248,6 +249,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(licensing_import_router)
     app.include_router(licensing_bulk_router)
     app.include_router(licensing_cases_router)
+    app.include_router(licensing_deviations_router)
     app.include_router(licensing_quotas_router)
     app.include_router(licensing_router)
     app.include_router(licensing_bestand_router)

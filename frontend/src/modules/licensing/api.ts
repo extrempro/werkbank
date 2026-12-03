@@ -230,6 +230,27 @@ export const fetchOverview = (): Promise<Overview> => getJson(`${BASE}/overview`
 
 export type DeviationLevel = "warnung" | "hinweis";
 
+export interface DeviationGroup {
+  package_id: number;
+  package_name: string;
+  group_oid: string;
+  group_name: string;
+}
+
+export interface DeviationFix {
+  action: DeviationFixAction;
+  label: string;
+  /** Was danach geplant ist, z. B. „E3 limited“ */
+  after: string;
+}
+
+export type DeviationFixAction =
+  | "paket_tauschen"
+  | "paket_entfernen"
+  | "plan_leeren"
+  | "gruppen_uebernehmen"
+  | "zusatz_uebernehmen";
+
 export interface Deviation {
   key: string;
   kind: string;
@@ -240,9 +261,22 @@ export interface Deviation {
   position_id: number | null;
   package_id: number | null;
   quota_id: number | null;
+  person_oid: string | null;
+  person_upn: string;
   first_seen: string | null;
   /** Nach dem ersten Abgleich dazugekommen */
   new: boolean;
+  /** Geplant (Stelle bzw. Kontingent) und Lizenzgruppen der Person in Entra */
+  planned: DeviationGroup[];
+  in_entra: DeviationGroup[];
+  position: { id: number; title: string; org_name: string; cost_center: string } | null;
+  quota_name: string;
+  fixes: DeviationFix[];
+  /** Bewusst so gelassen (bis sich die Einzelheiten ändern) */
+  accepted: boolean;
+  accepted_at: string | null;
+  accepted_by: string;
+  accepted_reason: string;
 }
 
 export interface DeviationList {
@@ -253,6 +287,12 @@ export interface DeviationList {
 }
 
 export const fetchDeviations = (): Promise<DeviationList> => getJson(`${BASE}/deviations`);
+export const fixDeviation = (key: string, action: DeviationFixAction): Promise<Deviation> =>
+  postJson(`${BASE}/deviations/fix`, { key, action });
+export const acceptDeviation = (key: string, reason: string): Promise<Deviation> =>
+  postJson(`${BASE}/deviations/accept`, { key, reason });
+export const reopenDeviation = (key: string): Promise<Deviation> =>
+  postJson(`${BASE}/deviations/reopen`, { key });
 
 /** Wer auf der Stelle sitzt, für Listen: Person aus Entra, sonst der Name als Text */
 /** Geplante Pakete als Text, z. B. „E3 full, Entra ID P2“; leer ohne Lizenz. */

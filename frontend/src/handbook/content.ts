@@ -735,6 +735,16 @@ export const AREAS: readonly Area[] = [
                 kind: "text",
                 text: "Was beim ersten Abgleich schon da ist, gilt als Ausgangsstand. Danach meldet die Glocke jede neue Abweichung einmal, und auf der Startseite steht eine Aufgabe, solange es Warnungen gibt. In der Liste der Stellen findest du betroffene Stellen über „Mit Abweichung“; im Detail steht, was nicht passt.",
               },
+              {
+                kind: "steps",
+                items: [
+                  "Klick auf eine Abweichung: Rechts öffnet sich ein Blatt, die Liste bleibt stehen. Mit den Pfeiltasten ↑↓ oder „Vorige“ und „Nächste“ gehst du die Abweichungen durch, Esc schließt das Blatt.",
+                  "Oben steht, was nicht passt, darunter „Geplant“ und „In Entra“ nebeneinander, mit Person und Stelle.",
+                  "Unter „Was du tun kannst“ passt du den Plan der Stelle mit einem Klick an Entra an, zum Beispiel auf das Paket, in dem die Person tatsächlich ist.",
+                  "Soll stattdessen Entra angepasst werden, stehen dort die Gruppen und der Anmeldename zum Kopieren und ein Link ins Entra Admin Center. Die Werkbank selbst ändert nichts in Entra.",
+                  "Ist eine Abweichung gewollt, wähle „Bewusst so lassen“ mit einem Grund. Sie verschwindet aus den offenen und aus den Aufgaben, bis sich an ihr etwas ändert. Unter „Stufe: Bewusst so gelassen“ findest du sie wieder und kannst sie wieder öffnen.",
+                ],
+              },
             ],
             links: [{ to: "/m365/lizenzverwaltung/abgleich", label: "Zum Abgleich" }],
           },
