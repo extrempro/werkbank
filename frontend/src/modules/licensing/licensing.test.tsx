@@ -9,7 +9,7 @@ import { DeviationsPage } from "./DeviationsPage";
 import { ImportPage } from "./ImportPage";
 import { QuotasPage } from "./QuotasPage";
 import { InventoryLicenseBlock } from "./InventoryLicenseBlock";
-import type { DeviationList, ImportPreview, LicenseCase, Quota } from "./api";
+import type { Deviation, DeviationList, ImportPreview, LicenseCase, Quota } from "./api";
 import { CasesPage } from "./CasesPage";
 
 afterEach(() => {
@@ -407,28 +407,67 @@ describe("Stelle mit mehreren Paketen", () => {
 });
 
 describe("Abgleich", () => {
+  const extra = {
+    person_oid: null,
+    person_upn: "",
+    planned: [],
+    in_entra: [],
+    position: null,
+    quota_name: "",
+    fixes: [],
+    accepted: false,
+    accepted_at: null,
+    accepted_by: "",
+    accepted_reason: "",
+  };
+  const full = {
+    package_id: 1,
+    package_name: "E3 full",
+    group_oid: "g-full",
+    group_name: "LIC-E3-Full",
+  };
+  const limited = {
+    package_id: 2,
+    package_name: "E3 limited",
+    group_oid: "g-limited",
+    group_name: "LIC-E3-Limited",
+  };
+  const ina: Deviation = {
+    ...extra,
+    key: "anderes_paket:1",
+    kind: "anderes_paket",
+    level: "warnung",
+    title: "In einer anderen Paketgruppe als geplant",
+    subject: "Ina Beispiel",
+    detail: "Geplant „E3 full“, in E3 limited",
+    position_id: 1,
+    package_id: 1,
+    quota_id: null,
+    first_seen: "2026-12-01T08:00:00Z",
+    new: true,
+    person_oid: "o-ina",
+    person_upn: "ina@example.com",
+    planned: [full],
+    in_entra: [limited],
+    position: {
+      id: 1,
+      title: "Sachbearbeitung",
+      org_name: "Organisation A",
+      cost_center: "KST 100",
+    },
+    fixes: [{ action: "paket_tauschen", label: "Plan an Entra anpassen", after: "E3 limited" }],
+  };
   const list: DeviationList = {
     kinds: {
-      nicht_in_gruppe: "Geplant, aber nicht in der Gruppe",
+      anderes_paket: "In einer anderen Paketgruppe als geplant",
       ohne_stelle: "In einer Paketgruppe ohne Stelle",
       frei_mit_lizenz: "Stelle frei, aber Lizenz geplant",
     },
     fetched_at: "2026-12-01T08:00:00Z",
     entries: [
+      ina,
       {
-        key: "nicht_in_gruppe:1",
-        kind: "nicht_in_gruppe",
-        level: "warnung",
-        title: "Geplant, aber nicht in der Gruppe",
-        subject: "Ina Beispiel",
-        detail: "Stelle Sachbearbeitung plant „E3 full“",
-        position_id: 1,
-        package_id: 1,
-        quota_id: null,
-        first_seen: "2026-12-01T08:00:00Z",
-        new: true,
-      },
-      {
+        ...extra,
         key: "ohne_stelle:x",
         kind: "ohne_stelle",
         level: "warnung",
@@ -440,8 +479,11 @@ describe("Abgleich", () => {
         quota_id: null,
         first_seen: "2026-11-30T08:00:00Z",
         new: false,
+        person_oid: "o-otto",
+        in_entra: [full],
       },
       {
+        ...extra,
         key: "frei_mit_lizenz:2",
         kind: "frei_mit_lizenz",
         level: "hinweis",
@@ -453,28 +495,93 @@ describe("Abgleich", () => {
         quota_id: null,
         first_seen: null,
         new: false,
+        accepted: true,
+        accepted_by: "Lena Lizenz",
+        accepted_reason: "Stelle wird bald besetzt",
       },
     ],
   };
 
-  it("gruppiert nach Art, filtert und führt zur Stelle", async () => {
+  it("gruppiert nach Art, filtert und blendet bewusst gelassene aus", async () => {
     stubFetch({ "GET /api/licensing/deviations": list });
     render(<DeviationsPage />);
     await screen.findByRole("table", { name: "Abweichungen" });
-    expect(screen.getByRole("button", { name: /Geplant, aber nicht in der Gruppe/ })).toBeTruthy();
-    expect(screen.getByRole("link", { name: "Ina Beispiel" }).getAttribute("href")).toBe(
-      "/m365/lizenzverwaltung/stellen?auswahl=1",
-    );
-    expect(screen.getByRole("link", { name: "Otto Muster" }).getAttribute("href")).toBe(
-      "/m365/lizenzverwaltung/pakete",
-    );
+    expect(screen.getByText("2 Abweichungen")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: /^Neu/ }));
-    expect(screen.getByText("1 von 3 Abweichungen")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: /^Hinweise/ }));
+    expect(screen.getByText("1 von 2 Abweichungen")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /^Bewusst so gelassen/ }));
     const table = screen.getByRole("table", { name: "Abweichungen" });
     expect([...table.querySelectorAll("th[scope=row]")].map((cell) => cell.textContent)).toEqual([
       "Assistenz",
     ]);
+  });
+
+  it("öffnet ein Blatt mit Plan und Entra, blättert und passt den Plan an", async () => {
+    const calls = stubFetch({
+      "GET /api/licensing/deviations": list,
+      "POST /api/licensing/deviations/fix": { ...ina, fixes: [] },
+    });
+    render(<DeviationsPage />);
+    const table = await screen.findByRole("table", { name: "Abweichungen" });
+    // Die ganze Zeile öffnet das Blatt, die Seite bleibt
+    fireEvent.click(within(table).getByText("Geplant „E3 full“, in E3 limited"));
+    const sheet = await screen.findByRole("dialog", {
+      name: "Abweichung: In einer anderen Paketgruppe als geplant",
+    });
+    expect(within(sheet).getByRole("region", { name: "Geplant" })).toHaveTextContent("E3 full");
+    expect(within(sheet).getByRole("region", { name: "In Entra" })).toHaveTextContent("E3 limited");
+    expect(within(sheet).getByRole("link", { name: "Sachbearbeitung" }).getAttribute("href")).toBe(
+      "/m365/lizenzverwaltung/stellen?auswahl=1",
+    );
+    // Entra-Seite: Gruppen zum Kopieren und Link ins Admin Center
+    expect(within(sheet).getByText(/Aufnehmen in/)).toHaveTextContent("LIC-E3-Full");
+    expect(
+      within(sheet).getAllByRole("link", { name: "In Entra öffnen" })[0]?.getAttribute("href"),
+    ).toContain("g-full");
+    // Blättern mit Knopf und Pfeiltaste
+    expect(within(sheet).getByText("1 von 2")).toBeTruthy();
+    fireEvent.keyDown(within(sheet).getByRole("heading", { level: 2 }), { key: "ArrowDown" });
+    expect(
+      await screen.findByRole("dialog", { name: "Abweichung: In einer Paketgruppe ohne Stelle" }),
+    ).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "↑ Vorige" }));
+    const back = await screen.findByRole("dialog", {
+      name: "Abweichung: In einer anderen Paketgruppe als geplant",
+    });
+    fireEvent.click(within(back).getByRole("button", { name: "Plan an Entra anpassen" }));
+    const confirm = await screen.findByRole("alertdialog");
+    expect(confirm).toHaveTextContent("„E3 limited“");
+    fireEvent.click(within(confirm).getByRole("button", { name: "Anpassen" }));
+    await screen.findByText("Plan angepasst.");
+    expect(calls.find((call) => call.url.endsWith("/deviations/fix"))?.body).toEqual({
+      key: "anderes_paket:1",
+      action: "paket_tauschen",
+    });
+  });
+
+  it("lässt bewusst so, nur mit Grund", async () => {
+    const calls = stubFetch({
+      "GET /api/licensing/deviations": list,
+      "POST /api/licensing/deviations/accept": { ...ina, accepted: true },
+    });
+    render(<DeviationsPage />);
+    const table = await screen.findByRole("table", { name: "Abweichungen" });
+    fireEvent.click(within(table).getByRole("button", { name: "Otto Muster" }));
+    const sheet = await screen.findByRole("dialog");
+    const keep = within(sheet).getByRole("button", { name: "So lassen" });
+    expect(keep).toBeDisabled();
+    fireEvent.change(within(sheet).getByLabelText(/Grund/), {
+      target: { value: "Externer Dienstleister" },
+    });
+    fireEvent.click(keep);
+    fireEvent.click(
+      within(await screen.findByRole("alertdialog")).getByRole("button", { name: "So lassen" }),
+    );
+    await screen.findByText("Bewusst so gelassen.");
+    expect(calls.find((call) => call.url.endsWith("/deviations/accept"))?.body).toEqual({
+      key: "ohne_stelle:x",
+      reason: "Externer Dienstleister",
+    });
   });
 
   it("gleicht auf Knopfdruck neu ab", async () => {

@@ -98,8 +98,33 @@ def planned_by_sku(
     return planned
 
 
-def compute(db: Session) -> list[Deviation]:
-    """Alle Abweichungen; nur Pakete, deren Mitglieder schon einmal gelesen wurden."""
+def accepted(db: Session) -> dict[str, LicDeviationSeen]:
+    """Bewusst so gelassene Abweichungen (Schlüssel → Eintrag)."""
+    return {
+        row.key: row
+        for row in db.scalars(
+            select(LicDeviationSeen).where(LicDeviationSeen.accepted_at.is_not(None))
+        )
+    }
+
+
+def is_accepted(item: Deviation, rows: dict[str, LicDeviationSeen]) -> bool:
+    """So gelassen und seitdem unverändert (gleiche Einzelheiten)."""
+    row = rows.get(item.key)
+    return row is not None and row.accepted_detail == item.detail[:500]
+
+
+def compute(db: Session, include_accepted: bool = False) -> list[Deviation]:
+    """Abweichungen; nur Pakete, deren Mitglieder schon einmal gelesen wurden. Bewusst so
+    gelassene (und seitdem unveränderte) fehlen, außer mit `include_accepted`."""
+    found = _compute(db)
+    if include_accepted:
+        return found
+    rows = accepted(db)
+    return [item for item in found if not is_accepted(item, rows)] if rows else found
+
+
+def _compute(db: Session) -> list[Deviation]:
     packs = {row.id: row for row in db.scalars(select(LicPackage))}
     synced = {
         pid for pid, row in packs.items() if row.fetched_at is not None and row.members is not None
@@ -343,7 +368,7 @@ def compute(db: Session) -> list[Deviation]:
 
 def record_seen(db: Session, now: datetime) -> dict[str, LicDeviationSeen]:
     """Schreibt fort, seit wann jede Abweichung besteht; erledigte fallen weg."""
-    current = {item.key for item in compute(db)}
+    current = {item.key for item in compute(db, include_accepted=True)}
     rows = {row.key: row for row in db.scalars(select(LicDeviationSeen))}
     first_run = not rows
     for key in current:

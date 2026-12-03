@@ -20580,6 +20580,55 @@ body.is-resizing * {
   margin-top: 4px;
 }
 
+.lz-dev-nav {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+
+.lz-dev h2 {
+  margin: 4px 0 8px;
+}
+
+.lz-dev h4 {
+  margin: 16px 0 6px;
+}
+
+.lz-dev-compare {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 12px;
+  margin: 12px 0;
+}
+
+.lz-dev-compare section {
+  border: 1px solid var(--farbe-rand);
+  border-radius: 8px;
+  padding: 8px 12px;
+}
+
+.lz-dev-compare h3 {
+  margin: 0 0 6px;
+  font-size: 0.95rem;
+}
+
+.lz-dev-groups,
+.lz-dev-entra {
+  margin: 0;
+  padding-left: 1.2em;
+}
+
+.lz-dev-entra li + li,
+.lz-dev-groups li + li {
+  margin-top: 6px;
+}
+
+.lz-dev-entra .copy-button {
+  margin-left: 4px;
+}
+
 .lz-case h2 {
   margin: 4px 0 12px;
 }

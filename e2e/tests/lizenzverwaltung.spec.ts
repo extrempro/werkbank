@@ -510,3 +510,86 @@ test("Mehrere Personen eines Kontingents verschieben und exportieren", async ({
     headers: { Origin: ORIGIN },
   });
 });
+
+test("Abgleich: Abweichung im Blatt mit Plan, Entra und Korrektur", async ({
+  page,
+}) => {
+  await loginAs(page, ["Lizenzen.Verwaltung"], "Lena Lizenz");
+  // Ohne Entra gibt es in der Testumgebung keine Abweichungen: Antwort des Servers vorgeben
+  const group = (id: number, name: string) => ({
+    package_id: id,
+    package_name: name,
+    group_oid: `0000000${id}-0000-0000-0000-000000000000`,
+    group_name: `LIC-${name.replace(" ", "-")}`,
+  });
+  const entry = {
+    key: "anderes_paket:1",
+    kind: "anderes_paket",
+    level: "warnung",
+    title: "In einer anderen Paketgruppe als geplant",
+    subject: "Ina Beispiel",
+    detail: "Geplant „E3 full“, in E3 limited",
+    position_id: 1,
+    package_id: 1,
+    quota_id: null,
+    person_oid: "44444444-4444-4444-4444-444444444444",
+    person_upn: "ina@example.com",
+    first_seen: "2026-12-01T08:00:00Z",
+    new: true,
+    planned: [group(1, "E3 full")],
+    in_entra: [group(2, "E3 limited")],
+    position: {
+      id: 1,
+      title: "Sachbearbeitung",
+      org_name: "Organisation A",
+      cost_center: "KST 100",
+    },
+    quota_name: "",
+    fixes: [
+      {
+        action: "paket_tauschen",
+        label: "Plan an Entra anpassen",
+        after: "E3 limited",
+      },
+    ],
+    accepted: false,
+    accepted_at: null,
+    accepted_by: "",
+    accepted_reason: "",
+  };
+  await page.route("**/api/licensing/deviations", (route) =>
+    route.fulfill({
+      json: {
+        entries: [
+          entry,
+          { ...entry, key: "anderes_paket:2", subject: "Max Muster" },
+        ],
+        kinds: { anderes_paket: entry.title },
+        fetched_at: "2026-12-01T08:00:00Z",
+      },
+    }),
+  );
+  await page.goto("/m365/lizenzverwaltung/abgleich");
+  const table = page.getByRole("table", { name: "Abweichungen" });
+  await expect(table).toBeVisible();
+  await table.getByRole("row").filter({ hasText: "Ina Beispiel" }).click();
+  const sheet = page.getByRole("dialog", {
+    name: `Abweichung: ${entry.title}`,
+  });
+  await expect(sheet).toBeVisible();
+  await expect(sheet.getByRole("region", { name: "Geplant" })).toContainText(
+    "E3 full",
+  );
+  await expect(sheet.getByRole("region", { name: "In Entra" })).toContainText(
+    "E3 limited",
+  );
+  await expect(
+    sheet.getByRole("button", { name: "Plan an Entra anpassen" }),
+  ).toBeVisible();
+  await expect(sheet.getByText("1 von 2")).toBeVisible();
+  await expectNoA11yViolations(page);
+  await sheet.getByRole("button", { name: "Nächste ↓" }).click();
+  await expect(sheet.getByText("2 von 2")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(sheet).toHaveCount(0);
+});

@@ -24,7 +24,6 @@ from werkbank.modules.inventory.people import (
     PeopleFinder,
     get_people_finder,
 )
-from werkbank.modules.licensing.deviations import KINDS as DEVIATION_KINDS
 from werkbank.modules.licensing.deviations import compute, record_seen
 from werkbank.modules.licensing.deviations import planned_by_sku as planned_by_sku_of
 from werkbank.modules.licensing.entra import (
@@ -35,7 +34,6 @@ from werkbank.modules.licensing.entra import (
     service_group,
 )
 from werkbank.modules.licensing.models import (
-    LicDeviationSeen,
     LicOrg,
     LicPackage,
     LicPosition,
@@ -925,57 +923,6 @@ def overview(user: Reader, db: DbDep) -> OverviewOut:
         positions=len(rows),
         filled=sum(1 for row in rows if row.person_oid or row.person_text),
         without_license=sum(1 for row in rows if not row.packages),
-    )
-
-
-# --- Abgleich ---------------------------------------------------------------------------------
-
-
-class DeviationOut(BaseModel):
-    key: str
-    kind: str
-    level: str
-    title: str
-    subject: str
-    detail: str
-    position_id: int | None
-    package_id: int | None
-    quota_id: int | None
-    first_seen: datetime | None
-    # Nach dem ersten Abgleich dazugekommen
-    new: bool
-
-
-class DeviationListOut(BaseModel):
-    entries: list[DeviationOut]
-    kinds: dict[str, str]
-    # Ältester Stand der Paketgruppen; None, solange nichts gelesen wurde
-    fetched_at: datetime | None
-
-
-@router.get("/deviations")
-def list_deviations(user: Reader, db: DbDep) -> DeviationListOut:
-    seen = {row.key: row for row in db.scalars(select(LicDeviationSeen))}
-    stamps = [row.fetched_at for row in packages(db) if row.fetched_at is not None]
-    return DeviationListOut(
-        entries=[
-            DeviationOut(
-                key=item.key,
-                kind=item.kind,
-                level=item.level,
-                title=item.title,
-                subject=item.subject,
-                detail=item.detail,
-                position_id=item.position_id,
-                package_id=item.package_id,
-                quota_id=item.quota_id,
-                first_seen=seen[item.key].first_seen if item.key in seen else None,
-                new=item.key in seen and not seen[item.key].baseline,
-            )
-            for item in compute(db)
-        ],
-        kinds={kind: title for kind, (_, title) in DEVIATION_KINDS.items()},
-        fetched_at=min(stamps) if stamps else None,
     )
 
 
