@@ -150,6 +150,12 @@ def test_entra_sync(db: Session) -> None:
     position_case = next(case for case in cases if case.facts.get("position_id") == first["id"])
 
     # Verleih: nur „geklärt“; Stelle: kein „geklärt“
+    assert client.get(f"{BASE}/cases/{loan_case.id}").json()["options"] == ["geklaert"]
+    assert client.get(f"{BASE}/cases/{position_case.id}").json()["options"] == [
+        "frei",
+        "nachfolge",
+        "lassen",
+    ]
     decide = f"{BASE}/cases/{loan_case.id}/decide"
     assert client.post(decide, json={"decision": "frei"}, headers=HEADERS).status_code == 422
     assert client.post(decide, json={"decision": "geklaert"}, headers=HEADERS).status_code == 200
@@ -159,6 +165,7 @@ def test_entra_sync(db: Session) -> None:
         client.post(decide, json={"decision": "wieder_aktiv"}, headers=HEADERS).status_code == 422
     )
     assert client.post(decide, json={"decision": "lassen"}, headers=HEADERS).status_code == 200
+    assert client.get(f"{BASE}/cases/{position_case.id}").json()["options"] == []
 
     # Wieder aktiv: offene Vorgänge schließen sich selbst
     entra.people[OID] = person(OID, "Pia Beispiel", "pia@example.com")

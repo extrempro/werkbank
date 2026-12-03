@@ -81,6 +81,7 @@ export function ReviewSheet({
   actions,
   keep,
   history,
+  children,
 }: {
   /** Name des Dialogs, z. B. „Abweichung: …“ */
   label: string;
@@ -101,6 +102,8 @@ export function ReviewSheet({
   actions?: ReactNode;
   keep?: ReviewKeep;
   history?: ReactNode;
+  /** Zusätzlicher Inhalt nach dem Satz, z. B. „Wird geladen …“ */
+  children?: ReactNode;
 }) {
   // ↑↓ blättern, solange der Fokus nicht in einem Eingabefeld steht
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
@@ -128,9 +131,12 @@ export function ReviewSheet({
           >
             ↑ Vorige
           </button>
-          <span className="small">
-            {position} von {total}
-          </span>
+          {/* Steht der Eintrag nicht in der geladenen Liste (Link, weitere Seite), fehlt „N von M“ */}
+          {position > 0 && (
+            <span className="small">
+              {position} von {total}
+            </span>
+          )}
           <button
             type="button"
             className="button button-secondary"
@@ -148,6 +154,7 @@ export function ReviewSheet({
         )}
         <h2>{title}</h2>
         {summary && <p className="review-summary">{summary}</p>}
+        {children}
         {compare && (
           <div className="review-compare">
             <section aria-labelledby="review-left">

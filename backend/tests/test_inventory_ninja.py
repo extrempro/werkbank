@@ -359,6 +359,8 @@ def test_cases_api_decisions(db: Session) -> None:
 
     taken = editor.post(f"{BASE}/cases/{by_ninja[41]}/take", headers=HEADERS).json()
     assert taken["status"] == "arbeit" and taken["assignee"] == "Rita Reviewer"
+    # Der Server nennt die Entscheidungen, die er annimmt (ohne die automatischen)
+    assert taken["options"] == ["stelle", "arbeitsplatz", "lager", "gleich", "uebergehen"]
     noted = editor.post(
         f"{BASE}/cases/{by_ninja[41]}/note", json={"text": "Steht im Lager"}, headers=HEADERS
     ).json()

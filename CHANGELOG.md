@@ -4,6 +4,12 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.215.0] – 2026-12-03
+
+### Geändert
+- IT-Bestand › Vorgänge: ein Vorgang öffnet als Prüfblatt von rechts statt in der Ansicht daneben (Auswahl in `?auswahl=`, alte Adressen `/bestand/vorgaenge/<id>` werden umgeleitet, ↑↓ blättern, nach einer Entscheidung weiter zum nächsten). Jede Entscheidung bekommt den Bestätigungsdialog.
+- `GET /api/inventory/cases/{id}` liefert `options`: die Entscheidungen, die der Server für den Vorgang annimmt; die Oberfläche zeigt nur diese.
+
 ## [0.214.0] – 2026-12-03
 
 ### Geändert

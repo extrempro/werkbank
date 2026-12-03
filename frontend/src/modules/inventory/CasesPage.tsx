@@ -1,15 +1,17 @@
-import { useEffect, useId, useRef, useState, type CSSProperties, type FormEvent } from "react";
+import { useEffect, useId, useState, type FormEvent } from "react";
 import { PersonName } from "../../components/PersonName";
 import { rowLink } from "../../components/rowLink";
 import { errorText } from "../../api";
 import { Link } from "../../components/Link";
-import { INVENTORY_CASES_PATH as CASES_PATH } from "../../navigation";
-import { navigate } from "../../router";
 import { LookupPicker } from "./LookupPicker";
 import { FilterBar } from "../../components/FilterBar";
-import { SplitHandle, useSplit } from "../../components/SplitHandle";
+import {
+  ReviewSheet,
+  useReviewSelection,
+  type ReviewSelection,
+} from "../../components/ReviewSheet";
 import { MoreButton, useDebounced, usePagedList } from "./paged";
-import { EventPanel } from "./parts";
+import { EventList } from "./parts";
 import { PersonPicker } from "./PersonPicker";
 import {
   addCaseNote,
@@ -156,6 +158,7 @@ function DecisionForm({ entry, onDone }: { entry: Case; onDone: (next: Case) => 
   const [person, setPerson] = useState<Person | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [ask, confirmDialog] = useConfirm();
 
   const onSubmit = (event: FormEvent) => {
     event.preventDefault();
@@ -200,12 +203,22 @@ function DecisionForm({ entry, onDone }: { entry: Case; onDone: (next: Case) => 
       }
       body.due_on = dueOn;
     }
-    setBusy(true);
+    const option = options.find((item) => item.id === choice);
     setError(null);
-    decideCase(entry.id, body).then(onDone, (problem: unknown) => {
-      setError(errorText(problem, "Die Entscheidung konnte nicht gespeichert werden."));
-      setBusy(false);
-    });
+    ask(
+      {
+        title: `${option?.label ?? "Entscheidung"}?`,
+        text: `${option?.hint ?? ""} ${choice === "pruefen" ? "Der Vorgang bleibt offen." : "Danach ist der Vorgang abgeschlossen."}`.trim(),
+        action: choice === "pruefen" ? "Übernehmen" : "Abschließen",
+      },
+      () => {
+        setBusy(true);
+        return decideCase(entry.id, body).then(onDone, (problem: unknown) => {
+          setError(errorText(problem, "Die Entscheidung konnte nicht gespeichert werden."));
+          setBusy(false);
+        });
+      },
+    );
   };
 
   const hinted = options.find((option) => option.id === (info ?? choice));
@@ -365,6 +378,7 @@ function DecisionForm({ entry, onDone }: { entry: Case; onDone: (next: Case) => 
           {choice === "pruefen" ? "Übernehmen" : "Übernehmen und abschließen"}
         </button>
       </div>
+      {confirmDialog}
     </form>
   );
 }
@@ -413,16 +427,30 @@ function NoteForm({ entry, onDone }: { entry: Case; onDone: (next: Case) => void
   );
 }
 
-function CaseDetail({
+/** Was an einem Vorgang zu entscheiden ist, in einem Satz. */
+const CASE_SUMMARY: Record<CaseKind, string> = {
+  neu: "NinjaOne meldet ein Gerät, das noch nicht im Bestand steht.",
+  weg: "Ein Gerät aus dem Bestand taucht in NinjaOne nicht mehr auf.",
+  monitor: "An einem Rechner hängt ein Monitor, der noch nicht im Bestand steht.",
+  rueckgabe: "Geräte aus einem Verleih sind zurück und sollten geprüft werden.",
+  ueberfaellig: "Ein Verleih ist über das Rückgabedatum hinaus.",
+  person_inaktiv:
+    "Das Konto der Person in Entra ist nicht mehr aktiv, sie ist aber noch eingetragen.",
+};
+
+/** Prüfblatt eines Vorgangs: was zu entscheiden ist, Angaben, Entscheidung und Verlauf. */
+function CaseSheet({
   caseId,
   canEdit,
+  review,
+  onDecided,
   onChanged,
-  onClose,
 }: {
   caseId: number;
   canEdit: boolean;
+  review: ReviewSelection<CaseSummary>;
+  onDecided: (next: Case) => void;
   onChanged: () => void;
-  onClose: () => void;
 }) {
   const [entry, setEntry] = useState<Case | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
@@ -446,43 +474,157 @@ function CaseDetail({
     setNotice(null);
     onChanged();
   };
-
-  if (failed) {
-    return (
-      <p role="alert" className="hint-box hint-bad">
-        {failed}
-      </p>
-    );
-  }
+  const nav = {
+    position: review.position,
+    total: review.total,
+    onPrev: review.prev,
+    onNext: review.next,
+    onClose: review.close,
+  };
   if (!shown) {
-    return <p role="status">Wird geladen …</p>;
+    return (
+      <ReviewSheet label="Vorgang" title="Vorgang" {...nav}>
+        {failed ? (
+          <p role="alert" className="hint-box hint-bad">
+            {failed}
+          </p>
+        ) : (
+          <p role="status">Wird geladen …</p>
+        )}
+      </ReviewSheet>
+    );
   }
   const open = shown.status !== "fertig";
   const facts = ninjaFactRows(shown.facts);
+  const loanLike =
+    shown.kind === "rueckgabe" || shown.kind === "ueberfaellig" || shown.kind === "person_inaktiv";
   return (
-    <>
-      <section className="panel" aria-labelledby="vorgang-titel">
-        <div className="panel-head case-head">
+    <ReviewSheet
+      label={`Vorgang ${shown.number}: ${shown.title}`}
+      badges={
+        <>
+          <span className="mono">{shown.number}</span>
+          <span>{shown.kind_label}</span>
+          <span className={`pill ${CASE_STATES[shown.status].pill}`}>
+            {CASE_STATES[shown.status].label}
+          </span>
+        </>
+      }
+      title={shown.title}
+      summary={
+        <>
+          {CASE_SUMMARY[shown.kind]}
+          {shown.hint && (
+            <span className="hint-box hint-warn review-hint">
+              <strong>Möglicherweise dasselbe Gerät.</strong> Der Hostname gehört schon zu{" "}
+              <Link to={hardwarePath(shown.hint.id)}>{shown.hint.name}</Link>
+              {shown.hint.serial ? ` (SN ${shown.hint.serial})` : ""}. Eine andere Seriennummer
+              kommt zum Beispiel nach einem Mainboardtausch vor.
+            </span>
+          )}
+        </>
+      }
+      {...nav}
+      facts={
+        <>
           <div>
-            <p className="small">
-              <span className="mono">{shown.number}</span> · {shown.kind_label} ·{" "}
-              {formatDate(shown.created_at)}
-            </p>
-            <h2 id="vorgang-titel">{shown.title}</h2>
-            <p className="small">
-              <span className={`pill ${CASE_STATES[shown.status].pill}`}>
-                {CASE_STATES[shown.status].label}
-              </span>{" "}
-              Bearbeiter:{" "}
+            <dt>Eingang</dt>
+            <dd>{formatDate(shown.created_at)}</dd>
+          </div>
+          <div>
+            <dt>Bearbeitet von</dt>
+            <dd>
               {shown.assignee ? (
                 <PersonName oid={shown.assignee_oid} name={shown.assignee} />
               ) : (
                 "noch niemand"
               )}
-            </p>
+            </dd>
           </div>
-          {canEdit && open && (
-            <div className="project-actions">
+          {loanLike ? (
+            <>
+              {shown.kind === "person_inaktiv" && shown.facts.reason && (
+                <div>
+                  <dt>Konto in Entra</dt>
+                  <dd>
+                    {shown.facts.reason === "geloescht" ? "nicht mehr vorhanden" : "deaktiviert"}
+                  </dd>
+                </div>
+              )}
+              {shown.kind === "person_inaktiv" && shown.facts.upn && (
+                <div>
+                  <dt>Anmeldename</dt>
+                  <dd className="mono">{shown.facts.upn}</dd>
+                </div>
+              )}
+              {shown.facts.position_id !== undefined && (
+                <div>
+                  <dt>Stelle</dt>
+                  <dd>
+                    <Link to={positionPath(shown.facts.position_id)}>
+                      {shown.facts.position_number} {shown.facts.position_name}
+                    </Link>
+                  </dd>
+                </div>
+              )}
+              {shown.facts.loan_id !== undefined && (
+                <div>
+                  <dt>Verleih</dt>
+                  <dd>
+                    <Link to={loanPath(shown.facts.loan_id)}>
+                      {shown.facts.loan_number ?? "öffnen"}
+                    </Link>
+                  </dd>
+                </div>
+              )}
+              {shown.facts.person && (
+                <div>
+                  <dt>Person</dt>
+                  <dd>{shown.facts.person}</dd>
+                </div>
+              )}
+              {shown.facts.due_on && (
+                <div>
+                  <dt>Rückgabe war bis</dt>
+                  <dd>{formatDay(shown.facts.due_on)}</dd>
+                </div>
+              )}
+              {shown.facts.devices && shown.facts.devices.length > 0 && (
+                <div>
+                  <dt>Zurückgegeben</dt>
+                  <dd>{shown.facts.devices.join(", ")}</dd>
+                </div>
+              )}
+            </>
+          ) : (
+            <>
+              {facts.map((row) => (
+                <div key={row.label}>
+                  <dt>{row.label}</dt>
+                  <dd className={row.mono ? "mono" : undefined}>{row.value}</dd>
+                </div>
+              ))}
+              {shown.hardware && (
+                <div>
+                  <dt>Im Bestand</dt>
+                  <dd>
+                    <Link to={hardwarePath(shown.hardware.id)}>{shown.hardware.name}</Link>
+                    {shown.hardware.status === "ausgemustert" ? " (ausgemustert)" : ""}
+                  </dd>
+                </div>
+              )}
+            </>
+          )}
+        </>
+      }
+      actions={
+        canEdit && open ? (
+          <>
+            <Feedback
+              message={notice ? { kind: "alert", text: notice } : null}
+              onClose={() => setNotice(null)}
+            />
+            <div className="actions">
               <button
                 type="button"
                 className="button button-secondary"
@@ -508,168 +650,43 @@ function CaseDetail({
                 </button>
               )}
             </div>
-          )}
-          <button
-            type="button"
-            className="button button-secondary case-close"
-            aria-label="Ansicht schließen"
-            onClick={onClose}
-          >
-            ×
-          </button>
-        </div>
-        <div className="detail-body">
-          <Feedback
-            message={notice ? { kind: "alert", text: notice } : null}
-            onClose={() => setNotice(null)}
-          />
-          {shown.hint && (
-            <p className="hint-box hint-warn">
-              <strong>Möglicherweise dasselbe Gerät.</strong> Der Hostname gehört schon zu{" "}
-              <Link to={hardwarePath(shown.hint.id)}>{shown.hint.name}</Link>
-              {shown.hint.serial ? ` (SN ${shown.hint.serial})` : ""}. Eine andere Seriennummer
-              kommt zum Beispiel nach einem Mainboardtausch vor.
+            <DecisionForm key={shown.id} entry={shown} onDone={onDecided} />
+          </>
+        ) : undefined
+      }
+      history={
+        <>
+          {!open && (
+            <p>
+              Entschieden: {shown.decision_label || "–"}
+              {shown.closed_at ? ` · ${formatDate(shown.closed_at)}` : ""}
             </p>
           )}
-          {(shown.kind === "rueckgabe" ||
-            shown.kind === "ueberfaellig" ||
-            shown.kind === "person_inaktiv") && (
-            <>
-              <h3 className="sub-head">
-                {shown.kind === "person_inaktiv" ? "Person und Zuordnung" : "Verleih"}
-              </h3>
-              <dl className="facts">
-                {shown.kind === "person_inaktiv" && shown.facts.reason && (
-                  <div>
-                    <dt>Konto in Entra</dt>
-                    <dd>
-                      {shown.facts.reason === "geloescht" ? "nicht mehr vorhanden" : "deaktiviert"}
-                    </dd>
-                  </div>
-                )}
-                {shown.kind === "person_inaktiv" && shown.facts.upn && (
-                  <div>
-                    <dt>Anmeldename</dt>
-                    <dd className="mono">{shown.facts.upn}</dd>
-                  </div>
-                )}
-                {shown.facts.position_id !== undefined && (
-                  <div>
-                    <dt>Stelle</dt>
-                    <dd>
-                      <Link to={positionPath(shown.facts.position_id)}>
-                        {shown.facts.position_number} {shown.facts.position_name}
-                      </Link>
-                    </dd>
-                  </div>
-                )}
-                {shown.facts.loan_id !== undefined && (
-                  <div>
-                    <dt>Verleih</dt>
-                    <dd>
-                      <Link to={loanPath(shown.facts.loan_id)}>
-                        {shown.facts.loan_number ?? "öffnen"}
-                      </Link>
-                    </dd>
-                  </div>
-                )}
-                {shown.facts.person && (
-                  <div>
-                    <dt>Person</dt>
-                    <dd>{shown.facts.person}</dd>
-                  </div>
-                )}
-                {shown.facts.due_on && (
-                  <div>
-                    <dt>Rückgabe war bis</dt>
-                    <dd>{formatDay(shown.facts.due_on)}</dd>
-                  </div>
-                )}
-                {shown.facts.devices && shown.facts.devices.length > 0 && (
-                  <div>
-                    <dt>Zurückgegeben</dt>
-                    <dd>{shown.facts.devices.join(", ")}</dd>
-                  </div>
-                )}
-                {!open && (
-                  <div>
-                    <dt>Entscheidung</dt>
-                    <dd>
-                      {shown.decision_label || "–"}
-                      {shown.closed_at ? ` · ${formatDate(shown.closed_at)}` : ""}
-                    </dd>
-                  </div>
-                )}
-              </dl>
-            </>
-          )}
-          {shown.kind !== "rueckgabe" &&
-            shown.kind !== "ueberfaellig" &&
-            shown.kind !== "person_inaktiv" && (
-              <>
-                <h3 className="sub-head">
-                  {shown.kind === "neu"
-                    ? "Gerät laut NinjaOne"
-                    : shown.kind === "monitor"
-                      ? "Monitor laut Custom Field"
-                      : "Gerät im Bestand"}
-                </h3>
-                <dl className="facts">
-                  {facts.map((row) => (
-                    <div key={row.label}>
-                      <dt>{row.label}</dt>
-                      <dd className={row.mono ? "mono" : undefined}>{row.value}</dd>
-                    </div>
-                  ))}
-                  {shown.hardware && (
-                    <div>
-                      <dt>Im Bestand</dt>
-                      <dd>
-                        <Link to={hardwarePath(shown.hardware.id)}>{shown.hardware.name}</Link>
-                        {shown.hardware.status === "ausgemustert" ? " (ausgemustert)" : ""}
-                      </dd>
-                    </div>
-                  )}
-                  {!open && (
-                    <div>
-                      <dt>Entscheidung</dt>
-                      <dd>
-                        {shown.decision_label || "–"}
-                        {shown.closed_at ? ` · ${formatDate(shown.closed_at)}` : ""}
-                      </dd>
-                    </div>
-                  )}
-                </dl>
-              </>
-            )}
-          {canEdit && open && <DecisionForm key={shown.id} entry={shown} onDone={update} />}
           {canEdit && <NoteForm entry={shown} onDone={update} />}
-        </div>
-      </section>
-      <EventPanel id="vorgang-verlauf" events={shown.events} />
-    </>
+          <EventList events={shown.events} />
+        </>
+      }
+    />
   );
 }
 
-// Breite der Tabelle neben der Ansicht, gemerkt im Browser
-const SPLIT_KEY = "werkbank-vorgaenge-breite";
-
-/** Zeile der Vorgangstabelle. Die ganze Zeile ist anklickbar, für Tastatur und Screenreader
- *  zählt der Verweis im Titel. */
+/** Zeile der Vorgangstabelle. Die ganze Zeile öffnet das Prüfblatt, für Tastatur und
+ *  Screenreader zählt der Verweis im Titel. */
 function CaseRow({
   entry,
   selected,
+  onOpen,
   pick,
 }: {
   entry: CaseSummary;
   selected: boolean;
+  onOpen: () => void;
   /** Kästchen für die Mehrfachbearbeitung (nur Bearbeiter) */
   pick?: { checked: boolean; onChange: (on: boolean) => void };
 }) {
   const path = casePath(entry.id);
-  const open = () => navigate(path);
   return (
-    <tr {...rowLink({ href: path, selected: selected, className: "case-row" })}>
+    <tr {...rowLink({ href: path, onOpen, selected, className: "case-row" })}>
       {pick && (
         <td className="col-pick">
           <input
@@ -696,7 +713,7 @@ function CaseRow({
               return;
             }
             event.preventDefault();
-            open();
+            onOpen();
           }}
         >
           {entry.title}
@@ -743,9 +760,9 @@ const CASE_GROUP_OF: Record<Exclude<CaseGroup, "keine">, (row: CaseSummary) => s
   bearbeiter: (row) => row.assignee ?? "",
 };
 
-/** IT-Bestand › Vorgänge: Eingang für neue und fehlende Geräte aus NinjaOne.
- *  Breit: Tabelle über die ganze Breite, ein gewählter Vorgang öffnet rechts daneben.
- *  Schmal: erst die Liste, gewählt nur die Ansicht mit „Zur Liste“. */
+/** IT-Bestand › Vorgänge: Eingang für neue und fehlende Geräte aus NinjaOne. Die Tabelle nutzt
+ *  die ganze Breite, ein Vorgang öffnet als Prüfblatt von rechts (`?auswahl=`). Alte Adressen
+ *  `/bestand/vorgaenge/<id>` (`caseId`) leitet die Seite dorthin um. */
 export function CasesPage({ caseId, roles }: { caseId: number | null; roles: readonly string[] }) {
   const canEdit = roles.includes(INVENTORY_EDITOR_ROLE);
   const [filter, setFilter] = useState<CaseFilter>("offen");
@@ -815,9 +832,26 @@ export function CasesPage({ caseId, roles }: { caseId: number | null; roles: rea
     sortGroup.group === "status"
       ? (CASE_STATES[key as CaseSummary["status"]]?.label ?? key)
       : key || "niemand";
-  const backToList = () => navigate(CASES_PATH);
-  const layoutRef = useRef<HTMLDivElement>(null);
-  const [split, changeSplit] = useSplit(SPLIT_KEY);
+  const review = useReviewSelection(cases ?? [], (entry) => String(entry.id));
+  const openedId = /^\d{1,9}$/.test(review.key) ? Number(review.key) : null;
+  // Alte Adresse mit der Nummer im Pfad: auf die Liste mit Auswahl umleiten
+  useEffect(() => {
+    if (caseId !== null) {
+      window.history.replaceState(null, "", casePath(caseId));
+      window.dispatchEvent(new Event("werkbank:navigate"));
+    }
+  }, [caseId]);
+  const decided = (next: Case) => {
+    setMessage({
+      kind: "status",
+      text:
+        next.status === "fertig"
+          ? `${next.number} abgeschlossen: ${next.decision_label || "entschieden"}.`
+          : `${next.number}: Entscheidung gespeichert.`,
+    });
+    review.advance();
+    setReload((current) => current + 1);
+  };
 
   return (
     <div className="page page-wide case-page">
@@ -890,15 +924,7 @@ export function CasesPage({ caseId, roles }: { caseId: number | null; roles: rea
           </label>
         }
       />
-      <div
-        ref={layoutRef}
-        className={
-          caseId === null
-            ? "case-layout case-layout-table"
-            : "case-layout case-layout-table case-layout-detail"
-        }
-        style={{ "--case-split": split } as CSSProperties}
-      >
+      <div className="case-layout case-layout-table">
         <div className="panel case-list">
           {cases && cases.length > 0 && (
             <div className="list-head">
@@ -990,7 +1016,8 @@ export function CasesPage({ caseId, roles }: { caseId: number | null; roles: rea
                           <CaseRow
                             key={entry.id}
                             entry={entry}
-                            selected={entry.id === caseId}
+                            selected={entry.id === openedId}
+                            onOpen={() => review.open(String(entry.id))}
                             pick={
                               canEdit
                                 ? {
@@ -1071,33 +1098,17 @@ export function CasesPage({ caseId, roles }: { caseId: number | null; roles: rea
             </SelectionBar>
           )}
         </div>
-        {caseId !== null && (
-          <SplitHandle value={split} onChange={changeSplit} container={() => layoutRef.current} />
-        )}
-        <div className="case-main">
-          {caseId !== null && (
-            <>
-              <a
-                className="case-back"
-                href={CASES_PATH}
-                onClick={(event) => {
-                  event.preventDefault();
-                  backToList();
-                }}
-              >
-                ‹ Zur Liste
-              </a>
-              <CaseDetail
-                key={caseId}
-                caseId={caseId}
-                canEdit={canEdit}
-                onChanged={() => setReload(reload + 1)}
-                onClose={backToList}
-              />
-            </>
-          )}
-        </div>
       </div>
+      {openedId !== null && (
+        <CaseSheet
+          key={openedId}
+          caseId={openedId}
+          canEdit={canEdit}
+          review={review}
+          onDecided={decided}
+          onChanged={() => setReload((current) => current + 1)}
+        />
+      )}
     </div>
   );
 }

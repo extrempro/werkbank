@@ -171,6 +171,8 @@ class CaseOut(CaseSummary):
     hardware: HardwareRef | None
     hint: HardwareRef | None
     events: list[EventOut]
+    # Entscheidungen, die der Server für diesen Vorgang annimmt (leer, wenn erledigt)
+    options: list[str] = []
 
 
 class CaseListOut(BaseModel):
@@ -269,6 +271,18 @@ def _ref(db: Session, hardware_id: int | None) -> HardwareRef | None:
     )
 
 
+def offered(row: InventoryCase) -> list[str]:
+    """Entscheidungen, die zu einem offenen Vorgang passen (wie `decide_case` sie prüft)."""
+    if row.status not in OPEN_STATES:
+        return []
+    options = [key for key in DECISIONS.get(row.kind, {}) if key not in AUTOMATIC]
+    if row.kind == CASE_PERSON:
+        # Zu einer Stelle: frei machen, neu besetzen, so lassen; zu einem Verleih: geklärt
+        at_position = isinstance((row.facts or {}).get("position_id"), int)
+        options = [key for key in options if (key == "geklaert") != at_position]
+    return options
+
+
 def case_out(db: Session, row: InventoryCase) -> CaseOut:
     names = _users(db, {row.assignee_id} if row.assignee_id else set())
     events = db.execute(
@@ -286,6 +300,7 @@ def case_out(db: Session, row: InventoryCase) -> CaseOut:
         closed_at=row.closed_at,
         hardware=_ref(db, row.hardware_id),
         hint=_ref(db, row.hint_hardware_id),
+        options=offered(row),
         events=[
             EventOut(
                 occurred_at=at,
