@@ -1235,23 +1235,57 @@ describe("Melder und IT-Bestand", () => {
         }}
       />,
     );
-    fireEvent.change(screen.getByRole("textbox", { name: "Name oder Mailadresse" }), {
-      target: { value: "Ina" },
-    });
-    const list = await screen.findByRole(
-      "list",
-      { name: "Vorschläge aus Entra" },
-      { timeout: 2000 },
-    );
-    fireEvent.click(within(list).getByRole("button", { name: "Ina Beispiel" }));
+    const field = screen.getByRole("combobox", { name: /Name oder Mailadresse/ });
+    fireEvent.focus(field);
+    fireEvent.change(field, { target: { value: "Ina" } });
+    const list = await screen.findByRole("listbox", { name: /Name oder Mailadresse/ });
+    expect(
+      await within(list).findByRole("option", { name: /Ina Beispiel/ }, { timeout: 2000 }),
+    ).toHaveTextContent("ina@example.com · IT");
+    expect(screen.getByRole("status")).toHaveTextContent("1 Treffer");
+    // Enter ohne ↑↓ übernimmt keinen Vorschlag, der Name bleibt frei eingetragen
+    fireEvent.keyDown(field, { key: "Enter" });
+    expect(field).toHaveValue("Ina");
+    expect(field).toHaveAttribute("aria-expanded", "false");
+    // ↓ markiert den Vorschlag, Enter übernimmt ihn
+    fireEvent.keyDown(field, { key: "ArrowDown" });
+    fireEvent.keyDown(field, { key: "Enter" });
     // Statt der Felder steht die Person als Karte da
     expect(screen.getByText("Ina Beispiel")).toBeTruthy();
     expect(screen.getByText(/IT · ina@example.com/)).toBeTruthy();
-    expect(screen.queryByRole("textbox", { name: "Name oder Mailadresse" })).toBeNull();
+    expect(screen.queryByRole("combobox", { name: /Name oder Mailadresse/ })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Ändern" }));
-    expect(
-      (screen.getByRole("textbox", { name: "Name oder Mailadresse" }) as HTMLInputElement).value,
-    ).toBe("Ina Beispiel");
+    expect(screen.getByRole("combobox", { name: /Name oder Mailadresse/ })).toHaveValue(
+      "Ina Beispiel",
+    );
+  });
+
+  it("meldet, wenn die Suche in Entra nicht geht, und lässt den Namen frei eintragen", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) =>
+        url.includes("/people?")
+          ? new Response(JSON.stringify({ detail: "nicht eingerichtet" }), { status: 503 })
+          : new Response(JSON.stringify([]), { status: 200 }),
+      ),
+    );
+    render(
+      <NewTicketPage
+        access={{
+          oid: "test:ina",
+          manager: false,
+          settings: false,
+          areas: [{ id: 1, name: "IT", role: "edit" }],
+        }}
+      />,
+    );
+    const field = screen.getByRole("combobox", { name: /Name oder Mailadresse/ });
+    fireEvent.focus(field);
+    fireEvent.change(field, { target: { value: "Paul Beispiel" } });
+    expect(await screen.findByRole("alert", undefined, { timeout: 2000 })).toHaveTextContent(
+      "Die Suche in Entra ist gerade nicht verfügbar",
+    );
+    expect(field).toHaveValue("Paul Beispiel");
   });
 
   it("warnt vor offenen Tickets, legt mit Anhang an und leert für das nächste", async () => {
@@ -1301,7 +1335,7 @@ describe("Melder und IT-Bestand", () => {
         }}
       />,
     );
-    fireEvent.change(screen.getByRole("textbox", { name: "Name oder Mailadresse" }), {
+    fireEvent.change(screen.getByRole("combobox", { name: /Name oder Mailadresse/ }), {
       target: { value: "Max Muster" },
     });
     fireEvent.change(screen.getByLabelText("Mailadresse"), {

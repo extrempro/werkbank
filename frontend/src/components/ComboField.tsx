@@ -49,6 +49,14 @@ export interface ComboFieldProps<T extends ComboItem> {
   autoFocus?: boolean;
   /** Esc bei geschlossenem Fenster, z. B. um ein umgebendes Fenster zu schließen */
   onEscape?: () => void;
+  /**
+   * Freier Text: Der eingetippte Text gilt auch ohne Wahl (z. B. ein Name, der nicht in
+   * Entra steht). Das Feld zeigt dann `text`; ein Treffer ist erst nach ↑↓ markiert, Enter
+   * übernimmt also nie ungefragt den ersten Vorschlag.
+   */
+  freeText?: { text: string; onText: (text: string) => void; maxLength?: number };
+  /** Eigene Darstellung eines Treffers (z. B. mit Avatar); Vorgabe: Name und Zusatz */
+  renderItem?: (item: T) => ReactNode;
 }
 
 /**
@@ -73,10 +81,16 @@ export function ComboField<T extends ComboItem>({
   nothingFound,
   autoFocus = false,
   onEscape,
+  freeText,
+  renderItem,
 }: ComboFieldProps<T>) {
-  const [query, setQuery] = useState("");
+  const [ownQuery, setOwnQuery] = useState("");
+  const query = freeText ? freeText.text : ownQuery;
+  const setQuery = freeText ? freeText.onText : setOwnQuery;
   const [open, setOpen] = useState(false);
-  const [active, setActive] = useState(0);
+  // Ohne freien Text ist der erste Treffer markiert, mit freiem Text erst nach ↑↓
+  const start = freeText ? -1 : 0;
+  const [active, setActive] = useState(start);
   const [result, setResult] = useState<ComboResult<T> | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
   const settled = useSettled(query);
@@ -100,7 +114,15 @@ export function ComboField<T extends ComboItem>({
         }
       },
       (problem: unknown) =>
-        current && setFailed(errorText(problem, "Die Suche hat nicht geklappt.")),
+        current &&
+        setFailed(
+          errorText(
+            problem,
+            problem instanceof Error && problem.message
+              ? problem.message
+              : "Die Suche hat nicht geklappt.",
+          ),
+        ),
     );
     return () => {
       current = false;
@@ -108,28 +130,32 @@ export function ComboField<T extends ComboItem>({
   }, [search, settled, open, value, tooShort]);
 
   const items = tooShort ? [] : (result?.items ?? []).filter((item) => !exclude.includes(item.id));
-  const selected = Math.min(active, Math.max(items.length - 1, 0));
+  const selected = active < 0 ? -1 : Math.min(active, Math.max(items.length - 1, 0));
   const optionId = (index: number) => `${listId}-${index}`;
   const floating = useFloating(anchor, open && !value);
 
   const choose = (item: T) => {
     onChange(item);
     setOpen(false);
-    setQuery("");
+    if (!freeText) {
+      setQuery("");
+    }
   };
   const onKey = (event: KeyboardEvent<HTMLInputElement>) => {
     if (event.key === "ArrowDown") {
       event.preventDefault();
       setOpen(true);
-      setActive(items.length ? (selected + 1) % items.length : 0);
+      setActive(items.length ? (selected + 1) % items.length : start);
     } else if (event.key === "ArrowUp" && items.length) {
       event.preventDefault();
-      setActive((selected - 1 + items.length) % items.length);
+      setActive(selected < 0 ? items.length - 1 : (selected - 1 + items.length) % items.length);
     } else if (event.key === "Enter" && open) {
       event.preventDefault();
-      const item = items[selected];
+      const item = selected >= 0 ? items[selected] : undefined;
       if (item) {
         choose(item);
+      } else {
+        setOpen(false);
       }
     } else if (event.key === "Escape" && open) {
       event.preventDefault();
@@ -193,17 +219,19 @@ export function ComboField<T extends ComboItem>({
     ? minLength > 1
       ? `Tippe mindestens ${minLength} Zeichen.`
       : "Tippe zum Suchen."
-    : !result || settled !== query
-      ? "Wird gesucht …"
-      : items.length === 0
-        ? (nothingFound?.(query.trim()) ?? `Nichts gefunden für „${query.trim()}“.`)
-        : !settled.trim() && unit
-          ? `${result.total} ${unit} · tippe zum Eingrenzen`
-          : result.total > result.items.length
-            ? `${result.items.length} von ${result.total} Treffern – tippe weiter`
-            : result.total === 1
-              ? "1 Treffer"
-              : `${result.total} Treffer`;
+    : failed && settled === query
+      ? failed
+      : !result || settled !== query
+        ? "Wird gesucht …"
+        : items.length === 0
+          ? (nothingFound?.(query.trim()) ?? `Nichts gefunden für „${query.trim()}“.`)
+          : !settled.trim() && unit
+            ? `${result.total} ${unit} · tippe zum Eingrenzen`
+            : result.total > result.items.length
+              ? `${result.items.length} von ${result.total} Treffern – tippe weiter`
+              : result.total === 1
+                ? "1 Treffer"
+                : `${result.total} Treffer`;
 
   return (
     <div className="field combo">
@@ -220,19 +248,21 @@ export function ComboField<T extends ComboItem>({
           aria-autocomplete="list"
           aria-expanded={open}
           aria-controls={listId}
-          aria-activedescendant={open && items.length ? optionId(selected) : undefined}
+          aria-activedescendant={
+            open && selected >= 0 && items.length ? optionId(selected) : undefined
+          }
           aria-required={required || undefined}
           aria-invalid={error ? true : undefined}
           aria-describedby={describedBy}
           autoComplete="off"
-          maxLength={100}
+          maxLength={freeText?.maxLength ?? 100}
           autoFocus={autoFocus}
           placeholder={placeholder}
           value={query}
           onChange={(event) => {
             setQuery(event.target.value);
             setOpen(true);
-            setActive(0);
+            setActive(start);
           }}
           onFocus={() => setOpen(true)}
           onClick={() => setOpen(true)}
@@ -261,8 +291,14 @@ export function ComboField<T extends ComboItem>({
               onMouseEnter={() => setActive(index)}
               onClick={() => choose(item)}
             >
-              <span className="floating-main">{item.label}</span>
-              {item.detail && <span className="small">{item.detail}</span>}
+              {renderItem ? (
+                renderItem(item)
+              ) : (
+                <>
+                  <span className="floating-main">{item.label}</span>
+                  {item.detail && <span className="small">{item.detail}</span>}
+                </>
+              )}
             </li>
           ))}
         </ul>
