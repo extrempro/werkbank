@@ -24,6 +24,22 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.217.0",
+    date: "2026-12-03",
+    summary:
+      "FortiGate-Befunde prüfst du jetzt im einheitlichen Blatt, Ausnahmen heißen „Bewusst so lassen“.",
+    sections: [
+      {
+        area: "FortiGate",
+        entries: [
+          "Ein Befund öffnet sich als Blatt von rechts, die Liste bleibt ganz zu sehen. Mit ↑↓ blätterst du durch die Befunde.",
+          "Eine Ausnahme legst du unter „Bewusst so lassen“ mit Grund und Frist an; danach springt das Blatt zum nächsten Befund.",
+          "Bewusst so gelassene Befunde zeigt der Schalter „Bewusst so gelassene zeigen“; dort hebst du sie mit „Wieder öffnen“ auf.",
+        ],
+      },
+    ],
+  },
+  {
     version: "0.216.0",
     date: "2026-12-03",
     summary: "Änderungen an NetBird-Gruppen und -Policies prüfst du jetzt im einheitlichen Blatt.",

@@ -721,24 +721,26 @@ describe("FortiGate", () => {
     expect(row).toHaveTextContent("Hoch");
     expect(within(table).getByRole("row", { name: /srv-app/ })).toHaveTextContent("alle Geräte");
     fireEvent.click(within(row).getByRole("button", { name: /Aus dem Internet/ }));
-    const detail = await screen.findByRole("complementary", { name: "Detail des Befunds" });
+    const detail = await screen.findByRole("dialog", { name: /^Befund: / });
     expect(within(detail).getByRole("link", { name: "Policy ansehen" })).toHaveAttribute(
       "href",
       findings.rows[0]!.link,
     );
-    fireEvent.click(within(detail).getByRole("button", { name: "Als Ausnahme hinnehmen" }));
-    expect(within(detail).getByText(/Bitte gib eine Begründung an/)).toBeInTheDocument();
-    fireEvent.change(within(detail).getByRole("textbox", { name: /Begründung/ }), {
+    // „So lassen“ erst mit Grund
+    const keep = within(detail).getByRole("button", { name: "So lassen" });
+    expect(keep).toBeDisabled();
+    fireEvent.change(within(detail).getByRole("textbox", { name: /Grund/ }), {
       target: { value: "Fernwartung bewusst offen" },
     });
     fireEvent.click(within(detail).getByRole("radio", { name: /unbegrenzt/ }));
-    fireEvent.click(within(detail).getByRole("button", { name: "Als Ausnahme hinnehmen" }));
-    const dialog = await screen.findByRole("alertdialog", { name: /als Ausnahme hinnehmen/ });
+    fireEvent.click(keep);
+    const dialog = await screen.findByRole("alertdialog", { name: "Bewusst so lassen?" });
+    expect(dialog).toHaveTextContent("unbegrenzt");
     expect(calls.some((call) => call.startsWith("POST"))).toBe(false);
-    fireEvent.click(within(dialog).getByRole("button", { name: "Hinnehmen" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "So lassen" }));
     await waitFor(() => expect(calls.some((call) => call.startsWith("POST"))).toBe(true));
-    expect(await screen.findByText("Der Befund ist als Ausnahme hingenommen.")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("checkbox", { name: /Ausnahmen zeigen/ }));
+    expect(await screen.findByText("Der Befund ist bewusst so gelassen.")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("checkbox", { name: /Bewusst so gelassene zeigen/ }));
     await waitFor(() => expect(calls.some((call) => call.includes("excepted=true"))).toBe(true));
   });
 

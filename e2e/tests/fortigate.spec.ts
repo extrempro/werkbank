@@ -234,41 +234,48 @@ test("FortiGate: Befunde mit Ausnahme und Verweis auf die Policy", async ({
   await expect(row).toContainText("Hoch");
   await expectNoA11yViolations(page);
   await row.getByRole("button", { name: /Aus dem Internet/ }).click();
-  const detail = page.getByRole("complementary", {
-    name: "Detail des Befunds",
-  });
+  const detail = page.getByRole("dialog", { name: /^Befund: / });
+  await expect(page).toHaveURL(/auswahl=/);
+  await expect(detail.getByText(/^\d+ von \d+$/)).toBeVisible();
   await detail
-    .getByRole("textbox", { name: /Begründung/ })
+    .getByRole("textbox", { name: /Grund/ })
     .fill("Fernwartung für Altsystem bewusst offen");
   await detail.getByRole("radio", { name: /6 Monate/ }).check();
-  await detail.getByRole("button", { name: "Als Ausnahme hinnehmen" }).click();
+  await detail.getByRole("button", { name: "So lassen" }).click();
   await page
-    .getByRole("alertdialog", { name: /als Ausnahme hinnehmen/ })
-    .getByRole("button", { name: "Hinnehmen" })
+    .getByRole("alertdialog", { name: "Bewusst so lassen?" })
+    .getByRole("button", { name: "So lassen" })
     .click();
   await expect(
     page
       .getByRole("status")
-      .filter({ hasText: "Der Befund ist als Ausnahme hingenommen." }),
+      .filter({ hasText: "Der Befund ist bewusst so gelassen." }),
   ).toBeVisible();
+  // Das Blatt springt zum nächsten Befund; Esc schließt es
+  if ((await page.getByRole("dialog").count()) > 0) {
+    await page.keyboard.press("Escape");
+  }
+  await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(
     table.getByRole("row", { name: /Aus dem Internet.*Fernwartung/ }),
   ).toHaveCount(0);
-  await page.getByRole("checkbox", { name: /Ausnahmen zeigen/ }).check();
+  await page
+    .getByRole("checkbox", { name: /Bewusst so gelassene zeigen/ })
+    .check();
   const excepted = page
     .getByRole("table", { name: "Befunde" })
     .getByRole("row", { name: /Fernwartung Altsystem/ });
   await excepted.getByRole("button").first().click();
   await expect(detail).toContainText("Fernwartung für Altsystem bewusst offen");
-  await detail.getByRole("button", { name: "Ausnahme aufheben" }).click();
+  await detail.getByRole("button", { name: "Wieder öffnen" }).click();
   await page
-    .getByRole("alertdialog", { name: "Ausnahme aufheben?" })
-    .getByRole("button", { name: "Aufheben" })
+    .getByRole("alertdialog", { name: "Wieder als offen führen?" })
+    .getByRole("button", { name: "Wieder öffnen" })
     .click();
   await expect(
     page
       .getByRole("status")
-      .filter({ hasText: "Die Ausnahme ist aufgehoben." }),
+      .filter({ hasText: "Der Befund ist wieder offen." }),
   ).toBeVisible();
 
   // Policy mit Befund und Link zurück

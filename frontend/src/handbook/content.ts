@@ -1631,7 +1631,8 @@ export const AREAS: readonly Area[] = [
                 items: [
                   "„Keine Treffer“ beruht auf den Zählern der FortiGate. Ein Neustart oder Update setzt sie zurück; prüfe also, bevor du eine Policy entfernst.",
                   "Eine verdeckte Policy steht unter einer anderen, die alle ihre Verbindungen schon abdeckt. Gruppen und Netze werden dabei aufgelöst; Policies mit Benutzern, Internet-Diensten oder Negation vergleicht die Werkbank nicht.",
-                  "Mit dem Recht „FortiGate: Bearbeiten“ nimmst du einen Befund als Ausnahme hin: Begründung angeben, Frist wählen (6 Monate, 12 Monate oder unbegrenzt). Die Ausnahme fällt weg, wenn die Frist abläuft oder sich die Policy oder das Objekt ändert. Alles steht im Audit.",
+                  "Ein Klick auf einen Befund öffnet ein Blatt von rechts mit dem, was gefunden wurde, Gerät, Regel und einem Verweis auf die Policy oder das Objekt. Mit ↑↓ blätterst du, Esc oder Zurück im Browser schließt das Blatt.",
+                  "Mit dem Recht „FortiGate: Bearbeiten“ lässt du einen Befund unter „Bewusst so lassen“ als Ausnahme stehen: Grund angeben, Frist wählen (6 Monate, 12 Monate oder unbegrenzt). Danach springt das Blatt zum nächsten Befund. Die Ausnahme fällt weg, wenn die Frist abläuft oder sich die Policy oder das Objekt ändert. Unter „Bewusst so gelassene zeigen“ findest du sie wieder und kannst sie mit „Wieder öffnen“ aufheben. Alles steht im Audit.",
                   "Neue Befunde der Stufe hoch oder mittel meldet die Glocke allen mit dem Recht „FortiGate“.",
                 ],
               },
