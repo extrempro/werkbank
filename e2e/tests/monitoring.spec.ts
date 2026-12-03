@@ -313,7 +313,9 @@ test("DNS-Abgleich: Abweichung im Prüfblatt bewusst so lassen", async ({
   });
   await page.goto("/monitoring/dns");
   await page.getByRole("button", { name: "mail.example.com" }).click();
-  const sheet = page.getByRole("dialog", { name: /mail\.example\.com/ });
+  const sheet = page.getByRole("dialog", {
+    name: "DNS-Eintrag: mail.example.com (A)",
+  });
   await expect(sheet.getByRole("region", { name: "NetBox" })).toContainText(
     "192.0.2.5",
   );
@@ -330,6 +332,6 @@ test("DNS-Abgleich: Abweichung im Prüfblatt bewusst so lassen", async ({
   ).toBeVisible();
   expect(reason).toBe("Umzug geplant");
   await expect(
-    page.getByRole("dialog", { name: /www\.example\.com/ }),
+    page.getByRole("dialog", { name: "DNS-Eintrag: www.example.com (A)" }),
   ).toBeVisible();
 });

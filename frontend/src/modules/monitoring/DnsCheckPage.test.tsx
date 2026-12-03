@@ -95,7 +95,7 @@ describe("DnsCheckPage", () => {
     );
     render(<DnsCheckPage isAdmin />);
     fireEvent.click(await screen.findByRole("button", { name: "mail.example.com" }));
-    const sheet = screen.getByRole("dialog", { name: /mail\.example\.com/ });
+    const sheet = screen.getByRole("dialog", { name: "DNS-Eintrag: mail.example.com (A)" });
     fireEvent.change(within(sheet).getByLabelText(/Grund/), { target: { value: "Umzug geplant" } });
     fireEvent.click(within(sheet).getByRole("button", { name: "So lassen" }));
     const dialog = await screen.findByRole("alertdialog");
@@ -114,7 +114,7 @@ describe("DnsCheckPage", () => {
     );
     fireEvent.click(screen.getByRole("button", { name: "Bewusst so gelassen · 1" }));
     fireEvent.click(screen.getByRole("button", { name: "mail.example.com" }));
-    const kept = screen.getByRole("dialog", { name: /mail\.example\.com/ });
+    const kept = screen.getByRole("dialog", { name: "DNS-Eintrag: mail.example.com (A)" });
     expect(within(kept).getByRole("region", { name: "Bewusst so gelassen" })).toHaveTextContent(
       "Umzug geplant",
     );
