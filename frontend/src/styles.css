@@ -20628,6 +20628,11 @@ body.is-resizing * {
   margin: 0 0 12px;
 }
 
+.review-hint {
+  display: block;
+  margin-top: 8px;
+}
+
 /* Gegenüberstellung: nebeneinander, wird es eng (Handy), untereinander */
 .review-compare {
   display: grid;

@@ -1,15 +1,26 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { NinjaSettings } from "../../pages/NinjaSettings";
 import { casePath, ninjaFactRows, parseCasePath, parseHardwarePath, type Case } from "./api";
 import { CasesPage } from "./CasesPage";
 
-vi.mock("../../router", () => ({ navigate: vi.fn(), useSearchParam: () => "" }));
-
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
+  window.history.replaceState(null, "", "/");
 });
+
+/** Seite mit geöffnetem Prüfblatt (Auswahl in der Adresse). */
+function openAt(id: number, roles: string[]) {
+  window.history.replaceState(null, "", `/bestand/vorgaenge?auswahl=${id}`);
+  return render(<CasesPage caseId={null} roles={roles} />);
+}
+
+/** Entscheidung im Bestätigungsdialog ausführen. */
+async function confirmDecision(action = "Abschließen") {
+  const dialog = await screen.findByRole("alertdialog");
+  fireEvent.click(within(dialog).getByRole("button", { name: action }));
+}
 
 function stubFetch(routes: Record<string, unknown>) {
   const calls: { url: string; method: string; body: unknown }[] = [];
@@ -98,7 +109,7 @@ const routes = {
 
 describe("Vorgänge: Hilfsfunktionen", () => {
   it("baut und liest Pfade", () => {
-    expect(casePath(3)).toBe("/bestand/vorgaenge/3");
+    expect(casePath(3)).toBe("/bestand/vorgaenge?auswahl=3");
     expect(parseCasePath("/bestand/vorgaenge")).toEqual({ id: null });
     expect(parseCasePath("/bestand/vorgaenge/3")).toEqual({ id: 3 });
     expect(parseCasePath("/bestand/vorgaenge/x")).toBeNull();
@@ -117,9 +128,14 @@ describe("Vorgänge: Hilfsfunktionen", () => {
 describe("Vorgänge: Seite", () => {
   it("zeigt Liste, Hinweis und Kenndaten für Lesende ohne Entscheidung", async () => {
     stubFetch(routes);
-    render(<CasesPage caseId={3} roles={["Bestand.Reader"]} />);
-    expect(await screen.findByRole("heading", { name: newCase.title })).toBeTruthy();
+    openAt(3, ["Bestand.Reader"]);
+    const sheet = await screen.findByRole("dialog", { name: `Vorgang V-003: ${newCase.title}` });
+    expect(within(sheet).getByRole("heading", { name: newCase.title })).toBeTruthy();
+    expect(within(sheet).getByText("1 von 1")).toBeTruthy();
     expect(screen.getByText("Möglicherweise dasselbe Gerät.")).toBeTruthy();
+    expect(within(sheet).getByRole("region", { name: "Verlauf" })).toHaveTextContent(
+      "Beim Abgleich gefunden",
+    );
     expect(screen.getByText("192.0.2.41")).toBeTruthy();
     expect(await screen.findByText(/12 Geräte, 1 neu, 0 fehlen/)).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Ich übernehme" })).toBeNull();
@@ -136,7 +152,7 @@ describe("Vorgänge: Seite", () => {
         decision_label: "Einer Stelle zugeordnet",
       },
     });
-    render(<CasesPage caseId={3} roles={["Bestand.Editor"]} />);
+    openAt(3, ["Bestand.Editor"]);
     fireEvent.click(await screen.findByRole("button", { name: /^Einer Stelle zuordnen/ }));
     expect(screen.getByText(/Das Gerät gehört dann zur Stelle/)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Erklärung zu „Ins Lager“" }));
@@ -155,20 +171,25 @@ describe("Vorgänge: Seite", () => {
     expect(screen.getByRole("button", { name: "Stelle ändern: ST-004 Einkauf" })).toBeTruthy();
     expect(calls.some((call) => call.url.includes("/lookup?kind=position"))).toBe(true);
     fireEvent.click(screen.getByRole("button", { name: "Übernehmen und abschließen" }));
+    // Bestätigen nennt das Ergebnis
+    expect(await screen.findByRole("alertdialog", { name: "Einer Stelle zuordnen?" })).toBeTruthy();
+    expect(calls.some((call) => call.url.endsWith("/decide"))).toBe(false);
+    await confirmDecision();
     await vi.waitFor(() => expect(calls.some((call) => call.url.endsWith("/decide"))).toBe(true));
     expect(calls.find((call) => call.url.endsWith("/decide"))?.body).toEqual({
       decision: "stelle",
       position_id: 4,
     });
-    expect(await screen.findByText("Einer Stelle zugeordnet")).toBeTruthy();
+    expect(await screen.findByText("V-003 abgeschlossen: Einer Stelle zugeordnet.")).toBeTruthy();
+    // Kein weiterer Vorgang in der Liste: das Blatt schließt
+    await vi.waitFor(() => expect(window.location.search).toBe(""));
   });
 });
 
 describe("Vorgänge: Liste", () => {
-  it("grenzt nach Art ein und zeigt schmal erst die Liste", async () => {
+  it("grenzt nach Art ein", async () => {
     const calls = stubFetch(routes);
-    const { container } = render(<CasesPage caseId={null} roles={["Bestand.Reader"]} />);
-    expect(container.querySelector(".case-layout-detail")).toBeNull();
+    render(<CasesPage caseId={null} roles={["Bestand.Reader"]} />);
     fireEvent.change(await screen.findByRole("combobox", { name: "Art" }), {
       target: { value: "rueckgabe" },
     });
@@ -177,55 +198,38 @@ describe("Vorgänge: Liste", () => {
     );
   });
 
-  it("zeigt gewählt die Ansicht mit dem Weg zurück zur Liste", async () => {
+  it("leitet alte Adressen auf das Prüfblatt um", async () => {
     stubFetch(routes);
-    const { container } = render(<CasesPage caseId={3} roles={["Bestand.Reader"]} />);
-    expect(await screen.findByRole("heading", { name: newCase.title })).toBeTruthy();
-    expect(container.querySelector(".case-layout-detail")).not.toBeNull();
-    expect(screen.getByRole("link", { name: "‹ Zur Liste" })).toHaveAttribute(
-      "href",
-      "/bestand/vorgaenge",
+    window.history.replaceState(null, "", "/bestand/vorgaenge/3");
+    render(<CasesPage caseId={3} roles={["Bestand.Reader"]} />);
+    await vi.waitFor(() =>
+      expect(window.location.pathname + window.location.search).toBe(
+        "/bestand/vorgaenge?auswahl=3",
+      ),
     );
+    expect(await screen.findByRole("dialog", { name: /^Vorgang V-003/ })).toBeTruthy();
   });
 
   it("zeigt die Vorgänge als Tabelle und öffnet einen Vorgang per Klick auf die Zeile", async () => {
     stubFetch(routes);
-    const { navigate } = await import("../../router");
+    window.history.replaceState(null, "", "/bestand/vorgaenge");
     render(<CasesPage caseId={null} roles={["Bestand.Reader"]} />);
     const table = await screen.findByRole("table", { name: "Vorgänge" });
     expect(screen.getByRole("columnheader", { name: "Bearbeitet von" })).toBeTruthy();
     const link = screen.getByRole("link", { name: newCase.title });
-    expect(link).toHaveAttribute("href", "/bestand/vorgaenge/3");
+    expect(link).toHaveAttribute("href", "/bestand/vorgaenge?auswahl=3");
     fireEvent.click(table.querySelector("tbody td") as HTMLElement);
-    expect(navigate).toHaveBeenCalledWith("/bestand/vorgaenge/3");
+    expect(window.location.search).toBe("?auswahl=3");
+    expect(await screen.findByRole("dialog", { name: /^Vorgang V-003/ })).toBeTruthy();
+    expect(link).toHaveAttribute("aria-current", "true");
   });
 
-  it("stellt die Breite von Tabelle und Ansicht mit den Pfeiltasten ein und merkt sie", async () => {
+  it("schließt das Blatt über das Kreuz", async () => {
     stubFetch(routes);
-    window.localStorage.setItem("werkbank-vorgaenge-breite", "60");
-    render(<CasesPage caseId={3} roles={["Bestand.Reader"]} />);
-    const handle = await screen.findByRole("separator", {
-      name: "Breite von Tabelle und Ansicht",
-    });
-    expect(handle).toHaveAttribute("aria-valuenow", "60");
-    fireEvent.keyDown(handle, { key: "ArrowLeft" });
-    expect(handle).toHaveAttribute("aria-valuenow", "58");
-    fireEvent.keyDown(handle, { key: "End" });
-    expect(handle).toHaveAttribute("aria-valuenow", "75");
-    expect(window.localStorage.getItem("werkbank-vorgaenge-breite")).toBe("75");
-    window.localStorage.removeItem("werkbank-vorgaenge-breite");
-  });
-
-  it("schließt die Ansicht über das Kreuz", async () => {
-    stubFetch(routes);
-    const { navigate } = await import("../../router");
-    render(<CasesPage caseId={3} roles={["Bestand.Reader"]} />);
-    fireEvent.click(await screen.findByRole("button", { name: "Ansicht schließen" }));
-    expect(navigate).toHaveBeenCalledWith("/bestand/vorgaenge");
-    expect(screen.getByRole("link", { name: newCase.title })).toHaveAttribute(
-      "aria-current",
-      "true",
-    );
+    openAt(3, ["Bestand.Reader"]);
+    fireEvent.click(await screen.findByRole("button", { name: "Detail schließen" }));
+    expect(window.location.search).toBe("");
+    await vi.waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   });
 });
 
@@ -259,13 +263,14 @@ describe("Vorgänge: neuer Monitor", () => {
       },
       "POST /api/inventory/cases/5/decide": { ...monitorCase, status: "fertig" },
     });
-    render(<CasesPage caseId={5} roles={["Bestand.Editor"]} />);
-    expect(await screen.findByText("Monitor laut Custom Field")).toBeTruthy();
+    openAt(5, ["Bestand.Editor"]);
+    expect(await screen.findByText(/ein Monitor, der noch nicht im Bestand steht/)).toBeTruthy();
     expect(screen.getByText("DisplayPort")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: /^Am Arbeitsplatz anlegen/ }));
     // Der Vorschlag ist schon gewählt; „Ändern“ öffnet die Suche.
     expect(await screen.findByText("Arbeitsplatz von NB-0142")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Übernehmen und abschließen" }));
+    await confirmDecision();
     await vi.waitFor(() =>
       expect(calls.find((call) => call.url.endsWith("/decide"))?.body).toEqual({
         decision: "arbeitsplatz",
@@ -348,7 +353,7 @@ describe("Vorgänge: Person nicht mehr aktiv", () => {
       "GET /api/inventory/people": [{ oid: next, name: "Nils Nachfolge", upn: "nils@example.com" }],
       "POST /api/inventory/cases/9/decide": { ...personCase, status: "fertig" },
     });
-    render(<CasesPage caseId={9} roles={["Bestand.Editor"]} />);
+    openAt(9, ["Bestand.Editor"]);
     expect(await screen.findByText("deaktiviert")).toBeTruthy();
     expect(screen.getByRole("link", { name: /ST-004 Sachbearbeitung/ })).toBeTruthy();
     expect(screen.queryByRole("button", { name: /^Geklärt/ })).toBeNull();
@@ -360,6 +365,7 @@ describe("Vorgänge: Person nicht mehr aktiv", () => {
     });
     fireEvent.click(await screen.findByRole("option", { name: /Nils Nachfolge/ }));
     fireEvent.click(screen.getByRole("button", { name: "Übernehmen und abschließen" }));
+    await confirmDecision();
     await vi.waitFor(() =>
       expect(calls.find((call) => call.url.endsWith("/decide"))?.body).toEqual({
         decision: "nachfolge",
@@ -374,7 +380,7 @@ describe("Vorgänge: Person nicht mehr aktiv", () => {
       facts: { ...personCase.facts, position_id: undefined, loan_id: 3, loan_number: "L-003" },
     };
     stubFetch({ ...routes, "GET /api/inventory/cases/9": loanCase });
-    render(<CasesPage caseId={9} roles={["Bestand.Editor"]} />);
+    openAt(9, ["Bestand.Editor"]);
     expect(await screen.findByRole("button", { name: /^Geklärt/ })).toBeTruthy();
     expect(screen.queryByRole("button", { name: /^Stelle frei machen/ })).toBeNull();
     expect(screen.getByRole("link", { name: "L-003" })).toBeTruthy();

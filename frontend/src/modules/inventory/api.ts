@@ -1453,6 +1453,8 @@ export interface Case extends CaseSummary {
   hardware: HardwareRef | null;
   hint: HardwareRef | null;
   events: HardwareEvent[];
+  /** Entscheidungen, die der Server für diesen Vorgang annimmt (leer, wenn erledigt) */
+  options?: string[];
 }
 
 export interface CaseList {
@@ -1646,8 +1648,10 @@ export interface SyncStatus {
   next_run_at: string | null;
 }
 
+/** Vorgang als Prüfblatt über der Liste (`?auswahl=`); alte Adressen `/vorgaenge/<id>` leitet
+ *  die Seite um. */
 export function casePath(id: number): string {
-  return `${INVENTORY_CASES_PATH}/${id}`;
+  return `${INVENTORY_CASES_PATH}?auswahl=${id}`;
 }
 
 export function parseCasePath(path: string): { id: number | null } | null {
@@ -1985,7 +1989,16 @@ export function groupOptions(
 }
 
 /** Entscheidungen, die zu diesem Vorgang passen (bei „Person nicht mehr aktiv“: Stelle oder Verleih). */
-export function decisionOptions(entry: { kind: CaseKind; facts: NinjaFacts }): DecisionOption[] {
+/** Möglichkeiten eines Vorgangs: die der Server anbietet, mit Text und Erklärung von hier. */
+export function decisionOptions(entry: {
+  kind: CaseKind;
+  facts: NinjaFacts;
+  options?: string[];
+}): DecisionOption[] {
+  const offered = entry.options;
+  if (offered) {
+    return DECISION_OPTIONS[entry.kind].filter((option) => offered.includes(option.id));
+  }
   const context = entry.facts.loan_id !== undefined ? "verleih" : "stelle";
   return DECISION_OPTIONS[entry.kind].filter((option) => !option.only || option.only === context);
 }

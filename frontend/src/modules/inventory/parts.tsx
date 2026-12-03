@@ -9,6 +9,28 @@ import {
 } from "./api";
 
 /** Verlauf als Zeitleiste; Texte erzeugt die Werkbank, Darstellung nur als Text. */
+export function EventList({ events }: { events: HardwareEvent[] }) {
+  if (events.length === 0) {
+    return <p className="empty">Noch keine Einträge.</p>;
+  }
+  return (
+    <ol className="timeline">
+      {events.map((event, index) => (
+        <li key={`${event.occurred_at}-${index}`}>
+          <div className="timeline-head">
+            <strong>{formatDate(event.occurred_at)}</strong>
+            <span className="small">
+              {event.who_oid ? <PersonName oid={event.who_oid} name={event.who} /> : event.who}
+            </span>
+          </div>
+          <span>{event.text}</span>
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+/** Verlauf als eigener Kasten. */
 export function EventPanel({ id, events }: { id: string; events: HardwareEvent[] }) {
   return (
     <section className="panel" aria-labelledby={id}>
@@ -16,27 +38,7 @@ export function EventPanel({ id, events }: { id: string; events: HardwareEvent[]
         <h2 id={id}>Verlauf</h2>
       </div>
       <div className="detail-body">
-        {events.length === 0 ? (
-          <p className="empty">Noch keine Einträge.</p>
-        ) : (
-          <ol className="timeline">
-            {events.map((event, index) => (
-              <li key={`${event.occurred_at}-${index}`}>
-                <div className="timeline-head">
-                  <strong>{formatDate(event.occurred_at)}</strong>
-                  <span className="small">
-                    {event.who_oid ? (
-                      <PersonName oid={event.who_oid} name={event.who} />
-                    ) : (
-                      event.who
-                    )}
-                  </span>
-                </div>
-                <span>{event.text}</span>
-              </li>
-            ))}
-          </ol>
-        )}
+        <EventList events={events} />
       </div>
     </section>
   );

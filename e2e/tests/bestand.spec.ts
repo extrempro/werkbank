@@ -716,3 +716,108 @@ function png(width: number, height: number): Buffer {
     chunk("IEND", Buffer.alloc(0)),
   ]);
 }
+
+test("IT-Bestand: Vorgang im Prüfblatt entscheiden und weiter zum nächsten", async ({
+  page,
+}) => {
+  await loginAs(page, ["Bestand.Editor"], "Bernd Bestand");
+  // Ohne NinjaOne entstehen keine Vorgänge: Antworten des Servers vorgeben
+  const entry = (id: number, title: string) => ({
+    id,
+    number: `V-00${id}`,
+    kind: "neu",
+    kind_label: "Neu in NinjaOne",
+    status: "neu",
+    title,
+    created_at: "2026-12-01T08:00:00Z",
+    assignee: null,
+    assignee_oid: null,
+  });
+  const detail = (id: number, title: string) => ({
+    ...entry(id, title),
+    facts: { hostname: `NB-00${id}`, serial: `SN-${id}`, kind: "Notebook" },
+    decision: "",
+    decision_label: "",
+    closed_at: null,
+    hardware: null,
+    hint: null,
+    events: [],
+    options: ["lager", "uebergehen"],
+  });
+  let decided = "";
+  await page.route(
+    (url) => url.pathname === "/api/inventory/cases",
+    (route) =>
+      route.fulfill({
+        json: {
+          cases: [entry(1, "Notebook NB-001"), entry(2, "Notebook NB-002")],
+          open: 2,
+          total: 2,
+          ids: [1, 2],
+        },
+      }),
+  );
+  await page.route("**/api/inventory/cases/1", (route) =>
+    route.fulfill({ json: detail(1, "Notebook NB-001") }),
+  );
+  await page.route("**/api/inventory/cases/2", (route) =>
+    route.fulfill({ json: detail(2, "Notebook NB-002") }),
+  );
+  await page.route("**/api/inventory/cases/1/decide", (route) => {
+    decided = (route.request().postDataJSON() as { decision: string }).decision;
+    return route.fulfill({
+      json: {
+        ...detail(1, "Notebook NB-001"),
+        status: "fertig",
+        decision: decided,
+        decision_label: "Nicht in den Bestand aufgenommen",
+        options: [],
+      },
+    });
+  });
+  await page.goto("/bestand/vorgaenge");
+  await page
+    .getByRole("table", { name: "Vorgänge" })
+    .getByRole("row")
+    .filter({ hasText: "NB-001" })
+    .click();
+  const sheet = page.getByRole("dialog", { name: /^Vorgang V-001/ });
+  await expect(sheet).toBeVisible();
+  await expect(page).toHaveURL(/auswahl=1/);
+  await expect(sheet.getByText("1 von 2")).toBeVisible();
+  // Nur die Möglichkeiten, die der Server anbietet
+  await expect(
+    sheet.getByRole("button", { name: "Ins Lager", exact: true }),
+  ).toBeVisible();
+  await expect(
+    sheet.getByRole("button", { name: "Einer Stelle zuordnen", exact: true }),
+  ).toHaveCount(0);
+  await expectNoA11yViolations(page);
+  await sheet
+    .getByRole("button", {
+      name: "Nicht in den Bestand aufnehmen",
+      exact: true,
+    })
+    .click();
+  await sheet
+    .getByRole("button", { name: "Übernehmen und abschließen" })
+    .click();
+  await page
+    .getByRole("alertdialog")
+    .getByRole("button", { name: "Abschließen" })
+    .click();
+  await expect(
+    page.getByText("V-001 abgeschlossen: Nicht in den Bestand aufgenommen."),
+  ).toBeVisible();
+  expect(decided).toBe("uebergehen");
+  await expect(
+    page.getByRole("dialog", { name: /^Vorgang V-002/ }),
+  ).toBeVisible();
+  await expect(page).toHaveURL(/auswahl=2/);
+  await page.goBack();
+  await expect(
+    page.getByRole("dialog", { name: /^Vorgang V-001/ }),
+  ).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+});
