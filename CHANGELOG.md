@@ -4,6 +4,11 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.216.0] – 2026-12-03
+
+### Geändert
+- NetBird › Gruppen & Policies: eine Änderung öffnet als Prüfblatt von rechts statt im Detail daneben (Auswahl in `?auswahl=`, ↑↓ blättern, Vorher/Nachher als Tabelle, nach dem Bestätigen weiter zur nächsten Änderung).
+
 ## [0.215.0] – 2026-12-03
 
 ### Geändert
