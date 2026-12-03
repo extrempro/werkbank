@@ -17464,6 +17464,25 @@ textarea.field-control {
   color: inherit;
 }
 
+/* Treffer mit Person (z. B. Melder aus Entra): Avatar, Name fett, darunter Mail · Abteilung */
+.combo-person {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.combo-person-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.combo-person-text .floating-main {
+  font-weight: 600;
+}
+
 .floating-main {
   font-weight: 600;
 }

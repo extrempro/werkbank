@@ -4,6 +4,17 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.210.1] – 2026-12-01
+
+### Behoben
+
+- Neues Ticket: Die Suche nach dem Melder folgt jetzt den Regeln für Masken und Suche. Vorschläge aus Entra erscheinen in einem schwebenden Fenster über der Maske (mit Avatar, Name, Mail · Abteilung), ↑↓ wählt, Enter übernimmt, Esc schließt; dazu „Wird gesucht …“, Trefferzahl, „Nichts gefunden“ und eine Meldung, wenn Entra nicht erreichbar ist. Der Name lässt sich weiter frei eintragen; Enter übernimmt nie ungefragt den ersten Vorschlag.
+- Personensuche in Entra findet jetzt auch über die Mailadresse (bisher nur Anzeigename und Anmeldename); gilt für alle Personensuchen.
+
+### Geändert
+
+- `ComboField` kann freien Text (`freeText`) und eigene Darstellung der Treffer (`renderItem`).
+
 ## [0.210.0] – 2026-12-01
 
 ### Hinzugefügt

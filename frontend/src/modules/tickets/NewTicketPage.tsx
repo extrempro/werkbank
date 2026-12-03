@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { errorText } from "../../api";
 import { Feedback, type FeedbackMessage } from "../../components/Feedback";
 import {
@@ -9,6 +9,8 @@ import {
   Segmented,
   type Problem,
 } from "../../components/Field";
+import { Avatar } from "../../components/Avatar";
+import { ComboField, type ComboItem, type ComboResult } from "../../components/ComboField";
 import { FileDrop } from "../../components/FileDrop";
 import { FormStep } from "../../components/FormStep";
 import { Link } from "../../components/Link";
@@ -68,6 +70,27 @@ function looksLikeMail(value: string): boolean {
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value.trim());
 }
 
+const SEARCH_DOWN =
+  "Die Suche in Entra ist gerade nicht verfügbar. Trag Name und Mailadresse selbst ein.";
+
+interface ReporterItem extends ComboItem {
+  hit: ReporterHit;
+}
+
+function reporterItem(hit: ReporterHit): ReporterItem {
+  return {
+    id: hit.oid || `${hit.mail}-${hit.name}`,
+    label: hit.name,
+    detail: [hit.mail, hit.detail].filter(Boolean).join(" · "),
+    hit,
+  };
+}
+
+/** Fokus zurück ins Feld „Name oder Mailadresse“ (nach „Ändern“ und „Anlegen und nächstes“). */
+function focusReporter() {
+  window.setTimeout(() => document.getElementById("ticket-melder")?.focus(), 0);
+}
+
 /**
  * Tickets › Neues Ticket (design.md „Masken und Suche“): in der Reihenfolge eines Anrufs.
  * Links „Wer meldet sich“ (Karte aus Entra, offene Tickets der Person) und „Worum es geht“
@@ -83,9 +106,6 @@ export function NewTicketPage({ access }: { access: TicketAccess }) {
   const [reporterMail, setReporterMail] = useState("");
   // Gewählte Person aus Entra: als Karte statt der Felder
   const [person, setPerson] = useState<ReporterHit | null>(null);
-  const [hits, setHits] = useState<{ query: string; items: ReporterHit[] } | null>(null);
-  const [searchFailed, setSearchFailed] = useState(false);
-  const nameQuery = useDebounced(reporterName.trim());
   const [copyOpen, setCopyOpen] = useState(false);
   const [participants, setParticipants] = useState("");
   const [priority, setPriority] = useState<Priority>("medium");
@@ -109,7 +129,6 @@ export function NewTicketPage({ access }: { access: TicketAccess }) {
   const mail = (person?.mail ?? reporterMail).trim();
   const openMail = useDebounced(looksLikeMail(mail) ? mail.toLowerCase() : "");
   const [open, setOpen] = useState<{ mail: string; result: ReporterOpen } | null>(null);
-  const nameRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     if (areaId === "") {
@@ -125,24 +144,20 @@ export function NewTicketPage({ access }: { access: TicketAccess }) {
     };
   }, [areaId]);
 
-  useEffect(() => {
-    if (person || nameQuery.length < 2) {
-      return;
-    }
-    let active = true;
-    searchReporters(nameQuery).then(
-      (items) => {
-        if (active) {
-          setHits({ query: nameQuery, items });
-          setSearchFailed(false);
-        }
-      },
-      () => active && setSearchFailed(true),
-    );
-    return () => {
-      active = false;
-    };
-  }, [nameQuery, person]);
+  // Suche in Entra für das Feld „Name oder Mailadresse“ (ComboField wartet selbst kurz)
+  const findReporters = useCallback(
+    (query: string): Promise<ComboResult<ReporterItem>> =>
+      searchReporters(query.trim()).then(
+        (found) => {
+          const items = found.map(reporterItem);
+          return { items, total: items.length };
+        },
+        () => {
+          throw new Error(SEARCH_DOWN);
+        },
+      ),
+    [],
+  );
 
   useEffect(() => {
     if (!openMail) {
@@ -172,7 +187,6 @@ export function NewTicketPage({ access }: { access: TicketAccess }) {
     };
   }, [assignee, people]);
 
-  const suggestions = !person && hits && hits.query === reporterName.trim() ? hits.items : [];
   const openTickets = open && open.mail === openMail ? open.result : null;
   const areaPeople = (people ?? []).filter(
     (entry) => areaId !== "" && entry.areas.includes(areaId),
@@ -185,8 +199,7 @@ export function NewTicketPage({ access }: { access: TicketAccess }) {
   };
   const unpick = () => {
     setPerson(null);
-    setHits(null);
-    window.setTimeout(() => nameRef.current?.focus(), 0);
+    focusReporter();
   };
 
   if (areas.length === 0) {
@@ -239,7 +252,6 @@ export function NewTicketPage({ access }: { access: TicketAccess }) {
     setReporterName("");
     setReporterMail("");
     setPerson(null);
-    setHits(null);
     setParticipants("");
     setCopyOpen(false);
     setBody("");
@@ -249,7 +261,7 @@ export function NewTicketPage({ access }: { access: TicketAccess }) {
     setPriority("medium");
     setTried(false);
     setRound((current) => current + 1);
-    window.setTimeout(() => nameRef.current?.focus(), 0);
+    focusReporter();
   };
 
   /** Anhänge nach dem Anlegen hochladen und ans Anliegen hängen; liefert, was nicht ging. */
@@ -355,52 +367,33 @@ export function NewTicketPage({ access }: { access: TicketAccess }) {
                 </div>
               ) : (
                 <>
-                  <div className="ticket-reporter">
-                    <Field
+                  {/* Ganze Breite, damit Name und Mailadresse der Vorschläge Platz haben */}
+                  <div className="form-wide">
+                    <ComboField<ReporterItem>
                       label="Name oder Mailadresse"
                       id="ticket-melder"
                       required
-                      error={problemFor(shown, "ticket-melder")}
-                      hint={
-                        searchFailed
-                          ? "Die Suche in Entra ist gerade nicht verfügbar. Trag Name und Mailadresse selbst ein."
-                          : "Ab zwei Buchstaben erscheinen Vorschläge aus Entra; du kannst den Namen auch frei eintragen."
-                      }
-                    >
-                      {(control) => (
-                        <input
-                          {...control}
-                          ref={nameRef}
-                          maxLength={200}
-                          autoComplete="off"
-                          value={reporterName}
-                          onChange={(event) => setReporterName(event.target.value)}
-                        />
+                      value={null}
+                      onChange={(item) => item && pick(item.hit)}
+                      search={findReporters}
+                      minLength={2}
+                      placeholder="Name, Anmeldename oder Mailadresse"
+                      freeText={{ text: reporterName, onText: setReporterName, maxLength: 200 }}
+                      renderItem={(item) => (
+                        <span className="combo-person">
+                          <Avatar name={item.hit.name} oid={item.hit.oid || null} />
+                          <span className="combo-person-text">
+                            <span className="floating-main">{item.hit.name}</span>
+                            {item.detail && <span className="small">{item.detail}</span>}
+                          </span>
+                        </span>
                       )}
-                    </Field>
-                    {suggestions.length > 0 && (
-                      <ul className="ticket-pick-list" aria-label="Vorschläge aus Entra">
-                        {suggestions.map((hit) => (
-                          <li key={`${hit.mail}-${hit.name}`}>
-                            <button
-                              type="button"
-                              className="button button-link"
-                              onClick={() => pick(hit)}
-                            >
-                              {hit.name}
-                            </button>
-                            <span className="small">
-                              {" "}
-                              · {hit.mail}
-                              {hit.detail && ` · ${hit.detail}`}
-                            </span>
-                          </li>
-                        ))}
-                      </ul>
-                    )}
-                    <p className="visually-hidden" aria-live="polite">
-                      {suggestions.length > 0 ? `${suggestions.length} Vorschläge aus Entra.` : ""}
-                    </p>
+                      nothingFound={(query) =>
+                        `Niemand in Entra gefunden für „${query}“. Du kannst den Namen so übernehmen.`
+                      }
+                      error={problemFor(shown, "ticket-melder")}
+                      hint="Ab zwei Zeichen erscheinen Vorschläge aus Entra; ↑↓ wählt, Enter übernimmt. Du kannst den Namen auch frei eintragen."
+                    />
                   </div>
                   <Field label="Mailadresse" hint="freiwillig, für Antworten per Mail">
                     {(control) => (

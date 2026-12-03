@@ -106,7 +106,7 @@ class GraphPeople(UtcmClient):
             "GET",
             f"{GRAPH_URL}/users",
             params={
-                "$search": f'"displayName:{term}" OR "userPrincipalName:{term}"',
+                "$search": f'"displayName:{term}" OR "userPrincipalName:{term}" OR "mail:{term}"',
                 "$filter": "userType eq 'Member'",
                 "$select": SELECT,
                 "$orderby": "displayName",
