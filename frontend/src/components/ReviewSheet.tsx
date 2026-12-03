@@ -49,7 +49,8 @@ export interface ReviewKeep {
   /** Schon bewusst so gelassen */
   accepted: boolean;
   reason: string;
-  by: string;
+  /** Wer (Name oder `PersonName`) */
+  by: ReactNode;
   at: string;
   canEdit: boolean;
   busy: boolean;
@@ -59,6 +60,8 @@ export interface ReviewKeep {
   effect?: string;
   /** Hinweis am Feld „Grund“ */
   hint?: string;
+  /** Weitere Angaben zwischen Grund und Knopf, z. B. wie lange es gilt */
+  extra?: ReactNode;
 }
 
 export interface ReviewCompare {
@@ -194,7 +197,11 @@ function KeepSection({ keep }: { keep: ReviewKeep }) {
         <h3 id="review-kept">Bewusst so gelassen</h3>
         <p>
           {keep.reason}
-          <span className="fg-sub">{[keep.by, keep.at].filter(Boolean).join(" · ")}</span>
+          <span className="fg-sub">
+            {keep.by}
+            {keep.by && keep.at ? " · " : ""}
+            {keep.at}
+          </span>
         </p>
         {keep.canEdit && (
           <ConfirmButton
@@ -230,6 +237,7 @@ function KeepSection({ keep }: { keep: ReviewKeep }) {
           />
         )}
       </Field>
+      {keep.extra}
       <div className="actions">
         <ConfirmButton
           className="button button-secondary"
