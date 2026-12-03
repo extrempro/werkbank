@@ -24,6 +24,22 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.218.0",
+    date: "2026-12-03",
+    summary:
+      "Im DNS-Abgleich prüfst du Einträge im einheitlichen Blatt und kannst gewollte Abweichungen bewusst so lassen.",
+    sections: [
+      {
+        area: "IT-Monitoring",
+        entries: [
+          "Ein Klick auf einen Eintrag im DNS-Abgleich öffnet ein Blatt von rechts: NetBox und öffentlich nebeneinander, Name und Werte zum Kopieren und der Weg nach NetBox.",
+          "Admins lassen eine gewollte Abweichung mit einem Grund bewusst so. Sie zählt dann nicht mehr als Problem und meldet sich nicht in der Glocke, bis sich etwas ändert.",
+          "Unter „Bewusst so gelassen“ findest du diese Einträge wieder und kannst sie wieder öffnen.",
+        ],
+      },
+    ],
+  },
+  {
     version: "0.217.0",
     date: "2026-12-03",
     summary:
