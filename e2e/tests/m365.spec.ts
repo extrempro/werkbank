@@ -178,3 +178,111 @@ test("Tenant: ohne die Rolle gibt es die Seiten und die Daten nicht", async ({
     expect((await page.request.get(path)).status()).toBe(403);
   }
 });
+
+test("Einstellungen: mehrere wählen und die Kritikalität mit Vorschau setzen", async ({
+  page,
+}) => {
+  await loginAs(page, ["Config.Reviewer"], "Rita Reviewer");
+  // Kein Tenant in der Testumgebung: Baum, Eigenschaften und Vorschau vorgeben
+  const setting = (id: number, property: string) => ({
+    id,
+    path: `entra/conditionalAccessPolicy/1/${property}`,
+    workload: "entra",
+    area: "conditionalAccessPolicy",
+    object_id: "1",
+    object_name: "MFA für alle",
+    property,
+    source: "utcm",
+    active: true,
+    value: "enabled",
+    valid_from: "2026-11-01T08:00:00Z",
+    criticality: null,
+    deviates: false,
+    open_changes: 0,
+  });
+  const counts = { settings: 2, open_changes: 0, deviating: 0 };
+  await page.route("**/api/m365-config/settings/tree*", (route) =>
+    route.fulfill({
+      json: {
+        ...counts,
+        workloads: [
+          {
+            workload: "entra",
+            ...counts,
+            areas: [
+              {
+                area: "conditionalAccessPolicy",
+                ...counts,
+                objects: [
+                  {
+                    object_id: "1",
+                    object_name: "MFA für alle",
+                    active: true,
+                    ...counts,
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+      },
+    }),
+  );
+  await page.route(
+    (url) => url.pathname === "/api/m365-config/settings",
+    (route) =>
+      route.fulfill({
+        json: {
+          entries: [setting(1, "State"), setting(2, "GrantControls")],
+          has_more: false,
+        },
+      }),
+  );
+  await page.route("**/api/m365-config/setting-ids*", (route) =>
+    route.fulfill({ json: { ids: [1, 2], total: 2 } }),
+  );
+  await page.route("**/api/m365-config/settings/bulk/preview", (route) =>
+    route.fulfill({
+      json: {
+        total: 2,
+        affected: 2,
+        groups: [{ kind: "aendern", count: 2, reason: "" }],
+        samples: [
+          {
+            id: 1,
+            title: "entra/conditionalAccessPolicy/1/State",
+            before: "leer",
+            after: "hoch",
+          },
+        ],
+      },
+    }),
+  );
+  await page.goto("/m365/einstellungen");
+  // Knoten aufklappen, falls er nicht schon offen ist
+  const open = async (name: string) => {
+    const summary = page.locator("summary").filter({ hasText: name }).first();
+    await expect(summary).toBeVisible();
+    const isOpen = await summary.evaluate(
+      (element) => (element.parentElement as HTMLDetailsElement).open,
+    );
+    if (!isOpen) {
+      await summary.click();
+    }
+  };
+  await open("Entra");
+  await open("Bedingter Zugriff");
+  await open("MFA für alle");
+  await expect(
+    page.getByRole("checkbox", { name: "State wählen" }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Angezeigte wählen" }).click();
+  await expect(page.getByText("2 Einstellungen ausgewählt")).toBeVisible();
+  await expectNoA11yViolations(page);
+  await page.getByRole("button", { name: "Kritikalität setzen" }).click();
+  const dialog = page.getByRole("alertdialog");
+  await expect(dialog).toContainText("hoch");
+  await expectNoA11yViolations(page);
+  await dialog.getByRole("button", { name: "Abbrechen" }).click();
+  await expect(dialog).toHaveCount(0);
+});

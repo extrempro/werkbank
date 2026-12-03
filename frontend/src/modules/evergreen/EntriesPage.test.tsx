@@ -483,6 +483,52 @@ describe("EntriesPage", () => {
 });
 
 describe("Mehrere Einträge", () => {
+  it("fügt mehreren eine Notiz an und markiert als gelesen", async () => {
+    const calls = stubFetch({
+      ...routes,
+      "GET /api/evergreen/entries": { ...list, ids: listed.map((item) => item.id) },
+      "POST /api/evergreen/entries/bulk/preview": {
+        total: 3,
+        affected: 2,
+        groups: [
+          { kind: "aendern", count: 2, reason: "" },
+          { kind: "nicht_moeglich", count: 1, reason: "abgeschlossen, erst wieder öffnen" },
+        ],
+        samples: [],
+      },
+      "POST /api/evergreen/entries/bulk/apply": { affected: 2, unchanged: 0, skipped: 1 },
+    });
+    render(<EntriesPage software="m365" entryId={null} roles={["Evergreen.Editor"]} />);
+    await screen.findByText("3 Einträge");
+    fireEvent.click(screen.getByRole("button", { name: "Angezeigte wählen" }));
+    const add = screen.getByRole("button", { name: "Notiz anfügen" });
+    expect(add).toBeDisabled();
+    fireEvent.change(screen.getByLabelText("Notiz"), {
+      target: { value: "Mit dem Team besprochen" },
+    });
+    fireEvent.click(add);
+    const dialog = await screen.findByRole("alertdialog");
+    expect(dialog).toHaveTextContent("erst wieder öffnen");
+    fireEvent.click(within(dialog).getByRole("button", { name: "An 2 Einträge anfügen" }));
+    expect(await screen.findByText("2 Einträge mit Notiz, 1 übersprungen.")).toBeTruthy();
+    expect(calls.find((call) => call.url.endsWith("/entries/bulk/apply"))?.body).toMatchObject({
+      action: "notiz",
+      note: "Mit dem Team besprochen",
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Angezeigte wählen" }));
+    fireEvent.click(screen.getByRole("button", { name: "Als gelesen markieren" }));
+    fireEvent.click(
+      within(await screen.findByRole("alertdialog")).getByRole("button", {
+        name: "2 Einträge markieren",
+      }),
+    );
+    await waitFor(() =>
+      expect(
+        calls.filter((call) => call.url.endsWith("/entries/bulk/apply")).at(-1)?.body,
+      ).toMatchObject({ action: "gelesen" }),
+    );
+  });
+
   it("sortiert, schließt die Auswahl ab und exportiert", async () => {
     const calls = stubFetch({
       ...routes,

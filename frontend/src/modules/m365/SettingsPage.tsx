@@ -1,16 +1,24 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
-import type { Me } from "../../api";
+import { errorText, type Me } from "../../api";
+import { SelectionBar, useBulkRun, useSelection } from "../../components/Bulk";
+import { useConfirm } from "../../components/ConfirmDialog";
+import { Feedback, type FeedbackMessage } from "../../components/Feedback";
 import { Link } from "../../components/Link";
 import { Placeholder } from "../../components/Placeholder";
 import {
   areaLabel,
   fetchOverview,
   fetchSetting,
+  applySettingBulk,
+  exportSettings,
+  fetchSettingIds,
   fetchSettings,
   fetchSettingTree,
+  previewSettingBulk,
   formatValue,
   workloadLabel,
   type Setting,
+  type SettingBulk,
   type SettingFilter,
   type SettingTree,
   type TreeArea,
@@ -131,6 +139,12 @@ export function SettingsPage({ me, selectedId }: SettingsPageProps) {
   // Weg zur geöffneten Einstellung; der Baum klappt ihn auf, sobald beides geladen ist.
   const selectedPlace = useRef<Place | null>(null);
   const treeReady = useRef(false);
+  const canEdit = me.roles.includes("Config.Reviewer");
+  const [matchingIds, setMatchingIds] = useState<number[]>([]);
+  const [message, setMessage] = useState<FeedbackMessage | null>(null);
+  const [bulkCriticality, setBulkCriticality] = useState("hoch");
+  const [bulkOwner, setBulkOwner] = useState("");
+  const [ask, confirmDialog] = useConfirm();
 
   useEffect(() => {
     let active = true;
@@ -277,6 +291,60 @@ export function SettingsPage({ me, selectedId }: SettingsPageProps) {
     };
   }, [selectedId, loadObject]);
 
+  // Alle Treffer des Filters, für „Alle N Treffer wählen“
+  useEffect(() => {
+    if (!canEdit) {
+      return;
+    }
+    let active = true;
+    fetchSettingIds(filter).then(
+      (found) => active && setMatchingIds(found.ids),
+      () => active && setMatchingIds([]),
+    );
+    return () => {
+      active = false;
+    };
+  }, [filter, canEdit]);
+  // Angezeigt sind die Eigenschaften der aufgeklappten Objekte
+  const shownIds = [...objects.entries()]
+    .filter(([key]) => opened.has(key))
+    .flatMap(([, state]) => state.entries.map((setting) => setting.id));
+  const selection = useSelection(shownIds, matchingIds);
+  const noun = (count: number) => (count === 1 ? "1 Einstellung" : `${count} Einstellungen`);
+  const exportRows = (ids?: number[]) =>
+    exportSettings(filter, ids).catch((problem: unknown) =>
+      setMessage({
+        kind: "alert",
+        text: errorText(problem, "Der Excel-Export ist fehlgeschlagen."),
+      }),
+    );
+  const reloadObjects = () => {
+    for (const key of objects.keys()) {
+      const [workload, area, objectId] = key.split("\u0000");
+      if (
+        opened.has(key) &&
+        workload !== undefined &&
+        area !== undefined &&
+        objectId !== undefined
+      ) {
+        loadObject(workload, area, objectId, 0);
+      }
+    }
+  };
+  const bulk = useBulkRun<SettingBulk>({
+    preview: previewSettingBulk,
+    apply: applySettingBulk,
+    noun,
+    ask,
+    onMessage: setMessage,
+    onDone: () => {
+      selection.clear();
+      reloadObjects();
+    },
+    onExport: (ids) => void exportRows(ids),
+    failText: "Die Einstellungen ließen sich nicht ändern.",
+  });
+
   const onSubmit = (event: FormEvent) => {
     event.preventDefault();
     setStatus("loading");
@@ -325,7 +393,16 @@ export function SettingsPage({ me, selectedId }: SettingsPageProps) {
           {state && state.entries.length > 0 && (
             <ul aria-label={`Eigenschaften von ${entry.object_name ?? areaLabel(area.area)}`}>
               {state.entries.map((setting) => (
-                <li key={setting.id}>
+                <li key={setting.id} className={canEdit ? "tree-pick-row" : undefined}>
+                  {canEdit && (
+                    <input
+                      type="checkbox"
+                      className="check"
+                      aria-label={`${setting.property} wählen`}
+                      checked={selection.has(setting.id)}
+                      onChange={(event) => selection.toggle(setting.id, event.target.checked)}
+                    />
+                  )}
                   <Link
                     to={`/m365/einstellungen/${setting.id}`}
                     className={setting.id === selectedId ? "tree-item tree-current" : "tree-item"}
@@ -435,6 +512,30 @@ export function SettingsPage({ me, selectedId }: SettingsPageProps) {
               </div>
             </form>
 
+            {status === "ready" && tree && tree.workloads.length > 0 && (
+              <div className="list-head tree-list-head">
+                <span className="list-head-actions">
+                  {canEdit && shownIds.length > 0 && (
+                    <button
+                      type="button"
+                      className="button button-secondary"
+                      onClick={() => selection.toggleVisible(!selection.allVisible)}
+                    >
+                      {selection.allVisible
+                        ? "Auswahl der angezeigten aufheben"
+                        : "Angezeigte wählen"}
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    className="button button-secondary"
+                    onClick={() => void exportRows()}
+                  >
+                    Excel-Export
+                  </button>
+                </span>
+              </div>
+            )}
             {status === "error" && (
               <p role="alert" className="panel-empty">
                 Die Einstellungen konnten nicht geladen werden.
@@ -505,9 +606,98 @@ export function SettingsPage({ me, selectedId }: SettingsPageProps) {
               </ul>
             )}
           </section>
+          {canEdit && (
+            <SelectionBar
+              selection={selection}
+              total={matchingIds.length}
+              noun={["Einstellung", "Einstellungen"]}
+            >
+              <label className="filter-field">
+                Kritikalität
+                <select
+                  value={bulkCriticality}
+                  onChange={(event) => setBulkCriticality(event.target.value)}
+                >
+                  <option value="niedrig">Niedrig</option>
+                  <option value="mittel">Mittel</option>
+                  <option value="hoch">Hoch</option>
+                  <option value="">leeren</option>
+                </select>
+              </label>
+              <button
+                type="button"
+                className="button button-secondary"
+                disabled={bulk.busy}
+                onClick={() =>
+                  bulk.run(
+                    { ids: selection.ids, field: "criticality", value: bulkCriticality },
+                    {
+                      title: `Kritikalität für ${noun(selection.count)} setzen?`,
+                      action: "Für {n} setzen",
+                      verb: "geändert",
+                    },
+                  )
+                }
+              >
+                Kritikalität setzen
+              </button>
+              <label className="filter-field">
+                Verantwortlich
+                <input
+                  type="text"
+                  maxLength={256}
+                  value={bulkOwner}
+                  placeholder="leer: entfernen"
+                  onChange={(event) => setBulkOwner(event.target.value)}
+                />
+              </label>
+              <button
+                type="button"
+                className="button button-secondary"
+                disabled={bulk.busy}
+                onClick={() =>
+                  bulk.run(
+                    { ids: selection.ids, field: "owner", value: bulkOwner.trim() },
+                    {
+                      title: `Verantwortlich für ${noun(selection.count)} setzen?`,
+                      action: "Für {n} setzen",
+                      verb: "geändert",
+                    },
+                  )
+                }
+              >
+                Verantwortlich setzen
+              </button>
+              <button
+                type="button"
+                className="button button-secondary"
+                disabled={bulk.busy}
+                onClick={() =>
+                  bulk.run(
+                    { ids: selection.ids, field: "target_current" },
+                    {
+                      title: `Aktuellen Wert als Soll-Wert für ${noun(selection.count)}?`,
+                      action: "Für {n} festschreiben",
+                      verb: "festgeschrieben",
+                    },
+                  )
+                }
+              >
+                Aktuellen Wert als Soll
+              </button>
+              <button
+                type="button"
+                className="button button-secondary"
+                onClick={() => void exportRows(selection.ids)}
+              >
+                Auswahl exportieren
+              </button>
+            </SelectionBar>
+          )}
         </div>
 
         <div className="split-detail split-wide">
+          {confirmDialog}
           {hasDetail ? (
             <SettingDetailPage key={selectedId} id={selectedId} me={me} />
           ) : (
@@ -515,6 +705,7 @@ export function SettingsPage({ me, selectedId }: SettingsPageProps) {
           )}
         </div>
       </div>
+      <Feedback message={message} onClose={() => setMessage(null)} />
     </div>
   );
 }

@@ -280,7 +280,7 @@ export function fetchEntries(
 /** Mehrfachaktion: abschließen, wieder öffnen oder Kategorie setzen (leer: automatisch). */
 export interface EntryBulk {
   ids: number[];
-  action: "abschliessen" | "oeffnen" | "kategorie";
+  action: "abschliessen" | "oeffnen" | "kategorie" | "notiz" | "gelesen";
   topic?: string | null;
   note?: string;
 }

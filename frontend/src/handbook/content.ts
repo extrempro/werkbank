@@ -501,6 +501,10 @@ export const AREAS: readonly Area[] = [
                   "Speichere. Jede Änderung steht mit Person und Zeitpunkt im Verlauf der Angaben.",
                 ],
               },
+              {
+                kind: "text",
+                text: "Mehrere auf einmal: Hak in aufgeklappten Objekten Eigenschaften an oder wähle „Angezeigte wählen“, danach auf Wunsch „Alle N Treffer wählen“ für alle Treffer des Filters. In der Leiste unten setzt du für alle die Kritikalität oder Verantwortlich (leer entfernt sie) oder schreibst mit „Aktuellen Wert als Soll“ den heutigen Wert als Soll-Wert fest. Vorher zeigt ein Fenster, was sich ändert; jede Änderung steht im Verlauf der Angaben. „Excel-Export“ lädt alle Treffer, „Auswahl exportieren“ die gewählten.",
+              },
             ],
             links: [{ to: "/m365/einstellungen", label: "Zu den Einstellungen" }],
           },
@@ -1096,7 +1100,7 @@ export const AREAS: readonly Area[] = [
             blocks: [
               {
                 kind: "text",
-                text: "Die Liste ordnet die Einträge nach Kategorien, zum Beispiel „Exchange & Outlook“, „Teams“ oder „Copilot & KI“. Jede Kategorie hat eine Farbe und zeigt, wie viele Meldungen sie hat, wie viele davon neu sind oder eine Frist haben und welche Dienste vorkommen. Mit einem Klick auf die Überschrift klappst du eine Kategorie zu oder auf. Innerhalb einer Kategorie stehen zuerst die Einträge mit einer Frist von Microsoft (die früheste oben), dann neue, dann die übrigen. Unter „Sortieren“ wählst du stattdessen Eingetragen, Titel oder Frist, unter „Gruppieren“ auch „nicht gruppieren“. Bearbeiter haken mehrere Einträge an und schließen sie auf einmal ab, öffnen sie wieder oder setzen ihre Kategorie; vorher zeigt ein Fenster, was passiert. „Excel-Export“ lädt alle Treffer.",
+                text: "Die Liste ordnet die Einträge nach Kategorien, zum Beispiel „Exchange & Outlook“, „Teams“ oder „Copilot & KI“. Jede Kategorie hat eine Farbe und zeigt, wie viele Meldungen sie hat, wie viele davon neu sind oder eine Frist haben und welche Dienste vorkommen. Mit einem Klick auf die Überschrift klappst du eine Kategorie zu oder auf. Innerhalb einer Kategorie stehen zuerst die Einträge mit einer Frist von Microsoft (die früheste oben), dann neue, dann die übrigen. Unter „Sortieren“ wählst du stattdessen Eingetragen, Titel oder Frist, unter „Gruppieren“ auch „nicht gruppieren“. Bearbeiter haken mehrere Einträge an und schließen sie auf einmal ab, öffnen sie wieder, setzen ihre Kategorie, fügen allen dieselbe Notiz an (abgeschlossene erst wieder öffnen) oder markieren neue als gelesen; vorher zeigt ein Fenster, was passiert. „Excel-Export“ lädt alle Treffer.",
               },
               {
                 kind: "text",

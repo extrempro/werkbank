@@ -325,6 +325,7 @@ export function EntriesPage({
   const infoId = useId();
   const [message, setMessage] = useState<FeedbackMessage | null>(null);
   const [bulkTopic, setBulkTopic] = useState("");
+  const [bulkNote, setBulkNote] = useState("");
   const [ask, confirmDialog] = useConfirm();
   const sortGroup = useSortGroup<EntrySort, EntryGrouping>({
     storageKey: "werkbank-evergreen-ansicht",
@@ -403,6 +404,7 @@ export function EntriesPage({
     onMessage: setMessage,
     onDone: () => {
       selection.clear();
+      setBulkNote("");
       setReload((value) => value + 1);
     },
     onExport: (ids) => void exportRows(ids),
@@ -714,6 +716,49 @@ export function EntriesPage({
               }
             >
               Kategorie setzen
+            </button>
+            <button
+              type="button"
+              className="button button-secondary"
+              disabled={bulk.busy}
+              onClick={() =>
+                bulk.run(
+                  { ids: selection.ids, action: "gelesen" },
+                  {
+                    title: `${noun(selection.count)} als gelesen markieren?`,
+                    action: "{n} markieren",
+                    verb: "als gelesen markiert",
+                  },
+                )
+              }
+            >
+              Als gelesen markieren
+            </button>
+            <label className="filter-field">
+              Notiz
+              <input
+                type="text"
+                maxLength={2000}
+                value={bulkNote}
+                onChange={(event) => setBulkNote(event.target.value)}
+              />
+            </label>
+            <button
+              type="button"
+              className="button button-secondary"
+              disabled={bulk.busy || !bulkNote.trim()}
+              onClick={() =>
+                bulk.run(
+                  { ids: selection.ids, action: "notiz", note: bulkNote.trim() },
+                  {
+                    title: `Notiz an ${noun(selection.count)} anfügen?`,
+                    action: "An {n} anfügen",
+                    verb: "mit Notiz",
+                  },
+                )
+              }
+            >
+              Notiz anfügen
             </button>
             <button
               type="button"

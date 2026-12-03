@@ -198,6 +198,68 @@ describe("SettingsPage", () => {
 });
 
 /** jsdom löst beim Setzen von „open“ kein toggle aus. */
+describe("SettingsPage: mehrere Einstellungen", () => {
+  it("wählt Eigenschaften und setzt die Kritikalität mit Vorschau", async () => {
+    const calls: { url: string; body: unknown }[] = [];
+    stubFetch();
+    const base = globalThis.fetch;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string, init?: RequestInit) => {
+        const body = typeof init?.body === "string" ? (JSON.parse(init.body) as unknown) : null;
+        calls.push({ url, body });
+        if (url.includes("/setting-ids")) {
+          return new Response(JSON.stringify({ ids: [1, 2, 3], total: 3 }), { status: 200 });
+        }
+        if (url.includes("/settings/bulk/preview")) {
+          return new Response(
+            JSON.stringify({
+              total: 2,
+              affected: 2,
+              groups: [{ kind: "aendern", count: 2, reason: "" }],
+              samples: [{ id: 2, title: "entra/bereich/2/State", before: "leer", after: "hoch" }],
+            }),
+            { status: 200 },
+          );
+        }
+        if (url.includes("/settings/bulk/apply")) {
+          return new Response(JSON.stringify({ affected: 2, unchanged: 0, skipped: 0 }), {
+            status: 200,
+          });
+        }
+        return base(url, init);
+      }),
+    );
+    render(<SettingsPage me={{ ...me, roles: ["Config.Reviewer"] }} />);
+    const services = within(await screen.findByRole("list", { name: "Dienste" }));
+    toggleOpen(services.getByText("Entra").closest("details")!);
+    toggleOpen((await screen.findByText("Bedingter Zugriff")).closest("details")!);
+    toggleOpen((await screen.findByText("MFA für alle")).closest("details")!);
+    await screen.findByRole("list", { name: "Eigenschaften von MFA für alle" });
+    fireEvent.click(screen.getByRole("button", { name: "Angezeigte wählen" }));
+    expect(screen.getByText("2 Einstellungen ausgewählt")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Alle 3 Treffer wählen" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Kritikalität setzen" }));
+    const dialog = await screen.findByRole("alertdialog");
+    expect(dialog).toHaveTextContent("hoch");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Für 2 Einstellungen setzen" }));
+    await screen.findByText("2 Einstellungen geändert.");
+    expect(calls.find((call) => call.url.includes("/settings/bulk/apply"))?.body).toEqual({
+      ids: [2, 3],
+      field: "criticality",
+      value: "hoch",
+    });
+  });
+
+  it("zeigt Lesenden keine Auswahl", async () => {
+    stubFetch();
+    render(<SettingsPage me={me} />);
+    await screen.findByRole("list", { name: "Dienste" });
+    expect(screen.queryByRole("button", { name: "Angezeigte wählen" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Excel-Export" })).toBeTruthy();
+  });
+});
+
 function toggleOpen(details: HTMLDetailsElement) {
   details.open = !details.open;
   fireEvent(details, new Event("toggle"));

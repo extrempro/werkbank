@@ -4286,6 +4286,26 @@ p.badges {
   list-style: none;
 }
 
+.tree-pick-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.tree-pick-row > .check {
+  flex: none;
+  margin-left: 6px;
+}
+
+.tree-pick-row > .tree-item {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.tree-list-head {
+  margin: 8px 0;
+}
+
 .tree-item {
   display: flex;
   align-items: center;

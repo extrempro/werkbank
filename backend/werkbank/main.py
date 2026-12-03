@@ -73,6 +73,7 @@ from werkbank.modules.m365_config.bulk_api import router as m365_bulk_router
 from werkbank.modules.m365_config.permissions import router as collector_check_router
 from werkbank.modules.m365_config.recommendations_api import router as recommendations_router
 from werkbank.modules.m365_config.search import m365_config_search
+from werkbank.modules.m365_config.settings_bulk_api import router as m365_settings_bulk_router
 from werkbank.modules.m365_config.snapshots_api import router as m365_snapshots_router
 from werkbank.modules.m365_config.tasks import m365_config_tasks
 from werkbank.modules.monitoring.admin import router as monitoring_admin_router
@@ -185,6 +186,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(feedback_router)
     app.include_router(m365_snapshots_router)
     app.include_router(m365_bulk_router)
+    app.include_router(m365_settings_bulk_router)
     app.include_router(m365_config_router)
     app.include_router(recommendations_router)
     app.include_router(collector_check_router)
