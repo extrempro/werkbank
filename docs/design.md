@@ -56,7 +56,8 @@ Ziel: Jeder Screen sieht gleich aufgebaut aus und wird gleich bedient. Maßstab 
 - Desktop: Liste links (oder Tabelle oben), Detail rechts.
 - Tablet und Handy: Das Detail steht unter der Liste bzw. auf einer eigenen Seite mit „Zurück“.
 - Solange nichts gewählt ist, zeigt der Detailbereich auf breiten Bildschirmen einen schraffierten Platzhalter mit Hinweis (`components/Placeholder`).
-- Ausnahme schließbares Detail (Vorgänge, FortiGate-Objekte und -Befunde, NetBird-Peers und -Änderungen): Ohne Auswahl gibt es keinen Detailbereich, die Tabelle nutzt die ganze Breite. Das Detail hat oben rechts „×“ („Detail schließen“), Esc schließt es auch; danach steht der Fokus wieder auf dem Titel der Zeile. Umsetzung über `components/DetailPane.tsx` (`DetailPane`, `detailLayout`, `closeDetail`).
+- Arbeitslisten, in denen Einträge geprüft und entschieden werden (Abweichungen, Vorgänge, Befunde, Änderungen), öffnen das Prüfblatt, siehe „Prüfen und entscheiden“. Listen, die noch das schließbare Detail nutzen, wandern bei der nächsten Änderung dorthin.
+- Ausnahme schließbares Detail (FortiGate-Objekte, NetBird-Peers; bis zur Umstellung auch IT-Bestand › Vorgänge, FortiGate-Befunde und NetBird-Änderungen): Ohne Auswahl gibt es keinen Detailbereich, die Tabelle nutzt die ganze Breite. Das Detail hat oben rechts „×“ („Detail schließen“), Esc schließt es auch; danach steht der Fokus wieder auf dem Titel der Zeile. Umsetzung über `components/DetailPane.tsx` (`DetailPane`, `detailLayout`, `closeDetail`).
 - Ausnahme Blatt von rechts (FortiGate-Policies, Lizenzverwaltung › Stellen): Bei breiten Tabellen öffnet das Detail als modales Blatt von rechts (`useModal`: Fokus im Blatt, Esc und Klick daneben schließen, Fokus zurück), bei den Policies mit „‹ Vorherige“ und „Nächste ›“. Neue Blätter über `components/DetailSheet.tsx`.
 - Ausgewähltes Element sichtbar markiert (Rahmen bzw. Hintergrund **und** `aria-current`).
 - Gruppieren und Sortieren über eine Auswahl gibt es nur bei den Budgetposten (nach Konto, Partner oder nicht gruppiert; am Handy sortieren über eine Auswahl, weil die Spaltenköpfe fehlen).
@@ -129,6 +130,24 @@ Ziel: Jeder Screen sieht gleich aufgebaut aus und wird gleich bedient. Maßstab 
 - **Server:** prüft Rolle und jeden Eintrag; was nicht geht, wird übersprungen und genannt, statt alles abzubrechen. Je Vorgang ein Audit-Eintrag (nur Zahlen), im Verlauf jedes Eintrags die Änderung.
 - **Excel-Export:** „Excel-Export“ über der Liste lädt alle Treffer des Filters, „Auswahl exportieren“ die gewählten, jeweils mit den Spalten der Liste. Erzeugt wird die Datei auf dem Server (`core/xlsx.py`, Texte nie als Formel); jeder Export steht im Audit-Log. Leserechte genügen für den Export.
 - Bausteine: `components/Bulk.tsx` (`useSelection`, `SelectionBar`, `BulkSummary`, `BULK_TYPE_LIMIT`, `useBulkRun` für Vorschau, Dialog und Rückmeldung in einem), `useConfirm` aus `components/ConfirmDialog.tsx` und `downloadFile` aus `api.ts`.
+
+### Prüfen und entscheiden (Prüfblatt)
+
+Für Listen, in denen Einträge einzeln geprüft und entschieden werden: Abweichungen, Vorgänge, Befunde, Änderungen zum Bewerten oder Bestätigen. Stammdaten-Listen (Liste und Ansicht daneben) und Seiten mit eigenem Detail (Tickets, Projekte) sind ausgenommen.
+
+- **Öffnen:** Ein Klick auf die Zeile öffnet den Eintrag als Blatt von rechts auf derselben Seite (`DetailSheet`, modal). Liste, Filter und Scrollstand bleiben. Die Auswahl steht in der Adresse (`?auswahl=<Schlüssel>`), so lässt sich ein Eintrag verlinken; Zurück im Browser, Esc, „×“ und Klick daneben schließen, der Fokus kehrt zur Zeile zurück.
+- **Aufbau, immer in dieser Reihenfolge:**
+  1. Kopf: „↑ Vorige“, „N von M“, „Nächste ↓“ (auch per Pfeiltaste, nicht in Eingabefeldern); darunter Art bzw. Stufe als Badge und der Titel.
+  2. Was nicht stimmt, in einem Satz (mit Info-Symbol, wo der Begriff erklärt werden muss).
+  3. Gegenüberstellung (Soll gegen Ist, vorher gegen nachher) in zwei Kästen nebeneinander, am Handy untereinander.
+  4. Betroffene Personen (`PersonName`) und Objekte als Links in einer `dl.facts`.
+  5. „Was du tun kannst“: die Aktionen, die der Server für diesen Eintrag anbietet (nie im Browser hergeleitet), jede mit Bestätigungsdialog, der das Ergebnis nennt. Kann die Werkbank etwas nicht selbst ändern, stehen dort die Angaben zum Kopieren (`CopyButton`) und ein Link ins richtige System.
+  6. „Bewusst so lassen“, wo Ausnahmen gewollt sein können: Pflichtfeld „Grund“, Bestätigung. Der Eintrag verschwindet aus den offenen, aus Aufgaben und Glocke, bis sich seine Einzelheiten ändern. Die Liste hat dafür den Filter „Bewusst so gelassen“; dort zeigt das Blatt Grund, wer und wann, und „Wieder öffnen“ statt der Aktionen.
+  7. Verlauf: wer wann was entschieden hat.
+- **Nach einer Entscheidung:** Rückmeldung (`Feedback`), die Liste lädt neu, das Blatt springt zum nächsten offenen Eintrag (am Ende zum vorigen, ist keiner mehr da, schließt es).
+- **Server:** prüft Rolle und Eintrag. Gibt es den Eintrag nicht mehr: 404; ist er schon entschieden: 409 mit verständlicher Meldung.
+- **Mehrfach:** Dieselben Entscheidungen gibt es als Mehrfachaktion (siehe „Mehrfachbearbeitung und Export“).
+- Bausteine: `components/ReviewSheet.tsx` (`ReviewSheet` auf `DetailSheet`, `useReviewSelection` für Auswahl in der Adresse, Blättern und „weiter zum nächsten“), Klassen `review-*` in `styles.css`.
 
 ## 3. Buttons und Aktionen
 

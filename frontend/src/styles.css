@@ -20600,7 +20600,8 @@ body.is-resizing * {
   margin-top: 4px;
 }
 
-.lz-dev-nav {
+/* Prüfblatt (components/ReviewSheet.tsx, design.md „Prüfen und entscheiden“) */
+.review-nav {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -20608,49 +20609,59 @@ body.is-resizing * {
   margin-bottom: 12px;
 }
 
-.lz-dev h2 {
+.review-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0;
+}
+
+.review h2 {
   margin: 4px 0 8px;
 }
 
-.lz-dev h4 {
+.review h4 {
   margin: 16px 0 6px;
 }
 
-.lz-dev-compare {
+.review-summary {
+  margin: 0 0 12px;
+}
+
+/* Gegenüberstellung: nebeneinander, wird es eng (Handy), untereinander */
+.review-compare {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
   gap: 12px;
   margin: 12px 0;
 }
 
-.lz-dev-compare section {
+.review-compare section {
   border: 1px solid var(--farbe-rand);
   border-radius: 8px;
   padding: 8px 12px;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
-.lz-dev-compare h3 {
+.review-compare h3 {
   margin: 0 0 6px;
   font-size: 0.95rem;
 }
 
-.lz-dev-groups,
-.lz-dev-entra {
+.review-list,
+.review-copy {
   margin: 0;
   padding-left: 1.2em;
 }
 
-.lz-dev-entra li + li,
-.lz-dev-groups li + li {
+.review-copy li + li,
+.review-list li + li {
   margin-top: 6px;
 }
 
-.lz-dev-entra .copy-button {
+.review-copy .copy-button {
   margin-left: 4px;
-}
-
-.lz-case h2 {
-  margin: 4px 0 12px;
 }
 
 .lz-import-sheet {

@@ -742,9 +742,9 @@ export const AREAS: readonly Area[] = [
               {
                 kind: "steps",
                 items: [
-                  "Klick auf eine Abweichung: Rechts öffnet sich ein Blatt, die Liste bleibt stehen. Mit den Pfeiltasten ↑↓ oder „Vorige“ und „Nächste“ gehst du die Abweichungen durch, Esc schließt das Blatt.",
+                  "Klick auf eine Abweichung: Rechts öffnet sich ein Blatt, die Liste bleibt stehen. Mit den Pfeiltasten ↑↓ oder „Vorige“ und „Nächste“ gehst du die Abweichungen durch, Esc oder Zurück im Browser schließt das Blatt. Die Adresse zeigt auf die geöffnete Abweichung, du kannst sie also weitergeben.",
                   "Oben steht, was nicht passt, darunter „Geplant“ und „In Entra“ nebeneinander, mit Person und Stelle.",
-                  "Unter „Was du tun kannst“ passt du den Plan der Stelle mit einem Klick an Entra an, zum Beispiel auf das Paket, in dem die Person tatsächlich ist.",
+                  "Unter „Was du tun kannst“ passt du den Plan der Stelle mit einem Klick an Entra an, zum Beispiel auf das Paket, in dem die Person tatsächlich ist. Danach springt das Blatt zur nächsten Abweichung.",
                   "Soll stattdessen Entra angepasst werden, stehen dort die Gruppen und der Anmeldename zum Kopieren und ein Link ins Entra Admin Center. Die Werkbank selbst ändert nichts in Entra.",
                   "Ist eine Abweichung gewollt, wähle „Bewusst so lassen“ mit einem Grund. Sie verschwindet aus den offenen und aus den Aufgaben, bis sich an ihr etwas ändert. Unter „Stufe: Bewusst so gelassen“ findest du sie wieder und kannst sie wieder öffnen.",
                 ],
@@ -792,14 +792,14 @@ export const AREAS: readonly Area[] = [
             blocks: [
               {
                 kind: "text",
-                text: "Was der Abgleich nicht allein entscheiden kann, wird ein Vorgang. Unter „Vorgänge“ arbeitest du sie durch: Klick auf eine Zeile, dann siehst du rechts, was nicht passt und was du tun kannst. Mehrere gleiche Vorgänge erledigst du über die Auswahl auf einmal.",
+                text: "Was der Abgleich nicht allein entscheiden kann, wird ein Vorgang. Unter „Vorgänge“ arbeitest du sie durch: Klick auf eine Zeile, dann öffnet sich rechts ein Blatt mit dem, was nicht passt, und darunter „Was du tun kannst“. Mit ↑↓ oder „Vorige“ und „Nächste“ blätterst du, nach einer Entscheidung springt das Blatt zum nächsten offenen Vorgang. Mehrere gleiche Vorgänge erledigst du über die Auswahl auf einmal.",
               },
               {
                 kind: "list",
                 items: [
                   "Person nicht eindeutig: Der Name passt zu keinem oder zu mehreren Konten. Wähl das richtige Konto, such eine andere Person oder lass den Namen ohne Konto als Text auf der Stelle. Verknüpfen kannst du ihn auch später an der Stelle.",
                   "Bezeichnung fehlt: Die Beschäftigungsgruppe war leer. Behalte die Bezeichnung der Kostenstelle oder trag eine eigene ein.",
-                  "Nicht in der Personalliste: Auf der Stelle sitzt jemand, der in der Liste fehlt. Trag die Person aus (die Stelle wird frei und behält ihre Pakete) oder lass es so.",
+                  "Nicht in der Personalliste: Auf der Stelle sitzt jemand, der in der Liste fehlt. Trag die Person aus (die Stelle wird frei und behält ihre Pakete) oder lass es unter „Bewusst so lassen“ mit einem Grund so, zum Beispiel in der Elternzeit.",
                 ],
               },
               {
