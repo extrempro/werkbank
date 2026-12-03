@@ -24,6 +24,20 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.216.0",
+    date: "2026-12-03",
+    summary: "Änderungen an NetBird-Gruppen und -Policies prüfst du jetzt im einheitlichen Blatt.",
+    sections: [
+      {
+        area: "NetBird",
+        entries: [
+          "Eine Änderung unter „Gruppen & Policies“ öffnet sich als Blatt von rechts, die Liste bleibt ganz zu sehen. Mit ↑↓ blätterst du durch die Änderungen.",
+          "Nach dem Bestätigen springt das Blatt zur nächsten Änderung.",
+        ],
+      },
+    ],
+  },
+  {
     version: "0.215.0",
     date: "2026-12-03",
     summary:

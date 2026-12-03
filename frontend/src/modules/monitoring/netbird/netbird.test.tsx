@@ -689,7 +689,8 @@ describe("NetBird", () => {
     expect(within(tiles[0]!).getByText("grp-beispiel-labor")).toBeInTheDocument();
     expect(tiles[1]).toHaveTextContent("6Policies");
     expect(tiles[2]).toHaveTextContent("+0Policies über Gruppe");
-    const aside = screen.getByRole("complementary", { name: "Detail der Änderung" });
+    const aside = await screen.findByRole("dialog", { name: "Änderung: pol-beispiel-server" });
+    expect(within(aside).getByText("1 von 1")).toBeInTheDocument();
     const diff = await within(aside).findByRole("table", { name: "Vorher und Nachher" });
     expect(within(diff).getByRole("row", { name: /Quelle/ })).toHaveClass("nb-diff-changed");
     fireEvent.change(within(aside).getByRole("textbox", { name: /Kommentar/ }), {
@@ -701,5 +702,7 @@ describe("NetBird", () => {
     expect(await screen.findByText("Die Änderung ist bestätigt.")).toBeInTheDocument();
     expect(calls).toContain("POST /api/monitoring/netbird/changes/7/confirm");
     expect(calls.some((call) => call.includes("state=offen"))).toBe(true);
+    // Keine weitere Änderung: das Blatt schließt, die Auswahl verschwindet aus der Adresse
+    expect(window.location.search).toBe("");
   });
 });

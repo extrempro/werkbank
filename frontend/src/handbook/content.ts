@@ -1859,7 +1859,7 @@ export const AREAS: readonly Area[] = [
                   "„Ausgelöst von“ kommt aus dem Ereignisprotokoll. Ohne passendes Ereignis steht dort „Entra (SCIM)“ bei Gruppen aus Entra, sonst „unbekannt (per Abgleich erkannt)“.",
                   "„fremde Gruppe“ (kritisch): Eine überwachte Policy nutzt jetzt eine Gruppe ohne Präfix oder „All“. „von Hand“: Eine Gruppe mit Präfix kommt nicht über SCIM.",
                   "Status: offen (gemeldet, noch nicht bestätigt), bestätigt, automatisch (nur protokolliert, nicht gemeldet).",
-                  "Die Liste ist nach Tagen gruppiert. Filter: Status, Objekt, Art, ausgelöst von, Zeitraum und Suche. Rechts siehst du Vorher und Nachher, wer und wie es erkannt wurde und wem es gemeldet wurde; mit „×“ oder Esc schließt du das wieder.",
+                  "Die Liste ist nach Tagen gruppiert. Filter: Status, Objekt, Art, ausgelöst von, Zeitraum und Suche. Ein Klick auf eine Zeile öffnet ein Blatt von rechts mit Vorher und Nachher, wer und wie es erkannt wurde und wem es gemeldet wurde. Mit ↑↓ blätterst du, nach dem Bestätigen springt das Blatt zur nächsten Änderung; Esc oder Zurück im Browser schließt es.",
                 ],
               },
               {
