@@ -24,6 +24,7 @@ from werkbank.core.sessions import CurrentUser
 from werkbank.core.xlsx import XLSX_TYPE, Cell, Sheet, workbook
 from werkbank.modules.licensing.api import PersonIn, _audit, _event, line
 from werkbank.modules.licensing.models import LicCase, LicOrg, LicPosition
+from werkbank.modules.licensing.name_links import remember
 from werkbank.modules.licensing.reconcile import (
     KIND_MISSING,
     KIND_PERSON,
@@ -48,6 +49,7 @@ class CandidateOut(BaseModel):
     name: str
     upn: str
     enabled: bool
+    reason: str = ""
 
 
 class CaseOut(BaseModel):
@@ -114,6 +116,7 @@ def _out(case: LicCase, position: LicPosition, org_name: str) -> CaseOut:
             name=str(item.get("name", "")),
             upn=str(item.get("upn", "")),
             enabled=bool(item.get("enabled", True)),
+            reason=str(item.get("reason", "")),
         )
         for item in (raw if isinstance(raw, list) else [])
         if isinstance(item, dict)
@@ -219,6 +222,15 @@ def link_person(
     position.person_name = body.name
     position.person_upn = body.upn
     position.person_text = ""
+    # Name aus der Liste merken: beim nächsten Abgleich ist er eindeutig
+    remember(
+        db,
+        str((case.detail or {}).get("name", "")),
+        body.oid,
+        body.name,
+        body.upn,
+        user.display_name,
+    )
     return _done(db, request, user, case, position, "Person aus Entra verknüpft", "person")
 
 

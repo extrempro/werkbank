@@ -288,6 +288,45 @@ test("Abgleich mit der Personalliste: Spalten, Vorschau, ohne Entra nicht übern
   await expectNoA11yViolations(page);
 });
 
+test("Abgleich mit der Personalliste: gemerkte Zuordnungen ansehen und vergessen", async ({
+  page,
+}) => {
+  await loginAs(page, ["Lizenzen.Verwaltung"], "Lena Lizenz");
+  let links = [
+    {
+      id: 4,
+      list_name: "Anna Maria Probe",
+      person_oid: "00000000-0000-0000-0000-0000000000a1",
+      person_name: "Anna Probe",
+      person_upn: "anna@example.com",
+      created_at: "2026-12-03T08:00:00Z",
+      created_by: "Lena Lizenz",
+    },
+  ];
+  await page.route("**/api/licensing/name-links", (route) =>
+    route.fulfill({ json: links }),
+  );
+  await page.route("**/api/licensing/name-links/4", (route) => {
+    links = [];
+    return route.fulfill({ json: { deleted: true } });
+  });
+  await page.goto("/m365/lizenzverwaltung/import");
+  const region = page.getByRole("region", {
+    name: /Gemerkte Zuordnungen \(1\)/,
+  });
+  await expect(region.getByText("Anna Maria Probe")).toBeVisible();
+  await expectNoA11yViolations(page);
+  await region.getByRole("button", { name: "Vergessen" }).click();
+  await page
+    .getByRole("alertdialog")
+    .getByRole("button", { name: "Vergessen" })
+    .click();
+  await expect(page.getByText("Noch keine Zuordnungen gemerkt.")).toBeVisible();
+  await expect(
+    page.getByText("Zuordnung für „Anna Maria Probe“ vergessen."),
+  ).toBeVisible();
+});
+
 test("Vorgänge: leere Liste mit Weg zum Abgleich", async ({ page }) => {
   await loginAs(page, ["Lizenzen.Verwaltung"], "Lena Lizenz");
   await page.goto("/m365/lizenzverwaltung/vorgaenge");

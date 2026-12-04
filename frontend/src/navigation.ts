@@ -92,6 +92,7 @@ export const INVENTORY_LOANS_PATH = "/bestand/verleih";
 export const INVENTORY_ISSUES_PATH = "/bestand/ausgaben";
 export const INVENTORY_RETURNS_PATH = "/bestand/rueckgaben";
 export const INVENTORY_STATISTICS_PATH = "/bestand/statistik";
+export const INVENTORY_STAFF_IMPORT_PATH = "/bestand/personalliste";
 export const ADMIN_PATH = "/verwaltung";
 export const ADMIN_PERMISSIONS_PATH = "/verwaltung/berechtigungen";
 export const ADMIN_MAIL_PATH = "/verwaltung/mail-teams";
@@ -411,7 +412,18 @@ export function areasFor(roles: readonly string[]): NavArea[] {
         {
           title: "Verwaltung",
           collapsed: true,
-          items: [{ path: INVENTORY_MASTER_PATH, label: "Stammdaten", icon: "einstellungen" }],
+          items: [
+            { path: INVENTORY_MASTER_PATH, label: "Stammdaten", icon: "einstellungen" },
+            ...(roles.includes("Bestand.Editor")
+              ? [
+                  {
+                    path: INVENTORY_STAFF_IMPORT_PATH,
+                    label: "Abgleich Personalliste",
+                    icon: "import" as const,
+                  },
+                ]
+              : []),
+          ],
         },
       ],
     });

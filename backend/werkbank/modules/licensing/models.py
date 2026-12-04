@@ -247,3 +247,23 @@ class LicCase(Base):
     closed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     closed_by: Mapped[str] = mapped_column(String(200), default="", server_default="")
     resolution: Mapped[str] = mapped_column(String(300), default="", server_default="")
+
+
+class LicNameLink(Base):
+    """Gemerkte Zuordnung: ein Name aus der Personalliste gehört zu dieser Person in Entra.
+
+    Entsteht, wenn jemand in einem Vorgang eine Person von Hand wählt; beim nächsten Abgleich ist
+    der Name dann eindeutig. Gilt für alle Abgleiche mit der Personalliste.
+    """
+
+    __tablename__ = "lic_name_links"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    # Name aus der Liste, normalisiert und ohne Vorsatzwörter (`importer.name_key`)
+    key: Mapped[str] = mapped_column(String(200), unique=True)
+    list_name: Mapped[str] = mapped_column(String(200))
+    person_oid: Mapped[str] = mapped_column(String(36))
+    person_name: Mapped[str] = mapped_column(String(200), default="", server_default="")
+    person_upn: Mapped[str] = mapped_column(String(200), default="", server_default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    created_by: Mapped[str] = mapped_column(String(200), default="", server_default="")

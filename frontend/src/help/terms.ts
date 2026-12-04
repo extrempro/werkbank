@@ -91,7 +91,12 @@ export const HELP = {
   },
   "lizenzen.import-abgleich": {
     term: "Personen im Abgleich mit der Personalliste",
-    text: "Die Werkbank sucht jede Person über Vorname und Nachname einzeln in Entra, mit und ohne Vorsatzwort. Nur Eindeutiges wird direkt verknüpft, alles andere wird ein Vorgang.",
+    text: "Direkt verknüpft wird nur ein gleicher Name oder eine gemerkte Zuordnung. Passt nur etwas anderes, etwa Kurzform, Doppelname oder Mailadresse, wird das ein Vorschlag mit Grund im Vorgang.",
+    topic: ["m365", "lizenz-import"],
+  },
+  "lizenzen.gemerkte-zuordnung": {
+    term: "Gemerkte Zuordnung",
+    text: "Ein Name aus der Personalliste, für den du in einem Vorgang die Person in Entra gewählt hast; beim nächsten Abgleich ist er eindeutig. Vergisst du die Zuordnung, sucht die Werkbank wieder über den Namen.",
     topic: ["m365", "lizenz-import"],
   },
   "lizenzen.kontingent": {
@@ -784,6 +789,16 @@ export const HELP = {
     text: "Der Text aus den Stammdaten, den die Person mit der Übernahme bestätigt. Er steht danach im Übergabeprotokoll.",
     topic: ["it-bestand", "ausgabe"],
   },
+  "bestand.kostenstelle": {
+    term: "Kostenstelle und Abteilung",
+    text: "Jede Kostenstelle der Personalliste gehört zu einer Abteilung im IT-Bestand. Heißt eine Abteilung inzwischen anders, benennst du sie um; sonst sähe es aus, als hätten alle ihre Leute gewechselt.",
+    topic: ["it-bestand", "personalliste"],
+  },
+  "bestand.wechsel": {
+    term: "Wechsel",
+    text: "Die Person sitzt im IT-Bestand auf einer Stelle in einer anderen Abteilung, als die Liste sagt. Du entscheidest jeden Wechsel selbst, weil die Geräte an der Stelle hängen.",
+    topic: ["it-bestand", "personalliste"],
+  },
   "bestand.rueckgabe-daten": {
     term: "Daten gelöscht",
     text: "Hake das an, wenn das Gerät zurückgesetzt ist, zum Beispiel über Intune, und keine Daten der Person mehr darauf sind.",
@@ -875,6 +890,7 @@ export const PAGE_HELP: Readonly<Record<string, readonly TopicRef[]>> = {
   "/bestand/statistik": [["it-bestand", "statistik"]],
   "/bestand/hardware": [["it-bestand", "hardware"]],
   "/bestand/stellen": [["it-bestand", "stellen"]],
+  "/bestand/personalliste": [["it-bestand", "personalliste"]],
   "/bestand/arbeitsplaetze": [["it-bestand", "arbeitsplaetze"]],
   "/bestand/standorte": [["it-bestand", "standorte"]],
   "/bestand/verleih": [["it-bestand", "verleih"]],

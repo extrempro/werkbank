@@ -324,7 +324,23 @@ export interface ImportCandidate {
   name: string;
   upn: string;
   enabled: boolean;
+  /** Warum vorgeschlagen, z. B. „über die Mailadresse“; leer bei gleichem Namen */
+  reason?: string;
 }
+
+/** Gemerkte Zuordnung: Name aus der Personalliste → Person in Entra */
+export interface NameLink {
+  id: number;
+  list_name: string;
+  person_oid: string;
+  person_name: string;
+  person_upn: string;
+  created_at: string;
+  created_by: string;
+}
+
+export const fetchNameLinks = (): Promise<NameLink[]> => getJson(`${BASE}/name-links`);
+export const deleteNameLink = (id: number): Promise<void> => deleteJson(`${BASE}/name-links/${id}`);
 
 export type ImportAction = "anlegen" | "aktualisieren" | "unveraendert" | "weglassen";
 
@@ -385,8 +401,12 @@ export interface ImportApplyResult {
   cases_closed: number;
 }
 
-export async function readImportFile(file: File): Promise<{ sheets: ImportSheet[] }> {
-  const response = await fetch(`${BASE}/import/read`, {
+export const readImportFile = (file: File): Promise<{ sheets: ImportSheet[] }> =>
+  readPersonnelFile(`${BASE}/import/read`, file);
+
+/** Personalliste hochladen und lesen (Lizenzverwaltung und IT-Bestand); nicht gespeichert. */
+export async function readPersonnelFile<T>(url: string, file: File): Promise<T> {
+  const response = await fetch(url, {
     method: "POST",
     credentials: "same-origin",
     headers: { Accept: "application/json", "Content-Type": "application/octet-stream" },
@@ -402,7 +422,7 @@ export async function readImportFile(file: File): Promise<{ sheets: ImportSheet[
       .catch(() => null);
     throw new ApiError(response.status, false, detail);
   }
-  return (await response.json()) as { sheets: ImportSheet[] };
+  return (await response.json()) as T;
 }
 
 export const previewImport = (body: { sheets: ImportSheetIn[] }): Promise<ImportPreview> =>

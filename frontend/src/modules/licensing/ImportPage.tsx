@@ -32,18 +32,10 @@ import {
   type Package,
 } from "./api";
 import { CASE_KIND_LABELS } from "./CasesPage";
+import { ColumnTable, ImportSteps, NameLinks } from "./importParts";
 import { LicensingHead } from "./shared";
 
 const PAGE = 200;
-
-export const ROLE_LABELS: Record<ColumnRole, string> = {
-  cost_center: "Bezeichnung der Kostenstelle",
-  given_name: "Vorname",
-  name_prefix: "Vorsatzwort (von, van …)",
-  surname: "Nachname",
-  staff_group: "Beschäftigungsgruppe",
-  ignore: "nicht übernehmen",
-};
 
 export const MATCH_LABELS: Record<MatchCategory, string> = {
   eindeutig: "Eindeutig",
@@ -81,46 +73,6 @@ const STEPS: { step: Step; label: string }[] = [
   { step: 4, label: "Übernommen" },
 ];
 
-/** Schritte oben: erledigte lassen sich wieder öffnen, der aktuelle ist markiert. */
-function ImportSteps({
-  current,
-  reached,
-  onGo,
-}: {
-  current: Step;
-  reached: Step;
-  onGo: (step: Step) => void;
-}) {
-  return (
-    <ol className="lz-import-steps" aria-label="Schritte des Imports">
-      {STEPS.map(({ step, label }) => {
-        const done = step < current;
-        const text = `${step} ${label}`;
-        return (
-          <li
-            key={step}
-            className={step === current ? "is-current" : done ? "is-done" : undefined}
-            aria-current={step === current ? "step" : undefined}
-          >
-            {done && step <= reached && current !== 4 ? (
-              <button type="button" className="button-link" onClick={() => onGo(step)}>
-                <span aria-hidden="true">✓ </span>
-                {text}
-              </button>
-            ) : (
-              <span>
-                {done && <span aria-hidden="true">✓ </span>}
-                {text}
-              </span>
-            )}
-          </li>
-        );
-      })}
-    </ol>
-  );
-}
-
-/** M365 › Lizenzverwaltung › Abgleich Personalliste: Stellen mit der Personalliste abgleichen. */
 export function ImportPage() {
   const [orgs, setOrgs] = useState<Org[]>([]);
   const [packages, setPackages] = useState<Package[]>([]);
@@ -276,9 +228,10 @@ export function ImportPage() {
 
       <div ref={stepsRef} className="lz-import-steps-wrap">
         <ImportSteps
+          steps={STEPS}
           current={step}
           reached={check ? 3 : sheets ? 2 : 1}
-          onGo={(target) => setStep(target)}
+          onGo={(target) => setStep(target as Step)}
         />
       </div>
 
@@ -313,6 +266,8 @@ export function ImportPage() {
           )}
         </FormStep>
       )}
+
+      {step === 1 && <NameLinks onMessage={setMessage} />}
 
       {sheets && step === 2 && (
         <FormStep number={2} title="Blätter und Spalten zuordnen">
@@ -435,53 +390,11 @@ export function ImportPage() {
                         </select>
                       </label>
                     </div>
-                    <div
-                      className="table-wrap"
-                      tabIndex={0}
-                      role="region"
-                      aria-label={`Spalten von ${sheet.name}`}
-                    >
-                      <table className="table-cards">
-                        <thead>
-                          <tr>
-                            <th scope="col">Spalte</th>
-                            <th scope="col">Beispiel</th>
-                            <th scope="col">Übernehmen als</th>
-                          </tr>
-                        </thead>
-                        <tbody>
-                          {sheet.columns.map((column, col) => (
-                            <tr key={`${col}-${column.header}`}>
-                              <th scope="row">{column.header || `Spalte ${col + 1}`}</th>
-                              <td data-label="Beispiel">
-                                {sheet.rows.find((values) => values[col])?.[col] ?? "–"}
-                              </td>
-                              <td data-label="Übernehmen als">
-                                <select
-                                  aria-label={`Spalte ${column.header || col + 1} übernehmen als`}
-                                  value={choice.roles[col] ?? "ignore"}
-                                  onChange={(event) =>
-                                    setSheet(index, {
-                                      roles: choice.roles.map((role, position) =>
-                                        position === col
-                                          ? (event.target.value as ColumnRole)
-                                          : role,
-                                      ),
-                                    })
-                                  }
-                                >
-                                  {(Object.keys(ROLE_LABELS) as ColumnRole[]).map((role) => (
-                                    <option key={role} value={role}>
-                                      {ROLE_LABELS[role]}
-                                    </option>
-                                  ))}
-                                </select>
-                              </td>
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
-                    </div>
+                    <ColumnTable
+                      sheet={sheet}
+                      roles={choice.roles}
+                      onChange={(roles) => setSheet(index, { roles })}
+                    />
                   </>
                 )}
               </section>
@@ -737,6 +650,14 @@ function PreviewRow({ row }: { row: ImportPreviewRow }) {
             <span className={row.match === "eindeutig" ? "pill pill-ok" : "pill pill-todo"}>
               {MATCH_LABELS[row.match]}
             </span>
+            {row.person?.reason && ` · ${row.person.reason}`}
+          </span>
+        )}
+        {row.match === "aehnlich" && row.candidates[0] && (
+          <span className="fg-sub">
+            Vorschlag: {row.candidates[0].name}
+            {row.candidates[0].reason && ` (${row.candidates[0].reason})`}
+            {row.candidates.length > 1 && ` und ${row.candidates.length - 1} weitere`}
           </span>
         )}
       </td>

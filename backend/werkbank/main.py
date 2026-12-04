@@ -57,6 +57,7 @@ from werkbank.modules.inventory.psref_sync import router as inventory_psref_rout
 from werkbank.modules.inventory.search import inventory_search
 from werkbank.modules.inventory.staff import router as inventory_staff_router
 from werkbank.modules.inventory.staff_bulk_api import router as inventory_staff_bulk_router
+from werkbank.modules.inventory.staff_import import router as inventory_staff_import_router
 from werkbank.modules.inventory.statistics import router as inventory_statistics_router
 from werkbank.modules.inventory.tasks import inventory_tasks
 from werkbank.modules.inventory.whereabouts import router as inventory_whereabouts_router
@@ -66,6 +67,7 @@ from werkbank.modules.licensing.bulk_api import router as licensing_bulk_router
 from werkbank.modules.licensing.cases_api import router as licensing_cases_router
 from werkbank.modules.licensing.deviations_api import router as licensing_deviations_router
 from werkbank.modules.licensing.import_api import router as licensing_import_router
+from werkbank.modules.licensing.name_links import router as licensing_name_links_router
 from werkbank.modules.licensing.notifications import licensing_tasks
 from werkbank.modules.licensing.quotas_api import router as licensing_quotas_router
 from werkbank.modules.m365_config.api import router as m365_config_router
@@ -249,6 +251,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(tickets_people_router)
     app.include_router(tickets_router)
     app.include_router(licensing_import_router)
+    app.include_router(licensing_name_links_router)
+    app.include_router(inventory_staff_import_router)
     app.include_router(licensing_bulk_router)
     app.include_router(licensing_cases_router)
     app.include_router(licensing_deviations_router)

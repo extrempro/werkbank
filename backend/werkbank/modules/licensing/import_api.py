@@ -21,12 +21,14 @@ from werkbank.modules.licensing.entra import DirectoryError, LicenseDirectory, g
 from werkbank.modules.licensing.importer import (
     Candidate,
     PeopleIndex,
+    Table,
     map_rows,
     normalize,
     sheet_table,
     suggest_roles,
 )
 from werkbank.modules.licensing.models import LicOrg, LicPackage
+from werkbank.modules.licensing.name_links import load_links
 from werkbank.modules.licensing.reconcile import Plan, execute, make_plan
 
 router = APIRouter(prefix="/api/licensing/import")
@@ -61,10 +63,9 @@ class ReadOut(BaseModel):
     sheets: list[SheetOut]
 
 
-@router.post("/read")
-async def read_file(request: Request, user: Manager, db: DbDep) -> ReadOut:
-    """Liest alle sichtbaren Blätter. Der Inhalt der Anfrage ist die Datei; sie wird nicht
-    gespeichert."""
+async def read_personnel_file(request: Request) -> list[tuple[Table, list[str]]]:
+    """Liest alle sichtbaren Blätter der Personalliste aus dem Inhalt der Anfrage (wird nicht
+    gespeichert). Je Blatt mit Kopfzeile und Zeilen: Tabelle und vorgeschlagene Spaltenrollen."""
     content_type = request.headers.get("content-type", "").split(";")[0].strip().lower()
     if content_type not in XLSX_TYPES:
         raise HTTPException(
@@ -90,13 +91,28 @@ async def read_file(request: Request, user: Manager, db: DbDep) -> ReadOut:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(error)
         ) from error
-    orgs = {normalize(row.name): row.id for row in db.scalars(select(LicOrg))}
-    result: list[SheetOut] = []
+    result: list[tuple[Table, list[str]]] = []
     for name, sheet in sheets:
         table = sheet_table(name, sheet)
         if table is None or not table.rows:
             continue
-        roles = suggest_roles(table.headers)
+        result.append((table, suggest_roles(table.headers)))
+    if not result:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="In der Datei steht kein Blatt mit einer Kopfzeile und Zeilen darunter.",
+        )
+    return result
+
+
+@router.post("/read")
+async def read_file(request: Request, user: Manager, db: DbDep) -> ReadOut:
+    """Liest alle sichtbaren Blätter. Der Inhalt der Anfrage ist die Datei; sie wird nicht
+    gespeichert."""
+    tables = await read_personnel_file(request)
+    orgs = {normalize(row.name): row.id for row in db.scalars(select(LicOrg))}
+    result: list[SheetOut] = []
+    for table, roles in tables:
         result.append(
             SheetOut(
                 name=table.name,
@@ -107,11 +123,6 @@ async def read_file(request: Request, user: Manager, db: DbDep) -> ReadOut:
                 rows=table.rows,
                 org_id=orgs.get(normalize(table.name)),
             )
-        )
-    if not result:
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-            detail="In der Datei steht kein Blatt mit einer Kopfzeile und Zeilen darunter.",
         )
     _audit(db, request, user, "import_gelesen", "import", "datei", {"blaetter": len(result)})
     db.commit()
@@ -149,6 +160,8 @@ class CandidateOut(BaseModel):
     name: str
     upn: str
     enabled: bool
+    # Warum vorgeschlagen (z. B. „über die Mailadresse“); leer bei gleichem Namen
+    reason: str = ""
 
 
 class PreviewRowOut(BaseModel):
@@ -194,7 +207,9 @@ class PreviewOut(BaseModel):
 
 
 def _candidate(item: Candidate) -> CandidateOut:
-    return CandidateOut(oid=item.oid, name=item.name, upn=item.upn, enabled=item.enabled)
+    return CandidateOut(
+        oid=item.oid, name=item.name, upn=item.upn, enabled=item.enabled, reason=item.reason
+    )
 
 
 def _plan(body: ReconcileIn, db: Session, directory: LicenseDirectory) -> tuple[Plan, str]:
@@ -212,7 +227,7 @@ def _plan(body: ReconcileIn, db: Session, directory: LicenseDirectory) -> tuple[
         )
     people_error = ""
     try:
-        index = PeopleIndex(directory.users())
+        index = PeopleIndex(directory.users(), load_links(db))
     except DirectoryError as exc:
         index = PeopleIndex([])
         people_error = f"Personen aus Entra ließen sich nicht lesen: {exc}"

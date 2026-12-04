@@ -1,0 +1,884 @@
+"""Abgleich der Stellen im IT-Bestand mit der Personalliste.
+
+Dieselbe Personalliste wie in der Lizenzverwaltung (Bezeichnung der Kostenstelle, Vorname,
+Vorsatzwort, Nachname, Beschäftigungsgruppe), aber nur für Personen mit aktivem Konto in Entra.
+Ablauf ohne gespeicherte Datei: 1. lesen, 2. Kostenstellen den Abteilungen zuordnen (umbenennen,
+entspricht, neu anlegen), 3. Vorschau mit Entscheidungen (Person wählen, Wechsel), 4. übernehmen.
+
+Entschieden:
+- Kostenstelle ohne passende Abteilung: neu anlegen; sitzen die Personen heute (fast) alle in einer
+  Abteilung, schlägt die Werkbank vor, diese umzubenennen.
+- Bezeichnung einer neuen Stelle: Beschäftigungsgruppe, sonst die Kostenstelle. Bestehende
+  Bezeichnungen werden nie überschrieben, nur als Hinweis gezeigt.
+- Sitzt eine Person auf einer Stelle einer anderen Abteilung, ist das ein Wechsel ohne Vorauswahl:
+  Stelle anpassen, auf eine freie Stelle umsetzen, neue Stelle anlegen oder so lassen. Geräte an
+  der alten Stelle bleiben dort (nur ein Hinweis).
+- Stellen, deren Person in der Liste fehlt, sind nur ein Hinweis. Gelöscht wird nichts.
+"""
+
+from collections import Counter, defaultdict
+from dataclasses import dataclass, field
+from typing import Annotated, Literal
+
+from fastapi import APIRouter, Depends, HTTPException, Request, status
+from pydantic import BaseModel, Field, field_validator
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from werkbank.core.deps import DbDep
+from werkbank.core.sessions import CurrentUser
+from werkbank.modules.inventory.api import Editor, _audit, single_line
+from werkbank.modules.inventory.models import (
+    InventoryDepartment,
+    InventoryDepartmentAlias,
+    InventoryPosition,
+)
+from werkbank.modules.inventory.staff import _hardware_counts, add_staff_event, next_number
+from werkbank.modules.licensing.entra import DirectoryError, LicenseDirectory, get_directory
+from werkbank.modules.licensing.import_api import read_personnel_file
+from werkbank.modules.licensing.importer import (
+    MATCH_AMBIGUOUS,
+    MATCH_DISABLED,
+    MATCH_EMPTY,
+    MATCH_SIMILAR,
+    MATCH_UNIQUE,
+    Candidate,
+    ImportRow,
+    PeopleIndex,
+    map_rows,
+    normalize,
+)
+from werkbank.modules.licensing.name_links import load_links, remember
+
+router = APIRouter(prefix="/api/inventory/staff-import")
+
+DirectoryDep = Annotated[LicenseDirectory, Depends(get_directory)]
+Role_ = Literal["cost_center", "given_name", "name_prefix", "surname", "staff_group", "ignore"]
+
+# Ab diesem Anteil der Personen einer Kostenstelle in derselben Abteilung: Umbenennen vorschlagen
+RENAME_SHARE = 0.6
+# Und mindestens so viele Personen (eine allein kann auch gewechselt haben)
+RENAME_MIN = 2
+DEPARTMENT_MAX = 80
+TITLE_MAX = 120
+FALLBACK_TITLE = "Stelle"
+
+# Kostenstellen
+CC_MATCH: Literal["passt"] = "passt"
+CC_ALIAS: Literal["gemerkt"] = "gemerkt"
+CC_NEW: Literal["neu"] = "neu"
+DEPT_RENAME: Literal["umbenennen"] = "umbenennen"
+DEPT_MAP: Literal["entspricht"] = "entspricht"
+DEPT_CREATE: Literal["anlegen"] = "anlegen"
+
+# Ergebnis je Zeile
+ACT_CREATE = "anlegen"
+ACT_FILL = "besetzen"
+ACT_SAME = "unveraendert"
+ACT_MOVE = "wechsel"
+ACT_CHOOSE = "auswahl"
+ACT_SKIP = "weglassen"
+
+# Entscheidungen bei einem Wechsel
+MOVE_ADAPT = "anpassen"
+MOVE_TO_FREE = "umsetzen"
+MOVE_NEW = "neu"
+MOVE_KEEP = "lassen"
+
+
+# --- 1. Lesen ---------------------------------------------------------------------------------
+
+
+class ColumnOut(BaseModel):
+    header: str
+    role: str
+
+
+class SheetOut(BaseModel):
+    name: str
+    columns: list[ColumnOut]
+    rows: list[list[str]]
+
+
+class ReadOut(BaseModel):
+    sheets: list[SheetOut]
+
+
+@router.post("/read")
+async def read_file(request: Request, user: Editor, db: DbDep) -> ReadOut:
+    """Liest alle sichtbaren Blätter. Der Inhalt der Anfrage ist die Datei; sie wird nicht
+    gespeichert."""
+    tables = await read_personnel_file(request)
+    result = [
+        SheetOut(
+            name=table.name,
+            columns=[
+                ColumnOut(header=header, role=role)
+                for header, role in zip(table.headers, roles, strict=True)
+            ],
+            rows=table.rows,
+        )
+        for table, roles in tables
+    ]
+    _audit(db, request, user, "personalliste_gelesen", "import", 0, {"blaetter": len(result)})
+    db.commit()
+    return ReadOut(sheets=result)
+
+
+# --- Eingaben für Kostenstellen, Vorschau und Übernehmen ----------------------------------------
+
+
+class SheetIn(BaseModel):
+    name: str = Field(max_length=120)
+    roles: list[Role_] = Field(max_length=100)
+    headers: list[str] = Field(max_length=100)
+    rows: list[list[str]] = Field(max_length=3000)
+
+    @field_validator("rows")
+    @classmethod
+    def short_cells(cls, rows: list[list[str]]) -> list[list[str]]:
+        for row in rows:
+            if len(row) > 100 or any(len(cell) > 200 for cell in row):
+                raise ValueError("Zeile zu lang")
+        return [[single_line(cell) for cell in row] for row in rows]
+
+
+class DepartmentChoice(BaseModel):
+    cost_center: str = Field(min_length=1, max_length=200)
+    action: Literal["umbenennen", "entspricht", "anlegen"]
+    department_id: int | None = Field(default=None, ge=1)
+
+
+class PersonChoice(BaseModel):
+    row_id: str = Field(max_length=140)
+    # Objekt-ID der gewählten Person; None: Zeile weglassen
+    oid: str | None = Field(default=None, max_length=36)
+
+
+class MoveChoice(BaseModel):
+    row_id: str = Field(max_length=140)
+    action: Literal["anpassen", "umsetzen", "neu", "lassen"]
+    # anpassen: welche Stelle der Person; umsetzen: welche freie Stelle
+    position_id: int | None = Field(default=None, ge=1)
+
+
+class PlanIn(BaseModel):
+    sheets: list[SheetIn] = Field(min_length=1, max_length=20)
+    departments: list[DepartmentChoice] = Field(default_factory=list, max_length=500)
+    people: list[PersonChoice] = Field(default_factory=list, max_length=3000)
+    moves: list[MoveChoice] = Field(default_factory=list, max_length=3000)
+
+
+def _rows(body: PlanIn) -> list[ImportRow]:
+    rows: list[ImportRow] = []
+    for sheet in body.sheets:
+        rows.extend(map_rows(sheet.name, list(sheet.roles), sheet.rows))
+    return rows
+
+
+def _row_id(row: ImportRow) -> str:
+    return f"{row.sheet}:{row.line}"
+
+
+def _index(db: Session, directory: LicenseDirectory) -> tuple[PeopleIndex, str]:
+    try:
+        return PeopleIndex(directory.users(), load_links(db)), ""
+    except DirectoryError as exc:
+        return PeopleIndex([]), f"Personen aus Entra ließen sich nicht lesen: {exc}"
+
+
+# --- 2. Kostenstellen -------------------------------------------------------------------------
+
+
+class SuggestionOut(BaseModel):
+    action: Literal["umbenennen", "entspricht"]
+    department_id: int
+    department_name: str
+    # So viele der gefundenen Personen sitzen heute in dieser Abteilung
+    count: int
+    total: int
+
+
+class CostCenterOut(BaseModel):
+    cost_center: str
+    rows: int
+    # passt (gleicher Name), gemerkt (Zuordnung von früher), neu (keine Abteilung)
+    status: Literal["passt", "gemerkt", "neu"]
+    department_id: int | None
+    department_name: str
+    suggestion: SuggestionOut | None
+
+
+class DepartmentOut(BaseModel):
+    id: int
+    name: str
+    positions: int
+
+
+class CostCentersOut(BaseModel):
+    cost_centers: list[CostCenterOut]
+    departments: list[DepartmentOut]
+    people_error: str
+
+
+def _departments(db: Session) -> dict[int, InventoryDepartment]:
+    return {row.id: row for row in db.scalars(select(InventoryDepartment))}
+
+
+def _cost_centers(rows: list[ImportRow]) -> dict[str, tuple[str, int]]:
+    """Normalisierte Kostenstelle → (Schreibweise der ersten Zeile, Zahl der Zeilen)."""
+    found: dict[str, tuple[str, int]] = {}
+    for row in rows:
+        key = normalize(row.cost_center)
+        if not key:
+            continue
+        name, count = found.get(key, (row.cost_center, 0))
+        found[key] = (name, count + 1)
+    return found
+
+
+def _known(db: Session) -> tuple[dict[str, int], dict[str, int]]:
+    """Abteilungen nach normalisiertem Namen und gemerkte Kostenstellen → Abteilung."""
+    by_name = {normalize(row.name): row.id for row in db.scalars(select(InventoryDepartment))}
+    aliases = {row.key: row.department_id for row in db.scalars(select(InventoryDepartmentAlias))}
+    return by_name, aliases
+
+
+@router.post("/cost-centers")
+def cost_centers(body: PlanIn, user: Editor, db: DbDep, directory: DirectoryDep) -> CostCentersOut:
+    """Kostenstellen der Liste mit passender Abteilung oder Vorschlag."""
+    rows = _rows(body)
+    index, people_error = _index(db, directory)
+    departments = _departments(db)
+    by_name, aliases = _known(db)
+    positions = list(db.scalars(select(InventoryPosition)))
+    by_oid: dict[str, list[InventoryPosition]] = defaultdict(list)
+    for position in positions:
+        if position.person_oid:
+            by_oid[position.person_oid.lower()].append(position)
+    list_keys = set(_cost_centers(rows))
+    # Wo sitzen die eindeutig gefundenen Personen je Kostenstelle heute?
+    where: dict[str, Counter[int]] = defaultdict(Counter)
+    found: Counter[str] = Counter()
+    for row in rows:
+        key = normalize(row.cost_center)
+        if not key:
+            continue
+        match = index.match(row.given_name, row.surname, row.name_prefix)
+        if match.category != MATCH_UNIQUE or match.person is None:
+            continue
+        found[key] += 1
+        for position in by_oid.get(match.person.oid.lower(), [])[:1]:
+            if position.department_id is not None:
+                where[key][position.department_id] += 1
+    result: list[CostCenterOut] = []
+    for key, (name, count) in sorted(_cost_centers(rows).items(), key=lambda item: item[1][0]):
+        if key in by_name:
+            dept = departments[by_name[key]]
+            result.append(
+                CostCenterOut(
+                    cost_center=name,
+                    rows=count,
+                    status=CC_MATCH,
+                    department_id=dept.id,
+                    department_name=dept.name,
+                    suggestion=None,
+                )
+            )
+            continue
+        if key in aliases and aliases[key] in departments:
+            dept = departments[aliases[key]]
+            result.append(
+                CostCenterOut(
+                    cost_center=name,
+                    rows=count,
+                    status=CC_ALIAS,
+                    department_id=dept.id,
+                    department_name=dept.name,
+                    suggestion=None,
+                )
+            )
+            continue
+        suggestion = None
+        if where[key]:
+            dept_id, hits = where[key].most_common(1)[0]
+            total = found[key]
+            seat = departments.get(dept_id)
+            if seat is not None and hits >= RENAME_MIN and hits / total >= RENAME_SHARE:
+                # Steht der alte Name selbst noch in der Liste, wäre Umbenennen falsch
+                action: Literal["umbenennen", "entspricht"] = (
+                    DEPT_MAP if normalize(seat.name) in list_keys else DEPT_RENAME
+                )
+                suggestion = SuggestionOut(
+                    action=action,
+                    department_id=seat.id,
+                    department_name=seat.name,
+                    count=hits,
+                    total=total,
+                )
+        result.append(
+            CostCenterOut(
+                cost_center=name,
+                rows=count,
+                status=CC_NEW,
+                department_id=None,
+                department_name="",
+                suggestion=suggestion,
+            )
+        )
+    counts = Counter(p.department_id for p in positions if p.department_id is not None)
+    return CostCentersOut(
+        cost_centers=result,
+        departments=[
+            DepartmentOut(id=dept.id, name=dept.name, positions=counts.get(dept.id, 0))
+            for dept in sorted(departments.values(), key=lambda item: item.name.lower())
+        ],
+        people_error=people_error,
+    )
+
+
+# --- 3. Plan ----------------------------------------------------------------------------------
+
+
+@dataclass
+class Target:
+    """Abteilung, die eine Kostenstelle nach den Entscheidungen bekommt."""
+
+    key: str
+    list_name: str
+    action: str  # passt, gemerkt, umbenennen, entspricht, anlegen
+    department_id: int | None
+    name: str
+
+
+@dataclass
+class PlanRow:
+    row: ImportRow
+    match: str
+    person: Candidate | None = None
+    candidates: list[Candidate] = field(default_factory=list)
+    chosen: bool = False
+    action: str = ACT_SKIP
+    note: str = ""
+    hints: list[str] = field(default_factory=list)
+    title: str = ""
+    target: Target | None = None
+    # Stellen der Person heute, freie Stellen zum Umsetzen, Stelle, die besetzt/angepasst wird
+    current: list[InventoryPosition] = field(default_factory=list)
+    free: list[InventoryPosition] = field(default_factory=list)
+    position: InventoryPosition | None = None
+    move: MoveChoice | None = None
+
+
+@dataclass
+class Plan:
+    rows: list[PlanRow]
+    targets: dict[str, Target]
+    missing: list[InventoryPosition]
+
+
+def _targets(db: Session, body: PlanIn, rows: list[ImportRow]) -> dict[str, Target]:
+    departments = _departments(db)
+    by_name, aliases = _known(db)
+    choices = {normalize(item.cost_center): item for item in body.departments}
+    renamed: set[int] = set()
+    targets: dict[str, Target] = {}
+    list_keys = _cost_centers(rows)
+    for key, (name, _) in list_keys.items():
+        choice = choices.get(key)
+        if choice is None and key in by_name:
+            dept = departments[by_name[key]]
+            targets[key] = Target(key, name, CC_MATCH, dept.id, dept.name)
+            continue
+        if choice is None and key in aliases and aliases[key] in departments:
+            dept = departments[aliases[key]]
+            targets[key] = Target(key, name, CC_ALIAS, dept.id, dept.name)
+            continue
+        if choice is None or choice.action == DEPT_CREATE:
+            if key in by_name:
+                # Abteilung gibt es schon: nichts anzulegen
+                dept = departments[by_name[key]]
+                targets[key] = Target(key, name, CC_MATCH, dept.id, dept.name)
+            else:
+                targets[key] = Target(key, name, DEPT_CREATE, None, name[:DEPARTMENT_MAX])
+            continue
+        chosen = departments.get(choice.department_id or 0)
+        if chosen is None:
+            raise HTTPException(
+                status_code=422, detail=f"Für „{name}“ fehlt eine vorhandene Abteilung."
+            )
+        if choice.action == DEPT_RENAME:
+            if chosen.id in renamed:
+                raise HTTPException(
+                    status_code=422,
+                    detail=f"„{chosen.name}“ kann nur einmal umbenannt werden.",
+                )
+            other = by_name.get(key)
+            if other is not None and other != chosen.id:
+                raise HTTPException(
+                    status_code=422,
+                    detail=f"Eine Abteilung „{name}“ gibt es schon. Wähle „Entspricht“.",
+                )
+            renamed.add(chosen.id)
+            targets[key] = Target(key, name, DEPT_RENAME, chosen.id, name[:DEPARTMENT_MAX])
+        else:
+            targets[key] = Target(key, name, DEPT_MAP, chosen.id, chosen.name)
+    # Umbenannte Abteilungen heißen danach anders: Namen der übrigen Ziele nachziehen
+    for target in targets.values():
+        if target.action in (CC_MATCH, CC_ALIAS, DEPT_MAP) and target.department_id in renamed:
+            target.name = next(
+                item.name
+                for item in targets.values()
+                if item.action == DEPT_RENAME and item.department_id == target.department_id
+            )
+    return targets
+
+
+def _same_department(position: InventoryPosition, target: Target | None) -> bool:
+    if target is None:
+        # Ohne Kostenstelle in der Liste gibt es nichts zu vergleichen
+        return True
+    return target.department_id is not None and position.department_id == target.department_id
+
+
+def make_plan(db: Session, body: PlanIn, index: PeopleIndex) -> Plan:
+    rows = _rows(body)
+    targets = _targets(db, body, rows)
+    positions = list(db.scalars(select(InventoryPosition).order_by(InventoryPosition.number)))
+    by_oid: dict[str, list[InventoryPosition]] = defaultdict(list)
+    free: list[InventoryPosition] = []
+    for position in positions:
+        if position.person_oid:
+            by_oid[position.person_oid.lower()].append(position)
+        else:
+            free.append(position)
+    people = {item.row_id: item for item in body.people}
+    moves = {item.row_id: item for item in body.moves}
+    seen: set[str] = set()
+    claimed: set[int] = set()
+    result: list[PlanRow] = []
+    for row in rows:
+        row_id = _row_id(row)
+        found = index.match(row.given_name, row.surname, row.name_prefix)
+        plan = PlanRow(row=row, match=found.category, candidates=found.candidates)
+        plan.target = targets.get(normalize(row.cost_center))
+        plan.title = (row.staff_group or row.cost_center or FALLBACK_TITLE)[:TITLE_MAX]
+        result.append(plan)
+        if found.category == MATCH_EMPTY:
+            plan.note = "Ohne Namen (unbesetzte Stelle)."
+            continue
+        if found.category == MATCH_DISABLED:
+            plan.note = "Konto in Entra deaktiviert."
+            continue
+        if found.category in (MATCH_SIMILAR, MATCH_AMBIGUOUS):
+            choice = people.get(row_id)
+            if choice is None:
+                plan.action = ACT_CHOOSE
+                continue
+            picked = next(
+                (
+                    item
+                    for item in found.candidates
+                    if choice.oid and item.oid == choice.oid.lower()
+                ),
+                None,
+            )
+            if picked is None:
+                plan.note = "Weggelassen: keine der vorgeschlagenen Personen."
+                continue
+            plan.person, plan.chosen = picked, True
+        elif found.category == MATCH_UNIQUE and found.person is not None:
+            plan.person = found.person
+        else:
+            plan.note = "Kein Konto in Entra gefunden."
+            continue
+        person = plan.person
+        if not person.enabled:
+            plan.person = None
+            plan.note = "Konto in Entra deaktiviert."
+            continue
+        oid = person.oid.lower()
+        if oid in seen:
+            plan.person = None
+            plan.note = "Person steht mehrmals in der Liste; nur die erste Zeile zählt."
+            continue
+        seen.add(oid)
+        plan.current = by_oid.get(oid, [])
+        same = next((p for p in plan.current if _same_department(p, plan.target)), None)
+        if same is not None:
+            plan.action = ACT_SAME
+            plan.position = same
+            if normalize(same.name) != normalize(plan.title):
+                plan.hints.append(
+                    f"Bezeichnung in der Liste: „{plan.title}“ (bleibt „{same.name}“)."
+                )
+            continue
+        # Freie Stellen mit passender Abteilung und Bezeichnung
+        target_id = plan.target.department_id if plan.target else None
+        plan.free = [
+            p
+            for p in free
+            if p.id not in claimed
+            and target_id is not None
+            and p.department_id == target_id
+            and normalize(p.name) == normalize(plan.title)
+        ]
+        if not plan.current:
+            if plan.free:
+                plan.action = ACT_FILL
+                plan.position = plan.free[0]
+                claimed.add(plan.free[0].id)
+            else:
+                plan.action = ACT_CREATE
+            continue
+        # Wechsel: bewusst entscheiden, keine Vorauswahl
+        plan.action = ACT_MOVE
+        move = moves.get(row_id)
+        if move is None:
+            continue
+        if move.action == MOVE_ADAPT:
+            pick = next((p for p in plan.current if p.id == move.position_id), None)
+            if pick is None and len(plan.current) == 1:
+                pick = plan.current[0]
+            if pick is None:
+                continue
+            plan.position = pick
+        elif move.action == MOVE_TO_FREE:
+            pick = next((p for p in plan.free if p.id == move.position_id), None)
+            if pick is None:
+                continue
+            plan.position = pick
+            claimed.add(pick.id)
+        plan.move = move
+    listed = {plan.person.oid.lower() for plan in result if plan.person}
+    # Noch nicht entschiedene Vorschläge zählen nicht als „fehlt in der Liste“
+    listed |= {
+        other.oid.lower()
+        for plan in result
+        if plan.action == ACT_CHOOSE
+        for other in plan.candidates
+    }
+    missing = [p for p in positions if p.person_oid and p.person_oid.lower() not in listed]
+    return Plan(rows=result, targets=targets, missing=missing)
+
+
+# --- Vorschau ---------------------------------------------------------------------------------
+
+
+class CandidateOut(BaseModel):
+    oid: str
+    name: str
+    upn: str
+    enabled: bool
+    reason: str
+
+
+class PositionRef(BaseModel):
+    id: int
+    number: str
+    name: str
+    department: str
+    person_name: str
+    hardware: int
+
+
+class PreviewRowOut(BaseModel):
+    id: str
+    sheet: str
+    line: int
+    name: str
+    cost_center: str
+    staff_group: str
+    title: str
+    department: str
+    department_new: bool
+    match: str
+    person: CandidateOut | None
+    candidates: list[CandidateOut]
+    chosen: bool
+    # anlegen, besetzen, unveraendert, wechsel, auswahl, weglassen
+    action: str
+    note: str
+    hints: list[str]
+    position: PositionRef | None
+    current: list[PositionRef]
+    free: list[PositionRef]
+    # Entscheidung beim Wechsel (None: noch offen)
+    move: str | None
+    move_position_id: int | None
+
+
+class DepartmentChangeOut(BaseModel):
+    cost_center: str
+    action: str
+    department_id: int | None
+    name: str
+    old_name: str
+
+
+class PreviewOut(BaseModel):
+    rows: list[PreviewRowOut]
+    departments: list[DepartmentChangeOut]
+    missing: list[PositionRef]
+    counts: dict[str, int]
+    people_error: str
+
+
+def _candidate(item: Candidate) -> CandidateOut:
+    return CandidateOut(
+        oid=item.oid, name=item.name, upn=item.upn, enabled=item.enabled, reason=item.reason
+    )
+
+
+def _ref(
+    position: InventoryPosition, names: dict[int, str], hardware: dict[int, int]
+) -> PositionRef:
+    return PositionRef(
+        id=position.id,
+        number=position.number,
+        name=position.name,
+        department=names.get(position.department_id or 0, ""),
+        person_name=position.person_name,
+        hardware=hardware.get(position.id, 0),
+    )
+
+
+@router.post("/preview")
+def preview(body: PlanIn, user: Editor, db: DbDep, directory: DirectoryDep) -> PreviewOut:
+    """Was der Abgleich mit diesen Entscheidungen bewirken würde, ohne etwas zu ändern."""
+    index, people_error = _index(db, directory)
+    plan = make_plan(db, body, index)
+    names = {dept.id: dept.name for dept in _departments(db).values()}
+    hardware = _hardware_counts(db, "position_id")
+    counts: Counter[str] = Counter()
+    rows: list[PreviewRowOut] = []
+    for item in plan.rows:
+        counts[item.action] += 1
+        if item.action == ACT_MOVE and item.move is None:
+            counts["wechsel_offen"] += 1
+        target = item.target
+        rows.append(
+            PreviewRowOut(
+                id=_row_id(item.row),
+                sheet=item.row.sheet,
+                line=item.row.line,
+                name=item.row.name,
+                cost_center=item.row.cost_center,
+                staff_group=item.row.staff_group,
+                title=item.title,
+                department=target.name if target else "",
+                department_new=bool(target and target.action == DEPT_CREATE),
+                match=item.match,
+                person=_candidate(item.person) if item.person else None,
+                candidates=[_candidate(other) for other in item.candidates],
+                chosen=item.chosen,
+                action=item.action,
+                note=item.note,
+                hints=item.hints,
+                position=_ref(item.position, names, hardware) if item.position else None,
+                current=[_ref(p, names, hardware) for p in item.current],
+                free=[_ref(p, names, hardware) for p in item.free],
+                move=item.move.action if item.move else None,
+                move_position_id=item.position.id if item.move and item.position else None,
+            )
+        )
+    changes = [
+        DepartmentChangeOut(
+            cost_center=target.list_name,
+            action=target.action,
+            department_id=target.department_id,
+            name=target.name,
+            old_name=names.get(target.department_id or 0, ""),
+        )
+        for target in sorted(plan.targets.values(), key=lambda item: item.list_name.lower())
+    ]
+    return PreviewOut(
+        rows=rows,
+        departments=changes,
+        missing=[_ref(p, names, hardware) for p in plan.missing],
+        counts=dict(counts),
+        people_error=people_error,
+    )
+
+
+# --- 4. Übernehmen ----------------------------------------------------------------------------
+
+
+class ApplyOut(BaseModel):
+    created: int
+    filled: int
+    adapted: int
+    moved: int
+    unchanged: int
+    skipped: int
+    departments_created: int
+    departments_renamed: int
+    # Geräte, die an verlassenen Stellen hängen (Hinweis)
+    hardware_left: int
+
+
+def _new_position(
+    db: Session, user: CurrentUser, title: str, department_id: int | None, person: Candidate
+) -> InventoryPosition:
+    row = InventoryPosition(
+        number=next_number(db, "stelle", InventoryPosition),
+        name=title,
+        department_id=department_id,
+        person_oid=person.oid.lower(),
+        person_name=person.name[:200],
+        person_upn=person.upn[:200],
+    )
+    db.add(row)
+    db.flush()
+    add_staff_event(db, user, "Aus der Personalliste angelegt", position_id=row.id)
+    add_staff_event(db, user, f"Besetzt durch {person.name}", position_id=row.id)
+    return row
+
+
+def _occupy(db: Session, user: CurrentUser, row: InventoryPosition, person: Candidate) -> None:
+    row.person_oid = person.oid.lower()
+    row.person_name = person.name[:200]
+    row.person_upn = person.upn[:200]
+    add_staff_event(
+        db, user, f"Aus der Personalliste besetzt durch {person.name}", position_id=row.id
+    )
+
+
+def _vacate(db: Session, user: CurrentUser, row: InventoryPosition, to_number: str) -> None:
+    add_staff_event(
+        db, user, f"Person umgesetzt nach {to_number} (Personalliste)", position_id=row.id
+    )
+    row.person_oid = None
+    row.person_name = ""
+    row.person_upn = ""
+
+
+@router.post("/apply")
+def apply(
+    request: Request, body: PlanIn, user: Editor, db: DbDep, directory: DirectoryDep
+) -> ApplyOut:
+    """Rechnet den Plan mit den Entscheidungen noch einmal und führt ihn aus."""
+    index, people_error = _index(db, directory)
+    if people_error:
+        raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=people_error)
+    plan = make_plan(db, body, index)
+    if any(item.action == ACT_MOVE and item.move is None for item in plan.rows):
+        raise HTTPException(
+            status_code=422, detail="Entscheide zuerst bei jedem Wechsel, was passieren soll."
+        )
+    done = ApplyOut(
+        created=0,
+        filled=0,
+        adapted=0,
+        moved=0,
+        unchanged=0,
+        skipped=0,
+        departments_created=0,
+        departments_renamed=0,
+        hardware_left=0,
+    )
+    departments = _departments(db)
+    # Kostenstellen: umbenennen, merken, anlegen
+    for target in plan.targets.values():
+        if target.action == DEPT_RENAME and target.department_id is not None:
+            dept = departments[target.department_id]
+            if dept.name != target.name:
+                _audit(
+                    db,
+                    request,
+                    user,
+                    "abteilung_umbenannt",
+                    "abteilung",
+                    dept.id,
+                    {"quelle": "personalliste"},
+                )
+                dept.name = target.name
+                done.departments_renamed += 1
+            _forget_alias(db, target.key)
+        elif target.action == DEPT_MAP and target.department_id is not None:
+            alias = db.scalar(
+                select(InventoryDepartmentAlias).where(InventoryDepartmentAlias.key == target.key)
+            )
+            if alias is None:
+                alias = InventoryDepartmentAlias(key=target.key[:200])
+                db.add(alias)
+            alias.list_name = target.list_name[:200]
+            alias.department_id = target.department_id
+            alias.created_by = user.display_name[:200]
+        elif target.action == DEPT_CREATE:
+            dept = InventoryDepartment(name=target.name)
+            db.add(dept)
+            db.flush()
+            target.department_id = dept.id
+            done.departments_created += 1
+            _forget_alias(db, target.key)
+    db.flush()
+    hardware = _hardware_counts(db, "position_id")
+    for item in plan.rows:
+        person = item.person
+        target_id = item.target.department_id if item.target else None
+        if person is not None and item.chosen:
+            remember(db, item.row.name, person.oid, person.name, person.upn, user.display_name)
+        if item.action in (ACT_SKIP, ACT_CHOOSE) or person is None:
+            done.skipped += 1
+            continue
+        if item.action == ACT_SAME:
+            done.unchanged += 1
+        elif item.action == ACT_CREATE:
+            _new_position(db, user, item.title, target_id, person)
+            done.created += 1
+        elif item.action == ACT_FILL and item.position is not None:
+            _occupy(db, user, item.position, person)
+            done.filled += 1
+        elif item.action == ACT_MOVE and item.move is not None:
+            move = item.move.action
+            if move == MOVE_KEEP:
+                done.unchanged += 1
+            elif move == MOVE_ADAPT and item.position is not None:
+                old = departments.get(item.position.department_id or 0)
+                item.position.department_id = target_id
+                new_name = item.target.name if item.target else ""
+                add_staff_event(
+                    db,
+                    user,
+                    "Aus der Personalliste: Abteilung "
+                    f"{old.name if old else 'keine'} → {new_name or 'keine'}",
+                    position_id=item.position.id,
+                )
+                done.adapted += 1
+            elif move in (MOVE_TO_FREE, MOVE_NEW):
+                if move == MOVE_TO_FREE and item.position is not None:
+                    new_row = item.position
+                    _occupy(db, user, new_row, person)
+                else:
+                    new_row = _new_position(db, user, item.title, target_id, person)
+                for old_row in item.current:
+                    done.hardware_left += hardware.get(old_row.id, 0)
+                    _vacate(db, user, old_row, new_row.number)
+                done.moved += 1
+    _audit(
+        db,
+        request,
+        user,
+        "personalliste_uebernommen",
+        "import",
+        0,
+        {
+            "angelegt": done.created,
+            "besetzt": done.filled,
+            "angepasst": done.adapted,
+            "umgesetzt": done.moved,
+            "unveraendert": done.unchanged,
+            "weggelassen": done.skipped,
+            "abteilungen_neu": done.departments_created,
+            "abteilungen_umbenannt": done.departments_renamed,
+        },
+    )
+    db.commit()
+    return done
+
+
+def _forget_alias(db: Session, key: str) -> None:
+    alias = db.scalar(select(InventoryDepartmentAlias).where(InventoryDepartmentAlias.key == key))
+    if alias is not None:
+        db.delete(alias)

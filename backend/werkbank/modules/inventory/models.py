@@ -308,6 +308,25 @@ class InventoryDepartment(Base):
     name: Mapped[str] = mapped_column(String(80), unique=True)
 
 
+class InventoryDepartmentAlias(Base):
+    """Gemerkt: eine Kostenstelle aus der Personalliste entspricht dieser Abteilung.
+
+    Entsteht beim Abgleich mit der Personalliste, wenn jemand „Entspricht Abteilung …“ wählt.
+    """
+
+    __tablename__ = "inventory_department_aliases"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    # Bezeichnung der Kostenstelle, normalisiert (`licensing.importer.normalize`)
+    key: Mapped[str] = mapped_column(String(200), unique=True)
+    list_name: Mapped[str] = mapped_column(String(200))
+    department_id: Mapped[int] = mapped_column(
+        ForeignKey("inventory_departments.id", ondelete="CASCADE"), index=True
+    )
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    created_by: Mapped[str] = mapped_column(String(200), default="", server_default="")
+
+
 class InventoryNumberRange(Base):
     """Nummernkreis: Präfix und nächste Zahl, z. B. für Stellen „ST-“ und 12 → „ST-012“."""
 

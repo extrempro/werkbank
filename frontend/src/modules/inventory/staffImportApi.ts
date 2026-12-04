@@ -1,0 +1,141 @@
+/** IT-Bestand: Abgleich der Stellen mit der Personalliste. */
+import { postJson } from "../../api";
+import { readPersonnelFile, type ColumnRole, type ImportCandidate } from "../licensing/api";
+
+const BASE = "/api/inventory/staff-import";
+
+export interface StaffSheet {
+  name: string;
+  columns: { header: string; role: ColumnRole }[];
+  rows: string[][];
+}
+
+export interface StaffSheetIn {
+  name: string;
+  roles: ColumnRole[];
+  headers: string[];
+  rows: string[][];
+}
+
+export type DepartmentAction = "umbenennen" | "entspricht" | "anlegen";
+
+export interface DepartmentChoice {
+  cost_center: string;
+  action: DepartmentAction;
+  department_id: number | null;
+}
+
+export interface PersonChoice {
+  row_id: string;
+  /** null: Zeile weglassen */
+  oid: string | null;
+}
+
+export type MoveAction = "anpassen" | "umsetzen" | "neu" | "lassen";
+
+export interface MoveChoice {
+  row_id: string;
+  action: MoveAction;
+  position_id: number | null;
+}
+
+export interface StaffPlanIn {
+  sheets: StaffSheetIn[];
+  departments: DepartmentChoice[];
+  people: PersonChoice[];
+  moves: MoveChoice[];
+}
+
+export interface CostCenter {
+  cost_center: string;
+  rows: number;
+  status: "passt" | "gemerkt" | "neu";
+  department_id: number | null;
+  department_name: string;
+  suggestion: {
+    action: "umbenennen" | "entspricht";
+    department_id: number;
+    department_name: string;
+    count: number;
+    total: number;
+  } | null;
+}
+
+export interface CostCenters {
+  cost_centers: CostCenter[];
+  departments: { id: number; name: string; positions: number }[];
+  people_error: string;
+}
+
+export interface PositionRef {
+  id: number;
+  number: string;
+  name: string;
+  department: string;
+  person_name: string;
+  hardware: number;
+}
+
+export type StaffAction =
+  "anlegen" | "besetzen" | "unveraendert" | "wechsel" | "auswahl" | "weglassen";
+
+export interface StaffRow {
+  id: string;
+  sheet: string;
+  line: number;
+  name: string;
+  cost_center: string;
+  staff_group: string;
+  title: string;
+  department: string;
+  department_new: boolean;
+  match: string;
+  person: ImportCandidate | null;
+  candidates: ImportCandidate[];
+  chosen: boolean;
+  action: StaffAction;
+  note: string;
+  hints: string[];
+  position: PositionRef | null;
+  current: PositionRef[];
+  free: PositionRef[];
+  move: MoveAction | null;
+  move_position_id: number | null;
+}
+
+export interface DepartmentChange {
+  cost_center: string;
+  action: "passt" | "gemerkt" | DepartmentAction;
+  department_id: number | null;
+  name: string;
+  old_name: string;
+}
+
+export interface StaffPreview {
+  rows: StaffRow[];
+  departments: DepartmentChange[];
+  missing: PositionRef[];
+  counts: Partial<Record<StaffAction | "wechsel_offen", number>>;
+  people_error: string;
+}
+
+export interface StaffApplyResult {
+  created: number;
+  filled: number;
+  adapted: number;
+  moved: number;
+  unchanged: number;
+  skipped: number;
+  departments_created: number;
+  departments_renamed: number;
+  hardware_left: number;
+}
+
+export const readStaffList = (file: File): Promise<{ sheets: StaffSheet[] }> =>
+  readPersonnelFile(`${BASE}/read`, file);
+export const fetchCostCenters = (body: StaffPlanIn): Promise<CostCenters> =>
+  postJson(`${BASE}/cost-centers`, body);
+export const previewStaffImport = (body: StaffPlanIn): Promise<StaffPreview> =>
+  postJson(`${BASE}/preview`, body);
+export const applyStaffImport = (body: StaffPlanIn): Promise<StaffApplyResult> =>
+  postJson(`${BASE}/apply`, body);
