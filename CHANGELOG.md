@@ -4,6 +4,13 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.225.1] – 2026-12-04
+
+### Geändert
+- Farben der Code-Hervorhebung (`--code-*`) stehen wie alle Farben in `:root` und `:root[data-theme="dunkel"]`, nicht mehr am Codeblock.
+- Budget-Statistik: feste Höhen und Mindestbreiten als Klassen (`stat-plot-240/220/160`, `stat-columns-440/420`) statt Inline-Styles; berechnete Werte bleiben inline.
+- `docs/design.md`: Code-Farben und Regel für Inline-Styles.
+
 ## [0.225.0] – 2026-12-04
 
 ### Geändert
