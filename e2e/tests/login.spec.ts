@@ -56,11 +56,24 @@ test("Evergreen-Leser sehen nur Start und die Neuerungen unter Microsoft 365", a
   await expect(page).toHaveURL(/\/m365\/neuerungen$/);
 });
 
-test("Abmelden führt zur Login-Seite", async ({ page }) => {
+test("Abmelden führt zur Login-Seite mit Bestätigung", async ({ page }) => {
   await loginAs(page, ["Config.Reader"], "Lea Leser");
   await page.goto("/");
   const menu = await openAccountMenu(page);
   await menu.getByRole("menuitem", { name: "Abmelden" }).click();
+  await expect(
+    page.getByRole("heading", { level: 2, name: "Du bist abgemeldet" }),
+  ).toBeVisible();
+  await expect(page.getByRole("status")).toContainText(
+    "Deine Sitzung in der Werkbank ist beendet.",
+  );
+  await expect(
+    page.getByRole("link", { name: "Wieder anmelden" }),
+  ).toHaveAttribute("href", "/auth/login");
+  // Der Hinweis verschwindet aus der Adresse, Neuladen zeigt die normale Anmeldung
+  await expect(page).toHaveURL(/\/$/);
+  await expectNoA11yViolations(page);
+  await page.reload();
   await expect(
     page.getByRole("link", { name: "Mit Microsoft anmelden" }),
   ).toBeVisible();

@@ -27,5 +27,6 @@ def devices_tasks(db: Session, user: CurrentUser, settings: Settings) -> list[Ta
             subtitle="Mit dem Admin-Konto freigeben oder verwerfen",
             link="/m365/geraete/zuordnung?ansicht=freigabe",
             count=int(waiting),
+            group="dich",
         )
     ]

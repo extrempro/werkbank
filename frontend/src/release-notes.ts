@@ -24,6 +24,28 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.229.0",
+    date: "2026-12-04",
+    summary: "Neue Startseite mit Überblick und gruppierten Aufgaben, neue Anmeldeseite.",
+    sections: [
+      {
+        area: "Startseite",
+        entries: [
+          "Die Startseite ist ruhiger aufgebaut: Oben steht ein Überblick, wie viele Bereiche dich brauchen, was eine Frist hat und wie viel seit deinem letzten Besuch neu ist.",
+          "„Braucht dich“ ist jetzt in „Mit Frist“, „Für dich“ und „Zum Abarbeiten“ gegliedert. Was eine Frist hat, steht immer oben.",
+          "Rechts zeigt „Bereiche im Blick“ den Stand deiner Bereiche, darunter stehen die zuletzt besuchten und die angehefteten Seiten.",
+        ],
+      },
+      {
+        area: "Anmelden",
+        entries: [
+          "Die Anmeldeseite ist neu gestaltet, mit einer kleinen Werkbank, an der die Werkzeuge pendeln.",
+          "Nach dem Abmelden bestätigt die Werkbank „Du bist abgemeldet“ und erinnert daran, dass du bei Microsoft noch angemeldet bist.",
+        ],
+      },
+    ],
+  },
+  {
     version: "0.228.0",
     date: "2026-12-04",
     summary: "Die Werkbank nutzt jetzt PostgreSQL 18.",

@@ -182,6 +182,8 @@ def test_netbird_task_only_for_approvers(db: Session) -> None:
     tasks = approver.get("/api/tasks").json()["tasks"]
     netbird = [t for t in tasks if t["title"] == "Änderungen in NetBird bestätigen"]
     assert netbird and netbird[0]["count"] == 1
+    # Nur Bestätiger: auf der Startseite unter „Für dich“
+    assert netbird[0]["group"] == "dich"
     assert "davon 1 kritisch" in netbird[0]["subtitle"]
     assert not [t for t in reader.get("/api/tasks").json()["tasks"] if "NetBird" in t["title"]]
 

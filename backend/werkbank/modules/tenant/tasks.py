@@ -43,6 +43,7 @@ def tenant_tasks(db: Session, user: CurrentUser, settings: Settings) -> list[Tas
                 subtitle=f"Ablauf in höchstens {levels[0]} Tagen: rechtzeitig erneuern",
                 link=CREDENTIALS_LINK,
                 count=expiring,
+                group="frist",
             )
         )
     if expired:
@@ -53,6 +54,7 @@ def tenant_tasks(db: Session, user: CurrentUser, settings: Settings) -> list[Tas
                 subtitle="Erneuern oder, wenn nicht mehr gebraucht, in Entra entfernen",
                 link=CREDENTIALS_LINK,
                 count=expired,
+                group="frist",
             )
         )
     return tasks

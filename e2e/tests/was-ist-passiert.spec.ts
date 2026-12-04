@@ -12,17 +12,22 @@ test("Startseite: Braucht dich, seit dem letzten Besuch und „Was ist passiert?
   );
   await page.goto("/");
   await expect(
-    page.getByRole("heading", { level: 2, name: "Braucht dich" }),
+    page.getByRole("heading", { level: 2, name: /^Braucht dich/ }).first(),
   ).toBeVisible();
   const since = page.getByRole("region", {
     name: /Seit deinem letzten Besuch/,
   });
   await expect(since).toBeVisible();
   await expect(since.getByText(/Nichts Neues seit|Neuigkeit/)).toBeVisible();
-  await expect(page.getByText(/Neuigkeit(en)? seit/).first()).toBeVisible();
+  const overview = page.getByRole("region", { name: "Überblick" });
+  await expect(overview.getByText(/^Neu seit/)).toBeVisible();
+  await expect(overview).toContainText(/\d+ Neuigkeit/);
+  await expect(
+    since.getByRole("link", { name: "Alles ansehen" }),
+  ).toHaveAttribute("href", "/was-ist-passiert");
   await expectNoA11yViolations(page);
 
-  await since.getByRole("link", { name: "Was ist passiert?" }).click();
+  await page.getByRole("link", { name: "Was ist passiert?" }).click();
   await expect(page).toHaveURL(/\/was-ist-passiert$/);
   await expect(
     page.getByRole("heading", { level: 1, name: /Was ist passiert\?/ }),

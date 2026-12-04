@@ -4,6 +4,19 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.229.0] – 2026-12-04
+
+### Neu
+- Startseite neu gegliedert: Kopf mit Datum, Begrüßung und Knopf „Was ist passiert?“; darunter ein Überblick mit Bereichen mit Aufgaben, Aufgaben mit Frist, Neuigkeiten seit dem letzten Besuch und (mit Recht) dem Stand der M365-Konfiguration.
+- Aufgaben haben eine Gruppe (`TaskItem.group`: `frist`, `dich`, `stapel`; `GET /api/tasks` liefert `group`). „Braucht dich“ zeigt sie in „Mit Frist“, „Für dich“ und „Zum Abarbeiten“, je Aufgabe mit Modul und Anzahl; Info-Symbol `start.braucht_dich`.
+- Anmeldeseite neu: links auf dunkler Fläche ein Bild der Werkbank mit pendelndem Ringschlüssel und Hammer (still bei „Bewegung reduzieren“) und Symbole der Bereiche, rechts die Anmeldung. Am Handy steht das Bild als Band über der Anmeldung.
+- Nach dem Abmelden leitet der Server auf `/?abgemeldet=1`; die Anmeldeseite zeigt „Du bist abgemeldet“ mit Hinweis auf die weiter bestehende Anmeldung bei Microsoft und „Wieder anmelden“.
+
+### Geändert
+- Modul-Kacheln der Startseite werden zu „Bereiche im Blick“ (Zeilen mit Stand); „Seit deinem letzten Besuch“ in zwei Spalten mit Zeitpunkt in der Überschrift, „für dich“ statt „braucht dich“, Link „Alles ansehen“. „Angeheftet“ ohne Einträge nur als schmaler Hinweis.
+- Sitzung abgelaufen: Überschrift „Erneut anmelden“ und Hinweis als farbiger Kasten.
+- Handbuch (Startseite, Anmelden und abmelden) und Spezifikation angepasst.
+
 ## [0.228.0] – 2026-12-04
 
 ### Geändert

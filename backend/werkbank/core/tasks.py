@@ -6,6 +6,7 @@ gespeichert. Eine Tabelle für einzeln zugewiesene Aufgaben kommt mit der Workfl
 
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
+from typing import Literal
 
 from fastapi import APIRouter, Request
 from pydantic import BaseModel
@@ -15,16 +16,23 @@ from werkbank.config import Settings
 from werkbank.core.deps import CurrentUserDep, DbDep, SettingsDep
 from werkbank.core.sessions import CurrentUser
 
+TaskGroup = Literal["frist", "dich", "stapel"]
+
 
 @dataclass(frozen=True)
 class TaskItem:
-    """Eine Aufgabe für die Startseite. count: wie viele Dinge dahinter stehen."""
+    """Eine Aufgabe für die Startseite. count: wie viele Dinge dahinter stehen.
+
+    group ordnet sie auf der Startseite ein: „frist“ (ein Termin rückt näher oder ist vorbei),
+    „dich“ (dir zugewiesen oder nur von dir zu bestätigen), „stapel“ (zum Abarbeiten).
+    """
 
     module: str
     title: str
     link: str
     subtitle: str | None = None
     count: int = 1
+    group: TaskGroup = "stapel"
 
 
 TaskProvider = Callable[[Session, CurrentUser, Settings], list[TaskItem]]
@@ -38,6 +46,7 @@ class TaskOut(BaseModel):
     subtitle: str | None
     link: str
     count: int
+    group: TaskGroup
 
 
 class TasksOut(BaseModel):
@@ -60,6 +69,7 @@ def list_tasks(
                 subtitle=item.subtitle,
                 link=item.link,
                 count=item.count,
+                group=item.group,
             )
             for item in items
         ],

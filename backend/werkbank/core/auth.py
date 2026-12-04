@@ -320,7 +320,8 @@ def logout(request: Request, db: DbDep) -> RedirectResponse:
     if token:
         write_audit(db, module="kern", action="abmeldung", ip=_client_ip(request))
         delete_session(db, token)
-    response = RedirectResponse("/", status_code=status.HTTP_303_SEE_OTHER)
+    # Die Anmeldeseite zeigt dann „Du bist abgemeldet“ (nur ein Hinweis, keine Daten)
+    response = RedirectResponse("/?abgemeldet=1", status_code=status.HTTP_303_SEE_OTHER)
     response.delete_cookie(SESSION_COOKIE, path="/", secure=True, httponly=True)
     return response
 

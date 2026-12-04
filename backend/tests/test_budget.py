@@ -673,6 +673,8 @@ def test_contracts_bind_budget_and_raise_tasks(db: Session) -> None:
     assert budget_tasks_of(reader) == []
     tasks = budget_tasks_of(manager)
     assert [(task["count"], task["link"]) for task in tasks] == [(1, "/budget/vertraege")]
+    # Ein Termin: auf der Startseite unter „Mit Frist“
+    assert tasks[0]["group"] == "frist"
 
     # Gekündigt: kein Termin mehr, keine Aufgabe, Kosten nur bis zum Kündigungstag.
     url = f"{BASE}/contracts/{first['id']}"
