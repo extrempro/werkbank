@@ -131,6 +131,13 @@ Ziel: Jeder Screen sieht gleich aufgebaut aus und wird gleich bedient. Maßstab 
 - **Excel-Export:** „Excel-Export“ über der Liste lädt alle Treffer des Filters, „Auswahl exportieren“ die gewählten, jeweils mit den Spalten der Liste. Erzeugt wird die Datei auf dem Server (`core/xlsx.py`, Texte nie als Formel); jeder Export steht im Audit-Log. Leserechte genügen für den Export.
 - Bausteine: `components/Bulk.tsx` (`useSelection`, `SelectionBar`, `BulkSummary`, `BULK_TYPE_LIMIT`, `useBulkRun` für Vorschau, Dialog und Rückmeldung in einem), `useConfirm` aus `components/ConfirmDialog.tsx` und `downloadFile` aus `api.ts`.
 
+### Kopieren
+
+- Werte, die man in ein anderes System übernimmt (Anmeldename, Gruppenname, DNS-Werte), bekommen direkt dahinter das Symbol „kopieren“ (`components/CopyButton.tsx`): 28 × 28 px, am Handy 44 × 44 px, ohne Rahmen, Farbe `--farbe-text-leise`, beim Darüberfahren neutrale Fläche, sichtbarer Fokus.
+- Der Name steht in `aria-label` und `title` und sagt, was kopiert wird („Anmeldename kopieren“).
+- Nach dem Klick zwei Sekunden ein Haken auf grüner Fläche mit der Blase „Kopiert“, bei einem Fehler ein Warnzeichen auf roter Fläche mit „Ging nicht“; beides für Screenreader angesagt.
+- Ohne Zwischenablage (kein sicherer Kontext) fehlt das Symbol.
+
 ### Prüfen und entscheiden (Prüfblatt)
 
 Für Listen, in denen Einträge einzeln geprüft und entschieden werden: Abweichungen, Vorgänge, Befunde, Änderungen zum Bewerten oder Bestätigen. Stammdaten-Listen (Liste und Ansicht daneben) und Seiten mit eigenem Detail (Tickets, Projekte) sind ausgenommen.

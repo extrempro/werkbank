@@ -218,7 +218,8 @@ function DnsSheet({
             </p>
             <ul className="review-copy">
               <li>
-                Name: <code>{row.fqdn}</code> <CopyButton value={row.fqdn} label="Namen kopieren" />
+                Name: <code>{row.fqdn}</code>
+                <CopyButton value={row.fqdn} label="Namen kopieren" />
               </li>
               {expected.length > 0 && (
                 <li>

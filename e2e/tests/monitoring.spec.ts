@@ -320,6 +320,12 @@ test("DNS-Abgleich: Abweichung im Prüfblatt bewusst so lassen", async ({
     "192.0.2.5",
   );
   await expect(sheet.getByText("1 von 2")).toBeVisible();
+  // Kopieren als kleines Symbol hinter dem Wert
+  const copy = sheet.getByRole("button", { name: "Namen kopieren" });
+  await expect(copy).toBeVisible();
+  await expect(copy).toHaveText("");
+  const size = await copy.boundingBox();
+  expect(size!.width).toBeLessThanOrEqual(44);
   await expectNoA11yViolations(page);
   await sheet.getByLabel(/Grund/).fill("Umzug geplant");
   await sheet.getByRole("button", { name: "So lassen" }).click();
