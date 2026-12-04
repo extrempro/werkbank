@@ -155,6 +155,7 @@ export function GeneralSettings({ settings, onChange, parts = ALL_PARTS }: Gener
                 {(control) => (
                   <input
                     {...control}
+                    required
                     type="text"
                     value={host}
                     maxLength={253}
@@ -168,6 +169,7 @@ export function GeneralSettings({ settings, onChange, parts = ALL_PARTS }: Gener
                 {(control) => (
                   <input
                     {...control}
+                    required
                     type="number"
                     value={port}
                     min={1}
@@ -187,6 +189,7 @@ export function GeneralSettings({ settings, onChange, parts = ALL_PARTS }: Gener
                 {(control) => (
                   <input
                     {...control}
+                    required
                     type="email"
                     value={senderAddress}
                     maxLength={320}

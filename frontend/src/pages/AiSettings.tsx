@@ -214,6 +214,7 @@ export function AiSettings({ ai, onChange }: AiSettingsProps) {
             {(control) => (
               <input
                 {...control}
+                required
                 type="number"
                 value={rate}
                 min={ai.texts_per_hour_min}
