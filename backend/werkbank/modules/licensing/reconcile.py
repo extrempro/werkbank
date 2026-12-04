@@ -247,7 +247,13 @@ def _event(db: Session, position_id: int, user_name: str, text: str) -> None:
 
 
 def candidate_json(item: Candidate) -> dict[str, object]:
-    return {"oid": item.oid, "name": item.name, "upn": item.upn, "enabled": item.enabled}
+    return {
+        "oid": item.oid,
+        "name": item.name,
+        "upn": item.upn,
+        "enabled": item.enabled,
+        "reason": item.reason,
+    }
 
 
 # Entscheidungen, die auch beim nächsten Abgleich gelten (kein neuer Vorgang)

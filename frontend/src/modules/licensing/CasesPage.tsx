@@ -620,7 +620,9 @@ function PersonDecision({ item, busy, run }: { item: LicenseCase; busy: boolean;
           ...item.candidates.map((candidate) => ({
             value: candidate.oid,
             label: candidate.name,
-            hint: `${candidate.upn}${candidate.enabled ? "" : " · deaktiviert"}`,
+            hint: [candidate.upn, candidate.reason, candidate.enabled ? "" : "deaktiviert"]
+              .filter(Boolean)
+              .join(" · "),
           })),
           { value: "andere", label: "Andere Person suchen" },
         ]}
@@ -635,6 +637,12 @@ function PersonDecision({ item, busy, run }: { item: LicenseCase; busy: boolean;
           value={other}
           onChange={setOther}
         />
+      )}
+      {item.list_name && (
+        <p className="small">
+          Die Werkbank merkt sich die Zuordnung: Beim nächsten Abgleich ist „{item.list_name}“ dann
+          eindeutig. Gemerkte Zuordnungen findest du unter „Abgleich Personalliste“.
+        </p>
       )}
       <div className="actions">
         <button

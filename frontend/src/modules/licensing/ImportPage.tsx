@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { errorText } from "../../api";
+import { errorText, formatDateTime } from "../../api";
 import { ConfirmButton } from "../../components/ConfirmDialog";
 import { Feedback, type FeedbackMessage } from "../../components/Feedback";
 import { Field } from "../../components/Field";
@@ -16,6 +16,8 @@ import {
 } from "../../navigation";
 import {
   applyImport,
+  deleteNameLink,
+  fetchNameLinks,
   fetchOrgs,
   fetchPackages,
   previewImport,
@@ -28,6 +30,7 @@ import {
   type ImportSheet,
   type ImportSheetIn,
   type MatchCategory,
+  type NameLink,
   type Org,
   type Package,
 } from "./api";
@@ -313,6 +316,8 @@ export function ImportPage() {
           )}
         </FormStep>
       )}
+
+      {step === 1 && <NameLinks onMessage={setMessage} />}
 
       {sheets && step === 2 && (
         <FormStep number={2} title="Blätter und Spalten zuordnen">
@@ -737,6 +742,14 @@ function PreviewRow({ row }: { row: ImportPreviewRow }) {
             <span className={row.match === "eindeutig" ? "pill pill-ok" : "pill pill-todo"}>
               {MATCH_LABELS[row.match]}
             </span>
+            {row.person?.reason && ` · ${row.person.reason}`}
+          </span>
+        )}
+        {row.match === "aehnlich" && row.candidates[0] && (
+          <span className="fg-sub">
+            Vorschlag: {row.candidates[0].name}
+            {row.candidates[0].reason && ` (${row.candidates[0].reason})`}
+            {row.candidates.length > 1 && ` und ${row.candidates.length - 1} weitere`}
           </span>
         )}
       </td>
@@ -759,5 +772,83 @@ function PreviewRow({ row }: { row: ImportPreviewRow }) {
             ))}
       </td>
     </tr>
+  );
+}
+
+/** Gemerkte Zuordnungen: Name aus der Liste → Person in Entra, mit „Vergessen“. */
+function NameLinks({ onMessage }: { onMessage: (message: FeedbackMessage) => void }) {
+  const [links, setLinks] = useState<NameLink[] | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    fetchNameLinks().then(setLinks, () =>
+      onMessage({ kind: "alert", text: "Die gemerkten Zuordnungen ließen sich nicht laden." }),
+    );
+  }, [onMessage]);
+
+  const forget = (link: NameLink) => {
+    setBusy(true);
+    deleteNameLink(link.id)
+      .then(() => {
+        setLinks((current) => (current ?? []).filter((item) => item.id !== link.id));
+        onMessage({ kind: "status", text: `Zuordnung für „${link.list_name}“ vergessen.` });
+      })
+      .catch((problem: unknown) =>
+        onMessage({ kind: "alert", text: errorText(problem, "Das hat nicht geklappt.") }),
+      )
+      .finally(() => setBusy(false));
+  };
+
+  return (
+    <section className="panel lz-name-links" aria-labelledby="lz-name-links-title">
+      <h2 id="lz-name-links-title">
+        Gemerkte Zuordnungen{links ? ` (${links.length})` : ""}{" "}
+        <InfoTip term="lizenzen.gemerkte-zuordnung" />
+      </h2>
+      <p className="small">
+        Wählst du in einem Vorgang die Person von Hand, merkt sich die Werkbank den Namen aus der
+        Liste. Beim nächsten Abgleich ist er dann eindeutig, auch wenn er in Entra anders
+        geschrieben ist.
+      </p>
+      {links === null ? (
+        <p role="status">Wird geladen …</p>
+      ) : links.length === 0 ? (
+        <p>Noch keine Zuordnungen gemerkt.</p>
+      ) : (
+        <ul className="lz-name-links-list">
+          {links.map((link) => (
+            <li key={link.id}>
+              <span className="lz-name-link-text">
+                <strong>{link.list_name}</strong>
+                <span aria-hidden="true"> → </span>
+                <span className="visually-hidden"> gehört zu </span>
+                <PersonName oid={link.person_oid} name={link.person_name || link.person_upn} />
+                <span className="fg-sub">
+                  {[
+                    link.person_upn,
+                    `gemerkt am ${formatDateTime(link.created_at)}`,
+                    link.created_by && `von ${link.created_by}`,
+                  ]
+                    .filter(Boolean)
+                    .join(" · ")}
+                </span>
+              </span>
+              <ConfirmButton
+                className="button button-secondary"
+                disabled={busy}
+                confirm={{
+                  title: "Zuordnung vergessen?",
+                  text: `Beim nächsten Abgleich sucht die Werkbank „${link.list_name}“ wieder über den Namen. An bestehenden Stellen ändert sich nichts.`,
+                  action: "Vergessen",
+                }}
+                onConfirm={() => forget(link)}
+              >
+                Vergessen
+              </ConfirmButton>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
   );
 }

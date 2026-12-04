@@ -25,6 +25,7 @@ from werkbank.modules.licensing.entra import Member
 from werkbank.modules.licensing.importer import (
     PeopleIndex,
     map_rows,
+    name_key,
     normalize,
     suggest_roles,
 )
@@ -37,6 +38,10 @@ JOERG = "66666666-0000-0000-0000-000000000004"
 OLD = "66666666-0000-0000-0000-000000000005"
 VON = "66666666-0000-0000-0000-000000000006"
 ANNA = "66666666-0000-0000-0000-000000000007"
+SANDRA = "66666666-0000-0000-0000-000000000008"
+ALEX = "66666666-0000-0000-0000-000000000009"
+LENA = "66666666-0000-0000-0000-000000000010"
+TOM = "66666666-0000-0000-0000-000000000011"
 
 USERS = [
     Member(PERSON, "Ina Beispiel (IT)", "ina@example.com", "Ina", "Beispiel", True),
@@ -164,8 +169,55 @@ def test_match_by_given_and_surname() -> None:
     assert index.match("Max", "Mustr").category == "aehnlich"
     assert index.match("Paula", "Unbekannt").category == "nicht_gefunden"
     assert index.match("", "").category == "ohne_namen"
-    # Vor- und Nachname getrennt: „Muster Max“ ist nicht Max Muster
-    assert index.match("Muster", "Max").category == "nicht_gefunden"
+    # Vor- und Nachname vertauscht: nur ein Vorschlag mit Grund, nie eindeutig
+    swapped = index.match("Muster", "Max")
+    assert swapped.category == "aehnlich"
+    assert swapped.candidates[0].oid == MAX
+    assert swapped.candidates[0].reason == "Vor- und Nachname vertauscht"
+
+
+def test_match_more_features() -> None:
+    """Mail, Anmeldename, Doppelname, Kurzform, Anzeigename: nur Vorschläge mit Grund."""
+    people = [
+        Member(SANDRA, "Sandra K.", "s.koch@example.com", "", "", True, "sandra.koch@example.com"),
+        Member(ALEX, "Alexander Ost", "alex.ost@example.com", "Alexander", "Ost", True),
+        Member(LENA, "Lena Berg", "lena@example.com", "Lena", "Berg-Tal", True),
+        Member(TOM, "Tom Wiese (Technik)", "t42@example.com", "", "", True),
+    ]
+    index = PeopleIndex(people)
+
+    def first(given: str, surname: str) -> tuple[str, str, str]:
+        found = index.match(given, surname)
+        assert found.candidates, (given, surname, found.category)
+        return found.category, found.candidates[0].oid, found.candidates[0].reason
+
+    # Vorname und Nachname fehlen in Entra: über die Mailadresse bzw. den Anmeldenamen
+    assert first("Sandra", "Koch") == ("aehnlich", SANDRA, "über die Mailadresse")
+    assert first("Steffi", "Koch") == ("aehnlich", SANDRA, "über den Anmeldenamen")
+    # Kurzform des Vornamens
+    assert first("Alex", "Ost") == ("aehnlich", ALEX, "Kurzform des Vornamens")
+    # Doppelname in Entra, einfacher Name in der Liste (und umgekehrt)
+    assert first("Lena", "Berg") == ("aehnlich", LENA, "Doppelname")
+    assert first("Lena", "Tal") == ("aehnlich", LENA, "Doppelname")
+    # Nur der Anzeigename passt
+    assert first("Tom", "Wiese") == ("aehnlich", TOM, "über den Anzeigenamen")
+    # Kurze Teile vor dem @ zählen nicht (Zufallstreffer)
+    assert index.match("T", "W").category == "nicht_gefunden"
+
+
+def test_match_remembered_link() -> None:
+    """Eine gemerkte Zuordnung macht den Namen eindeutig, auch ohne gleichen Namen in Entra."""
+    links = {name_key("Anna Maria Probe"): ANNA.upper(), name_key("Olga Altmann"): OLD}
+    index = PeopleIndex(USERS, links)
+    found = index.match("Anna-Maria", "Probe")
+    assert found.category == "eindeutig"
+    assert found.person is not None and found.person.oid == ANNA
+    assert found.person.reason == "gemerkte Zuordnung"
+    # Konto deaktiviert bleibt deaktiviert
+    assert index.match("Olga", "Altmann").category == "deaktiviert"
+    # Person nicht mehr in Entra: Zuordnung zählt nicht
+    gone = PeopleIndex([u for u in USERS if u.oid != ANNA], links)
+    assert gone.match("Anna Maria", "Probe").category == "nicht_gefunden"
 
 
 def _read(client: TestClient, data: bytes) -> list[dict[str, Any]]:
@@ -432,3 +484,50 @@ def test_keep_case_with_reason(manager: tuple[TestClient, FakeDirectory], db: Se
     again = client.post(f"{BASE}/cases/{case.id}/lassen", json={"reason": "x"}, headers=HEADERS)
     assert again.status_code == 409
     assert client.post(f"{BASE}/cases/999999/lassen", headers=HEADERS).status_code == 404
+
+
+@pytest.mark.db
+def test_remembered_link_from_case(manager: tuple[TestClient, FakeDirectory], db: Session) -> None:
+    """Person im Vorgang gewählt → beim nächsten Abgleich eindeutig; ansehen und löschen."""
+    client, _ = manager
+    org = post(client, "/orgs", {"name": "Organisation A"})[0]
+    rows = [LIST[0], ["Verwaltung", "Anna Maria", None, "Probe", "Assistenz"]]
+    sheet = _read(client, make_workbook([("Personalliste", rows)]))[0]
+    body = _body(sheet, org["id"], None)
+    assert client.post(f"{BASE}/import/apply", json=body, headers=HEADERS).status_code == 200
+    case = next(
+        item
+        for item in client.get(f"{BASE}/cases").json()["cases"]
+        if item["list_name"] == "Anna Maria Probe"
+    )
+    # Grund des Vorschlags kommt mit
+    assert case["candidates"][0]["reason"] == "Vorname ähnlich"
+    linked = client.post(
+        f"{BASE}/cases/{case['id']}/person",
+        json={"oid": ANNA, "name": "Anna Probe", "upn": "anna@example.com"},
+        headers=HEADERS,
+    )
+    assert linked.status_code == 200, linked.text
+    links = client.get(f"{BASE}/name-links").json()
+    assert [(item["list_name"], item["person_oid"]) for item in links] == [
+        ("Anna Maria Probe", ANNA)
+    ]
+    # Nächster Abgleich: eindeutig über die gemerkte Zuordnung
+    rows_again = client.post(f"{BASE}/import/preview", json=body, headers=HEADERS).json()["rows"]
+    anna = next(row for row in rows_again if row["name"] == "Anna Maria Probe")
+    assert anna["match"] == "eindeutig"
+    assert anna["person"]["reason"] == "gemerkte Zuordnung"
+    assert anna["cases"] == []
+    # Löschen
+    assert client.delete(f"{BASE}/name-links/{links[0]['id']}", headers=HEADERS).status_code == 204
+    assert client.delete(f"{BASE}/name-links/{links[0]['id']}", headers=HEADERS).status_code == 404
+    assert client.get(f"{BASE}/name-links").json() == []
+
+
+@pytest.mark.db
+def test_name_links_rights(db: Session) -> None:
+    from tests.test_m365_api import client_for
+
+    reader = client_for(["Lizenzen.Leser"], "lz-leser")
+    assert reader.get(f"{BASE}/name-links").status_code == 403
+    assert reader.delete(f"{BASE}/name-links/1", headers=HEADERS).status_code == 403

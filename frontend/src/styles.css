@@ -20824,6 +20824,38 @@ body.is-resizing * {
   padding: 16px 18px;
 }
 
+/* Gemerkte Zuordnungen (Name aus der Personalliste → Person in Entra) */
+.lz-name-links {
+  margin-top: 24px;
+  padding: 16px 18px;
+}
+
+.lz-name-links h2 {
+  margin-top: 0;
+}
+
+.lz-name-links-list {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.lz-name-links-list li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  padding: 10px 0;
+  border-top: 1px solid var(--farbe-rand);
+}
+
+.lz-name-link-text {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
 /* Datei wählen (components/FileDrop.tsx) */
 .file-drop-field {
   display: grid;

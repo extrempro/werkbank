@@ -745,6 +745,66 @@ describe("Abgleich mit der Personalliste", () => {
     expect(screen.getByRole("button", { name: "Datei auswählen" })).toBeTruthy();
   });
 
+  it("zeigt den Grund eines Vorschlags und vergisst gemerkte Zuordnungen", async () => {
+    const similar = {
+      ...preview.rows[1]!,
+      id: "Personalliste:3",
+      line: 3,
+      name: "Alex Ost",
+      match: "aehnlich" as const,
+      cases: ["person" as const],
+      candidates: [
+        {
+          oid: "o-alex",
+          name: "Alexander Ost",
+          upn: "alex@example.com",
+          enabled: true,
+          reason: "Kurzform des Vornamens",
+        },
+      ],
+    };
+    const remembered = {
+      ...preview.rows[0]!,
+      person: { ...preview.rows[0]!.person!, reason: "gemerkte Zuordnung" },
+    };
+    const calls = stubFetch({
+      "GET /api/licensing/orgs": ORGS,
+      "GET /api/licensing/packages": PACKAGES,
+      "GET /api/licensing/name-links": [
+        {
+          id: 4,
+          list_name: "Anna Maria Probe",
+          person_oid: "o-anna",
+          person_name: "Anna Probe",
+          person_upn: "anna@example.com",
+          created_at: "2026-12-03T08:00:00Z",
+          created_by: "Lea Leitung",
+        },
+      ],
+      "DELETE /api/licensing/name-links/4": null,
+      "POST /api/licensing/import/read": { sheets: [{ ...sheet, org_id: 1 }] },
+      "POST /api/licensing/import/preview": { ...preview, rows: [remembered, similar] },
+    });
+    render(<ImportPage />);
+    const links = await screen.findByRole("region", { name: /Gemerkte Zuordnungen \(1\)/ });
+    expect(within(links).getByText("Anna Maria Probe")).toBeTruthy();
+    fireEvent.click(within(links).getByRole("button", { name: "Vergessen" }));
+    const dialog = await screen.findByRole("alertdialog");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Vergessen" }));
+    await screen.findByText("Noch keine Zuordnungen gemerkt.");
+    expect(calls.some((call) => call.method === "DELETE")).toBe(true);
+
+    fireEvent.change(screen.getByLabelText(/Excel-Datei/), {
+      target: { files: [new File(["x"], "liste.xlsx")] },
+    });
+    fireEvent.click(await screen.findByRole("button", { name: "Weiter zur Vorschau" }));
+    const table = await screen.findByRole("table", { name: "Zeilen der Personalliste" });
+    expect(within(table).getByText(/gemerkte Zuordnung/)).toBeTruthy();
+    expect(
+      within(table).getByText("Vorschlag: Alexander Ost (Kurzform des Vornamens)"),
+    ).toBeTruthy();
+  });
+
   it("übernimmt nicht ohne Verbindung zu Entra", async () => {
     stubFetch({
       "GET /api/licensing/orgs": ORGS,
@@ -780,7 +840,13 @@ describe("Vorgänge", () => {
     match: "mehrdeutig",
     candidates: [
       { oid: "o-kim1", name: "Kim Neu", upn: "kim1@example.com", enabled: true },
-      { oid: "o-kim2", name: "Kim Neu", upn: "kim2@example.com", enabled: true },
+      {
+        oid: "o-kim2",
+        name: "Kim Neu",
+        upn: "kim2@example.com",
+        enabled: true,
+        reason: "über die Mailadresse",
+      },
     ],
     provisional_title: "",
     created_at: "2026-12-03T08:00:00Z",
@@ -839,7 +905,8 @@ describe("Vorgänge", () => {
     expect(within(sheetDialog).getByText(/mehrere Konten mit diesem Namen/)).toBeTruthy();
     const link = within(sheetDialog).getByRole("button", { name: "Verknüpfen" });
     expect(link).toBeDisabled();
-    fireEvent.click(within(sheetDialog).getByLabelText(/kim2@example.com/));
+    fireEvent.click(within(sheetDialog).getByLabelText(/kim2@example.com · über die Mailadresse/));
+    expect(within(sheetDialog).getByText(/merkt sich die Zuordnung/)).toBeTruthy();
     fireEvent.click(link);
     await screen.findByText("Person verknüpft.");
     expect(calls.find((call) => call.url.endsWith("/cases/1/person"))?.body).toMatchObject({

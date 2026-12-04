@@ -171,6 +171,8 @@ class Member:
     given_name: str
     surname: str
     enabled: bool
+    # Mailadresse (für den Abgleich mit der Personalliste, leer, wenn nicht gelesen)
+    mail: str = ""
 
 
 @dataclass(frozen=True)
@@ -320,7 +322,7 @@ class GraphLicenseDirectory(UtcmClient):
         return self._people(
             f"{GRAPH_URL}/users",
             {
-                "$select": "id,displayName,userPrincipalName,givenName,surname,accountEnabled",
+                "$select": "id,displayName,userPrincipalName,givenName,surname,accountEnabled,mail",
                 "$filter": "userType eq 'Member'",
                 "$top": "999",
             },
@@ -341,6 +343,7 @@ class GraphLicenseDirectory(UtcmClient):
                     given_name=_text(item.get("givenName"), 120),
                     surname=_text(item.get("surname"), 120),
                     enabled=item.get("accountEnabled") is not False,
+                    mail=_text(item.get("mail"), 200),
                 )
             )
         return members

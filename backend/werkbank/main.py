@@ -66,6 +66,7 @@ from werkbank.modules.licensing.bulk_api import router as licensing_bulk_router
 from werkbank.modules.licensing.cases_api import router as licensing_cases_router
 from werkbank.modules.licensing.deviations_api import router as licensing_deviations_router
 from werkbank.modules.licensing.import_api import router as licensing_import_router
+from werkbank.modules.licensing.name_links import router as licensing_name_links_router
 from werkbank.modules.licensing.notifications import licensing_tasks
 from werkbank.modules.licensing.quotas_api import router as licensing_quotas_router
 from werkbank.modules.m365_config.api import router as m365_config_router
@@ -249,6 +250,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(tickets_people_router)
     app.include_router(tickets_router)
     app.include_router(licensing_import_router)
+    app.include_router(licensing_name_links_router)
     app.include_router(licensing_bulk_router)
     app.include_router(licensing_cases_router)
     app.include_router(licensing_deviations_router)

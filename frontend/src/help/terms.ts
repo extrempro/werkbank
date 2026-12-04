@@ -91,7 +91,12 @@ export const HELP = {
   },
   "lizenzen.import-abgleich": {
     term: "Personen im Abgleich mit der Personalliste",
-    text: "Die Werkbank sucht jede Person über Vorname und Nachname einzeln in Entra, mit und ohne Vorsatzwort. Nur Eindeutiges wird direkt verknüpft, alles andere wird ein Vorgang.",
+    text: "Die Werkbank sucht jede Person über Vorname und Nachname einzeln in Entra, mit und ohne Vorsatzwort. Nur ein gleicher Name oder eine gemerkte Zuordnung wird direkt verknüpft. Passt nur etwas anderes (Kurzform, Doppelname, vertauscht, Mailadresse, Anmeldename, Tippfehler, Anzeigename), wird das ein Vorschlag mit Grund im Vorgang.",
+    topic: ["m365", "lizenz-import"],
+  },
+  "lizenzen.gemerkte-zuordnung": {
+    term: "Gemerkte Zuordnung",
+    text: "Ein Name aus der Personalliste, für den du in einem Vorgang die Person in Entra gewählt hast. Beim nächsten Abgleich ist er eindeutig. Vergisst du die Zuordnung, sucht die Werkbank wieder über den Namen.",
     topic: ["m365", "lizenz-import"],
   },
   "lizenzen.kontingent": {

@@ -324,7 +324,23 @@ export interface ImportCandidate {
   name: string;
   upn: string;
   enabled: boolean;
+  /** Warum vorgeschlagen, z. B. „über die Mailadresse“; leer bei gleichem Namen */
+  reason?: string;
 }
+
+/** Gemerkte Zuordnung: Name aus der Personalliste → Person in Entra */
+export interface NameLink {
+  id: number;
+  list_name: string;
+  person_oid: string;
+  person_name: string;
+  person_upn: string;
+  created_at: string;
+  created_by: string;
+}
+
+export const fetchNameLinks = (): Promise<NameLink[]> => getJson(`${BASE}/name-links`);
+export const deleteNameLink = (id: number): Promise<void> => deleteJson(`${BASE}/name-links/${id}`);
 
 export type ImportAction = "anlegen" | "aktualisieren" | "unveraendert" | "weglassen";
 

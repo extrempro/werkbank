@@ -27,6 +27,7 @@ from werkbank.modules.licensing.importer import (
     suggest_roles,
 )
 from werkbank.modules.licensing.models import LicOrg, LicPackage
+from werkbank.modules.licensing.name_links import load_links
 from werkbank.modules.licensing.reconcile import Plan, execute, make_plan
 
 router = APIRouter(prefix="/api/licensing/import")
@@ -149,6 +150,8 @@ class CandidateOut(BaseModel):
     name: str
     upn: str
     enabled: bool
+    # Warum vorgeschlagen (z. B. „über die Mailadresse“); leer bei gleichem Namen
+    reason: str = ""
 
 
 class PreviewRowOut(BaseModel):
@@ -194,7 +197,9 @@ class PreviewOut(BaseModel):
 
 
 def _candidate(item: Candidate) -> CandidateOut:
-    return CandidateOut(oid=item.oid, name=item.name, upn=item.upn, enabled=item.enabled)
+    return CandidateOut(
+        oid=item.oid, name=item.name, upn=item.upn, enabled=item.enabled, reason=item.reason
+    )
 
 
 def _plan(body: ReconcileIn, db: Session, directory: LicenseDirectory) -> tuple[Plan, str]:
@@ -212,7 +217,7 @@ def _plan(body: ReconcileIn, db: Session, directory: LicenseDirectory) -> tuple[
         )
     people_error = ""
     try:
-        index = PeopleIndex(directory.users())
+        index = PeopleIndex(directory.users(), load_links(db))
     except DirectoryError as exc:
         index = PeopleIndex([])
         people_error = f"Personen aus Entra ließen sich nicht lesen: {exc}"

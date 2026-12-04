@@ -209,6 +209,8 @@ class Candidate:
     name: str
     upn: str
     enabled: bool
+    # Warum die Person vorgeschlagen wird (leer bei eindeutigem Namen)
+    reason: str = ""
 
 
 @dataclass
@@ -216,6 +218,21 @@ class PersonMatch:
     category: str
     person: Candidate | None = None
     candidates: list[Candidate] = field(default_factory=list)
+
+
+# Gründe für einen Vorschlag (stehen in der Oberfläche beim Treffer)
+REASON_LINKED = "gemerkte Zuordnung"
+REASON_GIVEN = "Vorname ähnlich"
+REASON_SHORT = "Kurzform des Vornamens"
+REASON_DOUBLE = "Doppelname"
+REASON_SWAPPED = "Vor- und Nachname vertauscht"
+REASON_MAIL = "über die Mailadresse"
+REASON_UPN = "über den Anmeldenamen"
+REASON_SURNAME = "Nachname ähnlich"
+REASON_DISPLAY = "über den Anzeigenamen"
+SIMILAR_MAX = 5
+# Kürzester Teil vor dem @, der als Name zählt (sonst zu viele Zufallstreffer)
+LOCAL_MIN = 4
 
 
 def _without_particles(surname: str) -> str:
@@ -226,25 +243,71 @@ def _without_particles(surname: str) -> str:
     return " ".join(words)
 
 
-class PeopleIndex:
-    """Personen aus Entra, nach normalisiertem Vornamen und Nachnamen (je einzeln)."""
+def name_key(name: str) -> str:
+    """Schlüssel eines Namens aus der Liste für gemerkte Zuordnungen (ohne Vorsatzwörter)."""
+    return " ".join(word for word in normalize(name).split() if word not in PARTICLES)[:200]
 
-    def __init__(self, members: list[Member]) -> None:
+
+def _short_form(one: str, other: str) -> bool:
+    """„alex“ und „alexander“: einer beginnt mit dem anderen (mindestens drei Buchstaben)."""
+    if one == other or min(len(one), len(other)) < 3:
+        return False
+    return one.startswith(other) or other.startswith(one)
+
+
+def _given_fits(given: str, other: str) -> bool:
+    """Vorname passt: gleicher erster Vorname oder Kurzform davon."""
+    first = given.split()[:1]
+    other_first = other.split()[:1]
+    if not first or not other_first:
+        return False
+    return first == other_first or _short_form(first[0], other_first[0])
+
+
+def _local(address: str) -> str:
+    """Teil vor dem @ ohne Trennzeichen und Ziffern („max.muster2@…“ → „maxmuster“)."""
+    local = address.split("@", 1)[0] if "@" in address else ""
+    return re.sub(r"\d+", "", "".join(normalize(local).split()))
+
+
+class PeopleIndex:
+    """Personen aus Entra für den Abgleich mit der Personalliste.
+
+    Verglichen werden Vorname und Nachname als einzelne Felder; eindeutig ist nur ein gleicher
+    Name oder eine gemerkte Zuordnung. Weitere Merkmale (Kurzform, Doppelname, vertauscht,
+    Mailadresse und Anmeldename, Tippfehler, Anzeigename) liefern nur Vorschläge mit Grund.
+    """
+
+    def __init__(self, members: list[Member], links: dict[str, str] | None = None) -> None:
         self.members = members
+        self.by_oid = {member.oid.lower(): member for member in members}
+        # Gemerkte Zuordnungen: Schlüssel des Namens → Objekt-ID
+        self.links = {key: oid.lower() for key, oid in (links or {}).items()}
         # (Vorname, Nachname ohne Vorsatzwort) → Personen
         self.by_names: dict[tuple[str, str], list[Member]] = defaultdict(list)
         self.by_surname: dict[str, list[Member]] = defaultdict(list)
+        # Jedes Wort des Nachnamens (Doppelnamen)
+        self.by_surname_word: dict[str, list[Member]] = defaultdict(list)
+        # Teil vor dem @ von Mail und Anmeldename → (Person, Grund)
+        self.by_local: dict[str, list[tuple[Member, str]]] = defaultdict(list)
         for member in members:
             given = normalize(member.given_name)
             surname = _without_particles(normalize(member.surname))
+            for address, reason in ((member.mail, REASON_MAIL), (member.upn, REASON_UPN)):
+                local = _local(address)
+                if len(local) >= LOCAL_MIN:
+                    self.by_local[local].append((member, reason))
             if not given or not surname:
                 continue
             self.by_names[(given, surname)].append(member)
             self.by_surname[surname].append(member)
+            for word in set(surname.split()):
+                if word not in PARTICLES:
+                    self.by_surname_word[word].append(member)
 
     @staticmethod
-    def _candidate(member: Member) -> Candidate:
-        return Candidate(member.oid, member.name, member.upn, member.enabled)
+    def _candidate(member: Member, reason: str = "") -> Candidate:
+        return Candidate(member.oid, member.name, member.upn, member.enabled, reason)
 
     def match(self, given_name: str, surname: str, name_prefix: str = "") -> PersonMatch:
         given = normalize(given_name)
@@ -253,6 +316,92 @@ class PeopleIndex:
             return PersonMatch(MATCH_EMPTY)
         if not given or not last:
             return PersonMatch(MATCH_NONE)
+        linked = self.by_oid.get(self.links.get(name_key(f"{given} {last}"), ""))
+        if linked is not None:
+            return PersonMatch(
+                MATCH_UNIQUE if linked.enabled else MATCH_DISABLED,
+                self._candidate(linked, REASON_LINKED),
+            )
+        exact = {member.oid: member for member in self.by_names.get((given, last), [])}
+        if len(exact) == 1:
+            member = next(iter(exact.values()))
+            return PersonMatch(
+                MATCH_UNIQUE if member.enabled else MATCH_DISABLED, self._candidate(member)
+            )
+        if len(exact) > 1:
+            return PersonMatch(
+                MATCH_AMBIGUOUS, candidates=[self._candidate(m) for m in exact.values()]
+            )
+        similar = self._similar(given, last)
+        if similar:
+            ranked = sorted(similar.values(), key=lambda item: -item[0])[:SIMILAR_MAX]
+            return PersonMatch(
+                MATCH_SIMILAR,
+                candidates=[self._candidate(member, reason) for _, member, reason in ranked],
+            )
+        return PersonMatch(MATCH_NONE)
+
+    def _similar(self, given: str, last: str) -> dict[str, tuple[float, Member, str]]:
+        found: dict[str, tuple[float, Member, str]] = {}
+
+        def add(member: Member, score: float, reason: str) -> None:
+            if member.oid not in found or found[member.oid][0] < score:
+                found[member.oid] = (score, member, reason)
+
+        first = given.split()[0]
+        # Gleicher Nachname, Vorname ähnlich (z. B. nur der erste von zwei Vornamen) oder Kurzform
+        for member in self.by_surname.get(last, []):
+            other = normalize(member.given_name)
+            other_first = other.split()[0]
+            ratio = difflib.SequenceMatcher(None, given, other).ratio()
+            if other_first == first:
+                add(member, 0.92, REASON_GIVEN)
+            elif _short_form(first, other_first):
+                add(member, 0.9, REASON_SHORT)
+            elif ratio >= 0.75:
+                add(member, max(ratio, 0.85), REASON_GIVEN)
+        # Doppelname: ein Teil des Nachnamens stimmt, der Vorname passt
+        for word in set(last.split()):
+            for member in self.by_surname_word.get(word, []):
+                other_last = _without_particles(normalize(member.surname))
+                if other_last != last and _given_fits(given, normalize(member.given_name)):
+                    add(member, 0.88, REASON_DOUBLE)
+        # Vor- und Nachname vertauscht
+        for member in self.by_names.get((last, given), []):
+            add(member, 0.86, REASON_SWAPPED)
+        # Mailadresse oder Anmeldename: vorname.nachname, v.nachname, nachname.vorname
+        compact_last = "".join(last.split())
+        compact_given = "".join(given.split())
+        for local in {
+            first + compact_last,
+            compact_given + compact_last,
+            first[0] + compact_last,
+            compact_last + first,
+        }:
+            if len(local) < LOCAL_MIN:
+                continue
+            for member, reason in self.by_local.get(local, []):
+                add(member, 0.84 if reason == REASON_MAIL else 0.83, reason)
+        if found:
+            return found
+        # Tippfehler im Nachnamen: gleicher oder ähnlicher Vorname, Nachname ähnlich
+        for (other_given, other_last), members in self.by_names.items():
+            if other_given.split()[:1] != [first] and (
+                difflib.SequenceMatcher(None, given, other_given).ratio() < 0.8
+            ):
+                continue
+            ratio = difflib.SequenceMatcher(None, last, other_last).ratio()
+            if ratio >= 0.8:
+                for member in members:
+                    add(member, ratio, REASON_SURNAME)
+        if found:
+            return found
+        # Zuletzt der Anzeigename: enthält den ersten Vornamen und den ganzen Nachnamen
+        wanted = {first, *last.split()}
+        for member in self.members:
+            if wanted <= set(normalize(member.name).split()):
+                add(member, 0.7, REASON_DISPLAY)
+        return found
         exact = {member.oid: member for member in self.by_names.get((given, last), [])}
         if len(exact) == 1:
             member = next(iter(exact.values()))
