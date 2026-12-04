@@ -4630,10 +4630,6 @@ p.badges {
   gap: 8px;
 }
 
-.tool-copy {
-  flex: 0 0 auto;
-}
-
 .tool-info {
   width: 100%;
 }
