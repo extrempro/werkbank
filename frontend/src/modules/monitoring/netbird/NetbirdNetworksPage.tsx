@@ -120,7 +120,7 @@ export function NetbirdNetworksPage() {
             {data.networks.length === 0 ? (
               <p className="empty">In NetBird sind keine Netze angelegt.</p>
             ) : (
-              <div className="table-wrap card-wrap">
+              <div className="table-wrap table-sticky card-wrap">
                 <table className="table-cards fg-table" aria-label="Netze">
                   <thead>
                     <tr>
@@ -195,7 +195,7 @@ export function NetbirdNetworksPage() {
             {services.length === 0 ? (
               <p className="empty">Am Reverse Proxy sind keine Dienste eingerichtet.</p>
             ) : (
-              <div className="table-wrap card-wrap">
+              <div className="table-wrap table-sticky card-wrap">
                 <table className="table-cards fg-table" aria-label="Dienste am Reverse Proxy">
                   <thead>
                     <tr>

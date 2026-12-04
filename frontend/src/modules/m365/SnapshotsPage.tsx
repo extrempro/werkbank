@@ -160,7 +160,7 @@ function SnapshotCompare({ snapshots }: { snapshots: Snapshot[] }) {
           )}
           {result.differences.length > 0 && (
             <div
-              className="table-wrap card-wrap"
+              className="table-wrap table-sticky card-wrap"
               tabIndex={0}
               role="region"
               aria-label="Unterschiede zwischen den Abrufen"
@@ -259,7 +259,12 @@ export function SnapshotsPage({ canExport = false }: { canExport?: boolean }) {
       {snapshots.length > 0 && (
         <section aria-labelledby="snapshot-list">
           <h2 id="snapshot-list">Alle Abrufe</h2>
-          <div className="table-wrap card-wrap" tabIndex={0} role="region" aria-label="Abrufe">
+          <div
+            className="table-wrap table-sticky card-wrap"
+            tabIndex={0}
+            role="region"
+            aria-label="Abrufe"
+          >
             <table className="table-cards">
               <caption className="visually-hidden">Abrufe, neueste zuerst</caption>
               <thead>

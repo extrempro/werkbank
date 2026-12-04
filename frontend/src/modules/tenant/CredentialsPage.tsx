@@ -130,7 +130,7 @@ export function CredentialsPage() {
                 </p>
               ) : (
                 <div
-                  className="table-wrap card-wrap"
+                  className="table-wrap table-sticky card-wrap"
                   tabIndex={0}
                   role="region"
                   aria-label="Zertifikate und Secrets"

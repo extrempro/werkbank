@@ -150,6 +150,10 @@ test("Tickets: Status und Zuständigkeit gelten erst nach „Bestätigen“, Not
     .getByRole("combobox", { name: "Suchen", exact: true })
     .fill(`T-${s.number}`);
   const link = page.getByRole("link", { name: new RegExp(`T-${s.number}`) });
+  // Lange Liste: der Kopf bleibt beim Scrollen stehen
+  await expect(page.getByRole("region", { name: "Ticketliste" })).toHaveClass(
+    /table-sticky/,
+  );
   await expect(link).toBeVisible();
   await expectNoA11yViolations(page);
   // Ganze Zeile klickbar: Klick auf den Status öffnet das Ticket
