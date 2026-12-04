@@ -46,6 +46,9 @@ export interface Peek {
   showcase: LevelRef[];
 }
 
+/** Plätze in der Glasvitrine: zwei Böden mit je drei. */
+export const SHOWCASE_MAX = 6;
+
 /** Symbol je Kategorie (steht in jedem Stil im Abzeichen). */
 export const GLYPHS: Record<ShowcaseId, string> = {
   chronist: "✒",

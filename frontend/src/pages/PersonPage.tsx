@@ -3,14 +3,9 @@ import { ApiError, getJson } from "../api";
 import { Avatar } from "../components/Avatar";
 import { Link } from "../components/Link";
 import { ACCOUNT_PATH } from "../components/nav/AccountMenu";
-import {
-  fetchAchievements,
-  fetchPeek,
-  GLYPHS,
-  type Peek,
-} from "../modules/tickets/achievements/api";
-import { levelName, type BadgeStyle } from "../modules/tickets/achievements/badges";
-import { BadgeView } from "../modules/tickets/achievements/BadgeView";
+import { fetchAchievements, fetchPeek, type Peek } from "../modules/tickets/achievements/api";
+import { type BadgeStyle } from "../modules/tickets/achievements/badges";
+import { GlassShowcase } from "../modules/tickets/achievements/GlassShowcase";
 import { AreaTag } from "../modules/tickets/AreaTag";
 
 interface Profile {
@@ -195,21 +190,14 @@ export function PersonPage({ oid, tickets }: { oid: string; tickets: boolean }) 
             {showcase.peek.showcase.length === 0 ? (
               <p className="small">Die Vitrine ist leer.</p>
             ) : (
-              <ul className="plain erfolg-peek">
-                {showcase.peek.showcase.map((item) => (
-                  <li key={item.id}>
-                    <BadgeView
-                      style={showcase.style}
-                      level={item.level}
-                      size={52}
-                      glyph={GLYPHS[item.id]}
-                    />
-                    <span>
-                      {item.name} · {levelName(showcase.style, item.level)}
-                    </span>
-                  </li>
-                ))}
-              </ul>
+              <div className="erfolg-peek">
+                <GlassShowcase
+                  items={showcase.peek.showcase}
+                  style={showcase.style}
+                  size="klein"
+                  owner={`${profile.name} · Gesamtstufe ${showcase.peek.total}`}
+                />
+              </div>
             )}
           </div>
         </section>

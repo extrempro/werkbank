@@ -2048,7 +2048,7 @@ export const AREAS: readonly Area[] = [
               },
               {
                 kind: "text",
-                text: "Den Stil der Abzeichen wählst du selbst: Wappen, Neon, Fantasy, Pixel, Flach, Rangabzeichen oder Sammelkarte. Bis zu drei erreichte Erfolge stellst du mit „In die Vitrine“ aus. Wählst du „Mitglieder meiner Bereiche“, sehen Personen aus deinen Ticket-Bereichen auf deinem Profil (Klick auf deinen Namen) deine Gesamtstufe und deine Vitrine, in ihrem eigenen Stil und ohne Zahlen. Mit „Nur ich“ sieht sie niemand sonst. Auf Wunsch blendet die Werkbank eine neue Stufe kurz unten ein.",
+                text: "Den Stil der Abzeichen wählst du selbst: Wappen, Neon, Fantasy, Pixel, Flach, Rangabzeichen oder Sammelkarte. Bis zu sechs erreichte Erfolge stellst du mit „In die Vitrine“ aus. Sie stehen in einer Glasvitrine auf zwei Böden, jeder auf einem Sockel mit Schild. Ein Klick auf einen Platz zeigt daneben Stufe und Fortschritt; mit „Nach vorn“ und „Nach hinten“ änderst du die Reihenfolge, „Aus der Vitrine nehmen“ macht den Platz frei. Auf einem freien Platz wählst du direkt einen erreichten Erfolg zum Hineinstellen. Wählst du „Mitglieder meiner Bereiche“, sehen Personen aus deinen Ticket-Bereichen auf deinem Profil (Klick auf deinen Namen) deine Gesamtstufe und deine Vitrine, in ihrem eigenen Stil und ohne Zahlen. Mit „Nur ich“ sieht sie niemand sonst. Auf Wunsch blendet die Werkbank eine neue Stufe kurz unten ein.",
               },
             ],
             links: [{ to: "/tickets/erfolge", label: "Zu meinen Erfolgen" }],

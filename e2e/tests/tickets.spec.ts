@@ -465,6 +465,18 @@ test("Tickets: Mail wird Ticket, Antwort landet im selben Ticket, Notiz erzeugt 
   ).json()) as { kind: string }[];
   expect(outbox.map((mail) => mail.kind)).toEqual(["antwort"]);
 
+  // „Weiterleiten“ am Eintrag: Symbol mittig neben dem Text
+  const forwardButton = page
+    .locator(".row-button")
+    .filter({ hasText: "Weiterleiten" })
+    .first();
+  const misalign = await forwardButton.evaluate((button) => {
+    const icon = button.querySelector(".icon")!.getBoundingClientRect();
+    const box = button.getBoundingClientRect();
+    return Math.abs(icon.top + icon.height / 2 - (box.top + box.height / 2));
+  });
+  expect(misalign).toBeLessThanOrEqual(1);
+
   // Weiterleiten: interner Eintrag, Melder bekommt nichts
   await page
     .getByRole("button", { name: "Weiterleiten", exact: true })
@@ -1136,6 +1148,20 @@ test("Tickets: Erfolge einschalten, Lösung zählt, Vitrine für Kolleginnen und
   await expect(card.getByText("Holz I · 1/30")).toBeVisible();
   await card.getByRole("button", { name: "In die Vitrine" }).click();
   await expect(page.getByText("In die Vitrine gestellt.")).toBeVisible();
+  // Glasvitrine mit sechs Plätzen; der neue Platz ist gewählt, daneben die Angaben
+  await expect(
+    page.getByRole("heading", { name: "Vitrine · 1 von 6" }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Platz 1: Chronist, Holz I" }),
+  ).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByRole("button", { name: /^Platz \d: / })).toHaveCount(
+    6,
+  );
+  await page.getByRole("button", { name: "Platz 2: frei" }).click();
+  await expect(
+    page.getByRole("heading", { name: "Freier Platz" }),
+  ).toBeVisible();
   await page.getByRole("radio", { name: "Mitglieder meiner Bereiche" }).click();
   await expect(
     page.getByText("Mitglieder deiner Bereiche sehen jetzt deine Vitrine."),
@@ -1153,6 +1179,9 @@ test("Tickets: Erfolge einschalten, Lösung zählt, Vitrine für Kolleginnen und
     page.getByRole("heading", { level: 1, name: s.editor }),
   ).toBeVisible();
   await expect(page.getByRole("heading", { name: "Vitrine" })).toBeVisible();
-  await expect(page.getByText("Chronist · Holz I")).toBeVisible();
+  await expect(
+    page.locator(".vitrine-schild").filter({ hasText: "Chronist" }),
+  ).toContainText("Holz I");
+  await expect(page.getByText(/· Gesamtstufe 1$/)).toBeVisible();
   await expectNoA11yViolations(page);
 });

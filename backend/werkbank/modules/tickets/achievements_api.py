@@ -70,8 +70,12 @@ class SettingsIn(BaseModel):
     style: Style = "wappen"
 
 
+SHOWCASE_MAX = 6
+
+
 class ShowcaseIn(BaseModel):
-    ids: list[str] = Field(default_factory=list, max_length=3)
+    # Glasvitrine: zwei Böden mit je drei Plätzen, in dieser Reihenfolge
+    ids: list[str] = Field(default_factory=list, max_length=SHOWCASE_MAX)
 
     @field_validator("ids")
     @classmethod
@@ -187,7 +191,7 @@ def save_settings(body: SettingsIn, access: AccessDep, db: DbDep) -> MeOut:
 
 @router.put("/vitrine")
 def save_showcase(body: ShowcaseIn, access: AccessDep, db: DbDep) -> MeOut:
-    """Bis zu drei erreichte Erfolge für die Vitrine."""
+    """Bis zu sechs erreichte Erfolge für die Vitrine, in der gewählten Reihenfolge."""
     oid = _oid(access)
     profile = _profile(db, oid)
     if not profile.enabled:

@@ -3255,6 +3255,19 @@ details summary {
   text-decoration: underline;
 }
 
+/* Symbol vor dem Text (z. B. „Weiterleiten“ im Ticketverlauf): mittig neben dem Text */
+.row-button:has(> .icon) {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.row-button > .icon {
+  flex: none;
+  width: 18px;
+  height: 18px;
+}
+
 .row-current {
   background: var(--farbe-auswahl);
   box-shadow: inset 3px 0 0 var(--farbe-primaer);
@@ -18162,6 +18175,323 @@ textarea.field-control {
   justify-content: center;
   box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.18);
   color: #c3cbe6;
+}
+
+/* Glasvitrine der Erfolge (GlassShowcase): Schrank, Lichtleiste, Glasböden mit je drei Plätzen */
+.vitrine {
+  --vitrine-figur: 104px;
+  position: relative;
+  max-width: 760px;
+  margin: 0 auto;
+  color: #e8ecf8;
+}
+
+.vitrine-klein {
+  --vitrine-figur: 78px;
+  max-width: 480px;
+}
+
+.vitrine-kranz {
+  height: 24px;
+  border-radius: 8px 8px 2px 2px;
+  background: linear-gradient(180deg, #3a4458, #1c2331);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18);
+}
+
+.vitrine-licht {
+  height: 4px;
+  margin: 0 18px;
+  background: linear-gradient(90deg, transparent, #fff6d8 12%, #fff6d8 88%, transparent);
+  box-shadow: 0 0 18px 4px rgba(255, 236, 180, 0.5);
+}
+
+.vitrine-korpus {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  padding: 12px clamp(12px, 6%, 56px) 22px;
+  border-inline: 10px solid #2a3243;
+  overflow: hidden;
+  background:
+    linear-gradient(
+      90deg,
+      rgba(43, 52, 70, 0.9),
+      transparent 8%,
+      transparent 92%,
+      rgba(43, 52, 70, 0.9)
+    ),
+    linear-gradient(180deg, #1b2333, #121825);
+}
+
+.vitrine-klein .vitrine-korpus {
+  border-inline-width: 7px;
+}
+
+.vitrine-boden {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-items: end;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+}
+
+/* Glasboden mit leuchtender Kante */
+.vitrine-boden::before {
+  content: "";
+  position: absolute;
+  inset: auto -6% 52px;
+  height: 18px;
+  background: linear-gradient(180deg, rgba(190, 220, 235, 0.22), rgba(190, 220, 235, 0.06));
+  clip-path: polygon(4% 0, 96% 0, 100% 100%, 0 100%);
+}
+
+.vitrine-boden::after {
+  content: "";
+  position: absolute;
+  inset: auto -7% 48px;
+  height: 5px;
+  background: linear-gradient(
+    90deg,
+    rgba(170, 215, 230, 0.35),
+    rgba(230, 250, 255, 0.85) 50%,
+    rgba(170, 215, 230, 0.35)
+  );
+}
+
+.vitrine-platz {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  justify-content: center;
+  /* Lichtkegel von oben */
+  background: radial-gradient(ellipse 50% 80% at 50% 0%, rgba(255, 240, 200, 0.3), transparent 70%);
+}
+
+.vitrine-platz-frei {
+  background: radial-gradient(
+    ellipse 50% 80% at 50% 0%,
+    rgba(255, 240, 200, 0.08),
+    transparent 70%
+  );
+}
+
+.vitrine-platz-gewaehlt {
+  background: radial-gradient(
+    ellipse 55% 85% at 50% 0%,
+    rgba(255, 240, 200, 0.55),
+    transparent 72%
+  );
+}
+
+.vitrine-knopf {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 100%;
+  min-height: 44px;
+  margin: 0;
+  padding: 18px 0 0;
+  border: 0;
+  border-radius: 12px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.vitrine-platz:not(:has(.vitrine-knopf)) {
+  flex-direction: column;
+  align-items: center;
+  padding-top: 18px;
+}
+
+.vitrine-knopf:focus-visible {
+  outline: 3px solid #f2a33a;
+  outline-offset: 2px;
+}
+
+.vitrine-figur {
+  display: grid;
+  place-items: end center;
+  width: var(--vitrine-figur);
+  height: var(--vitrine-figur);
+  filter: drop-shadow(0 10px 14px rgba(0, 0, 0, 0.5));
+  transition: transform 0.25s ease;
+}
+
+.vitrine-knopf:hover .vitrine-figur,
+.vitrine-platz-gewaehlt .vitrine-figur {
+  transform: translateY(-4px);
+}
+
+.vitrine-leer {
+  display: grid;
+  place-items: center;
+  width: 80%;
+  height: 80%;
+  border: 2px dashed rgba(201, 206, 214, 0.45);
+  border-radius: 50%;
+  color: #c3cbe6;
+  font-size: 0.8125rem;
+}
+
+/* Sockel: Deckfläche und Körper */
+.vitrine-sockel {
+  position: relative;
+  width: 78%;
+  max-width: 92px;
+  height: 22px;
+  margin-top: 4px;
+  border-radius: 0 0 8px 8px;
+  background: linear-gradient(90deg, #2a3243, #4a5568 45%, #2a3243);
+}
+
+.vitrine-sockel::before {
+  content: "";
+  position: absolute;
+  inset: -7px 0 auto;
+  height: 14px;
+  border-radius: 50%;
+  background: radial-gradient(ellipse at 50% 40%, #5b6678, #2a3243);
+}
+
+.vitrine-platz-frei .vitrine-sockel {
+  opacity: 0.35;
+}
+
+.vitrine-schild {
+  position: relative;
+  z-index: 2;
+  max-width: 100%;
+  min-height: 34px;
+  margin-top: 12px;
+  padding: 3px 10px 4px;
+  border-radius: 4px;
+  background: linear-gradient(180deg, #ecd8a8, #c9a25a);
+  color: #2b1d05;
+  font-size: 0.75rem;
+  line-height: 1.3;
+  text-align: center;
+  overflow-wrap: anywhere;
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.35);
+}
+
+.vitrine-schild strong {
+  display: block;
+  font-size: 0.8125rem;
+}
+
+/* Trennzeichen nur für den Namen des Knopfs (inline, damit keine Leerzeichen entstehen) */
+.vitrine-zeichen {
+  font-size: 0;
+}
+
+.vitrine-schild-frei {
+  background: rgba(255, 255, 255, 0.12);
+  color: #e8ecf8;
+}
+
+/* Glasscheibe vorn: Spiegelungen und Mittelsprosse */
+.vitrine-glas {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(
+    112deg,
+    transparent 18%,
+    rgba(255, 255, 255, 0.1) 22%,
+    rgba(255, 255, 255, 0.02) 30%,
+    transparent 34%,
+    transparent 62%,
+    rgba(255, 255, 255, 0.07) 66%,
+    transparent 72%
+  );
+  box-shadow:
+    inset 0 0 0 1px rgba(200, 230, 245, 0.25),
+    inset 0 0 60px rgba(0, 0, 0, 0.45);
+}
+
+.vitrine-fuss {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 52px;
+  padding: 8px;
+  border-radius: 2px 2px 8px 8px;
+  background: linear-gradient(180deg, #2a3243, #161c28);
+  box-shadow: 0 18px 30px -12px rgba(0, 0, 0, 0.6);
+}
+
+.vitrine-klein .vitrine-fuss {
+  min-height: 30px;
+}
+
+.vitrine-gravur {
+  padding: 5px 16px;
+  border-radius: 4px;
+  background: linear-gradient(180deg, #e6c98a, #b8893a);
+  color: #2b1d05;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  text-align: center;
+}
+
+/* Ein Platz zum Bearbeiten neben der Vitrine (eigene Vitrine) */
+.vitrine-bereich {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 20px;
+  align-items: flex-start;
+}
+
+.vitrine-bereich > .vitrine {
+  flex: 999 1 520px;
+  min-width: 0;
+}
+
+.vitrine-angaben {
+  flex: 1 1 260px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 16px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.vitrine-angaben p {
+  margin: 0;
+}
+
+.vitrine-aktionen {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+@media (max-width: 520px) {
+  .vitrine {
+    --vitrine-figur: 72px;
+  }
+
+  .vitrine-korpus {
+    padding-inline: 8px;
+  }
+
+  .vitrine-schild {
+    padding-inline: 6px;
+    font-size: 0.6875rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .vitrine-figur {
+    transition: none;
+  }
 }
 
 .erfolg-karten {

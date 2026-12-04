@@ -174,8 +174,13 @@ def test_showcase_and_visibility(db: Session, areas: dict[str, int]) -> None:
     assert max_.put(f"{ERFOLGE}/vitrine", json={"ids": ["chronist"]}).json()["showcase"] == [
         "chronist"
     ]
-    too_many = {"ids": ["chronist", "quelle", "staffel", "ordnung"]}
-    assert max_.put(f"{ERFOLGE}/vitrine", json=too_many).status_code == 422
+    # Höchstens sechs Plätze (zwei Böden mit je drei)
+    too_many = {
+        "ids": ["chronist", "quelle", "staffel", "ordnung", "atem", "bruecke", "allrounder"]
+    }
+    too = max_.put(f"{ERFOLGE}/vitrine", json=too_many)
+    assert too.status_code == 422
+    assert "6" in too.text
     peek = f"{ERFOLGE}/personen/{oid_of('Max Muster')}"
     # „Nur ich“: niemand sonst sieht etwas
     assert olga.get(peek).status_code == 404

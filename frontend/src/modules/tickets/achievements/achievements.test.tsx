@@ -130,6 +130,43 @@ describe("AchievementsPage", () => {
   });
 });
 
+describe("Glasvitrine", () => {
+  it("zeigt sechs Plätze, stellt um und füllt freie Plätze", async () => {
+    const calls: string[][] = [];
+    let current = data({ showcase: ["chronist", "staffel"] });
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (_url: string, init?: RequestInit) => {
+        if (init?.method === "PUT") {
+          const body = JSON.parse(String(init.body)) as { ids: Achievements["showcase"] };
+          calls.push(body.ids);
+          current = data({ showcase: body.ids });
+        }
+        return new Response(JSON.stringify(current), { status: 200 });
+      }),
+    );
+    render(<AchievementsPage />);
+    expect(await screen.findByRole("heading", { name: "Vitrine · 2 von 6" })).toBeTruthy();
+    const places = screen.getAllByRole("button", { name: /^Platz \d: ?/ });
+    expect(places).toHaveLength(6);
+    expect(places[4]).toHaveAccessibleName(/^Platz 5: ?frei$/);
+    // Zweiten Platz wählen und nach vorn stellen
+    fireEvent.click(screen.getByRole("button", { name: /^Platz 2: ?Staffelläufer/ }));
+    expect(screen.getByRole("button", { name: /^Platz 2: ?Staffelläufer/ })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Nach vorn" }));
+    await waitFor(() => expect(calls[0]).toEqual(["staffel", "chronist"]));
+    // Freien Platz wählen: erreichte, noch nicht ausgestellte Erfolge zur Wahl
+    fireEvent.click(await screen.findByRole("button", { name: /^Platz 3: ?frei$/ }));
+    expect(screen.getByRole("heading", { name: "Freier Platz" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /^Wissensquelle ·/ })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: /^Ordnungshüter ·/ }));
+    await waitFor(() => expect(calls[1]).toEqual(["staffel", "chronist", "ordnung"]));
+  });
+});
+
 describe("AchievementToast", () => {
   it("blendet eine neue Stufe nach einer Änderung ein und meldet sie als gesehen", async () => {
     const urls: string[] = [];
