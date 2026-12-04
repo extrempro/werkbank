@@ -60,7 +60,7 @@ Ziel: Jeder Screen sieht gleich aufgebaut aus und wird gleich bedient. Maßstab 
 - Ausnahme schließbares Detail (FortiGate-Objekte, NetBird-Peers): Ohne Auswahl gibt es keinen Detailbereich, die Tabelle nutzt die ganze Breite. Das Detail hat oben rechts „×“ („Detail schließen“), Esc schließt es auch; danach steht der Fokus wieder auf dem Titel der Zeile. Umsetzung über `components/DetailPane.tsx` (`DetailPane`, `detailLayout`, `closeDetail`).
 - Ausnahme Blatt von rechts (FortiGate-Policies, Lizenzverwaltung › Stellen): Bei breiten Tabellen öffnet das Detail als modales Blatt von rechts (`useModal`: Fokus im Blatt, Esc und Klick daneben schließen, Fokus zurück), bei den Policies mit „‹ Vorherige“ und „Nächste ›“. Neue Blätter über `components/DetailSheet.tsx`.
 - Ausgewähltes Element sichtbar markiert (Rahmen bzw. Hintergrund **und** `aria-current`).
-- Gruppieren und Sortieren über eine Auswahl gibt es nur bei den Budgetposten (nach Konto, Partner oder nicht gruppiert; am Handy sortieren über eine Auswahl, weil die Spaltenköpfe fehlen).
+- Gruppieren und Sortieren: siehe „Sortieren und Gruppieren“; am Handy sortiert nur die Auswahl, weil die Spaltenköpfe fehlen.
 - Ausnahme Gerätezuordnung: Das Detail öffnet als modale Seitenleiste von rechts (am Handy volle Breite), der Scan als Dialog in drei Schritten (am Handy bildschirmfüllend), weil beide Abläufe vor allem am Handy neben dem Gerät laufen. Am Handy Karten statt Tabelle; der Fortschritt steht als vier Striche neben dem Status-Badge.
 
 ### Klickbare Zeilen
