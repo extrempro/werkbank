@@ -80,9 +80,17 @@ test("Bearbeiter legen einen Eintrag an, bewerten ihn, fügen Notizen an und sch
 
   // Kategorie von Hand ändern: steht im Verlauf und im Pfad
   await page.getByRole("button", { name: "Kategorie ändern" }).click();
-  await page
-    .getByRole("button", { name: "Kategorie ändern: Automatisch" })
-    .click();
+  // „Ändern“ steht mittig im gewählten Feld, nicht oben angeklebt
+  const change = page.getByRole("button", {
+    name: "Kategorie ändern: Automatisch",
+  });
+  const offset = await change.evaluate((button) => {
+    const box = button.getBoundingClientRect();
+    const field = button.closest(".combo-chosen")!.getBoundingClientRect();
+    return Math.abs(box.top + box.height / 2 - (field.top + field.height / 2));
+  });
+  expect(offset).toBeLessThanOrEqual(1);
+  await change.click();
   await page.getByRole("combobox", { name: "Kategorie" }).fill("Copilot");
   await page.getByRole("option", { name: /Copilot & KI/ }).click();
   await page.getByRole("button", { name: "Übernehmen" }).click();

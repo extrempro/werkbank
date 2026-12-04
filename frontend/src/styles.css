@@ -17552,6 +17552,13 @@ textarea.field-control {
   background: var(--farbe-neutral-flaeche);
 }
 
+/* „Ändern“ mittig und mit Abstand zum Rand (row-button steht sonst oben) */
+.combo-chosen .row-button {
+  align-self: center;
+  flex: none;
+  padding: 0 8px;
+}
+
 .combo-text {
   display: grid;
   gap: 2px;
