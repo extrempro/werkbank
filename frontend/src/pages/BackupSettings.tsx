@@ -1,4 +1,5 @@
-import { useEffect, useId, useState, type FormEvent } from "react";
+import { Field } from "../components/Field";
+import { useEffect, useState, type FormEvent } from "react";
 import { PersonName } from "../components/PersonName";
 import {
   errorText,
@@ -94,8 +95,6 @@ function BackupForm({
   const [hour, setHour] = useState(state.hour);
   const [keep, setKeep] = useState(String(state.keep));
   const [busy, setBusy] = useState(false);
-  const keepHint = useId();
-  const keepId = useId();
   const { readiness } = state;
 
   const onSave = (event: FormEvent) => {
@@ -186,34 +185,36 @@ function BackupForm({
           />
           Täglich sichern
         </label>
-        <label>
-          Uhrzeit
-          <select value={hour} onChange={(event) => setHour(Number(event.target.value))}>
-            {HOURS.map((value) => (
-              <option key={value} value={value}>
-                {`${String(value).padStart(2, "0")}:00 Uhr`}
-              </option>
-            ))}
-          </select>
-        </label>
-        <div className="field-info">
-          <span className="field-info-head">
-            <label htmlFor={keepId}>Aufbewahren</label>
-            <InfoTip term="verwaltung.sicherung_aufbewahren" />
-          </span>
-          <input
-            id={keepId}
-            type="number"
-            inputMode="numeric"
-            value={keep}
-            aria-describedby={keepHint}
-            onChange={(event) => setKeep(event.target.value)}
-          />
-        </div>
-        <p className="small" id={keepHint}>
-          So viele Sicherungen bleiben im Zielordner, ältere löscht die Werkbank nach jeder neuen
-          Sicherung.
-        </p>
+        <Field label="Uhrzeit">
+          {(control) => (
+            <select
+              {...control}
+              value={hour}
+              onChange={(event) => setHour(Number(event.target.value))}
+            >
+              {HOURS.map((value) => (
+                <option key={value} value={value}>
+                  {`${String(value).padStart(2, "0")}:00 Uhr`}
+                </option>
+              ))}
+            </select>
+          )}
+        </Field>
+        <Field
+          label="Aufbewahren"
+          info={<InfoTip term="verwaltung.sicherung_aufbewahren" />}
+          hint="So viele Sicherungen bleiben im Zielordner, ältere löscht die Werkbank nach jeder neuen Sicherung."
+        >
+          {(control) => (
+            <input
+              {...control}
+              type="number"
+              inputMode="numeric"
+              value={keep}
+              onChange={(event) => setKeep(event.target.value)}
+            />
+          )}
+        </Field>
         <div className="actions">
           <button type="submit" className="button button-primary" disabled={busy}>
             Datensicherung speichern

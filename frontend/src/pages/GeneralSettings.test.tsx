@@ -42,11 +42,11 @@ function stubFetch(status = 200, body: unknown = settings) {
 describe("GeneralSettings", () => {
   it("zeigt die Angaben, aber nie das Passwort", () => {
     render(<GeneralSettings settings={settings} onChange={() => undefined} />);
-    expect(screen.getByLabelText("Server")).toHaveValue("smtp.example.com");
-    expect(screen.getByLabelText("Port")).toHaveValue(587);
+    expect(screen.getByLabelText(/^Server/)).toHaveValue("smtp.example.com");
+    expect(screen.getByLabelText(/^Port/)).toHaveValue(587);
     expect(screen.getByLabelText("Neues Passwort")).toHaveValue("");
     expect(screen.getByText(/Ein Passwort ist gespeichert und wird nie angezeigt/)).toBeVisible();
-    expect(screen.getByLabelText("Einträge löschen nach (Tage)")).toHaveValue(90);
+    expect(screen.getByLabelText(/^Einträge\ löschen\ nach\ \(Tage\)/)).toHaveValue(90);
     expect(screen.getByText("eingerichtet")).toBeVisible();
   });
 
@@ -54,7 +54,7 @@ describe("GeneralSettings", () => {
     const calls = stubFetch();
     const onChange = vi.fn();
     render(<GeneralSettings settings={settings} onChange={onChange} />);
-    fireEvent.change(screen.getByLabelText("Port"), { target: { value: "2525" } });
+    fireEvent.change(screen.getByLabelText(/^Port/), { target: { value: "2525" } });
     fireEvent.click(screen.getByRole("button", { name: "SMTP-Server speichern" }));
     expect(await screen.findByText("Der SMTP-Server ist gespeichert.")).toBeVisible();
     const body = JSON.parse(String(calls[0]?.init?.body));
@@ -102,7 +102,7 @@ describe("GeneralSettings", () => {
   it("speichert die Aufbewahrungsfrist", async () => {
     const calls = stubFetch(200, { ...settings, audit_retention_days: 180 });
     render(<GeneralSettings settings={settings} onChange={() => undefined} />);
-    fireEvent.change(screen.getByLabelText("Einträge löschen nach (Tage)"), {
+    fireEvent.change(screen.getByLabelText(/^Einträge\ löschen\ nach\ \(Tage\)/), {
       target: { value: "180" },
     });
     fireEvent.click(screen.getByRole("button", { name: "Aufbewahrung speichern" }));

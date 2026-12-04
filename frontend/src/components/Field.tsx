@@ -26,9 +26,12 @@ export function Field({
   wide = false,
   id: fixedId,
   info,
+  className,
   children,
 }: {
   label: string;
+  /** zusätzliche Klasse, z. B. „narrow“ für kurze Zahlenfelder */
+  className?: string;
   /** Info-Symbol neben der Beschriftung (InfoTip) */
   info?: ReactNode;
   /** feste Kennung des Eingabeelements, z. B. für die Links der Fehlerübersicht */
@@ -45,7 +48,7 @@ export function Field({
   const noteId = useId();
   const note = error || hint ? noteId : undefined;
   return (
-    <div className={wide ? "field field-wide" : "field"}>
+    <div className={["field", wide ? "field-wide" : "", className ?? ""].filter(Boolean).join(" ")}>
       {info ? (
         <span className="field-info-head">
           <label htmlFor={id} className="field-label">
