@@ -1,4 +1,4 @@
-import { useEffect, type RefObject } from "react";
+import { useEffect, useRef, type RefObject } from "react";
 
 const FOCUSABLE =
   'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
@@ -17,6 +17,12 @@ export function useModal(
   onClose: () => void,
   initial?: RefObject<HTMLElement | null>,
 ): void {
+  // Neueste Fassung von onClose, ohne den Effekt neu zu starten: sonst springt der Fokus bei
+  // jedem Neuzeichnen (z. B. jedem Tastendruck) wieder auf das erste Element.
+  const closeRef = useRef(onClose);
+  useEffect(() => {
+    closeRef.current = onClose;
+  });
   useEffect(() => {
     const dialog = ref.current;
     if (!open || !dialog) {
@@ -33,7 +39,7 @@ export function useModal(
       }
       if (event.key === "Escape") {
         event.preventDefault();
-        onClose();
+        closeRef.current();
         return;
       }
       if (event.key !== "Tab") {
@@ -67,5 +73,5 @@ export function useModal(
         before.focus();
       }
     };
-  }, [ref, open, onClose, initial]);
+  }, [ref, open, initial]);
 }

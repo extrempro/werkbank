@@ -150,6 +150,19 @@ describe("Rückmeldung geben", () => {
   });
 });
 
+describe("Rückmeldung schreiben", () => {
+  it("behält beim Tippen den Fokus im Textfeld", () => {
+    render(<FeedbackDialog page="/" pageTitle="Start" onClose={() => {}} />);
+    fireEvent.click(screen.getByRole("radio", { name: /Idee/ }));
+    const field = screen.getByLabelText(/Deine Idee/);
+    field.focus();
+    for (const value of ["D", "Du", "Dun"]) {
+      fireEvent.change(field, { target: { value } });
+      expect(document.activeElement).toBe(field);
+    }
+  });
+});
+
 describe("Seiten Rückmeldungen", () => {
   it("zeigt eigene Rückmeldungen mit Antwort", async () => {
     stubFetch({ "GET /api/feedback/mine": [entry] });

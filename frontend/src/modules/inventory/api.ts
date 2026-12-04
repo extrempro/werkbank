@@ -782,6 +782,56 @@ export function firstFloorId(tree: Locations): number | null {
   return null;
 }
 
+const LAST_LOCATION_KEY = "werkbank-standort-zuletzt";
+
+/** Merkt die zuletzt geöffnete Etage, den Raum oder die Ebene (je Browser). */
+export function rememberLocation(path: string): void {
+  try {
+    window.localStorage.setItem(LAST_LOCATION_KEY, path);
+  } catch {
+    // ohne Speicher eben nicht gemerkt
+  }
+}
+
+/**
+ * Zuletzt geöffneter Standort, wenn es ihn im Baum noch gibt; sonst null.
+ * Gemerkt wird die Adresse (Etage mit Raum, Stadt, Standort oder Abschnitt).
+ */
+export function lastLocationPath(tree: Locations): string | null {
+  let path: string | null;
+  try {
+    path = window.localStorage.getItem(LAST_LOCATION_KEY);
+  } catch {
+    return null;
+  }
+  const prefix = `${INVENTORY_LOCATIONS_PATH}/`;
+  if (!path?.startsWith(prefix)) {
+    return null;
+  }
+  const match = /^(etage|stadt|standort|abschnitt)\/(\d+)(?:\/raum\/\d+)?$/.exec(
+    path.slice(prefix.length),
+  );
+  if (!match) {
+    return null;
+  }
+  const id = Number(match[2]);
+  const kind = match[1];
+  const exists = tree.cities.some(
+    (city) =>
+      (kind === "stadt" && city.id === id) ||
+      city.sites.some(
+        (site) =>
+          (kind === "standort" && site.id === id) ||
+          site.sections.some(
+            (section) =>
+              (kind === "abschnitt" && section.id === id) ||
+              (kind === "etage" && section.floors.some((floor) => floor.id === id)),
+          ),
+      ),
+  );
+  return exists ? path : null;
+}
+
 /** Raum als Eintrag für die Auswahl mit Suche (z. B. beim Bearbeiten eines Arbeitsplatzes). */
 /** Standort eines Geräts als Eintrag für die Raumauswahl (wie die Suche ihn liefert). */
 export function locationItem(location: DeviceLocation): LookupItem {
