@@ -24,6 +24,20 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.225.2",
+    date: "2026-12-04",
+    summary: "Im Verlauf der Budget-Statistik bleiben die Linien im gewählten Monat sichtbar.",
+    sections: [
+      {
+        area: "IT-Budget",
+        entries: [
+          "Fährst du im Verlauf mit der Maus über einen Monat oder wählst ihn, verschwanden dort die Linien. Jetzt bleiben Ist, Vorjahr und Erwartet sichtbar.",
+          "„Als Tabelle“ steht jetzt rechts in der Zeile mit den Werten des Monats.",
+        ],
+      },
+    ],
+  },
+  {
     version: "0.225.1",
     date: "2026-12-04",
     summary: "Kleine Aufräumarbeiten an Farben und Statistik, ohne sichtbare Änderung.",

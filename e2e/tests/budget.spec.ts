@@ -440,6 +440,18 @@ test("Budgetverwalter legt ein Konto an und plant es", async ({ page }) => {
     }),
   ).toBeVisible();
   await expect(page.getByRole("heading", { name: "Verträge" })).toBeVisible();
+  // Gewählter Monat (auch per Maus) verdeckt die Linien nicht
+  const march = page.getByRole("button", { name: "März anzeigen" });
+  await march.hover();
+  await expect(march).toHaveAttribute("aria-pressed", "true");
+  const lines = await page
+    .locator(".stat-lines")
+    .first()
+    .evaluate((svg) => {
+      const style = getComputedStyle(svg);
+      return { z: style.zIndex, events: style.pointerEvents };
+    });
+  expect(lines).toEqual({ z: "1", events: "none" });
   await expectNoA11yViolations(page);
   await page.getByRole("tab", { name: "Konten und Partner" }).click();
   await expect(

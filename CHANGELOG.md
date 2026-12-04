@@ -4,6 +4,12 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.225.2] – 2026-12-04
+
+### Behoben
+- Budget › Statistik › Verlauf: Der gewählte Monat (auch beim Darüberfahren mit der Maus) legte eine Fläche über die Linien, sodass Ist, Vorjahr und Erwartet in diesem Monat fehlten. Die Linien liegen jetzt darüber (`.stat-lines` mit `z-index`, ohne Mausereignisse).
+- Budget › Statistik › Verlauf: „Als Tabelle“ steht nicht mehr mitten in der Legende, sondern wie bei den Konten rechts in der Zeile mit den Werten des Monats.
+
 ## [0.225.1] – 2026-12-04
 
 ### Geändert
