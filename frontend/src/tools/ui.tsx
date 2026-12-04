@@ -1,38 +1,10 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { type ReactNode } from "react";
+import { CopyButton as SharedCopyButton } from "../components/CopyButton";
 import { CARDS_MAX, FixedChoice } from "../components/ListChoice";
 
-/** Kopiert einen Text in die Zwischenablage und bestätigt das kurz. */
+/** Kopieren in den IT-Tools: dasselbe kleine Symbol wie überall (components/CopyButton.tsx). */
 export function CopyButton({ value, label = "Kopieren" }: { value: string; label?: string }) {
-  const [state, setState] = useState<"idle" | "done" | "failed">("idle");
-
-  useEffect(() => {
-    if (state === "idle") {
-      return undefined;
-    }
-    const timer = window.setTimeout(() => setState("idle"), 2000);
-    return () => window.clearTimeout(timer);
-  }, [state]);
-
-  const onCopy = () => {
-    const clipboard = navigator.clipboard;
-    if (!clipboard) {
-      setState("failed");
-      return;
-    }
-    clipboard.writeText(value).then(
-      () => setState("done"),
-      () => setState("failed"),
-    );
-  };
-
-  return (
-    <button type="button" className="button button-secondary tool-copy" onClick={onCopy}>
-      {state === "done" ? "Kopiert" : state === "failed" ? "Nicht möglich" : label}
-      <span className="visually-hidden" role="status">
-        {state === "done" ? " – in der Zwischenablage" : ""}
-      </span>
-    </button>
-  );
+  return <SharedCopyButton value={value} label={label} />;
 }
 
 export interface InfoRow {

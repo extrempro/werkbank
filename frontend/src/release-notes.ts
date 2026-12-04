@@ -24,6 +24,21 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.220.0",
+    date: "2026-12-03",
+    summary: "Kopieren geht jetzt überall über ein kleines Symbol direkt hinter dem Wert.",
+    sections: [
+      {
+        area: "Überall",
+        entries: [
+          "Statt des Knopfs „Kopieren“ steht hinter Werten wie Anmeldename, Gruppenname oder DNS-Werten ein kleines Kopier-Symbol. Zeigst du darauf, steht dort, was kopiert wird.",
+          "Nach dem Klick erscheint kurz ein Haken mit „Kopiert“. Klappt es nicht, siehst du ein Warnzeichen.",
+          "Auch die IT-Tools kopieren so.",
+        ],
+      },
+    ],
+  },
+  {
     version: "0.219.1",
     date: "2026-12-03",
     summary: "Kleine Korrektur an Suchfeldern mit Vorschlägen.",

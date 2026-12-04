@@ -4630,10 +4630,6 @@ p.badges {
   gap: 8px;
 }
 
-.tool-copy {
-  flex: 0 0 auto;
-}
-
 .tool-info {
   width: 100%;
 }
@@ -20672,8 +20668,70 @@ body.is-resizing * {
   margin-top: 6px;
 }
 
-.review-copy .copy-button {
-  margin-left: 4px;
+/* Kopieren als Symbol (components/CopyButton.tsx) */
+.copy-icon {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  margin-left: 2px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--farbe-text-leise);
+  vertical-align: middle;
+  cursor: pointer;
+}
+
+.copy-icon .icon {
+  width: 16px;
+  height: 16px;
+}
+
+.copy-icon:hover {
+  background: var(--farbe-neutral-flaeche);
+  color: var(--farbe-text);
+}
+
+.copy-icon:focus-visible {
+  outline: 2px solid var(--farbe-primaer);
+  outline-offset: 2px;
+}
+
+.copy-icon.is-done {
+  background: var(--farbe-ok-flaeche);
+  color: var(--farbe-ok-text);
+}
+
+.copy-icon.is-failed {
+  background: var(--farbe-bad-flaeche);
+  color: var(--farbe-bad-text);
+}
+
+.copy-tip {
+  position: absolute;
+  bottom: calc(100% + 6px);
+  left: 50%;
+  z-index: 5;
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: var(--farbe-text);
+  color: var(--farbe-flaeche);
+  font-size: 0.75rem;
+  font-weight: 600;
+  white-space: nowrap;
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+
+/* Mit dem Finger mindestens 44 × 44 px */
+@media (pointer: coarse) {
+  .copy-icon {
+    width: 44px;
+    height: 44px;
+  }
 }
 
 .lz-import-sheet {
