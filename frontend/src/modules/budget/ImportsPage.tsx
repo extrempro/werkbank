@@ -109,7 +109,12 @@ function DraftReview({ draft, onCancel }: { draft: ImportDetail; onCancel: () =>
           </div>
         </dl>
       </div>
-      <div className="table-wrap" tabIndex={0} role="region" aria-label="Konten und Budget">
+      <div
+        className="table-wrap table-sticky"
+        tabIndex={0}
+        role="region"
+        aria-label="Konten und Budget"
+      >
         <table>
           <caption className="visually-hidden">Konten aus der Datei</caption>
           <thead>
@@ -335,7 +340,7 @@ export function ImportsPage() {
         )}
         {shown.length > 0 && (
           <div
-            className="table-wrap card-wrap"
+            className="table-wrap table-sticky card-wrap"
             tabIndex={0}
             role="region"
             aria-label="Import-Vorgänge"

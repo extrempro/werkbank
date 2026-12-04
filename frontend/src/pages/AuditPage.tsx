@@ -196,7 +196,7 @@ export function AuditPage() {
       )}
       {entries.length > 0 && (
         <div
-          className="table-wrap card-wrap"
+          className="table-wrap table-sticky card-wrap"
           tabIndex={0}
           role="region"
           aria-label="Audit-Einträge"

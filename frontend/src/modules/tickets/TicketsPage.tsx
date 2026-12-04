@@ -652,7 +652,12 @@ export function TicketTable({
   return (
     <>
       <ColumnResetButton state={columns} />
-      <div className="table-wrap card-wrap" tabIndex={0} role="region" aria-label="Ticketliste">
+      <div
+        className="table-wrap table-sticky card-wrap"
+        tabIndex={0}
+        role="region"
+        aria-label="Ticketliste"
+      >
         <table ref={columnsRef} className="table-cards ticket-table">
           <caption className="visually-hidden">{caption}</caption>
           <thead>

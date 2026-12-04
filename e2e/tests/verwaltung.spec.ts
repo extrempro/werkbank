@@ -19,6 +19,9 @@ test("Admin sieht das Audit-Log mit der eigenen Anmeldung", async ({
     page.getByRole("heading", { level: 1, name: "Audit-Log" }),
   ).toBeVisible();
   await expect(page.getByText("anmeldung.erfolgreich").first()).toBeVisible();
+  await expect(
+    page.getByRole("region", { name: "Audit-Einträge" }),
+  ).toHaveClass(/table-sticky/);
   await expect(page.getByRole("link", { name: "Excel-Export" })).toBeVisible();
   await expectNoA11yViolations(page);
   // Gruppieren über alle Treffer, Gruppenkopf mit Zahl

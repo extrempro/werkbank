@@ -395,7 +395,12 @@ export function PackagesPage() {
         </p>
       )}
       {packages && packages.length > 0 && (
-        <div className="table-wrap card-wrap" tabIndex={0} role="region" aria-label="Pakete">
+        <div
+          className="table-wrap table-sticky card-wrap"
+          tabIndex={0}
+          role="region"
+          aria-label="Pakete"
+        >
           <table className="table-cards">
             <caption className="visually-hidden">Lizenzpakete</caption>
             <thead>
