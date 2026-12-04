@@ -1,3 +1,4 @@
+import { Field } from "../components/Field";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { PersonName } from "../components/PersonName";
 import {
@@ -137,44 +138,52 @@ export function AuditPage() {
       <p className="lead">Unveränderliches Protokoll aller Aktionen in der Werkbank.</p>
 
       <form className="filter card" onSubmit={onSubmit} aria-label="Audit-Log filtern">
-        <label>
-          Modul
-          <select
-            value={draft.module}
-            onChange={(event) => setDraft({ ...draft, module: event.target.value })}
-          >
-            {MODULES.map((module) => (
-              <option key={module.value} value={module.value}>
-                {module.label}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label>
-          Aktion enthält
-          <input
-            type="text"
-            value={draft.action}
-            maxLength={128}
-            onChange={(event) => setDraft({ ...draft, action: event.target.value })}
-          />
-        </label>
-        <label>
-          Von
-          <input
-            type="date"
-            value={draft.since}
-            onChange={(event) => setDraft({ ...draft, since: event.target.value })}
-          />
-        </label>
-        <label>
-          Bis
-          <input
-            type="date"
-            value={draft.until}
-            onChange={(event) => setDraft({ ...draft, until: event.target.value })}
-          />
-        </label>
+        <Field label="Modul">
+          {(control) => (
+            <select
+              {...control}
+              value={draft.module}
+              onChange={(event) => setDraft({ ...draft, module: event.target.value })}
+            >
+              {MODULES.map((module) => (
+                <option key={module.value} value={module.value}>
+                  {module.label}
+                </option>
+              ))}
+            </select>
+          )}
+        </Field>
+        <Field label="Aktion enthält">
+          {(control) => (
+            <input
+              {...control}
+              type="text"
+              value={draft.action}
+              maxLength={128}
+              onChange={(event) => setDraft({ ...draft, action: event.target.value })}
+            />
+          )}
+        </Field>
+        <Field label="Von">
+          {(control) => (
+            <input
+              {...control}
+              type="date"
+              value={draft.since}
+              onChange={(event) => setDraft({ ...draft, since: event.target.value })}
+            />
+          )}
+        </Field>
+        <Field label="Bis">
+          {(control) => (
+            <input
+              {...control}
+              type="date"
+              value={draft.until}
+              onChange={(event) => setDraft({ ...draft, until: event.target.value })}
+            />
+          )}
+        </Field>
         <SortGroupFields state={sortGroup} />
         <div className="filter-actions">
           <button type="submit" className="button button-primary">
