@@ -1,5 +1,5 @@
-import { useId, useState, type FormEvent } from "react";
-import { Segmented } from "../components/Field";
+import { useState, type FormEvent } from "react";
+import { Field, RequiredNote, Segmented } from "../components/Field";
 import {
   errorText,
   saveAiSettings,
@@ -32,9 +32,6 @@ export function AiSettings({ ai, onChange }: AiSettingsProps) {
   const [removeKey, setRemoveKey] = useState(false);
   const [message, setMessage] = useState<Message | null>(null);
   const [busy, setBusy] = useState(false);
-  const keyHint = useId();
-  const rateHint = useId();
-  const urlHint = useId();
 
   const onSave = (event: FormEvent) => {
     event.preventDefault();
@@ -97,6 +94,7 @@ export function AiSettings({ ai, onChange }: AiSettingsProps) {
         </span>
       </div>
       <form className="detail-body settings-form" onSubmit={onSave}>
+        <RequiredNote />
         <p className="small">
           Die Werkbank lässt für Einstellungen ohne eigene Beschreibung einen kurzen Text erzeugen.
           An den Anbieter gehen nur Dienst, Bereich und Name der Eigenschaft, nie Werte, Namen oder
@@ -143,70 +141,89 @@ export function AiSettings({ ai, onChange }: AiSettingsProps) {
               }
             }}
           />
-          <label>
-            Adresse der Schnittstelle
-            <input
-              type="url"
-              value={baseUrl}
-              maxLength={300}
-              autoComplete="off"
-              placeholder={provider === "anthropic" ? ANTHROPIC_URL : "https://ki.example.com/v1"}
-              aria-describedby={urlHint}
-              onChange={(event) => setBaseUrl(event.target.value)}
-            />
-          </label>
-          <label>
-            Modell
-            <input
-              type="text"
-              value={model}
-              maxLength={100}
-              autoComplete="off"
-              onChange={(event) => setModel(event.target.value)}
-            />
-          </label>
-          <label>
-            {ai.api_key_set ? "Neuer Schlüssel" : "Schlüssel (freiwillig)"}
-            <input
-              type="password"
-              value={apiKey}
-              maxLength={500}
-              autoComplete="new-password"
-              aria-describedby={keyHint}
-              disabled={!ai.key_storage_available || removeKey}
-              onChange={(event) => setApiKey(event.target.value)}
-            />
-          </label>
-          <label>
-            Neue Texte je Stunde (höchstens)
-            <input
-              type="number"
-              value={rate}
-              required
-              min={ai.texts_per_hour_min}
-              max={ai.texts_per_hour_max}
-              aria-describedby={rateHint}
-              onChange={(event) => setRate(event.target.value)}
-            />
-          </label>
+          <Field
+            label="Adresse der Schnittstelle"
+            hint={
+              <>
+                {provider === "anthropic"
+                  ? `Schnittstelle von Anthropic (Messages-API), Adresse ${ANTHROPIC_URL}. Für die kurzen Texte denkt das Modell nur wenig mit (geringer Aufwand).`
+                  : "Jeder Anbieter mit OpenAI-kompatibler Schnittstelle, auch ein eigener Dienst im internen Netz. Die Adresse endet meist auf /v1."}
+              </>
+            }
+          >
+            {(control) => (
+              <input
+                {...control}
+                type="url"
+                value={baseUrl}
+                maxLength={300}
+                autoComplete="off"
+                placeholder={provider === "anthropic" ? ANTHROPIC_URL : "https://ki.example.com/v1"}
+                onChange={(event) => setBaseUrl(event.target.value)}
+              />
+            )}
+          </Field>
+          <Field label="Modell">
+            {(control) => (
+              <input
+                {...control}
+                type="text"
+                value={model}
+                maxLength={100}
+                autoComplete="off"
+                onChange={(event) => setModel(event.target.value)}
+              />
+            )}
+          </Field>
+          <Field
+            label={ai.api_key_set ? "Neuer Schlüssel" : "Schlüssel (freiwillig)"}
+            hint={
+              <>
+                {!ai.key_storage_available
+                  ? "Auf dem Server fehlt die Schlüsseldatei „settings_key“. Ohne sie kann kein Schlüssel gespeichert werden (siehe Deployment-Anleitung)."
+                  : ai.api_key_set
+                    ? "Ein Schlüssel ist gespeichert und wird nie angezeigt. Leer lassen, um ihn zu behalten."
+                    : "Der Schlüssel liegt verschlüsselt in der Datenbank und wird nie angezeigt. Mit Schlüssel muss die Adresse mit https:// beginnen."}
+              </>
+            }
+          >
+            {(control) => (
+              <input
+                {...control}
+                type="password"
+                value={apiKey}
+                maxLength={500}
+                autoComplete="new-password"
+                disabled={!ai.key_storage_available || removeKey}
+                onChange={(event) => setApiKey(event.target.value)}
+              />
+            )}
+          </Field>
+          <Field
+            label="Neue Texte je Stunde (höchstens)"
+            required
+            hint={
+              <>
+                Begrenzt die Kosten beim Anbieter. Erlaubt sind {ai.texts_per_hour_min} bis{" "}
+                {ai.texts_per_hour_max}. Für gleichartige Einstellungen entsteht nur ein Text. Die
+                Zahl gilt je Bereich: für die Beschreibungen in M365 und für die Vorschläge in
+                Evergreen.
+              </>
+            }
+          >
+            {(control) => (
+              <input
+                {...control}
+                required
+                type="number"
+                value={rate}
+                min={ai.texts_per_hour_min}
+                max={ai.texts_per_hour_max}
+                onChange={(event) => setRate(event.target.value)}
+              />
+            )}
+          </Field>
         </div>
-        <p className="small" id={urlHint}>
-          {provider === "anthropic"
-            ? `Schnittstelle von Anthropic (Messages-API), Adresse ${ANTHROPIC_URL}. Für die kurzen Texte denkt das Modell nur wenig mit (geringer Aufwand).`
-            : "Jeder Anbieter mit OpenAI-kompatibler Schnittstelle, auch ein eigener Dienst im internen Netz. Die Adresse endet meist auf /v1."}
-        </p>
-        <p className="small" id={keyHint}>
-          {!ai.key_storage_available
-            ? "Auf dem Server fehlt die Schlüsseldatei „settings_key“. Ohne sie kann kein Schlüssel gespeichert werden (siehe Deployment-Anleitung)."
-            : ai.api_key_set
-              ? "Ein Schlüssel ist gespeichert und wird nie angezeigt. Leer lassen, um ihn zu behalten."
-              : "Der Schlüssel liegt verschlüsselt in der Datenbank und wird nie angezeigt. Mit Schlüssel muss die Adresse mit https:// beginnen."}
-        </p>
-        <p className="small" id={rateHint}>
-          Begrenzt die Kosten beim Anbieter. Erlaubt sind {ai.texts_per_hour_min} bis{" "}
-          {ai.texts_per_hour_max}. Für gleichartige Einstellungen entsteht nur ein Text. Die Zahl
-          gilt je Bereich: für die Beschreibungen in M365 und für die Vorschläge in Evergreen.
-        </p>
         {ai.api_key_set && (
           <label className="check-label">
             <input

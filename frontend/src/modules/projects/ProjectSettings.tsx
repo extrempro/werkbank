@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from "react";
-import { Field, Segmented } from "../../components/Field";
+import { Field, RequiredNote, Segmented } from "../../components/Field";
 import { ConfirmButton } from "../../components/ConfirmDialog";
 import { errorText } from "../../api";
 import { navigate } from "../../router";
@@ -138,6 +138,7 @@ export function SettingsTab({ project, onSaved }: Props) {
 
   return (
     <form className="project-settings settings-form" onSubmit={onSubmit} noValidate>
+      <RequiredNote />
       <section className="panel" aria-labelledby="einstellungen-allgemein">
         <div className="panel-head">
           <h2 id="einstellungen-allgemein">Allgemein</h2>
@@ -209,32 +210,38 @@ export function SettingsTab({ project, onSaved }: Props) {
         </div>
         <div className="detail-body">
           <div className="form-grid">
-            <label>
-              Betrag (brutto, Euro, freiwillig)
-              <input
-                type="text"
-                inputMode="decimal"
-                value={budget}
-                onChange={(event) => setBudget(event.target.value)}
-              />
-            </label>
-            <label>
-              Freigegeben am (freiwillig)
-              <input
-                type="date"
-                value={approvedOn}
-                onChange={(event) => setApprovedOn(event.target.value)}
-              />
-            </label>
-            <label>
-              Notiz (freiwillig)
-              <input
-                type="text"
-                value={budgetNote}
-                maxLength={200}
-                onChange={(event) => setBudgetNote(event.target.value)}
-              />
-            </label>
+            <Field label="Betrag (brutto, Euro, freiwillig)">
+              {(control) => (
+                <input
+                  {...control}
+                  type="text"
+                  inputMode="decimal"
+                  value={budget}
+                  onChange={(event) => setBudget(event.target.value)}
+                />
+              )}
+            </Field>
+            <Field label="Freigegeben am (freiwillig)">
+              {(control) => (
+                <input
+                  {...control}
+                  type="date"
+                  value={approvedOn}
+                  onChange={(event) => setApprovedOn(event.target.value)}
+                />
+              )}
+            </Field>
+            <Field label="Notiz (freiwillig)">
+              {(control) => (
+                <input
+                  {...control}
+                  type="text"
+                  value={budgetNote}
+                  maxLength={200}
+                  onChange={(event) => setBudgetNote(event.target.value)}
+                />
+              )}
+            </Field>
           </div>
           <p className="small">
             Geplante und tatsächliche Kosten kommen aus dem IT-Budget: Dort wählst du beim
@@ -273,24 +280,28 @@ export function SettingsTab({ project, onSaved }: Props) {
                 {person.kind === "extern" ? "Externe Person" : "Interne Person"} {index + 1}
               </legend>
               <div className="form-grid">
-                <label>
-                  Name
-                  <input
-                    type="text"
-                    value={person.name}
-                    maxLength={160}
-                    onChange={(event) => setPerson(index, { name: event.target.value })}
-                  />
-                </label>
-                <label>
-                  Rolle im Projekt
-                  <input
-                    type="text"
-                    value={person.role}
-                    maxLength={120}
-                    onChange={(event) => setPerson(index, { role: event.target.value })}
-                  />
-                </label>
+                <Field label="Name">
+                  {(control) => (
+                    <input
+                      {...control}
+                      type="text"
+                      value={person.name}
+                      maxLength={160}
+                      onChange={(event) => setPerson(index, { name: event.target.value })}
+                    />
+                  )}
+                </Field>
+                <Field label="Rolle im Projekt">
+                  {(control) => (
+                    <input
+                      {...control}
+                      type="text"
+                      value={person.role}
+                      maxLength={120}
+                      onChange={(event) => setPerson(index, { role: event.target.value })}
+                    />
+                  )}
+                </Field>
                 <Segmented
                   label="Art"
                   value={person.kind}
@@ -300,24 +311,28 @@ export function SettingsTab({ project, onSaved }: Props) {
                   }))}
                   onChange={(kind: PersonKind) => setPerson(index, { kind })}
                 />
-                <label>
-                  Firma oder Abteilung
-                  <input
-                    type="text"
-                    value={person.organisation}
-                    maxLength={160}
-                    onChange={(event) => setPerson(index, { organisation: event.target.value })}
-                  />
-                </label>
-                <label>
-                  Kontakt (Mail oder Telefon)
-                  <input
-                    type="text"
-                    value={person.contact}
-                    maxLength={200}
-                    onChange={(event) => setPerson(index, { contact: event.target.value })}
-                  />
-                </label>
+                <Field label="Firma oder Abteilung">
+                  {(control) => (
+                    <input
+                      {...control}
+                      type="text"
+                      value={person.organisation}
+                      maxLength={160}
+                      onChange={(event) => setPerson(index, { organisation: event.target.value })}
+                    />
+                  )}
+                </Field>
+                <Field label="Kontakt (Mail oder Telefon)">
+                  {(control) => (
+                    <input
+                      {...control}
+                      type="text"
+                      value={person.contact}
+                      maxLength={200}
+                      onChange={(event) => setPerson(index, { contact: event.target.value })}
+                    />
+                  )}
+                </Field>
               </div>
               <div className="project-actions">
                 <button
@@ -364,24 +379,28 @@ export function SettingsTab({ project, onSaved }: Props) {
             <fieldset key={index} className="project-row">
               <legend>Link {index + 1}</legend>
               <div className="form-grid">
-                <label>
-                  Bezeichnung
-                  <input
-                    type="text"
-                    value={link.label}
-                    maxLength={120}
-                    onChange={(event) => setLink(index, { label: event.target.value })}
-                  />
-                </label>
-                <label>
-                  Adresse
-                  <input
-                    type="url"
-                    value={link.url}
-                    maxLength={500}
-                    onChange={(event) => setLink(index, { url: event.target.value })}
-                  />
-                </label>
+                <Field label="Bezeichnung">
+                  {(control) => (
+                    <input
+                      {...control}
+                      type="text"
+                      value={link.label}
+                      maxLength={120}
+                      onChange={(event) => setLink(index, { label: event.target.value })}
+                    />
+                  )}
+                </Field>
+                <Field label="Adresse">
+                  {(control) => (
+                    <input
+                      {...control}
+                      type="url"
+                      value={link.url}
+                      maxLength={500}
+                      onChange={(event) => setLink(index, { url: event.target.value })}
+                    />
+                  )}
+                </Field>
               </div>
               <div className="project-actions">
                 <button

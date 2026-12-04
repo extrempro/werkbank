@@ -1,3 +1,4 @@
+import { Field } from "../../components/Field";
 import { FixedChoice } from "../../components/ListChoice";
 import { useEffect, useState } from "react";
 import { decodeKey, hmac, matches, toB64, toHex, type KeyEncoding } from "../hash/hash";
@@ -64,27 +65,31 @@ export default function HmacTool() {
           onChange={(value) => setParams({ schluessel: value })}
         />
       </div>
-      <label>
-        Geheimer Schlüssel
-        <input
-          type="password"
-          className="mono"
-          autoComplete="off"
-          spellCheck={false}
-          value={secret}
-          onChange={(event) => setSecret(event.target.value)}
-        />
-      </label>
-      <div className="tool-field">
-        <label>
-          Nachricht
-          <textarea
-            rows={6}
+      <Field label="Geheimer Schlüssel">
+        {(control) => (
+          <input
+            {...control}
+            type="password"
+            className={`${control.className} mono`}
+            autoComplete="off"
             spellCheck={false}
-            value={message}
-            onChange={(event) => setMessage(event.target.value)}
+            value={secret}
+            onChange={(event) => setSecret(event.target.value)}
           />
-        </label>
+        )}
+      </Field>
+      <div className="tool-field">
+        <Field label="Nachricht">
+          {(control) => (
+            <textarea
+              {...control}
+              rows={6}
+              spellCheck={false}
+              value={message}
+              onChange={(event) => setMessage(event.target.value)}
+            />
+          )}
+        </Field>
         <p className="small">Zum Beispiel der Request-Body, exakt wie empfangen.</p>
       </div>
       {current && "error" in current && <ErrorBox>{current.error}</ErrorBox>}
@@ -98,17 +103,19 @@ export default function HmacTool() {
         />
       )}
       <div className="tool-field">
-        <label>
-          Erwartete Signatur (freiwillig)
-          <input
-            type="text"
-            className="mono"
-            autoComplete="off"
-            spellCheck={false}
-            value={expected}
-            onChange={(event) => setExpected(event.target.value)}
-          />
-        </label>
+        <Field label="Erwartete Signatur (freiwillig)">
+          {(control) => (
+            <input
+              {...control}
+              type="text"
+              className={`${control.className} mono`}
+              autoComplete="off"
+              spellCheck={false}
+              value={expected}
+              onChange={(event) => setExpected(event.target.value)}
+            />
+          )}
+        </Field>
         <p className="small">Zum Beispiel sha256=… aus dem Header X-Hub-Signature-256.</p>
         <p role="status">
           {wanted &&

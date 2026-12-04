@@ -1,3 +1,4 @@
+import { Field } from "../../components/Field";
 import { FixedChoice } from "../../components/ListChoice";
 import { FileDrop } from "../../components/FileDrop";
 import { useEffect, useState } from "react";
@@ -87,24 +88,32 @@ export default function HashTool() {
           />
         </div>
       ) : (
-        <label>
-          Text (UTF-8)
-          <textarea rows={5} value={text} onChange={(event) => setText(event.target.value)} />
-        </label>
+        <Field label="Text (UTF-8)">
+          {(control) => (
+            <textarea
+              {...control}
+              rows={5}
+              value={text}
+              onChange={(event) => setText(event.target.value)}
+            />
+          )}
+        </Field>
       )}
 
       <div className="tool-field">
-        <label>
-          Erwarteter Wert (freiwillig)
-          <input
-            type="text"
-            className="mono"
-            autoComplete="off"
-            spellCheck={false}
-            value={expected}
-            onChange={(event) => setExpected(event.target.value)}
-          />
-        </label>
+        <Field label="Erwarteter Wert (freiwillig)">
+          {(control) => (
+            <input
+              {...control}
+              type="text"
+              className={`${control.className} mono`}
+              autoComplete="off"
+              spellCheck={false}
+              value={expected}
+              onChange={(event) => setExpected(event.target.value)}
+            />
+          )}
+        </Field>
         <p className="small">Hex oder Base64, z. B. die Prüfsumme vom Hersteller.</p>
         <p role="status">
           {wanted &&

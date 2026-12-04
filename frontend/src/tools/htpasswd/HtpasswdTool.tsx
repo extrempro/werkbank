@@ -1,3 +1,4 @@
+import { Field } from "../../components/Field";
 import { FixedChoice } from "../../components/ListChoice";
 import { useState } from "react";
 import { clampInt, useToolParams } from "../params";
@@ -132,33 +133,39 @@ function Create({
         )}
       </div>
       <div className="tool-columns">
-        <label>
-          Benutzername (freiwillig)
-          <input
-            type="text"
-            autoComplete="off"
-            value={user}
-            onChange={(event) => setUser(event.target.value)}
-          />
-        </label>
-        <label>
-          Kennwort
-          <input
-            type="password"
-            autoComplete="new-password"
-            value={password}
-            onChange={(event) => setPassword(event.target.value)}
-          />
-        </label>
-        <label>
-          Kennwort wiederholen (freiwillig)
-          <input
-            type="password"
-            autoComplete="new-password"
-            value={repeat}
-            onChange={(event) => setRepeat(event.target.value)}
-          />
-        </label>
+        <Field label="Benutzername (freiwillig)">
+          {(control) => (
+            <input
+              {...control}
+              type="text"
+              autoComplete="off"
+              value={user}
+              onChange={(event) => setUser(event.target.value)}
+            />
+          )}
+        </Field>
+        <Field label="Kennwort">
+          {(control) => (
+            <input
+              {...control}
+              type="password"
+              autoComplete="new-password"
+              value={password}
+              onChange={(event) => setPassword(event.target.value)}
+            />
+          )}
+        </Field>
+        <Field label="Kennwort wiederholen (freiwillig)">
+          {(control) => (
+            <input
+              {...control}
+              type="password"
+              autoComplete="new-password"
+              value={repeat}
+              onChange={(event) => setRepeat(event.target.value)}
+            />
+          )}
+        </Field>
       </div>
       <div>
         <button
@@ -233,15 +240,17 @@ function Verify() {
   return (
     <>
       <div className="tool-field">
-        <label>
-          Hash oder Zeile aus .htpasswd oder /etc/shadow
-          <textarea
-            rows={2}
-            spellCheck={false}
-            value={line}
-            onChange={(event) => setLine(event.target.value)}
-          />
-        </label>
+        <Field label="Hash oder Zeile aus .htpasswd oder /etc/shadow">
+          {(control) => (
+            <textarea
+              {...control}
+              rows={2}
+              spellCheck={false}
+              value={line}
+              onChange={(event) => setLine(event.target.value)}
+            />
+          )}
+        </Field>
         {hash && (
           <p className="small">
             {format
@@ -251,15 +260,17 @@ function Verify() {
           </p>
         )}
       </div>
-      <label className="narrow">
-        Kennwort
-        <input
-          type="password"
-          autoComplete="off"
-          value={password}
-          onChange={(event) => setPassword(event.target.value)}
-        />
-      </label>
+      <Field label="Kennwort" className="narrow">
+        {(control) => (
+          <input
+            {...control}
+            type="password"
+            autoComplete="off"
+            value={password}
+            onChange={(event) => setPassword(event.target.value)}
+          />
+        )}
+      </Field>
       <div>
         <button
           type="button"

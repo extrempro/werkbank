@@ -1,3 +1,4 @@
+import { Field } from "../../components/Field";
 import { FixedChoice } from "../../components/ListChoice";
 import { FileDrop } from "../../components/FileDrop";
 import { useMemo, useState } from "react";
@@ -247,10 +248,16 @@ export default function QrCodeTool() {
         <div className="settings-form">
           <ToolSection title="Inhalt">
             {type === "text" && (
-              <label>
-                Text
-                <textarea rows={5} value={text} onChange={(event) => setText(event.target.value)} />
-              </label>
+              <Field label="Text">
+                {(control) => (
+                  <textarea
+                    {...control}
+                    rows={5}
+                    value={text}
+                    onChange={(event) => setText(event.target.value)}
+                  />
+                )}
+              </Field>
             )}
             {type === "url" &&
               field("Adresse (https:// wird ergänzt, falls es fehlt)", url, setUrl, {
@@ -273,15 +280,17 @@ export default function QrCodeTool() {
                 />
                 {wifi.security !== "nopass" && (
                   <div className="tool-row">
-                    <label>
-                      Kennwort
-                      <input
-                        type={showPassword ? "text" : "password"}
-                        autoComplete="off"
-                        value={wifi.password}
-                        onChange={(event) => setWifi({ ...wifi, password: event.target.value })}
-                      />
-                    </label>
+                    <Field label="Kennwort">
+                      {(control) => (
+                        <input
+                          {...control}
+                          type={showPassword ? "text" : "password"}
+                          autoComplete="off"
+                          value={wifi.password}
+                          onChange={(event) => setWifi({ ...wifi, password: event.target.value })}
+                        />
+                      )}
+                    </Field>
                     <button
                       type="button"
                       className="button button-secondary"
@@ -328,14 +337,16 @@ export default function QrCodeTool() {
                 {field("Betreff (freiwillig)", email.subject, (subject) =>
                   setEmail({ ...email, subject }),
                 )}
-                <label>
-                  Text (freiwillig)
-                  <textarea
-                    rows={4}
-                    value={email.body}
-                    onChange={(event) => setEmail({ ...email, body: event.target.value })}
-                  />
-                </label>
+                <Field label="Text (freiwillig)">
+                  {(control) => (
+                    <textarea
+                      {...control}
+                      rows={4}
+                      value={email.body}
+                      onChange={(event) => setEmail({ ...email, body: event.target.value })}
+                    />
+                  )}
+                </Field>
               </>
             )}
             {type === "phone" &&
@@ -347,14 +358,16 @@ export default function QrCodeTool() {
                 {field("Telefonnummer", sms.phone, (value) => setSms({ ...sms, phone: value }), {
                   type: "tel",
                 })}
-                <label>
-                  Nachricht (freiwillig)
-                  <textarea
-                    rows={3}
-                    value={sms.message}
-                    onChange={(event) => setSms({ ...sms, message: event.target.value })}
-                  />
-                </label>
+                <Field label="Nachricht (freiwillig)">
+                  {(control) => (
+                    <textarea
+                      {...control}
+                      rows={3}
+                      value={sms.message}
+                      onChange={(event) => setSms({ ...sms, message: event.target.value })}
+                    />
+                  )}
+                </Field>
               </>
             )}
           </ToolSection>
@@ -439,17 +452,19 @@ export default function QrCodeTool() {
               onChange={(value) => setParams({ mitte: value })}
             />
             {centerMode === "kuerzel" && (
-              <label className="narrow">
-                Kürzel (bis 3 Zeichen)
-                <input
-                  type="text"
-                  value={labelText}
-                  maxLength={3}
-                  placeholder="IT"
-                  autoComplete="off"
-                  onChange={(event) => setLabelText(event.target.value)}
-                />
-              </label>
+              <Field label="Kürzel (bis 3 Zeichen)" className="narrow">
+                {(control) => (
+                  <input
+                    {...control}
+                    type="text"
+                    value={labelText}
+                    maxLength={3}
+                    placeholder="IT"
+                    autoComplete="off"
+                    onChange={(event) => setLabelText(event.target.value)}
+                  />
+                )}
+              </Field>
             )}
             {centerMode === "logo" && (
               <div className="tool-field">

@@ -1,4 +1,4 @@
-import { Field } from "../../components/Field";
+import { Field, RequiredNote } from "../../components/Field";
 import { MailRecipients } from "../../components/MailRecipients";
 import {
   useEffect,
@@ -1240,6 +1240,7 @@ function RetentionSection({
       )}
       {r.can_manage && editing && (
         <form className="ticket-template-form" onSubmit={save}>
+          <RequiredNote />
           <Field
             label="Begründung"
             required
@@ -1477,15 +1478,18 @@ function MergePanel({
           Verlauf in ein anderes Ticket verschieben; dieses wird geschlossen.
           <InfoTip term="tickets.zusammenfuehren" />
         </p>
-        <label htmlFor={searchId}>Ticketnummer oder Betreff</label>
-        <input
-          id={searchId}
-          type="search"
-          autoFocus
-          value={search.query}
-          maxLength={200}
-          onChange={(event) => search.setQuery(event.target.value)}
-        />
+        <Field label="Ticketnummer oder Betreff" id={searchId}>
+          {(control) => (
+            <input
+              {...control}
+              type="search"
+              autoFocus
+              value={search.query}
+              maxLength={200}
+              onChange={(event) => search.setQuery(event.target.value)}
+            />
+          )}
+        </Field>
         <p className="small">
           {search.query.trim() ? "Treffer" : "Vorschläge (gleicher Melder oder ähnlicher Betreff)"}
         </p>
@@ -1589,25 +1593,32 @@ function ForwardPanel({
         </button>
       </div>
       <form className="ticket-merge" onSubmit={submit}>
-        <label htmlFor={toId}>An (Mailadressen, mit Komma getrennt)</label>
-        <input
-          id={toId}
-          type="text"
-          inputMode="email"
-          autoComplete="off"
-          required
-          maxLength={2000}
-          value={to}
-          onChange={(event) => setTo(event.target.value)}
-        />
-        <label htmlFor={textId}>Text dazu (freiwillig)</label>
-        <textarea
-          id={textId}
-          rows={3}
-          maxLength={4000}
-          value={text}
-          onChange={(event) => setText(event.target.value)}
-        />
+        <RequiredNote />
+        <Field label="An (Mailadressen, mit Komma getrennt)" id={toId} required>
+          {(control) => (
+            <input
+              {...control}
+              type="text"
+              inputMode="email"
+              autoComplete="off"
+              required
+              maxLength={2000}
+              value={to}
+              onChange={(event) => setTo(event.target.value)}
+            />
+          )}
+        </Field>
+        <Field label="Text dazu (freiwillig)" id={textId}>
+          {(control) => (
+            <textarea
+              {...control}
+              rows={3}
+              maxLength={4000}
+              value={text}
+              onChange={(event) => setText(event.target.value)}
+            />
+          )}
+        </Field>
         {files.length > 0 && (
           <label className="check-label">
             <input
@@ -2018,14 +2029,17 @@ export function TicketPage({ number }: { number: number }) {
             )}
             {handover && (
               <div className="ticket-handover">
-                <label htmlFor={noteId}>Übergabenotiz (freiwillig, wird interne Notiz)</label>
-                <textarea
-                  id={noteId}
-                  rows={2}
-                  value={note}
-                  maxLength={20000}
-                  onChange={(event) => setNote(event.target.value)}
-                />
+                <Field label="Übergabenotiz (freiwillig, wird interne Notiz)" id={noteId}>
+                  {(control) => (
+                    <textarea
+                      {...control}
+                      rows={2}
+                      value={note}
+                      maxLength={20000}
+                      onChange={(event) => setNote(event.target.value)}
+                    />
+                  )}
+                </Field>
               </div>
             )}
             <div className="actions">

@@ -1,3 +1,4 @@
+import { Field } from "../../../components/Field";
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent } from "react";
 import { rowLink } from "../../../components/rowLink";
 import { errorText, formatDateTime } from "../../../api";
@@ -1833,26 +1834,30 @@ function OptionsForm({
             lassen, wenn es keinen gibt.
           </p>
           <div className="tool-row">
-            <label>
-              Tag
-              <input
-                type="text"
-                value={tag}
-                maxLength={100}
-                placeholder="z. B. component"
-                onChange={(event) => setTag(event.target.value)}
-              />
-            </label>
-            <label>
-              Wert (optional)
-              <input
-                type="text"
-                value={value}
-                maxLength={100}
-                placeholder="z. B. certificate"
-                onChange={(event) => setValue(event.target.value)}
-              />
-            </label>
+            <Field label="Tag">
+              {(control) => (
+                <input
+                  {...control}
+                  type="text"
+                  value={tag}
+                  maxLength={100}
+                  placeholder="z. B. component"
+                  onChange={(event) => setTag(event.target.value)}
+                />
+              )}
+            </Field>
+            <Field label="Wert (optional)">
+              {(control) => (
+                <input
+                  {...control}
+                  type="text"
+                  value={value}
+                  maxLength={100}
+                  placeholder="z. B. certificate"
+                  onChange={(event) => setValue(event.target.value)}
+                />
+              )}
+            </Field>
           </div>
         </fieldset>
         <div className="actions">

@@ -1,3 +1,4 @@
+import { Field } from "../../components/Field";
 import { FixedChoice } from "../../components/ListChoice";
 import { useMemo, useState } from "react";
 import { useToolParams } from "../params";
@@ -32,10 +33,16 @@ export default function Base64Tool() {
         ]}
         onChange={(value) => setParams({ modus: value })}
       />
-      <label>
-        Eingabe
-        <textarea rows={6} value={text} onChange={(event) => setText(event.target.value)} />
-      </label>
+      <Field label="Eingabe">
+        {(control) => (
+          <textarea
+            {...control}
+            rows={6}
+            value={text}
+            onChange={(event) => setText(event.target.value)}
+          />
+        )}
+      </Field>
       {error ? <ErrorBox>{error}</ErrorBox> : <Output value={output} />}
     </div>
   );

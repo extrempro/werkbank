@@ -1,3 +1,4 @@
+import { Field, RequiredNote } from "../../components/Field";
 import { useEffect, useId, useState, type FormEvent, type ReactNode } from "react";
 import { errorText } from "../../api";
 import { useConfirm } from "../../components/ConfirmDialog";
@@ -277,25 +278,30 @@ function AreaPanel({
       <div className="detail-body settings-form">
         {manager && (
           <form onSubmit={saveArea} className="form-grid">
-            <label>
-              Name
-              <input
-                required
-                maxLength={80}
-                value={name}
-                onChange={(event) => setName(event.target.value)}
-              />
-            </label>
-            <label>
-              Postfach des Bereichs
-              <input
-                type="email"
-                maxLength={320}
-                placeholder="bereich@example.com"
-                value={mailbox}
-                onChange={(event) => setMailbox(event.target.value)}
-              />
-            </label>
+            <RequiredNote />
+            <Field label="Name" required>
+              {(control) => (
+                <input
+                  {...control}
+                  required
+                  maxLength={80}
+                  value={name}
+                  onChange={(event) => setName(event.target.value)}
+                />
+              )}
+            </Field>
+            <Field label="Postfach des Bereichs">
+              {(control) => (
+                <input
+                  {...control}
+                  type="email"
+                  maxLength={320}
+                  placeholder="bereich@example.com"
+                  value={mailbox}
+                  onChange={(event) => setMailbox(event.target.value)}
+                />
+              )}
+            </Field>
             <ColorChoice
               legend="Farbe in Listen"
               value={color}
@@ -490,26 +496,31 @@ function NewAreaForm({
     <details className="panel ticket-new-area">
       <summary>Neuen Bereich anlegen</summary>
       <form className="detail-body settings-form" onSubmit={submit}>
+        <RequiredNote />
         <div className="form-grid">
-          <label>
-            Name
-            <input
-              required
-              maxLength={80}
-              value={name}
-              onChange={(event) => setName(event.target.value)}
-            />
-          </label>
-          <label>
-            Postfach (freiwillig)
-            <input
-              type="email"
-              maxLength={320}
-              placeholder="bereich@example.com"
-              value={mailbox}
-              onChange={(event) => setMailbox(event.target.value)}
-            />
-          </label>
+          <Field label="Name" required>
+            {(control) => (
+              <input
+                {...control}
+                required
+                maxLength={80}
+                value={name}
+                onChange={(event) => setName(event.target.value)}
+              />
+            )}
+          </Field>
+          <Field label="Postfach (freiwillig)">
+            {(control) => (
+              <input
+                {...control}
+                type="email"
+                maxLength={320}
+                placeholder="bereich@example.com"
+                value={mailbox}
+                onChange={(event) => setMailbox(event.target.value)}
+              />
+            )}
+          </Field>
         </div>
         <fieldset className="ticket-kind">
           <legend>Bereichsverwaltung</legend>

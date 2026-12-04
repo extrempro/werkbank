@@ -1,3 +1,4 @@
+import { Field } from "../../components/Field";
 import { useEffect, useState, type FormEvent } from "react";
 import { rowLink } from "../../components/rowLink";
 import { errorText } from "../../api";
@@ -93,24 +94,28 @@ function PartnerForm({ partner, onSaved, onCancel }: FormProps) {
       </div>
       <form className="detail-body settings-form" onSubmit={onSubmit} noValidate>
         <div className="tool-row">
-          <label>
-            Name der Firma
-            <input
-              type="text"
-              value={name}
-              maxLength={160}
-              onChange={(event) => setName(event.target.value)}
-            />
-          </label>
-          <label className="narrow">
-            Unsere Kundennummer (freiwillig)
-            <input
-              type="text"
-              value={customerNumber}
-              maxLength={60}
-              onChange={(event) => setCustomerNumber(event.target.value)}
-            />
-          </label>
+          <Field label="Name der Firma">
+            {(control) => (
+              <input
+                {...control}
+                type="text"
+                value={name}
+                maxLength={160}
+                onChange={(event) => setName(event.target.value)}
+              />
+            )}
+          </Field>
+          <Field label="Unsere Kundennummer (freiwillig)" className="narrow">
+            {(control) => (
+              <input
+                {...control}
+                type="text"
+                value={customerNumber}
+                maxLength={60}
+                onChange={(event) => setCustomerNumber(event.target.value)}
+              />
+            )}
+          </Field>
         </div>
         <label className="check-label">
           <input
@@ -130,15 +135,17 @@ function PartnerForm({ partner, onSaved, onCancel }: FormProps) {
           />
           Rechnungssteller
         </label>
-        <label>
-          Notiz (freiwillig)
-          <input
-            type="text"
-            value={note}
-            maxLength={500}
-            onChange={(event) => setNote(event.target.value)}
-          />
-        </label>
+        <Field label="Notiz (freiwillig)">
+          {(control) => (
+            <input
+              {...control}
+              type="text"
+              value={note}
+              maxLength={500}
+              onChange={(event) => setNote(event.target.value)}
+            />
+          )}
+        </Field>
         {partner && (
           <label className="check-label">
             <input

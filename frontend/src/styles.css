@@ -4099,6 +4099,11 @@ p.badges {
   gap: 12px 16px;
 }
 
+/* „Felder mit * sind Pflicht.“ steht über allen Spalten */
+.form-grid > .field-hint {
+  grid-column: 1 / -1;
+}
+
 .settings-form
   label:not(.check-label, .check-chip, .choice-card, .field-label, .color-choice-option) {
   display: flex;

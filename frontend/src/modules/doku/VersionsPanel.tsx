@@ -1,3 +1,4 @@
+import { Field, RequiredNote } from "../../components/Field";
 import { useEffect, useId, useState, type FormEvent } from "react";
 import { PersonName } from "../../components/PersonName";
 import { errorText, formatDateTime } from "../../api";
@@ -71,16 +72,20 @@ export function VersionsPanel({
       {canEdit &&
         (naming ? (
           <form className="doku-name-form" onSubmit={submit}>
-            <label htmlFor={inputId}>Name der Version</label>
-            <input
-              id={inputId}
-              value={name}
-              maxLength={120}
-              required
-              autoFocus
-              placeholder="z. B. Freigegeben"
-              onChange={(event) => setName(event.target.value)}
-            />
+            <RequiredNote />
+            <Field label="Name der Version" id={inputId} required>
+              {(control) => (
+                <input
+                  {...control}
+                  value={name}
+                  maxLength={120}
+                  required
+                  autoFocus
+                  placeholder="z. B. Freigegeben"
+                  onChange={(event) => setName(event.target.value)}
+                />
+              )}
+            </Field>
             <div className="doku-actions">
               <button type="submit" className="button button-primary">
                 Benennen

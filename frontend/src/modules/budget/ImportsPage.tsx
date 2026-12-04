@@ -1,3 +1,4 @@
+import { Field } from "../../components/Field";
 import { useEffect, useState } from "react";
 import { PersonName } from "../../components/PersonName";
 import { FileDrop } from "../../components/FileDrop";
@@ -69,16 +70,21 @@ function DraftReview({ draft, onCancel }: { draft: ImportDetail; onCancel: () =>
       </div>
       <div className="detail-body settings-form">
         <div className="form-grid">
-          <label>
-            {draft.year_label}
-            <select value={year} onChange={(event) => setYear(Number(event.target.value))}>
-              {years.map((entry) => (
-                <option key={entry} value={entry}>
-                  {entry === draft.year ? `${entry} (aus der Datei erkannt)` : entry}
-                </option>
-              ))}
-            </select>
-          </label>
+          <Field label={draft.year_label}>
+            {(control) => (
+              <select
+                {...control}
+                value={year}
+                onChange={(event) => setYear(Number(event.target.value))}
+              >
+                {years.map((entry) => (
+                  <option key={entry} value={entry}>
+                    {entry === draft.year ? `${entry} (aus der Datei erkannt)` : entry}
+                  </option>
+                ))}
+              </select>
+            )}
+          </Field>
         </div>
         <p className="small">
           Die Beträge in der Datei sind brutto. Jede übernommene Zeile wird ein Budgetposten mit

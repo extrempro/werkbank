@@ -67,7 +67,7 @@ test("Admin vergibt Rechte je Bereich, sie wirken sofort", async ({
   await expect(
     page.getByRole("heading", { level: 1, name: "Berechtigungen" }),
   ).toBeVisible();
-  await page.getByLabel("Suchen", { exact: true }).fill(name);
+  await page.getByLabel(/^Suchen( \*)?$/).fill(name);
   await page.getByRole("link", { name }).click();
   const detail = page.getByRole("region", { name });
   await expect(detail).toBeVisible();
@@ -105,11 +105,9 @@ test("Admin pflegt SMTP-Server und Aufbewahrungsfrist, das Passwort bleibt verbo
   await expect(
     page.getByRole("heading", { level: 1, name: "Mail & Teams" }),
   ).toBeVisible();
-  await page.getByLabel("Server", { exact: true }).fill("smtp.example.com");
-  await page.getByLabel("Port", { exact: true }).fill("587");
-  await page
-    .getByLabel("Absenderadresse", { exact: true })
-    .fill("werkbank@example.com");
+  await page.getByLabel(/^Server( \*)?$/).fill("smtp.example.com");
+  await page.getByLabel(/^Port( \*)?$/).fill("587");
+  await page.getByLabel(/^Absenderadresse( \*)?$/).fill("werkbank@example.com");
   await page
     .getByLabel("Benutzername (freiwillig)")
     .fill("werkbank@example.com");
@@ -131,7 +129,7 @@ test("Admin pflegt SMTP-Server und Aufbewahrungsfrist, das Passwort bleibt verbo
   expect(JSON.parse(text).smtp.password_set).toBe(true);
 
   await page.reload();
-  await expect(page.getByLabel("Server", { exact: true })).toHaveValue(
+  await expect(page.getByLabel(/^Server( \*)?$/)).toHaveValue(
     "smtp.example.com",
   );
 
@@ -170,7 +168,7 @@ test("Admin stellt Logo und Akzentfarbe ein und nimmt beides wieder zurück", as
   await expect(headerLogo).toBeVisible();
 
   await page.getByLabel("Eigene Akzentfarbe verwenden").check();
-  await page.getByLabel("Akzentfarbe", { exact: true }).fill("#0a7d5a");
+  await page.getByLabel(/^Akzentfarbe( \*)?$/).fill("#0a7d5a");
   await page.getByRole("button", { name: "Name und Farbe speichern" }).click();
   await expect(
     page.getByText("Name und Farbe sind gespeichert."),
@@ -263,7 +261,7 @@ test("Admin trägt einen KI-Anbieter ein, der Schlüssel bleibt verborgen", asyn
   await page
     .getByLabel("Adresse der Schnittstelle")
     .fill("https://ki.example.com/v1");
-  await page.getByLabel("Modell", { exact: true }).fill("beispiel-modell");
+  await page.getByLabel(/^Modell( \*)?$/).fill("beispiel-modell");
   await page
     .getByLabel(/^(Neuer Schlüssel|Schlüssel \(freiwillig\))$/)
     .fill("e2e-schluessel-4711");
@@ -486,15 +484,13 @@ test("Datensicherung: Zeitplan einstellen und jetzt sichern", async ({
 
   await page.getByLabel("Täglich sichern").check();
   await page.getByLabel("Uhrzeit").selectOption("3");
-  await page.getByLabel("Aufbewahren", { exact: true }).fill("10");
+  await page.getByLabel(/^Aufbewahren( \*)?$/).fill("10");
   await page.getByRole("button", { name: "Datensicherung speichern" }).click();
   await expect(
     page.getByText("Die Einstellungen der Datensicherung sind gespeichert."),
   ).toBeVisible();
   await page.reload();
-  await expect(page.getByLabel("Aufbewahren", { exact: true })).toHaveValue(
-    "10",
-  );
+  await expect(page.getByLabel(/^Aufbewahren( \*)?$/)).toHaveValue("10");
   await expect(page.getByLabel("Täglich sichern")).toBeChecked();
 
   // Die Profile laufen parallel: Läuft schon eine Sicherung, wartet die Seite auf sie.

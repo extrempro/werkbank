@@ -1,3 +1,4 @@
+import { Field } from "../../components/Field";
 import { useEffect, useState, type FormEvent } from "react";
 import { formatDateTime } from "../../api";
 import { Feedback } from "../../components/Feedback";
@@ -123,18 +124,24 @@ function SnapshotCompare({ snapshots }: { snapshots: Snapshot[] }) {
     <section aria-labelledby="snapshot-compare">
       <h2 id="snapshot-compare">Zwei Abrufe vergleichen</h2>
       <form className="filter card" onSubmit={onSubmit} aria-label="Abrufe vergleichen">
-        <label>
-          Vorher
-          <select value={from} onChange={(event) => setFrom(Number(event.target.value))}>
-            {usable.map(option)}
-          </select>
-        </label>
-        <label>
-          Nachher
-          <select value={to} onChange={(event) => setTo(Number(event.target.value))}>
-            {usable.map(option)}
-          </select>
-        </label>
+        <Field label="Vorher">
+          {(control) => (
+            <select
+              {...control}
+              value={from}
+              onChange={(event) => setFrom(Number(event.target.value))}
+            >
+              {usable.map(option)}
+            </select>
+          )}
+        </Field>
+        <Field label="Nachher">
+          {(control) => (
+            <select {...control} value={to} onChange={(event) => setTo(Number(event.target.value))}>
+              {usable.map(option)}
+            </select>
+          )}
+        </Field>
         <div className="filter-actions">
           <button type="submit" className="button button-primary" disabled={status === "loading"}>
             Vergleichen

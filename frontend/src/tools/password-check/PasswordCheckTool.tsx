@@ -1,3 +1,4 @@
+import { Field } from "../../components/Field";
 import { useMemo, useState } from "react";
 import { NetNotice } from "../NetNotice";
 import { DataTable } from "../calc";
@@ -37,16 +38,18 @@ export default function PasswordCheckTool() {
   return (
     <div className="tool-body settings-form">
       <div className="tool-row">
-        <label>
-          Kennwort
-          <input
-            type={show ? "text" : "password"}
-            autoComplete="off"
-            spellCheck={false}
-            value={password}
-            onChange={(event) => setPassword(event.target.value)}
-          />
-        </label>
+        <Field label="Kennwort">
+          {(control) => (
+            <input
+              {...control}
+              type={show ? "text" : "password"}
+              autoComplete="off"
+              spellCheck={false}
+              value={password}
+              onChange={(event) => setPassword(event.target.value)}
+            />
+          )}
+        </Field>
         <button
           type="button"
           className="button button-secondary"

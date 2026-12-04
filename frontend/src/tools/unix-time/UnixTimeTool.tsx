@@ -1,3 +1,4 @@
+import { Field } from "../../components/Field";
 import { FixedChoice } from "../../components/ListChoice";
 import { useEffect, useMemo, useState } from "react";
 import {
@@ -82,17 +83,19 @@ export default function UnixTimeTool() {
       </p>
       <ToolSection title="Zeitstempel → Datum">
         <div className="tool-row">
-          <label className="narrow">
-            Zeitstempel
-            <input
-              type="text"
-              className="mono"
-              value={input}
-              onChange={(event) => setParams({ wert: event.target.value })}
-              autoComplete="off"
-              spellCheck={false}
-            />
-          </label>
+          <Field label="Zeitstempel" className="narrow">
+            {(control) => (
+              <input
+                {...control}
+                type="text"
+                className={`${control.className} mono`}
+                value={input}
+                onChange={(event) => setParams({ wert: event.target.value })}
+                autoComplete="off"
+                spellCheck={false}
+              />
+            )}
+          </Field>
           <FixedChoice
             label="Einheit"
             value={String(unit ?? "auto")}
@@ -107,15 +110,17 @@ export default function UnixTimeTool() {
         {rows.length > 0 && <InfoTable caption="Datum zum Zeitstempel" rows={rows} />}
       </ToolSection>
       <ToolSection title="Datum → Zeitstempel">
-        <label className="narrow">
-          Datum und Uhrzeit (lokal)
-          <input
-            type="datetime-local"
-            step={1}
-            value={dateInput}
-            onChange={(event) => setDateInput(event.target.value)}
-          />
-        </label>
+        <Field label="Datum und Uhrzeit (lokal)" className="narrow">
+          {(control) => (
+            <input
+              {...control}
+              type="datetime-local"
+              step={1}
+              value={dateInput}
+              onChange={(event) => setDateInput(event.target.value)}
+            />
+          )}
+        </Field>
         {reverse && <InfoTable caption="Zeitstempel zum Datum" rows={reverse} />}
       </ToolSection>
     </div>

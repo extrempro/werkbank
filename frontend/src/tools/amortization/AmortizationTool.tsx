@@ -1,3 +1,4 @@
+import { Field } from "../../components/Field";
 import { DataTable, NumField, Tile, Tiles, euro, intParam, num, percent } from "../calc";
 import { useToolParams } from "../params";
 import { ErrorBox, ToolSection } from "../ui";
@@ -74,16 +75,18 @@ export default function AmortizationTool() {
             hint="0 heißt statische Rechnung."
           />
           <div className="tool-field">
-            <label>
-              Nutzungsdauer (Jahre)
-              <input
-                type="number"
-                min={1}
-                max={50}
-                value={params.jahre}
-                onChange={(event) => setParams({ jahre: event.target.value })}
-              />
-            </label>
+            <Field label="Nutzungsdauer (Jahre)">
+              {(control) => (
+                <input
+                  {...control}
+                  type="number"
+                  min={1}
+                  max={50}
+                  value={params.jahre}
+                  onChange={(event) => setParams({ jahre: event.target.value })}
+                />
+              )}
+            </Field>
           </div>
         </div>
         {error && <ErrorBox>{error}</ErrorBox>}

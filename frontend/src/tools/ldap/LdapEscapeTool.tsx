@@ -1,3 +1,4 @@
+import { Field } from "../../components/Field";
 import { FixedChoice } from "../../components/ListChoice";
 import { useMemo, useState } from "react";
 import { useToolParams } from "../params";
@@ -47,15 +48,17 @@ export default function LdapEscapeTool() {
         />
         <p className="small">{HINTS[mode]}</p>
       </div>
-      <label>
-        Eingabe
-        <textarea
-          rows={5}
-          value={text}
-          onChange={(event) => setText(event.target.value)}
-          placeholder="Muster (IT) *"
-        />
-      </label>
+      <Field label="Eingabe">
+        {(control) => (
+          <textarea
+            {...control}
+            rows={5}
+            value={text}
+            onChange={(event) => setText(event.target.value)}
+            placeholder="Muster (IT) *"
+          />
+        )}
+      </Field>
       {mode === "filter" && (
         <label className="check-label">
           <input

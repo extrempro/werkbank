@@ -1,4 +1,5 @@
-import { useEffect, useId, useState, type FormEvent } from "react";
+import { Field } from "../components/Field";
+import { useEffect, useState, type FormEvent } from "react";
 import { errorText, formatDateTime } from "../api";
 import {
   fetchZabbixSettings,
@@ -68,9 +69,6 @@ function ZabbixForm({
   const [message, setMessage] = useState<Message | null>(initialMessage);
   const [findings, setFindings] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
-  const tokenHint = useId();
-  const caHint = useId();
-  const linkHint = useId();
 
   const onSave = (event: FormEvent) => {
     event.preventDefault();
@@ -144,55 +142,67 @@ function ZabbixForm({
           spricht mit Zabbix. Das Dienstkonto braucht eine eigene Rolle mit einer Allow-Liste; wie
           das geht, steht im Handbuch unter IT-Monitoring.
         </p>
-        <label>
-          Adresse von Zabbix
-          <input
-            type="url"
-            value={url}
-            maxLength={300}
-            autoComplete="off"
-            spellCheck={false}
-            placeholder="https://zabbix.example.com"
-            onChange={(event) => setUrl(event.target.value)}
-          />
-        </label>
-        <label>
-          Adresse für „In Zabbix öffnen“ (optional)
-          <input
-            type="url"
-            value={linkUrl}
-            maxLength={300}
-            autoComplete="off"
-            spellCheck={false}
-            placeholder="leer: dieselbe Adresse"
-            aria-describedby={linkHint}
-            onChange={(event) => setLinkUrl(event.target.value)}
-          />
-        </label>
-        <p className="small" id={linkHint}>
-          Nur nötig, wenn die Werkbank Zabbix über eine andere Adresse erreicht als die Menschen,
-          zum Beispiel über einen eigenen Zugang nur für den Server der Werkbank.
-        </p>
-        <label>
-          {stored.token_set ? "Neues API-Token" : "API-Token"}
-          <input
-            type="password"
-            value={token}
-            maxLength={500}
-            autoComplete="off"
-            spellCheck={false}
-            aria-describedby={tokenHint}
-            disabled={!stored.token_storage_available || removeToken}
-            onChange={(event) => setToken(event.target.value)}
-          />
-        </label>
-        <p className="small" id={tokenHint}>
-          {!stored.token_storage_available
-            ? "Auf dem Server fehlt die Schlüsseldatei „settings_key“. Ohne sie kann kein Token gespeichert werden."
-            : stored.token_set
-              ? "Ein Token ist gespeichert und wird nie angezeigt. Leer lassen, um es zu behalten."
-              : "Das Token liegt verschlüsselt in der Datenbank und wird nie angezeigt."}
-        </p>
+        <Field label="Adresse von Zabbix">
+          {(control) => (
+            <input
+              {...control}
+              type="url"
+              value={url}
+              maxLength={300}
+              autoComplete="off"
+              spellCheck={false}
+              placeholder="https://zabbix.example.com"
+              onChange={(event) => setUrl(event.target.value)}
+            />
+          )}
+        </Field>
+        <Field
+          label="Adresse für „In Zabbix öffnen“ (optional)"
+          hint={
+            <>
+              Nur nötig, wenn die Werkbank Zabbix über eine andere Adresse erreicht als die
+              Menschen, zum Beispiel über einen eigenen Zugang nur für den Server der Werkbank.
+            </>
+          }
+        >
+          {(control) => (
+            <input
+              {...control}
+              type="url"
+              value={linkUrl}
+              maxLength={300}
+              autoComplete="off"
+              spellCheck={false}
+              placeholder="leer: dieselbe Adresse"
+              onChange={(event) => setLinkUrl(event.target.value)}
+            />
+          )}
+        </Field>
+        <Field
+          label={stored.token_set ? "Neues API-Token" : "API-Token"}
+          hint={
+            <>
+              {!stored.token_storage_available
+                ? "Auf dem Server fehlt die Schlüsseldatei „settings_key“. Ohne sie kann kein Token gespeichert werden."
+                : stored.token_set
+                  ? "Ein Token ist gespeichert und wird nie angezeigt. Leer lassen, um es zu behalten."
+                  : "Das Token liegt verschlüsselt in der Datenbank und wird nie angezeigt."}
+            </>
+          }
+        >
+          {(control) => (
+            <input
+              {...control}
+              type="password"
+              value={token}
+              maxLength={500}
+              autoComplete="off"
+              spellCheck={false}
+              disabled={!stored.token_storage_available || removeToken}
+              onChange={(event) => setToken(event.target.value)}
+            />
+          )}
+        </Field>
         {stored.token_set && (
           <label className="check-label">
             <input
@@ -204,23 +214,29 @@ function ZabbixForm({
             Gespeichertes Token löschen
           </label>
         )}
-        <label>
-          {stored.ca_set ? "Neues CA-Zertifikat (PEM)" : "CA-Zertifikat (PEM, optional)"}
-          <textarea
-            rows={4}
-            value={ca}
-            maxLength={20000}
-            spellCheck={false}
-            aria-describedby={caHint}
-            disabled={removeCa}
-            placeholder="-----BEGIN CERTIFICATE-----"
-            onChange={(event) => setCa(event.target.value)}
-          />
-        </label>
-        <p className="small" id={caHint}>
-          Nur nötig, wenn das Zertifikat von Zabbix aus einer eigenen Zertifizierungsstelle stammt.
-          {stored.ca_set && " Ein Zertifikat ist gespeichert. Leer lassen, um es zu behalten."}
-        </p>
+        <Field
+          label={stored.ca_set ? "Neues CA-Zertifikat (PEM)" : "CA-Zertifikat (PEM, optional)"}
+          hint={
+            <>
+              Nur nötig, wenn das Zertifikat von Zabbix aus einer eigenen Zertifizierungsstelle
+              stammt.
+              {stored.ca_set && " Ein Zertifikat ist gespeichert. Leer lassen, um es zu behalten."}
+            </>
+          }
+        >
+          {(control) => (
+            <textarea
+              {...control}
+              rows={4}
+              value={ca}
+              maxLength={20000}
+              spellCheck={false}
+              disabled={removeCa}
+              placeholder="-----BEGIN CERTIFICATE-----"
+              onChange={(event) => setCa(event.target.value)}
+            />
+          )}
+        </Field>
         {stored.ca_set && (
           <label className="check-label">
             <input

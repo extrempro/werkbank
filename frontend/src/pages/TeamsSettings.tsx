@@ -1,4 +1,5 @@
-import { useId, useState, type FormEvent } from "react";
+import { Field } from "../components/Field";
+import { useState, type FormEvent } from "react";
 import {
   errorText,
   saveTeamsSettings,
@@ -23,7 +24,6 @@ export function TeamsSettings({ teams, onChange }: Props) {
   const [remove, setRemove] = useState(false);
   const [message, setMessage] = useState<Message | null>(null);
   const [busy, setBusy] = useState(false);
-  const urlHint = useId();
 
   const onSave = (event: FormEvent) => {
     event.preventDefault();
@@ -87,27 +87,32 @@ export function TeamsSettings({ teams, onChange }: Props) {
           in der Anleitung zur Einrichtung. Welche Benachrichtigungen jemand in Teams bekommt,
           stellt jede Person im Konto selbst ein.
         </p>
-        <label>
-          {teams.url_set ? "Neue Adresse des Workflows" : "Adresse des Workflows"}
-          <input
-            type="password"
-            value={url}
-            maxLength={2000}
-            autoComplete="off"
-            spellCheck={false}
-            aria-describedby={urlHint}
-            placeholder="https://…logic.azure.com/workflows/…"
-            disabled={!teams.url_storage_available || remove}
-            onChange={(event) => setUrl(event.target.value)}
-          />
-        </label>
-        <p className="small" id={urlHint}>
-          {!teams.url_storage_available
-            ? "Auf dem Server fehlt die Schlüsseldatei „settings_key“. Ohne sie kann keine Adresse gespeichert werden."
-            : teams.url_set
-              ? "Eine Adresse ist gespeichert und wird nie angezeigt, weil sie ein Geheimnis enthält. Leer lassen, um sie zu behalten."
-              : "Die Adresse enthält ein Geheimnis. Sie liegt verschlüsselt in der Datenbank und wird nie angezeigt."}
-        </p>
+        <Field
+          label={teams.url_set ? "Neue Adresse des Workflows" : "Adresse des Workflows"}
+          hint={
+            <>
+              {!teams.url_storage_available
+                ? "Auf dem Server fehlt die Schlüsseldatei „settings_key“. Ohne sie kann keine Adresse gespeichert werden."
+                : teams.url_set
+                  ? "Eine Adresse ist gespeichert und wird nie angezeigt, weil sie ein Geheimnis enthält. Leer lassen, um sie zu behalten."
+                  : "Die Adresse enthält ein Geheimnis. Sie liegt verschlüsselt in der Datenbank und wird nie angezeigt."}
+            </>
+          }
+        >
+          {(control) => (
+            <input
+              {...control}
+              type="password"
+              value={url}
+              maxLength={2000}
+              autoComplete="off"
+              spellCheck={false}
+              placeholder="https://…logic.azure.com/workflows/…"
+              disabled={!teams.url_storage_available || remove}
+              onChange={(event) => setUrl(event.target.value)}
+            />
+          )}
+        </Field>
         <label className="check-label">
           <input
             type="checkbox"

@@ -1,3 +1,4 @@
+import { Field } from "../../components/Field";
 import { FixedChoice } from "../../components/ListChoice";
 import { useState } from "react";
 import { keyToEncryptedPem, parsePkcs8 } from "../cert-decode/keys";
@@ -107,19 +108,21 @@ export default function CsrTool() {
           ))}
         </div>
         <div className="tool-field">
-          <label>
-            Alternative Namen (SAN), ein Name pro Zeile oder durch Komma getrennt
-            <textarea
-              rows={4}
-              value={sanText}
-              spellCheck={false}
-              placeholder={"www.example.com\nexample.com\n192.0.2.10"}
-              onChange={(event) => {
-                setSanText(event.target.value);
-                setResult(null);
-              }}
-            />
-          </label>
+          <Field label="Alternative Namen (SAN), ein Name pro Zeile oder durch Komma getrennt">
+            {(control) => (
+              <textarea
+                {...control}
+                rows={4}
+                value={sanText}
+                spellCheck={false}
+                placeholder={"www.example.com\nexample.com\n192.0.2.10"}
+                onChange={(event) => {
+                  setSanText(event.target.value);
+                  setResult(null);
+                }}
+              />
+            )}
+          </Field>
           <p className="small">
             {sanCount > 0
               ? `${sans.dns.length} DNS-Namen, ${sans.ip.length} IP-Adressen, ${sans.email.length} E-Mail-Adressen`
@@ -166,15 +169,17 @@ export default function CsrTool() {
             </label>
           </fieldset>
           <div className="tool-field">
-            <label>
-              Kennwort für den privaten Schlüssel (freiwillig)
-              <input
-                type="password"
-                autoComplete="new-password"
-                value={keyPassword}
-                onChange={(event) => setKeyPassword(event.target.value)}
-              />
-            </label>
+            <Field label="Kennwort für den privaten Schlüssel (freiwillig)">
+              {(control) => (
+                <input
+                  {...control}
+                  type="password"
+                  autoComplete="new-password"
+                  value={keyPassword}
+                  onChange={(event) => setKeyPassword(event.target.value)}
+                />
+              )}
+            </Field>
             <p className="small">
               Mit Kennwort: verschlüsseltes PKCS#8 (AES-256). nginx und Apache brauchen den
               Schlüssel meist unverschlüsselt.

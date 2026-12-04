@@ -1,3 +1,4 @@
+import { Field } from "../../components/Field";
 import { useState, type FormEvent } from "react";
 import { NetNotice } from "../NetNotice";
 import { CopyButton, ErrorBox, InfoTable, Output, ToolSection, type InfoRow } from "../ui";
@@ -55,16 +56,18 @@ export default function RdapTool() {
   return (
     <div className="tool-body settings-form">
       <form className="tool-row" onSubmit={onSubmit}>
-        <label>
-          Domain, IP-Adresse oder Netz, AS-Nummer
-          <input
-            type="text"
-            value={input}
-            spellCheck={false}
-            placeholder="example.com · 192.0.2.1 · 2001:db8::/32 · AS64500"
-            onChange={(event) => setInput(event.target.value)}
-          />
-        </label>
+        <Field label="Domain, IP-Adresse oder Netz, AS-Nummer">
+          {(control) => (
+            <input
+              {...control}
+              type="text"
+              value={input}
+              spellCheck={false}
+              placeholder="example.com · 192.0.2.1 · 2001:db8::/32 · AS64500"
+              onChange={(event) => setInput(event.target.value)}
+            />
+          )}
+        </Field>
         <button type="submit" className="button button-primary" disabled={busy || !input.trim()}>
           {busy ? "Frage …" : "Abfragen"}
         </button>

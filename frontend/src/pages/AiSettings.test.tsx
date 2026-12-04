@@ -50,7 +50,7 @@ describe("AiSettings", () => {
     const calls = stubFetch();
     const onChange = vi.fn();
     render(<AiSettings ai={ai} onChange={onChange} />);
-    fireEvent.change(screen.getByLabelText("Neue Texte je Stunde (höchstens)"), {
+    fireEvent.change(screen.getByLabelText(/^Neue Texte je Stunde \(höchstens\)/), {
       target: { value: "10" },
     });
     fireEvent.click(screen.getByLabelText("Vorschläge für Evergreen einschalten"));

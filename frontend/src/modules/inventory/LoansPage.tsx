@@ -1,3 +1,4 @@
+import { Field } from "../../components/Field";
 import { useEffect, useId, useState, type FormEvent } from "react";
 import { PersonName } from "../../components/PersonName";
 import { errorText } from "../../api";
@@ -150,15 +151,17 @@ function NewLoanForm({ onCreated }: { onCreated: (loan: Loan) => void }) {
               }}
             />
           </div>
-          <label>
-            Rückgabe bis
-            <input
-              type="date"
-              value={dueOn}
-              min={startOn || start}
-              onChange={(event) => setDueOn(event.target.value)}
-            />
-          </label>
+          <Field label="Rückgabe bis">
+            {(control) => (
+              <input
+                {...control}
+                type="date"
+                value={dueOn}
+                min={startOn || start}
+                onChange={(event) => setDueOn(event.target.value)}
+              />
+            )}
+          </Field>
         </div>
         {startOn > start && (
           <p className="hint-box">
@@ -168,14 +171,17 @@ function NewLoanForm({ onCreated }: { onCreated: (loan: Loan) => void }) {
         )}
         <fieldset className="seg-field">
           <legend>Geräte ({picked.length} gewählt)</legend>
-          <label htmlFor={searchId}>Geräte durchsuchen</label>
-          <input
-            id={searchId}
-            type="search"
-            value={query}
-            placeholder="Name, Art, Seriennummer oder Inventurnummer"
-            onChange={(event) => setQuery(event.target.value)}
-          />
+          <Field label="Geräte durchsuchen" id={searchId}>
+            {(control) => (
+              <input
+                {...control}
+                type="search"
+                value={query}
+                placeholder="Name, Art, Seriennummer oder Inventurnummer"
+                onChange={(event) => setQuery(event.target.value)}
+              />
+            )}
+          </Field>
           {!devices && !error && <p role="status">Geräte werden geladen …</p>}
           {devices && devices.length === 0 && (
             <p className="empty">
@@ -208,15 +214,17 @@ function NewLoanForm({ onCreated }: { onCreated: (loan: Loan) => void }) {
             </ul>
           )}
         </fieldset>
-        <label>
-          Notiz (freiwillig)
-          <input
-            type="text"
-            value={note}
-            maxLength={300}
-            onChange={(event) => setNote(event.target.value)}
-          />
-        </label>
+        <Field label="Notiz (freiwillig)">
+          {(control) => (
+            <input
+              {...control}
+              type="text"
+              value={note}
+              maxLength={300}
+              onChange={(event) => setNote(event.target.value)}
+            />
+          )}
+        </Field>
         <p className="small">
           Die Person bekommt per Mail und Teams eine Nachricht mit Verleihnummer und Rückgabedatum,
           zwei Tage vorher eine Erinnerung und bei Verspätung eine Mahnung. Gerätedaten stehen nicht
@@ -457,15 +465,17 @@ function LoanDetail({
           </form>
           {canEdit && open && (
             <form onSubmit={onDue} noValidate className="tool-row">
-              <label>
-                Rückgabe bis
-                <input
-                  type="date"
-                  value={dueOn}
-                  min={loan.issued_on > today() ? loan.issued_on : today()}
-                  onChange={(event) => setDueOn(event.target.value)}
-                />
-              </label>
+              <Field label="Rückgabe bis">
+                {(control) => (
+                  <input
+                    {...control}
+                    type="date"
+                    value={dueOn}
+                    min={loan.issued_on > today() ? loan.issued_on : today()}
+                    onChange={(event) => setDueOn(event.target.value)}
+                  />
+                )}
+              </Field>
               <button
                 type="submit"
                 className="button button-secondary"

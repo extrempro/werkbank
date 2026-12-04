@@ -1,3 +1,4 @@
+import { Field } from "../../components/Field";
 import { FixedChoice } from "../../components/ListChoice";
 import { useMemo, useState } from "react";
 import { ErrorBox, ToolSection } from "../ui";
@@ -56,15 +57,17 @@ export default function FirewallRulesTool() {
 
   return (
     <div className="tool-body settings-form">
-      <label>
-        Regeln (je Zeile eine: Aktion Protokoll Quelle Ziel Port)
-        <textarea
-          rows={9}
-          value={text}
-          spellCheck={false}
-          onChange={(event) => setText(event.target.value)}
-        />
-      </label>
+      <Field label="Regeln (je Zeile eine: Aktion Protokoll Quelle Ziel Port)">
+        {(control) => (
+          <textarea
+            {...control}
+            rows={9}
+            value={text}
+            spellCheck={false}
+            onChange={(event) => setText(event.target.value)}
+          />
+        )}
+      </Field>
       <p className="small">
         Aktion: erlauben/verbieten oder allow/deny (auch permit, accept, drop, reject). Protokoll:
         tcp, udp, icmp, ip/any. Quelle und Ziel: Adresse, Netz (192.168.1.0/24) oder any. Port: 443,
@@ -103,37 +106,43 @@ export default function FirewallRulesTool() {
             ]}
             onChange={(value) => setProto(value as Packet["proto"])}
           />
-          <label>
-            Quelle
-            <input
-              type="text"
-              value={src}
-              autoComplete="off"
-              spellCheck={false}
-              onChange={(event) => setSrc(event.target.value)}
-            />
-          </label>
-          <label>
-            Ziel
-            <input
-              type="text"
-              value={dst}
-              autoComplete="off"
-              spellCheck={false}
-              onChange={(event) => setDst(event.target.value)}
-            />
-          </label>
-          {proto !== "icmp" && (
-            <label>
-              Zielport
+          <Field label="Quelle">
+            {(control) => (
               <input
+                {...control}
                 type="text"
-                inputMode="numeric"
-                value={port}
+                value={src}
                 autoComplete="off"
-                onChange={(event) => setPort(event.target.value)}
+                spellCheck={false}
+                onChange={(event) => setSrc(event.target.value)}
               />
-            </label>
+            )}
+          </Field>
+          <Field label="Ziel">
+            {(control) => (
+              <input
+                {...control}
+                type="text"
+                value={dst}
+                autoComplete="off"
+                spellCheck={false}
+                onChange={(event) => setDst(event.target.value)}
+              />
+            )}
+          </Field>
+          {proto !== "icmp" && (
+            <Field label="Zielport">
+              {(control) => (
+                <input
+                  {...control}
+                  type="text"
+                  inputMode="numeric"
+                  value={port}
+                  autoComplete="off"
+                  onChange={(event) => setPort(event.target.value)}
+                />
+              )}
+            </Field>
           )}
         </div>
         {packetError && <ErrorBox>{packetError}</ErrorBox>}

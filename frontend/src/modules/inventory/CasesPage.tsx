@@ -1,3 +1,4 @@
+import { Field } from "../../components/Field";
 import { useEffect, useId, useState, type FormEvent } from "react";
 import { PersonName } from "../../components/PersonName";
 import { rowLink } from "../../components/rowLink";
@@ -341,15 +342,17 @@ function DecisionForm({ entry, onDone }: { entry: Case; onDone: (next: Case) => 
         />
       )}
       {choice === "verlaengert" && (
-        <label>
-          Neues Rückgabedatum
-          <input
-            type="date"
-            value={dueOn}
-            min={today()}
-            onChange={(event) => setDueOn(event.target.value)}
-          />
-        </label>
+        <Field label="Neues Rückgabedatum">
+          {(control) => (
+            <input
+              {...control}
+              type="date"
+              value={dueOn}
+              min={today()}
+              onChange={(event) => setDueOn(event.target.value)}
+            />
+          )}
+        </Field>
       )}
       {choice === "gleich" && (
         <LookupPicker
@@ -405,15 +408,17 @@ function NoteForm({ entry, onDone }: { entry: Case; onDone: (next: Case) => void
   return (
     <form className="settings-form form-stack" onSubmit={onSubmit} noValidate>
       <div className="tool-row">
-        <label>
-          Notiz
-          <input
-            type="text"
-            value={text}
-            maxLength={300}
-            onChange={(event) => setText(event.target.value)}
-          />
-        </label>
+        <Field label="Notiz">
+          {(control) => (
+            <input
+              {...control}
+              type="text"
+              value={text}
+              maxLength={300}
+              onChange={(event) => setText(event.target.value)}
+            />
+          )}
+        </Field>
         <button type="submit" className="button button-secondary">
           Notiz speichern
         </button>

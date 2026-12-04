@@ -1,3 +1,4 @@
+import { Field } from "../../components/Field";
 import { FixedChoice } from "../../components/ListChoice";
 import { useMemo } from "react";
 import { useToolParams } from "../params";
@@ -29,16 +30,18 @@ export default function PortsTool() {
   return (
     <div className="tool-body settings-form">
       <div className="form-grid">
-        <label>
-          Port oder Dienst (mehrere Ports mit Leerzeichen)
-          <input
-            type="search"
-            value={query}
-            maxLength={200}
-            placeholder="445, ldap, 3389 5985"
-            onChange={(event) => setParams({ suche: event.target.value })}
-          />
-        </label>
+        <Field label="Port oder Dienst (mehrere Ports mit Leerzeichen)">
+          {(control) => (
+            <input
+              {...control}
+              type="search"
+              value={query}
+              maxLength={200}
+              placeholder="445, ldap, 3389 5985"
+              onChange={(event) => setParams({ suche: event.target.value })}
+            />
+          )}
+        </Field>
         <FixedChoice
           label="Bereich"
           value={String(group ?? "")}

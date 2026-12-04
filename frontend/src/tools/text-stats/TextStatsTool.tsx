@@ -1,3 +1,4 @@
+import { Field } from "../../components/Field";
 import { useMemo, useState } from "react";
 import { Output, ToolSection } from "../ui";
 import { cleanSpecialChars, findSpecialChars, textStats } from "./stats";
@@ -21,10 +22,16 @@ export default function TextStatsTool() {
 
   return (
     <div className="tool-body settings-form">
-      <label>
-        Eingabe
-        <textarea rows={8} value={text} onChange={(event) => setText(event.target.value)} />
-      </label>
+      <Field label="Eingabe">
+        {(control) => (
+          <textarea
+            {...control}
+            rows={8}
+            value={text}
+            onChange={(event) => setText(event.target.value)}
+          />
+        )}
+      </Field>
       <dl className="kpis">
         {tiles.map(([label, value]) => (
           <div className="kpi" key={label}>

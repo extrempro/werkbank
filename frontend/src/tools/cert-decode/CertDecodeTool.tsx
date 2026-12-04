@@ -1,3 +1,4 @@
+import { Field } from "../../components/Field";
 import { FixedChoice } from "../../components/ListChoice";
 import { FileDrop } from "../../components/FileDrop";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
@@ -359,18 +360,20 @@ function ExportPanel({ result }: { result: LoadResult }) {
 
       <div className="tool-columns">
         <div className="tool-row">
-          <label>
-            Kennwort für den Export (PFX, verschlüsselter Schlüssel)
-            <input
-              type={showPassword ? "text" : "password"}
-              autoComplete="new-password"
-              value={password}
-              onChange={(event) => {
-                setPassword(event.target.value);
-                setError(null);
-              }}
-            />
-          </label>
+          <Field label="Kennwort für den Export (PFX, verschlüsselter Schlüssel)">
+            {(control) => (
+              <input
+                {...control}
+                type={showPassword ? "text" : "password"}
+                autoComplete="new-password"
+                value={password}
+                onChange={(event) => {
+                  setPassword(event.target.value);
+                  setError(null);
+                }}
+              />
+            )}
+          </Field>
           <button
             type="button"
             className="button button-secondary"
@@ -392,15 +395,17 @@ function ExportPanel({ result }: { result: LoadResult }) {
           </button>
         </div>
         {main && (
-          <label>
-            Anzeigename im PFX (freiwillig)
-            <input
-              type="text"
-              value={friendlyName}
-              placeholder={main.friendlyName ?? commonName(main.info)}
-              onChange={(event) => setFriendlyName(event.target.value)}
-            />
-          </label>
+          <Field label="Anzeigename im PFX (freiwillig)">
+            {(control) => (
+              <input
+                {...control}
+                type="text"
+                value={friendlyName}
+                placeholder={main.friendlyName ?? commonName(main.info)}
+                onChange={(event) => setFriendlyName(event.target.value)}
+              />
+            )}
+          </Field>
         )}
       </div>
 
@@ -729,16 +734,18 @@ export default function CertDecodeTool() {
   return (
     <div className="tool-body settings-form">
       <ToolSection title="Eingabe">
-        <label>
-          Zertifikat, Kette, CSR oder privater Schlüssel (PEM oder Base64)
-          <textarea
-            rows={8}
-            value={text}
-            spellCheck={false}
-            placeholder={"-----BEGIN CERTIFICATE-----\n…\n-----END CERTIFICATE-----"}
-            onChange={(event) => setText(event.target.value)}
-          />
-        </label>
+        <Field label="Zertifikat, Kette, CSR oder privater Schlüssel (PEM oder Base64)">
+          {(control) => (
+            <textarea
+              {...control}
+              rows={8}
+              value={text}
+              spellCheck={false}
+              placeholder={"-----BEGIN CERTIFICATE-----\n…\n-----END CERTIFICATE-----"}
+              onChange={(event) => setText(event.target.value)}
+            />
+          )}
+        </Field>
         <div className="tool-field">
           <FileDrop
             label="Dateien öffnen"
@@ -767,15 +774,20 @@ export default function CertDecodeTool() {
           </ul>
         )}
         <div className="tool-field">
-          <label className="narrow">
-            Kennwort {hasPfx ? "der PFX-Datei" : "(für PFX oder verschlüsselte Schlüssel)"}
-            <input
-              type="password"
-              autoComplete="off"
-              value={password}
-              onChange={(event) => setPassword(event.target.value)}
-            />
-          </label>
+          <Field
+            label={`Kennwort ${hasPfx ? "der PFX-Datei" : "(für PFX oder verschlüsselte Schlüssel)"}`}
+            className="narrow"
+          >
+            {(control) => (
+              <input
+                {...control}
+                type="password"
+                autoComplete="off"
+                value={password}
+                onChange={(event) => setPassword(event.target.value)}
+              />
+            )}
+          </Field>
           <p role="status">
             {result?.password === "wrong" && <Pill tone="error">Kennwort ist falsch</Pill>}
             {result?.password === "missing" && <Pill tone="warn">Kennwort erforderlich</Pill>}

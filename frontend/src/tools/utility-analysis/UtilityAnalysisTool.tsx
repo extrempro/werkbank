@@ -1,3 +1,4 @@
+import { Field } from "../../components/Field";
 import { useState } from "react";
 import { Bar, Tile, Tiles, dec } from "../calc";
 import { ErrorBox, ToolSection } from "../ui";
@@ -33,16 +34,18 @@ export default function UtilityAnalysisTool() {
   return (
     <div className="tool-body settings-form">
       <ToolSection title="Kriterien und Bewertungen">
-        <label>
-          Tabelle: Kopfzeile Kriterium; Gewicht; Alternativen …, danach je Kriterium eine Zeile
-          <textarea
-            className="mono"
-            rows={7}
-            spellCheck={false}
-            value={table}
-            onChange={(event) => setTable(event.target.value)}
-          />
-        </label>
+        <Field label="Tabelle: Kopfzeile Kriterium; Gewicht; Alternativen …, danach je Kriterium eine Zeile">
+          {(control) => (
+            <textarea
+              {...control}
+              className={`${control.className} mono`}
+              rows={7}
+              spellCheck={false}
+              value={table}
+              onChange={(event) => setTable(event.target.value)}
+            />
+          )}
+        </Field>
         <p className="small">
           Bewertung zum Beispiel von 1 (schlecht) bis 10 (sehr gut). Wichtig ist nur, dass für alle
           Kriterien dieselbe Skala gilt und mehr Punkte besser sind (bei Kosten: günstiger gibt mehr

@@ -1,3 +1,4 @@
+import { Field } from "../../components/Field";
 import { FixedChoice } from "../../components/ListChoice";
 import { useMemo, useState } from "react";
 import { parseYaml, toYaml } from "../lib/yaml";
@@ -37,10 +38,16 @@ export default function YamlFormatTool() {
         ]}
         onChange={(value) => setParams({ einrueckung: value })}
       />
-      <label>
-        Eingabe
-        <textarea rows={12} value={text} onChange={(event) => setText(event.target.value)} />
-      </label>
+      <Field label="Eingabe">
+        {(control) => (
+          <textarea
+            {...control}
+            rows={12}
+            value={text}
+            onChange={(event) => setText(event.target.value)}
+          />
+        )}
+      </Field>
       {result && "error" in result && <ErrorBox>{result.error}</ErrorBox>}
       {result && "output" in result && (
         <>

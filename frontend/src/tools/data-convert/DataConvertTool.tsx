@@ -1,3 +1,4 @@
+import { Field } from "../../components/Field";
 import { FixedChoice } from "../../components/ListChoice";
 import { useMemo, useState } from "react";
 import { parseToml, toToml } from "../lib/toml";
@@ -87,10 +88,16 @@ export default function DataConvertTool() {
           onChange={(value) => setParams({ nach: value })}
         />
       </div>
-      <label>
-        Eingabe
-        <textarea rows={12} value={text} onChange={(event) => setText(event.target.value)} />
-      </label>
+      <Field label="Eingabe">
+        {(control) => (
+          <textarea
+            {...control}
+            rows={12}
+            value={text}
+            onChange={(event) => setText(event.target.value)}
+          />
+        )}
+      </Field>
       {result && from === "auto" && (
         <p role="status">
           <span className="pill pill-neutral">erkannt: {result.source.toUpperCase()}</span>

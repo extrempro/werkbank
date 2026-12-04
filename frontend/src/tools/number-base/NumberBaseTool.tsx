@@ -1,3 +1,4 @@
+import { Field } from "../../components/Field";
 import { useMemo } from "react";
 import { asSigned, bytesOf, group, parseNumber, twosComplement } from "../lib/number";
 import { useToolParams } from "../params";
@@ -59,17 +60,19 @@ export default function NumberBaseTool() {
 
   return (
     <div className="tool-body settings-form">
-      <label className="narrow">
-        Zahl
-        <input
-          type="text"
-          className="mono"
-          value={input}
-          onChange={(event) => setParams({ zahl: event.target.value })}
-          autoComplete="off"
-          spellCheck={false}
-        />
-      </label>
+      <Field label="Zahl" className="narrow">
+        {(control) => (
+          <input
+            {...control}
+            type="text"
+            className={`${control.className} mono`}
+            value={input}
+            onChange={(event) => setParams({ zahl: event.target.value })}
+            autoComplete="off"
+            spellCheck={false}
+          />
+        )}
+      </Field>
       <p className="small">Präfix 0x, 0b, 0o oder Endung h; ohne Angabe dezimal.</p>
       {result && "error" in result && <ErrorBox>{result.error}</ErrorBox>}
       {value !== null && (

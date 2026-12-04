@@ -1,5 +1,5 @@
 import { useId, useState, type FormEvent } from "react";
-import { Segmented } from "../components/Field";
+import { Segmented, Field } from "../components/Field";
 import {
   errorText,
   removeBrandingImage,
@@ -93,14 +93,11 @@ export function BrandingSettings() {
   const [privacy, setPrivacy] = useState(branding.privacy_url ?? "");
   const [message, setMessage] = useState<Message | null>(null);
   const [mailMessage, setMailMessage] = useState<Message | null>(null);
-  const footerHint = useId();
-  const privacyHint = useId();
   const [imageMessage, setImageMessage] = useState<Message | null>(null);
   const [busy, setBusy] = useState(false);
   const [mode, setMode] = useState<ResizeMode>("auto");
   const modeHint = useId();
   const accentHint = useId();
-  const nameHint = useId();
   const maxKb = Math.floor(branding.max_image_bytes / 1024);
 
   const onSave = (event: FormEvent) => {
@@ -207,22 +204,27 @@ export function BrandingSettings() {
           sichtbar.
         </p>
         <div className="form-grid">
-          <label>
-            Name der Anwendung
-            <input
-              type="text"
-              value={name}
-              maxLength={40}
-              autoComplete="off"
-              aria-describedby={nameHint}
-              onChange={(event) => setName(event.target.value)}
-            />
-          </label>
+          <Field
+            label="Name der Anwendung"
+            hint={
+              <>
+                Steht in der Kopfzeile, im Browser-Tab und auf der Anmeldeseite. Leer lassen für
+                „Werkbank“.
+              </>
+            }
+          >
+            {(control) => (
+              <input
+                {...control}
+                type="text"
+                value={name}
+                maxLength={40}
+                autoComplete="off"
+                onChange={(event) => setName(event.target.value)}
+              />
+            )}
+          </Field>
         </div>
-        <p className="small" id={nameHint}>
-          Steht in der Kopfzeile, im Browser-Tab und auf der Anmeldeseite. Leer lassen für
-          „Werkbank“.
-        </p>
         <label className="check-label">
           <input
             type="checkbox"
@@ -273,33 +275,35 @@ export function BrandingSettings() {
           Gilt für alle Mails der Werkbank: Tickets, Weiterleitungen, Benachrichtigungen und
           Verleih. Name, Farbe und Logo kommen von oben.
         </p>
-        <label>
-          Fußzeile (freiwillig)
-          <textarea
-            rows={3}
-            value={footer}
-            maxLength={1000}
-            aria-describedby={footerHint}
-            onChange={(event) => setFooter(event.target.value)}
-          />
-        </label>
-        <p className="small" id={footerHint}>
-          Steht klein unten in jeder Mail, zum Beispiel Name und Anschrift. Nur Text.
-        </p>
-        <label>
-          Link zur Datenschutzerklärung (freiwillig)
-          <input
-            type="url"
-            value={privacy}
-            maxLength={500}
-            placeholder="https://example.com/datenschutz"
-            aria-describedby={privacyHint}
-            onChange={(event) => setPrivacy(event.target.value)}
-          />
-        </label>
-        <p className="small" id={privacyHint}>
-          Nur https. Leer lassen: In den Mails steht kein Datenschutz-Link.
-        </p>
+        <Field
+          label="Fußzeile (freiwillig)"
+          hint={<>Steht klein unten in jeder Mail, zum Beispiel Name und Anschrift. Nur Text.</>}
+        >
+          {(control) => (
+            <textarea
+              {...control}
+              rows={3}
+              value={footer}
+              maxLength={1000}
+              onChange={(event) => setFooter(event.target.value)}
+            />
+          )}
+        </Field>
+        <Field
+          label="Link zur Datenschutzerklärung (freiwillig)"
+          hint={<>Nur https. Leer lassen: In den Mails steht kein Datenschutz-Link.</>}
+        >
+          {(control) => (
+            <input
+              {...control}
+              type="url"
+              value={privacy}
+              maxLength={500}
+              placeholder="https://example.com/datenschutz"
+              onChange={(event) => setPrivacy(event.target.value)}
+            />
+          )}
+        </Field>
         <div className="actions">
           <button type="submit" className="button button-primary" disabled={busy}>
             Fußzeile und Link speichern

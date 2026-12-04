@@ -1265,24 +1265,26 @@ export function InvoicesPage({
       >
         {data && (
           <div className="budget-head-actions settings-form">
-            <label className="narrow">
-              {data.yearLabel}
-              <select
-                value={data.list.year}
-                onChange={(event) => {
-                  rememberYear(Number(event.target.value));
-                  setMessage(null);
-                  setView(null);
-                  setYear(Number(event.target.value));
-                }}
-              >
-                {data.list.years.map((entry) => (
-                  <option key={entry.year} value={entry.year}>
-                    {entry.name}
-                  </option>
-                ))}
-              </select>
-            </label>
+            <Field label={data.yearLabel} className="narrow">
+              {(control) => (
+                <select
+                  {...control}
+                  value={data.list.year}
+                  onChange={(event) => {
+                    rememberYear(Number(event.target.value));
+                    setMessage(null);
+                    setView(null);
+                    setYear(Number(event.target.value));
+                  }}
+                >
+                  {data.list.years.map((entry) => (
+                    <option key={entry.year} value={entry.year}>
+                      {entry.name}
+                    </option>
+                  ))}
+                </select>
+              )}
+            </Field>
             {canEdit && (
               <button
                 type="button"

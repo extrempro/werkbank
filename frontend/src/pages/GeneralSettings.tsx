@@ -1,5 +1,5 @@
-import { useId, useState, type FormEvent } from "react";
-import { Segmented } from "../components/Field";
+import { useState, type FormEvent } from "react";
+import { Field, RequiredNote, Segmented } from "../components/Field";
 import {
   errorText,
   saveAuditRetention,
@@ -60,8 +60,6 @@ export function GeneralSettings({ settings, onChange, parts = ALL_PARTS }: Gener
   const [days, setDays] = useState(String(settings.audit_retention_days));
   const [auditMessage, setAuditMessage] = useState<Message | null>(null);
   const [busy, setBusy] = useState(false);
-  const passwordHint = useId();
-  const daysHint = useId();
 
   const onSaveSmtp = (event: FormEvent) => {
     event.preventDefault();
@@ -151,30 +149,35 @@ export function GeneralSettings({ settings, onChange, parts = ALL_PARTS }: Gener
               Über diesen Server versendet die Werkbank Mails, auch die Benachrichtigungen. Welche
               Benachrichtigungen jemand per Mail bekommt, stellt jede Person im Konto selbst ein.
             </p>
+            <RequiredNote />
             <div className="form-grid">
-              <label>
-                Server
-                <input
-                  type="text"
-                  value={host}
-                  required
-                  maxLength={253}
-                  autoComplete="off"
-                  placeholder="smtp.example.com"
-                  onChange={(event) => setHost(event.target.value)}
-                />
-              </label>
-              <label>
-                Port
-                <input
-                  type="number"
-                  value={port}
-                  required
-                  min={1}
-                  max={65535}
-                  onChange={(event) => setPort(event.target.value)}
-                />
-              </label>
+              <Field label="Server" required>
+                {(control) => (
+                  <input
+                    {...control}
+                    required
+                    type="text"
+                    value={host}
+                    maxLength={253}
+                    autoComplete="off"
+                    placeholder="smtp.example.com"
+                    onChange={(event) => setHost(event.target.value)}
+                  />
+                )}
+              </Field>
+              <Field label="Port" required>
+                {(control) => (
+                  <input
+                    {...control}
+                    required
+                    type="number"
+                    value={port}
+                    min={1}
+                    max={65535}
+                    onChange={(event) => setPort(event.target.value)}
+                  />
+                )}
+              </Field>
               <Segmented
                 label="Verschlüsselung"
                 wide
@@ -182,58 +185,69 @@ export function GeneralSettings({ settings, onChange, parts = ALL_PARTS }: Gener
                 options={SECURITY_OPTIONS}
                 onChange={setSecurity}
               />
-              <label>
-                Absenderadresse
-                <input
-                  type="email"
-                  value={senderAddress}
-                  required
-                  maxLength={320}
-                  autoComplete="off"
-                  placeholder="werkbank@example.com"
-                  onChange={(event) => setSenderAddress(event.target.value)}
-                />
-              </label>
-              <label>
-                Absendername (freiwillig)
-                <input
-                  type="text"
-                  value={senderName}
-                  maxLength={100}
-                  autoComplete="off"
-                  onChange={(event) => setSenderName(event.target.value)}
-                />
-              </label>
-              <label>
-                Benutzername (freiwillig)
-                <input
-                  type="text"
-                  value={username}
-                  maxLength={320}
-                  autoComplete="off"
-                  onChange={(event) => setUsername(event.target.value)}
-                />
-              </label>
-              <label>
-                {smtp.password_set ? "Neues Passwort" : "Passwort (freiwillig)"}
-                <input
-                  type="password"
-                  value={password}
-                  maxLength={500}
-                  autoComplete="new-password"
-                  aria-describedby={passwordHint}
-                  disabled={!smtp.password_storage_available || removePassword}
-                  onChange={(event) => setPassword(event.target.value)}
-                />
-              </label>
+              <Field label="Absenderadresse" required>
+                {(control) => (
+                  <input
+                    {...control}
+                    required
+                    type="email"
+                    value={senderAddress}
+                    maxLength={320}
+                    autoComplete="off"
+                    placeholder="werkbank@example.com"
+                    onChange={(event) => setSenderAddress(event.target.value)}
+                  />
+                )}
+              </Field>
+              <Field label="Absendername (freiwillig)">
+                {(control) => (
+                  <input
+                    {...control}
+                    type="text"
+                    value={senderName}
+                    maxLength={100}
+                    autoComplete="off"
+                    onChange={(event) => setSenderName(event.target.value)}
+                  />
+                )}
+              </Field>
+              <Field label="Benutzername (freiwillig)">
+                {(control) => (
+                  <input
+                    {...control}
+                    type="text"
+                    value={username}
+                    maxLength={320}
+                    autoComplete="off"
+                    onChange={(event) => setUsername(event.target.value)}
+                  />
+                )}
+              </Field>
+              <Field
+                label={smtp.password_set ? "Neues Passwort" : "Passwort (freiwillig)"}
+                hint={
+                  <>
+                    {!smtp.password_storage_available
+                      ? "Auf dem Server fehlt die Schlüsseldatei „settings_key“. Ohne sie kann kein Passwort gespeichert werden (siehe Deployment-Anleitung)."
+                      : smtp.password_set
+                        ? "Ein Passwort ist gespeichert und wird nie angezeigt. Leer lassen, um es zu behalten."
+                        : "Das Passwort liegt verschlüsselt in der Datenbank und wird nie angezeigt."}
+                  </>
+                }
+              >
+                {(control) => (
+                  <input
+                    {...control}
+                    type="password"
+                    value={password}
+                    maxLength={500}
+                    autoComplete="new-password"
+                    disabled={!smtp.password_storage_available || removePassword}
+                    onChange={(event) => setPassword(event.target.value)}
+                  />
+                )}
+              </Field>
             </div>
-            <p className="small" id={passwordHint}>
-              {!smtp.password_storage_available
-                ? "Auf dem Server fehlt die Schlüsseldatei „settings_key“. Ohne sie kann kein Passwort gespeichert werden (siehe Deployment-Anleitung)."
-                : smtp.password_set
-                  ? "Ein Passwort ist gespeichert und wird nie angezeigt. Leer lassen, um es zu behalten."
-                  : "Das Passwort liegt verschlüsselt in der Datenbank und wird nie angezeigt."}
-            </p>
             {smtp.password_set && (
               <label className="check-label">
                 <input
@@ -280,23 +294,31 @@ export function GeneralSettings({ settings, onChange, parts = ALL_PARTS }: Gener
             <span className="small">Aufbewahrung</span>
           </div>
           <form className="detail-body settings-form" onSubmit={onSaveAudit}>
-            <label className="narrow">
-              Einträge löschen nach (Tage)
-              <input
-                type="number"
-                value={days}
-                required
-                min={settings.audit_retention_min}
-                max={settings.audit_retention_max}
-                aria-describedby={daysHint}
-                onChange={(event) => setDays(event.target.value)}
-              />
-            </label>
-            <p className="small" id={daysHint}>
-              Ältere Einträge löscht die Werkbank stündlich und endgültig. Erlaubt sind{" "}
-              {settings.audit_retention_min} bis {settings.audit_retention_max} Tage. Das Protokoll
-              der Evergreen-Vorgänge ist davon nicht betroffen.
-            </p>
+            <RequiredNote />
+            <Field
+              label="Einträge löschen nach (Tage)"
+              className="narrow"
+              required
+              hint={
+                <>
+                  Ältere Einträge löscht die Werkbank stündlich und endgültig. Erlaubt sind{" "}
+                  {settings.audit_retention_min} bis {settings.audit_retention_max} Tage. Das
+                  Protokoll der Evergreen-Vorgänge ist davon nicht betroffen.
+                </>
+              }
+            >
+              {(control) => (
+                <input
+                  {...control}
+                  type="number"
+                  value={days}
+                  required
+                  min={settings.audit_retention_min}
+                  max={settings.audit_retention_max}
+                  onChange={(event) => setDays(event.target.value)}
+                />
+              )}
+            </Field>
             <div className="actions">
               <button type="submit" className="button button-primary" disabled={busy}>
                 Aufbewahrung speichern

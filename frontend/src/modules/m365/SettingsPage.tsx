@@ -1,3 +1,4 @@
+import { Field } from "../../components/Field";
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { errorText, type Me } from "../../api";
 import { SelectionBar, useBulkRun, useSelection } from "../../components/Bulk";
@@ -459,29 +460,33 @@ export function SettingsPage({ me, selectedId }: SettingsPageProps) {
         <div className="split-list split-narrow list-only">
           <section className="panel tree" aria-label="Einstellungen">
             <form className="tree-filter" onSubmit={onSubmit} aria-label="Einstellungen filtern">
-              <label>
-                Suche in Name und Pfad
-                <input
-                  type="search"
-                  value={draft.search}
-                  maxLength={200}
-                  onChange={(event) => setDraft({ ...draft, search: event.target.value })}
-                />
-              </label>
-              <label>
-                Dienst
-                <select
-                  value={draft.workload}
-                  onChange={(event) => setDraft({ ...draft, workload: event.target.value })}
-                >
-                  <option value="">Alle</option>
-                  {workloads.map((workload) => (
-                    <option key={workload} value={workload}>
-                      {workloadLabel(workload)}
-                    </option>
-                  ))}
-                </select>
-              </label>
+              <Field label="Suche in Name und Pfad">
+                {(control) => (
+                  <input
+                    {...control}
+                    type="search"
+                    value={draft.search}
+                    maxLength={200}
+                    onChange={(event) => setDraft({ ...draft, search: event.target.value })}
+                  />
+                )}
+              </Field>
+              <Field label="Dienst">
+                {(control) => (
+                  <select
+                    {...control}
+                    value={draft.workload}
+                    onChange={(event) => setDraft({ ...draft, workload: event.target.value })}
+                  >
+                    <option value="">Alle</option>
+                    {workloads.map((workload) => (
+                      <option key={workload} value={workload}>
+                        {workloadLabel(workload)}
+                      </option>
+                    ))}
+                  </select>
+                )}
+              </Field>
               <label className="check-label">
                 <input
                   type="checkbox"

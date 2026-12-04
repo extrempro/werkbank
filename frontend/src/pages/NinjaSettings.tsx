@@ -1,3 +1,4 @@
+import { Field } from "../components/Field";
 import { useEffect, useId, useState, type FormEvent } from "react";
 import { FixedChoice } from "../components/ListChoice";
 import { errorText } from "../api";
@@ -171,37 +172,44 @@ function NinjaForm({
           }))}
           onChange={setRegion}
         />
-        <label>
-          Client-ID
-          <input
-            type="text"
-            value={clientId}
-            maxLength={200}
-            autoComplete="off"
-            spellCheck={false}
-            onChange={(event) => setClientId(event.target.value)}
-          />
-        </label>
-        <label>
-          {stored.secret_set ? "Neues Client-Secret" : "Client-Secret"}
-          <input
-            type="password"
-            value={secret}
-            maxLength={500}
-            autoComplete="off"
-            spellCheck={false}
-            aria-describedby={secretHint}
-            disabled={!stored.secret_storage_available || removeSecret}
-            onChange={(event) => setSecret(event.target.value)}
-          />
-        </label>
-        <p className="small" id={secretHint}>
-          {!stored.secret_storage_available
-            ? "Auf dem Server fehlt die Schlüsseldatei „settings_key“. Ohne sie kann kein Secret gespeichert werden."
-            : stored.secret_set
-              ? "Ein Secret ist gespeichert und wird nie angezeigt. Leer lassen, um es zu behalten."
-              : "Das Secret liegt verschlüsselt in der Datenbank und wird nie angezeigt."}
-        </p>
+        <Field label="Client-ID">
+          {(control) => (
+            <input
+              {...control}
+              type="text"
+              value={clientId}
+              maxLength={200}
+              autoComplete="off"
+              spellCheck={false}
+              onChange={(event) => setClientId(event.target.value)}
+            />
+          )}
+        </Field>
+        <Field
+          label={stored.secret_set ? "Neues Client-Secret" : "Client-Secret"}
+          hint={
+            <>
+              {!stored.secret_storage_available
+                ? "Auf dem Server fehlt die Schlüsseldatei „settings_key“. Ohne sie kann kein Secret gespeichert werden."
+                : stored.secret_set
+                  ? "Ein Secret ist gespeichert und wird nie angezeigt. Leer lassen, um es zu behalten."
+                  : "Das Secret liegt verschlüsselt in der Datenbank und wird nie angezeigt."}
+            </>
+          }
+        >
+          {(control) => (
+            <input
+              {...control}
+              type="password"
+              value={secret}
+              maxLength={500}
+              autoComplete="off"
+              spellCheck={false}
+              disabled={!stored.secret_storage_available || removeSecret}
+              onChange={(event) => setSecret(event.target.value)}
+            />
+          )}
+        </Field>
         {stored.secret_set && (
           <label className="check-label">
             <input
@@ -244,18 +252,20 @@ function NinjaForm({
           heißt: alle. Geräte, die schon im Bestand verknüpft sind, gleicht die Werkbank weiter ab,
           auch wenn sie nicht mehr zur Auswahl passen.
         </p>
-        <label>
-          Custom Field mit den Monitoren (freiwillig)
-          <input
-            type="text"
-            value={monitorField}
-            maxLength={64}
-            autoComplete="off"
-            spellCheck={false}
-            aria-describedby={`${secretHint}-monitor`}
-            onChange={(event) => setMonitorField(event.target.value)}
-          />
-        </label>
+        <Field label="Custom Field mit den Monitoren (freiwillig)">
+          {(control) => (
+            <input
+              {...control}
+              type="text"
+              value={monitorField}
+              maxLength={64}
+              autoComplete="off"
+              spellCheck={false}
+              aria-describedby={`${secretHint}-monitor`}
+              onChange={(event) => setMonitorField(event.target.value)}
+            />
+          )}
+        </Field>
         <p className="small" id={`${secretHint}-monitor`}>
           Interner Name des mehrzeiligen Textfelds (Buchstaben, Ziffern, Unterstrich). Eine Zeile je
           Monitor: Hersteller|Modell|Seriennummer|ProductCode|Baujahr-KW|Anschluss|ZuletztGesehen.

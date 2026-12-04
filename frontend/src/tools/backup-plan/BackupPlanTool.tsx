@@ -1,3 +1,4 @@
+import { Field } from "../../components/Field";
 import { FixedChoice } from "../../components/ListChoice";
 import { DataTable, NumField, Tile, Tiles, intParam, num } from "../calc";
 import { humanSize, parseSize } from "../data-units/units";
@@ -92,15 +93,17 @@ export default function BackupPlanTool() {
       <ToolSection title="Daten und Zeitplan">
         <div className="tool-columns">
           <div className="tool-field">
-            <label>
-              Datenbestand
-              <input
-                type="text"
-                className="mono"
-                value={params.daten}
-                onChange={(event) => setParams({ daten: event.target.value })}
-              />
-            </label>
+            <Field label="Datenbestand">
+              {(control) => (
+                <input
+                  {...control}
+                  type="text"
+                  className={`${control.className} mono`}
+                  value={params.daten}
+                  onChange={(event) => setParams({ daten: event.target.value })}
+                />
+              )}
+            </Field>
           </div>
           <NumField
             label="Tägliche Änderung"
@@ -145,16 +148,18 @@ export default function BackupPlanTool() {
             </div>
           )}
           <div className="tool-field">
-            <label>
-              Aufbewahrung (Wochen)
-              <input
-                type="number"
-                min={1}
-                max={520}
-                value={params.wochen}
-                onChange={(event) => setParams({ wochen: event.target.value })}
-              />
-            </label>
+            <Field label="Aufbewahrung (Wochen)">
+              {(control) => (
+                <input
+                  {...control}
+                  type="number"
+                  min={1}
+                  max={520}
+                  value={params.wochen}
+                  onChange={(event) => setParams({ wochen: event.target.value })}
+                />
+              )}
+            </Field>
           </div>
           <NumField
             label="Durchsatz der Sicherung"

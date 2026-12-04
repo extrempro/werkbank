@@ -4,6 +4,13 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.224.0] – 2026-12-04
+
+### Geändert
+- Masken nutzen durchgehend `Field` (Beschriftung über dem Feld, Hinweis darunter, Pflicht mit „*“ und `RequiredNote`, `aria-describedby` über das Feld): Einstellungen der Verwaltung (Allgemein/SMTP, Aufbewahrung, KI, Branding, NetBox, NinjaOne, Teams, Zabbix, Datensicherung, Vorlauf der Zertifikate), Ticket-Einstellungen und Ticketseite, Budget und IT-Bestand, M365, Evergreen, IT-Projekte, alle IT-Tools, Doku, Gerätezuordnung, Zabbix und der Filter im Audit-Log.
+- Pflichtfelder prüft weiter auch der Browser (`required` bleibt am Element).
+- `Field` kann eine zusätzliche Klasse tragen (z. B. `narrow`); „Felder mit * sind Pflicht.“ steht in `form-grid` über allen Spalten.
+
 ## [0.223.0] – 2026-12-04
 
 ### Geändert

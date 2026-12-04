@@ -65,7 +65,7 @@ test("IT-Bestand: Gerät erfassen, Inventurnummer setzen, ausmustern", async ({
   // Liste: unter „Ausgemustert“ zu finden
   await page.goto("/bestand/hardware");
   await chooseStatus(page, "Status", "Ausgemustert");
-  await page.getByLabel("Suchen", { exact: true }).fill(stamp);
+  await page.getByLabel(/^Suchen( \*)?$/).fill(stamp);
   await expect(page.getByRole("link", { name })).toBeVisible();
   await expectNoA11yViolations(page);
 
@@ -96,7 +96,7 @@ test("IT-Bestand: Mehrere Geräte ändern, exportieren und ausmustern", async ({
     });
     expect(response.ok(), await response.text()).toBe(true);
   }
-  await page.getByLabel("Suchen", { exact: true }).fill(stamp);
+  await page.getByLabel(/^Suchen( \*)?$/).fill(stamp);
   await expect(
     page.getByRole("link", { name: `Mehrfach B ${stamp}` }),
   ).toBeVisible();

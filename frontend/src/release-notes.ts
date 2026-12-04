@@ -24,6 +24,20 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.224.0",
+    date: "2026-12-04",
+    summary: "Eingabemasken sehen überall gleich aus.",
+    sections: [
+      {
+        area: "Überall",
+        entries: [
+          "Felder in Einstellungen, Tickets, Budget, IT-Bestand, M365, Evergreen, IT-Projekten, IT-Tools und Doku haben dieselbe Beschriftung, Hinweise darunter und Pflichtfelder mit Stern.",
+          "Wo es Pflichtfelder gibt, steht oben „Felder mit * sind Pflicht.“",
+        ],
+      },
+    ],
+  },
+  {
     version: "0.223.0",
     date: "2026-12-04",
     summary: "Mehr Personen mit Bild und Profil, Kopieren überall als kleines Symbol.",

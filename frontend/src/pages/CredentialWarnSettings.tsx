@@ -1,3 +1,4 @@
+import { Field } from "../components/Field";
 import { useId, useState, type FormEvent } from "react";
 import { errorText, saveCredentialWarnDays, type AdminSettings } from "../api";
 import { Feedback } from "../components/Feedback";
@@ -59,23 +60,25 @@ export function CredentialWarnSettings({ settings, onChange }: Props) {
       <form className="detail-body settings-form" onSubmit={onSave} noValidate>
         <div className="tool-row">
           {LABELS.map((label, index) => (
-            <label className="narrow" key={label}>
-              {label}
-              <input
-                type="number"
-                value={days[index] ?? ""}
-                min={min}
-                max={max}
-                aria-describedby={hint}
-                onChange={(event) =>
-                  setDays(
-                    days.map((value, position) =>
-                      position === index ? event.target.value : value,
-                    ),
-                  )
-                }
-              />
-            </label>
+            <Field className="narrow" key={label} label={label}>
+              {(control) => (
+                <input
+                  {...control}
+                  type="number"
+                  value={days[index] ?? ""}
+                  min={min}
+                  max={max}
+                  aria-describedby={hint}
+                  onChange={(event) =>
+                    setDays(
+                      days.map((value, position) =>
+                        position === index ? event.target.value : value,
+                      ),
+                    )
+                  }
+                />
+              )}
+            </Field>
           ))}
         </div>
         <p className="small" id={hint}>

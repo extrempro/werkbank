@@ -1,3 +1,4 @@
+import { Field } from "../../components/Field";
 import { FixedChoice } from "../../components/ListChoice";
 import { useMemo, useState } from "react";
 import { useToolParams } from "../params";
@@ -84,14 +85,26 @@ export default function DiffTool() {
   return (
     <div className="tool-body settings-form">
       <div className="tool-columns">
-        <label>
-          Vorher
-          <textarea rows={10} value={left} onChange={(event) => setLeft(event.target.value)} />
-        </label>
-        <label>
-          Nachher
-          <textarea rows={10} value={right} onChange={(event) => setRight(event.target.value)} />
-        </label>
+        <Field label="Vorher">
+          {(control) => (
+            <textarea
+              {...control}
+              rows={10}
+              value={left}
+              onChange={(event) => setLeft(event.target.value)}
+            />
+          )}
+        </Field>
+        <Field label="Nachher">
+          {(control) => (
+            <textarea
+              {...control}
+              rows={10}
+              value={right}
+              onChange={(event) => setRight(event.target.value)}
+            />
+          )}
+        </Field>
       </div>
       <FixedChoice
         label="Ansicht"

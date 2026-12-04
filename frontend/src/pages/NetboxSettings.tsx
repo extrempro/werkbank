@@ -1,4 +1,5 @@
-import { useEffect, useId, useState, type FormEvent } from "react";
+import { Field } from "../components/Field";
+import { useEffect, useState, type FormEvent } from "react";
 import { FixedChoice, ListChoice } from "../components/ListChoice";
 import { errorText } from "../api";
 import {
@@ -83,8 +84,6 @@ function NetboxForm({
   const [tested, setTested] = useState<NetboxTest | null>(null);
   const [message, setMessage] = useState<Message | null>(initialMessage);
   const [busy, setBusy] = useState(false);
-  const tokenHint = useId();
-  const caHint = useId();
 
   const onSave = (event: FormEvent) => {
     event.preventDefault();
@@ -155,38 +154,45 @@ function NetboxForm({
           DNS-Einträge aus NetBox (Plugin netbox-dns) und prüft sie im öffentlichen DNS. Der Token
           braucht nur Leserecht.
         </p>
-        <label>
-          Adresse von NetBox
-          <input
-            type="url"
-            value={url}
-            maxLength={300}
-            autoComplete="off"
-            spellCheck={false}
-            placeholder="https://netbox.example.com"
-            onChange={(event) => setUrl(event.target.value)}
-          />
-        </label>
-        <label>
-          {stored.token_set ? "Neuer API-Token" : "API-Token"}
-          <input
-            type="password"
-            value={token}
-            maxLength={500}
-            autoComplete="off"
-            spellCheck={false}
-            aria-describedby={tokenHint}
-            disabled={!stored.token_storage_available || removeToken}
-            onChange={(event) => setToken(event.target.value)}
-          />
-        </label>
-        <p className="small" id={tokenHint}>
-          {!stored.token_storage_available
-            ? "Auf dem Server fehlt die Schlüsseldatei „settings_key“. Ohne sie kann kein Token gespeichert werden."
-            : stored.token_set
-              ? "Ein Token ist gespeichert und wird nie angezeigt. Leer lassen, um ihn zu behalten."
-              : "Der Token liegt verschlüsselt in der Datenbank und wird nie angezeigt."}
-        </p>
+        <Field label="Adresse von NetBox">
+          {(control) => (
+            <input
+              {...control}
+              type="url"
+              value={url}
+              maxLength={300}
+              autoComplete="off"
+              spellCheck={false}
+              placeholder="https://netbox.example.com"
+              onChange={(event) => setUrl(event.target.value)}
+            />
+          )}
+        </Field>
+        <Field
+          label={stored.token_set ? "Neuer API-Token" : "API-Token"}
+          hint={
+            <>
+              {!stored.token_storage_available
+                ? "Auf dem Server fehlt die Schlüsseldatei „settings_key“. Ohne sie kann kein Token gespeichert werden."
+                : stored.token_set
+                  ? "Ein Token ist gespeichert und wird nie angezeigt. Leer lassen, um ihn zu behalten."
+                  : "Der Token liegt verschlüsselt in der Datenbank und wird nie angezeigt."}
+            </>
+          }
+        >
+          {(control) => (
+            <input
+              {...control}
+              type="password"
+              value={token}
+              maxLength={500}
+              autoComplete="off"
+              spellCheck={false}
+              disabled={!stored.token_storage_available || removeToken}
+              onChange={(event) => setToken(event.target.value)}
+            />
+          )}
+        </Field>
         {stored.token_set && (
           <label className="check-label">
             <input
@@ -198,23 +204,29 @@ function NetboxForm({
             Gespeicherten Token löschen
           </label>
         )}
-        <label>
-          {stored.ca_set ? "Neues CA-Zertifikat (PEM)" : "CA-Zertifikat (PEM, optional)"}
-          <textarea
-            rows={4}
-            value={ca}
-            maxLength={20000}
-            spellCheck={false}
-            aria-describedby={caHint}
-            disabled={removeCa}
-            placeholder="-----BEGIN CERTIFICATE-----"
-            onChange={(event) => setCa(event.target.value)}
-          />
-        </label>
-        <p className="small" id={caHint}>
-          Nur nötig, wenn das Zertifikat von NetBox aus einer eigenen Zertifizierungsstelle stammt.
-          {stored.ca_set && " Ein Zertifikat ist gespeichert. Leer lassen, um es zu behalten."}
-        </p>
+        <Field
+          label={stored.ca_set ? "Neues CA-Zertifikat (PEM)" : "CA-Zertifikat (PEM, optional)"}
+          hint={
+            <>
+              Nur nötig, wenn das Zertifikat von NetBox aus einer eigenen Zertifizierungsstelle
+              stammt.
+              {stored.ca_set && " Ein Zertifikat ist gespeichert. Leer lassen, um es zu behalten."}
+            </>
+          }
+        >
+          {(control) => (
+            <textarea
+              {...control}
+              rows={4}
+              value={ca}
+              maxLength={20000}
+              spellCheck={false}
+              disabled={removeCa}
+              placeholder="-----BEGIN CERTIFICATE-----"
+              onChange={(event) => setCa(event.target.value)}
+            />
+          )}
+        </Field>
         {stored.ca_set && (
           <label className="check-label">
             <input

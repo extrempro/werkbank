@@ -2,7 +2,7 @@ import { useEffect, useId, useState, type FormEvent } from "react";
 import { mergeAttributes, Node } from "@tiptap/react";
 import { NodeViewWrapper, ReactNodeViewRenderer, type ReactNodeViewProps } from "@tiptap/react";
 import { useConfirm } from "../../components/ConfirmDialog";
-import { Field } from "../../components/Field";
+import { Field, RequiredNote } from "../../components/Field";
 import { Icon } from "../../components/Icon";
 import { fetchDokuMe } from "./api";
 import { BlockDialog } from "./BlockDialog";
@@ -168,6 +168,7 @@ export function VaultItemForm({
 
   return (
     <form className="doku-picker" onSubmit={submit} noValidate aria-labelledby={`${id}-titel`}>
+      <RequiredNote />
       <h2 id={`${id}-titel`} className="doku-picker-title">
         {initial ? "Bitwarden-Eintrag bearbeiten" : "Bitwarden-Eintrag hinzufügen"}
       </h2>

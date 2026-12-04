@@ -1,3 +1,4 @@
+import { Field } from "../../components/Field";
 import { useEffect, useState, type FormEvent } from "react";
 import { ConfirmButton } from "../../components/ConfirmDialog";
 import { errorText } from "../../api";
@@ -142,19 +143,27 @@ export function TasksTab({ projectId, canEdit }: { projectId: number; canEdit: b
                   onChange={(event) => setText(event.target.value)}
                 />
               </label>
-              <label className="narrow">
-                Zuständig (freiwillig)
-                <input
-                  type="text"
-                  value={owner}
-                  maxLength={120}
-                  onChange={(event) => setOwner(event.target.value)}
-                />
-              </label>
-              <label className="narrow">
-                Bis (freiwillig)
-                <input type="date" value={due} onChange={(event) => setDue(event.target.value)} />
-              </label>
+              <Field label="Zuständig (freiwillig)" className="narrow">
+                {(control) => (
+                  <input
+                    {...control}
+                    type="text"
+                    value={owner}
+                    maxLength={120}
+                    onChange={(event) => setOwner(event.target.value)}
+                  />
+                )}
+              </Field>
+              <Field label="Bis (freiwillig)" className="narrow">
+                {(control) => (
+                  <input
+                    {...control}
+                    type="date"
+                    value={due}
+                    onChange={(event) => setDue(event.target.value)}
+                  />
+                )}
+              </Field>
               <button type="submit" className="button button-primary" disabled={busy}>
                 Hinzufügen
               </button>

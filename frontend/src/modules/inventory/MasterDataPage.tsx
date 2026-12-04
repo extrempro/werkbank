@@ -1,3 +1,4 @@
+import { Field } from "../../components/Field";
 import { useEffect, useId, useState, type FormEvent, type ReactNode } from "react";
 import { ConfirmButton } from "../../components/ConfirmDialog";
 import { InfoTip } from "../../components/InfoTip";
@@ -88,16 +89,19 @@ function LifetimeRow({
   return (
     <li className="master-row">
       <form className="tool-row master-lifetime" onSubmit={onSubmit} noValidate>
-        <label htmlFor={inputId}>{kind.name}</label>
-        <input
-          id={inputId}
-          type="text"
-          inputMode="numeric"
-          value={value}
-          aria-invalid={!valid}
-          aria-describedby={error ? `${inputId}-fehler` : undefined}
-          onChange={(event) => setValue(event.target.value)}
-        />
+        <Field label={kind.name} id={inputId}>
+          {(control) => (
+            <input
+              {...control}
+              type="text"
+              inputMode="numeric"
+              value={value}
+              aria-invalid={!valid}
+              aria-describedby={error ? `${inputId}-fehler` : undefined}
+              onChange={(event) => setValue(event.target.value)}
+            />
+          )}
+        </Field>
         <span className="small">Jahre</span>
         <button
           type="submit"
@@ -254,16 +258,18 @@ function AddForm({
   return (
     <form className="settings-form master-add" onSubmit={onSubmit} noValidate>
       <div className="tool-row">
-        <label>
-          {label}
-          <input
-            type="text"
-            value={name}
-            maxLength={maxLength}
-            autoComplete="off"
-            onChange={(event) => setName(event.target.value)}
-          />
-        </label>
+        <Field label={label}>
+          {(control) => (
+            <input
+              {...control}
+              type="text"
+              value={name}
+              maxLength={maxLength}
+              autoComplete="off"
+              onChange={(event) => setName(event.target.value)}
+            />
+          )}
+        </Field>
         {children}
         <button type="submit" className="button button-secondary" disabled={busy}>
           Hinzufügen
@@ -322,43 +328,49 @@ function KitEditor({
         <h2 id={titleId}>{kit ? `Vorlage ${kit.name} bearbeiten` : "Neue Vorlage"}</h2>
       </div>
       <form className="detail-body settings-form" onSubmit={onSubmit} noValidate>
-        <label>
-          Name der Vorlage
-          <input
-            type="text"
-            value={name}
-            maxLength={80}
-            autoComplete="off"
-            placeholder="z. B. Büro Standard"
-            onChange={(event) => setName(event.target.value)}
-          />
-        </label>
+        <Field label="Name der Vorlage">
+          {(control) => (
+            <input
+              {...control}
+              type="text"
+              value={name}
+              maxLength={80}
+              autoComplete="off"
+              placeholder="z. B. Büro Standard"
+              onChange={(event) => setName(event.target.value)}
+            />
+          )}
+        </Field>
         <div className="kit-rows">
           {rows.map((row, index) => (
             <fieldset key={index} className="kit-row">
               <legend>Zeile {index + 1}</legend>
               <div className="tool-row">
-                <label>
-                  Bezeichnung
-                  <input
-                    type="text"
-                    value={row.label}
-                    maxLength={80}
-                    placeholder="z. B. Monitor"
-                    onChange={(event) => setRow(index, { label: event.target.value })}
-                  />
-                </label>
-                <label className="narrow">
-                  Anzahl
-                  <input
-                    type="number"
-                    inputMode="numeric"
-                    min={1}
-                    max={9}
-                    value={row.count}
-                    onChange={(event) => setRow(index, { count: event.target.value })}
-                  />
-                </label>
+                <Field label="Bezeichnung">
+                  {(control) => (
+                    <input
+                      {...control}
+                      type="text"
+                      value={row.label}
+                      maxLength={80}
+                      placeholder="z. B. Monitor"
+                      onChange={(event) => setRow(index, { label: event.target.value })}
+                    />
+                  )}
+                </Field>
+                <Field label="Anzahl" className="narrow">
+                  {(control) => (
+                    <input
+                      {...control}
+                      type="number"
+                      inputMode="numeric"
+                      min={1}
+                      max={9}
+                      value={row.count}
+                      onChange={(event) => setRow(index, { count: event.target.value })}
+                    />
+                  )}
+                </Field>
               </div>
               <div
                 className="chips"

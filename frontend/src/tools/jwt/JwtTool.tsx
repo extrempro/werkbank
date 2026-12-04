@@ -1,3 +1,4 @@
+import { Field } from "../../components/Field";
 import { useEffect, useMemo, useState } from "react";
 import { ErrorBox, InfoTable, Output, ToolSection, type InfoRow } from "../ui";
 import { claimLabels, decodeJwt, timeClaims, tokenStatus, verifyJwt } from "./jwt";
@@ -80,17 +81,19 @@ export default function JwtTool() {
 
   return (
     <div className="tool-body settings-form">
-      <label>
-        Token
-        <textarea
-          rows={5}
-          value={token}
-          onChange={(event) => setToken(event.target.value)}
-          placeholder="eyJhbGciOi…"
-          autoComplete="off"
-          spellCheck={false}
-        />
-      </label>
+      <Field label="Token">
+        {(control) => (
+          <textarea
+            {...control}
+            rows={5}
+            value={token}
+            onChange={(event) => setToken(event.target.value)}
+            placeholder="eyJhbGciOi…"
+            autoComplete="off"
+            spellCheck={false}
+          />
+        )}
+      </Field>
       <p className="small">
         Wird nur hier im Browser dekodiert, nicht gespeichert und nicht in die Adresszeile
         geschrieben.

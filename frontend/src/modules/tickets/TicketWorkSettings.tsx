@@ -1,3 +1,4 @@
+import { Field, RequiredNote } from "../../components/Field";
 import { useEffect, useId, useState, type FormEvent } from "react";
 import { errorText, formatDateTime } from "../../api";
 import { useConfirm } from "../../components/ConfirmDialog";
@@ -376,25 +377,31 @@ export function WorkSection({ areaId, onMessage }: { areaId: number; onMessage: 
               ))}
             </fieldset>
             <div className="ticket-reminder-row">
-              <label htmlFor={startId}>Arbeitszeit von</label>
-              <input
-                id={startId}
-                type="time"
-                value={toClock(form.work_start)}
-                onChange={(event) =>
-                  set({ work_start: fromClock(event.target.value, form.work_start) })
-                }
-              />
-              <label htmlFor={endId}>bis</label>
-              <input
-                id={endId}
-                type="time"
-                value={toClock(form.work_end)}
-                aria-invalid={timesInvalid}
-                onChange={(event) =>
-                  set({ work_end: fromClock(event.target.value, form.work_end) })
-                }
-              />
+              <Field label="Arbeitszeit von" id={startId}>
+                {(control) => (
+                  <input
+                    {...control}
+                    type="time"
+                    value={toClock(form.work_start)}
+                    onChange={(event) =>
+                      set({ work_start: fromClock(event.target.value, form.work_start) })
+                    }
+                  />
+                )}
+              </Field>
+              <Field label="bis" id={endId}>
+                {(control) => (
+                  <input
+                    {...control}
+                    type="time"
+                    value={toClock(form.work_end)}
+                    aria-invalid={timesInvalid}
+                    onChange={(event) =>
+                      set({ work_end: fromClock(event.target.value, form.work_end) })
+                    }
+                  />
+                )}
+              </Field>
             </div>
             {timesInvalid && (
               <p className="small" role="alert">
@@ -585,59 +592,75 @@ export function TemplatesSection({ areaId, onMessage }: { areaId: number; onMess
         </div>
       ) : (
         <form className="ticket-template-form" onSubmit={submit}>
-          <label htmlFor={ids.name}>Name</label>
-          <input
-            id={ids.name}
-            required
-            maxLength={80}
-            value={form.name}
-            onChange={(event) => setForm({ ...form, name: event.target.value })}
-          />
-          <label htmlFor={ids.shortcut}>Kürzel (ohne Schrägstrich)</label>
-          <input
-            id={ids.shortcut}
-            required
-            maxLength={30}
-            pattern="[a-zA-Z0-9äöüßÄÖÜ_\-]+"
-            value={form.shortcut}
-            onChange={(event) => setForm({ ...form, shortcut: event.target.value })}
-          />
-          <label htmlFor={ids.kind}>Art</label>
-          <select
-            id={ids.kind}
-            value={form.kind}
-            onChange={(event) =>
-              setForm({ ...form, kind: event.target.value as TemplateInput["kind"] })
-            }
-          >
-            <option value="reply">Antwort an den Melder</option>
-            <option value="note">Interne Notiz</option>
-          </select>
-          {form.kind === "reply" && (
-            <>
-              <label htmlFor={ids.after}>Status danach</label>
+          <RequiredNote />
+          <Field label="Name" id={ids.name} required>
+            {(control) => (
+              <input
+                {...control}
+                required
+                maxLength={80}
+                value={form.name}
+                onChange={(event) => setForm({ ...form, name: event.target.value })}
+              />
+            )}
+          </Field>
+          <Field label="Kürzel (ohne Schrägstrich)" id={ids.shortcut} required>
+            {(control) => (
+              <input
+                {...control}
+                required
+                maxLength={30}
+                pattern="[a-zA-Z0-9äöüßÄÖÜ_\-]+"
+                value={form.shortcut}
+                onChange={(event) => setForm({ ...form, shortcut: event.target.value })}
+              />
+            )}
+          </Field>
+          <Field label="Art" id={ids.kind}>
+            {(control) => (
               <select
-                id={ids.after}
-                value={form.status_after}
+                {...control}
+                value={form.kind}
                 onChange={(event) =>
-                  setForm({ ...form, status_after: event.target.value as StatusAfter })
+                  setForm({ ...form, kind: event.target.value as TemplateInput["kind"] })
                 }
               >
-                <option value="">unverändert</option>
-                <option value="waiting">Wartet auf Rückmeldung</option>
-                <option value="solved">Gelöst</option>
+                <option value="reply">Antwort an den Melder</option>
+                <option value="note">Interne Notiz</option>
               </select>
+            )}
+          </Field>
+          {form.kind === "reply" && (
+            <>
+              <Field label="Status danach" id={ids.after}>
+                {(control) => (
+                  <select
+                    {...control}
+                    value={form.status_after}
+                    onChange={(event) =>
+                      setForm({ ...form, status_after: event.target.value as StatusAfter })
+                    }
+                  >
+                    <option value="">unverändert</option>
+                    <option value="waiting">Wartet auf Rückmeldung</option>
+                    <option value="solved">Gelöst</option>
+                  </select>
+                )}
+              </Field>
             </>
           )}
-          <label htmlFor={ids.body}>Text</label>
-          <textarea
-            id={ids.body}
-            required
-            rows={6}
-            maxLength={8000}
-            value={form.body}
-            onChange={(event) => setForm({ ...form, body: event.target.value })}
-          />
+          <Field label="Text" id={ids.body} required>
+            {(control) => (
+              <textarea
+                {...control}
+                required
+                rows={6}
+                maxLength={8000}
+                value={form.body}
+                onChange={(event) => setForm({ ...form, body: event.target.value })}
+              />
+            )}
+          </Field>
           {form.body.trim() && (
             <div className="ticket-template-preview">
               <p className="small">Vorschau mit Beispielwerten</p>

@@ -1,3 +1,4 @@
+import { Field } from "../../components/Field";
 import { ComboField, type ComboItem } from "../../components/ComboField";
 import { FixedChoice } from "../../components/ListChoice";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -100,14 +101,16 @@ export default function TimezoneTool() {
   return (
     <div className="tool-body settings-form">
       <div className="tool-row">
-        <label className="narrow">
-          Datum und Uhrzeit
-          <input
-            type="datetime-local"
-            value={time}
-            onChange={(event) => setTime(event.target.value)}
-          />
-        </label>
+        <Field label="Datum und Uhrzeit" className="narrow">
+          {(control) => (
+            <input
+              {...control}
+              type="datetime-local"
+              value={time}
+              onChange={(event) => setTime(event.target.value)}
+            />
+          )}
+        </Field>
         <FixedChoice
           label="in Zeitzone"
           value={String(source)}

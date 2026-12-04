@@ -1,3 +1,4 @@
+import { Field } from "../../components/Field";
 import { FixedChoice } from "../../components/ListChoice";
 import { FileDrop } from "../../components/FileDrop";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -492,15 +493,17 @@ export default function ImageConvertTool() {
                   onChange={(value) => setParams({ groesse: value })}
                 />
                 {resize !== "original" && (
-                  <label className="narrow">
-                    {resize === "percent" ? "Prozent" : "Pixel"}
-                    <input
-                      type="number"
-                      min={1}
-                      value={params.wert}
-                      onChange={(event) => setParams({ wert: event.target.value })}
-                    />
-                  </label>
+                  <Field label={resize === "percent" ? "Prozent" : "Pixel"} className="narrow">
+                    {(control) => (
+                      <input
+                        {...control}
+                        type="number"
+                        min={1}
+                        value={params.wert}
+                        onChange={(event) => setParams({ wert: event.target.value })}
+                      />
+                    )}
+                  </Field>
                 )}
               </div>
               {resize !== "original" && (
@@ -613,19 +616,21 @@ export default function ImageConvertTool() {
               ]}
               onChange={(value) => setParams({ dpi: value })}
             />
-            <label>
-              Seiten (leer = alle)
-              <input
-                type="text"
-                inputMode="numeric"
-                placeholder="z. B. 1-3, 5"
-                maxLength={200}
-                value={params.seiten}
-                aria-invalid={pageTextInvalid || undefined}
-                aria-describedby="pdf-seiten-hinweis"
-                onChange={(event) => setParams({ seiten: event.target.value })}
-              />
-            </label>
+            <Field label="Seiten (leer = alle)">
+              {(control) => (
+                <input
+                  {...control}
+                  type="text"
+                  inputMode="numeric"
+                  placeholder="z. B. 1-3, 5"
+                  maxLength={200}
+                  value={params.seiten}
+                  aria-invalid={pageTextInvalid || undefined}
+                  aria-describedby="pdf-seiten-hinweis"
+                  onChange={(event) => setParams({ seiten: event.target.value })}
+                />
+              )}
+            </Field>
           </div>
           <p id="pdf-seiten-hinweis" className="small">
             Jede Seite wird ein eigenes Bild, mehrere Seiten kommen als ZIP. Die Seitenangabe gilt

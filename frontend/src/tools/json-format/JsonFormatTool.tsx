@@ -1,3 +1,4 @@
+import { Field } from "../../components/Field";
 import { FixedChoice } from "../../components/ListChoice";
 import { useMemo, useState } from "react";
 import { useToolParams } from "../params";
@@ -37,15 +38,17 @@ export default function JsonFormatTool() {
         ]}
         onChange={(value) => setParams({ einrueckung: value })}
       />
-      <label>
-        Eingabe
-        <textarea
-          rows={10}
-          value={text}
-          onChange={(event) => setText(event.target.value)}
-          placeholder='{"hallo": "welt"}'
-        />
-      </label>
+      <Field label="Eingabe">
+        {(control) => (
+          <textarea
+            {...control}
+            rows={10}
+            value={text}
+            onChange={(event) => setText(event.target.value)}
+            placeholder='{"hallo": "welt"}'
+          />
+        )}
+      </Field>
       {error ? <ErrorBox>{error}</ErrorBox> : <Output value={output} label="Formatiert" />}
     </div>
   );

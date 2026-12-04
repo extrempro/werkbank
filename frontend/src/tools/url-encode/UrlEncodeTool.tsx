@@ -1,3 +1,4 @@
+import { Field } from "../../components/Field";
 import { FixedChoice } from "../../components/ListChoice";
 import { useMemo, useState } from "react";
 import { useToolParams } from "../params";
@@ -84,14 +85,16 @@ export default function UrlEncodeTool() {
           „+“ als Leerzeichen lesen (Formulare, Query-Strings)
         </label>
       )}
-      <label>
-        {mode === "zerlegen" ? "URL" : "Eingabe"}
-        <textarea
-          rows={mode === "zerlegen" ? 3 : 6}
-          value={text}
-          onChange={(event) => setText(event.target.value)}
-        />
-      </label>
+      <Field label={mode === "zerlegen" ? "URL" : "Eingabe"}>
+        {(control) => (
+          <textarea
+            {...control}
+            rows={mode === "zerlegen" ? 3 : 6}
+            value={text}
+            onChange={(event) => setText(event.target.value)}
+          />
+        )}
+      </Field>
       {result.error && <ErrorBox>{result.error}</ErrorBox>}
       {mode !== "zerlegen" && !result.error && <Output value={result.output} />}
       {mode === "zerlegen" && text.trim() && !parts && (
