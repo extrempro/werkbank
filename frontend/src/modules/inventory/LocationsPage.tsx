@@ -19,6 +19,8 @@ import {
   fetchFloor,
   fetchLocations,
   firstFloorId,
+  lastLocationPath,
+  rememberLocation,
   INVENTORY_EDITOR_ROLE,
   levelPath,
   locationPath,
@@ -970,8 +972,12 @@ export function LocationsPage({
         }
         setTree(result);
         if (floorId === null && nodeKey === "") {
+          // Zuletzt besuchter Standort, sonst die erste Etage
+          const last = lastLocationPath(result);
           const first = firstFloorId(result);
-          if (first !== null) {
+          if (last) {
+            navigate(last);
+          } else if (first !== null) {
             navigate(locationPath(first));
           } else if (result.cities[0]) {
             navigate(levelPath("stadt", result.cities[0].id));
@@ -1000,6 +1006,17 @@ export function LocationsPage({
       active = false;
     };
   }, [floorId]);
+
+  // Gewählten Standort merken, damit die Seite beim nächsten Mal dort öffnet
+  useEffect(() => {
+    if (floorId !== null) {
+      rememberLocation(locationPath(floorId, roomId));
+    } else if (node) {
+      rememberLocation(levelPath(node.level, node.id));
+    }
+    // node ist über nodeKey erfasst
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [floorId, roomId, nodeKey]);
 
   const shownFloor = floor && floor.id === floorId ? floor : null;
   const room = shownFloor?.rooms.find((entry) => entry.id === roomId) ?? null;

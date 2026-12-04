@@ -19,14 +19,26 @@ test("Admin sieht das Audit-Log mit der eigenen Anmeldung", async ({
     page.getByRole("heading", { level: 1, name: "Audit-Log" }),
   ).toBeVisible();
   await expect(page.getByText("anmeldung.erfolgreich").first()).toBeVisible();
+  await expect(
+    page.getByRole("region", { name: "Audit-Einträge" }),
+  ).toHaveClass(/table-sticky/);
   await expect(page.getByRole("link", { name: "Excel-Export" })).toBeVisible();
   await expectNoA11yViolations(page);
+  // Gruppieren über alle Treffer, Gruppenkopf mit Zahl
+  await page.getByLabel("Gruppieren").selectOption("modul");
+  await expect(page).toHaveURL(/gruppe=modul/);
+  await expect(
+    page.getByRole("button", { name: /\d+ Einträge?$/ }).first(),
+  ).toBeVisible();
+  await expectNoA11yViolations(page);
+  await page.getByLabel("Gruppieren").selectOption("keine");
+  await expect(page).not.toHaveURL(/gruppe=/);
 });
 
 test("Audit-Log lässt sich nach Modul filtern", async ({ page }) => {
   await loginAs(page, ["Werkbank.Admin"], "Ada Admin");
   await page.goto("/audit");
-  await page.getByLabel("Modul").selectOption("kern");
+  await page.getByLabel("Modul").first().selectOption("kern");
   await page.getByLabel("Aktion enthält").fill("anmeldung");
   await page.getByRole("button", { name: "Anzeigen" }).click();
   await expect(page.getByText("anmeldung.erfolgreich").first()).toBeVisible();

@@ -1,6 +1,19 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { PersonName } from "../components/PersonName";
 import {
+  GroupHead,
+  groupRuns,
+  listView,
+  SortGroupFields,
+  SortHeader,
+  useClosedGroups,
+  useSortGroup,
+  type GroupCount,
+  type GroupOption,
+  type ListView,
+  type SortOption,
+} from "../components/SortGroup";
+import {
   ApiError,
   auditQuery,
   fetchAudit,
@@ -17,6 +30,37 @@ const MODULES = [
   { value: "evergreen", label: "Evergreen" },
 ];
 
+type AuditSort = "zeitpunkt" | "person" | "modul" | "aktion" | "ergebnis";
+type AuditGroup = "keine" | "modul" | "person" | "ergebnis";
+
+const AUDIT_SORTS: SortOption<AuditSort>[] = [
+  { key: "zeitpunkt", label: "Zeitpunkt", up: "älteste zuerst", down: "neueste zuerst" },
+  { key: "person", label: "Person", up: "A bis Z", down: "Z bis A" },
+  { key: "modul", label: "Modul", up: "A bis Z", down: "Z bis A" },
+  { key: "aktion", label: "Aktion", up: "A bis Z", down: "Z bis A" },
+  { key: "ergebnis", label: "Ergebnis", up: "A bis Z", down: "Z bis A" },
+];
+const AUDIT_GROUPS: GroupOption<AuditGroup>[] = [
+  { key: "keine", label: "nicht gruppieren" },
+  { key: "modul", label: "nach Modul" },
+  { key: "person", label: "nach Person" },
+  { key: "ergebnis", label: "nach Ergebnis" },
+];
+const AUDIT_GROUP_OF: Record<Exclude<AuditGroup, "keine">, (entry: AuditEntry) => string> = {
+  modul: (entry) => entry.module,
+  person: (entry) => entry.user ?? "",
+  ergebnis: (entry) => entry.result,
+};
+const AUDIT_GROUP_EMPTY: Record<Exclude<AuditGroup, "keine">, string> = {
+  modul: "ohne Modul",
+  person: "ohne Person",
+  ergebnis: "ohne Ergebnis",
+};
+
+function entryCount(count: number): string {
+  return count === 1 ? "1 Eintrag" : `${count} Einträge`;
+}
+
 function describeDetails(details: AuditEntry["details"]): string {
   if (!details) {
     return "";
@@ -32,11 +76,33 @@ export function AuditPage() {
   const [entries, setEntries] = useState<AuditEntry[]>([]);
   const [hasMore, setHasMore] = useState(false);
   const [status, setStatus] = useState<"loading" | "ready" | "forbidden" | "error">("loading");
+  const [groups, setGroups] = useState<GroupCount[]>([]);
+  // Für welche Sortierung und Gruppe die geladenen Einträge gelten
+  const [loadedView, setLoadedView] = useState("");
+  const sortGroup = useSortGroup<AuditSort, AuditGroup>({
+    storageKey: "werkbank-audit-ansicht",
+    sorts: AUDIT_SORTS,
+    groups: AUDIT_GROUPS,
+    sort: { key: "zeitpunkt", up: false },
+    group: "keine",
+  });
+  const view = listView(sortGroup);
+  const groupsOpen = useClosedGroups(sortGroup.group);
+  const viewKey = `${view.sort}|${view.group}`;
+  // Gruppenköpfe erst, wenn die Einträge in der neuen Reihenfolge da sind
+  const groupKey =
+    sortGroup.group === "keine" || loadedView !== viewKey ? null : AUDIT_GROUP_OF[sortGroup.group];
+  const groupCounts = new Map(groups.map((group) => [group.key, group.count]));
+  const sortOption = AUDIT_SORTS.find((option) => option.key === sortGroup.sort.key);
 
-  const load = useCallback((current: AuditFilter, offset: number) => {
-    fetchAudit(current, offset)
+  const load = useCallback((current: AuditFilter, offset: number, listing: ListView) => {
+    fetchAudit(current, offset, listing)
       .then((page) => {
         setEntries((previous) => (offset === 0 ? page.entries : [...previous, ...page.entries]));
+        if (offset === 0) {
+          setGroups(page.groups ?? []);
+          setLoadedView(`${listing.sort}|${listing.group}`);
+        }
         setHasMore(page.has_more);
         setStatus("ready");
       })
@@ -46,8 +112,8 @@ export function AuditPage() {
   }, []);
 
   useEffect(() => {
-    load(filter, 0);
-  }, [filter, load]);
+    load(filter, 0, { sort: view.sort, group: view.group });
+  }, [filter, load, view.sort, view.group]);
 
   const onSubmit = (event: FormEvent) => {
     event.preventDefault();
@@ -109,6 +175,7 @@ export function AuditPage() {
             onChange={(event) => setDraft({ ...draft, until: event.target.value })}
           />
         </label>
+        <SortGroupFields state={sortGroup} />
         <div className="filter-actions">
           <button type="submit" className="button button-primary">
             Anzeigen
@@ -129,47 +196,75 @@ export function AuditPage() {
       )}
       {entries.length > 0 && (
         <div
-          className="table-wrap card-wrap"
+          className="table-wrap table-sticky card-wrap"
           tabIndex={0}
           role="region"
           aria-label="Audit-Einträge"
         >
           <table className="table-cards">
-            <caption className="visually-hidden">Audit-Einträge, neueste zuerst</caption>
+            <caption className="visually-hidden">
+              Audit-Einträge, sortiert nach {sortOption?.label},{" "}
+              {sortGroup.sort.up ? sortOption?.up : sortOption?.down}
+            </caption>
             <thead>
               <tr>
-                <th scope="col">Zeitpunkt</th>
-                <th scope="col">Person</th>
-                <th scope="col">Modul</th>
-                <th scope="col">Aktion</th>
-                <th scope="col">Ergebnis</th>
+                <SortHeader state={sortGroup} sortKey="zeitpunkt">
+                  Zeitpunkt
+                </SortHeader>
+                <SortHeader state={sortGroup} sortKey="person">
+                  Person
+                </SortHeader>
+                <SortHeader state={sortGroup} sortKey="modul">
+                  Modul
+                </SortHeader>
+                <SortHeader state={sortGroup} sortKey="aktion">
+                  Aktion
+                </SortHeader>
+                <SortHeader state={sortGroup} sortKey="ergebnis">
+                  Ergebnis
+                </SortHeader>
                 <th scope="col">Herkunft</th>
                 <th scope="col">Details</th>
               </tr>
             </thead>
-            <tbody>
-              {entries.map((entry) => (
-                <tr key={entry.id}>
-                  <td className="nowrap" data-label="Zeitpunkt">
-                    {formatDateTime(entry.occurred_at)}
-                  </td>
-                  <td data-label="Person">
-                    {entry.user ? <PersonName oid={entry.user_oid} name={entry.user} /> : "–"}
-                  </td>
-                  <td data-label="Modul">{entry.module}</td>
-                  <td className="mono" data-label="Aktion">
-                    {entry.action}
-                  </td>
-                  <td data-label="Ergebnis">{entry.result}</td>
-                  <td className="mono nowrap" data-label="Herkunft">
-                    {entry.origin ?? "–"}
-                  </td>
-                  <td className="details" data-label="Details">
-                    {describeDetails(entry.details)}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
+            {groupRuns(entries, groupKey).map((run) => {
+              const open = groupsOpen.isOpen(run.key);
+              return (
+                <tbody key={run.key || "ohne"}>
+                  {groupKey && sortGroup.group !== "keine" && (
+                    <GroupHead
+                      colSpan={7}
+                      title={run.key || AUDIT_GROUP_EMPTY[sortGroup.group]}
+                      meta={entryCount(groupCounts.get(run.key) ?? run.rows.length)}
+                      open={open}
+                      onToggle={() => groupsOpen.toggle(run.key)}
+                    />
+                  )}
+                  {open &&
+                    run.rows.map((entry) => (
+                      <tr key={entry.id}>
+                        <td className="nowrap" data-label="Zeitpunkt">
+                          {formatDateTime(entry.occurred_at)}
+                        </td>
+                        <td data-label="Person">
+                          {entry.user ? <PersonName oid={entry.user_oid} name={entry.user} /> : "–"}
+                        </td>
+                        <td data-label="Modul">{entry.module}</td>
+                        <td className="mono" data-label="Aktion">
+                          {entry.action}
+                        </td>
+                        <td data-label="Ergebnis">{entry.result}</td>
+                        <td className="mono nowrap" data-label="Herkunft">
+                          {entry.origin ?? "–"}
+                        </td>
+                        <td className="details" data-label="Details">
+                          {describeDetails(entry.details)}
+                        </td>
+                      </tr>
+                    ))}
+                </tbody>
+              );
+            })}
           </table>
         </div>
       )}
@@ -177,7 +272,7 @@ export function AuditPage() {
         <button
           type="button"
           className="button button-secondary load-more"
-          onClick={() => load(filter, entries.length)}
+          onClick={() => load(filter, entries.length, view)}
         >
           Weitere laden
         </button>

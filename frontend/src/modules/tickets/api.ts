@@ -1,3 +1,4 @@
+import { addView, type GroupCount, type ListView } from "../../components/SortGroup";
 import {
   ApiError,
   deleteJson,
@@ -106,6 +107,8 @@ export interface TicketList {
   has_more: boolean;
   /** Nummern aller Treffer, für „Alle N Treffer wählen“ */
   numbers: number[];
+  /** Bei Gruppierung: Gruppen der ganzen Trefferliste mit Anzahl (nur auf der ersten Seite) */
+  groups?: GroupCount[];
 }
 
 /** Mehrfachaktion: ein Feld für mehrere Tickets ändern (ohne Mails an die Melder). */
@@ -299,8 +302,12 @@ export function fetchTickets(params: {
   area: number | null;
   q: string;
   offset: number;
+  view_?: ListView;
 }): Promise<TicketList> {
-  const query = new URLSearchParams({ view: params.view, offset: String(params.offset) });
+  const query = addView(
+    new URLSearchParams({ view: params.view, offset: String(params.offset) }),
+    params.view_,
+  );
   if (params.area !== null) {
     query.set("area", String(params.area));
   }

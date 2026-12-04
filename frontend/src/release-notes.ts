@@ -24,6 +24,59 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.222.0",
+    date: "2026-12-04",
+    summary:
+      "Rückmeldungen lassen sich wieder flüssig tippen, und die Standorte öffnen dort, wo du zuletzt warst.",
+    sections: [
+      {
+        area: "Überall",
+        entries: [
+          "Beim Schreiben einer Rückmeldung sprang der Cursor nach jedem Buchstaben aus dem Feld. Das ist behoben, auch in anderen Fenstern.",
+        ],
+      },
+      {
+        area: "IT-Bestand",
+        entries: [
+          "Unter „Standorte“ landest du beim zuletzt besuchten Standort, Raum oder Gebäudeabschnitt. Dein Browser merkt ihn sich.",
+        ],
+      },
+    ],
+  },
+  {
+    version: "0.221.0",
+    date: "2026-12-04",
+    summary: "Tickets, Audit-Log und weitere Listen lassen sich sortieren und gruppieren.",
+    sections: [
+      {
+        area: "Tickets",
+        entries: [
+          "Neben der Suche wählst du unter „Sortieren“ zum Beispiel Betreff, Priorität oder Frist und unter „Gruppieren“ Status, Priorität, Bereich, Zuständig oder Kategorie. Das gilt für alle Treffer, nicht nur die angezeigten.",
+          "Am PC sortiert auch ein Klick auf eine Spaltenüberschrift. Deine Wahl steht in der Adresse und bleibt in diesem Browser gemerkt.",
+        ],
+      },
+      {
+        area: "Überall",
+        entries: [
+          "Auch das Audit-Log, die Zertifikate und Secrets, die M365-Empfehlungen, die Rückmeldungen und der DNS-Abgleich lassen sich jetzt sortieren und gruppieren.",
+        ],
+      },
+    ],
+  },
+  {
+    version: "0.220.1",
+    date: "2026-12-04",
+    summary: "Lange Tabellen behalten beim Scrollen ihre Spaltenüberschriften.",
+    sections: [
+      {
+        area: "Überall",
+        entries: [
+          "In langen Listen wie Tickets, Audit-Log, Lizenzen, Budget-Konten und -Importen, NetBird, FortiGate, M365-Snapshots und Zugangsdaten bleibt die Kopfzeile beim Scrollen oben stehen.",
+        ],
+      },
+    ],
+  },
+  {
     version: "0.220.0",
     date: "2026-12-03",
     summary: "Kopieren geht jetzt überall über ein kleines Symbol direkt hinter dem Wert.",

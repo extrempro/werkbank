@@ -222,7 +222,7 @@ export function AccountsPage({ roles }: { roles: readonly string[] }) {
       )}
       {accounts && accounts.length > 0 && (
         <div
-          className="table-wrap card-wrap budget-table"
+          className="table-wrap table-sticky card-wrap budget-table"
           tabIndex={0}
           role="region"
           aria-label="Konten"

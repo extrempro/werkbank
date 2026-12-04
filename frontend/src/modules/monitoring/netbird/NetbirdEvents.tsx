@@ -5,7 +5,7 @@ import type { NbEvent } from "./api";
 
 export function NbEventTable({ events, label }: { events: NbEvent[]; label: string }) {
   return (
-    <div className="table-wrap card-wrap">
+    <div className="table-wrap table-sticky card-wrap">
       <table className="table-cards fg-table" aria-label={label}>
         <thead>
           <tr>

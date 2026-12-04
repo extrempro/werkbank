@@ -575,7 +575,7 @@ export const AREAS: readonly Area[] = [
             blocks: [
               {
                 kind: "text",
-                text: "„Empfehlungen“ zeigt die Empfehlungen aus Microsoft Secure Score mit Stand und Punkten im Tenant: offen, erfüllt oder alle. Die Einzelheiten nennen den Stand, die Umsetzung laut Microsoft und die zugeordneten Einstellungen.",
+                text: "„Empfehlungen“ zeigt die Empfehlungen aus Microsoft Secure Score mit Stand und Punkten im Tenant: offen, erfüllt oder alle. Die Einzelheiten nennen den Stand, die Umsetzung laut Microsoft und die zugeordneten Einstellungen. Über der Liste sortierst du nach Rang bei Microsoft, Titel, möglichen Punkten, Kategorie oder Dienst und gruppierst nach Kategorie oder Dienst.",
               },
               {
                 kind: "text",
@@ -875,7 +875,7 @@ export const AREAS: readonly Area[] = [
             blocks: [
               {
                 kind: "text",
-                text: "Die Seite zeigt Zertifikate und Secrets der Anwendungen im Tenant mit Ablaufdatum und Restlaufzeit. Den geheimen Wert speichert die Werkbank nie.",
+                text: "Die Seite zeigt Zertifikate und Secrets der Anwendungen im Tenant mit Ablaufdatum und Restlaufzeit. Den geheimen Wert speichert die Werkbank nie. In der Liste sortierst du nach Ablauf, Anwendung, Art, Bezeichnung oder Stand und gruppierst nach Anwendung oder Art.",
               },
               {
                 kind: "terms",
@@ -1421,7 +1421,7 @@ export const AREAS: readonly Area[] = [
               {
                 kind: "list",
                 items: [
-                  "Die Filter über der Liste: „Probleme“ zeigt abweichende, fehlende und fehlerhafte Einträge, „Abweichend“, „Fehlt öffentlich“, „Fehler“ und „In Ordnung“ je einen Stand, „Neu“ nur die, die beim letzten Lauf dazukamen, „Bewusst so gelassen“ die bewusst so gelassenen, „Alle“ alles. Ein Klick auf eine Kachel oben filtert genauso. Das Suchfeld filtert nach Name, Zone, Typ und Wert.",
+                  "Die Filter über der Liste: „Probleme“ zeigt abweichende, fehlende und fehlerhafte Einträge, „Abweichend“, „Fehlt öffentlich“, „Fehler“ und „In Ordnung“ je einen Stand, „Neu“ nur die, die beim letzten Lauf dazukamen, „Bewusst so gelassen“ die bewusst so gelassenen, „Alle“ alles. Ein Klick auf eine Kachel oben filtert genauso. Das Suchfeld filtert nach Name, Zone, Typ und Wert. Vorgabe ist je Zone eine Tabelle; unter „Gruppieren“ fasst du stattdessen nach Status oder Typ zusammen oder zeigst alles in einer Tabelle, unter „Sortieren“ ordnest du nach Name, Typ oder Status (auch per Klick auf die Spaltenüberschrift).",
                   "Abweichende Werte sind in den Spalten NetBox und Öffentlich markiert.",
                   "Ein Klick auf einen Eintrag öffnet ein Blatt von rechts: NetBox und öffentlich nebeneinander, Name und Werte zum Kopieren und „In NetBox öffnen“. Mit ↑↓ blätterst du, Esc oder Zurück im Browser schließt das Blatt.",
                   "Admins lassen eine Abweichung unter „Bewusst so lassen“ mit einem Grund stehen, zum Beispiel wenn sie gewollt ist. Sie zählt dann nicht mehr als Problem und meldet sich nicht in der Glocke, bis sich Status oder Werte ändern. Unter dem Filter „Bewusst so gelassen“ findest du sie wieder; „Wieder öffnen“ hebt das auf.",
@@ -1930,7 +1930,7 @@ export const AREAS: readonly Area[] = [
               },
               {
                 kind: "text",
-                text: "„Alle Tickets“ zeigt zuerst die offenen Tickets, zuletzt geänderte oben. Über die Auswahl wechselst du zu „Mir zugewiesen“, „Nicht zugewiesen“, „Wartet“, „Gelöst und geschlossen“ oder „Alle“. Neben „Offen“, „Mir zugewiesen“ und „Nicht zugewiesen“ steht, wie viele Tickets es dort gerade gibt. Tickets, für die du zuständig bist, sind hervorgehoben: getönte Zeile, fetter Betreff und „Du“ bei der Zuständigkeit. Jeder Bereich hat eine Farbe; sie steht als Streifen am Anfang der Zeile und als Punkt neben dem Namen des Bereichs, oben in der Liste erklärt. Der Name steht immer dabei, die Farbe hilft nur beim schnellen Erkennen. Die Suche findet Nummer, Betreff und Melder. Ein Ticket von Hand legst du unter „Neues Ticket“ an, zum Beispiel nach einem Anruf. Die Maske folgt dem Gespräch: Zuerst trägst du ein, wer sich meldet. Ab zwei Buchstaben erscheinen Vorschläge aus Entra in einem Fenster über der Maske, gesucht wird nach Name, Anmeldename und Mailadresse. Mit ↑↓ markierst du einen Vorschlag, Enter oder ein Klick übernimmt ihn, Esc schließt das Fenster. Wählst du einen, steht die Person als Karte mit Bild, Abteilung, Mailadresse und Telefon da, mit „Ändern“ wählst du neu. Du kannst Name und Mailadresse auch frei eintragen. Hat die Person schon offene Tickets in deinen Bereichen, zeigt ein Hinweis sie darunter, damit nichts doppelt angelegt wird. Danach kommen Betreff, Anliegen und auf Wunsch Anhänge, zum Beispiel ein Foto der Fehlermeldung. Am PC steht rechts daneben „Einordnen“: Bereich, Kategorie, Priorität, Eingangsweg (Anruf, persönlich oder von Hand) und wer zuständig ist (ich, niemand oder eine Person des Bereichs). Beteiligte in Kopie trägst du über „+ Beteiligte in Kopie“ ein. „Anlegen und nächstes“ legt das Ticket an und leert die Maske für den nächsten Anruf; Bereich und Eingangsweg bleiben stehen.",
+                text: "„Alle Tickets“ zeigt zuerst die offenen Tickets, zuletzt geänderte oben. Über die Auswahl wechselst du zu „Mir zugewiesen“, „Nicht zugewiesen“, „Wartet“, „Gelöst und geschlossen“ oder „Alle“. Neben „Offen“, „Mir zugewiesen“ und „Nicht zugewiesen“ steht, wie viele Tickets es dort gerade gibt. Tickets, für die du zuständig bist, sind hervorgehoben: getönte Zeile, fetter Betreff und „Du“ bei der Zuständigkeit. Jeder Bereich hat eine Farbe; sie steht als Streifen am Anfang der Zeile und als Punkt neben dem Namen des Bereichs, oben in der Liste erklärt. Der Name steht immer dabei, die Farbe hilft nur beim schnellen Erkennen. Die Suche findet Nummer, Betreff und Melder. Neben der Suche wählst du unter „Sortieren“ nach Geändert, Eingetragen, Nummer, Betreff, Status, Priorität, Frist, Zuständig oder Melder und unter „Gruppieren“ nach Status, Priorität, Bereich, Zuständig oder Kategorie; der Gruppenkopf nennt die Zahl über alle Treffer, ein Klick klappt die Gruppe zu oder auf. Am PC sortiert auch ein Klick auf eine Spaltenüberschrift. Deine Wahl steht in der Adresse und bleibt in diesem Browser gemerkt; „Filter aufheben“ stellt die Vorgabe wieder her. Ein Ticket von Hand legst du unter „Neues Ticket“ an, zum Beispiel nach einem Anruf. Die Maske folgt dem Gespräch: Zuerst trägst du ein, wer sich meldet. Ab zwei Buchstaben erscheinen Vorschläge aus Entra in einem Fenster über der Maske, gesucht wird nach Name, Anmeldename und Mailadresse. Mit ↑↓ markierst du einen Vorschlag, Enter oder ein Klick übernimmt ihn, Esc schließt das Fenster. Wählst du einen, steht die Person als Karte mit Bild, Abteilung, Mailadresse und Telefon da, mit „Ändern“ wählst du neu. Du kannst Name und Mailadresse auch frei eintragen. Hat die Person schon offene Tickets in deinen Bereichen, zeigt ein Hinweis sie darunter, damit nichts doppelt angelegt wird. Danach kommen Betreff, Anliegen und auf Wunsch Anhänge, zum Beispiel ein Foto der Fehlermeldung. Am PC steht rechts daneben „Einordnen“: Bereich, Kategorie, Priorität, Eingangsweg (Anruf, persönlich oder von Hand) und wer zuständig ist (ich, niemand oder eine Person des Bereichs). Beteiligte in Kopie trägst du über „+ Beteiligte in Kopie“ ein. „Anlegen und nächstes“ legt das Ticket an und leert die Maske für den nächsten Anruf; Bereich und Eingangsweg bleiben stehen.",
               },
               {
                 kind: "text",
@@ -2417,7 +2417,7 @@ export const AREAS: readonly Area[] = [
             blocks: [
               {
                 kind: "text",
-                text: "Unter „Standorte“ steht links der Baum Stadt › Standort › Gebäudeabschnitt › Etage. Der Pfeil klappt eine Ebene auf oder zu, ein Klick auf den Namen öffnet sie. Offen ist anfangs nur der Weg zur Auswahl. Über das Suchfeld findest du Räume, Etagen und Standorte direkt. Mit dem Knopf oben im Baum blendest du ihn aus, damit der Grundriss mehr Platz hat; „Standortbaum einblenden“ holt ihn zurück. Oben im Baum wählst du die Ansicht: „Kompakt“ zeigt jeden Eintrag in einer Zeile, lange Namen enden mit „…“ und stehen ganz im Tooltip, rechts die Zahl der Einträge darunter (bei Etagen die Räume). „Ausführlich“ zeigt den ganzen Namen und darunter die Kennzahlen: Standorte, Etagen, Räume und freie Plätze. Dein Browser merkt sich die Wahl. „Alles einklappen“ klappt den ganzen Baum zu.",
+                text: "Unter „Standorte“ steht links der Baum Stadt › Standort › Gebäudeabschnitt › Etage. Der Pfeil klappt eine Ebene auf oder zu, ein Klick auf den Namen öffnet sie. Offen ist anfangs nur der Weg zur Auswahl. Öffnest du „Standorte“ wieder, landest du beim zuletzt besuchten Standort, Raum oder Gebäudeabschnitt; dein Browser merkt ihn sich. Gibt es ihn nicht mehr, öffnet die erste Etage. Über das Suchfeld findest du Räume, Etagen und Standorte direkt. Mit dem Knopf oben im Baum blendest du ihn aus, damit der Grundriss mehr Platz hat; „Standortbaum einblenden“ holt ihn zurück. Oben im Baum wählst du die Ansicht: „Kompakt“ zeigt jeden Eintrag in einer Zeile, lange Namen enden mit „…“ und stehen ganz im Tooltip, rechts die Zahl der Einträge darunter (bei Etagen die Räume). „Ausführlich“ zeigt den ganzen Namen und darunter die Kennzahlen: Standorte, Etagen, Räume und freie Plätze. Dein Browser merkt sich die Wahl. „Alles einklappen“ klappt den ganzen Baum zu.",
               },
               {
                 kind: "text",
@@ -3372,7 +3372,7 @@ export const AREAS: readonly Area[] = [
             blocks: [
               {
                 kind: "text",
-                text: "Das Audit-Log hält fest, wer wann was getan hat: Anmeldungen, Bewertungen, Workflow-Aktionen, Änderungen an Angaben, Budget und Einstellungen. Filtere nach Modul, Aktion und Zeitraum (von, bis). Einträge lassen sich nicht ändern oder löschen.",
+                text: "Das Audit-Log hält fest, wer wann was getan hat: Anmeldungen, Bewertungen, Workflow-Aktionen, Änderungen an Angaben, Budget und Einstellungen. Filtere nach Modul, Aktion und Zeitraum (von, bis). Unter „Sortieren“ ordnest du nach Zeitpunkt, Person, Modul, Aktion oder Ergebnis, unter „Gruppieren“ fasst du nach Modul, Person oder Ergebnis zusammen; am PC sortiert auch ein Klick auf eine Spaltenüberschrift. Einträge lassen sich nicht ändern oder löschen.",
               },
               {
                 kind: "text",
@@ -3484,7 +3484,7 @@ export const AREAS: readonly Area[] = [
             blocks: [
               {
                 kind: "text",
-                text: "Unter Verwaltung › Rückmeldungen stehen die Fehler und Ideen, die Personen über den Daumen oben rechts geschickt haben. Oben wählst du, was angezeigt wird: offene, nur Fehler, nur Ideen, abgeschlossene oder alle.",
+                text: "Unter Verwaltung › Rückmeldungen stehen die Fehler und Ideen, die Personen über den Daumen oben rechts geschickt haben. Oben wählst du, was angezeigt wird: offene, nur Fehler, nur Ideen, abgeschlossene oder alle. Darunter sortierst du nach Eingang, Nummer, Titel, Art, Status oder Person und gruppierst nach Art, Status oder Person.",
               },
               {
                 kind: "text",

@@ -150,6 +150,10 @@ test("Tickets: Status und Zuständigkeit gelten erst nach „Bestätigen“, Not
     .getByRole("combobox", { name: "Suchen", exact: true })
     .fill(`T-${s.number}`);
   const link = page.getByRole("link", { name: new RegExp(`T-${s.number}`) });
+  // Lange Liste: der Kopf bleibt beim Scrollen stehen
+  await expect(page.getByRole("region", { name: "Ticketliste" })).toHaveClass(
+    /table-sticky/,
+  );
   await expect(link).toBeVisible();
   await expectNoA11yViolations(page);
   // Ganze Zeile klickbar: Klick auf den Status öffnet das Ticket
@@ -255,6 +259,21 @@ test("Tickets: mehrere Tickets auf einmal übernehmen und lösen", async ({
   await page.goto("/tickets");
   await page.getByRole("combobox", { name: "Suchen", exact: true }).fill(stamp);
   await expect(page.getByText("2 von 2 Tickets")).toBeVisible();
+  // Sortieren und Gruppieren neben der Suche, in der Adresse und über alle Treffer
+  await page.getByLabel("Sortieren").selectOption("betreff-ab");
+  await expect(page).toHaveURL(/sortierung=betreff-ab/);
+  await expect(page.locator("tbody tr").first()).toContainText(
+    `Monitor flackert ${stamp}`,
+  );
+  await page.getByLabel("Gruppieren").selectOption("status");
+  await expect(
+    page.getByRole("button", { name: /^Neu\s*2 Tickets$/ }),
+  ).toBeVisible();
+  await expectNoA11yViolations(page);
+  // Zurück zur Vorgabe: Adresse ohne Sortierung und Gruppe
+  await page.getByLabel("Gruppieren").selectOption("keine");
+  await page.getByLabel("Sortieren").selectOption("geaendert-ab");
+  await expect(page).not.toHaveURL(/gruppe=|sortierung=/);
   await page.getByRole("button", { name: "Angezeigte wählen" }).click();
   const bar = page.getByRole("region", { name: "Auswahl" });
   await expect(bar).toContainText("2 Tickets ausgewählt");
