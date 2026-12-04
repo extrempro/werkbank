@@ -4,6 +4,19 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.227.0] – 2026-12-04
+
+### Neu
+- IT-Bestand › Verwaltung › Abgleich Personalliste (`/bestand/personalliste`, nur `Bestand.Editor`): Stellen mit der Personalliste abgleichen, nur Personen mit aktivem Konto in Entra (`modules/inventory/staff_import.py`, `POST /api/inventory/staff-import/read|cost-centers|preview|apply`).
+  - Schritt „Kostenstellen“: je Kostenstelle passende Abteilung, gemerkte Zuordnung oder neu; Vorschlag „umbenennen“, wenn mindestens zwei und 60 % der gefundenen Personen heute in einer Abteilung sitzen; „Entspricht“ wird gemerkt (`inventory_department_aliases`, Migration 0123).
+  - Neue Stellen heißen wie die Beschäftigungsgruppe, sonst wie die Kostenstelle; freie passende Stellen werden zuerst besetzt. Vorhandene Bezeichnungen bleiben (nur Hinweis).
+  - Wechsel (Person auf Stelle einer anderen Abteilung) ohne Vorauswahl: anpassen, auf freie Stelle umsetzen, neue Stelle, so lassen; offene Wechsel verhindern das Übernehmen. Geräte bleiben an der alten Stelle (Hinweis mit Zahl).
+- Personenabgleich mit der Personalliste (Lizenzverwaltung und IT-Bestand): weitere Merkmale als Vorschläge mit Grund (`reason`): Kurzform des Vornamens, Doppelname, vertauschter Vor- und Nachname, Mailadresse und Anmeldename (`mail` aus Entra), Tippfehler, Anzeigename. Eindeutig bleibt nur ein gleicher Name.
+- Gemerkte Zuordnungen (`lic_name_links`, Migration 0122): Eine im Vorgang oder in der Vorschau gewählte Person gilt beim nächsten Abgleich als eindeutig; ansehen und „Vergessen“ auf der ersten Seite beider Abgleiche (`GET/DELETE /api/licensing/name-links`, Lizenz-Verwalter und Bestand-Bearbeiter).
+
+### Geändert
+- Abgleich-Seiten: Schritte, Spaltenzuordnung und gemerkte Zuordnungen als gemeinsame Bausteine (`modules/licensing/importParts.tsx`); Auswahlfelder in diesen Tabellen in normaler Feldgröße.
+
 ## [0.226.0] – 2026-12-04
 
 ### Neu

@@ -24,6 +24,29 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.227.0",
+    date: "2026-12-04",
+    summary:
+      "Der Abgleich mit der Personalliste findet mehr Personen und gibt es jetzt auch im IT-Bestand.",
+    sections: [
+      {
+        area: "IT-Bestand",
+        entries: [
+          "Unter „Verwaltung“ gibt es den „Abgleich Personalliste“: Damit hältst du die Stellen aktuell. Es zählen nur Personen mit Konto in Entra.",
+          "Zuerst ordnest du die Kostenstellen den Abteilungen zu. Hat sich nur der Name einer Abteilung geändert, schlägt die Werkbank vor, sie umzubenennen.",
+          "Sitzt jemand laut Liste in einer anderen Abteilung, entscheidest du selbst: Stelle anpassen, auf eine freie Stelle umsetzen, neue Stelle oder so lassen. Geräte bleiben an der Stelle.",
+        ],
+      },
+      {
+        area: "Lizenzverwaltung",
+        entries: [
+          "Der Abgleich mit der Personalliste schlägt jetzt auch Personen vor, deren Name in Entra etwas anders geschrieben ist, etwa als Kurzform, Doppelname oder über die Mailadresse. Bei jedem Vorschlag steht, warum er passt.",
+          "Wählst du eine Person von Hand, merkt sich die Werkbank das für den nächsten Abgleich. Gemerkte Zuordnungen siehst und vergisst du auf der ersten Seite des Abgleichs.",
+        ],
+      },
+    ],
+  },
+  {
     version: "0.226.0",
     date: "2026-12-04",
     summary: "Deine Erfolge stehen jetzt in einer Glasvitrine mit sechs Plätzen.",
