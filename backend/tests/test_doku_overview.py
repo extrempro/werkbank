@@ -121,6 +121,7 @@ def test_doku_tasks_and_catchup_changes(db: Session, space: int) -> None:  # noq
             "subtitle": "auf einer Seite",
             "link": "/doku",
             "count": 1,
+            "group": "dich",
         }
     ]
     # Was ist passiert: Lea sieht Inas Seite, Ina ihre eigene Änderung nicht, Otto gar nichts
