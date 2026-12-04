@@ -4,6 +4,15 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.226.0] – 2026-12-04
+
+### Neu
+- Tickets › Meine Erfolge: Glasvitrine (`GlassShowcase`) mit Lichtleiste, zwei Glasböden und sechs Plätzen statt drei (`PUT /api/tickets/erfolge/vitrine` nimmt bis zu sechs Erfolge, `SHOWCASE_MAX`). Jede Auszeichnung steht im gewählten Stil auf einem Sockel mit Schild (Name und Stufe). Ein Klick auf einen Platz zeigt daneben Stufe, was zählt und den Fortschritt; „Nach vorn“ und „Nach hinten“ stellen um, „Aus der Vitrine nehmen“ macht frei, auf einem freien Platz stehen die erreichten Erfolge zum Hineinstellen.
+- Profil einer Person: dieselbe Vitrine kompakt, im Stil der Person, die schaut, mit Name und Gesamtstufe im Sockel; leere Plätze bleiben dunkel.
+
+### Behoben
+- Ticketverlauf: Das Symbol bei „Weiterleiten“ an einem Eintrag steht mittig neben dem Text (`row-button` mit Symbol).
+
 ## [0.225.2] – 2026-12-04
 
 ### Behoben

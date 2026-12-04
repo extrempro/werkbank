@@ -9,6 +9,7 @@ import {
   GLYPHS,
   saveAchievementSettings,
   saveShowcase,
+  SHOWCASE_MAX,
   WHAT_COUNTS,
   type Achievements,
   type AchievementSettings,
@@ -17,6 +18,7 @@ import {
 } from "./api";
 import { levelName, RANK_NAMES, STYLE_LABELS, STYLES, type BadgeStyle } from "./badges";
 import { BadgeView } from "./BadgeView";
+import { GlassShowcase } from "./GlassShowcase";
 
 const fmt = (value: number) => value.toLocaleString("de-DE");
 
@@ -26,6 +28,7 @@ export function AchievementsPage() {
   const [failed, setFailed] = useState<string | null>(null);
   const [message, setMessage] = useState<FeedbackMessage | null>(null);
   const [busy, setBusy] = useState(false);
+  const [place, setPlace] = useState(0);
   const [ask, confirmDialog] = useConfirm();
   const audienceName = useId();
 
@@ -91,19 +94,11 @@ export function AchievementsPage() {
     );
   };
 
-  const pin = (id: ShowcaseId) => {
-    const next = data.showcase.includes(id)
-      ? data.showcase.filter((s) => s !== id)
-      : [...data.showcase, id];
+  const storeShowcase = (next: ShowcaseId[], done: string) => {
     saveShowcase(next).then(
       (result) => {
         setData(result);
-        setMessage({
-          kind: "status",
-          text: data.showcase.includes(id)
-            ? "Aus der Vitrine genommen."
-            : "In die Vitrine gestellt.",
-        });
+        setMessage({ kind: "status", text: done });
       },
       (problem: unknown) =>
         setMessage({
@@ -111,6 +106,33 @@ export function AchievementsPage() {
           text: errorText(problem, "Die Vitrine konnte nicht gespeichert werden."),
         }),
     );
+  };
+
+  const pin = (id: ShowcaseId) => {
+    if (data.showcase.includes(id)) {
+      storeShowcase(
+        data.showcase.filter((s) => s !== id),
+        "Aus der Vitrine genommen.",
+      );
+    } else {
+      setPlace(data.showcase.length);
+      storeShowcase([...data.showcase, id], "In die Vitrine gestellt.");
+    }
+  };
+
+  /** Platz in der Vitrine um eins nach vorn (-1) oder hinten (+1) tauschen. */
+  const move = (from: number, step: -1 | 1) => {
+    const to = from + step;
+    const next = [...data.showcase];
+    const here = next[from];
+    const there = next[to];
+    if (here === undefined || there === undefined) {
+      return;
+    }
+    next[from] = there;
+    next[to] = here;
+    setPlace(to);
+    storeShowcase(next, `Auf Platz ${to + 1} gestellt.`);
   };
 
   const style = data.style;
@@ -122,6 +144,21 @@ export function AchievementsPage() {
     current_at: 0,
     next_at: null,
   };
+  const levelOf = (id: ShowcaseId) =>
+    id === "allrounder" ? data.allrounder : (data.categories.find((c) => c.id === id)?.level ?? 0);
+  const nameOf = (id: ShowcaseId) =>
+    id === "allrounder" ? "Allrounder" : (data.categories.find((c) => c.id === id)?.name ?? id);
+  const shelfItems = data.showcase.map((id) => ({ id, name: nameOf(id), level: levelOf(id) }));
+  const chosen = data.showcase[place];
+  const chosenCategory =
+    chosen === undefined
+      ? null
+      : chosen === "allrounder"
+        ? allrounder
+        : (data.categories.find((c) => c.id === chosen) ?? null);
+  const freeChoices = ([...data.categories.map((c) => c.id), "allrounder"] as ShowcaseId[])
+    .filter((id) => levelOf(id) > 0 && !data.showcase.includes(id))
+    .map((id) => ({ id, name: nameOf(id), level: levelOf(id) }));
 
   return (
     <div className="page">
@@ -242,33 +279,30 @@ export function AchievementsPage() {
                 <span style={{ width: `${Math.round((data.total / 180) * 100)}%` }} />
               </div>
             </div>
-            <div className="erfolg-vitrine">
-              <h3>Vitrine · {data.showcase.length} von 3</h3>
-              <ul className="plain">
-                {[0, 1, 2].map((slot) => {
-                  const id = data.showcase[slot];
-                  const level =
-                    id === "allrounder"
-                      ? data.allrounder
-                      : (data.categories.find((c) => c.id === id)?.level ?? 0);
-                  return (
-                    <li key={slot} className={id ? "erfolg-platz" : "erfolg-platz erfolg-frei"}>
-                      {id ? (
-                        <>
-                          <BadgeView style={style} level={level} size={56} glyph={GLYPHS[id]} />
-                          <span>
-                            {id === "allrounder"
-                              ? "Allrounder"
-                              : data.categories.find((c) => c.id === id)?.name}
-                          </span>
-                        </>
-                      ) : (
-                        <span>Frei</span>
-                      )}
-                    </li>
-                  );
-                })}
-              </ul>
+          </section>
+
+          <section aria-labelledby="erfolge-vitrine">
+            <h2 id="erfolge-vitrine" className="erfolg-titel">
+              Vitrine · {data.showcase.length} von {SHOWCASE_MAX}
+            </h2>
+            <div className="vitrine-bereich">
+              <GlassShowcase
+                items={shelfItems}
+                style={style}
+                owner={`Gesamtstufe ${data.total}`}
+                selected={place}
+                onSelect={setPlace}
+              />
+              <ShowcasePanel
+                place={place}
+                item={shelfItems[place] ?? null}
+                count={data.showcase.length}
+                category={chosenCategory}
+                style={style}
+                free={freeChoices}
+                onPin={pin}
+                onMove={(step) => move(place, step)}
+              />
             </div>
           </section>
 
@@ -284,7 +318,7 @@ export function AchievementsPage() {
                   category={category}
                   style={style}
                   pinned={data.showcase.includes(category.id)}
-                  full={data.showcase.length >= 3}
+                  full={data.showcase.length >= SHOWCASE_MAX}
                   onPin={() => pin(category.id)}
                 />
               ))}
@@ -293,7 +327,7 @@ export function AchievementsPage() {
                 category={allrounder}
                 style={style}
                 pinned={data.showcase.includes("allrounder")}
-                full={data.showcase.length >= 3}
+                full={data.showcase.length >= SHOWCASE_MAX}
                 onPin={() => pin("allrounder")}
               />
             </ul>
@@ -412,5 +446,111 @@ function AchievementCard({
         )}
       </div>
     </li>
+  );
+}
+
+/** Angaben zum gewählten Platz der eigenen Vitrine, mit Umstellen und Herausnehmen. */
+function ShowcasePanel({
+  place,
+  item,
+  count,
+  category,
+  style,
+  free,
+  onPin,
+  onMove,
+}: {
+  place: number;
+  item: { id: ShowcaseId; name: string; level: number } | null;
+  count: number;
+  category: CategoryState | null;
+  style: BadgeStyle;
+  free: { id: ShowcaseId; name: string; level: number }[];
+  onPin: (id: ShowcaseId) => void;
+  onMove: (step: -1 | 1) => void;
+}) {
+  if (!item) {
+    return (
+      <div className="vitrine-angaben" aria-live="polite">
+        <p className="small">Platz {place + 1}</p>
+        <h3>Freier Platz</h3>
+        {free.length === 0 ? (
+          <p className="small">
+            Alle erreichten Erfolge stehen schon in der Vitrine. Neue kommen hinzu, sobald du eine
+            erste Stufe erreichst.
+          </p>
+        ) : (
+          <>
+            <p className="small">Stell einen erreichten Erfolg hinein:</p>
+            <div className="vitrine-aktionen">
+              {free.map((entry) => (
+                <button
+                  key={entry.id}
+                  type="button"
+                  className="row-button"
+                  onClick={() => onPin(entry.id)}
+                >
+                  {entry.name} · {levelName(style, entry.level)}
+                </button>
+              ))}
+            </div>
+          </>
+        )}
+      </div>
+    );
+  }
+  const percent =
+    category && category.next_at !== null
+      ? Math.round(
+          ((category.count - category.current_at) /
+            Math.max(1, category.next_at - category.current_at)) *
+            100,
+        )
+      : null;
+  return (
+    <div className="vitrine-angaben" aria-live="polite">
+      <p className="small">Platz {place + 1}</p>
+      <h3>{item.name}</h3>
+      <p>{levelName(style, item.level)}</p>
+      <p className="small">{WHAT_COUNTS[item.id]}</p>
+      {item.id !== "allrounder" && category && percent !== null && category.next_at !== null && (
+        <>
+          <div
+            className="erfolg-balken"
+            role="progressbar"
+            aria-label={`${item.name}: ${percent} Prozent bis zur nächsten Stufe`}
+            aria-valuemin={0}
+            aria-valuemax={100}
+            aria-valuenow={percent}
+          >
+            <span style={{ width: `${percent}%` }} />
+          </div>
+          <p className="small">
+            Noch {fmt(category.next_at - category.count)} bis {levelName(style, category.level + 1)}
+          </p>
+        </>
+      )}
+      <div className="vitrine-aktionen">
+        <button
+          type="button"
+          className="row-button"
+          disabled={place === 0}
+          onClick={() => onMove(-1)}
+        >
+          Nach vorn
+        </button>
+        <button
+          type="button"
+          className="row-button"
+          disabled={place >= count - 1}
+          onClick={() => onMove(1)}
+        >
+          Nach hinten
+        </button>
+        <button type="button" className="row-button" onClick={() => onPin(item.id)}>
+          Aus der Vitrine nehmen
+        </button>
+      </div>
+    </div>
   );
 }

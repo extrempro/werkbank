@@ -56,7 +56,10 @@ describe("PersonPage", () => {
       "tel:+4940000000-12".replace("-", ""),
     );
     expect(await screen.findByText("2 offene Tickets")).toBeTruthy();
-    expect(await screen.findByText("Staffelläufer · Puls III")).toBeTruthy();
+    // Glasvitrine: Schild mit Name und Stufe im eigenen Stil, Gravur mit Name und Gesamtstufe
+    const plate = (await screen.findByText("Staffelläufer")).closest(".vitrine-schild");
+    expect(plate).toHaveTextContent(/^Staffelläufer, ?Puls III$/);
+    expect(screen.getByText(/· Gesamtstufe 12$/)).toBeTruthy();
     expect(screen.getByText("Gesamtstufe 12")).toBeTruthy();
   });
 
