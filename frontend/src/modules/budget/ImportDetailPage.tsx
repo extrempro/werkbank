@@ -42,6 +42,9 @@ import { BudgetHead, DeleteButton } from "./shared";
 import { navigate } from "../../router";
 import { Feedback } from "../../components/Feedback";
 import { ListPicker } from "../inventory/LookupPicker";
+import { Field } from "../../components/Field";
+import { LinkRow } from "../../components/rowLink";
+import { ReviewSheet, useReviewSelection } from "../../components/ReviewSheet";
 
 type PartnerChoice = "vorschlag" | "neu" | "andere";
 
@@ -185,15 +188,17 @@ function RowEditor({ detail, row, accounts, items, partners, onDone }: EditorPro
           Als neuen Partner anlegen
         </label>
         {choice === "neu" && (
-          <label>
-            Name des neuen Partners
-            <input
-              type="text"
-              value={newName}
-              maxLength={160}
-              onChange={(event) => setNewName(event.target.value)}
-            />
-          </label>
+          <Field label="Name des neuen Partners">
+            {(control) => (
+              <input
+                {...control}
+                type="text"
+                value={newName}
+                maxLength={160}
+                onChange={(event) => setNewName(event.target.value)}
+              />
+            )}
+          </Field>
         )}
         <label className="check-label">
           <input
@@ -231,15 +236,17 @@ function RowEditor({ detail, row, accounts, items, partners, onDone }: EditorPro
           . Das steht in der Notiz des Postens; eine Rechnung legt der Import nicht an.
         </p>
         <div className="form-grid">
-          <label>
-            Bezeichnung
-            <input
-              type="text"
-              value={description}
-              maxLength={200}
-              onChange={(event) => setDescription(event.target.value)}
-            />
-          </label>
+          <Field label="Bezeichnung">
+            {(control) => (
+              <input
+                {...control}
+                type="text"
+                value={description}
+                maxLength={200}
+                onChange={(event) => setDescription(event.target.value)}
+              />
+            )}
+          </Field>
           <ListChoice
             label="Konto"
             unit="Konten"
@@ -251,15 +258,17 @@ function RowEditor({ detail, row, accounts, items, partners, onDone }: EditorPro
             value={accountId}
             onChange={setAccountId}
           />
-          <label>
-            Erwartete Kosten brutto (Euro)
-            <input
-              type="text"
-              inputMode="decimal"
-              value={gross}
-              onChange={(event) => setGross(event.target.value)}
-            />
-          </label>
+          <Field label="Erwartete Kosten brutto (Euro)">
+            {(control) => (
+              <input
+                {...control}
+                type="text"
+                inputMode="decimal"
+                value={gross}
+                onChange={(event) => setGross(event.target.value)}
+              />
+            )}
+          </Field>
         </div>
         <p className="small">
           {done
@@ -481,7 +490,6 @@ export function ImportDetailPage({ importId }: { importId: number }) {
   const [partners, setPartners] = useState<Partner[]>([]);
   const [failed, setFailed] = useState<string | null>(null);
   const [filter, setFilter] = useState<RowFilter>("offen");
-  const [selectedId, setSelectedId] = useState<number | null>(null);
   const [view, setView] = useState<"zeilen" | "planung">("zeilen");
   const [cancelError, setCancelError] = useState<string | null>(null);
   const [round, setRound] = useState(0);
@@ -504,6 +512,11 @@ export function ImportDetailPage({ importId }: { importId: number }) {
       active = false;
     };
   }, [importId, round]);
+
+  const rows = detail?.rows_detail ?? [];
+  const shown = filterRows(rows, filter);
+  // Prüfblatt: gewählte Zeile in der Adresse (?auswahl=), blättern in der gefilterten Liste
+  const review = useReviewSelection(shown, (row) => String(row.id));
 
   const head = (
     <BudgetHead
@@ -537,16 +550,15 @@ export function ImportDetailPage({ importId }: { importId: number }) {
     );
   }
 
-  const rows = detail.rows_detail;
-  const shown = filterRows(rows, filter);
-  const selected =
-    rows.find((row) => row.id === selectedId) ?? shown[0] ?? nextOpenRow(rows, null) ?? rows[0];
+  // Auch über einen Link auf eine Zeile außerhalb des Filters
+  const selected = review.current ?? rows.find((row) => String(row.id) === review.key) ?? null;
 
-  const onDone = (result: ImportDetail, rowId: number, advance: boolean) => {
-    setDetail(result);
+  const onDone = (result: ImportDetail, _rowId: number, advance: boolean) => {
+    // Entschieden: weiter zur nächsten Zeile der Liste (vor dem neuen Stand)
     if (advance) {
-      setSelectedId(nextOpenRow(result.rows_detail, rowId)?.id ?? rowId);
+      review.advance();
     }
+    setDetail(result);
     // Neue Partner sollen in der Auswahl der nächsten Zeilen stehen.
     fetchPartners()
       .then((list) => setPartners(list.filter((partner) => partner.active)))
@@ -615,6 +627,22 @@ export function ImportDetailPage({ importId }: { importId: number }) {
               style={{ width: `${percent(detail.skipped, detail.rows)}%` }}
             />
           </span>
+          {detail.open > 0 && view === "zeilen" && (
+            <p>
+              <button
+                type="button"
+                className="button button-primary"
+                onClick={() => {
+                  const first = nextOpenRow(rows, null);
+                  if (first) {
+                    review.open(String(first.id));
+                  }
+                }}
+              >
+                Offene Zeilen prüfen
+              </button>
+            </p>
+          )}
           <div className="chips" role="group" aria-label="Ansicht">
             <button
               type="button"
@@ -639,8 +667,11 @@ export function ImportDetailPage({ importId }: { importId: number }) {
       {view === "planung" && <PlanPanel detail={detail} onDone={setDetail} />}
 
       {view === "zeilen" && (
-        <div className="import-split">
-          <aside className="import-aside" aria-label="Zeilen">
+        <section className="panel" aria-labelledby="import-zeilen">
+          <div className="panel-head">
+            <h2 id="import-zeilen">Zeilen</h2>
+          </div>
+          <div className="detail-body">
             <FilterBar
               plain
               status={{
@@ -654,65 +685,107 @@ export function ImportDetailPage({ importId }: { importId: number }) {
                 ],
               }}
             />
-            {shown.length === 0 ? (
-              <p className="small">
-                {filter === "offen"
+            <p className="small" role="status">
+              {shown.length === 0
+                ? filter === "offen"
                   ? "Alle Zeilen sind erledigt."
-                  : "Keine Zeilen für diesen Filter."}
-              </p>
-            ) : (
-              <ul className="import-rows">
-                {shown.map((row) => (
-                  <li key={row.id}>
-                    <button
-                      type="button"
-                      className={
-                        row.id === selected?.id ? "import-row import-row-on" : "import-row"
-                      }
-                      aria-current={row.id === selected?.id ? "true" : undefined}
-                      onClick={() => setSelectedId(row.id)}
+                  : "Keine Zeilen für diesen Filter."
+                : `${shown.length} ${shown.length === 1 ? "Zeile" : "Zeilen"}`}
+            </p>
+          </div>
+          {shown.length > 0 && (
+            <div
+              className="table-wrap table-sticky card-wrap"
+              tabIndex={0}
+              role="region"
+              aria-label="Zeilen des Imports"
+            >
+              <table className="table-cards">
+                <caption className="visually-hidden">Zeilen des Imports</caption>
+                <thead>
+                  <tr>
+                    <th scope="col">Zeile</th>
+                    <th scope="col">Rechnungssteller</th>
+                    <th scope="col">Bezeichnung</th>
+                    <th scope="col" className="betrag">
+                      Brutto
+                    </th>
+                    <th scope="col">Datum</th>
+                    <th scope="col">Status</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {shown.map((row) => (
+                    <LinkRow
+                      key={row.id}
+                      onOpen={() => review.open(String(row.id))}
+                      selected={row.id === selected?.id}
                     >
-                      <span className="import-row-head">
-                        <strong>
-                          Zeile {row.row_number} · {row.firm || "ohne Firma"}
-                        </strong>
+                      <th scope="row">
+                        <button
+                          type="button"
+                          className="button-link"
+                          aria-pressed={row.id === selected?.id}
+                          onClick={() => review.open(String(row.id))}
+                        >
+                          Zeile {row.row_number}
+                        </button>
+                      </th>
+                      <td data-label="Rechnungssteller">{row.firm || "ohne Firma"}</td>
+                      <td data-label="Bezeichnung">{row.description || "–"}</td>
+                      <td className="betrag" data-label="Brutto">
+                        {formatEuro(row.gross_cents)}
+                      </td>
+                      <td className="nowrap" data-label="Datum">
+                        {row.invoice_date ? formatBudgetDay(row.invoice_date) : "–"}
+                      </td>
+                      <td data-label="Status">
                         <span className={ROW_STATUS_PILLS[row.status]}>
                           {ROW_STATUS_LABELS[row.status]}
                         </span>
-                      </span>
-                      <span className="small">
-                        {row.description || "ohne Bezeichnung"} · {formatEuro(row.gross_cents)}
-                        {row.invoice_date ? ` · ${formatBudgetDay(row.invoice_date)}` : ""}
-                        {row.hints.length > 0 ? " · mit Hinweis" : ""}
-                      </span>
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </aside>
-          {selected && (
-            <section className="panel import-main" aria-labelledby="import-zeile">
-              <div className="panel-head">
-                <h2 id="import-zeile">
-                  Zeile {selected.row_number}: {selected.description || selected.firm}
-                </h2>
-                <span className={ROW_STATUS_PILLS[selected.status]}>
-                  {ROW_STATUS_LABELS[selected.status]}
-                </span>
-              </div>
-              <RowEditor
-                key={`${selected.id}-${selected.status}`}
-                detail={detail}
-                row={selected}
-                accounts={accounts}
-                items={items}
-                partners={partners}
-                onDone={onDone}
-              />
-            </section>
+                        {row.hints.length > 0 && (
+                          <span className="pill pill-todo">mit Hinweis</span>
+                        )}
+                      </td>
+                    </LinkRow>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           )}
-        </div>
+        </section>
+      )}
+      {selected && (
+        <ReviewSheet
+          label={`Zeile ${selected.row_number}: ${selected.description || selected.firm}`}
+          badges={
+            <>
+              <span className={ROW_STATUS_PILLS[selected.status]}>
+                {ROW_STATUS_LABELS[selected.status]}
+              </span>
+              {selected.hints.length > 0 && <span className="pill pill-todo">mit Hinweis</span>}
+            </>
+          }
+          title={`Zeile ${selected.row_number}: ${selected.description || selected.firm || "ohne Bezeichnung"}`}
+          summary={`${selected.firm || "ohne Firma"} · ${formatEuro(selected.gross_cents)}${
+            selected.invoice_date ? ` · ${formatBudgetDay(selected.invoice_date)}` : ""
+          }`}
+          position={review.position}
+          total={review.total}
+          onPrev={review.prev}
+          onNext={review.next}
+          onClose={review.close}
+        >
+          <RowEditor
+            key={`${selected.id}-${selected.status}`}
+            detail={detail}
+            row={selected}
+            accounts={accounts}
+            items={items}
+            partners={partners}
+            onDone={onDone}
+          />
+        </ReviewSheet>
       )}
 
       <section className="panel" aria-labelledby="import-loeschen">
