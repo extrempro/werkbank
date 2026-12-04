@@ -308,7 +308,7 @@ test("Abgleich mit der Personalliste: gemerkte Zuordnungen ansehen und vergessen
   );
   await page.route("**/api/licensing/name-links/4", (route) => {
     links = [];
-    return route.fulfill({ status: 204 });
+    return route.fulfill({ json: { deleted: true } });
   });
   await page.goto("/m365/lizenzverwaltung/import");
   const region = page.getByRole("region", {

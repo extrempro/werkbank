@@ -781,7 +781,7 @@ describe("Abgleich mit der Personalliste", () => {
           created_by: "Lea Leitung",
         },
       ],
-      "DELETE /api/licensing/name-links/4": null,
+      "DELETE /api/licensing/name-links/4": { deleted: true },
       "POST /api/licensing/import/read": { sheets: [{ ...sheet, org_id: 1 }] },
       "POST /api/licensing/import/preview": { ...preview, rows: [remembered, similar] },
     });

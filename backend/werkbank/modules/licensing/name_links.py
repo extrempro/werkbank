@@ -74,13 +74,14 @@ def list_links(user: Manager, db: DbDep) -> list[NameLinkOut]:
     ]
 
 
-@router.delete("/{link_id}", status_code=204)
+@router.delete("/{link_id}")
 def delete_link(
     request: Request, link_id: Annotated[int, Path(ge=1)], user: Manager, db: DbDep
-) -> None:
+) -> dict[str, bool]:
     item = db.get(LicNameLink, link_id)
     if item is None:
         raise HTTPException(status_code=404, detail="Diese Zuordnung gibt es nicht.")
     db.delete(item)
     _audit(db, request, user, "zuordnung_geloescht", "zuordnung", link_id)
     db.commit()
+    return {"deleted": True}

@@ -519,7 +519,8 @@ def test_remembered_link_from_case(manager: tuple[TestClient, FakeDirectory], db
     assert anna["person"]["reason"] == "gemerkte Zuordnung"
     assert anna["cases"] == []
     # Löschen
-    assert client.delete(f"{BASE}/name-links/{links[0]['id']}", headers=HEADERS).status_code == 204
+    gone = client.delete(f"{BASE}/name-links/{links[0]['id']}", headers=HEADERS)
+    assert gone.status_code == 200 and gone.json() == {"deleted": True}
     assert client.delete(f"{BASE}/name-links/{links[0]['id']}", headers=HEADERS).status_code == 404
     assert client.get(f"{BASE}/name-links").json() == []
 

@@ -774,7 +774,9 @@ export const AREAS: readonly Area[] = [
               {
                 kind: "list",
                 items: [
-                  "Personen sucht die Werkbank über Vorname und Nachname einzeln in Entra, mit und ohne Vorsatzwort („von“, „van“ …). Nur wer eindeutig gefunden wird, wird direkt verknüpft.",
+                  "Personen sucht die Werkbank über Vorname und Nachname einzeln in Entra, mit und ohne Vorsatzwort („von“, „van“ …). Nur ein gleicher Name oder eine gemerkte Zuordnung wird direkt verknüpft.",
+                  "Passt der Name nicht genau, sucht die Werkbank weiter: Kurzform des Vornamens („Alex“ für „Alexander“), Teil eines Doppelnamens, vertauschter Vor- und Nachname, Mailadresse oder Anmeldename („vorname.nachname“, „v.nachname“), Tippfehler im Nachnamen und zuletzt der Anzeigename. Solche Treffer sind nur Vorschläge: Die Vorschau zeigt sie mit Grund, und du bestätigst sie im Vorgang.",
+                  "Wählst du in einem Vorgang eine Person, merkt sich die Werkbank den Namen aus der Liste. Beim nächsten Abgleich ist er dann eindeutig. Die gemerkten Zuordnungen stehen auf der ersten Seite des Abgleichs; mit „Vergessen“ sucht die Werkbank wieder über den Namen.",
                   "Die passende Stelle ist die mit derselben Person, sonst eine freie Stelle mit gleicher Kostenstelle und Bezeichnung. Sonst legt der Abgleich eine neue Stelle an.",
                   "Die Beschäftigungsgruppe wird die Bezeichnung der Stelle. Ist sie leer, heißt eine neue Stelle vorläufig wie die Kostenstelle.",
                   "Zeilen ohne Namen sind unbesetzte Stellen.",
@@ -797,7 +799,7 @@ export const AREAS: readonly Area[] = [
               {
                 kind: "list",
                 items: [
-                  "Person nicht eindeutig: Der Name passt zu keinem oder zu mehreren Konten. Wähl das richtige Konto, such eine andere Person oder lass den Namen ohne Konto als Text auf der Stelle. Verknüpfen kannst du ihn auch später an der Stelle.",
+                  "Person nicht eindeutig: Der Name passt zu keinem oder zu mehreren Konten. Bei jedem Vorschlag steht, warum er passt (z. B. „über die Mailadresse“). Wähl das richtige Konto, such eine andere Person oder lass den Namen ohne Konto als Text auf der Stelle. Verknüpfen kannst du ihn auch später an der Stelle. Die Wahl merkt sich die Werkbank für den nächsten Abgleich.",
                   "Bezeichnung fehlt: Die Beschäftigungsgruppe war leer. Behalte die Bezeichnung der Kostenstelle oder trag eine eigene ein.",
                   "Nicht in der Personalliste: Auf der Stelle sitzt jemand, der in der Liste fehlt. Trag die Person aus (die Stelle wird frei und behält ihre Pakete) oder lass es unter „Bewusst so lassen“ mit einem Grund so, zum Beispiel in der Elternzeit.",
                 ],
