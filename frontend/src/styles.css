@@ -4,6 +4,13 @@
    das erledigt public/theme.js (Auswahl der Person oder Einstellung des Geräts). */
 
 :root {
+  /* Hervorhebung in Codeblöcken der Doku */
+  --code-schluessel: #a0111f;
+  --code-text: #0a3069;
+  --code-kommentar: #59636e;
+  --code-variable: #8a3c00;
+  --code-befehl: #6639ba;
+  --code-zahl: #0550ae;
   /* Weiterleitung nach außen im Ticketverlauf */
   --farbe-extern-flaeche: #e6f3f6;
   --farbe-extern-rand: #4f9db1;
@@ -80,6 +87,12 @@
 }
 
 :root[data-theme="dunkel"] {
+  --code-schluessel: #ff7b72;
+  --code-text: #a5d6ff;
+  --code-kommentar: #8b949e;
+  --code-variable: #ffa657;
+  --code-befehl: #d2a8ff;
+  --code-zahl: #79c0ff;
   --farbe-extern-flaeche: #12333b;
   --farbe-extern-rand: #4fa9bf;
   --farbe-extern-text: #a9e1ee;
@@ -11827,6 +11840,27 @@ td > .budget-row-actions {
   border-bottom: 1px solid var(--farbe-rand-kontrast);
 }
 
+/* Feste Höhen und Mindestbreiten der Statistik-Grafiken (passen zur Achse im Code) */
+.stat-plot-240 {
+  height: 240px;
+}
+
+.stat-plot-220 {
+  height: 220px;
+}
+
+.stat-plot-160 {
+  height: 160px;
+}
+
+.stat-columns-440 {
+  min-width: 440px;
+}
+
+.stat-columns-420 {
+  min-width: 420px;
+}
+
 .stat-gridline {
   position: absolute;
   right: 0;
@@ -15625,27 +15659,11 @@ img.ProseMirror-separator {
 
 /* Codeblock mit Sprache, Hervorhebung und „Kopieren“ */
 .doku-code {
-  --code-schluessel: #a0111f;
-  --code-text: #0a3069;
-  --code-kommentar: #59636e;
-  --code-variable: #8a3c00;
-  --code-befehl: #6639ba;
-  --code-zahl: #0550ae;
-
   margin: 0;
   border: 1px solid var(--farbe-rand);
   border-radius: 8px;
   overflow: hidden;
   background: var(--farbe-grund);
-}
-
-:root[data-theme="dunkel"] .doku-code {
-  --code-schluessel: #ff7b72;
-  --code-text: #a5d6ff;
-  --code-kommentar: #8b949e;
-  --code-variable: #ffa657;
-  --code-befehl: #d2a8ff;
-  --code-zahl: #79c0ff;
 }
 
 .doku-content .doku-code pre {

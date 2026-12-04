@@ -24,6 +24,19 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.225.1",
+    date: "2026-12-04",
+    summary: "Kleine Aufräumarbeiten an Farben und Statistik, ohne sichtbare Änderung.",
+    sections: [
+      {
+        area: "Überall",
+        entries: [
+          "Die Farben in Codeblöcken der Doku und die Größen der Budget-Statistik sind aufgeräumt; sichtbar ändert sich nichts.",
+        ],
+      },
+    ],
+  },
+  {
     version: "0.225.0",
     date: "2026-12-04",
     summary: "Import-Zeilen prüfst du jetzt im Blatt von rechts.",

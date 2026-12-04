@@ -179,7 +179,7 @@ export function GroupChart({
           >
             <Axis max={max} height={240} />
             <div className="stat-columns-body">
-              <div className="stat-plot" style={{ height: 240 }}>
+              <div className="stat-plot stat-plot-240">
                 <Grid max={max} />
                 <div
                   className="stat-groups"
@@ -312,6 +312,7 @@ export function YearChips({
 }
 
 const W = 660;
+// Höhe der Linien-Grafik; passt zu `.stat-plot-220`
 const H = 220;
 
 function points(values: number[], max: number): string {
@@ -440,10 +441,10 @@ export function CumulativeChart({
         </div>
       ) : (
         <div className="stat-scroll">
-          <div className="stat-columns" style={{ minWidth: 440 }}>
+          <div className="stat-columns stat-columns-440">
             <Axis max={max} height={H} />
             <div className="stat-columns-body">
-              <div className="stat-plot" style={{ height: H }}>
+              <div className="stat-plot stat-plot-220">
                 <Grid max={max} />
                 <svg
                   className="stat-lines"
@@ -503,10 +504,10 @@ export function MonthColumns({
   const max = niceMax(Math.max(1, ...actual, ...(compare ?? [])));
   return (
     <div className="stat-scroll" tabIndex={0} role="region" aria-label="Ausgaben je Monat, Säulen">
-      <div className="stat-columns" style={{ minWidth: 420 }}>
+      <div className="stat-columns stat-columns-420">
         <Axis max={max} height={160} />
         <div className="stat-columns-body">
-          <div className="stat-plot" style={{ height: 160 }}>
+          <div className="stat-plot stat-plot-160">
             <Grid max={max} />
             <div className="stat-month-bars">
               {months.map((name, index) => (
