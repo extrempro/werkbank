@@ -113,3 +113,26 @@ def test_audit_shows_truncated_origin(migrated_db: None, db_session: Session) ->
     rows = sheet_rows(export.content)
     assert rows[0][-1] == "Herkunft (gekürzte IP)"
     assert rows[1][-1] == "203.0.113.0/24"
+
+
+@pytest.mark.db
+def test_audit_sorts_and_groups(migrated_db: None, db_session: Session) -> None:
+    write_audit(db_session, module="evergreen", action="aaa.erster", note="x")
+    write_audit(db_session, module="evergreen", action="zzz.letzter", note="x")
+    db_session.commit()
+    client = login(["Werkbank.Admin"], "audit-sortierer", "Ada Admin")
+    params = {"module": "evergreen"}
+    newest = client.get("/api/audit", params=params).json()["entries"]
+    assert newest[0]["id"] > newest[-1]["id"]
+    by_action = client.get("/api/audit", params={**params, "sort": "aktion-auf"}).json()
+    actions = [entry["action"] for entry in by_action["entries"]]
+    assert actions == sorted(actions)
+    grouped = client.get("/api/audit", params={"group": "modul", "limit": 1}).json()
+    modules = [group["key"] for group in grouped["groups"]]
+    assert modules == sorted(modules)
+    assert "evergreen" in modules
+    assert all(group["count"] > 0 for group in grouped["groups"])
+    # Gruppe „Person“ über die verknüpfte Person; Einträge ohne Person zuletzt
+    people = client.get("/api/audit", params={"group": "person"}).json()["groups"]
+    assert people[-1]["key"] == ""
+    assert client.get("/api/audit", params={"sort": "aktion"}).status_code == 422

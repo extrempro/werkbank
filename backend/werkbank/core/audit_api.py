@@ -6,10 +6,11 @@ from typing import Annotated, Any
 from fastapi import APIRouter, Depends, Query, Request
 from fastapi.responses import Response
 from pydantic import BaseModel
-from sqlalchemy import Select, select
+from sqlalchemy import Select, func, select
 
 from werkbank.core.audit import write_audit
 from werkbank.core.deps import DbDep, require_recent_login, require_roles
+from werkbank.core.listing import GroupCount, GroupQuery, SortQuery
 from werkbank.core.models import AuditLog, User
 from werkbank.core.roles import Role
 from werkbank.core.sessions import CurrentUser
@@ -46,6 +47,40 @@ class AuditEntryOut(BaseModel):
 class AuditListOut(BaseModel):
     entries: list[AuditEntryOut]
     has_more: bool
+    # Bei Gruppierung: Gruppen aller Treffer in Reihenfolge, mit Anzahl (nur erste Seite)
+    groups: list[GroupCount] = []
+
+
+# Sortieren und Gruppieren (design.md): Merkmal → SQL-Ausdruck; Vorgabe neueste zuerst
+_PERSON = func.lower(func.nullif(User.display_name, ""))
+_SORTS: dict[str, Any] = {
+    "zeitpunkt": AuditLog.id,
+    "person": _PERSON,
+    "modul": AuditLog.module,
+    "aktion": AuditLog.action,
+    "ergebnis": AuditLog.result,
+}
+_DEFAULT_SORT = "zeitpunkt-ab"
+# Gruppe: Schlüssel (wie in der Oberfläche) und Reihenfolge der Gruppen
+_GROUPS: dict[str, tuple[Any, Any]] = {
+    "modul": (AuditLog.module, AuditLog.module),
+    "ergebnis": (AuditLog.result, AuditLog.result),
+    "person": (func.coalesce(User.display_name, ""), _PERSON),
+}
+
+
+def _ordering(sort: str, group: str) -> list[Any]:
+    """ORDER BY: Gruppe (leere zuletzt), dann Sortierung (leere zuletzt), dann neueste zuerst."""
+    key, _, way = (sort or _DEFAULT_SORT).rpartition("-")
+    if key not in _SORTS:
+        key, _, way = _DEFAULT_SORT.rpartition("-")
+    value = _SORTS[key]
+    order: list[Any] = []
+    if group in _GROUPS:
+        order.append(_GROUPS[group][1].asc().nulls_last())
+    order.append(value.desc().nulls_last() if way == "ab" else value.asc().nulls_last())
+    order.append(AuditLog.id.desc())
+    return order
 
 
 def _query(
@@ -93,11 +128,27 @@ def list_audit(
     until: DateFilter = None,
     limit: Annotated[int, Query(ge=1, le=200)] = 50,
     offset: Annotated[int, Query(ge=0, le=100_000)] = 0,
+    sort: SortQuery = "",
+    group: GroupQuery = "",
 ) -> AuditListOut:
-    """Audit-Einträge seitenweise (nur Admin)."""
-    rows = db.execute(_query(module, action, since, until).limit(limit + 1).offset(offset)).all()
+    """Audit-Einträge seitenweise (nur Admin), sortiert und gruppiert über alle Treffer."""
+    base = _query(module, action, since, until).order_by(None)
+    query = base.order_by(*_ordering(sort, group))
+    rows = db.execute(query.limit(limit + 1).offset(offset)).all()
     entries = [_to_out(entry, name, oid) for entry, name, oid in rows[:limit]]
-    return AuditListOut(entries=entries, has_more=len(rows) > limit)
+    groups: list[GroupCount] = []
+    if offset == 0 and group in _GROUPS:
+        key, rank = _GROUPS[group]
+        counted = base.with_only_columns(key.label("key"), rank.label("rank")).subquery()
+        groups = [
+            GroupCount(key=row[0] or "", count=row[1])
+            for row in db.execute(
+                select(counted.c.key, func.count())
+                .group_by(counted.c.key, counted.c.rank)
+                .order_by(counted.c.rank.asc().nulls_last())
+            ).all()
+        ]
+    return AuditListOut(entries=entries, has_more=len(rows) > limit, groups=groups)
 
 
 def safe_cell(value: object) -> str:

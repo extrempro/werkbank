@@ -4,6 +4,14 @@ import { errorText } from "../api";
 import { Feedback } from "../components/Feedback";
 import { Field } from "../components/Field";
 import { FilterBar } from "../components/FilterBar";
+import {
+  groupedBy,
+  SortGroupFields,
+  sortedBy,
+  useSortGroup,
+  type GroupOption,
+  type SortOption,
+} from "../components/SortGroup";
 import { FixedChoice } from "../components/ListChoice";
 import {
   FEEDBACK_ADMIN_PATH,
@@ -227,12 +235,60 @@ function FeedbackDetail({ id, onChanged }: { id: number; onChanged: () => void }
   );
 }
 
+type FeedbackSort = "eingegangen" | "nummer" | "titel" | "art" | "status" | "person";
+type FeedbackGroup = "keine" | "art" | "status" | "person";
+
+const FEEDBACK_SORTS: SortOption<FeedbackSort>[] = [
+  { key: "eingegangen", label: "Eingegangen", up: "älteste zuerst", down: "neueste zuerst" },
+  { key: "nummer", label: "Nummer", up: "aufsteigend", down: "absteigend" },
+  { key: "titel", label: "Titel", up: "A bis Z", down: "Z bis A" },
+  { key: "art", label: "Art", up: "A bis Z", down: "Z bis A" },
+  { key: "status", label: "Status", up: "A bis Z", down: "Z bis A" },
+  { key: "person", label: "Person", up: "A bis Z", down: "Z bis A" },
+];
+const FEEDBACK_GROUPS: GroupOption<FeedbackGroup>[] = [
+  { key: "keine", label: "nicht gruppieren" },
+  { key: "art", label: "nach Art" },
+  { key: "status", label: "nach Status" },
+  { key: "person", label: "nach Person" },
+];
+
 /** Verwaltung › Rückmeldungen: Fehler und Ideen aus der Werkbank bearbeiten. */
 export function FeedbackAdminPage({ id }: { id: number | null }) {
   const [filter, setFilter] = useState<FeedbackFilter>("offen");
   const [list, setList] = useState<{ entries: FeedbackSummary[]; open: number } | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
   const [reload, setReload] = useState(0);
+  const sortGroup = useSortGroup<FeedbackSort, FeedbackGroup>({
+    storageKey: "werkbank-rueckmeldungen-ansicht",
+    sorts: FEEDBACK_SORTS,
+    groups: FEEDBACK_GROUPS,
+    sort: { key: "eingegangen", up: false },
+    group: "keine",
+  });
+  const entries = sortedBy(
+    list?.entries ?? [],
+    sortGroup.sort,
+    {
+      eingegangen: (entry) => entry.created_at,
+      nummer: (entry) => entry.number,
+      titel: (entry) => entry.title,
+      art: (entry) => FEEDBACK_KIND_LABELS[entry.kind],
+      status: (entry) => FEEDBACK_STATUS[entry.status].label,
+      person: (entry) => entry.user_name,
+    },
+    (left, right) => right.id - left.id,
+  );
+  const groups = groupedBy(
+    entries,
+    sortGroup.group === "keine"
+      ? null
+      : sortGroup.group === "art"
+        ? (entry) => FEEDBACK_KIND_LABELS[entry.kind]
+        : sortGroup.group === "status"
+          ? (entry) => FEEDBACK_STATUS[entry.status].label
+          : (entry) => entry.user_name,
+  );
 
   useEffect(() => {
     let active = true;
@@ -276,6 +332,15 @@ export function FeedbackAdminPage({ id }: { id: number | null }) {
                   count: entry.id === "offen" && list ? list.open : null,
                 })),
               }}
+              extra={<SortGroupFields state={sortGroup} />}
+              onReset={
+                filter !== "offen" || sortGroup.changed
+                  ? () => {
+                      setFilter("offen");
+                      sortGroup.reset();
+                    }
+                  : undefined
+              }
             />
           </div>
           <div className="case-scroll">
@@ -283,37 +348,53 @@ export function FeedbackAdminPage({ id }: { id: number | null }) {
             {list && list.entries.length === 0 && (
               <p className="empty">Keine Rückmeldungen in dieser Liste.</p>
             )}
-            {list && list.entries.length > 0 && (
-              <ul>
-                {list.entries.map((entry) => (
-                  <li key={entry.id}>
-                    <button
-                      type="button"
-                      className="case-item"
-                      aria-current={entry.id === id ? "true" : undefined}
-                      onClick={() => navigate(feedbackAdminPath(entry.id))}
-                    >
-                      <span className="case-item-head">
-                        <span className="mono">{entry.number}</span>
-                        <span className={`pill ${FEEDBACK_STATUS[entry.status].pill}`}>
-                          {FEEDBACK_STATUS[entry.status].label}
-                        </span>
-                      </span>
-                      <strong>{entry.title}</strong>
-                      <span className="small">
-                        {FEEDBACK_KIND_LABELS[entry.kind]} ·{" "}
-                        {entry.user_name ? (
-                          <PersonName oid={entry.user_oid} name={entry.user_name} link={false} />
-                        ) : (
-                          "unbekannt"
-                        )}
-                        {entry.has_screenshot ? " · mit Bildschirmfoto" : ""}
-                      </span>
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            )}
+            {list &&
+              entries.length > 0 &&
+              groups.map((group) => (
+                <section
+                  key={group.key || "ohne"}
+                  aria-label={sortGroup.group === "keine" ? undefined : group.key || "unbekannt"}
+                >
+                  {sortGroup.group !== "keine" && (
+                    <h2 className="tree-title">
+                      {group.key || "unbekannt"} · {group.rows.length}
+                    </h2>
+                  )}
+                  <ul>
+                    {group.rows.map((entry) => (
+                      <li key={entry.id}>
+                        <button
+                          type="button"
+                          className="case-item"
+                          aria-current={entry.id === id ? "true" : undefined}
+                          onClick={() => navigate(feedbackAdminPath(entry.id))}
+                        >
+                          <span className="case-item-head">
+                            <span className="mono">{entry.number}</span>
+                            <span className={`pill ${FEEDBACK_STATUS[entry.status].pill}`}>
+                              {FEEDBACK_STATUS[entry.status].label}
+                            </span>
+                          </span>
+                          <strong>{entry.title}</strong>
+                          <span className="small">
+                            {FEEDBACK_KIND_LABELS[entry.kind]} ·{" "}
+                            {entry.user_name ? (
+                              <PersonName
+                                oid={entry.user_oid}
+                                name={entry.user_name}
+                                link={false}
+                              />
+                            ) : (
+                              "unbekannt"
+                            )}
+                            {entry.has_screenshot ? " · mit Bildschirmfoto" : ""}
+                          </span>
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                </section>
+              ))}
           </div>
         </nav>
         <div className="case-main">

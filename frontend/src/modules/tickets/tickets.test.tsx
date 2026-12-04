@@ -793,6 +793,28 @@ describe("TicketTable", () => {
     // Der Name des Bereichs steht immer neben der Farbe
     expect(within(rows[1]!).getByText("IT")).toBeTruthy();
   });
+
+  it("gruppiert nach Status mit der Zahl des Servers und klappt Gruppen zu", () => {
+    render(
+      <TicketTable
+        items={[ticket(), ticket({ number: 1043, status: "solved" })]}
+        showArea={false}
+        grouping={{
+          group: "status",
+          counts: [
+            { key: "new", count: 1 },
+            { key: "solved", count: 7 },
+          ],
+        }}
+      />,
+    );
+    const solved = screen.getByRole("button", { name: /Gelöst.*7 Tickets/ });
+    expect(screen.getByRole("button", { name: /Neu.*1 Ticket/ })).toBeTruthy();
+    expect(solved.getAttribute("aria-expanded")).toBe("true");
+    fireEvent.click(solved);
+    expect(solved.getAttribute("aria-expanded")).toBe("false");
+    expect(screen.queryByText("T-1043")).toBeNull();
+  });
 });
 
 describe("TicketPage: Arbeitshilfen", () => {

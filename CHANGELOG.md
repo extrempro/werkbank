@@ -4,6 +4,18 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.221.0] – 2026-12-04
+
+### Geändert
+- Sortieren und Gruppieren (`components/SortGroup.tsx`) in weiteren Listen:
+  - Tickets: der Server sortiert und gruppiert über alle Treffer (`sort`, `group` an `GET /api/tickets`, Gruppen mit Zahl in `groups`); sortieren nach Geändert, Eingetragen, Nummer, Betreff, Status, Priorität, Frist, Zuständig, Melder; gruppieren nach Status, Priorität, Bereich, Zuständig, Kategorie. „Alle Treffer wählen“ folgt derselben Reihenfolge.
+  - Audit-Log: ebenso über den Server (`GET /api/audit`), sortieren nach Zeitpunkt, Person, Modul, Aktion, Ergebnis; gruppieren nach Modul, Person, Ergebnis.
+  - Zertifikate und Secrets, M365-Empfehlungen, Rückmeldungen (Verwaltung) und DNS-Abgleich (Vorgabe weiter je Zone) in der Oberfläche.
+- `docs/design.md`: schmale Listen neben einem Detail und Ausnahmen ohne Sortieren und Gruppieren (Zeitleisten der Änderungen, Abläufe in Schritten, Rechte-Matrix, „Was ist neu“).
+
+### Behoben
+- Suchfeld über Listen (`SearchField`): ohne Treffer zeigt `aria-controls` nicht mehr auf eine Liste, die es nicht gibt, und `aria-expanded` ist dann „false“ (axe: aria-valid-attr-value).
+
 ## [0.220.1] – 2026-12-04
 
 ### Geändert

@@ -249,8 +249,15 @@ export function auditQuery(filter: AuditFilter, extra: Record<string, string> = 
 export function fetchAudit(
   filter: AuditFilter,
   offset: number,
-): Promise<{ entries: AuditEntry[]; has_more: boolean }> {
-  return getJson(`/api/audit?${auditQuery(filter, { offset: String(offset), limit: "50" })}`);
+  view: { sort: string; group: string } = { sort: "", group: "" },
+): Promise<{
+  entries: AuditEntry[];
+  has_more: boolean;
+  groups?: { key: string; count: number }[];
+}> {
+  return getJson(
+    `/api/audit?${auditQuery(filter, { offset: String(offset), limit: "50", ...view })}`,
+  );
 }
 
 const dateTime = new Intl.DateTimeFormat("de-DE", { dateStyle: "short", timeStyle: "medium" });

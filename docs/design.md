@@ -60,7 +60,7 @@ Ziel: Jeder Screen sieht gleich aufgebaut aus und wird gleich bedient. Maßstab 
 - Ausnahme schließbares Detail (FortiGate-Objekte, NetBird-Peers): Ohne Auswahl gibt es keinen Detailbereich, die Tabelle nutzt die ganze Breite. Das Detail hat oben rechts „×“ („Detail schließen“), Esc schließt es auch; danach steht der Fokus wieder auf dem Titel der Zeile. Umsetzung über `components/DetailPane.tsx` (`DetailPane`, `detailLayout`, `closeDetail`).
 - Ausnahme Blatt von rechts (FortiGate-Policies, Lizenzverwaltung › Stellen): Bei breiten Tabellen öffnet das Detail als modales Blatt von rechts (`useModal`: Fokus im Blatt, Esc und Klick daneben schließen, Fokus zurück), bei den Policies mit „‹ Vorherige“ und „Nächste ›“. Neue Blätter über `components/DetailSheet.tsx`.
 - Ausgewähltes Element sichtbar markiert (Rahmen bzw. Hintergrund **und** `aria-current`).
-- Gruppieren und Sortieren über eine Auswahl gibt es nur bei den Budgetposten (nach Konto, Partner oder nicht gruppiert; am Handy sortieren über eine Auswahl, weil die Spaltenköpfe fehlen).
+- Gruppieren und Sortieren: siehe „Sortieren und Gruppieren“; am Handy sortiert nur die Auswahl, weil die Spaltenköpfe fehlen.
 - Ausnahme Gerätezuordnung: Das Detail öffnet als modale Seitenleiste von rechts (am Handy volle Breite), der Scan als Dialog in drei Schritten (am Handy bildschirmfüllend), weil beide Abläufe vor allem am Handy neben dem Gerät laufen. Am Handy Karten statt Tabelle; der Fortschritt steht als vier Striche neben dem Status-Badge.
 
 ### Klickbare Zeilen
@@ -84,6 +84,8 @@ Ziel: Jeder Screen sieht gleich aufgebaut aus und wird gleich bedient. Maßstab 
 - Die Wahl steht in der Adresse (`?sortierung=<merkmal>-auf|ab&gruppe=<merkmal>`, teilbar) und wird je Person im Browser gemerkt (ohne Adresse gilt die gemerkte, sonst die Vorgabe). Sie ersetzt den Eintrag im Verlauf, damit „Zurück“ nicht durch jede Sortierung führt. „Filter aufheben“ stellt auch Sortierung und Gruppierung auf die Vorgabe zurück.
 - Umsetzung nur über `components/SortGroup.tsx` (`useSortGroup`, `SortGroupFields`, `SortHeader`, `GroupHead`, `useClosedGroups`, `compareStable`).
 - **Seitenweise Listen** (der Server liefert 50 Einträge und „Weitere N anzeigen“, z. B. IT-Bestand): Sortieren und Gruppieren macht der Server über die ganze Trefferliste (`core/listing.py`, Anfrage `sort=<merkmal>-auf|ab`, `group=<merkmal>`; leere Werte stehen immer am Ende). Er legt gleiche Gruppen zusammen und liefert die Zahl je Gruppe (`groups`), die Oberfläche teilt die geladenen Zeilen mit `groupRuns` und zeigt im Gruppenkopf die Zahl des Servers. Die Vorgabe der Liste schickt die Oberfläche nicht mit (`listView`); Server und Oberfläche haben dieselbe. Kartenlisten neben einer Ansicht (Ausgabe, Verleih, Rückgabe) bieten nur „Sortieren“; Trefferzahl und „Excel-Export“ stehen darüber (`ListCount`).
+- **Schmale Listen neben einem Detail** (M365-Empfehlungen, Rückmeldungen): „Sortieren“ und „Gruppieren“ stehen in der Filterleiste über der Liste, Gruppen als Zwischenüberschrift mit Zahl (`tree-title`), ohne Spaltenköpfe.
+- **Ausnahmen ohne Sortieren und Gruppieren**: Änderungsverläufe, die als Zeitleiste nach Tag oder Abruf gegliedert sind (NetBird- und FortiGate-Änderungen); Abläufe in Schritten (Import der Lizenzliste, Budget-Import mit seinen Vorgängen, Gerätezuordnung); die Rechte-Matrix (Berechtigungen) und „Was ist neu“. Sie bleiben in fester Reihenfolge und bieten Filter und Suche.
 
 ### Lange Listen
 

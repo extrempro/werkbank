@@ -24,6 +24,26 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.221.0",
+    date: "2026-12-04",
+    summary: "Tickets, Audit-Log und weitere Listen lassen sich sortieren und gruppieren.",
+    sections: [
+      {
+        area: "Tickets",
+        entries: [
+          "Neben der Suche wählst du unter „Sortieren“ zum Beispiel Betreff, Priorität oder Frist und unter „Gruppieren“ Status, Priorität, Bereich, Zuständig oder Kategorie. Das gilt für alle Treffer, nicht nur die angezeigten.",
+          "Am PC sortiert auch ein Klick auf eine Spaltenüberschrift. Deine Wahl steht in der Adresse und bleibt in diesem Browser gemerkt.",
+        ],
+      },
+      {
+        area: "Überall",
+        entries: [
+          "Auch das Audit-Log, die Zertifikate und Secrets, die M365-Empfehlungen, die Rückmeldungen und der DNS-Abgleich lassen sich jetzt sortieren und gruppieren.",
+        ],
+      },
+    ],
+  },
+  {
     version: "0.220.1",
     date: "2026-12-04",
     summary: "Lange Tabellen behalten beim Scrollen ihre Spaltenüberschriften.",
