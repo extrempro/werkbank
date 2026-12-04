@@ -575,7 +575,7 @@ export const AREAS: readonly Area[] = [
             blocks: [
               {
                 kind: "text",
-                text: "„Empfehlungen“ zeigt die Empfehlungen aus Microsoft Secure Score mit Stand und Punkten im Tenant: offen, erfüllt oder alle. Die Einzelheiten nennen den Stand, die Umsetzung laut Microsoft und die zugeordneten Einstellungen.",
+                text: "„Empfehlungen“ zeigt die Empfehlungen aus Microsoft Secure Score mit Stand und Punkten im Tenant: offen, erfüllt oder alle. Die Einzelheiten nennen den Stand, die Umsetzung laut Microsoft und die zugeordneten Einstellungen. Über der Liste sortierst du nach Rang bei Microsoft, Titel, möglichen Punkten, Kategorie oder Dienst und gruppierst nach Kategorie oder Dienst.",
               },
               {
                 kind: "text",
@@ -875,7 +875,7 @@ export const AREAS: readonly Area[] = [
             blocks: [
               {
                 kind: "text",
-                text: "Die Seite zeigt Zertifikate und Secrets der Anwendungen im Tenant mit Ablaufdatum und Restlaufzeit. Den geheimen Wert speichert die Werkbank nie.",
+                text: "Die Seite zeigt Zertifikate und Secrets der Anwendungen im Tenant mit Ablaufdatum und Restlaufzeit. Den geheimen Wert speichert die Werkbank nie. In der Liste sortierst du nach Ablauf, Anwendung, Art, Bezeichnung oder Stand und gruppierst nach Anwendung oder Art.",
               },
               {
                 kind: "terms",
@@ -1421,7 +1421,7 @@ export const AREAS: readonly Area[] = [
               {
                 kind: "list",
                 items: [
-                  "Die Filter über der Liste: „Probleme“ zeigt abweichende, fehlende und fehlerhafte Einträge, „Abweichend“, „Fehlt öffentlich“, „Fehler“ und „In Ordnung“ je einen Stand, „Neu“ nur die, die beim letzten Lauf dazukamen, „Bewusst so gelassen“ die bewusst so gelassenen, „Alle“ alles. Ein Klick auf eine Kachel oben filtert genauso. Das Suchfeld filtert nach Name, Zone, Typ und Wert.",
+                  "Die Filter über der Liste: „Probleme“ zeigt abweichende, fehlende und fehlerhafte Einträge, „Abweichend“, „Fehlt öffentlich“, „Fehler“ und „In Ordnung“ je einen Stand, „Neu“ nur die, die beim letzten Lauf dazukamen, „Bewusst so gelassen“ die bewusst so gelassenen, „Alle“ alles. Ein Klick auf eine Kachel oben filtert genauso. Das Suchfeld filtert nach Name, Zone, Typ und Wert. Vorgabe ist je Zone eine Tabelle; unter „Gruppieren“ fasst du stattdessen nach Status oder Typ zusammen oder zeigst alles in einer Tabelle, unter „Sortieren“ ordnest du nach Name, Typ oder Status (auch per Klick auf die Spaltenüberschrift).",
                   "Abweichende Werte sind in den Spalten NetBox und Öffentlich markiert.",
                   "Ein Klick auf einen Eintrag öffnet ein Blatt von rechts: NetBox und öffentlich nebeneinander, Name und Werte zum Kopieren und „In NetBox öffnen“. Mit ↑↓ blätterst du, Esc oder Zurück im Browser schließt das Blatt.",
                   "Admins lassen eine Abweichung unter „Bewusst so lassen“ mit einem Grund stehen, zum Beispiel wenn sie gewollt ist. Sie zählt dann nicht mehr als Problem und meldet sich nicht in der Glocke, bis sich Status oder Werte ändern. Unter dem Filter „Bewusst so gelassen“ findest du sie wieder; „Wieder öffnen“ hebt das auf.",
@@ -3484,7 +3484,7 @@ export const AREAS: readonly Area[] = [
             blocks: [
               {
                 kind: "text",
-                text: "Unter Verwaltung › Rückmeldungen stehen die Fehler und Ideen, die Personen über den Daumen oben rechts geschickt haben. Oben wählst du, was angezeigt wird: offene, nur Fehler, nur Ideen, abgeschlossene oder alle.",
+                text: "Unter Verwaltung › Rückmeldungen stehen die Fehler und Ideen, die Personen über den Daumen oben rechts geschickt haben. Oben wählst du, was angezeigt wird: offene, nur Fehler, nur Ideen, abgeschlossene oder alle. Darunter sortierst du nach Eingang, Nummer, Titel, Art, Status oder Person und gruppierst nach Art, Status oder Person.",
               },
               {
                 kind: "text",

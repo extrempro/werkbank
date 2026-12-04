@@ -1,6 +1,14 @@
 import { InfoTip } from "../../components/InfoTip";
 import { useEffect, useState, type FormEvent } from "react";
 import { FilterBar } from "../../components/FilterBar";
+import {
+  groupedBy,
+  SortGroupFields,
+  sortedBy,
+  useSortGroup,
+  type GroupOption,
+  type SortOption,
+} from "../../components/SortGroup";
 import { ApiError, formatDateTime, type Me } from "../../api";
 import { Link } from "../../components/Link";
 import { Placeholder } from "../../components/Placeholder";
@@ -27,6 +35,27 @@ const VIEWS: { value: RecommendationView; label: string }[] = [
   { value: "offen", label: "Offen" },
   { value: "erfuellt", label: "Erfüllt" },
   { value: "alle", label: "Alle" },
+];
+
+type RecommendationSort = "rang" | "titel" | "punkte" | "kategorie" | "dienst";
+type RecommendationGroup = "keine" | "kategorie" | "dienst";
+
+const RECOMMENDATION_SORTS: SortOption<RecommendationSort>[] = [
+  {
+    key: "rang",
+    label: "Rang bei Microsoft",
+    up: "wichtigste zuerst",
+    down: "unwichtigste zuerst",
+  },
+  { key: "titel", label: "Titel", up: "A bis Z", down: "Z bis A" },
+  { key: "punkte", label: "Mögliche Punkte", up: "wenigste zuerst", down: "meiste zuerst" },
+  { key: "kategorie", label: "Kategorie", up: "A bis Z", down: "Z bis A" },
+  { key: "dienst", label: "Dienst", up: "A bis Z", down: "Z bis A" },
+];
+const RECOMMENDATION_GROUPS: GroupOption<RecommendationGroup>[] = [
+  { key: "keine", label: "nicht gruppieren" },
+  { key: "kategorie", label: "nach Kategorie" },
+  { key: "dienst", label: "nach Dienst" },
 ];
 
 function viewCount(list: RecommendationList, view: RecommendationView): number {
@@ -56,6 +85,13 @@ export function RecommendationsPage({ me, selectedId }: RecommendationsPageProps
   const [list, setList] = useState<RecommendationList | null>(null);
   const [status, setStatus] = useState<"loading" | "ready" | "error">("loading");
   const [reloadKey, setReloadKey] = useState(0);
+  const sortGroup = useSortGroup<RecommendationSort, RecommendationGroup>({
+    storageKey: "werkbank-empfehlungen-ansicht",
+    sorts: RECOMMENDATION_SORTS,
+    groups: RECOMMENDATION_GROUPS,
+    sort: { key: "rang", up: true },
+    group: "keine",
+  });
 
   useEffect(() => {
     let active = true;
@@ -77,7 +113,26 @@ export function RecommendationsPage({ me, selectedId }: RecommendationsPageProps
   }, [view, reloadKey]);
 
   const hasDetail = selectedId !== undefined;
-  const entries = list?.entries ?? [];
+  const entries = sortedBy(
+    list?.entries ?? [],
+    sortGroup.sort,
+    {
+      rang: (entry) => entry.rank,
+      titel: (entry) => entry.title,
+      punkte: (entry) => entry.max_score,
+      kategorie: (entry) => entry.category,
+      dienst: (entry) => entry.service,
+    },
+    (left, right) => left.title.localeCompare(right.title, "de") || left.id - right.id,
+  );
+  const groups = groupedBy(
+    entries,
+    sortGroup.group === "keine"
+      ? null
+      : sortGroup.group === "kategorie"
+        ? (entry) => entry.category ?? ""
+        : (entry) => entry.service ?? "",
+  );
   const empty = status === "ready" && list !== null && viewCount(list, "alle") === 0;
 
   return (
@@ -118,6 +173,18 @@ export function RecommendationsPage({ me, selectedId }: RecommendationsPageProps
                     count: list ? viewCount(list, option.value) : null,
                   })),
                 }}
+                extra={<SortGroupFields state={sortGroup} />}
+                onReset={
+                  view !== "offen" || sortGroup.changed
+                    ? () => {
+                        if (view !== "offen") {
+                          setStatus("loading");
+                          setView("offen");
+                        }
+                        sortGroup.reset();
+                      }
+                    : undefined
+                }
               />
             </div>
 
@@ -141,37 +208,57 @@ export function RecommendationsPage({ me, selectedId }: RecommendationsPageProps
             {status === "ready" && !empty && entries.length === 0 && (
               <p className="panel-empty">Keine Empfehlungen in dieser Ansicht.</p>
             )}
-            {status === "ready" && entries.length > 0 && (
-              <ul className="tree-group">
-                {entries.map((entry) => (
-                  <li key={entry.id}>
-                    <Link
-                      to={`${PATH}/${entry.id}`}
-                      className={entry.id === selectedId ? "tree-item tree-current" : "tree-item"}
-                      aria-current={entry.id === selectedId ? "page" : undefined}
-                    >
-                      <span className="tree-text">
-                        <span className="tree-name">{entry.title}</span>
-                        <span className="small">
-                          {[entry.category, formatScore(entry.score, entry.max_score) + " Punkten"]
-                            .filter(Boolean)
-                            .join(" · ")}
-                        </span>
-                      </span>
-                      <span className="tree-badges">
-                        <StatePill entry={entry} />
-                        {entry.linked_settings > 0 && (
-                          <span className="pill pill-neutral">
-                            {entry.linked_settings}
-                            <span className="visually-hidden"> zugeordnete Einstellungen</span>
+            {status === "ready" &&
+              entries.length > 0 &&
+              groups.map((group) => (
+                <section
+                  key={group.key || "ohne"}
+                  className="tree-group"
+                  aria-label={sortGroup.group === "keine" ? undefined : group.key || "ohne Angabe"}
+                >
+                  {sortGroup.group !== "keine" && (
+                    <h2 className="tree-title">
+                      {group.key ||
+                        (sortGroup.group === "kategorie" ? "ohne Kategorie" : "ohne Dienst")}{" "}
+                      · {group.rows.length}
+                    </h2>
+                  )}
+                  <ul>
+                    {group.rows.map((entry) => (
+                      <li key={entry.id}>
+                        <Link
+                          to={`${PATH}/${entry.id}`}
+                          className={
+                            entry.id === selectedId ? "tree-item tree-current" : "tree-item"
+                          }
+                          aria-current={entry.id === selectedId ? "page" : undefined}
+                        >
+                          <span className="tree-text">
+                            <span className="tree-name">{entry.title}</span>
+                            <span className="small">
+                              {[
+                                entry.category,
+                                formatScore(entry.score, entry.max_score) + " Punkten",
+                              ]
+                                .filter(Boolean)
+                                .join(" · ")}
+                            </span>
                           </span>
-                        )}
-                      </span>
-                    </Link>
-                  </li>
-                ))}
-              </ul>
-            )}
+                          <span className="tree-badges">
+                            <StatePill entry={entry} />
+                            {entry.linked_settings > 0 && (
+                              <span className="pill pill-neutral">
+                                {entry.linked_settings}
+                                <span className="visually-hidden"> zugeordnete Einstellungen</span>
+                              </span>
+                            )}
+                          </span>
+                        </Link>
+                      </li>
+                    ))}
+                  </ul>
+                </section>
+              ))}
           </section>
         </div>
 

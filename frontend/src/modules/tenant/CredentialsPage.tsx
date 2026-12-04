@@ -1,6 +1,17 @@
 import { InfoTip } from "../../components/InfoTip";
 import { useEffect, useState } from "react";
 import { FilterBar } from "../../components/FilterBar";
+import {
+  GroupHead,
+  groupedBy,
+  SortGroupFields,
+  SortHeader,
+  sortedBy,
+  useClosedGroups,
+  useSortGroup,
+  type GroupOption,
+  type SortOption,
+} from "../../components/SortGroup";
 import { formatDateTime } from "../../api";
 import { formatDay } from "../../components/LineChart";
 import {
@@ -10,11 +21,28 @@ import {
   LEVEL_INFO,
   remainingText,
   type CredentialList,
+  type CredentialLevel,
 } from "./api";
 import { Honeycomb } from "./Honeycomb";
 
 type View = "handlungsbedarf" | "alle";
 type Display = "liste" | "waben";
+type CredentialSort = "ablauf" | "anwendung" | "art" | "bezeichnung" | "stand";
+type CredentialGroup = "keine" | "anwendung" | "art";
+
+const CREDENTIAL_SORTS: SortOption<CredentialSort>[] = [
+  { key: "ablauf", label: "Läuft ab", up: "früheste zuerst", down: "späteste zuerst" },
+  { key: "anwendung", label: "Anwendung", up: "A bis Z", down: "Z bis A" },
+  { key: "art", label: "Art", up: "A bis Z", down: "Z bis A" },
+  { key: "bezeichnung", label: "Bezeichnung", up: "A bis Z", down: "Z bis A" },
+  { key: "stand", label: "Stand", up: "dringendste zuerst", down: "in Ordnung zuerst" },
+];
+const CREDENTIAL_GROUPS: GroupOption<CredentialGroup>[] = [
+  { key: "keine", label: "nicht gruppieren" },
+  { key: "anwendung", label: "nach Anwendung" },
+  { key: "art", label: "nach Art" },
+];
+const LEVELS: CredentialLevel[] = ["abgelaufen", "dringend", "warnung", "hinweis", "ok"];
 
 /** Microsoft 365 › Tenant › Zertifikate und Secrets: Ablaufdaten der Anwendungen im Tenant. */
 export function CredentialsPage() {
@@ -22,6 +50,14 @@ export function CredentialsPage() {
   const [failed, setFailed] = useState(false);
   const [view, setView] = useState<View>("handlungsbedarf");
   const [display, setDisplay] = useState<Display>("liste");
+  const sortGroup = useSortGroup<CredentialSort, CredentialGroup>({
+    storageKey: "werkbank-zertifikate-ansicht",
+    sorts: CREDENTIAL_SORTS,
+    groups: CREDENTIAL_GROUPS,
+    sort: { key: "ablauf", up: true },
+    group: "keine",
+  });
+  const groupsOpen = useClosedGroups(sortGroup.group);
 
   useEffect(() => {
     let active = true;
@@ -46,7 +82,25 @@ export function CredentialsPage() {
   }, []);
 
   const all = list?.entries ?? [];
-  const shown = view === "alle" ? all : all.filter((entry) => entry.level !== "ok");
+  const shown = sortedBy(
+    view === "alle" ? all : all.filter((entry) => entry.level !== "ok"),
+    sortGroup.sort,
+    {
+      ablauf: (entry) => entry.expires_at,
+      anwendung: (entry) => entry.owner_name,
+      art: (entry) => credentialKind(entry),
+      bezeichnung: (entry) => entry.name,
+      stand: (entry) => LEVELS.indexOf(entry.level),
+    },
+    (left, right) => String(left.id).localeCompare(String(right.id)),
+  );
+  const groupKey =
+    sortGroup.group === "keine"
+      ? null
+      : sortGroup.group === "anwendung"
+        ? (entry: (typeof all)[number]) => entry.owner_name
+        : (entry: (typeof all)[number]) => credentialKind(entry);
+  const buckets = groupedBy(shown, groupKey);
   const [notice = 60, warn = 30, urgent = 7] = list?.warn_days ?? [];
 
   return (
@@ -123,6 +177,15 @@ export function CredentialsPage() {
                     { value: "alle", label: "Alle", count: list.total },
                   ],
                 }}
+                extra={<SortGroupFields state={sortGroup} />}
+                onReset={
+                  view !== "handlungsbedarf" || sortGroup.changed
+                    ? () => {
+                        setView("handlungsbedarf");
+                        sortGroup.reset();
+                      }
+                    : undefined
+                }
               />
               {shown.length === 0 ? (
                 <p className="panel panel-empty">
@@ -136,42 +199,67 @@ export function CredentialsPage() {
                   aria-label="Zertifikate und Secrets"
                 >
                   <table className="table-cards">
-                    <caption className="visually-hidden">
-                      Zertifikate und Secrets nach Ablauf
-                    </caption>
+                    <caption className="visually-hidden">Zertifikate und Secrets</caption>
                     <thead>
                       <tr>
-                        <th scope="col">Anwendung</th>
-                        <th scope="col">Art</th>
-                        <th scope="col">Bezeichnung</th>
-                        <th scope="col">Läuft ab</th>
+                        <SortHeader state={sortGroup} sortKey="anwendung">
+                          Anwendung
+                        </SortHeader>
+                        <SortHeader state={sortGroup} sortKey="art">
+                          Art
+                        </SortHeader>
+                        <SortHeader state={sortGroup} sortKey="bezeichnung">
+                          Bezeichnung
+                        </SortHeader>
+                        <SortHeader state={sortGroup} sortKey="ablauf">
+                          Läuft ab
+                        </SortHeader>
                         <th scope="col">Restlaufzeit</th>
-                        <th scope="col">Stand</th>
+                        <SortHeader state={sortGroup} sortKey="stand">
+                          Stand
+                        </SortHeader>
                       </tr>
                     </thead>
-                    <tbody>
-                      {shown.map((entry) => (
-                        <tr key={entry.id}>
-                          <th scope="row">
-                            {entry.owner_name}
-                            {entry.app_id && (
-                              <span className="small mono tenant-part">{entry.app_id}</span>
-                            )}
-                          </th>
-                          <td data-label="Art">{credentialKind(entry)}</td>
-                          <td data-label="Bezeichnung">{entry.name ?? "–"}</td>
-                          <td data-label="Läuft ab">
-                            {entry.expires_at ? formatDay(entry.expires_at.slice(0, 10)) : "–"}
-                          </td>
-                          <td data-label="Restlaufzeit">{remainingText(entry.days_left)}</td>
-                          <td data-label="Stand">
-                            <span className={`pill pill-${LEVEL_INFO[entry.level].tone}`}>
-                              {LEVEL_INFO[entry.level].text}
-                            </span>
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
+                    {buckets.map((bucket) => {
+                      const open = groupsOpen.isOpen(bucket.key);
+                      return (
+                        <tbody key={bucket.key || "alle"}>
+                          {groupKey && (
+                            <GroupHead
+                              colSpan={6}
+                              title={bucket.key || "ohne Anwendung"}
+                              meta={`${bucket.rows.length} ${bucket.rows.length === 1 ? "Eintrag" : "Einträge"}`}
+                              open={open}
+                              onToggle={() => groupsOpen.toggle(bucket.key)}
+                            />
+                          )}
+                          {open &&
+                            bucket.rows.map((entry) => (
+                              <tr key={entry.id}>
+                                <th scope="row">
+                                  {entry.owner_name}
+                                  {entry.app_id && (
+                                    <span className="small mono tenant-part">{entry.app_id}</span>
+                                  )}
+                                </th>
+                                <td data-label="Art">{credentialKind(entry)}</td>
+                                <td data-label="Bezeichnung">{entry.name ?? "–"}</td>
+                                <td data-label="Läuft ab">
+                                  {entry.expires_at
+                                    ? formatDay(entry.expires_at.slice(0, 10))
+                                    : "–"}
+                                </td>
+                                <td data-label="Restlaufzeit">{remainingText(entry.days_left)}</td>
+                                <td data-label="Stand">
+                                  <span className={`pill pill-${LEVEL_INFO[entry.level].tone}`}>
+                                    {LEVEL_INFO[entry.level].text}
+                                  </span>
+                                </td>
+                              </tr>
+                            ))}
+                        </tbody>
+                      );
+                    })}
                   </table>
                 </div>
               )}

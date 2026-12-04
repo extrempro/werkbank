@@ -8,7 +8,6 @@ import {
   dailyHistory,
   fetchDnsOverview,
   filterRows,
-  groupByZone,
   reopenDnsRow,
   runDnsCheckNow,
   STATUS_LABELS,
@@ -25,12 +24,37 @@ import { CopyButton } from "../../components/CopyButton";
 import { PersonName } from "../../components/PersonName";
 import { rowLink } from "../../components/rowLink";
 import {
+  groupedBy,
+  SortGroupFields,
+  SortHeader,
+  sortedBy,
+  useSortGroup,
+  type GroupOption,
+  type SortOption,
+} from "../../components/SortGroup";
+import {
   ReviewSheet,
   useReviewSelection,
   type ReviewSelection,
 } from "../../components/ReviewSheet";
 
 const numbers = new Intl.NumberFormat("de-DE");
+
+type DnsSort = "name" | "typ" | "status";
+type DnsGroup = "zone" | "status" | "typ" | "keine";
+
+const DNS_SORTS: SortOption<DnsSort>[] = [
+  { key: "name", label: "Name", up: "A bis Z", down: "Z bis A" },
+  { key: "typ", label: "Typ", up: "A bis Z", down: "Z bis A" },
+  { key: "status", label: "Status", up: "Probleme zuerst", down: "in Ordnung zuerst" },
+];
+const DNS_GROUPS: GroupOption<DnsGroup>[] = [
+  { key: "zone", label: "nach Zone" },
+  { key: "status", label: "nach Status" },
+  { key: "typ", label: "nach Typ" },
+  { key: "keine", label: "nicht gruppieren" },
+];
+const STATUS_ORDER: DnsStatus[] = ["abweichend", "fehlt", "fehler", "inaktiv", "ok"];
 
 const PILL: Record<DnsStatus, string> = {
   ok: "pill pill-ok",
@@ -314,10 +338,45 @@ export function DnsCheckPage({ isAdmin }: { isAdmin: boolean }) {
     };
   }, [reload]);
 
+  const sortGroup = useSortGroup<DnsSort, DnsGroup>({
+    storageKey: "werkbank-dns-ansicht",
+    sorts: DNS_SORTS,
+    groups: DNS_GROUPS,
+    sort: { key: "name", up: true },
+    group: "zone",
+  });
   const shown = data ? filterRows(data.rows, view, query) : [];
-  const zones = groupByZone(shown);
+  const sorted = sortedBy(
+    shown,
+    sortGroup.sort,
+    {
+      name: (row) => row.fqdn,
+      typ: (row) => row.type,
+      status: (row) => STATUS_ORDER.indexOf(row.status),
+    },
+    (left, right) => left.key.localeCompare(right.key),
+  );
+  const zones = groupedBy(
+    sorted,
+    sortGroup.group === "keine"
+      ? null
+      : sortGroup.group === "zone"
+        ? (row) => row.zone
+        : sortGroup.group === "typ"
+          ? (row) => row.type
+          : (row) => String(STATUS_ORDER.indexOf(row.status)),
+  ).map(({ key, rows }) => ({
+    key,
+    title:
+      sortGroup.group === "status"
+        ? STATUS_LABELS[STATUS_ORDER[Number(key)] ?? "ok"]
+        : sortGroup.group === "keine"
+          ? "Alle Einträge"
+          : key,
+    rows,
+  }));
   const review = useReviewSelection(
-    zones.flatMap(([, rows]) => rows),
+    zones.flatMap((zone) => zone.rows),
     (row) => row.key,
   );
 
@@ -507,6 +566,7 @@ export function DnsCheckPage({ isAdmin }: { isAdmin: boolean }) {
                   count: counts[entry.id],
                 })),
               }}
+              extra={<SortGroupFields state={sortGroup} />}
             />
             <p className="small" role="status">
               {shown.length === 0
@@ -516,22 +576,28 @@ export function DnsCheckPage({ isAdmin }: { isAdmin: boolean }) {
                 : `${numbers.format(shown.length)} ${shown.length === 1 ? "Eintrag" : "Einträge"}`}
             </p>
           </div>
-          {zones.map(([zone, rows]) => (
-            <div key={zone} className="dns-zone">
+          {zones.map(({ key, title, rows }) => (
+            <div key={key || "alle"} className="dns-zone">
               <h3 className="dns-zone-title">
-                <code>{zone}</code>{" "}
+                {sortGroup.group === "zone" ? <code>{title}</code> : title}{" "}
                 <span className="small">
                   {numbers.format(rows.length)} {rows.length === 1 ? "Eintrag" : "Einträge"}
                 </span>
               </h3>
-              <div className="table-wrap card-wrap" tabIndex={0} role="region" aria-label={zone}>
+              <div className="table-wrap card-wrap" tabIndex={0} role="region" aria-label={title}>
                 <table className="dns-table table-cards">
-                  <caption className="visually-hidden">{zone}</caption>
+                  <caption className="visually-hidden">{title}</caption>
                   <thead>
                     <tr>
-                      <th scope="col">Name</th>
-                      <th scope="col">Typ</th>
-                      <th scope="col">Status</th>
+                      <SortHeader state={sortGroup} sortKey="name">
+                        Name
+                      </SortHeader>
+                      <SortHeader state={sortGroup} sortKey="typ">
+                        Typ
+                      </SortHeader>
+                      <SortHeader state={sortGroup} sortKey="status">
+                        Status
+                      </SortHeader>
                       <th scope="col">NetBox</th>
                       <th scope="col">Öffentlich</th>
                       <th scope="col">Hinweise</th>
