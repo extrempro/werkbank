@@ -1,3 +1,4 @@
+import { Field } from "../../components/Field";
 import {
   useEffect,
   useId,
@@ -472,24 +473,27 @@ function LinkForm({ editor, onClose }: { editor: Editor; onClose: () => void }) 
   };
   return (
     <form className="doku-linkform" onSubmit={submit}>
-      <label htmlFor={id}>Link-Adresse</label>
-      <input
-        id={id}
-        type="url"
-        value={href}
-        placeholder="https://"
-        autoFocus
-        aria-invalid={error ? true : undefined}
-        aria-describedby={error ? `${id}-fehler` : undefined}
-        onChange={(event) => setHref(event.target.value)}
-        onKeyDown={(event) => {
-          if (event.key === "Escape") {
-            event.preventDefault();
-            onClose();
-            editor.commands.focus();
-          }
-        }}
-      />
+      <Field label="Link-Adresse" id={id}>
+        {(control) => (
+          <input
+            {...control}
+            type="url"
+            value={href}
+            placeholder="https://"
+            autoFocus
+            aria-invalid={error ? true : undefined}
+            aria-describedby={error ? `${id}-fehler` : undefined}
+            onChange={(event) => setHref(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === "Escape") {
+                event.preventDefault();
+                onClose();
+                editor.commands.focus();
+              }
+            }}
+          />
+        )}
+      </Field>
       <button type="submit" className="button button-primary">
         {href.trim() ? "Übernehmen" : "Link entfernen"}
       </button>

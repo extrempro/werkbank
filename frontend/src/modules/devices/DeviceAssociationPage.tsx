@@ -1,3 +1,4 @@
+import { Field } from "../../components/Field";
 import { ConfirmButton, useConfirm } from "../../components/ConfirmDialog";
 import { PersonName } from "../../components/PersonName";
 import { rowLink } from "../../components/rowLink";
@@ -173,15 +174,18 @@ function PolicySelect({
   const id = useId();
   return (
     <div className="dev-field">
-      <label htmlFor={id}>Device-Preparation-Richtlinie</label>
-      <select id={id} value={value} onChange={(event) => onChange(event.target.value)}>
-        <option value="">Ohne Richtlinie (nur zuordnen)</option>
-        {policies.map((policy) => (
-          <option key={policy.id} value={policy.id}>
-            {policy.name}
-          </option>
-        ))}
-      </select>
+      <Field label="Device-Preparation-Richtlinie" id={id}>
+        {(control) => (
+          <select {...control} value={value} onChange={(event) => onChange(event.target.value)}>
+            <option value="">Ohne Richtlinie (nur zuordnen)</option>
+            {policies.map((policy) => (
+              <option key={policy.id} value={policy.id}>
+                {policy.name}
+              </option>
+            ))}
+          </select>
+        )}
+      </Field>
     </div>
   );
 }

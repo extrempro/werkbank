@@ -1,3 +1,4 @@
+import { Field } from "../../components/Field";
 import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { PersonName } from "../../components/PersonName";
 import type { Editor } from "@tiptap/react";
@@ -72,17 +73,20 @@ function MentionField({
   };
   return (
     <div className="doku-mention">
-      <label htmlFor={id}>{label}</label>
-      <textarea
-        id={id}
-        rows={3}
-        value={value}
-        maxLength={2000}
-        autoFocus={autoFocus}
-        placeholder="Mit @ erwähnst du jemanden"
-        aria-describedby={`${id}-hinweis`}
-        onChange={(event) => onChange(event.target.value)}
-      />
+      <Field label={label} id={id}>
+        {(control) => (
+          <textarea
+            {...control}
+            rows={3}
+            value={value}
+            maxLength={2000}
+            autoFocus={autoFocus}
+            placeholder="Mit @ erwähnst du jemanden"
+            aria-describedby={`${id}-hinweis`}
+            onChange={(event) => onChange(event.target.value)}
+          />
+        )}
+      </Field>
       {query !== null && people.length > 0 && (
         <ul className="doku-mention-list" aria-label="Personen erwähnen">
           {people.map((person) => (
