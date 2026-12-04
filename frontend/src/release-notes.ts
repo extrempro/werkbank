@@ -32,6 +32,7 @@ export const RELEASES: readonly Release[] = [
         area: "IT-Budget",
         entries: [
           "Fährst du im Verlauf mit der Maus über einen Monat oder wählst ihn, verschwanden dort die Linien. Jetzt bleiben Ist, Vorjahr und Erwartet sichtbar.",
+          "„Als Tabelle“ steht jetzt rechts in der Zeile mit den Werten des Monats.",
         ],
       },
     ],

@@ -373,17 +373,8 @@ export function CumulativeChart({
           <span className="stat-key stat-key-plan" aria-hidden="true" />
           Erwartet {yearName}
         </li>
-        <li>
-          <button
-            type="button"
-            className="button button-secondary"
-            onClick={() => setTable(!table)}
-          >
-            {table ? "Als Grafik" : "Als Tabelle"}
-          </button>
-        </li>
       </ul>
-      <p className="stat-readout" aria-live="polite">
+      <div className="stat-readout" aria-live="polite">
         <strong>{months[month]}</strong>
         <span>
           Ist bis dahin:{" "}
@@ -397,7 +388,14 @@ export function CumulativeChart({
         <span>
           Erwartet im ganzen Jahr: <strong>{formatEuro(expected)}</strong>
         </span>
-      </p>
+        <button
+          type="button"
+          className="button button-secondary stat-table-toggle"
+          onClick={() => setTable(!table)}
+        >
+          {table ? "Als Grafik" : "Als Tabelle"}
+        </button>
+      </div>
       {table ? (
         <div
           className="table-wrap budget-table"
