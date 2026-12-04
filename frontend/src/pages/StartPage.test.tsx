@@ -67,7 +67,8 @@ describe("StartPage", () => {
     expect(screen.queryByRole("region", { name: "Zuletzt besucht" })).toBeNull();
   });
 
-  it("zeigt Aufgaben mit Anzahl und Ziel", () => {
+  it("zeigt Aufgaben mit Anzahl und Ziel, gruppiert nach Frist, für dich und Stapel", () => {
+    mockApi({});
     const tasks = [
       {
         module: "M365-Konfiguration",
@@ -75,6 +76,7 @@ describe("StartPage", () => {
         subtitle: "Erkannte Änderungen einordnen",
         link: "/m365/aenderungen",
         count: 3,
+        group: "stapel" as const,
       },
       {
         module: "M365-Konfiguration",
@@ -82,17 +84,77 @@ describe("StartPage", () => {
         subtitle: null,
         link: "/m365/snapshots",
         count: 1,
+        group: "dich" as const,
+      },
+      {
+        module: "IT-Budget",
+        title: "Kündigungstermin naht",
+        subtitle: null,
+        link: "/budget/vertraege",
+        count: 2,
+        group: "frist" as const,
       },
     ];
     render(<StartPage me={me} tasks={tasks} />);
-    expect(screen.getByRole("link", { name: "Änderungen bewerten (3)" })).toHaveAttribute(
-      "href",
-      "/m365/aenderungen",
+    const link = screen.getByRole("link", { name: "Änderungen bewerten" });
+    expect(link).toHaveAttribute("href", "/m365/aenderungen");
+    expect(link.closest("li")).toHaveTextContent("3 Einträge");
+    expect(
+      screen.getAllByRole("heading", { level: 3 }).map((heading) => heading.textContent),
+    ).toEqual(["Mit Frist", "Für dich", "Zum Abarbeiten"]);
+    const frist = screen.getByRole("heading", { level: 3, name: "Mit Frist" }).parentElement!;
+    expect(within(frist).getByRole("link", { name: "Kündigungstermin naht" })).toBeVisible();
+    expect(screen.queryByText("Keine offenen Aufgaben.")).toBeNull();
+  });
+
+  it("ordnet Aufgaben ohne Gruppe dem Stapel zu und lässt leere Gruppen weg", () => {
+    mockApi({});
+    render(
+      <StartPage
+        me={me}
+        tasks={[{ module: "Tickets", title: "A", subtitle: null, link: "/tickets", count: 1 }]}
+      />,
     );
     expect(
-      screen.getByRole("link", { name: "Abruf aus dem Tenant ist fehlgeschlagen" }),
-    ).toBeVisible();
-    expect(screen.queryByText("Keine offenen Aufgaben.")).toBeNull();
+      screen.getAllByRole("heading", { level: 3 }).map((heading) => heading.textContent),
+    ).toEqual(["Zum Abarbeiten"]);
+  });
+
+  it("fasst im Überblick Bereiche, Fristen und Neuigkeiten zusammen", async () => {
+    mockApi({
+      "/api/catchup/summary": {
+        since: "2026-11-13T16:42:00Z",
+        total: 5,
+        needs_you: 0,
+        important: 0,
+        modules: [],
+      },
+    });
+    const tasks = [
+      {
+        module: "IT-Budget",
+        title: "A",
+        subtitle: null,
+        link: "/b",
+        count: 2,
+        group: "frist" as const,
+      },
+      {
+        module: "Tickets",
+        title: "B",
+        subtitle: null,
+        link: "/t",
+        count: 4,
+        group: "dich" as const,
+      },
+      { module: "Tickets", title: "C", subtitle: null, link: "/t", count: 1 },
+    ];
+    render(<StartPage me={me} tasks={tasks} now={new Date(2026, 10, 14, 8, 30)} />);
+    const overview = screen.getByRole("region", { name: "Überblick" });
+    expect(overview).toHaveTextContent("Braucht dich2 Bereiche");
+    expect(overview).toHaveTextContent("Mit Frist2 bald fällig");
+    expect(await within(overview).findByText(/^Neu seit gestern, /)).toBeVisible();
+    expect(overview).toHaveTextContent("5 Neuigkeiten");
   });
 
   it("zeigt, was seit dem letzten Besuch passiert ist, je Bereich", async () => {
@@ -112,10 +174,10 @@ describe("StartPage", () => {
     const panel = screen.getByRole("region", { name: /Seit deinem letzten Besuch/ });
     const budget = await within(panel).findByRole("link", { name: /IT-Budget/ });
     expect(budget).toHaveAttribute("href", "/was-ist-passiert?bereich=IT-Budget");
-    expect(budget).toHaveTextContent("2 braucht dich");
+    expect(budget).toHaveTextContent("2 für dich");
     expect(within(panel).getByRole("link", { name: /Tickets/ })).toHaveTextContent("1 wichtig");
-    expect(await screen.findByText(/5 Neuigkeiten seit gestern/)).toBeVisible();
-    expect(within(panel).getByRole("link", { name: "Was ist passiert?" })).toHaveAttribute(
+    expect(panel).toHaveTextContent("· gestern");
+    expect(within(panel).getByRole("link", { name: "Alles ansehen" })).toHaveAttribute(
       "href",
       "/was-ist-passiert",
     );
@@ -136,6 +198,7 @@ describe("StartPage", () => {
   });
 
   it("zeigt den leeren Zustand und den Ladezustand", () => {
+    mockApi({});
     const { rerender } = render(<StartPage me={me} tasks={[]} />);
     expect(screen.getByText("Keine offenen Aufgaben.")).toBeVisible();
     rerender(<StartPage me={me} tasks={null} />);
@@ -144,18 +207,18 @@ describe("StartPage", () => {
     ).toBe(true);
   });
 
-  it("begrüßt nach Tageszeit und nennt Datum und Zahl der Aufgaben", () => {
+  it("begrüßt nach Tageszeit, nennt das Datum und führt zu „Was ist passiert?“", () => {
     mockApi({});
-    const tasks = [
-      { module: "Evergreen", title: "A", subtitle: null, link: "/evergreen/m365", count: 2 },
-      { module: "Evergreen", title: "B", subtitle: null, link: "/evergreen/m365", count: 1 },
-    ];
-    render(<StartPage me={me} tasks={tasks} now={new Date(2026, 10, 14, 8, 30)} />);
+    render(<StartPage me={me} tasks={[]} now={new Date(2026, 10, 14, 8, 30)} />);
     expect(screen.getByRole("heading", { name: "Guten Morgen, Rita" })).toBeVisible();
-    expect(screen.getByText("Samstag, 14. November 2026 · 3 offene Aufgaben")).toBeVisible();
+    expect(screen.getByText("Samstag, 14. November 2026")).toBeVisible();
+    expect(screen.getByRole("link", { name: "Was ist passiert?" })).toHaveAttribute(
+      "href",
+      "/was-ist-passiert",
+    );
   });
 
-  it("zeigt Kacheln nur für Module, die die Person sehen darf", async () => {
+  it("zeigt Bereiche im Blick nur für Module, die die Person sehen darf", async () => {
     mockApi({
       "/api/m365-config/overview": {
         collector_configured: true,
@@ -170,24 +233,29 @@ describe("StartPage", () => {
       },
     });
     render(<StartPage me={me} tasks={[]} />);
-    const tile = await screen.findByRole("region", { name: "M365-Konfiguration" });
-    expect(tile).toHaveTextContent("3 offen");
-    expect(tile).toHaveTextContent("Überwachte Einstellungen42");
-    expect(screen.getByRole("link", { name: "M365-Konfiguration" })).toHaveAttribute(
-      "href",
-      "/m365",
+    const watch = await screen.findByRole("region", { name: "Bereiche im Blick" });
+    const link = await within(watch).findByRole("link", { name: "M365-Konfiguration" });
+    expect(link).toHaveAttribute("href", "/m365");
+    const row = link.closest("li")!;
+    expect(row).toHaveTextContent("3 offen");
+    expect(row).toHaveTextContent("Überwachte Einstellungen: 42");
+    expect(within(watch).queryByRole("link", { name: "M365-Neuerungen" })).toBeNull();
+    // Im Überblick erscheint der offene Stand ebenfalls
+    expect(screen.getByRole("region", { name: "Überblick" })).toHaveTextContent(
+      "M365-Konfiguration3 offen",
     );
-    expect(screen.queryByRole("region", { name: "Evergreen" })).toBeNull();
   });
 
-  it("zählt in der Kachel der M365-Neuerungen neue und offene Einträge", async () => {
+  it("zählt bei den M365-Neuerungen neue und offene Einträge", async () => {
     mockApi({
       "/api/evergreen/entries": { entries: [], total: 5, open: 5, new: 3, can_edit: false },
     });
     render(<StartPage me={{ ...me, roles: ["Evergreen.Reader"] }} tasks={[]} />);
-    const tile = await screen.findByRole("region", { name: "M365-Neuerungen" });
-    expect(tile).toHaveTextContent("3 neu");
-    expect(tile).toHaveTextContent("Microsoft 365: offen5");
-    expect(tile).toHaveTextContent("davon neu3");
+    const watch = await screen.findByRole("region", { name: "Bereiche im Blick" });
+    const row = (await within(watch).findByRole("link", { name: "M365-Neuerungen" })).closest(
+      "li",
+    )!;
+    expect(row).toHaveTextContent("3 neu");
+    expect(row).toHaveTextContent("Microsoft 365: offen: 5 · davon neu: 3");
   });
 });

@@ -195,12 +195,17 @@ export function deleteJson<T>(url: string, options?: SendOptions): Promise<T> {
   return sendJson("DELETE", url, undefined, options);
 }
 
+/** Einordnung auf der Startseite: Termin, dir zugewiesen, zum Abarbeiten. */
+export type TaskGroup = "frist" | "dich" | "stapel";
+
 export interface Task {
   module: string;
   title: string;
   subtitle: string | null;
   link: string;
   count: number;
+  /** Ältere Antworten ohne Angabe gelten als „stapel“. */
+  group?: TaskGroup;
 }
 
 /** Aufgaben der angemeldeten Person. Bei einem Fehler oder unerwarteter Antwort: keine. */

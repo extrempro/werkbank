@@ -92,7 +92,7 @@ export const AREAS: readonly Area[] = [
               },
               {
                 kind: "text",
-                text: "Die Sitzung endet nach 30 Minuten ohne Aktivität und spätestens nach 8 Stunden. Dann zeigt die Werkbank einen Hinweis und du meldest dich neu an. Mit „Abmelden“ im Kontomenü oben rechts (dein Bild oder deine Initialen) beendest du die Sitzung sofort. Unter „Konto“ › „Angemeldete Geräte“ siehst du, wo du sonst noch angemeldet bist, etwa „Safari auf dem iPhone“. Dort meldest du ein anderes Gerät einzeln ab oder mit „Auf allen anderen Geräten abmelden“ alle außer diesem, zum Beispiel wenn du ein Gerät verloren oder weitergegeben hast.",
+                text: "Die Sitzung endet nach 30 Minuten ohne Aktivität und spätestens nach 8 Stunden. Dann zeigt die Werkbank einen Hinweis und du meldest dich neu an. Mit „Abmelden“ im Kontomenü oben rechts (dein Bild oder deine Initialen) beendest du die Sitzung sofort; die Anmeldeseite bestätigt das mit „Du bist abgemeldet“. Bei Microsoft bleibst du dabei angemeldet. An einem Gerät, das auch andere nutzen, meldest du dich deshalb auch bei Microsoft ab. Unter „Konto“ › „Angemeldete Geräte“ siehst du, wo du sonst noch angemeldet bist, etwa „Safari auf dem iPhone“. Dort meldest du ein anderes Gerät einzeln ab oder mit „Auf allen anderen Geräten abmelden“ alle außer diesem, zum Beispiel wenn du ein Gerät verloren oder weitergegeben hast.",
               },
               {
                 kind: "hint",
@@ -136,12 +136,24 @@ export const AREAS: readonly Area[] = [
                 text: "Unter „Braucht dich“ sammelt die Startseite, was gerade für dich zu tun ist, aus allen Bereichen: zum Beispiel Änderungen bewerten oder bestätigen, dir zugewiesene Tickets, offene Kommentare in der Doku, Rechnungen buchen oder ablaufende Zertifikate. Jede Aufgabe führt mit einem Klick auf die passende Seite.",
               },
               {
+                kind: "list",
+                items: [
+                  "„Mit Frist“: Dinge mit einem Termin, zum Beispiel ablaufende Zertifikate oder ein Vertrag, der bald gekündigt werden muss. Sie stehen immer oben.",
+                  "„Für dich“: Dinge, die dir persönlich zugewiesen sind oder bei denen gerade etwas nicht läuft, zum Beispiel ein Ticket, ein Kommentar in der Doku oder ein fehlgeschlagener Abruf.",
+                  "„Zum Abarbeiten“: Stapel, die du nach und nach erledigst, zum Beispiel Änderungen bewerten oder Rechnungen buchen.",
+                ],
+              },
+              {
+                kind: "text",
+                text: "Oben fasst der Überblick zusammen, wie viele Bereiche dich gerade brauchen, wie viele Dinge eine Frist haben und wie viel seit deinem letzten Besuch neu ist. Rechts zeigt „Bereiche im Blick“ den Stand der Bereiche, die du sehen darfst, darunter stehen die zuletzt besuchten und die angehefteten Seiten.",
+              },
+              {
                 kind: "text",
                 text: "Aufgaben werden nicht abgehakt. Sie verschwinden von selbst, sobald die Sache erledigt ist. Die Zähler laden bei jedem Seitenwechsel, nach jeder Änderung und alle fünf Minuten neu.",
               },
               {
                 kind: "text",
-                text: "„Seit deinem letzten Besuch“ zeigt je Bereich, wie viel Neues es gibt und wie viel davon dich braucht oder wichtig ist. Ein Klick auf einen Bereich oder auf „Was ist passiert?“ oben öffnet die Einzelheiten.",
+                text: "„Seit deinem letzten Besuch“ zeigt je Bereich, wie viel Neues es gibt und wie viel davon dich braucht oder wichtig ist. Ein Klick auf einen Bereich, auf „Alles ansehen“ oder auf „Was ist passiert?“ oben rechts öffnet die Einzelheiten.",
               },
             ],
             links: [{ to: "/", label: "Zur Startseite" }],

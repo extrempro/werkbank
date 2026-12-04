@@ -4,12 +4,14 @@ import { fetchEntries, type EntryList } from "../modules/evergreen/api";
 import { fetchOverview, type Overview } from "../modules/m365/api";
 import { TOOLS } from "../tools";
 
-interface Tile {
+export interface Tile {
   title: string;
   link: string;
   status: string;
   /** true: es gibt etwas zu tun (orange), false: alles in Ordnung (grün). */
   attention: boolean;
+  /** Kein Status, nur eine Zahl (z. B. IT-Tools) */
+  neutral?: boolean;
   lines: { label: string; value: string }[];
 }
 
@@ -66,8 +68,8 @@ function evergreenTile(list: EntryList): Tile {
   };
 }
 
-/** Kacheln der Module auf der Startseite. Lädt nur, was die Person sehen darf. */
-export function ModuleTiles({ roles }: { roles: readonly string[] }) {
+/** Stand der Module für die Startseite. Lädt nur, was die Person sehen darf. */
+export function useModuleTiles(roles: readonly string[]): Tile[] {
   const showConfig = CONFIG_ROLES.some((role) => roles.includes(role));
   const showEvergreen = EVERGREEN_ROLES.some((role) => roles.includes(role));
   const [config, setConfig] = useState<Tile | null>(null);
@@ -98,42 +100,51 @@ export function ModuleTiles({ roles }: { roles: readonly string[] }) {
     };
   }, [showConfig, showEvergreen]);
 
-  // IT-Tools brauchen keine Abfrage: Die Kachel steht sofort da.
+  // IT-Tools brauchen keine Abfrage: Die Zeile steht sofort da.
   const tools: Tile | null = roles.includes("Tools.User")
     ? {
         title: "IT-Tools",
         link: "/it-tools",
         status: `${TOOLS.length} Tools`,
         attention: false,
+        neutral: true,
         lines: [{ label: "Rechnen im Browser", value: "ohne Übertragung" }],
       }
     : null;
-  const tiles = [config, evergreen, tools].filter((tile): tile is Tile => tile !== null);
+  return [config, evergreen, tools].filter((tile): tile is Tile => tile !== null);
+}
+
+/** „Bereiche im Blick“: je Modul eine ruhige Zeile mit Stand und Kennzeichen. */
+export function AreaWatch({ tiles }: { tiles: Tile[] }) {
   if (tiles.length === 0) {
     return null;
   }
   return (
-    <div className="tiles">
-      {tiles.map((tile) => (
-        <section className="tile" key={tile.title} aria-label={tile.title}>
-          <div className="tile-head">
-            <Link to={tile.link} className="tile-title">
-              {tile.title}
-            </Link>
-            <span className={tile.attention ? "pill pill-todo" : "pill pill-ok"}>
+    <section className="panel start-watch" aria-labelledby="bereiche-titel">
+      <div className="panel-head">
+        <h2 id="bereiche-titel">Bereiche im Blick</h2>
+      </div>
+      <ul className="start-watch-list">
+        {tiles.map((tile) => (
+          <li key={tile.title}>
+            <span className="start-watch-text">
+              <Link to={tile.link} className="start-watch-title">
+                {tile.title}
+              </Link>
+              <span className="small">
+                {tile.lines.map((line) => `${line.label}: ${line.value}`).join(" · ")}
+              </span>
+            </span>
+            <span
+              className={
+                tile.neutral ? "small" : tile.attention ? "pill pill-todo" : "pill pill-ok"
+              }
+            >
               {tile.status}
             </span>
-          </div>
-          <dl className="tile-lines">
-            {tile.lines.map((line) => (
-              <div key={line.label}>
-                <dt>{line.label}</dt>
-                <dd>{line.value}</dd>
-              </div>
-            ))}
-          </dl>
-        </section>
-      ))}
-    </div>
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }

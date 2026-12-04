@@ -35,5 +35,6 @@ def netbird_tasks(db: Session, user: CurrentUser, settings: Settings) -> list[Ta
             subtitle=subtitle,
             link=CHANGES_LINK,
             count=total,
+            group="dich",
         )
     ]

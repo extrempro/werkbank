@@ -75,6 +75,7 @@ def m365_config_tasks(db: Session, user: CurrentUser, settings: Settings) -> lis
                     title="Abruf aus dem Tenant ist fehlgeschlagen",
                     subtitle="Der letzte Abruf der Einstellungen hat nicht funktioniert",
                     link="/m365/snapshots" if can_read else "/audit",
+                    group="dich",
                 )
             )
     return tasks

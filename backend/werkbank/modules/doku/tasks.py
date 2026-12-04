@@ -29,5 +29,6 @@ def doku_tasks(db: Session, user: CurrentUser, settings: Settings) -> list[TaskI
             subtitle="auf einer Seite" if pages == 1 else f"auf {pages} Seiten",
             link=DOKU_LINK,
             count=len(threads),
+            group="dich",
         )
     ]

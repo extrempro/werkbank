@@ -68,5 +68,6 @@ def budget_tasks(db: Session, user: CurrentUser, settings: Settings) -> list[Tas
             subtitle=f"Termin in höchstens {NOTICE_WARN_DAYS} Tagen: verlängern oder kündigen",
             link=CONTRACTS_LINK,
             count=soon,
+            group="frist",
         ),
     ]

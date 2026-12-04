@@ -153,6 +153,8 @@ def test_logout_ends_session(migrated_db: None, db_session: Session) -> None:
     assert client.get("/api/me").status_code == 200
     response = client.post("/auth/logout", headers={"Origin": ORIGIN})
     assert response.status_code == 303
+    # Die Anmeldeseite zeigt danach „Du bist abgemeldet“
+    assert response.headers["location"] == "/?abgemeldet=1"
     stored = db_session.scalars(
         select(UserSession).where(UserSession.token_hash == hash_token(token))
     ).all()

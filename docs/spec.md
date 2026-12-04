@@ -188,7 +188,7 @@ Module werden über die Verwaltung aktiviert oder deaktiviert.
 - Einlass über zwei Gruppen in Entra (Objekt-IDs `ENTRA_ADMIN_GROUP_ID`, `ENTRA_ACCESS_GROUP_ID`), geprüft bei jeder Anmeldung im Namen der Person über Graph (`POST /me/checkMemberGroups`, transitiv, delegiert `User.Read`). Wer in keiner ist, wird abgelehnt; Graph nicht erreichbar heißt ebenfalls Ablehnung. Ohne eingetragene Gruppen (Übergang) gilt wie bisher: Anmeldung mit mindestens einer App-Rolle, Verwaltung mit `Werkbank.Admin`.
 - Unternehmensanwendung mit „Zuweisung erforderlich“ empfohlen; zugewiesen werden die beiden Gruppen.
 - **Backend-for-Frontend**: Tokens bleiben im Backend. Der Browser erhält nur ein Session-Cookie (`HttpOnly`, `Secure`, `SameSite=Lax`, `__Host-`-Präfix).
-- Session: Leerlauf-Timeout 30 Minuten, absolute Dauer 8 Stunden. Abmelden beendet die Session serverseitig.
+- Session: Leerlauf-Timeout 30 Minuten, absolute Dauer 8 Stunden. Abmelden beendet die Session serverseitig und leitet auf `/?abgemeldet=1`; die Anmeldeseite zeigt dann „Du bist abgemeldet“ mit dem Hinweis, dass die Anmeldung bei Microsoft bestehen bleibt, und entfernt den Parameter aus der Adresse (0.229.0).
 - **Erneute Anmeldung (Step-up)** beim Öffnen der Verwaltung, wenn die letzte Anmeldung länger als 15 Minuten zurückliegt (`STEP_UP_MINUTES`). Die Werkbank schickt die Person dann mit `prompt=login` zu Entra. Liefert Entra den Zeitpunkt der letzten echten Anmeldung mit (`auth_time`), zählt dieser; eine stille Anmeldung über eine bestehende Entra-Sitzung gilt dann nicht als frisch. Dieselbe Regel gilt, wenn Rechte vergeben oder entzogen werden: Rollen in Ticket-Bereichen (auch beim Anlegen eines Bereichs), Personen eines Doku-Arbeitsbereichs (nur wenn sich Personen oder Rollen ändern, nicht bei Name oder Beschreibung) und das Zurücksetzen eigener Seitenrechte durch die Doku-Verwaltung. Eigene Rechte einer Seite („Rechte und Teilen“) brauchen keine frische Anmeldung.
 - Jede Anmeldung beendet die vorherige Sitzung desselben Browsers (neues Token).
 - **Angemeldete Geräte** (Konto): Liste der eigenen gültigen Sitzungen (`GET /api/account/sessions`), dieses Gerät zuerst und markiert, je Sitzung Gerät, angemeldet seit und zuletzt aktiv. Andere Geräte lassen sich einzeln (`DELETE /api/account/sessions/{id}`, nur eigene, nicht die laufende: 409) oder alle auf einmal abmelden (`POST /api/account/sessions/logout-others`); dieses Gerät über „Abmelden“. Das Gerät ist eine Kurzbeschreibung aus der Browserkennung aus festen Wörtern („Edge unter Windows“, `core/user_agent.py`), gespeichert in `user_sessions.device`; die Kennung selbst und keine IP-Adresse. Audit `sitzung.beendet` bzw. `sitzungen.andere_beendet`.
@@ -202,7 +202,7 @@ Module werden über die Verwaltung aktiviert oder deaktiviert.
   - **Einführung:** zuerst „Nur Bericht“, dann „Ein“
   - Die Collector-App (Zertifikat, keine Benutzeranmeldung) ist davon nicht betroffen.
   - Voraussetzung: Entra ID P1 für alle Werkbank-Nutzer.
-- Login-Seite: Name der App, Button „Mit Microsoft anmelden“, Hinweis auf Datenschutz. Ohne Anmeldung ist außer Login-Seite, Offline-Seite und statischen Dateien nichts erreichbar.
+- Login-Seite (0.229.0): links auf dunkler Fläche Name, ein Bild der Werkbank mit pendelnden Werkzeugen (still bei „Bewegung reduzieren“) und Symbole der Bereiche (dekorativ); rechts Name, Zeile „Arbeitswerkzeug der IT“, Button „Mit Microsoft anmelden“ und Hinweis zur Anmeldung über Entra ID. Drei Zustände: Anmelden, „Erneut anmelden“ (Sitzung abgelaufen, Rückweg zur Seite) und „Du bist abgemeldet“. Am Handy steht das Bild als Band über der Anmeldung. Keine Versionsnummer. Ohne Anmeldung ist außer Login-Seite, Offline-Seite und statischen Dateien nichts erreichbar.
 - Auf iOS als installierte PWA: Redirect statt Popup.
 
 ### 6.1a Berechtigungen (Verwaltung › Berechtigungen)
@@ -224,7 +224,9 @@ Module werden über die Verwaltung aktiviert oder deaktiviert.
 
 ### 6.2a Startseite und „Was ist passiert?“
 
-- Kopf der Startseite: Begrüßung, Datum, Zahl der offenen Aufgaben und der Neuigkeiten seit dem letzten Besuch, Knopf „Was ist passiert?“. Darunter „Braucht dich“ (Aufgaben aus 6.2), „Seit deinem letzten Besuch“ je Bereich (gesamt, davon „braucht dich“ und „wichtig“), „Angeheftet“, „Zuletzt besucht“ und die Modul-Kacheln. „Letzte Aktivitäten“ entfällt (ersetzt durch „Seit deinem letzten Besuch“).
+- Kopf der Startseite: Datum, Begrüßung, Knopf „Was ist passiert?“. Darunter der **Überblick** mit bis zu vier Zahlen: Bereiche mit Aufgaben, Summe der Aufgaben mit Frist, Neuigkeiten seit dem letzten Besuch und (mit Recht) der Stand der M365-Konfiguration (0.229.0).
+- „Braucht dich“ (Aufgaben aus 6.2) in drei Gruppen: „Mit Frist“ (`group = frist`, z. B. ablaufende Zertifikate und Secrets, Kündigungstermine), „Für dich“ (`dich`, z. B. zugewiesene Tickets, Doku-Kommentare, NetBird-Änderungen, wartende Geräte, fehlgeschlagener Abruf) und „Zum Abarbeiten“ (`stapel`, alles andere). Die Gruppe legt das Modul je Aufgabe fest (`TaskItem.group`, `GET /api/tasks` liefert `group`); leere Gruppen entfallen. Je Aufgabe Modul, Titel mit Untertitel und Anzahl (bei Fristen orange).
+- Daneben bzw. darunter: „Seit deinem letzten Besuch“ je Bereich (gesamt, davon „für dich“ und „wichtig“, Link „Alles ansehen“), „Bereiche im Blick“ (Stand der Module als Zeilen statt Kacheln), „Zuletzt besucht“ (nur wenn vorhanden) und „Angeheftet“ (leer nur als schmaler Hinweis). „Letzte Aktivitäten“ entfällt (ersetzt durch „Seit deinem letzten Besuch“).
 - Seite `/was-ist-passiert`: Einträge im Zeitraum (seit letztem Besuch, 24 Stunden, 7 Tage, 30 Tage), Filter nach Bereich, drei Stufen „Braucht dich“, „Wichtig“, „Zur Info“; mehrere Einträge derselben Art gebündelt (höchstens zehn aufklappbar, der Rest unter „Benachrichtigungen“); „Alles gesehen“ setzt den Stand auf jetzt.
 - Quellen: Benachrichtigungen der Person (6.7; beim Lesen wie in der Glocke nach den Rollen der laufenden Sitzung gefiltert, abgeschaltete Arten fehlen) und Doku-Seiten, die andere geändert haben und die die Person lesen darf; für die Budget-Verwaltung (`Budget.Manager`) außerdem neue Budgetposten und Rechnungen, die andere angelegt haben, direkt aus dem IT-Budget unter „Zur Info“ (0.170.0). Was die Person nicht sehen darf, erscheint weder als Eintrag noch als Zahl. Eigene Änderungen erzeugen keine Benachrichtigung, eigene Doku-Änderungen werden ausgelassen.
 - Relevanz je Art fest im Code (`core/catchup.py`): z. B. Rechnung prüfen, Ticket zugewiesen, Erwähnung, NetBird-Änderung bestätigen → „Braucht dich“; Störungen, kritische Änderungen, Fristen, fehlgeschlagene Abrufe → „Wichtig“; alles andere „Zur Info“.
@@ -1089,8 +1091,8 @@ Evergreen:
 
 | Screen | Rollen | Inhalt |
 |---|---|---|
-| Login | alle | App-Name, „Mit Microsoft anmelden“, Datenschutzhinweis |
-| Start / Braucht dich | alle | Aufgaben aus allen Modulen („Braucht dich“), „Seit deinem letzten Besuch“ je Bereich, Angeheftet, Zuletzt besucht, Modul-Kacheln (6.2a) |
+| Login | alle | App-Name, Bild der Werkbank, „Mit Microsoft anmelden“, Hinweis zur Anmeldung; Zustände abgelaufen und abgemeldet |
+| Start / Braucht dich | alle | Überblick, Aufgaben aus allen Modulen („Braucht dich“, gruppiert nach Frist, für dich, zum Abarbeiten), „Seit deinem letzten Besuch“ je Bereich, Bereiche im Blick, Zuletzt besucht, Angeheftet (6.2a) |
 | Was ist passiert? | alle | Neuigkeiten im Zeitraum nach Relevanz, gebündelt, nur mit Recht (6.2a) |
 | M365 › Übersicht | Config.* | Kennzahlen, Änderungen pro Tag, letzte Änderungen, Collector-Hinweise |
 | M365 › Änderungen | Config.* | Liste mit Filtern (Status, Dienst und Bereich), gegliedert nach Dienst › Bereich (Bereich mit der neuesten Änderung zuerst, „Alle auswählen“ je Bereich), Prüfblatt (12.5, seit 0.219) mit Vorher/Nachher nebeneinander, Bewertung mit Bestätigung und danach weiter zur nächsten Änderung, Audit-Eintrag, Beschreibung, Bewertung mit Kommentarregeln |

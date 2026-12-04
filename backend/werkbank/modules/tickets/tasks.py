@@ -39,5 +39,6 @@ def tickets_tasks(db: Session, user: CurrentUser, settings: Settings) -> list[Ta
             subtitle="Offen, in Arbeit, wartend oder mit Erinnerung",
             link=MINE_LINK,
             count=int(count),
+            group="dich",
         )
     ]
