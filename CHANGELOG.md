@@ -4,6 +4,11 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.220.1] – 2026-12-04
+
+### Geändert
+- Lange Tabellen behalten beim Scrollen ihre Kopfzeile (`table-sticky` am `table-wrap`): Ticketliste, Audit-Log, Lizenz-Pakete und -Kontingente, Budget-Konten und Importe, NetBird Netze und Ereignisse, FortiGate Internet, M365 Snapshots, Zugangsdaten.
+
 ## [0.220.0] – 2026-12-03
 
 ### Geändert

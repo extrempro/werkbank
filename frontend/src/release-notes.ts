@@ -24,6 +24,19 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.220.1",
+    date: "2026-12-04",
+    summary: "Lange Tabellen behalten beim Scrollen ihre Spaltenüberschriften.",
+    sections: [
+      {
+        area: "Überall",
+        entries: [
+          "In langen Listen wie Tickets, Audit-Log, Lizenzen, Budget-Konten und -Importen, NetBird, FortiGate, M365-Snapshots und Zugangsdaten bleibt die Kopfzeile beim Scrollen oben stehen.",
+        ],
+      },
+    ],
+  },
+  {
     version: "0.220.0",
     date: "2026-12-03",
     summary: "Kopieren geht jetzt überall über ein kleines Symbol direkt hinter dem Wert.",

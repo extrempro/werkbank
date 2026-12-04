@@ -257,7 +257,7 @@ function Exits({
       ) : rows.length === 0 ? (
         <p className="empty">Kein Netz passt zur Auswahl.</p>
       ) : (
-        <div className="table-wrap card-wrap">
+        <div className="table-wrap table-sticky card-wrap">
           <table className="table-cards fg-table" aria-label="Internet-Ausgang je Netz">
             <thead>
               <tr>
