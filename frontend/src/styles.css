@@ -12024,8 +12024,11 @@ td > .budget-row-actions {
 .stat-lines {
   position: absolute;
   inset: 0;
+  z-index: 1;
   width: 100%;
   height: 100%;
+  /* Über der Fläche des gewählten Monats, Klicks gehen an die Monate darunter */
+  pointer-events: none;
 }
 
 .stat-line {
