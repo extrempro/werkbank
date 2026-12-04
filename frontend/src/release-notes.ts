@@ -24,6 +24,22 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.226.0",
+    date: "2026-12-04",
+    summary: "Deine Erfolge stehen jetzt in einer Glasvitrine mit sechs Plätzen.",
+    sections: [
+      {
+        area: "Tickets",
+        entries: [
+          "Unter „Meine Erfolge“ stehen deine ausgestellten Erfolge in einer beleuchteten Glasvitrine, jeder auf einem Sockel mit Schild. Es passen jetzt sechs statt drei hinein.",
+          "Ein Klick auf einen Platz zeigt Stufe und Fortschritt. Mit „Nach vorn“ und „Nach hinten“ änderst du die Reihenfolge; auf einem freien Platz stellst du direkt einen Erfolg hinein.",
+          "Auf deinem Profil sehen Kolleginnen und Kollegen dieselbe Vitrine in klein.",
+          "Im Ticketverlauf steht das Symbol bei „Weiterleiten“ jetzt mittig neben dem Text.",
+        ],
+      },
+    ],
+  },
+  {
     version: "0.225.2",
     date: "2026-12-04",
     summary: "Im Verlauf der Budget-Statistik bleiben die Linien im gewählten Monat sichtbar.",
