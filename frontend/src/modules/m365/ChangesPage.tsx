@@ -1,7 +1,7 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { FilterBar } from "../../components/FilterBar";
 import { ApiError, formatDateTime, type Me } from "../../api";
-import { Placeholder } from "../../components/Placeholder";
+import { useReviewSelection } from "../../components/ReviewSheet";
 import { navigate } from "../../router";
 import { createEntryFromChange, entryPath } from "../evergreen/api";
 import {
@@ -130,7 +130,6 @@ export function ChangesPage({ me }: ChangesPageProps) {
   const [counts, setCounts] = useState<ChangeCounts | null>(null);
   const [hasMore, setHasMore] = useState(false);
   const [status, setStatus] = useState<"loading" | "ready" | "error">("loading");
-  const [current, setCurrent] = useState<number | null>(null);
   const [total, setTotal] = useState(0);
   const [allIds, setAllIds] = useState<number[]>([]);
   const [bulkStatus, setBulkStatus] = useState<ReviewStatus>("gewollt");
@@ -150,9 +149,18 @@ export function ChangesPage({ me }: ChangesPageProps) {
   );
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<Message | null>(null);
-  const detailRef = useRef<HTMLDivElement>(null);
   const canReview = me.roles.includes("Config.Reviewer");
   const canCreateItem = me.roles.includes("Evergreen.Editor");
+  const visibleSections =
+    sortGroup.group === "keine"
+      ? [{ key: "alle", workload: "", area: "", entries }]
+      : sections(entries);
+  // Prüfblatt: blättert in der Reihenfolge der Liste, Auswahl in der Adresse
+  const review = useReviewSelection(
+    visibleSections.flatMap((section) => section.entries),
+    (entry) => String(entry.id),
+  );
+  const current = review.current?.id ?? null;
 
   useEffect(() => {
     let active = true;
@@ -195,7 +203,7 @@ export function ChangesPage({ me }: ChangesPageProps) {
     }
     setStatus("loading");
     selection.clear();
-    setCurrent(null);
+    review.close();
     setMessage(null);
     setFilter(value);
   };
@@ -203,7 +211,7 @@ export function ChangesPage({ me }: ChangesPageProps) {
   const pickPlace = (value: string) => {
     setStatus("loading");
     selection.clear();
-    setCurrent(null);
+    review.close();
     setMessage(null);
     setPlace(parsePlace(value));
   };
@@ -218,15 +226,8 @@ export function ChangesPage({ me }: ChangesPageProps) {
   };
 
   const open = (id: number) => {
-    setCurrent(id);
     setMessage(null);
-    // Auf schmalen Bildschirmen steht der Detailbereich unter der Liste.
-    window.requestAnimationFrame(() => {
-      const target = detailRef.current;
-      if (target && typeof target.scrollIntoView === "function" && window.innerWidth < 1100) {
-        target.scrollIntoView({ block: "start" });
-      }
-    });
+    review.open(String(id));
   };
 
   const onCreateItem = (entry: Change) => {
@@ -311,7 +312,7 @@ export function ChangesPage({ me }: ChangesPageProps) {
     );
   };
 
-  const shown = entries.find((entry) => entry.id === current) ?? null;
+  const shown = review.current;
 
   return (
     <div className="page page-wide">
@@ -424,153 +425,145 @@ export function ChangesPage({ me }: ChangesPageProps) {
       )}
 
       {entries.length > 0 && (
-        <div className="split">
-          <div className="split-list">
-            <section className="panel" aria-label="Änderungen">
-              {(sortGroup.group === "keine"
-                ? [{ key: "alle", workload: "", area: "", entries }]
-                : sections(entries)
-              ).map((section) => {
-                const total = groups.find(
-                  (group) => group.workload === section.workload && group.area === section.area,
-                )?.count;
-                const titleId = `bereich-${section.key.replace(/[^A-Za-z0-9-]/g, "-")}`;
-                const allSelected = section.entries.every((entry) => selection.has(entry.id));
-                return (
-                  <div key={section.key} className="change-section">
-                    <div className="change-section-head">
-                      <h2 id={titleId}>
-                        {section.workload
-                          ? placeTitle(section.workload, section.area)
-                          : "Alle Änderungen"}
-                      </h2>
-                      <span className="small">
-                        {total !== undefined && total > section.entries.length
-                          ? `${section.entries.length} von ${total} geladen`
-                          : plural(section.entries.length)}
-                      </span>
-                      {canReview && (
-                        <button
-                          type="button"
-                          className="button button-link"
-                          onClick={() => toggleSection(section)}
-                        >
-                          {allSelected ? "Auswahl aufheben" : "Alle auswählen"}
-                          {section.workload && (
-                            <span className="visually-hidden">
-                              {" "}
-                              in {placeTitle(section.workload, section.area)}
-                            </span>
-                          )}
-                        </button>
-                      )}
-                    </div>
-                    <ul className="rows change-rows" aria-labelledby={titleId}>
-                      {section.entries.map((entry) => (
-                        <li
-                          key={entry.id}
-                          className={entry.id === current ? "row-current" : undefined}
-                        >
-                          {canReview && (
-                            <input
-                              type="checkbox"
-                              className="check"
-                              checked={selection.has(entry.id)}
-                              onChange={(event) => selection.toggle(entry.id, event.target.checked)}
-                              aria-label={`${settingTitle(entry)} auswählen`}
-                            />
-                          )}
-                          <span className="row-main">
-                            <button
-                              type="button"
-                              className="row-title row-button"
-                              aria-current={entry.id === current ? "true" : undefined}
-                              onClick={() => open(entry.id)}
-                            >
-                              {settingTitle(entry)}
-                            </button>
-                            <span className="small">
-                              {kindLabel(entry.kind)} · {formatDateTime(entry.detected_at)} · von{" "}
-                              {entry.changed_by ?? "unbekannt"}
-                            </span>
+        <div>
+          <section className="panel" aria-label="Änderungen">
+            {visibleSections.map((section) => {
+              const total = groups.find(
+                (group) => group.workload === section.workload && group.area === section.area,
+              )?.count;
+              const titleId = `bereich-${section.key.replace(/[^A-Za-z0-9-]/g, "-")}`;
+              const allSelected = section.entries.every((entry) => selection.has(entry.id));
+              return (
+                <div key={section.key} className="change-section">
+                  <div className="change-section-head">
+                    <h2 id={titleId}>
+                      {section.workload
+                        ? placeTitle(section.workload, section.area)
+                        : "Alle Änderungen"}
+                    </h2>
+                    <span className="small">
+                      {total !== undefined && total > section.entries.length
+                        ? `${section.entries.length} von ${total} geladen`
+                        : plural(section.entries.length)}
+                    </span>
+                    {canReview && (
+                      <button
+                        type="button"
+                        className="button button-link"
+                        onClick={() => toggleSection(section)}
+                      >
+                        {allSelected ? "Auswahl aufheben" : "Alle auswählen"}
+                        {section.workload && (
+                          <span className="visually-hidden">
+                            {" "}
+                            in {placeTitle(section.workload, section.area)}
                           </span>
-                          <span className={statusClass(entry.status)}>
-                            {statusLabel(entry.status)}
-                          </span>
-                        </li>
-                      ))}
-                    </ul>
+                        )}
+                      </button>
+                    )}
                   </div>
-                );
-              })}
-            </section>
-            {hasMore && (
+                  <ul className="rows change-rows" aria-labelledby={titleId}>
+                    {section.entries.map((entry) => (
+                      <li
+                        key={entry.id}
+                        className={entry.id === current ? "row-current" : undefined}
+                      >
+                        {canReview && (
+                          <input
+                            type="checkbox"
+                            className="check"
+                            checked={selection.has(entry.id)}
+                            onChange={(event) => selection.toggle(entry.id, event.target.checked)}
+                            aria-label={`${settingTitle(entry)} auswählen`}
+                          />
+                        )}
+                        <span className="row-main">
+                          <button
+                            type="button"
+                            className="row-title row-button"
+                            aria-current={entry.id === current ? "true" : undefined}
+                            onClick={() => open(entry.id)}
+                          >
+                            {settingTitle(entry)}
+                          </button>
+                          <span className="small">
+                            {kindLabel(entry.kind)} · {formatDateTime(entry.detected_at)} · von{" "}
+                            {entry.changed_by ?? "unbekannt"}
+                          </span>
+                        </span>
+                        <span className={statusClass(entry.status)}>
+                          {statusLabel(entry.status)}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              );
+            })}
+          </section>
+          {hasMore && (
+            <button type="button" className="button button-secondary load-more" onClick={loadMore}>
+              Weitere {Math.min(50, Math.max(total - entries.length, 0))} anzeigen
+            </button>
+          )}
+
+          {canReview && (
+            <SelectionBar selection={selection} total={total} noun={["Änderung", "Änderungen"]}>
+              <label className="filter-field">
+                Bewertung
+                <select
+                  value={bulkStatus}
+                  onChange={(event) => setBulkStatus(event.target.value as ReviewStatus)}
+                >
+                  <option value="gewollt">gewollt</option>
+                  <option value="ungewollt">ungewollt</option>
+                  <option value="offen">zurücksetzen</option>
+                </select>
+              </label>
+              <label className="filter-field">
+                Kommentar (Pflicht bei „ungewollt“)
+                <input
+                  value={bulkComment}
+                  maxLength={2000}
+                  onChange={(event) => setBulkComment(event.target.value)}
+                />
+              </label>
               <button
                 type="button"
-                className="button button-secondary load-more"
-                onClick={loadMore}
+                className="button button-primary"
+                disabled={bulk.busy || busy}
+                onClick={reviewSelection}
               >
-                Weitere {Math.min(50, Math.max(total - entries.length, 0))} anzeigen
+                Bewerten
               </button>
-            )}
-
-            {canReview && (
-              <SelectionBar selection={selection} total={total} noun={["Änderung", "Änderungen"]}>
-                <label className="filter-field">
-                  Bewertung
-                  <select
-                    value={bulkStatus}
-                    onChange={(event) => setBulkStatus(event.target.value as ReviewStatus)}
-                  >
-                    <option value="gewollt">gewollt</option>
-                    <option value="ungewollt">ungewollt</option>
-                    <option value="offen">zurücksetzen</option>
-                  </select>
-                </label>
-                <label className="filter-field">
-                  Kommentar (Pflicht bei „ungewollt“)
-                  <input
-                    value={bulkComment}
-                    maxLength={2000}
-                    onChange={(event) => setBulkComment(event.target.value)}
-                  />
-                </label>
-                <button
-                  type="button"
-                  className="button button-primary"
-                  disabled={bulk.busy || busy}
-                  onClick={reviewSelection}
-                >
-                  Bewerten
-                </button>
-                <button
-                  type="button"
-                  className="button button-secondary"
-                  onClick={() => void exportRows(selection.ids)}
-                >
-                  Auswahl exportieren
-                </button>
-              </SelectionBar>
-            )}
-          </div>
-
-          <div className="split-detail" ref={detailRef}>
-            {shown ? (
-              <ChangeDetail
-                key={`${shown.id}-${shown.status}`}
-                change={shown}
-                canReview={canReview}
-                canCreateItem={canCreateItem}
-                busy={busy}
-                onReview={(target, comment) => send([shown.id], target, comment, () => undefined)}
-                onCreateItem={() => onCreateItem(shown)}
-              />
-            ) : (
-              <Placeholder>
-                Änderung in der Liste wählen, um Vorher und Nachher zu sehen.
-              </Placeholder>
-            )}
-          </div>
+              <button
+                type="button"
+                className="button button-secondary"
+                onClick={() => void exportRows(selection.ids)}
+              >
+                Auswahl exportieren
+              </button>
+            </SelectionBar>
+          )}
+          {shown && (
+            <ChangeDetail
+              key={`${shown.id}-${shown.status}`}
+              change={shown}
+              review={review}
+              canReview={canReview}
+              canCreateItem={canCreateItem}
+              busy={busy}
+              onReview={(target, comment) =>
+                // Bewertet: das Blatt springt zur nächsten Änderung (zurücksetzen bleibt stehen)
+                send([shown.id], target, comment, () => {
+                  if (target !== "offen") {
+                    review.advance();
+                  }
+                })
+              }
+              onCreateItem={() => onCreateItem(shown)}
+            />
+          )}
         </div>
       )}
     </div>

@@ -4,6 +4,11 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.219.0] – 2026-12-03
+
+### Geändert
+- M365 › Änderungen: eine Änderung öffnet als Prüfblatt von rechts statt im Detailbereich daneben (Auswahl in `?auswahl=`, ↑↓ blättern, Vorher und Nachher nebeneinander). Jede Bewertung bekommt den Bestätigungsdialog, danach springt das Blatt zur nächsten Änderung.
+
 ## [0.218.0] – 2026-12-03
 
 ### Neu

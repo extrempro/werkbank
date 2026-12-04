@@ -24,6 +24,20 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.219.0",
+    date: "2026-12-03",
+    summary: "Änderungen am Tenant bewertest du jetzt im einheitlichen Blatt.",
+    sections: [
+      {
+        area: "Microsoft 365",
+        entries: [
+          "Eine Änderung öffnet sich als Blatt von rechts mit Vorher und Nachher nebeneinander; die Liste bleibt ganz zu sehen. Mit ↑↓ blätterst du.",
+          "Vor jeder Bewertung fragt die Werkbank kurz nach, danach springt das Blatt zur nächsten Änderung.",
+        ],
+      },
+    ],
+  },
+  {
     version: "0.218.0",
     date: "2026-12-03",
     summary:

@@ -286,3 +286,76 @@ test("Einstellungen: mehrere wählen und die Kritikalität mit Vorschau setzen",
   await dialog.getByRole("button", { name: "Abbrechen" }).click();
   await expect(dialog).toHaveCount(0);
 });
+
+test("Änderung im Prüfblatt bewerten und weiter zur nächsten", async ({
+  page,
+}) => {
+  await loginAs(page, ["Config.Reviewer"], "Rita Reviewer");
+  // Ohne Tenant gibt es keine Änderungen: Antworten des Servers vorgeben
+  const change = (id: number, name: string) => ({
+    id,
+    setting_id: id,
+    path: `entra/conditionalAccessPolicy/${name}/state`,
+    workload: "entra",
+    area: "conditionalAccessPolicy",
+    object_name: name,
+    property: "state",
+    criticality: null,
+    description: "Zustand der Richtlinie",
+    kind: "geaendert",
+    status: "offen",
+    detected_at: "2026-12-01T08:00:00Z",
+    old_value: "enabled",
+    new_value: "disabled",
+    changed_by: "ada@example.com",
+    reviewed_by: null,
+    reviewed_at: null,
+    comment: null,
+  });
+  let body: unknown = null;
+  await page.route(
+    (url) => url.pathname === "/api/m365-config/changes",
+    (route) =>
+      route.fulfill({
+        json: {
+          entries: [change(1, "Richtlinie A"), change(2, "Richtlinie B")],
+          has_more: false,
+          counts: { offen: 2, gewollt: 0, ungewollt: 0, alle: 2 },
+          groups: [
+            { workload: "entra", area: "conditionalAccessPolicy", count: 2 },
+          ],
+          total: 2,
+          ids: [1, 2],
+        },
+      }),
+  );
+  await page.route("**/api/m365-config/changes/review", (route) => {
+    body = route.request().postDataJSON();
+    return route.fulfill({ json: { updated: 1 } });
+  });
+  await page.goto("/m365/aenderungen");
+  await page.getByRole("button", { name: /^Richtlinie A/ }).click();
+  const sheet = page.getByRole("dialog", { name: /^Änderung: Richtlinie A/ });
+  await expect(sheet.getByRole("region", { name: "Vorher" })).toContainText(
+    "enabled",
+  );
+  await expect(sheet.getByRole("region", { name: "Nachher" })).toContainText(
+    "disabled",
+  );
+  await expect(sheet.getByText("1 von 2")).toBeVisible();
+  await expect(page).toHaveURL(/auswahl=1/);
+  await expectNoA11yViolations(page);
+  await sheet.getByRole("button", { name: "Als gewollt markieren" }).click();
+  await page
+    .getByRole("alertdialog", { name: "Als gewollt markieren?" })
+    .getByRole("button", { name: "Gewollt" })
+    .click();
+  await expect(
+    page.getByText("1 Änderung(en) als gewollt bewertet."),
+  ).toBeVisible();
+  expect(body).toEqual({ ids: [1], status: "gewollt", comment: null });
+  await expect(
+    page.getByRole("dialog", { name: /^Änderung: Richtlinie B/ }),
+  ).toBeVisible();
+  await expect(page).toHaveURL(/auswahl=2/);
+});

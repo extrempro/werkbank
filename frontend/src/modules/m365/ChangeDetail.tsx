@@ -3,6 +3,8 @@ import { PersonName } from "../../components/PersonName";
 import { useId, useState } from "react";
 import { formatDateTime } from "../../api";
 import { Link } from "../../components/Link";
+import { useConfirm } from "../../components/ConfirmDialog";
+import { ReviewSheet, type ReviewSelection } from "../../components/ReviewSheet";
 import {
   criticalityLabel,
   formatValue,
@@ -24,6 +26,7 @@ const QUICK_PICKS = [
 
 interface ChangeDetailProps {
   change: Change;
+  review: ReviewSelection<Change>;
   canReview: boolean;
   canCreateItem: boolean;
   busy: boolean;
@@ -31,12 +34,32 @@ interface ChangeDetailProps {
   onCreateItem: () => void;
 }
 
+/** Was eine Bewertung bewirkt, für den Bestätigungsdialog. */
+const REVIEW_CONFIRM: Record<ReviewStatus, { title: string; text: string; action: string }> = {
+  gewollt: {
+    title: "Als gewollt markieren?",
+    text: "Die Änderung gilt dann als geprüft und gewollt; Person, Zeitpunkt und Kommentar werden gespeichert.",
+    action: "Gewollt",
+  },
+  ungewollt: {
+    title: "Als ungewollt markieren?",
+    text: "Die Änderung steht dann unter „Ungewollt“ und muss im Tenant zurückgenommen werden; Person, Zeitpunkt und Kommentar werden gespeichert.",
+    action: "Ungewollt",
+  },
+  offen: {
+    title: "Bewertung zurücksetzen?",
+    text: "Die Änderung ist dann wieder offen und steht in den Aufgaben.",
+    action: "Zurücksetzen",
+  },
+};
+
 /**
- * Detailbereich einer Änderung: Vorher/Nachher, Beschreibung, Bewertung.
+ * Prüfblatt einer Änderung: Vorher/Nachher, Beschreibung, Bewertung.
  * Die aufrufende Seite setzt `key`, damit der Kommentar bei einer anderen Änderung leer beginnt.
  */
 export function ChangeDetail({
   change,
+  review,
   canReview,
   canCreateItem,
   busy,
@@ -44,6 +67,7 @@ export function ChangeDetail({
   onCreateItem,
 }: ChangeDetailProps) {
   const [comment, setComment] = useState("");
+  const [ask, dialog] = useConfirm();
   const commentId = useId();
   const hintId = useId();
 
@@ -54,27 +78,60 @@ export function ChangeDetail({
   const rule = critical
     ? "Kritikalität „Hoch“: Für beide Bewertungen ist ein Kommentar nötig."
     : "„Gewollt“ geht ohne Kommentar. Für „ungewollt“ ist ein Kommentar nötig.";
+  const decide = (target: ReviewStatus) =>
+    ask(REVIEW_CONFIRM[target], () => onReview(target, target === "offen" ? "" : comment.trim()));
 
   return (
-    <article className="panel detail" aria-labelledby="detail-titel">
-      <div className="panel-head">
-        <h2 id="detail-titel">Details zur Änderung</h2>
-        <span className={statusClass(change.status)}>{statusLabel(change.status)}</span>
-      </div>
-      <div className="detail-body">
-        <div>
-          <p className="detail-title">{settingTitle(change)}</p>
-          <p className="mono small path">{change.path}</p>
-        </div>
-
-        <dl className="detail-facts">
+    <ReviewSheet
+      label={`Änderung: ${settingTitle(change)}`}
+      badges={
+        <>
+          <span className={statusClass(change.status)}>{statusLabel(change.status)}</span>
+          <span>{kindLabel(change.kind)}</span>
+          {change.criticality && <span>Kritikalität {criticalityLabel(change.criticality)}</span>}
+        </>
+      }
+      title={settingTitle(change)}
+      summary={
+        <>
+          {change.description ?? "Für diese Einstellung gibt es noch keine Beschreibung."}{" "}
+          <Link to={`/m365/einstellungen/${change.setting_id}`}>
+            Einstellung und Verlauf öffnen →
+          </Link>
+        </>
+      }
+      position={review.position}
+      total={review.total}
+      onPrev={review.prev}
+      onNext={review.next}
+      onClose={review.close}
+      compare={{
+        left: {
+          title: "Vorher",
+          body: (
+            <p className="diff-value">
+              {change.kind === "neu" ? "(nicht vorhanden)" : formatValue(change.old_value)}
+            </p>
+          ),
+        },
+        right: {
+          title: "Nachher",
+          body: (
+            <p className="diff-value">
+              {change.kind === "entfernt" ? "(entfernt)" : formatValue(change.new_value)}
+            </p>
+          ),
+        },
+      }}
+      facts={
+        <>
+          <div>
+            <dt>Pfad</dt>
+            <dd className="mono small path">{change.path}</dd>
+          </div>
           <div>
             <dt>Workload</dt>
             <dd>{workloadLabel(change.workload)}</dd>
-          </div>
-          <div>
-            <dt>Art</dt>
-            <dd>{kindLabel(change.kind)}</dd>
           </div>
           <div>
             <dt>Erkannt</dt>
@@ -92,108 +149,90 @@ export function ChangeDetail({
               <dd>{criticalityLabel(change.criticality)}</dd>
             </div>
           )}
-        </dl>
-
-        <div className="diff" role="group" aria-label="Vorher und nachher">
-          <div className="diff-old">
-            <span className="diff-sign" aria-hidden="true">
-              −
-            </span>
-            <span className="visually-hidden">Vorher: </span>
-            <span className="diff-value">
-              {change.kind === "neu" ? "(nicht vorhanden)" : formatValue(change.old_value)}
-            </span>
-          </div>
-          <div className="diff-new">
-            <span className="diff-sign" aria-hidden="true">
-              +
-            </span>
-            <span className="visually-hidden">Nachher: </span>
-            <span className="diff-value">
-              {change.kind === "entfernt" ? "(entfernt)" : formatValue(change.new_value)}
-            </span>
-          </div>
-        </div>
-
-        <div className="hint-box">
-          <p className="hint-title">Beschreibung</p>
-          <p>{change.description ?? "Für diese Einstellung gibt es noch keine Beschreibung."}</p>
-          <Link to={`/m365/einstellungen/${change.setting_id}`}>
-            Einstellung und Verlauf öffnen →
-          </Link>
-        </div>
-
-        {change.reviewed_by && (
+        </>
+      }
+      actions={
+        canReview || canCreateItem ? (
+          <>
+            {canReview && (
+              <div className="detail-review">
+                <label htmlFor={commentId}>Kommentar zu dieser Änderung</label>
+                <div className="chips" role="group" aria-label="Vorschläge für den Kommentar">
+                  {QUICK_PICKS.map((pick) => (
+                    <button
+                      type="button"
+                      key={pick}
+                      className="chip"
+                      onClick={() => setComment(`${pick}: `)}
+                    >
+                      {pick}
+                    </button>
+                  ))}
+                </div>
+                <textarea
+                  id={commentId}
+                  value={comment}
+                  rows={3}
+                  maxLength={2000}
+                  aria-describedby={hintId}
+                  onChange={(event) => setComment(event.target.value)}
+                />
+                <p id={hintId} className={hasComment ? "rule rule-ok" : "rule"}>
+                  {hasComment ? "Kommentar vorhanden." : rule}
+                </p>
+                <div className="actions">
+                  <button
+                    type="button"
+                    className="button button-primary"
+                    disabled={busy || intendedBlocked}
+                    onClick={() => decide("gewollt")}
+                  >
+                    Als gewollt markieren
+                  </button>
+                  <button
+                    type="button"
+                    className="button button-danger"
+                    disabled={busy || unintendedBlocked}
+                    onClick={() => decide("ungewollt")}
+                  >
+                    Als ungewollt markieren
+                  </button>
+                  {change.status !== "offen" && (
+                    <button
+                      type="button"
+                      className="button button-link"
+                      disabled={busy}
+                      onClick={() => decide("offen")}
+                    >
+                      Bewertung zurücksetzen
+                    </button>
+                  )}
+                </div>
+              </div>
+            )}
+            {canCreateItem && (
+              <div className="actions">
+                <button type="button" className="button button-secondary" onClick={onCreateItem}>
+                  Evergreen-Eintrag anlegen
+                </button>
+              </div>
+            )}
+          </>
+        ) : undefined
+      }
+      history={
+        change.reviewed_by ? (
           <p className="small">
             Bewertet von <PersonName oid={change.reviewed_by_oid} name={change.reviewed_by} />,{" "}
             {formatDateTime(change.reviewed_at)}
             {change.comment && `: ${change.comment}`}
           </p>
-        )}
-
-        {canReview && (
-          <div className="detail-review">
-            <label htmlFor={commentId}>Kommentar zu dieser Änderung</label>
-            <div className="chips" role="group" aria-label="Vorschläge für den Kommentar">
-              {QUICK_PICKS.map((pick) => (
-                <button
-                  type="button"
-                  key={pick}
-                  className="chip"
-                  onClick={() => setComment(`${pick}: `)}
-                >
-                  {pick}
-                </button>
-              ))}
-            </div>
-            <textarea
-              id={commentId}
-              value={comment}
-              rows={3}
-              maxLength={2000}
-              aria-describedby={hintId}
-              onChange={(event) => setComment(event.target.value)}
-            />
-            <p id={hintId} className={hasComment ? "rule rule-ok" : "rule"}>
-              {hasComment ? "Kommentar vorhanden." : rule}
-            </p>
-            <div className="actions">
-              <button
-                type="button"
-                className="button button-primary"
-                disabled={busy || intendedBlocked}
-                onClick={() => onReview("gewollt", comment.trim())}
-              >
-                Als gewollt markieren
-              </button>
-              <button
-                type="button"
-                className="button button-danger"
-                disabled={busy || unintendedBlocked}
-                onClick={() => onReview("ungewollt", comment.trim())}
-              >
-                Als ungewollt markieren
-              </button>
-              {change.status !== "offen" && (
-                <button
-                  type="button"
-                  className="button button-link"
-                  disabled={busy}
-                  onClick={() => onReview("offen", "")}
-                >
-                  Bewertung zurücksetzen
-                </button>
-              )}
-            </div>
-          </div>
-        )}
-
-        {canCreateItem && (
-          <button type="button" className="button button-secondary" onClick={onCreateItem}>
-            Evergreen-Eintrag anlegen
-          </button>
-        )}
-      </div>
-    </article>
+        ) : (
+          <p className="small">Noch nicht bewertet.</p>
+        )
+      }
+    >
+      {dialog}
+    </ReviewSheet>
   );
 }
