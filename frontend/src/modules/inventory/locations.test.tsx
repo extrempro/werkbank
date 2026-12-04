@@ -293,6 +293,35 @@ describe("Standorte: Aufbau", () => {
     expect(vi.mocked(navigate)).toHaveBeenCalledWith("/bestand/standorte/etage/4");
   });
 
+  it("öffnet ohne Auswahl den zuletzt besuchten Standort, sonst die erste Etage", async () => {
+    stubFetch({
+      "GET /api/inventory/locations": tree,
+      "GET /api/inventory/floors/5": { ...floor, id: 5, name: "1. Obergeschoss" },
+    });
+    const { unmount } = render(
+      <LocationsPage floorId={5} roomId={null} roles={["Bestand.Reader"]} />,
+    );
+    await screen.findByRole("link", { name: /1\. Obergeschoss/ });
+    expect(window.localStorage.getItem("werkbank-standort-zuletzt")).toBe(
+      "/bestand/standorte/etage/5",
+    );
+    unmount();
+    vi.mocked(navigate).mockClear();
+    render(<LocationsPage floorId={null} roomId={null} roles={["Bestand.Reader"]} />);
+    await vi.waitFor(() =>
+      expect(vi.mocked(navigate)).toHaveBeenCalledWith("/bestand/standorte/etage/5"),
+    );
+    cleanup();
+    // Gelöschter Standort: zurück zur ersten Etage
+    window.localStorage.setItem("werkbank-standort-zuletzt", "/bestand/standorte/etage/99");
+    vi.mocked(navigate).mockClear();
+    render(<LocationsPage floorId={null} roomId={null} roles={["Bestand.Reader"]} />);
+    await vi.waitFor(() =>
+      expect(vi.mocked(navigate)).toHaveBeenCalledWith("/bestand/standorte/etage/4"),
+    );
+    window.localStorage.removeItem("werkbank-standort-zuletzt");
+  });
+
   it("klappt Ebenen im Baum auf und zu und blendet den Baum aus", async () => {
     stubFetch({
       "GET /api/inventory/locations": tree,

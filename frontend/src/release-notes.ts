@@ -24,6 +24,26 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.222.0",
+    date: "2026-12-04",
+    summary:
+      "Rückmeldungen lassen sich wieder flüssig tippen, und die Standorte öffnen dort, wo du zuletzt warst.",
+    sections: [
+      {
+        area: "Überall",
+        entries: [
+          "Beim Schreiben einer Rückmeldung sprang der Cursor nach jedem Buchstaben aus dem Feld. Das ist behoben, auch in anderen Fenstern.",
+        ],
+      },
+      {
+        area: "IT-Bestand",
+        entries: [
+          "Unter „Standorte“ landest du beim zuletzt besuchten Standort, Raum oder Gebäudeabschnitt. Dein Browser merkt ihn sich.",
+        ],
+      },
+    ],
+  },
+  {
     version: "0.221.0",
     date: "2026-12-04",
     summary: "Tickets, Audit-Log und weitere Listen lassen sich sortieren und gruppieren.",

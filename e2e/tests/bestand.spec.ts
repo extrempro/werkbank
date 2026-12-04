@@ -257,6 +257,10 @@ test("IT-Bestand: Standorte anlegen und Etage öffnen", async ({
   }
   await tree.getByRole("link", { name: new RegExp(`^Stadt ${stamp}`) }).click();
   await expect(page).toHaveURL(/\/bestand\/standorte\/stadt\/\d+$/);
+  // Wieder „Standorte“: öffnet beim zuletzt besuchten Standort
+  const cityUrl = page.url();
+  await page.goto("/bestand/standorte");
+  await expect(page).toHaveURL(cityUrl);
 
   // Darunter jeweils dort anlegen, wo man gerade ist
   const steps: [string, string][] = [
