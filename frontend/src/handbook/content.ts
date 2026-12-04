@@ -3372,7 +3372,7 @@ export const AREAS: readonly Area[] = [
             blocks: [
               {
                 kind: "text",
-                text: "Das Audit-Log hält fest, wer wann was getan hat: Anmeldungen, Bewertungen, Workflow-Aktionen, Änderungen an Angaben, Budget und Einstellungen. Filtere nach Modul, Aktion und Zeitraum (von, bis). Einträge lassen sich nicht ändern oder löschen.",
+                text: "Das Audit-Log hält fest, wer wann was getan hat: Anmeldungen, Bewertungen, Workflow-Aktionen, Änderungen an Angaben, Budget und Einstellungen. Filtere nach Modul, Aktion und Zeitraum (von, bis). Unter „Sortieren“ ordnest du nach Zeitpunkt, Person, Modul, Aktion oder Ergebnis, unter „Gruppieren“ fasst du nach Modul, Person oder Ergebnis zusammen; am PC sortiert auch ein Klick auf eine Spaltenüberschrift. Einträge lassen sich nicht ändern oder löschen.",
               },
               {
                 kind: "text",

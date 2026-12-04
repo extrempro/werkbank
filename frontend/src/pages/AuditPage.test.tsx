@@ -1,4 +1,4 @@
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { AuditPage } from "./AuditPage";
 
@@ -39,6 +39,47 @@ describe("AuditPage", () => {
       "href",
       "/api/audit/export.xlsx?",
     );
+  });
+
+  it("sortiert und gruppiert über den Server", async () => {
+    const calls: string[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) => {
+        calls.push(url);
+        return new Response(
+          JSON.stringify({
+            entries: [
+              {
+                id: 2,
+                occurred_at: "2026-11-14T08:00:00Z",
+                user: null,
+                module: "kern",
+                action: "x",
+                object_type: null,
+                object_id: null,
+                result: "ok",
+                origin: null,
+                details: null,
+              },
+            ],
+            has_more: false,
+            groups: [{ key: "kern", count: 12 }],
+          }),
+          { status: 200 },
+        );
+      }),
+    );
+    render(<AuditPage />);
+    await screen.findByText("x");
+    fireEvent.change(screen.getByLabelText("Gruppieren"), { target: { value: "modul" } });
+    expect(await screen.findByRole("button", { name: /kern.*12 Einträge/ })).toBeVisible();
+    expect(calls.at(-1)).toContain("group=modul");
+    fireEvent.click(screen.getByRole("button", { name: /Aktion/ }));
+    await screen.findByRole("columnheader", { name: /Aktion/ });
+    expect(calls.at(-1)).toContain("sort=aktion-auf");
+    window.localStorage.clear();
+    window.history.replaceState(null, "", "/");
   });
 
   it("zeigt ohne Berechtigung einen Hinweis", async () => {
