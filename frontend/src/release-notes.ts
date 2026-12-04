@@ -24,6 +24,19 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.225.0",
+    date: "2026-12-04",
+    summary: "Import-Zeilen prüfst du jetzt im Blatt von rechts.",
+    sections: [
+      {
+        area: "IT-Budget",
+        entries: [
+          "Im Import-Vorgang stehen die Zeilen als Liste. „Offene Zeilen prüfen“ oder ein Klick auf eine Zeile öffnet sie als Blatt von rechts; nach „Übernehmen und weiter“ oder „Überspringen“ kommt die nächste.",
+        ],
+      },
+    ],
+  },
+  {
     version: "0.224.0",
     date: "2026-12-04",
     summary: "Eingabemasken sehen überall gleich aus.",

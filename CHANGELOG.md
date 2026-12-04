@@ -4,6 +4,11 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.225.0] – 2026-12-04
+
+### Geändert
+- Budget › Import-Vorgang: Die Zeilen stehen als Tabelle (Zeile, Rechnungssteller, Bezeichnung, Brutto, Datum, Status, angehefteter Kopf); eine Zeile öffnet als Prüfblatt von rechts (`ReviewSheet`, Auswahl in `?auswahl=`, ↑↓ blättern). „Übernehmen und weiter“, „Überspringen“ und „Löschen“ springen zur nächsten Zeile; „Offene Zeilen prüfen“ startet bei der ersten offenen. Felder der Zeile als `Field`.
+
 ## [0.224.0] – 2026-12-04
 
 ### Geändert
