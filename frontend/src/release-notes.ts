@@ -24,6 +24,19 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.219.1",
+    date: "2026-12-03",
+    summary: "Kleine Korrektur an Suchfeldern mit Vorschlägen.",
+    sections: [
+      {
+        area: "Überall",
+        entries: [
+          "Hast du in einem Suchfeld etwas gewählt, zum Beispiel einen Melder oder eine Stelle, steht „Ändern“ jetzt mittig im Feld und nicht mehr oben am Rand.",
+        ],
+      },
+    ],
+  },
+  {
     version: "0.219.0",
     date: "2026-12-03",
     summary: "Änderungen am Tenant bewertest du jetzt im einheitlichen Blatt.",

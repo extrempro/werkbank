@@ -4,6 +4,11 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.219.1] – 2026-12-03
+
+### Behoben
+- Suchfeld mit Vorschlägen (`ComboField`): „Ändern“ steht im gewählten Feld mittig und mit Abstand zum Rand; vorher schob `row-button` den Knopf nach oben.
+
 ## [0.219.0] – 2026-12-03
 
 ### Geändert
