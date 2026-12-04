@@ -4,6 +4,14 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.222.0] – 2026-12-04
+
+### Behoben
+- Rückmeldung geben und andere Dialoge: Beim Tippen verlor das Feld nach jedem Buchstaben den Fokus. `useModal` startete bei jedem Neuzeichnen neu (neue `onClose`-Funktion) und setzte den Fokus auf das erste Element; jetzt liest es `onClose` über eine Referenz.
+
+### Geändert
+- IT-Bestand › Standorte: Die Seite öffnet beim zuletzt besuchten Standort (Etage mit Raum, Stadt, Standort oder Gebäudeabschnitt), gemerkt je Browser; gibt es ihn nicht mehr, die erste Etage.
+
 ## [0.221.0] – 2026-12-04
 
 ### Geändert
