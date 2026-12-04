@@ -1,3 +1,4 @@
+import { Field } from "../../components/Field";
 import { FixedChoice } from "../../components/ListChoice";
 import { clampInt, useToolParams } from "../params";
 import { humanSize, parseNumber, parseSize } from "../data-units/units";
@@ -39,16 +40,18 @@ export default function TransferTool() {
       />
       <div className="tool-columns">
         <div className="tool-field">
-          <label>
-            Datenmenge
-            <input
-              type="text"
-              className="mono"
-              autoComplete="off"
-              value={params.menge}
-              onChange={(event) => setParams({ menge: event.target.value })}
-            />
-          </label>
+          <Field label="Datenmenge">
+            {(control) => (
+              <input
+                {...control}
+                type="text"
+                className={`${control.className} mono`}
+                autoComplete="off"
+                value={params.menge}
+                onChange={(event) => setParams({ menge: event.target.value })}
+              />
+            )}
+          </Field>
           <p className="small">
             {bytes
               ? `= ${humanSize(bytes, "dezimal")} = ${humanSize(bytes, "binär")}`
@@ -57,16 +60,18 @@ export default function TransferTool() {
         </div>
         {wantRate ? (
           <div className="tool-field">
-            <label>
-              Zeitfenster
-              <input
-                type="text"
-                className="mono"
-                autoComplete="off"
-                value={params.fenster}
-                onChange={(event) => setParams({ fenster: event.target.value })}
-              />
-            </label>
+            <Field label="Zeitfenster">
+              {(control) => (
+                <input
+                  {...control}
+                  type="text"
+                  className={`${control.className} mono`}
+                  autoComplete="off"
+                  value={params.fenster}
+                  onChange={(event) => setParams({ fenster: event.target.value })}
+                />
+              )}
+            </Field>
             <p className="small">
               {windowSeconds
                 ? `= ${durationText(windowSeconds)}`
@@ -76,17 +81,19 @@ export default function TransferTool() {
         ) : (
           <div className="tool-field">
             <div className="tool-row">
-              <label>
-                Bandbreite
-                <input
-                  type="text"
-                  className="mono"
-                  inputMode="decimal"
-                  autoComplete="off"
-                  value={params.rate}
-                  onChange={(event) => setParams({ rate: event.target.value })}
-                />
-              </label>
+              <Field label="Bandbreite">
+                {(control) => (
+                  <input
+                    {...control}
+                    type="text"
+                    className={`${control.className} mono`}
+                    inputMode="decimal"
+                    autoComplete="off"
+                    value={params.rate}
+                    onChange={(event) => setParams({ rate: event.target.value })}
+                  />
+                )}
+              </Field>
               <FixedChoice
                 label="Einheit"
                 value={rateUnit}

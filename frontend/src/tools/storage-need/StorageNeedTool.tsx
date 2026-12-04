@@ -1,3 +1,4 @@
+import { Field } from "../../components/Field";
 import { DataTable, NumField, Tile, Tiles, intParam, num, percent } from "../calc";
 import { humanSize, parseSize } from "../data-units/units";
 import { useToolParams } from "../params";
@@ -43,16 +44,18 @@ export default function StorageNeedTool() {
     <div className="tool-body settings-form">
       <div className="tool-columns">
         <div className="tool-field">
-          <label>
-            Datenmenge heute (unkomprimiert)
-            <input
-              type="text"
-              className="mono"
-              autoComplete="off"
-              value={params.daten}
-              onChange={(event) => setParams({ daten: event.target.value })}
-            />
-          </label>
+          <Field label="Datenmenge heute (unkomprimiert)">
+            {(control) => (
+              <input
+                {...control}
+                type="text"
+                className={`${control.className} mono`}
+                autoComplete="off"
+                value={params.daten}
+                onChange={(event) => setParams({ daten: event.target.value })}
+              />
+            )}
+          </Field>
         </div>
         <NumField
           label="Komprimierung"
@@ -75,16 +78,18 @@ export default function StorageNeedTool() {
           onChange={(text) => setParams({ wachstum: text })}
         />
         <div className="tool-field">
-          <label>
-            Planungszeitraum (Jahre)
-            <input
-              type="number"
-              min={0}
-              max={20}
-              value={params.jahre}
-              onChange={(event) => setParams({ jahre: event.target.value })}
-            />
-          </label>
+          <Field label="Planungszeitraum (Jahre)">
+            {(control) => (
+              <input
+                {...control}
+                type="number"
+                min={0}
+                max={20}
+                value={params.jahre}
+                onChange={(event) => setParams({ jahre: event.target.value })}
+              />
+            )}
+          </Field>
         </div>
         <NumField
           label="Reserve"

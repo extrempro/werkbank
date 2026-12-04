@@ -1,3 +1,4 @@
+import { Field } from "../../components/Field";
 import { FixedChoice } from "../../components/ListChoice";
 import { useMemo, useState } from "react";
 import { csvToJson, jsonToCsv, type Delimiter } from "../lib/csv";
@@ -100,10 +101,16 @@ export default function CsvJsonTool() {
           check("flach", "Verschachtelte Objekte auflösen (a.b)")
         )}
       </fieldset>
-      <label>
-        {toJson ? "CSV" : "JSON (Array von Objekten)"}
-        <textarea rows={10} value={text} onChange={(event) => setText(event.target.value)} />
-      </label>
+      <Field label={toJson ? "CSV" : "JSON (Array von Objekten)"}>
+        {(control) => (
+          <textarea
+            {...control}
+            rows={10}
+            value={text}
+            onChange={(event) => setText(event.target.value)}
+          />
+        )}
+      </Field>
       {result && "error" in result && <ErrorBox>{result.error}</ErrorBox>}
       {result && "output" in result && (
         <>

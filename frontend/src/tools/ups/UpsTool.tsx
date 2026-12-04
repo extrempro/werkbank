@@ -1,3 +1,4 @@
+import { Field } from "../../components/Field";
 import { NumField, Tile, Tiles, dec, intParam, num } from "../calc";
 import { useToolParams } from "../params";
 import { durationText } from "../transfer/transfer";
@@ -109,16 +110,18 @@ export default function UpsTool() {
             onChange={(text) => setParams({ ah: text })}
           />
           <div className="tool-field">
-            <label>
-              Anzahl Batterien
-              <input
-                type="number"
-                min={1}
-                max={400}
-                value={params.anzahl}
-                onChange={(event) => setParams({ anzahl: event.target.value })}
-              />
-            </label>
+            <Field label="Anzahl Batterien">
+              {(control) => (
+                <input
+                  {...control}
+                  type="number"
+                  min={1}
+                  max={400}
+                  value={params.anzahl}
+                  onChange={(event) => setParams({ anzahl: event.target.value })}
+                />
+              )}
+            </Field>
           </div>
           <NumField
             label="Wirkungsgrad des Wechselrichters"

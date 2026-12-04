@@ -1,3 +1,4 @@
+import { Field } from "../../components/Field";
 import { FixedChoice } from "../../components/ListChoice";
 import { useState } from "react";
 import { DataTable, Tile, Tiles, intParam, num, percent } from "../calc";
@@ -76,16 +77,18 @@ function NumberInput({
 }) {
   return (
     <div className="tool-field">
-      <label>
-        {label}
-        <input
-          type="number"
-          min={min}
-          max={max}
-          value={value}
-          onChange={(event) => onChange(event.target.value)}
-        />
-      </label>
+      <Field label={label}>
+        {(control) => (
+          <input
+            {...control}
+            type="number"
+            min={min}
+            max={max}
+            value={value}
+            onChange={(event) => onChange(event.target.value)}
+          />
+        )}
+      </Field>
     </div>
   );
 }
@@ -158,17 +161,19 @@ function Capacity({
         />
         <div className="tool-field">
           <div className="tool-row">
-            <label>
-              Größe je Platte
-              <input
-                type="text"
-                className="mono"
-                inputMode="decimal"
-                autoComplete="off"
-                value={params.groesse}
-                onChange={(event) => onChange({ groesse: event.target.value })}
-              />
-            </label>
+            <Field label="Größe je Platte">
+              {(control) => (
+                <input
+                  {...control}
+                  type="text"
+                  className={`${control.className} mono`}
+                  inputMode="decimal"
+                  autoComplete="off"
+                  value={params.groesse}
+                  onChange={(event) => onChange({ groesse: event.target.value })}
+                />
+              )}
+            </Field>
             <UnitSelect value={params.einheit} onChange={(next) => onChange({ einheit: next })} />
           </div>
         </div>
@@ -298,17 +303,19 @@ function DiskPlan({ params, onChange }: { params: Params; onChange: Change }) {
       <div className="tool-columns">
         <div className="tool-field">
           <div className="tool-row">
-            <label>
-              Gewünschte Nutzkapazität
-              <input
-                type="text"
-                className="mono"
-                inputMode="decimal"
-                autoComplete="off"
-                value={params.bedarf}
-                onChange={(event) => onChange({ bedarf: event.target.value })}
-              />
-            </label>
+            <Field label="Gewünschte Nutzkapazität">
+              {(control) => (
+                <input
+                  {...control}
+                  type="text"
+                  className={`${control.className} mono`}
+                  inputMode="decimal"
+                  autoComplete="off"
+                  value={params.bedarf}
+                  onChange={(event) => onChange({ bedarf: event.target.value })}
+                />
+              )}
+            </Field>
             <UnitSelect
               value={params.bedarfeinheit}
               onChange={(next) => onChange({ bedarfeinheit: next })}
@@ -317,17 +324,19 @@ function DiskPlan({ params, onChange }: { params: Params; onChange: Change }) {
         </div>
         <div className="tool-field">
           <div className="tool-row">
-            <label>
-              Größe je Platte
-              <input
-                type="text"
-                className="mono"
-                inputMode="decimal"
-                autoComplete="off"
-                value={params.groesse}
-                onChange={(event) => onChange({ groesse: event.target.value })}
-              />
-            </label>
+            <Field label="Größe je Platte">
+              {(control) => (
+                <input
+                  {...control}
+                  type="text"
+                  className={`${control.className} mono`}
+                  inputMode="decimal"
+                  autoComplete="off"
+                  value={params.groesse}
+                  onChange={(event) => onChange({ groesse: event.target.value })}
+                />
+              )}
+            </Field>
             <UnitSelect value={params.einheit} onChange={(next) => onChange({ einheit: next })} />
           </div>
         </div>

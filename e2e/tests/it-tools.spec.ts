@@ -127,13 +127,11 @@ test("IT-Tools: chmod, Base64, UUID und Passwort-Generator", async ({
 
   await page.goto("/it-tools/base64");
   await page.getByLabel("Eingabe").fill("Grüße");
-  await expect(page.getByLabel("Ergebnis", { exact: true })).toHaveText(
-    "R3LDvMOfZQ==",
-  );
+  await expect(page.getByLabel(/^Ergebnis( \*)?$/)).toHaveText("R3LDvMOfZQ==");
   await expectNoA11yViolations(page);
 
   await page.goto("/it-tools/uuid");
-  await expect(page.getByLabel("UUIDs", { exact: true })).toContainText(
+  await expect(page.getByLabel(/^UUIDs( \*)?$/)).toContainText(
     /[0-9a-f]{8}-[0-9a-f]{4}-4/,
   );
   await expectNoA11yViolations(page);
@@ -163,9 +161,9 @@ test("IT-Tools: weitere Netzwerk-Tools", async ({ page }) => {
   await page
     .getByRole("textbox", { name: /^Netze, Adressen oder Bereiche/ })
     .fill("192.168.0.0/24\n192.168.1.0/24");
-  await expect(
-    page.getByLabel("Zusammengefasst (IPv4)", { exact: true }),
-  ).toHaveText("192.168.0.0/23");
+  await expect(page.getByLabel(/^Zusammengefasst \(IPv4\)( \*)?$/)).toHaveText(
+    "192.168.0.0/23",
+  );
   expect(page.url()).not.toContain("192.168");
   await expectNoA11yViolations(page);
 
@@ -196,9 +194,9 @@ test("IT-Tools: weitere Netzwerk-Tools", async ({ page }) => {
 
   await page.goto("/it-tools/ports?suche=3389");
   await expect(page.getByRole("row", { name: /^3389/ })).toContainText("RDP");
-  await expect(
-    page.getByLabel("Windows (PowerShell)", { exact: true }),
-  ).toContainText("-LocalPort 3389");
+  await expect(page.getByLabel(/^Windows \(PowerShell\)( \*)?$/)).toContainText(
+    "-LocalPort 3389",
+  );
   await expectNoA11yViolations(page);
 });
 
@@ -207,7 +205,7 @@ test("IT-Tools: Encoding und Formatter", async ({ page }) => {
 
   await page.goto("/it-tools/json-formatter?einrueckung=4");
   await page.getByRole("textbox", { name: "Eingabe" }).fill('{"a":1}');
-  await expect(page.getByLabel("Formatiert", { exact: true })).toContainText(
+  await expect(page.getByLabel(/^Formatiert( \*)?$/)).toContainText(
     '    "a": 1',
   );
   await expectNoA11yViolations(page);
@@ -234,9 +232,7 @@ test("IT-Tools: Encoding und Formatter", async ({ page }) => {
 
   await page.goto("/it-tools/html-entities");
   await page.getByRole("textbox", { name: "Eingabe" }).fill("<b>");
-  await expect(page.getByLabel("Ergebnis", { exact: true })).toContainText(
-    "&lt;b&gt;",
-  );
+  await expect(page.getByLabel(/^Ergebnis( \*)?$/)).toContainText("&lt;b&gt;");
   await expectNoA11yViolations(page);
 
   // Ein Token aus Beispielwerten, im Test zusammengesetzt (keine echten Zugangsdaten).
@@ -268,16 +264,12 @@ test("IT-Tools: Konverter und Text", async ({ page }) => {
 
   await page.goto("/it-tools/csv-json");
   await page.getByRole("textbox", { name: "CSV" }).fill("a;b\n1;x");
-  await expect(page.getByLabel("Ergebnis", { exact: true })).toContainText(
-    '"a": 1',
-  );
+  await expect(page.getByLabel(/^Ergebnis( \*)?$/)).toContainText('"a": 1');
   await expectNoA11yViolations(page);
 
   await page.goto("/it-tools/json-yaml-toml?nach=toml");
   await page.getByRole("textbox", { name: "Eingabe" }).fill('{"a":{"b":1}}');
-  await expect(page.getByLabel("Ergebnis", { exact: true })).toContainText(
-    "b = 1",
-  );
+  await expect(page.getByLabel(/^Ergebnis( \*)?$/)).toContainText("b = 1");
   await expectNoA11yViolations(page);
 
   await page.goto("/it-tools/zahlensysteme?zahl=0x80070005");
@@ -434,9 +426,7 @@ test("IT-Tools: AD und M365, weitere Generatoren", async ({ page }) => {
 
   await page.goto("/it-tools/ldap-escaper");
   await page.getByRole("textbox", { name: "Eingabe" }).fill("Muster (IT) *");
-  await expect(page.getByLabel("Ergebnis", { exact: true })).toContainText(
-    "\\28IT\\29",
-  );
+  await expect(page.getByLabel(/^Ergebnis( \*)?$/)).toContainText("\\28IT\\29");
   await expectNoA11yViolations(page);
 
   await page.goto("/it-tools/useraccountcontrol?wert=514");
@@ -464,16 +454,14 @@ test("IT-Tools: AD und M365, weitere Generatoren", async ({ page }) => {
   await expectNoA11yViolations(page);
 
   await page.goto("/it-tools/passwort-hash?format=apr1");
-  await page.getByLabel("Kennwort", { exact: true }).fill("ein-testwert");
+  await page.getByLabel(/^Kennwort( \*)?$/).fill("ein-testwert");
   await page.getByRole("button", { name: "Hash erzeugen" }).click();
-  await expect(page.getByLabel("Hash", { exact: true })).toContainText(
-    "$apr1$",
-  );
+  await expect(page.getByLabel(/^Hash( \*)?$/)).toContainText("$apr1$");
   expect(page.url()).not.toContain("testwert");
   await expectNoA11yViolations(page);
 
   await page.goto("/it-tools/lorem-ipsum");
-  await expect(page.getByLabel("Text", { exact: true })).toContainText(
+  await expect(page.getByLabel(/^Text( \*)?$/)).toContainText(
     "Lorem ipsum dolor sit amet",
   );
   await expectNoA11yViolations(page);
@@ -624,7 +612,7 @@ test("IT-Tools: QR-Code, Bild-Konverter und Zertifikate", async ({ page }) => {
   await expectNoA11yViolations(page);
   // PDF in beide Richtungen: Bild und PDF zu einer PDF, eine PDF-Seite als PNG
   await page
-    .getByLabel("Bilder oder PDFs", { exact: true })
+    .getByLabel(/^Bilder oder PDFs( \*)?$/)
     .setInputFiles([
       "tests/fixtures/drei-seiten.pdf",
       "tests/fixtures/logo.png",
@@ -650,7 +638,7 @@ test("IT-Tools: QR-Code, Bild-Konverter und Zertifikate", async ({ page }) => {
   await page
     .getByRole("button", { name: "CSR und Schlüssel erzeugen" })
     .click();
-  const csr = page.getByLabel("CSR (an die CA übergeben)", { exact: true });
+  const csr = page.getByLabel(/^CSR \(an die CA übergeben\)( \*)?$/);
   await expect(csr).toContainText("BEGIN CERTIFICATE REQUEST");
   // Nach dem Klick ist die Seite gescrollt; die feste Kopfzeile verdeckt sonst Felder für die Prüfung.
   await page.evaluate(() => window.scrollTo(0, 0));
@@ -675,7 +663,7 @@ test("IT-Tools: Abfragen über den Server und Suche", async ({ page }) => {
   await expect(
     page.getByRole("heading", { level: 1, name: "Passwort prüfen" }),
   ).toBeVisible();
-  await page.getByLabel("Kennwort", { exact: true }).fill("passwort1");
+  await page.getByLabel(/^Kennwort( \*)?$/).fill("passwort1");
   await expect(page.getByText("sehr schwach").first()).toBeVisible();
   await expect(
     page.getByRole("button", { name: "Jetzt prüfen" }),
@@ -720,7 +708,7 @@ test("IT-Tools: HTML-Editor zeigt die Vorschau abgeschottet", async ({
     page.getByRole("heading", { level: 1, name: "HTML-Editor" }),
   ).toBeVisible();
   await page
-    .getByLabel("HTML", { exact: true })
+    .getByLabel(/^HTML( \*)?$/)
     .fill(
       '<p style="color:rgb(200, 0, 0)">Hallo Vorschau</p><script>document.body.textContent="x"</script>',
     );
@@ -740,5 +728,5 @@ test("IT-Tools: HTML-Editor zeigt die Vorschau abgeschottet", async ({
   }
   await page.getByRole("button", { name: "Leeren" }).click();
   await confirmDialog(page, "Leeren");
-  await expect(page.getByLabel("HTML", { exact: true })).toHaveValue("");
+  await expect(page.getByLabel(/^HTML( \*)?$/)).toHaveValue("");
 });

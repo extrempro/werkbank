@@ -1,3 +1,4 @@
+import { Field } from "../../components/Field";
 import { useMemo, useState } from "react";
 import { useToolParams } from "../params";
 import { ErrorBox, ToolSection } from "../ui";
@@ -40,17 +41,19 @@ export default function CronTool() {
   return (
     <div className="tool-body settings-form">
       <div className="tool-field">
-        <label>
-          Cron-Ausdruck
-          <input
-            type="text"
-            className="mono"
-            autoComplete="off"
-            spellCheck={false}
-            value={expression}
-            onChange={(event) => setParams({ ausdruck: event.target.value })}
-          />
-        </label>
+        <Field label="Cron-Ausdruck">
+          {(control) => (
+            <input
+              {...control}
+              type="text"
+              className={`${control.className} mono`}
+              autoComplete="off"
+              spellCheck={false}
+              value={expression}
+              onChange={(event) => setParams({ ausdruck: event.target.value })}
+            />
+          )}
+        </Field>
         <p className="small">Auch eine ganze Zeile aus der crontab.</p>
         {!expression.startsWith("@") && parts.length >= 5 && (
           <p className="small">

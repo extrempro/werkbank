@@ -1,3 +1,4 @@
+import { Field } from "../../components/Field";
 import { NumField, Tile, Tiles, dec, euro, intParam, num } from "../calc";
 import { useToolParams } from "../params";
 import { ErrorBox, InfoTable, ToolSection } from "../ui";
@@ -49,16 +50,18 @@ export default function PowerCostTool() {
           hint="Durchschnitt im Betrieb, nicht die Nennleistung des Netzteils."
         />
         <div className="tool-field">
-          <label>
-            Anzahl Geräte
-            <input
-              type="number"
-              min={1}
-              max={100000}
-              value={params.anzahl}
-              onChange={(event) => setParams({ anzahl: event.target.value })}
-            />
-          </label>
+          <Field label="Anzahl Geräte">
+            {(control) => (
+              <input
+                {...control}
+                type="number"
+                min={1}
+                max={100000}
+                value={params.anzahl}
+                onChange={(event) => setParams({ anzahl: event.target.value })}
+              />
+            )}
+          </Field>
         </div>
         <NumField
           label="Strompreis"

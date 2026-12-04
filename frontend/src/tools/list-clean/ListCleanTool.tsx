@@ -1,3 +1,4 @@
+import { Field } from "../../components/Field";
 import { FixedChoice } from "../../components/ListChoice";
 import { useMemo, useState } from "react";
 import { useToolParams } from "../params";
@@ -140,15 +141,27 @@ export default function ListCleanTool() {
         {check("trennen", "Auch an Komma, Semikolon und Tab trennen")}
       </fieldset>
       <div className="tool-columns">
-        <label>
-          {compare ? "Liste A" : "Eingabe"}
-          <textarea rows={10} value={text} onChange={(event) => setText(event.target.value)} />
-        </label>
+        <Field label={compare ? "Liste A" : "Eingabe"}>
+          {(control) => (
+            <textarea
+              {...control}
+              rows={10}
+              value={text}
+              onChange={(event) => setText(event.target.value)}
+            />
+          )}
+        </Field>
         {compare && (
-          <label>
-            Liste B
-            <textarea rows={10} value={other} onChange={(event) => setOther(event.target.value)} />
-          </label>
+          <Field label="Liste B">
+            {(control) => (
+              <textarea
+                {...control}
+                rows={10}
+                value={other}
+                onChange={(event) => setOther(event.target.value)}
+              />
+            )}
+          </Field>
         )}
       </div>
       {!compare && (

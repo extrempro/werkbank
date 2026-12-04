@@ -1,3 +1,4 @@
+import { Field } from "../../components/Field";
 import { FixedChoice } from "../../components/ListChoice";
 import { useState } from "react";
 import { clampInt, useToolParams } from "../params";
@@ -46,16 +47,18 @@ export default function LoremTool() {
           ]}
           onChange={(value) => setParams({ einheit: value })}
         />
-        <label className="narrow">
-          Anzahl
-          <input
-            type="number"
-            min={1}
-            max={200}
-            value={params.anzahl}
-            onChange={(event) => setParams({ anzahl: event.target.value })}
-          />
-        </label>
+        <Field label="Anzahl" className="narrow">
+          {(control) => (
+            <input
+              {...control}
+              type="number"
+              min={1}
+              max={200}
+              value={params.anzahl}
+              onChange={(event) => setParams({ anzahl: event.target.value })}
+            />
+          )}
+        </Field>
         <button type="button" className="button button-secondary" onClick={() => setMade(make())}>
           Neu erzeugen
         </button>

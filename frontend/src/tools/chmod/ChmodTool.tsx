@@ -1,3 +1,4 @@
+import { Field } from "../../components/Field";
 import { useMemo, useState } from "react";
 import { useToolParams } from "../params";
 import { CopyButton, ErrorBox, InfoTable, ToolSection } from "../ui";
@@ -42,16 +43,18 @@ export default function ChmodTool() {
 
   return (
     <div className="tool-body settings-form">
-      <label className="narrow">
-        Rechte (755, rwxr-xr-x oder u=rwx,g=rx,o=rx)
-        <input
-          type="text"
-          value={mode}
-          autoComplete="off"
-          spellCheck={false}
-          onChange={(event) => setParams({ rechte: event.target.value })}
-        />
-      </label>
+      <Field label="Rechte (755, rwxr-xr-x oder u=rwx,g=rx,o=rx)" className="narrow">
+        {(control) => (
+          <input
+            {...control}
+            type="text"
+            value={mode}
+            autoComplete="off"
+            spellCheck={false}
+            onChange={(event) => setParams({ rechte: event.target.value })}
+          />
+        )}
+      </Field>
       {parsed.error && <ErrorBox>{parsed.error}</ErrorBox>}
 
       <div className="table-wrap" tabIndex={0} role="region" aria-label="Rechte auswählen">
@@ -128,15 +131,17 @@ export default function ChmodTool() {
 
       <ToolSection title="umask">
         <div className="tool-row">
-          <label className="narrow">
-            umask
-            <input
-              type="text"
-              value={umask}
-              autoComplete="off"
-              onChange={(event) => setUmask(event.target.value)}
-            />
-          </label>
+          <Field label="umask" className="narrow">
+            {(control) => (
+              <input
+                {...control}
+                type="text"
+                value={umask}
+                autoComplete="off"
+                onChange={(event) => setUmask(event.target.value)}
+              />
+            )}
+          </Field>
           {masked && (
             <>
               <span>

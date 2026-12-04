@@ -1,3 +1,4 @@
+import { Field } from "../../components/Field";
 import { useState } from "react";
 import { clampInt, useToolParams } from "../params";
 import { Output } from "../ui";
@@ -13,20 +14,22 @@ export default function UuidTool() {
   return (
     <div className="tool-body settings-form">
       <div className="tool-row">
-        <label className="narrow">
-          Anzahl
-          <input
-            type="number"
-            min={1}
-            max={100}
-            value={count}
-            onChange={(event) => {
-              const next = clampInt(event.target.value, 1, 100, 1);
-              setParams({ anzahl: String(next) });
-              setUuids(generate(next));
-            }}
-          />
-        </label>
+        <Field label="Anzahl" className="narrow">
+          {(control) => (
+            <input
+              {...control}
+              type="number"
+              min={1}
+              max={100}
+              value={count}
+              onChange={(event) => {
+                const next = clampInt(event.target.value, 1, 100, 1);
+                setParams({ anzahl: String(next) });
+                setUuids(generate(next));
+              }}
+            />
+          )}
+        </Field>
         <button
           type="button"
           className="button button-primary"

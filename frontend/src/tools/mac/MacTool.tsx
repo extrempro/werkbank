@@ -1,3 +1,4 @@
+import { Field } from "../../components/Field";
 import { FixedChoice } from "../../components/ListChoice";
 import { useEffect, useMemo, useState } from "react";
 import { useToolParams } from "../params";
@@ -46,16 +47,18 @@ export default function MacTool() {
 
   return (
     <div className="tool-body settings-form">
-      <label>
-        MAC-Adressen in beliebiger Schreibweise, auch ganze Ausgaben von arp -a
-        <textarea
-          rows={5}
-          value={text}
-          spellCheck={false}
-          placeholder="00:50:56:ab:cd:ef"
-          onChange={(event) => setText(event.target.value)}
-        />
-      </label>
+      <Field label="MAC-Adressen in beliebiger Schreibweise, auch ganze Ausgaben von arp -a">
+        {(control) => (
+          <textarea
+            {...control}
+            rows={5}
+            value={text}
+            spellCheck={false}
+            placeholder="00:50:56:ab:cd:ef"
+            onChange={(event) => setText(event.target.value)}
+          />
+        )}
+      </Field>
       {hasMacs && (
         <>
           <FixedChoice

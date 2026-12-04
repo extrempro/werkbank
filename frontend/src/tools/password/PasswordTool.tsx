@@ -1,3 +1,4 @@
+import { Field } from "../../components/Field";
 import { useState } from "react";
 import { clampInt, useToolParams } from "../params";
 import { CopyButton, ErrorBox } from "../ui";
@@ -82,26 +83,30 @@ export default function PasswordTool() {
             />
           </label>
           <div className="tool-row">
-            <label className="narrow">
-              Länge genau
-              <input
-                type="number"
-                min={4}
-                max={128}
-                value={length}
-                onChange={(event) => setParams({ laenge: event.target.value })}
-              />
-            </label>
-            <label className="narrow">
-              Anzahl
-              <input
-                type="number"
-                min={1}
-                max={20}
-                value={count}
-                onChange={(event) => setParams({ anzahl: event.target.value })}
-              />
-            </label>
+            <Field label="Länge genau" className="narrow">
+              {(control) => (
+                <input
+                  {...control}
+                  type="number"
+                  min={4}
+                  max={128}
+                  value={length}
+                  onChange={(event) => setParams({ laenge: event.target.value })}
+                />
+              )}
+            </Field>
+            <Field label="Anzahl" className="narrow">
+              {(control) => (
+                <input
+                  {...control}
+                  type="number"
+                  min={1}
+                  max={20}
+                  value={count}
+                  onChange={(event) => setParams({ anzahl: event.target.value })}
+                />
+              )}
+            </Field>
           </div>
         </div>
 

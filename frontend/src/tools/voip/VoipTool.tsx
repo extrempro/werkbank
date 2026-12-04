@@ -1,3 +1,4 @@
+import { Field } from "../../components/Field";
 import { FixedChoice } from "../../components/ListChoice";
 import { NumField, Tile, Tiles, dec, intParam, num, percent } from "../calc";
 import { useToolParams } from "../params";
@@ -65,16 +66,18 @@ export default function VoipTool() {
           />
         </div>
         <div className="tool-field">
-          <label>
-            Gleichzeitige Gespräche
-            <input
-              type="number"
-              min={1}
-              max={100000}
-              value={params.anzahl}
-              onChange={(event) => setParams({ anzahl: event.target.value })}
-            />
-          </label>
+          <Field label="Gleichzeitige Gespräche">
+            {(control) => (
+              <input
+                {...control}
+                type="number"
+                min={1}
+                max={100000}
+                value={params.anzahl}
+                onChange={(event) => setParams({ anzahl: event.target.value })}
+              />
+            )}
+          </Field>
         </div>
         <div className="tool-field">
           <FixedChoice

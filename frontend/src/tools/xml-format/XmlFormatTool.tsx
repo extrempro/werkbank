@@ -1,3 +1,4 @@
+import { Field } from "../../components/Field";
 import { FixedChoice } from "../../components/ListChoice";
 import { useMemo, useState } from "react";
 import { formatXml, minifyXml, parseXml, walk } from "../lib/xml";
@@ -42,10 +43,16 @@ export default function XmlFormatTool() {
         ]}
         onChange={(value) => setParams({ ausgabe: value })}
       />
-      <label>
-        Eingabe
-        <textarea rows={12} value={text} onChange={(event) => setText(event.target.value)} />
-      </label>
+      <Field label="Eingabe">
+        {(control) => (
+          <textarea
+            {...control}
+            rows={12}
+            value={text}
+            onChange={(event) => setText(event.target.value)}
+          />
+        )}
+      </Field>
       {result && "error" in result && <ErrorBox>{result.error}</ErrorBox>}
       {result && "output" in result && (
         <>

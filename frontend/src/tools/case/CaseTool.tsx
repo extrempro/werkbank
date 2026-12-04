@@ -1,3 +1,4 @@
+import { Field } from "../../components/Field";
 import { useState } from "react";
 import { InfoTable } from "../ui";
 import { conversions } from "./case";
@@ -7,15 +8,17 @@ export default function CaseTool() {
   const [text, setText] = useState("");
   return (
     <div className="tool-body settings-form">
-      <label>
-        Eingabe
-        <textarea
-          rows={4}
-          value={text}
-          onChange={(event) => setText(event.target.value)}
-          placeholder="Mein Server Name"
-        />
-      </label>
+      <Field label="Eingabe">
+        {(control) => (
+          <textarea
+            {...control}
+            rows={4}
+            value={text}
+            onChange={(event) => setText(event.target.value)}
+            placeholder="Mein Server Name"
+          />
+        )}
+      </Field>
       {text && (
         <InfoTable
           caption="Schreibweisen"

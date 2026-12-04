@@ -1,3 +1,4 @@
+import { Field } from "../../components/Field";
 import { useEffect, useState } from "react";
 import { CopyButton, ErrorBox, InfoTable, numberDuplicates, Output, ToolSection } from "../ui";
 import { analyzeSaml, decodeSaml, type SamlInfo } from "./saml";
@@ -36,17 +37,19 @@ export default function SamlTool() {
 
   return (
     <div className="tool-body settings-form">
-      <label>
-        SAMLResponse / SAMLRequest, ganze URL oder XML
-        <textarea
-          rows={6}
-          value={input}
-          onChange={(event) => setInput(event.target.value)}
-          placeholder="PHNhbWxwOlJlc3BvbnNl… oder https://login…?SAMLRequest=…"
-          autoComplete="off"
-          spellCheck={false}
-        />
-      </label>
+      <Field label="SAMLResponse / SAMLRequest, ganze URL oder XML">
+        {(control) => (
+          <textarea
+            {...control}
+            rows={6}
+            value={input}
+            onChange={(event) => setInput(event.target.value)}
+            placeholder="PHNhbWxwOlJlc3BvbnNl… oder https://login…?SAMLRequest=…"
+            autoComplete="off"
+            spellCheck={false}
+          />
+        )}
+      </Field>
       <p className="small">
         Den Wert findet man zum Beispiel in den Entwicklertools des Browsers (Netzwerk → POST an den
         Dienst → Formulardaten). Er wird nur hier im Browser ausgewertet.

@@ -1,3 +1,4 @@
+import { Field } from "../../components/Field";
 import { useMemo, useState } from "react";
 import type { IpVersion } from "../cidr/ip";
 import { formatCountShort } from "../cidr/subnet";
@@ -23,16 +24,18 @@ export default function SupernetTool() {
 
   return (
     <div className="tool-body settings-form">
-      <label>
-        Netze, Adressen oder Bereiche (je Zeile eines, oder mit Komma oder Leerzeichen getrennt)
-        <textarea
-          rows={8}
-          value={list}
-          spellCheck={false}
-          placeholder={"192.168.0.0/24\n192.168.1.0/24\n10.0.0.5\n172.16.0.10 - 172.16.0.20"}
-          onChange={(event) => setList(event.target.value)}
-        />
-      </label>
+      <Field label="Netze, Adressen oder Bereiche (je Zeile eines, oder mit Komma oder Leerzeichen getrennt)">
+        {(control) => (
+          <textarea
+            {...control}
+            rows={8}
+            value={list}
+            spellCheck={false}
+            placeholder={"192.168.0.0/24\n192.168.1.0/24\n10.0.0.5\n172.16.0.10 - 172.16.0.20"}
+            onChange={(event) => setList(event.target.value)}
+          />
+        )}
+      </Field>
       {parsed.invalid.length > 0 && <ErrorBox>Nicht erkannt: {parsed.invalid.join(", ")}</ErrorBox>}
       {parsed.unaligned.length > 0 && (
         <p className="hint-box hint-warn" role="status">

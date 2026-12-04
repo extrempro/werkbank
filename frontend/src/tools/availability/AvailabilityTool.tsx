@@ -1,3 +1,4 @@
+import { Field } from "../../components/Field";
 import { useState } from "react";
 import { DataTable, NumField, Tile, Tiles, num } from "../calc";
 import { useToolParams } from "../params";
@@ -96,10 +97,16 @@ export default function AvailabilityTool() {
       </ToolSection>
 
       <ToolSection title="Gesamtsystem aus mehreren Komponenten">
-        <label>
-          Komponenten
-          <textarea rows={6} value={parts} onChange={(event) => setParts(event.target.value)} />
-        </label>
+        <Field label="Komponenten">
+          {(control) => (
+            <textarea
+              {...control}
+              rows={6}
+              value={parts}
+              onChange={(event) => setParts(event.target.value)}
+            />
+          )}
+        </Field>
         <p className="small">
           Je Zeile: Name; Verfügbarkeit in %; Anzahl redundanter Geräte (freiwillig).
         </p>

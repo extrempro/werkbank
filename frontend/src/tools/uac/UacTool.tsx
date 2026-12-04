@@ -1,3 +1,4 @@
+import { Field } from "../../components/Field";
 import { useMemo } from "react";
 import { useToolParams } from "../params";
 import { CopyButton, ErrorBox, InfoTable, ToolSection } from "../ui";
@@ -24,17 +25,19 @@ export default function UacTool() {
   return (
     <div className="tool-body settings-form">
       <div className="tool-row">
-        <label className="narrow">
-          Wert
-          <input
-            type="text"
-            className="mono"
-            autoComplete="off"
-            spellCheck={false}
-            value={input}
-            onChange={(event) => setParams({ wert: event.target.value })}
-          />
-        </label>
+        <Field label="Wert" className="narrow">
+          {(control) => (
+            <input
+              {...control}
+              type="text"
+              className={`${control.className} mono`}
+              autoComplete="off"
+              spellCheck={false}
+              value={input}
+              onChange={(event) => setParams({ wert: event.target.value })}
+            />
+          )}
+        </Field>
         {value !== null && (
           <p className="badges" role="status">
             <span className="pill pill-neutral mono">{value}</span>

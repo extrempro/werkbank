@@ -1,3 +1,4 @@
+import { Field } from "../../components/Field";
 import { FixedChoice } from "../../components/ListChoice";
 import { useMemo, useState } from "react";
 import { formatSql, minifySql } from "../lib/sql";
@@ -109,15 +110,17 @@ function SqlFormatter({
           </label>
         </fieldset>
       )}
-      <label>
-        Eingabe
-        <textarea
-          rows={10}
-          value={text}
-          onChange={(event) => setText(event.target.value)}
-          placeholder="select a.name, count(*) from users a join logins l on l.uid = a.id group by a.name"
-        />
-      </label>
+      <Field label="Eingabe">
+        {(control) => (
+          <textarea
+            {...control}
+            rows={10}
+            value={text}
+            onChange={(event) => setText(event.target.value)}
+            placeholder="select a.name, count(*) from users a join logins l on l.uid = a.id group by a.name"
+          />
+        )}
+      </Field>
       <Output value={output} label="Formatiert" />
       <p className="small">
         Formatiert nur; die Abfrage wird nicht ausgeführt und nicht auf Fehler geprüft.
@@ -181,17 +184,19 @@ function SqlJoins({ type, onType }: { type: JoinType; onType: (type: JoinType) =
   ) => (
     <fieldset className="tool-options">
       <legend>{side}</legend>
-      <label>
-        Name
-        <input
-          type="text"
-          className="mono"
-          value={name}
-          onChange={(event) => setName(cleanName(event.target.value))}
-          autoComplete="off"
-          spellCheck={false}
-        />
-      </label>
+      <Field label="Name">
+        {(control) => (
+          <input
+            {...control}
+            type="text"
+            className={`${control.className} mono`}
+            value={name}
+            onChange={(event) => setName(cleanName(event.target.value))}
+            autoComplete="off"
+            spellCheck={false}
+          />
+        )}
+      </Field>
       <FixedChoice
         label="Verknüpfen über"
         value={key}
@@ -199,10 +204,16 @@ function SqlJoins({ type, onType }: { type: JoinType; onType: (type: JoinType) =
         options={(table?.columns ?? []).map((column) => ({ value: column, label: column }))}
         onChange={setKey}
       />
-      <label>
-        Daten
-        <textarea rows={6} value={data} onChange={(event) => setData(event.target.value)} />
-      </label>
+      <Field label="Daten">
+        {(control) => (
+          <textarea
+            {...control}
+            rows={6}
+            value={data}
+            onChange={(event) => setData(event.target.value)}
+          />
+        )}
+      </Field>
     </fieldset>
   );
 

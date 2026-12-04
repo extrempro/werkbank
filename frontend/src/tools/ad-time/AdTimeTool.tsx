@@ -1,3 +1,4 @@
+import { Field } from "../../components/Field";
 import { useMemo, useState } from "react";
 import { useToolParams } from "../params";
 import { ErrorBox, InfoTable, ToolSection, type InfoRow } from "../ui";
@@ -57,18 +58,20 @@ export default function AdTimeTool() {
     <div className="tool-body settings-form">
       <ToolSection title="AD-Wert → Datum">
         <div className="tool-field">
-          <label>
-            AD-Wert
-            <input
-              type="text"
-              className="mono"
-              autoComplete="off"
-              spellCheck={false}
-              value={input}
-              placeholder="133485408000000000"
-              onChange={(event) => setParams({ wert: event.target.value })}
-            />
-          </label>
+          <Field label="AD-Wert">
+            {(control) => (
+              <input
+                {...control}
+                type="text"
+                className={`${control.className} mono`}
+                autoComplete="off"
+                spellCheck={false}
+                value={input}
+                placeholder="133485408000000000"
+                onChange={(event) => setParams({ wert: event.target.value })}
+              />
+            )}
+          </Field>
           <p className="small">
             FILETIME (z. B. 133485408000000000) oder Generalized Time (z. B. 20231015123045.0Z).
           </p>
@@ -88,14 +91,16 @@ export default function AdTimeTool() {
       </ToolSection>
 
       <ToolSection title="Datum → AD-Wert">
-        <label className="narrow">
-          Datum und Uhrzeit (lokal)
-          <input
-            type="datetime-local"
-            value={dateInput}
-            onChange={(event) => setDateInput(event.target.value)}
-          />
-        </label>
+        <Field label="Datum und Uhrzeit (lokal)" className="narrow">
+          {(control) => (
+            <input
+              {...control}
+              type="datetime-local"
+              value={dateInput}
+              onChange={(event) => setDateInput(event.target.value)}
+            />
+          )}
+        </Field>
         {reverse && (
           <InfoTable
             caption="AD-Wert zum Datum"

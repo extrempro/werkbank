@@ -1,3 +1,4 @@
+import { Field } from "../../components/Field";
 import { useMemo, useState } from "react";
 import { useToolParams } from "../params";
 import { ErrorBox, Output, ToolSection } from "../ui";
@@ -43,18 +44,20 @@ export default function RegexTool() {
 
   return (
     <div className="tool-body settings-form">
-      <label>
-        Ausdruck
-        <input
-          type="text"
-          className="mono"
-          value={pattern}
-          onChange={(event) => setParams({ ausdruck: event.target.value })}
-          placeholder={String.raw`(\d+)\.(\d+)`}
-          autoComplete="off"
-          spellCheck={false}
-        />
-      </label>
+      <Field label="Ausdruck">
+        {(control) => (
+          <input
+            {...control}
+            type="text"
+            className={`${control.className} mono`}
+            value={pattern}
+            onChange={(event) => setParams({ ausdruck: event.target.value })}
+            placeholder={String.raw`(\d+)\.(\d+)`}
+            autoComplete="off"
+            spellCheck={false}
+          />
+        )}
+      </Field>
       <fieldset className="tool-options">
         <legend>Schalter</legend>
         {FLAGS.map(([flag, label]) => (
@@ -84,10 +87,16 @@ export default function RegexTool() {
           </button>
         ))}
       </div>
-      <label>
-        Testtext
-        <textarea rows={8} value={text} onChange={(event) => setText(event.target.value)} />
-      </label>
+      <Field label="Testtext">
+        {(control) => (
+          <textarea
+            {...control}
+            rows={8}
+            value={text}
+            onChange={(event) => setText(event.target.value)}
+          />
+        )}
+      </Field>
       {result && "error" in result && <ErrorBox>{result.error}</ErrorBox>}
       {result && "matches" in result && (
         <>
@@ -163,18 +172,20 @@ export default function RegexTool() {
           </label>
           {useReplace && (
             <>
-              <label>
-                Ersetzen durch
-                <input
-                  type="text"
-                  className="mono"
-                  value={replace}
-                  onChange={(event) => setReplace(event.target.value)}
-                  placeholder="$2.$1"
-                  autoComplete="off"
-                  spellCheck={false}
-                />
-              </label>
+              <Field label="Ersetzen durch">
+                {(control) => (
+                  <input
+                    {...control}
+                    type="text"
+                    className={`${control.className} mono`}
+                    value={replace}
+                    onChange={(event) => setReplace(event.target.value)}
+                    placeholder="$2.$1"
+                    autoComplete="off"
+                    spellCheck={false}
+                  />
+                )}
+              </Field>
               <Output value={result.replaced ?? ""} />
             </>
           )}

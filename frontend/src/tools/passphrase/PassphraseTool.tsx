@@ -1,3 +1,4 @@
+import { Field } from "../../components/Field";
 import { FixedChoice } from "../../components/ListChoice";
 import { useEffect, useState } from "react";
 import { clampInt, useToolParams } from "../params";
@@ -103,16 +104,18 @@ export default function PassphraseTool() {
             />
           </label>
           <div className="tool-row">
-            <label className="narrow">
-              Anzahl
-              <input
-                type="number"
-                min={1}
-                max={20}
-                value={params.anzahl}
-                onChange={(event) => setParams({ anzahl: event.target.value })}
-              />
-            </label>
+            <Field label="Anzahl" className="narrow">
+              {(control) => (
+                <input
+                  {...control}
+                  type="number"
+                  min={1}
+                  max={20}
+                  value={params.anzahl}
+                  onChange={(event) => setParams({ anzahl: event.target.value })}
+                />
+              )}
+            </Field>
             <FixedChoice
               label="Trennzeichen"
               value={separatorKey}

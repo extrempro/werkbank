@@ -1,3 +1,4 @@
+import { Field } from "../../components/Field";
 import { useMemo, useState } from "react";
 import { ErrorBox, InfoTable } from "../ui";
 import { convertGuid, guidKindLabels } from "./guid";
@@ -20,18 +21,20 @@ export default function GuidConvertTool() {
   return (
     <div className="tool-body settings-form">
       <div className="tool-field">
-        <label>
-          Kennung
-          <input
-            type="text"
-            className="mono"
-            autoComplete="off"
-            spellCheck={false}
-            value={input}
-            placeholder="748b2d72-706b-42f8-8b25-82fd8733860f"
-            onChange={(event) => setInput(event.target.value)}
-          />
-        </label>
+        <Field label="Kennung">
+          {(control) => (
+            <input
+              {...control}
+              type="text"
+              className={`${control.className} mono`}
+              autoComplete="off"
+              spellCheck={false}
+              value={input}
+              placeholder="748b2d72-706b-42f8-8b25-82fd8733860f"
+              onChange={(event) => setInput(event.target.value)}
+            />
+          )}
+        </Field>
         <p className="small">
           GUID, ImmutableID (Base64), Hex-Bytes oder die Form für LDAP-Filter.
         </p>

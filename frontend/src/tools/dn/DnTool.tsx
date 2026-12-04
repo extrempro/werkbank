@@ -1,3 +1,4 @@
+import { Field } from "../../components/Field";
 import { useMemo, useState } from "react";
 import { analyzeDn, canonicalToDn } from "../ldap/ldap";
 import { CopyButton, ErrorBox, InfoTable, ToolSection } from "../ui";
@@ -51,18 +52,20 @@ export default function DnTool() {
   return (
     <div className="tool-body settings-form">
       <ToolSection title="DN zerlegen">
-        <label>
-          Distinguished Name
-          <input
-            type="text"
-            className="mono"
-            autoComplete="off"
-            spellCheck={false}
-            value={dn}
-            onChange={(event) => setDn(event.target.value)}
-            placeholder={"CN=Muster\\, Max,OU=Vertrieb,OU=Benutzer,DC=example,DC=com"}
-          />
-        </label>
+        <Field label="Distinguished Name">
+          {(control) => (
+            <input
+              {...control}
+              type="text"
+              className={`${control.className} mono`}
+              autoComplete="off"
+              spellCheck={false}
+              value={dn}
+              onChange={(event) => setDn(event.target.value)}
+              placeholder={"CN=Muster\\, Max,OU=Vertrieb,OU=Benutzer,DC=example,DC=com"}
+            />
+          )}
+        </Field>
         {info && "error" in info && <ErrorBox>{info.error}</ErrorBox>}
         {info && !("error" in info) && (
           <>
@@ -112,18 +115,20 @@ export default function DnTool() {
 
       <ToolSection title="canonicalName → DN">
         <div className="tool-field">
-          <label>
-            canonicalName
-            <input
-              type="text"
-              className="mono"
-              autoComplete="off"
-              spellCheck={false}
-              value={canonical}
-              onChange={(event) => setCanonical(event.target.value)}
-              placeholder="example.com/Benutzer/Vertrieb/Max Muster"
-            />
-          </label>
+          <Field label="canonicalName">
+            {(control) => (
+              <input
+                {...control}
+                type="text"
+                className={`${control.className} mono`}
+                autoComplete="off"
+                spellCheck={false}
+                value={canonical}
+                onChange={(event) => setCanonical(event.target.value)}
+                placeholder="example.com/Benutzer/Vertrieb/Max Muster"
+              />
+            )}
+          </Field>
           <p className="small">
             Wie in „Active Directory-Benutzer und -Computer“ auf der Registerkarte „Objekt“.
           </p>

@@ -1,3 +1,4 @@
+import { Field } from "../../components/Field";
 import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { NetNotice } from "../NetNotice";
 import { downloadBlob } from "../download";
@@ -407,18 +408,20 @@ export default function DnsLookupTool() {
       />
 
       <form className="tool-row" onSubmit={onSubmit}>
-        <label>
-          {mode === "subdomains" ? "Domain" : "Domain oder IP-Adresse"}
-          <input
-            type="text"
-            value={domain}
-            spellCheck={false}
-            placeholder={
-              mode === "subdomains" ? "example.com" : "example.com, *.example.com oder 192.0.2.10"
-            }
-            onChange={(event) => setDomain(event.target.value)}
-          />
-        </label>
+        <Field label={mode === "subdomains" ? "Domain" : "Domain oder IP-Adresse"}>
+          {(control) => (
+            <input
+              {...control}
+              type="text"
+              value={domain}
+              spellCheck={false}
+              placeholder={
+                mode === "subdomains" ? "example.com" : "example.com, *.example.com oder 192.0.2.10"
+              }
+              onChange={(event) => setDomain(event.target.value)}
+            />
+          )}
+        </Field>
         <button
           type="submit"
           className="button button-primary"

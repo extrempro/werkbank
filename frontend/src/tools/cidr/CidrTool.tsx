@@ -1,3 +1,4 @@
+import { Field } from "../../components/Field";
 import { FixedChoice } from "../../components/ListChoice";
 import { useMemo, useState, type ReactNode } from "react";
 import { clampInt, useToolParams } from "../params";
@@ -139,17 +140,19 @@ export default function CidrTool() {
   return (
     <div className="tool-body settings-form">
       <div className="form-grid">
-        <label>
-          Netz, Adresse oder Bereich
-          <input
-            type="text"
-            value={cidr}
-            autoComplete="off"
-            spellCheck={false}
-            placeholder="192.168.10.0/24"
-            onChange={(event) => setParams({ netz: event.target.value })}
-          />
-        </label>
+        <Field label="Netz, Adresse oder Bereich">
+          {(control) => (
+            <input
+              {...control}
+              type="text"
+              value={cidr}
+              autoComplete="off"
+              spellCheck={false}
+              placeholder="192.168.10.0/24"
+              onChange={(event) => setParams({ netz: event.target.value })}
+            />
+          )}
+        </Field>
         <FixedChoice
           label="Präfix oder Maske"
           value={input?.kind === "network" ? String(input.prefix) : ""}
@@ -161,16 +164,18 @@ export default function CidrTool() {
           }))}
           onChange={(value) => setPrefix(Number(value))}
         />
-        <label>
-          Benötigte Hosts {version === 6 && "(nur IPv4)"}
-          <input
-            type="number"
-            min={1}
-            value={hosts}
-            disabled={version === 6}
-            onChange={(event) => onHosts(event.target.value)}
-          />
-        </label>
+        <Field label={`Benötigte Hosts ${version === 6 && "(nur IPv4)"}`}>
+          {(control) => (
+            <input
+              {...control}
+              type="number"
+              min={1}
+              value={hosts}
+              disabled={version === 6}
+              onChange={(event) => onHosts(event.target.value)}
+            />
+          )}
+        </Field>
       </div>
 
       {hosts && hostsPrefix !== null && version === 4 && (
@@ -483,17 +488,19 @@ function CheckAddress({
   return (
     <ToolSection title="Adresse prüfen">
       <div className="tool-row">
-        <label className="narrow">
-          Adresse
-          <input
-            type="text"
-            value={value}
-            autoComplete="off"
-            spellCheck={false}
-            placeholder={info.version === 4 ? "192.168.10.200" : "2001:db8::42"}
-            onChange={(event) => onChange(event.target.value)}
-          />
-        </label>
+        <Field label="Adresse" className="narrow">
+          {(control) => (
+            <input
+              {...control}
+              type="text"
+              value={value}
+              autoComplete="off"
+              spellCheck={false}
+              placeholder={info.version === 4 ? "192.168.10.200" : "2001:db8::42"}
+              onChange={(event) => onChange(event.target.value)}
+            />
+          )}
+        </Field>
         <span role="status">{result}</span>
       </div>
     </ToolSection>

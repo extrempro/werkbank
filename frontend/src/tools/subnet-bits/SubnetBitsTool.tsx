@@ -1,3 +1,4 @@
+import { Field } from "../../components/Field";
 import { clampInt, useToolParams } from "../params";
 import { ErrorBox, InfoTable, ToolSection, type InfoRow } from "../ui";
 import { subnetBits, type BitsResult } from "./bits";
@@ -88,34 +89,40 @@ export default function SubnetBitsTool() {
   return (
     <div className="tool-body settings-form">
       <div className="form-grid">
-        <label>
-          Ausgangsnetz
-          <input
-            type="text"
-            value={params.netz}
-            autoComplete="off"
-            spellCheck={false}
-            onChange={(event) => setParams({ netz: event.target.value })}
-          />
-        </label>
-        <label>
-          Benötigte Subnetze
-          <input
-            type="number"
-            min={1}
-            value={subnets}
-            onChange={(event) => setParams({ subnetze: event.target.value })}
-          />
-        </label>
-        <label>
-          Hosts je Subnetz (0 = egal)
-          <input
-            type="number"
-            min={0}
-            value={hosts}
-            onChange={(event) => setParams({ hosts: event.target.value })}
-          />
-        </label>
+        <Field label="Ausgangsnetz">
+          {(control) => (
+            <input
+              {...control}
+              type="text"
+              value={params.netz}
+              autoComplete="off"
+              spellCheck={false}
+              onChange={(event) => setParams({ netz: event.target.value })}
+            />
+          )}
+        </Field>
+        <Field label="Benötigte Subnetze">
+          {(control) => (
+            <input
+              {...control}
+              type="number"
+              min={1}
+              value={subnets}
+              onChange={(event) => setParams({ subnetze: event.target.value })}
+            />
+          )}
+        </Field>
+        <Field label="Hosts je Subnetz (0 = egal)">
+          {(control) => (
+            <input
+              {...control}
+              type="number"
+              min={0}
+              value={hosts}
+              onChange={(event) => setParams({ hosts: event.target.value })}
+            />
+          )}
+        </Field>
       </div>
 
       {error && <ErrorBox>{error}</ErrorBox>}

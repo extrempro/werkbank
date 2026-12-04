@@ -1,3 +1,4 @@
+import { Field } from "../../components/Field";
 import { FixedChoice } from "../../components/ListChoice";
 import { useToolParams } from "../params";
 import { ErrorBox, InfoTable, ToolSection } from "../ui";
@@ -33,17 +34,19 @@ export default function DataUnitsTool() {
   return (
     <div className="tool-body settings-form">
       <div className="tool-row">
-        <label className="narrow">
-          Wert
-          <input
-            type="text"
-            className="mono"
-            inputMode="decimal"
-            autoComplete="off"
-            value={params.wert}
-            onChange={(event) => setParams({ wert: event.target.value })}
-          />
-        </label>
+        <Field label="Wert" className="narrow">
+          {(control) => (
+            <input
+              {...control}
+              type="text"
+              className={`${control.className} mono`}
+              inputMode="decimal"
+              autoComplete="off"
+              value={params.wert}
+              onChange={(event) => setParams({ wert: event.target.value })}
+            />
+          )}
+        </Field>
         <FixedChoice
           label="Einheit"
           value={String(unit?.id ?? "TB")}

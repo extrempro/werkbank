@@ -1,3 +1,4 @@
+import { Field } from "../../components/Field";
 import { FixedChoice } from "../../components/ListChoice";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { NetNotice } from "../NetNotice";
@@ -175,26 +176,30 @@ export default function MailCheckTool() {
   return (
     <div className="tool-body settings-form">
       <form className="tool-row" onSubmit={onSubmit}>
-        <label>
-          Domain
-          <input
-            type="text"
-            value={domain}
-            spellCheck={false}
-            placeholder="example.com"
-            onChange={(event) => setDomain(event.target.value)}
-          />
-        </label>
-        <label>
-          DKIM-Selektoren (freiwillig)
-          <input
-            type="text"
-            value={selectors}
-            spellCheck={false}
-            placeholder="z. B. s1, mail2024"
-            onChange={(event) => setSelectors(event.target.value)}
-          />
-        </label>
+        <Field label="Domain">
+          {(control) => (
+            <input
+              {...control}
+              type="text"
+              value={domain}
+              spellCheck={false}
+              placeholder="example.com"
+              onChange={(event) => setDomain(event.target.value)}
+            />
+          )}
+        </Field>
+        <Field label="DKIM-Selektoren (freiwillig)">
+          {(control) => (
+            <input
+              {...control}
+              type="text"
+              value={selectors}
+              spellCheck={false}
+              placeholder="z. B. s1, mail2024"
+              onChange={(event) => setSelectors(event.target.value)}
+            />
+          )}
+        </Field>
         <FixedChoice
           label="Resolver"
           value={String(resolver.id)}
