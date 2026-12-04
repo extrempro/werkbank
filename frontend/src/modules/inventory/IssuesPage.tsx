@@ -773,6 +773,7 @@ function IssueDetail({
             )}
             {canEdit && (
               <form className="form-stack" onSubmit={onHandover} noValidate>
+                <RequiredNote />
                 <p className="small">
                   {issue.confirm_method === "link"
                     ? "Ist die Person doch selbst da, kann sie auch hier unterschreiben."

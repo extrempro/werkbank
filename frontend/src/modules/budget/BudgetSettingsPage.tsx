@@ -1,3 +1,4 @@
+import { Field } from "../../components/Field";
 import { useEffect, useState, type FormEvent } from "react";
 import { errorText } from "../../api";
 import {
@@ -63,37 +64,43 @@ function SettingsForm({ initial }: { initial: BudgetSettings }) {
       </div>
       <form className="detail-body settings-form" onSubmit={onSubmit} noValidate>
         <div className="tool-row">
-          <label className="narrow">
-            Beginn des Geschäftsjahrs
-            <select
-              value={startMonth}
-              onChange={(event) => setStartMonth(Number(event.target.value))}
-            >
-              {MONTHS.map((month, index) => (
-                <option key={month} value={index + 1}>
-                  1. {month}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="narrow">
-            Bezeichnung
-            <input
-              type="text"
-              value={yearLabel}
-              maxLength={30}
-              onChange={(event) => setYearLabel(event.target.value)}
-            />
-          </label>
-          <label className="narrow">
-            Kostenstelle (freiwillig)
-            <input
-              type="text"
-              value={costCenter}
-              maxLength={40}
-              onChange={(event) => setCostCenter(event.target.value)}
-            />
-          </label>
+          <Field label="Beginn des Geschäftsjahrs" className="narrow">
+            {(control) => (
+              <select
+                {...control}
+                value={startMonth}
+                onChange={(event) => setStartMonth(Number(event.target.value))}
+              >
+                {MONTHS.map((month, index) => (
+                  <option key={month} value={index + 1}>
+                    1. {month}
+                  </option>
+                ))}
+              </select>
+            )}
+          </Field>
+          <Field label="Bezeichnung" className="narrow">
+            {(control) => (
+              <input
+                {...control}
+                type="text"
+                value={yearLabel}
+                maxLength={30}
+                onChange={(event) => setYearLabel(event.target.value)}
+              />
+            )}
+          </Field>
+          <Field label="Kostenstelle (freiwillig)" className="narrow">
+            {(control) => (
+              <input
+                {...control}
+                type="text"
+                value={costCenter}
+                maxLength={40}
+                onChange={(event) => setCostCenter(event.target.value)}
+              />
+            )}
+          </Field>
         </div>
         <p className="small">
           Das Geschäftsjahr dauert zwölf Monate und endet am letzten Tag im {endMonth}. Die
@@ -142,15 +149,17 @@ function TagRow({ tag, onChanged }: { tag: TagCount; onChanged: (text: string) =
     <li>
       {editing ? (
         <form className="budget-merge settings-form" onSubmit={onRename} noValidate>
-          <label className="narrow">
-            Neuer Name für {tag.tag}
-            <input
-              type="text"
-              value={name}
-              maxLength={TAG_MAX_LENGTH}
-              onChange={(event) => setName(event.target.value)}
-            />
-          </label>
+          <Field label={`Neuer Name für ${tag.tag}`} className="narrow">
+            {(control) => (
+              <input
+                {...control}
+                type="text"
+                value={name}
+                maxLength={TAG_MAX_LENGTH}
+                onChange={(event) => setName(event.target.value)}
+              />
+            )}
+          </Field>
           <button key="speichern" type="submit" className="button button-primary" disabled={busy}>
             Umbenennen
           </button>
@@ -268,15 +277,17 @@ function TagsSection() {
           dabei kein Tag mehr bleibt, wird gelöscht.
         </p>
         <form className="budget-merge settings-form" onSubmit={onAdd} noValidate>
-          <label className="narrow">
-            Neuer Tag
-            <input
-              type="text"
-              value={name}
-              maxLength={TAG_MAX_LENGTH}
-              onChange={(event) => setName(event.target.value)}
-            />
-          </label>
+          <Field label="Neuer Tag" className="narrow">
+            {(control) => (
+              <input
+                {...control}
+                type="text"
+                value={name}
+                maxLength={TAG_MAX_LENGTH}
+                onChange={(event) => setName(event.target.value)}
+              />
+            )}
+          </Field>
           <button type="submit" className="button button-secondary" disabled={busy}>
             Tag anlegen
           </button>

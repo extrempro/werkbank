@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from "react";
-import { Segmented } from "../../components/Field";
+import { Segmented, Field } from "../../components/Field";
 import { errorText } from "../../api";
 import { ConfirmButton } from "../../components/ConfirmDialog";
 import { FileDrop } from "../../components/FileDrop";
@@ -502,28 +502,32 @@ function NewEntryForm({
 
   return (
     <form className="settings-form tool-row loc-new" onSubmit={onSubmit} noValidate>
-      <label>
-        {NEW_LABEL[kind]}
-        <input
-          type="text"
-          value={name}
-          maxLength={80}
-          autoComplete="off"
-          onChange={(event) => setName(event.target.value)}
-        />
-      </label>
-      {kind === "etage" && (
-        <label className="narrow">
-          Reihenfolge
+      <Field label={NEW_LABEL[kind]}>
+        {(control) => (
           <input
-            type="number"
-            inputMode="numeric"
-            min={-20}
-            max={200}
-            value={position}
-            onChange={(event) => setPosition(event.target.value)}
+            {...control}
+            type="text"
+            value={name}
+            maxLength={80}
+            autoComplete="off"
+            onChange={(event) => setName(event.target.value)}
           />
-        </label>
+        )}
+      </Field>
+      {kind === "etage" && (
+        <Field label="Reihenfolge" className="narrow">
+          {(control) => (
+            <input
+              {...control}
+              type="number"
+              inputMode="numeric"
+              min={-20}
+              max={200}
+              value={position}
+              onChange={(event) => setPosition(event.target.value)}
+            />
+          )}
+        </Field>
       )}
       <button type="submit" className="button button-secondary">
         Anlegen
@@ -576,27 +580,31 @@ function RenameDelete({
     <div className="loc-edit">
       {editing ? (
         <form className="settings-form tool-row" onSubmit={onSubmit} noValidate>
-          <label>
-            Name ({label})
-            <input
-              type="text"
-              value={value}
-              maxLength={80}
-              onChange={(event) => setValue(event.target.value)}
-            />
-          </label>
-          {extra && (
-            <label className="narrow">
-              {extra.label}
+          <Field label={`Name (${label})`}>
+            {(control) => (
               <input
-                type="number"
-                inputMode="numeric"
-                min={-20}
-                max={200}
-                value={extraValue}
-                onChange={(event) => setExtraValue(event.target.value)}
+                {...control}
+                type="text"
+                value={value}
+                maxLength={80}
+                onChange={(event) => setValue(event.target.value)}
               />
-            </label>
+            )}
+          </Field>
+          {extra && (
+            <Field label={extra.label} className="narrow">
+              {(control) => (
+                <input
+                  {...control}
+                  type="number"
+                  inputMode="numeric"
+                  min={-20}
+                  max={200}
+                  value={extraValue}
+                  onChange={(event) => setExtraValue(event.target.value)}
+                />
+              )}
+            </Field>
           )}
           <button type="submit" className="button button-primary">
             Änderungen speichern
@@ -803,25 +811,29 @@ function RoomPanel({
       )}
       {canEdit ? (
         <form className="settings-form form-stack" onSubmit={onSubmit} noValidate>
-          <label>
-            Name
-            <input
-              type="text"
-              value={name}
-              maxLength={80}
-              onChange={(event) => setName(event.target.value)}
-            />
-          </label>
-          <label>
-            Nutzung oder Beschreibung (freiwillig)
-            <input
-              type="text"
-              value={description}
-              maxLength={120}
-              placeholder="z. B. Besprechung, Technik, Büro"
-              onChange={(event) => setDescription(event.target.value)}
-            />
-          </label>
+          <Field label="Name">
+            {(control) => (
+              <input
+                {...control}
+                type="text"
+                value={name}
+                maxLength={80}
+                onChange={(event) => setName(event.target.value)}
+              />
+            )}
+          </Field>
+          <Field label="Nutzung oder Beschreibung (freiwillig)">
+            {(control) => (
+              <input
+                {...control}
+                type="text"
+                value={description}
+                maxLength={120}
+                placeholder="z. B. Besprechung, Technik, Büro"
+                onChange={(event) => setDescription(event.target.value)}
+              />
+            )}
+          </Field>
           <details className="room-rect-details">
             <summary>Lage mit Zahlen ändern</summary>
             <fieldset className="room-rect">
@@ -906,16 +918,18 @@ function NewRoomForm({
   };
   return (
     <form className="hint-box confirm-box settings-form form-stack" onSubmit={onSubmit} noValidate>
-      <label>
-        Name des neuen Raums
-        <input
-          type="text"
-          value={name}
-          maxLength={80}
-          autoFocus
-          onChange={(event) => setName(event.target.value)}
-        />
-      </label>
+      <Field label="Name des neuen Raums">
+        {(control) => (
+          <input
+            {...control}
+            type="text"
+            value={name}
+            maxLength={80}
+            autoFocus
+            onChange={(event) => setName(event.target.value)}
+          />
+        )}
+      </Field>
       {error && (
         <p role="alert" className="hint-box hint-bad">
           {error}

@@ -1300,24 +1300,26 @@ export function ItemsPage({
         </div>
         {overview && (
           <div className="budget-head-actions settings-form">
-            <label className="narrow">
-              {label}
-              <select
-                value={overview.year}
-                onChange={(event) => {
-                  setMessage(null);
-                  showItem(null);
-                  rememberYear(Number(event.target.value));
-                  setYear(Number(event.target.value));
-                }}
-              >
-                {overview.years.map((entry) => (
-                  <option key={entry.year} value={entry.year}>
-                    {entry.name}
-                  </option>
-                ))}
-              </select>
-            </label>
+            <Field label={label} className="narrow">
+              {(control) => (
+                <select
+                  {...control}
+                  value={overview.year}
+                  onChange={(event) => {
+                    setMessage(null);
+                    showItem(null);
+                    rememberYear(Number(event.target.value));
+                    setYear(Number(event.target.value));
+                  }}
+                >
+                  {overview.years.map((entry) => (
+                    <option key={entry.year} value={entry.year}>
+                      {entry.name}
+                    </option>
+                  ))}
+                </select>
+              )}
+            </Field>
             {canEdit && accounts.length > 0 && (
               <button
                 type="button"

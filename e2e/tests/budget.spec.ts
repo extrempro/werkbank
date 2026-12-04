@@ -23,10 +23,8 @@ test("Budgetverwalter legt ein Konto an und plant es", async ({ page }) => {
     page.getByRole("heading", { level: 1, name: "Konten" }),
   ).toBeVisible();
   await page.getByRole("button", { name: "Konto anlegen" }).click();
-  await page.getByLabel("Kontonummer", { exact: true }).fill(number);
-  await page
-    .getByLabel("Bezeichnung", { exact: true })
-    .fill("Testkonto Wartung");
+  await page.getByLabel(/^Kontonummer( \*)?$/).fill(number);
+  await page.getByLabel(/^Bezeichnung( \*)?$/).fill("Testkonto Wartung");
   await page
     .getByRole("region", { name: "Konto anlegen" })
     .getByRole("button", { name: "Konto anlegen" })
@@ -45,7 +43,7 @@ test("Budgetverwalter legt ein Konto an und plant es", async ({ page }) => {
 
   // Tags pflegt der Budgetverwalter in den Einstellungen.
   await page.goto("/budget/einstellungen");
-  await page.getByLabel("Neuer Tag", { exact: true }).fill(`Tag ${number}`);
+  await page.getByLabel(/^Neuer Tag( \*)?$/).fill(`Tag ${number}`);
   await page.getByRole("button", { name: "Tag anlegen" }).click();
   await expect(
     page.getByText(`Der Tag „Tag ${number}“ ist angelegt.`),
@@ -62,7 +60,7 @@ test("Budgetverwalter legt ein Konto an und plant es", async ({ page }) => {
   ).toBeVisible();
   await page.getByRole("button", { name: "Partner anlegen" }).click();
   await page
-    .getByLabel("Name der Firma", { exact: true })
+    .getByLabel(/^Name der Firma( \*)?$/)
     .fill(`Beispiel Partner ${number}`);
   await page.getByRole("button", { name: "Partner speichern" }).click();
   await expect(
@@ -419,7 +417,7 @@ test("Budgetverwalter legt ein Konto an und plant es", async ({ page }) => {
   ).toBeVisible();
   await expectNoA11yViolations(page);
   await page
-    .getByLabel("Auswahl speichern unter", { exact: true })
+    .getByLabel(/^Auswahl speichern unter( \*)?$/)
     .fill(`Statistik ${number}`);
   await page.getByRole("button", { name: "Statistik speichern" }).click();
   await expect(
