@@ -4,6 +4,11 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.220.0] – 2026-12-03
+
+### Geändert
+- Kopieren als kleines Symbol direkt hinter dem Wert (`components/CopyButton.tsx`): 28 × 28 px, am Handy 44 × 44 px, Name über `aria-label`/`title`; nach dem Klick zwei Sekunden ein Haken mit „Kopiert“, bei einem Fehler ein Warnzeichen mit „Ging nicht“, beides angesagt. Gilt im Prüfblatt (Lizenz-Abgleich, DNS-Abgleich) und in allen IT-Tools (`tools/ui.tsx` nutzt jetzt denselben Baustein). Regeln in `docs/design.md`, Abschnitt „Kopieren“.
+
 ## [0.219.1] – 2026-12-03
 
 ### Behoben
