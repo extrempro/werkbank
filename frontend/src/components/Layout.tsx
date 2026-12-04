@@ -69,6 +69,7 @@ import {
   INVENTORY_LOANS_PATH,
   INVENTORY_RETURNS_PATH,
   INVENTORY_STATISTICS_PATH,
+  INVENTORY_STAFF_IMPORT_PATH,
   INVENTORY_HARDWARE_PATH,
   INVENTORY_LOCATIONS_PATH,
   INVENTORY_MASTER_PATH,
@@ -154,6 +155,7 @@ import { IssuesPage } from "../modules/inventory/IssuesPage";
 import { ReturnsPage } from "../modules/inventory/ReturnsPage";
 import { parseIssuePath, parseReturnPath } from "../modules/inventory/issuesApi";
 import { InventoryStatisticsPage } from "../modules/inventory/StatisticsPage";
+import { StaffImportPage } from "../modules/inventory/StaffImportPage";
 import { LocationsPage } from "../modules/inventory/LocationsPage";
 import { PositionDetailPage, PositionsPage } from "../modules/inventory/PositionsPage";
 import { WorkplaceDetailPage, WorkplacesPage } from "../modules/inventory/WorkplacesPage";
@@ -654,6 +656,8 @@ export function Layout({ me }: LayoutProps) {
     page = <ReturnsPage returnId={returnRoute.id} roles={me.roles} />;
   } else if (path === INVENTORY_STATISTICS_PATH && current) {
     page = <InventoryStatisticsPage />;
+  } else if (path === INVENTORY_STAFF_IMPORT_PATH && current) {
+    page = <StaffImportPage />;
   } else if (path === INVENTORY_POSITIONS_PATH && current) {
     page = <PositionsPage roles={me.roles} />;
   } else if (

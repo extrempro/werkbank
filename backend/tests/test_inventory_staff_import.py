@@ -1,0 +1,342 @@
+"""IT-Bestand: Abgleich der Stellen mit der Personalliste."""
+
+from collections.abc import Iterator
+from typing import Any, cast
+
+import pytest
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+from sqlalchemy import delete, select
+from sqlalchemy.orm import Session
+
+from tests.test_admin_settings import HEADERS
+from tests.test_licensing_import import make_workbook
+from tests.test_m365_api import client_for
+from werkbank.modules.inventory.models import (
+    InventoryDepartment,
+    InventoryDepartmentAlias,
+    InventoryEvent,
+    InventoryHardware,
+    InventoryKind,
+    InventoryPosition,
+)
+from werkbank.modules.licensing.entra import Member, get_directory
+from werkbank.modules.licensing.models import LicNameLink
+
+BASE = "/api/inventory/staff-import"
+INA = "77777777-0000-0000-0000-000000000001"
+MAX = "77777777-0000-0000-0000-000000000002"
+LEA = "77777777-0000-0000-0000-000000000003"
+ANNA = "77777777-0000-0000-0000-000000000004"
+PAUL = "77777777-0000-0000-0000-000000000005"
+KIM_1 = "77777777-0000-0000-0000-000000000006"
+KIM_2 = "77777777-0000-0000-0000-000000000007"
+OLGA = "77777777-0000-0000-0000-000000000008"
+TOM = "77777777-0000-0000-0000-000000000009"
+
+USERS = [
+    Member(INA, "Ina Beispiel", "ina@example.com", "Ina", "Beispiel", True),
+    Member(MAX, "Max Muster", "max@example.com", "Max", "Muster", True),
+    Member(LEA, "Lea Lang", "lea@example.com", "Lea", "Lang", True),
+    Member(ANNA, "Anna Probe", "anna@example.com", "Anna", "Probe", True),
+    Member(PAUL, "Paul Platz", "paul@example.com", "Paul", "Platz", True),
+    Member(KIM_1, "Kim Neu", "kim1@example.com", "Kim", "Neu", True),
+    Member(KIM_2, "Kim Neu", "kim2@example.com", "Kim", "Neu", True),
+    Member(OLGA, "Olga Alt", "olga@example.com", "Olga", "Alt", False),
+    Member(TOM, "Tom Ost", "tom@example.com", "Tom", "Ost", True),
+]
+
+HEADER = ["Bezeichnung d.KST", "Vorname", "Vorsatzwort", "Nachname", "Beschäftigungs-Gruppe"]
+LIST: list[list[Any]] = [
+    HEADER,
+    ["Verwaltung", "Ina", None, "Beispiel", "Sachbearbeitung"],
+    ["IT", "Max", None, "Muster", "Administration"],
+    ["IT", "Lea", None, "Lang", "Admin"],
+    ["Einkauf", "Anna", None, "Probe", "Einkauf"],
+    ["Verwaltung", "Paul", None, "Platz", "Hilfe"],
+    ["Verwaltung", "Kim", None, "Neu", "Sachbearbeitung"],
+    ["Verwaltung", "Olga", None, "Alt", "Sachbearbeitung"],
+    ["Verwaltung", "Nora", None, "Nirgends", "Sachbearbeitung"],
+    ["Verwaltung", None, None, None, "Unbesetzt"],
+    ["Technik", "Tom", None, "Ost", None],
+]
+
+
+class FakeDirectory:
+    def __init__(self) -> None:
+        self.people = list(USERS)
+
+    def users(self) -> list[Member]:
+        return self.people
+
+
+@pytest.fixture
+def db(db_session: Session) -> Iterator[Session]:
+    def clean() -> None:
+        db_session.execute(delete(InventoryEvent).where(InventoryEvent.position_id.is_not(None)))
+        db_session.execute(delete(InventoryHardware))
+        db_session.execute(delete(InventoryPosition))
+        db_session.execute(delete(InventoryDepartmentAlias))
+        db_session.execute(delete(InventoryDepartment))
+        db_session.execute(delete(LicNameLink))
+        db_session.commit()
+
+    clean()
+    yield db_session
+    db_session.rollback()
+    clean()
+
+
+@pytest.fixture
+def editor(db: Session) -> TestClient:
+    client = client_for(["Bestand.Editor"], "bestand-liste")
+    directory = FakeDirectory()
+    cast(FastAPI, client.app).dependency_overrides[get_directory] = lambda: directory
+    return client
+
+
+def _setup(db: Session) -> dict[str, int]:
+    edv = InventoryDepartment(name="EDV")
+    admin = InventoryDepartment(name="Verwaltung")
+    db.add_all([edv, admin])
+    db.flush()
+
+    def position(number: str, name: str, dept: int, oid: str | None, person: str) -> int:
+        row = InventoryPosition(
+            number=number,
+            name=name,
+            department_id=dept,
+            person_oid=oid,
+            person_name=person,
+        )
+        db.add(row)
+        db.flush()
+        return row.id
+
+    ids = {
+        "edv": edv.id,
+        "verwaltung": admin.id,
+        "ina": position("ST-901", "Sachbearbeitung", admin.id, INA, "Ina Beispiel"),
+        "max": position("ST-902", "Admin", edv.id, MAX, "Max Muster"),
+        "lea": position("ST-903", "Admin", edv.id, LEA, "Lea Lang"),
+        "anna": position("ST-904", "Assistenz", admin.id, ANNA, "Anna Probe"),
+        "frei": position("ST-905", "Hilfe", admin.id, None, ""),
+        "alt": position("ST-906", "Sachbearbeitung", admin.id, OLGA, "Olga Alt"),
+    }
+    kind = db.scalars(select(InventoryKind.id).where(InventoryKind.name == "Notebook")).one()
+    db.add(
+        InventoryHardware(
+            kind_id=kind, name="Notebook Anna", serial="SI-1", position_id=ids["anna"]
+        )
+    )
+    db.commit()
+    return ids
+
+
+def _body(client: TestClient, **extra: Any) -> dict[str, Any]:
+    response = client.post(
+        f"{BASE}/read",
+        content=make_workbook([("Personalliste", LIST)]),
+        headers={**HEADERS, "Content-Type": "application/octet-stream"},
+    )
+    assert response.status_code == 200, response.text
+    sheet = response.json()["sheets"][0]
+    return {
+        "sheets": [
+            {
+                "name": sheet["name"],
+                "roles": [col["role"] for col in sheet["columns"]],
+                "headers": [col["header"] for col in sheet["columns"]],
+                "rows": sheet["rows"],
+            }
+        ],
+        **extra,
+    }
+
+
+def _rows(data: dict[str, Any]) -> dict[str, dict[str, Any]]:
+    return {row["name"] or row["staff_group"]: row for row in data["rows"]}
+
+
+@pytest.mark.db
+def test_cost_centers_suggest_rename(editor: TestClient, db: Session) -> None:
+    ids = _setup(db)
+    data = editor.post(f"{BASE}/cost-centers", json=_body(editor), headers=HEADERS).json()
+    centers = {item["cost_center"]: item for item in data["cost_centers"]}
+    assert centers["Verwaltung"]["status"] == "passt"
+    # Beide IT-Personen sitzen heute in der EDV: umbenennen vorschlagen
+    it = centers["IT"]
+    assert it["status"] == "neu"
+    assert it["suggestion"] == {
+        "action": "umbenennen",
+        "department_id": ids["edv"],
+        "department_name": "EDV",
+        "count": 2,
+        "total": 2,
+    }
+    # Eine einzelne Person reicht nicht für einen Vorschlag
+    assert centers["Einkauf"]["suggestion"] is None
+    assert centers["Technik"]["suggestion"] is None
+    assert {item["name"] for item in data["departments"]} == {"EDV", "Verwaltung"}
+
+
+@pytest.mark.db
+def test_preview_and_apply(editor: TestClient, db: Session) -> None:
+    ids = _setup(db)
+    # Ohne Entscheidung würde „IT“ neu angelegt: Max und Lea wären ein Wechsel
+    plain = editor.post(f"{BASE}/preview", json=_body(editor), headers=HEADERS).json()
+    assert _rows(plain)["Max Muster"]["action"] == "wechsel"
+
+    rename = [{"cost_center": "IT", "action": "umbenennen", "department_id": ids["edv"]}]
+    body = _body(editor, departments=rename)
+    data = editor.post(f"{BASE}/preview", json=body, headers=HEADERS).json()
+    rows = _rows(data)
+    assert rows["Ina Beispiel"]["action"] == "unveraendert" and rows["Ina Beispiel"]["hints"] == []
+    # Bezeichnung wird nicht überschrieben, nur ein Hinweis
+    assert rows["Max Muster"]["action"] == "unveraendert"
+    assert "Administration" in rows["Max Muster"]["hints"][0]
+    assert rows["Max Muster"]["department"] == "IT"
+    anna = rows["Anna Probe"]
+    assert anna["action"] == "wechsel" and anna["move"] is None
+    assert anna["department"] == "Einkauf" and anna["department_new"]
+    assert anna["current"][0]["hardware"] == 1
+    assert rows["Paul Platz"]["action"] == "besetzen"
+    assert rows["Paul Platz"]["position"]["id"] == ids["frei"]
+    assert rows["Kim Neu"]["action"] == "auswahl"
+    assert {c["oid"] for c in rows["Kim Neu"]["candidates"]} == {KIM_1, KIM_2}
+    assert rows["Olga Alt"]["action"] == "weglassen"
+    assert rows["Nora Nirgends"]["action"] == "weglassen"
+    assert rows["Unbesetzt"]["action"] == "weglassen"
+    assert rows["Tom Ost"]["action"] == "anlegen" and rows["Tom Ost"]["title"] == "Technik"
+    assert data["counts"]["wechsel_offen"] == 1
+    assert [item["number"] for item in data["missing"]] == ["ST-906"]
+    changes = {item["cost_center"]: item for item in data["departments"]}
+    assert changes["IT"]["action"] == "umbenennen" and changes["IT"]["old_name"] == "EDV"
+    assert changes["Einkauf"]["action"] == "anlegen"
+    # Vorschau ändert nichts
+    assert db.get(InventoryDepartment, ids["edv"]).name == "EDV"  # type: ignore[union-attr]
+
+    # Wechsel noch offen: nicht übernehmen
+    assert editor.post(f"{BASE}/apply", json=body, headers=HEADERS).status_code == 422
+
+    body["moves"] = [{"row_id": anna["id"], "action": "anpassen"}]
+    body["people"] = [{"row_id": rows["Kim Neu"]["id"], "oid": KIM_2}]
+    done = editor.post(f"{BASE}/apply", json=body, headers=HEADERS)
+    assert done.status_code == 200, done.text
+    result = done.json()
+    assert result["departments_renamed"] == 1
+    assert result["departments_created"] == 2  # Einkauf, Technik
+    assert result["created"] == 2  # Kim, Tom
+    assert result["filled"] == 1 and result["adapted"] == 1 and result["moved"] == 0
+    db.expire_all()
+    assert db.get(InventoryDepartment, ids["edv"]).name == "IT"  # type: ignore[union-attr]
+    einkauf = db.scalar(select(InventoryDepartment).where(InventoryDepartment.name == "Einkauf"))
+    moved = db.get(InventoryPosition, ids["anna"])
+    assert einkauf is not None and moved is not None and moved.department_id == einkauf.id
+    assert moved.name == "Assistenz"  # Bezeichnung bleibt
+    filled = db.get(InventoryPosition, ids["frei"])
+    assert filled is not None and filled.person_oid == PAUL
+    kim = db.scalar(select(InventoryPosition).where(InventoryPosition.person_oid == KIM_2))
+    assert kim is not None and kim.name == "Sachbearbeitung"
+    tom = db.scalar(select(InventoryPosition).where(InventoryPosition.person_oid == TOM))
+    assert tom is not None and tom.name == "Technik"
+    events = db.scalars(
+        select(InventoryEvent.text).where(InventoryEvent.position_id == ids["anna"])
+    ).all()
+    assert any("Abteilung Verwaltung → Einkauf" in text for text in events)
+    # Gewählte Person gemerkt: beim nächsten Mal eindeutig
+    assert db.scalar(select(LicNameLink.person_oid)) == KIM_2
+    again = editor.post(f"{BASE}/preview", json=_body(editor), headers=HEADERS).json()
+    rows_again = _rows(again)
+    assert rows_again["Kim Neu"]["action"] == "unveraendert"
+    assert rows_again["Max Muster"]["action"] == "unveraendert"
+    assert rows_again["Anna Probe"]["action"] == "unveraendert"
+    assert again["counts"].get("wechsel", 0) == 0
+
+
+@pytest.mark.db
+def test_move_to_free_and_remember_cost_center(editor: TestClient, db: Session) -> None:
+    ids = _setup(db)
+    # Freie Stelle im Einkauf, auf die Anna wechseln kann
+    einkauf = InventoryDepartment(name="Beschaffung")
+    db.add(einkauf)
+    db.flush()
+    target = InventoryPosition(number="ST-910", name="Einkauf", department_id=einkauf.id)
+    db.add(target)
+    db.commit()
+    decisions = [
+        {"cost_center": "IT", "action": "umbenennen", "department_id": ids["edv"]},
+        {"cost_center": "Einkauf", "action": "entspricht", "department_id": einkauf.id},
+    ]
+    body = _body(editor, departments=decisions)
+    rows = _rows(editor.post(f"{BASE}/preview", json=body, headers=HEADERS).json())
+    anna = rows["Anna Probe"]
+    assert anna["action"] == "wechsel"
+    assert [item["id"] for item in anna["free"]] == [target.id]
+    body["moves"] = [{"row_id": anna["id"], "action": "umsetzen", "position_id": target.id}]
+    body["people"] = [{"row_id": rows["Kim Neu"]["id"], "oid": None}]
+    result = editor.post(f"{BASE}/apply", json=body, headers=HEADERS).json()
+    assert result["moved"] == 1 and result["hardware_left"] == 1
+    db.expire_all()
+    old = db.get(InventoryPosition, ids["anna"])
+    new = db.get(InventoryPosition, target.id)
+    assert old is not None and old.person_oid is None
+    assert new is not None and new.person_oid == ANNA
+    # Gerät bleibt an der alten Stelle
+    assert db.scalar(select(InventoryHardware.position_id)) == ids["anna"]
+    # Kim weggelassen, nichts gemerkt
+    assert db.scalar(select(LicNameLink.id)) is None
+    # „Einkauf“ = „Beschaffung“ ist gemerkt
+    centers = {
+        item["cost_center"]: item
+        for item in editor.post(f"{BASE}/cost-centers", json=_body(editor), headers=HEADERS).json()[
+            "cost_centers"
+        ]
+    }
+    assert centers["Einkauf"]["status"] == "gemerkt"
+    assert centers["Einkauf"]["department_name"] == "Beschaffung"
+    # IT heißt jetzt wie die Abteilung
+    assert centers["IT"]["status"] == "passt"
+
+
+@pytest.mark.db
+def test_invalid_decisions(editor: TestClient, db: Session) -> None:
+    ids = _setup(db)
+    # Umbenennen in einen Namen, den es schon gibt
+    clash = [{"cost_center": "Verwaltung", "action": "umbenennen", "department_id": ids["edv"]}]
+    response = editor.post(
+        f"{BASE}/preview", json=_body(editor, departments=clash), headers=HEADERS
+    )
+    assert response.status_code == 422 and "gibt es schon" in response.json()["detail"]
+    twice = [
+        {"cost_center": "IT", "action": "umbenennen", "department_id": ids["edv"]},
+        {"cost_center": "Technik", "action": "umbenennen", "department_id": ids["edv"]},
+    ]
+    response = editor.post(
+        f"{BASE}/preview", json=_body(editor, departments=twice), headers=HEADERS
+    )
+    assert response.status_code == 422
+    missing = [{"cost_center": "IT", "action": "entspricht"}]
+    response = editor.post(
+        f"{BASE}/preview", json=_body(editor, departments=missing), headers=HEADERS
+    )
+    assert response.status_code == 422
+
+
+@pytest.mark.db
+def test_rights(db: Session) -> None:
+    reader = client_for(["Bestand.Reader"], "bestand-leser")
+    assert reader.post(f"{BASE}/preview", json={}, headers=HEADERS).status_code == 403
+    assert reader.post(f"{BASE}/apply", json={}, headers=HEADERS).status_code == 403
+    assert (
+        reader.post(
+            f"{BASE}/read",
+            content=b"x",
+            headers={**HEADERS, "Content-Type": "application/octet-stream"},
+        ).status_code
+        == 403
+    )
+    # Gemerkte Zuordnungen auch für Bestand-Bearbeiter
+    editor = client_for(["Bestand.Editor"], "bestand-liste")
+    assert editor.get("/api/licensing/name-links").status_code == 200
+    assert reader.get("/api/licensing/name-links").status_code == 403

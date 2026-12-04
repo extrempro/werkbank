@@ -789,6 +789,16 @@ export const HELP = {
     text: "Der Text aus den Stammdaten, den die Person mit der Übernahme bestätigt. Er steht danach im Übergabeprotokoll.",
     topic: ["it-bestand", "ausgabe"],
   },
+  "bestand.kostenstelle": {
+    term: "Kostenstelle und Abteilung",
+    text: "Jede Kostenstelle der Personalliste gehört zu einer Abteilung im IT-Bestand. Heißt eine Abteilung inzwischen anders, benennst du sie um; sonst sähe es aus, als hätten alle ihre Leute gewechselt.",
+    topic: ["it-bestand", "personalliste"],
+  },
+  "bestand.wechsel": {
+    term: "Wechsel",
+    text: "Die Person sitzt im IT-Bestand auf einer Stelle in einer anderen Abteilung, als die Liste sagt. Du entscheidest jeden Wechsel selbst, weil die Geräte an der Stelle hängen.",
+    topic: ["it-bestand", "personalliste"],
+  },
   "bestand.rueckgabe-daten": {
     term: "Daten gelöscht",
     text: "Hake das an, wenn das Gerät zurückgesetzt ist, zum Beispiel über Intune, und keine Daten der Person mehr darauf sind.",
@@ -880,6 +890,7 @@ export const PAGE_HELP: Readonly<Record<string, readonly TopicRef[]>> = {
   "/bestand/statistik": [["it-bestand", "statistik"]],
   "/bestand/hardware": [["it-bestand", "hardware"]],
   "/bestand/stellen": [["it-bestand", "stellen"]],
+  "/bestand/personalliste": [["it-bestand", "personalliste"]],
   "/bestand/arbeitsplaetze": [["it-bestand", "arbeitsplaetze"]],
   "/bestand/standorte": [["it-bestand", "standorte"]],
   "/bestand/verleih": [["it-bestand", "verleih"]],

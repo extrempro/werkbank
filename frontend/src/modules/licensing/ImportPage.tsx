@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { errorText, formatDateTime } from "../../api";
+import { errorText } from "../../api";
 import { ConfirmButton } from "../../components/ConfirmDialog";
 import { Feedback, type FeedbackMessage } from "../../components/Feedback";
 import { Field } from "../../components/Field";
@@ -16,8 +16,6 @@ import {
 } from "../../navigation";
 import {
   applyImport,
-  deleteNameLink,
-  fetchNameLinks,
   fetchOrgs,
   fetchPackages,
   previewImport,
@@ -30,23 +28,14 @@ import {
   type ImportSheet,
   type ImportSheetIn,
   type MatchCategory,
-  type NameLink,
   type Org,
   type Package,
 } from "./api";
 import { CASE_KIND_LABELS } from "./CasesPage";
+import { ColumnTable, ImportSteps, NameLinks } from "./importParts";
 import { LicensingHead } from "./shared";
 
 const PAGE = 200;
-
-export const ROLE_LABELS: Record<ColumnRole, string> = {
-  cost_center: "Bezeichnung der Kostenstelle",
-  given_name: "Vorname",
-  name_prefix: "Vorsatzwort (von, van …)",
-  surname: "Nachname",
-  staff_group: "Beschäftigungsgruppe",
-  ignore: "nicht übernehmen",
-};
 
 export const MATCH_LABELS: Record<MatchCategory, string> = {
   eindeutig: "Eindeutig",
@@ -84,46 +73,6 @@ const STEPS: { step: Step; label: string }[] = [
   { step: 4, label: "Übernommen" },
 ];
 
-/** Schritte oben: erledigte lassen sich wieder öffnen, der aktuelle ist markiert. */
-function ImportSteps({
-  current,
-  reached,
-  onGo,
-}: {
-  current: Step;
-  reached: Step;
-  onGo: (step: Step) => void;
-}) {
-  return (
-    <ol className="lz-import-steps" aria-label="Schritte des Imports">
-      {STEPS.map(({ step, label }) => {
-        const done = step < current;
-        const text = `${step} ${label}`;
-        return (
-          <li
-            key={step}
-            className={step === current ? "is-current" : done ? "is-done" : undefined}
-            aria-current={step === current ? "step" : undefined}
-          >
-            {done && step <= reached && current !== 4 ? (
-              <button type="button" className="button-link" onClick={() => onGo(step)}>
-                <span aria-hidden="true">✓ </span>
-                {text}
-              </button>
-            ) : (
-              <span>
-                {done && <span aria-hidden="true">✓ </span>}
-                {text}
-              </span>
-            )}
-          </li>
-        );
-      })}
-    </ol>
-  );
-}
-
-/** M365 › Lizenzverwaltung › Abgleich Personalliste: Stellen mit der Personalliste abgleichen. */
 export function ImportPage() {
   const [orgs, setOrgs] = useState<Org[]>([]);
   const [packages, setPackages] = useState<Package[]>([]);
@@ -279,9 +228,10 @@ export function ImportPage() {
 
       <div ref={stepsRef} className="lz-import-steps-wrap">
         <ImportSteps
+          steps={STEPS}
           current={step}
           reached={check ? 3 : sheets ? 2 : 1}
-          onGo={(target) => setStep(target)}
+          onGo={(target) => setStep(target as Step)}
         />
       </div>
 
@@ -440,53 +390,11 @@ export function ImportPage() {
                         </select>
                       </label>
                     </div>
-                    <div
-                      className="table-wrap"
-                      tabIndex={0}
-                      role="region"
-                      aria-label={`Spalten von ${sheet.name}`}
-                    >
-                      <table className="table-cards">
-                        <thead>
-                          <tr>
-                            <th scope="col">Spalte</th>
-                            <th scope="col">Beispiel</th>
-                            <th scope="col">Übernehmen als</th>
-                          </tr>
-                        </thead>
-                        <tbody>
-                          {sheet.columns.map((column, col) => (
-                            <tr key={`${col}-${column.header}`}>
-                              <th scope="row">{column.header || `Spalte ${col + 1}`}</th>
-                              <td data-label="Beispiel">
-                                {sheet.rows.find((values) => values[col])?.[col] ?? "–"}
-                              </td>
-                              <td data-label="Übernehmen als">
-                                <select
-                                  aria-label={`Spalte ${column.header || col + 1} übernehmen als`}
-                                  value={choice.roles[col] ?? "ignore"}
-                                  onChange={(event) =>
-                                    setSheet(index, {
-                                      roles: choice.roles.map((role, position) =>
-                                        position === col
-                                          ? (event.target.value as ColumnRole)
-                                          : role,
-                                      ),
-                                    })
-                                  }
-                                >
-                                  {(Object.keys(ROLE_LABELS) as ColumnRole[]).map((role) => (
-                                    <option key={role} value={role}>
-                                      {ROLE_LABELS[role]}
-                                    </option>
-                                  ))}
-                                </select>
-                              </td>
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
-                    </div>
+                    <ColumnTable
+                      sheet={sheet}
+                      roles={choice.roles}
+                      onChange={(roles) => setSheet(index, { roles })}
+                    />
                   </>
                 )}
               </section>
@@ -772,83 +680,5 @@ function PreviewRow({ row }: { row: ImportPreviewRow }) {
             ))}
       </td>
     </tr>
-  );
-}
-
-/** Gemerkte Zuordnungen: Name aus der Liste → Person in Entra, mit „Vergessen“. */
-function NameLinks({ onMessage }: { onMessage: (message: FeedbackMessage) => void }) {
-  const [links, setLinks] = useState<NameLink[] | null>(null);
-  const [busy, setBusy] = useState(false);
-
-  useEffect(() => {
-    fetchNameLinks().then(setLinks, () =>
-      onMessage({ kind: "alert", text: "Die gemerkten Zuordnungen ließen sich nicht laden." }),
-    );
-  }, [onMessage]);
-
-  const forget = (link: NameLink) => {
-    setBusy(true);
-    deleteNameLink(link.id)
-      .then(() => {
-        setLinks((current) => (current ?? []).filter((item) => item.id !== link.id));
-        onMessage({ kind: "status", text: `Zuordnung für „${link.list_name}“ vergessen.` });
-      })
-      .catch((problem: unknown) =>
-        onMessage({ kind: "alert", text: errorText(problem, "Das hat nicht geklappt.") }),
-      )
-      .finally(() => setBusy(false));
-  };
-
-  return (
-    <section className="panel lz-name-links" aria-labelledby="lz-name-links-title">
-      <h2 id="lz-name-links-title">
-        Gemerkte Zuordnungen{links ? ` (${links.length})` : ""}{" "}
-        <InfoTip term="lizenzen.gemerkte-zuordnung" />
-      </h2>
-      <p className="small">
-        Wählst du in einem Vorgang die Person von Hand, merkt sich die Werkbank den Namen aus der
-        Liste. Beim nächsten Abgleich ist er dann eindeutig, auch wenn er in Entra anders
-        geschrieben ist.
-      </p>
-      {links === null ? (
-        <p role="status">Wird geladen …</p>
-      ) : links.length === 0 ? (
-        <p>Noch keine Zuordnungen gemerkt.</p>
-      ) : (
-        <ul className="lz-name-links-list">
-          {links.map((link) => (
-            <li key={link.id}>
-              <span className="lz-name-link-text">
-                <strong>{link.list_name}</strong>
-                <span aria-hidden="true"> → </span>
-                <span className="visually-hidden"> gehört zu </span>
-                <PersonName oid={link.person_oid} name={link.person_name || link.person_upn} />
-                <span className="fg-sub">
-                  {[
-                    link.person_upn,
-                    `gemerkt am ${formatDateTime(link.created_at)}`,
-                    link.created_by && `von ${link.created_by}`,
-                  ]
-                    .filter(Boolean)
-                    .join(" · ")}
-                </span>
-              </span>
-              <ConfirmButton
-                className="button button-secondary"
-                disabled={busy}
-                confirm={{
-                  title: "Zuordnung vergessen?",
-                  text: `Beim nächsten Abgleich sucht die Werkbank „${link.list_name}“ wieder über den Namen. An bestehenden Stellen ändert sich nichts.`,
-                  action: "Vergessen",
-                }}
-                onConfirm={() => forget(link)}
-              >
-                Vergessen
-              </ConfirmButton>
-            </li>
-          ))}
-        </ul>
-      )}
-    </section>
   );
 }

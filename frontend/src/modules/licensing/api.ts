@@ -401,8 +401,12 @@ export interface ImportApplyResult {
   cases_closed: number;
 }
 
-export async function readImportFile(file: File): Promise<{ sheets: ImportSheet[] }> {
-  const response = await fetch(`${BASE}/import/read`, {
+export const readImportFile = (file: File): Promise<{ sheets: ImportSheet[] }> =>
+  readPersonnelFile(`${BASE}/import/read`, file);
+
+/** Personalliste hochladen und lesen (Lizenzverwaltung und IT-Bestand); nicht gespeichert. */
+export async function readPersonnelFile<T>(url: string, file: File): Promise<T> {
+  const response = await fetch(url, {
     method: "POST",
     credentials: "same-origin",
     headers: { Accept: "application/json", "Content-Type": "application/octet-stream" },
@@ -418,7 +422,7 @@ export async function readImportFile(file: File): Promise<{ sheets: ImportSheet[
       .catch(() => null);
     throw new ApiError(response.status, false, detail);
   }
-  return (await response.json()) as { sheets: ImportSheet[] };
+  return (await response.json()) as T;
 }
 
 export const previewImport = (body: { sheets: ImportSheetIn[] }): Promise<ImportPreview> =>

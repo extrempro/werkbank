@@ -20824,6 +20824,13 @@ body.is-resizing * {
   padding: 16px 18px;
 }
 
+/* Abgleich Personalliste im IT-Bestand: Entscheidung je Kostenstelle */
+.bs-center-choice {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+
 /* Gemerkte Zuordnungen (Name aus der Personalliste → Person in Entra) */
 .lz-name-links {
   margin-top: 24px;

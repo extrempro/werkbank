@@ -2368,6 +2368,38 @@ export const AREAS: readonly Area[] = [
             links: [{ to: "/bestand/stellen", label: "Zu den Stellen" }],
           },
           {
+            id: "personalliste",
+            roles: [INVENTORY_EDITOR],
+            title: "Abgleich mit der Personalliste",
+            blocks: [
+              {
+                kind: "text",
+                text: "Mit der Personalliste hältst du die Stellen im IT-Bestand aktuell. Es zählen nur Personen mit einem aktiven Konto in Entra; Zeilen ohne Konto, unbesetzte Stellen und doppelte Namen lässt die Werkbank weg. Die Datei wird nur gelesen und nicht gespeichert, gelöscht wird nie etwas.",
+              },
+              {
+                kind: "steps",
+                items: [
+                  "Öffne unter „Verwaltung“ den „Abgleich Personalliste“ und zieh die Excel-Datei in die Fläche oder wähle sie aus.",
+                  "Prüf, welche Blätter übernommen werden und als was jede Spalte zählt.",
+                  "Ordne die Kostenstellen den Abteilungen zu. Hat sich nur der Name einer Abteilung geändert (zum Beispiel „EDV“ heißt jetzt „IT“), schlägt die Werkbank vor, sie umzubenennen. „Entspricht einer Abteilung“ merkt sich, dass die Kostenstelle zu einer Abteilung mit anderem Namen gehört. Sonst legt die Werkbank eine neue Abteilung an.",
+                  "Sieh dir die Vorschau an und entscheide, was offen ist: bei nicht eindeutigen Namen das richtige Konto, bei jedem Wechsel, was passieren soll.",
+                  "Wähle „Abgleich übernehmen“.",
+                ],
+              },
+              {
+                kind: "list",
+                items: [
+                  "Hat eine Person noch keine Stelle, besetzt sie eine freie Stelle mit gleicher Abteilung und Bezeichnung; gibt es keine, legt die Werkbank eine neue an. Die Bezeichnung ist die Beschäftigungsgruppe, sonst die Kostenstelle.",
+                  "Bezeichnungen vorhandener Stellen überschreibt der Abgleich nie. Weicht die Liste ab, steht nur ein Hinweis in der Vorschau.",
+                  "Wechsel: Die Person sitzt auf einer Stelle einer anderen Abteilung. Nichts ist vorausgewählt; du wählst „anpassen“ (die Stelle bekommt die neue Abteilung, die Geräte bleiben bei der Person), „auf freie Stelle umsetzen“, „neue Stelle anlegen“ oder „So lassen“. Beim Umsetzen bleiben die Geräte an der alten Stelle; die Werkbank sagt dir, wie viele es sind.",
+                  "Wählst du bei einem nicht eindeutigen Namen ein Konto, merkt sich die Werkbank das für den nächsten Abgleich. Die gemerkten Zuordnungen gelten auch in der Lizenzverwaltung.",
+                  "Stellen, deren Person in der Liste fehlt, bleiben, wie sie sind; die Vorschau zeigt sie nur.",
+                ],
+              },
+            ],
+            links: [{ to: "/bestand/personalliste", label: "Zum Abgleich" }],
+          },
+          {
             id: "arbeitsplaetze",
             title: "Arbeitsplätze und Ausstattung",
             blocks: [

@@ -2,7 +2,8 @@
 
 Wählt jemand in einem Vorgang „Person in Entra nicht eindeutig“ eine Person, merkt sich die
 Werkbank den Namen aus der Liste (normalisiert, `importer.name_key`). Beim nächsten Abgleich ist
-er dann eindeutig. Die Zuordnungen lassen sich ansehen und löschen (nur Lizenz-Verwalter).
+er dann eindeutig. Die Zuordnungen gelten für Lizenzverwaltung und IT-Bestand und lassen sich in
+beiden Abgleichen ansehen und löschen (Lizenz-Verwalter, Bestand-Bearbeiter).
 """
 
 from datetime import datetime
@@ -22,7 +23,10 @@ from werkbank.modules.licensing.models import LicNameLink
 
 router = APIRouter(prefix="/api/licensing/name-links")
 
-Manager = Annotated[CurrentUser, Depends(require_roles(Role.LICENSE_MANAGER))]
+# Lizenzverwaltung und IT-Bestand nutzen dieselben Zuordnungen
+Manager = Annotated[
+    CurrentUser, Depends(require_roles(Role.LICENSE_MANAGER, Role.INVENTORY_EDITOR))
+]
 
 
 def load_links(db: Session) -> dict[str, str]:
