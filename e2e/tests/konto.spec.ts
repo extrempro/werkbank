@@ -87,7 +87,12 @@ test("Rückmeldung geben, eigene sehen, Verwaltung antwortet", async ({
   await expect(dialog.getByText("Was zusätzlich mitgeht")).toBeVisible();
   await expectNoA11yViolations(page);
   const text = `Testfehler ${Date.now()}: Diagramm bleibt leer`;
-  await dialog.getByLabel(/Was ist passiert/).fill(text);
+  // Buchstabe für Buchstabe tippen: der Fokus bleibt im Feld
+  const field = dialog.getByLabel(/Was ist passiert/);
+  await field.pressSequentially("Test ");
+  await expect(field).toBeFocused();
+  await expect(field).toHaveValue("Test ");
+  await field.fill(text);
   await dialog.getByRole("button", { name: "Senden" }).click();
   await expect(dialog.getByText(/ist angekommen/)).toBeVisible();
   await dialog.getByRole("button", { name: "Schließen" }).first().click();
