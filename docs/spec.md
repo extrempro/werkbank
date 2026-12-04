@@ -160,7 +160,7 @@ Sichtbarkeit:
 | Frontend | React + Vite + TypeScript, als PWA mit Service Worker |
 | Worker | gleicher Code wie Backend, eigener Container (`python -m werkbank.worker`), Job-Tabelle in PostgreSQL (keine zusätzliche Queue in v1). Genau ein Worker; regelmäßige Aufträge plant er selbst ein. Fehlgeschlagene Aufträge stehen im Audit-Log. |
 | PowerShell | Container mit PowerShell 7, ExchangeOnlineManagement- und MicrosoftTeams-Modul. Nimmt **nur** benannte Jobs vom Worker an (kein freier Befehl). |
-| Datenbank | PostgreSQL 16+, JSONB für Einstellungswerte |
+| Datenbank | PostgreSQL 18, JSONB für Einstellungswerte |
 | Container | non-root, schreibgeschütztes Dateisystem wo möglich, Healthchecks, Image-Versionen fest |
 
 ### 5.1 Modulschnittstelle

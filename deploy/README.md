@@ -218,8 +218,8 @@ gpg --batch --pinentry-mode loopback --passphrase-file backup_key \
   --decrypt dateien.tar.gpg | tar -x
 ```
 
-`datenbank.dump` lässt sich mit `pg_restore` (PostgreSQL 16) in eine leere Datenbank einspielen.
+`datenbank.dump` lässt sich mit `pg_restore` (PostgreSQL 18) in eine leere Datenbank einspielen.
 
 ### Volumes von Hand sichern
 
-Wer zusätzlich auf Ebene des Hosts sichert: Die Volumes `db-data` (Datenbank) und `belege` (Dateien) gehören zusammen und werden zusammen gesichert und zurückgespielt; die Dateien liegen unter zufälligen Namen, die Zuordnung steht nur in der Datenbank. Den Schlüssel `backup_key` nie in dieselbe Sicherung legen wie die Sicherungen selbst.
+Wer zusätzlich auf Ebene des Hosts sichert: Die Volumes `db` (Datenbank) und `belege` (Dateien) gehören zusammen und werden zusammen gesichert und zurückgespielt; die Dateien liegen unter zufälligen Namen, die Zuordnung steht nur in der Datenbank. Den Schlüssel `backup_key` nie in dieselbe Sicherung legen wie die Sicherungen selbst.
