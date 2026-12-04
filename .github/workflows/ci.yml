@@ -55,7 +55,7 @@ jobs:
     if: needs.detect.outputs.backend == 'true'
     services:
       postgres:
-        image: postgres:16-alpine
+        image: postgres:18-alpine
         env:
           POSTGRES_DB: werkbank_test
           POSTGRES_USER: werkbank
@@ -88,6 +88,14 @@ jobs:
       - run: ruff check .
       - run: ruff format --check .
       - run: mypy .
+      # Werkzeuge in der Version des Datenbank-Servers für die Tests der Datensicherung
+      # (der Runner bringt nur eine ältere Hauptversion mit)
+      - name: PostgreSQL-Werkzeuge 18
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends postgresql-common
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
+          sudo apt-get install -y --no-install-recommends postgresql-client-18
       - run: pytest --maxfail=1
       - name: Abhängigkeits-Audit
         run: pip install pip-audit && pip-audit

@@ -100,7 +100,7 @@ services:
       - ALL
 
   db:
-    image: postgres:16-alpine
+    image: postgres:18-alpine
     restart: unless-stopped
     environment:
       POSTGRES_DB: ${POSTGRES_DB:-werkbank}
@@ -109,7 +109,9 @@ services:
     secrets:
       - postgres_password
     volumes:
-      - db-data:/var/lib/postgresql/data
+      # Ab PostgreSQL 18 liegt die Datenbank unter /var/lib/postgresql/<Hauptversion>/docker;
+      # das Volume hängt deshalb eine Ebene höher als bis Version 17.
+      - db:/var/lib/postgresql
     networks:
       - intern
     healthcheck:
@@ -127,7 +129,7 @@ networks:
   extern: {}
 
 volumes:
-  db-data:
+  db:
   belege:
   backups:
 

@@ -24,14 +24,14 @@ RUN apt-get update \
     && rm -rf /var/lib/apt/lists/*
 
 # Datensicherung: gpg zum Verschlüsseln und die PostgreSQL-Werkzeuge (pg_dump, pg_restore, psql)
-# in der Version des Datenbank-Servers (16). Debian bringt nur die eigene Hauptversion mit, daher
+# in der Version des Datenbank-Servers (18). Debian bringt nur die eigene Hauptversion mit, daher
 # die offizielle Paketquelle von PostgreSQL; ihren Signaturschlüssel liefert das Debian-Paket
 # postgresql-common mit. Wird die Datenbank auf eine neue Hauptversion gehoben, hier und in
 # BACKUP_PG_BIN_DIR (config.py) mitziehen.
 RUN apt-get update \
     && apt-get install -y --no-install-recommends gnupg postgresql-common \
     && /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y \
-    && apt-get install -y --no-install-recommends postgresql-client-16 \
+    && apt-get install -y --no-install-recommends postgresql-client-18 \
     && rm -rf /var/lib/apt/lists/*
 
 RUN groupadd --system --gid 10001 werkbank \
