@@ -27,9 +27,9 @@ test("IT-Projekte: Projekt anlegen, einstellen, Jour Fixe und Aufgaben", async (
     .nth(1)
     .fill("Jana Muster");
   await page.getByRole("button", { name: "Link hinzufügen" }).click();
-  await page.getByLabel("Bezeichnung", { exact: true }).fill("Ablage");
+  await page.getByLabel(/^Bezeichnung( \*)?$/).fill("Ablage");
   await page
-    .getByLabel("Adresse", { exact: true })
+    .getByLabel(/^Adresse( \*)?$/)
     .fill("https://ablage.example.com/projekt");
   await page.getByRole("button", { name: "Einstellungen speichern" }).click();
   await expect(
@@ -47,7 +47,7 @@ test("IT-Projekte: Projekt anlegen, einstellen, Jour Fixe und Aufgaben", async (
   await page.getByRole("link", { name: "Jour Fixe", exact: true }).click();
   await page.getByRole("button", { name: "Neuer Eintrag" }).click();
   await page
-    .getByLabel("Protokoll", { exact: true })
+    .getByLabel(/^Protokoll( \*)?$/)
     .fill("## Stand\n- [ ] Termin festlegen");
   await page.getByRole("button", { name: "Vorschau" }).click();
   await expect(page.getByRole("heading", { name: "Stand" })).toBeVisible();

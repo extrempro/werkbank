@@ -1,3 +1,4 @@
+import { Field, RequiredNote } from "../../components/Field";
 import { useEffect, useId, useState, type FormEvent, type MouseEvent } from "react";
 import { errorText } from "../../api";
 import { FilterBar } from "../../components/FilterBar";
@@ -257,36 +258,46 @@ function NewEntryForm({ software, onCancel }: { software: SoftwareKey; onCancel:
   return (
     <form className="panel settings-form form-stack ev-new" onSubmit={submit} noValidate>
       <h2>Neuer Eintrag</h2>
+      <RequiredNote />
       {error && (
         <p role="alert" className="hint-box hint-bad">
           {error}
         </p>
       )}
-      <label htmlFor={titleId}>Titel</label>
-      <input
-        id={titleId}
-        value={title}
-        maxLength={500}
-        required
-        aria-invalid={error !== null && !title.trim()}
-        onChange={(event) => setTitle(event.target.value)}
-      />
-      <label htmlFor={serviceId}>Dienst (optional)</label>
-      <input
-        id={serviceId}
-        value={service}
-        maxLength={100}
-        placeholder="z. B. Microsoft Teams"
-        onChange={(event) => setService(event.target.value)}
-      />
-      <label htmlFor={bodyId}>Beschreibung (optional)</label>
-      <textarea
-        id={bodyId}
-        value={body}
-        rows={4}
-        maxLength={20000}
-        onChange={(event) => setBody(event.target.value)}
-      />
+      <Field label="Titel" id={titleId} required>
+        {(control) => (
+          <input
+            {...control}
+            value={title}
+            maxLength={500}
+            required
+            aria-invalid={error !== null && !title.trim()}
+            onChange={(event) => setTitle(event.target.value)}
+          />
+        )}
+      </Field>
+      <Field label="Dienst (optional)" id={serviceId}>
+        {(control) => (
+          <input
+            {...control}
+            value={service}
+            maxLength={100}
+            placeholder="z. B. Microsoft Teams"
+            onChange={(event) => setService(event.target.value)}
+          />
+        )}
+      </Field>
+      <Field label="Beschreibung (optional)" id={bodyId}>
+        {(control) => (
+          <textarea
+            {...control}
+            value={body}
+            rows={4}
+            maxLength={20000}
+            onChange={(event) => setBody(event.target.value)}
+          />
+        )}
+      </Field>
       <div className="project-actions">
         <button type="submit" className="button" disabled={busy}>
           Anlegen

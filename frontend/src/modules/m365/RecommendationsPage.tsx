@@ -1,3 +1,4 @@
+import { Field } from "../../components/Field";
 import { InfoTip } from "../../components/InfoTip";
 import { useEffect, useState, type FormEvent } from "react";
 import { FilterBar } from "../../components/FilterBar";
@@ -474,15 +475,17 @@ function RecommendationPanel({ id, canEdit, onChanged }: RecommendationPanelProp
           {canEdit && (
             <>
               <form className="link-search" role="search" onSubmit={onSearch}>
-                <label>
-                  Einstellung suchen (Name oder Pfad)
-                  <input
-                    type="search"
-                    value={search}
-                    maxLength={200}
-                    onChange={(event) => setSearch(event.target.value)}
-                  />
-                </label>
+                <Field label="Einstellung suchen (Name oder Pfad)">
+                  {(control) => (
+                    <input
+                      {...control}
+                      type="search"
+                      value={search}
+                      maxLength={200}
+                      onChange={(event) => setSearch(event.target.value)}
+                    />
+                  )}
+                </Field>
                 <button type="submit" className="button button-secondary">
                   Suchen
                 </button>

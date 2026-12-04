@@ -1,3 +1,4 @@
+import { Field } from "../../components/Field";
 import { useId, useState, type FormEvent } from "react";
 import { ApiError } from "../../api";
 import { InfoTip } from "../../components/InfoTip";
@@ -22,7 +23,6 @@ export function MetaForm({ settingId, meta, onSaved, onCancel }: MetaFormProps) 
   const [target, setTarget] = useState(meta.target_set ? targetInputText(meta.target_value) : "");
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
-  const targetHintId = useId();
 
   const onSubmit = (event: FormEvent) => {
     event.preventDefault();
@@ -58,24 +58,28 @@ export function MetaForm({ settingId, meta, onSaved, onCancel }: MetaFormProps) 
 
   return (
     <form className="meta-form" onSubmit={onSubmit} aria-label="Angaben bearbeiten">
-      <label>
-        Beschreibung
-        <textarea
-          value={description}
-          maxLength={4000}
-          rows={3}
-          onChange={(event) => setDescription(event.target.value)}
-        />
-      </label>
-      <label>
-        Warum bei uns so
-        <textarea
-          value={reasoning}
-          maxLength={4000}
-          rows={3}
-          onChange={(event) => setReasoning(event.target.value)}
-        />
-      </label>
+      <Field label="Beschreibung">
+        {(control) => (
+          <textarea
+            {...control}
+            value={description}
+            maxLength={4000}
+            rows={3}
+            onChange={(event) => setDescription(event.target.value)}
+          />
+        )}
+      </Field>
+      <Field label="Warum bei uns so">
+        {(control) => (
+          <textarea
+            {...control}
+            value={reasoning}
+            maxLength={4000}
+            rows={3}
+            onChange={(event) => setReasoning(event.target.value)}
+          />
+        )}
+      </Field>
       <div className="field-info">
         <span className="field-info-head">
           <label htmlFor={criticalityId}>Kritikalität</label>
@@ -92,25 +96,29 @@ export function MetaForm({ settingId, meta, onSaved, onCancel }: MetaFormProps) 
           <option value="hoch">Hoch</option>
         </select>
       </div>
-      <label>
-        Verantwortlich
-        <input
-          type="text"
-          value={owner}
-          maxLength={256}
-          onChange={(event) => setOwner(event.target.value)}
-        />
-      </label>
-      <label>
-        Link zu Microsoft Learn
-        <input
-          type="url"
-          value={learnUrl}
-          maxLength={500}
-          placeholder="https://learn.microsoft.com/…"
-          onChange={(event) => setLearnUrl(event.target.value)}
-        />
-      </label>
+      <Field label="Verantwortlich">
+        {(control) => (
+          <input
+            {...control}
+            type="text"
+            value={owner}
+            maxLength={256}
+            onChange={(event) => setOwner(event.target.value)}
+          />
+        )}
+      </Field>
+      <Field label="Link zu Microsoft Learn">
+        {(control) => (
+          <input
+            {...control}
+            type="url"
+            value={learnUrl}
+            maxLength={500}
+            placeholder="https://learn.microsoft.com/…"
+            onChange={(event) => setLearnUrl(event.target.value)}
+          />
+        )}
+      </Field>
       <span className="field-info-head">
         <label className="check-label">
           <input
@@ -125,20 +133,20 @@ export function MetaForm({ settingId, meta, onSaved, onCancel }: MetaFormProps) 
       </span>
       {targetSet && (
         <>
-          <label>
-            Soll-Wert
-            <textarea
-              className="mono"
-              value={target}
-              rows={4}
-              aria-describedby={targetHintId}
-              onChange={(event) => setTarget(event.target.value)}
-            />
-          </label>
-          <p className="hint" id={targetHintId}>
-            Einfacher Text oder JSON, so wie der Wert oben angezeigt wird. Weicht der gelesene Wert
-            davon ab, wird die Einstellung markiert.
-          </p>
+          <Field
+            label="Soll-Wert"
+            hint="Einfacher Text oder JSON, so wie der Wert oben angezeigt wird. Weicht der gelesene Wert davon ab, wird die Einstellung markiert."
+          >
+            {(control) => (
+              <textarea
+                {...control}
+                className={`${control.className} mono`}
+                value={target}
+                rows={4}
+                onChange={(event) => setTarget(event.target.value)}
+              />
+            )}
+          </Field>
         </>
       )}
       {error && <p role="alert">{error}</p>}

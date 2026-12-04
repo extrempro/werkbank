@@ -467,7 +467,7 @@ describe("EntriesPage", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Neuer Eintrag" }));
     fireEvent.click(screen.getByRole("button", { name: "Anlegen" }));
     expect(screen.getByRole("alert")).toHaveTextContent("Bitte gib einen Titel ein.");
-    fireEvent.change(screen.getByLabelText("Titel"), {
+    fireEvent.change(screen.getByLabelText(/^Titel/), {
       target: { value: "Neuerung aus der Presse" },
     });
     fireEvent.change(screen.getByLabelText("Dienst (optional)"), { target: { value: "Teams" } });

@@ -1,3 +1,4 @@
+import { Field } from "../../components/Field";
 import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { PersonName } from "../../components/PersonName";
 import { errorText } from "../../api";
@@ -898,14 +899,17 @@ function History({ entry, onChanged }: { entry: Entry; onChanged: (entry: Entry)
       )}
       {entry.can_edit && (
         <form className="settings-form form-stack ev-note-form" onSubmit={submitNote}>
-          <label htmlFor={noteId}>{done ? "Notiz zum Wiederöffnen (optional)" : "Notiz"}</label>
-          <textarea
-            id={noteId}
-            value={note}
-            rows={3}
-            maxLength={NOTE_MAX}
-            onChange={(event) => setNote(event.target.value)}
-          />
+          <Field label={done ? "Notiz zum Wiederöffnen (optional)" : "Notiz"} id={noteId}>
+            {(control) => (
+              <textarea
+                {...control}
+                value={note}
+                rows={3}
+                maxLength={NOTE_MAX}
+                onChange={(event) => setNote(event.target.value)}
+              />
+            )}
+          </Field>
           <div className="project-actions">
             {done ? (
               <ConfirmButton

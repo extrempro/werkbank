@@ -51,9 +51,15 @@ test("Bearbeiter legen einen Eintrag an, bewerten ihn, fügen Notizen an und sch
     .getByLabel("Standard nach dem Rollout")
     .selectOption({ label: "Eingeschaltet" });
   await page.getByRole("button", { name: "Phase hinzufügen" }).click();
-  await page.getByLabel("Phase 1", { exact: true }).fill("Allgemein verfügbar");
-  await page.getByLabel("Beginn", { exact: true }).first().fill("2027-01");
-  await page.getByLabel("Ende", { exact: true }).first().fill("2027-02");
+  await page.getByLabel(/^Phase 1( \*)?$/).fill("Allgemein verfügbar");
+  await page
+    .getByLabel(/^Beginn( \*)?$/)
+    .first()
+    .fill("2027-01");
+  await page
+    .getByLabel(/^Ende( \*)?$/)
+    .first()
+    .fill("2027-02");
   await page.getByRole("button", { name: "Bewertung speichern" }).click();
   await expect(page.getByText("Gespeichert.")).toBeVisible();
   await expect(
@@ -72,9 +78,7 @@ test("Bearbeiter legen einen Eintrag an, bewerten ihn, fügen Notizen an und sch
   ).toBeFocused();
   await expect(page.getByText("Bewertung geändert")).toBeVisible();
 
-  await page
-    .getByLabel("Notiz", { exact: true })
-    .fill("Mit der Fachabteilung klären");
+  await page.getByLabel(/^Notiz( \*)?$/).fill("Mit der Fachabteilung klären");
   await page.getByRole("button", { name: "Notiz anfügen" }).click();
   await expect(page.getByText("Mit der Fachabteilung klären")).toBeVisible();
 
@@ -122,7 +126,7 @@ test("Bearbeiter legen einen Eintrag an, bewerten ihn, fügen Notizen an und sch
   await loginAs(page, ["Evergreen.Editor"], "Ole Beispiel");
   await page.goto(entryUrl);
   await page.getByRole("tab", { name: "Notizen und Verlauf" }).click();
-  await page.getByLabel("Notiz", { exact: true }).fill("Betrifft uns nicht");
+  await page.getByLabel(/^Notiz( \*)?$/).fill("Betrifft uns nicht");
   await page.getByRole("button", { name: "Abschließen" }).click();
   await confirmDialog(page, "Abschließen");
   await expect(
@@ -232,17 +236,17 @@ test("Vorschlag der KI für die Bewertung: nur von Hand übernehmen", async ({
   await expect(
     page.getByRole("heading", { name: "Vorschlag der KI" }),
   ).toBeVisible();
-  await expect(page.getByLabel("Kurzfassung", { exact: true })).toHaveValue("");
+  await expect(page.getByLabel(/^Kurzfassung( \*)?$/)).toHaveValue("");
   await expect(page.getByText("Eher mitbestimmungsrelevant")).toBeVisible();
   await expectNoA11yViolations(page);
 
   await page
     .getByRole("button", { name: "Alle leeren Felder übernehmen" })
     .click();
-  await expect(page.getByLabel("Kurzfassung", { exact: true })).toHaveValue(
+  await expect(page.getByLabel(/^Kurzfassung( \*)?$/)).toHaveValue(
     suggestion.summary,
   );
-  await expect(page.getByLabel("Begründung", { exact: true })).toHaveValue(
+  await expect(page.getByLabel(/^Begründung( \*)?$/)).toHaveValue(
     suggestion.codetermination_reason,
   );
   await page.getByRole("button", { name: "Bewertung speichern" }).click();
@@ -279,7 +283,7 @@ test("Mehrere Einträge abschließen und exportieren", async ({
     expect(response.ok(), await response.text()).toBe(true);
   }
   await page.goto("/m365/neuerungen");
-  await page.getByLabel("Suchen", { exact: true }).fill(stamp);
+  await page.getByLabel(/^Suchen( \*)?$/).fill(stamp);
   await expect(
     page.locator(".ev-card", { hasText: `Mehrfach B ${stamp}` }),
   ).toBeVisible();

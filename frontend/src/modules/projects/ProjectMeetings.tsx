@@ -1,3 +1,4 @@
+import { Field } from "../../components/Field";
 import { useEffect, useId, useState, type FormEvent } from "react";
 import { FileDrop } from "../../components/FileDrop";
 import { ConfirmButton } from "../../components/ConfirmDialog";
@@ -68,10 +69,16 @@ function MeetingForm({ projectId, meeting, onSaved, onCancel }: FormProps) {
   return (
     <form className="detail-body settings-form" onSubmit={onSubmit} noValidate>
       <div className="tool-row">
-        <label className="narrow">
-          Datum
-          <input type="date" value={heldOn} onChange={(event) => setHeldOn(event.target.value)} />
-        </label>
+        <Field label="Datum" className="narrow">
+          {(control) => (
+            <input
+              {...control}
+              type="date"
+              value={heldOn}
+              onChange={(event) => setHeldOn(event.target.value)}
+            />
+          )}
+        </Field>
         <label className="project-grow">
           Titel
           <input
