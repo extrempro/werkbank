@@ -301,7 +301,9 @@ def test_collect_detects_change_and_who_changed_it(db: Session) -> None:
         {
             "id": "audit-neu",
             "activityDateTime": "2026-11-14T10:00:00Z",
-            "initiatedBy": {"user": {"userPrincipalName": "ada@example.com"}},
+            "initiatedBy": {
+                "user": {"userPrincipalName": "ada@example.com", "id": "OID-ADA"},
+            },
             "targetResources": [{"id": POLICY_ID.upper()}],
         },
         {
@@ -319,6 +321,7 @@ def test_collect_detects_change_and_who_changed_it(db: Session) -> None:
     assert change.kind == ChangeKind.CHANGED
     assert (change.old_value, change.new_value) == ("enabled", "disabled")
     assert change.changed_by == "ada@example.com"
+    assert change.changed_by_oid == "oid-ada"
     assert change.audit_ref == "audit-neu"
 
 

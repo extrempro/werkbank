@@ -526,7 +526,7 @@ export const AREAS: readonly Area[] = [
             blocks: [
               {
                 kind: "text",
-                text: "Die Seite „Änderungen“ listet erkannte Änderungen mit Art (neu, geändert, entfernt), Zeitpunkt und, wenn bekannt, wer geändert hat. Ein Klick öffnet ein Blatt von rechts mit Vorher und Nachher nebeneinander, der Beschreibung und der Bewertung; die Liste bleibt stehen. Mit ↑↓ blätterst du, Esc oder Zurück im Browser schließt das Blatt. Jede Bewertung bestätigst du kurz, danach springt das Blatt zur nächsten Änderung. Filter: offen, ungewollt, gewollt, alle. Die Liste ist nach Dienst und Bereich gegliedert, der Bereich mit der neuesten Änderung oben. Über „Dienst und Bereich“ zeigst du nur einen Dienst oder einen Bereich. Neben den Filtern sortierst du nach Erkannt, Einstellung, Art oder Bewertung; „nicht gruppieren“ zeigt alle in einer Liste. Über der Liste steht die Zahl der Treffer, „Excel-Export“ lädt alle Treffer, „Auswahl exportieren“ nur die gewählten.",
+                text: "Die Seite „Änderungen“ listet erkannte Änderungen mit Art (neu, geändert, entfernt), Zeitpunkt und, wenn bekannt, wer geändert hat, mit Bild und Link zum Profil; Änderungen durch eine Anwendung stehen als „Anwendung: …“ da. Ein Klick öffnet ein Blatt von rechts mit Vorher und Nachher nebeneinander, der Beschreibung und der Bewertung; die Liste bleibt stehen. Mit ↑↓ blätterst du, Esc oder Zurück im Browser schließt das Blatt. Jede Bewertung bestätigst du kurz, danach springt das Blatt zur nächsten Änderung. Filter: offen, ungewollt, gewollt, alle. Die Liste ist nach Dienst und Bereich gegliedert, der Bereich mit der neuesten Änderung oben. Über „Dienst und Bereich“ zeigst du nur einen Dienst oder einen Bereich. Neben den Filtern sortierst du nach Erkannt, Einstellung, Art oder Bewertung; „nicht gruppieren“ zeigt alle in einer Liste. Über der Liste steht die Zahl der Treffer, „Excel-Export“ lädt alle Treffer, „Auswahl exportieren“ nur die gewählten.",
               },
               {
                 kind: "steps",
@@ -1039,7 +1039,7 @@ export const AREAS: readonly Area[] = [
                 kind: "list",
                 items: [
                   "Voraussetzungen: ein echtes Gerät (keine virtuelle Maschine), Windows 11 24H2 oder 25H2 mit aktuellem Update, TPM 2.0 aktiv, Secure Boot eingeschaltet.",
-                  "Bei Fehlern steht die Request-ID dabei. Kopiere sie für den Support von Microsoft.",
+                  "Bei Fehlern steht die Request-ID dabei. Das Kopier-Symbol dahinter legt sie für den Support von Microsoft in die Zwischenablage.",
                 ],
               },
             ],
@@ -3003,7 +3003,7 @@ export const AREAS: readonly Area[] = [
             blocks: [
               {
                 kind: "text",
-                text: "Jeder Budgetposten, jede Rechnung und jeder Vertrag hat eine eigene Adresse. Oben in der Ansicht steht sie mit „Link kopieren“; den Link kannst du jemandem schicken. Wer ihn öffnet, landet direkt in dieser Ansicht und im passenden Geschäftsjahr, braucht aber eine Rolle im IT-Budget.",
+                text: "Jeder Budgetposten, jede Rechnung und jeder Vertrag hat eine eigene Adresse. Oben in der Ansicht steht sie mit dem Kopier-Symbol dahinter; den Link kannst du jemandem schicken. Auch die Einträge unter „Verknüpft“ haben dieses Symbol. Wer ihn öffnet, landet direkt in dieser Ansicht und im passenden Geschäftsjahr, braucht aber eine Rolle im IT-Budget.",
               },
               {
                 kind: "list",

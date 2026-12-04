@@ -121,6 +121,8 @@ export interface Change {
   old_value: unknown;
   new_value: unknown;
   changed_by: string | null;
+  /** Objekt-ID der ändernden Person (Avatar und Profil); leer bei Anwendungen und älteren */
+  changed_by_oid?: string | null;
   reviewed_by: string | null;
   reviewed_by_oid?: string | null;
   reviewed_at: string | null;

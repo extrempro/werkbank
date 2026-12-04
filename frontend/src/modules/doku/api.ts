@@ -496,6 +496,8 @@ export interface LiveRow {
   title: string;
   status: string;
   who: string;
+  /** Bei Tickets: Objekt-ID der zuständigen Person (Avatar, Profil) */
+  who_oid?: string | null;
   href: string;
 }
 

@@ -139,7 +139,9 @@ export function ChangeDetail({
           </div>
           <div>
             <dt>Geändert von</dt>
-            <dd>{change.changed_by ?? "unbekannt"}</dd>
+            <dd>
+              <ChangedBy change={change} />
+            </dd>
           </div>
           {change.criticality && (
             <div>
@@ -235,4 +237,24 @@ export function ChangeDetail({
       {dialog}
     </ReviewSheet>
   );
+}
+
+/**
+ * „Geändert von“ laut Entra-Audit-Log: Personen mit Avatar (mit Objekt-ID auch mit Profil),
+ * Anwendungen als Text, ohne Eintrag „unbekannt“.
+ */
+export function ChangedBy({
+  change,
+  link = true,
+}: {
+  change: Pick<Change, "changed_by" | "changed_by_oid">;
+  link?: boolean;
+}) {
+  if (!change.changed_by) {
+    return <>unbekannt</>;
+  }
+  if (change.changed_by.startsWith("Anwendung:")) {
+    return <>{change.changed_by}</>;
+  }
+  return <PersonName oid={change.changed_by_oid} name={change.changed_by} link={link} />;
 }

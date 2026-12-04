@@ -1,5 +1,6 @@
 import { InfoTip } from "../../components/InfoTip";
 import { PersonName } from "../../components/PersonName";
+import { ChangedBy } from "./ChangeDetail";
 import { useEffect, useState } from "react";
 import { ApiError, formatDateTime, type Me } from "../../api";
 import { Link } from "../../components/Link";
@@ -336,7 +337,7 @@ export function SettingDetailPage({ id, me }: SettingDetailPageProps) {
                     )}
                   </div>
                   <p className="small">
-                    von {change.changed_by ?? "unbekannt"}
+                    von <ChangedBy change={change} />
                     {change.reviewed_by && (
                       <>
                         {" · bewertet von "}

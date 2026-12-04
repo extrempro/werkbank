@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useId, useState, type FormEvent } from "react";
+import { PersonName } from "../../components/PersonName";
 import { rowLink } from "../../components/rowLink";
 import { FixedChoice, ListChoice } from "../../components/ListChoice";
 import { ComboField, type ComboItem } from "../../components/ComboField";
@@ -518,7 +519,13 @@ function LiveTable({ data }: { data: LiveData }) {
               </td>
               <td>{row.title}</td>
               <td>{row.status}</td>
-              <td>{row.who || "–"}</td>
+              <td>
+                {row.who_oid ? (
+                  <PersonName oid={row.who_oid} name={row.who || "Unbekannt"} link={false} />
+                ) : (
+                  row.who || "–"
+                )}
+              </td>
             </tr>
           ))}
         </tbody>

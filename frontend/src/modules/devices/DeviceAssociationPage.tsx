@@ -6,6 +6,7 @@ import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from 
 import { FilterBar } from "../../components/FilterBar";
 import { errorText } from "../../api";
 import { Icon } from "../../components/Icon";
+import { CopyButton } from "../../components/CopyButton";
 import { useModal } from "../../components/nav/useModal";
 import {
   ADMIN_LOGIN_URL,
@@ -125,20 +126,11 @@ function StatusPill({ device }: { device: Device }) {
   return <span className={`pill ${info.pill}`}>{info.label}</span>;
 }
 
-function CopyId({ value }: { value: string }) {
-  const [copied, setCopied] = useState(false);
+function CopyId({ value, label }: { value: string; label: string }) {
   return (
     <span className="dev-copy">
       <span className="mono">{value}</span>
-      <button
-        type="button"
-        className="button button-secondary dev-copy-button"
-        onClick={() => {
-          void navigator.clipboard?.writeText(value).then(() => setCopied(true));
-        }}
-      >
-        <Icon name="kopieren" /> {copied ? "Kopiert" : "Kopieren"}
-      </button>
+      <CopyButton value={value} label={label} />
     </span>
   );
 }
@@ -161,7 +153,8 @@ function ProblemBox({ problem }: { problem: Problem }) {
       )}
       {problem.request_id && (
         <p>
-          Request-ID für den Microsoft-Support: <CopyId value={problem.request_id} />
+          Request-ID für den Microsoft-Support:{" "}
+          <CopyId value={problem.request_id} label="Request-ID kopieren" />
         </p>
       )}
     </div>
@@ -413,7 +406,7 @@ function DeviceDrawer({ device, admin, onClose, onChanged }: DrawerProps) {
                 <>
                   <dt>Request-ID</dt>
                   <dd>
-                    <CopyId value={device.request_id} />
+                    <CopyId value={device.request_id} label="Request-ID kopieren" />
                   </dd>
                 </>
               )}

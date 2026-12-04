@@ -609,8 +609,10 @@ describe("Links und PDF", () => {
     );
     expect(linked.getByRole("link", { name: "PDF von Rechnung RE-7 öffnen" })).toBeVisible();
 
-    fireEvent.click(pane.getByRole("button", { name: "Link kopieren" }));
-    expect(await pane.findByText(/^Link kopiert/)).toBeVisible();
+    const copy = pane.getByRole("button", { name: "Link kopieren" });
+    fireEvent.click(copy);
+    await vi.waitFor(() => expect(copy).toHaveTextContent("Kopiert"));
+    expect(pane.getByText(/braucht eine Rolle im IT-Budget/)).toBeVisible();
     expect(writeText).toHaveBeenCalledWith(`${window.location.origin}/budget/posten/11?jahr=2026`);
     fireEvent.click(linked.getByRole("button", { name: "Link zu RE-7 kopieren" }));
     await vi.waitFor(() =>
@@ -1373,9 +1375,10 @@ describe("Rechnungen", () => {
       "href",
       "/budget/vertraege/1",
     );
+    // Ohne Zwischenablage (kein sicherer Kontext) fehlt das Kopier-Symbol
     expect(
-      linked.getByRole("button", { name: "Link zu Wartung Zeiterfassung kopieren" }),
-    ).toBeVisible();
+      linked.queryByRole("button", { name: "Link zu Wartung Zeiterfassung kopieren" }),
+    ).toBeNull();
     expect(one.queryByRole("button", { name: "Prüfen und buchen" })).toBeNull();
     expect(one.queryByRole("button", { name: "Bearbeiten" })).toBeNull();
     fireEvent.click(table.getByRole("button", { name: "RE-2" }));
