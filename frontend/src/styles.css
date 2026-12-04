@@ -7379,69 +7379,13 @@ td > .budget-row-actions {
   font-size: 1rem;
 }
 
-.import-split {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-start;
-  gap: 16px;
-}
 
-.import-aside {
-  display: flex;
-  flex: 1 1 260px;
-  flex-direction: column;
-  gap: 10px;
-  max-width: 340px;
-}
 
-.import-main {
-  flex: 999 1 560px;
-  min-width: 0;
-}
 
-.import-rows {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  max-height: 70vh;
-  margin: 0;
-  padding: 0;
-  overflow-y: auto;
-  list-style: none;
-}
 
-.import-row {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  width: 100%;
-  min-height: 44px;
-  padding: 8px 12px;
-  border: 1px solid var(--farbe-rand);
-  border-radius: 10px;
-  background: var(--farbe-flaeche);
-  color: var(--farbe-text);
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-}
 
-.import-row:hover {
-  background: var(--farbe-hover);
-}
 
-.import-row-on {
-  border-color: var(--farbe-primaer);
-  background: var(--farbe-auswahl);
-  color: var(--farbe-auswahl-text);
-}
 
-.import-row-head {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  gap: 4px 8px;
-}
 
 /* IT-Monitoring › DNS-Abgleich */
 

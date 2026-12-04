@@ -31,33 +31,33 @@ test("Budgetverwalter importiert eine Excel-Datei Zeile für Zeile", async ({
     .getByRole("button", { name: "Vorgang anlegen und Zeilen abarbeiten" })
     .click();
   await expect(page).toHaveURL(/\/budget\/import\/\d+$/);
-  await expect(page.getByRole("heading", { name: /^Zeile 5:/ })).toBeVisible();
+  // Zeilen als Liste, jede Zeile öffnet als Prüfblatt von rechts
+  await expect(
+    page.getByRole("region", { name: "Zeilen des Imports" }),
+  ).toContainText("Zeile 5");
+  await page.getByRole("button", { name: "Offene Zeilen prüfen" }).click();
+  const sheet = page.getByRole("dialog");
+  await expect(sheet.getByRole("heading", { name: /^Zeile 5:/ })).toBeVisible();
+  await expect(page).toHaveURL(/auswahl=\d+/);
   await expectNoA11yViolations(page);
 
   // Kein Budgetposten zum Auswählen: Übernehmen legt ihn aus der Zeile an.
   await expect(
-    page.getByText(/Übernehmen legt den Budgetposten/),
+    sheet.getByText(/Übernehmen legt den Budgetposten/),
   ).toBeVisible();
 
-  await page.getByRole("button", { name: "Übernehmen und weiter" }).click();
-  await expect(page.getByRole("heading", { name: /^Zeile 6:/ })).toBeVisible();
-  await expect(
-    page.getByRole("heading", {
-      name: /1 übernommen, 0 übersprungen, 3 offen/,
-    }),
-  ).toBeVisible();
-
-  await page.getByRole("button", { name: "Überspringen" }).click();
-  await expect(
-    page.getByRole("heading", {
-      name: /1 übernommen, 1 übersprungen, 2 offen/,
-    }),
-  ).toBeVisible();
+  await sheet.getByRole("button", { name: "Übernehmen und weiter" }).click();
+  await expect(sheet.getByRole("heading", { name: /^Zeile 6:/ })).toBeVisible();
+  await sheet.getByRole("button", { name: "Überspringen" }).click();
+  await expect(sheet.getByRole("heading", { name: /^Zeile 7:/ })).toBeVisible();
   await expectNoA11yViolations(page);
 
   // Eine offene Zeile löschen, dann den Import abbrechen: Rest wird gelöscht.
-  await page.getByRole("button", { name: /^Zeile \d+ löschen$/ }).click();
+  await sheet.getByRole("button", { name: /^Zeile \d+ löschen$/ }).click();
   await confirmDialog(page, "Löschen");
+  await expect(sheet.getByRole("heading", { name: /^Zeile 8:/ })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(sheet).toBeHidden();
   await expect(
     page.getByRole("heading", {
       name: /1 übernommen, 1 übersprungen, 1 offen/,

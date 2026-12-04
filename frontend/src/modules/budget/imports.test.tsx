@@ -16,6 +16,7 @@ import { confirmDialog } from "../../test/confirm";
 
 afterEach(() => {
   cleanup();
+  window.history.replaceState(null, "", "/");
   vi.unstubAllGlobals();
 });
 
@@ -191,6 +192,7 @@ describe("Import", () => {
       "GET /api/budget/settings": {},
     });
     render(<ImportDetailPage importId={3} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Offene Zeilen prüfen" }));
     expect(await screen.findByRole("heading", { name: "Zeile 5: Notebooks" })).toBeVisible();
     // Kein Budgetposten zum Auswählen: Übernehmen legt ihn aus der Bezeichnung an
     expect(screen.queryByLabelText("Budgetposten")).not.toBeInTheDocument();
@@ -225,6 +227,7 @@ describe("Import", () => {
       "GET /api/budget/settings": {},
     });
     render(<ImportDetailPage importId={3} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Offene Zeilen prüfen" }));
     await screen.findByRole("heading", { name: "Zeile 5: Notebooks" });
     fireEvent.change(screen.getByLabelText(/^Erwartete Kosten brutto/), {
       target: { value: "viel" },
@@ -299,6 +302,7 @@ describe("Import", () => {
       }),
     });
     render(<ImportDetailPage importId={3} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Offene Zeilen prüfen" }));
     await screen.findByRole("heading", { name: "Zeile 5: Notebooks" });
     fireEvent.click(screen.getByRole("button", { name: "Zeile 5 löschen" }));
     await confirmDialog("Löschen");
