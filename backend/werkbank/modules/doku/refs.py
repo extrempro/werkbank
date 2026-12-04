@@ -559,6 +559,8 @@ def _live_tickets(rights: Rights, attrs: dict[str, Any]) -> LiveOut:
                 "title": t.subject,
                 "status": TICKET_STATUS.get(t.status, t.status),
                 "who": t.assignee_name,
+                # Zuständige Person: Avatar und Profil (design.md „Personen anzeigen“)
+                "who_oid": t.assignee_oid,
                 "href": f"/tickets/{t.number}",
             }
             for t in rows

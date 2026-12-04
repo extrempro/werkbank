@@ -10798,17 +10798,6 @@ td > .budget-row-actions {
   gap: 4px 8px;
 }
 
-.dev-copy-button {
-  min-height: 32px;
-  padding: 0 8px;
-}
-
-.dev-copy-button .icon {
-  width: 16px;
-  height: 16px;
-  vertical-align: -3px;
-}
-
 .dev-problem ul {
   margin: 0 0 6px;
   padding-left: 20px;

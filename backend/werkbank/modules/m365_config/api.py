@@ -211,6 +211,8 @@ class ChangeOut(BaseModel):
     old_value: Any
     new_value: Any
     changed_by: str | None
+    # Objekt-ID der ändernden Person (Avatar und Profil); leer bei Anwendungen
+    changed_by_oid: str | None = None
     reviewed_by: str | None
     # Objekt-ID der bewertenden Person (Avatar und Profil)
     reviewed_by_oid: str | None = None
@@ -375,6 +377,7 @@ def _change_out(
         old_value=change.old_value,
         new_value=change.new_value,
         changed_by=change.changed_by,
+        changed_by_oid=change.changed_by_oid,
         reviewed_by=reviewer,
         reviewed_by_oid=reviewer_oid.lower() if reviewer_oid else None,
         reviewed_at=change.reviewed_at,

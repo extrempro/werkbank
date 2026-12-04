@@ -22,7 +22,7 @@ import {
   type ChangeGroup,
   type ReviewStatus,
 } from "./api";
-import { ChangeDetail } from "./ChangeDetail";
+import { ChangeDetail, ChangedBy } from "./ChangeDetail";
 import { Feedback } from "../../components/Feedback";
 import { SelectionBar, useBulkRun, useSelection } from "../../components/Bulk";
 import { useConfirm } from "../../components/ConfirmDialog";
@@ -488,7 +488,7 @@ export function ChangesPage({ me }: ChangesPageProps) {
                           </button>
                           <span className="small">
                             {kindLabel(entry.kind)} · {formatDateTime(entry.detected_at)} · von{" "}
-                            {entry.changed_by ?? "unbekannt"}
+                            <ChangedBy change={entry} link={false} />
                           </span>
                         </span>
                         <span className={statusClass(entry.status)}>

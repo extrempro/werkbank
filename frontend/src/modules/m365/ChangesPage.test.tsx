@@ -2,6 +2,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Me } from "../../api";
 import { ChangesPage } from "./ChangesPage";
+import { ChangedBy } from "./ChangeDetail";
 
 afterEach(() => {
   cleanup();
@@ -257,5 +258,26 @@ describe("ChangesPage", () => {
     await waitFor(() => {
       expect(calls.filter((call) => call.init?.method !== "POST").length).toBeGreaterThan(1);
     });
+  });
+});
+
+describe("ChangedBy", () => {
+  it("zeigt Personen mit Profil, Anwendungen als Text und sonst „unbekannt“", () => {
+    const { unmount } = render(
+      <ChangedBy change={{ changed_by: "ada@example.com", changed_by_oid: "oid-ada" }} />,
+    );
+    expect(screen.getByRole("link", { name: /ada@example\.com/ })).toHaveAttribute(
+      "href",
+      "/personen/oid-ada",
+    );
+    unmount();
+    const { container } = render(
+      <ChangedBy change={{ changed_by: "Anwendung: Ein Werkzeug", changed_by_oid: null }} />,
+    );
+    expect(screen.getByText("Anwendung: Ein Werkzeug")).toBeVisible();
+    expect(container.querySelector(".avatar")).toBeNull();
+    cleanup();
+    render(<ChangedBy change={{ changed_by: null }} />);
+    expect(screen.getByText("unbekannt")).toBeVisible();
   });
 });

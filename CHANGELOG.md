@@ -4,6 +4,13 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.223.0] – 2026-12-04
+
+### Geändert
+- M365 › Änderungen und Einstellungen: „Geändert von“ mit Avatar; Personen aus dem Entra-Audit-Log bekommen ihre Objekt-ID (`cfg_changes.changed_by_oid`, Migration 0121) und damit den Link zum Profil, Anwendungen bleiben Text („Anwendung: …“).
+- Doku › Live-Baustein Tickets: Zuständige mit Avatar und Profil (`who_oid`).
+- Kopieren als Symbol (`CopyButton`) auch im IT-Budget („Link kopieren“, „Link zu … kopieren“) und bei der Gerätezuordnung („Request-ID kopieren“); eigener Kopierknopf und `.dev-copy-button` entfallen. `docs/design.md` „Kopieren“ ergänzt (Ausnahme: Codeblöcke der Doku).
+
 ## [0.222.0] – 2026-12-04
 
 ### Behoben

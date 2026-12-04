@@ -139,6 +139,7 @@ Ziel: Jeder Screen sieht gleich aufgebaut aus und wird gleich bedient. Maßstab 
 - Der Name steht in `aria-label` und `title` und sagt, was kopiert wird („Anmeldename kopieren“).
 - Nach dem Klick zwei Sekunden ein Haken auf grüner Fläche mit der Blase „Kopiert“, bei einem Fehler ein Warnzeichen auf roter Fläche mit „Ging nicht“; beides für Screenreader angesagt.
 - Ohne Zwischenablage (kein sicherer Kontext) fehlt das Symbol.
+- Gilt auch für Links zum Weitergeben (Budget: „Link kopieren“, „Link zu … kopieren“) und für Kennungen in Fehlermeldungen (Gerätezuordnung: „Request-ID kopieren“). Ausnahme: Codeblöcke in der Doku behalten „Kopieren“ mit Text in ihrer Kopfleiste.
 
 ### Prüfen und entscheiden (Prüfblatt)
 

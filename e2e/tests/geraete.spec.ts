@@ -157,6 +157,10 @@ test("Sofort freigeben mit Admin-Konto, Duplikat und Fehler von Microsoft", asyn
   );
   await expect(alert).toContainText("Secure Boot");
   await expect(alert).toContainText("00000000-test-0500");
+  // Request-ID kopieren als kleines Symbol hinter dem Wert
+  await expect(
+    alert.getByRole("button", { name: "Request-ID kopieren" }),
+  ).toHaveText("");
   await expect(
     dialog.getByRole("button", { name: "Noch einmal versuchen" }),
   ).toHaveCount(0);

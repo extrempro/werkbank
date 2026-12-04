@@ -165,7 +165,7 @@ describe("SettingDetailPage", () => {
     expect(screen.getByText("1 Änderung")).toBeVisible();
     const entry = screen.getAllByText("Rita Reviewer")[0]?.closest("p");
     expect(entry).toHaveTextContent(
-      /von ada@example\.com · bewertet von .*Rita Reviewer · Nicht abgestimmt/,
+      /von .*ada@example\.com · bewertet von .*Rita Reviewer · Nicht abgestimmt/,
     );
     expect(screen.getByText("Ungewollt")).toBeVisible();
   });

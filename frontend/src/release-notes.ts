@@ -24,6 +24,29 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.223.0",
+    date: "2026-12-04",
+    summary: "Mehr Personen mit Bild und Profil, Kopieren überall als kleines Symbol.",
+    sections: [
+      {
+        area: "Microsoft 365",
+        entries: [
+          "Bei „Geändert von“ stehen Personen mit Bild und Link zum Profil. Änderungen durch eine Anwendung stehen weiter als „Anwendung: …“ da.",
+        ],
+      },
+      {
+        area: "Doku",
+        entries: ["Im Live-Baustein Tickets steht die zuständige Person mit Bild."],
+      },
+      {
+        area: "IT-Budget und Geräte",
+        entries: [
+          "„Link kopieren“ im IT-Budget und „Request-ID kopieren“ bei der Gerätezuordnung sind jetzt das kleine Kopier-Symbol hinter dem Wert.",
+        ],
+      },
+    ],
+  },
+  {
     version: "0.222.0",
     date: "2026-12-04",
     summary:

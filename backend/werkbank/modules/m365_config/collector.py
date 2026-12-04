@@ -228,8 +228,8 @@ def parse_sharepoint(document: Mapping[str, Any]) -> list[SettingValue]:
     )
 
 
-def _initiator(audit: Mapping[str, Any]) -> str | None:
-    """Wer eine Änderung laut Entra-Audit-Log ausgelöst hat (Konto oder Anwendung)."""
+def _initiator(audit: Mapping[str, Any]) -> tuple[str, str | None] | None:
+    """Wer eine Änderung laut Entra-Audit-Log ausgelöst hat: Name und, bei Personen, Objekt-ID."""
     initiated_by = audit.get("initiatedBy")
     if not isinstance(initiated_by, Mapping):
         return None
@@ -237,10 +237,11 @@ def _initiator(audit: Mapping[str, Any]) -> str | None:
     if isinstance(user, Mapping):
         name = user.get("userPrincipalName") or user.get("displayName")
         if name:
-            return str(name)
+            oid = user.get("id")
+            return str(name), str(oid).lower()[:64] if oid else None
     app = initiated_by.get("app")
     if isinstance(app, Mapping) and app.get("displayName"):
-        return f"Anwendung: {app['displayName']}"
+        return f"Anwendung: {app['displayName']}", None
     return None
 
 
@@ -255,7 +256,7 @@ def attribute_changes(db: Session, client: UtcmClient, snapshot_id: int, since: 
         return 0
     audits = client.directory_audits(since)
     audits.sort(key=lambda audit: str(audit.get("activityDateTime") or ""))
-    latest: dict[str, tuple[str, str]] = {}
+    latest: dict[str, tuple[tuple[str, str | None], str]] = {}
     for audit in audits:
         who = _initiator(audit)
         if not who:
@@ -268,7 +269,8 @@ def attribute_changes(db: Session, client: UtcmClient, snapshot_id: int, since: 
     for change, object_id in rows:
         hit = latest.get(object_id.lower())
         if hit:
-            change.changed_by = hit[0][:320]
+            change.changed_by = hit[0][0][:320]
+            change.changed_by_oid = hit[0][1]
             change.audit_ref = hit[1][:256] or None
             found += 1
     return found

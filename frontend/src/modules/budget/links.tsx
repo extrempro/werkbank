@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { CopyButton } from "../../components/CopyButton";
 import { Icon } from "../../components/Icon";
 import { Link } from "../../components/Link";
 import { BUDGET_CONTRACTS_PATH, BUDGET_INVOICES_PATH, BUDGET_ITEMS_PATH } from "../../navigation";
@@ -26,72 +26,22 @@ export function linkedYear(text: string): number | null {
   return /^\d{4}$/.test(text) ? Number(text) : null;
 }
 
-type CopyState = "idle" | "done" | "failed";
-
-/** Kopiert die volle Adresse in die Zwischenablage; der Zustand verfällt nach einigen Sekunden. */
-function useCopy(): [CopyState, (path: string) => void] {
-  const [state, setState] = useState<CopyState>("idle");
-  useEffect(() => {
-    if (state === "idle") {
-      return;
-    }
-    const timer = window.setTimeout(() => setState("idle"), 4000);
-    return () => window.clearTimeout(timer);
-  }, [state]);
-  const copy = (path: string) => {
-    const clipboard = navigator.clipboard as Clipboard | undefined;
-    if (!clipboard) {
-      setState("failed");
-      return;
-    }
-    clipboard.writeText(window.location.origin + path).then(
-      () => setState("done"),
-      () => setState("failed"),
-    );
-  };
-  return [state, copy];
-}
-
-const COPY_DONE = "Link kopiert. Wer ihn öffnet, braucht eine Rolle im IT-Budget.";
-const COPY_FAILED = "Kopieren ist hier nicht möglich. Markiere die Adresse und kopiere sie selbst.";
-
-/** Adresse der Ansicht mit „Link kopieren“, z. B. zum Weiterschicken. */
+/** Adresse der Ansicht mit dem Kopier-Symbol dahinter, z. B. zum Weiterschicken. */
 export function CopyLinkBar({ path }: { path: string }) {
-  const [state, copy] = useCopy();
   return (
     <div className="budget-link-bar">
       <span className="mono budget-link-url">{window.location.origin + path}</span>
-      <button type="button" className="button button-secondary" onClick={() => copy(path)}>
-        <Icon name="link" />
-        Link kopieren
-      </button>
-      <p className="small budget-link-state" role="status">
-        {state === "done" ? COPY_DONE : state === "failed" ? COPY_FAILED : ""}
+      <CopyButton value={window.location.origin + path} label="Link kopieren" />
+      <p className="small budget-link-state">
+        Wer den Link öffnet, braucht eine Rolle im IT-Budget.
       </p>
     </div>
   );
 }
 
-/** Kleiner Knopf, der den Link zu einem verknüpften Eintrag kopiert. */
+/** Kopier-Symbol für den Link zu einem verknüpften Eintrag. */
 function CopyLinkIcon({ path, what }: { path: string; what: string }) {
-  const [state, copy] = useCopy();
-  const label = `Link zu ${what} kopieren`;
-  return (
-    <>
-      <button
-        type="button"
-        className="button button-secondary budget-icon-button"
-        aria-label={label}
-        title={label}
-        onClick={() => copy(path)}
-      >
-        <Icon name={state === "done" ? "haken" : "link"} />
-      </button>
-      <span className="visually-hidden" role="status">
-        {state === "done" ? COPY_DONE : state === "failed" ? COPY_FAILED : ""}
-      </span>
-    </>
-  );
+  return <CopyButton value={window.location.origin + path} label={`Link zu ${what} kopieren`} />;
 }
 
 /** Symbol, das den PDF-Beleg einer Rechnung direkt öffnet. */
