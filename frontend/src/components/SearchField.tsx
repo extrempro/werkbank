@@ -57,6 +57,8 @@ export function SearchField({
   const shown = hits.slice(0, SEARCH_HITS);
   const panel = !noPanel && open && value.trim().length > 0;
   const floating = useFloating(anchor, panel);
+  // Die Trefferliste gibt es nur mit Treffern; ohne sie zeigt das Fenster „Nichts gefunden“
+  const listed = panel && shown.length > 0;
   const selected = Math.min(active, Math.max(shown.length - 1, 0));
   const count = total ?? hits.length;
 
@@ -115,8 +117,8 @@ export function SearchField({
           type="search"
           role={noPanel ? undefined : "combobox"}
           aria-autocomplete={noPanel ? undefined : "list"}
-          aria-expanded={noPanel ? undefined : panel}
-          aria-controls={noPanel ? undefined : listId}
+          aria-expanded={noPanel ? undefined : listed}
+          aria-controls={listed ? listId : undefined}
           aria-activedescendant={panel && shown.length ? `${listId}-${selected}` : undefined}
           autoComplete="off"
           maxLength={200}
