@@ -163,6 +163,10 @@ describe("Suche über Listen", () => {
       target: { value: "xyz" },
     });
     expect(screen.getByText("Nichts gefunden für „xyz“.")).toBeTruthy();
+    // Ohne Trefferliste zeigt das Feld auf keine Liste (aria-controls nur mit Liste)
+    const input = screen.getByRole("combobox", { name: "Suchen" });
+    expect(input).toHaveAttribute("aria-expanded", "false");
+    expect(input).not.toHaveAttribute("aria-controls");
   });
 
   it("ohne Treffer-Angabe nur ein Suchfeld ohne Fenster", () => {

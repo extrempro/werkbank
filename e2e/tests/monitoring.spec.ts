@@ -312,6 +312,18 @@ test("DNS-Abgleich: Abweichung im Prüfblatt bewusst so lassen", async ({
     return route.fulfill({ json: { accepted: true } });
   });
   await page.goto("/monitoring/dns");
+  // Vorgabe: je Zone eine Tabelle; nach Name absteigend steht www oben
+  await page.getByLabel("Sortieren").selectOption("name-ab");
+  await expect(
+    page
+      .getByRole("region", { name: "example.com" })
+      .locator("tbody tr")
+      .first(),
+  ).toContainText("www.example.com");
+  await page.getByLabel("Gruppieren").selectOption("status");
+  await expect(page.getByRole("region", { name: "Abweichend" })).toBeVisible();
+  await page.getByLabel("Gruppieren").selectOption("zone");
+  await page.getByLabel("Sortieren").selectOption("name-auf");
   await page.getByRole("button", { name: "mail.example.com" }).click();
   const sheet = page.getByRole("dialog", {
     name: "DNS-Eintrag: mail.example.com (A)",

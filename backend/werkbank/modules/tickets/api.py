@@ -13,13 +13,14 @@ from typing import Annotated, Any, Literal
 from fastapi import APIRouter, HTTPException, Path, Query, status
 from fastapi.responses import FileResponse
 from pydantic import AfterValidator, BaseModel, Field, field_validator
-from sqlalchemy import func, or_, select
+from sqlalchemy import String, case, cast, func, or_, select
 from sqlalchemy.orm import Session
 
 from werkbank.config import Settings
 from werkbank.core.admin_settings import ADDRESS_PATTERN
 from werkbank.core.audit import write_audit
 from werkbank.core.deps import DbDep, SettingsDep
+from werkbank.core.listing import GroupCount, GroupQuery, SortQuery
 from werkbank.core.sessions import now_utc
 from werkbank.modules.inventory.search import escape_like
 from werkbank.modules.tickets import achievements
@@ -47,11 +48,13 @@ from werkbank.modules.tickets.models import (
     ENTRY_INBOUND,
     ENTRY_NOTE,
     OPEN_STATUSES,
+    PRIORITIES,
     STATUS_CLOSED,
     STATUS_IN_PROGRESS,
     STATUS_REMINDER,
     STATUS_SOLVED,
     STATUS_WAITING,
+    STATUSES,
     Ticket,
     TicketArea,
     TicketAttachment,
@@ -161,6 +164,8 @@ class TicketListOut(BaseModel):
     has_more: bool
     # Nummern aller Treffer, für „Alle N Treffer wählen“ bei der Mehrfachbearbeitung
     numbers: list[int] = []
+    # Bei Gruppierung: Gruppen der ganzen Trefferliste in Reihenfolge, mit Anzahl
+    groups: list[GroupCount] = []
 
 
 class ParticipantOut(BaseModel):
@@ -608,6 +613,74 @@ def _conditions(access: TicketAccess, view: View, area: int | None, q: str) -> l
     return where
 
 
+def _rank(column: Any, values: tuple[str, ...]) -> Any:
+    return case({value: index for index, value in enumerate(values)}, value=column, else_=99)
+
+
+_CATEGORY_NAME = (
+    select(TicketCategory.name).where(TicketCategory.id == Ticket.category_id).scalar_subquery()
+)
+_AREA_NAME = select(TicketArea.name).where(TicketArea.id == Ticket.area_id).scalar_subquery()
+# Sortierungen (design.md „Sortieren und Gruppieren“): Merkmal → SQL-Ausdruck
+_SORTS: dict[str, Any] = {
+    "geaendert": Ticket.updated_at,
+    "eingetragen": Ticket.created_at,
+    "nummer": Ticket.number,
+    "betreff": func.lower(Ticket.subject),
+    "status": _rank(Ticket.status, STATUSES),
+    "prioritaet": _rank(Ticket.priority, PRIORITIES),
+    "frist": Ticket.sla_solution_due,
+    "zustaendig": func.lower(func.nullif(Ticket.assignee_name, "")),
+    "melder": func.lower(func.nullif(Ticket.reporter_name, "")),
+}
+_DEFAULT_SORT = "geaendert-ab"
+# Gruppen: Schlüssel (wie in der Oberfläche) und Reihenfolge der Gruppen
+_GROUPS: dict[str, tuple[Any, Any]] = {
+    "status": (Ticket.status, _rank(Ticket.status, STATUSES)),
+    "prioritaet": (Ticket.priority, _rank(Ticket.priority, PRIORITIES)),
+    "bereich": (cast(Ticket.area_id, String), func.lower(_AREA_NAME)),
+    "zustaendig": (
+        func.coalesce(Ticket.assignee_oid, ""),
+        func.lower(func.nullif(Ticket.assignee_name, "")),
+    ),
+    "kategorie": (
+        func.coalesce(_CATEGORY_NAME, ""),
+        func.lower(func.nullif(func.coalesce(_CATEGORY_NAME, ""), "")),
+    ),
+}
+
+
+def _ordering(sort: str, group: str) -> list[Any]:
+    """ORDER BY: Gruppe (leere zuletzt), dann Sortierung (leere zuletzt), dann Nummer."""
+    key, _, way = (sort or _DEFAULT_SORT).rpartition("-")
+    if key not in _SORTS:
+        key, _, way = _DEFAULT_SORT.rpartition("-")
+    value = _SORTS[key]
+    order: list[Any] = []
+    if group in _GROUPS:
+        group_key, group_rank = _GROUPS[group]
+        order += [group_rank.asc().nulls_last(), group_key]
+    order.append(value.desc().nulls_last() if way == "ab" else value.asc().nulls_last())
+    order.append(Ticket.number.desc())
+    return order
+
+
+def _group_counts(db: Session, where: list[Any], group: str) -> list[GroupCount]:
+    if group not in _GROUPS:
+        return []
+    group_key, group_rank = _GROUPS[group]
+    rows = db.execute(
+        select(group_key, func.min(group_rank), func.count())
+        .select_from(Ticket)
+        .where(*where)
+        .group_by(group_key)
+    ).all()
+    rows = sorted(
+        rows, key=lambda row: (row[1] is None, row[1] if row[1] is not None else 0, row[0])
+    )
+    return [GroupCount(key=row[0] or "", count=row[2]) for row in rows]
+
+
 @router.get("")
 def list_tickets(
     access: AccessDep,
@@ -616,33 +689,26 @@ def list_tickets(
     area: Annotated[int | None, Query(ge=1, le=2_000_000_000)] = None,
     q: Annotated[str, Query(max_length=100)] = "",
     offset: Annotated[int, Query(ge=0, le=1_000_000)] = 0,
+    sort: SortQuery = "",
+    group: GroupQuery = "",
 ) -> TicketListOut:
-    """Tickets der eigenen Bereiche, zuletzt geändert zuerst."""
+    """Tickets der eigenen Bereiche, Vorgabe: zuletzt geändert zuerst."""
     if not access.visible_areas:
         return TicketListOut(items=[], total=0, has_more=False)
     where = _conditions(access, view, area, q)
+    order = _ordering(sort, group)
     total = db.scalar(select(func.count()).select_from(Ticket).where(*where)) or 0
     rows = db.scalars(
-        select(Ticket)
-        .where(*where)
-        .order_by(Ticket.updated_at.desc(), Ticket.number.desc())
-        .offset(offset)
-        .limit(PAGE_SIZE)
+        select(Ticket).where(*where).order_by(*order).offset(offset).limit(PAGE_SIZE)
     ).all()
     names = _area_names(db)
-    numbers = list(
-        db.scalars(
-            select(Ticket.number)
-            .where(*where)
-            .order_by(Ticket.updated_at.desc(), Ticket.number.desc())
-            .limit(5000)
-        )
-    )
+    numbers = list(db.scalars(select(Ticket.number).where(*where).order_by(*order).limit(5000)))
     return TicketListOut(
         items=[_item(t, names, access, _category_names(db)) for t in rows],
         total=total,
         has_more=offset + len(rows) < total,
         numbers=numbers,
+        groups=_group_counts(db, where, group) if offset == 0 else [],
     )
 
 

@@ -469,3 +469,34 @@ def test_granting_rights_needs_recent_login(db: Session, areas: dict[str, int]) 
     assert assignment.status_code == 200
     fresh = client_for("Vera Verwaltung", ["Tickets.Verwaltung"])
     assert fresh.post(f"{SETTINGS}/areas/{areas['it']}/grants", json=me).status_code == 201
+
+
+def test_list_sorts_and_groups_over_all_hits(areas: dict[str, int]) -> None:
+    """Sortieren und Gruppieren macht der Server (design.md), leere Werte zuletzt."""
+    max_ = client_for("Max Muster")
+    low = new_ticket(max_, areas["it"], subject="Beamer", priority="low")
+    high = new_ticket(max_, areas["it"], subject="Akku", priority="high")
+    mid = new_ticket(max_, areas["it"], subject="Chipkarte", priority="medium", assignee="me")
+
+    def numbers(**params: str) -> list[int]:
+        data = max_.get(BASE, params={"view": "all", **params}).json()
+        return [t["number"] for t in data["items"]]
+
+    # Vorgabe: zuletzt geändert zuerst
+    assert numbers() == [mid["number"], high["number"], low["number"]]
+    assert numbers(sort="betreff-auf") == [high["number"], low["number"], mid["number"]]
+    assert numbers(sort="prioritaet-ab") == [high["number"], mid["number"], low["number"]]
+    # Unbekanntes Merkmal: Vorgabe; ungültiges Format: 422
+    assert numbers(sort="gibtsnicht-auf") == numbers()
+    assert max_.get(BASE, params={"sort": "betreff"}).status_code == 422
+    # Gruppiert nach Zuständig: wer zuständig ist, zuerst; „ohne“ zuletzt, mit Zahl je Gruppe
+    data = max_.get(BASE, params={"view": "all", "group": "zustaendig"}).json()
+    assert data["items"][0]["number"] == mid["number"]
+    assert data["groups"] == [
+        {"key": oid_of("Max Muster"), "count": 1},
+        {"key": "", "count": 2},
+    ]
+    # Auswahl „alle Treffer“ folgt derselben Reihenfolge
+    assert data["numbers"] == [t["number"] for t in data["items"]]
+    grouped = max_.get(BASE, params={"view": "all", "group": "prioritaet"}).json()
+    assert [g["key"] for g in grouped["groups"]] == ["low", "medium", "high"]

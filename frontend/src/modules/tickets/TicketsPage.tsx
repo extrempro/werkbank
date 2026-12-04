@@ -16,6 +16,19 @@ import { InfoTip } from "../../components/InfoTip";
 import { Link } from "../../components/Link";
 import { useDebounced } from "../inventory/paged";
 import { PersonName } from "../../components/PersonName";
+import {
+  GroupHead,
+  groupRuns,
+  listView,
+  SortGroupFields,
+  SortHeader,
+  useClosedGroups,
+  useSortGroup,
+  type GroupCount,
+  type GroupOption,
+  type SortGroup,
+  type SortOption,
+} from "../../components/SortGroup";
 import { AreaTag } from "./AreaTag";
 import { areaColorClass, colorsOf } from "./areaColors";
 import {
@@ -46,6 +59,67 @@ const NOBODY = "-";
 
 const VIEWS: View[] = ["open", "mine", "unassigned", "waiting", "reminder", "done", "all"];
 
+export type TicketSort =
+  | "geaendert"
+  | "eingetragen"
+  | "nummer"
+  | "betreff"
+  | "status"
+  | "prioritaet"
+  | "frist"
+  | "zustaendig"
+  | "melder";
+export type TicketGroup =
+  "keine" | "status" | "prioritaet" | "bereich" | "zustaendig" | "kategorie";
+
+const TICKET_SORTS: SortOption<TicketSort>[] = [
+  { key: "geaendert", label: "Geändert", up: "älteste zuerst", down: "neueste zuerst" },
+  { key: "eingetragen", label: "Eingetragen", up: "älteste zuerst", down: "neueste zuerst" },
+  { key: "nummer", label: "Nummer", up: "aufsteigend", down: "absteigend" },
+  { key: "betreff", label: "Betreff", up: "A bis Z", down: "Z bis A" },
+  { key: "status", label: "Status", up: "neue zuerst", down: "erledigte zuerst" },
+  { key: "prioritaet", label: "Priorität", up: "niedrige zuerst", down: "hohe zuerst" },
+  { key: "frist", label: "Frist", up: "früheste zuerst", down: "späteste zuerst" },
+  { key: "zustaendig", label: "Zuständig", up: "A bis Z", down: "Z bis A" },
+  { key: "melder", label: "Melder", up: "A bis Z", down: "Z bis A" },
+];
+const TICKET_GROUPS: GroupOption<TicketGroup>[] = [
+  { key: "keine", label: "nicht gruppieren" },
+  { key: "status", label: "nach Status" },
+  { key: "prioritaet", label: "nach Priorität" },
+  { key: "bereich", label: "nach Bereich" },
+  { key: "zustaendig", label: "nach Zuständig" },
+  { key: "kategorie", label: "nach Kategorie" },
+];
+const TICKET_GROUP_OF: Record<Exclude<TicketGroup, "keine">, (row: TicketItem) => string> = {
+  status: (row) => row.status,
+  prioritaet: (row) => row.priority,
+  bereich: (row) => String(row.area.id),
+  zustaendig: (row) => row.assignee_oid ?? "",
+  kategorie: (row) => row.category,
+};
+
+/** Gruppierung der Ticketliste, wie sie der Server liefert; ohne Gruppierung `null`. */
+export interface TicketGrouping {
+  group: Exclude<TicketGroup, "keine">;
+  counts: GroupCount[];
+}
+
+function groupTitle(grouping: TicketGrouping, key: string, sample: TicketItem | undefined): string {
+  switch (grouping.group) {
+    case "status":
+      return STATUS_LABELS[key as TicketStatus] ?? key;
+    case "prioritaet":
+      return PRIORITY_LABELS[key as keyof typeof PRIORITY_LABELS] ?? key;
+    case "bereich":
+      return sample?.area.name || "ohne Bereich";
+    case "zustaendig":
+      return key ? sample?.assignee_name || "Unbekannt" : "ohne Zuständige";
+    case "kategorie":
+      return key || "ohne Kategorie";
+  }
+}
+
 /** Darstellung des Status: Text immer dabei, Farbe nur zusätzlich. */
 export const STATUS_PILLS: Record<TicketStatus, string> = {
   new: "pill pill-info",
@@ -68,14 +142,24 @@ export function TicketsPage({ access }: { access: TicketAccess }) {
   const [area, setArea] = useState<number | null>(null);
   const [search, setSearch] = useState("");
   const query = useDebounced(search);
+  const sortGroup = useSortGroup<TicketSort, TicketGroup>({
+    storageKey: "werkbank-tickets-ansicht",
+    sorts: TICKET_SORTS,
+    groups:
+      access.areas.length > 1 ? TICKET_GROUPS : TICKET_GROUPS.filter((g) => g.key !== "bereich"),
+    sort: { key: "geaendert", up: false },
+    group: "keine",
+  });
+  const listing = listView(sortGroup);
   // Ergebnis mit der Auswahl, für die es gilt; eine andere Auswahl zählt als „lädt“
-  const key = `${view}|${area ?? ""}|${query}`;
+  const key = `${view}|${area ?? ""}|${query}|${listing.sort}|${listing.group}`;
   const [result, setResult] = useState<{
     key: string;
     items: TicketItem[];
     total: number;
     hasMore: boolean;
     numbers: number[];
+    groups: GroupCount[];
   } | null>(null);
   const [round, setRound] = useState(0);
   const [message, setMessage] = useState<FeedbackMessage | null>(null);
@@ -104,16 +188,17 @@ export function TicketsPage({ access }: { access: TicketAccess }) {
 
   useEffect(() => {
     let active = true;
-    fetchTickets({ view, area, q: query, offset: 0 }).then(
+    fetchTickets({ view, area, q: query, offset: 0, view_: listing }).then(
       (page) => {
         if (active) {
           setFailed(null);
           setResult({
-            key: `${view}|${area ?? ""}|${query}`,
+            key,
             items: page.items,
             total: page.total,
             hasMore: page.has_more,
             numbers: page.numbers ?? page.items.map((item) => item.number),
+            groups: page.groups ?? [],
           });
         }
       },
@@ -123,7 +208,9 @@ export function TicketsPage({ access }: { access: TicketAccess }) {
     return () => {
       active = false;
     };
-  }, [view, area, query, round]);
+    // `key` fasst Auswahl, Suche, Sortierung und Gruppe zusammen
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key, round]);
 
   // Zahlen der Schnellfilter, je gewähltem Bereich
   useEffect(() => {
@@ -142,7 +229,7 @@ export function TicketsPage({ access }: { access: TicketAccess }) {
       return;
     }
     setLoadingMore(true);
-    fetchTickets({ view, area, q: query, offset: current.items.length })
+    fetchTickets({ view, area, q: query, offset: current.items.length, view_: listing })
       .then((page) => {
         setResult({
           ...current,
@@ -240,7 +327,7 @@ export function TicketsPage({ access }: { access: TicketAccess }) {
       )
       .finally(() => setBulkBusy(false));
   };
-  const filtered = view !== "open" || area !== null || search.trim() !== "";
+  const filtered = view !== "open" || area !== null || search.trim() !== "" || sortGroup.changed;
   const showArea = access.areas.length > 1;
   const colors = colorsOf(access.areas);
   // Zahlen der Schnellfilter direkt in der Auswahl
@@ -341,12 +428,14 @@ export function TicketsPage({ access }: { access: TicketAccess }) {
             ) : undefined
           }
           moreActive={area !== null ? 1 : 0}
+          extra={<SortGroupFields state={sortGroup} />}
           onReset={
             filtered
               ? () => {
                   setView("open");
                   setArea(null);
                   setSearch("");
+                  sortGroup.reset();
                 }
               : undefined
           }
@@ -388,6 +477,12 @@ export function TicketsPage({ access }: { access: TicketAccess }) {
             colors={colors}
             meOid={access.oid}
             selection={canBulk ? selection : undefined}
+            sortGroup={sortGroup}
+            grouping={
+              sortGroup.group === "keine" || !current
+                ? undefined
+                : { group: sortGroup.group, counts: current.groups }
+            }
           />
         )}
         {canBulk && (
@@ -525,6 +620,8 @@ export function TicketTable({
   colors,
   meOid,
   selection,
+  sortGroup,
+  grouping,
 }: {
   items: TicketItem[];
   showArea: boolean;
@@ -532,9 +629,21 @@ export function TicketTable({
   meOid?: string;
   /** Mehrfachauswahl per Kästchen (nur, wer bearbeiten darf) */
   selection?: Selection;
+  /** Sortierende Spaltenköpfe (Liste „Tickets“) */
+  sortGroup?: SortGroup<TicketSort, TicketGroup>;
+  /** Gruppen wie vom Server geliefert */
+  grouping?: TicketGrouping;
 }) {
   const showCategory = items.some((t) => t.category);
   const showDue = items.some((t) => t.sla_solution_due);
+  const groupsOpen = useClosedGroups(grouping?.group ?? "keine");
+  const counts = new Map((grouping?.counts ?? []).map((entry) => [entry.key, entry.count]));
+  const columnCount =
+    (selection ? 1 : 0) + 6 + (showArea ? 1 : 0) + (showCategory ? 1 : 0) + (showDue ? 1 : 0);
+  const sortOption = sortGroup?.sorts.find((option) => option.key === sortGroup.sort.key);
+  const caption = sortOption
+    ? `Tickets, sortiert nach ${sortOption.label}, ${sortGroup?.sort.up ? sortOption.up : sortOption.down}`
+    : "Tickets, zuletzt geändert zuerst";
   const columnsRef = useRef<HTMLTableElement>(null);
   const columns = useColumnResize(
     columnsRef,
@@ -550,7 +659,7 @@ export function TicketTable({
         aria-label="Ticketliste"
       >
         <table ref={columnsRef} className="table-cards ticket-table">
-          <caption className="visually-hidden">Tickets, zuletzt geändert zuerst</caption>
+          <caption className="visually-hidden">{caption}</caption>
           <thead>
             <tr>
               {selection && (
@@ -564,100 +673,162 @@ export function TicketTable({
                   />
                 </th>
               )}
-              <th scope="col">Ticket</th>
-              <th scope="col">Status</th>
+              <Head sortGroup={sortGroup} sortKey="betreff">
+                Ticket
+              </Head>
+              <Head sortGroup={sortGroup} sortKey="status">
+                Status
+              </Head>
               {showArea && <th scope="col">Bereich</th>}
               {showCategory && <th scope="col">Kategorie</th>}
-              <th scope="col">Priorität</th>
-              {showDue && <th scope="col">Frist</th>}
-              <th scope="col">Zuständig</th>
-              <th scope="col">Melder</th>
-              <th scope="col">Geändert</th>
+              <Head sortGroup={sortGroup} sortKey="prioritaet">
+                Priorität
+              </Head>
+              {showDue && (
+                <Head sortGroup={sortGroup} sortKey="frist">
+                  Frist
+                </Head>
+              )}
+              <Head sortGroup={sortGroup} sortKey="zustaendig">
+                Zuständig
+              </Head>
+              <Head sortGroup={sortGroup} sortKey="melder">
+                Melder
+              </Head>
+              <Head sortGroup={sortGroup} sortKey="geaendert">
+                Geändert
+              </Head>
             </tr>
           </thead>
-          <tbody>
-            {items.map((ticket) => {
-              const mine = Boolean(meOid) && ticket.assignee_oid === meOid;
-              const classes = [
-                colors ? areaColorClass(colors[ticket.area.id]) : "",
-                mine ? "ticket-row-mine" : "",
-              ]
-                .filter(Boolean)
-                .join(" ");
-              return (
-                <tr
-                  key={ticket.number}
-                  {...rowLink({ href: ticketPath(ticket.number), className: classes })}
-                >
-                  {selection && (
-                    <td className="col-pick">
-                      <input
-                        type="checkbox"
-                        className="check"
-                        aria-label={`${ticketLabel(ticket.number)} auswählen`}
-                        checked={selection.has(ticket.number)}
-                        onChange={(event) => selection.toggle(ticket.number, event.target.checked)}
-                      />
-                    </td>
-                  )}
-                  <th scope="row">
-                    <Link to={ticketPath(ticket.number)}>
-                      <span className="mono">{ticketLabel(ticket.number)}</span> {ticket.subject}
-                    </Link>
-                  </th>
-                  <td data-label="Status">
-                    <span className={STATUS_PILLS[ticket.status]}>
-                      {STATUS_LABELS[ticket.status]}
-                    </span>
-                    {ticket.status === "reminder" && ticket.reminder_at && (
-                      <span className="small"> bis {formatDateTime(ticket.reminder_at)}</span>
-                    )}
-                  </td>
-                  {showArea && (
-                    <td data-label="Bereich">
-                      {colors ? (
-                        <AreaTag name={ticket.area.name} color={colors[ticket.area.id]} />
-                      ) : (
-                        ticket.area.name
-                      )}
-                    </td>
-                  )}
-                  {showCategory && <td data-label="Kategorie">{ticket.category || "–"}</td>}
-                  <td data-label="Priorität">{PRIORITY_LABELS[ticket.priority]}</td>
-                  {showDue && (
-                    <td className="nowrap" data-label="Frist">
-                      {ticket.sla_solution_due ? formatDateTime(ticket.sla_solution_due) : "–"}
-                      {ticket.sla_overdue && <span className="pill pill-bad">überfällig</span>}
-                    </td>
-                  )}
-                  <td data-label="Zuständig">
-                    {mine && <span className="badge-du">Du</span>}
-                    {ticket.assignee_oid ? (
-                      <PersonName
-                        oid={ticket.assignee_oid}
-                        name={ticket.assignee_name || "Unbekannt"}
-                        link={false}
-                      />
-                    ) : (
-                      "–"
-                    )}
-                  </td>
-                  <td data-label="Melder">
-                    {ticket.reporter_name ? (
-                      <PersonName name={ticket.reporter_name} external />
-                    ) : (
-                      "–"
-                    )}
-                  </td>
-                  <td className="nowrap" data-label="Geändert">
-                    {formatDateTime(ticket.updated_at)}
-                  </td>
-                </tr>
-              );
-            })}
-          </tbody>
+          {groupRuns(items, grouping ? TICKET_GROUP_OF[grouping.group] : null).map((run) => {
+            const open = groupsOpen.isOpen(run.key);
+            return (
+              <tbody key={run.key || "ohne"}>
+                {grouping && (
+                  <GroupHead
+                    colSpan={columnCount}
+                    title={groupTitle(grouping, run.key, run.rows[0])}
+                    meta={ticketCount(counts.get(run.key) ?? run.rows.length)}
+                    open={open}
+                    onToggle={() => groupsOpen.toggle(run.key)}
+                  />
+                )}
+                {open &&
+                  run.rows.map((ticket) => {
+                    const mine = Boolean(meOid) && ticket.assignee_oid === meOid;
+                    const classes = [
+                      colors ? areaColorClass(colors[ticket.area.id]) : "",
+                      mine ? "ticket-row-mine" : "",
+                    ]
+                      .filter(Boolean)
+                      .join(" ");
+                    return (
+                      <tr
+                        key={ticket.number}
+                        {...rowLink({ href: ticketPath(ticket.number), className: classes })}
+                      >
+                        {selection && (
+                          <td className="col-pick">
+                            <input
+                              type="checkbox"
+                              className="check"
+                              aria-label={`${ticketLabel(ticket.number)} auswählen`}
+                              checked={selection.has(ticket.number)}
+                              onChange={(event) =>
+                                selection.toggle(ticket.number, event.target.checked)
+                              }
+                            />
+                          </td>
+                        )}
+                        <th scope="row">
+                          <Link to={ticketPath(ticket.number)}>
+                            <span className="mono">{ticketLabel(ticket.number)}</span>{" "}
+                            {ticket.subject}
+                          </Link>
+                        </th>
+                        <td data-label="Status">
+                          <span className={STATUS_PILLS[ticket.status]}>
+                            {STATUS_LABELS[ticket.status]}
+                          </span>
+                          {ticket.status === "reminder" && ticket.reminder_at && (
+                            <span className="small"> bis {formatDateTime(ticket.reminder_at)}</span>
+                          )}
+                        </td>
+                        {showArea && (
+                          <td data-label="Bereich">
+                            {colors ? (
+                              <AreaTag name={ticket.area.name} color={colors[ticket.area.id]} />
+                            ) : (
+                              ticket.area.name
+                            )}
+                          </td>
+                        )}
+                        {showCategory && <td data-label="Kategorie">{ticket.category || "–"}</td>}
+                        <td data-label="Priorität">{PRIORITY_LABELS[ticket.priority]}</td>
+                        {showDue && (
+                          <td className="nowrap" data-label="Frist">
+                            {ticket.sla_solution_due
+                              ? formatDateTime(ticket.sla_solution_due)
+                              : "–"}
+                            {ticket.sla_overdue && (
+                              <span className="pill pill-bad">überfällig</span>
+                            )}
+                          </td>
+                        )}
+                        <td data-label="Zuständig">
+                          {mine && <span className="badge-du">Du</span>}
+                          {ticket.assignee_oid ? (
+                            <PersonName
+                              oid={ticket.assignee_oid}
+                              name={ticket.assignee_name || "Unbekannt"}
+                              link={false}
+                            />
+                          ) : (
+                            "–"
+                          )}
+                        </td>
+                        <td data-label="Melder">
+                          {ticket.reporter_name ? (
+                            <PersonName name={ticket.reporter_name} external />
+                          ) : (
+                            "–"
+                          )}
+                        </td>
+                        <td className="nowrap" data-label="Geändert">
+                          {formatDateTime(ticket.updated_at)}
+                        </td>
+                      </tr>
+                    );
+                  })}
+              </tbody>
+            );
+          })}
         </table>
       </div>
     </>
+  );
+}
+
+function ticketCount(count: number): string {
+  return count === 1 ? "1 Ticket" : `${count} Tickets`;
+}
+
+/** Spaltenkopf: sortierend in der Liste „Tickets“, sonst einfach. */
+function Head({
+  sortGroup,
+  sortKey,
+  children,
+}: {
+  sortGroup?: SortGroup<TicketSort, TicketGroup>;
+  sortKey: TicketSort;
+  children: string;
+}) {
+  if (!sortGroup) {
+    return <th scope="col">{children}</th>;
+  }
+  return (
+    <SortHeader state={sortGroup} sortKey={sortKey}>
+      {children}
+    </SortHeader>
   );
 }
