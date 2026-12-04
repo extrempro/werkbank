@@ -4,6 +4,13 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.228.0] – 2026-12-04
+
+### Geändert
+- Datenbank auf PostgreSQL 18 (`postgres:18-alpine`). Ab 18 hängt das Volume an `/var/lib/postgresql` statt `/var/lib/postgresql/data`; die Compose-Datei nutzt dafür ein neues Volume `db`. **Bestehende Installationen** steigen über eine Sicherung um (vorher sichern, neue Version starten, Sicherung zurückspielen); das alte Volume `db-data` bleibt bis dahin unverändert.
+- Werkzeuge der Datensicherung im Image (`pg_dump`, `pg_restore`, `psql`) in Version 18 (`BACKUP_PG_BIN_DIR` Vorgabe `/usr/lib/postgresql/18/bin`); Sicherungen aus Version 16 lassen sich damit weiter zurückspielen.
+- CI: Backend-Tests und Docker-Test gegen PostgreSQL 18.
+
 ## [0.227.0] – 2026-12-04
 
 ### Neu

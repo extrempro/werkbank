@@ -24,6 +24,19 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.228.0",
+    date: "2026-12-04",
+    summary: "Die Werkbank nutzt jetzt PostgreSQL 18.",
+    sections: [
+      {
+        area: "Verwaltung",
+        entries: [
+          "Die Datenbank der Werkbank läuft jetzt mit PostgreSQL 18. Beim Update zieht die Datenbank über eine Sicherung in die neue Version um; die Datensicherung arbeitet dafür mit den passenden Werkzeugen.",
+        ],
+      },
+    ],
+  },
+  {
     version: "0.227.0",
     date: "2026-12-04",
     summary:
