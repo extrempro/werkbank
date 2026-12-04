@@ -772,11 +772,9 @@ test("Tickets: Einstellungen für Kategorien, Fristen und Textbausteine", async 
   // Textbausteine stehen im selben Reiter „Arbeit“
   await expect(page).toHaveURL(/\/tickets\/einstellungen\/arbeit/);
   await panel.getByRole("button", { name: "Textbaustein anlegen" }).click();
-  await panel.getByLabel("Name", { exact: true }).fill("Drucker gelöst");
+  await panel.getByLabel(/^Name( \*)?$/).fill("Drucker gelöst");
   await panel.getByLabel("Kürzel (ohne Schrägstrich)").fill("drucker");
-  await panel
-    .getByLabel("Text", { exact: true })
-    .fill("Hallo {Vorname}, erledigt.");
+  await panel.getByLabel(/^Text( \*)?$/).fill("Hallo {Vorname}, erledigt.");
   await expect(panel.getByText("Hallo Max, erledigt.")).toBeVisible();
   await page.evaluate(() => window.scrollTo(0, 0));
   await expectNoA11yViolations(page);
@@ -944,7 +942,7 @@ test("Tickets: neues Ticket persönlich, mit Hinweis auf offene Tickets und „A
     await page
       .getByRole("combobox", { name: "Name oder Mailadresse" })
       .fill("Paula Beispiel");
-    await page.getByLabel("Mailadresse", { exact: true }).fill(mail);
+    await page.getByLabel(/^Mailadresse( \*)?$/).fill(mail);
     await page.getByRole("textbox", { name: "Betreff" }).fill(subject);
     await page
       .getByRole("textbox", { name: "Anliegen" })
