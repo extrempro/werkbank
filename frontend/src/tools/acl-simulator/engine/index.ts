@@ -7,3 +7,4 @@ export * from "./actions";
 export * from "./matrix";
 export * from "./validate";
 export * from "./example";
+export * from "./hints";
