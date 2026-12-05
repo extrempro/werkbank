@@ -151,13 +151,14 @@ def _items(db: Session, project_id: int) -> list[ProjectScheduleItem]:
 
 
 def _ordered(rows: list[ProjectScheduleItem]) -> list[ProjectScheduleItem]:
-    """Phasen nach Beginn, darunter ihre Einträge; Einträge ohne Phase am Anfang."""
-    phases = [r for r in rows if r.kind == "phase"]
-    loose = [r for r in rows if r.kind != "phase" and r.phase_id is None]
-    out = list(loose)
-    for phase in phases:
-        out.append(phase)
-        out.extend(r for r in rows if r.kind != "phase" and r.phase_id == phase.id)
+    """Nach Beginn; unter jeder Phase ihre Einträge, Einträge ohne Phase dazwischen."""
+    out: list[ProjectScheduleItem] = []
+    for row in rows:
+        if row.kind == "phase":
+            out.append(row)
+            out.extend(r for r in rows if r.kind != "phase" and r.phase_id == row.id)
+        elif row.phase_id is None:
+            out.append(row)
     return out
 
 

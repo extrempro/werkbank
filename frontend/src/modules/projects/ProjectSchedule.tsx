@@ -444,7 +444,10 @@ function ScheduleList({
           <>
             <span className="schedule-list-head">
               <KindMark kind={item.kind} />
-              <strong>{item.title}</strong>
+              <strong>
+                <span className="visually-hidden">{SCHEDULE_KIND_LABELS[item.kind]} </span>
+                {item.title}
+              </strong>
               {state && (
                 <span
                   className={
@@ -488,12 +491,7 @@ function ScheduleList({
             }
           >
             {onOpen ? (
-              <button
-                type="button"
-                className="schedule-list-open"
-                aria-label={itemLabel(item, titles)}
-                onClick={() => onOpen(item)}
-              >
+              <button type="button" className="schedule-list-open" onClick={() => onOpen(item)}>
                 {content}
               </button>
             ) : (
