@@ -19,6 +19,7 @@ from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
 from werkbank.core.audit import write_audit
+from werkbank.core.bodylimit import allow_body
 from werkbank.core.deps import DbDep, require_roles
 from werkbank.core.models import User
 from werkbank.core.roles import Role
@@ -483,6 +484,7 @@ async def upload(request: Request, user: Manager, db: DbDep) -> ImportOut:
         status_code=status.HTTP_413_CONTENT_TOO_LARGE,
         detail=f"Die Datei ist größer als {FILE_MAX_BYTES // (1024 * 1024)} MB.",
     )
+    allow_body(request, FILE_MAX_BYTES)
     declared = request.headers.get("content-length", "")
     if declared.isdigit() and int(declared) > FILE_MAX_BYTES:
         raise too_large

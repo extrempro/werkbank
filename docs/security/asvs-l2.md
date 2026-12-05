@@ -1,8 +1,8 @@
 # Sicherheitsnachweis – OWASP ASVS Stufe 2
 
-> **Stand:** 24.11.2026, Version 0.125.1 (alle Bereiche: Kern, M365-Konfiguration, Evergreen, IT-Budget, IT-Projekte, Dokumentation, IT-Bestand, Gerätezuordnung, IT-Monitoring, IT-Tools, Tickets, Verwaltung).
+> **Stand:** 05.12.2026, Version 0.236.0 mit den Korrekturen der Nachprüfung (alle Bereiche: Kern, M365-Konfiguration, Lizenzverwaltung, Evergreen, IT-Budget, IT-Projekte, Dokumentation, IT-Bestand, Gerätezuordnung, IT-Monitoring mit FortiGate und NetBird, IT-Tools, Tickets, Rückmeldungen, Verwaltung).
 > **Grundlage:** OWASP ASVS **5.0.0** (Mai 2025), Stufe 2. Verweise auf einzelne Anforderungen im Format `v5.0.0-<Kapitel>.<Abschnitt>.<Anforderung>`.
-> **Letzte Prüfung:** Erstprüfung über alle Kapitel V1–V17 am 24.11.2026 mit unabhängigem Prüfer, siehe [Prüfung vom 24.11.2026](#prüfung-vom-24112026). Die Übersicht nach Themen beschreibt die Maßnahmen. Wo sie noch von `Werkbank.Admin` spricht, gilt heute: Verwaltung über die Admin-Gruppe in Entra, die übrigen Rechte als Stufen je Bereich in der Werkbank.
+> **Letzte Prüfung:** Nachprüfung am 05.12.2026 mit unabhängigem Prüfer über alles, was seit 0.125.1 dazugekommen ist, siehe [Nachprüfung vom 05.12.2026](#nachprüfung-vom-05122026). Erstprüfung über alle Kapitel V1–V17 am 24.11.2026, siehe [Prüfung vom 24.11.2026](#prüfung-vom-24112026). Die Übersicht nach Themen beschreibt die Maßnahmen. Wo sie noch von `Werkbank.Admin` spricht, gilt heute: Verwaltung über die Admin-Gruppe in Entra, die übrigen Rechte als Stufen je Bereich in der Werkbank.
 
 Status: ✅ umgesetzt und getestet · ⚠️ teilweise · ❌ offen · n/a nicht anwendbar
 
@@ -12,7 +12,7 @@ Status: ✅ umgesetzt und getestet · ⚠️ teilweise · ❌ offen · n/a nicht
 |---|---|---|---|
 | **Authentifizierung** | Nur Microsoft Entra ID, OIDC Authorization Code Flow mit PKCE über MSAL, vertraulicher Client mit Zertifikat (bevorzugt) oder Secret aus Docker-Secrets; Prüfung von Mandant (`tid`), Objekt-ID und Gruppen (Zugang, Admin); „Zuweisung erforderlich“ in Entra; MFA über Conditional Access (`backend/werkbank/core/auth.py`, `docs/entra-setup.md`) | `tests/test_auth.py`: Entra-Ablauf, falscher Mandant, ohne Rolle, Fehlerantwort, fehlender Anmeldevorgang | ✅ (MFA: Entra-Konfiguration) |
 | **Kein eigener Passwortspeicher** | Keine lokalen Konten, keine Passwörter in der Werkbank | – | ✅ |
-| **Test-Zugang** | Test-Login nur bei `ENVIRONMENT=test/development`, sonst Startabbruch; in Produktion 404 (`config.py`, `auth.py`) | `test_test_login_not_allowed_in_production`, `test_test_login_hidden_when_disabled` | ✅ |
+| **Test-Zugang** | Test-Login nur bei `ENVIRONMENT=test/development`, sonst Startabbruch; in Produktion nicht eingebunden (`config.py`, `auth.py`, `main.py`) | `test_test_login_not_allowed_in_production`, `test_test_login_hidden_when_disabled` | ✅ |
 | **Sitzungen** | Serverseitig; Zufallstoken (256 Bit) im Cookie `__Host-werkbank` (`Secure`, `HttpOnly`, `SameSite=Lax`, `Path=/`); in der Datenbank nur SHA-256-Hash; Leerlauf 30 min, höchstens 8 h; Abmelden löscht serverseitig (`core/sessions.py`) | `test_session_token_not_stored_in_plain_text`, `test_idle_timeout`, `test_logout_ends_session` | ✅ |
 | **Erneute Anmeldung für Verwaltung (Step-up)** | Verwaltung nur, wenn die Anmeldung höchstens `STEP_UP_MINUTES` alt ist (`require_recent_login` in `core/deps.py`); sonst 403 mit Hinweis, die Oberfläche bietet die erneute Anmeldung an (`prompt=login`). Der Claim `auth_time` von Entra wird ausgewertet, wenn vorhanden | `tests/test_step_up.py`, `AdminPage.test.tsx` | ✅ (`auth_time`: Entra-Konfiguration) |
 | **Sitzungswechsel bei Anmeldung** | Jede Anmeldung beendet die vorherige Sitzung des Browsers und vergibt ein neues Token (`core/auth.py`) | `test_new_login_replaces_old_session` | ✅ |
@@ -22,6 +22,7 @@ Status: ✅ umgesetzt und getestet · ⚠️ teilweise · ❌ offen · n/a nicht
 | **CSRF** | Verändernde Anfragen nur mit eigener Origin bzw. eigenem Referer (`core/csrf.py`), zusätzlich `SameSite=Lax` | `test_post_without_origin_is_rejected`, `test_post_with_foreign_origin_is_rejected` | ✅ |
 | **Weiterleitungen** | Nach der Anmeldung nur relative Pfade innerhalb der Werkbank (`_safe_return_to`) | `test_open_redirect_is_prevented` | ✅ |
 | **Eingabevalidierung** | Pydantic-Modelle und Query-Grenzen (Längen, Wertebereiche) für alle Parameter | Tests der Endpunkte | ✅ |
+| **Größe von Anfragen** | Jeder Anfragekörper ist begrenzt (`REQUEST_BODY_MAX_MB`, Standard 8 MB), auch ohne Anmeldung und ohne ehrliche Längenangabe; Datei-Endpunkte melden ihre eigene, höhere Grenze an (`core/bodylimit.py`, `allow_body`) | `tests/test_bodylimit.py` (413 für JSON und gestückelte Körper, eigene Grenze der Datei-Endpunkte, jeder Endpunkt mit `request.stream()` meldet seine Grenze an) | ✅ |
 | **Ausgabekodierung / XSS** | React kodiert Ausgaben, keine HTML-Darstellung von Nutzertexten, kein `dangerouslySetInnerHTML`; CSP ohne `unsafe-inline` | Semgrep (XSS-Regeln), CodeQL | ✅ |
 | **Excel-Export** | Texte als Inline-Text, nie als Formel (`core/xlsx.py`); Export wird protokolliert, `Cache-Control: no-store` | `test_safe_cell`, `test_audit_export_is_excel_and_logged` | ✅ |
 | **Sicherheits-Header** | CSP (`default-src 'self'`, `frame-ancestors 'none'`, `object-src 'none'` u. a.; `script-src 'self' 'wasm-unsafe-eval'` nur für die selbst gehostete QR-Erkennung der Gerätezuordnung, kein `unsafe-eval` für JavaScript), `Permissions-Policy` mit `camera=(self)` (Kamera nur für die eigene Herkunft, Mikrofon, Ort und Zahlung aus), `X-Content-Type-Options`, `Referrer-Policy`, `Permissions-Policy`, COOP/CORP (`security.py`); HSTS am Reverse Proxy | `test_security_headers_present`, `test_security_headers_on_frontend` | ✅ (HSTS: Proxy-Konfiguration) |
@@ -113,23 +114,60 @@ Status: ✅ umgesetzt und getestet · ⚠️ teilweise · ❌ offen · n/a nicht
 - **Header und Fehler:** CSP, `nosniff`, Referrer-, Permissions-Policy, COOP/CORP, `no-store` für `/api` und `/auth`; `/docs` und `/openapi.json` nicht erreichbar; keine Stacktraces.
 - **Abhängigkeiten:** `npm audit` (Oberfläche, E2E) ohne Fund, `pip-audit` ohne Fund.
 
+## Nachprüfung vom 05.12.2026
+
+**Was geprüft wurde:** Stand 0.236.0. Seit der Erstprüfung (0.125.1) sind rund 250 Routen dazugekommen (jetzt rund 640 und der WebSocket): Lizenzverwaltung mit Abgleich und Excel-Import, FortiGate und NetBird im IT-Monitoring, Ausgabe und Rückgabe im IT-Bestand mit Bestätigungs-Link ohne Anmeldung, Personalliste, Rückmeldungen, Profilseiten und Bilder, Mehrfachaktionen und Excel-Exporte in allen Listen, Anhänge an Antworten in Tickets, Rechte je Projekt mit Nachweisen und Zeitplan, „Was ist passiert?“, Datensicherung, ACL-Simulator mit gespeicherten Szenarien. Geprüft wurde wieder der Produktions-Build mit zwei Instanzen auf eigener Datenbank (eine mit `ENVIRONMENT=production`, eine Testinstanz für die Sitzungen je Rolle), mit Testzugängen für jede Rolle, zwei Ticket-Bereichen, zwei Doku-Arbeitsbereichen und Projekten nur für Mitglieder.
+
+**Vorgehen:** wie am 24.11.: Bestandsaufnahme der neuen Routen, echte Anfragen gegen die laufenden Instanzen (anonym und je Rolle gegen alle Routen, fremde Kennungen, CSRF-Varianten, Uploads, Excel-Dateien mit Zip-Bombe und Entitäten, Sitzungen, frische Anmeldung, Header, Rate-Limits), danach ein unabhängiger Prüfer, der nur Adressen, Testzugänge und den Code kannte. Die Funde vom 24.11. wurden gegengeprüft. Jeder Fund wurde nachgestellt, behoben, mit Tests abgesichert und der Angriff gegen den korrigierten Stand wiederholt.
+
+### Funde und Korrekturen (eigene Prüfung)
+
+| # | Fund | Schwere | Stand |
+|---|---|---|---|
+| E7 | `GET /api/projects/choices` (Auswahl „Projekt“ am Budgetposten) nannte Name und Status aller Projekte, auch der Projekte nur für Mitglieder, jeder Person mit einem Recht in IT-Projekte. Ein solches Projekt soll es für Nicht-Mitglieder nicht geben, auch nicht dem Namen nach. | niedrig | ✅ behoben: Wer nur Rechte in IT-Projekte hat, bekommt die Projekte, die er sieht. Das IT-Budget sieht weiter alle Namen (Entscheidung, siehe unten). Test: `test_choices_hide_member_only_projects_from_non_members`; Nachtest: fremder Bearbeiter sieht das Projekt nicht mehr |
+| E8 | Keine Grenze für die Größe eines Anfragekörpers: Der Server las jeden JSON-Körper ganz in den Speicher, bevor er die Anmeldung prüfte. Ohne Anmeldung ließen sich so beliebig große Anfragen schicken (150 MB nachgestellt, der Speicher des Prozesses wuchs um dieselbe Menge); mehrere davon gleichzeitig können den Dienst lahmlegen. Daten oder Rechte sind nicht betroffen. | mittel | ✅ behoben: `BodyLimitMiddleware` (`core/bodylimit.py`) bricht über `REQUEST_BODY_MAX_MB` (Standard 8 MB) mit 413 ab, auch bei fehlender oder falscher Längenangabe. Datei-Endpunkte melden ihre eigene Grenze an (`allow_body`), sonst gilt die allgemeine. Tests: `tests/test_bodylimit.py`; Nachtest: 150 MB ohne Anmeldung → 413, Speicher unverändert; Uploads bis zur Grenze des Bereichs gehen weiter |
+| E9 | Mitglieder und Rechte eines IT-Projekts ließen sich ohne frische Anmeldung ändern, anders als Rollen in Ticket-Bereichen und Personen in Doku-Arbeitsbereichen (E2). Eine Ausweitung eigener Rechte war damit nicht möglich. | Info | ✅ behoben (Entscheidung Betreiber): Mitglieder, ihre Rechte und „nur für Mitglieder“ ändern nur mit frischer Anmeldung (`check_recent_login` in `projects/team_api.py`); Module ein- und ausschalten ohne. Test: `test_changing_members_needs_recent_login` |
+| E10 | `/auth/test-login` war in Produktion eingebunden und nur in der Funktion gesperrt (404). Ungültige Eingaben verrieten den Pfad mit 422. | Info | ✅ behoben wie E3: Der Pfad wird nur bei `ENVIRONMENT=test/development` mit Test-Anmeldung eingebunden (`main.py`). Test: `test_test_login_hidden_when_disabled`; Nachtest Produktion: Pfad existiert nicht |
+| E11 | Unbehandelte Fehler (500) kommen als „Internal Server Error“ ohne die Sicherheits-Header. Aufgefallen bei `/auth/login` ohne eingerichtete Anmeldung an Entra (nur in der Testumgebung). | Info | akzeptiert: reiner Text ohne Interna und ohne Inhalte von außen; in Produktion ist Entra eingerichtet |
+
+### Funde des unabhängigen Prüfers
+
+| # | Fund | Schwere | Stand |
+|---|---|---|---|
+| P5 | Live-Bearbeitung der Doku: Ein veränderter Client mit Bearbeiten-Recht konnte über den WebSocket Eigenschaften in das gemeinsame Dokument schreiben, die es im Editor nicht gibt (`onclick`, `style`, `data-…`). Der gespeicherte Inhalt (JSON) war sauber, der gespeicherte Stand des gemeinsamen Dokuments (`ystate`) behielt sie aber. Ausgeführt wurde davon nichts: Der Editor setzt nur Eigenschaften aus seinem Schema, und die CSP verbietet Inline-Skripte. | niedrig | ✅ behoben: Trägt das gemeinsame Dokument fremde Eigenschaften (`has_foreign_attrs`), speichert der Server nur den geprüften Inhalt, verwirft den Stand des gemeinsamen Dokuments und lädt den Raum neu; beim nächsten Öffnen entsteht es aus dem geprüften Inhalt. Tests: `test_live_drops_foreign_attributes_from_shared_document`, `test_foreign_attributes_are_detected`, `schema.test.tsx` (Schema des Editors und Liste des Servers passen zusammen). Rest: Wer gerade mitliest, bekommt die Änderung bis zum Speichern (höchstens 2 Sekunden) zugestellt; sein Editor verwirft sie |
+| P6 | Die Verbindungen in der Verwaltung (NetBox, Zabbix, FortiGate, FortiAnalyzer, NetBird, CrowdSec, KI, SMTP) erreichen auch interne Adressen; die KI-Adresse darf ohne Schlüssel `http` sein. Die IT-Tools sperren interne Adressen dagegen. | Info | akzeptiert: Diese Verbindungen sind für interne Systeme gedacht, nur Admins mit frischer Anmeldung tragen sie ein, Weiterleitungen werden nicht verfolgt, jede Änderung steht im Audit-Log |
+
+### Ohne Fund geprüft
+
+- **Funde vom 24.11. gegengeprüft:** E1/P1 (Backslash in Links), E2 (frische Anmeldung für Rechte), E3 (Test-Pfade der Tickets fehlen in Produktion), P2 (Abmelden nur per POST) halten; alle 45 verändernden Routen unter `/api/admin` verlangen die frische Anmeldung (mit gealterter Sitzung nachgestellt).
+- **Zugriff:** anonym alle Routen 401, offen nur Branding, Health, Anmeldung und der Bestätigungs-Link; ohne Rechte alle Bereiche 403; jede Rolle nur ihre Bereiche; Leserollen erreichen keine verändernde Route (nur Exporte).
+- **Objekte:** Tickets über Bereichsgrenzen (lesen, Mehrfachaktionen, Export, Uploads, Zusammenführen, Leiste, Suche, Aufgaben, „Was ist passiert?“) → 404 oder leer; Projekte nur für Mitglieder samt Aufgaben, Zeitplan, Jour Fixe, Nachweisen, Exporten und Team → 404, Leser im Projekt → 403, fremde Kennungen über ein eigenes Projekt → 404, Mitglied ohne Recht auf IT-Projekte → 403; ACL-Szenarien, Rückmeldungen, Benachrichtigungen, Sitzungen und Verlauf der IT-Tools nur für die eigene Person; Doku-Arbeitsbereiche, Seitenrechte, Versionen, Kommentare und Live-Bausteine.
+- **Ohne Anmeldung:** Bestätigungs-Link der Ausgabe: 256 Bit Zufall, in der Datenbank nur der Hash, 14 Tage und einmal gültig, begrenzt auf 60 Abrufe je Minute und Absender (429 nachgestellt), POST nur mit eigener Origin, Antwort ohne Gerätedaten anderer.
+- **CSRF, CORS, WebSocket:** wie am 24.11., zusätzlich Port, Schema, Groß- und Kleinschreibung; WebSocket der Doku mit fremder oder fehlender Origin → 4403, Leser können nichts schreiben.
+- **XSS und Injection:** kein `dangerouslySetInnerHTML`; Links aus Eingaben nur `https` (Projekt-Links, Ansprechpartner, Markdown im Jour Fixe, Tresor-Verweise der Doku nur zur eingestellten Adresse); HTML-Vorschau der IT-Tools in eigener Sandbox ohne Zugriff auf die Werkbank; Sortier-, Gruppier- und Suchparameter mit Sonderzeichen; Excel-Exporte mit Formeln als Text.
+- **Dateien:** Nachweise und Ticket-Anhänge nach Inhalt erkannt, Vorschau nur PDF und Bilder mit enger CSP, sonst Download mit `nosniff`; Excel-Importe: Zip-Bombe (200 MB), 5000 Einträge, Entitäten und externe Entitäten (auch in UTF-16) abgelehnt; Profilbilder nur JPEG und PNG.
+- **Ausgehende Verbindungen:** alle Adressen der Verwaltung nur `https` ohne Benutzerangaben, Pfad und Weiterleitungen (CrowdSec auch `http`, Teams und Push nur zu den Diensten von Microsoft bzw. den Push-Diensten); FortiGate mit bestätigtem Zertifikat je Gerät; Ping der NetBird-Prüfung ohne Shell und nur mit geprüfter IP-Adresse.
+- **Geheimnisse:** Einstellungen liefern nur „ist gesetzt“, nie Schlüssel; nichts im Bundle der Oberfläche.
+- **Begrenzung:** Anmeldung und Bestätigungs-Link 60 je Minute nachgestellt (429 mit `Retry-After`).
+- **Abhängigkeiten:** `pip-audit` ohne Fund; `npm audit` der Oberfläche ohne Fund; in den Testwerkzeugen (`e2e`) bleibt `glob` 7 über `@lhci/cli` (nur in der CI, die verwundbare Funktion wird dort nicht benutzt).
+
 ## Stand je ASVS-Kapitel (5.0.0)
 
 | Kapitel | Stand | Umsetzung und Belege |
 |---|---|---|
-| V1 Encoding und Sanitization | erfüllt | React-Ausgabe als Text, Doku als JSON mit Positivliste (`doku/content.py`), HTML aus Mails und Microsoft-Texten vor dem Speichern in Text umgewandelt, CSV/xlsx gegen Formeln, ORM; Tests `test_doku.py`, `test_safe_cell` |
-| V2 Validierung und Geschäftslogik | erfüllt | Pydantic mit Längen und Wertebereichen, Statuswechsel mit Ausgangsprüfung (409), Grenzen für Doku-Inhalt, Rate-Limits |
+| V1 Encoding und Sanitization | erfüllt | React-Ausgabe als Text, Doku als JSON mit Positivliste (`doku/content.py`), auch das gemeinsame Dokument der Live-Bearbeitung trägt nur Eigenschaften des Editors (P5), HTML aus Mails und Microsoft-Texten vor dem Speichern in Text umgewandelt, CSV/xlsx gegen Formeln, ORM; Tests `test_doku.py`, `test_safe_cell` |
+| V2 Validierung und Geschäftslogik | erfüllt | Pydantic mit Längen und Wertebereichen, Höchstgröße jedes Anfragekörpers (E8), Statuswechsel mit Ausgangsprüfung (409), Grenzen für Doku-Inhalt, Rate-Limits |
 | V3 Web-Frontend | erfüllt | strikte CSP ohne `unsafe-inline`, `frame-ancestors 'none'`, Links nur https/mailto/intern ohne Backslash (E1), Service Worker ohne `/api` |
 | V4 API und Web-Services | erfüllt | Rollenprüfung je Endpunkt, Origin-Prüfung, OpenAPI aus, `no-store`, WebSocket mit Origin- und Rechteprüfung |
 | V5 Dateien | erfüllt | Typ am Dateianfang, Größengrenzen, Ablage außerhalb des Webroots unter Zufallsnamen, Download mit `Content-Disposition` und `nosniff`, Vorschau nur in Sandbox |
 | V6 Authentifizierung | erfüllt | nur Entra ID, keine Passwörter in der Werkbank, MFA über Conditional Access (Betreiber) |
 | V7 Sitzungen | erfüllt | serverseitig, 256-Bit-Token, Hash in der DB, Leerlauf 30 min, höchstens 8 h, neue Sitzung je Anmeldung, Abmelden nur per POST (P2) |
-| V8 Autorisierung | erfüllt | serverseitig je Anfrage und je Objekt geprüft; Rechte vergeben nur mit frischer Anmeldung (E2) |
+| V8 Autorisierung | erfüllt | serverseitig je Anfrage und je Objekt geprüft, Rechte je Projekt (E7); Rechte vergeben nur mit frischer Anmeldung (E2, E9) |
 | V9 Self-contained Tokens | erfüllt | ID-Token nur über MSAL geprüft (Signatur, `iss`, `aud`, `exp`, `nonce`), keine eigenen JWTs, Sitzung ist ein Referenz-Token |
 | V10 OAuth und OIDC | erfüllt | Authorization Code Flow mit PKCE, vertraulicher Client, `state`/`nonce` einmalig, feste Redirect-URI, Tokens nur serverseitig (Gerätezuordnung verschlüsselt) |
 | V11 Kryptografie | erfüllt | Zufall aus `secrets`, SHA-256 für Sitzungs-Hashes, Fernet für gespeicherte Schlüssel (`settings_key` als Docker-Secret), keine eigene Kryptografie |
 | V12 Sichere Kommunikation | teilweise | TLS und HSTS am Reverse Proxy (Betreiber); ausgehend nur https mit Zertifikatsprüfung |
-| V13 Konfiguration | erfüllt | Secrets als Docker-Secrets, Test-Anmeldung und Test-Pfade nur in Testumgebungen (E3), Container ohne Root und schreibgeschützt, Lieferkette gepinnt und geprüft |
+| V13 Konfiguration | erfüllt | Secrets als Docker-Secrets, Test-Anmeldung und Test-Pfade nur in Testumgebungen eingebunden (E3, E10), Container ohne Root und schreibgeschützt, Lieferkette gepinnt und geprüft |
 | V14 Datenschutz | erfüllt | `no-store` für API-Antworten, keine Fachdaten im Browser-Speicher, IP im Audit-Log gekürzt, Aufbewahrungsfristen |
 | V15 Sicheres Programmieren und Architektur | erfüllt | Module mit eigener Rechteprüfung, Positivlisten, Abhängigkeiten mindestens 7 Tage alt, CodeQL, Semgrep, Trivy, Betterleaks |
 | V16 Logging und Fehlerbehandlung | erfüllt | Audit-Log nur anhängend (Trigger), Anmeldung, Ablehnung, Abmeldung, Rechte, Exporte; keine Tokens im Log; Fehler ohne Interna |
@@ -137,8 +175,8 @@ Status: ✅ umgesetzt und getestet · ⚠️ teilweise · ❌ offen · n/a nicht
 
 ## Dokumentierte Sicherheitsentscheidungen
 
-- **Sitzungen:** Leerlauf 30 Minuten, höchstens 8 Stunden; frische Anmeldung (höchstens 15 Minuten alt) für Schreibzugriffe in der Verwaltung, für Berechtigungen und für das Vergeben von Rechten in Ticket-Bereichen und Doku-Arbeitsbereichen.
-- **Fehlversuche und Last:** Kein eigenes Passwort, Fehlversuche begrenzt Entra. Die Werkbank begrenzt je IP und Minute: Anmeldung 60, API 600, Exporte 10, Internet-Abfragen der IT-Tools 300.
+- **Sitzungen:** Leerlauf 30 Minuten, höchstens 8 Stunden; frische Anmeldung (höchstens 15 Minuten alt) für Schreibzugriffe in der Verwaltung, für Berechtigungen und für das Vergeben von Rechten in Ticket-Bereichen, Doku-Arbeitsbereichen und IT-Projekten (Mitglieder, Rechte, „nur für Mitglieder“).
+- **Fehlversuche und Last:** Kein eigenes Passwort, Fehlversuche begrenzt Entra. Die Werkbank begrenzt je IP und Minute: Anmeldung und Bestätigungs-Link 60, API 600, Exporte 10, Internet-Abfragen der IT-Tools 300. Jeder Anfragekörper ist auf 8 MB begrenzt (`REQUEST_BODY_MAX_MB`); Datei-Endpunkte haben die Grenzen unter „Dateien“.
 - **Dateien:** Ticket-Anhänge je Bereich einstellbar (Standard 15 MB, höchstens 50 MB), Typen per Positivliste, nie HTML/SVG; Belege PDF bis 15 MB; Projektdokumente PDF bis 20 MB; Grundrisse PNG/JPEG/WebP bis 10 MB; Branding PNG/WebP bis 256 KB; Excel-Import bis 10 MB.
 - **Rollen:** Verwaltung nur über die Admin-Gruppe in Entra. Die übrigen Rechte sind Stufen je Bereich in der Werkbank. Tickets folgen den Rollen in den Bereichen, Doku den Rechten im Arbeitsbereich.
 - **Schützenswerte Daten:** Tickets und Anhänge (Personen, Inhalte von Mails), IT-Budget mit Verträgen und Belegen, Doku-Inhalte, Tenant-Einstellungen, gespeicherte Zugangsschlüssel (NetBox, Zabbix, FortiGate, FortiAnalyzer, KI, SMTP, Admin-Token der Gerätezuordnung, verschlüsselt).
@@ -146,10 +184,18 @@ Status: ✅ umgesetzt und getestet · ⚠️ teilweise · ❌ offen · n/a nicht
 - **Abmeldung:** nur per POST; keine Front-Channel-Abmeldung von Entra.
 - **Datensicherung (ab 0.126.0):** Sicherungen von Datenbank und Dateien sind mit GnuPG verschlüsselt (OpenPGP, AES-256, S2K mit SHA-512 und hoher Iterationszahl); die Passphrase ist das eigene Docker-Secret `backup_key`, getrennt von `settings_key` und nie in der Datenbank. `info.json` enthält nur Version, Revision, Größen und Prüfsummen. Einstellen und „Jetzt sichern“ nur für Admins mit frischer Anmeldung, im Audit-Log; Zurückspielen nur per Kommando auf dem Server, nicht über die Oberfläche. Kommandos laufen ohne Shell mit festen Argumenten, das Datenbank-Passwort nur in der Prozessumgebung. Wiederherstellen prüft Prüfsummen und Schlüssel vorher und spielt die Datenbank in einer Transaktion ein; tar wird mit dem Filter `data` entpackt (keine Pfade außerhalb, keine Gerätedateien).
 
+- **Projekte nur für Mitglieder (ab 0.231.0):** Für Nicht-Mitglieder gibt es sie nicht, auch nicht in Listen, Suche und Auswahl. Ausnahmen: die Projekte-Verwaltung und das IT-Budget. Wer Rechte im IT-Budget hat, sieht Name und Status aller Projekte, weil er Posten zuordnet und der Name am Posten steht.
+- **Profil einer Person:** Name, Abteilung, Funktion, Mailadresse, Telefon und ob das Konto aktiv ist, sehen alle angemeldeten Personen, wie im Adressbuch von Microsoft 365. Was eine Person in einzelnen Bereichen betrifft, zeigen nur die Bereiche mit ihren eigenen Rechten.
+- **Bestätigungs-Link der Ausgabe:** einziger fachlicher Pfad ohne Anmeldung. Zufallswert mit 256 Bit, nur als Hash gespeichert, 14 Tage und einmal gültig; die Nachricht geht nur an die Mailadresse bzw. den persönlichen Teams-Chat der Person aus Entra.
+- **Verbindungen zu eigenen Systemen:** Adressen für NetBox, Zabbix, FortiGate, FortiAnalyzer, NetBird, CrowdSec, KI und SMTP dürfen intern sein (dafür sind sie da); nur Admins mit frischer Anmeldung tragen sie ein (P6). Die NetBird-Prüfung ruft die Dienste und Ziele ab, die in NetBird eingetragen sind.
+- **Gespeicherte Szenarien des ACL-Simulators (ab 0.236.0):** nur für die eigene Person, höchstens 100 je Person und 1 MB je Szenario, im Audit-Log ohne Inhalte; gelöscht mit dem Entra-Konto, bei deaktiviertem Konto nach 30 Tagen.
+
 ## Offene Punkte
 
 1. **Betreiber:** HSTS und TLS am Reverse Proxy, MFA und „Zuweisung erforderlich“ in Entra, Secrets als Docker-Secrets.
 2. E2E-Tests über HTTPS (auch WebKit), HSTS prüfen.
 3. Objektberechtigungen bei jedem neuen Modul erneut prüfen.
+4. **Betreiber:** Auch am Reverse Proxy die Größe von Anfragen begrenzen (höchstens die größte Datei, 50 MB), damit große Anfragen die Werkbank gar nicht erst erreichen.
+5. Tabellenzellen: Die Ausrichtung (`align`) kennt nur der Editor; der Server speichert sie nicht im geprüften Inhalt. Kein Sicherheitsthema, bei Gelegenheit angleichen.
 
 > Diese Prüfung ersetzt keinen externen Penetrationstest. Nach größeren Änderungen wiederholen; dabei die Funde oben gegenprüfen.

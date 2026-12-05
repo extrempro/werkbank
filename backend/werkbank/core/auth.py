@@ -43,6 +43,8 @@ AUTH_FLOW_COOKIE = "__Host-werkbank-auth"
 AUTH_FLOW_MINUTES = 10
 
 router = APIRouter()
+# Test-Anmeldung: nur in Testumgebungen eingebunden (main.py), sonst gibt es den Pfad nicht
+test_router = APIRouter()
 
 
 class EntraClient(Protocol):
@@ -337,7 +339,7 @@ class TestLoginRequest(BaseModel):
     access: bool = False
 
 
-@router.post("/auth/test-login")
+@test_router.post("/auth/test-login")
 def test_login(
     request: Request, body: TestLoginRequest, db: DbDep, settings: SettingsDep
 ) -> RedirectResponse:

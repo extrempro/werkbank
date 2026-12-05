@@ -20,7 +20,7 @@ import json
 import logging
 import uuid
 from dataclasses import dataclass, field
-from typing import Any
+from typing import Any, Literal
 
 import anyio
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
@@ -42,7 +42,7 @@ from werkbank.core.roles import Role
 from werkbank.core.sessions import SESSION_COOKIE, load_session
 from werkbank.db import get_sessionmaker
 from werkbank.modules.doku.access import can_edit, load_access, visible_page
-from werkbank.modules.doku.content import ContentError, clean_content
+from werkbank.modules.doku.content import ContentError, clean_content, has_foreign_attrs
 from werkbank.modules.doku.models import DokuPage
 from werkbank.modules.doku.service import load_settings, record_edit
 from werkbank.modules.doku.ydoc import doc_from_state, doc_state, doc_to_json, json_to_doc
@@ -197,21 +197,34 @@ def _load(page_id: uuid.UUID) -> tuple[Doc[Any], int] | None:
         return doc, page.space_id
 
 
+SaveResult = Literal["ok", "abgelehnt", "bereinigt"]
+
+
 def _save(
     page_id: uuid.UUID, state: bytes, content: dict[str, Any], editors: list[tuple[str, str]]
-) -> bool:
-    """Geprüften Inhalt speichern. False: Inhalt nicht erlaubt (nichts gespeichert)."""
+) -> SaveResult:
+    """Geprüften Inhalt speichern.
+
+    „abgelehnt“: Inhalt nicht erlaubt, nichts gespeichert. „bereinigt“: Das gemeinsame Dokument
+    trug Eigenschaften, die es im Editor nicht gibt (veränderter Client). Gespeichert ist nur der
+    geprüfte Inhalt; der Stand des gemeinsamen Dokuments wird verworfen und beim nächsten Öffnen
+    aus dem geprüften Inhalt neu aufgebaut. In beiden Fällen lädt der Raum neu."""
     try:
         cleaned, text = clean_content(content)
     except ContentError:
         # Ohne den Fehlertext: Er kann Teile des Inhalts nennen (Log Injection)
         logger.warning("Doku %s: Inhalt aus der Live-Bearbeitung abgelehnt", page_id.hex)
-        return False
+        return "abgelehnt"
+    foreign = has_foreign_attrs(content)
+    if foreign:
+        logger.warning(
+            "Doku %s: fremde Eigenschaften aus der Live-Bearbeitung entfernt", page_id.hex
+        )
     with get_sessionmaker()() as db:
         page = db.get(DokuPage, page_id)
         if page is None or page.deleted_at is not None:
-            return True
-        page.ystate = state
+            return "ok"
+        page.ystate = None if foreign else state
         if cleaned != page.content:
             page.content = cleaned
             page.text = text
@@ -219,7 +232,7 @@ def _save(
             for name, oid in editors or [("", "")]:
                 record_edit(db, page, name, settings, oid=oid)
         db.commit()
-    return True
+    return "bereinigt" if foreign else "ok"
 
 
 # --- Räume --------------------------------------------------------------------------------
@@ -244,8 +257,8 @@ async def _persist(room: Room) -> None:
     room.editors.clear()
     state = doc_state(room.doc)
     content = doc_to_json(room.doc)
-    ok = await anyio.to_thread.run_sync(_save, room.page_id, state, content, editors)
-    if not ok:
+    result = await anyio.to_thread.run_sync(_save, room.page_id, state, content, editors)
+    if result != "ok":
         await _close_room(room, CLOSE_RELOAD, persist=False)
 
 

@@ -12,6 +12,7 @@ from pydantic import BaseModel, Field, field_validator, model_validator
 from sqlalchemy import Select, func, or_, select
 from sqlalchemy.orm import Session
 
+from werkbank.core.bodylimit import allow_body
 from werkbank.core.branding import ImageError
 from werkbank.core.deps import DbDep, SettingsDep
 from werkbank.core.sessions import now_utc
@@ -757,6 +758,7 @@ async def upload_plan(
         status_code=status.HTTP_413_CONTENT_TOO_LARGE,
         detail=f"Die Datei ist größer als {settings.inventory_plan_max_mb} MB.",
     )
+    allow_body(request, limit)
     declared = request.headers.get("content-length", "")
     if declared.isdigit() and int(declared) > limit:
         raise too_large

@@ -18,6 +18,7 @@ from pydantic import BaseModel, Field, ValidationError, field_validator
 from sqlalchemy import func, select
 
 from werkbank.core.audit import write_audit
+from werkbank.core.bodylimit import allow_body
 from werkbank.core.deps import DbDep, SettingsDep
 from werkbank.core.models import User
 from werkbank.core.people import oid_of, user_oids
@@ -203,6 +204,7 @@ async def _read_body(request: Request, settings: SettingsDep) -> bytes:
         status_code=status.HTTP_413_CONTENT_TOO_LARGE,
         detail=f"Die Datei ist größer als {settings.project_document_max_mb} MB.",
     )
+    allow_body(request, limit)
     declared = request.headers.get("content-length", "")
     if declared.isdigit() and int(declared) > limit:
         raise too_large

@@ -7,6 +7,7 @@ import socket
 import tempfile
 import threading
 import time
+import uuid
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
@@ -33,6 +34,7 @@ from websockets.sync.client import ClientConnection, connect
 from werkbank.config import Settings
 from werkbank.main import create_app
 from werkbank.modules.doku.collab import encode_awareness, parse_awareness
+from werkbank.modules.doku.content import has_foreign_attrs
 from werkbank.modules.doku.models import (
     DokuPage,
     DokuPageRight,
@@ -139,10 +141,12 @@ class Peer:
     def json(self) -> dict[str, Any]:
         return doc_to_json(self.doc)
 
-    def add_paragraph(self, text: str, node: str = "paragraph") -> None:
+    def add_paragraph(
+        self, text: str, node: str = "paragraph", attrs: dict[str, str] | None = None
+    ) -> None:
         fragment = self.doc.get(FIELD, type=XmlFragment)
         before = self.doc.get_state()
-        element = fragment.children.append(XmlElement(node))
+        element = fragment.children.append(XmlElement(node, attrs or {}))
         element.children.append(XmlText(text))
         update = self.doc.get_update(before)
         self.conn.send(create_update_message(update))
@@ -303,3 +307,48 @@ def test_restore_resets_live_document(server: str, db: Session) -> None:
     versions = ina.get(f"/api/doku/pages/{page_id}/versions").json()
     # Der Stand mit „später“ wurde vor dem Wiederherstellen gesichert
     assert any(v["note"] == "Stand vor dem Wiederherstellen" for v in versions)
+
+
+def test_live_drops_foreign_attributes_from_shared_document(server: str, db: Session) -> None:
+    """Eigenschaften, die es im Editor nicht gibt, bleiben nicht im gemeinsamen Dokument (P5)."""
+    page_id, ina, lea = setup_page(server)
+    writer = Peer(ws_connect(server, ina, page_id))
+    writer.pump()
+    writer.add_paragraph("mit Anhang", attrs={"onclick": "alert(1)", "style": "position:fixed"})
+    # Der Raum lädt neu; gespeichert ist nur der geprüfte Inhalt
+    assert wait_closed(writer.conn) == 4001
+    content = ina.get(f"/api/doku/pages/{page_id}").json()["content"]
+    assert [n["content"][0]["text"] for n in content["content"]] == ["Start", "mit Anhang"]
+    assert all("attrs" not in node for node in content["content"])
+    page = db.get(DokuPage, uuid.UUID(page_id))
+    assert page is not None
+    db.refresh(page)
+    assert page.ystate is None
+    # Neu verbunden (auch wer nur liest): gemeinsames Dokument ohne die fremden Eigenschaften
+    fresh = Peer(ws_connect(server, lea, page_id))
+    fresh.pump()
+    assert fresh.json() == content
+    fresh.conn.close()
+
+
+def test_foreign_attributes_are_detected() -> None:
+    def doc(*nodes: dict[str, Any]) -> dict[str, Any]:
+        return {"type": "doc", "content": list(nodes)}
+
+    text = {"type": "text", "text": "x"}
+    link = {"type": "link", "attrs": {"href": "https://example.com", "rel": "x", "target": "_self"}}
+    clean = doc(
+        {"type": "heading", "attrs": {"level": 2}, "content": [text]},
+        {"type": "paragraph", "content": [{**text, "marks": [link]}]},
+        # kennt der Editor, speichert der Server nicht
+        {"type": "tableCell", "attrs": {"colspan": 1, "align": "center"}, "content": [text]},
+        {"type": "paragraph", "attrs": {"onclick": None}},
+    )
+    assert has_foreign_attrs(clean) is False
+    assert has_foreign_attrs(doc({"type": "paragraph", "attrs": {"onclick": "x"}})) is True
+    nested = doc(
+        {"type": "blockquote", "content": [{"type": "paragraph", "attrs": {"style": "x"}}]}
+    )
+    assert has_foreign_attrs(nested) is True
+    marked = {**text, "marks": [{"type": "bold", "attrs": {"data-x": "y"}}]}
+    assert has_foreign_attrs(doc({"type": "paragraph", "content": [marked]})) is True

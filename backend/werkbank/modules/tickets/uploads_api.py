@@ -14,6 +14,7 @@ from fastapi import APIRouter, HTTPException, Request, status
 from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 
+from werkbank.core.bodylimit import allow_body
 from werkbank.core.deps import DbDep, SettingsDep
 from werkbank.modules.tickets.access import AccessDep, forbidden, not_found
 from werkbank.modules.tickets.api import TicketNumber, _visible_ticket
@@ -64,6 +65,7 @@ async def upload(
         status.HTTP_413_CONTENT_TOO_LARGE,
         f"Die Datei ist größer als {area.max_attachment_mb} MB.",
     )
+    allow_body(request, limit)
     declared = request.headers.get("content-length", "")
     if declared.isdigit() and int(declared) > limit:
         raise too_large

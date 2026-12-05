@@ -12,6 +12,7 @@ from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from werkbank.core.bodylimit import allow_body
 from werkbank.core.deps import DbDep, require_roles
 from werkbank.core.roles import Role
 from werkbank.core.sessions import CurrentUser
@@ -75,6 +76,7 @@ async def read_personnel_file(request: Request) -> list[tuple[Table, list[str]]]
         status_code=status.HTTP_413_CONTENT_TOO_LARGE,
         detail=f"Die Datei ist größer als {FILE_MAX_BYTES // (1024 * 1024)} MB.",
     )
+    allow_body(request, FILE_MAX_BYTES)
     declared = request.headers.get("content-length", "")
     if declared.isdigit() and int(declared) > FILE_MAX_BYTES:
         raise too_large

@@ -13,8 +13,10 @@ from sqlalchemy.orm import Session
 
 from tests.test_budget import BASE as BUDGET
 from tests.test_budget import HEADERS, PDF
+from tests.test_doku import age_login
 from tests.test_m365_api import client_for
 from tests.test_projects import project_body
+from werkbank.core.deps import STEP_UP_HEADER
 from werkbank.core.models import AuditLog
 from werkbank.modules.budget.models import BudgetContact, BudgetPartner
 from werkbank.modules.inventory.people import Person, get_people_finder
@@ -385,3 +387,60 @@ def test_evidence_upload_preview_and_rights(db: Session, tmp_path: Path) -> None
     assert lead.delete(f"{BASE}/{pid}", headers=HEADERS).status_code == 200
     assert list((tmp_path / "nachweise").glob("*.bin")) == []
     assert db.scalars(select(ProjectContact)).all() == []
+
+
+@pytest.mark.db
+def test_choices_hide_member_only_projects_from_non_members(db: Session) -> None:
+    """Die Auswahl am Budgetposten verrät Projekte nur für Mitglieder nicht (Nachprüfung E7)."""
+    lead = client_for(["Projekte.Editor"], "wahl-leitung")
+    secret = lead.post(BASE, json=project_body(name="Nur für Mitglieder"), headers=HEADERS).json()
+
+    def names(client: Any) -> set[str]:
+        return {entry["name"] for entry in client.get(f"{BASE}/choices").json()}
+
+    assert secret["members_only"] is True
+    assert "Nur für Mitglieder" in names(lead)
+    # andere mit Recht auf IT-Projekte, aber ohne Mitgliedschaft
+    assert "Nur für Mitglieder" not in names(client_for(["Projekte.Editor"], "wahl-fremd"))
+    assert "Nur für Mitglieder" not in names(client_for(["Projekte.Reader"], "wahl-leser"))
+    # Projekte-Verwaltung und das IT-Budget (ordnet Posten zu) sehen alle
+    admin = client_for(["Projekte.Reader", "Projekte.Editor", "Projekte.Admin"], "wahl-admin")
+    assert "Nur für Mitglieder" in names(admin)
+    assert "Nur für Mitglieder" in names(client_for(["Budget.Editor"], "wahl-budget"))
+    both = client_for(["Projekte.Reader", "Budget.Reader"], "wahl-beides")
+    assert "Nur für Mitglieder" in names(both)
+
+
+@pytest.mark.db
+def test_changing_members_needs_recent_login(db: Session) -> None:
+    """Mitglieder und Rechte ändern nur mit frischer Anmeldung, Module ohne (Nachprüfung E9)."""
+    lead = client_for(["Projekte.Editor"], "frisch-leitung")
+    project = lead.post(BASE, json=project_body(name="Frische Anmeldung"), headers=HEADERS).json()
+    url = f"{BASE}/{project['id']}/team"
+    own = member("frisch-leitung", "leitung")
+    age_login(db, lead)
+
+    # nur Module: geht weiter
+    modules_only = lead.put(url, json=team([own], modules=["aufgaben"]), headers=HEADERS)
+    assert modules_only.status_code == 200, modules_only.text
+    # neues Mitglied, geändertes Recht, Sichtbarkeit: frische Anmeldung nötig
+    for body in (
+        team([own, member("frisch-neu", "lesen")], modules=["aufgaben"]),
+        team([own], modules=["aufgaben"], members_only=False),
+    ):
+        stale = lead.put(url, json=body, headers=HEADERS)
+        assert stale.status_code == 403
+        assert stale.headers[STEP_UP_HEADER] == "required"
+    assert [m["oid"] for m in lead.get(url).json()["members"]] == ["test:frisch-leitung"]
+
+    fresh = client_for(["Projekte.Editor"], "frisch-leitung")
+    added = fresh.put(
+        url,
+        json=team([own, member("frisch-neu", "lesen")], modules=["aufgaben"]),
+        headers=HEADERS,
+    )
+    assert added.status_code == 200
+    # geändertes Recht eines Mitglieds zählt auch
+    age_login(db, fresh)
+    changed = team([own, member("frisch-neu", "mitarbeit", budget="none")], modules=["aufgaben"])
+    assert fresh.put(url, json=changed, headers=HEADERS).headers[STEP_UP_HEADER] == "required"

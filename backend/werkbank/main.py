@@ -11,7 +11,9 @@ from werkbank.core.account_sessions import router as account_sessions_router
 from werkbank.core.admin_settings import router as admin_settings_router
 from werkbank.core.audit_api import router as audit_router
 from werkbank.core.auth import router as auth_router
+from werkbank.core.auth import test_router as auth_test_router
 from werkbank.core.avatar import router as avatar_router
+from werkbank.core.bodylimit import BodyLimitMiddleware
 from werkbank.core.branding import router as branding_router
 from werkbank.core.catchup import router as catchup_router
 from werkbank.core.csrf import OriginCheckMiddleware
@@ -173,10 +175,16 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         inventory_search,
     ]
     # Reihenfolge: zuletzt hinzugefügt = äußerste Schicht. Sicherheits-Header immer setzen.
+    app.add_middleware(
+        BodyLimitMiddleware, max_bytes=max(settings.request_body_max_mb, 1) * 1024 * 1024
+    )
     app.add_middleware(OriginCheckMiddleware, allowed_origin=settings.public_origin)
     app.add_middleware(RateLimitMiddleware, rules=default_rules(settings))
     app.add_middleware(SecurityHeadersMiddleware)
     app.include_router(auth_router)
+    if settings.enable_test_login and is_test(settings):
+        # Nur für automatische Tests; in Produktion gibt es diesen Pfad nicht
+        app.include_router(auth_test_router)
     app.include_router(account_sessions_router)
     app.include_router(audit_router)
     app.include_router(catchup_router)
