@@ -888,18 +888,24 @@ a {
   color: var(--farbe-text-leise);
 }
 
+.person-facts > div {
+  min-width: 0;
+}
+
 .person-facts dd {
   margin: 2px 0 0;
   overflow-wrap: anywhere;
 }
 
-/* Mailadressen: vor dem „@“-Teil umbrechen, die Domain bleibt zusammen */
+/* Mailadressen brechen nie um; reicht der Platz nicht, endet die Zeile mit „…“ (ganze
+   Adresse im Tooltip, Kopieren und Klick liefern sie vollständig) */
 .mail-link {
-  overflow-wrap: anywhere;
-}
-
-.mail-domain {
+  display: inline-block;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
   white-space: nowrap;
+  vertical-align: bottom;
 }
 
 .app-body {
@@ -18898,6 +18904,8 @@ textarea.field-control {
 .vitrine-platz {
   position: relative;
   z-index: 1;
+  /* Breite des Platzes für die Schriftgröße des Schilds */
+  container-type: inline-size;
   display: flex;
   justify-content: center;
   /* Lichtkegel von oben */
@@ -19006,26 +19014,33 @@ textarea.field-control {
   border-radius: 4px;
   background: linear-gradient(180deg, #ecd8a8, #c9a25a);
   color: #2b1d05;
-  font-size: 0.75rem;
+  /* wird mit dem Namen kleiner, damit beide Zeilen zueinander passen */
+  font-size: clamp(0.5625rem, calc((100cqi - 16px) / 8.5), 0.75rem);
   line-height: 1.3;
   text-align: center;
-  /* Lange Namen an Silbengrenzen trennen, nie mitten im Wort ohne Bindestrich */
-  hyphens: auto;
-  overflow-wrap: break-word;
+  /* Wörter nie trennen: Der Name steht in einer Zeile und wird bei Bedarf kleiner */
+  hyphens: manual;
+  overflow-wrap: normal;
   box-shadow: 0 2px 4px rgba(0, 0, 0, 0.35);
 }
 
 .vitrine-schild strong {
   display: block;
-  font-size: 0.8125rem;
+  /* passt „Ordnungshüter“ (13 Zeichen) in die Breite des Platzes, höchstens 13 px */
+  font-size: clamp(0.5625rem, calc((100cqi - 16px) / 8), 0.8125rem);
+  white-space: nowrap;
 }
 
 .vitrine-klein .vitrine-schild {
   padding-inline: 6px;
 }
 
-.vitrine-klein .vitrine-schild strong {
-  font-size: 0.75rem;
+.vitrine-klein .vitrine-korpus {
+  padding-inline: clamp(8px, 4%, 24px);
+}
+
+.vitrine-klein .vitrine-boden {
+  gap: 6px;
 }
 
 /* Trennzeichen nur für den Namen des Knopfs (inline, damit keine Leerzeichen entstehen) */
@@ -19128,7 +19143,6 @@ textarea.field-control {
 
   .vitrine-schild {
     padding-inline: 6px;
-    font-size: 0.6875rem;
   }
 }
 
