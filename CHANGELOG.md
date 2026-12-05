@@ -4,6 +4,12 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.230.0] – 2026-12-04
+
+### Geändert
+- „Angeheftet“ und „Zuletzt besucht“ stehen nur noch im Menü (Bereich Start), nicht zusätzlich auf der Startseite. Rechts auf der Startseite bleibt „Bereiche im Blick“; ohne sichtbare Bereiche nimmt „Braucht dich“ die ganze Breite ein.
+- Handbuch (Startseite, Anheften) und Spezifikation angepasst.
+
 ## [0.229.0] – 2026-12-04
 
 ### Neu
