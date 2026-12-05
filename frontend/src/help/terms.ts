@@ -844,6 +844,42 @@ export const HELP = {
     text: "Hake das an, wenn das Gerät zurückgesetzt ist, zum Beispiel über Intune, und keine Daten der Person mehr darauf sind.",
     topic: ["it-bestand", "rueckgabe"],
   },
+  // IT-Tools › ACL-Simulator
+  "acl.gilt-fuer": {
+    term: "Gilt für",
+    text: "Wohin ein Eintrag vererbt wird: auf den Ordner selbst, Unterordner, Dateien oder Kombinationen. Das Kürzel dahinter (OI, CI, IO) ist dasselbe wie bei icacls.",
+    topic: ["it-tools", "acl-simulator"],
+  },
+  "acl.np": {
+    term: "Eine Ebene (NP)",
+    text: "Der Eintrag wird nur an die direkten Unterordner und Dateien vererbt, nicht tiefer.",
+    topic: ["it-tools", "acl-simulator"],
+  },
+  "acl.maske": {
+    term: "Maske",
+    text: "Obergrenze für benannte Benutzer und alle Gruppen. Was die Maske nicht erlaubt, gilt nicht, auch wenn es im Eintrag steht; nur der Besitzer ist ausgenommen.",
+    topic: ["it-tools", "acl-simulator"],
+  },
+  "acl.default-acl": {
+    term: "Default-ACL",
+    text: "Vorlage für neue Dateien und Ordner in diesem Ordner. Die Default-ACL wirkt nur beim Anlegen, nie auf Bestehendes.",
+    topic: ["it-tools", "acl-simulator"],
+  },
+  "acl.verweigern": {
+    term: "Verweigern",
+    text: "Ein Verweigern schlägt Erlauben auf derselben Ebene. Ein explizites Erlauben an einem Ordner schlägt aber ein geerbtes Verweigern von weiter oben.",
+    topic: ["it-tools", "acl-simulator"],
+  },
+  "acl.vererbung": {
+    term: "Vererbung",
+    text: "Einträge eines Ordners gelten je nach „Gilt für“ auch darunter. Ist die Vererbung aus, kommt von oben nichts mehr an; beim Ausschalten übernimmst du die geerbten Einträge oder entfernst sie.",
+    topic: ["it-tools", "acl-simulator"],
+  },
+  "acl.freigabe": {
+    term: "Freigabe",
+    text: "Rechte der Windows-Freigabe (Lesen, Ändern, Vollzugriff). Über das Netz zählt nur, was Freigabe und NTFS beide erlauben.",
+    topic: ["it-tools", "acl-simulator"],
+  },
 } as const satisfies Record<string, HelpTerm>;
 
 export type HelpKey = keyof typeof HELP;
@@ -960,6 +996,7 @@ export const PAGE_HELP: Readonly<Record<string, readonly TopicRef[]>> = {
   "/budget/einstellungen": [["it-budget", "einstellungen"]],
   "/projekte": [["it-projekte", "ueberblick"]],
   "/it-tools/verlauf": [["it-tools", "verlauf"]],
+  "/it-tools/acl-simulator": [["it-tools", "acl-simulator"]],
   "/it-tools": [["it-tools", "ueberblick"]],
   "/verwaltung": [["verwaltung", "einstellungen"]],
   "/verwaltung/berechtigungen": [["verwaltung", "berechtigungen"]],

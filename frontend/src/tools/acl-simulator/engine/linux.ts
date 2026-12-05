@@ -84,7 +84,7 @@ export function decideLinux(
   const acl = node.linux.access;
   const mask = maskOf(acl);
   const masked = (perm: Perm) => (mask === null ? perm : intersect(perm, mask));
-  const other = { label: "other", perm: acl.other, effective: acl.other };
+  const other = { label: `other::${acl.other}`, perm: acl.other, effective: acl.other };
   const otherWouldAllow = covers(acl.other, need);
   if (principals.get(principalId)?.root) {
     let allowed = true;

@@ -43,6 +43,8 @@ export interface ToolDefinition {
   tags: string[];
   /** Oberfläche des Tools; wird erst beim Öffnen geladen. */
   component: ComponentType;
+  /** Seite in voller Breite (für Tools mit mehreren Spalten). */
+  wide?: boolean;
 }
 
 export const TOOLS: readonly ToolDefinition[] = [
@@ -126,6 +128,29 @@ export const TOOLS: readonly ToolDefinition[] = [
       "Linux-Dateirechte umrechnen: oktal (755), rwxr-xr-x und u=rwx,g=rx,o=rx, mit SetUID, SetGID, Sticky und umask.",
     tags: ["linux", "unix", "rechte", "permissions", "755", "644", "rwx", "umask"],
     component: lazy(() => import("./chmod/ChmodTool")),
+  },
+  {
+    id: "acl-simulator",
+    name: "ACL-Simulator",
+    category: "system",
+    description:
+      "Ordner, Gruppen und Rechte nachbauen und sehen, wer wo was darf – und welcher Eintrag greift.",
+    tags: [
+      "acl",
+      "ntfs",
+      "berechtigungen",
+      "freigabe",
+      "smb",
+      "icacls",
+      "setfacl",
+      "getfacl",
+      "posix",
+      "vererbung",
+      "linux",
+      "windows",
+    ],
+    wide: true,
+    component: lazy(() => import("./acl-simulator/AclSimulatorTool")),
   },
   {
     id: "cron",

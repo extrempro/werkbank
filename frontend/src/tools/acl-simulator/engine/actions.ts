@@ -132,7 +132,12 @@ export function aceText(scenario: Scenario, ace: Ace, kind: NodeKind = "folder")
   const type = ace.type === "allow" ? "Erlauben" : "Verweigern";
   let set = rightSetLabel(ace.rights, kind);
   if (set === "Lesen/Ausführen" && ace.ci && !ace.oi) set = "Ordnerinhalt anzeigen";
-  return `${type} ${principalName(scenario, ace.principal)}: ${set} ${inheritanceShort(ace)}`;
+  if (set === "Besondere Berechtigungen")
+    set = RIGHTS.filter((right) => ace.rights.includes(right.id))
+      .map((right) => right.label)
+      .join(", ");
+  const flags = kind === "folder" ? inheritanceShort(ace) : "–";
+  return `${type} ${principalName(scenario, ace.principal)}: ${set}${flags === "–" ? "" : ` ${flags}`}`;
 }
 
 function origin(scenario: Scenario, entry: EffectiveEntry): string {

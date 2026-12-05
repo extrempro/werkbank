@@ -239,7 +239,7 @@ export function ToolPage({ id }: { id: string }) {
     );
   }
   return (
-    <div className="page">
+    <div className={tool.wide ? "page page-wide" : "page"}>
       {back}
       <header className="page-head tool-head">
         <div>
