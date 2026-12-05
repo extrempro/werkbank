@@ -20,6 +20,7 @@ import {
   exampleScenario,
   flatTree,
   getfaclLines,
+  hints,
   intersect,
   inheritanceShort,
   appliesToOf,
@@ -61,6 +62,8 @@ import {
   type AclScope,
 } from "./ops";
 import { AceSheet, InheritanceSheet, LinuxSheet, PrincipalSheet, type LinuxTarget } from "./sheets";
+import { applyAgdlp, applyFreeze, applyTraverseOnly, transfer, type TemplateId } from "./transfer";
+import { HintsView, MatrixView, TemplateSheet, TransferSheet } from "./views";
 
 const PLATFORM_RULES: Record<Platform, string> = {
   windows:
@@ -69,12 +72,16 @@ const PLATFORM_RULES: Record<Platform, string> = {
     "Die erste passende Klasse entscheidet: Besitzer, benannter Benutzer, Gruppen, other. Die Maske begrenzt alles außer dem Besitzer, und nichts addiert sich.",
 };
 
+type Tab = "bearbeiten" | "matrix" | "hinweise";
+
 type Sheet =
   | { kind: "ace"; nodeId: string; ace: Ace | null }
   | { kind: "linux"; nodeId: string; target: LinuxTarget }
   | { kind: "principal"; principalKind: "user" | "group"; id: string | null }
   | { kind: "inherit"; nodeId: string }
   | { kind: "import" }
+  | { kind: "template"; nodeId: string }
+  | { kind: "transfer"; nodeId: string }
   | null;
 
 function meaning(perm: Perm, folder: boolean): string {
@@ -110,6 +117,7 @@ export default function AclSimulatorTool() {
   const [selected, setSelected] = useState("n-einkauf");
   const [sheet, setSheet] = useState<Sheet>(null);
   const [message, setMessage] = useState<FeedbackMessage | null>(null);
+  const [tab, setTab] = useState<Tab>("bearbeiten");
   const [ask, dialog] = useConfirm();
   const [request, setRequest] = useState<{ node: string; action: Action; principal: string }>({
     node: "n-angebote",
@@ -167,6 +175,44 @@ export default function AclSimulatorTool() {
       other: check(scenario, view === "windows" ? "linux" : "windows", request),
     };
   }, [scenario, view, request]);
+
+  const hintList = useMemo(() => hints(scenario, view), [scenario, view]);
+  const tabs = [
+    { id: "bearbeiten" as const, label: "Bearbeiten & prüfen" },
+    { id: "matrix" as const, label: "Matrix" },
+    { id: "hinweise" as const, label: `Hinweise (${hintList.length})` },
+  ];
+
+  const applyTemplate = (nodeId: string, template: TemplateId, value: string) => {
+    const label = {
+      traverse_only: "Durchgehen und Bearbeiten",
+      freeze: "Schreibschutz",
+      agdlp: "AGDLP",
+    }[template];
+    ask(
+      {
+        title: "Vorlage anwenden?",
+        text:
+          template === "agdlp"
+            ? `Es entstehen der Ordner „${value}“ und drei Gruppen.`
+            : `„${label}“ ergänzt Einträge für ${principalName(scenario, value)} an „${nodeOf(scenario, nodeId).name}“${template === "freeze" ? " und setzt darunter die Linux-Maske auf r-x" : " und den Unterordnern"}.`,
+        action: "Anwenden",
+      },
+      () => {
+        if (template === "agdlp") {
+          const created = applyAgdlp(scenario, nodeId, value);
+          change(created.scenario);
+          setSelected(created.id);
+        } else {
+          change(
+            (template === "freeze" ? applyFreeze : applyTraverseOnly)(scenario, nodeId, value),
+          );
+        }
+        setSheet(null);
+        setMessage({ kind: "status", text: "Die Vorlage ist angewendet." });
+      },
+    );
+  };
 
   const exportJson = () => {
     const content = JSON.stringify({ ...scenario, platform: view }, null, 2);
@@ -238,75 +284,105 @@ export default function AclSimulatorTool() {
         <p className="small acl-rule">{PLATFORM_RULES[view]}</p>
       </div>
 
-      <Tabs
-        label="Ansichten"
-        prefix="acl"
-        tabs={[{ id: "bearbeiten", label: "Bearbeiten & prüfen" }]}
-        value="bearbeiten"
-        onChange={() => undefined}
-      />
-      <div
-        className="acl-grid"
-        role="tabpanel"
-        id={tabIds("acl", "bearbeiten").panel}
-        aria-labelledby={tabIds("acl", "bearbeiten").tab}
-      >
-        <div className="acl-col">
-          <TreePanel
-            scenario={scenario}
-            selected={node?.id ?? ""}
-            readOnly={readOnly}
-            onSelect={setSelected}
-            onChange={change}
-            onMessage={setMessage}
-          />
-          <PrincipalsPanel
-            scenario={scenario}
-            readOnly={readOnly}
-            onOpen={(principalKind, id) => setSheet({ kind: "principal", principalKind, id })}
-          />
-        </div>
-        <div className="acl-col">
-          {node && (
-            <NodePanel
-              scenario={scenario}
-              node={node}
-              view={view}
-              readOnly={readOnly}
-              onChange={change}
-              onSheet={setSheet}
-              onDelete={() =>
-                ask(
-                  {
-                    title: `${node.kind === "folder" ? "Ordner" : "Datei"} löschen?`,
-                    text:
-                      node.kind === "folder"
-                        ? `„${node.name}“ wird mit allem darin aus dem Szenario entfernt.`
-                        : `„${node.name}“ wird aus dem Szenario entfernt.`,
-                    action: "Löschen",
-                  },
-                  () => {
-                    change(deleteNode(scenario, node.id));
-                    setSelected(node.parent ?? "");
-                    setMessage({ kind: "status", text: `„${node.name}“ ist entfernt.` });
-                  },
-                )
-              }
-            />
-          )}
-        </div>
-        <div className="acl-col">
-          <CheckPanel
+      <Tabs label="Ansichten" prefix="acl" tabs={tabs} value={tab} onChange={setTab} />
+      {tab === "matrix" && (
+        <div
+          role="tabpanel"
+          id={tabIds("acl", "matrix").panel}
+          aria-labelledby={tabIds("acl", "matrix").tab}
+        >
+          <MatrixView
             scenario={scenario}
             view={view}
-            request={request}
-            result={result}
-            readOnly={readOnly}
-            onRequest={setRequest}
-            onChange={change}
+            onPick={(next) => {
+              setRequest(next);
+              setSelected(next.node);
+              setTab("bearbeiten");
+            }}
+            onError={(text) => setMessage({ kind: "alert", text })}
           />
         </div>
-      </div>
+      )}
+      {tab === "hinweise" && (
+        <div
+          role="tabpanel"
+          id={tabIds("acl", "hinweise").panel}
+          aria-labelledby={tabIds("acl", "hinweise").tab}
+        >
+          <HintsView
+            scenario={scenario}
+            list={hintList}
+            onJump={(id) => {
+              setSelected(id);
+              setTab("bearbeiten");
+            }}
+          />
+        </div>
+      )}
+      {tab === "bearbeiten" && (
+        <div
+          className="acl-grid"
+          role="tabpanel"
+          id={tabIds("acl", "bearbeiten").panel}
+          aria-labelledby={tabIds("acl", "bearbeiten").tab}
+        >
+          <div className="acl-col">
+            <TreePanel
+              scenario={scenario}
+              selected={node?.id ?? ""}
+              readOnly={readOnly}
+              onSelect={setSelected}
+              onChange={change}
+              onMessage={setMessage}
+            />
+            <PrincipalsPanel
+              scenario={scenario}
+              readOnly={readOnly}
+              onOpen={(principalKind, id) => setSheet({ kind: "principal", principalKind, id })}
+            />
+          </div>
+          <div className="acl-col">
+            {node && (
+              <NodePanel
+                scenario={scenario}
+                node={node}
+                view={view}
+                readOnly={readOnly}
+                onChange={change}
+                onSheet={setSheet}
+                onDelete={() =>
+                  ask(
+                    {
+                      title: `${node.kind === "folder" ? "Ordner" : "Datei"} löschen?`,
+                      text:
+                        node.kind === "folder"
+                          ? `„${node.name}“ wird mit allem darin aus dem Szenario entfernt.`
+                          : `„${node.name}“ wird aus dem Szenario entfernt.`,
+                      action: "Löschen",
+                    },
+                    () => {
+                      change(deleteNode(scenario, node.id));
+                      setSelected(node.parent ?? "");
+                      setMessage({ kind: "status", text: `„${node.name}“ ist entfernt.` });
+                    },
+                  )
+                }
+              />
+            )}
+          </div>
+          <div className="acl-col">
+            <CheckPanel
+              scenario={scenario}
+              view={view}
+              request={request}
+              result={result}
+              readOnly={readOnly}
+              onRequest={setRequest}
+              onChange={change}
+            />
+          </div>
+        </div>
+      )}
 
       {sheet?.kind === "ace" && (
         <AceSheet
@@ -404,6 +480,39 @@ export default function AclSimulatorTool() {
               text: on ? "Die Vererbung ist an." : "Die Vererbung ist aus.",
             });
           }}
+        />
+      )}
+      {sheet?.kind === "template" && (
+        <TemplateSheet
+          scenario={scenario}
+          nodeId={sheet.nodeId}
+          onClose={() => setSheet(null)}
+          onApply={(template, value) => applyTemplate(sheet.nodeId, template, value)}
+        />
+      )}
+      {sheet?.kind === "transfer" && (
+        <TransferSheet
+          scenario={scenario}
+          nodeId={sheet.nodeId}
+          view={view}
+          onClose={() => setSheet(null)}
+          onApply={(options) =>
+            ask(
+              {
+                title: "Auf Untergeordnete übertragen?",
+                text:
+                  view === "windows"
+                    ? "Alle expliziten Einträge darunter werden entfernt, und die Vererbung wird überall eingeschaltet."
+                    : "Die benannten Einträge werden darunter überall gesetzt; die Maske wird neu berechnet.",
+                action: "Übertragen",
+              },
+              () => {
+                change(transfer(scenario, sheet.nodeId, view, options));
+                setSheet(null);
+                setMessage({ kind: "status", text: "Die Einträge sind übertragen." });
+              },
+            )
+          }
         />
       )}
       {sheet?.kind === "import" && (
@@ -649,6 +758,24 @@ function NodePanel({
                 Abbrechen
               </button>
             </form>
+          )}
+          {node.kind === "folder" && (
+            <button
+              type="button"
+              className="button button-secondary"
+              onClick={() => onSheet({ kind: "template", nodeId: node.id })}
+            >
+              Vorlage anwenden
+            </button>
+          )}
+          {scenario.nodes.some((entry) => entry.parent === node.id) && (
+            <button
+              type="button"
+              className="button button-secondary"
+              onClick={() => onSheet({ kind: "transfer", nodeId: node.id })}
+            >
+              Auf Untergeordnete übertragen
+            </button>
           )}
           {node.parent !== null && (
             <button type="button" className="button button-danger" onClick={onDelete}>

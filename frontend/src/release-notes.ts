@@ -24,6 +24,21 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.235.0",
+    date: "2026-12-05",
+    summary: "ACL-Simulator mit Matrix, Hinweisen, Vorlagen und Übertragen.",
+    sections: [
+      {
+        area: "IT-Tools",
+        entries: [
+          "Im ACL-Simulator zeigt der Reiter „Matrix“, wer in welchem Ordner was darf. Ein Klick auf ein Feld erklärt dir das Ergebnis, und du kannst die Matrix als Excel-Datei herunterladen.",
+          "Der Reiter „Hinweise“ zeigt Stellen, die oft überraschen, zum Beispiel ein Verweigern für alle oder eine Maske, die Rechte abschneidet. Mit „Zur Stelle“ springst du direkt hin.",
+          "Neu sind Vorlagen für häufige Fälle wie einen Abteilungsordner nach AGDLP und „Auf Untergeordnete übertragen“ mit Vorher und Nachher für jedes Objekt.",
+        ],
+      },
+    ],
+  },
+  {
     version: "0.234.0",
     date: "2026-12-05",
     summary: "Neues IT-Tool: ACL-Simulator für Windows- und Linux-Rechte.",

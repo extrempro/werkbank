@@ -105,3 +105,73 @@ test("ACL-Simulator: Beispiel prüfen, Plattform wechseln, Eintrag bearbeiten, E
     page.getByRole("cell", { name: "Ben Beispiel" }).first(),
   ).toBeVisible();
 });
+
+test("ACL-Simulator: Matrix, Hinweise, Vorlage und Übertragen", async ({
+  page,
+}) => {
+  await loginAs(page, ["Tools.User"], "Tina Tools");
+  await page.goto("/it-tools/acl-simulator");
+
+  // Matrix: Feld anklicken füllt die Prüfung
+  await page.getByRole("tab", { name: "Matrix" }).click();
+  await expect(
+    page.getByRole("columnheader", { name: "Ina Beispiel" }),
+  ).toBeVisible();
+  await expectNoA11yViolations(page);
+  const download = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Excel-Export" }).click();
+  expect((await download).suggestedFilename()).toBe("acl-matrix.xlsx");
+  await page
+    .getByRole("button", { name: "Max Muster in Angebote: Lesen, prüfen" })
+    .click();
+  const check = page.getByRole("region", { name: "Prüfen" });
+  await expect(check.getByLabel("Person")).toHaveValue("u-max");
+  await expect(
+    check.getByText("Verweigert", { exact: true }).first(),
+  ).toBeVisible();
+
+  // Hinweise mit Sprung zur Stelle
+  await page.getByRole("tab", { name: /Hinweise \(\d+\)/ }).click();
+  await expect(page.getByText("Vererbung unterbrochen")).toBeVisible();
+  await expectNoA11yViolations(page);
+  await page.getByRole("button", { name: "Zur Stelle: Verträge" }).click();
+  await expect(
+    page.getByRole("heading", { level: 3, name: "Verträge" }),
+  ).toBeVisible();
+
+  // Kopie: Übertragen mit Vorschau und Bestätigung
+  await page.getByRole("button", { name: "Als Kopie bearbeiten" }).click();
+  await page.getByRole("button", { name: "Einkauf", exact: true }).click();
+  await page
+    .getByRole("button", { name: "Auf Untergeordnete übertragen" })
+    .click();
+  const sheet = page.getByRole("dialog", {
+    name: "Auf Untergeordnete übertragen",
+  });
+  await expect(sheet.getByText(/Vorher und nachher \(2\)/)).toBeVisible();
+  await expect(sheet.getByText(/icacls .* \/reset \/T \/C/)).toBeVisible();
+  await expectNoA11yViolations(page);
+  await sheet.getByRole("button", { name: "Übertragen", exact: true }).click();
+  await page
+    .getByRole("alertdialog")
+    .getByRole("button", { name: "Übertragen", exact: true })
+    .click();
+  await expect(page.getByText("Die Einträge sind übertragen.")).toBeVisible();
+
+  // Vorlage AGDLP legt Ordner und Gruppen an
+  await page.getByRole("button", { name: "Vorlage anwenden" }).click();
+  const template = page.getByRole("dialog", { name: "Vorlage anwenden" });
+  await template.getByText("Abteilungsordner nach AGDLP").click();
+  await template.getByLabel("Name der Abteilung").fill("Personal");
+  await expectNoA11yViolations(page);
+  await template.getByRole("button", { name: "Anwenden", exact: true }).click();
+  await page
+    .getByRole("alertdialog")
+    .getByRole("button", { name: "Anwenden", exact: true })
+    .click();
+  await expect(page.getByText("Die Vorlage ist angewendet.")).toBeVisible();
+  await expect(
+    page.getByRole("heading", { level: 3, name: "Personal" }),
+  ).toBeVisible();
+  await expect(page.getByText("GG-Personal").first()).toBeVisible();
+});

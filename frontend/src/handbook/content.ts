@@ -3499,6 +3499,21 @@ export const AREAS: readonly Area[] = [
                 kind: "text",
                 text: "Mit „Exportieren“ speicherst du das Szenario als JSON-Datei, mit „Importieren“ lädst du eine solche Datei wieder; Fehler in der Datei stehen als Liste darunter.",
               },
+              {
+                kind: "text",
+                text: "Der Reiter „Matrix“ zeigt für jede Person und jeden Ordner das wirksame Recht, von „Kein Zugriff“ bis „Vollzugriff“. Ein Klick auf ein Feld füllt die Prüfung und zeigt, warum es so ist. Mit „Excel-Export“ lädst du die Matrix als Excel-Datei herunter.",
+              },
+              {
+                kind: "text",
+                text: "Der Reiter „Hinweise“ listet Stellen, die oft überraschen: ein Verweigern für alle, Rechte direkt an Personen, unterbrochene Vererbung, Ordner ohne Admin-Gruppe, unter Linux eine Maske, die Rechte abschneidet, oder eine fehlende Default-ACL. „Zur Stelle“ springt zum Ordner.",
+              },
+              {
+                kind: "steps",
+                items: [
+                  "„Vorlage anwenden“ an einem Ordner ergänzt fertige Einträge: Oberordner nur durchgehen und Unterordner bearbeiten, Schreibschutz am Stichtag oder ein neuer Abteilungsordner nach AGDLP mit drei Gruppen.",
+                  "„Auf Untergeordnete übertragen“ zeigt vorher und nachher für jedes Objekt darunter. Unter Windows entfallen dort die eigenen Einträge und die Vererbung wird eingeschaltet; unter Linux werden die benannten Einträge überall gesetzt, wahlweise auch in der Default-ACL.",
+                ],
+              },
             ],
             links: [{ to: "/it-tools/acl-simulator", label: "Zum ACL-Simulator" }],
           },

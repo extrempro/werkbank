@@ -22933,3 +22933,98 @@ button.schedule-list-open {
 .acl-inherited .acl-sub {
   color: var(--farbe-text-leise);
 }
+
+.acl-matrix-wrap {
+  overflow-x: auto;
+  max-height: 70vh;
+}
+
+.acl-matrix th[scope="row"] {
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.acl-level {
+  min-width: 6.5rem;
+  padding: 4px 8px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  font: inherit;
+  font-size: 0.85rem;
+  cursor: pointer;
+}
+
+.acl-level:focus-visible {
+  outline: 2px solid var(--farbe-fokus, currentColor);
+  outline-offset: 2px;
+}
+
+.acl-level-none {
+  background: var(--farbe-grund);
+  color: var(--farbe-text-leise);
+}
+
+.acl-level-traverse,
+.acl-level-list {
+  background: var(--farbe-grund);
+  color: var(--farbe-info-text);
+  border-color: var(--farbe-info-text);
+}
+
+.acl-level-read {
+  background: var(--farbe-info-flaeche);
+  color: var(--farbe-info-text);
+}
+
+.acl-level-modify {
+  background: var(--farbe-ok-flaeche);
+  color: var(--farbe-ok-text);
+}
+
+.acl-level-full {
+  background: var(--farbe-warn-flaeche);
+  color: var(--farbe-warn-text);
+}
+
+.acl-hints,
+.acl-transfer,
+.acl-transfer-lines {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.acl-hint {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  align-items: flex-start;
+  justify-content: space-between;
+  padding: 10px 0;
+  border-top: 1px solid var(--farbe-rand);
+}
+
+.acl-hint > div {
+  flex: 1 1 18rem;
+  min-width: 0;
+}
+
+.acl-hint p {
+  margin: 4px 0 0;
+}
+
+.acl-transfer > li {
+  padding: 8px 0;
+  border-top: 1px solid var(--farbe-rand);
+}
+
+.acl-transfer-pair {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+  gap: 8px 16px;
+  margin-top: 4px;
+}
+
+.acl-transfer-lines li {
+  overflow-wrap: anywhere;
+}
