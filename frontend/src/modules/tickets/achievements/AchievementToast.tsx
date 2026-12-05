@@ -1,3 +1,4 @@
+import { IconButton } from "../../../components/IconButton";
 import { useEffect, useRef, useState } from "react";
 import { fetchAchievements, GLYPHS, markSeen, type LevelRef } from "./api";
 import { levelName, type BadgeStyle } from "./badges";
@@ -67,9 +68,12 @@ export function AchievementToast({ trigger }: { trigger: string }) {
               {shown.more > 0 && ` · und ${shown.more} weitere`}
             </p>
           </div>
-          <button type="button" aria-label="Einblendung schließen" onClick={() => setShown(null)}>
-            ✕
-          </button>
+          <IconButton
+            icon="schliessen"
+            variant="plain"
+            label="Einblendung schließen"
+            onClick={() => setShown(null)}
+          />
         </div>
       )}
     </div>

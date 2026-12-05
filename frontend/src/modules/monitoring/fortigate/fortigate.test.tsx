@@ -318,8 +318,8 @@ describe("FortiGate", () => {
     fireEvent.click(within(row).getByText("41"));
     const detail = await screen.findByRole("dialog", { name: "Detail der Policy" });
     expect(within(detail).getByRole("heading", { name: "LAN ins Internet" })).toBeInTheDocument();
-    expect(within(detail).getByRole("button", { name: "Nächste ›" })).toBeDisabled();
-    fireEvent.click(within(detail).getByRole("button", { name: "‹ Vorherige" }));
+    expect(within(detail).getByRole("button", { name: "Nächste" })).toBeDisabled();
+    fireEvent.click(within(detail).getByRole("button", { name: "Vorherige" }));
     expect(
       await within(screen.getByRole("dialog", { name: "Detail der Policy" })).findByRole(
         "heading",

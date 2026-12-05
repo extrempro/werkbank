@@ -1,3 +1,5 @@
+import { Icon } from "../../../components/Icon";
+import { IconButton } from "../../../components/IconButton";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ColumnResetButton, useColumnResize } from "../../../components/ColumnResize";
 import { LinkRow, rowLink } from "../../../components/rowLink";
@@ -821,19 +823,21 @@ function PolicyDrawer({
         <div className="fg-drawer-steps">
           <button
             type="button"
-            className="button button-secondary"
+            className="button button-secondary with-icon"
             disabled={!onPrev}
             onClick={onPrev}
           >
-            ‹ Vorherige
+            <Icon name="zurueck" small />
+            Vorherige
           </button>
           <button
             type="button"
-            className="button button-secondary"
+            className="button button-secondary with-icon"
             disabled={!onNext}
             onClick={onNext}
           >
-            Nächste ›
+            Nächste
+            <Icon name="weiter" small />
           </button>
         </div>
       </div>
@@ -870,15 +874,13 @@ function PolicyDetail({ row, onClose }: { row: FgPolicy; onClose: () => void }) 
           </p>
           <h2 className="fg-detail-title">{row.name || "ohne Namen"}</h2>
         </div>
-        <button
-          type="button"
-          className="button button-secondary fg-detail-close"
-          aria-label="Detail schließen"
+        <IconButton
+          icon="schliessen"
+          className="fg-detail-close"
+          label="Detail schließen"
           title="Detail schließen (Esc)"
           onClick={onClose}
-        >
-          ×
-        </button>
+        />
       </div>
       <dl className="facts">
         <div>

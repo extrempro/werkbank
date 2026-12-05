@@ -655,7 +655,7 @@ test("Doku: Tabelle in gewählter Größe einfügen und bearbeiten", async ({
     await expect(sheet).toBeHidden();
     await expect(content.locator("tr").first().locator("th")).toHaveCount(4);
   } else {
-    await tools.getByRole("button", { name: "↓ darunter" }).click();
+    await tools.getByRole("button", { name: "darunter" }).click();
     await expect(content.locator("tr")).toHaveCount(3);
     await page.getByRole("button", { name: "+ Zeile hinzufügen" }).click();
     await expect(content.locator("tr")).toHaveCount(4);

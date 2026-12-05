@@ -21962,3 +21962,76 @@ body.is-resizing * {
   flex: 1 1 auto;
   min-width: 0;
 }
+
+/* Knöpfe nur mit Symbol (components/IconButton.tsx, design.md „Symbole auf Knöpfen“) */
+.icon-button {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0;
+}
+
+.icon-button-ghost {
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+
+.icon-button-ghost:hover {
+  background: var(--farbe-neutral-flaeche);
+}
+
+.icon-button:focus-visible {
+  outline: 2px solid var(--farbe-primaer);
+  outline-offset: 2px;
+}
+
+.icon-button:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+.icon-button-small {
+  min-width: 32px;
+  min-height: 32px;
+}
+
+/* Mit dem Finger bleibt jeder Knopf mindestens 44 px groß */
+@media (pointer: coarse) {
+  .icon-button-small {
+    min-width: 44px;
+    min-height: 44px;
+  }
+}
+
+/* Symbol im Fließtext eines Links oder Knopfs, z. B. „‹ Zur Liste“ als Pfeil + Text */
+.with-icon {
+  display: inline-flex;
+  gap: 4px;
+  align-items: center;
+}
+
+.icon-small {
+  flex: 0 0 auto;
+}
+
+.doku-edge-col.icon-button {
+  min-width: 32px;
+}
+
+.search-field-clear.icon-button {
+  min-width: 40px;
+  min-height: 40px;
+}
+
+/* Vergleich vorher/nachher: Minus und Plus als Symbol vor dem Wert */
+.diff-mark {
+  display: inline-flex;
+  margin-right: 6px;
+  vertical-align: -2px;
+}

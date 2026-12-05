@@ -287,7 +287,7 @@ export const AREAS: readonly Area[] = [
               },
               {
                 kind: "text",
-                text: "Suchfelder über Listen suchen beim Tippen; mit „✕“ leerst du sie. Felder, in denen du aus vielen Einträgen wählst (zum Beispiel Raum, Stelle, Gerät, Partner oder Vertrag), öffnen schon beim Antippen ein Fenster über der Seite: oben steht, wie viele Einträge es gibt, jedes Zeichen grenzt sofort ein. Mit den Pfeiltasten wählst du, Enter übernimmt, Esc oder ein Klick daneben schließt das Fenster. Gewählt steht der Eintrag mit „Ändern“ da. Pflichtfelder sind mit „*“ markiert.",
+                text: "Suchfelder über Listen suchen beim Tippen; mit dem Kreuz im Feld leerst du sie. Felder, in denen du aus vielen Einträgen wählst (zum Beispiel Raum, Stelle, Gerät, Partner oder Vertrag), öffnen schon beim Antippen ein Fenster über der Seite: oben steht, wie viele Einträge es gibt, jedes Zeichen grenzt sofort ein. Mit den Pfeiltasten wählst du, Enter übernimmt, Esc oder ein Klick daneben schließt das Fenster. Gewählt steht der Eintrag mit „Ändern“ da. Pflichtfelder sind mit „*“ markiert.",
               },
             ],
             links: [{ to: "/suche", label: "Zur Suche" }],
@@ -1518,7 +1518,7 @@ export const AREAS: readonly Area[] = [
             blocks: [
               {
                 kind: "text",
-                text: "Oben wählst du das Gerät; jeder Reiter zeigt die Zahl seiner Policies. Die Liste steht in der Reihenfolge, in der die FortiGate sie prüft: Es greift die erste passende Policy, die späteren nicht mehr. Die Spalte „Pos.“ zeigt den Platz und darunter die ID. Mit „Ansicht“ wählst du „Nach Interface-Paar“ (Policies je Weg, zum Beispiel lan → wan1, mit Zahl und Treffern; ein Klick auf den Kopf klappt die Gruppe zu oder auf) oder „Reihenfolge“ (eine durchgehende Liste). Offene Angaben wie „all“, „ALL“ oder „any“ sind farbig markiert. Ein Klick irgendwo in eine Zeile öffnet die Angaben als Blatt von rechts; mit „‹ Vorherige“ und „Nächste ›“ blätterst du, mit „×“, der Esc-Taste oder einem Klick daneben schließt du es. Lange Listen in Quelle, Ziel und Dienst stehen untereinander: In der Tabelle siehst du die ersten drei Einträge und „+ N weitere“, Treffer deiner Suche stehen vorn und sind hervorgehoben. Im Blatt steht die ganze Liste mit ihrer Zahl, ab zwölf Einträgen klappst du sie mit „Alle … zeigen“ auf. Beim Scrollen bleiben die Spaltennamen oben stehen.",
+                text: "Oben wählst du das Gerät; jeder Reiter zeigt die Zahl seiner Policies. Die Liste steht in der Reihenfolge, in der die FortiGate sie prüft: Es greift die erste passende Policy, die späteren nicht mehr. Die Spalte „Pos.“ zeigt den Platz und darunter die ID. Mit „Ansicht“ wählst du „Nach Interface-Paar“ (Policies je Weg, zum Beispiel lan → wan1, mit Zahl und Treffern; ein Klick auf den Kopf klappt die Gruppe zu oder auf) oder „Reihenfolge“ (eine durchgehende Liste). Offene Angaben wie „all“, „ALL“ oder „any“ sind farbig markiert. Ein Klick irgendwo in eine Zeile öffnet die Angaben als Blatt von rechts; mit „Vorherige“ und „Nächste“ blätterst du, mit „×“, der Esc-Taste oder einem Klick daneben schließt du es. Lange Listen in Quelle, Ziel und Dienst stehen untereinander: In der Tabelle siehst du die ersten drei Einträge und „+ N weitere“, Treffer deiner Suche stehen vorn und sind hervorgehoben. Im Blatt steht die ganze Liste mit ihrer Zahl, ab zwölf Einträgen klappst du sie mit „Alle … zeigen“ auf. Beim Scrollen bleiben die Spaltennamen oben stehen.",
               },
               {
                 kind: "list",
@@ -1550,7 +1550,7 @@ export const AREAS: readonly Area[] = [
             blocks: [
               {
                 kind: "text",
-                text: "Hier stehen Adressen, Adressgruppen, Dienste, Dienstgruppen und VIPs aller Geräte, nach Namen zusammengefasst. Gibt es ein Objekt auf mehreren Geräten mit unterschiedlichem Inhalt, steht „unterschiedlich je Gerät“ da; rechts siehst du die Werte je Gerät und bei Gruppen die Mitglieder je Gerät (am Handy darunter). Mit „×“ oder der Esc-Taste schließt du die Angaben wieder, die Tabelle nutzt dann die ganze Breite.",
+                text: "Hier stehen Adressen, Adressgruppen, Dienste, Dienstgruppen und VIPs aller Geräte, nach Namen zusammengefasst. Gibt es ein Objekt auf mehreren Geräten mit unterschiedlichem Inhalt, steht „unterschiedlich je Gerät“ da; rechts siehst du die Werte je Gerät und bei Gruppen die Mitglieder je Gerät (am Handy darunter). Mit dem Kreuz („Detail schließen“) oder der Esc-Taste schließt du die Angaben wieder, die Tabelle nutzt dann die ganze Breite.",
               },
               {
                 kind: "terms",
@@ -1623,7 +1623,7 @@ export const AREAS: readonly Area[] = [
             blocks: [
               {
                 kind: "text",
-                text: "„Befunde“ zeigt, was die Prüfregeln in den Policies und Objekten aller Geräte finden. Geprüft werden nur eingeschaltete Policies, die etwas erlauben; „all“ in einer Policy, die etwas verbietet, ist kein Befund. Als Internet-Seite zählen Interfaces mit der Rolle „WAN“ und Zonen mit einem solchen Interface. Ein Klick in eine Zeile zeigt den Befund rechts, am Handy darunter. Mit „×“ oder der Esc-Taste schließt du die Angaben wieder, die Tabelle nutzt dann die ganze Breite. Die Liste sortierst du nach Stufe, Befund, Gerät, Gegenstand oder Seit und gruppierst sie nach Gerät, Befund oder Stufe; am PC sortiert auch ein Klick auf die Spaltenüberschrift.",
+                text: "„Befunde“ zeigt, was die Prüfregeln in den Policies und Objekten aller Geräte finden. Geprüft werden nur eingeschaltete Policies, die etwas erlauben; „all“ in einer Policy, die etwas verbietet, ist kein Befund. Als Internet-Seite zählen Interfaces mit der Rolle „WAN“ und Zonen mit einem solchen Interface. Ein Klick in eine Zeile zeigt den Befund rechts, am Handy darunter. Mit dem Kreuz („Detail schließen“) oder der Esc-Taste schließt du die Angaben wieder, die Tabelle nutzt dann die ganze Breite. Die Liste sortierst du nach Stufe, Befund, Gerät, Gegenstand oder Seit und gruppierst sie nach Gerät, Befund oder Stufe; am PC sortiert auch ein Klick auf die Spaltenüberschrift.",
               },
               {
                 kind: "terms",
@@ -1792,7 +1792,7 @@ export const AREAS: readonly Area[] = [
             blocks: [
               {
                 kind: "text",
-                text: "„Peers“ listet alle Geräte mit Person, Status, NetBird-IP, System und Version. Filtere nach Status, Gruppe, Betriebssystem oder nur Geräten mit Hinweis; die Suche findet Name, Person und IP. Ein Klick in eine Zeile zeigt alle Angaben rechts, am Handy darunter. Mit „×“ oder der Esc-Taste schließt du die Angaben wieder, die Tabelle nutzt dann die ganze Breite. Neben dem Filter sortierst du nach Name, Person, Status, IP, System oder „Zuletzt gesehen“ und gruppierst nach Status, Betriebssystem oder Person.",
+                text: "„Peers“ listet alle Geräte mit Person, Status, NetBird-IP, System und Version. Filtere nach Status, Gruppe, Betriebssystem oder nur Geräten mit Hinweis; die Suche findet Name, Person und IP. Ein Klick in eine Zeile zeigt alle Angaben rechts, am Handy darunter. Mit dem Kreuz („Detail schließen“) oder der Esc-Taste schließt du die Angaben wieder, die Tabelle nutzt dann die ganze Breite. Neben dem Filter sortierst du nach Name, Person, Status, IP, System oder „Zuletzt gesehen“ und gruppierst nach Status, Betriebssystem oder Person.",
               },
               {
                 kind: "list",
@@ -2694,7 +2694,7 @@ export const AREAS: readonly Area[] = [
               },
               {
                 kind: "text",
-                text: "Tabellen: Beim Einfügen wählst du die Größe im Raster (bis 6 × 6) und ob die erste Zeile eine Kopfzeile ist. Steht die Schreibmarke in einer Tabelle, erscheint darüber die Leiste „Tabelle“: Zeile darüber oder darunter, Spalte links oder rechts, Zeile oder Spalte löschen, Kopfzeile an oder aus und „Tabelle löschen“ (mit Rückfrage, Strg+Z holt sie zurück). Die Zelle mit der Schreibmarke ist umrandet, ihre Zeile und Spalte leicht hinterlegt; die Leiste zeigt, wo du bist. „+ Zeile hinzufügen“ unter der Tabelle und „+“ rechts daneben hängen am Ende an. Mit Tab springst du zur nächsten Zelle, in der letzten Zelle entsteht eine neue Zeile. Am Handy stehen „Zeile +“, „Spalte +“, „Kopfzeile“ und „Mehr …“ unten am Bildschirm; „Mehr …“ öffnet alle übrigen Aktionen. Breite Tabellen schiebst du seitlich.",
+                text: "Tabellen: Beim Einfügen wählst du die Größe im Raster (bis 6 × 6) und ob die erste Zeile eine Kopfzeile ist. Steht die Schreibmarke in einer Tabelle, erscheint darüber die Leiste „Tabelle“: Zeile darüber oder darunter, Spalte links oder rechts, Zeile oder Spalte löschen, Kopfzeile an oder aus und „Tabelle löschen“ (mit Rückfrage, Strg+Z holt sie zurück). Die Zelle mit der Schreibmarke ist umrandet, ihre Zeile und Spalte leicht hinterlegt; die Leiste zeigt, wo du bist. „Zeile hinzufügen“ unter der Tabelle und das Plus rechts daneben hängen am Ende an. Mit Tab springst du zur nächsten Zelle, in der letzten Zelle entsteht eine neue Zeile. Am Handy stehen „Zeile +“, „Spalte +“, „Kopfzeile“ und „Mehr …“ unten am Bildschirm; „Mehr …“ öffnet alle übrigen Aktionen. Breite Tabellen schiebst du seitlich.",
               },
               {
                 kind: "hint",

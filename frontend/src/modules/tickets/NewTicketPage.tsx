@@ -1,3 +1,5 @@
+import { Icon } from "../../components/Icon";
+import { IconButton } from "../../components/IconButton";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { errorText } from "../../api";
 import { Feedback, type FeedbackMessage } from "../../components/Feedback";
@@ -449,8 +451,13 @@ export function NewTicketPage({ access }: { access: TicketAccess }) {
                 </Field>
               ) : (
                 <p className="form-wide">
-                  <button type="button" className="button-link" onClick={() => setCopyOpen(true)}>
-                    + Beteiligte in Kopie
+                  <button
+                    type="button"
+                    className="button-link with-icon"
+                    onClick={() => setCopyOpen(true)}
+                  >
+                    <Icon name="plus" small />
+                    Beteiligte in Kopie
                   </button>
                 </p>
               )}
@@ -506,19 +513,16 @@ export function NewTicketPage({ access }: { access: TicketAccess }) {
                           <strong>{file.name}</strong>
                           <span className="small">{fileSize(file.size)}</span>
                         </span>
-                        <button
-                          type="button"
-                          className="button button-secondary"
-                          aria-label={`${file.name} entfernen`}
+                        <IconButton
+                          icon="schliessen"
+                          label={`${file.name} entfernen`}
                           disabled={busy}
                           onClick={() =>
                             setFiles((current) =>
                               current.filter((_, position) => position !== index),
                             )
                           }
-                        >
-                          ×
-                        </button>
+                        />
                       </li>
                     ))}
                   </ul>

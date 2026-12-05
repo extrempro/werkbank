@@ -48,9 +48,9 @@ describe("Doku: Tabellen", () => {
     });
     const tools = screen.getByRole("toolbar", { name: "Tabelle" });
     expect(within(tools).getByText(/Kopfzeile, Spalte 1/)).toBeInTheDocument();
-    fireEvent.click(within(tools).getByRole("button", { name: "↓ darunter" }));
+    fireEvent.click(within(tools).getByRole("button", { name: "darunter" }));
     expect(tableSpot(editor.state)?.rows).toBe(4);
-    fireEvent.click(within(tools).getByRole("button", { name: "→ rechts" }));
+    fireEvent.click(within(tools).getByRole("button", { name: "rechts" }));
     expect(tableSpot(editor.state)?.cols).toBe(4);
     fireEvent.click(within(tools).getByRole("button", { name: "Spalte löschen" }));
     expect(tableSpot(editor.state)?.cols).toBe(3);

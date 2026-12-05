@@ -629,7 +629,7 @@ test("Abgleich: Abweichung im Blatt mit Plan, Entra und Korrektur", async ({
   // Die Auswahl steht in der Adresse, Zurück blättert zurück
   await expect(page).toHaveURL(/auswahl=anderes_paket%3A1/);
   await expectNoA11yViolations(page);
-  await sheet.getByRole("button", { name: "Nächste ↓" }).click();
+  await sheet.getByRole("button", { name: "Nächste" }).click();
   await expect(sheet.getByText("2 von 2")).toBeVisible();
   await expect(page).toHaveURL(/auswahl=anderes_paket%3A2/);
   await page.goBack();

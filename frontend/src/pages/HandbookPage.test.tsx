@@ -44,17 +44,15 @@ describe("HandbookPage", () => {
     expect(screen.getByRole("heading", { level: 1, name: "Rechnungen erfassen" })).toBeVisible();
     expect(screen.getByText(/›\s*Ausgaben/)).toBeVisible();
     expect(screen.getByText(/^Für: .*IT-Budget: Verwalten/)).toBeVisible();
-    expect(screen.getByRole("link", { name: "Zu den Rechnungen ›" })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: "Zu den Rechnungen" })).toHaveAttribute(
       "href",
       "/budget/rechnungen",
     );
     const related = screen.getByRole("navigation", { name: "Weitere Themen in Ausgaben" });
     expect(within(related).getByRole("link", { name: "Verträge" })).toBeVisible();
     const pager = screen.getByRole("navigation", { name: "Vorheriges und nächstes Thema" });
-    expect(within(pager).getByRole("link", { name: "‹ Budgetposten" })).toBeVisible();
-    expect(
-      within(pager).getByRole("link", { name: "Rechnungen prüfen und buchen ›" }),
-    ).toBeVisible();
+    expect(within(pager).getByRole("link", { name: "Budgetposten" })).toBeVisible();
+    expect(within(pager).getByRole("link", { name: "Rechnungen prüfen und buchen" })).toBeVisible();
   });
 
   it("blendet Themen anderer Rollen aus und kennt fremde Themen nicht", () => {

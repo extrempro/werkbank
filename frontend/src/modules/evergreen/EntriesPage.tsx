@@ -1,3 +1,4 @@
+import { Icon } from "../../components/Icon";
 import { Field, RequiredNote } from "../../components/Field";
 import { useEffect, useId, useState, type FormEvent, type MouseEvent } from "react";
 import { errorText } from "../../api";
@@ -468,8 +469,20 @@ export function EntriesPage({
         />
         {(previous || next) && (
           <nav className="ev-pager" aria-label={`Blättern in ${label}`}>
-            {previous ? <Link to={entryPath(previous.id)}>‹ Vorherige in {label}</Link> : <span />}
-            {next && <Link to={entryPath(next.id)}>Nächste in {label} ›</Link>}
+            {previous ? (
+              <Link to={entryPath(previous.id)} className="with-icon">
+                <Icon name="zurueck" small />
+                Vorherige in {label}
+              </Link>
+            ) : (
+              <span />
+            )}
+            {next && (
+              <Link to={entryPath(next.id)} className="with-icon">
+                Nächste in {label}
+                <Icon name="weiter" small />
+              </Link>
+            )}
           </nav>
         )}
       </div>
@@ -628,8 +641,8 @@ export function EntriesPage({
                   aria-controls={bodyId}
                   onClick={() => toggle(group.topic)}
                 >
-                  <span className="ev-topic-chevron" aria-hidden="true">
-                    {open ? "▾" : "▸"}
+                  <span className="ev-topic-chevron">
+                    <Icon name={open ? "pfeil-unten" : "pfeil-rechts"} small />
                   </span>
                   <span className="ev-topic-name">
                     {sortGroup.group === "keine" ? "Alle Einträge" : TOPIC_LABELS[group.topic]}

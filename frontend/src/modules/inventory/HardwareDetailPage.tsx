@@ -1,3 +1,4 @@
+import { Icon } from "../../components/Icon";
 import { useConfirm } from "../../components/ConfirmDialog";
 import { PersonName } from "../../components/PersonName";
 import { DokuBacklinks } from "../doku/DokuBacklinks";
@@ -840,7 +841,10 @@ export function HardwareDetailPage({
   return (
     <div className="page page-wide">
       <p className="small">
-        <Link to={INVENTORY_HARDWARE_PATH}>← Alle Geräte</Link>
+        <Link to={INVENTORY_HARDWARE_PATH} className="with-icon">
+          <Icon name="zurueck" small />
+          Alle Geräte
+        </Link>
       </p>
       {failed && (
         <p role="alert" className="hint-box hint-bad">
