@@ -4,10 +4,6 @@ import { CATCHUP_PATH, fetchCatchupSummary, sinceText, type CatchupSummary } fro
 import { Icon } from "../components/Icon";
 import { InfoTip } from "../components/InfoTip";
 import { Link } from "../components/Link";
-import { entriesFor } from "../components/nav/menuGroups";
-import { PinButton } from "../components/nav/PinButton";
-import { areasFor, type NavEntry } from "../navigation";
-import { RECENT_SHOWN, useNavPrefs } from "../navPrefs";
 import { firstName, greeting } from "../user";
 import { AreaWatch, useModuleTiles, type Tile } from "./ModuleTiles";
 import { SinceVisit } from "./SinceVisit";
@@ -135,26 +131,7 @@ function Overview({
   );
 }
 
-/** Liste angehefteter oder zuletzt besuchter Seiten auf der Startseite. */
-function PageList({ entries, pins }: { entries: NavEntry[]; pins: boolean }) {
-  return (
-    <ul className="start-pages">
-      {entries.map((entry) => (
-        <li key={entry.item.path}>
-          <Link to={entry.item.path} className="start-page-link">
-            <Icon name={entry.item.icon} />
-            <span className="nav-label">{entry.item.label}</span>{" "}
-            <span className="side-chip">{entry.area.short}</span>
-          </Link>
-          {pins && <PinButton path={entry.item.path} label={entry.item.label} />}
-        </li>
-      ))}
-    </ul>
-  );
-}
-
 export function StartPage({ me, tasks, now = new Date() }: StartPageProps) {
-  const prefs = useNavPrefs();
   // undefined: lädt noch, null: nicht abrufbar
   const [catchup, setCatchup] = useState<CatchupSummary | null | undefined>(undefined);
   useEffect(() => {
@@ -167,9 +144,6 @@ export function StartPage({ me, tasks, now = new Date() }: StartPageProps) {
       active = false;
     };
   }, []);
-  const areas = areasFor(me.roles);
-  const pinned = entriesFor(areas, prefs.pinned);
-  const recent = entriesFor(areas, prefs.recent).slice(0, RECENT_SHOWN);
   const date = now.toLocaleDateString("de-DE", {
     weekday: "long",
     day: "numeric",
@@ -218,35 +192,12 @@ export function StartPage({ me, tasks, now = new Date() }: StartPageProps) {
           </section>
           <SinceVisit summary={catchup} now={now} />
         </div>
-        <div className="start-side">
-          <AreaWatch tiles={tiles} />
-          {recent.length > 0 && (
-            <section className="panel start-recent" aria-labelledby="zuletzt-titel">
-              <div className="panel-head">
-                <h2 id="zuletzt-titel">Zuletzt besucht</h2>
-              </div>
-              <PageList entries={recent} pins={false} />
-            </section>
-          )}
-          <section
-            className={
-              pinned.length === 0 ? "panel start-pinned start-pinned-empty" : "panel start-pinned"
-            }
-            aria-labelledby="angeheftet-titel"
-          >
-            <div className="panel-head">
-              <h2 id="angeheftet-titel">Angeheftet</h2>
-            </div>
-            {pinned.length === 0 ? (
-              <p className="panel-empty">
-                Noch nichts angeheftet. Mit dem Stern neben einer Seite im Menü oder am Seitentitel
-                heftest du sie hier an.
-              </p>
-            ) : (
-              <PageList entries={pinned} pins />
-            )}
-          </section>
-        </div>
+        {/* Angeheftet und Zuletzt besucht stehen im Menü (Bereich Start), nicht noch einmal hier. */}
+        {tiles.length > 0 && (
+          <div className="start-side">
+            <AreaWatch tiles={tiles} />
+          </div>
+        )}
       </div>
     </div>
   );

@@ -2496,35 +2496,6 @@ section + section {
   gap: 16px;
 }
 
-.start-pages {
-  margin: 0;
-  padding: 6px 8px;
-  list-style: none;
-}
-
-.start-pages li {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-}
-
-.start-page-link {
-  flex: 1 1 auto;
-  min-width: 0;
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  min-height: 44px;
-  padding: 0 10px;
-  border-radius: 8px;
-  color: var(--farbe-text);
-  text-decoration: none;
-}
-
-.start-page-link:hover {
-  background: var(--farbe-grund);
-}
-
 .start-main {
   flex: 999 1 520px;
   min-width: 0;
@@ -2740,19 +2711,6 @@ section + section {
 
 .start-watch-list .pill {
   flex: none;
-}
-
-/* Angeheftet ohne Einträge: nur ein schmaler Hinweis */
-.start-pinned-empty {
-  border-style: dashed;
-  border-color: var(--farbe-rand-stark);
-  background: transparent;
-}
-
-.start-pinned-empty .panel-empty {
-  padding: 0 18px 14px;
-  font-size: 0.875rem;
-  text-align: left;
 }
 
 /* Die Spalten setzen den Abstand selbst (gap). */

@@ -31,40 +31,16 @@ const me: Me = {
 };
 
 describe("StartPage", () => {
-  it("zeigt angeheftete und zuletzt besuchte Seiten, nur mit Recht", () => {
+  it("zeigt Angeheftet und Zuletzt besucht nicht, die stehen im Menü", () => {
     mockApi({});
     resetNavPrefs({
-      pinned: ["/m365/aenderungen", "/budget"],
-      recent: ["/m365/snapshots", "/verwaltung"],
+      pinned: ["/m365/aenderungen"],
+      recent: ["/m365/snapshots"],
     });
     render(<StartPage me={me} tasks={[]} />);
-    const pinned = screen.getByRole("region", { name: "Angeheftet" });
-    expect(within(pinned).getByRole("link", { name: "Änderungen M365" })).toHaveAttribute(
-      "href",
-      "/m365/aenderungen",
-    );
-    expect(within(pinned).queryByRole("link", { name: /Übersicht/ })).toBeNull();
-    expect(within(pinned).getByRole("button", { name: "Änderungen anheften" })).toHaveAttribute(
-      "aria-pressed",
-      "true",
-    );
-    const recent = screen.getByRole("region", { name: "Zuletzt besucht" });
-    expect(
-      within(recent)
-        .getAllByRole("link")
-        .map((link) => link.getAttribute("href")),
-    ).toEqual(["/m365/snapshots"]);
-  });
-
-  it("erklärt das Anheften, solange nichts angeheftet ist", () => {
-    mockApi({});
-    render(<StartPage me={me} tasks={[]} />);
-    expect(
-      within(screen.getByRole("region", { name: "Angeheftet" })).getByText(
-        /Noch nichts angeheftet/,
-      ),
-    ).toBeVisible();
+    expect(screen.queryByRole("region", { name: "Angeheftet" })).toBeNull();
     expect(screen.queryByRole("region", { name: "Zuletzt besucht" })).toBeNull();
+    expect(screen.queryByRole("link", { name: "Änderungen M365" })).toBeNull();
   });
 
   it("zeigt Aufgaben mit Anzahl und Ziel, gruppiert nach Frist, für dich und Stapel", () => {
