@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { MailLink } from "../../components/MailLink";
 import { createPortal } from "react-dom";
 import { errorText } from "../../api";
 import { ConfirmButton } from "../../components/ConfirmDialog";
@@ -39,7 +40,7 @@ function ContactCard({ contact, action }: { contact: Contact; action?: ReactNode
         </span>
       )}
       <span className="project-contact-ways">
-        {contact.email && <a href={`mailto:${contact.email}`}>{contact.email}</a>}
+        {contact.email && <MailLink address={contact.email} />}
         {contact.phone && (
           <a href={`tel:${contact.phone.replace(/[^0-9+]/g, "")}`}>{contact.phone}</a>
         )}

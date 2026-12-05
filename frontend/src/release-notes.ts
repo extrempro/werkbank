@@ -24,6 +24,20 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.233.1",
+    date: "2026-12-05",
+    summary: "Saubere Umbrüche bei Mailadressen und in der Vitrine.",
+    sections: [
+      {
+        area: "Profil und Kontakte",
+        entries: [
+          "Lange Mailadressen brechen auf dem Profil, bei Ansprechpartnern und bei Partnern ordentlich um, der Teil nach dem @ bleibt zusammen.",
+          "Die Schilder in der Vitrine trennen lange Wörter mit Bindestrich, statt sie abzuschneiden.",
+        ],
+      },
+    ],
+  },
+  {
     version: "0.233.0",
     date: "2026-12-05",
     summary: "Einheitliche Symbole statt Zeichen wie × oder ‹ auf Knöpfen.",
