@@ -24,6 +24,22 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.236.0",
+    date: "2026-12-05",
+    summary: "ACL-Simulator: Szenarien speichern, mit Verlauf.",
+    sections: [
+      {
+        area: "IT-Tools",
+        entries: [
+          "Im ACL-Simulator kannst du deine Szenarien jetzt speichern und später auf jedem Gerät weiterbearbeiten. Nur du siehst sie.",
+          "„Verlauf“ zeigt die letzten 20 Stände eines Szenarios; einen alten Stand holst du mit „Zurückholen“ wieder.",
+          "Unter „Szenarien“ findest du deine gespeicherten Szenarien und die Beispiele. Hast du noch nicht gespeichert, fragt die Werkbank, bevor du die Seite verlässt.",
+          "Wird dein Konto gelöscht, verschwinden deine Szenarien sofort; ist es 30 Tage deaktiviert, ebenfalls.",
+        ],
+      },
+    ],
+  },
+  {
     version: "0.235.1",
     date: "2026-12-05",
     summary: "Mailadressen ohne Umbruch, Vitrine ohne getrennte Wörter.",

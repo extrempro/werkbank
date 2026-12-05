@@ -4,6 +4,17 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.236.0] – 2026-12-05
+
+### Neu
+- ACL-Simulator: **Szenarien speichern** (`acl_scenarios`, `acl_scenario_versions`, Migration 0126; `modules/tools/acl_store.py`, Tools.User, nur die eigene Person, fremde Kennungen 404): Speichern mit Stand (veralteter Stand 409), Speichern unter, Verlauf der letzten 20 Stände, Zurückholen, Löschen; höchstens 100 Szenarien je Person; Prüfung mit `acl_schema`; Audit ohne Inhalte.
+- ACL-Simulator: tägliches **Aufräumen** (`acl_szenarien_aufraeumen`, nur mit Verbindung zu Entra): Szenarien gelöschter Konten sofort, deaktivierter Konten nach 30 Tagen.
+- Gemeinsame Komponente `components/LeaveGuard.tsx` (`useLeaveGuard`): Rückfrage vor dem Verlassen bei Ungespeichertem, auch bei Zurück und Vor (`router.ts` mit Wächter); Regel in `docs/design.md`.
+
+### Geändert
+- ACL-Simulator: „Beispiel laden“ steht jetzt unter „Szenarien“ neben den eigenen Szenarien; Marke „nicht gespeichert“ statt „geändert“.
+- Handbuch (ACL-Simulator, Deine Eingaben), Info-Symbole (Gespeicherte Szenarien, Verlauf eines Szenarios), Spezifikation (Tools.User) und Datenschutz angepasst.
+
 ## [0.235.1] – 2026-12-05
 
 ### Behoben
