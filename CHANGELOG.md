@@ -4,6 +4,16 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.236.1] – 2026-12-05
+
+### Sicherheit
+- Nachprüfung nach OWASP ASVS 5.0, Stufe 2, mit unabhängigem Prüfer (`docs/security/asvs-l2.md`, „Nachprüfung vom 05.12.2026“).
+- Höchstgröße für jeden Anfragekörper (`REQUEST_BODY_MAX_MB`, Standard 8 MB, `core/bodylimit.py`), auch ohne Anmeldung; Datei-Endpunkte melden ihre eigene Grenze an.
+- Die Auswahl „Projekt“ am Budgetposten nennt Projekte nur für Mitglieder nicht mehr an Nicht-Mitglieder aus IT-Projekte.
+- Mitglieder, ihre Rechte und „nur für Mitglieder“ eines IT-Projekts ändern nur mit frischer Anmeldung.
+- Live-Bearbeitung der Doku: Eigenschaften, die es im Editor nicht gibt, bleiben nicht im gemeinsamen Dokument.
+- Die Test-Anmeldung ist in Produktion nicht mehr eingebunden.
+
 ## [0.236.0] – 2026-12-05
 
 ### Neu

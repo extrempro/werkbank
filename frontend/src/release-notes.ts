@@ -24,6 +24,20 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.236.1",
+    date: "2026-12-05",
+    summary: "Sicherheitsprüfung mit kleinen Korrekturen.",
+    sections: [
+      {
+        area: "Sicherheit",
+        entries: [
+          "Die Werkbank wurde erneut auf Sicherheit geprüft; gefundene Schwächen sind behoben.",
+          "Wenn du in einem IT-Projekt Mitglieder oder ihre Rechte änderst, verlangt die Werkbank eine frische Anmeldung, wenn deine letzte länger als 15 Minuten zurückliegt, wie bei Ticket-Bereichen und Doku-Arbeitsbereichen.",
+        ],
+      },
+    ],
+  },
+  {
     version: "0.236.0",
     date: "2026-12-05",
     summary: "ACL-Simulator: Szenarien speichern, mit Verlauf.",
