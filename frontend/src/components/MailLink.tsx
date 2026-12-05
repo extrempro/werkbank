@@ -1,21 +1,11 @@
 /**
- * Mailadresse als Link, die sinnvoll umbricht: nach dem „@“, nie am Bindestrich der Domain
- * (sonst sähe „firma-a.example.com“ wie zwei Teile aus). Die Zeichen bleiben unverändert,
- * damit Kopieren die echte Adresse liefert.
+ * Mailadresse als Link, die nie umbricht. Reicht der Platz nicht, endet sie mit „…“; die ganze
+ * Adresse steht im Tooltip, Klick und Kopieren liefern sie vollständig.
  */
 export function MailLink({ address }: { address: string }) {
-  const at = address.lastIndexOf("@");
   return (
-    <a href={`mailto:${address}`} className="mail-link">
-      {at > 0 ? (
-        <>
-          {address.slice(0, at)}
-          <wbr />
-          <span className="mail-domain">{address.slice(at)}</span>
-        </>
-      ) : (
-        address
-      )}
+    <a href={`mailto:${address}`} className="mail-link" title={address}>
+      {address}
     </a>
   );
 }
