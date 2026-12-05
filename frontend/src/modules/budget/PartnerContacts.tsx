@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
+import { MailLink } from "../../components/MailLink";
 import { createPortal } from "react-dom";
 import { errorText } from "../../api";
 import { ConfirmButton } from "../../components/ConfirmDialog";
@@ -177,7 +178,7 @@ export function PartnerContacts({
             <>
               <dt>E-Mail</dt>
               <dd>
-                <a href={`mailto:${contact.email}`}>{contact.email}</a>
+                <MailLink address={contact.email} />
               </dd>
             </>
           )}
@@ -596,7 +597,7 @@ export function ContractContact({
             {shown.function && <span className="budget-muted"> · {shown.function}</span>}
           </strong>
           <span>
-            {shown.email && <a href={`mailto:${shown.email}`}>{shown.email}</a>}
+            {shown.email && <MailLink address={shown.email} />}
             {shown.email && shown.phone && " · "}
             {shown.phone && <a href={telHref(shown.phone)}>{shown.phone}</a>}
           </span>

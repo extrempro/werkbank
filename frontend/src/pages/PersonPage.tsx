@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { MailLink } from "../components/MailLink";
 import { ApiError, getJson } from "../api";
 import { Avatar } from "../components/Avatar";
 import { Link } from "../components/Link";
@@ -120,7 +121,7 @@ export function PersonPage({ oid, tickets }: { oid: string; tickets: boolean }) 
           <dl className="person-facts">
             <div>
               <dt>E-Mail</dt>
-              <dd>{profile.mail ? <a href={`mailto:${profile.mail}`}>{profile.mail}</a> : "–"}</dd>
+              <dd>{profile.mail ? <MailLink address={profile.mail} /> : "–"}</dd>
             </div>
             <div>
               <dt>Telefon</dt>
