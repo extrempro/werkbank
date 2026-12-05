@@ -24,6 +24,21 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.234.0",
+    date: "2026-12-05",
+    summary: "Neues IT-Tool: ACL-Simulator für Windows- und Linux-Rechte.",
+    sections: [
+      {
+        area: "IT-Tools",
+        entries: [
+          "Neu unter „Linux und Server“: der ACL-Simulator. Du baust Ordner, Gruppen und Rechte nach und siehst, wer wo was darf – und welcher Eintrag greift, für Windows und für Linux.",
+          "Beim Bearbeiten eines Eintrags siehst du sofort, wo er im Baum ankommt, und bekommst den passenden icacls- oder setfacl-Befehl zum Kopieren.",
+          "Ein Beispiel ist dabei; eigene Szenarien kannst du als Datei exportieren und wieder importieren. Der Simulator verbindet sich nie mit echten Servern.",
+        ],
+      },
+    ],
+  },
+  {
     version: "0.233.1",
     date: "2026-12-05",
     summary: "Saubere Umbrüche bei Mailadressen und in der Vitrine.",

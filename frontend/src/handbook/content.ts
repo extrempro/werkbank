@@ -3475,6 +3475,34 @@ export const AREAS: readonly Area[] = [
             links: [{ to: "/it-tools", label: "Zu den IT-Tools" }],
           },
           {
+            id: "acl-simulator",
+            title: "ACL-Simulator",
+            blocks: [
+              {
+                kind: "text",
+                text: "Im ACL-Simulator baust du Ordner, Dateien, Personen, Gruppen und Rechte nach und siehst, wer wo was darf und welcher Eintrag greift. Er rechnet nur in deinem Browser und verbindet sich nie mit echten Servern oder Freigaben. Oben wählst du die Ansicht Windows (NTFS und Freigabe) oder Linux (POSIX-ACL); das Umschalten ändert dein Szenario nicht.",
+              },
+              {
+                kind: "steps",
+                items: [
+                  "Öffne das Beispiel „Ablage mit Schreibschutz“ oder lege mit „Neues Szenario“ ein leeres an. Das Beispiel kannst du nur als Kopie bearbeiten.",
+                  "Links baust du den Baum mit „Ordner“ und „Datei“ und legst Personen und Gruppen mit ihren Mitgliedschaften an.",
+                  "In der Mitte stehen die Einträge des gewählten Ordners. Mit „Eintrag“ legst du einen neuen an, mit „Bearbeiten“ änderst du einen expliziten; geerbte stehen grau darunter. „Vererbung …“ schaltet die Vererbung an oder aus.",
+                  "Rechts prüfst du: Ordner oder Datei, Aktion und Person wählen. Du siehst das Ergebnis, die Schritte bis zur Entscheidung und das Ergebnis auf der anderen Plattform.",
+                ],
+              },
+              {
+                kind: "text",
+                text: "Im Fenster eines Eintrags siehst du rechts für den ganzen Baum, wo der Eintrag ankommt: gilt, reicht nur weiter, kommt nicht an, Vererbung aus oder nicht betroffen; unter Linux „nur neu Angelegtes“ für die Default-ACL. Darunter steht der passende Befehl (icacls oder setfacl) zum Kopieren; die Pfade darin sind Beispiele.",
+              },
+              {
+                kind: "text",
+                text: "Mit „Exportieren“ speicherst du das Szenario als JSON-Datei, mit „Importieren“ lädst du eine solche Datei wieder; Fehler in der Datei stehen als Liste darunter.",
+              },
+            ],
+            links: [{ to: "/it-tools/acl-simulator", label: "Zum ACL-Simulator" }],
+          },
+          {
             id: "verlauf",
             title: "Verlauf",
             blocks: [

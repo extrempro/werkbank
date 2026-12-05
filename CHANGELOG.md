@@ -4,6 +4,15 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.234.0] – 2026-12-05
+
+### Neu
+- IT-Tools › Linux und Server: **ACL-Simulator** (`/it-tools/acl-simulator`). Ordner, Dateien, Personen, Gruppen und Rechte nachbauen und für Windows (NTFS und Freigabe) und Linux (POSIX-ACL) berechnen, wer wo was darf, mit Erklärkette und Ergebnis auf der anderen Plattform. Engine als eigenes TypeScript-Modul ohne Abhängigkeiten mit Unit-Tests; Fenster „Eintrag“ mit Vorschau „Wo kommt der Eintrag an?“ und icacls- bzw. setfacl-Befehl; Vererbung an und aus; Beispiel „Ablage mit Schreibschutz“; Export und Import als JSON. Prüfung der Szenarien auch auf dem Server vorbereitet (`modules/tools/acl_schema.py`).
+- Tools können in voller Breite stehen (`wide` im Tool-Verzeichnis); neues Symbol „ordner“.
+
+### Geändert
+- Handbuch (IT-Tools › ACL-Simulator), Info-Symbole (Gilt für, NP, Maske, Default-ACL, Verweigern, Vererbung, Freigabe) und Spezifikation angepasst.
+
 ## [0.233.1] – 2026-12-05
 
 ### Behoben

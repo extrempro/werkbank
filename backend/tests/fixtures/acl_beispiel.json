@@ -1,0 +1,593 @@
+{
+ "schema": 1,
+ "name": "Ablage mit Schreibschutz",
+ "platform": "windows",
+ "settings": {
+  "network": true,
+  "bypass_traverse": true,
+  "umask": "022"
+ },
+ "principals": [
+  {
+   "id": "g-it-admins",
+   "kind": "group",
+   "name": "IT-Admins",
+   "member_of": [],
+   "linux_name": "it-admins"
+  },
+  {
+   "id": "g-domaenen-benutzer",
+   "kind": "group",
+   "name": "Domänen-Benutzer",
+   "member_of": [],
+   "linux_name": "domaenen-benutzer"
+  },
+  {
+   "id": "g-einkauf-lesen",
+   "kind": "group",
+   "name": "Einkauf-Lesen",
+   "member_of": [],
+   "linux_name": "einkauf-lesen"
+  },
+  {
+   "id": "g-einkauf-bearbeiten",
+   "kind": "group",
+   "name": "Einkauf-Bearbeiten",
+   "member_of": [],
+   "linux_name": "einkauf-bearbeiten"
+  },
+  {
+   "id": "u-ina",
+   "kind": "user",
+   "name": "Ina Beispiel",
+   "member_of": [
+    "g-einkauf-bearbeiten",
+    "g-domaenen-benutzer"
+   ],
+   "linux_name": "ina",
+   "primary_group": "g-domaenen-benutzer"
+  },
+  {
+   "id": "u-max",
+   "kind": "user",
+   "name": "Max Muster",
+   "member_of": [
+    "g-einkauf-lesen",
+    "g-domaenen-benutzer"
+   ],
+   "linux_name": "max",
+   "primary_group": "g-domaenen-benutzer"
+  },
+  {
+   "id": "u-ben",
+   "kind": "user",
+   "name": "Ben Beispiel",
+   "member_of": [
+    "g-domaenen-benutzer"
+   ],
+   "linux_name": "ben",
+   "primary_group": "g-domaenen-benutzer"
+  },
+  {
+   "id": "u-root",
+   "kind": "user",
+   "name": "root",
+   "member_of": [],
+   "linux_name": "root",
+   "root": true
+  }
+ ],
+ "nodes": [
+  {
+   "id": "n-ablage",
+   "parent": null,
+   "kind": "folder",
+   "name": "Ablage",
+   "owner": "g-it-admins",
+   "inherit": true,
+   "aces": [
+    {
+     "id": "a-ablage-admins",
+     "type": "allow",
+     "principal": "g-it-admins",
+     "rights": [
+      "traverse",
+      "list",
+      "read_attr",
+      "read_ea",
+      "write",
+      "append",
+      "write_attr",
+      "write_ea",
+      "delete_child",
+      "delete",
+      "read_perm",
+      "change_perm",
+      "take_ownership"
+     ],
+     "oi": true,
+     "ci": true,
+     "io": false,
+     "np": false
+    },
+    {
+     "id": "a-ablage-durchsuchen",
+     "type": "allow",
+     "principal": "g-domaenen-benutzer",
+     "rights": [
+      "traverse",
+      "list"
+     ],
+     "oi": false,
+     "ci": false,
+     "io": false,
+     "np": false
+    }
+   ],
+   "linux": {
+    "owner": "u-root",
+    "group": "g-it-admins",
+    "setgid": false,
+    "sticky": false,
+    "access": {
+     "user_obj": "rwx",
+     "group_obj": "r-x",
+     "other": "r-x",
+     "mask": null,
+     "entries": []
+    },
+    "default": null
+   },
+   "share": [
+    {
+     "id": "f-admins",
+     "type": "allow",
+     "principal": "g-it-admins",
+     "level": "full"
+    },
+    {
+     "id": "f-benutzer",
+     "type": "allow",
+     "principal": "g-domaenen-benutzer",
+     "level": "change"
+    }
+   ]
+  },
+  {
+   "id": "n-einkauf",
+   "parent": "n-ablage",
+   "kind": "folder",
+   "name": "Einkauf",
+   "owner": "g-it-admins",
+   "inherit": true,
+   "aces": [
+    {
+     "id": "a-einkauf-schreibschutz",
+     "type": "deny",
+     "principal": "g-domaenen-benutzer",
+     "rights": [
+      "write",
+      "append",
+      "write_attr",
+      "write_ea"
+     ],
+     "oi": true,
+     "ci": true,
+     "io": false,
+     "np": false
+    },
+    {
+     "id": "a-einkauf-lesen",
+     "type": "allow",
+     "principal": "g-einkauf-lesen",
+     "rights": [
+      "traverse",
+      "list",
+      "read_attr",
+      "read_ea",
+      "read_perm"
+     ],
+     "oi": true,
+     "ci": true,
+     "io": false,
+     "np": false
+    },
+    {
+     "id": "a-einkauf-bearbeiten",
+     "type": "allow",
+     "principal": "g-einkauf-bearbeiten",
+     "rights": [
+      "traverse",
+      "list",
+      "read_attr",
+      "read_ea",
+      "read_perm",
+      "write",
+      "append",
+      "write_attr",
+      "write_ea",
+      "delete"
+     ],
+     "oi": true,
+     "ci": true,
+     "io": true,
+     "np": false
+    }
+   ],
+   "linux": {
+    "owner": "u-root",
+    "group": "g-einkauf-bearbeiten",
+    "setgid": true,
+    "sticky": false,
+    "access": {
+     "user_obj": "rwx",
+     "group_obj": "rwx",
+     "other": "---",
+     "mask": "rwx",
+     "entries": [
+      {
+       "id": "e-einkauf-lesen",
+       "tag": "group",
+       "principal": "g-einkauf-lesen",
+       "perm": "r-x"
+      }
+     ]
+    },
+    "default": {
+     "user_obj": "rwx",
+     "group_obj": "rwx",
+     "other": "---",
+     "mask": "rwx",
+     "entries": [
+      {
+       "id": "e-einkauf-lesen",
+       "tag": "group",
+       "principal": "g-einkauf-lesen",
+       "perm": "r-x"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "id": "n-angebote",
+   "parent": "n-einkauf",
+   "kind": "folder",
+   "name": "Angebote",
+   "owner": "g-it-admins",
+   "inherit": true,
+   "aces": [
+    {
+     "id": "a-angebote-bearbeiten",
+     "type": "allow",
+     "principal": "g-einkauf-bearbeiten",
+     "rights": [
+      "traverse",
+      "list",
+      "read_attr",
+      "read_ea",
+      "read_perm",
+      "write",
+      "append",
+      "write_attr",
+      "write_ea",
+      "delete"
+     ],
+     "oi": true,
+     "ci": true,
+     "io": false,
+     "np": false
+    }
+   ],
+   "linux": {
+    "owner": "u-root",
+    "group": "g-einkauf-bearbeiten",
+    "setgid": true,
+    "sticky": false,
+    "access": {
+     "user_obj": "rwx",
+     "group_obj": "rwx",
+     "other": "---",
+     "mask": "rwx",
+     "entries": [
+      {
+       "id": "e-einkauf-lesen",
+       "tag": "group",
+       "principal": "g-einkauf-lesen",
+       "perm": "r-x"
+      }
+     ]
+    },
+    "default": {
+     "user_obj": "rwx",
+     "group_obj": "rwx",
+     "other": "---",
+     "mask": "rwx",
+     "entries": [
+      {
+       "id": "e-einkauf-lesen",
+       "tag": "group",
+       "principal": "g-einkauf-lesen",
+       "perm": "r-x"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "id": "n-archiv",
+   "parent": "n-angebote",
+   "kind": "folder",
+   "name": "Archiv",
+   "owner": "g-it-admins",
+   "inherit": true,
+   "aces": [],
+   "linux": {
+    "owner": "u-root",
+    "group": "g-einkauf-bearbeiten",
+    "setgid": true,
+    "sticky": false,
+    "access": {
+     "user_obj": "rwx",
+     "group_obj": "rwx",
+     "other": "---",
+     "mask": "rwx",
+     "entries": [
+      {
+       "id": "e-einkauf-lesen",
+       "tag": "group",
+       "principal": "g-einkauf-lesen",
+       "perm": "r-x"
+      }
+     ]
+    },
+    "default": {
+     "user_obj": "rwx",
+     "group_obj": "rwx",
+     "other": "---",
+     "mask": "rwx",
+     "entries": [
+      {
+       "id": "e-einkauf-lesen",
+       "tag": "group",
+       "principal": "g-einkauf-lesen",
+       "perm": "r-x"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "id": "n-archiv-datei",
+   "parent": "n-archiv",
+   "kind": "file",
+   "name": "Angebot-alt.pdf",
+   "owner": "g-it-admins",
+   "inherit": true,
+   "aces": [],
+   "linux": {
+    "owner": "u-root",
+    "group": "g-einkauf-bearbeiten",
+    "setgid": false,
+    "sticky": false,
+    "access": {
+     "user_obj": "rw-",
+     "group_obj": "rw-",
+     "other": "---",
+     "mask": "rw-",
+     "entries": [
+      {
+       "id": "e-einkauf-lesen",
+       "tag": "group",
+       "principal": "g-einkauf-lesen",
+       "perm": "r-x"
+      }
+     ]
+    },
+    "default": null
+   }
+  },
+  {
+   "id": "n-angebot-a",
+   "parent": "n-angebote",
+   "kind": "file",
+   "name": "Angebot-A.pdf",
+   "owner": "g-it-admins",
+   "inherit": true,
+   "aces": [],
+   "linux": {
+    "owner": "u-root",
+    "group": "g-einkauf-bearbeiten",
+    "setgid": false,
+    "sticky": false,
+    "access": {
+     "user_obj": "rw-",
+     "group_obj": "rw-",
+     "other": "---",
+     "mask": "rw-",
+     "entries": [
+      {
+       "id": "e-einkauf-lesen",
+       "tag": "group",
+       "principal": "g-einkauf-lesen",
+       "perm": "r-x"
+      }
+     ]
+    },
+    "default": null
+   }
+  },
+  {
+   "id": "n-angebot-b",
+   "parent": "n-angebote",
+   "kind": "file",
+   "name": "Angebot-B.pdf",
+   "owner": "g-it-admins",
+   "inherit": true,
+   "aces": [],
+   "linux": {
+    "owner": "u-root",
+    "group": "g-einkauf-bearbeiten",
+    "setgid": false,
+    "sticky": false,
+    "access": {
+     "user_obj": "rw-",
+     "group_obj": "rw-",
+     "other": "---",
+     "mask": "rw-",
+     "entries": [
+      {
+       "id": "e-einkauf-lesen",
+       "tag": "group",
+       "principal": "g-einkauf-lesen",
+       "perm": "r-x"
+      }
+     ]
+    },
+    "default": null
+   }
+  },
+  {
+   "id": "n-vertraege",
+   "parent": "n-einkauf",
+   "kind": "folder",
+   "name": "Verträge",
+   "owner": "g-it-admins",
+   "inherit": false,
+   "aces": [
+    {
+     "id": "a-vertraege-admins",
+     "type": "allow",
+     "principal": "g-it-admins",
+     "rights": [
+      "traverse",
+      "list",
+      "read_attr",
+      "read_ea",
+      "write",
+      "append",
+      "write_attr",
+      "write_ea",
+      "delete_child",
+      "delete",
+      "read_perm",
+      "change_perm",
+      "take_ownership"
+     ],
+     "oi": true,
+     "ci": true,
+     "io": false,
+     "np": false
+    },
+    {
+     "id": "a-vertraege-bearbeiten",
+     "type": "allow",
+     "principal": "g-einkauf-bearbeiten",
+     "rights": [
+      "traverse",
+      "list",
+      "read_attr",
+      "read_ea",
+      "read_perm",
+      "write",
+      "append",
+      "write_attr",
+      "write_ea",
+      "delete"
+     ],
+     "oi": true,
+     "ci": true,
+     "io": false,
+     "np": false
+    }
+   ],
+   "linux": {
+    "owner": "u-root",
+    "group": "g-einkauf-bearbeiten",
+    "setgid": true,
+    "sticky": false,
+    "access": {
+     "user_obj": "rwx",
+     "group_obj": "rwx",
+     "other": "---",
+     "mask": "r-x",
+     "entries": [
+      {
+       "id": "e-einkauf-lesen",
+       "tag": "group",
+       "principal": "g-einkauf-lesen",
+       "perm": "r-x"
+      }
+     ]
+    },
+    "default": {
+     "user_obj": "rwx",
+     "group_obj": "rwx",
+     "other": "---",
+     "mask": "rwx",
+     "entries": [
+      {
+       "id": "e-einkauf-lesen",
+       "tag": "group",
+       "principal": "g-einkauf-lesen",
+       "perm": "r-x"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "id": "n-rahmenvertrag",
+   "parent": "n-vertraege",
+   "kind": "file",
+   "name": "Rahmenvertrag.pdf",
+   "owner": "g-it-admins",
+   "inherit": true,
+   "aces": [],
+   "linux": {
+    "owner": "u-root",
+    "group": "g-einkauf-bearbeiten",
+    "setgid": false,
+    "sticky": false,
+    "access": {
+     "user_obj": "rw-",
+     "group_obj": "rw-",
+     "other": "---",
+     "mask": "r--",
+     "entries": [
+      {
+       "id": "e-einkauf-lesen",
+       "tag": "group",
+       "principal": "g-einkauf-lesen",
+       "perm": "r-x"
+      }
+     ]
+    },
+    "default": null
+   }
+  },
+  {
+   "id": "n-technik",
+   "parent": "n-ablage",
+   "kind": "folder",
+   "name": "Technik",
+   "owner": "g-it-admins",
+   "inherit": true,
+   "aces": [],
+   "linux": {
+    "owner": "u-root",
+    "group": "g-it-admins",
+    "setgid": true,
+    "sticky": false,
+    "access": {
+     "user_obj": "rwx",
+     "group_obj": "rwx",
+     "other": "---",
+     "mask": null,
+     "entries": []
+    },
+    "default": null
+   }
+  }
+ ]
+}
