@@ -1,3 +1,4 @@
+import { IconButton } from "../../components/IconButton";
 import { InfoTip } from "../../components/InfoTip";
 import { ListChoice } from "../../components/ListChoice";
 import { DokuBacklinks } from "../doku/DokuBacklinks";
@@ -222,14 +223,12 @@ export function ContractDetail({
             </span>
           </p>
         </div>
-        <button
-          type="button"
-          className="button button-secondary case-close"
-          aria-label="Ansicht schließen"
+        <IconButton
+          icon="schliessen"
+          className="case-close"
+          label="Ansicht schließen"
           onClick={onClose}
-        >
-          ×
-        </button>
+        />
       </div>
       <div className="detail-body">
         <CopyLinkBar path={contractPath(contract.id)} />

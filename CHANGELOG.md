@@ -4,6 +4,27 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.233.0] – 2026-12-05
+
+### Geändert
+- Symbole statt Schriftzeichen auf Knöpfen und Links: Schließen, Entfernen, Suche leeren, Nach oben/unten, Vorige/Nächste, Zur Liste, Auf-/Zuklappen, Hinzufügen und der Vergleich vorher/nachher nutzen jetzt die Liniensymbole aus `components/Icon.tsx` (neu: minus, pfeil-hoch, pfeil-runter, bearbeiten, mehr; `Icon` mit `small`).
+- Neue Komponente `components/IconButton.tsx` für Knöpfe nur mit Symbol: Pflicht-Beschriftung als `aria-label` und Tooltip, Varianten zweitrangig, leise, Gefahr, Hauptaktion, ohne Aussehen; 44 px, klein 32 px nur am PC. Klasse `with-icon` für Symbol und Text.
+- Designrichtlinie (Abschnitt „Symbole auf Knöpfen“), Arbeitsregeln und Handbuch angepasst; ein Test findet Schriftzeichen als Symbol im Code.
+- Repository: versehentlich eingecheckten Verweis `e2e/node_modules` entfernt; `.gitignore` erfasst auch Verweise namens `node_modules`.
+
+## [0.232.0] – 2026-12-05
+
+### Neu
+- IT-Projekte: neuer Reiter „Zeitplan“ (Modul `zeitplan`, Recht je Mitglied) mit Phasen, Vorgängen und Meilensteinen auf einer Zeitachse (Wochen, Monate, Quartale), Heute-Linie, Jour-Fixe-Terminen und Abhängigkeitslinien; Kennzahlen Fortschritt (nach Dauer gewichtet), nächster Meilenstein, überfällig und Ende gegen Plan; am Handy als Liste; Bearbeiten im Blatt von rechts (`project_schedule_items`, `GET/POST/PUT/DELETE /api/projects/{id}/schedule…`).
+- „Beginnt nach“: Abhängigkeiten werden geprüft und gemeldet, mit Vorschlag zum Verschieben; nichts verschiebt sich von selbst, Kreise werden abgelehnt.
+- „Auch unter ‚Aufgaben‘ führen“: verknüpfte Aufgabe mit Fälligkeit = Ende; erledigt ↔ 100 %.
+- „Ursprünglichen Plan festhalten“ mit Bestätigung (`POST …/schedule/baseline`): Abweichung je Eintrag und beim Projektende.
+- Exporte: Excel (`…/schedule/export.xlsx`), Kalenderdatei .ics mit Meilensteinen oder allen Vorgängen (`…/schedule/export.ics`, ohne Abo) und Druckansicht für PDF (A4 oder A3 quer, Zeitraum, einpassen, Liste als zweite Seite).
+
+### Geändert
+- Migration 0125: Spalten für den ursprünglichen Plan an `projects`, neue Tabelle `project_schedule_items`; bestehende Projekte bekommen das Modul Zeitplan eingeschaltet.
+- Handbuch (Zeitplan, Zeitplan bearbeiten und exportieren), Info-Symbole, Spezifikation und Datenschutz angepasst.
+
 ## [0.231.0] – 2026-12-04
 
 ### Neu

@@ -209,7 +209,7 @@ describe("EntriesPage", () => {
     expect(screen.queryByRole("button", { name: "Neuer Eintrag" })).toBeNull();
     await screen.findByRole("button", { name: /Teams/ });
     const heads = region.querySelectorAll("h2");
-    expect([...heads].map((head) => head.textContent)).toEqual(["▾Exchange & Outlook1", "▾Teams3"]);
+    expect([...heads].map((head) => head.textContent)).toEqual(["Exchange & Outlook1", "Teams3"]);
     expect(screen.getByText(/3 Meldungen, 2 neu, 1 mit Frist · Microsoft Teams/)).toBeVisible();
     expect(screen.getByText("Handeln bis 01.12.2026")).toBeVisible();
     const first = calls.find((call) => call.url.includes("state="));
@@ -237,8 +237,8 @@ describe("EntriesPage", () => {
     await waitFor(() => expect(path).toHaveTextContent("Microsoft 365 › Neuerungen › Teams"));
     expect(await screen.findByText("Teams", { selector: ".ev-topic" })).toBeVisible();
     const pager = await screen.findByRole("navigation", { name: "Blättern in Teams" });
-    expect(pager).toHaveTextContent("‹ Vorherige in Teams");
-    expect(screen.getByRole("link", { name: "Nächste in Teams ›" })).toHaveAttribute(
+    expect(pager).toHaveTextContent("Vorherige in Teams");
+    expect(screen.getByRole("link", { name: "Nächste in Teams" })).toHaveAttribute(
       "href",
       "/m365/neuerungen/8",
     );

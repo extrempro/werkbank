@@ -1,3 +1,4 @@
+import { IconButton } from "./IconButton";
 import { useId, useRef, useState, type DragEvent, type ReactNode } from "react";
 
 /* Datei wählen (design.md „Datei wählen“): Ablagefläche zum Hineinziehen oder Auswählen,
@@ -109,15 +110,12 @@ export function FileDrop({
             Andere Datei
           </button>
           {onClear && (
-            <button
-              type="button"
-              className="button button-secondary"
-              aria-label={`${shown.name} entfernen`}
+            <IconButton
+              icon="schliessen"
+              label={`${shown.name} entfernen`}
               disabled={disabled}
               onClick={onClear}
-            >
-              ×
-            </button>
+            />
           )}
         </div>
       ) : (

@@ -24,6 +24,39 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.233.0",
+    date: "2026-12-05",
+    summary: "Einheitliche Symbole statt Zeichen wie × oder ‹ auf Knöpfen.",
+    sections: [
+      {
+        area: "Alle Bereiche",
+        entries: [
+          "Knöpfe zum Schließen, Entfernen, Leeren, Blättern und Hinzufügen zeigen jetzt klare Liniensymbole statt Zeichen wie ×, +, ↑ oder ‹. Sie sehen überall gleich aus, auch im dunklen Thema.",
+          "Fährst du mit der Maus über einen Knopf, der nur ein Symbol zeigt, erscheint sein Name.",
+        ],
+      },
+    ],
+  },
+  {
+    version: "0.232.0",
+    date: "2026-12-05",
+    summary:
+      "IT-Projekte mit Zeitplan: Phasen, Vorgänge und Meilensteine auf einer Zeitachse, mit Export.",
+    sections: [
+      {
+        area: "IT-Projekte",
+        entries: [
+          "Neuer Reiter „Zeitplan“: Phasen, Vorgänge und Meilensteine auf einer Zeitachse, umschaltbar zwischen Wochen, Monaten und Quartalen, mit Jour-Fixe-Terminen. Am Handy als Liste.",
+          "Oben siehst du Fortschritt, nächsten Meilenstein, Überfälliges und das voraussichtliche Ende.",
+          "Mit „Beginnt nach“ legst du fest, was aufeinander folgt. Passt es nicht, warnt die Werkbank und bietet an, den Eintrag zu verschieben.",
+          "Ein Vorgang kann zusätzlich unter „Aufgaben“ stehen; abhaken dort zählt im Zeitplan als erledigt.",
+          "„Ursprünglichen Plan festhalten“ zeigt dir später, um wie viele Tage sich etwas verschoben hat.",
+          "Export als Excel, als PDF zum Drucken (A4 oder A3 quer) und als Kalenderdatei mit den Meilensteinen.",
+        ],
+      },
+    ],
+  },
+  {
     version: "0.231.0",
     date: "2026-12-04",
     summary:

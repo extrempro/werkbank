@@ -1,3 +1,4 @@
+import { Icon } from "../../components/Icon";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { rowLink } from "../../components/rowLink";
 import {
@@ -1179,7 +1180,10 @@ export function WorkplaceDetailPage({
   return (
     <div className="page page-wide">
       <p className="small">
-        <Link to={INVENTORY_WORKPLACES_PATH}>← Alle Arbeitsplätze</Link>
+        <Link to={INVENTORY_WORKPLACES_PATH} className="with-icon">
+          <Icon name="zurueck" small />
+          Alle Arbeitsplätze
+        </Link>
       </p>
       {failed && (
         <p role="alert" className="hint-box hint-bad">

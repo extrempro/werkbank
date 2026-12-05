@@ -27,7 +27,7 @@ Right = Literal["none", "read", "write"]
 MemberRole = Literal["leitung", "mitarbeit", "lesen"]
 
 # Module mit eigenem Recht je Mitglied
-RIGHT_MODULES: tuple[str, ...] = ("budget", "jour_fixe", "aufgaben", "nachweise")
+RIGHT_MODULES: tuple[str, ...] = ("budget", "zeitplan", "jour_fixe", "aufgaben", "nachweise")
 # Module, die sich je Projekt ein- und ausschalten lassen
 OPTIONAL_MODULES: tuple[str, ...] = (*RIGHT_MODULES, "links")
 MEMBER_ROLES: tuple[str, ...] = ("leitung", "mitarbeit", "lesen")
@@ -37,11 +37,18 @@ RANK: dict[str, int] = {"none": 0, "read": 1, "write": 2}
 DEFAULT_RIGHTS: dict[str, dict[str, Right]] = {
     "mitarbeit": {
         "budget": "read",
+        "zeitplan": "write",
         "jour_fixe": "write",
         "aufgaben": "write",
         "nachweise": "write",
     },
-    "lesen": {"budget": "none", "jour_fixe": "read", "aufgaben": "read", "nachweise": "read"},
+    "lesen": {
+        "budget": "none",
+        "zeitplan": "read",
+        "jour_fixe": "read",
+        "aufgaben": "read",
+        "nachweise": "read",
+    },
 }
 ALL_WRITE: dict[str, Right] = dict.fromkeys(RIGHT_MODULES, "write")
 ALL_READ: dict[str, Right] = dict.fromkeys(RIGHT_MODULES, "read")

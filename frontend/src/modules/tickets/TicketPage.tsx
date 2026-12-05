@@ -1,3 +1,4 @@
+import { IconButton } from "../../components/IconButton";
 import { Field, RequiredNote } from "../../components/Field";
 import { MailRecipients } from "../../components/MailRecipients";
 import {
@@ -247,8 +248,8 @@ function EntryItem({
             external={entry.kind === "inbound"}
           />
         </span>
-        <span className="ticket-party-arrow" aria-hidden="true">
-          →
+        <span className="ticket-party-arrow">
+          <Icon name="weiter" small />
         </span>
         <span className="visually-hidden"> an </span>
         {parties.to.map((name) => (
@@ -758,15 +759,12 @@ function Composer({
                     <strong>{file.filename}</strong>
                     <span className="small">{fileSize(file.size)}</span>
                   </span>
-                  <button
-                    type="button"
-                    className="button button-secondary"
-                    aria-label={`${file.filename} entfernen`}
+                  <IconButton
+                    icon="schliessen"
+                    label={`${file.filename} entfernen`}
                     disabled={busy}
                     onClick={() => dropFile(file)}
-                  >
-                    ×
-                  </button>
+                  />
                 </li>
               ))}
               {uploading > 0 && (

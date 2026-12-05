@@ -1,3 +1,4 @@
+import { IconButton } from "../../components/IconButton";
 import { Field } from "../../components/Field";
 import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { PersonName } from "../../components/PersonName";
@@ -155,14 +156,12 @@ function Profile({
             : `${SOURCE_LABELS[entry.source] ?? entry.source}, angelegt am ${formatDate(entry.created_at)}`}
         </span>
         <span className={`pill ${state.pill} ev-profile-status`}>{state.label}</span>
-        <button
-          type="button"
-          className="button button-secondary case-close"
-          aria-label="Ansicht schließen"
+        <IconButton
+          icon="schliessen"
+          className="case-close"
+          label="Ansicht schließen"
           onClick={onClose}
-        >
-          ×
-        </button>
+        />
       </div>
       <h2 id="eintrag-titel">{entry.title}</h2>
       <ul className="ev-badges" aria-label="Kennzeichen">

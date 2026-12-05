@@ -1,3 +1,4 @@
+import { Icon } from "../../components/Icon";
 import { useId, useState } from "react";
 import type { Room } from "./api";
 
@@ -191,7 +192,7 @@ export function RoomList({
                     aria-controls={listId}
                     onClick={() => toggle(group.key)}
                   >
-                    <span aria-hidden="true">{open ? "▾" : "▸"}</span>
+                    <Icon name={open ? "pfeil-unten" : "pfeil-rechts"} small />
                     <span className="room-group-label">Räume {group.label}</span>
                     <span className="small">
                       {group.rooms.length} {group.rooms.length === 1 ? "Raum" : "Räume"}

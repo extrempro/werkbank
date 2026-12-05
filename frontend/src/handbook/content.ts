@@ -287,7 +287,7 @@ export const AREAS: readonly Area[] = [
               },
               {
                 kind: "text",
-                text: "Suchfelder über Listen suchen beim Tippen; mit „✕“ leerst du sie. Felder, in denen du aus vielen Einträgen wählst (zum Beispiel Raum, Stelle, Gerät, Partner oder Vertrag), öffnen schon beim Antippen ein Fenster über der Seite: oben steht, wie viele Einträge es gibt, jedes Zeichen grenzt sofort ein. Mit den Pfeiltasten wählst du, Enter übernimmt, Esc oder ein Klick daneben schließt das Fenster. Gewählt steht der Eintrag mit „Ändern“ da. Pflichtfelder sind mit „*“ markiert.",
+                text: "Suchfelder über Listen suchen beim Tippen; mit dem Kreuz im Feld leerst du sie. Felder, in denen du aus vielen Einträgen wählst (zum Beispiel Raum, Stelle, Gerät, Partner oder Vertrag), öffnen schon beim Antippen ein Fenster über der Seite: oben steht, wie viele Einträge es gibt, jedes Zeichen grenzt sofort ein. Mit den Pfeiltasten wählst du, Enter übernimmt, Esc oder ein Klick daneben schließt das Fenster. Gewählt steht der Eintrag mit „Ändern“ da. Pflichtfelder sind mit „*“ markiert.",
               },
             ],
             links: [{ to: "/suche", label: "Zur Suche" }],
@@ -1518,7 +1518,7 @@ export const AREAS: readonly Area[] = [
             blocks: [
               {
                 kind: "text",
-                text: "Oben wählst du das Gerät; jeder Reiter zeigt die Zahl seiner Policies. Die Liste steht in der Reihenfolge, in der die FortiGate sie prüft: Es greift die erste passende Policy, die späteren nicht mehr. Die Spalte „Pos.“ zeigt den Platz und darunter die ID. Mit „Ansicht“ wählst du „Nach Interface-Paar“ (Policies je Weg, zum Beispiel lan → wan1, mit Zahl und Treffern; ein Klick auf den Kopf klappt die Gruppe zu oder auf) oder „Reihenfolge“ (eine durchgehende Liste). Offene Angaben wie „all“, „ALL“ oder „any“ sind farbig markiert. Ein Klick irgendwo in eine Zeile öffnet die Angaben als Blatt von rechts; mit „‹ Vorherige“ und „Nächste ›“ blätterst du, mit „×“, der Esc-Taste oder einem Klick daneben schließt du es. Lange Listen in Quelle, Ziel und Dienst stehen untereinander: In der Tabelle siehst du die ersten drei Einträge und „+ N weitere“, Treffer deiner Suche stehen vorn und sind hervorgehoben. Im Blatt steht die ganze Liste mit ihrer Zahl, ab zwölf Einträgen klappst du sie mit „Alle … zeigen“ auf. Beim Scrollen bleiben die Spaltennamen oben stehen.",
+                text: "Oben wählst du das Gerät; jeder Reiter zeigt die Zahl seiner Policies. Die Liste steht in der Reihenfolge, in der die FortiGate sie prüft: Es greift die erste passende Policy, die späteren nicht mehr. Die Spalte „Pos.“ zeigt den Platz und darunter die ID. Mit „Ansicht“ wählst du „Nach Interface-Paar“ (Policies je Weg, zum Beispiel lan → wan1, mit Zahl und Treffern; ein Klick auf den Kopf klappt die Gruppe zu oder auf) oder „Reihenfolge“ (eine durchgehende Liste). Offene Angaben wie „all“, „ALL“ oder „any“ sind farbig markiert. Ein Klick irgendwo in eine Zeile öffnet die Angaben als Blatt von rechts; mit „Vorherige“ und „Nächste“ blätterst du, mit „×“, der Esc-Taste oder einem Klick daneben schließt du es. Lange Listen in Quelle, Ziel und Dienst stehen untereinander: In der Tabelle siehst du die ersten drei Einträge und „+ N weitere“, Treffer deiner Suche stehen vorn und sind hervorgehoben. Im Blatt steht die ganze Liste mit ihrer Zahl, ab zwölf Einträgen klappst du sie mit „Alle … zeigen“ auf. Beim Scrollen bleiben die Spaltennamen oben stehen.",
               },
               {
                 kind: "list",
@@ -1550,7 +1550,7 @@ export const AREAS: readonly Area[] = [
             blocks: [
               {
                 kind: "text",
-                text: "Hier stehen Adressen, Adressgruppen, Dienste, Dienstgruppen und VIPs aller Geräte, nach Namen zusammengefasst. Gibt es ein Objekt auf mehreren Geräten mit unterschiedlichem Inhalt, steht „unterschiedlich je Gerät“ da; rechts siehst du die Werte je Gerät und bei Gruppen die Mitglieder je Gerät (am Handy darunter). Mit „×“ oder der Esc-Taste schließt du die Angaben wieder, die Tabelle nutzt dann die ganze Breite.",
+                text: "Hier stehen Adressen, Adressgruppen, Dienste, Dienstgruppen und VIPs aller Geräte, nach Namen zusammengefasst. Gibt es ein Objekt auf mehreren Geräten mit unterschiedlichem Inhalt, steht „unterschiedlich je Gerät“ da; rechts siehst du die Werte je Gerät und bei Gruppen die Mitglieder je Gerät (am Handy darunter). Mit dem Kreuz („Detail schließen“) oder der Esc-Taste schließt du die Angaben wieder, die Tabelle nutzt dann die ganze Breite.",
               },
               {
                 kind: "terms",
@@ -1623,7 +1623,7 @@ export const AREAS: readonly Area[] = [
             blocks: [
               {
                 kind: "text",
-                text: "„Befunde“ zeigt, was die Prüfregeln in den Policies und Objekten aller Geräte finden. Geprüft werden nur eingeschaltete Policies, die etwas erlauben; „all“ in einer Policy, die etwas verbietet, ist kein Befund. Als Internet-Seite zählen Interfaces mit der Rolle „WAN“ und Zonen mit einem solchen Interface. Ein Klick in eine Zeile zeigt den Befund rechts, am Handy darunter. Mit „×“ oder der Esc-Taste schließt du die Angaben wieder, die Tabelle nutzt dann die ganze Breite. Die Liste sortierst du nach Stufe, Befund, Gerät, Gegenstand oder Seit und gruppierst sie nach Gerät, Befund oder Stufe; am PC sortiert auch ein Klick auf die Spaltenüberschrift.",
+                text: "„Befunde“ zeigt, was die Prüfregeln in den Policies und Objekten aller Geräte finden. Geprüft werden nur eingeschaltete Policies, die etwas erlauben; „all“ in einer Policy, die etwas verbietet, ist kein Befund. Als Internet-Seite zählen Interfaces mit der Rolle „WAN“ und Zonen mit einem solchen Interface. Ein Klick in eine Zeile zeigt den Befund rechts, am Handy darunter. Mit dem Kreuz („Detail schließen“) oder der Esc-Taste schließt du die Angaben wieder, die Tabelle nutzt dann die ganze Breite. Die Liste sortierst du nach Stufe, Befund, Gerät, Gegenstand oder Seit und gruppierst sie nach Gerät, Befund oder Stufe; am PC sortiert auch ein Klick auf die Spaltenüberschrift.",
               },
               {
                 kind: "terms",
@@ -1792,7 +1792,7 @@ export const AREAS: readonly Area[] = [
             blocks: [
               {
                 kind: "text",
-                text: "„Peers“ listet alle Geräte mit Person, Status, NetBird-IP, System und Version. Filtere nach Status, Gruppe, Betriebssystem oder nur Geräten mit Hinweis; die Suche findet Name, Person und IP. Ein Klick in eine Zeile zeigt alle Angaben rechts, am Handy darunter. Mit „×“ oder der Esc-Taste schließt du die Angaben wieder, die Tabelle nutzt dann die ganze Breite. Neben dem Filter sortierst du nach Name, Person, Status, IP, System oder „Zuletzt gesehen“ und gruppierst nach Status, Betriebssystem oder Person.",
+                text: "„Peers“ listet alle Geräte mit Person, Status, NetBird-IP, System und Version. Filtere nach Status, Gruppe, Betriebssystem oder nur Geräten mit Hinweis; die Suche findet Name, Person und IP. Ein Klick in eine Zeile zeigt alle Angaben rechts, am Handy darunter. Mit dem Kreuz („Detail schließen“) oder der Esc-Taste schließt du die Angaben wieder, die Tabelle nutzt dann die ganze Breite. Neben dem Filter sortierst du nach Name, Person, Status, IP, System oder „Zuletzt gesehen“ und gruppierst nach Status, Betriebssystem oder Person.",
               },
               {
                 kind: "list",
@@ -2694,7 +2694,7 @@ export const AREAS: readonly Area[] = [
               },
               {
                 kind: "text",
-                text: "Tabellen: Beim Einfügen wählst du die Größe im Raster (bis 6 × 6) und ob die erste Zeile eine Kopfzeile ist. Steht die Schreibmarke in einer Tabelle, erscheint darüber die Leiste „Tabelle“: Zeile darüber oder darunter, Spalte links oder rechts, Zeile oder Spalte löschen, Kopfzeile an oder aus und „Tabelle löschen“ (mit Rückfrage, Strg+Z holt sie zurück). Die Zelle mit der Schreibmarke ist umrandet, ihre Zeile und Spalte leicht hinterlegt; die Leiste zeigt, wo du bist. „+ Zeile hinzufügen“ unter der Tabelle und „+“ rechts daneben hängen am Ende an. Mit Tab springst du zur nächsten Zelle, in der letzten Zelle entsteht eine neue Zeile. Am Handy stehen „Zeile +“, „Spalte +“, „Kopfzeile“ und „Mehr …“ unten am Bildschirm; „Mehr …“ öffnet alle übrigen Aktionen. Breite Tabellen schiebst du seitlich.",
+                text: "Tabellen: Beim Einfügen wählst du die Größe im Raster (bis 6 × 6) und ob die erste Zeile eine Kopfzeile ist. Steht die Schreibmarke in einer Tabelle, erscheint darüber die Leiste „Tabelle“: Zeile darüber oder darunter, Spalte links oder rechts, Zeile oder Spalte löschen, Kopfzeile an oder aus und „Tabelle löschen“ (mit Rückfrage, Strg+Z holt sie zurück). Die Zelle mit der Schreibmarke ist umrandet, ihre Zeile und Spalte leicht hinterlegt; die Leiste zeigt, wo du bist. „Zeile hinzufügen“ unter der Tabelle und das Plus rechts daneben hängen am Ende an. Mit Tab springst du zur nächsten Zelle, in der letzten Zelle entsteht eine neue Zeile. Am Handy stehen „Zeile +“, „Spalte +“, „Kopfzeile“ und „Mehr …“ unten am Bildschirm; „Mehr …“ öffnet alle übrigen Aktionen. Breite Tabellen schiebst du seitlich.",
               },
               {
                 kind: "hint",
@@ -3193,7 +3193,7 @@ export const AREAS: readonly Area[] = [
     id: "it-projekte",
     title: "IT-Projekte",
     summary:
-      "Projekte mit Budget, Ansprechpartnern, Links, Jour-Fixe-Protokollen, Aufgaben und Nachweisen.",
+      "Projekte mit Budget, Zeitplan, Ansprechpartnern, Links, Jour-Fixe-Protokollen, Aufgaben und Nachweisen.",
     roles: [PROJECTS_READER, PROJECTS_EDITOR],
     parts: [
       {
@@ -3213,7 +3213,7 @@ export const AREAS: readonly Area[] = [
               },
               {
                 kind: "text",
-                text: "Ein Projekt hat die Reiter Übersicht, Budget, Jour Fixe, Aufgaben, Nachweise und Einstellungen. Welche davon du siehst, hängt davon ab, welche Module im Projekt eingeschaltet sind und welche Rechte du darin hast. Die Übersicht zeigt das Budget, die Ansprechpartner, die offenen Punkte, die wichtigen Links und den letzten Jour Fixe. Neben dem Status steht deine Rolle im Projekt.",
+                text: "Ein Projekt hat die Reiter Übersicht, Budget, Zeitplan, Jour Fixe, Aufgaben, Nachweise und Einstellungen. Welche davon du siehst, hängt davon ab, welche Module im Projekt eingeschaltet sind und welche Rechte du darin hast. Die Übersicht zeigt das Budget, die Ansprechpartner, die offenen Punkte, die wichtigen Links und den letzten Jour Fixe. Neben dem Status steht deine Rolle im Projekt.",
               },
             ],
             links: [{ to: "/projekte", label: "Zu den Projekten" }],
@@ -3244,6 +3244,58 @@ export const AREAS: readonly Area[] = [
               {
                 kind: "hint",
                 text: "Liegen geplant und Ist zusammen über dem veranschlagten Budget, weist der Reiter Budget darauf hin.",
+              },
+            ],
+          },
+          {
+            id: "zeitplan",
+            title: "Zeitplan",
+            blocks: [
+              {
+                kind: "text",
+                text: "Der Zeitplan zeigt das Projekt auf einer Zeitachse: Phasen fassen Vorgänge zusammen, Vorgänge haben Beginn und Ende, Meilensteine einen Tag. Oben stehen der Fortschritt, der nächste Meilenstein, wie viele Einträge überfällig sind und das voraussichtliche Ende. Mit „Wochen“, „Monate“ und „Quartale“ änderst du den Maßstab, „Heute“ springt zum heutigen Tag. Jour-Fixe-Termine, Abhängigkeiten und den ursprünglichen Plan kannst du ein- und ausblenden. Am Handy steht der Zeitplan als Liste.",
+              },
+              {
+                kind: "terms",
+                items: [
+                  ["Fortschritt", "Mittel der Vorgänge in Prozent, längere Vorgänge zählen mehr"],
+                  [
+                    "Überfällig",
+                    "ein Vorgang oder Meilenstein, der noch offen ist, obwohl sein Ende vorbei ist",
+                  ],
+                  [
+                    "Beginnt nach",
+                    "ein Vorgang soll erst nach einem anderen beginnen; beginnt er früher, warnt die Werkbank, verschiebt aber nichts von selbst",
+                  ],
+                  [
+                    "Ursprünglicher Plan",
+                    "Beginn und Ende aller Einträge zu einem Zeitpunkt; danach siehst du, um wie viele Tage sich etwas verschoben hat",
+                  ],
+                ],
+              },
+            ],
+          },
+          {
+            id: "zeitplan-bearbeiten",
+            title: "Zeitplan bearbeiten und exportieren",
+            roles: [PROJECTS_EDITOR],
+            blocks: [
+              {
+                kind: "steps",
+                items: [
+                  "Wähle „Eintrag hinzufügen“ und dann Vorgang, Meilenstein oder Phase.",
+                  "Trag Titel, Beginn und Ende ein, bei einem Meilenstein das Datum.",
+                  "Wähle auf Wunsch die Phase, den Fortschritt, wer zuständig ist und nach welchem Eintrag er beginnt.",
+                  "Speichere mit „Eintragen“. Zum Ändern klickst du auf den Eintrag in der Zeitachse.",
+                ],
+              },
+              {
+                kind: "text",
+                text: "Mit „Auch unter ‚Aufgaben‘ führen“ steht ein Vorgang oder Meilenstein zusätzlich in der Aufgabenliste, mit dem Ende als Datum. Hakst du die Aufgabe ab, zählt der Vorgang als erledigt. Beginnt ein Eintrag vor dem Ende des Eintrags, nach dem er beginnen soll, bietet die Werkbank an, ihn zu verschieben; du kannst es auch so lassen.",
+              },
+              {
+                kind: "text",
+                text: "„Ursprünglichen Plan festhalten …“ speichert Beginn und Ende aller Einträge, zum Beispiel beim Projektstart. Hältst du ihn erneut fest, ersetzt das den alten Plan. Unter „Exportieren“ gibt es den Zeitplan als Excel-Datei, als PDF zum Drucken (A4 oder A3 quer, mit Zeitraum und auf Wunsch einer Liste als zweite Seite) und als Kalenderdatei (.ics) mit den Meilensteinen oder allen Vorgängen zum Import in deinen Kalender. Die Kalenderdatei ist ein einmaliger Stand und aktualisiert sich nicht.",
               },
             ],
           },
@@ -3360,7 +3412,7 @@ export const AREAS: readonly Area[] = [
               },
               {
                 kind: "text",
-                text: "In den Einstellungen schaltet die Projektleitung Budget, Jour Fixe, Aufgaben, Nachweise und Links je Projekt ein oder aus. Ein ausgeschaltetes Modul verschwindet als Reiter; seine Daten bleiben erhalten und sind wieder da, wenn du es einschaltest.",
+                text: "In den Einstellungen schaltet die Projektleitung Budget, Zeitplan, Jour Fixe, Aufgaben, Nachweise und Links je Projekt ein oder aus. Ein ausgeschaltetes Modul verschwindet als Reiter; seine Daten bleiben erhalten und sind wieder da, wenn du es einschaltest.",
               },
             ],
           },
@@ -3383,14 +3435,14 @@ export const AREAS: readonly Area[] = [
                 items: [
                   "Allgemein: Name, Kurzbeschreibung, Status (geplant, aktiv, pausiert, abgeschlossen) und Laufzeit.",
                   "Veranschlagtes Budget: Betrag brutto, wann es freigegeben wurde und eine Notiz.",
-                  "Module: Budget, Jour Fixe, Aufgaben, Nachweise und Links ein- oder ausschalten.",
+                  "Module: Budget, Zeitplan, Jour Fixe, Aufgaben, Nachweise und Links ein- oder ausschalten.",
                   "Mitglieder und Rechte: wer das Projekt sieht, Personen mit Rolle im Projekt und ihre Rechte je Modul.",
                   "Links: beliebig viele wichtige Seiten, zum Beispiel die Projektablage. Erlaubt sind nur Adressen mit https. Mit „Nach oben“ legst du die Reihenfolge fest.",
                 ],
               },
               {
                 kind: "text",
-                text: "Die Einstellungen sieht nur die Projektleitung. Ein neues Projekt legst du in der „Übersicht“ mit „Neues Projekt“ an (mit Recht zum Bearbeiten von IT-Projekten); danach öffnen sich seine Einstellungen. Beendete Projekte setzt du auf „abgeschlossen“: Sie bleiben lesbar, im IT-Budget lassen sich ihnen keine Posten mehr zuordnen. „Projekt löschen“ entfernt das Projekt mit Jour Fixe, Anhängen, Aufgaben und Nachweisen; die Budgetposten bleiben im IT-Budget und verlieren nur die Zuordnung, die Partner und Ansprechpartner bleiben dort auch.",
+                text: "Die Einstellungen sieht nur die Projektleitung. Ein neues Projekt legst du in der „Übersicht“ mit „Neues Projekt“ an (mit Recht zum Bearbeiten von IT-Projekten); danach öffnen sich seine Einstellungen. Beendete Projekte setzt du auf „abgeschlossen“: Sie bleiben lesbar, im IT-Budget lassen sich ihnen keine Posten mehr zuordnen. „Projekt löschen“ entfernt das Projekt mit Zeitplan, Jour Fixe, Anhängen, Aufgaben und Nachweisen; die Budgetposten bleiben im IT-Budget und verlieren nur die Zuordnung, die Partner und Ansprechpartner bleiben dort auch.",
               },
             ],
           },

@@ -107,7 +107,7 @@ describe("ChangesPage", () => {
     expect(within(detail).getByText("ada@example.com")).toBeVisible();
     expect(within(detail).getByText("Mehrstufige Anmeldung für alle Konten")).toBeVisible();
     expect(
-      within(detail).getByRole("link", { name: "Einstellung und Verlauf öffnen →" }),
+      within(detail).getByRole("link", { name: "Einstellung und Verlauf öffnen" }),
     ).toHaveAttribute("href", "/m365/einstellungen/3");
   });
 

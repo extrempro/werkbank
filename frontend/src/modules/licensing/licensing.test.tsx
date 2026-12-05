@@ -544,7 +544,7 @@ describe("Abgleich", () => {
     expect(
       await screen.findByRole("dialog", { name: "Abweichung: In einer Paketgruppe ohne Stelle" }),
     ).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "↑ Vorige" }));
+    fireEvent.click(screen.getByRole("button", { name: "Vorige" }));
     const back = await screen.findByRole("dialog", {
       name: "Abweichung: In einer anderen Paketgruppe als geplant",
     });

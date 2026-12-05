@@ -1,3 +1,4 @@
+import { Icon } from "../../components/Icon";
 import { Field, RequiredNote } from "../../components/Field";
 import { useEffect, useId, useState, type FormEvent, type ReactNode } from "react";
 import { errorText } from "../../api";
@@ -746,8 +747,9 @@ export function TicketSettingsPage({ tab }: { tab: SettingsTab }) {
       )}
       {data && current === "bereiche" && (
         <p className="small">
-          <Link to={settingsPath("allgemein", area?.id ?? null)}>
-            ‹ Zurück zu den Einstellungen
+          <Link className="with-icon" to={settingsPath("allgemein", area?.id ?? null)}>
+            <Icon name="zurueck" small />
+            Zurück zu den Einstellungen
           </Link>
         </p>
       )}

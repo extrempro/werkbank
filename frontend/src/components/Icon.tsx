@@ -1,4 +1,8 @@
-/** Schlichte Linien-Symbole (24 × 24, eigene Zeichnungen). Rein schmückend: immer mit Text daneben. */
+/**
+ * Schlichte Linien-Symbole (24 × 24, eigene Zeichnungen). Rein schmückend (`aria-hidden`): neben
+ * Text, oder in einem `IconButton`, der die Beschriftung als `aria-label` trägt. Nie Schriftzeichen
+ * wie × + − ↑ ↓ ‹ › als Symbol (design.md, „Symbole auf Knöpfen“).
+ */
 
 const PATHS = {
   start: ["M3 11l9-8 9 8", "M5 10v10h14V10", "M10 20v-6h4v6"],
@@ -204,17 +208,36 @@ const PATHS = {
   notiz: ["M5 3h10l4 4v14H5z", "M15 3v4h4", "M9 12h6v5H9z", "M10.5 12v-1.5a1.5 1.5 0 0 1 3 0V12"],
   "alles-einklappen": ["M7 20l5-5 5 5", "M7 4l5 5 5-5"],
   "alles-ausklappen": ["M7 15l5 5 5-5", "M7 9l5-5 5 5"],
+  // Für Knöpfe (design.md „Symbole auf Knöpfen“): statt Zeichen wie − ↑ ↓ ✎ ⋯
+  minus: ["M5 12h14"],
+  "pfeil-hoch": ["M12 19V5", "M6 11l6-6 6 6"],
+  "pfeil-runter": ["M12 5v14", "M6 13l6 6 6-6"],
+  bearbeiten: ["M4 20h4L19 9l-4-4L4 16z", "M13 7l4 4"],
+  mehr: [
+    "M5 13a1 1 0 1 0 0-2 1 1 0 0 0 0 2z",
+    "M12 13a1 1 0 1 0 0-2 1 1 0 0 0 0 2z",
+    "M19 13a1 1 0 1 0 0-2 1 1 0 0 0 0 2z",
+  ],
 } as const;
 
 export type IconName = keyof typeof PATHS;
 
-/** `filled`: Fläche gefüllt, z. B. der Stern einer angehefteten Seite. */
-export function Icon({ name, filled = false }: { name: IconName; filled?: boolean }) {
+/** `filled`: Fläche gefüllt, z. B. der Stern einer angehefteten Seite; `small`: 16 px im Fließtext. */
+export function Icon({
+  name,
+  filled = false,
+  small = false,
+}: {
+  name: IconName;
+  filled?: boolean;
+  small?: boolean;
+}) {
+  const size = small ? "16" : "20";
   return (
     <svg
-      className="icon"
-      width="20"
-      height="20"
+      className={small ? "icon icon-small" : "icon"}
+      width={size}
+      height={size}
       viewBox="0 0 24 24"
       fill={filled ? "currentColor" : "none"}
       stroke="currentColor"

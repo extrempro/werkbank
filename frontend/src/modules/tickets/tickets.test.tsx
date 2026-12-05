@@ -1229,7 +1229,7 @@ describe("Einstellungen in Reitern", () => {
       await screen.findByRole("heading", { level: 1, name: "Bereiche verwalten" }),
     ).toBeTruthy();
     expect(screen.queryByRole("navigation", { name: "Einstellungen des Bereichs" })).toBeNull();
-    expect(screen.getByRole("link", { name: "‹ Zurück zu den Einstellungen" })).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Zurück zu den Einstellungen" })).toBeTruthy();
   });
 });
 

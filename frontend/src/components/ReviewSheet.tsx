@@ -1,3 +1,4 @@
+import { Icon } from "./Icon";
 import { useState, type KeyboardEvent, type ReactNode } from "react";
 import { replaceParams } from "../modules/monitoring/fortigate/params";
 import { useSearchParam } from "../router";
@@ -128,11 +129,12 @@ export function ReviewSheet({
         <nav className="review-nav" aria-label="Blättern">
           <button
             type="button"
-            className="button button-secondary"
+            className="button button-secondary with-icon"
             disabled={!onPrev}
             onClick={() => onPrev?.()}
           >
-            ↑ Vorige
+            <Icon name="pfeil-hoch" small />
+            Vorige
           </button>
           {/* Steht der Eintrag nicht in der geladenen Liste (Link, weitere Seite), fehlt „N von M“ */}
           {position > 0 && (
@@ -142,11 +144,12 @@ export function ReviewSheet({
           )}
           <button
             type="button"
-            className="button button-secondary"
+            className="button button-secondary with-icon"
             disabled={!onNext}
             onClick={() => onNext?.()}
           >
-            Nächste ↓
+            Nächste
+            <Icon name="pfeil-runter" small />
           </button>
         </nav>
         {(badges || keep?.accepted) && (

@@ -1,3 +1,5 @@
+import { Icon } from "../../components/Icon";
+import { IconButton } from "../../components/IconButton";
 import { ConfirmButton, useConfirm } from "../../components/ConfirmDialog";
 import {
   BULK_QUEUED,
@@ -332,14 +334,12 @@ function ItemForm({
             {item ? `${item.name} bearbeiten` : "Posten hinzufügen"}
           </h2>
         </div>
-        <button
-          type="button"
-          className="button button-secondary case-close"
-          aria-label="Maske schließen"
+        <IconButton
+          icon="schliessen"
+          className="case-close"
+          label="Maske schließen"
           onClick={onCancel}
-        >
-          ×
-        </button>
+        />
       </div>
       <form
         className="detail-body settings-form budget-form"
@@ -705,14 +705,12 @@ function ItemDetail({
             {!item.active && <span className="pill pill-neutral budget-pill">stillgelegt</span>}
           </p>
         </div>
-        <button
-          type="button"
-          className="button button-secondary case-close"
-          aria-label="Ansicht schließen"
+        <IconButton
+          icon="schliessen"
+          className="case-close"
+          label="Ansicht schließen"
           onClick={onClose}
-        >
-          ×
-        </button>
+        />
       </div>
       <div className="detail-body">
         <CopyLinkBar path={itemPath(item.id, year)} />
@@ -1704,14 +1702,15 @@ export function ItemsPage({
             {paneOpen && (
               <>
                 <a
-                  className="case-back"
+                  className="case-back with-icon"
                   href="#"
                   onClick={(event) => {
                     event.preventDefault();
                     closeView();
                   }}
                 >
-                  ‹ Zur Liste
+                  <Icon name="zurueck" small />
+                  Zur Liste
                 </a>
                 {view?.kind === "posten" && selectedRow && (
                   <ItemDetail

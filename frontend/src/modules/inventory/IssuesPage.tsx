@@ -1,3 +1,4 @@
+import { Icon } from "../../components/Icon";
 import { useEffect, useState, type FormEvent } from "react";
 import { PersonName } from "../../components/PersonName";
 import { errorText } from "../../api";
@@ -1100,14 +1101,15 @@ export function IssuesPage({
         <div className="case-main">
           {issueId !== null && (
             <a
-              className="case-back no-print"
+              className="case-back no-print with-icon"
               href={INVENTORY_ISSUES_PATH}
               onClick={(event) => {
                 event.preventDefault();
                 navigate(INVENTORY_ISSUES_PATH);
               }}
             >
-              ‹ Zur Liste
+              <Icon name="zurueck" small />
+              Zur Liste
             </a>
           )}
           {issueId === "neu" && canEdit ? (

@@ -1,3 +1,4 @@
+import { IconButton } from "./IconButton";
 import type { ReactNode, Ref } from "react";
 
 /* Detail neben einer Liste (z. B. FortiGate › Objekte, NetBird › Peers).
@@ -29,15 +30,13 @@ export function DetailPane({
         }
       }}
     >
-      <button
-        type="button"
-        className="button button-secondary detail-pane-close"
-        aria-label="Detail schließen"
+      <IconButton
+        icon="schliessen"
+        className="detail-pane-close"
+        label="Detail schließen"
         title="Detail schließen (Esc)"
         onClick={onClose}
-      >
-        ×
-      </button>
+      />
       {children}
     </aside>
   );

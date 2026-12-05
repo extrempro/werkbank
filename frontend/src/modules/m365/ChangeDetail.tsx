@@ -1,3 +1,4 @@
+import { Icon } from "../../components/Icon";
 import { InfoTip } from "../../components/InfoTip";
 import { PersonName } from "../../components/PersonName";
 import { useId, useState } from "react";
@@ -95,8 +96,9 @@ export function ChangeDetail({
       summary={
         <>
           {change.description ?? "Für diese Einstellung gibt es noch keine Beschreibung."}{" "}
-          <Link to={`/m365/einstellungen/${change.setting_id}`}>
-            Einstellung und Verlauf öffnen →
+          <Link className="with-icon" to={`/m365/einstellungen/${change.setting_id}`}>
+            Einstellung und Verlauf öffnen
+            <Icon name="weiter" small />
           </Link>
         </>
       }

@@ -1,3 +1,4 @@
+import { IconButton } from "./IconButton";
 import { useRef, type ReactNode } from "react";
 import { useModal } from "./nav/useModal";
 
@@ -28,15 +29,13 @@ export function DetailSheet({
         aria-modal="true"
         aria-label={label}
       >
-        <button
-          type="button"
-          className="button button-secondary detail-pane-close"
-          aria-label="Detail schließen"
+        <IconButton
+          icon="schliessen"
+          className="detail-pane-close"
+          label="Detail schließen"
           title="Detail schließen (Esc)"
           onClick={onClose}
-        >
-          ×
-        </button>
+        />
         {children}
       </div>
     </div>
