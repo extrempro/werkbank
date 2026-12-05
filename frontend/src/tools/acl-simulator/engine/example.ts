@@ -55,7 +55,7 @@ function acl(
     other,
     mask,
     entries: readers
-      ? [{ id: `${readers}-lesen`, tag: "group", principal: READERS, perm: readers }]
+      ? [{ id: "e-einkauf-lesen", tag: "group", principal: READERS, perm: readers }]
       : [],
   };
 }
