@@ -3193,7 +3193,7 @@ export const AREAS: readonly Area[] = [
     id: "it-projekte",
     title: "IT-Projekte",
     summary:
-      "Projekte mit Budget, Ansprechpartnern, Links, Jour-Fixe-Protokollen, Aufgaben und Nachweisen.",
+      "Projekte mit Budget, Zeitplan, Ansprechpartnern, Links, Jour-Fixe-Protokollen, Aufgaben und Nachweisen.",
     roles: [PROJECTS_READER, PROJECTS_EDITOR],
     parts: [
       {
@@ -3213,7 +3213,7 @@ export const AREAS: readonly Area[] = [
               },
               {
                 kind: "text",
-                text: "Ein Projekt hat die Reiter Übersicht, Budget, Jour Fixe, Aufgaben, Nachweise und Einstellungen. Welche davon du siehst, hängt davon ab, welche Module im Projekt eingeschaltet sind und welche Rechte du darin hast. Die Übersicht zeigt das Budget, die Ansprechpartner, die offenen Punkte, die wichtigen Links und den letzten Jour Fixe. Neben dem Status steht deine Rolle im Projekt.",
+                text: "Ein Projekt hat die Reiter Übersicht, Budget, Zeitplan, Jour Fixe, Aufgaben, Nachweise und Einstellungen. Welche davon du siehst, hängt davon ab, welche Module im Projekt eingeschaltet sind und welche Rechte du darin hast. Die Übersicht zeigt das Budget, die Ansprechpartner, die offenen Punkte, die wichtigen Links und den letzten Jour Fixe. Neben dem Status steht deine Rolle im Projekt.",
               },
             ],
             links: [{ to: "/projekte", label: "Zu den Projekten" }],
@@ -3244,6 +3244,58 @@ export const AREAS: readonly Area[] = [
               {
                 kind: "hint",
                 text: "Liegen geplant und Ist zusammen über dem veranschlagten Budget, weist der Reiter Budget darauf hin.",
+              },
+            ],
+          },
+          {
+            id: "zeitplan",
+            title: "Zeitplan",
+            blocks: [
+              {
+                kind: "text",
+                text: "Der Zeitplan zeigt das Projekt auf einer Zeitachse: Phasen fassen Vorgänge zusammen, Vorgänge haben Beginn und Ende, Meilensteine einen Tag. Oben stehen der Fortschritt, der nächste Meilenstein, wie viele Einträge überfällig sind und das voraussichtliche Ende. Mit „Wochen“, „Monate“ und „Quartale“ änderst du den Maßstab, „Heute“ springt zum heutigen Tag. Jour-Fixe-Termine, Abhängigkeiten und den ursprünglichen Plan kannst du ein- und ausblenden. Am Handy steht der Zeitplan als Liste.",
+              },
+              {
+                kind: "terms",
+                items: [
+                  ["Fortschritt", "Mittel der Vorgänge in Prozent, längere Vorgänge zählen mehr"],
+                  [
+                    "Überfällig",
+                    "ein Vorgang oder Meilenstein, der noch offen ist, obwohl sein Ende vorbei ist",
+                  ],
+                  [
+                    "Beginnt nach",
+                    "ein Vorgang soll erst nach einem anderen beginnen; beginnt er früher, warnt die Werkbank, verschiebt aber nichts von selbst",
+                  ],
+                  [
+                    "Ursprünglicher Plan",
+                    "Beginn und Ende aller Einträge zu einem Zeitpunkt; danach siehst du, um wie viele Tage sich etwas verschoben hat",
+                  ],
+                ],
+              },
+            ],
+          },
+          {
+            id: "zeitplan-bearbeiten",
+            title: "Zeitplan bearbeiten und exportieren",
+            roles: [PROJECTS_EDITOR],
+            blocks: [
+              {
+                kind: "steps",
+                items: [
+                  "Wähle „Eintrag hinzufügen“ und dann Vorgang, Meilenstein oder Phase.",
+                  "Trag Titel, Beginn und Ende ein, bei einem Meilenstein das Datum.",
+                  "Wähle auf Wunsch die Phase, den Fortschritt, wer zuständig ist und nach welchem Eintrag er beginnt.",
+                  "Speichere mit „Eintragen“. Zum Ändern klickst du auf den Eintrag in der Zeitachse.",
+                ],
+              },
+              {
+                kind: "text",
+                text: "Mit „Auch unter ‚Aufgaben‘ führen“ steht ein Vorgang oder Meilenstein zusätzlich in der Aufgabenliste, mit dem Ende als Datum. Hakst du die Aufgabe ab, zählt der Vorgang als erledigt. Beginnt ein Eintrag vor dem Ende des Eintrags, nach dem er beginnen soll, bietet die Werkbank an, ihn zu verschieben; du kannst es auch so lassen.",
+              },
+              {
+                kind: "text",
+                text: "„Ursprünglichen Plan festhalten …“ speichert Beginn und Ende aller Einträge, zum Beispiel beim Projektstart. Hältst du ihn erneut fest, ersetzt das den alten Plan. Unter „Exportieren“ gibt es den Zeitplan als Excel-Datei, als PDF zum Drucken (A4 oder A3 quer, mit Zeitraum und auf Wunsch einer Liste als zweite Seite) und als Kalenderdatei (.ics) mit den Meilensteinen oder allen Vorgängen zum Import in deinen Kalender. Die Kalenderdatei ist ein einmaliger Stand und aktualisiert sich nicht.",
               },
             ],
           },
@@ -3360,7 +3412,7 @@ export const AREAS: readonly Area[] = [
               },
               {
                 kind: "text",
-                text: "In den Einstellungen schaltet die Projektleitung Budget, Jour Fixe, Aufgaben, Nachweise und Links je Projekt ein oder aus. Ein ausgeschaltetes Modul verschwindet als Reiter; seine Daten bleiben erhalten und sind wieder da, wenn du es einschaltest.",
+                text: "In den Einstellungen schaltet die Projektleitung Budget, Zeitplan, Jour Fixe, Aufgaben, Nachweise und Links je Projekt ein oder aus. Ein ausgeschaltetes Modul verschwindet als Reiter; seine Daten bleiben erhalten und sind wieder da, wenn du es einschaltest.",
               },
             ],
           },
@@ -3383,14 +3435,14 @@ export const AREAS: readonly Area[] = [
                 items: [
                   "Allgemein: Name, Kurzbeschreibung, Status (geplant, aktiv, pausiert, abgeschlossen) und Laufzeit.",
                   "Veranschlagtes Budget: Betrag brutto, wann es freigegeben wurde und eine Notiz.",
-                  "Module: Budget, Jour Fixe, Aufgaben, Nachweise und Links ein- oder ausschalten.",
+                  "Module: Budget, Zeitplan, Jour Fixe, Aufgaben, Nachweise und Links ein- oder ausschalten.",
                   "Mitglieder und Rechte: wer das Projekt sieht, Personen mit Rolle im Projekt und ihre Rechte je Modul.",
                   "Links: beliebig viele wichtige Seiten, zum Beispiel die Projektablage. Erlaubt sind nur Adressen mit https. Mit „Nach oben“ legst du die Reihenfolge fest.",
                 ],
               },
               {
                 kind: "text",
-                text: "Die Einstellungen sieht nur die Projektleitung. Ein neues Projekt legst du in der „Übersicht“ mit „Neues Projekt“ an (mit Recht zum Bearbeiten von IT-Projekten); danach öffnen sich seine Einstellungen. Beendete Projekte setzt du auf „abgeschlossen“: Sie bleiben lesbar, im IT-Budget lassen sich ihnen keine Posten mehr zuordnen. „Projekt löschen“ entfernt das Projekt mit Jour Fixe, Anhängen, Aufgaben und Nachweisen; die Budgetposten bleiben im IT-Budget und verlieren nur die Zuordnung, die Partner und Ansprechpartner bleiben dort auch.",
+                text: "Die Einstellungen sieht nur die Projektleitung. Ein neues Projekt legst du in der „Übersicht“ mit „Neues Projekt“ an (mit Recht zum Bearbeiten von IT-Projekten); danach öffnen sich seine Einstellungen. Beendete Projekte setzt du auf „abgeschlossen“: Sie bleiben lesbar, im IT-Budget lassen sich ihnen keine Posten mehr zuordnen. „Projekt löschen“ entfernt das Projekt mit Zeitplan, Jour Fixe, Anhängen, Aufgaben und Nachweisen; die Budgetposten bleiben im IT-Budget und verlieren nur die Zuordnung, die Partner und Ansprechpartner bleiben dort auch.",
               },
             ],
           },

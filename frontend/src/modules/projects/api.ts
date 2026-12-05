@@ -5,12 +5,13 @@ export type ProjectStatus = "geplant" | "aktiv" | "pausiert" | "abgeschlossen";
 export type Right = "none" | "read" | "write";
 export type MemberRole = "leitung" | "mitarbeit" | "lesen";
 /** Module mit eigenem Recht je Mitglied. */
-export type RightModule = "budget" | "jour_fixe" | "aufgaben" | "nachweise";
+export type RightModule = "budget" | "zeitplan" | "jour_fixe" | "aufgaben" | "nachweise";
 /** Module, die sich je Projekt ein- und ausschalten lassen. */
 export type ProjectModule = RightModule | "links";
 
 export const RIGHT_MODULES: { id: RightModule; label: string }[] = [
   { id: "budget", label: "Budget" },
+  { id: "zeitplan", label: "Zeitplan" },
   { id: "jour_fixe", label: "Jour Fixe" },
   { id: "aufgaben", label: "Aufgaben" },
   { id: "nachweise", label: "Nachweise" },
@@ -18,6 +19,11 @@ export const RIGHT_MODULES: { id: RightModule; label: string }[] = [
 
 export const MODULES: { id: ProjectModule; label: string; text: string }[] = [
   { id: "budget", label: "Budget", text: "Budgetposten aus dem IT-Budget und Verbrauch" },
+  {
+    id: "zeitplan",
+    label: "Zeitplan",
+    text: "Phasen, Vorgänge und Meilensteine auf einer Zeitachse",
+  },
   { id: "jour_fixe", label: "Jour Fixe", text: "Termine mit Protokoll und Anhängen" },
   { id: "aufgaben", label: "Aufgaben", text: "Aufgabenliste mit Fälligkeit" },
   { id: "nachweise", label: "Nachweise", text: "Angebote, Beauftragungen, Mails, Verträge" },
@@ -38,8 +44,20 @@ export const RIGHT_LABELS: Record<Right, string> = {
 
 /** Vorgaben je Rolle (wie auf dem Server). */
 export const DEFAULT_RIGHTS: Record<"mitarbeit" | "lesen", Record<RightModule, Right>> = {
-  mitarbeit: { budget: "read", jour_fixe: "write", aufgaben: "write", nachweise: "write" },
-  lesen: { budget: "none", jour_fixe: "read", aufgaben: "read", nachweise: "read" },
+  mitarbeit: {
+    budget: "read",
+    zeitplan: "write",
+    jour_fixe: "write",
+    aufgaben: "write",
+    nachweise: "write",
+  },
+  lesen: {
+    budget: "none",
+    zeitplan: "read",
+    jour_fixe: "read",
+    aufgaben: "read",
+    nachweise: "read",
+  },
 };
 
 export const STATUS_LABELS: Record<ProjectStatus, string> = {
@@ -61,11 +79,12 @@ export const PROJECT_ADMIN_ROLE = "Projekte.Admin";
 
 /** Die Reiter eines Projekts; der erste hat keinen eigenen Pfadteil. */
 export type ProjectTab =
-  "uebersicht" | "budget" | "jour-fixe" | "aufgaben" | "nachweise" | "einstellungen";
+  "uebersicht" | "budget" | "zeitplan" | "jour-fixe" | "aufgaben" | "nachweise" | "einstellungen";
 
 export const TABS: { id: ProjectTab; label: string; module?: RightModule }[] = [
   { id: "uebersicht", label: "Übersicht" },
   { id: "budget", label: "Budget", module: "budget" },
+  { id: "zeitplan", label: "Zeitplan", module: "zeitplan" },
   { id: "jour-fixe", label: "Jour Fixe", module: "jour_fixe" },
   { id: "aufgaben", label: "Aufgaben", module: "aufgaben" },
   { id: "nachweise", label: "Nachweise", module: "nachweise" },
@@ -79,7 +98,9 @@ export function projectPath(id: number, tab: ProjectTab = "uebersicht"): string 
 /** Projekt und Reiter aus dem Pfad, z. B. „/projekte/12/budget“; sonst null. */
 export function parseProjectPath(path: string): { id: number; tab: ProjectTab } | null {
   const match =
-    /^\/projekte\/(\d{1,9})(?:\/(budget|jour-fixe|aufgaben|nachweise|einstellungen))?$/.exec(path);
+    /^\/projekte\/(\d{1,9})(?:\/(budget|zeitplan|jour-fixe|aufgaben|nachweise|einstellungen))?$/.exec(
+      path,
+    );
   if (!match) {
     return null;
   }
@@ -655,4 +676,113 @@ export function filterProjects(
         project.name.toLowerCase().includes(needle) ||
         project.description.toLowerCase().includes(needle)),
   );
+}
+
+// --- Zeitplan --------------------------------------------------------------------------
+
+export type ScheduleKind = "phase" | "task" | "milestone";
+
+export const SCHEDULE_KIND_LABELS: Record<ScheduleKind, string> = {
+  phase: "Phase",
+  task: "Vorgang",
+  milestone: "Meilenstein",
+};
+
+/** Ein Eintrag im Zeitplan, mit den vom Server berechneten Angaben. */
+export interface ScheduleItem {
+  id: number;
+  kind: ScheduleKind;
+  title: string;
+  starts_on: string;
+  ends_on: string;
+  phase_id: number | null;
+  position: number;
+  progress: number;
+  owner_oid: string | null;
+  owner_name: string;
+  depends_on_id: number | null;
+  task_id: number | null;
+  base_starts_on: string | null;
+  base_ends_on: string | null;
+  /** Tage, um die das Ende später (+) oder früher (-) liegt als im ursprünglichen Plan */
+  delay_days: number | null;
+  overdue: boolean;
+  /** Beginnt vor dem Ende des Eintrags, von dem er abhängt */
+  conflict: boolean;
+  suggest_starts_on: string | null;
+  suggest_ends_on: string | null;
+}
+
+export interface ScheduleUpdate {
+  kind: ScheduleKind;
+  title: string;
+  starts_on: string;
+  ends_on: string;
+  phase_id: number | null;
+  progress: number;
+  owner_oid: string | null;
+  depends_on_id: number | null;
+  with_task: boolean;
+}
+
+export interface Schedule {
+  items: ScheduleItem[];
+  summary: {
+    progress: number | null;
+    next_milestone: ScheduleItem | null;
+    overdue: number;
+    end: string | null;
+    base_end: string | null;
+    worst: ScheduleItem | null;
+  };
+  meetings: string[];
+  members: { oid: string; name: string }[];
+  baseline_at: string | null;
+  baseline_by: string;
+  project_start: string | null;
+  project_end: string | null;
+  can_edit: boolean;
+}
+
+export function fetchSchedule(projectId: number): Promise<Schedule> {
+  return getJson(`${BASE}/${projectId}/schedule`);
+}
+
+export function createScheduleItem(projectId: number, update: ScheduleUpdate): Promise<Schedule> {
+  return postJson(`${BASE}/${projectId}/schedule`, update, QUIET);
+}
+
+export function updateScheduleItem(
+  projectId: number,
+  id: number,
+  update: ScheduleUpdate,
+): Promise<Schedule> {
+  return putJson(`${BASE}/${projectId}/schedule/${id}`, update, QUIET);
+}
+
+export function deleteScheduleItem(projectId: number, id: number): Promise<Schedule> {
+  return deleteJson(`${BASE}/${projectId}/schedule/${id}`, QUIET);
+}
+
+export function saveBaseline(projectId: number): Promise<Schedule> {
+  return postJson(`${BASE}/${projectId}/schedule/baseline`, {}, QUIET);
+}
+
+export function scheduleExcelUrl(projectId: number): string {
+  return `${BASE}/${projectId}/schedule/export.xlsx`;
+}
+
+export function scheduleCalendarUrl(projectId: number, all = false): string {
+  return `${BASE}/${projectId}/schedule/export.ics${all ? "?umfang=alle" : ""}`;
+}
+
+/** Tage zwischen zwei Daten im Format JJJJ-MM-TT (b minus a). */
+export function daysBetween(a: string, b: string): number {
+  return Math.round((Date.parse(`${b}T00:00:00Z`) - Date.parse(`${a}T00:00:00Z`)) / 86_400_000);
+}
+
+/** Datum plus Tage, im Format JJJJ-MM-TT. */
+export function addDays(day: string, days: number): string {
+  const value = new Date(Date.parse(`${day}T00:00:00Z`) + days * 86_400_000);
+  return value.toISOString().slice(0, 10);
 }

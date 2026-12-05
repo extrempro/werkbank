@@ -565,6 +565,26 @@ export const HELP = {
     text: "Die Projektleitung darf alles, Mitarbeit und Lesen haben je Modul ein eigenes Recht. Nur Mitglieder sehen ein Projekt, außer es ist für alle mit Recht auf IT-Projekte offen.",
     topic: ["it-projekte", "rechte"],
   },
+  "projekte.zeitplan": {
+    term: "Zeitplan",
+    text: "Phasen, Vorgänge und Meilensteine des Projekts auf einer Zeitachse. Klick auf einen Eintrag öffnet ihn.",
+    topic: ["it-projekte", "zeitplan"],
+  },
+  "projekte.fortschritt": {
+    term: "Fortschritt",
+    text: "Mittel aller Vorgänge in Prozent; längere Vorgänge zählen mehr als kurze.",
+    topic: ["it-projekte", "zeitplan"],
+  },
+  "projekte.plan": {
+    term: "Ursprünglicher Plan",
+    text: "Beginn und Ende aller Einträge, wie du sie einmal festgehalten hast. Daran siehst du, wie weit sich das Ende verschoben hat.",
+    topic: ["it-projekte", "zeitplan"],
+  },
+  "projekte.abhaengigkeit": {
+    term: "Beginnt nach",
+    text: "Der Eintrag soll erst nach dem Ende eines anderen beginnen. Beginnt er früher, siehst du eine Warnung; verschoben wird nichts von selbst.",
+    topic: ["it-projekte", "zeitplan-bearbeiten"],
+  },
   "projekte.nachweise": {
     term: "Nachweise",
     text: "Wichtige Unterlagen zum Projekt wie Angebote, Beauftragungen oder Mails. PDF, Bilder und Mails kannst du direkt ansehen.",
