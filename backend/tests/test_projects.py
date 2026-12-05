@@ -49,20 +49,28 @@ def project_body(**extra: Any) -> dict[str, Any]:
         "ends_on": "2026-12-31",
         "budget_cents": 1_000_000,
         "budget_note": "Rahmen laut Freigabe",
-        "people": [
-            {"name": "Erika Beispiel", "role": "Projektleitung", "kind": "intern"},
-            {
-                "name": "Jana Muster",
-                "role": "Technik",
-                "kind": "extern",
-                "organisation": "Beispiel GmbH",
-                "contact": "jana@example.com",
-            },
-        ],
         "links": [{"label": "Ablage", "url": "https://ablage.example.com/projekt"}],
     }
     body.update(extra)
     return body
+
+
+def create(client: Any, **extra: Any) -> dict[str, Any]:
+    """Legt ein Projekt an und öffnet es für alle mit Recht auf IT-Projekte (wie früher)."""
+    response = client.post(BASE, json=project_body(**extra), headers=HEADERS)
+    assert response.status_code == 201, response.text
+    project = response.json()
+    opened = client.put(
+        f"{BASE}/{project['id']}/team",
+        json={
+            "members_only": False,
+            "modules": ["budget", "jour_fixe", "aufgaben", "nachweise", "links"],
+            "members": [],
+        },
+        headers=HEADERS,
+    )
+    assert opened.status_code == 200, opened.text
+    return client.get(f"{BASE}/{project['id']}").json()
 
 
 def item(start: int, end: int | None, amount: int = 1000, active: bool = True) -> BudgetItem:
@@ -137,14 +145,27 @@ def test_projects_need_their_roles(db: Session) -> None:
     created = editor.post(BASE, json=project_body(), headers=HEADERS)
     assert created.status_code == 201, created.text
     project = created.json()
-    assert [person["kind"] for person in project["people"]] == ["intern", "extern"]
+    assert project["members_only"] is True
+    assert project["access"]["manage"] is True
+    assert project["access"]["member_role"] == "leitung"
+    assert project["contacts"] == []
     assert project["links"] == [{"label": "Ablage", "url": "https://ablage.example.com/projekt"}]
     assert project["budget"]["budget_cents"] == 1_000_000
     assert project["budget"]["remaining_cents"] == 1_000_000
     url = f"{BASE}/{project['id']}"
-    assert reader.get(url).json()["name"] == "WLAN-Erneuerung"
-    assert reader.put(url, json=project_body(), headers=HEADERS).status_code == 403
-    assert reader.delete(url, headers=HEADERS).status_code == 403
+    # Neue Projekte sehen nur Mitglieder.
+    assert reader.get(url).status_code == 404
+    assert reader.get(BASE).json() == []
+    opened = create(editor, name="Offenes Projekt")
+    open_url = f"{BASE}/{opened['id']}"
+    assert reader.get(open_url).json()["name"] == "Offenes Projekt"
+    assert reader.get(open_url).json()["access"] == {
+        "manage": False,
+        "member_role": None,
+        "rights": dict.fromkeys(("budget", "jour_fixe", "aufgaben", "nachweise"), "read"),
+    }
+    assert reader.put(open_url, json=project_body(), headers=HEADERS).status_code == 403
+    assert reader.delete(open_url, headers=HEADERS).status_code == 403
     assert reader.get(f"{BASE}/999999").status_code == 404
 
     # Doppelte Namen, unsichere Links und falsche Daten werden abgelehnt.
@@ -158,19 +179,16 @@ def test_projects_need_their_roles(db: Session) -> None:
         project_body(budget_cents=-1),
         project_body(links=[{"label": "Ablage", "url": "http://ablage.example.com"}]),
         project_body(links=[{"label": "Ablage", "url": "javascript:alert(1)"}]),
-        project_body(people=[{"name": "X", "kind": "gast"}]),
-        project_body(people=[{"name": ""}]),
     ):
         assert editor.post(BASE, json=bad, headers=HEADERS).status_code == 422, bad
 
-    # Ändern ersetzt Personen und Links in der neuen Reihenfolge.
+    # Ändern ersetzt die Links in der neuen Reihenfolge.
     changed = editor.put(
         url,
         json=project_body(
             name="WLAN neu",
             status="pausiert",
             budget_cents=None,
-            people=[{"name": "Max Beispiel", "kind": "intern"}],
             links=[
                 {"label": "Tickets", "url": "https://tickets.example.com"},
                 {"label": "Ablage", "url": "https://ablage.example.com"},
@@ -179,25 +197,19 @@ def test_projects_need_their_roles(db: Session) -> None:
         headers=HEADERS,
     ).json()
     assert (changed["name"], changed["status"]) == ("WLAN neu", "pausiert")
-    assert [person["name"] for person in changed["people"]] == ["Max Beispiel"]
     assert [link["label"] for link in changed["links"]] == ["Tickets", "Ablage"]
     assert changed["budget"]["remaining_cents"] is None
     db.expire_all()
     actions = set(db.scalars(select(AuditLog.action).where(AuditLog.module == "projekte")).all())
     assert {"projekte.projekt_angelegt", "projekte.projekt_geaendert"} <= actions
-    # Das Audit-Log enthält keine Namen von Personen.
-    details = db.scalars(select(AuditLog.details).where(AuditLog.module == "projekte")).all()
-    assert all("Erika" not in str(entry) for entry in details)
 
 
 @pytest.mark.db
 def test_budget_comes_from_the_items(db: Session) -> None:
     editor = client_for(["Projekte.Editor"], "projekt-budget")
     manager = client_for(["Budget.Manager"], "projekt-budgetverwalter")
-    project = editor.post(BASE, json=project_body(), headers=HEADERS).json()
-    closed = editor.post(
-        BASE, json=project_body(name="Altes Projekt", status="abgeschlossen"), headers=HEADERS
-    ).json()
+    project = create(editor)
+    closed = create(editor, name="Altes Projekt", status="abgeschlossen")
 
     # Die Auswahl am Posten sehen auch Personen aus dem IT-Budget.
     choices = manager.get(f"{BASE}/choices").json()
@@ -309,7 +321,7 @@ def test_budget_comes_from_the_items(db: Session) -> None:
 def test_tasks(db: Session) -> None:
     editor = client_for(["Projekte.Editor"], "projekt-aufgaben")
     reader = client_for(["Projekte.Reader"], "projekt-aufgaben-leser")
-    project = editor.post(BASE, json=project_body(), headers=HEADERS).json()
+    project = create(editor)
     url = f"{BASE}/{project['id']}/tasks"
     assert reader.post(url, json={"text": "x"}, headers=HEADERS).status_code == 403
     first = editor.post(url, json={"text": "Angebote vergleichen"}, headers=HEADERS).json()
@@ -330,7 +342,7 @@ def test_tasks(db: Session) -> None:
     assert overview["open_tasks"] == 1
     assert [task["text"] for task in overview["tasks"]] == ["Angebote vergleichen"]
     # Aufgaben eines anderen Projekts lassen sich hier nicht ändern.
-    other = editor.post(BASE, json=project_body(name="Anderes"), headers=HEADERS).json()
+    other = create(editor, name="Anderes")
     assert (
         editor.delete(f"{BASE}/{other['id']}/tasks/{first['id']}", headers=HEADERS).status_code
         == 404
@@ -344,7 +356,7 @@ def test_meetings_and_files(db: Session, tmp_path: Path) -> None:
     config = {"project_documents_dir": tmp_path, "project_document_max_mb": 1}
     editor = client_for(["Projekte.Editor"], "projekt-jf", **config)
     reader = client_for(["Projekte.Reader"], "projekt-jf-leser", **config)
-    project = editor.post(BASE, json=project_body(), headers=HEADERS).json()
+    project = create(editor)
     url = f"{BASE}/{project['id']}/meetings"
     body = {
         "held_on": "2026-03-05",
@@ -391,7 +403,7 @@ def test_meetings_and_files(db: Session, tmp_path: Path) -> None:
     assert download.headers["x-content-type-options"] == "nosniff"
     # Über ein anderes Projekt oder einen anderen Eintrag gibt es den Anhang nicht.
     assert reader.get(f"{url}/{later['id']}/files/{attached[0]['id']}").status_code == 404
-    other = editor.post(BASE, json=project_body(name="Anderes"), headers=HEADERS).json()
+    other = create(editor, name="Anderes")
     assert (
         reader.get(
             f"{BASE}/{other['id']}/meetings/{meeting['id']}/files/{attached[0]['id']}"
@@ -422,7 +434,7 @@ def test_meetings_and_files(db: Session, tmp_path: Path) -> None:
 @pytest.mark.db
 def test_search_finds_projects(db: Session) -> None:
     editor = client_for(["Projekte.Editor"], "projekt-suche")
-    editor.post(BASE, json=project_body(), headers=HEADERS)
+    create(editor)
     hits = editor.get("/api/search", params={"q": "access"}).json()["hits"]
     assert [(hit["module"], hit["title"]) for hit in hits] == [("IT-Projekte", "WLAN-Erneuerung")]
     stranger = client_for(["Budget.Reader"], "projekt-suche-fremd")

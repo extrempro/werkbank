@@ -210,7 +210,7 @@ def objects(db: Session) -> Iterator[dict[str, int]]:  # noqa: F811
     db.execute(delete(BudgetContract))
     db.execute(delete(Project).where(Project.name == "Druckerumstellung"))
     db.execute(delete(BudgetPartner).where(BudgetPartner.name == "Firma A"))
-    project = Project(name="Druckerumstellung", status="aktiv")
+    project = Project(name="Druckerumstellung", status="aktiv", members_only=False)
     partner = BudgetPartner(name="Firma A")
     db.add_all([project, partner])
     db.flush()

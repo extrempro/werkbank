@@ -32,6 +32,8 @@ class Role(StrEnum):
     NETBIRD_APPROVER = "NetBird.Approver"
     PROJECTS_READER = "Projekte.Reader"
     PROJECTS_EDITOR = "Projekte.Editor"
+    # Projekte-Verwaltung: sieht und verwaltet alle Projekte, auch die nur für Mitglieder
+    PROJECTS_ADMIN = "Projekte.Admin"
     INVENTORY_READER = "Bestand.Reader"
     INVENTORY_EDITOR = "Bestand.Editor"
     DEVICES_ASSOCIATION = "Geraete.Zuordnung"

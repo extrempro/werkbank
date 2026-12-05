@@ -6,7 +6,7 @@ from typing import Annotated, Literal
 from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request, status
 from fastapi.responses import FileResponse, Response
 from pydantic import BaseModel, Field, field_validator, model_validator
-from sqlalchemy import ColumnElement, delete, func, select
+from sqlalchemy import ColumnElement, delete, func, select, update
 
 from werkbank.core.app_settings import set_setting
 from werkbank.core.audit import write_audit
@@ -2269,6 +2269,13 @@ def merge_partner(
     from werkbank.modules.budget.contacts import move_contacts
 
     move_contacts(db, source.id, target.id)
+    from werkbank.modules.projects.models import ProjectEvidence
+
+    db.execute(
+        update(ProjectEvidence)
+        .where(ProjectEvidence.partner_id == source.id)
+        .values(partner_id=target.id)
+    )
     write_audit(
         db,
         module=MODULE,
@@ -2369,6 +2376,27 @@ def delete_partner(
     )
     invoices = _count(db, BudgetInvoice, BudgetInvoice.invoicer_id == row.id)
     items = _count(db, BudgetItem, BudgetItem.partner_id == row.id)
+    from werkbank.modules.projects.models import ProjectContact, ProjectEvidence
+
+    in_projects = len(
+        set(
+            db.scalars(
+                select(ProjectContact.project_id)
+                .join(BudgetContact, BudgetContact.id == ProjectContact.budget_contact_id)
+                .where(BudgetContact.partner_id == row.id)
+            ).all()
+        )
+        | set(
+            db.scalars(
+                select(ProjectEvidence.project_id).where(ProjectEvidence.partner_id == row.id)
+            ).all()
+        )
+    )
+    if in_projects:
+        raise _blocked(
+            f"Der Partner wird in {in_projects} IT-Projekt(en) verwendet (Ansprechpartner oder "
+            "Nachweise). Bitte dort erst entfernen oder den Partner stilllegen."
+        )
     if contracts or invoices or items:
         raise _blocked(
             f"Der Partner hat noch {contracts} Vertrag/Verträge, {invoices} Rechnung(en) und "
@@ -2378,6 +2406,55 @@ def delete_partner(
     name = row.name
     db.delete(row)
     return _deleted(db, request, user, "partner", partner_id, name)
+
+
+class PartnerProjectOut(BaseModel):
+    id: int
+    name: str
+
+
+class PartnerUsageOut(BaseModel):
+    """Wo ein Partner in IT-Projekten verwendet wird (Ansprechpartner oder Nachweise)."""
+
+    projects: list[PartnerProjectOut]
+    # Projekte, die die Person nicht sehen darf: nur gezählt
+    hidden: int
+    # Je Ansprechpartner: in wie vielen Projekten er steht
+    contacts: dict[int, int]
+
+
+@router.get("/partners/{partner_id}/projects")
+def partner_usage(partner_id: PartnerId, user: Reader, db: DbDep) -> PartnerUsageOut:
+    if db.get(BudgetPartner, partner_id) is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Nicht gefunden")
+    from werkbank.modules.projects.access import visible_projects
+    from werkbank.modules.projects.models import Project, ProjectContact, ProjectEvidence
+
+    pairs = db.execute(
+        select(ProjectContact.project_id, ProjectContact.budget_contact_id)
+        .join(BudgetContact, BudgetContact.id == ProjectContact.budget_contact_id)
+        .where(BudgetContact.partner_id == partner_id)
+    ).all()
+    project_ids = {pid for pid, _ in pairs} | set(
+        db.scalars(
+            select(ProjectEvidence.project_id).where(ProjectEvidence.partner_id == partner_id)
+        ).all()
+    )
+    contacts: dict[int, set[int]] = {}
+    for pid, cid in pairs:
+        if cid is not None:
+            contacts.setdefault(cid, set()).add(pid)
+    visible = visible_projects(db, user)
+    shown = db.scalars(
+        select(Project)
+        .where(Project.id.in_([pid for pid in project_ids if pid in visible]))
+        .order_by(func.lower(Project.name))
+    ).all()
+    return PartnerUsageOut(
+        projects=[PartnerProjectOut(id=p.id, name=p.name) for p in shown],
+        hidden=len(project_ids) - len(shown),
+        contacts={cid: len(pids) for cid, pids in contacts.items()},
+    )
 
 
 # --- Mehrjahresübersicht und Export ---

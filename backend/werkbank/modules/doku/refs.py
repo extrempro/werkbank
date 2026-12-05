@@ -78,6 +78,7 @@ class Rights:
     db: Session
     settings: Settings
     _ticket_areas: set[int] | None = None
+    _projects: set[int] | None = None
 
     @property
     def inventory(self) -> bool:
@@ -86,6 +87,15 @@ class Rights:
     @property
     def projects(self) -> bool:
         return self.user.has_any_role(*PROJECT_ROLES)
+
+    @property
+    def project_ids(self) -> set[int]:
+        """Projekte, die die Person sieht (Rechte je Projekt, erst bei Bedarf ermittelt)."""
+        if self._projects is None:
+            from werkbank.modules.projects.access import visible_projects
+
+            self._projects = set(visible_projects(self.db, self.user)) if self.projects else set()
+        return self._projects
 
     @property
     def budget(self) -> bool:
@@ -305,7 +315,8 @@ def _project_state(db: Session, project_ids: list[int]) -> dict[int, tuple[int, 
 def _resolve_project(rights: Rights, ids: list[int]) -> dict[str, RefOut]:
     from werkbank.modules.projects.models import Project
 
-    rows = rights.db.scalars(select(Project).where(Project.id.in_(ids))).all()
+    allowed = [pid for pid in ids if pid in rights.project_ids]
+    rows = rights.db.scalars(select(Project).where(Project.id.in_(allowed))).all()
     state = _project_state(rights.db, [p.id for p in rows])
     result: dict[str, RefOut] = {}
     for p in rows:
@@ -477,7 +488,7 @@ def search(rights: Rights, kind: str, query: str) -> list[RefOut]:
         ids = list(
             db.scalars(
                 select(Project.id)
-                .where(Project.name.ilike(like))
+                .where(Project.name.ilike(like), Project.id.in_(rights.project_ids))
                 .order_by(Project.name)
                 .limit(SEARCH_HITS)
             )
@@ -633,7 +644,11 @@ def _live_project(rights: Rights, attrs: dict[str, Any]) -> LiveOut:
     from werkbank.modules.projects.models import Project, ProjectTask
 
     project_id = _int_or_none(attrs.get("project"))
-    project = rights.db.get(Project, project_id) if project_id else None
+    project = (
+        rights.db.get(Project, project_id)
+        if project_id and project_id in rights.project_ids
+        else None
+    )
     if project is None:
         return LiveOut("projekt", True, note="Kein Projekt gewählt oder das Projekt gibt es nicht.")
     done, total, meeting = _project_state(rights.db, [project.id])[project.id]
@@ -750,6 +765,7 @@ def live_options(rights: Rights) -> dict[str, Any]:
         result["projects"] = [
             {"id": i, "name": n}
             for i, n in db.execute(select(Project.id, Project.name).order_by(Project.name))
+            if i in rights.project_ids
         ]
     return result
 

@@ -25,9 +25,11 @@ from werkbank.modules.budget.documents import (
 )
 from werkbank.modules.budget.models import (
     BudgetAccount,
+    BudgetContact,
     BudgetInvoice,
     BudgetInvoiceLine,
     BudgetItem,
+    BudgetPartner,
 )
 from werkbank.modules.budget.plan import YearLines, expected_in, forecast
 from werkbank.modules.budget.settings import (
@@ -37,12 +39,21 @@ from werkbank.modules.budget.settings import (
     fiscal_year_of,
     load_settings,
 )
+from werkbank.modules.projects.access import (
+    ProjectAccess,
+    load_access,
+    user_oid,
+    visible_projects,
+)
+from werkbank.modules.projects.evidence import remove_evidence
 from werkbank.modules.projects.models import (
     Project,
+    ProjectContact,
+    ProjectEvidence,
     ProjectLink,
     ProjectMeeting,
     ProjectMeetingFile,
-    ProjectPerson,
+    ProjectMember,
     ProjectTask,
 )
 
@@ -51,9 +62,7 @@ router = APIRouter(prefix="/api/projects")
 MODULE = "projekte"
 STATUSES = ("geplant", "aktiv", "pausiert", "abgeschlossen")
 STATUS_CLOSED = "abgeschlossen"
-KINDS = ("intern", "extern")
 # Obergrenzen je Projekt und Eintrag
-PEOPLE_MAX = 50
 LINKS_MAX = 30
 TASKS_MAX = 500
 FILES_MAX = 10
@@ -64,8 +73,13 @@ AMOUNT_MAX = 1_000_000_000_000
 OVERVIEW_TASKS = 5
 BUDGET_STATUS = "gebucht"
 
-Reader = Annotated[CurrentUser, Depends(require_roles(Role.PROJECTS_READER, Role.PROJECTS_EDITOR))]
-Editor = Annotated[CurrentUser, Depends(require_roles(Role.PROJECTS_EDITOR))]
+# Eintrittskarte in den Bereich; was jemand in einem Projekt darf, regelt access.py.
+Reader = Annotated[
+    CurrentUser,
+    Depends(require_roles(Role.PROJECTS_READER, Role.PROJECTS_EDITOR, Role.PROJECTS_ADMIN)),
+]
+# Projekte anlegen
+Editor = Annotated[CurrentUser, Depends(require_roles(Role.PROJECTS_EDITOR, Role.PROJECTS_ADMIN))]
 # Die Auswahl „Projekt“ am Budgetposten brauchen auch Personen aus dem IT-Budget.
 Chooser = Annotated[
     CurrentUser,
@@ -119,34 +133,6 @@ def _not_found() -> HTTPException:
 # --- Schemas ------------------------------------------------------------------------------
 
 
-class PersonIn(BaseModel):
-    name: str = Field(min_length=1, max_length=160)
-    role: str = Field(default="", max_length=120)
-    kind: Literal["intern", "extern"] = "intern"
-    organisation: str = Field(default="", max_length=160)
-    contact: str = Field(default="", max_length=200)
-
-    @field_validator("name", "role", "organisation", "contact")
-    @classmethod
-    def plain(cls, value: str) -> str:
-        return _single_line(value)
-
-    @field_validator("name")
-    @classmethod
-    def not_empty(cls, value: str) -> str:
-        if not value:
-            raise ValueError("Darf nicht leer sein")
-        return value
-
-
-class PersonOut(BaseModel):
-    name: str
-    role: str
-    kind: str
-    organisation: str
-    contact: str
-
-
 class LinkIn(BaseModel):
     label: str = Field(min_length=1, max_length=120)
     url: str = Field(min_length=1, max_length=500)
@@ -185,7 +171,6 @@ class ProjectIn(BaseModel):
     budget_cents: int | None = Field(default=None, ge=0, le=AMOUNT_MAX)
     budget_approved_on: date | None = None
     budget_note: str = Field(default="", max_length=200)
-    people: list[PersonIn] = Field(default_factory=list, max_length=PEOPLE_MAX)
     links: list[LinkIn] = Field(default_factory=list, max_length=LINKS_MAX)
 
     @field_validator("name", "description", "budget_note")
@@ -226,9 +211,12 @@ class ProjectSummary(BaseModel):
     status: str
     starts_on: date | None
     ends_on: date | None
-    budget: BudgetSums
-    open_tasks: int
+    # None: kein Recht auf das Budget im Projekt oder Modul aus
+    budget: BudgetSums | None
+    # None: kein Recht auf Aufgaben bzw. Jour Fixe
+    open_tasks: int | None
     last_meeting_on: date | None
+    member_role: str | None
 
 
 class TaskOut(BaseModel):
@@ -264,6 +252,40 @@ class MeetingOut(BaseModel):
     updated_at: datetime
 
 
+class AccessOut(BaseModel):
+    """Was die angemeldete Person in diesem Projekt darf (die Oberfläche blendet danach aus,
+    geprüft wird bei jeder Anfrage auf dem Server)."""
+
+    manage: bool
+    member_role: str | None
+    rights: dict[str, str]
+
+
+class ContactPersonOut(BaseModel):
+    """Ein Ansprechpartner im Projekt. Extern: Angaben aus dem IT-Budget."""
+
+    id: int
+    kind: str
+    name: str
+    role: str
+    # Intern: Objekt-ID in Entra (None bei alten Freitext-Einträgen)
+    oid: str | None
+    # Extern
+    budget_contact_id: int | None
+    partner_id: int | None
+    partner_name: str
+    function: str
+    topics: list[str]
+    email: str
+    phone: str
+    mobile: str
+    url: str
+    is_primary: bool
+    active: bool
+    # Nur alte Freitext-Einträge
+    contact: str
+
+
 class ProjectOut(BaseModel):
     id: int
     name: str
@@ -273,9 +295,13 @@ class ProjectOut(BaseModel):
     ends_on: date | None
     budget_approved_on: date | None
     budget_note: str
-    budget: BudgetSums
-    people: list[PersonOut]
+    budget: BudgetSums | None
+    contacts: list[ContactPersonOut]
     links: list[LinkOut]
+    modules: list[str]
+    members_only: bool
+    access: AccessOut
+    evidence_count: int
     open_tasks: int
     # Die ersten offenen Aufgaben für die Übersicht
     tasks: list[TaskOut]
@@ -475,22 +501,87 @@ def _ordered_tasks(db: Session, project_id: int) -> list[ProjectTask]:
     return [*open_rows, *done_rows]
 
 
-def project_out(db: Session, row: Project) -> ProjectOut:
-    people = db.scalars(
-        select(ProjectPerson)
-        .where(ProjectPerson.project_id == row.id)
-        .order_by(ProjectPerson.position)
+def contacts_out(db: Session, project_id: int) -> list[ContactPersonOut]:
+    rows = db.scalars(
+        select(ProjectContact)
+        .where(ProjectContact.project_id == project_id)
+        .order_by(ProjectContact.position, ProjectContact.id)
     ).all()
+    contact_ids = [row.budget_contact_id for row in rows if row.budget_contact_id]
+    contacts = {
+        c.id: c
+        for c in db.scalars(select(BudgetContact).where(BudgetContact.id.in_(contact_ids))).all()
+    }
+    partners = {
+        p.id: p.name
+        for p in db.scalars(
+            select(BudgetPartner).where(
+                BudgetPartner.id.in_({c.partner_id for c in contacts.values()})
+            )
+        ).all()
+    }
+    out: list[ContactPersonOut] = []
+    for row in rows:
+        contact = contacts.get(row.budget_contact_id) if row.budget_contact_id else None
+        out.append(
+            ContactPersonOut(
+                id=row.id,
+                kind=row.kind,
+                name=contact.name if contact else row.name,
+                role=row.role,
+                oid=row.oid,
+                budget_contact_id=contact.id if contact else None,
+                partner_id=contact.partner_id if contact else None,
+                partner_name=partners.get(contact.partner_id, "") if contact else "",
+                function=contact.function if contact else "",
+                topics=list(contact.topics) if contact else [],
+                email=contact.email if contact else "",
+                phone=contact.phone if contact else "",
+                mobile=contact.mobile if contact else "",
+                url=contact.url if contact else "",
+                is_primary=contact.is_primary if contact else False,
+                active=contact.active if contact else True,
+                contact=row.contact,
+            )
+        )
+    return out
+
+
+def access_out(access: ProjectAccess) -> AccessOut:
+    return AccessOut(
+        manage=access.manage, member_role=access.member_role, rights=dict(access.rights)
+    )
+
+
+def project_out(db: Session, row: Project, access: ProjectAccess) -> ProjectOut:
     links = db.scalars(
         select(ProjectLink).where(ProjectLink.project_id == row.id).order_by(ProjectLink.position)
     ).all()
-    tasks = [task for task in _ordered_tasks(db, row.id) if not task.done]
-    last = db.scalars(
-        select(ProjectMeeting)
-        .where(ProjectMeeting.project_id == row.id)
-        .order_by(ProjectMeeting.held_on.desc(), ProjectMeeting.id.desc())
-        .limit(1)
-    ).first()
+    tasks = (
+        [task for task in _ordered_tasks(db, row.id) if not task.done]
+        if access.can_read("aufgaben")
+        else []
+    )
+    last = (
+        db.scalars(
+            select(ProjectMeeting)
+            .where(ProjectMeeting.project_id == row.id)
+            .order_by(ProjectMeeting.held_on.desc(), ProjectMeeting.id.desc())
+            .limit(1)
+        ).first()
+        if access.can_read("jour_fixe")
+        else None
+    )
+    evidence = (
+        db.scalar(
+            select(func.count())
+            .select_from(ProjectEvidence)
+            .where(ProjectEvidence.project_id == row.id)
+        )
+        or 0
+        if access.can_read("nachweise")
+        else 0
+    )
     return ProjectOut(
         id=row.id,
         name=row.name,
@@ -500,23 +591,56 @@ def project_out(db: Session, row: Project) -> ProjectOut:
         ends_on=row.ends_on,
         budget_approved_on=row.budget_approved_on,
         budget_note=row.budget_note,
-        budget=_budget_sums(db, [row])[row.id],
-        people=[
-            PersonOut(
-                name=person.name,
-                role=person.role,
-                kind=person.kind,
-                organisation=person.organisation,
-                contact=person.contact,
-            )
-            for person in people
-        ],
-        links=[LinkOut(label=link.label, url=link.url) for link in links],
+        budget=_budget_sums(db, [row])[row.id] if access.can_read("budget") else None,
+        contacts=contacts_out(db, row.id),
+        links=[LinkOut(label=link.label, url=link.url) for link in links]
+        if "links" in (row.modules or [])
+        else [],
+        modules=[m for m in row.modules or []],
+        members_only=row.members_only,
+        access=access_out(access),
+        evidence_count=evidence,
         open_tasks=len(tasks),
         tasks=[task_out(task) for task in tasks[:OVERVIEW_TASKS]],
         last_meeting=meeting_out(db, last) if last else None,
         year_label=load_settings(db).year_label,
     )
+
+
+def project_access(
+    db: Session, user: CurrentUser, project_id: int
+) -> tuple[Project, ProjectAccess]:
+    """Projekt und Rechte; ein Projekt, das die Person nicht sieht, gibt es für sie nicht."""
+    row = _project(db, project_id)
+    access = load_access(db, user, row)
+    if not access.visible:
+        raise _not_found()
+    return row, access
+
+
+def _forbidden() -> HTTPException:
+    return HTTPException(
+        status_code=status.HTTP_403_FORBIDDEN, detail="Dafür fehlt dir in diesem Projekt das Recht."
+    )
+
+
+def _require(
+    db: Session, user: CurrentUser, project_id: int, module: str, write: bool = False
+) -> tuple[Project, ProjectAccess]:
+    row, access = project_access(db, user, project_id)
+    allowed = access.can_write(module) if write else access.can_read(module)
+    if not allowed:
+        raise _forbidden()
+    return row, access
+
+
+def require_manage(
+    db: Session, user: CurrentUser, project_id: int
+) -> tuple[Project, ProjectAccess]:
+    row, access = project_access(db, user, project_id)
+    if not access.manage:
+        raise _forbidden()
+    return row, access
 
 
 def _name_taken(db: Session, name: str, own_id: int | None) -> None:
@@ -538,20 +662,7 @@ def _apply_project(db: Session, row: Project, body: ProjectIn) -> None:
     row.budget_approved_on = body.budget_approved_on
     row.budget_note = body.budget_note
     db.flush()
-    db.execute(delete(ProjectPerson).where(ProjectPerson.project_id == row.id))
     db.execute(delete(ProjectLink).where(ProjectLink.project_id == row.id))
-    for position, person in enumerate(body.people):
-        db.add(
-            ProjectPerson(
-                project_id=row.id,
-                position=position,
-                name=person.name,
-                role=person.role,
-                kind=person.kind,
-                organisation=person.organisation,
-                contact=person.contact,
-            )
-        )
     for position, link in enumerate(body.links):
         db.add(ProjectLink(project_id=row.id, position=position, label=link.label, url=link.url))
     db.flush()
@@ -594,8 +705,14 @@ def _audit(
 
 @router.get("")
 def list_projects(user: Reader, db: DbDep) -> list[ProjectSummary]:
-    """Alle Projekte mit Budget, offenen Aufgaben und letztem Jour Fixe."""
-    rows = list(db.scalars(select(Project).order_by(func.lower(Project.name), Project.id)).all())
+    """Die Projekte, die die Person sieht, mit Budget, offenen Aufgaben und letztem Jour Fixe
+    (jeweils nur mit Recht darauf)."""
+    visible = visible_projects(db, user)
+    rows = [
+        row
+        for row in db.scalars(select(Project).order_by(func.lower(Project.name), Project.id)).all()
+        if row.id in visible
+    ]
     ids = [row.id for row in rows]
     sums = _budget_sums(db, rows)
     open_tasks = _open_tasks(db, ids)
@@ -608,9 +725,10 @@ def list_projects(user: Reader, db: DbDep) -> list[ProjectSummary]:
             status=row.status,
             starts_on=row.starts_on,
             ends_on=row.ends_on,
-            budget=sums[row.id],
-            open_tasks=open_tasks.get(row.id, 0),
-            last_meeting_on=meetings.get(row.id),
+            budget=sums[row.id] if visible[row.id].can_read("budget") else None,
+            open_tasks=open_tasks.get(row.id, 0) if visible[row.id].can_read("aufgaben") else None,
+            last_meeting_on=meetings.get(row.id) if visible[row.id].can_read("jour_fixe") else None,
+            member_role=visible[row.id].member_role,
         )
         for row in rows
     ]
@@ -630,21 +748,27 @@ def create_project(request: Request, body: ProjectIn, user: Editor, db: DbDep) -
     db.add(row)
     db.flush()
     _apply_project(db, row, body)
+    # Wer anlegt, leitet das Projekt; neue Projekte sehen nur Mitglieder.
+    oid = user_oid(db, user)
+    if oid:
+        db.add(ProjectMember(project_id=row.id, oid=oid, name=user.display_name, role="leitung"))
     _audit(db, request, user, "projekt_angelegt", "projekt", row.id, _project_details(row))
     db.commit()
-    return project_out(db, row)
+    db.refresh(row)
+    return project_out(db, row, load_access(db, user, row))
 
 
 @router.get("/{project_id}")
 def read_project(project_id: ProjectId, user: Reader, db: DbDep) -> ProjectOut:
-    return project_out(db, _project(db, project_id))
+    row, access = project_access(db, user, project_id)
+    return project_out(db, row, access)
 
 
 @router.put("/{project_id}")
 def update_project(
-    request: Request, project_id: ProjectId, body: ProjectIn, user: Editor, db: DbDep
+    request: Request, project_id: ProjectId, body: ProjectIn, user: Reader, db: DbDep
 ) -> ProjectOut:
-    row = _project(db, project_id)
+    row, access = require_manage(db, user, project_id)
     _name_taken(db, body.name, row.id)
     before = _project_details(row)
     _apply_project(db, row, body)
@@ -658,22 +782,24 @@ def update_project(
         {
             "vorher": before,
             "nachher": _project_details(row),
-            "personen": len(body.people),
             "links": len(body.links),
         },
     )
     db.commit()
     db.refresh(row)
-    return project_out(db, row)
+    return project_out(db, row, access)
 
 
 @router.delete("/{project_id}")
 def delete_project(
-    request: Request, project_id: ProjectId, user: Editor, db: DbDep, settings: SettingsDep
+    request: Request, project_id: ProjectId, user: Reader, db: DbDep, settings: SettingsDep
 ) -> dict[str, bool]:
-    """Löscht das Projekt samt Aufgaben, Jour Fixe und Anhängen. Budgetposten bleiben,
-    sie verlieren nur die Zuordnung."""
-    row = _project(db, project_id)
+    """Löscht das Projekt samt Aufgaben, Jour Fixe, Nachweisen und Anhängen. Budgetposten
+    bleiben, sie verlieren nur die Zuordnung; Partner und Ansprechpartner im IT-Budget auch."""
+    row, _ = require_manage(db, user, project_id)
+    evidence_keys = list(
+        db.scalars(select(ProjectEvidence.key).where(ProjectEvidence.project_id == row.id)).all()
+    )
     keys = list(
         db.scalars(
             select(ProjectMeetingFile.key)
@@ -697,11 +823,18 @@ def delete_project(
         "projekt_geloescht",
         "projekt",
         project_id,
-        {"name": name, "posten_geloest": released, "anhaenge": len(keys)},
+        {
+            "name": name,
+            "posten_geloest": released,
+            "anhaenge": len(keys),
+            "nachweise": len(evidence_keys),
+        },
     )
     db.commit()
     for key in keys:
         remove_document(settings.project_documents_dir, key)
+    for key in evidence_keys:
+        remove_evidence(settings.project_documents_dir / "nachweise", key)
     return {"deleted": True}
 
 
@@ -739,6 +872,7 @@ class ProjectBudgetOut(BaseModel):
 @router.get("/{project_id}/budget")
 def read_budget(project_id: ProjectId, user: Reader, db: DbDep) -> ProjectBudgetOut:
     """Die Budgetposten des Projekts mit geplant und Ist, gesamt und je Geschäftsjahr."""
+    _require(db, user, project_id, "budget", write=False)
     row = _project(db, project_id)
     settings = load_settings(db)
     current = fiscal_year_of(now_utc().date(), settings.start_month)
@@ -837,14 +971,16 @@ def _apply_task(row: ProjectTask, body: TaskIn) -> None:
 
 @router.get("/{project_id}/tasks")
 def list_tasks(project_id: ProjectId, user: Reader, db: DbDep) -> list[TaskOut]:
+    _require(db, user, project_id, "aufgaben", write=False)
     _project(db, project_id)
     return [task_out(row) for row in _ordered_tasks(db, project_id)]
 
 
 @router.post("/{project_id}/tasks", status_code=status.HTTP_201_CREATED)
 def create_task(
-    request: Request, project_id: ProjectId, body: TaskIn, user: Editor, db: DbDep
+    request: Request, project_id: ProjectId, body: TaskIn, user: Reader, db: DbDep
 ) -> TaskOut:
+    _require(db, user, project_id, "aufgaben", write=True)
     _project(db, project_id)
     count = db.scalar(
         select(func.count()).select_from(ProjectTask).where(ProjectTask.project_id == project_id)
@@ -869,9 +1005,10 @@ def update_task(
     project_id: ProjectId,
     task_id: TaskId,
     body: TaskIn,
-    user: Editor,
+    user: Reader,
     db: DbDep,
 ) -> TaskOut:
+    _require(db, user, project_id, "aufgaben", write=True)
     row = _task(db, project_id, task_id)
     _apply_task(row, body)
     _audit(
@@ -889,8 +1026,9 @@ def update_task(
 
 @router.delete("/{project_id}/tasks/{task_id}")
 def delete_task(
-    request: Request, project_id: ProjectId, task_id: TaskId, user: Editor, db: DbDep
+    request: Request, project_id: ProjectId, task_id: TaskId, user: Reader, db: DbDep
 ) -> dict[str, bool]:
+    _require(db, user, project_id, "aufgaben", write=True)
     row = _task(db, project_id, task_id)
     db.delete(row)
     _audit(db, request, user, "aufgabe_geloescht", "aufgabe", task_id, {"projekt": project_id})
@@ -940,6 +1078,7 @@ def _meeting(db: Session, project_id: int, meeting_id: int) -> ProjectMeeting:
 @router.get("/{project_id}/meetings")
 def list_meetings(project_id: ProjectId, user: Reader, db: DbDep) -> list[MeetingListOut]:
     """Alle Jour-Fixe-Einträge, neueste zuerst (ohne Protokolltext)."""
+    _require(db, user, project_id, "jour_fixe", write=False)
     _project(db, project_id)
     rows = db.scalars(
         select(ProjectMeeting)
@@ -970,13 +1109,15 @@ def list_meetings(project_id: ProjectId, user: Reader, db: DbDep) -> list[Meetin
 def read_meeting(
     project_id: ProjectId, meeting_id: MeetingId, user: Reader, db: DbDep
 ) -> MeetingOut:
+    _require(db, user, project_id, "jour_fixe", write=False)
     return meeting_out(db, _meeting(db, project_id, meeting_id))
 
 
 @router.post("/{project_id}/meetings", status_code=status.HTTP_201_CREATED)
 def create_meeting(
-    request: Request, project_id: ProjectId, body: MeetingIn, user: Editor, db: DbDep
+    request: Request, project_id: ProjectId, body: MeetingIn, user: Reader, db: DbDep
 ) -> MeetingOut:
+    _require(db, user, project_id, "jour_fixe", write=True)
     _project(db, project_id)
     row = ProjectMeeting(
         project_id=project_id,
@@ -1008,9 +1149,10 @@ def update_meeting(
     project_id: ProjectId,
     meeting_id: MeetingId,
     body: MeetingIn,
-    user: Editor,
+    user: Reader,
     db: DbDep,
 ) -> MeetingOut:
+    _require(db, user, project_id, "jour_fixe", write=True)
     row = _meeting(db, project_id, meeting_id)
     row.held_on = body.held_on
     row.title = body.title
@@ -1035,10 +1177,11 @@ def delete_meeting(
     request: Request,
     project_id: ProjectId,
     meeting_id: MeetingId,
-    user: Editor,
+    user: Reader,
     db: DbDep,
     settings: SettingsDep,
 ) -> dict[str, bool]:
+    _require(db, user, project_id, "jour_fixe", write=True)
     row = _meeting(db, project_id, meeting_id)
     keys = [entry.key for entry in _meeting_files(db, row.id)]
     db.delete(row)
@@ -1062,12 +1205,13 @@ async def upload_file(
     request: Request,
     project_id: ProjectId,
     meeting_id: MeetingId,
-    user: Editor,
+    user: Reader,
     db: DbDep,
     settings: SettingsDep,
 ) -> MeetingOut:
     """Hängt ein PDF an den Eintrag. Der Inhalt der Anfrage ist die Datei selbst,
     der Dateiname steht im Kopf `X-Dateiname`."""
+    _require(db, user, project_id, "jour_fixe", write=True)
     row = _meeting(db, project_id, meeting_id)
     if len(_meeting_files(db, row.id)) >= FILES_MAX:
         raise HTTPException(
@@ -1139,6 +1283,7 @@ def download_file(
     settings: SettingsDep,
 ) -> FileResponse:
     """Liefert den Anhang als Download, nie zur Anzeige im Browser."""
+    _require(db, user, project_id, "jour_fixe", write=False)
     entry = _file(db, project_id, meeting_id, file_id)
     path = document_path(settings.project_documents_dir, entry.key)
     if path is None or not path.is_file():
@@ -1158,10 +1303,11 @@ def delete_file(
     project_id: ProjectId,
     meeting_id: MeetingId,
     file_id: FileId,
-    user: Editor,
+    user: Reader,
     db: DbDep,
     settings: SettingsDep,
 ) -> MeetingOut:
+    _require(db, user, project_id, "jour_fixe", write=True)
     entry = _file(db, project_id, meeting_id, file_id)
     key, name = entry.key, entry.name
     db.delete(entry)
