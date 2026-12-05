@@ -4,6 +4,12 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.235.1] – 2026-12-05
+
+### Behoben
+- Mailadressen (Profil, Ansprechpartner, Partner) brechen nicht mehr um; reicht der Platz nicht, enden sie mit „…“, die ganze Adresse steht im Tooltip (`MailLink`).
+- Vitrine: Namen auf den Schildern werden nicht mehr getrennt; sie stehen in einer Zeile und werden bei schmalen Plätzen kleiner (Container-Query je Platz).
+
 ## [0.235.0] – 2026-12-05
 
 ### Neu

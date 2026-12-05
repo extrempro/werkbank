@@ -24,6 +24,20 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.235.1",
+    date: "2026-12-05",
+    summary: "Mailadressen ohne Umbruch, Vitrine ohne getrennte Wörter.",
+    sections: [
+      {
+        area: "Profil und Kontakte",
+        entries: [
+          "Mailadressen stehen jetzt immer in einer Zeile. Ist zu wenig Platz, endet die Adresse mit „…“, und die ganze Adresse siehst du, wenn du mit der Maus darauf zeigst.",
+          "Die Namen auf den Schildern in der Vitrine werden nicht mehr getrennt; bei wenig Platz wird die Schrift etwas kleiner.",
+        ],
+      },
+    ],
+  },
+  {
     version: "0.235.0",
     date: "2026-12-05",
     summary: "ACL-Simulator mit Matrix, Hinweisen, Vorlagen und Übertragen.",
