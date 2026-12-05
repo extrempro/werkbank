@@ -175,3 +175,73 @@ test("ACL-Simulator: Matrix, Hinweise, Vorlage und Übertragen", async ({
   ).toBeVisible();
   await expect(page.getByText("GG-Personal").first()).toBeVisible();
 });
+
+test("ACL-Simulator: speichern, Verlauf, zurückholen, Rückfrage beim Verlassen, löschen", async ({
+  page,
+}, testInfo) => {
+  const name = `Testszenario ${testInfo.project.name}`;
+  await loginAs(
+    page,
+    ["Tools.User"],
+    `Sina Speichern ${testInfo.project.name}`,
+  );
+  await page.goto("/it-tools/acl-simulator");
+
+  // Beispiel unter eigenem Namen speichern
+  await page.getByRole("button", { name: "Speichern unter" }).click();
+  const saveAs = page.getByRole("dialog", { name: "Speichern unter" });
+  await expect(saveAs.getByText(/erfundene Namen/)).toBeVisible();
+  await saveAs.getByLabel("Name").fill(name);
+  await expectNoA11yViolations(page);
+  await saveAs.getByRole("button", { name: "Speichern", exact: true }).click();
+  await expect(page.getByText(`„${name}“ ist gespeichert.`)).toBeVisible();
+  await expect(page.getByText("gespeichert", { exact: true })).toBeVisible();
+
+  // ändern: Marke und Rückfrage beim Verlassen
+  await page.getByRole("button", { name: "Einkauf", exact: true }).click();
+  await page.getByRole("button", { name: "Umbenennen" }).click();
+  await page.getByLabel("Neuer Name").fill("Beschaffung");
+  await page.getByRole("button", { name: "Übernehmen" }).click();
+  await expect(page.getByText("nicht gespeichert")).toBeVisible();
+  await page.getByRole("link", { name: "Zurück zu den IT-Tools" }).click();
+  const leave = page.getByRole("alertdialog", { name: "Seite verlassen?" });
+  await expect(leave).toBeVisible();
+  await leave.getByRole("button", { name: "Abbrechen" }).click();
+  await expect(page).toHaveURL(/acl-simulator$/);
+
+  await page.getByRole("button", { name: "Speichern", exact: true }).click();
+  await expect(page.getByText("Das Szenario ist gespeichert.")).toBeVisible();
+
+  // Verlauf: Stand 1 zurückholen
+  await page
+    .getByRole("region", { name: "ACL-Simulator" })
+    .getByRole("button", { name: "Verlauf", exact: true })
+    .click();
+  const versions = page.getByRole("dialog", { name: "Verlauf" });
+  await expect(versions.getByText("Stand 2")).toBeVisible();
+  await expectNoA11yViolations(page);
+  await versions.getByRole("button", { name: "Stand 1 zurückholen" }).click();
+  await page
+    .getByRole("alertdialog")
+    .getByRole("button", { name: "Zurückholen" })
+    .click();
+  await expect(page.getByText(/jetzt Stand 3/)).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Einkauf", exact: true }),
+  ).toBeVisible();
+
+  // Szenarien: öffnen und löschen
+  await page.getByRole("button", { name: "Szenarien" }).click();
+  const list = page.getByRole("dialog", { name: "Szenarien" });
+  await expect(list.getByText(name, { exact: true })).toBeVisible();
+  await expectNoA11yViolations(page);
+  await list.getByRole("button", { name: `${name} löschen` }).click();
+  await page
+    .getByRole("alertdialog")
+    .getByRole("button", { name: "Löschen" })
+    .click();
+  await expect(page.getByText(`„${name}“ ist gelöscht.`)).toBeVisible();
+  await expect(
+    list.getByText("Du hast noch keine Szenarien gespeichert."),
+  ).toBeVisible();
+});

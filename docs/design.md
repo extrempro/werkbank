@@ -190,6 +190,7 @@ Jede Aktion mit Folgen fragt vorher in einem **Bestätigungsdialog** nach (`comp
 - **Inhalt:** Überschrift als Frage mit dem Gegenstand („Rechnung buchen?“), ein bis zwei Sätze, was genau passiert, und der Knopf mit dem Verb der Aktion („Buchen“, „Löschen“), nie „OK“ oder „Ja“. Lässt sich die Aktion nicht zurücknehmen: `danger` (roter Knopf, Warnsymbol, Hinweis „Das lässt sich nicht rückgängig machen.“); lässt sie sich zurücknehmen, steht im Text wie.
 - **Gerät:** PC und Tablet ein Fenster in der Mitte, Handy ein Blatt von unten mit großen Knöpfen untereinander (Aktion oben).
 - **Bedienung:** Der Fokus startet auf „Abbrechen“; Esc, Klick daneben und am Handy Wischen nach unten brechen ab. Während die Aktion läuft, bleibt der Dialog offen und gesperrt; Fehler zeigt die Seite danach an.
+- **Verlassen mit Ungespeichertem:** Hat eine Seite Änderungen, die noch nicht gespeichert sind, zeigt sie die Marke „nicht gespeichert“ und fragt vor dem Verlassen („Seite verlassen?“, Knopf „Verlassen“): beim Wechsel innerhalb der Werkbank und bei Zurück und Vor im Dialog, beim Schließen oder Neuladen mit der Rückfrage des Browsers. Umsetzung nur über `useLeaveGuard(dirty)` aus `components/LeaveGuard.tsx`, die Seite rendert den zurückgegebenen Dialog.
 
 ### Rückmeldungen
 

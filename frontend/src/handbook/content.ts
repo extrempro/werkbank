@@ -3514,6 +3514,14 @@ export const AREAS: readonly Area[] = [
                   "„Auf Untergeordnete übertragen“ zeigt vorher und nachher für jedes Objekt darunter. Unter Windows entfallen dort die eigenen Einträge und die Vererbung wird eingeschaltet; unter Linux werden die benannten Einträge überall gesetzt, wahlweise auch in der Default-ACL.",
                 ],
               },
+              {
+                kind: "text",
+                text: "Mit „Speichern“ legst du dein Szenario auf dem Server ab, „Speichern unter“ legt eine Kopie mit neuem Namen an. Unter „Szenarien“ findest du deine gespeicherten Szenarien und die Beispiele; dort öffnest und löschst du sie. Solange etwas „nicht gespeichert“ ist, fragt die Werkbank, bevor du die Seite verlässt.",
+              },
+              {
+                kind: "text",
+                text: "„Verlauf“ zeigt die letzten 20 Stände eines gespeicherten Szenarios; „Zurückholen“ speichert einen alten Stand als neuen. Gespeicherte Szenarien siehst nur du. Nimm erfundene Namen statt echter Personen, Server und Pfade. Wird dein Konto gelöscht, verschwinden deine Szenarien sofort, ist es 30 Tage deaktiviert, ebenfalls.",
+              },
             ],
             links: [{ to: "/it-tools/acl-simulator", label: "Zum ACL-Simulator" }],
           },
@@ -3543,6 +3551,10 @@ export const AREAS: readonly Area[] = [
               {
                 kind: "text",
                 text: "Die Tools rechnen in deinem Browser. Was du eingibst, geht nicht an den Server und wird nicht gespeichert. Dateien wie Zertifikate oder Bilder bleiben auf deinem Rechner.",
+              },
+              {
+                kind: "text",
+                text: "Ausnahme ist der ACL-Simulator: Szenarien, die du dort mit „Speichern“ ablegst, liegen auf dem Server und nur du siehst sie. Für den Excel-Export der Matrix schickt dein Browser die Matrix an den Server, der daraus die Datei baut und nichts davon behält.",
               },
               {
                 kind: "text",

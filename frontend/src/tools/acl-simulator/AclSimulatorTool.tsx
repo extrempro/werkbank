@@ -1,4 +1,6 @@
 import { useMemo, useState, type FormEvent } from "react";
+import { errorText } from "../../api";
+import { useLeaveGuard } from "../../components/LeaveGuard";
 import { useConfirm } from "../../components/ConfirmDialog";
 import { DetailSheet } from "../../components/DetailSheet";
 import { Feedback, type FeedbackMessage } from "../../components/Feedback";
@@ -64,6 +66,14 @@ import {
 import { AceSheet, InheritanceSheet, LinuxSheet, PrincipalSheet, type LinuxTarget } from "./sheets";
 import { applyAgdlp, applyFreeze, applyTraverseOnly, transfer, type TemplateId } from "./transfer";
 import { HintsView, MatrixView, TemplateSheet, TransferSheet } from "./views";
+import {
+  SaveAsSheet,
+  ScenariosSheet,
+  VersionsSheet,
+  saveScenario,
+  type Loaded,
+  type SavedRef,
+} from "./store";
 
 const PLATFORM_RULES: Record<Platform, string> = {
   windows:
@@ -80,6 +90,9 @@ type Sheet =
   | { kind: "principal"; principalKind: "user" | "group"; id: string | null }
   | { kind: "inherit"; nodeId: string }
   | { kind: "import" }
+  | { kind: "scenarios" }
+  | { kind: "save_as" }
+  | { kind: "versions" }
   | { kind: "template"; nodeId: string }
   | { kind: "transfer"; nodeId: string }
   | null;
@@ -118,6 +131,8 @@ export default function AclSimulatorTool() {
   const [sheet, setSheet] = useState<Sheet>(null);
   const [message, setMessage] = useState<FeedbackMessage | null>(null);
   const [tab, setTab] = useState<Tab>("bearbeiten");
+  const [saved, setSaved] = useState<SavedRef | null>(null);
+  const [saving, setSaving] = useState(false);
   const [ask, dialog] = useConfirm();
   const [request, setRequest] = useState<{ node: string; action: Action; principal: string }>({
     node: "n-angebote",
@@ -129,9 +144,16 @@ export default function AclSimulatorTool() {
     setScenario(next);
     setEdited(true);
   };
-  const replace = (next: Scenario, editable: boolean, text: string) => {
+  const leaveDialog = useLeaveGuard(edited);
+  const replace = (
+    next: Scenario,
+    editable: boolean,
+    text: string,
+    ref: SavedRef | null = null,
+  ) => {
     const run = () => {
       setScenario(next);
+      setSaved(ref);
       setReadOnly(!editable);
       setEdited(false);
       setView(next.platform);
@@ -152,7 +174,7 @@ export default function AclSimulatorTool() {
       ask(
         {
           title: "Änderungen verwerfen?",
-          text: "Deine Änderungen an diesem Szenario sind noch nicht exportiert und gehen verloren.",
+          text: "Deine Änderungen an diesem Szenario sind noch nicht gespeichert und gehen verloren.",
           action: "Verwerfen",
         },
         run,
@@ -214,6 +236,32 @@ export default function AclSimulatorTool() {
     );
   };
 
+  const afterSave = (result: Loaded, text: string) => {
+    setScenario(result.scenario);
+    setSaved(result.ref);
+    setReadOnly(false);
+    setEdited(false);
+    setSheet(null);
+    setMessage({ kind: "status", text });
+  };
+  const save = async () => {
+    if (!saved) return setSheet({ kind: "save_as" });
+    setSaving(true);
+    try {
+      afterSave(
+        await saveScenario({ ...scenario, platform: view }, saved),
+        "Das Szenario ist gespeichert.",
+      );
+    } catch (error) {
+      setMessage({
+        kind: "alert",
+        text: errorText(error, "Das Szenario konnte nicht gespeichert werden."),
+      });
+    } finally {
+      setSaving(false);
+    }
+  };
+
   const exportJson = () => {
     const content = JSON.stringify({ ...scenario, platform: view }, null, 2);
     downloadBlob(new Blob([content], { type: "application/json" }), fileName(scenario.name));
@@ -225,7 +273,8 @@ export default function AclSimulatorTool() {
         <div className="acl-bar-title">
           <strong>{scenario.name}</strong>
           {readOnly && <span className="pill pill-info">Beispiel, nicht änderbar</span>}
-          {!readOnly && edited && <span className="pill pill-todo">geändert</span>}
+          {!readOnly && edited && <span className="pill pill-todo">nicht gespeichert</span>}
+          {saved && !edited && <span className="pill pill-ok">gespeichert</span>}
         </div>
         <div className="actions acl-bar-actions">
           {readOnly && (
@@ -243,12 +292,38 @@ export default function AclSimulatorTool() {
               Als Kopie bearbeiten
             </button>
           )}
+          {!readOnly && (
+            <button
+              type="button"
+              className="button button-primary"
+              disabled={saving || (saved !== null && !edited)}
+              onClick={() => void save()}
+            >
+              Speichern
+            </button>
+          )}
           <button
             type="button"
             className="button button-secondary"
-            onClick={() => replace(exampleScenario(), false, "Das Beispiel ist geladen.")}
+            onClick={() => setSheet({ kind: "save_as" })}
           >
-            Beispiel laden
+            Speichern unter
+          </button>
+          {saved && (
+            <button
+              type="button"
+              className="button button-secondary"
+              onClick={() => setSheet({ kind: "versions" })}
+            >
+              Verlauf
+            </button>
+          )}
+          <button
+            type="button"
+            className="button button-secondary"
+            onClick={() => setSheet({ kind: "scenarios" })}
+          >
+            Szenarien
           </button>
           <button
             type="button"
@@ -515,6 +590,39 @@ export default function AclSimulatorTool() {
           }
         />
       )}
+      {sheet?.kind === "scenarios" && (
+        <ScenariosSheet
+          current={saved?.id ?? null}
+          onClose={() => setSheet(null)}
+          onOpen={(result) =>
+            replace(result.scenario, true, `„${result.scenario.name}“ ist geöffnet.`, result.ref)
+          }
+          onExample={() => replace(exampleScenario(), false, "Das Beispiel ist geladen.")}
+          onDeleted={(id, name) => {
+            if (saved?.id === id) {
+              setSaved(null);
+              setEdited(true);
+            }
+            setMessage({ kind: "status", text: `„${name}“ ist gelöscht.` });
+          }}
+        />
+      )}
+      {sheet?.kind === "save_as" && (
+        <SaveAsSheet
+          scenario={{ ...scenario, platform: view }}
+          onClose={() => setSheet(null)}
+          onSaved={(result) => afterSave(result, `„${result.scenario.name}“ ist gespeichert.`)}
+        />
+      )}
+      {sheet?.kind === "versions" && saved && (
+        <VersionsSheet
+          current={saved}
+          onClose={() => setSheet(null)}
+          onRestored={(result) =>
+            afterSave(result, `Stand ist zurückgeholt; jetzt Stand ${result.ref.revision}.`)
+          }
+        />
+      )}
       {sheet?.kind === "import" && (
         <ImportSheet
           onClose={() => setSheet(null)}
@@ -522,6 +630,7 @@ export default function AclSimulatorTool() {
         />
       )}
       {dialog}
+      {leaveDialog}
       <Feedback message={message} onClose={() => setMessage(null)} />
     </div>
   );

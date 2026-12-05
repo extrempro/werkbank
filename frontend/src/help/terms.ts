@@ -900,6 +900,16 @@ export const HELP = {
     text: "Unter Windows entfallen darunter alle eigenen Einträge, und es gilt nur noch Geerbtes. Unter Linux werden die benannten Einträge darunter überall gesetzt.",
     topic: ["it-tools", "acl-simulator"],
   },
+  "acl.szenarien": {
+    term: "Gespeicherte Szenarien",
+    text: "Szenarien, die du auf dem Server gespeichert hast; nur du siehst sie. Nimm erfundene Namen statt echter Personen und Server.",
+    topic: ["it-tools", "acl-simulator"],
+  },
+  "acl.verlauf": {
+    term: "Verlauf eines Szenarios",
+    text: "Jedes Speichern legt einen Stand an, die letzten 20 bleiben. Zurückholen speichert einen alten Stand als neuen.",
+    topic: ["it-tools", "acl-simulator"],
+  },
 } as const satisfies Record<string, HelpTerm>;
 
 export type HelpKey = keyof typeof HELP;
