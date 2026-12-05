@@ -4,6 +4,12 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.233.1] – 2026-12-05
+
+### Behoben
+- Mailadressen brechen auf dem Profil, bei Ansprechpartnern im Projekt und bei Partnern im IT-Budget nur noch sinnvoll um; der Teil nach dem @ bleibt zusammen (`components/MailLink.tsx`).
+- Schilder in der Vitrine trennen lange Wörter mit Bindestrich statt sie abzuschneiden.
+
 ## [0.233.0] – 2026-12-05
 
 ### Geändert
