@@ -15,11 +15,48 @@ export function usePath(): string {
   return path;
 }
 
+/**
+ * Wächter beim Verlassen (components/LeaveGuard.tsx): bekommt eine Funktion, die den Wechsel
+ * ausführt, und entscheidet, ob er sie aufruft. Nur einer zugleich.
+ */
+export type LeaveGuard = (proceed: () => void) => void;
+let leaveGuard: LeaveGuard | null = null;
+let currentUrl =
+  typeof window === "undefined" ? "" : window.location.pathname + window.location.search;
+
+export function setLeaveGuard(guard: LeaveGuard | null): void {
+  leaveGuard = guard;
+  currentUrl = window.location.pathname + window.location.search;
+}
+
+function go(path: string): void {
+  window.history.pushState(null, "", path);
+  currentUrl = path;
+  window.dispatchEvent(new Event("werkbank:navigate"));
+}
+
 export function navigate(path: string): void {
-  if (path !== window.location.pathname + window.location.search) {
-    window.history.pushState(null, "", path);
-    window.dispatchEvent(new Event("werkbank:navigate"));
+  if (path === window.location.pathname + window.location.search) return;
+  if (leaveGuard) {
+    leaveGuard(() => go(path));
+    return;
   }
+  go(path);
+}
+
+// Zurück und Vor im Browser: Mit Wächter erst zurück zur Seite, dann fragen. Der Listener
+// steht vor allen anderen und hält sie an, solange gefragt wird.
+if (typeof window !== "undefined") {
+  window.addEventListener("popstate", (event) => {
+    const target = window.location.pathname + window.location.search;
+    if (!leaveGuard || target === currentUrl) {
+      currentUrl = target;
+      return;
+    }
+    event.stopImmediatePropagation();
+    window.history.pushState(null, "", currentUrl);
+    leaveGuard(() => go(target));
+  });
 }
 
 /** Wert eines Parameters aus der Adresszeile (z. B. `q` in `/suche?q=teams`), sonst leer. */

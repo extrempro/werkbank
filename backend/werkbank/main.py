@@ -113,6 +113,7 @@ from werkbank.modules.tickets.uploads_api import router as tickets_uploads_route
 from werkbank.modules.tickets.work_api import router as tickets_work_router
 from werkbank.modules.tools.account import router as tools_account_router
 from werkbank.modules.tools.acl_export import router as tools_acl_router
+from werkbank.modules.tools.acl_store import router as tools_acl_store_router
 from werkbank.modules.tools.api import router as tools_router
 from werkbank.modules.tools.html_preview import router as tools_html_router
 from werkbank.security import SecurityHeadersMiddleware
@@ -231,6 +232,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(tools_html_router)
     app.include_router(tools_account_router)
     app.include_router(tools_acl_router)
+    app.include_router(tools_acl_store_router)
     app.include_router(monitoring_router)
     app.include_router(monitoring_admin_router)
     app.include_router(zabbix_router)

@@ -23028,3 +23028,28 @@ button.schedule-list-open {
 .acl-transfer-lines li {
   overflow-wrap: anywhere;
 }
+
+.acl-stored {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.acl-stored > li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 0;
+  border-top: 1px solid var(--farbe-rand);
+}
+
+.acl-stored > li > div:first-child {
+  flex: 1 1 14rem;
+  min-width: 0;
+}
+
+.acl-stored .pill {
+  margin-left: 8px;
+}

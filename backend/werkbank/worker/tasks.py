@@ -95,6 +95,9 @@ from werkbank.modules.tickets.jobs import (
     retention_job,
 )
 from werkbank.modules.tickets.notifications import tickets_notifications
+from werkbank.modules.tools.acl_store import CLEANUP_INTERVAL as ACL_CLEANUP_INTERVAL
+from werkbank.modules.tools.acl_store import CLEANUP_JOB as ACL_CLEANUP
+from werkbank.modules.tools.acl_store import cleanup_job as acl_cleanup_job
 from werkbank.worker.jobs import JobType
 
 CLEANUP = "kern.aufraeumen"
@@ -231,6 +234,7 @@ def build_registry(settings: Settings) -> dict[str, JobType]:
         registry[COLLECT] = JobType(
             handler=collect_job, interval=timedelta(hours=max(settings.collector_interval_hours, 1))
         )
+        registry[ACL_CLEANUP] = JobType(handler=acl_cleanup_job, interval=ACL_CLEANUP_INTERVAL)
         registry[LICENSING_SYNC] = JobType(
             handler=licensing_sync_job, interval=LICENSING_SYNC_INTERVAL
         )
