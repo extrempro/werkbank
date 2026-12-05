@@ -11,6 +11,7 @@ import {
   type Project,
   type ProjectSummary,
 } from "./api";
+import { areasFor, projectGroups } from "../../navigation";
 import { applyFormat, parseInline, parseMarkdown, plainExcerpt } from "./markdown";
 import { Markdown } from "./Markdown";
 import { ProjectPage } from "./ProjectPage";
@@ -62,6 +63,23 @@ const summary: ProjectSummary = {
   budget: sums,
   open_tasks: 2,
   last_meeting_on: "2026-03-05",
+  member_role: null,
+};
+
+const contactBase = {
+  oid: null,
+  budget_contact_id: null,
+  partner_id: null,
+  partner_name: "",
+  function: "",
+  topics: [],
+  email: "",
+  phone: "",
+  mobile: "",
+  url: "",
+  is_primary: false,
+  active: true,
+  contact: "",
 };
 
 const project: Project = {
@@ -74,22 +92,36 @@ const project: Project = {
   budget_approved_on: null,
   budget_note: "",
   budget: sums,
-  people: [
+  contacts: [
     {
+      ...contactBase,
+      id: 1,
+      kind: "intern",
       name: "Erika Beispiel",
       role: "Projektleitung",
-      kind: "intern",
-      organisation: "",
-      contact: "",
+      oid: "11111111-1111-1111-1111-111111111111",
     },
     {
+      ...contactBase,
+      id: 2,
+      kind: "extern",
       name: "Jana Muster",
       role: "Technik",
-      kind: "extern",
-      organisation: "Beispiel GmbH",
-      contact: "jana@example.com",
+      budget_contact_id: 7,
+      partner_id: 4,
+      partner_name: "Beispiel GmbH",
+      email: "jana@example.com",
+      is_primary: true,
     },
   ],
+  modules: ["budget", "jour_fixe", "aufgaben", "nachweise", "links"],
+  members_only: true,
+  access: {
+    manage: false,
+    member_role: "lesen",
+    rights: { budget: "read", jour_fixe: "read", aufgaben: "read", nachweise: "read" },
+  },
+  evidence_count: 0,
   links: [{ label: "Ablage", url: "https://ablage.example.com/projekt" }],
   open_tasks: 1,
   tasks: [
@@ -114,6 +146,16 @@ const project: Project = {
   year_label: "Geschäftsjahr",
 };
 
+/** Dasselbe Projekt aus Sicht der Projektleitung. */
+const led: Project = {
+  ...project,
+  access: {
+    manage: true,
+    member_role: "leitung",
+    rights: { budget: "write", jour_fixe: "write", aufgaben: "write", nachweise: "write" },
+  },
+};
+
 describe("Pfade und Hilfen", () => {
   it("liest Projekt und Reiter aus dem Pfad", () => {
     expect(parseProjectPath("/projekte/12")).toEqual({ id: 12, tab: "uebersicht" });
@@ -122,6 +164,26 @@ describe("Pfade und Hilfen", () => {
     expect(parseProjectPath("/projekte")).toBeNull();
     expect(projectPath(12)).toBe("/projekte/12");
     expect(projectPath(12, "budget")).toBe("/projekte/12/budget");
+  });
+
+  it("setzt die Projekte ins Menü: laufende offen, abgeschlossene zugeklappt", () => {
+    const groups = projectGroups([
+      { id: 1, name: "WLAN", status: "aktiv" },
+      { id: 2, name: "Telefonie", status: "geplant" },
+      { id: 3, name: "Archiv", status: "abgeschlossen" },
+    ]);
+    expect(groups.map((group) => [group.title, group.collapsed ?? false])).toEqual([
+      [null, false],
+      ["Laufend", false],
+      ["Abgeschlossen", true],
+    ]);
+    expect(groups[1]?.items).toEqual([
+      { path: "/projekte/1", label: "WLAN", icon: "projekte" },
+      { path: "/projekte/2", label: "Telefonie", icon: "projekte", detail: "geplant" },
+    ]);
+    // Ohne Projekte nur die Übersicht; ohne Recht kein Bereich
+    expect(projectGroups([]).map((group) => group.title)).toEqual([null]);
+    expect(areasFor(["Budget.Reader"]).some((area) => area.id === "projekte")).toBe(false);
   });
 
   it("lässt nur https-Links zu", () => {
@@ -147,6 +209,7 @@ describe("Pfade und Hilfen", () => {
     expect(periodText(null, null)).toBe("");
     expect(initials("Erika Beispiel")).toBe("EB");
     expect(initials("  jana  ")).toBe("J");
+    expect(parseProjectPath("/projekte/12/nachweise")).toEqual({ id: 12, tab: "nachweise" });
   });
 
   it("filtert Projekte nach Status und Suchtext", () => {
@@ -293,27 +356,73 @@ describe("Seiten", () => {
     expect(screen.queryByRole("button", { name: "Neues Projekt" })).toBeNull();
   });
 
-  it("zeigt die Übersicht mit Budget, offenen Punkten, Personen und Links", async () => {
+  it("zeigt die Übersicht mit Budget, offenen Punkten, Ansprechpartnern und Links", async () => {
     stubFetch({ "GET /api/projects/3": project });
     render(<ProjectPage projectId={3} tab="uebersicht" roles={["Projekte.Reader"]} />);
     expect(await screen.findByRole("heading", { level: 1, name: "WLAN-Erneuerung" })).toBeVisible();
     expect(screen.getByText("Angebote vergleichen")).toBeVisible();
     expect(screen.getByText("Jana Muster")).toBeVisible();
+    expect(screen.getByText("Beispiel GmbH")).toBeVisible();
+    expect(screen.getByRole("link", { name: "jana@example.com" })).toHaveAttribute(
+      "href",
+      "mailto:jana@example.com",
+    );
+    expect(screen.getByRole("link", { name: "Erika Beispiel" })).toHaveAttribute(
+      "href",
+      "/personen/11111111-1111-1111-1111-111111111111",
+    );
+    expect(screen.getByText("Deine Rolle: Lesen")).toBeVisible();
+    // Ohne Projektleitung kein Hinzufügen
+    expect(screen.queryByRole("button", { name: "Hinzufügen" })).toBeNull();
     expect(screen.getByRole("link", { name: /Ablage/ })).toHaveAttribute(
       "href",
       "https://ablage.example.com/projekt",
     );
     expect(screen.getByText("Ausleuchtung fertig")).toBeVisible();
-    // Ohne Bearbeitungsrecht gibt es keinen Reiter Einstellungen.
+    // Ohne Projektleitung gibt es keinen Reiter Einstellungen.
     const tabs = within(screen.getByRole("navigation", { name: "Bereiche des Projekts" }));
     expect(tabs.queryByRole("link", { name: "Einstellungen" })).toBeNull();
     expect(tabs.getByRole("link", { name: "Übersicht" })).toHaveAttribute("aria-current", "page");
   });
 
-  it("prüft die Einstellungen vor dem Speichern und speichert Personen und Links", async () => {
+  it("blendet Reiter aus, wenn das Modul aus ist oder das Recht fehlt", async () => {
+    stubFetch({
+      "GET /api/projects/3": {
+        ...project,
+        budget: null,
+        modules: ["jour_fixe", "aufgaben", "links"],
+        access: {
+          ...project.access,
+          rights: { budget: "none", jour_fixe: "read", aufgaben: "none", nachweise: "none" },
+        },
+      },
+    });
+    render(<ProjectPage projectId={3} tab="budget" roles={["Projekte.Reader"]} />);
+    const tabs = within(await screen.findByRole("navigation", { name: "Bereiche des Projekts" }));
+    expect(tabs.getAllByRole("link").map((link) => link.textContent)).toEqual([
+      "Übersicht",
+      "Jour Fixe",
+    ]);
+    expect(screen.getByText(/ausgeschaltet oder du hast darauf kein Recht/)).toBeVisible();
+  });
+
+  it("prüft die Einstellungen vor dem Speichern und speichert Links", async () => {
     const calls = stubFetch({
-      "GET /api/projects/3": project,
-      "PUT /api/projects/3": project,
+      "GET /api/projects/3": led,
+      "PUT /api/projects/3": led,
+      "GET /api/projects/3/team": {
+        members_only: true,
+        modules: led.modules,
+        members: [
+          {
+            oid: "11111111-1111-1111-1111-111111111111",
+            name: "Erika Beispiel",
+            role: "leitung",
+            rights: led.access.rights,
+          },
+        ],
+        access: led.access,
+      },
     });
     render(<ProjectPage projectId={3} tab="einstellungen" roles={["Projekte.Editor"]} />);
     await screen.findByRole("heading", { name: "Allgemein" });
@@ -330,17 +439,114 @@ describe("Seiten", () => {
       name: "WLAN-Erneuerung",
       budget_cents: 1_200_000,
       links: [{ label: "Ablage", url: "https://ablage.example.com/neu" }],
-      people: [
-        { name: "Erika Beispiel", kind: "intern" },
-        { name: "Jana Muster", kind: "extern" },
-      ],
     });
+    expect(calls.find((call) => call.method === "PUT")?.body).not.toHaveProperty("people");
+  });
+
+  it("speichert Module und Mitglieder mit Rechten je Modul", async () => {
+    const lead = {
+      oid: "11111111-1111-1111-1111-111111111111",
+      name: "Erika Beispiel",
+      role: "leitung",
+      rights: led.access.rights,
+    };
+    const worker = {
+      oid: "22222222-2222-2222-2222-222222222222",
+      name: "Tom Test",
+      role: "mitarbeit",
+      rights: { budget: "read", jour_fixe: "write", aufgaben: "write", nachweise: "write" },
+    };
+    const calls = stubFetch({
+      "GET /api/projects/3": led,
+      "GET /api/projects/3/team": {
+        members_only: true,
+        modules: led.modules,
+        members: [lead, worker],
+        access: led.access,
+      },
+      "PUT /api/projects/3/team": {
+        members_only: true,
+        modules: ["budget", "jour_fixe", "nachweise", "links"],
+        members: [lead, { ...worker, rights: { ...worker.rights, budget: "none" } }],
+        access: led.access,
+      },
+    });
+    render(<ProjectPage projectId={3} tab="einstellungen" roles={["Projekte.Editor"]} />);
+    const tasks = await screen.findByRole("switch", { name: /Aufgaben/ });
+    fireEvent.click(tasks);
+    fireEvent.change(screen.getByLabelText("Budget für Tom Test"), { target: { value: "none" } });
+    // Für die Projektleitung gibt es keine Auswahl je Modul
+    expect(screen.queryByLabelText("Budget für Erika Beispiel")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Mitglieder und Module speichern" }));
+    expect(await screen.findByText("Mitglieder und Module sind gespeichert.")).toBeVisible();
+    expect(calls.find((call) => call.method === "PUT")?.body).toEqual({
+      members_only: true,
+      modules: ["budget", "jour_fixe", "nachweise", "links"],
+      members: [lead, { ...worker, rights: { ...worker.rights, budget: "none" } }],
+    });
+  });
+
+  it("zeigt Nachweise mit Vorschau je Art", async () => {
+    const evidence = {
+      id: 5,
+      kind: "mail",
+      title: "Zusage Termin",
+      happened_on: "2026-11-04",
+      partner_id: 4,
+      partner_name: "Beispiel GmbH",
+      note: "",
+      filename: "zusage.eml",
+      size: 2048,
+      content_type: "message/rfc822",
+      preview: "mail",
+      created_at: "2026-11-05T10:00:00Z",
+      created_by_name: "Erika Beispiel",
+      created_by_oid: "11111111-1111-1111-1111-111111111111",
+    };
+    const pdf = {
+      ...evidence,
+      id: 6,
+      kind: "angebot",
+      title: "Angebot",
+      filename: "angebot.pdf",
+      content_type: "application/pdf",
+      preview: "pdf",
+    };
+    stubFetch({
+      "GET /api/projects/3": project,
+      "GET /api/projects/3/evidence": [evidence, pdf],
+      "GET /api/projects/3/evidence/5/mail": {
+        sender: "Ina Beispiel <ina@example.com>",
+        to: "projekt@example.com",
+        cc: "",
+        date: "2026-11-04T10:00:00+01:00",
+        subject: "Zusage Termin",
+        text: "Der Termin steht.",
+        truncated: false,
+        attachments: ["angebot.pdf"],
+      },
+    });
+    render(<ProjectPage projectId={3} tab="nachweise" roles={["Projekte.Reader"]} />);
+    const list = await screen.findByRole("region", { name: "Liste der Nachweise" });
+    expect(screen.getByText("2 von 2")).toBeVisible();
+    // Lesen: kein Hochladen
+    expect(screen.queryByRole("heading", { name: "Nachweis hochladen" })).toBeNull();
+    fireEvent.click(within(list).getByRole("button", { name: "Angebot" }));
+    expect(screen.getByRole("link", { name: /Ansehen/ })).toHaveAttribute(
+      "href",
+      "/api/projects/3/evidence/6/file?view=true",
+    );
+    expect(screen.queryByRole("button", { name: "Löschen" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Detail schließen" }));
+    fireEvent.click(within(list).getByRole("button", { name: "Zusage Termin" }));
+    expect(await screen.findByText("Der Termin steht.")).toBeVisible();
+    expect(screen.getByText("Anhänge in der Mail: angebot.pdf")).toBeVisible();
   });
 
   it("zeigt Jour-Fixe-Einträge und legt einen neuen an", async () => {
     const meeting = project.last_meeting;
     const calls = stubFetch({
-      "GET /api/projects/3": project,
+      "GET /api/projects/3": led,
       "GET /api/projects/3/meetings": [
         { id: 9, held_on: "2026-03-05", title: "Jour Fixe", files: 1, updated_at: "" },
       ],
@@ -372,7 +578,7 @@ describe("Seiten", () => {
   it("hakt Aufgaben ab", async () => {
     const task = project.tasks[0];
     const calls = stubFetch({
-      "GET /api/projects/3": project,
+      "GET /api/projects/3": led,
       "GET /api/projects/3/tasks": [task],
       "PUT /api/projects/3/tasks/1": { ...task, done: true },
     });

@@ -19,6 +19,7 @@ from sqlalchemy import (
     func,
 )
 from sqlalchemy import text as sql_text
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
 from werkbank.db import Base
@@ -40,30 +41,91 @@ class Project(Base):
     budget_cents: Mapped[int | None] = mapped_column(BigInteger)
     budget_approved_on: Mapped[date | None] = mapped_column(Date)
     budget_note: Mapped[str] = mapped_column(String(200), default="", server_default="")
+    # Eingeschaltete Module (OPTIONAL_MODULES in access.py); die Übersicht ist immer da.
+    modules: Mapped[list[str]] = mapped_column(
+        JSONB,
+        default=lambda: ["budget", "jour_fixe", "aufgaben", "nachweise", "links"],
+        server_default=sql_text(
+            '\'["budget", "jour_fixe", "aufgaben", "nachweise", "links"]\'::jsonb'
+        ),
+    )
+    # True: nur Mitglieder (und Projekte-Verwaltung) sehen das Projekt.
+    # False: alle mit Recht auf IT-Projekte, wie vor den Rechten je Projekt.
+    members_only: Mapped[bool] = mapped_column(
+        Boolean, default=True, server_default=sql_text("true")
+    )
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
     )
 
 
-class ProjectPerson(Base):
-    """Ein Ansprechpartner, intern oder extern, als Freitext (keine Abfrage aus Entra)."""
+class ProjectMember(Base):
+    """Eine Person im Projekt (aus Entra) mit Rolle und Rechten je Modul."""
 
-    __tablename__ = "project_people"
+    __tablename__ = "project_members"
+
+    project_id: Mapped[int] = mapped_column(
+        ForeignKey("projects.id", ondelete="CASCADE"), primary_key=True
+    )
+    oid: Mapped[str] = mapped_column(String(64), primary_key=True, index=True)
+    name: Mapped[str] = mapped_column(String(256), default="", server_default="")
+    # „leitung“, „mitarbeit“ oder „lesen“
+    role: Mapped[str] = mapped_column(String(16))
+    # Je Modul „none“, „read“ oder „write“ (nur für Mitarbeit und Lesen)
+    rights: Mapped[dict[str, str]] = mapped_column(
+        JSONB, default=dict, server_default=sql_text("'{}'::jsonb")
+    )
+
+
+class ProjectContact(Base):
+    """Ein Ansprechpartner im Projekt: intern eine Person aus Entra, extern ein Ansprechpartner
+    eines Partners aus dem IT-Budget. Einträge ohne Objekt-ID bzw. Partner stammen aus der
+    Zeit, als Ansprechpartner Freitext waren."""
+
+    __tablename__ = "project_contacts"
 
     id: Mapped[int] = mapped_column(primary_key=True)
     project_id: Mapped[int] = mapped_column(
         ForeignKey("projects.id", ondelete="CASCADE"), index=True
     )
     position: Mapped[int] = mapped_column(Integer)
-    name: Mapped[str] = mapped_column(String(160))
-    # Rolle im Projekt, z. B. Projektleitung
-    role: Mapped[str] = mapped_column(String(120), default="", server_default="")
-    # intern oder extern
+    # „intern“ oder „extern“
     kind: Mapped[str] = mapped_column(String(8))
-    organisation: Mapped[str] = mapped_column(String(160), default="", server_default="")
-    # Mail-Adresse oder Telefonnummer, nur als Text
+    oid: Mapped[str | None] = mapped_column(String(64))
+    name: Mapped[str] = mapped_column(String(160), default="", server_default="")
+    # Rolle im Projekt, z. B. „Projektleitung Dienstleister“
+    role: Mapped[str] = mapped_column(String(120), default="", server_default="")
+    # Extern: Ansprechpartner im IT-Budget; solange verwendet, lässt er sich dort nicht löschen
+    budget_contact_id: Mapped[int | None] = mapped_column(
+        ForeignKey("budget_contacts.id", ondelete="RESTRICT"), index=True
+    )
+    # Nur alte Freitext-Einträge: Kontaktweg als Text
     contact: Mapped[str] = mapped_column(String(200), default="", server_default="")
+
+
+class ProjectEvidence(Base):
+    """Ein Nachweis im Projekt (Angebot, Beauftragung, Mail …) mit einer Datei."""
+
+    __tablename__ = "project_evidence"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    project_id: Mapped[int] = mapped_column(
+        ForeignKey("projects.id", ondelete="CASCADE"), index=True
+    )
+    kind: Mapped[str] = mapped_column(String(16))
+    title: Mapped[str] = mapped_column(String(160))
+    happened_on: Mapped[date] = mapped_column(Date)
+    partner_id: Mapped[int | None] = mapped_column(
+        ForeignKey("budget_partners.id", ondelete="RESTRICT"), index=True
+    )
+    note: Mapped[str] = mapped_column(String(500), default="", server_default="")
+    filename: Mapped[str] = mapped_column(String(200))
+    key: Mapped[str] = mapped_column(String(64))
+    size: Mapped[int] = mapped_column(Integer)
+    content_type: Mapped[str] = mapped_column(String(80))
+    created_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id"))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
 class ProjectLink(Base):

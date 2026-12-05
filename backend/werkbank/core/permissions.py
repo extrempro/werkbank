@@ -75,10 +75,12 @@ AREAS: tuple[Area, ...] = (
     Area(
         "projekte",
         "IT-Projekte",
-        "Projekte mit Budget, Jour Fixe und Aufgaben ansehen oder pflegen.",
+        "Lesen und Bearbeiten: Projekte, in denen du Mitglied bist oder die für alle offen "
+        "sind; Bearbeiten legt zusätzlich Projekte an. Verwalten: alle Projekte.",
         _levels(
             ("Lesen", [Role.PROJECTS_READER]),
             ("Bearbeiten", [Role.PROJECTS_READER, Role.PROJECTS_EDITOR]),
+            ("Verwalten", [Role.PROJECTS_READER, Role.PROJECTS_EDITOR, Role.PROJECTS_ADMIN]),
         ),
     ),
     Area(

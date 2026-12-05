@@ -24,6 +24,30 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.231.0",
+    date: "2026-12-04",
+    summary:
+      "IT-Projekte mit Projekten im Menü, Rechten je Projekt, Ansprechpartnern aus dem IT-Budget und Nachweisen.",
+    sections: [
+      {
+        area: "IT-Projekte",
+        entries: [
+          "Deine Projekte stehen jetzt direkt im Menü: laufende unter „Laufend“, abgeschlossene zugeklappt darunter.",
+          "Jedes Projekt hat Mitglieder mit Rolle (Projektleitung, Mitarbeit, Lesen) und Rechten je Teil. Neue Projekte sehen nur ihre Mitglieder, bestehende bleiben für alle offen wie bisher.",
+          "Die Projektleitung schaltet Budget, Jour Fixe, Aufgaben, Nachweise und Links je Projekt ein oder aus.",
+          "Ansprechpartner funktionieren wie bei den Partnern im IT-Budget: intern Personen aus der Werkbank, extern Ansprechpartner der Partner mit Mail und Telefon.",
+          "Neuer Reiter „Nachweise“ für Angebote, Beauftragungen, wichtige Mails und Verträge, mit Vorschau für PDF, Bilder und Mails.",
+        ],
+      },
+      {
+        area: "IT-Budget",
+        entries: [
+          "Beim Partner siehst du, in welchen IT-Projekten er verwendet wird. Was ein Projekt nutzt, lässt sich nicht versehentlich löschen.",
+        ],
+      },
+    ],
+  },
+  {
     version: "0.230.0",
     date: "2026-12-04",
     summary: "Angeheftete und zuletzt besuchte Seiten stehen nur noch im Menü.",

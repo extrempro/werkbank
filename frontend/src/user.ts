@@ -17,6 +17,7 @@ const ROLE_LABELS: readonly (readonly [string, string])[] = [
   ["FortiGate.Reader", "FortiGate"],
   ["NetBird.Reader", "NetBird"],
   ["NetBird.Approver", "NetBird"],
+  ["Projekte.Admin", "IT-Projekte"],
   ["Projekte.Editor", "IT-Projekte"],
   ["Projekte.Reader", "IT-Projekte"],
   ["Bestand.Editor", "IT-Bestand"],
@@ -69,8 +70,17 @@ const RIGHT_AREAS: readonly RightArea[] = [
   {
     name: "IT-Projekte",
     levels: [
-      ["Bearbeiten", "Projekte.Editor", "Projekte, Jour Fixe und Aufgaben pflegen"],
-      ["Lesen", "Projekte.Reader", "Projekte mit Budget, Jour Fixe und Aufgaben ansehen"],
+      [
+        "Verwalten",
+        "Projekte.Admin",
+        "Alle Projekte sehen und verwalten, auch die nur für Mitglieder",
+      ],
+      ["Bearbeiten", "Projekte.Editor", "Projekte anlegen; in offenen Projekten alles pflegen"],
+      [
+        "Lesen",
+        "Projekte.Reader",
+        "Eigene und offene Projekte ansehen; was du darfst, regelt das Projekt",
+      ],
     ],
   },
   {

@@ -291,8 +291,22 @@ def update_contact(
 
 @router.delete("/contacts/{contact_id}", status_code=status.HTTP_204_NO_CONTENT)
 def delete_contact(request: Request, contact_id: ContactId, user: Editor, db: DbDep) -> None:
-    """Löscht endgültig; Verträge fallen auf den Hauptkontakt zurück."""
+    """Löscht endgültig; Verträge fallen auf den Hauptkontakt zurück. Solange ein IT-Projekt
+    den Ansprechpartner nutzt, geht das nicht (dann „früher“ markieren)."""
     row = _contact(db, contact_id)
+    from werkbank.modules.projects.models import ProjectContact
+
+    used = len(
+        db.scalars(
+            select(ProjectContact.project_id).where(ProjectContact.budget_contact_id == row.id)
+        ).all()
+    )
+    if used:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=f"{row.name} wird in {used} IT-Projekt(en) verwendet. Nimm ihn dort zuerst "
+            "heraus oder markiere ihn als früheren Ansprechpartner.",
+        )
     partner_id = row.partner_id
     db.execute(
         update(BudgetContract).where(BudgetContract.contact_id == row.id).values(contact_id=None)

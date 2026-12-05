@@ -90,7 +90,9 @@ from werkbank.modules.monitoring.zabbix.api import router as zabbix_router
 from werkbank.modules.monitoring.zabbix.reports_api import router as zabbix_reports_router
 from werkbank.modules.people.api import router as people_router
 from werkbank.modules.projects.api import router as projects_router
+from werkbank.modules.projects.evidence_api import router as projects_evidence_router
 from werkbank.modules.projects.search import projects_search
+from werkbank.modules.projects.team_api import router as projects_team_router
 from werkbank.modules.tenant.api import router as tenant_router
 from werkbank.modules.tenant.tasks import tenant_tasks
 from werkbank.modules.tenant.usage_api import router as tenant_usage_router
@@ -198,6 +200,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(budget_bulk_router)
     app.include_router(budget_contacts_router)
     app.include_router(budget_imports_router)
+    # Vor dem Hauptrouter: feste Pfade wie /api/projects/people vor /{project_id}
+    app.include_router(projects_team_router)
+    app.include_router(projects_evidence_router)
     app.include_router(projects_router)
     app.include_router(doku_router)
     app.include_router(doku_d3_router)

@@ -4,6 +4,21 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.231.0] – 2026-12-04
+
+### Neu
+- IT-Projekte im Menü: unter „Übersicht“ stehen die sichtbaren Projekte, laufende unter „Laufend“, abgeschlossene eingeklappt unter „Abgeschlossen“; Projekte lassen sich anheften.
+- Rechte je Projekt (`projects/access.py`, `project_members`): Mitglieder aus Entra mit Rolle Projektleitung, Mitarbeit oder Lesen und Rechten je Modul (Budget, Jour Fixe, Aufgaben, Nachweise); Sichtbarkeit „nur Mitglieder“ (Vorgabe für neue Projekte, wer anlegt, leitet) oder offen für alle mit Recht auf IT-Projekte. Neue Stufe „Verwalten“ (`Projekte.Admin`) sieht und verwaltet alle Projekte. `GET/PUT /api/projects/{id}/team`, `GET /api/projects/people`.
+- Module je Projekt ein- und ausschalten (Budget, Jour Fixe, Aufgaben, Nachweise, Links); ausgeschaltet verschwinden die Reiter, die Daten bleiben.
+- Ansprechpartner wie bei den Partnern im IT-Budget: intern Personen aus Entra mit Avatar, extern Ansprechpartner von Partnern aus dem IT-Budget mit Funktion, Zuständigkeiten und Kontaktwegen; neue Partner und Ansprechpartner lassen sich im Projekt anlegen (`project_contacts`, `GET /api/projects/partners`, `POST/PUT/DELETE /api/projects/{id}/contacts`).
+- Reiter „Nachweise“: Angebote, Beauftragungen, Mails, Verträge, Abnahmen, Rechnungen als PDF, PNG, JPG, .eml oder .msg (am Inhalt erkannt, bis 20 MB), mit Suche, Filter, Sortieren, Gruppieren und Excel-Export; Vorschau wie bei Ticket-Anhängen (PDF im neuen Tab, Bilder in der Ansicht, Mails als Text, .msg nur Download); bei .eml Titel und Datum vorbelegt (`project_evidence`, `/api/projects/{id}/evidence…`).
+- IT-Budget: Partnerseite zeigt „In Projekten verwendet“ (`GET /api/budget/partners/{id}/projects`); Ansprechpartner und Partner, die ein Projekt nutzt, lassen sich nicht löschen (409); Zusammenlegen nimmt Nachweise mit.
+
+### Geändert
+- Migration 0124: bestehende Projekte bleiben offen wie bisher; Freitext-Ansprechpartner werden übernommen (intern mit passendem Konto, extern mit Firma als Ansprechpartner des Partners im IT-Budget).
+- Suche, Doku-Verweise und Live-Bausteine zeigen nur Projekte, die die Person sieht.
+- Handbuch (IT-Projekte: Menü, Ansprechpartner, Nachweise, Mitglieder, Rechte und Module), Info-Symbole, Spezifikation, Datenschutz, ASVS und Entra-Einrichtung angepasst.
+
 ## [0.230.0] – 2026-12-04
 
 ### Geändert

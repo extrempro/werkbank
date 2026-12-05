@@ -23,6 +23,7 @@ import {
 } from "../../components/SortGroup";
 import { Link } from "../../components/Link";
 import { navigate } from "../../router";
+import { announceProjectsChanged } from "../../navProjects";
 import { formatEuro } from "../budget/api";
 import {
   createProject,
@@ -108,10 +109,12 @@ function NewProjectForm({ onCancel }: { onCancel: () => void }) {
       budget_cents: null,
       budget_approved_on: null,
       budget_note: "",
-      people: [],
       links: [],
     })
-      .then((project) => navigate(projectPath(project.id, "einstellungen")))
+      .then((project) => {
+        announceProjectsChanged();
+        navigate(projectPath(project.id, "einstellungen"));
+      })
       .catch((problem: unknown) => {
         setError(errorText(problem, "Das Projekt konnte nicht angelegt werden."));
         setBusy(false);
@@ -186,6 +189,9 @@ function NewProjectForm({ onCancel }: { onCancel: () => void }) {
   );
 }
 
+/** Platzhalter, wenn das Recht auf diesen Teil des Projekts fehlt. */
+const NO_RIGHT = "–";
+
 /** IT-Projekte › Alle Projekte: Liste mit Budget, offenen Punkten und letztem Jour Fixe. */
 export function ProjectsPage({ roles }: { roles: readonly string[] }) {
   const canEdit = roles.includes(PROJECT_EDITOR_ROLE);
@@ -222,9 +228,9 @@ export function ProjectsPage({ roles }: { roles: readonly string[] }) {
     {
       name: (project) => project.name,
       status: (project) => STATUS_ORDER[project.status],
-      veranschlagt: (project) => project.budget.budget_cents,
-      geplant: (project) => project.budget.planned_cents,
-      ist: (project) => project.budget.actual_cents,
+      veranschlagt: (project) => project.budget?.budget_cents ?? null,
+      geplant: (project) => project.budget?.planned_cents ?? null,
+      ist: (project) => project.budget?.actual_cents ?? null,
       offen: (project) => project.open_tasks,
       jourfixe: (project) => project.last_meeting_on,
     },
@@ -354,7 +360,7 @@ export function ProjectsPage({ roles }: { roles: readonly string[] }) {
                         <GroupHead
                           colSpan={7}
                           title={STATUS_LABELS[first.status]}
-                          meta={`${bucket.rows.length} ${bucket.rows.length === 1 ? "Projekt" : "Projekte"} · Geplant ${formatEuro(bucket.rows.reduce((sum, project) => sum + project.budget.planned_cents, 0))}`}
+                          meta={`${bucket.rows.length} ${bucket.rows.length === 1 ? "Projekt" : "Projekte"} · Geplant ${formatEuro(bucket.rows.reduce((sum, project) => sum + (project.budget?.planned_cents ?? 0), 0))}`}
                           open={open}
                           onToggle={() => groupsOpen.toggle(bucket.key)}
                         />
@@ -374,15 +380,15 @@ export function ProjectsPage({ roles }: { roles: readonly string[] }) {
                               </span>
                             </td>
                             <td className="betrag" data-label="Veranschlagt">
-                              {money(project.budget.budget_cents)}
+                              {project.budget ? money(project.budget.budget_cents) : NO_RIGHT}
                             </td>
                             <td className="betrag" data-label="Geplant">
-                              {formatEuro(project.budget.planned_cents)}
+                              {project.budget ? formatEuro(project.budget.planned_cents) : NO_RIGHT}
                             </td>
                             <td className="betrag" data-label="Ist">
-                              {formatEuro(project.budget.actual_cents)}
+                              {project.budget ? formatEuro(project.budget.actual_cents) : NO_RIGHT}
                             </td>
-                            <td data-label="Offene Punkte">{project.open_tasks}</td>
+                            <td data-label="Offene Punkte">{project.open_tasks ?? NO_RIGHT}</td>
                             <td data-label="Letzter Jour Fixe">
                               {formatDay(project.last_meeting_on)}
                             </td>

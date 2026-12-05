@@ -4,7 +4,7 @@ import { ApiError, errorText } from "../../api";
 import { ConfirmButton } from "../../components/ConfirmDialog";
 import { Feedback, type FeedbackMessage } from "../../components/Feedback";
 import { Link } from "../../components/Link";
-import { BUDGET_CONTRACTS_PATH, BUDGET_PARTNERS_PATH } from "../../navigation";
+import { BUDGET_CONTRACTS_PATH, BUDGET_PARTNERS_PATH, PROJECTS_PATH } from "../../navigation";
 import { navigate } from "../../router";
 import {
   contractItemsText,
@@ -12,6 +12,7 @@ import {
   BUDGET_MANAGER_ROLE,
   fetchPartnerDetail,
   fetchPartners,
+  fetchPartnerUsage,
   formatBudgetDay,
   formatEuro,
   mergePartner,
@@ -19,6 +20,7 @@ import {
   STATUS_LABELS,
   type Partner,
   type PartnerDetail,
+  type PartnerUsage,
 } from "./api";
 import { PartnerContacts } from "./PartnerContacts";
 import { BudgetHead, ReadOnlyNote } from "./shared";
@@ -40,6 +42,7 @@ export function PartnerDetailPage({ roles, partnerId }: Props) {
   const [target, setTarget] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [usage, setUsage] = useState<PartnerUsage | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -57,6 +60,10 @@ export function PartnerDetailPage({ roles, partnerId }: Props) {
           setState(missing ? "fehlt" : "fehler");
         }
       });
+    fetchPartnerUsage(partnerId).then(
+      (result) => active && Array.isArray(result.projects) && setUsage(result),
+      () => undefined,
+    );
     return () => {
       active = false;
     };
@@ -133,8 +140,38 @@ export function PartnerDetailPage({ roles, partnerId }: Props) {
               partnerId={partner.id}
               contracts={detail.contracts.map((entry) => ({ id: entry.id, title: entry.title }))}
               canEdit={canEdit}
+              usage={usage?.contacts ?? {}}
               onMessage={setMessage}
             />
+          )}
+
+          {usage && usage.projects.length + usage.hidden > 0 && (
+            <section className="panel budget-section" aria-labelledby="partner-projekte">
+              <h2 id="partner-projekte">
+                In Projekten verwendet ({usage.projects.length + usage.hidden})
+              </h2>
+              {usage.projects.length > 0 && (
+                <ul className="budget-list">
+                  {usage.projects.map((entry) => (
+                    <li key={entry.id}>
+                      <Link to={`${PROJECTS_PATH}/${entry.id}`}>{entry.name}</Link>
+                    </li>
+                  ))}
+                </ul>
+              )}
+              {usage.hidden > 0 && (
+                <p className="budget-muted">
+                  {usage.projects.length > 0 ? "Dazu " : ""}
+                  {usage.hidden} {usage.hidden === 1 ? "Projekt" : "Projekte"}, die du nicht sehen
+                  darfst.
+                </p>
+              )}
+              <p className="budget-muted">
+                Solange Projekte den Partner oder seine Ansprechpartner nutzen, lassen sie sich
+                nicht löschen. Als früheren Ansprechpartner markieren oder den Partner stilllegen
+                geht immer.
+              </p>
+            </section>
           )}
 
           <section className="panel budget-section" aria-labelledby="partner-vertraege">

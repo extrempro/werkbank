@@ -223,6 +223,12 @@ function MenuSheet({
                             >
                               <Icon name={entry.item.icon} />
                               <span className="nav-label">{entry.item.label}</span>
+                              {entry.item.detail && (
+                                <>
+                                  {" "}
+                                  <span className="side-detail">{entry.item.detail}</span>
+                                </>
+                              )}
                               {group.personal && entry.area.id !== shown.id && (
                                 <>
                                   {" "}
