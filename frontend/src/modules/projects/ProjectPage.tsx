@@ -25,6 +25,7 @@ import { plainExcerpt } from "./markdown";
 import { ContactsPanel } from "./ProjectContacts";
 import { EvidenceTab } from "./ProjectEvidence";
 import { MeetingsTab } from "./ProjectMeetings";
+import { ScheduleTab } from "./ProjectSchedule";
 import { SettingsTab } from "./ProjectSettings";
 import { TasksTab } from "./ProjectTasks";
 
@@ -393,7 +394,7 @@ interface PageProps {
   roles: readonly string[];
 }
 
-/** Ein IT-Projekt mit seinen Reitern Übersicht, Budget, Jour Fixe, Aufgaben, Einstellungen. */
+/** Ein IT-Projekt mit seinen Reitern Übersicht, Budget, Zeitplan, Jour Fixe, Aufgaben, Einstellungen. */
 export function ProjectPage({ projectId, tab }: PageProps) {
   const [project, setProject] = useState<Project | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
@@ -501,6 +502,9 @@ export function ProjectPage({ projectId, tab }: PageProps) {
         </>
       )}
       {allowed && tab === "budget" && <BudgetTab project={project} />}
+      {allowed && tab === "zeitplan" && (
+        <ScheduleTab projectId={project.id} projectName={project.name} />
+      )}
       {allowed && tab === "jour-fixe" && (
         <MeetingsTab projectId={project.id} canEdit={canWrite("jour_fixe")} />
       )}
