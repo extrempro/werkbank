@@ -24,6 +24,20 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.233.0",
+    date: "2026-12-05",
+    summary: "Einheitliche Symbole statt Zeichen wie × oder ‹ auf Knöpfen.",
+    sections: [
+      {
+        area: "Alle Bereiche",
+        entries: [
+          "Knöpfe zum Schließen, Entfernen, Leeren, Blättern und Hinzufügen zeigen jetzt klare Liniensymbole statt Zeichen wie ×, +, ↑ oder ‹. Sie sehen überall gleich aus, auch im dunklen Thema.",
+          "Fährst du mit der Maus über einen Knopf, der nur ein Symbol zeigt, erscheint sein Name.",
+        ],
+      },
+    ],
+  },
+  {
     version: "0.232.0",
     date: "2026-12-05",
     summary:
