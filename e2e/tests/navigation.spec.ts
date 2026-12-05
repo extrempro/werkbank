@@ -165,10 +165,11 @@ test("Anheften und „Zuletzt besucht“ im Start-Bereich, nicht doppelt auf der
     .first();
   await expect(pinnedLink).toBeVisible();
   await page.goto("/budget/rechnungen");
-  await main.getByRole("button", { name: "Rechnungen anheften" }).click();
-  await expect(
-    main.getByRole("button", { name: "Rechnungen anheften" }),
-  ).toHaveAttribute("aria-pressed", "false");
+  const pinStar = main.getByRole("button", { name: "Rechnungen anheften" });
+  // Erst klicken, wenn der Stand vom Server da ist, sonst heftet der Klick an statt zu lösen.
+  await expect(pinStar).toHaveAttribute("aria-pressed", "true");
+  await pinStar.click();
+  await expect(pinStar).toHaveAttribute("aria-pressed", "false");
 
   // „Zuletzt besucht leeren“ im Kontomenü
   const account = await openAccountMenu(page);
