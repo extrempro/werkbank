@@ -1,3 +1,4 @@
+import { Icon } from "../components/Icon";
 import { useEffect, useState, type FormEvent } from "react";
 import { PersonName } from "../components/PersonName";
 import { errorText } from "../api";
@@ -400,14 +401,15 @@ export function FeedbackAdminPage({ id }: { id: number | null }) {
         <div className="case-main">
           {id !== null && (
             <a
-              className="case-back"
+              className="case-back with-icon"
               href={FEEDBACK_ADMIN_PATH}
               onClick={(event) => {
                 event.preventDefault();
                 navigate(FEEDBACK_ADMIN_PATH);
               }}
             >
-              ‹ Zur Liste
+              <Icon name="zurueck" small />
+              Zur Liste
             </a>
           )}
           {id === null ? (

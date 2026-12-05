@@ -1,3 +1,4 @@
+import { Icon } from "../../components/Icon";
 import { InfoTip } from "../../components/InfoTip";
 import { PersonName } from "../../components/PersonName";
 import { ChangedBy } from "./ChangeDetail";
@@ -323,14 +324,18 @@ export function SettingDetailPage({ id, me }: SettingDetailPageProps) {
                   <div className="timeline-diff mono">
                     {change.kind !== "neu" && (
                       <span className="diff-old">
-                        <span aria-hidden="true">− </span>
+                        <span className="diff-mark">
+                          <Icon name="minus" small />
+                        </span>
                         <span className="visually-hidden">Vorher: </span>
                         {formatValue(change.old_value)}
                       </span>
                     )}
                     {change.kind !== "entfernt" && (
                       <span className="diff-new">
-                        <span aria-hidden="true">+ </span>
+                        <span className="diff-mark">
+                          <Icon name="plus" small />
+                        </span>
                         <span className="visually-hidden">Nachher: </span>
                         {formatValue(change.new_value)}
                       </span>

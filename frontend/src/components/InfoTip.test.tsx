@@ -27,7 +27,7 @@ describe("InfoTip", () => {
     fireEvent.click(button);
     expect(button).toHaveAttribute("aria-expanded", "true");
     expect(screen.getByRole("status")).toHaveTextContent(HELP["budget.verfuegbar"].text);
-    expect(screen.getByRole("link", { name: "Mehr im Handbuch ›" })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: "Mehr im Handbuch" })).toHaveAttribute(
       "href",
       "/handbuch/it-budget/begriffe",
     );
@@ -48,6 +48,6 @@ describe("InfoTip", () => {
     show(["Evergreen.Reader"]);
     fireEvent.click(screen.getByRole("button", { name: "Erklärung: Verfügbar" }));
     expect(screen.getByRole("status")).toHaveTextContent(HELP["budget.verfuegbar"].text);
-    expect(screen.queryByRole("link", { name: "Mehr im Handbuch ›" })).toBeNull();
+    expect(screen.queryByRole("link", { name: "Mehr im Handbuch" })).toBeNull();
   });
 });

@@ -782,8 +782,9 @@ function RoomPanel({
 
   return (
     <section className="room-side" aria-labelledby="raum-titel">
-      <button type="button" className="row-button room-back" onClick={onBack}>
-        ‹ Alle Räume
+      <button type="button" className="row-button room-back with-icon" onClick={onBack}>
+        <Icon name="zurueck" small />
+        Alle Räume
       </button>
       <h3 id="raum-titel">Raum {room.name}</h3>
       {room.description && <p className="room-description">{room.description}</p>}

@@ -289,7 +289,7 @@ describe("Standorte: Aufbau", () => {
       "/bestand/standorte/abschnitt/3",
     );
     expect(screen.queryByRole("group", { name: "Räume dieser Etage" })).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "‹ Alle Räume" }));
+    fireEvent.click(screen.getByRole("button", { name: "Alle Räume" }));
     expect(vi.mocked(navigate)).toHaveBeenCalledWith("/bestand/standorte/etage/4");
   });
 

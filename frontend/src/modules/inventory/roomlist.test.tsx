@@ -82,8 +82,8 @@ describe("Raumliste", () => {
     render(<RoomList rooms={rooms} emptyText="leer" onOpen={() => undefined} />);
     const heads = screen.getAllByRole("button", { expanded: true });
     expect(heads.map((head) => head.textContent)).toEqual([
-      "▾Räume 200–29913 Räume",
-      "▾Räume Ohne Nummer1 Raum",
+      "Räume 200–29913 Räume",
+      "Räume Ohne Nummer1 Raum",
     ]);
     fireEvent.click(heads[1]!);
     expect(screen.queryByRole("button", { name: "Lager" })).toBeNull();

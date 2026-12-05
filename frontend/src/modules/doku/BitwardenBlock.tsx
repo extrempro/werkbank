@@ -1,3 +1,4 @@
+import { IconButton } from "../../components/IconButton";
 import { useEffect, useId, useState, type FormEvent } from "react";
 import { mergeAttributes, Node } from "@tiptap/react";
 import { NodeViewWrapper, ReactNodeViewRenderer, type ReactNodeViewProps } from "@tiptap/react";
@@ -321,24 +322,18 @@ function VaultView({ node, editor, updateAttributes, deleteNode }: ReactNodeView
                   >
                     Bearbeiten
                   </button>
-                  <button
-                    type="button"
-                    className="button button-secondary"
+                  <IconButton
+                    icon="pfeil-hoch"
                     disabled={index === 0}
                     onClick={() => move(index, -1)}
-                    aria-label={`${item.name} nach oben`}
-                  >
-                    ↑
-                  </button>
-                  <button
-                    type="button"
-                    className="button button-secondary"
+                    label={`${item.name} nach oben`}
+                  />
+                  <IconButton
+                    icon="pfeil-runter"
                     disabled={index === items.length - 1}
                     onClick={() => move(index, 1)}
-                    aria-label={`${item.name} nach unten`}
-                  >
-                    ↓
-                  </button>
+                    label={`${item.name} nach unten`}
+                  />
                   <button
                     type="button"
                     className="button button-secondary"

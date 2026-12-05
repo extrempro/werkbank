@@ -1,3 +1,5 @@
+import { Icon } from "../../../components/Icon";
+import { IconButton } from "../../../components/IconButton";
 import { Field } from "../../../components/Field";
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent } from "react";
 import { rowLink } from "../../../components/rowLink";
@@ -1036,14 +1038,15 @@ export function ZabbixHostsPage({
           {hostId !== null && (
             <>
               <a
-                className="case-back"
+                className="case-back with-icon"
                 href={MONITORING_ZABBIX_HOSTS_PATH}
                 onClick={(event) => {
                   event.preventDefault();
                   backToList();
                 }}
               >
-                ‹ Zur Liste
+                <Icon name="zurueck" small />
+                Zur Liste
               </a>
               <HostDetail key={hostId} hostId={hostId} canLink={canLink} onClose={backToList} />
             </>
@@ -1272,14 +1275,12 @@ function HostDetail({
         </div>
         <div className="project-actions">
           <ZabbixButton href={data.link} label={data.name} />
-          <button
-            type="button"
-            className="button button-secondary case-close"
-            aria-label="Ansicht schließen"
+          <IconButton
+            icon="schliessen"
+            className="case-close"
+            label="Ansicht schließen"
             onClick={onClose}
-          >
-            ×
-          </button>
+          />
         </div>
       </div>
       <div className="detail-body">

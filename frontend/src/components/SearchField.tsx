@@ -1,3 +1,4 @@
+import { IconButton } from "./IconButton";
 import { useId, useRef, useState, type KeyboardEvent } from "react";
 import { navigate } from "../router";
 import { useFloating } from "./floating";
@@ -134,17 +135,16 @@ export function SearchField({
           onKeyDown={onKey}
         />
         {value && (
-          <button
-            type="button"
+          <IconButton
+            icon="schliessen"
+            variant="plain"
             className="search-field-clear"
-            aria-label="Suche leeren"
+            label="Suche leeren"
             onClick={() => {
               onChange("");
               setOpen(false);
             }}
-          >
-            ✕
-          </button>
+          />
         )}
       </div>
       {!noPanel && (

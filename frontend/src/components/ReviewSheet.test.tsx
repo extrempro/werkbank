@@ -54,7 +54,7 @@ describe("ReviewSheet", () => {
     expect(screen.getByRole("region", { name: "In Entra" })).toHaveTextContent("keins");
     expect(screen.getByRole("region", { name: "Was du tun kannst" })).toBeTruthy();
     expect(screen.getByRole("region", { name: "Verlauf" })).toHaveTextContent("Seit gestern");
-    fireEvent.click(screen.getByRole("button", { name: "Nächste ↓" }));
+    fireEvent.click(screen.getByRole("button", { name: "Nächste" }));
     fireEvent.keyDown(screen.getByRole("button", { name: "Plan anpassen" }), { key: "ArrowUp" });
     expect(onNext).toHaveBeenCalledTimes(1);
     expect(onPrev).toHaveBeenCalledTimes(1);
@@ -76,8 +76,8 @@ describe("ReviewSheet", () => {
     );
     fireEvent.keyDown(screen.getByLabelText("Notiz"), { key: "ArrowDown" });
     expect(onNext).not.toHaveBeenCalled();
-    expect(screen.getByRole("button", { name: "↑ Vorige" })).toBeDisabled();
-    expect(screen.getByRole("button", { name: "Nächste ↓" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Vorige" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Nächste" })).toBeDisabled();
   });
 
   it("„Bewusst so lassen“ nur mit Grund, danach „Wieder öffnen“", async () => {

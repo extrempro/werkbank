@@ -75,7 +75,7 @@ test("Info-Symbol erklärt einen Begriff, „Hilfe“ führt zum Thema der Seite
   await expect(info).toHaveAttribute("aria-expanded", "false");
 
   await info.click();
-  await page.getByRole("link", { name: "Mehr im Handbuch ›" }).click();
+  await page.getByRole("link", { name: "Mehr im Handbuch" }).click();
   await expect(page).toHaveURL(/\/handbuch\/it-budget\/begriffe$/);
 
   await page.goto("/budget");

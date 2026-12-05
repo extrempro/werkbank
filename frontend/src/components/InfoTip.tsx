@@ -1,3 +1,4 @@
+import { Icon } from "./Icon";
 import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
 import { HELP, type HelpKey } from "../help/terms";
 import { useTopicLink } from "../help/HelpContext";
@@ -125,8 +126,9 @@ export function InfoTip({ term }: { term: HelpKey }) {
           >
             <span className="info-bubble-text">{help.text}</span>
             {link && (
-              <Link to={link} className="info-bubble-link">
-                Mehr im Handbuch ›
+              <Link to={link} className="info-bubble-link with-icon">
+                Mehr im Handbuch
+                <Icon name="weiter" small />
               </Link>
             )}
           </span>

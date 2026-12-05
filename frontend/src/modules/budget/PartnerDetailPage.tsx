@@ -1,3 +1,4 @@
+import { Icon } from "../../components/Icon";
 import { useEffect, useState } from "react";
 import { ListChoice } from "../../components/ListChoice";
 import { ApiError, errorText } from "../../api";
@@ -114,7 +115,10 @@ export function PartnerDetailPage({ roles, partnerId }: Props) {
       <BudgetHead title={partner?.name ?? "Partner"} />
       <ReadOnlyNote roles={roles} />
       <p>
-        <Link to={BUDGET_PARTNERS_PATH}>← Zurück zu den Partnern</Link>
+        <Link to={BUDGET_PARTNERS_PATH} className="with-icon">
+          <Icon name="zurueck" small />
+          Zurück zu den Partnern
+        </Link>
       </p>
       {state === "fehler" && (
         <p role="alert" className="panel panel-empty">

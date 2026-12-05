@@ -1,3 +1,4 @@
+import { IconButton } from "./IconButton";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 
@@ -72,14 +73,13 @@ export function Feedback({
         {bad ? "!" : "✓"}
       </span>
       <span className="feedback-text">{message.text}</span>
-      <button
-        type="button"
+      <IconButton
+        icon="schliessen"
+        variant="plain"
         className="feedback-close"
-        aria-label="Meldung schließen"
+        label="Meldung schließen"
         onClick={() => close.current()}
-      >
-        <span aria-hidden="true">×</span>
-      </button>
+      />
     </div>,
     feedbackRegion(),
   );

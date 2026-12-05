@@ -1,3 +1,5 @@
+import { Icon } from "../components/Icon";
+import { IconButton } from "../components/IconButton";
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { rowLink } from "../components/rowLink";
 import { errorText, formatDateTime, getJson, postJson, putJson } from "../api";
@@ -287,14 +289,15 @@ export function Permissions() {
               {paneOpen && (
                 <>
                   <a
-                    className="case-back"
+                    className="case-back with-icon"
                     href="/verwaltung/berechtigungen"
                     onClick={(event) => {
                       event.preventDefault();
                       close();
                     }}
                   >
-                    ‹ Zur Liste
+                    <Icon name="zurueck" small />
+                    Zur Liste
                   </a>
                   {adding && (
                     <AddPerson
@@ -444,14 +447,12 @@ function PersonDetail({
             </p>
           </div>
         </div>
-        <button
-          type="button"
-          className="button button-secondary case-close"
-          aria-label="Ansicht schließen"
+        <IconButton
+          icon="schliessen"
+          className="case-close"
+          label="Ansicht schließen"
           onClick={onClose}
-        >
-          ×
-        </button>
+        />
       </div>
       <div className="detail-body">
         {person.is_admin && (
@@ -588,14 +589,12 @@ function AddPerson({
             als Mitglied der Zugangs-Gruppe.
           </p>
         </div>
-        <button
-          type="button"
-          className="button button-secondary case-close"
-          aria-label="Maske schließen"
+        <IconButton
+          icon="schliessen"
+          className="case-close"
+          label="Maske schließen"
           onClick={onClose}
-        >
-          ×
-        </button>
+        />
       </div>
       <div className="detail-body">
         <label className="perm-search">

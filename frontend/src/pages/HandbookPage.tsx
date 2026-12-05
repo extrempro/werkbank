@@ -193,8 +193,9 @@ function TopicView({ current, roles }: { current: TopicRef; roles: readonly stri
             Für: {rolesText(topicRoles(area, part, topic))}
           </span>
           {first && (
-            <Link to={first.to} className="handbook-open">
-              {first.label} ›
+            <Link to={first.to} className="handbook-open with-icon">
+              {first.label}
+              <Icon name="weiter" small />
             </Link>
           )}
           <PhoneTopics roles={roles} areaId={area.id} topicId={topic.id} />
@@ -234,11 +235,19 @@ function TopicView({ current, roles }: { current: TopicRef; roles: readonly stri
 
       <nav className="handbook-pager" aria-label="Vorheriges und nächstes Thema">
         {previous ? (
-          <Link to={topicPath(previous.area.id, previous.topic.id)}>‹ {previous.topic.title}</Link>
+          <Link to={topicPath(previous.area.id, previous.topic.id)} className="with-icon">
+            <Icon name="zurueck" small />
+            {previous.topic.title}
+          </Link>
         ) : (
           <span />
         )}
-        {next && <Link to={topicPath(next.area.id, next.topic.id)}>{next.topic.title} ›</Link>}
+        {next && (
+          <Link to={topicPath(next.area.id, next.topic.id)} className="with-icon">
+            {next.topic.title}
+            <Icon name="weiter" small />
+          </Link>
+        )}
       </nav>
     </div>
   );

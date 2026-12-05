@@ -1,3 +1,5 @@
+import { Icon } from "../../components/Icon";
+import { IconButton } from "../../components/IconButton";
 import { InfoTip } from "../../components/InfoTip";
 import { rowLink } from "../../components/rowLink";
 import { useEffect, useRef, useState, type CSSProperties, type FormEvent } from "react";
@@ -241,14 +243,12 @@ function ContractForm({ contract, partners, items, yearLabel, onSaved, onCancel 
             {contract ? `${contract.title} bearbeiten` : "Vertrag anlegen"}
           </h2>
         </div>
-        <button
-          type="button"
-          className="button button-secondary case-close"
-          aria-label="Maske schließen"
+        <IconButton
+          icon="schliessen"
+          className="case-close"
+          label="Maske schließen"
           onClick={onCancel}
-        >
-          ×
-        </button>
+        />
       </div>
       <form className="detail-body settings-form budget-form" onSubmit={onSubmit} noValidate>
         <RequiredNote />
@@ -1191,14 +1191,15 @@ export function ContractsPage({
             {paneOpen && (
               <>
                 <a
-                  className="case-back"
+                  className="case-back with-icon"
                   href={BUDGET_CONTRACTS_PATH}
                   onClick={(event) => {
                     event.preventDefault();
                     closeView();
                   }}
                 >
-                  ‹ Zur Liste
+                  <Icon name="zurueck" small />
+                  Zur Liste
                 </a>
                 {form === null && selectedId !== undefined && !selected && (
                   <p className="panel panel-empty">

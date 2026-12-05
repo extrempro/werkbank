@@ -1,3 +1,5 @@
+import { Icon } from "../../components/Icon";
+import { IconButton } from "../../components/IconButton";
 import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
 import { Extension, type Editor } from "@tiptap/react";
 import type { Node as PmNode } from "@tiptap/pm/model";
@@ -385,19 +387,21 @@ export function TableTools({ editor, spot }: { editor: Editor; spot: TableSpot }
         <span className="small">Zeile</span>
         <button
           type="button"
-          className="button button-secondary"
+          className="button button-secondary with-icon"
           onMouseDown={keep}
           onClick={rowAbove}
         >
-          ↑ darüber
+          <Icon name="pfeil-hoch" small />
+          darüber
         </button>
         <button
           type="button"
-          className="button button-secondary"
+          className="button button-secondary with-icon"
           onMouseDown={keep}
           onClick={rowBelow}
         >
-          ↓ darunter
+          <Icon name="pfeil-runter" small />
+          darunter
         </button>
         <button
           type="button"
@@ -414,19 +418,21 @@ export function TableTools({ editor, spot }: { editor: Editor; spot: TableSpot }
         <span className="small">Spalte</span>
         <button
           type="button"
-          className="button button-secondary"
+          className="button button-secondary with-icon"
           onMouseDown={keep}
           onClick={colLeft}
         >
-          ← links
+          <Icon name="zurueck" small />
+          links
         </button>
         <button
           type="button"
-          className="button button-secondary"
+          className="button button-secondary with-icon"
           onMouseDown={keep}
           onClick={colRight}
         >
-          → rechts
+          <Icon name="weiter" small />
+          rechts
         </button>
         <button
           type="button"
@@ -501,24 +507,24 @@ export function TableEdges({ editor, spot }: { editor: Editor; spot: TableSpot }
         <>
           <button
             type="button"
-            className="doku-edge doku-edge-row"
+            className="doku-edge doku-edge-row with-icon"
             style={box.row}
             onMouseDown={(event) => event.preventDefault()}
             onClick={() => addRowAtEnd(editor)}
           >
-            + Zeile hinzufügen
+            <Icon name="plus" small />
+            Zeile hinzufügen
           </button>
-          <button
-            type="button"
+          <IconButton
+            icon="plus"
+            variant="plain"
             className="doku-edge doku-edge-col"
             style={box.col}
-            aria-label="Spalte am Ende hinzufügen"
+            label="Spalte am Ende hinzufügen"
             title="Spalte hinzufügen"
             onMouseDown={(event) => event.preventDefault()}
             onClick={() => addColumnAtEnd(editor)}
-          >
-            +
-          </button>
+          />
         </>
       )}
     </div>

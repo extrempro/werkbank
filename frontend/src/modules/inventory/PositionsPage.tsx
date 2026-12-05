@@ -1,3 +1,4 @@
+import { Icon } from "../../components/Icon";
 import { InventoryLicenseBlock } from "../licensing/InventoryLicenseBlock";
 import { PersonName } from "../../components/PersonName";
 import { useEffect, useRef, useState, type FormEvent } from "react";
@@ -758,7 +759,10 @@ export function PositionDetailPage({
   return (
     <div className="page page-wide">
       <p className="small">
-        <Link to={INVENTORY_POSITIONS_PATH}>← Alle Stellen</Link>
+        <Link to={INVENTORY_POSITIONS_PATH} className="with-icon">
+          <Icon name="zurueck" small />
+          Alle Stellen
+        </Link>
       </p>
       {failed && (
         <p role="alert" className="hint-box hint-bad">
