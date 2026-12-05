@@ -44,11 +44,14 @@ class Project(Base):
     # Eingeschaltete Module (OPTIONAL_MODULES in access.py); die Übersicht ist immer da.
     modules: Mapped[list[str]] = mapped_column(
         JSONB,
-        default=lambda: ["budget", "jour_fixe", "aufgaben", "nachweise", "links"],
+        default=lambda: ["budget", "zeitplan", "jour_fixe", "aufgaben", "nachweise", "links"],
         server_default=sql_text(
-            '\'["budget", "jour_fixe", "aufgaben", "nachweise", "links"]\'::jsonb'
+            '\'["budget", "zeitplan", "jour_fixe", "aufgaben", "nachweise", "links"]\'::jsonb'
         ),
     )
+    # Wann und von wem der ursprüngliche Plan des Zeitplans festgehalten wurde
+    baseline_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    baseline_by: Mapped[str] = mapped_column(String(256), default="", server_default="")
     # True: nur Mitglieder (und Projekte-Verwaltung) sehen das Projekt.
     # False: alle mit Recht auf IT-Projekte, wie vor den Rechten je Projekt.
     members_only: Mapped[bool] = mapped_column(
@@ -196,3 +199,43 @@ class ProjectMeetingFile(Base):
     size: Mapped[int] = mapped_column(Integer)
     created_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id"))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class ProjectScheduleItem(Base):
+    """Ein Eintrag im Zeitplan: Phase, Vorgang oder Meilenstein (Meilenstein: Beginn = Ende)."""
+
+    __tablename__ = "project_schedule_items"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    project_id: Mapped[int] = mapped_column(
+        ForeignKey("projects.id", ondelete="CASCADE"), index=True
+    )
+    # „phase“, „task“ oder „milestone“
+    kind: Mapped[str] = mapped_column(String(10))
+    # Phase, zu der ein Vorgang oder Meilenstein gehört
+    phase_id: Mapped[int | None] = mapped_column(
+        ForeignKey("project_schedule_items.id", ondelete="SET NULL"), index=True
+    )
+    position: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    title: Mapped[str] = mapped_column(String(160))
+    starts_on: Mapped[date] = mapped_column(Date)
+    ends_on: Mapped[date] = mapped_column(Date)
+    # 0 bis 100; beim Meilenstein 0 oder 100 (erreicht)
+    progress: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    owner_oid: Mapped[str | None] = mapped_column(String(64))
+    owner_name: Mapped[str] = mapped_column(String(256), default="", server_default="")
+    # Beginnt nach dem Ende dieses Eintrags (nur Warnung, nichts verschiebt sich von selbst)
+    depends_on_id: Mapped[int | None] = mapped_column(
+        ForeignKey("project_schedule_items.id", ondelete="SET NULL")
+    )
+    # Auch unter „Aufgaben“ geführt
+    task_id: Mapped[int | None] = mapped_column(
+        ForeignKey("project_tasks.id", ondelete="SET NULL"), index=True
+    )
+    # Ursprünglicher Plan (beim Festhalten gesetzt)
+    base_starts_on: Mapped[date | None] = mapped_column(Date)
+    base_ends_on: Mapped[date | None] = mapped_column(Date)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
+    )

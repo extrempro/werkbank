@@ -68,7 +68,13 @@ export function ProjectPeoplePicker({
 /** Rechte einer Rolle mit den Abweichungen, die für diese Rolle erlaubt sind. */
 function rightsFor(role: MemberRole, current?: Record<RightModule, Right>) {
   if (role === "leitung") {
-    return { budget: "write", jour_fixe: "write", aufgaben: "write", nachweise: "write" } as const;
+    return {
+      budget: "write",
+      zeitplan: "write",
+      jour_fixe: "write",
+      aufgaben: "write",
+      nachweise: "write",
+    } as const;
   }
   const base = { ...DEFAULT_RIGHTS[role], ...(current ?? {}) };
   if (role === "lesen") {

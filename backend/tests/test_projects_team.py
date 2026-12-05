@@ -27,7 +27,7 @@ LEAD = "11111111-1111-1111-1111-111111111111"
 WORKER = "22222222-2222-2222-2222-222222222222"
 VIEWER = "33333333-3333-3333-3333-333333333333"
 OUTSIDER = "44444444-4444-4444-4444-444444444444"
-ALL_MODULES = ["budget", "jour_fixe", "aufgaben", "nachweise", "links"]
+ALL_MODULES = ["budget", "zeitplan", "jour_fixe", "aufgaben", "nachweise", "links"]
 PNG = b"\x89PNG\r\n\x1a\n" + b"\x00" * 32
 EML = (
     b"From: Ina Beispiel <ina@example.com>\r\n"
@@ -90,6 +90,7 @@ def test_member_rights_follow_role() -> None:
     assert set(clean_rights("leitung", {"budget": "none"}).values()) == {"write"}
     assert clean_rights("mitarbeit", {}) == {
         "budget": "read",
+        "zeitplan": "write",
         "jour_fixe": "write",
         "aufgaben": "write",
         "nachweise": "write",

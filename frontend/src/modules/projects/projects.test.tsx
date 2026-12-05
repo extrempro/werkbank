@@ -114,12 +114,18 @@ const project: Project = {
       is_primary: true,
     },
   ],
-  modules: ["budget", "jour_fixe", "aufgaben", "nachweise", "links"],
+  modules: ["budget", "zeitplan", "jour_fixe", "aufgaben", "nachweise", "links"],
   members_only: true,
   access: {
     manage: false,
     member_role: "lesen",
-    rights: { budget: "read", jour_fixe: "read", aufgaben: "read", nachweise: "read" },
+    rights: {
+      budget: "read",
+      zeitplan: "read",
+      jour_fixe: "read",
+      aufgaben: "read",
+      nachweise: "read",
+    },
   },
   evidence_count: 0,
   links: [{ label: "Ablage", url: "https://ablage.example.com/projekt" }],
@@ -152,7 +158,13 @@ const led: Project = {
   access: {
     manage: true,
     member_role: "leitung",
-    rights: { budget: "write", jour_fixe: "write", aufgaben: "write", nachweise: "write" },
+    rights: {
+      budget: "write",
+      zeitplan: "write",
+      jour_fixe: "write",
+      aufgaben: "write",
+      nachweise: "write",
+    },
   },
 };
 
@@ -393,7 +405,13 @@ describe("Seiten", () => {
         modules: ["jour_fixe", "aufgaben", "links"],
         access: {
           ...project.access,
-          rights: { budget: "none", jour_fixe: "read", aufgaben: "none", nachweise: "none" },
+          rights: {
+            budget: "none",
+            zeitplan: "none",
+            jour_fixe: "read",
+            aufgaben: "none",
+            nachweise: "none",
+          },
         },
       },
     });
@@ -454,7 +472,13 @@ describe("Seiten", () => {
       oid: "22222222-2222-2222-2222-222222222222",
       name: "Tom Test",
       role: "mitarbeit",
-      rights: { budget: "read", jour_fixe: "write", aufgaben: "write", nachweise: "write" },
+      rights: {
+        budget: "read",
+        zeitplan: "write",
+        jour_fixe: "write",
+        aufgaben: "write",
+        nachweise: "write",
+      },
     };
     const calls = stubFetch({
       "GET /api/projects/3": led,
@@ -481,7 +505,7 @@ describe("Seiten", () => {
     expect(await screen.findByText("Mitglieder und Module sind gespeichert.")).toBeVisible();
     expect(calls.find((call) => call.method === "PUT")?.body).toEqual({
       members_only: true,
-      modules: ["budget", "jour_fixe", "nachweise", "links"],
+      modules: ["budget", "zeitplan", "jour_fixe", "nachweise", "links"],
       members: [lead, { ...worker, rights: { ...worker.rights, budget: "none" } }],
     });
   });

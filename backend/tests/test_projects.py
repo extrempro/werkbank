@@ -64,7 +64,7 @@ def create(client: Any, **extra: Any) -> dict[str, Any]:
         f"{BASE}/{project['id']}/team",
         json={
             "members_only": False,
-            "modules": ["budget", "jour_fixe", "aufgaben", "nachweise", "links"],
+            "modules": ["budget", "zeitplan", "jour_fixe", "aufgaben", "nachweise", "links"],
             "members": [],
         },
         headers=HEADERS,
@@ -163,7 +163,9 @@ def test_projects_need_their_roles(db: Session) -> None:
     assert reader.get(open_url).json()["access"] == {
         "manage": False,
         "member_role": None,
-        "rights": dict.fromkeys(("budget", "jour_fixe", "aufgaben", "nachweise"), "read"),
+        "rights": dict.fromkeys(
+            ("budget", "zeitplan", "jour_fixe", "aufgaben", "nachweise"), "read"
+        ),
     }
     assert reader.put(open_url, json=project_body(), headers=HEADERS).status_code == 403
     assert reader.delete(open_url, headers=HEADERS).status_code == 403
