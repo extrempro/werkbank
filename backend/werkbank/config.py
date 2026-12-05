@@ -124,6 +124,10 @@ class Settings(BaseSettings):
     # Verzeichnis mit dem Frontend-Build (im Docker-Image /app/static)
     static_dir: Path = Path("/app/static")
 
+    # Höchstgröße eines Anfragekörpers in Megabyte (JSON und Formulare). Datei-Endpunkte haben
+    # eigene Grenzen und melden sie an (core/bodylimit.py).
+    request_body_max_mb: int = 8
+
     # Ablage der PDF-Belege des IT-Budgets (im Container ein eigenes Volume) und ihre
     # Höchstgröße in Megabyte
     budget_documents_dir: Path = Path("/data/belege")

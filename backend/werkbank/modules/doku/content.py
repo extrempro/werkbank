@@ -254,6 +254,40 @@ class _Walker:
         return result
 
 
+# Eigenschaften, die der Editor kennt, der Server aber nicht speichert (fallen beim Prüfen weg)
+_EDITOR_ONLY: dict[str, frozenset[str]] = {
+    "tableHeader": frozenset({"align"}),
+    "tableCell": frozenset({"align"}),
+}
+
+
+def has_foreign_attrs(raw: object) -> bool:
+    """Trägt der Inhalt Eigenschaften, die es im Editor nicht gibt?
+
+    Für die Live-Bearbeitung: Der Editor schickt nur Eigenschaften aus seinem Schema. Alles
+    andere (z. B. ``onclick`` oder ``style``) kommt von einem veränderten Client. ``clean_content``
+    lässt es fallen, im gemeinsamen Dokument stünde es aber weiter. Nur nach ``clean_content``
+    aufrufen (Tiefe und Aufbau sind dann geprüft)."""
+    if not isinstance(raw, dict):
+        return False
+    kind = raw.get("type")
+    attrs = raw.get("attrs")
+    if isinstance(attrs, dict) and isinstance(kind, str):
+        known = set(_NODES.get(kind, {})) | _EDITOR_ONLY.get(kind, frozenset())
+        if any(key not in known and value is not None for key, value in attrs.items()):
+            return True
+    for mark in raw.get("marks") or []:
+        if not isinstance(mark, dict):
+            continue
+        mark_attrs = mark.get("attrs")
+        allowed = _MARKS.get(str(mark.get("type")), {})
+        if isinstance(mark_attrs, dict) and any(
+            key not in allowed and value is not None for key, value in mark_attrs.items()
+        ):
+            return True
+    return any(has_foreign_attrs(child) for child in raw.get("content") or [])
+
+
 def clean_content(raw: object) -> tuple[dict[str, Any], str]:
     """Geprüfter Inhalt und sein reiner Text (für die Suche). Wirft ContentError."""
     if not isinstance(raw, dict) or raw.get("type") != "doc":

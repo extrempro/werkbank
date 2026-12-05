@@ -10,6 +10,7 @@ from sqlalchemy import ColumnElement, delete, func, select, update
 
 from werkbank.core.app_settings import set_setting
 from werkbank.core.audit import write_audit
+from werkbank.core.bodylimit import allow_body
 from werkbank.core.deps import DbDep, SettingsDep, require_roles
 from werkbank.core.models import User
 from werkbank.core.people import oid_of, user_oids
@@ -2674,6 +2675,7 @@ async def upload_document(
         raise HTTPException(
             status_code=status.HTTP_415_UNSUPPORTED_MEDIA_TYPE, detail="Nur PDF-Dateien."
         )
+    allow_body(request, limit)
     declared = request.headers.get("content-length", "")
     if declared.isdigit() and int(declared) > limit:
         raise too_large

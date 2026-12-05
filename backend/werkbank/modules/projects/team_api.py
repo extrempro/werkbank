@@ -12,7 +12,7 @@ from pydantic import BaseModel, Field, field_validator, model_validator
 from sqlalchemy import delete, func, select
 
 from werkbank.core.audit import write_audit
-from werkbank.core.deps import DbDep
+from werkbank.core.deps import DbDep, SettingsDep, check_recent_login
 from werkbank.modules.budget.contacts import ContactIn
 from werkbank.modules.budget.models import BudgetContact, BudgetPartner
 from werkbank.modules.inventory.people import PeopleError, PeopleFinder, get_people_finder
@@ -218,12 +218,30 @@ def read_team(project_id: ProjectId, user: Reader, db: DbDep) -> TeamOut:
     return _team_out(db, user, project_id)
 
 
+def _rights_of(members: list[tuple[str, str, dict[str, str] | None]]) -> dict[str, object]:
+    """Wer im Projekt was darf, zum Vergleichen (Rolle und wirksame Rechte je Person)."""
+    return {oid.lower(): (role, clean_rights(role, rights)) for oid, role, rights in members}
+
+
 @router.put("/{project_id}/team")
 def save_team(
-    request: Request, project_id: ProjectId, body: TeamIn, user: Reader, db: DbDep
+    request: Request,
+    project_id: ProjectId,
+    body: TeamIn,
+    user: Reader,
+    db: DbDep,
+    settings: SettingsDep,
 ) -> TeamOut:
-    """Mitglieder, Module und Sichtbarkeit; nur Projektleitung und Projekte-Verwaltung."""
+    """Mitglieder, Module und Sichtbarkeit; nur Projektleitung und Projekte-Verwaltung.
+
+    Ändern sich Mitglieder, ihre Rechte oder „nur für Mitglieder“, braucht es eine frische
+    Anmeldung wie bei Ticket-Bereichen und Doku-Arbeitsbereichen (asvs-l2.md, E9). Module ein-
+    und ausschalten geht ohne."""
     row, _ = require_manage(db, user, project_id)
+    current = _rights_of([(m.oid, m.role, m.rights) for m in _members(db, project_id)])
+    wanted = _rights_of([(m.oid, m.role, dict(m.rights)) for m in body.members])
+    if current != wanted or row.members_only != body.members_only:
+        check_recent_login(user, settings)
     before = {
         "nur_mitglieder": row.members_only,
         "module": list(row.modules or []),

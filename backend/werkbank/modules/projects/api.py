@@ -12,6 +12,7 @@ from sqlalchemy import delete, func, select, update
 from sqlalchemy.orm import Session
 
 from werkbank.core.audit import write_audit
+from werkbank.core.bodylimit import allow_body
 from werkbank.core.deps import DbDep, SettingsDep, require_roles
 from werkbank.core.roles import Role
 from werkbank.core.sessions import CurrentUser, now_utc
@@ -93,6 +94,7 @@ Chooser = Annotated[
         )
     ),
 ]
+BUDGET_ROLES = (Role.BUDGET_READER, Role.BUDGET_EDITOR, Role.BUDGET_MANAGER)
 ProjectId = Annotated[int, Path(ge=1)]
 TaskId = Annotated[int, Path(ge=1)]
 MeetingId = Annotated[int, Path(ge=1)]
@@ -736,8 +738,15 @@ def list_projects(user: Reader, db: DbDep) -> list[ProjectSummary]:
 
 @router.get("/choices")
 def list_choices(user: Chooser, db: DbDep) -> list[ChoiceOut]:
-    """Projekte zur Auswahl am Budgetposten (nur Name und Status)."""
+    """Projekte zur Auswahl am Budgetposten (nur Name und Status).
+
+    Das IT-Budget ordnet Posten allen Projekten zu und sieht deshalb alle Namen. Wer nur Rechte
+    in IT-Projekte hat, bekommt die Projekte, die er dort sieht: Ein Projekt nur für Mitglieder
+    gibt es für andere nicht, auch nicht dem Namen nach."""
     rows = db.scalars(select(Project).order_by(func.lower(Project.name), Project.id)).all()
+    if not user.has_any_role(*BUDGET_ROLES):
+        visible = visible_projects(db, user)
+        rows = [row for row in rows if row.id in visible]
     return [ChoiceOut(id=row.id, name=row.name, status=row.status) for row in rows]
 
 
@@ -1227,6 +1236,7 @@ async def upload_file(
         raise HTTPException(
             status_code=status.HTTP_415_UNSUPPORTED_MEDIA_TYPE, detail="Nur PDF-Dateien."
         )
+    allow_body(request, limit)
     declared = request.headers.get("content-length", "")
     if declared.isdigit() and int(declared) > limit:
         raise too_large

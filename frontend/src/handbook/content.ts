@@ -96,7 +96,7 @@ export const AREAS: readonly Area[] = [
               },
               {
                 kind: "hint",
-                text: "Für die Verwaltung und wenn du Rechte vergibst (Rollen in Ticket-Bereichen, Personen in Doku-Arbeitsbereichen) verlangt die Werkbank eine frische Anmeldung, wenn deine letzte länger als 15 Minuten zurückliegt. Microsoft fragt dann noch einmal nach deinem Kennwort.",
+                text: "Für die Verwaltung und wenn du Rechte vergibst (Rollen in Ticket-Bereichen, Personen in Doku-Arbeitsbereichen, Mitglieder und Rechte in IT-Projekten) verlangt die Werkbank eine frische Anmeldung, wenn deine letzte länger als 15 Minuten zurückliegt. Microsoft fragt dann noch einmal nach deinem Kennwort.",
               },
             ],
           },
