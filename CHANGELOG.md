@@ -4,6 +4,15 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.235.0] – 2026-12-05
+
+### Neu
+- ACL-Simulator: Reiter **Matrix** (Personen × Ordner, Klick füllt „Prüfen“) mit Excel-Export über `POST /api/tools/acl/matrix.xlsx` (Tools.User, Audit nur mit Plattform und Größe) und Reiter **Hinweise** mit Sprung zur Stelle (`engine/hints.ts`).
+- ACL-Simulator: **Vorlagen** am Ordner (nur durchgehen und Unterordner bearbeiten, Schreibschutz am Stichtag, Abteilungsordner nach AGDLP) und **Auf Untergeordnete übertragen** mit Vorher/Nachher, Befehlen und Bestätigung (`transfer.ts`).
+
+### Geändert
+- Handbuch (ACL-Simulator), Info-Symbole (Matrix, Hinweise zu Rechten, Vorlage, Auf Untergeordnete übertragen) und Spezifikation angepasst.
+
 ## [0.234.0] – 2026-12-05
 
 ### Neu

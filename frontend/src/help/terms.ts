@@ -880,6 +880,26 @@ export const HELP = {
     text: "Rechte der Windows-Freigabe (Lesen, Ändern, Vollzugriff). Über das Netz zählt nur, was Freigabe und NTFS beide erlauben.",
     topic: ["it-tools", "acl-simulator"],
   },
+  "acl.matrix": {
+    term: "Matrix",
+    text: "Das wirksame Recht jeder Person je Ordner, berechnet aus allen Einträgen. Ein Klick auf ein Feld zeigt die Prüfung dazu.",
+    topic: ["it-tools", "acl-simulator"],
+  },
+  "acl.hinweise": {
+    term: "Hinweise zu Rechten",
+    text: "Stellen, die oft zu Überraschungen führen, etwa ein Verweigern für alle oder eine Maske, die Rechte abschneidet. Nicht jeder Hinweis ist ein Fehler.",
+    topic: ["it-tools", "acl-simulator"],
+  },
+  "acl.vorlage": {
+    term: "Vorlage",
+    text: "Fertige Einträge für häufige Fälle. Die Vorlage ergänzt Einträge für Windows und Linux, du kannst sie danach anpassen.",
+    topic: ["it-tools", "acl-simulator"],
+  },
+  "acl.uebertragen": {
+    term: "Auf Untergeordnete übertragen",
+    text: "Unter Windows entfallen darunter alle eigenen Einträge, und es gilt nur noch Geerbtes. Unter Linux werden die benannten Einträge darunter überall gesetzt.",
+    topic: ["it-tools", "acl-simulator"],
+  },
 } as const satisfies Record<string, HelpTerm>;
 
 export type HelpKey = keyof typeof HELP;
