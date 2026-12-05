@@ -24,6 +24,19 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.230.0",
+    date: "2026-12-04",
+    summary: "Angeheftete und zuletzt besuchte Seiten stehen nur noch im Menü.",
+    sections: [
+      {
+        area: "Startseite",
+        entries: [
+          "„Angeheftet“ und „Zuletzt besucht“ stehen nicht mehr doppelt auf der Startseite. Du findest sie links im Menü unter Start.",
+        ],
+      },
+    ],
+  },
+  {
     version: "0.229.0",
     date: "2026-12-04",
     summary: "Neue Startseite mit Überblick und gruppierten Aufgaben, neue Anmeldeseite.",

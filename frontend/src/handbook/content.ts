@@ -145,7 +145,7 @@ export const AREAS: readonly Area[] = [
               },
               {
                 kind: "text",
-                text: "Oben fasst der Überblick zusammen, wie viele Bereiche dich gerade brauchen, wie viele Dinge eine Frist haben und wie viel seit deinem letzten Besuch neu ist. Rechts zeigt „Bereiche im Blick“ den Stand der Bereiche, die du sehen darfst, darunter stehen die zuletzt besuchten und die angehefteten Seiten.",
+                text: "Oben fasst der Überblick zusammen, wie viele Bereiche dich gerade brauchen, wie viele Dinge eine Frist haben und wie viel seit deinem letzten Besuch neu ist. Rechts zeigt „Bereiche im Blick“ den Stand der Bereiche, die du sehen darfst. Angeheftete und zuletzt besuchte Seiten findest du links im Menü unter Start.",
               },
               {
                 kind: "text",
@@ -201,8 +201,8 @@ export const AREAS: readonly Area[] = [
               {
                 kind: "list",
                 items: [
-                  "Angeheftete Seiten stehen im Bereich Start unter „Angeheftet“ und auf der Startseite, jeweils mit dem Namen ihres Bereichs. Du kannst bis zu 20 Seiten anheften.",
-                  "„Zuletzt besucht“ zeigt die letzten fünf Seiten, die du geöffnet hast. Leeren kannst du die Liste im Kontomenü.",
+                  "Angeheftete Seiten stehen im Menü im Bereich Start unter „Angeheftet“, jeweils mit dem Namen ihres Bereichs. Du kannst bis zu 20 Seiten anheften.",
+                  "„Zuletzt besucht“ steht im Menü darunter und zeigt die letzten fünf Seiten, die du geöffnet hast. Leeren kannst du die Liste im Kontomenü.",
                   "Beides gilt für dein Konto, also auf jedem Gerät. Fehlt dir später eine Rolle, verschwindet die Seite aus der Liste.",
                   "Am Handy siehst du angeheftete Seiten im Menü an einem kleinen Stern. Anheften geht am Computer oder Tablet.",
                 ],

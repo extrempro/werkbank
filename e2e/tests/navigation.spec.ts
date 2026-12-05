@@ -113,7 +113,7 @@ test("Menü einklappen: nur die Bereichsleiste bleibt, ein Bereich öffnet es wi
   ).toBeVisible();
 });
 
-test("Anheften und „Zuletzt besucht“ im Start-Bereich und auf der Startseite", async ({
+test("Anheften und „Zuletzt besucht“ im Start-Bereich, nicht doppelt auf der Startseite", async ({
   page,
 }, testInfo) => {
   test.skip(
@@ -150,31 +150,33 @@ test("Anheften und „Zuletzt besucht“ im Start-Bereich und auf der Startseite
   await expect(
     start.getByRole("button", { name: "Zuletzt besucht" }),
   ).toBeVisible();
-  const pinned = main.getByRole("region", { name: "Angeheftet" });
-  await expect(
-    pinned.getByRole("link", { name: "Rechnungen Budget" }),
-  ).toBeVisible();
+  // Auf der Startseite stehen sie nicht noch einmal.
+  await expect(main.getByRole("region", { name: "Angeheftet" })).toHaveCount(0);
   await expect(
     main.getByRole("region", { name: "Zuletzt besucht" }),
-  ).toBeVisible();
+  ).toHaveCount(0);
   await expectNoA11yViolations(page);
 
-  // Nach dem Neuladen kommt der Stand vom Server.
+  // Nach dem Neuladen kommt der Stand vom Server; lösen geht im Menü.
   await page.reload();
-  await expect(
-    pinned.getByRole("link", { name: "Rechnungen Budget" }),
-  ).toBeVisible();
-  await pinned.getByRole("button", { name: "Rechnungen anheften" }).click();
-  await expect(pinned.getByText(/Noch nichts angeheftet/)).toBeVisible();
+  const pinnedLink = page
+    .getByRole("navigation", { name: "Seiten: Start" })
+    .getByRole("link", { name: "Rechnungen Budget" })
+    .first();
+  await expect(pinnedLink).toBeVisible();
+  await page.goto("/budget/rechnungen");
+  const pinStar = main.getByRole("button", { name: "Rechnungen anheften" });
+  // Erst klicken, wenn der Stand vom Server da ist, sonst heftet der Klick an statt zu lösen.
+  await expect(pinStar).toHaveAttribute("aria-pressed", "true");
+  await pinStar.click();
+  await expect(pinStar).toHaveAttribute("aria-pressed", "false");
 
   // „Zuletzt besucht leeren“ im Kontomenü
   const account = await openAccountMenu(page);
   await account
     .getByRole("menuitem", { name: "Zuletzt besucht leeren" })
     .click();
-  await expect(
-    main.getByRole("region", { name: "Zuletzt besucht" }),
-  ).toHaveCount(0);
+  await expect(account.getByText("Zuletzt besucht geleert")).toBeVisible();
 });
 
 test("Kontomenü: mit der Tastatur bedienbar, Darstellung umschalten", async ({
