@@ -90,20 +90,6 @@ describe("Beispiel „Ablage mit Schreibschutz“", () => {
     expect(max.summary).toContain("geerbt von Einkauf");
   });
 
-  it("DSM: Verweigern immer vorrangig – Ina darf nicht; ohne die Regel wie Windows", () => {
-    const scenario = exampleScenario();
-    const ina = check(scenario, "dsm", {
-      node: "n-angebote",
-      action: "create_file",
-      principal: "u-ina",
-    });
-    expect(ina.allowed).toBe(false);
-    expect(ina.steps.some((step) => step.text.includes("Regel aus eigenem Test"))).toBe(true);
-    const off = edit((s) => (s.settings.deny_always_wins = false));
-    expect(allowed(off, "dsm", "n-angebote", "create_file", "u-ina")).toBe(true);
-    expect(allowed(off, "dsm", "n-angebote", "create_file", "u-max")).toBe(false);
-  });
-
   it("Linux: Ina darf anlegen, Max nicht – auch wenn other mehr hätte", () => {
     const scenario = exampleScenario();
     expect(allowed(scenario, "linux", "n-angebote", "create_file", "u-ina")).toBe(true);
@@ -129,7 +115,7 @@ describe("Beispiel „Ablage mit Schreibschutz“", () => {
       action: "create_file",
       principal: "u-ina",
     });
-    expect([all.windows.allowed, all.dsm.allowed, all.linux.allowed]).toEqual([true, false, true]);
+    expect([all.windows.allowed, all.linux.allowed]).toEqual([true, true]);
   });
 
   const EXPECTED: Record<Platform, Record<string, Level[]>> = {
@@ -139,11 +125,6 @@ describe("Beispiel „Ablage mit Schreibschutz“", () => {
       "u-max": ["list", "read", "read", "read", "none", "none"],
       "u-ben": ["list", "none", "none", "none", "none", "none"],
     },
-    dsm: {
-      "u-ina": ["modify", "read", "read", "read", "modify", "modify"],
-      "u-max": ["modify", "read", "read", "read", "none", "modify"],
-      "u-ben": ["modify", "read", "read", "read", "none", "modify"],
-    },
     linux: {
       "u-ina": ["read", "modify", "modify", "modify", "read", "none"],
       "u-max": ["read", "read", "read", "read", "read", "none"],
@@ -151,7 +132,7 @@ describe("Beispiel „Ablage mit Schreibschutz“", () => {
     },
   };
 
-  it.each(["windows", "dsm", "linux"] as Platform[])("Matrix %s", (platform) => {
+  it.each(["windows", "linux"] as Platform[])("Matrix %s", (platform) => {
     const scenario = exampleScenario();
     const rows = matrix(scenario, platform);
     const names = rows[0]?.cells.map((cell) => node(scenario, cell.node).name);
@@ -327,9 +308,7 @@ describe("Windows", () => {
     // Einkauf verweigert Domänen-Benutzer „Schreiben“; in Verträge kommt das nicht an
     expect(allowed(scenario, "windows", "n-vertraege", "create_file", "u-max")).toBe(true);
     expect(
-      effectiveEntries(scenario, "n-vertraege", "windows").some(
-        (entry) => entry.source === "n-einkauf",
-      ),
+      effectiveEntries(scenario, "n-vertraege").some((entry) => entry.source === "n-einkauf"),
     ).toBe(false);
   });
 
@@ -346,14 +325,14 @@ describe("Windows", () => {
         owner: "u-ben",
       });
     });
-    const entries = effectiveEntries(scenario, "n-plan", "windows");
+    const entries = effectiveEntries(scenario, "n-plan");
     expect(entries.find((entry) => entry.ace.id === "a-co")?.ace.principal).toBe("u-ben");
     expect(allowed(scenario, "windows", "n-plan", "modify_file", "u-ben")).toBe(true);
     expect(allowed(scenario, "windows", "n-plan", "modify_file", "u-ina")).toBe(false);
     // Am Ordner selbst gilt ERSTELLER-BESITZER für niemanden
-    expect(
-      effectiveEntries(scenario, "n-technik", "windows").some((entry) => entry.ace.id === "a-co"),
-    ).toBe(false);
+    expect(effectiveEntries(scenario, "n-technik").some((entry) => entry.ace.id === "a-co")).toBe(
+      false,
+    );
   });
 
   it("verschachtelte Gruppen zählen mit", () => {
@@ -521,7 +500,7 @@ describe("Wo kommt der Eintrag an?", () => {
 });
 
 describe("Aktionen", () => {
-  it("haben eine feste Zuordnung zu Rechten (Windows/DSM und Linux)", () => {
+  it("haben eine feste Zuordnung zu Rechten (Windows und Linux)", () => {
     const table = Object.fromEntries(
       ACTIONS.map((action) => [
         action.id,

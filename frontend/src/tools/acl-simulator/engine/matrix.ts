@@ -3,7 +3,7 @@
 import { decideLinux } from "./linux";
 import { RIGHT_IDS, RIGHT_SETS, type Platform, type Right, type Scenario } from "./model";
 import { ancestors, flatTree, indexOf } from "./tree";
-import { decideRights, decideShare, dsmAppAllowed, shareNodeOf } from "./windows";
+import { decideRights, decideShare, shareNodeOf } from "./windows";
 
 export type Level = "none" | "traverse" | "list" | "read" | "modify" | "full";
 
@@ -18,20 +18,18 @@ export const LEVEL_LABELS: Record<Level, string> = {
   full: "Vollzugriff",
 };
 
-/** Wirksame Einzelrechte (Windows: über das Netz ∩ Freigabe; DSM: nach Anwendungsrecht). */
+/** Wirksame Einzelrechte (über das Netz: NTFS ∩ Freigabe, lokal: nur NTFS). */
 export function effectiveRights(
   scenario: Scenario,
-  platform: "windows" | "dsm",
   nodeId: string,
   principalId: string,
 ): Set<Right> {
-  if (platform === "dsm" && !dsmAppAllowed(scenario, principalId).allowed) return new Set();
   const granted = new Set(
-    decideRights(scenario, nodeId, platform, principalId, RIGHT_IDS)
+    decideRights(scenario, nodeId, principalId, RIGHT_IDS)
       .filter((decision) => decision.granted)
       .map((decision) => decision.right),
   );
-  if (platform === "windows" && scenario.settings.network) {
+  if (scenario.settings.network) {
     const share = shareNodeOf(scenario, nodeId);
     if (!share) return new Set();
     for (const decision of decideShare(scenario, share, principalId, RIGHT_IDS)) {
@@ -51,9 +49,7 @@ function reachable(
   if (platform === "linux")
     return path.every((node) => decideLinux(scenario, node.id, principalId, ["x"]).allowed);
   if (scenario.settings.bypass_traverse) return true;
-  return path.every((node) =>
-    effectiveRights(scenario, platform, node.id, principalId).has("traverse"),
-  );
+  return path.every((node) => effectiveRights(scenario, node.id, principalId).has("traverse"));
 }
 
 /** Effektives Recht an einem Ordner. */
@@ -77,7 +73,7 @@ export function levelOf(
     if (ok(["x"])) return "traverse";
     return "none";
   }
-  const rights = effectiveRights(scenario, platform, nodeId, principalId);
+  const rights = effectiveRights(scenario, nodeId, principalId);
   const all = (list: readonly Right[]) => list.every((right) => rights.has(right));
   if (all(RIGHT_IDS)) return "full";
   if (all(RIGHT_SETS.modify.rights)) return "modify";

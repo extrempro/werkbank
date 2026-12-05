@@ -1,18 +1,17 @@
 /**
  * ACL-Simulator: Datenmodell eines Szenarios (Schema-Version 1).
  *
- * Ein Szenario beschreibt Ordner und Dateien, Personen und Gruppen und ihre Rechte. Windows und
- * Synology DSM nutzen dieselben Einträge (ACEs), Linux eine POSIX-ACL je Knoten. Die Plattform ist
- * nur die Ansicht; Umschalten ändert das Szenario nicht. Gerechnet wird nur im Browser.
+ * Ein Szenario beschreibt Ordner und Dateien, Personen und Gruppen und ihre Rechte. Windows nutzt
+ * Einträge (ACEs), Linux eine POSIX-ACL je Knoten. Die Plattform ist nur die Ansicht; Umschalten
+ * ändert das Szenario nicht. Gerechnet wird nur im Browser.
  */
 
 export const SCHEMA_VERSION = 1;
 
-export type Platform = "windows" | "dsm" | "linux";
-export const PLATFORMS: readonly Platform[] = ["windows", "dsm", "linux"];
+export type Platform = "windows" | "linux";
+export const PLATFORMS: readonly Platform[] = ["windows", "linux"];
 export const PLATFORM_LABELS: Record<Platform, string> = {
   windows: "Windows",
-  dsm: "Synology DSM",
   linux: "Linux",
 };
 
@@ -25,7 +24,7 @@ export const LIMITS = {
   nameLength: 120,
 } as const;
 
-// --- Windows und DSM ---------------------------------------------------------------------
+// --- Windows ---------------------------------------------------------------------------
 
 /** Die 13 Einzelrechte wie im deutschen Windows (erweiterte Berechtigungen). */
 export type Right =
@@ -142,11 +141,7 @@ export interface Ace {
 
 export type ShareLevel = "read" | "change" | "full";
 
-/**
- * Freigabe-Recht. Windows: eigene Ebene (Lesen, Ändern, Vollzugriff; Erlauben oder Verweigern).
- * DSM: Einträge am Stammordner der Freigabe (Verweigern = „Kein Zugriff“, Ändern und Vollzugriff
- * = „Lesen/Schreiben“, Lesen = „Nur lesen“).
- */
+/** Freigabe-Recht (eigene Ebene): Lesen, Ändern, Vollzugriff; Erlauben oder Verweigern. */
 export interface ShareEntry {
   id: string;
   type: AceType;
@@ -176,24 +171,6 @@ export const SPECIAL_LABELS: Record<string, string> = {
 };
 
 export const SPECIAL_IDS: ReadonlySet<string> = new Set(Object.values(SPECIAL));
-
-/** DSM: Anwendungsrechte (vorgeschaltete Prüfung, z. B. SMB, File Station). */
-export type DsmApp = "smb" | "file_station" | "ftp" | "webdav" | "afp";
-
-export const DSM_APP_LABELS: Record<DsmApp, string> = {
-  smb: "SMB",
-  file_station: "File Station",
-  ftp: "FTP",
-  webdav: "WebDAV",
-  afp: "AFP",
-};
-
-export interface DsmAppRule {
-  id: string;
-  app: DsmApp;
-  principal: string;
-  type: AceType;
-}
 
 // --- Linux -------------------------------------------------------------------------------
 
@@ -254,9 +231,9 @@ export interface ScenarioNode {
   parent: string | null;
   kind: NodeKind;
   name: string;
-  /** Windows/DSM: Besitzer (Person oder Gruppe). */
+  /** Windows: Besitzer (Person oder Gruppe). */
   owner: string;
-  /** Windows/DSM: Vererbung aktiv („Vererbung aus“ = false). */
+  /** Windows: Vererbung aktiv („Vererbung aus“ = false). */
   inherit: boolean;
   aces: Ace[];
   /** Freigabe (nur an einem Ordner). */
@@ -267,14 +244,8 @@ export interface ScenarioNode {
 export interface Settings {
   /** Windows: Zugriff über das Netz (Freigabe ∩ NTFS); aus = lokal, nur NTFS. */
   network: boolean;
-  /** Windows/DSM: „Auslassen der durchsuchenden Überprüfung“ (Standard an). */
+  /** Windows: „Auslassen der durchsuchenden Überprüfung“ (Standard an). */
   bypass_traverse: boolean;
-  /** DSM: alle Verweigern-Einträge vor allen Erlauben (Regel aus eigenem Test). */
-  deny_always_wins: boolean;
-  /** DSM: Zugriffsweg für die Anwendungsrechte. */
-  dsm_app: DsmApp;
-  /** DSM: „Unterordner und Dateien ohne Berechtigung ausblenden“ (nur Auflisten). */
-  hide_no_access: boolean;
   /** Linux: umask beim Anlegen ohne Default-ACL, oktal, z. B. „022“. */
   umask: string;
 }
@@ -282,9 +253,6 @@ export interface Settings {
 export const DEFAULT_SETTINGS: Settings = {
   network: true,
   bypass_traverse: true,
-  deny_always_wins: true,
-  dsm_app: "smb",
-  hide_no_access: false,
   umask: "022",
 };
 
@@ -295,7 +263,6 @@ export interface Scenario {
   settings: Settings;
   principals: Principal[];
   nodes: ScenarioNode[];
-  dsm_apps: DsmAppRule[];
 }
 
 /** Anzeigename eines Prinzipals oder einer festen Identität. */

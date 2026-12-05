@@ -5,9 +5,6 @@
  "settings": {
   "network": true,
   "bypass_traverse": true,
-  "deny_always_wins": true,
-  "dsm_app": "smb",
-  "hide_no_access": false,
   "umask": "022"
  },
  "principals": [
@@ -592,6 +589,5 @@
     "default": null
    }
   }
- ],
- "dsm_apps": []
+ ]
 }

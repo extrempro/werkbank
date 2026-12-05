@@ -226,6 +226,5 @@ export function exampleScenario(): Scenario {
         linux(IT_ADMINS, acl("rwx", "rwx", "---", null, null), { setgid: true }),
       ),
     ],
-    dsm_apps: [],
   };
 }

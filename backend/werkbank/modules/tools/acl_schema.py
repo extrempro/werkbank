@@ -49,7 +49,6 @@ Name = Annotated[str, StringConstraints(min_length=1, max_length=120, pattern=r"
 LinuxName = Annotated[str, StringConstraints(pattern=r"^[a-z_][a-z0-9_.-]{0,63}$")]
 Perm = Annotated[str, StringConstraints(pattern=r"^[r-][w-][x-]$")]
 AceType = Literal["allow", "deny"]
-DsmApp = Literal["smb", "file_station", "ftp", "webdav", "afp"]
 
 
 class Strict(BaseModel):
@@ -59,9 +58,6 @@ class Strict(BaseModel):
 class Settings(Strict):
     network: bool
     bypass_traverse: bool
-    deny_always_wins: bool
-    dsm_app: DsmApp
-    hide_no_access: bool
     umask: Annotated[str, StringConstraints(pattern=r"^[0-7]{3,4}$")]
 
 
@@ -147,21 +143,13 @@ class Node(Strict):
     linux: LinuxNode
 
 
-class DsmAppRule(Strict):
-    id: Id
-    app: DsmApp
-    principal: Id
-    type: AceType
-
-
 class Scenario(Strict):
     schema_: Literal[1] = Field(alias="schema")
     name: Name
-    platform: Literal["windows", "dsm", "linux"]
+    platform: Literal["windows", "linux"]
     settings: Settings
     principals: list[Principal] = Field(max_length=MAX_PRINCIPALS)
     nodes: list[Node] = Field(min_length=1, max_length=MAX_NODES)
-    dsm_apps: list[DsmAppRule] = Field(max_length=MAX_PRINCIPALS)
 
     model_config = ConfigDict(extra="forbid", strict=True, populate_by_name=True)
 
@@ -232,8 +220,6 @@ class Scenario(Strict):
                 for entry in acl.entries:
                     if kinds.get(entry.principal) != entry.tag:
                         raise ValueError(f"{node.name}: Eintrag der ACL verweist auf Unbekanntes.")
-        if any(not known(rule.principal) for rule in self.dsm_apps):
-            raise ValueError("Anwendungsrecht verweist auf Unbekanntes.")
         return self
 
 

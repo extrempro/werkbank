@@ -17,15 +17,7 @@ import {
   type ScenarioNode,
 } from "./model";
 import { ancestors, groupsOf, indexOf, nodeOf } from "./tree";
-import {
-  DSM_RULES,
-  decideRights,
-  decideShare,
-  dsmAppAllowed,
-  isAdmin,
-  shareNodeOf,
-  type EffectiveEntry,
-} from "./windows";
+import { decideRights, decideShare, isAdmin, shareNodeOf, type EffectiveEntry } from "./windows";
 
 export type Action =
   | "enter"
@@ -64,7 +56,7 @@ export interface Need {
   rights: readonly Right[];
 }
 
-/** Windows und DSM: alle Bedingungen müssen erfüllt sein; je Bedingung reicht eine Möglichkeit. */
+/** Windows: alle Bedingungen müssen erfüllt sein; je Bedingung reicht eine Möglichkeit. */
 export const WINDOWS_NEEDS: Record<Action, (kind: NodeKind) => Need[][]> = {
   enter: () => [[{ at: "object", rights: ["traverse"] }]],
   list: () => [[{ at: "object", rights: ["list"] }]],
@@ -145,7 +137,6 @@ export function aceText(scenario: Scenario, ace: Ace, kind: NodeKind = "folder")
 
 function origin(scenario: Scenario, entry: EffectiveEntry): string {
   const source = nodeOf(scenario, entry.source).name;
-  if (entry.fromShare) return `aus der Freigabe an ${source}`;
   if (entry.distance === 0) return "explizit";
   const levels = entry.distance === 1 ? "1 Ebene" : `${entry.distance} Ebenen`;
   return `geerbt von ${source} (${levels})${entry.creatorOwner ? ", ERSTELLER-BESITZER als Besitzer" : ""}`;
@@ -172,14 +163,13 @@ export function check(scenario: Scenario, platform: Platform, request: CheckRequ
   }
   return platform === "linux"
     ? checkLinux(scenario, node, request)
-    : checkWindows(scenario, platform, node, request);
+    : checkWindows(scenario, node, request);
 }
 
 /** Dasselbe Szenario auf allen Plattformen. */
 export function checkAll(scenario: Scenario, request: CheckRequest): Record<Platform, CheckResult> {
   return {
     windows: check(scenario, "windows", request),
-    dsm: check(scenario, "dsm", request),
     linux: check(scenario, "linux", request),
   };
 }
@@ -195,18 +185,12 @@ function tokenStep(scenario: Scenario, principalId: string): Step {
   };
 }
 
-function checkWindows(
-  scenario: Scenario,
-  platform: "windows" | "dsm",
-  node: ScenarioNode,
-  request: CheckRequest,
-): CheckResult {
+function checkWindows(scenario: Scenario, node: ScenarioNode, request: CheckRequest): CheckResult {
   const steps: Step[] = [tokenStep(scenario, request.principal)];
   const notes: string[] = [];
-  const dsm = platform === "dsm";
-  const network = !dsm && scenario.settings.network;
+  const network = scenario.settings.network;
   const deny = (summary: string, decisive: CheckResult["decisive"] = null): CheckResult => ({
-    platform,
+    platform: "windows",
     allowed: false,
     summary,
     steps,
@@ -214,45 +198,18 @@ function checkWindows(
     notes,
   });
 
-  if (dsm) {
-    if (scenario.settings.deny_always_wins) {
-      steps.push({
-        text: `DSM: Alle Verweigern-Einträge werden vor allen Erlauben geprüft (${DSM_RULES.denyAlwaysWinsSource}).`,
-        tone: "info",
-      });
-    }
-    const app = dsmAppAllowed(scenario, request.principal);
-    if (!app.allowed) {
-      steps.push({
-        text: "Das Anwendungsrecht für den gewählten Zugriffsweg ist verweigert.",
-        tone: "bad",
-      });
-      return deny(
-        "Das Anwendungsrecht verweigert den Zugriff, bevor die Einträge geprüft werden.",
-        {
-          node: node.id,
-          entry: app.rule,
-          text: "Anwendungsrecht verweigert",
-        },
-      );
-    }
-    steps.push({ text: "Anwendungsrecht für den Zugriffsweg: erlaubt.", tone: "ok" });
-  }
-
-  // Freigabe (nur Windows über das Netz)
+  // Freigabe (nur über das Netz)
   const shareNode = network ? shareNodeOf(scenario, node.id) : null;
   if (network && !shareNode) {
     steps.push({ text: "Auf dem Pfad gibt es keine Freigabe.", tone: "bad" });
     return deny("Über das Netz gibt es ohne Freigabe keinen Zugriff.");
   }
-  if (!dsm) {
-    steps.push({
-      text: network
-        ? `Zugriff über das Netz: Es zählt die Schnittmenge aus Freigabe (${shareNode?.name}) und NTFS.`
-        : "Lokaler Zugriff: Es zählt nur NTFS, die Freigabe spielt keine Rolle.",
-      tone: "info",
-    });
-  }
+  steps.push({
+    text: network
+      ? `Zugriff über das Netz: Es zählt die Schnittmenge aus Freigabe (${shareNode?.name}) und NTFS.`
+      : "Lokaler Zugriff: Es zählt nur NTFS, die Freigabe spielt keine Rolle.",
+    tone: "info",
+  });
 
   // Ordner durchsuchen auf dem Pfad
   const object = node;
@@ -264,9 +221,7 @@ function checkWindows(
     });
   } else {
     for (const parent of pathNodes) {
-      const [decision] = decideRights(scenario, parent.id, platform, request.principal, [
-        "traverse",
-      ]);
+      const [decision] = decideRights(scenario, parent.id, request.principal, ["traverse"]);
       if (!decision?.granted) {
         steps.push({ text: `„Ordner durchsuchen“ fehlt an ${parent.name}.`, tone: "bad" });
         return deny(`Der Weg ist versperrt: „Ordner durchsuchen“ fehlt an ${parent.name}.`, {
@@ -290,7 +245,7 @@ function checkWindows(
         steps.push({ text: "Am obersten Ordner gibt es keinen Elternordner.", tone: "info" });
         continue;
       }
-      const decisions = decideRights(scenario, target.id, platform, request.principal, need.rights);
+      const decisions = decideRights(scenario, target.id, request.principal, need.rights);
       const shares = shareNode
         ? decideShare(scenario, shareNode, request.principal, need.rights)
         : null;
@@ -359,18 +314,13 @@ function checkWindows(
     }
   }
 
-  if (dsm && request.action === "list" && scenario.settings.hide_no_access) {
-    notes.push(
-      "Ordner und Dateien ohne Berechtigung werden beim Auflisten ausgeblendet; am Ergebnis ändert das nichts.",
-    );
-  }
-  if (!dsm && isAdmin(scenario, request.principal)) {
+  if (isAdmin(scenario, request.principal)) {
     notes.push(
       "Hinweis: Administratoren dürfen Besitz immer übernehmen (Privileg); mit der Benutzerkontensteuerung (UAC) wirkt die Gruppe lokal erst nach Rückfrage.",
     );
   }
   return {
-    platform,
+    platform: "windows",
     allowed: true,
     summary: decisive ? `Erlaubt: ${decisive.text}.` : "Erlaubt.",
     steps,

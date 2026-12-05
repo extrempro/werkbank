@@ -4,7 +4,6 @@
  */
 
 import {
-  DSM_APP_LABELS,
   LIMITS,
   PERM_PATTERN,
   PLATFORMS,
@@ -61,11 +60,7 @@ export function validateScenario(input: unknown): ValidationResult {
   if (scenarioBytes(input) > LIMITS.bytes) {
     return { scenario: null, errors: ["Das Szenario ist größer als 1 MB."] };
   }
-  only(
-    input,
-    ["schema", "name", "platform", "settings", "principals", "nodes", "dsm_apps"],
-    "Szenario",
-  );
+  only(input, ["schema", "name", "platform", "settings", "principals", "nodes"], "Szenario");
   if (input.schema !== SCHEMA_VERSION) add(`Szenario: Schema-Version ${SCHEMA_VERSION} erwartet.`);
   text(input.name, "Szenario, Name");
   if (!PLATFORMS.includes(input.platform as never)) add("Szenario: Plattform ist unbekannt.");
@@ -74,17 +69,9 @@ export function validateScenario(input: unknown): ValidationResult {
   if (!isObj(settings)) {
     add("Einstellungen fehlen.");
   } else {
-    only(
-      settings,
-      ["network", "bypass_traverse", "deny_always_wins", "dsm_app", "hide_no_access", "umask"],
-      "Einstellungen",
-    );
+    only(settings, ["network", "bypass_traverse", "umask"], "Einstellungen");
     bool(settings.network, "Einstellungen, Netz");
     bool(settings.bypass_traverse, "Einstellungen, Auslassen der durchsuchenden Überprüfung");
-    bool(settings.deny_always_wins, "Einstellungen, Verweigern immer vorrangig");
-    bool(settings.hide_no_access, "Einstellungen, ohne Berechtigung ausblenden");
-    if (!(typeof settings.dsm_app === "string" && settings.dsm_app in DSM_APP_LABELS))
-      add("Einstellungen: Zugriffsweg ist unbekannt.");
     if (typeof settings.umask !== "string" || !UMASK.test(settings.umask))
       add("Einstellungen: umask muss oktal sein, z. B. 022.");
   }
@@ -278,21 +265,6 @@ export function validateScenario(input: unknown): ValidationResult {
       }
     });
   }
-
-  if (!Array.isArray(input.dsm_apps) || input.dsm_apps.length > LIMITS.principals)
-    add("Anwendungsrechte fehlen.");
-  else
-    input.dsm_apps.forEach((rule: unknown, i: number) => {
-      const at = `Anwendungsrecht ${i + 1}`;
-      if (!isObj(rule)) return add(`${at}: ungültig.`);
-      only(rule, ["id", "app", "principal", "type"], at);
-      if (typeof rule.id !== "string" || !ID.test(rule.id)) add(`${at}: Kennung ist ungültig.`);
-      if (!(typeof rule.app === "string" && rule.app in DSM_APP_LABELS))
-        add(`${at}: Anwendung ist unbekannt.`);
-      if (!principalExists(rule.principal)) add(`${at}: Person oder Gruppe ist unbekannt.`);
-      if (rule.type !== "allow" && rule.type !== "deny")
-        add(`${at}: muss Erlauben oder Verweigern sein.`);
-    });
 
   return errors.length
     ? { scenario: null, errors }

@@ -1,17 +1,10 @@
-/**
- * Windows (NTFS + Freigabe) und Synology DSM (Windows-ACL-Modus).
- *
- * DSM rechnet wie Windows; die Abweichungen stehen gesammelt in DSM_RULES und werden nur hier
- * angewendet: Freigabe-Rechte als Einträge am Stammordner, „Verweigern immer vorrangig“,
- * Anwendungsrechte als vorgeschaltete Prüfung, „ohne Berechtigung ausblenden“ nur beim Auflisten.
- */
+/** Windows: NTFS-Einträge mit Vererbung und die Freigabe als eigene Ebene. */
 
 import {
   RIGHT_IDS,
   RIGHT_SETS,
   SPECIAL,
   type Ace,
-  type Platform,
   type Right,
   type Scenario,
   type ScenarioNode,
@@ -19,18 +12,6 @@ import {
   type ShareLevel,
 } from "./model";
 import { ancestors, descendants, indexOf, nodeOf, tokenOf } from "./tree";
-
-/** Plattform-Regeln von DSM an einer Stelle. */
-export const DSM_RULES = {
-  /** Freigabe-Rechte sind Einträge am Stammordner der Freigabe, keine eigene Ebene. */
-  shareAsEntries: true,
-  /** Herkunft der Regel „Verweigern immer vorrangig“: eigener Test, nicht bestätigt. */
-  denyAlwaysWinsSource: "Regel aus eigenem Test",
-  /** Anwendungsrechte (SMB, File Station …) werden vor den Einträgen geprüft. */
-  appCheck: true,
-  /** „Ohne Berechtigung ausblenden“ wirkt nur auf das Auflisten. */
-  hideAffectsListingOnly: true,
-} as const;
 
 export type Arrival = "self" | "applies" | "passes" | "none" | "blocked" | "unaffected";
 
@@ -100,90 +81,46 @@ export interface EffectiveEntry {
   source: string;
   /** 0 = explizit, sonst Ebenen bis zum Ordner mit dem Eintrag. */
   distance: number;
-  /** Aus der Freigabe (DSM) statt aus den Einträgen. */
-  fromShare: boolean;
   /** ERSTELLER-BESITZER, durch den Besitzer des Kinds ersetzt. */
   creatorOwner: boolean;
 }
 
-/** DSM: Freigabe-Rechte als Einträge am Stammordner. */
-export function shareEntriesAsAces(entries: readonly ShareEntry[]): Ace[] {
-  return entries.map((entry) => ({
-    id: `freigabe:${entry.id}`,
-    type: entry.type,
-    principal: entry.principal,
-    // „Kein Zugriff“ verweigert alles; „Lesen/Schreiben“ wie Ändern samt Löschen darin
-    rights:
-      entry.type === "deny"
-        ? [...RIGHT_IDS]
-        : entry.level === "read"
-          ? [...RIGHT_SETS.read_execute.rights]
-          : [...RIGHT_SETS.modify.rights, "delete_child"],
-    oi: true,
-    ci: true,
-    io: false,
-    np: false,
-  }));
-}
-
-/** DSM-Bezeichnung eines Freigabe-Rechts. */
-export function dsmShareLabel(entry: Pick<ShareEntry, "type" | "level">): string {
-  if (entry.type === "deny") return "Kein Zugriff";
-  return entry.level === "read" ? "Nur lesen" : "Lesen/Schreiben";
-}
-
-function acesOf(node: ScenarioNode, platform: Platform): { ace: Ace; fromShare: boolean }[] {
-  const own = node.aces.map((ace) => ({ ace, fromShare: false }));
-  if (platform === "dsm" && node.share?.length) {
-    return [...shareEntriesAsAces(node.share).map((ace) => ({ ace, fromShare: true })), ...own];
-  }
-  return own;
-}
-
 /** Alle Einträge, die an einem Knoten gelten, in der Reihenfolge der Prüfung. */
-export function effectiveEntries(
-  scenario: Scenario,
-  nodeId: string,
-  platform: Exclude<Platform, "linux">,
-): EffectiveEntry[] {
+export function effectiveEntries(scenario: Scenario, nodeId: string): EffectiveEntry[] {
   const node = nodeOf(scenario, nodeId);
   const list: EffectiveEntry[] = [];
-  for (const { ace, fromShare } of acesOf(node, platform)) {
+  for (const ace of node.aces) {
     if (arrival(ace, node, node, 0) !== "self") continue;
     // ERSTELLER-BESITZER am Ordner selbst ist nur Vorlage für neue Kinder
     if (ace.principal === SPECIAL.creatorOwner) continue;
-    list.push({ ace, source: node.id, distance: 0, fromShare, creatorOwner: false });
+    list.push({ ace, source: node.id, distance: 0, creatorOwner: false });
   }
   if (node.inherit) {
     let distance = 0;
     for (const parent of ancestors(scenario, nodeId)) {
       distance += 1;
-      for (const { ace, fromShare } of acesOf(parent, platform)) {
+      for (const ace of parent.aces) {
         if (arrival(ace, parent, node, distance) !== "applies") continue;
         const creatorOwner = ace.principal === SPECIAL.creatorOwner;
         list.push({
           ace: creatorOwner ? { ...ace, principal: node.owner } : ace,
           source: parent.id,
           distance,
-          fromShare,
           creatorOwner,
         });
       }
       if (!parent.inherit) break;
     }
   }
-  return order(list, platform === "dsm" && scenario.settings.deny_always_wins);
+  return order(list);
 }
 
 /**
- * Windows: explizit Verweigern, explizit Erlauben, dann geerbt nach Abstand (je Ebene Verweigern
- * vor Erlauben). DSM mit „Verweigern immer vorrangig“: alle Verweigern vor allen Erlauben.
+ * Explizit Verweigern, explizit Erlauben, dann geerbt nach Abstand (je Ebene Verweigern vor
+ * Erlauben). Folge: explizites Erlauben schlägt geerbtes Verweigern.
  */
-function order(list: EffectiveEntry[], denyFirst: boolean): EffectiveEntry[] {
-  const rank = (entry: EffectiveEntry) =>
-    denyFirst
-      ? (entry.ace.type === "deny" ? 0 : 1) * 10_000 + entry.distance * 2
-      : entry.distance * 2 + (entry.ace.type === "deny" ? 0 : 1);
+function order(list: EffectiveEntry[]): EffectiveEntry[] {
+  const rank = (entry: EffectiveEntry) => entry.distance * 2 + (entry.ace.type === "deny" ? 0 : 1);
   return list
     .map((entry, position) => ({ entry, position }))
     .sort((a, b) => rank(a.entry) - rank(b.entry) || a.position - b.position)
@@ -203,13 +140,12 @@ export interface RightDecision {
 export function decideRights(
   scenario: Scenario,
   nodeId: string,
-  platform: Exclude<Platform, "linux">,
   principalId: string,
   rights: readonly Right[],
 ): RightDecision[] {
   const node = nodeOf(scenario, nodeId);
   const token = tokenOf(scenario, principalId);
-  const entries = effectiveEntries(scenario, nodeId, platform);
+  const entries = effectiveEntries(scenario, nodeId);
   const isOwner = token.has(node.owner);
   const ownerRightsSet = entries.some((entry) => entry.ace.principal === SPECIAL.ownerRights);
   const matches = (entry: EffectiveEntry) =>
@@ -263,18 +199,6 @@ export function decideShare(
     );
     return { right, granted: Boolean(allow), entry: allow ?? null };
   });
-}
-
-/** DSM: Anwendungsrecht für den gewählten Zugriffsweg; verweigert nur ein passender Verweigern-Eintrag. */
-export function dsmAppAllowed(
-  scenario: Scenario,
-  principalId: string,
-): { allowed: boolean; rule: string | null } {
-  const token = tokenOf(scenario, principalId);
-  const app = scenario.settings.dsm_app;
-  const rules = scenario.dsm_apps.filter((rule) => rule.app === app && token.has(rule.principal));
-  const deny = rules.find((rule) => rule.type === "deny");
-  return { allowed: !deny, rule: deny?.id ?? null };
 }
 
 /** Ist die Person in einer Gruppe mit Administratoren-Kennzeichen? */
