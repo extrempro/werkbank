@@ -1,5 +1,5 @@
 import { IconButton } from "./IconButton";
-import { useId, useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
 import { navigate } from "../router";
 import { useFloating } from "./floating";
 
@@ -55,6 +55,14 @@ export function SearchField({
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(0);
   const anchor = useRef<HTMLDivElement>(null);
+  // Schließen kurz nach dem Verlassen des Felds; ist die Suche dann schon weg, passiert nichts.
+  const closeTimer = useRef<number | null>(null);
+  useEffect(
+    () => () => {
+      if (closeTimer.current !== null) window.clearTimeout(closeTimer.current);
+    },
+    [],
+  );
   const shown = hits.slice(0, SEARCH_HITS);
   const panel = !noPanel && open && value.trim().length > 0;
   const floating = useFloating(anchor, panel);
@@ -131,7 +139,10 @@ export function SearchField({
             setActive(0);
           }}
           onFocus={() => setOpen(true)}
-          onBlur={() => window.setTimeout(() => setOpen(false), 150)}
+          onBlur={() => {
+            if (closeTimer.current !== null) window.clearTimeout(closeTimer.current);
+            closeTimer.current = window.setTimeout(() => setOpen(false), 150);
+          }}
           onKeyDown={onKey}
         />
         {value && (

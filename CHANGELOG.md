@@ -14,6 +14,9 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 - Live-Bearbeitung der Doku: Eigenschaften, die es im Editor nicht gibt, bleiben nicht im gemeinsamen Dokument.
 - Die Test-Anmeldung ist in Produktion nicht mehr eingebunden.
 
+### Behoben
+- Suchfeld: Der Zeitgeber zum Schließen der Treffer wird beim Entfernen des Felds aufgeräumt (wackliger Test der Oberfläche in der CI).
+
 ## [0.236.0] – 2026-12-05
 
 ### Neu
