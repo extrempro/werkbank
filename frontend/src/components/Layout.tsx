@@ -11,6 +11,7 @@ import {
   type CSSProperties,
 } from "react";
 import { fetchTasks, TASKS_CHANGED, type Me, type Task } from "../api";
+import { useNavProjects } from "../navProjects";
 import {
   activeNavPath,
   allNavItems,
@@ -321,6 +322,8 @@ export function Layout({ me }: LayoutProps) {
     () => [...me.roles, ...ticketNavRoles(ticketAccess)],
     [me.roles, ticketAccess],
   );
+  // Projekte im Menü: nur sichtbare, vom Server
+  const navProjects = useNavProjects(me.roles.some((role) => role.startsWith("Projekte.")));
 
   // Aufgaben neu laden: bei jedem Seitenwechsel, nach jeder Änderung (z. B. Rechnung gebucht),
   // wenn das Fenster wieder in den Vordergrund kommt und alle fünf Minuten. So stehen in der
@@ -382,7 +385,7 @@ export function Layout({ me }: LayoutProps) {
           .filter((task) => task.link === target)
           .reduce((sum, task) => sum + task.count, 0);
   // Geprüft wird gegen alle Seiten; angezeigt werden nur die des gewählten Bereichs.
-  const areas = areasFor(navRoles);
+  const areas = areasFor(navRoles, navProjects);
   const items = allNavItems(areas.flatMap((area) => area.groups));
   const currentArea = areaForPath(areas, path);
   // Punkt in der Bereichsleiste: Es gibt Aufgaben auf einer Seite des Bereichs (nicht bei Start).

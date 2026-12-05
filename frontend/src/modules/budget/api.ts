@@ -1119,3 +1119,16 @@ export function exportPartners(ids: number[] | null): Promise<void> {
 export function exportItems(ids: number[] | null, year: number | null): Promise<void> {
   return downloadFile("/api/budget/items/export", { ids, year }, "budgetposten.xlsx");
 }
+
+/** Wo ein Partner in IT-Projekten verwendet wird (Ansprechpartner oder Nachweise). */
+export interface PartnerUsage {
+  projects: { id: number; name: string }[];
+  /** Projekte, die du nicht sehen darfst: nur gezählt */
+  hidden: number;
+  /** Je Ansprechpartner (Schlüssel: seine Nummer): in wie vielen Projekten er steht */
+  contacts: Record<string, number>;
+}
+
+export function fetchPartnerUsage(partnerId: number): Promise<PartnerUsage> {
+  return getJson(`/api/budget/partners/${partnerId}/projects`);
+}

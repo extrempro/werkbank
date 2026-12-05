@@ -10,20 +10,20 @@ import {
   fetchProject,
   fetchProjectBudget,
   formatDay,
-  initials,
   periodText,
-  PROJECT_EDITOR_ROLE,
   projectPath,
+  ROLE_LABELS,
   STATUS_LABELS,
   STATUS_PILLS,
   TABS,
   type BudgetSums,
-  type Person,
   type Project,
   type ProjectBudget,
   type ProjectTab,
 } from "./api";
 import { plainExcerpt } from "./markdown";
+import { ContactsPanel } from "./ProjectContacts";
+import { EvidenceTab } from "./ProjectEvidence";
 import { MeetingsTab } from "./ProjectMeetings";
 import { SettingsTab } from "./ProjectSettings";
 import { TasksTab } from "./ProjectTasks";
@@ -115,137 +115,114 @@ function BudgetBar({ sums }: { sums: BudgetSums }) {
   );
 }
 
-function PeopleList({ people }: { people: Person[] }) {
-  if (people.length === 0) {
-    return <p className="small">Noch niemand eingetragen.</p>;
-  }
-  return (
-    <ul className="project-people">
-      {people.map((person, index) => (
-        <li key={`${person.name}-${index}`}>
-          <span
-            className={
-              person.kind === "extern" ? "project-avatar project-avatar-extern" : "project-avatar"
-            }
-            aria-hidden="true"
-          >
-            {initials(person.name)}
-          </span>
-          <span>
-            <strong>{person.name}</strong>
-            <span className="small tenant-part">
-              {[person.organisation, person.role].filter(Boolean).join(" · ")}
-            </span>
-            {person.contact && <span className="small tenant-part">{person.contact}</span>}
-          </span>
-        </li>
-      ))}
-    </ul>
-  );
-}
-
-function OverviewTab({ project, canEdit }: { project: Project; canEdit: boolean }) {
-  const internal = project.people.filter((person) => person.kind === "intern");
-  const external = project.people.filter((person) => person.kind === "extern");
+function OverviewTab({
+  project,
+  onContacts,
+}: {
+  project: Project;
+  onContacts: (next: Project["contacts"]) => void;
+}) {
   const meeting = project.last_meeting;
+  const rights = project.access.rights;
+  const canEdit = project.access.manage;
   return (
     <>
-      <BudgetKpis sums={project.budget} />
-      <BudgetBar sums={project.budget} />
+      {project.budget && (
+        <>
+          <BudgetKpis sums={project.budget} />
+          <BudgetBar sums={project.budget} />
+        </>
+      )}
       <div className="project-grid">
-        <section className="panel project-wide" aria-labelledby="uebersicht-offen">
-          <div className="panel-head">
-            <h2 id="uebersicht-offen">Offene Punkte</h2>
-            <Link to={projectPath(project.id, "aufgaben")}>Alle Aufgaben</Link>
-          </div>
-          <div className="detail-body">
-            {project.tasks.length === 0 ? (
-              <p className="small">Keine offenen Punkte.</p>
-            ) : (
-              <ul className="project-open">
-                {project.tasks.map((task) => (
-                  <li key={task.id}>
-                    <span>{task.text}</span>
-                    <span className="small">
-                      {[task.owner, task.due_on ? `bis ${formatDay(task.due_on)}` : ""]
-                        .filter(Boolean)
-                        .join(" · ")}
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            )}
-            {project.open_tasks > project.tasks.length && (
-              <p className="small">und {project.open_tasks - project.tasks.length} weitere</p>
-            )}
-          </div>
-        </section>
-        <section className="panel" aria-labelledby="uebersicht-links">
-          <div className="panel-head">
-            <h2 id="uebersicht-links">Wichtige Links</h2>
-            {canEdit && <Link to={projectPath(project.id, "einstellungen")}>Verwalten</Link>}
-          </div>
-          <div className="detail-body">
-            {project.links.length === 0 ? (
-              <p className="small">Noch keine Links.</p>
-            ) : (
-              <ul className="project-links">
-                {project.links.map((link, index) => (
-                  <li key={`${link.url}-${index}`}>
-                    <a href={link.url} target="_blank" rel="noopener noreferrer">
-                      {link.label}
-                      <span className="visually-hidden"> (neues Fenster)</span>
-                    </a>
-                    <span className="small mono tenant-part">{hostOf(link.url)}</span>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </div>
-        </section>
-        <section className="panel" aria-labelledby="uebersicht-intern">
-          <div className="panel-head">
-            <h2 id="uebersicht-intern">Interne Ansprechpartner</h2>
-          </div>
-          <div className="detail-body">
-            <PeopleList people={internal} />
-          </div>
-        </section>
-        <section className="panel" aria-labelledby="uebersicht-extern">
-          <div className="panel-head">
-            <h2 id="uebersicht-extern">Externe Ansprechpartner</h2>
-          </div>
-          <div className="detail-body">
-            <PeopleList people={external} />
-          </div>
-        </section>
-        <section className="panel" aria-labelledby="uebersicht-jf">
-          <div className="panel-head">
-            <h2 id="uebersicht-jf">Letzter Jour Fixe</h2>
-            <Link to={projectPath(project.id, "jour-fixe")}>Alle Termine</Link>
-          </div>
-          <div className="detail-body">
-            {meeting ? (
-              <>
-                <p>
-                  <strong>{formatDay(meeting.held_on)}</strong> · {meeting.title}
-                </p>
-                <ul className="small project-excerpt">
-                  {plainExcerpt(meeting.body).map((line, index) => (
-                    <li key={index}>{line}</li>
+        <ContactsPanel
+          projectId={project.id}
+          contacts={project.contacts}
+          canEdit={canEdit}
+          onChanged={onContacts}
+        />
+        {rights.aufgaben !== "none" && (
+          <section className="panel project-wide" aria-labelledby="uebersicht-offen">
+            <div className="panel-head">
+              <h2 id="uebersicht-offen">Offene Punkte</h2>
+              <Link to={projectPath(project.id, "aufgaben")}>Alle Aufgaben</Link>
+            </div>
+            <div className="detail-body">
+              {project.tasks.length === 0 ? (
+                <p className="small">Keine offenen Punkte.</p>
+              ) : (
+                <ul className="project-open">
+                  {project.tasks.map((task) => (
+                    <li key={task.id}>
+                      <span>{task.text}</span>
+                      <span className="small">
+                        {[task.owner, task.due_on ? `bis ${formatDay(task.due_on)}` : ""]
+                          .filter(Boolean)
+                          .join(" · ")}
+                      </span>
+                    </li>
                   ))}
                 </ul>
-                {meeting.files.length > 0 && (
-                  <p className="small">
-                    {meeting.files.length} {meeting.files.length === 1 ? "Anhang" : "Anhänge"}
+              )}
+              {project.open_tasks > project.tasks.length && (
+                <p className="small">und {project.open_tasks - project.tasks.length} weitere</p>
+              )}
+            </div>
+          </section>
+        )}
+        {project.modules.includes("links") && (
+          <section className="panel" aria-labelledby="uebersicht-links">
+            <div className="panel-head">
+              <h2 id="uebersicht-links">Wichtige Links</h2>
+              {canEdit && <Link to={projectPath(project.id, "einstellungen")}>Verwalten</Link>}
+            </div>
+            <div className="detail-body">
+              {project.links.length === 0 ? (
+                <p className="small">Noch keine Links.</p>
+              ) : (
+                <ul className="project-links">
+                  {project.links.map((link, index) => (
+                    <li key={`${link.url}-${index}`}>
+                      <a href={link.url} target="_blank" rel="noopener noreferrer">
+                        {link.label}
+                        <span className="visually-hidden"> (neues Fenster)</span>
+                      </a>
+                      <span className="small mono tenant-part">{hostOf(link.url)}</span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          </section>
+        )}
+        {rights.jour_fixe !== "none" && (
+          <section className="panel" aria-labelledby="uebersicht-jf">
+            <div className="panel-head">
+              <h2 id="uebersicht-jf">Letzter Jour Fixe</h2>
+              <Link to={projectPath(project.id, "jour-fixe")}>Alle Termine</Link>
+            </div>
+            <div className="detail-body">
+              {meeting ? (
+                <>
+                  <p>
+                    <strong>{formatDay(meeting.held_on)}</strong> · {meeting.title}
                   </p>
-                )}
-              </>
-            ) : (
-              <p className="small">Noch kein Eintrag.</p>
-            )}
-          </div>
-        </section>
+                  <ul className="small project-excerpt">
+                    {plainExcerpt(meeting.body).map((line, index) => (
+                      <li key={index}>{line}</li>
+                    ))}
+                  </ul>
+                  {meeting.files.length > 0 && (
+                    <p className="small">
+                      {meeting.files.length} {meeting.files.length === 1 ? "Anhang" : "Anhänge"}
+                    </p>
+                  )}
+                </>
+              ) : (
+                <p className="small">Noch kein Eintrag.</p>
+              )}
+            </div>
+          </section>
+        )}
       </div>
     </>
   );
@@ -417,8 +394,7 @@ interface PageProps {
 }
 
 /** Ein IT-Projekt mit seinen Reitern Übersicht, Budget, Jour Fixe, Aufgaben, Einstellungen. */
-export function ProjectPage({ projectId, tab, roles }: PageProps) {
-  const canEdit = roles.includes(PROJECT_EDITOR_ROLE);
+export function ProjectPage({ projectId, tab }: PageProps) {
   const [project, setProject] = useState<Project | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
   const [round, setRound] = useState(0);
@@ -464,7 +440,14 @@ export function ProjectPage({ projectId, tab, roles }: PageProps) {
     );
   }
 
-  const tabs = TABS.filter((entry) => entry.id !== "einstellungen" || canEdit);
+  const access = project.access;
+  const canWrite = (module: keyof typeof access.rights) => access.rights[module] === "write";
+  const tabs = TABS.filter((entry) =>
+    entry.id === "einstellungen"
+      ? access.manage
+      : entry.module === undefined || access.rights[entry.module] !== "none",
+  );
+  const allowed = tabs.some((entry) => entry.id === tab);
   const period = periodText(project.starts_on, project.ends_on);
   return (
     <div className="page page-wide">
@@ -482,7 +465,12 @@ export function ProjectPage({ projectId, tab, roles }: PageProps) {
             </p>
           )}
         </div>
-        <span className={STATUS_PILLS[project.status]}>{STATUS_LABELS[project.status]}</span>
+        <div className="project-head-pills">
+          <span className={STATUS_PILLS[project.status]}>{STATUS_LABELS[project.status]}</span>
+          {access.member_role && (
+            <span className="pill pill-info">Deine Rolle: {ROLE_LABELS[access.member_role]}</span>
+          )}
+        </div>
       </header>
       <nav className="project-tabs" aria-label="Bereiche des Projekts">
         {tabs.map((entry) => (
@@ -496,21 +484,35 @@ export function ProjectPage({ projectId, tab, roles }: PageProps) {
           </Link>
         ))}
       </nav>
-      {tab === "uebersicht" && (
+      {!allowed && (
+        <p className="hint-box">
+          {tab === "einstellungen"
+            ? "Die Einstellungen ändert nur die Projektleitung."
+            : "Dieser Teil ist in diesem Projekt ausgeschaltet oder du hast darauf kein Recht."}
+        </p>
+      )}
+      {allowed && tab === "uebersicht" && (
         <>
-          <OverviewTab project={project} canEdit={canEdit} />
+          <OverviewTab
+            project={project}
+            onContacts={(contacts) => setProject({ ...project, contacts })}
+          />
           <DokuBacklinks kind="projekt" id={project.id} />
         </>
       )}
-      {tab === "budget" && <BudgetTab project={project} />}
-      {tab === "jour-fixe" && <MeetingsTab projectId={project.id} canEdit={canEdit} />}
-      {tab === "aufgaben" && <TasksTab projectId={project.id} canEdit={canEdit} />}
-      {tab === "einstellungen" &&
-        (canEdit ? (
-          <SettingsTab project={project} onSaved={() => setRound((value) => value + 1)} />
-        ) : (
-          <p className="hint-box">Die Einstellungen ändern nur Personen mit Bearbeitungsrecht.</p>
-        ))}
+      {allowed && tab === "budget" && <BudgetTab project={project} />}
+      {allowed && tab === "jour-fixe" && (
+        <MeetingsTab projectId={project.id} canEdit={canWrite("jour_fixe")} />
+      )}
+      {allowed && tab === "aufgaben" && (
+        <TasksTab projectId={project.id} canEdit={canWrite("aufgaben")} />
+      )}
+      {allowed && tab === "nachweise" && (
+        <EvidenceTab projectId={project.id} canEdit={canWrite("nachweise")} />
+      )}
+      {allowed && tab === "einstellungen" && (
+        <SettingsTab project={project} onSaved={() => setRound((value) => value + 1)} />
+      )}
     </div>
   );
 }

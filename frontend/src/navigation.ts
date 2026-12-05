@@ -5,6 +5,15 @@ export interface NavItem {
   path: string;
   label: string;
   icon: IconName;
+  /** Kurzer Zusatz klein hinter dem Namen, z. B. „pausiert“ bei einem Projekt. */
+  detail?: string;
+}
+
+/** Ein Projekt im Menü (aus der Projektliste vom Server, nur sichtbare Projekte). */
+export interface NavProject {
+  id: number;
+  name: string;
+  status: string;
 }
 
 export interface NavGroup {
@@ -23,7 +32,7 @@ const MONITORING_READER = "Monitoring.Reader";
 const MONITORING_REPORTS = "Monitoring.Berichte";
 const FORTIGATE_READER = "FortiGate.Reader";
 const NETBIRD_READER = "NetBird.Reader";
-const PROJECT_ROLES = ["Projekte.Reader", "Projekte.Editor"];
+const PROJECT_ROLES = ["Projekte.Reader", "Projekte.Editor", "Projekte.Admin"];
 const INVENTORY_ROLES = ["Bestand.Reader", "Bestand.Editor"];
 const TENANT_READER = "Tenant.Reader";
 const LICENSE_MANAGER = "Lizenzen.Verwaltung";
@@ -147,12 +156,39 @@ export interface NavArea {
 /** Die persönlichen Gruppen (Angeheftet, Zuletzt besucht) stehen im Start-Bereich. */
 export const START_AREA = "werkbank";
 
+/** Menügruppen der IT-Projekte: Übersicht, „Laufend“ und „Abgeschlossen“ (eingeklappt). */
+export function projectGroups(projects: readonly NavProject[]): NavGroup[] {
+  const item = (project: NavProject): NavItem => ({
+    path: `${PROJECTS_PATH}/${project.id}`,
+    label: project.name,
+    icon: "projekte",
+    ...(project.status === "pausiert" || project.status === "geplant"
+      ? { detail: project.status }
+      : {}),
+  });
+  const running = projects.filter((project) => project.status !== "abgeschlossen");
+  const closed = projects.filter((project) => project.status === "abgeschlossen");
+  const groups: NavGroup[] = [
+    { title: null, items: [{ path: PROJECTS_PATH, label: "Übersicht", icon: "uebersicht" }] },
+  ];
+  if (running.length > 0) {
+    groups.push({ title: "Laufend", items: running.map(item) });
+  }
+  if (closed.length > 0) {
+    groups.push({ title: "Abgeschlossen", items: closed.map(item), collapsed: true });
+  }
+  return groups;
+}
+
 /**
  * Bereiche nach Rollen (docs/spec.md, Kapitel 4 und 10), in der Reihenfolge der Bereichsleiste.
  * Ein neuer Bereich braucht nur einen Eintrag hier. Nur Komfort: Die Rechte prüft immer der
  * Server; die erlaubten Pfade stehen dort noch einmal (backend/werkbank/core/navigation.py).
  */
-export function areasFor(roles: readonly string[]): NavArea[] {
+export function areasFor(
+  roles: readonly string[],
+  projects: readonly NavProject[] = [],
+): NavArea[] {
   const areas: NavArea[] = [
     {
       id: START_AREA,
@@ -503,13 +539,8 @@ export function areasFor(roles: readonly string[]): NavArea[] {
       icon: "projekte",
       section: "planung",
       home: PROJECTS_PATH,
-      // Ohne Überschrift: Der Bereich heißt schon so. Die Projekte selbst stehen auf der Seite.
-      groups: [
-        {
-          title: null,
-          items: [{ path: PROJECTS_PATH, label: "Alle Projekte", icon: "uebersicht" }],
-        },
-      ],
+      // Übersicht ohne Überschrift, darunter die Projekte: laufende offen, abgeschlossene zu.
+      groups: projectGroups(projects),
     });
   }
   if (roles.includes(TOOLS_USER)) {

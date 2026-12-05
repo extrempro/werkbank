@@ -5,6 +5,7 @@ Welche Seiten jemand sehen darf, prüft der Server mit derselben Rollenlogik: be
 noch einmal beim Ausgeben, damit nach dem Entzug einer Rolle nichts mehr auftaucht.
 """
 
+import re
 import uuid
 from typing import Literal
 
@@ -27,7 +28,7 @@ PATH_MAX = 120
 CONFIG = (Role.CONFIG_READER, Role.CONFIG_REVIEWER)
 EVERGREEN = (Role.EVERGREEN_READER, Role.EVERGREEN_EDITOR)
 BUDGET = (Role.BUDGET_READER, Role.BUDGET_EDITOR, Role.BUDGET_MANAGER)
-PROJECTS = (Role.PROJECTS_READER, Role.PROJECTS_EDITOR)
+PROJECTS = (Role.PROJECTS_READER, Role.PROJECTS_EDITOR, Role.PROJECTS_ADMIN)
 INVENTORY = (Role.INVENTORY_READER, Role.INVENTORY_EDITOR)
 LICENSES = (Role.LICENSE_READER, Role.LICENSE_MANAGER)
 EVERYONE: tuple[str, ...] = ()
@@ -131,8 +132,15 @@ TOOL_CATEGORIES = (
 PAGES.update({f"/it-tools/kategorie/{c}": (Role.TOOLS_USER,) for c in TOOL_CATEGORIES})
 
 
+# Ein einzelnes Projekt im Menü (ob die Person es sieht, entscheidet die Oberfläche anhand der
+# Projektliste vom Server; unsichtbare Projekte erscheinen dort nicht)
+PROJECT_PAGE = re.compile(r"^/projekte/[1-9][0-9]{0,8}$")
+
+
 def allowed(user: CurrentUser, path: str) -> bool:
     """Darf die Person diese Seite der Navigation sehen?"""
+    if PROJECT_PAGE.fullmatch(path):
+        return user.has_any_role(*PROJECTS)
     roles = PAGES.get(path)
     if roles is None:
         return False

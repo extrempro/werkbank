@@ -70,7 +70,8 @@ def create(client: Any, **extra: Any) -> dict[str, Any]:
         headers=HEADERS,
     )
     assert opened.status_code == 200, opened.text
-    return client.get(f"{BASE}/{project['id']}").json()
+    result: dict[str, Any] = client.get(f"{BASE}/{project['id']}").json()
+    return result
 
 
 def item(start: int, end: int | None, amount: int = 1000, active: bool = True) -> BudgetItem:

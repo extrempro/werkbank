@@ -1,0 +1,460 @@
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { createPortal } from "react-dom";
+import { errorText } from "../../api";
+import { ConfirmButton } from "../../components/ConfirmDialog";
+import { Feedback } from "../../components/Feedback";
+import { ChoiceCards, Field } from "../../components/Field";
+import { Icon } from "../../components/Icon";
+import { useModal } from "../../components/nav/useModal";
+import { PersonName } from "../../components/PersonName";
+import { CONTACT_TOPICS } from "../budget/api";
+import {
+  addContacts,
+  fetchPartnerChoices,
+  removeContact,
+  type Contact,
+  type PartnerChoice,
+  type PersonHit,
+} from "./api";
+import { ProjectPeoplePicker } from "./ProjectTeam";
+
+type Message = { kind: "status" | "alert"; text: string } | null;
+
+/** Ein externer Ansprechpartner als Karte: Funktion, Zuständigkeiten, Kontaktwege. */
+function ContactCard({ contact, action }: { contact: Contact; action?: ReactNode }) {
+  const topics = contact.topics.map(
+    (topic) => (CONTACT_TOPICS as Record<string, string>)[topic] ?? topic,
+  );
+  return (
+    <li className={contact.active ? "project-contact" : "project-contact project-contact-old"}>
+      <div className="project-contact-head">
+        <strong>{contact.name}</strong>
+        {contact.is_primary && <span className="pill pill-info">Hauptkontakt</span>}
+        {!contact.active && <span className="pill pill-neutral">früher</span>}
+        {action}
+      </div>
+      {(contact.role || contact.function || topics.length > 0) && (
+        <span className="small">
+          {[contact.role, contact.function, topics.join(", ")].filter(Boolean).join(" · ")}
+        </span>
+      )}
+      <span className="project-contact-ways">
+        {contact.email && <a href={`mailto:${contact.email}`}>{contact.email}</a>}
+        {contact.phone && (
+          <a href={`tel:${contact.phone.replace(/[^0-9+]/g, "")}`}>{contact.phone}</a>
+        )}
+        {contact.mobile && (
+          <a href={`tel:${contact.mobile.replace(/[^0-9+]/g, "")}`}>{contact.mobile}</a>
+        )}
+        {contact.url && (
+          <a href={contact.url} target="_blank" rel="noopener noreferrer">
+            Webseite oder Portal<span className="visually-hidden"> (neues Fenster)</span>
+          </a>
+        )}
+        {contact.contact && <span>{contact.contact}</span>}
+      </span>
+    </li>
+  );
+}
+
+/** Ansprechpartner des Projekts: intern mit Avatar, extern nach Partner gruppiert. */
+export function ContactsPanel({
+  projectId,
+  contacts,
+  canEdit,
+  onChanged,
+}: {
+  projectId: number;
+  contacts: Contact[];
+  canEdit: boolean;
+  onChanged: (next: Contact[]) => void;
+}) {
+  const [adding, setAdding] = useState(false);
+  const [message, setMessage] = useState<Message>(null);
+  const internal = contacts.filter((contact) => contact.kind === "intern");
+  const external = contacts.filter((contact) => contact.kind === "extern");
+  const partners = new Map<string, Contact[]>();
+  for (const contact of external) {
+    const key = contact.partner_name || "Ohne Partner (frühere Angabe)";
+    partners.set(key, [...(partners.get(key) ?? []), contact]);
+  }
+
+  const remove = (contact: Contact) =>
+    removeContact(projectId, contact.id)
+      .then((next) => {
+        onChanged(next);
+        setMessage({ kind: "status", text: `${contact.name} steht nicht mehr im Projekt.` });
+      })
+      .catch((error: unknown) =>
+        setMessage({ kind: "alert", text: errorText(error, "Konnte nicht entfernt werden.") }),
+      );
+  const removeButton = (contact: Contact) =>
+    canEdit ? (
+      <ConfirmButton
+        className="row-button project-contact-remove"
+        aria-label={`${contact.name} aus dem Projekt nehmen`}
+        title="Aus dem Projekt nehmen"
+        confirm={{
+          title: "Aus dem Projekt nehmen?",
+          text:
+            contact.kind === "extern"
+              ? `${contact.name} steht danach nicht mehr in diesem Projekt. In der Partnerliste des IT-Budgets bleibt der Eintrag.`
+              : `${contact.name} steht danach nicht mehr als Ansprechpartner in diesem Projekt.`,
+          action: "Aus dem Projekt nehmen",
+        }}
+        onConfirm={() => remove(contact)}
+      >
+        <Icon name="loeschen" />
+      </ConfirmButton>
+    ) : null;
+
+  return (
+    <section className="panel project-full" aria-labelledby="uebersicht-ansprechpartner">
+      <div className="panel-head">
+        <h2 id="uebersicht-ansprechpartner">Ansprechpartner</h2>
+        {canEdit && (
+          <button type="button" className="button button-secondary" onClick={() => setAdding(true)}>
+            Hinzufügen
+          </button>
+        )}
+      </div>
+      <h3 className="project-subhead">Intern</h3>
+      <div className="detail-body">
+        {internal.length === 0 ? (
+          <p className="small">Noch niemand eingetragen.</p>
+        ) : (
+          <ul className="project-people">
+            {internal.map((contact) => (
+              <li key={contact.id}>
+                <PersonName oid={contact.oid} name={contact.name} size="small" />
+                {contact.role && <span className="small">{contact.role}</span>}
+                {removeButton(contact)}
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+      <h3 className="project-subhead">Extern</h3>
+      <div className="detail-body">
+        {partners.size === 0 ? (
+          <p className="small">Noch niemand eingetragen.</p>
+        ) : (
+          [...partners.entries()].map(([partner, list]) => (
+            <div key={partner} className="project-partner">
+              <p className="project-partner-name">
+                <strong>{partner}</strong>
+                {list[0]?.partner_id && <span className="small"> · Partner aus dem IT-Budget</span>}
+              </p>
+              <ul className="project-contacts">
+                {list.map((contact) => (
+                  <ContactCard key={contact.id} contact={contact} action={removeButton(contact)} />
+                ))}
+              </ul>
+            </div>
+          ))
+        )}
+      </div>
+      <Feedback message={message} onClose={() => setMessage(null)} />
+      {adding && (
+        <AddContactDialog
+          projectId={projectId}
+          onClose={() => setAdding(false)}
+          onAdded={(next) => {
+            onChanged(next);
+            setAdding(false);
+            setMessage({ kind: "status", text: "Die Ansprechpartner sind hinzugefügt." });
+          }}
+        />
+      )}
+    </section>
+  );
+}
+
+/** Ansprechpartner hinzufügen: intern aus Entra oder extern aus der Partnerliste des Budgets. */
+function AddContactDialog({
+  projectId,
+  onClose,
+  onAdded,
+}: {
+  projectId: number;
+  onClose: () => void;
+  onAdded: (next: Contact[]) => void;
+}) {
+  const box = useRef<HTMLDivElement>(null);
+  useModal(box, true, onClose);
+  const [kind, setKind] = useState<"intern" | "extern">("extern");
+  const [person, setPerson] = useState<PersonHit | null>(null);
+  const [partners, setPartners] = useState<PartnerChoice[] | null>(null);
+  const [partnerId, setPartnerId] = useState<string>("");
+  const [picked, setPicked] = useState<number[]>([]);
+  const [creating, setCreating] = useState(false);
+  const [newPartner, setNewPartner] = useState("");
+  const [newName, setNewName] = useState("");
+  const [newFunction, setNewFunction] = useState("");
+  const [newEmail, setNewEmail] = useState("");
+  const [newPhone, setNewPhone] = useState("");
+  const [role, setRole] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    fetchPartnerChoices().then(setPartners, (problem: unknown) =>
+      setError(errorText(problem, "Die Partner konnten nicht geladen werden.")),
+    );
+  }, []);
+
+  const partner = partners?.find((entry) => String(entry.id) === partnerId) ?? null;
+
+  const onSubmit = (event: FormEvent) => {
+    event.preventDefault();
+    let request: Parameters<typeof addContacts>[1];
+    if (kind === "intern") {
+      if (!person) {
+        setError("Bitte wähle eine Person aus.");
+        return;
+      }
+      request = { kind, role: role.trim(), oid: person.oid, name: person.name };
+    } else {
+      const newPartnerName = partnerId === "neu" ? newPartner.trim() : "";
+      const wantsNew = creating || partnerId === "neu";
+      if (wantsNew && !newName.trim()) {
+        setError("Bitte trag den Namen des neuen Ansprechpartners ein.");
+        return;
+      }
+      if (partnerId === "neu" && !newPartnerName) {
+        setError("Bitte trag den Namen des neuen Partners ein.");
+        return;
+      }
+      if (!wantsNew && picked.length === 0) {
+        setError("Bitte wähle mindestens einen Ansprechpartner.");
+        return;
+      }
+      request = {
+        kind,
+        role: role.trim(),
+        budget_contact_ids: picked,
+        ...(wantsNew
+          ? {
+              new_contact: {
+                partner_id: partnerId === "neu" ? null : Number(partnerId),
+                partner_name: newPartnerName,
+                name: newName.trim(),
+                function: newFunction.trim(),
+                email: newEmail.trim(),
+                phone: newPhone.trim(),
+              },
+            }
+          : {}),
+      };
+    }
+    setBusy(true);
+    setError(null);
+    addContacts(projectId, request)
+      .then(onAdded)
+      .catch((problem: unknown) => {
+        setError(errorText(problem, "Die Ansprechpartner konnten nicht hinzugefügt werden."));
+        setBusy(false);
+      });
+  };
+
+  return createPortal(
+    <div className="confirm-backdrop" onClick={onClose}>
+      <div
+        ref={box}
+        className="confirm-dialog project-contact-dialog"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="ansprechpartner-neu-titel"
+        onClick={(event) => event.stopPropagation()}
+      >
+        <div className="feedback-head">
+          <h2 id="ansprechpartner-neu-titel">Ansprechpartner hinzufügen</h2>
+          <button type="button" className="sheet-close" aria-label="Schließen" onClick={onClose}>
+            <Icon name="schliessen" />
+          </button>
+        </div>
+        <form className="feedback-body settings-form" onSubmit={onSubmit} noValidate>
+          <ChoiceCards
+            legend="Art"
+            value={kind}
+            options={[
+              { value: "intern", label: "Intern", hint: "Person aus der Werkbank" },
+              { value: "extern", label: "Extern", hint: "Partner aus dem IT-Budget" },
+            ]}
+            onChange={setKind}
+          />
+          {kind === "intern" ? (
+            person ? (
+              <p className="project-picked">
+                <PersonName oid={person.oid} name={person.name} />
+                <button
+                  type="button"
+                  className="button button-secondary"
+                  onClick={() => setPerson(null)}
+                >
+                  Andere Person
+                </button>
+              </p>
+            ) : (
+              <ProjectPeoplePicker label="Person" exclude={[]} onPick={setPerson} />
+            )
+          ) : (
+            <>
+              <Field label="Partner">
+                {(control) => (
+                  <select
+                    {...control}
+                    className="field-control"
+                    value={partnerId}
+                    onChange={(event) => {
+                      setPartnerId(event.target.value);
+                      setPicked([]);
+                      setCreating(event.target.value === "neu");
+                    }}
+                  >
+                    <option value="">
+                      {partners === null ? "Wird geladen …" : "Bitte wählen"}
+                    </option>
+                    {(partners ?? []).map((entry) => (
+                      <option key={entry.id} value={entry.id}>
+                        {entry.name}
+                      </option>
+                    ))}
+                    <option value="neu">Neuer Partner …</option>
+                  </select>
+                )}
+              </Field>
+              {partnerId === "neu" && (
+                <Field label="Name des neuen Partners" required>
+                  {(control) => (
+                    <input
+                      {...control}
+                      type="text"
+                      maxLength={160}
+                      value={newPartner}
+                      onChange={(event) => setNewPartner(event.target.value)}
+                    />
+                  )}
+                </Field>
+              )}
+              {partner && (
+                <fieldset className="project-pick-list">
+                  <legend>Ansprechpartner bei {partner.name}</legend>
+                  {partner.contacts.length === 0 && (
+                    <p className="small">Bei diesem Partner ist noch niemand eingetragen.</p>
+                  )}
+                  {partner.contacts.map((entry) => (
+                    <label key={entry.id} className="check-label project-pick">
+                      <input
+                        type="checkbox"
+                        checked={picked.includes(entry.id)}
+                        onChange={(event) =>
+                          setPicked(
+                            event.target.checked
+                              ? [...picked, entry.id]
+                              : picked.filter((id) => id !== entry.id),
+                          )
+                        }
+                      />{" "}
+                      <span>
+                        <strong>{entry.name}</strong>
+                        {entry.function && <span className="small"> · {entry.function}</span>}
+                      </span>
+                      {entry.is_primary && <span className="pill pill-info">Hauptkontakt</span>}
+                    </label>
+                  ))}
+                  {!creating && (
+                    <button type="button" className="button-link" onClick={() => setCreating(true)}>
+                      Neuen Ansprechpartner bei {partner.name} anlegen
+                    </button>
+                  )}
+                </fieldset>
+              )}
+              {creating && (partner || partnerId === "neu") && (
+                <fieldset className="project-pick-list">
+                  <legend>Neuer Ansprechpartner</legend>
+                  <div className="form-grid">
+                    <Field label="Name" required>
+                      {(control) => (
+                        <input
+                          {...control}
+                          type="text"
+                          maxLength={160}
+                          value={newName}
+                          onChange={(event) => setNewName(event.target.value)}
+                        />
+                      )}
+                    </Field>
+                    <Field label="Funktion">
+                      {(control) => (
+                        <input
+                          {...control}
+                          type="text"
+                          maxLength={120}
+                          value={newFunction}
+                          onChange={(event) => setNewFunction(event.target.value)}
+                        />
+                      )}
+                    </Field>
+                    <Field label="E-Mail">
+                      {(control) => (
+                        <input
+                          {...control}
+                          type="email"
+                          maxLength={254}
+                          value={newEmail}
+                          onChange={(event) => setNewEmail(event.target.value)}
+                        />
+                      )}
+                    </Field>
+                    <Field label="Telefon">
+                      {(control) => (
+                        <input
+                          {...control}
+                          type="tel"
+                          maxLength={40}
+                          value={newPhone}
+                          onChange={(event) => setNewPhone(event.target.value)}
+                        />
+                      )}
+                    </Field>
+                  </div>
+                </fieldset>
+              )}
+              <p className="hint-box small">
+                Neue Partner und Ansprechpartner landen in der Partnerliste des IT-Budgets. Solange
+                ein Projekt sie nutzt, lassen sie sich dort nicht löschen.
+              </p>
+            </>
+          )}
+          <Field label="Rolle im Projekt (freiwillig)">
+            {(control) => (
+              <input
+                {...control}
+                type="text"
+                maxLength={120}
+                placeholder="z. B. Projektleitung Dienstleister"
+                value={role}
+                onChange={(event) => setRole(event.target.value)}
+              />
+            )}
+          </Field>
+          {error && (
+            <p role="alert" className="hint-box hint-bad">
+              {error}
+            </p>
+          )}
+          <div className="confirm-actions">
+            <button type="button" className="button button-secondary" onClick={onClose}>
+              Abbrechen
+            </button>
+            <button type="submit" className="button button-primary" disabled={busy}>
+              Hinzufügen
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>,
+    document.body,
+  );
+}

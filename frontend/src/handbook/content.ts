@@ -3192,7 +3192,8 @@ export const AREAS: readonly Area[] = [
   {
     id: "it-projekte",
     title: "IT-Projekte",
-    summary: "Projekte mit Budget, Ansprechpartnern, Links, Jour-Fixe-Protokollen und Aufgaben.",
+    summary:
+      "Projekte mit Budget, Ansprechpartnern, Links, Jour-Fixe-Protokollen, Aufgaben und Nachweisen.",
     roles: [PROJECTS_READER, PROJECTS_EDITOR],
     parts: [
       {
@@ -3204,11 +3205,15 @@ export const AREAS: readonly Area[] = [
             blocks: [
               {
                 kind: "text",
-                text: "Unter „Alle Projekte“ stehen alle IT-Projekte mit Status, veranschlagtem Budget, geplanten und tatsächlichen Kosten, offenen Punkten und dem letzten Jour Fixe. Vorgabe ist die Ansicht „Laufend und geplant“; abgeschlossene Projekte findest du unter „Abgeschlossen“ oder „Alle“. Mit „Sortieren“ oder einem Klick auf einen Spaltenkopf ordnest du die Liste zum Beispiel nach offenen Punkten oder Kosten, „Gruppieren“ fasst die Projekte nach Status zusammen.",
+                text: "Im Menü stehen unter IT-Projekte die „Übersicht“ und darunter deine Projekte: laufende, geplante und pausierte unter „Laufend“, abgeschlossene zugeklappt unter „Abgeschlossen“. Du siehst nur Projekte, in denen du Mitglied bist oder die für alle mit Recht auf IT-Projekte offen sind. Jedes Projekt kannst du mit dem Stern anheften.",
               },
               {
                 kind: "text",
-                text: "Ein Projekt hat die Reiter Übersicht, Budget, Jour Fixe, Aufgaben und Einstellungen. Die Übersicht zeigt das Budget, die offenen Punkte, die wichtigen Links, die internen und externen Ansprechpartner und den letzten Jour Fixe.",
+                text: "In der „Übersicht“ stehen deine IT-Projekte mit Status, veranschlagtem Budget, geplanten und tatsächlichen Kosten, offenen Punkten und dem letzten Jour Fixe. Vorgabe ist die Ansicht „Laufend und geplant“; abgeschlossene Projekte findest du unter „Abgeschlossen“ oder „Alle“. Mit „Sortieren“ oder einem Klick auf einen Spaltenkopf ordnest du die Liste zum Beispiel nach offenen Punkten oder Kosten, „Gruppieren“ fasst die Projekte nach Status zusammen.",
+              },
+              {
+                kind: "text",
+                text: "Ein Projekt hat die Reiter Übersicht, Budget, Jour Fixe, Aufgaben, Nachweise und Einstellungen. Welche davon du siehst, hängt davon ab, welche Module im Projekt eingeschaltet sind und welche Rechte du darin hast. Die Übersicht zeigt das Budget, die Ansprechpartner, die offenen Punkte, die wichtigen Links und den letzten Jour Fixe. Neben dem Status steht deine Rolle im Projekt.",
               },
             ],
             links: [{ to: "/projekte", label: "Zu den Projekten" }],
@@ -3283,6 +3288,83 @@ export const AREAS: readonly Area[] = [
             ],
           },
           {
+            id: "ansprechpartner",
+            title: "Ansprechpartner",
+            blocks: [
+              {
+                kind: "text",
+                text: "Interne Ansprechpartner sind Personen aus der Werkbank; ihr Name führt zu ihrem Profil. Externe Ansprechpartner kommen aus der Partnerliste des IT-Budgets und stehen nach Firma sortiert, mit Funktion, Zuständigkeiten, Mail und Telefon. Ändert jemand die Angaben im IT-Budget, siehst du sie auch im Projekt.",
+              },
+              {
+                kind: "steps",
+                items: [
+                  "Wähle in der Übersicht bei „Ansprechpartner“ „Hinzufügen“ (nur die Projektleitung).",
+                  "Intern: Suche die Person nach Name oder Anmeldename.",
+                  "Extern: Wähle den Partner und hake die Ansprechpartner an. Fehlt jemand, legst du ihn gleich dort an, auch bei einem neuen Partner.",
+                  "Trag auf Wunsch die Rolle im Projekt ein und füge hinzu.",
+                ],
+              },
+              {
+                kind: "hint",
+                text: "Neue Partner und Ansprechpartner stehen danach auch im IT-Budget. Solange ein Projekt sie nutzt, lassen sie sich dort nicht löschen; im IT-Budget steht beim Partner, in welchen Projekten er verwendet wird.",
+              },
+            ],
+          },
+          {
+            id: "nachweise",
+            title: "Nachweise",
+            blocks: [
+              {
+                kind: "text",
+                text: "Unter „Nachweise“ legst du wichtige Unterlagen zum Projekt ab, zum Beispiel Angebote, Beauftragungen, wichtige Mails, Verträge, Abnahmen oder Rechnungen. Jeder Nachweis hat eine Art, einen Titel, ein Datum und auf Wunsch einen Partner und eine Notiz. Die Liste kannst du durchsuchen, nach Art filtern, sortieren, nach Art oder Partner gruppieren und als Excel exportieren.",
+              },
+              {
+                kind: "terms",
+                items: [
+                  ["PDF", "„Ansehen“ öffnet die Datei im Browser in einem neuen Tab"],
+                  ["Bilder (PNG, JPG)", "erscheinen direkt in der Ansicht des Nachweises"],
+                  [
+                    "Mails (.eml)",
+                    "zeigen Absender, Empfänger, Datum, Betreff, Text und die Namen der Anhänge",
+                  ],
+                  ["Outlook-Mails (.msg)", "nur zum Herunterladen, zum Beispiel für Outlook"],
+                ],
+              },
+              {
+                kind: "text",
+                text: "Zum Hochladen ziehst du die Datei in die Fläche oder wählst sie aus, bis 20 MB. Bei Mails (.eml) füllt die Werkbank Titel und Datum aus Betreff und Sendedatum vor. Hochladen, Bearbeiten und Löschen darf, wer für Nachweise das Recht „Bearbeiten“ hat.",
+              },
+            ],
+          },
+          {
+            id: "rechte",
+            title: "Mitglieder, Rechte und Module",
+            blocks: [
+              {
+                kind: "terms",
+                items: [
+                  [
+                    "Projektleitung",
+                    "darf alles, auch Einstellungen, Module, Mitglieder und Ansprechpartner",
+                  ],
+                  [
+                    "Mitarbeit",
+                    "je Modul Lesen oder Bearbeiten; Vorgabe: Bearbeiten, Budget nur Lesen",
+                  ],
+                  ["Lesen", "je Modul Lesen oder kein Zugriff; Vorgabe: Budget kein Zugriff"],
+                ],
+              },
+              {
+                kind: "text",
+                text: "Neue Projekte sehen nur ihre Mitglieder; wer ein Projekt anlegt, leitet es. Ein Projekt kann auch für alle mit Recht auf IT-Projekte offen sein, wie alle Projekte von vorher: Dann darf, wer IT-Projekte bearbeiten darf, darin alles, und wer IT-Projekte lesen darf, liest alles. Die Projekte-Verwaltung sieht und verwaltet alle Projekte.",
+              },
+              {
+                kind: "text",
+                text: "In den Einstellungen schaltet die Projektleitung Budget, Jour Fixe, Aufgaben, Nachweise und Links je Projekt ein oder aus. Ein ausgeschaltetes Modul verschwindet als Reiter; seine Daten bleiben erhalten und sind wieder da, wenn du es einschaltest.",
+              },
+            ],
+          },
+          {
             id: "aufgaben",
             title: "Aufgaben",
             blocks: [
@@ -3295,20 +3377,20 @@ export const AREAS: readonly Area[] = [
           {
             id: "einstellungen",
             title: "Einstellungen eines Projekts",
-            roles: [PROJECTS_EDITOR],
             blocks: [
               {
                 kind: "list",
                 items: [
                   "Allgemein: Name, Kurzbeschreibung, Status (geplant, aktiv, pausiert, abgeschlossen) und Laufzeit.",
                   "Veranschlagtes Budget: Betrag brutto, wann es freigegeben wurde und eine Notiz.",
-                  "Rollen und Ansprechpartner: interne und externe Personen mit Rolle im Projekt, Firma oder Abteilung und Kontakt. Die Werkbank fragt dafür nichts aus Microsoft Entra ab.",
+                  "Module: Budget, Jour Fixe, Aufgaben, Nachweise und Links ein- oder ausschalten.",
+                  "Mitglieder und Rechte: wer das Projekt sieht, Personen mit Rolle im Projekt und ihre Rechte je Modul.",
                   "Links: beliebig viele wichtige Seiten, zum Beispiel die Projektablage. Erlaubt sind nur Adressen mit https. Mit „Nach oben“ legst du die Reihenfolge fest.",
                 ],
               },
               {
                 kind: "text",
-                text: "Ein neues Projekt legst du unter „Alle Projekte“ mit „Neues Projekt“ an; danach öffnen sich seine Einstellungen. Beendete Projekte setzt du auf „abgeschlossen“: Sie bleiben lesbar, im IT-Budget lassen sich ihnen keine Posten mehr zuordnen. „Projekt löschen“ entfernt das Projekt mit Jour Fixe, Anhängen und Aufgaben; die Budgetposten bleiben im IT-Budget und verlieren nur die Zuordnung.",
+                text: "Die Einstellungen sieht nur die Projektleitung. Ein neues Projekt legst du in der „Übersicht“ mit „Neues Projekt“ an (mit Recht zum Bearbeiten von IT-Projekten); danach öffnen sich seine Einstellungen. Beendete Projekte setzt du auf „abgeschlossen“: Sie bleiben lesbar, im IT-Budget lassen sich ihnen keine Posten mehr zuordnen. „Projekt löschen“ entfernt das Projekt mit Jour Fixe, Anhängen, Aufgaben und Nachweisen; die Budgetposten bleiben im IT-Budget und verlieren nur die Zuordnung, die Partner und Ansprechpartner bleiben dort auch.",
               },
             ],
           },

@@ -80,11 +80,14 @@ export function PartnerContacts({
   partnerId,
   contracts,
   canEdit,
+  usage = {},
   onMessage,
 }: {
   partnerId: number;
   contracts: readonly ContractRef[];
   canEdit: boolean;
+  /** Je Ansprechpartner: in wie vielen IT-Projekten er steht */
+  usage?: Readonly<Record<string, number>>;
   onMessage: (message: FeedbackMessage) => void;
 }) {
   const [contacts, setContacts] = useState<Contact[] | null>(null);
@@ -213,6 +216,12 @@ export function PartnerContacts({
         </span>
       )}
       {contact.note && <span className="small">{contact.note}</span>}
+      {(usage[String(contact.id)] ?? 0) > 0 && (
+        <span className="small">
+          In {usage[String(contact.id)]}{" "}
+          {usage[String(contact.id)] === 1 ? "IT-Projekt" : "IT-Projekten"} eingetragen
+        </span>
+      )}
       {canEdit && (
         <div className="contact-actions">
           <button type="button" className="button button-secondary" onClick={() => open(contact)}>
@@ -227,30 +236,32 @@ export function PartnerContacts({
               Als Hauptkontakt
             </button>
           )}
-          <ConfirmButton
-            className="button button-secondary"
-            confirm={{
-              title: `${contact.name} löschen?`,
-              text: "Die Angaben werden endgültig entfernt. Verträge, für die dieser Kontakt eingetragen ist, zeigen danach den Hauptkontakt. Ist jemand nur ausgeschieden, kannst du ihn stattdessen als „früher“ markieren.",
-              action: "Löschen",
-              danger: true,
-            }}
-            onConfirm={() =>
-              deleteContact(contact.id).then(
-                () => {
-                  onMessage({ kind: "status", text: `${contact.name} ist gelöscht.` });
-                  return reload();
-                },
-                (problem: unknown) =>
-                  onMessage({
-                    kind: "alert",
-                    text: errorText(problem, "Der Ansprechpartner konnte nicht gelöscht werden."),
-                  }),
-              )
-            }
-          >
-            Löschen
-          </ConfirmButton>
+          {(usage[String(contact.id)] ?? 0) === 0 && (
+            <ConfirmButton
+              className="button button-secondary"
+              confirm={{
+                title: `${contact.name} löschen?`,
+                text: "Die Angaben werden endgültig entfernt. Verträge, für die dieser Kontakt eingetragen ist, zeigen danach den Hauptkontakt. Ist jemand nur ausgeschieden, kannst du ihn stattdessen als „früher“ markieren.",
+                action: "Löschen",
+                danger: true,
+              }}
+              onConfirm={() =>
+                deleteContact(contact.id).then(
+                  () => {
+                    onMessage({ kind: "status", text: `${contact.name} ist gelöscht.` });
+                    return reload();
+                  },
+                  (problem: unknown) =>
+                    onMessage({
+                      kind: "alert",
+                      text: errorText(problem, "Der Ansprechpartner konnte nicht gelöscht werden."),
+                    }),
+                )
+              }
+            >
+              Löschen
+            </ConfirmButton>
+          )}
         </div>
       )}
     </article>

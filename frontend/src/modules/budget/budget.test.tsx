@@ -1720,6 +1720,31 @@ describe("Ansprechpartner", () => {
     expect(calls.some((call) => call.url.includes("/contacts"))).toBe(false);
   });
 
+  it("zeigt, in welchen Projekten der Partner steht, und sperrt dort das Löschen", async () => {
+    stubFetch({
+      "GET /api/budget/partners/2/contacts": [ina],
+      "GET /api/budget/partners/2/projects": {
+        projects: [{ id: 3, name: "WLAN-Erneuerung" }],
+        hidden: 1,
+        contacts: { [String(ina.id)]: 2 },
+      },
+      "GET /api/budget/partners/2": detail,
+      "GET /api/budget/partners": [partner, distributor],
+    });
+    render(<PartnerDetailPage roles={["Budget.Editor"]} partnerId={2} />);
+    const used = within(
+      await screen.findByRole("region", { name: /In Projekten verwendet \(2\)/ }),
+    );
+    expect(used.getByRole("link", { name: "WLAN-Erneuerung" })).toHaveAttribute(
+      "href",
+      "/projekte/3",
+    );
+    expect(used.getByText(/1 Projekt, die du nicht/)).toBeVisible();
+    const card = within(await screen.findByRole("article", { name: "Ina Beispiel" }));
+    expect(card.getByText("In 2 IT-Projekten eingetragen")).toBeVisible();
+    expect(card.queryByRole("button", { name: "Löschen" })).toBeNull();
+  });
+
   it("zeigt Karten, legt an mit Prüfung und löscht erst nach Rückfrage", async () => {
     const calls = stubFetch({
       "GET /api/budget/partners/2/contacts": [ina, old],

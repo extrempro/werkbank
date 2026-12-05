@@ -123,8 +123,9 @@ Wenn alle einmal angemeldet waren und die Gruppen eingetragen sind, können die 
 | Budget Leser | `Budget.Reader` | IT-Budget ansehen |
 | Monitoring Leser | `Monitoring.Reader` | Bereich IT-Monitoring ansehen (z. B. DNS-Abgleich mit NetBox) |
 | Monitoring Berichte | `Monitoring.Berichte` | Nur die Berichte von IT-Monitoring ansehen und exportieren, ohne Hostdetails |
-| Projekte Leser | `Projekte.Reader` | IT-Projekte ansehen: Übersicht, Budget, Jour Fixe und Aufgaben |
-| Projekte Bearbeiter | `Projekte.Editor` | IT-Projekte anlegen und pflegen: Einstellungen, Jour Fixe mit Anhängen und Aufgaben |
+| Projekte Leser | `Projekte.Reader` | Eintritt in IT-Projekte: eigene und offene Projekte; was erlaubt ist, regelt das Projekt (Mitglieder und Rechte) |
+| Projekte Bearbeiter | `Projekte.Editor` | zusätzlich Projekte anlegen; in offenen Projekten alles pflegen |
+| Projekte-Verwaltung | `Projekte.Admin` | alle Projekte sehen und verwalten (seit 0.231.0 nur als Stufe „Verwalten“ in der Verwaltung, keine App-Rolle in Entra nötig) |
 | IT-Bestand Leser | `Bestand.Reader` | IT-Bestand ansehen: Hardware, Stellen, Arbeitsplätze, Standorte und Stammdaten |
 | Gerätezuordnung | `Geraete.Zuordnung` | Neue Windows-Geräte per QR-Code scannen, zur Freigabe senden, mit Admin-Konto freigeben, verwerfen (Kapitel 4a) |
 | Tickets Nutzer | `Tickets.Nutzer` | Nur Anmeldung für Mitglieder von Ticket-Bereichen ohne andere Rolle; den Zugriff auf Tickets regeln die Rollen je Bereich in der Werkbank |

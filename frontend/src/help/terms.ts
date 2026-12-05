@@ -555,6 +555,21 @@ export const HELP = {
     text: "Summe der gebuchten Rechnungen auf den Budgetposten des Projekts.",
     topic: ["it-projekte", "budget"],
   },
+  "projekte.module": {
+    term: "Module (Projekt)",
+    text: "Was dieses Projekt braucht, zum Beispiel Budget oder Nachweise. Ein ausgeschaltetes Modul verschwindet als Reiter, seine Daten bleiben erhalten.",
+    topic: ["it-projekte", "rechte"],
+  },
+  "projekte.mitglieder": {
+    term: "Mitglieder und Rechte",
+    text: "Die Projektleitung darf alles, Mitarbeit und Lesen haben je Modul ein eigenes Recht. Nur Mitglieder sehen ein Projekt, außer es ist für alle mit Recht auf IT-Projekte offen.",
+    topic: ["it-projekte", "rechte"],
+  },
+  "projekte.nachweise": {
+    term: "Nachweise",
+    text: "Wichtige Unterlagen zum Projekt wie Angebote, Beauftragungen oder Mails. PDF, Bilder und Mails kannst du direkt ansehen.",
+    topic: ["it-projekte", "nachweise"],
+  },
   // IT-Bestand
   "bestand.inventurnummer": {
     term: "Inventurnummer",

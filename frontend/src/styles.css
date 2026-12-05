@@ -1183,6 +1183,13 @@ a {
   }
 }
 
+/* Zusatz hinter einem Menüpunkt, z. B. „pausiert“ bei einem Projekt */
+.side-detail {
+  flex: 0 0 auto;
+  font-size: 0.75rem;
+  color: var(--farbe-text-leise);
+}
+
 .side-chip {
   flex: 0 0 auto;
   padding: 1px 7px;
@@ -7387,6 +7394,10 @@ td > .budget-row-actions {
   .project-wide {
     grid-column: span 2;
   }
+
+  .project-full {
+    grid-column: 1 / -1;
+  }
 }
 
 .project-narrow {
@@ -7492,6 +7503,11 @@ td > .budget-row-actions {
   display: flex;
   align-items: flex-start;
   gap: 10px;
+}
+
+.project-people li {
+  align-items: center;
+  flex-wrap: wrap;
 }
 
 .project-avatar {
@@ -7628,6 +7644,254 @@ td > .budget-row-actions {
 
 .project-danger {
   border-color: var(--farbe-bad-text);
+}
+
+/* IT-Projekte: Kopf mit Status und eigener Rolle */
+.project-head-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+/* Ansprechpartner: Zwischenüberschriften Intern und Extern, Karten je Partner */
+.project-subhead {
+  margin: 0;
+  padding: 6px 18px;
+  border-top: 1px solid var(--farbe-trenner);
+  background: var(--farbe-grund);
+  color: var(--farbe-text-leise);
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.project-partner + .project-partner {
+  margin-top: 14px;
+  padding-top: 14px;
+  border-top: 1px solid var(--farbe-trenner);
+}
+
+.project-partner-name {
+  margin: 0 0 8px;
+}
+
+.project-contacts {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(240px, 100%), 1fr));
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.project-contact {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--farbe-rand);
+  border-radius: 8px;
+}
+
+.project-contact-old {
+  opacity: 0.8;
+  border-style: dashed;
+}
+
+.project-contact-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.project-contact-head .project-contact-remove {
+  margin-left: auto;
+}
+
+.project-people .project-contact-remove {
+  margin-left: auto;
+}
+
+.project-contact-ways {
+  display: flex;
+  flex-direction: column;
+  font-size: 0.875rem;
+  overflow-wrap: anywhere;
+}
+
+.project-contact-dialog {
+  width: min(560px, 100%);
+  max-height: calc(100dvh - 32px);
+  overflow-y: auto;
+}
+
+.project-picked {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  margin: 0;
+}
+
+.project-pick-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.project-pick-list legend {
+  margin-bottom: 6px;
+  font-weight: 600;
+}
+
+.project-pick {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 6px 10px;
+  border: 1px solid var(--farbe-rand);
+  border-radius: 8px;
+}
+
+.project-pick > span:nth-child(2) {
+  flex: 1;
+  min-width: 0;
+}
+
+/* Einstellungen: Module und Mitglieder */
+.project-team {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  margin-bottom: 24px;
+}
+
+.project-modules {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.project-modules > li {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  min-height: 52px;
+  padding: 8px 0;
+  border-top: 1px solid var(--farbe-trenner);
+}
+
+.project-module-label {
+  display: flex;
+  flex: 1;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  cursor: pointer;
+}
+
+.project-modules strong {
+  display: block;
+}
+
+.project-members th,
+.project-members td {
+  vertical-align: middle;
+}
+
+.project-members .field-control {
+  min-width: 8.5rem;
+}
+
+.project-role-legend {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 10px;
+  margin: 12px 0 0;
+}
+
+.project-role-legend dt {
+  font-weight: 600;
+  color: var(--farbe-text);
+}
+
+.project-role-legend dd {
+  margin: 0;
+}
+
+/* Nachweise */
+.project-evidence {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.evidence-sheet {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.evidence-sheet h2 {
+  margin: 0;
+}
+
+.evidence-image {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  border: 1px solid var(--farbe-rand);
+  border-radius: 8px;
+}
+
+.evidence-mail {
+  border: 1px solid var(--farbe-rand);
+  border-radius: 8px;
+  overflow: hidden;
+}
+
+.evidence-mail-head {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 4px 12px;
+  margin: 0;
+  padding: 10px 12px;
+  background: var(--farbe-grund);
+  font-size: 0.875rem;
+}
+
+.evidence-mail-head dt {
+  color: var(--farbe-text-leise);
+}
+
+.evidence-mail-head dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.evidence-mail-text {
+  margin: 0;
+  padding: 12px;
+  max-height: 50vh;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-family: inherit;
+  font-size: 0.9375rem;
+}
+
+.evidence-mail .hint-box,
+.evidence-mail p[role="status"] {
+  margin: 12px;
 }
 
 .markdown-editor {

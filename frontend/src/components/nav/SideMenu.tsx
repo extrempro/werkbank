@@ -113,6 +113,12 @@ export function SideMenu({
                         >
                           <Icon name={entry.item.icon} />
                           <span className="nav-label">{entry.item.label}</span>
+                          {entry.item.detail && (
+                            <>
+                              {" "}
+                              <span className="side-detail">{entry.item.detail}</span>
+                            </>
+                          )}
                           {/* Leerzeichen trennen die Teile des Namens für Screenreader. */}
                           {group.personal && entry.area.id !== area.id && (
                             <>

@@ -43,7 +43,7 @@ router = APIRouter(prefix="/api/projects")
 MEMBERS_MAX = 100
 CONTACTS_MAX = 50
 # Objekt-IDs aus Entra; „test:“ nur bei der Testanmeldung
-OID_PATTERN = r"^(test:)?[0-9a-fA-F-]{36}$"
+OID_PATTERN = r"^([0-9a-fA-F-]{36}|test:[A-Za-z0-9._-]{1,80})$"
 
 
 def _forbidden() -> HTTPException:

@@ -381,6 +381,16 @@ test("Doku D3: Verweis, Live-Baustein, Kommentar mit Erwähnung und Rückverweis
   });
   expect(created.status()).toBe(201);
   const projectId = ((await created.json()) as { id: number }).id;
+  // Neue Projekte sehen nur Mitglieder: für alle mit Recht auf IT-Projekte öffnen
+  const opened = await projects.put(`/api/projects/${projectId}/team`, {
+    data: {
+      members_only: false,
+      modules: ["budget", "jour_fixe", "aufgaben", "nachweise", "links"],
+      members: [],
+    },
+    headers: HEADERS,
+  });
+  expect(opened.status()).toBe(200);
 
   const editor = await apiAs(
     browser,

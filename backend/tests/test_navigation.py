@@ -56,6 +56,12 @@ def test_allowed_follows_roles() -> None:
     assert allowed(user("Werkbank.Admin"), "/verwaltung/zabbix")
     assert allowed(user("Monitoring.Reader"), "/monitoring/dns")
     assert allowed(user("Monitoring.Berichte"), "/monitoring/zabbix/berichte")
+    # Einzelne Projekte im Menü: nur mit Recht auf IT-Projekte, nur gültige Nummern
+    assert allowed(user("Projekte.Reader"), "/projekte/12")
+    assert not allowed(user("Budget.Reader"), "/projekte/12")
+    assert not allowed(user("Projekte.Reader"), "/projekte/0")
+    assert not allowed(user("Projekte.Reader"), "/projekte/12/budget")
+    assert not allowed(user("Projekte.Reader"), "/projekte/abc")
     assert not allowed(user("Monitoring.Berichte"), "/monitoring/zabbix/hosts")
     assert not allowed(user("Monitoring.Reader"), "/verwaltung/zabbix")
     assert allowed(user("Bestand.Reader"), "/bestand/verleih")

@@ -184,8 +184,9 @@ def test_rights_per_project_and_module(db: Session) -> None:
 
     # Mindestens eine Leitung; sich selbst die Leitung nehmen geht nicht
     assert (
-        lead.put(f"{url}/team", json=team([member(WORKER, "mitarbeit")]), headers=HEADERS)
-        .status_code
+        lead.put(
+            f"{url}/team", json=team([member(WORKER, "mitarbeit")]), headers=HEADERS
+        ).status_code
         == 422
     )
     assert (
@@ -264,9 +265,7 @@ def test_contacts_come_from_the_budget(db: Session) -> None:
     usage = budget.get(f"{BUDGET}/partners/{partner['id']}/projects").json()
     assert usage["projects"] == [] and usage["hidden"] == 1
     assert usage["contacts"] == {str(contact["id"]): 1}
-    assert (
-        budget.delete(f"{BUDGET}/contacts/{contact['id']}", headers=HEADERS).status_code == 409
-    )
+    assert budget.delete(f"{BUDGET}/contacts/{contact['id']}", headers=HEADERS).status_code == 409
     assert budget.delete(f"{BUDGET}/partners/{partner['id']}", headers=HEADERS).status_code == 409
 
     # Aus dem Projekt nehmen: im Budget bleibt er, Löschen geht wieder
@@ -274,9 +273,7 @@ def test_contacts_come_from_the_budget(db: Session) -> None:
     left = lead.delete(f"{url}/{first}", headers=HEADERS).json()
     assert all(c["id"] != first for c in left)
     assert db.get(BudgetContact, contact["id"]) is not None
-    assert (
-        budget.delete(f"{BUDGET}/contacts/{contact['id']}", headers=HEADERS).status_code == 204
-    )
+    assert budget.delete(f"{BUDGET}/contacts/{contact['id']}", headers=HEADERS).status_code == 204
 
 
 @pytest.mark.db
