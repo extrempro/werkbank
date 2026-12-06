@@ -23067,3 +23067,54 @@ button.schedule-list-open {
 .acl-stored .pill {
   margin-left: 8px;
 }
+
+/* Mermaid-Diagramm unter dem Code (Doku); das Bild skaliert, nie breiter als der Block */
+.doku-diagram {
+  padding: 12px;
+  border-top: 1px solid var(--farbe-rand);
+  background: var(--farbe-flaeche);
+  overflow-x: auto;
+  text-align: center;
+}
+
+.doku-diagram img {
+  max-width: 100%;
+  height: auto;
+}
+
+.doku-code-hidden pre,
+.doku-code-hidden .doku-diagram {
+  border-top: 0;
+}
+
+.doku-code-hidden pre {
+  display: none;
+}
+
+.doku-diagram-loading {
+  color: var(--farbe-text-leise);
+  font-size: 0.875rem;
+}
+
+.doku-diagram-error {
+  text-align: left;
+  color: var(--farbe-bad-text);
+}
+
+.doku-diagram-error pre {
+  margin: 6px 0 0;
+  white-space: pre-wrap;
+  font-size: 0.8125rem;
+}
+
+@media print {
+  .doku-code-diagram pre,
+  .doku-code-diagram .doku-code-bar {
+    display: none;
+  }
+
+  .doku-code-diagram .doku-diagram {
+    border-top: 0;
+    break-inside: avoid;
+  }
+}

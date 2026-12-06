@@ -678,6 +678,11 @@ export const HELP = {
     text: "Alle, die die Seite offen haben, sehen Änderungen sofort und können gleichzeitig schreiben. Gespeichert wird automatisch.",
     topic: ["doku", "seiten"],
   },
+  "doku.diagramm": {
+    term: "Diagramm (Mermaid)",
+    text: "Aus dem Text im Block zeichnet die Werkbank ein Diagramm, etwa einen Ablauf oder einen Zeitplan. Mit „accTitle: …“ gibst du ihm einen Titel, den auch Screenreader vorlesen.",
+    topic: ["doku", "seiten"],
+  },
   "doku.kommentare": {
     term: "Kommentare",
     text: "Markiere Text und kommentiere ihn; mit @ erwähnst du jemanden, der die Seite lesen darf. Kommentieren darf jede Person, die die Seite lesen darf.",

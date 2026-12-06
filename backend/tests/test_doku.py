@@ -140,6 +140,26 @@ def test_content_size_limit() -> None:
         clean_content({"type": "doc", "content": paragraphs})
 
 
+def test_code_block_keeps_line_breaks() -> None:
+    """Zeilenumbrüche sind im Codeblock Inhalt (Skripte, Mermaid), sonst nicht erlaubt."""
+    code = "flowchart LR\n  A --> B\r\n\tC\x00"
+    content, _ = clean_content(
+        {
+            "type": "doc",
+            "content": [
+                {
+                    "type": "codeBlock",
+                    "attrs": {"language": "mermaid"},
+                    "content": [{"type": "text", "text": code}],
+                },
+                {"type": "paragraph", "content": [{"type": "text", "text": "eins\nzwei"}]},
+            ],
+        }
+    )
+    assert content["content"][0]["content"][0]["text"] == "flowchart LR\n  A --> B\n\tC"
+    assert content["content"][1]["content"][0]["text"] == "einszwei"
+
+
 def test_content_whitelist() -> None:
     content, text = clean_content(
         {

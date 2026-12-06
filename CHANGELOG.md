@@ -4,6 +4,18 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.237.0] – 2026-12-06
+
+### Neu
+- Doku: **Diagramme mit Mermaid** (`doku/mermaid.ts`). Codeblock mit der Sprache „mermaid“, im Baustein-Menü als „Diagramm“; gezeichnet im Browser mit `securityLevel: "strict"` und als Bild eingebunden (CSP unverändert), Mermaid wird nur bei Bedarf geladen. Alle Diagrammarten, Beschreibung aus `accTitle`, Fehlermeldung mit Zeile, beim Lesen „Code anzeigen“, beim Drucken nur das Diagramm, hell und dunkel.
+- Abhängigkeit `mermaid` 12.4.1 (MIT). Ausnahme von der 7-Tage-Regel auf Entscheidung des Betreibers (Version vom 01.12.2026).
+
+### Behoben
+- Doku: Zeilenumbrüche in Codeblöcken gingen beim Speichern im geprüften Inhalt verloren (Versionen, Suche, Laden ohne Live-Bearbeitung). Sie bleiben jetzt im Codeblock erhalten, außerhalb weiter nicht.
+
+### Geändert
+- Handbuch (Doku: Diagramme), Info-Symbol „Diagramm (Mermaid)“, Spezifikation und `docs/security/asvs-l2.md` angepasst.
+
 ## [0.236.1] – 2026-12-05
 
 ### Sicherheit

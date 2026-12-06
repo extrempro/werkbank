@@ -207,7 +207,7 @@ class _Walker:
             attrs["class"] = None
         return {"type": kind, "attrs": attrs} if attrs else {"type": kind}
 
-    def node(self, node: object, depth: int) -> dict[str, Any]:
+    def node(self, node: object, depth: int, parent: str = "") -> dict[str, Any]:
         if depth > DEPTH_MAX:
             raise ContentError("Der Inhalt ist zu tief verschachtelt.")
         self.nodes += 1
@@ -224,7 +224,9 @@ class _Walker:
             value = node.get("text")
             if not isinstance(value, str) or not value:
                 raise ContentError("Leerer Text.")
-            value = "".join(ch for ch in value if ch in "\t" or ord(ch) >= 32)
+            # Steuerzeichen raus; Zeilenumbrüche bleiben nur im Codeblock (dort sind sie Inhalt)
+            keep = "\t\n" if parent == "codeBlock" else "\t"
+            value = "".join(ch for ch in value if ch in keep or ord(ch) >= 32)
             self.chars += len(value)
             if self.chars > TEXT_MAX:
                 raise ContentError("Die Seite hat zu viel Text.")
@@ -240,7 +242,7 @@ class _Walker:
         if children is not None:
             if not isinstance(children, list):
                 raise ContentError(f"Inhalt von „{kind}“ ist ungültig.")
-            result["content"] = [self.node(child, depth + 1) for child in children]
+            result["content"] = [self.node(child, depth + 1, kind) for child in children]
         if kind in ("werkbankRef", "liveBlock") and "kind" not in attrs:
             raise ContentError("Verweis oder Live-Baustein ohne Art.")
         if kind == "werkbankRef" and "id" not in attrs:

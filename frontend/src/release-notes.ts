@@ -24,6 +24,21 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.237.0",
+    date: "2026-12-06",
+    summary: "Doku: Diagramme mit Mermaid.",
+    sections: [
+      {
+        area: "Dokumentation",
+        entries: [
+          "In der Doku kannst du jetzt Diagramme zeichnen lassen: Über „/“ und „Diagramm“ beschreibst du Abläufe, Zeitpläne, Mindmaps und mehr als Text, die Werkbank zeichnet sie darunter.",
+          "Beim Lesen siehst du nur das Diagramm, mit „Code anzeigen“ auch den Text dazu. Gedruckt wird nur das Diagramm.",
+          "Zeilenumbrüche in Codeblöcken bleiben jetzt auch in älteren Versionen einer Seite erhalten.",
+        ],
+      },
+    ],
+  },
+  {
     version: "0.236.1",
     date: "2026-12-05",
     summary: "Sicherheitsprüfung mit kleinen Korrekturen.",
