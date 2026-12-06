@@ -1,3 +1,4 @@
+import { CredentialsPanel } from "./SoftwareLifecycle";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { errorText, formatDateTime } from "../../api";
 import { ComboField, type ComboItem } from "../../components/ComboField";
@@ -796,6 +797,7 @@ export function SoftwareUsersTab({
           setMessage={setMessage}
         />
       )}
+      <CredentialsPanel software={software} />
       <MismatchesPanel
         software={software}
         items={quotaItems}

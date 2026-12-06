@@ -20,22 +20,14 @@ import {
   type GroupOption,
   type SortOption,
 } from "../../components/SortGroup";
+import type { HelpKey } from "../../help/terms";
 import {
-  analyzeEvidence,
-  deleteEvidence,
   EVIDENCE_ACCEPT,
-  EVIDENCE_KINDS,
-  evidenceExportUrl,
-  evidenceFileUrl,
-  fetchEvidence,
-  fetchMail,
-  fetchPartnerChoices,
   FILE_MAX_MB,
   formatDay,
-  updateEvidence,
-  uploadEvidence,
+  projectEvidenceSource,
   type Evidence,
-  type EvidenceKind,
+  type EvidenceSource,
   type EvidenceUpdate,
   type MailPreview,
   type PartnerChoice,
@@ -58,16 +50,6 @@ const GROUPS: readonly GroupOption<EvidenceGroup>[] = [
   { key: "partner", label: "nach Partner" },
 ];
 
-const PILLS: Record<EvidenceKind, string> = {
-  angebot: "pill pill-info",
-  beauftragung: "pill pill-ok",
-  mail: "pill pill-neutral",
-  vertrag: "pill pill-todo",
-  abnahme: "pill pill-ok",
-  rechnung: "pill pill-neutral",
-  sonstiges: "pill pill-neutral",
-};
-
 const TYPE_LABELS: Record<string, string> = {
   "application/pdf": "PDF",
   "image/png": "Bild",
@@ -86,20 +68,18 @@ function today(): string {
   return new Date().toISOString().slice(0, 10);
 }
 
-const EMPTY: EvidenceUpdate = {
-  kind: "angebot",
-  title: "",
-  happened_on: today(),
-  partner_id: null,
-  note: "",
-};
+function empty(source: EvidenceSource): EvidenceUpdate {
+  return { kind: source.defaultKind, title: "", happened_on: today(), partner_id: null, note: "" };
+}
 
 /** Angaben eines Nachweises: Art, Titel, Datum, Partner, Notiz. */
 function EvidenceFields({
+  kinds,
   value,
   partners,
   onChange,
 }: {
+  kinds: Record<string, string>;
   value: EvidenceUpdate;
   partners: PartnerChoice[];
   onChange: (next: EvidenceUpdate) => void;
@@ -112,11 +92,11 @@ function EvidenceFields({
             {...control}
             className="field-control"
             value={value.kind}
-            onChange={(event) => onChange({ ...value, kind: event.target.value as EvidenceKind })}
+            onChange={(event) => onChange({ ...value, kind: event.target.value })}
           >
-            {(Object.keys(EVIDENCE_KINDS) as EvidenceKind[]).map((kind) => (
+            {Object.keys(kinds).map((kind) => (
               <option key={kind} value={kind}>
-                {EVIDENCE_KINDS[kind]}
+                {kinds[kind]}
               </option>
             ))}
           </select>
@@ -182,18 +162,18 @@ function EvidenceFields({
 
 /** Nachweis hochladen: Datei wählen, Angaben ergänzen (bei Mails vorbelegt), speichern. */
 function UploadForm({
-  projectId,
+  source,
   partners,
   onDone,
 }: {
-  projectId: number;
+  source: EvidenceSource;
   partners: PartnerChoice[];
   onDone: (next: Evidence[], title: string) => void;
 }) {
   const [file, setFile] = useState<File | null>(null);
   const [detail, setDetail] = useState<string | undefined>(undefined);
   const [fileError, setFileError] = useState<string | null>(null);
-  const [info, setInfo] = useState<EvidenceUpdate>({ ...EMPTY, happened_on: today() });
+  const [info, setInfo] = useState<EvidenceUpdate>(() => empty(source));
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -207,7 +187,7 @@ function UploadForm({
     }
     setFile(chosen);
     setDetail("Wird geprüft …");
-    analyzeEvidence(projectId, chosen).then(
+    source.analyze(chosen).then(
       (result) => {
         setDetail(TYPE_LABELS[result.content_type] ?? "Datei");
         setInfo((current) => ({
@@ -238,12 +218,13 @@ function UploadForm({
     setBusy(true);
     setError(null);
     const clean = { ...info, title: info.title.trim(), note: info.note.trim() };
-    uploadEvidence(projectId, file, clean)
+    source
+      .upload(file, clean)
       .then((next) => {
         onDone(next, clean.title);
         setFile(null);
         setDetail(undefined);
-        setInfo({ ...EMPTY, happened_on: today() });
+        setInfo(empty(source));
       })
       .catch((problem: unknown) =>
         setError(errorText(problem, "Der Nachweis konnte nicht hochgeladen werden.")),
@@ -271,7 +252,7 @@ function UploadForm({
             setDetail(undefined);
           }}
         />
-        <EvidenceFields value={info} partners={partners} onChange={setInfo} />
+        <EvidenceFields kinds={source.kinds} value={info} partners={partners} onChange={setInfo} />
         <p className="small">
           Bei Mails (.eml) füllt die Werkbank Titel und Datum aus Betreff und Sendedatum vor.
         </p>
@@ -292,14 +273,14 @@ function UploadForm({
 
 /** Vorschau und Bearbeiten eines Nachweises im Blatt von rechts. */
 function EvidenceSheet({
-  projectId,
+  source,
   entry,
   canEdit,
   partners,
   onClose,
   onChanged,
 }: {
-  projectId: number;
+  source: EvidenceSource;
   entry: Evidence;
   canEdit: boolean;
   partners: PartnerChoice[];
@@ -323,7 +304,7 @@ function EvidenceSheet({
       return;
     }
     let active = true;
-    fetchMail(projectId, entry.id).then(
+    source.mail(entry.id).then(
       (result) => active && setMail(result),
       (problem: unknown) =>
         active && setMailError(errorText(problem, "Die Mail konnte nicht gelesen werden.")),
@@ -331,7 +312,7 @@ function EvidenceSheet({
     return () => {
       active = false;
     };
-  }, [projectId, entry.id, entry.preview]);
+  }, [source, entry.id, entry.preview]);
 
   const save = (event: FormEvent) => {
     event.preventDefault();
@@ -339,11 +320,12 @@ function EvidenceSheet({
       setError("Bitte trag Titel und Datum ein.");
       return;
     }
-    updateEvidence(projectId, entry.id, {
-      ...info,
-      title: info.title.trim(),
-      note: info.note.trim(),
-    })
+    source
+      .update(entry.id, {
+        ...info,
+        title: info.title.trim(),
+        note: info.note.trim(),
+      })
       .then((next) => {
         setEditing(false);
         onChanged(next, "Der Nachweis ist gespeichert.");
@@ -357,7 +339,9 @@ function EvidenceSheet({
     <DetailSheet label={`Nachweis: ${entry.title}`} onClose={onClose}>
       <div className="evidence-sheet">
         <p className="small">
-          <span className={PILLS[entry.kind]}>{EVIDENCE_KINDS[entry.kind]}</span>{" "}
+          <span className={source.pills[entry.kind] ?? "pill pill-neutral"}>
+            {source.kinds[entry.kind] ?? entry.kind}
+          </span>{" "}
           {formatDay(entry.happened_on)}
           {entry.partner_name && ` · ${entry.partner_name}`}
         </p>
@@ -370,18 +354,14 @@ function EvidenceSheet({
           {entry.preview === "pdf" && (
             <a
               className="button button-secondary"
-              href={evidenceFileUrl(projectId, entry.id, true)}
+              href={source.fileUrl(entry.id, true)}
               target="_blank"
               rel="noopener noreferrer"
             >
               Ansehen<span className="visually-hidden"> (neuer Tab)</span>
             </a>
           )}
-          <a
-            className="button button-secondary"
-            href={evidenceFileUrl(projectId, entry.id)}
-            download
-          >
+          <a className="button button-secondary" href={source.fileUrl(entry.id)} download>
             Herunterladen
           </a>
           {canEdit && !editing && (
@@ -403,7 +383,7 @@ function EvidenceSheet({
                 danger: true,
               }}
               onConfirm={() =>
-                deleteEvidence(projectId, entry.id).then(
+                source.remove(entry.id).then(
                   (next) => {
                     onChanged(next, "Der Nachweis ist gelöscht.");
                     onClose();
@@ -419,7 +399,12 @@ function EvidenceSheet({
         </div>
         {editing && (
           <form className="settings-form" onSubmit={save} noValidate>
-            <EvidenceFields value={info} partners={partners} onChange={setInfo} />
+            <EvidenceFields
+              kinds={source.kinds}
+              value={info}
+              partners={partners}
+              onChange={setInfo}
+            />
             <div className="project-actions">
               <button
                 type="button"
@@ -442,7 +427,7 @@ function EvidenceSheet({
         {entry.preview === "image" && (
           <img
             className="evidence-image"
-            src={evidenceFileUrl(projectId, entry.id, true)}
+            src={source.fileUrl(entry.id, true)}
             alt={`Vorschau: ${entry.title}`}
           />
         )}
@@ -498,25 +483,39 @@ function EvidenceSheet({
   );
 }
 
-/** Reiter „Nachweise“: Angebote, Beauftragungen, Mails, Verträge mit Vorschau. */
+/** Reiter „Nachweise“ im Projekt: Angebote, Beauftragungen, Mails, Verträge mit Vorschau. */
 export function EvidenceTab({ projectId, canEdit }: { projectId: number; canEdit: boolean }) {
+  const [source] = useState(() => projectEvidenceSource(projectId));
+  return <EvidencePanel source={source} canEdit={canEdit} helpTerm="projekte.nachweise" />;
+}
+
+/** Nachweise mit Liste, Vorschau im Blatt und Hochladen; für Projekt und Software. */
+export function EvidencePanel({
+  source,
+  canEdit,
+  helpTerm,
+}: {
+  source: EvidenceSource;
+  canEdit: boolean;
+  helpTerm: HelpKey;
+}) {
   const [entries, setEntries] = useState<Evidence[] | null>(null);
   const [partners, setPartners] = useState<PartnerChoice[]>([]);
   const [failed, setFailed] = useState<string | null>(null);
   const [query, setQuery] = useState("");
-  const [kind, setKind] = useState<"alle" | EvidenceKind>("alle");
+  const [kind, setKind] = useState<string>("alle");
   const [open, setOpen] = useState<number | null>(null);
   const [message, setMessage] = useState<Message>(null);
 
   useEffect(() => {
     let active = true;
-    fetchEvidence(projectId).then(
+    source.list().then(
       (result) => active && setEntries(result),
       (error: unknown) =>
         active && setFailed(errorText(error, "Die Nachweise konnten nicht geladen werden.")),
     );
     if (canEdit) {
-      fetchPartnerChoices().then(
+      source.partners().then(
         (result) => active && setPartners(result),
         () => undefined,
       );
@@ -524,10 +523,10 @@ export function EvidenceTab({ projectId, canEdit }: { projectId: number; canEdit
     return () => {
       active = false;
     };
-  }, [projectId, canEdit]);
+  }, [source, canEdit]);
 
   const sortGroup = useSortGroup<EvidenceSort, EvidenceGroup>({
-    storageKey: "werkbank-nachweise-ansicht",
+    storageKey: source.storageKey,
     sorts: SORTS,
     groups: GROUPS,
     sort: { key: "datum", up: false },
@@ -550,14 +549,14 @@ export function EvidenceTab({ projectId, canEdit }: { projectId: number; canEdit
     {
       datum: (entry) => entry.happened_on,
       titel: (entry) => entry.title,
-      art: (entry) => EVIDENCE_KINDS[entry.kind],
+      art: (entry) => source.kinds[entry.kind] ?? entry.kind,
       eingetragen: (entry) => entry.created_at,
     },
     (left, right) => right.id - left.id,
   );
   const buckets =
     sortGroup.group === "art"
-      ? groupedBy(ordered, (entry) => EVIDENCE_KINDS[entry.kind])
+      ? groupedBy(ordered, (entry) => source.kinds[entry.kind] ?? entry.kind)
       : sortGroup.group === "partner"
         ? groupedBy(ordered, (entry) => entry.partner_name || "ohne Partner")
         : groupedBy(ordered, null);
@@ -580,10 +579,10 @@ export function EvidenceTab({ projectId, canEdit }: { projectId: number; canEdit
         <section className="panel" aria-labelledby="nachweise-liste">
           <div className="panel-head">
             <h2 id="nachweise-liste">
-              Nachweise <InfoTip term="projekte.nachweise" />
+              Nachweise <InfoTip term={helpTerm} />
             </h2>
-            {entries.length > 0 && (
-              <a className="button button-secondary" href={evidenceExportUrl(projectId)} download>
+            {entries.length > 0 && source.exportUrl && (
+              <a className="button button-secondary" href={source.exportUrl} download>
                 Excel-Export
               </a>
             )}
@@ -591,7 +590,7 @@ export function EvidenceTab({ projectId, canEdit }: { projectId: number; canEdit
           {entries.length === 0 ? (
             <p className="panel-empty">
               Noch keine Nachweise.
-              {canEdit ? " Lade unten Angebote, Beauftragungen oder wichtige Mails hoch." : ""}
+              {canEdit ? ` ${source.emptyHint}` : ""}
             </p>
           ) : (
             <>
@@ -605,7 +604,10 @@ export function EvidenceTab({ projectId, canEdit }: { projectId: number; canEdit
                   hits: shown.map((entry) => ({
                     key: entry.id,
                     title: entry.title,
-                    extra: [EVIDENCE_KINDS[entry.kind], formatDay(entry.happened_on)].join(" · "),
+                    extra: [
+                      source.kinds[entry.kind] ?? entry.kind,
+                      formatDay(entry.happened_on),
+                    ].join(" · "),
                     onOpen: () => setOpen(entry.id),
                   })),
                   total: shown.length,
@@ -616,9 +618,9 @@ export function EvidenceTab({ projectId, canEdit }: { projectId: number; canEdit
                   onChange: setKind,
                   options: [
                     { value: "alle", label: "alle" },
-                    ...(Object.keys(EVIDENCE_KINDS) as EvidenceKind[]).map((value) => ({
+                    ...Object.keys(source.kinds).map((value) => ({
                       value,
-                      label: EVIDENCE_KINDS[value],
+                      label: source.kinds[value] ?? value,
                     })),
                   ],
                 }}
@@ -639,7 +641,7 @@ export function EvidenceTab({ projectId, canEdit }: { projectId: number; canEdit
                   aria-label="Liste der Nachweise"
                 >
                   <table className="table-cards">
-                    <caption className="visually-hidden">Nachweise des Projekts</caption>
+                    <caption className="visually-hidden">{source.caption}</caption>
                     <thead>
                       <tr>
                         <SortHeader state={sortGroup} sortKey="titel">
@@ -690,8 +692,8 @@ export function EvidenceTab({ projectId, canEdit }: { projectId: number; canEdit
                                   )}
                                 </th>
                                 <td data-label="Art">
-                                  <span className={PILLS[entry.kind]}>
-                                    {EVIDENCE_KINDS[entry.kind]}
+                                  <span className={source.pills[entry.kind] ?? "pill pill-neutral"}>
+                                    {source.kinds[entry.kind] ?? entry.kind}
                                   </span>
                                 </td>
                                 <td data-label="Datum">{formatDay(entry.happened_on)}</td>
@@ -714,7 +716,7 @@ export function EvidenceTab({ projectId, canEdit }: { projectId: number; canEdit
       )}
       {canEdit && entries && (
         <UploadForm
-          projectId={projectId}
+          source={source}
           partners={partners}
           onDone={(next, title) => changed(next, `„${title}“ ist hochgeladen.`)}
         />
@@ -723,7 +725,7 @@ export function EvidenceTab({ projectId, canEdit }: { projectId: number; canEdit
       {selected && (
         <EvidenceSheet
           key={selected.id}
-          projectId={projectId}
+          source={source}
           entry={selected}
           canEdit={canEdit}
           partners={partners}

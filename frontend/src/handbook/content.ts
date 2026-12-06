@@ -2767,6 +2767,33 @@ export const AREAS: readonly Area[] = [
             ],
             links: [{ to: "/bestand/software", label: "Zur Software" }],
           },
+          {
+            id: "software-lebenszyklus",
+            title: "Nachweise, Zertifikate, außer Betrieb und löschen",
+            blocks: [
+              {
+                kind: "text",
+                text: "Im Reiter „Nachweise“ legst du Lizenznachweise, den AV-Vertrag, Angebote, wichtige Mails oder die Kündigungsbestätigung ab: PDF, Mails (.eml, .msg), PNG oder JPG bis 20 MB. PDF und Bilder siehst du in der Vorschau, Mails als Text. Rechnungen und der Vertrag selbst liegen im IT-Budget. Sehen dürfen alle mit „Software lesen“, hochladen und löschen nur „Software verwalten“.",
+              },
+              {
+                kind: "text",
+                text: "Trägst du unter „Angaben“ die App-ID der Unternehmens-App in Entra ein, zeigt der Reiter „Nutzer & Lizenzen“ ihre Zertifikate und Secrets aus der Tenant-Überwachung. Die Glocke meldet Personen mit „Software verwalten“ ablaufende Zertifikate, die Kündigungsfrist des Vertrags 90, 30 und 7 Tage vorher und neue Abweichungen mit Entra.",
+              },
+              {
+                kind: "steps",
+                items: [
+                  "Wähle oben an der Software „Außer Betrieb nehmen“. Die Werkbank zeigt, was noch offen ist: laufender Vertrag, Personen in den Nutzerlisten, offene Tickets.",
+                  "Gib an, wodurch die Software abgelöst wird, und häng bei Bedarf einen Nachweis an, etwa die Kündigungsbestätigung.",
+                  "Bestätige mit „Außer Betrieb nehmen“. Verknüpfungen bleiben; die Software wird nicht mehr vorgeschlagen und nicht mehr abgeglichen.",
+                ],
+              },
+              {
+                kind: "text",
+                text: "Die Nutzerlisten bleiben 12 Monate erhalten und werden dann von selbst geleert; die Zahl bleibt stehen. Bis dahin kannst du die Software wieder in Betrieb nehmen. Löschen geht nur bei Software ohne Tickets, Doku-Verweise, Projekte und Verknüpfung mit dem IT-Budget, zum Beispiel nach einem Fehleintrag.",
+              },
+            ],
+            links: [{ to: "/bestand/software", label: "Zur Software" }],
+          },
         ],
       },
     ],

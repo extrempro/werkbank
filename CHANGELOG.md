@@ -4,6 +4,16 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.241.0] – 2026-12-06
+
+### Neu
+
+- **IT-Bestand › Software (Teil 4 von 4):** Reiter „Nachweise“ (Lizenznachweis, Vertrag & AV, Angebot, Beauftragung, Mail, Kündigung, Sonstiges) mit Vorschau wie im Projekt; neue Einstellung `SOFTWARE_DOCUMENTS_DIR` (Vorgabe `/data/belege/software` im Volume der Belege). „Außer Betrieb nehmen“ mit offenen Punkten, „abgelöst durch“ und Nachweis; Auftrag `software.listen_leeren` leert die Nutzerlisten nach 12 Monaten. Löschen nur ohne Verknüpfungen. Zertifikate und Secrets der Unternehmens-App aus der Tenant-Überwachung (App-ID). Glocke für `Software.Manager`: Kündigungsfrist (90/30/7 Tage), ablaufende Zertifikate, neue Abweichungen. Handbuch, Info-Symbole, Datenschutz und Spec ergänzt.
+
+### Geändert
+
+- Die Nachweis-Ansicht der IT-Projekte ist für weitere Bereiche nutzbar (`EvidenceSource`, `EvidencePanel`).
+
 ## [0.240.0] – 2026-12-06
 
 ### Neu

@@ -1,7 +1,17 @@
 import { deleteJson, getJson, postJson, putJson } from "../../api";
 import { SOFTWARE_PATH } from "../../navigation";
 import type { ContactAddBody, ContactsSource } from "../projects/ProjectContacts";
-import type { Contact, PartnerChoice, PersonHit } from "../projects/api";
+import {
+  rawPost,
+  type Contact,
+  type Evidence,
+  type EvidenceAnalysis,
+  type EvidenceSource,
+  type EvidenceUpdate,
+  type MailPreview,
+  type PartnerChoice,
+  type PersonHit,
+} from "../projects/api";
 
 const BASE = "/api/software";
 const QUIET = { quiet: true };
@@ -230,6 +240,7 @@ export const SOFTWARE_TABS: readonly { id: SoftwareTab; label: string }[] = [
   { id: "uebersicht", label: "Übersicht" },
   { id: "nutzer", label: "Nutzer & Lizenzen" },
   { id: "tickets", label: "Tickets & Projekte" },
+  { id: "nachweise", label: "Nachweise" },
 ];
 
 export function softwarePath(id: number, tab: SoftwareTab = "uebersicht"): string {
@@ -673,4 +684,91 @@ export function retireSoftware(
 
 export function reactivateSoftware(id: number): Promise<Software> {
   return postJson(`${BASE}/${id}/reactivate`, undefined, QUIET);
+}
+
+export interface RetireCheck {
+  open_points: string[];
+  delete_blockers: string[];
+}
+
+export function fetchRetireCheck(id: number): Promise<RetireCheck> {
+  return getJson(`${BASE}/${id}/retire-check`);
+}
+
+export function deleteSoftware(id: number): Promise<{ deleted: boolean }> {
+  return deleteJson(`${BASE}/${id}`, QUIET);
+}
+
+/** Tag, an dem die Nutzerlisten geleert werden: 12 Monate nach dem Außer-Betrieb-Nehmen. */
+export function clearDay(retiredOn: string): string {
+  const [year, month, day] = retiredOn.split("-").map(Number);
+  return `${String(year! + 1)}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+}
+
+export interface Credential {
+  id: number;
+  owner_name: string;
+  owner_kind: "app" | "sso" | string;
+  kind: "zertifikat" | "secret" | string;
+  name: string;
+  expires_at: string | null;
+  days_left: number | null;
+  level: "abgelaufen" | "dringend" | "warnung" | "hinweis" | "ok" | string;
+}
+
+export function fetchCredentials(
+  id: number,
+): Promise<{ app_id: string; can_open: boolean; items: Credential[] }> {
+  return getJson(`${BASE}/${id}/credentials`);
+}
+
+export const SOFTWARE_EVIDENCE_KINDS: Record<string, string> = {
+  lizenz: "Lizenznachweis",
+  vertrag: "Vertrag & AV",
+  angebot: "Angebot",
+  beauftragung: "Beauftragung",
+  mail: "Mail",
+  kuendigung: "Kündigung",
+  sonstiges: "Sonstiges",
+};
+
+const SOFTWARE_EVIDENCE_PILLS: Record<string, string> = {
+  lizenz: "pill pill-ok",
+  vertrag: "pill pill-info",
+  angebot: "pill pill-neutral",
+  beauftragung: "pill pill-ok",
+  mail: "pill pill-neutral",
+  kuendigung: "pill pill-todo",
+  sonstiges: "pill pill-neutral",
+};
+
+export function uploadSoftwareEvidence(
+  id: number,
+  file: File,
+  info: EvidenceUpdate,
+): Promise<Evidence[]> {
+  return rawPost(`${BASE}/${id}/evidence`, file, {
+    "X-Nachweis": encodeURIComponent(JSON.stringify(info)),
+  });
+}
+
+export function softwareEvidenceSource(id: number): EvidenceSource {
+  return {
+    kinds: SOFTWARE_EVIDENCE_KINDS,
+    pills: SOFTWARE_EVIDENCE_PILLS,
+    defaultKind: "lizenz",
+    emptyHint: "Lade unten Lizenznachweise, den AV-Vertrag, Angebote oder wichtige Mails hoch.",
+    caption: "Nachweise der Software",
+    storageKey: "werkbank-software-nachweise-ansicht",
+    list: () => getJson<Evidence[]>(`${BASE}/${id}/evidence`),
+    fileUrl: (evidenceId, view = false) =>
+      `${BASE}/${id}/evidence/${evidenceId}/file${view ? "?view=true" : ""}`,
+    mail: (evidenceId) => getJson<MailPreview>(`${BASE}/${id}/evidence/${evidenceId}/mail`),
+    update: (evidenceId, update) =>
+      putJson<Evidence[]>(`${BASE}/${id}/evidence/${evidenceId}`, update, QUIET),
+    remove: (evidenceId) => deleteJson<Evidence[]>(`${BASE}/${id}/evidence/${evidenceId}`, QUIET),
+    analyze: (file) => rawPost<EvidenceAnalysis>(`${BASE}/${id}/evidence/analyze`, file, {}),
+    upload: (file, info) => uploadSoftwareEvidence(id, file, info),
+    partners: fetchPartners,
+  };
 }

@@ -125,6 +125,21 @@ KINDS: dict[str, KindInfo] = {
         "Prognose eines Postens übersteigt den Planwert",
         (Role.BUDGET_EDITOR, Role.BUDGET_MANAGER),
     ),
+    "software.kuendigung": KindInfo(
+        "Software",
+        "Kündigungsfrist des Vertrags einer Software in 90, 30 und 7 Tagen",
+        (Role.SOFTWARE_MANAGER,),
+    ),
+    "software.zertifikat": KindInfo(
+        "Software",
+        "Zertifikat oder Secret der Unternehmens-App einer Software läuft bald ab",
+        (Role.SOFTWARE_MANAGER,),
+    ),
+    "software.abweichung": KindInfo(
+        "Software",
+        "Neue Abweichung zwischen Nutzerliste und Entra-Gruppe",
+        (Role.SOFTWARE_MANAGER,),
+    ),
     "monitoring.dns_abweichung": KindInfo(
         "IT-Monitoring",
         "DNS-Abgleich mit NetBox findet neue Abweichungen",

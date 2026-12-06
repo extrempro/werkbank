@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { errorText } from "../../api";
 import { ConfirmButton } from "../../components/ConfirmDialog";
 import { Feedback, type FeedbackMessage } from "../../components/Feedback";
@@ -35,6 +35,7 @@ import {
   removeQuota,
   setBudget,
   SOFTWARE_TABS,
+  softwareEvidenceSource,
   softwareContactsSource,
   softwarePath,
   STATUS_LABELS,
@@ -56,6 +57,8 @@ import {
 } from "./api";
 import { CostsPanel } from "./CostsPanel";
 import { Dialog, KeywordPills, UsageBar } from "./parts";
+import { EvidencePanel } from "../projects/ProjectEvidence";
+import { LifecycleActions, RetiredBanner } from "./SoftwareLifecycle";
 import { SoftwareTicketsTab } from "./SoftwareTicketsTab";
 import { SoftwareUsersTab } from "./SoftwareUsersTab";
 
@@ -1409,6 +1412,7 @@ export function SoftwareDetailPage({
   const [message, setMessage] = useState<Message>(null);
 
   const [round, setRound] = useState(0);
+  const evidenceSource = useMemo(() => softwareEvidenceSource(softwareId), [softwareId]);
 
   useEffect(() => {
     let active = true;
@@ -1454,7 +1458,9 @@ export function SoftwareDetailPage({
                 .join(" · ")}
             </p>
             {software.description && <p>{software.description}</p>}
+            <LifecycleActions software={software} onChange={setSoftware} setMessage={setMessage} />
           </header>
+          <RetiredBanner software={software} onChange={setSoftware} setMessage={setMessage} />
           <nav className="project-tabs" aria-label="Bereiche der Software">
             {SOFTWARE_TABS.map((entry) => (
               <Link
@@ -1478,6 +1484,14 @@ export function SoftwareDetailPage({
             />
           )}
           {tab === "tickets" && <SoftwareTicketsTab software={software} />}
+          {tab === "nachweise" && (
+            <EvidencePanel
+              key={software.id}
+              source={evidenceSource}
+              canEdit={software.can_manage}
+              helpTerm="software.nachweise"
+            />
+          )}
           <Feedback message={message} onClose={() => setMessage(null)} />
         </>
       )}

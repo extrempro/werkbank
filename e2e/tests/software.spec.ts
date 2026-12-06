@@ -147,3 +147,47 @@ test("Software: im Projekt verknüpfen, Reiter Tickets & Projekte zeigt das Proj
   await expect(page.getByText(/Noch keine Tickets verknüpft/)).toBeVisible();
   await expectNoA11yViolations(page);
 });
+
+test("Software: Nachweis hochladen, außer Betrieb nehmen, Löschen gesperrt bzw. erlaubt", async ({
+  page,
+}, testInfo) => {
+  const stamp = `${testInfo.project.name} ${Date.now()}`;
+  const name = `Altsystem ${stamp}`;
+  await loginAs(page, ["Software.Reader", "Software.Manager"], "Sven Software");
+  await page.goto("/bestand/software");
+  await page.getByRole("button", { name: "Software hinzufügen" }).click();
+  await page.getByLabel(/^Name/).fill(name);
+  await page.getByRole("button", { name: "Anlegen", exact: true }).click();
+  await expect(page.getByRole("heading", { level: 1, name })).toBeVisible();
+
+  await page.getByRole("link", { name: "Nachweise", exact: true }).click();
+  await expect(page.getByText("Noch keine Nachweise.")).toBeVisible();
+  await page
+    .getByLabel(/^PDF, Mail/)
+    .setInputFiles("tests/fixtures/drei-seiten.pdf");
+  await expect(page.getByLabel(/^Titel/)).toHaveValue("drei-seiten");
+  await page.getByLabel(/^Titel/).fill("Lizenzzertifikat");
+  await page.getByRole("button", { name: "Hochladen" }).click();
+  await expect(
+    page.getByText("„Lizenzzertifikat“ ist hochgeladen."),
+  ).toBeVisible();
+  await expectNoA11yViolations(page);
+
+  await page.getByRole("button", { name: "Außer Betrieb nehmen" }).click();
+  const dialog = page.getByRole("dialog", { name: /außer Betrieb nehmen\?/ });
+  await expect(
+    dialog.getByText(/Nutzerlisten bleiben 12 Monate/),
+  ).toBeVisible();
+  await expectNoA11yViolations(page);
+  await dialog.getByRole("button", { name: "Außer Betrieb nehmen" }).click();
+  await expect(page.getByText(/Außer Betrieb seit/)).toBeVisible();
+  await expectNoA11yViolations(page);
+
+  // Ohne Verknüpfungen lässt sich die Software löschen
+  await page.getByRole("button", { name: "Löschen", exact: true }).click();
+  const remove = page.getByRole("dialog", { name: `${name} löschen?` });
+  await remove.getByRole("button", { name: "Endgültig löschen" }).click();
+  await expect(
+    page.getByRole("heading", { level: 1, name: "Software" }),
+  ).toBeVisible();
+});

@@ -24,6 +24,28 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.241.0",
+    date: "2026-12-06",
+    summary:
+      "Software komplett: Nachweise, außer Betrieb nehmen, Zertifikate und Hinweise in der Glocke.",
+    sections: [
+      {
+        area: "IT-Bestand",
+        entries: [
+          "Im neuen Reiter „Nachweise“ legst du Lizenznachweise, den AV-Vertrag, Angebote, Mails oder die Kündigungsbestätigung ab.",
+          "„Außer Betrieb nehmen“ zeigt vorher, was noch offen ist, etwa ein laufender Vertrag. Die Nutzerlisten werden nach 12 Monaten geleert. Löschen geht nur bei Software ohne Verknüpfungen.",
+          "Mit der App-ID siehst du die Zertifikate und Secrets der Unternehmens-App in Entra.",
+        ],
+      },
+      {
+        area: "Benachrichtigungen",
+        entries: [
+          "Mit „Software verwalten“ meldet die Glocke Kündigungsfristen, ablaufende Zertifikate und neue Abweichungen mit Entra.",
+        ],
+      },
+    ],
+  },
+  {
     version: "0.240.0",
     date: "2026-12-06",
     summary: "Software an Tickets, in der Doku und als Modul in IT-Projekten.",
