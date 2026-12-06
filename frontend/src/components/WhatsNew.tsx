@@ -100,7 +100,8 @@ export function WhatsNewDialog({
                   navigate(slide.link!.to);
                 }}
               >
-                {slide.link.label} →
+                {slide.link.label}
+                <Icon name="pfeil-rechts" small />
               </a>
             </p>
           )}
