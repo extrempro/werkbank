@@ -7,7 +7,7 @@ export type MemberRole = "leitung" | "mitarbeit" | "lesen";
 /** Module mit eigenem Recht je Mitglied. */
 export type RightModule = "budget" | "zeitplan" | "jour_fixe" | "aufgaben" | "nachweise";
 /** Module, die sich je Projekt ein- und ausschalten lassen. */
-export type ProjectModule = RightModule | "links";
+export type ProjectModule = RightModule | "links" | "software";
 
 export const RIGHT_MODULES: { id: RightModule; label: string }[] = [
   { id: "budget", label: "Budget" },
@@ -28,6 +28,11 @@ export const MODULES: { id: ProjectModule; label: string; text: string }[] = [
   { id: "aufgaben", label: "Aufgaben", text: "Aufgabenliste mit Fälligkeit" },
   { id: "nachweise", label: "Nachweise", text: "Angebote, Beauftragungen, Mails, Verträge" },
   { id: "links", label: "Links", text: "Verweise auf andere Systeme" },
+  {
+    id: "software",
+    label: "Software",
+    text: "Software aus dem IT-Bestand, die das Projekt einführt, ablöst oder ändert",
+  },
 ];
 
 export const ROLE_LABELS: Record<MemberRole, string> = {
@@ -79,15 +84,29 @@ export const PROJECT_ADMIN_ROLE = "Projekte.Admin";
 
 /** Die Reiter eines Projekts; der erste hat keinen eigenen Pfadteil. */
 export type ProjectTab =
-  "uebersicht" | "budget" | "zeitplan" | "jour-fixe" | "aufgaben" | "nachweise" | "einstellungen";
+  | "uebersicht"
+  | "budget"
+  | "zeitplan"
+  | "jour-fixe"
+  | "aufgaben"
+  | "nachweise"
+  | "software"
+  | "einstellungen";
 
-export const TABS: { id: ProjectTab; label: string; module?: RightModule }[] = [
+export const TABS: {
+  id: ProjectTab;
+  label: string;
+  module?: RightModule;
+  /** Modul ohne eigenes Recht: Reiter nur, wenn es im Projekt eingeschaltet ist */
+  optional?: ProjectModule;
+}[] = [
   { id: "uebersicht", label: "Übersicht" },
   { id: "budget", label: "Budget", module: "budget" },
   { id: "zeitplan", label: "Zeitplan", module: "zeitplan" },
   { id: "jour-fixe", label: "Jour Fixe", module: "jour_fixe" },
   { id: "aufgaben", label: "Aufgaben", module: "aufgaben" },
   { id: "nachweise", label: "Nachweise", module: "nachweise" },
+  { id: "software", label: "Software", optional: "software" },
   { id: "einstellungen", label: "Einstellungen" },
 ];
 
@@ -98,7 +117,7 @@ export function projectPath(id: number, tab: ProjectTab = "uebersicht"): string 
 /** Projekt und Reiter aus dem Pfad, z. B. „/projekte/12/budget“; sonst null. */
 export function parseProjectPath(path: string): { id: number; tab: ProjectTab } | null {
   const match =
-    /^\/projekte\/(\d{1,9})(?:\/(budget|zeitplan|jour-fixe|aufgaben|nachweise|einstellungen))?$/.exec(
+    /^\/projekte\/(\d{1,9})(?:\/(budget|zeitplan|jour-fixe|aufgaben|nachweise|software|einstellungen))?$/.exec(
       path,
     );
   if (!match) {
@@ -178,7 +197,8 @@ export const EVIDENCE_KINDS: Record<EvidenceKind, string> = {
 
 export interface Evidence {
   id: number;
-  kind: EvidenceKind;
+  /** Art; die möglichen Werte bestimmt der Bereich (Projekt, Software). */
+  kind: string;
   title: string;
   happened_on: string;
   partner_id: number | null;
@@ -195,7 +215,7 @@ export interface Evidence {
 }
 
 export interface EvidenceUpdate {
-  kind: EvidenceKind;
+  kind: string;
   title: string;
   happened_on: string;
   partner_id: number | null;
@@ -556,7 +576,11 @@ export function deleteEvidence(projectId: number, id: number): Promise<Evidence[
 /** Erlaubte Dateien für Nachweise (geprüft wird am Inhalt auf dem Server). */
 export const EVIDENCE_ACCEPT = ".pdf,.eml,.msg,.png,.jpg,.jpeg";
 
-async function rawPost<T>(url: string, file: File, headers: Record<string, string>): Promise<T> {
+export async function rawPost<T>(
+  url: string,
+  file: File,
+  headers: Record<string, string>,
+): Promise<T> {
   const response = await fetch(url, {
     method: "POST",
     credentials: "same-origin",
@@ -588,7 +612,7 @@ export function analyzeEvidence(
 ): Promise<{
   content_type: string;
   preview: string;
-  kind: EvidenceKind | null;
+  kind: string | null;
   title: string;
   happened_on: string | null;
 }> {
@@ -603,6 +627,69 @@ export function uploadEvidence(
   return rawPost(`${BASE}/${projectId}/evidence`, file, {
     "X-Nachweis": encodeURIComponent(JSON.stringify(info)),
   });
+}
+
+export interface EvidenceAnalysis {
+  content_type: string;
+  preview: string;
+  kind: string | null;
+  title: string;
+  happened_on: string | null;
+}
+
+/**
+ * Woher die Nachweise kommen: Projekt oder Software. Die Ansicht (ProjectEvidence.tsx) ist für
+ * beide gleich; Arten, Texte und Adressen liefert die Quelle.
+ */
+export interface EvidenceSource {
+  /** Arten mit Beschriftung, in der Reihenfolge der Auswahl */
+  kinds: Record<string, string>;
+  pills: Record<string, string>;
+  defaultKind: string;
+  /** Ganzer Satz für die leere Liste, wenn hochgeladen werden darf */
+  emptyHint: string;
+  /** Beschriftung der Tabelle für Screenreader */
+  caption: string;
+  storageKey: string;
+  list: () => Promise<Evidence[]>;
+  fileUrl: (id: number, view?: boolean) => string;
+  exportUrl?: string;
+  mail: (id: number) => Promise<MailPreview>;
+  update: (id: number, update: EvidenceUpdate) => Promise<Evidence[]>;
+  remove: (id: number) => Promise<Evidence[]>;
+  analyze: (file: File) => Promise<EvidenceAnalysis>;
+  upload: (file: File, info: EvidenceUpdate) => Promise<Evidence[]>;
+  partners: () => Promise<PartnerChoice[]>;
+}
+
+const PROJECT_EVIDENCE_PILLS: Record<EvidenceKind, string> = {
+  angebot: "pill pill-info",
+  beauftragung: "pill pill-ok",
+  mail: "pill pill-neutral",
+  vertrag: "pill pill-todo",
+  abnahme: "pill pill-ok",
+  rechnung: "pill pill-neutral",
+  sonstiges: "pill pill-neutral",
+};
+
+export function projectEvidenceSource(projectId: number): EvidenceSource {
+  return {
+    kinds: EVIDENCE_KINDS,
+    pills: PROJECT_EVIDENCE_PILLS,
+    defaultKind: "angebot",
+    emptyHint: "Lade unten Angebote, Beauftragungen oder wichtige Mails hoch.",
+    caption: "Nachweise des Projekts",
+    storageKey: "werkbank-nachweise-ansicht",
+    list: () => fetchEvidence(projectId),
+    fileUrl: (id, view = false) => evidenceFileUrl(projectId, id, view),
+    exportUrl: evidenceExportUrl(projectId),
+    mail: (id) => fetchMail(projectId, id),
+    update: (id, update) => updateEvidence(projectId, id, update),
+    remove: (id) => deleteEvidence(projectId, id),
+    analyze: (file) => analyzeEvidence(projectId, file),
+    upload: (file, info) => uploadEvidence(projectId, file, info),
+    partners: fetchPartnerChoices,
+  };
 }
 
 /** Nur vollständige https-Adressen (wie auf dem Server). */

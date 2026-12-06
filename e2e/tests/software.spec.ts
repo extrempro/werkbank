@@ -38,7 +38,9 @@ test("Software: Paket anlegen, Kontingent und Bestandteil eintragen, in der List
   await part.getByLabel(/^Stichwörter/).fill("Satz, Druckvorlage");
   await part.getByRole("checkbox", { name: "Alle Apps" }).check();
   await part.getByRole("button", { name: "Speichern" }).click();
-  await expect(page.getByText("Der Bestandteil ist gespeichert.")).toBeVisible();
+  await expect(
+    page.getByText("Der Bestandteil ist gespeichert."),
+  ).toBeVisible();
   const parts = page.getByRole("region", { name: "Liste der Bestandteile" });
   await expect(parts.getByText("Druckvorlage")).toBeVisible();
 
@@ -65,4 +67,127 @@ test("Software: Lesen ohne Hardware-Rechte zeigt nur die Software", async ({
   await expect(
     page.getByRole("heading", { level: 1, name: "Hardware" }),
   ).toHaveCount(0);
+});
+
+test("Software: Reiter Nutzer & Lizenzen mit Gruppen, Abgleich, Nutzerliste und Kosten", async ({
+  page,
+}) => {
+  const name = `Zeiterfassung ${Date.now()}`;
+  await loginAs(page, ["Software.Reader", "Software.Manager"], "Sven Software");
+  await page.goto("/bestand/software");
+  await page.getByRole("button", { name: "Software hinzufügen" }).click();
+  await page.getByLabel(/^Name/).fill(name);
+  await page.getByRole("button", { name: "Anlegen", exact: true }).click();
+  await expect(page.getByRole("heading", { level: 1, name })).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: /Kosten je Abteilung/ }),
+  ).toBeVisible();
+  await page.getByRole("link", { name: "Nutzer & Lizenzen" }).click();
+  await expect(
+    page.getByRole("heading", { name: /Entra-Gruppen/ }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: /Abgleich mit Entra/ }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: /^Nutzerliste/ }),
+  ).toBeVisible();
+  await expect(page.getByText("Keine offenen Abweichungen.")).toBeVisible();
+  await expectNoA11yViolations(page);
+});
+
+test("Software: im Projekt verknüpfen, Reiter Tickets & Projekte zeigt das Projekt", async ({
+  page,
+}, testInfo) => {
+  const stamp = `${testInfo.project.name} ${Date.now()}`;
+  const software = `Planungstool ${stamp}`;
+  const project = `Einführung ${stamp}`;
+  await loginAs(
+    page,
+    ["Software.Reader", "Software.Manager", "Projekte.Editor"],
+    "Sven Software",
+  );
+  await page.goto("/bestand/software");
+  await page.getByRole("button", { name: "Software hinzufügen" }).click();
+  await page.getByLabel(/^Name/).fill(software);
+  await page.getByRole("button", { name: "Anlegen", exact: true }).click();
+  await expect(
+    page.getByRole("heading", { level: 1, name: software }),
+  ).toBeVisible();
+
+  await page.goto("/projekte");
+  await page.getByRole("button", { name: "Neues Projekt" }).click();
+  await page.getByRole("textbox", { name: "Name", exact: true }).fill(project);
+  await page.getByRole("button", { name: "Projekt anlegen" }).click();
+  await expect(page).toHaveURL(/\/projekte\/\d+\/einstellungen$/);
+  await page.getByRole("switch", { name: /^Software/ }).check();
+  await page
+    .getByRole("button", { name: "Mitglieder und Module speichern" })
+    .click();
+  await expect(
+    page.getByText("Mitglieder und Module sind gespeichert."),
+  ).toBeVisible();
+  const tabs = page.getByRole("navigation", { name: "Bereiche des Projekts" });
+  await tabs.getByRole("link", { name: "Software", exact: true }).click();
+  await expect(page.getByText("Noch keine Software verknüpft.")).toBeVisible();
+  await page.getByRole("button", { name: "Software verknüpfen" }).click();
+  const dialog = page.getByRole("dialog", { name: "Software verknüpfen" });
+  await dialog
+    .getByLabel(/^Software/)
+    .selectOption({ label: `${software} (in Betrieb)` });
+  await expectNoA11yViolations(page);
+  await dialog.getByRole("button", { name: "Verknüpfen" }).click();
+  await expect(page.getByText("Die Software ist verknüpft.")).toBeVisible();
+  await expect(page.getByRole("link", { name: software })).toBeVisible();
+  await expectNoA11yViolations(page);
+
+  await page.getByRole("link", { name: software }).click();
+  await page.getByRole("link", { name: "Tickets & Projekte" }).click();
+  await expect(page.getByRole("link", { name: project })).toBeVisible();
+  await expect(page.getByText(/Noch keine Tickets verknüpft/)).toBeVisible();
+  await expectNoA11yViolations(page);
+});
+
+test("Software: Nachweis hochladen, außer Betrieb nehmen, Löschen gesperrt bzw. erlaubt", async ({
+  page,
+}, testInfo) => {
+  const stamp = `${testInfo.project.name} ${Date.now()}`;
+  const name = `Altsystem ${stamp}`;
+  await loginAs(page, ["Software.Reader", "Software.Manager"], "Sven Software");
+  await page.goto("/bestand/software");
+  await page.getByRole("button", { name: "Software hinzufügen" }).click();
+  await page.getByLabel(/^Name/).fill(name);
+  await page.getByRole("button", { name: "Anlegen", exact: true }).click();
+  await expect(page.getByRole("heading", { level: 1, name })).toBeVisible();
+
+  await page.getByRole("link", { name: "Nachweise", exact: true }).click();
+  await expect(page.getByText("Noch keine Nachweise.")).toBeVisible();
+  await page
+    .getByLabel(/^PDF, Mail/)
+    .setInputFiles("tests/fixtures/drei-seiten.pdf");
+  await expect(page.getByLabel(/^Titel/)).toHaveValue("drei-seiten");
+  await page.getByLabel(/^Titel/).fill("Lizenzzertifikat");
+  await page.getByRole("button", { name: "Hochladen" }).click();
+  await expect(
+    page.getByText("„Lizenzzertifikat“ ist hochgeladen."),
+  ).toBeVisible();
+  await expectNoA11yViolations(page);
+
+  await page.getByRole("button", { name: "Außer Betrieb nehmen" }).click();
+  const dialog = page.getByRole("dialog", { name: /außer Betrieb nehmen\?/ });
+  await expect(
+    dialog.getByText(/Nutzerlisten bleiben 12 Monate/),
+  ).toBeVisible();
+  await expectNoA11yViolations(page);
+  await dialog.getByRole("button", { name: "Außer Betrieb nehmen" }).click();
+  await expect(page.getByText(/Außer Betrieb seit/)).toBeVisible();
+  await expectNoA11yViolations(page);
+
+  // Ohne Verknüpfungen lässt sich die Software löschen
+  await page.getByRole("button", { name: "Löschen", exact: true }).click();
+  const remove = page.getByRole("dialog", { name: `${name} löschen?` });
+  await remove.getByRole("button", { name: "Endgültig löschen" }).click();
+  await expect(
+    page.getByRole("heading", { level: 1, name: "Software" }),
+  ).toBeVisible();
 });

@@ -100,6 +100,8 @@ const KIND_SHORT: Record<RefKind, string> = {
   raum: "R",
   projekt: "P",
   vertrag: "V",
+  software: "SW",
+  bestandteil: "SW",
 };
 
 /** Verweis als Chip: Art, Titel, Stand. Ohne Rechte nur „Kein Zugriff“. */
@@ -199,6 +201,8 @@ const REF_ORDER: readonly RefKind[] = [
   "raum",
   "projekt",
   "vertrag",
+  "software",
+  "bestandteil",
 ];
 
 /** Suche nach einem Objekt und Einfügen als Verweis (nur Bereiche mit Rechten liefern etwas). */

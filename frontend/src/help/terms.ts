@@ -960,6 +960,51 @@ export const HELP = {
     text: "Der letzte Tag, an dem der Vertrag zum Ende der Laufzeit gekündigt sein muss. Er kommt aus dem Vertrag im IT-Budget.",
     topic: ["it-bestand", "software"],
   },
+  "software.gruppe": {
+    term: "Entra-Gruppen der Software",
+    text: "Lizenzgruppen gleicht die Werkbank mit der Nutzerliste ihres Kontingents ab, SSO-Gruppen zeigen, wer sich anmelden darf. In Entra ändert die Werkbank nichts.",
+    topic: ["it-bestand", "software-nutzer"],
+  },
+  "software.abgleich": {
+    term: "Abgleich der Nutzerliste",
+    text: "Vergleicht die Nutzerliste mit den Mitgliedern der Lizenzgruppen und meldet fehlende Personen, andere Konten und deaktivierte Konten. Ausnahmen lässt du bewusst so.",
+    topic: ["it-bestand", "software-nutzer"],
+  },
+  "software.nutzerliste": {
+    term: "Nutzerliste",
+    text: "Wer eine Lizenz des Kontingents hat, gepflegt in der Werkbank. Konten, die in Entra gelöscht sind, fallen nach 30 Tagen von selbst heraus.",
+    topic: ["it-bestand", "software-nutzer"],
+  },
+  "software.kosten": {
+    term: "Kosten je Abteilung",
+    text: "Preis je Lizenz mal Personen der Abteilung, nach den Stellen im IT-Bestand. Rein rechnerisch, nichts wird verbucht.",
+    topic: ["it-bestand", "software-nutzer"],
+  },
+  "software.ticket": {
+    term: "Software am Ticket",
+    text: "Vorschläge kommen nur aus dem Namen und den Stichwörtern der Software. Verknüpfen zählt das Ticket bei der Software mit.",
+    topic: ["it-bestand", "software-tickets"],
+  },
+  "software.vorschlaege": {
+    term: "Vorschläge zum Projektabschluss",
+    text: "Nach dem Abschluss schlägt die Werkbank vor, eingeführte Software in Betrieb und abgelöste außer Betrieb zu nehmen. Übernehmen darf nur „Software verwalten“.",
+    topic: ["it-bestand", "software-tickets"],
+  },
+  "software.nachweise": {
+    term: "Nachweise zur Software",
+    text: "Lizenznachweise, AV-Vertrag, Angebote, wichtige Mails oder die Kündigungsbestätigung. Rechnungen und der Vertrag selbst liegen im IT-Budget.",
+    topic: ["it-bestand", "software-lebenszyklus"],
+  },
+  "software.ausser-betrieb": {
+    term: "Außer Betrieb",
+    text: "Die Software wird nicht mehr vorgeschlagen und nicht abgeglichen; Verknüpfungen bleiben. Die Nutzerlisten werden nach 12 Monaten geleert, die Zahl bleibt.",
+    topic: ["it-bestand", "software-lebenszyklus"],
+  },
+  "software.zertifikate": {
+    term: "Zertifikate der Unternehmens-App",
+    text: "Zertifikate und Secrets aus der Tenant-Überwachung, zugeordnet über die App-ID der Software. Abläufe meldet die Glocke an „Software verwalten“.",
+    topic: ["it-bestand", "software-lebenszyklus"],
+  },
 } as const satisfies Record<string, HelpTerm>;
 
 export type HelpKey = keyof typeof HELP;
