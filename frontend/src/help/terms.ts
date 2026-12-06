@@ -985,6 +985,21 @@ export const HELP = {
     text: "Nach dem Abschluss schlägt die Werkbank vor, eingeführte Software in Betrieb und abgelöste außer Betrieb zu nehmen. Übernehmen darf nur „Software verwalten“.",
     topic: ["it-bestand", "software-tickets"],
   },
+  "software.nachweise": {
+    term: "Nachweise zur Software",
+    text: "Lizenznachweise, AV-Vertrag, Angebote, wichtige Mails oder die Kündigungsbestätigung. Rechnungen und der Vertrag selbst liegen im IT-Budget.",
+    topic: ["it-bestand", "software-lebenszyklus"],
+  },
+  "software.ausser-betrieb": {
+    term: "Außer Betrieb",
+    text: "Die Software wird nicht mehr vorgeschlagen und nicht abgeglichen; Verknüpfungen bleiben. Die Nutzerlisten werden nach 12 Monaten geleert, die Zahl bleibt.",
+    topic: ["it-bestand", "software-lebenszyklus"],
+  },
+  "software.zertifikate": {
+    term: "Zertifikate der Unternehmens-App",
+    text: "Zertifikate und Secrets aus der Tenant-Überwachung, zugeordnet über die App-ID der Software. Abläufe meldet die Glocke an „Software verwalten“.",
+    topic: ["it-bestand", "software-lebenszyklus"],
+  },
 } as const satisfies Record<string, HelpTerm>;
 
 export type HelpKey = keyof typeof HELP;

@@ -8,16 +8,18 @@ Ablösung → außer Betrieb nehmen (abgelöst durch). Übernehmen darf nur „S
 das Recht liegen die Vorschläge als Aufgabe bei den Personen mit diesem Recht.
 """
 
-from datetime import date, datetime
-from typing import Literal
+from datetime import date, datetime, timedelta
+from typing import Any, Literal
 
 from fastapi import APIRouter, Request, status
 from pydantic import BaseModel, Field
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from werkbank.config import Settings
+from werkbank.core.app_settings import warn_days
 from werkbank.core.audit import write_audit
-from werkbank.core.deps import CurrentUserDep, DbDep
+from werkbank.core.deps import CurrentUserDep, DbDep, SettingsDep
 from werkbank.core.roles import Role
 from werkbank.core.sessions import CurrentUser, now_utc
 from werkbank.modules.projects.access import visible_projects
@@ -40,9 +42,12 @@ from werkbank.modules.software.models import (
     PROJECT_LINKS,
     STATUS_RETIRED,
     Software,
+    SoftwareEvidence,
     SoftwareProjectLink,
     SoftwareUser,
 )
+from werkbank.modules.tenant.credentials import days_left, level_for
+from werkbank.modules.tenant.models import TenantCredential
 
 router = APIRouter(prefix="/api/software")
 
@@ -482,3 +487,147 @@ def clear_users(db: Session, row: Software, now: datetime) -> int:
     row.users_cleared_at = now
     row.users_cleared_count = len(users)
     return len(users)
+
+
+CLEAR_JOB = "software.listen_leeren"
+CLEAR_INTERVAL = timedelta(hours=24)
+
+
+def clear_job(db: Session, settings: Settings, payload: dict[str, Any]) -> None:
+    """Leert die Nutzerlisten 12 Monate nach dem Außer-Betrieb-Nehmen (entschieden)."""
+    now = now_utc()
+    for row in users_to_clear(db, now.date()):
+        count = clear_users(db, row, now)
+        write_audit(
+            db,
+            module=MODULE,
+            action="software.listen_geleert",
+            user_id=None,
+            object_type="software",
+            object_id=str(row.id),
+            ip=None,
+            details={"personen": count},
+        )
+        db.commit()
+
+
+# --- Prüfen vor dem Außer-Betrieb-Nehmen und Löschen ------------------------------------------
+
+
+class RetireCheckOut(BaseModel):
+    open_points: list[str]
+    # Löschen geht nur ohne Verknüpfungen; sonst stehen sie hier
+    delete_blockers: list[str]
+
+
+def delete_blockers(db: Session, row: Software, user: CurrentUser) -> list[str]:
+    out = detail_out(db, row, user)
+    blockers: list[str] = []
+    if out.counts.tickets:
+        blockers.append(f"{out.counts.tickets} verknüpfte Tickets")
+    if out.counts.doku:
+        blockers.append(f"{out.counts.doku} Doku-Seiten mit Verweis")
+    if out.counts.projects:
+        blockers.append(f"{out.counts.projects} verknüpfte Projekte")
+    if row.budget_link == "vertrag" and out.budget.contract:
+        blockers.append(f"Vertrag „{out.budget.contract.title}“ im IT-Budget")
+    elif row.budget_link == "posten" and out.budget.item:
+        blockers.append(f"Budgetposten „{out.budget.item.name}“ im IT-Budget")
+    return blockers
+
+
+@router.get("/{software_id}/retire-check")
+def retire_check(software_id: SoftwareId, user: Manager, db: DbDep) -> RetireCheckOut:
+    row = load_software(db, software_id)
+    return RetireCheckOut(
+        open_points=open_points(db, row, user), delete_blockers=delete_blockers(db, row, user)
+    )
+
+
+@router.delete("/{software_id}")
+def delete_software(
+    request: Request, software_id: SoftwareId, user: Manager, db: DbDep, settings: SettingsDep
+) -> dict[str, bool]:
+    """Löschen nur ohne Verknüpfungen, z. B. nach einem Fehleintrag (entschieden)."""
+    from werkbank.modules.projects.evidence import remove_evidence
+    from werkbank.modules.software.evidence_api import evidence_dir
+
+    row = load_software(db, software_id)
+    blockers = delete_blockers(db, row, user)
+    if blockers:
+        raise conflict(
+            "Die Software ist noch verknüpft: " + ", ".join(blockers) + ". Nimm sie außer Betrieb."
+        )
+    keys = list(
+        db.scalars(select(SoftwareEvidence.key).where(SoftwareEvidence.software_id == row.id))
+    )
+    db.delete(row)
+    _audit(db, request, user, "geloescht", software_id, {"nachweise": len(keys)})
+    db.commit()
+    for key in keys:
+        remove_evidence(evidence_dir(settings), key)
+    return {"deleted": True}
+
+
+# --- SSO-Zertifikate aus der Tenant-Überwachung --------------------------------------------
+
+
+class CredentialOut(BaseModel):
+    id: int
+    owner_name: str
+    owner_kind: str
+    kind: str
+    name: str
+    expires_at: datetime | None
+    days_left: int | None
+    level: str
+
+
+class CredentialsOut(BaseModel):
+    app_id: str
+    # Tenant-Überwachung eingerichtet und mit Rechten lesbar
+    can_open: bool
+    items: list[CredentialOut]
+
+
+def credentials_for(db: Session, app_id: str) -> list[TenantCredential]:
+    if not app_id:
+        return []
+    return list(
+        db.scalars(
+            select(TenantCredential)
+            .where(
+                func.lower(TenantCredential.app_id) == app_id.lower(),
+                TenantCredential.active.is_(True),
+            )
+            .order_by(TenantCredential.expires_at.asc().nulls_last())
+        )
+    )
+
+
+@router.get("/{software_id}/credentials")
+def software_credentials(software_id: SoftwareId, user: Reader, db: DbDep) -> CredentialsOut:
+    """Zertifikate und Secrets der Unternehmens-App, zugeordnet über die App-ID."""
+    row = load_software(db, software_id)
+    now = now_utc()
+    levels = warn_days(db)
+    items = []
+    for cred in credentials_for(db, row.entra_app_id):
+        left = days_left(cred.expires_at, now)
+        items.append(
+            CredentialOut(
+                id=cred.id,
+                owner_name=cred.owner_name,
+                owner_kind=cred.owner_kind,
+                kind=cred.kind,
+                name=cred.name or "",
+                expires_at=cred.expires_at,
+                days_left=left,
+                level=level_for(left, levels),
+            )
+        )
+    return CredentialsOut(
+        app_id=row.entra_app_id,
+        can_open=Role.TENANT_READER in user.roles,
+        items=items,
+    )
