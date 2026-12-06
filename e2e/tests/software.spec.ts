@@ -38,7 +38,9 @@ test("Software: Paket anlegen, Kontingent und Bestandteil eintragen, in der List
   await part.getByLabel(/^Stichwörter/).fill("Satz, Druckvorlage");
   await part.getByRole("checkbox", { name: "Alle Apps" }).check();
   await part.getByRole("button", { name: "Speichern" }).click();
-  await expect(page.getByText("Der Bestandteil ist gespeichert.")).toBeVisible();
+  await expect(
+    page.getByText("Der Bestandteil ist gespeichert."),
+  ).toBeVisible();
   const parts = page.getByRole("region", { name: "Liste der Bestandteile" });
   await expect(parts.getByText("Druckvorlage")).toBeVisible();
 
@@ -65,4 +67,31 @@ test("Software: Lesen ohne Hardware-Rechte zeigt nur die Software", async ({
   await expect(
     page.getByRole("heading", { level: 1, name: "Hardware" }),
   ).toHaveCount(0);
+});
+
+test("Software: Reiter Nutzer & Lizenzen mit Gruppen, Abgleich, Nutzerliste und Kosten", async ({
+  page,
+}) => {
+  const name = `Zeiterfassung ${Date.now()}`;
+  await loginAs(page, ["Software.Reader", "Software.Manager"], "Sven Software");
+  await page.goto("/bestand/software");
+  await page.getByRole("button", { name: "Software hinzufügen" }).click();
+  await page.getByLabel(/^Name/).fill(name);
+  await page.getByRole("button", { name: "Anlegen", exact: true }).click();
+  await expect(page.getByRole("heading", { level: 1, name })).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: /Kosten je Abteilung/ }),
+  ).toBeVisible();
+  await page.getByRole("link", { name: "Nutzer & Lizenzen" }).click();
+  await expect(
+    page.getByRole("heading", { name: /Entra-Gruppen/ }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: /Abgleich mit Entra/ }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: /^Nutzerliste/ }),
+  ).toBeVisible();
+  await expect(page.getByText("Keine offenen Abweichungen.")).toBeVisible();
+  await expectNoA11yViolations(page);
 });

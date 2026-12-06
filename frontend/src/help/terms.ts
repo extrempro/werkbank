@@ -955,6 +955,26 @@ export const HELP = {
     text: "Der letzte Tag, an dem der Vertrag zum Ende der Laufzeit gekündigt sein muss. Er kommt aus dem Vertrag im IT-Budget.",
     topic: ["it-bestand", "software"],
   },
+  "software.gruppe": {
+    term: "Entra-Gruppen der Software",
+    text: "Lizenzgruppen gleicht die Werkbank mit der Nutzerliste ihres Kontingents ab, SSO-Gruppen zeigen, wer sich anmelden darf. In Entra ändert die Werkbank nichts.",
+    topic: ["it-bestand", "software-nutzer"],
+  },
+  "software.abgleich": {
+    term: "Abgleich der Nutzerliste",
+    text: "Vergleicht die Nutzerliste mit den Mitgliedern der Lizenzgruppen und meldet fehlende Personen, andere Konten und deaktivierte Konten. Ausnahmen lässt du bewusst so.",
+    topic: ["it-bestand", "software-nutzer"],
+  },
+  "software.nutzerliste": {
+    term: "Nutzerliste",
+    text: "Wer eine Lizenz des Kontingents hat, gepflegt in der Werkbank. Konten, die in Entra gelöscht sind, fallen nach 30 Tagen von selbst heraus.",
+    topic: ["it-bestand", "software-nutzer"],
+  },
+  "software.kosten": {
+    term: "Kosten je Abteilung",
+    text: "Preis je Lizenz mal Personen der Abteilung, nach den Stellen im IT-Bestand. Rein rechnerisch, nichts wird verbucht.",
+    topic: ["it-bestand", "software-nutzer"],
+  },
 } as const satisfies Record<string, HelpTerm>;
 
 export type HelpKey = keyof typeof HELP;

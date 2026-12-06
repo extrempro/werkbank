@@ -4,6 +4,12 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.239.0] – 2026-12-06
+
+### Neu
+
+- **IT-Bestand › Software (Teil 2 von 4):** Reiter „Nutzer & Lizenzen“ mit Nutzerliste je Kontingent (gepflegt in der Werkbank), Entra-Gruppen je Software (Lizenz, SSO, sonstige) mit stündlichem Abgleich (`software.abgleich`) und „Jetzt abgleichen“, Abweichungen als Prüfblatt mit „Bewusst so lassen“ und Grund. In Entra gelöschte Konten fallen nach 30 Tagen heraus, deaktivierte bleiben als Abweichung. Kosten je Abteilung über die Stellen im IT-Bestand mit Excel-Export; Excel-Export der Software-Liste. Handbuch, Info-Symbole, Datenschutz und Spec ergänzt.
+
 ## [0.238.0] – 2026-12-06
 
 ### Neu

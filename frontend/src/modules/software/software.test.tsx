@@ -236,3 +236,91 @@ describe("Detail", () => {
     expect(screen.queryByRole("button", { name: "Bearbeiten" })).toBeNull();
   });
 });
+
+describe("Nutzer & Lizenzen", () => {
+  const single: Software = {
+    ...software,
+    name: "Zeiterfassung Plus",
+    is_package: false,
+    components: [],
+    quotas: [{ ...software.quotas[0]!, name: "Lizenz", quantity: 4, assigned: 2 }],
+  };
+  const mismatch = {
+    key: "2:44:nur_gruppe",
+    kind: "nur_gruppe",
+    kind_label: "In der Gruppe, nicht in der Liste",
+    quota_id: 2,
+    quota_name: "Lizenz",
+    oid: "44444444-4444-4444-4444-4444444444a3",
+    name: "Eva Probe",
+    upn: "eva@example.com",
+    groups: ["SW-Zeit-Lizenz"],
+    in_list: false,
+    in_group: true,
+    decided: false,
+    reason: "",
+    decided_by_oid: "",
+    decided_by_name: "",
+    decided_at: null,
+    actions: [
+      {
+        key: "in_liste",
+        label: "In die Nutzerliste aufnehmen",
+        result: "Eva Probe steht danach in der Nutzerliste.",
+      },
+      { key: "bewusst", label: "Bewusst so lassen", result: "…" },
+    ],
+  };
+
+  it("zeigt Gruppen, Abgleich und Nutzerliste und nimmt eine Person aus der Gruppe auf", async () => {
+    const calls = stubFetch({
+      "GET /api/software/4": single,
+      "GET /api/software/4/groups": [
+        {
+          id: 1,
+          group_oid: "11111111-1111-1111-1111-11111111aaaa",
+          name: "SW-Zeit-Lizenz",
+          purpose: "lizenz",
+          quota_id: 2,
+          member_count: 2,
+          synced_at: "2026-12-06T06:00:00Z",
+          sync_error: "",
+        },
+      ],
+      "GET /api/software/4/mismatches": [mismatch],
+      "GET /api/software/4/quotas/2/users": {
+        items: [
+          {
+            id: 9,
+            oid: "44444444-4444-4444-4444-4444444444a2",
+            name: "Tom Test",
+            upn: "tom@example.com",
+            since: "2026-01-01",
+            note: "",
+            entra_state: "deaktiviert",
+            missing_since: null,
+            position: "Technik",
+            department: "Abteilung A",
+            in_group: false,
+          },
+        ],
+      },
+      "POST /api/software/4/mismatches/decide": [],
+    });
+    render(<SoftwareDetailPage softwareId={4} tab="nutzer" roles={["Software.Manager"]} />);
+    expect(await screen.findByText("SW-Zeit-Lizenz")).toBeTruthy();
+    const people = await screen.findByRole("region", { name: "Personen in der Nutzerliste" });
+    expect(within(people).getByText("deaktiviert")).toBeTruthy();
+    expect(within(people).getByText("nicht in der Gruppe")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Eva Probe" }));
+    const sheet = await screen.findByRole("dialog", { name: "Abweichung: Eva Probe" });
+    fireEvent.click(within(sheet).getByRole("button", { name: "In die Nutzerliste aufnehmen" }));
+    const confirm = await screen.findByRole("alertdialog");
+    fireEvent.click(within(confirm).getByRole("button", { name: "In die Nutzerliste aufnehmen" }));
+    await vi.waitFor(() =>
+      expect(calls.some((c) => c.url.endsWith("/mismatches/decide"))).toBe(true),
+    );
+    const decide = calls.find((c) => c.url.endsWith("/mismatches/decide"))!;
+    expect(decide.body).toEqual({ key: mismatch.key, action: "in_liste" });
+  });
+});

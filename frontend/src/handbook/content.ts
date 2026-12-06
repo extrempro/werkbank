@@ -2704,6 +2704,38 @@ export const AREAS: readonly Area[] = [
             ],
             links: [{ to: "/bestand/software", label: "Zur Software" }],
           },
+          {
+            id: "software-nutzer",
+            title: "Nutzer, Entra-Gruppen und Kosten",
+            blocks: [
+              {
+                kind: "text",
+                text: "Im Reiter „Nutzer & Lizenzen“ pflegst du je Kontingent die Nutzerliste: wer eine Lizenz hat. Bei Paketen wählst du oben das Kontingent. Personen suchst du in Entra und nimmst sie mit einem Klick auf; „Entfernen“ nimmt sie wieder heraus. In Entra ändert die Werkbank dabei nichts.",
+              },
+              {
+                kind: "text",
+                text: "Unter „Entra-Gruppen“ trägst du die Gruppen der Software ein: Lizenzgruppen gehören zu einem Kontingent und werden mit seiner Nutzerliste abgeglichen, SSO-Gruppen zeigen, wer sich anmelden darf. Die Werkbank liest die Gruppen stündlich; „Jetzt abgleichen“ liest sie sofort.",
+              },
+              {
+                kind: "steps",
+                items: [
+                  "Öffne unter „Abgleich mit Entra“ eine Abweichung. Sie öffnet sich als Blatt von rechts.",
+                  "Steht jemand nur in der Gruppe, nimm die Person in die Liste auf oder entferne sie in Entra aus der Gruppe.",
+                  "Steht jemand nur in der Liste oder ist das Konto deaktiviert, nimm die Person aus der Liste und in Entra aus der Gruppe.",
+                  "Ist die Abweichung gewollt, etwa für eine Vertretung, wähle „Bewusst so lassen“ und gib einen Grund an. Unter „Bewusst so gelassen“ öffnest du sie wieder.",
+                ],
+              },
+              {
+                kind: "text",
+                text: "Konten, die in Entra gelöscht sind, stehen noch 30 Tage als „in Entra gelöscht“ in der Liste und fallen danach von selbst heraus. Deaktivierte Konten bleiben, bis du sie entfernst.",
+              },
+              {
+                kind: "text",
+                text: "„Kosten je Abteilung“ in der Übersicht rechnet den Preis je Lizenz mal die Personen jeder Abteilung, nach den Stellen im IT-Bestand. Personen ohne Stelle und freie Lizenzen stehen in eigenen Zeilen. Ohne eigenen Preis nimmt die Werkbank bei einer einzelnen Software die Vertragskosten geteilt durch die Menge. Mit „Excel-Export“ lädst du die Tabelle herunter, ebenso die ganze Liste der Software.",
+              },
+            ],
+            links: [{ to: "/bestand/software", label: "Zur Software" }],
+          },
         ],
       },
     ],
