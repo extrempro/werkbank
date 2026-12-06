@@ -34,6 +34,8 @@ export interface PermissionPerson {
   levels: Record<string, number>;
   permissions_since: string | null;
   permissions_origin: "app_rollen" | "verwaltung" | null;
+  /** Release Notes („Neuigkeiten“, „Was ist neu“) eingeschaltet */
+  release_notes?: boolean;
 }
 
 interface Overview {
@@ -413,6 +415,7 @@ function PersonDetail({
   onFailed: (text: string) => void;
 }) {
   const [levels, setLevels] = useState<Record<string, number>>(person.levels);
+  const [releaseNotes, setReleaseNotes] = useState(person.release_notes !== false);
   const [busy, setBusy] = useState(false);
   const [ask, dialog] = useConfirm();
   const changed = !sameLevels(levels, person.levels);
@@ -502,6 +505,43 @@ function PersonDetail({
               </fieldset>
             </div>
           ))}
+          <div className="perm-row perm-release-notes">
+            <label className="project-module-label">
+              <span>
+                <strong>Release Notes</strong>
+                <span className="small tenant-part">
+                  „Neuigkeiten“, Hinweis auf neue Versionen im Konto und das Fenster „Was ist neu“
+                  nach der Anmeldung. Wirkt sofort.
+                </span>
+              </span>
+              <input
+                type="checkbox"
+                role="switch"
+                className="switch"
+                checked={releaseNotes}
+                disabled={busy}
+                onChange={(event) => {
+                  const enabled = event.target.checked;
+                  setReleaseNotes(enabled);
+                  setBusy(true);
+                  putJson<PermissionPerson>(`${BASE}/${person.id}/release-notes`, { enabled })
+                    .then((saved) =>
+                      onSaved(
+                        saved,
+                        enabled
+                          ? `Release Notes für ${person.display_name} sind eingeschaltet.`
+                          : `Release Notes für ${person.display_name} sind ausgeschaltet.`,
+                      ),
+                    )
+                    .catch((problem: unknown) => {
+                      setReleaseNotes(!enabled);
+                      onFailed(errorText(problem, "Das ließ sich nicht speichern."));
+                    })
+                    .finally(() => setBusy(false));
+                }}
+              />
+            </label>
+          </div>
           <div className="perm-actions">
             <button type="submit" className="button button-primary" disabled={busy || !changed}>
               Rechte speichern

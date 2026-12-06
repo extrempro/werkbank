@@ -81,7 +81,7 @@ function SignedInApp() {
 
   return (
     <>
-      <UpdateBanner />
+      <UpdateBanner releaseNotes={state.status === "ready" && state.me.release_notes !== false} />
       {state.status === "ready" && <AuthBanner />}
       {state.status === "loading" && (
         <p className="page-message" role="status">

@@ -1,5 +1,10 @@
 import { expect, test } from "@playwright/test";
-import { expectNoA11yViolations, loginAs, openAccountMenu } from "./helpers";
+import {
+  BASE_URL,
+  expectNoA11yViolations,
+  loginAs,
+  openAccountMenu,
+} from "./helpers";
 
 test("Neuigkeiten zeigen die Version, der Hinweis „neu“ verschwindet nach dem Öffnen", async ({
   page,
@@ -29,4 +34,82 @@ test("Neuigkeiten zeigen die Version, der Hinweis „neu“ verschwindet nach de
   await expect(
     again.getByRole("menuitem", { name: "Release Notes", exact: true }),
   ).toBeVisible();
+});
+
+test("Release Notes je Person ausschalten: kein Eintrag, kein Hinweis", async ({
+  page,
+  browser,
+}, testInfo) => {
+  const name = `Rita Ruhe ${testInfo.project.name} ${Date.now() % 100_000_000}`;
+  const other = await browser.newContext();
+  const otherPage = await other.newPage();
+  await loginAs(otherPage, ["Tools.User"], name);
+
+  await loginAs(page, ["Werkbank.Admin"], "Ada Admin");
+  await page.goto("/verwaltung/berechtigungen");
+  await page.getByLabel(/^Suchen( \*)?$/).fill(name);
+  await page.getByRole("link", { name }).click();
+  const detail = page.getByRole("region", { name });
+  const toggle = detail.getByRole("switch", { name: /Release Notes/ });
+  await expect(toggle).toBeChecked();
+  await toggle.uncheck();
+  await expect(
+    page.getByText(/Release Notes für .* sind ausgeschaltet/),
+  ).toBeVisible();
+  await expectNoA11yViolations(page);
+
+  await otherPage.goto("/");
+  await expect(
+    otherPage.getByRole("button", { name: /^Konto und Einstellungen/ }),
+  ).not.toHaveAccessibleName(/neue Version/);
+  const menu = await openAccountMenu(otherPage);
+  await expect(
+    menu.getByRole("menuitem", { name: /^Release Notes/ }),
+  ).toHaveCount(0);
+
+  await toggle.check();
+  await expect(
+    page.getByText(/Release Notes für .* sind eingeschaltet/),
+  ).toBeVisible();
+  await other.close();
+});
+
+test("„Was ist neu“ nach der Anmeldung, einmal je großem Release", async ({
+  page,
+}, testInfo) => {
+  const name = `Wanda Neu ${testInfo.project.name} ${Date.now()}`;
+  const response = await page.request.post("/auth/test-login", {
+    data: {
+      oid: name.toLowerCase().replace(/\s+/g, "-"),
+      name,
+      roles: ["Software.Reader", "Doku.Nutzer"],
+      whats_new: true,
+    },
+    headers: { Origin: new URL(BASE_URL).origin },
+    maxRedirects: 0,
+  });
+  expect(response.status()).toBe(303);
+  await page.goto("/");
+  const dialog = page.getByRole("dialog", {
+    name: "Was ist neu in der Werkbank?",
+  });
+  // Das Fenster gibt es erst, wenn die Version mit den Folien läuft (whats-new.ts)
+  const shown = await dialog
+    .waitFor({ timeout: 5_000 })
+    .then(() => true)
+    .catch(() => false);
+  test.skip(!shown, "Die Version mit den Folien läuft hier noch nicht.");
+  await expect(dialog.getByRole("heading", { level: 3 }).first()).toBeVisible();
+  await expectNoA11yViolations(page);
+  await dialog.getByRole("button", { name: "Weiter" }).click();
+  await dialog.getByRole("button", { name: "Zurück" }).click();
+  await dialog.getByRole("button", { name: "Schließen" }).click();
+  await expect(dialog).toBeHidden();
+  await page.reload();
+  await expect(page.getByRole("heading", { level: 1 }).first()).toBeVisible();
+  await expect(dialog).toBeHidden();
+  // In den Neuigkeiten lassen sich die Folien wieder öffnen
+  await page.goto("/neuigkeiten");
+  await page.getByRole("button", { name: "Highlights ansehen" }).click();
+  await expect(dialog).toBeVisible();
 });

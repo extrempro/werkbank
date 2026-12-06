@@ -21,6 +21,8 @@ const THEMES: { value: ThemeChoice; label: string; icon: IconName }[] = [
 interface AccountMenuProps {
   me: Me;
   newsUnseen: boolean;
+  /** Release Notes eingeschaltet (sonst kein Eintrag „Release Notes“) */
+  releaseNotes?: boolean;
   onNavigate: (path: string) => void;
   /** öffnet das Fenster „Rückmeldung geben“ */
   onFeedback?: () => void;
@@ -31,7 +33,13 @@ interface AccountMenuProps {
  * „Zuletzt besucht leeren“, Abmelden.
  * Bedienbar mit Tastatur (Pfeiltasten, Pos1/Ende, Esc schließt und gibt den Fokus zurück).
  */
-export function AccountMenu({ me, newsUnseen, onNavigate, onFeedback }: AccountMenuProps) {
+export function AccountMenu({
+  me,
+  newsUnseen,
+  releaseNotes = true,
+  onNavigate,
+  onFeedback,
+}: AccountMenuProps) {
   const [open, setOpen] = useState(false);
   const [theme, setTheme] = useState(storedTheme);
   const [cleared, setCleared] = useState(false);
@@ -164,12 +172,14 @@ export function AccountMenu({ me, newsUnseen, onNavigate, onFeedback }: AccountM
               <Icon name="glocke" />
               <span>Benachrichtigungen</span>
             </a>
-            <a role="menuitem" tabIndex={-1} href={NEWS_PATH} onClick={(e) => go(e, NEWS_PATH)}>
-              <Icon name="neuigkeiten" />
-              <span>Release Notes</span>
-              {newsUnseen && " "}
-              {newsUnseen && <span className="account-new">neu</span>}
-            </a>
+            {releaseNotes && (
+              <a role="menuitem" tabIndex={-1} href={NEWS_PATH} onClick={(e) => go(e, NEWS_PATH)}>
+                <Icon name="neuigkeiten" />
+                <span>Release Notes</span>
+                {newsUnseen && " "}
+                {newsUnseen && <span className="account-new">neu</span>}
+              </a>
+            )}
             <a
               role="menuitem"
               tabIndex={-1}

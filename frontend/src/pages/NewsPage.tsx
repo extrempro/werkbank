@@ -1,5 +1,8 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
+import { WhatsNewDialog } from "../components/WhatsNew";
+import { WhatsNewArtwork } from "../components/WhatsNewArt";
 import { markReleaseSeen, RELEASES } from "../release-notes";
+import { slidesFor, WHATS_NEW } from "../whats-new";
 
 const dateFormat = new Intl.DateTimeFormat("de-DE", { dateStyle: "long" });
 
@@ -10,14 +13,22 @@ function formatDate(iso: string): string {
 interface NewsPageProps {
   /** Wird aufgerufen, sobald die Neuigkeiten als gesehen gelten. */
   onSeen?: () => void;
+  /** Rollen für die Folien von „Was ist neu“ */
+  roles?: readonly string[];
+  /** „Highlights ansehen“ anbieten (Release Notes eingeschaltet) */
+  highlights?: boolean;
 }
 
 /** Was sich in der Werkbank geändert hat – nur, was man in der Anwendung bemerkt. */
-export function NewsPage({ onSeen }: NewsPageProps) {
+export function NewsPage({ onSeen, roles = [], highlights = false }: NewsPageProps) {
+  const [showHighlights, setShowHighlights] = useState(false);
   useEffect(() => {
     markReleaseSeen();
     onSeen?.();
   }, [onSeen]);
+  const slides = slidesFor(WHATS_NEW, roles);
+  const highlightRelease = RELEASES.find((entry) => entry.version === WHATS_NEW.version);
+  const first = slides[0];
 
   return (
     <div className="news">
@@ -25,6 +36,30 @@ export function NewsPage({ onSeen }: NewsPageProps) {
         <h1>Neuigkeiten</h1>
         <p className="page-sub">Was sich in der Werkbank geändert hat.</p>
       </header>
+      {highlights && highlightRelease && first && (
+        <section className="panel news-highlights" aria-labelledby="news-highlights">
+          <div className="news-highlights-art" aria-hidden="true">
+            <WhatsNewArtwork art={first.art} label="" />
+          </div>
+          <div>
+            <p className="small">Großes Release · Version {WHATS_NEW.version}</p>
+            <h2 id="news-highlights">{highlightRelease.summary}</h2>
+            <p className="small">
+              {slides.length} {slides.length === 1 ? "Folie" : "Folien"} mit Erläuterungen
+            </p>
+            <button
+              type="button"
+              className="button button-primary"
+              onClick={() => setShowHighlights(true)}
+            >
+              Highlights ansehen
+            </button>
+          </div>
+        </section>
+      )}
+      {showHighlights && (
+        <WhatsNewDialog release={WHATS_NEW} roles={roles} onDone={() => setShowHighlights(false)} />
+      )}
       {RELEASES.map((release) => (
         <section
           className="panel news-release"

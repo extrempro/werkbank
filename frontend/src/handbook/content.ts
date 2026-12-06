@@ -331,7 +331,7 @@ export const AREAS: readonly Area[] = [
               },
               {
                 kind: "text",
-                text: "„Release Notes“ im Kontomenü öffnet die Neuigkeiten: je Version, was sich geändert hat. Gibt es Neues, das du noch nicht gesehen hast, zeigt das Kontomenü einen Punkt. Hell, dunkel oder automatisch stellst du direkt im Kontomenü um.",
+                text: "„Release Notes“ im Kontomenü öffnet die Neuigkeiten: je Version, was sich geändert hat. Gibt es Neues, das du noch nicht gesehen hast, zeigt das Kontomenü einen Punkt. Nach einem großen Release zeigt die Werkbank nach der Anmeldung einmal „Was ist neu“: ein paar Folien mit Grafik zu den Bereichen, die du nutzt. „Später“ zeigt sie bei der nächsten Anmeldung wieder; in den Neuigkeiten öffnest du sie mit „Highlights ansehen“. Gibt es eine neue Version, erscheint unten rechts eine kleine Karte: „Neu laden“ wechselt, „Später“ blendet sie für ein paar Stunden aus. Die Verwaltung kann die Release Notes für einzelne Personen ausschalten. Hell, dunkel oder automatisch stellst du direkt im Kontomenü um.",
               },
               {
                 kind: "text",
@@ -3848,7 +3848,7 @@ export const AREAS: readonly Area[] = [
               },
               {
                 kind: "text",
-                text: "Unter Verwaltung › Berechtigungen legst du für jede Person je Bereich eine Stufe fest, etwa Lesen, Bearbeiten oder Verwalten. Wähle die Person in der Liste, setze die Stufen und tippe auf „Speichern“. Die Änderung wirkt sofort, auch in offenen Sitzungen. „Alle Rechte entziehen“ lässt nur noch die Startseite übrig.",
+                text: "Unter Verwaltung › Berechtigungen legst du für jede Person je Bereich eine Stufe fest, etwa Lesen, Bearbeiten oder Verwalten. Wähle die Person in der Liste, setze die Stufen und tippe auf „Speichern“. Die Änderung wirkt sofort, auch in offenen Sitzungen. „Alle Rechte entziehen“ lässt nur noch die Startseite übrig. Mit dem Schalter „Release Notes“ blendest du für die Person die Neuigkeiten, den Hinweis auf neue Versionen im Konto und das Fenster „Was ist neu“ aus.",
               },
               {
                 kind: "list",

@@ -24,6 +24,7 @@ from werkbank.core.push import router as push_router
 from werkbank.core.ratelimit import RateLimitMiddleware, default_rules
 from werkbank.core.search import router as search_router
 from werkbank.core.tasks import router as tasks_router
+from werkbank.core.whats_new import router as whats_new_router
 from werkbank.db import database_ready
 from werkbank.modules.budget.api import router as budget_router
 from werkbank.modules.budget.bulk_api import router as budget_bulk_router
@@ -198,6 +199,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(audit_router)
     app.include_router(catchup_router)
     app.include_router(permissions_router)
+    app.include_router(whats_new_router)
     app.include_router(avatar_router)
     app.include_router(admin_settings_router)
     app.include_router(backup_router)

@@ -56,6 +56,8 @@ class PersonOut(BaseModel):
     # Seit wann die Rechte in der Werkbank stehen; leer: Übernahme der App-Rollen steht aus
     permissions_since: datetime | None
     permissions_origin: str | None
+    # Release Notes („Neuigkeiten“, „Was ist neu“) eingeschaltet
+    release_notes: bool
 
 
 class OverviewOut(BaseModel):
@@ -76,6 +78,7 @@ def _person(user: User, etag: str | None) -> PersonOut:
         levels=levels_from_roles(user.permissions or []),
         permissions_since=user.permissions_since,
         permissions_origin=user.permissions_origin,
+        release_notes=user.release_notes,
     )
 
 
@@ -145,6 +148,34 @@ def update(
         },
     )
     db.commit()
+    return _person(person, avatar_etags(db, [person.id]).get(person.id))
+
+
+class ReleaseNotesIn(BaseModel):
+    enabled: bool
+
+
+@router.put("/{user_id}/release-notes")
+def set_release_notes(
+    user_id: uuid.UUID, body: ReleaseNotesIn, user: AdminUser, db: DbDep, request: Request
+) -> PersonOut:
+    """Release Notes für eine Person ein- oder ausschalten (Neuigkeiten und „Was ist neu“)."""
+    person = db.get(User, user_id)
+    if person is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Diese Person gibt es nicht.")
+    if person.release_notes != body.enabled:
+        person.release_notes = body.enabled
+        write_audit(
+            db,
+            module="kern",
+            action="release_notes.geaendert",
+            user_id=user.user_id,
+            object_type="person",
+            object_id=str(person.id),
+            ip=request.client.host if request.client else None,
+            details={"eingeschaltet": body.enabled},
+        )
+        db.commit()
     return _person(person, avatar_etags(db, [person.id]).get(person.id))
 
 
