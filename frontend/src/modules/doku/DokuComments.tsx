@@ -16,6 +16,7 @@ import {
   type DokuThread,
   type Mentionable,
 } from "./api";
+import { BoxTitle, type Collapse } from "./SideBox";
 import { anchorFromSelection, anchorRange, type Anchor } from "./commentMarks";
 
 /** So oft holt die Seite neue Kommentare anderer Personen. */
@@ -175,7 +176,10 @@ export function DokuComments({
   onActive,
   onThreads,
   onFeedback,
+  collapse,
 }: {
+  /** Kasten auf- und zuklappbar (Leiste neben dem Text) */
+  collapse?: Collapse;
   pageId: string;
   editor: Editor | null;
   canComment: boolean;
@@ -240,6 +244,7 @@ export function DokuComments({
   const selection = editor && !editor.isDestroyed ? anchorFromSelection(editor) : null;
   const shown = (threads ?? []).filter((t) => (view === "offen" ? !t.resolved_at : t.resolved_at));
   const open = (threads ?? []).filter((t) => !t.resolved_at).length;
+  const closed = collapse !== undefined && !collapse.open;
 
   const jump = (thread: DokuThread) => {
     onActive(thread.id);
@@ -254,11 +259,15 @@ export function DokuComments({
   };
 
   return (
-    <section className="panel doku-side-panel doku-comments" aria-labelledby="doku-kommentare">
+    <section
+      className={`panel doku-side-panel doku-comments${closed ? " doku-box-closed" : ""}`}
+      aria-labelledby="doku-kommentare"
+    >
       <div className="doku-comments-head">
-        <h2 id="doku-kommentare">
-          Kommentare <InfoTip term="doku.kommentare" />
-        </h2>
+        <BoxTitle id="doku-kommentare" bodyId="doku-kommentare-inhalt" collapse={collapse}>
+          Kommentare{closed ? ` · ${open}` : ""}
+        </BoxTitle>
+        <InfoTip term="doku.kommentare" />
         {canComment && (
           <button
             type="button"
@@ -266,170 +275,186 @@ export function DokuComments({
             disabled={!selection}
             title={selection ? undefined : "Markiere zuerst Text auf der Seite."}
             onMouseDown={(event) => event.preventDefault()}
-            onClick={() => selection && setDraft(selection)}
+            onClick={() => {
+              if (selection) {
+                setDraft(selection);
+                collapse?.setOpen(true);
+              }
+            }}
           >
             Kommentieren
           </button>
         )}
       </div>
-      {canComment && !selection && !draft && (
-        <p className="small">Markiere Text auf der Seite, um ihn zu kommentieren.</p>
-      )}
-      {draft && (
-        <div className="doku-thread doku-thread-new">
-          <p className="doku-thread-quote">„{draft.quote}“</p>
-          <CommentForm
-            pageId={pageId}
-            label="Neuer Kommentar"
-            action="Kommentar speichern"
-            autoFocus
-            onCancel={() => setDraft(null)}
-            onSubmit={(text, mentions) =>
-              createThread(pageId, { ...draft, text, mentions }).then((thread) => {
-                replace(thread);
-                setDraft(null);
-                setView("offen");
-                onActive(thread.id);
-                onFeedback({ kind: "status", text: "Der Kommentar ist gespeichert." });
-              }, fail("Der Kommentar konnte nicht gespeichert werden."))
-            }
-          />
-        </div>
-      )}
-      <div className="chips" role="group" aria-label="Kommentare filtern">
-        <button
-          type="button"
-          className="chip chip-filter"
-          aria-pressed={view === "offen"}
-          onClick={() => setView("offen")}
-        >
-          Offen · {open}
-        </button>
-        <button
-          type="button"
-          className="chip chip-filter"
-          aria-pressed={view === "erledigt"}
-          onClick={() => setView("erledigt")}
-        >
-          Erledigt · {(threads ?? []).length - open}
-        </button>
-      </div>
-      {threads === null && (
-        <p className="small" role="status">
-          Wird geladen …
-        </p>
-      )}
-      {threads !== null && shown.length === 0 && (
-        <p className="small">
-          {view === "offen" ? "Keine offenen Kommentare." : "Keine erledigten Kommentare."}
-        </p>
-      )}
-      <ul className="doku-threads">
-        {shown.map((thread) => {
-          const active = thread.id === activeId;
-          const found = editor && thread.anchor ? anchorRange(editor.state, thread.anchor) : null;
-          return (
-            <li key={thread.id}>
-              <article
-                className={active ? "doku-thread doku-thread-active" : "doku-thread"}
-                aria-label={`Kommentar zu „${thread.quote}“`}
-              >
-                <button type="button" className="doku-thread-quote" onClick={() => jump(thread)}>
-                  „{thread.quote || "…"}“
-                  {editor && !found && <span className="small"> (Textstelle nicht mehr da)</span>}
-                </button>
-                <ol className="doku-thread-posts">
-                  {thread.comments.map((comment) => (
-                    <li key={comment.id}>
-                      <p className="small">
-                        <strong>
-                          <PersonName oid={comment.author_oid} name={comment.author_name} />
-                        </strong>{" "}
-                        · {formatDateTime(comment.created_at)}
-                        {comment.own && canComment && (
-                          <button
-                            type="button"
-                            className="button-link doku-comment-delete"
-                            onClick={() =>
-                              ask(
-                                {
-                                  title: "Kommentar löschen?",
-                                  text: "Dein Beitrag wird gelöscht. War es der einzige, verschwindet der ganze Kommentar.",
-                                  action: "Löschen",
-                                  danger: true,
-                                },
-                                () =>
-                                  deleteComment(comment.id).then(() => {
-                                    load();
-                                    onFeedback({
-                                      kind: "status",
-                                      text: "Der Kommentar ist gelöscht.",
-                                    });
-                                  }, fail("Der Kommentar konnte nicht gelöscht werden.")),
-                              )
-                            }
-                          >
-                            Löschen
-                          </button>
-                        )}
-                      </p>
-                      <p className="doku-comment-text">{comment.text}</p>
-                    </li>
-                  ))}
-                </ol>
-                {thread.resolved_at && (
-                  <p className="small">
-                    Erledigt von{" "}
-                    <PersonName oid={thread.resolved_by_oid} name={thread.resolved_by_name} /> am{" "}
-                    {formatDateTime(thread.resolved_at)}
-                  </p>
-                )}
-                {canComment && !active && (
-                  <button type="button" className="button-link" onClick={() => jump(thread)}>
-                    Antworten
-                  </button>
-                )}
-                {canComment && active && (
-                  <>
-                    {!thread.resolved_at && (
-                      <CommentForm
-                        pageId={pageId}
-                        label="Antwort"
-                        action="Antworten"
-                        onSubmit={(text, mentions) =>
-                          replyThread(thread.id, { text, mentions }).then(
-                            replace,
-                            fail("Die Antwort konnte nicht gespeichert werden."),
-                          )
-                        }
-                      />
-                    )}
+      {!closed && (
+        <div className="doku-comments-body" id="doku-kommentare-inhalt">
+          {canComment && !selection && !draft && (
+            <p className="small">Markiere Text auf der Seite, um ihn zu kommentieren.</p>
+          )}
+          {draft && (
+            <div className="doku-thread doku-thread-new">
+              <p className="doku-thread-quote">„{draft.quote}“</p>
+              <CommentForm
+                pageId={pageId}
+                label="Neuer Kommentar"
+                action="Kommentar speichern"
+                autoFocus
+                onCancel={() => setDraft(null)}
+                onSubmit={(text, mentions) =>
+                  createThread(pageId, { ...draft, text, mentions }).then((thread) => {
+                    replace(thread);
+                    setDraft(null);
+                    setView("offen");
+                    onActive(thread.id);
+                    onFeedback({ kind: "status", text: "Der Kommentar ist gespeichert." });
+                  }, fail("Der Kommentar konnte nicht gespeichert werden."))
+                }
+              />
+            </div>
+          )}
+          <div className="chips" role="group" aria-label="Kommentare filtern">
+            <button
+              type="button"
+              className="chip chip-filter"
+              aria-pressed={view === "offen"}
+              onClick={() => setView("offen")}
+            >
+              Offen · {open}
+            </button>
+            <button
+              type="button"
+              className="chip chip-filter"
+              aria-pressed={view === "erledigt"}
+              onClick={() => setView("erledigt")}
+            >
+              Erledigt · {(threads ?? []).length - open}
+            </button>
+          </div>
+          {threads === null && (
+            <p className="small" role="status">
+              Wird geladen …
+            </p>
+          )}
+          {threads !== null && shown.length === 0 && (
+            <p className="small">
+              {view === "offen" ? "Keine offenen Kommentare." : "Keine erledigten Kommentare."}
+            </p>
+          )}
+          <ul className="doku-threads">
+            {shown.map((thread) => {
+              const active = thread.id === activeId;
+              const found =
+                editor && thread.anchor ? anchorRange(editor.state, thread.anchor) : null;
+              return (
+                <li key={thread.id}>
+                  <article
+                    className={active ? "doku-thread doku-thread-active" : "doku-thread"}
+                    aria-label={`Kommentar zu „${thread.quote}“`}
+                  >
                     <button
                       type="button"
-                      className="button button-secondary"
-                      onClick={() =>
-                        resolveThread(thread.id, !thread.resolved_at)
-                          .then((next) => {
-                            replace(next);
-                            onFeedback({
-                              kind: "status",
-                              text: next.resolved_at
-                                ? "Der Kommentar ist erledigt."
-                                : "Der Kommentar ist wieder offen.",
-                            });
-                          }, fail("Das hat nicht geklappt."))
-                          .catch(() => undefined)
-                      }
+                      className="doku-thread-quote"
+                      onClick={() => jump(thread)}
                     >
-                      {thread.resolved_at ? "Wieder öffnen" : "Erledigt"}
+                      „{thread.quote || "…"}“
+                      {editor && !found && (
+                        <span className="small"> (Textstelle nicht mehr da)</span>
+                      )}
                     </button>
-                  </>
-                )}
-              </article>
-            </li>
-          );
-        })}
-      </ul>
+                    <ol className="doku-thread-posts">
+                      {thread.comments.map((comment) => (
+                        <li key={comment.id}>
+                          <p className="small">
+                            <strong>
+                              <PersonName oid={comment.author_oid} name={comment.author_name} />
+                            </strong>{" "}
+                            · {formatDateTime(comment.created_at)}
+                            {comment.own && canComment && (
+                              <button
+                                type="button"
+                                className="button-link doku-comment-delete"
+                                onClick={() =>
+                                  ask(
+                                    {
+                                      title: "Kommentar löschen?",
+                                      text: "Dein Beitrag wird gelöscht. War es der einzige, verschwindet der ganze Kommentar.",
+                                      action: "Löschen",
+                                      danger: true,
+                                    },
+                                    () =>
+                                      deleteComment(comment.id).then(() => {
+                                        load();
+                                        onFeedback({
+                                          kind: "status",
+                                          text: "Der Kommentar ist gelöscht.",
+                                        });
+                                      }, fail("Der Kommentar konnte nicht gelöscht werden.")),
+                                  )
+                                }
+                              >
+                                Löschen
+                              </button>
+                            )}
+                          </p>
+                          <p className="doku-comment-text">{comment.text}</p>
+                        </li>
+                      ))}
+                    </ol>
+                    {thread.resolved_at && (
+                      <p className="small">
+                        Erledigt von{" "}
+                        <PersonName oid={thread.resolved_by_oid} name={thread.resolved_by_name} />{" "}
+                        am {formatDateTime(thread.resolved_at)}
+                      </p>
+                    )}
+                    {canComment && !active && (
+                      <button type="button" className="button-link" onClick={() => jump(thread)}>
+                        Antworten
+                      </button>
+                    )}
+                    {canComment && active && (
+                      <>
+                        {!thread.resolved_at && (
+                          <CommentForm
+                            pageId={pageId}
+                            label="Antwort"
+                            action="Antworten"
+                            onSubmit={(text, mentions) =>
+                              replyThread(thread.id, { text, mentions }).then(
+                                replace,
+                                fail("Die Antwort konnte nicht gespeichert werden."),
+                              )
+                            }
+                          />
+                        )}
+                        <button
+                          type="button"
+                          className="button button-secondary"
+                          onClick={() =>
+                            resolveThread(thread.id, !thread.resolved_at)
+                              .then((next) => {
+                                replace(next);
+                                onFeedback({
+                                  kind: "status",
+                                  text: next.resolved_at
+                                    ? "Der Kommentar ist erledigt."
+                                    : "Der Kommentar ist wieder offen.",
+                                });
+                              }, fail("Das hat nicht geklappt."))
+                              .catch(() => undefined)
+                          }
+                        >
+                          {thread.resolved_at ? "Wieder öffnen" : "Erledigt"}
+                        </button>
+                      </>
+                    )}
+                  </article>
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      )}
       {dialog}
     </section>
   );

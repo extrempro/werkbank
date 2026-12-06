@@ -2,6 +2,7 @@ import type { Editor } from "@tiptap/react";
 import { useEffect, useMemo, useState } from "react";
 import { Icon } from "../../components/Icon";
 import { InfoTip } from "../../components/InfoTip";
+import { BoxTitle, type Collapse } from "./SideBox";
 import { activeHeading, collectHeadings, goToHeading, type TocHeading } from "./toc";
 
 /** Überschriften des Editors, aktuell gehalten (auch bei Änderungen anderer). */
@@ -59,8 +60,11 @@ export function DokuToc({
   editor,
   onHide,
   onPicked,
+  collapse,
 }: {
   editor: Editor | null;
+  /** Kasten auf- und zuklappbar (Leiste neben dem Text) */
+  collapse?: Collapse;
   /** Leiste ausblenden (nur neben dem Text) */
   onHide?: () => void;
   /** Nach dem Klick, z. B. um das Blatt zu schließen */
@@ -69,11 +73,15 @@ export function DokuToc({
   const headings = useHeadings(editor);
   const active = useActive(editor, headings);
   return (
-    <section className="panel doku-side-panel doku-toc" aria-labelledby="doku-toc-titel">
+    <section
+      className={`panel doku-side-panel doku-toc${collapse && !collapse.open ? " doku-box-closed" : ""}`}
+      aria-labelledby="doku-toc-titel"
+    >
       <div className="doku-toc-head">
-        <h2 id="doku-toc-titel">
-          Auf dieser Seite <InfoTip term="doku.inhalt" />
-        </h2>
+        <BoxTitle id="doku-toc-titel" bodyId="doku-toc-inhalt" collapse={collapse}>
+          Auf dieser Seite
+        </BoxTitle>
+        <InfoTip term="doku.inhalt" />
         {onHide && (
           <button
             type="button"
@@ -86,10 +94,12 @@ export function DokuToc({
           </button>
         )}
       </div>
-      {headings.length === 0 ? (
-        <p className="small">Die Seite hat noch keine Überschriften.</p>
+      {collapse && !collapse.open ? null : headings.length === 0 ? (
+        <p className="small" id="doku-toc-inhalt">
+          Die Seite hat noch keine Überschriften.
+        </p>
       ) : (
-        <nav aria-label="Inhalt der Seite" className="doku-toc-list">
+        <nav aria-label="Inhalt der Seite" className="doku-toc-list" id="doku-toc-inhalt">
           <ul>
             {headings.map((heading, index) => (
               <li key={`${heading.pos}-${heading.text}`}>

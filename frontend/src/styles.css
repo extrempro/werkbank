@@ -17326,8 +17326,7 @@ a.doku-ref:focus-visible {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  justify-content: space-between;
-  gap: 8px;
+  gap: 6px;
 }
 
 .doku-threads {
@@ -23181,6 +23180,16 @@ button.schedule-list-open {
   grid-template-rows: auto minmax(0, 1fr);
 }
 
+/* Kommentare zugeklappt: der Inhalt bekommt die ganze Höhe */
+.doku-aside-side:has(.doku-comments.doku-box-closed) > .doku-toc {
+  max-height: none;
+}
+
+.doku-aside-side > .doku-toc.doku-box-closed,
+.doku-aside-side > .doku-side-comments:has(.doku-box-closed) {
+  flex: 0 0 auto;
+}
+
 .doku-aside-side > .doku-side-comments {
   flex: 1 1 auto;
   min-height: 0;
@@ -23205,8 +23214,47 @@ button.schedule-list-open {
 .doku-toc-head {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 8px;
+  gap: 6px;
+}
+
+.doku-toc-head > .row-button {
+  margin-left: auto;
+}
+
+.doku-comments-head > .button {
+  margin-left: auto;
+}
+
+.doku-box-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  padding: 0 4px 0 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.doku-box-toggle .icon {
+  transition: transform 0.15s ease;
+}
+
+.doku-box-toggle[aria-expanded="true"] .icon {
+  transform: rotate(90deg);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .doku-box-toggle .icon {
+    transition: none;
+  }
+}
+
+.doku-comments-body {
+  display: grid;
+  gap: 10px;
 }
 
 .doku-toc-list {
