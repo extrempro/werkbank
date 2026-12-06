@@ -19,7 +19,9 @@ def software_search(db: Session, user: CurrentUser, query: str) -> list[SearchHi
     needle = query.casefold()
     components: dict[int, list[str]] = {}
     for software_id, name in db.execute(
-        select(SoftwareComponent.software_id, SoftwareComponent.name)
+        select(SoftwareComponent.software_id, SoftwareComponent.name).where(
+            SoftwareComponent.removed_at.is_(None)
+        )
     ).all():
         components.setdefault(software_id, []).append(name)
     hits: list[SearchHit] = []

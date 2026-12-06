@@ -24,6 +24,83 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.242.0",
+    date: "2026-12-06",
+    summary: "Doku: Inhalt der Seite immer rechts im Blick, neuer Baustein „Inhaltsverzeichnis“.",
+    sections: [
+      {
+        area: "Dokumentation",
+        entries: [
+          "Rechts neben dem Text steht jetzt immer „Auf dieser Seite“ mit allen Überschriften. Ein Klick springt dorthin, der aktuelle Abschnitt ist hervorgehoben.",
+          "Die Kommentare stehen darunter, „Seite und Versionen“ klappst du bei Bedarf auf. Am Tablet und Handy findest du beides unter „Inhalt und Kommentare“.",
+          "Mit „/inh“ fügst du ein Inhaltsverzeichnis in die Seite ein, auf Wunsch nummeriert.",
+        ],
+      },
+    ],
+  },
+  {
+    version: "0.241.0",
+    date: "2026-12-06",
+    summary:
+      "Software komplett: Nachweise, außer Betrieb nehmen, Zertifikate und Hinweise in der Glocke.",
+    sections: [
+      {
+        area: "IT-Bestand",
+        entries: [
+          "Im neuen Reiter „Nachweise“ legst du Lizenznachweise, den AV-Vertrag, Angebote, Mails oder die Kündigungsbestätigung ab.",
+          "„Außer Betrieb nehmen“ zeigt vorher, was noch offen ist, etwa ein laufender Vertrag. Die Nutzerlisten werden nach 12 Monaten geleert. Löschen geht nur bei Software ohne Verknüpfungen.",
+          "Mit der App-ID siehst du die Zertifikate und Secrets der Unternehmens-App in Entra.",
+        ],
+      },
+      {
+        area: "Benachrichtigungen",
+        entries: [
+          "Mit „Software verwalten“ meldet die Glocke Kündigungsfristen, ablaufende Zertifikate und neue Abweichungen mit Entra.",
+        ],
+      },
+    ],
+  },
+  {
+    version: "0.240.0",
+    date: "2026-12-06",
+    summary: "Software an Tickets, in der Doku und als Modul in IT-Projekten.",
+    sections: [
+      {
+        area: "IT-Bestand",
+        entries: [
+          "Im Ticket schlägt die Werkbank passende Software vor, nur aus Name und Stichwörtern. Du verknüpfst das Paket oder einen Bestandteil.",
+          "Der neue Reiter „Tickets & Projekte“ an der Software zeigt Tickets, Projekte und Doku-Seiten, die auf sie verweisen.",
+        ],
+      },
+      {
+        area: "IT-Projekte",
+        entries: [
+          "Neues Modul „Software“: Software verknüpfen, die das Projekt einführt, ablöst oder ändert, mit Lizenzen, Vertrag und Ansprechpartnern aus dem IT-Bestand.",
+          "Nach dem Projektabschluss schlägt die Werkbank vor, Software in oder außer Betrieb zu nehmen.",
+        ],
+      },
+      {
+        area: "Dokumentation",
+        entries: ["Verweise auf Software und Bestandteile lassen sich in Seiten einfügen."],
+      },
+    ],
+  },
+  {
+    version: "0.239.0",
+    date: "2026-12-06",
+    summary: "Software: Nutzerlisten, Abgleich mit Entra-Gruppen und Kosten je Abteilung.",
+    sections: [
+      {
+        area: "IT-Bestand",
+        entries: [
+          "Im Reiter „Nutzer & Lizenzen“ pflegst du je Kontingent, wer eine Lizenz hat.",
+          "Eingetragene Entra-Gruppen gleicht die Werkbank stündlich mit der Nutzerliste ab. Abweichungen klärst du in einem Prüfblatt oder lässt sie bewusst mit Grund stehen. In Entra ändert die Werkbank nichts.",
+          "„Kosten je Abteilung“ rechnet die Lizenzkosten nach den Stellen im IT-Bestand auf. Tabelle und Software-Liste lassen sich als Excel herunterladen.",
+        ],
+      },
+    ],
+  },
+  {
     version: "0.238.0",
     date: "2026-12-06",
     summary: "Neu im IT-Bestand: Software mit Lizenzen, Paketen und Verknüpfung zum IT-Budget.",

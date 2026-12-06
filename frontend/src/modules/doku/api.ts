@@ -438,7 +438,15 @@ export function fetchMentionable(pageId: string, q: string): Promise<Mentionable
 }
 
 export type RefKind =
-  "ticket" | "hardware" | "stelle" | "arbeitsplatz" | "raum" | "projekt" | "vertrag";
+  | "ticket"
+  | "hardware"
+  | "stelle"
+  | "arbeitsplatz"
+  | "raum"
+  | "projekt"
+  | "vertrag"
+  | "software"
+  | "bestandteil";
 
 export const REF_KIND_LABELS: Record<RefKind, string> = {
   ticket: "Ticket",
@@ -448,6 +456,8 @@ export const REF_KIND_LABELS: Record<RefKind, string> = {
   raum: "Raum",
   projekt: "IT-Projekt",
   vertrag: "Vertrag",
+  software: "Software",
+  bestandteil: "Bestandteil einer Software",
 };
 
 export interface RefData {

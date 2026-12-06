@@ -1,7 +1,17 @@
 import { deleteJson, getJson, postJson, putJson } from "../../api";
 import { SOFTWARE_PATH } from "../../navigation";
 import type { ContactAddBody, ContactsSource } from "../projects/ProjectContacts";
-import type { Contact, PartnerChoice, PersonHit } from "../projects/api";
+import {
+  rawPost,
+  type Contact,
+  type Evidence,
+  type EvidenceAnalysis,
+  type EvidenceSource,
+  type EvidenceUpdate,
+  type MailPreview,
+  type PartnerChoice,
+  type PersonHit,
+} from "../projects/api";
 
 const BASE = "/api/software";
 const QUIET = { quiet: true };
@@ -228,6 +238,9 @@ export type SoftwareTab = "uebersicht" | "nutzer" | "tickets" | "nachweise";
 
 export const SOFTWARE_TABS: readonly { id: SoftwareTab; label: string }[] = [
   { id: "uebersicht", label: "Übersicht" },
+  { id: "nutzer", label: "Nutzer & Lizenzen" },
+  { id: "tickets", label: "Tickets & Projekte" },
+  { id: "nachweise", label: "Nachweise" },
 ];
 
 export function softwarePath(id: number, tab: SoftwareTab = "uebersicht"): string {
@@ -354,4 +367,408 @@ export function usagePercent(assigned: number, quantity: number | null): number 
     return null;
   }
   return Math.round((assigned / quantity) * 100);
+}
+
+// --- Nutzer, Gruppen, Abgleich, Kosten ------------------------------------------------------
+
+export type GroupPurpose = "lizenz" | "sso" | "sonstige";
+
+export const PURPOSE_LABELS: Record<GroupPurpose, string> = {
+  lizenz: "Lizenzen",
+  sso: "Anmeldung (SSO)",
+  sonstige: "Sonstige",
+};
+
+export interface Group {
+  id: number;
+  group_oid: string;
+  name: string;
+  purpose: GroupPurpose;
+  quota_id: number | null;
+  member_count: number | null;
+  synced_at: string | null;
+  sync_error: string;
+}
+
+export interface SoftwareUser {
+  id: number;
+  oid: string;
+  name: string;
+  upn: string;
+  since: string | null;
+  note: string;
+  entra_state: "aktiv" | "deaktiviert" | "geloescht";
+  missing_since: string | null;
+  position: string;
+  department: string;
+  in_group: boolean | null;
+}
+
+export interface MismatchAction {
+  key: "in_liste" | "aus_liste" | "bewusst" | "wieder_oeffnen";
+  label: string;
+  result: string;
+}
+
+export interface Mismatch {
+  key: string;
+  kind: "nur_liste" | "nur_gruppe" | "deaktiviert";
+  kind_label: string;
+  quota_id: number;
+  quota_name: string;
+  oid: string;
+  name: string;
+  upn: string;
+  groups: string[];
+  in_list: boolean;
+  in_group: boolean;
+  decided: boolean;
+  reason: string;
+  decided_by_oid: string;
+  decided_by_name: string;
+  decided_at: string | null;
+  actions: MismatchAction[];
+}
+
+export interface Costs {
+  quotas: { id: number; name: string; price_cents: number | null }[];
+  rows: { department: string; counts: number[]; cents: number }[];
+  free: { department: string; counts: number[]; cents: number } | null;
+  total_cents: number;
+  missing_price: string[];
+}
+
+export function fetchGroups(id: number): Promise<Group[]> {
+  return getJson(`${BASE}/${id}/groups`);
+}
+
+export function searchGroups(query: string): Promise<{ oid: string; name: string }[]> {
+  return getJson(`${BASE}/choices/groups?${new URLSearchParams({ q: query }).toString()}`);
+}
+
+export function addGroup(
+  id: number,
+  body: { group_oid: string; purpose: GroupPurpose; quota_id: number | null },
+): Promise<Group[]> {
+  return postJson(`${BASE}/${id}/groups`, body, QUIET);
+}
+
+export function updateGroup(
+  id: number,
+  groupId: number,
+  body: { purpose: GroupPurpose; quota_id: number | null },
+): Promise<Group[]> {
+  return putJson(`${BASE}/${id}/groups/${groupId}`, body, QUIET);
+}
+
+export function removeGroup(id: number, groupId: number): Promise<Group[]> {
+  return deleteJson(`${BASE}/${id}/groups/${groupId}`, QUIET);
+}
+
+export function syncSoftware(id: number): Promise<Group[]> {
+  return postJson(`${BASE}/${id}/sync`, undefined, QUIET);
+}
+
+export function fetchUsers(id: number, quotaId: number): Promise<{ items: SoftwareUser[] }> {
+  return getJson(`${BASE}/${id}/quotas/${quotaId}/users`);
+}
+
+export function addUser(
+  id: number,
+  quotaId: number,
+  body: { oid: string; name: string; upn: string; since: string | null; note: string },
+): Promise<{ items: SoftwareUser[] }> {
+  return postJson(`${BASE}/${id}/quotas/${quotaId}/users`, body, QUIET);
+}
+
+export function removeUser(
+  id: number,
+  quotaId: number,
+  userId: number,
+): Promise<{ items: SoftwareUser[] }> {
+  return deleteJson(`${BASE}/${id}/quotas/${quotaId}/users/${userId}`, QUIET);
+}
+
+export function fetchMismatches(id: number): Promise<Mismatch[]> {
+  return getJson(`${BASE}/${id}/mismatches`);
+}
+
+export function decideMismatch(
+  id: number,
+  body: { key: string; action: MismatchAction["key"]; reason?: string },
+): Promise<Mismatch[]> {
+  return postJson(`${BASE}/${id}/mismatches/decide`, body, QUIET);
+}
+
+export function fetchCosts(id: number): Promise<Costs> {
+  return getJson(`${BASE}/${id}/costs`);
+}
+
+export function costsExportUrl(id: number): string {
+  return `${BASE}/${id}/costs/export`;
+}
+
+export const LIST_EXPORT_URL = `${BASE}/export`;
+
+// --- Tickets, Projekte, Lebenszyklus --------------------------------------------------------
+
+export interface TicketSuggestion {
+  software_id: number;
+  name: string;
+  component_id: number | null;
+  component_name: string;
+  reasons: { word: string; kind: "name" | "stichwort" }[];
+}
+
+export interface TicketLinked {
+  id: number;
+  software_id: number;
+  name: string;
+  is_package: boolean;
+  status: SoftwareStatus;
+  component_id: number | null;
+  component_name: string;
+  created_by_name: string;
+  created_at: string;
+  details: {
+    assigned: number;
+    quantity: number | null;
+    reporter_in_list: boolean;
+    support: { name: string; email: string; phone: string; url: string; partner: string }[];
+    responsible: { oid: string | null; name: string; role: string }[];
+  } | null;
+}
+
+export interface TicketSoftware {
+  can_edit: boolean;
+  can_read_software: boolean;
+  linked: TicketLinked[];
+  suggestions: TicketSuggestion[];
+  choices: {
+    software_id: number;
+    component_id: number | null;
+    name: string;
+    component_name: string;
+  }[];
+}
+
+export function fetchTicketSoftware(number: number): Promise<TicketSoftware> {
+  return getJson(`${BASE}/tickets/${number}`);
+}
+
+export function linkTicket(
+  number: number,
+  body: { software_id: number; component_id: number | null },
+): Promise<TicketSoftware> {
+  return postJson(`${BASE}/tickets/${number}/links`, body, QUIET);
+}
+
+export function unlinkTicket(number: number, softwareId: number): Promise<TicketSoftware> {
+  return deleteJson(`${BASE}/tickets/${number}/links/${softwareId}`, QUIET);
+}
+
+export function dismissSuggestion(number: number, softwareId: number): Promise<TicketSoftware> {
+  return postJson(`${BASE}/tickets/${number}/dismiss/${softwareId}`, undefined, QUIET);
+}
+
+export interface SoftwareTicket {
+  number: number;
+  subject: string;
+  status: string;
+  open: boolean;
+  component_name: string;
+  updated_at: string;
+}
+
+export function fetchSoftwareTickets(
+  id: number,
+): Promise<{ items: SoftwareTicket[]; hidden: number }> {
+  return getJson(`${BASE}/${id}/tickets`);
+}
+
+export type ProjectLinkKind = "einfuehrung" | "abloesung" | "aenderung";
+
+export const PROJECT_LINK_LABELS: Record<ProjectLinkKind, string> = {
+  einfuehrung: "Einführung",
+  abloesung: "Ablösung",
+  aenderung: "Änderung",
+};
+
+export interface SoftwareProject {
+  id: number;
+  project_id: number;
+  name: string;
+  status: string;
+  starts_on: string | null;
+  ends_on: string | null;
+  kind: ProjectLinkKind;
+}
+
+export function fetchSoftwareProjects(id: number): Promise<SoftwareProject[]> {
+  return getJson(`${BASE}/${id}/projects`);
+}
+
+export interface ProjectSoftwareItem {
+  id: number;
+  software_id: number;
+  name: string;
+  kind: ProjectLinkKind;
+  status: SoftwareStatus;
+  replaced_by: { id: number; name: string } | null;
+  details: {
+    partner: string;
+    kind: SoftwareKind;
+    quotas: { name: string; assigned: number; quantity: number | null }[];
+    contract: {
+      title: string;
+      term_end: string | null;
+      notice_deadline: string | null;
+      yearly_net_cents: number | null;
+    } | null;
+    contacts: { kind: string; name: string; oid: string | null; partner: string; email: string }[];
+    open_tickets: number;
+    groups: number;
+  } | null;
+}
+
+export interface ProjectSoftware {
+  can_edit: boolean;
+  can_read_software: boolean;
+  items: ProjectSoftwareItem[];
+  choices: { id: number; name: string; status: SoftwareStatus }[];
+}
+
+export function fetchProjectSoftware(projectId: number): Promise<ProjectSoftware> {
+  return getJson(`${BASE}/projects/${projectId}`);
+}
+
+export function linkProject(
+  projectId: number,
+  body: { software_id: number; kind: ProjectLinkKind; replaced_by_id: number | null },
+): Promise<ProjectSoftware> {
+  return postJson(`${BASE}/projects/${projectId}/links`, body, QUIET);
+}
+
+export function unlinkProject(projectId: number, linkId: number): Promise<ProjectSoftware> {
+  return deleteJson(`${BASE}/projects/${projectId}/links/${linkId}`, QUIET);
+}
+
+export interface Proposal {
+  link_id: number;
+  software_id: number;
+  name: string;
+  action: "in_betrieb" | "ausser_betrieb";
+  replaced_by: { id: number; name: string } | null;
+  open_points: string[];
+}
+
+export function fetchProposals(
+  projectId: number,
+): Promise<{ can_apply: boolean; items: Proposal[] }> {
+  return getJson(`${BASE}/projects/${projectId}/proposals`);
+}
+
+export function applyProposals(
+  projectId: number,
+  body: { accept: number[]; decline: number[] },
+): Promise<{ can_apply: boolean; items: Proposal[] }> {
+  return postJson(`${BASE}/projects/${projectId}/proposals`, body, QUIET);
+}
+
+export function retireSoftware(
+  id: number,
+  body: { replaced_by_id: number | null; retired_on: string | null },
+): Promise<Software> {
+  return postJson(`${BASE}/${id}/retire`, body, QUIET);
+}
+
+export function reactivateSoftware(id: number): Promise<Software> {
+  return postJson(`${BASE}/${id}/reactivate`, undefined, QUIET);
+}
+
+export interface RetireCheck {
+  open_points: string[];
+  delete_blockers: string[];
+}
+
+export function fetchRetireCheck(id: number): Promise<RetireCheck> {
+  return getJson(`${BASE}/${id}/retire-check`);
+}
+
+export function deleteSoftware(id: number): Promise<{ deleted: boolean }> {
+  return deleteJson(`${BASE}/${id}`, QUIET);
+}
+
+/** Tag, an dem die Nutzerlisten geleert werden: 12 Monate nach dem Außer-Betrieb-Nehmen. */
+export function clearDay(retiredOn: string): string {
+  const [year, month, day] = retiredOn.split("-").map(Number);
+  return `${String(year! + 1)}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+}
+
+export interface Credential {
+  id: number;
+  owner_name: string;
+  owner_kind: "app" | "sso" | string;
+  kind: "zertifikat" | "secret" | string;
+  name: string;
+  expires_at: string | null;
+  days_left: number | null;
+  level: "abgelaufen" | "dringend" | "warnung" | "hinweis" | "ok" | string;
+}
+
+export function fetchCredentials(
+  id: number,
+): Promise<{ app_id: string; can_open: boolean; items: Credential[] }> {
+  return getJson(`${BASE}/${id}/credentials`);
+}
+
+export const SOFTWARE_EVIDENCE_KINDS: Record<string, string> = {
+  lizenz: "Lizenznachweis",
+  vertrag: "Vertrag & AV",
+  angebot: "Angebot",
+  beauftragung: "Beauftragung",
+  mail: "Mail",
+  kuendigung: "Kündigung",
+  sonstiges: "Sonstiges",
+};
+
+const SOFTWARE_EVIDENCE_PILLS: Record<string, string> = {
+  lizenz: "pill pill-ok",
+  vertrag: "pill pill-info",
+  angebot: "pill pill-neutral",
+  beauftragung: "pill pill-ok",
+  mail: "pill pill-neutral",
+  kuendigung: "pill pill-todo",
+  sonstiges: "pill pill-neutral",
+};
+
+export function uploadSoftwareEvidence(
+  id: number,
+  file: File,
+  info: EvidenceUpdate,
+): Promise<Evidence[]> {
+  return rawPost(`${BASE}/${id}/evidence`, file, {
+    "X-Nachweis": encodeURIComponent(JSON.stringify(info)),
+  });
+}
+
+export function softwareEvidenceSource(id: number): EvidenceSource {
+  return {
+    kinds: SOFTWARE_EVIDENCE_KINDS,
+    pills: SOFTWARE_EVIDENCE_PILLS,
+    defaultKind: "lizenz",
+    emptyHint: "Lade unten Lizenznachweise, den AV-Vertrag, Angebote oder wichtige Mails hoch.",
+    caption: "Nachweise der Software",
+    storageKey: "werkbank-software-nachweise-ansicht",
+    list: () => getJson<Evidence[]>(`${BASE}/${id}/evidence`),
+    fileUrl: (evidenceId, view = false) =>
+      `${BASE}/${id}/evidence/${evidenceId}/file${view ? "?view=true" : ""}`,
+    mail: (evidenceId) => getJson<MailPreview>(`${BASE}/${id}/evidence/${evidenceId}/mail`),
+    update: (evidenceId, update) =>
+      putJson<Evidence[]>(`${BASE}/${id}/evidence/${evidenceId}`, update, QUIET),
+    remove: (evidenceId) => deleteJson<Evidence[]>(`${BASE}/${id}/evidence/${evidenceId}`, QUIET),
+    analyze: (file) => rawPost<EvidenceAnalysis>(`${BASE}/${id}/evidence/analyze`, file, {}),
+    upload: (file, info) => uploadSoftwareEvidence(id, file, info),
+    partners: fetchPartners,
+  };
 }

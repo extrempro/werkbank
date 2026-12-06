@@ -2704,6 +2704,96 @@ export const AREAS: readonly Area[] = [
             ],
             links: [{ to: "/bestand/software", label: "Zur Software" }],
           },
+          {
+            id: "software-nutzer",
+            title: "Nutzer, Entra-Gruppen und Kosten",
+            blocks: [
+              {
+                kind: "text",
+                text: "Im Reiter „Nutzer & Lizenzen“ pflegst du je Kontingent die Nutzerliste: wer eine Lizenz hat. Bei Paketen wählst du oben das Kontingent. Personen suchst du in Entra und nimmst sie mit einem Klick auf; „Entfernen“ nimmt sie wieder heraus. In Entra ändert die Werkbank dabei nichts.",
+              },
+              {
+                kind: "text",
+                text: "Unter „Entra-Gruppen“ trägst du die Gruppen der Software ein: Lizenzgruppen gehören zu einem Kontingent und werden mit seiner Nutzerliste abgeglichen, SSO-Gruppen zeigen, wer sich anmelden darf. Die Werkbank liest die Gruppen stündlich; „Jetzt abgleichen“ liest sie sofort.",
+              },
+              {
+                kind: "steps",
+                items: [
+                  "Öffne unter „Abgleich mit Entra“ eine Abweichung. Sie öffnet sich als Blatt von rechts.",
+                  "Steht jemand nur in der Gruppe, nimm die Person in die Liste auf oder entferne sie in Entra aus der Gruppe.",
+                  "Steht jemand nur in der Liste oder ist das Konto deaktiviert, nimm die Person aus der Liste und in Entra aus der Gruppe.",
+                  "Ist die Abweichung gewollt, etwa für eine Vertretung, wähle „Bewusst so lassen“ und gib einen Grund an. Unter „Bewusst so gelassen“ öffnest du sie wieder.",
+                ],
+              },
+              {
+                kind: "text",
+                text: "Konten, die in Entra gelöscht sind, stehen noch 30 Tage als „in Entra gelöscht“ in der Liste und fallen danach von selbst heraus. Deaktivierte Konten bleiben, bis du sie entfernst.",
+              },
+              {
+                kind: "text",
+                text: "„Kosten je Abteilung“ in der Übersicht rechnet den Preis je Lizenz mal die Personen jeder Abteilung, nach den Stellen im IT-Bestand. Personen ohne Stelle und freie Lizenzen stehen in eigenen Zeilen. Ohne eigenen Preis nimmt die Werkbank bei einer einzelnen Software die Vertragskosten geteilt durch die Menge. Mit „Excel-Export“ lädst du die Tabelle herunter, ebenso die ganze Liste der Software.",
+              },
+            ],
+            links: [{ to: "/bestand/software", label: "Zur Software" }],
+          },
+          {
+            id: "software-tickets",
+            title: "Tickets, Doku und Projekte",
+            blocks: [
+              {
+                kind: "text",
+                text: "Im Ticket schlägt die Werkbank im Abschnitt „Software“ passende Software vor. Vorschläge kommen nur aus dem Namen und den Stichwörtern einer Software, die du im Reiter „Übersicht“ pflegst. „Verknüpfen“ übernimmt einen Vorschlag, „Passt nicht“ blendet ihn für dieses Ticket aus. Bei Paketen verknüpfst du das ganze Paket oder einen Bestandteil.",
+              },
+              {
+                kind: "text",
+                text: "Den Namen einer verknüpften Software sieht jede Person mit Zugriff auf das Ticket. Hersteller, Vertrag und Ansprechpartner zeigt die Werkbank nur mit dem Recht „Software lesen“. Der Reiter „Tickets“ an der Software listet die Tickets der Bereiche, die du sehen darfst; die übrigen stehen nur als Anzahl da.",
+              },
+              {
+                kind: "text",
+                text: "In der Doku fügst du eine Software oder einen Bestandteil über „/“ und „Verweis“ ein. An der Software steht unter „In der Doku erwähnt“, welche Seiten auf sie verweisen.",
+              },
+              {
+                kind: "steps",
+                items: [
+                  "Schalte im Projekt unter „Einstellungen“ das Modul „Software“ ein.",
+                  "Wähle im Reiter „Software“ „Software verknüpfen“, die Software und die Art: Einführung, Ablösung oder Änderung. Bei einer Ablösung kannst du angeben, wodurch sie abgelöst wird.",
+                  "Ist das Projekt abgeschlossen, stehen im Reiter Vorschläge: eingeführte Software in Betrieb nehmen, abgelöste außer Betrieb. Personen mit „Software verwalten“ haken an, was stimmt, und wählen „Übernehmen“. Sie sehen die Vorschläge auch als Aufgabe auf der Startseite.",
+                ],
+              },
+              {
+                kind: "text",
+                text: "Den Status „In Einführung“ setzt du selbst an der Software. Die Werkbank kündigt nichts und ändert nichts in Entra.",
+              },
+            ],
+            links: [{ to: "/bestand/software", label: "Zur Software" }],
+          },
+          {
+            id: "software-lebenszyklus",
+            title: "Nachweise, Zertifikate, außer Betrieb und löschen",
+            blocks: [
+              {
+                kind: "text",
+                text: "Im Reiter „Nachweise“ legst du Lizenznachweise, den AV-Vertrag, Angebote, wichtige Mails oder die Kündigungsbestätigung ab: PDF, Mails (.eml, .msg), PNG oder JPG bis 20 MB. PDF und Bilder siehst du in der Vorschau, Mails als Text. Rechnungen und der Vertrag selbst liegen im IT-Budget. Sehen dürfen alle mit „Software lesen“, hochladen und löschen nur „Software verwalten“.",
+              },
+              {
+                kind: "text",
+                text: "Trägst du unter „Angaben“ die App-ID der Unternehmens-App in Entra ein, zeigt der Reiter „Nutzer & Lizenzen“ ihre Zertifikate und Secrets aus der Tenant-Überwachung. Die Glocke meldet Personen mit „Software verwalten“ ablaufende Zertifikate, die Kündigungsfrist des Vertrags 90, 30 und 7 Tage vorher und neue Abweichungen mit Entra.",
+              },
+              {
+                kind: "steps",
+                items: [
+                  "Wähle oben an der Software „Außer Betrieb nehmen“. Die Werkbank zeigt, was noch offen ist: laufender Vertrag, Personen in den Nutzerlisten, offene Tickets.",
+                  "Gib an, wodurch die Software abgelöst wird, und häng bei Bedarf einen Nachweis an, etwa die Kündigungsbestätigung.",
+                  "Bestätige mit „Außer Betrieb nehmen“. Verknüpfungen bleiben; die Software wird nicht mehr vorgeschlagen und nicht mehr abgeglichen.",
+                ],
+              },
+              {
+                kind: "text",
+                text: "Die Nutzerlisten bleiben 12 Monate erhalten und werden dann von selbst geleert; die Zahl bleibt stehen. Bis dahin kannst du die Software wieder in Betrieb nehmen. Löschen geht nur bei Software ohne Tickets, Doku-Verweise, Projekte und Verknüpfung mit dem IT-Budget, zum Beispiel nach einem Fehleintrag.",
+              },
+            ],
+            links: [{ to: "/bestand/software", label: "Zur Software" }],
+          },
         ],
       },
     ],

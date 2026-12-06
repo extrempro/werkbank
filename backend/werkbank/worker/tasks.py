@@ -74,6 +74,13 @@ from werkbank.modules.monitoring.zabbix.collector import (
     ZABBIX_JOB_INTERVAL,
     zabbix_job,
 )
+from werkbank.modules.software.lifecycle_api import CLEAR_INTERVAL as SOFTWARE_CLEAR_INTERVAL
+from werkbank.modules.software.lifecycle_api import CLEAR_JOB as SOFTWARE_CLEAR
+from werkbank.modules.software.lifecycle_api import clear_job as software_clear_job
+from werkbank.modules.software.notifications import software_notifications
+from werkbank.modules.software.sync import SYNC_INTERVAL as SOFTWARE_SYNC_INTERVAL
+from werkbank.modules.software.sync import SYNC_JOB as SOFTWARE_SYNC
+from werkbank.modules.software.sync import sync_job as software_sync_job
 from werkbank.modules.tenant.credentials import FETCH_CREDENTIALS, fetch_credentials_job
 from werkbank.modules.tenant.health import FETCH_HEALTH, fetch_health_job
 from werkbank.modules.tenant.inventory import FETCH_TENANT, fetch_inventory_job
@@ -182,6 +189,7 @@ NOTIFICATION_SOURCES = (
     netbird_notifications,
     inventory_notifications,
     tickets_notifications,
+    software_notifications,
     devices_notifications,
     doku_notifications,
     feedback_notifications,
@@ -222,6 +230,7 @@ REGISTRY: dict[str, JobType] = {
     STATUS_JOB: JobType(handler=status_job, interval=STATUS_JOB_INTERVAL),
     GENERATE_AI_TEXTS: JobType(handler=generate_ai_texts_job, interval=timedelta(hours=1)),
     GENERATE_AI_SUGGESTIONS: JobType(handler=generate_suggestions_job, interval=timedelta(hours=1)),
+    SOFTWARE_CLEAR: JobType(handler=software_clear_job, interval=SOFTWARE_CLEAR_INTERVAL),
 }
 
 
@@ -237,6 +246,9 @@ def build_registry(settings: Settings) -> dict[str, JobType]:
         registry[ACL_CLEANUP] = JobType(handler=acl_cleanup_job, interval=ACL_CLEANUP_INTERVAL)
         registry[LICENSING_SYNC] = JobType(
             handler=licensing_sync_job, interval=LICENSING_SYNC_INTERVAL
+        )
+        registry[SOFTWARE_SYNC] = JobType(
+            handler=software_sync_job, interval=SOFTWARE_SYNC_INTERVAL
         )
         registry[FETCH_MESSAGES] = JobType(
             handler=fetch_messages_job,
