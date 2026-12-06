@@ -228,6 +228,7 @@ export type SoftwareTab = "uebersicht" | "nutzer" | "tickets" | "nachweise";
 
 export const SOFTWARE_TABS: readonly { id: SoftwareTab; label: string }[] = [
   { id: "uebersicht", label: "Übersicht" },
+  { id: "nutzer", label: "Nutzer & Lizenzen" },
 ];
 
 export function softwarePath(id: number, tab: SoftwareTab = "uebersicht"): string {
@@ -355,3 +356,144 @@ export function usagePercent(assigned: number, quantity: number | null): number 
   }
   return Math.round((assigned / quantity) * 100);
 }
+
+// --- Nutzer, Gruppen, Abgleich, Kosten ------------------------------------------------------
+
+export type GroupPurpose = "lizenz" | "sso" | "sonstige";
+
+export const PURPOSE_LABELS: Record<GroupPurpose, string> = {
+  lizenz: "Lizenzen",
+  sso: "Anmeldung (SSO)",
+  sonstige: "Sonstige",
+};
+
+export interface Group {
+  id: number;
+  group_oid: string;
+  name: string;
+  purpose: GroupPurpose;
+  quota_id: number | null;
+  member_count: number | null;
+  synced_at: string | null;
+  sync_error: string;
+}
+
+export interface SoftwareUser {
+  id: number;
+  oid: string;
+  name: string;
+  upn: string;
+  since: string | null;
+  note: string;
+  entra_state: "aktiv" | "deaktiviert" | "geloescht";
+  missing_since: string | null;
+  position: string;
+  department: string;
+  in_group: boolean | null;
+}
+
+export interface MismatchAction {
+  key: "in_liste" | "aus_liste" | "bewusst" | "wieder_oeffnen";
+  label: string;
+  result: string;
+}
+
+export interface Mismatch {
+  key: string;
+  kind: "nur_liste" | "nur_gruppe" | "deaktiviert";
+  kind_label: string;
+  quota_id: number;
+  quota_name: string;
+  oid: string;
+  name: string;
+  upn: string;
+  groups: string[];
+  in_list: boolean;
+  in_group: boolean;
+  decided: boolean;
+  reason: string;
+  decided_by_oid: string;
+  decided_by_name: string;
+  decided_at: string | null;
+  actions: MismatchAction[];
+}
+
+export interface Costs {
+  quotas: { id: number; name: string; price_cents: number | null }[];
+  rows: { department: string; counts: number[]; cents: number }[];
+  free: { department: string; counts: number[]; cents: number } | null;
+  total_cents: number;
+  missing_price: string[];
+}
+
+export function fetchGroups(id: number): Promise<Group[]> {
+  return getJson(`${BASE}/${id}/groups`);
+}
+
+export function searchGroups(query: string): Promise<{ oid: string; name: string }[]> {
+  return getJson(`${BASE}/choices/groups?${new URLSearchParams({ q: query }).toString()}`);
+}
+
+export function addGroup(
+  id: number,
+  body: { group_oid: string; purpose: GroupPurpose; quota_id: number | null },
+): Promise<Group[]> {
+  return postJson(`${BASE}/${id}/groups`, body, QUIET);
+}
+
+export function updateGroup(
+  id: number,
+  groupId: number,
+  body: { purpose: GroupPurpose; quota_id: number | null },
+): Promise<Group[]> {
+  return putJson(`${BASE}/${id}/groups/${groupId}`, body, QUIET);
+}
+
+export function removeGroup(id: number, groupId: number): Promise<Group[]> {
+  return deleteJson(`${BASE}/${id}/groups/${groupId}`, QUIET);
+}
+
+export function syncSoftware(id: number): Promise<Group[]> {
+  return postJson(`${BASE}/${id}/sync`, undefined, QUIET);
+}
+
+export function fetchUsers(id: number, quotaId: number): Promise<{ items: SoftwareUser[] }> {
+  return getJson(`${BASE}/${id}/quotas/${quotaId}/users`);
+}
+
+export function addUser(
+  id: number,
+  quotaId: number,
+  body: { oid: string; name: string; upn: string; since: string | null; note: string },
+): Promise<{ items: SoftwareUser[] }> {
+  return postJson(`${BASE}/${id}/quotas/${quotaId}/users`, body, QUIET);
+}
+
+export function removeUser(
+  id: number,
+  quotaId: number,
+  userId: number,
+): Promise<{ items: SoftwareUser[] }> {
+  return deleteJson(`${BASE}/${id}/quotas/${quotaId}/users/${userId}`, QUIET);
+}
+
+export function fetchMismatches(id: number): Promise<Mismatch[]> {
+  return getJson(`${BASE}/${id}/mismatches`);
+}
+
+export function decideMismatch(
+  id: number,
+  body: { key: string; action: MismatchAction["key"]; reason?: string },
+): Promise<Mismatch[]> {
+  return postJson(`${BASE}/${id}/mismatches/decide`, body, QUIET);
+}
+
+export function fetchCosts(id: number): Promise<Costs> {
+  return getJson(`${BASE}/${id}/costs`);
+}
+
+export function costsExportUrl(id: number): string {
+  return `${BASE}/${id}/costs/export`;
+}
+
+export const LIST_EXPORT_URL = `${BASE}/export`;

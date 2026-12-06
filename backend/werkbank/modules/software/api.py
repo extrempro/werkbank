@@ -78,6 +78,16 @@ QUANTITY_MAX = 10_000_000
 # Ab diesem Anteil gilt ein Kontingent als „fast voll“
 NEARLY_FULL_PERCENT = 95
 DEFAULT_QUOTA = "Lizenz"
+MODEL_LABELS: dict[str, str] = {
+    "person": "Pro Person",
+    "geraet": "Pro Gerät",
+    "gleichzeitig": "Gleichzeitige Nutzung",
+    "server": "Pro Server, Kern oder Instanz",
+    "unternehmen": "Unternehmenslizenz",
+    "verbrauch": "Nach Verbrauch",
+    "kostenlos": "Kostenlos oder Open Source",
+    "oem": "Mitgeliefert (OEM)",
+}
 
 
 def valid_link(value: str) -> bool:
