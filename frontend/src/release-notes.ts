@@ -24,6 +24,19 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.244.1",
+    date: "2026-12-06",
+    summary: "Doku: Inhalt und Kommentare rechts einzeln auf- und zuklappen.",
+    sections: [
+      {
+        area: "Dokumentation",
+        entries: [
+          "„Auf dieser Seite“ und „Kommentare“ klappst du mit einem Klick auf die Überschrift zu oder auf. Ist nur einer offen, bekommt er die ganze Höhe der Leiste.",
+        ],
+      },
+    ],
+  },
+  {
     version: "0.244.0",
     date: "2026-12-06",
     summary:

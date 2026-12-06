@@ -4,6 +4,12 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.244.1] – 2026-12-06
+
+### Geändert
+
+- **Doku:** „Auf dieser Seite“ und „Kommentare“ in der Leiste rechts lassen sich einzeln auf- und zuklappen (im Browser gemerkt). Zugeklappt zeigen die Kommentare die Zahl der offenen; ist nur ein Kasten offen, bekommt er die ganze Höhe. Ein Klick auf eine kommentierte Stelle oder „Kommentieren“ klappt die Kommentare auf.
+
 ## [0.244.0] – 2026-12-06
 
 ### Neu
