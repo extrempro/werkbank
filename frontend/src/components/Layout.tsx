@@ -238,6 +238,8 @@ import { QuickSearch } from "./nav/QuickSearch";
 import { SideMenu } from "./nav/SideMenu";
 import { TitlePin } from "./nav/TitlePin";
 import { useStickyPanes } from "./stickyPanes";
+import { WhatsNewAfterLogin } from "./WhatsNew";
+import { openNewsAfterUpdate } from "./UpdateBanner";
 
 const SETTINGS_PATH = "/m365/einstellungen";
 const RECOMMENDATIONS_PATH = "/m365/empfehlungen";
@@ -307,7 +309,9 @@ export function Layout({ me }: LayoutProps) {
   const logoUrl = headerLogo(branding);
   const sideMenuId = useId();
   const [tasks, setTasks] = useState<Task[] | null>(null);
-  const [newsUnseen, setNewsUnseen] = useState(hasUnseenRelease);
+  const releaseNotes = me.release_notes !== false;
+  const [newsUnseenStored, setNewsUnseen] = useState(hasUnseenRelease);
+  const newsUnseen = releaseNotes && newsUnseenStored;
   const [stored, setCollapsed] = useState(readCollapsed);
   // Liste und Ansicht unter 1200 px: Seitenmenü eingeklappt, bis es jemand auf dieser Seite
   // wieder aufklappt (gilt nur für diesen Besuch, nicht im Browser gemerkt).
@@ -319,6 +323,12 @@ export function Layout({ me }: LayoutProps) {
   const [feedbackOpen, setFeedbackOpen] = useState(false);
   const closeSearch = useCallback(() => setSearchOpen(false), []);
   const onNewsSeen = useCallback(() => setNewsUnseen(false), []);
+  // „Was ist neu?“ in der Karte zur neuen Version: nach dem Neuladen die Neuigkeiten öffnen
+  useEffect(() => {
+    if (openNewsAfterUpdate() && releaseNotes) {
+      navigate(NEWS_PATH);
+    }
+  }, [releaseNotes]);
   const taskCount = (tasks ?? []).reduce((sum, task) => sum + task.count, 0);
   // Tickets: Rechte je Bereich kommen vom Server, nicht aus den App-Rollen
   const ticketAccess = useTicketAccess();
@@ -533,7 +543,7 @@ export function Layout({ me }: LayoutProps) {
   } else if (path === SEARCH_PATH) {
     page = <SearchPage roles={me.roles} />;
   } else if (path === NEWS_PATH) {
-    page = <NewsPage onSeen={onNewsSeen} />;
+    page = <NewsPage onSeen={onNewsSeen} roles={navRoles} highlights={releaseNotes} />;
   } else if (path === CATCHUP_PATH) {
     page = <CatchupPage />;
   } else if (path === NOTIFICATIONS_PATH) {
@@ -903,6 +913,7 @@ export function Layout({ me }: LayoutProps) {
             <AccountMenu
               me={me}
               newsUnseen={newsUnseen}
+              releaseNotes={releaseNotes}
               onNavigate={go}
               onFeedback={() => setFeedbackOpen(true)}
             />
@@ -997,6 +1008,7 @@ export function Layout({ me }: LayoutProps) {
           />
         )}
         <ScrollTop />
+        <WhatsNewAfterLogin enabled={releaseNotes} roles={navRoles} />
       </div>
     </HelpProvider>
   );

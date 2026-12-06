@@ -23119,6 +23119,48 @@ button.schedule-list-open {
   }
 }
 
+/* Software: Ticket, Projekt-Modul */
+.software-linked-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.software-linked-head .button {
+  margin-left: auto;
+}
+
+.software-project-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr));
+  gap: 12px;
+  margin: 0;
+  padding: 0 16px 16px;
+  list-style: none;
+}
+
+.software-project-card {
+  display: grid;
+  gap: 8px;
+  padding: 12px 14px;
+}
+
+.software-project-list {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  list-style: none;
+}
+
+.software-person + .software-person::before {
+  content: " · ";
+}
+
+.software-proposal {
+  align-items: flex-start;
+}
+
 /* Doku: „Auf dieser Seite“, Kommentare und „Seite und Versionen“ rechts */
 .doku-layout-full {
   grid-template-columns: minmax(0, 1fr);
@@ -23287,44 +23329,445 @@ button.schedule-list-open {
   }
 }
 
-/* Software: Ticket, Projekt-Modul */
-.software-linked-head {
+/* Neue Version: schwebende Karte unten rechts (über „Nach oben“), am Handy unten */
+.update-card {
+  position: fixed;
+  right: max(16px, env(safe-area-inset-right));
+  bottom: calc(max(16px, env(safe-area-inset-bottom)) + 60px);
+  z-index: 60;
+  display: grid;
+  gap: 10px;
+  width: min(22rem, calc(100vw - 32px));
+  padding: 12px 14px;
+  border: 1px solid var(--farbe-rand-stark);
+  border-radius: 12px;
+  background: var(--farbe-flaeche);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 16%);
+  animation: update-card-in 0.25s ease-out;
+}
+
+.update-card-head {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 10px;
+  color: var(--farbe-text);
+}
+
+.update-card-head > .icon {
+  margin-top: 2px;
+  color: var(--farbe-primaer);
+}
+
+.update-card-title {
+  margin: 0;
+  font-weight: 600;
+}
+
+.update-card-text {
+  margin: 2px 0 0;
+  color: var(--farbe-text-mittel);
+  font-size: 0.875rem;
+}
+
+.update-card-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+@keyframes update-card-in {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+}
+
+@media (max-width: 760px) {
+  .update-card {
+    right: max(8px, env(safe-area-inset-right));
+    left: max(8px, env(safe-area-inset-left));
+    width: auto;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .update-card {
+    animation: none;
+  }
+}
+
+@media print {
+  .update-card {
+    display: none;
+  }
+}
+
+/* „Was ist neu“: Folien mit Grafik */
+.wn-backdrop {
+  z-index: 70;
+}
+
+.wn-dialog {
+  display: grid;
+  gap: 14px;
+  width: min(40rem, calc(100vw - 32px));
+  max-height: calc(100vh - 32px);
+  overflow: auto;
+  padding: 20px 24px;
+  border-radius: 16px;
+  background: var(--farbe-flaeche);
+  box-shadow: 0 24px 64px rgb(0 0 0 / 28%);
+}
+
+.wn-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.wn-head h2 {
+  margin: 2px 0 0;
+  font-size: 1.125rem;
+}
+
+.wn-head p {
+  margin: 0;
+}
+
+.wn-slide {
+  display: grid;
+  gap: 6px;
+}
+
+.wn-slide h3 {
+  margin: 4px 0 0;
+  font-size: 1.25rem;
+}
+
+.wn-slide p {
+  margin: 0;
+  line-height: 1.55;
+}
+
+.wn-area {
+  justify-self: start;
+  padding: 2px 10px;
+  border-radius: 999px;
+  background: var(--farbe-auswahl);
+  color: var(--farbe-auswahl-text);
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+
+.wn-art-box {
+  position: relative;
+  display: flex;
+  justify-content: center;
+  padding: 12px;
+  border-radius: 14px;
+  background: var(--farbe-grund);
+}
+
+.wn-art {
+  display: block;
+  width: 100%;
+  max-width: 30rem;
+  height: auto;
+}
+
+.wn-replay {
+  position: absolute;
+  right: 10px;
+  bottom: 10px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  padding: 0 10px;
+  border: 1px solid var(--farbe-rand);
+  border-radius: 8px;
+  background: var(--farbe-flaeche);
+  color: var(--farbe-text-mittel);
+  font: inherit;
+  font-size: 0.75rem;
+  cursor: pointer;
+}
+
+.wn-dots {
+  display: flex;
+  justify-content: center;
+  gap: 4px;
+}
+
+.wn-dot {
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+
+.wn-dot::before {
+  content: "";
+  display: block;
+  width: 8px;
+  height: 8px;
+  margin: auto;
+  border-radius: 4px;
+  background: var(--farbe-rand-stark);
+}
+
+.wn-dot-on::before {
+  width: 22px;
+  background: var(--farbe-primaer);
+}
+
+.wn-actions {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
 }
 
-.software-linked-head .button {
-  margin-left: auto;
+.wn-all {
+  margin-right: auto;
 }
 
-.software-project-cards {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr));
-  gap: 12px;
-  margin: 0;
-  padding: 0 16px 16px;
-  list-style: none;
+/* Farben der Grafiken (hell und dunkel aus den Werkbank-Farben) */
+.wn-text {
+  fill: var(--farbe-text);
+  font-family: inherit;
+  font-size: 13px;
 }
 
-.software-project-card {
-  display: grid;
-  gap: 8px;
-  padding: 12px 14px;
+.wn-small {
+  font-size: 11px;
 }
 
-.software-project-list {
-  display: grid;
-  gap: 8px;
-  margin: 0;
-  list-style: none;
+.wn-title {
+  font-size: 15px;
+  font-weight: 700;
 }
 
-.software-person + .software-person::before {
-  content: " · ";
+.wn-strong {
+  font-weight: 600;
 }
 
-.software-proposal {
-  align-items: flex-start;
+.wn-muted {
+  fill: var(--farbe-text-mittel);
+}
+
+.wn-card {
+  fill: var(--farbe-flaeche);
+  stroke: var(--farbe-rand);
+}
+
+.wn-raised {
+  stroke: var(--farbe-rand-stark);
+}
+
+.wn-soft {
+  fill: var(--farbe-auswahl);
+}
+
+.wn-track {
+  fill: var(--farbe-trenner);
+}
+
+.wn-strong-fill {
+  fill: var(--farbe-text-leise);
+}
+
+.wn-primary-fill {
+  fill: var(--farbe-primaer);
+}
+
+.wn-primary-text {
+  fill: var(--farbe-primaer);
+}
+
+.wn-on-primary {
+  fill: var(--farbe-auf-primaer);
+}
+
+.wn-ok-fill {
+  fill: var(--farbe-ok-text);
+}
+
+.wn-ok-soft {
+  fill: var(--farbe-ok-flaeche);
+}
+
+.wn-ok-text {
+  fill: var(--farbe-ok-text);
+}
+
+.wn-ok-stroke {
+  fill: none;
+  stroke: var(--farbe-ok-text);
+  stroke-width: 2;
+}
+
+.wn-warn-fill {
+  fill: var(--farbe-todo-text);
+}
+
+.wn-warn-soft {
+  fill: var(--farbe-todo-flaeche);
+}
+
+.wn-warn-text {
+  fill: var(--farbe-todo-text);
+}
+
+.wn-warn-stroke {
+  stroke: var(--farbe-todo-text);
+  stroke-width: 2;
+}
+
+path.wn-warn-stroke {
+  fill: none;
+}
+
+.wn-line {
+  stroke: var(--farbe-trenner);
+  stroke-width: 4;
+  stroke-linecap: round;
+}
+
+.wn-arrow {
+  fill: none;
+  stroke: var(--farbe-text-mittel);
+  stroke-width: 2;
+}
+
+/* Bewegung: einmal beim Erscheinen (neu gestartet über „Noch einmal“) */
+.wn-anim :is(.wn-bar, .wn-fade, .wn-pop, .wn-draw, .wn-move, .wn-click, .wn-rise) {
+  transform-box: fill-box;
+}
+
+.wn-anim .wn-bar {
+  transform-origin: left center;
+  animation: wn-bar 0.9s ease-out both;
+}
+
+.wn-anim .wn-fade {
+  animation: wn-fade 0.5s ease-out both;
+}
+
+.wn-anim .wn-pop {
+  transform-origin: center;
+  animation: wn-pop 0.5s ease-out both;
+}
+
+.wn-anim .wn-draw {
+  stroke-dasharray: 90;
+  animation: wn-draw 0.6s ease-in-out both;
+}
+
+.wn-anim .wn-move {
+  animation: wn-move 1.4s ease-in-out both;
+}
+
+.wn-anim .wn-click {
+  transform-origin: center;
+  animation: wn-click 2.2s ease-out both;
+}
+
+.wn-anim .wn-rise {
+  animation: wn-rise 0.6s ease-out both;
+}
+
+@keyframes wn-bar {
+  from {
+    transform: scaleX(0);
+  }
+}
+
+@keyframes wn-fade {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+
+@keyframes wn-pop {
+  0% {
+    opacity: 0;
+    transform: scale(0.3);
+  }
+
+  70% {
+    opacity: 1;
+    transform: scale(1.25);
+  }
+}
+
+@keyframes wn-draw {
+  from {
+    stroke-dashoffset: 90;
+  }
+
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes wn-move {
+  from {
+    transform: translateX(-320px);
+  }
+}
+
+@keyframes wn-click {
+  0%,
+  80% {
+    transform: none;
+  }
+
+  88% {
+    transform: scale(0.9);
+  }
+}
+
+@keyframes wn-rise {
+  from {
+    opacity: 0;
+    transform: translateY(24px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .wn-anim * {
+    animation: none !important;
+  }
+}
+
+/* Neuigkeiten: Kasten „Highlights ansehen“ */
+.news-highlights {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 18px;
+  padding: 16px 20px;
+}
+
+.news-highlights-art {
+  flex: 0 0 12rem;
+  padding: 6px;
+  border-radius: 10px;
+  background: var(--farbe-grund);
+}
+
+.news-highlights h2 {
+  margin: 4px 0 6px;
+  font-size: 1.125rem;
+}
+
+.news-highlights p {
+  margin: 0 0 8px;
 }

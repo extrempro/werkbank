@@ -4,6 +4,18 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.244.0] – 2026-12-06
+
+### Neu
+
+- **„Was ist neu“:** Nach einem großen Release zeigt die Werkbank nach der Anmeldung einmal ein Fenster mit Folien (Grafik mit Animation, Erläuterung, Link), nur zu Bereichen mit Recht. „Später“ bis zur nächsten Anmeldung (höchstens dreimal); in den Neuigkeiten „Highlights ansehen“. API `/api/whats-new`, Migration `0129`.
+- **Release Notes je Person:** Die Verwaltung schaltet unter Berechtigungen Neuigkeiten, Hinweis im Kontomenü und „Was ist neu“ je Person aus und ein (`PUT /api/admin/permissions/{id}/release-notes`, Audit).
+
+### Geändert
+
+- Der Hinweis auf eine neue Version ist eine schwebende Karte unten rechts (Handy unten) mit „Neu laden“, „Was ist neu?“ und „Später“ (4 Stunden); ungesicherte Eingaben fragen vorher.
+- Test-Login überspringt „Was ist neu“, außer mit `whats_new: true`.
+
 ## [0.243.0] – 2026-12-06
 
 ### Geändert

@@ -1,0 +1,113 @@
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { CURRENT_VERSION } from "../release-notes";
+import { slidesFor, WHATS_NEW, type WhatsNewRelease } from "../whats-new";
+import { UpdateBanner } from "./UpdateBanner";
+import { WhatsNewAfterLogin, WhatsNewDialog } from "./WhatsNew";
+import { UPDATE_EVENT } from "../sw-register";
+
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+  window.localStorage.clear();
+});
+
+const RELEASE: WhatsNewRelease = {
+  version: CURRENT_VERSION,
+  slides: [
+    {
+      area: "IT-Bestand",
+      title: "Software an einem Ort",
+      text: "A.",
+      art: "bestand",
+      roles: ["Software."],
+    },
+    { area: "Werkbank", title: "Neue Version", text: "B.", art: "hinweis" },
+  ],
+};
+
+function stubFetch(show: boolean) {
+  const calls: { url: string; method: string; body: unknown }[] = [];
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (url: string, init?: RequestInit) => {
+      calls.push({
+        url,
+        method: init?.method ?? "GET",
+        body: typeof init?.body === "string" ? JSON.parse(init.body) : undefined,
+      });
+      return new Response(JSON.stringify({ enabled: true, show }), { status: 200 });
+    }),
+  );
+  return calls;
+}
+
+describe("Was ist neu", () => {
+  it("zeigt nur Folien zu den eigenen Rechten", () => {
+    expect(slidesFor(RELEASE, ["Tools.User"]).map((s) => s.title)).toEqual(["Neue Version"]);
+    expect(slidesFor(RELEASE, ["Software.Reader"])).toHaveLength(2);
+    expect(slidesFor(WHATS_NEW, []).length).toBeGreaterThan(0);
+  });
+
+  it("blättert durch die Folien und schließt mit „Fertig“", () => {
+    const done = vi.fn();
+    render(<WhatsNewDialog release={RELEASE} roles={["Software.Manager"]} onDone={done} />);
+    const dialog = screen.getByRole("dialog", { name: "Was ist neu in der Werkbank?" });
+    expect(within(dialog).getByRole("heading", { name: "Software an einem Ort" })).toBeTruthy();
+    expect(within(dialog).getByRole("img", { name: "Grafik: Software an einem Ort" })).toBeTruthy();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Weiter" }));
+    expect(within(dialog).getByRole("heading", { name: "Neue Version" })).toBeTruthy();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Zurück" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: /^Folie 2 von 2/ }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Fertig" }));
+    expect(done).toHaveBeenCalled();
+  });
+
+  it("erscheint nach der Anmeldung nur, wenn der Server es sagt; „Später“ meldet es", async () => {
+    const calls = stubFetch(true);
+    render(<WhatsNewAfterLogin enabled roles={["Tools.User"]} release={RELEASE} />);
+    const dialog = await screen.findByRole("dialog", { name: "Was ist neu in der Werkbank?" });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Später" }));
+    await vi.waitFor(() => expect(calls.some((c) => c.url === "/api/whats-new/later")).toBe(true));
+    expect(calls.find((c) => c.method === "POST")?.body).toEqual({ version: CURRENT_VERSION });
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("fragt ohne Release Notes nicht einmal nach", async () => {
+    const calls = stubFetch(true);
+    render(<WhatsNewAfterLogin enabled={false} roles={["Tools.User"]} release={RELEASE} />);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(calls).toHaveLength(0);
+  });
+});
+
+describe("Hinweis auf eine neue Version", () => {
+  it("schwebt als Karte, „Später“ blendet sie aus", () => {
+    render(<UpdateBanner releaseNotes />);
+    const worker = { postMessage: vi.fn() } as unknown as ServiceWorker;
+    act(() => {
+      window.dispatchEvent(new CustomEvent(UPDATE_EVENT, { detail: worker }));
+    });
+    const card = screen.getByRole("status", { name: "Neue Version" });
+    expect(within(card).getByRole("button", { name: "Was ist neu?" })).toBeTruthy();
+    fireEvent.click(within(card).getByRole("button", { name: "Neu laden" }));
+    expect(worker.postMessage).toHaveBeenCalledWith("SKIP_WAITING");
+    fireEvent.click(within(card).getByRole("button", { name: "Später" }));
+    expect(screen.queryByRole("status", { name: "Neue Version" })).toBeNull();
+    expect(Number(window.localStorage.getItem("werkbank-update-spaeter"))).toBeGreaterThan(
+      Date.now(),
+    );
+  });
+
+  it("bietet „Was ist neu?“ ohne Release Notes nicht an", () => {
+    render(<UpdateBanner />);
+    act(() => {
+      window.dispatchEvent(
+        new CustomEvent(UPDATE_EVENT, {
+          detail: { postMessage: vi.fn() } as unknown as ServiceWorker,
+        }),
+      );
+    });
+    expect(screen.queryByRole("button", { name: "Was ist neu?" })).toBeNull();
+  });
+});

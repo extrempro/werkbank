@@ -328,6 +328,10 @@ def logout(request: Request, db: DbDep) -> RedirectResponse:
     return response
 
 
+# Nur Test-Login: „Was ist neu“ gilt für jede Version als gesehen
+WHATS_NEW_SKIPPED = "*"
+
+
 class TestLoginRequest(BaseModel):
     """Test-Login: nur in den Umgebungen test und development."""
 
@@ -337,6 +341,9 @@ class TestLoginRequest(BaseModel):
     roles: list[str] = Field(default_factory=list)
     # Ohne Rollen anmelden wie ein Mitglied der Zugangs-Gruppe ohne Rechte
     access: bool = False
+    # „Was ist neu“ nach der Anmeldung zeigen; sonst gilt es als gesehen, damit automatische
+    # Tests nicht von einem Fenster abhängen, das nur bei großen Releases erscheint
+    whats_new: bool = False
 
 
 @test_router.post("/auth/test-login")
@@ -349,7 +356,7 @@ def test_login(
     roles = filter_known_roles(body.roles)
     if not roles and not body.access:
         raise _deny(request, db, "keine_rolle")
-    return _start_session(
+    response = _start_session(
         request,
         db,
         settings,
@@ -362,6 +369,14 @@ def test_login(
         return_to="/",
         replace_permissions=True,
     )
+    person = db.scalar(select(User).where(User.entra_oid == f"test:{body.oid}"))
+    if person is not None:
+        if not body.whats_new:
+            person.whats_new_seen = WHATS_NEW_SKIPPED
+        elif person.whats_new_seen == WHATS_NEW_SKIPPED:
+            person.whats_new_seen = None
+        db.commit()
+    return response
 
 
 class MeResponse(BaseModel):
@@ -373,13 +388,17 @@ class MeResponse(BaseModel):
     session_expires_at: datetime
     avatar_url: str | None
     version: str
+    # Release Notes („Neuigkeiten“, „Was ist neu“) für diese Person eingeschaltet
+    release_notes: bool
 
 
 @router.get("/api/me")
 def me(user: CurrentUserDep, db: DbDep) -> MeResponse:
     """Angaben zur angemeldeten Person (für die Oberfläche)."""
     etag = avatar_etags(db, [user.user_id]).get(user.user_id)
+    row = db.get(User, user.user_id)
     return MeResponse(
+        release_notes=row.release_notes if row is not None else True,
         user_id=str(user.user_id),
         session_expires_at=user.expires_at.astimezone(UTC),
         avatar_url=avatar_url(user.user_id, etag),

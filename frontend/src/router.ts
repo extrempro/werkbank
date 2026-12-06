@@ -35,6 +35,15 @@ function go(path: string): void {
   window.dispatchEvent(new Event("werkbank:navigate"));
 }
 
+/** Etwas tun, das die Seite verlässt (z. B. neu laden): mit Wächter erst fragen. */
+export function withLeaveGuard(proceed: () => void): void {
+  if (leaveGuard) {
+    leaveGuard(proceed);
+    return;
+  }
+  proceed();
+}
+
 export function navigate(path: string): void {
   if (path === window.location.pathname + window.location.search) return;
   if (leaveGuard) {

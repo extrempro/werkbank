@@ -11,6 +11,8 @@ export interface Me {
   avatar_url?: string | null;
   /** Version der laufenden Werkbank. */
   version?: string;
+  /** Release Notes („Neuigkeiten“, „Was ist neu“) eingeschaltet; fehlt: ja. */
+  release_notes?: boolean;
 }
 
 /** Angemeldete Person laden. `null` bedeutet: nicht angemeldet. */

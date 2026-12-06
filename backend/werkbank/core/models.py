@@ -18,6 +18,7 @@ from sqlalchemy import (
     false,
     func,
     text,
+    true,
 )
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
@@ -59,6 +60,12 @@ class User(Base):
     catchup_period: Mapped[str] = mapped_column(
         String(8), default="besuch", server_default="besuch"
     )
+    # Release Notes („Neuigkeiten“ und „Was ist neu“); die Verwaltung schaltet sie je Person aus
+    release_notes: Mapped[bool] = mapped_column(Boolean, default=True, server_default=true())
+    # „Was ist neu“: zuletzt gesehene Version mit Highlights, wie oft „Später“ und wann zuletzt
+    whats_new_seen: Mapped[str | None] = mapped_column(String(20))
+    whats_new_later: Mapped[int] = mapped_column(Integer, default=0, server_default=text("0"))
+    whats_new_later_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
 class AuditLog(Base):
