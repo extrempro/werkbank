@@ -24,6 +24,21 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.239.0",
+    date: "2026-12-06",
+    summary: "Software: Nutzerlisten, Abgleich mit Entra-Gruppen und Kosten je Abteilung.",
+    sections: [
+      {
+        area: "IT-Bestand",
+        entries: [
+          "Im Reiter „Nutzer & Lizenzen“ pflegst du je Kontingent, wer eine Lizenz hat.",
+          "Eingetragene Entra-Gruppen gleicht die Werkbank stündlich mit der Nutzerliste ab. Abweichungen klärst du in einem Prüfblatt oder lässt sie bewusst mit Grund stehen. In Entra ändert die Werkbank nichts.",
+          "„Kosten je Abteilung“ rechnet die Lizenzkosten nach den Stellen im IT-Bestand auf. Tabelle und Software-Liste lassen sich als Excel herunterladen.",
+        ],
+      },
+    ],
+  },
+  {
     version: "0.238.0",
     date: "2026-12-06",
     summary: "Neu im IT-Bestand: Software mit Lizenzen, Paketen und Verknüpfung zum IT-Budget.",
