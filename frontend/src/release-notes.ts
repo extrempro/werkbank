@@ -24,6 +24,28 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.244.0",
+    date: "2026-12-06",
+    summary:
+      "Neu: „Was ist neu“ nach der Anmeldung und ein Hinweis auf neue Versionen unten rechts.",
+    sections: [
+      {
+        area: "Werkbank",
+        entries: [
+          "Nach größeren Releases erklärt „Was ist neu“ nach der Anmeldung die wichtigsten Neuerungen in ein paar Folien mit Grafik, nur zu den Bereichen, die du nutzt.",
+          "„Später“ zeigt das Fenster bei der nächsten Anmeldung wieder. In den Neuigkeiten öffnest du die Folien jederzeit mit „Highlights ansehen“.",
+          "Gibt es eine neue Version, erscheint unten rechts eine kleine Karte statt eines Bands über der Seite.",
+        ],
+      },
+      {
+        area: "Verwaltung",
+        entries: [
+          "Unter Berechtigungen lassen sich die Release Notes für einzelne Personen ausschalten.",
+        ],
+      },
+    ],
+  },
+  {
     version: "0.243.0",
     date: "2026-12-06",
     summary:
