@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from "react";
-import { errorText } from "../../api";
+import { downloadFile, errorText } from "../../api";
 import {
   ChoiceCards,
   ErrorSummary,
@@ -32,6 +32,7 @@ import {
   createSoftware,
   fetchPartners,
   fetchSoftwareList,
+  LIST_EXPORT_URL,
   KIND_LABELS,
   MODEL_LABELS,
   SOFTWARE_MANAGER_ROLE,
@@ -429,12 +430,31 @@ export function SoftwarePage({ roles }: { roles: readonly string[] }) {
             statusSelect
             extra={<SortGroupFields state={sortGroup} />}
           />
-          <div className="detail-body settings-form">
+          <div className="list-head">
             <p className="small" role="status">
               {shown.length === 0
                 ? "Keine Software für diese Auswahl."
                 : `${shown.length} von ${rows.length} Einträgen`}
             </p>
+            {shown.length > 0 && (
+              <span className="list-head-actions">
+                <button
+                  type="button"
+                  className="button button-secondary"
+                  onClick={() =>
+                    downloadFile(
+                      LIST_EXPORT_URL,
+                      { ids: shown.map((row) => row.id) },
+                      "software.xlsx",
+                    ).catch((problem: unknown) =>
+                      setFailed(errorText(problem, "Der Export ist fehlgeschlagen.")),
+                    )
+                  }
+                >
+                  Excel-Export
+                </button>
+              </span>
+            )}
           </div>
           {shown.length > 0 && (
             <div

@@ -54,7 +54,9 @@ import {
   type SoftwareKind,
   type SoftwareTab,
 } from "./api";
+import { CostsPanel } from "./CostsPanel";
 import { Dialog, KeywordPills, UsageBar } from "./parts";
+import { SoftwareUsersTab } from "./SoftwareUsersTab";
 
 type Message = FeedbackMessage | null;
 type SetMessage = (message: Message) => void;
@@ -1376,6 +1378,7 @@ function OverviewTab({
     <div className="project-grid">
       <LicensePanel software={software} onChange={onChange} setMessage={setMessage} />
       <BudgetPanel software={software} onChange={onChange} setMessage={setMessage} />
+      <CostsPanel software={software} />
       {software.is_package && (
         <ComponentsPanel software={software} onChange={onChange} setMessage={setMessage} />
       )}
@@ -1404,6 +1407,8 @@ export function SoftwareDetailPage({
   const [failed, setFailed] = useState<string | null>(null);
   const [message, setMessage] = useState<Message>(null);
 
+  const [round, setRound] = useState(0);
+
   useEffect(() => {
     let active = true;
     fetchSoftware(softwareId).then(
@@ -1414,7 +1419,7 @@ export function SoftwareDetailPage({
     return () => {
       active = false;
     };
-  }, [softwareId]);
+  }, [softwareId, round]);
 
   return (
     <div className="page page-wide">
@@ -1463,6 +1468,13 @@ export function SoftwareDetailPage({
           </nav>
           {tab === "uebersicht" && (
             <OverviewTab software={software} onChange={setSoftware} setMessage={setMessage} />
+          )}
+          {tab === "nutzer" && (
+            <SoftwareUsersTab
+              software={software}
+              onReload={() => setRound((value) => value + 1)}
+              setMessage={setMessage}
+            />
           )}
           <Feedback message={message} onClose={() => setMessage(null)} />
         </>

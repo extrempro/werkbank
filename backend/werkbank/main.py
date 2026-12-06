@@ -97,6 +97,7 @@ from werkbank.modules.projects.schedule_api import router as projects_schedule_r
 from werkbank.modules.projects.search import projects_search
 from werkbank.modules.projects.team_api import router as projects_team_router
 from werkbank.modules.software.api import router as software_router
+from werkbank.modules.software.members_api import router as software_members_router
 from werkbank.modules.software.search import software_search
 from werkbank.modules.tenant.api import router as tenant_router
 from werkbank.modules.tenant.tasks import tenant_tasks
@@ -202,6 +203,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(push_router)
     app.include_router(notifications_router)
     app.include_router(software_router)
+    app.include_router(software_members_router)
     app.include_router(feedback_router)
     app.include_router(m365_snapshots_router)
     app.include_router(m365_bulk_router)
