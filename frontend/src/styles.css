@@ -23118,3 +23118,45 @@ button.schedule-list-open {
     break-inside: avoid;
   }
 }
+
+/* Software: Ticket, Projekt-Modul */
+.software-linked-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.software-linked-head .button {
+  margin-left: auto;
+}
+
+.software-project-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr));
+  gap: 12px;
+  margin: 0;
+  padding: 0 16px 16px;
+  list-style: none;
+}
+
+.software-project-card {
+  display: grid;
+  gap: 8px;
+  padding: 12px 14px;
+}
+
+.software-project-list {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  list-style: none;
+}
+
+.software-person + .software-person::before {
+  content: " · ";
+}
+
+.software-proposal {
+  align-items: flex-start;
+}

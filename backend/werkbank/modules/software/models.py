@@ -130,6 +130,8 @@ class SoftwareComponent(Base):
     # False: wird nicht mehr genutzt, nicht mehr vorgeschlagen und nicht mehr wählbar
     active: Mapped[bool] = mapped_column(Boolean, default=True, server_default=text("true"))
     position: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    # Entfernt, aber in der Doku noch verwiesen: Verweise zeigen dann auf das Paket
+    removed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
 class SoftwareQuota(Base):
@@ -303,6 +305,10 @@ class SoftwareProjectLink(Base):
     # Nur bei Ablösung: Nachfolger (für den Vorschlag beim Projektabschluss)
     replaced_by_id: Mapped[int | None] = mapped_column(
         ForeignKey("software.id", ondelete="SET NULL")
+    )
+    # Vorschlag beim Projektabschluss erledigt (übernommen oder bewusst nicht)
+    proposal_done: Mapped[bool] = mapped_column(
+        Boolean, default=False, server_default=text("false")
     )
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 

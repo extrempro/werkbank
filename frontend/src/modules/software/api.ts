@@ -229,6 +229,7 @@ export type SoftwareTab = "uebersicht" | "nutzer" | "tickets" | "nachweise";
 export const SOFTWARE_TABS: readonly { id: SoftwareTab; label: string }[] = [
   { id: "uebersicht", label: "Übersicht" },
   { id: "nutzer", label: "Nutzer & Lizenzen" },
+  { id: "tickets", label: "Tickets & Projekte" },
 ];
 
 export function softwarePath(id: number, tab: SoftwareTab = "uebersicht"): string {
@@ -497,3 +498,179 @@ export function costsExportUrl(id: number): string {
 }
 
 export const LIST_EXPORT_URL = `${BASE}/export`;
+
+// --- Tickets, Projekte, Lebenszyklus --------------------------------------------------------
+
+export interface TicketSuggestion {
+  software_id: number;
+  name: string;
+  component_id: number | null;
+  component_name: string;
+  reasons: { word: string; kind: "name" | "stichwort" }[];
+}
+
+export interface TicketLinked {
+  id: number;
+  software_id: number;
+  name: string;
+  is_package: boolean;
+  status: SoftwareStatus;
+  component_id: number | null;
+  component_name: string;
+  created_by_name: string;
+  created_at: string;
+  details: {
+    assigned: number;
+    quantity: number | null;
+    reporter_in_list: boolean;
+    support: { name: string; email: string; phone: string; url: string; partner: string }[];
+    responsible: { oid: string | null; name: string; role: string }[];
+  } | null;
+}
+
+export interface TicketSoftware {
+  can_edit: boolean;
+  can_read_software: boolean;
+  linked: TicketLinked[];
+  suggestions: TicketSuggestion[];
+  choices: {
+    software_id: number;
+    component_id: number | null;
+    name: string;
+    component_name: string;
+  }[];
+}
+
+export function fetchTicketSoftware(number: number): Promise<TicketSoftware> {
+  return getJson(`${BASE}/tickets/${number}`);
+}
+
+export function linkTicket(
+  number: number,
+  body: { software_id: number; component_id: number | null },
+): Promise<TicketSoftware> {
+  return postJson(`${BASE}/tickets/${number}/links`, body, QUIET);
+}
+
+export function unlinkTicket(number: number, softwareId: number): Promise<TicketSoftware> {
+  return deleteJson(`${BASE}/tickets/${number}/links/${softwareId}`, QUIET);
+}
+
+export function dismissSuggestion(number: number, softwareId: number): Promise<TicketSoftware> {
+  return postJson(`${BASE}/tickets/${number}/dismiss/${softwareId}`, undefined, QUIET);
+}
+
+export interface SoftwareTicket {
+  number: number;
+  subject: string;
+  status: string;
+  open: boolean;
+  component_name: string;
+  updated_at: string;
+}
+
+export function fetchSoftwareTickets(
+  id: number,
+): Promise<{ items: SoftwareTicket[]; hidden: number }> {
+  return getJson(`${BASE}/${id}/tickets`);
+}
+
+export type ProjectLinkKind = "einfuehrung" | "abloesung" | "aenderung";
+
+export const PROJECT_LINK_LABELS: Record<ProjectLinkKind, string> = {
+  einfuehrung: "Einführung",
+  abloesung: "Ablösung",
+  aenderung: "Änderung",
+};
+
+export interface SoftwareProject {
+  id: number;
+  project_id: number;
+  name: string;
+  status: string;
+  starts_on: string | null;
+  ends_on: string | null;
+  kind: ProjectLinkKind;
+}
+
+export function fetchSoftwareProjects(id: number): Promise<SoftwareProject[]> {
+  return getJson(`${BASE}/${id}/projects`);
+}
+
+export interface ProjectSoftwareItem {
+  id: number;
+  software_id: number;
+  name: string;
+  kind: ProjectLinkKind;
+  status: SoftwareStatus;
+  replaced_by: { id: number; name: string } | null;
+  details: {
+    partner: string;
+    kind: SoftwareKind;
+    quotas: { name: string; assigned: number; quantity: number | null }[];
+    contract: {
+      title: string;
+      term_end: string | null;
+      notice_deadline: string | null;
+      yearly_net_cents: number | null;
+    } | null;
+    contacts: { kind: string; name: string; oid: string | null; partner: string; email: string }[];
+    open_tickets: number;
+    groups: number;
+  } | null;
+}
+
+export interface ProjectSoftware {
+  can_edit: boolean;
+  can_read_software: boolean;
+  items: ProjectSoftwareItem[];
+  choices: { id: number; name: string; status: SoftwareStatus }[];
+}
+
+export function fetchProjectSoftware(projectId: number): Promise<ProjectSoftware> {
+  return getJson(`${BASE}/projects/${projectId}`);
+}
+
+export function linkProject(
+  projectId: number,
+  body: { software_id: number; kind: ProjectLinkKind; replaced_by_id: number | null },
+): Promise<ProjectSoftware> {
+  return postJson(`${BASE}/projects/${projectId}/links`, body, QUIET);
+}
+
+export function unlinkProject(projectId: number, linkId: number): Promise<ProjectSoftware> {
+  return deleteJson(`${BASE}/projects/${projectId}/links/${linkId}`, QUIET);
+}
+
+export interface Proposal {
+  link_id: number;
+  software_id: number;
+  name: string;
+  action: "in_betrieb" | "ausser_betrieb";
+  replaced_by: { id: number; name: string } | null;
+  open_points: string[];
+}
+
+export function fetchProposals(
+  projectId: number,
+): Promise<{ can_apply: boolean; items: Proposal[] }> {
+  return getJson(`${BASE}/projects/${projectId}/proposals`);
+}
+
+export function applyProposals(
+  projectId: number,
+  body: { accept: number[]; decline: number[] },
+): Promise<{ can_apply: boolean; items: Proposal[] }> {
+  return postJson(`${BASE}/projects/${projectId}/proposals`, body, QUIET);
+}
+
+export function retireSoftware(
+  id: number,
+  body: { replaced_by_id: number | null; retired_on: string | null },
+): Promise<Software> {
+  return postJson(`${BASE}/${id}/retire`, body, QUIET);
+}
+
+export function reactivateSoftware(id: number): Promise<Software> {
+  return postJson(`${BASE}/${id}/reactivate`, undefined, QUIET);
+}

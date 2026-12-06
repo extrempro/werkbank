@@ -23,6 +23,7 @@ import {
 } from "./api";
 import { plainExcerpt } from "./markdown";
 import { ContactsPanel } from "./ProjectContacts";
+import { ProjectSoftwareTab } from "../software/ProjectSoftwareTab";
 import { EvidenceTab } from "./ProjectEvidence";
 import { MeetingsTab } from "./ProjectMeetings";
 import { ScheduleTab } from "./ProjectSchedule";
@@ -446,7 +447,9 @@ export function ProjectPage({ projectId, tab }: PageProps) {
   const tabs = TABS.filter((entry) =>
     entry.id === "einstellungen"
       ? access.manage
-      : entry.module === undefined || access.rights[entry.module] !== "none",
+      : entry.optional !== undefined
+        ? project.modules.includes(entry.optional)
+        : entry.module === undefined || access.rights[entry.module] !== "none",
   );
   const allowed = tabs.some((entry) => entry.id === tab);
   const period = periodText(project.starts_on, project.ends_on);
@@ -513,6 +516,9 @@ export function ProjectPage({ projectId, tab }: PageProps) {
       )}
       {allowed && tab === "nachweise" && (
         <EvidenceTab projectId={project.id} canEdit={canWrite("nachweise")} />
+      )}
+      {allowed && tab === "software" && (
+        <ProjectSoftwareTab projectId={project.id} closed={project.status === "abgeschlossen"} />
       )}
       {allowed && tab === "einstellungen" && (
         <SettingsTab project={project} onSaved={() => setRound((value) => value + 1)} />

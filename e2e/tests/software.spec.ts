@@ -95,3 +95,55 @@ test("Software: Reiter Nutzer & Lizenzen mit Gruppen, Abgleich, Nutzerliste und 
   await expect(page.getByText("Keine offenen Abweichungen.")).toBeVisible();
   await expectNoA11yViolations(page);
 });
+
+test("Software: im Projekt verknüpfen, Reiter Tickets & Projekte zeigt das Projekt", async ({
+  page,
+}, testInfo) => {
+  const stamp = `${testInfo.project.name} ${Date.now()}`;
+  const software = `Planungstool ${stamp}`;
+  const project = `Einführung ${stamp}`;
+  await loginAs(
+    page,
+    ["Software.Reader", "Software.Manager", "Projekte.Editor"],
+    "Sven Software",
+  );
+  await page.goto("/bestand/software");
+  await page.getByRole("button", { name: "Software hinzufügen" }).click();
+  await page.getByLabel(/^Name/).fill(software);
+  await page.getByRole("button", { name: "Anlegen", exact: true }).click();
+  await expect(
+    page.getByRole("heading", { level: 1, name: software }),
+  ).toBeVisible();
+
+  await page.goto("/projekte");
+  await page.getByRole("button", { name: "Neues Projekt" }).click();
+  await page.getByRole("textbox", { name: "Name", exact: true }).fill(project);
+  await page.getByRole("button", { name: "Projekt anlegen" }).click();
+  await expect(page).toHaveURL(/\/projekte\/\d+\/einstellungen$/);
+  await page.getByRole("switch", { name: /^Software/ }).check();
+  await page
+    .getByRole("button", { name: "Mitglieder und Module speichern" })
+    .click();
+  await expect(
+    page.getByText("Mitglieder und Module sind gespeichert."),
+  ).toBeVisible();
+  const tabs = page.getByRole("navigation", { name: "Bereiche des Projekts" });
+  await tabs.getByRole("link", { name: "Software", exact: true }).click();
+  await expect(page.getByText("Noch keine Software verknüpft.")).toBeVisible();
+  await page.getByRole("button", { name: "Software verknüpfen" }).click();
+  const dialog = page.getByRole("dialog", { name: "Software verknüpfen" });
+  await dialog
+    .getByLabel(/^Software/)
+    .selectOption({ label: `${software} (in Betrieb)` });
+  await expectNoA11yViolations(page);
+  await dialog.getByRole("button", { name: "Verknüpfen" }).click();
+  await expect(page.getByText("Die Software ist verknüpft.")).toBeVisible();
+  await expect(page.getByRole("link", { name: software })).toBeVisible();
+  await expectNoA11yViolations(page);
+
+  await page.getByRole("link", { name: software }).click();
+  await page.getByRole("link", { name: "Tickets & Projekte" }).click();
+  await expect(page.getByRole("link", { name: project })).toBeVisible();
+  await expect(page.getByText(/Noch keine Tickets verknüpft/)).toBeVisible();
+  await expectNoA11yViolations(page);
+});

@@ -17,7 +17,17 @@ TITLE_MAX = 200
 
 LINK_SCHEMES = ("https://", "mailto:")
 # Verweise und Live-Bausteine (D3): nur Art, Kennung und Einstellungen, nie Titel oder Stand
-REF_KINDS = ("ticket", "hardware", "stelle", "arbeitsplatz", "raum", "projekt", "vertrag")
+REF_KINDS = (
+    "ticket",
+    "hardware",
+    "stelle",
+    "arbeitsplatz",
+    "raum",
+    "projekt",
+    "vertrag",
+    "software",
+    "bestandteil",
+)
 LIVE_KINDS = ("tickets", "geraete", "projekt", "vertraege")
 CALLOUT_KINDS = ("info", "warnung", "erfolg")
 

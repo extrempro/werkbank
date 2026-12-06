@@ -7,7 +7,7 @@ from urllib.parse import urlsplit
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from pydantic import BaseModel, Field, field_validator, model_validator
-from sqlalchemy import func, select
+from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
 
 from werkbank.core.audit import write_audit
@@ -552,7 +552,7 @@ def detail_out(db: Session, row: Software, user: CurrentUser) -> SoftwareOut:
     quotas = quotas_of(db, row.id)
     components = db.scalars(
         select(SoftwareComponent)
-        .where(SoftwareComponent.software_id == row.id)
+        .where(SoftwareComponent.software_id == row.id, SoftwareComponent.removed_at.is_(None))
         .order_by(SoftwareComponent.position, func.lower(SoftwareComponent.name))
     ).all()
     component_tickets = dict(
@@ -649,7 +649,7 @@ def list_software(user: Reader, db: DbDep) -> list[SoftwareSummary]:
     components = dict(
         db.execute(
             select(SoftwareComponent.software_id, func.count())
-            .where(SoftwareComponent.software_id.in_(ids))
+            .where(SoftwareComponent.software_id.in_(ids), SoftwareComponent.removed_at.is_(None))
             .group_by(SoftwareComponent.software_id)
         ).all()
     )
@@ -876,7 +876,11 @@ def _check_quota_ids(db: Session, row: Software, quota_ids: list[int]) -> list[i
 
 def _component(db: Session, software_id: int, component_id: int) -> SoftwareComponent:
     component = db.get(SoftwareComponent, component_id)
-    if component is None or component.software_id != software_id:
+    if (
+        component is None
+        or component.software_id != software_id
+        or component.removed_at is not None
+    ):
         raise not_found()
     return component
 
@@ -947,7 +951,22 @@ def remove_component(
     row = load_software(db, software_id)
     component = _component(db, row.id, component_id)
     name = component.name
-    db.delete(component)
+    db.execute(
+        update(SoftwareTicketLink)
+        .where(SoftwareTicketLink.component_id == component.id)
+        .values(component_id=None)
+    )
+    from werkbank.modules.doku.refs import referencing_pages
+
+    if referencing_pages(db, "bestandteil", str(component.id)):
+        # Die Doku verweist noch darauf: Der Eintrag bleibt verborgen stehen, seine Verweise
+        # zeigen auf das Paket
+        component.removed_at = now_utc()
+        component.active = False
+        component.quota_ids = []
+        component.name = f"{name[:90]} (entfernt {component.id})"
+    else:
+        db.delete(component)
     _audit(db, request, user, "bestandteil_entfernt", row.id, {"name": name})
     db.commit()
     return detail_out(db, row, user)

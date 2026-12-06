@@ -29,7 +29,7 @@ MemberRole = Literal["leitung", "mitarbeit", "lesen"]
 # Module mit eigenem Recht je Mitglied
 RIGHT_MODULES: tuple[str, ...] = ("budget", "zeitplan", "jour_fixe", "aufgaben", "nachweise")
 # Module, die sich je Projekt ein- und ausschalten lassen
-OPTIONAL_MODULES: tuple[str, ...] = (*RIGHT_MODULES, "links")
+OPTIONAL_MODULES: tuple[str, ...] = (*RIGHT_MODULES, "links", "software")
 MEMBER_ROLES: tuple[str, ...] = ("leitung", "mitarbeit", "lesen")
 RANK: dict[str, int] = {"none": 0, "read": 1, "write": 2}
 

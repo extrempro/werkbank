@@ -69,6 +69,7 @@ import { EntryContent } from "./AttachmentPreview";
 import { PersonName } from "../../components/PersonName";
 import { AchievementToast } from "./achievements/AchievementToast";
 import { AreaTag } from "./AreaTag";
+import { TicketSoftwarePanel } from "../software/TicketSoftwarePanel";
 import { SolutionFields } from "./SolutionFields";
 import { STATUS_PILLS } from "./TicketsPage";
 import { ticketOpened } from "./ticketBar";
@@ -1118,6 +1119,12 @@ function Facts({
               <ReporterInventorySection data={ticket.reporter_inventory} />
             </section>
           )}
+          <TicketSoftwarePanel
+            key={ticket.number}
+            number={ticket.number}
+            headingId={`${areaId}-software`}
+            onMessage={onMessage}
+          />
           {(ticket.retention.active || ticket.retention.hold_until !== null) && (
             <section className="ticket-facts" aria-labelledby={`${areaId}-aufbewahrung`}>
               <h2 className="ticket-card-title" id={`${areaId}-aufbewahrung`}>
