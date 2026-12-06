@@ -2876,7 +2876,7 @@ export const AREAS: readonly Area[] = [
             blocks: [
               {
                 kind: "text",
-                text: "Rechts neben dem Text steht immer „Auf dieser Seite“: alle Überschriften der Seite als Liste. Ein Klick springt zur Überschrift; der Abschnitt, in dem du gerade liest, ist hervorgehoben. Darunter stehen die Kommentare, ganz unten klappst du „Seite und Versionen“ auf. Mit dem Pfeil oben blendest du die Leiste aus, „Inhalt und Kommentare“ zeigt sie wieder.",
+                text: "Rechts neben dem Text steht immer „Auf dieser Seite“: alle Überschriften der Seite als Liste. Ein Klick springt zur Überschrift; der Abschnitt, in dem du gerade liest, ist hervorgehoben. Darunter stehen die Kommentare, ganz unten klappst du „Seite und Versionen“ auf. Ein Klick auf „Auf dieser Seite“ oder „Kommentare“ klappt den Kasten zu oder auf; ist nur einer offen, bekommt er die ganze Höhe. Mit dem Pfeil oben blendest du die Leiste aus, „Inhalt und Kommentare“ zeigt sie wieder.",
               },
               {
                 kind: "text",

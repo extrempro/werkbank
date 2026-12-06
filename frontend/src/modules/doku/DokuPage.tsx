@@ -17,6 +17,7 @@ import { clearRefCache } from "./DokuNodes";
 import { refreshCommentMarks, type CommentMarksOptions, type MarkedThread } from "./commentMarks";
 import { DokuMenuContent } from "./DokuMenu";
 import { DokuToc } from "./DokuToc";
+import { useCollapse } from "./SideBox";
 import { MovePageDialog } from "./MovePageDialog";
 import { RightsDialog } from "./RightsDialog";
 import { VersionsPanel } from "./VersionsPanel";
@@ -227,6 +228,8 @@ export function DokuPageView({ pageId }: { pageId: string }) {
   const [editor, setEditor] = useState<Editor | null>(null);
   const [viewEditor, setViewEditor] = useState<Editor | null>(null);
   const [sideHidden, setSideHidden] = useState(sideHiddenStored);
+  const tocBox = useCollapse("inhalt");
+  const commentsBox = useCollapse("kommentare", threadFromUrl() !== null);
   const hideSide = (hidden: boolean) => {
     setSideHidden(hidden);
     try {
@@ -245,14 +248,18 @@ export function DokuPageView({ pageId }: { pageId: string }) {
     threads: () => marked.current,
     onSelect: (id) => selectRef.current(id),
   }));
+  const openComments = commentsBox.setOpen;
   useEffect(() => {
     selectRef.current = (id: string) => {
       setActiveThread(id);
       if (!window.matchMedia(WIDE_QUERY).matches) {
         setSheetOpen(true);
+      } else {
+        // Klick auf eine kommentierte Stelle: zugeklappte Kommentare aufklappen
+        openComments(true);
       }
     };
-  }, []);
+  });
   useEffect(() => {
     marked.current = threads
       .filter((thread) => thread.anchor && !thread.resolved_at)
@@ -407,8 +414,10 @@ export function DokuPageView({ pageId }: { pageId: string }) {
   }
 
   const editable = page.role === "edit" && !page.locked && !page.archived && viewing === null;
+  const commentsInSide = wide && !sideHidden && !viewing;
   const comments = (
     <DokuComments
+      collapse={commentsInSide ? commentsBox : undefined}
       pageId={page.id}
       editor={viewing ? null : editor}
       canComment={!page.archived}
@@ -658,7 +667,11 @@ export function DokuPageView({ pageId }: { pageId: string }) {
           aria-label="Zur Seite"
         >
           {wide && !sideHidden && (
-            <DokuToc editor={viewing ? viewEditor : editor} onHide={() => hideSide(true)} />
+            <DokuToc
+              editor={viewing ? viewEditor : editor}
+              onHide={() => hideSide(true)}
+              collapse={tocBox}
+            />
           )}
           {wide && !sideHidden && !viewing && <div className="doku-side-comments">{comments}</div>}
           <details className="panel doku-side-panel doku-page-more">

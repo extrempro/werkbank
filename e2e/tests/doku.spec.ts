@@ -1121,4 +1121,28 @@ test("Doku: „Auf dieser Seite“ und Baustein „Inhaltsverzeichnis“", async
   await expect(
     page.getByRole("heading", { name: "Wiederherstellung" }),
   ).toBeInViewport();
+
+  // Neben dem Text: Kästen einzeln zuklappen, die Wahl bleibt nach dem Neuladen
+  if (!(await sheetButton.isVisible())) {
+    const toggle = page.getByRole("button", {
+      name: "Auf dieser Seite",
+      exact: true,
+    });
+    await expect(toggle).toHaveAttribute("aria-expanded", "true");
+    await toggle.click();
+    await expect(side).toBeHidden();
+    const comments = page.getByRole("button", { name: /^Kommentare/ });
+    await comments.click();
+    await expect(comments).toHaveAccessibleName("Kommentare · 0");
+    await expectNoA11yViolations(page);
+    await page.reload();
+    await expect(
+      page.getByRole("button", { name: "Auf dieser Seite", exact: true }),
+    ).toHaveAttribute("aria-expanded", "false");
+    await page
+      .getByRole("button", { name: "Auf dieser Seite", exact: true })
+      .click();
+    await expect(side).toBeVisible();
+    await page.getByRole("button", { name: /^Kommentare/ }).click();
+  }
 });
