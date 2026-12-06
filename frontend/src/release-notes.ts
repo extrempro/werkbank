@@ -24,6 +24,28 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.238.0",
+    date: "2026-12-06",
+    summary: "Neu im IT-Bestand: Software mit Lizenzen, Paketen und Verknüpfung zum IT-Budget.",
+    sections: [
+      {
+        area: "IT-Bestand",
+        entries: [
+          "Neuer Bereich „Software“: Programme, Dienste und Pakete mit Lizenzen, Hersteller, Ansprechpartnern und Stichwörtern für Tickets. Dafür gibt es eigene Rechte „Software lesen“ und „Software verwalten“.",
+          "Pakete wie eine Suite haben mehrere Kontingente (zum Beispiel „Alle Apps“) und Bestandteile für die einzelnen Programme.",
+          "Je Software verknüpfst du den Vertrag, einen Budgetposten oder „keine Kosten“. Laufzeit, Kündigungsfrist und Kosten kommen dann aus dem IT-Budget.",
+          "Die Liste zeigt, wie viele Lizenzen vergeben sind, und filtert zum Beispiel nach naher Kündigungsfrist oder fast vollen Lizenzen.",
+        ],
+      },
+      {
+        area: "IT-Budget",
+        entries: [
+          "Partner, Verträge, Posten und Ansprechpartner, die bei einer Software eingetragen sind, lassen sich nicht mehr versehentlich löschen.",
+        ],
+      },
+    ],
+  },
+  {
     version: "0.237.0",
     date: "2026-12-06",
     summary: "Doku: Diagramme mit Mermaid.",
