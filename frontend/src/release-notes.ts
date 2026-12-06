@@ -24,6 +24,31 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.240.0",
+    date: "2026-12-06",
+    summary: "Software an Tickets, in der Doku und als Modul in IT-Projekten.",
+    sections: [
+      {
+        area: "IT-Bestand",
+        entries: [
+          "Im Ticket schlägt die Werkbank passende Software vor, nur aus Name und Stichwörtern. Du verknüpfst das Paket oder einen Bestandteil.",
+          "Der neue Reiter „Tickets & Projekte“ an der Software zeigt Tickets, Projekte und Doku-Seiten, die auf sie verweisen.",
+        ],
+      },
+      {
+        area: "IT-Projekte",
+        entries: [
+          "Neues Modul „Software“: Software verknüpfen, die das Projekt einführt, ablöst oder ändert, mit Lizenzen, Vertrag und Ansprechpartnern aus dem IT-Bestand.",
+          "Nach dem Projektabschluss schlägt die Werkbank vor, Software in oder außer Betrieb zu nehmen.",
+        ],
+      },
+      {
+        area: "Dokumentation",
+        entries: ["Verweise auf Software und Bestandteile lassen sich in Seiten einfügen."],
+      },
+    ],
+  },
+  {
     version: "0.239.0",
     date: "2026-12-06",
     summary: "Software: Nutzerlisten, Abgleich mit Entra-Gruppen und Kosten je Abteilung.",

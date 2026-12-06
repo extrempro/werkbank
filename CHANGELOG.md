@@ -4,6 +4,16 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.240.0] – 2026-12-06
+
+### Neu
+
+- **IT-Bestand › Software (Teil 3 von 4):** Abschnitt „Software“ im Ticket mit Vorschlägen nur aus Name und Stichwörtern, „Passt nicht“ und „Von Hand verknüpfen“ (Paket oder Bestandteil); den Namen sehen alle mit Zugriff auf das Ticket, weitere Angaben nur mit „Software lesen“. Reiter „Tickets & Projekte“ an der Software mit Doku-Rückverweisen. Doku-Verweise auf Software und Bestandteile. Neues schaltbares Projekt-Modul „Software“ (Einführung, Ablösung mit „abgelöst durch“, Änderung) mit Angaben aus dem IT-Bestand und Vorschlägen zum Projektabschluss, die `Software.Manager` übernimmt (auch als Aufgabe). Migration `0128`, Handbuch, Info-Symbole, Datenschutz und Spec ergänzt.
+
+### Geändert
+
+- Ein entfernter Bestandteil, auf den die Doku verweist, bleibt als „entfernt“ erhalten; seine Tickets bleiben beim Paket.
+
 ## [0.239.0] – 2026-12-06
 
 ### Neu
