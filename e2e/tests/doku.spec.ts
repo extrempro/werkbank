@@ -774,6 +774,14 @@ test("Doku: Diagramm mit Mermaid zeichnen, lesen und drucken", async ({
   ).toBeVisible();
   await page.keyboard.press("Control+z");
   await expect(block.getByRole("img", { name: /^Ablauf/ })).toBeVisible();
+  // Schreibmarke außerhalb: nur die Grafik; „Code anzeigen“ blendet den Code für mich ein
+  await expect(block.locator("pre code")).toBeVisible();
+  await page.getByRole("textbox", { name: "Titel der Seite" }).click();
+  await expect(block.locator("pre code")).toBeHidden();
+  await block.getByRole("button", { name: "Code anzeigen" }).click();
+  await expect(block.locator("pre code")).toBeVisible();
+  await block.getByRole("button", { name: "Code ausblenden" }).click();
+  await expect(block.locator("pre code")).toBeHidden();
   // gespeichert ist nur Text im Codeblock
   await expect
     .poll(async () => {

@@ -2846,7 +2846,7 @@ export const AREAS: readonly Area[] = [
               },
               {
                 kind: "text",
-                text: "Diagramme: Über „/“ und „Diagramm“ entsteht ein Block mit einem kleinen Beispiel. Du beschreibst das Diagramm als Text in der Schreibweise von Mermaid, die Werkbank zeichnet es darunter, während du tippst. So entstehen Abläufe, Ablaufdiagramme zwischen Beteiligten, Zeitpläne, Zustände, Mindmaps, Kreis- und Klassendiagramme und mehr. Die Schreibweise findest du in der Anleitung von Mermaid. Stimmt etwas nicht, steht unter dem Code, in welcher Zeile der Fehler ist. Mit „accTitle: …“ gibst du dem Diagramm einen Titel, den auch Screenreader vorlesen. Beim Lesen siehst du nur das Diagramm, mit „Code anzeigen“ auch den Text; gedruckt wird nur das Diagramm. Hell oder dunkel passt sich an.",
+                text: "Diagramme: Über „/“ und „Diagramm“ entsteht ein Block mit einem kleinen Beispiel. Du beschreibst das Diagramm als Text in der Schreibweise von Mermaid, die Werkbank zeichnet es darunter, während du tippst. So entstehen Abläufe, Ablaufdiagramme zwischen Beteiligten, Zeitpläne, Zustände, Mindmaps, Kreis- und Klassendiagramme und mehr. Die Schreibweise findest du in der Anleitung von Mermaid. Stimmt etwas nicht, steht unter dem Code, in welcher Zeile der Fehler ist. Mit „accTitle: …“ gibst du dem Diagramm einen Titel, den auch Screenreader vorlesen. Sonst siehst du nur das Diagramm: Beim Bearbeiten erscheint der Code, solange die Schreibmarke darin steht, und „Code anzeigen“ blendet ihn je Diagramm ein und aus, nur für dich; gedruckt wird nur das Diagramm. Hell oder dunkel passt sich an.",
               },
               {
                 kind: "text",

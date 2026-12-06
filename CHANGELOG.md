@@ -4,6 +4,12 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.243.0] – 2026-12-06
+
+### Geändert
+
+- **Doku: Mermaid-Diagramme** zeigen auch beim Bearbeiten nur die Grafik. Der Code erscheint, solange die Schreibmarke im Block steht; „Code anzeigen/ausblenden“ schaltet ihn je Diagramm um (nur im eigenen Fenster). Handbuch und Spec angepasst.
+
 ## [0.242.0] – 2026-12-06
 
 ### Neu
