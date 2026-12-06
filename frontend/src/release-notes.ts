@@ -24,6 +24,35 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.243.0",
+    date: "2026-12-06",
+    summary:
+      "Doku: Diagramme zeigen auch beim Bearbeiten nur die Grafik, den Code blendest du ein.",
+    sections: [
+      {
+        area: "Dokumentation",
+        entries: [
+          "Mermaid-Diagramme zeigen jetzt auch beim Bearbeiten nur die Grafik. Der Code erscheint, solange du darin schreibst, und „Code anzeigen“ blendet ihn je Diagramm ein und aus.",
+        ],
+      },
+    ],
+  },
+  {
+    version: "0.242.0",
+    date: "2026-12-06",
+    summary: "Doku: Inhalt der Seite immer rechts im Blick, neuer Baustein „Inhaltsverzeichnis“.",
+    sections: [
+      {
+        area: "Dokumentation",
+        entries: [
+          "Rechts neben dem Text steht jetzt immer „Auf dieser Seite“ mit allen Überschriften. Ein Klick springt dorthin, der aktuelle Abschnitt ist hervorgehoben.",
+          "Die Kommentare stehen darunter, „Seite und Versionen“ klappst du bei Bedarf auf. Am Tablet und Handy findest du beides unter „Inhalt und Kommentare“.",
+          "Mit „/inh“ fügst du ein Inhaltsverzeichnis in die Seite ein, auf Wunsch nummeriert.",
+        ],
+      },
+    ],
+  },
+  {
     version: "0.241.0",
     date: "2026-12-06",
     summary:

@@ -4,6 +4,19 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.243.0] – 2026-12-06
+
+### Geändert
+
+- **Doku: Mermaid-Diagramme** zeigen auch beim Bearbeiten nur die Grafik. Der Code erscheint, solange die Schreibmarke im Block steht; „Code anzeigen/ausblenden“ schaltet ihn je Diagramm um (nur im eigenen Fenster). Handbuch und Spec angepasst.
+
+## [0.242.0] – 2026-12-06
+
+### Neu
+
+- **Doku: „Auf dieser Seite“:** Rechts neben dem Text steht dauerhaft eine Leiste mit allen Überschriften als Links (aktueller Abschnitt hervorgehoben, Sprung mit Fokus), darunter die Kommentare und zugeklappt „Seite und Versionen“. Die Leiste lässt sich ausblenden; schmaler öffnet „Inhalt und Kommentare“ ein Blatt mit beidem.
+- **Doku: Baustein „Inhaltsverzeichnis“** (`/inh`): Überschriften bis Ebene 1–3, wahlweise nummeriert, aktualisiert sich selbst und erscheint im Druck. Neuer Baustein `toc` in `content.py`. Handbuch, Info-Symbole und Spec ergänzt.
+
 ## [0.241.0] – 2026-12-06
 
 ### Neu

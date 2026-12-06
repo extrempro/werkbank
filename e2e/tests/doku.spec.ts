@@ -1072,21 +1072,17 @@ test("Doku: „Auf dieser Seite“ und Baustein „Inhaltsverzeichnis“", async
   const block = page.getByRole("navigation", { name: "Inhaltsverzeichnis" });
   await expect(block.getByText("Noch keine Überschriften.")).toBeVisible();
   await content.press("ArrowDown");
-  for (const [level, text] of [
-    ["1", "Überblick"],
-    ["2", "Zeitplan"],
-    ["1", "Wiederherstellung"],
+  // Überschriften über die Markdown-Kürzel „# “ und „## “: Tippen ohne Fokuswechsel
+  for (const [mark, text] of [
+    ["#", "Überblick"],
+    ["##", "Zeitplan"],
+    ["#", "Wiederherstellung"],
   ] as const) {
     await page.keyboard.press("Enter");
-    await page.keyboard.press("/");
-    await page
-      .getByRole("combobox", { name: "Baustein suchen" })
-      .fill(`Überschrift ${level}`);
-    await page.keyboard.press("Enter");
+    await page.keyboard.type(`${mark} ${text}`);
     await expect(
-      page.getByRole("combobox", { name: "Baustein suchen" }),
-    ).toBeHidden();
-    await page.keyboard.type(text);
+      content.getByRole("heading", { name: text, exact: true }),
+    ).toBeVisible();
   }
   await expect(block.getByRole("link")).toHaveText([
     "Überblick",
