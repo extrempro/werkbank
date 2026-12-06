@@ -2768,7 +2768,7 @@ export const AREAS: readonly Area[] = [
               },
               {
                 kind: "text",
-                text: "„Verschieben“ rechts unter „Seite“ legt die Seite an einen anderen Platz im selben Arbeitsbereich: ganz oben oder unter eine andere Seite, und dort an eine bestimmte Stelle. Unterseiten wandern mit. Eigene Rechte der Seite bleiben, sonst gelten die Rechte am neuen Platz. „In den Papierkorb“ entfernt die Seite mit allen Unterseiten. Die Doku-Verwaltung kann sie 30 Tage lang wiederherstellen.",
+                text: "„Verschieben“ rechts unter „Seite und Versionen“ legt die Seite an einen anderen Platz im selben Arbeitsbereich: ganz oben oder unter eine andere Seite, und dort an eine bestimmte Stelle. Unterseiten wandern mit. Eigene Rechte der Seite bleiben, sonst gelten die Rechte am neuen Platz. „In den Papierkorb“ entfernt die Seite mit allen Unterseiten. Die Doku-Verwaltung kann sie 30 Tage lang wiederherstellen.",
               },
               {
                 kind: "text",
@@ -2781,6 +2781,32 @@ export const AREAS: readonly Area[] = [
             ],
           },
           {
+            id: "doku-inhalt",
+            title: "Inhalt der Seite und Inhaltsverzeichnis",
+            blocks: [
+              {
+                kind: "text",
+                text: "Rechts neben dem Text steht immer „Auf dieser Seite“: alle Überschriften der Seite als Liste. Ein Klick springt zur Überschrift; der Abschnitt, in dem du gerade liest, ist hervorgehoben. Darunter stehen die Kommentare, ganz unten klappst du „Seite und Versionen“ auf. Mit dem Pfeil oben blendest du die Leiste aus, „Inhalt und Kommentare“ zeigt sie wieder.",
+              },
+              {
+                kind: "text",
+                text: "Am Tablet und Handy öffnet „Inhalt und Kommentare“ oben ein Blatt mit beidem.",
+              },
+              {
+                kind: "steps",
+                items: [
+                  "Tippe in einer leeren Zeile „/“ und dann „inh“.",
+                  "Wähle „Inhaltsverzeichnis“. Es zeigt die Überschriften bis Ebene 2.",
+                  "Unter „Einstellungen“ am Baustein wählst du die Ebenen und ob das Verzeichnis nummeriert ist.",
+                ],
+              },
+              {
+                kind: "text",
+                text: "Das Verzeichnis im Text aktualisiert sich selbst, wenn Überschriften dazukommen oder sich ändern, und erscheint auch im Druck.",
+              },
+            ],
+          },
+          {
             id: "kommentare",
             title: "Kommentare und Erwähnungen",
             blocks: [
@@ -2788,7 +2814,7 @@ export const AREAS: readonly Area[] = [
                 kind: "steps",
                 items: [
                   "Markiere auf der Seite den Text, um den es geht.",
-                  "Tippe in „Kommentare“ auf „Kommentieren“ (am Tablet und Handy zuerst oben auf „Kommentare“).",
+                  "Tippe in „Kommentare“ auf „Kommentieren“ (am Tablet und Handy zuerst oben auf „Inhalt und Kommentare“).",
                   "Schreib deinen Kommentar und tippe auf „Kommentar speichern“. Die Stelle ist danach gelb markiert.",
                 ],
               },
@@ -2883,7 +2909,7 @@ export const AREAS: readonly Area[] = [
               {
                 kind: "steps",
                 items: [
-                  "Klick rechts unter „Versionen“ auf einen Eintrag. Die Seite zeigt diesen Stand nur zum Lesen.",
+                  "Klapp rechts „Seite und Versionen“ auf und klick unter „Versionen“ auf einen Eintrag. Die Seite zeigt diesen Stand nur zum Lesen.",
                   "Mit „Wiederherstellen“ bekommt die Seite diesen Stand zurück. Einen Grund kannst du dazuschreiben.",
                   "„Zur aktuellen Fassung“ bringt dich zurück, ohne etwas zu ändern.",
                 ],

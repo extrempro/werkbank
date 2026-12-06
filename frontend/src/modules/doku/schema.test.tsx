@@ -27,6 +27,7 @@ it("Schema des Editors: Eigenschaften wie auf dem Server bekannt", () => {
     tableCell: ["align", "colspan", "colwidth", "rowspan"],
     tableHeader: ["align", "colspan", "colwidth", "rowspan"],
     taskItem: ["checked"],
+    toc: ["levels", "numbered"],
     werkbankRef: ["id", "kind"],
   });
   expect(attrs(schema.marks)).toEqual({ link: ["class", "href", "rel", "target", "title"] });
