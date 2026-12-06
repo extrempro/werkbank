@@ -37,6 +37,8 @@ KIND_LABELS = {
     "raum": "Raum",
     "projekt": "IT-Projekt",
     "vertrag": "Vertrag",
+    "software": "Software",
+    "bestandteil": "Bestandteil einer Software",
 }
 
 TICKET_STATUS = {
@@ -127,7 +129,13 @@ class Rights:
             return self.projects
         if kind in ("vertrag", "vertraege"):
             return self.budget
-        return False
+        # Software: den Namen sieht jede Person, die die Seite sieht (entschieden); Angaben zur
+        # Software nur mit „Software lesen“
+        return kind in ("software", "bestandteil")
+
+    @property
+    def software(self) -> bool:
+        return self.user.has_any_role(Role.SOFTWARE_READER, Role.SOFTWARE_MANAGER)
 
 
 @dataclass
@@ -367,6 +375,63 @@ def _resolve_contract(rights: Rights, ids: list[int]) -> dict[str, RefOut]:
     }
 
 
+SOFTWARE_STATUS = {
+    "planung": "in Planung",
+    "einfuehrung": "In Einführung",
+    "betrieb": "in Betrieb",
+    "ausser_betrieb": "außer Betrieb",
+}
+
+
+def _resolve_software(rights: Rights, ids: list[int]) -> dict[str, RefOut]:
+    from werkbank.modules.software.models import Software
+
+    rows = rights.db.scalars(select(Software).where(Software.id.in_(ids))).all()
+    full = rights.software
+    return {
+        str(row.id): RefOut(
+            "software",
+            str(row.id),
+            True,
+            True,
+            row.name,
+            SOFTWARE_STATUS.get(row.status, row.status) if full else "",
+            ("Paket" if row.is_package else "") if full else "",
+            f"/bestand/software/{row.id}" if full else "",
+        )
+        for row in rows
+    }
+
+
+def _resolve_component(rights: Rights, ids: list[int]) -> dict[str, RefOut]:
+    from werkbank.modules.software.models import Software, SoftwareComponent
+
+    rows = rights.db.execute(
+        select(SoftwareComponent, Software)
+        .join(Software, Software.id == SoftwareComponent.software_id)
+        .where(SoftwareComponent.id.in_(ids))
+    ).all()
+    full = rights.software
+    return {
+        str(component.id): RefOut(
+            "bestandteil",
+            str(component.id),
+            True,
+            True,
+            # Entfernte Bestandteile: Der Verweis zeigt auf das Paket
+            software.name
+            if component.removed_at is not None
+            else f"{software.name}: {component.name}",
+            ("" if component.active else "nicht mehr genutzt")
+            if full and component.removed_at is None
+            else "",
+            ("Paket" if component.removed_at is not None else "Bestandteil") if full else "",
+            f"/bestand/software/{software.id}" if full else "",
+        )
+        for component, software in rows
+    }
+
+
 RESOLVERS: dict[str, Callable[[Rights, list[int]], dict[str, RefOut]]] = {
     "ticket": _resolve_ticket,
     "hardware": _resolve_hardware,
@@ -375,6 +440,8 @@ RESOLVERS: dict[str, Callable[[Rights, list[int]], dict[str, RefOut]]] = {
     "raum": _resolve_room,
     "projekt": _resolve_project,
     "vertrag": _resolve_contract,
+    "software": _resolve_software,
+    "bestandteil": _resolve_component,
 }
 
 
@@ -490,6 +557,33 @@ def search(rights: Rights, kind: str, query: str) -> list[RefOut]:
                 select(Project.id)
                 .where(Project.name.ilike(like), Project.id.in_(rights.project_ids))
                 .order_by(Project.name)
+                .limit(SEARCH_HITS)
+            )
+        )
+    elif kind == "software":
+        from werkbank.modules.software.models import STATUS_RETIRED, Software
+
+        ids = list(
+            db.scalars(
+                select(Software.id)
+                .where(Software.name.ilike(like), Software.status != STATUS_RETIRED)
+                .order_by(Software.name)
+                .limit(SEARCH_HITS)
+            )
+        )
+    elif kind == "bestandteil":
+        from werkbank.modules.software.models import Software, SoftwareComponent
+
+        ids = list(
+            db.scalars(
+                select(SoftwareComponent.id)
+                .join(Software, Software.id == SoftwareComponent.software_id)
+                .where(
+                    or_(SoftwareComponent.name.ilike(like), Software.name.ilike(like)),
+                    SoftwareComponent.active.is_(True),
+                    SoftwareComponent.removed_at.is_(None),
+                )
+                .order_by(Software.name, SoftwareComponent.name)
                 .limit(SEARCH_HITS)
             )
         )
@@ -798,6 +892,25 @@ def referencing_pages(db: Session, kind: str, ref_id: str) -> list[uuid.UUID]:
                 literal({"n": int(ref_id)}, type_=JSONB),
             ),
         )
+    if kind == "software":
+        # Eine Software zählt auch die Verweise auf ihre Bestandteile mit
+        from werkbank.modules.software.models import SoftwareComponent
+
+        part_ids = [
+            str(i)
+            for i in db.scalars(
+                select(SoftwareComponent.id).where(SoftwareComponent.software_id == int(ref_id))
+            )
+        ]
+        for part_id in part_ids:
+            cond = or_(
+                cond,
+                func.jsonb_path_exists(
+                    DokuPage.content,
+                    cast(literal(path), JSONPATH),
+                    literal({"kind": "bestandteil", "id": part_id}, type_=JSONB),
+                ),
+            )
     return list(
         db.scalars(
             select(DokuPage.id)

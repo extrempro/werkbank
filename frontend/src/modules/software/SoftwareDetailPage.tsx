@@ -56,6 +56,7 @@ import {
 } from "./api";
 import { CostsPanel } from "./CostsPanel";
 import { Dialog, KeywordPills, UsageBar } from "./parts";
+import { SoftwareTicketsTab } from "./SoftwareTicketsTab";
 import { SoftwareUsersTab } from "./SoftwareUsersTab";
 
 type Message = FeedbackMessage | null;
@@ -1476,6 +1477,7 @@ export function SoftwareDetailPage({
               setMessage={setMessage}
             />
           )}
+          {tab === "tickets" && <SoftwareTicketsTab software={software} />}
           <Feedback message={message} onClose={() => setMessage(null)} />
         </>
       )}

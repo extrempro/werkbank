@@ -975,6 +975,16 @@ export const HELP = {
     text: "Preis je Lizenz mal Personen der Abteilung, nach den Stellen im IT-Bestand. Rein rechnerisch, nichts wird verbucht.",
     topic: ["it-bestand", "software-nutzer"],
   },
+  "software.ticket": {
+    term: "Software am Ticket",
+    text: "Vorschläge kommen nur aus dem Namen und den Stichwörtern der Software. Verknüpfen zählt das Ticket bei der Software mit.",
+    topic: ["it-bestand", "software-tickets"],
+  },
+  "software.vorschlaege": {
+    term: "Vorschläge zum Projektabschluss",
+    text: "Nach dem Abschluss schlägt die Werkbank vor, eingeführte Software in Betrieb und abgelöste außer Betrieb zu nehmen. Übernehmen darf nur „Software verwalten“.",
+    topic: ["it-bestand", "software-tickets"],
+  },
 } as const satisfies Record<string, HelpTerm>;
 
 export type HelpKey = keyof typeof HELP;

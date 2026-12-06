@@ -7,7 +7,7 @@ export type MemberRole = "leitung" | "mitarbeit" | "lesen";
 /** Module mit eigenem Recht je Mitglied. */
 export type RightModule = "budget" | "zeitplan" | "jour_fixe" | "aufgaben" | "nachweise";
 /** Module, die sich je Projekt ein- und ausschalten lassen. */
-export type ProjectModule = RightModule | "links";
+export type ProjectModule = RightModule | "links" | "software";
 
 export const RIGHT_MODULES: { id: RightModule; label: string }[] = [
   { id: "budget", label: "Budget" },
@@ -28,6 +28,11 @@ export const MODULES: { id: ProjectModule; label: string; text: string }[] = [
   { id: "aufgaben", label: "Aufgaben", text: "Aufgabenliste mit Fälligkeit" },
   { id: "nachweise", label: "Nachweise", text: "Angebote, Beauftragungen, Mails, Verträge" },
   { id: "links", label: "Links", text: "Verweise auf andere Systeme" },
+  {
+    id: "software",
+    label: "Software",
+    text: "Software aus dem IT-Bestand, die das Projekt einführt, ablöst oder ändert",
+  },
 ];
 
 export const ROLE_LABELS: Record<MemberRole, string> = {
@@ -79,15 +84,29 @@ export const PROJECT_ADMIN_ROLE = "Projekte.Admin";
 
 /** Die Reiter eines Projekts; der erste hat keinen eigenen Pfadteil. */
 export type ProjectTab =
-  "uebersicht" | "budget" | "zeitplan" | "jour-fixe" | "aufgaben" | "nachweise" | "einstellungen";
+  | "uebersicht"
+  | "budget"
+  | "zeitplan"
+  | "jour-fixe"
+  | "aufgaben"
+  | "nachweise"
+  | "software"
+  | "einstellungen";
 
-export const TABS: { id: ProjectTab; label: string; module?: RightModule }[] = [
+export const TABS: {
+  id: ProjectTab;
+  label: string;
+  module?: RightModule;
+  /** Modul ohne eigenes Recht: Reiter nur, wenn es im Projekt eingeschaltet ist */
+  optional?: ProjectModule;
+}[] = [
   { id: "uebersicht", label: "Übersicht" },
   { id: "budget", label: "Budget", module: "budget" },
   { id: "zeitplan", label: "Zeitplan", module: "zeitplan" },
   { id: "jour-fixe", label: "Jour Fixe", module: "jour_fixe" },
   { id: "aufgaben", label: "Aufgaben", module: "aufgaben" },
   { id: "nachweise", label: "Nachweise", module: "nachweise" },
+  { id: "software", label: "Software", optional: "software" },
   { id: "einstellungen", label: "Einstellungen" },
 ];
 
@@ -98,7 +117,7 @@ export function projectPath(id: number, tab: ProjectTab = "uebersicht"): string 
 /** Projekt und Reiter aus dem Pfad, z. B. „/projekte/12/budget“; sonst null. */
 export function parseProjectPath(path: string): { id: number; tab: ProjectTab } | null {
   const match =
-    /^\/projekte\/(\d{1,9})(?:\/(budget|zeitplan|jour-fixe|aufgaben|nachweise|einstellungen))?$/.exec(
+    /^\/projekte\/(\d{1,9})(?:\/(budget|zeitplan|jour-fixe|aufgaben|nachweise|software|einstellungen))?$/.exec(
       path,
     );
   if (!match) {

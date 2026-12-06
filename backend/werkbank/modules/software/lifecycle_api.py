@@ -1,0 +1,484 @@
+"""Lebenszyklus der Software (außer Betrieb, wieder in Betrieb) und Verknüpfung mit Projekten.
+
+Projekte: Art der Verknüpfung Einführung, Ablösung oder Änderung (entschieden). Bei der Software
+stehen nur Projekte, die die Person sehen darf. Im Projekt sieht jede Person, die das Projekt
+sieht, Namen und Art; Angaben aus dem IT-Bestand nur mit „Software lesen“. Verknüpfen darf die
+Projektleitung. Beim Projektabschluss schlägt die Werkbank vor: Einführung → in Betrieb nehmen,
+Ablösung → außer Betrieb nehmen (abgelöst durch). Übernehmen darf nur „Software verwalten“; ohne
+das Recht liegen die Vorschläge als Aufgabe bei den Personen mit diesem Recht.
+"""
+
+from datetime import date, datetime
+from typing import Literal
+
+from fastapi import APIRouter, Request, status
+from pydantic import BaseModel, Field
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from werkbank.core.audit import write_audit
+from werkbank.core.deps import CurrentUserDep, DbDep
+from werkbank.core.roles import Role
+from werkbank.core.sessions import CurrentUser, now_utc
+from werkbank.modules.projects.access import visible_projects
+from werkbank.modules.projects.api import project_access, require_manage
+from werkbank.modules.projects.models import Project
+from werkbank.modules.software.api import SoftwareOut, detail_out, quotas_of
+from werkbank.modules.software.common import (
+    MODULE,
+    Manager,
+    Reader,
+    SoftwareId,
+    can_read,
+    client_ip,
+    conflict,
+    load_software,
+    not_found,
+    unprocessable,
+)
+from werkbank.modules.software.models import (
+    PROJECT_LINKS,
+    STATUS_RETIRED,
+    Software,
+    SoftwareProjectLink,
+    SoftwareUser,
+)
+
+router = APIRouter(prefix="/api/software")
+
+# Nach so vielen Monaten außer Betrieb werden die Nutzerlisten geleert (entschieden)
+CLEAR_AFTER_MONTHS = 12
+
+
+def _audit(
+    db: Session,
+    request: Request,
+    user: CurrentUser,
+    action: str,
+    software_id: int,
+    details: dict[str, object] | None = None,
+) -> None:
+    write_audit(
+        db,
+        module=MODULE,
+        action=f"software.{action}",
+        user_id=user.user_id,
+        object_type="software",
+        object_id=str(software_id),
+        ip=client_ip(request),
+        details=details,
+    )
+
+
+def _user_oid(db: Session, user: CurrentUser) -> str:
+    from werkbank.core.models import User
+
+    return (db.scalar(select(User.entra_oid).where(User.id == user.user_id)) or "").lower()
+
+
+# --- Außer Betrieb ------------------------------------------------------------------------
+
+
+class RetireIn(BaseModel):
+    replaced_by_id: int | None = Field(default=None, ge=1)
+    retired_on: date | None = None
+
+
+def retire(
+    db: Session, row: Software, user: CurrentUser, replaced_by_id: int | None, day: date | None
+) -> None:
+    if row.status == STATUS_RETIRED:
+        raise conflict("Die Software ist schon außer Betrieb.")
+    if replaced_by_id is not None:
+        if replaced_by_id == row.id:
+            raise unprocessable("Eine Software kann sich nicht selbst ablösen.")
+        successor = db.get(Software, replaced_by_id)
+        if successor is None:
+            raise not_found()
+    row.status = STATUS_RETIRED
+    row.retired_on = day or now_utc().date()
+    row.retired_by_oid = _user_oid(db, user)
+    row.retired_by_name = user.display_name[:256]
+    row.replaced_by_id = replaced_by_id
+
+
+@router.post("/{software_id}/retire")
+def retire_software(
+    request: Request, software_id: SoftwareId, body: RetireIn, user: Manager, db: DbDep
+) -> SoftwareOut:
+    """Außer Betrieb nehmen: Verknüpfungen bleiben, nicht mehr vorgeschlagen und wählbar."""
+    row = load_software(db, software_id)
+    retire(db, row, user, body.replaced_by_id, body.retired_on)
+    _audit(db, request, user, "ausser_betrieb", row.id, {"abgeloest_durch": body.replaced_by_id})
+    db.commit()
+    db.refresh(row)
+    return detail_out(db, row, user)
+
+
+@router.post("/{software_id}/reactivate")
+def reactivate_software(
+    request: Request, software_id: SoftwareId, user: Manager, db: DbDep
+) -> SoftwareOut:
+    row = load_software(db, software_id)
+    if row.status != STATUS_RETIRED:
+        raise conflict("Die Software ist nicht außer Betrieb.")
+    if row.users_cleared_at is not None:
+        raise conflict(
+            "Die Nutzerlisten sind schon geleert. Leg die Software bei Bedarf neu an "
+            "oder trag die Personen wieder ein."
+        )
+    row.status = "betrieb"
+    row.retired_on = None
+    row.retired_by_oid = ""
+    row.retired_by_name = ""
+    row.replaced_by_id = None
+    _audit(db, request, user, "wieder_in_betrieb", row.id)
+    db.commit()
+    db.refresh(row)
+    return detail_out(db, row, user)
+
+
+# --- Projekte -----------------------------------------------------------------------------
+
+
+class ProjectLinkIn(BaseModel):
+    software_id: int = Field(ge=1)
+    kind: Literal[PROJECT_LINKS]  # type: ignore[valid-type]
+    replaced_by_id: int | None = Field(default=None, ge=1)
+
+
+class ProjectSoftwareOut(BaseModel):
+    id: int
+    software_id: int
+    name: str
+    kind: str
+    status: str
+    replaced_by: dict[str, object] | None
+    # Nur mit „Software lesen“
+    details: dict[str, object] | None
+
+
+class ProjectModuleOut(BaseModel):
+    can_edit: bool
+    can_read_software: bool
+    items: list[ProjectSoftwareOut]
+    choices: list[dict[str, object]]
+
+
+def _project_details(db: Session, row: Software, user: CurrentUser) -> dict[str, object]:
+    out = detail_out(db, row, user)
+    contract = out.budget.contract
+    return {
+        "partner": out.partner.name if out.partner else "",
+        "kind": row.kind,
+        "quotas": [
+            {"name": q.name, "assigned": q.assigned, "quantity": q.quantity} for q in out.quotas
+        ],
+        "contract": (
+            {
+                "title": contract.title,
+                "term_end": contract.term_end,
+                "notice_deadline": contract.notice_deadline,
+                "yearly_net_cents": contract.yearly_net_cents,
+            }
+            if contract
+            else None
+        ),
+        "contacts": [
+            {
+                "kind": c.kind,
+                "name": c.name,
+                "oid": c.oid,
+                "partner": c.partner_name,
+                "email": c.email,
+            }
+            for c in out.contacts
+        ][:4],
+        "open_tickets": out.counts.open_tickets,
+        "groups": out.counts.groups,
+    }
+
+
+def _module_out(db: Session, user: CurrentUser, project: Project, manage: bool) -> ProjectModuleOut:
+    readable = can_read(user)
+    links = db.scalars(
+        select(SoftwareProjectLink)
+        .where(SoftwareProjectLink.project_id == project.id)
+        .order_by(SoftwareProjectLink.id)
+    ).all()
+    items = []
+    for link in links:
+        row = db.get(Software, link.software_id)
+        if row is None:
+            continue
+        successor = db.get(Software, link.replaced_by_id) if link.replaced_by_id else None
+        items.append(
+            ProjectSoftwareOut(
+                id=link.id,
+                software_id=row.id,
+                name=row.name,
+                kind=link.kind,
+                status=row.status,
+                replaced_by={"id": successor.id, "name": successor.name} if successor else None,
+                details=_project_details(db, row, user) if readable else None,
+            )
+        )
+    choices: list[dict[str, object]] = []
+    if manage:
+        choices = [
+            {"id": r.id, "name": r.name, "status": r.status}
+            for r in db.scalars(select(Software).order_by(Software.name)).all()
+            if r.status != STATUS_RETIRED
+        ]
+    return ProjectModuleOut(
+        can_edit=manage, can_read_software=readable, items=items, choices=choices
+    )
+
+
+def _module_on(project: Project) -> None:
+    if "software" not in (project.modules or []):
+        raise not_found()
+
+
+@router.get("/projects/{project_id}")
+def project_software(project_id: int, user: CurrentUserDep, db: DbDep) -> ProjectModuleOut:
+    project, access = project_access(db, user, project_id)
+    _module_on(project)
+    return _module_out(db, user, project, access.manage)
+
+
+@router.post("/projects/{project_id}/links", status_code=status.HTTP_201_CREATED)
+def link_project(
+    request: Request, project_id: int, body: ProjectLinkIn, user: CurrentUserDep, db: DbDep
+) -> ProjectModuleOut:
+    project, _ = require_manage(db, user, project_id)
+    _module_on(project)
+    row = db.get(Software, body.software_id)
+    if row is None:
+        raise not_found()
+    replaced = body.replaced_by_id if body.kind == "abloesung" else None
+    if replaced is not None and (replaced == row.id or db.get(Software, replaced) is None):
+        raise unprocessable("Bitte wähle eine andere Software als Nachfolger.")
+    existing = db.scalar(
+        select(SoftwareProjectLink).where(
+            SoftwareProjectLink.project_id == project.id,
+            SoftwareProjectLink.software_id == row.id,
+        )
+    )
+    if existing is None:
+        db.add(
+            SoftwareProjectLink(
+                project_id=project.id, software_id=row.id, kind=body.kind, replaced_by_id=replaced
+            )
+        )
+    else:
+        existing.kind = body.kind
+        existing.replaced_by_id = replaced
+        existing.proposal_done = False
+    _audit(
+        db, request, user, "projekt_verknuepft", row.id, {"projekt": project.id, "art": body.kind}
+    )
+    db.commit()
+    return _module_out(db, user, project, True)
+
+
+@router.delete("/projects/{project_id}/links/{link_id}")
+def unlink_project(
+    request: Request, project_id: int, link_id: int, user: CurrentUserDep, db: DbDep
+) -> ProjectModuleOut:
+    project, _ = require_manage(db, user, project_id)
+    link = db.get(SoftwareProjectLink, link_id)
+    if link is None or link.project_id != project.id:
+        raise not_found()
+    software_id = link.software_id
+    db.delete(link)
+    _audit(db, request, user, "projekt_geloest", software_id, {"projekt": project.id})
+    db.commit()
+    return _module_out(db, user, project, True)
+
+
+class ProposalOut(BaseModel):
+    link_id: int
+    software_id: int
+    name: str
+    # in_betrieb oder ausser_betrieb
+    action: str
+    replaced_by: dict[str, object] | None
+    # Was beim Außer-Betrieb-Nehmen noch offen ist (nur mit „Software lesen“)
+    open_points: list[str]
+
+
+class ProposalsOut(BaseModel):
+    can_apply: bool
+    items: list[ProposalOut]
+
+
+def proposals_for(db: Session, project: Project, user: CurrentUser) -> list[ProposalOut]:
+    readable = can_read(user)
+    items: list[ProposalOut] = []
+    for link in db.scalars(
+        select(SoftwareProjectLink).where(
+            SoftwareProjectLink.project_id == project.id,
+            SoftwareProjectLink.proposal_done.is_(False),
+        )
+    ).all():
+        row = db.get(Software, link.software_id)
+        if row is None:
+            continue
+        if link.kind == "einfuehrung" and row.status in ("planung", "einfuehrung"):
+            action = "in_betrieb"
+        elif link.kind == "abloesung" and row.status != STATUS_RETIRED:
+            action = "ausser_betrieb"
+        else:
+            continue
+        successor = db.get(Software, link.replaced_by_id) if link.replaced_by_id else None
+        points: list[str] = []
+        if action == "ausser_betrieb" and readable:
+            points = open_points(db, row, user)
+        items.append(
+            ProposalOut(
+                link_id=link.id,
+                software_id=row.id,
+                name=row.name,
+                action=action,
+                replaced_by={"id": successor.id, "name": successor.name} if successor else None,
+                open_points=points,
+            )
+        )
+    return items
+
+
+def open_points(db: Session, row: Software, user: CurrentUser) -> list[str]:
+    """Was beim Außer-Betrieb-Nehmen noch offen ist: Vertrag, Konten in Gruppen, Tickets."""
+    out = detail_out(db, row, user)
+    points: list[str] = []
+    contract = out.budget.contract
+    if contract and not contract.cancelled_to and (contract.term_end or contract.notice_deadline):
+        text = f"Vertrag „{contract.title}“ läuft noch"
+        if contract.term_end:
+            text += f" bis {contract.term_end.strftime('%d.%m.%Y')}"
+        if contract.notice_deadline:
+            text += f", Kündigung spätestens {contract.notice_deadline.strftime('%d.%m.%Y')}"
+        points.append(text)
+    users = sum(q.assigned for q in out.quotas)
+    if users:
+        points.append(f"{users} Personen in den Nutzerlisten")
+    if out.counts.open_tickets:
+        points.append(f"{out.counts.open_tickets} offene Tickets")
+    return points
+
+
+@router.get("/projects/{project_id}/proposals")
+def project_proposals(project_id: int, user: CurrentUserDep, db: DbDep) -> ProposalsOut:
+    project, _ = project_access(db, user, project_id)
+    if "software" not in (project.modules or []):
+        return ProposalsOut(can_apply=False, items=[])
+    return ProposalsOut(
+        can_apply=Role.SOFTWARE_MANAGER in user.roles,
+        items=proposals_for(db, project, user),
+    )
+
+
+class ApplyIn(BaseModel):
+    # Übernommene Vorschläge (link_id); die übrigen gelten als bewusst nicht übernommen
+    accept: list[int] = Field(default_factory=list, max_length=200)
+    decline: list[int] = Field(default_factory=list, max_length=200)
+
+
+@router.post("/projects/{project_id}/proposals")
+def apply_proposals(
+    request: Request, project_id: int, body: ApplyIn, user: Manager, db: DbDep
+) -> ProposalsOut:
+    project, _ = project_access(db, user, project_id)
+    current = {p.link_id: p for p in proposals_for(db, project, user)}
+    for link_id in body.accept:
+        proposal = current.get(link_id)
+        if proposal is None:
+            continue
+        row = load_software(db, proposal.software_id)
+        replaced = proposal.replaced_by["id"] if proposal.replaced_by else None
+        if proposal.action == "in_betrieb":
+            row.status = "betrieb"
+            _audit(db, request, user, "in_betrieb", row.id, {"projekt": project.id})
+        else:
+            retire(db, row, user, int(replaced) if isinstance(replaced, int) else None, None)
+            _audit(db, request, user, "ausser_betrieb", row.id, {"projekt": project.id})
+        link = db.get(SoftwareProjectLink, link_id)
+        if link is not None:
+            link.proposal_done = True
+    for link_id in body.decline:
+        if link_id in current:
+            link = db.get(SoftwareProjectLink, link_id)
+            if link is not None:
+                link.proposal_done = True
+    db.commit()
+    return ProposalsOut(can_apply=True, items=proposals_for(db, project, user))
+
+
+class SoftwareProjectOut(BaseModel):
+    id: int
+    project_id: int
+    name: str
+    status: str
+    starts_on: date | None
+    ends_on: date | None
+    kind: str
+
+
+@router.get("/{software_id}/projects")
+def software_projects(software_id: SoftwareId, user: Reader, db: DbDep) -> list[SoftwareProjectOut]:
+    """Projekte der Software; nur die, die die Person sehen darf (entschieden)."""
+    row = load_software(db, software_id)
+    visible = visible_projects(db, user)
+    result = []
+    for link, project in db.execute(
+        select(SoftwareProjectLink, Project)
+        .join(Project, Project.id == SoftwareProjectLink.project_id)
+        .where(SoftwareProjectLink.software_id == row.id)
+        .order_by(Project.status, Project.name)
+    ).all():
+        if project.id not in visible:
+            continue
+        result.append(
+            SoftwareProjectOut(
+                id=link.id,
+                project_id=project.id,
+                name=project.name,
+                status=project.status,
+                starts_on=project.starts_on,
+                ends_on=project.ends_on,
+                kind=link.kind,
+            )
+        )
+    return result
+
+
+def users_to_clear(db: Session, today: date) -> list[Software]:
+    """Software, die seit 12 Monaten außer Betrieb ist und deren Listen noch nicht geleert sind."""
+    rows = db.scalars(
+        select(Software).where(
+            Software.status == STATUS_RETIRED,
+            Software.retired_on.is_not(None),
+            Software.users_cleared_at.is_(None),
+        )
+    ).all()
+    due = []
+    for row in rows:
+        day = row.retired_on
+        if day is None:
+            continue
+        months = (today.year - day.year) * 12 + today.month - day.month
+        if months > CLEAR_AFTER_MONTHS or (months == CLEAR_AFTER_MONTHS and today.day >= day.day):
+            due.append(row)
+    return due
+
+
+def clear_users(db: Session, row: Software, now: datetime) -> int:
+    """Leert die Nutzerlisten einer Software; die Zahl bleibt stehen."""
+    quota_ids = [q.id for q in quotas_of(db, row.id)]
+    users = db.scalars(select(SoftwareUser).where(SoftwareUser.quota_id.in_(quota_ids))).all()
+    for user in users:
+        db.delete(user)
+    row.users_cleared_at = now
+    row.users_cleared_count = len(users)
+    return len(users)

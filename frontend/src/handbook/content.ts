@@ -2736,6 +2736,37 @@ export const AREAS: readonly Area[] = [
             ],
             links: [{ to: "/bestand/software", label: "Zur Software" }],
           },
+          {
+            id: "software-tickets",
+            title: "Tickets, Doku und Projekte",
+            blocks: [
+              {
+                kind: "text",
+                text: "Im Ticket schlägt die Werkbank im Abschnitt „Software“ passende Software vor. Vorschläge kommen nur aus dem Namen und den Stichwörtern einer Software, die du im Reiter „Übersicht“ pflegst. „Verknüpfen“ übernimmt einen Vorschlag, „Passt nicht“ blendet ihn für dieses Ticket aus. Bei Paketen verknüpfst du das ganze Paket oder einen Bestandteil.",
+              },
+              {
+                kind: "text",
+                text: "Den Namen einer verknüpften Software sieht jede Person mit Zugriff auf das Ticket. Hersteller, Vertrag und Ansprechpartner zeigt die Werkbank nur mit dem Recht „Software lesen“. Der Reiter „Tickets“ an der Software listet die Tickets der Bereiche, die du sehen darfst; die übrigen stehen nur als Anzahl da.",
+              },
+              {
+                kind: "text",
+                text: "In der Doku fügst du eine Software oder einen Bestandteil über „/“ und „Verweis“ ein. An der Software steht unter „In der Doku erwähnt“, welche Seiten auf sie verweisen.",
+              },
+              {
+                kind: "steps",
+                items: [
+                  "Schalte im Projekt unter „Einstellungen“ das Modul „Software“ ein.",
+                  "Wähle im Reiter „Software“ „Software verknüpfen“, die Software und die Art: Einführung, Ablösung oder Änderung. Bei einer Ablösung kannst du angeben, wodurch sie abgelöst wird.",
+                  "Ist das Projekt abgeschlossen, stehen im Reiter Vorschläge: eingeführte Software in Betrieb nehmen, abgelöste außer Betrieb. Personen mit „Software verwalten“ haken an, was stimmt, und wählen „Übernehmen“. Sie sehen die Vorschläge auch als Aufgabe auf der Startseite.",
+                ],
+              },
+              {
+                kind: "text",
+                text: "Den Status „In Einführung“ setzt du selbst an der Software. Die Werkbank kündigt nichts und ändert nichts in Entra.",
+              },
+            ],
+            links: [{ to: "/bestand/software", label: "Zur Software" }],
+          },
         ],
       },
     ],
