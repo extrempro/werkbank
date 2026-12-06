@@ -80,6 +80,14 @@ async function tree(page: Page) {
   return page.getByRole("navigation", { name: "Seiten: Dokumentation" });
 }
 
+/** „Seite und Versionen“ aufklappen (Versionen, Verschieben, Papierkorb). */
+async function openPageMore(page: Page) {
+  const more = page.locator("details.doku-page-more");
+  if ((await more.getAttribute("open")) === null) {
+    await more.locator("summary").click();
+  }
+}
+
 test("Doku: Seite anlegen, schreiben, Versionen, Rechte, Sperren und Papierkorb", async ({
   page,
   browser,
@@ -192,6 +200,7 @@ test("Doku: Seite anlegen, schreiben, Versionen, Rechte, Sperren und Papierkorb"
   }
 
   // Version benennen und ansehen
+  await openPageMore(page);
   await page.getByRole("button", { name: "Aktuellen Stand benennen" }).click();
   await page.getByLabel("Name der Version").fill("Freigegeben");
   await page.getByRole("button", { name: "Benennen" }).click();
@@ -244,6 +253,7 @@ test("Doku: Seite anlegen, schreiben, Versionen, Rechte, Sperren und Papierkorb"
   await expect(page.getByText("Die Seite ist entsperrt.")).toBeHidden({
     timeout: 15_000,
   });
+  await openPageMore(page);
   const trash = page.getByRole("button", { name: "In den Papierkorb" });
   await trash.evaluate((element) =>
     element.scrollIntoView({ block: "center" }),
@@ -446,10 +456,12 @@ test("Doku D3: Verweis, Live-Baustein, Kommentar mit Erwähnung und Rückverweis
   await content.press("Home");
   await content.press("Shift+End");
   const narrow = await page
-    .getByRole("button", { name: /^Kommentare · / })
+    .getByRole("button", { name: /^Inhalt und Kommentare · / })
     .isVisible();
   if (narrow) {
-    await page.getByRole("button", { name: /^Kommentare · / }).click();
+    await page
+      .getByRole("button", { name: /^Inhalt und Kommentare · / })
+      .click();
   }
   const panel = page.getByRole("region", { name: /^Kommentare/ });
   await panel.getByRole("button", { name: "Kommentieren" }).click();
@@ -483,7 +495,9 @@ test("Doku D3: Verweis, Live-Baustein, Kommentar mit Erwähnung und Rückverweis
     page.getByRole("region", { name: "Live-Baustein: Projektstand" }),
   ).toContainText("keine Rechte");
   if (narrow) {
-    await page.getByRole("button", { name: /^Kommentare · / }).click();
+    await page
+      .getByRole("button", { name: /^Inhalt und Kommentare · / })
+      .click();
   }
   const readerPanel = page.getByRole("region", { name: /^Kommentare/ });
   await readerPanel.getByRole("button", { name: "Antworten" }).click();
@@ -520,6 +534,7 @@ test("Doku: Seite verschieben, Unterseiten wandern mit", async ({
 
   await loginAs(page, ["Doku.Nutzer"], s.editor);
   await page.goto(`/doku/seite/${printer}`);
+  await openPageMore(page);
   await page.getByRole("button", { name: "Verschieben" }).click();
   const dialog = page.getByRole("dialog", { name: /verschieben$/ });
   const place = dialog.getByRole("combobox", { name: /Neuer Platz/ });
@@ -1024,4 +1039,78 @@ test("Doku: Übersicht, alles auf- und zuklappen, Seitenmenü verstellen", async
       .poll(async () => Math.round((await nav.boundingBox())?.width ?? 0))
       .toBeLessThan(480);
   }
+});
+
+test("Doku: „Auf dieser Seite“ und Baustein „Inhaltsverzeichnis“", async ({
+  page,
+  browser,
+}, testInfo) => {
+  const stamp = `${testInfo.project.name}-${Date.now()}`.replace(/\s+/g, "-");
+  const s = await setup(browser, stamp);
+  const editor = await apiAs(browser, ["Doku.Nutzer"], s.editor);
+  const created = await editor.post("/api/doku/pages", {
+    data: { space_id: s.spaceId, title: `Sicherung ${stamp}` },
+    headers: HEADERS,
+  });
+  const id = ((await created.json()) as { id: string }).id;
+
+  await loginAs(page, ["Doku.Nutzer"], s.editor);
+  await page.goto(`/doku/seite/${id}`);
+  const content = page.locator(".doku-content");
+  await content.click();
+  await page.keyboard.press("/");
+  await page.getByRole("combobox", { name: "Baustein suchen" }).fill("inh");
+  await page.keyboard.press("Enter");
+  const block = page.getByRole("navigation", { name: "Inhaltsverzeichnis" });
+  await expect(block.getByText("Noch keine Überschriften.")).toBeVisible();
+  await content.press("ArrowDown");
+  // Überschriften über die Markdown-Kürzel „# “ und „## “: Tippen ohne Fokuswechsel
+  for (const [mark, text] of [
+    ["#", "Überblick"],
+    ["##", "Zeitplan"],
+    ["#", "Wiederherstellung"],
+  ] as const) {
+    await page.keyboard.press("Enter");
+    await page.keyboard.type(`${mark} ${text}`);
+    await expect(
+      content.getByRole("heading", { name: text, exact: true }),
+    ).toBeVisible();
+  }
+  await expect(block.getByRole("link")).toHaveText([
+    "Überblick",
+    "Zeitplan",
+    "Wiederherstellung",
+  ]);
+  await page
+    .locator(".doku-tocblock")
+    .getByRole("button", { name: "Einstellungen" })
+    .click();
+  const dialog = page.getByRole("dialog", {
+    name: "Inhaltsverzeichnis einstellen",
+  });
+  await dialog.getByLabel("Überschriften bis Ebene").selectOption("1");
+  await dialog.getByRole("checkbox", { name: "Nummeriert" }).check();
+  await dialog.getByRole("button", { name: "Übernehmen" }).click();
+  await expect(block.getByRole("link")).toHaveText([
+    "1 Überblick",
+    "2 Wiederherstellung",
+  ]);
+
+  const sheetButton = page.getByRole("button", {
+    name: /^Inhalt und Kommentare · /,
+  });
+  if (await sheetButton.isVisible()) {
+    await sheetButton.click();
+  }
+  const side = page.getByRole("navigation", { name: "Inhalt der Seite" });
+  await expect(side.getByRole("link")).toHaveText([
+    "Überblick",
+    "Zeitplan",
+    "Wiederherstellung",
+  ]);
+  await expectNoA11yViolations(page);
+  await side.getByRole("link", { name: "Wiederherstellung" }).click();
+  await expect(
+    page.getByRole("heading", { name: "Wiederherstellung" }),
+  ).toBeInViewport();
 });

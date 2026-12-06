@@ -24,6 +24,7 @@ import type { DocJson, LiveAttrs } from "./api";
 import { CommentMarks, type CommentMarksOptions } from "./commentMarks";
 import { BlockDialog } from "./BlockDialog";
 import { BitwardenBlock, serializeItems, useVaultUrl, VaultItemForm } from "./BitwardenBlock";
+import { TocBlock } from "./TocBlock";
 import { LiveBlock, LiveBlockForm, RefPicker, WerkbankRef } from "./DokuNodes";
 import { ActiveCell, TableEdges, TablePicker, TableTools, useTableSpot } from "./DokuTable";
 
@@ -127,6 +128,7 @@ export function extensions(placeholder: string, live?: LiveDoc, comments?: Comme
     WerkbankRef,
     LiveBlock,
     BitwardenBlock,
+    TocBlock,
     ...(comments ? [CommentMarks.configure(comments)] : []),
     Placeholder.configure({ placeholder }),
     ...(live
@@ -203,6 +205,17 @@ const BLOCKS: readonly BlockChoice[] = [
     label: "Warnung",
     hint: "Kasten für Vorsicht",
     run: (e) => e.chain().focus().wrapIn("callout", { kind: "warnung" }).run(),
+  },
+  {
+    id: "inhalt",
+    label: "Inhaltsverzeichnis",
+    hint: "Überschriften dieser Seite als Liste mit Links",
+    run: (e) =>
+      e
+        .chain()
+        .focus()
+        .insertContent({ type: "toc", attrs: { levels: 2, numbered: false } })
+        .run(),
   },
   {
     id: "tabelle",

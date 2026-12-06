@@ -16,6 +16,7 @@ import { DokuComments } from "./DokuComments";
 import { clearRefCache } from "./DokuNodes";
 import { refreshCommentMarks, type CommentMarksOptions, type MarkedThread } from "./commentMarks";
 import { DokuMenuContent } from "./DokuMenu";
+import { DokuToc } from "./DokuToc";
 import { MovePageDialog } from "./MovePageDialog";
 import { RightsDialog } from "./RightsDialog";
 import { VersionsPanel } from "./VersionsPanel";
@@ -37,8 +38,17 @@ import {
   type VersionDetail,
 } from "./api";
 
-/** Ab dieser Breite stehen die Kommentare als Leiste rechts, darunter in einem Blatt. */
-const WIDE_QUERY = "(min-width: 1024px)";
+/** Ab dieser Breite stehen Inhalt und Kommentare als Leiste rechts, darunter in einem Blatt. */
+const WIDE_QUERY = "(min-width: 1101px)";
+const SIDE_KEY = "werkbank-doku-seitenleiste";
+
+function sideHiddenStored(): boolean {
+  try {
+    return window.localStorage.getItem(SIDE_KEY) === "aus";
+  } catch {
+    return false;
+  }
+}
 
 /** Kommentar aus der Adresse (?kommentar=…), z. B. aus einer Benachrichtigung. */
 function threadFromUrl(): string | null {
@@ -46,8 +56,16 @@ function threadFromUrl(): string | null {
   return value && /^[0-9a-f-]{36}$/i.test(value) ? value : null;
 }
 
-/** Blatt mit den Kommentaren auf Tablet und Handy. */
-function CommentSheet({ onClose, children }: { onClose: () => void; children: React.ReactNode }) {
+/** Blatt mit Inhalt und Kommentaren auf Tablet und Handy. */
+function SideSheet({
+  title,
+  onClose,
+  children,
+}: {
+  title: string;
+  onClose: () => void;
+  children: React.ReactNode;
+}) {
   const box = useRef<HTMLDivElement>(null);
   useModal(box, true, onClose);
   return (
@@ -60,12 +78,10 @@ function CommentSheet({ onClose, children }: { onClose: () => void; children: Re
         className="sheet doku-comment-sheet"
         role="dialog"
         aria-modal="true"
-        aria-label="Kommentare"
+        aria-label={title}
       >
         <div className="sheet-head">
-          <h2 className="sheet-title">
-            Kommentare <InfoTip term="doku.kommentare" />
-          </h2>
+          <h2 className="sheet-title">{title}</h2>
           <button type="button" className="sheet-close" aria-label="Schließen" onClick={onClose}>
             <Icon name="schliessen" />
           </button>
@@ -209,6 +225,16 @@ export function DokuPageView({ pageId }: { pageId: string }) {
   const pageTitle = useRef("");
   const wide = useMediaQuery(WIDE_QUERY);
   const [editor, setEditor] = useState<Editor | null>(null);
+  const [viewEditor, setViewEditor] = useState<Editor | null>(null);
+  const [sideHidden, setSideHidden] = useState(sideHiddenStored);
+  const hideSide = (hidden: boolean) => {
+    setSideHidden(hidden);
+    try {
+      window.localStorage.setItem(SIDE_KEY, hidden ? "aus" : "an");
+    } catch {
+      // ohne Speicher gilt die Wahl nur bis zum Neuladen
+    }
+  };
   const [threads, setThreads] = useState<DokuThread[]>([]);
   const [activeThread, setActiveThread] = useState<string | null>(threadFromUrl);
   const [sheetOpen, setSheetOpen] = useState(() => threadFromUrl() !== null);
@@ -473,13 +499,16 @@ export function DokuPageView({ pageId }: { pageId: string }) {
             {statusText(status, synced, titleState)}
           </span>
           <InfoTip term="doku.live" />
-          {!wide && !viewing && (
+          {(!wide || sideHidden) && (
             <button
               type="button"
               className="button button-secondary"
-              onClick={() => setSheetOpen(true)}
+              aria-expanded={wide ? false : sheetOpen}
+              onClick={() => (wide ? hideSide(false) : setSheetOpen(true))}
             >
-              Kommentare · {threads.filter((thread) => !thread.resolved_at).length}
+              {viewing
+                ? "Inhalt"
+                : `Inhalt und Kommentare · ${threads.filter((thread) => !thread.resolved_at).length}`}
             </button>
           )}
           <button
@@ -593,7 +622,7 @@ export function DokuPageView({ pageId }: { pageId: string }) {
         </div>
       )}
 
-      <div className="doku-layout">
+      <div className={wide && sideHidden ? "doku-layout doku-layout-full" : "doku-layout"}>
         <article className="panel doku-article" aria-label="Seiteninhalt">
           {!viewing && !(live && ready) && (
             <p className="doku-connecting" role="status">
@@ -608,6 +637,7 @@ export function DokuPageView({ pageId }: { pageId: string }) {
               content={viewing.content}
               editable={false}
               label={`Version vom ${formatDateTime(viewing.created_at)}`}
+              onReady={setViewEditor}
             />
           ) : (
             live &&
@@ -623,87 +653,96 @@ export function DokuPageView({ pageId }: { pageId: string }) {
             )
           )}
         </article>
-        <aside className="doku-aside" aria-label="Zur Seite">
-          {wide && !viewing && comments}
-          <VersionsPanel
-            pageId={page.id}
-            revision={page.versions}
-            canEdit={canChange}
-            viewing={viewing?.id ?? null}
-            onView={viewVersion}
-            onFeedback={setMessage}
-          />
-          <section className="panel doku-side-panel" aria-labelledby="doku-seite-info">
-            <h2 id="doku-seite-info">Seite</h2>
-            <p className="small">
-              Angelegt am {formatDateTime(page.created_at)}
-              {page.created_by_name && (
-                <>
-                  {" von "}
-                  <PersonName oid={page.created_by_oid} name={page.created_by_name} />
-                </>
-              )}
-              . Zuletzt geändert am {formatDateTime(page.updated_at)}
-              {page.updated_by_name && (
-                <>
-                  {" von "}
-                  <PersonName oid={page.updated_by_oid} name={page.updated_by_name} />
-                </>
-              )}
-              . {page.versions} Versionen.
-            </p>
-            {page.rights_from && page.rights_from.id !== page.id && (
+        <aside
+          className={wide && !sideHidden ? "doku-aside doku-aside-side" : "doku-aside"}
+          aria-label="Zur Seite"
+        >
+          {wide && !sideHidden && (
+            <DokuToc editor={viewing ? viewEditor : editor} onHide={() => hideSide(true)} />
+          )}
+          {wide && !sideHidden && !viewing && <div className="doku-side-comments">{comments}</div>}
+          <details className="panel doku-side-panel doku-page-more">
+            <summary>Seite und Versionen</summary>
+            <VersionsPanel
+              pageId={page.id}
+              revision={page.versions}
+              canEdit={canChange}
+              viewing={viewing?.id ?? null}
+              onView={viewVersion}
+              onFeedback={setMessage}
+            />
+            <section className="panel doku-side-panel" aria-labelledby="doku-seite-info">
+              <h2 id="doku-seite-info">Seite</h2>
               <p className="small">
-                Eigene Rechte von „
-                <Link to={pagePath(page.rights_from.id)}>{page.rights_from.title}</Link>“.
+                Angelegt am {formatDateTime(page.created_at)}
+                {page.created_by_name && (
+                  <>
+                    {" von "}
+                    <PersonName oid={page.created_by_oid} name={page.created_by_name} />
+                  </>
+                )}
+                . Zuletzt geändert am {formatDateTime(page.updated_at)}
+                {page.updated_by_name && (
+                  <>
+                    {" von "}
+                    <PersonName oid={page.updated_by_oid} name={page.updated_by_name} />
+                  </>
+                )}
+                . {page.versions} Versionen.
               </p>
-            )}
-            {canChange && !page.locked && (
-              <button
-                type="button"
-                className="button button-secondary"
-                onClick={() => {
-                  flush();
-                  setMoveOpen(true);
-                }}
-              >
-                <Icon name="pfeil-rechts" />
-                Verschieben
-              </button>
-            )}
-            {canChange && !page.locked && (
-              <button
-                type="button"
-                className="button button-secondary doku-danger"
-                onClick={() =>
-                  ask(
-                    {
-                      title: "Seite in den Papierkorb legen?",
-                      text: "Die Seite und alle Unterseiten verschwinden. Die Doku-Verwaltung kann sie 30 Tage lang wiederherstellen.",
-                      action: "In den Papierkorb",
-                      danger: true,
-                    },
-                    () =>
-                      deletePage(page.id).then(
-                        () => {
-                          draft.current = null;
-                          notifyTreeChanged();
-                          navigate(DOKU_PATH);
-                        },
-                        (problem: unknown) =>
-                          setMessage({
-                            kind: "alert",
-                            text: errorText(problem, "Die Seite konnte nicht gelöscht werden."),
-                          }),
-                      ),
-                  )
-                }
-              >
-                <Icon name="loeschen" />
-                In den Papierkorb
-              </button>
-            )}
-          </section>
+              {page.rights_from && page.rights_from.id !== page.id && (
+                <p className="small">
+                  Eigene Rechte von „
+                  <Link to={pagePath(page.rights_from.id)}>{page.rights_from.title}</Link>“.
+                </p>
+              )}
+              {canChange && !page.locked && (
+                <button
+                  type="button"
+                  className="button button-secondary"
+                  onClick={() => {
+                    flush();
+                    setMoveOpen(true);
+                  }}
+                >
+                  <Icon name="pfeil-rechts" />
+                  Verschieben
+                </button>
+              )}
+              {canChange && !page.locked && (
+                <button
+                  type="button"
+                  className="button button-secondary doku-danger"
+                  onClick={() =>
+                    ask(
+                      {
+                        title: "Seite in den Papierkorb legen?",
+                        text: "Die Seite und alle Unterseiten verschwinden. Die Doku-Verwaltung kann sie 30 Tage lang wiederherstellen.",
+                        action: "In den Papierkorb",
+                        danger: true,
+                      },
+                      () =>
+                        deletePage(page.id).then(
+                          () => {
+                            draft.current = null;
+                            notifyTreeChanged();
+                            navigate(DOKU_PATH);
+                          },
+                          (problem: unknown) =>
+                            setMessage({
+                              kind: "alert",
+                              text: errorText(problem, "Die Seite konnte nicht gelöscht werden."),
+                            }),
+                        ),
+                    )
+                  }
+                >
+                  <Icon name="loeschen" />
+                  In den Papierkorb
+                </button>
+              )}
+            </section>
+          </details>
         </aside>
       </div>
       {moveOpen && (
@@ -727,11 +766,17 @@ export function DokuPageView({ pageId }: { pageId: string }) {
           onSaved={() => fetchPage(page.id).then((data) => apply(data, false), load)}
         />
       )}
-      {!wide && sheetOpen && !viewing && (
-        <CommentSheet onClose={() => setSheetOpen(false)}>{comments}</CommentSheet>
+      {!wide && sheetOpen && (
+        <SideSheet
+          title={viewing ? "Inhalt" : "Inhalt und Kommentare"}
+          onClose={() => setSheetOpen(false)}
+        >
+          <DokuToc editor={viewing ? viewEditor : editor} onPicked={() => setSheetOpen(false)} />
+          {!viewing && comments}
+        </SideSheet>
       )}
-      {/* Ohne Blatt und schmal: Kommentare trotzdem laden (Zahl im Knopf, Hervorhebungen) */}
-      {!wide && !sheetOpen && !viewing && <div hidden>{comments}</div>}
+      {/* Ohne Leiste und ohne Blatt: Kommentare trotzdem laden (Zahl im Knopf, Hervorhebungen) */}
+      {(wide ? sideHidden : !sheetOpen) && !viewing && <div hidden>{comments}</div>}
       {confirmDialog}
       <Feedback message={message} onClose={() => setMessage(null)} />
     </div>

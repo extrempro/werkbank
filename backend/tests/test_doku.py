@@ -19,7 +19,13 @@ from werkbank.core.deps import STEP_UP_HEADER
 from werkbank.core.models import UserSession
 from werkbank.core.sessions import SESSION_COOKIE, hash_token, now_utc
 from werkbank.main import create_app
-from werkbank.modules.doku.content import ContentError, clean_content, clean_icon, vault_items
+from werkbank.modules.doku.content import (
+    ContentError,
+    clean_content,
+    clean_icon,
+    has_foreign_attrs,
+    vault_items,
+)
 from werkbank.modules.doku.models import (
     DokuPage,
     DokuPageRight,
@@ -551,6 +557,19 @@ def test_vault_items_only_links_and_names() -> None:
             )
     with pytest.raises(ContentError):
         clean_content({"type": "doc", "content": [{"type": "bitwarden", "attrs": {"items": "{"}}]})
+
+
+def test_toc_block() -> None:
+    content, text = clean_content(
+        {"type": "doc", "content": [{"type": "toc", "attrs": {"levels": 3, "numbered": True}}]}
+    )
+    assert content["content"][0] == {"type": "toc", "attrs": {"levels": 3, "numbered": True}}
+    assert text == ""
+    for attrs in ({"levels": 4}, {"levels": "2"}, {"numbered": "ja"}):
+        with pytest.raises(ContentError):
+            clean_content({"type": "doc", "content": [{"type": "toc", "attrs": attrs}]})
+    assert not has_foreign_attrs({"type": "toc", "attrs": {"levels": 2, "numbered": False}})
+    assert has_foreign_attrs({"type": "toc", "attrs": {"levels": 2, "onclick": "x"}})
 
 
 @pytest.mark.db
