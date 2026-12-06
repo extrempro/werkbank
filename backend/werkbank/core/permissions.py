@@ -67,6 +67,16 @@ AREAS: tuple[Area, ...] = (
         ),
     ),
     Area(
+        "software",
+        "Software",
+        "Lesen: Software mit Lizenzen, Verträgen, Nutzern und Abgleich ansehen. Verwalten: "
+        "zusätzlich anlegen, ändern, Nutzerlisten pflegen und außer Betrieb nehmen.",
+        _levels(
+            ("Lesen", [Role.SOFTWARE_READER]),
+            ("Verwalten", [Role.SOFTWARE_READER, Role.SOFTWARE_MANAGER]),
+        ),
+    ),
+    Area(
         "geraete",
         "Gerätezuordnung",
         "Neue Windows-Geräte per QR-Code scannen, zur Freigabe senden und freigeben.",

@@ -20,6 +20,8 @@ const PROJECTS_READER = "Projekte.Reader";
 const PROJECTS_EDITOR = "Projekte.Editor";
 const INVENTORY_READER = "Bestand.Reader";
 const INVENTORY_EDITOR = "Bestand.Editor";
+const SOFTWARE_READER = "Software.Reader";
+const SOFTWARE_MANAGER = "Software.Manager";
 const DEVICES = "Geraete.Zuordnung";
 // Tickets: Kennzeichen aus den Rollen je Bereich (siehe navigation.ts)
 const TICKETS_MEMBER = "tickets:bereich";
@@ -2170,11 +2172,12 @@ export const AREAS: readonly Area[] = [
     id: "it-bestand",
     title: "IT-Bestand",
     summary:
-      "Vorgänge aus NinjaOne, Hardware mit Inventurnummer und Verlauf, Stellen und Arbeitsplätze, Standorte mit Grundrissen, Verleih, Ausmustern und die Stammdaten dazu.",
-    roles: [INVENTORY_READER, INVENTORY_EDITOR],
+      "Vorgänge aus NinjaOne, Hardware mit Inventurnummer und Verlauf, Software mit Lizenzen, Stellen und Arbeitsplätze, Standorte mit Grundrissen, Verleih, Ausmustern und die Stammdaten dazu.",
+    roles: [INVENTORY_READER, INVENTORY_EDITOR, SOFTWARE_READER, SOFTWARE_MANAGER],
     parts: [
       {
         title: "Vorgänge",
+        roles: [INVENTORY_READER, INVENTORY_EDITOR],
         topics: [
           {
             id: "vorgaenge",
@@ -2257,6 +2260,7 @@ export const AREAS: readonly Area[] = [
       },
       {
         title: "Bestand",
+        roles: [INVENTORY_READER, INVENTORY_EDITOR],
         topics: [
           {
             id: "hardware",
@@ -2499,6 +2503,7 @@ export const AREAS: readonly Area[] = [
       },
       {
         title: "Verleih",
+        roles: [INVENTORY_READER, INVENTORY_EDITOR],
         topics: [
           {
             id: "verleih",
@@ -2617,6 +2622,7 @@ export const AREAS: readonly Area[] = [
       },
       {
         title: "Verwaltung",
+        roles: [INVENTORY_READER, INVENTORY_EDITOR],
         topics: [
           {
             id: "stammdaten",
@@ -2641,6 +2647,62 @@ export const AREAS: readonly Area[] = [
               },
             ],
             links: [{ to: "/bestand/stammdaten", label: "Zu den Stammdaten" }],
+          },
+        ],
+      },
+      {
+        title: "Software",
+        roles: [SOFTWARE_READER, SOFTWARE_MANAGER],
+        topics: [
+          {
+            id: "software",
+            title: "Software und Pakete",
+            blocks: [
+              {
+                kind: "text",
+                text: "Unter „Software“ stehen die Programme und Dienste, die die IT betreut: mit Lizenzen, Verknüpfung zum IT-Budget, Ansprechpartnern und Entra-Gruppen. Für die Software gibt es eigene Rechte, unabhängig von der Hardware: „Software lesen“ zeigt alles, „Software verwalten“ erlaubt zusätzlich Anlegen und Ändern. Mit „Lesen“ siehst du im IT-Bestand nur die Software, wenn du keine Rechte für die Hardware hast.",
+              },
+              {
+                kind: "text",
+                text: "Die Liste zeigt je Software das Lizenzmodell und wie viele Lizenzen vergeben sind, die Verknüpfung zum IT-Budget, die Entra-Gruppen, den Abgleich und wer zuständig ist. Unter „Anzeigen“ wählst du zum Beispiel nur Software, deren Kündigungsfrist in den nächsten 90 Tagen endet, bei der Lizenzen fast voll sind (ab 95 %) oder die noch nicht mit dem IT-Budget verknüpft ist. Neben der Suche wählst du Sortierung und Gruppen; ein Klick auf eine Zeile öffnet die Software.",
+              },
+              {
+                kind: "steps",
+                items: [
+                  "Tippe auf „Software hinzufügen“ und wähle „Einzelne Software“ oder „Paket“.",
+                  "Trag den Namen ein, wähle Hersteller, Art und Status und tippe auf „Anlegen“.",
+                  "Trag in der Übersicht unter „Lizenz“ bzw. „Kontingente“ Modell, Bezugsart, Menge und, wenn bekannt, den Preis je Lizenz ein.",
+                  "Verknüpfe unter „IT-Budget“ den Vertrag, sonst einen Budgetposten oder „Keine Kosten“.",
+                  "Trag unter „Ansprechpartner“ intern Personen aus Entra und extern Kontakte aus der Partnerliste des IT-Budgets ein. Neue Partner und Kontakte landen dort automatisch.",
+                ],
+              },
+              {
+                kind: "text",
+                text: "Ein Paket fasst mehrere Programme mit gemeinsamem Vertrag zusammen, etwa eine Suite. Es hat mehrere Kontingente, zum Beispiel „Alle Apps“ und ein einzelnes Programm, jedes mit eigenem Modell, eigener Menge und eigenem Preis. Die einzelnen Programme trägst du als Bestandteile ein, mit eigenen Stichwörtern und den Kontingenten, in denen sie enthalten sind. Ein Bestandteil, den ihr nicht mehr nutzt, wird nicht mehr vorgeschlagen und ist nicht mehr wählbar; seine Tickets bleiben.",
+              },
+              {
+                kind: "terms",
+                items: [
+                  [
+                    "In Planung, In Einführung, in Betrieb",
+                    "Den Status setzt du von Hand unter „Angaben“.",
+                  ],
+                  [
+                    "Stichwörter für Tickets",
+                    "Der Name und die Stichwörter, an denen die Werkbank Tickets zur Software erkennt.",
+                  ],
+                  [
+                    "Preis je Lizenz",
+                    "Netto je Jahr. Ohne eigenen Preis rechnet die Werkbank bei einer einzelnen Software mit Vertrag die Jahreskosten durch die Menge.",
+                  ],
+                  [
+                    "Lizenzschlüssel",
+                    "Die Werkbank speichert keinen Schlüssel, nur die Adresse des Eintrags im Passwort-Tresor.",
+                  ],
+                ],
+              },
+            ],
+            links: [{ to: "/bestand/software", label: "Zur Software" }],
           },
         ],
       },

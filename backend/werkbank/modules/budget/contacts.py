@@ -307,6 +307,15 @@ def delete_contact(request: Request, contact_id: ContactId, user: Editor, db: Db
             detail=f"{row.name} wird in {used} IT-Projekt(en) verwendet. Nimm ihn dort zuerst "
             "heraus oder markiere ihn als früheren Ansprechpartner.",
         )
+    from werkbank.modules.software.usage import software_using_contact
+
+    in_software = software_using_contact(db, row.id)
+    if in_software:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=f"{row.name} wird bei {in_software} Software verwendet. Nimm ihn dort zuerst "
+            "heraus oder markiere ihn als früheren Ansprechpartner.",
+        )
     partner_id = row.partner_id
     db.execute(
         update(BudgetContract).where(BudgetContract.contact_id == row.id).values(contact_id=None)

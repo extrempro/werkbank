@@ -34,6 +34,7 @@ const FORTIGATE_READER = "FortiGate.Reader";
 const NETBIRD_READER = "NetBird.Reader";
 const PROJECT_ROLES = ["Projekte.Reader", "Projekte.Editor", "Projekte.Admin"];
 const INVENTORY_ROLES = ["Bestand.Reader", "Bestand.Editor"];
+const SOFTWARE_ROLES = ["Software.Reader", "Software.Manager"];
 const TENANT_READER = "Tenant.Reader";
 const LICENSE_MANAGER = "Lizenzen.Verwaltung";
 const LICENSE_READER = "Lizenzen.Leser";
@@ -92,6 +93,7 @@ export const MONITORING_NETBIRD_CHANGES_PATH = "/monitoring/netbird/gruppen";
 export const ADMIN_NETBIRD_PATH = "/verwaltung/netbird";
 export const PROJECTS_PATH = "/projekte";
 export const INVENTORY_HARDWARE_PATH = "/bestand/hardware";
+export const SOFTWARE_PATH = "/bestand/software";
 export const INVENTORY_MASTER_PATH = "/bestand/stammdaten";
 export const INVENTORY_LOCATIONS_PATH = "/bestand/standorte";
 export const INVENTORY_POSITIONS_PATH = "/bestand/stellen";
@@ -412,56 +414,65 @@ export function areasFor(
       groups,
     });
   }
-  if (hasAny(roles, INVENTORY_ROLES)) {
+  const inventory = hasAny(roles, INVENTORY_ROLES);
+  const software = hasAny(roles, SOFTWARE_ROLES);
+  if (inventory || software) {
+    // Software hat eigene Rechte: Wer nur sie hat, sieht im IT-Bestand nur die Software.
+    const softwareItem = software
+      ? [{ path: SOFTWARE_PATH, label: "Software", icon: "software" as const }]
+      : [];
     areas.push({
       id: "bestand",
       label: "IT-Bestand",
       short: "Bestand",
       icon: "bestand",
       section: "betrieb",
-      home: INVENTORY_HARDWARE_PATH,
-      groups: [
-        {
-          title: null,
-          items: [
-            { path: INVENTORY_CASES_PATH, label: "Vorgänge", icon: "vorgaenge" },
-            { path: INVENTORY_STATISTICS_PATH, label: "Statistik", icon: "statistik" },
-          ],
-        },
-        {
-          title: "Bestand",
-          items: [
-            { path: INVENTORY_HARDWARE_PATH, label: "Hardware", icon: "geraet" },
-            { path: INVENTORY_POSITIONS_PATH, label: "Stellen", icon: "stellen" },
-            { path: INVENTORY_WORKPLACES_PATH, label: "Arbeitsplätze", icon: "arbeitsplatz" },
-            { path: INVENTORY_LOCATIONS_PATH, label: "Standorte", icon: "standort" },
-          ],
-        },
-        {
-          title: "Ausgabe & Verleih",
-          items: [
-            { path: INVENTORY_ISSUES_PATH, label: "Ausgabe", icon: "ausgabe" },
-            { path: INVENTORY_RETURNS_PATH, label: "Rückgabe", icon: "rueckgabe" },
-            { path: INVENTORY_LOANS_PATH, label: "Verleih", icon: "verleih" },
-          ],
-        },
-        {
-          title: "Verwaltung",
-          collapsed: true,
-          items: [
-            { path: INVENTORY_MASTER_PATH, label: "Stammdaten", icon: "einstellungen" },
-            ...(roles.includes("Bestand.Editor")
-              ? [
-                  {
-                    path: INVENTORY_STAFF_IMPORT_PATH,
-                    label: "Abgleich Personalliste",
-                    icon: "import" as const,
-                  },
-                ]
-              : []),
-          ],
-        },
-      ],
+      home: inventory ? INVENTORY_HARDWARE_PATH : SOFTWARE_PATH,
+      groups: inventory
+        ? [
+            {
+              title: null,
+              items: [
+                { path: INVENTORY_CASES_PATH, label: "Vorgänge", icon: "vorgaenge" },
+                { path: INVENTORY_STATISTICS_PATH, label: "Statistik", icon: "statistik" },
+              ],
+            },
+            {
+              title: "Bestand",
+              items: [
+                { path: INVENTORY_HARDWARE_PATH, label: "Hardware", icon: "geraet" },
+                ...softwareItem,
+                { path: INVENTORY_POSITIONS_PATH, label: "Stellen", icon: "stellen" },
+                { path: INVENTORY_WORKPLACES_PATH, label: "Arbeitsplätze", icon: "arbeitsplatz" },
+                { path: INVENTORY_LOCATIONS_PATH, label: "Standorte", icon: "standort" },
+              ],
+            },
+            {
+              title: "Ausgabe & Verleih",
+              items: [
+                { path: INVENTORY_ISSUES_PATH, label: "Ausgabe", icon: "ausgabe" },
+                { path: INVENTORY_RETURNS_PATH, label: "Rückgabe", icon: "rueckgabe" },
+                { path: INVENTORY_LOANS_PATH, label: "Verleih", icon: "verleih" },
+              ],
+            },
+            {
+              title: "Verwaltung",
+              collapsed: true,
+              items: [
+                { path: INVENTORY_MASTER_PATH, label: "Stammdaten", icon: "einstellungen" },
+                ...(roles.includes("Bestand.Editor")
+                  ? [
+                      {
+                        path: INVENTORY_STAFF_IMPORT_PATH,
+                        label: "Abgleich Personalliste",
+                        icon: "import" as const,
+                      },
+                    ]
+                  : []),
+              ],
+            },
+          ]
+        : [{ title: "Bestand", items: softwareItem }],
     });
   }
   if (hasAny(roles, DOKU_ROLES)) {

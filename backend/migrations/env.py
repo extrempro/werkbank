@@ -23,6 +23,7 @@ from werkbank.modules.monitoring.zabbix import models as zabbix_models  # noqa: 
 from werkbank.modules.projects import models as projects_models  # noqa: F401
 from werkbank.modules.tenant import models as tenant_models  # noqa: F401
 from werkbank.modules.tickets import models as tickets_models  # noqa: F401
+from werkbank.modules.software import models as software_models  # noqa: F401
 from werkbank.modules.tools import models as tools_models  # noqa: F401
 
 config = context.config

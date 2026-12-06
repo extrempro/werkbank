@@ -33,14 +33,17 @@ export function ProjectPeoplePicker({
   label,
   exclude,
   onPick,
+  searchPeople = searchProjectPeople,
 }: {
   label: string;
   exclude: readonly string[];
   onPick: (person: PersonHit) => void;
+  /** Suche in Entra; ohne Angabe die der IT-Projekte */
+  searchPeople?: (query: string) => Promise<PersonHit[]>;
 }) {
   const search = useCallback(
     (query: string) =>
-      searchProjectPeople(query.trim()).then((people) => ({
+      searchPeople(query.trim()).then((people) => ({
         items: people.map((person): PersonItem => ({
           id: person.oid,
           label: person.name,
@@ -49,7 +52,7 @@ export function ProjectPeoplePicker({
         })),
         total: people.length,
       })),
-    [],
+    [searchPeople],
   );
   return (
     <ComboField<PersonItem>
