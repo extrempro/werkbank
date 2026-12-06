@@ -155,7 +155,7 @@ Status: ✅ umgesetzt und getestet · ⚠️ teilweise · ❌ offen · n/a nicht
 
 | Kapitel | Stand | Umsetzung und Belege |
 |---|---|---|
-| V1 Encoding und Sanitization | erfüllt | React-Ausgabe als Text, Doku als JSON mit Positivliste (`doku/content.py`), auch das gemeinsame Dokument der Live-Bearbeitung trägt nur Eigenschaften des Editors (P5), HTML aus Mails und Microsoft-Texten vor dem Speichern in Text umgewandelt, CSV/xlsx gegen Formeln, ORM; Tests `test_doku.py`, `test_safe_cell` |
+| V1 Encoding und Sanitization | erfüllt | React-Ausgabe als Text, Doku als JSON mit Positivliste (`doku/content.py`), Mermaid-Diagramme mit `securityLevel: "strict"` nur als Bild (`<img>`, kein HTML im DOM), auch das gemeinsame Dokument der Live-Bearbeitung trägt nur Eigenschaften des Editors (P5), HTML aus Mails und Microsoft-Texten vor dem Speichern in Text umgewandelt, CSV/xlsx gegen Formeln, ORM; Tests `test_doku.py`, `test_safe_cell` |
 | V2 Validierung und Geschäftslogik | erfüllt | Pydantic mit Längen und Wertebereichen, Höchstgröße jedes Anfragekörpers (E8), Statuswechsel mit Ausgangsprüfung (409), Grenzen für Doku-Inhalt, Rate-Limits |
 | V3 Web-Frontend | erfüllt | strikte CSP ohne `unsafe-inline`, `frame-ancestors 'none'`, Links nur https/mailto/intern ohne Backslash (E1), Service Worker ohne `/api` |
 | V4 API und Web-Services | erfüllt | Rollenprüfung je Endpunkt, Origin-Prüfung, OpenAPI aus, `no-store`, WebSocket mit Origin- und Rechteprüfung |

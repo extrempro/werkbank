@@ -2694,6 +2694,10 @@ export const AREAS: readonly Area[] = [
               },
               {
                 kind: "text",
+                text: "Diagramme: Über „/“ und „Diagramm“ entsteht ein Block mit einem kleinen Beispiel. Du beschreibst das Diagramm als Text in der Schreibweise von Mermaid, die Werkbank zeichnet es darunter, während du tippst. So entstehen Abläufe, Ablaufdiagramme zwischen Beteiligten, Zeitpläne, Zustände, Mindmaps, Kreis- und Klassendiagramme und mehr. Die Schreibweise findest du in der Anleitung von Mermaid. Stimmt etwas nicht, steht unter dem Code, in welcher Zeile der Fehler ist. Mit „accTitle: …“ gibst du dem Diagramm einen Titel, den auch Screenreader vorlesen. Beim Lesen siehst du nur das Diagramm, mit „Code anzeigen“ auch den Text; gedruckt wird nur das Diagramm. Hell oder dunkel passt sich an.",
+              },
+              {
+                kind: "text",
                 text: "Tabellen: Beim Einfügen wählst du die Größe im Raster (bis 6 × 6) und ob die erste Zeile eine Kopfzeile ist. Steht die Schreibmarke in einer Tabelle, erscheint darüber die Leiste „Tabelle“: Zeile darüber oder darunter, Spalte links oder rechts, Zeile oder Spalte löschen, Kopfzeile an oder aus und „Tabelle löschen“ (mit Rückfrage, Strg+Z holt sie zurück). Die Zelle mit der Schreibmarke ist umrandet, ihre Zeile und Spalte leicht hinterlegt; die Leiste zeigt, wo du bist. „Zeile hinzufügen“ unter der Tabelle und das Plus rechts daneben hängen am Ende an. Mit Tab springst du zur nächsten Zelle, in der letzten Zelle entsteht eine neue Zeile. Am Handy stehen „Zeile +“, „Spalte +“, „Kopfzeile“ und „Mehr …“ unten am Bildschirm; „Mehr …“ öffnet alle übrigen Aktionen. Breite Tabellen schiebst du seitlich.",
               },
               {

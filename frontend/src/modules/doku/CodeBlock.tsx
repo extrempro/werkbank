@@ -8,6 +8,8 @@ import {
 } from "@tiptap/react";
 import { createLowlight } from "lowlight";
 import { Icon } from "../../components/Icon";
+import { InfoTip } from "../../components/InfoTip";
+import { renderDiagram, type DiagramResult } from "./mermaid";
 // Version von highlight.js (package.json): lowlight 3.3.0 lässt nur ~11.11.0 zu, deshalb 11.11.x
 // statt der neueren 11.12. Anheben, sobald eine neue lowlight-Version höhere Versionen erlaubt.
 import bash from "highlight.js/lib/languages/bash";
@@ -42,6 +44,7 @@ export const CODE_LANGUAGES: readonly { id: string; label: string }[] = [
   { id: "css", label: "CSS" },
   { id: "markdown", label: "Markdown" },
   { id: "diff", label: "Diff" },
+  { id: "mermaid", label: "Mermaid (Diagramm)" },
 ];
 
 const registered = createLowlight({
@@ -76,8 +79,67 @@ export function codeLanguage(value: unknown): string {
   return typeof value === "string" && CODE_LANGUAGES.some((item) => item.id === value) ? value : "";
 }
 
+/** Wartezeit nach dem Tippen, bevor das Diagramm neu gezeichnet wird. */
+const DIAGRAM_DELAY_MS = 400;
+
+/** Gezeichnetes Mermaid-Diagramm zum Code des Blocks; Fehler mit der Meldung von Mermaid. */
+export function DiagramView({ code, editable }: { code: string; editable: boolean }) {
+  const [result, setResult] = useState<DiagramResult | null>(null);
+  // Hell oder dunkel umgestellt: neu zeichnen, damit die Farben passen
+  const [theme, setTheme] = useState(() => document.documentElement.dataset.theme ?? "");
+  useEffect(() => {
+    const observer = new MutationObserver(() =>
+      setTheme(document.documentElement.dataset.theme ?? ""),
+    );
+    observer.observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ["data-theme"],
+    });
+    return () => observer.disconnect();
+  }, []);
+  useEffect(() => {
+    let current = true;
+    const timer = window.setTimeout(
+      () => {
+        void renderDiagram(code).then((next) => {
+          if (current) setResult(next);
+        });
+      },
+      editable ? DIAGRAM_DELAY_MS : 0,
+    );
+    return () => {
+      current = false;
+      window.clearTimeout(timer);
+    };
+  }, [code, editable, theme]);
+
+  if (result === null) {
+    return (
+      <div className="doku-diagram doku-diagram-loading" contentEditable={false}>
+        Diagramm wird gezeichnet …
+      </div>
+    );
+  }
+  if (!result.ok) {
+    return (
+      <div className="doku-diagram doku-diagram-error" contentEditable={false}>
+        <strong>Das Diagramm kann nicht gezeichnet werden.</strong>
+        <pre>{result.error}</pre>
+      </div>
+    );
+  }
+  return (
+    <div className="doku-diagram" contentEditable={false}>
+      <img src={result.src} alt={result.alt} width={result.width} height={result.height} />
+    </div>
+  );
+}
+
 function CodeView({ node, editor, updateAttributes }: ReactNodeViewProps) {
   const language = codeLanguage(node.attrs.language);
+  const diagram = language === "mermaid";
+  const [showCode, setShowCode] = useState(false);
+  const codeVisible = !diagram || editor.isEditable || showCode;
   const label = CODE_LANGUAGES.find((item) => item.id === language)?.label ?? "Text";
   const [copied, setCopied] = useState<"ja" | "fehler" | null>(null);
   const selectId = useId();
@@ -103,7 +165,10 @@ function CodeView({ node, editor, updateAttributes }: ReactNodeViewProps) {
   };
 
   return (
-    <NodeViewWrapper as="figure" className="doku-code">
+    <NodeViewWrapper
+      as="figure"
+      className={`doku-code${diagram ? " doku-code-diagram" : ""}${codeVisible ? "" : " doku-code-hidden"}`}
+    >
       <figcaption className="doku-code-bar" contentEditable={false}>
         {editor.isEditable ? (
           <>
@@ -126,6 +191,18 @@ function CodeView({ node, editor, updateAttributes }: ReactNodeViewProps) {
         ) : (
           <span className="doku-code-label">{label}</span>
         )}
+        {diagram && <InfoTip term="doku.diagramm" />}
+        {diagram && !editor.isEditable && (
+          <button
+            type="button"
+            className="doku-code-copy"
+            aria-expanded={showCode}
+            onClick={() => setShowCode((value) => !value)}
+          >
+            <Icon name="encoding" />
+            {showCode ? "Code ausblenden" : "Code anzeigen"}
+          </button>
+        )}
         <button
           type="button"
           className="doku-code-copy"
@@ -147,6 +224,7 @@ function CodeView({ node, editor, updateAttributes }: ReactNodeViewProps) {
       <pre>
         <NodeViewContent<"code"> as="code" className={language ? `language-${language}` : ""} />
       </pre>
+      {diagram && <DiagramView code={node.textContent} editable={editor.isEditable} />}
     </NodeViewWrapper>
   );
 }

@@ -705,6 +705,95 @@ test("Doku: Codeblock mit Sprache und Hervorhebung", async ({
   await expectNoA11yViolations(page);
 });
 
+test("Doku: Diagramm mit Mermaid zeichnen, lesen und drucken", async ({
+  page,
+  browser,
+}, testInfo) => {
+  const stamp = `${testInfo.project.name}-${Date.now()}`.replace(/\s+/g, "-");
+  const s = await setup(browser, stamp);
+  const editor = await apiAs(browser, ["Doku.Nutzer"], s.editor);
+  const created = await editor.post("/api/doku/pages", {
+    data: { space_id: s.spaceId, title: `Diagramm ${stamp}` },
+    headers: HEADERS,
+  });
+  const id = ((await created.json()) as { id: string }).id;
+  const blocked: string[] = [];
+  page.on("console", (message) => {
+    if (
+      /Content Security Policy/i.test(message.text()) &&
+      !/style/i.test(message.text())
+    ) {
+      blocked.push(message.text());
+    }
+  });
+
+  await loginAs(page, ["Doku.Nutzer"], s.editor);
+  await page.goto(`/doku/seite/${id}`);
+  const content = page.locator(".doku-content");
+  await content.click();
+  await page.keyboard.press("/");
+  await page
+    .getByRole("combobox", { name: "Baustein suchen" })
+    .fill("Diagramm");
+  await page.keyboard.press("Enter");
+
+  const block = content.locator(".doku-code");
+  await expect(block.getByRole("combobox", { name: "Sprache" })).toHaveValue(
+    "mermaid",
+  );
+  // Beispiel ist gezeichnet, der Titel aus „accTitle“ ist die Beschreibung des Bilds
+  const image = block.getByRole("img", { name: /^Ablauf/ });
+  await expect(image).toBeVisible();
+  expect(
+    await image.evaluate((img: HTMLImageElement) => img.naturalWidth),
+  ).toBeGreaterThan(100);
+  await expect(image).toHaveAttribute("src", /^data:image\/svg\+xml/);
+  await expectNoA11yViolations(page);
+
+  // Fehler im Code: Meldung statt Bild
+  await block.locator("code").click();
+  await page.keyboard.press("End");
+  await page.keyboard.type(" --> --> ]]");
+  await expect(
+    block.getByText("Das Diagramm kann nicht gezeichnet werden."),
+  ).toBeVisible();
+  await page.keyboard.press("Control+z");
+  await expect(block.getByRole("img", { name: /^Ablauf/ })).toBeVisible();
+  // gespeichert ist nur Text im Codeblock
+  await expect
+    .poll(async () => {
+      const saved = await editor.get(`/api/doku/pages/${id}`);
+      const node = (
+        (await saved.json()) as {
+          content: {
+            content: { type: string; attrs?: { language?: string } }[];
+          };
+        }
+      ).content.content[0];
+      return `${node?.type}:${node?.attrs?.language}`;
+    })
+    .toBe("codeBlock:mermaid");
+
+  // Lesen: Bild, der Code erst auf Wunsch; beim Drucken nur das Bild
+  await loginAs(page, ["Doku.Nutzer"], s.reader);
+  await page.goto(`/doku/seite/${id}`);
+  const read = page.locator(".doku-content .doku-code");
+  await expect(read.getByRole("img", { name: /^Ablauf/ })).toBeVisible();
+  await expect(read.locator("pre code")).toBeHidden();
+  await read.getByRole("button", { name: "Code anzeigen" }).click();
+  await expect(read.locator("pre code")).toContainText("flowchart LR");
+  await expectNoA11yViolations(page);
+  await page.emulateMedia({ media: "print" });
+  await expect(read.locator("pre code")).toBeHidden();
+  await expect(read.getByRole("img", { name: /^Ablauf/ })).toBeVisible();
+  await page.emulateMedia({ media: "screen" });
+  await testInfo.attach("diagramm", {
+    body: await read.screenshot(),
+    contentType: "image/png",
+  });
+  expect(blocked).toEqual([]);
+});
+
 test("Doku: Seite und Unterseite über das Plus im Baum, mit Emoji", async ({
   page,
   browser,

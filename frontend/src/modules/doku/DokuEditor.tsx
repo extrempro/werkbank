@@ -218,6 +218,21 @@ const BLOCKS: readonly BlockChoice[] = [
     run: (e) => e.chain().focus().toggleCodeBlock().run(),
   },
   {
+    id: "diagramm",
+    label: "Diagramm",
+    hint: "Ablauf, Zeitplan, Struktur (Mermaid)",
+    run: (e) =>
+      e
+        .chain()
+        .focus()
+        .insertContent({
+          type: "codeBlock",
+          attrs: { language: "mermaid" },
+          content: [{ type: "text", text: DIAGRAM_EXAMPLE }],
+        })
+        .run(),
+  },
+  {
     id: "zitat",
     label: "Zitat",
     hint: "eingerückter Text",
@@ -251,6 +266,10 @@ const BLOCKS: readonly BlockChoice[] = [
     open: "bitwarden",
   },
 ];
+
+/** Anfang für ein neues Diagramm: zeigt die Schreibweise und den Titel für Screenreader */
+export const DIAGRAM_EXAMPLE =
+  "flowchart LR\n  accTitle: Ablauf\n  A[Antrag] --> B{Geprüft?}\n  B -->|ja| C[Freigabe]\n  B -->|nein| A";
 
 /** Abstand zwischen Schreibmarke und Menü sowie zum Rand in Pixeln */
 const POPOVER_GAP = 6;
