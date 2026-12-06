@@ -135,11 +135,48 @@ export function DiagramView({ code, editable }: { code: string; editable: boolea
   );
 }
 
-function CodeView({ node, editor, updateAttributes }: ReactNodeViewProps) {
+/** Steht die Schreibmarke im Block? Dann zeigt ein Diagramm beim Bearbeiten seinen Code. */
+function useCaretInside(
+  editor: ReactNodeViewProps["editor"],
+  getPos: ReactNodeViewProps["getPos"],
+  size: number,
+  active: boolean,
+): boolean {
+  const [inside, setInside] = useState(false);
+  useEffect(() => {
+    if (!active) {
+      return;
+    }
+    const check = () => {
+      const pos = typeof getPos === "function" ? getPos() : undefined;
+      if (typeof pos !== "number") {
+        setInside(false);
+        return;
+      }
+      const { from, to } = editor.state.selection;
+      setInside(editor.isFocused && from > pos && to < pos + size);
+    };
+    check();
+    editor.on("selectionUpdate", check);
+    editor.on("focus", check);
+    editor.on("blur", check);
+    return () => {
+      editor.off("selectionUpdate", check);
+      editor.off("focus", check);
+      editor.off("blur", check);
+    };
+  }, [editor, getPos, size, active]);
+  return active && inside;
+}
+
+function CodeView({ node, editor, getPos, updateAttributes }: ReactNodeViewProps) {
   const language = codeLanguage(node.attrs.language);
   const diagram = language === "mermaid";
   const [showCode, setShowCode] = useState(false);
-  const codeVisible = !diagram || editor.isEditable || showCode;
+  const editing = useCaretInside(editor, getPos, node.nodeSize, diagram && editor.isEditable);
+  // Diagramm: nur die Grafik; Code mit „Code anzeigen“ (je Diagramm, nur für mich) oder
+  // beim Bearbeiten, solange die Schreibmarke im Code steht
+  const codeVisible = !diagram || showCode || editing;
   const label = CODE_LANGUAGES.find((item) => item.id === language)?.label ?? "Text";
   const [copied, setCopied] = useState<"ja" | "fehler" | null>(null);
   const selectId = useId();
@@ -192,15 +229,17 @@ function CodeView({ node, editor, updateAttributes }: ReactNodeViewProps) {
           <span className="doku-code-label">{label}</span>
         )}
         {diagram && <InfoTip term="doku.diagramm" />}
-        {diagram && !editor.isEditable && (
+        {diagram && (
           <button
             type="button"
             className="doku-code-copy"
-            aria-expanded={showCode}
+            aria-expanded={codeVisible}
+            disabled={editing}
+            title={editing ? "Der Code bleibt sichtbar, solange du darin schreibst." : undefined}
             onClick={() => setShowCode((value) => !value)}
           >
             <Icon name="encoding" />
-            {showCode ? "Code ausblenden" : "Code anzeigen"}
+            {codeVisible ? "Code ausblenden" : "Code anzeigen"}
           </button>
         )}
         <button

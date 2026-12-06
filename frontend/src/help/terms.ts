@@ -683,6 +683,11 @@ export const HELP = {
     text: "Aus dem Text im Block zeichnet die Werkbank ein Diagramm, etwa einen Ablauf oder einen Zeitplan. Mit „accTitle: …“ gibst du ihm einen Titel, den auch Screenreader vorlesen.",
     topic: ["doku", "seiten"],
   },
+  "doku.inhalt": {
+    term: "Auf dieser Seite",
+    text: "Die Überschriften der Seite. Ein Klick springt dorthin; hervorgehoben ist der Abschnitt, in dem du gerade liest.",
+    topic: ["doku", "doku-inhalt"],
+  },
   "doku.kommentare": {
     term: "Kommentare",
     text: "Markiere Text und kommentiere ihn; mit @ erwähnst du jemanden, der die Seite lesen darf. Kommentieren darf jede Person, die die Seite lesen darf.",

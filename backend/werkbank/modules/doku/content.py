@@ -130,6 +130,11 @@ _NODES: dict[str, dict[str, Any]] = {
         "months": lambda v: v is None or v in (3, 6, 12),
     },
     "bitwarden": {"items": _valid_vault_items},
+    # Inhaltsverzeichnis: Überschriften bis Ebene, nummeriert
+    "toc": {
+        "levels": lambda v: v in (1, 2, 3),
+        "numbered": lambda v: isinstance(v, bool),
+    },
 }
 _CELL_ATTRS = {
     "colspan": lambda v: isinstance(v, int) and 1 <= v <= 50,

@@ -1,4 +1,4 @@
-import { act, cleanup, render, screen } from "@testing-library/react";
+import { act, fireEvent, cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Editor } from "@tiptap/react";
 import { DokuEditor, DIAGRAM_EXAMPLE } from "./DokuEditor";
@@ -72,7 +72,7 @@ describe("Doku: Diagramme (Mermaid)", () => {
     expect(container.querySelector(".doku-code")).not.toHaveClass("doku-code-hidden");
   });
 
-  it("zeigt beim Bearbeiten Code und Diagramm, Fehler als Meldung", async () => {
+  it("zeigt beim Bearbeiten das Diagramm, den Code auf Wunsch, Fehler als Meldung", async () => {
     render_.mockRejectedValue(new Error("Parse error on line 1:\nExpecting 'NEWLINE'"));
     let editor: Editor | null = null;
     render(
@@ -99,6 +99,15 @@ describe("Doku: Diagramme (Mermaid)", () => {
       await screen.findByText("Das Diagramm kann nicht gezeichnet werden.", {}, { timeout: 3000 }),
     ).toBeInTheDocument();
     expect(screen.getByText(/Parse error on line 1/)).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Code anzeigen" })).toBeNull();
+    // Ohne Schreibmarke im Block nur die Grafik; „Code anzeigen“ blendet ihn ein
+    const toggle = screen.getByRole("button", { name: "Code anzeigen" });
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+    expect(document.querySelector(".doku-code-hidden")).not.toBeNull();
+    fireEvent.click(toggle);
+    expect(screen.getByRole("button", { name: "Code ausblenden" })).toHaveAttribute(
+      "aria-expanded",
+      "true",
+    );
+    expect(document.querySelector(".doku-code-hidden")).toBeNull();
   });
 });
