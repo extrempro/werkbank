@@ -4,6 +4,16 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.238.0] – 2026-12-06
+
+### Neu
+
+- **IT-Bestand › Software (Teil 1 von 4):** Neuer Bereich für Programme, Dienste und Pakete mit eigenen Rechten „Software lesen“ und „Software verwalten“ (`Software.Reader`, `Software.Manager`). Software mit Status, Hersteller aus der Partnerliste des IT-Budgets, Stichwörtern für Tickets, Verweis auf den Passwort-Tresor und App-ID in Entra; Pakete mit Bestandteilen; Kontingente mit Lizenzmodell, Bezugsart, Menge und Preis je Lizenz (ohne Preis aus dem Vertrag gerechnet); Verknüpfung mit Vertrag, Budgetposten oder „keine Kosten“; Ansprechpartner wie im Projekt, neue landen im IT-Budget. Liste mit Ansichten (Abgleich offen, ohne Budget, Kündigungsfrist in 90 Tagen, Lizenzen fast voll, außer Betrieb), Suche der Werkbank. Verträge, Posten, Partner und Ansprechpartner, die eine Software nutzt, lassen sich im IT-Budget nicht löschen. Migration `0127`, API `/api/software`, Handbuch, Info-Symbole, Datenschutz und Spec ergänzt.
+
+### Geändert
+
+- Die Ansprechpartner-Ansicht der IT-Projekte ist für weitere Bereiche nutzbar (`ContactsSource`).
+
 ## [0.237.0] – 2026-12-06
 
 ### Neu
