@@ -36,6 +36,9 @@ class Role(StrEnum):
     PROJECTS_ADMIN = "Projekte.Admin"
     INVENTORY_READER = "Bestand.Reader"
     INVENTORY_EDITOR = "Bestand.Editor"
+    # Software im IT-Bestand: lesen bzw. verwalten (eigene Rechte, unabhängig von der Hardware)
+    SOFTWARE_READER = "Software.Reader"
+    SOFTWARE_MANAGER = "Software.Manager"
     DEVICES_ASSOCIATION = "Geraete.Zuordnung"
     TICKETS_USER = "Tickets.Nutzer"
     TICKETS_MANAGER = "Tickets.Verwaltung"

@@ -96,6 +96,8 @@ from werkbank.modules.projects.evidence_api import router as projects_evidence_r
 from werkbank.modules.projects.schedule_api import router as projects_schedule_router
 from werkbank.modules.projects.search import projects_search
 from werkbank.modules.projects.team_api import router as projects_team_router
+from werkbank.modules.software.api import router as software_router
+from werkbank.modules.software.search import software_search
 from werkbank.modules.tenant.api import router as tenant_router
 from werkbank.modules.tenant.tasks import tenant_tasks
 from werkbank.modules.tenant.usage_api import router as tenant_usage_router
@@ -173,6 +175,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         budget_search,
         projects_search,
         inventory_search,
+        software_search,
     ]
     # Reihenfolge: zuletzt hinzugefügt = äußerste Schicht. Sicherheits-Header immer setzen.
     app.add_middleware(
@@ -198,6 +201,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(tasks_router)
     app.include_router(push_router)
     app.include_router(notifications_router)
+    app.include_router(software_router)
     app.include_router(feedback_router)
     app.include_router(m365_snapshots_router)
     app.include_router(m365_bulk_router)

@@ -13,13 +13,52 @@ import {
   addContacts,
   fetchPartnerChoices,
   removeContact,
+  searchProjectPeople,
   type Contact,
+  type NewContact,
   type PartnerChoice,
   type PersonHit,
 } from "./api";
 import { ProjectPeoplePicker } from "./ProjectTeam";
 
 type Message = { kind: "status" | "alert"; text: string } | null;
+
+export interface ContactAddBody {
+  kind: "intern" | "extern";
+  role: string;
+  oid?: string;
+  name?: string;
+  budget_contact_ids?: number[];
+  new_contact?: NewContact;
+}
+
+/** Wo die Ansprechpartner hängen (Projekt, Software): Schnittstelle und Texte. */
+export interface ContactsSource {
+  add: (body: ContactAddBody) => Promise<Contact[]>;
+  remove: (contactId: number) => Promise<Contact[]>;
+  partners: () => Promise<PartnerChoice[]>;
+  people: (query: string) => Promise<PersonHit[]>;
+  /** „dem Projekt“, „der Software“ */
+  dative: string;
+  /** Beschriftung der Rolle, z. B. „Rolle im Projekt (freiwillig)“ */
+  roleLabel: string;
+  rolePlaceholder: string;
+  /** Hinweis zu neuen Partnern, z. B. „Solange ein Projekt sie nutzt, …“ */
+  partnerNote: string;
+}
+
+export function projectContactsSource(projectId: number): ContactsSource {
+  return {
+    add: (body) => addContacts(projectId, body),
+    remove: (contactId) => removeContact(projectId, contactId),
+    partners: fetchPartnerChoices,
+    people: searchProjectPeople,
+    dative: "dem Projekt",
+    roleLabel: "Rolle im Projekt (freiwillig)",
+    rolePlaceholder: "z. B. Projektleitung Dienstleister",
+    partnerNote: "Solange ein Projekt sie nutzt, lassen sie sich dort nicht löschen.",
+  };
+}
 
 /** Ein externer Ansprechpartner als Karte: Funktion, Zuständigkeiten, Kontaktwege. */
 function ContactCard({ contact, action }: { contact: Contact; action?: ReactNode }) {
@@ -61,15 +100,22 @@ function ContactCard({ contact, action }: { contact: Contact; action?: ReactNode
 /** Ansprechpartner des Projekts: intern mit Avatar, extern nach Partner gruppiert. */
 export function ContactsPanel({
   projectId,
+  source: given,
   contacts,
   canEdit,
   onChanged,
+  headingId = "uebersicht-ansprechpartner",
+  className = "panel project-full",
 }: {
-  projectId: number;
+  projectId?: number;
+  source?: ContactsSource;
   contacts: Contact[];
   canEdit: boolean;
   onChanged: (next: Contact[]) => void;
+  headingId?: string;
+  className?: string;
 }) {
+  const source = given ?? projectContactsSource(projectId ?? 0);
   const [adding, setAdding] = useState(false);
   const [message, setMessage] = useState<Message>(null);
   const internal = contacts.filter((contact) => contact.kind === "intern");
@@ -81,10 +127,11 @@ export function ContactsPanel({
   }
 
   const remove = (contact: Contact) =>
-    removeContact(projectId, contact.id)
+    source
+      .remove(contact.id)
       .then((next) => {
         onChanged(next);
-        setMessage({ kind: "status", text: `${contact.name} steht nicht mehr im Projekt.` });
+        setMessage({ kind: "status", text: `${contact.name} ist aus ${source.dative} genommen.` });
       })
       .catch((error: unknown) =>
         setMessage({ kind: "alert", text: errorText(error, "Konnte nicht entfernt werden.") }),
@@ -93,15 +140,15 @@ export function ContactsPanel({
     canEdit ? (
       <ConfirmButton
         className="row-button project-contact-remove"
-        aria-label={`${contact.name} aus dem Projekt nehmen`}
-        title="Aus dem Projekt nehmen"
+        aria-label={`${contact.name} aus ${source.dative} nehmen`}
+        title={`Aus ${source.dative} nehmen`}
         confirm={{
-          title: "Aus dem Projekt nehmen?",
+          title: `Aus ${source.dative} nehmen?`,
           text:
             contact.kind === "extern"
-              ? `${contact.name} steht danach nicht mehr in diesem Projekt. In der Partnerliste des IT-Budgets bleibt der Eintrag.`
-              : `${contact.name} steht danach nicht mehr als Ansprechpartner in diesem Projekt.`,
-          action: "Aus dem Projekt nehmen",
+              ? `${contact.name} steht danach nicht mehr als Ansprechpartner bei ${source.dative}. In der Partnerliste des IT-Budgets bleibt der Eintrag.`
+              : `${contact.name} steht danach nicht mehr als Ansprechpartner bei ${source.dative}.`,
+          action: `Aus ${source.dative} nehmen`,
         }}
         onConfirm={() => remove(contact)}
       >
@@ -110,9 +157,9 @@ export function ContactsPanel({
     ) : null;
 
   return (
-    <section className="panel project-full" aria-labelledby="uebersicht-ansprechpartner">
+    <section className={className} aria-labelledby={headingId}>
       <div className="panel-head">
-        <h2 id="uebersicht-ansprechpartner">Ansprechpartner</h2>
+        <h2 id={headingId}>Ansprechpartner</h2>
         {canEdit && (
           <button type="button" className="button button-secondary" onClick={() => setAdding(true)}>
             Hinzufügen
@@ -158,7 +205,7 @@ export function ContactsPanel({
       <Feedback message={message} onClose={() => setMessage(null)} />
       {adding && (
         <AddContactDialog
-          projectId={projectId}
+          source={source}
           onClose={() => setAdding(false)}
           onAdded={(next) => {
             onChanged(next);
@@ -173,11 +220,11 @@ export function ContactsPanel({
 
 /** Ansprechpartner hinzufügen: intern aus Entra oder extern aus der Partnerliste des Budgets. */
 function AddContactDialog({
-  projectId,
+  source,
   onClose,
   onAdded,
 }: {
-  projectId: number;
+  source: ContactsSource;
   onClose: () => void;
   onAdded: (next: Contact[]) => void;
 }) {
@@ -199,16 +246,19 @@ function AddContactDialog({
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
-    fetchPartnerChoices().then(setPartners, (problem: unknown) =>
-      setError(errorText(problem, "Die Partner konnten nicht geladen werden.")),
-    );
+    source
+      .partners()
+      .then(setPartners, (problem: unknown) =>
+        setError(errorText(problem, "Die Partner konnten nicht geladen werden.")),
+      );
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- einmal beim Öffnen
   }, []);
 
   const partner = partners?.find((entry) => String(entry.id) === partnerId) ?? null;
 
   const onSubmit = (event: FormEvent) => {
     event.preventDefault();
-    let request: Parameters<typeof addContacts>[1];
+    let request: ContactAddBody;
     if (kind === "intern") {
       if (!person) {
         setError("Bitte wähle eine Person aus.");
@@ -250,7 +300,8 @@ function AddContactDialog({
     }
     setBusy(true);
     setError(null);
-    addContacts(projectId, request)
+    source
+      .add(request)
       .then(onAdded)
       .catch((problem: unknown) => {
         setError(errorText(problem, "Die Ansprechpartner konnten nicht hinzugefügt werden."));
@@ -297,7 +348,12 @@ function AddContactDialog({
                 </button>
               </p>
             ) : (
-              <ProjectPeoplePicker label="Person" exclude={[]} onPick={setPerson} />
+              <ProjectPeoplePicker
+                label="Person"
+                exclude={[]}
+                onPick={setPerson}
+                searchPeople={source.people}
+              />
             )
           ) : (
             <>
@@ -423,18 +479,18 @@ function AddContactDialog({
                 </fieldset>
               )}
               <p className="hint-box small">
-                Neue Partner und Ansprechpartner landen in der Partnerliste des IT-Budgets. Solange
-                ein Projekt sie nutzt, lassen sie sich dort nicht löschen.
+                Neue Partner und Ansprechpartner landen in der Partnerliste des IT-Budgets.{" "}
+                {source.partnerNote}
               </p>
             </>
           )}
-          <Field label="Rolle im Projekt (freiwillig)">
+          <Field label={source.roleLabel}>
             {(control) => (
               <input
                 {...control}
                 type="text"
                 maxLength={120}
-                placeholder="z. B. Projektleitung Dienstleister"
+                placeholder={source.rolePlaceholder}
                 value={role}
                 onChange={(event) => setRole(event.target.value)}
               />

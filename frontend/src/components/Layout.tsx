@@ -76,6 +76,7 @@ import {
   INVENTORY_MASTER_PATH,
   INVENTORY_POSITIONS_PATH,
   INVENTORY_WORKPLACES_PATH,
+  SOFTWARE_PATH,
   LICENSES_PATH,
   LICENSING_DEVIATIONS_PATH,
   LICENSING_CASES_PATH,
@@ -159,6 +160,9 @@ import { InventoryStatisticsPage } from "../modules/inventory/StatisticsPage";
 import { StaffImportPage } from "../modules/inventory/StaffImportPage";
 import { LocationsPage } from "../modules/inventory/LocationsPage";
 import { PositionDetailPage, PositionsPage } from "../modules/inventory/PositionsPage";
+import { parseSoftwarePath } from "../modules/software/api";
+import { SoftwareDetailPage } from "../modules/software/SoftwareDetailPage";
+import { SoftwarePage } from "../modules/software/SoftwarePage";
 import { WorkplaceDetailPage, WorkplacesPage } from "../modules/inventory/WorkplacesPage";
 import { MasterDataPage } from "../modules/inventory/MasterDataPage";
 import { parseProjectPath } from "../modules/projects/api";
@@ -479,6 +483,7 @@ export function Layout({ me }: LayoutProps) {
   const hardwareRoute = parseHardwarePath(path);
   const locationRoute = parseLocationPath(path);
   const positionRoute = parsePositionPath(path);
+  const softwareRoute = parseSoftwarePath(path);
   const caseRoute = parseCasePath(path);
   const ticketRoute = parseTicketPath(path);
   // Leiste „Favoriten“ und „Geöffnet“ nur für Personen mit Rechten in einem Ticket-Bereich
@@ -634,6 +639,17 @@ export function Layout({ me }: LayoutProps) {
         key={hardwareRoute.id}
         hardwareId={hardwareRoute.id}
         tab={hardwareRoute.tab}
+        roles={me.roles}
+      />
+    );
+  } else if (path === SOFTWARE_PATH && current) {
+    page = <SoftwarePage roles={me.roles} />;
+  } else if (softwareRoute !== null && items.some((item) => item.path === SOFTWARE_PATH)) {
+    page = (
+      <SoftwareDetailPage
+        key={softwareRoute.id}
+        softwareId={softwareRoute.id}
+        tab={softwareRoute.tab}
         roles={me.roles}
       />
     );

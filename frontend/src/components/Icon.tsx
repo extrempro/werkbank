@@ -142,6 +142,8 @@ const PATHS = {
   lautsprecher: ["M11 5L6 9H2v6h4l5 4V5z", "M15.5 8.5a5 5 0 0 1 0 7", "M18.5 5.5a9 9 0 0 1 0 13"],
   evergreen: ["M12 3l6 8h-4l5 7H5l5-7H6z", "M12 18v3"],
   geraet: ["M5 5h14v10H5z", "M3 19h18", "M9 15l-1 4", "M15 15l1 4"],
+  // Software: Fenster mit Code-Klammern
+  software: ["M4 5h16v14H4z", "M4 9h16", "M10 12l-2 2 2 2", "M14 12l2 2-2 2"],
   stern: ["M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z"],
   "pfeil-unten": ["M6 9l6 6 6-6"],
   "pfeil-rechts": ["M9 6l6 6-6 6"],

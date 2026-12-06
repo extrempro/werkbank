@@ -915,6 +915,46 @@ export const HELP = {
     text: "Jedes Speichern legt einen Stand an, die letzten 20 bleiben. Zurückholen speichert einen alten Stand als neuen.",
     topic: ["it-tools", "acl-simulator"],
   },
+  "software.status": {
+    term: "Status der Software",
+    text: "In Planung, In Einführung oder in Betrieb setzt du von Hand. Außer Betrieb nimmst du eine Software über den eigenen Knopf, damit die Folgen klar sind.",
+    topic: ["it-bestand", "software"],
+  },
+  "software.stichwoerter": {
+    term: "Stichwörter für Tickets",
+    text: "Taucht der Name oder eines dieser Wörter in Betreff oder Text eines Tickets auf, schlägt die Werkbank die Software am Ticket vor.",
+    topic: ["it-bestand", "software"],
+  },
+  "software.app-id": {
+    term: "App-ID der Unternehmens-App",
+    text: "Die Anwendungs-ID der App in Entra. Darüber zeigt die Werkbank bei der Software, wann ihre SSO-Zertifikate und Secrets ablaufen.",
+    topic: ["it-bestand", "software"],
+  },
+  "software.lizenzmodell": {
+    term: "Lizenzmodell",
+    text: "Wie die Lizenzen gezählt werden: pro Person, pro Gerät, als gleichzeitige Nutzung und so weiter. Pro Person gleicht die Werkbank mit der Nutzerliste und Entra ab.",
+    topic: ["it-bestand", "software"],
+  },
+  "software.preis": {
+    term: "Preis je Lizenz und Jahr",
+    text: "Netto, für die Kosten je Abteilung. Ohne eigenen Preis rechnet die Werkbank bei einer einzelnen Software die Vertragskosten durch die Menge.",
+    topic: ["it-bestand", "software"],
+  },
+  "software.kontingent": {
+    term: "Kontingent einer Software",
+    text: "Lizenzen, die gemeinsam bezogen werden, etwa „Alle Apps“ eines Pakets. Jedes Kontingent hat ein eigenes Modell, eine eigene Menge, Nutzerliste und Entra-Gruppe.",
+    topic: ["it-bestand", "software"],
+  },
+  "software.bestandteil": {
+    term: "Bestandteil",
+    text: "Ein einzelnes Programm in einem Paket. Es ist in Tickets und Doku wählbar, hat aber keinen eigenen Vertrag und keine eigenen Lizenzen.",
+    topic: ["it-bestand", "software"],
+  },
+  "software.kuendigung": {
+    term: "Kündigung bis",
+    text: "Der letzte Tag, an dem der Vertrag zum Ende der Laufzeit gekündigt sein muss. Er kommt aus dem Vertrag im IT-Budget.",
+    topic: ["it-bestand", "software"],
+  },
 } as const satisfies Record<string, HelpTerm>;
 
 export type HelpKey = keyof typeof HELP;
@@ -1000,6 +1040,7 @@ export const PAGE_HELP: Readonly<Record<string, readonly TopicRef[]>> = {
   "/bestand/vorgaenge": [["it-bestand", "vorgaenge"]],
   "/bestand/statistik": [["it-bestand", "statistik"]],
   "/bestand/hardware": [["it-bestand", "hardware"]],
+  "/bestand/software": [["it-bestand", "software"]],
   "/bestand/stellen": [["it-bestand", "stellen"]],
   "/bestand/personalliste": [["it-bestand", "personalliste"]],
   "/bestand/arbeitsplaetze": [["it-bestand", "arbeitsplaetze"]],

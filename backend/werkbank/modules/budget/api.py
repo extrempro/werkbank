@@ -2277,6 +2277,9 @@ def merge_partner(
         .where(ProjectEvidence.partner_id == source.id)
         .values(partner_id=target.id)
     )
+    from werkbank.modules.software.usage import move_partner
+
+    move_partner(db, source.id, target.id)
     write_audit(
         db,
         module=MODULE,
@@ -2337,6 +2340,14 @@ def delete_contract(
     row: BudgetContract | None = db.get(BudgetContract, contract_id)
     if row is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Nicht gefunden")
+    from werkbank.modules.software.usage import software_using_contract
+
+    used = software_using_contract(db, row.id)
+    if used:
+        raise _blocked(
+            f"Der Vertrag ist mit {used} Software verknüpft. Bitte dort erst die Verknüpfung "
+            "ändern."
+        )
     db.execute(delete(BudgetContractItem).where(BudgetContractItem.contract_id == row.id))
     title = row.title
     db.delete(row)
@@ -2351,6 +2362,14 @@ def delete_item(request: Request, item_id: ItemId, user: Editor, db: DbDep) -> d
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Nicht gefunden")
     contracts = _count(db, BudgetContractItem, BudgetContractItem.item_id == row.id)
     invoices = _count(db, BudgetInvoiceLine, BudgetInvoiceLine.item_id == row.id)
+    from werkbank.modules.software.usage import software_using_item
+
+    used = software_using_item(db, row.id)
+    if used:
+        raise _blocked(
+            f"Der Budgetposten ist mit {used} Software verknüpft. Bitte dort erst die "
+            "Verknüpfung ändern."
+        )
     if contracts or invoices:
         raise _blocked(
             f"Auf dem Budgetposten liegen noch {contracts} Vertrag/Verträge und {invoices} "
@@ -2397,6 +2416,14 @@ def delete_partner(
         raise _blocked(
             f"Der Partner wird in {in_projects} IT-Projekt(en) verwendet (Ansprechpartner oder "
             "Nachweise). Bitte dort erst entfernen oder den Partner stilllegen."
+        )
+    from werkbank.modules.software.usage import software_using_partner
+
+    in_software = software_using_partner(db, row.id)
+    if in_software:
+        raise _blocked(
+            f"Der Partner wird bei {in_software} Software verwendet (Hersteller, Ansprechpartner "
+            "oder Nachweise). Bitte dort erst ändern oder den Partner stilllegen."
         )
     if contracts or invoices or items:
         raise _blocked(

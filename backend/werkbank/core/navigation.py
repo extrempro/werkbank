@@ -30,6 +30,7 @@ EVERGREEN = (Role.EVERGREEN_READER, Role.EVERGREEN_EDITOR)
 BUDGET = (Role.BUDGET_READER, Role.BUDGET_EDITOR, Role.BUDGET_MANAGER)
 PROJECTS = (Role.PROJECTS_READER, Role.PROJECTS_EDITOR, Role.PROJECTS_ADMIN)
 INVENTORY = (Role.INVENTORY_READER, Role.INVENTORY_EDITOR)
+SOFTWARE = (Role.SOFTWARE_READER, Role.SOFTWARE_MANAGER)
 LICENSES = (Role.LICENSE_READER, Role.LICENSE_MANAGER)
 EVERYONE: tuple[str, ...] = ()
 
@@ -71,6 +72,7 @@ PAGES: dict[str, tuple[str, ...]] = {
     "/bestand/vorgaenge": INVENTORY,
     "/bestand/statistik": INVENTORY,
     "/bestand/hardware": INVENTORY,
+    "/bestand/software": SOFTWARE,
     "/bestand/stellen": INVENTORY,
     "/bestand/arbeitsplaetze": INVENTORY,
     "/bestand/standorte": INVENTORY,
