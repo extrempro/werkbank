@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session
 
 from tests.test_auth import ORIGIN, client_for, login_as, make_app, make_settings
 from werkbank.core.models import PermissionProfile, User, UserPermissionProfile
+from werkbank.core.permissions import AREAS
 from werkbank.core.sessions import now_utc
 from werkbank.modules.monitoring.notifications import zabbix_area_notifications
 from werkbank.modules.monitoring.zabbix.models import (
@@ -32,6 +33,9 @@ def db(migrated_db: None, db_session: Session) -> Iterator[Session]:
     def clean() -> None:
         for table in (ZbxAreaGrant, ZbxArea, ZbxDowntime, ZbxProblem, ZbxMaintenance, ZbxHost):
             db_session.execute(delete(table))
+        db_session.execute(
+            delete(PermissionProfile).where(PermissionProfile.name == "Haustechnik-Test")
+        )
         db_session.commit()
 
     clean()
@@ -123,6 +127,14 @@ def test_legacy_without_areas_sees_everything(db: Session) -> None:
 
 
 @pytest.mark.db
+def test_legacy_reports_role_stays_narrow(db: Session) -> None:
+    client, _ = user_client(db, "mb-legacy-gf", ["Monitoring.Berichte"])
+    assert client.get(f"{BASE}/hosts").status_code == 403
+    report = client.get(f"{BASE}/reports", params={"split": "gruppe"}).json()
+    assert report["detail"] is False
+
+
+@pytest.mark.db
 def test_areas_filter_everything(db: Session) -> None:
     it = area(db, "IT", [IT])
     ht = area(db, "Haustechnik", [HT])
@@ -179,7 +191,12 @@ def test_reports_only_and_others(db: Session) -> None:
 @pytest.mark.db
 def test_profile_grants_and_admin(db: Session) -> None:
     ht = area(db, "Haustechnik", [HT])
-    profile = PermissionProfile(name="Haustechnik-Test", levels={"monitoring": 1})
+    # Kennt alle Bereiche, sonst entstünde nebenbei die Aufgabe für neue Bereiche
+    profile = PermissionProfile(
+        name="Haustechnik-Test",
+        levels={"monitoring": 1},
+        known_areas=[entry.key for entry in AREAS],
+    )
     db.add(profile)
     db.commit()
     client, user = user_client(db, "mb-profil", ["Monitoring.Reader"])

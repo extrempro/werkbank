@@ -125,6 +125,7 @@ describe("ZabbixReportsPage", () => {
     expect(JSON.parse(String(posted[1]!.body))).toEqual({
       year: 2026,
       split: "standort",
+      bereich: "",
     });
   });
 });

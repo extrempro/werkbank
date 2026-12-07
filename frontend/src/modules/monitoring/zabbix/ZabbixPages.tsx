@@ -29,6 +29,7 @@ import { navigate } from "../../../router";
 import { ConfirmButton } from "../../../components/ConfirmDialog";
 import { hardwarePath, type LookupItem } from "../../inventory/api";
 import { LookupPicker } from "../../inventory/LookupPicker";
+import { AreaPicker, useMonitoringArea } from "./AreaPicker";
 import {
   fetchZabbixConnection,
   fetchZabbixHost,
@@ -253,6 +254,32 @@ function ProblemTable({ problems, empty }: { problems: ZbxProblem[]; empty: stri
   );
 }
 
+/** Betroffene Hosts anderer Bereiche: Zahl, mit „andere einsehen“ die Namen auf Wunsch. */
+function OtherHosts({ item }: { item: ZbxMaintenance }) {
+  const [open, setOpen] = useState(false);
+  const count = item.other_hosts ?? 0;
+  const names = item.other_host_names ?? [];
+  if (count === 0) {
+    return null;
+  }
+  return (
+    <span className="small zbx-other-hosts">
+      {count === 1
+        ? "1 weiterer Host in anderen Bereichen ist betroffen."
+        : `${count} weitere Hosts in anderen Bereichen sind betroffen.`}
+      {names.length > 0 && !open && (
+        <>
+          {" "}
+          <button type="button" className="button-link" onClick={() => setOpen(true)}>
+            Alle betroffenen Hosts zeigen
+          </button>
+        </>
+      )}
+      {open && <span className="zbx-other-names">{names.join(", ")}</span>}
+    </span>
+  );
+}
+
 function MaintenanceList({ items }: { items: ZbxMaintenance[] }) {
   if (items.length === 0) {
     return <p className="empty">Keine Wartungen.</p>;
@@ -275,6 +302,7 @@ function MaintenanceList({ items }: { items: ZbxMaintenance[] }) {
               {item.hosts === 1 ? "1 Host" : `${item.hosts} Hosts`}
               {item.with_data ? "" : " · ohne Datensammlung"}
             </span>
+            <OtherHosts item={item} />
           </span>
           <span className={item.state === "laeuft" ? "pill pill-todo" : "pill pill-neutral"}>
             {MAINTENANCE_STATES[item.state]}
@@ -466,9 +494,11 @@ function HistoryChart({ hours }: { hours: ZbxHour[] }) {
 }
 
 export function ZabbixOverviewPage() {
+  const { area, setArea, me } = useMonitoringArea();
   const { data, error } = useLoaded<ZbxOverview>(
-    fetchZabbixOverview,
+    () => fetchZabbixOverview(area),
     "Die Übersicht konnte nicht geladen werden.",
+    [area],
   );
   const [site, setSite] = useState(ALL_SITES);
   const [severity, setSeverity] = useState<number | null>(null);
@@ -501,6 +531,7 @@ export function ZabbixOverviewPage() {
         sub="Der aktuelle Stand auf einen Blick. Daten aus Zabbix, nur lesend."
         state={data?.state}
       />
+      <AreaPicker me={me} area={area} onChange={setArea} only="lesen" />
       {error && (
         <p role="alert" className="hint-box hint-bad">
           {error}
@@ -820,9 +851,11 @@ export function ZabbixHostsPage({
   hostId: string | null;
   roles: readonly string[];
 }) {
+  const { area, setArea, me } = useMonitoringArea();
   const { data, error } = useLoaded<ZbxHostRow[]>(
-    fetchZabbixHosts,
+    () => fetchZabbixHosts(area),
     "Die Hosts konnten nicht geladen werden.",
+    [area],
   );
   const unmonitored = useLoaded<ZbxUnmonitored>(
     fetchZabbixUnmonitored,
@@ -883,6 +916,7 @@ export function ZabbixHostsPage({
   return (
     <div className="page page-wide case-page">
       <ZabbixHead title="Hosts" sub="Alle Hosts aus Zabbix mit Zustand, Problemen und Standort." />
+      <AreaPicker me={me} area={area} onChange={setArea} only="lesen" />
       {error && (
         <p role="alert" className="hint-box hint-bad">
           {error}
@@ -1462,9 +1496,11 @@ function InventoryLink({
 // ---------- Wartungen ----------
 
 export function ZabbixMaintenancesPage() {
+  const { area, setArea, me } = useMonitoringArea();
   const { data, error } = useLoaded<ZbxMaintenance[]>(
-    fetchZabbixMaintenances,
+    () => fetchZabbixMaintenances(area),
     "Die Wartungen konnten nicht geladen werden.",
+    [area],
   );
   const groups: { key: ZbxMaintenance["state"][]; title: string }[] = [
     { key: ["laeuft"], title: "Laufend" },
@@ -1477,6 +1513,7 @@ export function ZabbixMaintenancesPage() {
         title="Wartungen"
         sub="Wartungen aus Zabbix. Während einer Wartung blendet Zabbix Probleme der Hosts aus."
       />
+      <AreaPicker me={me} area={area} onChange={setArea} only="lesen" />
       {error && (
         <p role="alert" className="hint-box hint-bad">
           {error}

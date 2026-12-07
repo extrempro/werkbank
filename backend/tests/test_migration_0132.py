@@ -67,6 +67,9 @@ def test_rights_become_grants(migrated_db: None, alembic_cfg: Config) -> None:
                     text("SELECT user_id, profile_id, role FROM mon_zbx_area_grants")
                 )
             }
+            # Nur die eigenen Testdaten zählen (andere Tests hinterlassen Konten)
+            ours = {str(reader), str(reports), str(member), f"p{profile}"}
+            grants = {entry for entry in grants if entry[0] in ours}
             # Wer das Recht über das Profil hat, bekommt keine eigene Freigabe
             assert grants == {
                 (str(reader), "lesen"),

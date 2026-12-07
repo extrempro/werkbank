@@ -237,7 +237,8 @@ class ZbxOutage(Base):
 
 
 class ZbxArea(Base):
-    """Monitoring-Bereich: Hostgruppen aus Zabbix, die eine Abteilung sieht (spec.md 7d).
+    """Monitoring-Bereich: Hostgruppen aus Zabbix, die eine Abteilung sieht
+    (spec.md 8b, „Monitoring-Bereiche“).
 
     ``groups`` [{id, name}] der Hostgruppen; ``all_groups`` umfasst alle Hosts (auch neue
     Gruppen). Ein Host gehört zu jedem Bereich, in dem eine seiner Gruppen liegt.

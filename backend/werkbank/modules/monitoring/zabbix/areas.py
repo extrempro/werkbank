@@ -1,4 +1,4 @@
-"""Monitoring-Bereiche: wer welche Zabbix-Hosts sieht (spec.md 7d, „Monitoring-Bereiche“).
+"""Monitoring-Bereiche: wer welche Zabbix-Hosts sieht (spec.md 8b, „Monitoring-Bereiche“).
 
 Ein Bereich fasst Hostgruppen zusammen; ein Host gehört zu jedem Bereich, in dem eine seiner
 Gruppen liegt. Freigaben an Personen oder Berechtigungsprofile: „lesen“ (Übersicht, Hosts,
@@ -58,8 +58,6 @@ class Access:
     def can(self, need: Need) -> bool:
         if self.admin:
             return True
-        if self.legacy:
-            return need == ROLE_REPORTS or bool(self.roles)
         if need == ROLE_READ:
             return any(role == ROLE_READ for role in self.roles.values())
         return bool(self.roles)
@@ -72,8 +70,12 @@ def access_of(db: Session, user: CurrentUser) -> Access:
         return Access(admin=True, legacy=False, roles=dict.fromkeys(areas, ROLE_READ), areas=areas)
     if not areas:
         # Neue Installation ohne Bereiche: Rollen wie bisher (0 steht für „alle Hosts“)
-        reader = user.has_any_role(Role.MONITORING_READER)
-        legacy_roles = {0: ROLE_READ} if reader else {}
+        legacy_roles: dict[int, str] = {}
+        if user.has_any_role(Role.MONITORING_READER):
+            legacy_roles = {0: ROLE_READ}
+        elif user.has_any_role(Role.MONITORING_REPORTS):
+            # Altes Recht „nur Berichte“ (z. B. aus einer Test-Anmeldung) bleibt so eng wie vorher
+            legacy_roles = {0: ROLE_REPORTS}
         return Access(admin=False, legacy=True, roles=legacy_roles, areas={})
     profiles = select(UserPermissionProfile.profile_id).where(
         UserPermissionProfile.user_id == user.user_id
@@ -133,7 +135,7 @@ def scope_for(db: Session, user: CurrentUser, bereich: str, need: Need) -> Scope
     if access.legacy:
         if not access.can(need):
             raise _forbidden("Dafür fehlt dir das Recht im IT-Monitoring.")
-        return Scope(True, set(), set(), [], detail=bool(access.roles))
+        return Scope(True, set(), set(), [], detail=access.roles.get(0) == ROLE_READ)
     if wanted is not None and wanted not in access.areas:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Diesen Monitoring-Bereich gibt es nicht.")
     foreign = False

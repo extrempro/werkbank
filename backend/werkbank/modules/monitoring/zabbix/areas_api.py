@@ -1,7 +1,7 @@
 """Monitoring-Bereiche: eigene Bereiche (für alle im Monitoring) und Pflege (System-Admin).
 
 Pflegen darf nur die Stufe „System-Admin“ (`Monitoring.Admin`) mit frischer Anmeldung; jede
-Änderung steht im Audit-Log (spec.md 7d).
+Änderung steht im Audit-Log (spec.md 8b, „Monitoring-Bereiche“).
 """
 
 import uuid

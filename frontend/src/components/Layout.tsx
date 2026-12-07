@@ -1,3 +1,4 @@
+import { MonitoringAreasPage } from "../modules/monitoring/zabbix/MonitoringAreasPage";
 import {
   lazy,
   Suspense,
@@ -64,6 +65,7 @@ import {
   MONITORING_ZABBIX_MAINTENANCE_PATH,
   MONITORING_ZABBIX_PATH,
   MONITORING_ZABBIX_REPORTS_PATH,
+  MONITORING_ZABBIX_AREAS_PATH,
   PROJECTS_PATH,
   INVENTORY_CASES_PATH,
   INVENTORY_ISSUES_PATH,
@@ -730,6 +732,8 @@ export function Layout({ me }: LayoutProps) {
     page = <ZabbixMaintenancesPage />;
   } else if (path === MONITORING_ZABBIX_REPORTS_PATH && current) {
     page = <ZabbixReportsPage />;
+  } else if (path === MONITORING_ZABBIX_AREAS_PATH && current) {
+    page = <MonitoringAreasPage />;
   } else if (path === ADMIN_ZABBIX_PATH && current) {
     page = <ZabbixConnectionPage />;
   } else if (path === MONITORING_FORTIGATE_PATH && current) {

@@ -101,7 +101,8 @@ def zabbix_notifications(db: Session, settings: Settings, now: datetime) -> Iter
 
 
 def zabbix_area_notifications(db: Session, settings: Settings, now: datetime) -> Iterable[Event]:
-    """Neue Warnungen je Monitoring-Bereich an die Personen mit „Lesen“ dort (spec.md 7d).
+    """Neue Warnungen je Monitoring-Bereich an die Personen mit „Lesen“ dort
+    (spec.md 8b, „Monitoring-Bereiche“).
 
     Nur Bereiche mit eingeschalteten Benachrichtigungen, ab ihrer Mindest-Schwere und nur
     Warnungen, die nach dem Einschalten beginnen. Der Text nennt nur den Bereich.

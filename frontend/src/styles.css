@@ -13705,6 +13705,71 @@ input[type="file"] {
   align-items: flex-end;
 }
 
+/* Monitoring-Bereiche: Auswahl über den Seiten und Pflege unter Zabbix › Bereiche */
+.zbx-area {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.zbx-area select {
+  min-width: min(100%, 260px);
+}
+
+.zbx-area-foreign {
+  flex: 1 1 320px;
+  margin: 0;
+}
+
+.zbx-other-names {
+  display: block;
+  margin-top: 4px;
+  overflow-wrap: anywhere;
+}
+
+.zbx-area-unassigned p {
+  margin: 0 0 4px;
+  overflow-wrap: anywhere;
+}
+
+.zbx-area-grants {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.zbx-area-set {
+  display: grid;
+  gap: 12px;
+  margin: 20px 0 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+
+.zbx-area-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.zbx-area-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding-left: 12px;
+  border: 1px solid var(--farbe-rand-stark);
+  border-radius: 999px;
+  background: var(--farbe-flaeche);
+  font-size: 0.875rem;
+  overflow-wrap: anywhere;
+}
+
 .print-only {
   display: none;
 }

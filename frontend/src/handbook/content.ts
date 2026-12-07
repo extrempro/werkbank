@@ -14,6 +14,7 @@ const BUDGET_MANAGER = "Budget.Manager";
 const TOOLS = "Tools.User";
 const MONITORING = "Monitoring.Reader";
 const MONITORING_REPORTS = "Monitoring.Berichte";
+const MONITORING_ADMIN = "Monitoring.Admin";
 const FORTIGATE = "FortiGate.Reader";
 const NETBIRD = "NetBird.Reader";
 const PROJECTS_READER = "Projekte.Reader";
@@ -1357,11 +1358,45 @@ export const AREAS: readonly Area[] = [
                   "Oben wählst du das Geschäftsjahr und ob nach Standort oder nach Hostgruppe aufgeteilt wird. Ein Host in mehreren Gruppen zählt in jeder.",
                   "„Excel-Export“ lädt die Tabelle mit allen Monaten als Excel-Datei herunter.",
                   "„Drucken oder als PDF“ öffnet den Druckdialog; dort kannst du auch „Als PDF speichern“ wählen. Menüs und Knöpfe erscheinen im Ausdruck nicht.",
-                  "Wer das ganze IT-Monitoring sehen darf, findet darunter die häufigsten Auslöser und die längsten Ausfälle mit Host. Mit IT-Monitoring „Nur Berichte“ siehst du die Summen ohne Hostnamen.",
+                  "Mit „Lesen“ im Bereich findest du darunter die häufigsten Auslöser und die längsten Ausfälle mit Host. Mit „Nur Berichte“ siehst du die Summen ohne Hostnamen. Gezählt werden nur die Hosts deiner Bereiche; der Bereich steht im Titel und im PDF.",
                 ],
               },
             ],
             links: [{ to: "/monitoring/zabbix/berichte", label: "Zu den Berichten" }],
+          },
+          {
+            id: "zabbix-bereiche",
+            title: "Monitoring-Bereiche",
+            roles: [MONITORING, MONITORING_REPORTS, MONITORING_ADMIN],
+            blocks: [
+              {
+                kind: "text",
+                text: "Monitoring-Bereiche teilen Zabbix auf, damit jede Abteilung ihre eigenen Hosts sieht: die IT ihre Server und das Netz, eine andere Abteilung zum Beispiel ihre Gebäudetechnik. Ein Bereich fasst Hostgruppen aus Zabbix zusammen. Ein Host gehört zu jedem Bereich, in dem eine seiner Hostgruppen liegt.",
+              },
+              {
+                kind: "list",
+                items: [
+                  "Übersicht, Hosts, Wartungen und Berichte zeigen nur die Hosts deiner Bereiche. Oben wählst du „Alle meine Bereiche“ oder einen davon; die Wahl merkt sich der Browser.",
+                  "„Lesen“ zeigt alles im Bereich, „Nur Berichte“ nur die Berichte ohne Hostnamen.",
+                  "Mit „Andere Bereiche einsehen“ stehen in der Auswahl auch die Bereiche der anderen Teams, nur lesend. Eine Wartung nennt dann auf Wunsch alle betroffenen Hosts; ohne das Recht nur ihre Zahl.",
+                  "Benachrichtigungen: Ist es im Bereich eingeschaltet, meldet die Werkbank neue Warnungen ab einer Mindest-Schwere an alle mit „Lesen“. Die Meldung nennt nur den Bereich. In deinen Einstellungen kannst du sie abschalten.",
+                ],
+              },
+              {
+                kind: "steps",
+                items: [
+                  "Bereiche pflegt die Stufe „System-Admin“ im IT-Monitoring unter Zabbix › Bereiche.",
+                  "Lege einen Bereich an, gib ihm einen Namen und wähle die Hostgruppen oder „Alle Hostgruppen“.",
+                  "Füge Freigaben für Profile oder Personen hinzu, jeweils „Lesen“ oder „Nur Berichte“ und auf Wunsch „Andere Bereiche einsehen“.",
+                  "Schalte bei Bedarf die Benachrichtigungen ein und wähle die Mindest-Schwere. Gemeldet wird nur, was danach neu beginnt.",
+                ],
+              },
+              {
+                kind: "hint",
+                text: "Hostgruppen ohne Bereich sieht nur der System-Admin; dazu erscheint bei ihm eine Aufgabe. Beim Update auf diese Version gibt es einen Bereich „Alle Hostgruppen“ mit den bisherigen Rechten, damit niemand etwas verliert.",
+              },
+            ],
+            links: [{ to: "/monitoring/zabbix/bereiche", label: "Zu den Bereichen" }],
           },
           {
             id: "zabbix-einrichten",
