@@ -854,4 +854,6 @@ class InventoryTicketLink(Base):
         ForeignKey("tickets.id", ondelete="CASCADE"), index=True
     )
     created_by_name: Mapped[str] = mapped_column(String(256), default="", server_default="")
+    # Objekt-ID aus Entra (Avatar und Profil)
+    created_by_oid: Mapped[str] = mapped_column(String(64), default="", server_default="")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

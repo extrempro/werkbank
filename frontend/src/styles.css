@@ -24182,3 +24182,66 @@ path.wn-warn-stroke {
 .news-highlights p {
   margin: 0 0 8px;
 }
+
+/* IT-Bestand: Tickets an Verleih, Ausgabe und Rückgabe */
+.process-tickets,
+.process-list {
+  display: grid;
+  gap: 8px;
+  margin: 0 0 12px;
+}
+
+.process-ticket,
+.process-card {
+  display: grid;
+  gap: 4px;
+  padding: 10px 12px;
+  border: 1px solid var(--farbe-rand);
+  border-radius: 8px;
+  min-width: 0;
+}
+
+.process-ticket-head,
+.process-card-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 8px;
+  overflow-wrap: anywhere;
+}
+
+.process-ticket-head {
+  justify-content: flex-start;
+}
+
+.process-ticket-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  color: var(--farbe-text-leise);
+}
+
+.process-ticket-meta .button-link {
+  margin-left: auto;
+}
+
+.process-ticket-offer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+}
+
+.process-create {
+  display: grid;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.process-ticket-labels {
+  display: block;
+  color: var(--farbe-text-leise);
+}

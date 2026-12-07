@@ -1,3 +1,11 @@
+import {
+  ProcessTickets,
+  TicketFilterField,
+  TicketLabels,
+  TicketPicker,
+  useTicketPrefill,
+  type TicketFilter,
+} from "./ProcessTickets";
 import { Icon } from "../../components/Icon";
 import { useEffect, useState, type FormEvent } from "react";
 import { PersonName } from "../../components/PersonName";
@@ -64,6 +72,7 @@ function ErrorText({ text }: { text: string | null }) {
 /** Rückgabe von Hand: ausgehend von einer Stelle, mit allen Geräten der Person. */
 function StartReturnForm({ onStarted }: { onStarted: (row: Return) => void }) {
   const [target, setTarget] = useState<LookupItem | null>(null);
+  const prefill = useTicketPrefill();
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const onSubmit = (event: FormEvent) => {
@@ -74,10 +83,13 @@ function StartReturnForm({ onStarted }: { onStarted: (row: Return) => void }) {
     }
     setBusy(true);
     setError(null);
-    startReturn(target.id).then(onStarted, (problem: unknown) => {
-      setError(errorText(problem, "Die Rückgabe konnte nicht angelegt werden."));
-      setBusy(false);
-    });
+    startReturn(target.id, prefill.ticket?.ticket.number ?? null).then(
+      onStarted,
+      (problem: unknown) => {
+        setError(errorText(problem, "Die Rückgabe konnte nicht angelegt werden."));
+        setBusy(false);
+      },
+    );
   };
   return (
     <form className="tool-row" onSubmit={onSubmit} noValidate>
@@ -89,6 +101,12 @@ function StartReturnForm({ onStarted }: { onStarted: (row: Return) => void }) {
         onChange={setTarget}
         hint="Alle Geräte der Person an ihren Stellen und aus offenen Verleihen."
         error={error}
+      />
+      <TicketPicker
+        value={prefill.ticket}
+        onChange={prefill.setTicket}
+        mail={prefill.mail}
+        hint="Freiwillig. Suche nach Nummer oder Betreff."
       />
       <button type="submit" className="button button-primary" disabled={busy}>
         Rückgabe starten
@@ -212,6 +230,7 @@ function ReturnDetail({
   const [failed, setFailed] = useState<string | null>(null);
   const [notice, setNotice] = useState<{ kind: "status" | "alert"; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
+  const [version, setVersion] = useState(0);
 
   useEffect(() => {
     let active = true;
@@ -248,88 +267,103 @@ function ReturnDetail({
     }).then((result) => {
       setRow(result);
       setBusy(false);
+      setVersion((current) => current + 1);
       onChanged();
     }, fail);
   };
   const undecided = row.entries.filter((item) => item.state === "offen").length;
 
   return (
-    <section className="panel" aria-labelledby="rueckgabe-titel">
-      <div className="panel-head case-head">
-        <div>
-          <p className="small">
-            <span className="mono">{row.number}</span> · {RETURN_REASONS[row.reason] ?? row.reason}{" "}
-            · angelegt am {formatDateTime(row.created_at)}
-          </p>
-          <h2 id="rueckgabe-titel">
-            Rückgabe von <PersonName oid={row.person_oid} name={row.person_name} size="small" />
-          </h2>
-          <p className="small">
-            <span className={`pill ${RETURN_STATES[row.state].pill}`}>
-              {RETURN_STATES[row.state].label}
-            </span>{" "}
-            {row.items_back} von {row.items} zurück
-            {row.items_missing > 0 ? ` · ${row.items_missing} fehlt` : ""}
-          </p>
+    <>
+      <section className="panel" aria-labelledby="rueckgabe-titel">
+        <div className="panel-head case-head">
+          <div>
+            <p className="small">
+              <span className="mono">{row.number}</span> ·{" "}
+              {RETURN_REASONS[row.reason] ?? row.reason} · angelegt am{" "}
+              {formatDateTime(row.created_at)}
+            </p>
+            <h2 id="rueckgabe-titel">
+              Rückgabe von <PersonName oid={row.person_oid} name={row.person_name} size="small" />
+            </h2>
+            <p className="small">
+              <span className={`pill ${RETURN_STATES[row.state].pill}`}>
+                {RETURN_STATES[row.state].label}
+              </span>{" "}
+              {row.items_back} von {row.items} zurück
+              {row.items_missing > 0 ? ` · ${row.items_missing} fehlt` : ""}
+            </p>
+          </div>
         </div>
-      </div>
-      <div className="detail-body" aria-busy={busy}>
-        <Feedback message={notice} onClose={() => setNotice(null)} />
-        <div className="return-bars" aria-hidden="true">
+        <div className="detail-body" aria-busy={busy}>
+          <Feedback message={notice} onClose={() => setNotice(null)} />
+          <div className="return-bars" aria-hidden="true">
+            {row.entries.map((item) => (
+              <span
+                key={item.id}
+                className={
+                  item.state === "zurueck"
+                    ? "is-back"
+                    : item.state === "fehlt"
+                      ? "is-missing"
+                      : undefined
+                }
+              />
+            ))}
+          </div>
           {row.entries.map((item) => (
-            <span
-              key={item.id}
-              className={
-                item.state === "zurueck"
-                  ? "is-back"
-                  : item.state === "fehlt"
-                    ? "is-missing"
-                    : undefined
-              }
-            />
+            <ReturnItemCard key={item.id} item={item} editable={editable} onSave={save} />
           ))}
+          {editable && (
+            <div className="project-actions">
+              <ConfirmButton
+                className="button button-primary"
+                disabled={busy || undecided > 0}
+                confirm={{
+                  title: "Rückgabe abschließen?",
+                  text: "Zurückgegebene Geräte sind danach frei bzw. im Verleih zurückgetragen. Was fehlt, bleibt an der Stelle. Danach lässt sich nichts mehr ändern.",
+                  action: "Abschließen",
+                }}
+                onConfirm={() =>
+                  completeReturn(row.id).then((result) => {
+                    setRow(result);
+                    setNotice({ kind: "status", text: "Die Rückgabe ist abgeschlossen." });
+                    setVersion((current) => current + 1);
+                    onChanged();
+                  }, fail)
+                }
+              >
+                Rückgabe abschließen
+              </ConfirmButton>
+              {undecided > 0 && (
+                <span className="small">
+                  Bei {undecided} Geräten fehlt noch, ob sie zurück sind.
+                </span>
+              )}
+            </div>
+          )}
+          {row.state === "abgeschlossen" && (
+            <div className="project-actions no-print">
+              <button
+                type="button"
+                className="button button-secondary"
+                onClick={() => window.print()}
+              >
+                Rückgabeprotokoll drucken
+              </button>
+            </div>
+          )}
         </div>
-        {row.entries.map((item) => (
-          <ReturnItemCard key={item.id} item={item} editable={editable} onSave={save} />
-        ))}
-        {editable && (
-          <div className="project-actions">
-            <ConfirmButton
-              className="button button-primary"
-              disabled={busy || undecided > 0}
-              confirm={{
-                title: "Rückgabe abschließen?",
-                text: "Zurückgegebene Geräte sind danach frei bzw. im Verleih zurückgetragen. Was fehlt, bleibt an der Stelle. Danach lässt sich nichts mehr ändern.",
-                action: "Abschließen",
-              }}
-              onConfirm={() =>
-                completeReturn(row.id).then((result) => {
-                  setRow(result);
-                  setNotice({ kind: "status", text: "Die Rückgabe ist abgeschlossen." });
-                  onChanged();
-                }, fail)
-              }
-            >
-              Rückgabe abschließen
-            </ConfirmButton>
-            {undecided > 0 && (
-              <span className="small">Bei {undecided} Geräten fehlt noch, ob sie zurück sind.</span>
-            )}
-          </div>
-        )}
-        {row.state === "abgeschlossen" && (
-          <div className="project-actions no-print">
-            <button
-              type="button"
-              className="button button-secondary"
-              onClick={() => window.print()}
-            >
-              Rückgabeprotokoll drucken
-            </button>
-          </div>
-        )}
-      </div>
-    </section>
+      </section>
+      <ProcessTickets
+        kind="rueckgabe"
+        id={row.id}
+        number={row.number}
+        mail=""
+        canEdit={canEdit}
+        version={version}
+      />
+    </>
   );
 }
 
@@ -355,6 +389,7 @@ export function ReturnsPage({
 }) {
   const canEdit = roles.includes(INVENTORY_EDITOR_ROLE);
   const [filter, setFilter] = useState<ReturnFilter>("offen");
+  const [ticketFilter, setTicketFilter] = useState<TicketFilter>("");
   const [reload, setReload] = useState(0);
   const [search, setSearch] = useState("");
   const query = useDebounced(search);
@@ -367,10 +402,10 @@ export function ReturnsPage({
   });
   const view = listView(sortGroup);
   const paged = usePagedList<ReturnSummary, { open: number }>(
-    `${filter}|${query}|${view.sort}`,
+    `${filter}|${query}|${view.sort}|${ticketFilter}`,
     reload,
     (offset, limit) =>
-      fetchReturns(filter, query, offset, limit, view).then((result) => ({
+      fetchReturns(filter, query, offset, limit, view, ticketFilter).then((result) => ({
         items: result.returns,
         total: result.total,
         extra: { open: result.open },
@@ -434,6 +469,8 @@ export function ReturnsPage({
                 })),
               }}
               extra={<SortGroupFields state={sortGroup} />}
+              more={<TicketFilterField value={ticketFilter} onChange={setTicketFilter} />}
+              moreActive={ticketFilter ? 1 : 0}
             />
           </div>
           {rows && rows.length > 0 && (
@@ -441,7 +478,14 @@ export function ReturnsPage({
               shown={rows.length}
               total={paged.total}
               noun={["Rückgabe", "Rückgaben"]}
-              onExport={() => exportReturns({ state: filter, q: query, sort: view.sort })}
+              onExport={() =>
+                exportReturns({
+                  state: filter,
+                  q: query,
+                  sort: view.sort,
+                  ...(ticketFilter ? { ticket: ticketFilter } : {}),
+                })
+              }
             />
           )}
           <div className="case-scroll">
@@ -476,6 +520,7 @@ export function ReturnsPage({
                         {entry.items_back} von {entry.items} zurück
                         {entry.items_missing > 0 ? ` · ${entry.items_missing} fehlt` : ""}
                       </span>
+                      <TicketLabels tickets={entry.tickets} />
                     </button>
                   </li>
                 ))}

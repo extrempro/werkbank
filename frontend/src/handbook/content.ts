@@ -2618,6 +2618,35 @@ export const AREAS: readonly Area[] = [
             ],
             links: [{ to: "/bestand/rueckgaben", label: "Zur Rückgabe" }],
           },
+          {
+            id: "tickets-am-vorgang",
+            title: "Tickets an Verleih, Ausgabe und Rückgabe",
+            blocks: [
+              {
+                kind: "text",
+                text: "Kommt eine Bitte als Ticket herein, verknüpfst du sie mit dem Verleih, der Ausgabe oder der Rückgabe. So sieht man im IT-Bestand, woher der Vorgang kommt, und im Ticket, wie weit er ist.",
+              },
+              {
+                kind: "steps",
+                items: [
+                  "Im Ticket steht im Kasten „Im IT-Bestand“, welche Vorgänge verknüpft sind, mit ihrem Stand. Mit „Verleih anlegen“, „Ausgabe anlegen“ oder „Rückgabe anlegen“ öffnest du die Maske, Ticket und Person sind schon eingetragen.",
+                  "Beim Anlegen im IT-Bestand wählst du im Feld „Ticket“ ein Ticket aus. Ohne Eingabe stehen die offenen Tickets der Person oben, sonst suchst du nach Nummer oder Betreff.",
+                  "Im Detail eines Vorgangs verknüpfst du unter „Tickets“ weitere Tickets oder löst eine Verknüpfung.",
+                ],
+              },
+              {
+                kind: "list",
+                items: [
+                  "Im Ticket schreibt die Werkbank interne Notizen: beim Verknüpfen, beim Lösen und wenn der Vorgang fertig ist, also zurück, übergeben, abgeschlossen oder abgebrochen. Diese Notizen gehen nicht an den Melder.",
+                  "Ist der Vorgang fertig und das Ticket noch offen, bietet die Werkbank an, das Ticket als gelöst zu markieren. Es schließt sich nie von selbst.",
+                  "Die Nachrichten an die Person nennen das Ticket nicht.",
+                  "Alle, die das Ticket sehen, sehen Art, Nummer und Stand der Vorgänge. Den Inhalt sieht nur, wer im IT-Bestand lesen darf. Ein Ticket aus einem Bereich, den du nicht siehst, erscheint am Vorgang nur mit seiner Nummer.",
+                  "In den Listen steht die Ticketnummer an jedem Vorgang. Du kannst nach „T-123“ suchen und nach „mit Ticket“ oder „ohne Ticket“ filtern.",
+                ],
+              },
+            ],
+            links: [{ to: "/bestand/verleih", label: "Zum Verleih" }],
+          },
         ],
       },
       {

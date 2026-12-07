@@ -63,6 +63,14 @@ import {
 } from "./issuesApi";
 import { ListCount, MoreButton, useDebounced, usePagedList } from "./paged";
 import { PersonPicker } from "./PersonPicker";
+import {
+  ProcessTickets,
+  TicketFilterField,
+  TicketLabels,
+  TicketPicker,
+  useTicketPrefill,
+  type TicketFilter,
+} from "./ProcessTickets";
 
 const MESSAGE_LABELS: Record<string, string> = {
   offen: "wird verschickt",
@@ -109,21 +117,38 @@ function NewIssueForm({ onCreated }: { onCreated: (issue: Issue) => void }) {
     };
   }, []);
 
+  const prefill = useTicketPrefill();
+  const [personTouched, setPersonTouched] = useState(false);
+  // Aus dem Ticket vorbelegt, bis jemand die Person selbst wählt
+  const shownPerson = person ?? (personTouched ? null : prefill.person);
+  const shownOid = shownPerson?.oid ?? null;
+
+  useEffect(() => {
+    if (!shownOid) {
+      return;
+    }
+    let active = true;
+    fetchPersonPositions(shownOid).then(
+      (result) => {
+        if (active) {
+          setPositions(result);
+          setPositionId(result.length === 1 && result[0] ? String(result[0].id) : "");
+        }
+      },
+      (problem: unknown) =>
+        active &&
+        setError(errorText(problem, "Die Stellen der Person konnten nicht geladen werden.")),
+    );
+    return () => {
+      active = false;
+    };
+  }, [shownOid]);
+
   const pickPerson = (next: Person | null) => {
+    setPersonTouched(true);
     setPerson(next);
     setPositions(null);
     setPositionId("");
-    if (!next) {
-      return;
-    }
-    fetchPersonPositions(next.oid).then(
-      (result) => {
-        setPositions(result);
-        setPositionId(result.length === 1 && result[0] ? String(result[0].id) : "");
-      },
-      (problem: unknown) =>
-        setError(errorText(problem, "Die Stellen der Person konnten nicht geladen werden.")),
-    );
   };
 
   const toggleDevice = (device: FreeDevice) => {
@@ -147,10 +172,10 @@ function NewIssueForm({ onCreated }: { onCreated: (issue: Issue) => void }) {
   const onSubmit = (event: FormEvent) => {
     event.preventDefault();
     const found: Problem[] = [];
-    if (!person) {
+    if (!shownPerson) {
       found.push({ id: "ausgabe-person", label: "Person", text: "Bitte wähle die Person." });
     }
-    if (person && !positionId) {
+    if (shownPerson && !positionId) {
       found.push({ id: "ausgabe-stelle", label: "Stelle", text: "Bitte wähle die Stelle." });
     }
     if (Object.keys(picked).length === 0) {
@@ -161,13 +186,13 @@ function NewIssueForm({ onCreated }: { onCreated: (issue: Issue) => void }) {
       });
     }
     setProblems(found);
-    if (found.length > 0 || !person) {
+    if (found.length > 0 || !shownPerson) {
       return;
     }
     setBusy(true);
     setError(null);
     createIssue({
-      person_oid: person.oid,
+      person_oid: shownPerson.oid,
       position_id: Number(positionId),
       reason,
       items: Object.entries(picked).map(([id, accessories]) => ({
@@ -179,6 +204,7 @@ function NewIssueForm({ onCreated }: { onCreated: (issue: Issue) => void }) {
       attach_rules: attachRules,
       notify_teams: notifyTeams,
       confirm_method: method,
+      ...(prefill.ticket ? { ticket_number: prefill.ticket.ticket.number } : {}),
     }).then(onCreated, (problem: unknown) => {
       setError(errorText(problem, "Die Ausgabe konnte nicht angelegt werden."));
       setBusy(false);
@@ -202,20 +228,20 @@ function NewIssueForm({ onCreated }: { onCreated: (issue: Issue) => void }) {
         <FormStep number={1} title="Person">
           <PersonPicker
             id="ausgabe-person"
-            value={person}
+            value={shownPerson}
             onChange={pickPerson}
             label="Person aus Entra"
             hint="Die Person muss im IT-Bestand an einer Stelle eingetragen sein."
             required
             error={problemFor(problems, "ausgabe-person")}
           />
-          {person && positions && positions.length === 0 && (
+          {shownPerson && positions && positions.length === 0 && (
             <p className="hint-box hint-warn">
-              {person.name} ist an keiner Stelle eingetragen. Trag die Person zuerst bei der Stelle
-              ein.
+              {shownPerson.name} ist an keiner Stelle eingetragen. Trag die Person zuerst bei der
+              Stelle ein.
             </p>
           )}
-          {positions && positions.length > 0 && (
+          {shownPerson && positions && positions.length > 0 && (
             <ListChoice
               id="ausgabe-stelle"
               label="Stelle"
@@ -230,6 +256,11 @@ function NewIssueForm({ onCreated }: { onCreated: (issue: Issue) => void }) {
               error={problemFor(problems, "ausgabe-stelle")}
             />
           )}
+          <TicketPicker
+            value={prefill.ticket}
+            onChange={prefill.setTicket}
+            mail={shownPerson?.upn ?? prefill.mail}
+          />
           <ChoiceCards
             legend="Anlass"
             value={reason}
@@ -445,6 +476,7 @@ function IssueDetail({
   const [typed, setTyped] = useState(false);
   const [signedName, setSignedName] = useState("");
   const [busy, setBusy] = useState(false);
+  const [version, setVersion] = useState(0);
 
   useEffect(() => {
     let active = true;
@@ -473,6 +505,7 @@ function IssueDetail({
 
   const update = (next: Issue, text?: string) => {
     setIssue(next);
+    setVersion((current) => current + 1);
     setBusy(false);
     if (text) {
       setNotice({ kind: "status", text });
@@ -900,6 +933,17 @@ function IssueDetail({
         </div>
       )}
 
+      <div className="no-print">
+        <ProcessTickets
+          kind="ausgabe"
+          id={issue.id}
+          number={issue.number}
+          mail={issue.person_upn}
+          canEdit={canEdit}
+          version={version}
+        />
+      </div>
+
       {issue.messages.length > 0 && (
         <section className="panel no-print" aria-labelledby="ausgabe-nachrichten">
           <div className="panel-head">
@@ -956,6 +1000,7 @@ export function IssuesPage({
 }) {
   const canEdit = roles.includes(INVENTORY_EDITOR_ROLE);
   const [filter, setFilter] = useState<IssueFilter>("laufend");
+  const [ticketFilter, setTicketFilter] = useState<TicketFilter>("");
   const [reload, setReload] = useState(0);
   const [search, setSearch] = useState("");
   const query = useDebounced(search);
@@ -968,10 +1013,10 @@ export function IssuesPage({
   });
   const view = listView(sortGroup);
   const paged = usePagedList<IssueSummary, { preparing: number; ready: number }>(
-    `${filter}|${query}|${view.sort}`,
+    `${filter}|${query}|${view.sort}|${ticketFilter}`,
     reload,
     (offset, limit) =>
-      fetchIssues(filter, query, offset, limit, view).then((result) => ({
+      fetchIssues(filter, query, offset, limit, view, ticketFilter).then((result) => ({
         items: result.issues,
         total: result.total,
         extra: { preparing: result.preparing, ready: result.ready },
@@ -1039,6 +1084,8 @@ export function IssuesPage({
                 })),
               }}
               extra={<SortGroupFields state={sortGroup} />}
+              more={<TicketFilterField value={ticketFilter} onChange={setTicketFilter} />}
+              moreActive={ticketFilter ? 1 : 0}
             />
           </div>
           {issues && issues.length > 0 && (
@@ -1046,7 +1093,14 @@ export function IssuesPage({
               shown={issues.length}
               total={paged.total}
               noun={["Ausgabe", "Ausgaben"]}
-              onExport={() => exportIssues({ state: filter, q: query, sort: view.sort })}
+              onExport={() =>
+                exportIssues({
+                  state: filter,
+                  q: query,
+                  sort: view.sort,
+                  ...(ticketFilter ? { ticket: ticketFilter } : {}),
+                })
+              }
             />
           )}
           <div className="case-scroll">
@@ -1083,6 +1137,7 @@ export function IssuesPage({
                           ? ` · ${entry.tasks_done} von ${entry.tasks} erledigt`
                           : ""}
                       </span>
+                      <TicketLabels tickets={entry.tickets} />
                     </button>
                   </li>
                 ))}

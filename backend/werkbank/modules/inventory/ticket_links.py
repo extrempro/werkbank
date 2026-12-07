@@ -128,7 +128,11 @@ def link_ticket(
         raise HTTPException(status.HTTP_409_CONFLICT, f"Höchstens {LINKS_MAX} Tickets je Vorgang.")
     db.add(
         InventoryTicketLink(
-            kind=kind, object_id=row.id, ticket_id=ticket.id, created_by_name=actor_name
+            kind=kind,
+            object_id=row.id,
+            ticket_id=ticket.id,
+            created_by_name=actor_name,
+            created_by_oid=access.oid,
         )
     )
     _note(
@@ -221,6 +225,7 @@ class LinkedTicketOut(BaseModel):
     expected_status: str | None
     expected_assignee_oid: str | None
     linked_by: str
+    linked_by_oid: str | None
     linked_at: datetime
 
 
@@ -259,6 +264,7 @@ def _process_tickets(
                 expected_status=ticket.status if readable else None,
                 expected_assignee_oid=ticket.assignee_oid if readable else None,
                 linked_by=link.created_by_name,
+                linked_by_oid=link.created_by_oid or None,
                 linked_at=link.created_at,
             )
         )

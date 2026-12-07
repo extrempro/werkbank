@@ -1095,6 +1095,8 @@ export interface ExportFilter {
   state?: string;
   kind?: string;
   filter?: string;
+  /** Verleih, Ausgabe, Rückgabe: „mit“ oder „ohne“ Ticket */
+  ticket?: string;
 }
 
 export function exportPositions(filter: ExportFilter): Promise<void> {
@@ -1866,6 +1868,8 @@ export interface LoanRef {
 }
 
 export interface LoanSummary {
+  /** Verknüpfte Tickets („T-123“) */
+  tickets?: string[];
   id: number;
   number: string;
   person_name: string;
@@ -1932,6 +1936,8 @@ export interface LoanInput {
   due_on: string;
   hardware_ids: number[];
   note: string;
+  /** Ticket, das gleich verknüpft wird */
+  ticket_number?: number | null;
 }
 
 export const LOAN_FILTERS: { id: LoanFilter; label: string }[] = [
@@ -1977,8 +1983,11 @@ export function fetchLoans(
   offset = 0,
   limit = PAGE_SIZE,
   view?: ListView,
+  ticket = "",
 ): Promise<LoanList> {
-  return getJson(`${BASE}/loans?${pageQuery(filter, query, offset, limit, view)}`);
+  return getJson(
+    `${BASE}/loans?${pageQuery(filter, query, offset, limit, view)}${ticket ? `&ticket=${ticket}` : ""}`,
+  );
 }
 
 export function fetchLoan(id: number): Promise<Loan> {

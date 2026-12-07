@@ -29,6 +29,7 @@ def upgrade() -> None:
             nullable=False,
         ),
         sa.Column("created_by_name", sa.String(256), nullable=False, server_default=""),
+        sa.Column("created_by_oid", sa.String(64), nullable=False, server_default=""),
         sa.Column(
             "created_at", sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now()
         ),

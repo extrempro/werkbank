@@ -88,6 +88,8 @@ export interface IssueSettings {
 }
 
 export interface IssueSummary {
+  /** Verknüpfte Tickets („T-123“) */
+  tickets?: string[];
   id: number;
   number: string;
   person_name: string;
@@ -182,6 +184,8 @@ export interface IssueInput {
   attach_rules: boolean;
   notify_teams: boolean;
   confirm_method: ConfirmMethod;
+  /** Ticket, das gleich verknüpft wird */
+  ticket_number?: number | null;
 }
 
 export interface PublicIssue {
@@ -193,6 +197,8 @@ export interface PublicIssue {
 }
 
 export interface ReturnSummary {
+  /** Verknüpfte Tickets („T-123“) */
+  tickets?: string[];
   id: number;
   number: string;
   person_name: string;
@@ -375,8 +381,11 @@ export function fetchIssues(
   offset = 0,
   limit = PAGE_SIZE,
   view?: ListView,
+  ticket = "",
 ): Promise<IssueList> {
-  return getJson(`${BASE}/issues?${listQuery(filter, query, offset, limit, view)}`);
+  return getJson(
+    `${BASE}/issues?${listQuery(filter, query, offset, limit, view)}${ticket ? `&ticket=${ticket}` : ""}`,
+  );
 }
 
 export function exportIssues(filter: ExportFilter): Promise<void> {
@@ -452,8 +461,11 @@ export function fetchReturns(
   offset = 0,
   limit = PAGE_SIZE,
   view?: ListView,
+  ticket = "",
 ): Promise<ReturnList> {
-  return getJson(`${BASE}/returns?${listQuery(filter, query, offset, limit, view)}`);
+  return getJson(
+    `${BASE}/returns?${listQuery(filter, query, offset, limit, view)}${ticket ? `&ticket=${ticket}` : ""}`,
+  );
 }
 
 export function exportReturns(filter: ExportFilter): Promise<void> {
@@ -464,8 +476,14 @@ export function fetchReturn(id: number): Promise<Return> {
   return getJson(`${BASE}/returns/${id}`);
 }
 
-export function startReturn(positionId: number): Promise<Return> {
-  return postJson(`${BASE}/returns`, { position_id: positionId }, { quiet: true });
+export function startReturn(positionId: number, ticketNumber?: number | null): Promise<Return> {
+  return postJson(
+    `${BASE}/returns`,
+    ticketNumber
+      ? { position_id: positionId, ticket_number: ticketNumber }
+      : { position_id: positionId },
+    { quiet: true },
+  );
 }
 
 export function updateReturnItem(
