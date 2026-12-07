@@ -226,7 +226,7 @@ def test_profiles_need_admin(migrated_db: None) -> None:
     login_as(client, ["Budget.Manager"], oid="profil-kein-admin")
     url = "/api/admin/permissions/profiles"
     assert client.post(url, json={"name": "X", "levels": {}}, headers=H).status_code == 403
-    assert client.get("/api/admin/permissions/export").status_code == 403
+    assert client.post("/api/admin/permissions/export", headers=H).status_code == 403
 
 
 @pytest.mark.db
@@ -237,9 +237,10 @@ def test_overview_and_export(migrated_db: None, db_session: Session) -> None:
     assign(admin, user, [pid])
     overview = admin.get("/api/admin/permissions").json()
     assert overview["areas"][0]["section"] == "Betrieb"
+    assert overview["sections"][0] == "Betrieb"
     profile = next(p for p in overview["profiles"] if p["id"] == pid)
     assert profile["member_count"] == 1
-    response = admin.get("/api/admin/permissions/export")
+    response = admin.post("/api/admin/permissions/export", headers=H)
     assert response.status_code == 200
     assert response.headers["content-disposition"].endswith('berechtigungen.xlsx"')
 

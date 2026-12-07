@@ -46,23 +46,28 @@ describe("AdminPage", () => {
 
 const OVERVIEW = {
   groups_configured: true,
+  sections: ["Betrieb", "Finanzen"],
+  profiles: [{ id: 7, name: "IT-Team", description: "", levels: { tools: 1 }, member_count: 1 }],
   areas: [
     {
       key: "budget",
       name: "IT-Budget",
       hint: "Hinweis",
+      section: "Finanzen",
       levels: [{ label: "Kein Zugriff" }, { label: "Lesen" }, { label: "Bearbeiten" }],
     },
     {
       key: "tools",
       name: "IT-Tools",
       hint: "Hinweis",
+      section: "Betrieb",
       levels: [{ label: "Kein Zugriff" }, { label: "Nutzen" }],
     },
   ],
   people: [
     {
       id: "p1",
+      oid: "00000000-0000-0000-0000-0000000000a1",
       display_name: "Ina Beispiel",
       email: "ina@example.com",
       avatar_url: null,
@@ -71,9 +76,12 @@ const OVERVIEW = {
       levels: {},
       permissions_since: "2026-11-24T08:00:00Z",
       permissions_origin: "app_rollen",
+      profile_ids: [],
+      overrides: {},
     },
     {
       id: "p2",
+      oid: "00000000-0000-0000-0000-0000000000a2",
       display_name: "Max Muster",
       email: "max@example.com",
       avatar_url: null,
@@ -82,6 +90,8 @@ const OVERVIEW = {
       levels: { budget: 1, tools: 1 },
       permissions_since: null,
       permissions_origin: null,
+      profile_ids: [7],
+      overrides: { budget: { level: 1, reason: "" } },
     },
   ],
 };
@@ -94,6 +104,10 @@ describe("Berechtigungen", () => {
     expect(names(filterPermissionPeople(people, "", "budget"))).toEqual(["Max Muster"]);
     expect(names(filterPermissionPeople(people, "", "ohne"))).toEqual(["Ina Beispiel"]);
     expect(rightLabels(people[1]!, OVERVIEW.areas)).toEqual(["IT-Budget · Lesen", "IT-Tools"]);
+    expect(names(filterPermissionPeople(people, "", "", { profile: 7 }))).toEqual(["Max Muster"]);
+    expect(names(filterPermissionPeople(people, "", "", { deviations: true }))).toEqual([
+      "Max Muster",
+    ]);
   });
 
   it("speichert neue Stufen einer Person", async () => {
@@ -118,12 +132,22 @@ describe("Berechtigungen", () => {
     render(<AdminPage section="berechtigungen" />);
     fireEvent.click(await screen.findByRole("link", { name: "Max Muster" }));
     const detail = await screen.findByRole("region", { name: "Max Muster" });
-    const budget = within(detail).getByRole("group", { name: /IT-Budget/ });
-    fireEvent.click(within(budget).getByRole("radio", { name: "Bearbeiten" }));
+    // Herkunft: Tools aus dem Profil, Budget als Abweichung
+    const operations = within(detail).getByRole("group", { name: "Betrieb" });
+    expect(within(operations).getByText("IT-Team")).toBeInTheDocument();
+    fireEvent.change(within(detail).getByRole("combobox", { name: "Stufe IT-Budget" }), {
+      target: { value: "2" },
+    });
+    fireEvent.change(within(detail).getByRole("textbox", { name: "Begründung IT-Budget" }), {
+      target: { value: "Vertretung" },
+    });
     fireEvent.click(within(detail).getByRole("button", { name: "Rechte speichern" }));
     expect(await screen.findByText(/sind gespeichert/)).toBeInTheDocument();
     const put = calls.find((call) => call.method === "PUT");
     expect(put?.url).toBe("/api/admin/permissions/p2");
-    expect(put?.body).toEqual({ levels: { budget: 2, tools: 1 } });
+    expect(put?.body).toEqual({
+      levels: { budget: 2, tools: 1 },
+      reasons: { budget: "Vertretung" },
+    });
   });
 });

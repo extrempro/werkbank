@@ -639,7 +639,17 @@ export const HELP = {
   },
   "verwaltung.berechtigungen": {
     term: "Berechtigungen",
-    text: "Je Bereich legst du eine Stufe fest, etwa Lesen oder Bearbeiten. Anmelden darf sich nur, wer in der Zugangs-Gruppe ist; in die Verwaltung kommt nur die Admin-Gruppe.",
+    text: "Je Bereich gilt eine Stufe, etwa Lesen oder Bearbeiten; sie kommt aus Profilen oder einer Abweichung. Anmelden darf sich nur, wer in der Zugangs-Gruppe ist; in die Verwaltung kommt nur die Admin-Gruppe.",
+    topic: ["verwaltung", "berechtigungen"],
+  },
+  "verwaltung.profil": {
+    term: "Profil",
+    text: "Ein Profil legt für jeden Bereich eine Stufe fest, zum Beispiel für das IT-Team. Hat jemand mehrere Profile, gilt je Bereich die höchste Stufe.",
+    topic: ["verwaltung", "berechtigungen"],
+  },
+  "verwaltung.abweichung": {
+    term: "Abweichung",
+    text: "Eine Stufe nur für diese Person, die ihren Profilen vorgeht, auch wenn sie niedriger ist. Gleicht sie später dem Profil, fällt sie von selbst weg.",
     topic: ["verwaltung", "berechtigungen"],
   },
   // Dokumentation

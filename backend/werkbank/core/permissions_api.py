@@ -17,7 +17,7 @@ from werkbank.core.audit import write_audit
 from werkbank.core.avatar import avatar_etags, avatar_url
 from werkbank.core.deps import DbDep, SettingsDep, require_recent_login
 from werkbank.core.models import PermissionProfile, User, UserPermissionProfile
-from werkbank.core.permissions import AREA_BY_KEY, AREAS, SECTION_OF, levels_from_roles
+from werkbank.core.permissions import AREA_BY_KEY, AREAS, SECTION_OF, SECTIONS, levels_from_roles
 from werkbank.core.roles import Role
 from werkbank.core.sessions import CurrentUser, now_utc
 from werkbank.core.xlsx import download, table
@@ -76,6 +76,8 @@ class PersonOut(BaseModel):
 
 class OverviewOut(BaseModel):
     groups_configured: bool
+    # Abschnitte in ihrer Reihenfolge auf der Seite
+    sections: list[str]
     areas: list[AreaOut]
     profiles: list[ProfileOut]
     people: list[PersonOut]
@@ -149,6 +151,7 @@ def overview(_: AdminUser, db: DbDep, settings: SettingsDep) -> OverviewOut:
     ids = _profile_ids(db, [person.id for person in people])
     return OverviewOut(
         groups_configured=settings.entra_groups_configured,
+        sections=[name for name, _ in SECTIONS],
         areas=[
             AreaOut(
                 key=area.key,
@@ -537,7 +540,7 @@ def _origin(
     return ", ".join(names)
 
 
-@router.get("/export")
+@router.post("/export")
 def export(user: AdminUser, db: DbDep, request: Request) -> Response:
     """Wer darf was: je Person und Bereich die wirksame Stufe mit Herkunft (Excel)."""
     rows: list[list[object]] = [["Person", "E-Mail", "Abschnitt", "Bereich", "Stufe", "Herkunft"]]

@@ -17023,6 +17023,358 @@ img.ProseMirror-separator {
   container-type: inline-size;
 }
 
+/* Berechtigungsprofile: feste Farbtöne je Profil (Herkunft einer Stufe) */
+.perm-tone-0 {
+  --perm-flaeche: #e8effb;
+  --perm-text: #1f57c3;
+  --perm-rand: #a9bfe6;
+}
+.perm-tone-1 {
+  --perm-flaeche: #e2f3ef;
+  --perm-text: #0f6b5a;
+  --perm-rand: #9fd2c4;
+}
+.perm-tone-2 {
+  --perm-flaeche: #efeafb;
+  --perm-text: #5b3fa8;
+  --perm-rand: #c8b8ee;
+}
+.perm-tone-3 {
+  --perm-flaeche: #fbeee6;
+  --perm-text: #9a4314;
+  --perm-rand: #e8bfa5;
+}
+.perm-tone-4 {
+  --perm-flaeche: #eef4e2;
+  --perm-text: #4a6b12;
+  --perm-rand: #c3d79f;
+}
+.perm-tone-5 {
+  --perm-flaeche: #eceef1;
+  --perm-text: #4f5765;
+  --perm-rand: #c4c9d1;
+}
+:root[data-theme="dunkel"] .perm-tone-0 {
+  --perm-flaeche: #1f3a63;
+  --perm-text: #dbe7fb;
+  --perm-rand: #3d5f93;
+}
+:root[data-theme="dunkel"] .perm-tone-1 {
+  --perm-flaeche: #174a40;
+  --perm-text: #d4f1ea;
+  --perm-rand: #2f7466;
+}
+:root[data-theme="dunkel"] .perm-tone-2 {
+  --perm-flaeche: #3b2a66;
+  --perm-text: #e9e1fb;
+  --perm-rand: #5e4a95;
+}
+:root[data-theme="dunkel"] .perm-tone-3 {
+  --perm-flaeche: #5c2e17;
+  --perm-text: #fbe3d6;
+  --perm-rand: #87492a;
+}
+:root[data-theme="dunkel"] .perm-tone-4 {
+  --perm-flaeche: #34481a;
+  --perm-text: #e3efcc;
+  --perm-rand: #55702e;
+}
+:root[data-theme="dunkel"] .perm-tone-5 {
+  --perm-flaeche: #343a44;
+  --perm-text: #e3e6eb;
+  --perm-rand: #555d6a;
+}
+
+.perm-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border: 1px solid var(--perm-rand, var(--farbe-rand));
+  border-radius: 6px;
+  background: var(--perm-flaeche, var(--farbe-neutral-flaeche));
+  color: var(--perm-text, var(--farbe-text-mittel));
+  font-size: 0.75rem;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.perm-badge-button {
+  min-height: 32px;
+  cursor: pointer;
+  font-size: 0.8125rem;
+}
+
+.perm-badge-button:hover {
+  text-decoration: underline;
+}
+
+.perm-swatch {
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  margin-right: 8px;
+  border: 1px solid var(--perm-rand);
+  border-radius: 3px;
+  background: var(--perm-flaeche);
+}
+
+.perm-select {
+  width: 100%;
+  min-height: 40px;
+  border: 1px solid var(--farbe-rand-stark);
+  border-radius: 8px;
+  padding: 0 8px;
+  background: var(--farbe-flaeche);
+  color: var(--farbe-text);
+  font: inherit;
+}
+
+.perm-select[class*="perm-tone-"] {
+  border-color: var(--perm-rand);
+  background: var(--perm-flaeche);
+  color: var(--perm-text);
+}
+
+.perm-select-dev {
+  border: 2px solid var(--farbe-warn-rand-stark);
+}
+
+.perm-block-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 8px;
+  font-size: 1rem;
+}
+
+.perm-profile-block {
+  padding: 12px 0;
+}
+
+.perm-profile-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr));
+  gap: 8px;
+}
+
+.perm-profile-card {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 8px 8px 12px;
+  border: 1px solid var(--perm-rand);
+  border-left-width: 4px;
+  border-radius: 8px;
+  background: var(--perm-flaeche);
+  color: var(--perm-text);
+}
+
+.perm-profile-desc {
+  display: block;
+  color: var(--perm-text);
+}
+
+.perm-add-profile {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.perm-section {
+  margin-top: 12px;
+  overflow: hidden;
+  border: 1px solid var(--farbe-rand);
+  border-radius: 10px;
+}
+
+.perm-cols-2,
+.perm-cols-3 {
+  display: grid;
+  gap: 12px;
+  align-items: center;
+}
+
+.perm-cols-2 {
+  grid-template-columns: minmax(0, 1fr) minmax(9rem, 13rem);
+}
+
+.perm-cols-3 {
+  grid-template-columns: minmax(0, 1fr) minmax(9rem, 12rem) minmax(0, 1fr);
+}
+
+.perm-section-head {
+  padding: 8px 14px;
+  border-bottom: 1px solid var(--farbe-rand);
+  background: var(--farbe-neutral-flaeche);
+  color: var(--farbe-text-leise);
+  font-size: 0.75rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.02em;
+}
+
+.perm-section-row-grid {
+  padding: 10px 14px;
+  border-top: 1px solid var(--farbe-rand);
+}
+
+.perm-section-head + .perm-section-row-grid {
+  border-top: 0;
+}
+
+.perm-area-name {
+  display: block;
+  font-weight: 600;
+}
+
+.perm-section-row-grid .perm-hint {
+  display: block;
+  color: var(--farbe-text-leise);
+}
+
+.perm-origin {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  min-width: 0;
+}
+
+.perm-also {
+  color: var(--farbe-text-leise);
+}
+
+.perm-none {
+  color: var(--farbe-text-leise);
+}
+
+.perm-dev {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--farbe-warn-text);
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+
+.perm-dev-dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--farbe-warn-rand-stark);
+}
+
+.perm-reason {
+  width: 100%;
+  min-height: 36px;
+  font-size: 0.8125rem;
+}
+
+.perm-legend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin: 12px 0 0;
+  color: var(--farbe-text-leise);
+}
+
+.perm-profiles-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.perm-profiles-head h2,
+.perm-profiles-head p {
+  margin: 0;
+}
+
+.perm-matrix th,
+.perm-matrix td {
+  text-align: left;
+}
+
+.perm-matrix-profile,
+.perm-matrix-cell {
+  min-width: 7rem;
+  text-align: center;
+}
+
+.perm-matrix-count {
+  display: block;
+  margin-top: 2px;
+  color: var(--farbe-text-leise);
+  font-weight: 400;
+}
+
+.perm-section-row th {
+  background: var(--farbe-neutral-flaeche);
+  color: var(--farbe-text-leise);
+  font-size: 0.75rem;
+  text-transform: uppercase;
+  letter-spacing: 0.02em;
+}
+
+.perm-profile-title {
+  display: flex;
+  align-items: center;
+}
+
+.perm-preview {
+  margin: 8px 0;
+  padding-left: 20px;
+}
+
+.perm-preview li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}
+
+.perm-warn-note {
+  color: var(--farbe-warn-text);
+}
+
+.perm-who-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.perm-who-count {
+  flex: 1;
+  align-self: center;
+  color: var(--farbe-text-leise);
+}
+
+.perm-top {
+  justify-content: space-between;
+  align-items: center;
+}
+
+@container (max-width: 640px) {
+  .perm-cols-3,
+  .perm-cols-2 {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 6px;
+  }
+
+  .perm-section-head span:not(:first-child) {
+    display: none;
+  }
+}
+
 /* IT-Tools › HTML-Editor: Code und Vorschau nebeneinander, ab Tablet untereinander */
 .html-editor {
   display: grid;
