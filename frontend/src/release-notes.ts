@@ -24,6 +24,24 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.251.0",
+    date: "2026-12-07",
+    summary:
+      "Tickets: Volle Postfächer werden nicht mehr nachgeholt; „Bereiche verwalten“ als Knopf.",
+    sections: [
+      {
+        area: "Tickets",
+        entries: [
+          "Neu unter E-Mail › Eingang: „Mails ab“. Mails, die vorher im Postfach eingegangen sind, lässt die Werkbank liegen: Sie werden kein Ticket, nicht verschoben und nicht gelöscht.",
+          "Trägst du ein Postfach neu ein oder wechselst es, steht „Mails ab“ automatisch auf jetzt. Willst du ältere Mails nachholen, stellst du ein früheres Datum ein.",
+          "Für Mails, die älter als 24 Stunden sind, geht keine Eingangsbestätigung mehr raus.",
+          "„Verbindung prüfen“ zeigt dir jetzt, wie viele Mails im Posteingang liegen und wie viele davon übernommen würden.",
+          "„Bereiche verwalten“ ist jetzt ein Knopf oben rechts in den Einstellungen.",
+        ],
+      },
+    ],
+  },
+  {
     version: "0.250.0",
     date: "2026-12-07",
     summary:
