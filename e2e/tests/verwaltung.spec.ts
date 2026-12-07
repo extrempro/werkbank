@@ -594,3 +594,33 @@ test("Datensicherung: Zeitplan einstellen und jetzt sichern", async ({
   ).toBeVisible();
   await expectNoA11yViolations(page);
 });
+
+test("Zu alte Anmeldung: Beim Laden erscheint „Erneut anmelden“ mit Rückweg", async ({
+  page,
+}) => {
+  const response = await page.request.post("/auth/test-login", {
+    data: {
+      oid: "ada-admin-alt",
+      name: "Ada Admin",
+      roles: ["Werkbank.Admin"],
+      login_minutes_ago: 30,
+    },
+    headers: { Origin: new URL(BASE_URL).origin },
+    maxRedirects: 0,
+  });
+  expect(response.status()).toBe(303);
+  for (const path of ["/verwaltung/fortigate", "/verwaltung/netbird"]) {
+    await page.goto(path);
+    const banner = page
+      .getByRole("alert")
+      .filter({ hasText: "Bitte melde dich erneut an." });
+    await expect(banner).toBeVisible();
+    await expect(
+      banner.getByRole("link", { name: "Erneut anmelden" }),
+    ).toHaveAttribute(
+      "href",
+      `/auth/login?step_up=true&return_to=${encodeURIComponent(path)}`,
+    );
+  }
+  await expectNoA11yViolations(page);
+});
