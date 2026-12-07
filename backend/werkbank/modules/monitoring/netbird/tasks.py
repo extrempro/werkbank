@@ -1,12 +1,14 @@
 """Aufgaben aus NetBird für die Startseite: Änderungen, die auf Bestätigung warten."""
 
-from sqlalchemy import func, select
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from werkbank.config import Settings
 from werkbank.core.roles import Role
 from werkbank.core.sessions import CurrentUser
 from werkbank.core.tasks import TaskItem
+from werkbank.modules.monitoring.netbird.areas import confirm_scope
+from werkbank.modules.monitoring.netbird.collector import latest_state
 from werkbank.modules.monitoring.netbird.models import NbChange
 from werkbank.modules.monitoring.netbird.notifications import CHANGES_LINK
 
@@ -14,15 +16,21 @@ MODULE_LABEL = "IT-Monitoring"
 
 
 def netbird_tasks(db: Session, user: CurrentUser, settings: Settings) -> list[TaskItem]:
-    """Offene Änderungen an Gruppen und Policies, nur für die Stufe „Bestätigen“."""
-    if not user.has_any_role(Role.NETBIRD_APPROVER):
+    """Offene Änderungen an Gruppen und Policies, die die Person bestätigen darf (Stufe
+    „Bestätigen“ ohne Bereiche, sonst „Bestätigen“ im Bereich der Änderung)."""
+    if not user.has_any_role(Role.NETBIRD_READER):
         return []
-    row = db.execute(
-        select(func.count(), func.count().filter(NbChange.critical.is_(True))).where(
-            NbChange.status == "offen"
-        )
-    ).one()
-    total, critical = int(row[0]), int(row[1])
+    state = latest_state(db)
+    scope = confirm_scope(db, user, state.data if state else {})
+    if scope is None:
+        return []
+    changes = [
+        change
+        for change in db.scalars(select(NbChange).where(NbChange.status == "offen"))
+        if scope.has_change(change)
+    ]
+    total = len(changes)
+    critical = sum(1 for change in changes if change.critical)
     if not total:
         return []
     subtitle = "Gruppen und Policies"

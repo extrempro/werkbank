@@ -125,11 +125,15 @@ AREAS: tuple[Area, ...] = (
     Area(
         "netbird",
         "NetBird",
-        "Lesen: Peers, Netze, Dienste und Richtlinien aus NetBird (personenbezogen). "
-        "Bestätigen: zusätzlich Änderungen an Gruppen und Policies bestätigen.",
+        "Je Bereich: Peers, Netze, Dienste und Richtlinien nur in den freigegebenen "
+        "NetBird-Bereichen (personenbezogen), Bestätigen je Bereich. System-Admin: alle Bereiche, "
+        "bestätigt alles und pflegt die Bereiche.",
         _levels(
-            ("Lesen", [Role.NETBIRD_READER]),
-            ("Bestätigen", [Role.NETBIRD_READER, Role.NETBIRD_APPROVER]),
+            ("Je Bereich", [Role.NETBIRD_READER]),
+            (
+                "System-Admin",
+                [Role.NETBIRD_READER, Role.NETBIRD_APPROVER, Role.NETBIRD_ADMIN],
+            ),
         ),
     ),
     Area(

@@ -4,8 +4,14 @@ collector.sync_hints); kommt er später wieder, ist er eine neue Meldung.
 
 Phase 5: gemeldete Änderungen an überwachten Gruppen und Policies an alle mit NetBird.Reader,
 kritische (fremde Gruppe) zusätzlich an alle mit NetBird.Approver (auf Wunsch auch per Mail und
-Teams, unabhängig von deren Einstellungen), Erinnerung an offene Änderungen an die Bestätiger."""
+Teams, unabhängig von deren Einstellungen), Erinnerung an offene Änderungen an die Bestätiger.
 
+Mit NetBird-Bereichen (spec.md 8b, „NetBird-Bereiche“): Hinweise an alle mit Freigabe in einem
+Bereich, zu dem der Betreff gehört; Änderungen, kritische Änderungen und Erinnerungen nur an
+„Bestätigen“ im Bereich der Änderung. System-Admins (`NetBird.Admin`) bekommen alles; was zu
+keinem Bereich gehört, nur sie."""
+
+import uuid
 from collections.abc import Iterable
 from datetime import datetime, timedelta
 
@@ -14,6 +20,9 @@ from sqlalchemy.orm import Session
 
 from werkbank.config import Settings
 from werkbank.core.notifications import FORCED_CHANNELS, Event
+from werkbank.core.roles import Role
+from werkbank.modules.monitoring.netbird.areas import admins, area_scopes, people_of
+from werkbank.modules.monitoring.netbird.collector import latest_state
 from werkbank.modules.monitoring.netbird.config import stored
 from werkbank.modules.monitoring.netbird.models import NbChange, NbHint, NbRun
 from werkbank.modules.monitoring.netbird.watch import load_watch
@@ -46,7 +55,32 @@ def _critical_mail(db: Session) -> bool:
 FORCED_CHANNELS[CRITICAL_KIND] = _critical_mail
 
 
+class _Recipients:
+    """Empfänger je Betreff bzw. Änderung; None: ohne Bereiche wie bisher nach Rollen."""
+
+    def __init__(self, db: Session) -> None:
+        state = latest_state(db)
+        self.scopes = area_scopes(db, state.data if state else {})
+        self.db = db
+        self.admins = admins(db) if self.scopes else set()
+
+    def subject(self, subject: str) -> frozenset[uuid.UUID] | None:
+        if not self.scopes:
+            return None
+        ids = [area.id for area, scope in self.scopes if scope.has_subject(subject)]
+        return frozenset(self.admins | people_of(self.db, ids, confirm=False))
+
+    def change(self, change: NbChange) -> frozenset[uuid.UUID] | None:
+        if not self.scopes:
+            return None
+        ids = [area.id for area, scope in self.scopes if scope.has_change(change)]
+        return frozenset(self.admins | people_of(self.db, ids, confirm=True))
+
+
 def netbird_notifications(db: Session, settings: Settings, now: datetime) -> Iterable[Event]:
+    recipients = _Recipients(db)
+    # Ohne Bereiche: kritische Änderungen und Erinnerungen wie bisher an NetBird.Approver
+    confirmers = None if recipients.scopes else (Role.NETBIRD_APPROVER,)
     recent = list(db.scalars(select(NbRun).order_by(NbRun.id.desc()).limit(FAILURES)))
     if len(recent) == FAILURES and not any(run.ok for run in recent):
         last_ok = db.scalars(
@@ -67,6 +101,7 @@ def netbird_notifications(db: Session, settings: Settings, now: datetime) -> Ite
             key=f"{hint.key}@{int(hint.since.timestamp())}",
             title=f"NetBird: {hint.title}",
             link=hint.link,
+            user_ids=recipients.subject(hint.key.partition("|")[2]),
         )
 
     for change in db.scalars(
@@ -76,11 +111,13 @@ def netbird_notifications(db: Session, settings: Settings, now: datetime) -> Ite
             NbChange.detected_at >= now - CHANGE_WINDOW,
         )
     ):
+        users = recipients.change(change)
         yield Event(
             kind=CHANGE_KIND,
             key=str(change.id),
             title=change_title(change),
             link=change_link(change.id),
+            user_ids=users,
         )
         if change.critical:
             yield Event(
@@ -88,6 +125,8 @@ def netbird_notifications(db: Session, settings: Settings, now: datetime) -> Ite
                 key=str(change.id),
                 title=f"{change_title(change)} (fremde Gruppe)",
                 link=change_link(change.id),
+                roles=confirmers,
+                user_ids=users,
             )
     reminder = load_watch(stored(db)).reminder
     if reminder:
@@ -104,4 +143,6 @@ def netbird_notifications(db: Session, settings: Settings, now: datetime) -> Ite
                 title=f"NetBird: Änderung an {change.object_name} wartet seit "
                 f"{(now - change.detected_at).days} Tagen auf Bestätigung",
                 link=change_link(change.id),
+                roles=confirmers,
+                user_ids=recipients.change(change),
             )

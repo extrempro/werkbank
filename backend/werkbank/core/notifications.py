@@ -198,12 +198,12 @@ KINDS: dict[str, KindInfo] = {
     "monitoring.netbird_kritisch": KindInfo(
         "IT-Monitoring",
         "Kritische Änderung an einer überwachten Policy in NetBird (fremde Gruppe)",
-        (Role.NETBIRD_APPROVER,),
+        (Role.NETBIRD_READER, Role.NETBIRD_APPROVER),
     ),
     "monitoring.netbird_erinnerung": KindInfo(
         "IT-Monitoring",
         "Änderung an Gruppen oder Policies in NetBird wartet auf Bestätigung",
-        (Role.NETBIRD_APPROVER,),
+        (Role.NETBIRD_READER, Role.NETBIRD_APPROVER),
     ),
     "monitoring.zabbix_dienstkonto": KindInfo(
         "IT-Monitoring",
