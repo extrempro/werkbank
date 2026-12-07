@@ -9,7 +9,7 @@ import pytest
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from tests.test_tickets import SETTINGS, areas, client_for, db  # noqa: F401
+from tests.test_tickets import FILES_DIR, SETTINGS, areas, client_for, db  # noqa: F401
 from tests.test_tickets_mail import mail
 from werkbank.config import Settings
 from werkbank.core.sessions import now_utc
@@ -60,7 +60,7 @@ def test_mail_since_leaves_old_mails_and_no_ack_for_stale(
             ("neu", now - timedelta(minutes=5), mail("Gerade", message_id="ms-neu@example.com")),
         ]
     )
-    assert poll_area(db, Settings(), box, area) == 2
+    assert poll_area(db, Settings(tickets_files_dir=FILES_DIR), box, area) == 2
     assert box.asked_since == [area.mail_since]
     assert box.moved == ["zwei", "neu"]  # die alte Mail bleibt im Posteingang
     subjects = set(db.scalars(select(Ticket.subject).where(Ticket.area_id == area.id)))
