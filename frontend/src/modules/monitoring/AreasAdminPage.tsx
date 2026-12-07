@@ -260,7 +260,7 @@ function AreaList({
       )}
       {data.areas.length > 0 && (
         <div className="table-wrap card-wrap">
-          <table className="table-cards mon-areas">
+          <table className="table-cards mon-table mon-areas">
             <caption className="visually-hidden">Bereiche</caption>
             <thead>
               <tr>
@@ -536,6 +536,7 @@ function AreaEditor({
                       {group.name}
                       <IconButton
                         icon="schliessen"
+                        variant="ghost"
                         small
                         label={`${config.group.one} ${group.name} entfernen`}
                         onClick={() =>
@@ -555,7 +556,7 @@ function AreaEditor({
           <p className="small">{config.rolesHelp}</p>
           {draft.grants.length > 0 && (
             <div className="table-wrap card-wrap">
-              <table className="table-cards mon-area-grant-table">
+              <table className="table-cards mon-table mon-area-grant-table">
                 <caption className="visually-hidden">Berechtigungen des Bereichs</caption>
                 <thead>
                   <tr>
@@ -575,6 +576,7 @@ function AreaEditor({
                         <th scope="row">{who}</th>
                         <td data-label="Recht">
                           <select
+                            className="field-control"
                             aria-label={`Recht für ${who}`}
                             value={grant.role}
                             onChange={(event) =>
@@ -604,9 +606,10 @@ function AreaEditor({
                             </span>
                           </label>
                         </td>
-                        <td data-label="Aktion">
+                        <td className="mon-area-remove">
                           <IconButton
                             icon="schliessen"
+                            variant="ghost"
                             label={`${who} entfernen`}
                             onClick={() =>
                               change({

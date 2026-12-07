@@ -29,7 +29,7 @@ import { navigate } from "../../../router";
 import { ConfirmButton } from "../../../components/ConfirmDialog";
 import { hardwarePath, type LookupItem } from "../../inventory/api";
 import { LookupPicker } from "../../inventory/LookupPicker";
-import { AreaPicker, useMonitoringArea } from "./AreaPicker";
+import { AreaPicker, AreaSelect, ForeignAreaNote, useMonitoringArea } from "./AreaPicker";
 import {
   fetchZabbixConnection,
   fetchZabbixHost,
@@ -195,11 +195,11 @@ function ZabbixHead({
 
 function ProblemTable({ problems, empty }: { problems: ZbxProblem[]; empty: string }) {
   if (problems.length === 0) {
-    return <p className="empty">{empty}</p>;
+    return <p className="empty zbx-empty">{empty}</p>;
   }
   return (
     <div className="table-wrap card-wrap">
-      <table className="table-cards zbx-problems">
+      <table className="table-cards mon-table zbx-problems">
         <thead>
           <tr>
             <th scope="col">Schweregrad</th>
@@ -282,7 +282,7 @@ function OtherHosts({ item }: { item: ZbxMaintenance }) {
 
 function MaintenanceList({ items }: { items: ZbxMaintenance[] }) {
   if (items.length === 0) {
-    return <p className="empty">Keine Wartungen.</p>;
+    return <p className="empty zbx-empty">Keine Wartungen.</p>;
   }
   return (
     <ul className="rows">
@@ -355,7 +355,7 @@ function SeverityBar({
 }) {
   const shown = counts.filter((entry) => entry.count > 0);
   if (shown.length === 0) {
-    return <p className="empty">Keine offenen Probleme.</p>;
+    return <p className="empty zbx-empty">Keine offenen Probleme.</p>;
   }
   return (
     <>
@@ -667,7 +667,7 @@ export function ZabbixOverviewPage() {
                   </Link>
                 </div>
                 {data.unreachable.length === 0 ? (
-                  <p className="empty">Alle überwachten Hosts sind erreichbar.</p>
+                  <p className="empty zbx-empty">Alle überwachten Hosts sind erreichbar.</p>
                 ) : (
                   <ul className="rows">
                     {data.unreachable.map((host) => (
@@ -916,7 +916,7 @@ export function ZabbixHostsPage({
   return (
     <div className="page page-wide case-page">
       <ZabbixHead title="Hosts" sub="Alle Hosts aus Zabbix mit Zustand, Problemen und Standort." />
-      <AreaPicker me={me} area={area} onChange={setArea} only="lesen" />
+
       {error && (
         <p role="alert" className="hint-box hint-bad">
           {error}
@@ -962,7 +962,12 @@ export function ZabbixHostsPage({
               }
             : undefined
         }
-        extra={<SortGroupFields state={sortGroup} />}
+        extra={
+          <>
+            <AreaSelect me={me} area={area} onChange={setArea} only="lesen" />
+            <SortGroupFields state={sortGroup} />
+          </>
+        }
         more={
           <label className="filter-field">
             Standort
@@ -978,6 +983,7 @@ export function ZabbixHostsPage({
           </label>
         }
       />
+      <ForeignAreaNote me={me} area={area} onChange={setArea} />
       <div
         ref={layoutRef}
         className={
@@ -1001,10 +1007,10 @@ export function ZabbixHostsPage({
               <>
                 {!data && !error && <p role="status">Wird geladen …</p>}
                 {data && shown.length === 0 && (
-                  <p className="empty">Kein Host passt zur Auswahl.</p>
+                  <p className="empty zbx-empty">Kein Host passt zur Auswahl.</p>
                 )}
                 {data && shown.length > 0 && (
-                  <p className="small" role="status">
+                  <p className="small zbx-count" role="status">
                     {shown.length < data.length
                       ? `${shown.length} von ${data.length}`
                       : data.length}{" "}
@@ -1190,7 +1196,7 @@ function UnmonitoredList({
         onClose={() => setMessage(null)}
       />
       {missing.length === 0 ? (
-        <p className="empty">Kein Gerät fehlt in Zabbix.</p>
+        <p className="empty zbx-empty">Kein Gerät fehlt in Zabbix.</p>
       ) : (
         <ul className="rows" aria-label="Nicht überwachte Geräte">
           {missing.map((device) => (
@@ -1613,7 +1619,7 @@ function ConnectionView({
           <span className="small">vom Collector auf dem Server</span>
         </div>
         <div className="table-wrap card-wrap">
-          <table className="table-cards">
+          <table className="table-cards mon-table">
             <thead>
               <tr>
                 <th scope="col">Was</th>
@@ -1770,7 +1776,7 @@ function OptionsForm({
           <p className="empty">Noch keine Hostgruppen aus Zabbix gelesen.</p>
         ) : (
           <div className="table-wrap card-wrap">
-            <table className="table-cards">
+            <table className="table-cards mon-table">
               <thead>
                 <tr>
                   <th scope="col">Hostgruppe</th>

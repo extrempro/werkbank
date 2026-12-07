@@ -9,7 +9,7 @@ import {
   type ZbxReport,
 } from "./api";
 import { Feedback } from "../../../components/Feedback";
-import { AreaPicker, useMonitoringArea } from "./AreaPicker";
+import { AreaSelect, ForeignAreaNote, useMonitoringArea } from "./AreaPicker";
 
 const percent = new Intl.NumberFormat("de-DE", {
   minimumFractionDigits: 2,
@@ -112,7 +112,6 @@ export function ZabbixReportsPage() {
           </p>
         </div>
       </header>
-      <AreaPicker me={me} area={area} onChange={setArea} />
       {error && (
         <p role="alert" className="hint-box hint-bad">
           {error}
@@ -123,6 +122,7 @@ export function ZabbixReportsPage() {
         <>
           <div className="panel filter-bar no-print">
             <div className="filter-row zbx-report-filter">
+              <AreaSelect me={me} area={area} onChange={setArea} />
               <label className="filter-field">
                 {data.year_label}
                 <select value={data.year} onChange={(event) => setYear(Number(event.target.value))}>
@@ -157,6 +157,7 @@ export function ZabbixReportsPage() {
               </div>
             </div>
           </div>
+          <ForeignAreaNote me={me} area={area} onChange={setArea} />
           <Feedback
             message={message ? { kind: "alert", text: message } : null}
             onClose={() => setMessage(null)}
@@ -209,10 +210,10 @@ export function ZabbixReportsPage() {
               <h2 id="zbx-report-rows">Nach {splitLabel}</h2>
             </div>
             {data.rows.length === 0 ? (
-              <p className="empty">Noch keine Daten für diesen Zeitraum.</p>
+              <p className="empty zbx-empty">Noch keine Daten für diesen Zeitraum.</p>
             ) : (
               <div className="table-wrap card-wrap">
-                <table className="table-cards">
+                <table className="table-cards mon-table">
                   <thead>
                     <tr>
                       <th scope="col">{splitLabel}</th>
@@ -249,7 +250,7 @@ export function ZabbixReportsPage() {
               <h2 id="zbx-report-months">Monatsübersicht</h2>
             </div>
             <div className="table-wrap card-wrap">
-              <table className="table-cards">
+              <table className="table-cards mon-table">
                 <thead>
                   <tr>
                     <th scope="col">Monat</th>
@@ -288,10 +289,10 @@ export function ZabbixReportsPage() {
                 <h2 id="zbx-report-triggers">Häufigste Auslöser</h2>
               </div>
               {data.triggers.length === 0 ? (
-                <p className="empty">Keine Probleme in diesem Zeitraum.</p>
+                <p className="empty zbx-empty">Keine Probleme in diesem Zeitraum.</p>
               ) : (
                 <div className="table-wrap card-wrap">
-                  <table className="table-cards">
+                  <table className="table-cards mon-table">
                     <thead>
                       <tr>
                         <th scope="col">Auslöser</th>
@@ -324,10 +325,10 @@ export function ZabbixReportsPage() {
                 <h2 id="zbx-report-outages">Längste Ausfälle</h2>
               </div>
               {data.outages.length === 0 ? (
-                <p className="empty">Keine Ausfälle in diesem Zeitraum.</p>
+                <p className="empty zbx-empty">Keine Ausfälle in diesem Zeitraum.</p>
               ) : (
                 <div className="table-wrap card-wrap">
-                  <table className="table-cards">
+                  <table className="table-cards mon-table">
                     <thead>
                       <tr>
                         <th scope="col">Host</th>

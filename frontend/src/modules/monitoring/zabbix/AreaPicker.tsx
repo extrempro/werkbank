@@ -4,7 +4,7 @@ import { fetchMyAreas } from "./api";
 /* Monitoring-Bereiche in Zabbix (spec.md 8b, „Monitoring-Bereiche“): Auswahl oben in Übersicht,
    Hosts, Wartungen und Berichten. */
 
-export { AreaPicker } from "../AreaPicker";
+export { AreaPicker, AreaSelect, ForeignAreaNote } from "../AreaPicker";
 
 export function useMonitoringArea() {
   return useAreaChoice(fetchMyAreas, "werkbank.zabbix.bereich");
