@@ -103,6 +103,7 @@ PAGES: dict[str, tuple[str, ...]] = {
     "/monitoring/netbird/netze": (Role.NETBIRD_READER,),
     "/monitoring/netbird/richtlinien": (Role.NETBIRD_READER,),
     "/monitoring/netbird/gruppen": (Role.NETBIRD_READER,),
+    "/monitoring/netbird/bereiche": (Role.NETBIRD_ADMIN,),
     "/verwaltung/netbird": (Role.WERKBANK_ADMIN,),
     "/verwaltung": (Role.WERKBANK_ADMIN,),
     "/verwaltung/berechtigungen": (Role.WERKBANK_ADMIN,),

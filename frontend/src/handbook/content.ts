@@ -17,6 +17,7 @@ const MONITORING_REPORTS = "Monitoring.Berichte";
 const MONITORING_ADMIN = "Monitoring.Admin";
 const FORTIGATE = "FortiGate.Reader";
 const NETBIRD = "NetBird.Reader";
+const NETBIRD_ADMIN = "NetBird.Admin";
 const PROJECTS_READER = "Projekte.Reader";
 const PROJECTS_EDITOR = "Projekte.Editor";
 const INVENTORY_READER = "Bestand.Reader";
@@ -1918,10 +1919,44 @@ export const AREAS: readonly Area[] = [
               },
               {
                 kind: "text",
-                text: "Bestätigen kann nur, wer „NetBird: Bestätigen“ hat, auch eigene Änderungen. Du kannst einen Kommentar dazuschreiben oder mit „Alle offenen bestätigen“ alle auf einmal bestätigen. Person, Zeitpunkt und Kommentar lassen sich danach nicht mehr ändern. Offene Änderungen bleiben als Hinweis auf der Übersicht und in der Glocke, bis sie bestätigt sind.",
+                text: "Bestätigen kann nur, wer im Bereich der Änderung „Bestätigen“ hat (ohne Bereiche: die Stufe „System-Admin“), auch eigene Änderungen. Du kannst einen Kommentar dazuschreiben oder mit „Alle offenen bestätigen“ alle auf einmal bestätigen. Person, Zeitpunkt und Kommentar lassen sich danach nicht mehr ändern. Offene Änderungen bleiben als Hinweis auf der Übersicht und in der Glocke, bis sie bestätigt sind.",
               },
             ],
             links: [{ to: "/monitoring/netbird/gruppen", label: "Zu Gruppen & Policies" }],
+          },
+          {
+            id: "netbird-bereiche",
+            title: "NetBird-Bereiche",
+            roles: [NETBIRD, NETBIRD_ADMIN],
+            blocks: [
+              {
+                kind: "text",
+                text: "NetBird-Bereiche teilen NetBird auf, damit jede Abteilung ihre eigenen Geräte sieht. Ein Bereich fasst Gruppen aus NetBird zusammen. Ein Peer gehört zu jedem Bereich, in dem eine seiner Gruppen liegt; die Gruppe „All“ zählt dafür nicht.",
+              },
+              {
+                kind: "list",
+                items: [
+                  "Übersicht, Peers, Netze & Dienste, Richtlinien und Gruppen & Policies zeigen nur, was zu deinen Bereichen gehört. Oben wählst du „Alle meine Bereiche“ oder einen davon.",
+                  "Zu einem Bereich gehören auch die Netze, deren Routing-Peer im Bereich liegt, die Dienste mit einem Ziel im Bereich und die Richtlinien, deren Quelle oder Ziel eine Gruppe des Bereichs ist. Bei solchen Richtlinien siehst du den Namen der Gruppe auf der anderen Seite.",
+                  "„Lesen“ zeigt alles im Bereich. „Bestätigen“ erlaubt zusätzlich, Änderungen an Gruppen und Policies des Bereichs zu bestätigen; nur du bekommst dann die Meldungen dazu.",
+                  "Mit „Andere Bereiche einsehen“ stehen in der Auswahl auch die Bereiche der anderen Teams, nur lesend. Peers siehst du dort nur mit Namen, ohne Person und Verlauf.",
+                  "Server-Komponenten, Setup-Keys, der Verlauf der verbundenen Peers und „Jetzt abrufen“ gehören keinem Bereich. Sie sieht nur die Stufe „System-Admin“.",
+                ],
+              },
+              {
+                kind: "steps",
+                items: [
+                  "Bereiche pflegt die Stufe „System-Admin“ unter NetBird › Bereiche.",
+                  "Lege einen Bereich an, gib ihm einen Namen und wähle die Gruppen oder „Alle Gruppen“.",
+                  "Füge Freigaben für Profile oder Personen hinzu, jeweils „Lesen“ oder „Bestätigen“ und auf Wunsch „Andere Bereiche einsehen“.",
+                ],
+              },
+              {
+                kind: "hint",
+                text: "Gruppen ohne Bereich sieht nur der System-Admin; dazu erscheint bei ihm eine Aufgabe. Beim Update auf diese Version gibt es einen Bereich „Alle Gruppen“ mit den bisherigen Rechten, damit niemand etwas verliert.",
+              },
+            ],
+            links: [{ to: "/monitoring/netbird/bereiche", label: "Zu den Bereichen" }],
           },
           {
             id: "netbird-einrichten",
@@ -1936,7 +1971,7 @@ export const AREAS: readonly Area[] = [
                   "Wähle „Verbindung prüfen“. Die Werkbank meldet, wie viele Peers und Gruppen sie lesen kann.",
                   "Trag für die Kacheln Signal und Relay deren Adressen als Host:Port ein (stehen nicht in der API). Den Ping in die Netze schaltest du nur ein, wenn der Server der Werkbank selbst ein NetBird-Peer ist.",
                   "Trag unter „Server-Gruppen“ die Gruppen ein, in denen Server stehen. Dann prüft die Werkbank, ob Richtlinien ohne Posture Check auf sie zugreifen.",
-                  "Unter „Überwachung von Gruppen und Policies“ trägst du die Präfixe ein, prüfst die Treffer mit „Vorschau der Treffer“ und legst fest, was die Glocke meldet, wie lange Änderungen aufbewahrt werden und wann an offene Änderungen erinnert wird. Wer bestätigen darf, legst du unter Berechtigungen mit „NetBird: Bestätigen“ fest.",
+                  "Unter „Überwachung von Gruppen und Policies“ trägst du die Präfixe ein, prüfst die Treffer mit „Vorschau der Treffer“ und legst fest, was die Glocke meldet, wie lange Änderungen aufbewahrt werden und wann an offene Änderungen erinnert wird. Wer bestätigen darf, legst du unter NetBird › Bereiche mit „Bestätigen“ fest.",
                   "Für die Kachel CrowdSec legst du einen eigenen Bouncer-Schlüssel an (z. B. „cscli bouncers add werkbank“) und trägst ihn mit der Adresse der Local API unter „CrowdSec“ ein. Dienste, die bewusst ohne CrowdSec laufen, trägst du unter „Bewusst ohne CrowdSec“ ein.",
                   "Gib unter Berechtigungen „NetBird: Lesen“ an, wer den Bereich sehen soll. Die Admin-Gruppe bekommt das nicht automatisch, weil die Peer-Liste personenbezogen ist.",
                 ],

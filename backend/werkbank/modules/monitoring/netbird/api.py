@@ -2,7 +2,8 @@
 
 Sichtbar nur mit `NetBird.Reader`; die Admin-Gruppe bekommt keinen automatischen Zugriff, weil
 die Peer-Liste personenbezogen ist. „Jetzt abrufen“ und der Excel-Export brauchen zusätzlich
-`Werkbank.Admin`.
+`Werkbank.Admin` und die Sicht auf alle Peers. Mit NetBird-Bereichen filtert jede Seite auf die
+freigegebenen Bereiche (``bereich`` wählt einen davon, siehe areas.py).
 """
 
 from typing import Annotated, Any, Literal
@@ -20,7 +21,15 @@ from werkbank.core.roles import Role
 from werkbank.core.sessions import CurrentUser, now_utc
 from werkbank.core.xlsx import download, table
 from werkbank.modules.monitoring.netbird import views
-from werkbank.modules.monitoring.netbird.collector import NETBIRD_JOB
+from werkbank.modules.monitoring.netbird.areas import (
+    Access,
+    Scope,
+    build_scope,
+    confirm_scope,
+    readable,
+    scope_for,
+)
+from werkbank.modules.monitoring.netbird.collector import NETBIRD_JOB, latest_state
 from werkbank.modules.monitoring.netbird.models import NbChange
 from werkbank.worker.jobs import enqueue
 
@@ -29,33 +38,59 @@ MODULE = "monitoring"
 
 ReaderUser = Annotated[CurrentUser, Depends(require_roles(Role.NETBIRD_READER))]
 TextQuery = Annotated[str, Query(max_length=200)]
+AreaQuery = Annotated[str, Query(max_length=12)]
 StatusQuery = Annotated[Literal["verbunden", "offline", "freigabe", "abgelaufen"] | None, Query()]
 
 
-def _admin(user: CurrentUser) -> None:
-    if not user.has_any_role(Role.WERKBANK_ADMIN):
+def _data(db: DbDep) -> dict[str, Any]:
+    state = latest_state(db)
+    return dict(state.data) if state else {}
+
+
+def _scope(db: DbDep, user: CurrentUser, bereich: str) -> tuple[Scope, Access]:
+    return scope_for(db, user, bereich, _data(db))
+
+
+def _admin(db: DbDep, user: CurrentUser) -> None:
+    """System-Admins der Werkbank, die in NetBird alle Peers sehen."""
+    allowed = user.has_any_role(Role.WERKBANK_ADMIN)
+    if allowed:
+        scope, _ = _scope(db, user, "")
+        allowed = scope.everything
+    if not allowed:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Nur für System-Admins.")
+
+
+def _area_info(scope: Scope) -> dict[str, Any]:
+    return {"foreign": scope.foreign, "scoped": not scope.everything}
 
 
 @router.get("/overview")
 def get_overview(
-    user: ReaderUser, db: DbDep, days: Annotated[int, Query(ge=1, le=90)] = 14
+    user: ReaderUser,
+    db: DbDep,
+    days: Annotated[int, Query(ge=1, le=90)] = 14,
+    bereich: AreaQuery = "",
 ) -> dict[str, Any]:
-    data = views.overview(db, now_utc(), days)
-    data["can_refresh"] = user.has_any_role(Role.WERKBANK_ADMIN)
+    scope, access = _scope(db, user, bereich)
+    data = views.overview(db, now_utc(), days, scope)
+    data["can_refresh"] = user.has_any_role(Role.WERKBANK_ADMIN) and access.everything
+    data.update(_area_info(scope))
     return data
 
 
 @router.get("/networks")
-def get_networks(user: ReaderUser, db: DbDep) -> dict[str, Any]:
+def get_networks(user: ReaderUser, db: DbDep, bereich: AreaQuery = "") -> dict[str, Any]:
     """Server-Komponenten, Netze mit Routing-Peers und Dienste am Reverse Proxy."""
-    return views.networks_page(db, now_utc())
+    scope, _ = _scope(db, user, bereich)
+    return {**views.networks_page(db, now_utc(), scope), **_area_info(scope)}
 
 
 @router.get("/policies")
-def get_policies(user: ReaderUser, db: DbDep) -> dict[str, Any]:
+def get_policies(user: ReaderUser, db: DbDep, bereich: AreaQuery = "") -> dict[str, Any]:
     """Prüfung der Richtlinien, Richtlinien und Setup-Keys (ohne Schlüssel)."""
-    return views.policies_page(db, now_utc())
+    scope, _ = _scope(db, user, bereich)
+    return {**views.policies_page(db, now_utc(), scope), **_area_info(scope)}
 
 
 EventKind = Annotated[
@@ -73,10 +108,14 @@ def get_events(
     days: Annotated[int, Query(ge=1, le=90)] = 7,
     offset: Annotated[int, Query(ge=0, le=100_000)] = 0,
     limit: Annotated[int, Query(ge=1, le=200)] = 50,
+    bereich: AreaQuery = "",
 ) -> dict[str, Any]:
     if days not in views.EVENT_DAYS:
         raise HTTPException(status_code=422, detail="Zeitraum: 7, 30 oder 90 Tage.")
-    return views.events(db, now_utc(), kind=kind or "", days=days, offset=offset, limit=limit)
+    scope, _ = _scope(db, user, bereich)
+    return views.events(
+        db, now_utc(), kind=kind or "", days=days, offset=offset, limit=limit, scope=scope
+    )
 
 
 ChangeStatus = Annotated[Literal["offen", "bestaetigt", "automatisch"] | None, Query()]
@@ -100,10 +139,12 @@ def get_changes(
     object_id: Annotated[str, Query(max_length=64)] = "",
     offset: Annotated[int, Query(ge=0, le=100_000)] = 0,
     limit: Annotated[int, Query(ge=1, le=2000)] = 50,
+    bereich: AreaQuery = "",
 ) -> dict[str, Any]:
     """Erkannte Änderungen an überwachten Gruppen und Policies."""
     if days not in views.CHANGE_DAYS:
         raise HTTPException(status_code=422, detail="Zeitraum: 7, 30, 90 Tage oder alles (0).")
+    scope, _ = _scope(db, user, bereich)
     data = views.changes_page(
         db,
         now_utc(),
@@ -116,22 +157,49 @@ def get_changes(
         object_id=object_id,
         offset=offset,
         limit=limit,
+        scope=scope,
     )
-    data["can_confirm"] = user.has_any_role(Role.NETBIRD_APPROVER)
+    confirmable = confirm_scope(db, user, _data(db))
+    data["can_confirm"] = confirmable is not None and not scope.foreign
+    # Offene Änderungen in dieser Sicht, die die Person bestätigen darf (für „Alle bestätigen“)
+    data["confirmable_count"] = (
+        sum(
+            1
+            for change in db.scalars(select(NbChange).where(NbChange.status == "offen"))
+            if scope.has_change(change) and confirmable.has_change(change)
+        )
+        if confirmable is not None and not scope.foreign
+        else 0
+    )
     data["can_configure"] = user.has_any_role(Role.WERKBANK_ADMIN)
+    data.update(_area_info(scope))
     return data
 
 
-def _change(db: DbDep, change_id: int) -> NbChange:
+def _change(db: DbDep, change_id: int, user: CurrentUser | None = None) -> NbChange:
+    """Die Änderung; mit ``user`` nur, wenn sie in einem lesbaren Bereich liegt (sonst 404)."""
     change = db.get(NbChange, change_id)
     if change is None:
         raise HTTPException(status_code=404, detail="Diese Änderung gibt es nicht.")
+    if user is not None:
+        data = _data(db)
+        scope, access = scope_for(db, user, "", data)
+        visible = scope.has_change(change) or (
+            access.others and build_scope(data, access.areas.values()).has_change(change)
+        )
+        if not visible:
+            raise HTTPException(status_code=404, detail="Diese Änderung gibt es nicht.")
     return change
+
+
+def _may_confirm(db: DbDep, user: CurrentUser, change: NbChange) -> bool:
+    confirmable = confirm_scope(db, user, _data(db))
+    return confirmable is not None and confirmable.has_change(change)
 
 
 @router.get("/changes/{change_id}")
 def get_change(user: ReaderUser, db: DbDep, change_id: int) -> dict[str, Any]:
-    change = _change(db, change_id)
+    change = _change(db, change_id, user)
     related = db.scalar(
         select(func.count()).select_from(NbChange).where(NbChange.object_id == change.object_id)
     )
@@ -140,15 +208,16 @@ def get_change(user: ReaderUser, db: DbDep, change_id: int) -> dict[str, Any]:
         related or 0,
         oid_of(user_oids(db, [change.confirmed_by]), change.confirmed_by),
     )
-    data["can_confirm"] = user.has_any_role(Role.NETBIRD_APPROVER)
+    data["can_confirm"] = _may_confirm(db, user, change)
     return data
 
 
-def _approver(user: ReaderUser) -> CurrentUser:
-    """Bestätigen nur mit NetBird.Approver (zusätzlich zu NetBird.Reader)."""
-    if not user.has_any_role(Role.NETBIRD_APPROVER):
+def _approver(user: ReaderUser, db: DbDep) -> CurrentUser:
+    """Bestätigen nur mit „Bestätigen“ in einem Bereich (ohne Bereiche: NetBird.Approver)."""
+    if confirm_scope(db, user, _data(db)) is None:
         raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN, detail="Nur mit dem Recht „NetBird: Bestätigen“."
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Nur mit „Bestätigen“ in einem NetBird-Bereich.",
         )
     return user
 
@@ -184,7 +253,12 @@ def confirm_change(
     request: Request, body: ConfirmIn, user: ApproverUser, db: DbDep, change_id: int
 ) -> dict[str, Any]:
     """Bestätigen mit freiwilligem Kommentar; danach nicht mehr änderbar."""
-    change = _change(db, change_id)
+    change = _change(db, change_id, user)
+    if not _may_confirm(db, user, change):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Diese Änderung liegt in keinem Bereich, in dem du bestätigen darfst.",
+        )
     if change.status != "offen":
         raise HTTPException(
             status_code=409, detail="Die Änderung ist schon bestätigt und lässt sich nicht ändern."
@@ -213,9 +287,21 @@ class ConfirmAllOut(BaseModel):
 
 
 @router.post("/changes/confirm-all")
-def confirm_all(request: Request, user: ApproverUser, db: DbDep) -> ConfirmAllOut:
-    """Alle offenen Änderungen bestätigen (ohne Kommentar)."""
-    changes = list(db.scalars(select(NbChange).where(NbChange.status == "offen")))
+def confirm_all(
+    request: Request, user: ApproverUser, db: DbDep, bereich: AreaQuery = ""
+) -> ConfirmAllOut:
+    """Alle offenen Änderungen der gewählten Sicht bestätigen, die die Person bestätigen darf
+    (ohne Kommentar)."""
+    confirmable = confirm_scope(db, user, _data(db))
+    scope, _ = _scope(db, user, bereich)
+    changes = [
+        change
+        for change in db.scalars(select(NbChange).where(NbChange.status == "offen"))
+        if confirmable is not None
+        and not scope.foreign
+        and scope.has_change(change)
+        and confirmable.has_change(change)
+    ]
     for change in changes:
         _confirm(db, change, user, "")
     write_audit(
@@ -241,17 +327,44 @@ def get_peers(
     group: Annotated[str, Query(max_length=64)] = "",
     os: Annotated[str, Query(max_length=40)] = "",
     hinted: bool = False,
+    bereich: AreaQuery = "",
 ) -> dict[str, Any]:
+    scope, access = _scope(db, user, bereich)
     data = views.peers(
-        db, now_utc(), query=q, state_filter=state or "", group=group, family=os, hinted=hinted
+        db,
+        now_utc(),
+        query=q,
+        state_filter=state or "",
+        group=group,
+        family=os,
+        hinted=hinted,
+        scope=scope,
     )
-    data["can_export"] = user.has_any_role(Role.WERKBANK_ADMIN)
+    if scope.foreign:
+        # Fremder Bereich: Peers nur mit Namen, ohne Person, Adresse, Status und Gruppen
+        data = {
+            **{key: data[key] for key in ("configured", "data_at", "last_run_at", "dashboard_url")},
+            "names_only": True,
+            "rows": [{"name": row["name"]} for row in data["rows"]],
+            "total": data["total"],
+            "counts": {},
+            "groups": [],
+            "families": [],
+            "approval_known": False,
+            "notes": [],
+            "last_ok": data["last_ok"],
+            "error": None,
+        }
+    else:
+        data["names_only"] = False
+    data["can_export"] = user.has_any_role(Role.WERKBANK_ADMIN) and access.everything
+    data.update(_area_info(scope))
     return data
 
 
 @router.get("/peers/{peer_id}")
 def get_peer(user: ReaderUser, db: DbDep, peer_id: str) -> dict[str, Any]:
-    if len(peer_id) > 64:
+    if len(peer_id) > 64 or not readable(db, user, _data(db)).has("peer", peer_id):
         raise HTTPException(status_code=404, detail="Diesen Peer gibt es nicht.")
     data = views.peer_detail(db, now_utc(), peer_id)
     if data is None:
@@ -278,7 +391,7 @@ def get_peer(user: ReaderUser, db: DbDep, peer_id: str) -> dict[str, Any]:
 @router.get("/peers.xlsx")
 def export_peers(request: Request, user: ReaderUser, db: DbDep) -> Response:
     """Excel-Datei der Peers, nur für System-Admins (personenbezogen), im Audit."""
-    _admin(user)
+    _admin(db, user)
     data = views.peers(db, now_utc())
     rows: list[list[Any]] = [
         ["Name", "Person", "Status", "NetBird-IP", "System", "Version", "Zuletzt gesehen"]
@@ -316,7 +429,7 @@ class RefreshOut(BaseModel):
 @router.post("/refresh")
 def refresh(request: Request, user: ReaderUser, db: DbDep) -> RefreshOut:
     """Gleich abrufen: nur System-Admins, die auch NetBird.Reader haben."""
-    _admin(user)
+    _admin(db, user)
     now = now_utc()
     planned = db.scalars(
         select(Job)

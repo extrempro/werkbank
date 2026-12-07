@@ -368,6 +368,11 @@ export const HELP = {
     text: "Management prüft die Werkbank über die API, Signal und Relay per TCP-Verbindung zu den Adressen aus der Verwaltung. Der Reverse Proxy zeigt die Zahl der Dienste.",
     topic: ["it-monitoring", "netbird-netze"],
   },
+  "netbird.bereich": {
+    term: "NetBird-Bereich",
+    text: "Ein Bereich fasst Gruppen aus NetBird zusammen, zum Beispiel für die IT oder eine andere Abteilung. Du siehst nur die Bereiche, die für dich freigegeben sind.",
+    topic: ["it-monitoring", "netbird-bereiche"],
+  },
   "netbird.erreichbar": {
     term: "Erreichbar",
     text: "Ohne Ping heißt erreichbar: Mindestens ein Routing-Peer des Netzes ist verbunden. Mit Ping muss zusätzlich das Testziel im Netz antworten.",

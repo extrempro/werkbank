@@ -710,7 +710,8 @@ function WatchForm({
           Nur protokollierte Änderungen automatisch bestätigen
         </label>
         <p className="small">
-          Gemeldete bleiben offen, bis jemand mit „NetBird: Bestätigen“ sie bestätigt.
+          Gemeldete bleiben offen, bis jemand mit „Bestätigen“ im Bereich der Änderung sie
+          bestätigt.
         </p>
         <Field label="Aufbewahrung der Änderungen">
           {(control) => (

@@ -13706,7 +13706,7 @@ input[type="file"] {
 }
 
 /* Monitoring-Bereiche: Auswahl über den Seiten und Pflege unter Zabbix › Bereiche */
-.zbx-area {
+.mon-area {
   display: flex;
   flex-wrap: wrap;
   align-items: flex-end;
@@ -13714,11 +13714,11 @@ input[type="file"] {
   margin-bottom: 16px;
 }
 
-.zbx-area select {
+.mon-area select {
   min-width: min(100%, 260px);
 }
 
-.zbx-area-foreign {
+.mon-area-foreign {
   flex: 1 1 320px;
   margin: 0;
 }
@@ -13729,18 +13729,18 @@ input[type="file"] {
   overflow-wrap: anywhere;
 }
 
-.zbx-area-unassigned p {
+.mon-area-unassigned p {
   margin: 0 0 4px;
   overflow-wrap: anywhere;
 }
 
-.zbx-area-grants {
+.mon-area-grants {
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
-.zbx-area-set {
+.mon-area-set {
   display: grid;
   gap: 12px;
   margin: 20px 0 0;
@@ -13749,7 +13749,17 @@ input[type="file"] {
   min-width: 0;
 }
 
-.zbx-area-chips {
+/* NetBird: Peers eines fremden Bereichs nur mit Namen */
+.nb-name-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 200px), 1fr));
+  gap: 4px 16px;
+  margin: 0;
+  list-style: none;
+  overflow-wrap: anywhere;
+}
+
+.mon-area-chips {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
@@ -13758,7 +13768,7 @@ input[type="file"] {
   list-style: none;
 }
 
-.zbx-area-chip {
+.mon-area-chip {
   display: inline-flex;
   align-items: center;
   gap: 4px;

@@ -22,6 +22,7 @@ import {
   type NbChangeStatus,
   type NbChanges,
 } from "./api";
+import { NbAreaPicker, useNetbirdArea } from "./NetbirdArea";
 import {
   ReviewSheet,
   useReviewSelection,
@@ -88,8 +89,9 @@ export function NetbirdChangesPage() {
   const [message, setMessage] = useState<FeedbackMessage | null>(null);
   const [ask, dialog] = useConfirm();
   const q = useDebounced(search.trim());
+  const choice = useNetbirdArea();
   const { data, error } = useLoaded<NbChanges>(
-    () => fetchNbChanges({ ...filter, q }, limit),
+    () => fetchNbChanges({ ...filter, q }, limit, choice.area),
     "Die Änderungen konnten nicht geladen werden.",
     [
       q,
@@ -101,6 +103,7 @@ export function NetbirdChangesPage() {
       filter.object,
       limit,
       version,
+      choice.area,
     ],
   );
   const change = (next: Partial<Omit<NbChangeFilter, "q">>) => {
@@ -133,12 +136,12 @@ export function NetbirdChangesPage() {
   const confirmAll = () =>
     ask(
       {
-        title: `${data?.open_count ?? 0} offene Änderungen bestätigen?`,
-        text: "Alle offenen Änderungen gelten dann als geprüft. Person und Zeitpunkt werden gespeichert und lassen sich nicht mehr ändern.",
+        title: `${data?.confirmable_count ?? data?.open_count ?? 0} offene Änderungen bestätigen?`,
+        text: "Alle offenen Änderungen dieser Ansicht, die du bestätigen darfst, gelten dann als geprüft. Person und Zeitpunkt werden gespeichert und lassen sich nicht mehr ändern.",
         action: "Bestätigen",
       },
       () =>
-        confirmAllNbChanges().then(
+        confirmAllNbChanges(choice.area).then(
           (result) => {
             setMessage({
               kind: "status",
@@ -163,6 +166,7 @@ export function NetbirdChangesPage() {
         title="Gruppen & Policies"
         sub="Änderungen an überwachten Gruppen und Policies in NetBird erkennen, melden und bestätigen."
       />
+      <NbAreaPicker choice={choice} />
       <NbDataBar data={data} />
       {data && <Watched data={data} />}
       <FilterBar<string>
@@ -276,9 +280,12 @@ export function NetbirdChangesPage() {
             {items.length < data.total ? `${items.length} von ${data.total}` : data.total}{" "}
             {data.total === 1 ? "Änderung" : "Änderungen"} ·{" "}
             {data.open_count === 1 ? "1 offen" : `${data.open_count} offen`}
-            {!data.can_confirm && " · bestätigen nur mit „NetBird: Bestätigen“"}
+            {!data.can_confirm &&
+              (data.foreign
+                ? " · fremder Bereich, nur lesend"
+                : " · bestätigen nur mit „Bestätigen“ im Bereich")}
           </p>
-          {data.can_confirm && data.open_count > 0 && (
+          {data.can_confirm && (data.confirmable_count ?? data.open_count) > 0 && (
             <button type="button" className="button button-secondary" onClick={confirmAll}>
               Alle offenen bestätigen
             </button>
@@ -672,7 +679,8 @@ function ChangeDetail({
         ) : (
           <p className="small">
             Noch offen.
-            {!data.can_confirm && " Bestätigen kann nur, wer „NetBird: Bestätigen“ hat."}
+            {!data.can_confirm &&
+              " Bestätigen kann nur, wer im Bereich der Änderung „Bestätigen“ hat."}
           </p>
         )
       }

@@ -5,7 +5,19 @@ import uuid
 from datetime import date, datetime
 from typing import Any
 
-from sqlalchemy import Boolean, Date, DateTime, Integer, SmallInteger, String, Uuid
+from sqlalchemy import (
+    Boolean,
+    CheckConstraint,
+    Date,
+    DateTime,
+    ForeignKey,
+    Integer,
+    SmallInteger,
+    String,
+    UniqueConstraint,
+    Uuid,
+    func,
+)
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -153,3 +165,54 @@ class NbChange(Base):
     confirmed_by_name: Mapped[str] = mapped_column(String(200), default="")
     confirmed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     comment: Mapped[str] = mapped_column(String(500), default="")
+
+
+class NbArea(Base):
+    """NetBird-Bereich: Gruppen aus NetBird, die eine Abteilung sieht
+    (spec.md 8b, „NetBird-Bereiche“).
+
+    ``groups`` [{id, name}] der Gruppen (nie „All“); ``all_groups`` umfasst alle Peers. Ein Peer
+    gehört zu jedem Bereich, in dem eine seiner Gruppen liegt.
+    """
+
+    __tablename__ = "mon_nb_areas"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String(80), unique=True)
+    all_groups: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
+    groups: Mapped[list[Any]] = mapped_column(JSONB, default=list)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
+    )
+
+
+class NbAreaGrant(Base):
+    """Freigabe eines NetBird-Bereichs an eine Person oder ein Berechtigungsprofil.
+
+    ``role`` lesen oder bestaetigen; ``others``: andere Bereiche einsehen (nur lesend, Peers nur
+    mit Namen).
+    """
+
+    __tablename__ = "mon_nb_area_grants"
+    __table_args__ = (
+        CheckConstraint(
+            "(user_id IS NULL) <> (profile_id IS NULL)", name="ck_mon_nb_area_grants_target"
+        ),
+        UniqueConstraint("area_id", "user_id", name="uq_mon_nb_area_grants_user"),
+        UniqueConstraint("area_id", "profile_id", name="uq_mon_nb_area_grants_profile"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    area_id: Mapped[int] = mapped_column(
+        ForeignKey("mon_nb_areas.id", ondelete="CASCADE"), index=True
+    )
+    user_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), index=True
+    )
+    profile_id: Mapped[int | None] = mapped_column(
+        ForeignKey("permission_profiles.id", ondelete="CASCADE"), index=True
+    )
+    role: Mapped[str] = mapped_column(String(16))
+    others: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

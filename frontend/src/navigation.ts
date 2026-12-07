@@ -33,6 +33,7 @@ const MONITORING_REPORTS = "Monitoring.Berichte";
 const MONITORING_ADMIN = "Monitoring.Admin";
 const FORTIGATE_READER = "FortiGate.Reader";
 const NETBIRD_READER = "NetBird.Reader";
+const NETBIRD_ADMIN = "NetBird.Admin";
 const PROJECT_ROLES = ["Projekte.Reader", "Projekte.Editor", "Projekte.Admin"];
 const INVENTORY_ROLES = ["Bestand.Reader", "Bestand.Editor"];
 const SOFTWARE_ROLES = ["Software.Reader", "Software.Manager"];
@@ -92,6 +93,7 @@ export const MONITORING_NETBIRD_PEERS_PATH = "/monitoring/netbird/peers";
 export const MONITORING_NETBIRD_NETWORKS_PATH = "/monitoring/netbird/netze";
 export const MONITORING_NETBIRD_POLICIES_PATH = "/monitoring/netbird/richtlinien";
 export const MONITORING_NETBIRD_CHANGES_PATH = "/monitoring/netbird/gruppen";
+export const MONITORING_NETBIRD_AREAS_PATH = "/monitoring/netbird/bereiche";
 export const ADMIN_NETBIRD_PATH = "/verwaltung/netbird";
 export const PROJECTS_PATH = "/projekte";
 export const INVENTORY_HARDWARE_PATH = "/bestand/hardware";
@@ -369,6 +371,9 @@ export function areasFor(
           icon: "schloss",
         },
         { path: MONITORING_NETBIRD_CHANGES_PATH, label: "Gruppen & Policies", icon: "aenderungen" },
+        ...(roles.includes(NETBIRD_ADMIN)
+          ? [{ path: MONITORING_NETBIRD_AREAS_PATH, label: "Bereiche", icon: "ordner" as const }]
+          : []),
       ],
     });
   }

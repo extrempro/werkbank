@@ -66,6 +66,7 @@ import {
   MONITORING_ZABBIX_PATH,
   MONITORING_ZABBIX_REPORTS_PATH,
   MONITORING_ZABBIX_AREAS_PATH,
+  MONITORING_NETBIRD_AREAS_PATH,
   PROJECTS_PATH,
   INVENTORY_CASES_PATH,
   INVENTORY_ISSUES_PATH,
@@ -115,6 +116,7 @@ import { NetbirdAdminPage } from "../modules/monitoring/netbird/NetbirdAdminPage
 import { NetbirdNetworksPage } from "../modules/monitoring/netbird/NetbirdNetworksPage";
 import { NetbirdPoliciesPage } from "../modules/monitoring/netbird/NetbirdPoliciesPage";
 import { NetbirdChangesPage } from "../modules/monitoring/netbird/NetbirdChangesPage";
+import { NetbirdAreasPage } from "../modules/monitoring/netbird/NetbirdAreasPage";
 import { NetbirdOverviewPage, NetbirdPeersPage } from "../modules/monitoring/netbird/NetbirdPages";
 import { FortigateUnusedPage } from "../modules/monitoring/fortigate/FortigateUnusedPage";
 import { FortigateFindingsPage } from "../modules/monitoring/fortigate/FortigateFindingsPage";
@@ -764,6 +766,8 @@ export function Layout({ me }: LayoutProps) {
     page = <NetbirdPoliciesPage />;
   } else if (path === MONITORING_NETBIRD_CHANGES_PATH && current) {
     page = <NetbirdChangesPage />;
+  } else if (path === MONITORING_NETBIRD_AREAS_PATH && current) {
+    page = <NetbirdAreasPage />;
   } else if (path === ADMIN_NETBIRD_PATH && current) {
     page = <NetbirdAdminPage />;
   } else if (path === BUDGET_PATH && current) {

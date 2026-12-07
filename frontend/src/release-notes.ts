@@ -24,6 +24,25 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.248.0",
+    date: "2026-12-07",
+    summary:
+      "IT-Monitoring: NetBird nach Bereichen aufteilen, mit Lesen und Bestätigen je Bereich.",
+    sections: [
+      {
+        area: "IT-Monitoring",
+        entries: [
+          "NetBird lässt sich in Bereiche aufteilen, zum Beispiel einen für die IT und einen für eine andere Abteilung. Ein Bereich besteht aus Gruppen aus NetBird.",
+          "Wer die Stufe „Je Bereich“ hat, sieht in Übersicht, Peers, Netze & Dienste, Richtlinien und Gruppen & Policies nur, was zu seinen Bereichen gehört. Oben wählst du den Bereich, wenn du mehrere hast.",
+          "Änderungen an Gruppen und Policies bestätigt, wer im Bereich „Bestätigen“ hat. Nur diese Personen bekommen die Meldungen zu Änderungen ihres Bereichs.",
+          "Mit „Andere Bereiche einsehen“ kannst du auch die Bereiche anderer Teams ansehen, nur lesend. Peers stehen dort nur mit Namen.",
+          "Die neue Stufe „System-Admin“ sieht und bestätigt alles und pflegt die Bereiche unter NetBird › Bereiche. Server-Komponenten, Setup-Keys und „Jetzt abrufen“ sieht nur sie.",
+          "Bisherige Rechte bleiben erhalten: Sie stehen jetzt im Bereich „Alle Gruppen“. Solange es keine Bereiche gibt, ändert sich nichts.",
+        ],
+      },
+    ],
+  },
+  {
     version: "0.247.0",
     date: "2026-12-07",
     summary:

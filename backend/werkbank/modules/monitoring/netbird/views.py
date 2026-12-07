@@ -8,6 +8,7 @@ from typing import Any
 from sqlalchemy import Integer, cast, func, select
 from sqlalchemy.orm import Session
 
+from werkbank.modules.monitoring.netbird.areas import Scope
 from werkbank.modules.monitoring.netbird.collector import last_run, latest_state, local_day
 from werkbank.modules.monitoring.netbird.config import CHECK_DAYS, load_settings, stored
 from werkbank.modules.monitoring.netbird.hints import (
@@ -47,6 +48,7 @@ STATUS_LABELS = {
     "abgelaufen": "Anmeldung abgelaufen",
 }
 CHART_DAYS = (14, 30, 90)
+EVERYTHING = Scope(True)
 
 
 def os_family(value: str) -> str:
@@ -117,13 +119,17 @@ def hint_out(hint: Hint) -> dict[str, Any]:
     }
 
 
-def overview(db: Session, now: datetime, days: int = 14) -> dict[str, Any]:
+def overview(
+    db: Session, now: datetime, days: int = 14, scope: Scope = EVERYTHING
+) -> dict[str, Any]:
     out = _base(db)
     state = latest_state(db)
     data: Mapping[str, Any] = state.data if state else {}
-    peers = data.get("peers") or []
+    peers = [p for p in data.get("peers") or [] if scope.has("peer", p["id"])]
     routers = routing_peers(data)
-    hints = (all_hints(data, now) if state else []) + change_hints(db)
+    hints = [
+        h for h in (all_hints(data, now) if state else []) if scope.has_subject(h.subject)
+    ] + change_hints(db, scope)
     order = {level: index for index, level in enumerate(LEVELS)}
     hints.sort(key=lambda h: order[h.level])
     latest = str((data.get("version") or {}).get("available") or "")
@@ -142,10 +148,15 @@ def overview(db: Session, now: datetime, days: int = 14) -> dict[str, Any]:
         family["online"] += 1 if peer.get("connected") else 0
     days = days if days in CHART_DAYS else 14
     first = local_day(now) - timedelta(days=days - 1)
-    daily = {
-        row.day: row
-        for row in db.scalars(select(NbDaily).where(NbDaily.day >= first).order_by(NbDaily.day))
-    }
+    # Der Verlauf zählt alle Peers: nur in der Sicht auf alles
+    daily = (
+        {
+            row.day: row
+            for row in db.scalars(select(NbDaily).where(NbDaily.day >= first).order_by(NbDaily.day))
+        }
+        if scope.everything
+        else {}
+    )
     chart = []
     for index in range(days):
         day = first + timedelta(days=index)
@@ -158,9 +169,12 @@ def overview(db: Session, now: datetime, days: int = 14) -> dict[str, Any]:
                 "total": row.total if row else None,
             }
         )
-    nets = [network_status(n, data) for n in all_networks(data)]
-    services = public_services(data)
+    nets = [
+        network_status(n, data) for n in all_networks(data) if scope.has("network", str(n["id"]))
+    ]
+    services = [s for s in public_services(data) if scope.has("service", str(s["id"]))]
     results = (data.get("checks") or {}).get("services") or {}
+    recent = select(NbEvent).order_by(NbEvent.at.desc()).limit(5 if scope.everything else 500)
     out.update(
         {
             "networks_total": len(nets),
@@ -188,12 +202,9 @@ def overview(db: Session, now: datetime, days: int = 14) -> dict[str, Any]:
                 for name, counts in sorted(systems.items(), key=lambda kv: -kv[1]["total"])
             ],
             "chart_days": days,
-            "chart": chart,
+            "chart": chart if scope.everything else [],
             "events_available": bool(data.get("events_available")),
-            "events": [
-                event_row(e)
-                for e in db.scalars(select(NbEvent).order_by(NbEvent.at.desc()).limit(5))
-            ],
+            "events": [event_row(e) for e in db.scalars(recent) if scope.has_event(e)][:5],
         }
     )
     return out
@@ -234,6 +245,7 @@ def peers(
     group: str = "",
     family: str = "",
     hinted: bool = False,
+    scope: Scope = EVERYTHING,
 ) -> dict[str, Any]:
     out = _base(db)
     state = latest_state(db)
@@ -249,7 +261,8 @@ def peers(
     counts: Counter[str] = Counter()
     families: Counter[str] = Counter()
     needle = query.strip().lower()
-    for peer in data.get("peers") or []:
+    visible = [p for p in data.get("peers") or [] if scope.has("peer", p["id"])]
+    for peer in visible:
         row = peer_row(peer, users, routers, latest, by_peer.get(peer["id"], []))
         counts[row["status"]] += 1
         families[row["os_family"]] += 1
@@ -267,11 +280,13 @@ def peers(
             continue
         rows.append(row)
     rows.sort(key=lambda r: (not r["hints"], r["name"].lower()))
-    groups = _groups(data)
+    groups = {
+        gid: name for gid, name in _groups(data).items() if scope.everything or gid in scope.groups
+    }
     out.update(
         {
             "rows": rows,
-            "total": len(data.get("peers") or []),
+            "total": len(visible),
             "counts": {key: counts.get(key, 0) for key in STATUS_LABELS},
             "groups": [
                 {"id": gid, "name": name}
@@ -378,14 +393,14 @@ def blocks_24h(db: Session, now: datetime) -> dict[str, dict[str, int]]:
     return out
 
 
-def networks_page(db: Session, now: datetime) -> dict[str, Any]:
+def networks_page(db: Session, now: datetime, scope: Scope = EVERYTHING) -> dict[str, Any]:
     out = _base(db)
     state = latest_state(db)
     data: Mapping[str, Any] = state.data if state else {}
     checks = data.get("checks") or {}
     options = load_settings(db)
     clusters = data.get("clusters") or []
-    services = public_services(data)
+    services = [s for s in public_services(data) if scope.has("service", str(s["id"]))]
     results = checks.get("services") or {}
     uptime = availability(db, now)
     blocks = blocks_24h(db, now)
@@ -429,6 +444,8 @@ def networks_page(db: Session, now: datetime) -> dict[str, Any]:
     }
     networks = []
     for network in all_networks(data):
+        if not scope.has("network", str(network["id"])):
+            continue
         info = network_status(network, data)
         networks.append(
             {
@@ -475,7 +492,8 @@ def networks_page(db: Session, now: datetime) -> dict[str, Any]:
     service_rows.sort(key=lambda r: (r["answered"] is not False, str(r["domain"]).lower()))
     out.update(
         {
-            "components": components,
+            # Server, Proxy und CrowdSec gehören keinem Bereich: nur in der Sicht auf alles
+            "components": components if scope.everything else None,
             "ping_enabled": options.ping,
             "proxy_log_available": bool(proxy_log.get("available")),
             "networks": networks,
@@ -502,7 +520,7 @@ def event_row(event: NbEvent) -> dict[str, Any]:
     }
 
 
-def policies_page(db: Session, now: datetime) -> dict[str, Any]:
+def policies_page(db: Session, now: datetime, scope: Scope = EVERYTHING) -> dict[str, Any]:
     out = _base(db)
     state = latest_state(db)
     data: Mapping[str, Any] = state.data if state else {}
@@ -510,7 +528,7 @@ def policies_page(db: Session, now: datetime) -> dict[str, Any]:
     out.update(
         {
             "policies_available": data.get("policies") is not None,
-            "setup_keys_available": data.get("setup_keys") is not None,
+            "setup_keys_available": scope.everything and data.get("setup_keys") is not None,
             "events_available": bool(data.get("events_available")),
             "server_groups": list(options.server_groups),
             "findings": [
@@ -522,9 +540,10 @@ def policies_page(db: Session, now: datetime) -> dict[str, Any]:
                     "key": f"{f.code}|{f.subject}",
                 }
                 for f in findings(data, now, options.server_groups)
+                if scope.has_subject(f.subject)
             ],
-            "policies": policy_rows(data, now),
-            "setup_keys": setup_key_rows(data, now),
+            "policies": [r for r in policy_rows(data, now) if scope.has("policy", r["id"])],
+            "setup_keys": setup_key_rows(data, now) if scope.everything else [],
             "categories": [{"value": k, "label": v} for k, v in CATEGORIES.items()],
         }
     )
@@ -532,16 +551,30 @@ def policies_page(db: Session, now: datetime) -> dict[str, Any]:
 
 
 def events(
-    db: Session, now: datetime, *, kind: str = "", days: int = 7, offset: int = 0, limit: int = 50
+    db: Session,
+    now: datetime,
+    *,
+    kind: str = "",
+    days: int = 7,
+    offset: int = 0,
+    limit: int = 50,
+    scope: Scope = EVERYTHING,
 ) -> dict[str, Any]:
     days = days if days in EVENT_DAYS else 7
     query = select(NbEvent).where(NbEvent.at >= now - timedelta(days=days))
     if kind:
         query = query.where(NbEvent.category == kind)
+    ordered = query.order_by(NbEvent.at.desc(), NbEvent.id.desc())
+    if not scope.everything:
+        # Bereiche: gefiltert in Python (höchstens 90 Tage Ereignisse)
+        found = [e for e in db.scalars(ordered) if scope.has_event(e)]
+        return {
+            "total": len(found),
+            "days": days,
+            "items": [event_row(e) for e in found[offset : offset + limit]],
+        }
     total = db.scalar(select(func.count()).select_from(query.subquery())) or 0
-    rows = db.scalars(
-        query.order_by(NbEvent.at.desc(), NbEvent.id.desc()).offset(offset).limit(limit)
-    )
+    rows = db.scalars(ordered.offset(offset).limit(limit))
     return {"total": total, "days": days, "items": [event_row(e) for e in rows]}
 
 
@@ -567,13 +600,15 @@ ACTION_FILTER = {
 CHANGE_DAYS = (7, 30, 90, 0)
 
 
-def change_hints(db: Session) -> list[Hint]:
+def change_hints(db: Session, scope: Scope = EVERYTHING) -> list[Hint]:
     """Offene Änderungen bleiben als Hinweis, bis sie bestätigt sind."""
     out: list[Hint] = []
     open_count = 0
     for change in db.scalars(
         select(NbChange).where(NbChange.status == "offen").order_by(NbChange.detected_at.desc())
     ):
+        if not scope.has_change(change):
+            continue
         open_count += 1
         if change.critical:
             label = "Policy" if change.kind == "policy" else "Gruppe"
@@ -594,7 +629,7 @@ def change_hints(db: Session) -> list[Hint]:
                 "aenderungen_offen",
                 f"{open_count} offene Änderung{'en' if open_count != 1 else ''} an Gruppen und "
                 "Policies",
-                "Gemeldete Änderungen bleiben offen, bis jemand mit „NetBird: Bestätigen“ sie "
+                "Gemeldete Änderungen bleiben offen, bis jemand mit „Bestätigen“ im Bereich sie "
                 "bestätigt.",
                 f"{CHANGES_LINK}?status=offen",
                 "aenderungen",
@@ -653,6 +688,7 @@ def changes_page(
     object_id: str = "",
     offset: int = 0,
     limit: int = 50,
+    scope: Scope = EVERYTHING,
 ) -> dict[str, Any]:
     out = _base(db)
     state = latest_state(db)
@@ -678,13 +714,22 @@ def changes_page(
             | func.lower(NbChange.summary).like(pattern)
             | func.lower(NbChange.initiator).like(pattern)
         )
-    total = db.scalar(select(func.count()).select_from(stmt.subquery())) or 0
-    rows = db.scalars(
-        stmt.order_by(NbChange.detected_at.desc(), NbChange.id.desc()).offset(offset).limit(limit)
-    )
-    open_count = db.scalar(
-        select(func.count()).select_from(NbChange).where(NbChange.status == "offen")
-    )
+    ordered = stmt.order_by(NbChange.detected_at.desc(), NbChange.id.desc())
+    if scope.everything:
+        total = db.scalar(select(func.count()).select_from(stmt.subquery())) or 0
+        rows = list(db.scalars(ordered.offset(offset).limit(limit)))
+        open_count = db.scalar(
+            select(func.count()).select_from(NbChange).where(NbChange.status == "offen")
+        )
+    else:
+        found = [c for c in db.scalars(ordered) if scope.has_change(c)]
+        total = len(found)
+        rows = found[offset : offset + limit]
+        open_count = sum(
+            1
+            for c in db.scalars(select(NbChange).where(NbChange.status == "offen"))
+            if scope.has_change(c)
+        )
     out.update(
         {
             "watch": {

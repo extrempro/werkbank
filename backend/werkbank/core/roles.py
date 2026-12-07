@@ -32,6 +32,8 @@ class Role(StrEnum):
     FORTIGATE_EDITOR = "FortiGate.Editor"
     NETBIRD_READER = "NetBird.Reader"
     NETBIRD_APPROVER = "NetBird.Approver"
+    # System-Admin in NetBird: alle NetBird-Bereiche, pflegt die Bereiche
+    NETBIRD_ADMIN = "NetBird.Admin"
     PROJECTS_READER = "Projekte.Reader"
     PROJECTS_EDITOR = "Projekte.Editor"
     # Projekte-Verwaltung: sieht und verwaltet alle Projekte, auch die nur für Mitglieder
