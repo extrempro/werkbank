@@ -12,11 +12,9 @@ import type { HelpKey } from "../../help/terms";
 import { TICKETS_SETTINGS_PATH } from "../../navigation";
 import {
   addGrant,
-  createArea,
   fetchTicketSettings,
   removeGrant,
   ROLE_LABELS,
-  searchEntra,
   updateArea,
   updateAssignment,
   type AreaRole,
@@ -42,98 +40,12 @@ import {
   WorkSection,
 } from "./TicketWorkSettings";
 import { AuditLog, RolesOverview } from "./TicketsRoles";
+import { EntraPicker } from "./EntraPicker";
+import { MailboxAccess, MailboxGroupSection } from "./MailboxAccess";
+import { NewAreaWizard } from "./NewAreaWizard";
 import { TICKET_ACCESS_CHANGED } from "./useTicketAccess";
 
 const ROLES: AreaRole[] = ["admin", "edit"];
-
-/** Gruppe oder Person aus Entra suchen und wählen. */
-function EntraPicker({
-  kind,
-  onPick,
-}: {
-  kind: "group" | "person";
-  onPick: (found: Found) => void;
-}) {
-  const inputId = useId();
-  const [query, setQuery] = useState("");
-  const [result, setResult] = useState<{ query: string; hits: Found[] } | null>(null);
-  const [failed, setFailed] = useState<{ query: string; text: string } | null>(null);
-  const term = query.trim();
-
-  useEffect(() => {
-    if (term.length < 2) {
-      return;
-    }
-    let active = true;
-    const timer = window.setTimeout(() => {
-      searchEntra(kind, term).then(
-        (hits) => active && setResult({ query: term, hits }),
-        (problem: unknown) =>
-          active &&
-          setFailed({
-            query: term,
-            text: errorText(problem, "Die Suche in Entra hat nicht geklappt."),
-          }),
-      );
-    }, 300);
-    return () => {
-      active = false;
-      window.clearTimeout(timer);
-    };
-  }, [term, kind]);
-
-  const hits = result && result.query === term ? result.hits : null;
-  const error = failed && failed.query === term ? failed.text : null;
-  return (
-    <div className="picker">
-      <label htmlFor={inputId} className="picker-label">
-        {kind === "group" ? "Gruppe in Entra suchen" : "Person in Entra suchen"}
-      </label>
-      <input
-        id={inputId}
-        type="search"
-        value={query}
-        maxLength={60}
-        autoComplete="off"
-        onChange={(event) => setQuery(event.target.value)}
-      />
-      <div className="picker-hits" aria-live="polite">
-        {term.length >= 2 && hits === null && error === null && (
-          <p className="small">Suche in Entra …</p>
-        )}
-        {error && (
-          <p role="alert" className="hint-box hint-bad">
-            {error}
-          </p>
-        )}
-        {hits && hits.length === 0 && <p className="small">Nichts gefunden.</p>}
-        {hits && hits.length > 0 && (
-          <ul aria-label={kind === "group" ? "Gruppen aus Entra" : "Personen aus Entra"}>
-            {hits.map((hit) => (
-              <li key={hit.oid}>
-                <button
-                  type="button"
-                  className="picker-hit"
-                  onClick={() => {
-                    onPick(hit);
-                    setQuery("");
-                  }}
-                >
-                  <strong>{hit.name}</strong>
-                  {(hit.mail || hit.detail) && (
-                    <span className="small">
-                      {[hit.mail, hit.detail].filter(Boolean).join(" · ")}
-                    </span>
-                  )}
-                </button>
-              </li>
-            ))}
-          </ul>
-        )}
-      </div>
-    </div>
-  );
-}
 
 function GrantForm({
   area,
@@ -339,6 +251,7 @@ function AreaPanel({
             Postfach: <span className="mono">{area.mailbox}</span>
           </p>
         )}
+        {area.mailbox && <MailboxAccess area={area} manager={manager} />}
         <label htmlFor={assignmentId} className="narrow-auto">
           <span>
             Zuweisung neuer Tickets
@@ -450,126 +363,6 @@ function AreaRoles({
   );
 }
 
-function NewAreaForm({
-  onCreated,
-  onMessage,
-}: {
-  onCreated: (area: AreaSettings) => void;
-  onMessage: (message: FeedbackMessage) => void;
-}) {
-  const [name, setName] = useState("");
-  const [mailbox, setMailbox] = useState("");
-  const [kind, setKind] = useState<"group" | "person">("group");
-  const [admin, setAdmin] = useState<Found | null>(null);
-  const kindName = useId();
-  const submit = (event: FormEvent) => {
-    event.preventDefault();
-    if (!admin) {
-      onMessage({ kind: "alert", text: "Bitte wähle, wer den Bereich verwaltet." });
-      return;
-    }
-    createArea({
-      name,
-      mailbox,
-      admin: {
-        role: "admin",
-        kind,
-        oid: admin.oid,
-        name: admin.name,
-        mail: kind === "person" ? admin.mail : "",
-      },
-    })
-      .then((area) => {
-        onCreated(area);
-        setName("");
-        setMailbox("");
-        setAdmin(null);
-        onMessage({ kind: "status", text: `Der Bereich „${area.name}“ wurde angelegt.` });
-      })
-      .catch((problem: unknown) =>
-        onMessage({
-          kind: "alert",
-          text: errorText(problem, "Der Bereich konnte nicht angelegt werden."),
-        }),
-      );
-  };
-  return (
-    <details className="panel ticket-new-area">
-      <summary>Neuen Bereich anlegen</summary>
-      <form className="detail-body settings-form" onSubmit={submit}>
-        <RequiredNote />
-        <div className="form-grid">
-          <Field label="Name" required>
-            {(control) => (
-              <input
-                {...control}
-                required
-                maxLength={80}
-                value={name}
-                onChange={(event) => setName(event.target.value)}
-              />
-            )}
-          </Field>
-          <Field label="Postfach (freiwillig)">
-            {(control) => (
-              <input
-                {...control}
-                type="email"
-                maxLength={320}
-                placeholder="bereich@example.com"
-                value={mailbox}
-                onChange={(event) => setMailbox(event.target.value)}
-              />
-            )}
-          </Field>
-        </div>
-        <fieldset className="ticket-kind">
-          <legend>Bereichsverwaltung</legend>
-          <label className="check-label">
-            <input
-              type="radio"
-              name={kindName}
-              checked={kind === "group"}
-              onChange={() => {
-                setKind("group");
-                setAdmin(null);
-              }}
-            />
-            Gruppe aus Entra
-          </label>
-          <label className="check-label">
-            <input
-              type="radio"
-              name={kindName}
-              checked={kind === "person"}
-              onChange={() => {
-                setKind("person");
-                setAdmin(null);
-              }}
-            />
-            Einzelne Person
-          </label>
-        </fieldset>
-        {admin ? (
-          <p>
-            Gewählt: <strong>{admin.name}</strong>{" "}
-            <button type="button" className="row-button" onClick={() => setAdmin(null)}>
-              Ändern
-            </button>
-          </p>
-        ) : (
-          <EntraPicker key={kind} kind={kind} onPick={setAdmin} />
-        )}
-        <div className="actions">
-          <button type="submit" className="button button-primary">
-            Bereich anlegen
-          </button>
-        </div>
-      </form>
-    </details>
-  );
-}
-
 /** Vier Reiter je Bereich, dazu „Bereiche verwalten“ (alle Bereiche, Vorgaben, Rechte). */
 export const SETTINGS_TABS = [
   { id: "allgemein", label: "Allgemein" },
@@ -652,6 +445,7 @@ export function TicketSettingsPage({ tab }: { tab: SettingsTab }) {
   const [failed, setFailed] = useState<string | null>(null);
   const [message, setMessage] = useState<FeedbackMessage | null>(null);
   const [wanted, setWanted] = useState<number | null>(() => areaFromUrl());
+  const [wizard, setWizard] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -770,7 +564,26 @@ export function TicketSettingsPage({ tab }: { tab: SettingsTab }) {
 
       {data && current === "bereiche" && (
         <>
-          {data.manager && <NewAreaForm onCreated={replace} onMessage={setMessage} />}
+          {data.manager &&
+            (wizard ? (
+              <NewAreaWizard
+                areas={data.areas}
+                onCreated={replace}
+                onClose={() => setWizard(false)}
+                onMessage={setMessage}
+              />
+            ) : (
+              <p>
+                <button
+                  type="button"
+                  className="button button-primary with-icon"
+                  onClick={() => setWizard(true)}
+                >
+                  <Icon name="plus" small />
+                  Neuen Bereich anlegen
+                </button>
+              </p>
+            ))}
           {data.areas.map((a) => (
             <AreaPanel
               key={a.id}
@@ -780,6 +593,7 @@ export function TicketSettingsPage({ tab }: { tab: SettingsTab }) {
               onMessage={setMessage}
             />
           ))}
+          {data.manager && <MailboxGroupSection onMessage={setMessage} />}
           {data.manager && <RetentionDefaultSection onMessage={setMessage} />}
           <RolesOverview settings={data} />
           <AuditLog areas={data.areas} />

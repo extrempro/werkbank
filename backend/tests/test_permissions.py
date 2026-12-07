@@ -211,7 +211,10 @@ def test_admin_sets_levels_and_they_apply_at_once(migrated_db: None, db_session:
     assert worker.get("/api/me").json()["roles"] == ["Budget.Editor", "Budget.Reader"]
 
     audit = db_session.scalars(
-        select(AuditLog).where(AuditLog.action == "berechtigungen.geaendert")
+        select(AuditLog)
+        .where(AuditLog.action == "berechtigungen.geaendert")
+        # Ohne Reihenfolge liefert Postgres die Zeilen beliebig (Einträge anderer Tests)
+        .order_by(AuditLog.id)
     ).all()
     assert audit[-1].details is not None
     assert audit[-1].details["nachher"] == {"IT-Budget": "Bearbeiten"}

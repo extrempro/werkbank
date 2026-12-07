@@ -513,7 +513,7 @@ Test-ServicePrincipalAuthorization -Identity $appId -Resource person@example.com
 | `Application Mail.ReadWrite` | Posteingang lesen, Mails als MIME abholen, Ordner „Verarbeitet“ und „Ignoriert“ anlegen, Mails dorthin verschieben und nach der Frist endgültig löschen |
 | `Application Mail.Send` | Antworten und Mails an den Melder **als** Postfach des Bereichs senden |
 
-Änderungen an der Gruppe wirken nach einiger Zeit (Exchange speichert die Rechte zwischen). Ein neues Ticket-Postfach braucht nur die Mitgliedschaft in der Gruppe.
+Änderungen an der Gruppe wirken nach einiger Zeit (Exchange speichert die Rechte zwischen). Ein neues Ticket-Postfach braucht nur die Mitgliedschaft in der Gruppe. Den Namen der Gruppe trägst du in der Werkbank unter Tickets › Einstellungen › Bereiche verwalten › „Postfächer für Tickets“ ein; der Assistent „Neuen Bereich anlegen“ zeigt dann die passenden Befehle zum Kopieren (aufnehmen, beim Wechsel das alte Postfach entfernen, prüfen).
 
 ### 4b.3 Werte und Einstellungen
 
