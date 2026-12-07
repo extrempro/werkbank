@@ -1387,7 +1387,7 @@ export const AREAS: readonly Area[] = [
                 kind: "steps",
                 items: [
                   "Bereiche pflegt die Stufe „System-Admin“ im IT-Monitoring unter Zabbix › Bereiche.",
-                  "Lege einen Bereich an, gib ihm einen Namen und wähle die Hostgruppen oder „Alle Hostgruppen“.",
+                  "Lege einen Bereich an, gib ihm einen Namen und wähle die Hostgruppen oder „Alle Hostgruppen“. Statt einzelner Hostgruppen kannst du auch Präfixe eintragen, mehrere und gemischt mit einzelnen Hostgruppen: Dann gehören alle Hostgruppen dazu, deren Name so beginnt, auch künftige. Groß- und Kleinschreibung zählt nicht; unter dem Feld siehst du, welche Hostgruppen das Präfix heute trifft.",
                   "Füge Freigaben für Profile oder Personen hinzu, jeweils „Lesen“ oder „Nur Berichte“ und auf Wunsch „Andere Bereiche einsehen“.",
                   "Schalte bei Bedarf die Benachrichtigungen ein und wähle die Mindest-Schwere. Gemeldet wird nur, was danach neu beginnt.",
                 ],
@@ -1905,14 +1905,14 @@ export const AREAS: readonly Area[] = [
             blocks: [
               {
                 kind: "text",
-                text: "Die Werkbank vergleicht bei jedem Abruf die überwachten Gruppen und Policies mit dem Stand davor. Überwacht wird, was mit einem Präfix aus der Verwaltung beginnt, auf Wunsch auch jede Policy, die eine überwachte Gruppe nutzt. Oben auf der Seite zeigt „Überwacht“ je Art eine Kachel mit der Zahl, dem Präfix und unter „Namen zeigen“ die überwachten Namen.",
+                text: "Die Werkbank vergleicht bei jedem Abruf die überwachten Gruppen und Policies mit dem Stand davor. Überwacht werden die Gruppen der NetBird-Bereiche (einzeln gewählt oder über Präfixe) und Policies, deren Name mit einem Präfix aus der Verwaltung beginnt, auf Wunsch auch jede Policy, die eine überwachte Gruppe nutzt. Oben auf der Seite zeigt „Überwacht“ je Art eine Kachel mit der Zahl, den Präfixen und unter „Namen zeigen“ die überwachten Namen.",
               },
               {
                 kind: "list",
                 items: [
                   "Erkannt werden: angelegt, geändert (Quelle, Ziel, Protokoll und Ports, Posture Checks, Richtung), gelöscht, aktiviert oder deaktiviert, umbenannt und Mitglieder hinzu oder weg.",
                   "„Ausgelöst von“ kommt aus dem Ereignisprotokoll. Ohne passendes Ereignis steht dort „Entra (SCIM)“ bei Gruppen aus Entra, sonst „unbekannt (per Abgleich erkannt)“.",
-                  "„fremde Gruppe“ (kritisch): Eine überwachte Policy nutzt jetzt eine Gruppe ohne Präfix oder „All“. „von Hand“: Eine Gruppe mit Präfix kommt nicht über SCIM.",
+                  "„fremde Gruppe“ (kritisch): Eine überwachte Policy nutzt jetzt eine Gruppe außerhalb der Bereiche oder „All“. „von Hand“: Eine überwachte Gruppe kommt nicht über SCIM.",
                   "Status: offen (gemeldet, noch nicht bestätigt), bestätigt, automatisch (nur protokolliert, nicht gemeldet).",
                   "Die Liste ist nach Tagen gruppiert. Filter: Status, Objekt, Art, ausgelöst von, Zeitraum und Suche. Ein Klick auf eine Zeile öffnet ein Blatt von rechts mit Vorher und Nachher, wer und wie es erkannt wurde und wem es gemeldet wurde. Mit ↑↓ blätterst du, nach dem Bestätigen springt das Blatt zur nächsten Änderung; Esc oder Zurück im Browser schließt es.",
                 ],
@@ -1947,13 +1947,13 @@ export const AREAS: readonly Area[] = [
                 kind: "steps",
                 items: [
                   "Bereiche pflegt die Stufe „System-Admin“ unter NetBird › Bereiche.",
-                  "Lege einen Bereich an, gib ihm einen Namen und wähle die Gruppen oder „Alle Gruppen“.",
+                  "Lege einen Bereich an, gib ihm einen Namen und wähle die Gruppen oder „Alle Gruppen“. Statt einzelner Gruppen kannst du auch Präfixe eintragen, mehrere und gemischt mit einzelnen Gruppen: Dann gehören alle Gruppen dazu, deren Name so beginnt, auch künftige. Groß- und Kleinschreibung zählt nicht; unter dem Feld siehst du, welche Gruppen das Präfix heute trifft.",
                   "Füge Freigaben für Profile oder Personen hinzu, jeweils „Lesen“ oder „Bestätigen“ und auf Wunsch „Andere Bereiche einsehen“.",
                 ],
               },
               {
                 kind: "hint",
-                text: "Gruppen ohne Bereich sieht nur der System-Admin; dazu erscheint bei ihm eine Aufgabe. Beim Update auf diese Version gibt es einen Bereich „Alle Gruppen“ mit den bisherigen Rechten, damit niemand etwas verliert.",
+                text: "Die Gruppen der Bereiche, einzeln gewählt oder über Präfixe, überwacht die Werkbank zugleich unter Gruppen & Policies auf Änderungen. „Alle Gruppen“ macht nichts zusätzlich überwacht. Gruppen ohne Bereich sieht nur der System-Admin; dazu erscheint bei ihm eine Aufgabe. Die früheren Präfixe für Gruppen aus der Verwaltung stehen nach dem Update im Bereich „Überwachte Gruppen“, den nur System-Admins sehen, bis du ihn umbenennst, aufteilst oder Freigaben ergänzt.",
               },
             ],
             links: [{ to: "/monitoring/netbird/bereiche", label: "Zu den Bereichen" }],
@@ -1971,7 +1971,7 @@ export const AREAS: readonly Area[] = [
                   "Wähle „Verbindung prüfen“. Die Werkbank meldet, wie viele Peers und Gruppen sie lesen kann.",
                   "Trag für die Kacheln Signal und Relay deren Adressen als Host:Port ein (stehen nicht in der API). Den Ping in die Netze schaltest du nur ein, wenn der Server der Werkbank selbst ein NetBird-Peer ist.",
                   "Trag unter „Server-Gruppen“ die Gruppen ein, in denen Server stehen. Dann prüft die Werkbank, ob Richtlinien ohne Posture Check auf sie zugreifen.",
-                  "Unter „Überwachung von Gruppen und Policies“ trägst du die Präfixe ein, prüfst die Treffer mit „Vorschau der Treffer“ und legst fest, was die Glocke meldet, wie lange Änderungen aufbewahrt werden und wann an offene Änderungen erinnert wird. Wer bestätigen darf, legst du unter NetBird › Bereiche mit „Bestätigen“ fest.",
+                  "Unter „Überwachung von Gruppen und Policies“ trägst du die Präfixe für Policies ein (die Gruppen kommen aus NetBird › Bereiche), prüfst die Treffer mit „Vorschau der Treffer“ und legst fest, was die Glocke meldet, wie lange Änderungen aufbewahrt werden und wann an offene Änderungen erinnert wird. Wer bestätigen darf, legst du unter NetBird › Bereiche mit „Bestätigen“ fest.",
                   "Für die Kachel CrowdSec legst du einen eigenen Bouncer-Schlüssel an (z. B. „cscli bouncers add werkbank“) und trägst ihn mit der Adresse der Local API unter „CrowdSec“ ein. Dienste, die bewusst ohne CrowdSec laufen, trägst du unter „Bewusst ohne CrowdSec“ ein.",
                   "Gib unter Berechtigungen „NetBird: Lesen“ an, wer den Bereich sehen soll. Die Admin-Gruppe bekommt das nicht automatisch, weil die Peer-Liste personenbezogen ist.",
                 ],

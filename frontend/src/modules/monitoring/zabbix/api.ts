@@ -505,6 +505,9 @@ export interface MonitoringArea {
   name: string;
   all_groups: boolean;
   groups: AreaGroup[];
+  /** Präfixe der Hostgruppen-Namen und die Hostgruppen, die sie heute treffen */
+  prefixes: string[];
+  prefix_groups: AreaGroup[];
   hosts: number;
   shared: number;
   notify: boolean;
@@ -532,6 +535,7 @@ export interface AreaInput {
   name: string;
   all_groups: boolean;
   groups: { id: string }[];
+  prefixes: string[];
   notify: boolean;
   min_severity: number;
   grants: {

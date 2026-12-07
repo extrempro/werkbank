@@ -8,9 +8,9 @@ from typing import Any
 from sqlalchemy import Integer, cast, func, select
 from sqlalchemy.orm import Session
 
-from werkbank.modules.monitoring.netbird.areas import Scope
+from werkbank.modules.monitoring.netbird.areas import Scope, watch_of
 from werkbank.modules.monitoring.netbird.collector import last_run, latest_state, local_day
-from werkbank.modules.monitoring.netbird.config import CHECK_DAYS, load_settings, stored
+from werkbank.modules.monitoring.netbird.config import CHECK_DAYS, load_settings
 from werkbank.modules.monitoring.netbird.hints import (
     LEVELS,
     Hint,
@@ -39,7 +39,7 @@ from werkbank.modules.monitoring.netbird.policies import (
     policy_rows,
     setup_key_rows,
 )
-from werkbank.modules.monitoring.netbird.watch import load_watch, preview
+from werkbank.modules.monitoring.netbird.watch import preview
 
 STATUS_LABELS = {
     "verbunden": "verbunden",
@@ -617,7 +617,8 @@ def change_hints(db: Session, scope: Scope = EVERYTHING) -> list[Hint]:
                     "kritisch",
                     "aenderung_kritisch",
                     f"Unbestätigte kritische Änderung an {label} {change.object_name}",
-                    change.flag_text or "Die Policy nutzt eine Gruppe ohne Präfix oder „All“.",
+                    change.flag_text
+                    or "Die Policy nutzt eine Gruppe außerhalb der Bereiche oder „All“.",
                     f"{CHANGES_LINK}?auswahl={change.id}",
                     f"aenderung:{change.id}",
                 )
@@ -693,7 +694,7 @@ def changes_page(
     out = _base(db)
     state = latest_state(db)
     data: Mapping[str, Any] = state.data if state else {}
-    watch = load_watch(stored(db))
+    watch = watch_of(db)
     stmt = select(NbChange)
     if status:
         stmt = stmt.where(NbChange.status == status)
@@ -735,6 +736,8 @@ def changes_page(
             "watch": {
                 "active": watch.active,
                 "group_prefixes": list(watch.group_prefixes),
+                # Gruppen aus den NetBird-Bereichen (direkt gewählt oder über Präfixe)
+                "groups_active": watch.groups_active,
                 "policy_prefixes": list(watch.policy_prefixes) if watch.by_prefix else [],
                 "by_group": watch.by_group,
                 **preview(data, watch),

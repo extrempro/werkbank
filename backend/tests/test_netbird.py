@@ -35,6 +35,7 @@ from werkbank.modules.monitoring.netbird.client import (
     NotAvailableError,
 )
 from werkbank.modules.monitoring.netbird.models import (
+    NbArea,
     NbBlock,
     NbChange,
     NbCheck,
@@ -1005,10 +1006,13 @@ def test_admin_watch_settings_preview_and_retention(db: Session, tmp_path: Path)
     collector.collect(db, settings, transport=sample.sample_transport, checker=CHECKER)
     client = admin(settings)
     data = client.get(f"{ADMIN}/watch").json()
-    assert data["group_prefixes"] == "" and data["notify"]["members_scim"] is False
+    # Gruppen kommen seit 0.250.0 aus den NetBird-Bereichen
+    assert "group_prefixes" not in data and data["notify"]["members_scim"] is False
+    area = NbArea(name="Präfix-Test", groups=[], prefixes=["GRP-Beispiel-"])
+    db.add(area)
+    db.commit()
     body = {
-        "group_prefixes": "grp-beispiel-, GRP-BEISPIEL-",
-        "policy_prefixes": "pol-beispiel-",
+        "policy_prefixes": "pol-beispiel-, POL-BEISPIEL-",
         "retention": "90t",
         "reminder": 7,
         "notify": {"members_scim": True},
@@ -1016,7 +1020,8 @@ def test_admin_watch_settings_preview_and_retention(db: Session, tmp_path: Path)
     hits = client.post(f"{ADMIN}/watch/preview", json=body, headers=HEADERS).json()
     assert hits["policies_by_prefix"] == 6 and "grp-beispiel-vertrieb" in hits["groups"]
     saved = client.put(f"{ADMIN}/watch", json=body, headers=HEADERS).json()
-    assert saved["group_prefixes"] == "grp-beispiel-" and saved["retention"] == "90t"
+    assert saved["policy_prefixes"] == "pol-beispiel-" and saved["retention"] == "90t"
+    assert "grp-beispiel-vertrieb" in saved["preview"]["groups"]
     assert saved["notify"]["members_scim"] is True and saved["reminder"] == 7
     assert (
         client.put(
@@ -1046,3 +1051,5 @@ def test_admin_watch_settings_preview_and_retention(db: Session, tmp_path: Path)
     db.commit()
     collector.collect(db, settings, transport=sample.sample_transport, checker=CHECKER)
     assert "alt" not in set(db.scalars(select(NbChange.object_id)))
+    db.delete(area)
+    db.commit()

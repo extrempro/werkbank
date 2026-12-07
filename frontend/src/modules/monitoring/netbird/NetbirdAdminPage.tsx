@@ -1,4 +1,5 @@
 import { useEffect, useState, type FormEvent } from "react";
+import { Link } from "../../../components/Link";
 import { errorText, formatDateTime } from "../../../api";
 import { Feedback, type FeedbackMessage } from "../../../components/Feedback";
 import { useConfirm } from "../../../components/ConfirmDialog";
@@ -516,7 +517,6 @@ function WatchForm({
   onMessage: (message: FeedbackMessage) => void;
 }) {
   const [input, setInput] = useState<NbWatchInput>(() => ({
-    group_prefixes: data.group_prefixes,
     policy_prefixes: data.policy_prefixes,
     by_prefix: data.by_prefix,
     by_group: data.by_group,
@@ -590,22 +590,13 @@ function WatchForm({
         </h2>
       </div>
       <form className="detail-body settings-form" noValidate onSubmit={submit}>
-        <Field
-          label="Präfixe für Gruppen"
-          hint={`Mehrere mit Komma, Groß-/Kleinschreibung egal · ${hits.groups.length} Treffer`}
-        >
-          {(control) => (
-            <input
-              {...control}
-              value={input.group_prefixes}
-              maxLength={1000}
-              autoComplete="off"
-              spellCheck={false}
-              placeholder="grp-it-"
-              onChange={(event) => set({ group_prefixes: event.target.value })}
-            />
-          )}
-        </Field>
+        <div className="hint-box">
+          <p>
+            <strong>Gruppen:</strong> Überwacht werden die Gruppen der NetBird-Bereiche, direkt
+            gewählt oder über Präfixe · {hits.groups.length} Treffer.{" "}
+            <Link to="/monitoring/netbird/bereiche">Bereiche pflegen</Link>
+          </p>
+        </div>
         <Field
           label="Präfixe für Policies"
           hint={`Mehrere mit Komma · ${hits.policies_by_prefix} Treffer`}

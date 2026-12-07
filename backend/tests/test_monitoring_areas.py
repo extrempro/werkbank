@@ -277,3 +277,50 @@ def test_notifications_only_new_and_to_readers(db: Session) -> None:
     assert [event.key for event in events] == [f"{ht.id}:201"]
     assert events[0].user_ids == frozenset({reader.id})
     assert "Haustechnik" in events[0].title and "Lüfter" not in events[0].title
+
+
+@pytest.mark.db
+def test_prefixes_select_host_groups(db: Session) -> None:
+    """Präfixe (0.250.0): Hostgruppen nach dem Anfang des Namens, auch künftige."""
+    ht = area(db, "Haustechnik", [], prefixes=["GEBÄUDE"])
+    client, user = user_client(db, "mb-praefix", ["Monitoring.Reader"])
+    grant(db, ht.id, user)
+    assert {h["hostid"] for h in client.get(f"{BASE}/hosts").json()} == {"2", "3"}
+    report = client.get(f"{BASE}/reports", params={"split": "gruppe"}).json()
+    assert [row["name"] for row in report["rows"]] == ["Gebäudetechnik"]
+    # Neue Hostgruppe mit passendem Namen gehört ohne Pflege dazu
+    db.add(
+        ZbxHost(
+            hostid="4",
+            host="klima-1",
+            name="Klima",
+            groups=[{"id": "13", "name": "Gebäude-Klima"}],
+            updated_at=now_utc(),
+        )
+    )
+    db.commit()
+    assert {h["hostid"] for h in client.get(f"{BASE}/hosts").json()} == {"2", "3", "4"}
+
+    admin, _ = user_client(db, "mb-praefix-admin", ["Monitoring.Reader", "Monitoring.Admin"])
+    overview = admin.get(f"{BASE}/areas").json()
+    row = next(a for a in overview["areas"] if a["name"] == "Haustechnik")
+    assert row["prefixes"] == ["GEBÄUDE"] and row["hosts"] == 3
+    assert sorted(g["name"] for g in row["prefix_groups"]) == ["Gebäude-Klima", "Gebäudetechnik"]
+    body = {
+        "name": "IT",
+        "groups": [],
+        "prefixes": ["serv", " SERV "],
+        "notify": False,
+        "min_severity": 4,
+        "grants": [],
+    }
+    created = admin.post(f"{BASE}/areas", json=body, headers=H)
+    assert created.status_code == 201, created.text
+    it = next(a for a in created.json()["areas"] if a["name"] == "IT")
+    assert it["prefixes"] == ["serv"] and it["hosts"] == 2
+    assert [u["name"] for u in created.json()["unassigned"]] == []
+    nothing = {**body, "name": "Leer", "prefixes": []}
+    assert admin.post(f"{BASE}/areas", json=nothing, headers=H).status_code == 422
+    with_all = {**body, "name": "Alles", "all_groups": True}
+    everything = admin.post(f"{BASE}/areas", json=with_all, headers=H).json()
+    assert next(a for a in everything["areas"] if a["name"] == "Alles")["prefixes"] == []

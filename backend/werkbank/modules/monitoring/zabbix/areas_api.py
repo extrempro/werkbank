@@ -21,11 +21,14 @@ from werkbank.core.models import PermissionProfile, User
 from werkbank.core.roles import Role
 from werkbank.core.sessions import CurrentUser, now_utc
 from werkbank.core.tasks import TaskItem
+from werkbank.modules.monitoring.prefixes import PREFIX_LEN, PREFIX_MAX, clean_prefixes
 from werkbank.modules.monitoring.zabbix.areas import (
     ROLE_LABELS,
     ROLE_READ,
     access_of,
     area_group_ids,
+    area_prefixes,
+    host_catalog,
     host_group_ids,
     host_in_area,
 )
@@ -109,7 +112,11 @@ class AreaOut(BaseModel):
     id: int
     name: str
     all_groups: bool
+    # Direkt gewählte Hostgruppen
     groups: list[GroupRef]
+    # Präfixe der Hostgruppen-Namen und die Hostgruppen, die sie heute treffen
+    prefixes: list[str]
+    prefix_groups: list[GroupRef]
     hosts: int
     # Hosts, die auch in einem anderen Bereich liegen
     shared: int
@@ -175,7 +182,7 @@ def _overview(db: Session) -> AreasAdminOut:
     profiles = {row.id: row.name for row in db.scalars(select(PermissionProfile))}
     members: dict[str, list[int]] = {}
     for area in areas:
-        for gid in area_group_ids(area):
+        for gid in area_group_ids(area, names):
             members.setdefault(gid, []).append(area.id)
     out: list[AreaOut] = []
     for area in areas:
@@ -204,6 +211,7 @@ def _overview(db: Session) -> AreasAdminOut:
                 )
             )
         own.sort(key=lambda item: (item.kind != "profil", item.name.lower()))
+        direct = area_group_ids(area)
         out.append(
             AreaOut(
                 id=area.id,
@@ -214,6 +222,15 @@ def _overview(db: Session) -> AreasAdminOut:
                     for group in area.groups or []
                     if isinstance(group, dict) and (gid := str(group.get("id")))
                 ],
+                prefixes=list(area_prefixes(area)),
+                prefix_groups=sorted(
+                    (
+                        GroupRef(id=gid, name=names[gid])
+                        for gid in area_group_ids(area, names) - direct
+                        if gid in names
+                    ),
+                    key=lambda item: item.name.lower(),
+                ),
                 hosts=len(inside),
                 shared=shared,
                 notify=area.notify,
@@ -268,6 +285,9 @@ class AreaIn(BaseModel):
     name: str = Field(min_length=1, max_length=80)
     all_groups: bool = False
     groups: list[GroupRef] = Field(default_factory=list, max_length=GROUPS_MAX)
+    prefixes: list[Annotated[str, Field(max_length=PREFIX_LEN)]] = Field(
+        default_factory=list, max_length=PREFIX_MAX
+    )
     notify: bool = False
     min_severity: int = Field(default=4, ge=0, le=5)
     grants: list[GrantIn] = Field(default_factory=list, max_length=GRANTS_MAX)
@@ -292,8 +312,9 @@ def _apply(db: Session, area: ZbxArea, body: AreaIn) -> None:
         if group.id not in names:
             raise _invalid(f"Die Hostgruppe {group.id} gibt es in Zabbix nicht.")
         groups[group.id] = names[group.id]
-    if not body.all_groups and not groups:
-        raise _invalid("Wähle mindestens eine Hostgruppe oder „Alle Hostgruppen“.")
+    prefixes = clean_prefixes(body.prefixes)
+    if not body.all_groups and not groups and not prefixes:
+        raise _invalid("Wähle mindestens eine Hostgruppe, ein Präfix oder „Alle Hostgruppen“.")
     seen_users: set[uuid.UUID] = set()
     seen_profiles: set[int] = set()
     for grant in body.grants:
@@ -314,6 +335,7 @@ def _apply(db: Session, area: ZbxArea, body: AreaIn) -> None:
     area.name = name
     area.all_groups = body.all_groups
     area.groups = [] if body.all_groups else [{"id": k, "name": v} for k, v in groups.items()]
+    area.prefixes = [] if body.all_groups else prefixes
     area.notify = body.notify
     area.min_severity = body.min_severity
     if body.notify and (not was_notifying or area.notify_since is None):
@@ -348,6 +370,7 @@ def _audit(db: Session, request: Request, user: CurrentUser, action: str, area: 
             "name": area.name,
             "alle_hostgruppen": area.all_groups,
             "hostgruppen": len(area.groups or []),
+            "praefixe": list(area_prefixes(area)),
             "benachrichtigung": area.notify,
         },
     )
@@ -402,9 +425,11 @@ def area_tasks(db: Session, user: CurrentUser, settings: Settings) -> list[TaskI
     areas = list(db.scalars(select(ZbxArea)))
     if not areas or any(area.all_groups for area in areas):
         return []
-    assigned = set().union(*(area_group_ids(area) for area in areas))
+    hosts = list(db.scalars(select(ZbxHost)))
+    catalog = host_catalog(hosts)
+    assigned = set().union(*(area_group_ids(area, catalog) for area in areas))
     loose: set[str] = set()
-    for host in db.scalars(select(ZbxHost)):
+    for host in hosts:
         groups = host_group_ids(host)
         if groups and not groups & assigned:
             loose |= groups

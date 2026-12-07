@@ -1,7 +1,8 @@
 """NetBird-Bereiche: wer welche Peers, Netze, Richtlinien und Änderungen sieht
 (spec.md 8b, „NetBird-Bereiche“).
 
-Ein Bereich fasst Gruppen aus NetBird zusammen (nie „All“); ein Peer gehört zu jedem Bereich, in
+Ein Bereich fasst Gruppen aus NetBird zusammen (nie „All“), direkt gewählt oder über Präfixe
+ihrer Namen (auch für später angelegte Gruppen); ein Peer gehört zu jedem Bereich, in
 dem eine seiner Gruppen liegt. Daraus folgen die übrigen Objekte:
 
 - Netze, deren Routing-Peer im Bereich liegt (direkt oder über eine Gruppe), mit ihren Ressourcen
@@ -22,7 +23,7 @@ import ipaddress
 import re
 import uuid
 from collections.abc import Iterable, Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any, Final
 
 from fastapi import HTTPException, status
@@ -32,7 +33,10 @@ from sqlalchemy.orm import Session
 from werkbank.core.models import User, UserPermissionProfile
 from werkbank.core.roles import Role
 from werkbank.core.sessions import CurrentUser
+from werkbank.modules.monitoring.netbird.config import stored
 from werkbank.modules.monitoring.netbird.models import NbArea, NbAreaGrant, NbChange, NbEvent
+from werkbank.modules.monitoring.netbird.watch import WatchSettings, load_watch
+from werkbank.modules.monitoring.prefixes import matches, stored_prefixes
 
 ROLE_READ: Final = "lesen"
 ROLE_CONFIRM: Final = "bestaetigen"
@@ -41,8 +45,29 @@ ALL_GROUP = "All"
 AREA_PATTERN = re.compile(r"^\d{1,9}$")
 
 
-def area_group_ids(area: NbArea) -> set[str]:
-    return {str(group.get("id")) for group in area.groups or [] if isinstance(group, dict)}
+def area_prefixes(area: NbArea) -> tuple[str, ...]:
+    return stored_prefixes(area.prefixes)
+
+
+def area_group_ids(area: NbArea, catalog: Mapping[str, str] | None = None) -> set[str]:
+    """Gruppen des Bereichs: direkt gewählte und, mit ``catalog`` (ID → Name der Gruppen aus
+    NetBird), alle, deren Name mit einem Präfix des Bereichs beginnt (nie „All“)."""
+    ids = {str(group.get("id")) for group in area.groups or [] if isinstance(group, dict)}
+    prefixes = area_prefixes(area)
+    if catalog and prefixes:
+        ids |= {
+            gid for gid, name in catalog.items() if name != ALL_GROUP and matches(name, prefixes)
+        }
+    return ids
+
+
+def group_catalog(data: Mapping[str, Any]) -> dict[str, str]:
+    """ID → Name der Gruppen im Stand von NetBird."""
+    return {
+        str(group["id"]): str(group.get("name") or group["id"])
+        for group in data.get("groups") or []
+        if group.get("id")
+    }
 
 
 def area_group_names(area: NbArea) -> set[str]:
@@ -118,6 +143,8 @@ class Scope:
     resources: set[str] = field(default_factory=set)
     services: set[str] = field(default_factory=set)
     policies: set[str] = field(default_factory=set)
+    # Präfixe der Bereiche: auch gelöschte Gruppen mit passendem Namen gehören dazu
+    prefixes: tuple[str, ...] = ()
     # Bereich eines anderen Teams (andere einsehen): nur lesend, Peers nur mit Namen
     foreign: bool = False
 
@@ -153,11 +180,13 @@ class Scope:
         if self.everything:
             return True
         if change.kind == "group":
-            return change.object_id in self.groups
+            return change.object_id in self.groups or (
+                change.object_name != ALL_GROUP and matches(change.object_name, self.prefixes)
+            )
         if change.object_id in self.policies:
             return True
         # Gelöschte Richtlinie: über die Gruppennamen in den Feldern von vorher
-        return _mentions(change.fields, self.group_names)
+        return _mentions(change.fields, self.group_names, self.prefixes)
 
     def has_event(self, event: NbEvent) -> bool:
         if self.everything:
@@ -178,15 +207,17 @@ class Scope:
         return str((event.meta or {}).get("group_id") or "") in self.groups
 
 
-def _mentions(fields: Iterable[Any], names: set[str]) -> bool:
-    if not names:
+def _mentions(fields: Iterable[Any], names: set[str], prefixes: tuple[str, ...] = ()) -> bool:
+    if not names and not prefixes:
         return False
     for entry in fields or []:
         if not isinstance(entry, list):
             continue
         for value in entry[1:3]:
             parts = {part.strip() for part in str(value or "").replace(";", ",").split(",")}
-            if parts & names:
+            if parts & names or any(
+                part != ALL_GROUP and matches(part, prefixes) for part in parts if part
+            ):
                 return True
     return False
 
@@ -209,8 +240,10 @@ def build_scope(
     ids = [area.id for area in chosen]
     if any(area.all_groups for area in chosen):
         return Scope(True, ids, foreign=foreign)
-    groups = set().union(*(area_group_ids(area) for area in chosen)) if chosen else set()
+    catalog = group_catalog(data)
+    groups = set().union(*(area_group_ids(area, catalog) for area in chosen)) if chosen else set()
     names = set().union(*(area_group_names(area) for area in chosen)) if chosen else set()
+    prefixes = tuple(dict.fromkeys(p for area in chosen for p in area_prefixes(area)))
     # Aktuelle Namen aus NetBird gehen vor (umbenannte Gruppen)
     for group in data.get("groups") or []:
         if group.get("id") in groups and group.get("name"):
@@ -281,6 +314,7 @@ def build_scope(
         resources=resources,
         services=services,
         policies=policies,
+        prefixes=prefixes,
         foreign=foreign,
     )
 
@@ -383,3 +417,29 @@ def people_of(db: Session, area_ids: Iterable[int], *, confirm: bool) -> set[uui
 
 def area_scopes(db: Session, data: Mapping[str, Any]) -> list[tuple[NbArea, Scope]]:
     return [(area, build_scope(data, [area])) for area in db.scalars(select(NbArea))]
+
+
+def watched_by_areas(areas: Iterable[NbArea]) -> tuple[tuple[str, ...], frozenset[str]]:
+    """Präfixe und direkt gewählte Gruppen aller Bereiche. „Alle Gruppen“ regelt nur die
+    Sichtbarkeit und macht nichts zusätzlich überwacht (entschieden)."""
+    prefixes: dict[str, str] = {}
+    ids: set[str] = set()
+    for area in areas:
+        if area.all_groups:
+            continue
+        for prefix in area_prefixes(area):
+            prefixes.setdefault(prefix.casefold(), prefix)
+        ids |= area_group_ids(area)
+    return tuple(prefixes.values()), frozenset(ids)
+
+
+def watch_of(db: Session, watch: WatchSettings | None = None) -> WatchSettings:
+    """Einstellungen der Überwachung mit den Gruppen aus den NetBird-Bereichen. Ohne einen
+    einzigen Bereich (wie bei den Rechten) bleiben gespeicherte Präfixe, z. B. der Beispieldaten."""
+    stored_watch = load_watch(stored(db))
+    base = watch if watch is not None else stored_watch
+    areas = list(db.scalars(select(NbArea)))
+    if not areas:
+        return replace(base, group_prefixes=stored_watch.group_prefixes, group_ids=frozenset())
+    prefixes, ids = watched_by_areas(areas)
+    return replace(base, group_prefixes=prefixes, group_ids=ids)

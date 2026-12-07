@@ -259,7 +259,6 @@ describe("NetBird", () => {
     const calls = stub({
       "GET /api/admin/settings/netbird/crowdsec": crowdsec,
       "GET /api/admin/settings/netbird/watch": {
-        group_prefixes: "grp-beispiel-",
         policy_prefixes: "pol-beispiel-",
         by_prefix: true,
         by_group: true,
