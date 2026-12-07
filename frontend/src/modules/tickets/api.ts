@@ -529,6 +529,7 @@ export function fetchTicketSettings(): Promise<TicketSettings> {
 export function createArea(body: {
   name: string;
   mailbox: string;
+  color?: string;
   admin: GrantInput;
 }): Promise<AreaSettings> {
   return postJson(`${SETTINGS}/areas`, body);
@@ -993,6 +994,7 @@ export function fetchAudit(
 /** Bezeichnung einer Aktion im Protokoll (unbekannte bleiben, wie sie sind). */
 export const AUDIT_LABELS: Record<string, string> = {
   bereich_angelegt: "Bereich angelegt",
+  postfach_gruppe_geaendert: "Gruppe der Ticket-Postfächer geändert",
   bereich_geaendert: "Bereich geändert",
   bereich_zuweisung: "Zuweisung geändert",
   bereich_mail_geaendert: "E-Mail-Einstellungen geändert",
@@ -1085,4 +1087,57 @@ export function attachToOriginal(number: number, ids: string[]): Promise<{ attac
 
 export function searchReporters(q: string): Promise<ReporterHit[]> {
   return getJson(`${BASE}/people?${new URLSearchParams({ q }).toString()}`);
+}
+
+// --- Postfächer freigeben (Assistent für neue Bereiche) -----------------------------------
+
+export interface MailboxSetup {
+  /** Name der Gruppe der Ticket-Postfächer in Exchange (leer: noch nicht eingetragen) */
+  group: string;
+  /** Anwendungs-ID der App „Werkbank Tickets“ (leer: nicht eingerichtet) */
+  app_id: string;
+}
+
+export interface MailboxLookup {
+  status: "vorhanden" | "fehlt" | "unbekannt";
+  name: string;
+  /** Bereich, der dieses Postfach schon nutzt */
+  used_by: string;
+}
+
+export interface MailboxScript {
+  script: string;
+  group_missing: boolean;
+  app_missing: boolean;
+  previous: string;
+}
+
+export interface MailboxCheck {
+  ok: boolean;
+  error: string;
+  checked_at: string;
+}
+
+export function fetchMailboxSetup(): Promise<MailboxSetup> {
+  return getJson(`${SETTINGS}/mailbox-setup`);
+}
+
+export function saveMailboxSetup(group: string): Promise<MailboxSetup> {
+  return putJson(`${SETTINGS}/mailbox-setup`, { group }, { quiet: true });
+}
+
+export function lookupMailbox(address: string): Promise<MailboxLookup> {
+  return getJson(`${SETTINGS}/mailbox-lookup?${new URLSearchParams({ address }).toString()}`);
+}
+
+export function newMailboxScript(mailbox: string, areaName: string): Promise<MailboxScript> {
+  return postJson(`${SETTINGS}/mailbox-script`, { mailbox, area_name: areaName }, { quiet: true });
+}
+
+export function areaMailboxScript(areaId: number): Promise<MailboxScript> {
+  return getJson(`${SETTINGS}/areas/${areaId}/mailbox-script`);
+}
+
+export function checkAreaMailbox(areaId: number): Promise<MailboxCheck> {
+  return postJson(`${SETTINGS}/areas/${areaId}/mailbox-check`, undefined, { quiet: true });
 }

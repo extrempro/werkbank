@@ -2193,6 +2193,21 @@ export const AREAS: readonly Area[] = [
                 text: "Die Ticket-Verwaltung legt Bereiche an, trägt das Postfach ein und vergibt die Rollen, auch die Bereichsverwaltung. Sie selbst sieht dadurch keine Tickets. Die Bereichsverwaltung vergibt in ihrem Bereich „Bearbeiten“ und legt fest, wie neue Tickets zugewiesen werden. Die Ticket-Verwaltung wählt außerdem je Bereich eine von acht Farben, mit der seine Tickets in der Liste markiert sind. Ein neuer Bereich bekommt die Farbe, die am wenigsten vergeben ist.",
               },
               {
+                kind: "steps",
+                items: [
+                  "Unter „Bereiche verwalten“ startest du mit „Neuen Bereich anlegen“ den Assistenten.",
+                  "Bereich: Name und Farbe (vorgeschlagen ist die am wenigsten genutzte).",
+                  "Postfach: die Adresse des freigegebenen Postfachs. Die Werkbank sucht es in Entra und sagt dir, ob es fehlt; das Postfach selbst legst du in Exchange an.",
+                  "Rollen: wer den Bereich verwaltet und, wenn du willst, wer bearbeitet.",
+                  "Befehle: Kopiere das kurze PowerShell-Skript und führe es mit einem Konto aus, das in Exchange Online Gruppen ändern darf. Es nimmt das Postfach in die Gruppe der Ticket-Postfächer auf; nur diese Postfächer darf die Werkbank lesen.",
+                  "Anlegen: Danach prüfst du mit „Verbindung prüfen“, ob die Werkbank das Postfach erreicht. Exchange übernimmt neue Mitglieder erst nach einer Weile; dann einfach später noch einmal prüfen.",
+                ],
+              },
+              {
+                kind: "hint",
+                text: "Den Namen der Gruppe der Ticket-Postfächer trägst du einmal unter „Bereiche verwalten“ bei „Postfächer für Tickets“ ein. Wechselst du später das Postfach eines Bereichs, findest du unter „Allgemein“ mit „Befehle anzeigen“ das Skript, das zusätzlich das alte Postfach aus der Gruppe nimmt.",
+              },
+              {
                 kind: "text",
                 text: "Eine Rolle bekommt eine Gruppe aus Entra oder eine einzelne Person. Bei Gruppen zählen auch Mitglieder verschachtelter Gruppen. Wer aus einer Gruppe entfernt wird, verliert den Zugriff nach wenigen Minuten. Jeder Bereich behält mindestens einen Eintrag mit Bereichsverwaltung. Rollen vergeben und entziehen geht nur mit frischer Anmeldung (siehe „Anmelden und abmelden“).",
               },

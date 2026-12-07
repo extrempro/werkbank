@@ -4,6 +4,16 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.249.0] – 2026-12-07
+
+### Neu
+
+- **Tickets: Assistent „Neuen Bereich anlegen“.** Ersetzt das Formular unter „Bereiche verwalten“: Bereich (Name, Farbe), Postfach mit Suche in Entra (`GET /api/tickets/settings/mailbox-lookup`), Rollen (Bereichsverwaltung, optional Bearbeiten), PowerShell-Befehle für Exchange Online zum Aufnehmen des Postfachs in die Gruppe der Ticket-Postfächer und Prüfbefehl (`POST …/mailbox-script`), Anlegen und „Verbindung prüfen“ (`POST …/areas/{id}/mailbox-check`). Die Werkbank führt die Befehle nicht aus und bekommt keine Rechte in Exchange; Werte im Skript sicher maskiert. Gruppe der Ticket-Postfächer als Einstellung der Ticket-Verwaltung (`…/mailbox-setup`). Beim Wechsel des Postfachs merkt sich der Bereich das alte (Migration `0134`, `mailbox_previous`); „Befehle anzeigen“ unter „Allgemein“ nimmt es aus der Gruppe. Neue gemeinsame Bausteine `ScriptBlock` und `WizardSteps`.
+
+### Tests
+
+- `test_permissions.py`: Audit-Einträge sortiert lesen; der Test war je nach Reihenfolge der Zeilen in Postgres instabil.
+
 ## [0.248.1] – 2026-12-07
 
 ### Behoben

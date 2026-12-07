@@ -744,6 +744,11 @@ export const HELP = {
     text: "Markiert die Tickets eines Bereichs in der Liste mit einem Punkt und einem Streifen. Der Name des Bereichs steht immer daneben.",
     topic: ["tickets", "einstellungen"],
   },
+  "tickets.postfach_freigabe": {
+    term: "Postfach freigeben",
+    text: "Die Werkbank darf nur Postfächer lesen, die in der Gruppe der Ticket-Postfächer in Exchange stehen. Der Assistent zeigt dir die Befehle, mit denen du ein Postfach dort aufnimmst.",
+    topic: ["tickets", "einstellungen"],
+  },
   "tickets.erfolge": {
     term: "Erfolge",
     text: "Freiwillige Abzeichen für sorgfältige Ticketarbeit, zum Beispiel beschriebene Lösungen oder Übergaben mit Notiz. Gezählt wird erst ab dem Einschalten; es gibt keine Rangliste und keine Zeitmessung.",

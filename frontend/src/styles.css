@@ -16039,7 +16039,7 @@ img.ProseMirror-separator {
 .doku-tabletools .button[aria-pressed="true"] {
   border-color: var(--farbe-primaer);
   background: var(--farbe-primaer);
-  color: var(--farbe-auf-primaer, #fff);
+  color: var(--farbe-auf-primaer);
 }
 
 .doku-danger {
@@ -16146,7 +16146,7 @@ img.ProseMirror-separator {
 .doku-table-bar .button[aria-pressed="true"] {
   border-color: var(--farbe-primaer);
   background: var(--farbe-primaer);
-  color: var(--farbe-auf-primaer, #fff);
+  color: var(--farbe-auf-primaer);
 }
 
 .doku-sheet-backdrop {
@@ -20521,7 +20521,7 @@ textarea.field-control {
 
 .fg-pair-name {
   font-weight: 700;
-  font-family: var(--schrift-mono, ui-monospace, monospace);
+  font-family: var(--schrift-mono);
 }
 
 .fg-pair-toggle .small {
@@ -21512,7 +21512,7 @@ textarea.field-control {
 
 .nb-group-name {
   font-weight: 700;
-  font-family: var(--schrift-mono, ui-monospace, monospace);
+  font-family: var(--schrift-mono);
 }
 
 /* NetBird › Gruppen & Policies: „Überwacht“ als Kacheln */
@@ -24377,4 +24377,113 @@ path.wn-warn-stroke {
 .process-ticket-labels {
   display: block;
   color: var(--farbe-text-leise);
+}
+
+/* Befehle zum Kopieren (components/ScriptBlock.tsx) */
+.script-block {
+  border: 1px solid var(--farbe-rand);
+  border-radius: 8px;
+  overflow: hidden;
+  background: var(--farbe-grund);
+}
+
+.script-block-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 8px 6px 14px;
+  border-bottom: 1px solid var(--farbe-rand);
+  background: var(--farbe-flaeche);
+}
+
+.script-block-language {
+  color: var(--farbe-text-leise);
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.script-block pre {
+  margin: 0;
+  padding: 12px 14px;
+  overflow-x: auto;
+  font-family: var(--schrift-mono);
+  font-size: 0.8125rem;
+  line-height: 1.55;
+  white-space: pre;
+}
+
+.script-block pre:focus-visible {
+  outline-offset: -3px;
+}
+
+/* Fortschritt eines Assistenten (components/WizardSteps.tsx) */
+.wizard-steps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 20px;
+  margin: 0 0 20px;
+  padding: 0;
+  list-style: none;
+}
+
+.wizard-step {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--farbe-text-leise);
+  font-size: 0.875rem;
+}
+
+.wizard-step-number {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border: 1px solid var(--farbe-rand-stark);
+  border-radius: 999px;
+  font-size: 0.8125rem;
+}
+
+.wizard-step.is-done .wizard-step-number {
+  border-color: transparent;
+  background: var(--farbe-auswahl);
+  color: var(--farbe-auswahl-text);
+}
+
+.wizard-step.is-current {
+  color: var(--farbe-text);
+  font-weight: 600;
+}
+
+.wizard-step.is-current .wizard-step-number {
+  border-color: var(--farbe-primaer);
+  background: var(--farbe-primaer);
+  color: var(--farbe-auf-primaer);
+}
+
+@media (max-width: 599px) {
+  .wizard-step:not(.is-current) .wizard-step-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
+
+.ticket-wizard-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 20px;
+}
+
+.ticket-mailbox-status {
+  margin: 8px 0 0;
 }

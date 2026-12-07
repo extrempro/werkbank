@@ -267,6 +267,9 @@ def update_area(area_id: AreaId, body: AreaIn, access: AccessDep, db: DbDep) -> 
         raise forbidden("Name und Postfach ändert nur die Ticket-Verwaltung.")
     _unique_name(db, body.name, area.id)
     changes: dict[str, object] = {}
+    if body.mailbox is not None and area.mailbox and body.mailbox != area.mailbox:
+        # Für die Befehle: altes Postfach aus der Gruppe der Ticket-Postfächer nehmen
+        area.mailbox_previous = area.mailbox
     for field in ("name", "mailbox", "active", "color"):
         new = getattr(body, field)
         if new is not None and getattr(area, field) != new:
