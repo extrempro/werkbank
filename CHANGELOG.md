@@ -4,6 +4,12 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.248.1] – 2026-12-07
+
+### Behoben
+
+- **Zabbix: Darstellung.** Auswahl „Bereich“ als Feld der Filterleiste (Hosts, Berichte) bzw. als schlichte Filterzeile (Übersicht, Wartungen, NetBird), Hinweis auf fremde Bereiche darunter (`AreaSelect`, `ForeignAreaNote`). Leere Hinweise und Trefferzahl mit Innenabstand, Kopfzellen von Zeilen in Monitoring-Tabellen ohne grauen Hintergrund (`mon-table`), Spaltenköpfe in `case-table` auf einer Höhe. Pflege der Bereiche: `check-label` hat jetzt überall Abstand und 44 px Tippfläche, Auswahl „Recht“ als `field-control`, Entfernen als schlichter Symbolknopf.
+
 ## [0.248.0] – 2026-12-07
 
 ### Neu

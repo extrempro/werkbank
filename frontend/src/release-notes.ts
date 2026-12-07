@@ -24,6 +24,22 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.248.1",
+    date: "2026-12-07",
+    summary: "IT-Monitoring: Zabbix-Seiten und die Pflege der Bereiche sauberer dargestellt.",
+    sections: [
+      {
+        area: "IT-Monitoring",
+        entries: [
+          "Die Auswahl „Bereich“ steht in Hosts und Berichten jetzt in der Filterleiste und sieht auf den anderen Seiten genauso aus.",
+          "Leere Hinweise wie „Keine Wartungen.“ und die Zahl der Hosts haben wieder Abstand zum Rand.",
+          "Tabellen in Zabbix zeigen die erste Spalte ohne grauen Hintergrund, die Spaltenköpfe der Hosts stehen auf einer Höhe.",
+          "In der Pflege der Bereiche haben Kästchen Abstand zum Text, die Auswahl „Recht“ und die Knöpfe zum Entfernen sehen aus wie im Rest der Werkbank.",
+        ],
+      },
+    ],
+  },
+  {
     version: "0.248.0",
     date: "2026-12-07",
     summary:

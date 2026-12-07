@@ -2259,6 +2259,15 @@ tbody tr:last-child td {
   accent-color: var(--farbe-primaer);
 }
 
+/* Kästchen mit Beschriftung: überall nebeneinander mit Abstand und 44 px Tippfläche; Bereiche
+   wie Filter oder Formulare passen es darunter an */
+.check-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+}
+
 .filter .check-label {
   flex-direction: row;
   align-items: center;
@@ -9386,6 +9395,11 @@ td > .budget-row-actions {
   white-space: nowrap;
 }
 
+/* Kopfzellen ohne Sortierknopf stehen auf einer Höhe mit denen mit Knopf */
+.case-table thead th {
+  vertical-align: middle;
+}
+
 .case-table td {
   vertical-align: middle;
 }
@@ -13706,21 +13720,13 @@ input[type="file"] {
 }
 
 /* Monitoring-Bereiche: Auswahl über den Seiten und Pflege unter Zabbix › Bereiche */
-.mon-area {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
-  gap: 12px;
+.mon-area.filter-bar-plain {
   margin-bottom: 16px;
-}
-
-.mon-area select {
-  min-width: min(100%, 260px);
+  padding: 0;
 }
 
 .mon-area-foreign {
-  flex: 1 1 320px;
-  margin: 0;
+  margin: 0 0 16px;
 }
 
 .zbx-other-names {
@@ -13747,6 +13753,58 @@ input[type="file"] {
   padding: 0;
   border: 0;
   min-width: 0;
+}
+
+/* Tabellen im IT-Monitoring: die Kopfzelle einer Zeile ist Inhalt, kein grauer Spaltenkopf */
+.mon-table tbody th[scope="row"] {
+  background: transparent;
+  color: var(--farbe-text);
+  font-size: 0.9375rem;
+}
+
+.mon-table tbody tr:last-child > th[scope="row"] {
+  border-bottom-color: transparent;
+}
+
+.mon-area-set legend {
+  padding: 0;
+}
+
+.mon-area-chip .icon-button {
+  border-radius: 50%;
+}
+
+.mon-area-grant-table select.field-control {
+  min-width: 10rem;
+}
+
+.mon-area-grant-table .check-label {
+  font-weight: 400;
+}
+
+.mon-area-grant-table td.mon-area-remove {
+  text-align: right;
+}
+
+@container (max-width: 760px) {
+  .mon-area-grant-table td.mon-area-remove {
+    align-items: flex-end;
+  }
+}
+
+/* Zabbix: Leere Hinweise und Trefferzahl mit Innenabstand wie der Rest des Kastens */
+.zbx-empty {
+  margin: 0;
+  padding: 14px 18px;
+}
+
+.zbx-count {
+  margin: 0;
+  padding: 10px 14px;
+}
+
+.mon-area-field select {
+  min-width: min(100%, 14rem);
 }
 
 /* NetBird: Peers eines fremden Bereichs nur mit Namen */
