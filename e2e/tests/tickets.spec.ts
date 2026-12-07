@@ -617,6 +617,12 @@ test("Tickets: Einstellungen zur E-Mail und „Letzte Eingänge“", async ({
   await loginAs(page, ["Tickets.Nutzer"], `Ina ${stamp}`);
   await page.goto("/tickets/einstellungen/email");
   const panel = page.locator("#inhalt");
+  // Mit dem Postfach gesetzt: ältere Mails im Posteingang bleiben unberührt
+  const since = panel.getByLabel(/^Mails ab/);
+  await expect(since).not.toHaveValue("");
+  await expect(
+    panel.getByText(/Ältere Mails im Posteingang bleiben unberührt/),
+  ).toBeVisible();
   await panel.getByRole("button", { name: "unbekannte erst prüfen" }).click();
   await panel
     .getByRole("button", { name: "E-Mail-Einstellungen speichern" })

@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
-import { errorText } from "../../api";
+import { errorText, formatDateTime } from "../../api";
 import { ColorChoice } from "../../components/ColorChoice";
 import { Field, RequiredNote } from "../../components/Field";
 import { Icon } from "../../components/Icon";
@@ -140,6 +140,30 @@ function LookupResult({ lookup }: { lookup: MailboxLookup | "laedt" | null }) {
   );
 }
 
+function count(value: number): string {
+  return value === 1 ? "1 Mail" : `${value.toLocaleString("de-DE")} Mails`;
+}
+
+/** Was im Posteingang liegt und was davon übernommen wird. */
+export function inboxText(check: MailboxCheck): string {
+  const total = check.inbox_total;
+  if (total === null || total === undefined) {
+    return "";
+  }
+  if (total === 0) {
+    return "Der Posteingang ist leer.";
+  }
+  if (!check.mail_since) {
+    return `Im Posteingang liegen ${count(total)}. Ohne „Mails ab“ wird jede davon zu einem Ticket.`;
+  }
+  const since = formatDateTime(check.mail_since);
+  const older = check.inbox_older;
+  if (older === null || older === undefined) {
+    return `Im Posteingang liegen ${count(total)}. Übernommen werden nur Mails ab ${since}.`;
+  }
+  return `Im Posteingang liegen ${count(total)}, davon ${count(older)} vor ${since}. Diese bleiben unberührt; übernommen werden ${count(Math.max(total - older, 0))}.`;
+}
+
 /** Ergebnis von „Verbindung prüfen“. */
 export function CheckResult({ check }: { check: MailboxCheck | "laedt" | null }) {
   if (check === null) {
@@ -160,6 +184,12 @@ export function CheckResult({ check }: { check: MailboxCheck | "laedt" | null })
       {check.ok
         ? "Bereit: Die Werkbank erreicht das Postfach und ruft es ab jetzt alle 5 Minuten ab."
         : `Noch nicht freigegeben: ${check.error} Exchange übernimmt neue Mitglieder der Gruppe erst nach einer Weile; prüf es später noch einmal.`}
+      {check.ok && inboxText(check) && (
+        <>
+          <br />
+          {inboxText(check)}
+        </>
+      )}
     </p>
   );
 }

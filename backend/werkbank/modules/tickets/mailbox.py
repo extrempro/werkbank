@@ -7,10 +7,11 @@ herein, gesendete Mails stehen nur im Ausgang (`ticket_mail_out`).
 """
 
 import base64
+import contextlib
 import re
 from collections.abc import Callable
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import UTC, datetime
 from email.message import EmailMessage
 from typing import Any, Protocol
 from urllib.parse import quote
@@ -40,10 +41,20 @@ class InboxItem:
     received_at: datetime | None
 
 
+@dataclass(frozen=True)
+class InboxCounts:
+    """Mails im Posteingang; ``older``: davon vor „Mails ab“ (None: unbekannt)."""
+
+    total: int | None
+    older: int | None
+
+
 class Mailbox(Protocol):
     """Was die Werkbank mit einem Postfach tut."""
 
-    def inbox(self, mailbox: str) -> list[InboxItem]: ...
+    def inbox(self, mailbox: str, since: datetime | None = None) -> list[InboxItem]: ...
+
+    def counts(self, mailbox: str, since: datetime | None) -> InboxCounts: ...
 
     def mime(self, mailbox: str, graph_id: str) -> bytes: ...
 
@@ -58,6 +69,11 @@ def check_mailbox(address: str) -> str:
     if not _MAILBOX.match(address):
         raise MailboxError("Ungültige Adresse eines Postfachs.")
     return quote(address.lower(), safe="@.")
+
+
+def _stamp(moment: datetime) -> str:
+    """Zeitpunkt für Filter in Graph (UTC, ohne Bruchteile)."""
+    return moment.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
 class GraphMailbox(UtcmClient):
@@ -76,16 +92,19 @@ class GraphMailbox(UtcmClient):
         except UtcmError as exc:
             raise MailboxError(str(exc)) from exc
 
-    def inbox(self, mailbox: str) -> list[InboxItem]:
+    def inbox(self, mailbox: str, since: datetime | None = None) -> list[InboxItem]:
+        params = {
+            "$select": "id,receivedDateTime",
+            "$orderby": "receivedDateTime",
+            "$top": str(INBOX_BATCH),
+        }
+        if since is not None:
+            # Ältere Mails gar nicht erst abrufen (Graph: Filter und Sortierung auf demselben Feld)
+            params["$filter"] = f"receivedDateTime ge {_stamp(since)}"
+
         def run() -> list[InboxItem]:
             data = self._json(
-                "GET",
-                f"{self._base(mailbox)}/mailFolders/inbox/messages",
-                params={
-                    "$select": "id,receivedDateTime",
-                    "$orderby": "receivedDateTime",
-                    "$top": str(INBOX_BATCH),
-                },
+                "GET", f"{self._base(mailbox)}/mailFolders/inbox/messages", params=params
             )
             items = []
             for item in data.get("value") or []:
@@ -100,6 +119,34 @@ class GraphMailbox(UtcmClient):
             return items
 
         result: list[InboxItem] = self._call(run)
+        return result
+
+    def counts(self, mailbox: str, since: datetime | None) -> InboxCounts:
+        """Zahl der Mails im Posteingang und davon vor ``since`` (nur lesen)."""
+
+        def run() -> InboxCounts:
+            base = f"{self._base(mailbox)}/mailFolders/inbox"
+            folder = self._json("GET", base, params={"$select": "totalItemCount"})
+            total = folder.get("totalItemCount")
+            older: int | None = None
+            if since is not None:
+                # Die Zahl ist eine Zugabe: kann Graph sie nicht liefern, bleibt sie offen
+                with contextlib.suppress(UtcmError):
+                    data = self._json(
+                        "GET",
+                        f"{base}/messages",
+                        params={
+                            "$filter": f"receivedDateTime lt {_stamp(since)}",
+                            "$select": "id",
+                            "$top": "1",
+                            "$count": "true",
+                        },
+                    )
+                    value = data.get("@odata.count")
+                    older = value if isinstance(value, int) else None
+            return InboxCounts(total if isinstance(total, int) else None, older)
+
+        result: InboxCounts = self._call(run)
         return result
 
     def mime(self, mailbox: str, graph_id: str) -> bytes:
@@ -149,7 +196,7 @@ class GraphMailbox(UtcmClient):
     def purge(self, mailbox: str, folder: str, before: datetime) -> int:
         """Mails im Ordner, die vor `before` eingegangen sind, endgültig löschen."""
         folder_id = self._folder(mailbox, folder)
-        stamp = before.strftime("%Y-%m-%dT%H:%M:%SZ")
+        stamp = _stamp(before)
 
         def run() -> int:
             base = self._base(mailbox)
@@ -189,8 +236,11 @@ class GraphMailbox(UtcmClient):
 class TestMailbox:
     """Testumgebung: kein Graph. Eingang leer; Senden tut nichts (Ausgang steht in der DB)."""
 
-    def inbox(self, mailbox: str) -> list[InboxItem]:
+    def inbox(self, mailbox: str, since: datetime | None = None) -> list[InboxItem]:
         return []
+
+    def counts(self, mailbox: str, since: datetime | None) -> InboxCounts:
+        return InboxCounts(0, 0 if since is not None else None)
 
     def mime(self, mailbox: str, graph_id: str) -> bytes:
         raise MailboxError("Testumgebung: keine Mails abrufbar.")

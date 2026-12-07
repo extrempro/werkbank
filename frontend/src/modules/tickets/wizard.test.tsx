@@ -2,7 +2,8 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ScriptBlock } from "../../components/ScriptBlock";
 import { MailboxAccess } from "./MailboxAccess";
-import { NewAreaWizard } from "./NewAreaWizard";
+import { inboxText, NewAreaWizard } from "./NewAreaWizard";
+import { fromLocalInput, toLocalInput } from "./TicketMailSettings";
 import type { AreaSettings } from "./api";
 
 afterEach(() => {
@@ -135,5 +136,33 @@ describe("Assistent für neue Ticket-Bereiche", () => {
     fireEvent.click(screen.getByRole("button", { name: "Kopieren" }));
     await waitFor(() => expect(writeText).toHaveBeenCalledWith("Connect-ExchangeOnline"));
     expect(await screen.findByRole("button", { name: "Kopiert" })).toBeVisible();
+  });
+});
+
+describe("Mails ab", () => {
+  it("rechnet zwischen Feld und Zeitpunkt um", () => {
+    const iso = fromLocalInput("2026-12-01T09:30");
+    expect(iso).not.toBeNull();
+    expect(toLocalInput(iso)).toBe("2026-12-01T09:30");
+    expect(fromLocalInput("")).toBeNull();
+    expect(toLocalInput(null)).toBe("");
+  });
+
+  it("nennt, was im Posteingang liegt und übernommen wird", () => {
+    const base = { ok: true, error: "", checked_at: "2026-12-07T10:00:00Z" };
+    expect(inboxText({ ...base, inbox_total: null })).toBe("");
+    expect(inboxText({ ...base, inbox_total: 0 })).toBe("Der Posteingang ist leer.");
+    expect(inboxText({ ...base, inbox_total: 1200, mail_since: null })).toContain(
+      "Ohne „Mails ab“ wird jede davon zu einem Ticket.",
+    );
+    const text = inboxText({
+      ...base,
+      inbox_total: 1200,
+      inbox_older: 1195,
+      mail_since: "2026-12-07T09:00:00Z",
+    });
+    expect(text).toContain("1.200 Mails");
+    expect(text).toContain("davon 1.195 Mails vor");
+    expect(text).toContain("übernommen werden 5 Mails");
   });
 });

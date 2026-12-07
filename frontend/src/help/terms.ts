@@ -754,6 +754,11 @@ export const HELP = {
     text: "Markiert die Tickets eines Bereichs in der Liste mit einem Punkt und einem Streifen. Der Name des Bereichs steht immer daneben.",
     topic: ["tickets", "einstellungen"],
   },
+  "tickets.mails_ab": {
+    term: "Mails ab",
+    text: "Mails, die vorher im Postfach eingegangen sind, lässt die Werkbank liegen. Beim Eintragen eines Postfachs steht hier der Zeitpunkt, damit alte Mails keine Tickets werden.",
+    topic: ["tickets", "email"],
+  },
   "tickets.postfach_freigabe": {
     term: "Postfach freigeben",
     text: "Die Werkbank darf nur Postfächer lesen, die in der Gruppe der Ticket-Postfächer in Exchange stehen. Der Assistent zeigt dir die Befehle, mit denen du ein Postfach dort aufnimmst.",
