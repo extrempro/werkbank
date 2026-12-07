@@ -45,6 +45,8 @@ from werkbank.modules.monitoring.zabbix.client import (
 from werkbank.modules.monitoring.zabbix.config import frontend_url
 from werkbank.modules.monitoring.zabbix.inventory import norm_serial
 from werkbank.modules.monitoring.zabbix.models import (
+    ZbxArea,
+    ZbxAreaGrant,
     ZbxDowntime,
     ZbxGroupSite,
     ZbxHost,
@@ -242,6 +244,9 @@ def test_maintenance_state() -> None:
 
 @pytest.fixture
 def db(migrated_db: None, db_session: Session) -> Session:
+    # Monitoring-Bereiche anderer Tests würden die Sicht einschränken
+    db_session.execute(delete(ZbxAreaGrant))
+    db_session.execute(delete(ZbxArea))
     for table in (
         ZbxOutage,
         ZbxTriggerStat,

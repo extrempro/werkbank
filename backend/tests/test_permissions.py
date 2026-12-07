@@ -54,8 +54,10 @@ def test_old_app_roles_become_whole_levels() -> None:
     assert normalize(["Bestand.Editor"]) == ["Bestand.Editor", "Bestand.Reader"]
     # Tenant gehört zu M365 Lesen
     assert normalize(["Tenant.Reader"]) == ["Config.Reader", "Tenant.Reader"]
-    assert levels_from_roles(["Monitoring.Berichte"]) == {"monitoring": 1}
-    assert levels_from_roles(["Monitoring.Berichte", "Monitoring.Reader"]) == {"monitoring": 2}
+    # IT-Monitoring: „Je Bereich“ und „System-Admin“; „Nur Berichte“ gilt je Bereich
+    assert levels_from_roles(["Monitoring.Reader"]) == {"monitoring": 1}
+    assert levels_from_roles(["Monitoring.Reader", "Monitoring.Admin"]) == {"monitoring": 2}
+    assert levels_from_roles(["Monitoring.Berichte"]) == {}
     # Die Verwaltung ist kein Bereichsrecht
     assert normalize(["Werkbank.Admin", "Unbekannt"]) == []
 

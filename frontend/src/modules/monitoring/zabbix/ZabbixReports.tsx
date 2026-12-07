@@ -9,6 +9,7 @@ import {
   type ZbxReport,
 } from "./api";
 import { Feedback } from "../../../components/Feedback";
+import { AreaPicker, useMonitoringArea } from "./AreaPicker";
 
 const percent = new Intl.NumberFormat("de-DE", {
   minimumFractionDigits: 2,
@@ -61,6 +62,7 @@ function TargetPill({ value, target }: { value: number | null; target: number })
 }
 
 export function ZabbixReportsPage() {
+  const { area, setArea, me } = useMonitoringArea();
   const [year, setYear] = useState<number | null>(null);
   const [split, setSplit] = useState<ReportSplit>("standort");
   const [data, setData] = useState<ZbxReport | null>(null);
@@ -69,7 +71,7 @@ export function ZabbixReportsPage() {
 
   useEffect(() => {
     let active = true;
-    fetchZabbixReport(year, split).then(
+    fetchZabbixReport(year, split, area).then(
       (value) => {
         if (active) {
           setData(value);
@@ -82,14 +84,14 @@ export function ZabbixReportsPage() {
     return () => {
       active = false;
     };
-  }, [year, split]);
+  }, [year, split, area]);
 
   const print = () => {
     if (!data) {
       return;
     }
     setMessage(null);
-    reportPrinted(data.year, data.split).then(
+    reportPrinted(data.year, data.split, area).then(
       () => window.print(),
       (caught: unknown) => setMessage(errorText(caught, "Der Druck ließ sich nicht starten.")),
     );
@@ -102,7 +104,7 @@ export function ZabbixReportsPage() {
       <header className="page-head zbx-head">
         <div>
           <p className="module-label">IT-Monitoring · Zabbix</p>
-          <h1>Berichte</h1>
+          <h1>{data?.area ? `Berichte · ${data.area}` : "Berichte"}</h1>
           <p className="page-sub">
             {data
               ? `Verfügbarkeit der überwachten Hosts im ${data.year_label} ${data.name}.`
@@ -110,6 +112,7 @@ export function ZabbixReportsPage() {
           </p>
         </div>
       </header>
+      <AreaPicker me={me} area={area} onChange={setArea} />
       {error && (
         <p role="alert" className="hint-box hint-bad">
           {error}
@@ -143,7 +146,7 @@ export function ZabbixReportsPage() {
               <div className="filter-actions">
                 <a
                   className="button button-secondary"
-                  href={reportExportUrl(data.year, data.split)}
+                  href={reportExportUrl(data.year, data.split, area)}
                   download
                 >
                   Excel-Export

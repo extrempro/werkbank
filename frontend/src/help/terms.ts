@@ -217,6 +217,11 @@ export const HELP = {
     topic: ["evergreen", "bewerten"],
   },
   // IT-Monitoring
+  "monitoring.bereich": {
+    term: "Monitoring-Bereich",
+    text: "Ein Bereich fasst Hostgruppen aus Zabbix zusammen, zum Beispiel für die IT oder eine andere Abteilung. Du siehst nur die Bereiche, die für dich freigegeben sind.",
+    topic: ["it-monitoring", "zabbix-bereiche"],
+  },
   "zabbix.nicht-erreichbar": {
     term: "Nicht erreichbar",
     text: "Keine Schnittstelle des Hosts antwortet Zabbix. Hosts in Wartung zählen hier nicht mit.",

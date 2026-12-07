@@ -30,6 +30,7 @@ const CONFIG_ROLES = ["Config.Reader", "Config.Reviewer"];
 const TOOLS_USER = "Tools.User";
 const MONITORING_READER = "Monitoring.Reader";
 const MONITORING_REPORTS = "Monitoring.Berichte";
+const MONITORING_ADMIN = "Monitoring.Admin";
 const FORTIGATE_READER = "FortiGate.Reader";
 const NETBIRD_READER = "NetBird.Reader";
 const PROJECT_ROLES = ["Projekte.Reader", "Projekte.Editor", "Projekte.Admin"];
@@ -76,6 +77,7 @@ export const MONITORING_ZABBIX_HOSTS_PATH = "/monitoring/zabbix/hosts";
 export const MONITORING_ZABBIX_MAINTENANCE_PATH = "/monitoring/zabbix/wartungen";
 export const ADMIN_ZABBIX_PATH = "/verwaltung/zabbix";
 export const MONITORING_ZABBIX_REPORTS_PATH = "/monitoring/zabbix/berichte";
+export const MONITORING_ZABBIX_AREAS_PATH = "/monitoring/zabbix/bereiche";
 export const MONITORING_FORTIGATE_PATH = "/monitoring/fortigate";
 export const MONITORING_FORTIGATE_POLICIES_PATH = "/monitoring/fortigate/policies";
 export const MONITORING_FORTIGATE_OBJECTS_PATH = "/monitoring/fortigate/objekte";
@@ -321,6 +323,9 @@ export function areasFor(
           { path: MONITORING_ZABBIX_HOSTS_PATH, label: "Hosts", icon: "geraet" },
           { path: MONITORING_ZABBIX_MAINTENANCE_PATH, label: "Wartungen", icon: "kalender" },
           reportsItem,
+          ...(roles.includes(MONITORING_ADMIN)
+            ? [{ path: MONITORING_ZABBIX_AREAS_PATH, label: "Bereiche", icon: "ordner" as const }]
+            : []),
         ],
       },
       {

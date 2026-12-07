@@ -26,6 +26,8 @@ class Role(StrEnum):
     BUDGET_READER = "Budget.Reader"
     MONITORING_READER = "Monitoring.Reader"
     MONITORING_REPORTS = "Monitoring.Berichte"
+    # System-Admin im IT-Monitoring: alle Monitoring-Bereiche, pflegt die Bereiche
+    MONITORING_ADMIN = "Monitoring.Admin"
     FORTIGATE_READER = "FortiGate.Reader"
     FORTIGATE_EDITOR = "FortiGate.Editor"
     NETBIRD_READER = "NetBird.Reader"

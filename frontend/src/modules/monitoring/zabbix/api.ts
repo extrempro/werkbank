@@ -68,6 +68,10 @@ export interface ZbxMaintenance {
   hosts: number;
   host_names: string[];
   groups: string[];
+  /** Betroffene Hosts außerhalb der gewählten Bereiche */
+  other_hosts?: number;
+  /** nur mit „Andere Bereiche einsehen“ */
+  other_host_names?: string[];
 }
 
 export const MAINTENANCE_STATES: Record<ZbxMaintenance["state"], string> = {
@@ -313,13 +317,19 @@ export const linkHost = (hostid: string, hardwareId: number): Promise<ZbxHostDet
 export const unlinkHost = (hostid: string): Promise<ZbxHostDetail> =>
   deleteJson(`/api/monitoring/zabbix/hosts/${encodeURIComponent(hostid)}/link`);
 
-export const fetchZabbixOverview = (): Promise<ZbxOverview> => getJson("/api/monitoring/zabbix");
-export const fetchZabbixHosts = (): Promise<ZbxHostRow[]> =>
-  getJson("/api/monitoring/zabbix/hosts");
+/** `?bereich=` für die gewählten Monitoring-Bereiche (leer: alle eigenen). */
+export function areaQuery(area: string, join: "?" | "&" = "?"): string {
+  return area ? `${join}bereich=${encodeURIComponent(area)}` : "";
+}
+
+export const fetchZabbixOverview = (area = ""): Promise<ZbxOverview> =>
+  getJson(`/api/monitoring/zabbix${areaQuery(area)}`);
+export const fetchZabbixHosts = (area = ""): Promise<ZbxHostRow[]> =>
+  getJson(`/api/monitoring/zabbix/hosts${areaQuery(area)}`);
 export const fetchZabbixHost = (hostid: string): Promise<ZbxHostDetail> =>
   getJson(`/api/monitoring/zabbix/hosts/${encodeURIComponent(hostid)}`);
-export const fetchZabbixMaintenances = (): Promise<ZbxMaintenance[]> =>
-  getJson("/api/monitoring/zabbix/maintenances");
+export const fetchZabbixMaintenances = (area = ""): Promise<ZbxMaintenance[]> =>
+  getJson(`/api/monitoring/zabbix/maintenances${areaQuery(area)}`);
 export const fetchZabbixConnection = (): Promise<ZbxConnection> =>
   getJson("/api/monitoring/zabbix/connection");
 export const saveZabbixOptions = (update: ZbxOptionsUpdate): Promise<ZbxConnection> =>
@@ -398,6 +408,8 @@ export interface ZbxReportOutage {
 }
 
 export interface ZbxReport {
+  /** Gewählte Monitoring-Bereiche (Titel, PDF); leer: alle Hosts */
+  area?: string | null;
   year_label: string;
   years: { year: number; name: string }[];
   year: number;
@@ -419,20 +431,122 @@ export interface ZbxReport {
   outages: ZbxReportOutage[] | null;
 }
 
-function reportQuery(year: number | null, split: ReportSplit): string {
+function reportQuery(year: number | null, split: ReportSplit, area = ""): string {
   const params = new URLSearchParams({ split });
   if (year !== null) {
     params.set("year", String(year));
   }
+  if (area) {
+    params.set("bereich", area);
+  }
   return params.toString();
 }
 
-export const fetchZabbixReport = (year: number | null, split: ReportSplit): Promise<ZbxReport> =>
-  getJson(`/api/monitoring/zabbix/reports?${reportQuery(year, split)}`);
+export const fetchZabbixReport = (
+  year: number | null,
+  split: ReportSplit,
+  area = "",
+): Promise<ZbxReport> =>
+  getJson(`/api/monitoring/zabbix/reports?${reportQuery(year, split, area)}`);
 
-export const reportExportUrl = (year: number, split: ReportSplit): string =>
-  `/api/monitoring/zabbix/reports/export.xlsx?${reportQuery(year, split)}`;
+export const reportExportUrl = (year: number, split: ReportSplit, area = ""): string =>
+  `/api/monitoring/zabbix/reports/export.xlsx?${reportQuery(year, split, area)}`;
 
 /** Hält den Druck (oder „als PDF speichern“) im Audit fest. */
-export const reportPrinted = (year: number, split: ReportSplit): Promise<{ ok: boolean }> =>
-  postJson("/api/monitoring/zabbix/reports/printed", { year, split }, { quiet: true });
+export const reportPrinted = (
+  year: number,
+  split: ReportSplit,
+  area = "",
+): Promise<{ ok: boolean }> =>
+  postJson(
+    "/api/monitoring/zabbix/reports/printed",
+    { year, split, bereich: area },
+    { quiet: true },
+  );
+
+// ---------- Monitoring-Bereiche ----------
+
+export interface MyArea {
+  id: number;
+  name: string;
+  role: "lesen" | "berichte";
+  /** false: Bereich eines anderen Teams (andere Bereiche einsehen) */
+  own: boolean;
+}
+
+export interface MyAreas {
+  /** noch keine Bereiche angelegt: alles wie bisher */
+  legacy: boolean;
+  admin: boolean;
+  others: boolean;
+  areas: MyArea[];
+}
+
+export const fetchMyAreas = (): Promise<MyAreas> => getJson("/api/monitoring/zabbix/areas/me");
+
+export interface AreaGroup {
+  id: string;
+  name: string;
+}
+
+export interface AreaGrant {
+  kind: "person" | "profil";
+  user_id: string | null;
+  oid: string | null;
+  profile_id: number | null;
+  name: string;
+  role: "lesen" | "berichte";
+  role_label: string;
+  others: boolean;
+}
+
+export interface MonitoringArea {
+  id: number;
+  name: string;
+  all_groups: boolean;
+  groups: AreaGroup[];
+  hosts: number;
+  shared: number;
+  notify: boolean;
+  min_severity: number;
+  grants: AreaGrant[];
+  updated_at: string;
+}
+
+export interface AreaCatalogGroup {
+  id: string;
+  name: string;
+  hosts: number;
+  areas: number[];
+}
+
+export interface AreasAdmin {
+  areas: MonitoringArea[];
+  groups: AreaCatalogGroup[];
+  unassigned: AreaCatalogGroup[];
+  people: { id: string; oid: string; name: string }[];
+  profiles: { id: number; name: string }[];
+}
+
+export interface AreaInput {
+  name: string;
+  all_groups: boolean;
+  groups: { id: string }[];
+  notify: boolean;
+  min_severity: number;
+  grants: {
+    user_id?: string | null;
+    profile_id?: number | null;
+    role: "lesen" | "berichte";
+    others: boolean;
+  }[];
+}
+
+const AREAS = "/api/monitoring/zabbix/areas";
+export const fetchAreasAdmin = (): Promise<AreasAdmin> => getJson(AREAS);
+export const createArea = (body: AreaInput): Promise<AreasAdmin> =>
+  postJson(AREAS, body, { quiet: true });
+export const updateArea = (id: number, body: AreaInput): Promise<AreasAdmin> =>
+  putJson(`${AREAS}/${id}`, body, { quiet: true });
+export const deleteArea = (id: number): Promise<AreasAdmin> =>
+  deleteJson(`${AREAS}/${id}`, { quiet: true });

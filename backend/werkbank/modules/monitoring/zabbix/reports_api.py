@@ -1,8 +1,8 @@
 """Berichte der Quelle Zabbix: Verfügbarkeit je Geschäftsjahr, Export als Excel.
 
-Lesen dürfen `Monitoring.Reader` und `Monitoring.Berichte`. Wer nur
-`Monitoring.Berichte` hat, sieht Summen je Standort oder Gruppe, keine Hostnamen und keine
-Auslöser.
+Je Monitoring-Bereich (areas.py): Mit der Freigabe „Nur Berichte“ gibt es Summen je Standort
+oder Gruppe, keine Hostnamen und keine Auslöser; mit „Lesen“ auch die Details. Gezählt werden
+nur Hosts der gewählten Bereiche (historische Tage über die Hostgruppen des Tages).
 """
 
 from collections.abc import Iterable
@@ -12,7 +12,7 @@ from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends, Query, Request, Response
 from pydantic import BaseModel, Field
-from sqlalchemy import func, select
+from sqlalchemy import func, select, true
 from sqlalchemy.orm import Session
 
 from werkbank.core.admin_settings import client_ip
@@ -29,6 +29,7 @@ from werkbank.modules.budget.settings import (
     fiscal_year_range,
     load_settings,
 )
+from werkbank.modules.monitoring.zabbix.areas import ROLE_REPORTS, Scope, access_of, scope_for
 from werkbank.modules.monitoring.zabbix.config import load_options
 from werkbank.modules.monitoring.zabbix.models import (
     ZbxDowntime,
@@ -53,9 +54,13 @@ TOP = 10
 MONTHS = ("Jan", "Feb", "Mär", "Apr", "Mai", "Jun", "Jul", "Aug", "Sep", "Okt", "Nov", "Dez")
 
 
-def _detail(user: CurrentUser) -> bool:
-    """Hostnamen und Auslöser nur für Monitoring.Reader."""
-    return user.has_any_role(Role.MONITORING_READER)
+AreaQuery = Annotated[str, Query(max_length=12)]
+
+
+def _row_in(scope: Scope, hostid: str, groups: Iterable[Any]) -> bool:
+    if scope.all_hosts or hostid in scope.hostids:
+        return True
+    return any(str(group) in scope.group_names for group in groups or [])
 
 
 @dataclass
@@ -121,6 +126,8 @@ class OutageOut(BaseModel):
 
 
 class ReportOut(BaseModel):
+    # Gewählte Monitoring-Bereiche (Titel und PDF); leer: alle Hosts
+    area: str | None = None
     year_label: str
     years: list[YearOut]
     year: int
@@ -158,7 +165,10 @@ def _keys(row: ZbxDowntime, split: Split) -> Iterable[str]:
     return groups or [NO_GROUP]
 
 
-def build_report(db: Session, user: CurrentUser, year: int | None, split: Split) -> ReportOut:
+def build_report(
+    db: Session, user: CurrentUser, year: int | None, split: Split, bereich: str = ""
+) -> ReportOut:
+    scope = scope_for(db, user, bereich, ROLE_REPORTS)
     settings = load_settings(db)
     options = load_options(db)
     status = db.get(ZbxStatus, 1)
@@ -176,6 +186,8 @@ def build_report(db: Session, user: CurrentUser, year: int | None, split: Split)
     for row in db.scalars(
         select(ZbxDowntime).where(ZbxDowntime.day >= first, ZbxDowntime.day <= last)
     ):
+        if not _row_in(scope, row.hostid, row.groups):
+            continue
         month = row.day.replace(day=1)
         overall.add(row, month)
         for key in _keys(row, split):
@@ -189,7 +201,7 @@ def build_report(db: Session, user: CurrentUser, year: int | None, split: Split)
         or 0
     )
 
-    detail = _detail(user)
+    detail = scope.detail
     triggers: list[TriggerOut] | None = None
     outages: list[OutageOut] | None = None
     if detail:
@@ -203,6 +215,7 @@ def build_report(db: Session, user: CurrentUser, year: int | None, split: Split)
                 func.sum(ZbxTriggerStat.duration_s),
             )
             .where(ZbxTriggerStat.month >= first, ZbxTriggerStat.month <= last)
+            .where(ZbxTriggerStat.hostid.in_(scope.hostids) if not scope.all_hosts else true())
             .group_by(ZbxTriggerStat.triggerid, ZbxTriggerStat.hostid)
             .order_by(func.sum(ZbxTriggerStat.count).desc(), func.max(ZbxTriggerStat.name))
             .limit(TOP)
@@ -230,10 +243,18 @@ def build_report(db: Session, user: CurrentUser, year: int | None, split: Split)
                 duration_s=int(((item.ended_at or now) - item.started_at).total_seconds()),
             )
             for item in candidates
+            if scope.has(item.hostid)
         ]
         outages = sorted(rows, key=lambda item: -item.duration_s)[:TOP]
 
+    access = access_of(db, user)
+    area_name = (
+        ", ".join(access.areas[i].name for i in scope.area_ids if i in access.areas)
+        if scope.area_ids and not (scope.all_hosts and access.admin and not bereich.strip())
+        else None
+    )
     return ReportOut(
+        area=area_name or None,
         year_label=settings.year_label,
         years=[
             YearOut(year=item, name=fiscal_year_name(item, settings.start_month)) for item in years
@@ -290,9 +311,13 @@ SplitQuery = Annotated[Split, Query()]
 
 @router.get("")
 def report(
-    user: ReportUser, db: DbDep, year: YearQuery = None, split: SplitQuery = "standort"
+    user: ReportUser,
+    db: DbDep,
+    year: YearQuery = None,
+    split: SplitQuery = "standort",
+    bereich: AreaQuery = "",
 ) -> ReportOut:
-    return build_report(db, user, year, split)
+    return build_report(db, user, year, split, bereich)
 
 
 def _percent(value: float | None) -> float | None:
@@ -310,9 +335,10 @@ def export_xlsx(
     db: DbDep,
     year: YearQuery = None,
     split: SplitQuery = "standort",
+    bereich: AreaQuery = "",
 ) -> Response:
     """Verfügbarkeit je Standort oder Hostgruppe und Monat als Excel-Datei."""
-    data = build_report(db, user, year, split)
+    data = build_report(db, user, year, split, bereich)
     rows: list[list[Any]] = [
         [
             "Standort" if split == "standort" else "Hostgruppe",
@@ -352,6 +378,7 @@ def export_xlsx(
 class PrintIn(BaseModel):
     year: int = Field(ge=YEAR_MIN, le=YEAR_MAX)
     split: Split = "standort"
+    bereich: str = Field(default="", max_length=12)
 
 
 class PrintedOut(BaseModel):
@@ -361,7 +388,7 @@ class PrintedOut(BaseModel):
 @router.post("/printed")
 def printed(request: Request, body: PrintIn, user: ReportUser, db: DbDep) -> PrintedOut:
     """Hält fest, dass der Bericht gedruckt oder als PDF gespeichert wurde (Audit)."""
-    data = build_report(db, user, body.year, body.split)
+    data = build_report(db, user, body.year, body.split, body.bereich)
     _audit(db, request, user, data, "pdf")
     db.commit()
     return PrintedOut(ok=True)
@@ -376,5 +403,10 @@ def _audit(db: Session, request: Request, user: CurrentUser, data: ReportOut, ki
         object_type="bericht",
         object_id=str(data.year),
         ip=client_ip(request),
-        details={"format": kind, "jahr": data.year, "aufteilung": data.split},
+        details={
+            "format": kind,
+            "jahr": data.year,
+            "aufteilung": data.split,
+            "bereich": data.area,
+        },
     )

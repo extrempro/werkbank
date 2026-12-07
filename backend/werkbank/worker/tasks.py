@@ -67,6 +67,7 @@ from werkbank.modules.monitoring.netbird.collector import (
 from werkbank.modules.monitoring.netbird.notifications import netbird_notifications
 from werkbank.modules.monitoring.notifications import (
     monitoring_notifications,
+    zabbix_area_notifications,
     zabbix_notifications,
 )
 from werkbank.modules.monitoring.zabbix.collector import (
@@ -185,6 +186,7 @@ NOTIFICATION_SOURCES = (
     budget_notifications,
     monitoring_notifications,
     zabbix_notifications,
+    zabbix_area_notifications,
     fortigate_notifications,
     netbird_notifications,
     inventory_notifications,
