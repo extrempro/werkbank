@@ -7,7 +7,7 @@ der Zahl der Zeilen. Die Hardware hat ihren Export in ``bulk_api.py``.
 
 from collections.abc import Callable
 from datetime import date, datetime
-from typing import Any
+from typing import Any, Literal
 
 from fastapi import APIRouter, Response
 from pydantic import BaseModel, Field
@@ -80,14 +80,17 @@ class CasesExportIn(ExportBase):
 
 class IssuesExportIn(ExportBase):
     state: IssueState = "laufend"
+    ticket: Literal["", "mit", "ohne"] = ""
 
 
 class LoansExportIn(ExportBase):
     state: LoanState = "offen"
+    ticket: Literal["", "mit", "ohne"] = ""
 
 
 class ReturnsExportIn(ExportBase):
     state: ReturnState = "offen"
+    ticket: Literal["", "mit", "ohne"] = ""
 
 
 def _pick[T](rows: list[T], ids: list[int] | None, key: Callable[[T], int]) -> list[T]:
@@ -257,7 +260,9 @@ def export_cases(body: CasesExportIn, user: Reader, db: DbDep) -> Response:
 @router.post("/issues/export")
 def export_issues(body: IssuesExportIn, user: Reader, db: DbDep) -> Response:
     """Ausgaben als Excel-Datei."""
-    entries, _ = arranged_issues(filtered_issues(db, body.state, body.q), body.sort, body.group)
+    entries, _ = arranged_issues(
+        filtered_issues(db, body.state, body.q, body.ticket), body.sort, body.group
+    )
     entries = _pick(entries, body.ids, lambda entry: entry.id)
     rows: list[list[Any]] = [
         [
@@ -271,6 +276,7 @@ def export_issues(body: IssuesExportIn, user: Reader, db: DbDep) -> Response:
             "Erledigt",
             "Angelegt",
             "Übergeben",
+            "Tickets",
         ]
     ]
     for entry in entries:
@@ -286,6 +292,7 @@ def export_issues(body: IssuesExportIn, user: Reader, db: DbDep) -> Response:
                 entry.tasks_done,
                 entry.created_at,
                 entry.handed_at,
+                ", ".join(entry.tickets),
             ]
         )
     return _send(
@@ -302,10 +309,22 @@ def export_issues(body: IssuesExportIn, user: Reader, db: DbDep) -> Response:
 @router.post("/loans/export")
 def export_loans(body: LoansExportIn, user: Reader, db: DbDep) -> Response:
     """Verleihe als Excel-Datei."""
-    entries, _ = arranged_loans(filtered_loans(db, body.state, body.q), body.sort, body.group)
+    entries, _ = arranged_loans(
+        filtered_loans(db, body.state, body.q, body.ticket), body.sort, body.group
+    )
     entries = _pick(entries, body.ids, lambda entry: entry.id)
     rows: list[list[Any]] = [
-        ["Nummer", "Person", "Ausgegeben", "Fällig", "Zurück", "Status", "Geräte", "Noch offen"]
+        [
+            "Nummer",
+            "Person",
+            "Ausgegeben",
+            "Fällig",
+            "Zurück",
+            "Status",
+            "Geräte",
+            "Noch offen",
+            "Tickets",
+        ]
     ]
     for entry in entries:
         rows.append(
@@ -318,6 +337,7 @@ def export_loans(body: LoansExportIn, user: Reader, db: DbDep) -> Response:
                 LOAN_STATES.get(entry.state, entry.state),
                 entry.items,
                 entry.items_open,
+                ", ".join(entry.tickets),
             ]
         )
     return _send(
@@ -334,7 +354,9 @@ def export_loans(body: LoansExportIn, user: Reader, db: DbDep) -> Response:
 @router.post("/returns/export")
 def export_returns(body: ReturnsExportIn, user: Reader, db: DbDep) -> Response:
     """Rückgaben als Excel-Datei."""
-    entries, _ = arranged_returns(filtered_returns(db, body.state, body.q), body.sort, body.group)
+    entries, _ = arranged_returns(
+        filtered_returns(db, body.state, body.q, body.ticket), body.sort, body.group
+    )
     entries = _pick(entries, body.ids, lambda entry: entry.id)
     rows: list[list[Any]] = [
         [
@@ -347,6 +369,7 @@ def export_returns(body: ReturnsExportIn, user: Reader, db: DbDep) -> Response:
             "Fehlen",
             "Angelegt",
             "Abgeschlossen",
+            "Tickets",
         ]
     ]
     for entry in entries:
@@ -361,6 +384,7 @@ def export_returns(body: ReturnsExportIn, user: Reader, db: DbDep) -> Response:
                 entry.items_missing,
                 entry.created_at,
                 entry.closed_at,
+                ", ".join(entry.tickets),
             ]
         )
     return _send(

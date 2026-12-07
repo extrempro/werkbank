@@ -64,6 +64,7 @@ from werkbank.modules.inventory.staff_bulk_api import router as inventory_staff_
 from werkbank.modules.inventory.staff_import import router as inventory_staff_import_router
 from werkbank.modules.inventory.statistics import router as inventory_statistics_router
 from werkbank.modules.inventory.tasks import inventory_tasks
+from werkbank.modules.inventory.ticket_links import router as inventory_ticket_links_router
 from werkbank.modules.inventory.whereabouts import router as inventory_whereabouts_router
 from werkbank.modules.licensing.api import router as licensing_router
 from werkbank.modules.licensing.bestand_api import router as licensing_bestand_router
@@ -242,6 +243,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(inventory_bulk_router)
     app.include_router(inventory_export_router)
     app.include_router(inventory_staff_bulk_router)
+    app.include_router(inventory_ticket_links_router)
     app.include_router(inventory_router)
     app.include_router(inventory_locations_router)
     app.include_router(inventory_staff_router)

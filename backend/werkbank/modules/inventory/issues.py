@@ -88,6 +88,15 @@ from werkbank.modules.inventory.people import PeopleError, PersonLookup, get_per
 from werkbank.modules.inventory.places import room_place
 from werkbank.modules.inventory.search import escape_like
 from werkbank.modules.inventory.staff import next_number
+from werkbank.modules.inventory.ticket_links import (
+    TicketFilter,
+    actor_name,
+    apply_tickets,
+    link_ticket,
+    notify_done,
+    ticket_conditions,
+)
+from werkbank.modules.tickets.access import AccessDep
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/inventory")
@@ -226,6 +235,8 @@ class IssueIn(BaseModel):
     attach_rules: bool = True
     notify_teams: bool = False
     confirm_method: Literal["unterschrift", "link"]
+    # Ticket, das gleich verknüpft wird (freiwillig)
+    ticket_number: int | None = Field(default=None, ge=1, le=1_000_000_000_000)
 
     @field_validator("condition_note")
     @classmethod
@@ -285,6 +296,8 @@ class IssueSummary(BaseModel):
     tasks_done: int
     created_at: datetime
     handed_at: datetime | None
+    # Verknüpfte Tickets („T-123“)
+    tickets: list[str] = []
 
 
 class IssueItemOut(BaseModel):
@@ -371,6 +384,8 @@ class PublicIssueOut(BaseModel):
 
 class ReturnIn(BaseModel):
     position_id: int = Field(ge=1)
+    # Ticket, das gleich verknüpft wird (freiwillig)
+    ticket_number: int | None = Field(default=None, ge=1, le=1_000_000_000_000)
 
 
 class ReturnItemIn(BaseModel):
@@ -393,6 +408,8 @@ class ReturnSummary(BaseModel):
     items_missing: int
     created_at: datetime
     closed_at: datetime | None
+    # Verknüpfte Tickets („T-123“)
+    tickets: list[str] = []
 
 
 class ReturnItemOut(BaseModel):
@@ -844,6 +861,7 @@ def _complete_handover(
         user,
         f"Ausgabe {issue.number} an {issue.person_name} übergeben ({len(items)} Geräte)",
     )
+    notify_done(db, "ausgabe", issue, "ist übergeben.")
 
 
 def _decode_png(data: str) -> bytes:
@@ -862,7 +880,7 @@ def _decode_png(data: str) -> bytes:
 IssueState = Literal["laufend", "vorbereitung", "bereit", "uebergeben", "abgebrochen", "alle"]
 
 
-def filtered_issues(db: Session, state: str, q: str) -> list[IssueSummary]:
+def filtered_issues(db: Session, state: str, q: str, ticket: str = "") -> list[IssueSummary]:
     """Ausgaben nach Status und Suche (Nummer, Person, Geräte)."""
     query = select(InventoryIssue)
     if state == "laufend":
@@ -891,6 +909,7 @@ def filtered_issues(db: Session, state: str, q: str) -> list[IssueSummary]:
                 func.lower(InventoryIssue.person_name).like(pattern, escape="\\"),
                 func.lower(InventoryIssue.person_upn).like(pattern, escape="\\"),
                 InventoryIssue.id.in_(devices),
+                *ticket_conditions("ausgabe", term, InventoryIssue.id),
             )
         )
     rows = db.scalars(query).all()
@@ -914,12 +933,17 @@ def filtered_issues(db: Session, state: str, q: str) -> list[IssueSummary]:
             )
         ).all()
     }
-    return [
-        _issue_summary(
-            row, items.get(row.id, []), tasks.get(row.id, []), positions.get(row.position_id)
-        )
-        for row in rows
-    ]
+    return apply_tickets(
+        db,
+        "ausgabe",
+        [
+            _issue_summary(
+                row, items.get(row.id, []), tasks.get(row.id, []), positions.get(row.position_id)
+            )
+            for row in rows
+        ],
+        ticket,
+    )
 
 
 @router.get("/issues")
@@ -932,8 +956,9 @@ def list_issues(
     limit: Annotated[int, Query(ge=1, le=PAGE_MAX)] = PAGE_SIZE,
     sort: SortQuery = "",
     group: GroupQuery = "",
+    ticket: TicketFilter = "",
 ) -> IssueListOut:
-    summaries, groups = arranged_issues(filtered_issues(db, state, q), sort, group)
+    summaries, groups = arranged_issues(filtered_issues(db, state, q, ticket), sort, group)
     counts = dict(
         db.execute(
             select(InventoryIssue.state, func.count())
@@ -1021,6 +1046,7 @@ def create_issue(
     body: IssueIn,
     user: Editor,
     db: DbDep,
+    access: AccessDep,
     lookup: Annotated[PersonLookup, Depends(get_person_lookup)],
 ) -> IssueOut:
     """Legt die Ausgabe an; die Geräte sind ab jetzt reserviert. Danach: Vorbereitung."""
@@ -1110,6 +1136,8 @@ def create_issue(
     _position_event(
         db, position.id, user, f"Ausgabe {issue.number} an {issue.person_name} angelegt"
     )
+    if body.ticket_number is not None:
+        link_ticket(db, access, "ausgabe", issue, body.ticket_number, user, actor_name(db, user))
     _audit(
         db,
         request,
@@ -1117,7 +1145,12 @@ def create_issue(
         "ausgabe_neu",
         "ausgabe",
         issue.id,
-        {"nummer": issue.number, "geraete": ids, "stelle": position.number},
+        {
+            "nummer": issue.number,
+            "geraete": ids,
+            "stelle": position.number,
+            "ticket": body.ticket_number,
+        },
     )
     db.commit()
     return issue_out(db, issue)
@@ -1271,6 +1304,7 @@ def cancel_issue(request: Request, issue_id: ObjectId, user: Editor, db: DbDep) 
     issue.token_hash = None
     issue.token_expires_at = None
     _position_event(db, issue.position_id, user, f"Ausgabe {issue.number} abgebrochen")
+    notify_done(db, "ausgabe", issue, "wurde abgebrochen.")
     _audit(db, request, user, "ausgabe_abgebrochen", "ausgabe", issue.id, {"nummer": issue.number})
     db.commit()
     return issue_out(db, issue)
@@ -1662,7 +1696,7 @@ def ensure_exit_return(db: Session, oid: str, name: str) -> bool:
 ReturnState = Literal["offen", "abgeschlossen", "alle"]
 
 
-def filtered_returns(db: Session, state: str, q: str) -> list[ReturnSummary]:
+def filtered_returns(db: Session, state: str, q: str, ticket: str = "") -> list[ReturnSummary]:
     """Rückgaben nach Status und Suche (Nummer, Person)."""
     query = select(InventoryReturn)
     if state != "alle":
@@ -1674,6 +1708,7 @@ def filtered_returns(db: Session, state: str, q: str) -> list[ReturnSummary]:
             or_(
                 func.lower(InventoryReturn.number).like(pattern, escape="\\"),
                 func.lower(InventoryReturn.person_name).like(pattern, escape="\\"),
+                *ticket_conditions("rueckgabe", term, InventoryReturn.id),
             )
         )
     rows = db.scalars(query).all()
@@ -1685,7 +1720,9 @@ def filtered_returns(db: Session, state: str, q: str) -> list[ReturnSummary]:
             )
         ).all():
             items.setdefault(item.return_id, []).append(item)
-    return [_return_summary(row, items.get(row.id, [])) for row in rows]
+    return apply_tickets(
+        db, "rueckgabe", [_return_summary(row, items.get(row.id, [])) for row in rows], ticket
+    )
 
 
 @router.get("/returns")
@@ -1698,8 +1735,9 @@ def list_returns(
     limit: Annotated[int, Query(ge=1, le=PAGE_MAX)] = PAGE_SIZE,
     sort: SortQuery = "",
     group: GroupQuery = "",
+    ticket: TicketFilter = "",
 ) -> ReturnListOut:
-    summaries, groups = arranged_returns(filtered_returns(db, state, q), sort, group)
+    summaries, groups = arranged_returns(filtered_returns(db, state, q, ticket), sort, group)
     open_count = db.scalar(
         select(func.count())
         .select_from(InventoryReturn)
@@ -1714,7 +1752,9 @@ def list_returns(
 
 
 @router.post("/returns")
-def start_return(request: Request, body: ReturnIn, user: Editor, db: DbDep) -> ReturnOut:
+def start_return(
+    request: Request, body: ReturnIn, user: Editor, access: AccessDep, db: DbDep
+) -> ReturnOut:
     """Rückgabe von Hand, ausgehend von einer Stelle: alle Geräte der Person dort."""
     position = db.get(InventoryPosition, body.position_id)
     if position is None:
@@ -1727,7 +1767,17 @@ def start_return(request: Request, body: ReturnIn, user: Editor, db: DbDep) -> R
     row = create_return(db, position.person_oid, position.person_name, REASON_MANUAL, user)
     if row is None:
         raise _conflict("Die Person hat keine Geräte im IT-Bestand.")
-    _audit(db, request, user, "rueckgabe_neu", "rueckgabe", row.id, {"nummer": row.number})
+    if body.ticket_number is not None:
+        link_ticket(db, access, "rueckgabe", row, body.ticket_number, user, actor_name(db, user))
+    _audit(
+        db,
+        request,
+        user,
+        "rueckgabe_neu",
+        "rueckgabe",
+        row.id,
+        {"nummer": row.number, "ticket": body.ticket_number},
+    )
     db.commit()
     return return_out(db, row)
 
@@ -1827,7 +1877,9 @@ def complete_return(request: Request, return_id: ObjectId, user: Editor, db: DbD
             loan.returned_on = today
             queue_messages(db, loan, LOAN_MSG_RETURN)
             close_overdue_cases(db, loan, user)
+            notify_done(db, "verleih", loan, "ist vollständig zurück.")
     row.state = RETURN_DONE
+    notify_done(db, "rueckgabe", row, "ist abgeschlossen.")
     row.closed_at = now_utc()
     row.closed_by = user.user_id
     _audit(
