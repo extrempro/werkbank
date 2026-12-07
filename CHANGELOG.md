@@ -14,6 +14,10 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 - **NetBird: überwacht werden die Gruppen der Bereiche.** Gruppen & Policies nutzt die einzeln gewählten Gruppen und Präfixe aller NetBird-Bereiche (`areas.watch_of`); „Alle Gruppen“ macht nichts zusätzlich überwacht. Das Feld „Präfixe für Gruppen“ unter Verwaltung › NetBird entfällt (`/api/admin/settings/netbird/watch` ohne `group_prefixes`), die Präfixe für Policies bleiben. Migration `0135` legt aus den bisherigen Gruppen-Präfixen den Bereich „Überwachte Gruppen“ ohne Freigaben an. Ohne einen einzigen Bereich gelten gespeicherte Präfixe weiter (Beispieldaten). Kennzeichnungen „fremde Gruppe“ und „von Hand“ beziehen sich auf die Gruppen der Bereiche.
 
+
+### Tests
+
+- E2E `tickets-bereich-assistent`: mehr Zeit (`test.slow()`), weil die Seite „Bereiche verwalten“ nach den übrigen Ticket-Tests viele Bereiche enthält und die axe-Prüfung länger braucht.
 ## [0.249.0] – 2026-12-07
 
 ### Neu
