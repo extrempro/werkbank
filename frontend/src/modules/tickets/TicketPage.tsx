@@ -1,3 +1,4 @@
+import { TicketProcessesPanel } from "../inventory/TicketProcessesPanel";
 import { IconButton } from "../../components/IconButton";
 import { Field, RequiredNote } from "../../components/Field";
 import { MailRecipients } from "../../components/MailRecipients";
@@ -1119,6 +1120,11 @@ function Facts({
               <ReporterInventorySection data={ticket.reporter_inventory} />
             </section>
           )}
+          <TicketProcessesPanel
+            key={`bestand-${ticket.number}`}
+            number={ticket.number}
+            headingId={`${areaId}-vorgaenge`}
+          />
           <TicketSoftwarePanel
             key={ticket.number}
             number={ticket.number}

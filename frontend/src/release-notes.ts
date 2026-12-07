@@ -24,6 +24,30 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.246.0",
+    date: "2026-12-07",
+    summary: "IT-Bestand: Verleih, Ausgabe und Rückgabe mit Tickets verknüpfen.",
+    sections: [
+      {
+        area: "IT-Bestand",
+        entries: [
+          "Verleih, Ausgabe und Rückgabe lassen sich mit Tickets verknüpfen. Beim Anlegen wählst du das Ticket im neuen Feld „Ticket“; ohne Eingabe stehen die offenen Tickets der Person oben.",
+          "Im Detail eines Vorgangs siehst du unter „Tickets“ alle verknüpften Tickets und verknüpfst weitere oder löst eine Verknüpfung.",
+          "Ist ein Vorgang fertig und das Ticket noch offen, kannst du das Ticket direkt als gelöst markieren.",
+          "In den Listen steht die Ticketnummer an jedem Vorgang. Du kannst nach „T-123“ suchen und nach „mit Ticket“ oder „ohne Ticket“ filtern.",
+        ],
+      },
+      {
+        area: "Tickets",
+        entries: [
+          "Im Ticket zeigt der Kasten „Vorgänge im IT-Bestand“, welche Verleihe, Ausgaben und Rückgaben dazugehören und wie weit sie sind.",
+          "Mit Rechten im IT-Bestand legst du dort direkt einen Verleih, eine Ausgabe oder eine Rückgabe an. Ticket und Person sind schon eingetragen.",
+          "Wird verknüpft, gelöst oder ist der Vorgang fertig, steht eine interne Notiz im Ticket. Sie geht nicht an den Melder.",
+        ],
+      },
+    ],
+  },
+  {
     version: "0.245.1",
     date: "2026-12-07",
     summary:

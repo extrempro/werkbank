@@ -75,6 +75,15 @@ from werkbank.modules.inventory.sync import (
     _event,
     _new_case,
 )
+from werkbank.modules.inventory.ticket_links import (
+    TicketFilter,
+    actor_name,
+    apply_tickets,
+    link_ticket,
+    notify_done,
+    ticket_conditions,
+)
+from werkbank.modules.tickets.access import AccessDep
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/inventory")
@@ -146,6 +155,8 @@ class LoanIn(BaseModel):
     due_on: date
     hardware_ids: list[int] = Field(min_length=1, max_length=ITEMS_MAX)
     note: str = Field(default="", max_length=300)
+    # Ticket, das gleich verknüpft wird (freiwillig)
+    ticket_number: int | None = Field(default=None, ge=1, le=1_000_000_000_000)
 
     @field_validator("note")
     @classmethod
@@ -174,6 +185,8 @@ class LoanSummary(BaseModel):
     state: str
     items: int
     items_open: int
+    # Verknüpfte Tickets („T-123“)
+    tickets: list[str] = []
 
 
 class LoanItemOut(BaseModel):
@@ -409,7 +422,7 @@ def close_overdue_cases(db: Session, loan: InventoryLoan, user: CurrentUser | No
 LoanState = Literal["offen", "geplant", "ueberfaellig", "zurueck", "alle"]
 
 
-def filtered_loans(db: Session, state: str, q: str) -> list[LoanSummary]:
+def filtered_loans(db: Session, state: str, q: str, ticket: str = "") -> list[LoanSummary]:
     """Verleihe nach Status und Suche (Nummer, Person, Geräte)."""
     today = local_today()
     query = select(InventoryLoan)
@@ -443,6 +456,7 @@ def filtered_loans(db: Session, state: str, q: str) -> list[LoanSummary]:
                 func.lower(InventoryLoan.person_name).like(pattern, escape="\\"),
                 func.lower(InventoryLoan.person_upn).like(pattern, escape="\\"),
                 InventoryLoan.id.in_(devices),
+                *ticket_conditions("verleih", term, InventoryLoan.id),
             )
         )
     rows = db.scalars(query).all()
@@ -452,7 +466,9 @@ def filtered_loans(db: Session, state: str, q: str) -> list[LoanSummary]:
             select(InventoryLoanItem).where(InventoryLoanItem.loan_id.in_([r.id for r in rows]))
         ).all():
             items.setdefault(item.loan_id, []).append(item)
-    return [_summary(row, items.get(row.id, []), today) for row in rows]
+    return apply_tickets(
+        db, "verleih", [_summary(row, items.get(row.id, []), today) for row in rows], ticket
+    )
 
 
 @router.get("/loans")
@@ -465,10 +481,11 @@ def list_loans(
     limit: Annotated[int, Query(ge=1, le=PAGE_MAX)] = PAGE_SIZE,
     sort: SortQuery = "",
     group: GroupQuery = "",
+    ticket: TicketFilter = "",
 ) -> LoanListOut:
-    """Verleihe seitenweise; ``q`` sucht in Nummer, Person und den Geräten."""
+    """Verleihe seitenweise; ``q`` sucht in Nummer, Person, Geräten und Ticketnummer."""
     today = local_today()
-    summaries, groups = arranged_loans(filtered_loans(db, state, q), sort, group)
+    summaries, groups = arranged_loans(filtered_loans(db, state, q, ticket), sort, group)
     open_count = db.scalar(
         select(func.count()).select_from(InventoryLoan).where(InventoryLoan.returned_on.is_(None))
     )
@@ -527,6 +544,7 @@ def create_loan(
     body: LoanIn,
     user: Editor,
     db: DbDep,
+    access: AccessDep,
     lookup: Annotated[PersonLookup, Depends(get_person_lookup)],
 ) -> LoanOut:
     """Verleiht Geräte. Die Person und ihre Mailadresse liest der Server aus Entra."""
@@ -583,6 +601,8 @@ def create_loan(
         )
     if start_on <= today:
         queue_messages(db, loan, MSG_ISSUE)
+    if body.ticket_number is not None:
+        link_ticket(db, access, "verleih", loan, body.ticket_number, user, actor_name(db, user))
     _audit(
         db,
         request,
@@ -595,6 +615,7 @@ def create_loan(
             "geraete": [device.id for device in devices],
             "rueckgabe_bis": loan.due_on.isoformat(),
             "start": start_on.isoformat(),
+            "ticket": body.ticket_number,
         },
     )
     db.commit()
@@ -679,6 +700,7 @@ def return_items(
     if planned:
         if complete:
             loan.returned_on = today
+            notify_done(db, "verleih", loan, "wurde vor dem Start aufgehoben.")
         _audit(
             db,
             request,
@@ -711,6 +733,7 @@ def return_items(
         loan.returned_on = today
         queue_messages(db, loan, MSG_RETURN)
         close_overdue_cases(db, loan, user)
+        notify_done(db, "verleih", loan, "ist vollständig zurück.")
     _audit(
         db,
         request,

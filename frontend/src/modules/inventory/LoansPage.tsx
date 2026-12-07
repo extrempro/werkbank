@@ -19,6 +19,14 @@ import { navigate } from "../../router";
 import { ListCount, MoreButton, useDebounced, usePagedList } from "./paged";
 import { PersonPicker } from "./PersonPicker";
 import {
+  ProcessTickets,
+  TicketFilterField,
+  TicketLabels,
+  TicketPicker,
+  useTicketPrefill,
+  type TicketFilter,
+} from "./ProcessTickets";
+import {
   casePath,
   CASE_KIND_SHORT,
   CASE_STATES,
@@ -62,6 +70,9 @@ function NewLoanForm({ onCreated }: { onCreated: (loan: Loan) => void }) {
   const startId = useId();
   const start = today();
   const [person, setPerson] = useState<Person | null>(null);
+  const prefill = useTicketPrefill();
+  const [personTouched, setPersonTouched] = useState(false);
+  const shownPerson = person ?? (personTouched ? null : prefill.person);
   const [startOn, setStartOn] = useState(start);
   const [dueOn, setDueOn] = useState(daysFrom(start, 14));
   const [note, setNote] = useState("");
@@ -88,7 +99,7 @@ function NewLoanForm({ onCreated }: { onCreated: (loan: Loan) => void }) {
 
   const onSubmit = (event: FormEvent) => {
     event.preventDefault();
-    if (!person) {
+    if (!shownPerson) {
       setError("Bitte wähle die Person, die ausleiht.");
       return;
     }
@@ -107,11 +118,12 @@ function NewLoanForm({ onCreated }: { onCreated: (loan: Loan) => void }) {
     setBusy(true);
     setError(null);
     createLoan({
-      person: { oid: person.oid },
+      person: { oid: shownPerson.oid },
       start_on: startOn,
       due_on: dueOn,
       hardware_ids: picked,
       note,
+      ...(prefill.ticket ? { ticket_number: prefill.ticket.ticket.number } : {}),
     }).then(onCreated, (problem: unknown) => {
       setError(errorText(problem, "Der Verleih konnte nicht gespeichert werden."));
       setBusy(false);
@@ -126,11 +138,19 @@ function NewLoanForm({ onCreated }: { onCreated: (loan: Loan) => void }) {
       </div>
       <form className="detail-body settings-form form-stack" onSubmit={onSubmit} noValidate>
         <PersonPicker
-          value={person}
-          onChange={setPerson}
+          value={shownPerson}
+          onChange={(next) => {
+            setPersonTouched(true);
+            setPerson(next);
+          }}
           label="Wer leiht aus?"
           hint="Person aus Entra."
           required
+        />
+        <TicketPicker
+          value={prefill.ticket}
+          onChange={prefill.setTicket}
+          mail={shownPerson?.upn ?? prefill.mail}
         />
         <div className="tool-row">
           <div className="field-info">
@@ -266,6 +286,7 @@ function LoanDetail({
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [version, setVersion] = useState(0);
 
   useEffect(() => {
     let active = true;
@@ -298,6 +319,7 @@ function LoanDetail({
     setError(null);
     setNotice(text);
     setBusy(false);
+    setVersion((current) => current + 1);
     onChanged();
   };
   const fail = (problem: unknown) => {
@@ -506,6 +528,14 @@ function LoanDetail({
           )}
         </div>
       </section>
+      <ProcessTickets
+        kind="verleih"
+        id={loan.id}
+        number={loan.number}
+        mail={loan.person_upn}
+        canEdit={canEdit}
+        version={version}
+      />
       <section className="panel" aria-labelledby="verleih-nachrichten">
         <div className="panel-head">
           <h2 id="verleih-nachrichten">Nachrichten an die Person</h2>
@@ -565,6 +595,7 @@ export function LoansPage({
 }) {
   const canEdit = roles.includes(INVENTORY_EDITOR_ROLE);
   const [filter, setFilter] = useState<LoanFilter>("offen");
+  const [ticketFilter, setTicketFilter] = useState<TicketFilter>("");
   const [reload, setReload] = useState(0);
   const [search, setSearch] = useState("");
   const query = useDebounced(search);
@@ -577,10 +608,10 @@ export function LoansPage({
   });
   const view = listView(sortGroup);
   const paged = usePagedList<LoanSummary, { open: number; overdue: number }>(
-    `${filter}|${query}|${view.sort}`,
+    `${filter}|${query}|${view.sort}|${ticketFilter}`,
     reload,
     (offset, limit) =>
-      fetchLoans(filter, query, offset, limit, view).then((result) => ({
+      fetchLoans(filter, query, offset, limit, view, ticketFilter).then((result) => ({
         items: result.loans,
         total: result.total,
         extra: { open: result.open, overdue: result.overdue },
@@ -647,6 +678,8 @@ export function LoansPage({
                 })),
               }}
               extra={<SortGroupFields state={sortGroup} />}
+              more={<TicketFilterField value={ticketFilter} onChange={setTicketFilter} />}
+              moreActive={ticketFilter ? 1 : 0}
             />
           </div>
           {loans && loans.length > 0 && (
@@ -654,7 +687,14 @@ export function LoansPage({
               shown={loans.length}
               total={paged.total}
               noun={["Verleih", "Verleihe"]}
-              onExport={() => exportLoans({ state: filter, q: query, sort: view.sort })}
+              onExport={() =>
+                exportLoans({
+                  state: filter,
+                  q: query,
+                  sort: view.sort,
+                  ...(ticketFilter ? { ticket: ticketFilter } : {}),
+                })
+              }
             />
           )}
           <div className="case-scroll">
@@ -693,6 +733,7 @@ export function LoansPage({
                           ? `zurück am ${formatDay(entry.returned_on)}`
                           : `bis ${formatDay(entry.due_on)}`}
                       </span>
+                      <TicketLabels tickets={entry.tickets} />
                     </button>
                   </li>
                 ))}

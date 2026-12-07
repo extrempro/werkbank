@@ -832,3 +832,28 @@ class InventoryReturnItem(Base):
     )
     accessories_ok: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
     wiped: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
+
+
+class InventoryTicketLink(Base):
+    """Ein Ticket an einem Verleih, einer Ausgabe oder einer Rückgabe (spec.md, IT-Bestand).
+
+    ``kind`` verleih, ausgabe oder rueckgabe; ``object_id`` die ID des Vorgangs. Wird das Ticket
+    gelöscht (Aufbewahrung), fällt die Verknüpfung mit weg.
+    """
+
+    __tablename__ = "inventory_ticket_links"
+    __table_args__ = (
+        UniqueConstraint("kind", "object_id", "ticket_id", name="uq_inventory_ticket_links"),
+        Index("ix_inventory_ticket_links_object", "kind", "object_id"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    kind: Mapped[str] = mapped_column(String(16))
+    object_id: Mapped[int] = mapped_column(Integer)
+    ticket_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("tickets.id", ondelete="CASCADE"), index=True
+    )
+    created_by_name: Mapped[str] = mapped_column(String(256), default="", server_default="")
+    # Objekt-ID aus Entra (Avatar und Profil)
+    created_by_oid: Mapped[str] = mapped_column(String(64), default="", server_default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

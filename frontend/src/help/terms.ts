@@ -494,6 +494,16 @@ export const HELP = {
     text: "Dreht den Grundriss beim Anzeigen in Vierteldrehungen, etwa wenn er hochkant eingescannt ist. Räume und Plätze drehen mit, das Bild bleibt unverändert.",
     topic: ["it-bestand", "standorte"],
   },
+  "bestand.vorgang-ticket": {
+    term: "Tickets am Vorgang",
+    text: "Verknüpfte Tickets zeigen, woher ein Verleih, eine Ausgabe oder Rückgabe kommt. Im Ticket stehen dazu interne Notizen, zum Beispiel wenn alles zurück ist.",
+    topic: ["it-bestand", "tickets-am-vorgang"],
+  },
+  "tickets.bestand-vorgaenge": {
+    term: "Vorgänge im IT-Bestand",
+    text: "Verleihe, Ausgaben und Rückgaben, die mit diesem Ticket verknüpft sind, mit ihrem Stand. Mit Rechten im IT-Bestand legst du sie hier direkt an.",
+    topic: ["it-bestand", "tickets-am-vorgang"],
+  },
   "bestand.pool": {
     term: "Pool-Arbeitsplatz",
     text: "Ein Arbeitsplatz, der absichtlich keiner Stelle gehört, etwa beim Desk-Sharing oder für Gäste. Er hat einen Zweck aus den Stammdaten und zählt nicht als frei.",
