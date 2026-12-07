@@ -48,7 +48,29 @@ function toSettings(data: MailSettingsOut): MailSettings {
     ack_enabled: data.ack_enabled,
     ack_text: data.ack_text,
     mail_events: data.mail_events,
+    mail_since: data.mail_since,
   };
+}
+
+/** ISO-Zeitpunkt ↔ Wert eines Felds „datetime-local“ (Ortszeit des Browsers). */
+export function toLocalInput(iso: string | null): string {
+  if (!iso) {
+    return "";
+  }
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) {
+    return "";
+  }
+  const pad = (value: number) => String(value).padStart(2, "0");
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
+}
+
+export function fromLocalInput(value: string): string | null {
+  if (!value) {
+    return null;
+  }
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? null : date.toISOString();
 }
 
 function numberField(value: string, fallback: number): number {
@@ -91,6 +113,7 @@ export function MailSettingsSection({
     processed: useId(),
     ignored: useId(),
     reopen: useId(),
+    since: useId(),
     reopenDays: useId(),
     sender: useId(),
     title: useId(),
@@ -254,6 +277,25 @@ export function MailSettingsSection({
                 </>
               }
             />
+            <Field
+              label="Mails ab"
+              id={ids.since}
+              info={<InfoTip term="tickets.mails_ab" />}
+              hint={
+                form.mail_since
+                  ? "Ältere Mails im Posteingang bleiben unberührt: kein Ticket, nicht verschoben, nicht gelöscht."
+                  : "Leer: Die Werkbank übernimmt alle Mails im Posteingang, auch alte."
+              }
+            >
+              {(control) => (
+                <input
+                  {...control}
+                  type="datetime-local"
+                  value={toLocalInput(form.mail_since)}
+                  onChange={(event) => set("mail_since", fromLocalInput(event.target.value))}
+                />
+              )}
+            </Field>
             <FixedChoice
               label="Antwort auf ein geschlossenes Ticket"
               value={form.reopen_policy}

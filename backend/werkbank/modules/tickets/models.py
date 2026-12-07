@@ -118,6 +118,9 @@ class TicketArea(Base):
     # Postfach vor dem letzten Wechsel: der Assistent nimmt es aus der Gruppe der Ticket-Postfächer
     mailbox_previous: Mapped[str] = mapped_column(String(320), default="", server_default="")
     mailbox_checked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # Mails ab: ältere Mails im Posteingang bleiben unberührt (kein Ticket, nicht verschoben).
+    # Wird beim Eintragen oder Wechseln des Postfachs auf „jetzt“ gesetzt; NULL = alle.
+    mail_since: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     mailbox_error: Mapped[str] = mapped_column(Text, default="", server_default="")
     # Fristen (Phase 3): an/aus, Arbeitstage (0 = Montag) und Arbeitszeit in Minuten ab 0 Uhr
     sla_enabled: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("false"))

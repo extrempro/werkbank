@@ -607,6 +607,8 @@ export interface MailSettings {
   ack_enabled: boolean;
   ack_text: string;
   mail_events: Record<MailEvent, boolean>;
+  /** Mails ab (ISO): ältere bleiben unberührt im Posteingang; null = alle */
+  mail_since: string | null;
 }
 
 export interface MailSettingsOut extends MailSettings {
@@ -1116,6 +1118,10 @@ export interface MailboxCheck {
   ok: boolean;
   error: string;
   checked_at: string;
+  /** Mails im Posteingang und davon vor „Mails ab“ (null: unbekannt) */
+  inbox_total?: number | null;
+  inbox_older?: number | null;
+  mail_since?: string | null;
 }
 
 export function fetchMailboxSetup(): Promise<MailboxSetup> {

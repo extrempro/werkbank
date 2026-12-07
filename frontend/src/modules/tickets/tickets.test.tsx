@@ -1218,7 +1218,10 @@ describe("Einstellungen in Reitern", () => {
     expect(within(nav).getByRole("link", { name: "Pflege" }).getAttribute("href")).toBe(
       "/tickets/einstellungen/pflege?bereich=2",
     );
-    expect(screen.getByRole("link", { name: "Alle Bereiche und Rechte" })).toBeTruthy();
+    const manage = screen.getByRole("link", { name: "Alle Bereiche und Rechte" });
+    // Knopf im Seitenkopf statt Textlink unter der Auswahl
+    expect(manage.closest("header")).not.toBeNull();
+    expect(manage.className).toContain("button");
     unmount();
     vi.stubGlobal(
       "fetch",

@@ -5771,6 +5771,22 @@ html {
 
 /* IT-Budget: Aufbau mit Karten, Balken und Listen in den Farben der Werkbank */
 
+/* Ticket-Einstellungen: „Bereiche verwalten“ rechts im Kopf, am Handy volle Breite darunter */
+.ticket-settings-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px 16px;
+}
+
+@media (max-width: 600px) {
+  .ticket-settings-manage {
+    flex: 1 1 100%;
+    justify-content: center;
+  }
+}
+
 .budget-head {
   display: flex;
   flex-wrap: wrap;

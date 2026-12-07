@@ -16,6 +16,7 @@ Den Namen der Gruppe pflegt die Ticket-Verwaltung (`app_settings`, Schlüssel
 """
 
 import re
+from datetime import datetime
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
@@ -30,7 +31,13 @@ from werkbank.core.sessions import now_utc
 from werkbank.modules.inventory.people import PeopleError, PeopleFinder, get_people_finder
 from werkbank.modules.tickets.access import AccessDep, TicketAccess, forbidden
 from werkbank.modules.tickets.api import actor
-from werkbank.modules.tickets.mailbox import MailboxError, check_mailbox, new_http, open_mailbox
+from werkbank.modules.tickets.mailbox import (
+    InboxCounts,
+    MailboxError,
+    check_mailbox,
+    new_http,
+    open_mailbox,
+)
 from werkbank.modules.tickets.models import TicketArea
 from werkbank.modules.tickets.service import protocol
 from werkbank.modules.tickets.settings_api import AreaId
@@ -256,6 +263,10 @@ class CheckOut(BaseModel):
     ok: bool
     error: str
     checked_at: str
+    # Mails im Posteingang und davon vor „Mails ab“ (None: unbekannt)
+    inbox_total: int | None = None
+    inbox_older: int | None = None
+    mail_since: datetime | None = None
 
 
 @router.post("/areas/{area_id}/mailbox-check")
@@ -271,13 +282,21 @@ def check_area_mailbox(
             status_code=status.HTTP_409_CONFLICT, detail="Der Bereich hat kein Postfach."
         )
     error = ""
+    counts = InboxCounts(None, None)
     try:
         check_mailbox(area.mailbox)
         with new_http() as http:
-            open_mailbox(settings, http).inbox(area.mailbox)
+            counts = open_mailbox(settings, http).counts(area.mailbox, area.mail_since)
     except MailboxError as exc:
         error = str(exc)[:500] or "Das Postfach ist nicht erreichbar."
     area.mailbox_error = error
     area.mailbox_checked_at = now_utc()
     db.commit()
-    return CheckOut(ok=not error, error=error, checked_at=area.mailbox_checked_at.isoformat())
+    return CheckOut(
+        ok=not error,
+        error=error,
+        checked_at=area.mailbox_checked_at.isoformat(),
+        inbox_total=counts.total,
+        inbox_older=counts.older,
+        mail_since=area.mail_since,
+    )

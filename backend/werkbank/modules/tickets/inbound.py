@@ -10,7 +10,7 @@ externen Absendern je nach Einstellung „Zu prüfen“ oder abgelehnt. Alles im
 import hashlib
 import logging
 from dataclasses import dataclass
-from datetime import timedelta
+from datetime import datetime, timedelta
 from typing import Any, Literal
 
 from sqlalchemy import func, select
@@ -70,6 +70,8 @@ from werkbank.modules.tickets.sla import recalc
 logger = logging.getLogger(__name__)
 
 LOOP_LIMIT = 10  # Mails je Absender und Stunde
+# Ältere Mails (z. B. nachgeholte aus „Mails ab“) bekommen keine Eingangsbestätigung
+ACK_MAX_AGE = timedelta(hours=24)
 POLL = "tickets.postfaecher"
 POLL_INTERVAL = timedelta(minutes=5)
 
@@ -270,12 +272,16 @@ def process_raw(
     *,
     graph_id: str = "",
     accept_unknown: bool = False,
+    received_at: datetime | None = None,
 ) -> Outcome:
-    """Eine Mail verarbeiten. Der Aufrufer entscheidet über das Commit und verschiebt die Mail."""
+    """Eine Mail verarbeiten. Der Aufrufer entscheidet über das Commit und verschiebt die Mail.
+    ``received_at``: Eingang im Postfach (für die Eingangsbestätigung nur bei frischen Mails)."""
     mail = parse(raw)
     if not mail.message_id:
         mail.message_id = "sha256-" + hashlib.sha256(raw).hexdigest() + "@werkbank.invalid"
-    outcome = _process(db, settings, mailbox, area, raw, mail, graph_id, accept_unknown)
+    outcome = _process(
+        db, settings, mailbox, area, raw, mail, graph_id, accept_unknown, received_at
+    )
     _log(db, area, mail, outcome.result, outcome.detail, outcome.ticket)
     return outcome
 
@@ -289,6 +295,7 @@ def _process(
     mail: ParsedMail,
     graph_id: str,
     accept_unknown: bool,
+    received_at: datetime | None = None,
 ) -> Outcome:
     # Doppelte Verarbeitung ausschließen (z. B. zurückgezogene Mail): nur ablegen
     seen = db.scalar(
@@ -336,7 +343,7 @@ def _process(
             ticket.status == STATUS_CLOSED and _reopen(area, ticket)
         ):
             return _reply(db, settings, area, ticket, raw, mail, mailboxes)
-        return _new_ticket(db, settings, mailbox, area, raw, mail, mailboxes, ticket)
+        return _new_ticket(db, settings, mailbox, area, raw, mail, mailboxes, ticket, received_at)
 
     if is_external(settings, mail.sender) and not _known_reporter(db, area, mail.sender):
         if area.external_policy == "reject":
@@ -360,7 +367,7 @@ def _process(
                     )
                 )
             return Outcome("review", "zu_pruefen", "Unbekannter externer Absender")
-    return _new_ticket(db, settings, mailbox, area, raw, mail, mailboxes, None)
+    return _new_ticket(db, settings, mailbox, area, raw, mail, mailboxes, None, received_at)
 
 
 def _reopen(area: TicketArea, ticket: Ticket) -> bool:
@@ -428,6 +435,7 @@ def _new_ticket(
     mail: ParsedMail,
     mailboxes: set[str],
     reference: Ticket | None,
+    received_at: datetime | None = None,
 ) -> Outcome:
     ticket = Ticket(
         area_id=area.id,
@@ -451,7 +459,15 @@ def _new_ticket(
         system_entry(db, ticket, "Anhang entfernt: " + "; ".join(removed), SYSTEM)
     assign_new(db, ticket, area)
     protocol(db, SYSTEM, "ticket_angelegt", ticket=ticket, details={"eingang": "mail"})
-    if area.ack_enabled:
+    stale = received_at is not None and now_utc() - received_at > ACK_MAX_AGE
+    if area.ack_enabled and stale:
+        system_entry(
+            db,
+            ticket,
+            "Keine Eingangsbestätigung: Die Mail ist älter als 24 Stunden.",
+            SYSTEM,
+        )
+    elif area.ack_enabled:
         message_id, error = send_to_reporter(
             db, mailbox, area, ticket, ack_text(area, ticket), kind="eingang", auto=True
         )
@@ -509,12 +525,24 @@ def poll_area(db: Session, settings: Settings, mailbox: Mailbox, area: TicketAre
     reviewing = set(
         db.scalars(select(TicketReview.graph_id).where(TicketReview.area_id == area.id))
     )
-    for item in mailbox.inbox(area.mailbox):
+    since = area.mail_since
+    for item in mailbox.inbox(area.mailbox, since):
         if item.graph_id in reviewing:
+            continue
+        if since is not None and item.received_at is not None and item.received_at < since:
+            # Vor „Mails ab“: unberührt im Posteingang lassen
             continue
         try:
             raw = mailbox.mime(area.mailbox, item.graph_id)
-            outcome = process_raw(db, settings, mailbox, area, raw, graph_id=item.graph_id)
+            outcome = process_raw(
+                db,
+                settings,
+                mailbox,
+                area,
+                raw,
+                graph_id=item.graph_id,
+                received_at=item.received_at,
+            )
             db.commit()
         except MailboxError as exc:
             db.rollback()

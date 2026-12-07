@@ -10,7 +10,7 @@
 
 import contextlib
 import re
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, HTTPException, Path, status
@@ -20,6 +20,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from werkbank.core.deps import DbDep, SettingsDep
+from werkbank.core.sessions import now_utc
 from werkbank.modules.tickets.access import AccessDep, TicketAccess
 from werkbank.modules.tickets.api import actor
 from werkbank.modules.tickets.inbound import process_raw
@@ -74,6 +75,20 @@ class MailSettings(BaseModel):
     ack_enabled: bool
     ack_text: str = Field(max_length=4000)
     mail_events: dict[str, bool]
+    # Mails ab: ältere bleiben unberührt im Posteingang; None = alle (auch nachholen).
+    # Fehlt das Feld (ältere Oberfläche), bleibt der gespeicherte Wert.
+    mail_since: datetime | None = None
+
+    @field_validator("mail_since")
+    @classmethod
+    def _since(cls, value: datetime | None) -> datetime | None:
+        if value is None:
+            return None
+        if value.tzinfo is None:
+            raise ValueError("Zeitpunkt mit Zeitzone angeben.")
+        if value > now_utc() + timedelta(days=1):
+            raise ValueError("„Mails ab“ darf nicht in der Zukunft liegen.")
+        return value
 
     @field_validator("allowed_types")
     @classmethod
@@ -131,6 +146,7 @@ def _out(area: TicketArea, settings_ok: bool, domains: list[str]) -> MailSetting
         ack_enabled=area.ack_enabled,
         ack_text=area.ack_text,
         mail_events={**DEFAULT_EVENTS, **(area.mail_events or {})},
+        mail_since=area.mail_since,
         default_ack=DEFAULT_ACK,
         event_texts=EVENT_TEXTS,
         all_types=list(ALL_TYPES),
@@ -152,6 +168,8 @@ def update_mail_settings(
     area = _area_for_settings(db, access, area_id)
     changed: list[str] = []
     for field, value in body.model_dump().items():
+        if field == "mail_since" and field not in body.model_fields_set:
+            continue
         if getattr(area, field) != value:
             setattr(area, field, value)
             changed.append(field)

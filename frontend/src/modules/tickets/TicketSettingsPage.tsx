@@ -493,7 +493,7 @@ export function TicketSettingsPage({ tab }: { tab: SettingsTab }) {
 
   return (
     <div className="page page-wide ticket-settings">
-      <header className="page-head">
+      <header className="page-head ticket-settings-head">
         <div>
           <p className="module-label">Tickets</p>
           <h1>{current === "bereiche" ? "Bereiche verwalten" : "Einstellungen"}</h1>
@@ -503,6 +503,15 @@ export function TicketSettingsPage({ tab }: { tab: SettingsTab }) {
               : "Wähle den Bereich, dann den Reiter. Was du änderst, speicherst du im jeweiligen Abschnitt."}
           </p>
         </div>
+        {data && perArea && (area || data.manager) && (
+          <Link
+            to={settingsPath("bereiche")}
+            className="button button-secondary with-icon ticket-settings-manage"
+          >
+            <Icon name={data.manager ? "verwaltung" : "uebersicht"} />
+            {data.manager ? "Bereiche verwalten" : "Alle Bereiche und Rechte"}
+          </Link>
+        )}
       </header>
       {failed && (
         <p role="alert" className="hint-box hint-bad">
@@ -517,26 +526,19 @@ export function TicketSettingsPage({ tab }: { tab: SettingsTab }) {
           {data.manager ? " Leg ihn unter „Bereiche verwalten“ an." : ""}
         </p>
       )}
-      {data && perArea && area && (
+      {data && perArea && area && data.areas.length > 1 && (
         <div className="ticket-settings-area">
-          {data.areas.length > 1 && (
-            <ListChoice
-              label="Bereich"
-              unit="Bereiche"
-              value={String(area.id)}
-              onChange={(value) => chooseArea(Number(value))}
-              options={data.areas.map((a) => ({
-                id: a.id,
-                label: a.active ? a.name : `${a.name} (inaktiv)`,
-                detail: a.mailbox || "ohne Postfach",
-              }))}
-            />
-          )}
-          <p className="small">
-            <Link to={settingsPath("bereiche")}>
-              {data.manager ? "Bereiche verwalten" : "Alle Bereiche und Rechte"}
-            </Link>
-          </p>
+          <ListChoice
+            label="Bereich"
+            unit="Bereiche"
+            value={String(area.id)}
+            onChange={(value) => chooseArea(Number(value))}
+            options={data.areas.map((a) => ({
+              id: a.id,
+              label: a.active ? a.name : `${a.name} (inaktiv)`,
+              detail: a.mailbox || "ohne Postfach",
+            }))}
+          />
         </div>
       )}
       {data && current === "bereiche" && (

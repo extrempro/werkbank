@@ -15,6 +15,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from werkbank.core.deps import DbDep, SettingsDep, check_recent_login
+from werkbank.core.sessions import now_utc
 from werkbank.modules.inventory.people import PeopleError, PeopleFinder, get_people_finder
 from werkbank.modules.tickets.access import (
     AccessDep,
@@ -240,6 +241,8 @@ def create_area(body: NewAreaIn, access: AccessDep, db: DbDep, settings: Setting
         mailbox=body.mailbox,
         active=body.active,
         color=body.color or _free_color(db),
+        # Vorhandene Mails im Postfach nicht nachholen (Mails ab)
+        mail_since=now_utc() if body.mailbox else None,
     )
     db.add(area)
     db.flush()
@@ -270,6 +273,9 @@ def update_area(area_id: AreaId, body: AreaIn, access: AccessDep, db: DbDep) -> 
     if body.mailbox is not None and area.mailbox and body.mailbox != area.mailbox:
         # Für die Befehle: altes Postfach aus der Gruppe der Ticket-Postfächer nehmen
         area.mailbox_previous = area.mailbox
+    if body.mailbox and body.mailbox != area.mailbox:
+        # Neues Postfach: vorhandene Mails nicht nachholen (Mails ab)
+        area.mail_since = now_utc()
     for field in ("name", "mailbox", "active", "color"):
         new = getattr(body, field)
         if new is not None and getattr(area, field) != new:
