@@ -18,7 +18,7 @@ dependencies = [
     "psycopg[binary]>=3.3.9",
     "msal>=1.39.0",
     "cryptography>=50.0.2",
-    "httpx>=0.28.1",
+    "httpx>=0.29.0",
     # Gemeinsames Dokument der Live-Bearbeitung in der Dokumentation (Yjs-kompatibel, MIT)
     "pycrdt>=0.14.13",
 ]
