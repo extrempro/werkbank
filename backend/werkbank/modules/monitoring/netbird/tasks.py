@@ -18,7 +18,7 @@ MODULE_LABEL = "IT-Monitoring"
 def netbird_tasks(db: Session, user: CurrentUser, settings: Settings) -> list[TaskItem]:
     """Offene Änderungen an Gruppen und Policies, die die Person bestätigen darf (Stufe
     „Bestätigen“ ohne Bereiche, sonst „Bestätigen“ im Bereich der Änderung)."""
-    if not user.has_any_role(Role.NETBIRD_READER):
+    if not user.has_any_role(Role.NETBIRD_READER, Role.NETBIRD_APPROVER, Role.NETBIRD_ADMIN):
         return []
     state = latest_state(db)
     scope = confirm_scope(db, user, state.data if state else {})

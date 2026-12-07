@@ -3,6 +3,7 @@ import { errorText, formatDateTime } from "../../../api";
 import { InfoTip } from "../../../components/InfoTip";
 import { NbDataBar } from "./NetbirdPages";
 import { fetchNbNetworks, type NbNetworkState, type NbNetworks, type NbTcp } from "./api";
+import { NbAreaPicker, useNetbirdArea } from "./NetbirdArea";
 
 /* IT-Monitoring › NetBird › Netze & Dienste. Nur lesend. */
 
@@ -28,10 +29,11 @@ export function NetbirdNetworksPage() {
   const [error, setError] = useState<string | null>(null);
   const [allServices, setAllServices] = useState(false);
   const [loadedAt, setLoadedAt] = useState(0);
+  const choice = useNetbirdArea();
   useEffect(() => {
     let active = true;
     const run = () =>
-      fetchNbNetworks().then(
+      fetchNbNetworks(choice.area).then(
         (value) => {
           if (active) {
             setData(value);
@@ -48,7 +50,7 @@ export function NetbirdNetworksPage() {
       active = false;
       window.clearInterval(timer);
     };
-  }, []);
+  }, [choice.area]);
   const services = data?.services ?? [];
   const shown = allServices ? services : services.slice(0, SERVICES_SHOWN);
   return (
@@ -68,44 +70,47 @@ export function NetbirdNetworksPage() {
         </p>
       )}
       {!data && !error && <p role="status">Wird geladen …</p>}
+      <NbAreaPicker choice={choice} />
       <NbDataBar data={data} />
       {data?.configured && data.data_at && (
         <>
-          <section aria-labelledby="nb-komponenten">
-            <h2 id="nb-komponenten" className="nb-section-title">
-              Server-Komponenten <InfoTip term="netbird.komponenten" />
-            </h2>
-            <dl className="kpis">
-              <div className="kpi">
-                <dt>Management</dt>
-                <dd className={data.components.management.ok ? "nb-ok" : "nb-bad"}>
-                  {data.components.management.ok ? "antwortet" : "Fehler beim Abruf"}
-                </dd>
-                <dd className="small">
-                  {data.components.management.ms !== null
-                    ? `API in ${data.components.management.ms} ms`
-                    : "–"}
-                </dd>
-              </div>
-              <TcpKpi label="Signal" value={data.components.signal} />
-              <TcpKpi label="Relay" value={data.components.relay} />
-              <CrowdSecKpi data={data} />
-              <div className="kpi">
-                <dt>Reverse Proxy</dt>
-                <dd>
-                  {data.components.proxy.services}{" "}
-                  {data.components.proxy.services === 1 ? "Dienst" : "Dienste"}
-                </dd>
-                <dd className={data.components.proxy.errors > 0 ? "small nb-bad" : "small"}>
-                  {data.components.proxy.errors > 0
-                    ? `${data.components.proxy.errors} mit Fehler`
-                    : data.components.proxy.online === false
-                      ? "Proxy nicht verbunden"
-                      : "alle antworten"}
-                </dd>
-              </div>
-            </dl>
-          </section>
+          {data.components && (
+            <section aria-labelledby="nb-komponenten">
+              <h2 id="nb-komponenten" className="nb-section-title">
+                Server-Komponenten <InfoTip term="netbird.komponenten" />
+              </h2>
+              <dl className="kpis">
+                <div className="kpi">
+                  <dt>Management</dt>
+                  <dd className={data.components.management.ok ? "nb-ok" : "nb-bad"}>
+                    {data.components.management.ok ? "antwortet" : "Fehler beim Abruf"}
+                  </dd>
+                  <dd className="small">
+                    {data.components.management.ms !== null
+                      ? `API in ${data.components.management.ms} ms`
+                      : "–"}
+                  </dd>
+                </div>
+                <TcpKpi label="Signal" value={data.components.signal} />
+                <TcpKpi label="Relay" value={data.components.relay} />
+                <CrowdSecKpi value={data.components.crowdsec} />
+                <div className="kpi">
+                  <dt>Reverse Proxy</dt>
+                  <dd>
+                    {data.components.proxy.services}{" "}
+                    {data.components.proxy.services === 1 ? "Dienst" : "Dienste"}
+                  </dd>
+                  <dd className={data.components.proxy.errors > 0 ? "small nb-bad" : "small"}>
+                    {data.components.proxy.errors > 0
+                      ? `${data.components.proxy.errors} mit Fehler`
+                      : data.components.proxy.online === false
+                        ? "Proxy nicht verbunden"
+                        : "alle antworten"}
+                  </dd>
+                </div>
+              </dl>
+            </section>
+          )}
           <section className="panel" aria-labelledby="nb-netze">
             <div className="panel-head nb-panel-head">
               <h2 id="nb-netze">
@@ -324,8 +329,7 @@ export function NetbirdNetworksPage() {
   );
 }
 
-function CrowdSecKpi({ data }: { data: NbNetworks }) {
-  const value = data.components.crowdsec;
+function CrowdSecKpi({ value }: { value: NonNullable<NbNetworks["components"]>["crowdsec"] }) {
   const blocked =
     value.blocked_24h !== null
       ? `${value.blocked_24h} abgewiesen in 24 h${value.observed_24h ? ` · ${value.observed_24h} wären` : ""}`

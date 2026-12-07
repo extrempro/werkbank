@@ -1,4 +1,6 @@
-import { getJson, postJson, putJson } from "../../../api";
+import { deleteJson, getJson, postJson, putJson } from "../../../api";
+import type { AdminAreaInput, AdminAreas } from "../AreasAdminPage";
+import type { AreaChoices } from "../AreaPicker";
 
 /* IT-Monitoring › NetBird (nur lesend) und Verwaltung › NetBird. */
 
@@ -20,6 +22,10 @@ export interface NbHint {
 }
 
 export interface NbBase {
+  /** Bereich eines anderen Teams (andere Bereiche einsehen), nur lesend */
+  foreign?: boolean;
+  /** gefiltert auf NetBird-Bereiche (nicht die Sicht auf alles) */
+  scoped?: boolean;
   configured: boolean;
   data_at: string | null;
   last_run_at: string | null;
@@ -70,6 +76,8 @@ export interface NbPeerRow {
 }
 
 export interface NbPeers extends NbBase {
+  /** Fremder Bereich (andere Bereiche einsehen): Zeilen nur mit Namen */
+  names_only?: boolean;
   rows: NbPeerRow[];
   total: number;
   counts: Record<NbStatus, number>;
@@ -113,13 +121,14 @@ function params(values: Record<string, string>): string {
   return text ? `?${text}` : "";
 }
 
-export function fetchNbOverview(days = 14): Promise<NbOverview> {
-  return getJson(`${BASE}/overview?days=${days}`);
+export function fetchNbOverview(days = 14, area = ""): Promise<NbOverview> {
+  return getJson(`${BASE}/overview${params({ days: String(days), bereich: area })}`);
 }
 
-export function fetchNbPeers(filter: NbPeerFilter): Promise<NbPeers> {
+export function fetchNbPeers(filter: NbPeerFilter, area = ""): Promise<NbPeers> {
   return getJson(
     `${BASE}/peers${params({
+      bereich: area,
       q: filter.q,
       state: filter.state,
       group: filter.group,
@@ -177,6 +186,7 @@ export interface NbTcp {
 }
 
 export interface NbNetworks extends NbBase {
+  /** null: gehört keinem Bereich, nur in der Sicht auf alles */
   components: {
     management: { ok: boolean; ms: number | null };
     signal: NbTcp | null;
@@ -198,8 +208,8 @@ export interface NbNetworks extends NbBase {
   services: NbService[];
 }
 
-export function fetchNbNetworks(): Promise<NbNetworks> {
-  return getJson(`${BASE}/networks`);
+export function fetchNbNetworks(area = ""): Promise<NbNetworks> {
+  return getJson(`${BASE}/networks${params({ bereich: area })}`);
 }
 
 // --- Richtlinien & Ereignisse --------------------------------------------------------------
@@ -268,18 +278,22 @@ export interface NbEvents {
   items: NbEvent[];
 }
 
-export function fetchNbPolicies(): Promise<NbPolicies> {
-  return getJson(`${BASE}/policies`);
+export function fetchNbPolicies(area = ""): Promise<NbPolicies> {
+  return getJson(`${BASE}/policies${params({ bereich: area })}`);
 }
 
-export function fetchNbEvents(filter: {
-  kind: string;
-  days: number;
-  offset: number;
-  limit: number;
-}): Promise<NbEvents> {
+export function fetchNbEvents(
+  filter: {
+    kind: string;
+    days: number;
+    offset: number;
+    limit: number;
+  },
+  area = "",
+): Promise<NbEvents> {
   return getJson(
     `${BASE}/events${params({
+      bereich: area,
       kind: filter.kind,
       days: String(filter.days),
       offset: filter.offset ? String(filter.offset) : "",
@@ -341,6 +355,8 @@ export interface NbChanges extends NbBase {
   total: number;
   items: NbChange[];
   can_confirm: boolean;
+  /** Offene Änderungen dieser Ansicht, die du bestätigen darfst */
+  confirmable_count?: number;
   can_configure: boolean;
 }
 
@@ -354,9 +370,14 @@ export interface NbChangeFilter {
   object: string;
 }
 
-export function fetchNbChanges(filter: NbChangeFilter, limit: number): Promise<NbChanges> {
+export function fetchNbChanges(
+  filter: NbChangeFilter,
+  limit: number,
+  area = "",
+): Promise<NbChanges> {
   return getJson(
     `${BASE}/changes${params({
+      bereich: area,
       q: filter.q,
       state: filter.state,
       kind: filter.kind,
@@ -377,8 +398,8 @@ export function confirmNbChange(id: number, comment: string): Promise<NbChangeDe
   return postJson(`${BASE}/changes/${id}/confirm`, { comment });
 }
 
-export function confirmAllNbChanges(): Promise<{ confirmed: number }> {
-  return postJson(`${BASE}/changes/confirm-all`);
+export function confirmAllNbChanges(area = ""): Promise<{ confirmed: number }> {
+  return postJson(`${BASE}/changes/confirm-all${params({ bereich: area })}`);
 }
 
 export function refreshNetbird(): Promise<{ scheduled: boolean }> {
@@ -481,3 +502,42 @@ export function previewNbWatch(input: NbWatchInput): Promise<NbWatchPreview> {
 export function saveNbWatch(input: NbWatchInput): Promise<NbWatchSettings> {
   return putJson(`${ADMIN}/watch`, input);
 }
+
+// --- NetBird-Bereiche ---------------------------------------------------------------------
+
+export interface NbAreaScope {
+  /** Bereich eines anderen Teams, nur lesend */
+  foreign?: boolean;
+  /** gefiltert auf Bereiche (nicht die Sicht auf alles) */
+  scoped?: boolean;
+}
+
+const AREAS = `${BASE}/areas`;
+
+export const fetchNbMyAreas = (): Promise<AreaChoices> => getJson(`${AREAS}/me`);
+
+interface NbAreasAdmin {
+  areas: (Omit<AdminAreas["areas"][number], "count"> & { peers: number })[];
+  groups: (Omit<AdminAreas["groups"][number], "count"> & { peers: number })[];
+  unassigned: (Omit<AdminAreas["groups"][number], "count"> & { peers: number })[];
+  people: AdminAreas["people"];
+  profiles: AdminAreas["profiles"];
+}
+
+function adaptAreas(data: NbAreasAdmin): AdminAreas {
+  return {
+    ...data,
+    areas: data.areas.map((area) => ({ ...area, count: area.peers })),
+    groups: data.groups.map((group) => ({ ...group, count: group.peers })),
+    unassigned: data.unassigned.map((group) => ({ ...group, count: group.peers })),
+  };
+}
+
+export const fetchNbAreasAdmin = (): Promise<AdminAreas> =>
+  getJson<NbAreasAdmin>(AREAS).then(adaptAreas);
+export const createNbArea = (body: AdminAreaInput): Promise<AdminAreas> =>
+  postJson<NbAreasAdmin>(AREAS, body, { quiet: true }).then(adaptAreas);
+export const updateNbArea = (id: number, body: AdminAreaInput): Promise<AdminAreas> =>
+  putJson<NbAreasAdmin>(`${AREAS}/${id}`, body, { quiet: true }).then(adaptAreas);
+export const deleteNbArea = (id: number): Promise<AdminAreas> =>
+  deleteJson<NbAreasAdmin>(`${AREAS}/${id}`, { quiet: true }).then(adaptAreas);

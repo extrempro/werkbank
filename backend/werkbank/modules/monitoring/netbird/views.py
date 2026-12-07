@@ -629,7 +629,7 @@ def change_hints(db: Session, scope: Scope = EVERYTHING) -> list[Hint]:
                 "aenderungen_offen",
                 f"{open_count} offene Änderung{'en' if open_count != 1 else ''} an Gruppen und "
                 "Policies",
-                "Gemeldete Änderungen bleiben offen, bis jemand mit „NetBird: Bestätigen“ sie "
+                "Gemeldete Änderungen bleiben offen, bis jemand mit „Bestätigen“ im Bereich sie "
                 "bestätigt.",
                 f"{CHANGES_LINK}?status=offen",
                 "aenderungen",

@@ -15,6 +15,7 @@ import {
   type NbPolicy,
   type NbSetupKey,
 } from "./api";
+import { NbAreaPicker, useNetbirdArea } from "./NetbirdArea";
 
 /* IT-Monitoring › NetBird › Richtlinien & Ereignisse. Nur lesend. */
 
@@ -34,10 +35,11 @@ const KEY_STATES: Record<string, string> = {
 };
 
 export function NetbirdPoliciesPage() {
+  const choice = useNetbirdArea();
   const { data, error } = useLoaded<NbPolicies>(
-    fetchNbPolicies,
+    () => fetchNbPolicies(choice.area),
     "Richtlinien und Setup-Keys konnten nicht geladen werden.",
-    [],
+    [choice.area],
   );
   return (
     <div className="page page-wide nb-page">
@@ -51,13 +53,15 @@ export function NetbirdPoliciesPage() {
         </p>
       )}
       {!data && !error && <p role="status">Wird geladen …</p>}
+      <NbAreaPicker choice={choice} />
       <NbDataBar data={data} />
       {data?.configured && data.data_at && (
         <>
           <Findings data={data} />
-          <SetupKeys data={data} />
+          {/* Setup-Keys gehören keinem Bereich: nur in der Sicht auf alles */}
+          {!data.scoped && <SetupKeys data={data} />}
           <Policies data={data} />
-          <Events data={data} />
+          <Events data={data} area={choice.area} />
         </>
       )}
     </div>
@@ -616,7 +620,7 @@ function Policies({ data }: { data: NbPolicies }) {
   );
 }
 
-function Events({ data }: { data: NbPolicies }) {
+function Events({ data, area }: { data: NbPolicies; area: string }) {
   const [kind, setKind] = useState("");
   const [days, setDays] = useState<number>(7);
   const [busy, setBusy] = useState(false);
@@ -625,7 +629,7 @@ function Events({ data }: { data: NbPolicies }) {
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
     let active = true;
-    fetchNbEvents({ kind, days, offset: 0, limit: EVENTS_PAGE }).then(
+    fetchNbEvents({ kind, days, offset: 0, limit: EVENTS_PAGE }, area).then(
       (value) => {
         if (active) {
           setEvents(value.items);
@@ -639,10 +643,10 @@ function Events({ data }: { data: NbPolicies }) {
     return () => {
       active = false;
     };
-  }, [kind, days, data.data_at]);
+  }, [kind, days, data.data_at, area]);
   const more = () => {
     setBusy(true);
-    fetchNbEvents({ kind, days, offset: events?.length ?? 0, limit: EVENTS_PAGE })
+    fetchNbEvents({ kind, days, offset: events?.length ?? 0, limit: EVENTS_PAGE }, area)
       .then((value) => {
         setEvents([...(events ?? []), ...value.items]);
         setTotal(value.total);

@@ -55,10 +55,7 @@ def test_rights_become_grants(migrated_db: None, alembic_cfg: Config) -> None:
         command.upgrade(alembic_cfg, "0133")
         with engine.begin() as conn:
             area = conn.execute(
-                text(
-                    "SELECT id, all_groups FROM mon_nb_areas "
-                    "WHERE name = 'Alle Gruppen'"
-                )
+                text("SELECT id, all_groups FROM mon_nb_areas WHERE name = 'Alle Gruppen'")
             ).one()
             assert area.all_groups is True
             grants = {

@@ -169,7 +169,8 @@ def test_others_names_only_and_confirm_per_area(db: Session, tmp_path: Path) -> 
 
     approver = person(client, db, "nbb-approver", ["NetBird.Reader"])
     grant(db, it.id, approver, role="bestaetigen")
-    assert client.get(f"{BASE}/changes").json()["can_confirm"] is True
+    mine = client.get(f"{BASE}/changes").json()
+    assert mine["can_confirm"] is True and mine["confirmable_count"] == 1
     response = client.post(f"{BASE}/changes/{server.id}/confirm", json={}, headers=HEADERS)
     assert response.status_code == 404  # nicht im eigenen Bereich
     result = client.post(f"{BASE}/changes/confirm-all", headers=HEADERS).json()

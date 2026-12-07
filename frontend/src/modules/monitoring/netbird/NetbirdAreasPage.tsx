@@ -1,0 +1,36 @@
+import { AreasAdminPage, type AreaAdminConfig } from "../AreasAdminPage";
+import { createNbArea, deleteNbArea, fetchNbAreasAdmin, updateNbArea } from "./api";
+
+/* IT-Monitoring › NetBird › Bereiche (spec.md 8b, „NetBird-Bereiche“): Bereiche aus Gruppen in
+   NetBird und wer sie sieht oder darin bestätigt. Nur für System-Admins von NetBird. */
+
+const NETBIRD_AREAS: AreaAdminConfig = {
+  idPrefix: "nb-area",
+  moduleLabel: "IT-Monitoring · NetBird",
+  sub: "Gruppen aus NetBird zu Bereichen bündeln und festlegen, wer welchen Bereich sieht und wer dort Änderungen bestätigt.",
+  term: "netbird.bereich",
+  group: { one: "Gruppe", many: "Gruppen", all: "Alle Gruppen" },
+  object: { one: "Peer", many: "Peers" },
+  roles: [
+    { value: "lesen", label: "Lesen" },
+    { value: "bestaetigen", label: "Bestätigen" },
+  ],
+  rolesHelp:
+    "Lesen: Übersicht, Peers, Netze & Dienste, Richtlinien und Änderungen des Bereichs. Bestätigen: zusätzlich Änderungen an Gruppen und Policies des Bereichs bestätigen; nur dann gibt es Meldungen dazu. „Andere Bereiche einsehen“ zeigt die übrigen Bereiche nur lesend, Peers dort nur mit Namen. System-Admins sehen und bestätigen immer alles.",
+  grantHint:
+    "Die Freigabe wirkt nur, wenn die Person oder das Profil in NetBird mindestens die Stufe „Je Bereich“ hat.",
+  emptyText:
+    "Noch keine Bereiche. Solange es keinen gibt, sieht jede Person mit Zugriff auf NetBird alle Peers, und bestätigen darf die Stufe „System-Admin“. Sobald du den ersten Bereich anlegst, sehen Personen ohne System-Admin nur noch ihre Bereiche.",
+  deleteText:
+    "Wer nur über diesen Bereich berechtigt ist, sieht dessen Peers danach nicht mehr und kann dort nicht mehr bestätigen.",
+  lastDeleteText:
+    "Es ist der letzte Bereich. Danach sieht wieder jede Person mit Zugriff auf NetBird alle Peers.",
+  load: fetchNbAreasAdmin,
+  create: createNbArea,
+  update: updateNbArea,
+  remove: deleteNbArea,
+};
+
+export function NetbirdAreasPage() {
+  return <AreasAdminPage config={NETBIRD_AREAS} />;
+}

@@ -161,6 +161,16 @@ def get_changes(
     )
     confirmable = confirm_scope(db, user, _data(db))
     data["can_confirm"] = confirmable is not None and not scope.foreign
+    # Offene Änderungen in dieser Sicht, die die Person bestätigen darf (für „Alle bestätigen“)
+    data["confirmable_count"] = (
+        sum(
+            1
+            for change in db.scalars(select(NbChange).where(NbChange.status == "offen"))
+            if scope.has_change(change) and confirmable.has_change(change)
+        )
+        if confirmable is not None and not scope.foreign
+        else 0
+    )
     data["can_configure"] = user.has_any_role(Role.WERKBANK_ADMIN)
     data.update(_area_info(scope))
     return data
@@ -206,7 +216,8 @@ def _approver(user: ReaderUser, db: DbDep) -> CurrentUser:
     """Bestätigen nur mit „Bestätigen“ in einem Bereich (ohne Bereiche: NetBird.Approver)."""
     if confirm_scope(db, user, _data(db)) is None:
         raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN, detail="Nur mit dem Recht „NetBird: Bestätigen“."
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Nur mit „Bestätigen“ in einem NetBird-Bereich.",
         )
     return user
 
@@ -276,13 +287,20 @@ class ConfirmAllOut(BaseModel):
 
 
 @router.post("/changes/confirm-all")
-def confirm_all(request: Request, user: ApproverUser, db: DbDep) -> ConfirmAllOut:
-    """Alle offenen Änderungen bestätigen, die die Person bestätigen darf (ohne Kommentar)."""
+def confirm_all(
+    request: Request, user: ApproverUser, db: DbDep, bereich: AreaQuery = ""
+) -> ConfirmAllOut:
+    """Alle offenen Änderungen der gewählten Sicht bestätigen, die die Person bestätigen darf
+    (ohne Kommentar)."""
     confirmable = confirm_scope(db, user, _data(db))
+    scope, _ = _scope(db, user, bereich)
     changes = [
         change
         for change in db.scalars(select(NbChange).where(NbChange.status == "offen"))
-        if confirmable is not None and confirmable.has_change(change)
+        if confirmable is not None
+        and not scope.foreign
+        and scope.has_change(change)
+        and confirmable.has_change(change)
     ]
     for change in changes:
         _confirm(db, change, user, "")

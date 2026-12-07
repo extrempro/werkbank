@@ -43,6 +43,7 @@ import {
   type NbPeers,
   type NbStatus,
 } from "./api";
+import { ForeignPeers, NbAreaPicker, useNetbirdArea } from "./NetbirdArea";
 import { closeDetail, DetailPane, detailLayout } from "../../../components/DetailPane";
 
 /* IT-Monitoring › NetBird: Übersicht und Peers. Nur lesend. */
@@ -204,10 +205,11 @@ const DAY_OPTIONS = [
 
 export function NetbirdOverviewPage() {
   const [days, setDays] = useState<"14" | "30" | "90">("14");
+  const choice = useNetbirdArea();
   const { data, error } = useLoaded<NbOverview>(
-    () => fetchNbOverview(Number(days)),
+    () => fetchNbOverview(Number(days), choice.area),
     "Die Übersicht konnte nicht geladen werden.",
-    [days],
+    [days, choice.area],
   );
   return (
     <div className="page page-wide nb-page">
@@ -233,6 +235,7 @@ export function NetbirdOverviewPage() {
         </p>
       )}
       {!data && !error && <p role="status">Wird geladen …</p>}
+      <NbAreaPicker choice={choice} />
       <NbDataBar data={data} />
       {data?.configured && data.data_at && (
         <>
@@ -355,11 +358,13 @@ export function NetbirdOverviewPage() {
               </div>
             </section>
           </div>
-          <PeersChart
-            data={data}
-            days={days}
-            onDays={(value) => setDays(value as "14" | "30" | "90")}
-          />
+          {!data.scoped && (
+            <PeersChart
+              data={data}
+              days={days}
+              onDays={(value) => setDays(value as "14" | "30" | "90")}
+            />
+          )}
           {data.events_available && (
             <section className="panel" aria-labelledby="nb-letzte-ereignisse">
               <div className="panel-head nb-panel-head">
@@ -554,10 +559,11 @@ export function NetbirdPeersPage() {
   }));
   const [limit, setLimit] = useState(PAGE);
   const q = useDebounced(search.trim());
+  const choice = useNetbirdArea();
   const { data, error } = useLoaded<NbPeers>(
-    () => fetchNbPeers({ ...filter, q }),
+    () => fetchNbPeers({ ...filter, q }, choice.area),
     "Die Peers konnten nicht geladen werden.",
-    [q, filter.state, filter.group, filter.os, filter.hinted],
+    [q, filter.state, filter.group, filter.os, filter.hinted, choice.area],
   );
   const selected = useSearchParam("auswahl");
   const detailRef = useRef<HTMLElement>(null);
@@ -625,216 +631,228 @@ export function NetbirdPeersPage() {
           ) : undefined
         }
       />
+      <NbAreaPicker choice={choice} />
       <NbDataBar data={data} />
-      <FilterBar<string>
-        search={{
-          label: "Suchen",
-          value: search,
-          placeholder: "Name, Person, NetBird-IP",
-          onChange: (value) => {
-            setSearch(value);
-            setLimit(PAGE);
-          },
-        }}
-        status={{
-          label: "Status",
-          value: filter.state,
-          onChange: (value) => change({ state: value }),
-          options: [
-            { value: "", label: "Alle", count: data ? data.total : null },
-            ...statuses.map((key) => ({
-              value: key,
-              label: STATUS_LABELS[key],
-              count: data ? data.counts[key] : null,
-            })),
-          ],
-        }}
-        statusSelect
-        moreActive={moreActive}
-        onReset={
-          search || filter.state || moreActive || sortGroup.changed
-            ? () => {
-                setSearch("");
-                change({ state: "", group: "", os: "", hinted: false });
-                sortGroup.reset();
-              }
-            : undefined
-        }
-        extra={<SortGroupFields state={sortGroup} />}
-        more={
-          <>
-            <label className="filter-field">
-              Gruppe
-              <select
-                value={filter.group}
-                onChange={(event) => change({ group: event.target.value })}
-              >
-                <option value="">Alle Gruppen</option>
-                {(data?.groups ?? []).map((group) => (
-                  <option key={group.id} value={group.id}>
-                    {group.name}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="filter-field">
-              Betriebssystem
-              <select value={filter.os} onChange={(event) => change({ os: event.target.value })}>
-                <option value="">Alle</option>
-                {(data?.families ?? []).map((name) => (
-                  <option key={name} value={name}>
-                    {name}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="check-label">
-              <input
-                type="checkbox"
-                className="check"
-                checked={filter.hinted}
-                onChange={(event) => change({ hinted: event.target.checked })}
-              />
-              nur mit Hinweis
-            </label>
-          </>
-        }
-      />
-      {error && (
-        <p role="alert" className="hint-box hint-bad">
-          {error}
-        </p>
-      )}
-      {data && (
-        <p className="small fg-count" role="status">
-          {rows.length} von {data.total} Peers
-        </p>
-      )}
-      {!data && !error && <p role="status">Wird geladen …</p>}
-      <div className={detailLayout(Boolean(selected))}>
-        <div className="fg-list" ref={listRef}>
-          {data && rows.length === 0 && <p className="empty">Kein Peer passt zur Auswahl.</p>}
-          {rows.length > 0 && (
-            <div
-              className="table-wrap card-wrap table-sticky"
-              role="region"
-              aria-label="Liste der Peers"
-              tabIndex={0}
-            >
-              <table className="table-cards fg-table" aria-label="Peers">
-                <thead>
-                  <tr>
-                    <SortHeader state={sortGroup} sortKey="name">
-                      Name
-                    </SortHeader>
-                    <SortHeader state={sortGroup} sortKey="person">
-                      Person
-                    </SortHeader>
-                    <SortHeader state={sortGroup} sortKey="status">
-                      Status
-                    </SortHeader>
-                    <SortHeader state={sortGroup} sortKey="ip">
-                      NetBird-IP
-                    </SortHeader>
-                    <SortHeader state={sortGroup} sortKey="system">
-                      System · Version
-                    </SortHeader>
-                    <th scope="col">Hinweis</th>
-                  </tr>
-                </thead>
-                {groupedBy(rows.slice(0, limit), peerGroupKey).map((bucket) => {
-                  const open = groupsOpen.isOpen(bucket.key);
-                  return (
-                    <tbody key={bucket.key || "alle"}>
-                      {peerGroupKey && (
-                        <GroupHead
-                          colSpan={6}
-                          title={bucket.key}
-                          meta={`${bucket.rows.length} ${bucket.rows.length === 1 ? "Peer" : "Peers"}`}
-                          open={open}
-                          onToggle={() => groupsOpen.toggle(bucket.key)}
-                        />
-                      )}
-                      {open &&
-                        bucket.rows.map((row) => {
-                          const isSelected = row.id === selected;
-                          return (
-                            <LinkRow
-                              key={row.id}
-                              onOpen={() => choose(row.id)}
-                              selected={isSelected}
-                            >
-                              <th scope="row">
-                                <button
-                                  type="button"
-                                  className="button-link fg-pick"
-                                  aria-pressed={isSelected}
-                                  onClick={() => choose(row.id)}
-                                >
-                                  {row.name}
-                                </button>
-                                {row.router && <span className="fg-sub">Routing-Peer</span>}
-                              </th>
-                              <td data-label="Person">{row.person || "–"}</td>
-                              <td data-label="Status">
-                                <span className={STATUS_CLASS[row.status]}>{row.status_label}</span>
-                                <span className="fg-sub">
-                                  {row.status === "verbunden"
-                                    ? "jetzt"
-                                    : row.last_seen
-                                      ? `zuletzt ${formatDateTime(row.last_seen)}`
-                                      : "nie gesehen"}
-                                </span>
-                              </td>
-                              <td data-label="NetBird-IP">{row.ip}</td>
-                              <td data-label="System · Version">
-                                {row.os || "–"}
-                                <span
-                                  className={
-                                    row.behind !== null && row.behind >= 2
-                                      ? "fg-sub nb-warn"
-                                      : "fg-sub"
-                                  }
-                                >
-                                  {row.version || "–"}
-                                </span>
-                              </td>
-                              <td data-label="Hinweis">
-                                {row.hints.length === 0
-                                  ? "–"
-                                  : row.hints.map((hint) => (
-                                      <span key={hint.key} className="fg-sub">
-                                        <LevelPill level={hint.level} /> {hint.title}
-                                      </span>
-                                    ))}
-                              </td>
-                            </LinkRow>
-                          );
-                        })}
-                    </tbody>
-                  );
-                })}
-              </table>
-              {rows.length > limit && (
-                <p className="detail-body">
-                  <button
-                    type="button"
-                    className="button button-secondary"
-                    onClick={() => setLimit(limit + PAGE)}
+      {data?.names_only ? (
+        <ForeignPeers names={data.rows.map((row) => row.name)} />
+      ) : (
+        <>
+          <FilterBar<string>
+            search={{
+              label: "Suchen",
+              value: search,
+              placeholder: "Name, Person, NetBird-IP",
+              onChange: (value) => {
+                setSearch(value);
+                setLimit(PAGE);
+              },
+            }}
+            status={{
+              label: "Status",
+              value: filter.state,
+              onChange: (value) => change({ state: value }),
+              options: [
+                { value: "", label: "Alle", count: data ? data.total : null },
+                ...statuses.map((key) => ({
+                  value: key,
+                  label: STATUS_LABELS[key],
+                  count: data ? data.counts[key] : null,
+                })),
+              ],
+            }}
+            statusSelect
+            moreActive={moreActive}
+            onReset={
+              search || filter.state || moreActive || sortGroup.changed
+                ? () => {
+                    setSearch("");
+                    change({ state: "", group: "", os: "", hinted: false });
+                    sortGroup.reset();
+                  }
+                : undefined
+            }
+            extra={<SortGroupFields state={sortGroup} />}
+            more={
+              <>
+                <label className="filter-field">
+                  Gruppe
+                  <select
+                    value={filter.group}
+                    onChange={(event) => change({ group: event.target.value })}
                   >
-                    Weitere {Math.min(PAGE, rows.length - limit)} anzeigen
-                  </button>
-                </p>
+                    <option value="">Alle Gruppen</option>
+                    {(data?.groups ?? []).map((group) => (
+                      <option key={group.id} value={group.id}>
+                        {group.name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label className="filter-field">
+                  Betriebssystem
+                  <select
+                    value={filter.os}
+                    onChange={(event) => change({ os: event.target.value })}
+                  >
+                    <option value="">Alle</option>
+                    {(data?.families ?? []).map((name) => (
+                      <option key={name} value={name}>
+                        {name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label className="check-label">
+                  <input
+                    type="checkbox"
+                    className="check"
+                    checked={filter.hinted}
+                    onChange={(event) => change({ hinted: event.target.checked })}
+                  />
+                  nur mit Hinweis
+                </label>
+              </>
+            }
+          />
+          {error && (
+            <p role="alert" className="hint-box hint-bad">
+              {error}
+            </p>
+          )}
+          {data && (
+            <p className="small fg-count" role="status">
+              {rows.length} von {data.total} Peers
+            </p>
+          )}
+          {!data && !error && <p role="status">Wird geladen …</p>}
+          <div className={detailLayout(Boolean(selected))}>
+            <div className="fg-list" ref={listRef}>
+              {data && rows.length === 0 && <p className="empty">Kein Peer passt zur Auswahl.</p>}
+              {rows.length > 0 && (
+                <div
+                  className="table-wrap card-wrap table-sticky"
+                  role="region"
+                  aria-label="Liste der Peers"
+                  tabIndex={0}
+                >
+                  <table className="table-cards fg-table" aria-label="Peers">
+                    <thead>
+                      <tr>
+                        <SortHeader state={sortGroup} sortKey="name">
+                          Name
+                        </SortHeader>
+                        <SortHeader state={sortGroup} sortKey="person">
+                          Person
+                        </SortHeader>
+                        <SortHeader state={sortGroup} sortKey="status">
+                          Status
+                        </SortHeader>
+                        <SortHeader state={sortGroup} sortKey="ip">
+                          NetBird-IP
+                        </SortHeader>
+                        <SortHeader state={sortGroup} sortKey="system">
+                          System · Version
+                        </SortHeader>
+                        <th scope="col">Hinweis</th>
+                      </tr>
+                    </thead>
+                    {groupedBy(rows.slice(0, limit), peerGroupKey).map((bucket) => {
+                      const open = groupsOpen.isOpen(bucket.key);
+                      return (
+                        <tbody key={bucket.key || "alle"}>
+                          {peerGroupKey && (
+                            <GroupHead
+                              colSpan={6}
+                              title={bucket.key}
+                              meta={`${bucket.rows.length} ${bucket.rows.length === 1 ? "Peer" : "Peers"}`}
+                              open={open}
+                              onToggle={() => groupsOpen.toggle(bucket.key)}
+                            />
+                          )}
+                          {open &&
+                            bucket.rows.map((row) => {
+                              const isSelected = row.id === selected;
+                              return (
+                                <LinkRow
+                                  key={row.id}
+                                  onOpen={() => choose(row.id)}
+                                  selected={isSelected}
+                                >
+                                  <th scope="row">
+                                    <button
+                                      type="button"
+                                      className="button-link fg-pick"
+                                      aria-pressed={isSelected}
+                                      onClick={() => choose(row.id)}
+                                    >
+                                      {row.name}
+                                    </button>
+                                    {row.router && <span className="fg-sub">Routing-Peer</span>}
+                                  </th>
+                                  <td data-label="Person">{row.person || "–"}</td>
+                                  <td data-label="Status">
+                                    <span className={STATUS_CLASS[row.status]}>
+                                      {row.status_label}
+                                    </span>
+                                    <span className="fg-sub">
+                                      {row.status === "verbunden"
+                                        ? "jetzt"
+                                        : row.last_seen
+                                          ? `zuletzt ${formatDateTime(row.last_seen)}`
+                                          : "nie gesehen"}
+                                    </span>
+                                  </td>
+                                  <td data-label="NetBird-IP">{row.ip}</td>
+                                  <td data-label="System · Version">
+                                    {row.os || "–"}
+                                    <span
+                                      className={
+                                        row.behind !== null && row.behind >= 2
+                                          ? "fg-sub nb-warn"
+                                          : "fg-sub"
+                                      }
+                                    >
+                                      {row.version || "–"}
+                                    </span>
+                                  </td>
+                                  <td data-label="Hinweis">
+                                    {row.hints.length === 0
+                                      ? "–"
+                                      : row.hints.map((hint) => (
+                                          <span key={hint.key} className="fg-sub">
+                                            <LevelPill level={hint.level} /> {hint.title}
+                                          </span>
+                                        ))}
+                                  </td>
+                                </LinkRow>
+                              );
+                            })}
+                        </tbody>
+                      );
+                    })}
+                  </table>
+                  {rows.length > limit && (
+                    <p className="detail-body">
+                      <button
+                        type="button"
+                        className="button button-secondary"
+                        onClick={() => setLimit(limit + PAGE)}
+                      >
+                        Weitere {Math.min(PAGE, rows.length - limit)} anzeigen
+                      </button>
+                    </p>
+                  )}
+                </div>
               )}
             </div>
-          )}
-        </div>
-        {selected && (
-          <DetailPane ref={detailRef} label="Detail des Peers" onClose={close}>
-            <PeerDetail key={selected} id={selected} dashboard={data?.dashboard_url ?? ""} />
-          </DetailPane>
-        )}
-      </div>
+            {selected && (
+              <DetailPane ref={detailRef} label="Detail des Peers" onClose={close}>
+                <PeerDetail key={selected} id={selected} dashboard={data?.dashboard_url ?? ""} />
+              </DetailPane>
+            )}
+          </div>
+        </>
+      )}
     </div>
   );
 }
