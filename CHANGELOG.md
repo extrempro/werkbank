@@ -4,6 +4,12 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.248.0] – 2026-12-07
+
+### Neu
+
+- **NetBird: NetBird-Bereiche nach Gruppen.** Bereiche fassen Gruppen aus NetBird zusammen (oder alle; „All“ nicht wählbar). Stufen in NetBird jetzt „Je Bereich“ (`NetBird.Reader`) und „System-Admin“ (+ `NetBird.Approver`, neue Rolle `NetBird.Admin`). Freigaben je Bereich an Profile und Personen mit „Lesen“ oder „Bestätigen“ und „Andere Bereiche einsehen“ (nur lesend, Peers nur mit Namen). Übersicht, Peers, Netze & Dienste, Richtlinien, Befunde, Ereignisse und Änderungen filtern serverseitig nach Bereich (Auswahl oben, `?bereich=`); Netze über ihre Routing-Peers, Dienste über ihr Ziel, Richtlinien über Quelle oder Ziel. Server-Komponenten, Setup-Keys, Verlauf, Export und Abruf nur mit Sicht auf alles. Bestätigen und Meldungen zu Änderungen nur mit „Bestätigen“ im Bereich, Hinweise an die Freigaben des Bereichs. Pflege unter IT-Monitoring › NetBird › Bereiche (nur System-Admin, frische Anmeldung, Audit `netbird.bereich_*`), Aufgabe für Gruppen ohne Bereich. Ohne Bereiche gilt das bisherige Verhalten. Migration `0133`: bisherige Rechte werden zum Bereich „Alle Gruppen“. Die Pflegeseite und die Bereichsauswahl teilen sich jetzt Zabbix und NetBird.
+
 ## [0.247.0] – 2026-12-07
 
 ### Neu
