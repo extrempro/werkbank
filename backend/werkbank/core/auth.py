@@ -157,6 +157,8 @@ def _start_session(
     taken_over = False
     if replace_permissions or user.permissions_since is None:
         set_permissions(user, token_roles, exact=replace_permissions)
+        # Übernommene Rechte gelten als Abweichungen ohne Profil (core/profiles.py)
+        user.permission_overrides = None
         taken_over = not replace_permissions
         if user.permissions_since is None:
             user.permissions_since = now

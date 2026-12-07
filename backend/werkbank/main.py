@@ -19,6 +19,7 @@ from werkbank.core.catchup import router as catchup_router
 from werkbank.core.csrf import OriginCheckMiddleware
 from werkbank.core.navigation import router as navigation_router
 from werkbank.core.notifications import router as notifications_router
+from werkbank.core.permission_tasks import permission_tasks
 from werkbank.core.permissions_api import router as permissions_router
 from werkbank.core.push import router as push_router
 from werkbank.core.ratelimit import RateLimitMiddleware, default_rules
@@ -174,6 +175,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         licensing_tasks,
         doku_tasks,
         software_tasks,
+        permission_tasks,
     ]
     # Module, die Treffer für die Suche liefern
     app.state.search_providers = [

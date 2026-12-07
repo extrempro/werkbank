@@ -170,6 +170,17 @@ AREAS: tuple[Area, ...] = (
 )
 
 AREA_BY_KEY: dict[str, Area] = {area.key: area for area in AREAS}
+
+# Abschnitte der Seite Berechtigungen (Reihenfolge), damit die Bereiche nicht als lange Liste
+# stehen. Jeder Bereich gehört zu genau einem Abschnitt.
+SECTIONS: tuple[tuple[str, tuple[str, ...]], ...] = (
+    ("Betrieb", ("tickets", "doku", "projekte", "tools")),
+    ("Bestand", ("bestand", "software", "geraete")),
+    ("Netz und Monitoring", ("monitoring", "fortigate", "netbird")),
+    ("Microsoft 365", ("m365", "lizenzen", "evergreen")),
+    ("Finanzen", ("budget",)),
+)
+SECTION_OF: dict[str, str] = {key: name for name, keys in SECTIONS for key in keys}
 # Diese Rolle vergibt nur die Admin-Gruppe in Entra, nie die Verwaltung
 ADMIN_ROLE = Role.WERKBANK_ADMIN.value
 
