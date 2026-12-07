@@ -60,12 +60,54 @@ class User(Base):
     catchup_period: Mapped[str] = mapped_column(
         String(8), default="besuch", server_default="besuch"
     )
+    # Abweichungen von den Profilen je Bereich: {"budget": {"level": 2, "reason": "…"}}.
+    # Leer (NULL): noch nicht umgestellt, dann gelten die bisherigen Rechte als Abweichungen.
+    permission_overrides: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
     # Release Notes („Neuigkeiten“ und „Was ist neu“); die Verwaltung schaltet sie je Person aus
     release_notes: Mapped[bool] = mapped_column(Boolean, default=True, server_default=true())
     # „Was ist neu“: zuletzt gesehene Version mit Highlights, wie oft „Später“ und wann zuletzt
     whats_new_seen: Mapped[str | None] = mapped_column(String(20))
     whats_new_later: Mapped[int] = mapped_column(Integer, default=0, server_default=text("0"))
     whats_new_later_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class PermissionProfile(Base):
+    """Vorlage für Bereichsrechte, z. B. „IT-Team“ oder „Controlling“ (Verwaltung, Berechtigungen).
+
+    `levels`: Stufe je Bereich (Index wie in core/permissions.py, fehlend = kein Zugriff).
+    `known_areas`: Bereiche, die beim letzten Speichern bekannt waren; ein neuer Bereich, der
+    hier fehlt, erscheint als Aufgabe, bis das Profil gespeichert ist.
+    """
+
+    __tablename__ = "permission_profiles"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    name: Mapped[str] = mapped_column(String(80), unique=True)
+    description: Mapped[str] = mapped_column(String(300), default="", server_default="")
+    levels: Mapped[dict[str, int]] = mapped_column(
+        JSONB, default=dict, server_default=text("'{}'::jsonb")
+    )
+    known_areas: Mapped[list[str]] = mapped_column(
+        JSONB, default=list, server_default=text("'[]'::jsonb")
+    )
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
+    )
+
+
+class UserPermissionProfile(Base):
+    """Profil einer Person."""
+
+    __tablename__ = "user_permission_profiles"
+
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
+    )
+    profile_id: Mapped[int] = mapped_column(
+        ForeignKey("permission_profiles.id", ondelete="CASCADE"), primary_key=True, index=True
+    )
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
 class AuditLog(Base):

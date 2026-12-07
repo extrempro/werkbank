@@ -3848,14 +3848,19 @@ export const AREAS: readonly Area[] = [
               },
               {
                 kind: "text",
-                text: "Unter Verwaltung › Berechtigungen legst du für jede Person je Bereich eine Stufe fest, etwa Lesen, Bearbeiten oder Verwalten. Wähle die Person in der Liste, setze die Stufen und tippe auf „Speichern“. Die Änderung wirkt sofort, auch in offenen Sitzungen. „Alle Rechte entziehen“ lässt nur noch die Startseite übrig. Mit dem Schalter „Release Notes“ blendest du für die Person die Neuigkeiten, den Hinweis auf neue Versionen im Konto und das Fenster „Was ist neu“ aus.",
+                text: "Unter Verwaltung › Berechtigungen legst du fest, was jemand in den Bereichen darf. Dafür gibt es Profile: Ein Profil wie „IT-Team“ legt für jeden Bereich eine Stufe fest, etwa Lesen, Bearbeiten oder Verwalten. Eine Person kann mehrere Profile haben, dann gilt je Bereich die höchste Stufe. Wo eine Person etwas anderes braucht, stellst du bei ihr eine Abweichung ein, gern mit Begründung. Die Abweichung geht dem Profil vor, auch wenn sie niedriger ist. Alles wirkt sofort, auch in offenen Sitzungen.",
               },
               {
                 kind: "list",
                 items: [
-                  "In der Liste stehen alle, die sich schon einmal angemeldet haben. Wer noch nie da war, nimmst du mit „Person hinzufügen“ aus Entra auf und gibst ihm vorab Rechte.",
-                  "„Nach Bereich“ zeigt je Bereich, wer welche Stufe hat.",
-                  "Die alten App-Rollen aus Entra übernimmt die Werkbank einmal, bei der ersten Anmeldung nach der Umstellung. Hast du vorher schon Rechte gespeichert, gilt dein Stand.",
+                  "„Personen“: Wähle eine Person, füge Profile hinzu oder entferne sie. Darunter steht je Bereich die Stufe mit ihrer Herkunft: das Profil in seiner Farbe oder ein Punkt für eine Abweichung. „Zurück auf …“ stellt wieder die Stufe aus dem Profil ein. Tippe danach auf „Rechte speichern“.",
+                  "„Profile“: Alle Profile mit ihren Stufen auf einen Blick. Ein Klick auf ein Profil öffnet es. Bevor eine Änderung gespeichert wird, siehst du, wer welche Stufe gewinnt oder verliert.",
+                  "Löschst du ein Profil, behalten seine Personen ihre Stufen als Abweichung. Niemand verliert dadurch plötzlich etwas.",
+                  "„Wer darf was?“ zeigt je Bereich alle Personen mit Stufe und Herkunft. Der Excel-Export enthält alles für alle Bereiche.",
+                  "Kommt ein neuer Bereich dazu, erscheint bei dir eine Aufgabe, ihn in den Profilen einzustellen.",
+                  "Mit dem Schalter „Release Notes“ blendest du für eine Person die Neuigkeiten, den Hinweis auf neue Versionen im Konto und das Fenster „Was ist neu“ aus. „Alle Rechte entziehen“ entfernt Profile und Abweichungen; es bleibt nur die Startseite.",
+                  "In der Liste stehen alle, die sich schon einmal angemeldet haben. Wer noch nie da war, nimmst du mit „Person hinzufügen“ aus Entra auf und gibst ihm vorab Profile.",
+                  "Die alten App-Rollen aus Entra übernimmt die Werkbank einmal, bei der ersten Anmeldung nach der Umstellung, als Abweichungen ohne Profil. Hast du vorher schon Rechte gespeichert, gilt dein Stand.",
                 ],
               },
               { kind: "hint", text: "Jede Änderung steht mit vorher und nachher im Audit-Log." },

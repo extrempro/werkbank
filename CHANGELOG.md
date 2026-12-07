@@ -4,6 +4,12 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.245.0] – 2026-12-07
+
+### Neu
+
+- **Verwaltung › Berechtigungen: Profile.** Ein Profil legt die Stufe je Bereich fest und wird Personen von Hand zugewiesen; bei mehreren Profilen gilt je Bereich die höchste Stufe. Abweichungen je Person und Bereich (auch niedriger als das Profil, mit optionaler Begründung) gehen den Profilen vor und fallen weg, sobald sie dem Profil gleichen. Bestehende Rechte bleiben als Abweichungen ohne Profil erhalten. Profil ändern mit Vorschau, wer welche Stufe gewinnt oder verliert; beim Löschen bleiben die Stufen als Abweichung. Neue Ansichten „Profile“ (Matrix) und „Wer darf was?“ mit Excel-Export, Bereiche in Abschnitten, Herkunft jeder Stufe in der Farbe des Profils. Aufgabe für Admins, wenn ein neuer Bereich in den Profilen fehlt. Migration `0130`, Audit für alle Änderungen und den Export.
+
 ## [0.244.1] – 2026-12-06
 
 ### Geändert

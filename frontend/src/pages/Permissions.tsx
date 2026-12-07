@@ -2,7 +2,7 @@ import { Icon } from "../components/Icon";
 import { IconButton } from "../components/IconButton";
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { rowLink } from "../components/rowLink";
-import { errorText, formatDateTime, getJson, postJson, putJson } from "../api";
+import { downloadFile, errorText, formatDateTime, getJson, postJson, putJson } from "../api";
 import { Avatar } from "../components/Avatar";
 import { Link } from "../components/Link";
 import { PersonName, personPath } from "../components/PersonName";
@@ -12,14 +12,26 @@ import { FilterBar } from "../components/FilterBar";
 import { InfoTip } from "../components/InfoTip";
 import { ShowMore, useShowMore } from "../components/ShowMore";
 import { SplitHandle, useSplit } from "../components/SplitHandle";
+import { LevelSelect, ProfileBadge, ProfilesView } from "./PermissionProfiles";
+import {
+  baselineOf,
+  groupBySection,
+  originOf,
+  overridesFor,
+  profileTone,
+  type PermissionOverride,
+  type PermissionProfile,
+} from "./permissionModel";
 
 /* Verwaltung › Berechtigungen (design.md, „Tabelle mit Ansicht rechts“): Personen als Tabelle,
-   gewählt die Rechte je Bereich rechts daneben; unter 1024 px Karten und nur die Ansicht. */
+   gewählt die Rechte je Bereich rechts daneben; unter 1024 px Karten und nur die Ansicht.
+   Rechte kommen aus Profilen (höchste Stufe gewinnt) und Abweichungen je Person (spec.md 6.1a). */
 
 export interface PermissionArea {
   key: string;
   name: string;
   hint: string;
+  section: string;
   levels: { label: string }[];
 }
 
@@ -36,13 +48,21 @@ export interface PermissionPerson {
   permissions_origin: "app_rollen" | "verwaltung" | null;
   /** Release Notes („Neuigkeiten“, „Was ist neu“) eingeschaltet */
   release_notes?: boolean;
+  /** Profile der Person */
+  profile_ids: number[];
+  /** Abweichungen von den Profilen je Bereich */
+  overrides: Record<string, PermissionOverride>;
 }
 
 interface Overview {
   groups_configured: boolean;
+  sections: string[];
   areas: PermissionArea[];
+  profiles: PermissionProfile[];
   people: PermissionPerson[];
 }
+
+type View = "person" | "profile" | "wer";
 
 interface Candidate {
   oid: string;
@@ -66,16 +86,24 @@ export function rightLabels(person: PermissionPerson, areas: PermissionArea[]): 
     });
 }
 
-/** Suche nach Name oder Mail-Adresse, Filter nach Bereich oder „ohne Rechte“. */
+/** Suche nach Name oder Mail-Adresse, Filter nach Bereich oder „ohne Rechte“, nach Profil
+    und „nur mit Abweichungen“. */
 export function filterPermissionPeople(
   people: PermissionPerson[],
   query: string,
   area: string,
+  options: { profile?: number | null; deviations?: boolean } = {},
 ): PermissionPerson[] {
   const needle = query.trim().toLowerCase();
   return people.filter((person) => {
     const count = Object.values(person.levels).filter((level) => level > 0).length;
     if (area === WITHOUT ? count > 0 : area !== "" && (person.levels[area] ?? 0) === 0) {
+      return false;
+    }
+    if (options.profile != null && !(person.profile_ids ?? []).includes(options.profile)) {
+      return false;
+    }
+    if (options.deviations && Object.keys(person.overrides ?? {}).length === 0) {
       return false;
     }
     return (
@@ -91,18 +119,38 @@ function sameLevels(a: Record<string, number>, b: Record<string, number>): boole
   return [...keys].every((key) => (a[key] ?? 0) === (b[key] ?? 0));
 }
 
+function readView(): View {
+  const value = new URLSearchParams(window.location.search).get("ansicht");
+  return value === "profile" ? "profile" : value === "wer" ? "wer" : "person";
+}
+
+function writeView(view: View) {
+  const url = new URL(window.location.href);
+  if (view === "person") {
+    url.searchParams.delete("ansicht");
+  } else {
+    url.searchParams.set("ansicht", view);
+  }
+  window.history.replaceState(window.history.state, "", url);
+}
+
 export function Permissions() {
   const [data, setData] = useState<Overview | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
   const [search, setSearch] = useState("");
   const [areaFilter, setAreaFilter] = useState("");
-  const [view, setView] = useState<"person" | "bereich">("person");
+  const [profileFilter, setProfileFilter] = useState("");
+  const [onlyDeviations, setOnlyDeviations] = useState(false);
+  const [view, setViewState] = useState<View>(readView);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
   const [message, setMessage] = useState<FeedbackMessage | null>(null);
   const [split, changeSplit] = useSplit("werkbank.split.berechtigungen");
   const layoutRef = useRef<HTMLDivElement>(null);
-  const paging = useShowMore(PEOPLE_STEP, `${search}|${areaFilter}`);
+  const paging = useShowMore(
+    PEOPLE_STEP,
+    `${search}|${areaFilter}|${profileFilter}|${onlyDeviations}`,
+  );
 
   const load = useCallback(() => {
     getJson<Overview>(BASE).then(setData, (problem: unknown) =>
@@ -112,8 +160,14 @@ export function Permissions() {
   useEffect(load, [load]);
 
   const shown = useMemo(
-    () => (data ? filterPermissionPeople(data.people, search, areaFilter) : []),
-    [data, search, areaFilter],
+    () =>
+      data
+        ? filterPermissionPeople(data.people, search, areaFilter, {
+            profile: profileFilter === "" ? null : Number(profileFilter),
+            deviations: onlyDeviations,
+          })
+        : [],
+    [data, search, areaFilter, profileFilter, onlyDeviations],
   );
   const selected = data?.people.find((person) => person.id === selectedId) ?? null;
   const paneOpen = adding || selected !== null;
@@ -125,6 +179,10 @@ export function Permissions() {
     return <p role="status">Wird geladen …</p>;
   }
 
+  const setView = (next: View) => {
+    setViewState(next);
+    writeView(next);
+  };
   const replace = (person: PermissionPerson) =>
     setData({
       ...data,
@@ -136,6 +194,8 @@ export function Permissions() {
     setSelectedId(null);
     setAdding(false);
   };
+  const filtersActive =
+    (areaFilter !== "" ? 1 : 0) + (profileFilter !== "" ? 1 : 0) + (onlyDeviations ? 1 : 0);
 
   return (
     <div className="admin-section">
@@ -147,45 +207,70 @@ export function Permissions() {
       )}
       <p className="note">
         Wer sich anmelden darf, regelt die Zugangs-Gruppe in Entra, wer hierher darf, die
-        Admin-Gruppe. Was jemand in den Bereichen darf, legst du hier fest. Änderungen wirken
-        sofort. <InfoTip term="verwaltung.berechtigungen" />
+        Admin-Gruppe. Was jemand in den Bereichen darf, legst du hier mit Profilen und Abweichungen
+        fest. Änderungen wirken sofort. <InfoTip term="verwaltung.berechtigungen" />
       </p>
       <div className="perm-top">
-        <button
-          type="button"
-          className="button button-primary"
-          onClick={() => {
-            setSelectedId(null);
-            setAdding(true);
-          }}
-        >
-          Person hinzufügen
-        </button>
-      </div>
-      <div className="chips" role="group" aria-label="Ansicht der Berechtigungen">
-        <button
-          type="button"
-          className="chip chip-filter"
-          aria-pressed={view === "person"}
-          onClick={() => setView("person")}
-        >
-          Nach Person · {data.people.length}
-        </button>
-        <button
-          type="button"
-          className="chip chip-filter"
-          aria-pressed={view === "bereich"}
-          onClick={() => {
-            setView("bereich");
-            close();
-          }}
-        >
-          Nach Bereich
-        </button>
+        <div className="chips" role="group" aria-label="Ansicht der Berechtigungen">
+          <button
+            type="button"
+            className="chip chip-filter"
+            aria-pressed={view === "person"}
+            onClick={() => setView("person")}
+          >
+            Personen · {data.people.length}
+          </button>
+          <button
+            type="button"
+            className="chip chip-filter"
+            aria-pressed={view === "profile"}
+            onClick={() => {
+              setView("profile");
+              close();
+            }}
+          >
+            Profile · {data.profiles.length}
+          </button>
+          <button
+            type="button"
+            className="chip chip-filter"
+            aria-pressed={view === "wer"}
+            onClick={() => {
+              setView("wer");
+              close();
+            }}
+          >
+            Wer darf was?
+          </button>
+        </div>
+        {view === "person" && (
+          <button
+            type="button"
+            className="button button-secondary"
+            onClick={() => {
+              setSelectedId(null);
+              setAdding(true);
+            }}
+          >
+            Person hinzufügen
+          </button>
+        )}
       </div>
       <Feedback message={message} onClose={() => setMessage(null)} />
 
-      {view === "bereich" && <AreaMatrix data={data} />}
+      {view === "profile" && (
+        <ProfilesView
+          areas={data.areas}
+          sections={data.sections}
+          profiles={data.profiles}
+          onChanged={load}
+          onMessage={(kind, text) => setMessage({ kind, text })}
+        />
+      )}
+
+      {view === "wer" && (
+        <WhoView data={data} onFailed={(text) => setMessage({ kind: "alert", text })} />
+      )}
 
       {view === "person" && (
         <>
@@ -206,28 +291,59 @@ export function Permissions() {
               })),
               total: shown.length,
             }}
-            moreActive={areaFilter !== "" ? 1 : 0}
+            moreActive={filtersActive}
             onReset={
-              search !== "" || areaFilter !== ""
+              search !== "" || filtersActive > 0
                 ? () => {
                     setSearch("");
                     setAreaFilter("");
+                    setProfileFilter("");
+                    setOnlyDeviations(false);
                   }
                 : undefined
             }
             more={
-              <label className="filter-field">
-                Bereich
-                <select value={areaFilter} onChange={(event) => setAreaFilter(event.target.value)}>
-                  <option value="">alle</option>
-                  {data.areas.map((area) => (
-                    <option key={area.key} value={area.key}>
-                      {area.name}
-                    </option>
-                  ))}
-                  <option value={WITHOUT}>ohne Rechte</option>
-                </select>
-              </label>
+              <>
+                <label className="filter-field">
+                  Profil
+                  <select
+                    value={profileFilter}
+                    onChange={(event) => setProfileFilter(event.target.value)}
+                  >
+                    <option value="">alle</option>
+                    {data.profiles.map((profile) => (
+                      <option key={profile.id} value={String(profile.id)}>
+                        {profile.name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label className="filter-field">
+                  Bereich
+                  <select
+                    value={areaFilter}
+                    onChange={(event) => setAreaFilter(event.target.value)}
+                  >
+                    <option value="">alle</option>
+                    {data.areas.map((area) => (
+                      <option key={area.key} value={area.key}>
+                        {area.name}
+                      </option>
+                    ))}
+                    <option value={WITHOUT}>ohne Rechte</option>
+                  </select>
+                </label>
+                <label className="filter-field">
+                  Abweichungen
+                  <select
+                    value={onlyDeviations ? "ja" : ""}
+                    onChange={(event) => setOnlyDeviations(event.target.value === "ja")}
+                  >
+                    <option value="">alle</option>
+                    <option value="ja">nur mit Abweichungen</option>
+                  </select>
+                </label>
+              </>
             }
           />
           <div
@@ -250,7 +366,7 @@ export function Permissions() {
                     <thead>
                       <tr>
                         <th scope="col">Name</th>
-                        <th scope="col">Rechte</th>
+                        <th scope="col">Profile und Rechte</th>
                         <th scope="col" className="col-extra">
                           Zuletzt angemeldet
                         </th>
@@ -262,6 +378,7 @@ export function Permissions() {
                           key={person.id}
                           person={person}
                           areas={data.areas}
+                          profiles={data.profiles}
                           selected={person.id === selectedId}
                           onOpen={() => {
                             setAdding(false);
@@ -310,7 +427,7 @@ export function Permissions() {
                         setSelectedId(person.id);
                         setMessage({
                           kind: "status",
-                          text: `${person.display_name} ist aufgenommen. Lege jetzt die Rechte fest.`,
+                          text: `${person.display_name} ist aufgenommen. Weise jetzt Profile zu.`,
                         });
                       }}
                     />
@@ -320,11 +437,14 @@ export function Permissions() {
                       key={selected.id}
                       person={selected}
                       areas={data.areas}
+                      sections={data.sections}
+                      profiles={data.profiles}
                       onClose={close}
                       onSaved={(person, text) => {
                         replace(person);
                         setMessage({ kind: "status", text });
                       }}
+                      onProfilesChanged={load}
                       onFailed={(text) => setMessage({ kind: "alert", text })}
                     />
                   )}
@@ -342,20 +462,19 @@ export function Permissions() {
 function PersonRow({
   person,
   areas,
+  profiles,
   selected,
   onOpen,
 }: {
   person: PermissionPerson;
   areas: PermissionArea[];
+  profiles: PermissionProfile[];
   selected: boolean;
   onOpen: () => void;
 }) {
   const rights = rightLabels(person, areas);
-  const badge = person.is_admin
-    ? { tone: "info", text: "Verwaltung" }
-    : rights.length > 0
-      ? { tone: "neutral", text: rights.length === 1 ? "1 Bereich" : `${rights.length} Bereiche` }
-      : { tone: "neutral", text: "ohne Rechte" };
+  const own = profiles.filter((profile) => person.profile_ids.includes(profile.id));
+  const deviations = Object.keys(person.overrides).length;
   return (
     <tr {...rowLink({ onOpen, selected: selected, className: "case-row" })}>
       <td className="case-title-cell">
@@ -383,14 +502,19 @@ function PersonRow({
       </td>
       <td>
         <span className="perm-chips">
-          <span className={`pill pill-${badge.tone}`}>{badge.text}</span>
-          {rights.slice(0, 3).map((text) => (
-            <span key={text} className="perm-chip case-wide-only">
-              {text}
-            </span>
+          {person.is_admin && <span className="pill pill-info">Verwaltung</span>}
+          {own.slice(0, 3).map((profile) => (
+            <ProfileBadge key={profile.id} profile={profile} profiles={profiles} />
           ))}
-          {rights.length > 3 && (
-            <span className="perm-chip case-wide-only">+{rights.length - 3}</span>
+          {own.length > 3 && <span className="perm-chip">+ {own.length - 3} weitere</span>}
+          {own.length === 0 && rights.length === 0 && !person.is_admin && (
+            <span className="pill pill-neutral">ohne Rechte</span>
+          )}
+          {own.length === 0 && rights.length > 0 && <span className="perm-chip">ohne Profil</span>}
+          {deviations > 0 && (
+            <span className="pill pill-todo">
+              {deviations === 1 ? "1 Abweichung" : `${deviations} Abweichungen`}
+            </span>
           )}
         </span>
       </td>
@@ -401,35 +525,142 @@ function PersonRow({
   );
 }
 
+/** Herkunft einer Stufe: Profil(e) in ihren Farben, Abweichung oder nichts. */
+function OriginCell({
+  area,
+  level,
+  profiles,
+  profileIds,
+  reason,
+  onReset,
+  onReason,
+}: {
+  area: PermissionArea;
+  level: number;
+  profiles: PermissionProfile[];
+  profileIds: number[];
+  reason: string;
+  onReset: (level: number) => void;
+  onReason: (text: string) => void;
+}) {
+  const origin = originOf(area.key, level, profiles, profileIds);
+  if (origin.kind === "none") {
+    return <span className="perm-none">–</span>;
+  }
+  if (origin.kind === "override") {
+    const baseLabel = origin.base > 0 ? area.levels[origin.base]?.label : "kein Zugriff";
+    return (
+      <span className="perm-origin">
+        <span className="perm-dev">
+          <span className="perm-dev-dot" aria-hidden="true" />
+          {origin.lower ? "Abweichung, weniger als im Profil" : "Abweichung"}
+        </span>
+        <button type="button" className="button-link" onClick={() => onReset(origin.base)}>
+          Zurück auf {baseLabel}
+        </button>
+        <input
+          type="text"
+          className="field-control perm-reason"
+          aria-label={`Begründung ${area.name}`}
+          placeholder="Begründung (optional)"
+          maxLength={200}
+          value={reason}
+          onChange={(event) => onReason(event.target.value)}
+        />
+      </span>
+    );
+  }
+  return (
+    <span className="perm-origin">
+      <span className="perm-chips">
+        {origin.from.map((profile) => (
+          <ProfileBadge key={profile.id} profile={profile} profiles={profiles} />
+        ))}
+      </span>
+      {origin.also.map(({ profile, level: other }) => (
+        <span key={profile.id} className="small perm-also">
+          auch {area.levels[other]?.label} über {profile.name}
+        </span>
+      ))}
+    </span>
+  );
+}
+
 function PersonDetail({
   person,
   areas,
+  sections,
+  profiles,
   onClose,
   onSaved,
+  onProfilesChanged,
   onFailed,
 }: {
   person: PermissionPerson;
   areas: PermissionArea[];
+  sections: string[];
+  profiles: PermissionProfile[];
   onClose: () => void;
   onSaved: (person: PermissionPerson, text: string) => void;
+  onProfilesChanged: () => void;
   onFailed: (text: string) => void;
 }) {
+  const savedReasons = Object.fromEntries(
+    Object.entries(person.overrides).map(([key, value]) => [key, value.reason]),
+  );
   const [levels, setLevels] = useState<Record<string, number>>(person.levels);
+  const [reasons, setReasons] = useState<Record<string, string>>(savedReasons);
   const [releaseNotes, setReleaseNotes] = useState(person.release_notes !== false);
+  const [addProfile, setAddProfile] = useState("");
   const [busy, setBusy] = useState(false);
   const [ask, dialog] = useConfirm();
-  const changed = !sameLevels(levels, person.levels);
-  const hasRights = Object.values(person.levels).some((level) => level > 0);
+  const keys = areas.map((area) => area.key);
+  const base = baselineOf(profiles, person.profile_ids);
+  const deviations = overridesFor(levels, base, keys);
+  const reasonsChanged = deviations.some(
+    (key) => (reasons[key] ?? "").trim() !== (savedReasons[key] ?? ""),
+  );
+  const changed = !sameLevels(levels, person.levels) || reasonsChanged;
+  const hasRights =
+    Object.values(person.levels).some((level) => level > 0) || person.profile_ids.length > 0;
+  const own = profiles.filter((profile) => person.profile_ids.includes(profile.id));
+  const others = profiles.filter((profile) => !person.profile_ids.includes(profile.id));
 
   const save = (next: Record<string, number>, text: string) => {
     setBusy(true);
-    return putJson<PermissionPerson>(`${BASE}/${person.id}`, { levels: next })
+    const nextBase = baselineOf(profiles, person.profile_ids);
+    const nextReasons = Object.fromEntries(
+      overridesFor(next, nextBase, keys).map((key) => [key, (reasons[key] ?? "").trim()]),
+    );
+    return putJson<PermissionPerson>(`${BASE}/${person.id}`, {
+      levels: next,
+      reasons: nextReasons,
+    })
       .then((saved) => {
         setLevels(saved.levels);
         onSaved(saved, text);
       })
       .catch((problem: unknown) =>
         onFailed(errorText(problem, "Die Rechte konnten nicht gespeichert werden.")),
+      )
+      .finally(() => setBusy(false));
+  };
+
+  const saveProfiles = (ids: number[], text: string) => {
+    setBusy(true);
+    return putJson<PermissionPerson>(`${BASE}/${person.id}/profiles`, { profile_ids: ids })
+      .then((saved) => {
+        setLevels(saved.levels);
+        setReasons(
+          Object.fromEntries(
+            Object.entries(saved.overrides).map(([key, value]) => [key, value.reason]),
+          ),
+        );
+        onSaved(saved, text);
+        onProfilesChanged();
+      })
+      .catch((problem: unknown) =>
+        onFailed(errorText(problem, "Die Profile konnten nicht gespeichert werden.")),
       )
       .finally(() => setBusy(false));
   };
@@ -475,6 +706,95 @@ function PersonDetail({
             Übernommen aus den App-Rollen am {formatDateTime(person.permissions_since)}.
           </p>
         )}
+
+        <div className="perm-profile-block" role="group" aria-labelledby="perm-person-profiles">
+          <h3 id="perm-person-profiles" className="perm-block-title">
+            Profile <InfoTip term="verwaltung.profil" />
+          </h3>
+          {own.length === 0 && (
+            <p className="small">
+              Kein Profil. Alle Rechte stehen unten als Abweichungen dieser Person.
+            </p>
+          )}
+          {own.length > 0 && (
+            <ul className="plain perm-profile-cards">
+              {own.map((profile) => (
+                <li
+                  key={profile.id}
+                  className={`perm-profile-card perm-tone-${profileTone(profiles, profile.id)}`}
+                >
+                  <span>
+                    <strong>{profile.name}</strong>
+                    {profile.description && (
+                      <span className="small perm-profile-desc">{profile.description}</span>
+                    )}
+                  </span>
+                  <IconButton
+                    icon="schliessen"
+                    label={`Profil ${profile.name} entfernen`}
+                    disabled={busy || changed}
+                    onClick={() =>
+                      ask(
+                        {
+                          title: `Profil „${profile.name}“ bei ${person.display_name} entfernen?`,
+                          text: "Die Stufen aus diesem Profil fallen weg, sofern kein anderes Profil und keine Abweichung sie liefert. Das wirkt sofort.",
+                          action: "Profil entfernen",
+                        },
+                        () =>
+                          saveProfiles(
+                            person.profile_ids.filter((id) => id !== profile.id),
+                            `Das Profil „${profile.name}“ ist bei ${person.display_name} entfernt.`,
+                          ),
+                      )
+                    }
+                  />
+                </li>
+              ))}
+            </ul>
+          )}
+          {others.length > 0 && (
+            <div className="perm-add-profile">
+              <label className="filter-field">
+                Profil hinzufügen
+                <select
+                  value={addProfile}
+                  disabled={busy || changed}
+                  onChange={(event) => setAddProfile(event.target.value)}
+                >
+                  <option value="">Profil wählen</option>
+                  {others.map((profile) => (
+                    <option key={profile.id} value={String(profile.id)}>
+                      {profile.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <button
+                type="button"
+                className="button button-secondary"
+                disabled={busy || changed || addProfile === ""}
+                onClick={() => {
+                  const profile = others.find((entry) => String(entry.id) === addProfile);
+                  if (!profile) {
+                    return;
+                  }
+                  setAddProfile("");
+                  void saveProfiles(
+                    [...person.profile_ids, profile.id],
+                    `${person.display_name} hat jetzt das Profil „${profile.name}“.`,
+                  );
+                }}
+              >
+                Hinzufügen
+              </button>
+            </div>
+          )}
+          {changed && <p className="small">Speichere oder verwirf zuerst die geänderten Stufen.</p>}
+          {profiles.length === 0 && (
+            <p className="small">Es gibt noch keine Profile. Du legst sie unter „Profile“ an.</p>
+          )}
+        </div>
+
         <form
           className="perm-form"
           onSubmit={(event) => {
@@ -482,29 +802,65 @@ function PersonDetail({
             void save(levels, `Die Rechte von ${person.display_name} sind gespeichert.`);
           }}
         >
-          {areas.map((area) => (
-            <div key={area.key} className="perm-row">
-              <fieldset className="perm-area">
-                <legend>
-                  {area.name}
-                  <span className="small perm-hint">{area.hint}</span>
-                </legend>
-                <div className="perm-levels">
-                  {area.levels.map((level, index) => (
-                    <label key={level.label} className="segmented-radio">
-                      <input
-                        type="radio"
-                        name={`stufe-${area.key}`}
-                        checked={(levels[area.key] ?? 0) === index}
-                        onChange={() => setLevels({ ...levels, [area.key]: index })}
-                      />
-                      <span>{level.label}</span>
-                    </label>
-                  ))}
-                </div>
-              </fieldset>
+          {groupBySection(areas, sections).map((group) => (
+            <div
+              key={group.section}
+              className="perm-section"
+              role="group"
+              aria-label={group.section}
+            >
+              <div className="perm-section-head perm-cols-3" aria-hidden="true">
+                <span>{group.section}</span>
+                <span>Stufe</span>
+                <span>Herkunft</span>
+              </div>
+              {group.areas.map((area) => {
+                const level = levels[area.key] ?? 0;
+                const origin = originOf(area.key, level, profiles, person.profile_ids);
+                const tone =
+                  origin.kind === "override"
+                    ? ("abweichung" as const)
+                    : origin.kind === "profile" && origin.from[0]
+                      ? profileTone(profiles, origin.from[0].id)
+                      : undefined;
+                return (
+                  <div key={area.key} className="perm-section-row-grid perm-cols-3">
+                    <span>
+                      <span className="perm-area-name">{area.name}</span>
+                      <span className="small perm-hint">{area.hint}</span>
+                    </span>
+                    <LevelSelect
+                      area={area}
+                      value={level}
+                      tone={tone}
+                      onChange={(next) => setLevels({ ...levels, [area.key]: next })}
+                    />
+                    <OriginCell
+                      area={area}
+                      level={level}
+                      profiles={profiles}
+                      profileIds={person.profile_ids}
+                      reason={reasons[area.key] ?? ""}
+                      onReset={(next) => setLevels({ ...levels, [area.key]: next })}
+                      onReason={(text) => setReasons({ ...reasons, [area.key]: text })}
+                    />
+                  </div>
+                );
+              })}
             </div>
           ))}
+          <p className="small perm-legend">
+            {own.map((profile) => (
+              <ProfileBadge key={profile.id} profile={profile} profiles={profiles} />
+            ))}{" "}
+            {own.length > 0 && "Profil, das die Stufe liefert; bei mehreren gilt die höchste · "}
+            <span className="perm-dev">
+              <span className="perm-dev-dot" aria-hidden="true" />
+              Abweichung ({deviations.length})
+            </span>{" "}
+            gilt nur für diese Person und geht dem Profil vor.{" "}
+            <InfoTip term="verwaltung.abweichung" />
+          </p>
           <div className="perm-row perm-release-notes">
             <label className="project-module-label">
               <span>
@@ -551,9 +907,22 @@ function PersonDetail({
                 type="button"
                 className="button button-secondary"
                 disabled={busy}
-                onClick={() => setLevels(person.levels)}
+                onClick={() => {
+                  setLevels(person.levels);
+                  setReasons(savedReasons);
+                }}
               >
                 Änderungen verwerfen
+              </button>
+            )}
+            {deviations.length > 0 && (
+              <button
+                type="button"
+                className="button button-secondary"
+                disabled={busy}
+                onClick={() => setLevels(base)}
+              >
+                Alle Abweichungen zurücksetzen
               </button>
             )}
             {hasRights && (
@@ -565,10 +934,16 @@ function PersonDetail({
                   ask(
                     {
                       title: `Alle Rechte von ${person.display_name} entziehen?`,
-                      text: "Die Person kann sich weiter anmelden, sieht aber nur noch die Startseite. Offene Sitzungen verlieren den Zugriff sofort.",
+                      text: "Profile und Abweichungen werden entfernt. Die Person kann sich weiter anmelden, sieht aber nur noch die Startseite. Offene Sitzungen verlieren den Zugriff sofort.",
                       action: "Rechte entziehen",
                     },
-                    () => save({}, `${person.display_name} hat jetzt keine Rechte mehr.`),
+                    async () => {
+                      if (person.profile_ids.length > 0) {
+                        await putJson(`${BASE}/${person.id}/profiles`, { profile_ids: [] });
+                        onProfilesChanged();
+                      }
+                      await save({}, `${person.display_name} hat jetzt keine Rechte mehr.`);
+                    },
                   )
                 }
               >
@@ -690,47 +1065,140 @@ function AddPerson({
   );
 }
 
-/** Nach Bereich: wer welche Stufe hat (Matrix, bleibt am Handy eine Tabelle zum Wischen). */
-function AreaMatrix({ data }: { data: Overview }) {
-  const maxLevels = Math.max(...data.areas.map((area) => area.levels.length));
-  const columns = Array.from({ length: maxLevels - 1 }, (_, index) => index + 1);
+/** Wer darf was: je Bereich alle Personen mit Stufe und Herkunft, dazu der Excel-Export. */
+function WhoView({ data, onFailed }: { data: Overview; onFailed: (text: string) => void }) {
+  const [areaKey, setAreaKey] = useState(data.areas[0]?.key ?? "");
+  const [onlyDeviations, setOnlyDeviations] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const area = data.areas.find((entry) => entry.key === areaKey);
+  const rows = area
+    ? data.people
+        .map((person) => ({ person, level: person.levels[area.key] ?? 0 }))
+        .filter(
+          ({ person, level }) =>
+            (level > 0 || area.key in person.overrides) &&
+            (!onlyDeviations || area.key in person.overrides),
+        )
+        .sort(
+          (a, b) => b.level - a.level || a.person.display_name.localeCompare(b.person.display_name),
+        )
+    : [];
   return (
-    <div className="table-wrap" tabIndex={0} role="region" aria-label="Rechte nach Bereich">
-      <table>
-        <caption className="visually-hidden">Wer welche Stufe je Bereich hat</caption>
-        <thead>
-          <tr>
-            <th scope="col">Bereich</th>
-            {columns.map((column) => (
-              <th key={column} scope="col">
-                Stufe {column}
-              </th>
+    <section className="perm-who" aria-labelledby="perm-who-title">
+      <h2 id="perm-who-title" className="visually-hidden">
+        Wer darf was?
+      </h2>
+      <div className="perm-who-bar">
+        <label className="filter-field">
+          Bereich
+          <select value={areaKey} onChange={(event) => setAreaKey(event.target.value)}>
+            {groupBySection(data.areas, data.sections).map((group) => (
+              <optgroup key={group.section} label={group.section}>
+                {group.areas.map((entry) => (
+                  <option key={entry.key} value={entry.key}>
+                    {entry.name}
+                  </option>
+                ))}
+              </optgroup>
             ))}
-          </tr>
-        </thead>
-        <tbody>
-          {data.areas.map((area) => (
-            <tr key={area.key}>
-              <th scope="row">{area.name}</th>
-              {columns.map((column) => {
-                const level = area.levels[column];
-                if (!level) {
-                  return <td key={column} />;
-                }
-                const names = data.people
-                  .filter((person) => (person.levels[area.key] ?? 0) === column)
-                  .map((person) => person.display_name);
+          </select>
+        </label>
+        <label className="filter-field">
+          Herkunft
+          <select
+            value={onlyDeviations ? "abweichung" : ""}
+            onChange={(event) => setOnlyDeviations(event.target.value === "abweichung")}
+          >
+            <option value="">alle</option>
+            <option value="abweichung">nur Abweichungen</option>
+          </select>
+        </label>
+        <span className="perm-who-count small" role="status">
+          {rows.length === 1 ? "1 Person" : `${rows.length} Personen`}
+        </span>
+        <button
+          type="button"
+          className="button button-secondary with-icon"
+          disabled={busy}
+          onClick={() => {
+            setBusy(true);
+            downloadFile(`${BASE}/export`, {}, "berechtigungen.xlsx")
+              .catch((problem: unknown) =>
+                onFailed(errorText(problem, "Der Export ist fehlgeschlagen.")),
+              )
+              .finally(() => setBusy(false));
+          }}
+        >
+          <Icon name="herunterladen" small />
+          Excel-Export
+        </button>
+      </div>
+      {area && rows.length === 0 && <p className="empty">Niemand hat Zugriff auf {area.name}.</p>}
+      {area && rows.length > 0 && (
+        <div
+          className="table-wrap table-sticky"
+          tabIndex={0}
+          role="region"
+          aria-label={`Wer darf ${area.name}`}
+        >
+          <table className="perm-who-table">
+            <caption className="visually-hidden">Personen mit Zugriff auf {area.name}</caption>
+            <thead>
+              <tr>
+                <th scope="col">Person</th>
+                <th scope="col">Stufe und Herkunft</th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map(({ person, level }) => {
+                const origin = originOf(area.key, level, data.profiles, person.profile_ids);
+                const top = level === area.levels.length - 1;
                 return (
-                  <td key={column}>
-                    <span className="small perm-level-name">{level.label}</span>
-                    {names.length > 0 ? names.join(", ") : <span className="empty">niemand</span>}
-                  </td>
+                  <tr key={person.id}>
+                    <td>
+                      <PersonName
+                        oid={person.oid}
+                        name={person.display_name}
+                        avatarUrl={person.avatar_url}
+                      />
+                    </td>
+                    <td>
+                      <div className="perm-who-level">
+                        {level > 0 ? (
+                          <span className={top ? "pill pill-info" : "pill pill-ok"}>
+                            {area.levels[level]?.label}
+                          </span>
+                        ) : (
+                          <span className="pill pill-neutral">kein Zugriff</span>
+                        )}
+                        {origin.kind === "override" ? (
+                          <span className="perm-dev">
+                            <span className="perm-dev-dot" aria-hidden="true" />
+                            Abweichung
+                            {person.overrides[area.key]?.reason
+                              ? ` · ${person.overrides[area.key]?.reason}`
+                              : ""}
+                          </span>
+                        ) : origin.kind === "profile" ? (
+                          <span className="perm-chips">
+                            {origin.from.map((profile) => (
+                              <ProfileBadge
+                                key={profile.id}
+                                profile={profile}
+                                profiles={data.profiles}
+                              />
+                            ))}
+                          </span>
+                        ) : null}
+                      </div>
+                    </td>
+                  </tr>
                 );
               })}
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
+            </tbody>
+          </table>
+        </div>
+      )}
+    </section>
   );
 }

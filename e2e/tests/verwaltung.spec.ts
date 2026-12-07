@@ -73,8 +73,13 @@ test("Admin vergibt Rechte je Bereich, sie wirken sofort", async ({
   await expect(detail).toBeVisible();
   await expectNoA11yViolations(page);
 
-  const budget = detail.getByRole("group", { name: /IT-Budget/ });
-  await budget.getByRole("radio", { name: "Lesen", exact: true }).check();
+  await detail
+    .getByRole("combobox", { name: "Stufe IT-Budget" })
+    .selectOption({ label: "Lesen" });
+  // Ohne Profil ist jede Stufe eine Abweichung, mit optionaler Begründung
+  await detail
+    .getByRole("textbox", { name: "Begründung IT-Budget" })
+    .fill("Vertretung");
   await detail.getByRole("button", { name: "Rechte speichern" }).click();
   await expect(page.getByText(/sind gespeichert/)).toBeVisible();
   // Die offene Sitzung der Person hat das Recht ohne neue Anmeldung
@@ -89,11 +94,83 @@ test("Admin vergibt Rechte je Bereich, sie wirken sofort", async ({
     403,
   );
 
-  await page.getByRole("button", { name: "Nach Bereich" }).click();
+  await page.getByRole("button", { name: "Wer darf was?" }).click();
+  await expect(page).toHaveURL(/ansicht=wer/);
+  await page
+    .getByRole("combobox", { name: /^Bereich/ })
+    .selectOption({ label: "IT-Budget" });
   await expect(
-    page.getByRole("rowheader", { name: "IT-Budget" }),
+    page.getByRole("button", { name: "Excel-Export" }),
   ).toBeVisible();
   await expectNoA11yViolations(page);
+  await other.close();
+});
+
+test("Profile: anlegen, zuweisen, mit Vorschau ändern, Abweichung und löschen", async ({
+  page,
+  browser,
+}, testInfo) => {
+  const suffix = `${testInfo.project.name} ${Date.now() % 100_000_000}`;
+  const name = `Lea Leser ${suffix}`;
+  const profile = `Team ${suffix}`;
+  const other = await browser.newContext();
+  const otherPage = await other.newPage();
+  await loginAs(otherPage, ["Tools.User"], name);
+
+  await loginAs(page, ["Werkbank.Admin"], "Ada Admin");
+  await page.goto("/verwaltung/berechtigungen?ansicht=profile");
+  await page.getByRole("button", { name: "Profil anlegen" }).click();
+  const editor = page.getByRole("region", { name: "Neues Profil" });
+  await editor.getByLabel(/^Name/).fill(profile);
+  await editor
+    .getByRole("combobox", { name: "Stufe IT-Tools" })
+    .selectOption({ label: "Nutzen" });
+  await expectNoA11yViolations(page);
+  await editor.getByRole("button", { name: "Profil anlegen" }).click();
+  await expect(page.getByText(/ist angelegt/)).toBeVisible();
+  await expect(page.getByRole("button", { name: profile })).toBeVisible();
+  await expectNoA11yViolations(page);
+
+  // Zuweisen: die alte Stufe aus der App-Rolle gleicht dem Profil und ist keine Abweichung mehr
+  await page.getByRole("button", { name: /^Personen/ }).click();
+  await page.getByLabel(/^Suchen( \*)?$/).fill(name);
+  await page.getByRole("link", { name }).click();
+  const detail = page.getByRole("region", { name });
+  await detail.getByLabel("Profil hinzufügen").selectOption({ label: profile });
+  await detail.getByRole("button", { name: "Hinzufügen", exact: true }).click();
+  await expect(page.getByText(/hat jetzt das Profil/)).toBeVisible();
+  const operations = detail.getByRole("group", { name: "Betrieb" });
+  await expect(operations.getByText(profile, { exact: true })).toBeVisible();
+  await expect(detail.getByText("Abweichung (0)")).toBeVisible();
+  await expectNoA11yViolations(page);
+
+  // Profil ändern: Vorschau nennt die Person, danach hat sie Lesen im Budget
+  await page.getByRole("button", { name: /^Profile/ }).click();
+  await page.getByRole("button", { name: profile }).click();
+  const edit = page.getByRole("region", { name: `Profil „${profile}“` });
+  await edit
+    .getByRole("combobox", { name: "Stufe IT-Budget" })
+    .selectOption({ label: "Lesen" });
+  await edit.getByRole("button", { name: "Profil speichern" }).click();
+  const dialog = page.getByRole("alertdialog");
+  await expect(dialog.getByText(name)).toBeVisible();
+  await confirmDialog(page, "Profil speichern", true);
+  await expect(page.getByText(/ist gespeichert/)).toBeVisible();
+  expect((await otherPage.request.get("/api/budget/accounts")).status()).toBe(
+    200,
+  );
+
+  // Löschen: die Stufen bleiben bei der Person als Abweichung
+  await page.getByRole("button", { name: profile }).click();
+  await page
+    .getByRole("region", { name: `Profil „${profile}“` })
+    .getByRole("button", { name: "Profil löschen" })
+    .click();
+  await confirmDialog(page, "Profil löschen");
+  await expect(page.getByText(/ist gelöscht/)).toBeVisible();
+  expect((await otherPage.request.get("/api/budget/accounts")).status()).toBe(
+    200,
+  );
   await other.close();
 });
 
