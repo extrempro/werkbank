@@ -346,6 +346,8 @@ class TestLoginRequest(BaseModel):
     # „Was ist neu“ nach der Anmeldung zeigen; sonst gilt es als gesehen, damit automatische
     # Tests nicht von einem Fenster abhängen, das nur bei großen Releases erscheint
     whats_new: bool = False
+    # Anmeldung liegt so viele Minuten zurück (Tests der frischen Anmeldung)
+    login_minutes_ago: int = Field(default=0, ge=0, le=600)
 
 
 @test_router.post("/auth/test-login")
@@ -370,6 +372,9 @@ def test_login(
         method="test",
         return_to="/",
         replace_permissions=True,
+        authenticated_at=now_utc() - timedelta(minutes=body.login_minutes_ago)
+        if body.login_minutes_ago
+        else None,
     )
     person = db.scalar(select(User).where(User.entra_oid == f"test:{body.oid}"))
     if person is not None:

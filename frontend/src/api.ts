@@ -75,10 +75,11 @@ export function stepUpLoginUrl(returnTo: string): string {
 
 /**
  * Meldungen zur Anmeldung, auf die die ganze Oberfläche reagiert:
- * „abgemeldet“ (Sitzung abgelaufen) und „anmeldung-zu-alt“ (eine Änderung braucht eine
- * frische Anmeldung). So muss nicht jede Seite selbst darauf achten.
+ * „abgemeldet“ (Sitzung abgelaufen), „anmeldung-zu-alt“ (eine Änderung braucht eine frische
+ * Anmeldung) und „anmeldung-zu-alt-laden“ (schon das Laden oder ein Export braucht sie).
+ * So muss nicht jede Seite selbst darauf achten.
  */
-export type AuthProblem = "abgemeldet" | "anmeldung-zu-alt";
+export type AuthProblem = "abgemeldet" | "anmeldung-zu-alt" | "anmeldung-zu-alt-laden";
 export const AUTH_EVENT = "werkbank:anmeldung";
 
 function reportAuthProblem(problem: AuthProblem): void {
@@ -95,10 +96,13 @@ export async function getJson<T>(url: string): Promise<T> {
     headers: { Accept: "application/json" },
   });
   if (!response.ok) {
+    const stepUp = stepUpRequired(response);
     if (response.status === 401) {
       reportAuthProblem("abgemeldet");
+    } else if (stepUp) {
+      reportAuthProblem("anmeldung-zu-alt-laden");
     }
-    throw new ApiError(response.status, stepUpRequired(response), await errorDetail(response));
+    throw new ApiError(response.status, stepUp, await errorDetail(response));
   }
   return (await response.json()) as T;
 }
@@ -165,10 +169,13 @@ export async function downloadFile(url: string, body: unknown, filename: string)
     body: JSON.stringify(body ?? {}),
   });
   if (!response.ok) {
+    const stepUp = stepUpRequired(response);
     if (response.status === 401) {
       reportAuthProblem("abgemeldet");
+    } else if (stepUp) {
+      reportAuthProblem("anmeldung-zu-alt-laden");
     }
-    throw new ApiError(response.status, stepUpRequired(response), await errorDetail(response));
+    throw new ApiError(response.status, stepUp, await errorDetail(response));
   }
   const blob = await response.blob();
   const link = document.createElement("a");

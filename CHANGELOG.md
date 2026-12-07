@@ -4,6 +4,12 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.245.1] – 2026-12-07
+
+### Behoben
+
+- **Verwaltung:** Ist die Anmeldung zu alt, erscheint der Hinweis „Erneut anmelden“ jetzt auch, wenn schon das Laden einer Seite scheitert (FortiGate, NetBird, NetBox, NinjaOne) oder ein Export (Berechtigungen), nicht nur beim Speichern. Der Text unterscheidet Laden und Speichern; nach der Anmeldung geht es mit derselben Adresse samt Ansicht zurück. Test-Login kann eine ältere Anmeldung vorgeben (`login_minutes_ago`, nur Testumgebung).
+
 ## [0.245.0] – 2026-12-07
 
 ### Neu

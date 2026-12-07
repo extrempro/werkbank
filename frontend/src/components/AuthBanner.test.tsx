@@ -1,6 +1,6 @@
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { ApiError, AUTH_EVENT, errorText, getJson, loginUrl, putJson } from "../api";
+import { ApiError, AUTH_EVENT, downloadFile, errorText, getJson, loginUrl, putJson } from "../api";
 import { AuthBanner } from "./AuthBanner";
 
 afterEach(() => {
@@ -38,6 +38,17 @@ describe("Meldungen zur Anmeldung", () => {
     expect((error as ApiError).stepUpRequired).toBe(true);
     expect(seen).toEqual(["anmeldung-zu-alt"]);
     expect(errorText(error, "x")).toMatch(/frische Anmeldung nötig/);
+  });
+
+  it("meldet eine zu alte Anmeldung auch beim Laden und beim Export", async () => {
+    stubFetch(403, true);
+    const seen = listen();
+    const error = await getJson("/api/admin/settings/zabbix").catch((caught: unknown) => caught);
+    expect((error as ApiError).stepUpRequired).toBe(true);
+    expect(seen).toEqual(["anmeldung-zu-alt-laden"]);
+    const again = listen();
+    await downloadFile("/api/admin/permissions/export", {}, "x.xlsx").catch(() => undefined);
+    expect(again).toEqual(["anmeldung-zu-alt-laden"]);
   });
 
   it("meldet eine abgelaufene Sitzung beim Lesen und beim Speichern", async () => {
@@ -84,5 +95,25 @@ describe("AuthBanner", () => {
     );
     fireEvent.click(screen.getByRole("button", { name: "Später" }));
     expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("erklärt beim Laden, dass nichts verloren ging, und führt mit Adresse zurück", () => {
+    window.history.replaceState(null, "", "/verwaltung/berechtigungen?ansicht=wer");
+    render(<AuthBanner />);
+    act(() => {
+      window.dispatchEvent(new CustomEvent(AUTH_EVENT, { detail: "anmeldung-zu-alt-laden" }));
+    });
+    expect(screen.getByRole("alert")).toHaveTextContent("nur kurz nach einer Anmeldung");
+    expect(screen.getByRole("alert")).not.toHaveTextContent("nicht gespeichert");
+    expect(screen.getByRole("link", { name: "Erneut anmelden" })).toHaveAttribute(
+      "href",
+      "/auth/login?step_up=true&return_to=%2Fverwaltung%2Fberechtigungen%3Fansicht%3Dwer",
+    );
+    // Eine gescheiterte Änderung geht vor
+    act(() => {
+      window.dispatchEvent(new CustomEvent(AUTH_EVENT, { detail: "anmeldung-zu-alt" }));
+    });
+    expect(screen.getByRole("alert")).toHaveTextContent("nicht gespeichert");
+    window.history.replaceState(null, "", "/");
   });
 });

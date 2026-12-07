@@ -76,7 +76,9 @@ export function AuditPage() {
   const [filter, setFilter] = useState<AuditFilter>(EMPTY_FILTER);
   const [entries, setEntries] = useState<AuditEntry[]>([]);
   const [hasMore, setHasMore] = useState(false);
-  const [status, setStatus] = useState<"loading" | "ready" | "forbidden" | "error">("loading");
+  const [status, setStatus] = useState<"loading" | "ready" | "forbidden" | "stepup" | "error">(
+    "loading",
+  );
   const [groups, setGroups] = useState<GroupCount[]>([]);
   // Für welche Sortierung und Gruppe die geladenen Einträge gelten
   const [loadedView, setLoadedView] = useState("");
@@ -108,7 +110,13 @@ export function AuditPage() {
         setStatus("ready");
       })
       .catch((error: unknown) => {
-        setStatus(error instanceof ApiError && error.status === 403 ? "forbidden" : "error");
+        setStatus(
+          error instanceof ApiError && error.stepUpRequired
+            ? "stepup"
+            : error instanceof ApiError && error.status === 403
+              ? "forbidden"
+              : "error",
+        );
       });
   }, []);
 
@@ -199,6 +207,12 @@ export function AuditPage() {
       </form>
 
       {status === "error" && <p role="alert">Das Audit-Log konnte nicht geladen werden.</p>}
+      {status === "stepup" && (
+        <p role="status">
+          Das Audit-Log öffnet sich zur Sicherheit nur kurz nach einer Anmeldung. Melde dich oben
+          erneut an.
+        </p>
+      )}
       {status === "loading" && <p role="status">Wird geladen …</p>}
       {status === "ready" && entries.length === 0 && (
         <p className="empty">Keine Einträge für diese Auswahl.</p>
