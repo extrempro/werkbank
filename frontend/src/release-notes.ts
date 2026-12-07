@@ -24,6 +24,25 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.249.0",
+    date: "2026-12-07",
+    summary:
+      "Tickets: Assistent zum Anlegen neuer Bereiche mit den Befehlen zum Freigeben des Postfachs.",
+    sections: [
+      {
+        area: "Tickets",
+        entries: [
+          "Neue Bereiche legst du unter „Bereiche verwalten“ mit einem Assistenten an: Bereich, Postfach, Rollen, Befehle und Anlegen.",
+          "Der Assistent sucht das Postfach in Entra und sagt dir, ob es fehlt oder schon von einem anderen Bereich genutzt wird.",
+          "Er zeigt dir ein kurzes PowerShell-Skript zum Kopieren, das das Postfach in die Gruppe der Ticket-Postfächer aufnimmt. Die Werkbank führt es nicht selbst aus.",
+          "Mit „Verbindung prüfen“ siehst du nach dem Anlegen, ob die Werkbank das Postfach erreicht. Das geht auch später im Bereich unter „Allgemein“.",
+          "Wechselst du das Postfach eines Bereichs, zeigt „Befehle anzeigen“ auch den Befehl, das alte Postfach aus der Gruppe zu nehmen.",
+          "Den Namen der Gruppe der Ticket-Postfächer trägst du einmal unter „Bereiche verwalten“ ein.",
+        ],
+      },
+    ],
+  },
+  {
     version: "0.248.1",
     date: "2026-12-07",
     summary: "IT-Monitoring: Zabbix-Seiten und die Pflege der Bereiche sauberer dargestellt.",
