@@ -4,6 +4,12 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.246.0] – 2026-12-07
+
+### Neu
+
+- **IT-Bestand: Tickets an Verleih, Ausgabe und Rückgabe.** Vorgänge lassen sich mit einem oder mehreren Tickets verknüpfen: beim Anlegen (Feld „Ticket“, ohne Eingabe die offenen Tickets der Person) oder später im Detail. Im Ticket zeigt der Kasten „Vorgänge im IT-Bestand“ allen, die das Ticket sehen, Art, Nummer und Stand; mit Bearbeiten im IT-Bestand legst du dort Verleih, Ausgabe oder Rückgabe mit vorbelegtem Ticket und Melder an. Interne Notizen im Ticket beim Verknüpfen, Lösen und wenn der Vorgang fertig ist; danach das Angebot „Als gelöst markieren“ (nie automatisch). Tickets aus fremden Bereichen erscheinen am Vorgang nur mit Nummer. Listen mit Ticketnummer, Filter „mit / ohne Ticket“, Suche nach „T-123“ und Spalte im Export. Nachrichten an die Person nennen das Ticket nicht. Migration `0131`, Audit `bestand.ticket_verknuepft` und `bestand.ticket_geloest`.
+
 ## [0.245.1] – 2026-12-07
 
 ### Behoben
