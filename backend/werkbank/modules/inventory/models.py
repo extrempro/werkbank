@@ -835,7 +835,7 @@ class InventoryReturnItem(Base):
 
 
 class InventoryTicketLink(Base):
-    """Ein Ticket an einem Verleih, einer Ausgabe oder einer Rückgabe (spec.md 7.6).
+    """Ein Ticket an einem Verleih, einer Ausgabe oder einer Rückgabe (spec.md, IT-Bestand „Tickets an Vorgängen“).
 
     ``kind`` verleih, ausgabe oder rueckgabe; ``object_id`` die ID des Vorgangs. Wird das Ticket
     gelöscht (Aufbewahrung), fällt die Verknüpfung mit weg.

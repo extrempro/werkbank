@@ -5,7 +5,7 @@ import {
   INVENTORY_RETURNS_PATH,
 } from "../../navigation";
 
-/* Tickets an Verleih, Ausgabe und Rückgabe (spec.md 7.6). */
+/* Tickets an Verleih, Ausgabe und Rückgabe (spec.md, IT-Bestand „Tickets an Vorgängen“). */
 
 const BASE = "/api/inventory";
 

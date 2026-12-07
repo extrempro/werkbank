@@ -23,7 +23,7 @@ import {
 } from "./ticketLinks";
 import { searchPeople, type Person } from "./api";
 
-/* Tickets an Verleih, Ausgabe und Rückgabe (spec.md 7.6): Feld zum Wählen eines Tickets
+/* Tickets an Verleih, Ausgabe und Rückgabe (spec.md, IT-Bestand „Tickets an Vorgängen“): Feld zum Wählen eines Tickets
    und der Abschnitt „Tickets“ im Detail eines Vorgangs. */
 
 export interface TicketItem extends ComboItem {

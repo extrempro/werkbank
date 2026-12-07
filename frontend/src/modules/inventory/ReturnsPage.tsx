@@ -106,6 +106,7 @@ function StartReturnForm({ onStarted }: { onStarted: (row: Return) => void }) {
         value={prefill.ticket}
         onChange={prefill.setTicket}
         mail={prefill.mail}
+        label="Ticket zur Rückgabe"
         hint="Freiwillig. Suche nach Nummer oder Betreff."
       />
       <button type="submit" className="button button-primary" disabled={busy}>
