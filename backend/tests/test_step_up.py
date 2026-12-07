@@ -165,3 +165,24 @@ def test_auth_time_in_the_future_is_capped(migrated_db: None, db_session: Sessio
     client.get("/auth/login")
     client.get("/auth/callback", params={"code": "x"})
     assert session_of(db_session, client).authenticated_at <= now_utc()
+
+
+@pytest.mark.db
+def test_test_login_can_start_with_an_old_login(migrated_db: None) -> None:
+    """Für E2E-Tests der erneuten Anmeldung: Anmeldung liegt in der Vergangenheit."""
+    client = make_client()
+    response = client.post(
+        "/auth/test-login",
+        json={
+            "oid": "stepup-alt",
+            "name": "Ada Admin",
+            "roles": ["Werkbank.Admin"],
+            "login_minutes_ago": 30,
+        },
+        headers={"Origin": ORIGIN},
+    )
+    assert response.status_code == 303
+    stale = client.get("/api/admin/settings/zabbix")
+    assert stale.status_code == 403
+    assert stale.headers[STEP_UP_HEADER] == "required"
+    assert client.get("/api/me").status_code == 200

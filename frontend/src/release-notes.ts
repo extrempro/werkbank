@@ -24,6 +24,20 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.245.1",
+    date: "2026-12-07",
+    summary:
+      "Verwaltung: „Erneut anmelden“ erscheint jetzt auch, wenn eine Seite nicht laden kann.",
+    sections: [
+      {
+        area: "Verwaltung",
+        entries: [
+          "Ist deine Anmeldung zu alt, zeigen auch FortiGate, NetBird, die Verbindungen und der Excel-Export der Berechtigungen oben den Hinweis mit „Erneut anmelden“. Danach landest du wieder auf derselben Seite.",
+        ],
+      },
+    ],
+  },
+  {
     version: "0.245.0",
     date: "2026-12-07",
     summary:
