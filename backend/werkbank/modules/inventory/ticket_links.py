@@ -1,4 +1,4 @@
-"""Tickets an Verleih, Ausgabe und Rückgabe (spec.md, IT-Bestand „Tickets an Vorgängen“, „Tickets im IT-Bestand“).
+"""Tickets an Verleih, Ausgabe und Rückgabe (spec.md, IT-Bestand, „Tickets an Vorgängen“).
 
 Verknüpfen und lösen darf, wer im IT-Bestand bearbeiten darf und das Ticket lesen kann. Am
 Ticket sehen alle, die das Ticket sehen, Art, Nummer und Stand der Vorgänge (entschieden); den

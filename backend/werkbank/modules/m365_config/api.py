@@ -298,7 +298,7 @@ def _snapshot_out(snapshot: CfgSnapshot) -> SnapshotOut:
 def _deviates(
     setting: CfgSetting, version: CfgSettingVersion | None, meta: CfgSettingMeta | None
 ) -> bool:
-    """Soll/Ist (spec.md, IT-Bestand „Tickets an Vorgängen“): Es gibt einen Soll-Wert und der aktuelle Wert weicht davon ab."""
+    """Soll/Ist (spec.md 7.6): Es gibt einen Soll-Wert und der aktuelle Wert weicht davon ab."""
     if meta is None or not meta.target_set or not setting.active or version is None:
         return False
     return not same_value(version.value, meta.target_value)
