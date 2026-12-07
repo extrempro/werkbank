@@ -79,6 +79,7 @@ IMPORTANT: frozenset[str] = frozenset(
         "monitoring.dns_fehlgeschlagen",
         "monitoring.zabbix_fehler",
         "monitoring.zabbix_dienstkonto",
+        "monitoring.zabbix_warnung",
         "monitoring.fortigate_fehler",
         "monitoring.fortigate_befund",
         "monitoring.netbird_fehler",

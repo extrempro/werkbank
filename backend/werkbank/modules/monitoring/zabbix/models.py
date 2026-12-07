@@ -1,10 +1,22 @@
 """Tabellen der Quelle Zabbix. Gespeichert wird nur, was Übersicht, Verknüpfung und Berichte
 brauchen; Zabbix bleibt die Quelle (keine Werte von Items, keine Rohverläufe)."""
 
+import uuid
 from datetime import date, datetime
 from typing import Any
 
-from sqlalchemy import BigInteger, Boolean, Date, DateTime, ForeignKey, Integer, String, func
+from sqlalchemy import (
+    BigInteger,
+    Boolean,
+    CheckConstraint,
+    Date,
+    DateTime,
+    ForeignKey,
+    Integer,
+    String,
+    UniqueConstraint,
+    func,
+)
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -222,3 +234,57 @@ class ZbxOutage(Base):
     name: Mapped[str] = mapped_column(String(255))
     started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
     ended_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class ZbxArea(Base):
+    """Monitoring-Bereich: Hostgruppen aus Zabbix, die eine Abteilung sieht (spec.md 7d).
+
+    ``groups`` [{id, name}] der Hostgruppen; ``all_groups`` umfasst alle Hosts (auch neue
+    Gruppen). Ein Host gehört zu jedem Bereich, in dem eine seiner Gruppen liegt.
+    """
+
+    __tablename__ = "mon_zbx_areas"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String(80), unique=True)
+    all_groups: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
+    groups: Mapped[list[Any]] = mapped_column(JSONB, default=list)
+    # Benachrichtigung zu neuen Warnungen ab dieser Schwere (0 … 5) an die Freigaben „Lesen“;
+    # gemeldet werden nur Warnungen, die nach dem Einschalten beginnen
+    notify: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
+    min_severity: Mapped[int] = mapped_column(Integer, default=4, server_default="4")
+    notify_since: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
+    )
+
+
+class ZbxAreaGrant(Base):
+    """Freigabe eines Monitoring-Bereichs an eine Person oder ein Berechtigungsprofil.
+
+    ``role`` lesen oder berichte; ``others``: andere Bereiche einsehen (nur lesend).
+    """
+
+    __tablename__ = "mon_zbx_area_grants"
+    __table_args__ = (
+        CheckConstraint(
+            "(user_id IS NULL) <> (profile_id IS NULL)", name="ck_mon_zbx_area_grants_target"
+        ),
+        UniqueConstraint("area_id", "user_id", name="uq_mon_zbx_area_grants_user"),
+        UniqueConstraint("area_id", "profile_id", name="uq_mon_zbx_area_grants_profile"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    area_id: Mapped[int] = mapped_column(
+        ForeignKey("mon_zbx_areas.id", ondelete="CASCADE"), index=True
+    )
+    user_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), index=True
+    )
+    profile_id: Mapped[int | None] = mapped_column(
+        ForeignKey("permission_profiles.id", ondelete="CASCADE"), index=True
+    )
+    role: Mapped[str] = mapped_column(String(16))
+    others: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

@@ -150,6 +150,11 @@ KINDS: dict[str, KindInfo] = {
         "DNS-Abgleich mit NetBox ist fehlgeschlagen",
         (Role.MONITORING_READER, Role.WERKBANK_ADMIN),
     ),
+    "monitoring.zabbix_warnung": KindInfo(
+        "IT-Monitoring",
+        "Neue Warnung in einem Monitoring-Bereich (wenn dort eingeschaltet)",
+        (Role.MONITORING_READER,),
+    ),
     "monitoring.zabbix_fehler": KindInfo(
         "IT-Monitoring",
         "Zabbix lässt sich mehrmals hintereinander nicht abfragen",

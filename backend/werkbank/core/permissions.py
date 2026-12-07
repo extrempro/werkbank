@@ -106,10 +106,11 @@ AREAS: tuple[Area, ...] = (
     Area(
         "monitoring",
         "IT-Monitoring",
-        "Nur Berichte: Berichte ohne Hostdetails. Lesen: der ganze Bereich.",
+        "Je Bereich: Zabbix nur in den freigegebenen Monitoring-Bereichen, dazu NetBox und DNS. "
+        "System-Admin: alle Bereiche, pflegt die Bereiche.",
         _levels(
-            ("Nur Berichte", [Role.MONITORING_REPORTS]),
-            ("Lesen", [Role.MONITORING_READER]),
+            ("Je Bereich", [Role.MONITORING_READER]),
+            ("System-Admin", [Role.MONITORING_READER, Role.MONITORING_ADMIN]),
         ),
     ),
     Area(

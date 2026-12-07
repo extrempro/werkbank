@@ -92,6 +92,8 @@ from werkbank.modules.monitoring.netbird.api import router as netbird_router
 from werkbank.modules.monitoring.netbird.tasks import netbird_tasks
 from werkbank.modules.monitoring.zabbix.admin import router as zabbix_admin_router
 from werkbank.modules.monitoring.zabbix.api import router as zabbix_router
+from werkbank.modules.monitoring.zabbix.areas_api import area_tasks
+from werkbank.modules.monitoring.zabbix.areas_api import router as zabbix_areas_router
 from werkbank.modules.monitoring.zabbix.reports_api import router as zabbix_reports_router
 from werkbank.modules.people.api import router as people_router
 from werkbank.modules.projects.api import router as projects_router
@@ -177,6 +179,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         doku_tasks,
         software_tasks,
         permission_tasks,
+        area_tasks,
     ]
     # Module, die Treffer für die Suche liefern
     app.state.search_providers = [
@@ -263,6 +266,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(tools_acl_store_router)
     app.include_router(monitoring_router)
     app.include_router(monitoring_admin_router)
+    app.include_router(zabbix_areas_router)
     app.include_router(zabbix_router)
     app.include_router(zabbix_reports_router)
     app.include_router(zabbix_admin_router)

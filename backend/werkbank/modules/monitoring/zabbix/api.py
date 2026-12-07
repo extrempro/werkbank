@@ -4,7 +4,7 @@ import re
 from datetime import UTC, datetime, timedelta
 from typing import Annotated, Any
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import BaseModel, Field
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
@@ -21,6 +21,13 @@ from werkbank.modules.inventory.models import (
     InventoryHardware,
     InventoryKind,
     InventorySite,
+)
+from werkbank.modules.monitoring.zabbix.areas import (
+    ROLE_READ,
+    Scope,
+    access_of,
+    readable_hosts,
+    scope_for,
 )
 from werkbank.modules.monitoring.zabbix.client import NEEDED_METHODS
 from werkbank.modules.monitoring.zabbix.collector import (
@@ -70,6 +77,8 @@ def _require_linker(user: ReaderUser) -> CurrentUser:
 
 
 LinkUser = Annotated[CurrentUser, Depends(_require_linker)]
+# Monitoring-Bereich aus der Adresse: leer oder „alle“ = alle eigenen, sonst die ID
+AreaQuery = Annotated[str, Query(max_length=12)]
 
 # Probleme, die so lange offen sind, stehen unter „Zu erledigen“
 LONG_OPEN = timedelta(days=7)
@@ -243,6 +252,9 @@ def maintenance_state(item: ZbxMaintenance, running: set[str], now: datetime) ->
 
 
 class MaintenanceOut(BaseModel):
+    # Betroffene Hosts außerhalb der gewählten Bereiche: Zahl, mit „andere einsehen“ auch Namen
+    other_hosts: int = 0
+    other_host_names: list[str] = []
     maintenanceid: str
     name: str
     state: str
@@ -256,7 +268,9 @@ class MaintenanceOut(BaseModel):
     groups: list[str]
 
 
-def _maintenances(db: Session) -> list[MaintenanceOut]:
+def _maintenances(
+    db: Session, scope: Scope | None = None, others: bool = False
+) -> list[MaintenanceOut]:
     now = now_utc()
     hosts = {row.hostid: row for row in db.scalars(select(ZbxHost))}
     groups: dict[str, str] = {}
@@ -280,6 +294,12 @@ def _maintenances(db: Session) -> list[MaintenanceOut]:
                 for group in host.groups or []
             )
         }
+        outside: set[str] = set()
+        if scope is not None and not scope.all_hosts:
+            outside = {hostid for hostid in affected if not scope.has(hostid)}
+            affected -= outside
+            if not affected:
+                continue
         windows = [
             [
                 datetime.fromtimestamp(int(period[0]), now.tzinfo),
@@ -300,6 +320,10 @@ def _maintenances(db: Session) -> list[MaintenanceOut]:
                 recurring=[str(text) for text in item.recurring or []],
                 hosts=len(affected),
                 host_names=sorted(hosts[hostid].name for hostid in affected)[:50],
+                other_hosts=len(outside),
+                other_host_names=sorted(hosts[hostid].name for hostid in outside)[:50]
+                if others
+                else [],
                 groups=sorted(groups.get(str(groupid), "") for groupid in item.groupids or [])[:20],
             )
         )
@@ -446,13 +470,19 @@ def _history(db: Session, now: datetime) -> list[HourOut]:
 
 
 @router.get("")
-def overview(user: ReaderUser, db: DbDep) -> OverviewOut:
-    """Übersicht: Kennzahlen, aktuelle Probleme, nicht erreichbare Hosts, Wartungen."""
+def overview(user: ReaderUser, db: DbDep, bereich: AreaQuery = "") -> OverviewOut:
+    """Übersicht: Kennzahlen, aktuelle Probleme, nicht erreichbare Hosts, Wartungen; nur die
+    Hosts der gewählten Monitoring-Bereiche."""
+    scope = scope_for(db, user, bereich, ROLE_READ)
     sites = _site_names(db)
-    hosts = {row.hostid: row for row in db.scalars(select(ZbxHost))}
-    problems = list(
-        db.scalars(select(ZbxProblem).order_by(ZbxProblem.severity.desc(), ZbxProblem.since))
-    )
+    hosts = {row.hostid: row for row in db.scalars(select(ZbxHost)) if scope.has(row.hostid)}
+    problems = [
+        problem
+        for problem in db.scalars(
+            select(ZbxProblem).order_by(ZbxProblem.severity.desc(), ZbxProblem.since)
+        )
+        if scope.all_hosts or problem.hostid in hosts
+    ]
     now = now_utc()
     visible = [problem for problem in problems if not problem.suppressed]
     by_severity: dict[str, int] = {}
@@ -499,13 +529,24 @@ def overview(user: ReaderUser, db: DbDep) -> OverviewOut:
             for host in sorted(unreachable, key=lambda entry: entry.name.lower())
         ],
         maintenances=[
-            entry for entry in _maintenances(db) if entry.state in ("laeuft", "demnaechst")
+            entry
+            for entry in _maintenances(db, scope, access_of(db, user).others)
+            if entry.state in ("laeuft", "demnaechst")
         ][:10],
         todo=TodoOut(
             long_open=sum(1 for problem in visible if now - problem.since > LONG_OPEN),
-            unmonitored=len(matched.unmonitored),
-            no_inventory=sum(1 for gap in matched.gaps.values() if gap == "ohne_bestand"),
-            no_serial=sum(1 for gap in matched.gaps.values() if gap == "seriennummer_fehlt"),
+            # Geräte ohne Host gehören zu keinem Bereich: nur mit Blick auf alle Hosts
+            unmonitored=len(matched.unmonitored) if scope.all_hosts else 0,
+            no_inventory=sum(
+                1
+                for hostid, gap in matched.gaps.items()
+                if gap == "ohne_bestand" and scope.has(hostid)
+            ),
+            no_serial=sum(
+                1
+                for hostid, gap in matched.gaps.items()
+                if gap == "seriennummer_fehlt" and scope.has(hostid)
+            ),
             certificates=certificates[:50],
             certificate_tag=(
                 f"{options.certificate_tag[0]}: {options.certificate_tag[1]}"
@@ -515,7 +556,8 @@ def overview(user: ReaderUser, db: DbDep) -> OverviewOut:
         ),
         sites=sorted({sites[host.site_id] for host in monitored if host.site_id in sites}),
         site_health=_site_health(monitored, visible, sites),
-        history=_history(db, now),
+        # Der Verlauf je Stunde zählt alle Hosts; mit Bereich nur ohne Einschränkung
+        history=_history(db, now) if scope.all_hosts else [],
     )
 
 
@@ -545,8 +587,9 @@ def _device_of(matched: Match, devices: dict[int, DeviceRef], hostid: str) -> De
 
 
 @router.get("/hosts")
-def hosts_list(user: ReaderUser, db: DbDep) -> list[HostRow]:
-    """Alle Hosts mit Zustand und Zahl der offenen Probleme."""
+def hosts_list(user: ReaderUser, db: DbDep, bereich: AreaQuery = "") -> list[HostRow]:
+    """Hosts der gewählten Bereiche mit Zustand und Zahl der offenen Probleme."""
+    scope = scope_for(db, user, bereich, ROLE_READ)
     sites = _site_names(db)
     matched = match_inventory(db)
     devices = _devices(db, {device for device, _ in matched.linked.values()})
@@ -574,6 +617,7 @@ def hosts_list(user: ReaderUser, db: DbDep) -> list[HostRow]:
             gap=matched.gaps.get(host.hostid),
         )
         for host in db.scalars(select(ZbxHost).order_by(ZbxHost.name))
+        if scope.has(host.hostid)
     ]
 
 
@@ -618,7 +662,7 @@ class HostDetail(BaseModel):
 @router.get("/hosts/{hostid}")
 def host_detail(hostid: str, user: ReaderUser, db: DbDep) -> HostDetail:
     host = db.get(ZbxHost, hostid) if _ID.match(hostid) else None
-    if host is None:
+    if host is None or not readable_hosts(db, user).has(hostid):
         raise HTTPException(status_code=404, detail="Diesen Host gibt es nicht (mehr).")
     sites = _site_names(db)
     matched = match_inventory(db)
@@ -666,9 +710,12 @@ def host_detail(hostid: str, user: ReaderUser, db: DbDep) -> HostDetail:
 
 
 @router.get("/maintenances")
-def maintenances(user: ReaderUser, db: DbDep) -> list[MaintenanceOut]:
-    """Laufende, kommende und in den letzten 30 Tagen abgelaufene Wartungen."""
-    return _maintenances(db)
+def maintenances(user: ReaderUser, db: DbDep, bereich: AreaQuery = "") -> list[MaintenanceOut]:
+    """Laufende, kommende und in den letzten 30 Tagen abgelaufene Wartungen, die Hosts der
+    gewählten Bereiche betreffen. Hosts anderer Bereiche nur als Zahl, mit „andere Bereiche
+    einsehen“ auch mit Namen."""
+    scope = scope_for(db, user, bereich, ROLE_READ)
+    return _maintenances(db, scope, access_of(db, user).others)
 
 
 @router.get("/state")
@@ -899,7 +946,10 @@ class UnmonitoredOut(BaseModel):
 
 @router.get("/unmonitored")
 def unmonitored(user: ReaderUser, db: DbDep) -> UnmonitoredOut:
-    """Geräte im IT-Bestand, die in Zabbix fehlen, und die bewusst nicht überwachten."""
+    """Geräte im IT-Bestand, die in Zabbix fehlen, und die bewusst nicht überwachten. Solche
+    Geräte gehören zu keinem Bereich: nur mit Blick auf alle Hosts."""
+    if not scope_for(db, user, "", ROLE_READ).all_hosts:
+        return UnmonitoredOut(missing=[], excluded=[], kinds_set=bool(load_options(db).kind_ids))
     matched = match_inventory(db)
     devices = _devices(db, set(matched.unmonitored) | set(matched.excluded))
     return UnmonitoredOut(
@@ -935,7 +985,7 @@ def _active_device(db: Session, hardware_id: int) -> InventoryHardware:
 def link_host(hostid: str, body: LinkIn, request: Request, user: LinkUser, db: DbDep) -> HostDetail:
     """Ordnet einem Host ohne Seriennummer ein Gerät von Hand zu."""
     host = db.get(ZbxHost, hostid) if _ID.match(hostid) else None
-    if host is None:
+    if host is None or not scope_for(db, user, "", ROLE_READ).has(hostid):
         raise HTTPException(status_code=404, detail="Diesen Host gibt es nicht (mehr).")
     if host.serial.strip():
         raise HTTPException(
@@ -968,7 +1018,7 @@ def unlink_host(hostid: str, request: Request, user: LinkUser, db: DbDep) -> Hos
     """Löst die Zuordnung von Hand."""
     link = db.get(ZbxHostLink, hostid) if _ID.match(hostid) else None
     host = db.get(ZbxHost, hostid) if _ID.match(hostid) else None
-    if link is None or host is None:
+    if link is None or host is None or not scope_for(db, user, "", ROLE_READ).has(hostid):
         raise HTTPException(status_code=404, detail="Für diesen Host gibt es keine Zuordnung.")
     add_event(db, link.hardware_id, user, f"In Zabbix vom Host „{host.name}“ gelöst")
     db.delete(link)
@@ -985,6 +1035,14 @@ def unlink_host(hostid: str, request: Request, user: LinkUser, db: DbDep) -> Hos
     return host_detail(hostid, user, db)
 
 
+def _require_all_hosts(db: Session, user: CurrentUser) -> None:
+    if not scope_for(db, user, "", ROLE_READ).all_hosts:
+        raise HTTPException(
+            status_code=403,
+            detail="Geräte ohne Host gehören zu keinem Bereich; das geht nur mit Blick auf alle.",
+        )
+
+
 class UnmonitoredIn(BaseModel):
     reason: str = Field(min_length=1, max_length=200)
 
@@ -994,6 +1052,7 @@ def mark_unmonitored(
     hardware_id: int, body: UnmonitoredIn, request: Request, user: LinkUser, db: DbDep
 ) -> UnmonitoredOut:
     """Markiert ein Gerät als „bewusst nicht überwacht“ (mit Begründung, im Verlauf)."""
+    _require_all_hosts(db, user)
     device = _active_device(db, hardware_id)
     reason = body.reason.strip()[:200]
     if not reason:
@@ -1022,6 +1081,7 @@ def unmark_unmonitored(
     hardware_id: int, request: Request, user: LinkUser, db: DbDep
 ) -> UnmonitoredOut:
     """Hebt „bewusst nicht überwacht“ auf."""
+    _require_all_hosts(db, user)
     entry = db.get(ZbxUnmonitored, hardware_id)
     if entry is None:
         raise HTTPException(status_code=404, detail="Das Gerät ist nicht markiert.")

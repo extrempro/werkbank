@@ -11,8 +11,15 @@ from werkbank.config import Settings
 from werkbank.core.notifications import Event
 from werkbank.modules.monitoring.dns_check import STATUS_FAILED, new_problem_keys
 from werkbank.modules.monitoring.models import MonDnsRun
+from werkbank.modules.monitoring.zabbix.areas import host_in_area, readers_of
 from werkbank.modules.monitoring.zabbix.collector import TASK_FAST
-from werkbank.modules.monitoring.zabbix.models import ZbxRun, ZbxStatus
+from werkbank.modules.monitoring.zabbix.models import (
+    ZbxArea,
+    ZbxHost,
+    ZbxProblem,
+    ZbxRun,
+    ZbxStatus,
+)
 
 DNS_LINK = "/monitoring/dns"
 ZABBIX_LINK = "/verwaltung/zabbix"
@@ -91,3 +98,50 @@ def zabbix_notifications(db: Session, settings: Settings, now: datetime) -> Iter
             title="Die Rolle des Dienstkontos in Zabbix passt nicht",
             link=ZABBIX_LINK,
         )
+
+
+def zabbix_area_notifications(db: Session, settings: Settings, now: datetime) -> Iterable[Event]:
+    """Neue Warnungen je Monitoring-Bereich an die Personen mit „Lesen“ dort (spec.md 7d).
+
+    Nur Bereiche mit eingeschalteten Benachrichtigungen, ab ihrer Mindest-Schwere und nur
+    Warnungen, die nach dem Einschalten beginnen. Der Text nennt nur den Bereich.
+    """
+    areas = [
+        area
+        for area in db.scalars(select(ZbxArea).where(ZbxArea.notify.is_(True)))
+        if area.notify_since is not None
+    ]
+    if not areas:
+        return
+    hosts = {host.hostid: host for host in db.scalars(select(ZbxHost))}
+    problems = list(
+        db.scalars(
+            select(ZbxProblem).where(
+                ZbxProblem.suppressed.is_(False),
+                ZbxProblem.since >= min(area.notify_since for area in areas if area.notify_since),
+            )
+        )
+    )
+    for area in areas:
+        readers = None
+        for problem in problems:
+            host = hosts.get(problem.hostid or "")
+            if (
+                host is None
+                or problem.severity < area.min_severity
+                or area.notify_since is None
+                or problem.since < area.notify_since
+                or not host_in_area(host, area)
+            ):
+                continue
+            if readers is None:
+                readers = frozenset(readers_of(db, area))
+            if not readers:
+                break
+            yield Event(
+                kind="monitoring.zabbix_warnung",
+                key=f"{area.id}:{problem.eventid}",
+                title=f"Neue Warnung im Monitoring-Bereich „{area.name}“",
+                link=f"/monitoring/zabbix?bereich={area.id}",
+                user_ids=readers,
+            )
