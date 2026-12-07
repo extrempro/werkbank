@@ -29,6 +29,8 @@ AdminUser = Annotated[CurrentUser, Depends(require_recent_login(Role.WERKBANK_AD
 
 class LevelOut(BaseModel):
     label: str
+    # Was die Stufe darf (für die Anzeige unter der Auswahl)
+    text: str
 
 
 class AreaOut(BaseModel):
@@ -158,7 +160,7 @@ def overview(_: AdminUser, db: DbDep, settings: SettingsDep) -> OverviewOut:
                 name=area.name,
                 hint=area.hint,
                 section=SECTION_OF[area.key],
-                levels=[LevelOut(label=level.label) for level in area.levels],
+                levels=[LevelOut(label=level.label, text=level.text) for level in area.levels],
             )
             for area in AREAS
         ],

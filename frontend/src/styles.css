@@ -17137,6 +17137,35 @@ img.ProseMirror-separator {
   gap: 6px;
 }
 
+/* Berechtigungen: alle Stufen eines Bereichs zum Aufklappen */
+.perm-level-list {
+  margin-top: 4px;
+  font-size: 0.875rem;
+}
+
+.perm-level-list summary {
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
+  color: var(--farbe-link);
+  cursor: pointer;
+}
+
+.perm-level-list dl {
+  display: grid;
+  gap: 6px;
+  margin: 6px 0 0;
+}
+
+.perm-level-list dt {
+  font-weight: 600;
+}
+
+.perm-level-list dd {
+  margin: 0;
+  color: var(--farbe-text-leise);
+}
+
 .perm-actions {
   display: flex;
   flex-wrap: wrap;

@@ -15,7 +15,8 @@ export interface ProfileArea {
   name: string;
   hint: string;
   section: string;
-  levels: { label: string }[];
+  /** Stufen mit der Beschreibung, was sie dürfen */
+  levels: { label: string; text?: string }[];
 }
 
 interface Change {
@@ -46,6 +47,38 @@ export function ProfileBadge({
 }
 
 /** Auswahl der Stufe eines Bereichs (Personen und Profile). */
+/** Unter dem Namen des Bereichs: was die gewählte Stufe darf, dazu alle Stufen zum Aufklappen. */
+export function LevelInfo({ area, value }: { area: ProfileArea; value: number }) {
+  const current = area.levels[value];
+  const described = area.levels.slice(1).filter((level) => level.text);
+  return (
+    <>
+      <span className="small perm-hint" aria-live="polite">
+        {current?.text ? (
+          <>
+            <strong>{current.label}:</strong> {current.text}
+          </>
+        ) : (
+          area.hint
+        )}
+      </span>
+      {described.length > 1 && (
+        <details className="perm-level-list">
+          <summary>Stufen im Überblick</summary>
+          <dl>
+            {described.map((level) => (
+              <div key={level.label}>
+                <dt>{level.label}</dt>
+                <dd>{level.text}</dd>
+              </div>
+            ))}
+          </dl>
+        </details>
+      )}
+    </>
+  );
+}
+
 export function LevelSelect({
   area,
   value,
@@ -401,7 +434,7 @@ function ProfileEditor({
               <div key={area.key} className="perm-section-row-grid perm-cols-2">
                 <span>
                   <span className="perm-area-name">{area.name}</span>
-                  <span className="small perm-hint">{area.hint}</span>
+                  <LevelInfo area={area} value={levels[area.key] ?? 0} />
                 </span>
                 <LevelSelect
                   area={area}

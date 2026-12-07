@@ -12,7 +12,7 @@ import { FilterBar } from "../components/FilterBar";
 import { InfoTip } from "../components/InfoTip";
 import { ShowMore, useShowMore } from "../components/ShowMore";
 import { SplitHandle, useSplit } from "../components/SplitHandle";
-import { LevelSelect, ProfileBadge, ProfilesView } from "./PermissionProfiles";
+import { LevelInfo, LevelSelect, ProfileBadge, ProfilesView } from "./PermissionProfiles";
 import {
   baselineOf,
   groupBySection,
@@ -32,7 +32,7 @@ export interface PermissionArea {
   name: string;
   hint: string;
   section: string;
-  levels: { label: string }[];
+  levels: { label: string; text?: string }[];
 }
 
 export interface PermissionPerson {
@@ -827,7 +827,7 @@ function PersonDetail({
                   <div key={area.key} className="perm-section-row-grid perm-cols-3">
                     <span>
                       <span className="perm-area-name">{area.name}</span>
-                      <span className="small perm-hint">{area.hint}</span>
+                      <LevelInfo area={area} value={level} />
                     </span>
                     <LevelSelect
                       area={area}

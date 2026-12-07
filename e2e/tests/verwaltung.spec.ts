@@ -76,6 +76,12 @@ test("Admin vergibt Rechte je Bereich, sie wirken sofort", async ({
   await detail
     .getByRole("combobox", { name: "Stufe IT-Budget" })
     .selectOption({ label: "Lesen" });
+  // Unter dem Bereich steht, was die gewählte Stufe darf; alle Stufen zum Aufklappen
+  const finance = detail.getByRole("group", { name: "Finanzen" });
+  await expect(finance.getByText(/^Lesen:/)).toBeVisible();
+  await finance.getByText("Stufen im Überblick").click();
+  await expect(finance.getByText(/buchst du Rechnungen/)).toBeVisible();
+  await expectNoA11yViolations(page);
   // Ohne Profil ist jede Stufe eine Abweichung, mit optionaler Begründung
   await detail
     .getByRole("textbox", { name: "Begründung IT-Budget" })

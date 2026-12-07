@@ -54,7 +54,11 @@ const OVERVIEW = {
       name: "IT-Budget",
       hint: "Hinweis",
       section: "Finanzen",
-      levels: [{ label: "Kein Zugriff" }, { label: "Lesen" }, { label: "Bearbeiten" }],
+      levels: [
+        { label: "Kein Zugriff", text: "Der Bereich ist nicht zu sehen." },
+        { label: "Lesen", text: "Du siehst das Budget, änderst aber nichts." },
+        { label: "Bearbeiten", text: "Zusätzlich pflegst du Posten und Rechnungen." },
+      ],
     },
     {
       key: "tools",
@@ -135,9 +139,16 @@ describe("Berechtigungen", () => {
     // Herkunft: Tools aus dem Profil, Budget als Abweichung
     const operations = within(detail).getByRole("group", { name: "Betrieb" });
     expect(within(operations).getByText("IT-Team")).toBeInTheDocument();
+    const finance = within(detail).getByRole("group", { name: "Finanzen" });
+    expect(within(finance).getByText("Stufen im Überblick")).toBeInTheDocument();
     fireEvent.change(within(detail).getByRole("combobox", { name: "Stufe IT-Budget" }), {
       target: { value: "2" },
     });
+    // Unter dem Bereich steht, was die gewählte Stufe darf
+    expect(
+      within(finance).getAllByText("Zusätzlich pflegst du Posten und Rechnungen.")[0],
+    ).toBeInTheDocument();
+    expect(within(finance).getByText("Bearbeiten:")).toBeInTheDocument();
     fireEvent.change(within(detail).getByRole("textbox", { name: "Begründung IT-Budget" }), {
       target: { value: "Vertretung" },
     });
