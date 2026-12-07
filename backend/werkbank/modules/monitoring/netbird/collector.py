@@ -16,6 +16,7 @@ from sqlalchemy.orm import Session
 from werkbank.config import Settings
 from werkbank.core.models import Notification
 from werkbank.core.sessions import now_utc
+from werkbank.modules.monitoring.netbird.areas import watch_of
 from werkbank.modules.monitoring.netbird.checks import Checker, run_https
 from werkbank.modules.monitoring.netbird.client import (
     NetBirdClient,
@@ -366,7 +367,7 @@ def record_changes(
     now: datetime,
 ) -> list[NbChange]:
     """Änderungen an überwachten Gruppen und Policies seit dem letzten Stand speichern."""
-    watch = load_watch(stored(db))
+    watch = watch_of(db)
     if old is None or old_at is None or not watch.active:
         return []
     drafts = detect(old, new, watch)

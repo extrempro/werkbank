@@ -103,6 +103,52 @@ test("NetBird-Bereiche anlegen, freigeben und löschen", async ({ page }) => {
   ).toBeVisible();
 });
 
+test("NetBird-Bereich über Präfixe: Vorschau, Überwachung und Peers", async ({
+  page,
+}) => {
+  await loadSample(page);
+  await loginAs(page, ["NetBird.Reader"], "Nora NetBird");
+  await loginAs(page, ADMIN_ROLES, "Sven System");
+  await page.goto("/monitoring/netbird/bereiche");
+  await page.getByRole("button", { name: "Bereich anlegen" }).click();
+  const form = page.getByRole("region", { name: "Neuer Bereich" });
+  await form.getByRole("textbox", { name: /Name/ }).fill("Vertrieb");
+  const prefix = form.getByRole("textbox", { name: /Präfix hinzufügen/ });
+  await prefix.fill("GRP-Beispiel-Vert");
+  await expect(form.getByText("Trifft heute 1 Gruppe.")).toBeVisible();
+  await prefix.press("Enter");
+  await expect(
+    form.getByRole("list", { name: "Gruppen über Präfixe" }),
+  ).toContainText("grp-beispiel-vertrieb");
+  await form
+    .getByRole("combobox", { name: "Person oder Profil hinzufügen" })
+    .fill("Nora");
+  await page.getByRole("option", { name: /Nora NetBird/ }).click();
+  await expectNoA11yViolations(page);
+  await form.getByRole("button", { name: "Bereich anlegen" }).click();
+  await expect(
+    page.getByText("Der Bereich „Vertrieb“ ist angelegt."),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("row").filter({ hasText: "Vertrieb" }),
+  ).toContainText("Präfix „GRP-Beispiel-Vert“ · 1 Gruppe");
+
+  // Nur die Peers der Gruppe über das Präfix
+  await loginAs(page, ["NetBird.Reader"], "Nora NetBird");
+  const peers = await page.request.get("/api/monitoring/netbird/peers");
+  const data = (await peers.json()) as { rows: { name: string }[] };
+  expect(data.rows.map((row) => row.name).sort()).toEqual([
+    "nb-peer-19",
+    "nb-peer-23",
+  ]);
+  // Die Gruppen des Bereichs sind überwacht
+  await page.goto("/monitoring/netbird/gruppen");
+  await expect(page.getByRole("region", { name: /^Überwacht/ })).toContainText(
+    "aus den NetBird-Bereichen",
+  );
+  await expectNoA11yViolations(page);
+});
+
 test("Fremder NetBird-Bereich zeigt Peers nur mit Namen", async ({ page }) => {
   await loadSample(page);
   await loginAs(page, ["NetBird.Reader"], "Nora NetBird");

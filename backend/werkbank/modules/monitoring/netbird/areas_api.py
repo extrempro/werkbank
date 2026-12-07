@@ -27,9 +27,11 @@ from werkbank.modules.monitoring.netbird.areas import (
     ROLE_READ,
     access_of,
     area_group_ids,
+    area_prefixes,
 )
 from werkbank.modules.monitoring.netbird.collector import latest_state
 from werkbank.modules.monitoring.netbird.models import NbArea, NbAreaGrant
+from werkbank.modules.monitoring.prefixes import PREFIX_LEN, PREFIX_MAX, clean_prefixes
 
 router = APIRouter(prefix="/api/monitoring/netbird/areas")
 MODULE = "monitoring"
@@ -102,7 +104,11 @@ class AreaOut(BaseModel):
     id: int
     name: str
     all_groups: bool
+    # Direkt gewählte Gruppen
     groups: list[GroupRef]
+    # Präfixe der Gruppennamen und die Gruppen, die sie heute treffen
+    prefixes: list[str]
+    prefix_groups: list[GroupRef]
     peers: int
     # Peers, die auch in einem anderen Bereich liegen
     shared: int
@@ -155,8 +161,8 @@ def _catalog(db: Session) -> tuple[dict[str, str], dict[str, int], list[dict[str
     return names, counts, peers
 
 
-def _peer_in(peer: dict[str, Any], area: NbArea) -> bool:
-    return area.all_groups or bool(set(peer.get("groups") or []) & area_group_ids(area))
+def _peer_in(peer: dict[str, Any], area: NbArea, catalog: dict[str, str]) -> bool:
+    return area.all_groups or bool(set(peer.get("groups") or []) & area_group_ids(area, catalog))
 
 
 def _overview(db: Session) -> AreasAdminOut:
@@ -172,16 +178,17 @@ def _overview(db: Session) -> AreasAdminOut:
     profiles = {row.id: row.name for row in db.scalars(select(PermissionProfile))}
     members: dict[str, list[int]] = {}
     for area in areas:
-        for gid in area_group_ids(area):
+        for gid in area_group_ids(area, names):
             members.setdefault(gid, []).append(area.id)
     out: list[AreaOut] = []
     for area in areas:
-        inside = [peer for peer in peers if _peer_in(peer, area)]
+        inside = [peer for peer in peers if _peer_in(peer, area, names)]
         shared = sum(
             1
             for peer in inside
-            if any(other.id != area.id and _peer_in(peer, other) for other in areas)
+            if any(other.id != area.id and _peer_in(peer, other, names) for other in areas)
         )
+        direct = area_group_ids(area)
         own = []
         for grant in grants:
             if grant.area_id != area.id:
@@ -211,6 +218,15 @@ def _overview(db: Session) -> AreasAdminOut:
                     for group in area.groups or []
                     if isinstance(group, dict) and (gid := str(group.get("id")))
                 ],
+                prefixes=list(area_prefixes(area)),
+                prefix_groups=sorted(
+                    (
+                        GroupRef(id=gid, name=names[gid])
+                        for gid in area_group_ids(area, names) - direct
+                        if gid in names
+                    ),
+                    key=lambda item: item.name.lower(),
+                ),
                 peers=len(inside),
                 shared=shared,
                 grants=own,
@@ -263,6 +279,9 @@ class AreaIn(BaseModel):
     name: str = Field(min_length=1, max_length=80)
     all_groups: bool = False
     groups: list[GroupRef] = Field(default_factory=list, max_length=GROUPS_MAX)
+    prefixes: list[Annotated[str, Field(max_length=PREFIX_LEN)]] = Field(
+        default_factory=list, max_length=PREFIX_MAX
+    )
     grants: list[GrantIn] = Field(default_factory=list, max_length=GRANTS_MAX)
 
 
@@ -285,8 +304,9 @@ def _apply(db: Session, area: NbArea, body: AreaIn) -> None:
         if group.id not in names:
             raise _invalid(f"Die Gruppe {group.id} gibt es in NetBird nicht (oder sie ist „All“).")
         groups[group.id] = names[group.id]
-    if not body.all_groups and not groups:
-        raise _invalid("Wähle mindestens eine Gruppe oder „Alle Gruppen“.")
+    prefixes = clean_prefixes(body.prefixes)
+    if not body.all_groups and not groups and not prefixes:
+        raise _invalid("Wähle mindestens eine Gruppe, ein Präfix oder „Alle Gruppen“.")
     seen_users: set[uuid.UUID] = set()
     seen_profiles: set[int] = set()
     for grant in body.grants:
@@ -306,6 +326,7 @@ def _apply(db: Session, area: NbArea, body: AreaIn) -> None:
     area.name = name
     area.all_groups = body.all_groups
     area.groups = [] if body.all_groups else [{"id": k, "name": v} for k, v in groups.items()]
+    area.prefixes = [] if body.all_groups else prefixes
     area.updated_at = now_utc()
     db.flush()
     db.execute(delete(NbAreaGrant).where(NbAreaGrant.area_id == area.id))
@@ -334,6 +355,7 @@ def _audit(db: Session, request: Request, user: CurrentUser, action: str, area: 
             "name": area.name,
             "alle_gruppen": area.all_groups,
             "gruppen": len(area.groups or []),
+            "praefixe": list(area_prefixes(area)),
         },
     )
 
@@ -387,8 +409,8 @@ def area_tasks(db: Session, user: CurrentUser, settings: Settings) -> list[TaskI
     areas = list(db.scalars(select(NbArea)))
     if not areas or any(area.all_groups for area in areas):
         return []
-    assigned = set().union(*(area_group_ids(area) for area in areas))
     names, _, peers = _catalog(db)
+    assigned = set().union(*(area_group_ids(area, names) for area in areas))
     loose: set[str] = set()
     for peer in peers:
         groups = set(peer.get("groups") or []) & set(names)

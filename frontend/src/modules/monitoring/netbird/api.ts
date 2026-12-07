@@ -347,7 +347,9 @@ export interface NbWatchPreview {
 export interface NbChanges extends NbBase {
   watch: NbWatchPreview & {
     active: boolean;
+    /** Präfixe der Bereiche; dazu kommen direkt gewählte Gruppen */
     group_prefixes: string[];
+    groups_active?: boolean;
     policy_prefixes: string[];
     by_group: boolean;
   };
@@ -476,7 +478,7 @@ export interface NbNotify {
 }
 
 export interface NbWatchInput {
-  group_prefixes: string;
+  /* Die überwachten Gruppen kommen aus den NetBird-Bereichen */
   policy_prefixes: string;
   by_prefix: boolean;
   by_group: boolean;

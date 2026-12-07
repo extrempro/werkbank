@@ -15,14 +15,16 @@ from sqlalchemy.orm import Session
 
 from tests.test_admin_settings import HEADERS, settings_with_key
 from tests.test_auth import client_for, login_as, make_app
-from tests.test_netbird import CHECKER, configure_watch, fetched
+from tests.test_netbird import CHECKER, CONFIG, configure_watch, fetched
 from tests.test_netbird import db as netbird_db  # noqa: F401  (Fixture)
 from werkbank.config import Settings
 from werkbank.core.models import User
 from werkbank.core.sessions import now_utc
-from werkbank.modules.monitoring.netbird import collector, sample
-from werkbank.modules.monitoring.netbird.areas import build_scope
+from werkbank.modules.monitoring.netbird import collector, sample, watch
+from werkbank.modules.monitoring.netbird.areas import build_scope, watch_of, watched_by_areas
+from werkbank.modules.monitoring.netbird.client import NetBirdClient
 from werkbank.modules.monitoring.netbird.models import NbArea, NbAreaGrant, NbChange
+from werkbank.modules.monitoring.netbird.normalize import fetch
 from werkbank.modules.monitoring.netbird.notifications import netbird_notifications
 
 BASE = "/api/monitoring/netbird"
@@ -250,3 +252,79 @@ def test_notifications_follow_areas(db: Session, tmp_path: Path) -> None:
         assert event.user_ids is not None
         assert {it_reader.id, it_approver.id, admin.id} <= event.user_ids
         assert sales_approver.id not in event.user_ids
+
+
+# --- Präfixe (0.250.0) ---------------------------------------------------------------------------
+
+
+def test_prefixes_select_groups_and_changes() -> None:
+    data = fetched()
+    sales = build_scope(data, [NbArea(id=1, name="V", groups=[], prefixes=["GRP-Beispiel-Vert"])])
+    assert sales.groups == {"g-vertrieb"} and sales.peers == {"p-19", "p-23"}
+    both = build_scope(
+        data, [NbArea(id=2, name="IT+R", groups=[IT], prefixes=["grp-beispiel-rout"])]
+    )
+    assert both.groups == {"g-it", "g-router"}
+    assert both.peers == {"p-07", "p-router-01", "p-router-02"}
+    # „All“ zählt nie, auch nicht mit passendem Präfix
+    assert build_scope(data, [NbArea(id=3, name="A", groups=[], prefixes=["A"])]).groups == set()
+    # Gelöschte Gruppe mit passendem Namen gehört weiter dazu
+    gone = NbChange(kind="group", object_id="g-weg", object_name="grp-beispiel-vertrieb-alt")
+    assert sales.has_change(gone)
+    assert not both.has_change(gone)
+
+
+def test_watch_follows_areas() -> None:
+    it = NbArea(id=1, name="IT", groups=[IT], prefixes=["grp-beispiel-vert"])
+    everything = NbArea(id=2, name="Alle", all_groups=True, groups=[], prefixes=[])
+    prefixes, ids = watched_by_areas([it, everything])
+    assert prefixes == ("grp-beispiel-vert",) and ids == frozenset({"g-it"})
+    settings = watch.WatchSettings(group_prefixes=prefixes, group_ids=ids)
+    assert settings.watches("g-it", "grp-beispiel-it")
+    assert settings.watches("g-neu", "GRP-Beispiel-Vertrieb-Nord")
+    assert not settings.watches("g-router", "grp-beispiel-router")
+    assert not settings.watches("g-all", "All")
+    old = fetched()
+    new = fetch(NetBirdClient(CONFIG, sample.changed_transport)).data
+    drafts = {(d.object_id, d.action) for d in watch.detect(old, new, settings)}
+    # Vertrieb über das Präfix, das neue Labor gehört keinem Bereich
+    assert ("g-vertrieb", "mitglieder") in drafts and ("g-labor", "angelegt") not in drafts
+    # Nur „Alle Gruppen“: nichts wird zusätzlich überwacht (entschieden)
+    assert watched_by_areas([everything]) == ((), frozenset())
+
+
+@pytest.mark.db
+def test_watch_of_uses_areas(db: Session, tmp_path: Path) -> None:
+    setup(db, tmp_path)
+    # Ohne Bereiche bleiben die gespeicherten Präfixe (Beispieldaten)
+    assert watch_of(db).group_prefixes == ("grp-beispiel-",)
+    area(db, "Labor", [], prefixes=["grp-beispiel-lab"])
+    current = watch_of(db)
+    assert current.group_prefixes == ("grp-beispiel-lab",) and current.group_ids == frozenset()
+
+
+@pytest.mark.db
+def test_admin_area_with_prefixes(db: Session, tmp_path: Path) -> None:
+    settings = setup(db, tmp_path)
+    client = client_for(make_app(settings))
+    person(client, db, "nbb-p-admin", ["NetBird.Reader", "NetBird.Approver", "NetBird.Admin"])
+    body: dict[str, Any] = {
+        "name": "Vertrieb und IT",
+        "groups": [{"id": "g-it"}],
+        "prefixes": [" grp-beispiel-vert ", "GRP-BEISPIEL-VERT", ""],
+        "grants": [],
+    }
+    created = client.post(f"{BASE}/areas", json=body, headers=HEADERS)
+    assert created.status_code == 201, created.text
+    row = next(a for a in created.json()["areas"] if a["name"] == "Vertrieb und IT")
+    assert row["prefixes"] == ["grp-beispiel-vert"]
+    assert [g["name"] for g in row["prefix_groups"]] == ["grp-beispiel-vertrieb"]
+    assert [g["id"] for g in row["groups"]] == ["g-it"] and row["peers"] == 3
+    groups = {g["id"]: g["areas"] for g in created.json()["groups"]}
+    assert groups["g-vertrieb"] == [row["id"]]
+    only_prefix = {**body, "name": "Nur Präfix", "groups": [], "prefixes": ["grp-beispiel-s"]}
+    assert client.post(f"{BASE}/areas", json=only_prefix, headers=HEADERS).status_code == 201
+    too_many = {**body, "name": "Viele", "prefixes": [f"p{i}" for i in range(21)]}
+    assert client.post(f"{BASE}/areas", json=too_many, headers=HEADERS).status_code == 422
+    nothing = {**body, "name": "Leer", "groups": [], "prefixes": [" "]}
+    assert client.post(f"{BASE}/areas", json=nothing, headers=HEADERS).status_code == 422

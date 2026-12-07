@@ -13770,6 +13770,33 @@ input[type="file"] {
   padding: 0;
 }
 
+/* Bereiche: Präfix eingeben, darunter „Hinzufügen“ (bündig, auch wenn der Hinweis umbricht) */
+.mon-area-prefix-add {
+  display: grid;
+  gap: 8px;
+  justify-items: start;
+}
+
+.mon-area-prefix-add > .field {
+  justify-self: stretch;
+  max-width: 32rem;
+}
+
+.mon-area-prefix-hits {
+  display: grid;
+  gap: 4px;
+}
+
+.mon-area-prefix-hits > p {
+  margin: 0;
+}
+
+.mon-area-prefix-line {
+  display: block;
+  color: var(--farbe-text-leise);
+  font-size: 0.875rem;
+}
+
 .mon-area-chip .icon-button {
   border-radius: 50%;
 }

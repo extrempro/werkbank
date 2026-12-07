@@ -27,6 +27,7 @@ const ZABBIX_AREAS: AreaAdminConfig = {
   moduleLabel: "IT-Monitoring · Zabbix",
   sub: "Hostgruppen zu Bereichen bündeln, festlegen, wer welchen Bereich sieht, und Benachrichtigungen je Bereich.",
   term: "monitoring.bereich",
+  prefixTerm: "monitoring.bereich_praefix",
   group: { one: "Hostgruppe", many: "Hostgruppen", all: "Alle Hostgruppen" },
   object: { one: "Host", many: "Hosts" },
   roles: [

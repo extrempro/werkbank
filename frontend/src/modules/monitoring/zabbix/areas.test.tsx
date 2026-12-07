@@ -91,6 +91,8 @@ const admin: AreasAdmin = {
       name: "IT",
       all_groups: false,
       groups: [{ id: "11", name: "Server" }],
+      prefixes: ["srv-"],
+      prefix_groups: [{ id: "13", name: "srv-web" }],
       hosts: 4,
       shared: 1,
       notify: true,
@@ -113,6 +115,8 @@ const admin: AreasAdmin = {
   groups: [
     { id: "11", name: "Server", hosts: 4, areas: [1] },
     { id: "12", name: "Gebäudetechnik", hosts: 2, areas: [] },
+    { id: "13", name: "srv-web", hosts: 1, areas: [1] },
+    { id: "14", name: "SRV-Datenbank", hosts: 1, areas: [] },
   ],
   unassigned: [{ id: "12", name: "Gebäudetechnik", hosts: 2, areas: [] }],
   people: [{ id: "u-1", oid: "oid-1", name: "Ina Beispiel" }],
@@ -127,6 +131,7 @@ describe("MonitoringAreasPage", () => {
     expect(screen.getByText("Eine Hostgruppe gehört zu keinem Bereich.", { exact: false }));
     expect(screen.getByText("ab Hoch")).toBeVisible();
     expect(screen.getByText(/1 auch in anderen Bereichen/)).toBeVisible();
+    expect(screen.getByText(/Präfix „srv-“ · 1 Hostgruppe/)).toBeVisible();
   });
 
   it("legt einen Bereich mit Gruppe, Person und Benachrichtigung an", async () => {
@@ -147,6 +152,22 @@ describe("MonitoringAreasPage", () => {
     expect(within(form).getByRole("list", { name: "Gewählte Hostgruppen" })).toHaveTextContent(
       "Gebäudetechnik",
     );
+
+    // Präfix: Vorschau beim Tippen, dann alle Treffer (ohne Groß-/Kleinschreibung)
+    const prefix = within(form).getByRole("textbox", { name: /Präfix hinzufügen/ });
+    fireEvent.click(within(form).getByRole("button", { name: "Hinzufügen" }));
+    expect(within(form).getByText(/Gib den Anfang der Namen ein/)).toBeVisible();
+    fireEvent.change(prefix, { target: { value: "srv-" } });
+    expect(within(form).getByText("Trifft heute 2 Hostgruppen.")).toBeVisible();
+    fireEvent.keyDown(prefix, { key: "Enter" });
+    expect(within(form).getByRole("list", { name: "Gewählte Präfixe" })).toHaveTextContent("srv-");
+    expect(within(form).getByRole("list", { name: "Hostgruppen über Präfixe" })).toHaveTextContent(
+      /srv-web.*SRV-Datenbank|SRV-Datenbank.*srv-web/,
+    );
+    fireEvent.change(prefix, { target: { value: "SRV-" } });
+    fireEvent.click(within(form).getByRole("button", { name: "Hinzufügen" }));
+    expect(within(form).getByText("Dieses Präfix steht schon in der Liste.")).toBeVisible();
+    fireEvent.change(prefix, { target: { value: "" } });
 
     const target = within(form).getByRole("combobox", { name: "Person oder Profil hinzufügen" });
     fireEvent.focus(target);
@@ -170,6 +191,7 @@ describe("MonitoringAreasPage", () => {
       name: "Haustechnik",
       all_groups: false,
       groups: [{ id: "12" }],
+      prefixes: ["srv-"],
       notify: true,
       min_severity: 5,
       grants: [{ user_id: "u-1", profile_id: null, role: "berichte", others: true }],

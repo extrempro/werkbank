@@ -171,8 +171,10 @@ class NbArea(Base):
     """NetBird-Bereich: Gruppen aus NetBird, die eine Abteilung sieht
     (spec.md 8b, „NetBird-Bereiche“).
 
-    ``groups`` [{id, name}] der Gruppen (nie „All“); ``all_groups`` umfasst alle Peers. Ein Peer
-    gehört zu jedem Bereich, in dem eine seiner Gruppen liegt.
+    ``groups`` [{id, name}] der direkt gewählten Gruppen (nie „All“), ``prefixes`` Präfixe der
+    Gruppennamen (auch für später angelegte Gruppen); ``all_groups`` umfasst alle Peers. Ein Peer
+    gehört zu jedem Bereich, in dem eine seiner Gruppen liegt. Gewählte Gruppen und Präfixe
+    bestimmen zugleich, welche Gruppen die Werkbank auf Änderungen überwacht.
     """
 
     __tablename__ = "mon_nb_areas"
@@ -181,6 +183,7 @@ class NbArea(Base):
     name: Mapped[str] = mapped_column(String(80), unique=True)
     all_groups: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
     groups: Mapped[list[Any]] = mapped_column(JSONB, default=list)
+    prefixes: Mapped[list[Any]] = mapped_column(JSONB, default=list, server_default="[]")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()

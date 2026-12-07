@@ -250,6 +250,8 @@ class ZbxArea(Base):
     name: Mapped[str] = mapped_column(String(80), unique=True)
     all_groups: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
     groups: Mapped[list[Any]] = mapped_column(JSONB, default=list)
+    # Präfixe der Hostgruppen-Namen (auch für später angelegte Hostgruppen)
+    prefixes: Mapped[list[Any]] = mapped_column(JSONB, default=list, server_default="[]")
     # Benachrichtigung zu neuen Warnungen ab dieser Schwere (0 … 5) an die Freigaben „Lesen“;
     # gemeldet werden nur Warnungen, die nach dem Einschalten beginnen
     notify: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")

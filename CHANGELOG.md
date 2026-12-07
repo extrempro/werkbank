@@ -4,6 +4,20 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.250.0] – 2026-12-07
+
+### Neu
+
+- **Bereiche: Präfixe für Gruppen (NetBird) und Hostgruppen (Zabbix).** Bis zu 20 Präfixe je Bereich, Groß-/Kleinschreibung egal, auch für später angelegte Gruppen, kombinierbar mit einzeln gewählten; Spalte `prefixes` in `mon_nb_areas` und `mon_zbx_areas` (Migration `0135`). Die Pflege zeigt beim Tippen die heutigen Treffer; die API liefert `prefixes` und `prefix_groups`. Gemeinsame Prüfung in `monitoring/prefixes.py`. „All“ zählt in NetBird nie; Änderungen an gelöschten Gruppen gehören über den Namen zum Bereich.
+
+### Geändert
+
+- **NetBird: überwacht werden die Gruppen der Bereiche.** Gruppen & Policies nutzt die einzeln gewählten Gruppen und Präfixe aller NetBird-Bereiche (`areas.watch_of`); „Alle Gruppen“ macht nichts zusätzlich überwacht. Das Feld „Präfixe für Gruppen“ unter Verwaltung › NetBird entfällt (`/api/admin/settings/netbird/watch` ohne `group_prefixes`), die Präfixe für Policies bleiben. Migration `0135` legt aus den bisherigen Gruppen-Präfixen den Bereich „Überwachte Gruppen“ ohne Freigaben an. Ohne einen einzigen Bereich gelten gespeicherte Präfixe weiter (Beispieldaten). Kennzeichnungen „fremde Gruppe“ und „von Hand“ beziehen sich auf die Gruppen der Bereiche.
+
+
+### Tests
+
+- E2E `tickets-bereich-assistent`: mehr Zeit (`test.slow()`), weil die Seite „Bereiche verwalten“ nach den übrigen Ticket-Tests viele Bereiche enthält und die axe-Prüfung länger braucht.
 ## [0.249.0] – 2026-12-07
 
 ### Neu

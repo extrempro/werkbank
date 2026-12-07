@@ -1,8 +1,9 @@
-"""Gruppen & Policies (Phase 5): überwachte Objekte per Präfix, Änderungen erkennen und melden.
+"""Gruppen & Policies (Phase 5): überwachte Objekte, Änderungen erkennen und melden.
 
-Überwacht werden Gruppen, deren Name mit einem der Präfixe beginnt (Groß-/Kleinschreibung egal),
-und Policies (Richtlinien), deren Name mit einem Policy-Präfix beginnt und/oder die eine
-überwachte Gruppe als Quelle oder Ziel nutzen (beides einzeln schaltbar).
+Überwacht werden die Gruppen der NetBird-Bereiche (direkt gewählt oder über Präfixe ihrer Namen,
+Groß-/Kleinschreibung egal; seit 0.250.0, vorher eigene Präfixe in der Verwaltung) und Policies
+(Richtlinien), deren Name mit einem Policy-Präfix beginnt und/oder die eine überwachte Gruppe
+als Quelle oder Ziel nutzen (beides einzeln schaltbar).
 
 Bei jedem Abruf vergleicht die Werkbank die überwachten Objekte mit dem Stand des letzten Abrufs
 (beide mit den aktuellen Einstellungen bewertet, damit eine geänderte Einstellung keine
@@ -36,13 +37,16 @@ NOTIFY_DEFAULTS = {
 # Ereignisse dürfen etwas vor dem letzten Abruf liegen (Uhren, Verzögerung)
 EVENT_SLACK = timedelta(minutes=2)
 SCIM = "Entra (SCIM)"
-MANUAL = ("von_hand", "Die Gruppe hat das Präfix, kommt aber nicht über SCIM.")
+MANUAL = ("von_hand", "Die überwachte Gruppe kommt nicht über SCIM, sie wird von Hand gepflegt.")
 UNKNOWN = "unbekannt (per Abgleich erkannt)"
 
 
 @dataclass(frozen=True)
 class WatchSettings:
+    # Aus den NetBird-Bereichen (``areas.watch_of``). Gespeicherte Präfixe gelten nur, solange es
+    # keinen Bereich gibt (Beispieldaten); die Verwaltung pflegt sie seit 0.250.0 nicht mehr.
     group_prefixes: tuple[str, ...] = ()
+    group_ids: frozenset[str] = frozenset()
     policy_prefixes: tuple[str, ...] = ()
     by_prefix: bool = True
     by_group: bool = True
@@ -53,8 +57,17 @@ class WatchSettings:
     auto_confirm: bool = True
 
     @property
+    def groups_active(self) -> bool:
+        return bool(self.group_prefixes) or bool(self.group_ids)
+
+    @property
     def active(self) -> bool:
-        return bool(self.group_prefixes) or (self.by_prefix and bool(self.policy_prefixes))
+        return self.groups_active or (self.by_prefix and bool(self.policy_prefixes))
+
+    def watches(self, group_id: str, name: str) -> bool:
+        if name == ALL:
+            return False
+        return group_id in self.group_ids or _starts(name, self.group_prefixes)
 
 
 def _names(value: object) -> tuple[str, ...]:
@@ -92,12 +105,12 @@ def _starts(name: str, prefixes: Iterable[str]) -> bool:
 
 
 def watched_groups(data: Mapping[str, Any], watch: WatchSettings) -> dict[str, Mapping[str, Any]]:
-    if not watch.group_prefixes:
+    if not watch.groups_active:
         return {}
     return {
         g["id"]: g
         for g in data.get("groups") or []
-        if g.get("id") and _starts(str(g.get("name") or ""), watch.group_prefixes)
+        if g.get("id") and watch.watches(str(g["id"]), str(g.get("name") or ""))
     }
 
 
@@ -230,12 +243,12 @@ def _member_summary(before: Sequence[str], after: Sequence[str]) -> str:
 
 
 def _foreign(data: Mapping[str, Any], policy: Mapping[str, Any], watch: WatchSettings) -> set[str]:
-    """Gruppen ohne Präfix oder „All“ in einer überwachten Policy."""
+    """Gruppen außerhalb der Bereiche oder „All“ in einer überwachten Policy."""
     groups = {g["id"]: g for g in data.get("groups") or [] if g.get("id")}
     out = set()
     for gid in _policy_groups(policy):
         name = group_name(groups, gid)
-        if name == ALL or not _starts(name, watch.group_prefixes):
+        if not watch.watches(str(gid), name):
             out.add(name)
     return out
 
@@ -253,12 +266,7 @@ def _group_drafts(
         if group is None:
             continue
         scim = group.get("issued") == "integration"
-        manual = (not scim) and _starts(str(group.get("name") or ""), watch.group_prefixes)
-        flag = (
-            ("von_hand", "Die Gruppe hat das Präfix, kommt aber nicht über SCIM.")
-            if manual
-            else ("", "")
-        )
+        flag = MANUAL if not scim else ("", "")
         name = str(group.get("name") or gid)
         if prev is None and cur is not None:
             view = group_view(new, cur)
@@ -371,13 +379,13 @@ def _policy_drafts(
             continue
         name = str(policy.get("name") or pid)
         flag, flag_text = "", ""
-        if cur is not None and watch.group_prefixes:
+        if cur is not None and watch.groups_active:
             added = _foreign(new, cur, watch) - (_foreign(old, prev, watch) if prev else set())
             if added:
                 flag = "fremde_gruppe"
                 flag_text = (
                     f"Die überwachte Policy nutzt jetzt {', '.join(sorted(added))}, "
-                    "eine Gruppe ohne Präfix oder „All“."
+                    "eine Gruppe außerhalb der NetBird-Bereiche oder „All“."
                 )
         if prev is None and cur is not None:
             out.append(

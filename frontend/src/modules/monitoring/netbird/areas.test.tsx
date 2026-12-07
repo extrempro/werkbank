@@ -121,7 +121,48 @@ describe("NetBird-Bereiche", () => {
       name: "IT",
       all_groups: false,
       groups: [{ id: "g-it" }],
+      prefixes: [],
       grants: [{ user_id: "u-1", profile_id: null, role: "bestaetigen", others: false }],
+    });
+  });
+
+  it("legt einen Bereich nur über Präfixe an", async () => {
+    const admin = {
+      areas: [],
+      groups: [
+        { id: "g-v1", name: "grp-vertrieb-nord", peers: 2, areas: [] },
+        { id: "g-v2", name: "GRP-Vertrieb-Süd", peers: 1, areas: [] },
+        { id: "g-it", name: "grp-it", peers: 1, areas: [] },
+      ],
+      unassigned: [],
+      people: [],
+      profiles: [],
+    };
+    const calls = stub({ "GET /api/monitoring/netbird/areas": admin, "POST ": admin });
+    render(<NetbirdAreasPage />);
+    fireEvent.click(await screen.findByRole("button", { name: "Bereich anlegen" }));
+    const form = screen.getByRole("region", { name: "Neuer Bereich" });
+    expect(within(form).getByText(/überwacht die Werkbank auch auf Änderungen/)).toBeVisible();
+    fireEvent.change(within(form).getByRole("textbox", { name: /Name/ }), {
+      target: { value: "Vertrieb" },
+    });
+    const prefix = within(form).getByRole("textbox", { name: /Präfix hinzufügen/ });
+    fireEvent.change(prefix, { target: { value: "grp-vertrieb-" } });
+    fireEvent.click(within(form).getByRole("button", { name: "Hinzufügen" }));
+    fireEvent.change(prefix, { target: { value: "grp-labor-" } });
+    expect(
+      within(form).getByText(/Trifft heute keine Gruppe; künftige mit diesem Anfang/),
+    ).toBeVisible();
+    fireEvent.keyDown(prefix, { key: "Enter" });
+    expect(within(form).getByText("Die Präfixe treffen heute 2 Gruppen:")).toBeVisible();
+    fireEvent.click(within(form).getByRole("button", { name: "Präfix grp-labor- entfernen" }));
+    fireEvent.click(within(form).getByRole("button", { name: "Bereich anlegen" }));
+    await waitFor(() => expect(calls.some((call) => call.method === "POST")).toBe(true));
+    const post = calls.find((call) => call.method === "POST")!;
+    expect(JSON.parse(post.body)).toMatchObject({
+      name: "Vertrieb",
+      groups: [],
+      prefixes: ["grp-vertrieb-"],
     });
   });
 });

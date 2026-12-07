@@ -222,6 +222,11 @@ export const HELP = {
     text: "Ein Bereich fasst Hostgruppen aus Zabbix zusammen, zum Beispiel für die IT oder eine andere Abteilung. Du siehst nur die Bereiche, die für dich freigegeben sind.",
     topic: ["it-monitoring", "zabbix-bereiche"],
   },
+  "monitoring.bereich_praefix": {
+    term: "Präfix für Hostgruppen",
+    text: "Alle Hostgruppen, deren Name so beginnt, gehören zum Bereich, auch neue. Du kannst mehrere Präfixe und einzelne Hostgruppen kombinieren.",
+    topic: ["it-monitoring", "zabbix-bereiche"],
+  },
   "zabbix.nicht-erreichbar": {
     term: "Nicht erreichbar",
     text: "Keine Schnittstelle des Hosts antwortet Zabbix. Hosts in Wartung zählen hier nicht mit.",
@@ -373,6 +378,11 @@ export const HELP = {
     text: "Ein Bereich fasst Gruppen aus NetBird zusammen, zum Beispiel für die IT oder eine andere Abteilung. Du siehst nur die Bereiche, die für dich freigegeben sind.",
     topic: ["it-monitoring", "netbird-bereiche"],
   },
+  "netbird.bereich_praefix": {
+    term: "Präfix für Gruppen",
+    text: "Alle Gruppen, deren Name so beginnt, gehören zum Bereich, auch neue. Diese Gruppen überwacht die Werkbank zugleich auf Änderungen.",
+    topic: ["it-monitoring", "netbird-bereiche"],
+  },
   "netbird.erreichbar": {
     term: "Erreichbar",
     text: "Ohne Ping heißt erreichbar: Mindestens ein Routing-Peer des Netzes ist verbunden. Mit Ping muss zusätzlich das Testziel im Netz antworten.",
@@ -430,7 +440,7 @@ export const HELP = {
   },
   "netbird.ueberwacht": {
     term: "Überwacht",
-    text: "Gruppen und Policies, deren Name mit einem eingetragenen Präfix beginnt. Nur ihre Änderungen erkennt, meldet und protokolliert die Werkbank.",
+    text: "Die Gruppen der NetBird-Bereiche und Policies mit eingetragenem Präfix oder überwachter Gruppe. Nur ihre Änderungen erkennt, meldet und protokolliert die Werkbank.",
     topic: ["it-monitoring", "netbird-gruppen"],
   },
   "netbird.fremde_gruppe": {

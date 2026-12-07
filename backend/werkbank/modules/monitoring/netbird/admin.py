@@ -17,6 +17,7 @@ from werkbank.core.app_settings import (
 )
 from werkbank.core.audit import write_audit
 from werkbank.core.deps import DbDep, SettingsDep
+from werkbank.modules.monitoring.netbird.areas import watch_of
 from werkbank.modules.monitoring.netbird.client import (
     NetBirdClient,
     NetBirdError,
@@ -44,6 +45,7 @@ from werkbank.modules.monitoring.netbird.watch import (
     load_watch,
     preview,
 )
+from werkbank.modules.monitoring.prefixes import clean_prefixes
 
 router = APIRouter(prefix="/api/admin/settings/netbird")
 TARGET_PATTERN = r"^$|^[A-Za-z0-9]([A-Za-z0-9.-]{0,252}):(\d{1,5})$"
@@ -368,7 +370,7 @@ class Notify(BaseModel):
 
 
 class WatchIn(BaseModel):
-    group_prefixes: str = Field(default="", max_length=1000)
+    # Die überwachten Gruppen kommen seit 0.250.0 aus den NetBird-Bereichen
     policy_prefixes: str = Field(default="", max_length=1000)
     by_prefix: bool = True
     by_group: bool = True
@@ -380,7 +382,6 @@ class WatchIn(BaseModel):
 
 
 class WatchOut(BaseModel):
-    group_prefixes: str
     policy_prefixes: str
     by_prefix: bool
     by_group: bool
@@ -392,27 +393,12 @@ class WatchOut(BaseModel):
     preview: dict[str, Any]
 
 
-PREFIX_MAX = 20
-PREFIX_LEN = 100
-
-
 def parse_prefixes(value: str) -> list[str]:
-    out: list[str] = []
-    for part in value.split(","):
-        prefix = part.strip()
-        if prefix and prefix.casefold() not in {p.casefold() for p in out}:
-            out.append(prefix)
-    if len(out) > PREFIX_MAX or any(len(p) > PREFIX_LEN for p in out):
-        raise HTTPException(
-            status_code=422,
-            detail=f"Höchstens {PREFIX_MAX} Präfixe mit je bis zu {PREFIX_LEN} Zeichen.",
-        )
-    return out
+    return clean_prefixes(value.split(","))
 
 
 def _watch_settings(body: WatchIn) -> WatchSettings:
     return WatchSettings(
-        group_prefixes=tuple(parse_prefixes(body.group_prefixes)),
         policy_prefixes=tuple(parse_prefixes(body.policy_prefixes)),
         by_prefix=body.by_prefix,
         by_group=body.by_group,
@@ -426,13 +412,12 @@ def _watch_settings(body: WatchIn) -> WatchSettings:
 
 def _preview(db: DbDep, watch: WatchSettings) -> dict[str, Any]:
     state = latest_state(db)
-    return preview(state.data if state else {}, watch)
+    return preview(state.data if state else {}, watch_of(db, watch))
 
 
 def _watch_out(db: DbDep) -> WatchOut:
     watch = load_watch(stored(db))
     return WatchOut(
-        group_prefixes=", ".join(watch.group_prefixes),
         policy_prefixes=", ".join(watch.policy_prefixes),
         by_prefix=watch.by_prefix,
         by_group=watch.by_group,
@@ -452,7 +437,7 @@ def get_watch(user: AdminUser, db: DbDep) -> WatchOut:
 
 @router.post("/watch/preview")
 def preview_watch(body: WatchIn, user: AdminUser, db: DbDep) -> dict[str, Any]:
-    """Treffer der Präfixe auf dem jüngsten Stand, ohne zu speichern."""
+    """Treffer auf dem jüngsten Stand (Gruppen aus den Bereichen), ohne zu speichern."""
     return _preview(db, _watch_settings(body))
 
 
@@ -462,7 +447,6 @@ def put_watch(request: Request, body: WatchIn, user: AdminUser, db: DbDep) -> Wa
     before = load_watch(stored(db))
     data = dict(stored(db))
     data["watch"] = {
-        "group_prefixes": list(watch.group_prefixes),
         "policy_prefixes": list(watch.policy_prefixes),
         "by_prefix": watch.by_prefix,
         "by_group": watch.by_group,
@@ -480,12 +464,10 @@ def put_watch(request: Request, body: WatchIn, user: AdminUser, db: DbDep) -> Wa
         "ueberwachung_geaendert",
         {
             "vorher": {
-                "gruppen": list(before.group_prefixes),
                 "policies": list(before.policy_prefixes),
                 "aufbewahrung": before.retention,
             },
             "nachher": {
-                "gruppen": list(watch.group_prefixes),
                 "policies": list(watch.policy_prefixes),
                 "aufbewahrung": watch.retention,
                 "melden": dict(watch.notify),

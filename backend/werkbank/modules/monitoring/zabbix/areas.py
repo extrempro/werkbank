@@ -1,6 +1,7 @@
 """Monitoring-Bereiche: wer welche Zabbix-Hosts sieht (spec.md 8b, „Monitoring-Bereiche“).
 
-Ein Bereich fasst Hostgruppen zusammen; ein Host gehört zu jedem Bereich, in dem eine seiner
+Ein Bereich fasst Hostgruppen zusammen, direkt gewählt oder über Präfixe ihrer Namen (auch für
+später angelegte Hostgruppen); ein Host gehört zu jedem Bereich, in dem eine seiner
 Gruppen liegt. Freigaben an Personen oder Berechtigungsprofile: „lesen“ (Übersicht, Hosts,
 Warnungen, Wartungen, Berichte mit Details) oder „berichte“ (nur Berichte ohne Hostdetails),
 dazu „others“: andere Bereiche einsehen, nur lesend. Die Stufe „System-Admin“
@@ -11,6 +12,7 @@ Bereichen: `Monitoring.Reader` sieht alles, `Monitoring.Berichte` nur die Berich
 """
 
 import uuid
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
 from typing import Final, Literal
 
@@ -21,6 +23,7 @@ from sqlalchemy.orm import Session
 from werkbank.core.models import UserPermissionProfile
 from werkbank.core.roles import Role
 from werkbank.core.sessions import CurrentUser
+from werkbank.modules.monitoring.prefixes import matches, stored_prefixes
 from werkbank.modules.monitoring.zabbix.models import ZbxArea, ZbxAreaGrant, ZbxHost
 
 ROLE_READ: Final = "lesen"
@@ -29,8 +32,28 @@ ROLE_LABELS = {ROLE_READ: "Lesen", ROLE_REPORTS: "Nur Berichte"}
 Need = Literal["lesen", "berichte"]
 
 
-def area_group_ids(area: ZbxArea) -> set[str]:
-    return {str(group.get("id")) for group in area.groups or [] if isinstance(group, dict)}
+def area_prefixes(area: ZbxArea) -> tuple[str, ...]:
+    return stored_prefixes(area.prefixes)
+
+
+def area_group_ids(area: ZbxArea, catalog: Mapping[str, str] | None = None) -> set[str]:
+    """Hostgruppen des Bereichs: direkt gewählte und, mit ``catalog`` (ID → Name), alle, deren
+    Name mit einem Präfix des Bereichs beginnt."""
+    ids = {str(group.get("id")) for group in area.groups or [] if isinstance(group, dict)}
+    prefixes = area_prefixes(area)
+    if catalog and prefixes:
+        ids |= {gid for gid, name in catalog.items() if matches(name, prefixes)}
+    return ids
+
+
+def host_catalog(hosts: Iterable[ZbxHost]) -> dict[str, str]:
+    """ID → Name der Hostgruppen, an denen Hosts hängen."""
+    out: dict[str, str] = {}
+    for host in hosts:
+        for group in host.groups or []:
+            if isinstance(group, dict) and group.get("id") is not None:
+                out.setdefault(str(group["id"]), str(group.get("name") or group["id"]))
+    return out
 
 
 def area_group_names(area: ZbxArea) -> set[str]:
@@ -42,7 +65,15 @@ def host_group_ids(host: ZbxHost) -> set[str]:
 
 
 def host_in_area(host: ZbxHost, area: ZbxArea) -> bool:
-    return area.all_groups or bool(host_group_ids(host) & area_group_ids(area))
+    if area.all_groups:
+        return True
+    direct = area_group_ids(area)
+    prefixes = area_prefixes(area)
+    return any(
+        str(group.get("id")) in direct or matches(str(group.get("name") or ""), prefixes)
+        for group in host.groups or []
+        if isinstance(group, dict)
+    )
 
 
 @dataclass
@@ -162,9 +193,12 @@ def scope_for(db: Session, user: CurrentUser, bereich: str, need: Need) -> Scope
     detail = access.admin or foreign or all(access.roles.get(i) == ROLE_READ for i in ids)
     if any(area.all_groups for area in chosen):
         return Scope(True, set(), set(), ids, detail=detail, foreign=foreign)
-    groups = set().union(*(area_group_ids(area) for area in chosen))
+    hosts = list(db.scalars(select(ZbxHost)))
+    catalog = host_catalog(hosts)
+    groups = set().union(*(area_group_ids(area, catalog) for area in chosen))
     names = set().union(*(area_group_names(area) for area in chosen))
-    hostids = {host.hostid for host in db.scalars(select(ZbxHost)) if host_group_ids(host) & groups}
+    names |= {catalog[gid] for gid in groups if gid in catalog}
+    hostids = {host.hostid for host in hosts if host_group_ids(host) & groups}
     return Scope(False, hostids, names, ids, detail=detail, foreign=foreign)
 
 
@@ -179,10 +213,11 @@ def readable_hosts(db: Session, user: CurrentUser) -> Scope:
         for area in access.areas.values():
             if area.all_groups:
                 return Scope(True, set(), set(), list(access.areas), detail=True)
-            groups |= area_group_ids(area)
-        hostids = {
-            host.hostid for host in db.scalars(select(ZbxHost)) if host_group_ids(host) & groups
-        }
+        hosts = list(db.scalars(select(ZbxHost)))
+        catalog = host_catalog(hosts)
+        for area in access.areas.values():
+            groups |= area_group_ids(area, catalog)
+        hostids = {host.hostid for host in hosts if host_group_ids(host) & groups}
         return Scope(False, hostids, set(), list(access.areas), detail=True)
     return scope_for(db, user, "", ROLE_READ)
 
