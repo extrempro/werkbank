@@ -1135,14 +1135,18 @@ function WhoView({ data, onFailed }: { data: Overview; onFailed: (text: string) 
       </div>
       {area && rows.length === 0 && <p className="empty">Niemand hat Zugriff auf {area.name}.</p>}
       {area && rows.length > 0 && (
-        <div className="table-wrap" tabIndex={0} role="region" aria-label={`Wer darf ${area.name}`}>
-          <table className="table-sticky">
+        <div
+          className="table-wrap table-sticky"
+          tabIndex={0}
+          role="region"
+          aria-label={`Wer darf ${area.name}`}
+        >
+          <table className="perm-who-table">
             <caption className="visually-hidden">Personen mit Zugriff auf {area.name}</caption>
             <thead>
               <tr>
                 <th scope="col">Person</th>
-                <th scope="col">Stufe</th>
-                <th scope="col">Herkunft</th>
+                <th scope="col">Stufe und Herkunft</th>
               </tr>
             </thead>
             <tbody>
@@ -1159,36 +1163,34 @@ function WhoView({ data, onFailed }: { data: Overview; onFailed: (text: string) 
                       />
                     </td>
                     <td>
-                      {level > 0 ? (
-                        <span className={top ? "pill pill-info" : "pill pill-ok"}>
-                          {area.levels[level]?.label}
-                        </span>
-                      ) : (
-                        <span className="pill pill-neutral">kein Zugriff</span>
-                      )}
-                    </td>
-                    <td>
-                      {origin.kind === "override" ? (
-                        <span className="perm-dev">
-                          <span className="perm-dev-dot" aria-hidden="true" />
-                          Abweichung
-                          {person.overrides[area.key]?.reason
-                            ? ` · ${person.overrides[area.key]?.reason}`
-                            : ""}
-                        </span>
-                      ) : origin.kind === "profile" ? (
-                        <span className="perm-chips">
-                          {origin.from.map((profile) => (
-                            <ProfileBadge
-                              key={profile.id}
-                              profile={profile}
-                              profiles={data.profiles}
-                            />
-                          ))}
-                        </span>
-                      ) : (
-                        "–"
-                      )}
+                      <div className="perm-who-level">
+                        {level > 0 ? (
+                          <span className={top ? "pill pill-info" : "pill pill-ok"}>
+                            {area.levels[level]?.label}
+                          </span>
+                        ) : (
+                          <span className="pill pill-neutral">kein Zugriff</span>
+                        )}
+                        {origin.kind === "override" ? (
+                          <span className="perm-dev">
+                            <span className="perm-dev-dot" aria-hidden="true" />
+                            Abweichung
+                            {person.overrides[area.key]?.reason
+                              ? ` · ${person.overrides[area.key]?.reason}`
+                              : ""}
+                          </span>
+                        ) : origin.kind === "profile" ? (
+                          <span className="perm-chips">
+                            {origin.from.map((profile) => (
+                              <ProfileBadge
+                                key={profile.id}
+                                profile={profile}
+                                profiles={data.profiles}
+                              />
+                            ))}
+                          </span>
+                        ) : null}
+                      </div>
                     </td>
                   </tr>
                 );

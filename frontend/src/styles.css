@@ -17352,6 +17352,17 @@ img.ProseMirror-separator {
   margin-bottom: 12px;
 }
 
+.perm-who-table td {
+  vertical-align: top;
+}
+
+.perm-who-level {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+}
+
 .perm-who-count {
   flex: 1;
   align-self: center;

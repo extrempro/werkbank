@@ -140,8 +140,13 @@ export function ProfilesView({
         </p>
       )}
       {profiles.length > 0 && (
-        <div className="table-wrap" tabIndex={0} role="region" aria-label="Profile und Stufen">
-          <table className="perm-matrix table-sticky">
+        <div
+          className="table-wrap table-sticky"
+          tabIndex={0}
+          role="region"
+          aria-label="Profile und Stufen"
+        >
+          <table className="perm-matrix">
             <caption className="visually-hidden">Profile und ihre Stufen je Bereich</caption>
             <thead>
               <tr>
