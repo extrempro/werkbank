@@ -24,6 +24,23 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.250.0",
+    date: "2026-12-07",
+    summary:
+      "Bereiche in NetBird und Zabbix auch über Präfixe; NetBird überwacht die Gruppen der Bereiche.",
+    sections: [
+      {
+        area: "IT-Monitoring",
+        entries: [
+          "In NetBird › Bereiche und Zabbix › Bereiche wählst du Gruppen jetzt auch über Präfixe: Alle Gruppen, deren Name so beginnt, gehören zum Bereich, auch neue. Mehrere Präfixe und einzelne Gruppen lassen sich mischen.",
+          "Beim Eintippen eines Präfixes siehst du gleich, welche Gruppen es heute trifft. Groß- und Kleinschreibung zählt nicht.",
+          "NetBird überwacht unter Gruppen & Policies jetzt die Gruppen deiner Bereiche. Das eigene Feld für Gruppen-Präfixe in der Verwaltung entfällt.",
+          "Deine bisherigen Gruppen-Präfixe stehen nach dem Update im Bereich „Überwachte Gruppen“. Ihn sehen zunächst nur System-Admins; du kannst ihn umbenennen, aufteilen oder freigeben.",
+        ],
+      },
+    ],
+  },
+  {
     version: "0.249.0",
     date: "2026-12-07",
     summary:
