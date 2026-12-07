@@ -115,6 +115,8 @@ class TicketArea(Base):
     review_days: Mapped[int] = mapped_column(Integer, default=30, server_default=text("30"))
     reopen_policy: Mapped[str] = mapped_column(String(10), default="days", server_default="days")
     reopen_days: Mapped[int] = mapped_column(Integer, default=14, server_default=text("14"))
+    # Postfach vor dem letzten Wechsel: der Assistent nimmt es aus der Gruppe der Ticket-Postfächer
+    mailbox_previous: Mapped[str] = mapped_column(String(320), default="", server_default="")
     mailbox_checked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     mailbox_error: Mapped[str] = mapped_column(Text, default="", server_default="")
     # Fristen (Phase 3): an/aus, Arbeitstage (0 = Montag) und Arbeitszeit in Minuten ab 0 Uhr

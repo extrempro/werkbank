@@ -119,6 +119,7 @@ from werkbank.modules.tickets.bulk_api import router as tickets_bulk_router
 from werkbank.modules.tickets.mail_api import router as tickets_mail_router
 from werkbank.modules.tickets.mail_api import test_router as tickets_mail_test_router
 from werkbank.modules.tickets.mailbox import is_test
+from werkbank.modules.tickets.mailbox_setup import router as tickets_mailbox_router
 from werkbank.modules.tickets.ops_api import router as tickets_ops_router
 from werkbank.modules.tickets.people_api import router as tickets_people_router
 from werkbank.modules.tickets.recent_api import router as tickets_recent_router
@@ -283,6 +284,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(devices_admin_router)
     app.include_router(devices_router)
     # Einstellungen vor den Tickets, damit /api/tickets/settings nicht als Ticket-Nr. gilt
+    app.include_router(tickets_mailbox_router)
     app.include_router(tickets_settings_router)
     app.include_router(tickets_mail_router)
     if is_test(settings):
