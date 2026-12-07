@@ -24,6 +24,24 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.245.0",
+    date: "2026-12-07",
+    summary:
+      "Berechtigungen mit Profilen: Rechte für ganze Gruppen auf einmal pflegen, Ausnahmen je Person.",
+    sections: [
+      {
+        area: "Verwaltung",
+        entries: [
+          "Unter Berechtigungen gibt es jetzt Profile, zum Beispiel „IT-Team“ oder „Controlling“. Ein Profil legt die Stufe für jeden Bereich fest, und du weist es Personen zu. Wer mehrere Profile hat, bekommt je Bereich die höchste Stufe.",
+          "Braucht eine Person etwas anderes, stellst du bei ihr eine Abweichung ein, gern mit Begründung. Woher jede Stufe kommt, siehst du an der Farbe des Profils oder am Punkt für eine Abweichung.",
+          "Bevor du ein Profil änderst, zeigt die Werkbank, wer welche Stufe gewinnt oder verliert. Löschst du ein Profil, behalten alle ihre Stufen.",
+          "Neu ist auch „Wer darf was?“: Je Bereich siehst du alle Personen mit Stufe und Herkunft, alles auch als Excel-Datei.",
+          "Deine bisherigen Rechte bleiben unverändert.",
+        ],
+      },
+    ],
+  },
+  {
     version: "0.244.1",
     date: "2026-12-06",
     summary: "Doku: Inhalt und Kommentare rechts einzeln auf- und zuklappen.",
