@@ -24,6 +24,25 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.247.0",
+    date: "2026-12-07",
+    summary:
+      "IT-Monitoring: Zabbix nach Bereichen aufteilen, mit Rechten und Benachrichtigungen je Bereich.",
+    sections: [
+      {
+        area: "IT-Monitoring",
+        entries: [
+          "Zabbix lässt sich in Monitoring-Bereiche aufteilen, zum Beispiel einen für die IT und einen für eine andere Abteilung. Ein Bereich besteht aus Hostgruppen aus Zabbix.",
+          "Wer die Stufe „Je Bereich“ hat, sieht in Übersicht, Hosts, Wartungen und Berichten nur die Hosts seiner Bereiche. Oben auf den Seiten wählst du den Bereich, wenn du mehrere hast.",
+          "Mit „Andere Bereiche einsehen“ kannst du auch die Bereiche anderer Teams ansehen, nur lesend. Ein Hinweis zeigt dann, dass du gerade einen fremden Bereich siehst.",
+          "Die neue Stufe „System-Admin“ sieht alle Hosts und pflegt die Bereiche unter Zabbix › Bereiche: Hostgruppen, wer den Bereich sieht (Personen oder Profile, „Lesen“ oder „Nur Berichte“) und Benachrichtigungen.",
+          "Je Bereich lässt sich einschalten, dass alle mit „Lesen“ bei neuen Warnungen ab einem Schweregrad eine Benachrichtigung bekommen.",
+          "Bisherige Rechte bleiben erhalten: Sie stehen jetzt im Bereich „Alle Hostgruppen“. Solange es keine Bereiche gibt, ändert sich nichts.",
+        ],
+      },
+    ],
+  },
+  {
     version: "0.246.0",
     date: "2026-12-07",
     summary: "IT-Bestand: Verleih, Ausgabe und Rückgabe mit Tickets verknüpfen.",

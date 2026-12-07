@@ -4,6 +4,12 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.247.0] – 2026-12-07
+
+### Neu
+
+- **IT-Monitoring: Monitoring-Bereiche nach Hostgruppen.** Bereiche fassen Hostgruppen aus Zabbix zusammen (oder alle). Stufen im IT-Monitoring jetzt „Je Bereich“ (`Monitoring.Reader`) und „System-Admin“ (+ neue Rolle `Monitoring.Admin`). Freigaben je Bereich an Profile und Personen mit „Lesen“ oder „Nur Berichte“ und „Andere Bereiche einsehen“ (nur lesend). Übersicht, Hosts, Wartungen und Berichte filtern serverseitig nach Bereich (Auswahl oben, `?bereich=`); Hostdetail außerhalb 404, Wartungen nennen fremde Hosts nur als Zahl. Pflege unter IT-Monitoring › Zabbix › Bereiche (nur System-Admin, frische Anmeldung, Audit `zabbix.bereich_*`), Aufgabe für Hostgruppen ohne Bereich. Benachrichtigung je Bereich ab Schweregrad (`monitoring.zabbix_warnung`, ohne Host- und Problemnamen). Ohne Bereiche gilt das bisherige Verhalten. Migration `0132`: bisherige Rechte werden zum Bereich „Alle Hostgruppen“, `Monitoring.Berichte` wird zu „Nur Berichte“ in diesem Bereich.
+
 ## [0.246.0] – 2026-12-07
 
 ### Neu
