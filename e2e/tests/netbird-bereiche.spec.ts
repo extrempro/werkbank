@@ -120,6 +120,18 @@ test("NetBird-Bereich über Präfixe: Vorschau, Überwachung und Peers", async (
   await expect(
     form.getByRole("list", { name: "Gruppen über Präfixe" }),
   ).toContainText("grp-beispiel-vertrieb");
+  // Policies über den Namen
+  const policies = form.getByRole("group", { name: "Policies" });
+  await policies
+    .getByRole("textbox", { name: /Präfix für Policies/ })
+    .fill("POL-Beispiel-");
+  await expect(policies.getByText(/^Trifft heute \d+ Polic/)).toBeVisible();
+  await policies
+    .getByRole("button", { name: "Hinzufügen – Präfix für Policies" })
+    .click();
+  await expect(
+    policies.getByRole("list", { name: "Policies über Präfixe" }),
+  ).toContainText("pol-beispiel-");
   await form
     .getByRole("combobox", { name: "Person oder Profil hinzufügen" })
     .fill("Nora");
@@ -132,6 +144,9 @@ test("NetBird-Bereich über Präfixe: Vorschau, Überwachung und Peers", async (
   await expect(
     page.getByRole("row").filter({ hasText: "Vertrieb" }),
   ).toContainText("Präfix „GRP-Beispiel-Vert“ · 1 Gruppe");
+  await expect(
+    page.getByRole("row").filter({ hasText: "Vertrieb" }),
+  ).toContainText("Policies „POL-Beispiel-“");
 
   // Nur die Peers der Gruppe über das Präfix
   await loginAs(page, ["NetBird.Reader"], "Nora NetBird");

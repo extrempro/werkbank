@@ -45,7 +45,6 @@ from werkbank.modules.monitoring.netbird.watch import (
     load_watch,
     preview,
 )
-from werkbank.modules.monitoring.prefixes import clean_prefixes
 
 router = APIRouter(prefix="/api/admin/settings/netbird")
 TARGET_PATTERN = r"^$|^[A-Za-z0-9]([A-Za-z0-9.-]{0,252}):(\d{1,5})$"
@@ -370,10 +369,7 @@ class Notify(BaseModel):
 
 
 class WatchIn(BaseModel):
-    # Die überwachten Gruppen kommen seit 0.250.0 aus den NetBird-Bereichen
-    policy_prefixes: str = Field(default="", max_length=1000)
-    by_prefix: bool = True
-    by_group: bool = True
+    # Überwachte Gruppen (seit 0.250.0) und Policies (seit 0.254.0) kommen aus den Bereichen
     notify: Notify = Field(default_factory=Notify)
     critical_mail: bool = False
     retention: Literal["unbegrenzt", "3j", "1j", "90t"] = "unbegrenzt"
@@ -382,9 +378,6 @@ class WatchIn(BaseModel):
 
 
 class WatchOut(BaseModel):
-    policy_prefixes: str
-    by_prefix: bool
-    by_group: bool
     notify: Notify
     critical_mail: bool
     retention: str
@@ -393,15 +386,8 @@ class WatchOut(BaseModel):
     preview: dict[str, Any]
 
 
-def parse_prefixes(value: str) -> list[str]:
-    return clean_prefixes(value.split(","))
-
-
 def _watch_settings(body: WatchIn) -> WatchSettings:
     return WatchSettings(
-        policy_prefixes=tuple(parse_prefixes(body.policy_prefixes)),
-        by_prefix=body.by_prefix,
-        by_group=body.by_group,
         notify=body.notify.model_dump(),
         critical_mail=body.critical_mail,
         retention=body.retention,
@@ -418,9 +404,6 @@ def _preview(db: DbDep, watch: WatchSettings) -> dict[str, Any]:
 def _watch_out(db: DbDep) -> WatchOut:
     watch = load_watch(stored(db))
     return WatchOut(
-        policy_prefixes=", ".join(watch.policy_prefixes),
-        by_prefix=watch.by_prefix,
-        by_group=watch.by_group,
         notify=Notify(**dict(watch.notify)),
         critical_mail=watch.critical_mail,
         retention=watch.retention,
@@ -437,7 +420,7 @@ def get_watch(user: AdminUser, db: DbDep) -> WatchOut:
 
 @router.post("/watch/preview")
 def preview_watch(body: WatchIn, user: AdminUser, db: DbDep) -> dict[str, Any]:
-    """Treffer auf dem jüngsten Stand (Gruppen aus den Bereichen), ohne zu speichern."""
+    """Treffer auf dem jüngsten Stand (aus den Bereichen), ohne zu speichern."""
     return _preview(db, _watch_settings(body))
 
 
@@ -446,10 +429,10 @@ def put_watch(request: Request, body: WatchIn, user: AdminUser, db: DbDep) -> Wa
     watch = _watch_settings(body)
     before = load_watch(stored(db))
     data = dict(stored(db))
+    old = data.get("watch")
     data["watch"] = {
-        "policy_prefixes": list(watch.policy_prefixes),
-        "by_prefix": watch.by_prefix,
-        "by_group": watch.by_group,
+        # Gespeicherte Präfixe (nur ohne Bereiche, z. B. Beispieldaten) bleiben unberührt
+        **(old if isinstance(old, dict) else {}),
         "notify": dict(watch.notify),
         "critical_mail": watch.critical_mail,
         "retention": watch.retention,
@@ -464,11 +447,9 @@ def put_watch(request: Request, body: WatchIn, user: AdminUser, db: DbDep) -> Wa
         "ueberwachung_geaendert",
         {
             "vorher": {
-                "policies": list(before.policy_prefixes),
                 "aufbewahrung": before.retention,
             },
             "nachher": {
-                "policies": list(watch.policy_prefixes),
                 "aufbewahrung": watch.retention,
                 "melden": dict(watch.notify),
                 "mail_teams": watch.critical_mail,

@@ -184,6 +184,8 @@ class NbArea(Base):
     all_groups: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
     groups: Mapped[list[Any]] = mapped_column(JSONB, default=list)
     prefixes: Mapped[list[Any]] = mapped_column(JSONB, default=list, server_default="[]")
+    # Präfixe der Policy-Namen: solche Policies gehören zum Bereich und werden überwacht
+    policy_prefixes: Mapped[list[Any]] = mapped_column(JSONB, default=list, server_default="[]")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()

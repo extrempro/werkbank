@@ -49,6 +49,10 @@ def area_prefixes(area: NbArea) -> tuple[str, ...]:
     return stored_prefixes(area.prefixes)
 
 
+def area_policy_prefixes(area: NbArea) -> tuple[str, ...]:
+    return stored_prefixes(area.policy_prefixes)
+
+
 def area_group_ids(area: NbArea, catalog: Mapping[str, str] | None = None) -> set[str]:
     """Gruppen des Bereichs: direkt gewählte und, mit ``catalog`` (ID → Name der Gruppen aus
     NetBird), alle, deren Name mit einem Präfix des Bereichs beginnt (nie „All“)."""
@@ -145,6 +149,8 @@ class Scope:
     policies: set[str] = field(default_factory=set)
     # Präfixe der Bereiche: auch gelöschte Gruppen mit passendem Namen gehören dazu
     prefixes: tuple[str, ...] = ()
+    # Präfixe der Policy-Namen (auch gelöschte Policies mit passendem Namen)
+    policy_prefixes: tuple[str, ...] = ()
     # Bereich eines anderen Teams (andere einsehen): nur lesend, Peers nur mit Namen
     foreign: bool = False
 
@@ -183,7 +189,9 @@ class Scope:
             return change.object_id in self.groups or (
                 change.object_name != ALL_GROUP and matches(change.object_name, self.prefixes)
             )
-        if change.object_id in self.policies:
+        if change.object_id in self.policies or matches(
+            change.object_name or "", self.policy_prefixes
+        ):
             return True
         # Gelöschte Richtlinie: über die Gruppennamen in den Feldern von vorher
         return _mentions(change.fields, self.group_names, self.prefixes)
@@ -244,6 +252,7 @@ def build_scope(
     groups = set().union(*(area_group_ids(area, catalog) for area in chosen)) if chosen else set()
     names = set().union(*(area_group_names(area) for area in chosen)) if chosen else set()
     prefixes = tuple(dict.fromkeys(p for area in chosen for p in area_prefixes(area)))
+    policy_prefixes = tuple(dict.fromkeys(p for area in chosen for p in area_policy_prefixes(area)))
     # Aktuelle Namen aus NetBird gehen vor (umbenannte Gruppen)
     for group in data.get("groups") or []:
         if group.get("id") in groups and group.get("name"):
@@ -295,6 +304,9 @@ def build_scope(
     }
     policies = set()
     for policy in data.get("policies") or []:
+        if matches(str(policy.get("name") or ""), policy_prefixes):
+            policies.add(str(policy["id"]))
+            continue
         for rule in policy.get("rules") or []:
             sides = set(rule.get("sources") or []) | set(rule.get("destinations") or [])
             refs = {
@@ -315,6 +327,7 @@ def build_scope(
         services=services,
         policies=policies,
         prefixes=prefixes,
+        policy_prefixes=policy_prefixes,
         foreign=foreign,
     )
 
@@ -419,27 +432,49 @@ def area_scopes(db: Session, data: Mapping[str, Any]) -> list[tuple[NbArea, Scop
     return [(area, build_scope(data, [area])) for area in db.scalars(select(NbArea))]
 
 
-def watched_by_areas(areas: Iterable[NbArea]) -> tuple[tuple[str, ...], frozenset[str]]:
-    """Präfixe und direkt gewählte Gruppen aller Bereiche. „Alle Gruppen“ regelt nur die
-    Sichtbarkeit und macht nichts zusätzlich überwacht (entschieden)."""
+def watched_by_areas(
+    areas: Iterable[NbArea],
+) -> tuple[tuple[str, ...], frozenset[str], tuple[str, ...]]:
+    """Gruppen-Präfixe, direkt gewählte Gruppen und Policy-Präfixe aller Bereiche. „Alle
+    Gruppen“ regelt nur die Sichtbarkeit und macht keine Gruppe zusätzlich überwacht
+    (entschieden); Policy-Präfixe zählen auch dort."""
     prefixes: dict[str, str] = {}
+    policy_prefixes: dict[str, str] = {}
     ids: set[str] = set()
     for area in areas:
+        for prefix in area_policy_prefixes(area):
+            policy_prefixes.setdefault(prefix.casefold(), prefix)
         if area.all_groups:
             continue
         for prefix in area_prefixes(area):
             prefixes.setdefault(prefix.casefold(), prefix)
         ids |= area_group_ids(area)
-    return tuple(prefixes.values()), frozenset(ids)
+    return tuple(prefixes.values()), frozenset(ids), tuple(policy_prefixes.values())
 
 
 def watch_of(db: Session, watch: WatchSettings | None = None) -> WatchSettings:
-    """Einstellungen der Überwachung mit den Gruppen aus den NetBird-Bereichen. Ohne einen
-    einzigen Bereich (wie bei den Rechten) bleiben gespeicherte Präfixe, z. B. der Beispieldaten."""
+    """Einstellungen der Überwachung mit Gruppen und Policies aus den NetBird-Bereichen: jede
+    Policy mit passendem Namen oder einer Gruppe eines Bereichs (seit 0.254.0 immer beides).
+    Ohne einen einzigen Bereich (wie bei den Rechten) bleiben die gespeicherten Werte, z. B. der
+    Beispieldaten."""
     stored_watch = load_watch(stored(db))
     base = watch if watch is not None else stored_watch
     areas = list(db.scalars(select(NbArea)))
     if not areas:
-        return replace(base, group_prefixes=stored_watch.group_prefixes, group_ids=frozenset())
-    prefixes, ids = watched_by_areas(areas)
-    return replace(base, group_prefixes=prefixes, group_ids=ids)
+        return replace(
+            base,
+            group_prefixes=stored_watch.group_prefixes,
+            group_ids=frozenset(),
+            policy_prefixes=stored_watch.policy_prefixes,
+            by_prefix=stored_watch.by_prefix,
+            by_group=stored_watch.by_group,
+        )
+    prefixes, ids, policy_prefixes = watched_by_areas(areas)
+    return replace(
+        base,
+        group_prefixes=prefixes,
+        group_ids=ids,
+        policy_prefixes=policy_prefixes,
+        by_prefix=True,
+        by_group=True,
+    )
