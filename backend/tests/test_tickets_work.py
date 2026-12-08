@@ -305,8 +305,9 @@ def test_move_with_note_notifies_target(db: Session, areas: dict[str, int]) -> N
     assert [e.kind for e in events] == ["tickets.verschoben"]
     assert events[0].title == f"T-{number}: in den Bereich Haustechnik verschoben"
     users = {u.display_name: u.id for u in db.scalars(select(User))}
-    assert users["Hans Haus"] in events[0].user_ids
-    assert users["Max Muster"] not in events[0].user_ids
+    recipients = events[0].user_ids or frozenset()
+    assert users["Hans Haus"] in recipients
+    assert users["Max Muster"] not in recipients
     # Ohne Notiz: kein leerer Eintrag
     other = new_ticket(max_, areas["it"])
     max_.post(f"{BASE}/{other['number']}/move", json={"area_id": areas["ht"], "note": " "})
