@@ -117,6 +117,21 @@ test("ACL-Simulator: Matrix, Hinweise, Vorlage und Übertragen", async ({
   await expect(
     page.getByRole("columnheader", { name: "Ina Beispiel" }),
   ).toBeVisible();
+  // Der Kopf steht über der ersten Zeile und haftet oben am Kasten, auch beim Scrollen
+  const wrap = page.locator(".acl-matrix-wrap");
+  const head = page.getByRole("columnheader", { name: "Ordner" });
+  const firstRow = page.locator(".acl-matrix tbody tr").first();
+  const headBox = (await head.boundingBox())!;
+  expect(headBox.y + headBox.height).toBeLessThanOrEqual(
+    (await firstRow.boundingBox())!.y + 1,
+  );
+  await wrap.evaluate((el) => el.scrollTo(0, 120));
+  await expect
+    .poll(async () =>
+      Math.round((await head.boundingBox())!.y - (await wrap.boundingBox())!.y),
+    )
+    .toBe(0);
+  await wrap.evaluate((el) => el.scrollTo(0, 0));
   await expectNoA11yViolations(page);
   const download = page.waitForEvent("download");
   await page.getByRole("button", { name: "Excel-Export" }).click();

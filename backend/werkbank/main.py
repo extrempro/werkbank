@@ -47,6 +47,7 @@ from werkbank.modules.evergreen.bulk_api import router as evergreen_bulk_router
 from werkbank.modules.evergreen.search import evergreen_search
 from werkbank.modules.evergreen.tasks import evergreen_tasks
 from werkbank.modules.feedback.api import router as feedback_router
+from werkbank.modules.feedback.tasks import feedback_tasks
 from werkbank.modules.inventory.api import router as inventory_router
 from werkbank.modules.inventory.bulk_api import router as inventory_bulk_router
 from werkbank.modules.inventory.cases import router as inventory_cases_router
@@ -172,6 +173,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.task_providers = [
         m365_config_tasks,
         evergreen_tasks,
+        feedback_tasks,
         tenant_tasks,
         budget_tasks,
         inventory_tasks,

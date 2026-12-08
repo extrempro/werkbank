@@ -4063,6 +4063,10 @@ export const AREAS: readonly Area[] = [
               },
               {
                 kind: "text",
+                text: "Solange Rückmeldungen den Stand „Neu“ haben, steht unter „Meine Aufgaben“ und auf der Startseite „Neue Rückmeldungen sichten“ mit ihrer Zahl. Sobald du den Stand änderst, zählt die Rückmeldung nicht mehr mit. Zusätzlich meldet die Glocke jede neue Rückmeldung; per Mail, Teams oder Push schaltest du das in deinen Benachrichtigungen ein.",
+              },
+              {
+                kind: "text",
                 text: "Bei einem Fehler siehst du zusätzlich die Version, die Fenstergröße, den Browser, die letzten Fehlermeldungen des Browsers und, falls mitgeschickt, das Bildschirmfoto. Die Seite, auf der die Meldung entstand, öffnest du mit einem Klick.",
               },
               {
