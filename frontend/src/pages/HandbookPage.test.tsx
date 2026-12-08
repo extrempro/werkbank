@@ -1,5 +1,7 @@
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { readFileSync } from "node:fs";
 import { afterEach, describe, expect, it } from "vitest";
+import { topicsFor } from "../handbook";
 import { HELP } from "../help/terms";
 import { HandbookPage } from "./HandbookPage";
 
@@ -73,5 +75,32 @@ describe("HandbookPage", () => {
     expect(screen.queryByText(HELP["evergreen.steuerbar"].text, { exact: false })).toBeNull();
     const terms = screen.getAllByRole("term").map((term) => term.textContent);
     expect(terms).toEqual([...terms].sort((a, b) => (a ?? "").localeCompare(b ?? "", "de")));
+  });
+
+  it("öffnet jedes Thema, das im Menü steht, auch mit Rechten je Ticket-Bereich", () => {
+    // Ticket-Rechte kommen je Bereich vom Server (Kennzeichen wie in der Navigation)
+    const roles = ["tickets:bereich"];
+    const refs = topicsFor(roles);
+    expect(refs.some((ref) => ref.area.id === "tickets")).toBe(true);
+    for (const ref of refs) {
+      const { unmount } = render(
+        <HandbookPage roles={roles} areaId={ref.area.id} topicId={ref.topic.id} />,
+      );
+      expect(
+        screen.getByRole("heading", { level: 1, name: ref.topic.title }),
+        `${ref.area.id}/${ref.topic.id}`,
+      ).toBeVisible();
+      unmount();
+    }
+  });
+
+  it("bekommt in der Anwendung dieselben Rollen wie das Menü", () => {
+    // Menü und Seite müssen mit denselben Rollen filtern, sonst steht ein Thema im Baum,
+    // öffnet aber nicht (Fehler bis 0.254.0)
+    const layout = readFileSync("src/components/Layout.tsx", "utf8");
+    const page = /<HandbookPage[\s\S]*?roles=\{(\w+(?:\.\w+)?)\}/.exec(layout)?.[1];
+    const menu = /<HandbookMenu[\s\S]*?roles=\{(\w+(?:\.\w+)?)\}/.exec(layout)?.[1];
+    expect(page).toBe("navRoles");
+    expect(menu).toBe("navRoles");
   });
 });
