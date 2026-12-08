@@ -20,6 +20,9 @@ from werkbank.core.roles import Role, filter_known_roles
 class Level:
     label: str
     roles: frozenset[str]
+    # Was die Stufe darf, in ein bis zwei Sätzen („du“, ohne Rollennamen); steht in der
+    # Verwaltung unter der Auswahl
+    text: str = ""
 
 
 @dataclass(frozen=True)
@@ -30,10 +33,13 @@ class Area:
     levels: tuple[Level, ...]
 
 
-def _levels(*entries: tuple[str, Iterable[str]]) -> tuple[Level, ...]:
+NO_ACCESS = "Der Bereich ist nicht zu sehen."
+
+
+def _levels(*entries: tuple[str, Iterable[str], str]) -> tuple[Level, ...]:
     return (
-        Level("Kein Zugriff", frozenset()),
-        *(Level(label, frozenset(roles)) for label, roles in entries),
+        Level("Kein Zugriff", frozenset(), NO_ACCESS),
+        *(Level(label, frozenset(roles), text) for label, roles, text in entries),
     )
 
 
@@ -44,8 +50,19 @@ AREAS: tuple[Area, ...] = (
         "Tickets",
         "Nutzen: Tickets der eigenen Bereiche. Verwalten: Bereiche und Postfächer einrichten.",
         _levels(
-            ("Nutzen", [Role.TICKETS_USER]),
-            ("Verwalten", [Role.TICKETS_USER, Role.TICKETS_MANAGER]),
+            (
+                "Nutzen",
+                [Role.TICKETS_USER],
+                "Öffnet den Bereich. Welche Tickets du siehst und bearbeitest, regelt deine "
+                "Rolle je Ticket-Bereich (Bearbeiten oder Bereichsverwaltung); ohne sie siehst "
+                "du keine Tickets.",
+            ),
+            (
+                "Verwalten",
+                [Role.TICKETS_USER, Role.TICKETS_MANAGER],
+                "Zusätzlich legst du Ticket-Bereiche an, änderst Name und Postfach und vergibst "
+                "die Bereichsverwaltung. Tickets siehst du dadurch nicht automatisch.",
+            ),
         ),
     ),
     Area(
@@ -53,8 +70,18 @@ AREAS: tuple[Area, ...] = (
         "Dokumentation",
         "Nutzen: Seiten der eigenen Arbeitsbereiche. Verwalten: Arbeitsbereiche, Papierkorb.",
         _levels(
-            ("Nutzen", [Role.DOKU_USER]),
-            ("Verwalten", [Role.DOKU_USER, Role.DOKU_ADMIN]),
+            (
+                "Nutzen",
+                [Role.DOKU_USER],
+                "Öffnet die Dokumentation. Welche Seiten du siehst und änderst, regeln deine "
+                "Arbeitsbereiche und die Rechte einzelner Seiten.",
+            ),
+            (
+                "Verwalten",
+                [Role.DOKU_USER, Role.DOKU_ADMIN],
+                "Zusätzlich legst du Arbeitsbereiche an, ordnest Personen zu, archivierst und "
+                "leerst den Papierkorb. Inhalte siehst du nur, wo du Mitglied bist.",
+            ),
         ),
     ),
     Area(
@@ -62,8 +89,17 @@ AREAS: tuple[Area, ...] = (
         "IT-Bestand",
         "Hardware, Stammdaten und Vorgänge ansehen oder pflegen.",
         _levels(
-            ("Lesen", [Role.INVENTORY_READER]),
-            ("Bearbeiten", [Role.INVENTORY_READER, Role.INVENTORY_EDITOR]),
+            (
+                "Lesen",
+                [Role.INVENTORY_READER],
+                "Du siehst Hardware mit Verlauf, Stammdaten und Vorgänge, änderst aber nichts.",
+            ),
+            (
+                "Bearbeiten",
+                [Role.INVENTORY_READER, Role.INVENTORY_EDITOR],
+                "Zusätzlich erfasst und änderst du Hardware, setzt Inventurnummern, musterst "
+                "aus und pflegst Stammdaten und Vorgänge.",
+            ),
         ),
     ),
     Area(
@@ -72,15 +108,32 @@ AREAS: tuple[Area, ...] = (
         "Lesen: Software mit Lizenzen, Verträgen, Nutzern und Abgleich ansehen. Verwalten: "
         "zusätzlich anlegen, ändern, Nutzerlisten pflegen und außer Betrieb nehmen.",
         _levels(
-            ("Lesen", [Role.SOFTWARE_READER]),
-            ("Verwalten", [Role.SOFTWARE_READER, Role.SOFTWARE_MANAGER]),
+            (
+                "Lesen",
+                [Role.SOFTWARE_READER],
+                "Du siehst Software mit Lizenzen, Verträgen, Nutzern und Abgleich, änderst aber "
+                "nichts.",
+            ),
+            (
+                "Verwalten",
+                [Role.SOFTWARE_READER, Role.SOFTWARE_MANAGER],
+                "Zusätzlich legst du Software an, änderst sie, pflegst Nutzerlisten und nimmst "
+                "Software außer Betrieb.",
+            ),
         ),
     ),
     Area(
         "geraete",
         "Gerätezuordnung",
         "Neue Windows-Geräte per QR-Code scannen, zur Freigabe senden und freigeben.",
-        _levels(("Nutzen", [Role.DEVICES_ASSOCIATION])),
+        _levels(
+            (
+                "Nutzen",
+                [Role.DEVICES_ASSOCIATION],
+                "Du scannst neue Windows-Geräte per QR-Code, schickst sie zur Freigabe oder "
+                "verwirfst sie. Freigeben kannst du mit einem verbundenen Admin-Konto.",
+            )
+        ),
     ),
     Area(
         "projekte",
@@ -88,9 +141,23 @@ AREAS: tuple[Area, ...] = (
         "Lesen und Bearbeiten: Projekte, in denen du Mitglied bist oder die für alle offen "
         "sind; Bearbeiten legt zusätzlich Projekte an. Verwalten: alle Projekte.",
         _levels(
-            ("Lesen", [Role.PROJECTS_READER]),
-            ("Bearbeiten", [Role.PROJECTS_READER, Role.PROJECTS_EDITOR]),
-            ("Verwalten", [Role.PROJECTS_READER, Role.PROJECTS_EDITOR, Role.PROJECTS_ADMIN]),
+            (
+                "Lesen",
+                [Role.PROJECTS_READER],
+                "Du siehst Projekte, in denen du Mitglied bist, und offene Projekte. Was du "
+                "darin tun darfst, regeln die Rechte im Projekt.",
+            ),
+            (
+                "Bearbeiten",
+                [Role.PROJECTS_READER, Role.PROJECTS_EDITOR],
+                "Zusätzlich legst du neue Projekte an und leitest sie. In offenen Projekten "
+                "arbeitest du mit.",
+            ),
+            (
+                "Verwalten",
+                [Role.PROJECTS_READER, Role.PROJECTS_EDITOR, Role.PROJECTS_ADMIN],
+                "Du siehst und verwaltest alle Projekte, auch die nur für Mitglieder.",
+            ),
         ),
     ),
     Area(
@@ -98,9 +165,24 @@ AREAS: tuple[Area, ...] = (
         "IT-Budget",
         "Verwalten: zusätzlich Rechnungen buchen und Einstellungen festlegen.",
         _levels(
-            ("Lesen", [Role.BUDGET_READER]),
-            ("Bearbeiten", [Role.BUDGET_READER, Role.BUDGET_EDITOR]),
-            ("Verwalten", [Role.BUDGET_READER, Role.BUDGET_EDITOR, Role.BUDGET_MANAGER]),
+            (
+                "Lesen",
+                [Role.BUDGET_READER],
+                "Du siehst Budget, Posten, Verträge und Rechnungen, änderst aber nichts, zum "
+                "Beispiel für Geschäftsführung oder Controlling.",
+            ),
+            (
+                "Bearbeiten",
+                [Role.BUDGET_READER, Role.BUDGET_EDITOR],
+                "Zusätzlich pflegst du Konten, Budgetposten, Verträge, Partner und Rechnungen. "
+                "Buchen darfst du nicht.",
+            ),
+            (
+                "Verwalten",
+                [Role.BUDGET_READER, Role.BUDGET_EDITOR, Role.BUDGET_MANAGER],
+                "Zusätzlich buchst du Rechnungen, legst Partner zusammen und legst die "
+                "Einstellungen des Budgets fest.",
+            ),
         ),
     ),
     Area(
@@ -109,8 +191,19 @@ AREAS: tuple[Area, ...] = (
         "Je Bereich: Zabbix nur in den freigegebenen Monitoring-Bereichen, dazu NetBox und DNS. "
         "System-Admin: alle Bereiche, pflegt die Bereiche.",
         _levels(
-            ("Je Bereich", [Role.MONITORING_READER]),
-            ("System-Admin", [Role.MONITORING_READER, Role.MONITORING_ADMIN]),
+            (
+                "Je Bereich",
+                [Role.MONITORING_READER],
+                "Du siehst NetBox und DNS ganz, in Zabbix nur die Monitoring-Bereiche, die "
+                "unter Zabbix \u203a Bereiche für dich freigegeben sind. Solange es keine Bereiche "
+                "gibt, siehst du alles.",
+            ),
+            (
+                "System-Admin",
+                [Role.MONITORING_READER, Role.MONITORING_ADMIN],
+                "Du siehst alle Hosts, pflegst die Monitoring-Bereiche und ordnest Geräte dem "
+                "IT-Bestand zu.",
+            ),
         ),
     ),
     Area(
@@ -118,8 +211,16 @@ AREAS: tuple[Area, ...] = (
         "FortiGate",
         "Lesen: Policies, Adressen und Dienste der Firewalls. Bearbeiten: zusätzlich abrufen.",
         _levels(
-            ("Lesen", [Role.FORTIGATE_READER]),
-            ("Bearbeiten", [Role.FORTIGATE_READER, Role.FORTIGATE_EDITOR]),
+            (
+                "Lesen",
+                [Role.FORTIGATE_READER],
+                "Du siehst Policies, Adressen und Dienste der Firewalls mit ihren Befunden.",
+            ),
+            (
+                "Bearbeiten",
+                [Role.FORTIGATE_READER, Role.FORTIGATE_EDITOR],
+                "Zusätzlich rufst du die Firewalls neu ab.",
+            ),
         ),
     ),
     Area(
@@ -129,10 +230,18 @@ AREAS: tuple[Area, ...] = (
         "NetBird-Bereichen (personenbezogen), Bestätigen je Bereich. System-Admin: alle Bereiche, "
         "bestätigt alles und pflegt die Bereiche.",
         _levels(
-            ("Je Bereich", [Role.NETBIRD_READER]),
+            (
+                "Je Bereich",
+                [Role.NETBIRD_READER],
+                "Du siehst Peers, Netze, Dienste und Richtlinien nur in den NetBird-Bereichen, "
+                "die für dich freigegeben sind; dort bestätigst du Änderungen, wenn der Bereich "
+                "es erlaubt. Solange es keine Bereiche gibt, siehst du alles.",
+            ),
             (
                 "System-Admin",
                 [Role.NETBIRD_READER, Role.NETBIRD_APPROVER, Role.NETBIRD_ADMIN],
+                "Du siehst alles in NetBird, bestätigst alle Änderungen und pflegst die "
+                "NetBird-Bereiche.",
             ),
         ),
     ),
@@ -141,8 +250,18 @@ AREAS: tuple[Area, ...] = (
         "M365-Einstellungen",
         "Lesen schließt die Tenant-Übersicht ein. Prüfen: Änderungen bewerten, Soll-Werte pflegen.",
         _levels(
-            ("Lesen", [Role.CONFIG_READER, Role.TENANT_READER]),
-            ("Prüfen", [Role.CONFIG_READER, Role.CONFIG_REVIEWER, Role.TENANT_READER]),
+            (
+                "Lesen",
+                [Role.CONFIG_READER, Role.TENANT_READER],
+                "Du siehst die M365-Einstellungen mit Verlauf und Änderungen sowie die Tenant- "
+                "Übersicht, bewertest aber nichts.",
+            ),
+            (
+                "Prüfen",
+                [Role.CONFIG_READER, Role.CONFIG_REVIEWER, Role.TENANT_READER],
+                "Zusätzlich bewertest du Änderungen, pflegst Beschreibungen und Begründungen "
+                "und setzt Soll-Werte.",
+            ),
         ),
     ),
     Area(
@@ -152,8 +271,17 @@ AREAS: tuple[Area, ...] = (
         "Lizenzen ansehen, ohne Änderungen. Verwalten: zusätzlich ändern und importieren sowie "
         "Benutzer, Dienststatus und Nutzung im Tenant, ohne Zertifikate und Secrets.",
         _levels(
-            ("Lesen", [Role.LICENSE_READER]),
-            ("Verwalten", [Role.LICENSE_MANAGER]),
+            (
+                "Lesen",
+                [Role.LICENSE_READER],
+                "Du siehst die Lizenzverwaltung und gekaufte Lizenzen, änderst aber nichts.",
+            ),
+            (
+                "Verwalten",
+                [Role.LICENSE_MANAGER],
+                "Du änderst und importierst die Lizenzverwaltung und siehst im Tenant Benutzer, "
+                "Dienststatus und Nutzung, ohne Zertifikate und Secrets.",
+            ),
         ),
     ),
     Area(
@@ -162,15 +290,32 @@ AREAS: tuple[Area, ...] = (
         "Neuerungen aus dem Nachrichtencenter (früher Evergreen): Lesen: mit Bewertung ansehen. "
         "Bearbeiten: bewerten, Steckbrief und Rollout pflegen, abschließen.",
         _levels(
-            ("Lesen", [Role.EVERGREEN_READER]),
-            ("Bearbeiten", [Role.EVERGREEN_READER, Role.EVERGREEN_EDITOR]),
+            (
+                "Lesen",
+                [Role.EVERGREEN_READER],
+                "Du siehst Neuerungen aus dem Nachrichtencenter mit Bewertung und Notizen, ohne "
+                "Aufgaben und Benachrichtigungen.",
+            ),
+            (
+                "Bearbeiten",
+                [Role.EVERGREEN_READER, Role.EVERGREEN_EDITOR],
+                "Zusätzlich bewertest du Neuerungen, pflegst Steckbrief und Rollout und "
+                "schließt sie ab. Neue Einträge erscheinen bei dir als Aufgabe.",
+            ),
         ),
     ),
     Area(
         "tools",
         "IT-Tools",
         "Rechner, Generatoren und Konverter.",
-        _levels(("Nutzen", [Role.TOOLS_USER])),
+        _levels(
+            (
+                "Nutzen",
+                [Role.TOOLS_USER],
+                "Du nutzt Rechner, Generatoren und Konverter. Alles rechnet im Browser; "
+                "gespeichert werden nur deine Favoriten und dein Verlauf.",
+            )
+        ),
     ),
 )
 

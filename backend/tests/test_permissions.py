@@ -48,6 +48,16 @@ def test_levels_round_trip() -> None:
     assert roles_from_levels({"unbekannt": 1, "tools": 9}) == []
 
 
+def test_every_level_is_described() -> None:
+    """Jede Stufe sagt in ein bis zwei Sätzen, was sie darf (Anzeige in der Verwaltung)."""
+    for area in AREAS:
+        for level in area.levels:
+            assert level.text, (area.key, level.label)
+            assert len(level.text) <= 240, (area.key, level.label)
+            assert level.text.count(". ") <= 1, (area.key, level.label)
+            assert " Sie " not in level.text and " Ihr" not in level.text
+
+
 def test_old_app_roles_become_whole_levels() -> None:
     # Die wichtigste Rolle einer Stufe genügt, die Stufe bringt die übrigen mit
     assert normalize(["Budget.Manager"]) == ["Budget.Editor", "Budget.Manager", "Budget.Reader"]
@@ -199,6 +209,8 @@ def test_admin_sets_levels_and_they_apply_at_once(migrated_db: None, db_session:
     admin = admin_client()
     overview = admin.get("/api/admin/permissions").json()
     assert [area["key"] for area in overview["areas"]][:2] == ["tickets", "doku"]
+    tickets = overview["areas"][0]["levels"]
+    assert tickets[0]["text"] and "Bereichsverwaltung" in tickets[2]["text"]
     target = next(p for p in overview["people"] if p["levels"] == {"tools": 1})
     response = admin.put(
         f"/api/admin/permissions/{target['id']}",

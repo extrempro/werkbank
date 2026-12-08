@@ -97,6 +97,8 @@ Seit 0.121.0 vergibt die Werkbank die Rechte selbst (6.2). Zwei Gruppen in Entra
 | M365-Nachrichtencenter (früher Evergreen) | Lesen (`Evergreen.Reader`), Bearbeiten (+ `Evergreen.Editor`) |
 | IT-Tools | Nutzen (`Tools.User`) |
 
+Jede Stufe hat eine kurze Beschreibung, was sie darf (seit 0.252.0, `Level.text` in `core/permissions.py`, in `GET /api/admin/permissions` je Stufe als `text`). Die Verwaltung zeigt sie unter dem Bereich für die gewählte Stufe (Personen und Profile), dazu „Stufen im Überblick“ zum Aufklappen; das Handbuch (Berechtigungen) listet dieselben Texte.
+
 `Werkbank.Admin` vergibt nur die Admin-Gruppe, nie die Verwaltung.
 
 | Rolle | Modul | Darf |
