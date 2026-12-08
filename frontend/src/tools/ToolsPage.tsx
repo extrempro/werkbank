@@ -1,3 +1,4 @@
+import { BackLink } from "../components/BackLink";
 import { Suspense, useEffect, useMemo, useState } from "react";
 import { Link } from "../components/Link";
 import { TOOLS_PATH } from "../navigation";
@@ -221,20 +222,16 @@ export function ToolPage({ id }: { id: string }) {
       recordRecent(tool.id);
     }
   }, [tool]);
-  const back = (
-    <p className="back back-always">
-      <Link to={TOOLS_PATH}>Zurück zu den IT-Tools</Link>
-    </p>
-  );
+  const back = <BackLink to={TOOLS_PATH}>IT-Tools</BackLink>;
   if (!tool) {
     return (
       <div className="page">
+        {back}
         <header className="page-head">
           <p className="module-label">IT-Tools</p>
           <h1>Tool nicht gefunden</h1>
         </header>
         <p>Dieses Tool gibt es nicht.</p>
-        {back}
       </div>
     );
   }

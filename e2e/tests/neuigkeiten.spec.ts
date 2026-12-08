@@ -36,6 +36,28 @@ test("Neuigkeiten zeigen die Version, der Hinweis „neu“ verschwindet nach de
   ).toBeVisible();
 });
 
+test("Neuigkeiten zeigen Bilder vorher und nachher und öffnen sie groß", async ({
+  page,
+}) => {
+  await loginAs(page, ["Evergreen.Reader"], "Nora Neu");
+  await page.goto("/neuigkeiten");
+  const before = page
+    .getByRole("button", { name: /^Vorher: .*\(groß anzeigen\)$/ })
+    .first();
+  await expect(before).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: /^Nachher: / }).first(),
+  ).toBeVisible();
+  await expectNoA11yViolations(page);
+  await before.click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.getByRole("img")).toBeVisible();
+  await expectNoA11yViolations(page);
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
+  await expect(before).toBeFocused();
+});
+
 test("Release Notes je Person ausschalten: kein Eintrag, kein Hinweis", async ({
   page,
   browser,

@@ -1,4 +1,4 @@
-import { Icon } from "../../components/Icon";
+import { BackLink } from "../../components/BackLink";
 import { IconButton } from "../../components/IconButton";
 import { rowLink } from "../../components/rowLink";
 import { PersonName } from "../../components/PersonName";
@@ -1642,17 +1642,13 @@ export function InvoicesPage({
           <div className="case-main">
             {paneOpen && (
               <>
-                <a
-                  className="case-back with-icon"
-                  href="#"
-                  onClick={(event) => {
-                    event.preventDefault();
-                    closeView();
-                  }}
+                <BackLink
+                  className="case-back"
+                  to={BUDGET_INVOICES_PATH}
+                  onBack={() => closeView()}
                 >
-                  <Icon name="zurueck" small />
-                  Zur Liste
-                </a>
+                  Alle Rechnungen
+                </BackLink>
                 {view?.kind === "rechnung" && selected && (
                   <InvoiceDetail
                     key={selected.id}

@@ -333,7 +333,7 @@ export const AREAS: readonly Area[] = [
               },
               {
                 kind: "text",
-                text: "„Release Notes“ im Kontomenü öffnet die Neuigkeiten: je Version, was sich geändert hat. Gibt es Neues, das du noch nicht gesehen hast, zeigt das Kontomenü einen Punkt. Nach einem großen Release zeigt die Werkbank nach der Anmeldung einmal „Was ist neu“: ein paar Folien mit Grafik zu den Bereichen, die du nutzt. „Später“ zeigt sie bei der nächsten Anmeldung wieder; in den Neuigkeiten öffnest du sie mit „Highlights ansehen“. Gibt es eine neue Version, erscheint unten rechts eine kleine Karte: „Neu laden“ wechselt, „Später“ blendet sie für ein paar Stunden aus. Die Verwaltung kann die Release Notes für einzelne Personen ausschalten. Hell, dunkel oder automatisch stellst du direkt im Kontomenü um.",
+                text: "„Release Notes“ im Kontomenü öffnet die Neuigkeiten: je Version, was sich geändert hat. Hat sich die Bedienung geändert, zeigen Bilder vorher und nachher; ein Klick zeigt sie groß. Gibt es Neues, das du noch nicht gesehen hast, zeigt das Kontomenü einen Punkt. Nach einem großen Release zeigt die Werkbank nach der Anmeldung einmal „Was ist neu“: ein paar Folien mit Grafik zu den Bereichen, die du nutzt. „Später“ zeigt sie bei der nächsten Anmeldung wieder; in den Neuigkeiten öffnest du sie mit „Highlights ansehen“. Gibt es eine neue Version, erscheint unten rechts eine kleine Karte: „Neu laden“ wechselt, „Später“ blendet sie für ein paar Stunden aus. Die Verwaltung kann die Release Notes für einzelne Personen ausschalten. Hell, dunkel oder automatisch stellst du direkt im Kontomenü um.",
               },
               {
                 kind: "text",

@@ -1,3 +1,4 @@
+import { BackLink } from "../../components/BackLink";
 import { Icon } from "../../components/Icon";
 import { InfoTip } from "../../components/InfoTip";
 import { PersonName } from "../../components/PersonName";
@@ -67,14 +68,16 @@ export function SettingDetailPage({ id, me }: SettingDetailPageProps) {
   }, [id, reloadKey]);
 
   const back = (
-    <p className="back">
-      <Link to="/m365/einstellungen">Zurück zu den Einstellungen</Link>
-    </p>
+    <BackLink to="/m365/einstellungen" className="back">
+      Einstellungen
+    </BackLink>
   );
 
   if (status !== "ready" || !detail) {
     return (
       <div className="page">
+        {/* Ohne Ansicht daneben: auch am PC sichtbar */}
+        <BackLink to="/m365/einstellungen">Einstellungen</BackLink>
         <header className="page-head">
           <p className="module-label">M365-Konfiguration</p>
           <h1>Einstellung</h1>
@@ -82,9 +85,6 @@ export function SettingDetailPage({ id, me }: SettingDetailPageProps) {
         {status === "loading" && <p role="status">Wird geladen …</p>}
         {status === "missing" && <p>Diese Einstellung gibt es nicht.</p>}
         {status === "error" && <p role="alert">Die Einstellung konnte nicht geladen werden.</p>}
-        <p>
-          <Link to="/m365/einstellungen">Zurück zu den Einstellungen</Link>
-        </p>
       </div>
     );
   }

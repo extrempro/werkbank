@@ -1,4 +1,4 @@
-import { Icon } from "../../components/Icon";
+import { BackLink } from "../../components/BackLink";
 import { Field } from "../../components/Field";
 import { useEffect, useId, useState, type FormEvent } from "react";
 import { PersonName } from "../../components/PersonName";
@@ -751,17 +751,13 @@ export function LoansPage({
         </nav>
         <div className="case-main">
           {loanId !== null && (
-            <a
-              className="case-back with-icon"
-              href={INVENTORY_LOANS_PATH}
-              onClick={(event) => {
-                event.preventDefault();
-                navigate(INVENTORY_LOANS_PATH);
-              }}
+            <BackLink
+              className="case-back"
+              to={INVENTORY_LOANS_PATH}
+              onBack={() => navigate(INVENTORY_LOANS_PATH)}
             >
-              <Icon name="zurueck" small />
-              Zur Liste
-            </a>
+              Alle Ausleihen
+            </BackLink>
           )}
           {loanId === "neu" && canEdit ? (
             <NewLoanForm

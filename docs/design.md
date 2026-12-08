@@ -222,6 +222,20 @@ Einheitlich für die ganze App, immer mit Text (nie nur Farbe):
 Diese Elemente gibt es genau einmal und überall gleich. Gemeinsame Komponenten liegen in `frontend/src/components`, gemeinsame Bausteine der Gestaltung als Klassen in `frontend/src/styles.css` (z. B. `panel`, `rows`, `pill`, `chip`, `hint-box`, `split`):
 Kopfzeile, Navigation, Seitentitel, Filter-Chips, Tabelle, Listeneintrag, Detailbereich, Status-Badge, Schrittleiste (Workflow), Protokoll, Kommentarfeld mit Regelhinweis, Vorher/Nachher-Ansicht, Kachel, Hinweisbox (Info/Warnung/Fehler), leerer Zustand, Ladezustand, Fehlerseite.
 
+### Zurück-Links
+
+- **Ein Baustein:** Jeder Rücksprung zur übergeordneten Seite oder Liste entsteht nur über `components/BackLink.tsx`. Ein Test (`BackLink.test.tsx`) hält fest, dass es keine eigenen „Zurück zu …“-Links oder `case-back`-Links mehr gibt.
+- **Ort:** ganz oben auf der Seite, über Modul-Label und Überschrift. In Liste und Ansicht nebeneinander steht er oben in der Ansicht, nur schmal sichtbar (Klasse `case-back`).
+- **Aussehen:** Pfeil nach links, dahinter nur das Ziel („Einstellungen“, „Alle Geräte“), Linkfarbe, halbfett, ohne Unterstrich. Beim Darüberfahren und mit Fokus eine blaue Fläche, der Pfeil rückt nach links. Klickfläche mindestens 44 px hoch.
+- **Screenreader** hören „Zurück: <Ziel>“. Es bleibt ein echter Link mit Adresse, Strg+Klick öffnet einen neuen Tab. Schließt er nur eine Ansicht auf derselben Seite, übernimmt `onBack` das.
+- **Nicht dafür:** „Zurück“ in Assistenten und Schritt-Abläufen (Knopf neben „Weiter“), Blättern (Vorige, Nächste), das Pfeilsymbol im Ticket-Kopf (`IconButton`-Muster).
+
+### Bilder in den Neuigkeiten
+
+- Geänderte Bedienung oder eine neue Seite bekommt in `frontend/src/release-notes.ts` am Abschnitt `images`: bei geänderter Bedienung „Vorher“ und „Nachher“, bei Neuem ein Bild. Reine Fehlerbehebungen und unsichtbare Änderungen bleiben ohne Bild.
+- Nur Screenshots aus der Testumgebung mit erfundenen Daten (`e2e/scripts/neuigkeiten-bild.mjs`), nie aus einer echten Instanz. Hell, 2-fach, auf den betroffenen Ausschnitt zugeschnitten.
+- WebP in `frontend/src/assets/neuigkeiten`, Name `<version>-<thema>-<vorher|nachher>.webp`, höchstens 150 KB, mit Alternativtext (Pflicht) und kurzer Bildunterschrift. Klick zeigt das Bild groß (Esc schließt). Der Test in `NewsPage.test.tsx` prüft Datei, Größe und Alternativtext.
+
 ## 6. Farben und Schrift
 
 - Schrift: Inter (Text), JetBrains Mono (Pfade, Werte, Befehle). Beide liegen in `frontend/src/fonts/` und werden von der Werkbank selbst ausgeliefert.

@@ -1,4 +1,4 @@
-import { Icon } from "../../components/Icon";
+import { BackLink } from "../../components/BackLink";
 import { useEffect, useState } from "react";
 import { ListChoice } from "../../components/ListChoice";
 import { ApiError, errorText } from "../../api";
@@ -112,14 +112,9 @@ export function PartnerDetailPage({ roles, partnerId }: Props) {
 
   return (
     <div className="page page-wide budget-page">
+      <BackLink to={BUDGET_PARTNERS_PATH}>Partner</BackLink>
       <BudgetHead title={partner?.name ?? "Partner"} />
       <ReadOnlyNote roles={roles} />
-      <p>
-        <Link to={BUDGET_PARTNERS_PATH} className="with-icon">
-          <Icon name="zurueck" small />
-          Zurück zu den Partnern
-        </Link>
-      </p>
       {state === "fehler" && (
         <p role="alert" className="panel panel-empty">
           Der Partner konnte nicht geladen werden.

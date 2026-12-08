@@ -4,6 +4,16 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.253.0] – 2026-12-08
+
+### Neu
+
+- **Neuigkeiten mit Bildern.** `images` je Abschnitt in `release-notes.ts` (Datei, Alternativtext, Beschriftung wie „Vorher“/„Nachher“, Bildunterschrift), WebP in `frontend/src/assets/neuigkeiten` (gebündelt), Anzeige paarweise nebeneinander, groß per Klick (`components/ReleaseImages.tsx`). Aufnahmen aus der Testumgebung mit `e2e/scripts/neuigkeiten-bild.mjs`. Test: Datei vorhanden, höchstens 150 KB, Alternativtext. Regel in CLAUDE.md und `docs/design.md`.
+
+### Geändert
+
+- **Einheitliche Zurück-Links** über `components/BackLink.tsx`: ganz oben über Modul-Label und Überschrift, Pfeil und Ziel, ohne Unterstrich, Fläche bei Hover/Fokus, 44 px Klickfläche, für Screenreader „Zurück: <Ziel>“. Umgestellt: Ticket-Einstellungen (Bereiche verwalten), Software, Hardware, Stellen, Arbeitsplätze, Budget-Partner, M365-Einstellung und -Empfehlung, gekaufte Lizenzen, IT-Tools, Doku (Fehlerseite) sowie alle „Zur Liste“-Links in Liste und Ansicht (Zabbix-Hosts, Posten, Rechnungen, Verträge, Rückgaben, Ausleihen, Ausgaben, Berechtigungen, Rückmeldungen). Test verhindert eigene Rücksprung-Links; Regel in CLAUDE.md und `docs/design.md`.
+
 ## [0.252.0] – 2026-12-08
 
 ### Neu

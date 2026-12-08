@@ -1,4 +1,4 @@
-import { Icon } from "../components/Icon";
+import { BackLink } from "../components/BackLink";
 import { useEffect, useState, type FormEvent } from "react";
 import { PersonName } from "../components/PersonName";
 import { errorText } from "../api";
@@ -400,17 +400,13 @@ export function FeedbackAdminPage({ id }: { id: number | null }) {
         </nav>
         <div className="case-main">
           {id !== null && (
-            <a
-              className="case-back with-icon"
-              href={FEEDBACK_ADMIN_PATH}
-              onClick={(event) => {
-                event.preventDefault();
-                navigate(FEEDBACK_ADMIN_PATH);
-              }}
+            <BackLink
+              className="case-back"
+              to={FEEDBACK_ADMIN_PATH}
+              onBack={() => navigate(FEEDBACK_ADMIN_PATH)}
             >
-              <Icon name="zurueck" small />
-              Zur Liste
-            </a>
+              Alle Rückmeldungen
+            </BackLink>
           )}
           {id === null ? (
             <p className="panel panel-empty">Wähle links eine Rückmeldung.</p>

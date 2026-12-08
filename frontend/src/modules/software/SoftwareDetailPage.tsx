@@ -1,3 +1,4 @@
+import { BackLink } from "../../components/BackLink";
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { errorText } from "../../api";
 import { ConfirmButton } from "../../components/ConfirmDialog";
@@ -11,7 +12,6 @@ import {
   RequiredNote,
   type Problem,
 } from "../../components/Field";
-import { Icon } from "../../components/Icon";
 import { InfoTip } from "../../components/InfoTip";
 import { Link } from "../../components/Link";
 import { SearchField } from "../../components/SearchField";
@@ -1428,12 +1428,7 @@ export function SoftwareDetailPage({
 
   return (
     <div className="page page-wide">
-      <p className="small">
-        <Link to={SOFTWARE_PATH} className="with-icon">
-          <Icon name="zurueck" small />
-          Alle Software
-        </Link>
-      </p>
+      <BackLink to={SOFTWARE_PATH}>Alle Software</BackLink>
       {failed && (
         <p role="alert" className="hint-box hint-bad">
           {failed}

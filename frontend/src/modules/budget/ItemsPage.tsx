@@ -1,4 +1,4 @@
-import { Icon } from "../../components/Icon";
+import { BackLink } from "../../components/BackLink";
 import { IconButton } from "../../components/IconButton";
 import { ConfirmButton, useConfirm } from "../../components/ConfirmDialog";
 import {
@@ -1701,17 +1701,9 @@ export function ItemsPage({
           <div className="case-main">
             {paneOpen && (
               <>
-                <a
-                  className="case-back with-icon"
-                  href="#"
-                  onClick={(event) => {
-                    event.preventDefault();
-                    closeView();
-                  }}
-                >
-                  <Icon name="zurueck" small />
-                  Zur Liste
-                </a>
+                <BackLink className="case-back" to={BUDGET_ITEMS_PATH} onBack={() => closeView()}>
+                  Alle Posten
+                </BackLink>
                 {view?.kind === "posten" && selectedRow && (
                   <ItemDetail
                     row={selectedRow}

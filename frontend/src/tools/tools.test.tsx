@@ -130,7 +130,7 @@ describe("ToolPage", () => {
   it("meldet ein unbekanntes Tool und führt zurück", () => {
     render(<ToolPage id="gibt-es-nicht" />);
     expect(screen.getByRole("heading", { name: "Tool nicht gefunden" })).toBeVisible();
-    expect(screen.getByRole("link", { name: "Zurück zu den IT-Tools" })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: "Zurück: IT-Tools" })).toHaveAttribute(
       "href",
       "/it-tools",
     );
