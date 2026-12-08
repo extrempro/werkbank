@@ -342,9 +342,17 @@ test("Tickets: Einstellungen nur mit Rolle; Ticket-Verwaltung sieht keine Ticket
   await expect(
     page.getByRole("heading", { level: 1, name: "Bereiche verwalten" }),
   ).toBeVisible();
+  const areaPanel = page
+    .locator("section")
+    .filter({ has: page.getByRole("heading", { level: 2, name: s.areaName }) });
+  await expect(areaPanel).toBeVisible();
+  // Bereich mit Tickets: nur abschalten, nicht löschen
+  await expect(areaPanel).toContainText(
+    "lässt sich nur abschalten, nicht löschen",
+  );
   await expect(
-    page.getByRole("heading", { level: 2, name: s.areaName }),
-  ).toBeVisible();
+    areaPanel.getByRole("button", { name: "Bereich löschen" }),
+  ).toHaveCount(0);
   await expectNoA11yViolations(page);
   expect((await page.request.get(`/api/tickets/${s.number}`)).status()).toBe(
     404,
@@ -770,6 +778,27 @@ test("Tickets: Einstellungen für Kategorien, Fristen und Textbausteine", async 
       .getByRole("status")
       .filter({ hasText: "Die Lösungsart wurde angelegt." }),
   ).toBeVisible();
+
+  // Ungenutzte Kategorie lässt sich löschen, mit Bestätigung
+  await panel
+    .getByRole("textbox", { name: "Neue Kategorie" })
+    .fill("Fehlgriff");
+  await panel.getByRole("button", { name: "Anlegen", exact: true }).click();
+  await panel
+    .getByRole("button", { name: "Kategorie Fehlgriff löschen" })
+    .click();
+  const confirm = page.getByRole("alertdialog");
+  await expect(confirm).toContainText("Kein Ticket hat die Kategorie.");
+  await expectNoA11yViolations(page);
+  await confirm.getByRole("button", { name: "Löschen" }).click();
+  await expect(
+    page
+      .getByRole("status")
+      .filter({ hasText: "Kategorie „Fehlgriff“ wurde gelöscht." }),
+  ).toBeVisible();
+  await expect(
+    panel.getByRole("button", { name: "Kategorie Fehlgriff löschen" }),
+  ).toHaveCount(0);
 
   await panel
     .getByRole("checkbox", { name: "Fristen in diesem Bereich verwenden" })

@@ -1,5 +1,5 @@
 import { Field, RequiredNote } from "../../components/Field";
-import { useEffect, useId, useState, type FormEvent } from "react";
+import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { errorText, formatDateTime } from "../../api";
 import { useConfirm } from "../../components/ConfirmDialog";
 import type { FeedbackMessage } from "../../components/Feedback";
@@ -7,6 +7,8 @@ import { InfoTip } from "../../components/InfoTip";
 import {
   addCategory,
   addSolutionType,
+  deleteCategory,
+  deleteSolutionType,
   fetchSolutionTypes,
   updateSolutionType,
   type SolutionTypeSetting,
@@ -50,6 +52,121 @@ const DAY_LABELS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 const failed = (onMessage: OnMessage, text: string) => (problem: unknown) =>
   onMessage({ kind: "alert", text: errorText(problem, text) });
 
+// --- Löschen mit Ersatz (Kategorien, Lösungsarten) ------------------------------------------
+
+interface Deletable {
+  id: number;
+  name: string;
+  active: boolean;
+  tickets?: number;
+}
+
+/** Auswahl des Ersatzes im Bestätigungsdialog; meldet die Wahl über `onPick`. */
+function ReplacementPicker({
+  options,
+  noun,
+  initial,
+  onPick,
+}: {
+  options: Deletable[];
+  noun: string;
+  initial: number;
+  onPick: (id: number) => void;
+}) {
+  const id = useId();
+  const [value, setValue] = useState(initial);
+  return (
+    <span className="ticket-replacement">
+      <label htmlFor={id}>{noun} für diese Tickets</label>
+      <select
+        id={id}
+        className="field-control"
+        value={value}
+        onChange={(event) => {
+          const next = Number(event.target.value);
+          setValue(next);
+          onPick(next);
+        }}
+      >
+        {options.map((option) => (
+          <option key={option.id} value={option.id}>
+            {option.name}
+            {option.active ? "" : " (abgeschaltet)"}
+          </option>
+        ))}
+      </select>
+    </span>
+  );
+}
+
+/**
+ * Löschen anbieten: ungenutzt direkt, sonst mit Ersatz aus demselben Bereich. Ohne andere
+ * Einträge bleibt nur Abschalten (der Dialog sagt das).
+ */
+function useDeleteWithReplacement<T extends Deletable>({
+  noun,
+  nounArticle,
+  remove,
+  onDone,
+  onMessage,
+}: {
+  noun: string;
+  /** „die Kategorie“, „die Lösungsart“ */
+  nounArticle: string;
+  remove: (item: T, replacement: number | null) => Promise<T[]>;
+  onDone: (items: T[]) => void;
+  onMessage: OnMessage;
+}) {
+  const [ask, dialog] = useConfirm();
+  const choiceRef = useRef<number | null>(null);
+  const start = (item: T, items: T[]) => {
+    const used = item.tickets ?? 0;
+    const others = items
+      .filter((entry) => entry.id !== item.id)
+      .sort((a, b) => Number(b.active) - Number(a.active) || a.name.localeCompare(b.name, "de"));
+    if (used > 0 && others.length === 0) {
+      onMessage({
+        kind: "alert",
+        text: `„${item.name}“ hängt an ${used === 1 ? "1 Ticket" : `${used} Tickets`}. Leg zuerst ${nounArticle.replace(/^die /, "eine ")} als Ersatz an oder schalte sie nur ab.`,
+      });
+      return;
+    }
+    choiceRef.current = used > 0 ? (others[0]?.id ?? null) : null;
+    ask(
+      {
+        title: `${noun} „${item.name}“ löschen?`,
+        text:
+          used > 0 ? (
+            <>
+              {used === 1 ? "1 Ticket hat" : `${used} Tickets haben`} {nounArticle}. Sie bekommen
+              den Ersatz, im Verlauf steht ein Eintrag dazu.
+              <ReplacementPicker
+                options={others}
+                noun={`Neue ${noun}`}
+                initial={others[0]?.id ?? 0}
+                onPick={(id) => {
+                  choiceRef.current = id;
+                }}
+              />
+            </>
+          ) : (
+            `Kein Ticket hat ${nounArticle}.`
+          ),
+        action: "Löschen",
+        danger: true,
+      },
+      () =>
+        remove(item, used > 0 ? choiceRef.current : null)
+          .then((result) => {
+            onDone(result);
+            onMessage({ kind: "status", text: `${noun} „${item.name}“ wurde gelöscht.` });
+          })
+          .catch(failed(onMessage, `${noun} „${item.name}“ konnte nicht gelöscht werden.`)),
+    );
+  };
+  return [start, dialog] as const;
+}
+
 // --- Kategorien ----------------------------------------------------------------------------
 
 export function CategoriesSection({ areaId, onMessage }: { areaId: number; onMessage: OnMessage }) {
@@ -58,6 +175,13 @@ export function CategoriesSection({ areaId, onMessage }: { areaId: number; onMes
   const [priority, setPriority] = useState<Priority>("medium");
   const nameId = useId();
   const priorityId = useId();
+  const [askDelete, deleteDialog] = useDeleteWithReplacement<CategorySetting>({
+    noun: "Kategorie",
+    nounArticle: "die Kategorie",
+    remove: (item, replacement) => deleteCategory(areaId, item.id, replacement),
+    onDone: setItems,
+    onMessage,
+  });
 
   useEffect(() => {
     let active = true;
@@ -97,7 +221,8 @@ export function CategoriesSection({ areaId, onMessage }: { areaId: number; onMes
     <div className="settings-form">
       <p className="small">
         Kategorien ordnen Tickets ein und schlagen beim Anlegen eine Priorität vor. Abgeschaltete
-        Kategorien bleiben an alten Tickets stehen, lassen sich aber nicht mehr wählen.
+        Kategorien bleiben an alten Tickets stehen, lassen sich aber nicht mehr wählen. Beim Löschen
+        einer genutzten Kategorie wählst du einen Ersatz für die Tickets.
         <InfoTip term="tickets.kategorie" />
       </p>
       {items && items.length === 0 && <p className="small">Noch keine Kategorien.</p>}
@@ -130,6 +255,14 @@ export function CategoriesSection({ areaId, onMessage }: { areaId: number; onMes
                 />{" "}
                 aktiv
               </label>
+              <button
+                type="button"
+                className="row-button"
+                aria-label={`Kategorie ${item.name} löschen`}
+                onClick={() => askDelete(item, items)}
+              >
+                Löschen
+              </button>
             </li>
           ))}
         </ul>
@@ -163,6 +296,7 @@ export function CategoriesSection({ areaId, onMessage }: { areaId: number; onMes
           Anlegen
         </button>
       </form>
+      {deleteDialog}
     </div>
   );
 }
@@ -179,6 +313,13 @@ export function SolutionTypesSection({
   const [items, setItems] = useState<SolutionTypeSetting[] | null>(null);
   const [name, setName] = useState("");
   const nameId = useId();
+  const [askDelete, deleteDialog] = useDeleteWithReplacement<SolutionTypeSetting>({
+    noun: "Lösungsart",
+    nounArticle: "die Lösungsart",
+    remove: (item, replacement) => deleteSolutionType(areaId, item.id, replacement),
+    onDone: setItems,
+    onMessage,
+  });
 
   useEffect(() => {
     let active = true;
@@ -215,7 +356,8 @@ export function SolutionTypesSection({
       <p className="small">
         Beim Wechsel auf „Gelöst“ wählt man eine Lösungsart, zum Beispiel „Behoben“ oder „Anleitung
         gegeben“. Sie steht in der Mail an den Melder (wenn freigegeben) und in der Übersicht.
-        Abgeschaltete Arten bleiben an alten Tickets stehen.
+        Abgeschaltete Arten bleiben an alten Tickets stehen. Beim Löschen einer genutzten Art wählst
+        du einen Ersatz für die Tickets.
       </p>
       {items && items.length === 0 && <p className="small">Noch keine Lösungsarten.</p>}
       {items && items.length > 0 && (
@@ -231,6 +373,14 @@ export function SolutionTypesSection({
                 />{" "}
                 aktiv <span className="visually-hidden">– {item.name}</span>
               </label>
+              <button
+                type="button"
+                className="row-button"
+                aria-label={`Lösungsart ${item.name} löschen`}
+                onClick={() => askDelete(item, items)}
+              >
+                Löschen
+              </button>
             </li>
           ))}
         </ul>
@@ -250,6 +400,7 @@ export function SolutionTypesSection({
           Anlegen <span className="visually-hidden">– Lösungsart</span>
         </button>
       </form>
+      {deleteDialog}
     </div>
   );
 }

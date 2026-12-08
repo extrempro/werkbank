@@ -15497,6 +15497,17 @@ button.ticket-file-thumb {
   padding: 4px 0;
 }
 
+.ticket-category-list li > :first-child {
+  flex: 1 1 10rem;
+}
+
+/* Ersatz-Auswahl im Lösch-Dialog (Kategorie, Lösungsart) */
+.ticket-replacement {
+  display: grid;
+  gap: 4px;
+  margin-top: 12px;
+}
+
 .ticket-days {
   display: flex;
   flex-wrap: wrap;
