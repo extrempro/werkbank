@@ -94,6 +94,7 @@ export const MONITORING_NETBIRD_NETWORKS_PATH = "/monitoring/netbird/netze";
 export const MONITORING_NETBIRD_POLICIES_PATH = "/monitoring/netbird/richtlinien";
 export const MONITORING_NETBIRD_CHANGES_PATH = "/monitoring/netbird/gruppen";
 export const MONITORING_NETBIRD_AREAS_PATH = "/monitoring/netbird/bereiche";
+export const MONITORING_NETBIRD_SCOPE_PATH = "/monitoring/netbird/bereich-pflegen";
 export const ADMIN_NETBIRD_PATH = "/verwaltung/netbird";
 export const PROJECTS_PATH = "/projekte";
 export const INVENTORY_HARDWARE_PATH = "/bestand/hardware";

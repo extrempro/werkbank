@@ -1,7 +1,9 @@
 """NetBird-Bereiche: eigene Bereiche (für alle in NetBird) und Pflege (System-Admin).
 
 Pflegen darf nur die Stufe „System-Admin“ (`NetBird.Admin`) mit frischer Anmeldung; jede
-Änderung steht im Audit-Log (spec.md 8b, „NetBird-Bereiche“).
+Änderung steht im Audit-Log (spec.md 8b, „NetBird-Bereiche“). Wer im Bereich „Bestätigen“ hat,
+darf dessen Umfang (Gruppen, Präfixe für Gruppen und Policies) pflegen, aber nur so, dass nichts
+dazukommt, was schon zu einem anderen Bereich gehört („Umfang“ unten).
 """
 
 import uuid
@@ -23,6 +25,7 @@ from werkbank.core.sessions import CurrentUser, now_utc
 from werkbank.core.tasks import TaskItem
 from werkbank.modules.monitoring.netbird.areas import (
     ALL_GROUP,
+    ROLE_CONFIRM,
     ROLE_LABELS,
     ROLE_READ,
     access_of,
@@ -42,6 +45,7 @@ GRANTS_MAX = 200
 ReaderUser = Annotated[CurrentUser, Depends(require_roles(Role.NETBIRD_READER))]
 AreaAdmin = Annotated[CurrentUser, Depends(require_roles(Role.NETBIRD_ADMIN))]
 AreaWriter = Annotated[CurrentUser, Depends(require_recent_login(Role.NETBIRD_ADMIN))]
+ScopeWriter = Annotated[CurrentUser, Depends(require_recent_login(Role.NETBIRD_READER))]
 
 
 # ---------- Eigene Bereiche ----------
@@ -425,6 +429,202 @@ def delete_area(area_id: int, request: Request, user: AreaWriter, db: DbDep) -> 
     db.delete(area)
     db.commit()
     return _overview(db)
+
+
+# ---------- Umfang (Bestätigen im Bereich) ----------
+
+
+class ScopeGroupOut(BaseModel):
+    id: str
+    name: str
+    peers: int
+    # Gehört schon zu einem anderen Bereich (ohne dessen Namen)
+    taken: bool
+
+
+class ScopeOut(BaseModel):
+    id: int
+    name: str
+    all_groups: bool
+    groups: list[GroupRef]
+    prefixes: list[str]
+    prefix_groups: list[GroupRef]
+    policy_prefixes: list[str]
+    prefix_policies: list[GroupRef]
+    catalog: list[ScopeGroupOut]
+    policies: list[GroupRef]
+    # Präfixe anderer Bereiche treffen diese Policies schon
+    taken_policies: list[str]
+
+
+class ScopeIn(BaseModel):
+    groups: list[GroupRef] = Field(default_factory=list, max_length=GROUPS_MAX)
+    prefixes: list[Annotated[str, Field(max_length=PREFIX_LEN)]] = Field(
+        default_factory=list, max_length=PREFIX_MAX
+    )
+    policy_prefixes: list[Annotated[str, Field(max_length=PREFIX_LEN)]] = Field(
+        default_factory=list, max_length=PREFIX_MAX
+    )
+
+
+def _confirm_area(db: Session, user: CurrentUser, area_id: int) -> NbArea:
+    """Bereich, in dem die Person bestätigt (oder System-Admin ist); sonst 404 bzw. 403."""
+    access = access_of(db, user)
+    area = access.areas.get(area_id)
+    if area is None or (not access.admin and area_id not in access.roles):
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Diesen NetBird-Bereich gibt es nicht.")
+    if access.roles.get(area_id) != ROLE_CONFIRM:
+        raise HTTPException(
+            status.HTTP_403_FORBIDDEN,
+            "Den Umfang pflegt, wer im Bereich bestätigen darf.",
+        )
+    return area
+
+
+def _others(db: Session, area: NbArea) -> list[NbArea]:
+    """Andere Bereiche für die Prüfung auf Überschneidung; „Alle Gruppen“ zählt nicht mit,
+    sonst ließe sich nie etwas ergänzen."""
+    return [
+        other
+        for other in db.scalars(select(NbArea).where(NbArea.id != area.id))
+        if not other.all_groups
+    ]
+
+
+def _policies(db: Session) -> list[GroupRef]:
+    state = latest_state(db)
+    return sorted(
+        (
+            GroupRef(id=str(policy["id"]), name=str(policy.get("name") or policy["id"]))
+            for policy in (state.data if state else {}).get("policies") or []
+            if policy.get("id")
+        ),
+        key=lambda item: item.name.lower(),
+    )
+
+
+def _overlap(a: str, b: str) -> bool:
+    """Zwei Präfixe treffen dieselben (auch künftige) Namen, wenn eines mit dem anderen
+    beginnt."""
+    x, y = a.casefold(), b.casefold()
+    return x.startswith(y) or y.startswith(x)
+
+
+def _scope(db: Session, area: NbArea) -> ScopeOut:
+    names, counts, _ = _catalog(db)
+    others = _others(db, area)
+    taken = set().union(set(), *(area_group_ids(other, names) for other in others))
+    other_policy_prefixes = [p for other in others for p in area_policy_prefixes(other)]
+    policies = _policies(db)
+    direct = area_group_ids(area)
+    return ScopeOut(
+        id=area.id,
+        name=area.name,
+        all_groups=area.all_groups,
+        groups=[
+            GroupRef(id=gid, name=names.get(gid, str(group.get("name", gid))))
+            for group in area.groups or []
+            if isinstance(group, dict) and (gid := str(group.get("id")))
+        ],
+        prefixes=list(area_prefixes(area)),
+        prefix_groups=sorted(
+            (
+                GroupRef(id=gid, name=names[gid])
+                for gid in area_group_ids(area, names) - direct
+                if gid in names
+            ),
+            key=lambda item: item.name.lower(),
+        ),
+        policy_prefixes=list(area_policy_prefixes(area)),
+        prefix_policies=[p for p in policies if matches(p.name, area_policy_prefixes(area))],
+        catalog=sorted(
+            (
+                ScopeGroupOut(id=gid, name=name, peers=counts.get(gid, 0), taken=gid in taken)
+                for gid, name in names.items()
+            ),
+            key=lambda item: item.name.lower(),
+        ),
+        policies=policies,
+        taken_policies=[p.id for p in policies if matches(p.name, other_policy_prefixes)],
+    )
+
+
+@router.get("/{area_id}/scope")
+def read_scope(area_id: int, user: ReaderUser, db: DbDep) -> ScopeOut:
+    """Umfang des Bereichs zum Pflegen, mit den Gruppen aus NetBird und was schon vergeben ist."""
+    return _scope(db, _confirm_area(db, user, area_id))
+
+
+def _check_scope(
+    db: Session, area: NbArea, body: ScopeIn
+) -> tuple[dict[str, str], list[str], list[str]]:
+    """Neues prüfen: nur, was dazukommt, darf keinen anderen Bereich treffen. Was schon da war
+    (von der Verwaltung so eingestellt), bleibt erlaubt."""
+    names, _, _ = _catalog(db)
+    others = _others(db, area)
+    groups: dict[str, str] = {}
+    for group in body.groups:
+        if group.id not in names:
+            raise _invalid(f"Die Gruppe {group.id} gibt es in NetBird nicht (oder sie ist „All“).")
+        groups[group.id] = names[group.id]
+    prefixes = clean_prefixes(body.prefixes)
+    policy_prefixes = clean_prefixes(body.policy_prefixes)
+    if not groups and not prefixes and not policy_prefixes:
+        raise _invalid("Wähle mindestens eine Gruppe oder ein Präfix.")
+    before = area_group_ids(area, names)
+    old_prefixes = {p.casefold() for p in area_prefixes(area)}
+    old_policy = {p.casefold() for p in area_policy_prefixes(area)}
+    taken = set().union(set(), *(area_group_ids(other, names) for other in others))
+    problems: list[str] = []
+    for gid in sorted(set(groups) - before, key=lambda g: names[g].lower()):
+        if gid in taken:
+            problems.append(f"Gruppe „{names[gid]}“ gehört schon zu einem anderen Bereich.")
+    for prefix in prefixes:
+        if prefix.casefold() in old_prefixes:
+            continue
+        hit = sorted(names[gid] for gid in taken if gid in names and matches(names[gid], [prefix]))
+        if hit:
+            problems.append(
+                f"Präfix „{prefix}“ trifft Gruppen anderer Bereiche: {', '.join(hit[:3])}"
+                + (f" und {len(hit) - 3} weitere" if len(hit) > 3 else "")
+                + "."
+            )
+        elif any(_overlap(prefix, p) for other in others for p in area_prefixes(other)):
+            problems.append(
+                f"Präfix „{prefix}“ überschneidet sich mit dem Präfix eines anderen Bereichs."
+            )
+    other_policy_prefixes = [p for other in others for p in area_policy_prefixes(other)]
+    for prefix in policy_prefixes:
+        if prefix.casefold() in old_policy:
+            continue
+        if any(_overlap(prefix, p) for p in other_policy_prefixes):
+            problems.append(
+                f"Policy-Präfix „{prefix}“ überschneidet sich mit dem eines anderen Bereichs."
+            )
+    if problems:
+        raise _invalid(" ".join(problems))
+    return groups, prefixes, policy_prefixes
+
+
+@router.put("/{area_id}/scope")
+def update_scope(
+    area_id: int, body: ScopeIn, request: Request, user: ScopeWriter, db: DbDep
+) -> ScopeOut:
+    """Gruppen und Präfixe des Bereichs ändern (Bestätigen im Bereich, frische Anmeldung)."""
+    area = _confirm_area(db, user, area_id)
+    if area.all_groups:
+        raise HTTPException(
+            status.HTTP_409_CONFLICT,
+            "Der Bereich umfasst alle Gruppen. Das ändert nur die NetBird-Verwaltung.",
+        )
+    groups, prefixes, policy_prefixes = _check_scope(db, area, body)
+    area.groups = [{"id": k, "name": v} for k, v in groups.items()]
+    area.prefixes = prefixes
+    area.policy_prefixes = policy_prefixes
+    area.updated_at = now_utc()
+    _audit(db, request, user, "umfang_geaendert", area)
+    db.commit()
+    return _scope(db, area)
 
 
 # ---------- Aufgabe ----------
