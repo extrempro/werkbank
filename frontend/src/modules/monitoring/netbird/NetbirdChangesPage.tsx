@@ -297,7 +297,7 @@ export function NetbirdChangesPage() {
           <p className="empty">
             {data.watch.active
               ? "Keine Änderung passt zur Auswahl."
-              : "Es wird noch nichts überwacht. Überwacht werden die Gruppen der NetBird-Bereiche und Policies mit eigenem Präfix."}
+              : "Es wird noch nichts überwacht. Überwacht werden die Gruppen und Policies der NetBird-Bereiche."}
           </p>
         )}
         {items.length > 0 && (
@@ -499,10 +499,9 @@ function Watched({ data }: { data: NbChanges }) {
         </div>
       ) : (
         <p className="detail-body small">
-          Noch nichts eingetragen. Gruppen kommen aus den NetBird-Bereichen, Policy-Präfixe aus der
-          Verwaltung.{" "}
+          Noch nichts eingetragen. Gruppen und Policies kommen aus den NetBird-Bereichen.{" "}
           {data.can_configure ? (
-            <Link to={ADMIN_NETBIRD_PATH}>Zur Verwaltung › NetBird</Link>
+            <Link to="/monitoring/netbird/bereiche">Zu den Bereichen</Link>
           ) : (
             "Ein Admin legt sie fest."
           )}

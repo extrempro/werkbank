@@ -517,9 +517,6 @@ function WatchForm({
   onMessage: (message: FeedbackMessage) => void;
 }) {
   const [input, setInput] = useState<NbWatchInput>(() => ({
-    policy_prefixes: data.policy_prefixes,
-    by_prefix: data.by_prefix,
-    by_group: data.by_group,
     notify: { ...data.notify },
     critical_mail: data.critical_mail,
     retention: data.retention,
@@ -592,46 +589,13 @@ function WatchForm({
       <form className="detail-body settings-form" noValidate onSubmit={submit}>
         <div className="hint-box">
           <p>
-            <strong>Gruppen:</strong> Überwacht werden die Gruppen der NetBird-Bereiche, direkt
-            gewählt oder über Präfixe · {hits.groups.length} Treffer.{" "}
+            Überwacht werden die Gruppen der NetBird-Bereiche, direkt gewählt oder über Präfixe (
+            {hits.groups.length} Treffer), und jede Policy, deren Name auf ein Policy-Präfix eines
+            Bereichs passt ({hits.policies_by_prefix}) oder die eine dieser Gruppen nutzt (
+            {hits.policies_by_group} weitere).{" "}
             <Link to="/monitoring/netbird/bereiche">Bereiche pflegen</Link>
           </p>
         </div>
-        <Field
-          label="Präfixe für Policies"
-          hint={`Mehrere mit Komma · ${hits.policies_by_prefix} Treffer`}
-        >
-          {(control) => (
-            <input
-              {...control}
-              value={input.policy_prefixes}
-              maxLength={1000}
-              autoComplete="off"
-              spellCheck={false}
-              placeholder="pol-it-"
-              onChange={(event) => set({ policy_prefixes: event.target.value })}
-            />
-          )}
-        </Field>
-        <label className="check-label">
-          <input
-            type="checkbox"
-            className="check"
-            checked={input.by_prefix}
-            onChange={(event) => set({ by_prefix: event.target.checked })}
-          />
-          Policies mit eigenem Präfix überwachen
-        </label>
-        <label className="check-label">
-          <input
-            type="checkbox"
-            className="check"
-            checked={input.by_group}
-            onChange={(event) => set({ by_group: event.target.checked })}
-          />
-          Policies mit überwachter Gruppe als Quelle oder Ziel überwachen (+
-          {hits.policies_by_group})
-        </label>
         <div className="actions">
           <button type="button" className="button button-secondary" onClick={loadPreview}>
             Vorschau der Treffer

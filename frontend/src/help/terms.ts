@@ -383,6 +383,11 @@ export const HELP = {
     text: "Alle Gruppen, deren Name so beginnt, gehören zum Bereich, auch neue. Diese Gruppen überwacht die Werkbank zugleich auf Änderungen.",
     topic: ["it-monitoring", "netbird-bereiche"],
   },
+  "netbird.bereich_policy_praefix": {
+    term: "Präfix für Policies",
+    text: "Alle Policies, deren Name so beginnt, gehören zum Bereich, auch neue. Die Werkbank überwacht Änderungen an diesen Policies und meldet sie dem Bereich.",
+    topic: ["it-monitoring", "netbird-bereiche"],
+  },
   "netbird.erreichbar": {
     term: "Erreichbar",
     text: "Ohne Ping heißt erreichbar: Mindestens ein Routing-Peer des Netzes ist verbunden. Mit Ping muss zusätzlich das Testziel im Netz antworten.",
@@ -440,7 +445,7 @@ export const HELP = {
   },
   "netbird.ueberwacht": {
     term: "Überwacht",
-    text: "Die Gruppen der NetBird-Bereiche und Policies mit eingetragenem Präfix oder überwachter Gruppe. Nur ihre Änderungen erkennt, meldet und protokolliert die Werkbank.",
+    text: "Die Gruppen der NetBird-Bereiche und Policies mit Präfix eines Bereichs oder einer dieser Gruppen. Nur ihre Änderungen erkennt, meldet und protokolliert die Werkbank.",
     topic: ["it-monitoring", "netbird-gruppen"],
   },
   "netbird.fremde_gruppe": {

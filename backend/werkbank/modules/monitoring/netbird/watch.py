@@ -43,8 +43,8 @@ UNKNOWN = "unbekannt (per Abgleich erkannt)"
 
 @dataclass(frozen=True)
 class WatchSettings:
-    # Aus den NetBird-Bereichen (``areas.watch_of``). Gespeicherte Präfixe gelten nur, solange es
-    # keinen Bereich gibt (Beispieldaten); die Verwaltung pflegt sie seit 0.250.0 nicht mehr.
+    # Aus den NetBird-Bereichen (``areas.watch_of``), Gruppen seit 0.250.0, Policies seit
+    # 0.254.0. Gespeicherte Werte gelten nur, solange es keinen Bereich gibt (Beispieldaten).
     group_prefixes: tuple[str, ...] = ()
     group_ids: frozenset[str] = frozenset()
     policy_prefixes: tuple[str, ...] = ()

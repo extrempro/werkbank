@@ -1006,13 +1006,15 @@ def test_admin_watch_settings_preview_and_retention(db: Session, tmp_path: Path)
     collector.collect(db, settings, transport=sample.sample_transport, checker=CHECKER)
     client = admin(settings)
     data = client.get(f"{ADMIN}/watch").json()
-    # Gruppen kommen seit 0.250.0 aus den NetBird-Bereichen
-    assert "group_prefixes" not in data and data["notify"]["members_scim"] is False
-    area = NbArea(name="Präfix-Test", groups=[], prefixes=["GRP-Beispiel-"])
+    # Gruppen (seit 0.250.0) und Policies (seit 0.254.0) kommen aus den NetBird-Bereichen
+    assert "group_prefixes" not in data and "policy_prefixes" not in data
+    assert data["notify"]["members_scim"] is False
+    area = NbArea(
+        name="Präfix-Test", groups=[], prefixes=["GRP-Beispiel-"], policy_prefixes=["POL-Beispiel-"]
+    )
     db.add(area)
     db.commit()
     body = {
-        "policy_prefixes": "pol-beispiel-, POL-BEISPIEL-",
         "retention": "90t",
         "reminder": 7,
         "notify": {"members_scim": True},
@@ -1020,7 +1022,7 @@ def test_admin_watch_settings_preview_and_retention(db: Session, tmp_path: Path)
     hits = client.post(f"{ADMIN}/watch/preview", json=body, headers=HEADERS).json()
     assert hits["policies_by_prefix"] == 6 and "grp-beispiel-vertrieb" in hits["groups"]
     saved = client.put(f"{ADMIN}/watch", json=body, headers=HEADERS).json()
-    assert saved["policy_prefixes"] == "pol-beispiel-" and saved["retention"] == "90t"
+    assert "policy_prefixes" not in saved and saved["retention"] == "90t"
     assert "grp-beispiel-vertrieb" in saved["preview"]["groups"]
     assert saved["notify"]["members_scim"] is True and saved["reminder"] == 7
     assert (
