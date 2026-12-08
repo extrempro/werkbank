@@ -40,6 +40,28 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.258.0",
+    date: "2026-12-08",
+    summary: "NetBird: Wer in einem Bereich bestätigt, pflegt dessen Gruppen und Präfixe selbst.",
+    sections: [
+      {
+        area: "IT-Monitoring",
+        entries: [
+          "Hast du in einem NetBird-Bereich „Bestätigen“, steht oben auf den Seiten von NetBird unter der Auswahl „Bereich … pflegen“. Dort ergänzt oder entfernst du Gruppen, Präfixe für Gruppen und Präfixe für Policies.",
+          "Neu dazukommen darf nur, was zu keinem anderen Bereich gehört. Gruppen anderer Bereiche stehen nicht zur Wahl, und trifft ein Präfix fremde Gruppen oder überschneidet es sich mit dem eines anderen Bereichs, nennt die Werkbank den Grund. Name, Freigaben und Löschen bleiben bei der NetBird-Verwaltung.",
+        ],
+        images: [
+          {
+            file: "0.258.0-netbird-bereich-pflegen.webp",
+            label: "Neu",
+            alt: "Seite „Bereich pflegen“ für den Bereich Team IT mit der gewählten Gruppe grp-beispiel-it, dem Präfix grp-beispiel-ro für Gruppen und dem Präfix pol-beispiel-it für Policies, darunter Speichern und Verwerfen",
+            caption: "Bereich pflegen mit „Bestätigen“",
+          },
+        ],
+      },
+    ],
+  },
+  {
     version: "0.257.1",
     date: "2026-12-08",
     summary: "ACL-Simulator: Der Kopf der Matrix verdeckt keine Zeile mehr.",
