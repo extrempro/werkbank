@@ -40,6 +40,40 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.253.0",
+    date: "2026-12-08",
+    summary: "Einheitliche Zurück-Links oben auf der Seite; Bilder in den Neuigkeiten.",
+    sections: [
+      {
+        area: "Bedienung",
+        entries: [
+          "Der Weg zurück, etwa von „Bereiche verwalten“ zu den Einstellungen oder von einem Gerät zur Liste, steht jetzt überall gleich ganz oben über der Überschrift: Pfeil und Ziel, ohne Unterstrich, mit großer Klickfläche.",
+          "Am Handy heißt „Zur Liste“ jetzt nach dem Ziel, zum Beispiel „Alle Rechnungen“ oder „Alle Ausleihen“.",
+        ],
+        images: [
+          {
+            file: "0.253.0-zurueck-vorher.webp",
+            label: "Vorher",
+            alt: "Seite Bereiche verwalten mit kleinem unterstrichenem Link „Zurück zu den Einstellungen“ zwischen Beschreibung und Knopf",
+            caption: "Link zwischen Beschreibung und Inhalt",
+          },
+          {
+            file: "0.253.0-zurueck-nachher.webp",
+            label: "Nachher",
+            alt: "Seite Bereiche verwalten mit dem Link „Einstellungen“ und Pfeil ganz oben über der Überschrift",
+            caption: "Link ganz oben über der Überschrift",
+          },
+        ],
+      },
+      {
+        area: "Neuigkeiten",
+        entries: [
+          "Ändert sich die Bedienung, zeigen die Neuigkeiten jetzt Bilder vorher und nachher. Ein Klick zeigt ein Bild groß.",
+        ],
+      },
+    ],
+  },
+  {
     version: "0.252.0",
     date: "2026-12-08",
     summary: "Berechtigungen: Jede Stufe erklärt, was sie darf.",
