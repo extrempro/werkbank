@@ -4,6 +4,19 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.254.1] – 2026-12-08
+
+### Behoben
+
+- **Handbuch: Themen für Ticket-Bereiche öffnen wieder.** Die Seite des Handbuchs und die Suche bekamen nur die App-Rollen, das Menü zusätzlich die Ticket-Rechte je Bereich vom Server. Themen für Ticket-Bearbeitende standen deshalb im Baum, öffneten aber nicht („nicht gefunden“). Jetzt nutzen Seite, Suche und Menü dieselben Rollen; ein Test öffnet jedes Thema aus dem Menü und hält die gleichen Rollen in `Layout.tsx` fest.
+
+## [0.254.0] – 2026-12-08
+
+### Geändert
+
+- **NetBird: Policies über die Bereiche.** Neue Spalte `mon_nb_areas.policy_prefixes` (Migration `0137`). Überwacht wird jede Policy, deren Name auf ein Policy-Präfix eines Bereichs passt (zählt auch bei „Alle Gruppen“) oder die eine Gruppe eines Bereichs nutzt, immer beides. Solche Policies gehören auch für Sicht und Bestätigen zum Bereich; gelöschte über den Namen. In der Pflege der Bereiche steht der Abschnitt „Policies“ mit Vorschau der Treffer; die API liefert `policy_prefixes`, `prefix_policies` und `policies`. Unter Verwaltung › NetBird entfallen die Policy-Präfixe und die Schalter `by_prefix` und `by_group`. Die Migration legt die bisherigen Policy-Präfixe in den Bereich „Überwachte Gruppen“ und legt ihn bei Bedarf ohne Freigaben an. Ohne einen einzigen Bereich gelten gespeicherte Werte weiter (Beispieldaten).
+- Gemeinsamer Baustein `PrefixEditor` für Präfixe in den Bereichen (Gruppen, Hostgruppen, Policies); „Hinzufügen“ nennt für Screenreader, wofür.
+
 ## [0.253.0] – 2026-12-08
 
 ### Neu

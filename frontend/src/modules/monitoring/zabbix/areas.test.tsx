@@ -155,17 +155,23 @@ describe("MonitoringAreasPage", () => {
 
     // Präfix: Vorschau beim Tippen, dann alle Treffer (ohne Groß-/Kleinschreibung)
     const prefix = within(form).getByRole("textbox", { name: /Präfix hinzufügen/ });
-    fireEvent.click(within(form).getByRole("button", { name: "Hinzufügen" }));
+    fireEvent.click(
+      within(form).getByRole("button", { name: "Hinzufügen – Präfix für Hostgruppen" }),
+    );
     expect(within(form).getByText(/Gib den Anfang der Namen ein/)).toBeVisible();
     fireEvent.change(prefix, { target: { value: "srv-" } });
     expect(within(form).getByText("Trifft heute 2 Hostgruppen.")).toBeVisible();
     fireEvent.keyDown(prefix, { key: "Enter" });
-    expect(within(form).getByRole("list", { name: "Gewählte Präfixe" })).toHaveTextContent("srv-");
+    expect(
+      within(form).getByRole("list", { name: "Gewählte Präfixe für Hostgruppen" }),
+    ).toHaveTextContent("srv-");
     expect(within(form).getByRole("list", { name: "Hostgruppen über Präfixe" })).toHaveTextContent(
       /srv-web.*SRV-Datenbank|SRV-Datenbank.*srv-web/,
     );
     fireEvent.change(prefix, { target: { value: "SRV-" } });
-    fireEvent.click(within(form).getByRole("button", { name: "Hinzufügen" }));
+    fireEvent.click(
+      within(form).getByRole("button", { name: "Hinzufügen – Präfix für Hostgruppen" }),
+    );
     expect(within(form).getByText("Dieses Präfix steht schon in der Liste.")).toBeVisible();
     fireEvent.change(prefix, { target: { value: "" } });
 

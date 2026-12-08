@@ -277,8 +277,9 @@ def test_prefixes_select_groups_and_changes() -> None:
 def test_watch_follows_areas() -> None:
     it = NbArea(id=1, name="IT", groups=[IT], prefixes=["grp-beispiel-vert"])
     everything = NbArea(id=2, name="Alle", all_groups=True, groups=[], prefixes=[])
-    prefixes, ids = watched_by_areas([it, everything])
+    prefixes, ids, policy_prefixes = watched_by_areas([it, everything])
     assert prefixes == ("grp-beispiel-vert",) and ids == frozenset({"g-it"})
+    assert policy_prefixes == ()
     settings = watch.WatchSettings(group_prefixes=prefixes, group_ids=ids)
     assert settings.watches("g-it", "grp-beispiel-it")
     assert settings.watches("g-neu", "GRP-Beispiel-Vertrieb-Nord")
@@ -290,7 +291,7 @@ def test_watch_follows_areas() -> None:
     # Vertrieb über das Präfix, das neue Labor gehört keinem Bereich
     assert ("g-vertrieb", "mitglieder") in drafts and ("g-labor", "angelegt") not in drafts
     # Nur „Alle Gruppen“: nichts wird zusätzlich überwacht (entschieden)
-    assert watched_by_areas([everything]) == ((), frozenset())
+    assert watched_by_areas([everything]) == ((), frozenset(), ())
 
 
 @pytest.mark.db
@@ -328,3 +329,57 @@ def test_admin_area_with_prefixes(db: Session, tmp_path: Path) -> None:
     assert client.post(f"{BASE}/areas", json=too_many, headers=HEADERS).status_code == 422
     nothing = {**body, "name": "Leer", "groups": [], "prefixes": [" "]}
     assert client.post(f"{BASE}/areas", json=nothing, headers=HEADERS).status_code == 422
+
+
+# --- Policies über die Bereiche (0.254.0) --------------------------------------------------------
+
+
+def test_policy_prefixes_in_scope_and_watch() -> None:
+    data = fetched()
+    names = {str(p["id"]): str(p["name"]) for p in data["policies"]}
+    hit = next(pid for pid, name in names.items() if name.startswith("pol-beispiel-"))
+    area = NbArea(id=7, name="Policies", groups=[], prefixes=[], policy_prefixes=["POL-Beispiel-"])
+    scope = build_scope(data, [area])
+    assert hit in scope.policies and scope.groups == set()
+    gone = NbChange(kind="policy", object_id="weg", object_name="pol-beispiel-alt", fields=[])
+    assert scope.has_change(gone)
+    assert not build_scope(data, [NbArea(id=8, name="X", groups=[IT])]).has_change(gone)
+    # „Alle Gruppen“ mit Policy-Präfix: die Präfixe zählen für die Überwachung
+    everything = NbArea(id=9, name="Alle", all_groups=True, groups=[], policy_prefixes=["pol-x"])
+    assert watched_by_areas([everything]) == ((), frozenset(), ("pol-x",))
+
+
+@pytest.mark.db
+def test_watch_of_takes_policies_from_areas(db: Session, tmp_path: Path) -> None:
+    setup(db, tmp_path)
+    area(db, "Policies", [], policy_prefixes=["pol-beispiel-"])
+    current = watch_of(db)
+    assert current.policy_prefixes == ("pol-beispiel-",)
+    assert current.by_prefix is True and current.by_group is True
+    policies = watch.watched_policies(fetched(), current)
+    assert policies and all(
+        str(p.get("name")).startswith("pol-beispiel-") for p in policies.values()
+    )
+
+
+@pytest.mark.db
+def test_admin_area_with_policy_prefixes(db: Session, tmp_path: Path) -> None:
+    settings = setup(db, tmp_path)
+    client = client_for(make_app(settings))
+    person(client, db, "nbb-pp-admin", ["NetBird.Reader", "NetBird.Approver", "NetBird.Admin"])
+    body: dict[str, Any] = {
+        "name": "Nur Policies",
+        "groups": [],
+        "prefixes": [],
+        "policy_prefixes": [" pol-beispiel- ", "POL-BEISPIEL-"],
+        "grants": [],
+    }
+    created = client.post(f"{BASE}/areas", json=body, headers=HEADERS)
+    assert created.status_code == 201, created.text
+    data = created.json()
+    row = next(a for a in data["areas"] if a["name"] == "Nur Policies")
+    assert row["policy_prefixes"] == ["pol-beispiel-"]
+    assert row["prefix_policies"] and all(
+        p["name"].startswith("pol-beispiel-") for p in row["prefix_policies"]
+    )
+    assert {p["id"] for p in data["policies"]} >= {p["id"] for p in row["prefix_policies"]}

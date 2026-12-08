@@ -122,6 +122,7 @@ describe("NetBird-Bereiche", () => {
       all_groups: false,
       groups: [{ id: "g-it" }],
       prefixes: [],
+      policy_prefixes: [],
       grants: [{ user_id: "u-1", profile_id: null, role: "bestaetigen", others: false }],
     });
   });
@@ -135,6 +136,11 @@ describe("NetBird-Bereiche", () => {
         { id: "g-it", name: "grp-it", peers: 1, areas: [] },
       ],
       unassigned: [],
+      policies: [
+        { id: "p-1", name: "pol-vertrieb-web" },
+        { id: "p-2", name: "POL-Vertrieb-VPN" },
+        { id: "p-3", name: "pol-it-admin" },
+      ],
       people: [],
       profiles: [],
     };
@@ -148,7 +154,7 @@ describe("NetBird-Bereiche", () => {
     });
     const prefix = within(form).getByRole("textbox", { name: /Präfix hinzufügen/ });
     fireEvent.change(prefix, { target: { value: "grp-vertrieb-" } });
-    fireEvent.click(within(form).getByRole("button", { name: "Hinzufügen" }));
+    fireEvent.click(within(form).getByRole("button", { name: "Hinzufügen – Präfix für Gruppen" }));
     fireEvent.change(prefix, { target: { value: "grp-labor-" } });
     expect(
       within(form).getByText(/Trifft heute keine Gruppe; künftige mit diesem Anfang/),
@@ -156,6 +162,15 @@ describe("NetBird-Bereiche", () => {
     fireEvent.keyDown(prefix, { key: "Enter" });
     expect(within(form).getByText("Die Präfixe treffen heute 2 Gruppen:")).toBeVisible();
     fireEvent.click(within(form).getByRole("button", { name: "Präfix grp-labor- entfernen" }));
+    // Policies über den Namen
+    const policies = within(form).getByRole("group", { name: "Policies" });
+    const policyPrefix = within(policies).getByRole("textbox", { name: /Präfix für Policies/ });
+    fireEvent.change(policyPrefix, { target: { value: "pol-vertrieb-" } });
+    expect(within(policies).getByText("Trifft heute 2 Policies.")).toBeVisible();
+    fireEvent.click(
+      within(policies).getByRole("button", { name: "Hinzufügen – Präfix für Policies" }),
+    );
+    expect(within(policies).getByText("Die Präfixe treffen heute 2 Policies:")).toBeVisible();
     fireEvent.click(within(form).getByRole("button", { name: "Bereich anlegen" }));
     await waitFor(() => expect(calls.some((call) => call.method === "POST")).toBe(true));
     const post = calls.find((call) => call.method === "POST")!;
@@ -163,6 +178,7 @@ describe("NetBird-Bereiche", () => {
       name: "Vertrieb",
       groups: [],
       prefixes: ["grp-vertrieb-"],
+      policy_prefixes: ["pol-vertrieb-"],
     });
   });
 });

@@ -478,10 +478,7 @@ export interface NbNotify {
 }
 
 export interface NbWatchInput {
-  /* Die überwachten Gruppen kommen aus den NetBird-Bereichen */
-  policy_prefixes: string;
-  by_prefix: boolean;
-  by_group: boolean;
+  /* Überwachte Gruppen und Policies kommen aus den NetBird-Bereichen */
   notify: NbNotify;
   critical_mail: boolean;
   retention: "unbegrenzt" | "3j" | "1j" | "90t";
@@ -522,6 +519,7 @@ interface NbAreasAdmin {
   areas: (Omit<AdminAreas["areas"][number], "count"> & { peers: number })[];
   groups: (Omit<AdminAreas["groups"][number], "count"> & { peers: number })[];
   unassigned: (Omit<AdminAreas["groups"][number], "count"> & { peers: number })[];
+  policies: NonNullable<AdminAreas["policies"]>;
   people: AdminAreas["people"];
   profiles: AdminAreas["profiles"];
 }

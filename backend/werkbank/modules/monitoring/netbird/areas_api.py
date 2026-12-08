@@ -27,11 +27,12 @@ from werkbank.modules.monitoring.netbird.areas import (
     ROLE_READ,
     access_of,
     area_group_ids,
+    area_policy_prefixes,
     area_prefixes,
 )
 from werkbank.modules.monitoring.netbird.collector import latest_state
 from werkbank.modules.monitoring.netbird.models import NbArea, NbAreaGrant
-from werkbank.modules.monitoring.prefixes import PREFIX_LEN, PREFIX_MAX, clean_prefixes
+from werkbank.modules.monitoring.prefixes import PREFIX_LEN, PREFIX_MAX, clean_prefixes, matches
 
 router = APIRouter(prefix="/api/monitoring/netbird/areas")
 MODULE = "monitoring"
@@ -109,6 +110,9 @@ class AreaOut(BaseModel):
     # Präfixe der Gruppennamen und die Gruppen, die sie heute treffen
     prefixes: list[str]
     prefix_groups: list[GroupRef]
+    # Präfixe der Policy-Namen und die Policies, die sie heute treffen
+    policy_prefixes: list[str]
+    prefix_policies: list[GroupRef]
     peers: int
     # Peers, die auch in einem anderen Bereich liegen
     shared: int
@@ -139,6 +143,8 @@ class AreasAdminOut(BaseModel):
     groups: list[GroupOut]
     # Gruppen mit Peers ohne Bereich (die Peers sieht nur der System-Admin)
     unassigned: list[GroupOut]
+    # Policies aus NetBird (für die Vorschau der Policy-Präfixe)
+    policies: list[GroupRef]
     people: list[PersonOut]
     profiles: list[ProfileOut]
 
@@ -167,6 +173,15 @@ def _peer_in(peer: dict[str, Any], area: NbArea, catalog: dict[str, str]) -> boo
 
 def _overview(db: Session) -> AreasAdminOut:
     names, counts, peers = _catalog(db)
+    state = latest_state(db)
+    policy_list = sorted(
+        (
+            GroupRef(id=str(policy["id"]), name=str(policy.get("name") or policy["id"]))
+            for policy in (state.data if state else {}).get("policies") or []
+            if policy.get("id")
+        ),
+        key=lambda item: item.name.lower(),
+    )
     areas = list(db.scalars(select(NbArea).order_by(NbArea.name)))
     grants = list(db.scalars(select(NbAreaGrant)))
     users = {
@@ -227,6 +242,12 @@ def _overview(db: Session) -> AreasAdminOut:
                     ),
                     key=lambda item: item.name.lower(),
                 ),
+                policy_prefixes=list(area_policy_prefixes(area)),
+                prefix_policies=[
+                    policy
+                    for policy in policy_list
+                    if matches(policy.name, area_policy_prefixes(area))
+                ],
                 peers=len(inside),
                 shared=shared,
                 grants=own,
@@ -254,6 +275,7 @@ def _overview(db: Session) -> AreasAdminOut:
         areas=out,
         groups=groups,
         unassigned=unassigned,
+        policies=policy_list,
         people=people,
         profiles=[
             ProfileOut(id=pid, name=name)
@@ -282,6 +304,9 @@ class AreaIn(BaseModel):
     prefixes: list[Annotated[str, Field(max_length=PREFIX_LEN)]] = Field(
         default_factory=list, max_length=PREFIX_MAX
     )
+    policy_prefixes: list[Annotated[str, Field(max_length=PREFIX_LEN)]] = Field(
+        default_factory=list, max_length=PREFIX_MAX
+    )
     grants: list[GrantIn] = Field(default_factory=list, max_length=GRANTS_MAX)
 
 
@@ -305,7 +330,8 @@ def _apply(db: Session, area: NbArea, body: AreaIn) -> None:
             raise _invalid(f"Die Gruppe {group.id} gibt es in NetBird nicht (oder sie ist „All“).")
         groups[group.id] = names[group.id]
     prefixes = clean_prefixes(body.prefixes)
-    if not body.all_groups and not groups and not prefixes:
+    policy_prefixes = clean_prefixes(body.policy_prefixes)
+    if not body.all_groups and not groups and not prefixes and not policy_prefixes:
         raise _invalid("Wähle mindestens eine Gruppe, ein Präfix oder „Alle Gruppen“.")
     seen_users: set[uuid.UUID] = set()
     seen_profiles: set[int] = set()
@@ -327,6 +353,7 @@ def _apply(db: Session, area: NbArea, body: AreaIn) -> None:
     area.all_groups = body.all_groups
     area.groups = [] if body.all_groups else [{"id": k, "name": v} for k, v in groups.items()]
     area.prefixes = [] if body.all_groups else prefixes
+    area.policy_prefixes = policy_prefixes
     area.updated_at = now_utc()
     db.flush()
     db.execute(delete(NbAreaGrant).where(NbAreaGrant.area_id == area.id))
@@ -356,6 +383,7 @@ def _audit(db: Session, request: Request, user: CurrentUser, action: str, area: 
             "alle_gruppen": area.all_groups,
             "gruppen": len(area.groups or []),
             "praefixe": list(area_prefixes(area)),
+            "policy_praefixe": list(area_policy_prefixes(area)),
         },
     )
 

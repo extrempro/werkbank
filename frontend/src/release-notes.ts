@@ -40,6 +40,54 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.254.1",
+    date: "2026-12-08",
+    summary: "Handbuch: Themen zu den Tickets öffnen wieder.",
+    sections: [
+      {
+        area: "Handbuch",
+        entries: [
+          "Manche Themen im Handbuch, vor allem zu den Tickets, standen im Menü, ließen sich aber nicht öffnen. Das ist behoben, und die Suche im Handbuch findet sie jetzt auch.",
+        ],
+      },
+    ],
+  },
+  {
+    version: "0.254.0",
+    date: "2026-12-08",
+    summary: "NetBird: Policies kommen jetzt auch aus den Bereichen.",
+    sections: [
+      {
+        area: "IT-Monitoring",
+        entries: [
+          "In NetBird › Bereiche gibt es je Bereich „Präfixe für Policies“: Alle Policies, deren Name so beginnt, gehören zum Bereich, auch neue. Beim Tippen siehst du, welche Policies das Präfix heute trifft.",
+          "Überwacht wird jetzt jede Policy, deren Name auf ein solches Präfix passt oder die eine Gruppe eines Bereichs nutzt. Wer im Bereich „Bestätigen“ hat, bestätigt ihre Änderungen.",
+          "Unter Verwaltung › NetBird entfallen die Präfixe für Policies und die beiden Schalter dazu. Deine bisherigen Policy-Präfixe stehen nach dem Update im Bereich „Überwachte Gruppen“.",
+        ],
+        images: [
+          {
+            file: "0.254.0-netbird-verwaltung-vorher.webp",
+            label: "Vorher",
+            alt: "Verwaltung NetBird mit Feld „Präfixe für Policies“ und zwei Schaltern für die Überwachung von Policies",
+            caption: "Policy-Präfixe und Schalter in der Verwaltung",
+          },
+          {
+            file: "0.254.0-netbird-verwaltung-nachher.webp",
+            label: "Nachher",
+            alt: "Verwaltung NetBird nur noch mit Hinweis, dass Gruppen und Policies aus den NetBird-Bereichen kommen",
+            caption: "Gruppen und Policies kommen aus den Bereichen",
+          },
+          {
+            file: "0.254.0-netbird-bereich-policies.webp",
+            label: "Neu",
+            alt: "Bereich bearbeiten, Abschnitt Policies mit dem Präfix pol-beispiel- und der Liste der sechs Policies, die es heute trifft",
+            caption: "Präfixe für Policies je Bereich",
+          },
+        ],
+      },
+    ],
+  },
+  {
     version: "0.253.0",
     date: "2026-12-08",
     summary: "Einheitliche Zurück-Links oben auf der Seite; Bilder in den Neuigkeiten.",
