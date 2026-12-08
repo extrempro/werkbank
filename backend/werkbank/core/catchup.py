@@ -86,6 +86,7 @@ IMPORTANT: frozenset[str] = frozenset(
         "monitoring.netbird_hinweis",
         "monitoring.netbird_aenderung",
         "tickets.neu",
+        "tickets.verschoben",
         "tickets.frist_ueberschritten",
         "tickets.ausnahme",
         "bestand.abgleich_fehlgeschlagen",

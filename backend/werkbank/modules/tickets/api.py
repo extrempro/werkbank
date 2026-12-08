@@ -6,7 +6,7 @@ Bereichen gibt es für sie nicht: 404 statt 403 (spec.md 8e, „Sichtbarkeit“)
 
 import re
 import uuid
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path as FilePath
 from typing import Annotated, Any, Literal
 
@@ -1072,8 +1072,18 @@ def change_details(
     return _detail(db, settings, access, ticket)
 
 
+# Übergabenotiz beim Verschieben (freiwillig), landet als interne Notiz im Ticket
+MOVE_NOTE_MAX = 2000
+
+
 class MoveIn(BaseModel):
     area_id: int = Field(ge=1, le=2_000_000_000)
+    note: str = Field(default="", max_length=MOVE_NOTE_MAX)
+
+    @field_validator("note")
+    @classmethod
+    def _trim(cls, value: str) -> str:
+        return value.strip()
 
 
 class MoveOut(BaseModel):
@@ -1103,12 +1113,27 @@ def move_ticket(
     ticket.category_id = None
     ticket.updated_at = now_utc()
     system_entry(db, ticket, f"Verschoben: {names.get(old_area, '')} → {target.name}", me_actor)
+    if body.note:
+        db.add(
+            TicketEntry(
+                ticket_id=ticket.id,
+                kind=ENTRY_NOTE,
+                body=body.note,
+                author_oid=access.oid,
+                author_name=access.user.display_name,
+                # Gleiche Transaktion, gleiche Zeit: knapp nach „Verschoben“, damit die Reihenfolge
+                # im Verlauf feststeht
+                created_at=func.now() + timedelta(microseconds=1),
+            )
+        )
+    ticket.moved_at = ticket.updated_at
+    ticket.moved_by_oid = access.oid
     protocol(
         db,
         me_actor,
         "ticket_verschoben",
         ticket=ticket,
-        details={"von": old_area, "nach": target.id},
+        details={"von": old_area, "nach": target.id, "notiz": bool(body.note)},
     )
     db.flush()
     recalc(db, ticket, target)

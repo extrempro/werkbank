@@ -406,6 +406,44 @@ describe("TicketPage", () => {
   });
 });
 
+describe("Verschieben mit Übergabenotiz", () => {
+  it("schickt die Notiz aus dem Dialog mit", async () => {
+    const posts: { url: string; body: unknown }[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string, init?: RequestInit) => {
+        if (init?.method === "POST" && url.endsWith("/move")) {
+          posts.push({ url, body: JSON.parse(String(init.body)) });
+          return new Response(
+            JSON.stringify({
+              visible: true,
+              ticket: ticket({ area: { id: 2, name: "Haustechnik", role: "edit" } }),
+            }),
+            { status: 200 },
+          );
+        }
+        return new Response(
+          JSON.stringify(ticket({ move_targets: [{ id: 2, name: "Haustechnik", role: "edit" }] })),
+          { status: 200 },
+        );
+      }),
+    );
+    render(<TicketPage number={1042} />);
+    await screen.findByText("Drucker druckt nicht");
+    fireEvent.change(screen.getByLabelText("Verschieben nach"), { target: { value: "2" } });
+    fireEvent.click(screen.getByRole("button", { name: "Verschieben" }));
+    const dialog = await screen.findByRole("alertdialog");
+    const note = within(dialog).getByLabelText(/Übergabenotiz/);
+    fireEvent.change(note, { target: { value: "  Heizung im Serverraum  " } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Verschieben" }));
+    await waitFor(() => expect(posts).toHaveLength(1));
+    expect(posts[0]).toEqual({
+      url: "/api/tickets/1042/move",
+      body: { area_id: 2, note: "Heizung im Serverraum" },
+    });
+  });
+});
+
 describe("Antwort an den Melder", () => {
   it("zeigt Empfänger, Kopie und sendet mit „Status danach“", async () => {
     const bodies: unknown[] = [];

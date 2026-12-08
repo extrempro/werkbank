@@ -40,6 +40,35 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.256.0",
+    date: "2026-12-08",
+    summary:
+      "Tickets: Beim Verschieben in einen anderen Bereich gibt es eine Übergabenotiz, und der neue Bereich erfährt davon.",
+    sections: [
+      {
+        area: "Tickets",
+        entries: [
+          "Verschiebst du ein Ticket in einen anderen Bereich, kannst du im Dialog eine Übergabenotiz schreiben. Sie steht danach als interne Notiz im Ticket, gleich unter „Verschoben“.",
+          "Ist das Ticket im neuen Bereich niemandem zugewiesen, bekommen dort alle mit „Bearbeiten“ eine Benachrichtigung, du selbst nicht. Bei „Reihum“ bekommt die neue zuständige Person wie gewohnt „Ein Ticket wurde dir zugewiesen“.",
+        ],
+        images: [
+          {
+            file: "0.256.0-ticket-verschieben-vorher.webp",
+            label: "Vorher",
+            alt: "Dialog „Ticket nach Haustechnik verschieben?“ nur mit Hinweistext und den Knöpfen Abbrechen und Verschieben",
+            caption: "Verschieben ohne Notiz",
+          },
+          {
+            file: "0.256.0-ticket-verschieben-nachher.webp",
+            label: "Nachher",
+            alt: "Derselbe Dialog mit dem Feld „Übergabenotiz (freiwillig)“ und dem Text „Gehört zur Haustechnik, Thermostat im Büro 2 prüfen.“",
+            caption: "Übergabenotiz beim Verschieben",
+          },
+        ],
+      },
+    ],
+  },
+  {
     version: "0.255.0",
     date: "2026-12-08",
     summary: "Tickets: Kategorien, Lösungsarten und leere Bereiche lassen sich löschen.",

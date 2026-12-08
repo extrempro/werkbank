@@ -330,6 +330,46 @@ test("Tickets: fremder Bereich ist nicht sichtbar, auch nicht per Direktaufruf; 
   expect((await editor.get(`/api/tickets/${s.number}`)).status()).toBe(404);
 });
 
+test("Tickets: Verschieben mit Übergabenotiz, der neue Bereich sieht die Notiz", async ({
+  page,
+  browser,
+}, testInfo) => {
+  const stamp = `${testInfo.project.name}-${Date.now()}`.replace(/\s+/g, "-");
+  const s = await setup(browser, stamp);
+  await loginAs(page, ["Tickets.Nutzer"], s.editor);
+  await page.goto(`/tickets/${s.number}`);
+  await expect(page.getByText("Anruf erfasst")).toBeVisible();
+  await openFacts(page);
+  await page
+    .getByLabel("Verschieben nach")
+    .selectOption({ label: s.otherName });
+  await page.getByRole("button", { name: "Verschieben", exact: true }).click();
+  const dialog = page.getByRole("alertdialog");
+  await expect(dialog).toContainText(
+    "Nach dem Verschieben siehst du das Ticket nicht mehr.",
+  );
+  await dialog
+    .getByLabel(/Übergabenotiz/)
+    .fill("Heizung im Serverraum, bitte ansehen.");
+  await expectNoA11yViolations(page);
+  await dialog.getByRole("button", { name: "Verschieben" }).click();
+  await expect(page.getByText(/Das Ticket liegt jetzt im Bereich/)).toBeVisible();
+
+  // Im neuen Bereich steht die Notiz im Verlauf
+  const target = await apiAs(browser, ["Tickets.Nutzer"], s.other);
+  const detail = (await (
+    await target.get(`/api/tickets/${s.number}`)
+  ).json()) as {
+    area: { name: string };
+    entries: { kind: string; body: string }[];
+  };
+  expect(detail.area.name).toBe(s.otherName);
+  expect(detail.entries.at(-1)).toMatchObject({
+    kind: "note",
+    body: "Heizung im Serverraum, bitte ansehen.",
+  });
+});
+
 test("Tickets: Einstellungen nur mit Rolle; Ticket-Verwaltung sieht keine Tickets", async ({
   page,
   browser,

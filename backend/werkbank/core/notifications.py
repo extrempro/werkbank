@@ -215,6 +215,9 @@ KINDS: dict[str, KindInfo] = {
     "tickets.neu": KindInfo(
         "Tickets", "Neues, noch nicht zugewiesenes Ticket in deinem Bereich", ALL_ROLES
     ),
+    "tickets.verschoben": KindInfo(
+        "Tickets", "Ticket aus einem anderen Bereich in deinen Bereich verschoben", ALL_ROLES
+    ),
     "tickets.zugewiesen": KindInfo(
         "Tickets", "Ein Ticket wurde dir zugewiesen oder übergeben", ALL_ROLES
     ),

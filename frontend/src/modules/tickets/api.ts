@@ -368,8 +368,9 @@ export function changeDetails(
 export function moveTicket(
   number: number,
   areaId: number,
+  note = "",
 ): Promise<{ visible: boolean; ticket: Ticket | null }> {
-  return postJson(`${BASE}/${number}/move`, { area_id: areaId });
+  return postJson(`${BASE}/${number}/move`, { area_id: areaId, note: note.trim() });
 }
 
 export function addNote(

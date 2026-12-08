@@ -931,6 +931,30 @@ function SlaFact({ sla }: { sla: Sla }) {
   );
 }
 
+/** Übergabenotiz im Dialog „Verschieben“; landet als interne Notiz im Ticket. */
+function MoveNote({ onChange }: { onChange: (value: string) => void }) {
+  const [value, setValue] = useState("");
+  return (
+    <Field
+      label="Übergabenotiz (freiwillig)"
+      hint="Steht danach als interne Notiz im Ticket, damit der neue Bereich weiß, worum es geht."
+    >
+      {(control) => (
+        <textarea
+          {...control}
+          rows={3}
+          maxLength={2000}
+          value={value}
+          onChange={(event) => {
+            setValue(event.target.value);
+            onChange(event.target.value);
+          }}
+        />
+      )}
+    </Field>
+  );
+}
+
 function Facts({
   ticket,
   onSaved,
@@ -943,6 +967,7 @@ function Facts({
   onMessage: (message: FeedbackMessage) => void;
 }) {
   const [ask, dialog] = useConfirm();
+  const moveNoteRef = useRef("");
   const priorityId = useId();
   const categoryId = useId();
   const areaId = useId();
@@ -974,16 +999,28 @@ function Facts({
       return;
     }
     const losesAccess = area.role === null;
+    moveNoteRef.current = "";
     ask(
       {
         title: `Ticket nach „${area.name}“ verschieben?`,
-        text: losesAccess
-          ? `Du bist im Bereich „${area.name}“ nicht Mitglied. Nach dem Verschieben siehst du das Ticket nicht mehr.`
-          : `Das Ticket gehört danach zum Bereich „${area.name}“. Die Zuständigkeit wird neu vergeben.`,
+        text: (
+          <>
+            <p>
+              {losesAccess
+                ? `Du bist im Bereich „${area.name}“ nicht Mitglied. Nach dem Verschieben siehst du das Ticket nicht mehr.`
+                : `Das Ticket gehört danach zum Bereich „${area.name}“. Die Zuständigkeit wird neu vergeben.`}
+            </p>
+            <MoveNote
+              onChange={(value) => {
+                moveNoteRef.current = value;
+              }}
+            />
+          </>
+        ),
         action: "Verschieben",
       },
       () =>
-        moveTicket(ticket.number, area.id)
+        moveTicket(ticket.number, area.id, moveNoteRef.current)
           .then((result) => onMoved(result.visible, result.ticket, area.name))
           .catch((problem: unknown) =>
             onMessage({
