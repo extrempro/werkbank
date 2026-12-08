@@ -1,3 +1,4 @@
+import { ReleaseImages } from "../components/ReleaseImages";
 import { useEffect, useState } from "react";
 import { WhatsNewDialog } from "../components/WhatsNew";
 import { WhatsNewArtwork } from "../components/WhatsNewArt";
@@ -80,6 +81,7 @@ export function NewsPage({ onSeen, roles = [], highlights = false }: NewsPagePro
                     <li key={entry}>{entry}</li>
                   ))}
                 </ul>
+                {section.images && <ReleaseImages images={section.images} />}
               </div>
             ))}
           </div>

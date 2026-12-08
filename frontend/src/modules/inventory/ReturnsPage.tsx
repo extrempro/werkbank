@@ -1,3 +1,4 @@
+import { BackLink } from "../../components/BackLink";
 import {
   ProcessTickets,
   TicketFilterField,
@@ -6,7 +7,6 @@ import {
   useTicketPrefill,
   type TicketFilter,
 } from "./ProcessTickets";
-import { Icon } from "../../components/Icon";
 import { useEffect, useState, type FormEvent } from "react";
 import { PersonName } from "../../components/PersonName";
 import { errorText } from "../../api";
@@ -539,17 +539,13 @@ export function ReturnsPage({
         </nav>
         <div className="case-main">
           {returnId !== null && (
-            <a
-              className="case-back no-print with-icon"
-              href={INVENTORY_RETURNS_PATH}
-              onClick={(event) => {
-                event.preventDefault();
-                navigate(INVENTORY_RETURNS_PATH);
-              }}
+            <BackLink
+              className="case-back no-print"
+              to={INVENTORY_RETURNS_PATH}
+              onBack={() => navigate(INVENTORY_RETURNS_PATH)}
             >
-              <Icon name="zurueck" small />
-              Zur Liste
-            </a>
+              Alle Rückgaben
+            </BackLink>
           )}
           {returnId === null ? (
             <p className="panel panel-empty">Wähle links eine Rückgabe.</p>

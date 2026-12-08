@@ -3914,8 +3914,42 @@ details summary {
 
 /* Einstellung im Detail */
 
-.back {
-  margin: 0;
+/* Zurück-Links (components/BackLink.tsx): ganz oben, Pfeil und Ziel, ohne Unterstrich;
+   Fläche beim Darüberfahren und mit Fokus, der Pfeil rückt nach links */
+.back-link {
+  display: flex;
+  width: fit-content;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  /* Klickfläche größer als die Schrift: Abstand zur Überschrift optisch knapp halten */
+  margin: -8px 0 -10px -8px;
+  padding: 0 12px 0 6px;
+  border-radius: var(--radius);
+  color: var(--farbe-link);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.back-link .icon {
+  transition: transform 0.15s ease;
+}
+
+.back-link:hover,
+.back-link:focus-visible {
+  background: var(--farbe-auswahl);
+  text-decoration: none;
+}
+
+.back-link:hover .icon,
+.back-link:focus-visible .icon {
+  transform: translateX(-2px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .back-link .icon {
+    transition: none;
+  }
 }
 
 .setting {
@@ -24558,4 +24592,96 @@ path.wn-warn-stroke {
 
 .ticket-mailbox-status {
   margin: 8px 0 0;
+}
+
+/* Neuigkeiten: Bilder zu einem Abschnitt, Vorher/Nachher nebeneinander (am Handy untereinander) */
+.news-images {
+  display: grid;
+  gap: 12px;
+  margin: 8px 0 16px;
+}
+
+.news-images-pair {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
+}
+
+.news-image {
+  margin: 0;
+}
+
+.news-image-open {
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: 1px solid var(--farbe-rand);
+  border-radius: var(--radius);
+  background: var(--farbe-flaeche);
+  overflow: hidden;
+  cursor: zoom-in;
+}
+
+.news-image-open img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.news-image figcaption {
+  margin-top: 4px;
+  color: var(--farbe-text-leise);
+  font-size: 0.875rem;
+}
+
+.image-zoom {
+  position: fixed;
+  inset: 0;
+  z-index: 70;
+  display: flex;
+  flex-direction: column;
+  background: rgb(15 24 44 / 95%);
+  color: #ffffff;
+}
+
+.image-zoom-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 16px;
+  padding-top: calc(12px + env(safe-area-inset-top));
+}
+
+.image-zoom-head p {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+}
+
+.image-zoom-close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 44px;
+  min-height: 44px;
+  border: 1px solid #8a9bc0;
+  border-radius: 8px;
+  background: #1e2f52;
+  color: #ffffff;
+  cursor: pointer;
+}
+
+.image-zoom-stage {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 8px 16px calc(24px + env(safe-area-inset-bottom));
+}
+
+.image-zoom-stage img {
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+  border-radius: 6px;
+  background: #ffffff;
 }

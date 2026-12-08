@@ -1,0 +1,65 @@
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { navigate } from "../router";
+import { BackLink } from "./BackLink";
+
+afterEach(() => {
+  cleanup();
+  act(() => navigate("/"));
+});
+
+describe("BackLink", () => {
+  it("zeigt Pfeil und Ziel; Screenreader hören „Zurück:“ davor", () => {
+    render(<BackLink to="/tickets/einstellungen">Einstellungen</BackLink>);
+    const link = screen.getByRole("link", { name: "Zurück: Einstellungen" });
+    expect(link).toHaveAttribute("href", "/tickets/einstellungen");
+    expect(link).toHaveClass("back-link");
+    expect(link.querySelector("svg")).toHaveAttribute("aria-hidden", "true");
+    fireEvent.click(link);
+    expect(window.location.pathname).toBe("/tickets/einstellungen");
+  });
+
+  it("schließt auf derselben Seite statt zu navigieren und behält Strg+Klick", () => {
+    const onBack = vi.fn();
+    render(
+      <BackLink to="/bestand/ausleihen" onBack={onBack} className="case-back">
+        Alle Ausleihen
+      </BackLink>,
+    );
+    const link = screen.getByRole("link", { name: "Zurück: Alle Ausleihen" });
+    expect(link).toHaveClass("back-link", "case-back");
+    fireEvent.click(link);
+    expect(onBack).toHaveBeenCalledOnce();
+    expect(window.location.pathname).toBe("/");
+    fireEvent.click(link, { ctrlKey: true });
+    expect(onBack).toHaveBeenCalledOnce();
+  });
+});
+
+// Rücksprünge nur über BackLink (design.md, „Zurück-Links“)
+const SOURCES = import.meta.glob<string>("../**/*.tsx", {
+  query: "?raw",
+  import: "default",
+  eager: true,
+});
+const OLD = [/className="case-back/, />\s*Zurück zu (den|der|dem|allen) /, /^\s*Zur Liste\s*$/];
+// „Zur Liste“ als Knopf im Dialog nach dem Scannen (kein Rücksprung auf eine Seite);
+// im Ticket-Kopf ein reiner Symbolknopf vor der Nummer (bewusst ausgenommen)
+const ALLOWED = ["modules/devices/DeviceAssociationPage.tsx", "modules/tickets/TicketPage.tsx"];
+
+describe("Zurück-Links", () => {
+  it("entstehen nur über BackLink", () => {
+    const found: string[] = [];
+    for (const [path, text] of Object.entries(SOURCES)) {
+      if (path.includes(".test.") || ALLOWED.some((allowed) => path.endsWith(allowed))) continue;
+      const lines = text.split("\n");
+      lines.forEach((line, index) => {
+        const near = lines.slice(Math.max(0, index - 2), index + 1).join(" ");
+        if (OLD.some((pattern) => pattern.test(line)) && !near.includes("<BackLink")) {
+          found.push(`${path}:${index + 1}: ${line.trim()}`);
+        }
+      });
+    }
+    expect(found).toEqual([]);
+  });
+});

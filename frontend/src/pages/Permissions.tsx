@@ -1,3 +1,4 @@
+import { BackLink } from "../components/BackLink";
 import { Icon } from "../components/Icon";
 import { IconButton } from "../components/IconButton";
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
@@ -407,17 +408,13 @@ export function Permissions() {
             <div className="case-main">
               {paneOpen && (
                 <>
-                  <a
-                    className="case-back with-icon"
-                    href="/verwaltung/berechtigungen"
-                    onClick={(event) => {
-                      event.preventDefault();
-                      close();
-                    }}
+                  <BackLink
+                    className="case-back"
+                    to="/verwaltung/berechtigungen"
+                    onBack={() => close()}
                   >
-                    <Icon name="zurueck" small />
-                    Zur Liste
-                  </a>
+                    Alle Personen
+                  </BackLink>
                   {adding && (
                     <AddPerson
                       onClose={close}

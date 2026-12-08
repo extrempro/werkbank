@@ -1,4 +1,4 @@
-import { Icon } from "../../components/Icon";
+import { BackLink } from "../../components/BackLink";
 import { useEffect, useState, type FormEvent } from "react";
 import { PersonName } from "../../components/PersonName";
 import { errorText } from "../../api";
@@ -1155,17 +1155,13 @@ export function IssuesPage({
         </nav>
         <div className="case-main">
           {issueId !== null && (
-            <a
-              className="case-back no-print with-icon"
-              href={INVENTORY_ISSUES_PATH}
-              onClick={(event) => {
-                event.preventDefault();
-                navigate(INVENTORY_ISSUES_PATH);
-              }}
+            <BackLink
+              className="case-back no-print"
+              to={INVENTORY_ISSUES_PATH}
+              onBack={() => navigate(INVENTORY_ISSUES_PATH)}
             >
-              <Icon name="zurueck" small />
-              Zur Liste
-            </a>
+              Alle Ausgaben
+            </BackLink>
           )}
           {issueId === "neu" && canEdit ? (
             <NewIssueForm

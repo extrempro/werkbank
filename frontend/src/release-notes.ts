@@ -8,10 +8,26 @@
  * Neueste Version zuerst. Die oberste Version muss zu `version` in package.json passen.
  */
 
+/**
+ * Bild zu einem Abschnitt (geänderte Bedienung, neue Seite): Screenshot aus der Testumgebung
+ * mit erfundenen Daten, WebP in src/assets/neuigkeiten, höchstens 150 KB.
+ */
+export interface ReleaseImage {
+  /** Dateiname in src/assets/neuigkeiten, z. B. „0.253.0-zurueck-nachher.webp“ */
+  file: string;
+  /** Was das Bild zeigt (Pflicht, für Screenreader) */
+  alt: string;
+  /** z. B. „Vorher“ oder „Nachher“ */
+  label?: string;
+  caption?: string;
+}
+
 export interface ReleaseSection {
   /** Bereich der Anwendung, z. B. „Evergreen“. */
   area: string;
   entries: string[];
+  /** Bilder, bei geänderter Bedienung Vorher und Nachher */
+  images?: readonly ReleaseImage[];
 }
 
 export interface Release {

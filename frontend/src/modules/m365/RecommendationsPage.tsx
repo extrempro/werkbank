@@ -1,3 +1,4 @@
+import { BackLink } from "../../components/BackLink";
 import { Field } from "../../components/Field";
 import { InfoTip } from "../../components/InfoTip";
 import { useEffect, useState, type FormEvent } from "react";
@@ -315,9 +316,9 @@ function RecommendationPanel({ id, canEdit, onChanged }: RecommendationPanelProp
   }, [id]);
 
   const back = (
-    <p className="back">
-      <Link to={PATH}>Zurück zu den Empfehlungen</Link>
-    </p>
+    <BackLink to={PATH} className="back">
+      Empfehlungen
+    </BackLink>
   );
 
   if (status !== "ready" || !detail) {

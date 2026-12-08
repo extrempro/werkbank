@@ -1,4 +1,4 @@
-import { Icon } from "../../components/Icon";
+import { BackLink } from "../../components/BackLink";
 import { IconButton } from "../../components/IconButton";
 import { InfoTip } from "../../components/InfoTip";
 import { rowLink } from "../../components/rowLink";
@@ -1190,17 +1190,13 @@ export function ContractsPage({
           <div className="case-main">
             {paneOpen && (
               <>
-                <a
-                  className="case-back with-icon"
-                  href={BUDGET_CONTRACTS_PATH}
-                  onClick={(event) => {
-                    event.preventDefault();
-                    closeView();
-                  }}
+                <BackLink
+                  className="case-back"
+                  to={BUDGET_CONTRACTS_PATH}
+                  onBack={() => closeView()}
                 >
-                  <Icon name="zurueck" small />
-                  Zur Liste
-                </a>
+                  Alle Verträge
+                </BackLink>
                 {form === null && selectedId !== undefined && !selected && (
                   <p className="panel panel-empty">
                     Diesen Vertrag gibt es nicht.{" "}

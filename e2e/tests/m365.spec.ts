@@ -72,7 +72,7 @@ test("Unbekannte Einstellung zeigt einen Hinweis und den Weg zurück", async ({
   await expect(
     page.getByText("Diese Einstellung gibt es nicht."),
   ).toBeVisible();
-  await page.getByRole("link", { name: "Zurück zu den Einstellungen" }).click();
+  await page.getByRole("link", { name: "Zurück: Einstellungen" }).click();
   await expect(
     page.getByRole("heading", { level: 1, name: "Einstellungen" }),
   ).toBeVisible();

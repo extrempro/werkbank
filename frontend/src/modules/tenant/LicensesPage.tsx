@@ -1,3 +1,4 @@
+import { BackLink } from "../../components/BackLink";
 import { InfoTip } from "../../components/InfoTip";
 import { rowLink } from "../../components/rowLink";
 import { useEffect, useState } from "react";
@@ -210,11 +211,7 @@ function LicenseDetailPage({ id, now }: { id: number; now: number }) {
     };
   }, [id, days]);
 
-  const back = (
-    <p className="back back-always">
-      <Link to={LICENSES_PATH}>Zurück zu den gekauften Lizenzen</Link>
-    </p>
-  );
+  const back = <BackLink to={LICENSES_PATH}>Gekaufte Lizenzen</BackLink>;
   if (state.status !== "ready") {
     return (
       <div className="page">

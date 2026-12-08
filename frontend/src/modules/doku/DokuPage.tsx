@@ -1,3 +1,4 @@
+import { BackLink } from "../../components/BackLink";
 import { useCallback, useEffect, useRef, useState, type MouseEvent } from "react";
 import { PersonName } from "../../components/PersonName";
 import { ApiError, errorText, formatDateTime } from "../../api";
@@ -397,11 +398,11 @@ export function DokuPageView({ pageId }: { pageId: string }) {
   if (failed) {
     return (
       <div className="page page-wide">
+        <BackLink to={DOKU_PATH}>Dokumentation</BackLink>
         <PhonePages pageId={pageId} />
         <p className="hint-box hint-bad" role="alert">
           {failed}
         </p>
-        <Link to={DOKU_PATH}>Zur Übersicht der Dokumentation</Link>
       </div>
     );
   }

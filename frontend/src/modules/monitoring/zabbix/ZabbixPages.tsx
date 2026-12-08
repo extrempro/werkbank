@@ -1,4 +1,4 @@
-import { Icon } from "../../../components/Icon";
+import { BackLink } from "../../../components/BackLink";
 import { IconButton } from "../../../components/IconButton";
 import { Field } from "../../../components/Field";
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent } from "react";
@@ -1077,17 +1077,13 @@ export function ZabbixHostsPage({
         <div className="case-main">
           {hostId !== null && (
             <>
-              <a
-                className="case-back with-icon"
-                href={MONITORING_ZABBIX_HOSTS_PATH}
-                onClick={(event) => {
-                  event.preventDefault();
-                  backToList();
-                }}
+              <BackLink
+                className="case-back"
+                to={MONITORING_ZABBIX_HOSTS_PATH}
+                onBack={() => backToList()}
               >
-                <Icon name="zurueck" small />
-                Zur Liste
-              </a>
+                Alle Hosts
+              </BackLink>
               <HostDetail key={hostId} hostId={hostId} canLink={canLink} onClose={backToList} />
             </>
           )}

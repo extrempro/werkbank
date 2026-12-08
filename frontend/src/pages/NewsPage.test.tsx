@@ -1,5 +1,6 @@
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync, statSync } from "node:fs";
 import { cleanup, render, screen } from "@testing-library/react";
+import { fireEvent, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { CURRENT_VERSION, hasUnseenRelease, RELEASES } from "../release-notes";
 import { NewsPage } from "./NewsPage";
@@ -39,5 +40,30 @@ describe("Neuigkeiten", () => {
       expect(release.date).toMatch(/^\d{4}-\d{2}-\d{2}$/);
       expect(release.sections.flatMap((section) => section.entries).length).toBeGreaterThan(0);
     }
+  });
+
+  it("hat zu jedem Bild die Datei (WebP, höchstens 150 KB) und einen Alternativtext", () => {
+    const images = RELEASES.flatMap((release) =>
+      release.sections.flatMap((section) => section.images ?? []),
+    );
+    expect(images.length).toBeGreaterThan(0);
+    for (const image of images) {
+      const path = `src/assets/neuigkeiten/${image.file}`;
+      expect(existsSync(path), path).toBe(true);
+      expect(image.file).toMatch(/^\d+\.\d+\.\d+-[a-z0-9-]+\.webp$/);
+      expect(statSync(path).size, path).toBeLessThanOrEqual(150 * 1024);
+      expect(image.alt.trim().length, image.file).toBeGreaterThan(10);
+    }
+  });
+
+  it("zeigt Vorher und Nachher und öffnet ein Bild groß", () => {
+    render(<NewsPage />);
+    const [before] = screen.getAllByRole("button", { name: /^Vorher: .*\(groß anzeigen\)$/ });
+    expect(screen.getAllByRole("button", { name: /^Nachher: / }).length).toBeGreaterThan(0);
+    fireEvent.click(before!);
+    const dialog = screen.getByRole("dialog");
+    expect(within(dialog).getByRole("img")).toHaveAttribute("alt");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Schließen" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
   });
 });

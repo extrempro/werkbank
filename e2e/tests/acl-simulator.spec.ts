@@ -203,7 +203,7 @@ test("ACL-Simulator: speichern, Verlauf, zurückholen, Rückfrage beim Verlassen
   await page.getByLabel("Neuer Name").fill("Beschaffung");
   await page.getByRole("button", { name: "Übernehmen" }).click();
   await expect(page.getByText("nicht gespeichert")).toBeVisible();
-  await page.getByRole("link", { name: "Zurück zu den IT-Tools" }).click();
+  await page.getByRole("link", { name: "Zurück: IT-Tools" }).click();
   const leave = page.getByRole("alertdialog", { name: "Seite verlassen?" });
   await expect(leave).toBeVisible();
   await leave.getByRole("button", { name: "Abbrechen" }).click();

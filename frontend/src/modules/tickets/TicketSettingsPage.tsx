@@ -1,3 +1,4 @@
+import { BackLink } from "../../components/BackLink";
 import { Icon } from "../../components/Icon";
 import { Field, RequiredNote } from "../../components/Field";
 import { useEffect, useId, useState, type FormEvent, type ReactNode } from "react";
@@ -493,6 +494,9 @@ export function TicketSettingsPage({ tab }: { tab: SettingsTab }) {
 
   return (
     <div className="page page-wide ticket-settings">
+      {data && current === "bereiche" && (
+        <BackLink to={settingsPath("allgemein", area?.id ?? null)}>Einstellungen</BackLink>
+      )}
       <header className="page-head ticket-settings-head">
         <div>
           <p className="module-label">Tickets</p>
@@ -540,14 +544,6 @@ export function TicketSettingsPage({ tab }: { tab: SettingsTab }) {
             }))}
           />
         </div>
-      )}
-      {data && current === "bereiche" && (
-        <p className="small">
-          <Link className="with-icon" to={settingsPath("allgemein", area?.id ?? null)}>
-            <Icon name="zurueck" small />
-            Zurück zu den Einstellungen
-          </Link>
-        </p>
       )}
       {data && perArea && area && (
         <nav className="project-tabs" aria-label="Einstellungen des Bereichs">
