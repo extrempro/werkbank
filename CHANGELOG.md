@@ -4,6 +4,12 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.257.0] – 2026-12-08
+
+### Neu
+
+- **Rückmeldungen als Aufgabe.** `modules/feedback/tasks.py`: Für `Werkbank.Admin` gibt es die Aufgabe „Neue Rückmeldung(en) sichten“ mit der Zahl der Rückmeldungen im Stand `neu`, Link auf Verwaltung › Rückmeldungen.
+
 ## [0.256.0] – 2026-12-08
 
 ### Neu
