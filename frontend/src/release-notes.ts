@@ -24,6 +24,21 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.252.0",
+    date: "2026-12-08",
+    summary: "Berechtigungen: Jede Stufe erklärt, was sie darf.",
+    sections: [
+      {
+        area: "Verwaltung",
+        entries: [
+          "Unter Verwaltung › Berechtigungen steht unter jedem Bereich jetzt, was die gewählte Stufe darf. Stellst du die Stufe um, siehst du die neue Beschreibung sofort.",
+          "„Stufen im Überblick“ zeigt alle Stufen eines Bereichs untereinander. Das gilt für Personen und für Profile.",
+          "Dieselben Beschreibungen findest du im Handbuch unter „Berechtigungen“.",
+        ],
+      },
+    ],
+  },
+  {
     version: "0.251.0",
     date: "2026-12-07",
     summary:

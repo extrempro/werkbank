@@ -4,6 +4,12 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.252.0] – 2026-12-08
+
+### Neu
+
+- **Berechtigungen: Beschreibung je Stufe.** Jede Stufe aller 14 Bereiche sagt in ein bis zwei Sätzen, was sie darf (`Level.text` in `core/permissions.py`, in `GET /api/admin/permissions` je Stufe als `text`). Unter Personen und Profilen steht unter dem Bereich die Beschreibung der gewählten Stufe, dazu „Stufen im Überblick“ zum Aufklappen. Das Handbuch (Berechtigungen) listet dieselben Texte.
+
 ## [0.251.0] – 2026-12-07
 
 ### Neu
