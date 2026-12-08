@@ -4,6 +4,12 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.256.0] – 2026-12-08
+
+### Neu
+
+- **Tickets: Übergabenotiz und Benachrichtigung beim Verschieben.** `POST /api/tickets/{nr}/move` nimmt `note` (freiwillig, höchstens 2000 Zeichen) und legt sie als interne Notiz direkt nach dem Eintrag „Verschoben“ an. Neue Spalten `tickets.moved_at` und `moved_by_oid` (Migration `0138`). Neue Benachrichtigungsart `tickets.verschoben`: Ist das Ticket im Ziel frei, geht sie an Bearbeiten und Bereichsverwaltung des Ziels ohne die Person, die verschoben hat, und ersetzt dort `tickets.neu`. Reihum Zugewiesene bekommen weiter `tickets.zugewiesen`.
+
 ## [0.255.0] – 2026-12-08
 
 ### Neu
