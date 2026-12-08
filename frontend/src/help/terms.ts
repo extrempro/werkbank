@@ -385,7 +385,7 @@ export const HELP = {
   },
   "netbird.bereich_policy_praefix": {
     term: "Präfix für Policies",
-    text: "Alle Policies, deren Name so beginnt, gehören zum Bereich, auch neue. Ihre Änderungen überwacht die Werkbank und meldet sie dem Bereich.",
+    text: "Alle Policies, deren Name so beginnt, gehören zum Bereich, auch neue. Die Werkbank überwacht Änderungen an diesen Policies und meldet sie dem Bereich.",
     topic: ["it-monitoring", "netbird-bereiche"],
   },
   "netbird.erreichbar": {
