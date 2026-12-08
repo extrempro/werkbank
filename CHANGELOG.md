@@ -4,6 +4,12 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.254.1] – 2026-12-08
+
+### Behoben
+
+- **Handbuch: Themen für Ticket-Bereiche öffnen wieder.** Die Seite des Handbuchs und die Suche bekamen nur die App-Rollen, das Menü zusätzlich die Ticket-Rechte je Bereich vom Server. Themen für Ticket-Bearbeitende standen deshalb im Baum, öffneten aber nicht („nicht gefunden“). Jetzt nutzen Seite, Suche und Menü dieselben Rollen; ein Test öffnet jedes Thema aus dem Menü und hält die gleichen Rollen in `Layout.tsx` fest.
+
 ## [0.254.0] – 2026-12-08
 
 ### Geändert
