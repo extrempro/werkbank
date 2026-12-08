@@ -40,6 +40,19 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.257.1",
+    date: "2026-12-08",
+    summary: "ACL-Simulator: Der Kopf der Matrix verdeckt keine Zeile mehr.",
+    sections: [
+      {
+        area: "IT-Tools",
+        entries: [
+          "Im ACL-Simulator lag der Kopf der Matrix (Ordner und Personen) zu weit unten und verdeckte die erste Zeile. Jetzt steht er darüber und bleibt beim Scrollen oben in der Tabelle stehen.",
+        ],
+      },
+    ],
+  },
+  {
     version: "0.257.0",
     date: "2026-12-08",
     summary: "Neue Rückmeldungen stehen jetzt unter „Meine Aufgaben“.",
