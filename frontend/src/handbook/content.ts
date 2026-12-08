@@ -1905,7 +1905,7 @@ export const AREAS: readonly Area[] = [
             blocks: [
               {
                 kind: "text",
-                text: "Die Werkbank vergleicht bei jedem Abruf die überwachten Gruppen und Policies mit dem Stand davor. Überwacht werden die Gruppen der NetBird-Bereiche (einzeln gewählt oder über Präfixe) und Policies, deren Name mit einem Präfix aus der Verwaltung beginnt, auf Wunsch auch jede Policy, die eine überwachte Gruppe nutzt. Oben auf der Seite zeigt „Überwacht“ je Art eine Kachel mit der Zahl, den Präfixen und unter „Namen zeigen“ die überwachten Namen.",
+                text: "Die Werkbank vergleicht bei jedem Abruf die überwachten Gruppen und Policies mit dem Stand davor. Überwacht werden die Gruppen der NetBird-Bereiche (einzeln gewählt oder über Präfixe), jede Policy, deren Name mit einem Policy-Präfix eines Bereichs beginnt, und jede Policy, die eine überwachte Gruppe nutzt. Oben auf der Seite zeigt „Überwacht“ je Art eine Kachel mit der Zahl, den Präfixen und unter „Namen zeigen“ die überwachten Namen.",
               },
               {
                 kind: "list",
@@ -1947,7 +1947,7 @@ export const AREAS: readonly Area[] = [
                 kind: "steps",
                 items: [
                   "Bereiche pflegt die Stufe „System-Admin“ unter NetBird › Bereiche.",
-                  "Lege einen Bereich an, gib ihm einen Namen und wähle die Gruppen oder „Alle Gruppen“. Statt einzelner Gruppen kannst du auch Präfixe eintragen, mehrere und gemischt mit einzelnen Gruppen: Dann gehören alle Gruppen dazu, deren Name so beginnt, auch künftige. Groß- und Kleinschreibung zählt nicht; unter dem Feld siehst du, welche Gruppen das Präfix heute trifft.",
+                  "Lege einen Bereich an, gib ihm einen Namen und wähle die Gruppen oder „Alle Gruppen“. Statt einzelner Gruppen kannst du auch Präfixe eintragen, mehrere und gemischt mit einzelnen Gruppen: Dann gehören alle Gruppen dazu, deren Name so beginnt, auch künftige. Groß- und Kleinschreibung zählt nicht; unter dem Feld siehst du, welche Gruppen das Präfix heute trifft. Unter „Policies“ trägst du genauso Präfixe für die Namen von Policies ein: Diese Policies gehören zum Bereich und werden überwacht, auch wenn sie keine Gruppe des Bereichs nutzen.",
                   "Füge Freigaben für Profile oder Personen hinzu, jeweils „Lesen“ oder „Bestätigen“ und auf Wunsch „Andere Bereiche einsehen“.",
                 ],
               },
@@ -1971,7 +1971,7 @@ export const AREAS: readonly Area[] = [
                   "Wähle „Verbindung prüfen“. Die Werkbank meldet, wie viele Peers und Gruppen sie lesen kann.",
                   "Trag für die Kacheln Signal und Relay deren Adressen als Host:Port ein (stehen nicht in der API). Den Ping in die Netze schaltest du nur ein, wenn der Server der Werkbank selbst ein NetBird-Peer ist.",
                   "Trag unter „Server-Gruppen“ die Gruppen ein, in denen Server stehen. Dann prüft die Werkbank, ob Richtlinien ohne Posture Check auf sie zugreifen.",
-                  "Unter „Überwachung von Gruppen und Policies“ trägst du die Präfixe für Policies ein (die Gruppen kommen aus NetBird › Bereiche), prüfst die Treffer mit „Vorschau der Treffer“ und legst fest, was die Glocke meldet, wie lange Änderungen aufbewahrt werden und wann an offene Änderungen erinnert wird. Wer bestätigen darf, legst du unter NetBird › Bereiche mit „Bestätigen“ fest.",
+                  "Unter „Überwachung von Gruppen und Policies“ siehst du, was überwacht wird (Gruppen und Policies kommen aus NetBird › Bereiche), prüfst die Treffer mit „Vorschau der Treffer“ und legst fest, was die Glocke meldet, wie lange Änderungen aufbewahrt werden und wann an offene Änderungen erinnert wird. Wer bestätigen darf, legst du unter NetBird › Bereiche mit „Bestätigen“ fest.",
                   "Für die Kachel CrowdSec legst du einen eigenen Bouncer-Schlüssel an (z. B. „cscli bouncers add werkbank“) und trägst ihn mit der Adresse der Local API unter „CrowdSec“ ein. Dienste, die bewusst ohne CrowdSec laufen, trägst du unter „Bewusst ohne CrowdSec“ ein.",
                   "Gib unter Berechtigungen „NetBird: Lesen“ an, wer den Bereich sehen soll. Die Admin-Gruppe bekommt das nicht automatisch, weil die Peer-Liste personenbezogen ist.",
                 ],

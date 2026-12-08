@@ -35,6 +35,9 @@ export interface AdminArea {
   /** Präfixe der Gruppennamen und die Gruppen, die sie heute treffen */
   prefixes: string[];
   prefix_groups: { id: string; name: string }[];
+  /** Nur NetBird: Präfixe der Policy-Namen und die Policies, die sie heute treffen */
+  policy_prefixes?: string[];
+  prefix_policies?: { id: string; name: string }[];
   /** Hosts bzw. Peers im Bereich */
   count: number;
   shared: number;
@@ -55,6 +58,8 @@ export interface AdminAreas {
   areas: AdminArea[];
   groups: AdminGroup[];
   unassigned: AdminGroup[];
+  /** Nur NetBird: Policies für die Vorschau der Policy-Präfixe */
+  policies?: { id: string; name: string }[];
   people: { id: string; oid: string; name: string }[];
   profiles: { id: number; name: string }[];
 }
@@ -64,6 +69,7 @@ export interface AdminAreaInput {
   all_groups: boolean;
   groups: { id: string }[];
   prefixes: string[];
+  policy_prefixes?: string[];
   notify?: boolean;
   min_severity?: number;
   grants: {
@@ -82,6 +88,8 @@ export interface AreaAdminConfig {
   term: HelpKey;
   /** Info-Symbol am Feld „Präfix hinzufügen“ */
   prefixTerm: HelpKey;
+  /** Nur NetBird: Präfixe für Policies (Name der Policy) mit Info-Symbol und Hinweis */
+  policies?: { term: HelpKey; note: string };
   group: { one: string; many: string; all: string };
   object: { one: string; many: string };
   /** Rechte einer Freigabe; der erste Eintrag ist die Vorgabe */
@@ -117,6 +125,7 @@ interface Draft {
   all_groups: boolean;
   groups: { id: string; name: string }[];
   prefixes: string[];
+  policy_prefixes: string[];
   notify: boolean;
   min_severity: number;
   grants: GrantDraft[];
@@ -143,6 +152,7 @@ function draftOf(area: AdminArea | null): Draft {
       all_groups: false,
       groups: [],
       prefixes: [],
+      policy_prefixes: [],
       notify: false,
       min_severity: 4,
       grants: [],
@@ -153,6 +163,7 @@ function draftOf(area: AdminArea | null): Draft {
     all_groups: area.all_groups,
     groups: area.groups,
     prefixes: area.prefixes ?? [],
+    policy_prefixes: area.policy_prefixes ?? [],
     notify: area.notify ?? false,
     min_severity: area.min_severity ?? 4,
     grants: area.grants.map((grant) => ({
@@ -173,6 +184,7 @@ function inputOf(draft: Draft, config: AreaAdminConfig): AdminAreaInput {
     all_groups: draft.all_groups,
     groups: draft.all_groups ? [] : draft.groups.map((group) => ({ id: group.id })),
     prefixes: draft.all_groups ? [] : draft.prefixes,
+    ...(config.policies ? { policy_prefixes: draft.policy_prefixes } : {}),
     ...(config.severities ? { notify: draft.notify, min_severity: draft.min_severity } : {}),
     grants: draft.grants.map((grant) => ({
       user_id: grant.user_id,
@@ -331,6 +343,16 @@ function AreaList({
                         )}
                       </>
                     )}
+                    {(area.policy_prefixes ?? []).length > 0 && (
+                      <span className="mon-area-prefix-line">
+                        Policies{" "}
+                        {(area.policy_prefixes ?? []).map((prefix) => `„${prefix}“`).join(", ")}
+                        {" · "}
+                        {(area.prefix_policies ?? []).length === 1
+                          ? "1 Policy"
+                          : `${(area.prefix_policies ?? []).length} Policies`}
+                      </span>
+                    )}
                   </td>
                   <td data-label={config.object.many}>
                     {countText(config, area.count)}
@@ -398,8 +420,6 @@ function AreaEditor({
   const [draft, setDraft] = useState<Draft>(() => draftOf(area));
   const [problems, setProblems] = useState<{ id: string; label: string; text: string }[]>([]);
   const [busy, setBusy] = useState(false);
-  const [prefixText, setPrefixText] = useState("");
-  const [prefixError, setPrefixError] = useState<string | null>(null);
   const [ask, dialog] = useConfirm();
   const change = (patch: Partial<Draft>) => setDraft((current) => ({ ...current, ...patch }));
   const problem = (id: string) => problems.find((entry) => entry.id === id)?.text ?? null;
@@ -446,27 +466,6 @@ function AreaEditor({
     });
   };
 
-  const addPrefix = () => {
-    const prefix = prefixText.split(/\s+/).filter(Boolean).join(" ");
-    if (!prefix) {
-      setPrefixError("Gib den Anfang der Namen ein, z. B. „grp-team-“.");
-      return;
-    }
-    if (draft.prefixes.some((entry) => entry.toLowerCase() === prefix.toLowerCase())) {
-      setPrefixError("Dieses Präfix steht schon in der Liste.");
-      return;
-    }
-    if (draft.prefixes.length >= PREFIX_MAX) {
-      setPrefixError(`Höchstens ${PREFIX_MAX} Präfixe je Bereich.`);
-      return;
-    }
-    change({ prefixes: [...draft.prefixes, prefix] });
-    setPrefixText("");
-    setPrefixError(null);
-  };
-  const prefixHits = prefixMatches(data.groups, draft.prefixes);
-  const typedHits = prefixText.trim() ? prefixMatches(data.groups, [prefixText.trim()]) : [];
-
   const updateGrant = (key: string, patch: Partial<GrantDraft>) =>
     change({
       grants: draft.grants.map((grant) => (grant.key === key ? { ...grant, ...patch } : grant)),
@@ -481,7 +480,12 @@ function AreaEditor({
         text: "Gib dem Bereich einen Namen.",
       });
     }
-    if (!draft.all_groups && draft.groups.length === 0 && draft.prefixes.length === 0) {
+    if (
+      !draft.all_groups &&
+      draft.groups.length === 0 &&
+      draft.prefixes.length === 0 &&
+      draft.policy_prefixes.length === 0
+    ) {
       found.push({
         id: `${config.idPrefix}-groups`,
         label: config.group.many,
@@ -620,94 +624,37 @@ function AreaEditor({
                   ))}
                 </ul>
               )}
-              <div className="mon-area-prefix-add">
-                <Field
-                  label="Präfix hinzufügen"
-                  id={`${config.idPrefix}-prefix`}
-                  error={prefixError}
-                  info={<InfoTip term={config.prefixTerm} />}
-                  hint={
-                    prefixText.trim()
-                      ? typedHits.length === 0
-                        ? `Trifft heute keine ${config.group.one}; künftige mit diesem Anfang gehören dazu.`
-                        : `Trifft heute ${typedHits.length === 1 ? `1 ${config.group.one}` : `${typedHits.length} ${config.group.many}`}.`
-                      : `Alle ${config.group.many}, deren Name so beginnt, auch künftige. Groß- und Kleinschreibung zählt nicht.`
-                  }
-                >
-                  {(control) => (
-                    <input
-                      {...control}
-                      value={prefixText}
-                      maxLength={100}
-                      autoComplete="off"
-                      spellCheck={false}
-                      placeholder="z. B. grp-team-"
-                      onChange={(event) => {
-                        setPrefixText(event.target.value);
-                        setPrefixError(null);
-                      }}
-                      onKeyDown={(event) => {
-                        if (event.key === "Enter") {
-                          event.preventDefault();
-                          addPrefix();
-                        }
-                      }}
-                    />
-                  )}
-                </Field>
-                <button
-                  type="button"
-                  className="button button-secondary with-icon"
-                  onClick={addPrefix}
-                >
-                  <Icon name="plus" />
-                  Hinzufügen
-                </button>
-              </div>
-              {draft.prefixes.length > 0 && (
-                <>
-                  <ul className="mon-area-chips" aria-label="Gewählte Präfixe">
-                    {draft.prefixes.map((prefix) => (
-                      <li key={prefix} className="mon-area-chip">
-                        <span>
-                          <span className="visually-hidden">Präfix </span>
-                          {prefix}
-                          <span aria-hidden="true">…</span>
-                        </span>
-                        <IconButton
-                          icon="schliessen"
-                          variant="ghost"
-                          small
-                          label={`Präfix ${prefix} entfernen`}
-                          onClick={() =>
-                            change({
-                              prefixes: draft.prefixes.filter((entry) => entry !== prefix),
-                            })
-                          }
-                        />
-                      </li>
-                    ))}
-                  </ul>
-                  <div className="mon-area-prefix-hits" aria-live="polite">
-                    <p className="small">
-                      {prefixHits.length === 0
-                        ? `Die Präfixe treffen heute keine ${config.group.one}.`
-                        : `Die Präfixe treffen heute ${prefixHits.length === 1 ? `1 ${config.group.one}` : `${prefixHits.length} ${config.group.many}`}:`}
-                    </p>
-                    {prefixHits.length > 0 && (
-                      <NameList
-                        names={prefixHits.map((group) => group.name)}
-                        open={false}
-                        label={`${config.group.many} über Präfixe`}
-                      />
-                    )}
-                  </div>
-                </>
-              )}
+              <PrefixEditor
+                id={`${config.idPrefix}-prefix`}
+                label="Präfix hinzufügen"
+                values={draft.prefixes}
+                onChange={(prefixes) => change({ prefixes })}
+                catalog={data.groups}
+                noun={config.group}
+                term={config.prefixTerm}
+                placeholder="z. B. grp-team-"
+              />
               {config.groupsNote && <p className="small">{config.groupsNote}</p>}
             </>
           )}
         </fieldset>
+
+        {config.policies && (
+          <fieldset className="mon-area-set">
+            <legend className="field-label">Policies</legend>
+            <p className="small">{config.policies.note}</p>
+            <PrefixEditor
+              id={`${config.idPrefix}-policy-prefix`}
+              label="Präfix für Policies hinzufügen"
+              values={draft.policy_prefixes}
+              onChange={(policy_prefixes) => change({ policy_prefixes })}
+              catalog={data.policies ?? []}
+              noun={{ one: "Policy", many: "Policies" }}
+              term={config.policies.term}
+              placeholder="z. B. pol-team-"
+            />
+          </fieldset>
+        )}
 
         <fieldset className="mon-area-set">
           <legend className="field-label">Wer den Bereich sieht</legend>
@@ -870,5 +817,130 @@ function SeverityFields({
         </div>
       )}
     </fieldset>
+  );
+}
+
+/** Präfixe eingeben, als Chips zeigen und die heutigen Treffer nennen (Gruppen oder Policies). */
+export function PrefixEditor({
+  id,
+  label,
+  values,
+  onChange,
+  catalog,
+  noun,
+  term,
+  placeholder,
+}: {
+  id: string;
+  label: string;
+  values: string[];
+  onChange: (values: string[]) => void;
+  catalog: { name: string }[];
+  noun: { one: string; many: string };
+  term: HelpKey;
+  placeholder: string;
+}) {
+  const [text, setText] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const count = (value: number) => (value === 1 ? `1 ${noun.one}` : `${value} ${noun.many}`);
+  const add = () => {
+    const prefix = text.split(/\s+/).filter(Boolean).join(" ");
+    if (!prefix) {
+      setError("Gib den Anfang der Namen ein.");
+      return;
+    }
+    if (values.some((entry) => entry.toLowerCase() === prefix.toLowerCase())) {
+      setError("Dieses Präfix steht schon in der Liste.");
+      return;
+    }
+    if (values.length >= PREFIX_MAX) {
+      setError(`Höchstens ${PREFIX_MAX} Präfixe je Bereich.`);
+      return;
+    }
+    onChange([...values, prefix]);
+    setText("");
+    setError(null);
+  };
+  const hits = prefixMatches(catalog, values);
+  const typed = text.trim() ? prefixMatches(catalog, [text.trim()]) : [];
+  return (
+    <>
+      <div className="mon-area-prefix-add">
+        <Field
+          label={label}
+          id={id}
+          error={error}
+          info={<InfoTip term={term} />}
+          hint={
+            text.trim()
+              ? typed.length === 0
+                ? `Trifft heute keine ${noun.one}; künftige mit diesem Anfang gehören dazu.`
+                : `Trifft heute ${count(typed.length)}.`
+              : `Alle ${noun.many}, deren Name so beginnt, auch künftige. Groß- und Kleinschreibung zählt nicht.`
+          }
+        >
+          {(control) => (
+            <input
+              {...control}
+              value={text}
+              maxLength={100}
+              autoComplete="off"
+              spellCheck={false}
+              placeholder={placeholder}
+              onChange={(event) => {
+                setText(event.target.value);
+                setError(null);
+              }}
+              onKeyDown={(event) => {
+                if (event.key === "Enter") {
+                  event.preventDefault();
+                  add();
+                }
+              }}
+            />
+          )}
+        </Field>
+        <button type="button" className="button button-secondary with-icon" onClick={add}>
+          <Icon name="plus" />
+          Hinzufügen <span className="visually-hidden">– Präfix für {noun.many}</span>
+        </button>
+      </div>
+      {values.length > 0 && (
+        <>
+          <ul className="mon-area-chips" aria-label={`Gewählte Präfixe für ${noun.many}`}>
+            {values.map((prefix) => (
+              <li key={prefix} className="mon-area-chip">
+                <span>
+                  <span className="visually-hidden">Präfix </span>
+                  {prefix}
+                  <span aria-hidden="true">…</span>
+                </span>
+                <IconButton
+                  icon="schliessen"
+                  variant="ghost"
+                  small
+                  label={`Präfix ${prefix} entfernen`}
+                  onClick={() => onChange(values.filter((entry) => entry !== prefix))}
+                />
+              </li>
+            ))}
+          </ul>
+          <div className="mon-area-prefix-hits" aria-live="polite">
+            <p className="small">
+              {hits.length === 0
+                ? `Die Präfixe treffen heute keine ${noun.one}.`
+                : `Die Präfixe treffen heute ${count(hits.length)}:`}
+            </p>
+            {hits.length > 0 && (
+              <NameList
+                names={hits.map((entry) => entry.name)}
+                open={false}
+                label={`${noun.many} über Präfixe`}
+              />
+            )}
+          </div>
+        </>
+      )}
+    </>
   );
 }

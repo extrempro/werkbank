@@ -10,6 +10,10 @@ const NETBIRD_AREAS: AreaAdminConfig = {
   sub: "Gruppen aus NetBird zu Bereichen bündeln und festlegen, wer welchen Bereich sieht und wer dort Änderungen bestätigt.",
   term: "netbird.bereich",
   prefixTerm: "netbird.bereich_praefix",
+  policies: {
+    term: "netbird.bereich_policy_praefix",
+    note: "Policies, deren Name so beginnt, gehören zum Bereich und werden auf Änderungen überwacht. Policies, die eine Gruppe des Bereichs nutzen, gehören ohnehin dazu.",
+  },
   group: { one: "Gruppe", many: "Gruppen", all: "Alle Gruppen" },
   object: { one: "Peer", many: "Peers" },
   roles: [
@@ -17,7 +21,7 @@ const NETBIRD_AREAS: AreaAdminConfig = {
     { value: "bestaetigen", label: "Bestätigen" },
   ],
   groupsNote:
-    "Gewählte Gruppen und alle Gruppen über Präfixe überwacht die Werkbank auch auf Änderungen (Gruppen & Policies). „Alle Gruppen“ macht nichts zusätzlich überwacht.",
+    "Gewählte Gruppen und alle Gruppen über Präfixe überwacht die Werkbank auch auf Änderungen (Gruppen & Policies), ebenso jede Policy, die eine davon nutzt. „Alle Gruppen“ macht keine Gruppe zusätzlich überwacht.",
   rolesHelp:
     "Lesen: Übersicht, Peers, Netze & Dienste, Richtlinien und Änderungen des Bereichs. Bestätigen: zusätzlich Änderungen an Gruppen und Policies des Bereichs bestätigen; nur dann gibt es Meldungen dazu. „Andere Bereiche einsehen“ zeigt die übrigen Bereiche nur lesend, Peers dort nur mit Namen. System-Admins sehen und bestätigen immer alles.",
   grantHint:
