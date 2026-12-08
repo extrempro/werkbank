@@ -4,6 +4,7 @@ import { WhatsNewDialog } from "../components/WhatsNew";
 import { WhatsNewArtwork } from "../components/WhatsNewArt";
 import { markReleaseSeen, RELEASES } from "../release-notes";
 import { slidesFor, WHATS_NEW } from "../whats-new";
+import { ReadingModeButton } from "../components/ReadingMode";
 
 const dateFormat = new Intl.DateTimeFormat("de-DE", { dateStyle: "long" });
 
@@ -33,9 +34,12 @@ export function NewsPage({ onSeen, roles = [], highlights = false }: NewsPagePro
 
   return (
     <div className="news">
-      <header className="page-head">
-        <h1>Neuigkeiten</h1>
-        <p className="page-sub">Was sich in der Werkbank geändert hat.</p>
+      <header className="page-head news-head">
+        <div>
+          <h1>Neuigkeiten</h1>
+          <p className="page-sub">Was sich in der Werkbank geändert hat.</p>
+        </div>
+        <ReadingModeButton />
       </header>
       {highlights && highlightRelease && first && (
         <section className="panel news-highlights" aria-labelledby="news-highlights">

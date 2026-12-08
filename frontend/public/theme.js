@@ -31,4 +31,14 @@
   if (spacing === "kompakt" || spacing === "weit") {
     document.documentElement.dataset.menuSpacing = spacing;
   }
+  // Inhaltsbreite (src/layoutWidth.ts); „normal“ ist ohne Attribut
+  var width = null;
+  try {
+    width = window.localStorage.getItem("werkbank-breite");
+  } catch {
+    // Speicher gesperrt: normale Breite
+  }
+  if (width === "breiter") {
+    document.documentElement.dataset.breite = "breiter";
+  }
 })();

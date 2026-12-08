@@ -40,3 +40,65 @@ test("Dunkel bleibt nach dem Neuladen und ist auf allen Seiten gut lesbar", asyn
   await page.getByRole("radio", { name: "Hell" }).check();
   await expect(page.locator("html")).toHaveAttribute("data-theme", "hell");
 });
+
+test("Breiter: mehr Platz für Inhalte, bleibt nach dem Neuladen, über das Kontomenü umschaltbar", async ({
+  page,
+}, testInfo) => {
+  await loginAs(page, ROLES, "Bea Breit");
+  await page.goto("/konto");
+  await page.getByRole("radio", { name: "Breiter" }).check();
+  await expect(page.locator("html")).toHaveAttribute("data-breite", "breiter");
+  await expectNoA11yViolations(page);
+  await page.goto("/audit");
+  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+  await expect(page.locator("html")).toHaveAttribute("data-breite", "breiter");
+  if (testInfo.project.name === "desktop") {
+    // Auf großen Bildschirmen bekommt die Seite mehr Breite
+    await page.setViewportSize({ width: 1920, height: 1000 });
+    const wide = (await page.locator("#inhalt > *").first().boundingBox())!
+      .width;
+    expect(wide).toBeGreaterThan(1200);
+  }
+  await expectNoA11yViolations(page);
+
+  // Schnellschalter im Kontomenü
+  await page.getByRole("button", { name: /Konto und Einstellungen/ }).click();
+  const toggle = page.getByRole("menuitemcheckbox", { name: "Breiter" });
+  await expect(toggle).toHaveAttribute("aria-checked", "true");
+  await toggle.click();
+  await expect(page.locator("html")).not.toHaveAttribute(
+    "data-breite",
+    "breiter",
+  );
+});
+
+test("Lesemodus auf Leseseiten: ohne Menü, Esc beendet ihn", async ({
+  page,
+}) => {
+  await loginAs(page, ROLES, "Lea Lese");
+  await page.goto("/neuigkeiten");
+  await page.getByRole("button", { name: "Lesemodus" }).click();
+  await expect(page.locator("html")).toHaveAttribute("data-lesemodus", "an");
+  await expect(page.locator(".app-nav")).toBeHidden();
+  await expect(page.locator(".mobile-bar")).toBeHidden();
+  await expect(
+    page.getByRole("button", { name: "Lesemodus beenden" }),
+  ).toBeVisible();
+  await expectNoA11yViolations(page);
+  await page.keyboard.press("Escape");
+  await expect(page.locator("html")).not.toHaveAttribute(
+    "data-lesemodus",
+    "an",
+  );
+
+  // Im Handbuch genauso; verlässt man die Seite, endet er
+  await page.goto("/handbuch/grundlagen/benachrichtigungen");
+  await page.getByRole("button", { name: "Lesemodus" }).click();
+  await expect(page.locator("html")).toHaveAttribute("data-lesemodus", "an");
+  await page.goto("/konto");
+  await expect(page.locator("html")).not.toHaveAttribute(
+    "data-lesemodus",
+    "an",
+  );
+  await expect(page.getByRole("button", { name: "Lesemodus" })).toHaveCount(0);
+});

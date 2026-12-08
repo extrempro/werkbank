@@ -63,6 +63,7 @@ import {
   EMPTY_SOLUTION,
   type SolutionInput,
 } from "./api";
+import { ReadingModeButton } from "../../components/ReadingMode";
 import { formatDate, hardwarePath, positionPath } from "../inventory/api";
 import { fileSize } from "../budget/api";
 import { parseMails } from "./NewTicketPage";
@@ -1898,6 +1899,7 @@ export function TicketPage({ number }: { number: number }) {
             </span>
           </h1>
           <span className={STATUS_PILLS[ticket.status]}>{STATUS_LABELS[ticket.status]}</span>
+          <ReadingModeButton />
         </div>
         <div className="ticket-head-row ticket-head-fields">
           <label htmlFor={statusId} className="ticket-head-field">
