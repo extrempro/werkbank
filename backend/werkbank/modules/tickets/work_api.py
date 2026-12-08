@@ -293,6 +293,8 @@ class CategoryOut(BaseModel):
     name: str
     default_priority: str
     active: bool
+    # Tickets mit dieser Kategorie (nur in den Einstellungen; zum Löschen mit Ersatz)
+    tickets: int = 0
 
 
 class CategoryIn(BaseModel):
@@ -309,14 +311,30 @@ class CategoryIn(BaseModel):
         return value
 
 
-def _categories(db: Session, area_id: int) -> list[CategoryOut]:
+def _categories(db: Session, area_id: int, counts: bool = False) -> list[CategoryOut]:
     rows = db.scalars(
         select(TicketCategory)
         .where(TicketCategory.area_id == area_id)
         .order_by(TicketCategory.name)
     )
+    used: dict[int, int] = {}
+    if counts:
+        used = {
+            int(cid or 0): int(n)
+            for cid, n in db.execute(
+                select(Ticket.category_id, func.count())
+                .where(Ticket.area_id == area_id, Ticket.category_id.is_not(None))
+                .group_by(Ticket.category_id)
+            )
+        }
     return [
-        CategoryOut(id=c.id, name=c.name, default_priority=c.default_priority, active=c.active)
+        CategoryOut(
+            id=c.id,
+            name=c.name,
+            default_priority=c.default_priority,
+            active=c.active,
+            tickets=used.get(c.id, 0),
+        )
         for c in rows
     ]
 
@@ -324,7 +342,7 @@ def _categories(db: Session, area_id: int) -> list[CategoryOut]:
 @router.get("/settings/areas/{area_id}/categories")
 def read_categories(area_id: AreaId, access: AccessDep, db: DbDep) -> list[CategoryOut]:
     _area_for_settings(db, access, area_id)
-    return _categories(db, area_id)
+    return _categories(db, area_id, counts=True)
 
 
 @router.post("/settings/areas/{area_id}/categories", status_code=status.HTTP_201_CREATED)
@@ -349,7 +367,7 @@ def add_category(
         ) from exc
     protocol(db, actor(access), "kategorie_angelegt", area_id=area.id, details={"name": body.name})
     db.commit()
-    return _categories(db, area_id)
+    return _categories(db, area_id, counts=True)
 
 
 @router.put("/settings/areas/{area_id}/categories/{category_id}")
@@ -382,13 +400,97 @@ def update_category(
         details={"name": body.name, "aktiv": body.active},
     )
     db.commit()
-    return _categories(db, area_id)
+    return _categories(db, area_id, counts=True)
+
+
+Replacement = Annotated[int | None, Query(ge=1, le=2_000_000_000)]
+
+
+def _replace_on_tickets(
+    db: Session,
+    access: TicketAccess,
+    area_id: int,
+    column: Any,
+    old: int,
+    new_id: int | None,
+    text: str,
+) -> int:
+    """Tickets vom gelöschten Eintrag auf den Ersatz umstellen, je Ticket ein Eintrag im Verlauf."""
+    tickets = list(db.scalars(select(Ticket).where(Ticket.area_id == area_id, column == old)))
+    for ticket in tickets:
+        setattr(ticket, column.key, new_id)
+        system_entry(db, ticket, text, actor(access))
+    return len(tickets)
+
+
+@router.delete("/settings/areas/{area_id}/categories/{category_id}")
+def delete_category(
+    area_id: AreaId,
+    category_id: ItemId,
+    access: AccessDep,
+    db: DbDep,
+    replacement: Replacement = None,
+) -> list[CategoryOut]:
+    """Kategorie löschen. Hängen Tickets daran, nur mit Ersatz aus demselben Bereich
+    (``?replacement=``): die Tickets bekommen die Ersatz-Kategorie (entschieden)."""
+    area = _area_for_settings(db, access, area_id)
+    category = db.get(TicketCategory, category_id)
+    if category is None or category.area_id != area.id:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="Kategorie nicht gefunden."
+        )
+    used = db.scalar(
+        select(func.count()).where(Ticket.area_id == area.id, Ticket.category_id == category.id)
+    )
+    target: TicketCategory | None = None
+    if replacement is not None:
+        target = db.get(TicketCategory, replacement)
+        if target is None or target.area_id != area.id or target.id == category.id:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                detail="Wähle als Ersatz eine andere Kategorie dieses Bereichs.",
+            )
+    if used and target is None:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=(
+                f"{'1 Ticket hat' if used == 1 else f'{used} Tickets haben'} diese Kategorie. "
+                "Wähle eine Kategorie als Ersatz."
+            ),
+        )
+    moved = 0
+    if target is not None:
+        moved = _replace_on_tickets(
+            db,
+            access,
+            area.id,
+            Ticket.category_id,
+            category.id,
+            target.id,
+            f"Kategorie „{category.name}“ wurde gelöscht, jetzt „{target.name}“.",
+        )
+    protocol(
+        db,
+        actor(access),
+        "kategorie_geloescht",
+        area_id=area.id,
+        details={
+            "name": category.name,
+            "ersatz": target.name if target else None,
+            "tickets": moved,
+        },
+    )
+    db.delete(category)
+    db.commit()
+    return _categories(db, area_id, counts=True)
 
 
 class SolutionTypeOut(BaseModel):
     id: int
     name: str
     active: bool
+    # Tickets mit dieser Lösungsart (zum Löschen mit Ersatz)
+    tickets: int = 0
 
 
 class SolutionTypeIn(BaseModel):
@@ -410,7 +512,18 @@ def _solution_types(db: Session, area_id: int) -> list[SolutionTypeOut]:
         .where(TicketSolutionType.area_id == area_id)
         .order_by(TicketSolutionType.name)
     )
-    return [SolutionTypeOut(id=t.id, name=t.name, active=t.active) for t in rows]
+    used = {
+        int(tid or 0): int(n)
+        for tid, n in db.execute(
+            select(Ticket.solution_type_id, func.count())
+            .where(Ticket.area_id == area_id, Ticket.solution_type_id.is_not(None))
+            .group_by(Ticket.solution_type_id)
+        )
+    }
+    return [
+        SolutionTypeOut(id=t.id, name=t.name, active=t.active, tickets=used.get(t.id, 0))
+        for t in rows
+    ]
 
 
 @router.get("/settings/areas/{area_id}/solution-types")
@@ -464,6 +577,63 @@ def update_solution_type(
         area_id=area.id,
         details={"name": body.name, "aktiv": body.active},
     )
+    db.commit()
+    return _solution_types(db, area_id)
+
+
+@router.delete("/settings/areas/{area_id}/solution-types/{type_id}")
+def delete_solution_type(
+    area_id: AreaId,
+    type_id: ItemId,
+    access: AccessDep,
+    db: DbDep,
+    replacement: Replacement = None,
+) -> list[SolutionTypeOut]:
+    """Lösungsart löschen; hängen Tickets daran, nur mit Ersatz aus demselben Bereich."""
+    area = _area_for_settings(db, access, area_id)
+    kind = db.get(TicketSolutionType, type_id)
+    if kind is None or kind.area_id != area.id:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="Lösungsart nicht gefunden."
+        )
+    used = db.scalar(
+        select(func.count()).where(Ticket.area_id == area.id, Ticket.solution_type_id == kind.id)
+    )
+    target: TicketSolutionType | None = None
+    if replacement is not None:
+        target = db.get(TicketSolutionType, replacement)
+        if target is None or target.area_id != area.id or target.id == kind.id:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                detail="Wähle als Ersatz eine andere Lösungsart dieses Bereichs.",
+            )
+    if used and target is None:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=(
+                f"{'1 Ticket hat' if used == 1 else f'{used} Tickets haben'} diese Lösungsart. "
+                "Wähle eine Lösungsart als Ersatz."
+            ),
+        )
+    moved = 0
+    if target is not None:
+        moved = _replace_on_tickets(
+            db,
+            access,
+            area.id,
+            Ticket.solution_type_id,
+            kind.id,
+            target.id,
+            f"Lösungsart „{kind.name}“ wurde gelöscht, jetzt „{target.name}“.",
+        )
+    protocol(
+        db,
+        actor(access),
+        "loesungsart_geloescht",
+        area_id=area.id,
+        details={"name": kind.name, "ersatz": target.name if target else None, "tickets": moved},
+    )
+    db.delete(kind)
     db.commit()
     return _solution_types(db, area_id)
 
