@@ -237,6 +237,9 @@ class Ticket(Base):
     assigned_by_oid: Mapped[str | None] = mapped_column(String(64))
     # Bei einer Übergabe: die neue Person benachrichtigen?
     assign_notify: Mapped[bool] = mapped_column(Boolean, default=True, server_default=text("true"))
+    # Zuletzt in diesen Bereich verschoben: wann und von wem (für die Benachrichtigung)
+    moved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    moved_by_oid: Mapped[str | None] = mapped_column(String(64))
     # Fristen: fällig (berechnet), ruhende Arbeitsminuten (Wartet), seit wann es ruht, eingehalten
     sla_response_due: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     sla_solution_due: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), index=True)

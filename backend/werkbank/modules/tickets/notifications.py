@@ -54,7 +54,26 @@ def tickets_notifications(db: Session, settings: Settings, now: datetime) -> Ite
     for t in tickets:
         area = areas[t.area_id]
         assignee = users.get((t.assignee_oid or "").lower())
-        if t.status == STATUS_NEW and t.assignee_oid is None and t.created_at >= since:
+        moved = t.moved_at is not None and t.moved_at >= since
+        if moved and t.assignee_oid is None:
+            # Ins Ziel verschoben und frei: alle mit Bearbeiten dort, ohne die Person, die
+            # verschoben hat (reihum Zugewiesene bekommen „zugewiesen“)
+            mover = users.get((t.moved_by_oid or "").lower())
+            recipients = members(t.area_id, (AREA_ADMIN, AREA_EDIT)) - {mover}
+            if recipients and t.moved_at is not None:
+                yield Event(
+                    kind="tickets.verschoben",
+                    key=f"{t.id}:{t.moved_at.isoformat()}",
+                    title=f"T-{t.number}: in den Bereich {area.name} verschoben",
+                    link=_link(t.number),
+                    user_ids=recipients,
+                )
+        if (
+            not moved
+            and t.status == STATUS_NEW
+            and t.assignee_oid is None
+            and t.created_at >= since
+        ):
             recipients = members(t.area_id, (AREA_ADMIN, AREA_EDIT))
             if recipients:
                 yield Event(

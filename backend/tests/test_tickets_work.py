@@ -12,6 +12,7 @@ from sqlalchemy.orm import Session
 from tests.test_tickets import BASE, SETTINGS, areas, client_for, db, new_ticket, oid_of  # noqa: F401
 from tests.test_tickets_mail import inbound, mail
 from werkbank.config import Settings
+from werkbank.core.models import User
 from werkbank.core.sessions import now_utc
 from werkbank.modules.tickets.jobs import sla_missed_mails
 from werkbank.modules.tickets.models import Ticket, TicketArea, TicketMailOut
@@ -274,6 +275,43 @@ def test_handover_notification_only_for_others(db: Session, areas: dict[str, int
     ]
     assert titles == [f"T-{handed['number']} ist dir zugewiesen"]
     assert f"T-{mine['number']}" not in " ".join(titles)
+
+
+@pytest.mark.db
+def test_move_with_note_notifies_target(db: Session, areas: dict[str, int]) -> None:
+    max_ = client_for("Max Muster")
+    hans = client_for("Hans Haus")
+    ticket = new_ticket(max_, areas["it"])
+    number = ticket["number"]
+    too_long = max_.post(f"{BASE}/{number}/move", json={"area_id": areas["ht"], "note": "x" * 2001})
+    assert too_long.status_code == 422
+    moved = max_.post(
+        f"{BASE}/{number}/move",
+        json={"area_id": areas["ht"], "note": "  Heizung im Serverraum, bitte ansehen.  "},
+    )
+    assert moved.status_code == 200, moved.text
+    entries = hans.get(f"{BASE}/{number}").json()["entries"]
+    assert [e["body"] for e in entries[-2:]] == [
+        "Verschoben: IT → Haustechnik",
+        "Heizung im Serverraum, bitte ansehen.",
+    ]
+    assert entries[-1]["kind"] == "note" and entries[-1]["author_name"] == "Max Muster"
+    events = [
+        e
+        for e in tickets_notifications(db, Settings(), now_utc())
+        if e.link == f"/tickets/{number}"
+    ]
+    # Im Ziel „verschoben“ statt „neu“; die Person, die verschoben hat, nicht
+    assert [e.kind for e in events] == ["tickets.verschoben"]
+    assert events[0].title == f"T-{number}: in den Bereich Haustechnik verschoben"
+    users = {u.display_name: u.id for u in db.scalars(select(User))}
+    assert users["Hans Haus"] in events[0].user_ids
+    assert users["Max Muster"] not in events[0].user_ids
+    # Ohne Notiz: kein leerer Eintrag
+    other = new_ticket(max_, areas["it"])
+    max_.post(f"{BASE}/{other['number']}/move", json={"area_id": areas["ht"], "note": " "})
+    last = hans.get(f"{BASE}/{other['number']}").json()["entries"][-1]
+    assert last["body"] == "Verschoben: IT → Haustechnik"
 
 
 # --- Zusammenführen -------------------------------------------------------------------------
