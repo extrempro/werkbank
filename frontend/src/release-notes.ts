@@ -40,6 +40,53 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.255.0",
+    date: "2026-12-08",
+    summary: "Tickets: Kategorien, Lösungsarten und leere Bereiche lassen sich löschen.",
+    sections: [
+      {
+        area: "Tickets",
+        entries: [
+          "Unter Einstellungen › Arbeit hat jede Kategorie und jede Lösungsart jetzt „Löschen“. Hängen schon Tickets daran, wählst du im Dialog einen Ersatz aus demselben Bereich. Die Tickets bekommen ihn, und im Verlauf steht ein Eintrag dazu.",
+          "Die Ticket-Verwaltung kann unter „Bereiche verwalten“ einen Bereich ohne Tickets löschen. Zur Sicherheit tippst du seinen Namen ein. Einen Bereich mit Tickets kannst du weiter nur abschalten.",
+        ],
+        images: [
+          {
+            file: "0.255.0-ticket-kategorien-vorher.webp",
+            label: "Vorher",
+            alt: "Liste der Kategorien Drucker, Netzwerk, Sonstiges und Zugang, je mit Priorität und Schalter „aktiv“, ohne Möglichkeit zum Löschen",
+            caption: "Kategorien ließen sich nur abschalten",
+          },
+          {
+            file: "0.255.0-ticket-kategorien-nachher.webp",
+            label: "Nachher",
+            alt: "Dieselbe Liste der Kategorien, jede Zeile hat zusätzlich „Löschen“",
+            caption: "„Löschen“ an jeder Kategorie und Lösungsart",
+          },
+          {
+            file: "0.255.0-ticket-kategorien-dialog.webp",
+            label: "Neu",
+            alt: "Dialog „Kategorie Drucker löschen?“: 2 Tickets haben die Kategorie, Auswahl „Neue Kategorie für diese Tickets“ mit Netzwerk",
+            caption: "Ersatz wählen, wenn Tickets daran hängen",
+          },
+        ],
+      },
+    ],
+  },
+  {
+    version: "0.254.1",
+    date: "2026-12-08",
+    summary: "Handbuch: Themen zu den Tickets öffnen wieder.",
+    sections: [
+      {
+        area: "Handbuch",
+        entries: [
+          "Manche Themen im Handbuch, vor allem zu den Tickets, standen im Menü, ließen sich aber nicht öffnen. Das ist behoben, und die Suche im Handbuch findet sie jetzt auch.",
+        ],
+      },
+    ],
+  },
+  {
     version: "0.254.0",
     date: "2026-12-08",
     summary: "NetBird: Policies kommen jetzt auch aus den Bereichen.",

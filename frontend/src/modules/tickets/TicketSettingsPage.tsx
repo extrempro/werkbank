@@ -13,6 +13,7 @@ import type { HelpKey } from "../../help/terms";
 import { TICKETS_SETTINGS_PATH } from "../../navigation";
 import {
   addGrant,
+  deleteArea,
   fetchTicketSettings,
   removeGrant,
   ROLE_LABELS,
@@ -132,13 +133,17 @@ function AreaPanel({
   area,
   manager,
   onSaved,
+  onDeleted,
   onMessage,
 }: {
   area: AreaSettings;
   manager: boolean;
   onSaved: (area: AreaSettings) => void;
+  /** Nur in „Bereiche verwalten“: bietet „Bereich löschen“ für Bereiche ohne Tickets an. */
+  onDeleted?: (area: AreaSettings) => void;
   onMessage: (message: FeedbackMessage) => void;
 }) {
+  const [ask, dialog] = useConfirm();
   const [name, setName] = useState(area.name);
   const [mailbox, setMailbox] = useState(area.mailbox);
   const [active, setActive] = useState(area.active);
@@ -167,6 +172,29 @@ function AreaPanel({
         }),
       );
   };
+
+  const removeArea = () =>
+    ask(
+      {
+        title: `Bereich „${area.name}“ löschen?`,
+        text: "Der Bereich hat keine Tickets. Mit ihm verschwinden seine Rollen, Kategorien, Lösungsarten, Textbausteine und Einstellungen.",
+        action: "Bereich löschen",
+        danger: true,
+        typeToConfirm: area.name,
+      },
+      () =>
+        deleteArea(area.id, area.name)
+          .then(() => {
+            onDeleted?.(area);
+            onMessage({ kind: "status", text: `Der Bereich „${area.name}“ wurde gelöscht.` });
+          })
+          .catch((problem: unknown) =>
+            onMessage({
+              kind: "alert",
+              text: errorText(problem, "Der Bereich konnte nicht gelöscht werden."),
+            }),
+          ),
+    );
 
   const changeAssignment = (assignment: "first" | "round_robin") =>
     updateAssignment(area.id, assignment)
@@ -244,7 +272,18 @@ function AreaPanel({
               <button type="submit" className="button button-primary" disabled={!changed}>
                 Bereich speichern
               </button>
+              {onDeleted && area.tickets === 0 && (
+                <button type="button" className="button button-danger" onClick={removeArea}>
+                  Bereich löschen
+                </button>
+              )}
             </div>
+            {onDeleted && (area.tickets ?? 0) > 0 && (
+              <p className="small muted">
+                Der Bereich hat {area.tickets === 1 ? "1 Ticket" : `${area.tickets} Tickets`} und
+                lässt sich nur abschalten, nicht löschen.
+              </p>
+            )}
           </form>
         )}
         {!manager && area.mailbox && (
@@ -270,6 +309,7 @@ function AreaPanel({
           </select>
         </label>
       </div>
+      {dialog}
     </section>
   );
 }
@@ -474,6 +514,13 @@ export function TicketSettingsPage({ tab }: { tab: SettingsTab }) {
     window.dispatchEvent(new Event(TICKET_ACCESS_CHANGED));
   };
 
+  const drop = (gone: AreaSettings) => {
+    setData((current) =>
+      current ? { ...current, areas: current.areas.filter((a) => a.id !== gone.id) } : current,
+    );
+    window.dispatchEvent(new Event(TICKET_ACCESS_CHANGED));
+  };
+
   const current = tab;
   const area = data?.areas.find((a) => a.id === wanted) ?? data?.areas[0] ?? null;
   const perArea = current !== "bereiche";
@@ -588,6 +635,7 @@ export function TicketSettingsPage({ tab }: { tab: SettingsTab }) {
               area={a}
               manager={data.manager}
               onSaved={replace}
+              onDeleted={drop}
               onMessage={setMessage}
             />
           ))}

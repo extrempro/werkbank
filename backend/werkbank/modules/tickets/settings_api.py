@@ -10,7 +10,7 @@ from typing import Annotated, Literal
 
 from fastapi import APIRouter, HTTPException, Path, Query, status
 from pydantic import BaseModel, Field, field_validator
-from sqlalchemy import delete, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -30,6 +30,7 @@ from werkbank.modules.tickets.api import Mail, actor
 from werkbank.modules.tickets.models import (
     AREA_ADMIN,
     AREA_COLORS,
+    Ticket,
     TicketArea,
     TicketAreaGrant,
     TicketAudit,
@@ -65,6 +66,8 @@ class AreaOut(BaseModel):
     # Darf die Person hier Bereichsverwaltung vergeben, Name und Postfach ändern?
     manage: bool
     grants: list[GrantOut]
+    # Tickets im Bereich (Löschen nur ohne Tickets); nur für die Ticket-Verwaltung gefüllt
+    tickets: int = 0
 
 
 class SettingsOut(BaseModel):
@@ -123,6 +126,9 @@ def _area_out(db: Session, access: TicketAccess, area: TicketArea) -> AreaOut:
         color=area.color,
         manage=access.manager,
         grants=_grants(db, area.id),
+        tickets=(db.scalar(select(func.count()).where(Ticket.area_id == area.id)) or 0)
+        if access.manager
+        else 0,
     )
 
 
@@ -285,6 +291,64 @@ def update_area(area_id: AreaId, body: AreaIn, access: AccessDep, db: DbDep) -> 
         protocol(db, actor(access), "bereich_geaendert", area_id=area.id, details=changes)
         db.commit()
     return _area_out(db, access, area)
+
+
+class DeletedOut(BaseModel):
+    id: int
+
+
+@router.delete("/areas/{area_id}")
+def delete_area(
+    area_id: AreaId,
+    access: AccessDep,
+    db: DbDep,
+    settings: SettingsDep,
+    name: Annotated[str, Query(min_length=1, max_length=80)],
+) -> DeletedOut:
+    """Bereich löschen (nur Ticket-Verwaltung, frische Anmeldung), nur wenn er nie ein Ticket
+    hatte (entschieden): Rollen, Kategorien, Lösungsarten, Fristen, Textbausteine, Sperrliste
+    und Protokolle des Eingangs gehen mit. Zur Sicherheit muss ``name`` den Namen nennen."""
+    if not access.manager:
+        raise forbidden("Bereiche löscht nur die Ticket-Verwaltung.")
+    area = db.get(TicketArea, area_id)
+    if area is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Bereich nicht gefunden.")
+    check_recent_login(access.user, settings)
+    if " ".join(name.split()).casefold() != area.name.casefold():
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="Der Name stimmt nicht mit dem Bereich überein.",
+        )
+    tickets = db.scalar(select(func.count()).where(Ticket.area_id == area.id)) or 0
+    if tickets:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=(
+                f"Der Bereich hat {'1 Ticket' if tickets == 1 else f'{tickets} Tickets'} "
+                "und lässt sich nicht löschen. "
+                "Deaktiviere ihn stattdessen."
+            ),
+        )
+    groups = (
+        db.scalar(
+            select(func.count()).where(
+                TicketAreaGrant.area_id == area.id, TicketAreaGrant.kind == "group"
+            )
+        )
+        or 0
+    ) > 0
+    protocol(
+        db,
+        actor(access),
+        "bereich_geloescht",
+        area_id=area.id,
+        details={"name": area.name, "postfach": area.mailbox},
+    )
+    db.delete(area)
+    if groups:
+        enqueue(db, GROUP_SYNC)
+    db.commit()
+    return DeletedOut(id=area_id)
 
 
 class AssignmentIn(BaseModel):

@@ -499,6 +499,8 @@ export interface AreaSettings {
   color: string;
   manage: boolean;
   grants: Grant[];
+  /** Zahl der Tickets; nur für Ticket-Verwaltende geliefert. */
+  tickets?: number;
 }
 
 export interface TicketSettings {
@@ -753,12 +755,41 @@ export interface CategorySetting {
   name: string;
   default_priority: Priority;
   active: boolean;
+  /** Tickets mit dieser Kategorie (zum Löschen mit Ersatz) */
+  tickets?: number;
 }
 
 export interface SolutionTypeSetting {
   id: number;
   name: string;
   active: boolean;
+  /** Tickets mit dieser Lösungsart (zum Löschen mit Ersatz) */
+  tickets?: number;
+}
+
+/** Kategorie löschen; hängen Tickets daran, mit Ersatz aus demselben Bereich. */
+export function deleteCategory(
+  areaId: number,
+  id: number,
+  replacement: number | null,
+): Promise<CategorySetting[]> {
+  const query = replacement ? `?replacement=${replacement}` : "";
+  return deleteJson(`${SETTINGS}/areas/${areaId}/categories/${id}${query}`, { quiet: true });
+}
+
+/** Lösungsart löschen; hängen Tickets daran, mit Ersatz aus demselben Bereich. */
+export function deleteSolutionType(
+  areaId: number,
+  id: number,
+  replacement: number | null,
+): Promise<SolutionTypeSetting[]> {
+  const query = replacement ? `?replacement=${replacement}` : "";
+  return deleteJson(`${SETTINGS}/areas/${areaId}/solution-types/${id}${query}`, { quiet: true });
+}
+
+/** Bereich löschen (nur ohne Tickets, nur Ticket-Verwaltung); `name` zur Sicherheit. */
+export function deleteArea(areaId: number, name: string): Promise<{ id: number }> {
+  return deleteJson(`${SETTINGS}/areas/${areaId}?name=${encodeURIComponent(name)}`);
 }
 
 export function fetchSolutionTypes(areaId: number): Promise<SolutionTypeSetting[]> {

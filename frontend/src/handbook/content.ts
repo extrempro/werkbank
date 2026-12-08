@@ -2219,6 +2219,14 @@ export const AREAS: readonly Area[] = [
                 kind: "text",
                 text: "Bei „Wer zuerst übernimmt“ bleiben neue Tickets frei, bis sich jemand eins nimmt. Bei „Reihum“ bekommt die Person mit „Bearbeiten“, die gerade die wenigsten offenen Tickets hat, das neue Ticket. Die Bereichsverwaltung zählt dabei nicht mit.",
               },
+              {
+                kind: "text",
+                text: "Kategorien und Lösungsarten löschst du unter „Arbeit“ mit „Löschen“. Hängen schon Tickets daran, wählst du im Dialog einen Ersatz aus demselben Bereich; die Tickets bekommen ihn, und im Verlauf steht ein Eintrag dazu. Willst du sie nur nicht mehr anbieten, schalte sie stattdessen ab.",
+              },
+              {
+                kind: "text",
+                text: "Einen Bereich ohne Tickets löscht die Ticket-Verwaltung unter „Bereiche verwalten“ mit „Bereich löschen“. Zur Sicherheit tippst du seinen Namen ein, und es braucht eine frische Anmeldung. Mit ihm verschwinden seine Rollen, Kategorien, Lösungsarten, Textbausteine und Einstellungen. Ein Bereich mit Tickets lässt sich nur abschalten.",
+              },
             ],
             links: [{ to: "/tickets/einstellungen", label: "Zu den Einstellungen" }],
           },
