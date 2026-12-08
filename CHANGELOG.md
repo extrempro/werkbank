@@ -4,6 +4,12 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.257.1] – 2026-12-08
+
+### Behoben
+
+- **ACL-Simulator: Kopf der Matrix.** Die Matrix scrollt im eigenen Kasten; der angeheftete Kopf (`table-sticky`) hielt trotzdem Abstand zur Kopfzeile der Seite (`--kopf-hoehe`) und verdeckte die erste Zeile. In `.acl-matrix-wrap` haftet er jetzt bei `top: 0`.
+
 ## [0.257.0] – 2026-12-08
 
 ### Neu

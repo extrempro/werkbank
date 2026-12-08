@@ -23565,6 +23565,12 @@ button.schedule-list-open {
   max-height: 70vh;
 }
 
+/* Die Matrix scrollt im eigenen Kasten: der Kopf haftet oben am Kasten, nicht unter der
+   Kopfzeile der Seite (sonst rutscht er um --kopf-hoehe nach unten und verdeckt Zeilen) */
+.acl-matrix-wrap .table-sticky thead th {
+  top: 0;
+}
+
 .acl-matrix th[scope="row"] {
   font-weight: 500;
   white-space: nowrap;
