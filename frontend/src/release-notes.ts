@@ -40,6 +40,19 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.257.0",
+    date: "2026-12-08",
+    summary: "Neue Rückmeldungen stehen jetzt unter „Meine Aufgaben“.",
+    sections: [
+      {
+        area: "Werkbank",
+        entries: [
+          "Für Werkbank-Admins steht unter „Meine Aufgaben“ und auf der Startseite „Neue Rückmeldungen sichten“ mit der Zahl der neuen Rückmeldungen. Sobald du den Stand einer Rückmeldung änderst, zählt sie nicht mehr mit.",
+        ],
+      },
+    ],
+  },
+  {
     version: "0.256.0",
     date: "2026-12-08",
     summary:
