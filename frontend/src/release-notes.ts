@@ -40,6 +40,19 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.254.1",
+    date: "2026-12-08",
+    summary: "Handbuch: Themen zu den Tickets öffnen wieder.",
+    sections: [
+      {
+        area: "Handbuch",
+        entries: [
+          "Manche Themen im Handbuch, vor allem zu den Tickets, standen im Menü, ließen sich aber nicht öffnen. Das ist behoben, und die Suche im Handbuch findet sie jetzt auch.",
+        ],
+      },
+    ],
+  },
+  {
     version: "0.254.0",
     date: "2026-12-08",
     summary: "NetBird: Policies kommen jetzt auch aus den Bereichen.",

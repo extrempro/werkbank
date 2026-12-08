@@ -545,7 +545,7 @@ export function Layout({ me }: LayoutProps) {
       <PersonPage key={personOid} oid={personOid} tickets={navRoles.includes(TICKETS_MEMBER)} />
     );
   } else if (path === SEARCH_PATH) {
-    page = <SearchPage roles={me.roles} />;
+    page = <SearchPage roles={navRoles} />;
   } else if (path === NEWS_PATH) {
     page = <NewsPage onSeen={onNewsSeen} roles={navRoles} highlights={releaseNotes} />;
   } else if (path === CATCHUP_PATH) {
@@ -565,7 +565,7 @@ export function Layout({ me }: LayoutProps) {
     page = (
       <HandbookPage
         key={path}
-        roles={me.roles}
+        roles={navRoles}
         areaId={handbookRoute.area}
         topicId={handbookRoute.topic}
       />
