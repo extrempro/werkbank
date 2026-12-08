@@ -4,6 +4,12 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.255.0] – 2026-12-08
+
+### Neu
+
+- **Tickets: Löschen in den Einstellungen.** `DELETE /api/tickets/settings/areas/{id}/categories/{cid}` und `…/solution-types/{tid}` (Bereichsverwaltung). Hängen Tickets daran, ist `?replacement=` mit einem Eintrag desselben Bereichs Pflicht (sonst 409, fremd oder derselbe 422); je Ticket ein Eintrag im Verlauf, Audit `kategorie_geloescht` bzw. `loesungsart_geloescht`. Die Einstellungen liefern je Kategorie, Lösungsart und Bereich die Zahl der Tickets (`tickets`). `DELETE /api/tickets/settings/areas/{id}?name=` löscht einen Bereich ohne Tickets (nur Ticket-Verwaltung, frische Anmeldung, Name zur Bestätigung; sonst 403/422/409), Audit `bereich_geloescht`; bei Gruppen-Rollen läuft der Gruppenabgleich an. In der Oberfläche „Löschen“ je Zeile mit Ersatz-Auswahl im Bestätigungsdialog und „Bereich löschen“ mit Eintippen des Namens.
+
 ## [0.254.1] – 2026-12-08
 
 ### Behoben
