@@ -10,6 +10,9 @@ const HEADERS = { Origin: new URL(BASE_URL).origin };
 test("Tickets: neuen Bereich mit dem Assistenten anlegen", async ({
   page,
 }, testInfo) => {
+  // Viele Bereiche aus den übrigen Ticket-Tests machen die Seite „Bereiche verwalten“ lang;
+  // die axe-Prüfung braucht dann länger als die üblichen 30 Sekunden
+  test.slow();
   const stamp = `${testInfo.project.name}-${Date.now()}`.replace(/\s+/g, "-");
   const group = randomUUID();
   const name = `Assistent ${stamp}`;

@@ -4,6 +4,18 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.251.0] – 2026-12-07
+
+### Neu
+
+- **Tickets: „Mails ab“ je Bereich.** Ältere Mails im Posteingang bleiben unberührt (kein Ticket, nicht verschoben, nicht gelöscht); Graph-Abruf mit Filter auf `receivedDateTime`, dazu eine Prüfung in der Werkbank. Beim Anlegen eines Bereichs mit Postfach und beim Wechsel des Postfachs gilt automatisch „jetzt“; bestehende Bereiche bleiben bei „alle“ (Migration `0136`, `ticket_areas.mail_since`). Einstellbar unter E-Mail › Eingang; ältere Oberflächen ohne das Feld ändern den Wert nicht.
+- **Tickets: keine Eingangsbestätigung für Mails, die älter als 24 Stunden sind**, mit Eintrag im Ticket.
+- **Tickets: „Verbindung prüfen“ mit Zahlen.** Mails im Posteingang und davon vor „Mails ab“ (`InboxCounts`; fehlt die Zahl aus Graph, bleibt sie offen, ohne die Prüfung scheitern zu lassen).
+
+### Geändert
+
+- **Tickets: „Bereiche verwalten“ als Knopf im Seitenkopf** der Einstellungen statt Textlink unter der Bereichsauswahl. Am Handy volle Breite; für die Ticket-Verwaltung auch sichtbar, solange es noch keinen Bereich gibt.
+
 ## [0.250.0] – 2026-12-07
 
 ### Neu
@@ -14,6 +26,10 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 - **NetBird: überwacht werden die Gruppen der Bereiche.** Gruppen & Policies nutzt die einzeln gewählten Gruppen und Präfixe aller NetBird-Bereiche (`areas.watch_of`); „Alle Gruppen“ macht nichts zusätzlich überwacht. Das Feld „Präfixe für Gruppen“ unter Verwaltung › NetBird entfällt (`/api/admin/settings/netbird/watch` ohne `group_prefixes`), die Präfixe für Policies bleiben. Migration `0135` legt aus den bisherigen Gruppen-Präfixen den Bereich „Überwachte Gruppen“ ohne Freigaben an. Ohne einen einzigen Bereich gelten gespeicherte Präfixe weiter (Beispieldaten). Kennzeichnungen „fremde Gruppe“ und „von Hand“ beziehen sich auf die Gruppen der Bereiche.
 
+
+### Tests
+
+- E2E `tickets-bereich-assistent`: mehr Zeit (`test.slow()`), weil die Seite „Bereiche verwalten“ nach den übrigen Ticket-Tests viele Bereiche enthält und die axe-Prüfung länger braucht.
 ## [0.249.0] – 2026-12-07
 
 ### Neu
