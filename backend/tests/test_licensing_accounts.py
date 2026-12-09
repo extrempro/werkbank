@@ -250,10 +250,10 @@ def test_bulk_suggestions_and_export(db: Session, directory: Directory) -> None:
     assert {"kind": "nicht_moeglich", "count": 1, "reason": "kein Vorschlag"} in preview["groups"]
     result = api.post(f"{BASE}/bulk/apply", json=body, headers=HEADERS).json()
     assert result == {"affected": 3, "unchanged": 0, "skipped": 1, "queued": False}
-    rows = {row.oid: row for row in db.scalars(select(LicAccount))}
     db.expire_all()
     rows = {row.oid: row for row in db.scalars(select(LicAccount))}
-    assert rows[SVC].kind is not None and rows[SVC].kind.name == "Dienstkonto"
+    svc_kind = rows[SVC].kind
+    assert svc_kind is not None and svc_kind.name == "Dienstkonto"
     assert rows[INA].kind_id is None
     # Feste Art für die Auswahl
     fixed = {**body, "ids": [rows[INA].id], "kind_id": kind_id(db, "Person ohne Stelle")}
