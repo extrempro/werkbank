@@ -1,13 +1,14 @@
-"""API der Kontingente (Organisationen mit Zählweise „Kontingente“).
+"""API der Kontingente.
 
-Ein Kontingent ist eine feste Menge eines Pakets für einen Bereich. Personen werden aus Entra
+Ein Kontingent ist eine feste Menge eines Pakets für eine Abteilung, z. B. für Aushilfen ohne
+eigene Stelle. Personen werden aus Entra
 zugeordnet; die Prüfung (in der Gruppe, Konto aktiv, doppelt) kommt aus dem Abgleich.
 """
 
 from datetime import datetime
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, Depends, HTTPException, Path, Request, Response, status
+from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request, Response, status
 from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
@@ -17,11 +18,11 @@ from werkbank.core.deps import DbDep, require_roles
 from werkbank.core.roles import Role
 from werkbank.core.sessions import CurrentUser
 from werkbank.core.xlsx import XLSX_TYPE, Cell, Sheet, workbook
+from werkbank.modules.inventory.models import InventoryDepartment
 from werkbank.modules.licensing.api import PersonIn, _audit, line
 from werkbank.modules.licensing.deviations import compute
 from werkbank.modules.licensing.models import (
     LicGroupMember,
-    LicOrg,
     LicPackage,
     LicQuota,
     LicQuotaMember,
@@ -33,11 +34,11 @@ Manager = Annotated[CurrentUser, Depends(require_roles(Role.LICENSE_MANAGER))]
 # Lesen: Lizenz-Leser und Lizenz-Verwalter
 Reader = Annotated[CurrentUser, Depends(require_roles(Role.LICENSE_READER, Role.LICENSE_MANAGER))]
 QuotaId = Annotated[int, Path(ge=1)]
-OrgId = Annotated[int, Path(ge=1)]
+DepartmentFilter = Annotated[int | None, Query(ge=1)]
 
 
 class QuotaIn(BaseModel):
-    org_id: int = Field(ge=1)
+    department_id: int = Field(ge=1)
     name: str = Field(min_length=1, max_length=120)
     package_id: int | None = Field(default=None, ge=1)
     amount: int = Field(ge=0, le=100000)
@@ -74,7 +75,8 @@ class QuotaMemberOut(BaseModel):
 
 class QuotaOut(BaseModel):
     id: int
-    org_id: int
+    department_id: int
+    department_name: str
     name: str
     package_id: int | None
     package_name: str | None
@@ -86,6 +88,7 @@ class QuotaOut(BaseModel):
 
 def _quota_out(db: Session, rows: list[LicQuota]) -> list[QuotaOut]:
     packs = {row.id: row for row in db.scalars(select(LicPackage))}
+    dept_names = dict(db.execute(select(InventoryDepartment.id, InventoryDepartment.name)).all())
     synced = {pid for pid, row in packs.items() if row.members is not None}
     group_rows = list(db.scalars(select(LicGroupMember)))
     in_group = {(row.package_id, row.oid) for row in group_rows}
@@ -105,7 +108,8 @@ def _quota_out(db: Session, rows: list[LicQuota]) -> list[QuotaOut]:
         result.append(
             QuotaOut(
                 id=row.id,
-                org_id=row.org_id,
+                department_id=row.department_id,
+                department_name=dept_names.get(row.department_id, ""),
                 name=row.name,
                 package_id=row.package_id,
                 package_name=pack.name if pack else None,
@@ -144,28 +148,27 @@ def _quota_out(db: Session, rows: list[LicQuota]) -> list[QuotaOut]:
 
 
 def _check_refs(db: Session, body: QuotaIn) -> None:
-    org = db.get(LicOrg, body.org_id)
-    if org is None:
-        raise HTTPException(status_code=422, detail="Diese Organisation gibt es nicht.")
-    if org.mode != "kontingente":
-        raise HTTPException(
-            status_code=422,
-            detail="Diese Organisation zählt nach Stellen, nicht nach Kontingenten.",
-        )
+    if db.get(InventoryDepartment, body.department_id) is None:
+        raise HTTPException(status_code=422, detail="Diese Abteilung gibt es nicht.")
     if body.package_id is not None and db.get(LicPackage, body.package_id) is None:
         raise HTTPException(status_code=422, detail="Dieses Paket gibt es nicht.")
 
 
-@router.get("/orgs/{org_id}/quotas")
-def list_quotas(org_id: OrgId, user: Reader, db: DbDep) -> list[QuotaOut]:
-    if db.get(LicOrg, org_id) is None:
-        raise HTTPException(status_code=404, detail="Nicht gefunden")
-    rows = list(
-        db.scalars(
-            select(LicQuota).where(LicQuota.org_id == org_id).order_by(LicQuota.sort, LicQuota.name)
-        )
+def quota_rows(db: Session, department_id: int | None) -> list[LicQuota]:
+    query = (
+        select(LicQuota)
+        .join(InventoryDepartment, InventoryDepartment.id == LicQuota.department_id)
+        .order_by(InventoryDepartment.name, LicQuota.sort, LicQuota.name, LicQuota.id)
     )
-    return _quota_out(db, rows)
+    if department_id is not None:
+        query = query.where(LicQuota.department_id == department_id)
+    return list(db.scalars(query))
+
+
+@router.get("/quotas")
+def list_quotas(user: Reader, db: DbDep, department_id: DepartmentFilter = None) -> list[QuotaOut]:
+    """Kontingente aller Abteilungen (oder einer), nach Abteilung sortiert."""
+    return _quota_out(db, quota_rows(db, department_id))
 
 
 @router.post("/quotas", status_code=status.HTTP_201_CREATED)
@@ -276,11 +279,8 @@ def _member_plan(
     target: LicQuota | None = None
     if body.action == "verschieben":
         target = db.get(LicQuota, body.target_quota_id) if body.target_quota_id else None
-        if target is None or target.org_id != quota.org_id:
-            raise HTTPException(
-                status_code=422,
-                detail="Wähle ein anderes Kontingent derselben Organisation.",
-            )
+        if target is None:
+            raise HTTPException(status_code=422, detail="Wähle ein anderes Kontingent.")
         if target.id == quota.id:
             raise HTTPException(
                 status_code=422, detail="Die Personen sind schon in diesem Kontingent."
@@ -361,18 +361,18 @@ def _yes_no(value: bool | None) -> str:
     return "ja" if value else "nein"
 
 
-@router.post("/orgs/{org_id}/quotas/export")
-def export_quotas(request: Request, org_id: OrgId, user: Reader, db: DbDep) -> Response:
-    """Kontingente einer Organisation als Excel: ein Blatt Kontingente, ein Blatt Personen."""
-    org = db.get(LicOrg, org_id)
-    if org is None:
-        raise HTTPException(status_code=404, detail="Nicht gefunden")
-    rows = list_quotas(org_id, user, db)
+@router.post("/quotas/export")
+def export_quotas(
+    request: Request, user: Reader, db: DbDep, department_id: DepartmentFilter = None
+) -> Response:
+    """Kontingente als Excel: ein Blatt Kontingente, ein Blatt Personen."""
+    rows = list_quotas(user, db, department_id)
     quotas: list[list[Cell]] = [
-        ["Kontingent", "Paket", "Menge", "Zugeordnet", "Frei", "Überbucht", "Notiz"]
+        ["Abteilung", "Kontingent", "Paket", "Menge", "Zugeordnet", "Frei", "Überbucht", "Notiz"]
     ]
     people: list[list[Cell]] = [
         [
+            "Abteilung",
             "Kontingent",
             "Paket",
             "Person",
@@ -388,6 +388,7 @@ def export_quotas(request: Request, org_id: OrgId, user: Reader, db: DbDep) -> R
         assigned = len(row.members)
         quotas.append(
             [
+                row.department_name,
                 row.name,
                 row.package_name or "kein Paket",
                 row.amount,
@@ -400,6 +401,7 @@ def export_quotas(request: Request, org_id: OrgId, user: Reader, db: DbDep) -> R
         for member in row.members:
             people.append(
                 [
+                    row.department_name,
                     row.name,
                     row.package_name or "kein Paket",
                     member.name or None,
@@ -416,8 +418,8 @@ def export_quotas(request: Request, org_id: OrgId, user: Reader, db: DbDep) -> R
         request,
         user,
         "kontingente_exportiert",
-        "organisation",
-        org.id,
+        "abteilung",
+        department_id or "alle",
         {"kontingente": len(rows), "personen": len(people) - 1},
     )
     db.commit()

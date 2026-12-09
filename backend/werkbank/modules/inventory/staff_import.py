@@ -1,9 +1,12 @@
-"""Abgleich der Stellen im IT-Bestand mit der Personalliste.
+"""Abgleich des gemeinsamen Stellenplans mit der Personalliste.
 
-Dieselbe Personalliste wie in der Lizenzverwaltung (Bezeichnung der Kostenstelle, Vorname,
-Vorsatzwort, Nachname, Beschäftigungsgruppe), aber nur für Personen mit aktivem Konto in Entra.
-Ablauf ohne gespeicherte Datei: 1. lesen, 2. Kostenstellen den Abteilungen zuordnen (umbenennen,
-entspricht, neu anlegen), 3. Vorschau mit Entscheidungen (Person wählen, Wechsel), 4. übernehmen.
+Ein Abgleich für IT-Bestand und Lizenzverwaltung (Rollen Bestand.Editor oder
+Lizenzen.Verwaltung). Spalten: Bezeichnung der Kostenstelle, Vorname, Vorsatzwort, Nachname,
+Beschäftigungsgruppe. Personen mit aktivem Konto in Entra besetzen ihre Stelle; Personen ohne
+(passendes oder aktives) Konto stehen als Name auf der Stelle, Zeilen ohne Namen sind freie
+Stellen. Ablauf ohne gespeicherte Datei: 1. lesen, 2. Kostenstellen den Abteilungen zuordnen
+(umbenennen, entspricht, neu anlegen), 3. Vorschau mit Entscheidungen (Person wählen, Wechsel),
+4. übernehmen.
 
 Entschieden:
 - Kostenstelle ohne passende Abteilung: neu anlegen; sitzen die Personen heute (fast) alle in einer
@@ -14,6 +17,9 @@ Entschieden:
   Stelle anpassen, auf eine freie Stelle umsetzen, neue Stelle anlegen oder so lassen. Geräte an
   der alten Stelle bleiben dort (nur ein Hinweis).
 - Stellen, deren Person in der Liste fehlt, sind nur ein Hinweis. Gelöscht wird nichts.
+- Ohne Konto: Gibt es schon eine Stelle mit demselben Namen (als Text), bleibt sie; sonst wird
+  eine freie Stelle mit passender Abteilung und Bezeichnung genutzt oder eine neue angelegt.
+  Ohne Namen genauso, nur ohne Namen auf der Stelle.
 """
 
 from collections import Counter, defaultdict
@@ -25,9 +31,10 @@ from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from werkbank.core.deps import DbDep
+from werkbank.core.deps import DbDep, require_roles
+from werkbank.core.roles import Role
 from werkbank.core.sessions import CurrentUser
-from werkbank.modules.inventory.api import Editor, _audit, single_line
+from werkbank.modules.inventory.api import _audit, single_line
 from werkbank.modules.inventory.models import (
     InventoryDepartment,
     InventoryDepartmentAlias,
@@ -35,7 +42,6 @@ from werkbank.modules.inventory.models import (
 )
 from werkbank.modules.inventory.staff import _hardware_counts, add_staff_event, next_number
 from werkbank.modules.licensing.entra import DirectoryError, LicenseDirectory, get_directory
-from werkbank.modules.licensing.import_api import read_personnel_file
 from werkbank.modules.licensing.importer import (
     MATCH_AMBIGUOUS,
     MATCH_DISABLED,
@@ -49,10 +55,13 @@ from werkbank.modules.licensing.importer import (
     normalize,
 )
 from werkbank.modules.licensing.name_links import load_links, remember
+from werkbank.modules.licensing.personnel_file import read_personnel_file
 
 router = APIRouter(prefix="/api/inventory/staff-import")
 
 DirectoryDep = Annotated[LicenseDirectory, Depends(get_directory)]
+# Beide Bereiche pflegen den gemeinsamen Stellenplan
+Editor = Annotated[CurrentUser, Depends(require_roles(Role.INVENTORY_EDITOR, Role.LICENSE_MANAGER))]
 Role_ = Literal["cost_center", "given_name", "name_prefix", "surname", "staff_group", "ignore"]
 
 # Ab diesem Anteil der Personen einer Kostenstelle in derselben Abteilung: Umbenennen vorschlagen
@@ -368,6 +377,9 @@ class PlanRow:
     free: list[InventoryPosition] = field(default_factory=list)
     position: InventoryPosition | None = None
     move: MoveChoice | None = None
+    # Ohne Konto in Entra: Name als Text auf der Stelle (leer bei einer freien Stelle)
+    no_account: bool = False
+    text: str = ""
 
 
 @dataclass
@@ -446,10 +458,13 @@ def make_plan(db: Session, body: PlanIn, index: PeopleIndex) -> Plan:
     targets = _targets(db, body, rows)
     positions = list(db.scalars(select(InventoryPosition).order_by(InventoryPosition.number)))
     by_oid: dict[str, list[InventoryPosition]] = defaultdict(list)
+    by_text: dict[str, list[InventoryPosition]] = defaultdict(list)
     free: list[InventoryPosition] = []
     for position in positions:
         if position.person_oid:
             by_oid[position.person_oid.lower()].append(position)
+        elif position.person_text.strip():
+            by_text[normalize(position.person_text)].append(position)
         else:
             free.append(position)
     people = {item.row_id: item for item in body.people}
@@ -457,6 +472,61 @@ def make_plan(db: Session, body: PlanIn, index: PeopleIndex) -> Plan:
     seen: set[str] = set()
     claimed: set[int] = set()
     result: list[PlanRow] = []
+
+    def free_match(plan: PlanRow) -> InventoryPosition | None:
+        target_id = plan.target.department_id if plan.target else None
+        for item in free:
+            if (
+                item.id not in claimed
+                and target_id is not None
+                and item.department_id == target_id
+                and normalize(item.name) == normalize(plan.title)
+            ):
+                claimed.add(item.id)
+                return item
+        return None
+
+    def without_account(plan: PlanRow, note: str) -> None:
+        """Zeile ohne (aktives) Konto: Stelle mit dem Namen als Text, sonst frei."""
+        plan.person = None
+        plan.no_account = True
+        plan.text = plan.row.name.strip()[:200] if plan.match != MATCH_EMPTY else ""
+        plan.note = note
+        if plan.text:
+            same = next(
+                (p for p in by_text.get(normalize(plan.text), []) if p.id not in claimed), None
+            )
+            if same is not None:
+                claimed.add(same.id)
+                plan.action, plan.position = ACT_SAME, same
+                if not _same_department(same, plan.target) and plan.target:
+                    plan.hints.append(
+                        f"Abteilung in der Liste: „{plan.target.name}“ (Stelle bleibt, wo sie ist)."
+                    )
+                return
+        spot = free_match(plan)
+        if spot is not None:
+            # Ohne Namen ist eine passende freie Stelle schon „die“ Stelle der Zeile
+            plan.action = ACT_FILL if plan.text else ACT_SAME
+            plan.position = spot
+        else:
+            plan.action = ACT_CREATE
+
+    def disabled(plan: PlanRow, person: Candidate | None) -> None:
+        """Deaktiviertes Konto: Steht die Person schon auf einer Stelle, bleibt die Stelle."""
+        oid = person.oid.lower() if person else ""
+        current = [p for p in by_oid.get(oid, []) if p.id not in claimed] if oid else []
+        if current:
+            seen.add(oid)
+            claimed.add(current[0].id)
+            plan.person = None
+            plan.action, plan.position = ACT_SAME, current[0]
+            plan.note = "Konto in Entra deaktiviert; die Stelle bleibt, wie sie ist."
+            disabled_oids.add(oid)
+            return
+        without_account(plan, "Konto in Entra deaktiviert: Name ohne Konto.")
+
+    disabled_oids: set[str] = set()
     for row in rows:
         row_id = _row_id(row)
         found = index.match(row.given_name, row.surname, row.name_prefix)
@@ -465,10 +535,10 @@ def make_plan(db: Session, body: PlanIn, index: PeopleIndex) -> Plan:
         plan.title = (row.staff_group or row.cost_center or FALLBACK_TITLE)[:TITLE_MAX]
         result.append(plan)
         if found.category == MATCH_EMPTY:
-            plan.note = "Ohne Namen (unbesetzte Stelle)."
+            without_account(plan, "Ohne Namen (freie Stelle).")
             continue
         if found.category == MATCH_DISABLED:
-            plan.note = "Konto in Entra deaktiviert."
+            disabled(plan, found.person)
             continue
         if found.category in (MATCH_SIMILAR, MATCH_AMBIGUOUS):
             choice = people.get(row_id)
@@ -484,18 +554,17 @@ def make_plan(db: Session, body: PlanIn, index: PeopleIndex) -> Plan:
                 None,
             )
             if picked is None:
-                plan.note = "Weggelassen: keine der vorgeschlagenen Personen."
+                without_account(plan, "Keine der vorgeschlagenen Personen: Name ohne Konto.")
                 continue
             plan.person, plan.chosen = picked, True
         elif found.category == MATCH_UNIQUE and found.person is not None:
             plan.person = found.person
         else:
-            plan.note = "Kein Konto in Entra gefunden."
+            without_account(plan, "Kein Konto in Entra gefunden: Name ohne Konto.")
             continue
         person = plan.person
         if not person.enabled:
-            plan.person = None
-            plan.note = "Konto in Entra deaktiviert."
+            disabled(plan, person)
             continue
         oid = person.oid.lower()
         if oid in seen:
@@ -524,7 +593,16 @@ def make_plan(db: Session, body: PlanIn, index: PeopleIndex) -> Plan:
             and normalize(p.name) == normalize(plan.title)
         ]
         if not plan.current:
-            if plan.free:
+            # Steht die Person heute nur als Name auf einer Stelle, ist das ihre Stelle
+            named = next(
+                (p for p in by_text.get(normalize(row.name), []) if p.id not in claimed), None
+            )
+            if named is not None:
+                plan.action = ACT_FILL
+                plan.position = named
+                claimed.add(named.id)
+                plan.hints.append("Steht bisher als Name ohne Konto auf der Stelle.")
+            elif plan.free:
                 plan.action = ACT_FILL
                 plan.position = plan.free[0]
                 claimed.add(plan.free[0].id)
@@ -550,7 +628,7 @@ def make_plan(db: Session, body: PlanIn, index: PeopleIndex) -> Plan:
             plan.position = pick
             claimed.add(pick.id)
         plan.move = move
-    listed = {plan.person.oid.lower() for plan in result if plan.person}
+    listed = {plan.person.oid.lower() for plan in result if plan.person} | disabled_oids
     # Noch nicht entschiedene Vorschläge zählen nicht als „fehlt in der Liste“
     listed |= {
         other.oid.lower()
@@ -598,6 +676,9 @@ class PreviewRowOut(BaseModel):
     chosen: bool
     # anlegen, besetzen, unveraendert, wechsel, auswahl, weglassen
     action: str
+    # Ohne Konto in Entra: Name als Text (leer: freie Stelle)
+    no_account: bool
+    text: str
     note: str
     hints: list[str]
     position: PositionRef | None
@@ -673,6 +754,8 @@ def preview(body: PlanIn, user: Editor, db: DbDep, directory: DirectoryDep) -> P
                 candidates=[_candidate(other) for other in item.candidates],
                 chosen=item.chosen,
                 action=item.action,
+                no_account=item.no_account,
+                text=item.text,
                 note=item.note,
                 hints=item.hints,
                 position=_ref(item.position, names, hardware) if item.position else None,
@@ -718,27 +801,46 @@ class ApplyOut(BaseModel):
 
 
 def _new_position(
-    db: Session, user: CurrentUser, title: str, department_id: int | None, person: Candidate
+    db: Session,
+    user: CurrentUser,
+    item: PlanRow,
+    department_id: int | None,
+    person: Candidate | None,
 ) -> InventoryPosition:
     row = InventoryPosition(
         number=next_number(db, "stelle", InventoryPosition),
-        name=title,
+        name=item.title,
         department_id=department_id,
-        person_oid=person.oid.lower(),
-        person_name=person.name[:200],
-        person_upn=person.upn[:200],
+        staff_group=item.row.staff_group[:120],
+        person_oid=person.oid.lower() if person else None,
+        person_name=person.name[:200] if person else "",
+        person_upn=person.upn[:200] if person else "",
+        person_text="" if person else item.text,
     )
     db.add(row)
     db.flush()
     add_staff_event(db, user, "Aus der Personalliste angelegt", position_id=row.id)
-    add_staff_event(db, user, f"Besetzt durch {person.name}", position_id=row.id)
+    if person:
+        add_staff_event(db, user, f"Besetzt durch {person.name}", position_id=row.id)
+    elif item.text:
+        add_staff_event(db, user, f"Name ohne Konto: {item.text}", position_id=row.id)
     return row
 
 
-def _occupy(db: Session, user: CurrentUser, row: InventoryPosition, person: Candidate) -> None:
+def _occupy(db: Session, user: CurrentUser, row: InventoryPosition, item: PlanRow) -> None:
+    person = item.person
+    if not row.staff_group:
+        row.staff_group = item.row.staff_group[:120]
+    if person is None:
+        row.person_text = item.text
+        add_staff_event(
+            db, user, f"Aus der Personalliste: Name ohne Konto {item.text}", position_id=row.id
+        )
+        return
     row.person_oid = person.oid.lower()
     row.person_name = person.name[:200]
     row.person_upn = person.upn[:200]
+    row.person_text = ""
     add_staff_event(
         db, user, f"Aus der Personalliste besetzt durch {person.name}", position_id=row.id
     )
@@ -819,16 +921,18 @@ def apply(
         target_id = item.target.department_id if item.target else None
         if person is not None and item.chosen:
             remember(db, item.row.name, person.oid, person.name, person.upn, user.display_name)
-        if item.action in (ACT_SKIP, ACT_CHOOSE) or person is None:
+        if item.action in (ACT_SKIP, ACT_CHOOSE) or (person is None and not item.no_account):
             done.skipped += 1
             continue
         if item.action == ACT_SAME:
+            if item.position is not None and not item.position.staff_group:
+                item.position.staff_group = item.row.staff_group[:120]
             done.unchanged += 1
         elif item.action == ACT_CREATE:
-            _new_position(db, user, item.title, target_id, person)
+            _new_position(db, user, item, target_id, person)
             done.created += 1
         elif item.action == ACT_FILL and item.position is not None:
-            _occupy(db, user, item.position, person)
+            _occupy(db, user, item.position, item)
             done.filled += 1
         elif item.action == ACT_MOVE and item.move is not None:
             move = item.move.action
@@ -849,9 +953,9 @@ def apply(
             elif move in (MOVE_TO_FREE, MOVE_NEW):
                 if move == MOVE_TO_FREE and item.position is not None:
                     new_row = item.position
-                    _occupy(db, user, new_row, person)
+                    _occupy(db, user, new_row, item)
                 else:
-                    new_row = _new_position(db, user, item.title, target_id, person)
+                    new_row = _new_position(db, user, item, target_id, person)
                 for old_row in item.current:
                     done.hardware_left += hardware.get(old_row.id, 0)
                     _vacate(db, user, old_row, new_row.number)

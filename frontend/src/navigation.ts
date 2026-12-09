@@ -60,6 +60,7 @@ export const LICENSING_PACKAGES_PATH = "/m365/lizenzverwaltung/pakete";
 export const LICENSING_DEVIATIONS_PATH = "/m365/lizenzverwaltung/abgleich";
 export const LICENSING_IMPORT_PATH = "/m365/lizenzverwaltung/import";
 export const LICENSING_CASES_PATH = "/m365/lizenzverwaltung/vorgaenge";
+export const LICENSING_MERGE_PATH = "/m365/lizenzverwaltung/zusammenfuehrung";
 export const LICENSING_QUOTAS_PATH = "/m365/lizenzverwaltung/kontingente";
 export const DEVICE_ASSOCIATION_PATH = "/m365/geraete/zuordnung";
 export const BUDGET_PATH = "/budget";
@@ -110,6 +111,7 @@ export const INVENTORY_ISSUES_PATH = "/bestand/ausgaben";
 export const INVENTORY_RETURNS_PATH = "/bestand/rueckgaben";
 export const INVENTORY_STATISTICS_PATH = "/bestand/statistik";
 export const INVENTORY_STAFF_IMPORT_PATH = "/bestand/personalliste";
+export const INVENTORY_MERGE_PATH = "/bestand/stellen/zusammenfuehrung";
 export const ADMIN_PATH = "/verwaltung";
 export const ADMIN_PERMISSIONS_PATH = "/verwaltung/berechtigungen";
 export const ADMIN_MAIL_PATH = "/verwaltung/mail-teams";
@@ -257,6 +259,11 @@ export function areasFor(
                   path: LICENSING_IMPORT_PATH,
                   label: "Abgleich Personalliste",
                   icon: "import" as const,
+                },
+                {
+                  path: LICENSING_MERGE_PATH,
+                  label: "Zusammenführung prüfen",
+                  icon: "stellen" as const,
                 },
               ]
             : []),
@@ -478,6 +485,11 @@ export function areasFor(
                         path: INVENTORY_STAFF_IMPORT_PATH,
                         label: "Abgleich Personalliste",
                         icon: "import" as const,
+                      },
+                      {
+                        path: INVENTORY_MERGE_PATH,
+                        label: "Zusammenführung prüfen",
+                        icon: "stellen" as const,
                       },
                     ]
                   : []),

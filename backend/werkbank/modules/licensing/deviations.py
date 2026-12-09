@@ -168,7 +168,7 @@ def _compute(db: Session) -> list[Deviation]:
         return ", ".join(sorted(pack_name(pid) for pid in ids))
 
     for row in positions:
-        label = f"{row.title}" + (f" ({row.cost_center})" if row.cost_center else "")
+        label = f"{row.number} {row.title}"
         planned = row.package_ids
         if row.person_oid is None and not row.person_text and planned:
             found.append(

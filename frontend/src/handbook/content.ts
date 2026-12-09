@@ -337,7 +337,7 @@ export const AREAS: readonly Area[] = [
               },
               {
                 kind: "text",
-                text: "„Release Notes“ im Kontomenü öffnet die Neuigkeiten: je Version, was sich geändert hat. Hat sich die Bedienung geändert, zeigen Bilder vorher und nachher; ein Klick zeigt sie groß. Gibt es Neues, das du noch nicht gesehen hast, zeigt das Kontomenü einen Punkt. Nach einem großen Release zeigt die Werkbank nach der Anmeldung einmal „Was ist neu“: ein paar Folien mit Grafik zu den Bereichen, die du nutzt. „Später“ zeigt sie bei der nächsten Anmeldung wieder; in den Neuigkeiten öffnest du sie mit „Highlights ansehen“. Gibt es eine neue Version, erscheint unten rechts eine kleine Karte: „Neu laden“ wechselt, „Später“ blendet sie für ein paar Stunden aus. Die Verwaltung kann die Release Notes für einzelne Personen ausschalten. Hell, dunkel oder automatisch stellst du direkt im Kontomenü um.",
+                text: "„Release Notes“ im Kontomenü öffnet die Neuigkeiten: je Version, was sich geändert hat. Hat sich die Bedienung geändert, zeigen Bilder vorher und nachher; ein Klick zeigt sie groß. Gibt es Neues, das du noch nicht gesehen hast, zeigt das Kontomenü einen Punkt. Nach einem großen Release zeigt die Werkbank nach der Anmeldung einmal „Was ist neu“: ein paar Folien mit Grafik zu den Bereichen, die du nutzt. „Später“ zeigt sie bei der nächsten Anmeldung wieder; in den Neuigkeiten öffnest du sie mit „Highlights ansehen“ im Abschnitt der Version, solange sie die neueste ist auch ganz oben. Gibt es eine neue Version, erscheint unten rechts eine kleine Karte: „Neu laden“ wechselt, „Später“ blendet sie für ein paar Stunden aus. Die Verwaltung kann die Release Notes für einzelne Personen ausschalten. Hell, dunkel oder automatisch stellst du direkt im Kontomenü um.",
               },
               {
                 kind: "text",
@@ -661,8 +661,8 @@ export const AREAS: readonly Area[] = [
                 kind: "list",
                 items: [
                   "Pakete: Ein Paket ist eine Lizenzgruppe in Entra, zum Beispiel E3 mit allen Diensten oder E3 eingeschränkt. Die Werkbank liest, welche Lizenz die Gruppe vergibt und welche Dienste darin eingeschaltet sind.",
-                  "Stellen: Jede Stelle gehört zu einer Organisation, hat Kostenstelle, Abteilung und Gruppe und plant ein Paket oder keine Lizenz. Sitzt jemand auf der Stelle, wählst du die Person aus Entra.",
-                  "Übersicht: Je Lizenzart siehst du, wie viele Stellen sie planen, wie viele gekauft und zugewiesen sind und wie viele nach dem Plan frei bleiben. Darunter stehen die geplanten Lizenzen je Kostenstelle und Gruppe.",
+                  "Stellen: Die Stellen teilt sich die Lizenzverwaltung mit dem IT-Bestand (gemeinsamer Stellenplan). Jede Stelle hat eine Nummer, eine Abteilung und eine Gruppe und plant Pakete oder keine Lizenz. Sitzt jemand auf der Stelle, wählst du die Person aus Entra.",
+                  "Übersicht: Je Lizenzart siehst du, wie viele Stellen sie planen, wie viele gekauft und zugewiesen sind und wie viele nach dem Plan frei bleiben. Darunter stehen die geplanten Lizenzen je Abteilung und Gruppe.",
                 ],
               },
               {
@@ -678,7 +678,7 @@ export const AREAS: readonly Area[] = [
           },
           {
             id: "lizenzpakete",
-            title: "Pakete und Organisationen",
+            title: "Pakete",
             blocks: [
               {
                 kind: "steps",
@@ -701,12 +701,51 @@ export const AREAS: readonly Area[] = [
                 kind: "text",
                 text: "Löschst du ein Paket, planen die Stellen damit keine Lizenz mehr; das steht im Verlauf jeder Stelle. Die Gruppe in Entra bleibt unverändert.",
               },
-              {
-                kind: "text",
-                text: "Unter „Organisationen“ legst du an, wofür du Stellen führst, zum Beispiel für jeden Mandanten eine. Die Zählweise „Stellen“ zählt jede Stelle einzeln. „Kontingente“ ist für Organisationen, die feste Mengen je Bereich bekommen; die Personen ordnest du dann unter „Kontingente“ zu. Eine Organisation mit Stellen oder Kontingenten lässt sich erst löschen, wenn diese weg sind.",
-              },
             ],
             links: [{ to: "/m365/lizenzverwaltung/pakete", label: "Zu den Paketen" }],
+          },
+          {
+            id: "stellenplan",
+            title: "Gemeinsamer Stellenplan",
+            blocks: [
+              {
+                kind: "text",
+                text: "IT-Bestand und Lizenzverwaltung nutzen dieselben Stellen. Eine Stelle hat eine Nummer aus dem Nummernkreis „Stellen“, eine Bezeichnung, eine Abteilung, die Beschäftigungsgruppe, die Person aus Entra (oder ihren Namen, wenn sie kein Konto hat) und eine Notiz. Das gilt in beiden Bereichen: Änderst du die Abteilung in der Lizenzverwaltung, steht sie auch im IT-Bestand so.",
+              },
+              {
+                kind: "list",
+                items: [
+                  "Die Lizenzverwaltung plant an der Stelle die Pakete und die Gruppe.",
+                  "Der IT-Bestand hängt Geräte und Arbeitsplätze an die Stelle.",
+                  "Bezeichnung, Abteilung, Beschäftigungsgruppe, Person und Notiz pflegen beide.",
+                  "Eine neue Stelle gibt es sofort in beiden Bereichen, egal wo du sie anlegst.",
+                  "Löschen geht nur, wenn die andere Seite nichts mehr an der Stelle hat: keine Geräte, Arbeitsplätze oder Ausgaben im IT-Bestand, keine geplanten Pakete in der Lizenzverwaltung.",
+                  "Organisationen gibt es nicht mehr. Filtern und gruppieren kannst du nach Abteilung; Kontingente hängen an einer Abteilung.",
+                ],
+              },
+              {
+                kind: "text",
+                text: "Beim Update hat die Werkbank die beiden Stellenpläne zusammengelegt. Verbunden hat sie nur, was sicher zusammengehört: eine von Hand verknüpfte Stelle oder dieselbe Person. Alle übrigen Stellen der Lizenzverwaltung sind neue Stellen mit eigener Nummer. Gelöscht wurde nichts.",
+              },
+              {
+                kind: "steps",
+                items: [
+                  "Öffne „Zusammenführung prüfen“ (in der Lizenzverwaltung oder im IT-Bestand unter „Verwaltung“).",
+                  "Klick auf einen Vorgang. Rechts öffnet sich ein Blatt mit dem, was nicht passt, und den betroffenen Stellen nebeneinander.",
+                  "Gleiche Person auf mehreren Stellen oder Verknüpfung widerspricht der Person: Wähle, welche Stelle bleibt, und führe zusammen. Geräte, Arbeitsplätze, Ausgaben, Pakete und Verlauf wandern mit, die andere Stelle wird gelöscht. Plant sie ein anderes Basispaket, entfällt es; das steht im Ergebnis.",
+                  "Kostenstelle ohne Abteilung: Wähle die Abteilung. Auf Wunsch merkt sich die Werkbank die Kostenstelle für den Abgleich mit der Personalliste.",
+                  "Kontingente ohne Abteilung: Die Kontingente einer früheren Organisation hängen an einer neuen Abteilung mit deren Namen. Benenn sie um oder gib die Kontingente einer vorhandenen Abteilung.",
+                  "Passt alles, wähle „Bewusst so lassen“ mit einem Grund, zum Beispiel wenn jemand wirklich zwei Stellen hat. Mehrere Vorgänge lässt du über die Auswahl auf einmal so.",
+                ],
+              },
+              {
+                kind: "text",
+                text: "Solange Vorgänge offen sind, steht auf der Startseite eine Aufgabe. Entschiedene findest du unter „Stand: entschieden“; bewusst gelassene kannst du dort wieder öffnen.",
+              },
+            ],
+            links: [
+              { to: "/m365/lizenzverwaltung/zusammenfuehrung", label: "Zur Zusammenführung" },
+            ],
           },
           {
             id: "lizenz-stellen",
@@ -714,20 +753,20 @@ export const AREAS: readonly Area[] = [
             blocks: [
               {
                 kind: "text",
-                text: "Die Liste zeigt alle Stellen mit Organisation, Kostenstelle, Gruppe, Person und geplanten Paketen. Du kannst suchen, nach Organisation oder Paket filtern (es erscheinen alle Stellen, die das Paket planen, auch neben anderen), sortieren und gruppieren, zum Beispiel nach Kostenstelle.",
+                text: "Die Liste zeigt alle Stellen des gemeinsamen Stellenplans mit Nummer, Abteilung, Gruppe, Person und geplanten Paketen. Du kannst suchen, nach Abteilung oder Paket filtern (es erscheinen alle Stellen, die das Paket planen, auch neben anderen), sortieren und gruppieren, zum Beispiel nach Abteilung. Im Detail steht, was der IT-Bestand an der Stelle hat, mit einem Link dorthin; der Verlauf zeigt Einträge aus beiden Bereichen.",
               },
               {
                 kind: "steps",
                 items: [
                   "Wähle „Stelle anlegen“ oder klick auf eine Stelle.",
-                  "Trag Stelle, Beschäftigungsgruppe, Kostenstelle, Abteilung und Gruppe ein.",
+                  "Trag die Stelle ein und wähle die Abteilung, dazu auf Wunsch Beschäftigungsgruppe und Gruppe. Eine neue Stelle bekommt ihre Nummer aus dem Nummernkreis „Stellen“ und gilt auch im IT-Bestand.",
                   "Wähle die Person aus Entra. Hat sie kein Konto, kannst du den Namen als Text eintragen; ist die Stelle frei, lässt du beides leer.",
                   "Wähle das Basispaket oder „kein Basispaket“, hak bei Bedarf Zusatzpakete an und speichere.",
                 ],
               },
               {
                 kind: "text",
-                text: "Hak mehrere Stellen in der Liste an, dann erscheint unten eine Leiste: „Bearbeiten“ ändert für alle dasselbe: „Paket hinzufügen“ (ein Basispaket ersetzt das bisherige, ein Zusatzpaket kommt dazu), „Paket entfernen“, „Keine Lizenz“ oder ein Feld wie Abteilung, Gruppe, Kostenstelle oder Beschäftigungsgruppe; „Auswahl exportieren“ lädt sie als Excel-Datei, „Löschen“ entfernt sie. Vorher zeigt ein Fenster, was passiert: wie viele sich ändern, wie viele schon so sind, die ersten Einträge mit vorher und nachher und die ganze Liste als Excel. Löschst du 50 oder mehr, tippst du zur Bestätigung die Zahl ein. Sind alle sichtbaren angehakt, wählst du mit „Alle N Treffer wählen“ auch die übrigen Treffer des Filters. „Excel-Export“ über der Liste lädt alle Treffer. Jede Stelle hat einen Verlauf: wer wann was geändert hat. Namen von Personen stehen dort nicht.",
+                text: "Hak mehrere Stellen in der Liste an, dann erscheint unten eine Leiste: „Bearbeiten“ ändert für alle dasselbe: „Paket hinzufügen“ (ein Basispaket ersetzt das bisherige, ein Zusatzpaket kommt dazu), „Paket entfernen“, „Keine Lizenz“ oder ein Feld wie Abteilung, Gruppe oder Beschäftigungsgruppe; „Auswahl exportieren“ lädt sie als Excel-Datei, „Löschen“ entfernt sie aus dem ganzen Stellenplan (Stellen mit Geräten, Arbeitsplätzen oder Ausgaben im IT-Bestand werden übersprungen). Vorher zeigt ein Fenster, was passiert: wie viele sich ändern, wie viele schon so sind, die ersten Einträge mit vorher und nachher und die ganze Liste als Excel. Löschst du 50 oder mehr, tippst du zur Bestätigung die Zahl ein. Sind alle sichtbaren angehakt, wählst du mit „Alle N Treffer wählen“ auch die übrigen Treffer des Filters. „Excel-Export“ über der Liste lädt alle Treffer. Jede Stelle hat einen Verlauf: wer wann was geändert hat. Namen von Personen stehen dort nicht.",
               },
             ],
             links: [{ to: "/m365/lizenzverwaltung/stellen", label: "Zu den Stellen" }],
@@ -779,29 +818,27 @@ export const AREAS: readonly Area[] = [
             blocks: [
               {
                 kind: "text",
-                text: "Die Personalliste gibt vor, wer auf welcher Stelle sitzt: je Zeile Bezeichnung der Kostenstelle, Vorname, Vorsatzwort, Nachname und Beschäftigungsgruppe. Die Werkbank gleicht ihre Stellen damit ab. Die Datei wird nur gelesen und nicht gespeichert, gelöscht wird nie etwas.",
+                text: "Es gibt einen Abgleich mit der Personalliste für den gemeinsamen Stellenplan. Du findest ihn in der Lizenzverwaltung und im IT-Bestand; er ist derselbe. Die Datei wird nur gelesen und nicht gespeichert, gelöscht wird nie etwas.",
               },
               {
                 kind: "steps",
                 items: [
                   "Öffne „Abgleich Personalliste“ und zieh die Excel-Datei in die Fläche oder wähle sie aus.",
-                  "Ordne jedes Blatt einer vorhandenen Organisation zu; eine gleichnamige ist vorgewählt. Neue Organisationen legst du vorher unter „Pakete“ an. Unter „Paket für neue Stellen“ wählst du das Paket, das neu angelegte Stellen bekommen; bestehende Stellen behalten ihre Pakete.",
-                  "Prüf, als was jede Spalte übernommen wird. Die Werkbank schlägt es nach der Überschrift vor.",
-                  "Wähle „Weiter zur Vorschau“. Oben steht, wie viele Stellen angelegt und aktualisiert werden und wie viele Vorgänge entstehen; darunter jede Zeile der Liste und die Stellen, deren Person in der Liste fehlt.",
-                  "Wähle „Abgleich übernehmen“. Danach geht es mit „Zu den Vorgängen“ weiter.",
+                  "Prüf, welche Blätter übernommen werden und als was jede Spalte zählt.",
+                  "Ordne die Kostenstellen den Abteilungen zu: umbenennen, „Entspricht einer Abteilung“ oder neu anlegen.",
+                  "Sieh dir die Vorschau an und entscheide, was offen ist: bei nicht eindeutigen Namen das Konto, bei jedem Wechsel, was passieren soll.",
+                  "Wähle „Abgleich übernehmen“.",
                 ],
               },
               {
                 kind: "list",
                 items: [
-                  "Personen sucht die Werkbank über Vorname und Nachname einzeln in Entra, mit und ohne Vorsatzwort („von“, „van“ …). Nur ein gleicher Name oder eine gemerkte Zuordnung wird direkt verknüpft.",
-                  "Passt der Name nicht genau, sucht die Werkbank weiter: Kurzform des Vornamens („Alex“ für „Alexander“), Teil eines Doppelnamens, vertauschter Vor- und Nachname, Mailadresse oder Anmeldename („vorname.nachname“, „v.nachname“), Tippfehler im Nachnamen und zuletzt der Anzeigename. Solche Treffer sind nur Vorschläge: Die Vorschau zeigt sie mit Grund, und du bestätigst sie im Vorgang.",
-                  "Wählst du in einem Vorgang eine Person, merkt sich die Werkbank den Namen aus der Liste. Beim nächsten Abgleich ist er dann eindeutig. Die gemerkten Zuordnungen stehen auf der ersten Seite des Abgleichs; mit „Vergessen“ sucht die Werkbank wieder über den Namen.",
-                  "Die passende Stelle ist die mit derselben Person, sonst eine freie Stelle mit gleicher Kostenstelle und Bezeichnung. Sonst legt der Abgleich eine neue Stelle an.",
-                  "Die Beschäftigungsgruppe wird die Bezeichnung der Stelle. Ist sie leer, heißt eine neue Stelle vorläufig wie die Kostenstelle.",
-                  "Zeilen ohne Namen sind unbesetzte Stellen.",
-                  "Steht eine Person zweimal in der Liste oder sitzt sie schon auf einer Stelle einer anderen Organisation, wird die Zeile weggelassen; die Vorschau sagt, warum.",
-                  "Freie Stellen, die in der Liste nicht vorkommen, bleiben, wie sie sind.",
+                  "Personen mit aktivem Konto in Entra besetzen ihre Stelle.",
+                  "Personen ohne Konto (nicht gefunden, deaktiviert oder „Keine davon“ gewählt) stehen mit ihrem Namen auf der Stelle. Gibt es schon eine Stelle mit diesem Namen, bleibt sie.",
+                  "Steht eine Person mit deaktiviertem Konto schon auf einer Stelle, bleibt die Stelle, wie sie ist.",
+                  "Zeilen ohne Namen sind freie Stellen.",
+                  "Neue Stellen planen keine Pakete; die planst du danach unter „Stellen“, auch für mehrere auf einmal.",
+                  "Gemerkte Zuordnungen von Namen zu Personen gelten für den ganzen Abgleich.",
                 ],
               },
             ],
@@ -814,7 +851,7 @@ export const AREAS: readonly Area[] = [
             blocks: [
               {
                 kind: "text",
-                text: "Was der Abgleich nicht allein entscheiden kann, wird ein Vorgang. Unter „Vorgänge“ arbeitest du sie durch: Klick auf eine Zeile, dann öffnet sich rechts ein Blatt mit dem, was nicht passt, und darunter „Was du tun kannst“. Mit ↑↓ oder „Vorige“ und „Nächste“ blätterst du, nach einer Entscheidung springt das Blatt zum nächsten offenen Vorgang. Mehrere gleiche Vorgänge erledigst du über die Auswahl auf einmal.",
+                text: "Hier stehen offene Vorgänge aus früheren Abgleichen der Lizenzverwaltung. Neue entstehen nicht mehr: Der gemeinsame Abgleich klärt solche Fragen gleich in seiner Vorschau. Unter „Vorgänge“ arbeitest du die alten durch: Klick auf eine Zeile, dann öffnet sich rechts ein Blatt mit dem, was nicht passt, und darunter „Was du tun kannst“. Mit ↑↓ oder „Vorige“ und „Nächste“ blätterst du, nach einer Entscheidung springt das Blatt zum nächsten offenen Vorgang. Mehrere gleiche Vorgänge erledigst du über die Auswahl auf einmal.",
               },
               {
                 kind: "list",
@@ -837,13 +874,13 @@ export const AREAS: readonly Area[] = [
             blocks: [
               {
                 kind: "text",
-                text: "Manche Organisationen zählen nicht nach Stellen, sondern bekommen feste Mengen je Bereich, zum Beispiel zehnmal E3 für eine Abteilung. Stell dafür die Zählweise der Organisation unter „Pakete“ auf „Kontingente“.",
+                text: "Ein Kontingent ist eine feste Menge eines Pakets für eine Abteilung, zum Beispiel zehnmal E3 für Aushilfen ohne eigene Stelle. Die Seite zeigt die Kontingente nach Abteilung.",
               },
               {
                 kind: "steps",
                 items: [
-                  "Öffne „Kontingente“ und wähle, wenn es mehrere gibt, die Organisation.",
-                  "Leg mit „Kontingent anlegen“ Bereich, Paket und Menge fest.",
+                  "Öffne „Kontingente“ und wähle bei Bedarf eine Abteilung.",
+                  "Leg mit „Kontingent anlegen“ Abteilung, Bereich, Paket und Menge fest.",
                   "Ordne unter „Person zuordnen“ die Personen aus Entra zu.",
                 ],
               },
@@ -853,7 +890,7 @@ export const AREAS: readonly Area[] = [
               },
               {
                 kind: "text",
-                text: "Mehrere Personen eines Kontingents hakst du an und entfernst sie auf einmal oder verschiebst sie in ein anderes Kontingent derselben Organisation. Vorher siehst du, was passiert; wer im Ziel schon steht, wird übersprungen. In Entra ändert sich dabei nichts. „Excel-Export“ lädt alle Kontingente der Organisation mit Belegung und den Personen samt Abgleich herunter.",
+                text: "Mehrere Personen eines Kontingents hakst du an und entfernst sie auf einmal oder verschiebst sie in ein anderes Kontingent. Vorher siehst du, was passiert; wer im Ziel schon steht, wird übersprungen. In Entra ändert sich dabei nichts. „Excel-Export“ lädt die angezeigten Kontingente mit Abteilung, Belegung und den Personen samt Abgleich herunter.",
               },
             ],
             links: [{ to: "/m365/lizenzverwaltung/kontingente", label: "Zu den Kontingenten" }],
@@ -2462,7 +2499,11 @@ export const AREAS: readonly Area[] = [
               },
               {
                 kind: "text",
-                text: "Unter „Stellen“ steht jede Stelle mit Nummer, Abteilung und der Person, die sie besetzt. Hardware und Arbeitsplätze hängen an der Stelle, nicht an der Person: Wechselt die Person, bleibt alles an der Stelle.",
+                text: "Unter „Stellen“ steht jede Stelle mit Nummer, Abteilung und der Person, die sie besetzt. Hardware und Arbeitsplätze hängen an der Stelle, nicht an der Person: Wechselt die Person, bleibt alles an der Stelle. Die Stellen teilt sich der IT-Bestand mit der Lizenzverwaltung (gemeinsamer Stellenplan); Bezeichnung, Abteilung, Beschäftigungsgruppe, Person und Notiz gelten in beiden Bereichen.",
+              },
+              {
+                kind: "text",
+                text: "Stellen ohne Konto in Entra, an denen weder ein Arbeitsplatz noch Hardware hängt, sind für den IT-Bestand leer und deshalb ausgeblendet, zum Beispiel freie Stellen oder Stellen von Personen ohne Konto. Mit „Ausgeblendete zeigen“ neben der Suche siehst du sie; die Zahl dahinter sagt, wie viele es sind.",
               },
               {
                 kind: "text",
@@ -2474,7 +2515,7 @@ export const AREAS: readonly Area[] = [
               },
               {
                 kind: "text",
-                text: "In der Übersicht einer Stelle steht der Block „Lizenz“: welches Microsoft-365-Paket für die Stelle geplant ist, in welcher Lizenzgruppe die Person in Entra ist, welche Dienste das Paket hat und ob Planung und Entra zusammenpassen. Die Werkbank verknüpft die Stelle über die Person; freie Stellen verknüpft der Lizenz-Verwalter von Hand. Den Block siehst du, wenn du den IT-Bestand lesen darfst; den Verweis in die Lizenzverwaltung nur als Lizenz-Verwalter.",
+                text: "In der Übersicht einer Stelle steht der Block „Lizenz“: welches Microsoft-365-Paket für die Stelle geplant ist, in welcher Lizenzgruppe die Person in Entra ist, welche Dienste das Paket hat und ob Planung und Entra zusammenpassen. Es ist dieselbe Stelle wie in der Lizenzverwaltung; plant sie nichts und steht die Person in einem Kontingent, zeigt der Block das Kontingent. Den Block siehst du, wenn du den IT-Bestand lesen darfst; den Verweis in die Lizenzverwaltung nur als Lizenz-Verwalter.",
               },
               {
                 kind: "steps",
@@ -2487,10 +2528,31 @@ export const AREAS: readonly Area[] = [
               },
               {
                 kind: "text",
-                text: "Anlegen und ändern dürfen nur Bearbeiterinnen und Bearbeiter des IT-Bestands. Die Personen kommen aus Entra; eine neue Besetzung steht im Verlauf der Stelle. Eine Stelle lässt sich nur löschen, wenn keine Hardware mehr an ihr hängt.",
+                text: "Anlegen und ändern dürfen nur Bearbeiterinnen und Bearbeiter des IT-Bestands. Die Personen kommen aus Entra; eine neue Besetzung steht im Verlauf der Stelle. Hat die Person kein Konto, trägst du ihren Namen unter „Name ohne Konto in Entra“ ein. Eine Stelle lässt sich nur löschen, wenn keine Hardware mehr an ihr hängt und die Lizenzverwaltung keine Pakete für sie plant.",
               },
             ],
             links: [{ to: "/bestand/stellen", label: "Zu den Stellen" }],
+          },
+          {
+            id: "stellenplan-pruefen",
+            roles: [INVENTORY_EDITOR],
+            title: "Zusammenführung prüfen",
+            blocks: [
+              {
+                kind: "text",
+                text: "IT-Bestand und Lizenzverwaltung haben einen gemeinsamen Stellenplan. Beim Update hat die Werkbank nur sicher Zusammengehöriges verbunden; was eine Entscheidung braucht, steht unter „Verwaltung“ › „Zusammenführung prüfen“. Gelöscht wurde nichts.",
+              },
+              {
+                kind: "list",
+                items: [
+                  "Gleiche Person auf mehreren Stellen oder Verknüpfung widerspricht der Person: Wähle, welche Stelle bleibt, und führe zusammen. Geräte, Arbeitsplätze, Ausgaben, Pakete und Verlauf wandern mit.",
+                  "Kostenstelle ohne Abteilung: Wähle die Abteilung, auf Wunsch merkt sich die Werkbank die Kostenstelle.",
+                  "Kontingente ohne Abteilung: Benenn die neu angelegte Abteilung um oder gib die Kontingente einer vorhandenen.",
+                  "Passt alles, wähle „Bewusst so lassen“ mit einem Grund.",
+                ],
+              },
+            ],
+            links: [{ to: "/bestand/stellen/zusammenfuehrung", label: "Zur Zusammenführung" }],
           },
           {
             id: "personalliste",
@@ -2499,7 +2561,7 @@ export const AREAS: readonly Area[] = [
             blocks: [
               {
                 kind: "text",
-                text: "Mit der Personalliste hältst du die Stellen im IT-Bestand aktuell. Es zählen nur Personen mit einem aktiven Konto in Entra; Zeilen ohne Konto, unbesetzte Stellen und doppelte Namen lässt die Werkbank weg. Die Datei wird nur gelesen und nicht gespeichert, gelöscht wird nie etwas.",
+                text: "Mit der Personalliste hältst du den gemeinsamen Stellenplan von IT-Bestand und Lizenzverwaltung aktuell; den Abgleich gibt es in beiden Bereichen, er ist derselbe. Personen ohne Konto in Entra stehen mit ihrem Namen auf der Stelle, Zeilen ohne Namen werden freie Stellen; nur doppelte Namen lässt die Werkbank weg. Die Datei wird nur gelesen und nicht gespeichert, gelöscht wird nie etwas.",
               },
               {
                 kind: "steps",
@@ -2519,6 +2581,7 @@ export const AREAS: readonly Area[] = [
                   "Wechsel: Die Person sitzt auf einer Stelle einer anderen Abteilung. Nichts ist vorausgewählt; du wählst „anpassen“ (die Stelle bekommt die neue Abteilung, die Geräte bleiben bei der Person), „auf freie Stelle umsetzen“, „neue Stelle anlegen“ oder „So lassen“. Beim Umsetzen bleiben die Geräte an der alten Stelle; die Werkbank sagt dir, wie viele es sind.",
                   "Wählst du bei einem nicht eindeutigen Namen ein Konto, merkt sich die Werkbank das für den nächsten Abgleich. Die gemerkten Zuordnungen gelten auch in der Lizenzverwaltung.",
                   "Stellen, deren Person in der Liste fehlt, bleiben, wie sie sind; die Vorschau zeigt sie nur.",
+                  "Ohne Konto: Gibt es schon eine Stelle mit demselben Namen, bleibt sie; sonst wird eine freie Stelle mit passender Abteilung und Bezeichnung genutzt oder eine neue angelegt. Hat eine Person später ein Konto, besetzt sie beim nächsten Abgleich ihre Stelle.",
                 ],
               },
             ],

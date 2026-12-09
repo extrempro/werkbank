@@ -69,6 +69,7 @@ from werkbank.modules.inventory.people import (
     get_people_finder,
 )
 from werkbank.modules.inventory.places import room_place
+from werkbank.modules.licensing.models import LicPosition, lic_position_packages
 
 router = APIRouter(prefix="/api/inventory")
 
@@ -155,10 +156,13 @@ class NumberRangeIn(BaseModel):
 class PositionIn(BaseModel):
     name: str = Field(min_length=1, max_length=120)
     department_id: int | None = Field(default=None, ge=1)
+    staff_group: str = Field(default="", max_length=120)
     person: PersonIn | None = None
+    # Name ohne Konto in Entra; gilt nur ohne Person
+    person_text: str = Field(default="", max_length=200)
     note: str = Field(default="", max_length=500)
 
-    @field_validator("name", "note")
+    @field_validator("name", "note", "staff_group", "person_text")
     @classmethod
     def plain(cls, value: str) -> str:
         return single_line(value)
@@ -192,11 +196,16 @@ class PositionSummary(BaseModel):
     department_id: int | None
     department: str
     person: PersonOut | None
+    # Name ohne Konto in Entra (nur ohne Person)
+    person_text: str = ""
+    staff_group: str = ""
     workplaces: int
     hardware: int
     # Standorte der Arbeitsplätze, z. B. „Haus Nord, Haus Süd“
     sites: str
     created_at: datetime
+    # Ohne Konto in Entra und ohne Arbeitsplatz und Hardware: im IT-Bestand ausgeblendet
+    hidden: bool = False
 
 
 class PositionListOut(BaseModel):
@@ -207,6 +216,8 @@ class PositionListOut(BaseModel):
     ids: list[int] = []
     # Gruppen der ganzen Trefferliste mit Anzahl (nur beim Gruppieren)
     groups: list[GroupCount] = []
+    # Treffer, die ausgeblendet sind (ohne Konto, ohne Arbeitsplatz und Hardware)
+    hidden: int = 0
 
 
 class DeletedOut(BaseModel):
@@ -369,6 +380,19 @@ def _events(db: Session, **target: int) -> list[EventOut]:
     ]
 
 
+def planned_packages_of(db: Session, position_id: int) -> int:
+    """Wie viele Lizenzpakete der Lizenz-Teil der Stelle plant (gemeinsamer Stellenplan)."""
+    return int(
+        db.scalar(
+            select(func.count())
+            .select_from(lic_position_packages)
+            .join(LicPosition, LicPosition.id == lic_position_packages.c.position_id)
+            .where(LicPosition.inventory_position_id == position_id)
+        )
+        or 0
+    )
+
+
 def format_number(prefix: str, value: int) -> str:
     return f"{prefix}{value:03d}"
 
@@ -431,7 +455,9 @@ def _person(row: InventoryPosition) -> PersonOut | None:
 
 
 def _person_text(row: InventoryPosition) -> str:
-    return row.person_name if row.person_oid else "unbesetzt"
+    if row.person_oid:
+        return row.person_name
+    return f"{row.person_text} (ohne Konto)" if row.person_text else "unbesetzt"
 
 
 def _site_names(db: Session) -> dict[int, str]:
@@ -515,10 +541,13 @@ def position_summaries(db: Session, only: int | None = None) -> list[PositionSum
                 department_id=row.department_id,
                 department=departments.get(row.department_id, "") if row.department_id else "",
                 person=_person(row),
+                person_text="" if row.person_oid else row.person_text,
+                staff_group=row.staff_group,
                 workplaces=len(own),
                 hardware=hardware.get(row.id, 0),
                 sites=_sites_text(names),
                 created_at=row.created_at,
+                hidden=not row.person_oid and not own and not hardware.get(row.id, 0),
             )
         )
     return result
@@ -782,7 +811,7 @@ def _found(needle: str, values: list[str | None]) -> bool:
 POSITION_SORTS: dict[str, Callable[[PositionSummary], object]] = {
     "stelle": lambda entry: entry.name,
     "nummer": lambda entry: entry.number,
-    "person": lambda entry: entry.person.name if entry.person else None,
+    "person": lambda entry: entry.person.name if entry.person else (entry.person_text or None),
     "abteilung": lambda entry: entry.department,
     "arbeitsplaetze": lambda entry: entry.workplaces,
     "hardware": lambda entry: entry.hardware,
@@ -791,7 +820,9 @@ POSITION_SORTS: dict[str, Callable[[PositionSummary], object]] = {
 }
 POSITION_GROUPS: dict[str, Callable[[PositionSummary], str]] = {
     "abteilung": lambda entry: entry.department,
-    "besetzung": lambda entry: "besetzt" if entry.person else "unbesetzt",
+    "besetzung": lambda entry: (
+        "besetzt" if entry.person else ("ohne Konto" if entry.person_text else "unbesetzt")
+    ),
     "standorte": lambda entry: entry.sites,
 }
 
@@ -812,6 +843,8 @@ def filtered_positions(db: Session, q: str) -> list[PositionSummary]:
                 entry.name,
                 entry.person.name if entry.person else "",
                 entry.person.upn if entry.person else "",
+                entry.person_text,
+                entry.staff_group,
                 entry.department,
                 entry.sites,
             ],
@@ -836,14 +869,24 @@ def list_positions(
     limit: Annotated[int, Query(ge=1, le=PAGE_MAX)] = PAGE_SIZE,
     sort: SortQuery = "",
     group: GroupQuery = "",
+    hidden: Annotated[bool, Query()] = False,
 ) -> PositionListOut:
-    """Stellen seitenweise; ``q`` sucht in Nummer, Name, Person, Abteilung und Standorten."""
-    rows, groups = arranged_positions(filtered_positions(db, q), sort, group)
+    """Stellen seitenweise; ``q`` sucht in Nummer, Name, Person, Abteilung und Standorten.
+
+    Stellen ohne Konto in Entra und ohne Arbeitsplatz und Hardware zeigt die Liste nur mit
+    ``hidden=true``; sie gehören zum gemeinsamen Stellenplan, sind für den IT-Bestand aber leer.
+    """
+    found = filtered_positions(db, q)
+    hidden_count = sum(1 for entry in found if entry.hidden)
+    if not hidden:
+        found = [entry for entry in found if not entry.hidden]
+    rows, groups = arranged_positions(found, sort, group)
     return PositionListOut(
         items=rows[offset : offset + limit],
         total=len(rows),
         ids=[entry.id for entry in rows],
         groups=groups,
+        hidden=hidden_count,
     )
 
 
@@ -857,6 +900,8 @@ def create_position(request: Request, body: PositionIn, user: Editor, db: DbDep)
         person_oid=body.person.oid if body.person else None,
         person_name=body.person.name if body.person else "",
         person_upn=body.person.upn if body.person else "",
+        person_text="" if body.person else body.person_text,
+        staff_group=body.staff_group,
         note=body.note,
     )
     db.add(row)
@@ -891,16 +936,22 @@ def update_position(
         old_name = old.name if old else "keine"
         new_name = department.name if department else "keine"
         changes.append(f"Abteilung: {old_name} → {new_name}")
+    if row.staff_group != body.staff_group:
+        changes.append("Beschäftigungsgruppe geändert")
     if row.note != body.note:
         changes.append("Notiz geändert")
     new_oid = body.person.oid if body.person else None
-    person_changed = row.person_oid != new_oid
-    if person_changed:
-        changes.append(
-            f"Besetzung: {_person_text(row)} → {body.person.name if body.person else 'unbesetzt'}"
-        )
+    new_text = "" if body.person else body.person_text
+    if row.person_oid != new_oid or row.person_text != new_text:
+        if body.person:
+            after = body.person.name
+        else:
+            after = f"{new_text} (ohne Konto)" if new_text else "unbesetzt"
+        changes.append(f"Besetzung: {_person_text(row)} → {after}")
     row.name = body.name
     row.department_id = new_department
+    row.staff_group = body.staff_group
+    row.person_text = new_text
     row.note = body.note
     row.person_oid = new_oid
     # Name und Anmeldename aktualisieren, auch wenn dieselbe Person gewählt bleibt
@@ -933,6 +984,11 @@ def delete_position(request: Request, position_id: ObjectId, user: Editor, db: D
     )
     if devices:
         raise _conflict("An dieser Stelle hängt noch Hardware.")
+    if planned_packages_of(db, row.id):
+        raise _conflict(
+            "Für diese Stelle sind Lizenzpakete geplant. Nimm sie zuerst in der "
+            "Lizenzverwaltung heraus."
+        )
     details = _position_details(row)
     for workplace_id in db.scalars(
         select(InventoryWorkplacePosition.workplace_id).where(

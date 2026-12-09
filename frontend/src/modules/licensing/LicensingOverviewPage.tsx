@@ -191,11 +191,11 @@ export function LicensingOverviewPage() {
             </section>
           )}
 
-          <section className="panel" aria-labelledby="lz-kostenstellen">
+          <section className="panel" aria-labelledby="lz-abteilungen">
             <div className="panel-head">
-              <h2 id="lz-kostenstellen">Je Kostenstelle und Gruppe</h2>
+              <h2 id="lz-abteilungen">Je Abteilung und Gruppe</h2>
             </div>
-            {data.cost_centers.length === 0 ? (
+            {data.departments.length === 0 ? (
               <p className="detail-body">
                 Es gibt noch keine Stellen. Leg sie unter{" "}
                 <Link to={LICENSING_POSITIONS_PATH}>Stellen</Link> an.
@@ -205,15 +205,15 @@ export function LicensingOverviewPage() {
                 className="table-wrap card-wrap"
                 tabIndex={0}
                 role="region"
-                aria-label="Lizenzen je Kostenstelle"
+                aria-label="Lizenzen je Abteilung"
               >
                 <table className="table-cards">
                   <caption className="visually-hidden">
-                    Geplante Lizenzen je Kostenstelle und Gruppe
+                    Geplante Lizenzen je Abteilung und Gruppe
                   </caption>
                   <thead>
                     <tr>
-                      <th scope="col">Kostenstelle</th>
+                      <th scope="col">Abteilung</th>
                       {data.groups.map((group) => (
                         <th key={group} scope="col">
                           {group === "-" ? "ohne Gruppe" : group}
@@ -225,9 +225,9 @@ export function LicensingOverviewPage() {
                     </tr>
                   </thead>
                   <tbody>
-                    {data.cost_centers.map((row) => (
-                      <tr key={row.cost_center}>
-                        <th scope="row">{row.cost_center}</th>
+                    {data.departments.map((row) => (
+                      <tr key={row.department}>
+                        <th scope="row">{row.department}</th>
                         {data.groups.map((group) => {
                           const cell = row.counts[group] ?? {};
                           const parts = data.license_names

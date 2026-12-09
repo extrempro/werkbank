@@ -58,6 +58,8 @@ from werkbank.modules.inventory.loans import router as inventory_loans_router
 from werkbank.modules.inventory.locations import router as inventory_locations_router
 from werkbank.modules.inventory.lookup import router as inventory_lookup_router
 from werkbank.modules.inventory.ninja_admin import router as inventory_ninja_admin_router
+from werkbank.modules.inventory.position_reviews import review_tasks
+from werkbank.modules.inventory.position_reviews import router as position_reviews_router
 from werkbank.modules.inventory.psref_sync import router as inventory_psref_router
 from werkbank.modules.inventory.search import inventory_search
 from werkbank.modules.inventory.staff import router as inventory_staff_router
@@ -72,7 +74,6 @@ from werkbank.modules.licensing.bestand_api import router as licensing_bestand_r
 from werkbank.modules.licensing.bulk_api import router as licensing_bulk_router
 from werkbank.modules.licensing.cases_api import router as licensing_cases_router
 from werkbank.modules.licensing.deviations_api import router as licensing_deviations_router
-from werkbank.modules.licensing.import_api import router as licensing_import_router
 from werkbank.modules.licensing.name_links import router as licensing_name_links_router
 from werkbank.modules.licensing.notifications import licensing_tasks
 from werkbank.modules.licensing.quotas_api import router as licensing_quotas_router
@@ -174,6 +175,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         m365_config_tasks,
         evergreen_tasks,
         feedback_tasks,
+        review_tasks,
         tenant_tasks,
         budget_tasks,
         inventory_tasks,
@@ -301,9 +303,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(tickets_uploads_router)
     app.include_router(tickets_people_router)
     app.include_router(tickets_router)
-    app.include_router(licensing_import_router)
     app.include_router(licensing_name_links_router)
     app.include_router(inventory_staff_import_router)
+    app.include_router(position_reviews_router)
     app.include_router(licensing_bulk_router)
     app.include_router(licensing_cases_router)
     app.include_router(licensing_deviations_router)

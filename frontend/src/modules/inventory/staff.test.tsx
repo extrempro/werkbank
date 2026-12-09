@@ -233,11 +233,13 @@ describe("Stellen: Seiten", () => {
     expect(calls.find((call) => call.method === "POST")?.body).toEqual({
       name: "Sachbearbeitung Einkauf",
       department_id: 2,
+      staff_group: "",
       person: {
         oid: "11111111-2222-3333-4444-555555555555",
         name: "Alex Beispiel",
         upn: "alex@example.com",
       },
+      person_text: "",
       note: "",
     });
   });

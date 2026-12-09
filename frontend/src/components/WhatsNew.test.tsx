@@ -46,7 +46,9 @@ describe("Was ist neu", () => {
   it("zeigt nur Folien zu den eigenen Rechten", () => {
     expect(slidesFor(RELEASE, ["Tools.User"]).map((s) => s.title)).toEqual(["Neue Version"]);
     expect(slidesFor(RELEASE, ["Software.Reader"])).toHaveLength(2);
-    expect(slidesFor(WHATS_NEW, []).length).toBeGreaterThan(0);
+    // Die Folien zum gemeinsamen Stellenplan sieht nur, wer IT-Bestand oder Lizenzen nutzt
+    expect(slidesFor(WHATS_NEW, [])).toHaveLength(0);
+    expect(slidesFor(WHATS_NEW, ["Bestand.Reader"]).length).toBeGreaterThan(0);
   });
 
   it("blättert durch die Folien und schließt mit „Fertig“", () => {

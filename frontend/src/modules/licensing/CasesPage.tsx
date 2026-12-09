@@ -63,20 +63,20 @@ const MATCH_TEXT: Record<string, string> = {
 };
 
 type KindFilter = "alle" | CaseKind;
-type CaseSort = "seit" | "stelle" | "organisation" | "art";
-type CaseGroup = "keine" | "art" | "organisation";
+type CaseSort = "seit" | "stelle" | "abteilung" | "art";
+type CaseGroup = "keine" | "art" | "abteilung";
 
 const SORTS: readonly SortOption<CaseSort>[] = [
   { key: "seit", label: "Seit", up: "älteste zuerst", down: "neueste zuerst" },
   { key: "stelle", label: "Stelle", up: "A–Z", down: "Z–A" },
-  { key: "organisation", label: "Organisation", up: "A–Z", down: "Z–A" },
+  { key: "abteilung", label: "Abteilung", up: "A–Z", down: "Z–A" },
   { key: "art", label: "Art", up: "A–Z", down: "Z–A" },
 ];
 
 const GROUPS: readonly GroupOption<CaseGroup>[] = [
   { key: "keine", label: "nicht gruppieren" },
   { key: "art", label: "nach Art" },
-  { key: "organisation", label: "nach Organisation" },
+  { key: "abteilung", label: "nach Abteilung" },
 ];
 
 const KIND_ORDER: Record<CaseKind, number> = { person: 1, bezeichnung: 2, nicht_in_liste: 3 };
@@ -127,7 +127,7 @@ export function CasesPage() {
     (item) =>
       (kind === "alle" || item.kind === kind) &&
       (needle === "" ||
-        [item.title, personOf(item), item.cost_center, item.org_name].some((text) =>
+        [item.number, item.title, personOf(item), item.department].some((text) =>
           text.toLocaleLowerCase("de").includes(needle),
         )),
   );
@@ -137,7 +137,7 @@ export function CasesPage() {
     {
       seit: (item) => item.created_at,
       stelle: (item) => item.title,
-      organisation: (item) => item.org_name,
+      abteilung: (item) => item.department,
       art: (item) => KIND_ORDER[item.kind],
     },
     (left, right) => left.id - right.id,
@@ -147,8 +147,8 @@ export function CasesPage() {
     limited,
     sortGroup.group === "art"
       ? (item) => String(KIND_ORDER[item.kind])
-      : sortGroup.group === "organisation"
-        ? (item) => item.org_name
+      : sortGroup.group === "abteilung"
+        ? (item) => item.department
         : null,
   );
   const shownIds = limited.map((item) => item.id);
@@ -208,13 +208,13 @@ export function CasesPage() {
     <div className="page page-wide fg-page">
       <LicensingHead
         title="Vorgänge"
-        sub="Was der Abgleich mit der Personalliste nicht allein entscheiden kann. Eindeutiges übernimmt der Abgleich selbst; ein Vorgang schließt sich, sobald das Problem an der Stelle erledigt ist."
+        sub="Offene Fragen aus früheren Abgleichen der Lizenzverwaltung mit der Personalliste. Neue entstehen hier nicht mehr: der gemeinsame Abgleich klärt sie gleich in der Vorschau. Ein Vorgang schließt sich, sobald das Problem an der Stelle erledigt ist."
       />
       <FilterBar<KindFilter>
         search={{
           label: "Suchen",
           value: search,
-          placeholder: "Stelle, Person, Kostenstelle",
+          placeholder: "Nummer, Stelle, Person, Abteilung",
           onChange: (value) => {
             setSearch(value);
             setLimit(PAGE);
@@ -274,8 +274,9 @@ export function CasesPage() {
         <p className="empty">
           {status === "offen" ? (
             <>
-              Keine offenen Vorgänge. Neue entstehen beim{" "}
-              <Link to={LICENSING_IMPORT_PATH}>Abgleich mit der Personalliste</Link>.
+              Keine offenen Vorgänge. Der{" "}
+              <Link to={LICENSING_IMPORT_PATH}>Abgleich mit der Personalliste</Link> klärt Fragen
+              jetzt gleich in seiner Vorschau.
             </>
           ) : (
             "Noch keine erledigten Vorgänge."
@@ -355,7 +356,9 @@ export function CasesPage() {
                     <GroupHead
                       colSpan={status === "offen" ? 5 : 4}
                       title={
-                        sortGroup.group === "art" ? CASE_KIND_LABELS[first.kind] : first.org_name
+                        sortGroup.group === "art"
+                          ? CASE_KIND_LABELS[first.kind]
+                          : first.department || "Ohne Abteilung"
                       }
                       meta={noun(bucket.rows.length)}
                       open={open}
@@ -384,7 +387,7 @@ export function CasesPage() {
                           {item.title}
                         </button>
                         <span className="fg-sub">
-                          {[item.org_name, item.cost_center].filter(Boolean).join(" · ")}
+                          {[item.number, item.department].filter(Boolean).join(" · ")}
                         </span>
                       </th>
                       <td data-label="Vorgang">
@@ -477,8 +480,7 @@ function caseSummary(item: LicenseCase) {
       return (
         <>
           In der Personalliste fehlt die Beschäftigungsgruppe. Vorläufig heißt die Stelle wie die
-          Kostenstelle („{item.provisional_title || item.cost_center}“).{" "}
-          <InfoTip term="lizenzen.vorgang-bezeichnung" />
+          Kostenstelle („{item.provisional_title}“). <InfoTip term="lizenzen.vorgang-bezeichnung" />
         </>
       );
     default:
@@ -535,10 +537,10 @@ function CaseDetail({
           <dd>
             <Link to={positionHref}>{item.title}</Link>
           </dd>
-          <dt>Organisation</dt>
-          <dd>{item.org_name}</dd>
-          <dt>Kostenstelle</dt>
-          <dd>{item.cost_center || "–"}</dd>
+          <dt>Nummer</dt>
+          <dd>{item.number}</dd>
+          <dt>Abteilung</dt>
+          <dd>{item.department || "–"}</dd>
           <dt>Person auf der Stelle</dt>
           <dd>
             {item.person_name || item.person_text ? (

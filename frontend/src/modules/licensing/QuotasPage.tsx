@@ -13,7 +13,7 @@ import {
 } from "../../components/Field";
 import { InfoTip } from "../../components/InfoTip";
 import { Link } from "../../components/Link";
-import { LICENSING_PACKAGES_PATH } from "../../navigation";
+import { LICENSING_IMPORT_PATH } from "../../navigation";
 import { replaceParams } from "../monitoring/fortigate/params";
 import { useSearchParam } from "../../router";
 import type { Person } from "../inventory/api";
@@ -24,14 +24,14 @@ import {
   createQuota,
   deleteQuota,
   exportQuotas,
-  fetchOrgs,
+  fetchDepartments,
   fetchPackages,
   fetchQuotas,
   previewQuotaMemberBulk,
   removeQuotaMember,
   searchLicensePeople,
   updateQuota,
-  type Org,
+  type Department,
   type Package,
   type Quota,
   type QuotaMember,
@@ -40,19 +40,24 @@ import {
 import { LicensingHead, LicensingReadOnlyNote, useCanEditLicensing } from "./shared";
 
 function QuotaForm({
-  orgId,
+  departments,
+  defaultDepartment,
   quota,
   packages,
   onSaved,
   onCancel,
 }: {
-  orgId: number;
+  departments: readonly Department[];
+  defaultDepartment: number | null;
   quota: Quota | null;
   packages: readonly Package[];
   onSaved: (saved: Quota, created: boolean) => void;
   onCancel: () => void;
 }) {
   const [name, setName] = useState(quota?.name ?? "");
+  const [departmentId, setDepartmentId] = useState<number | null>(
+    quota?.department_id ?? defaultDepartment,
+  );
   const [packageId, setPackageId] = useState<number | null>(quota?.package_id ?? null);
   const [amount, setAmount] = useState(String(quota?.amount ?? ""));
   const [note, setNote] = useState(quota?.note ?? "");
@@ -70,6 +75,13 @@ function QuotaForm({
         text: "Gib dem Kontingent einen Namen.",
       });
     }
+    if (!departmentId) {
+      found.push({
+        id: "lz-kontingent-abteilung",
+        label: "Abteilung",
+        text: "Wähl die Abteilung.",
+      });
+    }
     const count = Number(amount);
     if (!/^\d+$/.test(amount.trim()) || count > 100000) {
       found.push({
@@ -82,8 +94,11 @@ function QuotaForm({
     if (found.length) {
       return;
     }
+    if (!departmentId) {
+      return;
+    }
     const body = {
-      org_id: orgId,
+      department_id: departmentId,
       name: name.trim(),
       package_id: packageId,
       amount: count,
@@ -113,10 +128,33 @@ function QuotaForm({
         <ErrorSummary problems={problems} />
         <div className="form-grid">
           <Field
+            label="Abteilung"
+            id="lz-kontingent-abteilung"
+            required
+            error={problemFor(problems, "lz-kontingent-abteilung")}
+          >
+            {(control) => (
+              <select
+                {...control}
+                value={departmentId ?? ""}
+                onChange={(event) =>
+                  setDepartmentId(event.target.value ? Number(event.target.value) : null)
+                }
+              >
+                <option value="">bitte wählen</option>
+                {departments.map((dept) => (
+                  <option key={dept.id} value={dept.id}>
+                    {dept.name}
+                  </option>
+                ))}
+              </select>
+            )}
+          </Field>
+          <Field
             label="Bereich"
             id="lz-kontingent-name"
             required
-            hint="z. B. eine Abteilung oder ein Standort"
+            hint="z. B. Aushilfen oder Praktikum"
             error={problemFor(problems, "lz-kontingent-name")}
           >
             {(control) => (
@@ -218,7 +256,7 @@ function QuotaCard({
   onMessage,
 }: {
   quota: Quota;
-  /** Die übrigen Kontingente der Organisation (Ziel beim Verschieben) */
+  /** Die übrigen Kontingente (Ziel beim Verschieben) */
   others: readonly Quota[];
   onChanged: (next: Quota) => void;
   /** Nach dem Verschieben ändern sich zwei Kontingente: alle neu laden */
@@ -448,7 +486,7 @@ function QuotaCard({
                     <option value="">bitte wählen</option>
                     {others.map((row) => (
                       <option key={row.id} value={row.id}>
-                        {row.name}
+                        {row.department_name} · {row.name}
                       </option>
                     ))}
                   </select>
@@ -531,104 +569,95 @@ function QuotaCard({
   );
 }
 
-/** M365 › Lizenzverwaltung › Kontingente: feste Mengen je Bereich mit zugeordneten Personen. */
+/** M365 › Lizenzverwaltung › Kontingente: feste Mengen je Abteilung mit zugeordneten Personen. */
 export function QuotasPage() {
   const canEdit = useCanEditLicensing();
-  const [orgs, setOrgs] = useState<Org[] | null>(null);
+  const [departments, setDepartments] = useState<Department[] | null>(null);
   const [packages, setPackages] = useState<Package[]>([]);
-  const [loaded, setLoaded] = useState<{ orgId: number; rows: Quota[] } | null>(null);
+  const [quotas, setQuotasState] = useState<Quota[] | null>(null);
   const [editing, setEditing] = useState<Quota | "neu" | null>(null);
   const [message, setMessage] = useState<FeedbackMessage | null>(null);
   const [failed, setFailed] = useState(false);
-  const chosen = useSearchParam("organisation");
+  const chosen = Number(useSearchParam("abteilung")) || null;
 
   useEffect(() => {
-    Promise.all([fetchOrgs(), fetchPackages()]).then(
-      ([orgList, packs]) => {
-        setOrgs(orgList.filter((org) => org.mode === "kontingente"));
+    Promise.all([fetchDepartments(), fetchPackages(), fetchQuotas()]).then(
+      ([deptList, packs, rows]) => {
+        setDepartments(deptList);
         setPackages(packs);
+        setQuotasState(rows);
       },
       () => setFailed(true),
     );
   }, []);
 
-  const orgId = Number(chosen) || orgs?.[0]?.id || null;
-
-  useEffect(() => {
-    if (orgId === null) {
-      return;
-    }
-    let active = true;
-    fetchQuotas(orgId).then(
-      (rows) => active && setLoaded({ orgId, rows }),
-      () => active && setFailed(true),
-    );
-    return () => {
-      active = false;
-    };
-  }, [orgId]);
-
-  // Kontingente der gewählten Organisation; beim Wechsel bis zum Laden keine
-  const quotas = loaded && loaded.orgId === orgId ? loaded.rows : null;
   const setQuotas = (change: (rows: Quota[]) => Quota[]) =>
-    setLoaded((current) => (current ? { ...current, rows: change(current.rows) } : current));
-
+    setQuotasState((current) => (current ? change(current) : current));
   const reload = () =>
-    orgId === null
-      ? Promise.resolve()
-      : fetchQuotas(orgId).then(
-          (rows) => setLoaded({ orgId, rows }),
-          () => setMessage({ kind: "alert", text: "Die Kontingente ließen sich nicht neu laden." }),
-        );
+    fetchQuotas().then(setQuotasState, () =>
+      setMessage({ kind: "alert", text: "Die Kontingente ließen sich nicht neu laden." }),
+    );
   const exportAll = () => {
-    if (orgId !== null) {
-      exportQuotas(orgId).catch((problem: unknown) =>
-        setMessage({
-          kind: "alert",
-          text: errorText(problem, "Der Excel-Export ist fehlgeschlagen."),
-        }),
-      );
-    }
+    exportQuotas(chosen ?? undefined).catch((problem: unknown) =>
+      setMessage({
+        kind: "alert",
+        text: errorText(problem, "Der Excel-Export ist fehlgeschlagen."),
+      }),
+    );
   };
   const replace = (next: Quota) =>
     setQuotas((rows) => rows.map((row) => (row.id === next.id ? next : row)));
-  const total = (quotas ?? []).reduce((sum, quota) => sum + quota.amount, 0);
-  const assigned = (quotas ?? []).reduce((sum, quota) => sum + quota.members.length, 0);
+  const shown = (quotas ?? []).filter((quota) => chosen === null || quota.department_id === chosen);
+  const total = shown.reduce((sum, quota) => sum + quota.amount, 0);
+  const assigned = shown.reduce((sum, quota) => sum + quota.members.length, 0);
+  // Nach Abteilung gruppiert (der Server liefert sie nach Abteilung sortiert)
+  const groups: { id: number; name: string; rows: Quota[] }[] = [];
+  for (const quota of shown) {
+    const last = groups[groups.length - 1];
+    if (last && last.id === quota.department_id) {
+      last.rows.push(quota);
+    } else {
+      groups.push({ id: quota.department_id, name: quota.department_name, rows: [quota] });
+    }
+  }
+  const withQuotas = (departments ?? []).filter((dept) => dept.quotas > 0);
 
   return (
     <div className="page page-wide">
       <LicensingHead
         title="Kontingente"
-        sub="Für Organisationen, die feste Mengen je Bereich bekommen. Du ordnest die Personen aus Entra zu; die Werkbank prüft, ob sie in der Gruppe des Pakets sind."
+        sub="Feste Mengen eines Pakets für eine Abteilung, zum Beispiel für Aushilfen ohne eigene Stelle. Du ordnest die Personen aus Entra zu; die Werkbank prüft, ob sie in der Gruppe des Pakets sind."
       />
       {failed && (
         <p role="alert" className="panel panel-empty">
           Die Kontingente konnten nicht geladen werden.
         </p>
       )}
-      {!failed && !orgs && <p role="status">Wird geladen …</p>}
+      {!failed && !quotas && <p role="status">Wird geladen …</p>}
       <LicensingReadOnlyNote />
-      {orgs && orgs.length === 0 && (
+      {departments && departments.length === 0 && (
         <p className="panel panel-empty">
-          Es gibt noch keine Organisation mit der Zählweise „Kontingente“. Leg sie unter{" "}
-          <Link to={LICENSING_PACKAGES_PATH}>Pakete</Link> an oder stell eine bestehende um.
+          Es gibt noch keine Abteilung. Abteilungen entstehen beim{" "}
+          <Link to={LICENSING_IMPORT_PATH}>Abgleich mit der Personalliste</Link> oder im IT-Bestand
+          unter Stammdaten.
         </p>
       )}
-      {orgs && orgs.length > 0 && orgId !== null && (
+      {quotas && departments && departments.length > 0 && (
         <div className="budget-toolbar">
-          {orgs.length > 1 && (
+          {withQuotas.length > 1 && (
             <label className="filter-field">
-              Organisation
+              Abteilung
               <select
-                value={orgId}
+                value={chosen ?? ""}
                 onChange={(event) => {
                   setEditing(null);
-                  replaceParams({ organisation: event.target.value });
+                  replaceParams({ abteilung: event.target.value });
                 }}
               >
-                {orgs.map((org) => (
-                  <option key={org.id} value={org.id}>
-                    {org.name}
+                <option value="">alle</option>
+                {withQuotas.map((dept) => (
+                  <option key={dept.id} value={dept.id}>
+                    {dept.name}
                   </option>
                 ))}
               </select>
@@ -647,30 +676,28 @@ export function QuotasPage() {
               Kontingent anlegen
             </button>
           )}
-          {quotas && quotas.length > 0 && (
+          {shown.length > 0 && (
             <button type="button" className="button button-secondary" onClick={exportAll}>
               Excel-Export
             </button>
           )}
         </div>
       )}
-      {quotas && quotas.length > 0 && (
+      {shown.length > 0 && (
         <p className="small" role="status">
-          {quotas.length} {quotas.length === 1 ? "Kontingent" : "Kontingente"} · {assigned} von{" "}
+          {shown.length} {shown.length === 1 ? "Kontingent" : "Kontingente"} · {assigned} von{" "}
           {total} Plätzen vergeben
         </p>
       )}
-      {canEdit && editing !== null && orgId !== null && (
+      {canEdit && editing !== null && departments && (
         <QuotaForm
           key={editing === "neu" ? "neu" : editing.id}
-          orgId={orgId}
+          departments={departments}
+          defaultDepartment={chosen}
           quota={editing === "neu" ? null : editing}
           packages={packages}
           onCancel={() => setEditing(null)}
           onSaved={(saved, created) => {
-            setQuotas((rows) =>
-              created ? [...rows, saved] : rows.map((row) => (row.id === saved.id ? saved : row)),
-            );
             setEditing(null);
             setMessage({
               kind: "status",
@@ -678,26 +705,32 @@ export function QuotasPage() {
                 ? `Das Kontingent ${saved.name} ist angelegt.`
                 : `${saved.name} ist gespeichert.`,
             });
+            void reload();
           }}
         />
       )}
-      {quotas && quotas.length === 0 && orgs && orgs.length > 0 && editing === null && (
-        <p className="panel panel-empty">Diese Organisation hat noch keine Kontingente.</p>
+      {quotas && shown.length === 0 && editing === null && (
+        <p className="panel panel-empty">Es gibt noch keine Kontingente.</p>
       )}
-      {(quotas ?? []).map((quota) => (
-        <QuotaCard
-          key={quota.id}
-          quota={quota}
-          others={(quotas ?? []).filter((row) => row.id !== quota.id)}
-          onChanged={replace}
-          onReload={reload}
-          onEdit={() => setEditing(quota)}
-          onDeleted={() => {
-            setQuotas((rows) => rows.filter((row) => row.id !== quota.id));
-            setMessage({ kind: "status", text: `${quota.name} ist gelöscht.` });
-          }}
-          onMessage={setMessage}
-        />
+      {groups.map((group) => (
+        <section key={group.id} aria-labelledby={`lz-kontingente-${group.id}`}>
+          <h2 id={`lz-kontingente-${group.id}`}>{group.name}</h2>
+          {group.rows.map((quota) => (
+            <QuotaCard
+              key={quota.id}
+              quota={quota}
+              others={(quotas ?? []).filter((row) => row.id !== quota.id)}
+              onChanged={replace}
+              onReload={reload}
+              onEdit={() => setEditing(quota)}
+              onDeleted={() => {
+                setQuotas((rows) => rows.filter((row) => row.id !== quota.id));
+                setMessage({ kind: "status", text: `${quota.name} ist gelöscht.` });
+              }}
+              onMessage={setMessage}
+            />
+          ))}
+        </section>
       ))}
       <Feedback message={message} onClose={() => setMessage(null)} />
     </div>

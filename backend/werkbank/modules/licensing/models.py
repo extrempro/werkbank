@@ -1,9 +1,9 @@
 """Datenmodell der Lizenzverwaltung.
 
 Ein Paket ist eine Lizenzgruppe in Entra (gruppenbasierte Lizenzierung, z. B. „E3 full“).
-Je Organisation werden Stellen mit ihren geplanten Paketen gepflegt (höchstens ein Basispaket
-wie E3 oder F3, dazu beliebig viele Zusatzpakete wie Entra ID P2). Die Werkbank schreibt nichts
-in Entra; sie liest Gruppen und Mitglieder nur, um Plan und Stand abzugleichen.
+Je Stelle des gemeinsamen Stellenplans werden die geplanten Pakete gepflegt (höchstens ein
+Basispaket wie E3 oder F3, dazu beliebig viele Zusatzpakete wie Entra ID P2). Die Werkbank
+schreibt nichts in Entra; sie liest Gruppen und Mitglieder nur, um Plan und Stand abzugleichen.
 """
 
 from datetime import datetime
@@ -18,13 +18,15 @@ from sqlalchemy import (
     String,
     Table,
     UniqueConstraint,
+    event,
     func,
 )
 from sqlalchemy import text as sql_text
 from sqlalchemy.dialects.postgresql import JSONB
-from sqlalchemy.orm import Mapped, mapped_column, relationship
+from sqlalchemy.orm import Mapped, Session, mapped_column, relationship
 
 from werkbank.db import Base
+from werkbank.modules.inventory.models import InventoryPosition
 
 
 class LicPackage(Base):
@@ -55,19 +57,6 @@ class LicPackage(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
-class LicOrg(Base):
-    """Eine Organisation (z. B. ein Blatt der früheren Excel-Liste) mit ihrer Zählweise."""
-
-    __tablename__ = "lic_orgs"
-
-    id: Mapped[int] = mapped_column(primary_key=True)
-    name: Mapped[str] = mapped_column(String(120), unique=True)
-    # „stellen“: je Stelle eine Person; „kontingente“: zusätzlich Anzahlen je Gruppe
-    mode: Mapped[str] = mapped_column(String(20), default="stellen", server_default="stellen")
-    sort: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
-
-
 # Geplante Pakete je Stelle
 lic_position_packages = Table(
     "lic_position_packages",
@@ -89,32 +78,25 @@ lic_position_packages = Table(
 
 
 class LicPosition(Base):
-    """Eine Stelle mit geplanten Lizenzpaketen. Die Person stammt aus Entra (oder ist nur Text)."""
+    """Lizenz-Teil einer Stelle im gemeinsamen Stellenplan: geplante Pakete und Gruppe.
+
+    Zu jeder Stelle (`InventoryPosition`) gibt es genau einen Lizenz-Teil; er entsteht mit der
+    Stelle (siehe `_add_license_parts`). Bezeichnung, Abteilung, Person und Notiz gehören der
+    gemeinsamen Stelle; die Eigenschaften hier lesen und schreiben sie dort.
+    """
 
     __tablename__ = "lic_positions"
 
     id: Mapped[int] = mapped_column(primary_key=True)
-    org_id: Mapped[int] = mapped_column(ForeignKey("lic_orgs.id", ondelete="RESTRICT"), index=True)
-    title: Mapped[str] = mapped_column(String(160))
-    # Beschäftigungsgruppe, Kostenstelle, Abteilung und Gruppe wie in der früheren Liste
-    staff_group: Mapped[str] = mapped_column(String(120), default="", server_default="")
-    cost_center: Mapped[str] = mapped_column(String(120), default="", server_default="")
-    department: Mapped[str] = mapped_column(String(120), default="", server_default="")
+    inventory_position_id: Mapped[int] = mapped_column(
+        ForeignKey("inventory_positions.id", ondelete="CASCADE"), unique=True
+    )
+    stelle: Mapped[InventoryPosition] = relationship(lazy="joined", innerjoin=True)
+    # Gruppe wie in der früheren Liste (z. B. „A“)
     group_label: Mapped[str] = mapped_column(String(40), default="", server_default="")
-    # Person aus Entra (Objekt-ID, Name und Anmeldename zum Zeitpunkt der Auswahl)
-    person_oid: Mapped[str | None] = mapped_column(String(36), index=True)
-    person_name: Mapped[str] = mapped_column(String(200), default="", server_default="")
-    person_upn: Mapped[str] = mapped_column(String(200), default="", server_default="")
-    # Name aus einem Import, der noch keinem Entra-Konto zugeordnet ist
-    person_text: Mapped[str] = mapped_column(String(200), default="", server_default="")
     # Geplante Pakete; leer = keine Lizenz
     packages: Mapped[list[LicPackage]] = relationship(
         secondary=lic_position_packages, lazy="selectin", order_by=LicPackage.id
-    )
-    note: Mapped[str] = mapped_column(String(500), default="", server_default="")
-    # Von Hand verknüpfte Stelle im IT-Bestand (sonst über die Person)
-    inventory_position_id: Mapped[int | None] = mapped_column(
-        ForeignKey("inventory_positions.id", ondelete="SET NULL"), index=True
     )
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(
@@ -124,6 +106,84 @@ class LicPosition(Base):
     @property
     def package_ids(self) -> list[int]:
         return [pack.id for pack in self.packages]
+
+    # Felder der gemeinsamen Stelle
+    @property
+    def number(self) -> str:
+        return self.stelle.number
+
+    @property
+    def title(self) -> str:
+        return self.stelle.name
+
+    @title.setter
+    def title(self, value: str) -> None:
+        self.stelle.name = value
+
+    @property
+    def staff_group(self) -> str:
+        return self.stelle.staff_group
+
+    @staff_group.setter
+    def staff_group(self, value: str) -> None:
+        self.stelle.staff_group = value
+
+    @property
+    def department_id(self) -> int | None:
+        return self.stelle.department_id
+
+    @department_id.setter
+    def department_id(self, value: int | None) -> None:
+        self.stelle.department_id = value
+
+    @property
+    def person_oid(self) -> str | None:
+        return self.stelle.person_oid
+
+    @person_oid.setter
+    def person_oid(self, value: str | None) -> None:
+        self.stelle.person_oid = value
+
+    @property
+    def person_name(self) -> str:
+        return self.stelle.person_name
+
+    @person_name.setter
+    def person_name(self, value: str) -> None:
+        self.stelle.person_name = value
+
+    @property
+    def person_upn(self) -> str:
+        return self.stelle.person_upn
+
+    @person_upn.setter
+    def person_upn(self, value: str) -> None:
+        self.stelle.person_upn = value
+
+    @property
+    def person_text(self) -> str:
+        return self.stelle.person_text
+
+    @person_text.setter
+    def person_text(self, value: str) -> None:
+        self.stelle.person_text = value
+
+    @property
+    def note(self) -> str:
+        return self.stelle.note
+
+    @note.setter
+    def note(self, value: str) -> None:
+        self.stelle.note = value
+
+
+@event.listens_for(Session, "before_flush")
+def _add_license_parts(session: Session, _context: object, _instances: object) -> None:
+    """Jede neue Stelle bekommt ihren Lizenz-Teil, egal welcher Bereich sie anlegt."""
+    taken = {item.stelle for item in session.new if isinstance(item, LicPosition)}
+    for item in list(session.new):
+        if isinstance(item, InventoryPosition) and item not in taken:
+            session.add(LicPosition(stelle=item))
 
 
 class LicPositionEvent(Base):
@@ -177,12 +237,14 @@ class LicDeviationSeen(Base):
 
 
 class LicQuota(Base):
-    """Kontingent einer Organisation mit Zählweise „Kontingente“: feste Menge eines Pakets."""
+    """Kontingent einer Abteilung: feste Menge eines Pakets für Personen ohne eigene Stelle."""
 
     __tablename__ = "lic_quotas"
 
     id: Mapped[int] = mapped_column(primary_key=True)
-    org_id: Mapped[int] = mapped_column(ForeignKey("lic_orgs.id", ondelete="RESTRICT"), index=True)
+    department_id: Mapped[int] = mapped_column(
+        ForeignKey("inventory_departments.id", ondelete="RESTRICT"), index=True
+    )
     name: Mapped[str] = mapped_column(String(120))
     package_id: Mapped[int | None] = mapped_column(
         ForeignKey("lic_packages.id", ondelete="SET NULL"), index=True

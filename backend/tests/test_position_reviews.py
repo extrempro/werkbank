@@ -1,0 +1,238 @@
+"""Gemeinsamer Stellenplan: Vorgänge „Zusammenführung prüfen“."""
+
+from collections.abc import Iterator
+
+import pytest
+from sqlalchemy import delete, select
+from sqlalchemy.orm import Session
+
+from tests.test_licensing import clean_positions
+from tests.test_m365_api import ORIGIN, client_for
+from werkbank.core.models import AuditLog
+from werkbank.modules.inventory.models import (
+    InventoryDepartment,
+    InventoryDepartmentAlias,
+    InventoryHardware,
+    InventoryKind,
+    InventoryPosition,
+    InventoryPositionReview,
+)
+from werkbank.modules.licensing.models import LicPackage, LicPosition, LicPositionEvent, LicQuota
+
+BASE = "/api/stellenplan/reviews"
+HEADERS = {"Origin": ORIGIN}
+OID = "88888888-0000-0000-0000-000000000001"
+
+
+@pytest.fixture
+def db(db_session: Session) -> Iterator[Session]:
+    def clean() -> None:
+        db_session.execute(delete(InventoryHardware).where(InventoryHardware.name == "SP-Gerät"))
+        db_session.execute(delete(InventoryKind).where(InventoryKind.name == "SP-Art"))
+        db_session.execute(delete(LicQuota))
+        db_session.execute(delete(LicPositionEvent))
+        db_session.execute(delete(LicPosition))
+        db_session.execute(delete(LicPackage).where(LicPackage.name.like("SP %")))
+        db_session.execute(delete(InventoryDepartmentAlias))
+        clean_positions(db_session)
+        db_session.commit()
+
+    clean()
+    yield db_session
+    db_session.rollback()
+    clean()
+
+
+def _stelle(
+    db: Session, number: str, oid: str | None = None, **values: object
+) -> InventoryPosition:
+    row = InventoryPosition(
+        number=number,
+        name=str(values.pop("name", "Sachbearbeitung")),
+        person_oid=oid,
+        person_name="Ina Beispiel" if oid == OID else ("Max Muster" if oid else ""),
+        **values,
+    )
+    db.add(row)
+    db.flush()
+    return row
+
+
+def _review(db: Session, kind: str, ids: list[int], **values: object) -> InventoryPositionReview:
+    row = InventoryPositionReview(kind=kind, position_ids=ids, **values)
+    db.add(row)
+    db.commit()
+    return row
+
+
+def _package(db: Session, name: str, kind: str, group: str) -> LicPackage:
+    pack = LicPackage(name=name, kind=kind, group_oid=group)
+    db.add(pack)
+    db.flush()
+    return pack
+
+
+@pytest.mark.db
+def test_merge_two_positions(db: Session) -> None:
+    keep = _stelle(db, "SP-1", OID, note="Bestand")
+    other = _stelle(db, "SP-2", OID, staff_group="EG 9", note="Lizenz")
+    kind = InventoryKind(name="SP-Art")
+    db.add(kind)
+    db.flush()
+    db.add(InventoryHardware(kind_id=kind.id, name="SP-Gerät", position_id=other.id))
+    e3 = _package(db, "SP E3", "basis", "99999999-0000-0000-0000-000000000001")
+    f3 = _package(db, "SP F3", "basis", "99999999-0000-0000-0000-000000000002")
+    extra = _package(db, "SP Zusatz", "zusatz", "99999999-0000-0000-0000-000000000003")
+    db.flush()
+    keep_lic = db.scalar(select(LicPosition).where(LicPosition.inventory_position_id == keep.id))
+    other_lic = db.scalar(select(LicPosition).where(LicPosition.inventory_position_id == other.id))
+    assert keep_lic is not None and other_lic is not None
+    keep_lic.packages = [e3]
+    other_lic.packages = [f3, extra]
+    other_lic.group_label = "A"
+    review = _review(db, "gleiche_person", [keep.id, other.id], detail={"person": "Ina Beispiel"})
+    later = _review(db, "kostenstelle", [other.id], detail={"kostenstelle": "KST 1"})
+
+    client = client_for(["Lizenzen.Verwaltung"], "sp-lizenz")
+    listing = client.get(BASE).json()
+    item = next(entry for entry in listing["items"] if entry["id"] == review.id)
+    assert item["summary"].startswith("Ina Beispiel steht auf 2 Stellen")
+    assert [ref["number"] for ref in item["positions"]] == ["SP-1", "SP-2"]
+    assert item["positions"][1]["hardware"] == 1
+    assert item["positions"][1]["packages"] == ["SP F3", "SP Zusatz"]
+    assert {action["action"] for action in item["actions"]} == {"zusammenfuehren", "lassen"}
+    assert listing["open_counts"] == {"gleiche_person": 1, "kostenstelle": 1}
+
+    keep_id, other_id, review_id, later_id = keep.id, other.id, review.id, later.id
+    url = f"{BASE}/{review_id}/zusammenfuehren"
+    for bad in ({"keep_id": keep_id, "merge_id": keep_id}, {"keep_id": keep_id, "merge_id": 1}):
+        assert client.post(url, json=bad, headers=HEADERS).status_code == 422
+    done = client.post(url, json={"keep_id": keep_id, "merge_id": other_id}, headers=HEADERS)
+    assert done.status_code == 200, done.text
+    result = done.json()
+    assert result["status"] == "erledigt" and result["actions"] == []
+    assert "SP-2 in SP-1 zusammengeführt" in result["resolution"]
+    assert "Basispaket „SP F3“" in result["resolution"]
+    db.expire_all()
+    assert db.get(InventoryPosition, other_id) is None
+    merged = db.get(InventoryPosition, keep_id)
+    assert merged is not None and merged.staff_group == "EG 9"
+    assert merged.note == "Bestand · Lizenz"
+    assert (
+        db.scalar(select(InventoryHardware.position_id).where(InventoryHardware.name == "SP-Gerät"))
+        == keep_id
+    )
+    lic = db.scalar(select(LicPosition).where(LicPosition.inventory_position_id == keep_id))
+    assert lic is not None
+    assert [pack.name for pack in lic.packages] == ["SP E3", "SP Zusatz"]
+    assert lic.group_label == "A"
+    # Der andere Vorgang zeigt jetzt auf die bleibende Stelle
+    assert db.get(InventoryPositionReview, later_id).position_ids == [keep_id]  # type: ignore[union-attr]
+    # Schon entschieden
+    again = client.post(url, json={"keep_id": keep_id, "merge_id": other_id}, headers=HEADERS)
+    assert again.status_code == 409
+    assert (
+        client.post(f"{BASE}/999999/lassen", json={"reason": "abc"}, headers=HEADERS).status_code
+        == 404
+    )
+
+
+@pytest.mark.db
+def test_department_rename_quotas_and_keep(db: Session) -> None:
+    stelle = _stelle(db, "SP-3")
+    target = InventoryDepartment(name="Abt Kasse")
+    created = InventoryDepartment(name="Abt Firma A")
+    db.add_all([target, created])
+    db.flush()
+    db.add(LicQuota(department_id=created.id, name="Aushilfen", amount=3))
+    cost = _review(db, "kostenstelle", [stelle.id], detail={"kostenstelle": "Kasse Nord"})
+    quotas = _review(
+        db,
+        "kontingente",
+        [],
+        department_id=created.id,
+        detail={"organisation": "Firma A", "kontingente": 1},
+    )
+    person = _review(db, "gleiche_person", [stelle.id], detail={"person": "x"})
+    client = client_for(["Bestand.Editor"], "sp-bestand")
+
+    names = [row["name"] for row in client.get(f"{BASE}/departments").json()]
+    assert "Abt Kasse" in names and "Abt Firma A" in names
+    # Abteilung wählen und die Kostenstelle merken
+    wrong = client.post(f"{BASE}/{cost.id}/umbenennen", json={"name": "X"}, headers=HEADERS)
+    assert wrong.status_code == 422
+    picked = client.post(
+        f"{BASE}/{cost.id}/abteilung", json={"department_id": target.id}, headers=HEADERS
+    ).json()
+    assert picked["resolution"] == "Abteilung „Abt Kasse“ gesetzt und Kostenstelle gemerkt"
+    db.expire_all()
+    assert db.get(InventoryPosition, stelle.id).department_id == target.id  # type: ignore[union-attr]
+    alias = db.scalar(select(InventoryDepartmentAlias))
+    assert alias is not None and alias.key == "kasse nord" and alias.department_id == target.id
+
+    # Kontingente: umbenennen geht nicht auf einen vorhandenen Namen
+    clash = client.post(
+        f"{BASE}/{quotas.id}/umbenennen", json={"name": "abt kasse"}, headers=HEADERS
+    )
+    assert clash.status_code == 409
+    moved = client.post(
+        f"{BASE}/{quotas.id}/kontingente", json={"department_id": target.id}, headers=HEADERS
+    ).json()
+    assert moved["resolution"] == "1 Kontingent(e) an „Abt Kasse“ gegeben"
+    assert db.scalar(select(LicQuota.department_id)) == target.id
+
+    # Nur eine Stelle: zusammenführen wird nicht angeboten; bewusst so lassen mit Grund
+    listing = {entry["id"]: entry for entry in client.get(BASE).json()["items"]}
+    assert [a["action"] for a in listing[person.id]["actions"]] == ["lassen"]
+    short = client.post(f"{BASE}/{person.id}/lassen", json={"reason": "x"}, headers=HEADERS)
+    assert short.status_code == 422
+    kept = client.post(
+        f"{BASE}/{person.id}/lassen", json={"reason": "Zwei Verträge"}, headers=HEADERS
+    ).json()
+    assert kept["status"] == "gelassen" and kept["resolution"] == "Zwei Verträge"
+    assert client.get(BASE).json()["items"] == []
+    done = client.get(BASE, params={"status": "erledigt"}).json()["items"]
+    assert {entry["id"] for entry in done} == {cost.id, quotas.id, person.id}
+    reopened = client.post(f"{BASE}/{person.id}/oeffnen", headers=HEADERS).json()
+    assert reopened["status"] == "offen"
+    assert client.post(f"{BASE}/{cost.id}/oeffnen", headers=HEADERS).status_code == 409
+
+    # Mehrfach: bewusst so lassen
+    body = {"ids": [person.id, cost.id], "reason": "Später klären"}
+    preview = client.post(f"{BASE}/bulk/preview", json=body, headers=HEADERS).json()
+    assert preview["affected"] == 1
+    assert {"kind": "nicht_moeglich", "count": 1, "reason": "schon entschieden"} in preview[
+        "groups"
+    ]
+    result = client.post(f"{BASE}/bulk/apply", json=body, headers=HEADERS).json()
+    assert result == {"affected": 1, "unchanged": 0, "skipped": 1, "queued": False}
+    exported = client.post(f"{BASE}/export", json={"status": "alle"}, headers=HEADERS)
+    assert exported.status_code == 200
+    actions = set(db.scalars(select(AuditLog.action).where(AuditLog.module == "bestand")))
+    assert {"bestand.stellenplan_abteilung", "bestand.stellenplan_exportiert"} <= actions
+
+
+@pytest.mark.db
+def test_rights_and_task(db: Session) -> None:
+    stelle = _stelle(db, "SP-4")
+    _review(db, "kostenstelle", [stelle.id], detail={"kostenstelle": "X"})
+    for roles in (["Bestand.Reader"], ["Lizenzen.Leser"], ["Tenant.Reader"]):
+        other = client_for(roles, "sp-fremd")
+        assert other.get(BASE).status_code == 403
+        assert (
+            other.post(f"{BASE}/1/lassen", json={"reason": "abc"}, headers=HEADERS).status_code
+            == 403
+        )
+    lizenz = client_for(["Lizenzen.Verwaltung"], "sp-lizenz")
+    task = next(t for t in lizenz.get("/api/tasks").json()["tasks"] if t["module"] == "Stellenplan")
+    assert task["count"] == 1 and task["link"] == "/m365/lizenzverwaltung/zusammenfuehrung"
+    bestand = client_for(["Bestand.Editor"], "sp-bestand")
+    task = next(
+        t for t in bestand.get("/api/tasks").json()["tasks"] if t["module"] == "Stellenplan"
+    )
+    assert task["link"] == "/bestand/stellen/zusammenfuehrung"
+    assert not [
+        t
+        for t in client_for(["Bestand.Reader"], "sp-leser").get("/api/tasks").json()["tasks"]
+        if t["module"] == "Stellenplan"
+    ]

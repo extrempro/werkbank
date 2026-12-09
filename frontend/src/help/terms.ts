@@ -101,7 +101,7 @@ export const HELP = {
   },
   "lizenzen.kontingent": {
     term: "Kontingent",
-    text: "Eine feste Menge eines Pakets für einen Bereich. Die Menge zählt als geplant; sind mehr Personen zugeordnet, gilt das Kontingent als überbucht.",
+    text: "Eine feste Menge eines Pakets für eine Abteilung, zum Beispiel für Aushilfen. Die Menge zählt als geplant; sind mehr Personen zugeordnet, gilt das Kontingent als überbucht.",
     topic: ["m365", "lizenz-kontingente"],
   },
   "lizenzen.bestand": {
@@ -129,10 +129,20 @@ export const HELP = {
     text: "Auf der Stelle sitzt eine Person, die in der Personalliste fehlt. Trag sie aus, dann ist die Stelle frei, oder lass es so.",
     topic: ["m365", "lizenz-vorgaenge"],
   },
-  "lizenzen.zaehlweise": {
-    term: "Zählweise einer Organisation",
-    text: "„Stellen“ zählt jede Stelle einzeln mit ihrem Paket. „Kontingente“ ist für Organisationen, die feste Mengen je Bereich bekommen; die Personen ordnest du dort zu.",
-    topic: ["m365", "lizenz-stellen"],
+  "stellenplan.gemeinsam": {
+    term: "Gemeinsamer Stellenplan",
+    text: "IT-Bestand und Lizenzverwaltung nutzen dieselben Stellen. Bezeichnung, Abteilung und Person gelten in beiden Bereichen; Geräte pflegt der IT-Bestand, Pakete die Lizenzverwaltung.",
+    topic: ["m365", "stellenplan"],
+  },
+  "stellenplan.zusammenfuehrung": {
+    term: "Zusammenführung prüfen",
+    text: "Beim Zusammenlegen der Stellenpläne hat die Werkbank nur sicher Zusammengehöriges verbunden. Was eine Entscheidung braucht, steht hier; gelöscht wurde nichts.",
+    topic: ["m365", "stellenplan"],
+  },
+  "stellenplan.ausgeblendet": {
+    term: "Ausgeblendete Stellen",
+    text: "Stellen ohne Konto in Entra und ohne Arbeitsplatz und Hardware sind für den IT-Bestand leer. Die Liste blendet sie aus, im Stellenplan bleiben sie.",
+    topic: ["it-bestand", "stellen"],
   },
   // Microsoft 365: Tenant und Geräte
   "tenant.gekauft": {

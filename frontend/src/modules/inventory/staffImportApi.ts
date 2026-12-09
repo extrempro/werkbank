@@ -94,6 +94,9 @@ export interface StaffRow {
   candidates: ImportCandidate[];
   chosen: boolean;
   action: StaffAction;
+  /** Ohne Konto in Entra: Name als Text auf der Stelle (leer: freie Stelle) */
+  no_account: boolean;
+  text: string;
   note: string;
   hints: string[];
   position: PositionRef | null;

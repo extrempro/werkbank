@@ -1,6 +1,7 @@
 /**
- * IT-Bestand › Abgleich Personalliste: Stellen mit der Personalliste abgleichen, nur Personen
- * mit Konto in Entra. Schritte: Datei, Blätter, Kostenstellen, Vorschau mit Entscheidungen,
+ * Abgleich Personalliste (IT-Bestand und Lizenzverwaltung): den gemeinsamen Stellenplan mit der
+ * Personalliste abgleichen. Personen mit Konto besetzen ihre Stelle, Personen ohne Konto stehen
+ * als Name auf der Stelle, Zeilen ohne Namen sind freie Stellen. Schritte: Datei, Blätter, Kostenstellen, Vorschau mit Entscheidungen,
  * Ergebnis. Die Datei wird nicht gespeichert, gelöscht wird nichts.
  */
 import { useEffect, useRef, useState } from "react";
@@ -82,7 +83,12 @@ function isOpen(row: StaffRow): boolean {
   return (row.action === "wechsel" && row.move === null) || row.action === "auswahl";
 }
 
-export function StaffImportPage() {
+export function StaffImportPage({
+  area = "IT-Bestand",
+}: {
+  /** Modul-Label über der Überschrift: wo die Seite gerade geöffnet ist */
+  area?: "IT-Bestand" | "Lizenzverwaltung";
+}) {
   const [sheets, setSheets] = useState<StaffSheet[] | null>(null);
   const [include, setInclude] = useState<boolean[]>([]);
   const [roles, setRoles] = useState<ColumnRole[][]>([]);
@@ -282,11 +288,14 @@ export function StaffImportPage() {
     <div className="page page-wide fg-page lz-import-page">
       <header className="page-head fg-head">
         <div>
-          <p className="module-label">IT-Bestand</p>
-          <h1>Abgleich mit der Personalliste</h1>
+          <p className="module-label">{area}</p>
+          <h1>
+            Abgleich mit der Personalliste <InfoTip term="stellenplan.gemeinsam" />
+          </h1>
           <p className="page-sub">
-            Gleicht die Stellen mit der Personalliste ab, nur für Personen mit Konto in Entra. Die
-            Datei wird nicht gespeichert, gelöscht wird nichts.
+            Ein Abgleich für den gemeinsamen Stellenplan von IT-Bestand und Lizenzverwaltung.
+            Personen ohne Konto in Entra stehen als Name auf ihrer Stelle, Zeilen ohne Namen werden
+            freie Stellen. Die Datei wird nicht gespeichert, gelöscht wird nichts.
           </p>
         </div>
       </header>
@@ -454,13 +463,13 @@ export function StaffImportPage() {
             {(counts.auswahl ?? 0) > 0 && (
               <li>
                 <strong>{counts.auswahl}</strong> Personen nicht eindeutig: wähle das Konto oder
-                lass die Zeile weg
+                „Keine davon“ (dann steht der Name ohne Konto auf der Stelle)
               </li>
             )}
             {(counts.weglassen ?? 0) > 0 && (
               <li>
-                <strong>{counts.weglassen}</strong> Zeilen weggelassen (ohne Konto in Entra,
-                unbesetzt oder doppelt)
+                <strong>{counts.weglassen}</strong> Zeilen weggelassen (Person steht doppelt in der
+                Liste)
               </li>
             )}
             {renames.map((item) => (
@@ -827,7 +836,14 @@ function StaffPreviewRow({
         </span>
       </th>
       <td data-label="Person">
-        {row.person ? <PersonName oid={row.person.oid} name={row.person.name} /> : who}
+        {row.person ? (
+          <PersonName oid={row.person.oid} name={row.person.name} />
+        ) : row.no_account && !row.text ? (
+          "frei"
+        ) : (
+          who
+        )}
+        {row.no_account && row.text && <span className="fg-sub">ohne Konto in Entra</span>}
         {row.person?.reason && <span className="fg-sub">{row.person.reason}</span>}
         {row.person && row.name && row.person.name !== row.name && (
           <span className="fg-sub">in der Liste: {row.name}</span>
@@ -869,7 +885,7 @@ function StaffPreviewRow({
                 {[candidate.name, candidate.upn, candidate.reason].filter(Boolean).join(" · ")}
               </option>
             ))}
-            <option value="weglassen">Zeile weglassen</option>
+            <option value="weglassen">Keine davon: Name ohne Konto</option>
           </select>
         ) : row.action === "wechsel" ? (
           <select

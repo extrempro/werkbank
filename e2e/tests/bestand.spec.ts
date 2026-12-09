@@ -149,9 +149,16 @@ test("IT-Bestand: Stellen sortieren, gruppieren, mehrfach ändern und löschen",
   const department = master.departments.find(
     (entry: { name: string }) => entry.name === `Liste ${stamp}`,
   );
-  for (const letter of ["A", "B"]) {
+  // Mit Person: Stellen ohne Konto und ohne Geräte blendet die Liste aus
+  for (const [index, letter] of ["A", "B"].entries()) {
     const response = await page.request.post("/api/inventory/positions", {
-      data: { name: `Liste ${letter} ${stamp}` },
+      data: {
+        name: `Liste ${letter} ${stamp}`,
+        person: {
+          oid: `b1b1b1b1-0000-0000-0000-00000000000${index + 1}`,
+          name: `Person ${letter}`,
+        },
+      },
       headers,
     });
     expect(response.ok(), await response.text()).toBe(true);

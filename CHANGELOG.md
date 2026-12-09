@@ -4,6 +4,32 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.262.0] – 2026-12-09
+
+### Neu
+
+- **Gemeinsamer Stellenplan (Migration 0139).**
+  - IT-Bestand und Lizenzverwaltung teilen sich die Stellen (`inventory_positions` mit `staff_group` und `person_text`). Der Lizenz-Teil `lic_positions` hängt 1:1 daran und entsteht automatisch mit jeder neuen Stelle.
+  - `lic_orgs` entfällt, Kontingente hängen an `inventory_departments`.
+  - Die Migration verbindet nur Sicheres (manuelle Verknüpfung, gleiche Person). Alles andere wird ein Vorgang `inventory_position_reviews`: gleiche Person, Kostenstelle ohne Abteilung, Kontingente, Verknüpfung.
+  - Neue API `/api/stellenplan/reviews` mit Zusammenführen, Abteilung, Umbenennen, Kontingente verschieben, Lassen/Öffnen, Mehrfach und Export. Dazu die Seite „Zusammenführung prüfen“ in beiden Bereichen und eine Aufgabe.
+  - Der IT-Bestand blendet Stellen ohne Konto und ohne Arbeitsplatz und Hardware aus (`hidden`).
+- **Ein Abgleich mit der Personalliste.**
+  - `inventory/staff_import.py` gilt für `Bestand.Editor` und `Lizenzen.Verwaltung` und legt Stellen ohne Konto (Name als Text) und freie Stellen an.
+  - Der Lizenz-Import (`licensing/import_api.py`, `reconcile.py`) entfällt. Das Lesen der Datei steht jetzt in `licensing/personnel_file.py`.
+- **Highlights an ihrer Version.**
+  - `whats-new.ts` führt `HIGHLIGHTS` (neueste zuerst).
+  - Die Neuigkeiten zeigen „Highlights ansehen“ im Abschnitt der Version, oben nur beim neuesten Release.
+  - Folien für 0.262.0.
+  - Neue Regel „Highlights“ in CLAUDE.md.
+
+### Geändert
+
+- Die Lizenzverwaltung filtert und gruppiert nach Abteilung statt nach Organisation und Kostenstelle.
+- `GET /api/licensing/quotas` und `/quotas/export` mit `department_id` ersetzen `/orgs/{id}/quotas`.
+- `/orgs` und `/inventory-positions` entfallen.
+- Löschen prüft die andere Seite: Pakete bzw. Hardware, Arbeitsplätze und Ausgaben.
+
 ## [0.261.0] – 2026-12-08
 
 ### Neu

@@ -54,20 +54,12 @@ export interface GroupHit {
   used: boolean;
 }
 
-export type OrgMode = "stellen" | "kontingente";
-
-export interface Org {
+/** Abteilung des gemeinsamen Stellenplans (gepflegt im IT-Bestand, Stammdaten) */
+export interface Department {
   id: number;
   name: string;
-  mode: OrgMode;
-  sort: number;
   positions: number;
-}
-
-export interface OrgUpdate {
-  name: string;
-  mode: OrgMode;
-  sort: number;
+  quotas: number;
 }
 
 export interface PlannedPackage {
@@ -79,12 +71,13 @@ export interface PlannedPackage {
 
 export interface Position {
   id: number;
-  org_id: number;
-  org_name: string;
+  /** Gemeinsame Stelle (IT-Bestand) und ihre Nummer */
+  stelle_id: number;
+  number: string;
   title: string;
+  department_id: number | null;
+  department_name: string;
   staff_group: string;
-  cost_center: string;
-  department: string;
   group_label: string;
   person_oid: string | null;
   person_name: string;
@@ -99,36 +92,33 @@ export interface Position {
   updated_at: string;
   /** Arten der Abweichungen aus dem Abgleich mit Entra */
   deviations: string[];
-  /** Verknüpfte Stelle im IT-Bestand (von Hand oder über die Person) */
-  inventory_position_id: number | null;
-  inventory_label: string | null;
-  inventory_via: "manuell" | "person" | null;
 }
 
 export interface PositionEvent {
   at: string;
   user_name: string;
   text: string;
+  /** Aus welchem Bereich der Eintrag stammt */
+  source: "lizenz" | "bestand";
 }
 
 export interface PositionDetail extends Position {
   events: PositionEvent[];
+  /** Was der IT-Bestand an der Stelle hat (nur lesen) */
+  inventory: { hardware: number; workplaces: number };
   /** Abweichungen zu dieser Stelle in Worten */
   deviation_details: string[];
 }
 
 export interface PositionUpdate {
-  org_id: number;
   title: string;
+  department_id: number | null;
   staff_group: string;
-  cost_center: string;
-  department: string;
   group_label: string;
   person: { oid: string; name: string; upn: string } | null;
   person_text: string;
   package_ids: number[];
   note: string;
-  inventory_position_id: number | null;
 }
 
 export interface LicenseSum {
@@ -142,8 +132,8 @@ export interface LicenseSum {
   packages: string[];
 }
 
-export interface CostRow {
-  cost_center: string;
+export interface DepartmentRow {
+  department: string;
   counts: Record<string, Record<string, number>>;
   total: number;
 }
@@ -163,7 +153,7 @@ export interface Overview {
   hints: number;
   groups: string[];
   license_names: string[];
-  cost_centers: CostRow[];
+  departments: DepartmentRow[];
   positions: number;
   filled: number;
   without_license: number;
@@ -179,11 +169,7 @@ export const updatePackage = (id: number, body: PackageUpdate): Promise<Package>
 export const deletePackage = (id: number): Promise<void> => deleteJson(`${BASE}/packages/${id}`);
 export const refreshPackages = (): Promise<Package[]> => postJson(`${BASE}/packages/refresh`);
 
-export const fetchOrgs = (): Promise<Org[]> => getJson(`${BASE}/orgs`);
-export const createOrg = (body: OrgUpdate): Promise<Org[]> => postJson(`${BASE}/orgs`, body);
-export const updateOrg = (id: number, body: OrgUpdate): Promise<Org[]> =>
-  putJson(`${BASE}/orgs/${id}`, body);
-export const deleteOrg = (id: number): Promise<void> => deleteJson(`${BASE}/orgs/${id}`);
+export const fetchDepartments = (): Promise<Department[]> => getJson(`${BASE}/departments`);
 
 export const fetchPositions = (): Promise<Position[]> => getJson(`${BASE}/positions`);
 export const fetchPosition = (id: number): Promise<PositionDetail> =>
@@ -198,16 +184,15 @@ export type PositionBulkField =
   | "package_add"
   | "package_remove"
   | "package_clear"
-  | "department"
+  | "department_id"
   | "group_label"
-  | "cost_center"
   | "staff_group";
 
 export interface PositionBulk {
   ids: number[];
   action: "setzen" | "loeschen";
   field?: PositionBulkField;
-  /** Paket-ID als Text (hinzufügen, entfernen) oder Text des Felds */
+  /** Paket- bzw. Abteilungs-ID als Text (leer: keine Abteilung) oder Text des Felds */
   value?: string;
 }
 
@@ -269,7 +254,7 @@ export interface Deviation {
   /** Geplant (Stelle bzw. Kontingent) und Lizenzgruppen der Person in Entra */
   planned: DeviationGroup[];
   in_entra: DeviationGroup[];
-  position: { id: number; title: string; org_name: string; cost_center: string } | null;
+  position: { id: number; number: string; title: string; department: string } | null;
   quota_name: string;
   fixes: DeviationFix[];
   /** Bewusst so gelassen (bis sich die Einzelheiten ändern) */
@@ -309,13 +294,6 @@ export function personLabel(position: Position): string {
 export type ColumnRole =
   "cost_center" | "given_name" | "name_prefix" | "surname" | "staff_group" | "ignore";
 
-export interface ImportSheet {
-  name: string;
-  columns: { header: string; role: ColumnRole }[];
-  rows: string[][];
-  org_id: number | null;
-}
-
 export type MatchCategory =
   "eindeutig" | "mehrdeutig" | "aehnlich" | "deaktiviert" | "nicht_gefunden" | "ohne_namen";
 
@@ -342,67 +320,7 @@ export interface NameLink {
 export const fetchNameLinks = (): Promise<NameLink[]> => getJson(`${BASE}/name-links`);
 export const deleteNameLink = (id: number): Promise<void> => deleteJson(`${BASE}/name-links/${id}`);
 
-export type ImportAction = "anlegen" | "aktualisieren" | "unveraendert" | "weglassen";
-
 export type CaseKind = "person" | "bezeichnung" | "nicht_in_liste";
-
-export interface ImportPreviewRow {
-  id: string;
-  sheet: string;
-  line: number;
-  cost_center: string;
-  name: string;
-  staff_group: string;
-  /** Bezeichnung nach dem Abgleich; title_open: vorläufig aus der Kostenstelle */
-  title: string;
-  title_open: boolean;
-  match: MatchCategory;
-  person: ImportCandidate | null;
-  candidates: ImportCandidate[];
-  action: ImportAction;
-  changes: string[];
-  cases: CaseKind[];
-  note: string;
-  existing_id: number | null;
-}
-
-export interface ImportMissing {
-  position_id: number;
-  org_name: string;
-  title: string;
-  cost_center: string;
-  person_name: string;
-  person_oid: string | null;
-}
-
-export interface ImportPreview {
-  rows: ImportPreviewRow[];
-  missing: ImportMissing[];
-  untouched_free: number;
-  counts: Record<string, number>;
-  people_error: string;
-}
-
-export interface ImportSheetIn {
-  name: string;
-  org_id: number;
-  default_package_id: number | null;
-  roles: ColumnRole[];
-  headers: string[];
-  rows: string[][];
-}
-
-export interface ImportApplyResult {
-  created: number;
-  updated: number;
-  unchanged: number;
-  skipped: number;
-  cases_new: number;
-  cases_closed: number;
-}
-
-export const readImportFile = (file: File): Promise<{ sheets: ImportSheet[] }> =>
-  readPersonnelFile(`${BASE}/import/read`, file);
 
 /** Personalliste hochladen und lesen (Lizenzverwaltung und IT-Bestand); nicht gespeichert. */
 export async function readPersonnelFile<T>(url: string, file: File): Promise<T> {
@@ -425,12 +343,6 @@ export async function readPersonnelFile<T>(url: string, file: File): Promise<T> 
   return (await response.json()) as T;
 }
 
-export const previewImport = (body: { sheets: ImportSheetIn[] }): Promise<ImportPreview> =>
-  postJson(`${BASE}/import/preview`, body, { quiet: true });
-
-export const applyImport = (body: { sheets: ImportSheetIn[] }): Promise<ImportApplyResult> =>
-  postJson(`${BASE}/import/apply`, body);
-
 // --- Vorgänge aus dem Abgleich ----------------------------------------------------------------
 
 export type CaseStatus = "offen" | "erledigt";
@@ -441,9 +353,9 @@ export interface LicenseCase {
   kind_label: string;
   status: CaseStatus;
   position_id: number;
-  org_name: string;
+  number: string;
+  department: string;
   title: string;
-  cost_center: string;
   staff_group: string;
   person_oid: string | null;
   person_name: string;
@@ -511,7 +423,8 @@ export interface QuotaMember {
 
 export interface Quota {
   id: number;
-  org_id: number;
+  department_id: number;
+  department_name: string;
   name: string;
   package_id: number | null;
   package_name: string | null;
@@ -522,7 +435,7 @@ export interface Quota {
 }
 
 export interface QuotaUpdate {
-  org_id: number;
+  department_id: number;
   name: string;
   package_id: number | null;
   amount: number;
@@ -530,8 +443,9 @@ export interface QuotaUpdate {
   sort: number;
 }
 
-export const fetchQuotas = (orgId: number): Promise<Quota[]> =>
-  getJson(`${BASE}/orgs/${orgId}/quotas`);
+/** Kontingente aller Abteilungen (nach Abteilung sortiert) oder einer */
+export const fetchQuotas = (departmentId?: number): Promise<Quota[]> =>
+  getJson(`${BASE}/quotas${departmentId ? `?department_id=${departmentId}` : ""}`);
 export const createQuota = (body: QuotaUpdate): Promise<Quota> => postJson(`${BASE}/quotas`, body);
 export const updateQuota = (id: number, body: QuotaUpdate): Promise<Quota> =>
   putJson(`${BASE}/quotas/${id}`, body);
@@ -561,15 +475,20 @@ export const applyQuotaMemberBulk = (
 ): Promise<{ affected: number; unchanged: number; skipped: number; queued?: boolean }> =>
   postJson(`${BASE}/quotas/${quotaId}/members/bulk/apply`, body);
 
-/** Kontingente einer Organisation mit Personen als Excel-Datei. */
-export const exportQuotas = (orgId: number): Promise<void> =>
-  downloadFile(`${BASE}/orgs/${orgId}/quotas/export`, {}, "kontingente.xlsx");
+/** Kontingente (alle oder einer Abteilung) mit Personen als Excel-Datei. */
+export const exportQuotas = (departmentId?: number): Promise<void> =>
+  downloadFile(
+    `${BASE}/quotas/export${departmentId ? `?department_id=${departmentId}` : ""}`,
+    {},
+    "kontingente.xlsx",
+  );
 
 // --- IT-Bestand -------------------------------------------------------------------------------
 
 export interface InventoryLicense {
   /** „manuell“, „person“ oder „kontingent“; null: keine Verknüpfung */
-  via: "manuell" | "person" | "kontingent" | null;
+  /** Lizenz über die Stelle (ihr Lizenz-Teil plant Pakete) oder über ein Kontingent */
+  via: "stelle" | "kontingent" | null;
   planned_package: string | null;
   planned_license: string | null;
   services: Service[];
@@ -581,14 +500,5 @@ export interface InventoryLicense {
   manage_path: string | null;
 }
 
-export interface InventoryHit {
-  id: number;
-  number: string;
-  name: string;
-  person_name: string;
-}
-
 export const fetchInventoryLicense = (positionId: number): Promise<InventoryLicense> =>
   getJson(`/api/inventory/positions/${positionId}/license`);
-export const searchInventoryPositions = (query: string): Promise<InventoryHit[]> =>
-  getJson(`${BASE}/inventory-positions?q=${encodeURIComponent(query)}`);
