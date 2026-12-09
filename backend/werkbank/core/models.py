@@ -67,6 +67,8 @@ class User(Base):
     release_notes: Mapped[bool] = mapped_column(Boolean, default=True, server_default=true())
     # „Was ist neu“: zuletzt gesehene Version mit Highlights, wie oft „Später“ und wann zuletzt
     whats_new_seen: Mapped[str | None] = mapped_column(String(20))
+    # Farbtheme aus „Konto, Darstellung“ (core/color_themes.py); leer: Standard der Verwaltung
+    color_theme: Mapped[str | None] = mapped_column(String(20))
     whats_new_later: Mapped[int] = mapped_column(Integer, default=0, server_default=text("0"))
     whats_new_later_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 

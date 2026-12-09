@@ -333,6 +333,10 @@ export const AREAS: readonly Area[] = [
               },
               {
                 kind: "text",
+                text: "Unter „Darstellung“ wählst du außerdem die Farben: Werkbank (Nachtblau und Orange), Petrol, Graphit, Aubergine oder Hoher Kontrast. Jedes gibt es hell und dunkel. Die Wahl gilt für dein Konto, also auf allen Geräten. Farben mit Bedeutung bleiben in jedem Theme gleich, zum Beispiel offen, erledigt, Warnung und Fehler, die Farben der Ticket-Bereiche und die Farben in Diagrammen. „Hoher Kontrast“ hilft, wenn du schlecht siehst oder in einem sehr hellen Raum arbeitest. Den Standard für alle legt die Verwaltung unter Verwaltung › Allgemein beim Branding fest; sie kann die Wahl auch für alle abschalten.",
+              },
+              {
+                kind: "text",
                 text: "Auf Seiten, die du vor allem liest (Doku-Seiten, Handbuch, Neuigkeiten, Tickets, in IT-Projekten die Übersicht und der Jour Fixe sowie Prüfblätter), steht oben „Lesemodus“. Im Prüfblatt nimmt das Blatt dann die ganze Breite ein. Er blendet Menü und Werkzeuge aus und zeigt den Inhalt mittig mit etwas größerer Schrift. Mit Esc oder „Lesemodus beenden“ kommst du zurück; wechselst du die Seite, endet er von selbst.",
               },
               {
@@ -4043,7 +4047,7 @@ export const AREAS: readonly Area[] = [
                 items: [
                   [
                     "Allgemein",
-                    "Branding (Name, Farbe, Logos, Favicon; für alle Mails ein PNG-Logo, Fußzeile und Datenschutz-Link), Aufbewahrung des Audit-Logs (30 bis 3650 Tage), ab wie vielen Tagen Zertifikate und Secrets als Hinweis, Warnung und dringend gelten",
+                    "Branding (Name, Farbe, Logos, Favicon; für alle Mails ein PNG-Logo, Fußzeile und Datenschutz-Link; Farbthemes: Standard für alle und ob jede Person selbst wählen darf), Aufbewahrung des Audit-Logs (30 bis 3650 Tage), ab wie vielen Tagen Zertifikate und Secrets als Hinweis, Warnung und dringend gelten",
                   ],
                   [
                     "Berechtigungen",

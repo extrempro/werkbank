@@ -112,6 +112,8 @@ def test_branding_is_public_with_defaults(clean: Session) -> None:
         "mail_footer": "",
         "privacy_url": "",
         "max_image_bytes": MAX_IMAGE_BYTES,
+        "color_theme": "werkbank",
+        "color_theme_choice": True,
     }
     assert anonymous.get("/api/branding/assets/favicon").status_code == 404
     assert anonymous.get("/api/branding/assets/unbekannt").status_code == 422

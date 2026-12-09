@@ -184,7 +184,8 @@ export function ChoiceCards<T extends string>({
 }: {
   legend: string;
   value: T | null;
-  options: readonly { value: T; label: string; hint?: string }[];
+  /** `preview`: kleines Bild über dem Namen (schmückend, für Screenreader verborgen) */
+  options: readonly { value: T; label: string; hint?: string; preview?: ReactNode }[];
   onChange: (value: T) => void;
   required?: boolean;
   hint?: ReactNode;
@@ -223,6 +224,11 @@ export function ChoiceCards<T extends string>({
               onChange={() => onChange(option.value)}
             />
             <span className="choice-card-text">
+              {option.preview && (
+                <span className="choice-card-preview" aria-hidden="true">
+                  {option.preview}
+                </span>
+              )}
               <span className="choice-card-label">{option.label}</span>
               {option.hint && <span className="small">{option.hint}</span>}
             </span>

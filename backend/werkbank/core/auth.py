@@ -23,6 +23,7 @@ from werkbank.core.avatar import (
     avatar_url,
     store_photo,
 )
+from werkbank.core.color_themes import personal_theme, theme_settings
 from werkbank.core.credentials import certificate_credential
 from werkbank.core.deps import CurrentUserDep, DbDep, SettingsDep
 from werkbank.core.groups import GroupCheckerDep, GroupCheckError
@@ -397,6 +398,8 @@ class MeResponse(BaseModel):
     version: str
     # Release Notes („Neuigkeiten“, „Was ist neu“) für diese Person eingeschaltet
     release_notes: bool
+    # Eigenes Farbtheme; None: Standard der Verwaltung (bzw. Wahl abgeschaltet)
+    color_theme: str | None
 
 
 @router.get("/api/me")
@@ -406,6 +409,7 @@ def me(user: CurrentUserDep, db: DbDep) -> MeResponse:
     row = db.get(User, user.user_id)
     return MeResponse(
         release_notes=row.release_notes if row is not None else True,
+        color_theme=personal_theme(row) if theme_settings(db)[1] else None,
         user_id=str(user.user_id),
         session_expires_at=user.expires_at.astimezone(UTC),
         avatar_url=avatar_url(user.user_id, etag),
