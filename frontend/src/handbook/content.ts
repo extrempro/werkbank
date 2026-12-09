@@ -333,7 +333,7 @@ export const AREAS: readonly Area[] = [
               },
               {
                 kind: "text",
-                text: "Auf Seiten, die du vor allem liest (Doku-Seiten, Handbuch, Neuigkeiten und Tickets), steht oben „Lesemodus“. Er blendet Menü und Werkzeuge aus und zeigt den Inhalt mittig mit etwas größerer Schrift. Mit Esc oder „Lesemodus beenden“ kommst du zurück; wechselst du die Seite, endet er von selbst.",
+                text: "Auf Seiten, die du vor allem liest (Doku-Seiten, Handbuch, Neuigkeiten, Tickets, in IT-Projekten die Übersicht und der Jour Fixe sowie Prüfblätter), steht oben „Lesemodus“. Im Prüfblatt nimmt das Blatt dann die ganze Breite ein. Er blendet Menü und Werkzeuge aus und zeigt den Inhalt mittig mit etwas größerer Schrift. Mit Esc oder „Lesemodus beenden“ kommst du zurück; wechselst du die Seite, endet er von selbst.",
               },
               {
                 kind: "text",

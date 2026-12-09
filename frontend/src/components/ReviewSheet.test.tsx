@@ -80,6 +80,24 @@ describe("ReviewSheet", () => {
     expect(screen.getByRole("button", { name: "Nächste" })).toBeDisabled();
   });
 
+  it("bietet den Lesemodus; er endet, wenn das Blatt schließt", () => {
+    const { unmount } = render(
+      <ReviewSheet
+        label="Vorgang"
+        title="Vorgang"
+        position={1}
+        total={1}
+        onPrev={null}
+        onNext={null}
+        onClose={vi.fn()}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Lesemodus" }));
+    expect(document.documentElement.dataset.lesemodus).toBe("an");
+    unmount();
+    expect(document.documentElement.dataset.lesemodus).toBeUndefined();
+  });
+
   it("„Bewusst so lassen“ nur mit Grund, danach „Wieder öffnen“", async () => {
     const onAccept = vi.fn();
     const { rerender } = render(

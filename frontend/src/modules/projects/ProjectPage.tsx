@@ -29,6 +29,7 @@ import { MeetingsTab } from "./ProjectMeetings";
 import { ScheduleTab } from "./ProjectSchedule";
 import { SettingsTab } from "./ProjectSettings";
 import { TasksTab } from "./ProjectTasks";
+import { ReadingModeButton } from "../../components/ReadingMode";
 
 function hostOf(url: string): string {
   try {
@@ -474,6 +475,8 @@ export function ProjectPage({ projectId, tab }: PageProps) {
           {access.member_role && (
             <span className="pill pill-info">Deine Rolle: {ROLE_LABELS[access.member_role]}</span>
           )}
+          {/* Lesemodus nur auf den Reitern zum Lesen (Übersicht, Protokolle) */}
+          {allowed && (tab === "uebersicht" || tab === "jour-fixe") && <ReadingModeButton />}
         </div>
       </header>
       <nav className="project-tabs" aria-label="Bereiche des Projekts">

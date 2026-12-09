@@ -40,6 +40,28 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.261.0",
+    date: "2026-12-08",
+    summary: "Lesemodus jetzt auch in IT-Projekten und in Prüfblättern.",
+    sections: [
+      {
+        area: "Werkbank",
+        entries: [
+          "In IT-Projekten gibt es den Lesemodus auf den Reitern „Übersicht“ und „Jour Fixe“. Wechselst du auf einen Reiter zum Arbeiten, endet er von selbst.",
+          "In Prüfblättern (zum Beispiel bei Änderungen in NetBird) steht oben „Lesemodus“. Das Blatt nimmt dann die ganze Breite ein, die Gegenüberstellung von Vorher und Nachher hat mehr Platz. Mit „Lesemodus beenden“ kommst du zurück; schließt du das Blatt, endet er ebenfalls.",
+        ],
+        images: [
+          {
+            file: "0.261.0-lesemodus-pruefblatt.webp",
+            label: "Neu",
+            alt: "Prüfblatt zu einer Änderung der Policy pol-beispiel-server im Lesemodus: über die ganze Breite, oben Vorige, Nächste und „Lesemodus beenden“, darunter die Tabelle Vorher und Nachher",
+            caption: "Prüfblatt im Lesemodus",
+          },
+        ],
+      },
+    ],
+  },
+  {
     version: "0.260.0",
     date: "2026-12-08",
     summary:
