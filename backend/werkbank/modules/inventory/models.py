@@ -339,9 +339,10 @@ class InventoryNumberRange(Base):
 
 
 class InventoryPosition(Base):
-    """Eine Stelle. Die Besetzung pflegt die Werkbank; die Person stammt aus Entra.
+    """Eine Stelle im gemeinsamen Stellenplan. Die Person stammt aus Entra oder ist nur Text.
 
-    Hardware und Arbeitsplätze hängen an der Stelle, nicht an der Person.
+    IT-Bestand und Lizenzverwaltung teilen sich die Stelle: Hardware und Arbeitsplätze hängen
+    hier an (IT-Bestand), geplante Pakete am Lizenz-Teil (`licensing.models.LicPosition`, 1:1).
     """
 
     __tablename__ = "inventory_positions"
@@ -356,11 +357,44 @@ class InventoryPosition(Base):
     person_oid: Mapped[str | None] = mapped_column(String(36), index=True)
     person_name: Mapped[str] = mapped_column(String(200), default="", server_default="")
     person_upn: Mapped[str] = mapped_column(String(200), default="", server_default="")
+    # Name ohne Konto in Entra (z. B. aus der Personalliste); nur gesetzt, wenn person_oid leer ist
+    person_text: Mapped[str] = mapped_column(String(200), default="", server_default="")
+    # Beschäftigungsgruppe aus der Personalliste
+    staff_group: Mapped[str] = mapped_column(String(120), default="", server_default="")
     note: Mapped[str] = mapped_column(String(500), default="", server_default="")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
     )
+
+
+class InventoryPositionReview(Base):
+    """Vorgang „Zusammenführung prüfen“ aus dem Zusammenlegen der Stellenpläne.
+
+    Arten: „gleiche_person“ (eine Person auf mehreren Stellen), „kostenstelle“ (Kostenstelle
+    ohne passende Abteilung), „kontingente“ (Kontingente einer früheren Organisation an einer
+    neu angelegten Abteilung), „verknuepfung“ (von Hand verknüpfte Stellen mit verschiedenen
+    Personen). Gelöscht wird dabei nichts; die Entscheidung trifft ein Mensch.
+    """
+
+    __tablename__ = "inventory_position_reviews"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    kind: Mapped[str] = mapped_column(String(20))
+    status: Mapped[str] = mapped_column(String(10), default="offen", server_default="offen")
+    # Betroffene Stellen (IDs) und Abteilung
+    position_ids: Mapped[list[int]] = mapped_column(
+        JSONB, default=list, server_default=sql_text("'[]'::jsonb")
+    )
+    department_id: Mapped[int | None] = mapped_column(
+        ForeignKey("inventory_departments.id", ondelete="SET NULL"), index=True
+    )
+    # Angaben zum Zeitpunkt des Zusammenlegens, z. B. Kostenstelle, frühere Organisation, Person
+    detail: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict, server_default="{}")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    closed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    closed_by: Mapped[str] = mapped_column(String(200), default="", server_default="")
+    resolution: Mapped[str] = mapped_column(String(300), default="", server_default="")
 
 
 class InventoryKit(Base):

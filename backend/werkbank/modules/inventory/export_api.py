@@ -66,7 +66,8 @@ class ExportBase(BaseModel):
 
 
 class PositionsExportIn(ExportBase):
-    pass
+    # Auch die ausgeblendeten Stellen (ohne Konto, ohne Arbeitsplatz und Hardware)
+    hidden: bool = False
 
 
 class WorkplacesExportIn(ExportBase):
@@ -131,7 +132,10 @@ def _send(
 @router.post("/positions/export")
 def export_positions(body: PositionsExportIn, user: Reader, db: DbDep) -> Response:
     """Stellen als Excel-Datei."""
-    entries, _ = arranged_positions(filtered_positions(db, body.q), body.sort, body.group)
+    found = filtered_positions(db, body.q)
+    if not body.hidden and body.ids is None:
+        found = [entry for entry in found if not entry.hidden]
+    entries, _ = arranged_positions(found, body.sort, body.group)
     entries = _pick(entries, body.ids, lambda entry: entry.id)
     rows: list[list[Any]] = [
         [

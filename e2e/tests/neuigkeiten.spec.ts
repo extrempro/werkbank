@@ -104,7 +104,7 @@ test("„Was ist neu“ nach der Anmeldung, einmal je großem Release", async ({
     data: {
       oid: name.toLowerCase().replace(/\s+/g, "-"),
       name,
-      roles: ["Software.Reader", "Doku.Nutzer"],
+      roles: ["Software.Reader", "Doku.Nutzer", "Bestand.Reader"],
       whats_new: true,
     },
     headers: { Origin: new URL(BASE_URL).origin },
@@ -132,6 +132,15 @@ test("„Was ist neu“ nach der Anmeldung, einmal je großem Release", async ({
   await expect(dialog).toBeHidden();
   // In den Neuigkeiten lassen sich die Folien wieder öffnen
   await page.goto("/neuigkeiten");
-  await page.getByRole("button", { name: "Highlights ansehen" }).click();
+  await page
+    .getByRole("button", { name: "Highlights ansehen" })
+    .first()
+    .click();
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole("button", { name: "Schließen" }).click();
+  // Frühere große Releases haben ihren Knopf im eigenen Abschnitt
+  await page
+    .getByRole("button", { name: "Highlights von Version 0.244.0 ansehen" })
+    .click();
   await expect(dialog).toBeVisible();
 });

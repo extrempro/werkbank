@@ -19,12 +19,12 @@ from sqlalchemy.orm import Session
 from werkbank.core.deps import DbDep, require_roles
 from werkbank.core.roles import Role
 from werkbank.core.sessions import CurrentUser, now_utc
+from werkbank.modules.inventory.models import InventoryDepartment
 from werkbank.modules.licensing.api import _audit, _event, line, packages_label
 from werkbank.modules.licensing.deviations import KINDS, Deviation, compute, is_accepted
 from werkbank.modules.licensing.models import (
     LicDeviationSeen,
     LicGroupMember,
-    LicOrg,
     LicPackage,
     LicPosition,
     LicQuota,
@@ -55,9 +55,9 @@ class GroupOut(BaseModel):
 
 class PlaceOut(BaseModel):
     id: int
+    number: str
     title: str
-    org_name: str
-    cost_center: str
+    department: str
 
 
 class FixOut(BaseModel):
@@ -107,7 +107,7 @@ class _Context:
     groups_of: dict[str, set[int]]
     upn_of: dict[str, str]
     positions: dict[int, LicPosition]
-    orgs: dict[int, str]
+    departments: dict[int, str]
     quotas: dict[int, LicQuota]
 
 
@@ -123,7 +123,7 @@ def _context(db: Session) -> _Context:
         groups_of=groups_of,
         upn_of=upn_of,
         positions={row.id: row for row in db.scalars(select(LicPosition))},
-        orgs={row.id: row.name for row in db.scalars(select(LicOrg))},
+        departments={row.id: row.name for row in db.scalars(select(InventoryDepartment))},
         quotas={row.id: row for row in db.scalars(select(LicQuota))},
     )
 
@@ -210,9 +210,9 @@ def _out(
         in_entra=_groups(ctx, ctx.groups_of.get(oid, set())) if oid else [],
         position=PlaceOut(
             id=position.id,
+            number=position.number,
             title=position.title,
-            org_name=ctx.orgs.get(position.org_id, ""),
-            cost_center=position.cost_center,
+            department=ctx.departments.get(position.department_id or 0, ""),
         )
         if position
         else None,

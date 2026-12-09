@@ -492,13 +492,11 @@ function DeviationDetail({
                 <dt>Stelle</dt>
                 <dd>
                   <Link to={`${LICENSING_POSITIONS_PATH}?auswahl=${item.position.id}`}>
-                    {item.position.title}
+                    {item.position.number} {item.position.title}
                   </Link>
-                  <span className="fg-sub">
-                    {[item.position.org_name, item.position.cost_center]
-                      .filter(Boolean)
-                      .join(" · ")}
-                  </span>
+                  {item.position.department && (
+                    <span className="fg-sub">{item.position.department}</span>
+                  )}
                 </dd>
               </>
             )}

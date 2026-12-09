@@ -76,6 +76,7 @@ import {
   INVENTORY_LOANS_PATH,
   INVENTORY_RETURNS_PATH,
   INVENTORY_STATISTICS_PATH,
+  INVENTORY_MERGE_PATH,
   INVENTORY_STAFF_IMPORT_PATH,
   INVENTORY_HARDWARE_PATH,
   INVENTORY_LOCATIONS_PATH,
@@ -87,6 +88,7 @@ import {
   LICENSING_DEVIATIONS_PATH,
   LICENSING_CASES_PATH,
   LICENSING_IMPORT_PATH,
+  LICENSING_MERGE_PATH,
   LICENSING_QUOTAS_PATH,
   LICENSING_PACKAGES_PATH,
   LICENSING_PATH,
@@ -165,6 +167,7 @@ import { IssuesPage } from "../modules/inventory/IssuesPage";
 import { ReturnsPage } from "../modules/inventory/ReturnsPage";
 import { parseIssuePath, parseReturnPath } from "../modules/inventory/issuesApi";
 import { InventoryStatisticsPage } from "../modules/inventory/StatisticsPage";
+import { MergeReviewPage } from "../modules/inventory/MergeReviewPage";
 import { StaffImportPage } from "../modules/inventory/StaffImportPage";
 import { LocationsPage } from "../modules/inventory/LocationsPage";
 import { PositionDetailPage, PositionsPage } from "../modules/inventory/PositionsPage";
@@ -224,7 +227,6 @@ import { UsagePage } from "../modules/tenant/UsagePage";
 import { UsersPage } from "../modules/tenant/UsersPage";
 import { DeviationsPage as LicenseDeviationsPage } from "../modules/licensing/DeviationsPage";
 import { CasesPage as LicenseCasesPage } from "../modules/licensing/CasesPage";
-import { ImportPage as LicenseImportPage } from "../modules/licensing/ImportPage";
 import { LicensingOverviewPage } from "../modules/licensing/LicensingOverviewPage";
 import { LicensingEditContext } from "../modules/licensing/shared";
 import { QuotasPage as LicenseQuotasPage } from "../modules/licensing/QuotasPage";
@@ -617,8 +619,10 @@ export function Layout({ me }: LayoutProps) {
     page = <LicensePositionsPage />;
   } else if (path === LICENSING_QUOTAS_PATH && current) {
     page = <LicenseQuotasPage />;
+  } else if (path === LICENSING_MERGE_PATH && current) {
+    page = <MergeReviewPage area="Lizenzverwaltung" />;
   } else if (path === LICENSING_IMPORT_PATH && current) {
-    page = <LicenseImportPage />;
+    page = <StaffImportPage area="Lizenzverwaltung" />;
   } else if (path === LICENSING_CASES_PATH && current) {
     page = <LicenseCasesPage />;
   } else if (path === LICENSING_DEVIATIONS_PATH && current) {
@@ -693,6 +697,8 @@ export function Layout({ me }: LayoutProps) {
     page = <ReturnsPage returnId={returnRoute.id} roles={me.roles} />;
   } else if (path === INVENTORY_STATISTICS_PATH && current) {
     page = <InventoryStatisticsPage />;
+  } else if (path === INVENTORY_MERGE_PATH && current) {
+    page = <MergeReviewPage area="IT-Bestand" />;
   } else if (path === INVENTORY_STAFF_IMPORT_PATH && current) {
     page = <StaffImportPage />;
   } else if (path === INVENTORY_POSITIONS_PATH && current) {

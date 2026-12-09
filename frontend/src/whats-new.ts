@@ -1,7 +1,10 @@
 /**
- * „Was ist neu“: Folien zum letzten großen Release, als Fenster nach der Anmeldung.
+ * „Was ist neu“: Folien zu großen Releases. Die Folien des neuesten großen Releases
+ * (`WHATS_NEW`) erscheinen als Fenster nach der Anmeldung; in den Neuigkeiten hat jedes große
+ * Release seinen Knopf „Highlights ansehen“ in seinem eigenen Abschnitt.
  *
- * Nur bei großen Releases eintragen. Jede Folie: Bereich, Überschrift, zwei bis drei Sätze,
+ * Nur bei großen Releases eintragen (Regel in CLAUDE.md, „Highlights“): neues Modul oder neuer
+ * Bereich, oder eine Änderung, die die Arbeit mehrerer Rollen spürbar ändert. Neueste zuerst. Jede Folie: Bereich, Überschrift, zwei bis drei Sätze,
  * eine gezeichnete Grafik (components/WhatsNewArt.tsx, nur Platzhalter-Daten) und optional ein
  * Link. `roles` schränkt die Folie auf Personen mit einer dieser Rollen ein (Anfang des Namens
  * genügt, z. B. „Software.“); ohne `roles` sieht sie jede Person.
@@ -25,7 +28,42 @@ export interface WhatsNewRelease {
   slides: readonly WhatsNewSlide[];
 }
 
-export const WHATS_NEW: WhatsNewRelease = {
+const STELLENPLAN: WhatsNewRelease = {
+  version: "0.262.0",
+  slides: [
+    {
+      area: "IT-Bestand und Lizenzverwaltung",
+      title: "Ein Stellenplan für beide",
+      text: "IT-Bestand und Lizenzverwaltung nutzen jetzt dieselben Stellen. Abteilung, Person und Bezeichnung gelten in beiden Bereichen; Geräte pflegt der IT-Bestand, Pakete die Lizenzverwaltung.",
+      art: "bestand",
+      roles: ["Bestand.", "Lizenzen."],
+    },
+    {
+      area: "Stellenplan",
+      title: "Zusammenführung prüfen",
+      text: "Beim Update hat die Werkbank nur sicher Zusammengehöriges verbunden. Was du entscheiden musst, steht unter „Zusammenführung prüfen“ in der Lizenzverwaltung und im IT-Bestand. Gelöscht wurde nichts.",
+      art: "abgleich",
+      roles: ["Bestand.Editor", "Lizenzen.Verwaltung"],
+    },
+    {
+      area: "Stellenplan",
+      title: "Ein Abgleich mit der Personalliste",
+      text: "Es gibt nur noch einen Abgleich, in beiden Bereichen derselbe. Personen ohne Konto in Entra stehen jetzt mit ihrem Namen auf der Stelle, Zeilen ohne Namen werden freie Stellen.",
+      art: "abgleich",
+      roles: ["Bestand.Editor", "Lizenzen.Verwaltung"],
+    },
+    {
+      area: "Lizenzverwaltung",
+      title: "Kontingente je Abteilung",
+      text: "Organisationen gibt es nicht mehr. Kontingente hängen an einer Abteilung, und in der Liste der Stellen filterst und gruppierst du nach Abteilung.",
+      art: "hinweis",
+      link: { to: "/m365/lizenzverwaltung/kontingente", label: "Zu den Kontingenten" },
+      roles: ["Lizenzen."],
+    },
+  ],
+};
+
+const SOFTWARE: WhatsNewRelease = {
   version: "0.244.0",
   slides: [
     {
@@ -76,6 +114,17 @@ export const WHATS_NEW: WhatsNewRelease = {
     },
   ],
 };
+
+/** Alle großen Releases mit Folien, neueste zuerst. */
+export const HIGHLIGHTS: readonly WhatsNewRelease[] = [STELLENPLAN, SOFTWARE];
+
+/** Das neueste große Release: seine Folien erscheinen nach der Anmeldung. */
+export const WHATS_NEW: WhatsNewRelease = STELLENPLAN;
+
+/** Folien eines Releases, falls es ein großes Release ist. */
+export function highlightsFor(version: string): WhatsNewRelease | null {
+  return HIGHLIGHTS.find((entry) => entry.version === version) ?? null;
+}
 
 /** Folien, die diese Person sehen darf. */
 export function slidesFor(release: WhatsNewRelease, roles: readonly string[]): WhatsNewSlide[] {

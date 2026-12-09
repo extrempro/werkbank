@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { WhatsNewDialog } from "../components/WhatsNew";
 import { WhatsNewArtwork } from "../components/WhatsNewArt";
 import { markReleaseSeen, RELEASES } from "../release-notes";
-import { slidesFor, WHATS_NEW } from "../whats-new";
+import { highlightsFor, slidesFor, WHATS_NEW, type WhatsNewRelease } from "../whats-new";
 import { ReadingModeButton } from "../components/ReadingMode";
 
 const dateFormat = new Intl.DateTimeFormat("de-DE", { dateStyle: "long" });
@@ -17,19 +17,21 @@ interface NewsPageProps {
   onSeen?: () => void;
   /** Rollen für die Folien von „Was ist neu“ */
   roles?: readonly string[];
-  /** „Highlights ansehen“ anbieten (Release Notes eingeschaltet) */
+  /** „Highlights ansehen“ anbieten (Release Notes eingeschaltet). Oben steht die Karte nur,
+      solange das große Release das neueste ist; sonst im Abschnitt seiner Version. */
   highlights?: boolean;
 }
 
 /** Was sich in der Werkbank geändert hat – nur, was man in der Anwendung bemerkt. */
 export function NewsPage({ onSeen, roles = [], highlights = false }: NewsPageProps) {
-  const [showHighlights, setShowHighlights] = useState(false);
+  const [showHighlights, setShowHighlights] = useState<WhatsNewRelease | null>(null);
   useEffect(() => {
     markReleaseSeen();
     onSeen?.();
   }, [onSeen]);
   const slides = slidesFor(WHATS_NEW, roles);
-  const highlightRelease = RELEASES.find((entry) => entry.version === WHATS_NEW.version);
+  // Oben nur, solange das große Release das neueste in den Neuigkeiten ist
+  const highlightRelease = RELEASES[0]?.version === WHATS_NEW.version ? RELEASES[0] : undefined;
   const first = slides[0];
 
   return (
@@ -55,7 +57,7 @@ export function NewsPage({ onSeen, roles = [], highlights = false }: NewsPagePro
             <button
               type="button"
               className="button button-primary"
-              onClick={() => setShowHighlights(true)}
+              onClick={() => setShowHighlights(WHATS_NEW)}
             >
               Highlights ansehen
             </button>
@@ -63,34 +65,55 @@ export function NewsPage({ onSeen, roles = [], highlights = false }: NewsPagePro
         </section>
       )}
       {showHighlights && (
-        <WhatsNewDialog release={WHATS_NEW} roles={roles} onDone={() => setShowHighlights(false)} />
+        <WhatsNewDialog
+          release={showHighlights}
+          roles={roles}
+          onDone={() => setShowHighlights(null)}
+        />
       )}
-      {RELEASES.map((release) => (
-        <section
-          className="panel news-release"
-          key={release.version}
-          aria-labelledby={`version-${release.version}`}
-        >
-          <div className="panel-head">
-            <h2 id={`version-${release.version}`}>Version {release.version}</h2>
-            <span className="small">{formatDate(release.date)}</span>
-          </div>
-          <div className="news-body">
-            <p>{release.summary}</p>
-            {release.sections.map((section) => (
-              <div key={section.area}>
-                <h3>{section.area}</h3>
-                <ul>
-                  {section.entries.map((entry) => (
-                    <li key={entry}>{entry}</li>
-                  ))}
-                </ul>
-                {section.images && <ReleaseImages images={section.images} />}
-              </div>
-            ))}
-          </div>
-        </section>
-      ))}
+      {RELEASES.map((release) => {
+        const own = highlights ? highlightsFor(release.version) : null;
+        const ownSlides = own ? slidesFor(own, roles) : [];
+        return (
+          <section
+            className="panel news-release"
+            key={release.version}
+            aria-labelledby={`version-${release.version}`}
+          >
+            <div className="panel-head">
+              <h2 id={`version-${release.version}`}>Version {release.version}</h2>
+              <span className="small">{formatDate(release.date)}</span>
+            </div>
+            <div className="news-body">
+              <p>{release.summary}</p>
+              {own && ownSlides.length > 0 && (
+                <p className="no-read">
+                  <span className="small">Großes Release · </span>
+                  <button
+                    type="button"
+                    className="button button-secondary"
+                    aria-label={`Highlights von Version ${release.version} ansehen`}
+                    onClick={() => setShowHighlights(own)}
+                  >
+                    Highlights ansehen
+                  </button>
+                </p>
+              )}
+              {release.sections.map((section) => (
+                <div key={section.area}>
+                  <h3>{section.area}</h3>
+                  <ul>
+                    {section.entries.map((entry) => (
+                      <li key={entry}>{entry}</li>
+                    ))}
+                  </ul>
+                  {section.images && <ReleaseImages images={section.images} />}
+                </div>
+              ))}
+            </div>
+          </section>
+        );
+      })}
     </div>
   );
 }

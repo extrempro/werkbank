@@ -16,6 +16,7 @@ from tests.test_licensing import (
     GROUP_LIMITED,
     HEADERS,
     FakeDirectory,
+    dept,
     post,
 )
 from tests.test_licensing import db as licensing_db  # noqa: F401
@@ -47,18 +48,15 @@ def test_bulk_preview_apply_delete_export(
     extra = post(
         client, "/packages", {"name": "Zusatz A", "group_oid": GROUP_LIMITED, "kind": "zusatz"}
     )
-    org = post(client, "/orgs", {"name": "Organisation A"})[0]
+    dept_a = dept(db, "Fachgruppe A")
+    dept_b = dept(db, "Fachgruppe B")
     ids = [
-        post(
-            client,
-            "/positions",
-            {"org_id": org["id"], "title": f"Stelle {n}", "department": "Fachgruppe A"},
-        )["id"]
+        post(client, "/positions", {"title": f"Stelle {n}", "department_id": dept_a})["id"]
         for n in range(3)
     ]
     client.put(
         f"{BASE}/positions/{ids[0]}",
-        json={"org_id": org["id"], "title": "Stelle 0", "package_ids": [full["id"]]},
+        json={"title": "Stelle 0", "department_id": dept_a, "package_ids": [full["id"]]},
         headers=HEADERS,
     )
 
@@ -108,14 +106,29 @@ def test_bulk_preview_apply_delete_export(
     assert any("mehrere Stellen" in text for text in events)
     assert db.scalar(select(AuditLog.id).where(AuditLog.action == "lizenzen.stellen_mehrfach"))
 
-    # Textfeld, unbekanntes Paket, fehlendes Feld, fremde ID
-    text = {"ids": ids, "action": "setzen", "field": "department", "value": " Fachgruppe B "}
-    assert client.post(f"{BASE}/positions/bulk/apply", json=text, headers=HEADERS).json() == {
+    # Abteilung, Textfeld, unbekanntes Paket, fehlendes Feld, fremde ID
+    move = {"ids": ids, "action": "setzen", "field": "department_id", "value": str(dept_b)}
+    preview = client.post(f"{BASE}/positions/bulk/preview", json=move, headers=HEADERS).json()
+    assert preview["samples"][0]["before"] == "Abt Fachgruppe A"
+    assert preview["samples"][0]["after"] == "Abt Fachgruppe B"
+    assert client.post(f"{BASE}/positions/bulk/apply", json=move, headers=HEADERS).json() == {
         "affected": 3,
         "unchanged": 0,
         "skipped": 0,
         "queued": False,
     }
+    db.expire_all()
+    assert db.get(LicPosition, ids[2]).department_id == dept_b  # type: ignore[union-attr]
+    unknown = {**move, "value": "999999"}
+    assert (
+        client.post(f"{BASE}/positions/bulk/preview", json=unknown, headers=HEADERS).status_code
+        == 422
+    )
+    text = {"ids": ids, "action": "setzen", "field": "group_label", "value": " Gruppe B "}
+    assert (
+        client.post(f"{BASE}/positions/bulk/apply", json=text, headers=HEADERS).json()["affected"]
+        == 3
+    )
     bad = {"ids": ids, "action": "setzen", "field": "package_add", "value": "999999"}
     assert client.post(f"{BASE}/positions/bulk/apply", json=bad, headers=HEADERS).status_code == 422
     nofield = {"ids": ids, "action": "setzen"}
@@ -168,14 +181,10 @@ def test_quota_members_bulk_and_export(
 ) -> None:
     client, _directory = manager
     full = post(client, "/packages", {"name": "E3 full", "group_oid": GROUP_FULL})
-    orgs = post(client, "/orgs", {"name": "Organisation B", "mode": "kontingente"})
-    org = next(entry for entry in orgs if entry["mode"] == "kontingente")
-    other_org = post(client, "/orgs", {"name": "Organisation C", "mode": "kontingente"})
-    other = next(entry for entry in other_org if entry["name"] == "Organisation C")
-    base = {"package_id": full["id"], "amount": 1}
-    first = post(client, "/quotas", {**base, "org_id": org["id"], "name": "Bereich A"})
-    second = post(client, "/quotas", {**base, "org_id": org["id"], "name": "Bereich B"})
-    foreign = post(client, "/quotas", {**base, "org_id": other["id"], "name": "Fremd"})
+    dept_b = dept(db, "B")
+    base = {"package_id": full["id"], "amount": 1, "department_id": dept_b}
+    first = post(client, "/quotas", {**base, "name": "Bereich A"})
+    second = post(client, "/quotas", {**base, "name": "Bereich B"})
     people = [
         ("44444444-4444-4444-4444-444444444444", "Ina Beispiel"),
         ("66666666-6666-6666-6666-666666666666", "Max Muster"),
@@ -187,14 +196,12 @@ def test_quota_members_bulk_and_export(
     # Ina ist schon in Bereich B
     ina = {"oid": people[0][0], "name": "Ina Beispiel", "upn": "ina@example.com"}
     client.post(f"{BASE}/quotas/{second['id']}/members", json=ina, headers=HEADERS)
-    listing = client.get(f"{BASE}/orgs/{org['id']}/quotas").json()
+    listing = client.get(f"{BASE}/quotas", params={"department_id": dept_b}).json()
     ids = {member["name"]: member["id"] for member in listing[0]["members"]}
 
     url = f"{BASE}/quotas/{first['id']}/members/bulk"
     move = {"ids": list(ids.values()), "action": "verschieben", "target_quota_id": second["id"]}
-    # Ziel aus einer anderen Organisation oder ohne Ziel: 422
-    bad = {**move, "target_quota_id": foreign["id"]}
-    assert client.post(f"{url}/preview", json=bad, headers=HEADERS).status_code == 422
+    # Ohne Ziel: 422
     no_target = {**move, "target_quota_id": None}
     assert client.post(f"{url}/preview", json=no_target, headers=HEADERS).status_code == 422
     # Leser darf nicht
@@ -208,7 +215,7 @@ def test_quota_members_bulk_and_export(
     ]
     result = client.post(f"{url}/apply", json=move, headers=HEADERS).json()
     assert result == {"affected": 2, "unchanged": 0, "skipped": 1, "queued": False}
-    listing = client.get(f"{BASE}/orgs/{org['id']}/quotas").json()
+    listing = client.get(f"{BASE}/quotas", params={"department_id": dept_b}).json()
     by_name = {row["name"]: {m["name"] for m in row["members"]} for row in listing}
     assert by_name == {
         "Bereich A": {"Ina Beispiel"},
@@ -230,12 +237,12 @@ def test_quota_members_bulk_and_export(
     } <= actions
 
     # Export: auch für Leser, zwei Blätter
-    exported = leser.post(f"{BASE}/orgs/{org['id']}/quotas/export", headers=HEADERS)
+    exported = leser.post(f"{BASE}/quotas/export", headers=HEADERS)
     assert exported.status_code == 200
     with zipfile.ZipFile(io.BytesIO(exported.content)) as archive:
         quotas = archive.read("xl/worksheets/sheet1.xml").decode()
         persons = archive.read("xl/worksheets/sheet2.xml").decode()
     assert "Bereich B" in quotas and "Überbucht" in quotas
     assert "Otto Muster" in persons and "otto@example.com" in persons
+    assert "Abt B" in quotas
     assert "lizenzen.kontingente_exportiert" in set(db.scalars(select(AuditLog.action)))
-    assert client.post(f"{BASE}/orgs/999999/quotas/export", headers=HEADERS).status_code == 404

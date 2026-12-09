@@ -901,10 +901,15 @@ export interface PositionSummary {
   department_id: number | null;
   department: string;
   person: Person | null;
+  /** Name ohne Konto in Entra (nur ohne Person) */
+  person_text?: string;
+  staff_group?: string;
   workplaces: number;
   hardware: number;
   /** Standorte der Arbeitsplätze, z. B. „Haus Nord, Haus Süd“; leer ohne Arbeitsplatz */
   sites: string;
+  /** Ohne Konto und ohne Arbeitsplatz und Hardware: in der Liste ausgeblendet */
+  hidden?: boolean;
 }
 
 /** Hardware an einem Arbeitsplatz der Stelle (nicht direkt an der Stelle). */
@@ -928,7 +933,10 @@ export interface Position extends PositionSummary {
 export interface PositionInput {
   name: string;
   department_id: number | null;
+  staff_group: string;
   person: Person | null;
+  /** Name ohne Konto in Entra; gilt nur ohne Person */
+  person_text: string;
   note: string;
 }
 
@@ -1075,6 +1083,8 @@ export interface PageOf<T> {
   ids?: number[];
   /** Gruppen der ganzen Trefferliste (nur beim Gruppieren) */
   groups?: GroupCount[];
+  /** Stellen: Treffer, die ausgeblendet sind (ohne Konto, ohne Arbeitsplatz und Hardware) */
+  hidden?: number;
 }
 
 export function fetchPositions(
@@ -1082,8 +1092,10 @@ export function fetchPositions(
   offset = 0,
   limit = PAGE_SIZE,
   view?: ListView,
+  showHidden = false,
 ): Promise<PageOf<PositionSummary>> {
-  return getJson(`${BASE}/positions?${listQuery({}, query, offset, limit, view)}`);
+  const base: Record<string, string> = showHidden ? { hidden: "true" } : {};
+  return getJson(`${BASE}/positions?${listQuery(base, query, offset, limit, view)}`);
 }
 
 /** Filter einer Liste für den Excel-Export; mit `ids` nur die gewählten. */

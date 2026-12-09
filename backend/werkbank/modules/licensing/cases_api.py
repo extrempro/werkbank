@@ -5,7 +5,7 @@ weg ist (Person verknüpft, Stelle frei, Bezeichnung geändert); das prüft jede
 Audit und Verlauf nennen nur, was entschieden wurde, keine Namen.
 """
 
-from datetime import datetime
+from datetime import UTC, datetime
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request, Response
@@ -22,17 +22,27 @@ from werkbank.core.deps import DbDep, SettingsDep, require_roles
 from werkbank.core.roles import Role
 from werkbank.core.sessions import CurrentUser
 from werkbank.core.xlsx import XLSX_TYPE, Cell, Sheet, workbook
+from werkbank.modules.inventory.models import InventoryDepartment, InventoryPosition
 from werkbank.modules.licensing.api import PersonIn, _audit, _event, line
-from werkbank.modules.licensing.models import LicCase, LicOrg, LicPosition
+from werkbank.modules.licensing.models import LicCase, LicPosition
 from werkbank.modules.licensing.name_links import remember
-from werkbank.modules.licensing.reconcile import (
-    KIND_MISSING,
-    KIND_PERSON,
-    KIND_TITLE,
-    close_case,
-)
 
 router = APIRouter(prefix="/api/licensing/cases")
+
+# Arten aus dem früheren Abgleich der Lizenzverwaltung mit der Personalliste. Neue Vorgänge
+# entstehen nicht mehr (der Abgleich ist jetzt der gemeinsame im IT-Bestand); offene bleiben
+# zum Abarbeiten.
+KIND_PERSON = "person"
+KIND_TITLE = "bezeichnung"
+KIND_MISSING = "nicht_in_liste"
+
+
+def close_case(case: LicCase, user_name: str, resolution: str) -> None:
+    case.status = "erledigt"
+    case.closed_at = datetime.now(UTC)
+    case.closed_by = user_name
+    case.resolution = resolution[:300]
+
 
 Manager = Annotated[CurrentUser, Depends(require_roles(Role.LICENSE_MANAGER))]
 CaseId = Annotated[int, Path(ge=1)]
@@ -58,9 +68,9 @@ class CaseOut(BaseModel):
     kind_label: str
     status: str
     position_id: int
-    org_name: str
+    number: str
+    department: str
     title: str
-    cost_center: str
     staff_group: str
     # Person auf der Stelle (aus Entra oder als Text)
     person_oid: str | None
@@ -107,7 +117,7 @@ def settle(db: Session) -> int:
     return closed
 
 
-def _out(case: LicCase, position: LicPosition, org_name: str) -> CaseOut:
+def _out(case: LicCase, position: LicPosition, department: str) -> CaseOut:
     detail = case.detail or {}
     raw = detail.get("candidates")
     candidates = [
@@ -127,9 +137,9 @@ def _out(case: LicCase, position: LicPosition, org_name: str) -> CaseOut:
         kind_label=KIND_LABELS.get(case.kind, case.kind),
         status=case.status,
         position_id=position.id,
-        org_name=org_name,
+        number=position.number,
+        department=department,
         title=position.title,
-        cost_center=position.cost_center,
         staff_group=position.staff_group,
         person_oid=position.person_oid,
         person_name=position.person_name,
@@ -147,16 +157,17 @@ def _out(case: LicCase, position: LicPosition, org_name: str) -> CaseOut:
 
 def _query(db: Session, status: str, ids: list[int] | None = None) -> list[CaseOut]:
     query = (
-        select(LicCase, LicPosition, LicOrg.name)
+        select(LicCase, LicPosition, InventoryDepartment.name)
         .join(LicPosition, LicPosition.id == LicCase.position_id)
-        .join(LicOrg, LicOrg.id == LicPosition.org_id)
+        .join(InventoryPosition, InventoryPosition.id == LicPosition.inventory_position_id)
+        .outerjoin(InventoryDepartment, InventoryDepartment.id == InventoryPosition.department_id)
         .order_by(LicCase.created_at.desc(), LicCase.id.desc())
     )
     if status != "alle":
         query = query.where(LicCase.status == status)
     if ids is not None:
         query = query.where(LicCase.id.in_(set(ids)))
-    return [_out(case, position, org) for case, position, org in db.execute(query).all()]
+    return [_out(case, position, dept or "") for case, position, dept in db.execute(query).all()]
 
 
 @router.get("")
@@ -200,8 +211,8 @@ def _done(
     _event(db, position.id, user, f"Vorgang „{KIND_LABELS[case.kind]}“: {resolution}")
     _audit(db, request, user, f"vorgang_{action}", "vorgang", case.id, {"art": case.kind})
     db.commit()
-    org = db.get(LicOrg, position.org_id)
-    return _out(case, position, org.name if org else "")
+    dept = db.get(InventoryDepartment, position.department_id) if position.department_id else None
+    return _out(case, position, dept.name if dept else "")
 
 
 @router.post("/{case_id}/person")
@@ -211,12 +222,15 @@ def link_person(
     """Person aus Entra mit der Stelle verknüpfen (der Name als Text entfällt)."""
     case, position = _open(db, case_id, KIND_PERSON)
     other = db.scalar(
-        select(LicPosition).where(LicPosition.person_oid == body.oid, LicPosition.id != position.id)
+        select(InventoryPosition).where(
+            InventoryPosition.person_oid == body.oid,
+            InventoryPosition.id != position.inventory_position_id,
+        )
     )
     if other is not None:
         raise HTTPException(
             status_code=409,
-            detail=f"Die Person steht schon auf der Stelle „{other.title}“.",
+            detail=f"Die Person steht schon auf der Stelle „{other.number} {other.name}“.",
         )
     position.person_oid = body.oid
     position.person_name = body.name
@@ -242,7 +256,7 @@ def without_account(request: Request, case_id: CaseId, user: Manager, db: DbDep)
 
 
 class TitleIn(BaseModel):
-    title: str = Field(min_length=1, max_length=160)
+    title: str = Field(min_length=1, max_length=120)
 
     @field_validator("title")
     @classmethod
@@ -410,9 +424,9 @@ def export_cases(body: ExportIn, user: Manager, db: DbDep) -> Response:
         [
             "Art",
             "Status",
-            "Organisation",
+            "Nummer",
             "Stelle",
-            "Kostenstelle",
+            "Abteilung",
             "Person auf der Stelle",
             "Name in der Liste",
             "Angelegt",
@@ -425,9 +439,9 @@ def export_cases(body: ExportIn, user: Manager, db: DbDep) -> Response:
             [
                 row.kind_label,
                 row.status,
-                row.org_name,
+                row.number,
                 row.title,
-                row.cost_center,
+                row.department,
                 row.person_name or row.person_text or "frei",
                 row.list_name,
                 row.created_at.date(),

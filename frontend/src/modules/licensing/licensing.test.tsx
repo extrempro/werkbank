@@ -1,15 +1,14 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { areasFor } from "../../navigation";
-import type { Org, Overview, Package, Position } from "./api";
+import type { Department, Overview, Package, Position } from "./api";
 import { LicensingOverviewPage } from "./LicensingOverviewPage";
 import { PackagesPage } from "./PackagesPage";
 import { PositionsPage } from "./PositionsPage";
 import { DeviationsPage } from "./DeviationsPage";
-import { ImportPage } from "./ImportPage";
 import { QuotasPage } from "./QuotasPage";
 import { InventoryLicenseBlock } from "./InventoryLicenseBlock";
-import type { Deviation, DeviationList, ImportPreview, LicenseCase, Quota } from "./api";
+import type { Deviation, DeviationList, LicenseCase, Quota } from "./api";
 import { CasesPage } from "./CasesPage";
 
 afterEach(() => {
@@ -60,20 +59,20 @@ const PACKAGES: Package[] = [
   },
 ];
 
-const ORGS: Org[] = [
-  { id: 1, name: "Organisation A", mode: "stellen", sort: 0, positions: 3 },
-  { id: 2, name: "Organisation B", mode: "kontingente", sort: 1, positions: 0 },
+const DEPARTMENTS: Department[] = [
+  { id: 1, name: "Fachgruppe A", positions: 2, quotas: 1 },
+  { id: 2, name: "Fachgruppe B", positions: 1, quotas: 0 },
 ];
 
 function position(overrides: Partial<Position>): Position {
   return {
     id: 1,
-    org_id: 1,
-    org_name: "Organisation A",
+    stelle_id: 101,
+    number: "ST-001",
     title: "Sachbearbeitung",
+    department_id: 1,
+    department_name: "Fachgruppe A",
     staff_group: "",
-    cost_center: "KST 100",
-    department: "Fachgruppe A",
     group_label: "Gruppe 1",
     person_oid: null,
     person_name: "",
@@ -85,9 +84,6 @@ function position(overrides: Partial<Position>): Position {
     created_at: "2026-12-01T08:00:00Z",
     updated_at: "2026-12-01T08:00:00Z",
     deviations: [],
-    inventory_position_id: null,
-    inventory_label: null,
-    inventory_via: null,
     ...overrides,
   };
 }
@@ -98,7 +94,14 @@ const POSITIONS: Position[] = [
     person_oid: "44444444-4444-4444-4444-444444444444",
     person_name: "Ina Beispiel",
   }),
-  position({ id: 2, title: "Assistenz", cost_center: "KST 200", person_text: "Max Muster" }),
+  position({
+    id: 2,
+    number: "ST-002",
+    title: "Assistenz",
+    department_id: 2,
+    department_name: "Fachgruppe B",
+    person_text: "Max Muster",
+  }),
   position({
     id: 3,
     title: "Leitung",
@@ -143,6 +146,7 @@ describe("Navigation", () => {
       "/m365/lizenzen",
       "/m365/lizenzverwaltung/vorgaenge",
       "/m365/lizenzverwaltung/import",
+      "/m365/lizenzverwaltung/zusammenfuehrung",
       "/m365/benutzer",
       "/m365/dienststatus",
       "/m365/nutzung",
@@ -189,8 +193,8 @@ describe("Übersicht", () => {
       ],
       groups: ["Gruppe 1", "-"],
       license_names: ["Microsoft 365 E3"],
-      cost_centers: [
-        { cost_center: "KST 100", counts: { "Gruppe 1": { "Microsoft 365 E3": 3 } }, total: 4 },
+      departments: [
+        { department: "Fachgruppe A", counts: { "Gruppe 1": { "Microsoft 365 E3": 3 } }, total: 4 },
       ],
       packages: [
         { id: 1, name: "E3 full", sku_name: "Microsoft 365 E3", planned: 3, members: 4 },
@@ -222,7 +226,6 @@ describe("Pakete", () => {
   it("zeigt Dienste an und aus, Hinweise und fragt vor dem Löschen", async () => {
     const calls = stubFetch({
       "GET /api/licensing/packages": PACKAGES,
-      "GET /api/licensing/orgs": ORGS,
       "DELETE /api/licensing/packages/1": null,
     });
     render(<PackagesPage />);
@@ -240,9 +243,8 @@ describe("Pakete", () => {
         .getByText(/Intune/)
         .closest("li")?.className,
     ).toBe("lz-off");
-    // Organisation mit Stellen hat keinen Löschknopf
-    expect(screen.queryByRole("button", { name: "Organisation A löschen" })).toBeNull();
-    expect(screen.getByRole("button", { name: "Organisation B löschen" })).toBeTruthy();
+    // Organisationen gibt es nicht mehr (gemeinsamer Stellenplan mit Abteilungen)
+    expect(screen.queryByRole("heading", { name: "Organisationen" })).toBeNull();
 
     fireEvent.click(screen.getByRole("button", { name: "E3 full löschen" }));
     const dialog = await screen.findByRole("alertdialog");
@@ -253,7 +255,7 @@ describe("Pakete", () => {
   });
 
   it("verlangt Gruppe und Namen für ein neues Paket", async () => {
-    stubFetch({ "GET /api/licensing/packages": [], "GET /api/licensing/orgs": [] });
+    stubFetch({ "GET /api/licensing/packages": [] });
     render(<PackagesPage />);
     fireEvent.click(await screen.findByRole("button", { name: "Paket anlegen" }));
     fireEvent.click(screen.getByRole("button", { name: "Paket speichern" }));
@@ -264,7 +266,7 @@ describe("Pakete", () => {
 describe("Stellen", () => {
   const routes = {
     "GET /api/licensing/positions": POSITIONS,
-    "GET /api/licensing/orgs": ORGS,
+    "GET /api/licensing/departments": DEPARTMENTS,
     "GET /api/licensing/packages": PACKAGES,
   };
 
@@ -277,11 +279,11 @@ describe("Stellen", () => {
     expect(screen.getByText("1 von 3 Stellen")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: /^Alle/ }));
 
-    fireEvent.change(screen.getByLabelText("Gruppieren"), { target: { value: "kostenstelle" } });
-    expect(screen.getByRole("button", { name: /KST 100/ }).getAttribute("aria-expanded")).toBe(
+    fireEvent.change(screen.getByLabelText("Gruppieren"), { target: { value: "abteilung" } });
+    expect(screen.getByRole("button", { name: /Fachgruppe A/ }).getAttribute("aria-expanded")).toBe(
       "true",
     );
-    expect(window.location.search).toContain("gruppe=kostenstelle");
+    expect(window.location.search).toContain("gruppe=abteilung");
 
     fireEvent.change(screen.getByLabelText("Gruppieren"), { target: { value: "keine" } });
     fireEvent.click(screen.getByRole("button", { name: "Stelle" }));
@@ -361,15 +363,29 @@ describe("Stellen", () => {
       "GET /api/licensing/positions/2": {
         ...POSITIONS[1],
         events: [
-          { at: "2026-12-01T09:00:00Z", user_name: "Rita Reviewer", text: "Gruppe geändert" },
+          {
+            at: "2026-12-01T09:00:00Z",
+            user_name: "Rita Reviewer",
+            text: "Gruppe geändert",
+            source: "lizenz",
+          },
+          { at: "2026-12-01T08:00:00Z", user_name: "", text: "Stelle angelegt", source: "bestand" },
         ],
+        inventory: { hardware: 2, workplaces: 1 },
+        deviation_details: [],
       },
     });
     render(<PositionsPage />);
     await screen.findByRole("table", { name: "Stellen" });
     const row = screen.getByRole("rowheader", { name: /Assistenz/ }).closest("tr");
-    fireEvent.click(within(row as HTMLElement).getByText("KST 200"));
+    fireEvent.click(within(row as HTMLElement).getByText("Fachgruppe B"));
     expect(window.location.search).toContain("auswahl=2");
+    // Die gemeinsame Stelle: was der IT-Bestand hat, mit Link dorthin; Verlauf aus beiden Bereichen
+    expect(await screen.findByText(/1 Arbeitsplatz, 2 Geräte/)).toBeTruthy();
+    expect(
+      screen.getByRole("link", { name: "Stelle ST-002 im IT-Bestand" }).getAttribute("href"),
+    ).toBe("/bestand/stellen/101");
+    expect(screen.getByText(/· IT-Bestand/)).toBeTruthy();
   });
 });
 
@@ -378,7 +394,7 @@ describe("Stelle mit mehreren Paketen", () => {
     const extra = { ...PACKAGES[0], id: 9, name: "Zusatz A", kind: "zusatz" as const };
     const calls = stubFetch({
       "GET /api/licensing/positions": POSITIONS,
-      "GET /api/licensing/orgs": ORGS,
+      "GET /api/licensing/departments": DEPARTMENTS,
       "GET /api/licensing/packages": [...PACKAGES, extra],
       "POST /api/licensing/positions": { ...POSITIONS[0], id: 7, events: [] },
     });
@@ -388,7 +404,7 @@ describe("Stelle mit mehreren Paketen", () => {
     fireEvent.change(document.getElementById("lz-stelle") as HTMLInputElement, {
       target: { value: "Verwaltung" },
     });
-    fireEvent.change(document.getElementById("lz-org") as HTMLSelectElement, {
+    fireEvent.change(document.getElementById("lz-abteilung") as HTMLSelectElement, {
       target: { value: "1" },
     });
     const basis = screen.getByLabelText("Basispaket") as HTMLSelectElement;
@@ -401,6 +417,7 @@ describe("Stelle mit mehreren Paketen", () => {
     await waitFor(() =>
       expect(calls.find((call) => call.method === "POST")?.body).toMatchObject({
         package_ids: [9, 1],
+        department_id: 1,
       }),
     );
   });
@@ -451,9 +468,9 @@ describe("Abgleich", () => {
     in_entra: [limited],
     position: {
       id: 1,
+      number: "ST-001",
       title: "Sachbearbeitung",
-      org_name: "Organisation A",
-      cost_center: "KST 100",
+      department: "Fachgruppe A",
     },
     fixes: [{ action: "paket_tauschen", label: "Plan an Entra anpassen", after: "E3 limited" }],
   };
@@ -530,9 +547,9 @@ describe("Abgleich", () => {
     });
     expect(within(sheet).getByRole("region", { name: "Geplant" })).toHaveTextContent("E3 full");
     expect(within(sheet).getByRole("region", { name: "In Entra" })).toHaveTextContent("E3 limited");
-    expect(within(sheet).getByRole("link", { name: "Sachbearbeitung" }).getAttribute("href")).toBe(
-      "/m365/lizenzverwaltung/stellen?auswahl=1",
-    );
+    expect(
+      within(sheet).getByRole("link", { name: "ST-001 Sachbearbeitung" }).getAttribute("href"),
+    ).toBe("/m365/lizenzverwaltung/stellen?auswahl=1");
     // Entra-Seite: Gruppen zum Kopieren und Link ins Admin Center
     expect(within(sheet).getByText(/Aufnehmen in/)).toHaveTextContent("LIC-E3-Full");
     expect(
@@ -601,7 +618,7 @@ describe("Stellen mit Abweichung", () => {
   it("zeigt die Zahl in der Liste und filtert danach", async () => {
     stubFetch({
       "GET /api/licensing/positions": POSITIONS,
-      "GET /api/licensing/orgs": ORGS,
+      "GET /api/licensing/departments": DEPARTMENTS,
       "GET /api/licensing/packages": PACKAGES,
     });
     render(<PositionsPage />);
@@ -612,216 +629,6 @@ describe("Stellen mit Abweichung", () => {
   });
 });
 
-describe("Abgleich mit der Personalliste", () => {
-  const sheet = {
-    name: "Personalliste",
-    org_id: null,
-    columns: [
-      { header: "Bezeichnung d.KST", role: "cost_center" },
-      { header: "Vorname", role: "given_name" },
-      { header: "Vorsatzwort", role: "name_prefix" },
-      { header: "Nachname", role: "surname" },
-      { header: "Beschäftigungs-Gruppe", role: "staff_group" },
-    ],
-    rows: [
-      ["Verwaltung", "Ina", "", "Beispiel", "Sachbearbeitung"],
-      ["Technik", "Kim", "", "Neu", ""],
-    ],
-  };
-  const preview: ImportPreview = {
-    counts: { anlegen: 2, vorgang_person: 1, vorgang_bezeichnung: 1, vorgang_nicht_in_liste: 1 },
-    people_error: "",
-    untouched_free: 3,
-    missing: [
-      {
-        position_id: 9,
-        org_name: "Organisation A",
-        title: "Hilfe",
-        cost_center: "Technik",
-        person_name: "Olga Alt",
-        person_oid: "o-olga",
-      },
-    ],
-    rows: [
-      {
-        id: "Personalliste:1",
-        sheet: "Personalliste",
-        line: 1,
-        cost_center: "Verwaltung",
-        name: "Ina Beispiel",
-        staff_group: "Sachbearbeitung",
-        title: "Sachbearbeitung",
-        title_open: false,
-        match: "eindeutig",
-        person: { oid: "o-ina", name: "Ina Beispiel", upn: "ina@example.com", enabled: true },
-        candidates: [],
-        action: "anlegen",
-        changes: [],
-        cases: [],
-        note: "",
-        existing_id: null,
-      },
-      {
-        id: "Personalliste:2",
-        sheet: "Personalliste",
-        line: 2,
-        cost_center: "Technik",
-        name: "Kim Neu",
-        staff_group: "",
-        title: "Technik",
-        title_open: true,
-        match: "mehrdeutig",
-        person: null,
-        candidates: [],
-        action: "anlegen",
-        changes: [],
-        cases: ["bezeichnung", "person"],
-        note: "",
-        existing_id: null,
-      },
-    ],
-  };
-
-  it("liest, ordnet Spalten zu, zeigt die Vorschau und übernimmt", async () => {
-    const calls = stubFetch({
-      "GET /api/licensing/orgs": ORGS,
-      "GET /api/licensing/packages": PACKAGES,
-      "POST /api/licensing/import/read": { sheets: [sheet] },
-      "POST /api/licensing/import/preview": preview,
-      "POST /api/licensing/import/apply": {
-        created: 2,
-        updated: 0,
-        unchanged: 0,
-        skipped: 0,
-        cases_new: 3,
-        cases_closed: 0,
-      },
-    });
-    render(<ImportPage />);
-    fireEvent.change(screen.getByLabelText(/Excel-Datei/), {
-      target: { files: [new File(["x"], "liste.xlsx")] },
-    });
-    expect(await screen.findByText(/Blatt „Personalliste“ übernehmen/)).toBeTruthy();
-    expect(
-      (screen.getByLabelText("Spalte Vorsatzwort übernehmen als") as HTMLSelectElement).value,
-    ).toBe("name_prefix");
-    const fallback = screen.getByLabelText(/Paket für neue Stellen/, {
-      selector: "select",
-    }) as HTMLSelectElement;
-    await waitFor(() => expect(fallback.options.length).toBeGreaterThan(1));
-    fireEvent.change(fallback, { target: { value: "2" } });
-    const next = screen.getByRole("button", { name: "Weiter zur Vorschau" });
-    expect(next).toBeDisabled();
-    fireEvent.change(screen.getByLabelText("Organisation für Personalliste"), {
-      target: { value: "1" },
-    });
-    fireEvent.click(next);
-    const table = await screen.findByRole("table", { name: "Zeilen der Personalliste" });
-    expect(calls.find((call) => call.url.endsWith("/import/preview"))?.body).toMatchObject({
-      sheets: [{ default_package_id: 2, org_id: 1, roles: sheet.columns.map((c) => c.role) }],
-    });
-    expect(
-      screen.getByText(
-        (_, element) =>
-          element?.tagName === "LI" &&
-          (element.textContent ?? "").startsWith("3 Vorgänge zum Durcharbeiten"),
-      ),
-    ).toBeTruthy();
-    expect(within(table).getByText("vorläufig")).toBeTruthy();
-    expect(within(table).getByText("Bezeichnung fehlt")).toBeTruthy();
-    expect(screen.getByRole("heading", { name: /Nicht in der Personalliste \(1\)/ })).toBeTruthy();
-    // Filter „Mit Vorgang“
-    fireEvent.change(screen.getByLabelText("Ergebnis"), { target: { value: "vorgang" } });
-    expect(within(table).queryByText("Sachbearbeitung")).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Abgleich übernehmen" }));
-    const dialog = await screen.findByRole("alertdialog");
-    fireEvent.click(within(dialog).getByRole("button", { name: "Übernehmen" }));
-    await screen.findByRole("heading", { name: "Abgleich übernommen" });
-    expect(calls.find((call) => call.url.endsWith("/import/apply"))?.body).toMatchObject({
-      sheets: [{ org_id: 1, default_package_id: 2 }],
-    });
-    expect(screen.getByRole("link", { name: "Zu den Vorgängen" })).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Weitere Liste abgleichen" }));
-    expect(screen.getByRole("button", { name: "Datei auswählen" })).toBeTruthy();
-  });
-
-  it("zeigt den Grund eines Vorschlags und vergisst gemerkte Zuordnungen", async () => {
-    const similar = {
-      ...preview.rows[1]!,
-      id: "Personalliste:3",
-      line: 3,
-      name: "Alex Ost",
-      match: "aehnlich" as const,
-      cases: ["person" as const],
-      candidates: [
-        {
-          oid: "o-alex",
-          name: "Alexander Ost",
-          upn: "alex@example.com",
-          enabled: true,
-          reason: "Kurzform des Vornamens",
-        },
-      ],
-    };
-    const remembered = {
-      ...preview.rows[0]!,
-      person: { ...preview.rows[0]!.person!, reason: "gemerkte Zuordnung" },
-    };
-    const calls = stubFetch({
-      "GET /api/licensing/orgs": ORGS,
-      "GET /api/licensing/packages": PACKAGES,
-      "GET /api/licensing/name-links": [
-        {
-          id: 4,
-          list_name: "Anna Maria Probe",
-          person_oid: "o-anna",
-          person_name: "Anna Probe",
-          person_upn: "anna@example.com",
-          created_at: "2026-12-03T08:00:00Z",
-          created_by: "Lea Leitung",
-        },
-      ],
-      "DELETE /api/licensing/name-links/4": { deleted: true },
-      "POST /api/licensing/import/read": { sheets: [{ ...sheet, org_id: 1 }] },
-      "POST /api/licensing/import/preview": { ...preview, rows: [remembered, similar] },
-    });
-    render(<ImportPage />);
-    const links = await screen.findByRole("region", { name: /Gemerkte Zuordnungen \(1\)/ });
-    expect(within(links).getByText("Anna Maria Probe")).toBeTruthy();
-    fireEvent.click(within(links).getByRole("button", { name: "Vergessen" }));
-    const dialog = await screen.findByRole("alertdialog");
-    fireEvent.click(within(dialog).getByRole("button", { name: "Vergessen" }));
-    await screen.findByText("Noch keine Zuordnungen gemerkt.");
-    expect(calls.some((call) => call.method === "DELETE")).toBe(true);
-
-    fireEvent.change(screen.getByLabelText(/Excel-Datei/), {
-      target: { files: [new File(["x"], "liste.xlsx")] },
-    });
-    fireEvent.click(await screen.findByRole("button", { name: "Weiter zur Vorschau" }));
-    const table = await screen.findByRole("table", { name: "Zeilen der Personalliste" });
-    expect(within(table).getByText(/gemerkte Zuordnung/)).toBeTruthy();
-    expect(
-      within(table).getByText("Vorschlag: Alexander Ost (Kurzform des Vornamens)"),
-    ).toBeTruthy();
-  });
-
-  it("übernimmt nicht ohne Verbindung zu Entra", async () => {
-    stubFetch({
-      "GET /api/licensing/orgs": ORGS,
-      "GET /api/licensing/packages": PACKAGES,
-      "POST /api/licensing/import/read": { sheets: [{ ...sheet, org_id: 1 }] },
-      "POST /api/licensing/import/preview": { ...preview, people_error: "Kein Zugang." },
-    });
-    render(<ImportPage />);
-    fireEvent.change(screen.getByLabelText(/Excel-Datei/), {
-      target: { files: [new File(["x"], "liste.xlsx")] },
-    });
-    fireEvent.click(await screen.findByRole("button", { name: "Weiter zur Vorschau" }));
-    expect(await screen.findByText(/Ohne Entra lässt sich nicht abgleichen/)).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Abgleich übernehmen" })).toBeDisabled();
-  });
-});
-
 describe("Vorgänge", () => {
   const base: LicenseCase = {
     id: 1,
@@ -829,9 +636,9 @@ describe("Vorgänge", () => {
     kind_label: "Person in Entra nicht eindeutig",
     status: "offen",
     position_id: 7,
-    org_name: "Organisation A",
+    number: "ST-007",
+    department: "Technik",
     title: "Technik",
-    cost_center: "Technik",
     staff_group: "",
     person_oid: null,
     person_name: "",
@@ -956,7 +763,8 @@ describe("Vorgänge", () => {
 describe("Kontingente", () => {
   const quota: Quota = {
     id: 5,
-    org_id: 2,
+    department_id: 1,
+    department_name: "Fachgruppe A",
     name: "Bereich A",
     package_id: 1,
     package_name: "E3 full",
@@ -991,9 +799,9 @@ describe("Kontingente", () => {
 
   it("zeigt Plätze, Abgleich je Person und entfernt nach Rückfrage", async () => {
     const calls = stubFetch({
-      "GET /api/licensing/orgs": ORGS,
+      "GET /api/licensing/departments": DEPARTMENTS,
       "GET /api/licensing/packages": PACKAGES,
-      "GET /api/licensing/orgs/2/quotas": [quota],
+      "GET /api/licensing/quotas": [quota],
       "DELETE /api/licensing/quotas/5/members/o-max": { ...quota, members: [quota.members[0]] },
     });
     render(<QuotasPage />);
@@ -1017,9 +825,9 @@ describe("Kontingente", () => {
       samples: [{ id: 51, title: "Ina Beispiel", before: "Bereich A", after: "Bereich B" }],
     };
     const calls = stubFetch({
-      "GET /api/licensing/orgs": ORGS,
+      "GET /api/licensing/departments": DEPARTMENTS,
       "GET /api/licensing/packages": PACKAGES,
-      "GET /api/licensing/orgs/2/quotas": [quota, other],
+      "GET /api/licensing/quotas": [quota, other],
       "POST /api/licensing/quotas/5/members/bulk/preview": preview,
       "POST /api/licensing/quotas/5/members/bulk/apply": { affected: 2, unchanged: 0, skipped: 0 },
     });
@@ -1038,28 +846,29 @@ describe("Kontingente", () => {
 
   it("exportiert die Kontingente als Excel", async () => {
     const calls = stubFetch({
-      "GET /api/licensing/orgs": ORGS,
+      "GET /api/licensing/departments": DEPARTMENTS,
       "GET /api/licensing/packages": PACKAGES,
-      "GET /api/licensing/orgs/2/quotas": [quota],
+      "GET /api/licensing/quotas": [quota],
     });
     render(<QuotasPage />);
     fireEvent.click(await screen.findByRole("button", { name: "Excel-Export" }));
     await waitFor(() =>
-      expect(calls.some((call) => call.url.endsWith("/orgs/2/quotas/export"))).toBe(true),
+      expect(calls.some((call) => call.url.endsWith("/quotas/export"))).toBe(true),
     );
   });
 
   it("verlangt Bereich und eine ganze Zahl als Menge", async () => {
     stubFetch({
-      "GET /api/licensing/orgs": ORGS,
+      "GET /api/licensing/departments": DEPARTMENTS,
       "GET /api/licensing/packages": PACKAGES,
-      "GET /api/licensing/orgs/2/quotas": [],
+      "GET /api/licensing/quotas": [],
     });
     render(<QuotasPage />);
     fireEvent.click(await screen.findByRole("button", { name: "Kontingent anlegen" }));
     fireEvent.change(screen.getByLabelText(/Menge/), { target: { value: "zwei" } });
     fireEvent.click(screen.getByRole("button", { name: "Kontingent speichern" }));
-    expect(await screen.findByText("2 Angaben fehlen noch.")).toBeTruthy();
+    // Abteilung, Bereich und Menge
+    expect(await screen.findByText("3 Angaben fehlen noch.")).toBeTruthy();
   });
 });
 
@@ -1067,7 +876,7 @@ describe("Lizenz im IT-Bestand", () => {
   it("zeigt Plan, Stand in Entra, Dienste und Abweichungen", async () => {
     stubFetch({
       "GET /api/inventory/positions/7/license": {
-        via: "person",
+        via: "stelle",
         planned_package: "E3 limited",
         planned_license: "Microsoft 365 E3",
         services: [
@@ -1083,7 +892,7 @@ describe("Lizenz im IT-Bestand", () => {
     });
     render(<InventoryLicenseBlock positionId={7} />);
     expect(await screen.findByText("E3 limited")).toBeTruthy();
-    expect(screen.getByText("über die Person")).toBeTruthy();
+    expect(screen.getByText("an dieser Stelle geplant")).toBeTruthy();
     expect(screen.getByText("E3 full")).toBeTruthy();
     expect(screen.getByText("Planung und Entra passen nicht")).toBeTruthy();
     expect(screen.queryByRole("link", { name: "In der Lizenzverwaltung öffnen" })).toBeNull();

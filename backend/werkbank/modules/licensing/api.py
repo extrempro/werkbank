@@ -12,18 +12,27 @@ from typing import Annotated, Literal
 from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request, status
 from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import func, select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import InstrumentedAttribute, Session
 
 from werkbank.core.audit import write_audit
 from werkbank.core.deps import DbDep, require_roles
+from werkbank.core.models import User
 from werkbank.core.roles import Role
 from werkbank.core.sessions import CurrentUser, now_utc
-from werkbank.modules.inventory.models import InventoryPosition
+from werkbank.modules.inventory.models import (
+    InventoryDepartment,
+    InventoryEvent,
+    InventoryHardware,
+    InventoryIssue,
+    InventoryPosition,
+    InventoryWorkplacePosition,
+)
 from werkbank.modules.inventory.people import (
     PeopleError,
     PeopleFinder,
     get_people_finder,
 )
+from werkbank.modules.inventory.staff import add_staff_event, next_number
 from werkbank.modules.licensing.deviations import compute, record_seen
 from werkbank.modules.licensing.deviations import planned_by_sku as planned_by_sku_of
 from werkbank.modules.licensing.entra import (
@@ -34,7 +43,6 @@ from werkbank.modules.licensing.entra import (
     service_group,
 )
 from werkbank.modules.licensing.models import (
-    LicOrg,
     LicPackage,
     LicPosition,
     LicPositionEvent,
@@ -53,7 +61,6 @@ Manager = Annotated[CurrentUser, Depends(require_roles(Role.LICENSE_MANAGER))]
 Reader = Annotated[CurrentUser, Depends(require_roles(Role.LICENSE_READER, Role.LICENSE_MANAGER))]
 DirectoryDep = Annotated[LicenseDirectory, Depends(get_directory)]
 PackageId = Annotated[int, Path(ge=1)]
-OrgId = Annotated[int, Path(ge=1)]
 PositionId = Annotated[int, Path(ge=1)]
 _OID = re.compile(r"^[0-9a-fA-F-]{36}$")
 _CONTROL = re.compile(r"[\x00-\x1f\x7f]")
@@ -61,12 +68,9 @@ _CONTROL = re.compile(r"[\x00-\x1f\x7f]")
 FIELD_LABELS = {
     "title": "Stelle",
     "staff_group": "Beschäftigungsgruppe",
-    "cost_center": "Kostenstelle",
-    "department": "Abteilung",
+    "department_id": "Abteilung",
     "group_label": "Gruppe",
-    "org_id": "Organisation",
     "note": "Notiz",
-    "inventory_position_id": "Verknüpfung mit dem IT-Bestand",
 }
 
 
@@ -370,97 +374,45 @@ def refresh_all_packages(
     return list_packages(user, db)
 
 
-# --- Organisationen ---------------------------------------------------------------------------
+# --- Abteilungen ------------------------------------------------------------------------------
 
 
-class OrgIn(BaseModel):
-    name: str = Field(min_length=1, max_length=120)
-    mode: Literal["stellen", "kontingente"] = "stellen"
-    sort: int = Field(default=0, ge=0, le=999)
-
-    @field_validator("name")
-    @classmethod
-    def plain(cls, value: str) -> str:
-        value = line(value)
-        if not value:
-            raise ValueError("Darf nicht leer sein")
-        return value
-
-
-class OrgOut(BaseModel):
+class DepartmentOut(BaseModel):
     id: int
     name: str
-    mode: str
-    sort: int
     positions: int
+    quotas: int
 
 
-def orgs(db: Session) -> list[OrgOut]:
+def departments(db: Session) -> list[DepartmentOut]:
+    """Abteilungen des gemeinsamen Stellenplans mit Zahl der Stellen und Kontingente."""
     counts = dict(
-        db.execute(select(LicPosition.org_id, func.count()).group_by(LicPosition.org_id)).all()
+        db.execute(
+            select(InventoryPosition.department_id, func.count()).group_by(
+                InventoryPosition.department_id
+            )
+        ).all()
+    )
+    quotas = dict(
+        db.execute(
+            select(LicQuota.department_id, func.count()).group_by(LicQuota.department_id)
+        ).all()
     )
     return [
-        OrgOut(
-            id=row.id, name=row.name, mode=row.mode, sort=row.sort, positions=counts.get(row.id, 0)
+        DepartmentOut(
+            id=row.id,
+            name=row.name,
+            positions=counts.get(row.id, 0),
+            quotas=quotas.get(row.id, 0),
         )
-        for row in db.scalars(select(LicOrg).order_by(LicOrg.sort, LicOrg.name))
+        for row in db.scalars(select(InventoryDepartment).order_by(InventoryDepartment.name))
     ]
 
 
-@router.get("/orgs")
-def list_orgs(user: Reader, db: DbDep) -> list[OrgOut]:
-    return orgs(db)
-
-
-@router.post("/orgs", status_code=status.HTTP_201_CREATED)
-def create_org(request: Request, body: OrgIn, user: Manager, db: DbDep) -> list[OrgOut]:
-    if db.scalar(select(LicOrg.id).where(func.lower(LicOrg.name) == body.name.lower())):
-        raise HTTPException(status_code=409, detail="Diese Organisation gibt es schon.")
-    row = LicOrg(name=body.name, mode=body.mode, sort=body.sort)
-    db.add(row)
-    db.flush()
-    _audit(db, request, user, "organisation_angelegt", "organisation", row.id)
-    db.commit()
-    return orgs(db)
-
-
-@router.put("/orgs/{org_id}")
-def update_org(
-    request: Request, org_id: OrgId, body: OrgIn, user: Manager, db: DbDep
-) -> list[OrgOut]:
-    row = db.get(LicOrg, org_id)
-    if row is None:
-        raise _not_found()
-    clash = db.scalar(
-        select(LicOrg.id).where(func.lower(LicOrg.name) == body.name.lower(), LicOrg.id != row.id)
-    )
-    if clash:
-        raise HTTPException(status_code=409, detail="Diese Organisation gibt es schon.")
-    row.name, row.mode, row.sort = body.name, body.mode, body.sort
-    _audit(db, request, user, "organisation_geaendert", "organisation", row.id)
-    db.commit()
-    return orgs(db)
-
-
-@router.delete("/orgs/{org_id}")
-def delete_org(request: Request, org_id: OrgId, user: Manager, db: DbDep) -> dict[str, bool]:
-    row = db.get(LicOrg, org_id)
-    if row is None:
-        raise _not_found()
-    if db.scalar(select(LicQuota.id).where(LicQuota.org_id == row.id).limit(1)):
-        raise HTTPException(
-            status_code=409,
-            detail="Die Organisation hat noch Kontingente. Lösch sie zuerst.",
-        )
-    if db.scalar(select(LicPosition.id).where(LicPosition.org_id == row.id).limit(1)):
-        raise HTTPException(
-            status_code=409,
-            detail="Die Organisation hat noch Stellen. Verschieb oder lösch sie zuerst.",
-        )
-    db.delete(row)
-    _audit(db, request, user, "organisation_geloescht", "organisation", org_id)
-    db.commit()
-    return {"ok": True}
+@router.get("/departments")
+def list_departments(user: Reader, db: DbDep) -> list[DepartmentOut]:
+    """Abteilungen zum Filtern und Gruppieren; gepflegt werden sie im IT-Bestand (Stammdaten)."""
+    return departments(db)
 
 
 # --- Stellen ----------------------------------------------------------------------------------
@@ -485,22 +437,17 @@ class PersonIn(BaseModel):
 
 
 class PositionIn(BaseModel):
-    org_id: int = Field(ge=1)
-    title: str = Field(min_length=1, max_length=160)
+    title: str = Field(min_length=1, max_length=120)
+    department_id: int | None = Field(default=None, ge=1)
     staff_group: str = Field(default="", max_length=120)
-    cost_center: str = Field(default="", max_length=120)
-    department: str = Field(default="", max_length=120)
     group_label: str = Field(default="", max_length=40)
     person: PersonIn | None = None
     person_text: str = Field(default="", max_length=200)
     # Geplante Pakete: höchstens ein Basispaket, dazu Zusatzpakete; leer = keine Lizenz
     package_ids: list[int] = Field(default=[], max_length=20)
     note: str = Field(default="", max_length=500)
-    inventory_position_id: int | None = Field(default=None, ge=1)
 
-    @field_validator(
-        "title", "staff_group", "cost_center", "department", "group_label", "person_text", "note"
-    )
+    @field_validator("title", "staff_group", "group_label", "person_text", "note")
     @classmethod
     def plain(cls, value: str) -> str:
         return line(value)
@@ -524,6 +471,8 @@ class EventOut(BaseModel):
     at: datetime
     user_name: str
     text: str
+    # „lizenz“ oder „bestand“: aus welchem Bereich der Eintrag stammt
+    source: str = "lizenz"
 
 
 class PackageRefOut(BaseModel):
@@ -535,12 +484,13 @@ class PackageRefOut(BaseModel):
 
 class PositionOut(BaseModel):
     id: int
-    org_id: int
-    org_name: str
+    # Gemeinsame Stelle (IT-Bestand) und ihre Nummer
+    stelle_id: int
+    number: str
     title: str
+    department_id: int | None
+    department_name: str
     staff_group: str
-    cost_center: str
-    department: str
     group_label: str
     person_oid: str | None
     person_name: str
@@ -554,14 +504,18 @@ class PositionOut(BaseModel):
     updated_at: datetime
     # Arten der Abweichungen aus dem Abgleich (siehe /deviations)
     deviations: list[str] = []
-    # Verknüpfte Stelle im IT-Bestand: von Hand oder über die Person
-    inventory_position_id: int | None = None
-    inventory_label: str | None = None
-    inventory_via: str | None = None
+
+
+class InventoryPartOut(BaseModel):
+    """Was der IT-Bestand an der Stelle hat (nur lesen)."""
+
+    hardware: int
+    workplaces: int
 
 
 class PositionDetailOut(PositionOut):
     events: list[EventOut]
+    inventory: InventoryPartOut
     # Abweichungen zu dieser Stelle (Titel und Einzelheiten)
     deviation_details: list[str] = []
 
@@ -576,40 +530,12 @@ def _event(db: Session, position_id: int, user: CurrentUser | None, text: str) -
     )
 
 
-def _inventory_links(db: Session, rows: list[LicPosition]) -> dict[int, tuple[int, str, str]]:
-    """Stelle im IT-Bestand je Stelle: (ID, „Nummer Bezeichnung“, „manuell“ oder „person“)."""
-    manual = {row.inventory_position_id for row in rows if row.inventory_position_id}
-    oids = {row.person_oid for row in rows if row.person_oid and not row.inventory_position_id}
-    found: dict[int, tuple[int, str, str]] = {}
-    if not manual and not oids:
-        return found
-    inv_rows = list(
-        db.scalars(
-            select(InventoryPosition).where(
-                InventoryPosition.id.in_(manual) | InventoryPosition.person_oid.in_(oids)
-            )
-        )
-    )
-    by_id = {row.id: row for row in inv_rows}
-    by_oid = {row.person_oid: row for row in inv_rows if row.person_oid}
-    for row in rows:
-        inv = by_id.get(row.inventory_position_id) if row.inventory_position_id else None
-        via = "manuell"
-        if inv is None and row.person_oid:
-            inv = by_oid.get(row.person_oid)
-            via = "person"
-        if inv is not None:
-            found[row.id] = (inv.id, f"{inv.number} {inv.name}", via)
-    return found
-
-
 def positions_out(db: Session, rows: list[LicPosition]) -> list[PositionOut]:
-    links = _inventory_links(db, rows)
     by_position: dict[int, list[str]] = {}
     for item in compute(db):
         if item.position_id is not None:
             by_position.setdefault(item.position_id, []).append(item.kind)
-    org_names = dict(db.execute(select(LicOrg.id, LicOrg.name)).all())
+    dept_names = dict(db.execute(select(InventoryDepartment.id, InventoryDepartment.name)).all())
     pack_rows = {row.id: row for row in packages(db)}
     names = _sku_names(db)
     result: list[PositionOut] = []
@@ -621,12 +547,12 @@ def positions_out(db: Session, rows: list[LicPosition]) -> list[PositionOut]:
         result.append(
             PositionOut(
                 id=row.id,
-                org_id=row.org_id,
-                org_name=org_names.get(row.org_id, ""),
+                stelle_id=row.inventory_position_id,
+                number=row.number,
                 title=row.title,
+                department_id=row.department_id,
+                department_name=dept_names.get(row.department_id, "") if row.department_id else "",
                 staff_group=row.staff_group,
-                cost_center=row.cost_center,
-                department=row.department,
                 group_label=row.group_label,
                 person_oid=row.person_oid,
                 person_name=row.person_name,
@@ -646,41 +572,64 @@ def positions_out(db: Session, rows: list[LicPosition]) -> list[PositionOut]:
                 created_at=row.created_at,
                 updated_at=row.updated_at,
                 deviations=by_position.get(row.id, []),
-                inventory_position_id=links[row.id][0] if row.id in links else None,
-                inventory_label=links[row.id][1] if row.id in links else None,
-                inventory_via=links[row.id][2] if row.id in links else None,
             )
         )
     return result
 
 
-def _detail(db: Session, row: LicPosition) -> PositionDetailOut:
-    events = db.scalars(
+def license_events(db: Session, position_id: int) -> list[EventOut]:
+    """Verlauf des Lizenz-Teils einer Stelle (neueste zuerst)."""
+    rows = db.scalars(
         select(LicPositionEvent)
-        .where(LicPositionEvent.position_id == row.id)
+        .where(LicPositionEvent.position_id == position_id)
         .order_by(LicPositionEvent.at.desc(), LicPositionEvent.id.desc())
         .limit(100)
     ).all()
+    return [EventOut(at=event.at, user_name=event.user_name, text=event.text) for event in rows]
+
+
+def _inventory_events(db: Session, stelle_id: int) -> list[EventOut]:
+    rows = db.execute(
+        select(InventoryEvent.occurred_at, InventoryEvent.text, User.display_name)
+        .outerjoin(User, User.id == InventoryEvent.user_id)
+        .where(InventoryEvent.position_id == stelle_id)
+        .order_by(InventoryEvent.occurred_at.desc(), InventoryEvent.id.desc())
+        .limit(100)
+    ).all()
+    return [
+        EventOut(at=at, user_name=name or "Werkbank", text=text, source="bestand")
+        for at, text, name in rows
+    ]
+
+
+def _count(db: Session, column: InstrumentedAttribute[int | None], value: int) -> int:
+    return int(db.scalar(select(func.count()).where(column == value)) or 0)
+
+
+def inventory_part(db: Session, stelle_id: int) -> InventoryPartOut:
+    return InventoryPartOut(
+        hardware=_count(db, InventoryHardware.position_id, stelle_id),
+        workplaces=_count(db, InventoryWorkplacePosition.position_id, stelle_id),
+    )
+
+
+def _detail(db: Session, row: LicPosition) -> PositionDetailOut:
     base = positions_out(db, [row])[0]
+    events = license_events(db, row.id) + _inventory_events(db, row.inventory_position_id)
+    events.sort(key=lambda item: item.at, reverse=True)
     return PositionDetailOut(
         **base.model_dump(),
         deviation_details=[
             f"{item.title}: {item.detail}" for item in compute(db) if item.position_id == row.id
         ],
-        events=[
-            EventOut(at=event.at, user_name=event.user_name, text=event.text) for event in events
-        ],
+        events=events[:100],
+        inventory=inventory_part(db, row.inventory_position_id),
     )
 
 
 def _check_refs(db: Session, body: PositionIn) -> None:
-    if db.get(LicOrg, body.org_id) is None:
-        raise HTTPException(status_code=422, detail="Diese Organisation gibt es nicht.")
-    if (
-        body.inventory_position_id is not None
-        and db.get(InventoryPosition, body.inventory_position_id) is None
-    ):
-        raise HTTPException(status_code=422, detail="Diese Stelle im IT-Bestand gibt es nicht.")
+    if body.department_id is not None and db.get(InventoryDepartment, body.department_id) is None:
+        raise HTTPException(status_code=422, detail="Diese Abteilung gibt es nicht.")
     planned_packages(db, body.package_ids)
 
 
@@ -735,11 +684,18 @@ def _apply(db: Session, row: LicPosition, body: PositionIn, user: CurrentUser) -
 
 @router.get("/positions")
 def list_positions(
-    user: Reader, db: DbDep, org_id: Annotated[int | None, Query(ge=1)] = None
+    user: Reader, db: DbDep, department_id: Annotated[int | None, Query(ge=0)] = None
 ) -> list[PositionOut]:
-    query = select(LicPosition).order_by(LicPosition.title, LicPosition.id)
-    if org_id is not None:
-        query = query.where(LicPosition.org_id == org_id)
+    """Alle Stellen des gemeinsamen Stellenplans; department_id=0: ohne Abteilung."""
+    query = (
+        select(LicPosition)
+        .join(LicPosition.stelle)
+        .order_by(InventoryPosition.name, InventoryPosition.number, LicPosition.id)
+    )
+    if department_id == 0:
+        query = query.where(InventoryPosition.department_id.is_(None))
+    elif department_id is not None:
+        query = query.where(InventoryPosition.department_id == department_id)
     return positions_out(db, list(db.scalars(query)))
 
 
@@ -756,12 +712,14 @@ def create_position(
     request: Request, body: PositionIn, user: Manager, db: DbDep
 ) -> PositionDetailOut:
     _check_refs(db, body)
-    row = LicPosition(org_id=body.org_id, title=body.title)
+    stelle = InventoryPosition(number=next_number(db, "stelle", InventoryPosition), name=body.title)
+    row = LicPosition(stelle=stelle)
     _apply(db, row, body, user)
     db.add(row)
     db.flush()
     _event(db, row.id, user, f"Stelle angelegt, Lizenz geplant: {packages_label(row.packages)}")
-    _audit(db, request, user, "stelle_angelegt", "stelle", row.id)
+    add_staff_event(db, user, "In der Lizenzverwaltung angelegt", position_id=stelle.id)
+    _audit(db, request, user, "stelle_angelegt", "stelle", row.id, {"nummer": stelle.number})
     db.commit()
     return _detail(db, row)
 
@@ -790,8 +748,21 @@ def delete_position(
     row = db.get(LicPosition, position_id)
     if row is None:
         raise _not_found()
-    db.delete(row)
-    _audit(db, request, user, "stelle_geloescht", "stelle", position_id)
+    stelle_id = row.inventory_position_id
+    in_use = (
+        _count(db, InventoryHardware.position_id, stelle_id)
+        + _count(db, InventoryWorkplacePosition.position_id, stelle_id)
+        + _count(db, InventoryIssue.position_id, stelle_id)
+    )
+    if in_use:
+        raise HTTPException(
+            status_code=409,
+            detail="Die Stelle wird im IT-Bestand genutzt (Hardware, Arbeitsplatz oder "
+            "Ausgabe). Lösch sie dort, wenn sie wegfallen soll.",
+        )
+    number = row.number
+    db.delete(row.stelle)
+    _audit(db, request, user, "stelle_geloescht", "stelle", position_id, {"nummer": number})
     db.commit()
     return {"ok": True}
 
@@ -828,8 +799,8 @@ class LicenseSumOut(BaseModel):
     packages: list[str]
 
 
-class CostRowOut(BaseModel):
-    cost_center: str
+class DepartmentRowOut(BaseModel):
+    department: str
     # Gruppe → Lizenzname → Anzahl
     counts: dict[str, dict[str, int]]
     total: int
@@ -851,7 +822,7 @@ class OverviewOut(BaseModel):
     hints: int
     groups: list[str]
     license_names: list[str]
-    cost_centers: list[CostRowOut]
+    departments: list[DepartmentRowOut]
     positions: int
     filled: int
     without_license: int
@@ -864,6 +835,7 @@ def overview(user: Reader, db: DbDep) -> OverviewOut:
     pack_sku = {row.id: row.sku_id for row in pack_rows}
     tenant = {row.sku_id: row for row in db.scalars(select(TenantLicense))}
     rows = list(db.scalars(select(LicPosition)))
+    dept_names = dict(db.execute(select(InventoryDepartment.id, InventoryDepartment.name)).all())
     planned_by_sku: dict[str, int] = dict(
         planned_by_sku_of(rows, list(db.scalars(select(LicQuota))), {p.id: p for p in pack_rows})
     )
@@ -871,7 +843,7 @@ def overview(user: Reader, db: DbDep) -> OverviewOut:
     cost_total: dict[str, int] = {}
     groups: set[str] = set()
     for row in rows:
-        center = row.cost_center or "Ohne Kostenstelle"
+        center = dept_names.get(row.department_id or 0, "") or "Ohne Abteilung"
         group = row.group_label or "-"
         groups.add(group)
         cost_total[center] = cost_total.get(center, 0) + 1
@@ -916,40 +888,11 @@ def overview(user: Reader, db: DbDep) -> OverviewOut:
         hints=sum(1 for item in found if item.level == "hinweis"),
         groups=sorted(groups, key=lambda value: (value == "-", value)),
         license_names=[names.get(sku, sku) for sku in skus],
-        cost_centers=[
-            CostRowOut(cost_center=center, counts=cost.get(center, {}), total=total)
+        departments=[
+            DepartmentRowOut(department=center, counts=cost.get(center, {}), total=total)
             for center, total in sorted(cost_total.items(), key=lambda item: item[0].lower())
         ],
         positions=len(rows),
         filled=sum(1 for row in rows if row.person_oid or row.person_text),
         without_license=sum(1 for row in rows if not row.packages),
     )
-
-
-class InventoryHitOut(BaseModel):
-    id: int
-    number: str
-    name: str
-    person_name: str
-
-
-@router.get("/inventory-positions")
-def search_inventory_positions(
-    user: Manager, db: DbDep, q: Annotated[str, Query(min_length=1, max_length=60)]
-) -> list[InventoryHitOut]:
-    """Stellen im IT-Bestand zum Verknüpfen (Nummer, Bezeichnung, Person); höchstens 20."""
-    needle = f"%{q.replace('\\', '').replace('%', '').replace('_', '')}%"
-    rows = db.scalars(
-        select(InventoryPosition)
-        .where(
-            InventoryPosition.number.ilike(needle)
-            | InventoryPosition.name.ilike(needle)
-            | InventoryPosition.person_name.ilike(needle)
-        )
-        .order_by(InventoryPosition.number)
-        .limit(20)
-    )
-    return [
-        InventoryHitOut(id=row.id, number=row.number, name=row.name, person_name=row.person_name)
-        for row in rows
-    ]

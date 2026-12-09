@@ -49,24 +49,20 @@ def test_background_apply_runs_in_worker_and_notifies(
 ) -> None:
     monkeypatch.setattr(bulk_jobs, "BACKGROUND_FROM", 2)
     client, _ = manager
-    org = post(client, "/orgs", {"name": "Organisation A"})[0]
-    ids = [
-        post(client, "/positions", {"org_id": org["id"], "title": f"Stelle {n}"})["id"]
-        for n in range(3)
-    ]
-    body = {"ids": ids, "action": "setzen", "field": "department", "value": "Fachgruppe B"}
+    ids = [post(client, "/positions", {"title": f"Stelle {n}"})["id"] for n in range(3)]
+    body = {"ids": ids, "action": "setzen", "field": "group_label", "value": "Gruppe B"}
     done = client.post(f"{BASE}/positions/bulk/apply", json=body, headers=HEADERS).json()
     assert done == {"affected": 3, "unchanged": 0, "skipped": 0, "queued": True}
 
     # Noch nichts geändert, nur ein Auftrag eingetragen
     db.expire_all()
-    assert {db.get(LicPosition, i).department for i in ids} == {""}  # type: ignore[union-attr]
+    assert {db.get(LicPosition, i).group_label for i in ids} == {""}  # type: ignore[union-attr]
     job = _queued_job(db)
     assert job.payload is not None and job.payload["runner"] == "lizenzen.stellen"
 
     bulk_jobs.bulk_job(db, Settings(), job.payload)
     db.expire_all()
-    assert {db.get(LicPosition, i).department for i in ids} == {"Fachgruppe B"}  # type: ignore[union-attr]
+    assert {db.get(LicPosition, i).group_label for i in ids} == {"Gruppe B"}  # type: ignore[union-attr]
     user_id = job.payload["user_id"]
     titles = db.scalars(
         select(Notification.title).where(
@@ -76,7 +72,7 @@ def test_background_apply_runs_in_worker_and_notifies(
     assert titles == ["Mehrfachaktion fertig: 3 Stellen geändert"]
 
     # Unter der Grenze läuft die Aktion sofort, ohne Auftrag
-    small = {**body, "ids": ids[:1], "value": "Fachgruppe C"}
+    small = {**body, "ids": ids[:1], "value": "Gruppe C"}
     assert client.post(f"{BASE}/positions/bulk/apply", json=small, headers=HEADERS).json() == {
         "affected": 1,
         "unchanged": 0,
@@ -91,11 +87,7 @@ def test_background_job_checks_rights_again(
 ) -> None:
     monkeypatch.setattr(bulk_jobs, "BACKGROUND_FROM", 2)
     client, _ = manager
-    org = post(client, "/orgs", {"name": "Organisation A"})[0]
-    ids = [
-        post(client, "/positions", {"org_id": org["id"], "title": f"Stelle {n}"})["id"]
-        for n in range(2)
-    ]
+    ids = [post(client, "/positions", {"title": f"Stelle {n}"})["id"] for n in range(2)]
     body = {"ids": ids, "action": "loeschen"}
     assert client.post(f"{BASE}/positions/bulk/apply", json=body, headers=HEADERS).json()["queued"]
     job = _queued_job(db)

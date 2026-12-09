@@ -3,6 +3,7 @@ import { cleanup, render, screen } from "@testing-library/react";
 import { fireEvent, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { CURRENT_VERSION, hasUnseenRelease, RELEASES } from "../release-notes";
+import { HIGHLIGHTS, WHATS_NEW } from "../whats-new";
 import { NewsPage } from "./NewsPage";
 
 afterEach(() => {
@@ -65,5 +66,37 @@ describe("Neuigkeiten", () => {
     expect(within(dialog).getByRole("img")).toHaveAttribute("alt");
     fireEvent.click(within(dialog).getByRole("button", { name: "Schließen" }));
     expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("zeigt Highlights im Abschnitt ihrer Version, oben nur beim neuesten Release", () => {
+    render(<NewsPage highlights roles={["Software.Reader", "Bestand.Reader"]} />);
+    const old = screen.getByRole("region", { name: "Version 0.244.0" });
+    expect(
+      within(old).getByRole("button", { name: "Highlights von Version 0.244.0 ansehen" }),
+    ).toBeVisible();
+    // Versionen ohne Folien haben keinen Knopf
+    const plain = screen.getByRole("region", { name: "Version 0.1.0" });
+    expect(within(plain).queryByRole("button")).toBeNull();
+    const newest = RELEASES[0]?.version === WHATS_NEW.version;
+    expect(Boolean(screen.queryByText(`Großes Release · Version ${WHATS_NEW.version}`))).toBe(
+      newest,
+    );
+    fireEvent.click(
+      within(old).getByRole("button", { name: "Highlights von Version 0.244.0 ansehen" }),
+    );
+    expect(screen.getByRole("dialog", { name: "Was ist neu in der Werkbank?" })).toBeVisible();
+  });
+
+  it("hat Highlights nur für Versionen, die es gibt, neueste zuerst", () => {
+    expect(HIGHLIGHTS[0]).toBe(WHATS_NEW);
+    const versions = RELEASES.map((release) => release.version);
+    for (const entry of HIGHLIGHTS.slice(1)) {
+      expect(versions).toContain(entry.version);
+    }
+  });
+
+  it("zeigt ohne eingeschaltete Release Notes keinen Knopf", () => {
+    render(<NewsPage roles={["Software.Reader"]} />);
+    expect(screen.queryByRole("button", { name: /Highlights/ })).toBeNull();
   });
 });
