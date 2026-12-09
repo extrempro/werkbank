@@ -375,6 +375,20 @@ export interface FgHop {
   outcome: string;
   check: { ok: boolean; text: string } | null;
   findings: FgPolicyFinding[];
+  /** Warum die Analyse dieses Eingangs- bzw. Ausgangs-Interface annimmt */
+  ingress_why: string;
+  egress_why: string;
+  /** Ohne passende Policy: alle Policies mit Abweichungen, die nächsten zuerst */
+  candidates: FgCandidate[];
+  /** Die erwartete Policy, falls angegeben und auf diesem Gerät vorhanden */
+  expected: { id: number; name: string; matches: boolean; reasons: string[] } | null;
+}
+
+export interface FgCandidate {
+  id: number;
+  name: string;
+  action: string;
+  reasons: string[];
 }
 
 export interface FgPath {
@@ -393,6 +407,10 @@ export interface FgPathQuery {
   port: string;
   device: string;
   check: boolean;
+  /** Policy-ID, die greifen sollte (optional) */
+  expect: string;
+  /** Ausgang am Startgerät von Hand (optional) */
+  egress: string;
 }
 
 export function fetchFgPath(query: FgPathQuery): Promise<FgPath> {
@@ -404,6 +422,8 @@ export function fetchFgPath(query: FgPathQuery): Promise<FgPath> {
       port: query.proto === "icmp" ? "" : query.port.trim(),
       device: query.device,
       check: query.check ? "true" : "",
+      expect: query.expect.trim().replace(/^#/, ""),
+      egress: query.egress.trim(),
     })}`,
   );
 }

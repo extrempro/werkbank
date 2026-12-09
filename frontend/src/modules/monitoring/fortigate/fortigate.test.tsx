@@ -830,6 +830,11 @@ describe("FortiGate", () => {
           outcome: "Weiter zu fw-edge (ipsec-standort-b)",
           check: { ok: true, text: "Policy-Lookup bestätigt #3" },
           findings: [{ code: "service_all", rule: "Alle Dienste erlaubt", severity: "mittel" }],
+          ingress_why: "10.40.12.7 liegt in einem verbundenen Netz an lan (Startgerät erkannt)",
+          egress_why:
+            "Route 0.0.0.0/0 über ipsec-zentrale (OSPF), aus der Routingtabelle des letzten Abrufs",
+          candidates: [],
+          expected: null,
         },
         {
           device: "fw-edge",
@@ -848,6 +853,11 @@ describe("FortiGate", () => {
           outcome: "Ins Internet über wan1",
           check: null,
           findings: [],
+          ingress_why: "kommt von fw-standort-b über ipsec-zentrale",
+          egress_why:
+            "Route 0.0.0.0/0 über wan1 (statisch), aus der Routingtabelle des letzten Abrufs",
+          candidates: [],
+          expected: { id: 18, name: "Standorte ins Internet", matches: true, reasons: [] },
         },
       ],
     };
@@ -869,6 +879,9 @@ describe("FortiGate", () => {
       target: { value: "203.0.113.10" },
     });
     fireEvent.click(screen.getByRole("checkbox", { name: /Policy-Lookup/ }));
+    fireEvent.change(screen.getByRole("textbox", { name: /Erwartete Policy/ }), {
+      target: { value: "#18" },
+    });
     fireEvent.click(screen.getByRole("button", { name: "Pfad berechnen" }));
     expect(await screen.findByText(/Ausgang ins Internet: fw-edge wan1/)).toBeInTheDocument();
     expect(calls.some((call) => call.includes("check=true") && call.includes("port=443"))).toBe(
@@ -880,12 +893,81 @@ describe("FortiGate", () => {
     expect(hops).toHaveLength(2);
     expect(hops[0]).toHaveTextContent("Policy-Lookup bestätigt #3");
     expect(hops[1]).toHaveTextContent("#15 davor passt nicht");
+    expect(hops[1]).toHaveTextContent("kommt von fw-standort-b über ipsec-zentrale");
+    expect(hops[1]).toHaveTextContent(/Erwartete Policy passt #18 Standorte ins Internet/);
+    expect(calls.some((call) => call.includes("expect=18"))).toBe(true);
     expect(within(hops[1]!).getByRole("link", { name: /Policy #18/ })).toHaveAttribute(
       "href",
       "/monitoring/fortigate/policies?geraet=fw-edge&q=%2318&auswahl=fw-edge%3A18",
     );
     fireEvent.click(screen.getByRole("button", { name: "ICMP" }));
     expect(screen.queryByRole("textbox", { name: /Port/ })).not.toBeInTheDocument();
+  });
+
+  it("erklärt ohne passende Policy, woran jede Policy scheitert", async () => {
+    const candidates = Array.from({ length: 7 }, (_, index) => ({
+      id: index + 1,
+      name: `Regel ${index + 1}`,
+      action: "accept",
+      reasons: index === 0 ? ["Ausgang wan2 passt nicht zu wan1"] : ["Quelle A", "Dienst B"],
+    }));
+    const path: FgPath = {
+      verdict: "Verworfen auf fw-core: keine passende Policy.",
+      allowed: false,
+      limits: "Grenzen.",
+      devices: ["fw-core"],
+      data_at: null,
+      hops: [
+        {
+          device: "fw-core",
+          ingress: "lan",
+          src: "10.20.30.20",
+          dst: "203.0.113.10",
+          dnat: "",
+          route: "0.0.0.0/0 über wan2",
+          egress: "wan2",
+          policy: null,
+          why: [],
+          skipped: [],
+          snat: "",
+          profiles: {},
+          notes: [],
+          outcome: "Keine passende Policy: FortiOS verwirft (implizites Deny)",
+          check: null,
+          findings: [],
+          ingress_why: "verbundenes Netz",
+          egress_why: "Route 0.0.0.0/0 über wan2 (statisch), aus der Konfiguration",
+          candidates,
+          expected: {
+            id: 1,
+            name: "Regel 1",
+            matches: false,
+            reasons: ["Ausgang wan2 passt nicht zu wan1"],
+          },
+        },
+      ],
+    };
+    window.history.replaceState(
+      null,
+      "",
+      "/monitoring/fortigate/pfad?quelle=10.20.30.20&ziel=203.0.113.10&port=443&erwartet=1&ausgang=wan2",
+    );
+    const calls = stub({
+      "GET /api/monitoring/fortigate/overview": overview,
+      "GET /api/monitoring/fortigate/path": path,
+    });
+    render(<FortigatePathPage />);
+    expect(await screen.findByText(/keine passende Policy/)).toBeInTheDocument();
+    expect(calls.some((call) => call.includes("expect=1") && call.includes("egress=wan2"))).toBe(
+      true,
+    );
+    expect(screen.getByText("passt nicht")).toBeInTheDocument();
+    expect(screen.getAllByText("Ausgang wan2 passt nicht zu wan1")).toHaveLength(2);
+    const list = document.querySelector(".fg-candidates")!;
+    expect(within(list as HTMLElement).getAllByRole("listitem")).toHaveLength(5);
+    fireEvent.click(screen.getByRole("button", { name: "Alle anzeigen" }));
+    expect(within(list as HTMLElement).getAllByRole("listitem")).toHaveLength(7);
+    window.history.replaceState(null, "", "/");
   });
 
   it("zeigt den Internet-Ausgang je Netz und die Verbindungen als Liste", async () => {

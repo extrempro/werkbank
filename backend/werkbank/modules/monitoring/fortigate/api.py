@@ -596,13 +596,24 @@ def get_path(
     port: Annotated[int | None, Query(ge=1, le=65535)] = None,
     device: NameQuery = None,
     check: bool = False,
+    expect: Annotated[int | None, Query(ge=0, le=10_000_000)] = None,
+    egress: NameQuery = None,
 ) -> dict[str, Any]:
-    """Weg einer Verbindung über die FortiGates, berechnet aus dem letzten Abruf."""
+    """Weg einer Verbindung über die FortiGates, berechnet aus dem letzten Abruf.
+
+    `expect`: Policy-ID, die greifen sollte (je Gerät erklärt); `egress`: Ausgang am ersten
+    Gerät von Hand."""
     if proto != "icmp" and port is None:
         raise HTTPException(status_code=422, detail="Bitte gib für TCP und UDP einen Port an.")
     flow = path.Flow(_ip(src, "Quelle"), _ip(dst, "Ziel"), proto, port if proto != "icmp" else None)
     rows_state = views.states(db)
-    result = path.trace(views.path_devices(rows_state), flow, start=device or None)
+    result = path.trace(
+        views.path_devices(rows_state),
+        flow,
+        start=device or None,
+        expect=expect,
+        egress=egress or None,
+    )
     if result.error:
         raise HTTPException(status_code=422, detail=result.error)
     by_policy = _findings_by_policy(db)

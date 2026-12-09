@@ -21094,6 +21094,16 @@ textarea.field-control {
   margin-top: 4px;
 }
 
+/* Pfad-Analyse: Policies, die nicht passen, mit Gründen */
+.fg-candidates {
+  margin: 0 0 8px;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
 .fg-hops {
   margin: 0;
   padding: 0;

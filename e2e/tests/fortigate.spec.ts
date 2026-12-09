@@ -334,6 +334,21 @@ test("FortiGate: Pfad-Analyse mit Gegenprüfung, Internet-Ausgang und Änderunge
   await expect(page).toHaveURL(/quelle=10\.40\.12\.7/);
   await expectNoA11yViolations(page);
 
+  // Keine passende Policy: „Warum keine“ und erwartete Policy erklären es
+  await page.getByRole("textbox", { name: /Quelle/ }).fill("10.20.30.20");
+  await page.getByRole("textbox", { name: /Port/ }).fill("22");
+  await page.getByRole("textbox", { name: /Erwartete Policy/ }).fill("60");
+  await page.getByRole("button", { name: "Pfad berechnen" }).click();
+  await expect(
+    page.getByRole("status").filter({ hasText: "keine passende Policy" }),
+  ).toBeVisible();
+  await expect(page.locator(".fg-candidates li").first()).toContainText(
+    /Dienst .* enthält TCP\/22 nicht/,
+  );
+  await expect(page.getByText("passt nicht", { exact: true })).toBeVisible();
+  await expect(page).toHaveURL(/erwartet=60/);
+  await expectNoA11yViolations(page);
+
   await page.goto("/monitoring/fortigate/internet");
   const table = page.getByRole("table", { name: "Internet-Ausgang je Netz" });
   const row = table.getByRole("row", { name: /10\.40\.0\.0\/16/ });
