@@ -156,6 +156,13 @@ const PATHS = {
   aufgaben: ["M22 12h-6l-2 3h-4l-2-3H2", "M5.5 5h13l3.5 7v6a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-6z"],
   loeschen: ["M4 7h16", "M10 11v6", "M14 11v6", "M6 7l1 13h10l1-13", "M9 7V4h6v3"],
   ausklappen: ["M13 6l6 6-6 6", "M5 6l6 6-6 6"],
+  // Breiter: Pfeile nach links und rechts zwischen zwei Rändern
+  breite: ["M3 4v16", "M21 4v16", "M7 12h10", "M10 9l-3 3 3 3", "M14 9l3 3-3 3"],
+  // Lesemodus: aufgeschlagenes Buch mit Zeilen
+  lesemodus: [
+    "M2 5h6a4 4 0 0 1 4 4v11a3 3 0 0 0-3-3H2z",
+    "M22 5h-6a4 4 0 0 0-4 4v11a3 3 0 0 1 3-3h7z",
+  ],
   qr: [
     "M4 4h6v6H4z",
     "M14 4h6v6h-6z",

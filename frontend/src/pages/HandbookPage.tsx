@@ -19,6 +19,7 @@ import {
 import { HELP } from "../help/terms";
 import { navigate } from "../router";
 import { roleInfo } from "../user";
+import { ReadingModeButton } from "../components/ReadingMode";
 
 function BlockView({ block }: { block: Block }) {
   switch (block.kind) {
@@ -189,6 +190,7 @@ function TopicView({ current, roles }: { current: TopicRef; roles: readonly stri
         </p>
         <h1>{topic.title}</h1>
         <div className="handbook-meta">
+          <ReadingModeButton />
           <span className="pill pill-neutral pill-wrap">
             Für: {rolesText(topicRoles(area, part, topic))}
           </span>

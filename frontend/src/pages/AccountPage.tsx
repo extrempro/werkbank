@@ -6,6 +6,7 @@ import { MenuSizeSwitch } from "../components/MenuSizeSwitch";
 import { MenuSpacingSwitch } from "../components/MenuSpacingSwitch";
 import { TicketBarSettings } from "../modules/tickets/TicketBarSettings";
 import { ThemeSwitch } from "../components/ThemeSwitch";
+import { WidthSwitch } from "../components/WidthSwitch";
 import { NEWS_PATH } from "../navigation";
 import { HANDBOOK_PATH } from "../handbook";
 import { NOTIFICATION_SETTINGS_PATH, NOTIFICATIONS_PATH } from "../notifications";
@@ -76,6 +77,7 @@ export function AccountPage({ me, tickets = false }: { me: Me; tickets?: boolean
         </div>
         <div className="detail-body">
           <ThemeSwitch />
+          <WidthSwitch />
           <MenuSizeSwitch />
           <MenuSpacingSwitch />
         </div>

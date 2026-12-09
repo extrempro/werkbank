@@ -5,6 +5,7 @@ import { initBranding } from "./branding";
 import { watchBrowserErrors } from "./feedback";
 import { applyMenuSize, applyMenuSpacing, watchMenuSize } from "./menuSize";
 import { registerServiceWorker } from "./sw-register";
+import { applyWidth, watchWidth } from "./layoutWidth";
 import { applyTheme, watchTheme } from "./theme";
 import "./styles.css";
 
@@ -23,4 +24,6 @@ watchTheme();
 applyMenuSize();
 applyMenuSpacing();
 watchMenuSize();
+applyWidth();
+watchWidth();
 initBranding();

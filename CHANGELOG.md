@@ -4,6 +4,12 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.259.0] – 2026-12-08
+
+### Neu
+
+- **Breite und Lesemodus.** `layoutWidth.ts` (je Browser, `werkbank-breite`, Attribut `data-breite`, erster Stand in `public/theme.js`) mit `WidthSwitch` unter Konto › Darstellung und `menuitemcheckbox` „Breiter“ im Kontomenü; „Breiter“ hebt `.page` auf 1600 px und `.page-wide` auf 1840 px, Fließtext bleibt bei höchstens 90 Zeichen. `components/ReadingMode.tsx` (`data-lesemodus`, Esc, endet beim Verlassen der Seite) auf Doku-Seite (Ansicht), Handbuch-Thema, Neuigkeiten und Ticket; blendet Navigation, Schnellzugriff und Werkzeuge aus (Klasse `no-read`). Neue Symbole `breite` und `lesemodus`. Regel in `CLAUDE.md` und `docs/design.md` („Breite und Lesemodus“).
+
 ## [0.258.0] – 2026-12-08
 
 ### Neu

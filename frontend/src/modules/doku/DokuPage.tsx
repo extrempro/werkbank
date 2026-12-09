@@ -39,6 +39,7 @@ import {
   type Version,
   type VersionDetail,
 } from "./api";
+import { ReadingModeButton } from "../../components/ReadingMode";
 
 /** Ab dieser Breite stehen Inhalt und Kommentare als Leiste rechts, darunter in einem Blatt. */
 const WIDE_QUERY = "(min-width: 1101px)";
@@ -492,6 +493,7 @@ export function DokuPageView({ pageId }: { pageId: string }) {
           </h1>
         </div>
         <div className="doku-head-actions">
+          {!editable && <ReadingModeButton />}
           {presence.length > 0 && (
             <ul className="doku-presence" aria-label="Gerade auf der Seite">
               {presence.map((person) => (

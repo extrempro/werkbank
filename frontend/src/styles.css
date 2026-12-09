@@ -24702,3 +24702,69 @@ path.wn-warn-stroke {
   border-radius: 6px;
   background: #ffffff;
 }
+
+/* --- Breite (layoutWidth.ts, Konto › Darstellung) -------------------------------------------
+   „Breiter“ hebt die Inhaltsbreite; Fließtext behält seine Lesebreite, damit Zeilen auf großen
+   Bildschirmen nicht endlos werden. Auf kleinen Bildschirmen ändert sich nichts. */
+[data-breite="breiter"] .page {
+  max-width: 1600px;
+}
+
+[data-breite="breiter"] .page-wide {
+  max-width: 1840px;
+}
+
+[data-breite="breiter"] :is(.page-sub, .page > p, .detail-body > p, .panel > p) {
+  max-width: 90ch;
+}
+
+/* --- Lesemodus (components/ReadingMode.tsx) --------------------------------------------------
+   Nur auf Leseseiten. Menü, Bereichsleiste, Schnellzugriff und Werkzeuge verschwinden, der
+   Inhalt steht mittig in Lesebreite mit etwas größerer Schrift. */
+[data-lesemodus="an"]
+  :is(
+    .app-nav,
+    .mobile-bar,
+    .title-pin,
+    .no-read,
+    .ticket-side,
+    .ticket-composer,
+    .ticket-head-fields,
+    .doku-aside,
+    .doku-toolbar-wrap,
+    .doku-presence
+  ) {
+  display: none !important;
+}
+
+[data-lesemodus="an"] .app-main {
+  display: flex;
+  justify-content: center;
+}
+
+[data-lesemodus="an"] .app-main > :first-child {
+  width: 100%;
+  max-width: 78ch;
+  font-size: 1.0625rem;
+  line-height: 1.7;
+}
+
+[data-lesemodus="an"] .ticket-layout {
+  display: block;
+}
+
+.reading-mode-button {
+  flex: 0 0 auto;
+}
+
+[data-lesemodus="an"] .doku-head-actions > :not(.reading-mode-button) {
+  display: none;
+}
+
+.news-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}

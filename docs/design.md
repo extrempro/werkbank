@@ -236,6 +236,11 @@ Kopfzeile, Navigation, Seitentitel, Filter-Chips, Tabelle, Listeneintrag, Detail
 - Nur Screenshots aus der Testumgebung mit erfundenen Daten (`e2e/scripts/neuigkeiten-bild.mjs`), nie aus einer echten Instanz. Hell, 2-fach, auf den betroffenen Ausschnitt zugeschnitten.
 - WebP in `frontend/src/assets/neuigkeiten`, Name `<version>-<thema>-<vorher|nachher>.webp`, höchstens 150 KB, mit Alternativtext (Pflicht) und kurzer Bildunterschrift. Klick zeigt das Bild groß (Esc schließt). Der Test in `NewsPage.test.tsx` prüft Datei, Größe und Alternativtext.
 
+### Breite und Lesemodus
+
+- **Breite:** Unter Konto › Darstellung (und als Schalter im Kontomenü) wählt jede Person „Normal“ oder „Breiter“ (`layoutWidth.ts`, Attribut `data-breite` am Wurzelelement, gilt für diesen Browser). „Breiter“ hebt `.page` auf 1600 px und `.page-wide` auf 1840 px. Fließtext (`.page-sub`, Absätze direkt in Seite, Panel und Detail) behält höchstens 90 Zeichen Zeilenlänge. Neue Seiten bauen auf `.page`/`.page-wide` auf und legen keine eigene feste Höchstbreite für den ganzen Inhalt fest; Tabellen, Matrizen, Raster und Boards nutzen die verfügbare Breite, Text bekommt eine Lesebreite.
+- **Lesemodus:** Seiten, die man vor allem liest (Doku-Seite in der Ansicht, Handbuch-Thema, Neuigkeiten, Ticket), haben im Kopf den Knopf „Lesemodus“ (`components/ReadingMode.tsx`, Attribut `data-lesemodus`). Er blendet Menü, Bereichsleiste, Schnellzugriff am Handy und Werkzeuge aus und stellt den Inhalt mittig in Lesebreite mit etwas größerer Schrift. Esc oder „Lesemodus beenden“ schaltet zurück, beim Verlassen der Seite endet er von selbst; er wird nicht gespeichert. Was im Lesemodus stört (Werkzeugleisten, Bearbeiten, Seitenspalten), bekommt die Klasse `no-read`. Formulare, Listen und Arbeitsseiten bekommen keinen Lesemodus.
+
 ## 6. Farben und Schrift
 
 - Schrift: Inter (Text), JetBrains Mono (Pfade, Werte, Befehle). Beide liegen in `frontend/src/fonts/` und werden von der Werkbank selbst ausgeliefert.

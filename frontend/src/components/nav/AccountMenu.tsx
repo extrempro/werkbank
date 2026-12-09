@@ -4,6 +4,7 @@ import { HANDBOOK_PATH } from "../../handbook";
 import { ADMIN_PATH, NEWS_PATH } from "../../navigation";
 import { clearRecent } from "../../navPrefs";
 import { NOTIFICATION_SETTINGS_PATH } from "../../notifications";
+import { saveWidth, useWidth } from "../../layoutWidth";
 import { saveTheme, storedTheme, type ThemeChoice } from "../../theme";
 import { ADMIN_ROLE, roleLabel } from "../../user";
 import { Avatar } from "../Avatar";
@@ -42,6 +43,7 @@ export function AccountMenu({
 }: AccountMenuProps) {
   const [open, setOpen] = useState(false);
   const [theme, setTheme] = useState(storedTheme);
+  const width = useWidth();
   const [cleared, setCleared] = useState(false);
   const button = useRef<HTMLButtonElement>(null);
   const wrap = useRef<HTMLDivElement>(null);
@@ -234,6 +236,16 @@ export function AccountMenu({
                 </button>
               ))}
             </div>
+            <button
+              type="button"
+              role="menuitemcheckbox"
+              tabIndex={-1}
+              aria-checked={width === "breiter"}
+              onClick={() => saveWidth(width === "breiter" ? "normal" : "breiter")}
+            >
+              <Icon name="breite" />
+              <span>Breiter</span>
+            </button>
             <div role="separator" className="account-sep" />
             <button
               type="button"
