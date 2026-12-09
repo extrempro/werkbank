@@ -92,7 +92,7 @@ export function NewsPage({ onSeen, roles = [], highlights = false }: NewsPagePro
                   <button
                     type="button"
                     className="button button-secondary"
-                    aria-label={`Highlights von Version ${release.version} ansehen`}
+                    aria-label={`Highlights ansehen: Version ${release.version}`}
                     onClick={() => setShowHighlights(own)}
                   >
                     Highlights ansehen

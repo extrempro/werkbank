@@ -72,7 +72,7 @@ describe("Neuigkeiten", () => {
     render(<NewsPage highlights roles={["Software.Reader", "Bestand.Reader"]} />);
     const old = screen.getByRole("region", { name: "Version 0.244.0" });
     expect(
-      within(old).getByRole("button", { name: "Highlights von Version 0.244.0 ansehen" }),
+      within(old).getByRole("button", { name: "Highlights ansehen: Version 0.244.0" }),
     ).toBeVisible();
     // Versionen ohne Folien haben keinen Knopf
     const plain = screen.getByRole("region", { name: "Version 0.1.0" });
@@ -82,7 +82,7 @@ describe("Neuigkeiten", () => {
       newest,
     );
     fireEvent.click(
-      within(old).getByRole("button", { name: "Highlights von Version 0.244.0 ansehen" }),
+      within(old).getByRole("button", { name: "Highlights ansehen: Version 0.244.0" }),
     );
     expect(screen.getByRole("dialog", { name: "Was ist neu in der Werkbank?" })).toBeVisible();
   });
