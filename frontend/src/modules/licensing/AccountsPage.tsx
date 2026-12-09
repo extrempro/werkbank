@@ -1,0 +1,858 @@
+/**
+ * Konten ohne Stelle (Lizenzverwaltung): Konten in Entra, die weder auf einer Stelle noch in
+ * einem Kontingent stehen. Liste mit Prüfblatt; einordnen dürfen Lizenz-Verwalter und IT-Admins.
+ */
+import { useEffect, useState } from "react";
+import { errorText, formatDateTime } from "../../api";
+import { SelectionBar, useBulkRun, useSelection } from "../../components/Bulk";
+import { ComboField, type ComboItem } from "../../components/ComboField";
+import { ConfirmButton, useConfirm } from "../../components/ConfirmDialog";
+import { CopyButton } from "../../components/CopyButton";
+import { Feedback, type FeedbackMessage } from "../../components/Feedback";
+import { Field } from "../../components/Field";
+import { FilterBar } from "../../components/FilterBar";
+import { InfoTip } from "../../components/InfoTip";
+import { Link } from "../../components/Link";
+import { NameList } from "../../components/NameList";
+import { PersonName } from "../../components/PersonName";
+import {
+  ReviewSheet,
+  useReviewSelection,
+  type ReviewSelection,
+} from "../../components/ReviewSheet";
+import { rowLink } from "../../components/rowLink";
+import {
+  GroupHead,
+  groupedBy,
+  SortGroupFields,
+  SortHeader,
+  sortedBy,
+  useClosedGroups,
+  useSortGroup,
+  type GroupOption,
+  type SortOption,
+} from "../../components/SortGroup";
+import { LICENSING_POSITIONS_PATH, LICENSING_SETTINGS_PATH } from "../../navigation";
+import {
+  ACCOUNT_STATUS_LABELS,
+  applyAccountBulk,
+  classifyAccount,
+  exportAccounts,
+  fetchAccountEvents,
+  fetchAccounts,
+  previewAccountBulk,
+  refreshAccounts,
+  reopenAccount,
+  searchAccountPeople,
+  type Account,
+  type AccountEvent,
+  type AccountKind,
+  type AccountList,
+  type AccountStatus,
+} from "./accountsApi";
+import { LicensingHead } from "./shared";
+
+const PAGE = 200;
+type StatusFilter = "alle" | AccountStatus;
+type EnabledFilter = "alle" | "aktiv" | "deaktiviert";
+type AccountSort = "name" | "seit";
+type AccountGroup = "keine" | "art" | "stand";
+/** Mehrfach: je Konto den Vorschlag übernehmen oder eine feste Art */
+const SUGGESTION = "vorschlag";
+
+const SORTS: readonly SortOption<AccountSort>[] = [
+  { key: "name", label: "Name", up: "A–Z", down: "Z–A" },
+  { key: "seit", label: "In Entra seit", up: "älteste zuerst", down: "neueste zuerst" },
+];
+const GROUPS: readonly GroupOption<AccountGroup>[] = [
+  { key: "keine", label: "nicht gruppieren" },
+  { key: "stand", label: "nach Stand" },
+  { key: "art", label: "nach Art" },
+];
+const STATUS_ORDER: Record<AccountStatus, number> = { offen: 1, faellig: 2, eingeordnet: 3 };
+const STATUS_PILL: Record<AccountStatus, string> = {
+  offen: "pill pill-todo",
+  faellig: "pill pill-info",
+  eingeordnet: "pill pill-ok",
+};
+
+function formatDate(iso: string | null): string {
+  if (!iso) {
+    return "";
+  }
+  const [year, month, day] = iso.slice(0, 10).split("-");
+  return `${day}.${month}.${year}`;
+}
+
+function kindLabel(item: Account): string {
+  return item.kind_name || "noch nicht eingeordnet";
+}
+
+export function AccountsPage() {
+  const [status, setStatus] = useState<StatusFilter>("alle");
+  const [kindFilter, setKindFilter] = useState("alle");
+  const [enabled, setEnabled] = useState<EnabledFilter>("alle");
+  const [search, setSearch] = useState("");
+  const [data, setData] = useState<AccountList | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [limit, setLimit] = useState(PAGE);
+  const [message, setMessage] = useState<FeedbackMessage | null>(null);
+  const [reload, setReload] = useState(0);
+  const [refreshing, setRefreshing] = useState(false);
+  const [ask, confirmDialog] = useConfirm();
+  const sortGroup = useSortGroup<AccountSort, AccountGroup>({
+    storageKey: "werkbank-konten-ohne-stelle-ansicht",
+    sorts: SORTS,
+    groups: GROUPS,
+    sort: { key: "name", up: true },
+    group: "stand",
+  });
+  const groupsOpen = useClosedGroups(sortGroup.group);
+
+  useEffect(() => {
+    let active = true;
+    fetchAccounts().then(
+      (list) => {
+        if (active) {
+          setData(list);
+          setFailed(false);
+        }
+      },
+      () => active && setFailed(true),
+    );
+    return () => {
+      active = false;
+    };
+  }, [reload]);
+
+  const items = data?.items ?? [];
+  const kinds = data?.kinds ?? [];
+  const canEdit = data?.can_edit ?? false;
+  const needle = search.trim().toLocaleLowerCase("de");
+  const matching = items.filter(
+    (item) =>
+      (status === "alle" || item.status === status) &&
+      (kindFilter === "alle" ||
+        (kindFilter === "ohne" ? item.kind_id === null : String(item.kind_id) === kindFilter)) &&
+      (enabled === "alle" || item.enabled === (enabled === "aktiv")) &&
+      (needle === "" ||
+        [item.name, item.upn, item.mail, item.kind_name, item.reason].some((text) =>
+          text.toLocaleLowerCase("de").includes(needle),
+        )),
+  );
+  const ordered = sortedBy(
+    matching,
+    sortGroup.sort,
+    {
+      name: (item) => (item.name || item.upn).toLocaleLowerCase("de"),
+      seit: (item) => item.first_seen,
+    },
+    (left, right) => left.id - right.id,
+  );
+  const limited = ordered.slice(0, limit);
+  const groupKey =
+    sortGroup.group === "stand"
+      ? (item: Account) => String(STATUS_ORDER[item.status])
+      : sortGroup.group === "art"
+        ? (item: Account) => kindLabel(item)
+        : null;
+  const buckets = groupedBy(limited, groupKey);
+  const shownIds = limited.map((item) => item.id);
+  const matchingIds = ordered.map((item) => item.id);
+  const selection = useSelection(canEdit ? shownIds : [], matchingIds);
+  const noun = (count: number) => (count === 1 ? "1 Konto" : `${count} Konten`);
+  const columns = canEdit ? 6 : 5;
+  const exportRows = (ids?: number[]) =>
+    exportAccounts(ids ?? (matching.length === items.length ? undefined : matchingIds)).catch(
+      (problem: unknown) =>
+        setMessage({
+          kind: "alert",
+          text: errorText(problem, "Der Excel-Export ist fehlgeschlagen."),
+        }),
+    );
+  const [bulkKind, setBulkKind] = useState(SUGGESTION);
+  const [bulkReason, setBulkReason] = useState("");
+  const [bulkWanted, setBulkWanted] = useState(false);
+  const bulk = useBulkRun<{
+    ids: number[];
+    kind_id: number | null;
+    reason: string;
+    license_wanted: boolean;
+  }>({
+    preview: previewAccountBulk,
+    apply: applyAccountBulk,
+    noun,
+    ask,
+    onMessage: setMessage,
+    onDone: () => {
+      selection.clear();
+      setBulkReason("");
+      setReload((value) => value + 1);
+    },
+    onExport: (ids) => void exportRows(ids),
+    failText: "Die Konten ließen sich nicht einordnen.",
+  });
+  // Blättern in der Reihenfolge, in der die Liste die Konten zeigt (auch gruppiert)
+  const inListOrder = groupedBy(ordered, groupKey).flatMap((bucket) => bucket.rows);
+  const review = useReviewSelection(inListOrder, (item) => String(item.id));
+  const counts = data?.counts;
+  const refresh = () => {
+    setRefreshing(true);
+    refreshAccounts()
+      .then((list) => {
+        setData(list);
+        setMessage({ kind: "status", text: "Die Konten sind neu aus Entra gelesen." });
+      })
+      .catch((problem: unknown) =>
+        setMessage({
+          kind: "alert",
+          text: errorText(problem, "Die Konten ließen sich nicht aus Entra lesen."),
+        }),
+      )
+      .finally(() => setRefreshing(false));
+  };
+  const decided = (text: string, advance: boolean) => {
+    setMessage({ kind: "status", text });
+    if (advance) {
+      review.advance();
+    }
+    setReload((value) => value + 1);
+  };
+
+  return (
+    <div className="page page-wide fg-page">
+      <LicensingHead
+        title={
+          <>
+            Konten ohne Stelle <InfoTip term="lizenzen.konten-ohne-stelle" />
+          </>
+        }
+        sub={
+          <>
+            Konten in Entra, die weder auf einer Stelle noch in einem Kontingent stehen, etwa
+            Testkonten, Admin-Konten oder Raumpostfächer. Ordne sie ein, damit klar ist, warum es
+            sie gibt und wer sich kümmert.
+            {data?.fetched_at && ` Stand: ${formatDateTime(data.fetched_at)}.`}
+          </>
+        }
+        actions={
+          canEdit ? (
+            <>
+              <Link to={LICENSING_SETTINGS_PATH} className="button button-secondary">
+                Arten einstellen
+              </Link>
+              <button
+                type="button"
+                className="button button-secondary"
+                disabled={refreshing}
+                onClick={refresh}
+              >
+                Aus Entra neu lesen
+              </button>
+            </>
+          ) : undefined
+        }
+      />
+      <FilterBar<StatusFilter>
+        search={{
+          label: "Suchen",
+          value: search,
+          placeholder: "Name, Anmeldename, Art, Grund",
+          onChange: (value) => {
+            setSearch(value);
+            setLimit(PAGE);
+          },
+        }}
+        status={{
+          label: "Stand",
+          value: status,
+          onChange: (value) => {
+            setStatus(value);
+            setLimit(PAGE);
+          },
+          options: [
+            { value: "alle", label: "Alle", count: items.length },
+            ...(Object.keys(ACCOUNT_STATUS_LABELS) as AccountStatus[]).map((key) => ({
+              value: key,
+              label: ACCOUNT_STATUS_LABELS[key],
+              count: counts?.[key] ?? 0,
+            })),
+          ],
+        }}
+        statusSelect
+        extra={
+          <>
+            <label className="filter-field">
+              Art
+              <select
+                value={kindFilter}
+                onChange={(event) => {
+                  setKindFilter(event.target.value);
+                  setLimit(PAGE);
+                }}
+              >
+                <option value="alle">alle</option>
+                <option value="ohne">noch nicht eingeordnet</option>
+                {kinds.map((kind) => (
+                  <option key={kind.id} value={String(kind.id)}>
+                    {kind.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="filter-field">
+              Konto
+              <select
+                value={enabled}
+                onChange={(event) => {
+                  setEnabled(event.target.value as EnabledFilter);
+                  setLimit(PAGE);
+                }}
+              >
+                <option value="alle">alle</option>
+                <option value="aktiv">aktiv</option>
+                <option value="deaktiviert">deaktiviert</option>
+              </select>
+            </label>
+            <SortGroupFields state={sortGroup} />
+          </>
+        }
+        onReset={
+          status !== "alle" ||
+          kindFilter !== "alle" ||
+          enabled !== "alle" ||
+          search ||
+          sortGroup.changed
+            ? () => {
+                setStatus("alle");
+                setKindFilter("alle");
+                setEnabled("alle");
+                setSearch("");
+                sortGroup.reset();
+              }
+            : undefined
+        }
+      />
+      <Feedback message={message} onClose={() => setMessage(null)} />
+      {confirmDialog}
+      {failed && <p className="hint-box hint-bad">Die Konten ließen sich nicht laden.</p>}
+      {!data && !failed && <p role="status">Wird geladen …</p>}
+      {data && items.length === 0 && (
+        <p className="empty">
+          {data.fetched_at
+            ? "Jedes Konto hat eine Stelle oder einen Platz in einem Kontingent."
+            : "Die Konten sind noch nicht aus Entra gelesen. Das passiert stündlich oder über „Aus Entra neu lesen“."}
+        </p>
+      )}
+      {items.length > 0 && (
+        <div className="list-head">
+          <p className="small" role="status">
+            {matching.length === items.length
+              ? matching.length
+              : `${matching.length} von ${items.length}`}{" "}
+            {items.length === 1 ? "Konto" : "Konten"}
+          </p>
+          <span className="list-head-actions">
+            {canEdit && shownIds.length > 0 && (
+              <button
+                type="button"
+                className="button button-secondary"
+                onClick={() => selection.toggleVisible(!selection.allVisible)}
+              >
+                {selection.allVisible ? "Auswahl der angezeigten aufheben" : "Angezeigte wählen"}
+              </button>
+            )}
+            <button
+              type="button"
+              className="button button-secondary"
+              onClick={() => void exportRows()}
+            >
+              Excel-Export
+            </button>
+          </span>
+        </div>
+      )}
+      {items.length > 0 && matching.length === 0 && (
+        <p className="empty">Kein Konto passt zu Suche und Filter.</p>
+      )}
+      {limited.length > 0 && (
+        <div
+          className="table-wrap card-wrap table-sticky"
+          role="region"
+          aria-label="Liste der Konten"
+          tabIndex={0}
+        >
+          <table className="table-cards fg-table" aria-label="Konten ohne Stelle">
+            <thead>
+              <tr>
+                {canEdit && (
+                  <th scope="col">
+                    <input
+                      type="checkbox"
+                      className="check"
+                      aria-label="Alle angezeigten wählen"
+                      checked={selection.allVisible}
+                      onChange={(event) => selection.toggleVisible(event.target.checked)}
+                    />
+                  </th>
+                )}
+                <SortHeader state={sortGroup} sortKey="name">
+                  Konto
+                </SortHeader>
+                <th scope="col">Art</th>
+                <th scope="col">Zuständig</th>
+                <th scope="col">Lizenzgruppen</th>
+                <SortHeader state={sortGroup} sortKey="seit">
+                  In Entra seit
+                </SortHeader>
+              </tr>
+            </thead>
+            {buckets.map((bucket) => {
+              const first = bucket.rows[0];
+              const open = groupsOpen.isOpen(bucket.key);
+              return (
+                <tbody key={bucket.key || "alle"}>
+                  {bucket.key && first && (
+                    <GroupHead
+                      colSpan={columns}
+                      title={
+                        sortGroup.group === "stand"
+                          ? ACCOUNT_STATUS_LABELS[first.status]
+                          : kindLabel(first)
+                      }
+                      meta={noun(bucket.rows.length)}
+                      open={open}
+                      onToggle={() => groupsOpen.toggle(bucket.key)}
+                    />
+                  )}
+                  {(bucket.key && !open ? [] : bucket.rows).map((item) => (
+                    <tr key={item.id} {...rowLink({ onOpen: () => review.open(String(item.id)) })}>
+                      {canEdit && (
+                        <td data-label="Auswahl">
+                          <input
+                            type="checkbox"
+                            className="check"
+                            aria-label={`${item.name || item.upn} wählen`}
+                            checked={selection.has(item.id)}
+                            onChange={(event) => selection.toggle(item.id, event.target.checked)}
+                          />
+                        </td>
+                      )}
+                      <th scope="row">
+                        <button
+                          type="button"
+                          className="button-link row-title"
+                          onClick={() => review.open(String(item.id))}
+                        >
+                          {item.name || item.upn}
+                        </button>
+                        <span className="fg-sub">
+                          {item.upn}
+                          {!item.enabled && " · deaktiviert"}
+                        </span>
+                      </th>
+                      <td data-label="Art">
+                        <span className={STATUS_PILL[item.status]}>
+                          {ACCOUNT_STATUS_LABELS[item.status]}
+                        </span>{" "}
+                        {item.kind_name}
+                        {item.suggestion && (
+                          <span className="fg-sub">Vorschlag: {item.suggestion.kind_name}</span>
+                        )}
+                        {item.recheck_on && (
+                          <span className="fg-sub">
+                            erneut prüfen am {formatDate(item.recheck_on)}
+                          </span>
+                        )}
+                      </td>
+                      <td data-label="Zuständig">
+                        {item.responsible_name ? (
+                          <PersonName
+                            oid={item.responsible_oid}
+                            name={item.responsible_name}
+                            link={false}
+                          />
+                        ) : (
+                          "–"
+                        )}
+                      </td>
+                      <td data-label="Lizenzgruppen">
+                        {item.packages.length > 0 ? (
+                          <NameList
+                            names={item.packages}
+                            open={false}
+                            query={search}
+                            label={`Lizenzgruppen von ${item.name || item.upn}`}
+                          />
+                        ) : (
+                          "keine"
+                        )}
+                      </td>
+                      <td data-label="In Entra seit" className="nowrap">
+                        {formatDate(item.first_seen)}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              );
+            })}
+          </table>
+        </div>
+      )}
+      {ordered.length > limit && (
+        <p className="detail-body">
+          <button
+            type="button"
+            className="button button-secondary"
+            onClick={() => setLimit(limit + PAGE)}
+          >
+            Weitere {Math.min(PAGE, ordered.length - limit)} anzeigen
+          </button>
+        </p>
+      )}
+      {canEdit && (
+        <SelectionBar selection={selection} total={matchingIds.length} noun={["Konto", "Konten"]}>
+          <label className="filter-field">
+            Art
+            <select value={bulkKind} onChange={(event) => setBulkKind(event.target.value)}>
+              <option value={SUGGESTION}>Vorschlag übernehmen</option>
+              {kinds.map((kind) => (
+                <option key={kind.id} value={String(kind.id)}>
+                  {kind.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="filter-field">
+            Grund
+            <input
+              type="text"
+              value={bulkReason}
+              maxLength={300}
+              onChange={(event) => setBulkReason(event.target.value)}
+            />
+          </label>
+          <label className="check-label">
+            <input
+              type="checkbox"
+              className="check"
+              checked={bulkWanted}
+              onChange={(event) => setBulkWanted(event.target.checked)}
+            />
+            Lizenz gewollt
+          </label>
+          <button
+            type="button"
+            className="button button-secondary"
+            disabled={bulk.busy || bulkReason.trim().length < 3}
+            onClick={() =>
+              bulk.run(
+                {
+                  ids: selection.ids,
+                  kind_id: bulkKind === SUGGESTION ? null : Number(bulkKind),
+                  reason: bulkReason.trim(),
+                  license_wanted: bulkWanted,
+                },
+                {
+                  title: `${noun(selection.count)} einordnen?`,
+                  action: "{n} einordnen",
+                  verb: "eingeordnet",
+                },
+              )
+            }
+          >
+            Einordnen
+          </button>
+          <button
+            type="button"
+            className="button button-secondary"
+            onClick={() => void exportRows(selection.ids)}
+          >
+            Auswahl exportieren
+          </button>
+        </SelectionBar>
+      )}
+      {review.current && (
+        <AccountDetail
+          key={review.current.id}
+          item={review.current}
+          kinds={kinds}
+          canEdit={canEdit}
+          review={review}
+          onDone={decided}
+          onFail={(problem, text) => setMessage({ kind: "alert", text: errorText(problem, text) })}
+        />
+      )}
+    </div>
+  );
+}
+
+interface PersonItem extends ComboItem {
+  oid: string;
+}
+
+function searchPeople(query: string) {
+  return searchAccountPeople(query).then((people) => ({
+    items: people.map((person) => ({
+      id: person.oid,
+      oid: person.oid,
+      label: person.name,
+      detail: person.upn,
+    })),
+    total: people.length,
+  }));
+}
+
+/** Prüfblatt eines Kontos: was es ist, Lizenzgruppen, einordnen und Verlauf. */
+function AccountDetail({
+  item,
+  kinds,
+  canEdit,
+  review,
+  onDone,
+  onFail,
+}: {
+  item: Account;
+  kinds: readonly AccountKind[];
+  canEdit: boolean;
+  review: ReviewSelection<Account>;
+  onDone: (text: string, advance: boolean) => void;
+  onFail: (problem: unknown, text: string) => void;
+}) {
+  const [busy, setBusy] = useState(false);
+  const [events, setEvents] = useState<AccountEvent[] | null>(null);
+  const [kindId, setKindId] = useState(String(item.kind_id ?? item.suggestion?.kind_id ?? ""));
+  const [reason, setReason] = useState(item.reason);
+  const [responsible, setResponsible] = useState<PersonItem | null>(
+    item.responsible_oid
+      ? {
+          id: item.responsible_oid,
+          oid: item.responsible_oid,
+          label: item.responsible_name,
+          detail: "",
+        }
+      : null,
+  );
+  const [recheck, setRecheck] = useState(item.recheck_on ?? "");
+  const [wanted, setWanted] = useState(item.license_wanted);
+
+  useEffect(() => {
+    let active = true;
+    fetchAccountEvents(item.id).then(
+      (rows) => active && setEvents(rows),
+      () => active && setEvents([]),
+    );
+    return () => {
+      active = false;
+    };
+  }, [item.id]);
+
+  const chosen = kinds.find((kind) => String(kind.id) === kindId);
+  const title = item.name || item.upn;
+  const run = (call: () => Promise<unknown>, text: string, advance: boolean) => {
+    setBusy(true);
+    call()
+      .then(() => onDone(text, advance))
+      .catch((problem: unknown) => onFail(problem, "Das ließ sich nicht speichern."))
+      .finally(() => setBusy(false));
+  };
+  const valid = chosen !== undefined && reason.trim().length >= 3;
+  return (
+    <ReviewSheet
+      label={`Konto ohne Stelle: ${title}`}
+      badges={
+        <span className={STATUS_PILL[item.status]}>{ACCOUNT_STATUS_LABELS[item.status]}</span>
+      }
+      title={title}
+      summary={
+        item.status === "offen"
+          ? "Dieses Konto hat weder eine Stelle noch einen Platz in einem Kontingent und ist noch nicht eingeordnet."
+          : item.status === "faellig"
+            ? `Eingeordnet als ${item.kind_name}; die erneute Prüfung ist fällig.`
+            : `Eingeordnet als ${item.kind_name}.`
+      }
+      position={review.position}
+      total={review.total}
+      onPrev={review.prev}
+      onNext={review.next}
+      onClose={review.close}
+      facts={
+        <>
+          <dt>Anmeldename</dt>
+          <dd>
+            {item.upn} <CopyButton value={item.upn} label="Anmeldename kopieren" />
+          </dd>
+          {item.mail && item.mail !== item.upn && (
+            <>
+              <dt>Mailadresse</dt>
+              <dd>{item.mail}</dd>
+            </>
+          )}
+          <dt>Konto</dt>
+          <dd>{item.enabled ? "aktiv" : "deaktiviert"}</dd>
+          <dt>In Entra seit</dt>
+          <dd>{formatDate(item.first_seen)}</dd>
+          <dt>Lizenzgruppen</dt>
+          <dd>{item.packages.join(", ") || "keine"}</dd>
+          {item.kind_id !== null && (
+            <>
+              <dt>Grund</dt>
+              <dd>{item.reason}</dd>
+              <dt>Zuständig</dt>
+              <dd>
+                {item.responsible_name ? (
+                  <PersonName oid={item.responsible_oid} name={item.responsible_name} />
+                ) : (
+                  "–"
+                )}
+              </dd>
+              <dt>
+                Lizenz gewollt <InfoTip term="lizenzen.lizenz-gewollt" />
+              </dt>
+              <dd>{item.license_wanted ? "ja" : "nein"}</dd>
+              <dt>Erneut prüfen am</dt>
+              <dd>{formatDate(item.recheck_on) || "–"}</dd>
+            </>
+          )}
+          {item.suggestion && (
+            <>
+              <dt>
+                Vorschlag <InfoTip term="lizenzen.kontoart" />
+              </dt>
+              <dd>{item.suggestion.kind_name} (nach dem Namen)</dd>
+            </>
+          )}
+        </>
+      }
+      actions={
+        canEdit ? (
+          <div className="settings-form">
+            <p className="small">
+              Gehört das Konto einer Person mit Stelle, trag die Person unter{" "}
+              <Link to={LICENSING_POSITIONS_PATH}>Stellen</Link> ein; dann verschwindet es von hier.
+            </p>
+            <Field label="Art" required>
+              {(control) => (
+                <select
+                  {...control}
+                  value={kindId}
+                  onChange={(event) => setKindId(event.target.value)}
+                >
+                  <option value="">bitte wählen</option>
+                  {kinds.map((kind) => (
+                    <option key={kind.id} value={String(kind.id)}>
+                      {kind.name}
+                    </option>
+                  ))}
+                </select>
+              )}
+            </Field>
+            <Field label="Grund" required hint="Zum Beispiel: Testkonto für Updates der Clients.">
+              {(control) => (
+                <input
+                  {...control}
+                  type="text"
+                  value={reason}
+                  maxLength={300}
+                  onChange={(event) => setReason(event.target.value)}
+                />
+              )}
+            </Field>
+            <ComboField<PersonItem>
+              label="Zuständig"
+              value={responsible}
+              onChange={setResponsible}
+              search={searchPeople}
+              minLength={2}
+              placeholder="Name oder Anmeldename"
+            />
+            <Field label="Erneut prüfen am" hint="Leer lassen, wenn keine Prüfung nötig ist.">
+              {(control) => (
+                <input
+                  {...control}
+                  type="date"
+                  value={recheck}
+                  onChange={(event) => setRecheck(event.target.value)}
+                />
+              )}
+            </Field>
+            <label className="check-label">
+              <input
+                type="checkbox"
+                className="check"
+                checked={wanted}
+                onChange={(event) => setWanted(event.target.checked)}
+              />
+              Lizenz gewollt <InfoTip term="lizenzen.lizenz-gewollt" />
+            </label>
+            <div className="actions">
+              <ConfirmButton
+                className="button button-primary"
+                disabled={busy || !valid}
+                confirm={{
+                  title: `${title} als ${chosen?.name ?? ""} einordnen?`,
+                  text: wanted
+                    ? "Das Konto gilt als eingeordnet. Ist es in einer Lizenzgruppe, warnt der Abgleich dafür nicht mehr."
+                    : "Das Konto gilt als eingeordnet und verschwindet aus den Aufgaben.",
+                  action: "Einordnen",
+                }}
+                onConfirm={() =>
+                  chosen &&
+                  run(
+                    () =>
+                      classifyAccount(item.id, {
+                        kind_id: chosen.id,
+                        reason: reason.trim(),
+                        responsible_oid: responsible?.oid ?? null,
+                        recheck_on: recheck || null,
+                        license_wanted: wanted,
+                      }),
+                    `${title} ist als ${chosen.name} eingeordnet.`,
+                    item.status !== "eingeordnet",
+                  )
+                }
+              >
+                {item.kind_id === null ? "Einordnen" : "Einordnung speichern"}
+              </ConfirmButton>
+              {item.kind_id !== null && (
+                <ConfirmButton
+                  className="button button-secondary"
+                  disabled={busy}
+                  confirm={{
+                    title: "Einordnung aufheben?",
+                    text: "Das Konto ist danach wieder offen und erscheint in den Aufgaben.",
+                    action: "Aufheben",
+                  }}
+                  onConfirm={() =>
+                    run(() => reopenAccount(item.id), "Die Einordnung ist aufgehoben.", false)
+                  }
+                >
+                  Einordnung aufheben
+                </ConfirmButton>
+              )}
+            </div>
+          </div>
+        ) : undefined
+      }
+      history={
+        events === null ? (
+          <p role="status">Wird geladen …</p>
+        ) : events.length === 0 ? (
+          <p className="small">Noch nichts entschieden.</p>
+        ) : (
+          <ul className="timeline">
+            {events.map((event, index) => (
+              <li key={`${event.at}-${index}`}>
+                {event.text}
+                <span className="fg-sub">
+                  <PersonName oid={event.user_oid} name={event.user_name} /> ·{" "}
+                  {formatDateTime(event.at)}
+                </span>
+              </li>
+            ))}
+          </ul>
+        )
+      }
+    />
+  );
+}

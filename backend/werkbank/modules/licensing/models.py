@@ -6,11 +6,13 @@ Basispaket wie E3 oder F3, dazu beliebig viele Zusatzpakete wie Entra ID P2). Di
 schreibt nichts in Entra; sie liest Gruppen und Mitglieder nur, um Plan und Stand abzugleichen.
 """
 
-from datetime import datetime
+import uuid
+from datetime import date, datetime
 
 from sqlalchemy import (
     Boolean,
     Column,
+    Date,
     DateTime,
     ForeignKey,
     Index,
@@ -18,6 +20,7 @@ from sqlalchemy import (
     String,
     Table,
     UniqueConstraint,
+    Uuid,
     event,
     func,
 )
@@ -329,3 +332,67 @@ class LicNameLink(Base):
     person_upn: Mapped[str] = mapped_column(String(200), default="", server_default="")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     created_by: Mapped[str] = mapped_column(String(200), default="", server_default="")
+
+
+class LicAccountKind(Base):
+    """Art eines Kontos ohne Stelle (einstellbar), mit Namensmustern für Vorschläge."""
+
+    __tablename__ = "lic_account_kinds"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String(80), unique=True)
+    # Muster für den Anmeldenamen vor dem @ oder den Anzeigenamen, * und ? als Platzhalter
+    patterns: Mapped[list[str]] = mapped_column(JSONB, default=list, server_default="[]")
+    sort: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+
+
+class LicAccount(Base):
+    """Konto (Mitglied) des Tenants beim letzten Abgleich, mit der Einordnung als Konto ohne Stelle.
+
+    Ein Konto ohne Stelle hat weder eine Stelle im Stellenplan noch einen Platz in einem
+    Kontingent. Die Einordnung sagt, was es ist (Art), warum es so bleibt und wer zuständig ist.
+    """
+
+    __tablename__ = "lic_accounts"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    oid: Mapped[str] = mapped_column(String(36), unique=True)
+    name: Mapped[str] = mapped_column(String(200), default="", server_default="")
+    upn: Mapped[str] = mapped_column(String(200), default="", server_default="")
+    mail: Mapped[str] = mapped_column(String(200), default="", server_default="")
+    enabled: Mapped[bool] = mapped_column(Boolean, default=True, server_default=sql_text("true"))
+    first_seen: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    last_seen: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    # Beim ersten Lesen schon da: wird nicht in der Glocke gemeldet
+    baseline: Mapped[bool] = mapped_column(Boolean, default=False, server_default=sql_text("false"))
+    kind_id: Mapped[int | None] = mapped_column(
+        ForeignKey("lic_account_kinds.id", ondelete="RESTRICT"), index=True
+    )
+    reason: Mapped[str] = mapped_column(String(300), default="", server_default="")
+    # Zuständige Person (Konto aus Entra)
+    responsible_oid: Mapped[str | None] = mapped_column(String(36))
+    responsible_name: Mapped[str] = mapped_column(String(200), default="", server_default="")
+    recheck_on: Mapped[date | None] = mapped_column(Date)
+    license_wanted: Mapped[bool] = mapped_column(
+        Boolean, default=False, server_default=sql_text("false")
+    )
+    classified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    classified_by: Mapped[str] = mapped_column(String(200), default="", server_default="")
+    classified_by_id: Mapped[uuid.UUID | None] = mapped_column(Uuid)
+
+    kind: Mapped[LicAccountKind | None] = relationship(lazy="joined")
+
+
+class LicAccountEvent(Base):
+    """Verlauf der Einordnung eines Kontos."""
+
+    __tablename__ = "lic_account_events"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    account_id: Mapped[int] = mapped_column(
+        ForeignKey("lic_accounts.id", ondelete="CASCADE"), index=True
+    )
+    at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    user_name: Mapped[str] = mapped_column(String(200), default="", server_default="")
+    user_id: Mapped[uuid.UUID | None] = mapped_column(Uuid)
+    text: Mapped[str] = mapped_column(String(300))

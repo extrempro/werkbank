@@ -55,6 +55,8 @@ PAGES: dict[str, tuple[str, ...]] = {
     "/m365/lizenzverwaltung/import": (Role.LICENSE_MANAGER,),
     "/m365/lizenzverwaltung/kontingente": LICENSES,
     "/m365/lizenzverwaltung/zusammenfuehrung": (Role.LICENSE_MANAGER,),
+    "/m365/lizenzverwaltung/konten": (*LICENSES, Role.WERKBANK_ADMIN),
+    "/m365/lizenzverwaltung/einstellungen": (Role.LICENSE_MANAGER, Role.WERKBANK_ADMIN),
     "/m365/geraete/zuordnung": (Role.DEVICES_ASSOCIATION,),
     "/m365/neuerungen": EVERGREEN,
     "/budget": BUDGET,

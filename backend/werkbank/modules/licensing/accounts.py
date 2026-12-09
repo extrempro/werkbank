@@ -1,0 +1,176 @@
+"""Konten ohne Stelle: Konten des Tenants ohne Stelle im Stellenplan und ohne Kontingent.
+
+Der stündliche Abgleich liest alle Mitglieder des Tenants (keine Gäste) in `lic_accounts`. Wer
+weder auf einer Stelle noch in einem Kontingent steht, landet in der Liste „Konten ohne Stelle“
+und wird dort eingeordnet (Art, Grund, zuständig, erneut prüfen am, Lizenz gewollt). Die Arten
+sind einstellbar; ihre Namensmuster liefern Vorschläge.
+
+Glocke: ein neues Konto ohne Stelle (nicht aus dem Ausgangsstand) und eine fällige erneute
+Prüfung, je einmal. Aufgabe: offene und fällige Konten.
+"""
+
+from collections.abc import Iterable
+from datetime import date, datetime
+from fnmatch import fnmatchcase
+
+from sqlalchemy import delete, func, select
+from sqlalchemy.orm import Session
+
+from werkbank.config import Settings
+from werkbank.core.notifications import Event
+from werkbank.core.roles import Role
+from werkbank.core.sessions import CurrentUser, now_utc
+from werkbank.core.tasks import TaskItem
+from werkbank.modules.inventory.models import InventoryPosition
+from werkbank.modules.licensing.entra import LicenseDirectory
+from werkbank.modules.licensing.models import (
+    LicAccount,
+    LicAccountKind,
+    LicQuotaMember,
+)
+
+ACCOUNTS_LINK = "/m365/lizenzverwaltung/konten"
+MODULE_LABEL = "Lizenzverwaltung"
+NOTIFY_KIND = "lizenzen.konto_ohne_stelle"
+# Wer einordnet: Lizenz-Verwalter und IT-Admins
+EDIT_ROLES: tuple[str, ...] = (Role.LICENSE_MANAGER, Role.WERKBANK_ADMIN)
+READ_ROLES: tuple[str, ...] = (Role.LICENSE_READER, *EDIT_ROLES)
+
+
+def refresh_accounts(db: Session, directory: LicenseDirectory) -> int:
+    """Liest alle Mitglieder des Tenants neu. Konten, die es nicht mehr gibt, fallen weg.
+
+    Beim ersten Lesen (Tabelle leer) gilt alles als Ausgangsstand. Wirft DirectoryError.
+    """
+    members = directory.users()
+    if not members:
+        # Eine leere Antwort ist eher ein Fehler als ein leerer Tenant: nichts wegwerfen
+        return 0
+    now = now_utc()
+    first_run = db.scalar(select(LicAccount.id).limit(1)) is None
+    known = {row.oid: row for row in db.scalars(select(LicAccount))}
+    seen: set[str] = set()
+    for member in members:
+        oid = member.oid.lower()
+        if oid in seen:
+            continue
+        seen.add(oid)
+        row = known.get(oid)
+        if row is None:
+            row = LicAccount(oid=oid, first_seen=now, baseline=first_run)
+            db.add(row)
+        row.name = member.name[:200]
+        row.upn = member.upn[:200]
+        row.mail = member.mail[:200]
+        row.enabled = member.enabled
+        row.last_seen = now
+    gone = [oid for oid in known if oid not in seen]
+    if gone:
+        db.execute(delete(LicAccount).where(LicAccount.oid.in_(gone)))
+    db.flush()
+    return len(seen)
+
+
+def placed_oids(db: Session) -> set[str]:
+    """Objekt-IDs auf einer Stelle oder in einem Kontingent (klein geschrieben)."""
+    on_position = db.scalars(
+        select(func.lower(InventoryPosition.person_oid)).where(
+            InventoryPosition.person_oid.is_not(None)
+        )
+    )
+    in_quota = db.scalars(select(func.lower(LicQuotaMember.person_oid)))
+    return {oid for oid in [*on_position, *in_quota] if oid}
+
+
+def without_position(db: Session) -> list[LicAccount]:
+    """Konten ohne Stelle und ohne Kontingent, nach Name."""
+    placed = placed_oids(db)
+    rows = db.scalars(select(LicAccount).order_by(func.lower(LicAccount.name), LicAccount.oid))
+    return [row for row in rows if row.oid not in placed]
+
+
+def kinds(db: Session) -> list[LicAccountKind]:
+    return list(db.scalars(select(LicAccountKind).order_by(LicAccountKind.sort, LicAccountKind.id)))
+
+
+def _clean_pattern(pattern: str) -> str:
+    return pattern.strip().lower()
+
+
+def suggest(row: LicAccount, all_kinds: Iterable[LicAccountKind]) -> LicAccountKind | None:
+    """Erste Art (in der eingestellten Reihenfolge), deren Muster zum Konto passt."""
+    local = row.upn.split("@", 1)[0].lower()
+    name = row.name.lower()
+    for kind in all_kinds:
+        for pattern in kind.patterns or []:
+            clean = _clean_pattern(pattern)
+            if clean and (fnmatchcase(local, clean) or fnmatchcase(name, clean)):
+                return kind
+    return None
+
+
+def status_of(row: LicAccount, today: date) -> str:
+    """offen (nicht eingeordnet), faellig (erneut prüfen erreicht) oder eingeordnet."""
+    if row.kind_id is None:
+        return "offen"
+    if row.recheck_on is not None and row.recheck_on <= today:
+        return "faellig"
+    return "eingeordnet"
+
+
+def today_local() -> date:
+    return now_utc().date()
+
+
+def wanted_oids(db: Session) -> set[str]:
+    """Eingeordnete Konten, für die eine Lizenz gewollt ist (der Abgleich warnt dann nicht)."""
+    return set(
+        db.scalars(
+            select(LicAccount.oid).where(
+                LicAccount.kind_id.is_not(None), LicAccount.license_wanted.is_(True)
+            )
+        )
+    )
+
+
+def account_notifications(db: Session, settings: Settings, now: datetime) -> Iterable[Event]:
+    """Neues Konto ohne Stelle (nicht Ausgangsstand, noch offen) und fällige erneute Prüfung."""
+    if db.scalar(select(LicAccount.id).limit(1)) is None:
+        return
+    today = now.date()
+    for row in without_position(db):
+        state = status_of(row, today)
+        if state == "offen" and not row.baseline:
+            yield Event(
+                kind=NOTIFY_KIND,
+                key=f"neu:{row.oid}",
+                title=f"Lizenzen: Neues Konto ohne Stelle: {row.name or row.upn}",
+                link=f"{ACCOUNTS_LINK}?auswahl={row.id}",
+            )
+        elif state == "faellig" and row.recheck_on is not None:
+            yield Event(
+                kind=NOTIFY_KIND,
+                key=f"pruefen:{row.oid}:{row.recheck_on.isoformat()}",
+                title=f"Lizenzen: Konto ohne Stelle erneut prüfen: {row.name or row.upn}",
+                link=f"{ACCOUNTS_LINK}?auswahl={row.id}",
+            )
+
+
+def account_tasks(db: Session, user: CurrentUser, settings: Settings) -> list[TaskItem]:
+    """Offene und fällige Konten ohne Stelle für alle, die einordnen dürfen."""
+    if not user.has_any_role(*EDIT_ROLES):
+        return []
+    today = today_local()
+    states = [status_of(row, today) for row in without_position(db)]
+    todo = sum(1 for state in states if state in ("offen", "faellig"))
+    if not todo:
+        return []
+    return [
+        TaskItem(
+            module=MODULE_LABEL,
+            title="Konten ohne Stelle einordnen",
+            subtitle="Konten in Entra ohne Stelle und ohne Kontingent",
+            link=ACCOUNTS_LINK,
+            count=todo,
+        )
+    ]

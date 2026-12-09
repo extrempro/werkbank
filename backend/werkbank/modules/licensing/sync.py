@@ -1,6 +1,7 @@
 """Abgleich der Pakete mit Entra: Gruppe, Lizenz, Dienste und Mitglieder.
 
-Läuft stündlich im Worker und auf Knopfdruck („Aus Entra neu lesen“). Nur lesend.
+Läuft stündlich im Worker und auf Knopfdruck („Aus Entra neu lesen“). Nur lesend. Liest
+auch alle Konten des Tenants für „Konten ohne Stelle“.
 """
 
 from datetime import timedelta
@@ -11,6 +12,7 @@ from sqlalchemy.orm import Session
 
 from werkbank.config import Settings
 from werkbank.core.sessions import now_utc
+from werkbank.modules.licensing.accounts import refresh_accounts
 from werkbank.modules.licensing.deviations import record_seen
 from werkbank.modules.licensing.entra import (
     DirectoryError,
@@ -106,12 +108,17 @@ def refresh_packages(db: Session, directory: LicenseDirectory) -> int:
 
 
 def sync_job(db: Session, settings: Settings, payload: dict[str, Any]) -> None:
-    """Stündlicher Abgleich; ohne Pakete oder ohne Verbindung zu Entra nichts zu tun."""
-    if not db.scalar(select(LicPackage.id).limit(1)):
-        return
+    """Stündlicher Abgleich der Konten und Pakete; ohne Verbindung zu Entra nichts zu tun."""
     try:
         directory = graph_directory(settings)
     except DirectoryError:
+        return
+    try:
+        refresh_accounts(db, directory)
+        db.commit()
+    except DirectoryError:
+        db.rollback()
+    if not db.scalar(select(LicPackage.id).limit(1)):
         return
     refresh_packages(db, directory)
     # Abweichungen fortschreiben (seit wann sie bestehen), damit die Glocke nur Neues meldet

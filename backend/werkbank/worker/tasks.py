@@ -44,6 +44,7 @@ from werkbank.modules.inventory.loans import LOAN_JOB, LOAN_JOB_INTERVAL, loan_j
 from werkbank.modules.inventory.notifications import inventory_notifications
 from werkbank.modules.inventory.psref_sync import PSREF_SYNC, PSREF_SYNC_INTERVAL, psref_job
 from werkbank.modules.inventory.sync import NINJA_SYNC, NINJA_SYNC_INTERVAL, ninja_sync_job
+from werkbank.modules.licensing.accounts import account_notifications
 from werkbank.modules.licensing.notifications import licensing_notifications
 from werkbank.modules.licensing.sync import SYNC_INTERVAL as LICENSING_SYNC_INTERVAL
 from werkbank.modules.licensing.sync import SYNC_JOB as LICENSING_SYNC
@@ -182,6 +183,7 @@ NOTIFICATION_SOURCES = (
     m365_config_notifications,
     tenant_notifications,
     licensing_notifications,
+    account_notifications,
     evergreen_notifications,
     budget_notifications,
     monitoring_notifications,

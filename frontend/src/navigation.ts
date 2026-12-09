@@ -62,6 +62,8 @@ export const LICENSING_IMPORT_PATH = "/m365/lizenzverwaltung/import";
 export const LICENSING_CASES_PATH = "/m365/lizenzverwaltung/vorgaenge";
 export const LICENSING_MERGE_PATH = "/m365/lizenzverwaltung/zusammenfuehrung";
 export const LICENSING_QUOTAS_PATH = "/m365/lizenzverwaltung/kontingente";
+export const LICENSING_ACCOUNTS_PATH = "/m365/lizenzverwaltung/konten";
+export const LICENSING_SETTINGS_PATH = "/m365/lizenzverwaltung/einstellungen";
 export const DEVICE_ASSOCIATION_PATH = "/m365/geraete/zuordnung";
 export const BUDGET_PATH = "/budget";
 export const BUDGET_ACCOUNTS_PATH = "/budget/konten";
@@ -219,6 +221,7 @@ export function areasFor(
       ...CONFIG_ROLES,
       TENANT_READER,
       ...LICENSE_ROLES,
+      ADMIN,
       DEVICES_ROLE,
       ...EVERGREEN_ROLES,
     ])
@@ -242,6 +245,20 @@ export function areasFor(
         items: [{ path: EVERGREEN_M365_PATH, label: "Nachrichtencenter", icon: "evergreen" }],
       });
     }
+    // Konten ohne Stelle: auch IT-Admins (ordnen mit ein), ohne den Rest der Lizenzverwaltung
+    const accountEditor = roles.includes(LICENSE_MANAGER) || roles.includes(ADMIN);
+    const accountItems = [
+      { path: LICENSING_ACCOUNTS_PATH, label: "Konten ohne Stelle", icon: "benutzer" as const },
+      ...(accountEditor
+        ? [
+            {
+              path: LICENSING_SETTINGS_PATH,
+              label: "Einstellungen",
+              icon: "einstellungen" as const,
+            },
+          ]
+        : []),
+    ];
     if (hasAny(roles, LICENSE_ROLES)) {
       groups.push({
         title: "Lizenzverwaltung",
@@ -267,8 +284,11 @@ export function areasFor(
                 },
               ]
             : []),
+          ...accountItems,
         ],
       });
+    } else if (roles.includes(ADMIN)) {
+      groups.push({ title: "Lizenzverwaltung", items: accountItems });
     }
     // Der Lizenz-Verwalter sieht den Tenant ohne Zertifikate und Secrets.
     if (hasAny(roles, [TENANT_READER, LICENSE_MANAGER])) {
@@ -308,9 +328,11 @@ export function areasFor(
           ? EVERGREEN_M365_PATH
           : hasAny(roles, LICENSE_ROLES)
             ? LICENSING_PATH
-            : roles.includes(TENANT_READER)
-              ? USERS_PATH
-              : DEVICE_ASSOCIATION_PATH,
+            : !roles.includes(TENANT_READER) && !roles.includes(DEVICES_ROLE)
+              ? LICENSING_ACCOUNTS_PATH
+              : roles.includes(TENANT_READER)
+                ? USERS_PATH
+                : DEVICE_ASSOCIATION_PATH,
       groups,
     });
   }

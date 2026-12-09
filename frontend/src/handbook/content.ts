@@ -647,7 +647,8 @@ export const AREAS: readonly Area[] = [
       },
       {
         title: "Lizenzverwaltung",
-        roles: [LICENSE_READER, LICENSE_MANAGER],
+        // IT-Admins nur wegen „Konten ohne Stelle“
+        roles: [LICENSE_READER, LICENSE_MANAGER, ADMIN],
         topics: [
           {
             id: "lizenzverwaltung",
@@ -894,6 +895,35 @@ export const AREAS: readonly Area[] = [
               },
             ],
             links: [{ to: "/m365/lizenzverwaltung/kontingente", label: "Zu den Kontingenten" }],
+          },
+          {
+            id: "lizenz-konten",
+            title: "Konten ohne Stelle",
+            blocks: [
+              {
+                kind: "text",
+                text: "Nicht jedes Konto in Entra gehört zu einer Stelle: Testkonten, Admin-Konten der IT, Dienstkonten, Raum- und Gerätepostfächer oder Konten für Partner. „Konten ohne Stelle“ zeigt jedes Konto, das weder auf einer Stelle noch in einem Kontingent steht. Die Werkbank liest die Konten stündlich aus Entra; ein neues Konto meldet sie in der Glocke.",
+              },
+              {
+                kind: "steps",
+                items: [
+                  "Öffne „Konten ohne Stelle“ und klick auf ein Konto.",
+                  "Wähle die Art. Passt der Name zu einem Muster, steht dort schon ein Vorschlag.",
+                  "Trag einen Grund ein, auf Wunsch die zuständige Person und ein Datum für die erneute Prüfung.",
+                  "Hake „Lizenz gewollt“ an, wenn das Konto eine Lizenz haben soll, zum Beispiel ein Dienstkonto mit Postfach. Dann warnt der Abgleich nicht mehr, dass es ohne Stelle in einer Lizenzgruppe ist.",
+                  "Bestätige mit „Einordnen“. Das Blatt springt zum nächsten Konto.",
+                ],
+              },
+              {
+                kind: "text",
+                text: "Mehrere Konten hakst du an und ordnest sie auf einmal ein: entweder jedes nach seinem Vorschlag oder alle als dieselbe Art. Ist das Datum für die erneute Prüfung erreicht, steht das Konto wieder in den Aufgaben und in der Glocke. Gehört ein Konto doch einer Person mit Stelle, trag die Person bei der Stelle ein; dann verschwindet es aus der Liste.",
+              },
+              {
+                kind: "text",
+                text: "Die Arten und ihre Namensmuster legst du unter „Einstellungen“ fest. Ein Muster wie „svc-*“ passt zu jedem Anmeldenamen, der mit „svc-“ beginnt. Lesen dürfen alle mit Zugang zur Lizenzverwaltung, einordnen und die Arten ändern die Lizenzverwaltung und die IT-Admins.",
+              },
+            ],
+            links: [{ to: "/m365/lizenzverwaltung/konten", label: "Zu den Konten ohne Stelle" }],
           },
           {
             id: "lizenzen",

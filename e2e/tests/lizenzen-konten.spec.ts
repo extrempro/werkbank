@@ -1,0 +1,179 @@
+import { expect, test } from "@playwright/test";
+import {
+  BASE_URL,
+  confirmDialog,
+  expectNoA11yViolations,
+  loginAs,
+} from "./helpers";
+
+const ORIGIN = new URL(BASE_URL).origin;
+
+// Die Testumgebung hat keinen Zugang zu Entra, liest also keine Konten. Die Liste kommt deshalb
+// aus einer abgefangenen Antwort; Arten, Rechte und der leere Zustand laufen gegen den Server.
+
+const KINDS = [
+  { id: 1, name: "Person ohne Stelle", patterns: [], sort: 10, used: 0 },
+  { id: 2, name: "Testkonto", patterns: ["test*"], sort: 20, used: 1 },
+  { id: 3, name: "Dienstkonto", patterns: ["svc*"], sort: 30, used: 0 },
+];
+
+function account(id: number, extra: Record<string, unknown>) {
+  return {
+    id,
+    oid: `0000000${id}-0000-0000-0000-000000000000`,
+    name: `Konto ${id}`,
+    upn: `konto${id}@example.com`,
+    mail: "",
+    enabled: true,
+    first_seen: "2026-12-01T08:00:00Z",
+    status: "offen",
+    packages: [],
+    kind_id: null,
+    kind_name: "",
+    reason: "",
+    responsible_oid: null,
+    responsible_name: "",
+    recheck_on: null,
+    license_wanted: false,
+    classified_at: null,
+    classified_by: "",
+    classified_by_oid: null,
+    suggestion: null,
+    ...extra,
+  };
+}
+
+const LIST = {
+  fetched_at: "2026-12-09T08:00:00Z",
+  can_edit: true,
+  counts: { offen: 2, faellig: 0, eingeordnet: 1 },
+  kinds: KINDS,
+  items: [
+    account(1, {
+      name: "Scanner Flur",
+      upn: "svc-scan@example.com",
+      packages: ["E3 full"],
+      suggestion: { kind_id: 3, kind_name: "Dienstkonto" },
+    }),
+    account(2, {
+      name: "Test Konto",
+      upn: "test.konto@example.com",
+      status: "eingeordnet",
+      kind_id: 2,
+      kind_name: "Testkonto",
+      reason: "Für Updates der Clients",
+      responsible_name: "Ina Beispiel",
+    }),
+    account(3, {
+      name: "Raum A 101",
+      upn: "raum-a101@example.com",
+      enabled: false,
+    }),
+  ],
+};
+
+test("Rechte und leerer Zustand ohne Abgleich", async ({ page }) => {
+  await loginAs(page, ["Tenant.Reader"], "Tom Tenant");
+  expect((await page.request.get("/api/licensing/accounts")).status()).toBe(
+    403,
+  );
+
+  await loginAs(page, ["Lizenzen.Leser"], "Lea Leser");
+  const leser = await page.request.get("/api/licensing/accounts");
+  expect(leser.status()).toBe(200);
+  expect(((await leser.json()) as { can_edit: boolean }).can_edit).toBe(false);
+  const kind = await page.request.post("/api/licensing/accounts/kinds", {
+    data: { name: "Nicht erlaubt" },
+    headers: { Origin: ORIGIN },
+  });
+  expect(kind.status()).toBe(403);
+
+  await loginAs(page, ["Werkbank.Admin"], "Ada Admin");
+  await page.goto("/m365/lizenzverwaltung/konten");
+  await expect(
+    page.getByRole("heading", { level: 1, name: /Konten ohne Stelle/ }),
+  ).toBeVisible();
+  await expect(page.getByText(/noch nicht aus Entra gelesen/)).toBeVisible();
+  // Ohne Verbindung zu Entra: verständlicher Fehler
+  await page.getByRole("button", { name: "Aus Entra neu lesen" }).click();
+  await expect(page.getByRole("alert")).toContainText("Entra");
+  await expectNoA11yViolations(page);
+});
+
+test("Liste, Prüfblatt und Einordnen", async ({ page }) => {
+  await loginAs(page, ["Lizenzen.Verwaltung"], "Lena Lizenz");
+  let saved: unknown = null;
+  await page.route("**/api/licensing/accounts", (route) =>
+    route.fulfill({ json: LIST }),
+  );
+  await page.route("**/api/licensing/accounts/*/events", (route) =>
+    route.fulfill({ json: [] }),
+  );
+  await page.route("**/api/licensing/accounts/1", (route) => {
+    saved = route.request().postDataJSON();
+    return route.fulfill({ json: LIST.items[0] });
+  });
+  await page.goto("/m365/lizenzverwaltung/konten");
+  const table = page.getByRole("table", { name: "Konten ohne Stelle" });
+  await expect(table).toBeVisible();
+  await expect(page.getByText("3 Konten", { exact: true })).toBeVisible();
+  await expect(table.getByText("Vorschlag: Dienstkonto")).toBeVisible();
+  await expectNoA11yViolations(page);
+
+  // Die ganze Zeile öffnet das Prüfblatt
+  await table.getByText("svc-scan@example.com").click();
+  const sheet = page.getByRole("dialog", {
+    name: "Konto ohne Stelle: Scanner Flur",
+  });
+  await expect(sheet).toBeVisible();
+  await expect(sheet.getByLabel(/^Art/)).toHaveValue("3");
+  await expect(sheet.getByText("2 von 3")).toBeVisible();
+  await sheet.getByLabel(/^Grund/).fill("Scanner im Flur");
+  await sheet.getByRole("checkbox", { name: /Lizenz gewollt/ }).check();
+  await expectNoA11yViolations(page);
+  await sheet.getByRole("button", { name: "Einordnen" }).click();
+  await confirmDialog(page, "Einordnen", true);
+  await expect(
+    page.getByRole("status").filter({ hasText: "eingeordnet" }),
+  ).toBeVisible();
+  expect(saved).toMatchObject({
+    kind_id: 3,
+    reason: "Scanner im Flur",
+    license_wanted: true,
+  });
+
+  // Esc schließt, Filter nach Stand
+  await page.keyboard.press("Escape");
+  await page.getByLabel("Stand", { exact: true }).selectOption("eingeordnet");
+  await expect(page.getByText("1 von 3 Konten")).toBeVisible();
+});
+
+test("Arten in den Einstellungen pflegen", async ({ page }) => {
+  await loginAs(page, ["Lizenzen.Verwaltung"], "Lena Lizenz");
+  const name = `E2E-Art ${Date.now()}`;
+  await page.goto("/m365/lizenzverwaltung/einstellungen");
+  const table = page.getByRole("table", {
+    name: "Arten für Konten ohne Stelle",
+  });
+  await expect(table.getByText("Raum-/Gerätepostfach")).toBeVisible();
+  await expect(
+    page.getByRole("link", { name: /Konten ohne Stelle/ }).first(),
+  ).toBeVisible();
+  await page
+    .getByLabel(/^Name(?!nsmuster)/)
+    .last()
+    .fill(name);
+  await page
+    .getByLabel(/^Namensmuster/)
+    .last()
+    .fill("e2e-*, *-e2e");
+  await page.getByRole("button", { name: "Art anlegen" }).click();
+  await expect(
+    page.getByRole("status").filter({ hasText: "angelegt" }),
+  ).toBeVisible();
+  await expect(table.getByText("e2e-*, *-e2e")).toBeVisible();
+  await expectNoA11yViolations(page);
+  await table.getByRole("button", { name: `Art ${name} löschen` }).click();
+  await confirmDialog(page, "Löschen", true);
+  await expect(table.getByText(name)).toBeHidden();
+});

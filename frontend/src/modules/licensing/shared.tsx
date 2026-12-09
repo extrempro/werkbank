@@ -7,8 +7,8 @@ export function LicensingHead({
   sub,
   actions,
 }: {
-  title: string;
-  sub: string;
+  title: ReactNode;
+  sub: ReactNode;
   actions?: ReactNode;
 }) {
   return (

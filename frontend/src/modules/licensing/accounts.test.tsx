@@ -1,0 +1,179 @@
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { AccountsPage } from "./AccountsPage";
+import type { Account, AccountKind, AccountList } from "./accountsApi";
+import { LicensingSettingsPage } from "./SettingsPage";
+
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+  window.history.replaceState(null, "", "/");
+  window.localStorage.clear();
+});
+
+function stubFetch(routes: Record<string, unknown>) {
+  const calls: { url: string; method: string; body: unknown }[] = [];
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (url: string, init?: RequestInit) => {
+      const method = init?.method ?? "GET";
+      const body: unknown = typeof init?.body === "string" ? JSON.parse(init.body) : null;
+      calls.push({ url, method, body });
+      const key = `${method} ${url.split("?")[0]}`;
+      if (key in routes) {
+        return new Response(JSON.stringify(routes[key]), { status: 200 });
+      }
+      return new Response(JSON.stringify({ detail: "nicht gefunden" }), { status: 404 });
+    }),
+  );
+  return calls;
+}
+
+const KINDS: AccountKind[] = [
+  { id: 1, name: "Person ohne Stelle", patterns: [], sort: 10, used: 0 },
+  { id: 2, name: "Testkonto", patterns: ["test*"], sort: 20, used: 1 },
+  { id: 3, name: "Dienstkonto", patterns: ["svc*"], sort: 30, used: 0 },
+];
+
+function account(id: number, overrides: Partial<Account> = {}): Account {
+  return {
+    id,
+    oid: `o-${id}`,
+    name: `Konto ${id}`,
+    upn: `konto${id}@example.com`,
+    mail: "",
+    enabled: true,
+    first_seen: "2026-12-01T08:00:00Z",
+    status: "offen",
+    packages: [],
+    kind_id: null,
+    kind_name: "",
+    reason: "",
+    responsible_oid: null,
+    responsible_name: "",
+    recheck_on: null,
+    license_wanted: false,
+    classified_at: null,
+    classified_by: "",
+    classified_by_oid: null,
+    suggestion: null,
+    ...overrides,
+  };
+}
+
+const LIST: AccountList = {
+  fetched_at: "2026-12-09T08:00:00Z",
+  can_edit: true,
+  counts: { offen: 1, faellig: 0, eingeordnet: 1 },
+  kinds: KINDS,
+  items: [
+    account(1, {
+      name: "Scanner",
+      upn: "svc-scan@example.com",
+      packages: ["E3 full"],
+      suggestion: { kind_id: 3, kind_name: "Dienstkonto" },
+    }),
+    account(2, {
+      name: "Test Konto",
+      status: "eingeordnet",
+      kind_id: 2,
+      kind_name: "Testkonto",
+      reason: "Für Updates",
+      responsible_oid: "o-ina",
+      responsible_name: "Ina Beispiel",
+    }),
+  ],
+};
+
+describe("Konten ohne Stelle", () => {
+  it("zeigt Liste, Vorschlag und öffnet das Prüfblatt über die ganze Zeile", async () => {
+    stubFetch({
+      "GET /api/licensing/accounts": LIST,
+      "GET /api/licensing/accounts/1/events": [],
+    });
+    render(<AccountsPage />);
+    const table = await screen.findByRole("table", { name: "Konten ohne Stelle" });
+    expect(within(table).getByText("Vorschlag: Dienstkonto")).toBeTruthy();
+    expect(within(table).getByText("Ina Beispiel")).toBeTruthy();
+    expect(screen.getByText("2 Konten")).toBeTruthy();
+    const row = within(table).getByText("svc-scan@example.com").closest("tr");
+    expect(row?.className).toContain("row-link");
+    fireEvent.click(row as HTMLElement);
+    const sheet = await screen.findByRole("dialog", { name: "Konto ohne Stelle: Scanner" });
+    // Vorschlag ist vorbelegt
+    expect((within(sheet).getByLabelText(/^Art/) as HTMLSelectElement).value).toBe("3");
+    expect(within(sheet).getByRole("button", { name: "Einordnen" })).toHaveProperty(
+      "disabled",
+      true,
+    );
+    expect(window.location.search).toContain("auswahl=1");
+  });
+
+  it("ordnet ein Konto mit Grund ein (mit Bestätigung)", async () => {
+    const calls = stubFetch({
+      "GET /api/licensing/accounts": LIST,
+      "GET /api/licensing/accounts/1/events": [],
+      "PUT /api/licensing/accounts/1": LIST.items[0],
+    });
+    window.history.replaceState(null, "", "/?auswahl=1");
+    render(<AccountsPage />);
+    const sheet = await screen.findByRole("dialog", { name: "Konto ohne Stelle: Scanner" });
+    fireEvent.change(within(sheet).getByLabelText(/^Grund/), {
+      target: { value: "Scanner im Flur" },
+    });
+    fireEvent.click(within(sheet).getByRole("checkbox", { name: /Lizenz gewollt/ }));
+    fireEvent.click(within(sheet).getByRole("button", { name: "Einordnen" }));
+    const confirm = await screen.findByRole("alertdialog");
+    expect(within(confirm).getByText(/warnt der Abgleich dafür nicht mehr/)).toBeTruthy();
+    fireEvent.click(within(confirm).getByRole("button", { name: "Einordnen" }));
+    await waitFor(() => expect(calls.some((call) => call.method === "PUT")).toBe(true));
+    const put = calls.find((call) => call.method === "PUT");
+    expect(put?.body).toEqual({
+      kind_id: 3,
+      reason: "Scanner im Flur",
+      responsible_oid: null,
+      recheck_on: null,
+      license_wanted: true,
+    });
+  });
+
+  it("filtert nach Stand und zeigt Lesern keine Auswahl", async () => {
+    stubFetch({ "GET /api/licensing/accounts": { ...LIST, can_edit: false } });
+    render(<AccountsPage />);
+    const table = await screen.findByRole("table", { name: "Konten ohne Stelle" });
+    expect(within(table).queryAllByRole("checkbox")).toHaveLength(0);
+    expect(screen.queryByRole("button", { name: "Aus Entra neu lesen" })).toBeNull();
+    fireEvent.change(screen.getByLabelText("Stand"), { target: { value: "eingeordnet" } });
+    expect(screen.getByText("1 von 2 Konten")).toBeTruthy();
+  });
+});
+
+describe("Einstellungen der Lizenzverwaltung", () => {
+  it("listet Arten, sperrt Löschen vergebener und legt eine neue an", async () => {
+    const calls = stubFetch({
+      "GET /api/licensing/accounts/kinds": KINDS,
+      "POST /api/licensing/accounts/kinds": [
+        ...KINDS,
+        { id: 4, name: "Schulung", patterns: ["schulung*"], sort: 40, used: 0 },
+      ],
+    });
+    render(<LicensingSettingsPage />);
+    const table = await screen.findByRole("table", { name: "Arten für Konten ohne Stelle" });
+    expect(within(table).getByText("test*")).toBeTruthy();
+    expect(within(table).getByRole("button", { name: "Art Testkonto löschen" })).toHaveProperty(
+      "disabled",
+      true,
+    );
+    expect(screen.getByRole("link", { name: /Konten ohne Stelle/ })).toBeTruthy();
+    fireEvent.change(screen.getAllByLabelText(/^Name(?!nsmuster)/).at(-1) as HTMLElement, {
+      target: { value: "Schulung" },
+    });
+    fireEvent.change(screen.getAllByLabelText(/^Namensmuster/).at(-1) as HTMLElement, {
+      target: { value: "schulung*, kurs-*" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Art anlegen" }));
+    await screen.findByText("Die Art „Schulung“ ist angelegt.");
+    const post = calls.find((call) => call.method === "POST");
+    expect(post?.body).toEqual({ name: "Schulung", patterns: ["schulung*", "kurs-*"], sort: 40 });
+  });
+});

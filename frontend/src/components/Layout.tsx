@@ -89,6 +89,8 @@ import {
   LICENSING_CASES_PATH,
   LICENSING_IMPORT_PATH,
   LICENSING_MERGE_PATH,
+  LICENSING_ACCOUNTS_PATH,
+  LICENSING_SETTINGS_PATH,
   LICENSING_QUOTAS_PATH,
   LICENSING_PACKAGES_PATH,
   LICENSING_PATH,
@@ -230,6 +232,8 @@ import { CasesPage as LicenseCasesPage } from "../modules/licensing/CasesPage";
 import { LicensingOverviewPage } from "../modules/licensing/LicensingOverviewPage";
 import { LicensingEditContext } from "../modules/licensing/shared";
 import { QuotasPage as LicenseQuotasPage } from "../modules/licensing/QuotasPage";
+import { AccountsPage as LicenseAccountsPage } from "../modules/licensing/AccountsPage";
+import { LicensingSettingsPage } from "../modules/licensing/SettingsPage";
 import { PackagesPage as LicensePackagesPage } from "../modules/licensing/PackagesPage";
 import { PositionsPage as LicensePositionsPage } from "../modules/licensing/PositionsPage";
 import { CATEGORY_LABELS, findTool, type ToolCategory } from "../tools";
@@ -619,6 +623,10 @@ export function Layout({ me }: LayoutProps) {
     page = <LicensePositionsPage />;
   } else if (path === LICENSING_QUOTAS_PATH && current) {
     page = <LicenseQuotasPage />;
+  } else if (path === LICENSING_ACCOUNTS_PATH && current) {
+    page = <LicenseAccountsPage />;
+  } else if (path === LICENSING_SETTINGS_PATH && current) {
+    page = <LicensingSettingsPage />;
   } else if (path === LICENSING_MERGE_PATH && current) {
     page = <MergeReviewPage area="Lizenzverwaltung" />;
   } else if (path === LICENSING_IMPORT_PATH && current) {

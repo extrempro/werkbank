@@ -12,6 +12,7 @@ from datetime import datetime
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
+from werkbank.modules.licensing.accounts import wanted_oids
 from werkbank.modules.licensing.models import (
     LicDeviationSeen,
     LicGroupMember,
@@ -139,6 +140,8 @@ def _compute(db: Session) -> list[Deviation]:
         if row.person_oid:
             by_person[row.person_oid].append(row)
 
+    # Konten ohne Stelle, die eingeordnet sind und eine Lizenz haben sollen (z. B. Dienstkonto)
+    wanted = wanted_oids(db)
     quotas = {row.id: row for row in db.scalars(select(LicQuota))}
     quota_members: dict[str, list[LicQuotaMember]] = defaultdict(list)
     members_of_quota: dict[int, int] = defaultdict(int)
@@ -231,7 +234,7 @@ def _compute(db: Session) -> list[Deviation]:
     for oid, members in members_by_oid.items():
         first = members[0]
         person = first.name or first.upn or oid
-        if oid not in by_person and oid not in quota_members:
+        if oid not in by_person and oid not in quota_members and oid not in wanted:
             found.append(
                 _make(
                     "ohne_stelle",
