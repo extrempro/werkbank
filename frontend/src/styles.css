@@ -9460,6 +9460,27 @@ td > .budget-row-actions {
   cursor: pointer;
 }
 
+/* Titel der Zeile: halbfett, ohne Unterstrich; unterstrichen erst beim Überfahren der Zeile
+   und beim Tastaturfokus */
+.row-link > th > a[href],
+.row-link > th > .button-link,
+.row-link > th > strong > a[href],
+.row-link > td:first-child > a[href] {
+  font-weight: 600;
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+
+.row-link > th > a[href]:hover,
+.row-link > th > a[href]:focus-visible,
+.row-link > th > .button-link:hover,
+.row-link > th > .button-link:focus-visible,
+.row-link > th > strong > a[href]:focus-visible,
+.row-link > td:first-child > a[href]:hover,
+.row-link > td:first-child > a[href]:focus-visible {
+  text-decoration: underline;
+}
+
 .row-link:hover > td,
 .row-link:hover > th {
   background: var(--farbe-hover);

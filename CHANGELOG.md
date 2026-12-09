@@ -4,6 +4,14 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.263.0] – 2026-12-09
+
+### Geändert
+
+- **Titel klickbarer Zeilen einheitlich.**
+  - In allen `rowLink`-Zeilen ist der Titel (Link oder Knopf in der Kopfzelle bzw. ein direkter Link in der ersten Zelle) halbfett und ohne Unterstrich. Unterstrichen wird er beim Überfahren und beim Tastaturfokus.
+  - Die Regel steht zentral in `styles.css` und in `docs/design.md` („Klickbare Zeilen“).
+
 ## [0.262.0] – 2026-12-09
 
 ### Neu

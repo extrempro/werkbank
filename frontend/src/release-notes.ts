@@ -40,6 +40,33 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.263.0",
+    date: "2026-12-09",
+    summary: "Ruhigere Listen: Titel klickbarer Zeilen halbfett statt unterstrichen.",
+    sections: [
+      {
+        area: "Werkbank",
+        entries: [
+          "In allen Listen, in denen ein Klick auf die Zeile das Detail öffnet, steht der Titel jetzt halbfett und ohne Unterstrich. Unterstrichen wird er erst, wenn du mit der Maus über die Zeile fährst oder ihn mit der Tastatur ansteuerst.",
+        ],
+        images: [
+          {
+            file: "0.263.0-zeilentitel-vorher.webp",
+            label: "Vorher",
+            alt: "Liste der NetBird-Bereiche Alle Gruppen, Beleuchtung und IT: Namen dünn und unterstrichen",
+            caption: "Vorher: dünn und unterstrichen",
+          },
+          {
+            file: "0.263.0-zeilentitel-nachher.webp",
+            label: "Nachher",
+            alt: "Dieselbe Liste: Namen halbfett in Linkfarbe, ohne Unterstrich",
+            caption: "Nachher: halbfett, ohne Unterstrich",
+          },
+        ],
+      },
+    ],
+  },
+  {
     version: "0.262.0",
     date: "2026-12-09",
     summary:
