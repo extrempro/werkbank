@@ -40,6 +40,41 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.259.0",
+    date: "2026-12-08",
+    summary:
+      "Neu: „Breiter“ für mehr Platz auf großen Bildschirmen und ein Lesemodus auf Leseseiten.",
+    sections: [
+      {
+        area: "Werkbank",
+        entries: [
+          "Unter Konto › Darstellung wählst du jetzt die Breite: „Normal“ oder „Breiter“. Mit „Breiter“ bekommen Tabellen, Matrizen und Übersichten auf großen Bildschirmen deutlich mehr Platz; Texte behalten ihre Lesebreite. Im Kontomenü oben rechts schaltest du das auch direkt mit „Breiter“ um. Die Wahl gilt für diesen Browser.",
+          "Auf Seiten, die du vor allem liest (Doku-Seiten, Handbuch, Neuigkeiten und Tickets), steht oben „Lesemodus“. Er blendet Menü und Werkzeuge aus und zeigt den Inhalt mittig mit etwas größerer Schrift. Esc oder „Lesemodus beenden“ bringt dich zurück; wechselst du die Seite, endet er von selbst.",
+        ],
+        images: [
+          {
+            file: "0.259.0-breite-vorher.webp",
+            label: "Vorher",
+            alt: "Audit-Log auf einem breiten Bildschirm in normaler Breite: Die Tabelle endet weit vor dem rechten Rand, die Details brechen um",
+            caption: "Normale Breite",
+          },
+          {
+            file: "0.259.0-breite-nachher.webp",
+            label: "Nachher",
+            alt: "Dasselbe Audit-Log mit „Breiter“: Die Tabelle nutzt fast die ganze Breite, die Details passen in eine Zeile",
+            caption: "Mit „Breiter“",
+          },
+          {
+            file: "0.259.0-lesemodus.webp",
+            label: "Neu",
+            alt: "Handbuch-Thema „Benachrichtigungen“ im Lesemodus: ohne Menü links, Text mittig, oben der Knopf „Lesemodus beenden“",
+            caption: "Lesemodus im Handbuch",
+          },
+        ],
+      },
+    ],
+  },
+  {
     version: "0.258.0",
     date: "2026-12-08",
     summary: "NetBird: Wer in einem Bereich bestätigt, pflegt dessen Gruppen und Präfixe selbst.",
