@@ -4,6 +4,12 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.261.0] – 2026-12-08
+
+### Neu
+
+- **Lesemodus in IT-Projekten und im Prüfblatt.** `ReadingModeButton` auf den Projekt-Reitern Übersicht und Jour Fixe (endet beim Reiterwechsel) und in `ReviewSheet` (Blatt über die ganze Breite, Inhalt bis 110 Zeichen; endet beim Schließen). Regeln in `docs/design.md` und Spec ergänzt.
+
 ## [0.260.0] – 2026-12-08
 
 ### Neu
