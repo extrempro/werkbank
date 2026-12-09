@@ -49,6 +49,7 @@ describe("Neuigkeiten", () => {
   it("führt die Version aus package.json als neueste Version", () => {
     const pkg = JSON.parse(readFileSync("package.json", "utf-8")) as { version: string };
     expect(CURRENT_VERSION).toBe(pkg.version);
+    expect(RELEASES[0]?.version).toBe(pkg.version);
   });
 
   it("hat je Version ein gültiges Datum und mindestens einen Eintrag", () => {
