@@ -1,4 +1,4 @@
-// Setzt die Darstellung (hell oder dunkel) sowie Schriftgröße und Abstände im Menü, bevor die Seite gezeichnet wird – sonst blitzt
+// Setzt die Darstellung (hell oder dunkel, Farbtheme) sowie Schriftgröße und Abstände im Menü, bevor die Seite gezeichnet wird – sonst blitzt
 // beim Laden kurz die helle Ansicht auf. Die Auswahl selbst verwaltet src/theme.ts.
 (function () {
   var choice = null;
@@ -11,6 +11,21 @@
     choice === "dunkel" ||
     (choice !== "hell" && window.matchMedia("(prefers-color-scheme: dark)").matches);
   document.documentElement.dataset.theme = dark ? "dunkel" : "hell";
+  // Farbtheme (src/colorTheme.ts); „werkbank“ ist ohne Attribut
+  var farben = null;
+  try {
+    farben = window.localStorage.getItem("werkbank-farben");
+  } catch {
+    // Speicher gesperrt: Standardfarben
+  }
+  if (
+    farben === "petrol" ||
+    farben === "graphit" ||
+    farben === "aubergine" ||
+    farben === "kontrast"
+  ) {
+    document.documentElement.dataset.farben = farben;
+  }
   // Schriftgröße im Menü (src/menuSize.ts); „normal“ ist ohne Attribut
   var menu = null;
   try {

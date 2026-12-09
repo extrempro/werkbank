@@ -22,6 +22,7 @@ from sqlalchemy.orm import Session
 
 from werkbank.core.app_settings import get_setting, set_setting
 from werkbank.core.audit import write_audit
+from werkbank.core.color_themes import theme_settings
 from werkbank.core.deps import DbDep, require_recent_login
 from werkbank.core.models import BrandingAsset
 from werkbank.core.roles import Role
@@ -148,6 +149,9 @@ class BrandingOut(BaseModel):
     mail_footer: str
     privacy_url: str
     max_image_bytes: int
+    # Farbthemes (core/color_themes.py): Standard für alle und ob jede Person selbst wählen darf
+    color_theme: str
+    color_theme_choice: bool
 
 
 class BrandingIn(BaseModel):
@@ -219,6 +223,7 @@ def branding_out(db: Session) -> BrandingOut:
     name = data.get("app_name")
     footer = data.get("mail_footer")
     privacy = data.get("privacy_url")
+    color_theme, choice = theme_settings(db)
     return BrandingOut(
         app_name=name if isinstance(name, str) and name else DEFAULT_NAME,
         accent=accent if isinstance(accent, str) and ACCENT_PATTERN.match(accent) else None,
@@ -230,6 +235,8 @@ def branding_out(db: Session) -> BrandingOut:
         mail_footer=footer if isinstance(footer, str) else "",
         privacy_url=privacy if isinstance(privacy, str) and valid_privacy_url(privacy) else "",
         max_image_bytes=MAX_IMAGE_BYTES,
+        color_theme=color_theme,
+        color_theme_choice=choice,
     )
 
 

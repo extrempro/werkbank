@@ -99,6 +99,11 @@ export const HELP = {
     text: "Ein Name aus der Personalliste, für den du in einem Vorgang die Person in Entra gewählt hast; beim nächsten Abgleich ist er eindeutig. Vergisst du die Zuordnung, sucht die Werkbank wieder über den Namen.",
     topic: ["m365", "lizenz-import"],
   },
+  "konto.farbthemes": {
+    term: "Farbthemes",
+    text: "Fünf feste Farbschemata, je hell und dunkel. Farben mit Bedeutung wie offen, erledigt oder Fehler bleiben in jedem gleich.",
+    topic: ["grundlagen", "konto"],
+  },
   "lizenzen.konten-ohne-stelle": {
     term: "Konten ohne Stelle",
     text: "Konten in Entra, die weder auf einer Stelle noch in einem Kontingent stehen, zum Beispiel Testkonten oder Raumpostfächer. Du ordnest sie ein, damit klar ist, warum es sie gibt.",

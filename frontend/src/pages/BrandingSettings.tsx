@@ -2,6 +2,7 @@ import { useId, useState, type FormEvent } from "react";
 import { Segmented, Field } from "../components/Field";
 import {
   errorText,
+  putJson,
   removeBrandingImage,
   saveBranding,
   uploadBrandingImage,
@@ -9,6 +10,7 @@ import {
 } from "../api";
 import { ConfirmButton } from "../components/ConfirmDialog";
 import { setBranding, useBranding, type Branding } from "../branding";
+import { COLOR_THEME_LABELS, COLOR_THEMES, isColorTheme, type ColorTheme } from "../colorTheme";
 import {
   ImageProblem,
   INPUT_TYPES,
@@ -19,6 +21,7 @@ import {
 } from "../imageResize";
 import { Feedback } from "../components/Feedback";
 import { FileDrop } from "../components/FileDrop";
+import { InfoTip } from "../components/InfoTip";
 
 type Message = { kind: "status" | "alert"; text: string };
 
@@ -258,8 +261,9 @@ export function BrandingSettings() {
           </div>
         )}
         <p className="small" id={accentHint}>
-          Die Farbe gilt für Knöpfe, Links und Hervorhebungen. Damit alles lesbar bleibt, dunkelt
-          die Werkbank sie bei Bedarf ab oder hellt sie auf, getrennt für hell und dunkel.
+          Die Farbe gilt für Knöpfe, Links und Hervorhebungen im Farbtheme „Werkbank“; die anderen
+          Themes bringen ihre eigenen Farben mit. Damit alles lesbar bleibt, dunkelt die Werkbank
+          sie bei Bedarf ab oder hellt sie auf, getrennt für hell und dunkel.
         </p>
         <div className="actions">
           <button type="submit" className="button button-primary" disabled={busy}>
@@ -268,6 +272,8 @@ export function BrandingSettings() {
         </div>
         <Feedback message={message} onClose={() => setMessage(null)} />
       </form>
+
+      <ColorThemeSettings />
 
       <form className="detail-body settings-form" onSubmit={onSaveMail}>
         <h4 className="sub-head">Mails</h4>
@@ -383,5 +389,89 @@ export function BrandingSettings() {
         )}
       </div>
     </section>
+  );
+}
+
+/** Farbthemes: Standard für alle und ob jede Person selbst wählen darf. */
+function ColorThemeSettings() {
+  const branding = useBranding();
+  const [standard, setStandard] = useState<ColorTheme>(
+    isColorTheme(branding.color_theme) ? branding.color_theme : "werkbank",
+  );
+  const [choice, setChoice] = useState(branding.color_theme_choice !== false);
+  const [message, setMessage] = useState<Message | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const onSave = (event: FormEvent) => {
+    event.preventDefault();
+    setBusy(true);
+    setMessage(null);
+    putJson<{ default: string; choice: boolean }>("/api/admin/branding/themes", {
+      default: standard,
+      choice,
+    })
+      .then((result) => {
+        setBranding({
+          ...branding,
+          color_theme: result.default,
+          color_theme_choice: result.choice,
+        });
+        setMessage({ kind: "status", text: "Die Farbthemes sind gespeichert." });
+      })
+      .catch((error: unknown) => {
+        setMessage({
+          kind: "alert",
+          text: errorText(error, "Die Farbthemes konnten nicht gespeichert werden."),
+        });
+      })
+      .finally(() => setBusy(false));
+  };
+
+  return (
+    <form className="detail-body settings-form" onSubmit={onSave}>
+      <h4 className="sub-head">
+        Farbthemes <InfoTip term="konto.farbthemes" />
+      </h4>
+      <div className="form-grid">
+        <Field
+          label="Standard für alle"
+          hint="Gilt für alle, die nichts gewählt haben, und für die Anmeldeseite."
+        >
+          {(control) => (
+            <select
+              {...control}
+              value={standard}
+              onChange={(event) => setStandard(event.target.value as ColorTheme)}
+            >
+              {COLOR_THEMES.map((theme) => (
+                <option key={theme} value={theme}>
+                  {COLOR_THEME_LABELS[theme]}
+                </option>
+              ))}
+            </select>
+          )}
+        </Field>
+      </div>
+      <label className="check-label">
+        <input
+          type="checkbox"
+          className="check"
+          checked={choice}
+          onChange={(event) => setChoice(event.target.checked)}
+        />
+        Jede Person darf ihr Farbtheme selbst wählen
+      </label>
+      <p className="small">
+        {choice
+          ? "Unter Konto › Darstellung sieht jede Person die fünf Farbthemes."
+          : "Die Auswahl ist ausgeblendet; alle sehen den Standard. Hell und Dunkel bleiben wählbar."}
+      </p>
+      <div className="actions">
+        <button type="submit" className="button button-primary" disabled={busy}>
+          Farbthemes speichern
+        </button>
+      </div>
+      <Feedback message={message} onClose={() => setMessage(null)} />
+    </form>
   );
 }

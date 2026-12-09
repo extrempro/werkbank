@@ -22,6 +22,10 @@ export interface Branding {
   /** Link zur Datenschutzerklärung in Mails (https) */
   privacy_url?: string;
   max_image_bytes: number;
+  /** Farbtheme als Standard für alle (colorTheme.ts); fehlt in älteren gemerkten Ständen */
+  color_theme?: string;
+  /** Jede Person darf ihr Farbtheme selbst wählen */
+  color_theme_choice?: boolean;
 }
 
 export type Theme = "hell" | "dunkel";
@@ -37,6 +41,8 @@ export const DEFAULT_BRANDING: Branding = {
   mail_footer: "",
   privacy_url: "",
   max_image_bytes: 256 * 1024,
+  color_theme: "werkbank",
+  color_theme_choice: true,
 };
 
 export const BRANDING_KEY = "werkbank-branding";
@@ -186,7 +192,8 @@ export function applyBranding(branding: Branding = current): void {
   document.title = branding.app_name;
   applyFavicon(branding.favicon_url);
   const style = document.documentElement.style;
-  if (branding.accent) {
+  // Die eigene Akzentfarbe gilt nur im Theme „Werkbank“; die anderen bringen ihre Farben mit.
+  if (branding.accent && document.documentElement.dataset.farben === undefined) {
     for (const [name, value] of Object.entries(accentColors(branding.accent, theme()))) {
       style.setProperty(name, value);
     }
@@ -219,6 +226,11 @@ function subscribe(listener: () => void): () => void {
   return () => listeners.delete(listener);
 }
 
+/** Meldet jeden neuen Stand (z. B. für das Farbtheme). */
+export function onBrandingChange(listener: () => void): () => void {
+  return subscribe(listener);
+}
+
 export function useBranding(): Branding {
   return useSyncExternalStore(subscribe, getBranding);
 }
@@ -229,7 +241,7 @@ export function initBranding(): void {
   applyBranding();
   new MutationObserver(() => applyBranding()).observe(document.documentElement, {
     attributes: true,
-    attributeFilter: ["data-theme"],
+    attributeFilter: ["data-theme", "data-farben"],
   });
   fetch("/api/branding", { credentials: "same-origin", headers: { Accept: "application/json" } })
     .then((response) => (response.ok ? response.json() : null))

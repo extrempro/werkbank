@@ -1,0 +1,419 @@
+/* Farbthemes (Konto › Darstellung): ändern nur die Grundfarben. Farben mit Bedeutung
+   (Status, Bereiche, Diagramme, Avatare) bleiben in jedem Theme gleich. „werkbank“ ist der
+   Standard ohne Attribut. Die Kontraste prüft src/farbthemes.test.ts. */
+:root[data-farben="petrol"] {
+  --farbe-kopf: #0f3a40;
+  --farbe-kopf-flaeche: #18505a;
+  --farbe-kopf-rand: #2b6470;
+  --farbe-kopf-knopf-rand: #3f7a85;
+  --farbe-kopf-leise: #bcd6d9;
+  --farbe-akzent: #d9b26a;
+  --farbe-primaer: #0b6e78;
+  --farbe-primaer-dunkel: #08535b;
+  --farbe-auf-primaer: #ffffff;
+  --farbe-link: #0a6670;
+  --farbe-modul: #0a6670;
+  --farbe-balken: #0b6e78;
+  --farbe-grund: #f3f6f6;
+  --farbe-flaeche: #ffffff;
+  --farbe-hover: #f8fbfb;
+  --farbe-neutral-flaeche: #e9efef;
+  --farbe-rand: #dde6e7;
+  --farbe-rand-stark: #c3d1d3;
+  --farbe-rand-kontrast: #7f9497;
+  --farbe-trenner: #eaf0f0;
+  --farbe-text: #141a1b;
+  --farbe-text-mittel: #364446;
+  --farbe-text-leise: #4a5a5c;
+  --farbe-auswahl: #e2f1f2;
+  --farbe-auswahl-text: #08535b;
+  --farbe-blase: #ffffff;
+  --farbe-blase-rand: #c3d1d3;
+  --farbe-blase-text: #141a1b;
+  --farbe-info-rand: #8fc3c8;
+}
+
+:root[data-farben="petrol"][data-theme="dunkel"] {
+  --farbe-kopf: #0a2226;
+  --farbe-kopf-flaeche: #143439;
+  --farbe-kopf-rand: #264a50;
+  --farbe-kopf-knopf-rand: #3a6168;
+  --farbe-kopf-leise: #bcd6d9;
+  --farbe-akzent: #d9b26a;
+  --farbe-primaer: #11808b;
+  --farbe-primaer-dunkel: #0e6b75;
+  --farbe-auf-primaer: #ffffff;
+  --farbe-link: #7fd0d8;
+  --farbe-modul: #7fd0d8;
+  --farbe-balken: #3fa8b2;
+  --farbe-grund: #0d1416;
+  --farbe-flaeche: #152024;
+  --farbe-hover: #1b2a2e;
+  --farbe-neutral-flaeche: #253539;
+  --farbe-rand: #253539;
+  --farbe-rand-stark: #36494e;
+  --farbe-rand-kontrast: #738a8e;
+  --farbe-trenner: #1d2b2f;
+  --farbe-text: #e6eeef;
+  --farbe-text-mittel: #c2d0d2;
+  --farbe-text-leise: #a3b4b7;
+  --farbe-auswahl: #163a3f;
+  --farbe-auswahl-text: #a6e0e6;
+  --farbe-blase: #1e2d31;
+  --farbe-blase-rand: #36494e;
+  --farbe-blase-text: #e6eeef;
+  --farbe-info-rand: #3f7a85;
+}
+
+:root[data-farben="graphit"] {
+  --farbe-kopf: #23262b;
+  --farbe-kopf-flaeche: #33373e;
+  --farbe-kopf-rand: #454950;
+  --farbe-kopf-knopf-rand: #5a5f67;
+  --farbe-kopf-leise: #c9ccd2;
+  --farbe-akzent: #5b8def;
+  --farbe-primaer: #2f5fb3;
+  --farbe-primaer-dunkel: #234a8c;
+  --farbe-auf-primaer: #ffffff;
+  --farbe-link: #2f5fb3;
+  --farbe-modul: #52525b;
+  --farbe-balken: #2f5fb3;
+  --farbe-grund: #f4f4f5;
+  --farbe-flaeche: #ffffff;
+  --farbe-hover: #fafafa;
+  --farbe-neutral-flaeche: #ececee;
+  --farbe-rand: #e4e4e7;
+  --farbe-rand-stark: #cfd0d4;
+  --farbe-rand-kontrast: #8b8c93;
+  --farbe-trenner: #efeff1;
+  --farbe-text: #18181b;
+  --farbe-text-mittel: #3f3f46;
+  --farbe-text-leise: #52525b;
+  --farbe-auswahl: #eceef2;
+  --farbe-auswahl-text: #234a8c;
+  --farbe-blase: #ffffff;
+  --farbe-blase-rand: #cfd0d4;
+  --farbe-blase-text: #18181b;
+  --farbe-info-rand: #a9b9d9;
+}
+
+:root[data-farben="graphit"][data-theme="dunkel"] {
+  --farbe-kopf: #111214;
+  --farbe-kopf-flaeche: #1d1f23;
+  --farbe-kopf-rand: #2e3036;
+  --farbe-kopf-knopf-rand: #43464d;
+  --farbe-kopf-leise: #c9ccd2;
+  --farbe-akzent: #6f9bf0;
+  --farbe-primaer: #3d6cc0;
+  --farbe-primaer-dunkel: #3260b0;
+  --farbe-auf-primaer: #ffffff;
+  --farbe-link: #9bb8ef;
+  --farbe-modul: #a6a7ad;
+  --farbe-balken: #6f9bf0;
+  --farbe-grund: #0f1011;
+  --farbe-flaeche: #18191c;
+  --farbe-hover: #1f2024;
+  --farbe-neutral-flaeche: #2a2b30;
+  --farbe-rand: #2a2b30;
+  --farbe-rand-stark: #3b3d43;
+  --farbe-rand-kontrast: #7b7d85;
+  --farbe-trenner: #222327;
+  --farbe-text: #ececee;
+  --farbe-text-mittel: #c8c9cd;
+  --farbe-text-leise: #a6a7ad;
+  --farbe-auswahl: #22262e;
+  --farbe-auswahl-text: #c3d3f3;
+  --farbe-blase: #222327;
+  --farbe-blase-rand: #3b3d43;
+  --farbe-blase-text: #ececee;
+  --farbe-info-rand: #4a5a7a;
+}
+
+:root[data-farben="aubergine"] {
+  --farbe-kopf: #2d1830;
+  --farbe-kopf-flaeche: #432447;
+  --farbe-kopf-rand: #5a3560;
+  --farbe-kopf-knopf-rand: #6f4a75;
+  --farbe-kopf-leise: #d8c6da;
+  --farbe-akzent: #e07a5f;
+  --farbe-primaer: #7a3e8f;
+  --farbe-primaer-dunkel: #5f2f70;
+  --farbe-auf-primaer: #ffffff;
+  --farbe-link: #73398a;
+  --farbe-modul: #73398a;
+  --farbe-balken: #7a3e8f;
+  --farbe-grund: #f7f4f7;
+  --farbe-flaeche: #ffffff;
+  --farbe-hover: #fbf9fb;
+  --farbe-neutral-flaeche: #f0ebf1;
+  --farbe-rand: #e8e0e9;
+  --farbe-rand-stark: #d3c7d5;
+  --farbe-rand-kontrast: #958697;
+  --farbe-trenner: #f1ebf2;
+  --farbe-text: #1c151d;
+  --farbe-text-mittel: #463a48;
+  --farbe-text-leise: #594c5b;
+  --farbe-auswahl: #f2e8f5;
+  --farbe-auswahl-text: #5f2f70;
+  --farbe-blase: #ffffff;
+  --farbe-blase-rand: #d3c7d5;
+  --farbe-blase-text: #1c151d;
+  --farbe-info-rand: #c6a3d2;
+}
+
+:root[data-farben="aubergine"][data-theme="dunkel"] {
+  --farbe-kopf: #1a0e1c;
+  --farbe-kopf-flaeche: #2c1830;
+  --farbe-kopf-rand: #432a48;
+  --farbe-kopf-knopf-rand: #5a3f60;
+  --farbe-kopf-leise: #d8c6da;
+  --farbe-akzent: #e8907a;
+  --farbe-primaer: #9a52b0;
+  --farbe-primaer-dunkel: #8a479f;
+  --farbe-auf-primaer: #ffffff;
+  --farbe-link: #d6a6e8;
+  --farbe-modul: #d6a6e8;
+  --farbe-balken: #b07ac4;
+  --farbe-grund: #130e14;
+  --farbe-flaeche: #1d161f;
+  --farbe-hover: #251d28;
+  --farbe-neutral-flaeche: #33283a;
+  --farbe-rand: #33283a;
+  --farbe-rand-stark: #46394c;
+  --farbe-rand-kontrast: #8a7b8e;
+  --farbe-trenner: #2a2130;
+  --farbe-text: #efe8f0;
+  --farbe-text-mittel: #d2c6d4;
+  --farbe-text-leise: #b3a5b6;
+  --farbe-auswahl: #352240;
+  --farbe-auswahl-text: #e2c4ee;
+  --farbe-blase: #281f2b;
+  --farbe-blase-rand: #46394c;
+  --farbe-blase-text: #efe8f0;
+  --farbe-info-rand: #6a4a78;
+}
+
+:root[data-farben="kontrast"] {
+  --farbe-kopf: #000000;
+  --farbe-kopf-flaeche: #000000;
+  --farbe-kopf-rand: #ffffff;
+  --farbe-kopf-knopf-rand: #ffffff;
+  --farbe-kopf-leise: #ffffff;
+  --farbe-akzent: #b35c00;
+  --farbe-primaer: #0033cc;
+  --farbe-primaer-dunkel: #002699;
+  --farbe-auf-primaer: #ffffff;
+  --farbe-link: #0033cc;
+  --farbe-modul: #000000;
+  --farbe-balken: #0033cc;
+  --farbe-grund: #ffffff;
+  --farbe-flaeche: #ffffff;
+  --farbe-hover: #f0f0f0;
+  --farbe-neutral-flaeche: #f0f0f0;
+  --farbe-rand: #000000;
+  --farbe-rand-stark: #000000;
+  --farbe-rand-kontrast: #000000;
+  --farbe-trenner: #000000;
+  --farbe-text: #000000;
+  --farbe-text-mittel: #000000;
+  --farbe-text-leise: #1a1a1a;
+  --farbe-auswahl: #fff3a0;
+  --farbe-auswahl-text: #000000;
+  --farbe-blase: #ffffff;
+  --farbe-blase-rand: #000000;
+  --farbe-blase-text: #000000;
+  --farbe-info-rand: #000000;
+}
+
+:root[data-farben="kontrast"][data-theme="dunkel"] {
+  --farbe-kopf: #000000;
+  --farbe-kopf-flaeche: #000000;
+  --farbe-kopf-rand: #ffffff;
+  --farbe-kopf-knopf-rand: #ffffff;
+  --farbe-kopf-leise: #ffffff;
+  --farbe-akzent: #ffd400;
+  --farbe-primaer: #ffd400;
+  --farbe-primaer-dunkel: #ffe14d;
+  --farbe-auf-primaer: #000000;
+  --farbe-link: #ffe14d;
+  --farbe-modul: #ffffff;
+  --farbe-balken: #ffd400;
+  --farbe-grund: #000000;
+  --farbe-flaeche: #000000;
+  --farbe-hover: #1a1a1a;
+  --farbe-neutral-flaeche: #1a1a1a;
+  --farbe-rand: #ffffff;
+  --farbe-rand-stark: #ffffff;
+  --farbe-rand-kontrast: #ffffff;
+  --farbe-trenner: #ffffff;
+  --farbe-text: #ffffff;
+  --farbe-text-mittel: #ffffff;
+  --farbe-text-leise: #f0f0f0;
+  --farbe-auswahl: #333300;
+  --farbe-auswahl-text: #ffff66;
+  --farbe-blase: #000000;
+  --farbe-blase-rand: #ffffff;
+  --farbe-blase-text: #ffffff;
+  --farbe-info-rand: #ffffff;
+}
+
+:root[data-farben="kontrast"] .pill {
+  box-shadow: inset 0 0 0 1px currentColor;
+}
+
+:root[data-farben="kontrast"] :focus-visible {
+  outline-width: 3px;
+  outline-style: solid;
+  outline-color: var(--farbe-akzent);
+}
+
+/* Vorschau der Themes in Konto › Darstellung: feste Farben, unabhängig vom gewählten Theme */
+.theme-preview {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+  margin-bottom: 6px;
+}
+
+.theme-preview-pane {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  height: 72px;
+  overflow: hidden;
+  border: 1px solid var(--farbe-rand-stark);
+  border-radius: 6px;
+  background: var(--vorschau-grund);
+}
+
+.theme-preview-head {
+  height: 14px;
+  background: var(--vorschau-kopf);
+}
+
+.theme-preview-line,
+.theme-preview-link {
+  height: 6px;
+  margin-inline: 8px;
+  border-radius: 3px;
+}
+
+.theme-preview-line {
+  width: 60%;
+  background: var(--vorschau-text);
+}
+
+.theme-preview-link {
+  width: 40%;
+  background: var(--vorschau-link);
+}
+
+.theme-preview-actions {
+  display: flex;
+  gap: 4px;
+  margin: 2px 8px 0;
+}
+
+.theme-preview-button {
+  width: 32px;
+  height: 12px;
+  border-radius: 3px;
+  background: var(--vorschau-primaer);
+}
+
+.theme-preview-dot {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--vorschau-akzent);
+}
+
+.theme-preview-werkbank .theme-preview-hell {
+  --vorschau-kopf: #14213d;
+  --vorschau-grund: #f5f6f8;
+  --vorschau-text: #171a1f;
+  --vorschau-link: #1f57c3;
+  --vorschau-primaer: #1f57c3;
+  --vorschau-akzent: #f2a33a;
+}
+
+.theme-preview-werkbank .theme-preview-dunkel {
+  --vorschau-kopf: #0f182c;
+  --vorschau-grund: #0f131a;
+  --vorschau-text: #e8ebf0;
+  --vorschau-link: #8fb4ff;
+  --vorschau-primaer: #2f66d6;
+  --vorschau-akzent: #f2a33a;
+}
+
+.theme-preview-petrol .theme-preview-hell {
+  --vorschau-kopf: #0f3a40;
+  --vorschau-grund: #f3f6f6;
+  --vorschau-text: #141a1b;
+  --vorschau-link: #0a6670;
+  --vorschau-primaer: #0b6e78;
+  --vorschau-akzent: #d9b26a;
+}
+
+.theme-preview-petrol .theme-preview-dunkel {
+  --vorschau-kopf: #0a2226;
+  --vorschau-grund: #0d1416;
+  --vorschau-text: #e6eeef;
+  --vorschau-link: #7fd0d8;
+  --vorschau-primaer: #11808b;
+  --vorschau-akzent: #d9b26a;
+}
+
+.theme-preview-graphit .theme-preview-hell {
+  --vorschau-kopf: #23262b;
+  --vorschau-grund: #f4f4f5;
+  --vorschau-text: #18181b;
+  --vorschau-link: #2f5fb3;
+  --vorschau-primaer: #2f5fb3;
+  --vorschau-akzent: #5b8def;
+}
+
+.theme-preview-graphit .theme-preview-dunkel {
+  --vorschau-kopf: #111214;
+  --vorschau-grund: #0f1011;
+  --vorschau-text: #ececee;
+  --vorschau-link: #9bb8ef;
+  --vorschau-primaer: #3d6cc0;
+  --vorschau-akzent: #6f9bf0;
+}
+
+.theme-preview-aubergine .theme-preview-hell {
+  --vorschau-kopf: #2d1830;
+  --vorschau-grund: #f7f4f7;
+  --vorschau-text: #1c151d;
+  --vorschau-link: #73398a;
+  --vorschau-primaer: #7a3e8f;
+  --vorschau-akzent: #e07a5f;
+}
+
+.theme-preview-aubergine .theme-preview-dunkel {
+  --vorschau-kopf: #1a0e1c;
+  --vorschau-grund: #130e14;
+  --vorschau-text: #efe8f0;
+  --vorschau-link: #d6a6e8;
+  --vorschau-primaer: #9a52b0;
+  --vorschau-akzent: #e8907a;
+}
+
+.theme-preview-kontrast .theme-preview-hell {
+  --vorschau-kopf: #000000;
+  --vorschau-grund: #ffffff;
+  --vorschau-text: #000000;
+  --vorschau-link: #0033cc;
+  --vorschau-primaer: #0033cc;
+  --vorschau-akzent: #b35c00;
+}
+
+.theme-preview-kontrast .theme-preview-dunkel {
+  --vorschau-kopf: #000000;
+  --vorschau-grund: #000000;
+  --vorschau-text: #ffffff;
+  --vorschau-link: #ffe14d;
+  --vorschau-primaer: #ffd400;
+  --vorschau-akzent: #ffd400;
+}

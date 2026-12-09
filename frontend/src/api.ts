@@ -13,6 +13,8 @@ export interface Me {
   version?: string;
   /** Release Notes („Neuigkeiten“, „Was ist neu“) eingeschaltet; fehlt: ja. */
   release_notes?: boolean;
+  /** Eigenes Farbtheme; null: Standard der Verwaltung */
+  color_theme?: string | null;
 }
 
 /** Angemeldete Person laden. `null` bedeutet: nicht angemeldet. */

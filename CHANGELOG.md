@@ -4,6 +4,18 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.265.0] – 2026-12-09
+
+### Neu
+
+- **Farbthemes.** Fünf feste Farbschemata, jeweils hell und dunkel: Werkbank (Standard), Petrol, Graphit, Aubergine und Hoher Kontrast. Sie liegen in `frontend/src/farbthemes.css` (`data-farben`) und ändern nur die Grundfarben; Status-, Bereichs-, Diagramm- und Avatarfarben bleiben gleich.
+  - Die eigene Wahl gilt für das Konto: Spalte `users.color_theme` (Migration 0141), gesetzt über `PUT /api/me/color-theme`.
+  - Die Verwaltung legt unter Branding den Standard fest und kann die eigene Wahl abschalten (`PUT /api/admin/branding/themes`, Audit-Log).
+  - Ausgeliefert wird das über `/api/branding`, damit auch die Anmeldeseite den Standard kennt.
+  - Die eigene Akzentfarbe aus dem Branding gilt nur im Theme „Werkbank“.
+  - Kontraste werden rechnerisch geprüft (`farbthemes.test.ts`) und in den E2E-Tests mit axe für jedes Theme, hell und dunkel.
+- **Auswahlkarten (`ChoiceCards`)** können ein kleines Vorschaubild zeigen.
+
 ## [0.264.0] – 2026-12-09
 
 ### Neu

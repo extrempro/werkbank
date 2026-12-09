@@ -40,6 +40,31 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.265.0",
+    date: "2026-12-09",
+    summary:
+      "Farbthemes: fünf Farbschemata, jedes hell und dunkel, eines davon mit hohem Kontrast.",
+    sections: [
+      {
+        area: "Werkbank",
+        entries: [
+          "Unter Konto › Darstellung wählst du jetzt die Farben: Werkbank, Petrol, Graphit, Aubergine oder Hoher Kontrast. Jedes Schema gibt es hell und dunkel. Ein kleines Bild zeigt vorher, wie es aussieht.",
+          "Deine Wahl gilt für dein Konto, also auf allen deinen Geräten.",
+          "Farben mit Bedeutung bleiben in jedem Schema gleich, zum Beispiel offen, erledigt, Warnung und Fehler, die Farben der Ticket-Bereiche und die Farben in Diagrammen.",
+          "„Hoher Kontrast“ hilft, wenn du schlecht siehst oder in einem sehr hellen Raum arbeitest: schwarze Ränder und keine blassen Töne.",
+          "Admins legen unter Verwaltung › Allgemein beim Branding den Standard für alle fest, auch für die Anmeldeseite. Dort können sie die eigene Wahl auch für alle abschalten.",
+        ],
+        images: [
+          {
+            file: "0.265.0-farbthemes.webp",
+            alt: "Konto, Darstellung: fünf Karten Werkbank, Petrol, Graphit, Aubergine und Hoher Kontrast, jede mit Vorschau hell und dunkel; Petrol ist gewählt",
+            caption: "Farben unter Konto › Darstellung",
+          },
+        ],
+      },
+    ],
+  },
+  {
     version: "0.264.0",
     date: "2026-12-09",
     summary:

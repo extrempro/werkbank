@@ -5,6 +5,7 @@ import { Link } from "../components/Link";
 import { MenuSizeSwitch } from "../components/MenuSizeSwitch";
 import { MenuSpacingSwitch } from "../components/MenuSpacingSwitch";
 import { TicketBarSettings } from "../modules/tickets/TicketBarSettings";
+import { ColorThemeChoice } from "../components/ColorThemeChoice";
 import { ThemeSwitch } from "../components/ThemeSwitch";
 import { WidthSwitch } from "../components/WidthSwitch";
 import { NEWS_PATH } from "../navigation";
@@ -73,9 +74,10 @@ export function AccountPage({ me, tickets = false }: { me: Me; tickets?: boolean
       <section className="panel" aria-labelledby="konto-darstellung">
         <div className="panel-head">
           <h2 id="konto-darstellung">Darstellung</h2>
-          <span className="small">gilt für diesen Browser</span>
+          <span className="small">Farben für dein Konto, alles andere für diesen Browser</span>
         </div>
         <div className="detail-body">
+          <ColorThemeChoice />
           <ThemeSwitch />
           <WidthSwitch />
           <MenuSizeSwitch />

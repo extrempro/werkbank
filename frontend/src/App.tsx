@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { AUTH_EVENT, fetchMe, type AuthProblem, type Me } from "./api";
+import { setPersonalColorTheme } from "./colorTheme";
 import { AuthBanner } from "./components/AuthBanner";
 import { Layout } from "./components/Layout";
 import { UpdateBanner } from "./components/UpdateBanner";
@@ -30,6 +31,7 @@ function SignedInApp() {
     fetchMe()
       .then((me) => {
         if (active) {
+          setPersonalColorTheme(me?.color_theme ?? null);
           setState(me ? { status: "ready", me } : { status: "anonymous" });
         }
       })
