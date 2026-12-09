@@ -1,0 +1,588 @@
+"""API „Konten ohne Stelle“ und ihrer Arten (Einstellungen der Lizenzverwaltung).
+
+Lesen: Lizenz-Leser, Lizenz-Verwalter und IT-Admins (Werkbank.Admin). Einordnen und die Arten
+pflegen: Lizenz-Verwalter und IT-Admins. Die Werkbank schreibt nichts in Entra.
+"""
+
+from datetime import date, datetime
+from typing import Annotated
+
+from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request, Response, status
+from pydantic import BaseModel, Field, field_validator
+from sqlalchemy import func, or_, select
+from sqlalchemy.orm import Session
+
+from werkbank.core.bulk import MAX_IDS, BulkPreview, BulkResult, Plan
+from werkbank.core.deps import DbDep, require_roles
+from werkbank.core.people import oid_of, user_oids
+from werkbank.core.sessions import CurrentUser, now_utc
+from werkbank.core.xlsx import XLSX_TYPE, Cell, Sheet, workbook
+from werkbank.modules.licensing.accounts import (
+    EDIT_ROLES,
+    READ_ROLES,
+    kinds,
+    refresh_accounts,
+    status_of,
+    suggest,
+    today_local,
+    without_position,
+)
+from werkbank.modules.licensing.api import DirectoryDep, _audit, _directory_error, line
+from werkbank.modules.licensing.entra import DirectoryError
+from werkbank.modules.licensing.models import (
+    LicAccount,
+    LicAccountEvent,
+    LicAccountKind,
+    LicGroupMember,
+    LicPackage,
+)
+
+router = APIRouter(prefix="/api/licensing/accounts")
+
+Reader = Annotated[CurrentUser, Depends(require_roles(*READ_ROLES))]
+Editor = Annotated[CurrentUser, Depends(require_roles(*EDIT_ROLES))]
+AccountId = Annotated[int, Path(ge=1)]
+KindId = Annotated[int, Path(ge=1)]
+STATUS_LABELS = {"offen": "offen", "faellig": "erneut prüfen", "eingeordnet": "eingeordnet"}
+PATTERN_MAX = 20
+
+
+class KindOut(BaseModel):
+    id: int
+    name: str
+    patterns: list[str]
+    sort: int
+    # Wie viele Konten diese Art haben
+    used: int
+
+
+class SuggestionOut(BaseModel):
+    kind_id: int
+    kind_name: str
+
+
+class AccountOut(BaseModel):
+    id: int
+    oid: str
+    name: str
+    upn: str
+    mail: str
+    enabled: bool
+    first_seen: datetime
+    # offen, faellig, eingeordnet
+    status: str
+    packages: list[str]
+    kind_id: int | None
+    kind_name: str
+    reason: str
+    responsible_oid: str | None
+    responsible_name: str
+    recheck_on: date | None
+    license_wanted: bool
+    classified_at: datetime | None
+    classified_by: str
+    classified_by_oid: str | None
+    suggestion: SuggestionOut | None
+
+
+class AccountsOut(BaseModel):
+    # Letzter Abgleich mit Entra; None, solange nie gelesen
+    fetched_at: datetime | None
+    can_edit: bool
+    counts: dict[str, int]
+    kinds: list[KindOut]
+    items: list[AccountOut]
+
+
+class EventOut(BaseModel):
+    at: datetime
+    user_name: str
+    user_oid: str | None
+    text: str
+
+
+def _kinds_out(db: Session) -> list[KindOut]:
+    used = dict(
+        db.execute(
+            select(LicAccount.kind_id, func.count())
+            .where(LicAccount.kind_id.is_not(None))
+            .group_by(LicAccount.kind_id)
+        ).all()
+    )
+    return [
+        KindOut(
+            id=row.id,
+            name=row.name,
+            patterns=row.patterns or [],
+            sort=row.sort,
+            used=used.get(row.id, 0),
+        )
+        for row in kinds(db)
+    ]
+
+
+def _packages_by_oid(db: Session) -> dict[str, list[str]]:
+    result: dict[str, list[str]] = {}
+    rows = db.execute(
+        select(LicGroupMember.oid, LicPackage.name)
+        .join(LicPackage, LicPackage.id == LicGroupMember.package_id)
+        .order_by(LicPackage.sort, LicPackage.name)
+    ).all()
+    for oid, name in rows:
+        result.setdefault(oid.lower(), []).append(name)
+    return result
+
+
+def accounts_out(db: Session, rows: list[LicAccount]) -> list[AccountOut]:
+    all_kinds = kinds(db)
+    packs = _packages_by_oid(db)
+    today = today_local()
+    oids = user_oids(db, [row.classified_by_id for row in rows])
+    result = []
+    for row in rows:
+        hint = suggest(row, all_kinds) if row.kind_id is None else None
+        result.append(
+            AccountOut(
+                id=row.id,
+                oid=row.oid,
+                name=row.name,
+                upn=row.upn,
+                mail=row.mail,
+                enabled=row.enabled,
+                first_seen=row.first_seen,
+                status=status_of(row, today),
+                packages=packs.get(row.oid, []),
+                kind_id=row.kind_id,
+                kind_name=row.kind.name if row.kind else "",
+                reason=row.reason,
+                responsible_oid=row.responsible_oid,
+                responsible_name=row.responsible_name,
+                recheck_on=row.recheck_on,
+                license_wanted=row.license_wanted,
+                classified_at=row.classified_at,
+                classified_by=row.classified_by,
+                classified_by_oid=oid_of(oids, row.classified_by_id),
+                suggestion=SuggestionOut(kind_id=hint.id, kind_name=hint.name) if hint else None,
+            )
+        )
+    return result
+
+
+@router.get("")
+def list_accounts(user: Reader, db: DbDep) -> AccountsOut:
+    rows = without_position(db)
+    items = accounts_out(db, rows)
+    counts = {key: 0 for key in STATUS_LABELS}
+    for item in items:
+        counts[item.status] += 1
+    return AccountsOut(
+        fetched_at=db.scalar(select(func.max(LicAccount.last_seen))),
+        can_edit=user.has_any_role(*EDIT_ROLES),
+        counts=counts,
+        kinds=_kinds_out(db),
+        items=items,
+    )
+
+
+def _account(db: Session, account_id: int) -> LicAccount:
+    row = db.get(LicAccount, account_id)
+    if row is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Nicht gefunden")
+    return row
+
+
+def _open_account(db: Session, account_id: int) -> LicAccount:
+    """Konto, das (noch) keine Stelle hat; sonst 409."""
+    row = _account(db, account_id)
+    if row.id not in {item.id for item in without_position(db)}:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Das Konto hat inzwischen eine Stelle oder einen Platz in einem Kontingent.",
+        )
+    return row
+
+
+def _event(db: Session, row: LicAccount, user: CurrentUser, text: str) -> None:
+    db.add(
+        LicAccountEvent(
+            account_id=row.id,
+            user_name=user.display_name[:200],
+            user_id=user.user_id,
+            text=text[:300],
+        )
+    )
+
+
+@router.get("/{account_id}/events")
+def account_events(account_id: AccountId, user: Reader, db: DbDep) -> list[EventOut]:
+    _account(db, account_id)
+    rows = list(
+        db.scalars(
+            select(LicAccountEvent)
+            .where(LicAccountEvent.account_id == account_id)
+            .order_by(LicAccountEvent.at.desc(), LicAccountEvent.id.desc())
+        )
+    )
+    oids = user_oids(db, [row.user_id for row in rows])
+    return [
+        EventOut(
+            at=row.at, user_name=row.user_name, user_oid=oid_of(oids, row.user_id), text=row.text
+        )
+        for row in rows
+    ]
+
+
+class ClassifyIn(BaseModel):
+    kind_id: int = Field(ge=1)
+    reason: str = Field(min_length=3, max_length=300)
+    responsible_oid: str | None = Field(default=None, max_length=36)
+    recheck_on: date | None = None
+    license_wanted: bool = False
+
+    @field_validator("reason")
+    @classmethod
+    def plain(cls, value: str) -> str:
+        value = line(value)
+        if len(value) < 3:
+            raise ValueError("Bitte einen Grund angeben.")
+        return value
+
+
+def _kind(db: Session, kind_id: int) -> LicAccountKind:
+    kind = db.get(LicAccountKind, kind_id)
+    if kind is None:
+        raise HTTPException(status_code=422, detail="Diese Art gibt es nicht.")
+    return kind
+
+
+def _responsible(db: Session, oid: str | None) -> tuple[str | None, str]:
+    if not oid:
+        return None, ""
+    person = db.scalar(select(LicAccount).where(LicAccount.oid == oid.lower()))
+    if person is None:
+        raise HTTPException(status_code=422, detail="Diese Person gibt es in Entra nicht.")
+    return person.oid, person.name
+
+
+def _classify(
+    row: LicAccount,
+    kind: LicAccountKind,
+    reason: str,
+    responsible: tuple[str | None, str],
+    recheck_on: date | None,
+    license_wanted: bool,
+    user: CurrentUser,
+) -> None:
+    row.kind_id = kind.id
+    row.kind = kind
+    row.reason = reason
+    row.responsible_oid, row.responsible_name = responsible
+    row.recheck_on = recheck_on
+    row.license_wanted = license_wanted
+    row.classified_at = now_utc()
+    row.classified_by = user.display_name[:200]
+    row.classified_by_id = user.user_id
+
+
+def _summary(kind: LicAccountKind, license_wanted: bool, recheck_on: date | None) -> str:
+    parts = [f"Eingeordnet als {kind.name}", "Lizenz gewollt" if license_wanted else "keine Lizenz"]
+    if recheck_on:
+        parts.append(f"erneut prüfen am {recheck_on.strftime('%d.%m.%Y')}")
+    return ", ".join(parts)
+
+
+@router.put("/{account_id}")
+def classify_account(
+    request: Request, account_id: AccountId, body: ClassifyIn, user: Editor, db: DbDep
+) -> AccountOut:
+    row = _open_account(db, account_id)
+    kind = _kind(db, body.kind_id)
+    if body.recheck_on is not None and body.recheck_on <= today_local():
+        raise HTTPException(
+            status_code=422, detail="„Erneut prüfen am“ muss in der Zukunft liegen."
+        )
+    responsible = _responsible(db, body.responsible_oid)
+    _classify(row, kind, body.reason, responsible, body.recheck_on, body.license_wanted, user)
+    _event(
+        db,
+        row,
+        user,
+        f"{_summary(kind, body.license_wanted, body.recheck_on)}. Grund: {body.reason}",
+    )
+    _audit(db, request, user, "konto_eingeordnet", "konto", row.id, {"art": kind.name})
+    db.commit()
+    return accounts_out(db, [row])[0]
+
+
+@router.delete("/{account_id}/classification")
+def reopen_account(request: Request, account_id: AccountId, user: Editor, db: DbDep) -> AccountOut:
+    row = _account(db, account_id)
+    if row.kind_id is None:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT, detail="Das Konto ist schon offen."
+        )
+    row.kind_id = None
+    row.kind = None
+    row.reason = ""
+    row.responsible_oid = None
+    row.responsible_name = ""
+    row.recheck_on = None
+    row.license_wanted = False
+    row.classified_at = None
+    row.classified_by = ""
+    row.classified_by_id = None
+    _event(db, row, user, "Einordnung aufgehoben, wieder offen")
+    _audit(db, request, user, "konto_wieder_offen", "konto", row.id)
+    db.commit()
+    return accounts_out(db, [row])[0]
+
+
+@router.post("/refresh")
+def refresh(request: Request, user: Editor, db: DbDep, directory: DirectoryDep) -> AccountsOut:
+    """Konten sofort aus Entra neu lesen."""
+    try:
+        count = refresh_accounts(db, directory)
+    except DirectoryError as exc:
+        raise _directory_error(exc) from exc
+    _audit(db, request, user, "konten_abgerufen", "konto", "alle", {"konten": count})
+    db.commit()
+    return list_accounts(user, db)
+
+
+class PersonOut(BaseModel):
+    oid: str
+    name: str
+    upn: str
+
+
+@router.get("/people")
+def search_people(
+    user: Editor, db: DbDep, q: Annotated[str, Query(min_length=2, max_length=60)]
+) -> list[PersonOut]:
+    """Aktive Konten aus dem letzten Abgleich, für „zuständig“."""
+    needle = f"%{q.strip().lower()}%"
+    rows = db.scalars(
+        select(LicAccount)
+        .where(
+            LicAccount.enabled.is_(True),
+            or_(func.lower(LicAccount.name).like(needle), func.lower(LicAccount.upn).like(needle)),
+        )
+        .order_by(func.lower(LicAccount.name))
+        .limit(20)
+    )
+    return [PersonOut(oid=row.oid, name=row.name, upn=row.upn) for row in rows]
+
+
+# --- Mehrfach ---------------------------------------------------------------------------------
+
+
+class BulkClassify(BaseModel):
+    ids: list[int] = Field(min_length=1, max_length=MAX_IDS)
+    # Feste Art für alle; leer: je Konto den Vorschlag übernehmen
+    kind_id: int | None = Field(default=None, ge=1)
+    reason: str = Field(min_length=3, max_length=300)
+    license_wanted: bool = False
+
+    @field_validator("reason")
+    @classmethod
+    def plain(cls, value: str) -> str:
+        value = line(value)
+        if len(value) < 3:
+            raise ValueError("Bitte einen Grund angeben.")
+        return value
+
+
+def _bulk_plan(
+    db: Session, body: BulkClassify
+) -> tuple[Plan, list[LicAccount], dict[int, LicAccountKind]]:
+    wanted = set(body.ids)
+    rows = [row for row in without_position(db) if row.id in wanted]
+    if len(rows) != len(wanted):
+        raise HTTPException(
+            status_code=422, detail="Nicht alle Konten gibt es noch ohne Stelle. Bitte neu laden."
+        )
+    fixed = _kind(db, body.kind_id) if body.kind_id is not None else None
+    all_kinds = kinds(db)
+    plan = Plan()
+    chosen: dict[int, LicAccountKind] = {}
+    for row in rows:
+        kind = fixed or suggest(row, all_kinds)
+        title = row.name or row.upn
+        before = row.kind.name if row.kind else "offen"
+        if kind is None:
+            plan.add_blocked(row.id, "kein Vorschlag")
+        elif row.kind_id == kind.id:
+            plan.same.append(row.id)
+        elif fixed is None and row.kind_id is not None:
+            plan.add_blocked(row.id, "schon eingeordnet")
+        else:
+            chosen[row.id] = kind
+            plan.add_change(row.id, title, before, kind.name)
+    return plan, rows, chosen
+
+
+@router.post("/bulk/preview")
+def bulk_preview(body: BulkClassify, user: Editor, db: DbDep) -> BulkPreview:
+    plan, rows, _ = _bulk_plan(db, body)
+    return plan.preview(len(rows))
+
+
+@router.post("/bulk/apply")
+def bulk_apply(request: Request, body: BulkClassify, user: Editor, db: DbDep) -> BulkResult:
+    plan, rows, chosen = _bulk_plan(db, body)
+    for row in rows:
+        kind = chosen.get(row.id)
+        if kind is None:
+            continue
+        _classify(row, kind, body.reason, (None, ""), None, body.license_wanted, user)
+        _event(
+            db,
+            row,
+            user,
+            f"{_summary(kind, body.license_wanted, None)} (mehrfach). Grund: {body.reason}",
+        )
+    _audit(db, request, user, "konten_mehrfach_eingeordnet", "konto", 0, {"konten": len(chosen)})
+    db.commit()
+    return plan.result()
+
+
+# --- Export -----------------------------------------------------------------------------------
+
+
+class ExportIn(BaseModel):
+    ids: list[int] | None = Field(default=None, max_length=MAX_IDS)
+
+
+@router.post("/export")
+def export_accounts(request: Request, body: ExportIn, user: Reader, db: DbDep) -> Response:
+    rows = without_position(db)
+    if body.ids is not None:
+        wanted = set(body.ids)
+        rows = [row for row in rows if row.id in wanted]
+    items = accounts_out(db, rows)
+    table: list[list[Cell]] = [
+        [
+            "Name",
+            "Anmeldename",
+            "Aktiv",
+            "Stand",
+            "Art",
+            "Vorschlag",
+            "Grund",
+            "Zuständig",
+            "Erneut prüfen am",
+            "Lizenz gewollt",
+            "Lizenzgruppen",
+        ]
+    ]
+    for item in items:
+        table.append(
+            [
+                item.name or None,
+                item.upn or None,
+                "ja" if item.enabled else "nein",
+                STATUS_LABELS[item.status],
+                item.kind_name or None,
+                item.suggestion.kind_name if item.suggestion else None,
+                item.reason or None,
+                item.responsible_name or None,
+                item.recheck_on,
+                ("ja" if item.license_wanted else "nein") if item.kind_id else None,
+                ", ".join(item.packages) or None,
+            ]
+        )
+    _audit(db, request, user, "konten_exportiert", "konto", 0, {"konten": len(items)})
+    db.commit()
+    return Response(
+        content=workbook([Sheet(name="Konten ohne Stelle", rows=table)]),
+        media_type=XLSX_TYPE,
+        headers={"Content-Disposition": 'attachment; filename="konten-ohne-stelle.xlsx"'},
+    )
+
+
+# --- Arten (Einstellungen) --------------------------------------------------------------------
+
+
+class KindIn(BaseModel):
+    name: str = Field(min_length=2, max_length=80)
+    patterns: list[str] = Field(default_factory=list, max_length=PATTERN_MAX)
+    sort: int = Field(default=0, ge=0, le=100000)
+
+    @field_validator("name")
+    @classmethod
+    def clean_name(cls, value: str) -> str:
+        value = line(value)
+        if len(value) < 2:
+            raise ValueError("Bitte einen Namen angeben.")
+        return value
+
+    @field_validator("patterns")
+    @classmethod
+    def clean_patterns(cls, value: list[str]) -> list[str]:
+        result: list[str] = []
+        for pattern in value:
+            clean = line(pattern).lower()
+            if not clean:
+                continue
+            if len(clean) > 60 or clean.replace("*", "").replace("?", "") == "":
+                raise ValueError(f"Ungültiges Muster: „{clean[:60]}“")
+            if clean not in result:
+                result.append(clean)
+        return result
+
+
+@router.get("/kinds")
+def list_kinds(user: Reader, db: DbDep) -> list[KindOut]:
+    return _kinds_out(db)
+
+
+def _name_taken(db: Session, name: str, own: int | None = None) -> None:
+    query = select(LicAccountKind.id).where(func.lower(LicAccountKind.name) == name.lower())
+    if own is not None:
+        query = query.where(LicAccountKind.id != own)
+    if db.scalar(query) is not None:
+        raise HTTPException(status_code=409, detail="Eine Art mit diesem Namen gibt es schon.")
+
+
+@router.post("/kinds", status_code=status.HTTP_201_CREATED)
+def create_kind(request: Request, body: KindIn, user: Editor, db: DbDep) -> list[KindOut]:
+    _name_taken(db, body.name)
+    row = LicAccountKind(name=body.name, patterns=body.patterns, sort=body.sort)
+    db.add(row)
+    db.flush()
+    _audit(db, request, user, "kontoart_angelegt", "kontoart", row.id, {"name": body.name})
+    db.commit()
+    return _kinds_out(db)
+
+
+@router.put("/kinds/{kind_id}")
+def update_kind(
+    request: Request, kind_id: KindId, body: KindIn, user: Editor, db: DbDep
+) -> list[KindOut]:
+    row = db.get(LicAccountKind, kind_id)
+    if row is None:
+        raise HTTPException(status_code=404, detail="Nicht gefunden")
+    _name_taken(db, body.name, kind_id)
+    row.name = body.name
+    row.patterns = body.patterns
+    row.sort = body.sort
+    _audit(db, request, user, "kontoart_geaendert", "kontoart", row.id, {"name": body.name})
+    db.commit()
+    return _kinds_out(db)
+
+
+@router.delete("/kinds/{kind_id}")
+def delete_kind(request: Request, kind_id: KindId, user: Editor, db: DbDep) -> list[KindOut]:
+    row = db.get(LicAccountKind, kind_id)
+    if row is None:
+        raise HTTPException(status_code=404, detail="Nicht gefunden")
+    used = db.scalar(select(func.count()).where(LicAccount.kind_id == kind_id)) or 0
+    if used:
+        raise HTTPException(
+            status_code=409,
+            detail=f"Die Art ist an {used} Konten vergeben. Ordne sie zuerst anders ein.",
+        )
+    db.delete(row)
+    _audit(db, request, user, "kontoart_geloescht", "kontoart", kind_id, {"name": row.name})
+    db.commit()
+    return _kinds_out(db)

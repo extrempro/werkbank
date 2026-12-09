@@ -40,6 +40,32 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.264.0",
+    date: "2026-12-09",
+    summary:
+      "Konten ohne Stelle: Testkonten, Admin-Konten, Dienstkonten und Postfächer in der Lizenzverwaltung einordnen.",
+    sections: [
+      {
+        area: "Lizenzverwaltung",
+        entries: [
+          "Neue Seite „Konten ohne Stelle“: Sie zeigt jedes Konto aus Entra, das weder auf einer Stelle noch in einem Kontingent steht, zum Beispiel Testkonten, Admin-Konten der IT, Dienstkonten oder Raumpostfächer.",
+          "Du ordnest jedes Konto ein: Art, Grund, zuständige Person, ein Datum für die erneute Prüfung und ob es eine Lizenz haben soll. Passt der Name zu einem Muster, schlägt die Werkbank die Art schon vor; mehrere Konten ordnest du auf einmal ein.",
+          "Ein neues Konto ohne Stelle und eine fällige Prüfung meldet die Glocke; offene Konten stehen in deinen Aufgaben.",
+          "Die Arten und ihre Namensmuster legst du unter Lizenzverwaltung › Einstellungen fest.",
+          "Konten, die eine Lizenz haben sollen, meldet der Abgleich nicht mehr als „ohne Stelle“.",
+          "Auch IT-Admins sehen die Seite und dürfen einordnen.",
+        ],
+        images: [
+          {
+            file: "0.264.0-konten-ohne-stelle.webp",
+            alt: "Seite Konten ohne Stelle mit geöffnetem Blatt für das Konto Scanner Flur: Anmeldename, Lizenzgruppe E3 full und Vorschlag Dienstkonto",
+            caption: "Konten ohne Stelle mit Prüfblatt und Vorschlag",
+          },
+        ],
+      },
+    ],
+  },
+  {
     version: "0.263.0",
     date: "2026-12-09",
     summary: "Ruhigere Listen: Titel klickbarer Zeilen halbfett statt unterstrichen.",

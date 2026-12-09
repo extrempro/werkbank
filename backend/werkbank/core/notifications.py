@@ -92,6 +92,11 @@ KINDS: dict[str, KindInfo] = {
         "Neue Abweichung zwischen Lizenzplanung und Lizenzgruppen in Entra",
         (Role.LICENSE_MANAGER,),
     ),
+    "lizenzen.konto_ohne_stelle": KindInfo(
+        "M365-Lizenzen",
+        "Neues Konto ohne Stelle oder Einordnung erneut prüfen",
+        (Role.LICENSE_MANAGER, Role.WERKBANK_ADMIN),
+    ),
     "evergreen.neu": KindInfo(
         "M365-Nachrichtencenter",
         "Neue Einträge zum Sichten",

@@ -147,6 +147,8 @@ describe("Navigation", () => {
       "/m365/lizenzverwaltung/vorgaenge",
       "/m365/lizenzverwaltung/import",
       "/m365/lizenzverwaltung/zusammenfuehrung",
+      "/m365/lizenzverwaltung/konten",
+      "/m365/lizenzverwaltung/einstellungen",
       "/m365/benutzer",
       "/m365/dienststatus",
       "/m365/nutzung",
@@ -172,6 +174,17 @@ describe("Navigation", () => {
       "/m365/lizenzverwaltung/abgleich",
       "/m365/lizenzverwaltung/pakete",
       "/m365/lizenzen",
+      "/m365/lizenzverwaltung/konten",
+    ]);
+  });
+
+  it("zeigt IT-Admins nur Konten ohne Stelle und die Einstellungen", () => {
+    const m365 = areasFor(["Werkbank.Admin"]).find((area) => area.id === "m365");
+    expect(m365?.home).toBe("/m365/lizenzverwaltung/konten");
+    const paths = m365?.groups.flatMap((group) => group.items.map((item) => item.path)) ?? [];
+    expect(paths).toEqual([
+      "/m365/lizenzverwaltung/konten",
+      "/m365/lizenzverwaltung/einstellungen",
     ]);
   });
 });

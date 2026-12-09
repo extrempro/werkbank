@@ -99,6 +99,21 @@ export const HELP = {
     text: "Ein Name aus der Personalliste, für den du in einem Vorgang die Person in Entra gewählt hast; beim nächsten Abgleich ist er eindeutig. Vergisst du die Zuordnung, sucht die Werkbank wieder über den Namen.",
     topic: ["m365", "lizenz-import"],
   },
+  "lizenzen.konten-ohne-stelle": {
+    term: "Konten ohne Stelle",
+    text: "Konten in Entra, die weder auf einer Stelle noch in einem Kontingent stehen, zum Beispiel Testkonten oder Raumpostfächer. Du ordnest sie ein, damit klar ist, warum es sie gibt.",
+    topic: ["m365", "lizenz-konten"],
+  },
+  "lizenzen.kontoart": {
+    term: "Art eines Kontos",
+    text: "Was ein Konto ohne Stelle ist, etwa Testkonto oder Dienstkonto. Passt der Name zu einem Muster der Art, schlägt die Werkbank sie vor.",
+    topic: ["m365", "lizenz-konten"],
+  },
+  "lizenzen.lizenz-gewollt": {
+    term: "Lizenz gewollt",
+    text: "Das Konto soll eine Lizenz haben, obwohl es keine Stelle hat. Der Abgleich warnt dann nicht mehr, dass es ohne Stelle in einer Lizenzgruppe ist.",
+    topic: ["m365", "lizenz-konten"],
+  },
   "lizenzen.kontingent": {
     term: "Kontingent",
     text: "Eine feste Menge eines Pakets für eine Abteilung, zum Beispiel für Aushilfen. Die Menge zählt als geplant; sind mehr Personen zugeordnet, gilt das Kontingent als überbucht.",
@@ -1117,6 +1132,8 @@ export const PAGE_HELP: Readonly<Record<string, readonly TopicRef[]>> = {
   "/m365/lizenzverwaltung/import": [["m365", "lizenz-import"]],
   "/m365/lizenzverwaltung/vorgaenge": [["m365", "lizenz-vorgaenge"]],
   "/m365/lizenzverwaltung/kontingente": [["m365", "lizenz-kontingente"]],
+  "/m365/lizenzverwaltung/konten": [["m365", "lizenz-konten"]],
+  "/m365/lizenzverwaltung/einstellungen": [["m365", "lizenz-konten"]],
   "/m365/geraete/zuordnung": [["m365", "worum-es-geht"]],
   "/m365/neuerungen": [["evergreen", "liste"]],
   "/monitoring/dns": [["it-monitoring", "dns-abgleich"]],

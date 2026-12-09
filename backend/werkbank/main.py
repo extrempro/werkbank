@@ -69,6 +69,8 @@ from werkbank.modules.inventory.statistics import router as inventory_statistics
 from werkbank.modules.inventory.tasks import inventory_tasks
 from werkbank.modules.inventory.ticket_links import router as inventory_ticket_links_router
 from werkbank.modules.inventory.whereabouts import router as inventory_whereabouts_router
+from werkbank.modules.licensing.accounts import account_tasks
+from werkbank.modules.licensing.accounts_api import router as licensing_accounts_router
 from werkbank.modules.licensing.api import router as licensing_router
 from werkbank.modules.licensing.bestand_api import router as licensing_bestand_router
 from werkbank.modules.licensing.bulk_api import router as licensing_bulk_router
@@ -183,6 +185,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         netbird_tasks,
         tickets_tasks,
         licensing_tasks,
+        account_tasks,
         doku_tasks,
         software_tasks,
         permission_tasks,
@@ -307,6 +310,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(inventory_staff_import_router)
     app.include_router(position_reviews_router)
     app.include_router(licensing_bulk_router)
+    app.include_router(licensing_accounts_router)
     app.include_router(licensing_cases_router)
     app.include_router(licensing_deviations_router)
     app.include_router(licensing_quotas_router)
