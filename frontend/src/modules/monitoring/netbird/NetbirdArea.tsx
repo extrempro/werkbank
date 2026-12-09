@@ -1,6 +1,5 @@
-import { Link } from "../../../components/Link";
 import { MONITORING_NETBIRD_SCOPE_PATH } from "../../../navigation";
-import { AreaPicker, useAreaChoice, type AreaChoices } from "../AreaPicker";
+import { AreaPicker, AreaScopeLink, useAreaChoice, type AreaChoices } from "../AreaPicker";
 import { fetchNbMyAreas } from "./api";
 
 /* NetBird-Bereiche (spec.md 8b, „NetBird-Bereiche“): Auswahl oben auf den Seiten von NetBird. */
@@ -14,11 +13,6 @@ export function NbAreaPicker({
 }: {
   choice: { me: AreaChoices | null; area: string; setArea: (next: string) => void };
 }) {
-  // Wer in einem Bereich bestätigt (ohne Verwaltung), pflegt ihn selbst
-  const confirm = choice.me?.admin
-    ? []
-    : (choice.me?.areas ?? []).filter((a) => a.own && a.role === "bestaetigen");
-  const target = confirm.find((a) => String(a.id) === choice.area) ?? confirm[0];
   return (
     <>
       <AreaPicker
@@ -28,14 +22,13 @@ export function NbAreaPicker({
         term="netbird.bereich"
         foreignNote="Peers stehen dort nur mit Namen."
       />
-      {target && (
-        <p className="small mon-area-scope-link no-print">
-          <Link to={`${MONITORING_NETBIRD_SCOPE_PATH}?bereich=${target.id}`}>
-            Bereich „{target.name}“ pflegen
-          </Link>{" "}
-          – Gruppen und Präfixe, die du bestätigst.
-        </p>
-      )}
+      <AreaScopeLink
+        me={choice.me}
+        area={choice.area}
+        to={MONITORING_NETBIRD_SCOPE_PATH}
+        can={(entry) => entry.role === "bestaetigen"}
+        what="Gruppen und Präfixe, die du bestätigst"
+      />
     </>
   );
 }

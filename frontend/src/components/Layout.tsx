@@ -1,3 +1,4 @@
+import { ZabbixScopePage } from "../modules/monitoring/zabbix/ZabbixScopePage";
 import { MonitoringAreasPage } from "../modules/monitoring/zabbix/MonitoringAreasPage";
 import {
   lazy,
@@ -66,6 +67,7 @@ import {
   MONITORING_ZABBIX_PATH,
   MONITORING_ZABBIX_REPORTS_PATH,
   MONITORING_ZABBIX_AREAS_PATH,
+  MONITORING_ZABBIX_SCOPE_PATH,
   MONITORING_NETBIRD_AREAS_PATH,
   MONITORING_NETBIRD_SCOPE_PATH,
   PROJECTS_PATH,
@@ -738,6 +740,12 @@ export function Layout({ me }: LayoutProps) {
     page = <ZabbixReportsPage />;
   } else if (path === MONITORING_ZABBIX_AREAS_PATH && current) {
     page = <MonitoringAreasPage />;
+  } else if (
+    path === MONITORING_ZABBIX_SCOPE_PATH &&
+    items.some((item) => item.path === MONITORING_ZABBIX_PATH)
+  ) {
+    // Unterseite ohne eigenen Menüpunkt; der Server prüft, ob du den Bereich pflegst
+    page = <ZabbixScopePage />;
   } else if (path === ADMIN_ZABBIX_PATH && current) {
     page = <ZabbixConnectionPage />;
   } else if (path === MONITORING_FORTIGATE_PATH && current) {

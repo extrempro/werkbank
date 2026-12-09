@@ -1,7 +1,9 @@
 """Monitoring-Bereiche: eigene Bereiche (für alle im Monitoring) und Pflege (System-Admin).
 
 Pflegen darf nur die Stufe „System-Admin“ (`Monitoring.Admin`) mit frischer Anmeldung; jede
-Änderung steht im Audit-Log (spec.md 8b, „Monitoring-Bereiche“).
+Änderung steht im Audit-Log (spec.md 8b, „Monitoring-Bereiche“). Wer im Bereich „Pflegen“ hat,
+ändert dessen Hostgruppen und Präfixe, aber nur ohne Überschneidung mit anderen Bereichen
+(„Umfang“ unten).
 """
 
 import uuid
@@ -21,8 +23,10 @@ from werkbank.core.models import PermissionProfile, User
 from werkbank.core.roles import Role
 from werkbank.core.sessions import CurrentUser, now_utc
 from werkbank.core.tasks import TaskItem
+from werkbank.modules.monitoring.area_overlap import group_conflicts
 from werkbank.modules.monitoring.prefixes import PREFIX_LEN, PREFIX_MAX, clean_prefixes
 from werkbank.modules.monitoring.zabbix.areas import (
+    ROLE_EDIT,
     ROLE_LABELS,
     ROLE_READ,
     access_of,
@@ -49,6 +53,10 @@ MonitoringUser = Annotated[
 ]
 AreaAdmin = Annotated[CurrentUser, Depends(require_roles(Role.MONITORING_ADMIN))]
 AreaWriter = Annotated[CurrentUser, Depends(require_recent_login(Role.MONITORING_ADMIN))]
+ScopeWriter = Annotated[
+    CurrentUser,
+    Depends(require_recent_login(Role.MONITORING_READER, Role.MONITORING_REPORTS)),
+]
 
 
 # ---------- Eigene Bereiche ----------
@@ -60,6 +68,8 @@ class MyAreaOut(BaseModel):
     # lesen, berichte; bei fremden Bereichen (andere einsehen) „lesen“ mit own=False
     role: str
     own: bool
+    # Umfang des Bereichs pflegen („Pflegen“, ohne System-Admin)
+    maintain: bool = False
 
 
 class MyAreasOut(BaseModel):
@@ -75,7 +85,13 @@ def my_areas(user: MonitoringUser, db: DbDep) -> MyAreasOut:
     """Bereiche für die Auswahl oben in Übersicht, Hosts, Wartungen und Berichten."""
     access = access_of(db, user)
     areas = [
-        MyAreaOut(id=area_id, name=access.areas[area_id].name, role=role, own=True)
+        MyAreaOut(
+            id=area_id,
+            name=access.areas[area_id].name,
+            role=role,
+            own=True,
+            maintain=not access.admin and area_id in access.maintain,
+        )
         for area_id, role in access.roles.items()
         if area_id in access.areas
     ]
@@ -277,7 +293,7 @@ def list_areas(user: AreaAdmin, db: DbDep) -> AreasAdminOut:
 class GrantIn(BaseModel):
     user_id: uuid.UUID | None = None
     profile_id: int | None = Field(default=None, ge=1)
-    role: Literal["lesen", "berichte"]
+    role: Literal["lesen", "berichte", "pflegen"]
     others: bool = False
 
 
@@ -352,7 +368,7 @@ def _apply(db: Session, area: ZbxArea, body: AreaIn) -> None:
                 user_id=grant.user_id,
                 profile_id=grant.profile_id,
                 role=grant.role,
-                others=grant.others and grant.role == ROLE_READ,
+                others=grant.others and grant.role in (ROLE_READ, ROLE_EDIT),
             )
         )
 
@@ -413,6 +429,136 @@ def delete_area(area_id: int, request: Request, user: AreaWriter, db: DbDep) -> 
     db.delete(area)
     db.commit()
     return _overview(db)
+
+
+# ---------- Umfang („Pflegen“ im Bereich) ----------
+
+
+class ScopeGroupOut(BaseModel):
+    id: str
+    name: str
+    hosts: int
+    # Gehört schon zu einem anderen Bereich (ohne dessen Namen)
+    taken: bool
+
+
+class ScopeOut(BaseModel):
+    id: int
+    name: str
+    all_groups: bool
+    groups: list[GroupRef]
+    prefixes: list[str]
+    prefix_groups: list[GroupRef]
+    catalog: list[ScopeGroupOut]
+
+
+class ScopeIn(BaseModel):
+    groups: list[GroupRef] = Field(default_factory=list, max_length=GROUPS_MAX)
+    prefixes: list[Annotated[str, Field(max_length=PREFIX_LEN)]] = Field(
+        default_factory=list, max_length=PREFIX_MAX
+    )
+
+
+def _maintained(db: Session, user: CurrentUser, area_id: int) -> ZbxArea:
+    """Bereich, den die Person pflegt (oder System-Admin); fremd 404, ohne „Pflegen“ 403."""
+    access = access_of(db, user)
+    area = access.areas.get(area_id)
+    if area is None or (not access.admin and area_id not in access.roles):
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Diesen Monitoring-Bereich gibt es nicht.")
+    if area_id not in access.maintain:
+        raise HTTPException(
+            status.HTTP_403_FORBIDDEN, "Den Umfang pflegt, wer im Bereich „Pflegen“ hat."
+        )
+    return area
+
+
+def _others(db: Session, area: ZbxArea) -> list[ZbxArea]:
+    return [
+        other
+        for other in db.scalars(select(ZbxArea).where(ZbxArea.id != area.id))
+        if not other.all_groups
+    ]
+
+
+def _scope(db: Session, area: ZbxArea) -> ScopeOut:
+    names, counts, _ = _catalog(db)
+    taken = set().union(set(), *(area_group_ids(other, names) for other in _others(db, area)))
+    direct = area_group_ids(area)
+    return ScopeOut(
+        id=area.id,
+        name=area.name,
+        all_groups=area.all_groups,
+        groups=[
+            GroupRef(id=gid, name=names.get(gid, str(group.get("name", gid))))
+            for group in area.groups or []
+            if isinstance(group, dict) and (gid := str(group.get("id")))
+        ],
+        prefixes=list(area_prefixes(area)),
+        prefix_groups=sorted(
+            (
+                GroupRef(id=gid, name=names[gid])
+                for gid in area_group_ids(area, names) - direct
+                if gid in names
+            ),
+            key=lambda item: item.name.lower(),
+        ),
+        catalog=sorted(
+            (
+                ScopeGroupOut(id=gid, name=name, hosts=counts.get(gid, 0), taken=gid in taken)
+                for gid, name in names.items()
+            ),
+            key=lambda item: item.name.lower(),
+        ),
+    )
+
+
+@router.get("/{area_id}/scope")
+def read_scope(area_id: int, user: MonitoringUser, db: DbDep) -> ScopeOut:
+    """Umfang des Bereichs zum Pflegen, mit den Hostgruppen aus Zabbix."""
+    return _scope(db, _maintained(db, user, area_id))
+
+
+@router.put("/{area_id}/scope")
+def update_scope(
+    area_id: int, body: ScopeIn, request: Request, user: ScopeWriter, db: DbDep
+) -> ScopeOut:
+    """Hostgruppen und Präfixe ändern („Pflegen“ im Bereich, frische Anmeldung). Was neu
+    dazukommt, darf keinen anderen Bereich treffen."""
+    area = _maintained(db, user, area_id)
+    if area.all_groups:
+        raise HTTPException(
+            status.HTTP_409_CONFLICT,
+            "Der Bereich umfasst alle Hostgruppen. Das ändert nur der System-Admin.",
+        )
+    names, _, _ = _catalog(db)
+    groups: dict[str, str] = {}
+    for group in body.groups:
+        if group.id not in names:
+            raise _invalid(f"Die Hostgruppe {group.id} gibt es in Zabbix nicht.")
+        groups[group.id] = names[group.id]
+    prefixes = clean_prefixes(body.prefixes)
+    if not groups and not prefixes:
+        raise _invalid("Wähle mindestens eine Hostgruppe oder ein Präfix.")
+    others = _others(db, area)
+    problems = group_conflicts(
+        names=names,
+        before=area_group_ids(area, names),
+        groups=groups,
+        prefixes=prefixes,
+        old_prefixes=area_prefixes(area),
+        taken=set().union(set(), *(area_group_ids(other, names) for other in others)),
+        other_prefixes=[p for other in others for p in area_prefixes(other)],
+        noun="Hostgruppe",
+        nouns="Hostgruppen",
+    )
+    if problems:
+        raise _invalid(" ".join(problems))
+    area.groups = [{"id": k, "name": v} for k, v in groups.items()]
+    area.prefixes = prefixes
+    area.updated_at = now_utc()
+    _audit(db, request, user, "umfang_geaendert", area)
+    db.commit()
+    return _scope(db, area)
 
 
 # ---------- Aufgabe ----------

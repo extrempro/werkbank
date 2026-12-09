@@ -145,3 +145,81 @@ test("Auswahl des Bereichs mit einem fremden Bereich", async ({ page }) => {
     .click();
   await expect(page.getByText(/eines anderen Teams/)).toHaveCount(0);
 });
+
+test("Bereich pflegen mit „Pflegen“, ohne fremde Präfixe", async ({ page }) => {
+  await loginAs(page, ["Monitoring.Reader"], "Mona Monitoring");
+  await loginAs(page, ADMIN_ROLES, "Sven System");
+  const admin = await page.request.get("/api/monitoring/zabbix/areas");
+  const { people } = (await admin.json()) as {
+    people: { id: string; name: string }[];
+  };
+  const mona = people.find((person) => person.name === "Mona Monitoring")!;
+  for (const [name, prefixes, grants] of [
+    [
+      "Team IT",
+      ["IT-"],
+      [{ user_id: mona.id, role: "pflegen", others: false }],
+    ],
+    ["Team Haus", ["Haus-"], []],
+  ] as const) {
+    const created = await page.request.post("/api/monitoring/zabbix/areas", {
+      headers: { Origin: ORIGIN },
+      data: {
+        name,
+        groups: [],
+        prefixes,
+        notify: false,
+        min_severity: 4,
+        grants,
+      },
+    });
+    expect(created.status()).toBe(201);
+  }
+
+  await loginAs(page, ["Monitoring.Reader"], "Mona Monitoring");
+  await page.goto("/monitoring/zabbix");
+  await page.getByRole("link", { name: "Bereich „Team IT“ pflegen" }).click();
+  await expect(
+    page.getByRole("heading", { level: 1, name: "Bereich pflegen" }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("list", { name: "Gewählte Präfixe für Hostgruppen" }),
+  ).toContainText("IT-");
+  await expectNoA11yViolations(page);
+
+  // Ein Präfix, das sich mit dem eines anderen Bereichs überschneidet, lehnt der Server ab
+  const prefix = page.getByLabel(/^Präfix hinzufügen/);
+  const add = page.getByRole("button", {
+    name: "Hinzufügen – Präfix für Hostgruppen",
+  });
+  await prefix.fill("Haus");
+  await add.click();
+  await page.getByRole("button", { name: "Speichern" }).click();
+  await page
+    .getByRole("alertdialog")
+    .getByRole("button", { name: "Speichern" })
+    .click();
+  await expect(page.getByRole("alert")).toContainText(
+    "überschneidet sich mit dem Präfix eines anderen Bereichs",
+  );
+  await page
+    .getByRole("alert")
+    .getByRole("button", { name: "Meldung schließen" })
+    .click();
+  await page.getByRole("button", { name: "Präfix Haus entfernen" }).click();
+
+  await prefix.fill("Labor-");
+  await add.click();
+  await page.getByRole("button", { name: "Speichern" }).click();
+  await page
+    .getByRole("alertdialog")
+    .getByRole("button", { name: "Speichern" })
+    .click();
+  await expect(
+    page.getByText("Der Bereich „Team IT“ wurde gespeichert."),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("list", { name: "Gewählte Präfixe für Hostgruppen" }),
+  ).toContainText("Labor-");
+  await expectNoA11yViolations(page);
+});

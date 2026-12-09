@@ -14,6 +14,7 @@ from werkbank.core.models import PermissionProfile, User, UserPermissionProfile
 from werkbank.core.permissions import AREAS
 from werkbank.core.sessions import now_utc
 from werkbank.modules.monitoring.notifications import zabbix_area_notifications
+from werkbank.modules.monitoring.zabbix.areas import readers_of
 from werkbank.modules.monitoring.zabbix.models import (
     ZbxArea,
     ZbxAreaGrant,
@@ -324,3 +325,79 @@ def test_prefixes_select_host_groups(db: Session) -> None:
     with_all = {**body, "name": "Alles", "all_groups": True}
     everything = admin.post(f"{BASE}/areas", json=with_all, headers=H).json()
     assert next(a for a in everything["areas"] if a["name"] == "Alles")["prefixes"] == []
+
+
+@pytest.mark.db
+def test_maintainers_change_scope_without_overlap(db: Session) -> None:
+    """Stufe „Pflegen“ (0.260.0): liest wie „Lesen“ und pflegt Hostgruppen und Präfixe, ohne
+    andere Bereiche zu treffen."""
+    db.add(
+        ZbxHost(
+            hostid="5",
+            host="bak-1",
+            name="Backup",
+            groups=[{"id": "33", "name": "Server-Backup"}],
+            updated_at=now_utc(),
+        )
+    )
+    db.commit()
+    it = area(db, "IT", [IT])
+    ht = area(db, "Haustechnik", [HT], prefixes=["Gebäude"])
+    everything = area(db, "Alles", [], all_groups=True)
+    reader, reader_user = user_client(db, "mb-pf-reader", ["Monitoring.Reader"])
+    grant(db, it.id, reader_user)
+    assert reader.get(f"{BASE}/areas/{it.id}/scope").status_code == 403
+    assert reader.get(f"{BASE}/areas/{ht.id}/scope").status_code == 404
+    assert reader.get(f"{BASE}/areas/me").json()["areas"][0]["maintain"] is False
+
+    client, user = user_client(db, "mb-pf-maint", ["Monitoring.Reader"])
+    grant(db, it.id, user, role="pflegen")
+    grant(db, everything.id, user, role="pflegen")
+    mine = {a["name"]: a for a in client.get(f"{BASE}/areas/me").json()["areas"]}
+    # „Pflegen“ liest wie „Lesen“
+    assert mine["IT"]["role"] == "lesen" and mine["IT"]["maintain"] is True
+    assert {h["hostid"] for h in client.get(f"{BASE}/hosts", params={"bereich": it.id}).json()} == {
+        "1",
+        "3",
+    }
+    scope = client.get(f"{BASE}/areas/{it.id}/scope").json()
+    taken = {g["id"]: g["taken"] for g in scope["catalog"]}
+    assert taken == {"11": False, "22": True, "33": False}
+    assert "Haustechnik" not in str(scope)
+
+    def put(**body: object) -> object:
+        data = {"groups": [IT], "prefixes": [], **body}
+        return client.put(f"{BASE}/areas/{it.id}/scope", json=data, headers=H)
+
+    ok = put(groups=[IT, {"id": "33"}], prefixes=["Server-"])
+    assert ok.status_code == 200, ok.text  # type: ignore[attr-defined]
+    assert [g["id"] for g in ok.json()["groups"]] == ["11", "33"]  # type: ignore[attr-defined]
+    assert put(groups=[IT, HT]).status_code == 422  # type: ignore[attr-defined]
+    hits = put(prefixes=["Geb"])
+    assert hits.status_code == 422  # type: ignore[attr-defined]
+    assert "trifft Hostgruppen anderer Bereiche: Gebäudetechnik" in hits.text  # type: ignore[attr-defined]
+    future = put(prefixes=["GEBÄUDE-Neu"])
+    assert "überschneidet sich" in future.text  # type: ignore[attr-defined]
+    assert put(groups=[]).status_code == 422  # type: ignore[attr-defined]
+    assert (
+        client.put(
+            f"{BASE}/areas/{everything.id}/scope", json={"groups": [IT]}, headers=H
+        ).status_code
+        == 409
+    )
+    # Zugang über „Pflegen“ zählt bei den Benachrichtigungen wie „Lesen“
+    assert user.id in readers_of(db, it)
+    # Verwaltung kann „Pflegen“ vergeben
+    admin, _ = user_client(db, "mb-pf-admin", ["Monitoring.Reader", "Monitoring.Admin"])
+    body = {
+        "name": "Labor",
+        "groups": [{"id": "33"}],
+        "prefixes": [],
+        "notify": False,
+        "min_severity": 4,
+        "grants": [{"user_id": str(user.id), "role": "pflegen", "others": True}],
+    }
+    created = admin.post(f"{BASE}/areas", json=body, headers=H)
+    assert created.status_code == 201, created.text
+    lab = next(a for a in created.json()["areas"] if a["name"] == "Labor")
+    assert lab["grants"][0]["role_label"] == "Pflegen" and lab["grants"][0]["others"] is True

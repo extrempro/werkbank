@@ -23,6 +23,7 @@ from werkbank.core.models import PermissionProfile, User
 from werkbank.core.roles import Role
 from werkbank.core.sessions import CurrentUser, now_utc
 from werkbank.core.tasks import TaskItem
+from werkbank.modules.monitoring.area_overlap import group_conflicts, prefix_conflicts
 from werkbank.modules.monitoring.netbird.areas import (
     ALL_GROUP,
     ROLE_CONFIRM,
@@ -503,13 +504,6 @@ def _policies(db: Session) -> list[GroupRef]:
     )
 
 
-def _overlap(a: str, b: str) -> bool:
-    """Zwei Präfixe treffen dieselben (auch künftige) Namen, wenn eines mit dem anderen
-    beginnt."""
-    x, y = a.casefold(), b.casefold()
-    return x.startswith(y) or y.startswith(x)
-
-
 def _scope(db: Session, area: NbArea) -> ScopeOut:
     names, counts, _ = _catalog(db)
     others = _others(db, area)
@@ -571,36 +565,23 @@ def _check_scope(
     policy_prefixes = clean_prefixes(body.policy_prefixes)
     if not groups and not prefixes and not policy_prefixes:
         raise _invalid("Wähle mindestens eine Gruppe oder ein Präfix.")
-    before = area_group_ids(area, names)
-    old_prefixes = {p.casefold() for p in area_prefixes(area)}
-    old_policy = {p.casefold() for p in area_policy_prefixes(area)}
     taken = set().union(set(), *(area_group_ids(other, names) for other in others))
-    problems: list[str] = []
-    for gid in sorted(set(groups) - before, key=lambda g: names[g].lower()):
-        if gid in taken:
-            problems.append(f"Gruppe „{names[gid]}“ gehört schon zu einem anderen Bereich.")
-    for prefix in prefixes:
-        if prefix.casefold() in old_prefixes:
-            continue
-        hit = sorted(names[gid] for gid in taken if gid in names and matches(names[gid], [prefix]))
-        if hit:
-            problems.append(
-                f"Präfix „{prefix}“ trifft Gruppen anderer Bereiche: {', '.join(hit[:3])}"
-                + (f" und {len(hit) - 3} weitere" if len(hit) > 3 else "")
-                + "."
-            )
-        elif any(_overlap(prefix, p) for other in others for p in area_prefixes(other)):
-            problems.append(
-                f"Präfix „{prefix}“ überschneidet sich mit dem Präfix eines anderen Bereichs."
-            )
-    other_policy_prefixes = [p for other in others for p in area_policy_prefixes(other)]
-    for prefix in policy_prefixes:
-        if prefix.casefold() in old_policy:
-            continue
-        if any(_overlap(prefix, p) for p in other_policy_prefixes):
-            problems.append(
-                f"Policy-Präfix „{prefix}“ überschneidet sich mit dem eines anderen Bereichs."
-            )
+    problems = group_conflicts(
+        names=names,
+        before=area_group_ids(area, names),
+        groups=groups,
+        prefixes=prefixes,
+        old_prefixes=area_prefixes(area),
+        taken=taken,
+        other_prefixes=[p for other in others for p in area_prefixes(other)],
+        noun="Gruppe",
+        nouns="Gruppen",
+    ) + prefix_conflicts(
+        policy_prefixes,
+        area_policy_prefixes(area),
+        [p for other in others for p in area_policy_prefixes(other)],
+        "Policy-Präfix",
+    )
     if problems:
         raise _invalid(" ".join(problems))
     return groups, prefixes, policy_prefixes
