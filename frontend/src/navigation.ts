@@ -79,6 +79,7 @@ export const MONITORING_ZABBIX_MAINTENANCE_PATH = "/monitoring/zabbix/wartungen"
 export const ADMIN_ZABBIX_PATH = "/verwaltung/zabbix";
 export const MONITORING_ZABBIX_REPORTS_PATH = "/monitoring/zabbix/berichte";
 export const MONITORING_ZABBIX_AREAS_PATH = "/monitoring/zabbix/bereiche";
+export const MONITORING_ZABBIX_SCOPE_PATH = "/monitoring/zabbix/bereich-pflegen";
 export const MONITORING_FORTIGATE_PATH = "/monitoring/fortigate";
 export const MONITORING_FORTIGATE_POLICIES_PATH = "/monitoring/fortigate/policies";
 export const MONITORING_FORTIGATE_OBJECTS_PATH = "/monitoring/fortigate/objekte";

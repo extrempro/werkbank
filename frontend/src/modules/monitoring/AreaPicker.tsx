@@ -1,5 +1,6 @@
 import { useEffect, useId, useState } from "react";
 import { InfoTip } from "../../components/InfoTip";
+import { Link } from "../../components/Link";
 import type { HelpKey } from "../../help/terms";
 
 /* Bereiche im IT-Monitoring (spec.md 8b): Auswahl oben auf den Seiten von Zabbix und NetBird.
@@ -11,6 +12,8 @@ export interface AreaChoice {
   role: string;
   /** false: Bereich eines anderen Teams (andere Bereiche einsehen) */
   own: boolean;
+  /** Zabbix: Umfang des Bereichs pflegen (Stufe „Pflegen“) */
+  maintain?: boolean;
 }
 
 export interface AreaChoices {
@@ -178,5 +181,37 @@ export function AreaPicker(props: PickerProps) {
       </div>
       <ForeignAreaNote {...props} />
     </>
+  );
+}
+
+/**
+ * Link „Bereich … pflegen“ unter der Auswahl: nur für Personen ohne Verwaltung, die einen
+ * eigenen Bereich pflegen dürfen (NetBird: „Bestätigen“, Zabbix: „Pflegen“). Bevorzugt den
+ * gewählten Bereich.
+ */
+export function AreaScopeLink({
+  me,
+  area,
+  to,
+  can,
+  what,
+}: {
+  me: AreaChoices | null;
+  area: string;
+  /** Pfad der Pflege-Seite */
+  to: string;
+  can: (choice: AreaChoice) => boolean;
+  /** z. B. „Gruppen und Präfixe, die du bestätigst“ */
+  what: string;
+}) {
+  const mine = me?.admin ? [] : (me?.areas ?? []).filter((entry) => entry.own && can(entry));
+  const target = mine.find((entry) => String(entry.id) === area) ?? mine[0];
+  if (!target) {
+    return null;
+  }
+  return (
+    <p className="small mon-area-scope-link no-print">
+      <Link to={`${to}?bereich=${target.id}`}>Bereich „{target.name}“ pflegen</Link> – {what}.
+    </p>
   );
 }

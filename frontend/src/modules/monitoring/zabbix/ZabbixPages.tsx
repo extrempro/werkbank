@@ -24,12 +24,14 @@ import {
   ADMIN_CONNECTIONS_PATH,
   MONITORING_ZABBIX_HOSTS_PATH,
   MONITORING_ZABBIX_MAINTENANCE_PATH,
+  MONITORING_ZABBIX_SCOPE_PATH,
 } from "../../../navigation";
 import { navigate } from "../../../router";
 import { ConfirmButton } from "../../../components/ConfirmDialog";
 import { hardwarePath, type LookupItem } from "../../inventory/api";
 import { LookupPicker } from "../../inventory/LookupPicker";
 import { AreaPicker, AreaSelect, ForeignAreaNote, useMonitoringArea } from "./AreaPicker";
+import { AreaScopeLink } from "../AreaPicker";
 import {
   fetchZabbixConnection,
   fetchZabbixHost,
@@ -532,6 +534,13 @@ export function ZabbixOverviewPage() {
         state={data?.state}
       />
       <AreaPicker me={me} area={area} onChange={setArea} only="lesen" />
+      <AreaScopeLink
+        me={me}
+        area={area}
+        to={MONITORING_ZABBIX_SCOPE_PATH}
+        can={(entry) => entry.maintain === true}
+        what="Hostgruppen und Präfixe, die du pflegst"
+      />
       {error && (
         <p role="alert" className="hint-box hint-bad">
           {error}

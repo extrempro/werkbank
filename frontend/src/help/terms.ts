@@ -378,6 +378,11 @@ export const HELP = {
     text: "Ein Bereich fasst Gruppen aus NetBird zusammen, zum Beispiel für die IT oder eine andere Abteilung. Du siehst nur die Bereiche, die für dich freigegeben sind.",
     topic: ["it-monitoring", "netbird-bereiche"],
   },
+  "monitoring.bereich_pflegen": {
+    term: "Monitoring-Bereich pflegen",
+    text: "Mit der Stufe „Pflegen“ änderst du Hostgruppen und Präfixe deines Bereichs. Was du ergänzt, darf zu keinem anderen Bereich gehören; Name und Freigaben ändert der System-Admin.",
+    topic: ["it-monitoring", "zabbix-bereiche"],
+  },
   "netbird.bereich_pflegen": {
     term: "Bereich pflegen",
     text: "Wer im Bereich bestätigt, pflegt dessen Gruppen und Präfixe. Was du ergänzt, darf zu keinem anderen Bereich gehören; Name und Rechte ändert die NetBird-Verwaltung.",

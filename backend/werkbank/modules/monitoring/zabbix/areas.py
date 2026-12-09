@@ -28,7 +28,9 @@ from werkbank.modules.monitoring.zabbix.models import ZbxArea, ZbxAreaGrant, Zbx
 
 ROLE_READ: Final = "lesen"
 ROLE_REPORTS: Final = "berichte"
-ROLE_LABELS = {ROLE_READ: "Lesen", ROLE_REPORTS: "Nur Berichte"}
+# Lesen und dazu den Umfang (Hostgruppen, Präfixe) des Bereichs pflegen, ohne Überschneidung
+ROLE_EDIT: Final = "pflegen"
+ROLE_LABELS = {ROLE_READ: "Lesen", ROLE_REPORTS: "Nur Berichte", ROLE_EDIT: "Pflegen"}
 Need = Literal["lesen", "berichte"]
 
 
@@ -78,13 +80,15 @@ def host_in_area(host: ZbxHost, area: ZbxArea) -> bool:
 
 @dataclass
 class Access:
-    """Was eine Person im Monitoring darf. ``roles``: Bereich → lesen oder berichte."""
+    """Was eine Person im Monitoring darf. ``roles``: Bereich → lesen oder berichte („Pflegen“
+    zählt als lesen); ``maintain``: Bereiche, deren Umfang sie pflegt."""
 
     admin: bool
     legacy: bool
     roles: dict[int, str] = field(default_factory=dict)
     others: bool = False
     areas: dict[int, ZbxArea] = field(default_factory=dict)
+    maintain: set[int] = field(default_factory=set)
 
     def can(self, need: Need) -> bool:
         if self.admin:
@@ -98,7 +102,13 @@ def access_of(db: Session, user: CurrentUser) -> Access:
     areas = {area.id: area for area in db.scalars(select(ZbxArea).order_by(ZbxArea.name))}
     admin = user.has_any_role(Role.MONITORING_ADMIN)
     if admin:
-        return Access(admin=True, legacy=False, roles=dict.fromkeys(areas, ROLE_READ), areas=areas)
+        return Access(
+            admin=True,
+            legacy=False,
+            roles=dict.fromkeys(areas, ROLE_READ),
+            areas=areas,
+            maintain=set(areas),
+        )
     if not areas:
         # Neue Installation ohne Bereiche: Rollen wie bisher (0 steht für „alle Hosts“)
         legacy_roles: dict[int, str] = {}
@@ -112,6 +122,7 @@ def access_of(db: Session, user: CurrentUser) -> Access:
         UserPermissionProfile.user_id == user.user_id
     )
     roles: dict[int, str] = {}
+    maintain: set[int] = set()
     others = False
     for grant in db.scalars(
         select(ZbxAreaGrant).where(
@@ -120,11 +131,16 @@ def access_of(db: Session, user: CurrentUser) -> Access:
     ):
         if grant.area_id not in areas:
             continue
+        role = ROLE_READ if grant.role == ROLE_EDIT else grant.role
+        if grant.role == ROLE_EDIT:
+            maintain.add(grant.area_id)
         if roles.get(grant.area_id) != ROLE_READ:
-            roles[grant.area_id] = grant.role
-        if grant.others and grant.role == ROLE_READ:
+            roles[grant.area_id] = role
+        if grant.others and role == ROLE_READ:
             others = True
-    return Access(admin=False, legacy=False, roles=roles, others=others, areas=areas)
+    return Access(
+        admin=False, legacy=False, roles=roles, others=others, areas=areas, maintain=maintain
+    )
 
 
 @dataclass
@@ -227,7 +243,9 @@ def readers_of(db: Session, area: ZbxArea) -> set[uuid.UUID]:
     users: set[uuid.UUID] = set()
     profiles: list[int] = []
     for grant in db.scalars(
-        select(ZbxAreaGrant).where(ZbxAreaGrant.area_id == area.id, ZbxAreaGrant.role == ROLE_READ)
+        select(ZbxAreaGrant).where(
+            ZbxAreaGrant.area_id == area.id, ZbxAreaGrant.role.in_((ROLE_READ, ROLE_EDIT))
+        )
     ):
         if grant.user_id is not None:
             users.add(grant.user_id)

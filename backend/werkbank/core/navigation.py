@@ -86,6 +86,7 @@ PAGES: dict[str, tuple[str, ...]] = {
     "/monitoring/zabbix/wartungen": (Role.MONITORING_READER,),
     "/monitoring/zabbix/berichte": (Role.MONITORING_READER, Role.MONITORING_REPORTS),
     "/monitoring/zabbix/bereiche": (Role.MONITORING_ADMIN,),
+    "/monitoring/zabbix/bereich-pflegen": (Role.MONITORING_READER, Role.MONITORING_REPORTS),
     "/verwaltung/zabbix": (Role.WERKBANK_ADMIN,),
     # FortiGate: eigene Rechte, unabhängig von Monitoring.Reader; Admins nur mit dem Recht
     "/monitoring/fortigate": (Role.FORTIGATE_READER,),
