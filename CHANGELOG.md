@@ -4,6 +4,16 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.264.0] – 2026-12-09
+
+### Neu
+
+- **Konten ohne Stelle (Lizenzverwaltung).** Neue Seite `/m365/lizenzverwaltung/konten`: Konten des Tenants (Mitglieder, keine Gäste), die weder auf einer Stelle noch in einem Kontingent stehen. Einordnen mit Art, Pflichtgrund, zuständiger Person, „Erneut prüfen am“ und „Lizenz gewollt“; Prüfblatt, Mehrfachaktion (Vorschlag übernehmen oder feste Art), Excel-Export, Verlauf. Arten mit Namensmustern für Vorschläge unter Lizenzverwaltung › Einstellungen (`/m365/lizenzverwaltung/einstellungen`), mit acht Vorgaben. Der stündliche Abgleich liest die Konten in `lic_accounts` (Migration 0140, dazu `lic_account_kinds` und `lic_account_events`); beim ersten Lesen gilt alles als Ausgangsstand. Glocke `lizenzen.konto_ohne_stelle` (neues Konto, fällige Prüfung) und Aufgabe „Konten ohne Stelle einordnen“. Lesen: `Lizenzen.Leser`, `Lizenzen.Verwaltung`, `Werkbank.Admin`; einordnen und Arten pflegen: `Lizenzen.Verwaltung` und `Werkbank.Admin`. API `/api/licensing/accounts`.
+
+### Geändert
+
+- **Abgleich:** Eingeordnete Konten mit „Lizenz gewollt“ erzeugen keine Warnung „In einer Paketgruppe ohne Stelle oder Kontingent“ mehr.
+
 ## [0.263.0] – 2026-12-09
 
 ### Geändert
