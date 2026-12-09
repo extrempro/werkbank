@@ -77,12 +77,12 @@ test("Lesemodus auf Leseseiten: ohne Menü, Esc beendet ihn", async ({
 }) => {
   await loginAs(page, ROLES, "Lea Lese");
   await page.goto("/neuigkeiten");
-  await page.getByRole("button", { name: "Lesemodus" }).click();
+  await page.getByRole("button", { name: "Lesemodus", exact: true }).click();
   await expect(page.locator("html")).toHaveAttribute("data-lesemodus", "an");
   await expect(page.locator(".app-nav")).toBeHidden();
   await expect(page.locator(".mobile-bar")).toBeHidden();
   await expect(
-    page.getByRole("button", { name: "Lesemodus beenden" }),
+    page.getByRole("button", { name: "Lesemodus beenden", exact: true }),
   ).toBeVisible();
   await expectNoA11yViolations(page);
   await page.keyboard.press("Escape");
@@ -93,12 +93,14 @@ test("Lesemodus auf Leseseiten: ohne Menü, Esc beendet ihn", async ({
 
   // Im Handbuch genauso; verlässt man die Seite, endet er
   await page.goto("/handbuch/grundlagen/benachrichtigungen");
-  await page.getByRole("button", { name: "Lesemodus" }).click();
+  await page.getByRole("button", { name: "Lesemodus", exact: true }).click();
   await expect(page.locator("html")).toHaveAttribute("data-lesemodus", "an");
   await page.goto("/konto");
   await expect(page.locator("html")).not.toHaveAttribute(
     "data-lesemodus",
     "an",
   );
-  await expect(page.getByRole("button", { name: "Lesemodus" })).toHaveCount(0);
+  await expect(
+    page.getByRole("button", { name: "Lesemodus", exact: true }),
+  ).toHaveCount(0);
 });
