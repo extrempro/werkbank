@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { BASE_URL, expectNoA11yViolations, loginAs } from "./helpers";
+import { BASE_URL, expectNoA11yViolations, isPhone, loginAs } from "./helpers";
 
 const ORIGIN = new URL(BASE_URL).origin;
 const ADMIN_ROLES = ["NetBird.Reader", "NetBird.Approver", "NetBird.Admin"];
@@ -93,7 +93,18 @@ test("NetBird-Bereiche anlegen, freigeben und löschen", async ({ page }) => {
   // Löschen nur nach Bestätigung
   await loginAs(page, ADMIN_ROLES, "Sven System");
   await page.goto("/monitoring/netbird/bereiche");
-  await page.getByRole("button", { name: "Team IT" }).click();
+  // Titel klickbarer Zeilen: halbfett, ohne Unterstrich (styles.css, „Klickbare Zeilen“)
+  const title = page.getByRole("button", { name: "Team IT" });
+  const look = await title.evaluate((node) => {
+    const style = getComputedStyle(node);
+    return { weight: style.fontWeight, line: style.textDecorationLine };
+  });
+  expect(look).toEqual({ weight: "600", line: "none" });
+  if (!isPhone(page)) {
+    await title.hover();
+    await expect(title).toHaveCSS("text-decoration-line", "underline");
+  }
+  await title.click();
   await page.getByRole("button", { name: "Löschen" }).click();
   const dialog = page.getByRole("alertdialog");
   await expect(dialog).toContainText("letzte Bereich");
