@@ -229,7 +229,7 @@ def _migrate(bind: sa.Connection) -> None:
     def create(item: dict[str, Any]) -> int:
         number = plan.number()
         oid = item["person_oid"].lower() if item["person_oid"] else None
-        new_id = bind.execute(
+        new_id: int = bind.execute(
             sa.text(
                 "INSERT INTO inventory_positions (number, name, person_oid, person_name,"
                 " person_upn, person_text, staff_group, note)"
@@ -247,6 +247,7 @@ def _migrate(bind: sa.Connection) -> None:
                 "note": item["note"][:NOTE_MAX],
             },
         ).scalar_one()
+        new_id = int(new_id)
         dept = _resolve(item, new_id)
         if dept is not None:
             bind.execute(
