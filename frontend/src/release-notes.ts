@@ -40,6 +40,29 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.260.0",
+    date: "2026-12-08",
+    summary:
+      "Zabbix: neue Stufe „Pflegen“ – wer sie im Bereich hat, ändert dessen Hostgruppen und Präfixe selbst.",
+    sections: [
+      {
+        area: "IT-Monitoring",
+        entries: [
+          "Für Monitoring-Bereiche gibt es neben „Lesen“ und „Nur Berichte“ die Stufe „Pflegen“. Sie zeigt alles wie „Lesen“ und erlaubt dazu, die Hostgruppen und Präfixe des Bereichs zu ändern. In der Übersicht steht dafür unter der Auswahl „Bereich … pflegen“.",
+          "Neu dazukommen darf nur, was zu keinem anderen Bereich gehört; sonst nennt die Werkbank den Grund. Name, Freigaben, Benachrichtigung und Löschen bleiben beim System-Admin. Die Seite ist dieselbe wie bei NetBird.",
+        ],
+        images: [
+          {
+            file: "0.260.0-zabbix-bereich-pflegen.webp",
+            label: "Neu",
+            alt: "Seite „Bereich pflegen“ in Zabbix für den Bereich Haustechnik mit dem Feld „Hostgruppe hinzufügen“ und den Präfixen Gebäude- und USV-, darunter Speichern und Verwerfen",
+            caption: "Bereich pflegen mit „Pflegen“",
+          },
+        ],
+      },
+    ],
+  },
+  {
     version: "0.259.0",
     date: "2026-12-08",
     summary:

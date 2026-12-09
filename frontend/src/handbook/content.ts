@@ -1382,7 +1382,7 @@ export const AREAS: readonly Area[] = [
                 kind: "list",
                 items: [
                   "Übersicht, Hosts, Wartungen und Berichte zeigen nur die Hosts deiner Bereiche. Oben wählst du „Alle meine Bereiche“ oder einen davon; die Wahl merkt sich der Browser.",
-                  "„Lesen“ zeigt alles im Bereich, „Nur Berichte“ nur die Berichte ohne Hostnamen.",
+                  "„Lesen“ zeigt alles im Bereich, „Nur Berichte“ nur die Berichte ohne Hostnamen. „Pflegen“ zeigt alles wie „Lesen“ und erlaubt dazu, die Hostgruppen und Präfixe des Bereichs selbst zu ändern.",
                   "Mit „Andere Bereiche einsehen“ stehen in der Auswahl auch die Bereiche der anderen Teams, nur lesend. Eine Wartung nennt dann auf Wunsch alle betroffenen Hosts; ohne das Recht nur ihre Zahl.",
                   "Benachrichtigungen: Ist es im Bereich eingeschaltet, meldet die Werkbank neue Warnungen ab einer Mindest-Schwere an alle mit „Lesen“. Die Meldung nennt nur den Bereich. In deinen Einstellungen kannst du sie abschalten.",
                 ],
@@ -1392,9 +1392,13 @@ export const AREAS: readonly Area[] = [
                 items: [
                   "Bereiche pflegt die Stufe „System-Admin“ im IT-Monitoring unter Zabbix › Bereiche.",
                   "Lege einen Bereich an, gib ihm einen Namen und wähle die Hostgruppen oder „Alle Hostgruppen“. Statt einzelner Hostgruppen kannst du auch Präfixe eintragen, mehrere und gemischt mit einzelnen Hostgruppen: Dann gehören alle Hostgruppen dazu, deren Name so beginnt, auch künftige. Groß- und Kleinschreibung zählt nicht; unter dem Feld siehst du, welche Hostgruppen das Präfix heute trifft.",
-                  "Füge Freigaben für Profile oder Personen hinzu, jeweils „Lesen“ oder „Nur Berichte“ und auf Wunsch „Andere Bereiche einsehen“.",
+                  "Füge Freigaben für Profile oder Personen hinzu, jeweils „Lesen“, „Nur Berichte“ oder „Pflegen“ und auf Wunsch „Andere Bereiche einsehen“.",
                   "Schalte bei Bedarf die Benachrichtigungen ein und wähle die Mindest-Schwere. Gemeldet wird nur, was danach neu beginnt.",
                 ],
+              },
+              {
+                kind: "text",
+                text: "Hast du in einem Bereich „Pflegen“, steht in der Übersicht unter der Auswahl „Bereich … pflegen“. Dort ergänzt oder entfernst du Hostgruppen und Präfixe und speicherst nach einer Rückfrage. Neu dazukommen darf nur, was zu keinem anderen Bereich gehört; Hostgruppen anderer Bereiche stehen gar nicht erst zur Wahl, sonst nennt die Werkbank den Grund. Name, Freigaben, Benachrichtigung und Löschen bleiben beim System-Admin, ebenso Bereiche mit „Alle Hostgruppen“.",
               },
               {
                 kind: "hint",

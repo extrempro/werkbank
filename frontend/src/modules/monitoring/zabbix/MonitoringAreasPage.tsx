@@ -33,9 +33,10 @@ const ZABBIX_AREAS: AreaAdminConfig = {
   roles: [
     { value: "lesen", label: "Lesen" },
     { value: "berichte", label: "Nur Berichte" },
+    { value: "pflegen", label: "Pflegen" },
   ],
   rolesHelp:
-    "Lesen: Übersicht, Hosts, Warnungen und Berichte. Nur Berichte: nur die Berichte des Bereichs. „Andere Bereiche einsehen“ erlaubt zusätzlich, alle übrigen Bereiche lesend anzusehen. System-Admins sehen immer alles.",
+    "Lesen: Übersicht, Hosts, Warnungen und Berichte. Nur Berichte: nur die Berichte des Bereichs. Pflegen: wie Lesen und dazu die Hostgruppen und Präfixe des Bereichs ändern, ohne andere Bereiche zu treffen. „Andere Bereiche einsehen“ erlaubt zusätzlich, alle übrigen Bereiche lesend anzusehen. System-Admins sehen immer alles.",
   grantHint:
     "Die Freigabe wirkt nur, wenn die Person oder das Profil im IT-Monitoring mindestens die Stufe „Je Bereich“ hat.",
   emptyText:

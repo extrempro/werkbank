@@ -472,6 +472,8 @@ export interface MyArea {
   role: "lesen" | "berichte";
   /** false: Bereich eines anderen Teams (andere Bereiche einsehen) */
   own: boolean;
+  /** Umfang des Bereichs pflegen (Stufe „Pflegen“) */
+  maintain?: boolean;
 }
 
 export interface MyAreas {
@@ -554,3 +556,23 @@ export const updateArea = (id: number, body: AreaInput): Promise<AreasAdmin> =>
   putJson(`${AREAS}/${id}`, body, { quiet: true });
 export const deleteArea = (id: number): Promise<AreasAdmin> =>
   deleteJson(`${AREAS}/${id}`, { quiet: true });
+
+// Umfang eines Bereichs pflegen (Stufe „Pflegen“), spec.md 8b
+export interface ZbxScope {
+  id: number;
+  name: string;
+  all_groups: boolean;
+  groups: AreaGroup[];
+  prefixes: string[];
+  prefix_groups: AreaGroup[];
+  /** Hostgruppen aus Zabbix; taken: gehört schon zu einem anderen Bereich */
+  catalog: (AreaGroup & { hosts: number; taken: boolean })[];
+}
+
+export const fetchZbxScope = (areaId: number): Promise<ZbxScope> =>
+  getJson(`${AREAS}/${areaId}/scope`);
+
+export const updateZbxScope = (
+  areaId: number,
+  body: { groups: AreaGroup[]; prefixes: string[] },
+): Promise<ZbxScope> => putJson(`${AREAS}/${areaId}/scope`, body);

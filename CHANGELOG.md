@@ -4,6 +4,12 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.260.0] – 2026-12-08
+
+### Neu
+
+- **Zabbix: Stufe „Pflegen“ je Monitoring-Bereich.** Neue Freigabe `pflegen` (zählt als Lesen, auch bei Benachrichtigungen und „Andere Bereiche einsehen“); `/me` liefert `maintain`. `GET`/`PUT /api/monitoring/zabbix/areas/{id}/scope` (fremd 404, ohne „Pflegen“ 403, PUT mit frischer Anmeldung, „Alle Hostgruppen“ 409), Prüfung „ohne Überschneidung“ wie bei NetBird, jetzt gemeinsam in `modules/monitoring/area_overlap.py`; Audit `zabbix.bereich_umfang_geaendert`. Neue Seite `/monitoring/zabbix/bereich-pflegen` mit Link in der Übersicht; die Seite ist mit NetBird gemeinsam (`AreaScopePage`, Link `AreaScopeLink`). Info-Begriff `monitoring.bereich_pflegen`.
+
 ## [0.259.0] – 2026-12-08
 
 ### Neu
