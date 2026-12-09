@@ -24782,6 +24782,23 @@ path.wn-warn-stroke {
   display: none;
 }
 
+.news-search {
+  max-width: 560px;
+  margin-bottom: 16px;
+}
+
+.news-search .small {
+  margin: 6px 0 0;
+}
+
+/* Treffer der Suche in den Neuigkeiten */
+.news mark {
+  padding: 0 1px;
+  border-radius: 3px;
+  background: var(--farbe-todo-flaeche);
+  color: var(--farbe-todo-text);
+}
+
 .news-head {
   display: flex;
   flex-wrap: wrap;

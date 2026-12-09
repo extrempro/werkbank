@@ -5376,23 +5376,5 @@ export const RELEASES: readonly Release[] = [
   },
 ];
 
-export const CURRENT_VERSION = RELEASES[0]?.version ?? "";
-
-const SEEN_KEY = "werkbank-neuigkeiten-gesehen";
-
-/** true, wenn die Person die Neuigkeiten der aktuellen Version noch nicht geöffnet hat. */
-export function hasUnseenRelease(): boolean {
-  try {
-    return window.localStorage.getItem(SEEN_KEY) !== CURRENT_VERSION;
-  } catch {
-    return false;
-  }
-}
-
-export function markReleaseSeen(): void {
-  try {
-    window.localStorage.setItem(SEEN_KEY, CURRENT_VERSION);
-  } catch {
-    // Speicher gesperrt: Der Hinweis „neu“ bleibt dann stehen.
-  }
-}
+// Für ältere Importe; neue Stellen nutzen releaseInfo.ts (lädt die Texte nicht mit)
+export { CURRENT_VERSION, hasUnseenRelease, markReleaseSeen } from "./releaseInfo";

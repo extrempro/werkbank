@@ -14,6 +14,7 @@ afterEach(() => {
 
 const RELEASE: WhatsNewRelease = {
   version: CURRENT_VERSION,
+  date: "2026-12-09",
   slides: [
     {
       area: "IT-Bestand",

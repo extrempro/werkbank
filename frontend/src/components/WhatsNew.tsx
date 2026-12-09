@@ -3,7 +3,7 @@ import { getJson, postJson } from "../api";
 import { NEWS_PATH } from "../navigation";
 import { navigate } from "../router";
 import { slidesFor, WHATS_NEW, type WhatsNewRelease } from "../whats-new";
-import { RELEASES } from "../release-notes";
+import { isReleased } from "../releaseInfo";
 import { Icon } from "./Icon";
 import { useModal } from "./nav/useModal";
 import { WhatsNewArtwork } from "./WhatsNewArt";
@@ -37,7 +37,7 @@ export function WhatsNewDialog({
     setIndex(Math.max(0, Math.min(slides.length - 1, to)));
     setReplay(0);
   };
-  const date = RELEASES.find((entry) => entry.version === release.version)?.date;
+  const date = release.date;
   return (
     <div className="confirm-backdrop wn-backdrop">
       <div
@@ -170,7 +170,7 @@ export function WhatsNewAfterLogin({
   const [open, setOpen] = useState(false);
   const version = release.version;
   // Erst, wenn die Version mit diesen Folien auch läuft (steht in den Neuigkeiten)
-  const released = RELEASES.some((entry) => entry.version === version);
+  const released = isReleased(version);
   const visible = slidesFor(release, roles).length > 0;
   useEffect(() => {
     if (!enabled || !released || !visible) {
