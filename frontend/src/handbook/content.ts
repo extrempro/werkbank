@@ -1956,6 +1956,10 @@ export const AREAS: readonly Area[] = [
                 ],
               },
               {
+                kind: "text",
+                text: "Hast du in einem Bereich „Bestätigen“, pflegst du seine Gruppen und Präfixe selbst: Oben auf den Seiten von NetBird steht unter der Auswahl „Bereich … pflegen“. Dort ergänzt oder entfernst du Gruppen, Präfixe für Gruppen und Präfixe für Policies und speicherst nach einer Rückfrage. Neu dazukommen darf nur, was zu keinem anderen Bereich gehört; sonst nennt die Werkbank den Grund. Gruppen anderer Bereiche stehen gar nicht erst zur Wahl. Name, Freigaben und Löschen bleiben bei der Stufe „System-Admin“, ebenso Bereiche mit „Alle Gruppen“.",
+              },
+              {
                 kind: "hint",
                 text: "Die Gruppen der Bereiche, einzeln gewählt oder über Präfixe, überwacht die Werkbank zugleich unter Gruppen & Policies auf Änderungen. „Alle Gruppen“ macht nichts zusätzlich überwacht. Gruppen ohne Bereich sieht nur der System-Admin; dazu erscheint bei ihm eine Aufgabe. Die früheren Präfixe für Gruppen aus der Verwaltung stehen nach dem Update im Bereich „Überwachte Gruppen“, den nur System-Admins sehen, bis du ihn umbenennst, aufteilst oder Freigaben ergänzt.",
               },
@@ -4060,6 +4064,10 @@ export const AREAS: readonly Area[] = [
               {
                 kind: "text",
                 text: "Unter Verwaltung › Rückmeldungen stehen die Fehler und Ideen, die Personen über den Daumen oben rechts geschickt haben. Oben wählst du, was angezeigt wird: offene, nur Fehler, nur Ideen, abgeschlossene oder alle. Darunter sortierst du nach Eingang, Nummer, Titel, Art, Status oder Person und gruppierst nach Art, Status oder Person.",
+              },
+              {
+                kind: "text",
+                text: "Solange Rückmeldungen den Stand „Neu“ haben, steht unter „Meine Aufgaben“ und auf der Startseite „Neue Rückmeldungen sichten“ mit ihrer Zahl. Sobald du den Stand änderst, zählt die Rückmeldung nicht mehr mit. Zusätzlich meldet die Glocke jede neue Rückmeldung; per Mail, Teams oder Push schaltest du das in deinen Benachrichtigungen ein.",
               },
               {
                 kind: "text",

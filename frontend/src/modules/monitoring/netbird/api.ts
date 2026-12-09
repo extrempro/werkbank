@@ -541,3 +541,37 @@ export const updateNbArea = (id: number, body: AdminAreaInput): Promise<AdminAre
   putJson<NbAreasAdmin>(`${AREAS}/${id}`, body, { quiet: true }).then(adaptAreas);
 export const deleteNbArea = (id: number): Promise<AdminAreas> =>
   deleteJson<NbAreasAdmin>(`${AREAS}/${id}`, { quiet: true }).then(adaptAreas);
+
+// Umfang eines Bereichs pflegen (Bestätigen im Bereich), spec.md 8b
+export interface NbRef {
+  id: string;
+  name: string;
+}
+
+export interface NbScope {
+  id: number;
+  name: string;
+  all_groups: boolean;
+  groups: NbRef[];
+  prefixes: string[];
+  prefix_groups: NbRef[];
+  policy_prefixes: string[];
+  prefix_policies: NbRef[];
+  /** Gruppen aus NetBird; taken: gehört schon zu einem anderen Bereich */
+  catalog: (NbRef & { peers: number; taken: boolean })[];
+  policies: NbRef[];
+  /** IDs der Policies, die Präfixe anderer Bereiche schon treffen */
+  taken_policies: string[];
+}
+
+export interface NbScopeInput {
+  groups: NbRef[];
+  prefixes: string[];
+  policy_prefixes: string[];
+}
+
+export const fetchNbScope = (areaId: number): Promise<NbScope> =>
+  getJson(`${AREAS}/${areaId}/scope`);
+
+export const updateNbScope = (areaId: number, body: NbScopeInput): Promise<NbScope> =>
+  putJson(`${AREAS}/${areaId}/scope`, body);

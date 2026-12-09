@@ -155,3 +155,25 @@ def test_admin_reads_answers_and_closes(db: Session) -> None:
     assert db.get(FeedbackEntry, entry["id"]) is None
     assert db.get(FeedbackEntry, idea["id"]) is not None
     assert [row["id"] for row in person.get(f"{BASE}/mine").json()] == [idea["id"]]
+
+
+def _feedback_tasks(client: object) -> list[tuple[str, int, str]]:
+    tasks = client.get("/api/tasks").json()["tasks"]  # type: ignore[attr-defined]
+    return [(t["title"], t["count"], t["link"]) for t in tasks if t["module"] == "Rückmeldungen"]
+
+
+def test_new_feedback_is_a_task_for_admins(db: Session) -> None:
+    person = client_for(["Bestand.Reader"], "rm-melder")
+    admin = client_for(["Werkbank.Admin"], "rm-admin")
+    assert _feedback_tasks(admin) == []
+    first = person.post(BASE, json={"kind": "fehler", "text": "Liste leer"}, headers=HEADERS).json()
+    assert _feedback_tasks(admin) == [("Neue Rückmeldung sichten", 1, "/verwaltung/rueckmeldungen")]
+    person.post(BASE, json={"kind": "idee", "text": "Dunkles Logo"}, headers=HEADERS)
+    assert _feedback_tasks(admin) == [
+        ("Neue Rückmeldungen sichten", 2, "/verwaltung/rueckmeldungen")
+    ]
+    # Andere Rollen sehen die Aufgabe nicht
+    assert _feedback_tasks(person) == []
+    # Mit geändertem Stand zählt sie nicht mehr
+    admin.put(f"{BASE}/{first['id']}/status", json={"status": "in_arbeit"}, headers=HEADERS)
+    assert _feedback_tasks(admin) == [("Neue Rückmeldung sichten", 1, "/verwaltung/rueckmeldungen")]

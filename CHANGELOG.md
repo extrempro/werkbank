@@ -4,6 +4,24 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.258.0] – 2026-12-08
+
+### Neu
+
+- **NetBird: Bereich pflegen mit „Bestätigen“.** `GET`/`PUT /api/monitoring/netbird/areas/{id}/scope` für Personen mit „Bestätigen“ im Bereich (fremd 404, nur Lesen 403, PUT mit frischer Anmeldung). Geprüft wird nur, was neu dazukommt: Gruppen anderer Bereiche, Gruppen-Präfixe, die heute fremde Gruppen treffen oder sich mit fremden Präfixen überschneiden, und Policy-Präfixe mit Überschneidung führen zu 422 mit Grund; Bereiche mit „Alle Gruppen“ zählen nicht und lassen sich so nicht ändern (409). Audit `netbird.bereich_umfang_geaendert`. Neue Seite `/monitoring/netbird/bereich-pflegen` mit Link unter der Bereichsauswahl, Info-Begriff `netbird.bereich_pflegen`.
+
+## [0.257.1] – 2026-12-08
+
+### Behoben
+
+- **ACL-Simulator: Kopf der Matrix.** Die Matrix scrollt im eigenen Kasten; der angeheftete Kopf (`table-sticky`) hielt trotzdem Abstand zur Kopfzeile der Seite (`--kopf-hoehe`) und verdeckte die erste Zeile. In `.acl-matrix-wrap` haftet er jetzt bei `top: 0`.
+
+## [0.257.0] – 2026-12-08
+
+### Neu
+
+- **Rückmeldungen als Aufgabe.** `modules/feedback/tasks.py`: Für `Werkbank.Admin` gibt es die Aufgabe „Neue Rückmeldung(en) sichten“ mit der Zahl der Rückmeldungen im Stand `neu`, Link auf Verwaltung › Rückmeldungen.
+
 ## [0.256.0] – 2026-12-08
 
 ### Neu
