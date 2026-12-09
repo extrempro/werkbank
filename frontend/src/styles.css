@@ -24768,3 +24768,27 @@ path.wn-warn-stroke {
   justify-content: space-between;
   gap: 12px;
 }
+
+/* Lesemodus im Prüfblatt: das Blatt nimmt die ganze Breite, der Inhalt steht mittig; die
+   Gegenüberstellung darf breiter sein als Fließtext */
+[data-lesemodus="an"] .fg-drawer.detail-sheet {
+  width: 100%;
+  border-left: 0;
+}
+
+[data-lesemodus="an"] .detail-sheet .detail-body.review {
+  width: 100%;
+  max-width: 110ch;
+  margin-inline: auto;
+  font-size: 1.0625rem;
+  line-height: 1.7;
+}
+
+.review-nav .review-reading {
+  margin-left: auto;
+}
+
+/* Lesemodus im Projekt: Reiter bleiben zum Wechseln, Knopfleisten der Inhalte nicht */
+[data-lesemodus="an"] .project-head-pills .pill {
+  display: none;
+}

@@ -250,6 +250,21 @@ test("NetBird: Gruppen & Policies – Leser sehen, Bestätiger bestätigen", asy
   ).toHaveCount(0);
   await expectNoA11yViolations(page);
 
+  // Lesemodus im Prüfblatt: Blatt über die ganze Breite, endet mit dem Blatt
+  await detail.getByRole("button", { name: "Lesemodus", exact: true }).click();
+  await expect(page.locator("html")).toHaveAttribute("data-lesemodus", "an");
+  await expect(
+    detail.getByRole("table", { name: "Vorher und Nachher" }),
+  ).toBeVisible();
+  await expectNoA11yViolations(page);
+  await detail
+    .getByRole("button", { name: "Lesemodus beenden", exact: true })
+    .click();
+  await expect(page.locator("html")).not.toHaveAttribute(
+    "data-lesemodus",
+    "an",
+  );
+
   await loginAs(page, ["NetBird.Reader", "NetBird.Approver"], "Bea Bestätigt");
   await page.goto("/monitoring/netbird/gruppen");
   await table

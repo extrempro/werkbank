@@ -54,6 +54,19 @@ test("IT-Projekte: Projekt anlegen, einstellen, Jour Fixe und Aufgaben", async (
 
   // Ansprechpartner extern: neuer Partner mit neuem Ansprechpartner
   await tabs.getByRole("link", { name: "Übersicht", exact: true }).click();
+  // Lesemodus auf der Übersicht; ein Reiter zum Arbeiten beendet ihn
+  await page.getByRole("button", { name: "Lesemodus", exact: true }).click();
+  await expect(page.locator("html")).toHaveAttribute("data-lesemodus", "an");
+  await expect(page.locator(".app-nav")).toBeHidden();
+  await tabs.getByRole("link", { name: "Aufgaben", exact: true }).click();
+  await expect(page.locator("html")).not.toHaveAttribute(
+    "data-lesemodus",
+    "an",
+  );
+  await expect(
+    page.getByRole("button", { name: "Lesemodus", exact: true }),
+  ).toHaveCount(0);
+  await tabs.getByRole("link", { name: "Übersicht", exact: true }).click();
   await page.getByRole("button", { name: "Hinzufügen", exact: true }).click();
   const dialog = page.getByRole("dialog", {
     name: "Ansprechpartner hinzufügen",

@@ -5,6 +5,7 @@ import { useSearchParam } from "../router";
 import { ConfirmButton } from "./ConfirmDialog";
 import { DetailSheet } from "./DetailSheet";
 import { Field } from "./Field";
+import { ReadingModeButton } from "./ReadingMode";
 
 /* Prüfblatt (design.md „Prüfen und entscheiden“): ein Eintrag einer Arbeitsliste als Blatt von
    rechts, mit festem Aufbau: Kopf mit Blättern, was nicht stimmt, Gegenüberstellung, Betroffene,
@@ -151,6 +152,7 @@ export function ReviewSheet({
             Nächste
             <Icon name="pfeil-runter" small />
           </button>
+          <ReadingModeButton className="review-reading" />
         </nav>
         {(badges || keep?.accepted) && (
           <p className="small review-badges">
