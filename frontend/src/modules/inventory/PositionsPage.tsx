@@ -84,6 +84,8 @@ function PositionForm({
     initial.department_id === null ? "" : String(initial.department_id),
   );
   const [person, setPerson] = useState<Person | null>(initial.person);
+  const [personText, setPersonText] = useState(initial.person_text);
+  const [staffGroup, setStaffGroup] = useState(initial.staff_group);
   const [note, setNote] = useState(initial.note);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -104,7 +106,9 @@ function PositionForm({
     onSave({
       name: name.trim(),
       department_id: departmentId ? Number(departmentId) : null,
+      staff_group: staffGroup.trim(),
       person,
+      person_text: person ? "" : personText.trim(),
       note: note.trim(),
     }).catch((problem: unknown) => {
       setError(errorText(problem, "Die Stelle konnte nicht gespeichert werden."));
@@ -154,9 +158,37 @@ function PositionForm({
           value={departmentId}
           onChange={setDepartmentId}
         />
+        <Field label="Beschäftigungsgruppe" hint="freiwillig, wie in der Personalliste">
+          {(control) => (
+            <input
+              {...control}
+              type="text"
+              value={staffGroup}
+              maxLength={120}
+              onChange={(event) => setStaffGroup(event.target.value)}
+            />
+          )}
+        </Field>
         <div className="field-wide">
           <PersonPicker value={person} onChange={setPerson} />
         </div>
+        {!person && (
+          <Field
+            label="Name ohne Konto in Entra"
+            hint="Nur, wenn die Person kein Konto hat, z. B. weil sie erst anfängt."
+            wide
+          >
+            {(control) => (
+              <input
+                {...control}
+                type="text"
+                value={personText}
+                maxLength={200}
+                onChange={(event) => setPersonText(event.target.value)}
+              />
+            )}
+          </Field>
+        )}
         <Field label="Notiz" hint="freiwillig" wide>
           {(control) => (
             <input
@@ -218,7 +250,7 @@ const POSITION_GROUP_OF: Record<
   (row: PositionSummary) => string
 > = {
   abteilung: (row) => row.department,
-  besetzung: (row) => (row.person ? "besetzt" : "unbesetzt"),
+  besetzung: (row) => (row.person ? "besetzt" : row.person_text ? "ohne Konto" : "unbesetzt"),
   standorte: (row) => row.sites,
 };
 const POSITION_GROUP_EMPTY: Record<Exclude<PositionGroup, "keine">, string> = {
@@ -227,7 +259,14 @@ const POSITION_GROUP_EMPTY: Record<Exclude<PositionGroup, "keine">, string> = {
   standorte: "ohne Standort",
 };
 
-const EMPTY_POSITION: PositionInput = { name: "", department_id: null, person: null, note: "" };
+const EMPTY_POSITION: PositionInput = {
+  name: "",
+  department_id: null,
+  staff_group: "",
+  person: null,
+  person_text: "",
+  note: "",
+};
 
 /** IT-Bestand › Stellen: Liste mit Suche, Sortierung, Auswahl und Export, neue Stelle. */
 export function PositionsPage({ roles }: { roles: readonly string[] }) {
@@ -240,6 +279,7 @@ export function PositionsPage({ roles }: { roles: readonly string[] }) {
   const [bulkOpen, setBulkOpen] = useState(false);
   const [bulkDepartment, setBulkDepartment] = useState("");
   const [ask, confirmDialog] = useConfirm();
+  const [showHidden, setShowHidden] = useState(false);
   const columnsRef = useRef<HTMLTableElement>(null);
   const columns = useColumnResize(columnsRef, "bestand-stellen");
   const sortGroup = useSortGroup<PositionSort, PositionGroup>({
@@ -266,14 +306,17 @@ export function PositionsPage({ roles }: { roles: readonly string[] }) {
 
   const search = useDebounced(query);
   const view = listView(sortGroup);
-  const paged = usePagedList<PositionSummary, { ids: number[]; groups: GroupCount[] }>(
-    `${search}|${view.sort}|${view.group}`,
+  const paged = usePagedList<
+    PositionSummary,
+    { ids: number[]; groups: GroupCount[]; hidden: number }
+  >(
+    `${search}|${view.sort}|${view.group}|${showHidden}`,
     round,
     (offset, limit) =>
-      fetchPositions(search, offset, limit, view).then((result) => ({
+      fetchPositions(search, offset, limit, view, showHidden).then((result) => ({
         items: result.items,
         total: result.total,
-        extra: { ids: result.ids ?? [], groups: result.groups ?? [] },
+        extra: { ids: result.ids ?? [], groups: result.groups ?? [], hidden: result.hidden ?? 0 },
       })),
     "Die Stellen konnten nicht geladen werden.",
   );
@@ -317,7 +360,8 @@ export function PositionsPage({ roles }: { roles: readonly string[] }) {
           <h1>Stellen</h1>
           <p className="page-sub">
             Wer eine Stelle besetzt, legst du hier fest; die Person wählst du aus Entra. Hardware
-            und Arbeitsplätze hängen an der Stelle, nicht an der Person.
+            und Arbeitsplätze hängen an der Stelle, nicht an der Person. Die Stellen teilt sich der
+            IT-Bestand mit der Lizenzverwaltung <InfoTip term="stellenplan.gemeinsam" />
           </p>
         </div>
         {canEdit && !creating && departments && (
@@ -360,14 +404,30 @@ export function PositionsPage({ roles }: { roles: readonly string[] }) {
             onChange: setQuery,
           }}
           onReset={
-            query !== "" || sortGroup.changed
+            query !== "" || sortGroup.changed || showHidden
               ? () => {
                   setQuery("");
+                  setShowHidden(false);
                   sortGroup.reset();
                 }
               : undefined
           }
-          extra={<SortGroupFields state={sortGroup} />}
+          extra={
+            <>
+              <SortGroupFields state={sortGroup} />
+              <label className="check-label">
+                <input
+                  type="checkbox"
+                  className="check"
+                  checked={showHidden}
+                  onChange={(event) => setShowHidden(event.target.checked)}
+                />
+                Ausgeblendete zeigen
+                {(paged.extra?.hidden ?? 0) > 0 && ` (${paged.extra?.hidden ?? 0})`}
+                <InfoTip term="stellenplan.ausgeblendet" />
+              </label>
+            </>
+          }
         />
         <div className="detail-body settings-form">
           {listFailed && (
@@ -496,9 +556,15 @@ export function PositionsPage({ roles }: { roles: readonly string[] }) {
                                   name={entry.person.name}
                                   link={false}
                                 />
+                              ) : entry.person_text ? (
+                                <>
+                                  {entry.person_text}
+                                  <span className="fg-sub">ohne Konto in Entra</span>
+                                </>
                               ) : (
                                 <span className="pill pill-neutral">unbesetzt</span>
                               )}
+                              {entry.hidden && <span className="fg-sub">ausgeblendet</span>}
                             </td>
                             <td data-label="Abteilung">{entry.department || "–"}</td>
                             <td data-label="Arbeitsplätze">{entry.workplaces}</td>
@@ -661,7 +727,9 @@ function Overview({
           initial={{
             name: position.name,
             department_id: position.department_id,
+            staff_group: position.staff_group ?? "",
             person: position.person,
+            person_text: position.person_text ?? "",
             note: position.note,
           }}
           submitLabel="Änderungen speichern"
@@ -689,6 +757,11 @@ function Overview({
                     <PersonName oid={position.person.oid} name={position.person.name} />
                     {position.person.upn && <span className="small"> · {position.person.upn}</span>}
                   </>
+                ) : position.person_text ? (
+                  <>
+                    {position.person_text}
+                    <span className="small"> · ohne Konto in Entra</span>
+                  </>
                 ) : (
                   "unbesetzt"
                 )}
@@ -698,6 +771,12 @@ function Overview({
               <dt>Abteilung</dt>
               <dd>{position.department || "–"}</dd>
             </div>
+            {position.staff_group && (
+              <div>
+                <dt>Beschäftigungsgruppe</dt>
+                <dd>{position.staff_group}</dd>
+              </div>
+            )}
             <div>
               <dt>Arbeitet an</dt>
               <dd>{position.sites || "–"}</dd>

@@ -2,7 +2,6 @@ import { ColumnResetButton, useColumnResize } from "../../components/ColumnResiz
 import { PersonName } from "../../components/PersonName";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { errorText, formatDateTime } from "../../api";
-import { ComboField, type ComboItem } from "../../components/ComboField";
 import { ConfirmButton } from "../../components/ConfirmDialog";
 import { DetailSheet } from "../../components/DetailSheet";
 import { Feedback, type FeedbackMessage } from "../../components/Feedback";
@@ -28,9 +27,13 @@ import {
   type GroupOption,
   type SortOption,
 } from "../../components/SortGroup";
-import { LICENSING_PACKAGES_PATH } from "../../navigation";
+import {
+  INVENTORY_MASTER_PATH,
+  LICENSING_MERGE_PATH,
+  LICENSING_PACKAGES_PATH,
+} from "../../navigation";
 import { useSearchParam } from "../../router";
-import type { Person } from "../inventory/api";
+import { positionPath, type Person } from "../inventory/api";
 import { PersonPicker } from "../inventory/PersonPicker";
 import { replaceParams } from "../monitoring/fortigate/params";
 import {
@@ -38,16 +41,15 @@ import {
   createPosition,
   deletePosition,
   exportPositions,
-  fetchOrgs,
+  fetchDepartments,
   fetchPackages,
   fetchPosition,
   fetchPositions,
   packagesLabel,
   personLabel,
-  searchInventoryPositions,
   searchLicensePeople,
   updatePosition,
-  type Org,
+  type Department,
   PACKAGE_KIND_LABELS,
   type Package,
   type Position,
@@ -71,13 +73,14 @@ import { LicensingHead, LicensingReadOnlyNote, useCanEditLicensing } from "./sha
 const PAGE = 200;
 const NONE = "keine";
 
-type PositionSort = "stelle" | "kostenstelle" | "person" | "paket" | "angelegt";
-type PositionGroup = "keine" | "organisation" | "kostenstelle" | "gruppe" | "paket";
+type PositionSort = "stelle" | "nummer" | "abteilung" | "person" | "paket" | "angelegt";
+type PositionGroup = "keine" | "abteilung" | "gruppe" | "paket";
 type PositionFilter = "alle" | "besetzt" | "frei" | "ohne" | "abweichung";
 
 const SORTS: readonly SortOption<PositionSort>[] = [
   { key: "stelle", label: "Stelle", up: "A–Z", down: "Z–A" },
-  { key: "kostenstelle", label: "Kostenstelle", up: "aufsteigend", down: "absteigend" },
+  { key: "nummer", label: "Nummer", up: "aufsteigend", down: "absteigend" },
+  { key: "abteilung", label: "Abteilung", up: "A–Z", down: "Z–A" },
   { key: "person", label: "Person", up: "A–Z", down: "Z–A" },
   { key: "paket", label: "Paket", up: "A–Z", down: "Z–A" },
   { key: "angelegt", label: "Angelegt", up: "älteste zuerst", down: "neueste zuerst" },
@@ -85,8 +88,7 @@ const SORTS: readonly SortOption<PositionSort>[] = [
 
 const GROUPS: readonly GroupOption<PositionGroup>[] = [
   { key: "keine", label: "nicht gruppieren" },
-  { key: "organisation", label: "nach Organisation" },
-  { key: "kostenstelle", label: "nach Kostenstelle" },
+  { key: "abteilung", label: "nach Abteilung" },
   { key: "gruppe", label: "nach Gruppe" },
   { key: "paket", label: "nach Paket" },
 ];
@@ -97,8 +99,13 @@ const byText = (left: string, right: string) =>
 
 function compareBy(key: PositionSort): (left: Position, right: Position) => number {
   switch (key) {
-    case "kostenstelle":
-      return (left, right) => byText(left.cost_center, right.cost_center);
+    case "nummer":
+      return (left, right) => byText(left.number, right.number);
+    case "abteilung":
+      // Ohne Abteilung ans Ende
+      return (left, right) =>
+        Number(!left.department_name) - Number(!right.department_name) ||
+        byText(left.department_name, right.department_name);
     case "person":
       // Freie Stellen ans Ende
       return (left, right) =>
@@ -115,10 +122,8 @@ function compareBy(key: PositionSort): (left: Position, right: Position) => numb
 
 function groupOf(position: Position, group: PositionGroup): string {
   switch (group) {
-    case "organisation":
-      return position.org_name;
-    case "kostenstelle":
-      return position.cost_center || "Ohne Kostenstelle";
+    case "abteilung":
+      return position.department_name || "Ohne Abteilung";
     case "gruppe":
       return position.group_label || "Ohne Gruppe";
     case "paket":
@@ -128,29 +133,24 @@ function groupOf(position: Position, group: PositionGroup): string {
   }
 }
 
-function emptyForm(orgId: number | null): PositionUpdate {
+function emptyForm(departmentId: number | null): PositionUpdate {
   return {
-    org_id: orgId ?? 0,
     title: "",
+    department_id: departmentId,
     staff_group: "",
-    cost_center: "",
-    department: "",
     group_label: "",
     person: null,
     person_text: "",
     package_ids: [],
     note: "",
-    inventory_position_id: null,
   };
 }
 
 function formOf(position: PositionDetail): PositionUpdate {
   return {
-    org_id: position.org_id,
     title: position.title,
+    department_id: position.department_id,
     staff_group: position.staff_group,
-    cost_center: position.cost_center,
-    department: position.department,
     group_label: position.group_label,
     person: position.person_oid
       ? { oid: position.person_oid, name: position.person_name, upn: position.person_upn }
@@ -158,32 +158,31 @@ function formOf(position: PositionDetail): PositionUpdate {
     person_text: position.person_text,
     package_ids: position.package_ids,
     note: position.note,
-    inventory_position_id:
-      position.inventory_via === "manuell" ? position.inventory_position_id : null,
   };
 }
 
-interface InventoryItem extends ComboItem {
-  id: number;
+/** Was der IT-Bestand an der Stelle hat (nur lesen), mit Verweis dorthin. */
+function InventoryPart({ detail }: { detail: PositionDetail }) {
+  const { hardware, workplaces } = detail.inventory;
+  const parts = [
+    workplaces === 1 ? "1 Arbeitsplatz" : `${workplaces} Arbeitsplätze`,
+    hardware === 1 ? "1 Gerät" : `${hardware} Geräte`,
+  ];
+  return (
+    <p className="small">
+      Im IT-Bestand: {parts.join(", ")}.{" "}
+      <Link to={positionPath(detail.stelle_id)}>Stelle {detail.number} im IT-Bestand</Link>
+      <InfoTip term="stellenplan.gemeinsam" />
+    </p>
+  );
 }
-
-const findInventory = (query: string) =>
-  searchInventoryPositions(query.trim()).then((hits) => ({
-    items: hits.map((hit) => ({
-      id: hit.id,
-      label: `${hit.number} ${hit.name}`,
-      detail: hit.person_name || "unbesetzt",
-    })),
-    total: hits.length,
-  }));
 
 /** Angaben einer Stelle zum Lesen (für `Lizenzen.Leser`). */
 function PositionFacts({ detail }: { detail: PositionDetail }) {
   const rows: [string, string][] = [
-    ["Organisation", detail.org_name],
+    ["Nummer", detail.number],
+    ["Abteilung", detail.department_name],
     ["Beschäftigungsgruppe", detail.staff_group],
-    ["Kostenstelle", detail.cost_center],
-    ["Abteilung", detail.department],
     ["Gruppe", detail.group_label],
     ["Person", personLabel(detail) || "frei"],
     ["Geplante Pakete", packagesLabel(detail) || "keine Lizenz"],
@@ -206,28 +205,27 @@ function PositionFacts({ detail }: { detail: PositionDetail }) {
 /** Anlegen oder Bearbeiten einer Stelle mit Verlauf (im Detail neben der Liste). */
 function PositionEditor({
   id,
-  orgs,
+  departments,
   packages,
-  defaultOrg,
+  defaultDepartment,
   onSaved,
   onDeleted,
 }: {
   /** null: neue Stelle */
   id: number | null;
-  orgs: readonly Org[];
+  departments: readonly Department[];
   packages: readonly Package[];
-  defaultOrg: number | null;
+  defaultDepartment: number | null;
   onSaved: (saved: PositionDetail, created: boolean) => void;
   onDeleted: (title: string) => void;
 }) {
   const canEdit = useCanEditLicensing();
   const [detail, setDetail] = useState<PositionDetail | null>(null);
-  const [form, setForm] = useState<PositionUpdate>(() => emptyForm(defaultOrg));
+  const [form, setForm] = useState<PositionUpdate>(() => emptyForm(defaultDepartment));
   const [loadError, setLoadError] = useState<string | null>(null);
   const [problems, setProblems] = useState<Problem[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [inventory, setInventory] = useState<InventoryItem | null>(null);
 
   useEffect(() => {
     if (id === null) {
@@ -239,13 +237,6 @@ function PositionEditor({
         if (active) {
           setDetail(loaded);
           setForm(formOf(loaded));
-          setInventory(
-            loaded.inventory_via === "manuell" &&
-              loaded.inventory_position_id &&
-              loaded.inventory_label
-              ? { id: loaded.inventory_position_id, label: loaded.inventory_label, detail: "" }
-              : null,
-          );
         }
       },
       (problem: unknown) =>
@@ -268,9 +259,6 @@ function PositionEditor({
   const submit = (event: FormEvent) => {
     event.preventDefault();
     const found: Problem[] = [];
-    if (!form.org_id) {
-      found.push({ id: "lz-org", label: "Organisation", text: "Wähl die Organisation." });
-    }
     if (!form.title.trim()) {
       found.push({ id: "lz-stelle", label: "Stelle", text: "Trag ein, um welche Stelle es geht." });
     }
@@ -282,8 +270,6 @@ function PositionEditor({
       ...form,
       title: form.title.trim(),
       staff_group: form.staff_group.trim(),
-      cost_center: form.cost_center.trim(),
-      department: form.department.trim(),
       group_label: form.group_label.trim(),
       person_text: form.person ? "" : form.person_text.trim(),
       note: form.note.trim(),
@@ -316,7 +302,7 @@ function PositionEditor({
   }
 
   const input = (
-    key: "title" | "staff_group" | "cost_center" | "department" | "group_label" | "note",
+    key: "title" | "staff_group" | "group_label" | "note",
     label: string,
     fieldId: string,
     max: number,
@@ -344,7 +330,13 @@ function PositionEditor({
 
   return (
     <div className="detail-body">
-      <h2>{id === null ? "Stelle anlegen" : detail?.title}</h2>
+      <h2>{id === null ? "Stelle anlegen" : `${detail?.number ?? ""} ${detail?.title ?? ""}`}</h2>
+      {id === null && (
+        <p className="small">
+          Die Stelle bekommt eine Nummer aus dem Nummernkreis „Stellen“ und gilt auch im IT-Bestand.
+        </p>
+      )}
+      {detail && <InventoryPart detail={detail} />}
       {detail && detail.deviation_details.length > 0 && (
         <div className="hint-box hint-bad">
           <strong>Abgleich mit Entra</strong>
@@ -360,26 +352,37 @@ function PositionEditor({
           <RequiredNote />
           <ErrorSummary problems={problems} />
           <div className="form-grid">
-            <Field label="Organisation" id="lz-org" required error={problemFor(problems, "lz-org")}>
+            {input("title", "Stelle", "lz-stelle", 120, { required: true })}
+            <Field
+              label="Abteilung"
+              id="lz-abteilung"
+              hint={
+                departments.length === 0 ? (
+                  <>
+                    Abteilungen entstehen beim Abgleich mit der Personalliste oder unter{" "}
+                    <Link to={INVENTORY_MASTER_PATH}>Stammdaten</Link> im IT-Bestand.
+                  </>
+                ) : undefined
+              }
+            >
               {(control) => (
                 <select
                   {...control}
-                  value={form.org_id || ""}
-                  onChange={(event) => set("org_id", Number(event.target.value))}
+                  value={form.department_id ?? ""}
+                  onChange={(event) =>
+                    set("department_id", event.target.value ? Number(event.target.value) : null)
+                  }
                 >
-                  <option value="">bitte wählen</option>
-                  {orgs.map((org) => (
-                    <option key={org.id} value={org.id}>
-                      {org.name}
+                  <option value="">keine Abteilung</option>
+                  {departments.map((dept) => (
+                    <option key={dept.id} value={dept.id}>
+                      {dept.name}
                     </option>
                   ))}
                 </select>
               )}
             </Field>
-            {input("title", "Stelle", "lz-stelle", 160, { required: true })}
             {input("staff_group", "Beschäftigungsgruppe", "lz-beschaeftigung", 120)}
-            {input("cost_center", "Kostenstelle", "lz-kostenstelle", 120)}
-            {input("department", "Abteilung", "lz-abteilung", 120)}
             {input("group_label", "Gruppe", "lz-gruppe-text", 40, { hint: "z. B. Gruppe 1" })}
           </div>
           <PersonPicker
@@ -459,25 +462,6 @@ function PositionEditor({
               hint="Zusätzlich zum Basispaket, z. B. für mehr Sicherheit."
             />
           )}
-          {detail?.inventory_via === "person" && !form.inventory_position_id ? (
-            <p className="small">
-              Mit dem IT-Bestand über die Person verknüpft: {detail.inventory_label}
-            </p>
-          ) : (
-            <ComboField<InventoryItem>
-              label="Stelle im IT-Bestand"
-              hint="Nur nötig, wenn die Stelle frei ist; sonst verknüpft die Werkbank über die Person."
-              minLength={1}
-              placeholder="Nummer, Bezeichnung oder Person"
-              search={findInventory}
-              nothingFound={(query) => `Keine Stelle im IT-Bestand gefunden für „${query}“.`}
-              value={inventory}
-              onChange={(item) => {
-                setInventory(item);
-                set("inventory_position_id", item ? Number(item.id) : null);
-              }}
-            />
-          )}
           {input("note", "Notiz", "lz-notiz", 500, { wide: true })}
           {error && (
             <p role="alert" className="hint-box hint-bad">
@@ -492,8 +476,8 @@ function PositionEditor({
               <ConfirmButton
                 className="button button-secondary"
                 confirm={{
-                  title: `Stelle ${detail.title} löschen?`,
-                  text: "Die Stelle und ihr Verlauf werden gelöscht. In Entra ändert sich nichts.",
+                  title: `Stelle ${detail.number} ${detail.title} löschen?`,
+                  text: "Die Stelle verschwindet aus dem ganzen Stellenplan, also auch aus dem IT-Bestand, samt Verlauf. Hat sie im IT-Bestand Geräte, Arbeitsplätze oder Ausgaben, geht das nicht. In Entra ändert sich nichts.",
                   action: "Löschen",
                   danger: true,
                 }}
@@ -515,6 +499,8 @@ function PositionEditor({
               <li key={index}>
                 <span className="small budget-muted">
                   {formatDateTime(event.at)}
+                  {" · "}
+                  {event.source === "bestand" ? "IT-Bestand" : "Lizenzverwaltung"}
                   {event.user_name && (
                     <>
                       {" · "}
@@ -533,18 +519,18 @@ function PositionEditor({
   );
 }
 
-/** M365 › Lizenzverwaltung › Stellen: Stellen mit Person und geplantem Paket. */
+/** M365 › Lizenzverwaltung › Stellen: der gemeinsame Stellenplan mit den geplanten Paketen. */
 export function PositionsPage() {
   const columnsRef = useRef<HTMLTableElement>(null);
   const columns = useColumnResize(columnsRef, "lizenz-stellen");
   const canEdit = useCanEditLicensing();
   const [positions, setPositions] = useState<Position[] | null>(null);
-  const [orgs, setOrgs] = useState<Org[]>([]);
+  const [departments, setDepartments] = useState<Department[]>([]);
   const [packages, setPackages] = useState<Package[]>([]);
   const [failed, setFailed] = useState(false);
   const [search, setSearch] = useState("");
   const [status, setStatus] = useState<PositionFilter>("alle");
-  const [orgFilter, setOrgFilter] = useState("");
+  const [deptFilter, setDeptFilter] = useState("");
   const [packageFilter, setPackageFilter] = useState("");
   const [limit, setLimit] = useState(PAGE);
   const [bulkField, setBulkField] = useState<PositionBulkField | "">("");
@@ -566,11 +552,11 @@ export function PositionsPage() {
 
   useEffect(() => {
     let active = true;
-    Promise.all([fetchPositions(), fetchOrgs(), fetchPackages()])
-      .then(([rows, orgList, packs]) => {
+    Promise.all([fetchPositions(), fetchDepartments(), fetchPackages()])
+      .then(([rows, deptList, packs]) => {
         if (active) {
           setPositions(rows);
-          setOrgs(orgList);
+          setDepartments(deptList);
           setPackages(packs);
         }
       })
@@ -590,17 +576,20 @@ export function PositionsPage() {
         (status === "frei" && isFree(row)) ||
         (status === "ohne" && row.package_ids.length === 0) ||
         (status === "abweichung" && row.deviations.length > 0)) &&
-      (orgFilter === "" || String(row.org_id) === orgFilter) &&
+      (deptFilter === "" ||
+        (deptFilter === NONE
+          ? row.department_id === null
+          : String(row.department_id) === deptFilter)) &&
       (packageFilter === "" ||
         (packageFilter === NONE
           ? row.package_ids.length === 0
           : row.package_ids.includes(Number(packageFilter)))) &&
       (needle === "" ||
         [
+          row.number,
           row.title,
           row.staff_group,
-          row.cost_center,
-          row.department,
+          row.department_name,
           row.group_label,
           personLabel(row),
           row.person_upn,
@@ -627,7 +616,7 @@ export function PositionsPage() {
       buckets.push({ key, rows: byKey.get(key) ?? [] });
     }
   }
-  const filtered = needle !== "" || status !== "alle" || orgFilter !== "" || packageFilter !== "";
+  const filtered = needle !== "" || status !== "alle" || deptFilter !== "" || packageFilter !== "";
   const selection = useSelection(
     visible.map((row) => row.id),
     ordered.map((row) => row.id),
@@ -729,9 +718,9 @@ export function PositionsPage() {
     <div className="page page-wide fg-page">
       <LicensingHead
         title="Stellen"
-        sub="Jede Stelle mit Organisation, Kostenstelle, Person und dem geplanten Lizenzpaket."
+        sub="Der gemeinsame Stellenplan mit IT-Bestand: jede Stelle mit Abteilung, Person und den geplanten Paketen."
         actions={
-          canEdit && positions && orgs.length > 0 ? (
+          canEdit && positions ? (
             <button
               type="button"
               className="button button-primary"
@@ -752,10 +741,10 @@ export function PositionsPage() {
       )}
       {!failed && !positions && <p role="status">Wird geladen …</p>}
       <LicensingReadOnlyNote />
-      {positions && orgs.length === 0 && (
-        <p className="panel panel-empty">
-          Leg zuerst unter <Link to={LICENSING_PACKAGES_PATH}>Pakete</Link> eine Organisation an.
-          Stellen gehören immer zu einer Organisation.
+      {canEdit && (
+        <p className="small">
+          Fragen aus dem Zusammenlegen mit dem IT-Bestand stehen unter{" "}
+          <Link to={LICENSING_MERGE_PATH}>Zusammenführung prüfen</Link>.
         </p>
       )}
       {positions && all.length > 0 && (
@@ -763,7 +752,7 @@ export function PositionsPage() {
           search={{
             label: "Suchen",
             value: search,
-            placeholder: "Stelle, Person, Kostenstelle oder Abteilung",
+            placeholder: "Nummer, Stelle, Person oder Abteilung",
             onChange: (value) => {
               setSearch(value);
               setLimit(PAGE);
@@ -784,13 +773,13 @@ export function PositionsPage() {
               { value: "abweichung", label: "Mit Abweichung", count: counts.abweichung },
             ],
           }}
-          moreActive={(orgFilter ? 1 : 0) + (packageFilter ? 1 : 0)}
+          moreActive={(deptFilter ? 1 : 0) + (packageFilter ? 1 : 0)}
           onReset={
             filtered || sortGroup.changed
               ? () => {
                   setSearch("");
                   setStatus("alle");
-                  setOrgFilter("");
+                  setDeptFilter("");
                   setPackageFilter("");
                   setLimit(PAGE);
                   sortGroup.reset();
@@ -801,12 +790,13 @@ export function PositionsPage() {
           more={
             <>
               <label className="filter-field">
-                Organisation
-                <select value={orgFilter} onChange={(event) => setOrgFilter(event.target.value)}>
+                Abteilung
+                <select value={deptFilter} onChange={(event) => setDeptFilter(event.target.value)}>
                   <option value="">alle</option>
-                  {orgs.map((org) => (
-                    <option key={org.id} value={org.id}>
-                      {org.name}
+                  <option value={NONE}>ohne Abteilung</option>
+                  {departments.map((dept) => (
+                    <option key={dept.id} value={dept.id}>
+                      {dept.name}
                     </option>
                   ))}
                 </select>
@@ -856,7 +846,7 @@ export function PositionsPage() {
           </span>
         </div>
       )}
-      {positions && all.length === 0 && orgs.length > 0 && !paneOpen && (
+      {positions && all.length === 0 && !paneOpen && (
         <p className="panel panel-empty">Es gibt noch keine Stelle.</p>
       )}
       {positions && (all.length > 0 || paneOpen) && (
@@ -891,8 +881,8 @@ export function PositionsPage() {
                         <SortHeader state={sortGroup} sortKey="stelle">
                           Stelle
                         </SortHeader>
-                        <SortHeader state={sortGroup} sortKey="kostenstelle">
-                          Kostenstelle · Gruppe
+                        <SortHeader state={sortGroup} sortKey="abteilung">
+                          Abteilung · Gruppe
                         </SortHeader>
                         <SortHeader state={sortGroup} sortKey="person">
                           Person
@@ -945,13 +935,11 @@ export function PositionsPage() {
                                     {row.title}
                                   </button>
                                   <span className="fg-sub">
-                                    {[row.org_name, row.staff_group, row.department]
-                                      .filter(Boolean)
-                                      .join(" · ")}
+                                    {[row.number, row.staff_group].filter(Boolean).join(" · ")}
                                   </span>
                                 </th>
-                                <td data-label="Kostenstelle · Gruppe">
-                                  {row.cost_center || "–"}
+                                <td data-label="Abteilung · Gruppe">
+                                  {row.department_name || "–"}
                                   {row.group_label && (
                                     <span className="fg-sub">{row.group_label}</span>
                                   )}
@@ -1069,9 +1057,8 @@ export function PositionsPage() {
                     <option value="package_add">Paket hinzufügen</option>
                     <option value="package_remove">Paket entfernen</option>
                     <option value="package_clear">Keine Lizenz</option>
-                    <option value="department">Abteilung</option>
+                    <option value="department_id">Abteilung</option>
                     <option value="group_label">Gruppe</option>
-                    <option value="cost_center">Kostenstelle</option>
                     <option value="staff_group">Beschäftigungsgruppe</option>
                   </select>
                 </label>
@@ -1086,6 +1073,21 @@ export function PositionsPage() {
                       {packages.map((pack) => (
                         <option key={pack.id} value={pack.id}>
                           {pack.name} ({PACKAGE_KIND_LABELS[pack.kind]})
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                ) : bulkField === "department_id" ? (
+                  <label className="filter-field">
+                    Welche Abteilung
+                    <select
+                      value={bulkValue}
+                      onChange={(event) => setBulkValue(event.target.value)}
+                    >
+                      <option value="">keine Abteilung</option>
+                      {departments.map((dept) => (
+                        <option key={dept.id} value={dept.id}>
+                          {dept.name}
                         </option>
                       ))}
                     </select>
@@ -1141,9 +1143,9 @@ export function PositionsPage() {
               <PositionEditor
                 key={selected}
                 id={selectedId}
-                orgs={orgs}
+                departments={departments}
                 packages={packages}
-                defaultOrg={orgFilter ? Number(orgFilter) : (orgs[0]?.id ?? null)}
+                defaultDepartment={deptFilter && deptFilter !== NONE ? Number(deptFilter) : null}
                 onSaved={(saved, created) => {
                   merge([saved]);
                   setMessage({

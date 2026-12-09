@@ -1,4 +1,4 @@
-"""Lizenzverwaltung: Excel-Import (lesen, prüfen, übernehmen)."""
+"""Lizenzverwaltung: Namen der Personalliste abgleichen, Vorgänge aus früheren Abgleichen."""
 
 import io
 import zipfile
@@ -8,19 +8,18 @@ from xml.sax.saxutils import escape
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import func, select
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from tests.test_licensing import (
     BASE,
-    GROUP_FULL,
     HEADERS,
     PERSON,
     FakeDirectory,
-    post,
 )
 from tests.test_licensing import db as licensing_db  # noqa: F401
 from tests.test_licensing import manager as licensing_manager  # noqa: F401
+from werkbank.modules.inventory.models import InventoryPosition
 from werkbank.modules.licensing.entra import Member
 from werkbank.modules.licensing.importer import (
     PeopleIndex,
@@ -29,7 +28,7 @@ from werkbank.modules.licensing.importer import (
     normalize,
     suggest_roles,
 )
-from werkbank.modules.licensing.models import LicCase, LicPosition, LicPositionEvent
+from werkbank.modules.licensing.models import LicCase, LicPosition
 
 MAX = "66666666-0000-0000-0000-000000000001"
 KIM_1 = "66666666-0000-0000-0000-000000000002"
@@ -220,257 +219,37 @@ def test_match_remembered_link() -> None:
     assert gone.match("Anna Maria", "Probe").category == "nicht_gefunden"
 
 
-def _read(client: TestClient, data: bytes) -> list[dict[str, Any]]:
-    response = client.post(
-        f"{BASE}/import/read",
-        content=data,
-        headers={**HEADERS, "Content-Type": "application/octet-stream"},
-    )
-    assert response.status_code == 200, response.text
-    return list(response.json()["sheets"])
-
-
-def _body(sheet: dict[str, Any], org_id: int, package_id: int | None) -> dict[str, Any]:
-    return {
-        "sheets": [
-            {
-                "name": sheet["name"],
-                "org_id": org_id,
-                "default_package_id": package_id,
-                "roles": [col["role"] for col in sheet["columns"]],
-                "headers": [col["header"] for col in sheet["columns"]],
-                "rows": sheet["rows"],
-            }
-        ]
-    }
-
-
 @pytest.mark.db
-def test_reconcile_preview_apply_and_cases(
-    manager: tuple[TestClient, FakeDirectory], db: Session
-) -> None:
-    client, _ = manager
-    full = post(client, "/packages", {"name": "E3 full", "group_oid": GROUP_FULL})
-    org = post(client, "/orgs", {"name": "Organisation A"})[0]
-    other = next(
-        item
-        for item in post(client, "/orgs", {"name": "Organisation B"})
-        if item["name"] == "Organisation B"
-    )
-    base = {"org_id": org["id"]}
-    # Max hat schon eine Stelle (andere Kostenstelle), Olga steht nicht mehr in der Liste,
-    # eine freie Werkstatt-Stelle, ein Name als Text aus einem früheren Import
-    max_pos = post(
-        client,
-        "/positions",
-        {**base, "title": "Alt", "cost_center": "Alt", "person": {"oid": MAX, "name": "Max"}},
-    )
-    olga = post(
-        client, "/positions", {**base, "title": "Hilfe", "person": {"oid": OLD, "name": "Olga"}}
-    )
-    werkstatt = post(client, "/positions", {**base, "title": "Werkstatt", "cost_center": "Technik"})
-    paula = post(
-        client, "/positions", {**base, "title": "Aushilfe", "person_text": "Paula Unbekannt"}
-    )
-    post(client, "/positions", {**base, "title": "Leer"})
-    # Jörg steht in einer anderen Organisation
-    post(
-        client,
-        "/positions",
-        {"org_id": other["id"], "title": "X", "person": {"oid": JOERG, "name": "Jörg"}},
-    )
-    rows = [*LIST[:9], ["Technik", "Jörg", None, "Größe-Müller", "Technik"]]
-    sheet = _read(client, make_workbook([("Personalliste", rows)]))[0]
-    body = _body(sheet, org["id"], full["id"])
-
-    preview = client.post(f"{BASE}/import/preview", json=body, headers=HEADERS)
-    assert preview.status_code == 200, preview.text
-    data = preview.json()
-    by_name: dict[str, dict[str, Any]] = {}
-    for row in data["rows"]:
-        by_name.setdefault(row["name"] or row["staff_group"], row)
-    assert by_name["Ina Beispiel"]["action"] == "anlegen" and by_name["Ina Beispiel"]["cases"] == []
-    assert by_name["Max Muster"]["action"] == "aktualisieren"
-    assert by_name["Max Muster"]["existing_id"] == max_pos["id"]
-    assert by_name["Kim Neu"]["cases"] == ["person"]
-    vera = by_name["Vera von Beispiel"]
-    assert vera["title"] == "Technik" and vera["title_open"] and vera["cases"] == ["bezeichnung"]
-    assert by_name["Anna Maria Probe"]["match"] == "aehnlich"
-    assert by_name["Paula Unbekannt"]["existing_id"] == paula["id"]
-    assert by_name["Paula Unbekannt"]["cases"] == ["person"]
-    assert by_name["Werkstatt"]["existing_id"] == werkstatt["id"]
-    # Freie Stelle: nur die Beschäftigungsgruppe kommt dazu
-    assert by_name["Werkstatt"]["changes"] == ["Beschäftigungsgruppe: - → Werkstatt"]
-    assert by_name["Jörg Größe-Müller"]["action"] == "weglassen"
-    assert "Organisation B" in by_name["Jörg Größe-Müller"]["note"]
-    doubled = [row for row in data["rows"] if row["name"] == "Ina Beispiel"]
-    assert [row["action"] for row in doubled] == ["anlegen", "weglassen"]
-    assert [item["position_id"] for item in data["missing"]] == [olga["id"]]
-    assert data["untouched_free"] == 1
-    assert data["counts"]["vorgang_nicht_in_liste"] == 1
-    # Vorschau ändert nichts
-    assert db.scalar(select(LicCase.id)) is None
-
-    done = client.post(f"{BASE}/import/apply", json=body, headers=HEADERS)
-    assert done.status_code == 200, done.text
-    result = done.json()
-    assert result["created"] == 4  # Ina, Kim, Vera, Anna
-    assert result["updated"] == 3 and result["unchanged"] == 0 and result["skipped"] == 2
-    # Kim, Vera (Bezeichnung), Anna, Paula (Person), Olga (nicht in der Liste)
-    assert result["cases_new"] == 5
-    db.expire_all()
-    ina = db.scalar(select(LicPosition).where(LicPosition.person_oid == PERSON))
-    assert ina is not None and ina.title == "Sachbearbeitung" and ina.package_ids == [full["id"]]
-    updated = db.get(LicPosition, max_pos["id"])
-    assert updated is not None and (updated.cost_center, updated.title) == (
-        "Verwaltung",
-        "Assistenz",
-    )
-    # Pakete bestehender Stellen bleiben
-    assert updated.package_ids == []
-    events = db.scalars(
-        select(LicPositionEvent.text).where(LicPositionEvent.position_id == max_pos["id"])
-    ).all()
-    assert any("Personalliste aktualisiert" in text for text in events)
-
-    # Noch einmal: keine doppelten Vorgänge, nichts neu angelegt
-    again = client.post(f"{BASE}/import/apply", json=body, headers=HEADERS).json()
-    assert again["created"] == 0 and again["cases_new"] == 0
-    assert db.scalar(select(func.count()).select_from(LicCase)) == 5
-
-    listed = client.get(f"{BASE}/cases").json()
-    assert listed["open_counts"] == {"person": 3, "bezeichnung": 1, "nicht_in_liste": 1}
-    cases = {
-        (case["kind"], case["list_name"] or case["person_name"]): case for case in listed["cases"]
-    }
-    kim = cases[("person", "Kim Neu")]
-    assert {item["oid"] for item in kim["candidates"]} == {KIM_1, KIM_2}
-    assert kim["person_text"] == "Kim Neu"
-
-    # Person verknüpfen; schon auf einer anderen Stelle → 409
-    taken = client.post(
-        f"{BASE}/cases/{kim['id']}/person", json={"oid": MAX, "name": "Max"}, headers=HEADERS
-    )
-    assert taken.status_code == 409
-    linked = client.post(
-        f"{BASE}/cases/{kim['id']}/person",
-        json={"oid": KIM_2, "name": "Kim Neu", "upn": "kim2@example.com"},
-        headers=HEADERS,
-    )
-    assert linked.status_code == 200 and linked.json()["status"] == "erledigt"
-    # Falsche Entscheidung für die Art und erledigte Vorgänge
-    assert client.post(f"{BASE}/cases/{kim['id']}/ohne-konto", headers=HEADERS).status_code == 409
-    vera_case = cases[("bezeichnung", "Vera von Beispiel")]
-    assert client.post(f"{BASE}/cases/{vera_case['id']}/lassen", headers=HEADERS).status_code == 422
-    titled = client.post(
-        f"{BASE}/cases/{vera_case['id']}/bezeichnung",
-        json={"title": "Referentin"},
-        headers=HEADERS,
-    )
-    assert titled.json()["resolution"] == "Bezeichnung von Hand eingetragen"
-
-    # Mehrfach: „Person austragen“ trifft nur „nicht in der Liste“
-    ids = [case["id"] for case in client.get(f"{BASE}/cases").json()["cases"]]
-    preview_bulk = client.post(
-        f"{BASE}/cases/bulk/preview", json={"ids": ids, "action": "austragen"}, headers=HEADERS
-    ).json()
-    assert preview_bulk["affected"] == 1
-    assert any(group["kind"] == "nicht_moeglich" for group in preview_bulk["groups"])
-    applied = client.post(
-        f"{BASE}/cases/bulk/apply", json={"ids": ids, "action": "austragen"}, headers=HEADERS
-    ).json()
-    assert applied["affected"] == 1
-    db.expire_all()
-    freed = db.get(LicPosition, olga["id"])
-    assert freed is not None and freed.person_oid is None
-
-    # Stelle von Hand verknüpft: Vorgang schließt sich beim nächsten Abruf selbst
-    anna_case = next(
-        case
-        for case in client.get(f"{BASE}/cases").json()["cases"]
-        if case["list_name"] == "Anna Maria Probe"
-    )
-    position = db.get(LicPosition, anna_case["position_id"])
-    assert position is not None
-    position.person_oid = ANNA
-    db.commit()
-    remaining = client.get(f"{BASE}/cases").json()
-    assert remaining["open_counts"] == {"person": 1}
-    closed = client.get(f"{BASE}/cases", params={"status": "erledigt"}).json()["cases"]
-    assert any(case["resolution"] == "Person verknüpft" for case in closed)
-
-    # „Ohne Konto lassen“ gilt auch beim nächsten Abgleich
-    paula_case = next(
-        case
-        for case in client.get(f"{BASE}/cases").json()["cases"]
-        if case["list_name"] == "Paula Unbekannt"
-    )
-    assert (
-        client.post(f"{BASE}/cases/{paula_case['id']}/ohne-konto", headers=HEADERS).status_code
-        == 200
-    )
-    third = client.post(f"{BASE}/import/apply", json=body, headers=HEADERS).json()
-    assert third["cases_new"] == 0
-    assert client.get(f"{BASE}/cases").json()["open_counts"] == {}
-
-    export = client.post(f"{BASE}/cases/export", json={"status": "alle"}, headers=HEADERS)
-    assert export.status_code == 200
-    assert export.headers["content-type"].startswith("application/vnd.openxmlformats")
-
-
-@pytest.mark.db
-def test_reconcile_needs_entra_and_one_org_per_sheet(
-    manager: tuple[TestClient, FakeDirectory], db: Session
-) -> None:
-    client, directory = manager
-    org = post(client, "/orgs", {"name": "Organisation A"})[0]
-    sheet = _read(client, make_workbook([("Liste", LIST)]))[0]
-    body = _body(sheet, org["id"], None)
-    twice = {"sheets": body["sheets"] * 2}
-    assert client.post(f"{BASE}/import/preview", json=twice, headers=HEADERS).status_code == 422
-
-    def broken() -> list[Member]:
-        from werkbank.modules.licensing.entra import DirectoryError
-
-        raise DirectoryError("nicht eingerichtet")
-
-    directory.users = broken  # type: ignore[method-assign]
-    preview = client.post(f"{BASE}/import/preview", json=body, headers=HEADERS).json()
-    assert "nicht eingerichtet" in preview["people_error"]
-    assert client.post(f"{BASE}/import/apply", json=body, headers=HEADERS).status_code == 503
-    assert db.scalar(select(LicPosition.id)) is None
-
-
-@pytest.mark.db
-def test_import_and_cases_rights(db: Session) -> None:
+def test_cases_rights(db: Session) -> None:
     from tests.test_m365_api import client_for
 
     for roles in (["Tenant.Reader"], ["Lizenzen.Leser"]):
         other = client_for(roles, "lz-fremd")
-        assert (
-            other.post(
-                f"{BASE}/import/read",
-                content=b"x",
-                headers={**HEADERS, "Content-Type": "application/octet-stream"},
-            ).status_code
-            == 403
-        )
-        assert other.post(f"{BASE}/import/apply", json={}, headers=HEADERS).status_code == 403
         assert other.get(f"{BASE}/cases").status_code == 403
         assert other.post(f"{BASE}/cases/1/lassen", headers=HEADERS).status_code == 403
+    # Der frühere Abgleich der Lizenzverwaltung ist weg (es gibt nur noch den gemeinsamen)
+    manager = client_for(["Lizenzen.Verwaltung"], "lz-verwalter")
+    assert manager.post(f"{BASE}/import/apply", json={}, headers=HEADERS).status_code in (404, 405)
+
+
+def _case(db: Session, kind: str, detail: dict[str, Any]) -> tuple[LicPosition, LicCase]:
+    stelle = InventoryPosition(number="LZ-C1", name="Sachbearbeitung", person_text="Ina Beispiel")
+    db.add(stelle)
+    db.flush()
+    position = db.scalar(select(LicPosition).where(LicPosition.inventory_position_id == stelle.id))
+    assert position is not None
+    case = LicCase(position_id=position.id, kind=kind, detail=detail)
+    db.add(case)
+    db.commit()
+    return position, case
 
 
 @pytest.mark.db
 def test_keep_case_with_reason(manager: tuple[TestClient, FakeDirectory], db: Session) -> None:
     client, _ = manager
-    orgs = post(client, "/orgs", {"name": "Organisation B"})
-    org = next(item for item in orgs if item["name"] == "Organisation B")
-    position = LicPosition(org_id=org["id"], title="Sachbearbeitung", person_text="Ina Beispiel")
-    db.add(position)
-    db.flush()
-    case = LicCase(position_id=position.id, kind="nicht_in_liste", detail={"name": "Ina Beispiel"})
-    db.add(case)
-    db.commit()
+    _, case = _case(db, "nicht_in_liste", {"name": "Ina Beispiel"})
+    listing = client.get(f"{BASE}/cases").json()["cases"]
+    assert listing[0]["number"] == "LZ-C1" and listing[0]["title"] == "Sachbearbeitung"
     too_long = client.post(
         f"{BASE}/cases/{case.id}/lassen", json={"reason": "x" * 301}, headers=HEADERS
     )
@@ -488,36 +267,32 @@ def test_keep_case_with_reason(manager: tuple[TestClient, FakeDirectory], db: Se
 
 @pytest.mark.db
 def test_remembered_link_from_case(manager: tuple[TestClient, FakeDirectory], db: Session) -> None:
-    """Person im Vorgang gewählt → beim nächsten Abgleich eindeutig; ansehen und löschen."""
+    """Person im Vorgang gewählt → Zuordnung gemerkt (gilt für den gemeinsamen Abgleich)."""
     client, _ = manager
-    org = post(client, "/orgs", {"name": "Organisation A"})[0]
-    rows = [LIST[0], ["Verwaltung", "Anna Maria", None, "Probe", "Assistenz"]]
-    sheet = _read(client, make_workbook([("Personalliste", rows)]))[0]
-    body = _body(sheet, org["id"], None)
-    assert client.post(f"{BASE}/import/apply", json=body, headers=HEADERS).status_code == 200
-    case = next(
-        item
-        for item in client.get(f"{BASE}/cases").json()["cases"]
-        if item["list_name"] == "Anna Maria Probe"
+    position, case = _case(
+        db,
+        "person",
+        {
+            "name": "Anna Maria Probe",
+            "match": "aehnlich",
+            "candidates": [
+                {"oid": ANNA, "name": "Anna Probe", "upn": "anna@example.com", "reason": "x"}
+            ],
+        },
     )
-    # Grund des Vorschlags kommt mit
-    assert case["candidates"][0]["reason"] == "Vorname ähnlich"
     linked = client.post(
-        f"{BASE}/cases/{case['id']}/person",
+        f"{BASE}/cases/{case.id}/person",
         json={"oid": ANNA, "name": "Anna Probe", "upn": "anna@example.com"},
         headers=HEADERS,
     )
     assert linked.status_code == 200, linked.text
+    db.expire_all()
+    stelle = db.get(InventoryPosition, position.inventory_position_id)
+    assert stelle is not None and stelle.person_oid == ANNA and stelle.person_text == ""
     links = client.get(f"{BASE}/name-links").json()
     assert [(item["list_name"], item["person_oid"]) for item in links] == [
         ("Anna Maria Probe", ANNA)
     ]
-    # Nächster Abgleich: eindeutig über die gemerkte Zuordnung
-    rows_again = client.post(f"{BASE}/import/preview", json=body, headers=HEADERS).json()["rows"]
-    anna = next(row for row in rows_again if row["name"] == "Anna Maria Probe")
-    assert anna["match"] == "eindeutig"
-    assert anna["person"]["reason"] == "gemerkte Zuordnung"
-    assert anna["cases"] == []
     # Löschen
     gone = client.delete(f"{BASE}/name-links/{links[0]['id']}", headers=HEADERS)
     assert gone.status_code == 200 and gone.json() == {"deleted": True}

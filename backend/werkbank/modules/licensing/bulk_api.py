@@ -21,6 +21,13 @@ from werkbank.core.deps import DbDep, SettingsDep, require_roles
 from werkbank.core.roles import Role
 from werkbank.core.sessions import CurrentUser
 from werkbank.core.xlsx import XLSX_TYPE, Cell, Sheet, workbook
+from werkbank.modules.inventory.models import (
+    InventoryDepartment,
+    InventoryHardware,
+    InventoryIssue,
+    InventoryPosition,
+    InventoryWorkplacePosition,
+)
 from werkbank.modules.licensing.api import _event, line, packages_label, positions_out
 from werkbank.modules.licensing.models import LicPackage, LicPosition
 
@@ -34,20 +41,18 @@ FIELD_LABELS = {
     "package_add": "Paket hinzugefügt",
     "package_remove": "Paket entfernt",
     "package_clear": "Keine Lizenz",
-    "department": "Abteilung",
+    "department_id": "Abteilung",
     "group_label": "Gruppe",
-    "cost_center": "Kostenstelle",
     "staff_group": "Beschäftigungsgruppe",
 }
-TEXT_FIELDS = ("department", "group_label", "cost_center", "staff_group")
+TEXT_FIELDS = ("group_label", "staff_group")
 
 BulkField = Literal[
     "package_add",
     "package_remove",
     "package_clear",
-    "department",
+    "department_id",
     "group_label",
-    "cost_center",
     "staff_group",
 ]
 
@@ -56,7 +61,7 @@ class BulkChange(BaseModel):
     ids: list[int] = Field(min_length=1, max_length=MAX_IDS)
     action: Literal["setzen", "loeschen"]
     field: BulkField | None = None
-    # Neuer Wert: Paket-ID als Text (hinzufügen, entfernen) bzw. Text des Felds
+    # Neuer Wert: Paket- bzw. Abteilungs-ID als Text (leer: keine Abteilung) oder Text des Felds
     value: str = Field(default="", max_length=200)
 
 
@@ -98,15 +103,58 @@ def _next_packages(row: LicPosition, field: str, pack: LicPackage | None) -> lis
     return sorted([*current, pack], key=lambda item: item.id)
 
 
+def _department(db: Session, value: str) -> InventoryDepartment | None:
+    if not value.strip():
+        return None
+    try:
+        dept = db.get(InventoryDepartment, int(value))
+    except ValueError:
+        dept = None
+    if dept is None:
+        raise HTTPException(status_code=422, detail="Diese Abteilung gibt es nicht.")
+    return dept
+
+
+def _in_use(db: Session, rows: list[LicPosition]) -> set[int]:
+    """Stellen (Lizenz-Teil-IDs), die im IT-Bestand Hardware, Arbeitsplätze oder Ausgaben haben."""
+    stellen = {row.inventory_position_id: row.id for row in rows}
+    used: set[int] = set()
+    for column in (
+        InventoryHardware.position_id,
+        InventoryWorkplacePosition.position_id,
+        InventoryIssue.position_id,
+    ):
+        used |= {
+            stellen[stelle_id]
+            for stelle_id in db.scalars(select(column).where(column.in_(set(stellen))).distinct())
+            if stelle_id is not None
+        }
+    return used
+
+
 def _plan(db: Session, body: BulkChange, rows: list[LicPosition]) -> tuple[Plan, object]:
-    """Folgen je Stelle; zweiter Wert: neues Paket bzw. neuer Text."""
+    """Folgen je Stelle; zweiter Wert: neues Paket, neue Abteilung bzw. neuer Text."""
     plan = Plan(delete=body.action == "loeschen")
     if body.action == "loeschen":
+        used = _in_use(db, rows)
         for row in rows:
-            plan.add_change(row.id, row.title, row.title, "gelöscht")
+            if row.id in used:
+                plan.add_blocked(row.id, "wird im IT-Bestand genutzt")
+            else:
+                plan.add_change(row.id, row.title, row.title, "gelöscht")
         return plan, None
     if body.field is None:
         raise HTTPException(status_code=422, detail="Welches Feld soll sich ändern?")
+    if body.field == "department_id":
+        dept = _department(db, body.value)
+        names = dict(db.execute(select(InventoryDepartment.id, InventoryDepartment.name)).all())
+        for row in rows:
+            if row.department_id == (dept.id if dept else None):
+                plan.same.append(row.id)
+            else:
+                before = names.get(row.department_id or 0, "") or "keine"
+                plan.add_change(row.id, row.title, before, dept.name if dept else "keine")
+        return plan, dept
     if body.field in TEXT_FIELDS:
         text = line(body.value)
         for row in rows:
@@ -161,7 +209,16 @@ def _apply(
         if row.id not in chosen:
             continue
         if body.action == "loeschen":
-            db.delete(row)
+            db.delete(row.stelle)
+        elif body.field == "department_id":
+            dept = value if isinstance(value, InventoryDepartment) else None
+            row.department_id = dept.id if dept else None
+            _event(
+                db,
+                row.id,
+                user,
+                f"Abteilung geändert (mehrere Stellen): {dept.name if dept else 'keine'}",
+            )
         elif body.field in TEXT_FIELDS:
             before = getattr(row, body.field) or "leer"
             setattr(row, body.field, value)
@@ -205,17 +262,20 @@ def _apply(
 @router.post("/positions/export")
 def export_positions(body: ExportIn, user: Reader, db: DbDep) -> Response:
     """Stellen als Excel-Datei: alle oder die gewählten, mit den Spalten der Liste."""
-    query = select(LicPosition).order_by(LicPosition.org_id, LicPosition.title, LicPosition.id)
+    query = (
+        select(LicPosition)
+        .join(LicPosition.stelle)
+        .order_by(InventoryPosition.name, InventoryPosition.number, LicPosition.id)
+    )
     if body.ids is not None:
         query = query.where(LicPosition.id.in_(set(body.ids)))
     rows = positions_out(db, list(db.scalars(query)))
     table: list[list[Cell]] = [
         [
-            "Organisation",
+            "Nummer",
             "Stelle",
-            "Beschäftigungsgruppe",
-            "Kostenstelle",
             "Abteilung",
+            "Beschäftigungsgruppe",
             "Gruppe",
             "Person",
             "Anmeldename",
@@ -228,11 +288,10 @@ def export_positions(body: ExportIn, user: Reader, db: DbDep) -> Response:
     for row in rows:
         table.append(
             [
-                row.org_name,
+                row.number,
                 row.title,
+                row.department_name,
                 row.staff_group,
-                row.cost_center,
-                row.department,
                 row.group_label,
                 row.person_name or row.person_text or "frei",
                 row.person_upn,

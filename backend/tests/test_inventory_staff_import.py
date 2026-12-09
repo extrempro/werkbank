@@ -204,12 +204,17 @@ def test_preview_and_apply(editor: TestClient, db: Session) -> None:
     assert rows["Paul Platz"]["position"]["id"] == ids["frei"]
     assert rows["Kim Neu"]["action"] == "auswahl"
     assert {c["oid"] for c in rows["Kim Neu"]["candidates"]} == {KIM_1, KIM_2}
-    assert rows["Olga Alt"]["action"] == "weglassen"
-    assert rows["Nora Nirgends"]["action"] == "weglassen"
-    assert rows["Unbesetzt"]["action"] == "weglassen"
+    # Konto deaktiviert, aber schon auf einer Stelle: die Stelle bleibt
+    assert rows["Olga Alt"]["action"] == "unveraendert"
+    assert rows["Olga Alt"]["position"]["number"] == "ST-906"
+    # Ohne Konto: neue Stelle mit dem Namen als Text; ohne Namen: freie Stelle
+    nora = rows["Nora Nirgends"]
+    assert nora["action"] == "anlegen" and nora["no_account"] and nora["text"] == "Nora Nirgends"
+    free_row = rows["Unbesetzt"]
+    assert free_row["action"] == "anlegen" and free_row["no_account"] and free_row["text"] == ""
     assert rows["Tom Ost"]["action"] == "anlegen" and rows["Tom Ost"]["title"] == "Technik"
     assert data["counts"]["wechsel_offen"] == 1
-    assert [item["number"] for item in data["missing"]] == ["ST-906"]
+    assert data["missing"] == []
     changes = {item["cost_center"]: item for item in data["departments"]}
     assert changes["IT"]["action"] == "umbenennen" and changes["IT"]["old_name"] == "EDV"
     assert changes["Einkauf"]["action"] == "anlegen"
@@ -226,7 +231,7 @@ def test_preview_and_apply(editor: TestClient, db: Session) -> None:
     result = done.json()
     assert result["departments_renamed"] == 1
     assert result["departments_created"] == 2  # Einkauf, Technik
-    assert result["created"] == 2  # Kim, Tom
+    assert result["created"] == 4  # Kim, Tom, Nora (ohne Konto), freie Stelle
     assert result["filled"] == 1 and result["adapted"] == 1 and result["moved"] == 0
     db.expire_all()
     assert db.get(InventoryDepartment, ids["edv"]).name == "IT"  # type: ignore[union-attr]
@@ -240,6 +245,13 @@ def test_preview_and_apply(editor: TestClient, db: Session) -> None:
     assert kim is not None and kim.name == "Sachbearbeitung"
     tom = db.scalar(select(InventoryPosition).where(InventoryPosition.person_oid == TOM))
     assert tom is not None and tom.name == "Technik"
+    nora_row = db.scalar(
+        select(InventoryPosition).where(InventoryPosition.person_text == "Nora Nirgends")
+    )
+    assert nora_row is not None and nora_row.person_oid is None
+    assert nora_row.staff_group == "Sachbearbeitung"
+    vacant = db.scalar(select(InventoryPosition).where(InventoryPosition.name == "Unbesetzt"))
+    assert vacant is not None and vacant.person_oid is None and vacant.person_text == ""
     events = db.scalars(
         select(InventoryEvent.text).where(InventoryEvent.position_id == ids["anna"])
     ).all()
@@ -251,7 +263,10 @@ def test_preview_and_apply(editor: TestClient, db: Session) -> None:
     assert rows_again["Kim Neu"]["action"] == "unveraendert"
     assert rows_again["Max Muster"]["action"] == "unveraendert"
     assert rows_again["Anna Probe"]["action"] == "unveraendert"
+    assert rows_again["Nora Nirgends"]["action"] == "unveraendert"
+    assert rows_again["Unbesetzt"]["action"] == "unveraendert"
     assert again["counts"].get("wechsel", 0) == 0
+    assert again["counts"].get("anlegen", 0) == 0
 
 
 @pytest.mark.db
@@ -336,6 +351,11 @@ def test_rights(db: Session) -> None:
         ).status_code
         == 403
     )
+    # Die Lizenzverwaltung nutzt denselben Abgleich, der Lizenz-Leser nicht
+    licensing = client_for(["Lizenzen.Verwaltung"], "lz-liste")
+    assert licensing.post(f"{BASE}/preview", json={}, headers=HEADERS).status_code == 422
+    lic_reader = client_for(["Lizenzen.Leser"], "lz-leser")
+    assert lic_reader.post(f"{BASE}/preview", json={}, headers=HEADERS).status_code == 403
     # Gemerkte Zuordnungen auch für Bestand-Bearbeiter
     editor = client_for(["Bestand.Editor"], "bestand-liste")
     assert editor.get("/api/licensing/name-links").status_code == 200

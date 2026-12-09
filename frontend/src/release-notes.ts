@@ -40,6 +40,54 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.262.0",
+    date: "2026-12-09",
+    summary:
+      "Ein gemeinsamer Stellenplan für IT-Bestand und Lizenzverwaltung, ein Abgleich mit der Personalliste und Highlights an ihrer Version.",
+    sections: [
+      {
+        area: "IT-Bestand und Lizenzverwaltung",
+        entries: [
+          "Wichtig für die Verwaltung: Lege vor dem Update eine Datensicherung an. Das Update legt die Stellenpläne zusammen; zurück geht es nur über die Sicherung.",
+          "IT-Bestand und Lizenzverwaltung nutzen jetzt dieselben Stellen. Nummer, Bezeichnung, Abteilung, Beschäftigungsgruppe, Person und Notiz gelten in beiden Bereichen. Geräte und Arbeitsplätze pflegt weiter der IT-Bestand, Pakete die Lizenzverwaltung.",
+          "Beim Update hat die Werkbank nur verbunden, was sicher zusammengehört: von Hand verknüpfte Stellen und Stellen mit derselben Person. Alle übrigen Stellen der Lizenzverwaltung bekommen eine eigene Nummer. Gelöscht wurde nichts.",
+          "Was du entscheiden musst, steht unter „Zusammenführung prüfen“ (in der Lizenzverwaltung und im IT-Bestand unter „Verwaltung“). Dort führst du zwei Stellen derselben Person zusammen, wählst für eine Kostenstelle die Abteilung, benennst eine neue Abteilung um oder lässt etwas bewusst so. Solange etwas offen ist, steht eine Aufgabe auf der Startseite.",
+          "Es gibt nur noch einen Abgleich mit der Personalliste, in beiden Bereichen derselbe. Personen ohne Konto in Entra stehen jetzt mit ihrem Namen auf der Stelle, Zeilen ohne Namen werden freie Stellen.",
+          "Im IT-Bestand sind Stellen ohne Konto, an denen weder Arbeitsplatz noch Hardware hängt, ausgeblendet. „Ausgeblendete zeigen“ neben der Suche blendet sie ein.",
+        ],
+        images: [
+          {
+            file: "0.262.0-zusammenfuehrung.webp",
+            label: "Neu",
+            alt: "Seite Zusammenführung prüfen mit offenem Blatt: Ina Beispiel steht auf zwei Stellen, ST-031 und ST-032 nebeneinander mit Abteilung, Geräten und Paketen, darunter „Welche Stelle bleibt?“",
+            caption: "Zusammenführung prüfen",
+          },
+          {
+            file: "0.262.0-stelle-gemeinsam.webp",
+            label: "Neu",
+            alt: "Stelle ST-031 in der Lizenzverwaltung: oben „Im IT-Bestand: 0 Arbeitsplätze, 0 Geräte“ mit Link, darunter Abteilung als Auswahl statt Organisation und Kostenstelle",
+            caption: "Dieselbe Stelle in der Lizenzverwaltung",
+          },
+        ],
+      },
+      {
+        area: "Lizenzverwaltung",
+        entries: [
+          "Organisationen gibt es nicht mehr. In der Liste der Stellen filterst, sortierst und gruppierst du nach Abteilung. Die Übersicht zeigt die Lizenzen je Abteilung.",
+          "Kontingente hängen jetzt an einer Abteilung und stehen nach Abteilung gruppiert auf einer Seite. Kontingente einer früheren Organisation hängen an einer Abteilung mit deren Namen.",
+          "Im Detail einer Stelle siehst du, was der IT-Bestand an ihr hat, mit einem Link dorthin. Der Verlauf zeigt Einträge aus beiden Bereichen.",
+          "Löschst du eine Stelle, ist sie im ganzen Stellenplan weg. Hat sie im IT-Bestand noch Geräte, Arbeitsplätze oder Ausgaben, geht das nicht.",
+        ],
+      },
+      {
+        area: "Neuigkeiten",
+        entries: [
+          "„Highlights ansehen“ steht jetzt im Abschnitt der Version, zu der die Folien gehören. Ganz oben steht die Karte nur, solange dieses Release das neueste ist.",
+        ],
+      },
+    ],
+  },
+  {
     version: "0.261.0",
     date: "2026-12-08",
     summary: "Lesemodus jetzt auch in IT-Projekten und in Prüfblättern.",

@@ -13,20 +13,14 @@ import {
 } from "../../components/Field";
 import { InfoTip } from "../../components/InfoTip";
 import {
-  createOrg,
   createPackage,
-  deleteOrg,
   deletePackage,
-  fetchOrgs,
   fetchPackages,
   refreshPackages,
   searchGroups,
-  updateOrg,
   updatePackage,
   PACKAGE_KIND_LABELS,
   type GroupHit,
-  type Org,
-  type OrgMode,
   type Package,
   type PackageKind,
 } from "./api";
@@ -200,110 +194,21 @@ function PackageForm({
   );
 }
 
-const MODE_LABELS: Record<OrgMode, string> = {
-  stellen: "Stellen",
-  kontingente: "Kontingente",
-};
-
-function OrgForm({
-  org,
-  onSaved,
-  onCancel,
-}: {
-  org: Org | null;
-  onSaved: (orgs: Org[], name: string) => void;
-  onCancel: () => void;
-}) {
-  const [name, setName] = useState(org?.name ?? "");
-  const [mode, setMode] = useState<OrgMode>(org?.mode ?? "stellen");
-  const [problems, setProblems] = useState<Problem[]>([]);
-  const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  const submit = (event: FormEvent) => {
-    event.preventDefault();
-    const found: Problem[] = name.trim()
-      ? []
-      : [{ id: "lz-orgname", label: "Name", text: "Gib der Organisation einen Namen." }];
-    setProblems(found);
-    if (found.length) {
-      return;
-    }
-    const body = { name: name.trim(), mode, sort: org?.sort ?? 0 };
-    setBusy(true);
-    setError(null);
-    (org ? updateOrg(org.id, body) : createOrg(body)).then(
-      (orgs) => onSaved(orgs, body.name),
-      (problem: unknown) => {
-        setBusy(false);
-        setError(errorText(problem, "Die Organisation konnte nicht gespeichert werden."));
-      },
-    );
-  };
-  return (
-    <form className="detail-body settings-form" onSubmit={submit} noValidate>
-      <h3>{org ? `${org.name} bearbeiten` : "Organisation anlegen"}</h3>
-      <RequiredNote />
-      <ErrorSummary problems={problems} />
-      <div className="form-grid">
-        <Field label="Name" id="lz-orgname" required error={problemFor(problems, "lz-orgname")}>
-          {(control) => (
-            <input
-              {...control}
-              type="text"
-              value={name}
-              maxLength={120}
-              onChange={(event) => setName(event.target.value)}
-            />
-          )}
-        </Field>
-        <Field label="Zählweise" info={<InfoTip term="lizenzen.zaehlweise" />}>
-          {(control) => (
-            <select
-              {...control}
-              value={mode}
-              onChange={(event) => setMode(event.target.value as OrgMode)}
-            >
-              <option value="stellen">Stellen (jede Stelle einzeln)</option>
-              <option value="kontingente">Kontingente (feste Mengen je Bereich)</option>
-            </select>
-          )}
-        </Field>
-      </div>
-      {error && (
-        <p role="alert" className="hint-box hint-bad">
-          {error}
-        </p>
-      )}
-      <div className="actions">
-        <button type="submit" className="button button-primary" disabled={busy}>
-          {org ? "Änderungen speichern" : "Organisation speichern"}
-        </button>
-        <button type="button" className="button button-secondary" onClick={onCancel}>
-          Abbrechen
-        </button>
-      </div>
-    </form>
-  );
-}
-
-/** M365 › Lizenzverwaltung › Pakete: Lizenzgruppen aus Entra und Organisationen. */
+/** M365 › Lizenzverwaltung › Pakete: Lizenzgruppen aus Entra. */
 export function PackagesPage() {
   const canEdit = useCanEditLicensing();
   const [packages, setPackages] = useState<Package[] | null>(null);
-  const [orgs, setOrgs] = useState<Org[] | null>(null);
   const [failed, setFailed] = useState(false);
   const [editing, setEditing] = useState<Package | "neu" | null>(null);
-  const [orgEditing, setOrgEditing] = useState<Org | "neu" | null>(null);
   const [message, setMessage] = useState<FeedbackMessage | null>(null);
   const [refreshing, setRefreshing] = useState(false);
 
   useEffect(() => {
     let active = true;
-    Promise.all([fetchPackages(), fetchOrgs()])
-      .then(([packs, orgList]) => {
+    fetchPackages()
+      .then((packs) => {
         if (active) {
           setPackages(packs);
-          setOrgs(orgList);
         }
       })
       .catch(() => active && setFailed(true));
@@ -504,117 +409,6 @@ export function PackagesPage() {
         </div>
       )}
 
-      {orgs && (
-        <section className="panel" aria-labelledby="lz-orgs">
-          <div className="panel-head">
-            <h2 id="lz-orgs">Organisationen</h2>
-            {canEdit && (
-              <button
-                type="button"
-                className="button button-secondary"
-                aria-expanded={orgEditing !== null}
-                onClick={() => {
-                  setMessage(null);
-                  setOrgEditing("neu");
-                }}
-              >
-                Organisation anlegen
-              </button>
-            )}
-          </div>
-          {orgEditing !== null && (
-            <OrgForm
-              key={orgEditing === "neu" ? "neu" : orgEditing.id}
-              org={orgEditing === "neu" ? null : orgEditing}
-              onCancel={() => setOrgEditing(null)}
-              onSaved={(next, name) => {
-                setOrgs(next);
-                setOrgEditing(null);
-                setMessage({ kind: "status", text: `${name} ist gespeichert.` });
-              }}
-            />
-          )}
-          {orgs.length === 0 ? (
-            <p className="detail-body">
-              Es gibt noch keine Organisation. Stellen gehören immer zu einer Organisation.
-            </p>
-          ) : (
-            <div
-              className="table-wrap card-wrap"
-              tabIndex={0}
-              role="region"
-              aria-label="Organisationen"
-            >
-              <table className="table-cards">
-                <caption className="visually-hidden">Organisationen der Lizenzverwaltung</caption>
-                <thead>
-                  <tr>
-                    <th scope="col">Organisation</th>
-                    <th scope="col">Zählweise</th>
-                    <th scope="col" className="number">
-                      Stellen
-                    </th>
-                    {canEdit && <th scope="col">Aktion</th>}
-                  </tr>
-                </thead>
-                <tbody>
-                  {orgs.map((org) => (
-                    <tr key={org.id}>
-                      <th scope="row">{org.name}</th>
-                      <td data-label="Zählweise">{MODE_LABELS[org.mode]}</td>
-                      <td data-label="Stellen" className="number">
-                        {org.positions}
-                      </td>
-                      {canEdit && (
-                        <td>
-                          <span className="budget-row-actions">
-                            <button
-                              type="button"
-                              className="button button-secondary"
-                              aria-label={`${org.name} bearbeiten`}
-                              onClick={() => {
-                                setMessage(null);
-                                setOrgEditing(org);
-                              }}
-                            >
-                              Bearbeiten
-                            </button>
-                            {org.positions === 0 && (
-                              <ConfirmButton
-                                className="button button-secondary"
-                                aria-label={`${org.name} löschen`}
-                                confirm={{
-                                  title: `Organisation ${org.name} löschen?`,
-                                  text: "Sie hat keine Stellen mehr.",
-                                  action: "Löschen",
-                                  danger: true,
-                                }}
-                                onConfirm={() =>
-                                  deleteOrg(org.id).then(() => {
-                                    setOrgs((current) =>
-                                      (current ?? []).filter((entry) => entry.id !== org.id),
-                                    );
-                                    setMessage({
-                                      kind: "status",
-                                      text: `${org.name} ist gelöscht.`,
-                                    });
-                                  })
-                                }
-                              >
-                                Löschen
-                              </ConfirmButton>
-                            )}
-                          </span>
-                        </td>
-                      )}
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </section>
-      )}
       <Feedback message={message} onClose={() => setMessage(null)} />
     </div>
   );

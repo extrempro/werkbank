@@ -62,11 +62,15 @@ def test_positions_sort_group_export_and_bulk(db: Session) -> None:
         position(editor, "Berta"),
     ]
 
-    listed = reader.get(f"{BASE}/positions", params={"sort": "stelle-ab"}).json()
+    # Unbesetzt ohne Arbeitsplatz und Hardware: nur mit „Ausgeblendete zeigen“
+    default = reader.get(f"{BASE}/positions", params={"sort": "stelle-ab"}).json()
+    assert [entry["name"] for entry in default["items"]] == ["anton"] and default["hidden"] == 2
+    listed = reader.get(f"{BASE}/positions", params={"sort": "stelle-ab", "hidden": "true"}).json()
     assert [entry["name"] for entry in listed["items"]] == ["Cora", "Berta", "anton"]
     assert sorted(listed["ids"]) == sorted(ids)
     grouped = reader.get(
-        f"{BASE}/positions", params={"group": "abteilung", "sort": "stelle-auf", "limit": 2}
+        f"{BASE}/positions",
+        params={"group": "abteilung", "sort": "stelle-auf", "limit": 2, "hidden": "true"},
     ).json()
     assert [entry["name"] for entry in grouped["items"]] == ["anton", "Cora"]
     assert grouped["groups"] == [
@@ -76,7 +80,9 @@ def test_positions_sort_group_export_and_bulk(db: Session) -> None:
     ]
     assert reader.get(f"{BASE}/positions", params={"sort": "x;y"}).status_code == 422
 
-    exported = reader.post(f"{BASE}/positions/export", json={"sort": "stelle-auf"}, headers=HEADERS)
+    exported = reader.post(
+        f"{BASE}/positions/export", json={"sort": "stelle-auf", "hidden": True}, headers=HEADERS
+    )
     assert exported.status_code == 200
     text = sheet(exported.content)
     assert "Besetzt durch" in text and text.index("anton") < text.index("Cora")

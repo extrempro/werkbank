@@ -353,7 +353,9 @@ test("Tickets: Verschieben mit Übergabenotiz, der neue Bereich sieht die Notiz"
     .fill("Heizung im Serverraum, bitte ansehen.");
   await expectNoA11yViolations(page);
   await dialog.getByRole("button", { name: "Verschieben" }).click();
-  await expect(page.getByText(/Das Ticket liegt jetzt im Bereich/)).toBeVisible();
+  await expect(
+    page.getByText(/Das Ticket liegt jetzt im Bereich/),
+  ).toBeVisible();
 
   // Im neuen Bereich steht die Notiz im Verlauf
   const target = await apiAs(browser, ["Tickets.Nutzer"], s.other);

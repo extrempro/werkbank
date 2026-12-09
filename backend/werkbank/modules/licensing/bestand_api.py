@@ -1,8 +1,8 @@
 """Lizenz einer Stelle im IT-Bestand (für alle, die den IT-Bestand lesen).
 
-Verknüpfung: eine Stelle der Lizenzverwaltung, die von Hand mit der Stelle im IT-Bestand
-verknüpft ist, sonst über die Person (Objekt-ID) auf einer Stelle oder in einem Kontingent.
-Der Verweis in die Lizenzverwaltung steht nur für den Lizenz-Verwalter in der Antwort.
+Die Stelle ist dieselbe wie in der Lizenzverwaltung (gemeinsamer Stellenplan); geplant ist, was
+ihr Lizenz-Teil plant. Plant er nichts und steht die Person in einem Kontingent, gilt das
+Kontingent. Der Verweis in die Lizenzverwaltung steht nur für die Lizenzverwaltung in der Antwort.
 """
 
 from datetime import datetime
@@ -39,7 +39,7 @@ class ServiceOut(BaseModel):
 
 
 class InventoryLicenseOut(BaseModel):
-    # Verknüpft über: „manuell“, „person“ (Stelle) oder „kontingent“; None: keine Verknüpfung
+    # Lizenz über: „stelle“ (Lizenz-Teil der Stelle plant Pakete) oder „kontingent“; None: nichts
     via: str | None
     # Geplante Pakete und ihre Lizenzen, Basispaket zuerst (mit Komma getrennt)
     planned_package: str | None
@@ -64,30 +64,22 @@ def position_license(
     if inv is None:
         raise HTTPException(status_code=404, detail="Nicht gefunden")
     packs = {row.id: row for row in db.scalars(select(LicPackage))}
-    lic = db.scalar(select(LicPosition).where(LicPosition.inventory_position_id == inv.id).limit(1))
-    via: str | None = "manuell" if lic else None
+    lic = db.scalar(select(LicPosition).where(LicPosition.inventory_position_id == inv.id))
+    via: str | None = "stelle" if lic is not None and lic.packages else None
     quota: LicQuota | None = None
     oid = inv.person_oid
-    if lic is None and oid:
-        lic = db.scalar(
-            select(LicPosition)
-            .where(LicPosition.person_oid == oid)
-            .order_by(LicPosition.id)
+    if via is None and oid:
+        quota = db.scalar(
+            select(LicQuota)
+            .join(LicQuotaMember, LicQuotaMember.quota_id == LicQuota.id)
+            .where(LicQuotaMember.person_oid == oid)
             .limit(1)
         )
-        via = "person" if lic else None
-        if lic is None:
-            quota = db.scalar(
-                select(LicQuota)
-                .join(LicQuotaMember, LicQuotaMember.quota_id == LicQuota.id)
-                .where(LicQuotaMember.person_oid == oid)
-                .limit(1)
-            )
-            via = "kontingent" if quota else None
-    if lic is not None and lic.person_oid:
-        oid = lic.person_oid
+        via = "kontingent" if quota else None
     planned_ids = (
-        lic.package_ids if lic else ([quota.package_id] if quota and quota.package_id else [])
+        lic.package_ids
+        if via == "stelle" and lic is not None
+        else ([quota.package_id] if quota and quota.package_id else [])
     )
     planned = sorted(
         (packs[pid] for pid in planned_ids if pid in packs),
@@ -109,10 +101,10 @@ def position_license(
     manager = user.has_any_role(Role.LICENSE_READER, Role.LICENSE_MANAGER)
     manage_path = None
     if manager:
-        if lic is not None:
+        if quota is not None and via == "kontingent":
+            manage_path = f"/m365/lizenzverwaltung/kontingente?abteilung={quota.department_id}"
+        elif lic is not None:
             manage_path = f"/m365/lizenzverwaltung/stellen?auswahl={lic.id}"
-        elif quota is not None:
-            manage_path = f"/m365/lizenzverwaltung/kontingente?organisation={quota.org_id}"
         else:
             manage_path = "/m365/lizenzverwaltung/stellen"
     return InventoryLicenseOut(

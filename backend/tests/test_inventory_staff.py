@@ -213,13 +213,29 @@ def test_positions_numbers_and_people(db: Session) -> None:
     vacant = editor.put(url, json={**body, "person": None}, headers=HEADERS).json()
     assert vacant["person"] is None
     assert reader.get(url).json()["number"] == position["number"]
-    listed = reader.get(f"{BASE}/positions").json()
-    assert listed["total"] == 2
+    # Unbesetzt, ohne Arbeitsplatz und Hardware: im IT-Bestand ausgeblendet
+    default = reader.get(f"{BASE}/positions").json()
+    assert default["total"] == 0 and default["hidden"] == 2
+    listed = reader.get(f"{BASE}/positions", params={"hidden": "true"}).json()
+    assert listed["total"] == 2 and listed["hidden"] == 2
     assert {entry["id"] for entry in listed["items"]} == {position["id"], second["id"]}
+    assert all(entry["hidden"] for entry in listed["items"])
+    # Name ohne Konto und Beschäftigungsgruppe gehören zur gemeinsamen Stelle
+    texted = editor.put(
+        url,
+        json={**body, "person": None, "person_text": "Ina Ohnekonto", "staff_group": "EG 5"},
+        headers=HEADERS,
+    ).json()
+    assert texted["person_text"] == "Ina Ohnekonto" and texted["staff_group"] == "EG 5"
+    assert "Ina Ohnekonto (ohne Konto)" in texted["events"][0]["text"]
     # Suche und Seiten im Backend
-    found = reader.get(f"{BASE}/positions", params={"q": "einkauf"}).json()
+    found = reader.get(f"{BASE}/positions", params={"q": "ohnekonto", "hidden": "true"}).json()
     assert [entry["id"] for entry in found["items"]] == [position["id"]]
-    paged = reader.get(f"{BASE}/positions", params={"limit": 1, "offset": 1}).json()
+    found = reader.get(f"{BASE}/positions", params={"q": "einkauf", "hidden": "true"}).json()
+    assert [entry["id"] for entry in found["items"]] == [position["id"]]
+    paged = reader.get(
+        f"{BASE}/positions", params={"limit": 1, "offset": 1, "hidden": "true"}
+    ).json()
     assert paged["total"] == 2 and len(paged["items"]) == 1
     assert reader.get(f"{BASE}/positions", params={"limit": 201}).status_code == 422
 

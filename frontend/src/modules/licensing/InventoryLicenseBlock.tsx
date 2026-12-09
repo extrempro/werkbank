@@ -6,8 +6,7 @@ import { fetchInventoryLicense, type InventoryLicense } from "./api";
 import { ServiceList } from "./shared";
 
 const VIA_LABELS = {
-  manuell: "von Hand verknüpft",
-  person: "über die Person",
+  stelle: "an dieser Stelle geplant",
   kontingent: "über ein Kontingent",
 } as const;
 

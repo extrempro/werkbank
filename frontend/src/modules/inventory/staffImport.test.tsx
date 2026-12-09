@@ -86,6 +86,8 @@ const anna: StaffRow = {
   candidates: [],
   chosen: false,
   action: "wechsel",
+  no_account: false,
+  text: "",
   note: "",
   hints: [],
   position: null,
@@ -282,5 +284,50 @@ describe("Abgleich Personalliste im IT-Bestand", () => {
         people: [{ row_id: "Personalliste:3", oid: "o-kim2" }],
       }),
     );
+  });
+
+  it("zeigt Zeilen ohne Konto als Name auf der Stelle, auch in der Lizenzverwaltung", async () => {
+    const nora: StaffRow = {
+      ...anna,
+      id: "Personalliste:4",
+      name: "Nora Nirgends",
+      person: null,
+      match: "nicht_gefunden",
+      action: "anlegen",
+      no_account: true,
+      text: "Nora Nirgends",
+      note: "Kein Konto in Entra gefunden: Name ohne Konto.",
+      current: [],
+    };
+    const vacant: StaffRow = {
+      ...nora,
+      id: "Personalliste:5",
+      name: "",
+      match: "ohne_namen",
+      text: "",
+      note: "Ohne Namen (freie Stelle).",
+    };
+    stubFetch({
+      "GET /api/licensing/name-links": [],
+      "POST /api/inventory/staff-import/read": { sheets: [sheet] },
+      "POST /api/inventory/staff-import/cost-centers": { ...centers, cost_centers: [] },
+      "POST /api/inventory/staff-import/preview": {
+        rows: [nora, vacant],
+        departments: [],
+        missing: [],
+        counts: { anlegen: 2 },
+        people_error: "",
+      },
+    });
+    render(<StaffImportPage area="Lizenzverwaltung" />);
+    expect(screen.getByText("Lizenzverwaltung")).toBeTruthy();
+    fireEvent.change(screen.getByLabelText(/Excel-Datei/), {
+      target: { files: [new File(["x"], "liste.xlsx")] },
+    });
+    fireEvent.click(await screen.findByRole("button", { name: "Weiter zu den Kostenstellen" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Weiter zur Vorschau" }));
+    expect(await screen.findByText("Nora Nirgends")).toBeTruthy();
+    expect(screen.getByText("ohne Konto in Entra")).toBeTruthy();
+    expect(screen.getByText("frei")).toBeTruthy();
   });
 });

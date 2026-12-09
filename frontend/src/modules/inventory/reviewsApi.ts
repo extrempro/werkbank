@@ -1,0 +1,91 @@
+import { downloadFile, getJson, postJson } from "../../api";
+import type { BulkDone, BulkPreview } from "../../components/Bulk";
+
+/** Vorgänge „Zusammenführung prüfen“ aus dem Zusammenlegen der Stellenpläne. */
+const BASE = "/api/stellenplan/reviews";
+
+export type ReviewKind = "gleiche_person" | "kostenstelle" | "kontingente" | "verknuepfung";
+export type ReviewStatus = "offen" | "gelassen" | "erledigt";
+export type ReviewAction =
+  "zusammenfuehren" | "abteilung" | "umbenennen" | "kontingente" | "lassen";
+
+export const REVIEW_KIND_LABELS: Record<ReviewKind, string> = {
+  gleiche_person: "Gleiche Person auf mehreren Stellen",
+  kostenstelle: "Kostenstelle ohne Abteilung",
+  kontingente: "Kontingente ohne Abteilung",
+  verknuepfung: "Verknüpfung widerspricht der Person",
+};
+
+export interface ReviewPosition {
+  id: number;
+  number: string;
+  name: string;
+  department: string;
+  person_oid: string | null;
+  person_name: string;
+  person_text: string;
+  staff_group: string;
+  hardware: number;
+  workplaces: number;
+  /** Lizenz-Teil der Stelle (ID in der Lizenzverwaltung) und geplante Pakete */
+  license_id: number | null;
+  packages: string[];
+}
+
+export interface PositionReview {
+  id: number;
+  kind: ReviewKind;
+  kind_label: string;
+  status: ReviewStatus;
+  /** Was nicht stimmt, in einem Satz */
+  summary: string;
+  positions: ReviewPosition[];
+  department_id: number | null;
+  department: string;
+  detail: Record<string, unknown>;
+  /** Aktionen, die der Server für diesen Vorgang anbietet */
+  actions: { action: ReviewAction; label: string }[];
+  created_at: string;
+  closed_at: string | null;
+  closed_by: string;
+  resolution: string;
+}
+
+export interface ReviewList {
+  items: PositionReview[];
+  open_counts: Partial<Record<ReviewKind, number>>;
+}
+
+export const fetchReviews = (status: "offen" | "erledigt" | "alle"): Promise<ReviewList> =>
+  getJson(`${BASE}?status=${status}`);
+export const mergeReview = (id: number, keepId: number, mergeId: number): Promise<PositionReview> =>
+  postJson(`${BASE}/${id}/zusammenfuehren`, { keep_id: keepId, merge_id: mergeId });
+export const setReviewDepartment = (
+  id: number,
+  departmentId: number,
+  remember: boolean,
+): Promise<PositionReview> =>
+  postJson(`${BASE}/${id}/abteilung`, { department_id: departmentId, remember });
+export const renameReviewDepartment = (id: number, name: string): Promise<PositionReview> =>
+  postJson(`${BASE}/${id}/umbenennen`, { name });
+export const moveReviewQuotas = (id: number, departmentId: number): Promise<PositionReview> =>
+  postJson(`${BASE}/${id}/kontingente`, { department_id: departmentId });
+export const keepReview = (id: number, reason: string): Promise<PositionReview> =>
+  postJson(`${BASE}/${id}/lassen`, { reason });
+export const reopenReview = (id: number): Promise<PositionReview> =>
+  postJson(`${BASE}/${id}/oeffnen`);
+export const previewReviewBulk = (body: { ids: number[]; reason: string }): Promise<BulkPreview> =>
+  postJson(`${BASE}/bulk/preview`, body, { quiet: true });
+export const applyReviewBulk = (body: { ids: number[]; reason: string }): Promise<BulkDone> =>
+  postJson(`${BASE}/bulk/apply`, body);
+export const exportReviews = (
+  status: "offen" | "erledigt" | "alle",
+  ids?: number[],
+): Promise<void> =>
+  downloadFile(
+    `${BASE}/export`,
+    ids ? { ids, status } : { ids: null, status },
+    "zusammenfuehrung.xlsx",
+  );
+export const fetchReviewDepartments = (): Promise<{ id: number; name: string }[]> =>
+  getJson(`${BASE}/departments`);

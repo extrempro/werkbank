@@ -48,21 +48,13 @@ def test_context_fix_and_accept(manager: tuple[TestClient, FakeDirectory], db: S
     directory.member_lists = {GROUP_FULL: [], GROUP_LIMITED: [INA]}
     full = post(client, "/packages", {"name": "E3 full", "group_oid": GROUP_FULL})
     limited = post(client, "/packages", {"name": "E3 limited", "group_oid": GROUP_LIMITED})
-    org = post(client, "/orgs", {"name": "Organisation A"})[0]
     ina = {"oid": PERSON, "name": "Ina Beispiel", "upn": "ina@example.com"}
     stelle = post(
         client,
         "/positions",
-        {
-            "org_id": org["id"],
-            "title": "Sachbearbeitung",
-            "person": ina,
-            "package_ids": [full["id"]],
-        },
+        {"title": "Sachbearbeitung", "person": ina, "package_ids": [full["id"]]},
     )
-    frei = post(
-        client, "/positions", {"org_id": org["id"], "title": "Frei", "package_ids": [full["id"]]}
-    )
+    frei = post(client, "/positions", {"title": "Frei", "package_ids": [full["id"]]})
     assert client.post(f"{BASE}/packages/refresh", headers=HEADERS).status_code == 200
 
     entries = _entries(client)
@@ -73,9 +65,9 @@ def test_context_fix_and_accept(manager: tuple[TestClient, FakeDirectory], db: S
     assert other["person_oid"] == PERSON and other["person_upn"] == "ina@example.com"
     assert other["position"] == {
         "id": stelle["id"],
+        "number": stelle["number"],
         "title": "Sachbearbeitung",
-        "org_name": "Organisation A",
-        "cost_center": "",
+        "department": "",
     }
     assert other["fixes"] == [
         {"action": "paket_tauschen", "label": "Plan an Entra anpassen", "after": "E3 limited"}
