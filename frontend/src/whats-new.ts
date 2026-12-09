@@ -25,11 +25,14 @@ export interface WhatsNewSlide {
 
 export interface WhatsNewRelease {
   version: string;
+  /** Datum der Version wie in release-notes.ts (JJJJ-MM-TT) */
+  date: string;
   slides: readonly WhatsNewSlide[];
 }
 
 const STELLENPLAN: WhatsNewRelease = {
   version: "0.262.0",
+  date: "2026-12-09",
   slides: [
     {
       area: "IT-Bestand und Lizenzverwaltung",
@@ -65,6 +68,7 @@ const STELLENPLAN: WhatsNewRelease = {
 
 const SOFTWARE: WhatsNewRelease = {
   version: "0.244.0",
+  date: "2026-12-06",
   slides: [
     {
       area: "IT-Bestand",

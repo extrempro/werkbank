@@ -71,7 +71,7 @@ Weitere Module (z. B. Lizenzen, Zertifikate, Firewall-Konfiguration) sollen spä
 | Branches | Arbeit nur auf Feature-Branches (`feature/…`, `fix/…`, `docs/…`). `main` ist geschützt. |
 | Merge | Nur per Pull Request mit grünen Checks. PRs erstellt Claude **nur auf ausdrückliche Aufforderung**. |
 | Commits | Conventional Commits (`feat:`, `fix:`, `docs:`, `chore:`, `security:` …) |
-| Versionen | SemVer. Jeder PR, der die Anwendung ändert, hebt die Version an. Nach dem Mergen legt der Workflow `release.yml` Tag `vX.Y.Z` und GitHub Release mit dem Abschnitt aus `CHANGELOG.md` an. Was Anwender bemerken, steht zusätzlich in der App unter „Neuigkeiten“ (`frontend/src/release-notes.ts`). |
+| Versionen | SemVer. Jeder PR, der die Anwendung ändert, hebt die Version an. Nach dem Mergen legt der Workflow `release.yml` Tag `vX.Y.Z` und GitHub Release mit dem Abschnitt aus `CHANGELOG.md` an. Was Anwender bemerken, steht zusätzlich in der App unter „Neuigkeiten“ (`frontend/src/release-notes.ts`): zuerst die neuesten 10 Versionen, „Weitere anzeigen“ bzw. „Alle anzeigen“, Suche über alle Versionen mit markierten Treffern; ein Link `#version-X.Y.Z` und noch ungelesene Versionen klappen die Liste bis dorthin auf. Die Texte lädt die Werkbank erst auf dieser Seite nach; Version und Hinweis „neu“ kommen aus `releaseInfo.ts` (seit 0.266.0). |
 | Abhängigkeiten | Dependabot (pip, npm, Docker, Docker Compose, GitHub Actions) |
 | Statische Analyse | CodeQL (GitHub Code Scanning) und Semgrep |
 | Secret Scanning | GitHub Secret Scanning mit Push Protection, zusätzlich Betterleaks (Nachfolger von gitleaks) |

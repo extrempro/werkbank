@@ -58,6 +58,28 @@ test("Neuigkeiten zeigen Bilder vorher und nachher und öffnen sie groß", async
   await expect(before).toBeFocused();
 });
 
+test("Neuigkeiten: zuerst die neuesten, weitere auf Wunsch, Suche über alle", async ({
+  page,
+}) => {
+  await loginAs(page, ["Evergreen.Reader"], "Nora Neu");
+  await page.goto("/neuigkeiten");
+  const versions = page.getByRole("heading", { level: 2, name: /^Version / });
+  await expect(versions).toHaveCount(10);
+  await expect(page.getByText(/^10 von \d+$/)).toBeVisible();
+  await page.getByRole("button", { name: "Weitere anzeigen" }).click();
+  await expect(versions).toHaveCount(20);
+  await expectNoA11yViolations(page);
+  await page.getByLabel("In den Neuigkeiten suchen").fill("Evergreen");
+  await expect(
+    page.getByRole("heading", { level: 2, name: "Version 0.1.0" }),
+  ).toBeVisible();
+  await expect(page.locator(".news mark").first()).toHaveText(/evergreen/i);
+  await expect(
+    page.getByRole("button", { name: "Weitere anzeigen" }),
+  ).toHaveCount(0);
+  await expectNoA11yViolations(page);
+});
+
 test("Release Notes je Person ausschalten: kein Eintrag, kein Hinweis", async ({
   page,
   browser,
@@ -138,7 +160,8 @@ test("„Was ist neu“ nach der Anmeldung, einmal je großem Release", async ({
     .click();
   await expect(dialog).toBeVisible();
   await dialog.getByRole("button", { name: "Schließen" }).click();
-  // Frühere große Releases haben ihren Knopf im eigenen Abschnitt
+  // Frühere große Releases haben ihren Knopf im eigenen Abschnitt (Link klappt bis dorthin auf)
+  await page.goto("/neuigkeiten#version-0.244.0");
   await page
     .getByRole("button", { name: "Highlights ansehen: Version 0.244.0" })
     .click();

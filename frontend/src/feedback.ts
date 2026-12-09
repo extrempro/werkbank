@@ -1,6 +1,6 @@
 import { getJson, postJson, putJson } from "./api";
 import { ADMIN_FEEDBACK_PATH } from "./navigation";
-import { RELEASES } from "./release-notes";
+import { CURRENT_VERSION } from "./releaseInfo";
 
 export type FeedbackKind = "fehler" | "idee";
 export type FeedbackStatus = "neu" | "in_arbeit" | "erledigt" | "abgelehnt";
@@ -115,7 +115,7 @@ export function watchBrowserErrors(): void {
 /** Was mit einem Fehlerbericht zusätzlich mitgeht (sichtbar vor dem Senden). */
 export function technicalInfo(): { version: string; window: string; browser_errors: string[] } {
   return {
-    version: RELEASES[0]?.version ?? "",
+    version: CURRENT_VERSION,
     window: `${window.innerWidth} × ${window.innerHeight}`,
     browser_errors: recentBrowserErrors(),
   };

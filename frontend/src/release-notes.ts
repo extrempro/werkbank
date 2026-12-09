@@ -40,6 +40,36 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.266.0",
+    date: "2026-12-09",
+    summary: "Neuigkeiten übersichtlicher: zuerst die neuesten Versionen, dazu eine Suche.",
+    sections: [
+      {
+        area: "Werkbank",
+        entries: [
+          "Die Neuigkeiten zeigen zuerst die neuesten zehn Versionen. Mit „Weitere anzeigen“ holst du ältere dazu, mit „Alle anzeigen“ alle.",
+          "Neu ist die Suche über alle Versionen: So findest du schnell, wann etwas dazukam. Die Treffer sind markiert.",
+          "Hast du mehrere Versionen noch nicht gesehen, zeigt die Seite alle seit deinem letzten Besuch.",
+          "Die Werkbank lädt etwas schneller, weil sie die Texte der Neuigkeiten erst lädt, wenn du sie öffnest.",
+        ],
+        images: [
+          {
+            file: "0.266.0-neuigkeiten-vorher.webp",
+            label: "Vorher",
+            alt: "Neuigkeiten ohne Suche: alle Versionen untereinander, beginnend mit Version 0.265.0",
+            caption: "Vorher: alle Versionen auf einmal",
+          },
+          {
+            file: "0.266.0-neuigkeiten-nachher.webp",
+            label: "Nachher",
+            alt: "Neuigkeiten mit Suchfeld: Suche nach Kontingent findet 6 Versionen, das Wort ist im Text markiert",
+            caption: "Nachher: Suche mit markierten Treffern, sonst die neuesten zehn Versionen",
+          },
+        ],
+      },
+    ],
+  },
+  {
     version: "0.265.0",
     date: "2026-12-09",
     summary:
@@ -5376,23 +5406,5 @@ export const RELEASES: readonly Release[] = [
   },
 ];
 
-export const CURRENT_VERSION = RELEASES[0]?.version ?? "";
-
-const SEEN_KEY = "werkbank-neuigkeiten-gesehen";
-
-/** true, wenn die Person die Neuigkeiten der aktuellen Version noch nicht geöffnet hat. */
-export function hasUnseenRelease(): boolean {
-  try {
-    return window.localStorage.getItem(SEEN_KEY) !== CURRENT_VERSION;
-  } catch {
-    return false;
-  }
-}
-
-export function markReleaseSeen(): void {
-  try {
-    window.localStorage.setItem(SEEN_KEY, CURRENT_VERSION);
-  } catch {
-    // Speicher gesperrt: Der Hinweis „neu“ bleibt dann stehen.
-  }
-}
+// Für ältere Importe; neue Stellen nutzen releaseInfo.ts (lädt die Texte nicht mit)
+export { CURRENT_VERSION, hasUnseenRelease, markReleaseSeen } from "./releaseInfo";

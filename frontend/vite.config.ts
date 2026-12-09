@@ -62,8 +62,14 @@ function pdfjsAssets(): Plugin {
   };
 }
 
+// Version aus package.json (für Kontomenü und Rückmeldungen, ohne die ganzen Neuigkeiten zu laden)
+const APP_VERSION = (
+  JSON.parse(readFileSync(resolve("package.json"), "utf-8")) as { version: string }
+).version;
+
 export default defineConfig({
   plugins: [react(), serviceWorkerVersion(), pdfjsAssets()],
+  define: { __APP_VERSION__: JSON.stringify(APP_VERSION) },
   build: {
     outDir: "dist",
     sourcemap: false,
