@@ -18,7 +18,7 @@ from tests.test_auth import client_for, login_as, make_app
 from tests.test_netbird import CHECKER, CONFIG, configure_watch, fetched
 from tests.test_netbird import db as netbird_db  # noqa: F401  (Fixture)
 from werkbank.config import Settings
-from werkbank.core.models import User
+from werkbank.core.models import AuditLog, User
 from werkbank.core.sessions import now_utc
 from werkbank.modules.monitoring.netbird import collector, sample, watch
 from werkbank.modules.monitoring.netbird.areas import build_scope, watch_of, watched_by_areas
@@ -383,3 +383,74 @@ def test_admin_area_with_policy_prefixes(db: Session, tmp_path: Path) -> None:
         p["name"].startswith("pol-beispiel-") for p in row["prefix_policies"]
     )
     assert {p["id"] for p in data["policies"]} >= {p["id"] for p in row["prefix_policies"]}
+
+
+# --- Umfang pflegen mit „Bestätigen“ (0.258.0) ---------------------------------------------------
+
+
+def test_confirmers_maintain_scope_without_overlap(db: Session, tmp_path: Path) -> None:
+    settings = setup(db, tmp_path)
+    it = area(db, "IT", [IT], policy_prefixes=["pol-beispiel-it"])
+    sales = area(
+        db,
+        "Vertrieb",
+        [VERTRIEB],
+        prefixes=["grp-beispiel-v"],
+        policy_prefixes=["pol-beispiel-server"],
+    )
+    everything = area(db, "Alles", [], all_groups=True)
+    client = client_for(make_app(settings))
+    reader = person(client, db, "nbs-reader", ["NetBird.Reader"])
+    grant(db, it.id, reader)
+    assert client.get(f"{BASE}/areas/{it.id}/scope").status_code == 403
+    assert client.get(f"{BASE}/areas/{sales.id}/scope").status_code == 404
+
+    approver = person(client, db, "nbs-approver", ["NetBird.Reader"])
+    grant(db, it.id, approver, role="bestaetigen")
+    grant(db, everything.id, approver, role="bestaetigen")
+    scope = client.get(f"{BASE}/areas/{it.id}/scope").json()
+    taken = {g["id"]: g["taken"] for g in scope["catalog"]}
+    # „Alle Gruppen“ zählt bei der Überschneidung nicht mit
+    assert taken["g-vertrieb"] is True and taken["g-router"] is False and taken["g-it"] is False
+    assert "Vertrieb" not in str(scope)  # keine Namen fremder Bereiche
+
+    def put(**body: Any) -> Any:
+        data = {"groups": [IT], "prefixes": [], "policy_prefixes": ["pol-beispiel-it"], **body}
+        return client.put(f"{BASE}/areas/{it.id}/scope", json=data, headers=HEADERS)
+
+    ok = put(groups=[IT, ROUTER], policy_prefixes=["pol-beispiel-it", "pol-beispiel-dev"])
+    assert ok.status_code == 200, ok.text
+    assert [g["id"] for g in ok.json()["groups"]] == ["g-it", "g-router"]
+    assert ok.json()["policy_prefixes"] == ["pol-beispiel-it", "pol-beispiel-dev"]
+
+    taken_group = put(groups=[IT, VERTRIEB])
+    assert taken_group.status_code == 422
+    assert "„grp-beispiel-vertrieb“ gehört schon zu einem anderen Bereich" in taken_group.text
+    hits = put(prefixes=["grp-beispiel"])
+    assert hits.status_code == 422 and "trifft Gruppen anderer Bereiche" in hits.text
+    future = put(prefixes=["grp-beispiel-vx"])  # trifft heute nichts, aber künftige Gruppen
+    assert future.status_code == 422 and "überschneidet sich" in future.text
+    policy = put(policy_prefixes=["pol-beispiel-s"])
+    assert policy.status_code == 422 and "Policy-Präfix" in policy.text
+    assert put(groups=[], policy_prefixes=[]).status_code == 422
+
+    # Was die Verwaltung schon so eingestellt hat, bleibt beim Speichern erlaubt
+    db.refresh(it)
+    it.prefixes = ["grp-beispiel-"]
+    db.commit()
+    kept = put(groups=[IT, ROUTER], prefixes=["grp-beispiel-"])
+    assert kept.status_code == 200, kept.text
+
+    # Bereich mit „Alle Gruppen“ ändert nur die Verwaltung
+    assert (
+        client.put(
+            f"{BASE}/areas/{everything.id}/scope",
+            json={"groups": [IT]},
+            headers=HEADERS,
+        ).status_code
+        == 409
+    )
+    audit = db.scalars(
+        select(AuditLog).where(AuditLog.action == "netbird.bereich_umfang_geaendert")
+    ).all()
+    assert len(audit) == 2 and (audit[-1].details or {})["praefixe"] == ["grp-beispiel-"]

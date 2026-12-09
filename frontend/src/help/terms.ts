@@ -378,6 +378,11 @@ export const HELP = {
     text: "Ein Bereich fasst Gruppen aus NetBird zusammen, zum Beispiel für die IT oder eine andere Abteilung. Du siehst nur die Bereiche, die für dich freigegeben sind.",
     topic: ["it-monitoring", "netbird-bereiche"],
   },
+  "netbird.bereich_pflegen": {
+    term: "Bereich pflegen",
+    text: "Wer im Bereich bestätigt, pflegt dessen Gruppen und Präfixe. Was du ergänzt, darf zu keinem anderen Bereich gehören; Name und Rechte ändert die NetBird-Verwaltung.",
+    topic: ["it-monitoring", "netbird-bereiche"],
+  },
   "netbird.bereich_praefix": {
     term: "Präfix für Gruppen",
     text: "Alle Gruppen, deren Name so beginnt, gehören zum Bereich, auch neue. Diese Gruppen überwacht die Werkbank zugleich auf Änderungen.",

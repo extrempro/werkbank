@@ -1952,6 +1952,10 @@ export const AREAS: readonly Area[] = [
                 ],
               },
               {
+                kind: "text",
+                text: "Hast du in einem Bereich „Bestätigen“, pflegst du seine Gruppen und Präfixe selbst: Oben auf den Seiten von NetBird steht unter der Auswahl „Bereich … pflegen“. Dort ergänzt oder entfernst du Gruppen, Präfixe für Gruppen und Präfixe für Policies und speicherst nach einer Rückfrage. Neu dazukommen darf nur, was zu keinem anderen Bereich gehört; sonst nennt die Werkbank den Grund. Gruppen anderer Bereiche stehen gar nicht erst zur Wahl. Name, Freigaben und Löschen bleiben bei der Stufe „System-Admin“, ebenso Bereiche mit „Alle Gruppen“.",
+              },
+              {
                 kind: "hint",
                 text: "Die Gruppen der Bereiche, einzeln gewählt oder über Präfixe, überwacht die Werkbank zugleich unter Gruppen & Policies auf Änderungen. „Alle Gruppen“ macht nichts zusätzlich überwacht. Gruppen ohne Bereich sieht nur der System-Admin; dazu erscheint bei ihm eine Aufgabe. Die früheren Präfixe für Gruppen aus der Verwaltung stehen nach dem Update im Bereich „Überwachte Gruppen“, den nur System-Admins sehen, bis du ihn umbenennst, aufteilst oder Freigaben ergänzt.",
               },

@@ -201,3 +201,92 @@ test("Fremder NetBird-Bereich zeigt Peers nur mit Namen", async ({ page }) => {
     .click();
   await expect(page.getByText("1 von 1 Peers")).toBeVisible();
 });
+
+test("NetBird-Bereich pflegen mit „Bestätigen“, ohne fremde Gruppen", async ({
+  page,
+}) => {
+  await loadSample(page);
+  await loginAs(page, ["NetBird.Reader"], "Nora NetBird");
+  await loginAs(page, ADMIN_ROLES, "Sven System");
+  const overview = (await (
+    await page.request.get("/api/monitoring/netbird/areas")
+  ).json()) as { people: { id: string; name: string }[] };
+  const nora = overview.people.find((p) => p.name === "Nora NetBird")!;
+  const create = (body: object) =>
+    page.request.post("/api/monitoring/netbird/areas", {
+      headers: { Origin: ORIGIN },
+      data: body,
+    });
+  expect(
+    (
+      await create({
+        name: "Team IT",
+        groups: [{ id: "g-it" }],
+        grants: [{ user_id: nora.id, role: "bestaetigen" }],
+      })
+    ).status(),
+  ).toBe(201);
+  expect(
+    (
+      await create({
+        name: "Vertrieb",
+        groups: [{ id: "g-vertrieb" }],
+        grants: [],
+      })
+    ).status(),
+  ).toBe(201);
+
+  await loginAs(page, ["NetBird.Reader"], "Nora NetBird");
+  await page.goto("/monitoring/netbird");
+  await page.getByRole("link", { name: "Bereich „Team IT“ pflegen" }).click();
+  await expect(
+    page.getByRole("heading", { level: 1, name: "Bereich pflegen" }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("list", { name: "Gewählte Gruppen" }),
+  ).toContainText("grp-beispiel-it");
+  await expectNoA11yViolations(page);
+
+  // Gruppe eines anderen Bereichs steht nicht zur Wahl
+  const combo = page.getByRole("combobox", { name: "Gruppe hinzufügen" });
+  await combo.fill("grp-beispiel-vertrieb");
+  await expect(page.getByText("Keine freie Gruppe gefunden.")).toBeVisible();
+  await combo.fill("grp-beispiel-router");
+  await page.getByRole("option", { name: /grp-beispiel-router/ }).click();
+
+  // Ein Präfix, das fremde Gruppen trifft, lehnt der Server mit Grund ab
+  await page.getByLabel(/^Präfix hinzufügen/).fill("grp-beispiel-v");
+  await page
+    .getByRole("button", { name: "Hinzufügen – Präfix für Gruppen" })
+    .click();
+  await page.getByRole("button", { name: "Speichern" }).click();
+  await page
+    .getByRole("alertdialog")
+    .getByRole("button", { name: "Speichern" })
+    .click();
+  await expect(page.getByRole("alert")).toContainText(
+    "trifft Gruppen anderer Bereiche",
+  );
+
+  await page
+    .getByRole("alert")
+    .getByRole("button", { name: "Meldung schließen" })
+    .click();
+
+  // Ohne das Präfix klappt es
+  await page
+    .getByRole("button", { name: "Präfix grp-beispiel-v entfernen" })
+    .click();
+  await page.getByRole("button", { name: "Speichern" }).click();
+  await page
+    .getByRole("alertdialog")
+    .getByRole("button", { name: "Speichern" })
+    .click();
+  await expect(
+    page.getByText("Der Bereich „Team IT“ wurde gespeichert."),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("list", { name: "Gewählte Gruppen" }),
+  ).toContainText("grp-beispiel-router");
+  await expectNoA11yViolations(page);
+});
