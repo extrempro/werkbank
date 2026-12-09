@@ -4,6 +4,16 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.266.0] – 2026-12-09
+
+### Geändert
+
+- **Neuigkeiten:** Die Seite zeigt zuerst die neuesten 10 Versionen, darunter „Weitere anzeigen“ und „Alle anzeigen“ (`ShowMore`).
+  - Eine Suche läuft über alle Versionen und markiert die Treffer.
+  - Ein Link `#version-X.Y.Z` und noch ungelesene Versionen klappen die Liste bis dorthin auf.
+- **Ladezeit:** Die Texte der Neuigkeiten (`release-notes.ts`, rund 240 KB) lädt die Werkbank erst auf der Seite „Neuigkeiten“ nach. Version und Hinweis „neu“ kommen aus `releaseInfo.ts`, die Version aus `package.json` (`__APP_VERSION__`). Das Hauptpaket wird dadurch rund 200 KB kleiner.
+- **„Was ist neu“:** Die Folien tragen ihr Datum selbst (`date` in `whats-new.ts`). Ein Test prüft, dass es zur Version in den Neuigkeiten passt.
+
 ## [0.265.0] – 2026-12-09
 
 ### Neu
