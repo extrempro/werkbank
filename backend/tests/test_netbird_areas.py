@@ -245,7 +245,10 @@ def test_notifications_follow_areas(db: Session, tmp_path: Path) -> None:
     assert {sales_approver.id, admin.id} <= server.user_ids
     assert not {it_reader.id, it_approver.id} & server.user_ids
     peer_hints = [
-        e for e in events if e.kind.startswith("monitoring.netbird_h") and "07" in e.title
+        e
+        for e in events
+        # Nur Hinweise zum Peer nb-peer-07; „07“ allein trifft auch Datumsangaben
+        if e.kind.startswith("monitoring.netbird_h") and "nb-peer-07" in e.title
     ]
     assert peer_hints
     for event in peer_hints:
