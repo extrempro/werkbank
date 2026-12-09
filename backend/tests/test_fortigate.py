@@ -998,6 +998,44 @@ def test_path_through_tunnel_and_uplink() -> None:
     assert trace(devices, Flow(ip("10.20.30.20"), ip("10.20.31.10"), "icmp", None)).verdict
 
 
+def test_path_explains_why_not() -> None:
+    from werkbank.modules.monitoring.fortigate.path import Flow, trace
+
+    ip = ipaddress.IPv4Address
+    devices = _devices()
+    # Ohne passende Policy: alle Kandidaten mit Gründen, auch falsche Interfaces
+    ssh = trace(devices, Flow(ip("10.20.30.20"), ip("203.0.113.10"), "tcp", 22))
+    hop = ssh.hops[0]
+    assert hop.candidates and all(row["reasons"] for row in hop.candidates)
+    counts = [len(row["reasons"]) for row in hop.candidates]
+    assert counts == sorted(counts)
+    texts = [reason for row in hop.candidates for reason in row["reasons"]]
+    assert any(text.startswith("Dienst") and "TCP/22" in text for text in texts)
+    assert hop.ingress_why and "verbundenen Netz" in hop.ingress_why
+    assert hop.egress_why.startswith("Route ")
+    # Erwartete Policy: passt sie, steht sie davor oder woran hängt es?
+    ok = trace(devices, Flow(ip("10.40.12.7"), ip("203.0.113.10"), "tcp", 443), expect=18)
+    second = ok.hops[1]
+    assert second.expected is not None
+    assert second.expected["id"] == 18 and second.expected["matches"] is True
+    assert second.expected["reasons"] == []
+    assert ok.hops[0].expected is None  # gibt es auf dem ersten Gerät nicht
+    blocked = trace(devices, Flow(ip("10.40.12.7"), ip("203.0.113.10"), "tcp", 443), expect=15)
+    assert blocked.hops[1].expected and blocked.hops[1].expected["reasons"]
+    assert any("Dienst" in reason for reason in blocked.hops[1].expected["reasons"])
+    assert "kommt von fw-standort-b" in blocked.hops[1].ingress_why
+    # Ausgang von Hand: die Policy wird für dieses Interface gesucht
+    manual = trace(
+        devices, Flow(ip("10.20.30.20"), ip("203.0.113.10"), "tcp", 443), egress="nicht-da"
+    )
+    assert (
+        manual.hops[0].egress == "nicht-da"
+        and manual.hops[0].egress_why == "Ausgang von Hand gesetzt"
+    )
+    assert not manual.allowed and manual.hops[0].candidates
+    assert any("Ausgang nicht-da" in r for r in manual.hops[0].candidates[0]["reasons"])
+
+
 def test_internet_exits_and_topology() -> None:
     from werkbank.modules.monitoring.fortigate.path import internet_exits, topology
 

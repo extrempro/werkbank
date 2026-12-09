@@ -368,6 +368,16 @@ export const HELP = {
     text: "Fragt jedes Gerät auf dem Weg live, welche Policy es für diese Verbindung wählen würde. Nur lesend; weicht das Ergebnis ab, steht es am Gerät.",
     topic: ["it-monitoring", "fortigate-pfad"],
   },
+  "fortigate.erwartete-policy": {
+    term: "Erwartete Policy",
+    text: "Die Policy, die du für diese Verbindung erwartest. Die Analyse sagt je Firewall, ob sie passt, woran es hängt oder welche Policy davor zuerst greift.",
+    topic: ["it-monitoring", "fortigate-pfad"],
+  },
+  "fortigate.warum-keine-policy": {
+    term: "Warum keine Policy",
+    text: "Alle Policies des Geräts mit dem, was nicht zur Verbindung passt, die mit den wenigsten Abweichungen zuerst. Steht dort meist „Eingang“ oder „Ausgang“, stimmt oft die angenommene Route nicht.",
+    topic: ["it-monitoring", "fortigate-pfad"],
+  },
   "fortigate.internet-ausgang": {
     term: "Internet-Ausgang",
     text: "Über welche Firewall, welche Policies und mit welchem NAT ein internes Netz ins Internet kommt. Berechnet wie die Pfad-Analyse.",

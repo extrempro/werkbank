@@ -20,6 +20,7 @@ from werkbank.modules.monitoring.fortigate.analysis import (
     OPEN_INTERFACES,
     IPv4Net,
     Resolver,
+    ip_networks,
     mapped_networks,
     port_ranges,
     vip_networks,
@@ -73,6 +74,7 @@ class Route:
             "ospf": "OSPF",
             "bgp": "BGP",
             "policy": "Policy-Route",
+            "manual": "von Hand gesetzt",
         }.get(self.kind, self.kind or "Route")
         distance = f", Distanz {self.distance}" if self.distance is not None else ""
         return f"{self.network} {via} ({kind}{distance})"
@@ -95,6 +97,13 @@ class Hop:
     notes: list[str] = field(default_factory=list)
     outcome: str = ""
     check: dict[str, Any] | None = None
+    # Warum diese Interfaces angenommen wurden
+    ingress_why: str = ""
+    egress_why: str = ""
+    # Ohne passende Policy: alle Policies mit ihren Abweichungen, die nächsten zuerst
+    candidates: list[dict[str, Any]] = field(default_factory=list)
+    # Die erwartete Policy (falls angegeben und auf diesem Gerät vorhanden)
+    expected: dict[str, Any] | None = None
 
 
 @dataclass
@@ -200,6 +209,30 @@ def ingress_for(device: Device, ip: IPv4) -> str | None:
     return route.interface if route is not None else None
 
 
+def ingress_reason(device: Device, ip: IPv4, interface: str) -> str:
+    """Warum die Quelle über dieses Interface hereinkommt."""
+    for name, _, network in interface_nets(device.config):
+        if name == interface and ip in network:
+            return f"{ip} liegt im verbundenen Netz {network} an {interface}"
+    route = lookup_route(device, ip, ip, "")
+    if route is not None and route.interface == interface:
+        return f"Rückweg zu {ip}: {route.text}"
+    return f"{interface} angenommen"
+
+
+def route_source(device: Device, route: Route) -> str:
+    if route.kind == "manual":
+        return "Ausgang von Hand gesetzt"
+    if route.kind == "policy":
+        return f"Policy-Route: {route.text}"
+    origin = (
+        "Routingtabelle des letzten Abrufs"
+        if device.runtime.get("routes")
+        else "Konfiguration (statische und verbundene Routen)"
+    )
+    return f"Route {route.text}, aus der {origin}"
+
+
 def lookup_route(device: Device, dst: IPv4, src: IPv4, ingress: str) -> Route | None:
     config = device.config
     resolver = Resolver(dict(config))
@@ -299,6 +332,127 @@ def apply_vip(device: Device, flow: Flow, ingress: str) -> tuple[Flow, str]:
             text += f", Port {flow.port} → {port}"
         return Flow(flow.src, new_dst, flow.proto, port), text
     return flow, ""
+
+
+def unresolvable(resolver: Resolver, names: Sequence[str], depth: int = 0) -> list[str]:
+    """Adressobjekte ohne feste Adresse (FQDN, Land, dynamisch), auch in Gruppen."""
+    out: list[str] = []
+    for name in names:
+        if depth > 16 or name in OPEN_ADDRESSES:
+            continue
+        entry = resolver.addresses.get(name)
+        if entry is not None:
+            if ip_networks(entry) is None:
+                out.append(f"{name} ({entry.get('type') or 'ohne Adresse'})")
+            continue
+        group = resolver.address_groups.get(name)
+        if group is not None:
+            out += unresolvable(resolver, group.get("members") or [], depth + 1)
+    return out
+
+
+def _intf_text(names: Sequence[str]) -> str:
+    return ", ".join(names) or "(leer)"
+
+
+def diagnose(
+    device: Device,
+    policy: Mapping[str, Any],
+    flow: Flow,
+    original_dst: IPv4,
+    ingress: str,
+    egress: str,
+) -> list[str]:
+    """Warum eine Policy nicht passt; leer, wenn sie passt."""
+    resolver = Resolver(dict(device.config))
+    zones = zone_of(device.config)
+    reasons: list[str] = []
+    if policy.get("status", True) is not True:
+        reasons.append("ausgeschaltet")
+    if not intf_match(policy.get("srcintf") or [], ingress, zones):
+        zone = f" (Zone {zones[ingress]})" if ingress in zones else ""
+        reasons.append(
+            f"Eingang {ingress}{zone} passt nicht zu {_intf_text(policy.get('srcintf') or [])}"
+        )
+    if not intf_match(policy.get("dstintf") or [], egress, zones):
+        zone = f" (Zone {zones[egress]})" if egress in zones else ""
+        reasons.append(
+            f"Ausgang {egress}{zone} passt nicht zu {_intf_text(policy.get('dstintf') or [])}"
+        )
+    if policy.get("users"):
+        reasons.append("gilt nur für angemeldete Benutzer (nicht auswertbar)")
+    if policy.get("internet_service"):
+        reasons.append("nutzt Internet-Dienste (nicht auswertbar)")
+    src_names = policy.get("srcaddr") or []
+    if not addr_match(resolver, src_names, flow.src, bool(policy.get("srcaddr_negate"))):
+        text = f"Quelle {_intf_text(src_names)} enthält {flow.src} nicht"
+        hidden = unresolvable(resolver, src_names)
+        if hidden:
+            text += f"; nicht auswertbar: {', '.join(hidden)}"
+        reasons.append(text)
+    dst_names = policy.get("dstaddr") or []
+    dst_ok = addr_match(resolver, dst_names, flow.dst, bool(policy.get("dstaddr_negate"))) or any(
+        resolver.is_vip(name) and resolver.contains_ip(name, original_dst) for name in dst_names
+    )
+    if not dst_ok:
+        text = f"Ziel {_intf_text(dst_names)} enthält {original_dst} nicht"
+        hidden = unresolvable(resolver, dst_names)
+        if hidden:
+            text += f"; nicht auswertbar: {', '.join(hidden)}"
+        reasons.append(text)
+    if not svc_match(
+        resolver, policy.get("service") or [], flow, bool(policy.get("service_negate"))
+    ):
+        wanted = flow.proto.upper() if flow.port is None else f"{flow.proto.upper()}/{flow.port}"
+        reasons.append(f"Dienst {_intf_text(policy.get('service') or [])} enthält {wanted} nicht")
+    return reasons
+
+
+def candidates(
+    device: Device, flow: Flow, original_dst: IPv4, ingress: str, egress: str
+) -> list[dict[str, Any]]:
+    """Alle Policies mit ihren Abweichungen, die mit den wenigsten zuerst (dann Reihenfolge)."""
+    rows = []
+    for index, policy in enumerate(device.config.get("policies") or []):
+        reasons = diagnose(device, policy, flow, original_dst, ingress, egress)
+        rows.append(
+            {
+                "id": policy.get("id"),
+                "name": policy.get("name") or "",
+                "action": policy.get("action") or "deny",
+                "reasons": reasons,
+                "order": index,
+            }
+        )
+    rows.sort(key=lambda row: (len(row["reasons"]), row["order"]))
+    return rows
+
+
+def expected_policy(
+    device: Device,
+    policy_id: int,
+    flow: Flow,
+    original_dst: IPv4,
+    ingress: str,
+    egress: str,
+    matched: Mapping[str, Any] | None,
+) -> dict[str, Any] | None:
+    """Ergebnis für die erwartete Policy auf diesem Gerät; None, wenn es sie hier nicht gibt."""
+    policy = next(
+        (item for item in device.config.get("policies") or [] if item.get("id") == policy_id),
+        None,
+    )
+    if policy is None:
+        return None
+    reasons = diagnose(device, policy, flow, original_dst, ingress, egress)
+    if not reasons and matched is not None and matched.get("id") != policy_id:
+        reasons = [f"passt, aber Policy #{matched.get('id')} steht davor und greift zuerst"]
+    return {
+        "id": policy_id,
+        "name": policy.get("name") or "",
+        "matches": not reasons,
+        "reasons": reasons,
+    }
 
 
 def first_policy(
@@ -445,13 +599,24 @@ def trace(
     flow: Flow,
     start: str | None = None,
     ingress: str | None = None,
+    expect: int | None = None,
+    egress: str | None = None,
 ) -> Result:
+    """Weg der Verbindung. `expect`: Policy-ID, die greifen sollte (wird je Gerät erklärt);
+    `egress`: Ausgang am ersten Gerät von Hand (statt aus der Route)."""
     hops: list[Hop] = []
+    reason = ""
     if start:
         device = next((d for d in devices if d.name == start), None)
         if device is None:
             return Result([], "", False, "Dieses Gerät gibt es nicht.")
         incoming = ingress or ingress_for(device, flow.src)
+        if incoming is not None:
+            reason = (
+                "Eingang von Hand gesetzt"
+                if ingress
+                else ingress_reason(device, flow.src, incoming)
+            )
         if incoming is None:
             return Result(
                 [],
@@ -470,6 +635,7 @@ def trace(
                 "Kein Gerät hat ein Netz mit dieser Quelle. Wähle das Startgerät aus.",
             )
         device, incoming = found
+        reason = f"{flow.src} liegt in einem verbundenen Netz an {incoming} (Startgerät erkannt)"
     seen: set[tuple[str, str]] = set()
     current = flow
     while len(hops) < MAX_HOPS:
@@ -477,15 +643,26 @@ def trace(
             return Result(hops, "Schleife: Die Verbindung käme wieder an dieselbe Stelle.", False)
         seen.add((device.name, incoming))
         hop = Hop(device.name, incoming, str(current.src), str(current.dst))
+        hop.ingress_why = reason
         hops.append(hop)
         original_dst = current.dst
         current, hop.dnat = apply_vip(device, current, incoming)
         route = lookup_route(device, current.dst, current.src, incoming)
+        if egress and len(hops) == 1:
+            same = route is not None and route.interface == egress
+            route = Route(
+                route.network if route else ipaddress.IPv4Network("0.0.0.0/0"),
+                egress,
+                route.gateway if route and same else "",
+                "manual",
+                None,
+            )
         if route is None:
             hop.outcome = f"Keine Route zu {current.dst}"
             return Result(hops, f"Verworfen auf {device.name}: keine Route.", False)
         hop.route = route.text
         hop.egress = route.interface
+        hop.egress_why = route_source(device, route)
         if route.blackhole:
             hop.outcome = "Verworfen (Blackhole-Route)"
             return Result(hops, f"Verworfen auf {device.name}: Blackhole-Route.", False)
@@ -493,7 +670,12 @@ def trace(
             device, current, original_dst, incoming, route.interface
         )
         hop.skipped, hop.notes = skipped, notes
+        if expect is not None:
+            hop.expected = expected_policy(
+                device, expect, current, original_dst, incoming, route.interface, policy
+            )
         if policy is None:
+            hop.candidates = candidates(device, current, original_dst, incoming, route.interface)
             hop.outcome = "Keine passende Policy: FortiOS verwirft (implizites Deny)"
             return Result(hops, f"Verworfen auf {device.name}: keine passende Policy.", False)
         hop.policy = {
@@ -532,6 +714,7 @@ def trace(
                 True,
             )
         hop.outcome = f"Weiter zu {follow[0].name} ({follow[1]})"
+        reason = f"kommt von {device.name} über {route.interface}"
         device, incoming = follow
     return Result(hops, "Abgebrochen: mehr als acht Firewalls.", False)
 

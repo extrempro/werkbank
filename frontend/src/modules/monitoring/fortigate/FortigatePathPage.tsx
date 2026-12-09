@@ -10,6 +10,7 @@ import {
 } from "../../../components/Field";
 import { InfoTip } from "../../../components/InfoTip";
 import { Link } from "../../../components/Link";
+import { ShowMore } from "../../../components/ShowMore";
 import { MONITORING_FORTIGATE_FINDINGS_PATH } from "../../../navigation";
 import { SeverityPill } from "./FortigateFindingsPage";
 import { replaceParams } from "./params";
@@ -51,6 +52,8 @@ function fromUrl(): FgPathQuery {
     port: query.get("port") ?? "443",
     device: query.get("geraet") ?? "",
     check: false,
+    expect: query.get("erwartet") ?? "",
+    egress: query.get("ausgang") ?? "",
   };
 }
 
@@ -65,6 +68,14 @@ function problemsOf(query: FgPathQuery): Problem[] {
   const port = Number(query.port);
   if (query.proto !== "icmp" && (!Number.isInteger(port) || port < 1 || port > 65535)) {
     out.push({ id: "fg-pfad-port", label: "Port", text: "eine Zahl von 1 bis 65535" });
+  }
+  const expect = query.expect.trim().replace(/^#/, "");
+  if (expect && !/^\d{1,8}$/.test(expect)) {
+    out.push({
+      id: "fg-pfad-erwartet",
+      label: "Erwartete Policy",
+      text: "eine Policy-ID, z. B. 42",
+    });
   }
   return out;
 }
@@ -104,6 +115,8 @@ export function FortigatePathPage() {
       protokoll: current.proto,
       port: current.proto === "icmp" ? "" : current.port.trim(),
       geraet: current.device,
+      erwartet: current.expect.trim(),
+      ausgang: current.egress.trim(),
     });
     fetchFgPath(current)
       .then(setResult, (caught: unknown) => {
@@ -233,6 +246,39 @@ export function FortigatePathPage() {
               </select>
             )}
           </Field>
+          <Field
+            id="fg-pfad-erwartet"
+            label="Erwartete Policy"
+            hint="Optional. Die Analyse sagt je Firewall, ob diese Policy passt und woran es sonst hängt."
+            error={problemFor(problems, "fg-pfad-erwartet")}
+          >
+            {(control) => (
+              <input
+                {...control}
+                inputMode="numeric"
+                autoComplete="off"
+                placeholder="42"
+                value={query.expect}
+                onChange={(event) => change({ expect: event.target.value })}
+              />
+            )}
+          </Field>
+          <Field
+            label="Ausgang am Startgerät"
+            hint="Optional. Leer: aus der Route. Setzen, wenn die Route ein anderes Interface nennt als das, über das die Verbindung wirklich geht (z. B. SD-WAN)."
+          >
+            {(control) => (
+              <input
+                {...control}
+                autoComplete="off"
+                spellCheck={false}
+                placeholder="wan1"
+                value={query.egress}
+                maxLength={200}
+                onChange={(event) => change({ egress: event.target.value })}
+              />
+            )}
+          </Field>
           <div className="fg-field-tip">
             <label className="check-label">
               <input
@@ -320,6 +366,7 @@ function HopCard({ hop, index }: { hop: FgHop; index: number }) {
             <span className="fg-sub">
               {hop.src} → {hop.dst}
             </span>
+            {hop.ingress_why && <span className="fg-sub">{hop.ingress_why}</span>}
           </dd>
         </div>
         {hop.dnat && (
@@ -329,8 +376,11 @@ function HopCard({ hop, index }: { hop: FgHop; index: number }) {
           </div>
         )}
         <div>
-          <dt>Route</dt>
-          <dd>{hop.route || "–"}</dd>
+          <dt>Ausgang</dt>
+          <dd>
+            {hop.egress || "–"}
+            {hop.egress_why && <span className="fg-sub">{hop.egress_why}</span>}
+          </dd>
         </div>
         <div>
           <dt>Greift zuerst</dt>
@@ -363,6 +413,26 @@ function HopCard({ hop, index }: { hop: FgHop; index: number }) {
             </dd>
           </div>
         )}
+        {hop.expected && (
+          <div>
+            <dt>
+              Erwartete Policy <InfoTip term="fortigate.erwartete-policy" />
+            </dt>
+            <dd>
+              <span className={hop.expected.matches ? "pill pill-ok" : "pill pill-todo"}>
+                {hop.expected.matches ? "passt" : "passt nicht"}
+              </span>{" "}
+              #{hop.expected.id}
+              {hop.expected.name ? ` ${hop.expected.name}` : ""}
+              {hop.expected.reasons.map((reason) => (
+                <span key={reason} className="fg-sub">
+                  {reason}
+                </span>
+              ))}
+            </dd>
+          </div>
+        )}
+        {hop.candidates.length > 0 && <Candidates hop={hop} />}
         {hop.policy && (
           <div>
             <dt>NAT · Profile</dt>
@@ -421,5 +491,46 @@ function HopCard({ hop, index }: { hop: FgHop; index: number }) {
         </div>
       </dl>
     </li>
+  );
+}
+
+const CANDIDATES_STEP = 5;
+
+/** Ohne passende Policy: woran jede Policy scheitert, die nächsten zuerst. */
+function Candidates({ hop }: { hop: FgHop }) {
+  const [limit, setLimit] = useState(CANDIDATES_STEP);
+  const shown = hop.candidates.slice(0, limit);
+  return (
+    <div>
+      <dt>
+        Warum keine <InfoTip term="fortigate.warum-keine-policy" />
+      </dt>
+      <dd>
+        <ul className="fg-candidates">
+          {shown.map((candidate) => (
+            <li key={candidate.id}>
+              <Link
+                to={`/monitoring/fortigate/policies?geraet=${encodeURIComponent(hop.device)}&q=%23${candidate.id}&auswahl=${encodeURIComponent(`${hop.device}:${candidate.id}`)}`}
+              >
+                Policy #{candidate.id}
+                {candidate.name ? ` ${candidate.name}` : ""}
+              </Link>{" "}
+              · {candidate.action}
+              {candidate.reasons.map((reason) => (
+                <span key={reason} className="fg-sub">
+                  {reason}
+                </span>
+              ))}
+            </li>
+          ))}
+        </ul>
+        <ShowMore
+          shown={shown.length}
+          total={hop.candidates.length}
+          onMore={() => setLimit(limit + CANDIDATES_STEP)}
+          onAll={() => setLimit(hop.candidates.length)}
+        />
+      </dd>
+    </div>
   );
 }

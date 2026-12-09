@@ -4,6 +4,16 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.267.0] – 2026-12-09
+
+### Geändert
+
+- **FortiGate-Pfadanalyse erklärt, warum nichts greift.**
+  - Je Gerät steht, warum Eingang und Ausgang angenommen werden: verbundenes Netz, Rückweg, vorheriges Gerät, Route mit Herkunft.
+  - Ohne passende Policy listet „Warum keine“ alle Policies mit ihren Abweichungen, die mit den wenigsten zuerst. Das schließt Interfaces und Zonen ein, die bisher unsichtbar übersprungen wurden. Adressen ohne feste IP (FQDN, Land, dynamisch) sind als „nicht auswertbar“ markiert.
+  - Neues Feld „Erwartete Policy“ (`expect`): Die Analyse sagt je Gerät, ob die Policy passt, woran es hängt oder welche Policy davor greift.
+  - Neues Feld „Ausgang am Startgerät“ (`egress`) ersetzt die Route am ersten Gerät, z. B. bei SD-WAN.
+
 ## [0.266.0] – 2026-12-09
 
 ### Geändert

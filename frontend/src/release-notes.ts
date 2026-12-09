@@ -40,6 +40,36 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.267.0",
+    date: "2026-12-09",
+    summary: "Pfad-Analyse: Sie sagt jetzt, warum keine Policy greift.",
+    sections: [
+      {
+        area: "IT-Monitoring",
+        entries: [
+          "Findet die Pfad-Analyse keine passende Policy, steht unter „Warum keine“ jede Policy der Firewall mit dem, was nicht passt: Eingang oder Ausgang, Quelle, Ziel oder Dienst. Die mit den wenigsten Abweichungen stehen oben.",
+          "Adressen ohne feste IP, etwa FQDN- oder Länder-Adressen, sind als „nicht auswertbar“ markiert.",
+          "Neues Feld „Erwartete Policy“: Gib die ID der Policy an, die greifen sollte. Die Analyse sagt je Firewall, ob sie passt, woran es hängt oder welche Policy davor zuerst greift.",
+          "Bei Eingang und Ausgang steht jetzt, warum die Werkbank dieses Interface annimmt. Nennt die Route das falsche, setzt du den „Ausgang am Startgerät“ von Hand.",
+        ],
+        images: [
+          {
+            file: "0.267.0-pfadanalyse-vorher.webp",
+            label: "Vorher",
+            alt: "Pfad-Analyse ohne passende Policy: nur „keine Policy“ und eine übersprungene Policy",
+            caption: "Vorher: nur „keine passende Policy“",
+          },
+          {
+            file: "0.267.0-pfadanalyse-nachher.webp",
+            label: "Nachher",
+            alt: "Pfad-Analyse ohne passende Policy: Gründe für Eingang und Ausgang, erwartete Policy #60 passt nicht wegen des Dienstes, darunter „Warum keine“ mit jeder Policy und ihren Abweichungen",
+            caption: "Nachher: erwartete Policy und „Warum keine“ mit Gründen",
+          },
+        ],
+      },
+    ],
+  },
+  {
     version: "0.266.0",
     date: "2026-12-09",
     summary: "Neuigkeiten übersichtlicher: zuerst die neuesten Versionen, dazu eine Suche.",
