@@ -385,7 +385,7 @@ def test_analyzer_diagnosis_counts_slow_search_as_ok() -> None:
     config = AnalyzerConfig(url="https://faz.example.com", adom="root", key="k")
     _, send = _slow_transport(done_after=1000)
     now = datetime(2026, 12, 1, tzinfo=UTC)
-    steps, events = diagnose(config, "fw-a", now, now, send, lambda seconds: None)
+    steps, events, _ = diagnose(config, "fw-a", now, now, send, lambda seconds: None)
     assert events is None
     last = steps[-1]
     assert last.label == "Log-Suche" and last.ok

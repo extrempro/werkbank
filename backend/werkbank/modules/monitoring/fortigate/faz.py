@@ -145,12 +145,21 @@ ERROR_HINTS = {
     -6: "Die ADOM oder die Adresse der Log-Suche gibt es nicht. Stimmt der Name der ADOM?",
 }
 
+# Hinweis, wenn der FortiAnalyzer das Gerät in der ADOM nicht kennt (Code -32002)
+DEVICE_UNKNOWN_HINT = (
+    "Unter diesem Namen kennt der FortiAnalyzer die FortiGate in dieser ADOM nicht. Liegt sie "
+    "in einer anderen ADOM, oder heißt sie dort anders? In der Verwaltung bei FortiGate unter "
+    "„Geräte im FortiAnalyzer“ lässt sich das passende Gerät zuordnen."
+)
+
 
 def _fault(code: object, message: object) -> AnalyzerError:
     text = " ".join(str(message or "").split())[:200] if message else "ohne Text"
     hint = ERROR_HINTS.get(code) if isinstance(code, int) else None
     if "access denied" in text.lower():
         hint = ACCESS_DENIED_HINT
+    elif "can be found under the adom" in text.lower():
+        hint = DEVICE_UNKNOWN_HINT
     return AnalyzerError(
         f"Der FortiAnalyzer meldet einen Fehler ({code}: {text})." + (f" {hint}" if hint else "")
     )
@@ -270,10 +279,6 @@ class DiagnosisStep:
     text: str
 
 
-def _device_names(body: dict[str, Any]) -> list[str]:
-    return [device["name"] for device in _devices(body)]
-
-
 def _devices(body: dict[str, Any]) -> list[dict[str, str]]:
     result = _result(body)
     data = result.get("data")
@@ -309,6 +314,37 @@ def list_devices(
     return sorted(devices, key=lambda device: device["name"].lower())
 
 
+def match_serial(devices: list[dict[str, str]], serials: frozenset[str]) -> str | None:
+    """Name des Geräts im FortiAnalyzer, dessen Seriennummer zur FortiGate passt.
+
+    Bei HA zählen die Seriennummern aller Mitglieder: Der FortiAnalyzer führt den Cluster
+    unter der Seriennummer des Geräts, das beim Registrieren primär war.
+    """
+    for device in devices:
+        if device["sn"] and device["sn"] in serials:
+            return device["name"]
+    return None
+
+
+def resolve_devname(
+    config: AnalyzerConfig,
+    serials: frozenset[str],
+    fallback: str,
+    transport: AnalyzerTransport | None = None,
+) -> str:
+    """Gerätename im FortiAnalyzer über die Seriennummer, sonst `fallback` (Hostname).
+
+    Ohne Seriennummern (oder bei Zuordnung von Hand) keine Anfrage. Lässt sich die Geräteliste
+    nicht lesen (z. B. ohne Recht für den Device Manager), bleibt es beim Hostnamen.
+    """
+    if not serials:
+        return fallback
+    try:
+        return match_serial(list_devices(config, transport), serials) or fallback
+    except AnalyzerError:
+        return fallback
+
+
 def diagnose(
     config: AnalyzerConfig,
     devname: str,
@@ -316,12 +352,14 @@ def diagnose(
     end: datetime,
     transport: AnalyzerTransport | None = None,
     sleep: Callable[[float], None] = time.sleep,
-) -> tuple[list[DiagnosisStep], list[dict[str, Any]] | None]:
+    serials: frozenset[str] = frozenset(),
+) -> tuple[list[DiagnosisStep], list[dict[str, Any]] | None, str]:
     """Prüft die Verbindung in Schritten, damit klar ist, woran es scheitert.
 
-    1. Anmelden und lesen (`/sys/status`), 2. Geräte der ADOM lesen, 3. Log-Suche für das
-    Gerät. Scheitert die Anmeldung, folgt nichts mehr. Liefert die Schritte und bei Erfolg
-    die gefundenen Änderungen.
+    1. Anmelden und lesen (`/sys/status`), 2. Geräte der ADOM lesen (mit `serials` wird das
+    Gerät dort über die Seriennummer gesucht, vor `devname`), 3. Log-Suche für das Gerät.
+    Scheitert die Anmeldung, folgt nichts mehr. Liefert die Schritte, bei Erfolg die
+    gefundenen Änderungen und den verwendeten Gerätenamen.
     """
     send = transport or http_transport
     steps: list[DiagnosisStep] = []
@@ -343,10 +381,21 @@ def diagnose(
         )
     except AnalyzerError as error:
         steps.append(DiagnosisStep("Anmelden und lesen", False, str(error)))
-        return steps, None
+        return steps, None, devname
     try:
-        names = _device_names(send(config, _device_request(config)))
-        if devname in names:
+        devices = _devices(send(config, _device_request(config)))
+        names = [device["name"] for device in devices]
+        by_serial = match_serial(devices, serials)
+        if by_serial:
+            devname = by_serial
+            steps.append(
+                DiagnosisStep(
+                    "Geräte der ADOM",
+                    True,
+                    f"Über die Seriennummer gefunden: {devname} in der ADOM {config.adom}.",
+                )
+            )
+        elif devname in names:
             steps.append(
                 DiagnosisStep("Geräte der ADOM", True, f"{devname} ist in der ADOM {config.adom}.")
             )
@@ -378,13 +427,13 @@ def diagnose(
                 f"Abruf im Hintergrund wartet bis zu {COLLECT_WAIT / 60:.0f} Minuten.",
             )
         )
-        return steps, None
+        return steps, None, devname
     except AnalyzerError as error:
         steps.append(DiagnosisStep("Log-Suche", False, str(error)))
-        return steps, None
+        return steps, None, devname
     steps.append(
         DiagnosisStep(
             "Log-Suche", True, f"{len(events)} Änderungen an {devname} in den letzten 7 Tagen."
         )
     )
-    return steps, events
+    return steps, events, devname
