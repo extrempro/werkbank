@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Editor } from "@tiptap/react";
 import { DokuEditor, DIAGRAM_EXAMPLE } from "./DokuEditor";
 import type { DocJson } from "./api";
-import { errorText, toImage } from "./mermaid";
+import { errorText, styleKey, styleRules, toImage } from "./mermaid";
 
 const render_ = vi.hoisted(() => vi.fn());
 vi.mock("mermaid", () => ({ default: { initialize: vi.fn(), render: render_ } }));
@@ -38,6 +38,19 @@ describe("Doku: Diagramme (Mermaid)", () => {
     );
     expect(image.ok && image.alt).toBe("Zeitplan");
     expect(toImage("<html/>").ok).toBe(false);
+  });
+
+  it("übernimmt die Styles des Diagramms für das Messen unter der CSP", () => {
+    const svg =
+      '<svg xmlns="http://www.w3.org/2000/svg" id="doku-diagramm-7"><style>#doku-diagramm-7{font-size:16px;}#doku-diagramm-7 .node .label text{text-anchor:middle;}</style></svg>';
+    expect(styleRules(svg, "doku-diagramm-7")).toBe(
+      'svg[id^="doku-diagramm-"]{font-size:16px;}svg[id^="doku-diagramm-"] .node .label text{text-anchor:middle;}',
+    );
+    expect(styleRules("<svg/>", "x")).toBe("");
+    // je Darstellung und Diagrammtyp; mit Einstellungen im Code nicht zwischengespeichert
+    expect(styleKey("flowchart TD\n A --> B", "dark")).toBe("dark:flowchart");
+    expect(styleKey("%%{init: {}}%%\nflowchart TD", "default")).toBeNull();
+    expect(styleKey("---\ntitle: x\n---\ngraph TD", "default")).toBeNull();
   });
 
   it("kürzt Fehlermeldungen auf die ersten Zeilen", () => {

@@ -774,8 +774,11 @@ test("Doku: Diagramm mit Mermaid zeichnen, lesen und drucken", async ({
   ).toBeVisible();
   await page.keyboard.press("Control+z");
   await expect(block.getByRole("img", { name: /^Ablauf/ })).toBeVisible();
-  // Schreibmarke außerhalb: nur die Grafik; „Code anzeigen“ blendet den Code für mich ein
+  // Schreibmarke im Code: „Code ausblenden“ blendet trotzdem aus
   await expect(block.locator("pre code")).toBeVisible();
+  await block.getByRole("button", { name: "Code ausblenden" }).click();
+  await expect(block.locator("pre code")).toBeHidden();
+  // Schreibmarke außerhalb: nur die Grafik; „Code anzeigen“ blendet den Code für mich ein
   await page.getByRole("textbox", { name: "Titel der Seite" }).click();
   await expect(block.locator("pre code")).toBeHidden();
   await block.getByRole("button", { name: "Code anzeigen" }).click();
@@ -1144,5 +1147,65 @@ test("Doku: „Auf dieser Seite“ und Baustein „Inhaltsverzeichnis“", async
       .click();
     await expect(side).toBeVisible();
     await page.getByRole("button", { name: /^Kommentare/ }).click();
+    // Die Leiste hat keinen eigenen Scrollbalken, auch nicht in den Kästen
+    const scrolling = await page.locator(".doku-aside-side").evaluate((aside) =>
+      [aside, ...aside.querySelectorAll("*")]
+        .filter((node) => !["TEXTAREA", "SELECT"].includes(node.tagName))
+        .filter((node) =>
+          ["auto", "scroll"].includes(getComputedStyle(node).overflowY),
+        )
+        .map((node) => node.className),
+    );
+    expect(scrolling).toEqual([]);
   }
+});
+
+test("Doku: Beschriftungen im Diagramm sitzen mittig (auch unter der CSP)", async ({
+  page,
+  browser,
+}, testInfo) => {
+  const stamp = `${testInfo.project.name}-${Date.now()}`.replace(/\s+/g, "-");
+  const s = await setup(browser, stamp);
+  const editor = await apiAs(browser, ["Doku.Nutzer"], s.editor);
+  const created = await editor.post("/api/doku/pages", {
+    data: { space_id: s.spaceId, title: `Zylinder ${stamp}` },
+    headers: HEADERS,
+  });
+  const id = ((await created.json()) as { id: string }).id;
+  const code = "flowchart TD\n  A[Frontend] --> B[(db.js<br/>node:sqlite)]";
+  const saved = await editor.put(`/api/doku/pages/${id}`, {
+    data: {
+      title: `Zylinder ${stamp}`,
+      revision: 1,
+      content: {
+        type: "doc",
+        content: [
+          {
+            type: "codeBlock",
+            attrs: { language: "mermaid" },
+            content: [{ type: "text", text: code }],
+          },
+        ],
+      },
+    },
+    headers: HEADERS,
+  });
+  expect(saved.ok()).toBe(true);
+
+  await loginAs(page, ["Doku.Nutzer"], s.reader);
+  await page.goto(`/doku/seite/${id}`);
+  const image = page.locator(".doku-content .doku-diagram img");
+  await expect(image).toBeVisible();
+  const offsets = await image.evaluate((img: HTMLImageElement) => {
+    const svg = decodeURIComponent(img.src.split(",")[1] ?? "");
+    const parsed = new DOMParser().parseFromString(svg, "image/svg+xml");
+    return [...parsed.querySelectorAll("g.node > g.label")].map((label) => {
+      const match = /translate\(\s*(-?[\d.]+)/.exec(
+        label.getAttribute("transform") ?? "",
+      );
+      return Math.round(Math.abs(Number(match?.[1] ?? "NaN")));
+    });
+  });
+  // Mittig: die Beschriftung ist nicht seitlich verschoben (mit text-anchor: middle gemessen)
+  expect(offsets).toEqual([0, 0]);
 });
