@@ -40,6 +40,35 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.269.0",
+    date: "2026-12-10",
+    summary:
+      "FortiGate: „Geändert von“ findet die FortiGate im FortiAnalyzer jetzt über die Seriennummer.",
+    sections: [
+      {
+        area: "IT-Monitoring",
+        entries: [
+          "Für „Geändert von“ sucht die Werkbank die FortiGate im FortiAnalyzer jetzt über ihre Seriennummer, bei HA auch über die der anderen Mitglieder. Heißt das Gerät im FortiAnalyzer anders als der Hostname, klappt die Suche damit ohne Zuordnung von Hand.",
+          "Passt keine Seriennummer, nimmt die Werkbank wie bisher den Hostnamen. Eine Zuordnung von Hand geht weiter vor.",
+          "In der Verwaltung zeigt „Geräte im FortiAnalyzer“ nach dem Lesen, welches Gerät die Seriennummer findet.",
+          "Meldet der FortiAnalyzer, das Gerät sei nicht in der ADOM, nennt die Meldung jetzt, was zu prüfen ist.",
+        ],
+        images: [
+          {
+            file: "0.269.0-faz-vorher.webp",
+            alt: "Vorher: Geräte im FortiAnalyzer mit drei FortiGates, jeweils Auswahl Hostname der FortiGate verwenden",
+            caption: "Vorher: nur Hostname oder Zuordnung von Hand",
+          },
+          {
+            file: "0.269.0-faz-nachher.webp",
+            alt: "Nachher: Geräte im FortiAnalyzer mit Auswahl Automatisch; bei fw-standort-a steht Automatisch über die Seriennummer: Cluster-A, bei fw-labor passt keine Seriennummer",
+            caption: "Nachher: automatisch über die Seriennummer",
+          },
+        ],
+      },
+    ],
+  },
+  {
     version: "0.268.0",
     date: "2026-12-09",
     summary: "NetBird: Bei Änderungen an Gruppen steht öfter, wer sie ausgelöst hat.",
