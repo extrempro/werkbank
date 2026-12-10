@@ -424,6 +424,7 @@ describe("FortiGate", () => {
       cert_not_after: null,
       cert_pinned_at: null,
       analyzer_name: null,
+      serials: [],
     };
     const settings: FgAdminSettings = {
       interval_minutes: 60,
@@ -497,6 +498,7 @@ describe("FortiGate", () => {
       cert_not_after: null,
       cert_pinned_at: null,
       analyzer_name: null,
+      serials: ["FGT00000000E", "FGT00000000F"],
     };
     const settings: FgAdminSettings = {
       interval_minutes: 60,
@@ -529,7 +531,7 @@ describe("FortiGate", () => {
     });
     render(<FortigateAdminPage />);
     const section = await screen.findByRole("region", { name: "Geräte im FortiAnalyzer" });
-    expect(within(section).getByText("Hostname der FortiGate")).toBeInTheDocument();
+    expect(within(section).getByText("Automatisch")).toBeInTheDocument();
     fireEvent.click(
       within(section).getByRole("button", { name: "Geräte aus dem FortiAnalyzer lesen" }),
     );
@@ -538,6 +540,10 @@ describe("FortiGate", () => {
     });
     expect(
       within(select).getByRole("option", { name: "fw-edge (fw-edge-1, FGT00000000E)" }),
+    ).toBeInTheDocument();
+    // Ohne Zuordnung zeigt die Tabelle, was die Seriennummer findet
+    expect(
+      within(section).getByText("Automatisch über die Seriennummer: fw-edge"),
     ).toBeInTheDocument();
     const save = within(section).getByRole("button", { name: "Zuordnung für fw-neu speichern" });
     expect(save).toBeDisabled();

@@ -102,6 +102,27 @@ def analyzer_devname(db: Session, device: FgDevice, runtime: dict[str, Any] | No
     return str(source.get("hostname") or device.name)
 
 
+def analyzer_serials(
+    db: Session, device: FgDevice, runtime: dict[str, Any] | None = None
+) -> frozenset[str]:
+    """Seriennummern der FortiGate (bei HA aller Mitglieder) für die Suche im FortiAnalyzer.
+
+    Leer, wenn das Gerät von Hand zugeordnet ist: Die Zuordnung geht vor.
+    """
+    if device.id in analyzer_devices(db):
+        return frozenset()
+    return device_serials(runtime if runtime is not None else device.runtime or {})
+
+
+def device_serials(runtime: dict[str, Any]) -> frozenset[str]:
+    """Seriennummer des Geräts und seiner HA-Mitglieder aus dem letzten Abruf."""
+    serials = {runtime.get("serial")}
+    peers = runtime.get("ha_peers")
+    if isinstance(peers, list):
+        serials.update(peer.get("serial") for peer in peers if isinstance(peer, dict))
+    return frozenset(serial for serial in serials if isinstance(serial, str) and serial)
+
+
 def device_config(device: FgDevice, settings: Settings, ca_pem: str | None) -> DeviceConfig | None:
     """Zugang zu einem Gerät; None, wenn sich das Token nicht entschlüsseln lässt."""
     token = decrypt_secret(settings, device.token_encrypted) if device.token_encrypted else None

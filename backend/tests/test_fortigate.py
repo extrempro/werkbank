@@ -1149,8 +1149,10 @@ def test_changes_compare_analyzer_and_bell(db: Session, tmp_path: Path) -> None:
     collector.collect(
         db, settings, force=True, transport=transport, analyzer_transport=_faz_transport(calls)
     )
-    assert [c["method"] for c in calls] == ["add", "get"]
-    assert calls[0]["params"][0]["device"] == [{"devname": "fw-edge"}]
+    # Erst die Geräteliste (Suche über die Seriennummer), ohne Treffer bleibt der Hostname
+    assert [c["method"] for c in calls] == ["get", "add", "get"]
+    assert calls[0]["params"][0]["url"] == "/dvmdb/adom/root/device"
+    assert calls[1]["params"][0]["device"] == [{"devname": "fw-edge"}]
 
     client = client_for(make_app(settings))
     login_as(client, ["FortiGate.Reader"], oid="fg-aenderungen")
@@ -1287,6 +1289,139 @@ def test_admin_analyzer_test(db: Session, tmp_path: Path) -> None:
 
 
 @pytest.mark.db
+def test_analyzer_device_by_serial() -> None:
+    from werkbank.modules.monitoring.fortigate.config import device_serials
+    from werkbank.modules.monitoring.fortigate.faz import (
+        AnalyzerConfig,
+        AnalyzerError,
+        match_serial,
+        resolve_devname,
+    )
+
+    runtime = {
+        "serial": "FGT-A",
+        "ha_peers": [{"serial": "FGT-A"}, {"serial": "FGT-B"}, {"serial": ""}, "kaputt"],
+    }
+    assert device_serials(runtime) == {"FGT-A", "FGT-B"}
+    assert device_serials({}) == frozenset()
+    devices = [
+        {"name": "anderes", "hostname": "", "sn": ""},
+        {"name": "cluster", "hostname": "fw-a", "sn": "FGT-B"},
+    ]
+    # Bei HA passt auch die Seriennummer des Mitglieds, das gerade nicht primär ist
+    assert match_serial(devices, frozenset({"FGT-A", "FGT-B"})) == "cluster"
+    assert match_serial(devices, frozenset({"FGT-X"})) is None
+
+    config = AnalyzerConfig(url="https://faz.example.com", adom="root", key="k")
+    calls: list[dict[str, Any]] = []
+
+    def send(config: Any, payload: dict[str, Any]) -> dict[str, Any]:
+        calls.append(payload)
+        return {"result": {"data": [{"name": "cluster", "sn": "FGT-B"}]}}
+
+    assert resolve_devname(config, frozenset({"FGT-B"}), "fw-a", send) == "cluster"
+    assert resolve_devname(config, frozenset({"FGT-X"}), "fw-a", send) == "fw-a"
+    # Ohne Seriennummer (z. B. Zuordnung von Hand) keine Anfrage
+    calls.clear()
+    assert resolve_devname(config, frozenset(), "fw-a", send) == "fw-a"
+    assert calls == []
+
+    def denied(config: Any, payload: dict[str, Any]) -> dict[str, Any]:
+        raise AnalyzerError("kein Recht")
+
+    # Geräteliste nicht lesbar: weiter mit dem Hostnamen
+    assert resolve_devname(config, frozenset({"FGT-B"}), "fw-a", denied) == "fw-a"
+
+    # Die Prüfung sucht ebenfalls über die Seriennummer und nennt das
+    from werkbank.modules.monitoring.fortigate.faz import diagnose
+
+    plain = _faz_transport([])
+
+    def listing(config: Any, payload: dict[str, Any]) -> dict[str, Any]:
+        if payload["params"][0]["url"].startswith("/dvmdb/"):
+            return {"result": {"data": [{"name": "cluster", "sn": "FGT-B"}]}}
+        answer: dict[str, Any] = plain(config, payload)
+        return answer
+
+    now = datetime(2026, 12, 1, tzinfo=UTC)
+    steps, events, name = diagnose(
+        config, "fw-a", now, now, listing, lambda seconds: None, frozenset({"FGT-A", "FGT-B"})
+    )
+    assert name == "cluster" and events is not None
+    assert steps[1].ok and "Über die Seriennummer gefunden: cluster" in steps[1].text
+
+
+def test_analyzer_unknown_device_hint() -> None:
+    from werkbank.modules.monitoring.fortigate.faz import (
+        AnalyzerConfig,
+        AnalyzerError,
+        config_events,
+    )
+
+    config = AnalyzerConfig(url="https://faz.example.com", adom="root", key="k")
+
+    def send(config: Any, payload: dict[str, Any]) -> dict[str, Any]:
+        return {
+            "error": {
+                "code": -32002,
+                "message": "Invalid params: None of the device(s) can be found under the adom "
+                "[root].",
+            }
+        }
+
+    now = datetime(2026, 12, 1, tzinfo=UTC)
+    with pytest.raises(AnalyzerError) as caught:
+        config_events(config, "fw-a", now, now, send)
+    assert "-32002" in str(caught.value)
+    assert "Geräte im FortiAnalyzer" in str(caught.value)
+
+
+@pytest.mark.db
+def test_changes_analyzer_finds_cluster_by_serial(db: Session, tmp_path: Path) -> None:
+    settings = settings_with_key(tmp_path)
+    add_devices(db, settings)
+    db.add(
+        AppSetting(
+            key=FORTIGATE_KEY,
+            value={
+                "analyzer": {
+                    "enabled": True,
+                    "url": "https://faz.example.com",
+                    "adom": "root",
+                    "key_encrypted": encrypt_secret(settings, "faz-schluessel"),
+                }
+            },
+        )
+    )
+    db.commit()
+    calls: list[dict[str, Any]] = []
+    plain = _faz_transport(calls)
+
+    def send(config: Any, payload: dict[str, Any]) -> dict[str, Any]:
+        if payload["params"][0]["url"].startswith("/dvmdb/"):
+            calls.append(payload)
+            # Der FortiAnalyzer kennt den Cluster unter eigenem Namen und der zweiten Seriennummer
+            return {"result": {"data": [{"name": "cluster-edge", "sn": "FGT200GTK0000002"}]}}
+        answer: dict[str, Any] = plain(config, payload)
+        return answer
+
+    collector.collect(db, settings, transport=sample.sample_transport, analyzer_transport=send)
+    changed = copy.deepcopy(sample.DEVICES)
+    changed["fw-edge"]["firewall/policy"][2]["service"] = [{"name": "HTTPS"}]
+
+    def transport(config: Any, path: str, params: Any) -> Any:
+        original = sample.DEVICES
+        try:
+            sample.DEVICES = changed
+            return sample.sample_transport(config, path, params)
+        finally:
+            sample.DEVICES = original
+
+    collector.collect(db, settings, force=True, transport=transport, analyzer_transport=send)
+    search = next(call for call in calls if call["method"] == "add")
+    assert search["params"][0]["device"] == [{"devname": "cluster-edge"}]
+
+
 def test_admin_analyzer_device_mapping(db: Session, tmp_path: Path) -> None:
     from werkbank.modules.monitoring.fortigate.admin import get_analyzer_transport
 

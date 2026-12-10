@@ -532,8 +532,10 @@ export interface FgAdminDevice {
   cert_fingerprint: string | null;
   cert_not_after: string | null;
   cert_pinned_at: string | null;
-  /** Von Hand zugeordnetes Gerät im FortiAnalyzer; null: Hostname der FortiGate */
+  /** Von Hand zugeordnetes Gerät im FortiAnalyzer; null: automatisch (Seriennummer, sonst Hostname) */
   analyzer_name: string | null;
+  /** Seriennummern aus dem letzten Abruf (bei HA aller Mitglieder) */
+  serials: string[];
 }
 
 /** Zertifikat, das ein Gerät gerade vorlegt */
@@ -684,7 +686,7 @@ export function fetchFgAnalyzerDevices(): Promise<{ devices: FgAnalyzerDevice[] 
   return getJson(`${ADMIN}/analyzer/devices`);
 }
 
-/** Ordnet der FortiGate ihr Gerät im FortiAnalyzer zu; leer: Hostname verwenden. */
+/** Ordnet der FortiGate ihr Gerät im FortiAnalyzer zu; leer: automatisch suchen. */
 export function mapFgAnalyzerDevice(deviceId: number, name: string): Promise<FgAdminSettings> {
   return putJson(`${ADMIN}/devices/${deviceId}/analyzer`, { name });
 }
