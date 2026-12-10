@@ -1196,16 +1196,12 @@ test("Doku: Beschriftungen im Diagramm sitzen mittig (auch unter der CSP)", asyn
   await page.goto(`/doku/seite/${id}`);
   const image = page.locator(".doku-content .doku-diagram img");
   await expect(image).toBeVisible();
-  const offsets = await image.evaluate((img: HTMLImageElement) => {
-    const svg = decodeURIComponent(img.src.split(",")[1] ?? "");
-    const parsed = new DOMParser().parseFromString(svg, "image/svg+xml");
-    return [...parsed.querySelectorAll("g.node > g.label")].map((label) => {
-      const match = /translate\(\s*(-?[\d.]+)/.exec(
-        label.getAttribute("transform") ?? "",
-      );
-      return Math.round(Math.abs(Number(match?.[1] ?? "NaN")));
-    });
-  });
+  // Das Bild als Text prüfen (ohne es im Browser als Markup zu lesen)
+  const src = (await image.getAttribute("src")) ?? "";
+  const svg = decodeURIComponent(src.split(",")[1] ?? "");
+  const offsets = [
+    ...svg.matchAll(/<g class="label"[^>]*transform="translate\((-?[\d.]+)/g),
+  ].map((match) => Math.round(Math.abs(Number(match[1]))));
   // Mittig: die Beschriftung ist nicht seitlich verschoben (mit text-anchor: middle gemessen)
   expect(offsets).toEqual([0, 0]);
 });
