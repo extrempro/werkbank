@@ -4,6 +4,17 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.268.0] – 2026-12-09
+
+### Geändert
+
+- **NetBird-Änderungen: Auslöser öfter erkannt.**
+  - Neue Mitglieder einer Gruppe werden auch über „Peer hinzugefügt“ (`user.peer.add`, `setupkey.peer.add`) für genau diesen Peer zugeordnet. Das ist der Fall, wenn ein Gerät die Gruppe über die Auto-Gruppen seines Benutzers oder Setup-Keys bekommt.
+  - `group.update` zählt jetzt auch für Mitglieder-Änderungen.
+  - Ereignisse ohne Namen nennen den Setup-Key (`setup_key_name`) oder „API-Token / Dienstkonto“.
+  - Bleibt es bei „unbekannt“, steht der Besitzer der neuen Geräte als Hinweis dabei.
+- **Prüfblatt einer Änderung:** neuer Abschnitt „Ereignisse im Zeitraum“ mit allem, was NetBird zwischen den beiden Abrufen zu Objekt und Peers protokolliert hat. Dafür speichert jede Änderung ihren Zeitraum und die betroffenen Peers (`window_from`, `member_ids`, Migration 0142).
+
 ## [0.267.0] – 2026-12-09
 
 ### Geändert
