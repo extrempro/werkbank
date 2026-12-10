@@ -1994,7 +1994,8 @@ export const AREAS: readonly Area[] = [
                 kind: "list",
                 items: [
                   "Erkannt werden: angelegt, geändert (Quelle, Ziel, Protokoll und Ports, Posture Checks, Richtung), gelöscht, aktiviert oder deaktiviert, umbenannt und Mitglieder hinzu oder weg.",
-                  "„Ausgelöst von“ kommt aus dem Ereignisprotokoll. Ohne passendes Ereignis steht dort „Entra (SCIM)“ bei Gruppen aus Entra, sonst „unbekannt (per Abgleich erkannt)“.",
+                  "„Ausgelöst von“ kommt aus dem Ereignisprotokoll: ein Ereignis zur Gruppe oder Policy, bei neuen Geräten in der Gruppe auch „Peer hinzugefügt“ (das Gerät hat die Gruppe über die Auto-Gruppen seines Benutzers oder Setup-Keys bekommen). Ohne Namen im Ereignis steht dort der Setup-Key oder „API-Token / Dienstkonto“. Ohne passendes Ereignis steht dort „Entra (SCIM)“ bei Gruppen aus Entra, sonst „unbekannt (per Abgleich erkannt)“, bei neuen Geräten mit dem Hinweis, wem das Gerät gehört.",
+                  "„Ereignisse im Zeitraum“ im Blatt zeigt alles, was NetBird zwischen dem letzten Abruf und der Änderung zu der Gruppe oder Policy und den betroffenen Geräten protokolliert hat.",
                   "„fremde Gruppe“ (kritisch): Eine überwachte Policy nutzt jetzt eine Gruppe außerhalb der Bereiche oder „All“. „von Hand“: Eine überwachte Gruppe kommt nicht über SCIM.",
                   "Status: offen (gemeldet, noch nicht bestätigt), bestätigt, automatisch (nur protokolliert, nicht gemeldet).",
                   "Die Liste ist nach Tagen gruppiert. Filter: Status, Objekt, Art, ausgelöst von, Zeitraum und Suche. Ein Klick auf eine Zeile öffnet ein Blatt von rechts mit Vorher und Nachher, wer und wie es erkannt wurde und wem es gemeldet wurde. Mit ↑↓ blätterst du, nach dem Bestätigen springt das Blatt zur nächsten Änderung; Esc oder Zurück im Browser schließt es.",

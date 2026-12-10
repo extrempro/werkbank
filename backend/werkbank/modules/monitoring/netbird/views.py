@@ -39,7 +39,8 @@ from werkbank.modules.monitoring.netbird.policies import (
     policy_rows,
     setup_key_rows,
 )
-from werkbank.modules.monitoring.netbird.watch import preview
+from werkbank.modules.monitoring.netbird.policies import DASH as NO_VALUE
+from werkbank.modules.monitoring.netbird.watch import EVENT_SLACK, initiator_of, preview
 
 STATUS_LABELS = {
     "verbunden": "verbunden",
@@ -657,10 +658,55 @@ def change_row(change: NbChange) -> dict[str, Any]:
     }
 
 
+def window_events(db: Session, change: NbChange, limit: int = 50) -> list[dict[str, Any]]:
+    """Ereignisse zwischen letztem Abruf und Erkennung, die das Objekt oder seine geänderten
+    Peers betreffen (auch ohne Zuordnung, damit sichtbar ist, was NetBird protokolliert hat)."""
+    if change.window_from is None:
+        return []
+    ids = {change.object_id, *(change.member_ids or [])}
+    rows = db.scalars(
+        select(NbEvent)
+        .where(
+            NbEvent.at >= change.window_from - EVENT_SLACK,
+            NbEvent.at <= change.detected_at + EVENT_SLACK,
+        )
+        .order_by(NbEvent.at)
+    )
+    out = []
+    for event in rows:
+        meta = event.meta or {}
+        if event.target_id in ids or meta.get("group_id") == change.object_id:
+            out.append(
+                {
+                    "at": event.at,
+                    "code": event.code,
+                    "activity": event.activity,
+                    "initiator": initiator_of(
+                        {
+                            "initiator": event.initiator,
+                            "initiator_id": event.initiator_id,
+                            "meta": meta,
+                        }
+                    )
+                    or NO_VALUE,
+                    "target": str(
+                        meta.get("name") or meta.get("group") or meta.get("user_name") or ""
+                    ),
+                }
+            )
+            if len(out) >= limit:
+                break
+    return out
+
+
 def change_detail(
-    change: NbChange, related: int, confirmed_oid: str | None = None
+    change: NbChange,
+    related: int,
+    confirmed_oid: str | None = None,
+    events: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     return {
+        "events": events or [],
         **change_row(change),
         "fields": change.fields,
         "via": change.via,

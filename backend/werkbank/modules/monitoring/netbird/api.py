@@ -207,6 +207,7 @@ def get_change(user: ReaderUser, db: DbDep, change_id: int) -> dict[str, Any]:
         change,
         related or 0,
         oid_of(user_oids(db, [change.confirmed_by]), change.confirmed_by),
+        views.window_events(db, change),
     )
     data["can_confirm"] = _may_confirm(db, user, change)
     return data

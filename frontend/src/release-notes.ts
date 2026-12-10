@@ -40,6 +40,29 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.268.0",
+    date: "2026-12-09",
+    summary: "NetBird: Bei Änderungen an Gruppen steht öfter, wer sie ausgelöst hat.",
+    sections: [
+      {
+        area: "IT-Monitoring",
+        entries: [
+          "Kommt ein neues Gerät in eine überwachte Gruppe, weil es die Gruppe über die Auto-Gruppen seines Benutzers oder eines Setup-Keys bekommt, steht bei „Ausgelöst von“ jetzt die Person oder der Setup-Key statt „unbekannt“.",
+          "Änderungen über ein API-Token stehen als „API-Token / Dienstkonto“ da.",
+          "Lässt sich der Auslöser nicht klären, steht als Hinweis dabei, wem das neue Gerät gehört.",
+          "Im Blatt einer Änderung zeigt „Ereignisse im Zeitraum“, was NetBird zwischen den beiden Abrufen dazu protokolliert hat.",
+        ],
+        images: [
+          {
+            file: "0.268.0-netbird-ereignisse.webp",
+            alt: "Blatt einer NetBird-Änderung an pol-beispiel-server: Vorher und Nachher, darunter Ereignisse im Zeitraum mit Policy updated von Ina Beispiel, Ausgelöst von Ina Beispiel",
+            caption: "Neu: Ereignisse im Zeitraum",
+          },
+        ],
+      },
+    ],
+  },
+  {
     version: "0.267.0",
     date: "2026-12-09",
     summary: "Pfad-Analyse: Sie sagt jetzt, warum keine Policy greift.",

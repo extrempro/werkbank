@@ -229,6 +229,10 @@ class Draft:
     scim_group: bool = False
     flag: str = ""
     flag_text: str = ""
+    # Bei Mitgliedern: IDs der hinzugekommenen und entfernten Peers
+    member_ids: tuple[str, ...] = ()
+    # Bei Mitgliedern: Besitzer der hinzugekommenen Geräte (nur als Hinweis)
+    owners: tuple[str, ...] = ()
 
 
 def _member_summary(before: Sequence[str], after: Sequence[str]) -> str:
@@ -251,6 +255,22 @@ def _foreign(data: Mapping[str, Any], policy: Mapping[str, Any], watch: WatchSet
         if not watch.watches(str(gid), name):
             out.add(name)
     return out
+
+
+def _owners(data: Mapping[str, Any], peer_ids: Sequence[str]) -> tuple[str, ...]:
+    """Namen der Benutzer, denen diese Peers gehören (aus dem Abruf)."""
+    users = {
+        u["id"]: str(u.get("name") or u.get("email") or "")
+        for u in data.get("users") or []
+        if u.get("id")
+    }
+    peers = {p["id"]: p for p in data.get("peers") or [] if p.get("id")}
+    out: list[str] = []
+    for pid in peer_ids:
+        name = users.get(str((peers.get(pid) or {}).get("user_id") or ""), "")
+        if name and name not in out:
+            out.append(name)
+    return tuple(out)
 
 
 def _group_drafts(
@@ -327,6 +347,10 @@ def _group_drafts(
         ):
             added = sorted(set(after["Mitglieder"]) - set(before["Mitglieder"]))
             removed = sorted(set(before["Mitglieder"]) - set(after["Mitglieder"]))
+            ids_before = set(prev.get("peers") or [])
+            ids_after = set(cur.get("peers") or [])
+            changed_ids = tuple(sorted(ids_after ^ ids_before))
+            owners = _owners(new, sorted(ids_after - ids_before))
             fields = [
                 ["Mitglieder", str(len(before["Mitglieder"])), str(len(after["Mitglieder"])), True],
                 ["Neu", DASH, ", ".join(added) or DASH, bool(added)],
@@ -349,6 +373,8 @@ def _group_drafts(
                     "members_scim" if scim else "members_manual",
                     scim,
                     *flag,
+                    member_ids=changed_ids,
+                    owners=owners,
                 )
             )
     return out
@@ -486,27 +512,67 @@ class Who:
     via: str
 
 
+# Ereignisse „Peer hinzugefügt“ (per Benutzer oder Setup-Key; die Schreibweise der Codes
+# unterscheidet sich je nach NetBird-Version)
+PEER_ADDED = ("user.peer.add", "setupkey.peer.add", "peer.setupkey.add", "peer.user.add")
+SERVICE = "API-Token / Dienstkonto"
+
+
+def initiator_of(event: Mapping[str, Any]) -> str:
+    """Name oder Mail des Auslösers, sonst der Setup-Key, sonst (mit Kennung) API-Token."""
+    name = str(event.get("initiator") or "")
+    if name:
+        return name
+    key = str((event.get("meta") or {}).get("setup_key_name") or "")
+    if key:
+        return f"Setup-Key {key}"
+    return SERVICE if event.get("initiator_id") else ""
+
+
+def _hit(draft: Draft, event: Mapping[str, Any]) -> str:
+    """Passt das Ereignis zur Änderung? Liefert die Art („" = nein)."""
+    code = str(event.get("code") or "")
+    meta = event.get("meta") or {}
+    target = event.get("target_id")
+    if draft.kind == "policy":
+        return (
+            "policy" if target == draft.object_id and code.startswith(("policy.", "rule.")) else ""
+        )
+    if draft.action == "mitglieder":
+        if ".group." in code and (
+            meta.get("group_id") == draft.object_id or meta.get("group") == draft.object_name
+        ):
+            return "group"
+        if code == "group.update" and target == draft.object_id:
+            return "group"
+        if code in PEER_ADDED and target in draft.member_ids:
+            return "peer"
+        return ""
+    return "group" if target == draft.object_id and code.startswith("group.") else ""
+
+
 def who(draft: Draft, events: Sequence[Mapping[str, Any]]) -> Who:
-    """Auslöser aus den Ereignissen seit dem letzten Abruf (target_id, bei Mitgliedern die
-    Gruppe in den Angaben des Ereignisses)."""
+    """Auslöser aus den Ereignissen seit dem letzten Abruf: zur Gruppe oder Policy (target_id,
+    bei Mitgliedern die Gruppe in den Angaben, `group.update`), bei neuen Mitgliedern auch
+    „Peer hinzugefügt“ für genau diese Peers (neues Gerät mit Auto-Gruppen)."""
     names: list[str] = []
+    kinds: set[str] = set()
     for event in events:
-        code = str(event.get("code") or "")
-        meta = event.get("meta") or {}
-        if draft.kind == "policy":
-            hit = event.get("target_id") == draft.object_id and code.startswith(
-                ("policy.", "rule.")
-            )
-        elif draft.action == "mitglieder":
-            hit = ".group." in code and meta.get("group_id") == draft.object_id
-            hit = hit or (meta.get("group") == draft.object_name and ".group." in code)
-        else:
-            hit = event.get("target_id") == draft.object_id and code.startswith("group.")
-        initiator = str(event.get("initiator") or "")
-        if hit and initiator and initiator not in names:
+        kind = _hit(draft, event)
+        initiator = initiator_of(event)
+        if kind and initiator and initiator not in names:
             names.append(initiator)
+            kinds.add(kind)
     if names:
-        return Who(", ".join(names)[:300], "person", "Abgleich, Person aus dem Ereignisprotokoll")
+        via = (
+            "Abgleich, neues Gerät, Gruppe über Auto-Gruppen (Ereignis „Peer hinzugefügt“)"
+            if kinds == {"peer"}
+            else "Abgleich, Person aus dem Ereignisprotokoll"
+        )
+        return Who(", ".join(names)[:300], "person", via)
     if draft.scim_group:
         return Who(SCIM, "scim", "Abgleich, Gruppe kommt über SCIM aus Entra")
-    return Who(UNKNOWN, "unbekannt", "Abgleich, kein passendes Ereignis")
+    via = "Abgleich, kein passendes Ereignis"
+    if draft.owners:
+        via = f"{via}; Hinweis: Gerät von {', '.join(draft.owners)}"
+    return Who(UNKNOWN, "unbekannt", via[:200])

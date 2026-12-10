@@ -250,6 +250,8 @@ EVENT_META = (
     "resource_type",
     "email",
     "role",
+    "setup_key_name",
+    "user_name",
 )
 
 

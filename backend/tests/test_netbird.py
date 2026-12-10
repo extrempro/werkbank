@@ -3,6 +3,7 @@
 Alle Antworten von NetBird sind erfundene Beispieldaten (sample.py).
 """
 
+from dataclasses import replace
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -868,6 +869,45 @@ def test_detect_changes_and_flags() -> None:
     assert watch.who(server, events).name == "Ina Beispiel"
     assert watch.who(members, []).kind == "scim"
     assert watch.who(drafts[("pol-dev", "deaktiviert")], []).name == watch.UNKNOWN
+    # Neues Mitglied: „Peer hinzugefügt“ für genau diesen Peer, Setup-Key, API-Token
+    assert members.member_ids
+    peer = members.member_ids[0]
+    manual = replace(members, scim_group=False)
+    by_login = watch.who(
+        manual, [{"code": "user.peer.add", "target_id": peer, "initiator": "Ina Beispiel"}]
+    )
+    assert by_login.name == "Ina Beispiel" and "Auto-Gruppen" in by_login.via
+    by_key = watch.who(
+        manual,
+        [
+            {
+                "code": "setupkey.peer.add",
+                "target_id": peer,
+                "initiator": "",
+                "initiator_id": "key-1",
+                "meta": {"setup_key_name": "Büro"},
+            }
+        ],
+    )
+    assert by_key.name == "Setup-Key Büro"
+    by_token = watch.who(
+        manual,
+        [
+            {
+                "code": "group.update",
+                "target_id": "g-vertrieb",
+                "initiator": "",
+                "initiator_id": "t1",
+            }
+        ],
+    )
+    assert by_token.name == watch.SERVICE and by_token.kind == "person"
+    other_peer = watch.who(
+        manual, [{"code": "user.peer.add", "target_id": "anderer-peer", "initiator": "Otto"}]
+    )
+    assert other_peer.name == watch.UNKNOWN
+    hinted = watch.who(replace(manual, owners=("Ina Beispiel",)), [])
+    assert hinted.via.endswith("Hinweis: Gerät von Ina Beispiel")
 
 
 def configure_watch(db: Session, settings: Settings, **extra: Any) -> None:
@@ -906,6 +946,8 @@ def test_collect_records_changes_and_bell(db: Session, tmp_path: Path) -> None:
     assert rows[("g-labor", "angelegt")].initiator == "Max Muster"
     assert rows[("g-vertrieb", "mitglieder")].status == "automatisch"  # SCIM: nicht gemeldet
     assert rows[("g-vertrieb", "mitglieder")].initiator == watch.SCIM
+    assert rows[("g-vertrieb", "mitglieder")].member_ids
+    assert rows[("pol-server", "geaendert")].window_from is not None
     assert rows[("pol-dev", "deaktiviert")].status == "offen"
 
     reader = db.scalars(select(User).limit(1)).first()
@@ -971,6 +1013,11 @@ def test_changes_api_rights_and_confirm(db: Session, tmp_path: Path) -> None:
     detail = client.get(f"{BASE}/changes/{server['id']}").json()
     assert detail["via"].startswith("Abgleich, Person") and detail["related"] == 1
     assert ["Quelle", "grp-beispiel-vertrieb", "All", True] in detail["fields"]
+    # Ereignisse im Zeitraum: das Ereignis zur Policy steht dabei
+    assert any(
+        event["code"] == "policy.update" and event["initiator"] == "Ina Beispiel"
+        for event in detail["events"]
+    )
     assert client.get(f"{BASE}/changes/999999").status_code == 404
     overview = client.get(f"{BASE}/overview").json()
     codes = {h["code"] for h in overview["hints"]}

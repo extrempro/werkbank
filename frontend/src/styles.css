@@ -21564,6 +21564,20 @@ textarea.field-control {
   text-align: left;
 }
 
+/* Änderungen: Ereignisse zwischen letztem Abruf und Erkennung */
+.nb-window-events {
+  margin-top: 16px;
+}
+
+.nb-window-events .nb-event-meta {
+  display: block;
+}
+
+.nb-window-events h3 {
+  margin: 0 0 8px;
+  font-size: 1rem;
+}
+
 .nb-diff-changed th,
 .nb-diff-changed td {
   background: var(--farbe-warn-flaeche);

@@ -503,6 +503,11 @@ export const HELP = {
     text: "Eine überwachte Policy nutzt eine Gruppe ohne Präfix oder „All“. Das kann Zugriff für Geräte öffnen, die nicht dazugehören.",
     topic: ["it-monitoring", "netbird-gruppen"],
   },
+  "netbird.ereignisse_zeitraum": {
+    term: "Ereignisse im Zeitraum",
+    text: "Alles, was NetBird zwischen dem letzten Abruf und dieser Änderung zu der Gruppe oder Policy und den betroffenen Geräten protokolliert hat, auch wenn die Werkbank daraus keinen Auslöser ableiten konnte.",
+    topic: ["it-monitoring", "netbird-gruppen"],
+  },
   "netbird.von_hand": {
     term: "Von Hand",
     text: "Die Gruppe hat das Präfix, kommt aber nicht über SCIM aus Entra. Mitglieder pflegt hier jemand direkt in NetBird.",
