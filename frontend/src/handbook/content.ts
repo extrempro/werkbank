@@ -3074,7 +3074,7 @@ export const AREAS: readonly Area[] = [
               },
               {
                 kind: "text",
-                text: "Bausteine fügst du mit „+ Baustein“ in der Leiste ein oder tippst in einer leeren Zeile „/“: Text, Überschriften, Listen, Aufgaben zum Abhaken, Hinweis- und Warnkästen, Tabellen, Code, Zitate, Trennlinien, Verweise und Live-Bausteine. Die Leiste formatiert markierten Text: fett, kursiv, unterstrichen, durchgestrichen, Code und Links. Links gehen nur mit https://, mailto: oder auf Seiten der Werkbank.",
+                text: "Bausteine fügst du mit „+ Baustein“ in der Leiste ein oder tippst in einer leeren Zeile „/“: Text, Überschriften, Listen, Aufgaben zum Abhaken, Hinweis- und Warnkästen, Tabellen, Code, Zitate, Trennlinien, Verweise und Live-Bausteine. Die Leiste formatiert markierten Text: fett, kursiv, unterstrichen, durchgestrichen, Code und Links. Links gehen nur mit https://, mailto: oder auf Seiten der Werkbank. Im Text haben Links eine feine Linie, die beim Darüberfahren kräftiger wird; Links nach außen tragen einen kleinen Pfeil, Mail-Adressen einen Umschlag. In den Listen der Übersicht stehen Titel halbfett in Linkfarbe, die Linie erscheint erst beim Darüberfahren.",
               },
               {
                 kind: "text",

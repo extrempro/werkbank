@@ -4,6 +4,13 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.271.0] – 2026-12-10
+
+### Geändert
+
+- **Doku: Links schöner.** Im Text haben Links eine feine Linie (1 px, mit Abstand zur Schrift, Unterlängen frei, Linkfarbe zu 45 %), darüber wird sie 2 px und voll farbig. Links nach außen (`https://`) tragen einen kleinen Pfeil, Mail-Links (`mailto:`) einen Umschlag, als CSS-Maske; das Zeichen bricht nie allein um und gehört nicht zum Namen des Links.
+- **Doku-Übersicht:** Titel in „Für dich“ und „Zuletzt geändert“ halbfett in Linkfarbe ohne Linie; die Linie erscheint beim Darüberfahren und beim Fokus. „Auf dieser Seite“ nutzt beim Darüberfahren dieselbe Linie.
+
 ## [0.270.0] – 2026-12-10
 
 ### Geändert

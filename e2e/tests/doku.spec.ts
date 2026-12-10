@@ -1205,3 +1205,89 @@ test("Doku: Beschriftungen im Diagramm sitzen mittig (auch unter der CSP)", asyn
   // Mittig: die Beschriftung ist nicht seitlich verschoben (mit text-anchor: middle gemessen)
   expect(offsets).toEqual([0, 0]);
 });
+
+test("Doku: Links im Text mit feiner Linie und Zeichen, in Listen ohne Linie", async ({
+  page,
+  browser,
+}, testInfo) => {
+  const stamp = `${testInfo.project.name}-${Date.now()}`.replace(/\s+/g, "-");
+  const s = await setup(browser, stamp);
+  const editor = await apiAs(browser, ["Doku.Nutzer"], s.editor);
+  const created = await editor.post("/api/doku/pages", {
+    data: { space_id: s.spaceId, title: `Links ${stamp}` },
+    headers: HEADERS,
+  });
+  const id = ((await created.json()) as { id: string }).id;
+  const link = (href: string, text: string) => ({
+    type: "text",
+    text,
+    marks: [{ type: "link", attrs: { href } }],
+  });
+  const saved = await editor.put(`/api/doku/pages/${id}`, {
+    data: {
+      title: `Links ${stamp}`,
+      revision: 1,
+      content: {
+        type: "doc",
+        content: [
+          {
+            type: "paragraph",
+            content: [
+              link(`/doku/seite/${id}`, "Diese Seite"),
+              { type: "text", text: ", " },
+              link("https://example.com/hilfe", "Hilfe"),
+              { type: "text", text: " und " },
+              link("mailto:it@example.com", "Mail"),
+            ],
+          },
+        ],
+      },
+    },
+    headers: HEADERS,
+  });
+  expect(saved.ok()).toBe(true);
+
+  await loginAs(page, ["Doku.Nutzer"], s.editor);
+  await page.goto(`/doku/seite/${id}`);
+  const content = page.locator(".doku-content");
+  const style = (name: string) =>
+    content.getByRole("link", { name, exact: true }).evaluate((a) => {
+      const own = getComputedStyle(a);
+      const mark = getComputedStyle(a, "::after");
+      return {
+        line: own.textDecorationLine,
+        thickness: own.textDecorationThickness,
+        mark: mark.content !== "none" && mark.content !== "normal",
+      };
+    });
+  // Feine Linie für alle; Zeichen nur nach außen und für Mail
+  expect(await style("Diese Seite")).toEqual({
+    line: "underline",
+    thickness: "1px",
+    mark: false,
+  });
+  expect(await style("Hilfe")).toEqual({
+    line: "underline",
+    thickness: "1px",
+    mark: true,
+  });
+  expect(await style("Mail")).toEqual({
+    line: "underline",
+    thickness: "1px",
+    mark: true,
+  });
+
+  // Übersicht: Titel ohne Linie, erst beim Darüberfahren
+  await page.goto("/doku");
+  const title = page
+    .getByRole("region", { name: "Zuletzt geändert" })
+    .getByRole("link", { name: `Links ${stamp}` });
+  await expect(title).toBeVisible();
+  const line = () =>
+    title.evaluate((a) => getComputedStyle(a).textDecorationLine);
+  expect(await line()).toBe("none");
+  if (testInfo.project.name === "desktop") {
+    await title.hover();
+    await expect.poll(line).toBe("underline");
+  }
+});

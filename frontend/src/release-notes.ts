@@ -40,6 +40,34 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.271.0",
+    date: "2026-12-10",
+    summary:
+      "Doku: Links im Text mit feiner Linie und Zeichen für außen und Mail, ruhigere Listen in der Übersicht.",
+    sections: [
+      {
+        area: "Doku",
+        entries: [
+          "Links im Text haben jetzt eine feine Linie, die beim Darüberfahren kräftiger wird. Buchstaben wie g oder p schneidet sie nicht mehr.",
+          "Links nach außen tragen einen kleinen Pfeil, Mail-Adressen einen Umschlag. So siehst du vor dem Klicken, wohin es geht.",
+          "In der Übersicht stehen die Titel halbfett in Linkfarbe ohne Linie; die Linie erscheint, wenn du mit der Maus darüberfährst.",
+        ],
+        images: [
+          {
+            file: "0.271.0-doku-links-vorher.webp",
+            alt: "Vorher: Absatz mit drei dick unterstrichenen Links und darunter die Liste Zuletzt geändert mit unterstrichenem Titel",
+            caption: "Vorher",
+          },
+          {
+            file: "0.271.0-doku-links-nachher.webp",
+            alt: "Nachher: dieselben Links mit feiner Linie, nach support.example.com ein kleiner Pfeil, nach der Mail-Adresse ein Umschlag; in der Liste der Titel halbfett ohne Linie",
+            caption: "Nachher",
+          },
+        ],
+      },
+    ],
+  },
+  {
     version: "0.270.0",
     date: "2026-12-10",
     summary:
