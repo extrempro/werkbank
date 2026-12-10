@@ -4,6 +4,15 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.269.0] – 2026-12-10
+
+### Geändert
+
+- **FortiAnalyzer: Gerät über die Seriennummer finden.** Ohne Zuordnung von Hand liest die Werkbank vor der Suche nach „Geändert von“ die Geräte der ADOM. Sie nimmt das Gerät, dessen Seriennummer zur FortiGate passt; bei HA zählen die Seriennummern aller Mitglieder (`ha_peers`). Passt keine oder lässt sich die Liste nicht lesen, bleibt es wie bisher beim Hostnamen. Eine Zuordnung von Hand geht weiter vor.
+- **„FortiAnalyzer prüfen“** sucht ebenso und meldet „Über die Seriennummer gefunden“.
+- **Verwaltung › FortiGate › „Geräte im FortiAnalyzer“:** Die Auswahl heißt jetzt „Automatisch“. Nach dem Lesen der Geräte zeigt die Tabelle je FortiGate, welches Gerät die Seriennummer findet. Die Einstellungen liefern dafür je Gerät `serials`.
+- **Fehler -32002** („None of the device(s) can be found under the adom“) bekommt einen Hinweis auf ADOM und Zuordnung.
+
 ## [0.268.0] – 2026-12-09
 
 ### Geändert

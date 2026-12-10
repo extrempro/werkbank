@@ -24,6 +24,7 @@ from werkbank.modules.monitoring.fortigate.client import (
 from werkbank.modules.monitoring.fortigate.config import (
     analyzer_config,
     analyzer_devname,
+    analyzer_serials,
     device_config,
     load_settings,
     months_ago,
@@ -33,6 +34,7 @@ from werkbank.modules.monitoring.fortigate.faz import (
     AnalyzerError,
     AnalyzerTransport,
     config_events,
+    resolve_devname,
 )
 from werkbank.modules.monitoring.fortigate.models import FgDevice, FgRun, FgSnapshot, FgUnused
 from werkbank.modules.monitoring.fortigate.normalize import Fetched, digest, fetch
@@ -119,10 +121,16 @@ def changed_by(
     since: datetime,
     now: datetime,
     transport: AnalyzerTransport | None,
+    serials: frozenset[str] = frozenset(),
 ) -> dict[str, Any]:
-    """Wer hat seit dem letzten Stand geändert? Fehler stehen am Stand, der Abruf gilt trotzdem."""
+    """Wer hat seit dem letzten Stand geändert? Fehler stehen am Stand, der Abruf gilt trotzdem.
+
+    Mit `serials` sucht die Werkbank das Gerät im FortiAnalyzer zuerst über die Seriennummer,
+    `devname` (Hostname) ist der Ersatz.
+    """
     try:
-        return {"events": config_events(analyzer, devname, since - ANALYZER_SLACK, now, transport)}
+        name = resolve_devname(analyzer, serials, devname, transport)
+        return {"events": config_events(analyzer, name, since - ANALYZER_SLACK, now, transport)}
     except AnalyzerError as error:
         return {"error": str(error)[:ERROR_MAX]}
     except Exception:
@@ -153,9 +161,13 @@ def collect_device(
         previous = latest_snapshot(db, device.id)
         snapshot, changed = store(db, device, fetched, now)
         if changed and previous is not None and analyzer is not None:
-            devname = analyzer_devname(db, device, fetched.runtime)
             snapshot.analyzer = changed_by(
-                analyzer, devname, previous.seen_at, now, analyzer_transport
+                analyzer,
+                analyzer_devname(db, device, fetched.runtime),
+                previous.seen_at,
+                now,
+                analyzer_transport,
+                analyzer_serials(db, device, fetched.runtime),
             )
         track_unused(db, device.id, fetched.config, now)
         run.snapshot_id = snapshot.id

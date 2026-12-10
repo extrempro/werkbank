@@ -43,7 +43,9 @@ from werkbank.modules.monitoring.fortigate.config import (
     analyzer_config,
     analyzer_devices,
     analyzer_devname,
+    analyzer_serials,
     device_config,
+    device_serials,
     load_options,
     load_settings,
     stored,
@@ -133,6 +135,8 @@ class DeviceOut(BaseModel):
     cert_pinned_at: datetime | None
     # Von Hand zugeordnetes Gerät im FortiAnalyzer; None: Hostname der FortiGate
     analyzer_name: str | None = None
+    # Seriennummern aus dem letzten Abruf (bei HA aller Mitglieder), für die Zuordnung
+    serials: list[str] = Field(default_factory=list)
 
 
 class SettingsOut(BaseModel):
@@ -191,6 +195,7 @@ def _out(db: DbDep, settings: SettingsDep) -> SettingsOut:
                 cert_not_after=_not_after(device.cert_pem),
                 cert_pinned_at=device.cert_pinned_at,
                 analyzer_name=mapping.get(device.id),
+                serials=sorted(device_serials(device.runtime or {})),
             )
         )
     return SettingsOut(
@@ -697,9 +702,15 @@ def test_analyzer(
     ).first()
     if device is None:
         raise HTTPException(status_code=409, detail="Es ist noch kein Gerät eingetragen.")
-    devname = analyzer_devname(db, device)
     now = now_utc()
-    steps, events = diagnose(config, devname, now - timedelta(days=7), now, transport)
+    steps, events, devname = diagnose(
+        config,
+        analyzer_devname(db, device),
+        now - timedelta(days=7),
+        now,
+        transport,
+        serials=analyzer_serials(db, device),
+    )
     ok = events is not None
     failed = next((step for step in steps if not step.ok), None)
     _audit(

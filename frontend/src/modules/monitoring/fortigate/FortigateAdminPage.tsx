@@ -832,7 +832,7 @@ function SettingsForm({
 }
 
 /** Bestätigtes Zertifikat des FortiAnalyzers: anzeigen, prüfen, bestätigen, aufheben */
-/** Zuordnung FortiGate → Gerät im FortiAnalyzer, wenn der Hostname dort anders heißt. */
+/** Zuordnung FortiGate → Gerät im FortiAnalyzer; ohne Zuordnung über die Seriennummer, sonst Hostname. */
 function AnalyzerMapping({
   data,
   onChanged,
@@ -876,8 +876,9 @@ function AnalyzerMapping({
         </button>
       </div>
       <p className="detail-body small">
-        Für „Geändert von“ sucht die Werkbank die FortiGate im FortiAnalyzer unter ihrem Hostnamen.
-        Heißt sie dort anders, ordne hier das passende Gerät zu.
+        Für „Geändert von“ sucht die Werkbank die FortiGate im FortiAnalyzer über ihre Seriennummer
+        (bei HA die eines Mitglieds), sonst unter ihrem Hostnamen. Findet sie das Gerät so nicht,
+        ordne hier das passende Gerät zu; die Zuordnung geht vor.
       </p>
       <div className="table-wrap card-wrap" tabIndex={0} role="region" aria-label="Zuordnung">
         <table className="table-cards">
@@ -894,6 +895,9 @@ function AnalyzerMapping({
               const current = device.analyzer_name ?? "";
               const value = choice[device.id] ?? current;
               const known = devices?.some((entry) => entry.name === current) ?? true;
+              const automatic = devices?.find(
+                (entry) => entry.sn && device.serials.includes(entry.sn),
+              );
               return (
                 <tr key={device.id}>
                   <th scope="row">{device.name}</th>
@@ -906,7 +910,7 @@ function AnalyzerMapping({
                           setChoice((prev) => ({ ...prev, [device.id]: event.target.value }))
                         }
                       >
-                        <option value="">Hostname der FortiGate verwenden</option>
+                        <option value="">Automatisch</option>
                         {current && !known && (
                           <option value={current}>{current} (nicht gefunden)</option>
                         )}
@@ -918,7 +922,14 @@ function AnalyzerMapping({
                         ))}
                       </select>
                     ) : (
-                      current || <span className="small">Hostname der FortiGate</span>
+                      current || <span className="small">Automatisch</span>
+                    )}
+                    {devices && !current && (
+                      <p className="small">
+                        {automatic
+                          ? `Automatisch über die Seriennummer: ${automatic.name}`
+                          : "Keine Seriennummer passt, die Werkbank nimmt den Hostnamen."}
+                      </p>
                     )}
                   </td>
                   <td>
@@ -943,7 +954,7 @@ function AnalyzerMapping({
                                   kind: "status",
                                   text: value
                                     ? `${device.name} ist dem Gerät ${value} im FortiAnalyzer zugeordnet.`
-                                    : `${device.name} nutzt wieder den Hostnamen.`,
+                                    : `${device.name} wird wieder automatisch gesucht.`,
                                 });
                               },
                               (error: unknown) =>
