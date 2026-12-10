@@ -374,7 +374,13 @@ def record_changes(
     if not drafts:
         return []
     events = [
-        {"code": e.code, "target_id": e.target_id, "initiator": e.initiator, "meta": e.meta}
+        {
+            "code": e.code,
+            "target_id": e.target_id,
+            "initiator": e.initiator,
+            "initiator_id": e.initiator_id,
+            "meta": e.meta,
+        }
         for e in db.scalars(select(NbEvent).where(NbEvent.at >= old_at - EVENT_SLACK))
     ]
     created = []
@@ -411,6 +417,8 @@ def record_changes(
             reported=reported,
             notified=" · ".join(notified) or "nicht gemeldet (nur protokolliert)",
             status="offen" if reported or not watch.auto_confirm else "automatisch",
+            window_from=old_at,
+            member_ids=list(draft.member_ids),
         )
         db.add(change)
         created.append(change)

@@ -165,6 +165,9 @@ class NbChange(Base):
     confirmed_by_name: Mapped[str] = mapped_column(String(200), default="")
     confirmed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     comment: Mapped[str] = mapped_column(String(500), default="")
+    # Zeitraum (letzter Abruf bis erkannt) und betroffene Peers, für „Ereignisse im Zeitraum“
+    window_from: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    member_ids: Mapped[list[str]] = mapped_column(JSONB, default=list, server_default="[]")
 
 
 class NbArea(Base):

@@ -245,6 +245,10 @@ test("NetBird: Gruppen & Policies – Leser sehen, Bestätiger bestätigen", asy
   await expect(
     detail.getByRole("table", { name: "Vorher und Nachher" }),
   ).toContainText("grp-beispiel-vertrieb");
+  // Was NetBird im Zeitraum protokolliert hat, mit Auslöser
+  await expect(
+    detail.getByRole("region", { name: /Ereignisse im Zeitraum/ }),
+  ).toContainText("Ina Beispiel");
   await expect(
     detail.getByRole("button", { name: "Änderung bestätigen" }),
   ).toHaveCount(0);

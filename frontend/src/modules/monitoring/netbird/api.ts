@@ -334,6 +334,16 @@ export interface NbChangeDetail extends NbChange {
   comment: string;
   related: number;
   can_confirm?: boolean;
+  /** Was NetBird zwischen letztem Abruf und Erkennung zu Objekt oder Peers protokolliert hat */
+  events?: NbChangeEvent[];
+}
+
+export interface NbChangeEvent {
+  at: string;
+  code: string;
+  activity: string;
+  initiator: string;
+  target: string;
 }
 
 export interface NbWatchPreview {
