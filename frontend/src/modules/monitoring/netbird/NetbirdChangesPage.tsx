@@ -723,6 +723,29 @@ function ChangeDetail({
           </tbody>
         </table>
       </div>
+      <section className="nb-window-events" aria-labelledby="nb-window-events">
+        <h3 id="nb-window-events">
+          Ereignisse im Zeitraum <InfoTip term="netbird.ereignisse_zeitraum" />
+        </h3>
+        {(data.events ?? []).length === 0 ? (
+          <p className="small">
+            NetBird hat zwischen dem letzten Abruf und dieser Änderung nichts zu dieser Gruppe oder
+            diesen Geräten protokolliert.
+          </p>
+        ) : (
+          <ul className="timeline">
+            {(data.events ?? []).map((event, index) => (
+              <li key={`${event.at}-${event.code}-${index}`}>
+                {event.activity || event.code}
+                {event.target ? `: ${event.target}` : ""}
+                <span className="small nb-event-meta">
+                  {event.initiator} · {formatDateTime(event.at)}
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
       {dialog}
     </ReviewSheet>
   );

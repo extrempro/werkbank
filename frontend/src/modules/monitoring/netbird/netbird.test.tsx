@@ -666,6 +666,15 @@ describe("NetBird", () => {
       comment: "",
       related: 1,
       can_confirm: true,
+      events: [
+        {
+          at: "2026-12-10T08:21:00Z",
+          code: "policy.update",
+          activity: "Policy aktualisiert",
+          initiator: "Ina Beispiel",
+          target: "pol-beispiel-server",
+        },
+      ],
     };
     const calls = stub({
       "POST /api/monitoring/netbird/changes/7/confirm": { ...detail, status: "bestaetigt" },
@@ -692,6 +701,9 @@ describe("NetBird", () => {
     expect(within(aside).getByText("1 von 1")).toBeInTheDocument();
     const diff = await within(aside).findByRole("table", { name: "Vorher und Nachher" });
     expect(within(diff).getByRole("row", { name: /Quelle/ })).toHaveClass("nb-diff-changed");
+    const timeline = within(aside).getByRole("region", { name: /Ereignisse im Zeitraum/ });
+    expect(timeline).toHaveTextContent("Policy aktualisiert: pol-beispiel-server");
+    expect(timeline).toHaveTextContent("Ina Beispiel");
     fireEvent.change(within(aside).getByRole("textbox", { name: /Kommentar/ }), {
       target: { value: "Gewollt" },
     });
