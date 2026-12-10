@@ -6,6 +6,13 @@
  * Bereinigung mit DOMPurify), und das Ergebnis kommt als Bild (`<img>` mit SVG als data-URL)
  * auf die Seite, nicht als HTML. Ein Bild führt keine Skripte aus und lädt nichts nach. Die CSP
  * der Werkbank bleibt unverändert.
+ *
+ * Messen unter der CSP: Mermaid misst Beschriftungen in einem unsichtbaren SVG auf der Seite.
+ * Dessen eingebettetes `<style>` blockt die CSP (`style-src 'self'`), gemessen würde also ohne
+ * Schrift und ohne `text-anchor: middle`, im Bild aber mit. Dann sitzen Beschriftungen schief
+ * (z. B. in Zylindern zu weit links). Deshalb übernimmt die Seite die Styles des Diagrammtyps
+ * vorher als eigenes Stylesheet über das CSSOM (`adoptedStyleSheets`, von der CSP nicht
+ * betroffen), nur für die Zeichenelemente und nur während des Zeichnens.
  */
 
 type Mermaid = (typeof import("mermaid"))["default"];
@@ -24,6 +31,58 @@ let loading: Promise<Mermaid> | null = null;
 let theme: string | null = null;
 let queue: Promise<unknown> = Promise.resolve();
 let counter = 0;
+
+const RENDER_PREFIX = "doku-diagramm-";
+/** Styles je Darstellung und Diagrammtyp (aus einem ersten Zeichnen gewonnen). */
+const sheets = new Map<string, CSSStyleSheet>();
+
+/** Schlüssel für die Styles: Darstellung und erstes Wort; mit Einstellungen im Code keiner. */
+export function styleKey(text: string, wanted: string): string | null {
+  if (text.startsWith("%%") || text.startsWith("---")) {
+    return null;
+  }
+  const word = /^\S+/.exec(text)?.[0];
+  return word ? `${wanted}:${word}` : null;
+}
+
+/** Macht aus dem `<style>` eines gezeichneten Diagramms Regeln für alle Zeichenelemente. */
+export function styleRules(svg: string, id: string): string {
+  const parsed = new DOMParser().parseFromString(svg, "image/svg+xml");
+  const css = parsed.querySelector("style")?.textContent ?? "";
+  return css.split(`#${id}`).join(`svg[id^="${RENDER_PREFIX}"]`);
+}
+
+function canAdopt(): boolean {
+  return typeof CSSStyleSheet !== "undefined" && "adoptedStyleSheets" in document;
+}
+
+async function styleSheetFor(
+  mermaid: Mermaid,
+  text: string,
+  wanted: string,
+): Promise<CSSStyleSheet | null> {
+  const key = styleKey(text, wanted);
+  if (!canAdopt()) {
+    return null;
+  }
+  const known = key ? sheets.get(key) : undefined;
+  if (known) {
+    return known;
+  }
+  counter += 1;
+  const id = `${RENDER_PREFIX}${counter}`;
+  try {
+    const { svg } = await mermaid.render(id, text);
+    const sheet = new CSSStyleSheet();
+    sheet.replaceSync(styleRules(svg, id));
+    if (key) {
+      sheets.set(key, sheet);
+    }
+    return sheet;
+  } finally {
+    document.getElementById(`d${id}`)?.remove();
+  }
+}
 
 function currentTheme(): "dark" | "default" {
   return document.documentElement.dataset.theme === "dunkel" ? "dark" : "default";
@@ -124,16 +183,28 @@ export function renderDiagram(code: string): Promise<DiagramResult> {
     if (text.length > DIAGRAM_MAX_CHARS) {
       return { ok: false, error: "Das Diagramm ist zu groß zum Zeichnen." };
     }
+    let sheet: CSSStyleSheet | null = null;
     try {
-      const mermaid = await mermaidFor(currentTheme());
+      const wanted = currentTheme();
+      const mermaid = await mermaidFor(wanted);
+      sheet = await styleSheetFor(mermaid, text, wanted);
+      if (sheet) {
+        document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
+      }
       counter += 1;
-      const { svg } = await mermaid.render(`doku-diagramm-${counter}`, text);
+      const { svg } = await mermaid.render(`${RENDER_PREFIX}${counter}`, text);
       return toImage(svg);
     } catch (error) {
       return { ok: false, error: errorText(error) };
     } finally {
+      if (sheet) {
+        const adopted = sheet;
+        document.adoptedStyleSheets = document.adoptedStyleSheets.filter(
+          (item) => item !== adopted,
+        );
+      }
       // Mermaid lässt bei Fehlern manchmal sein Zeichenelement stehen (Kennung mit „d“ davor)
-      document.getElementById(`ddoku-diagramm-${counter}`)?.remove();
+      document.getElementById(`d${RENDER_PREFIX}${counter}`)?.remove();
     }
   };
   const next = queue.then(run, run);

@@ -4,6 +4,17 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.270.0] – 2026-12-10
+
+### Geändert
+
+- **Doku: Leiste rechts ohne eigenen Scrollbalken.** „Auf dieser Seite“, Kommentare und „Seite und Versionen“ laufen jetzt wie die Ansichten rechts auf anderen Seiten mit der Seite mit und bleiben stehen, sobald ihr Ende sichtbar ist (`stickyPanes.ts`). Die Kästen haben keine feste Höhe und keinen eigenen Scrollbalken mehr; Zuklappen hält die Leiste kurz.
+
+### Behoben
+
+- **Doku, Diagramme: Beschriftungen saßen schief** (z. B. in Zylindern zu weit links). Die CSP blockt das `<style>` im Mess-SVG von Mermaid, gemessen wurde also ohne `text-anchor: middle` und ohne Schrift. Die Werkbank zeichnet jetzt je Darstellung und Diagrammtyp einmal vor und hängt dessen Regeln nur während des Zeichnens über `adoptedStyleSheets` an (CSSOM, von der CSP nicht betroffen). Die CSP bleibt unverändert.
+- **Doku, Diagramme: „Code ausblenden“ ging nicht, solange die Schreibmarke im Code stand** (der Knopf war gesperrt). Jetzt blendet er aus und nimmt die Schreibmarke aus dem Block.
+
 ## [0.269.0] – 2026-12-10
 
 ### Geändert

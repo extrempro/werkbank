@@ -8,7 +8,7 @@ import { useEffect } from "react";
  * Technisch: Die Ansichten sind per CSS `position: sticky` mit einem `top`; hier wird `top` beim
  * Scrollen zwischen diesem Wert und „Ende am unteren Fensterrand“ mitgeführt.
  */
-export const STICKY_PANES = ".case-main, .split-detail, .ticket-side";
+export const STICKY_PANES = ".case-main, .split-detail, .ticket-side, .doku-aside-side";
 
 /** Abstand des Endes einer Ansicht zum unteren Fensterrand in Pixeln */
 const BOTTOM_GAP = 16;

@@ -175,7 +175,8 @@ function CodeView({ node, editor, getPos, updateAttributes }: ReactNodeViewProps
   const [showCode, setShowCode] = useState(false);
   const editing = useCaretInside(editor, getPos, node.nodeSize, diagram && editor.isEditable);
   // Diagramm: nur die Grafik; Code mit „Code anzeigen“ (je Diagramm, nur für mich) oder
-  // beim Bearbeiten, solange die Schreibmarke im Code steht
+  // beim Bearbeiten, solange die Schreibmarke im Code steht. „Code ausblenden“ nimmt die
+  // Schreibmarke dabei aus dem Block.
   const codeVisible = !diagram || showCode || editing;
   const label = CODE_LANGUAGES.find((item) => item.id === language)?.label ?? "Text";
   const [copied, setCopied] = useState<"ja" | "fehler" | null>(null);
@@ -234,9 +235,19 @@ function CodeView({ node, editor, getPos, updateAttributes }: ReactNodeViewProps
             type="button"
             className="doku-code-copy"
             aria-expanded={codeVisible}
-            disabled={editing}
-            title={editing ? "Der Code bleibt sichtbar, solange du darin schreibst." : undefined}
-            onClick={() => setShowCode((value) => !value)}
+            // Fokus bleibt im Editor, sonst springt der Code beim Drücken schon zu
+            onMouseDown={(event) => event.preventDefault()}
+            onClick={() => {
+              if (!codeVisible) {
+                setShowCode(true);
+                return;
+              }
+              setShowCode(false);
+              // Schreibmarke im Code: aus dem Block nehmen, sonst bliebe er offen
+              if (editing) {
+                editor.commands.blur();
+              }
+            }}
           >
             <Icon name="encoding" />
             {codeVisible ? "Code ausblenden" : "Code anzeigen"}

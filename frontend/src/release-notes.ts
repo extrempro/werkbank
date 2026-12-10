@@ -40,6 +40,34 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.270.0",
+    date: "2026-12-10",
+    summary:
+      "Doku: Leiste rechts ohne eigene Scrollbalken, Diagramm-Beschriftungen mittig, „Code ausblenden“ geht immer.",
+    sections: [
+      {
+        area: "Doku",
+        entries: [
+          "Die Leiste rechts mit „Auf dieser Seite“, Kommentaren und „Seite und Versionen“ hat keine eigenen Scrollbalken mehr. Sie läuft mit der Seite mit und bleibt stehen, sobald ihr Ende sichtbar ist. Ist sie dir zu lang, klappst du einen Kasten zu.",
+          "In Diagrammen sitzen Beschriftungen wieder mittig, z. B. im Zylinder für eine Datenbank.",
+          "„Code ausblenden“ blendet den Code eines Diagramms auch dann aus, wenn du gerade darin schreibst.",
+        ],
+        images: [
+          {
+            file: "0.270.0-diagramm-vorher.webp",
+            alt: "Vorher: Diagramm mit Frontend und einem Zylinder, die Beschriftung db.js node:sqlite steht zu weit links",
+            caption: "Vorher: Beschriftung verschoben",
+          },
+          {
+            file: "0.270.0-diagramm-nachher.webp",
+            alt: "Nachher: dasselbe Diagramm, die Beschriftung db.js node:sqlite steht mittig im Zylinder",
+            caption: "Nachher: mittig",
+          },
+        ],
+      },
+    ],
+  },
+  {
     version: "0.269.0",
     date: "2026-12-10",
     summary:
