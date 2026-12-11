@@ -293,3 +293,34 @@ def test_find_and_merge_duplicates(db: Session) -> None:
     db.expire_all()
     stays = db.get(InventoryPosition, second.id)
     assert stays is not None and stays.person_oid == third_oid
+
+
+@pytest.mark.db
+def test_similar_names_as_pairs(db: Session) -> None:
+    from werkbank.modules.inventory.duplicates import person_key, similar_keys
+
+    assert person_key("Muster, Max (Extern)") == "max muster"
+    assert similar_keys("anna muster", "anna beispiel maria muster")
+    assert not similar_keys("anna muster", "anna muster")
+    assert not similar_keys("anna muster", "maria muster")
+    short = _stelle(db, "SP-20", OID)
+    short.person_name = "Anna Muster"
+    long_name = _stelle(db, "SP-21", person_text="Anna Maria Muster-Beispiel")
+    other = _stelle(db, "SP-22", person_text="Maria Muster-Beispiel")
+    extern = _stelle(db, "SP-23", person_text="Kai Konto")
+    with_note = _stelle(db, "SP-24", "88888888-0000-0000-0000-000000000009")
+    with_note.person_name = "Konto, Kai (Extern)"
+    db.commit()
+    client = client_for(["Bestand.Editor"], "sp-bestand")
+    assert client.post(f"{BASE}/doppelte", headers=HEADERS).status_code == 200
+    items = client.get(BASE).json()["items"]
+    found = {tuple(sorted(p["id"] for p in item["positions"])): item for item in items}
+    # Klammerzusatz zählt nicht: gleicher Name
+    assert found[tuple(sorted((extern.id, with_note.id)))]["detail"]["grund"] == "konto_und_name"
+    # Ähnliche Namen nur paarweise, keine Kette von Anna Muster zu Maria Muster-Beispiel
+    first = found[tuple(sorted((short.id, long_name.id)))]
+    assert first["detail"]["grund"] == "aehnlich"
+    assert "„Anna Muster“ und „Anna Maria Muster-Beispiel“" in first["summary"]
+    assert found[tuple(sorted((long_name.id, other.id)))]["detail"]["grund"] == "aehnlich"
+    assert tuple(sorted((short.id, other.id))) not in found
+    assert not any(len(key) > 2 for key in found)

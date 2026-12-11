@@ -33,6 +33,7 @@ from werkbank.modules.inventory.duplicates import (
     KIND_DUPLICATE,
     REASON_ACCOUNTS,
     REASON_MIXED,
+    REASON_SIMILAR,
     REASON_TEXT,
     create_reviews,
 )
@@ -130,6 +131,17 @@ DUPLICATE_TEXTS = {
 
 def _summary(row: InventoryPositionReview, refs: list[PositionRef], dept: str) -> str:
     detail = row.detail or {}
+    if row.kind == KIND_DUPLICATE and detail.get("grund") == REASON_SIMILAR:
+        names = detail.get("namen")
+        spelled = (
+            " und ".join(f"„{name}“" for name in names)
+            if isinstance(names, list) and len(names) >= 2
+            else "Zwei Namen"
+        )
+        return (
+            f"{spelled} sind vermutlich dieselbe Person: Ein Name enthält den anderen, "
+            "etwa mit weiterem Vornamen oder Doppelnamen. Prüf, ob es wirklich dieselbe ist."
+        )
     if row.kind == KIND_DUPLICATE:
         person = str(detail.get("person", "")) or "Eine Person"
         how = DUPLICATE_TEXTS.get(str(detail.get("grund", "")), "mit demselben Konto")
