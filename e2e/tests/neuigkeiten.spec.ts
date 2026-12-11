@@ -154,10 +154,16 @@ test("„Was ist neu“ nach der Anmeldung, einmal je großem Release", async ({
   await expect(dialog).toBeHidden();
   // In den Neuigkeiten lassen sich die Folien wieder öffnen
   await page.goto("/neuigkeiten");
-  await page
+  // Ist das große Release nicht mehr unter den ersten Versionen, alle zeigen
+  const all = page.getByRole("button", { name: "Alle anzeigen" });
+  const button = page
     .getByRole("button", { name: "Highlights ansehen" })
-    .first()
-    .click();
+    .first();
+  await all.or(button).first().waitFor();
+  if (!(await button.isVisible())) {
+    await all.click();
+  }
+  await button.click();
   await expect(dialog).toBeVisible();
   await dialog.getByRole("button", { name: "Schließen" }).click();
   // Frühere große Releases haben ihren Knopf im eigenen Abschnitt (Link klappt bis dorthin auf)
