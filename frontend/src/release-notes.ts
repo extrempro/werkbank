@@ -40,6 +40,34 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.273.0",
+    date: "2026-12-11",
+    summary: "Stellen zeigen die Pool-Arbeitsplätze ihrer Abteilung als mögliche Arbeitsplätze.",
+    sections: [
+      {
+        area: "IT-Bestand",
+        entries: [
+          "Hat ein Pool-Arbeitsplatz eine verantwortliche Abteilung, steht er bei allen Stellen dieser Abteilung im Reiter Arbeitsplätze unter „Pool der Abteilung“, mit Zweck, Ort und Ausstattung.",
+          "In der Stellenliste zeigt „+ N Pool“, wie viele Pool-Arbeitsplätze eine Stelle zusätzlich nutzen kann.",
+          "Im Standort der Stelle sind die Räume des Pools als „möglich über den Pool“ markiert, die Plätze als Ring im Grundriss.",
+          "Am Pool-Arbeitsplatz siehst du unter „Wer ihn nutzen kann“, welche Stellen der Abteilung dazugehören.",
+        ],
+        images: [
+          {
+            file: "0.273.0-pool-vorher.webp",
+            alt: "Vorher: Stelle ohne festen Arbeitsplatz, der Reiter Arbeitsplätze zeigt nur Noch kein Arbeitsplatz",
+            caption: "Vorher",
+          },
+          {
+            file: "0.273.0-pool-nachher.webp",
+            alt: "Nachher: dieselbe Stelle mit dem Abschnitt Pool der Abteilung und dem Pool-Arbeitsplatz mit Zweck, Ort und Ausstattung",
+            caption: "Nachher",
+          },
+        ],
+      },
+    ],
+  },
+  {
     version: "0.272.1",
     date: "2026-12-11",
     summary: "Doppelte Stellen werden jetzt auch bei Doppelnamen und mehreren Vornamen gefunden.",
