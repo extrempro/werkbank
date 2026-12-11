@@ -92,6 +92,8 @@ export interface Position {
   updated_at: string;
   /** Arten der Abweichungen aus dem Abgleich mit Entra */
   deviations: string[];
+  /** Zur Personalliste: gelistet, fehlt, ausserhalb oder leer (noch kein Abgleich) */
+  list_status?: "gelistet" | "fehlt" | "ausserhalb" | "";
 }
 
 export interface PositionEvent {
@@ -119,6 +121,8 @@ export interface PositionUpdate {
   person_text: string;
   package_ids: number[];
   note: string;
+  /** Steht absichtlich nicht in der Personalliste (z. B. Funktionskonto); fehlt: unverändert */
+  outside_list?: boolean;
 }
 
 export interface LicenseSum {
@@ -186,13 +190,16 @@ export type PositionBulkField =
   | "package_clear"
   | "department_id"
   | "group_label"
-  | "staff_group";
+  | "staff_group"
+  | "person_clear"
+  | "outside_list";
 
 export interface PositionBulk {
   ids: number[];
   action: "setzen" | "loeschen";
   field?: PositionBulkField;
-  /** Paket- bzw. Abteilungs-ID als Text (leer: keine Abteilung) oder Text des Felds */
+  /** Paket- bzw. Abteilungs-ID als Text (leer: keine Abteilung), Text des Felds oder bei
+   * „outside_list“ „ja“ bzw. „nein“ */
   value?: string;
 }
 

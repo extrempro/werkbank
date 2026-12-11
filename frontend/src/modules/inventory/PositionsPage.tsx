@@ -87,6 +87,7 @@ function PositionForm({
   const [personText, setPersonText] = useState(initial.person_text);
   const [staffGroup, setStaffGroup] = useState(initial.staff_group);
   const [note, setNote] = useState(initial.note);
+  const [outside, setOutside] = useState(Boolean(initial.outside_list));
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [tried, setTried] = useState(false);
@@ -110,6 +111,7 @@ function PositionForm({
       person,
       person_text: person ? "" : personText.trim(),
       note: note.trim(),
+      outside_list: outside,
     }).catch((problem: unknown) => {
       setError(errorText(problem, "Die Stelle konnte nicht gespeichert werden."));
       setBusy(false);
@@ -200,6 +202,22 @@ function PositionForm({
             />
           )}
         </Field>
+        <fieldset className="seg-field field-wide">
+          <legend>
+            Personalliste <InfoTip term="stellenplan.nicht_in_liste" />
+          </legend>
+          <label className="check-label">
+            <input
+              type="checkbox"
+              className="check"
+              checked={outside}
+              onChange={(event) => setOutside(event.target.checked)}
+            />
+            <span>
+              Steht absichtlich nicht in der Personalliste (z. B. Funktionskonto, Externe)
+            </span>
+          </label>
+        </fieldset>
       </div>
       {error && (
         <p role="alert" className="hint-box hint-bad">
@@ -280,6 +298,7 @@ export function PositionsPage({ roles }: { roles: readonly string[] }) {
   const [bulkDepartment, setBulkDepartment] = useState("");
   const [ask, confirmDialog] = useConfirm();
   const [showHidden, setShowHidden] = useState(false);
+  const [listFilter, setListFilter] = useState("");
   const columnsRef = useRef<HTMLTableElement>(null);
   const columns = useColumnResize(columnsRef, "bestand-stellen");
   const sortGroup = useSortGroup<PositionSort, PositionGroup>({
@@ -310,10 +329,10 @@ export function PositionsPage({ roles }: { roles: readonly string[] }) {
     PositionSummary,
     { ids: number[]; groups: GroupCount[]; hidden: number }
   >(
-    `${search}|${view.sort}|${view.group}|${showHidden}`,
+    `${search}|${view.sort}|${view.group}|${showHidden}|${listFilter}`,
     round,
     (offset, limit) =>
-      fetchPositions(search, offset, limit, view, showHidden).then((result) => ({
+      fetchPositions(search, offset, limit, view, showHidden, listFilter).then((result) => ({
         items: result.items,
         total: result.total,
         extra: { ids: result.ids ?? [], groups: result.groups ?? [], hidden: result.hidden ?? 0 },
@@ -404,10 +423,11 @@ export function PositionsPage({ roles }: { roles: readonly string[] }) {
             onChange: setQuery,
           }}
           onReset={
-            query !== "" || sortGroup.changed || showHidden
+            query !== "" || sortGroup.changed || showHidden || listFilter !== ""
               ? () => {
                   setQuery("");
                   setShowHidden(false);
+                  setListFilter("");
                   sortGroup.reset();
                 }
               : undefined
@@ -415,6 +435,14 @@ export function PositionsPage({ roles }: { roles: readonly string[] }) {
           extra={
             <>
               <SortGroupFields state={sortGroup} />
+              <label className="filter-field">
+                Personalliste
+                <select value={listFilter} onChange={(event) => setListFilter(event.target.value)}>
+                  <option value="">alle</option>
+                  <option value="fehlt">nicht in der letzten Liste</option>
+                  <option value="ausserhalb">absichtlich nicht in der Liste</option>
+                </select>
+              </label>
               <label className="check-label">
                 <input
                   type="checkbox"
@@ -731,6 +759,7 @@ function Overview({
             person: position.person,
             person_text: position.person_text ?? "",
             note: position.note,
+            outside_list: position.list_status === "ausserhalb",
           }}
           submitLabel="Änderungen speichern"
           onCancel={() => setMode("ansicht")}

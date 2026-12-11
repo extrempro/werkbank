@@ -22278,13 +22278,26 @@ body.is-resizing * {
 }
 
 .lz-import-summary,
-.lz-import-missing {
-  margin: 0 0 12px;
-  padding-left: 1.2em;
+/* Abgleich Personalliste: Stellen, die nicht in der Liste stehen */
+.bs-import-extra-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  align-items: flex-end;
+  margin: 12px 0;
 }
 
-.lz-import-summary li + li,
-.lz-import-missing li + li {
+.bs-import-extra-tools .filter-field {
+  flex: 0 1 220px;
+  min-width: 0;
+}
+
+.bs-import-extra-tools > p {
+  flex-basis: 100%;
+  margin: 0;
+}
+
+.lz-import-summary li + li {
   margin-top: 4px;
 }
 

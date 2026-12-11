@@ -88,7 +88,23 @@ test("IT-Bestand: Abgleich mit der Personalliste mit Kostenstellen und Wechsel",
             old_name: "EDV",
           },
         ],
-        missing: [],
+        extra: [
+          {
+            id: 21,
+            number: "ST-921",
+            name: "Praktikum",
+            department: "Verwaltung",
+            person_name: "Hans Früher",
+            hardware: 0,
+            kind: "name",
+            workplaces: 0,
+            packages: 0,
+            blocker: "",
+            duplicate_of: ["ST-907"],
+          },
+        ],
+        expected: 0,
+        reviews_open: 1,
         counts: decided ? { wechsel: 1 } : { wechsel: 1, wechsel_offen: 1 },
         people_error: "",
       },
@@ -131,6 +147,16 @@ test("IT-Bestand: Abgleich mit der Personalliste mit Kostenstellen und Wechsel",
   await page.getByLabel("Wechsel für Anna Probe").selectOption("anpassen:7");
   await expect(apply).toBeEnabled();
   await expect(page.getByText(/Noch 1 Wechsel offen/)).toBeHidden();
+  // Stellen, die nicht in der Liste stehen: mit Hinweis auf Dubletten und Entscheidung
+  const extra = page.getByRole("region", {
+    name: /Nicht in der Personalliste \(1\)/,
+  });
+  await expect(extra.getByText("Vermutlich doppelt zu ST-907")).toBeVisible();
+  await expect(
+    extra.getByRole("link", { name: "Zusammenführung prüfen" }),
+  ).toBeVisible();
+  await extra.getByLabel("Entscheidung für ST-921").selectOption("erwartet");
+  await expectNoA11yViolations(page);
 });
 
 test("IT-Bestand: Abgleich Personalliste ohne Entra nicht übernehmen", async ({

@@ -154,9 +154,14 @@ export const HELP = {
     text: "IT-Bestand und Lizenzverwaltung nutzen dieselben Stellen. Bezeichnung, Abteilung und Person gelten in beiden Bereichen; Geräte pflegt der IT-Bestand, Pakete die Lizenzverwaltung.",
     topic: ["m365", "stellenplan"],
   },
+  "stellenplan.nicht_in_liste": {
+    term: "Stellen nicht in der Personalliste",
+    text: "Stellen, die in der Liste nicht vorkommen: mit Konto, nur mit Namen oder frei. Du kannst sie lassen, die Person entfernen, sie löschen oder als „nicht in der Liste erwartet“ markieren, etwa Funktionskonten.",
+    topic: ["m365", "stellenplan"],
+  },
   "stellenplan.zusammenfuehrung": {
     term: "Zusammenführung prüfen",
-    text: "Beim Zusammenlegen der Stellenpläne hat die Werkbank nur sicher Zusammengehöriges verbunden. Was eine Entscheidung braucht, steht hier; gelöscht wurde nichts.",
+    text: "Hier stehen doppelte Stellen und andere Fragen zum Stellenplan. Beim Zusammenführen wandern Geräte, Arbeitsplätze und Pakete mit; gelöscht wird nur die Stelle, die in der anderen aufgeht.",
     topic: ["m365", "stellenplan"],
   },
   "stellenplan.ausgeblendet": {

@@ -32,6 +32,7 @@ from werkbank.modules.inventory.people import (
     PeopleFinder,
     get_people_finder,
 )
+from werkbank.modules.inventory.personnel_list import last_list_at, list_status
 from werkbank.modules.inventory.staff import add_staff_event, next_number
 from werkbank.modules.licensing.deviations import compute, record_seen
 from werkbank.modules.licensing.deviations import planned_by_sku as planned_by_sku_of
@@ -446,6 +447,8 @@ class PositionIn(BaseModel):
     # Geplante Pakete: höchstens ein Basispaket, dazu Zusatzpakete; leer = keine Lizenz
     package_ids: list[int] = Field(default=[], max_length=20)
     note: str = Field(default="", max_length=500)
+    # Steht absichtlich nicht in der Personalliste; None: unverändert
+    outside_list: bool | None = None
 
     @field_validator("title", "staff_group", "group_label", "person_text", "note")
     @classmethod
@@ -504,6 +507,8 @@ class PositionOut(BaseModel):
     updated_at: datetime
     # Arten der Abweichungen aus dem Abgleich (siehe /deviations)
     deviations: list[str] = []
+    # Zur Personalliste: gelistet, fehlt, ausserhalb oder leer (noch kein Abgleich)
+    list_status: str = ""
 
 
 class InventoryPartOut(BaseModel):
@@ -538,6 +543,7 @@ def positions_out(db: Session, rows: list[LicPosition]) -> list[PositionOut]:
     dept_names = dict(db.execute(select(InventoryDepartment.id, InventoryDepartment.name)).all())
     pack_rows = {row.id: row for row in packages(db)}
     names = _sku_names(db)
+    last = last_list_at(db)
     result: list[PositionOut] = []
     for row in rows:
         planned = sorted(
@@ -572,6 +578,7 @@ def positions_out(db: Session, rows: list[LicPosition]) -> list[PositionOut]:
                 created_at=row.created_at,
                 updated_at=row.updated_at,
                 deviations=by_position.get(row.id, []),
+                list_status=list_status(row.stelle, last),
             )
         )
     return result
@@ -674,6 +681,14 @@ def _apply(db: Session, row: LicPosition, body: PositionIn, user: CurrentUser) -
         row.person_name = body.person.name if body.person else ""
         row.person_upn = body.person.upn if body.person else ""
         row.person_text = "" if body.person else body.person_text
+    if body.outside_list is not None and row.stelle.outside_list != body.outside_list:
+        if row.id is not None:
+            changes.append(
+                "Steht nicht in der Personalliste (erwartet)"
+                if body.outside_list
+                else "Wird in der Personalliste erwartet"
+            )
+        row.stelle.outside_list = body.outside_list
     if row.package_ids != body.package_ids:
         planned = planned_packages(db, body.package_ids)
         if row.id is not None:

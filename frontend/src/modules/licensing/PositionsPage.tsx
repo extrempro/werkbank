@@ -133,6 +133,14 @@ function groupOf(position: Position, group: PositionGroup): string {
   }
 }
 
+/** Stand zur Personalliste, für Ansicht und Filter. */
+const LIST_STATUS_LABELS: Record<string, string> = {
+  gelistet: "in der letzten Liste",
+  fehlt: "nicht in der letzten Liste",
+  ausserhalb: "absichtlich nicht in der Liste",
+  "": "",
+};
+
 function emptyForm(departmentId: number | null): PositionUpdate {
   return {
     title: "",
@@ -158,6 +166,7 @@ function formOf(position: PositionDetail): PositionUpdate {
     person_text: position.person_text,
     package_ids: position.package_ids,
     note: position.note,
+    outside_list: position.list_status === "ausserhalb",
   };
 }
 
@@ -187,6 +196,7 @@ function PositionFacts({ detail }: { detail: PositionDetail }) {
     ["Person", personLabel(detail) || "frei"],
     ["Geplante Pakete", packagesLabel(detail) || "keine Lizenz"],
     ["Notiz", detail.note],
+    ["Personalliste", LIST_STATUS_LABELS[detail.list_status ?? ""] ?? ""],
   ];
   return (
     <dl className="facts">
@@ -463,6 +473,22 @@ function PositionEditor({
             />
           )}
           {input("note", "Notiz", "lz-notiz", 500, { wide: true })}
+          <fieldset className="seg-field field-wide">
+            <legend>
+              Personalliste <InfoTip term="stellenplan.nicht_in_liste" />
+            </legend>
+            <label className="check-label">
+              <input
+                type="checkbox"
+                className="check"
+                checked={Boolean(form.outside_list)}
+                onChange={(event) => set("outside_list", event.target.checked)}
+              />
+              <span>
+                Steht absichtlich nicht in der Personalliste (z. B. Funktionskonto, Externe)
+              </span>
+            </label>
+          </fieldset>
           {error && (
             <p role="alert" className="hint-box hint-bad">
               {error}
@@ -532,6 +558,7 @@ export function PositionsPage() {
   const [status, setStatus] = useState<PositionFilter>("alle");
   const [deptFilter, setDeptFilter] = useState("");
   const [packageFilter, setPackageFilter] = useState("");
+  const [listFilter, setListFilter] = useState("");
   const [limit, setLimit] = useState(PAGE);
   const [bulkField, setBulkField] = useState<PositionBulkField | "">("");
   const [bulkValue, setBulkValue] = useState("");
@@ -580,6 +607,7 @@ export function PositionsPage() {
         (deptFilter === NONE
           ? row.department_id === null
           : String(row.department_id) === deptFilter)) &&
+      (listFilter === "" || row.list_status === listFilter) &&
       (packageFilter === "" ||
         (packageFilter === NONE
           ? row.package_ids.length === 0
@@ -616,7 +644,12 @@ export function PositionsPage() {
       buckets.push({ key, rows: byKey.get(key) ?? [] });
     }
   }
-  const filtered = needle !== "" || status !== "alle" || deptFilter !== "" || packageFilter !== "";
+  const filtered =
+    needle !== "" ||
+    status !== "alle" ||
+    deptFilter !== "" ||
+    packageFilter !== "" ||
+    listFilter !== "";
   const selection = useSelection(
     visible.map((row) => row.id),
     ordered.map((row) => row.id),
@@ -773,7 +806,7 @@ export function PositionsPage() {
               { value: "abweichung", label: "Mit Abweichung", count: counts.abweichung },
             ],
           }}
-          moreActive={(deptFilter ? 1 : 0) + (packageFilter ? 1 : 0)}
+          moreActive={(deptFilter ? 1 : 0) + (packageFilter ? 1 : 0) + (listFilter ? 1 : 0)}
           onReset={
             filtered || sortGroup.changed
               ? () => {
@@ -781,6 +814,7 @@ export function PositionsPage() {
                   setStatus("alle");
                   setDeptFilter("");
                   setPackageFilter("");
+                  setListFilter("");
                   setLimit(PAGE);
                   sortGroup.reset();
                 }
@@ -814,6 +848,14 @@ export function PositionsPage() {
                       {pack.name}
                     </option>
                   ))}
+                </select>
+              </label>
+              <label className="filter-field">
+                Personalliste
+                <select value={listFilter} onChange={(event) => setListFilter(event.target.value)}>
+                  <option value="">alle</option>
+                  <option value="fehlt">nicht in der letzten Liste</option>
+                  <option value="ausserhalb">absichtlich nicht in der Liste</option>
                 </select>
               </label>
             </>
@@ -1060,6 +1102,8 @@ export function PositionsPage() {
                     <option value="department_id">Abteilung</option>
                     <option value="group_label">Gruppe</option>
                     <option value="staff_group">Beschäftigungsgruppe</option>
+                    <option value="person_clear">Person entfernen</option>
+                    <option value="outside_list">Personalliste</option>
                   </select>
                 </label>
                 {bulkField === "package_add" || bulkField === "package_remove" ? (
@@ -1075,6 +1119,18 @@ export function PositionsPage() {
                           {pack.name} ({PACKAGE_KIND_LABELS[pack.kind]})
                         </option>
                       ))}
+                    </select>
+                  </label>
+                ) : bulkField === "outside_list" ? (
+                  <label className="filter-field">
+                    Neuer Wert
+                    <select
+                      value={bulkValue}
+                      onChange={(event) => setBulkValue(event.target.value)}
+                    >
+                      <option value="">bitte wählen</option>
+                      <option value="ja">nicht in der Liste erwartet</option>
+                      <option value="nein">in der Liste erwartet</option>
                     </select>
                   </label>
                 ) : bulkField === "department_id" ? (
@@ -1094,7 +1150,8 @@ export function PositionsPage() {
                   </label>
                 ) : (
                   bulkField &&
-                  bulkField !== "package_clear" && (
+                  bulkField !== "package_clear" &&
+                  bulkField !== "person_clear" && (
                     <label className="filter-field">
                       Neuer Wert
                       <input
@@ -1112,7 +1169,9 @@ export function PositionsPage() {
                   disabled={
                     !bulkField ||
                     bulkBusy ||
-                    ((bulkField === "package_add" || bulkField === "package_remove") &&
+                    ((bulkField === "package_add" ||
+                      bulkField === "package_remove" ||
+                      bulkField === "outside_list") &&
                       bulkValue === "")
                   }
                   onClick={() =>

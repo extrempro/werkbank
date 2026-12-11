@@ -176,4 +176,21 @@ describe("Zusammenführung prüfen", () => {
       }),
     );
   });
+
+  it("sucht doppelte Stellen und meldet neue Vorgänge", async () => {
+    const calls = stubFetch({
+      "GET /api/stellenplan/reviews": { items: [], open_counts: {} },
+      "GET /api/stellenplan/reviews/departments": [],
+      "POST /api/stellenplan/reviews/doppelte": { created: 2 },
+    });
+    render(<MergeReviewPage area="Lizenzverwaltung" />);
+    fireEvent.click(await screen.findByRole("button", { name: "Doppelte Stellen suchen" }));
+    expect(await screen.findByText(/2 neue Vorgänge „Doppelte Stelle“/)).toBeTruthy();
+    expect(calls.some((call) => call.method === "POST" && call.url.endsWith("/doppelte"))).toBe(
+      true,
+    );
+    await waitFor(() =>
+      expect(calls.filter((call) => call.url.includes("/reviews?")).length).toBeGreaterThan(1),
+    );
+  });
 });

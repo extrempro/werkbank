@@ -14,9 +14,14 @@ import { FormStep } from "../../components/FormStep";
 import { InfoTip } from "../../components/InfoTip";
 import { Link } from "../../components/Link";
 import { PersonName } from "../../components/PersonName";
-import { INVENTORY_POSITIONS_PATH } from "../../navigation";
+import {
+  INVENTORY_MERGE_PATH,
+  INVENTORY_POSITIONS_PATH,
+  LICENSING_MERGE_PATH,
+} from "../../navigation";
 import type { ColumnRole } from "../licensing/api";
 import { ColumnTable, ImportSteps, NameLinks } from "../licensing/importParts";
+import { StaffImportExtras } from "./StaffImportExtras";
 import {
   applyStaffImport,
   fetchCostCenters,
@@ -26,6 +31,7 @@ import {
   type CostCenters,
   type DepartmentAction,
   type DepartmentChoice,
+  type ExtraAction,
   type MoveChoice,
   type PositionRef,
   type StaffAction,
@@ -62,6 +68,20 @@ type CenterChoice = { action: DepartmentAction | "behalten"; departmentId: numbe
 
 const key = (text: string) => text.trim().toLocaleLowerCase("de");
 
+/** Satz für den Bestätigungsdialog: was mit Stellen passiert, die nicht in der Liste stehen. */
+function extraText(extras: Record<number, ExtraAction>): string {
+  const count = (action: ExtraAction) =>
+    Object.values(extras).filter((value) => value === action).length;
+  const parts = [
+    count("frei") ? `bei ${count("frei")} die Person entfernt` : "",
+    count("loeschen") ? `${count("loeschen")} gelöscht` : "",
+    count("erwartet") ? `${count("erwartet")} als „nicht in der Liste erwartet“ markiert` : "",
+  ].filter(Boolean);
+  return parts.length
+    ? `Von den Stellen, die nicht in der Liste stehen, werden ${parts.join(", ")}.`
+    : "Stellen, die nicht in der Liste stehen, bleiben wie sie sind.";
+}
+
 function positionText(position: PositionRef): string {
   const devices =
     position.hardware > 0
@@ -97,6 +117,7 @@ export function StaffImportPage({
   const [centerChoices, setCenterChoices] = useState<Record<string, CenterChoice>>({});
   const [people, setPeople] = useState<Record<string, string | null>>({});
   const [moves, setMoves] = useState<Record<string, MoveChoice>>({});
+  const [extras, setExtras] = useState<Record<number, ExtraAction>>({});
   const [check, setCheck] = useState<StaffPreview | null>(null);
   const [result, setResult] = useState<StaffApplyResult | null>(null);
   const [step, setStep] = useState(1);
@@ -141,6 +162,7 @@ export function StaffImportPage({
         setRoles(read.sheets.map((sheet) => sheet.columns.map((column) => column.role)));
         setPeople({});
         setMoves({});
+        setExtras({});
         setStep(2);
       })
       .catch((problem: unknown) => fail(problem, "Die Datei ließ sich nicht lesen."))
@@ -179,6 +201,7 @@ export function StaffImportPage({
     }),
     people: Object.entries(chosen).map(([rowId, oid]) => ({ row_id: rowId, oid })),
     moves: Object.values(decided),
+    extras: Object.entries(extras).map(([id, action]) => ({ position_id: Number(id), action })),
   });
 
   const runCostCenters = () => {
@@ -262,7 +285,7 @@ export function StaffImportPage({
         setStep(5);
         setMessage({
           kind: "status",
-          text: `Abgleich übernommen: ${done.created} Stellen angelegt, ${done.filled} besetzt, ${done.adapted + done.moved} Wechsel.`,
+          text: `Abgleich übernommen: ${done.created} Stellen angelegt, ${done.filled} besetzt, ${done.adapted + done.moved} Wechsel.${done.duplicates > 0 ? ` ${done.duplicates} vermutlich doppelte Stellen zum Prüfen.` : ""}`,
         });
       },
       (problem: unknown) => fail(problem, "Der Abgleich ließ sich nicht übernehmen."),
@@ -567,26 +590,15 @@ export function StaffImportPage({
               </button>
             </p>
           )}
-          {check.missing.length > 0 && (
-            <section aria-labelledby="bs-import-missing">
-              <h3 id="bs-import-missing">Nicht in der Personalliste ({check.missing.length})</h3>
-              <p className="small">
-                Auf diesen Stellen sitzt jemand, der in der Liste fehlt. Sie bleiben, wie sie sind.
-                Ist ein Konto in Entra deaktiviert, meldet sich der IT-Bestand ohnehin mit einem
-                Vorgang.
-              </p>
-              <ul className="lz-import-missing">
-                {check.missing.slice(0, 20).map((item) => (
-                  <li key={item.id}>
-                    {item.person_name} – {positionText(item)}
-                  </li>
-                ))}
-              </ul>
-              {check.missing.length > 20 && (
-                <p className="small">+ {check.missing.length - 20} weitere</p>
-              )}
-            </section>
-          )}
+          <StaffImportExtras
+            extra={check.extra}
+            expected={check.expected}
+            reviewsOpen={check.reviews_open}
+            mergePath={area === "Lizenzverwaltung" ? LICENSING_MERGE_PATH : INVENTORY_MERGE_PATH}
+            choices={extras}
+            busy={busy}
+            onChange={setExtras}
+          />
           {openMoves > 0 && (
             <p className="hint-box hint-warn">
               Noch {openMoves} Wechsel offen. Entscheide bei jedem, was passieren soll; erst dann
@@ -611,7 +623,8 @@ export function StaffImportPage({
                   (counts.auswahl ?? 0) > 0
                     ? `${counts.auswahl} nicht eindeutige Zeilen werden weggelassen.`
                     : "",
-                  "Gelöscht wird nichts, Geräte bleiben an ihren Stellen.",
+                  extraText(extras),
+                  "Geräte bleiben an ihren Stellen.",
                 ]
                   .filter(Boolean)
                   .join(" "),
@@ -635,6 +648,25 @@ export function StaffImportPage({
             {result.departments_renamed + result.departments_created > 0 &&
               ` Abteilungen: ${result.departments_renamed} umbenannt, ${result.departments_created} neu.`}
           </p>
+          {result.freed + result.deleted + result.marked > 0 && (
+            <p>
+              Nicht in der Liste: bei {result.freed} Stellen die Person entfernt, {result.deleted}{" "}
+              gelöscht, {result.marked} als „nicht in der Liste erwartet“ markiert.
+            </p>
+          )}
+          {result.duplicates > 0 && (
+            <p className="hint-box">
+              {result.duplicates}{" "}
+              {result.duplicates === 1
+                ? "vermutlich doppelte Stelle steht"
+                : "vermutlich doppelte Stellen stehen"}{" "}
+              unter{" "}
+              <Link to={area === "Lizenzverwaltung" ? LICENSING_MERGE_PATH : INVENTORY_MERGE_PATH}>
+                Zusammenführung prüfen
+              </Link>
+              .
+            </p>
+          )}
           {result.hardware_left > 0 && (
             <p className="hint-box hint-warn">
               An verlassenen Stellen hängen noch {result.hardware_left}{" "}
@@ -657,6 +689,7 @@ export function StaffImportPage({
                 setFile(null);
                 setPeople({});
                 setMoves({});
+                setExtras({});
                 setStep(1);
               }}
             >

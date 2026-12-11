@@ -28,6 +28,7 @@ from werkbank.modules.inventory.models import (
     InventoryPosition,
     InventoryWorkplacePosition,
 )
+from werkbank.modules.inventory.staff import add_staff_event
 from werkbank.modules.licensing.api import _event, line, packages_label, positions_out
 from werkbank.modules.licensing.models import LicPackage, LicPosition
 
@@ -44,6 +45,8 @@ FIELD_LABELS = {
     "department_id": "Abteilung",
     "group_label": "Gruppe",
     "staff_group": "Beschäftigungsgruppe",
+    "person_clear": "Person entfernt",
+    "outside_list": "Personalliste",
 }
 TEXT_FIELDS = ("group_label", "staff_group")
 
@@ -54,6 +57,8 @@ BulkField = Literal[
     "department_id",
     "group_label",
     "staff_group",
+    "person_clear",
+    "outside_list",
 ]
 
 
@@ -61,7 +66,8 @@ class BulkChange(BaseModel):
     ids: list[int] = Field(min_length=1, max_length=MAX_IDS)
     action: Literal["setzen", "loeschen"]
     field: BulkField | None = None
-    # Neuer Wert: Paket- bzw. Abteilungs-ID als Text (leer: keine Abteilung) oder Text des Felds
+    # Neuer Wert: Paket- bzw. Abteilungs-ID als Text (leer: keine Abteilung), Text des Felds oder
+    # bei „outside_list“ „ja“ (nicht in der Personalliste erwartet) bzw. „nein“
     value: str = Field(default="", max_length=200)
 
 
@@ -155,6 +161,25 @@ def _plan(db: Session, body: BulkChange, rows: list[LicPosition]) -> tuple[Plan,
                 before = names.get(row.department_id or 0, "") or "keine"
                 plan.add_change(row.id, row.title, before, dept.name if dept else "keine")
         return plan, dept
+    if body.field == "person_clear":
+        for row in rows:
+            before = row.person_name or row.person_text
+            if row.person_oid is None and not row.person_text:
+                plan.same.append(row.id)
+            else:
+                plan.add_change(row.id, row.title, before, "frei")
+        return plan, None
+    if body.field == "outside_list":
+        if body.value not in ("ja", "nein"):
+            raise HTTPException(status_code=422, detail="Wert „ja“ oder „nein“.")
+        wanted = body.value == "ja"
+        label = {True: "nicht erwartet", False: "erwartet"}
+        for row in rows:
+            if row.stelle.outside_list == wanted:
+                plan.same.append(row.id)
+            else:
+                plan.add_change(row.id, row.title, label[row.stelle.outside_list], label[wanted])
+        return plan, wanted
     if body.field in TEXT_FIELDS:
         text = line(body.value)
         for row in rows:
@@ -218,6 +243,26 @@ def _apply(
                 row.id,
                 user,
                 f"Abteilung geändert (mehrere Stellen): {dept.name if dept else 'keine'}",
+            )
+        elif body.field == "person_clear":
+            before = row.person_name or row.person_text
+            row.person_oid = None
+            row.person_name = ""
+            row.person_upn = ""
+            row.person_text = ""
+            _event(db, row.id, user, "Person entfernt (mehrere Stellen)")
+            add_staff_event(
+                db, user, f"Person entfernt: {before} (Lizenzverwaltung)", position_id=row.stelle.id
+            )
+        elif body.field == "outside_list":
+            row.stelle.outside_list = value is True
+            _event(
+                db,
+                row.id,
+                user,
+                "Steht nicht in der Personalliste (erwartet, mehrere Stellen)"
+                if value is True
+                else "Wird in der Personalliste erwartet (mehrere Stellen)",
             )
         elif body.field in TEXT_FIELDS:
             before = getattr(row, body.field) or "leer"

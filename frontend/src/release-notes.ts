@@ -40,6 +40,37 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.272.0",
+    date: "2026-12-11",
+    summary:
+      "Stellenplan: doppelte Stellen finden und zusammenführen, Stellen außerhalb der Personalliste bereinigen.",
+    sections: [
+      {
+        area: "Stellenplan",
+        entries: [
+          "Die Werkbank findet doppelte Stellen: dieselbe Person mit Konto und noch einmal nur als Name, mit vertauschtem Vor- und Nachnamen oder mit zwei Konten. Du findest sie unter „Zusammenführung prüfen“ als „Doppelte Stelle“ und führst sie dort zusammen; Geräte, Arbeitsplätze und Pakete wandern mit.",
+          "Gesucht wird nach jedem Abgleich mit der Personalliste und mit „Doppelte Stellen suchen“.",
+          "Beim Zusammenführen geht ein Konto in Entra jetzt vor einem Namen ohne Konto.",
+          "Der Abgleich mit der Personalliste erkennt Namen auch in anderer Reihenfolge („Muster, Max“) und legt für Personen, die schon mit Konto auf einer Stelle sitzen, keine zweite Stelle mehr an.",
+          "In der Vorschau des Abgleichs stehen jetzt alle Stellen, die nicht in der Liste vorkommen. Du kannst sie lassen, die Person entfernen, sie löschen oder als „nicht in der Liste erwartet“ markieren, etwa Funktionskonten.",
+          "Unter „Stellen“ filterst du nach „Personalliste“: Stellen, die in der letzten Liste fehlten, oder solche, die absichtlich nicht darin stehen.",
+        ],
+        images: [
+          {
+            file: "0.272.0-personalliste-vorher.webp",
+            alt: "Vorher: unter Nicht in der Personalliste steht nur eine Aufzählung von Stellen mit Konto, ohne Entscheidung",
+            caption: "Vorher",
+          },
+          {
+            file: "0.272.0-personalliste-nachher.webp",
+            alt: "Nachher: Tabelle der Stellen, die nicht in der Liste stehen, mit Art, Abteilung, was daran hängt, Hinweis auf vermutlich doppelte Stellen und einer Entscheidung je Zeile",
+            caption: "Nachher",
+          },
+        ],
+      },
+    ],
+  },
+  {
     version: "0.271.0",
     date: "2026-12-10",
     summary:

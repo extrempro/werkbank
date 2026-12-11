@@ -44,6 +44,7 @@ import {
   renameReviewDepartment,
   reopenReview,
   REVIEW_KIND_LABELS,
+  searchDuplicates,
   setReviewDepartment,
   type PositionReview,
   type ReviewKind,
@@ -66,6 +67,7 @@ const GROUPS: readonly GroupOption<ReviewGroup>[] = [
   { key: "art", label: "nach Art" },
 ];
 const KIND_ORDER: Record<ReviewKind, number> = {
+  doppelt: 0,
   gleiche_person: 1,
   verknuepfung: 2,
   kostenstelle: 3,
@@ -91,6 +93,7 @@ export function MergeReviewPage({
   const [limit, setLimit] = useState(PAGE);
   const [message, setMessage] = useState<FeedbackMessage | null>(null);
   const [reload, setReload] = useState(0);
+  const [searching, setSearching] = useState(false);
   const [ask, confirmDialog] = useConfirm();
   const sortGroup = useSortGroup<ReviewSort, ReviewGroup>({
     storageKey: "werkbank-stellenplan-pruefen-ansicht",
@@ -184,10 +187,40 @@ export function MergeReviewPage({
             Zusammenführung prüfen <InfoTip term="stellenplan.zusammenfuehrung" />
           </h1>
           <p className="page-sub">
-            IT-Bestand und Lizenzverwaltung haben jetzt einen gemeinsamen Stellenplan. Sicher
-            Zusammengehöriges hat die Werkbank verbunden; hier steht, was du entscheiden musst.
-            Gelöscht wurde nichts.
+            Fragen zum gemeinsamen Stellenplan von IT-Bestand und Lizenzverwaltung: doppelte
+            Stellen, Kostenstellen ohne Abteilung und anderes, das du entscheiden musst. Nach jedem
+            Abgleich mit der Personalliste sucht die Werkbank neue doppelte Stellen.
           </p>
+        </div>
+        <div className="fg-head-actions">
+          <button
+            type="button"
+            className="button button-secondary"
+            disabled={searching}
+            onClick={() => {
+              setSearching(true);
+              searchDuplicates()
+                .then((found) => {
+                  setMessage({
+                    kind: "status",
+                    text:
+                      found.created === 0
+                        ? "Keine neuen doppelten Stellen gefunden."
+                        : `${found.created} ${found.created === 1 ? "neuer Vorgang" : "neue Vorgänge"} „Doppelte Stelle“.`,
+                  });
+                  setReload((value) => value + 1);
+                })
+                .catch((problem: unknown) =>
+                  setMessage({
+                    kind: "alert",
+                    text: errorText(problem, "Die Suche ist fehlgeschlagen."),
+                  }),
+                )
+                .finally(() => setSearching(false));
+            }}
+          >
+            Doppelte Stellen suchen
+          </button>
         </div>
       </header>
       <FilterBar<KindFilter>

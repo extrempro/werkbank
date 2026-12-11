@@ -236,3 +236,60 @@ def test_rights_and_task(db: Session) -> None:
         for t in client_for(["Bestand.Reader"], "sp-leser").get("/api/tasks").json()["tasks"]
         if t["module"] == "Stellenplan"
     ]
+
+
+@pytest.mark.db
+def test_find_and_merge_duplicates(db: Session) -> None:
+    from werkbank.modules.inventory.duplicates import person_key
+
+    assert person_key("Muster, Dr. Max") == person_key("Max von Muster") == "max muster"
+    assert person_key("Max") == ""
+    other_oid = "88888888-0000-0000-0000-000000000002"
+    konto = _stelle(db, "SP-10", OID)  # Ina Beispiel mit Konto
+    text = _stelle(db, "SP-11", person_text="Beispiel, Ina")
+    swapped_a = _stelle(db, "SP-12", person_text="Hans Früher")
+    swapped_b = _stelle(db, "SP-13", person_text="Früher Hans")
+    first = _stelle(db, "SP-14", other_oid, person_upn="kai.alt@example.com")
+    first.person_name = "Kai Konto"
+    third_oid = "88888888-0000-0000-0000-000000000003"
+    second = _stelle(db, "SP-15", third_oid)
+    second.person_name = "Konto, Kai"
+    _stelle(db, "SP-16", person_text="Eine Andere")
+    db.commit()
+    konto_id, first_id = konto.id, first.id
+    client = client_for(["Bestand.Editor"], "sp-bestand")
+    found = client.post(f"{BASE}/doppelte", headers=HEADERS)
+    assert found.status_code == 200 and found.json() == {"created": 3}
+    # Ein zweites Mal entstehen keine neuen Vorgänge
+    assert client.post(f"{BASE}/doppelte", headers=HEADERS).json() == {"created": 0}
+    items = client.get(BASE).json()["items"]
+    by_ids = {tuple(sorted(p["id"] for p in item["positions"])): item for item in items}
+    mixed = by_ids[tuple(sorted((konto.id, text.id)))]
+    assert mixed["kind"] == "doppelt" and mixed["detail"]["grund"] == "konto_und_name"
+    assert "einmal mit Konto" in mixed["summary"]
+    assert by_ids[tuple(sorted((swapped_a.id, swapped_b.id)))]["detail"]["grund"] == "name"
+    accounts = by_ids[tuple(sorted((first.id, second.id)))]
+    assert accounts["detail"]["grund"] == "verschiedene_konten"
+
+    # Zusammenführen: das Konto geht vor dem Namen, auch wenn die Stelle mit Namen bleibt
+    done = client.post(
+        f"{BASE}/{mixed['id']}/zusammenfuehren",
+        json={"keep_id": text.id, "merge_id": konto.id},
+        headers=HEADERS,
+    )
+    assert done.status_code == 200, done.text
+    db.expire_all()
+    kept = db.get(InventoryPosition, text.id)
+    assert kept is not None and kept.person_oid == OID and kept.person_text == ""
+    assert db.get(InventoryPosition, konto_id) is None
+    # Verschiedene Konten: das der bleibenden Stelle bleibt, mit Hinweis
+    done = client.post(
+        f"{BASE}/{accounts['id']}/zusammenfuehren",
+        json={"keep_id": second.id, "merge_id": first_id},
+        headers=HEADERS,
+    )
+    assert done.status_code == 200, done.text
+    assert "kai.alt@example.com" in done.json()["resolution"]
+    db.expire_all()
+    stays = db.get(InventoryPosition, second.id)
+    assert stays is not None and stays.person_oid == third_oid
