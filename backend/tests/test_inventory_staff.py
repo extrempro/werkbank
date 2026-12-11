@@ -597,6 +597,34 @@ def test_pool_workplaces_with_purpose_and_department(db: Session) -> None:
     shown = editor.get(f"{BASE}/floors/{floor['id']}").json()["rooms"][0]
     assert shown["workplaces"] == 2 and shown["workplaces_free"] == 1
 
+    # Stellen der Abteilung sehen den Pool als möglichen Arbeitsplatz, andere nicht
+    member = editor.post(
+        f"{BASE}/positions",
+        json={"name": "Stelle im Pool", "department_id": department["id"]},
+        headers=HEADERS,
+    ).json()
+    detail = editor.get(f"{BASE}/positions/{member['id']}").json()
+    assert [entry["id"] for entry in detail["pool_list"]] == [pool["id"]]
+    assert detail["pool_list"][0]["purpose"] == "Werkstatt"
+    assert detail["pool_positions"] == 1 and detail["pool_workplaces"] == 1
+    # Feste Arbeitsplätze und Hardware bleiben davon unberührt
+    assert detail["workplaces"] == 0 and detail["workplace_list"] == []
+    other = editor.get(f"{BASE}/positions/{position['id']}").json()
+    assert other["pool_list"] == [] and other["pool_workplaces"] == 0
+    found_member = editor.get(
+        f"{BASE}/positions", params={"q": "Stelle im Pool", "hidden": "true"}
+    ).json()["items"]
+    assert found_member[0]["pool_workplaces"] == 1
+    # Der Pool-Arbeitsplatz nennt die Stellen seiner Abteilung
+    assert [
+        p["id"] for p in editor.get(f"{BASE}/workplaces/{pool['id']}").json()["pool_positions"]
+    ] == [member["id"]]
+    # Standort der Stelle: die Räume des Pools als möglich
+    where = editor.get(f"{BASE}/whereabouts/stelle/{member['id']}").json()
+    assert where["floors"] == []
+    assert where["pool"][0]["workplace_ids"] == [pool["id"]]
+    editor.delete(f"{BASE}/positions/{member['id']}", headers=HEADERS)
+
     # Zweck und Abteilung lassen sich nicht löschen, solange sie verwendet werden
     assert editor.delete(f"{BASE}/purposes/{werkstatt['id']}", headers=HEADERS).status_code == 409
     assert (

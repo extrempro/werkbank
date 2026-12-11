@@ -711,6 +711,11 @@ export const HELP = {
     text: "Geräte, die an einem Arbeitsplatz der Stelle hängen, zum Beispiel Monitor oder Dockingstation. Bei einem geteilten Arbeitsplatz nutzen auch andere Stellen diese Geräte.",
     topic: ["it-bestand", "stellen"],
   },
+  "bestand.pool-stelle": {
+    term: "Pool der Abteilung",
+    text: "Pool-Arbeitsplätze mit derselben Abteilung wie die Stelle. Die Stelle kann sie nutzen, fest zugeordnet ist sie keinem; das ergibt sich allein aus der Abteilung.",
+    topic: ["it-bestand", "arbeitsplaetze"],
+  },
   "bestand.verleih-start": {
     term: "Ab (Startdatum)",
     text: "Liegt das Datum in der Zukunft, ist der Verleih vorab geplant: Die Geräte sind ab sofort reserviert, die Nachricht an die Person geht am Startdatum raus.",

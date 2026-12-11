@@ -64,6 +64,7 @@ import {
   type PositionTab,
 } from "./api";
 import { MoreButton, useDebounced, usePagedList } from "./paged";
+import { PositionPoolPanel } from "./PoolPanel";
 
 /** Formular für eine Stelle; beim Anlegen und Bearbeiten gleich. */
 function PositionForm({
@@ -595,7 +596,12 @@ export function PositionsPage({ roles }: { roles: readonly string[] }) {
                               {entry.hidden && <span className="fg-sub">ausgeblendet</span>}
                             </td>
                             <td data-label="Abteilung">{entry.department || "–"}</td>
-                            <td data-label="Arbeitsplätze">{entry.workplaces}</td>
+                            <td data-label="Arbeitsplätze">
+                              {entry.workplaces}
+                              {(entry.pool_workplaces ?? 0) > 0 && (
+                                <span className="fg-sub">+ {entry.pool_workplaces} Pool</span>
+                              )}
+                            </td>
                             <td data-label="Hardware">{entry.hardware}</td>
                             <td data-label="Standorte">{entry.sites || "–"}</td>
                           </tr>
@@ -812,7 +818,11 @@ function Overview({
             </div>
             <div>
               <dt>Arbeitsplätze</dt>
-              <dd>{position.workplaces}</dd>
+              <dd>
+                {position.workplaces}
+                {(position.pool_workplaces ?? 0) > 0 &&
+                  ` · dazu ${position.pool_workplaces} im Pool der Abteilung`}
+              </dd>
             </div>
             <div>
               <dt>Hardware</dt>
@@ -921,7 +931,13 @@ export function PositionDetailPage({
               <div className="detail-body">
                 {position.workplace_list.length === 0 ? (
                   <p className="empty">
-                    Noch kein Arbeitsplatz. Die Stelle ordnest du im Arbeitsplatz zu.
+                    {(position.pool_list?.length ?? 0) > 0
+                      ? `Kein fester Arbeitsplatz. Die Stelle kann ${
+                          position.pool_list?.length === 1
+                            ? "den Pool-Arbeitsplatz"
+                            : `die ${position.pool_list?.length} Pool-Arbeitsplätze`
+                        } ihrer Abteilung nutzen (unten). Einen festen Platz ordnest du im Arbeitsplatz zu.`
+                      : "Noch kein Arbeitsplatz. Die Stelle ordnest du im Arbeitsplatz zu."}
                   </p>
                 ) : (
                   <ul className="link-list">
@@ -939,6 +955,13 @@ export function PositionDetailPage({
                 )}
               </div>
             </section>
+          )}
+          {tab === "arbeitsplaetze" && (
+            <PositionPoolPanel
+              department={position.department}
+              pool={position.pool_list ?? []}
+              positions={position.pool_positions ?? 0}
+            />
           )}
           {tab === "hardware" && (
             <section className="panel" aria-labelledby="stelle-hardware">

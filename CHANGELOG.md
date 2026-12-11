@@ -4,6 +4,16 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.273.0] – 2026-12-11
+
+### Neu
+
+- **Pool der Abteilung an der Stelle.**
+  - Pool-Arbeitsplätze mit verantwortlicher Abteilung erscheinen bei allen Stellen genau dieser Abteilung als mögliche Arbeitsplätze: im Reiter Arbeitsplätze als Abschnitt „Pool der Abteilung (N)“ mit Zweck, Ort und Ausstattung, in der Stellenliste als „+ N Pool“.
+  - Der Standort der Stelle zeigt die Räume des Pools mit „möglich über den Pool“ und die Plätze als Ring im Grundriss.
+  - Am Pool-Arbeitsplatz steht „Wer ihn nutzen kann (N)“ mit den Stellen der Abteilung.
+  - Nur Anzeige: Der Pool wird keiner Stelle fest zugeordnet und zählt weiter nicht als frei.
+
 ## [0.272.1] – 2026-12-11
 
 ### Behoben

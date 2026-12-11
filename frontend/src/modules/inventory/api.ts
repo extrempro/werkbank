@@ -912,6 +912,8 @@ export interface PositionSummary {
   hidden?: boolean;
   /** Zur Personalliste: gelistet, fehlt, ausserhalb oder leer (noch kein Abgleich) */
   list_status?: "gelistet" | "fehlt" | "ausserhalb" | "";
+  /** Pool-Arbeitsplätze der Abteilung (möglich, nicht fest zugeordnet) */
+  pool_workplaces?: number;
 }
 
 /** Hardware an einem Arbeitsplatz der Stelle (nicht direkt an der Stelle). */
@@ -922,10 +924,21 @@ export interface WorkplaceHardware {
   devices: HardwareSummary[];
 }
 
+export interface PoolWorkplace extends WorkplaceBrief {
+  purpose: string | null;
+  /** Ausstattung nach Vorlage; null ohne Vorlage */
+  complete: boolean | null;
+  missing: number;
+}
+
 export interface Position extends PositionSummary {
   note: string;
   created_at: string;
   workplace_list: WorkplaceBrief[];
+  /** Pool-Arbeitsplätze der Abteilung, die die Stelle nutzen kann */
+  pool_list?: PoolWorkplace[];
+  /** Stellen der Abteilung, die sich den Pool teilen */
+  pool_positions?: number;
   /** Nur Hardware, die direkt an der Stelle hängt */
   hardware_list: HardwareSummary[];
   workplace_hardware: WorkplaceHardware[];
@@ -992,6 +1005,8 @@ export interface Workplace extends WorkplaceSummary {
   hardware_list: HardwareSummary[];
   equipment: Equipment | null;
   events: HardwareEvent[];
+  /** Pool mit Abteilung: Stellen der Abteilung, die ihn nutzen können */
+  pool_positions?: PositionBrief[];
 }
 
 export interface WorkplaceInput {
@@ -1240,6 +1255,8 @@ export interface PlaceInfo {
   /** beim Gerät: woher der Ort kommt, wenn es keinen eigenen Raum hat */
   via: { kind: "stelle" | "arbeitsplatz"; id: number; label: string } | null;
   floors: { floor_id: number; rooms: DeviceLocation[]; workplace_ids: number[] }[];
+  /** Nur bei der Stelle: Pool-Arbeitsplätze der Abteilung (möglich, nicht fest) */
+  pool?: { floor_id: number; rooms: DeviceLocation[]; workplace_ids: number[] }[];
 }
 
 export function fetchPlaceInfo(kind: PlaceKind, id: number): Promise<PlaceInfo> {

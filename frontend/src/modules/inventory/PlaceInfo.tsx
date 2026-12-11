@@ -11,6 +11,7 @@ import {
   setWorkplaceSpot,
   spotInRoom,
   workplacePath,
+  type DeviceLocation,
   type Floor,
   type PlaceInfo,
   type PlaceKind,
@@ -204,6 +205,51 @@ function SpotEditor({
   );
 }
 
+interface MergedFloor {
+  floor_id: number;
+  rooms: DeviceLocation[];
+  workplace_ids: number[];
+  /** Räume und Arbeitsplätze aus dem Pool der Abteilung (nur bei der Stelle, möglich) */
+  pool_rooms: DeviceLocation[];
+  pool_ids: number[];
+  /** Eigene Räume, in denen zusätzlich ein Pool-Arbeitsplatz der Abteilung steht */
+  pool_in_own: number[];
+}
+
+/** Eigene Etagen und die des Pools zusammen; Räume, die schon eigene sind, nicht doppelt. */
+export function mergeFloors(own: PlaceInfo["floors"], pool: PlaceInfo["floors"]): MergedFloor[] {
+  const result: MergedFloor[] = own.map((floor) => ({
+    ...floor,
+    pool_rooms: [],
+    pool_ids: [],
+    pool_in_own: [],
+  }));
+  for (const floor of pool) {
+    let entry = result.find((item) => item.floor_id === floor.floor_id);
+    if (!entry) {
+      entry = {
+        floor_id: floor.floor_id,
+        rooms: [],
+        workplace_ids: [],
+        pool_rooms: [],
+        pool_ids: [],
+        pool_in_own: [],
+      };
+      result.push(entry);
+    }
+    const target = entry;
+    for (const room of floor.rooms) {
+      if (target.rooms.some((item) => item.room_id === room.room_id)) {
+        target.pool_in_own.push(room.room_id);
+      } else {
+        target.pool_rooms.push(room);
+      }
+    }
+    target.pool_ids.push(...floor.workplace_ids);
+  }
+  return result;
+}
+
 /**
  * Grundriss mit den Räumen und Plätzen einer Stelle, eines Arbeitsplatzes oder eines Geräts.
  * Liegen sie auf mehreren Etagen, wählt man die Etage oben. Für einen Arbeitsplatz können
@@ -235,7 +281,8 @@ export function LocationPanel({
   const [placing, setPlacing] = useState(false);
   const [placeError, setPlaceError] = useState<string | null>(null);
 
-  const places = data ? (data.floors[floorIndex] ?? data.floors[0] ?? null) : null;
+  const merged = data ? mergeFloors(data.floors, data.pool ?? []) : [];
+  const places = merged[floorIndex] ?? merged[0] ?? null;
   const floorId = places ? places.floor_id : null;
 
   useEffect(() => {
@@ -258,12 +305,16 @@ export function LocationPanel({
     ? planSpots(shown).map((spot) => ({
         ...spot,
         on: places ? places.workplace_ids.includes(spot.id) : false,
+        possible: places ? places.pool_ids.includes(spot.id) : false,
       }))
     : [];
   const missing = places
     ? places.workplace_ids.filter((wid) => !spots.some((spot) => spot.id === wid))
     : [];
-  const first = places?.rooms[0] ?? null;
+  const poolMissing = places
+    ? places.pool_ids.filter((wid) => !spots.some((spot) => spot.id === wid))
+    : [];
+  const first = places?.rooms[0] ?? places?.pool_rooms[0] ?? null;
 
   const changed = (next: Workplace) => {
     onWorkplaceChange?.(next);
@@ -306,7 +357,13 @@ export function LocationPanel({
           </p>
         )}
         {!data && !failed && <p role="status">Wird geladen …</p>}
-        {data && data.floors.length === 0 && <p>{emptyText}</p>}
+        {data && merged.length === 0 && <p>{emptyText}</p>}
+        {data && data.floors.length === 0 && merged.length > 0 && (
+          <p className="small">
+            Kein fester Platz. Unten die Räume der Pool-Arbeitsplätze der Abteilung, die die Stelle
+            nutzen kann.
+          </p>
+        )}
         {data?.via && (
           <p className="small">
             Kein eigener Raum. Der Ort kommt über{" "}
@@ -322,9 +379,9 @@ export function LocationPanel({
             .
           </p>
         )}
-        {data && data.floors.length > 1 && (
+        {merged.length > 1 && (
           <div className="chips" role="group" aria-label="Etage">
-            {data.floors.map((entry, index) => (
+            {merged.map((entry, index) => (
               <button
                 key={entry.floor_id}
                 type="button"
@@ -332,7 +389,8 @@ export function LocationPanel({
                 aria-pressed={entry.floor_id === floorId}
                 onClick={() => setFloorIndex(index)}
               >
-                {entry.rooms[0]?.floor ?? "Etage"} · {entry.rooms[0]?.site ?? ""}
+                {(entry.rooms[0] ?? entry.pool_rooms[0])?.floor ?? "Etage"} ·{" "}
+                {(entry.rooms[0] ?? entry.pool_rooms[0])?.site ?? ""}
               </button>
             ))}
           </div>
@@ -342,6 +400,20 @@ export function LocationPanel({
             {places.rooms.map((room) => (
               <li key={room.room_id}>
                 <strong>Raum {room.room}</strong>{" "}
+                {places.pool_in_own.includes(room.room_id) && (
+                  <>
+                    <span className="pill pill-neutral">dazu möglich über den Pool</span>{" "}
+                  </>
+                )}
+                <span className="small">
+                  {room.city} › {room.site} › {room.section} › {room.floor}
+                </span>
+              </li>
+            ))}
+            {places.pool_rooms.map((room) => (
+              <li key={`pool-${room.room_id}`}>
+                <strong>Raum {room.room}</strong>{" "}
+                <span className="pill pill-neutral">möglich über den Pool</span>{" "}
                 <span className="small">
                   {room.city} › {room.site} › {room.section} › {room.floor}
                 </span>
@@ -360,10 +432,10 @@ export function LocationPanel({
             <PlanView
               floor={shown}
               selectedId={null}
-              highlighted={places.rooms.map((room) => room.room_id)}
+              highlighted={[...places.rooms, ...places.pool_rooms].map((room) => room.room_id)}
               spots={spots}
               placing={placing}
-              label={`Grundriss ${first?.floor ?? ""}: ${places.rooms
+              label={`Grundriss ${first?.floor ?? ""}: ${[...places.rooms, ...places.pool_rooms]
                 .map((room) => `Raum ${room.room}`)
                 .join(", ")} hervorgehoben${
                 spots.some((spot) => spot.on)
@@ -384,10 +456,26 @@ export function LocationPanel({
                   .join(", ")}
               </p>
             )}
+            {spots.some((spot) => spot.possible) && (
+              <p className="small">
+                <span className="plan-spot-key plan-spot-key-possible" aria-hidden="true" /> Möglich
+                über den Pool der Abteilung:{" "}
+                {spots
+                  .filter((spot) => spot.possible)
+                  .map((spot) => spot.label)
+                  .join(", ")}
+              </p>
+            )}
             {missing.length > 0 && kind !== "arbeitsplatz" && (
               <p className="small">
                 Ohne gesetzten Platz im Raum: {missing.length} Arbeitsplatz
                 {missing.length === 1 ? "" : "e"}.
+              </p>
+            )}
+            {poolMissing.length > 0 && (
+              <p className="small">
+                Pool der Abteilung ohne gesetzten Platz im Raum: {poolMissing.length} Arbeitsplatz
+                {poolMissing.length === 1 ? "" : "e"}.
               </p>
             )}
             {kind === "arbeitsplatz" && workplace && workplace.spot_x === null && (

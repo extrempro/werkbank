@@ -211,6 +211,8 @@ class PositionSummary(BaseModel):
     hidden: bool = False
     # Zur Personalliste: gelistet, fehlt, ausserhalb oder leer (noch kein Abgleich)
     list_status: str = ""
+    # Pool-Arbeitsplätze der Abteilung (möglich, nicht fest zugeordnet)
+    pool_workplaces: int = 0
 
 
 class PositionListOut(BaseModel):
@@ -238,9 +240,20 @@ class WorkplaceHardwareOut(BaseModel):
     devices: list[HardwareSummary]
 
 
+class PoolWorkplaceOut(WorkplaceBrief):
+    purpose: str | None
+    # Ausstattung nach Vorlage; None ohne Vorlage
+    complete: bool | None
+    missing: int
+
+
 class PositionOut(PositionSummary):
     note: str
     workplace_list: list[WorkplaceBrief]
+    # Pool-Arbeitsplätze der Abteilung, die die Stelle nutzen kann (nicht fest zugeordnet)
+    pool_list: list[PoolWorkplaceOut] = []
+    # Stellen der Abteilung, die sich den Pool teilen
+    pool_positions: int = 0
     # Nur Hardware, die direkt an der Stelle hängt
     hardware_list: list[HardwareSummary]
     # Hardware an den Arbeitsplätzen der Stelle, je Arbeitsplatz
@@ -334,6 +347,8 @@ class WorkplaceOut(WorkplaceSummary):
     hardware_list: list[HardwareSummary]
     equipment: Equipment | None
     events: list[EventOut]
+    # Pool mit Abteilung: Stellen der Abteilung, die ihn nutzen können
+    pool_positions: list[PositionBrief] = []
 
 
 class AssigneesOut(BaseModel):
@@ -531,6 +546,7 @@ def position_summaries(db: Session, only: int | None = None) -> list[PositionSum
         workplaces_of.setdefault(position_id, []).append(workplace_id)
     hardware = _hardware_counts(db, "position_id")
     last = last_list_at(db)
+    pools = _pool_counts(db)
     result: list[PositionSummary] = []
     for row in rows:
         own = workplaces_of.get(row.id, [])
@@ -555,9 +571,24 @@ def position_summaries(db: Session, only: int | None = None) -> list[PositionSum
                 created_at=row.created_at,
                 hidden=not row.person_oid and not own and not hardware.get(row.id, 0),
                 list_status=list_status(row, last),
+                pool_workplaces=pools.get(row.department_id, 0) if row.department_id else 0,
             )
         )
     return result
+
+
+def _pool_counts(db: Session) -> dict[int, int]:
+    """Zahl der Pool-Arbeitsplätze je Abteilung."""
+    return {
+        department_id: int(count)
+        for department_id, count in db.execute(
+            select(InventoryWorkplace.department_id, func.count())
+            .where(InventoryWorkplace.pool.is_(True))
+            .where(InventoryWorkplace.department_id.is_not(None))
+            .group_by(InventoryWorkplace.department_id)
+        ).all()
+        if department_id is not None
+    }
 
 
 def position_out(db: Session, row: InventoryPosition) -> PositionOut:
@@ -598,10 +629,38 @@ def position_out(db: Session, row: InventoryPosition) -> PositionOut:
         for brief in briefs
         if (devices := _hardware_of(db, workplace_id=brief.id))
     ]
+    pool_list: list[PoolWorkplaceOut] = []
+    pool_positions = 0
+    if row.department_id is not None:
+        for entry in workplace_summaries(db, department_pool=row.department_id):
+            pool_list.append(
+                PoolWorkplaceOut(
+                    id=entry.id,
+                    number=entry.number,
+                    name=entry.name,
+                    shared=entry.shared,
+                    place=entry.place,
+                    pool=True,
+                    purpose=entry.purpose,
+                    complete=entry.complete,
+                    missing=entry.missing,
+                )
+            )
+        if pool_list:
+            pool_positions = int(
+                db.scalar(
+                    select(func.count())
+                    .select_from(InventoryPosition)
+                    .where(InventoryPosition.department_id == row.department_id)
+                )
+                or 0
+            )
     return PositionOut(
         **summary.model_dump(),
         note=row.note,
         workplace_list=briefs,
+        pool_list=pool_list,
+        pool_positions=pool_positions,
         hardware_list=_hardware_of(db, position_id=row.id),
         workplace_hardware=via_workplaces,
         events=_events(db, position_id=row.id),
@@ -660,10 +719,18 @@ def equipment(db: Session, workplace: InventoryWorkplace) -> Equipment | None:
     return Equipment(kit=kit.name, complete=missing == 0, missing=missing, rows=rows_out)
 
 
-def workplace_summaries(db: Session, only: int | None = None) -> list[WorkplaceSummary]:
+def workplace_summaries(
+    db: Session, only: int | None = None, department_pool: int | None = None
+) -> list[WorkplaceSummary]:
     query = select(InventoryWorkplace)
     if only is not None:
         query = query.where(InventoryWorkplace.id == only)
+    if department_pool is not None:
+        # Nur die Pool-Arbeitsplätze dieser Abteilung
+        query = query.where(
+            InventoryWorkplace.pool.is_(True),
+            InventoryWorkplace.department_id == department_pool,
+        )
     rows = db.scalars(query.order_by(InventoryWorkplace.number, InventoryWorkplace.id)).all()
     places = _places(db)
     sites = _site_names(db)
@@ -723,7 +790,27 @@ def workplace_out(db: Session, row: InventoryWorkplace) -> WorkplaceOut:
         hardware_list=_hardware_of(db, workplace_id=row.id),
         equipment=equipment(db, row),
         events=_events(db, workplace_id=row.id),
+        pool_positions=_department_positions(db, row.department_id) if row.pool else [],
     )
+
+
+def _department_positions(db: Session, department_id: int | None) -> list[PositionBrief]:
+    """Stellen einer Abteilung (für „Wer ihn nutzen kann“ am Pool-Arbeitsplatz)."""
+    if department_id is None:
+        return []
+    return [
+        PositionBrief(
+            id=position.id,
+            number=position.number,
+            name=position.name,
+            person_name=position.person_name if position.person_oid else position.person_text,
+        )
+        for position in db.scalars(
+            select(InventoryPosition)
+            .where(InventoryPosition.department_id == department_id)
+            .order_by(InventoryPosition.number)
+        )
+    ]
 
 
 # --- Personen aus Entra -----------------------------------------------------------------------

@@ -2,7 +2,8 @@
 
 Grundlage für die Ortszeile und den Grundriss auf den Detailseiten.
 - Arbeitsplatz: sein Raum und sein Platz.
-- Stelle: die Räume und Plätze ihrer Arbeitsplätze.
+- Stelle: die Räume und Plätze ihrer Arbeitsplätze; dazu (``pool``) die der Pool-Arbeitsplätze
+  ihrer Abteilung, die sie nutzen kann.
 - Gerät: sein eigener Raum; sonst der Raum des Arbeitsplatzes, dem es zugeordnet ist; sonst die
   Räume der Arbeitsplätze seiner Stelle. ``via`` sagt, woher der Ort kommt.
 """
@@ -51,6 +52,8 @@ class FloorPlaces(BaseModel):
 class WhereaboutsOut(BaseModel):
     via: Via | None
     floors: list[FloorPlaces]
+    # Nur bei der Stelle: Pool-Arbeitsplätze ihrer Abteilung (möglich, nicht fest)
+    pool: list[FloorPlaces] = []
 
 
 def _places(db: Session, entries: list[tuple[int | None, int | None]]) -> list[FloorPlaces]:
@@ -83,6 +86,18 @@ def _position_entries(db: Session, position_id: int) -> list[tuple[int | None, i
     return [(row.room_id, row.id) for row in rows]
 
 
+def _pool_entries(db: Session, department_id: int | None) -> list[tuple[int | None, int | None]]:
+    if department_id is None:
+        return []
+    rows = db.scalars(
+        select(InventoryWorkplace)
+        .where(InventoryWorkplace.pool.is_(True))
+        .where(InventoryWorkplace.department_id == department_id)
+        .order_by(InventoryWorkplace.number)
+    ).all()
+    return [(row.room_id, row.id) for row in rows]
+
+
 def _not_found() -> HTTPException:
     return HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Nicht gefunden")
 
@@ -95,9 +110,14 @@ def whereabouts(kind: Kind, object_id: ObjectId, user: Reader, db: DbDep) -> Whe
             raise _not_found()
         return WhereaboutsOut(via=None, floors=_places(db, [(workplace.room_id, workplace.id)]))
     if kind == "stelle":
-        if db.get(InventoryPosition, object_id) is None:
+        position = db.get(InventoryPosition, object_id)
+        if position is None:
             raise _not_found()
-        return WhereaboutsOut(via=None, floors=_places(db, _position_entries(db, object_id)))
+        return WhereaboutsOut(
+            via=None,
+            floors=_places(db, _position_entries(db, object_id)),
+            pool=_places(db, _pool_entries(db, position.department_id)),
+        )
 
     device = db.get(InventoryHardware, object_id)
     if device is None:
