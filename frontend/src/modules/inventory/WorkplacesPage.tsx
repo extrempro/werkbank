@@ -77,6 +77,7 @@ import {
 } from "./api";
 import { MoreButton, useDebounced, usePagedList } from "./paged";
 import { Feedback, type FeedbackMessage } from "../../components/Feedback";
+import { WorkplacePoolPositions } from "./PoolPanel";
 
 interface Choices {
   assignees: Assignees;
@@ -1216,6 +1217,12 @@ export function WorkplaceDetailPage({
           {tab === "uebersicht" && (
             <>
               <Overview workplace={workplace} canEdit={canEdit} onChange={setWorkplace} />
+              {workplace.pool && (
+                <WorkplacePoolPositions
+                  department={workplace.department}
+                  positions={workplace.pool_positions ?? []}
+                />
+              )}
               <DokuBacklinks kind="arbeitsplatz" id={workplace.id} />
             </>
           )}

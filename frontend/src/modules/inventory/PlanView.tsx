@@ -22,6 +22,8 @@ export interface PlanSpot {
   y: number;
   label: string;
   on: boolean;
+  /** Nur möglich, nicht fest (Pool-Arbeitsplatz der Abteilung einer Stelle) */
+  possible?: boolean;
   /** Info-Fenster: Überschrift und Zeilen; mit ``href`` öffnet ein Klick den Arbeitsplatz */
   title?: string;
   lines?: string[];
@@ -250,7 +252,11 @@ export function PlanView({
       })}
       {spots.map((stored) => {
         const spot = { ...stored, ...pointToView(stored, rotation) };
-        const className = spot.on ? "plan-spot plan-spot-on" : "plan-spot";
+        const className = spot.on
+          ? "plan-spot plan-spot-on"
+          : spot.possible
+            ? "plan-spot plan-spot-possible"
+            : "plan-spot";
         const style = { left: `${spot.x}%`, top: `${spot.y}%` };
         if (placing || editing || !spot.href) {
           return (

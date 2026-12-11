@@ -2638,7 +2638,7 @@ export const AREAS: readonly Area[] = [
             blocks: [
               {
                 kind: "text",
-                text: "Ein Arbeitsplatz steht in einem Raum. Ein Einzelarbeitsplatz gehört zu genau einer Stelle, ein geteilter Arbeitsplatz zu mehreren. Ein Pool-Arbeitsplatz gehört absichtlich keiner Stelle, etwa beim Desk-Sharing, für Gäste oder Schulungen: Er hat einen Zweck aus den Stammdaten und auf Wunsch eine verantwortliche Abteilung, und er zählt nie als „frei“. Über der Liste suchst du nach Nummer, Raum, Stelle oder Zweck; mit den Filtern findest du zum Beispiel Pool-Arbeitsplätze, freie Plätze oder Plätze, an denen Ausstattung fehlt.",
+                text: "Ein Arbeitsplatz steht in einem Raum. Ein Einzelarbeitsplatz gehört zu genau einer Stelle, ein geteilter Arbeitsplatz zu mehreren. Ein Pool-Arbeitsplatz gehört absichtlich keiner Stelle, etwa beim Desk-Sharing, für Gäste oder Schulungen: Er hat einen Zweck aus den Stammdaten und auf Wunsch eine verantwortliche Abteilung, und er zählt nie als „frei“. Über der Liste suchst du nach Nummer, Raum, Stelle oder Zweck; mit den Filtern findest du zum Beispiel Pool-Arbeitsplätze, freie Plätze oder Plätze, an denen Ausstattung fehlt. Hat ein Pool-Arbeitsplatz eine Abteilung, steht er bei jeder Stelle dieser Abteilung unter „Arbeitsplätze“ als „Pool der Abteilung“ und im Standort als möglicher Platz (Ring im Grundriss); in der Stellenliste steht „+ N Pool“ unter der Zahl. Der Pool-Arbeitsplatz selbst zeigt unter „Wer ihn nutzen kann“ die Stellen seiner Abteilung. Fest zugeordnet wird dabei nichts, und Geräte an Pool-Arbeitsplätzen zählen nicht zur Hardware der Stelle.",
               },
               {
                 kind: "text",

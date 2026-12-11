@@ -518,6 +518,7 @@ test("IT-Bestand: Stelle und Arbeitsplatz anlegen", async ({
     "Wähle den Zweck.",
   );
   await pickChoice(poolForm, "Zweck", "Desk-Sharing");
+  await pickChoice(poolForm, "Verantwortliche Abteilung", `Abteilung ${stamp}`);
   await expectNoA11yViolations(page);
   await poolForm.getByRole("button", { name: "Arbeitsplatz anlegen" }).click();
   await expect(page).toHaveURL(/\/bestand\/arbeitsplaetze\/\d+$/);
@@ -525,6 +526,22 @@ test("IT-Bestand: Stelle und Arbeitsplatz anlegen", async ({
     page.getByText("Pool-Arbeitsplatz", { exact: true }),
   ).toBeVisible();
   await expect(page.getByText("Desk-Sharing", { exact: true })).toBeVisible();
+  // Der Pool nennt die Stellen seiner Abteilung
+  const users = page.getByRole("region", { name: /Wer ihn nutzen kann \(1\)/ });
+  await expect(
+    users.getByRole("link", { name: `Stelle ${stamp}` }),
+  ).toBeVisible();
+  await expectNoA11yViolations(page);
+
+  // Die Stelle zeigt den Pool ihrer Abteilung als möglichen Arbeitsplatz
+  await page.goto(positionUrl);
+  const tabs = page.getByRole("navigation", { name: "Bereiche der Stelle" });
+  await tabs.getByRole("link", { name: "Arbeitsplätze", exact: true }).click();
+  const pool = page.getByRole("region", { name: /Pool der Abteilung \(1\)/ });
+  await expect(pool.getByText("Desk-Sharing")).toBeVisible();
+  await expectNoA11yViolations(page);
+  await tabs.getByRole("link", { name: "Standort", exact: true }).click();
+  await expect(page.getByText("möglich über den Pool")).toBeVisible();
   await expectNoA11yViolations(page);
 });
 

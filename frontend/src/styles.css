@@ -10964,6 +10964,15 @@ td > .budget-row-actions {
   box-shadow: 0 0 0 2px var(--farbe-primaer);
 }
 
+/* Möglicher Platz (Pool der Abteilung einer Stelle): Ring statt Fläche */
+.plan-spot-possible {
+  z-index: 3;
+  width: 16px;
+  height: 16px;
+  border: 3px solid var(--farbe-primaer);
+  background: var(--farbe-flaeche);
+}
+
 .plan-spot-label {
   position: absolute;
   top: 50%;
@@ -10988,6 +10997,12 @@ td > .budget-row-actions {
   background: var(--farbe-primaer);
   box-shadow: 0 0 0 2px var(--farbe-primaer);
   vertical-align: -1px;
+}
+
+.plan-spot-key-possible {
+  border: 3px solid var(--farbe-primaer);
+  background: var(--farbe-flaeche);
+  box-shadow: none;
 }
 
 .place-line {
