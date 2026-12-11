@@ -214,7 +214,7 @@ def test_preview_and_apply(editor: TestClient, db: Session) -> None:
     assert free_row["action"] == "anlegen" and free_row["no_account"] and free_row["text"] == ""
     assert rows["Tom Ost"]["action"] == "anlegen" and rows["Tom Ost"]["title"] == "Technik"
     assert data["counts"]["wechsel_offen"] == 1
-    assert data["missing"] == []
+    assert data["extra"] == [] and data["expected"] == 0
     changes = {item["cost_center"]: item for item in data["departments"]}
     assert changes["IT"]["action"] == "umbenennen" and changes["IT"]["old_name"] == "EDV"
     assert changes["Einkauf"]["action"] == "anlegen"
@@ -267,6 +267,85 @@ def test_preview_and_apply(editor: TestClient, db: Session) -> None:
     assert rows_again["Unbesetzt"]["action"] == "unveraendert"
     assert again["counts"].get("wechsel", 0) == 0
     assert again["counts"].get("anlegen", 0) == 0
+
+
+@pytest.mark.db
+def test_positions_not_in_list(editor: TestClient, db: Session) -> None:
+    ids = _setup(db)
+    gone = "77777777-0000-0000-0000-0000000000ff"
+
+    def extra(
+        number: str, oid: str | None, person: str, text: str = "", name: str = "Praktikum"
+    ) -> int:
+        row = InventoryPosition(
+            number=number,
+            name=name,
+            department_id=ids["verwaltung"],
+            person_oid=oid,
+            person_name=person,
+            person_text=text,
+        )
+        db.add(row)
+        db.flush()
+        return row.id
+
+    left = extra("ST-920", gone, "Gerd Gegangen")
+    named = extra("ST-921", None, "", "Hans Früher")
+    spare = extra("ST-922", None, "")
+    funktion = extra("ST-923", None, "", "Empfang (Funktionskonto)")
+    kind = db.scalars(select(InventoryKind.id).where(InventoryKind.name == "Notebook")).one()
+    db.add(InventoryHardware(kind_id=kind, name="Notebook Gerd", serial="SI-2", position_id=left))
+    db.commit()
+    rename = [{"cost_center": "IT", "action": "umbenennen", "department_id": ids["edv"]}]
+    body = _body(editor, departments=rename)
+    anna = _rows(editor.post(f"{BASE}/preview", json=body, headers=HEADERS).json())["Anna Probe"]
+    body["moves"] = [{"row_id": anna["id"], "action": "lassen"}]
+    data = editor.post(f"{BASE}/preview", json=body, headers=HEADERS).json()
+    # Alle drei Arten: mit Konto, Name ohne Konto, frei
+    found = {item["id"]: item for item in data["extra"]}
+    assert set(found) == {left, named, spare, funktion}
+    assert found[left]["kind"] == "konto" and found[left]["blocker"] == "Hardware"
+    assert found[named]["kind"] == "name" and found[named]["blocker"] == ""
+    assert found[spare]["kind"] == "frei"
+    assert data["counts"]["nicht_in_liste"] == 4
+    assert data["reviews_open"] == 0
+
+    # Löschen mit Hardware geht nicht, nichts wird übernommen
+    body["extras"] = [{"position_id": left, "action": "loeschen"}]
+    blocked = editor.post(f"{BASE}/apply", json=body, headers=HEADERS)
+    assert blocked.status_code == 409 and "ST-920" in blocked.json()["detail"]
+
+    body["extras"] = [
+        {"position_id": left, "action": "frei"},
+        {"position_id": named, "action": "frei"},
+        {"position_id": spare, "action": "loeschen"},
+        {"position_id": funktion, "action": "erwartet"},
+    ]
+    done = editor.post(f"{BASE}/apply", json=body, headers=HEADERS)
+    assert done.status_code == 200, done.text
+    result = done.json()
+    assert (result["freed"], result["deleted"], result["marked"]) == (2, 1, 1)
+    db.expire_all()
+    freed = db.get(InventoryPosition, left)
+    assert freed is not None and freed.person_oid is None and freed.person_name == ""
+    assert db.get(InventoryPosition, spare) is None
+    marked = db.get(InventoryPosition, funktion)
+    assert marked is not None and marked.outside_list
+    # Stellen der Liste tragen den Zeitpunkt, die anderen nicht
+    listed = db.get(InventoryPosition, ids["ina"])
+    assert listed is not None and listed.listed_at is not None
+    assert freed.listed_at is None
+
+    # Beim nächsten Mal: die erwartete Stelle nur noch als Zahl
+    again = editor.post(f"{BASE}/preview", json=body, headers=HEADERS).json()
+    assert {item["id"] for item in again["extra"]} == {left, named}
+    assert again["expected"] == 1
+
+    # Beide Bereiche zeigen den Stand zur Personalliste
+    stellen = editor.get("/api/inventory/positions", params={"liste": "fehlt", "limit": 100}).json()
+    assert {item["id"] for item in stellen["items"]} == {left, named}
+    outside = editor.get("/api/inventory/positions", params={"liste": "ausserhalb"}).json()
+    assert [item["id"] for item in outside["items"]] == [funktion]
 
 
 @pytest.mark.db
@@ -360,3 +439,49 @@ def test_rights(db: Session) -> None:
     editor = client_for(["Bestand.Editor"], "bestand-liste")
     assert editor.get("/api/licensing/name-links").status_code == 200
     assert reader.get("/api/licensing/name-links").status_code == 403
+
+
+@pytest.mark.db
+def test_names_without_order_and_account_positions(editor: TestClient, db: Session) -> None:
+    ids = _setup(db)
+    # Nora steht schon als „Nirgends, Nora“; Tom steht mit Konto, Entra findet ihn aber nicht
+    nora = InventoryPosition(
+        number="ST-930",
+        name="Sachbearbeitung",
+        department_id=ids["verwaltung"],
+        person_text="Nirgends, Nora",
+    )
+    db.add(nora)
+    db.commit()
+    rename = [{"cost_center": "IT", "action": "umbenennen", "department_id": ids["edv"]}]
+    rows = _rows(
+        editor.post(
+            f"{BASE}/preview", json=_body(editor, departments=rename), headers=HEADERS
+        ).json()
+    )
+    assert rows["Nora Nirgends"]["action"] == "unveraendert"
+    assert rows["Nora Nirgends"]["position"]["id"] == nora.id
+
+
+@pytest.mark.db
+def test_row_without_account_uses_position_with_account(editor: TestClient, db: Session) -> None:
+    ids = _setup(db)
+    gone = "77777777-0000-0000-0000-0000000000fe"
+    named = InventoryPosition(
+        number="ST-931",
+        name="Sachbearbeitung",
+        department_id=ids["verwaltung"],
+        person_oid=gone,
+        person_name="Nirgends, Nora",
+    )
+    db.add(named)
+    db.commit()
+    rename = [{"cost_center": "IT", "action": "umbenennen", "department_id": ids["edv"]}]
+    data = editor.post(
+        f"{BASE}/preview", json=_body(editor, departments=rename), headers=HEADERS
+    ).json()
+    nora = _rows(data)["Nora Nirgends"]
+    # Kein Konto in Entra gefunden, aber dieselbe Person steht mit Konto auf einer Stelle
+    assert nora["action"] == "unveraendert" and nora["position"]["id"] == named.id
+    assert "keine zweite Stelle" in nora["hints"][0]
+    assert named.id not in {item["id"] for item in data["extra"]}

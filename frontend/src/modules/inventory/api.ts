@@ -910,6 +910,8 @@ export interface PositionSummary {
   sites: string;
   /** Ohne Konto und ohne Arbeitsplatz und Hardware: in der Liste ausgeblendet */
   hidden?: boolean;
+  /** Zur Personalliste: gelistet, fehlt, ausserhalb oder leer (noch kein Abgleich) */
+  list_status?: "gelistet" | "fehlt" | "ausserhalb" | "";
 }
 
 /** Hardware an einem Arbeitsplatz der Stelle (nicht direkt an der Stelle). */
@@ -938,6 +940,8 @@ export interface PositionInput {
   /** Name ohne Konto in Entra; gilt nur ohne Person */
   person_text: string;
   note: string;
+  /** Steht absichtlich nicht in der Personalliste; fehlt: unverändert */
+  outside_list?: boolean;
 }
 
 export interface EquipmentRow {
@@ -1093,8 +1097,13 @@ export function fetchPositions(
   limit = PAGE_SIZE,
   view?: ListView,
   showHidden = false,
+  /** Personalliste: „fehlt“ (nicht in der letzten) oder „ausserhalb“ (absichtlich nicht) */
+  liste = "",
 ): Promise<PageOf<PositionSummary>> {
-  const base: Record<string, string> = showHidden ? { hidden: "true" } : {};
+  const base: Record<string, string> = {
+    ...(showHidden ? { hidden: "true" } : {}),
+    ...(liste ? { liste } : {}),
+  };
   return getJson(`${BASE}/positions?${listQuery(base, query, offset, limit, view)}`);
 }
 

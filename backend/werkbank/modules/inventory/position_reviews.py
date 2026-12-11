@@ -29,6 +29,13 @@ from werkbank.core.sessions import CurrentUser
 from werkbank.core.tasks import TaskItem
 from werkbank.core.xlsx import XLSX_TYPE, Cell, Sheet, workbook
 from werkbank.modules.inventory.api import _audit, single_line
+from werkbank.modules.inventory.duplicates import (
+    KIND_DUPLICATE,
+    REASON_ACCOUNTS,
+    REASON_MIXED,
+    REASON_TEXT,
+    create_reviews,
+)
 from werkbank.modules.inventory.models import (
     InventoryDepartment,
     InventoryDepartmentAlias,
@@ -59,6 +66,7 @@ KIND_COST = "kostenstelle"
 KIND_QUOTAS = "kontingente"
 KIND_LINK = "verknuepfung"
 KIND_LABELS = {
+    KIND_DUPLICATE: "Doppelte Stelle",
     KIND_PERSON: "Gleiche Person auf mehreren Stellen",
     KIND_COST: "Kostenstelle ohne Abteilung",
     KIND_QUOTAS: "Kontingente ohne Abteilung",
@@ -112,8 +120,20 @@ class ReviewListOut(BaseModel):
     open_counts: dict[str, int]
 
 
+DUPLICATE_TEXTS = {
+    REASON_MIXED: "einmal mit Konto in Entra, einmal nur als Name",
+    REASON_TEXT: "als Name ohne Konto, auch mit vertauschtem Vor- und Nachnamen",
+    REASON_ACCOUNTS: "mit verschiedenen Konten in Entra; beim Zusammenführen bleibt das Konto "
+    "der Stelle, die du behältst",
+}
+
+
 def _summary(row: InventoryPositionReview, refs: list[PositionRef], dept: str) -> str:
     detail = row.detail or {}
+    if row.kind == KIND_DUPLICATE:
+        person = str(detail.get("person", "")) or "Eine Person"
+        how = DUPLICATE_TEXTS.get(str(detail.get("grund", "")), "mit demselben Konto")
+        return f"{person} steht vermutlich doppelt auf {len(refs)} Stellen, {how}."
     if row.kind == KIND_PERSON:
         person = str(detail.get("person", "")) or "Eine Person"
         return f"{person} steht auf {len(refs)} Stellen. Meist ist es eine Stelle."
@@ -135,7 +155,7 @@ def _actions(row: InventoryPositionReview, refs: list[PositionRef]) -> list[Acti
     if row.status != "offen":
         return []
     result: list[ActionOut] = []
-    if row.kind in (KIND_PERSON, KIND_LINK) and len(refs) >= 2:
+    if row.kind in (KIND_PERSON, KIND_LINK, KIND_DUPLICATE) and len(refs) >= 2:
         result.append(ActionOut(action="zusammenfuehren", label="Zusammenführen"))
     if row.kind == KIND_COST and refs:
         result.append(ActionOut(action="abteilung", label="Abteilung wählen"))
@@ -250,6 +270,19 @@ def list_departments(user: Editor, db: DbDep) -> list[DepartmentRef]:
     ]
 
 
+class FoundOut(BaseModel):
+    created: int
+
+
+@router.post("/doppelte")
+def search_duplicates(request: Request, user: Editor, db: DbDep) -> FoundOut:
+    """Sucht doppelte Stellen und legt für neue Funde Vorgänge an."""
+    created = create_reviews(db)
+    _audit(db, request, user, "stellenplan_doppelte_gesucht", "pruefung", 0, {"neu": created})
+    db.commit()
+    return FoundOut(created=created)
+
+
 @router.get("")
 def list_reviews(user: Editor, db: DbDep, status: StatusQuery = "offen") -> ReviewListOut:
     counts: dict[str, int] = {}
@@ -310,13 +343,19 @@ def merge_positions(
 ) -> list[str]:
     """Führt ``other`` in ``keep`` zusammen und löscht ``other``. Liefert Hinweise."""
     hints: list[str] = []
-    if not keep.person_oid and not keep.person_text:
+    # Ein Konto in Entra geht vor einem Namen ohne Konto; zwei Konten: das der bleibenden Stelle
+    if (not keep.person_oid and other.person_oid) or (not keep.person_oid and not keep.person_text):
         keep.person_oid, keep.person_name, keep.person_upn = (
             other.person_oid,
             other.person_name,
             other.person_upn,
         )
-        keep.person_text = other.person_text
+        keep.person_text = "" if other.person_oid else other.person_text
+    elif keep.person_oid and other.person_oid and keep.person_oid != other.person_oid:
+        hints.append(f"Das Konto {other.person_upn or other.person_name} entfällt an der Stelle.")
+    keep.outside_list = keep.outside_list or other.outside_list
+    if other.listed_at and (keep.listed_at is None or other.listed_at > keep.listed_at):
+        keep.listed_at = other.listed_at
     if keep.department_id is None:
         keep.department_id = other.department_id
     if not keep.staff_group:

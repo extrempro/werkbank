@@ -1,6 +1,7 @@
 import { expect, test } from "@playwright/test";
 import {
   BASE_URL,
+  chooseFilter,
   confirmDialog,
   expectNoA11yViolations,
   isPhone,
@@ -773,4 +774,51 @@ test("Zusammenführung prüfen: Vorgang im Blatt, zusammenführen und so lassen"
       .filter({ hasText: "ST-012 ist in ST-011 zusammengeführt." }),
   ).toBeVisible();
   await expect(page.getByText("Nichts mehr zu prüfen.")).toBeVisible();
+  await page.route("**/api/stellenplan/reviews/doppelte", (route) =>
+    route.fulfill({ json: { created: 0 } }),
+  );
+  await page.getByRole("button", { name: "Doppelte Stellen suchen" }).click();
+  await expect(
+    page
+      .getByRole("status")
+      .filter({ hasText: "Keine neuen doppelten Stellen gefunden." }),
+  ).toBeVisible();
+});
+
+test("Stelle absichtlich nicht in der Personalliste und danach filtern", async ({
+  page,
+}, testInfo) => {
+  const suffix = `${testInfo.project.name.replace(/\W+/g, "-")}-${Date.now()}`;
+  const title = `Funktionskonto ${suffix}`;
+  await loginAs(page, ["Lizenzen.Verwaltung"], "Lena Lizenz");
+  await page.goto("/m365/lizenzverwaltung/stellen");
+  await page.getByRole("button", { name: "Stelle anlegen" }).click();
+  const detail = page.getByRole("dialog", { name: "Neue Stelle" });
+  await detail
+    .getByRole("textbox", { name: "Stelle", exact: true })
+    .fill(title);
+  await detail
+    .getByRole("checkbox", {
+      name: /Steht absichtlich nicht in der Personalliste/,
+    })
+    .check();
+  await expectNoA11yViolations(page);
+  await detail.getByRole("button", { name: "Stelle speichern" }).click();
+  await expect(
+    page
+      .getByRole("status")
+      .filter({ hasText: `Die Stelle ${title} ist angelegt` }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Detail schließen" }).click();
+  await page.getByLabel("Suchen").fill(suffix);
+  await chooseFilter(page, "Personalliste", "absichtlich nicht in der Liste");
+  await expect(
+    page.getByRole("rowheader", { name: new RegExp(title) }),
+  ).toBeVisible();
+  const created = (await (
+    await page.request.get("/api/licensing/positions")
+  ).json()) as { title: string; list_status: string }[];
+  expect(created.find((row) => row.title === title)?.list_status).toBe(
+    "ausserhalb",
+  );
 });

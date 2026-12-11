@@ -241,6 +241,7 @@ describe("Stellen: Seiten", () => {
       },
       person_text: "",
       note: "",
+      outside_list: false,
     });
   });
 

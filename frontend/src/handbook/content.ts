@@ -737,6 +737,7 @@ export const AREAS: readonly Area[] = [
                 items: [
                   "Öffne „Zusammenführung prüfen“ (in der Lizenzverwaltung oder im IT-Bestand unter „Verwaltung“).",
                   "Klick auf einen Vorgang. Rechts öffnet sich ein Blatt mit dem, was nicht passt, und den betroffenen Stellen nebeneinander.",
+                  "Doppelte Stelle: Dieselbe Person steht vermutlich mehrmals im Stellenplan, mit demselben Konto, einmal mit Konto und einmal nur als Name, als Name mit vertauschtem Vor- und Nachnamen oder mit zwei Konten. Führe zusammen; ein Konto in Entra geht dabei vor einem Namen, bei zwei Konten bleibt das der Stelle, die du behältst. Gesucht wird nach jedem Abgleich mit der Personalliste und mit „Doppelte Stellen suchen“.",
                   "Gleiche Person auf mehreren Stellen oder Verknüpfung widerspricht der Person: Wähle, welche Stelle bleibt, und führe zusammen. Geräte, Arbeitsplätze, Ausgaben, Pakete und Verlauf wandern mit, die andere Stelle wird gelöscht. Plant sie ein anderes Basispaket, entfällt es; das steht im Ergebnis.",
                   "Kostenstelle ohne Abteilung: Wähle die Abteilung. Auf Wunsch merkt sich die Werkbank die Kostenstelle für den Abgleich mit der Personalliste.",
                   "Kontingente ohne Abteilung: Die Kontingente einer früheren Organisation hängen an einer neuen Abteilung mit deren Namen. Benenn sie um oder gib die Kontingente einer vorhandenen Abteilung.",
@@ -823,7 +824,7 @@ export const AREAS: readonly Area[] = [
             blocks: [
               {
                 kind: "text",
-                text: "Es gibt einen Abgleich mit der Personalliste für den gemeinsamen Stellenplan. Du findest ihn in der Lizenzverwaltung und im IT-Bestand; er ist derselbe. Die Datei wird nur gelesen und nicht gespeichert, gelöscht wird nie etwas.",
+                text: "Es gibt einen Abgleich mit der Personalliste für den gemeinsamen Stellenplan. Du findest ihn in der Lizenzverwaltung und im IT-Bestand; er ist derselbe. Die Datei wird nur gelesen und nicht gespeichert. Gelöscht wird nur, was du bei den Stellen außerhalb der Liste ausdrücklich wählst.",
               },
               {
                 kind: "steps",
@@ -844,6 +845,9 @@ export const AREAS: readonly Area[] = [
                   "Zeilen ohne Namen sind freie Stellen.",
                   "Neue Stellen planen keine Pakete; die planst du danach unter „Stellen“, auch für mehrere auf einmal.",
                   "Gemerkte Zuordnungen von Namen zu Personen gelten für den ganzen Abgleich.",
+                  "Stellen, die nicht in der Liste stehen (mit Konto, nur mit Namen oder frei), zeigt die Vorschau vollständig unter „Nicht in der Personalliste“. Ohne Entscheidung bleiben sie. Je Stelle oder für alle angezeigten wählst du „Person entfernen“ (die Stelle wird frei), „Stelle löschen“ (nur ohne Geräte, Arbeitsplätze, Ausgaben und Pakete) oder „Nicht in der Liste erwartet“, etwa für Funktionskonten und Externe; die erscheinen danach nicht mehr.",
+                  "Namen vergleicht der Abgleich ohne Reihenfolge („Muster, Max“ ist „Max Muster“). Findet er für eine Zeile kein Konto, sitzt die Person aber mit Konto auf einer Stelle, nimmt er diese Stelle. Nach dem Übernehmen sucht die Werkbank doppelte Stellen; neue Funde stehen unter „Zusammenführung prüfen“.",
+                  "Unter „Stellen“ filterst du mit „Personalliste“ nach Stellen, die in der letzten Liste fehlten oder absichtlich nicht darin stehen; über die Auswahl entfernst du die Person oder markierst sie für mehrere auf einmal.",
                 ],
               },
             ],
@@ -2584,6 +2588,7 @@ export const AREAS: readonly Area[] = [
               {
                 kind: "list",
                 items: [
+                  "Doppelte Stelle: Dieselbe Person steht vermutlich mehrmals im Stellenplan, mit demselben Konto, einmal mit Konto und einmal nur als Name, als Name mit vertauschtem Vor- und Nachnamen oder mit zwei Konten. Führe zusammen; ein Konto in Entra geht dabei vor einem Namen, bei zwei Konten bleibt das der Stelle, die du behältst. Gesucht wird nach jedem Abgleich mit der Personalliste und mit „Doppelte Stellen suchen“.",
                   "Gleiche Person auf mehreren Stellen oder Verknüpfung widerspricht der Person: Wähle, welche Stelle bleibt, und führe zusammen. Geräte, Arbeitsplätze, Ausgaben, Pakete und Verlauf wandern mit.",
                   "Kostenstelle ohne Abteilung: Wähle die Abteilung, auf Wunsch merkt sich die Werkbank die Kostenstelle.",
                   "Kontingente ohne Abteilung: Benenn die neu angelegte Abteilung um oder gib die Kontingente einer vorhandenen.",
@@ -2600,7 +2605,7 @@ export const AREAS: readonly Area[] = [
             blocks: [
               {
                 kind: "text",
-                text: "Mit der Personalliste hältst du den gemeinsamen Stellenplan von IT-Bestand und Lizenzverwaltung aktuell; den Abgleich gibt es in beiden Bereichen, er ist derselbe. Personen ohne Konto in Entra stehen mit ihrem Namen auf der Stelle, Zeilen ohne Namen werden freie Stellen; nur doppelte Namen lässt die Werkbank weg. Die Datei wird nur gelesen und nicht gespeichert, gelöscht wird nie etwas.",
+                text: "Mit der Personalliste hältst du den gemeinsamen Stellenplan von IT-Bestand und Lizenzverwaltung aktuell; den Abgleich gibt es in beiden Bereichen, er ist derselbe. Personen ohne Konto in Entra stehen mit ihrem Namen auf der Stelle, Zeilen ohne Namen werden freie Stellen; nur doppelte Namen lässt die Werkbank weg. Die Datei wird nur gelesen und nicht gespeichert. Gelöscht wird nur, was du bei den Stellen außerhalb der Liste ausdrücklich wählst.",
               },
               {
                 kind: "steps",
@@ -2619,7 +2624,8 @@ export const AREAS: readonly Area[] = [
                   "Bezeichnungen vorhandener Stellen überschreibt der Abgleich nie. Weicht die Liste ab, steht nur ein Hinweis in der Vorschau.",
                   "Wechsel: Die Person sitzt auf einer Stelle einer anderen Abteilung. Nichts ist vorausgewählt; du wählst „anpassen“ (die Stelle bekommt die neue Abteilung, die Geräte bleiben bei der Person), „auf freie Stelle umsetzen“, „neue Stelle anlegen“ oder „So lassen“. Beim Umsetzen bleiben die Geräte an der alten Stelle; die Werkbank sagt dir, wie viele es sind.",
                   "Wählst du bei einem nicht eindeutigen Namen ein Konto, merkt sich die Werkbank das für den nächsten Abgleich. Die gemerkten Zuordnungen gelten auch in der Lizenzverwaltung.",
-                  "Stellen, deren Person in der Liste fehlt, bleiben, wie sie sind; die Vorschau zeigt sie nur.",
+                  "Stellen, die nicht in der Liste stehen (mit Konto, nur mit Namen oder frei), zeigt die Vorschau vollständig unter „Nicht in der Personalliste“. Ohne Entscheidung bleiben sie. Je Stelle oder für alle angezeigten wählst du „Person entfernen“ (die Stelle wird frei), „Stelle löschen“ (nur ohne Geräte, Arbeitsplätze, Ausgaben und Pakete) oder „Nicht in der Liste erwartet“, etwa für Funktionskonten und Externe; die erscheinen danach nicht mehr.",
+                  "Namen vergleicht der Abgleich ohne Reihenfolge („Muster, Max“ ist „Max Muster“). Findet er für eine Zeile kein Konto, sitzt die Person aber mit Konto auf einer Stelle, nimmt er diese Stelle. Nach dem Übernehmen sucht die Werkbank doppelte Stellen; neue Funde stehen unter „Zusammenführung prüfen“.",
                   "Ohne Konto: Gibt es schon eine Stelle mit demselben Namen, bleibt sie; sonst wird eine freie Stelle mit passender Abteilung und Bezeichnung genutzt oder eine neue angelegt. Hat eine Person später ein Konto, besetzt sie beim nächsten Abgleich ihre Stelle.",
                 ],
               },

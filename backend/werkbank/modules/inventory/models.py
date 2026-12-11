@@ -362,6 +362,12 @@ class InventoryPosition(Base):
     # Beschäftigungsgruppe aus der Personalliste
     staff_group: Mapped[str] = mapped_column(String(120), default="", server_default="")
     note: Mapped[str] = mapped_column(String(500), default="", server_default="")
+    # Zuletzt beim Abgleich mit der Personalliste gefunden (leer: noch nie)
+    listed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # Steht absichtlich nicht in der Personalliste (z. B. Funktionskonto, Externe)
+    outside_list: Mapped[bool] = mapped_column(
+        Boolean, default=False, server_default=sql_text("false")
+    )
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()

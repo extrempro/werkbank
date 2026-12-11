@@ -4,12 +4,14 @@ import type { BulkDone, BulkPreview } from "../../components/Bulk";
 /** Vorgänge „Zusammenführung prüfen“ aus dem Zusammenlegen der Stellenpläne. */
 const BASE = "/api/stellenplan/reviews";
 
-export type ReviewKind = "gleiche_person" | "kostenstelle" | "kontingente" | "verknuepfung";
+export type ReviewKind =
+  "doppelt" | "gleiche_person" | "kostenstelle" | "kontingente" | "verknuepfung";
 export type ReviewStatus = "offen" | "gelassen" | "erledigt";
 export type ReviewAction =
   "zusammenfuehren" | "abteilung" | "umbenennen" | "kontingente" | "lassen";
 
 export const REVIEW_KIND_LABELS: Record<ReviewKind, string> = {
+  doppelt: "Doppelte Stelle",
   gleiche_person: "Gleiche Person auf mehreren Stellen",
   kostenstelle: "Kostenstelle ohne Abteilung",
   kontingente: "Kontingente ohne Abteilung",
@@ -87,5 +89,8 @@ export const exportReviews = (
     ids ? { ids, status } : { ids: null, status },
     "zusammenfuehrung.xlsx",
   );
+/** Sucht doppelte Stellen; neue Funde werden Vorgänge „Doppelte Stelle“. */
+export const searchDuplicates = (): Promise<{ created: number }> =>
+  postJson(`${BASE}/doppelte`, {});
 export const fetchReviewDepartments = (): Promise<{ id: number; name: string }[]> =>
   getJson(`${BASE}/departments`);

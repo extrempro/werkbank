@@ -68,6 +68,7 @@ from werkbank.modules.inventory.people import (
     PeopleFinder,
     get_people_finder,
 )
+from werkbank.modules.inventory.personnel_list import last_list_at, list_status
 from werkbank.modules.inventory.places import room_place
 from werkbank.modules.licensing.models import LicPosition, lic_position_packages
 
@@ -161,6 +162,8 @@ class PositionIn(BaseModel):
     # Name ohne Konto in Entra; gilt nur ohne Person
     person_text: str = Field(default="", max_length=200)
     note: str = Field(default="", max_length=500)
+    # Steht absichtlich nicht in der Personalliste; None: unverändert
+    outside_list: bool | None = None
 
     @field_validator("name", "note", "staff_group", "person_text")
     @classmethod
@@ -206,6 +209,8 @@ class PositionSummary(BaseModel):
     created_at: datetime
     # Ohne Konto in Entra und ohne Arbeitsplatz und Hardware: im IT-Bestand ausgeblendet
     hidden: bool = False
+    # Zur Personalliste: gelistet, fehlt, ausserhalb oder leer (noch kein Abgleich)
+    list_status: str = ""
 
 
 class PositionListOut(BaseModel):
@@ -525,6 +530,7 @@ def position_summaries(db: Session, only: int | None = None) -> list[PositionSum
     for workplace_id, position_id in _links(db):
         workplaces_of.setdefault(position_id, []).append(workplace_id)
     hardware = _hardware_counts(db, "position_id")
+    last = last_list_at(db)
     result: list[PositionSummary] = []
     for row in rows:
         own = workplaces_of.get(row.id, [])
@@ -548,6 +554,7 @@ def position_summaries(db: Session, only: int | None = None) -> list[PositionSum
                 sites=_sites_text(names),
                 created_at=row.created_at,
                 hidden=not row.person_oid and not own and not hardware.get(row.id, 0),
+                list_status=list_status(row, last),
             )
         )
     return result
@@ -870,6 +877,7 @@ def list_positions(
     sort: SortQuery = "",
     group: GroupQuery = "",
     hidden: Annotated[bool, Query()] = False,
+    liste: Annotated[Literal["", "fehlt", "ausserhalb"], Query()] = "",
 ) -> PositionListOut:
     """Stellen seitenweise; ``q`` sucht in Nummer, Name, Person, Abteilung und Standorten.
 
@@ -877,8 +885,12 @@ def list_positions(
     ``hidden=true``; sie gehören zum gemeinsamen Stellenplan, sind für den IT-Bestand aber leer.
     """
     found = filtered_positions(db, q)
+    if liste:
+        # Personalliste: nicht in der letzten Liste bzw. absichtlich nicht darin
+        found = [entry for entry in found if entry.list_status == liste]
     hidden_count = sum(1 for entry in found if entry.hidden)
-    if not hidden:
+    # Mit Filter auf die Personalliste auch die sonst ausgeblendeten (freie Stellen)
+    if not hidden and not liste:
         found = [entry for entry in found if not entry.hidden]
     rows, groups = arranged_positions(found, sort, group)
     return PositionListOut(
@@ -903,6 +915,7 @@ def create_position(request: Request, body: PositionIn, user: Editor, db: DbDep)
         person_text="" if body.person else body.person_text,
         staff_group=body.staff_group,
         note=body.note,
+        outside_list=bool(body.outside_list),
     )
     db.add(row)
     db.flush()
@@ -948,6 +961,13 @@ def update_position(
         else:
             after = f"{new_text} (ohne Konto)" if new_text else "unbesetzt"
         changes.append(f"Besetzung: {_person_text(row)} → {after}")
+    if body.outside_list is not None and row.outside_list != body.outside_list:
+        changes.append(
+            "Steht nicht in der Personalliste (erwartet)"
+            if body.outside_list
+            else "Wird in der Personalliste erwartet"
+        )
+        row.outside_list = body.outside_list
     row.name = body.name
     row.department_id = new_department
     row.staff_group = body.staff_group

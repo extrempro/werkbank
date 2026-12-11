@@ -16,7 +16,12 @@ Entschieden:
 - Sitzt eine Person auf einer Stelle einer anderen Abteilung, ist das ein Wechsel ohne Vorauswahl:
   Stelle anpassen, auf eine freie Stelle umsetzen, neue Stelle anlegen oder so lassen. Geräte an
   der alten Stelle bleiben dort (nur ein Hinweis).
-- Stellen, deren Person in der Liste fehlt, sind nur ein Hinweis. Gelöscht wird nichts.
+- Stellen, die nicht in der Liste stehen (mit Konto, Name als Text oder frei), zeigt die Vorschau
+  vollständig. Vorgabe „lassen“; wählbar sind „Person entfernen“ (Stelle wird frei), „löschen“
+  (nur ohne Hardware, Arbeitsplatz, Ausgabe und Pakete) und „nicht in der Liste erwartet“
+  (z. B. Funktionskonten, Externe; erscheinen danach nicht mehr). Ohne Entscheidung bleibt alles.
+- Übernehmen setzt `listed_at` aller Stellen der Liste auf denselben Zeitpunkt; so zeigen beide
+  Bereiche „nicht in der letzten Personalliste“.
 - Ohne Konto: Gibt es schon eine Stelle mit demselben Namen (als Text), bleibt sie; sonst wird
   eine freie Stelle mit passender Abteilung und Bezeichnung genutzt oder eine neue angelegt.
   Ohne Namen genauso, nur ohne Namen auf der Stelle.
@@ -24,22 +29,30 @@ Entschieden:
 
 from collections import Counter, defaultdict
 from dataclasses import dataclass, field
+from datetime import UTC, datetime
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from pydantic import BaseModel, Field, field_validator
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from werkbank.core.deps import DbDep, require_roles
 from werkbank.core.roles import Role
 from werkbank.core.sessions import CurrentUser
 from werkbank.modules.inventory.api import _audit, single_line
+from werkbank.modules.inventory.duplicates import (
+    duplicate_numbers,
+    person_key,
+    position_key,
+)
 from werkbank.modules.inventory.models import (
     InventoryDepartment,
     InventoryDepartmentAlias,
     InventoryPosition,
+    InventoryPositionReview,
 )
+from werkbank.modules.inventory.personnel_list import usage
 from werkbank.modules.inventory.staff import _hardware_counts, add_staff_event, next_number
 from werkbank.modules.licensing.entra import DirectoryError, LicenseDirectory, get_directory
 from werkbank.modules.licensing.importer import (
@@ -171,11 +184,25 @@ class MoveChoice(BaseModel):
     position_id: int | None = Field(default=None, ge=1)
 
 
+# Stellen, die nicht in der Liste stehen
+EXTRA_KEEP = "lassen"
+EXTRA_FREE = "frei"
+EXTRA_DELETE = "loeschen"
+EXTRA_OUTSIDE = "erwartet"
+
+
+class ExtraChoice(BaseModel):
+    position_id: int = Field(ge=1)
+    action: Literal["lassen", "frei", "loeschen", "erwartet"]
+
+
 class PlanIn(BaseModel):
     sheets: list[SheetIn] = Field(min_length=1, max_length=20)
     departments: list[DepartmentChoice] = Field(default_factory=list, max_length=500)
     people: list[PersonChoice] = Field(default_factory=list, max_length=3000)
     moves: list[MoveChoice] = Field(default_factory=list, max_length=3000)
+    # Entscheidungen zu Stellen, die nicht in der Liste stehen (ohne Eintrag: lassen)
+    extras: list[ExtraChoice] = Field(default_factory=list, max_length=5000)
 
 
 def _rows(body: PlanIn) -> list[ImportRow]:
@@ -386,7 +413,12 @@ class PlanRow:
 class Plan:
     rows: list[PlanRow]
     targets: dict[str, Target]
-    missing: list[InventoryPosition]
+    # Stellen, die nicht in der Liste stehen (ohne „nicht in der Liste erwartet“)
+    extra: list[InventoryPosition]
+    # Stellen, die absichtlich nicht in der Liste stehen
+    expected: int = 0
+    # Stellen, die die Liste abdeckt
+    covered: set[int] = field(default_factory=set)
 
 
 def _targets(db: Session, body: PlanIn, rows: list[ImportRow]) -> dict[str, Target]:
@@ -459,12 +491,21 @@ def make_plan(db: Session, body: PlanIn, index: PeopleIndex) -> Plan:
     positions = list(db.scalars(select(InventoryPosition).order_by(InventoryPosition.number)))
     by_oid: dict[str, list[InventoryPosition]] = defaultdict(list)
     by_text: dict[str, list[InventoryPosition]] = defaultdict(list)
+    by_account_name: dict[str, list[InventoryPosition]] = defaultdict(list)
     free: list[InventoryPosition] = []
+
+    def text_key(name: str) -> str:
+        return person_key(name) or normalize(name)
+
     for position in positions:
         if position.person_oid:
             by_oid[position.person_oid.lower()].append(position)
+            # Für Zeilen ohne passendes Konto: dieselbe Person steht schon mit Konto auf der Stelle
+            if position_key(position):
+                by_account_name[position_key(position)].append(position)
         elif position.person_text.strip():
-            by_text[normalize(position.person_text)].append(position)
+            # Ohne Reihenfolge: „Muster, Max“ = „Max Muster“
+            by_text[position_key(position) or normalize(position.person_text)].append(position)
         else:
             free.append(position)
     people = {item.row_id: item for item in body.people}
@@ -493,8 +534,23 @@ def make_plan(db: Session, body: PlanIn, index: PeopleIndex) -> Plan:
         plan.text = plan.row.name.strip()[:200] if plan.match != MATCH_EMPTY else ""
         plan.note = note
         if plan.text:
+            # Steht die Person mit Konto auf einer Stelle (Name in Entra anders geschrieben oder
+            # das Konto nicht eindeutig): diese Stelle, keine neue
+            account = [
+                p
+                for p in by_account_name.get(person_key(plan.text), [])
+                if p.id not in claimed and p.person_oid
+            ]
+            if len(account) == 1:
+                claimed.add(account[0].id)
+                plan.action, plan.position = ACT_SAME, account[0]
+                plan.hints.append(
+                    f"Steht mit Konto auf der Stelle ({account[0].person_name}); "
+                    "es entsteht keine zweite Stelle."
+                )
+                return
             same = next(
-                (p for p in by_text.get(normalize(plan.text), []) if p.id not in claimed), None
+                (p for p in by_text.get(text_key(plan.text), []) if p.id not in claimed), None
             )
             if same is not None:
                 claimed.add(same.id)
@@ -595,7 +651,7 @@ def make_plan(db: Session, body: PlanIn, index: PeopleIndex) -> Plan:
         if not plan.current:
             # Steht die Person heute nur als Name auf einer Stelle, ist das ihre Stelle
             named = next(
-                (p for p in by_text.get(normalize(row.name), []) if p.id not in claimed), None
+                (p for p in by_text.get(text_key(row.name), []) if p.id not in claimed), None
             )
             if named is not None:
                 plan.action = ACT_FILL
@@ -636,8 +692,23 @@ def make_plan(db: Session, body: PlanIn, index: PeopleIndex) -> Plan:
         if plan.action == ACT_CHOOSE
         for other in plan.candidates
     }
-    missing = [p for p in positions if p.person_oid and p.person_oid.lower() not in listed]
-    return Plan(rows=result, targets=targets, missing=missing)
+    # Was die Liste abdeckt: Stellen der Zeilen, bisherige Stellen bei einem Wechsel, Stellen von
+    # Personen in der Liste (auch deaktiviert oder noch zu entscheiden)
+    covered = set(claimed)
+    for plan in result:
+        if plan.position is not None:
+            covered.add(plan.position.id)
+        covered |= {p.id for p in plan.current}
+    covered |= {p.id for p in positions if p.person_oid and p.person_oid.lower() in listed}
+    rest = [p for p in positions if p.id not in covered]
+    extra = [p for p in rest if not p.outside_list]
+    return Plan(
+        rows=result,
+        targets=targets,
+        extra=extra,
+        expected=len(rest) - len(extra),
+        covered=covered,
+    )
 
 
 # --- Vorschau ---------------------------------------------------------------------------------
@@ -697,10 +768,26 @@ class DepartmentChangeOut(BaseModel):
     old_name: str
 
 
+class ExtraOut(PositionRef):
+    # konto (Person aus Entra), name (Name ohne Konto) oder frei
+    kind: str
+    workplaces: int
+    packages: int
+    # Warum „löschen“ nicht geht (leer: geht)
+    blocker: str
+    # Vermutlich dieselbe Person wie auf diesen Stellen (Nummern): besser zusammenführen
+    duplicate_of: list[str] = []
+
+
 class PreviewOut(BaseModel):
     rows: list[PreviewRowOut]
     departments: list[DepartmentChangeOut]
-    missing: list[PositionRef]
+    # Stellen, die nicht in der Liste stehen
+    extra: list[ExtraOut]
+    # Stellen, die absichtlich nicht in der Liste stehen (nur die Zahl)
+    expected: int
+    # Offene Vorgänge „Zusammenführung prüfen“ (Dubletten zuerst klären)
+    reviews_open: int
     counts: dict[str, int]
     people_error: str
 
@@ -775,12 +862,40 @@ def preview(body: PlanIn, user: Editor, db: DbDep, directory: DirectoryDep) -> P
         )
         for target in sorted(plan.targets.values(), key=lambda item: item.list_name.lower())
     ]
+    used = usage(db, {p.id for p in plan.extra})
+    twins = duplicate_numbers(db) if plan.extra else {}
+    extra = [
+        ExtraOut(
+            **_ref(p, names, hardware).model_dump(),
+            kind="konto" if p.person_oid else "name" if p.person_text.strip() else "frei",
+            workplaces=used[p.id].workplaces,
+            packages=used[p.id].packages,
+            blocker=used[p.id].blocker,
+            duplicate_of=twins.get(p.id, []),
+        )
+        for p in plan.extra
+    ]
+    if extra:
+        counts["nicht_in_liste"] = len(extra)
     return PreviewOut(
         rows=rows,
         departments=changes,
-        missing=[_ref(p, names, hardware) for p in plan.missing],
+        extra=extra,
+        expected=plan.expected,
+        reviews_open=_open_reviews(db),
         counts=dict(counts),
         people_error=people_error,
+    )
+
+
+def _open_reviews(db: Session) -> int:
+    return int(
+        db.scalar(
+            select(func.count())
+            .select_from(InventoryPositionReview)
+            .where(InventoryPositionReview.status == "offen")
+        )
+        or 0
     )
 
 
@@ -798,6 +913,12 @@ class ApplyOut(BaseModel):
     departments_renamed: int
     # Geräte, die an verlassenen Stellen hängen (Hinweis)
     hardware_left: int
+    # Stellen, die nicht in der Liste stehen: Person entfernt, gelöscht, als erwartet markiert
+    freed: int = 0
+    deleted: int = 0
+    marked: int = 0
+    # Neue Vorgänge „Doppelte Stelle“
+    duplicates: int = 0
 
 
 def _new_position(
@@ -916,6 +1037,7 @@ def apply(
             _forget_alias(db, target.key)
     db.flush()
     hardware = _hardware_counts(db, "position_id")
+    listed = set(plan.covered)
     for item in plan.rows:
         person = item.person
         target_id = item.target.department_id if item.target else None
@@ -929,7 +1051,7 @@ def apply(
                 item.position.staff_group = item.row.staff_group[:120]
             done.unchanged += 1
         elif item.action == ACT_CREATE:
-            _new_position(db, user, item, target_id, person)
+            listed.add(_new_position(db, user, item, target_id, person).id)
             done.created += 1
         elif item.action == ACT_FILL and item.position is not None:
             _occupy(db, user, item.position, item)
@@ -956,10 +1078,17 @@ def apply(
                     _occupy(db, user, new_row, item)
                 else:
                     new_row = _new_position(db, user, item, target_id, person)
+                listed.add(new_row.id)
                 for old_row in item.current:
                     done.hardware_left += hardware.get(old_row.id, 0)
                     _vacate(db, user, old_row, new_row.number)
+                    # Jetzt frei: steht so nicht in der Liste
+                    listed.discard(old_row.id)
                 done.moved += 1
+    _extras(db, request, user, plan, body, done)
+    now = datetime.now(UTC)
+    for position in db.scalars(select(InventoryPosition).where(InventoryPosition.id.in_(listed))):
+        position.listed_at = now
     _audit(
         db,
         request,
@@ -976,10 +1105,69 @@ def apply(
             "weggelassen": done.skipped,
             "abteilungen_neu": done.departments_created,
             "abteilungen_umbenannt": done.departments_renamed,
+            "person_entfernt": done.freed,
+            "geloescht": done.deleted,
+            "erwartet": done.marked,
         },
     )
     db.commit()
     return done
+
+
+def _extras(
+    db: Session, request: Request, user: CurrentUser, plan: Plan, body: PlanIn, done: ApplyOut
+) -> None:
+    """Entscheidungen zu Stellen, die nicht in der Liste stehen. Ohne Entscheidung: lassen."""
+    choices = {item.position_id: item.action for item in body.extras}
+    chosen = [p for p in plan.extra if choices.get(p.id, EXTRA_KEEP) != EXTRA_KEEP]
+    used = usage(db, {p.id for p in chosen if choices[p.id] == EXTRA_DELETE})
+    blocked = [p for p in chosen if choices[p.id] == EXTRA_DELETE and used[p.id].blocker]
+    if blocked:
+        first = blocked[0]
+        raise HTTPException(
+            status_code=409,
+            detail=f"{first.number} lässt sich nicht löschen: {used[first.id].blocker}. "
+            "Wähle „Person entfernen“ oder „lassen“.",
+        )
+    for position in chosen:
+        action = choices[position.id]
+        if action == EXTRA_FREE:
+            if not position.person_oid and not position.person_text.strip():
+                continue
+            add_staff_event(
+                db,
+                user,
+                "Aus der Personalliste: Person entfernt "
+                f"({position.person_name or position.person_text}, nicht in der Liste)",
+                position_id=position.id,
+            )
+            position.person_oid = None
+            position.person_name = ""
+            position.person_upn = ""
+            position.person_text = ""
+            done.freed += 1
+        elif action == EXTRA_DELETE:
+            _audit(
+                db,
+                request,
+                user,
+                "stelle_geloescht",
+                "stelle",
+                position.id,
+                {"nummer": position.number, "quelle": "personalliste"},
+            )
+            db.delete(position)
+            done.deleted += 1
+        elif action == EXTRA_OUTSIDE:
+            position.outside_list = True
+            add_staff_event(
+                db,
+                user,
+                "Steht nicht in der Personalliste (erwartet)",
+                position_id=position.id,
+            )
+            done.marked += 1
+    db.flush()
 
 
 def _forget_alias(db: Session, key: str) -> None:

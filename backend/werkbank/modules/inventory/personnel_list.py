@@ -1,0 +1,90 @@
+"""Stand einer Stelle zur Personalliste und was an einer Stelle hängt.
+
+Der Abgleich mit der Personalliste setzt bei jeder Stelle, die er in der Liste findet,
+`listed_at` auf denselben Zeitpunkt. Der jüngste Wert ist damit der letzte Abgleich; Stellen mit
+älterem oder leerem Wert standen dort nicht in der Liste. Stellen mit `outside_list` stehen
+absichtlich nicht in der Personalliste (z. B. Funktionskonten, Externe).
+"""
+
+from dataclasses import dataclass
+from datetime import datetime
+
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session
+
+from werkbank.modules.inventory.models import (
+    InventoryHardware,
+    InventoryIssue,
+    InventoryPosition,
+    InventoryWorkplacePosition,
+)
+from werkbank.modules.licensing.models import LicPosition, lic_position_packages
+
+LISTED = "gelistet"
+MISSING = "fehlt"
+OUTSIDE = "ausserhalb"
+
+
+def last_list_at(db: Session) -> datetime | None:
+    """Zeitpunkt des letzten Abgleichs mit der Personalliste (None: noch keiner)."""
+    return db.scalar(select(func.max(InventoryPosition.listed_at)))
+
+
+def list_status(position: InventoryPosition, last: datetime | None) -> str:
+    """„gelistet“, „fehlt“, „ausserhalb“ oder leer (noch kein Abgleich)."""
+    if position.outside_list:
+        return OUTSIDE
+    if last is None:
+        return ""
+    if position.listed_at is not None and position.listed_at >= last:
+        return LISTED
+    return MISSING
+
+
+@dataclass
+class Usage:
+    hardware: int = 0
+    workplaces: int = 0
+    issues: int = 0
+    packages: int = 0
+
+    @property
+    def blocker(self) -> str:
+        """Warum die Stelle nicht gelöscht werden kann (leer: kann gelöscht werden)."""
+        parts = []
+        if self.hardware:
+            parts.append("Hardware")
+        if self.workplaces:
+            parts.append("Arbeitsplatz")
+        if self.issues:
+            parts.append("Ausgabe")
+        if self.packages:
+            parts.append("Lizenzpakete")
+        return ", ".join(parts)
+
+
+def usage(db: Session, ids: set[int]) -> dict[int, Usage]:
+    """Was an den Stellen hängt: Hardware, Arbeitsplätze, Ausgaben, geplante Pakete."""
+    result = {position_id: Usage() for position_id in ids}
+    if not ids:
+        return result
+    for column, name in (
+        (InventoryHardware.position_id, "hardware"),
+        (InventoryWorkplacePosition.position_id, "workplaces"),
+        (InventoryIssue.position_id, "issues"),
+    ):
+        rows = db.execute(
+            select(column, func.count()).where(column.in_(ids)).group_by(column)
+        ).all()
+        for position_id, count in rows:
+            if position_id is not None:
+                setattr(result[position_id], name, int(count))
+    packs = db.execute(
+        select(LicPosition.inventory_position_id, func.count())
+        .join(lic_position_packages, lic_position_packages.c.position_id == LicPosition.id)
+        .where(LicPosition.inventory_position_id.in_(ids))
+        .group_by(LicPosition.inventory_position_id)
+    ).all()
+    for position_id, count in packs:
+        result[position_id].packages = int(count)
+    return result

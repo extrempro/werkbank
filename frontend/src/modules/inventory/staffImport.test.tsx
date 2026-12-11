@@ -147,7 +147,36 @@ function preview(decided: boolean): StaffPreview {
         old_name: "",
       },
     ],
-    missing: [],
+    extra: [
+      {
+        id: 21,
+        number: "ST-021",
+        name: "Praktikum",
+        department: "Verwaltung",
+        person_name: "Hans Früher",
+        hardware: 0,
+        kind: "name",
+        workplaces: 0,
+        packages: 0,
+        blocker: "",
+        duplicate_of: [],
+      },
+      {
+        id: 22,
+        number: "ST-022",
+        name: "Admin",
+        department: "EDV",
+        person_name: "Gerd Gegangen",
+        hardware: 1,
+        kind: "konto",
+        workplaces: 0,
+        packages: 1,
+        blocker: "Hardware, Lizenzpakete",
+        duplicate_of: ["ST-002"],
+      },
+    ],
+    expected: 1,
+    reviews_open: 2,
     counts: decided
       ? { unveraendert: 1, wechsel: 1 }
       : { unveraendert: 1, wechsel: 1, wechsel_offen: 1 },
@@ -183,6 +212,10 @@ describe("Abgleich Personalliste im IT-Bestand", () => {
         departments_created: 1,
         departments_renamed: 1,
         hardware_left: 0,
+        freed: 0,
+        deleted: 1,
+        marked: 0,
+        duplicates: 2,
       },
     });
     render(<StaffImportPage />);
@@ -223,14 +256,32 @@ describe("Abgleich Personalliste im IT-Bestand", () => {
       moves: [{ row_id: "Personalliste:2", action: "anpassen", position_id: 7 }],
     });
 
+    // Stellen, die nicht in der Liste stehen: vollständig, mit Hinweisen und Entscheidung
+    const extra = screen.getByRole("region", { name: /Nicht in der Personalliste \(2\)/ });
+    expect(within(extra).getByText(/2 Vorgänge sind unter/)).toBeTruthy();
+    expect(within(extra).getByText("Vermutlich doppelt zu ST-002")).toBeTruthy();
+    expect(within(extra).getByText(/Löschen nicht möglich: Hardware, Lizenzpakete/)).toBeTruthy();
+    const blocked = within(extra).getByLabelText("Entscheidung für ST-022") as HTMLSelectElement;
+    expect([...blocked.options].map((option) => option.value)).toEqual([
+      "lassen",
+      "frei",
+      "erwartet",
+    ]);
+    fireEvent.change(within(extra).getByLabelText("Entscheidung für ST-021"), {
+      target: { value: "loeschen" },
+    });
+
     fireEvent.click(screen.getByRole("button", { name: "Abgleich übernehmen" }));
     const dialog = await screen.findByRole("alertdialog");
     expect(within(dialog).getByText(/heißt danach überall im IT-Bestand „IT“/)).toBeTruthy();
+    expect(within(dialog).getByText(/werden 1 gelöscht/)).toBeTruthy();
     fireEvent.click(within(dialog).getByRole("button", { name: "Übernehmen" }));
     await screen.findByRole("heading", { name: "Abgleich übernommen" });
     expect(calls.find((call) => call.url.endsWith("/apply"))?.body).toMatchObject({
       moves: [{ action: "anpassen", position_id: 7 }],
+      extras: [{ position_id: 21, action: "loeschen" }],
     });
+    expect(screen.getByText(/2 vermutlich doppelte Stellen stehen/)).toBeTruthy();
     expect(screen.getByRole("link", { name: "Zu den Stellen" })).toBeTruthy();
   });
 
@@ -261,7 +312,9 @@ describe("Abgleich Personalliste im IT-Bestand", () => {
       "POST /api/inventory/staff-import/preview": {
         rows: [kim],
         departments: [],
-        missing: [],
+        extra: [],
+        expected: 0,
+        reviews_open: 0,
         counts: { auswahl: 1 },
         people_error: "",
       },
@@ -314,7 +367,9 @@ describe("Abgleich Personalliste im IT-Bestand", () => {
       "POST /api/inventory/staff-import/preview": {
         rows: [nora, vacant],
         departments: [],
-        missing: [],
+        extra: [],
+        expected: 0,
+        reviews_open: 0,
         counts: { anlegen: 2 },
         people_error: "",
       },

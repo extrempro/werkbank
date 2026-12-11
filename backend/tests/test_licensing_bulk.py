@@ -246,3 +246,62 @@ def test_quota_members_bulk_and_export(
     assert "Otto Muster" in persons and "otto@example.com" in persons
     assert "Abt B" in quotas
     assert "lizenzen.kontingente_exportiert" in set(db.scalars(select(AuditLog.action)))
+
+
+@pytest.mark.db
+def test_bulk_person_and_personnel_list(
+    manager: tuple[TestClient, FakeDirectory], db: Session
+) -> None:
+    client, _ = manager
+    dept_a = dept(db, "Fachgruppe A")
+    ids = [
+        post(
+            client,
+            "/positions",
+            {"title": f"Stelle {n}", "department_id": dept_a, "person_text": f"Person {n}"},
+        )["id"]
+        for n in range(2)
+    ]
+    # Ohne Abgleich mit der Personalliste: kein Stand
+    rows = {row["id"]: row for row in client.get(f"{BASE}/positions").json()}
+    assert rows[ids[0]]["list_status"] == ""
+
+    body = {"ids": ids, "action": "setzen", "field": "outside_list", "value": "ja"}
+    done = client.post(f"{BASE}/positions/bulk/apply", json=body, headers=HEADERS).json()
+    assert done["affected"] == 2
+    rows = {row["id"]: row for row in client.get(f"{BASE}/positions").json()}
+    assert rows[ids[0]]["list_status"] == "ausserhalb"
+    bad = {**body, "value": "vielleicht"}
+    assert (
+        client.post(f"{BASE}/positions/bulk/preview", json=bad, headers=HEADERS).status_code == 422
+    )
+
+    # Einzeln zurücksetzen; ohne Angabe bleibt der Wert
+    client.put(
+        f"{BASE}/positions/{ids[1]}",
+        json={"title": "Stelle 1", "department_id": dept_a, "outside_list": False},
+        headers=HEADERS,
+    )
+    client.put(
+        f"{BASE}/positions/{ids[0]}",
+        json={"title": "Stelle 0", "department_id": dept_a, "person_text": "Person 0"},
+        headers=HEADERS,
+    )
+    db.expire_all()
+    first = db.get(LicPosition, ids[0])
+    second = db.get(LicPosition, ids[1])
+    assert first is not None and first.stelle.outside_list
+    assert second is not None and not second.stelle.outside_list
+
+    clear = {"ids": ids, "action": "setzen", "field": "person_clear"}
+    preview = client.post(f"{BASE}/positions/bulk/preview", json=clear, headers=HEADERS).json()
+    # Stelle 1 hat durch das Speichern ohne Namen keine Person mehr
+    assert preview["affected"] == 1
+    client.post(f"{BASE}/positions/bulk/apply", json=clear, headers=HEADERS)
+    db.expire_all()
+    first = db.get(LicPosition, ids[0])
+    assert first is not None and first.person_text == "" and first.person_oid is None
+    texts = db.scalars(
+        select(LicPositionEvent.text).where(LicPositionEvent.position_id == ids[0])
+    ).all()
+    assert "Person entfernt (mehrere Stellen)" in texts

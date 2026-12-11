@@ -39,11 +39,20 @@ export interface MoveChoice {
   position_id: number | null;
 }
 
+/** Stellen, die nicht in der Liste stehen: lassen, Person entfernen, löschen, erwartet */
+export type ExtraAction = "lassen" | "frei" | "loeschen" | "erwartet";
+
+export interface ExtraChoice {
+  position_id: number;
+  action: ExtraAction;
+}
+
 export interface StaffPlanIn {
   sheets: StaffSheetIn[];
   departments: DepartmentChoice[];
   people: PersonChoice[];
   moves: MoveChoice[];
+  extras?: ExtraChoice[];
 }
 
 export interface CostCenter {
@@ -114,11 +123,27 @@ export interface DepartmentChange {
   old_name: string;
 }
 
+export interface ExtraRef extends PositionRef {
+  /** konto (Person aus Entra), name (Name ohne Konto) oder frei */
+  kind: "konto" | "name" | "frei";
+  workplaces: number;
+  packages: number;
+  /** Warum „löschen“ nicht geht (leer: geht) */
+  blocker: string;
+  /** Vermutlich dieselbe Person wie auf diesen Stellen */
+  duplicate_of: string[];
+}
+
 export interface StaffPreview {
   rows: StaffRow[];
   departments: DepartmentChange[];
-  missing: PositionRef[];
-  counts: Partial<Record<StaffAction | "wechsel_offen", number>>;
+  /** Stellen, die nicht in der Liste stehen */
+  extra: ExtraRef[];
+  /** Stellen, die absichtlich nicht in der Liste stehen */
+  expected: number;
+  /** Offene Vorgänge „Zusammenführung prüfen“ */
+  reviews_open: number;
+  counts: Partial<Record<StaffAction | "wechsel_offen" | "nicht_in_liste", number>>;
   people_error: string;
 }
 
@@ -132,6 +157,11 @@ export interface StaffApplyResult {
   departments_created: number;
   departments_renamed: number;
   hardware_left: number;
+  freed: number;
+  deleted: number;
+  marked: number;
+  /** Neue Vorgänge „Doppelte Stelle“ */
+  duplicates: number;
 }
 
 export const readStaffList = (file: File): Promise<{ sheets: StaffSheet[] }> =>
