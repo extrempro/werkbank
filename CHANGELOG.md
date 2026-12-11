@@ -4,6 +4,14 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.272.1] – 2026-12-11
+
+### Behoben
+
+- **Doppelte Stellen bei Doppelnamen und mehreren Vornamen.** Ist ein Name im anderen enthalten (mindestens zwei Teile, z. B. „Anna Muster“ und „Anna Maria Muster-Beispiel“), schlägt die Suche das Paar als Vorgang „doppelt“ mit Grund `aehnlich` und beiden Schreibweisen vor. Ähnliche Namen bilden nur Paare, keine Ketten über verschiedene Personen. Zusätze in Klammern („(Extern)“) zählen beim Vergleich nicht.
+- **Abgleich mit der Personalliste:** Eine Zeile ohne Konto nimmt auch die Stelle mit Konto und ähnlichem Namen, wenn es genau eine gibt.
+- **Suche nach dem Übernehmen des Abgleichs:** Sie lief in 0.272.0 nicht; der Aufruf fehlte. Jetzt läuft sie (`duplicates` im Ergebnis).
+
 ## [0.272.0] – 2026-12-11
 
 ### Neu
