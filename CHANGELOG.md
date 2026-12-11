@@ -4,6 +4,30 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.272.0] – 2026-12-11
+
+### Neu
+
+- **Stellenplan: doppelte Stellen finden (Migration 0143).** Neuer Vorgang „Doppelte Stelle“ unter „Zusammenführung prüfen“ (`inventory/duplicates.py`). Erkannt wird dieselbe Person auf mehreren Stellen: gleiches Konto, Konto und Name ohne Konto, zwei Namen ohne Konto (auch vertauscht, mit Komma, Vorsatzwort oder Titel) sowie verschiedene Konten mit gleichem Namen. Die Suche läuft nach jedem Abgleich mit der Personalliste und über `POST /api/stellenplan/reviews/doppelte` („Doppelte Stellen suchen“). Offene und bewusst gelassene Vorgänge entstehen nicht erneut.
+- **Abgleich mit der Personalliste: Stellen, die nicht in der Liste stehen.**
+  - Die Vorschau zeigt alle Stellen außerhalb der Liste (`extra`): mit Konto, mit Namen ohne Konto und freie. Dazu gehören was daran hängt, warum Löschen nicht geht (`blocker`) und vermutliche Dubletten (`duplicate_of`). Außerdem nennt sie offene Vorgänge (`reviews_open`).
+  - Entscheidungen (`extras`):
+    - lassen (Vorgabe)
+    - Person entfernen
+    - löschen, nur ohne Hardware, Arbeitsplatz, Ausgabe und Pakete; sonst 409 und es wird nichts übernommen
+    - „nicht in der Liste erwartet“ (`outside_list`)
+  - Übernehmen setzt `listed_at` aller Stellen der Liste auf denselben Zeitpunkt.
+- **Stand zur Personalliste je Stelle** (`list_status`: gelistet, fehlt, ausserhalb) in IT-Bestand und Lizenzverwaltung.
+  - Filter „Personalliste“: `GET /api/inventory/positions?liste=`.
+  - Häkchen „Steht absichtlich nicht in der Personalliste“ in beiden Masken.
+  - Mehrfachbearbeitung der Lizenzverwaltung mit „Person entfernen“ und „Personalliste“.
+
+### Geändert
+
+- **Abgleich: Namen ohne Reihenfolge.** Stellen mit Namen als Text werden ohne Reihenfolge, Komma, Vorsatzwörter und Titel verglichen („Muster, Max“ = „Max Muster“).
+- **Abgleich: keine zweite Stelle mehr.** Bisher legte der Abgleich eine neue Stelle an, wenn eine Zeile ohne passendes Konto zu einer Person gehörte, die mit Konto schon auf einer Stelle sitzt. Jetzt nimmt er diese Stelle.
+- **Zusammenführen:** Ein Konto in Entra geht vor einem Namen ohne Konto. Bei zwei Konten bleibt das der bleibenden Stelle, mit Hinweis im Ergebnis. `outside_list` und `listed_at` werden übernommen.
+
 ## [0.271.0] – 2026-12-10
 
 ### Geändert
