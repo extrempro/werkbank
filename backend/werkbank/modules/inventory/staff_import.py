@@ -42,9 +42,11 @@ from werkbank.core.roles import Role
 from werkbank.core.sessions import CurrentUser
 from werkbank.modules.inventory.api import _audit, single_line
 from werkbank.modules.inventory.duplicates import (
+    create_reviews,
     duplicate_numbers,
     person_key,
     position_key,
+    similar_keys,
 )
 from werkbank.modules.inventory.models import (
     InventoryDepartment,
@@ -541,6 +543,15 @@ def make_plan(db: Session, body: PlanIn, index: PeopleIndex) -> Plan:
                 for p in by_account_name.get(person_key(plan.text), [])
                 if p.id not in claimed and p.person_oid
             ]
+            if not account:
+                # Ähnlicher Name (weiterer Vorname, Doppelname): nur bei genau einem Treffer
+                account = [
+                    p
+                    for key, found in by_account_name.items()
+                    if similar_keys(key, person_key(plan.text))
+                    for p in found
+                    if p.id not in claimed and p.person_oid
+                ]
             if len(account) == 1:
                 claimed.add(account[0].id)
                 plan.action, plan.position = ACT_SAME, account[0]
@@ -1089,6 +1100,8 @@ def apply(
     now = datetime.now(UTC)
     for position in db.scalars(select(InventoryPosition).where(InventoryPosition.id.in_(listed))):
         position.listed_at = now
+    # Danach doppelte Stellen suchen: neue Funde stehen unter „Zusammenführung prüfen“
+    done.duplicates = create_reviews(db)
     _audit(
         db,
         request,

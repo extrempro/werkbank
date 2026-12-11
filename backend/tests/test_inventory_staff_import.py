@@ -485,3 +485,37 @@ def test_row_without_account_uses_position_with_account(editor: TestClient, db: 
     assert nora["action"] == "unveraendert" and nora["position"]["id"] == named.id
     assert "keine zweite Stelle" in nora["hints"][0]
     assert named.id not in {item["id"] for item in data["extra"]}
+
+
+@pytest.mark.db
+def test_similar_name_and_duplicates_after_apply(editor: TestClient, db: Session) -> None:
+    ids = _setup(db)
+    gone = "77777777-0000-0000-0000-0000000000fd"
+    # Entra kennt Nora mit zweitem Vornamen auf einer Stelle
+    named = InventoryPosition(
+        number="ST-940",
+        name="Sachbearbeitung",
+        department_id=ids["verwaltung"],
+        person_oid=gone,
+        person_name="Nora Lena Nirgends",
+    )
+    # Und Ina steht noch einmal als Name ohne Konto da
+    twin = InventoryPosition(
+        number="ST-941",
+        name="Sachbearbeitung",
+        department_id=ids["verwaltung"],
+        person_text="Beispiel, Ina",
+    )
+    db.add_all([named, twin])
+    db.commit()
+    rename = [{"cost_center": "IT", "action": "umbenennen", "department_id": ids["edv"]}]
+    body = _body(editor, departments=rename)
+    rows = _rows(editor.post(f"{BASE}/preview", json=body, headers=HEADERS).json())
+    assert rows["Nora Nirgends"]["action"] == "unveraendert"
+    assert rows["Nora Nirgends"]["position"]["id"] == named.id
+    body["moves"] = [{"row_id": rows["Anna Probe"]["id"], "action": "lassen"}]
+    body["people"] = [{"row_id": rows["Kim Neu"]["id"], "oid": None}]
+    done = editor.post(f"{BASE}/apply", json=body, headers=HEADERS)
+    assert done.status_code == 200, done.text
+    # Nach dem Übernehmen sucht die Werkbank doppelte Stellen
+    assert done.json()["duplicates"] >= 1

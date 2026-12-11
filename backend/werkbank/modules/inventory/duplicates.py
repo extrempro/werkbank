@@ -7,10 +7,16 @@ name) oder als Text auf der Stelle stehen. So fallen auch zwei verschiedene Kont
 Namen auf (z. B. ein altes und ein neues Konto); welches bleibt, entscheidet ein Mensch beim
 Zusammenführen.
 
+Ähnliche Namen (alle Teile des kürzeren stehen im längeren, mindestens zwei, z. B. „Anna Muster“
+und „Anna Maria Muster-Beispiel“) verbinden keine Gruppen, sondern ergeben je Paar von Gruppen
+einen eigenen Vorschlag mit Grund „ähnlicher Name“; so entstehen keine Ketten über verschiedene
+Personen. Zusätze in Klammern („(Extern)“) zählen nicht.
+
 Jede Gruppe wird ein Vorgang „doppelt“ unter „Zusammenführung prüfen“. Eine Gruppe, die ein
 Vorgang (offen oder „bewusst so lassen“) schon ganz enthält, entsteht nicht noch einmal.
 """
 
+import re
 from dataclasses import dataclass
 
 from sqlalchemy import select
@@ -25,17 +31,28 @@ REASON_ACCOUNT = "konto"
 REASON_MIXED = "konto_und_name"
 REASON_TEXT = "name"
 REASON_ACCOUNTS = "verschiedene_konten"
+REASON_SIMILAR = "aehnlich"
 TITLES = {"dr", "prof", "dipl", "ing", "med", "phil", "rer", "nat", "mag", "ba", "ma", "msc"}
 
 
 def person_key(name: str) -> str:
     """Name als Schlüssel ohne Reihenfolge: „Muster, Dr. Max“ → „max muster“."""
+    without_notes = re.sub(r"\([^)]*\)", " ", name)
     words = [
         word
-        for word in normalize(name).split()
+        for word in normalize(without_notes).split()
         if word not in PARTICLES and word not in TITLES and len(word) > 1
     ]
     return " ".join(sorted(words)) if len(words) >= 2 else ""
+
+
+def similar_keys(one: str, other: str) -> bool:
+    """Ähnlich: verschieden, aber alle Teile des kürzeren im längeren (mindestens zwei)."""
+    if not one or not other or one == other:
+        return False
+    first, second = set(one.split()), set(other.split())
+    small, large = (first, second) if len(first) <= len(second) else (second, first)
+    return len(small) >= 2 and small <= large
 
 
 def position_key(position: InventoryPosition) -> str:
@@ -50,6 +67,8 @@ class Group:
     positions: list[InventoryPosition]
     reason: str
     person: str
+    # Bei ähnlichen Namen: die Schreibweisen
+    names: tuple[str, ...] = ()
 
 
 def find_groups(db: Session) -> list[Group]:
@@ -102,9 +121,47 @@ def find_groups(db: Session) -> list[Group]:
             reason = REASON_ACCOUNT
         else:
             reason = REASON_TEXT
-        named = next((p for p in items if p.person_oid), items[0])
-        groups.append(Group(items, reason, named.person_name or named.person_text))
+        groups.append(Group(items, reason, _person(items)))
+    groups.extend(_similar(members))
     return groups
+
+
+def _person(items: list[InventoryPosition]) -> str:
+    named = next((p for p in items if p.person_oid), items[0])
+    return named.person_name or named.person_text
+
+
+def _shown_name(position: InventoryPosition) -> str:
+    return position.person_name if position.person_oid else position.person_text
+
+
+def _similar(members: dict[int, list[InventoryPosition]]) -> list[Group]:
+    """Je Paar von Gruppen mit ähnlichen Namen ein Vorschlag (keine Ketten)."""
+    keys = {root: {position_key(p) for p in items} - {""} for root, items in members.items()}
+    by_word: dict[str, set[int]] = {}
+    for root, spellings in keys.items():
+        for name in spellings:
+            for word in name.split():
+                by_word.setdefault(word, set()).add(root)
+    result: list[Group] = []
+    roots = sorted(keys)
+    for root in roots:
+        candidates = set().union(
+            *(by_word.get(word, set()) for name in keys[root] for word in name.split())
+        )
+        for other in sorted(item for item in candidates if item > root):
+            pair = next(
+                ((one, two) for one in keys[root] for two in keys[other] if similar_keys(one, two)),
+                None,
+            )
+            if pair is None:
+                continue
+            items = members[root] + members[other]
+            names = tuple(
+                dict.fromkeys(_shown_name(p) for p in items if position_key(p) in set(pair))
+            )
+            result.append(Group(items, REASON_SIMILAR, _person(items), names))
+    return result
 
 
 def create_reviews(db: Session) -> int:
@@ -127,7 +184,11 @@ def create_reviews(db: Session) -> int:
                 kind=KIND_DUPLICATE,
                 position_ids=sorted(ids),
                 department_id=group.positions[0].department_id,
-                detail={"person": group.person[:200], "grund": group.reason},
+                detail={
+                    "person": group.person[:200],
+                    "grund": group.reason,
+                    **({"namen": [name[:200] for name in group.names]} if group.names else {}),
+                },
             )
         )
         known.append(ids)

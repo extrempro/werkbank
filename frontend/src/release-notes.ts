@@ -40,6 +40,21 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.272.1",
+    date: "2026-12-11",
+    summary: "Doppelte Stellen werden jetzt auch bei Doppelnamen und mehreren Vornamen gefunden.",
+    sections: [
+      {
+        area: "Stellenplan",
+        entries: [
+          "„Doppelte Stellen suchen“ findet jetzt auch Personen, deren Name einmal mit weiterem Vornamen oder Doppelnamen geschrieben ist, etwa „Anna Muster“ und „Anna Maria Muster-Beispiel“. Solche Paare stehen als „ähnlicher Name“ unter „Zusammenführung prüfen“, mit beiden Schreibweisen; prüf, ob es wirklich dieselbe Person ist.",
+          "Zusätze in Klammern wie „(Extern)“ zählen beim Vergleich nicht mehr.",
+          "Nach dem Abgleich mit der Personalliste sucht die Werkbank jetzt wirklich nach doppelten Stellen; in der letzten Version passierte das nur über den Knopf.",
+        ],
+      },
+    ],
+  },
+  {
     version: "0.272.0",
     date: "2026-12-11",
     summary:
