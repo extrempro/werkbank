@@ -1,0 +1,14 @@
+# Technische Entscheidungen
+
+Neueste oben. Je Eintrag: Entscheidung, Grund, Version bzw. Datum. Fachliche Entscheidungen stehen in [`spec.md`](spec.md), Kapitel 16.
+
+| Datum | Entscheidung | Grund |
+|---|---|---|
+| 13.12.2026 | **Schutzbedarf hoch** (spec 3.3) mit Berechtigungsnachweis, Pflichtprüfung sicherheitskritischer Pfade, DAST und externem Pentest | öffentlich erreichbar, Anwendungsberechtigungen in Graph, Zugänge zu Monitoring- und Netzsystemen |
+| 13.12.2026 | **Zurück-Links statt Pfad** bleiben (`components/BackLink.tsx`) | bewusste Abweichung vom gemeinsamen Standard: Umbau aller Seiten wäre groß, der Nutzen gering |
+| 13.12.2026 | Namen der Nachweise bleiben `security/asvs-l2.md` und `a11y-wcag22.md` | viele Verweise in Code, Tests und Doku; Inhalt entspricht dem Standard |
+| 13.12.2026 | `.npmrc` in `frontend/` und `e2e/` mit `min-release-age=7` und `ignore-scripts=true` | Wartezeit gilt auch für `npm install` von Hand; keine Abhängigkeit braucht Installationsskripte (geprüft mit `npm query ':attr(scripts, [install])'` u. a.) |
+| 13.12.2026 | SBOM (CycloneDX) und Image-Scan im Release mit dem schon festgelegten Trivy, Herkunftsnachweis mit `actions/attest-build-provenance` | kein weiteres Werkzeug nötig; Image wird vor dem Veröffentlichen geprüft |
+| 13.12.2026 | Grenzen für Speicher und CPU je Dienst (Vorgabe 1 GB, 2 CPUs, über `.env` anpassbar) und Log-Rotation 3 × 10 MB | Schutz des Hosts; Logs füllen die Platte nicht |
+| 13.12.2026 | Speicherfristen als Vorschlag in `datenschutz.md` (Nachweise 3 Jahre, Arbeitsstände 6–12 Monate); automatische Löschung erst nach Abstimmung mit dem DSB | Fristen sind eine Entscheidung des Betreibers |
+| 13.12.2026 | CI zusätzlich täglich | neue Lücken in Abhängigkeiten fallen auch ohne Änderung auf |
