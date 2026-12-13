@@ -36,15 +36,29 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Semgrep
-        run: >
-          semgrep scan
-          --config p/owasp-top-ten
-          --config p/xss
-          --config p/python
-          --config p/typescript
-          --config p/dockerfile
-          --metrics=off
-          --error
+        # Funde zusätzlich als Anmerkungen am Check (Datei, Zeile, Regel), damit sie ohne Log
+        # sichtbar sind.
+        run: |
+          rc=0
+          semgrep scan \
+            --config p/owasp-top-ten \
+            --config p/xss \
+            --config p/python \
+            --config p/typescript \
+            --config p/dockerfile \
+            --metrics=off \
+            --error \
+            --json --output semgrep.json || rc=$?
+          python3 - <<'PY'
+          import json
+          data = json.load(open("semgrep.json"))
+          for r in data.get("results", []):
+              msg = r["extra"].get("message", "").replace("\n", " ")[:300]
+              print(f"::error file={r['path']},line={r['start']['line']}::{r['check_id']}: {msg}")
+          for e in data.get("errors", []):
+              print(f"::warning::Semgrep: {str(e.get('message', e))[:300]}")
+          PY
+          exit $rc
 
   betterleaks:
     name: Betterleaks (Secrets)
