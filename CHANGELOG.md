@@ -4,6 +4,16 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.274.0] – 2026-12-13
+
+### Neu
+
+- **Sicherheitsereignisse: Messwerte und Alarm.**
+  - Der Web-Dienst zählt abgewiesene Anfragen (401, 403, 404 der API, 413, 429) je 5 Minuten in `security_counters` (Migration 0144), ohne Adresse und Person.
+  - `GET /metrics` im Prometheus-Format für das Monitoring, nur mit `METRICS_TOKEN` (mindestens 32 Zeichen): abgewiesene Anfragen und sicherheitsrelevante Einträge des Audit-Logs der letzten 15 Minuten.
+  - Neue Benachrichtigungsart „Sicherheitshinweis“ (`kern.sicherheit`) für Admins, immer auch per Mail und Teams: viele abgelehnte Anmeldungen oder abgewiesene Anfragen, erste Anmeldung mit Admin-Rechten, geänderte Rechte. Schwellen `SECURITY_ALARM_FAILED_LOGINS`, `SECURITY_ALARM_DENIED`.
+  - Test, der jede Route unter `/api/` und `/auth/` ohne Anmeldung aufruft (neue Routen automatisch), mit begründeten Ausnahmen.
+
 ### Geändert
 
 - **Abgleich mit dem gemeinsamen Standard für eigene Web-Apps.**
