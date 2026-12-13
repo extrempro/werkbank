@@ -52,6 +52,13 @@ Notieren: Verzeichnis-ID, Anwendungs-ID „Werkbank“, Anwendungs-ID „Werkban
 - [ ] WebSockets werden durchgereicht (Upgrade für `/api/doku/live/…`, Live-Bearbeitung der Dokumentation); Zeitlimit für offene Verbindungen mindestens einige Minuten. Ohne WebSockets zeigt eine Doku-Seite dauerhaft „Wird verbunden …“
 - [ ] Der Dienst `web` läuft mit einem Prozess (Vorgabe); die Live-Bearbeitung hält die offenen Seiten im Speicher dieses Prozesses
 
+## 4b. Sicherheitsereignisse im Monitoring (freiwillig)
+
+- [ ] `METRICS_TOKEN` in der `.env` setzen (`openssl rand -hex 32`) und neu bereitstellen
+- [ ] In Zabbix ein Item „HTTP-Agent“ auf `https://werkbank.example.com/metrics` mit Header `Authorization: Bearer <Token>`, Abfrage alle 5 Minuten; abhängige Items mit Vorverarbeitung „Prometheus-Muster“, z. B. `werkbank_refused_requests_15m{status="403"}` und `werkbank_security_events_15m{kind="anmeldung_abgelehnt"}`
+- [ ] Auslöser nach eigenen Schwellen, Vorschlag: mehr als 10 abgelehnte Anmeldungen oder mehr als 100 Antworten 401/403/429 in 15 Minuten; `nodata` über 15 Minuten als Hinweis, dass die Werkbank nicht antwortet
+- [ ] Die Werkbank meldet dieselben Ereignisse zusätzlich selbst an die Admins (Art „Sicherheitshinweis“, immer auch per Mail und Teams). Schwellen: `SECURITY_ALARM_FAILED_LOGINS`, `SECURITY_ALARM_DENIED`
+
 ## 5. Prüfen
 
 | Prüfung | Erwartung |

@@ -25,6 +25,10 @@ from werkbank.core.permissions_api import router as permissions_router
 from werkbank.core.push import router as push_router
 from werkbank.core.ratelimit import RateLimitMiddleware, default_rules
 from werkbank.core.search import router as search_router
+from werkbank.core.security_events import BUFFER as SECURITY_BUFFER
+from werkbank.core.security_events import SecurityCounterMiddleware
+from werkbank.core.security_events import flush as flush_security_counts
+from werkbank.core.security_events import router as metrics_router
 from werkbank.core.tasks import router as tasks_router
 from werkbank.core.whats_new import router as whats_new_router
 from werkbank.db import database_ready
@@ -208,8 +212,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     )
     app.add_middleware(OriginCheckMiddleware, allowed_origin=settings.public_origin)
     app.add_middleware(RateLimitMiddleware, rules=default_rules(settings))
+    # Zählt abgewiesene Anfragen (auch 429, 403 der Origin-Prüfung, 413) für Messwerte und Alarm
+    app.add_middleware(SecurityCounterMiddleware)
     app.add_middleware(SecurityHeadersMiddleware)
     app.include_router(auth_router)
+    app.include_router(metrics_router)
     if settings.enable_test_login and is_test(settings):
         # Nur für automatische Tests; in Produktion gibt es diesen Pfad nicht
         app.include_router(auth_test_router)
@@ -323,6 +330,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @app.get("/health", include_in_schema=False)
     def health() -> dict[str, str]:
         """Lebenszeichen für Docker. Enthält bewusst keine Details."""
+        # Schreibt gezählte abgewiesene Anfragen auch dann, wenn gerade niemand die App nutzt
+        if SECURITY_BUFFER.due():
+            flush_security_counts()
         return {"status": "ok"}
 
     @app.get("/health/ready", include_in_schema=False)

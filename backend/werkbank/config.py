@@ -118,6 +118,13 @@ class Settings(BaseSettings):
     rate_limit_export_per_minute: int = 10
     rate_limit_tools_net_per_minute: int = 300
 
+    # Messwerte für das Monitoring unter /metrics (Prometheus-Format), nur mit diesem Token
+    # im Header "Authorization: Bearer …"; leer = Endpunkt aus. Mindestens 32 Zeichen.
+    metrics_token: str = ""
+    # Alarm an die Admins (Art kern.sicherheit), Schwellen je 15 Minuten; 0 = aus
+    security_alarm_failed_logins: int = 10
+    security_alarm_denied: int = 100
+
     # Worker: Pause zwischen zwei Blicken in die Auftragsliste, wenn nichts zu tun ist
     worker_poll_seconds: int = 10
 
@@ -211,6 +218,8 @@ class Settings(BaseSettings):
             )
         if any(groups) and groups[0].lower() == groups[1].lower():
             raise RuntimeError("Admin- und Zugangs-Gruppe müssen verschiedene Gruppen sein.")
+        if self.metrics_token and len(self.metrics_token) < 32:
+            raise RuntimeError("METRICS_TOKEN muss mindestens 32 Zeichen lang sein.")
         if self.enable_test_login and self.environment not in ("test", "development"):
             raise RuntimeError(
                 "ENABLE_TEST_LOGIN ist nur in den Umgebungen 'test' und 'development' erlaubt."

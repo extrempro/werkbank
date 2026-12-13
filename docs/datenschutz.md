@@ -96,6 +96,7 @@ Keine Tracking- oder Analysedienste. Keine Cookies außer dem technisch notwendi
 - Push und Mail ohne Inhalte
 - Protokollierung von Zugriffen auf sensible Bereiche
 - Regelmäßige Sicherheitsprüfungen (siehe `docs/security/asvs-l2.md`)
+- Sicherheitsereignisse (seit 0.274.0): Zähler abgewiesener Anfragen ohne Adresse und ohne Person (7 Tage); Messwerte `/metrics` nur als Summen; Sicherheitshinweise an die Admins nennen nur Art und Uhrzeit. Die Hinweise werten keine einzelnen Beschäftigten aus; wer dahintersteht, sieht nur, wer das Audit-Log lesen darf (Admins)
 
 ## 6. Löschkonzept
 

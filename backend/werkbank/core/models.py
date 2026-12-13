@@ -132,6 +132,16 @@ class AuditLog(Base):
     note: Mapped[str | None] = mapped_column(Text)
 
 
+class SecurityCounter(Base):
+    """Abgewiesene Anfragen je 5-Minuten-Abschnitt und Art (ohne Absender, ohne Person)."""
+
+    __tablename__ = "security_counters"
+
+    bucket: Mapped[datetime] = mapped_column(DateTime(timezone=True), primary_key=True)
+    kind: Mapped[str] = mapped_column(String(32), primary_key=True)
+    count: Mapped[int] = mapped_column(Integer, default=0)
+
+
 class AppSetting(Base):
     """Einstellung der Werkbank aus der Verwaltung. Geheime Werte stehen hier nur verschlüsselt."""
 

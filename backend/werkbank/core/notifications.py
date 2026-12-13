@@ -265,6 +265,12 @@ KINDS: dict[str, KindInfo] = {
     "rueckmeldung.stand": KindInfo(
         "Werkbank", "Stand deiner Rückmeldung hat sich geändert", ALL_ROLES
     ),
+    "kern.sicherheit": KindInfo(
+        "Werkbank",
+        "Sicherheitshinweis: viele abgelehnte Anmeldungen oder Anfragen, erste Anmeldung mit "
+        "Admin-Rechten, geänderte Rechte (immer auch per Mail und Teams)",
+        (Role.WERKBANK_ADMIN,),
+    ),
     "kern.auftrag_fehlgeschlagen": KindInfo(
         "Werkbank", "Ein Hintergrundauftrag ist fehlgeschlagen", (Role.WERKBANK_ADMIN,)
     ),
@@ -298,6 +304,8 @@ NotificationSource = Callable[[Session, Settings, datetime], Iterable[Event]]
 # Arten, die per Mail und Teams gehen, auch wenn die Person den Kanal nicht eingeschaltet hat;
 # der Wert sagt, ob das gerade gilt (Schalter eines Moduls). Module tragen sich selbst ein.
 FORCED_CHANNELS: dict[str, Callable[[Session], bool]] = {}
+# Sicherheitshinweise gehen immer auch per Mail und Teams an die Admins (sofern eingerichtet)
+FORCED_CHANNELS["kern.sicherheit"] = lambda _db: True
 
 
 def _mark_key(event: Event) -> str:
