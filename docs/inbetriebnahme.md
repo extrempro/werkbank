@@ -53,20 +53,18 @@ Notieren: Verzeichnis-ID, Anwendungs-ID „Werkbank“, Anwendungs-ID „Werkban
 - [ ] WebSockets werden durchgereicht (Upgrade für `/api/doku/live/…`, Live-Bearbeitung der Dokumentation); Zeitlimit für offene Verbindungen mindestens einige Minuten. Ohne WebSockets zeigt eine Doku-Seite dauerhaft „Wird verbunden …“
 - [ ] Der Dienst `web` läuft mit einem Prozess (Vorgabe); die Live-Bearbeitung hält die offenen Seiten im Speicher dieses Prozesses
 
-<<<<<<< HEAD
+## 4a. Logs und Herkunft
+
+- [ ] Logs je Container sind auf 3 Dateien à 10 MB begrenzt (Compose-Datei, Treiber `json-file`; die Compose-Datei legt ihn fest und überschreibt damit den Treiber des Docker-Hosts). Für die Weitergabe an ein zentrales System die Log-Dateien der Container mit einem Sammler lesen (z. B. Fluent Bit, Vector oder Promtail auf dem Docker-Host) oder in einer eigenen `docker-compose.override.yml` einen anderen Treiber setzen (dann ohne die Größenoptionen, sie gelten nur für `json-file` und `local`). Dort liegen die Logs getrennt von der Werkbank, ein Angreifer in der App kann sie nicht löschen
+- [ ] Herkunft des Images prüfen (freiwillig, vor einem Update): `gh attestation verify oci://ghcr.io/extrempro/werkbank:<Version> --repo extrempro/werkbank`
+- [ ] SBOM der Version liegt am GitHub Release (`werkbank-<Version>-sbom.cdx.json`)
+
 ## 4b. Sicherheitsereignisse im Monitoring (freiwillig)
 
 - [ ] `METRICS_TOKEN` in der `.env` setzen (`openssl rand -hex 32`) und neu bereitstellen
 - [ ] In Zabbix ein Item „HTTP-Agent“ auf `https://werkbank.example.com/metrics` mit Header `Authorization: Bearer <Token>`, Abfrage alle 5 Minuten; abhängige Items mit Vorverarbeitung „Prometheus-Muster“, z. B. `werkbank_refused_requests_15m{status="403"}` und `werkbank_security_events_15m{kind="anmeldung_abgelehnt"}`
 - [ ] Auslöser nach eigenen Schwellen, Vorschlag: mehr als 10 abgelehnte Anmeldungen oder mehr als 100 Antworten 401/403/429 in 15 Minuten; `nodata` über 15 Minuten als Hinweis, dass die Werkbank nicht antwortet
 - [ ] Die Werkbank meldet dieselben Ereignisse zusätzlich selbst an die Admins (Art „Sicherheitshinweis“, immer auch per Mail und Teams). Schwellen: `SECURITY_ALARM_FAILED_LOGINS`, `SECURITY_ALARM_DENIED`
-=======
-## 4a. Logs und Herkunft
-
-- [ ] Logs je Container sind auf 3 Dateien à 10 MB begrenzt (Compose-Datei, Treiber `json-file`; die Compose-Datei legt ihn fest und überschreibt damit den Treiber des Docker-Hosts). Für die Weitergabe an ein zentrales System die Log-Dateien der Container mit einem Sammler lesen (z. B. Fluent Bit, Vector oder Promtail auf dem Docker-Host) oder in einer eigenen `docker-compose.override.yml` einen anderen Treiber setzen (dann ohne die Größenoptionen, sie gelten nur für `json-file` und `local`). Dort liegen die Logs getrennt von der Werkbank, ein Angreifer in der App kann sie nicht löschen
-- [ ] Herkunft des Images prüfen (freiwillig, vor einem Update): `gh attestation verify oci://ghcr.io/extrempro/werkbank:<Version> --repo extrempro/werkbank`
-- [ ] SBOM der Version liegt am GitHub Release (`werkbank-<Version>-sbom.cdx.json`)
->>>>>>> origin/main
 
 ## 5. Prüfen
 
