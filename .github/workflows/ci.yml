@@ -65,9 +65,20 @@ jobs:
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        # Ohne Umbenennungen (sonst nur der neue Name), Namen ungeschützt und NUL-getrennt.
+        # Skript und Liste kommen aus dem Stand von main, damit ein PR seine eigene Prüfung
+        # nicht abschwächen kann; neu angelegt (noch nicht auf main) gilt der Stand des PRs.
         run: |
-          git diff --name-only "$BASE_SHA...$HEAD_SHA" > changed.txt
-          python3 .github/scripts/critical_paths.py .github/sicherheitskritisch.txt changed.txt
+          git -c core.quotePath=false diff --name-only -z --no-renames "$BASE_SHA...$HEAD_SHA" > changed.txt
+          git ls-files -z > files.txt
+          mkdir -p base
+          git show "$BASE_SHA:.github/scripts/critical_paths.py" > base/critical_paths.py 2>/dev/null \
+            || cp .github/scripts/critical_paths.py base/critical_paths.py
+          git show "$BASE_SHA:.github/sicherheitskritisch.txt" > base/sicherheitskritisch.txt 2>/dev/null \
+            || cp .github/sicherheitskritisch.txt base/sicherheitskritisch.txt
+          # Gegen die Liste von main prüfen; zusätzlich gegen die des PRs (neue Muster greifen sofort)
+          python3 base/critical_paths.py base/sicherheitskritisch.txt changed.txt
+          python3 base/critical_paths.py .github/sicherheitskritisch.txt changed.txt files.txt
 
   backend:
     name: Backend (Lint, Typen, Tests)

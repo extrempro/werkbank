@@ -25,7 +25,25 @@ backend/werkbank/core/roles.py
 backend/werkbank/core/groups.py
 backend/werkbank/core/profiles.py
 backend/werkbank/modules/tickets/access.py
-backend/werkbank/modules/monitoring/areas*.py
+backend/werkbank/modules/monitoring/**/areas*.py
+backend/werkbank/modules/doku/access.py
+backend/werkbank/modules/projects/access.py
+backend/werkbank/modules/m365_config/permissions.py
+
+# Öffentlich erreichbar (ohne Anmeldung) oder mit eigener Anmeldeprüfung
+backend/werkbank/modules/inventory/issues.py
+backend/werkbank/modules/doku/collab.py
+
+# Audit-Log und Benachrichtigungen (Inhalte, Empfänger)
+backend/werkbank/core/audit.py
+backend/werkbank/core/audit_api.py
+backend/werkbank/core/push.py
+backend/werkbank/core/mail.py
+backend/werkbank/modules/tickets/outbound.py
+
+# Datenbank und Migrationen
+backend/werkbank/db.py
+backend/migrations/**
 
 # Begrenzungen
 backend/werkbank/core/ratelimit.py
@@ -54,9 +72,23 @@ backend/werkbank/core/xlsx.py
 # Anbindungen mit Schreibrechten in anderen Systemen
 backend/werkbank/modules/devices/**
 
-# Darstellung fremder Inhalte im Browser
+# Anfragen ins Internet (SSRF) und Darstellung fremder Inhalte
+backend/werkbank/modules/tools/net.py
+backend/werkbank/modules/tools/html_preview.py
 frontend/src/modules/doku/mermaid.ts
 frontend/public/sw.js
+
+# Abhängigkeiten und ihre Regeln
+backend/pyproject.toml
+backend/uv.lock
+frontend/package.json
+frontend/package-lock.json
+frontend/.npmrc
+e2e/package.json
+e2e/package-lock.json
+e2e/.npmrc
+.trivyignore
+.betterleaks.toml
 
 # Container und Betrieb
 backend/Dockerfile

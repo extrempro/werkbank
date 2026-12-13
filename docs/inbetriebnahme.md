@@ -55,7 +55,7 @@ Notieren: Verzeichnis-ID, Anwendungs-ID „Werkbank“, Anwendungs-ID „Werkban
 
 ## 4a. Logs und Herkunft
 
-- [ ] Logs je Container sind auf 3 Dateien à 10 MB begrenzt (Compose-Datei). Für die Weitergabe an ein zentrales System den Log-Treiber des Docker-Hosts einstellen (z. B. `syslog` oder `gelf` in `/etc/docker/daemon.json`); dort liegen sie getrennt von der Werkbank, ein Angreifer in der App kann sie nicht löschen
+- [ ] Logs je Container sind auf 3 Dateien à 10 MB begrenzt (Compose-Datei, Treiber `json-file`; die Compose-Datei legt ihn fest und überschreibt damit den Treiber des Docker-Hosts). Für die Weitergabe an ein zentrales System die Log-Dateien der Container mit einem Sammler lesen (z. B. Fluent Bit, Vector oder Promtail auf dem Docker-Host) oder in einer eigenen `docker-compose.override.yml` einen anderen Treiber setzen (dann ohne die Größenoptionen, sie gelten nur für `json-file` und `local`). Dort liegen die Logs getrennt von der Werkbank, ein Angreifer in der App kann sie nicht löschen
 - [ ] Herkunft des Images prüfen (freiwillig, vor einem Update): `gh attestation verify oci://ghcr.io/extrempro/werkbank:<Version> --repo extrempro/werkbank`
 - [ ] SBOM der Version liegt am GitHub Release (`werkbank-<Version>-sbom.cdx.json`)
 

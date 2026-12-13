@@ -152,6 +152,33 @@ Status: ✅ umgesetzt und getestet · ⚠️ teilweise · ❌ offen · n/a nicht
 - **Begrenzung:** Anmeldung und Bestätigungs-Link 60 je Minute nachgestellt (429 mit `Retry-After`).
 - **Abhängigkeiten:** `pip-audit` ohne Fund; `npm audit` der Oberfläche ohne Fund; in den Testwerkzeugen (`e2e`) bleibt `glob` 7 über `@lhci/cli` (nur in der CI, die verwundbare Funktion wird dort nicht benutzt).
 
+## Nachprüfung vom 13.12.2026 (Repository, CI und Betrieb)
+
+**Was geprüft wurde:** Abgleich mit dem gemeinsamen Standard für eigene Web-Apps: neue Liste sicherheitskritischer Pfade mit CI-Schritt, Release mit Trivy-Prüfung des Images, SBOM und Herkunftsnachweis, Grenzen und Log-Rotation in Compose, `.npmrc`. Keine Änderung am Code der Anwendung.
+
+**Vorgehen:** eigene Prüfung beim Umsetzen; danach ein unabhängiger Prüfer, der den Code nicht geschrieben hat, mit dem Auftrag, die Änderungen zu brechen (Umgehen der Prüfung, Injection in Workflows, Rechte, Fehlerfälle). Jeder Fund nachgestellt und behoben oder begründet.
+
+### Funde des unabhängigen Prüfers
+
+| # | Fund | Schwere | Stand |
+|---|---|---|---|
+| P7 | Ein Muster der Liste traf keine Datei (Bereichstrennung im IT-Monitoring liegt eine Ebene tiefer). | mittel | ✅ behoben; der CI-Schritt bricht jetzt ab, wenn ein Muster keine Datei trifft |
+| P8 | Umbenennen einer kritischen Datei (mit Änderung) umging die Prüfung, weil nur der neue Name gemeldet wurde; Dateinamen mit Sonderzeichen kamen geschützt in Anführungszeichen und passten nicht. | mittel | ✅ behoben: `--no-renames`, `-z`, `core.quotePath=false` |
+| P9 | Skript und Liste liefen aus dem Stand des PRs; ein PR konnte seine eigene Prüfung abschwächen. | mittel | ✅ behoben: Prüfung mit Skript und Liste aus `main`, zusätzlich mit der Liste des PRs |
+| P10 | Liste unvollständig (öffentliche Bestätigung per Link, WebSocket, Zugriffsprüfungen einzelner Module, Audit, Benachrichtigungen, Netzabfragen der IT-Tools, Migrationen, Abhängigkeiten). | mittel | ✅ ergänzt |
+| P11 | Ein Image, das nach einem Abbruch nachgeholt wird, entstand aus dem aktuellen Stand von `main` statt aus dem Commit des Tags. | niedrig | ✅ behoben: Bau aus dem Commit des Tags, Label `revision` passend |
+| P12 | Der Log-Treiber in Compose überschreibt den des Docker-Hosts; der Hinweis zur zentralen Weitergabe griff so nicht. | niedrig | ✅ Doku angepasst: Sammler auf dem Host oder eigene Override-Datei |
+| P13 | Rechte für den Herkunftsnachweis auf Workflow- statt Job-Ebene; SBOM vor dem Push hochgeladen. | Info | ✅ behoben |
+| P14 | Jede Änderung am Nachweis erfüllt den CI-Schritt; er erinnert, erzwingt aber keinen Inhalt. Tags von Hand könnten ein Release von einem ungeprüften Commit auslösen. | Info | akzeptiert: Lesen des Nachweises gehört zum Mergen; **Betreiber:** Tag-Schutzregel für `v*` in GitHub |
+
+### Ohne Fund geprüft
+
+- Injection in `release.yml`: alle Werte über `env` und in Anführungszeichen, Version per Muster geprüft, Ausgaben nur in `with:`.
+- Reihenfolge: Trivy vor dem Push; bricht Trivy ab oder fehlt die Datenbank, wird nichts veröffentlicht.
+- Der neue CI-Schritt läuft bei PRs aus Forks nur mit Leserechten.
+- Compose: `read_only`, `cap_drop`, `no-new-privileges` unverändert, Grenzen wirksam.
+- `ignore-scripts` bricht nichts (keine Installationsskripte in den Abhängigkeiten).
+
 ## Stand je ASVS-Kapitel (5.0.0)
 
 | Kapitel | Stand | Umsetzung und Belege |

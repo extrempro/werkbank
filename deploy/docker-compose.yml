@@ -12,8 +12,9 @@ name: werkbank
 # Aus einem ausgecheckten Repository bauen: zusätzlich docker-compose.build.yml angeben.
 x-werkbank-image: &werkbank-image ${WERKBANK_IMAGE:-ghcr.io/extrempro/werkbank:latest}
 
-# Logs je Container höchstens 3 Dateien à 10 MB. Für die Weitergabe an ein zentrales System
-# den Log-Treiber des Docker-Hosts einstellen (siehe docs/inbetriebnahme.md).
+# Logs je Container höchstens 3 Dateien à 10 MB. Bewusst json-file: Die Optionen zur Größe
+# gelten nur dort. Für die Weitergabe an ein zentrales System die Dateien mit einem Sammler
+# lesen (siehe docs/inbetriebnahme.md, 4a); das überschreibt diese Einstellung nicht.
 x-logging: &logging
   driver: json-file
   options:

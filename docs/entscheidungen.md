@@ -4,6 +4,7 @@ Neueste oben. Je Eintrag: Entscheidung, Grund, Version bzw. Datum. Fachliche Ent
 
 | Datum | Entscheidung | Grund |
 |---|---|---|
+| 13.12.2026 | CI-Schritt „Sicherheitskritische Pfade“ prüft mit Skript und Liste aus `main`; kein `CODEOWNERS` | ein PR kann die eigene Prüfung nicht abschwächen; `CODEOWNERS` bringt bei einer einzigen Person mit Schreibrecht nichts |
 | 13.12.2026 | **Schutzbedarf hoch** (spec 3.3) mit Berechtigungsnachweis, Pflichtprüfung sicherheitskritischer Pfade, DAST und externem Pentest | öffentlich erreichbar, Anwendungsberechtigungen in Graph, Zugänge zu Monitoring- und Netzsystemen |
 | 13.12.2026 | **Zurück-Links statt Pfad** bleiben (`components/BackLink.tsx`) | bewusste Abweichung vom gemeinsamen Standard: Umbau aller Seiten wäre groß, der Nutzen gering |
 | 13.12.2026 | Namen der Nachweise bleiben `security/asvs-l2.md` und `a11y-wcag22.md` | viele Verweise in Code, Tests und Doku; Inhalt entspricht dem Standard |

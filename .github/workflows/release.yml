@@ -23,9 +23,6 @@ on:
 permissions:
   contents: write
   packages: write
-  # Herkunftsnachweis (Build Provenance) für das Image
-  id-token: write
-  attestations: write
 
 env:
   # Gleiche Fassung wie in security.yml (Version und Digest gemeinsam ändern)
@@ -38,6 +35,12 @@ concurrency:
 jobs:
   release:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      packages: write
+      # Herkunftsnachweis (Build Provenance) für das Image
+      id-token: write
+      attestations: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -128,10 +131,18 @@ jobs:
             echo "Image $IMAGE:$VERSION gibt es schon, nichts zu tun."
             exit 0
           fi
+          # Fehlt das Image zu einem vorhandenen Release (z. B. nach einem Abbruch), aus dem
+          # Commit des Tags bauen, nicht aus dem aktuellen Stand von main.
+          TAG_SHA="$(git ls-remote origin "refs/tags/v$VERSION" | cut -f1)"
+          if [ -n "$TAG_SHA" ] && [ "$TAG_SHA" != "$GITHUB_SHA" ]; then
+            git fetch --depth 1 origin "$TAG_SHA"
+            git checkout --detach "$TAG_SHA"
+          fi
+          REVISION="$(git rev-parse HEAD)"
           docker build -f backend/Dockerfile \
             --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
             --label "org.opencontainers.image.version=$VERSION" \
-            --label "org.opencontainers.image.revision=$GITHUB_SHA" \
+            --label "org.opencontainers.image.revision=$REVISION" \
             --label "org.opencontainers.image.licenses=MIT" \
             -t "$IMAGE:$VERSION" .
           # Das Image muss die Version tragen, für die es veröffentlicht wird.
@@ -144,8 +155,8 @@ jobs:
             --ignorefile /work/.trivyignore --exit-code 1
           docker run --rm -v "$PWD:/work" "$TRIVY_IMAGE" image --input /work/image.tar \
             --format cyclonedx --output "/work/werkbank-$VERSION-sbom.cdx.json"
-          gh release upload "v$VERSION" "werkbank-$VERSION-sbom.cdx.json" --clobber
           docker push "$IMAGE:$VERSION"
+          gh release upload "v$VERSION" "werkbank-$VERSION-sbom.cdx.json" --clobber
           DIGEST="$(docker inspect --format '{{index .RepoDigests 0}}' "$IMAGE:$VERSION")"
           echo "name=$IMAGE" >> "$GITHUB_OUTPUT"
           echo "digest=${DIGEST#*@}" >> "$GITHUB_OUTPUT"
