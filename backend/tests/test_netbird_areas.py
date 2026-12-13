@@ -454,6 +454,8 @@ def test_confirmers_maintain_scope_without_overlap(db: Session, tmp_path: Path) 
         == 409
     )
     audit = db.scalars(
-        select(AuditLog).where(AuditLog.action == "netbird.bereich_umfang_geaendert")
+        select(AuditLog)
+        .where(AuditLog.action == "netbird.bereich_umfang_geaendert")
+        .order_by(AuditLog.id)
     ).all()
     assert len(audit) == 2 and (audit[-1].details or {})["praefixe"] == ["grp-beispiel-"]
