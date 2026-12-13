@@ -40,6 +40,20 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.274.0",
+    date: "2026-12-13",
+    summary: "Die Verwaltung bekommt Sicherheitshinweise, wenn sich Auffälliges häuft.",
+    sections: [
+      {
+        area: "Verwaltung",
+        entries: [
+          "Neue Benachrichtigung „Sicherheitshinweis“ für die Verwaltung: Sie kommt, wenn sich viele abgelehnte Anmeldungen oder abgewiesene Anfragen häufen, wenn sich jemand zum ersten Mal mit Admin-Rechten anmeldet oder wenn Rechte geändert wurden. Sie nennt nur Art und Uhrzeit und geht immer auch per Mail und Teams raus, sofern eingerichtet.",
+          "Für das Monitoring stellt die Werkbank auf Wunsch Messwerte bereit, zum Beispiel für Zabbix.",
+        ],
+      },
+    ],
+  },
+  {
     version: "0.273.0",
     date: "2026-12-11",
     summary: "Stellen zeigen die Pool-Arbeitsplätze ihrer Abteilung als mögliche Arbeitsplätze.",

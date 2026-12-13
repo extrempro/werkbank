@@ -45,6 +45,10 @@ backend/werkbank/modules/tickets/outbound.py
 backend/werkbank/db.py
 backend/migrations/**
 
+# Sicherheitsereignisse (Zähler, Messwerte, Alarm) und der Test aller Routen ohne Anmeldung
+backend/werkbank/core/security_events.py
+backend/tests/test_routes_anonymous.py
+
 # Begrenzungen
 backend/werkbank/core/ratelimit.py
 backend/werkbank/core/bodylimit.py

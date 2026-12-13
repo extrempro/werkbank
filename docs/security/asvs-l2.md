@@ -180,6 +180,31 @@ Status: ✅ umgesetzt und getestet · ⚠️ teilweise · ❌ offen · n/a nicht
 - Compose: `read_only`, `cap_drop`, `no-new-privileges` unverändert, Grenzen wirksam.
 - `ignore-scripts` bricht nichts (keine Installationsskripte in den Abhängigkeiten).
 
+## Nachprüfung vom 13.12.2026 (Sicherheitsereignisse, 0.274.0)
+
+**Was geprüft wurde:** Zähler abgewiesener Anfragen (`core/security_events.py`, Middleware, Migration 0144), `/metrics` mit Token, Benachrichtigungsart `kern.sicherheit`, neuer Test aller Routen ohne Anmeldung.
+
+**Vorgehen:** eigene Prüfung und Tests; unabhängiger Prüfer mit eigenen Angriffstests gegen die Testumgebung (Token-Varianten, Fluten der Zähler, Unterdrücken und Fluten von Alarmen, Lücken im Routentest).
+
+### Funde des unabhängigen Prüfers
+
+| # | Fund | Schwere | Stand |
+|---|---|---|---|
+| P15 | Der Test aller Routen ließ den WebSocket der Live-Bearbeitung und `/metrics` aus. | mittel | ✅ behoben: eigener Test für WebSockets (ohne Sitzung und mit fremder Origin: Schließen mit 4403), `/metrics` dabei, Zähltest gegen unbemerktes Herausfallen |
+| P16 | Das Token für `/metrics` wurde auch ohne „Bearer“ angenommen, „bearer“ klein abgelehnt; Leerzeichen am Ende in der `.env` sperrte den Endpunkt. | niedrig | ✅ behoben: Schema ohne Groß-/Kleinschreibung, nur „Bearer“, Token getrimmt |
+| P17 | Fehlversuche an `/metrics` wurden weder gezählt noch begrenzt. | niedrig | ✅ behoben: gezählt (401) und Ratenbegrenzung wie bei der Anmeldung |
+| P18 | `/health` schrieb ohne Anmeldung bei jedem Aufruf gezählte Werte in die Datenbank. | niedrig | ✅ behoben: höchstens alle 5 Sekunden |
+| P19 | Einzelne Ereignisse (erste Admin-Anmeldung, Rechteänderung) gingen verloren, wenn der Worker länger als 15 Minuten stand; die Aufnahme einer Person und angelegte oder gelöschte Profile fehlten. | niedrig | ✅ behoben: 24 Stunden zurück, je Eintrag ein Schlüssel, alle Aktionen der Rechteverwaltung |
+| P20 | Abgelaufene Sitzungen in vielen Tabs erzeugen 401 und können die Schwelle „abgewiesene Anfragen“ erreichen; Schwellenalarme können am Stundenwechsel doppelt kommen; das Fenster ist 15 bis 20 Minuten lang. | Info | akzeptiert: höchstens eine Meldung je Art und Stunde, Schwelle einstellbar (`SECURITY_ALARM_DENIED`) |
+
+### Ohne Fund geprüft
+
+- Vergleich des Tokens in konstanter Zeit; ohne Token kein Endpunkt (404), kurzes Token verhindert den Start; Antwort `no-store`, nur Summen und Version.
+- Zähler: feste Menge an Arten, Abschnitte zu 5 Minuten, Aufräumen nach 7 Tagen; keine eingeschleusten Werte möglich; Schreiben im Threadpool, bei Datenbankfehler bleiben die Zahlen im Speicher.
+- Alarmtexte nur mit Art und Uhrzeit, nur für Admins, Link aufs Audit-Log.
+- Reihenfolge der Middleware: zählt auch 429, 403 der Origin-Prüfung und 413.
+- `/metrics` steht im Service Worker unter „nur Netzwerk“.
+
 ## Stand je ASVS-Kapitel (5.0.0)
 
 | Kapitel | Stand | Umsetzung und Belege |

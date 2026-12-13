@@ -59,6 +59,13 @@ Notieren: Verzeichnis-ID, Anwendungs-ID „Werkbank“, Anwendungs-ID „Werkban
 - [ ] Herkunft des Images prüfen (freiwillig, vor einem Update): `gh attestation verify oci://ghcr.io/extrempro/werkbank:<Version> --repo extrempro/werkbank`
 - [ ] SBOM der Version liegt am GitHub Release (`werkbank-<Version>-sbom.cdx.json`)
 
+## 4b. Sicherheitsereignisse im Monitoring (freiwillig)
+
+- [ ] `METRICS_TOKEN` in der `.env` setzen (`openssl rand -hex 32`) und neu bereitstellen
+- [ ] In Zabbix ein Item „HTTP-Agent“ auf `https://werkbank.example.com/metrics` mit Header `Authorization: Bearer <Token>`, Abfrage alle 5 Minuten; abhängige Items mit Vorverarbeitung „Prometheus-Muster“, z. B. `werkbank_refused_requests_15m{status="403"}` und `werkbank_security_events_15m{kind="anmeldung_abgelehnt"}`
+- [ ] Auslöser nach eigenen Schwellen, Vorschlag: mehr als 10 abgelehnte Anmeldungen oder mehr als 100 Antworten 401/403/429 in 15 Minuten; `nodata` über 15 Minuten als Hinweis, dass die Werkbank nicht antwortet
+- [ ] Die Werkbank meldet dieselben Ereignisse zusätzlich selbst an die Admins (Art „Sicherheitshinweis“, immer auch per Mail und Teams). Schwellen: `SECURITY_ALARM_FAILED_LOGINS`, `SECURITY_ALARM_DENIED`
+
 ## 5. Prüfen
 
 | Prüfung | Erwartung |

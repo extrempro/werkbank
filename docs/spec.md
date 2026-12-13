@@ -295,6 +295,13 @@ Standardregeln:
 - Felder: Zeitpunkt, Person (Entra-Objekt-ID und Anzeigename), Modul, Aktion, Objekt, Ergebnis, IP (gekürzt, siehe Datenschutz).
 - Aufbewahrung: 90 Tage, in der Verwaltung einstellbar (30 bis 3650 Tage). Der Worker löscht ältere Einträge stündlich und protokolliert die Bereinigung. Die Datenbank lässt das Löschen nur für diesen Auftrag zu und nie für Einträge unter 30 Tagen.
 
+### 6.6a Sicherheitsereignisse: Messwerte und Alarm (seit 0.274.0)
+
+- **Zählen:** Der Web-Dienst zählt abgewiesene Anfragen unter `/api/` und `/auth/` (401, 403, 404 nur auf der API, 413, 429; auch die der Ratenbegrenzung, Origin-Prüfung und Größenbegrenzung) je 5-Minuten-Abschnitt in `security_counters` (Migration 0144; nur Art, Abschnitt und Zahl, keine Adresse, keine Person). Geschrieben wird gesammelt alle paar Sekunden, spätestens beim nächsten `/health` des Docker-Healthchecks. Aufbewahrung 7 Tage.
+- **Messwerte:** `GET /metrics` im Prometheus-Textformat, nur mit `METRICS_TOKEN` (mindestens 32 Zeichen, Header `Authorization: Bearer …`; ohne Token 404, falsches Token 401, Vergleich in konstanter Zeit, `Cache-Control: no-store`). Werte der letzten 15 Minuten: `werkbank_refused_requests_15m{status=…}` (401, 403, 404, 413, 429) und `werkbank_security_events_15m{kind=…}` aus dem Audit-Log (abgelehnte und erfolgreiche Anmeldungen, Rechteänderungen, Exporte, Mehrfachaktionen, beendete Sitzungen); dazu `werkbank_info{version}`. Für Zabbix (HTTP-Agent mit Vorverarbeitung „Prometheus-Muster“); Auslöser legt der Betreiber dort an.
+- **Alarm:** Benachrichtigungsart `kern.sicherheit` für `Werkbank.Admin`, immer auch per Mail und Teams (sofern eingerichtet), aus dem Auftrag für Benachrichtigungen (alle 5 Minuten): viele abgelehnte Anmeldungen (`SECURITY_ALARM_FAILED_LOGINS`, Vorgabe 10 in 15 Minuten), viele abgewiesene Anfragen (401, 403, 429 zusammen; `SECURITY_ALARM_DENIED`, Vorgabe 100), erste Anmeldung einer Person mit Admin-Rechten (je Anmeldung), geänderte Rechte oder Profile. Je Art und Stunde höchstens eine Meldung. Der Text nennt nur Art und Uhrzeit (Europe/Berlin), keine Personen und keine Einzelheiten; Link auf das Audit-Log. Fehlgeschlagene Sicherungen und abgebrochene Abgleiche melden schon die bestehenden Arten (`kern.auftrag_fehlgeschlagen`, Fehler je Quelle).
+- **Test:** `tests/test_routes_anonymous.py` ruft jede Route unter `/api/` und `/auth/` ohne Anmeldung auf (neue Routen automatisch); erwartet 401, Ausnahmen mit Grund (Anmeldung, Branding der Anmeldeseite, Bestätigung per Link).
+
 ### 6.7 Benachrichtigungen
 
 | Kanal | Inhalt |

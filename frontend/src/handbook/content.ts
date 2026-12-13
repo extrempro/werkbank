@@ -261,6 +261,10 @@ export const AREAS: readonly Area[] = [
               },
               {
                 kind: "hint",
+                text: "Für die Verwaltung: Ein „Sicherheitshinweis“ kommt, wenn sich in 15 Minuten viele Anmeldungen oder Anfragen gehäuft haben, die die Werkbank abgewiesen hat, wenn sich jemand zum ersten Mal mit Admin-Rechten anmeldet oder Rechte geändert wurden. Er nennt nur Art und Uhrzeit und geht immer auch per Mail und Teams raus, sofern eingerichtet. Was genau war, steht im Audit-Log.",
+              },
+              {
+                kind: "hint",
                 text: "Die Glocke kennt nur Arten, die zu deinen Rollen passen. Bekommst du eine neue Rolle, meldet sie ab deiner nächsten Anmeldung auch die neuen Arten. Schaltest du eine Art in der Glocke aus, gibt es dafür auch keine Mail und kein Teams. Mail und Teams lassen sich nur wählen, wenn die Verwaltung sie eingerichtet hat.",
               },
             ],

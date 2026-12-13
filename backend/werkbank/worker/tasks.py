@@ -18,6 +18,7 @@ from werkbank.core.models import AuditLog, AuthFlow, Job, JobStatus, UserSession
 from werkbank.core.notifications import NOTIFY, NOTIFY_INTERVAL, Event, make_notify_job
 from werkbank.core.notify_channels import DELIVER, DELIVER_INTERVAL, deliver_job
 from werkbank.core.push import PUSH_DELIVER, PUSH_DELIVER_INTERVAL, push_job
+from werkbank.core.security_events import alarm_events as security_alarm_events
 from werkbank.core.sessions import now_utc
 from werkbank.modules.budget.notifications import budget_notifications
 from werkbank.modules.devices.jobs import STATUS_JOB, STATUS_JOB_INTERVAL, status_job
@@ -180,6 +181,7 @@ def core_notifications(db: Session, settings: Settings, now: datetime) -> Iterab
 
 NOTIFICATION_SOURCES = (
     core_notifications,
+    security_alarm_events,
     m365_config_notifications,
     tenant_notifications,
     licensing_notifications,
