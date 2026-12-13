@@ -105,6 +105,8 @@ def _audit(db: Session, action: str, at: datetime, **values: Any) -> None:
 
 @pytest.fixture
 def clean(db_session: Session) -> Session:
+    # Gezähltes aus anderen Tests nicht nachträglich hineinschreiben lassen
+    security_events.BUFFER.take()
     db_session.execute(delete(SecurityCounter))
     db_session.commit()
     return db_session
