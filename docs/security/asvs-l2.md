@@ -170,6 +170,7 @@ Status: ✅ umgesetzt und getestet · ⚠️ teilweise · ❌ offen · n/a nicht
 | P12 | Der Log-Treiber in Compose überschreibt den des Docker-Hosts; der Hinweis zur zentralen Weitergabe griff so nicht. | niedrig | ✅ Doku angepasst: Sammler auf dem Host oder eigene Override-Datei |
 | P13 | Rechte für den Herkunftsnachweis auf Workflow- statt Job-Ebene; SBOM vor dem Push hochgeladen. | Info | ✅ behoben |
 | P14 | Jede Änderung am Nachweis erfüllt den CI-Schritt; er erinnert, erzwingt aber keinen Inhalt. Tags von Hand könnten ein Release von einem ungeprüften Commit auslösen. | Info | akzeptiert: Lesen des Nachweises gehört zum Mergen; **Betreiber:** Tag-Schutzregel für `v*` in GitHub |
+| E12 | Eine neue Regel von Semgrep meldet P-256 in `core/webpush.py` als zu schwache Kurve. | Info | akzeptiert: Web Push schreibt P-256 vor (RFC 8291, RFC 8292); Browser nehmen keine andere Kurve an. Ausnahme mit Begründung im Code (`nosemgrep`) |
 
 ### Ohne Fund geprüft
 
