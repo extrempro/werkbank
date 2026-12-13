@@ -64,6 +64,7 @@ Settings → **Rules** → Rulesets → **New branch ruleset**:
 - `Frontend (Lint, Typen, Tests, Build)`
 - `E2E, Barrierefreiheit, Lighthouse`
 - `CodeQL (javascript-typescript)`
+- `Sicherheitskritische Pfade` (läuft nur bei Pull Requests)
 
 Die letzten drei gibt es seit Phase 1. Ob sie im Ruleset schon als Pflicht eingetragen sind, bitte in den Einstellungen nachsehen.
 

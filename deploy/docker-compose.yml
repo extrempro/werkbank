@@ -12,10 +12,26 @@ name: werkbank
 # Aus einem ausgecheckten Repository bauen: zusätzlich docker-compose.build.yml angeben.
 x-werkbank-image: &werkbank-image ${WERKBANK_IMAGE:-ghcr.io/extrempro/werkbank:latest}
 
+# Logs je Container höchstens 3 Dateien à 10 MB. Bewusst json-file: Die Optionen zur Größe
+# gelten nur dort. Für die Weitergabe an ein zentrales System die Dateien mit einem Sammler
+# lesen (siehe docs/inbetriebnahme.md, 4a); das überschreibt diese Einstellung nicht.
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
 services:
   web:
     image: *werkbank-image
     restart: unless-stopped
+    logging: *logging
+    # Grenzen gegen ausufernden Speicher oder CPU; in der .env anpassbar
+    deploy:
+      resources:
+        limits:
+          memory: ${WERKBANK_WEB_MEMORY:-1g}
+          cpus: "${WERKBANK_WEB_CPUS:-2}"
     env_file: .env
     environment:
       POSTGRES_HOST: db
@@ -61,6 +77,13 @@ services:
     image: *werkbank-image
     command: ["python", "-m", "werkbank.worker"]
     restart: unless-stopped
+    logging: *logging
+    # Grenzen gegen ausufernden Speicher oder CPU; in der .env anpassbar
+    deploy:
+      resources:
+        limits:
+          memory: ${WERKBANK_WORKER_MEMORY:-1g}
+          cpus: "${WERKBANK_WORKER_CPUS:-2}"
     env_file: .env
     environment:
       POSTGRES_HOST: db
@@ -102,6 +125,13 @@ services:
   db:
     image: postgres:18-alpine
     restart: unless-stopped
+    logging: *logging
+    # Grenzen gegen ausufernden Speicher oder CPU; in der .env anpassbar
+    deploy:
+      resources:
+        limits:
+          memory: ${WERKBANK_DB_MEMORY:-1g}
+          cpus: "${WERKBANK_DB_CPUS:-2}"
     environment:
       POSTGRES_DB: ${POSTGRES_DB:-werkbank}
       POSTGRES_USER: ${POSTGRES_USER:-werkbank}

@@ -1,0 +1,53 @@
+# Berechtigungen bei anderen Systemen
+
+> **Schutzbedarf: hoch.** Die Werkbank hält Anwendungsberechtigungen in Microsoft Graph und Zugänge zu Monitoring-, Netz- und Geräteverwaltungssystemen. Deshalb steht hier jede Berechtigung mit Zweck und Begründung, warum keine kleinere reicht.
+> **Abgleich:** einmal je Halbjahr gegen die tatsächlich vergebenen Rechte (Entra › App-Registrierungen › API-Berechtigungen, Exchange-Rollenzuweisungen, Profile in den Fremdsystemen). Überzählige Rechte entziehen und das Datum unten eintragen.
+> **Bei jeder neuen Anbindung** diese Datei im selben Pull Request ergänzen (Pflicht laut `CLAUDE.md`).
+
+Grundsätze:
+
+- Je Anbindung ein eigener Zugang, nie ein Zugang „für alles“.
+- Wo möglich Zertifikat statt Geheimnis (Entra-Apps), sonst Geheimnis verschlüsselt gespeichert (`settings_key`) und nie ausgegeben.
+- Nur lesende Rechte, wenn nur gelesen wird. Schreibende Rechte nur delegiert (im Namen einer angemeldeten Person) oder eng begrenzt.
+- Ob eine freiwillige Anbindung eingeschaltet ist, steht in der Verwaltung unter „Verbindungen“ bzw. „Startklar“.
+
+## Microsoft Entra ID und Graph
+
+Einrichtung Schritt für Schritt: [`entra-setup.md`](entra-setup.md). Dort stehen zu jeder Berechtigung auch die Grenzen, die Microsoft vorgibt.
+
+| App-Registrierung | Berechtigung | Art | Wofür | Stelle im Code | Warum keine kleinere |
+|---|---|---|---|---|---|
+| Werkbank (Anmeldung) | `openid`, `profile`, `User.Read` | delegiert | Anmeldung, eigenes Profilbild | `core/auth.py`, `core/avatar.py` | Mindestumfang für OIDC |
+| Werkbank (Anmeldung) | `DeviceManagementServiceConfig.ReadWrite.All` | delegiert, nur mit Admin-Konto | Gerätezuordnung: Gerät importieren | `modules/devices/graph.py` | Import geht nur mit Schreibrecht; delegiert, damit nur eine angemeldete Person mit Intune-Rolle schreibt |
+| Werkbank (Anmeldung) | `DeviceManagementConfiguration.Read.All`, `DeviceManagementManagedDevices.Read.All` | delegiert | Gerätezuordnung: Richtlinien und Registrierung lesen | `modules/devices/graph.py` | nur lesend |
+| Werkbank Collector | `ConfigurationMonitoring.ReadWrite.All` | Anwendung | Snapshots bei UTCM anstoßen und entfernen | `modules/m365_config/` | Lesen allein erlaubt keine Snapshots; das Schreibrecht betrifft nur die Snapshot-Aufträge |
+| Werkbank Collector | `AuditLog.Read.All` | Anwendung | „Geändert von“ | `modules/m365_config/` | nur lesend |
+| Werkbank Collector | `ServiceMessage.Read.All`, `ServiceHealth.Read.All` | Anwendung | Evergreen, Dienststatus | `modules/evergreen/`, `modules/tenant/` | nur lesend |
+| Werkbank Collector | `SecurityEvents.Read.All` (freiwillig) | Anwendung | Secure-Score-Empfehlungen | `modules/tenant/` | nur lesend |
+| Werkbank Collector | `Organization.Read.All`, `User.Read.All` (freiwillig) | Anwendung | Lizenzen, Benutzerzahlen, Personensuche im IT-Bestand | `modules/tenant/`, `modules/inventory/`, `core/people.py` | Microsoft bietet keine engere Berechtigung für Zahlen oder die Suche |
+| Werkbank Collector | `Application.Read.All` (freiwillig) | Anwendung | Ablauf von Zertifikaten und Secrets, Prüfung der Rechte | `modules/tenant/` | nur lesend |
+| Werkbank Collector | `GroupMember.Read.All`, `Group.Read.All` (freiwillig) | Anwendung | Rollen je Ticket-Bereich, Lizenzgruppen | `modules/tickets/access.py`, `modules/licensing/` | nur lesend |
+| Werkbank Collector | `SharePointTenantSettings.Read.All`, `Reports.Read.All` (freiwillig) | Anwendung | SharePoint-Einstellungen, Nutzung (nur Summen) | `modules/m365_config/`, `modules/tenant/` | nur lesend; Microsoft bietet für Summen keine engere Berechtigung |
+| Werkbank Collector | `DeviceManagementServiceConfig.Read.All`, `DeviceManagementManagedDevices.Read.All` (freiwillig) | Anwendung | Status der Gerätezuordnung im Hintergrund | `modules/devices/jobs.py` | nur lesend |
+| Werkbank Tickets | Exchange-Rollen `Application Mail.ReadWrite`, `Application Mail.Send` | Anwendung, auf eine Postfachgruppe begrenzt | Ticket-Postfächer abrufen, sortieren, antworten | `modules/tickets/mailbox.py`, `outbound.py` | Verschieben und Löschen nach Frist brauchen Schreibrecht; Begrenzung über einen Management Scope auf die Ticket-Postfächer |
+| UTCM (Dienstprinzipal von Microsoft) | Leserechte je Typ (siehe `entra-setup.md`, 4.2 bis 4.6) | Anwendung | Konfigurationsabruf durch Microsoft | – | nur lesend; Rechte gehören dem Dienst von Microsoft, nicht der Werkbank |
+
+## Weitere Systeme
+
+| System | Zugang | Rechte | Wofür | Stelle im Code | Warum keine kleinere |
+|---|---|---|---|---|---|
+| Zabbix | API-Token eines eigenen Benutzers | Benutzerrolle nur mit Lesezugriff auf die nötigen Hostgruppen; die Werkbank ruft nur lesende Methoden auf und warnt bei Rollen mit Schreibrechten | IT-Monitoring | `modules/monitoring/zabbix/` | nur lesend |
+| FortiGate | je Gerät eigener REST-API-Benutzer mit Trusted Hosts | Nur-Lese-Profil, nur `GET` unter `/api/v2/` | Policies, Objekte, Änderungen | `modules/monitoring/fortigate/` | nur lesend |
+| FortiAnalyzer (freiwillig) | REST-API-Admin, JSON-API „Read-Write“ | eigenes Profil: Log View „Read-Write“, Device Manager „Read-Only“, sonst „None“ | Wer hat eine Änderung an der FortiGate gemacht | `modules/monitoring/fortigate/` | Die Log-Suche legt eine Suchaufgabe an; mit „Read“ lehnt der FortiAnalyzer ab |
+| NetBird | Token eines Dienstkontos | nur `GET` auf die Management-API | Peers, Netze, Richtlinien, Ereignisse | `modules/monitoring/netbird/` | Dienstkonto mit Leserolle |
+| NetBox | API-Token | Token ohne „Write enabled“ anlegen; die Werkbank liest nur | DNS-Abgleich | `modules/monitoring/admin.py`, `compare.py` | nur lesend |
+| NinjaOne | OAuth 2.0 Client Credentials | Scope `monitoring` | Abgleich der Arbeitsplatzrechner | `modules/inventory/ninja.py` | kleinster Scope, der Geräte liest |
+| SMTP-Server | Konto für den Versand | Senden | Benachrichtigungen per Mail | `core/mail.py` | eigenes Konto nur für den Versand |
+| Power-Automate-Workflow (Teams) | Adresse des Workflows | Aufruf des Workflows | Benachrichtigungen in Teams | `core/notify_channels.py` | Adresse wie ein Geheimnis behandelt (verschlüsselt) |
+| KI-Anbieter (freiwillig, Vorgabe aus) | API-Schlüssel | Abruf von Texten | Beschreibungen von Einstellungen, Vorschläge | `core/ai.py` | übergibt keine Werte, keine Personen- oder Firmennamen |
+
+## Abgleich
+
+| Datum | Ergebnis | Entzogen |
+|---|---|---|
+| – | noch nicht durchgeführt | – |

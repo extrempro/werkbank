@@ -9,6 +9,9 @@ on:
     branches-ignore: [main]
   pull_request:
     branches: [main]
+  # Täglich zusätzlich, damit neue Lücken in Abhängigkeiten auch ohne Änderung auffallen
+  schedule:
+    - cron: "17 3 * * *"
   workflow_dispatch:
 
 permissions:
@@ -47,6 +50,35 @@ jobs:
           for f in README.md LICENSE CLAUDE.md SECURITY.md CONTRIBUTING.md CODE_OF_CONDUCT.md CHANGELOG.md docs/spec.md; do
             test -s "$f" || { echo "Fehlt oder leer: $f"; exit 1; }
           done
+
+  critical-paths:
+    # Ändert ein PR eine Datei aus .github/sicherheitskritisch.txt, muss er auch den
+    # Sicherheitsnachweis ergänzen (Nachprüfung mit unabhängigem Prüfer, siehe CLAUDE.md).
+    name: Sicherheitskritische Pfade
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - name: Geänderte Dateien gegen die Liste prüfen
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        # Ohne Umbenennungen (sonst nur der neue Name), Namen ungeschützt und NUL-getrennt.
+        # Skript und Liste kommen aus dem Stand von main, damit ein PR seine eigene Prüfung
+        # nicht abschwächen kann; neu angelegt (noch nicht auf main) gilt der Stand des PRs.
+        run: |
+          git -c core.quotePath=false diff --name-only -z --no-renames "$BASE_SHA...$HEAD_SHA" > changed.txt
+          git ls-files -z > files.txt
+          mkdir -p base
+          git show "$BASE_SHA:.github/scripts/critical_paths.py" > base/critical_paths.py 2>/dev/null \
+            || cp .github/scripts/critical_paths.py base/critical_paths.py
+          git show "$BASE_SHA:.github/sicherheitskritisch.txt" > base/sicherheitskritisch.txt 2>/dev/null \
+            || cp .github/sicherheitskritisch.txt base/sicherheitskritisch.txt
+          # Gegen die Liste von main prüfen; zusätzlich gegen die des PRs (neue Muster greifen sofort)
+          python3 base/critical_paths.py base/sicherheitskritisch.txt changed.txt
+          python3 base/critical_paths.py .github/sicherheitskritisch.txt changed.txt files.txt
 
   backend:
     name: Backend (Lint, Typen, Tests)

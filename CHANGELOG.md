@@ -4,6 +4,18 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+### Geändert
+
+- **Abgleich mit dem gemeinsamen Standard für eigene Web-Apps.**
+  - Schutzbedarf „hoch“ festgelegt (`docs/spec.md` 3.3); neuer Berechtigungsnachweis `docs/berechtigungen.md` für alle Anbindungen.
+  - Sicherheitskritische Pfade in `.github/sicherheitskritisch.txt`; der neue CI-Schritt „Sicherheitskritische Pfade“ verlangt bei solchen Änderungen einen Eintrag im Sicherheitsnachweis.
+  - Release mit Trivy-Prüfung des fertigen Images, SBOM (CycloneDX) am Release und Herkunftsnachweis des Images.
+  - Compose: Grenzen für Speicher und CPU je Dienst (über `.env` anpassbar), Log-Rotation 3 × 10 MB.
+  - `.npmrc` mit 7 Tagen Wartezeit und ohne Installationsskripte in `frontend/` und `e2e/`.
+  - CI läuft zusätzlich täglich.
+  - `CLAUDE.md`: Regeln zu Fragen, Tests, fremden Inhalten, Zugangsdaten, Sicherheitsregeln und Sitzungs-Links; Pflichten für kritische Pfade, Funde und Anbindungen.
+  - `docs/datenschutz.md`: Vorschläge für alle offenen Speicherfristen (mit dem DSB abzustimmen); `docs/entscheidungen.md` neu.
+
 ## [0.273.0] – 2026-12-11
 
 ### Neu

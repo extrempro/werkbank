@@ -89,6 +89,8 @@ class VapidKeys:
 
 
 def generate_vapid_keys() -> VapidKeys:
+    # VAPID (RFC 8292) schreibt P-256 vor; Browser nehmen keine andere Kurve an.
+    # nosemgrep: python.cryptography.security.insufficient-ec-key-size.insufficient-ec-key-size
     private = ec.generate_private_key(ec.SECP256R1())
     pem = private.private_bytes(
         serialization.Encoding.PEM,
@@ -149,6 +151,8 @@ def encrypt(
     receiver_public = b64url_decode(p256dh)
     auth_secret = b64url_decode(auth)
     receiver = ec.EllipticCurvePublicKey.from_encoded_point(ec.SECP256R1(), receiver_public)
+    # Inhaltsverschlüsselung für Web Push (RFC 8291) ist auf P-256 festgelegt.
+    # nosemgrep: python.cryptography.security.insufficient-ec-key-size.insufficient-ec-key-size
     sender = sender_key or ec.generate_private_key(ec.SECP256R1())
     sender_public = _public_bytes(sender.public_key())
     shared = sender.exchange(ec.ECDH(), receiver)

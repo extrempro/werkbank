@@ -152,6 +152,59 @@ Status: ✅ umgesetzt und getestet · ⚠️ teilweise · ❌ offen · n/a nicht
 - **Begrenzung:** Anmeldung und Bestätigungs-Link 60 je Minute nachgestellt (429 mit `Retry-After`).
 - **Abhängigkeiten:** `pip-audit` ohne Fund; `npm audit` der Oberfläche ohne Fund; in den Testwerkzeugen (`e2e`) bleibt `glob` 7 über `@lhci/cli` (nur in der CI, die verwundbare Funktion wird dort nicht benutzt).
 
+## Nachprüfung vom 13.12.2026 (Repository, CI und Betrieb)
+
+**Was geprüft wurde:** Abgleich mit dem gemeinsamen Standard für eigene Web-Apps: neue Liste sicherheitskritischer Pfade mit CI-Schritt, Release mit Trivy-Prüfung des Images, SBOM und Herkunftsnachweis, Grenzen und Log-Rotation in Compose, `.npmrc`. Keine Änderung am Code der Anwendung.
+
+**Vorgehen:** eigene Prüfung beim Umsetzen; danach ein unabhängiger Prüfer, der den Code nicht geschrieben hat, mit dem Auftrag, die Änderungen zu brechen (Umgehen der Prüfung, Injection in Workflows, Rechte, Fehlerfälle). Jeder Fund nachgestellt und behoben oder begründet.
+
+### Funde des unabhängigen Prüfers
+
+| # | Fund | Schwere | Stand |
+|---|---|---|---|
+| P7 | Ein Muster der Liste traf keine Datei (Bereichstrennung im IT-Monitoring liegt eine Ebene tiefer). | mittel | ✅ behoben; der CI-Schritt bricht jetzt ab, wenn ein Muster keine Datei trifft |
+| P8 | Umbenennen einer kritischen Datei (mit Änderung) umging die Prüfung, weil nur der neue Name gemeldet wurde; Dateinamen mit Sonderzeichen kamen geschützt in Anführungszeichen und passten nicht. | mittel | ✅ behoben: `--no-renames`, `-z`, `core.quotePath=false` |
+| P9 | Skript und Liste liefen aus dem Stand des PRs; ein PR konnte seine eigene Prüfung abschwächen. | mittel | ✅ behoben: Prüfung mit Skript und Liste aus `main`, zusätzlich mit der Liste des PRs |
+| P10 | Liste unvollständig (öffentliche Bestätigung per Link, WebSocket, Zugriffsprüfungen einzelner Module, Audit, Benachrichtigungen, Netzabfragen der IT-Tools, Migrationen, Abhängigkeiten). | mittel | ✅ ergänzt |
+| P11 | Ein Image, das nach einem Abbruch nachgeholt wird, entstand aus dem aktuellen Stand von `main` statt aus dem Commit des Tags. | niedrig | ✅ behoben: Bau aus dem Commit des Tags, Label `revision` passend |
+| P12 | Der Log-Treiber in Compose überschreibt den des Docker-Hosts; der Hinweis zur zentralen Weitergabe griff so nicht. | niedrig | ✅ Doku angepasst: Sammler auf dem Host oder eigene Override-Datei |
+| P13 | Rechte für den Herkunftsnachweis auf Workflow- statt Job-Ebene; SBOM vor dem Push hochgeladen. | Info | ✅ behoben |
+| P14 | Jede Änderung am Nachweis erfüllt den CI-Schritt; er erinnert, erzwingt aber keinen Inhalt. Tags von Hand könnten ein Release von einem ungeprüften Commit auslösen. | Info | akzeptiert: Lesen des Nachweises gehört zum Mergen; **Betreiber:** Tag-Schutzregel für `v*` in GitHub |
+| E12 | Eine neue Regel von Semgrep meldet P-256 in `core/webpush.py` als zu schwache Kurve. | Info | akzeptiert: Web Push schreibt P-256 vor (RFC 8291, RFC 8292); Browser nehmen keine andere Kurve an. Ausnahme mit Begründung im Code (`nosemgrep`) |
+
+### Ohne Fund geprüft
+
+- Injection in `release.yml`: alle Werte über `env` und in Anführungszeichen, Version per Muster geprüft, Ausgaben nur in `with:`.
+- Reihenfolge: Trivy vor dem Push; bricht Trivy ab oder fehlt die Datenbank, wird nichts veröffentlicht.
+- Der neue CI-Schritt läuft bei PRs aus Forks nur mit Leserechten.
+- Compose: `read_only`, `cap_drop`, `no-new-privileges` unverändert, Grenzen wirksam.
+- `ignore-scripts` bricht nichts (keine Installationsskripte in den Abhängigkeiten).
+
+## Nachprüfung vom 13.12.2026 (Sicherheitsereignisse, 0.274.0)
+
+**Was geprüft wurde:** Zähler abgewiesener Anfragen (`core/security_events.py`, Middleware, Migration 0144), `/metrics` mit Token, Benachrichtigungsart `kern.sicherheit`, neuer Test aller Routen ohne Anmeldung.
+
+**Vorgehen:** eigene Prüfung und Tests; unabhängiger Prüfer mit eigenen Angriffstests gegen die Testumgebung (Token-Varianten, Fluten der Zähler, Unterdrücken und Fluten von Alarmen, Lücken im Routentest).
+
+### Funde des unabhängigen Prüfers
+
+| # | Fund | Schwere | Stand |
+|---|---|---|---|
+| P15 | Der Test aller Routen ließ den WebSocket der Live-Bearbeitung und `/metrics` aus. | mittel | ✅ behoben: eigener Test für WebSockets (ohne Sitzung und mit fremder Origin: Schließen mit 4403), `/metrics` dabei, Zähltest gegen unbemerktes Herausfallen |
+| P16 | Das Token für `/metrics` wurde auch ohne „Bearer“ angenommen, „bearer“ klein abgelehnt; Leerzeichen am Ende in der `.env` sperrte den Endpunkt. | niedrig | ✅ behoben: Schema ohne Groß-/Kleinschreibung, nur „Bearer“, Token getrimmt |
+| P17 | Fehlversuche an `/metrics` wurden weder gezählt noch begrenzt. | niedrig | ✅ behoben: gezählt (401) und Ratenbegrenzung wie bei der Anmeldung |
+| P18 | `/health` schrieb ohne Anmeldung bei jedem Aufruf gezählte Werte in die Datenbank. | niedrig | ✅ behoben: höchstens alle 5 Sekunden |
+| P19 | Einzelne Ereignisse (erste Admin-Anmeldung, Rechteänderung) gingen verloren, wenn der Worker länger als 15 Minuten stand; die Aufnahme einer Person und angelegte oder gelöschte Profile fehlten. | niedrig | ✅ behoben: 24 Stunden zurück, je Eintrag ein Schlüssel, alle Aktionen der Rechteverwaltung |
+| P20 | Abgelaufene Sitzungen in vielen Tabs erzeugen 401 und können die Schwelle „abgewiesene Anfragen“ erreichen; Schwellenalarme können am Stundenwechsel doppelt kommen; das Fenster ist 15 bis 20 Minuten lang. | Info | akzeptiert: höchstens eine Meldung je Art und Stunde, Schwelle einstellbar (`SECURITY_ALARM_DENIED`) |
+
+### Ohne Fund geprüft
+
+- Vergleich des Tokens in konstanter Zeit; ohne Token kein Endpunkt (404), kurzes Token verhindert den Start; Antwort `no-store`, nur Summen und Version.
+- Zähler: feste Menge an Arten, Abschnitte zu 5 Minuten, Aufräumen nach 7 Tagen; keine eingeschleusten Werte möglich; Schreiben im Threadpool, bei Datenbankfehler bleiben die Zahlen im Speicher.
+- Alarmtexte nur mit Art und Uhrzeit, nur für Admins, Link aufs Audit-Log.
+- Reihenfolge der Middleware: zählt auch 429, 403 der Origin-Prüfung und 413.
+- `/metrics` steht im Service Worker unter „nur Netzwerk“.
+
 ## Stand je ASVS-Kapitel (5.0.0)
 
 | Kapitel | Stand | Umsetzung und Belege |
