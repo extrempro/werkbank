@@ -75,6 +75,20 @@ Weitere Module (z. B. Lizenzen, Zertifikate, Firewall-Konfiguration) sollen spä
 | Abhängigkeiten | Dependabot (pip, npm, Docker, Docker Compose, GitHub Actions) |
 | Statische Analyse | CodeQL (GitHub Code Scanning) und Semgrep |
 | Secret Scanning | GitHub Secret Scanning mit Push Protection, zusätzlich Betterleaks (Nachfolger von gitleaks) |
+| Lieferkette | Actions per Commit-SHA, Trivy per Digest; neue Pakete erst nach 7 Tagen (`.npmrc` mit `min-release-age`, `exclude-newer` für uv, Dependabot `cooldown`). Releases mit SBOM (CycloneDX) und Herkunftsnachweis des Images |
+| Sicherheitskritische Pfade | Liste in `.github/sicherheitskritisch.txt`. Ein PR, der eine davon ändert, muss den Sicherheitsnachweis ergänzen (Prüfschritt „Sicherheitskritische Pfade“ in der CI, Pflicht im Branch-Schutz) |
+
+### 3.3 Schutzbedarf
+
+**Hoch.** Gründe: Die Werkbank ist öffentlich erreichbar, hält Anwendungsberechtigungen in Microsoft Graph (darunter Schreibrechte für UTCM-Snapshots und Ticket-Postfächer) und Zugänge zu Monitoring-, Netz- und Geräteverwaltungssystemen. Daraus folgt zusätzlich:
+
+| Pflicht | Umsetzung |
+|---|---|
+| Berechtigungsnachweis | [`docs/berechtigungen.md`](berechtigungen.md), Abgleich je Halbjahr |
+| DAST | automatischer Scan gegen die laufende App in der CI – **offen** (siehe 16) |
+| Externer Penetrationstest | vor großen Änderungen (neue Anbindung mit Schreibrechten, neue öffentliche Route, neues Anmeldeverfahren) und mindestens einmal im Echtbetrieb – **offen** (siehe 16) |
+| Nachprüfung kritischer Änderungen | mit unabhängigem Prüfer, Ergebnis in `docs/security/asvs-l2.md` |
+| Sicherheitsereignisse | Audit-Log (6); Messwerte für das Monitoring und Alarm an die Admins (6) |
 
 ---
 
@@ -1414,6 +1428,9 @@ Ein Ordner `powershell/` kommt mit den Diensten, die PowerShell brauchen (Phase 
 | 12 | ASVS-Version | Entschieden: OWASP ASVS 5.0.0 |
 | 16 | Evergreen: BR-Vorlage | Hinfällig: Seit dem Umbau in 0.76 ist Evergreen nur noch für die IT, ohne Vorlage an Betriebsrat und Geschäftsführung |
 | 17 | Evergreen: Steckbrief automatisch | Entschieden: Phasen und Steckbrief per KI (eigener Schalter in der Verwaltung), Regeln als Ersatz. Seit 0.182 schlägt die KI auch Texte für die Bewertung vor; übernommen wird nur von Hand, die Mitbestimmung entscheidet immer ein Mensch (8.4). Freigabe des Anbieters für diesen Zweck klärt der Betreiber mit dem Datenschutz |
+| 18 | DAST | Offen: automatischer Scan (OWASP ZAP) gegen das E2E-Image in der CI, angemeldet mit Testkonten je Rolle. Wartet auf die Festlegung des ZAP-Images per Digest |
+| 19 | Penetrationstest | Offen: externer Penetrationstest der öffentlich erreichbaren Werkbank; Termin legt der Betreiber fest |
+| 20 | Opengrep | Offen: Semgrep durch Opengrep ersetzen (gleiche Regeln, dateiübergreifende Taint-Analyse, offene Lizenz); Einbindung per Version und Signaturprüfung |
 
 ### Listen M365-Änderungen und Neuerungen (seit 0.208)
 

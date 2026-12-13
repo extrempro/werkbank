@@ -41,6 +41,7 @@ Notieren: Verzeichnis-ID, Anwendungs-ID „Werkbank“, Anwendungs-ID „Werkban
 | `ENVIRONMENT` | `production` |
 | `WERKBANK_BACKUP_DIR` | freiwillig: Zielordner der Datensicherung auf dem Host, z. B. ein NAS-Mount (UID 10001 muss schreiben dürfen); ohne Angabe das Volume `backups` |
 | `ENABLE_TEST_LOGIN` | `false` |
+| `WERKBANK_WEB_MEMORY`, `WERKBANK_WORKER_MEMORY`, `WERKBANK_DB_MEMORY` (und `…_CPUS`) | freiwillig: Grenzen je Dienst, Vorgabe 1 GB und 2 CPUs |
 
 - [ ] Projekt bauen und starten; `web`, `worker` und `db` sind „healthy“
 
@@ -51,6 +52,12 @@ Notieren: Verzeichnis-ID, Anwendungs-ID „Werkbank“, Anwendungs-ID „Werkban
 - [ ] `https://werkbank.example.com/health` antwortet mit `{"status":"ok"}`
 - [ ] WebSockets werden durchgereicht (Upgrade für `/api/doku/live/…`, Live-Bearbeitung der Dokumentation); Zeitlimit für offene Verbindungen mindestens einige Minuten. Ohne WebSockets zeigt eine Doku-Seite dauerhaft „Wird verbunden …“
 - [ ] Der Dienst `web` läuft mit einem Prozess (Vorgabe); die Live-Bearbeitung hält die offenen Seiten im Speicher dieses Prozesses
+
+## 4a. Logs und Herkunft
+
+- [ ] Logs je Container sind auf 3 Dateien à 10 MB begrenzt (Compose-Datei, Treiber `json-file`; die Compose-Datei legt ihn fest und überschreibt damit den Treiber des Docker-Hosts). Für die Weitergabe an ein zentrales System die Log-Dateien der Container mit einem Sammler lesen (z. B. Fluent Bit, Vector oder Promtail auf dem Docker-Host) oder in einer eigenen `docker-compose.override.yml` einen anderen Treiber setzen (dann ohne die Größenoptionen, sie gelten nur für `json-file` und `local`). Dort liegen die Logs getrennt von der Werkbank, ein Angreifer in der App kann sie nicht löschen
+- [ ] Herkunft des Images prüfen (freiwillig, vor einem Update): `gh attestation verify oci://ghcr.io/extrempro/werkbank:<Version> --repo extrempro/werkbank`
+- [ ] SBOM der Version liegt am GitHub Release (`werkbank-<Version>-sbom.cdx.json`)
 
 ## 5. Prüfen
 
