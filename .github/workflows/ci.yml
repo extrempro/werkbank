@@ -128,7 +128,15 @@ jobs:
           sudo apt-get install -y --no-install-recommends postgresql-common
           sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
           sudo apt-get install -y --no-install-recommends postgresql-client-18
-      - run: pytest --maxfail=1
+      - name: Tests
+        # Fehlgeschlagene Tests zusätzlich als Anmerkung am Check (ohne Log lesbar)
+        run: |
+          set -o pipefail
+          pytest --maxfail=1 -rfE 2>&1 | tee pytest.log || {
+            grep -E "^(FAILED|ERROR) " pytest.log | head -5 | sed 's/^/::error::/'
+            grep -E "^E  " pytest.log | head -15 | sed 's/^/::error::/'
+            exit 1
+          }
       - name: Abhängigkeits-Audit
         run: pip install pip-audit && pip-audit
 
