@@ -284,7 +284,8 @@ function NinjaForm({
         <p className="small" id={`${secretHint}-psref`}>
           Einmal am Tag fragt die Werkbank für Lenovo-Geräte, deren Modell ein Maschinentyp ist (z.
           B. 10T700BTGE), die technischen Daten über die PSREF-Schnittstelle von Lenovo ab
-          (psrefapi.lenovo.com). Gesendet wird nur der Maschinentyp, keine Seriennummer.
+          (psrefapi.lenovo.com). Gesendet wird nur der Maschinentyp, keine Seriennummer. Für
+          Monitore kommt der Maschinentyp aus dem Abruf der Garantie bei Lenovo (unten).
         </p>
         <label className="check-label">
           <input

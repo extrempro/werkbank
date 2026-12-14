@@ -18,6 +18,9 @@ import { confirmDialog } from "../../test/confirm";
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
+  // Sortieren wird gemerkt: jeder Test beginnt mit der Vorgabe
+  window.localStorage.removeItem("werkbank-bestand-hardware-ansicht");
+  window.history.replaceState(null, "", window.location.pathname);
 });
 
 function stubFetch(routes: Record<string, unknown>) {
@@ -149,6 +152,35 @@ describe("Hardware-Liste", () => {
     expect(calls.some((call) => call.url.includes("q=cn0f3"))).toBe(true);
   });
 
+  it("zeigt Garantie bis, filtert und sortiert danach", async () => {
+    const kinds = [{ id: 1, name: "Notebook" }];
+    const soon = new Date();
+    soon.setDate(soon.getDate() + 20);
+    const soonText = `${soon.getFullYear()}-${String(soon.getMonth() + 1).padStart(2, "0")}-${String(soon.getDate()).padStart(2, "0")}`;
+    const ending = { ...notebook, warranty_end: soonText, warranty_status: "ok" as const };
+    const none = { ...monitor, warranty_end: null, warranty_status: "nicht_gefunden" as const };
+    const calls = stubFetch({
+      "GET /api/inventory/hardware": { items: [ending, none], total: 2, kinds },
+      "GET /api/inventory/master-data": master,
+    });
+    render(<HardwarePage roles={["Bestand.Reader"]} />);
+    expect(await screen.findByRole("link", { name: "Notebook 14 Zoll" })).toBeTruthy();
+    expect(screen.getByText("endet in 20 Tagen")).toBeTruthy();
+    expect(screen.getByText(formatDay(soonText)).closest("td")).toHaveAttribute(
+      "data-label",
+      "Garantie bis",
+    );
+    expect(within(screen.getByRole("table")).getByText("keine Daten bei Lenovo")).toBeTruthy();
+    fireEvent.change(screen.getByLabelText("Garantie"), { target: { value: "bald" } });
+    await vi.waitFor(() =>
+      expect(calls.some((call) => call.url.includes("warranty=bald"))).toBe(true),
+    );
+    fireEvent.change(screen.getByLabelText("Sortieren"), { target: { value: "garantie-auf" } });
+    await vi.waitFor(() =>
+      expect(calls.some((call) => call.url.includes("sort=garantie-auf"))).toBe(true),
+    );
+  });
+
   it("fragt vor dem Anlegen mit Inventurnummer nach", async () => {
     const calls = stubFetch({
       "GET /api/inventory/hardware": { items: [], total: 0, kinds: [] },
@@ -255,6 +287,7 @@ describe("Hardware mehrfach bearbeiten", () => {
         kind: null,
         sort: "",
         group: "",
+        warranty: "",
       }),
     );
   });
@@ -296,6 +329,76 @@ describe("Gerät", () => {
       psref.url,
     );
     expect(screen.getByText("Alle Merkmale (4)")).toBeTruthy();
+  });
+
+  it("zeigt die Garantie aus Lenovo und fragt sie neu ab", async () => {
+    const lenovo = { ...detail, maker: "Lenovo", model: "21ML0034GE", warranty: null };
+    const warranty = {
+      status: "ok" as const,
+      in_warranty: true,
+      ends_on: "2099-03-14",
+      shipped_on: "2025-03-12",
+      purchased_on: "2025-03-15",
+      country: "Germany",
+      mtm: "21ML0034GE",
+      entries: [
+        { name: "3Y Onsite NBD", type: "Erweiterung", start: "2025-03-15", end: "2099-03-14" },
+        { name: "1Y Depot", type: "Basis", start: "2025-03-15", end: "2026-03-14" },
+      ],
+      error: "",
+      checked_at: "2026-12-13T03:12:00Z",
+    };
+    const calls = stubFetch({
+      "GET /api/inventory/hardware/7": lenovo,
+      "GET /api/inventory/master-data": master,
+      "POST /api/inventory/hardware/7/lenovo": { ...lenovo, warranty, warranty_end: "2099-03-14" },
+    });
+    render(<HardwareDetailPage hardwareId={7} tab="technik" roles={["Bestand.Editor"]} />);
+    const panel = await screen.findByRole("region", { name: /^Garantie/ });
+    expect(within(panel).getByText(/noch nicht abgefragt/)).toBeTruthy();
+    fireEvent.click(within(panel).getByRole("button", { name: "Jetzt bei Lenovo abfragen" }));
+    expect(await screen.findByText("Die Garantie ist aktuell.")).toBeTruthy();
+    expect(calls.some((call) => call.method === "POST" && call.url.endsWith("/lenovo"))).toBe(true);
+    const garantie = screen.getByRole("region", { name: /^Garantie/ });
+    expect(within(garantie).getByText("läuft")).toBeTruthy();
+    expect(within(garantie).getByText("3Y Onsite NBD")).toBeTruthy();
+    expect(within(garantie).getByText("Erweiterung")).toBeTruthy();
+    expect(within(garantie).getByText("15.03.2025", { selector: "dd" })).toBeTruthy();
+  });
+
+  it("zeigt Lesern die Garantie ohne Abfrage und anderen Herstellern keinen Abschnitt", async () => {
+    stubFetch({
+      "GET /api/inventory/hardware/7": {
+        ...detail,
+        maker: "Lenovo",
+        warranty: {
+          status: "nicht_gefunden",
+          in_warranty: null,
+          ends_on: null,
+          shipped_on: null,
+          purchased_on: null,
+          country: "",
+          mtm: "",
+          entries: [],
+          error: "",
+          checked_at: "2026-12-13T03:12:00Z",
+        },
+      },
+    });
+    const { unmount } = render(
+      <HardwareDetailPage hardwareId={7} tab="technik" roles={["Bestand.Reader"]} />,
+    );
+    const panel = await screen.findByRole("region", { name: /^Garantie/ });
+    expect(within(panel).getByText("keine Daten bei Lenovo")).toBeTruthy();
+    expect(within(panel).queryByRole("button", { name: /bei Lenovo abfragen/ })).toBeNull();
+    unmount();
+    stubFetch({
+      "GET /api/inventory/hardware/7": detail,
+      "GET /api/inventory/master-data": master,
+    });
+    render(<HardwareDetailPage hardwareId={7} tab="technik" roles={["Bestand.Editor"]} />);
+    expect(await screen.findByRole("region", { name: "Technik" })).toBeTruthy();
+    expect(screen.queryByRole("region", { name: /^Garantie/ })).toBeNull();
   });
 
   it("zeigt die Übersicht und den Verlauf", async () => {

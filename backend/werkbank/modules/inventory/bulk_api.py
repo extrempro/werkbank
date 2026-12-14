@@ -31,6 +31,7 @@ from werkbank.modules.inventory.api import (
     Editor,
     HardwareState,
     Reader,
+    WarrantyFilter,
     _model_label,
     active_issue,
     add_event,
@@ -93,6 +94,7 @@ class HardwareExportIn(BaseModel):
     state: HardwareState = "aktiv"
     q: str = Field(default="", max_length=100)
     kind: int | None = Field(default=None, ge=1, le=2_000_000_000)
+    warranty: WarrantyFilter = ""
     # Reihenfolge wie in der Liste
     sort: str = Field(default="", max_length=60, pattern=r"^([a-z_]+-(auf|ab))?$")
     group: str = Field(default="", max_length=40, pattern=r"^[a-z_]*$")
@@ -333,7 +335,7 @@ def export_hardware(body: HardwareExportIn, user: Reader, db: DbDep) -> Response
         wanted = set(body.ids)
         summaries = [entry for entry in summaries if entry.id in wanted]
     else:
-        summaries, _ = filtered_hardware(db, body.state, body.q, body.kind)
+        summaries, _ = filtered_hardware(db, body.state, body.q, body.kind, body.warranty)
     summaries, _groups = arranged_hardware(summaries, body.sort, body.group)
     rows = {
         row.id: row
@@ -357,6 +359,7 @@ def export_hardware(body: HardwareExportIn, user: Reader, db: DbDep) -> Response
             "Standort",
             "Zugeordnet zu",
             "Angeschafft am",
+            "Garantie bis",
             "Herkunft",
             "Status",
             "Ausgemustert am",
@@ -379,6 +382,7 @@ def export_hardware(body: HardwareExportIn, user: Reader, db: DbDep) -> Response
                 entry.place,
                 holder_text(row, known),
                 row.purchased_on,
+                entry.warranty_end,
                 SOURCE_LABELS.get(row.source, row.source),
                 "im Bestand" if row.status == STATUS_ACTIVE else "ausgemustert",
                 row.retired_on,

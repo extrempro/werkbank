@@ -61,7 +61,7 @@ def clean(value: Any, limit: int = TEXT_MAX) -> str:
 
 
 def is_mtm(model: str) -> bool:
-    return bool(_MTM.match(model.strip().upper()))
+    return bool(_MTM.fullmatch(model.strip().upper()))
 
 
 def page_url(value: Any, mtm: str) -> str:

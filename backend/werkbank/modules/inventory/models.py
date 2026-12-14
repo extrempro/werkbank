@@ -76,6 +76,8 @@ class InventoryModel(Base):
     # Grund des letzten Fehlers (leer, wenn der letzte Abruf geklappt hat)
     psref_error: Mapped[str] = mapped_column(String(300), default="", server_default="")
     psref_checked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # Maschinentyp-Modell aus der Lenovo Support-API, wenn der Name keins ist (z. B. Monitore)
+    psref_mtm: Mapped[str] = mapped_column(String(16), default="", server_default="")
 
 
 class InventoryRetireReason(Base):
@@ -897,3 +899,27 @@ class InventoryTicketLink(Base):
     # Objekt-ID aus Entra (Avatar und Profil)
     created_by_oid: Mapped[str] = mapped_column(String(64), default="", server_default="")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class InventoryWarranty(Base):
+    """Garantie eines Geräts laut Lenovo Support-API (ein Eintrag je Gerät, letzter Abruf)."""
+
+    __tablename__ = "inventory_warranties"
+
+    hardware_id: Mapped[int] = mapped_column(
+        ForeignKey("inventory_hardware.id", ondelete="CASCADE"), primary_key=True
+    )
+    # ok, nicht_gefunden, mehrdeutig oder fehler
+    status: Mapped[str] = mapped_column(String(16))
+    in_warranty: Mapped[bool | None] = mapped_column(Boolean)
+    # Spätestes Ende aller Garantien (für Liste, Filter und Sortierung)
+    ends_on: Mapped[date | None] = mapped_column(Date, index=True)
+    shipped_on: Mapped[date | None] = mapped_column(Date)
+    purchased_on: Mapped[date | None] = mapped_column(Date)
+    country: Mapped[str] = mapped_column(String(80), default="", server_default="")
+    # Maschinentyp-Modell aus der Produkt-ID, leer wenn keins erkennbar
+    mtm: Mapped[str] = mapped_column(String(16), default="", server_default="")
+    # Liste aus {"name", "type", "start", "end"}
+    entries: Mapped[list[dict[str, str]] | None] = mapped_column(JSONB)
+    error: Mapped[str] = mapped_column(String(300), default="", server_default="")
+    checked_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))

@@ -696,6 +696,11 @@ export const HELP = {
     text: "Die Nummer des Geräts aus der Inventur. Setzen, ändern und entfernen geht nur mit Rückfrage.",
     topic: ["it-bestand", "hardware"],
   },
+  "bestand.garantie": {
+    term: "Garantie",
+    text: "Die Garantie holt die Werkbank einmal pro Woche bei Lenovo, nur über die Seriennummer. „Endet bald“ heißt: in den nächsten 90 Tagen.",
+    topic: ["it-bestand", "vorgaenge"],
+  },
   "bestand.herkunft": {
     term: "Herkunft",
     text: "Woher das Gerät in der Werkbank kommt: von Hand erfasst oder aus NinjaOne übernommen.",

@@ -35,6 +35,7 @@ from werkbank.modules.inventory.models import (
     InventoryRoom,
     InventorySection,
     InventorySite,
+    InventoryWarranty,
     InventoryWorkplace,
     InventoryWorkplacePurpose,
 )
@@ -276,6 +277,9 @@ class HardwareSummary(BaseModel):
     # Stelle oder Arbeitsplatz als Text, z. B. „ST-004 Sachbearbeitung“
     holder: str | None
     created_at: datetime | None = None
+    # Garantie laut Lenovo: spätestes Ende und Stand des Abrufs (ok, nicht_gefunden, …)
+    warranty_end: date | None = None
+    warranty_status: str | None = None
 
 
 class RetireOut(BaseModel):
@@ -337,6 +341,29 @@ class PsrefOut(BaseModel):
     specs: list[PsrefSpecOut]
 
 
+class WarrantyEntryOut(BaseModel):
+    name: str
+    type: str
+    start: date | None
+    end: date | None
+
+
+class WarrantyOut(BaseModel):
+    """Garantie laut Lenovo Support-API (letzter Abruf)."""
+
+    status: str
+    in_warranty: bool | None
+    ends_on: date | None
+    shipped_on: date | None
+    purchased_on: date | None
+    country: str
+    mtm: str
+    entries: list[WarrantyEntryOut]
+    # Grund des letzten Fehlers; leer, wenn der letzte Abruf geklappt hat
+    error: str
+    checked_at: datetime
+
+
 class LoanRef(BaseModel):
     """Offener Verleih eines Geräts."""
 
@@ -364,6 +391,7 @@ class HardwareOut(HardwareSummary):
     connected_to: LinkedDevice | None
     monitors: list[LinkedDevice]
     psref: PsrefOut | None
+    warranty: WarrantyOut | None = None
     loan: LoanRef | None
     purchased_on: date | None
     holder_ref: HolderOut | None
@@ -532,14 +560,31 @@ def holder_text(row: InventoryHardware, known: Holders | None) -> str | None:
     return None
 
 
+Warranties = dict[int, tuple[str, date | None]]
+
+
+def warranties(db: Session) -> Warranties:
+    """Stand und Ende der Garantie je Gerät (nur Geräte, die bei Lenovo abgefragt wurden)."""
+    return {
+        hardware_id: (state, ends)
+        for hardware_id, state, ends in db.execute(
+            select(
+                InventoryWarranty.hardware_id, InventoryWarranty.status, InventoryWarranty.ends_on
+            )
+        ).all()
+    }
+
+
 def _summary(
     row: InventoryHardware,
     kinds: dict[int, str],
     models: dict[int, tuple[str, str]],
     places: dict[int, str] | None = None,
     known: Holders | None = None,
+    guarantees: Warranties | None = None,
 ) -> HardwareSummary:
     maker, model = models.get(row.model_id, (None, None)) if row.model_id else (None, None)
+    state, ends = (guarantees or {}).get(row.id, (None, None))
     return HardwareSummary(
         id=row.id,
         name=row.name,
@@ -555,6 +600,8 @@ def _summary(
         place=(places or {}).get(row.room_id) if row.room_id else None,
         holder=holder_text(row, known),
         created_at=row.created_at,
+        warranty_end=ends,
+        warranty_status=state,
     )
 
 
@@ -596,6 +643,45 @@ def loan_ref(loan: InventoryLoan | None) -> LoanRef | None:
     )
 
 
+def warranty_out(row: InventoryWarranty | None) -> WarrantyOut | None:
+    if row is None:
+        return None
+    entries: list[WarrantyEntryOut] = []
+    for item in row.entries or []:
+        if not isinstance(item, dict):
+            continue
+        entries.append(
+            WarrantyEntryOut(
+                name=str(item.get("name") or ""),
+                type=str(item.get("type") or ""),
+                start=_iso_day(item.get("start")),
+                end=_iso_day(item.get("end")),
+            )
+        )
+    entries.sort(key=lambda entry: entry.end or date.min, reverse=True)
+    return WarrantyOut(
+        status=row.status,
+        in_warranty=row.in_warranty,
+        ends_on=row.ends_on,
+        shipped_on=row.shipped_on,
+        purchased_on=row.purchased_on,
+        country=row.country,
+        mtm=row.mtm,
+        entries=entries,
+        error=row.error,
+        checked_at=row.checked_at,
+    )
+
+
+def _iso_day(value: object) -> date | None:
+    if not isinstance(value, str) or not value:
+        return None
+    try:
+        return date.fromisoformat(value)
+    except ValueError:
+        return None
+
+
 def psref_out(model: InventoryModel | None) -> PsrefOut | None:
     if model is None or not model.psref_status:
         return None
@@ -617,7 +703,15 @@ def psref_out(model: InventoryModel | None) -> PsrefOut | None:
 def hardware_out(db: Session, row: InventoryHardware) -> HardwareOut:
     kinds, models = _names(db)
     known = holders(db) if row.position_id or row.workplace_id else None
-    base = _summary(row, kinds, models, _places(db) if row.room_id else None, known)
+    guarantee = db.get(InventoryWarranty, row.id)
+    base = _summary(
+        row,
+        kinds,
+        models,
+        _places(db) if row.room_id else None,
+        known,
+        {row.id: (guarantee.status, guarantee.ends_on)} if guarantee else None,
+    )
     kind = db.get(InventoryKind, row.kind_id)
     model = db.get(InventoryModel, row.model_id) if row.model_id else None
     retire = None
@@ -672,6 +766,7 @@ def hardware_out(db: Session, row: InventoryHardware) -> HardwareOut:
             if item is not None
         ],
         psref=psref_out(model),
+        warranty=warranty_out(guarantee),
         loan=loan_ref(open_loan(db, row.id)),
         purchased_on=row.purchased_on,
         holder_ref=holder_ref,
@@ -796,6 +891,7 @@ HARDWARE_SORTS: dict[str, Callable[[HardwareSummary], object]] = {
     "standort": lambda entry: entry.place,
     "herkunft": lambda entry: entry.source,
     "angelegt": lambda entry: entry.created_at,
+    "garantie": lambda entry: entry.warranty_end,
 }
 HARDWARE_GROUPS: dict[str, Callable[[HardwareSummary], str]] = {
     "art": lambda entry: entry.kind,
@@ -813,10 +909,33 @@ def arranged_hardware(
     return grouped(rows, group, HARDWARE_GROUPS)
 
 
+WarrantyFilter = Literal["", "bald", "laeuft", "abgelaufen", "keine"]
+# „Garantie endet bald“: so viele Tage im Voraus
+WARRANTY_SOON_DAYS = 90
+
+
+def warranty_matches(entry: HardwareSummary, wanted: str, today: date) -> bool:
+    """Filter nach Garantie; leer: alle."""
+    ends = entry.warranty_end
+    if wanted == "bald":
+        return ends is not None and today <= ends <= today + timedelta(days=WARRANTY_SOON_DAYS)
+    if wanted == "laeuft":
+        return ends is not None and ends >= today
+    if wanted == "abgelaufen":
+        return ends is not None and ends < today
+    if wanted == "keine":
+        return entry.warranty_status is not None and ends is None
+    return True
+
+
 def filtered_hardware(
-    db: Session, state: HardwareState, q: str, kind: int | None
+    db: Session,
+    state: HardwareState,
+    q: str,
+    kind: int | None,
+    warranty: WarrantyFilter = "",
 ) -> tuple[list[HardwareSummary], dict[int, str]]:
-    """Treffer nach Status, Art und Suche; zweiter Wert: Arten mit diesem Status."""
+    """Treffer nach Status, Art, Garantie und Suche; zweiter Wert: Arten mit diesem Status."""
     query = select(InventoryHardware)
     if state != "alle":
         query = query.where(InventoryHardware.status == state)
@@ -826,10 +945,14 @@ def filtered_hardware(
     kinds, models = _names(db)
     places = _places(db)
     known = holders(db)
-    summaries = [_summary(row, kinds, models, places, known) for row in rows]
+    guarantees = warranties(db)
+    summaries = [_summary(row, kinds, models, places, known, guarantees) for row in rows]
     present = {entry.kind_id: entry.kind for entry in summaries}
     if kind is not None:
         summaries = [entry for entry in summaries if entry.kind_id == kind]
+    if warranty:
+        today = now_utc().date()
+        summaries = [entry for entry in summaries if warranty_matches(entry, warranty, today)]
     needle = q.strip().casefold()
     if needle:
         summaries = [
@@ -864,10 +987,11 @@ def list_hardware(
     limit: Annotated[int, Query(ge=1, le=PAGE_MAX)] = PAGE_SIZE,
     sort: SortQuery = "",
     group: GroupQuery = "",
+    warranty: Annotated[WarrantyFilter, Query()] = "",
 ) -> HardwareListOut:
     """Geräte seitenweise nach Status; ``q`` sucht in Bezeichnung, Art, Hersteller, Modell,
     Serien- und Inventurnummer, Hostname, Standort und Zuordnung."""
-    summaries, present = filtered_hardware(db, state, q, kind)
+    summaries, present = filtered_hardware(db, state, q, kind, warranty)
     summaries, groups = arranged_hardware(summaries, sort, group)
     return HardwareListOut(
         items=summaries[offset : offset + limit],
