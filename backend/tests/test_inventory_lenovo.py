@@ -169,9 +169,11 @@ def test_unreadable_answer_is_an_error() -> None:
 
     # Sehr tief verschachtelt: je nach Python-Build lesbar (dann ohne Treffer) oder ein
     # Abruffehler, aber nie ein unbehandelter Absturz.
-    with httpx.Client(transport=httpx.MockTransport(deep)) as http:
-        with contextlib.suppress(LenovoError):
-            assert fetch_with(http, CLIENT_ID, ["ABCD1234"]) == []
+    with (
+        httpx.Client(transport=httpx.MockTransport(deep)) as http,
+        contextlib.suppress(LenovoError),
+    ):
+        assert fetch_with(http, CLIENT_ID, ["ABCD1234"]) == []
 
 
 # --- mit Datenbank --------------------------------------------------------------------
