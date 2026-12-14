@@ -919,6 +919,10 @@ class InventoryWarranty(Base):
     country: Mapped[str] = mapped_column(String(80), default="", server_default="")
     # Maschinentyp-Modell aus der Produkt-ID, leer wenn keins erkennbar
     mtm: Mapped[str] = mapped_column(String(16), default="", server_default="")
+    # Produkt laut Lenovo, wie geliefert (Garantie- oder Produktabfrage), zur Kontrolle
+    product: Mapped[str] = mapped_column(String(200), default="", server_default="")
+    # Warum kein Maschinentyp-Modell ermittelt werden konnte; leer, wenn es klappte
+    mtm_error: Mapped[str] = mapped_column(String(300), default="", server_default="")
     # Liste aus {"name", "type", "start", "end"}
     entries: Mapped[list[dict[str, str]] | None] = mapped_column(JSONB)
     error: Mapped[str] = mapped_column(String(300), default="", server_default="")

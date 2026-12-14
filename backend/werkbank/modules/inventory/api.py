@@ -358,6 +358,9 @@ class WarrantyOut(BaseModel):
     purchased_on: date | None
     country: str
     mtm: str
+    # Produkt laut Lenovo, wie geliefert; Grund, wenn kein Maschinentyp-Modell ermittelt wurde
+    product: str = ""
+    mtm_error: str = ""
     entries: list[WarrantyEntryOut]
     # Grund des letzten Fehlers; leer, wenn der letzte Abruf geklappt hat
     error: str
@@ -667,6 +670,8 @@ def warranty_out(row: InventoryWarranty | None) -> WarrantyOut | None:
         purchased_on=row.purchased_on,
         country=row.country,
         mtm=row.mtm,
+        product=row.product,
+        mtm_error=row.mtm_error,
         entries=entries,
         error=row.error,
         checked_at=row.checked_at,

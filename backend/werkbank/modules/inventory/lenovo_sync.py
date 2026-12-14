@@ -41,8 +41,11 @@ from werkbank.modules.inventory.lenovo import (
     CODE_NOT_FOUND,
     Fetcher,
     LenovoError,
+    ProductFetcher,
     WarrantyResult,
     fetch,
+    fetch_products,
+    mtm_from_product,
     valid_serial,
 )
 from werkbank.modules.inventory.models import (
@@ -64,6 +67,19 @@ REFRESH_AFTER = timedelta(days=7)
 RETRY_AFTER_ERROR = timedelta(days=1)
 # Abruf auf Klick: höchstens einmal je Minute und Gerät (auch nach Fehlern, auch parallel)
 MANUAL_LIMITER = RateLimiter(window_seconds=60.0)
+# … und höchstens so viele Abrufe je Person und Minute (Garantie- und PSREF-Knopf zusammen)
+PERSON_LIMIT = 10
+
+
+def manual_wait(user_id: object, hardware_id: int) -> str | None:
+    """Warum diese Person dieses Gerät gerade nicht bei Lenovo abfragen darf; None: darf."""
+    if not MANUAL_LIMITER.hit(f"lenovo-person:{user_id}", PERSON_LIMIT).allowed:
+        return TOO_MANY
+    if not MANUAL_LIMITER.hit(f"lenovo:{hardware_id}", 1).allowed:
+        return TOO_SOON
+    return None
+
+
 DEVICES_PER_RUN = 500
 PAUSE_SECONDS = 1.0
 
@@ -138,6 +154,8 @@ def _store(
         entry.purchased_on = None
         entry.country = ""
         entry.mtm = ""
+        entry.product = ""
+        entry.mtm_error = ""
         entry.entries = []
         return entry.status
     entry.status = STATUS_OK
@@ -147,6 +165,8 @@ def _store(
     entry.purchased_on = result.purchased
     entry.country = result.country
     entry.mtm = result.mtm
+    entry.product = result.product
+    entry.mtm_error = ""
     entry.entries = [
         {
             "name": item.name,
@@ -166,19 +186,71 @@ def _store(
                 text=f"Kaufdatum {result.purchased:%d.%m.%Y} von Lenovo übernommen",
             )
         )
-    model = db.get(InventoryModel, row.model_id) if row.model_id else None
-    if (
-        model is not None
-        and result.mtm
-        and not is_mtm(model.name.strip().upper())
-        and model.psref_mtm != result.mtm
-        and not model.psref_mtm
-    ):
-        model.psref_mtm = result.mtm
-        # PSREF fragt das Modell beim nächsten Lauf ab
-        model.psref_checked_at = None
-        model.psref_status = ""
+    if result.mtm:
+        _remember_mtm(db, row, result.mtm)
     return entry.status
+
+
+def _needs_mtm(db: Session, row: InventoryHardware) -> bool:
+    """Modell ohne Maschinentyp-Modell (Name keins, noch keins von Lenovo): z. B. Monitore."""
+    model = db.get(InventoryModel, row.model_id) if row.model_id else None
+    return model is not None and not is_mtm(model.name.strip().upper()) and not model.psref_mtm
+
+
+def _remember_mtm(db: Session, row: InventoryHardware, mtm: str) -> None:
+    """Maschinentyp-Modell am Modell, wenn sein Name keins ist und noch keins da ist."""
+    if not _needs_mtm(db, row):
+        return
+    model = db.get(InventoryModel, row.model_id)
+    if model is None:
+        return
+    model.psref_mtm = mtm
+    # PSREF fragt das Modell beim nächsten Lauf ab
+    model.psref_checked_at = None
+    model.psref_status = ""
+
+
+def _fill_mtm(
+    db: Session,
+    config: LenovoConfig,
+    rows: Sequence[InventoryHardware],
+    product_fetcher: ProductFetcher,
+) -> None:
+    """Fehlt nach der Garantie das Maschinentyp-Modell (Monitore), nach dem Produkt fragen.
+
+    Ein Fehler hier (z. B. fehlt der Client-ID der Bereich) hält nur den Grund fest; die
+    Garantie bleibt gespeichert.
+    """
+    wanted: list[tuple[InventoryHardware, InventoryWarranty]] = []
+    for row in rows:
+        entry = db.get(InventoryWarranty, row.id)
+        if (
+            entry is not None
+            and entry.status == STATUS_OK
+            and not entry.mtm
+            and _needs_mtm(db, row)
+        ):
+            wanted.append((row, entry))
+    if not wanted:
+        return
+    try:
+        found = product_fetcher(config.client_id, [row.serial.strip() for row, _ in wanted])
+    except LenovoError as exc:
+        logger.warning("Lenovo Produktabfrage: %s", exc)
+        for _, entry in wanted:
+            entry.mtm_error = f"Produktabfrage: {exc}"[:300]
+        return
+    for row, entry in wanted:
+        product = found.get(_key(row.serial))
+        mtm = mtm_from_product(product, row.serial) if product else ""
+        if product:
+            entry.product = product
+        if mtm:
+            entry.mtm = mtm
+            entry.mtm_error = ""
+            _remember_mtm(db, row, mtm)
+        else:
+            entry.mtm_error = "Lenovo nennt zu dieser Seriennummer kein Maschinentyp-Modell."
 
 
 def _store_error(db: Session, row: InventoryHardware, reason: str, now: datetime) -> None:
@@ -202,6 +274,7 @@ def check_devices(
     fetcher: Fetcher,
     now: datetime,
     pause: float = 0.0,
+    product_fetcher: ProductFetcher | None = None,
 ) -> dict[str, int]:
     """Fragt die Geräte in Paketen ab und speichert die Ergebnisse; Zahlen je Stand."""
     counts: dict[str, int] = {}
@@ -232,6 +305,9 @@ def check_devices(
         for row in batch:
             state = _store(db, row, results.get(_key(row.serial)), now)
             counts[state] = counts.get(state, 0) + 1
+        if product_fetcher is not None:
+            db.flush()
+            _fill_mtm(db, config, batch, product_fetcher)
         db.commit()
         if pause and start + BATCH_SIZE < len(usable):
             time.sleep(pause)
@@ -239,7 +315,11 @@ def check_devices(
 
 
 def run_lenovo(
-    db: Session, settings: Settings, fetcher: Fetcher = fetch, pause: float = PAUSE_SECONDS
+    db: Session,
+    settings: Settings,
+    fetcher: Fetcher = fetch,
+    pause: float = PAUSE_SECONDS,
+    product_fetcher: ProductFetcher = fetch_products,
 ) -> dict[str, int]:
     """Ein Lauf über die fälligen Geräte; Zahlen je Stand."""
     config = load_lenovo_config(db, settings)
@@ -259,7 +339,7 @@ def run_lenovo(
         .limit(DEVICES_PER_RUN)
     ).all()
     try:
-        return check_devices(db, config, rows, fetcher, now, pause)
+        return check_devices(db, config, rows, fetcher, now, pause, product_fetcher)
     except LenovoError:
         # Rest beim nächsten Lauf; der Fehler steht an den Geräten des Pakets
         return {}
@@ -277,6 +357,47 @@ def get_lenovo_fetcher() -> Fetcher:
 FetcherDep = Annotated[Fetcher, Depends(get_lenovo_fetcher)]
 
 
+def get_lenovo_product_fetcher() -> ProductFetcher:
+    """In Tests ersetzbar."""
+    return fetch_products
+
+
+ProductFetcherDep = Annotated[ProductFetcher, Depends(get_lenovo_product_fetcher)]
+
+
+TOO_SOON = "Dieses Gerät wurde gerade erst bei Lenovo abgefragt. Bitte warte eine Minute."
+TOO_MANY = "Du hast gerade viele Geräte bei Lenovo abgefragt. Bitte warte eine Minute."
+
+
+def lenovo_mtm_on_demand(
+    db: Session,
+    settings: Settings,
+    row: InventoryHardware,
+    user_id: object,
+    fetcher: Fetcher,
+    product_fetcher: ProductFetcher,
+) -> dict[str, Any] | None:
+    """Für den PSREF-Knopf: fehlt das Maschinentyp-Modell, erst bei Lenovo fragen.
+
+    None, wenn nicht gefragt wurde (ausgeschaltet, kein Lenovo-Gerät); sonst die Angaben für
+    das Audit-Log. Gerade erst gefragt: 429.
+    """
+    config = load_lenovo_config(db, settings)
+    if config is None or not valid_serial(row.serial.strip()) or not _needs_mtm(db, row):
+        return None
+    if db.scalars(lenovo_devices(db).where(InventoryHardware.id == row.id)).first() is None:
+        return None
+    if (wait := manual_wait(user_id, row.id)) is not None:
+        raise HTTPException(status_code=status.HTTP_429_TOO_MANY_REQUESTS, detail=wait)
+    try:
+        counts = check_devices(
+            db, config, [row], fetcher, now_utc(), product_fetcher=product_fetcher
+        )
+    except LenovoError as exc:
+        return {"ergebnis": STATUS_ERROR, "grund": str(exc)[:300], "anlass": "psref"}
+    return {"ergebnis": next(iter(counts), STATUS_ERROR), "anlass": "psref"}
+
+
 @router.post("/hardware/{hardware_id}/lenovo")
 def refresh_lenovo(
     request: Request,
@@ -285,6 +406,7 @@ def refresh_lenovo(
     db: DbDep,
     settings: SettingsDep,
     fetcher: FetcherDep,
+    product_fetcher: ProductFetcherDep,
 ) -> HardwareOut:
     """Fragt die Garantie dieses Geräts sofort bei Lenovo ab."""
     row = db.get(InventoryHardware, hardware_id)
@@ -302,14 +424,13 @@ def refresh_lenovo(
             status_code=status.HTTP_409_CONFLICT,
             detail="Nur für aktive Lenovo-Geräte mit Seriennummer.",
         )
-    if not MANUAL_LIMITER.hit(f"lenovo:{row.id}", 1).allowed:
-        raise HTTPException(
-            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
-            detail="Dieses Gerät wurde gerade erst abgefragt. Bitte warte eine Minute.",
-        )
+    if (wait := manual_wait(user.user_id, row.id)) is not None:
+        raise HTTPException(status_code=status.HTTP_429_TOO_MANY_REQUESTS, detail=wait)
     details: dict[str, Any]
     try:
-        counts = check_devices(db, config, [row], fetcher, now_utc())
+        counts = check_devices(
+            db, config, [row], fetcher, now_utc(), product_fetcher=product_fetcher
+        )
         details = {"ergebnis": next(iter(counts), STATUS_ERROR)}
     except LenovoError as exc:
         details = {"ergebnis": STATUS_ERROR, "grund": str(exc)[:300]}

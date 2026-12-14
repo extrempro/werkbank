@@ -147,7 +147,11 @@ export function WarrantyPanel({
                   : "Lenovo hat zu dieser Seriennummer keine Garantiedaten."}
               </p>
             )}
-            {(warranty.shipped_on || warranty.purchased_on || warranty.country || warranty.mtm) && (
+            {(warranty.shipped_on ||
+              warranty.purchased_on ||
+              warranty.country ||
+              warranty.mtm ||
+              warranty.product) && (
               <dl className="facts">
                 {warranty.shipped_on && (
                   <div>
@@ -173,7 +177,18 @@ export function WarrantyPanel({
                     <dd className="mono">{warranty.mtm}</dd>
                   </div>
                 )}
+                {warranty.product && (
+                  <div>
+                    <dt>Produkt laut Lenovo</dt>
+                    <dd className="mono">{warranty.product}</dd>
+                  </div>
+                )}
               </dl>
+            )}
+            {warranty.status === "ok" && !warranty.mtm && warranty.mtm_error && (
+              <p className="small">
+                Ohne Maschinentyp-Modell gibt es keine Daten aus PSREF. {warranty.mtm_error}
+              </p>
             )}
             {warranty.error && <p className="field-error">Letzter Abruf: {warranty.error}</p>}
             <p className="small">

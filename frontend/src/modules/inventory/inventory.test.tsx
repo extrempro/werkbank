@@ -366,6 +366,36 @@ describe("Gerät", () => {
     expect(within(garantie).getByText("15.03.2025", { selector: "dd" })).toBeTruthy();
   });
 
+  it("zeigt beim Monitor Produkt und Grund, wenn das Maschinentyp-Modell fehlt", async () => {
+    stubFetch({
+      "GET /api/inventory/hardware/7": {
+        ...detail,
+        maker: "Lenovo",
+        warranty: {
+          status: "ok",
+          in_warranty: false,
+          ends_on: "2025-07-01",
+          shipped_on: "2021-12-29",
+          purchased_on: null,
+          country: "DE",
+          mtm: "",
+          product: "MONITORS/THINKVISION/T24I-2L/62B0",
+          mtm_error: "Lenovo nennt zu dieser Seriennummer kein Maschinentyp-Modell.",
+          entries: [],
+          error: "",
+          checked_at: "2026-12-14T10:00:00Z",
+        },
+      },
+    });
+    render(<HardwareDetailPage hardwareId={7} tab="technik" roles={["Bestand.Reader"]} />);
+    const panel = await screen.findByRole("region", { name: /^Garantie/ });
+    expect(within(panel).getByText("MONITORS/THINKVISION/T24I-2L/62B0")).toBeTruthy();
+    expect(
+      within(panel).getByText(/Ohne Maschinentyp-Modell gibt es keine Daten aus PSREF/),
+    ).toBeTruthy();
+    expect(within(panel).queryByText("Maschinentyp-Modell")).toBeNull();
+  });
+
   it("zeigt Lesern die Garantie ohne Abfrage und anderen Herstellern keinen Abschnitt", async () => {
     stubFetch({
       "GET /api/inventory/hardware/7": {
