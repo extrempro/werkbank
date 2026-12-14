@@ -330,8 +330,7 @@ jobs:
                 -config replacer.full_list(0).replacement=$cookie \
                 -config globalexcludeurl.url_list.url(0).regex=.*/auth/logout.* \
                 -config globalexcludeurl.url_list.url(0).enabled=true \
-                -config spider.postform=false \
-                -config ajaxSpider.maxDuration=5" \
+                -config spider.postform=false" \
             || rc=$?
           [ -s zap/zap.json ] || { echo "::error::Kein ZAP-Bericht (rc=$rc)"; exit 1; }
           python3 - <<'PY'
@@ -351,6 +350,12 @@ jobs:
                   risk = alert.get("riskdesc", "")
                   print(f"::warning::ZAP [{profile}] {clean(plugin)} {clean(name)} ({clean(risk)}): {clean(where)}")
           PY
+          # War ZAP angemeldet unterwegs? Die Sitzung muss lange nach der Anmeldung noch benutzt
+          # worden sein (letzte Nutzung mindestens 60 Sekunden nach dem Anlegen).
+          used=$(docker compose -f deploy/docker-compose.yml --env-file deploy/.env exec -T db \
+            psql -U werkbank -d werkbank -Atc "select coalesce(max(extract(epoch from s.last_seen_at - s.created_at))::int, 0) from user_sessions s join users u on u.id = s.user_id where u.entra_oid = 'test:zap-$PROFILE'")
+          echo "Sitzung benutzt bis $used Sekunden nach der Anmeldung"
+          [ "${used:-0}" -ge 60 ] || { echo "::error::ZAP hat die Sitzung kaum benutzt (${used}s): Scan lief vermutlich ohne Anmeldung"; exit 1; }
           # Sitzung noch gültig? Sonst hat der Scan nur die Anmeldeseite gesehen
           status=$(curl -s -o /dev/null -w '%{http_code}' -H "Cookie: $cookie" http://localhost:8080/api/me)
           [ "$status" = 200 ] || { echo "::error::Sitzung nach dem Scan ungültig (Status $status)"; exit 1; }

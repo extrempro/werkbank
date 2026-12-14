@@ -210,6 +210,14 @@ def test_rejects_declarations_in_any_encoding(content: bytes) -> None:
         _xml(content)
 
 
+@pytest.mark.parametrize("encoding", ["bogus", "shift_jis", "idna"])
+def test_unknown_encoding_is_a_clean_rejection(encoding: str) -> None:
+    from werkbank.modules.budget.xlsx_read import _xml
+
+    with pytest.raises(XlsxError, match="keine lesbare"):
+        _xml(f'<?xml version="1.0" encoding="{encoding}"?><workbook/>'.encode())
+
+
 def test_plain_xml_still_reads() -> None:
     from werkbank.modules.budget.xlsx_read import _xml
 

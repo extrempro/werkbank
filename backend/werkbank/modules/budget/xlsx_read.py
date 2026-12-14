@@ -94,7 +94,8 @@ def _check_xml(data: bytes) -> None:
         checker.Parse(data, True)
     except _ForbiddenError as error:
         raise XlsxError("Die Datei enthält nicht erlaubte Angaben.") from error
-    except expat.ExpatError as error:
+    except (expat.ExpatError, ValueError, LookupError) as error:
+        # ValueError/LookupError: unbekannte oder nicht unterstützte Kodierung in der Deklaration
         raise XlsxError("Die Datei ist keine lesbare Excel-Datei.") from error
 
 
