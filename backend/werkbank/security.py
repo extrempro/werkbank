@@ -30,6 +30,9 @@ SECURITY_HEADERS: dict[str, str] = {
     "Permissions-Policy": "camera=(self), microphone=(), geolocation=(), payment=()",
     "Cross-Origin-Opener-Policy": "same-origin",
     "Cross-Origin-Resource-Policy": "same-origin",
+    # Fremde Inhalte nur ohne Anmeldedaten einbinden (alles kommt ohnehin von 'self', siehe CSP);
+    # schützt vor Seitenkanälen über eingebettete fremde Ressourcen
+    "Cross-Origin-Embedder-Policy": "credentialless",
 }
 
 

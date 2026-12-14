@@ -40,6 +40,19 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.274.1",
+    date: "2026-12-14",
+    summary: "Kleine Verbesserungen der Sicherheit.",
+    sections: [
+      {
+        area: "Sicherheit",
+        entries: [
+          "Die Werkbank schützt sich besser gegen eingeschleuste Inhalte, auch beim Einlesen von Excel-Dateien im IT-Budget. Für dich ändert sich nichts.",
+        ],
+      },
+    ],
+  },
+  {
     version: "0.274.0",
     date: "2026-12-13",
     summary: "Die Verwaltung bekommt Sicherheitshinweise, wenn sich Auffälliges häuft.",

@@ -215,6 +215,19 @@ Status: ✅ umgesetzt und getestet · ⚠️ teilweise · ❌ offen · n/a nicht
 | E14 | Kein automatischer Scan der laufenden App. | mittel | ✅ ZAP Baseline in der CI (passiv); Grenzen: ohne Anmeldung und über HTTP ohne TLS (HSTS und Secure-Cookies nicht wirklichkeitsnah). Erster Lauf ohne FAIL; Hinweise: fehlender Cross-Origin-Embedder-Policy-Header, private IP im Code der IT-Tools (Beispielwerte), cachebare statische Dateien. Angemeldeter Scan offen; dessen Bericht nicht als öffentliches Artefakt hochladen |
 | E15 | Opengrep: Signatur des Binärprogramms gegen das Zertifikat aus dem Release-Workflow des Projekts geprüft (die Kette bis Sigstore und das Transparenzlog nicht). Regeln seit Januar 2025 ungepflegt, neue Python-Syntax nur teilweise gelesen. | Info | Wechsel zurückgestellt |
 
+## Nachprüfung vom 14.12.2026 (0.274.1: COEP, XML-Import, angemeldeter Scan)
+
+| # | Fund | Schwere | Stand |
+|---|---|---|---|
+| E16 | Header `Cross-Origin-Embedder-Policy` fehlte (ZAP 90004). | niedrig | ✅ `credentialless`; alle Inhalte kommen laut CSP ohnehin von `self` |
+| E17 | Die Prüfung des Excel-Imports auf DOCTYPE und Entitäten verglich Bytes; bei UTF-16 oder einem DOCTYPE hinter langen Kommentaren griff sie nicht (expat begrenzt Entitäts-Expansion trotzdem, externe Entitäten lädt es nicht). | niedrig | ✅ Prüfung über die Rückmeldungen des Parsers (wie defusedxml, ohne neue Abhängigkeit), Tests für UTF-16, langen Kommentar und Parameter-Entität |
+| E18 | DAST nur ohne Anmeldung. | mittel | ✅ zusätzlich angemeldet je Rolle (Admin, IT-Tools), Abmelden ausgenommen, Sitzung danach geprüft; Bericht nicht öffentlich |
+| P21 | Unabhängiger Prüfer: Eine unbekannte oder nicht unterstützte Kodierung in der XML-Deklaration führte zu einem Fehler 500 statt einer sauberen Ablehnung (schon vorher so). | niedrig | ✅ als „keine lesbare Excel-Datei“ abgelehnt, mit Test |
+| P22 | Unabhängiger Prüfer: Der angemeldete Scan bewies nicht, dass ZAP das Cookie wirklich mitschickte. | mittel | ✅ Job prüft, dass die Sitzung noch mindestens 60 Sekunden nach der Anmeldung benutzt wurde |
+| P23 | Unabhängiger Prüfer: Ein alter Service Worker kann beim Wechsel auf 0.274.1 ein Worker-Skript ohne neuen Header aus dem Cache liefern; der Browser blockiert dann den Worker (PDF im Bild-Umwandler), bis neu geladen wird. | Info | akzeptiert: einmalig beim Update, „Neu laden“ behebt es |
+| E19 | Erster angemeldeter ZAP-Lauf: kein FAIL. Hinweise: CSP der HTML-Vorschau der IT-Tools mit `style-src 'unsafe-inline'` und `https:` für Bilder (gewollt: eigene Seite in `sandbox allow-scripts` ohne Herkunft, `default-src 'none'`, Skript nur per Hash); Einstellungen im `localStorage` (Darstellung, Filter, keine Sitzungsdaten); Zeitstempel in Skripten; private IP als Beispielwert der IT-Tools. | Info | akzeptiert |
+
+
 ## Stand je ASVS-Kapitel (5.0.0)
 
 | Kapitel | Stand | Umsetzung und Belege |

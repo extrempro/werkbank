@@ -187,6 +187,46 @@ def test_rejects_broken_and_dangerous_files() -> None:
         read_first_sheet(buffer.getvalue())
 
 
+@pytest.mark.parametrize(
+    "content",
+    [
+        # Billion Laughs in UTF-16: Bytevergleich mit "<!ENTITY" griffe hier nicht
+        (
+            '<?xml version="1.0" encoding="UTF-16"?><!DOCTYPE x [<!ENTITY a "aaaa">]><workbook/>'
+        ).encode("utf-16"),
+        # DOCTYPE hinter einem langen Kommentar
+        (
+            "<!--"
+            + "x" * 5000
+            + '--><!DOCTYPE workbook SYSTEM "http://example.com/x.dtd"><workbook/>'
+        ).encode(),
+        b'<!DOCTYPE workbook [<!ENTITY % p SYSTEM "file:///etc/passwd">]><workbook/>',
+    ],
+)
+def test_rejects_declarations_in_any_encoding(content: bytes) -> None:
+    from werkbank.modules.budget.xlsx_read import _xml
+
+    with pytest.raises(XlsxError, match="nicht erlaubte Angaben"):
+        _xml(content)
+
+
+@pytest.mark.parametrize("encoding", ["bogus", "shift_jis", "idna"])
+def test_unknown_encoding_is_a_clean_rejection(encoding: str) -> None:
+    from werkbank.modules.budget.xlsx_read import _xml
+
+    with pytest.raises(XlsxError, match="keine lesbare"):
+        _xml(f'<?xml version="1.0" encoding="{encoding}"?><workbook/>'.encode())
+
+
+def test_plain_xml_still_reads() -> None:
+    from werkbank.modules.budget.xlsx_read import _xml
+
+    assert (
+        _xml('<?xml version="1.0" encoding="UTF-16"?><workbook/>'.encode("utf-16")).tag
+        == "workbook"
+    )
+
+
 def test_parses_rows_accounts_and_hints() -> None:
     parsed = parse_sheet(as_sheet(budget_file()))
     assert parsed.year == 2026

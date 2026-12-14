@@ -17,6 +17,7 @@ def test_security_headers_present() -> None:
     response = client.get("/health")
     for name, value in SECURITY_HEADERS.items():
         assert response.headers[name] == value
+    assert response.headers["Cross-Origin-Embedder-Policy"] == "credentialless"
 
 
 def test_api_answers_are_never_stored() -> None:
