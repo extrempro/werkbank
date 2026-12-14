@@ -604,6 +604,11 @@ export const HELP = {
     text: "Summe der gebuchten Rechnungen.",
     topic: ["it-budget", "begriffe"],
   },
+  "budget.offener-rest": {
+    term: "Offener Betrag",
+    text: "Was für den Posten im Geschäftsjahr erwartet ist, minus die schon erfassten Rechnungen, auch die noch zu prüfenden. Gleich ihn mit dem Beleg ab.",
+    topic: ["it-budget", "rechnungen"],
+  },
   "budget.verfuegbar": {
     term: "Verfügbar",
     text: "Geplant minus Ist. Ein negativer Betrag heißt: mehr ausgegeben als geplant.",

@@ -1988,3 +1988,113 @@ def test_items_and_invoices_carry_created_at(db: Session) -> None:
     assert listing["entries"][0]["created_at"]
     overview = manager.get(f"{BASE}/overview", params={"year": year}).json()
     assert overview["items"][0]["item"]["created_at"]
+
+
+@pytest.mark.db
+def test_invoice_suggestion_from_items(db: Session) -> None:
+    manager = client_for(["Budget.Manager"], "vorschlag-verwalter")
+    editor = client_for(["Budget.Editor"], "vorschlag-it")
+    reader = client_for(["Budget.Reader"], "vorschlag-leser")
+    account = post(
+        manager, "/accounts", {"number": "6816", "name": "Wartung", "kind": "laufend"}
+    ).json()
+    partner = post(manager, "/partners", {"name": "Beispiel Wartung GmbH"}).json()
+    other = post(manager, "/partners", {"name": "Beispiel Druck GmbH"}).json()
+    year = manager.get(f"{BASE}/settings").json()["current_year"]
+    item = post(
+        manager,
+        "/items",
+        {
+            "account_id": account["id"],
+            "name": "Wartung Drucker",
+            "amount_cents": 476_000,
+            "net_cents": 400_000,
+            "partner_id": partner["id"],
+        },
+    ).json()
+    second = post(
+        manager,
+        "/items",
+        {
+            "account_id": account["id"],
+            "name": "Wartung Scanner",
+            "amount_cents": 119_000,
+            "partner_id": partner["id"],
+        },
+    ).json()
+    foreign = post(
+        manager,
+        "/items",
+        {"account_id": account["id"], "name": "Toner", "partner_id": other["id"]},
+    ).json()
+    url = f"{BASE}/invoices/suggestion"
+
+    # Ohne Rechnung: der ganze Betrag ist offen, der Partner wird Rechnungssteller.
+    fresh = editor.get(url, params={"items": [item["id"]], "year": year})
+    assert fresh.status_code == 200, fresh.text
+    body = fresh.json()
+    assert (body["year"], body["invoicer_id"], body["notes"]) == (year, partner["id"], [])
+    [line] = body["lines"]
+    assert (line["net_cents"], line["gross_cents"], line["tax_rate_bp"]) == (
+        400_000,
+        476_000,
+        1900,
+    )
+    assert (line["description"], line["closes_item"], line["item_number"]) == (
+        "Wartung Drucker",
+        True,
+        item["number"],
+    )
+
+    # Eine erfasste Abschlagsrechnung (noch zu prüfen) zählt mit: Vorschlag ist der Rest.
+    created = post(
+        editor,
+        "/invoices",
+        {
+            "invoicer_id": partner["id"],
+            "number": "AB-1",
+            "invoice_date": f"{year}-03-01",
+            "lines": [{"item_id": item["id"], "net_cents": 200_000, "closes_item": False}],
+        },
+    )
+    assert created.status_code == 201, created.text
+    [line] = editor.get(url, params={"items": [item["id"]], "year": year}).json()["lines"]
+    assert (line["net_cents"], line["gross_cents"], line["invoiced_net_cents"]) == (
+        200_000,
+        238_000,
+        200_000,
+    )
+
+    # Mehrere Posten desselben Partners: eine Position je Posten, doppelte zählen einmal.
+    several = editor.get(
+        url, params={"items": [item["id"], second["id"], item["id"]], "year": year}
+    ).json()
+    assert [entry["item_id"] for entry in several["lines"]] == [item["id"], second["id"]]
+    assert several["invoicer_id"] == partner["id"]
+
+    # Verschiedene Partner: kein Rechnungssteller, mit Hinweis.
+    mixed = editor.get(url, params={"items": [item["id"], foreign["id"]], "year": year}).json()
+    assert mixed["invoicer_id"] is None
+    assert any("verschiedene Partner" in note for note in mixed["notes"])
+
+    # Abgeschlossen oder außerhalb der Laufzeit: mit Hinweis.
+    closing = manager.post(
+        f"{BASE}/items/{second['id']}/close", json={"year": year}, headers=HEADERS
+    )
+    assert closing.status_code == 200, closing.text
+    closed = editor.get(url, params={"items": [second["id"]], "year": year}).json()
+    assert closed["notes"] == [
+        f"{second['number']} ist für {closed['year_name']} schon abgeschlossen."
+    ]
+    earlier = editor.get(url, params={"items": [item["id"]], "year": year - 1}).json()
+    assert earlier["lines"][0]["net_cents"] == 0
+    assert "läuft" in earlier["notes"][0]
+
+    # Nur wer Rechnungen erfassen darf; unbekannte Posten 404; leer oder zu viele 422.
+    assert reader.get(url, params={"items": [item["id"]]}).status_code == 403
+    assert editor.get(url, params={"items": [999_999]}).status_code == 404
+    assert editor.get(url).status_code == 422
+    assert editor.get(url, params={"items": list(range(1, 52))}).status_code == 422
+    # Der Vorschlag legt nichts an.
+    db.expire_all()
+    assert len(db.scalars(select(BudgetInvoice)).all()) == 1

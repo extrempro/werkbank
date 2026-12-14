@@ -40,6 +40,33 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.275.0",
+    date: "2026-12-14",
+    summary: "Im IT-Budget legst du eine Rechnung direkt aus dem Budgetposten an.",
+    sections: [
+      {
+        area: "IT-Budget",
+        entries: [
+          "In der Ansicht eines Budgetpostens führt „Rechnung erfassen“ jetzt in eine schon ausgefüllte Maske: Rechnungssteller, Posten und der noch offene Betrag im Geschäftsjahr stehen schon drin. Du trägst nur noch Rechnungsnummer und Datum ein und gleichst die Beträge mit dem Beleg ab.",
+          "Für Sammelrechnungen wählst du in der Liste der Budgetposten mehrere Posten aus und tippst auf „Rechnung aus Auswahl“. Jeder Posten wird eine Position.",
+          "Liegt das Rechnungsdatum in einem anderen Geschäftsjahr oder ist ein Posten schon abgeschlossen, weist die Maske darauf hin.",
+        ],
+        images: [
+          {
+            file: "0.275.0-rechnung-aus-posten-vorher.webp",
+            alt: "Vorher: leere Maske Rechnung erfassen, der Rechnungssteller muss erst gesucht werden",
+            caption: "Vorher",
+          },
+          {
+            file: "0.275.0-rechnung-aus-posten-nachher.webp",
+            alt: "Nachher: Maske mit dem Hinweis Aus dem Posten übernommen und schon eingetragenem Rechnungssteller",
+            caption: "Nachher",
+          },
+        ],
+      },
+    ],
+  },
+  {
     version: "0.274.1",
     date: "2026-12-14",
     summary: "Kleine Verbesserungen der Sicherheit.",

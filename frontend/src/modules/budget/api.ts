@@ -678,6 +678,47 @@ export function fetchInvoices(year: number | null): Promise<InvoiceList> {
   );
 }
 
+/** Vorschlag für eine Position: ein Budgetposten mit seinem offenen Rest im Geschäftsjahr. */
+export interface InvoiceSuggestionLine {
+  item_id: number;
+  item_number: string;
+  item_name: string;
+  account_number: string;
+  account_name: string;
+  /** Offener Rest (erwartet minus schon erfasst), netto, mit Steuersatz und Brutto */
+  net_cents: number;
+  tax_rate_bp: number;
+  gross_cents: number;
+  expected_net_cents: number;
+  invoiced_net_cents: number;
+  description: string;
+  closes_item: boolean;
+  contract_title: string | null;
+  partner_id: number | null;
+}
+
+export interface InvoiceSuggestion {
+  year: number;
+  year_name: string;
+  /** Gemeinsamer Partner als Rechnungssteller; null bei verschiedenen Partnern */
+  invoicer_id: number | null;
+  invoicer_name: string | null;
+  lines: InvoiceSuggestionLine[];
+  notes: string[];
+}
+
+/** Vorschlag für eine neue Rechnung aus Budgetposten; der Server speichert dabei nichts. */
+export function fetchInvoiceSuggestion(
+  itemIds: readonly number[],
+  year: number | null,
+): Promise<InvoiceSuggestion> {
+  const query = new URLSearchParams(itemIds.map((id) => ["items", String(id)]));
+  if (year !== null) {
+    query.set("year", String(year));
+  }
+  return getJson<InvoiceSuggestion>(`/api/budget/invoices/suggestion?${query.toString()}`);
+}
+
 export function createInvoice(update: InvoiceUpdate): Promise<Invoice> {
   return postJson<Invoice>("/api/budget/invoices", update);
 }
