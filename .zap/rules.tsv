@@ -1,0 +1,10 @@
+# ZAP Baseline: Regel-ID, Stufe (IGNORE, INFO, WARN, FAIL), Begründung
+# Nicht genannte Regeln bleiben WARN und erscheinen als Hinweis am Check.
+10010	FAIL	(Cookie ohne HttpOnly)
+10020	FAIL	(Schutz vor Clickjacking fehlt)
+10021	FAIL	(X-Content-Type-Options fehlt)
+10023	FAIL	(Debug-Fehlermeldungen)
+10037	FAIL	(Server verrät Technik über X-Powered-By)
+10038	FAIL	(Content-Security-Policy fehlt)
+10054	FAIL	(Cookie ohne SameSite)
+90022	FAIL	(Fehlermeldung der Anwendung verrät Interna)

@@ -23,7 +23,7 @@ env:
   # Betterleaks (MIT) ersetzt gitleaks: gitleaks wird nicht mehr weiterentwickelt, Betterleaks
   # kommt vom selben Autor und liest dieselbe Konfiguration. Release 1.10.1 vom 06.11.2026.
   # Ohne Digest festgelegt (Tag); Update von Hand, Dependabot erfasst Images in `run` nicht.
-  BETTERLEAKS_IMAGE: ghcr.io/betterleaks/betterleaks:v1.10.1
+  BETTERLEAKS_IMAGE: ghcr.io/betterleaks/betterleaks:v1.10.1@sha256:f345c1ac502abc51ec334c3d815ad18a79fb1509555fc4496b2cb88e760681b3
   # Release 0.76.1 vom 21.10.2026, Digest des Images bei Docker Hub
   TRIVY_IMAGE: aquasec/trivy:0.76.1@sha256:790fd66d1697395d8693d1acaa1ea702406a20f109b6fc7bac8db623eca6c06c
 
@@ -32,7 +32,8 @@ jobs:
     name: Semgrep (statische Analyse, XSS)
     runs-on: ubuntu-latest
     container:
-      image: semgrep/semgrep
+      # Version und Digest gemeinsam ändern
+      image: semgrep/semgrep:1.188.0@sha256:6b9720fe4840fd9469f9189ce61a8cfa5ff6200c786e7ef5a822c3ec58f880c8
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Semgrep

@@ -3,7 +3,8 @@
 # Der Release-Workflow baut daraus das veröffentlichte Image.
 
 # --- Frontend bauen ---
-FROM node:26-alpine AS frontend
+# Basis-Images per Digest (Dependabot hebt Tag und Digest gemeinsam)
+FROM node:26-alpine@sha256:86e5f875d14818ce8131f24a3e8936c20694140045b8f03b645e60534852424e AS frontend
 WORKDIR /build
 COPY frontend/package.json frontend/package-lock.json ./
 RUN npm ci --ignore-scripts --no-audit --no-fund
@@ -11,7 +12,7 @@ COPY frontend/ ./
 RUN npm run build
 
 # --- Laufzeit ---
-FROM python:3.14-slim
+FROM python:3.14-slim@sha256:03d49e06b761277805c529646a538515c22d7b1e2240fc62b704b0e027a2ae2e
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
