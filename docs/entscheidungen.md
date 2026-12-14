@@ -4,6 +4,7 @@ Neueste oben. Je Eintrag: Entscheidung, Grund, Version bzw. Datum. Fachliche Ent
 
 | Datum | Entscheidung | Grund |
 |---|---|---|
+| 14.12.2026 | Reine Versionsanhebung in `package.json`, `package-lock.json`, `pyproject.toml`, `uv.lock` löst die Prüfung sicherheitskritischer Pfade nicht aus | jeder Release-PR hebt die Version; ein Sicherheitsnachweis dafür wäre Lärm. Verglichen wird der gelesene Inhalt ohne die eigene Version, im Zweifel zählt die Änderung |
 | 14.12.2026 | **Semgrep bleibt**, Opengrep zurückgestellt | Probelauf mit Opengrep 2.1.0 (Signatur geprüft) und `opengrep-rules`: Regeln seit Januar 2025 ohne Pflege, vier Python-Dateien nur teilweise eingelesen (neue Syntax). Semgrep fest per Version und Digest |
 | 14.12.2026 | Basis-Images und Scanner per Digest | Schutz vor ausgetauschten Images; Dockerfile und Compose hebt Dependabot; Datenbank-Dienst der CI und Scanner von Hand (Dependabot erfasst Images in Workflows nicht) |
 | 14.12.2026 | DAST zunächst passiv (ZAP Baseline) ohne Anmeldung | schnell und ohne Nebenwirkungen; angemeldeter Scan je Rolle folgt (spec 16, Nr. 18) |
