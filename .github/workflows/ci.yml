@@ -87,6 +87,7 @@ jobs:
     if: needs.detect.outputs.backend == 'true'
     services:
       postgres:
+        # Von Hand gleich halten mit deploy/docker-compose.yml (Dependabot erfasst services: nicht)
         image: postgres:18-alpine@sha256:160c9d77c84f677c94b26bd4756374f9e5a482a2d225b727776e4d8ad864bf58
         env:
           POSTGRES_DB: werkbank_test
@@ -229,7 +230,7 @@ jobs:
     needs: [detect, docker]
     if: needs.detect.outputs.docker == 'true'
     env:
-      # Digest gemeinsam mit dem Stand ändern (Stand 14.12.2026)
+      # Von Hand aktualisieren (Dependabot erfasst Images in env nicht); Stand 14.12.2026
       ZAP_IMAGE: zaproxy/zap-stable:latest@sha256:d0fa70b1d435b883ed66ab97f8b50a5406dc75e9fbaeef80a8884293c8f9437c
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -251,16 +252,24 @@ jobs:
           docker run --rm --network host -v "$PWD/zap:/zap/wrk:rw" "$ZAP_IMAGE" \
             zap-baseline.py -t http://localhost:8080 -c rules.tsv -J zap.json -r zap.html -m 3 \
             || rc=$?
+          [ -s zap/zap.json ] || { echo "::error::Kein ZAP-Bericht (rc=$rc)"; exit 1; }
           python3 - <<'PY'
           import json
+
+          def clean(value):
+              text = str(value)[:200]
+              return text.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
+
           data = json.load(open("zap/zap.json"))
           for site in data.get("site", []):
               for alert in site.get("alerts", []):
-                  where = alert["instances"][0]["uri"] if alert.get("instances") else ""
-                  print(f"::warning::ZAP {alert['pluginid']} {alert['name']} ({alert['riskdesc']}): {where}")
+                  where = (alert.get("instances") or [{}])[0].get("uri", "")
+                  plugin, name = alert.get("pluginid", "?"), alert.get("name", "?")
+                  risk = alert.get("riskdesc", "")
+                  print(f"::warning::ZAP {clean(plugin)} {clean(name)} ({clean(risk)}): {clean(where)}")
           PY
-          # 1 = Regel mit FAIL getroffen, 3 = Fehler beim Scan; 2 = nur Warnungen
-          if [ "$rc" = 1 ] || [ "$rc" = 3 ]; then exit 1; fi
+          # 0 = ohne Befund, 2 = nur Warnungen; 1 = Regel mit FAIL, 3 und alles andere = Fehler
+          case "$rc" in 0|2) ;; *) exit 1 ;; esac
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
