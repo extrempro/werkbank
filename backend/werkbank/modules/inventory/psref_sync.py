@@ -19,9 +19,11 @@ from sqlalchemy.orm import Session
 
 from werkbank.config import Settings
 from werkbank.core.app_settings import NINJA_KEY, get_setting
-from werkbank.core.deps import DbDep
+from werkbank.core.deps import DbDep, SettingsDep
 from werkbank.core.sessions import now_utc
 from werkbank.modules.inventory.api import Editor, HardwareOut, ObjectId, _audit, hardware_out
+from werkbank.modules.inventory.lenovo_sync import FetcherDep as LenovoFetcherDep
+from werkbank.modules.inventory.lenovo_sync import ProductFetcherDep, lenovo_mtm_on_demand
 from werkbank.modules.inventory.models import InventoryHardware, InventoryMaker, InventoryModel
 from werkbank.modules.inventory.psref import (
     REFRESH_FAILED,
@@ -137,9 +139,16 @@ def refresh_psref(
     hardware_id: ObjectId,
     user: Editor,
     db: DbDep,
+    settings: SettingsDep,
     fetcher: Annotated[Fetcher, Depends(get_psref_fetcher)],
+    lenovo_fetcher: LenovoFetcherDep,
+    product_fetcher: ProductFetcherDep,
 ) -> HardwareOut:
-    """Fragt PSREF für das Modell dieses Geräts sofort neu ab."""
+    """Fragt PSREF für das Modell dieses Geräts sofort neu ab.
+
+    Fehlt das Maschinentyp-Modell (Monitore), fragt es zuerst bei Lenovo nach, wenn der Abruf
+    der Garantie eingeschaltet ist.
+    """
     row = db.get(InventoryHardware, hardware_id)
     if row is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Nicht gefunden")
@@ -149,12 +158,28 @@ def refresh_psref(
             detail="Der Abruf aus Lenovo PSREF ist in der Verwaltung ausgeschaltet.",
         )
     model = db.get(InventoryModel, row.model_id) if row.model_id else None
+    asked_lenovo = False
+    if model is not None and mtm_for(db, model) is None:
+        asked = lenovo_mtm_on_demand(
+            db, settings, row, user.user_id, lenovo_fetcher, product_fetcher
+        )
+        if asked is not None:
+            asked_lenovo = True
+            _audit(db, request, user, "lenovo_abgerufen", "hardware", row.id, asked)
+            db.commit()
+        db.refresh(model)
     result = refresh_model(db, model, fetcher, now_utc()) if model else None
     if model is None or result is None:
+        db.commit()
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
-            detail="Für dieses Gerät gibt es keine Daten in PSREF (nur Lenovo-Geräte mit "
-            "Maschinentyp-Modell, z. B. 10T700BTGE).",
+            detail=(
+                "Lenovo hat zu diesem Gerät kein Maschinentyp-Modell geliefert, darum gibt es "
+                "keine Daten aus PSREF. Den Grund siehst du unter „Garantie“."
+                if asked_lenovo
+                else "Für dieses Gerät gibt es keine Daten in PSREF (nur Lenovo-Geräte mit "
+                "Maschinentyp-Modell, z. B. 10T700BTGE)."
+            ),
         )
     details: dict[str, Any] = {"ergebnis": result}
     if model.psref_error:

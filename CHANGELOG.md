@@ -4,6 +4,13 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.276.1] – 2026-12-14
+
+### Behoben
+
+- **IT-Bestand: Monitore bekommen ihr Maschinentyp-Modell und damit PSREF.** Die Garantieabfrage liefert bei Monitoren nur den Katalogeintrag ohne Modell (z. B. `…/62B0`). Fehlt danach das Maschinentyp-Modell und hat das Modell keins, fragt die Werkbank zusätzlich `GET /v2.5/Product?Serial=…` ab und liest es aus der vollen Produkt-ID. Gespeichert werden das gelieferte Produkt (`product`) und, wenn es nicht klappt, der Grund (`mtm_error`; Migration `0146`); beides steht im Abschnitt „Garantie“.
+- Der PSREF-Knopf fragt bei Lenovo-Geräten ohne Maschinentyp-Modell zuerst bei Lenovo nach (wenn der Abruf eingeschaltet ist) und nennt sonst den Grund.
+
 ## [0.276.0] – 2026-12-14
 
 ### Neu

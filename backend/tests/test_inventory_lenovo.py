@@ -15,7 +15,7 @@ from sqlalchemy.orm import Session
 
 from tests.test_admin_settings import HEADERS, admin, settings_with_key
 from tests.test_m365_api import client_for
-from werkbank.core.app_settings import encrypt_secret, set_setting
+from werkbank.core.app_settings import NINJA_KEY, encrypt_secret, set_setting
 from werkbank.core.models import AppSetting, AuditLog
 from werkbank.modules.inventory.lenovo import (
     USER_AGENT,
@@ -24,11 +24,13 @@ from werkbank.modules.inventory.lenovo import (
     fetch_with,
     mtm_from_product,
     parse_response,
+    products_with,
     valid_serial,
 )
 from werkbank.modules.inventory.lenovo_sync import (
     LENOVO_KEY,
     get_lenovo_fetcher,
+    get_lenovo_product_fetcher,
     run_lenovo,
 )
 from werkbank.modules.inventory.models import (
@@ -39,7 +41,8 @@ from werkbank.modules.inventory.models import (
     InventoryModel,
     InventoryWarranty,
 )
-from werkbank.modules.inventory.psref_sync import mtm_for
+from werkbank.modules.inventory.psref import PsrefResult, Spec
+from werkbank.modules.inventory.psref_sync import get_psref_fetcher, mtm_for
 
 BASE = "/api/inventory"
 CLIENT_ID = "client-id-nur-fuer-tests"
@@ -103,6 +106,10 @@ def test_parse_response_and_product_id() -> None:
     assert parse_response(answer("PF4XAMPL"))[0].serial == "PF4XAMPL"
     # Produkt-ID ohne Maschinentyp-Modell oder kaputte Daten
     assert mtm_from_product("MONITORS/THINKVISION/T24I") == ""
+    # Eine Seriennummer mit zehn Zeichen ist kein MTM, auch nicht ohne Angabe der Seriennummer
+    assert mtm_from_product("MONITORS/THINKVISION/T24I-2L/62B0/V9AB12CD34") == ""
+    assert mtm_from_product("X/62B0/62B0MAR2EU/62B0MAR2EV", "62B0MAR2EV") == "62B0MAR2EU"
+    assert mtm_from_product("X/21ML/62B0MAR2EU") == ""
     assert mtm_from_product(None) == ""
     broken = parse_response(
         [{"Serial": "X1234", "Warranty": [{"End": "kein Datum"}, "x"], "Purchased": "0001-01-01"}]
@@ -133,7 +140,7 @@ def test_fetch_with_mock_transport() -> None:
     with httpx.Client(transport=httpx.MockTransport(reply), follow_redirects=False) as http:
         found = fetch_with(http, CLIENT_ID, ["PF4XAMPL", "bad,one", "PF5XAMPL"])
         assert [item.serial for item in found] == ["PF4XAMPL", "PF5XAMPL"]
-        with pytest.raises(LenovoError, match="lehnt die Client-ID ab"):
+        with pytest.raises(LenovoError, match="lehnt die Client-ID"):
             fetch_with(http, "falsch", ["PF4XAMPL"])
         with pytest.raises(LenovoError, match="kein JSON"):
             fetch_with(http, CLIENT_ID, ["KAPUTT01"])
@@ -154,6 +161,57 @@ def test_fetch_with_mock_transport() -> None:
     # Nur gültige Seriennummern, sonst nichts
     assert parse_qs(first.content.decode()) == {"Serial": ["PF4XAMPL,PF5XAMPL"]}
     assert len(seen) == 4
+
+
+def test_products_with_mock_transport() -> None:
+    seen: list[httpx.Request] = []
+
+    def reply(request: httpx.Request) -> httpx.Response:
+        seen.append(request)
+        serials = request.url.params.get_list("Serial")
+        if serials == ["VERBOTEN"]:
+            return httpx.Response(403)
+        if serials == ["EINZELN1"]:
+            return httpx.Response(200, json={"ID": "MONITORS/T24I-2L/62B0/62B0MAR2EU"})
+        if serials == ["EINZELN2"]:
+            # Eine ID eines anderen Geräts: nicht zuordnen
+            return httpx.Response(200, json=[{"ID": "MONITORS/62B0/62B0MAR2EU/ZZOTHER1"}])
+        if serials == ["DOPPELT1"]:
+            return httpx.Response(
+                200,
+                json=[
+                    {"ID": "X/1111/1111111111/DOPPELT1"},
+                    {"ID": "X/2222/2222222222/DOPPELT1"},
+                ],
+            )
+        return httpx.Response(
+            200,
+            json=[
+                {"ID": f"MONITORS/THINKVISION/T24I-2L/62B0/62B0MAR2EU/{serial}"}
+                for serial in reversed(serials)
+            ]
+            + [{"ID": "FREMD/0000/0000AAAAAA/ANDERS99"}, "kein Objekt"],
+        )
+
+    with httpx.Client(transport=httpx.MockTransport(reply), follow_redirects=False) as http:
+        found = products_with(http, CLIENT_ID, ["VNA00001", "bad,one", "vna00002"])
+        assert found == {
+            "VNA00001": "MONITORS/THINKVISION/T24I-2L/62B0/62B0MAR2EU/VNA00001",
+            "VNA00002": "MONITORS/THINKVISION/T24I-2L/62B0/62B0MAR2EU/vna00002",
+        }
+        # Eine Seriennummer, ein Ergebnis ohne Seriennummer in der ID
+        assert products_with(http, CLIENT_ID, ["EINZELN1"]) == {
+            "EINZELN1": "MONITORS/T24I-2L/62B0/62B0MAR2EU"
+        }
+        assert products_with(http, CLIENT_ID, ["EINZELN2"]) == {}
+        assert products_with(http, CLIENT_ID, ["DOPPELT1"]) == {}
+        with pytest.raises(LenovoError, match="lehnt die Client-ID"):
+            products_with(http, CLIENT_ID, ["VERBOTEN"])
+        assert products_with(http, CLIENT_ID, ["x,y"]) == {}
+    first = seen[0]
+    assert (first.method, first.url.path) == ("GET", "/v2.5/Product")
+    assert first.url.params.get_list("Serial") == ["VNA00001", "vna00002"]
+    assert first.headers["ClientID"] == CLIENT_ID
 
 
 def test_unreadable_answer_is_an_error() -> None:
@@ -184,7 +242,7 @@ def db(db_session: Session) -> Iterator[Session]:
     def clean_up() -> None:
         db_session.execute(delete(InventoryHardware))
         db_session.execute(delete(InventoryMaker))
-        db_session.execute(delete(AppSetting).where(AppSetting.key == LENOVO_KEY))
+        db_session.execute(delete(AppSetting).where(AppSetting.key.in_([LENOVO_KEY, NINJA_KEY])))
         db_session.commit()
 
     clean_up()
@@ -231,6 +289,23 @@ def enable(db: Session, tmp_path: Path) -> Any:
     return settings
 
 
+class FakeProducts:
+    def __init__(self) -> None:
+        self.calls: list[list[str]] = []
+        self.fail = False
+
+    def __call__(self, client_id: str, serials: Sequence[str]) -> dict[str, str]:
+        assert client_id == CLIENT_ID
+        self.calls.append(list(serials))
+        if self.fail:
+            raise LenovoError("Lenovo lehnt die Client-ID für diese Abfrage ab.")
+        return {
+            serial.upper(): f"MONITORS/THINKVISION/T24I-2L/62B0/62B0MAR2EU/{serial}"
+            for serial in serials
+            if serial.startswith("VN")
+        }
+
+
 class FakeFetcher:
     def __init__(self) -> None:
         self.calls: list[list[str]] = []
@@ -247,6 +322,9 @@ class FakeFetcher:
                 out.append(WarrantyResult(serial=serial, code="101"))
             elif serial == "LEER0001":
                 out.append(WarrantyResult(serial=serial, code="100"))
+            elif serial.startswith("VN"):
+                # Garantie liefert bei Monitoren nur den Katalog ohne Modell
+                out += parse_response(answer(serial, "MONITORS/THINKVISION/T24I-2L/62B0"))
             elif serial.startswith("V5"):
                 out += parse_response(
                     answer(serial, "MONITORS/THINKVISION/T24I-30/63CF/63CFMAT3EU")
@@ -270,11 +348,12 @@ def test_run_lenovo_stores_warranty_purchase_date_and_monitor_mtm(
     hardware(db, "Notebook", "Hersteller A", "Modell X", "FREMD001")
     hardware(db, "Notebook", "Lenovo", "21ML0034GE", "ALT00001", status="ausgemustert")
     fake = FakeFetcher()
+    products = FakeProducts()
 
     # Ausgeschaltet: nichts
     assert run_lenovo(db, settings_with_key(tmp_path), fake, pause=0) == {}
     settings = enable(db, tmp_path)
-    counts = run_lenovo(db, settings, fake, pause=0)
+    counts = run_lenovo(db, settings, fake, pause=0, product_fetcher=products)
     assert counts == {"ok": 4, "nicht_gefunden": 1}
     # Nur aktive Lenovo-Geräte; die mehrdeutige Seriennummer mit Maschinentyp erneut
     assert sorted(fake.calls[0]) == sorted(
@@ -299,10 +378,12 @@ def test_run_lenovo_stores_warranty_purchase_date_and_monitor_mtm(
     model = db.get(InventoryModel, monitor.model_id)
     assert model is not None and model.psref_mtm == "63CFMAT3EU"
     assert mtm_for(db, model) == "63CFMAT3EU"
+    # MTM schon aus der Garantie: keine Produktabfrage
+    assert products.calls == []
 
     # Gleich danach nichts fällig
     fake.calls.clear()
-    assert run_lenovo(db, settings, fake, pause=0) == {}
+    assert run_lenovo(db, settings, fake, pause=0, product_fetcher=products) == {}
     assert fake.calls == []
 
     # Fehler: Grund steht am Gerät, frühere Daten bleiben, morgen erneut
@@ -311,7 +392,7 @@ def test_run_lenovo_stores_warranty_purchase_date_and_monitor_mtm(
     stored.checked_at = datetime.now(UTC) - timedelta(days=8)
     db.commit()
     fake.fail = True
-    assert run_lenovo(db, settings, fake, pause=0) == {}
+    assert run_lenovo(db, settings, fake, pause=0, product_fetcher=products) == {}
     db.expire_all()
     stored = db.get(InventoryWarranty, laptop.id)
     assert stored is not None and stored.status == "ok" and stored.ends_on == date(2028, 3, 14)
@@ -326,11 +407,97 @@ def test_run_lenovo_stores_warranty_purchase_date_and_monitor_mtm(
 
     stored.checked_at = datetime.now(UTC) - timedelta(days=8)
     db.commit()
-    assert run_lenovo(db, settings, gone, pause=0) == {"nicht_gefunden": 1}
+    assert run_lenovo(db, settings, gone, pause=0, product_fetcher=products) == {
+        "nicht_gefunden": 1
+    }
     db.expire_all()
     stored = db.get(InventoryWarranty, laptop.id)
     assert stored is not None and stored.status == "nicht_gefunden"
     assert (stored.ends_on, stored.entries, stored.in_warranty) == (None, [], None)
+
+
+@pytest.mark.db
+def test_monitor_mtm_from_product_query(db: Session, tmp_path: Path) -> None:
+    monitor = hardware(db, "Monitor", "Lenovo", "T24i-2L", "VNA00001")
+    other = hardware(db, "Monitor", "Lenovo", "T24mv-30", "VNB00002")
+    settings = enable(db, tmp_path)
+    fake, products = FakeFetcher(), FakeProducts()
+    assert run_lenovo(db, settings, fake, pause=0, product_fetcher=products) == {"ok": 2}
+    assert products.calls == [["VNA00001", "VNB00002"]]
+    db.expire_all()
+    entry = db.get(InventoryWarranty, monitor.id)
+    assert entry is not None
+    assert (entry.mtm, entry.mtm_error) == ("62B0MAR2EU", "")
+    assert entry.product == "MONITORS/THINKVISION/T24I-2L/62B0/62B0MAR2EU/VNA00001"
+    model = db.get(InventoryModel, monitor.model_id)
+    assert model is not None and model.psref_mtm == "62B0MAR2EU"
+
+    # Lehnt Lenovo die Produktabfrage ab: Garantie bleibt, Grund steht am Gerät
+    third = hardware(db, "Monitor", "Lenovo", "E24-28", "VNC00003")
+    products.fail = True
+    assert run_lenovo(db, settings, fake, pause=0, product_fetcher=products) == {"ok": 1}
+    db.expire_all()
+    failed = db.get(InventoryWarranty, third.id)
+    assert failed is not None and failed.status == "ok" and failed.ends_on is not None
+    assert failed.mtm == "" and failed.mtm_error.startswith("Produktabfrage: Lenovo lehnt")
+    assert failed.product == "MONITORS/THINKVISION/T24I-2L/62B0"
+    assert db.get(InventoryWarranty, other.id).mtm == "62B0MAR2EU"  # type: ignore[union-attr]
+
+
+@pytest.mark.db
+def test_psref_button_asks_lenovo_for_the_monitor_mtm(db: Session, tmp_path: Path) -> None:
+    monitor = hardware(db, "Monitor", "Lenovo", "T24i-2L", "VNA00001")
+    settings = enable(db, tmp_path)
+    set_setting(db, NINJA_KEY, {"enabled": False, "psref_enabled": True}, None)
+    db.commit()
+    asked: list[str] = []
+
+    def psref(mtm: str) -> PsrefResult:
+        asked.append(mtm)
+        return PsrefResult(
+            name="ThinkVision T24i-2L",
+            url="https://psref.lenovo.com/Detail/X?M=62B0MAR2EU",
+            specs=(Spec("Panel", "IPS"),),
+        )
+
+    fake, products = FakeFetcher(), FakeProducts()
+    editor = client_for(
+        ["Bestand.Editor"], "psref-monitor", settings_key_file=settings.settings_key_file
+    )
+    overrides = cast(FastAPI, editor.app).dependency_overrides
+    overrides[get_lenovo_fetcher] = lambda: fake
+    overrides[get_lenovo_product_fetcher] = lambda: products
+    overrides[get_psref_fetcher] = lambda: psref
+    done = editor.post(f"{BASE}/hardware/{monitor.id}/psref", headers=HEADERS)
+    assert done.status_code == 200, done.text
+    assert asked == ["62B0MAR2EU"]
+    assert done.json()["psref"]["name"] == "ThinkVision T24i-2L"
+    assert done.json()["warranty"]["mtm"] == "62B0MAR2EU"
+    audit = db.scalars(
+        select(AuditLog).where(
+            AuditLog.action == "bestand.lenovo_abgerufen", AuditLog.object_id == str(monitor.id)
+        )
+    ).first()
+    assert audit is not None and audit.details == {"ergebnis": "ok", "anlass": "psref"}
+
+    # Kein MTM bei Lenovo: 409 mit Verweis auf die Garantie, die Garantie ist gespeichert
+    other = hardware(db, "Monitor", "Lenovo", "E24-28", "VNX00009")
+    products.fail = True
+    refused = editor.post(f"{BASE}/hardware/{other.id}/psref", headers=HEADERS)
+    assert refused.status_code == 409
+    assert "kein Maschinentyp-Modell geliefert" in refused.json()["detail"]
+    db.expire_all()
+    assert db.get(InventoryWarranty, other.id).mtm_error  # type: ignore[union-attr]
+    failed_audit = db.scalars(
+        select(AuditLog).where(
+            AuditLog.action == "bestand.lenovo_abgerufen", AuditLog.object_id == str(other.id)
+        )
+    ).first()
+    assert failed_audit is not None
+    assert (failed_audit.details or {}).get("anlass") == "psref"
+    # Gleich noch einmal: erst nach einer Minute
+    again = editor.post(f"{BASE}/hardware/{other.id}/psref", headers=HEADERS)
+    assert again.status_code == 429
 
 
 @pytest.mark.db
@@ -377,7 +544,9 @@ def test_warranty_in_view_list_export_and_refresh(db: Session, tmp_path: Path) -
     assert editor.post(failing, headers=HEADERS).status_code == 429
     fake.fail = False
     audit = db.scalars(
-        select(AuditLog).where(AuditLog.action == "bestand.lenovo_abgerufen")
+        select(AuditLog).where(
+            AuditLog.action == "bestand.lenovo_abgerufen", AuditLog.object_id == str(laptop.id)
+        )
     ).first()
     assert audit is not None and audit.details == {"ergebnis": "ok"}
     other = db.scalars(

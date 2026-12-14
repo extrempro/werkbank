@@ -70,6 +70,10 @@ export interface WarrantyInfo {
   country: string;
   /** Maschinentyp-Modell aus der Seriennummer; leer, wenn keins erkennbar */
   mtm: string;
+  /** Produkt laut Lenovo, wie geliefert (zur Kontrolle) */
+  product?: string;
+  /** Warum kein Maschinentyp-Modell ermittelt werden konnte; leer, wenn es klappte */
+  mtm_error?: string;
   entries: WarrantyEntry[];
   /** Grund des letzten Fehlers; leer, wenn der letzte Abruf geklappt hat */
   error: string;

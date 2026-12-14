@@ -257,6 +257,21 @@ Neu: `modules/inventory/lenovo.py` (Anfragen ins Internet, in der Liste der sich
 
 **Ohne Fund geprüft:** Zugriff je Rolle (ohne Anmeldung 401; Leser lesen, Abruf und Verwaltung 403; Verwaltung nur Admins mit frischer Anmeldung), Massenzuweisung, Filter- und Sortierwerte (feste Listen, sonst 422), Zuordnung der Antwort nur über angefragte Seriennummern, Maschinentyp nur bei exaktem Muster, Texte gekürzt und nur als Text dargestellt (kein HTML, keine Links aus Lenovo-Daten), Excel-Spalte als Datumszelle, Kaufdatum nur wenn leer, `psref_mtm` nie überschrieben, ausgemusterte und fremde Geräte nicht abgefragt, Migration mit `CASCADE`.
 
+## Nachprüfung vom 14.12.2026 (0.276.1: Maschinentyp-Modell über die Produktabfrage)
+
+Geändert: `modules/inventory/lenovo.py` (gemeinsame Anfragefunktion an die feste Adresse, neue Abfrage `GET /v2.5/Product?Serial=…` nur für Geräte ohne Maschinentyp-Modell), `lenovo_sync.py`, `psref_sync.py` (PSREF-Knopf fragt bei fehlendem Maschinentyp-Modell zuerst bei Lenovo), Migration `0146`. Unabhängiger Prüfer mit Code, Tests und eigenen Proof-of-Concepts gegen einen nachgestellten Server, danach Nachprüfung der Korrekturen.
+
+| # | Fund | Schwere | Stand |
+|---|---|---|---|
+| P35 | Eine Seriennummer mit zehn Zeichen am Ende der Produkt-ID wurde als Maschinentyp-Modell gelesen und dauerhaft am Modell gespeichert. | mittel | ✅ nur ein Teil, der mit dem davorstehenden Maschinentyp beginnt; eigene Seriennummer am Ende wird abgeschnitten; Tests |
+| P36 | Zuordnung der Antwort: eine einzelne ID eines anderen Geräts oder zwei verschiedene IDs zur selben Seriennummer wurden einem Gerät zugeordnet. | niedrig | ✅ bei zwei IDs nichts zuordnen; Einzel-Rückfall nur, wenn die ID mit dem Modell endet; Tests |
+| P37 | Der Lenovo-Abruf über den PSREF-Knopf stand nicht im Audit-Log. | niedrig | ✅ `bestand.lenovo_abgerufen` mit `anlass: psref`, auch bei 409; Tests |
+| P38 | Begrenzung nur je Gerät; viele Geräte nacheinander konnten das Kontingent der Client-ID aufbrauchen. | niedrig | ✅ zusätzlich 10 Abrufe je Person und Minute für beide Knöpfe; 429 mit Hinweis; Tests |
+| P39 | Eine fremde Seriennummer, die mit dem Maschinentyp beginnt, würde als Maschinentyp-Modell gelesen. | Info | akzeptiert: bei Lenovo-Seriennummern nicht zu erwarten; die gelieferte Produkt-ID steht zur Kontrolle unter „Garantie“ |
+| P40 | Der PSREF-Abruf selbst ist nicht begrenzt (bestand schon vorher). | Info | offen, eigener PR |
+
+**Ohne Fund geprüft:** Parameter- und Header-Injection (Seriennummern geprüft und kodiert, feste Adresse, keine Weiterleitungen), Fehlerbehandlung ohne 500 (Garantie bleibt bei Fehlern der Produktabfrage erhalten), nichts wird überschrieben (`psref_mtm` und `mtm` nur, wenn leer), Rechte (Bearbeiter, serverseitig), Transaktionen beim 409, Ausgabe der Rohdaten nur als Text, Migration `0146`.
+
 ## Stand je ASVS-Kapitel (5.0.0)
 
 | Kapitel | Stand | Umsetzung und Belege |

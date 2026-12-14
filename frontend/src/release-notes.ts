@@ -40,6 +40,20 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.276.1",
+    date: "2026-12-14",
+    summary: "Monitore von Lenovo bekommen jetzt die technischen Daten aus PSREF.",
+    sections: [
+      {
+        area: "IT-Bestand",
+        entries: [
+          "Bei Lenovo-Monitoren fehlte nach dem Abruf der Garantie der Maschinentyp, deshalb gab es keine Daten aus PSREF. Die Werkbank fragt ihn jetzt zusätzlich bei Lenovo ab.",
+          "Tippst du bei einem Monitor auf den Knopf für PSREF, fragt die Werkbank bei Bedarf zuerst selbst bei Lenovo nach. Klappt es nicht, steht der Grund im Abschnitt „Garantie“.",
+        ],
+      },
+    ],
+  },
+  {
     version: "0.276.0",
     date: "2026-12-14",
     summary: "Im IT-Bestand siehst du jetzt die Garantie von Lenovo-Geräten.",
