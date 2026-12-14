@@ -45,7 +45,39 @@ export interface HardwareSummary {
   place: string | null;
   /** Stelle oder Arbeitsplatz als Text; null ohne Zuordnung. */
   holder: string | null;
+  /** Garantie laut Lenovo: spätestes Ende (JJJJ-MM-TT) und Stand des Abrufs */
+  warranty_end?: string | null;
+  warranty_status?: WarrantyStatus | null;
 }
+
+export type WarrantyStatus = "ok" | "nicht_gefunden" | "mehrdeutig" | "fehler";
+
+export interface WarrantyEntry {
+  name: string;
+  /** Basis, Erweiterung, Upgrade, Vertrag … */
+  type: string;
+  start: string | null;
+  end: string | null;
+}
+
+/** Garantie laut Lenovo Support-API (letzter Abruf). */
+export interface WarrantyInfo {
+  status: WarrantyStatus;
+  in_warranty: boolean | null;
+  ends_on: string | null;
+  shipped_on: string | null;
+  purchased_on: string | null;
+  country: string;
+  /** Maschinentyp-Modell aus der Seriennummer; leer, wenn keins erkennbar */
+  mtm: string;
+  entries: WarrantyEntry[];
+  /** Grund des letzten Fehlers; leer, wenn der letzte Abruf geklappt hat */
+  error: string;
+  checked_at: string;
+}
+
+/** Filter der Hardware-Liste nach Garantie; leer: alle */
+export type WarrantyFilter = "" | "bald" | "laeuft" | "abgelaufen" | "keine";
 
 export interface Retire {
   retired_on: string;
@@ -89,6 +121,8 @@ export interface Hardware extends HardwareSummary {
   monitors: LinkedDevice[];
   /** Technische Daten des Modells aus Lenovo PSREF; null, wenn nie abgefragt */
   psref: PsrefInfo | null;
+  /** Garantie laut Lenovo; null, wenn nie abgefragt */
+  warranty?: WarrantyInfo | null;
   /** Offener Verleih, in dem das Gerät gerade ist */
   loan: LoanRef | null;
   /** Anschaffungsdatum JJJJ-MM-TT */
@@ -236,9 +270,14 @@ export function fetchHardwareList(
   offset = 0,
   limit = PAGE_SIZE,
   view?: ListView,
+  warranty: WarrantyFilter = "",
 ): Promise<HardwareList> {
   const params = pageQuery(state, query, offset, limit, view);
-  return getJson(`${BASE}/hardware?${params}${kindId === null ? "" : `&kind=${kindId}`}`);
+  return getJson(
+    `${BASE}/hardware?${params}${kindId === null ? "" : `&kind=${kindId}`}${
+      warranty ? `&warranty=${warranty}` : ""
+    }`,
+  );
 }
 
 export type HardwareBulkField = "room_id" | "kind_id" | "model_id" | "purchased_on";
@@ -266,7 +305,14 @@ export function applyHardwareBulk(
 export function exportHardware(
   filter:
     | { ids: number[] }
-    | { state: ListState; q: string; kind: number | null; sort?: string; group?: string },
+    | {
+        state: ListState;
+        q: string;
+        kind: number | null;
+        sort?: string;
+        group?: string;
+        warranty?: WarrantyFilter;
+      },
 ): Promise<void> {
   return downloadFile(`${BASE}/hardware/export`, filter, "hardware.xlsx");
 }
@@ -1452,6 +1498,52 @@ export function testNinja(): Promise<NinjaTest> {
   return postJson(`${NINJA_ADMIN}/test`);
 }
 
+export interface LenovoStats {
+  devices: number;
+  checked: number;
+  ok: number;
+  not_found: number;
+  ambiguous: number;
+  errors: number;
+  last_checked_at: string | null;
+  /** Modelle (Monitore) mit Maschinentyp-Modell aus Lenovo, davon in PSREF gefunden */
+  models_with_mtm: number;
+  models_in_psref: number;
+}
+
+export interface LenovoSettings {
+  enabled: boolean;
+  client_id_set: boolean;
+  secret_storage_available: boolean;
+  stats: LenovoStats;
+}
+
+export interface LenovoUpdate {
+  enabled: boolean;
+  /** Weglassen: bleibt. Leerer Text: löschen. */
+  client_id?: string;
+}
+
+export interface LenovoTest {
+  /** false: kein Lenovo-Gerät im Bestand, geprüft wurde nur die Anmeldung */
+  serial_checked: boolean;
+  status: WarrantyStatus;
+}
+
+const LENOVO_ADMIN = "/api/admin/settings/lenovo";
+
+export function fetchLenovoSettings(): Promise<LenovoSettings> {
+  return getJson(LENOVO_ADMIN);
+}
+
+export function saveLenovoSettings(update: LenovoUpdate): Promise<LenovoSettings> {
+  return putJson(LENOVO_ADMIN, update);
+}
+
+export function testLenovo(): Promise<LenovoTest> {
+  return postJson(`${LENOVO_ADMIN}/test`);
+}
+
 /** Kenndaten aus NinjaOne am Gerät (Stand des letzten Abgleichs). */
 export interface NinjaFacts {
   hostname?: string;
@@ -2276,3 +2368,19 @@ export function psrefHighlights(psref: PsrefInfo): { label: string; value: strin
 export function refreshPsref(id: number): Promise<Hardware> {
   return postJson(`${BASE}/hardware/${id}/psref`, {}, { quiet: true });
 }
+
+/** Garantie dieses Geräts sofort bei Lenovo abfragen. */
+export function refreshLenovo(id: number): Promise<Hardware> {
+  return postJson(`${BASE}/hardware/${id}/lenovo`, {}, { quiet: true });
+}
+
+/** Tage bis zum Ende der Garantie (negativ: abgelaufen), gerechnet ab heute. */
+export function warrantyDaysLeft(end: string, today = new Date()): number {
+  const [year, month, day] = end.split("-").map(Number);
+  const target = Date.UTC(year ?? 0, (month ?? 1) - 1, day ?? 1);
+  const now = Date.UTC(today.getFullYear(), today.getMonth(), today.getDate());
+  return Math.round((target - now) / 86_400_000);
+}
+
+/** Bis so viele Tage vor dem Ende gilt eine Garantie als „endet bald“ (wie der Filter). */
+export const WARRANTY_SOON_DAYS = 90;

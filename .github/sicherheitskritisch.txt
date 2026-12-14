@@ -79,6 +79,7 @@ backend/werkbank/modules/devices/**
 
 # Anfragen ins Internet (SSRF) und Darstellung fremder Inhalte
 backend/werkbank/modules/tools/net.py
+backend/werkbank/modules/inventory/lenovo.py
 backend/werkbank/modules/tools/html_preview.py
 frontend/src/modules/doku/mermaid.ts
 frontend/public/sw.js

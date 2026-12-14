@@ -4,6 +4,18 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.276.0] – 2026-12-14
+
+### Neu
+
+- **IT-Bestand: Garantie aus der Lenovo Support-API.** Einmal pro Woche je Gerät (Auftrag `bestand.lenovo`, täglich für fällige Geräte, höchstens 500 je Lauf in Paketen zu 50) fragt die Werkbank für aktive Lenovo-Geräte die Garantie bei Lenovo ab; gesendet wird nur die Seriennummer. Gespeichert je Gerät in `inventory_warranties` (Migration `0145`). Mehrdeutige Seriennummern (Code 101) werden mit dem Maschinentyp erneut gefragt.
+  - Reiter „Technik“: Abschnitt „Garantie“ mit Hinweis, Garantien, Liefer- und Kaufdatum, Lieferland und „Jetzt bei Lenovo abfragen“ (`POST /api/inventory/hardware/{id}/lenovo`, Audit `bestand.lenovo_abgerufen`).
+  - Hardware-Liste: Spalte, Sortierung und Filter „Garantie“ (endet in 90 Tagen, läuft, abgelaufen, keine Daten), auch im Excel-Export.
+  - Fehlt das Kaufdatum, übernimmt die Werkbank das von Lenovo (mit Eintrag im Verlauf).
+  - Monitore: Das Maschinentyp-Modell aus der Antwort steht am Modell (`psref_mtm`); damit fragt PSREF auch Monitore ab.
+  - Verwaltung › Verbindungen › „Lenovo Support-API“: Client-ID verschlüsselt, „Verbindung prüfen“, Stand der Abrufe (`/api/admin/settings/lenovo`).
+- `modules/inventory/lenovo.py` in der Liste der sicherheitskritischen Pfade; Berechtigung in `docs/berechtigungen.md`, Datenfluss in `docs/datenschutz.md`.
+
 ## [0.275.0] – 2026-12-14
 
 ### Neu

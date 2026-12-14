@@ -849,3 +849,33 @@ test("IT-Bestand: Vorgang im Prüfblatt entscheiden und weiter zum nächsten", a
   await page.keyboard.press("Escape");
   await expect(page.getByRole("dialog")).toHaveCount(0);
 });
+
+test("IT-Bestand: Garantie in der Liste und Lenovo in der Verwaltung", async ({
+  page,
+}) => {
+  await loginAs(page, ["Bestand.Editor"], "Bernd Bestand");
+  await page.goto("/bestand/hardware");
+  await expect(
+    page.getByRole("heading", { level: 1, name: "Hardware" }),
+  ).toBeVisible();
+  // Ohne Abruf bei Lenovo hat kein Gerät eine Garantie, die bald endet.
+  await chooseFilter(page, "Garantie", "endet in 90 Tagen");
+  await expect(page.getByText("Keine Geräte für diese Auswahl.")).toBeVisible();
+  await expectNoA11yViolations(page);
+
+  await loginAs(page, ["Werkbank.Admin"], "Ada Admin");
+  await page.goto("/verwaltung/verbindungen");
+  const panel = page.getByRole("region", {
+    name: "Lenovo Support-API (IT-Bestand)",
+  });
+  await expect(panel).toBeVisible();
+  await expect(panel.getByText("nicht eingerichtet")).toBeVisible();
+  await expect(panel.getByLabel("Client-ID")).toHaveAttribute(
+    "type",
+    "password",
+  );
+  await expect(
+    panel.getByRole("button", { name: "Verbindung prüfen" }),
+  ).toBeDisabled();
+  await expectNoA11yViolations(page);
+});

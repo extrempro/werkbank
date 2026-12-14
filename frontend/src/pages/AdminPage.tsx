@@ -5,6 +5,7 @@ import { BackupSettings } from "./BackupSettings";
 import { BrandingSettings } from "./BrandingSettings";
 import { CollectorCheckPanel } from "./CollectorCheck";
 import { GeneralSettings } from "./GeneralSettings";
+import { LenovoSettings } from "./LenovoSettings";
 import { NinjaSettings } from "./NinjaSettings";
 import { Permissions } from "./Permissions";
 
@@ -108,6 +109,7 @@ export function AdminPage({ section = "allgemein" }: { section?: AdminSection })
             parts={["netbox", "zabbix", "internet"]}
           />
           <NinjaSettings />
+          <LenovoSettings />
         </div>
       )}
 

@@ -41,6 +41,7 @@ from werkbank.modules.evergreen.notifications import evergreen_notifications
 from werkbank.modules.feedback.api import purge_feedback
 from werkbank.modules.feedback.notifications import feedback_notifications
 from werkbank.modules.inventory.entra_sync import ENTRA_SYNC, ENTRA_SYNC_INTERVAL, entra_sync_job
+from werkbank.modules.inventory.lenovo_sync import LENOVO_SYNC, LENOVO_SYNC_INTERVAL, lenovo_job
 from werkbank.modules.inventory.loans import LOAN_JOB, LOAN_JOB_INTERVAL, loan_job
 from werkbank.modules.inventory.notifications import inventory_notifications
 from werkbank.modules.inventory.psref_sync import PSREF_SYNC, PSREF_SYNC_INTERVAL, psref_job
@@ -225,6 +226,7 @@ REGISTRY: dict[str, JobType] = {
     NETBIRD_JOB: JobType(handler=netbird_job, interval=NETBIRD_JOB_INTERVAL),
     NINJA_SYNC: JobType(handler=ninja_sync_job, interval=NINJA_SYNC_INTERVAL),
     PSREF_SYNC: JobType(handler=psref_job, interval=PSREF_SYNC_INTERVAL),
+    LENOVO_SYNC: JobType(handler=lenovo_job, interval=LENOVO_SYNC_INTERVAL),
     LOAN_JOB: JobType(handler=loan_job, interval=LOAN_JOB_INTERVAL),
     ENTRA_SYNC: JobType(handler=entra_sync_job, interval=ENTRA_SYNC_INTERVAL),
     GROUP_SYNC: JobType(handler=group_sync_job, interval=GROUP_SYNC_INTERVAL),

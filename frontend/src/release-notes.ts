@@ -40,6 +40,40 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.276.0",
+    date: "2026-12-14",
+    summary: "Im IT-Bestand siehst du jetzt die Garantie von Lenovo-Geräten.",
+    sections: [
+      {
+        area: "IT-Bestand",
+        entries: [
+          "Für Lenovo-Geräte holt die Werkbank einmal pro Woche die Garantie bei Lenovo, wenn ein Admin das in der Verwaltung eingeschaltet hat. Im Reiter „Technik“ steht dann der neue Abschnitt „Garantie“: bis wann sie läuft, die einzelnen Garantien und das Liefer- und Kaufdatum laut Lenovo.",
+          "In der Hardware-Liste gibt es die Spalte „Garantie bis“. Du kannst danach sortieren und unter „Weitere Filter“ zum Beispiel alle Geräte zeigen, deren Garantie in den nächsten 90 Tagen endet.",
+          "Fehlt bei einem Gerät das Kaufdatum, trägt die Werkbank das von Lenovo ein. Ein Kaufdatum, das schon da ist, bleibt.",
+          "Für Monitore liefert Lenovo jetzt den Maschinentyp mit. Damit gibt es die technischen Daten aus PSREF auch für Monitore.",
+        ],
+        images: [
+          {
+            file: "0.276.0-lenovo-garantie-vorher.webp",
+            alt: "Vorher: Reiter Technik nur mit den Angaben aus NinjaOne und PSREF, ohne Garantie",
+            caption: "Vorher",
+          },
+          {
+            file: "0.276.0-lenovo-garantie-nachher.webp",
+            alt: "Nachher: Abschnitt Garantie mit dem Hinweis läuft, zwei Garantien mit Beginn und Ende, Liefer- und Kaufdatum und dem Knopf Jetzt bei Lenovo abfragen",
+            caption: "Nachher",
+          },
+        ],
+      },
+      {
+        area: "Verwaltung",
+        entries: [
+          "Unter „Verbindungen“ gibt es den Abschnitt „Lenovo Support-API“: Client-ID eintragen, Abruf einschalten und die Verbindung prüfen. Darunter steht, für wie viele Geräte es Garantiedaten gibt.",
+        ],
+      },
+    ],
+  },
+  {
     version: "0.275.0",
     date: "2026-12-14",
     summary: "Im IT-Budget legst du eine Rechnung direkt aus dem Budgetposten an.",

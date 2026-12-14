@@ -36,6 +36,7 @@ import {
   exportHardware,
   fetchHardwareList,
   fetchMasterData,
+  formatDay,
   hardwarePath,
   INVENTORY_EDITOR_ROLE,
   modelLabel,
@@ -50,8 +51,10 @@ import {
   type LookupItem,
   type ListState,
   type MasterData,
+  type WarrantyFilter,
   type Whereabouts,
 } from "./api";
+import { WarrantyPill } from "./Warranty";
 import { LookupPicker } from "./LookupPicker";
 import { MoreButton, useDebounced, usePagedList } from "./paged";
 
@@ -63,7 +66,8 @@ type HardwareSort =
   | "inventurnummer"
   | "standort"
   | "herkunft"
-  | "angelegt";
+  | "angelegt"
+  | "garantie";
 type HardwareGroup = "keine" | "art" | "hersteller" | "standort" | "herkunft";
 
 const HARDWARE_SORTS: SortOption<HardwareSort>[] = [
@@ -75,6 +79,15 @@ const HARDWARE_SORTS: SortOption<HardwareSort>[] = [
   { key: "standort", label: "Standort", up: "A bis Z", down: "Z bis A" },
   { key: "herkunft", label: "Herkunft", up: "A bis Z", down: "Z bis A" },
   { key: "angelegt", label: "Erfasst", up: "älteste zuerst", down: "neueste zuerst" },
+  { key: "garantie", label: "Garantie bis", up: "früheste zuerst", down: "späteste zuerst" },
+];
+
+const WARRANTY_FILTERS: { value: WarrantyFilter; label: string }[] = [
+  { value: "", label: "Alle" },
+  { value: "bald", label: "endet in 90 Tagen" },
+  { value: "laeuft", label: "läuft" },
+  { value: "abgelaufen", label: "abgelaufen" },
+  { value: "keine", label: "keine Daten bei Lenovo" },
 ];
 const HARDWARE_GROUPS: GroupOption<HardwareGroup>[] = [
   { key: "keine", label: "nicht gruppieren" },
@@ -438,6 +451,7 @@ export function HardwarePage({ roles }: { roles: readonly string[] }) {
   const [failed, setFailed] = useState<string | null>(null);
   const [query, setQuery] = useState("");
   const [kindId, setKindId] = useState<number | null>(null);
+  const [warranty, setWarranty] = useState<WarrantyFilter>("");
   const [creating, setCreating] = useState(false);
   const [round, setRound] = useState(0);
   const [message, setMessage] = useState<FeedbackMessage | null>(null);
@@ -482,10 +496,10 @@ export function HardwarePage({ roles }: { roles: readonly string[] }) {
     HardwareSummary,
     { kinds: HardwareList["kinds"]; ids: HardwareList["ids"]; groups: GroupCount[] }
   >(
-    `${state}|${kindId ?? ""}|${search}|${view.sort}|${view.group}`,
+    `${state}|${kindId ?? ""}|${warranty}|${search}|${view.sort}|${view.group}`,
     round,
     (offset, limit) =>
-      fetchHardwareList(state, search, kindId, offset, limit, view).then((result) => ({
+      fetchHardwareList(state, search, kindId, offset, limit, view, warranty).then((result) => ({
         items: result.items,
         total: result.total,
         extra: { kinds: result.kinds, ids: result.ids, groups: result.groups ?? [] },
@@ -515,7 +529,9 @@ export function HardwarePage({ roles }: { roles: readonly string[] }) {
 
   const exportRows = (ids: number[] | null) =>
     exportHardware(
-      ids ? { ids } : { state, q: search, kind: kindId, sort: view.sort, group: view.group },
+      ids
+        ? { ids }
+        : { state, q: search, kind: kindId, sort: view.sort, group: view.group, warranty },
     ).catch((problem: unknown) =>
       setMessage({
         kind: "alert",
@@ -651,35 +667,55 @@ export function HardwarePage({ roles }: { roles: readonly string[] }) {
             onChange: setState,
             options: STATES.map((entry) => ({ value: entry.id, label: entry.label })),
           }}
-          moreActive={kindId === null ? 0 : 1}
+          moreActive={(kindId === null ? 0 : 1) + (warranty === "" ? 0 : 1)}
           onReset={
-            query !== "" || state !== "aktiv" || kindId !== null || sortGroup.changed
+            query !== "" ||
+            state !== "aktiv" ||
+            kindId !== null ||
+            warranty !== "" ||
+            sortGroup.changed
               ? () => {
                   setQuery("");
                   setState("aktiv");
                   setKindId(null);
+                  setWarranty("");
                   sortGroup.reset();
                 }
               : undefined
           }
           extra={<SortGroupFields state={sortGroup} />}
           more={
-            <label className="filter-field">
-              Nach Art filtern
-              <select
-                value={kindId === null ? "" : String(kindId)}
-                onChange={(event) =>
-                  setKindId(event.target.value ? Number(event.target.value) : null)
-                }
-              >
-                <option value="">Alle Arten</option>
-                {kindsInList.map((kind) => (
-                  <option key={kind.id} value={String(kind.id)}>
-                    {kind.name}
-                  </option>
-                ))}
-              </select>
-            </label>
+            <>
+              <label className="filter-field">
+                Garantie
+                <select
+                  value={warranty}
+                  onChange={(event) => setWarranty(event.target.value as WarrantyFilter)}
+                >
+                  {WARRANTY_FILTERS.map((entry) => (
+                    <option key={entry.value || "alle"} value={entry.value}>
+                      {entry.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="filter-field">
+                Nach Art filtern
+                <select
+                  value={kindId === null ? "" : String(kindId)}
+                  onChange={(event) =>
+                    setKindId(event.target.value ? Number(event.target.value) : null)
+                  }
+                >
+                  <option value="">Alle Arten</option>
+                  {kindsInList.map((kind) => (
+                    <option key={kind.id} value={String(kind.id)}>
+                      {kind.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </>
           }
         />
         <div className="detail-body settings-form">
@@ -765,6 +801,9 @@ export function HardwarePage({ roles }: { roles: readonly string[] }) {
                   <SortHeader state={sortGroup} sortKey="herkunft">
                     Herkunft
                   </SortHeader>
+                  <SortHeader state={sortGroup} sortKey="garantie">
+                    Garantie bis
+                  </SortHeader>
                 </tr>
               </thead>
               {groupRuns(shown, groupKey).map((run) => {
@@ -773,7 +812,7 @@ export function HardwarePage({ roles }: { roles: readonly string[] }) {
                   <tbody role="rowgroup" key={run.key || "ohne"}>
                     {groupKey && (
                       <GroupHead
-                        colSpan={canEdit ? 8 : 7}
+                        colSpan={canEdit ? 9 : 8}
                         title={groupName(run.key)}
                         meta={noun(groupCounts.get(run.key) ?? run.rows.length)}
                         open={open}
@@ -826,6 +865,14 @@ export function HardwarePage({ roles }: { roles: readonly string[] }) {
                           </td>
                           <td role="cell" data-label="Herkunft">
                             {SOURCE_LABELS[device.source] ?? device.source}
+                          </td>
+                          <td role="cell" data-label="Garantie bis">
+                            {device.warranty_end ? formatDay(device.warranty_end) : null}
+                            <WarrantyPill
+                              end={device.warranty_end}
+                              status={device.warranty_status}
+                            />
+                            {!device.warranty_end && !device.warranty_status && "–"}
                           </td>
                         </tr>
                       ))}

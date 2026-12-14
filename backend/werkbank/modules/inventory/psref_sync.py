@@ -3,8 +3,9 @@
 Ein Modell ist fällig, wenn es noch nie abgefragt wurde, nach 30 Tagen (gefunden) oder nach
 7 Tagen (nicht gefunden oder Fehler). Je Lauf höchstens ``MODELS_PER_RUN`` Modelle, mit Pause
 zwischen den Anfragen. Abgefragt werden nur Lenovo-Modelle, deren Name ein Maschinentyp-Modell
-ist (so liefert NinjaOne das Modell von Lenovo-Rechnern). Ausgeschaltet ist der Abruf, solange
-er in der Verwaltung bei NinjaOne nicht eingeschaltet ist.
+ist (so liefert NinjaOne das Modell von Lenovo-Rechnern) oder für die die Lenovo Support-API
+ein Maschinentyp-Modell geliefert hat (Monitore, ``psref_mtm``). Ausgeschaltet ist der
+Abruf, solange er in der Verwaltung bei NinjaOne nicht eingeschaltet ist.
 """
 
 import logging
@@ -54,7 +55,10 @@ def mtm_for(db: Session, model: InventoryModel) -> str | None:
     if maker is None or maker.name.strip().casefold() != "lenovo":
         return None
     name = model.name.strip().upper()
-    return name if is_mtm(name) else None
+    if is_mtm(name):
+        return name
+    # Monitore: Maschinentyp-Modell aus der Lenovo Support-API (Seriennummer eines Geräts)
+    return model.psref_mtm if is_mtm(model.psref_mtm) else None
 
 
 def refresh_model(
@@ -149,8 +153,8 @@ def refresh_psref(
     if model is None or result is None:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
-            detail="Für dieses Gerät gibt es keine Daten in PSREF (nur Lenovo-Rechner, deren "
-            "Modell ein Maschinentyp ist, z. B. 10T700BTGE).",
+            detail="Für dieses Gerät gibt es keine Daten in PSREF (nur Lenovo-Geräte mit "
+            "Maschinentyp-Modell, z. B. 10T700BTGE).",
         )
     details: dict[str, Any] = {"ergebnis": result}
     if model.psref_error:

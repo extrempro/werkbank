@@ -48,6 +48,7 @@ import {
 } from "../../components/Field";
 import { ListChoice } from "../../components/ListChoice";
 import { LocationPanel, PlaceLine } from "./PlaceInfo";
+import { WarrantyPanel } from "./Warranty";
 import { Feedback } from "../../components/Feedback";
 
 type Mode = "ansicht" | "bearbeiten" | "inventur" | "ausmustern";
@@ -683,7 +684,8 @@ function PsrefSection({
       ) : (
         <p className="small">
           Für dieses Modell wurden noch keine Daten aus PSREF geholt. Abgefragt werden
-          Lenovo-Geräte, deren Modell ein Maschinentyp ist, z. B. 10T700BTGE.
+          Lenovo-Geräte, deren Modell ein Maschinentyp ist, z. B. 10T700BTGE. Bei Monitoren liefert
+          Lenovo den Maschinentyp zur Seriennummer, wenn der Abruf der Garantie eingeschaltet ist.
         </p>
       )}
       {psref?.status === "fehler" && psref.error && (
@@ -902,7 +904,12 @@ export function HardwareDetailPage({
               emptyText="Diesem Gerät ist kein Raum zugeordnet, auch nicht über einen Arbeitsplatz oder eine Stelle."
             />
           )}
-          {tab === "technik" && <TechTab device={device} canEdit={canEdit} onChange={setDevice} />}
+          {tab === "technik" && (
+            <>
+              <WarrantyPanel device={device} canEdit={canEdit} onChange={setDevice} />
+              <TechTab device={device} canEdit={canEdit} onChange={setDevice} />
+            </>
+          )}
           {tab === "verlauf" && <History device={device} />}
         </>
       )}
