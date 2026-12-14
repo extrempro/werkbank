@@ -4,6 +4,12 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+### Geändert
+
+- Basis-Images (`node`, `python`, `postgres`) und die Scanner Semgrep (1.188.0) und Betterleaks per Digest festgelegt; Dependabot hebt Tag und Digest im Dockerfile und in der Compose-Datei; den Datenbank-Dienst der CI, ZAP, Semgrep und Betterleaks von Hand.
+- Neuer CI-Job „DAST (ZAP Baseline)“: passiver Scan der laufenden App ohne Anmeldung, Funde als Anmerkung am Check, Bericht als Artefakt; Regeln mit Stufe in `.zap/rules.tsv`.
+- Opengrep geprüft und zurückgestellt (`docs/entscheidungen.md`).
+
 ## [0.274.0] – 2026-12-13
 
 ### Neu

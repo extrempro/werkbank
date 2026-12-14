@@ -205,6 +205,16 @@ Status: ✅ umgesetzt und getestet · ⚠️ teilweise · ❌ offen · n/a nicht
 - Reihenfolge der Middleware: zählt auch 429, 403 der Origin-Prüfung und 413.
 - `/metrics` steht im Service Worker unter „nur Netzwerk“.
 
+## Nachprüfung vom 14.12.2026 (Digests, DAST, Opengrep)
+
+**Was geprüft wurde:** Basis-Images und Scanner per Digest (Digests per temporärem Workflow aus der Registry gelesen), neuer CI-Job mit ZAP Baseline, Probelauf mit Opengrep 2.1.0. Keine Änderung am Code der Anwendung.
+
+| # | Fund | Schwere | Stand |
+|---|---|---|---|
+| E13 | Semgrep lief ohne Versionsangabe (immer die neueste), Betterleaks nur per Tag, Basis-Images nur per Tag. | mittel | ✅ behoben: per Digest |
+| E14 | Kein automatischer Scan der laufenden App. | mittel | ✅ ZAP Baseline in der CI (passiv); Grenzen: ohne Anmeldung und über HTTP ohne TLS (HSTS und Secure-Cookies nicht wirklichkeitsnah). Erster Lauf ohne FAIL; Hinweise: fehlender Cross-Origin-Embedder-Policy-Header, private IP im Code der IT-Tools (Beispielwerte), cachebare statische Dateien. Angemeldeter Scan offen; dessen Bericht nicht als öffentliches Artefakt hochladen |
+| E15 | Opengrep: Signatur des Binärprogramms gegen das Zertifikat aus dem Release-Workflow des Projekts geprüft (die Kette bis Sigstore und das Transparenzlog nicht). Regeln seit Januar 2025 ungepflegt, neue Python-Syntax nur teilweise gelesen. | Info | Wechsel zurückgestellt |
+
 ## Stand je ASVS-Kapitel (5.0.0)
 
 | Kapitel | Stand | Umsetzung und Belege |

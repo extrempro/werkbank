@@ -93,6 +93,7 @@ e2e/package-lock.json
 e2e/.npmrc
 .trivyignore
 .betterleaks.toml
+.zap/**
 
 # Container und Betrieb
 backend/Dockerfile
