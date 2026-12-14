@@ -498,6 +498,7 @@ def test_psref_button_asks_lenovo_for_the_monitor_mtm(db: Session, tmp_path: Pat
     # Gleich noch einmal: erst nach einer Minute
     again = editor.post(f"{BASE}/hardware/{other.id}/psref", headers=HEADERS)
     assert again.status_code == 429
+    assert "bei Lenovo abgefragt" in again.json()["detail"]
 
 
 @pytest.mark.db

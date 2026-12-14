@@ -268,7 +268,7 @@ Geändert: `modules/inventory/lenovo.py` (gemeinsame Anfragefunktion an die fest
 | P37 | Der Lenovo-Abruf über den PSREF-Knopf stand nicht im Audit-Log. | niedrig | ✅ `bestand.lenovo_abgerufen` mit `anlass: psref`, auch bei 409; Tests |
 | P38 | Begrenzung nur je Gerät; viele Geräte nacheinander konnten das Kontingent der Client-ID aufbrauchen. | niedrig | ✅ zusätzlich 10 Abrufe je Person und Minute für beide Knöpfe; 429 mit Hinweis; Tests |
 | P39 | Eine fremde Seriennummer, die mit dem Maschinentyp beginnt, würde als Maschinentyp-Modell gelesen. | Info | akzeptiert: bei Lenovo-Seriennummern nicht zu erwarten; die gelieferte Produkt-ID steht zur Kontrolle unter „Garantie“ |
-| P40 | Der PSREF-Abruf selbst ist nicht begrenzt (bestand schon vorher). | Info | offen, eigener PR |
+| P40 | Der PSREF-Abruf selbst ist nicht begrenzt (bestand schon vorher). | Info | ✅ 0.276.2, siehe Nachprüfung „PSREF-Abruf begrenzt“ |
 
 **Ohne Fund geprüft:** Parameter- und Header-Injection (Seriennummern geprüft und kodiert, feste Adresse, keine Weiterleitungen), Fehlerbehandlung ohne 500 (Garantie bleibt bei Fehlern der Produktabfrage erhalten), nichts wird überschrieben (`psref_mtm` und `mtm` nur, wenn leer), Rechte (Bearbeiter, serverseitig), Transaktionen beim 409, Ausgabe der Rohdaten nur als Text, Migration `0146`.
 
@@ -284,6 +284,21 @@ Geändert: `frontend/package.json` und Lockfile (tiptap 3.35.2, vite 8.4.1, vite
 | P44 | Herkunft der neuen SHA von codeql-action (Tag v4.39.5) war aus der Prüfumgebung nicht abrufbar. | Info | akzeptiert: Vorschlag von Dependabot, volle SHA gepinnt, sonst keine Änderung am Workflow |
 
 **Ohne Fund geprüft:** alle geänderten Lockfile-Einträge aus `registry.npmjs.org` bzw. `files.pythonhosted.org` mit passendem Hash (gegen `npm view` und PyPI), Alter aller neuen Versionen mindestens 7 Tage, ein neues Paket (`napi-windows-process-start-time`, optional für Windows, vom Vite-Team, mit Provenance), entfernte WASM-Laufzeit von Rolldown, keine Installationsskripte (`ignore-scripts` bleibt), httpx 0.29 ohne geänderte Standards für TLS, Weiterleitungen, Proxy und Timeout (alle Clients mit `follow_redirects=False` und Timeout), uvicorn 0.56 ohne Änderung an Proxy-Headern (`--forwarded-allow-ips` im Dockerfile gesetzt), `npm audit` im Frontend ohne Meldung, PyPI ohne Sicherheitsmeldung, codeql-Workflow ohne Änderung an Rechten oder Triggern.
+
+## Nachprüfung vom 14.12.2026 (0.276.2: PSREF-Abruf begrenzt)
+
+Geändert: `modules/inventory/psref_sync.py`. Der Abruf auf Klick (`POST /api/inventory/hardware/{id}/psref`, Bearbeiter) ist begrenzt: zuerst höchstens zehnmal je Person und Minute, dann höchstens einmal je Minute und Maschinentyp-Modell (Schlüssel ist das MTM, das wirklich abgefragt wird), sonst 429 mit `Retry-After`. Gezählt wird erst nach 404, 409 (ausgeschaltet) und der Nachfrage bei Lenovo; ohne MTM kommt 409 ohne Zählung. Zähler im Speicher mit Sperre (`RateLimiter`, ein Prozess). Unabhängiger Prüfer mit Code, Tests und eigenen Testskripten, danach Korrektur.
+
+| # | Fund | Schwere | Stand |
+|---|---|---|---|
+| P45 | Erster Entwurf zählte je Modell-Eintrag; gleich lautende Modelle (andere Schreibweise, zweiter Hersteller „LENOVO“) fragten dasselbe MTM mehrfach ab. | mittel | ✅ Schlüssel je MTM; Test |
+| P46 | Erster Entwurf zählte vor der Prüfung auf ein MTM; ein 409 sperrte den Knopf mit falscher Meldung. | niedrig | ✅ Zählung erst vor dem Abruf; Test |
+| P47 | Tests prüften nicht, dass bei 429 nichts abgefragt wird, und leerten den Zähler über interne Felder. | niedrig | ✅ eingeschleuste Uhr, Abrufe gezählt; Lenovo-Test prüft die Meldung |
+| P48 | 429 ohne `Retry-After`. | Info | ✅ für PSREF; der Lenovo-Knopf bleibt vorerst ohne |
+| P49 | Abgewiesene Klicks zählen zur Grenze je Person. | Info | akzeptiert: strenger als nötig, verhindert, dass eine gebremste Person Modelle für andere sperrt |
+| P50 | Ein Bearbeiter kann mit zehn Klicks je Minute bis zu zehn Modelle für andere sperren. | Info | akzeptiert: nur mit Bearbeiterrecht, der tägliche Lauf ist nicht betroffen |
+
+**Ohne Fund geprüft:** parallele Anfragen (ein Abruf, Rest 429), Zählung je Konto statt je Sitzung, keine weiteren Auslöser auf Klick (Worker begrenzt, keine Mehrfachaktion), Reihenfolge Rechte, 404, 409, 429, Speicher begrenzt (`MAX_KEYS`), ein uvicorn-Prozess, Rechte unverändert, kein Audit-Eintrag ohne Abruf.
 
 ## Stand je ASVS-Kapitel (5.0.0)
 
