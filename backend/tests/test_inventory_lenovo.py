@@ -1,5 +1,6 @@
 """IT-Bestand: Garantie aus der Lenovo Support-API (Client, Abruf, Ansicht, Liste, Verwaltung)."""
 
+import contextlib
 from collections.abc import Iterator, Sequence
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
@@ -169,10 +170,8 @@ def test_unreadable_answer_is_an_error() -> None:
     # Sehr tief verschachtelt: je nach Python-Build lesbar (dann ohne Treffer) oder ein
     # Abruffehler, aber nie ein unbehandelter Absturz.
     with httpx.Client(transport=httpx.MockTransport(deep)) as http:
-        try:
+        with contextlib.suppress(LenovoError):
             assert fetch_with(http, CLIENT_ID, ["ABCD1234"]) == []
-        except LenovoError:
-            pass
 
 
 # --- mit Datenbank --------------------------------------------------------------------
