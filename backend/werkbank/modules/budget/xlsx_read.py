@@ -11,6 +11,7 @@ import zipfile
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from xml.etree import ElementTree
+from xml.parsers import expat
 
 NS = {"m": "http://schemas.openxmlformats.org/spreadsheetml/2006/main"}
 REL_NS = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
@@ -70,12 +71,37 @@ def _read(archive: zipfile.ZipFile, name: str) -> bytes | None:
     return data
 
 
-def _xml(data: bytes) -> ElementTree.Element:
-    head = data[:4096].upper()
-    if b"<!DOCTYPE" in head or b"<!ENTITY" in data.upper():
-        raise XlsxError("Die Datei enthält nicht erlaubte Angaben.")
+class _ForbiddenError(Exception):
+    pass
+
+
+def _forbid(*_args: object) -> None:
+    raise _ForbiddenError
+
+
+def _check_xml(data: bytes) -> None:
+    """Lehnt DOCTYPE, Entitäten und externe Verweise ab, unabhängig von der Kodierung.
+
+    Der Parser selbst meldet die Deklarationen (wie bei defusedxml), daher greift die Prüfung
+    auch bei UTF-16 oder bei einem DOCTYPE hinter langen Kommentaren.
+    """
+    checker = expat.ParserCreate()
+    checker.StartDoctypeDeclHandler = _forbid
+    checker.EntityDeclHandler = _forbid
+    checker.UnparsedEntityDeclHandler = _forbid
+    checker.ExternalEntityRefHandler = _forbid  # type: ignore[assignment]
     try:
-        # DOCTYPE und ENTITY sind oben abgelehnt; expat löst keine externen Entitäten auf.
+        checker.Parse(data, True)
+    except _ForbiddenError as error:
+        raise XlsxError("Die Datei enthält nicht erlaubte Angaben.") from error
+    except expat.ExpatError as error:
+        raise XlsxError("Die Datei ist keine lesbare Excel-Datei.") from error
+
+
+def _xml(data: bytes) -> ElementTree.Element:
+    _check_xml(data)
+    try:
+        # DOCTYPE und Entitäten sind oben abgelehnt; expat löst keine externen Entitäten auf.
         return ElementTree.fromstring(data)  # noqa: S314
     except ElementTree.ParseError as error:
         raise XlsxError("Die Datei ist keine lesbare Excel-Datei.") from error

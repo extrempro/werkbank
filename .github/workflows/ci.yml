@@ -277,6 +277,85 @@ jobs:
           path: zap
           retention-days: 14
 
+  dast-auth:
+    # Passiver Scan angemeldet (Test-Login) je Rolle, mit AJAX-Spider durch die Oberfläche.
+    # Abmelden ist ausgenommen. Der Bericht wird nicht hochgeladen (öffentliches Repository).
+    name: DAST (ZAP, angemeldet)
+    runs-on: ubuntu-latest
+    needs: [detect, docker]
+    if: needs.detect.outputs.docker == 'true'
+    env:
+      ZAP_IMAGE: zaproxy/zap-stable:latest@sha256:d0fa70b1d435b883ed66ab97f8b50a5406dc75e9fbaeef80a8884293c8f9437c
+    strategy:
+      fail-fast: false
+      matrix:
+        profile:
+          - { name: admin, role: Werkbank.Admin }
+          - { name: werkzeuge, role: Tools.User }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: App starten (Testumgebung mit Test-Login)
+        run: |
+          cp deploy/.env.example deploy/.env
+          sed -i \
+            -e 's#^PUBLIC_URL=.*#PUBLIC_URL=http://localhost:8080#' \
+            -e 's#^ENVIRONMENT=.*#ENVIRONMENT=test#' \
+            -e 's#^ENABLE_TEST_LOGIN=.*#ENABLE_TEST_LOGIN=true#' \
+            -e 's#^TRUSTED_PROXY_IPS=.*#TRUSTED_PROXY_IPS=127.0.0.1#' \
+            -e 's#^RATE_LIMIT_API_PER_MINUTE=.*#RATE_LIMIT_API_PER_MINUTE=100000#' \
+            -e 's#^RATE_LIMIT_LOGIN_PER_MINUTE=.*#RATE_LIMIT_LOGIN_PER_MINUTE=100000#' \
+            deploy/.env
+          ./deploy/test-secrets.sh deploy/secrets
+          docker compose -f deploy/docker-compose.yml -f deploy/docker-compose.build.yml --env-file deploy/.env up -d --build --wait
+      - name: Anmelden und scannen
+        env:
+          PROFILE: ${{ matrix.profile.name }}
+          ROLE: ${{ matrix.profile.role }}
+        run: |
+          body=$(printf '{"oid":"zap-%s","name":"ZAP %s","roles":["%s"]}' "$PROFILE" "$PROFILE" "$ROLE")
+          cookie=$(curl -s -o /dev/null -D - -X POST http://localhost:8080/auth/test-login \
+            -H "Origin: http://localhost:8080" -H "Content-Type: application/json" -d "$body" \
+            | tr -d '\r' | sed -n 's/^[Ss]et-[Cc]ookie: \([^;]*\).*/\1/p' | paste -sd ';')
+          [ -n "$cookie" ] || { echo "::error::Test-Login ohne Cookie"; exit 1; }
+          echo "::add-mask::$cookie"
+          mkdir -p zap && cp .zap/rules.tsv zap/ && chmod -R 777 zap
+          rc=0
+          docker run --rm --network host -v "$PWD/zap:/zap/wrk:rw" "$ZAP_IMAGE" \
+            zap-baseline.py -t http://localhost:8080 -j -m 3 -c rules.tsv -J zap.json \
+            -z "-config replacer.full_list(0).description=sitzung \
+                -config replacer.full_list(0).enabled=true \
+                -config replacer.full_list(0).matchtype=REQ_HEADER \
+                -config replacer.full_list(0).matchstr=Cookie \
+                -config replacer.full_list(0).regex=false \
+                -config replacer.full_list(0).replacement=$cookie \
+                -config globalexcludeurl.url_list.url(0).regex=.*/auth/logout.* \
+                -config globalexcludeurl.url_list.url(0).enabled=true \
+                -config spider.postform=false \
+                -config ajaxSpider.maxDuration=5" \
+            || rc=$?
+          [ -s zap/zap.json ] || { echo "::error::Kein ZAP-Bericht (rc=$rc)"; exit 1; }
+          python3 - <<'PY'
+          import json
+          import os
+
+          def clean(value):
+              text = str(value)[:200]
+              return text.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
+
+          profile = os.environ["PROFILE"]
+          data = json.load(open("zap/zap.json"))
+          for site in data.get("site", []):
+              for alert in site.get("alerts", []):
+                  where = (alert.get("instances") or [{}])[0].get("uri", "")
+                  plugin, name = alert.get("pluginid", "?"), alert.get("name", "?")
+                  risk = alert.get("riskdesc", "")
+                  print(f"::warning::ZAP [{profile}] {clean(plugin)} {clean(name)} ({clean(risk)}): {clean(where)}")
+          PY
+          # Sitzung noch gültig? Sonst hat der Scan nur die Anmeldeseite gesehen
+          status=$(curl -s -o /dev/null -w '%{http_code}' -H "Cookie: $cookie" http://localhost:8080/api/me)
+          [ "$status" = 200 ] || { echo "::error::Sitzung nach dem Scan ungültig (Status $status)"; exit 1; }
+          case "$rc" in 0|2) ;; *) exit 1 ;; esac
+
   e2e:
     name: E2E, Barrierefreiheit, Lighthouse
     runs-on: ubuntu-latest

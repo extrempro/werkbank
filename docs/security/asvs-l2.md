@@ -215,6 +215,14 @@ Status: ✅ umgesetzt und getestet · ⚠️ teilweise · ❌ offen · n/a nicht
 | E14 | Kein automatischer Scan der laufenden App. | mittel | ✅ ZAP Baseline in der CI (passiv); Grenzen: ohne Anmeldung und über HTTP ohne TLS (HSTS und Secure-Cookies nicht wirklichkeitsnah). Erster Lauf ohne FAIL; Hinweise: fehlender Cross-Origin-Embedder-Policy-Header, private IP im Code der IT-Tools (Beispielwerte), cachebare statische Dateien. Angemeldeter Scan offen; dessen Bericht nicht als öffentliches Artefakt hochladen |
 | E15 | Opengrep: Signatur des Binärprogramms gegen das Zertifikat aus dem Release-Workflow des Projekts geprüft (die Kette bis Sigstore und das Transparenzlog nicht). Regeln seit Januar 2025 ungepflegt, neue Python-Syntax nur teilweise gelesen. | Info | Wechsel zurückgestellt |
 
+## Nachprüfung vom 14.12.2026 (0.274.1: COEP, XML-Import, angemeldeter Scan)
+
+| # | Fund | Schwere | Stand |
+|---|---|---|---|
+| E16 | Header `Cross-Origin-Embedder-Policy` fehlte (ZAP 90004). | niedrig | ✅ `credentialless`; alle Inhalte kommen laut CSP ohnehin von `self` |
+| E17 | Die Prüfung des Excel-Imports auf DOCTYPE und Entitäten verglich Bytes; bei UTF-16 oder einem DOCTYPE hinter langen Kommentaren griff sie nicht (expat begrenzt Entitäts-Expansion trotzdem, externe Entitäten lädt es nicht). | niedrig | ✅ Prüfung über die Rückmeldungen des Parsers (wie defusedxml, ohne neue Abhängigkeit), Tests für UTF-16, langen Kommentar und Parameter-Entität |
+| E18 | DAST nur ohne Anmeldung. | mittel | ✅ zusätzlich angemeldet je Rolle (Admin, IT-Tools), Abmelden ausgenommen, Sitzung danach geprüft; Bericht nicht öffentlich |
+
 ## Stand je ASVS-Kapitel (5.0.0)
 
 | Kapitel | Stand | Umsetzung und Belege |

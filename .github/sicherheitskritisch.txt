@@ -68,6 +68,7 @@ backend/werkbank/modules/tickets/mailparse.py
 backend/werkbank/modules/projects/evidence_api.py
 backend/werkbank/modules/software/evidence_api.py
 backend/werkbank/modules/budget/imports.py
+backend/werkbank/modules/budget/xlsx_read.py
 backend/werkbank/modules/inventory/locations.py
 backend/werkbank/core/avatar.py
 backend/werkbank/core/branding.py
