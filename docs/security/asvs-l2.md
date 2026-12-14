@@ -228,6 +228,18 @@ Status: ✅ umgesetzt und getestet · ⚠️ teilweise · ❌ offen · n/a nicht
 | E19 | Erster angemeldeter ZAP-Lauf: kein FAIL. Hinweise: CSP der HTML-Vorschau der IT-Tools mit `style-src 'unsafe-inline'` und `https:` für Bilder (gewollt: eigene Seite in `sandbox allow-scripts` ohne Herkunft, `default-src 'none'`, Skript nur per Hash); Einstellungen im `localStorage` (Darstellung, Filter, keine Sitzungsdaten); Zeitstempel in Skripten; private IP als Beispielwert der IT-Tools. | Info | akzeptiert |
 
 
+## Nachprüfung vom 14.12.2026 (Prüfschritt „Sicherheitskritische Pfade“: Versionsanhebungen)
+
+Geändert: `.github/scripts/critical_paths.py`. Eine Änderung an `package.json`, `package-lock.json`, `pyproject.toml` oder `uv.lock` zählt nicht als sicherheitskritisch, wenn die Datei am Merge-Base und am PR auf beiden Ständen eine normale Datei (Modus `100644`) ist und der gelesene Inhalt ohne die eigene Projektversion typgenau gleich ist. Alles andere zählt weiter. Unabhängiger Prüfer mit Angriffen in einem eigenen Klon (Python 3.12 wie im Runner), danach Nachprüfung der Korrekturen.
+
+| # | Fund | Schwere | Stand |
+|---|---|---|---|
+| P24 | Unabhängiger Prüfer, vor dem Mergen: Die Ausnahme prüfte Dateiart und Modus nicht; eine durch einen Symlink ersetzte Datei mit passend gewähltem Linkziel galt als „nur Version“. | hoch | ✅ Ausnahme nur für normale Dateien (`git ls-tree`, Modus `100644`, Blob) auf beiden Ständen; Test mit Symlink und Moduswechsel |
+| P25 | Unabhängiger Prüfer: Vergleich nicht typgenau (`true` gleich `1`, TOML-Datum gleich Text). | niedrig | ✅ Vergleich über typgenaue Serialisierung; Tests |
+| P26 | Unabhängiger Prüfer: Ungültiges UTF-8 oder sehr tiefe Verschachtelung führten zu einem Absturz (Prüfung rot, nicht grün). | Info | ✅ abgefangen, die Datei zählt als geändert |
+
+**Ohne Fund geprüft:** doppelte JSON-Schlüssel, Escapes, BOM, `NaN`, Typwechsel der Version, `packages[""]` im npm-Lockfile, Versionen fremder Pakete und Quellenwechsel im `uv.lock`, gelöschte, neue und umbenannte Dateien, Submodule, Pfade mit Sonderzeichen, fehlende oder falsche SHAs, Aufruf im Workflow (Skript und Liste aus `main`).
+
 ## Stand je ASVS-Kapitel (5.0.0)
 
 | Kapitel | Stand | Umsetzung und Belege |

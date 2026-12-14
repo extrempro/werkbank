@@ -12,6 +12,10 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 - **Rechnung aus Auswahl** in der Liste der Budgetposten: eine Position je gewähltem Posten (höchstens 50); bei verschiedenen Partnern bleibt der Rechnungssteller leer, mit Hinweis.
 - Neuer Endpunkt `GET /api/budget/invoices/suggestion?items=…&year=` (Rolle Bearbeiten oder Verwalten), speichert nichts; Hinweise bei abgeschlossenen, stillgelegten oder nicht laufenden Posten und wenn nichts mehr offen ist.
 
+### Geändert
+
+- Prüfschritt „Sicherheitskritische Pfade“: Ändert ein PR an `package.json`, `package-lock.json`, `pyproject.toml` oder `uv.lock` nur die eigene Version des Projekts, zählt das nicht als sicherheitskritische Änderung. Verglichen wird der gelesene Inhalt am Merge-Base und am PR ohne das Versionsfeld; jede andere Änderung, eine nicht lesbare Datei oder fehlende SHAs zählen weiter. Tests in `backend/tests/test_critical_paths.py`.
+
 ## [0.274.1] – 2026-12-14
 
 ### Sicherheit
