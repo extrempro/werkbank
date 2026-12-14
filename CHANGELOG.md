@@ -4,6 +4,14 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+### Abhängigkeiten
+
+- Frontend: tiptap 3.35.0 → 3.35.2 (`@tiptap/y-tiptap` 3.3.2), `zxing-wasm` 3.1.8, vite 8.4.1, vitest 5.1.2, `@vitejs/plugin-react` 6.3.1, eslint 10.16.0, globals 17.15.0, prettier 3.10.2, `@types/node` 26.6.11, `@types/react` 19.3.3.
+- E2E: `@playwright/test` 1.65.2, `@axe-core/playwright` 4.14.1, `@types/node` 26.6.11.
+- Backend: httpx 0.29.0, uvicorn 0.56.0.
+- CI: `github/codeql-action` v4.39.5.
+- Fasst die Dependabot-PRs #416, #392, #380, #379 und #377 zusammen; Nachweis in `docs/security/asvs-l2.md`.
+
 ## [0.276.1] – 2026-12-14
 
 ### Behoben

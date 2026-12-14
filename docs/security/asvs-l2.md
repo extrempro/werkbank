@@ -272,6 +272,19 @@ Geändert: `modules/inventory/lenovo.py` (gemeinsame Anfragefunktion an die fest
 
 **Ohne Fund geprüft:** Parameter- und Header-Injection (Seriennummern geprüft und kodiert, feste Adresse, keine Weiterleitungen), Fehlerbehandlung ohne 500 (Garantie bleibt bei Fehlern der Produktabfrage erhalten), nichts wird überschrieben (`psref_mtm` und `mtm` nur, wenn leer), Rechte (Bearbeiter, serverseitig), Transaktionen beim 409, Ausgabe der Rohdaten nur als Text, Migration `0146`.
 
+## Nachprüfung vom 14.12.2026 (Abhängigkeiten Dezember)
+
+Geändert: `frontend/package.json` und Lockfile (tiptap 3.35.2, vite 8.4.1, vitest 5.1.2, eslint, prettier u. a.), `e2e/package.json` und Lockfile (Playwright 1.65.2, axe-core 4.14.1), `backend/pyproject.toml` und `uv.lock` (httpx 0.29.0, uvicorn 0.56.0), `.github/workflows/codeql.yml` (codeql-action v4.39.5). Fasst die Dependabot-PRs #416, #392, #380, #379, #377 zusammen; npm-Lockfiles von Dependabot übernommen (lokales npm kennt `min-release-age` nicht). Unabhängiger Prüfer (Lieferkette, nur lesend gegen npm und PyPI, Quellvergleich httpx und uvicorn).
+
+| # | Fund | Schwere | Stand |
+|---|---|---|---|
+| P41 | `npm audit` im E2E-Ordner: 4 mittlere Meldungen in `glob` über `@lhci/cli` 0.16 (nur Testwerkzeug, schon auf `main`). Behebung mit `@lhci/cli` 0.17.0, noch keine 7 Tage alt und Breaking Change. | Info | offen, eigener PR nach Ablauf der Frist |
+| P42 | `pyproject.toml` nannte `uvicorn>=0.55.0`, gesperrt war 0.56.0. | Info | ✅ Untergrenze auf 0.56.0 |
+| P43 | uvicorn 0.56 schreibt Pfade im Zugriffsprotokoll unkodiert (`raw_path`); CR/LF lehnt der HTTP-Parser vorher ab. | Info | akzeptiert: keine Protokoll-Injektion, Log wird nicht maschinell ausgewertet |
+| P44 | Herkunft der neuen SHA von codeql-action (Tag v4.39.5) war aus der Prüfumgebung nicht abrufbar. | Info | akzeptiert: Vorschlag von Dependabot, volle SHA gepinnt, sonst keine Änderung am Workflow |
+
+**Ohne Fund geprüft:** alle geänderten Lockfile-Einträge aus `registry.npmjs.org` bzw. `files.pythonhosted.org` mit passendem Hash (gegen `npm view` und PyPI), Alter aller neuen Versionen mindestens 7 Tage, ein neues Paket (`napi-windows-process-start-time`, optional für Windows, vom Vite-Team, mit Provenance), entfernte WASM-Laufzeit von Rolldown, keine Installationsskripte (`ignore-scripts` bleibt), httpx 0.29 ohne geänderte Standards für TLS, Weiterleitungen, Proxy und Timeout (alle Clients mit `follow_redirects=False` und Timeout), uvicorn 0.56 ohne Änderung an Proxy-Headern (`--forwarded-allow-ips` im Dockerfile gesetzt), `npm audit` im Frontend ohne Meldung, PyPI ohne Sicherheitsmeldung, codeql-Workflow ohne Änderung an Rechten oder Triggern.
+
 ## Stand je ASVS-Kapitel (5.0.0)
 
 | Kapitel | Stand | Umsetzung und Belege |
