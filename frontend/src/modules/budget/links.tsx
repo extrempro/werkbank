@@ -2,7 +2,7 @@ import { CopyButton } from "../../components/CopyButton";
 import { Icon } from "../../components/Icon";
 import { Link } from "../../components/Link";
 import { BUDGET_CONTRACTS_PATH, BUDGET_INVOICES_PATH, BUDGET_ITEMS_PATH } from "../../navigation";
-import { documentUrl } from "./api";
+import { documentUrl, INVOICE_LINES_MAX } from "./api";
 
 /** Eigene Adressen für Budgetposten, Rechnungen und Verträge, zum Springen und Weitergeben. */
 function withYear(path: string, year: number | null | undefined): string {
@@ -15,6 +15,24 @@ export function itemPath(id: number, year?: number | null): string {
 
 export function invoicePath(id: number, year?: number | null): string {
   return withYear(`${BUDGET_INVOICES_PATH}/${id}`, year);
+}
+
+/** Adresse der Rechnungsmaske, vorbelegt aus Budgetposten (?neu=1&posten=1,2&jahr=). */
+export function invoiceFromItemsPath(itemIds: readonly number[], year: number | null): string {
+  const query = new URLSearchParams({ neu: "1", posten: itemIds.join(",") });
+  if (year !== null) {
+    query.set("jahr", String(year));
+  }
+  return `${BUDGET_INVOICES_PATH}?${query.toString()}`;
+}
+
+/** Posten-IDs aus ?posten=1,2 (ungültige fallen weg, höchstens INVOICE_LINES_MAX). */
+export function itemIdsFromParam(value: string): number[] {
+  const ids = value
+    .split(",")
+    .map((part) => Number(part.trim()))
+    .filter((id) => Number.isInteger(id) && id > 0);
+  return [...new Set(ids)].slice(0, INVOICE_LINES_MAX);
 }
 
 export function contractPath(id: number): string {

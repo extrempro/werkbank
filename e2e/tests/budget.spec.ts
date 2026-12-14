@@ -580,6 +580,81 @@ test("Mehrere Budgetposten bearbeiten, exportieren und löschen", async ({
   ).toBeVisible();
 });
 
+test("Rechnung aus einem Posten und aus der Auswahl erfassen", async ({
+  page,
+}) => {
+  await loginAs(page, ["Budget.Editor"], "Ina Beispiel");
+  const headers = { Origin: ORIGIN };
+  const suffix = `${Date.now()}`.slice(-6);
+  const account = await (
+    await page.request.post("/api/budget/accounts", {
+      data: {
+        number: `R${suffix}`,
+        name: `Aus Posten ${suffix}`,
+        kind: "laufend",
+      },
+      headers,
+    })
+  ).json();
+  const partner = await (
+    await page.request.post("/api/budget/partners", {
+      data: { name: `Rechnungspartner ${suffix}` },
+      headers,
+    })
+  ).json();
+  const items = [];
+  for (const name of [`Wartung ${suffix}`, `Support ${suffix}`]) {
+    const created = await page.request.post("/api/budget/items", {
+      data: {
+        account_id: account.id,
+        partner_id: partner.id,
+        name,
+        amount_cents: 119_000,
+      },
+      headers,
+    });
+    expect(created.status()).toBe(201);
+    items.push(await created.json());
+  }
+
+  // Am Posten: die Maske ist mit Partner, Posten und offenem Rest vorbelegt.
+  await page.goto(`/budget/posten/${items[0].id}`);
+  const pane = page.getByRole("region", { name: `Wartung ${suffix}` });
+  await pane.getByRole("link", { name: "Rechnung erfassen" }).click();
+  const form = page.getByRole("region", { name: "Rechnung erfassen" });
+  await expect(
+    form.getByText(`Aus dem Posten ${items[0].number} übernommen`),
+  ).toBeVisible();
+  await expect(form.getByLabel(/^Betrag netto/)).toHaveValue("1000,00");
+  await expect(
+    form.getByRole("button", { name: /^Rechnungssteller ändern/ }),
+  ).toBeVisible();
+  await expectNoA11yViolations(page);
+  await form.getByLabel(/^Rechnungsnummer/).fill(`RE-${suffix}`);
+  await form
+    .getByLabel(/^Rechnungsdatum/)
+    .fill(new Date().toISOString().slice(0, 10));
+  await form.getByRole("button", { name: "Rechnung erfassen" }).click();
+  await expect(
+    page.getByRole("status").filter({
+      hasText: `RE-${suffix} ist gespeichert und wartet auf die Prüfung`,
+    }),
+  ).toBeVisible();
+
+  // Aus der Auswahl: eine Position je Posten.
+  await page.goto("/budget/posten");
+  await page.getByLabel("Suchen").fill(suffix);
+  await expect(page.getByText(/^2 von \d+ Budgetposten/)).toBeVisible();
+  await page.getByRole("button", { name: "Angezeigte wählen" }).click();
+  const bar = page.getByRole("region", { name: "Auswahl" });
+  await bar.getByRole("button", { name: "Rechnung aus Auswahl" }).click();
+  await expect(form.getByText("Aus 2 Posten übernommen")).toBeVisible();
+  await expect(form.getByRole("group", { name: "Position 2" })).toBeVisible();
+  // Der erste Posten ist schon ganz erfasst: sein Betrag bleibt leer, mit Hinweis.
+  await expect(form.getByText(/schon alles erfasst/)).toBeVisible();
+  await expectNoA11yViolations(page);
+});
+
 test("Mehrere Rechnungen buchen, exportieren und löschen", async ({
   page,
   browser,

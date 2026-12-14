@@ -4,6 +4,14 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.275.0] – 2026-12-14
+
+### Neu
+
+- **IT-Budget: Rechnung aus einem Budgetposten.** „Rechnung erfassen“ in der Ansicht eines Postens öffnet die Rechnungsmaske vorbelegt (`/budget/rechnungen?neu=1&posten=ID&jahr=`): Partner des Postens als Rechnungssteller, der Posten als Position mit dem offenen Rest im Geschäftsjahr (erwartet netto minus alle erfassten Positionen, gebucht oder zu prüfen), Steuersatz des Postens, Name als Bezeichnung, „schließt ab“ wie beim Erfassen (aus bei Posten mit Vertrag). Hinweis in der Maske, Warnung bei Rechnungsdatum in einem anderen Geschäftsjahr.
+- **Rechnung aus Auswahl** in der Liste der Budgetposten: eine Position je gewähltem Posten (höchstens 50); bei verschiedenen Partnern bleibt der Rechnungssteller leer, mit Hinweis.
+- Neuer Endpunkt `GET /api/budget/invoices/suggestion?items=…&year=` (Rolle Bearbeiten oder Verwalten), speichert nichts; Hinweise bei abgeschlossenen, stillgelegten oder nicht laufenden Posten und wenn nichts mehr offen ist.
+
 ### Geändert
 
 - Prüfschritt „Sicherheitskritische Pfade“: Ändert ein PR an `package.json`, `package-lock.json`, `pyproject.toml` oder `uv.lock` nur die eigene Version des Projekts, zählt das nicht als sicherheitskritische Änderung. Verglichen wird der gelesene Inhalt am Merge-Base und am PR ohne das Versionsfeld; jede andere Änderung, eine nicht lesbare Datei oder fehlende SHAs zählen weiter. Tests in `backend/tests/test_critical_paths.py`.

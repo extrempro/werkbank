@@ -60,6 +60,7 @@ from werkbank.modules.budget.plan import (
     expected_in,
     forecast,
     item_status,
+    runs_in,
 )
 from werkbank.modules.budget.settings import (
     SETTINGS_KEY,
@@ -2020,6 +2021,131 @@ def _own_invoice(db: DbDep, invoice_id: int, user: CurrentUser) -> BudgetInvoice
             detail="Gebuchte Rechnungen ändert nur der Budgetverwalter.",
         )
     return row
+
+
+class SuggestionLineOut(BaseModel):
+    """Vorschlag für eine Position: der Budgetposten mit seinem offenen Rest im Geschäftsjahr."""
+
+    item_id: int
+    item_number: str
+    item_name: str
+    account_number: str
+    account_name: str
+    # Offener Rest im Geschäftsjahr (erwartet minus schon erfasst, nicht unter 0)
+    net_cents: int
+    tax_rate_bp: int
+    gross_cents: int
+    # Erwartet und schon erfasst (alle Rechnungen, gebucht oder zu prüfen), netto
+    expected_net_cents: int
+    invoiced_net_cents: int
+    description: str
+    closes_item: bool
+    contract_title: str | None
+    partner_id: int | None
+
+
+class SuggestionOut(BaseModel):
+    year: int
+    year_name: str
+    # Gemeinsamer Partner der Posten als Rechnungssteller; None, wenn sie verschiedene haben
+    invoicer_id: int | None
+    invoicer_name: str | None
+    lines: list[SuggestionLineOut]
+    # Hinweise in einfacher Sprache (abgeschlossen, läuft nicht, nichts mehr offen, …)
+    notes: list[str]
+
+
+SuggestionItems = Annotated[list[int], Query(min_length=1, max_length=LINES_MAX)]
+
+
+@router.get("/invoices/suggestion")
+def invoice_suggestion(
+    user: Editor, db: DbDep, items: SuggestionItems, year: YearQuery = None
+) -> SuggestionOut:
+    """Vorschlag für eine neue Rechnung aus einem oder mehreren Budgetposten.
+
+    Vorbelegt werden der Partner als Rechnungssteller und je Posten eine Position mit dem
+    offenen Rest im Geschäftsjahr. Gespeichert wird nichts; das geschieht erst beim Erfassen.
+    """
+    settings = load_settings(db)
+    if year is None:
+        year = fiscal_year_of(now_utc().date(), settings.start_month)
+    year_name = fiscal_year_name(year, settings.start_month)
+    ids = list(dict.fromkeys(items))
+    rows = {row.id: row for row in db.scalars(select(BudgetItem).where(BudgetItem.id.in_(ids)))}
+    if len(rows) != len(ids):
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Nicht gefunden")
+    accounts = {row.id: row for row in db.scalars(select(BudgetAccount)).all()}
+    contracts = _item_contracts(db)
+    first_day, last_day = fiscal_year_range(year, settings.start_month)
+    invoiced: dict[int, int] = {
+        item_id: int(total)
+        for item_id, total in db.execute(
+            select(BudgetInvoiceLine.item_id, func.sum(BudgetInvoiceLine.net_cents))
+            .join(BudgetInvoice, BudgetInvoice.id == BudgetInvoiceLine.invoice_id)
+            .where(
+                BudgetInvoiceLine.item_id.in_(ids),
+                BudgetInvoice.invoice_date.between(first_day, last_day),
+            )
+            .group_by(BudgetInvoiceLine.item_id)
+        ).all()
+    }
+    closed = _year_lines(db, [year], settings.start_month)
+    lines: list[SuggestionLineOut] = []
+    notes: list[str] = []
+    for item_id in ids:
+        row = rows[item_id]
+        number = item_number(row.number_year, row.number_seq)
+        account = accounts.get(row.account_id)
+        contract = contracts.get(item_id)
+        expected = row.net_cents if runs_in(row, year) else 0
+        done = invoiced.get(item_id, 0)
+        rest = max(expected - done, 0)
+        entry = closed.get((item_id, year))
+        if entry is not None and entry.closed:
+            notes.append(f"{number} ist für {year_name} schon abgeschlossen.")
+        elif not runs_in(row, year):
+            notes.append(f"{number} läuft {year_name} nicht. Trag den Betrag selbst ein.")
+        elif rest == 0:
+            notes.append(f"Für {number} ist für {year_name} schon alles erfasst.")
+        if not row.active:
+            notes.append(f"{number} ist stillgelegt.")
+        lines.append(
+            SuggestionLineOut(
+                item_id=item_id,
+                item_number=number,
+                item_name=row.name,
+                account_number=account.number if account else "",
+                account_name=account.name if account else "",
+                net_cents=rest,
+                tax_rate_bp=row.tax_rate_bp,
+                gross_cents=gross_cents(rest, row.tax_rate_bp),
+                expected_net_cents=expected,
+                invoiced_net_cents=done,
+                description=row.name[:200],
+                # Wie beim Erfassen: Posten mit Vertrag (laufende Zahlungen) bleiben offen.
+                closes_item=contract is None,
+                contract_title=contract.title if contract else None,
+                partner_id=row.partner_id,
+            )
+        )
+    partner_ids = {line.partner_id for line in lines}
+    invoicer: BudgetPartner | None = None
+    if len(partner_ids) == 1 and None not in partner_ids:
+        invoicer = db.get(BudgetPartner, next(iter(partner_ids)))
+    if invoicer is not None and not (invoicer.active and invoicer.is_invoicer):
+        notes.append(f"{invoicer.name} ist nicht als Rechnungssteller freigegeben.")
+        invoicer = None
+    elif len(partner_ids) > 1:
+        notes.append("Die Posten haben verschiedene Partner. Wähl den Rechnungssteller selbst.")
+    return SuggestionOut(
+        year=year,
+        year_name=year_name,
+        invoicer_id=invoicer.id if invoicer else None,
+        invoicer_name=invoicer.name if invoicer else None,
+        lines=lines,
+        notes=notes,
+    )
 
 
 @router.get("/invoices")

@@ -36,7 +36,6 @@ import { Link } from "../../components/Link";
 import { SplitHandle, useSplit } from "../../components/SplitHandle";
 import {
   BUDGET_ACCOUNTS_PATH,
-  BUDGET_INVOICES_PATH,
   BUDGET_ITEMS_PATH,
   BUDGET_SETTINGS_PATH,
   BUDGET_STATISTICS_PATH,
@@ -57,6 +56,7 @@ import {
   formatBudgetDay,
   formatEuro,
   hasTag,
+  INVOICE_LINES_MAX,
   ITEM_STATUS_LABELS,
   itemMatches,
   TAGS_MAX,
@@ -97,6 +97,7 @@ import { ListChoice } from "../../components/ListChoice";
 import {
   contractPath,
   CopyLinkBar,
+  invoiceFromItemsPath,
   invoicePath,
   itemPath,
   LinkedBlock,
@@ -770,7 +771,11 @@ function ItemDetail({
         </dl>
         <div className="budget-section-head">
           <h3>Rechnungen auf diesem Posten</h3>
-          {canEdit && <Link to={BUDGET_INVOICES_PATH}>Rechnung erfassen</Link>}
+          {canEdit && (
+            <Link to={invoiceFromItemsPath([item.id], year)} className="button button-secondary">
+              Rechnung erfassen
+            </Link>
+          )}
         </div>
         {invoices === null ? (
           <p role="status" className="small">
@@ -1556,6 +1561,22 @@ export function ItemsPage({
                 total={rows.length}
                 noun={["Budgetposten", "Budgetposten"]}
               >
+                <button
+                  type="button"
+                  className="button button-secondary"
+                  onClick={() => {
+                    if (selection.count > INVOICE_LINES_MAX) {
+                      setMessage({
+                        kind: "alert",
+                        text: `Eine Rechnung hat höchstens ${INVOICE_LINES_MAX} Positionen. Wähl bitte weniger Posten.`,
+                      });
+                      return;
+                    }
+                    navigate(invoiceFromItemsPath(selection.ids, shownYear));
+                  }}
+                >
+                  Rechnung aus Auswahl
+                </button>
                 <button
                   type="button"
                   className="button button-secondary"

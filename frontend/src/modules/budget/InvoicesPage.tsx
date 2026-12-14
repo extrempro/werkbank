@@ -1,4 +1,5 @@
 import { BackLink } from "../../components/BackLink";
+import { InfoTip } from "../../components/InfoTip";
 import { IconButton } from "../../components/IconButton";
 import { rowLink } from "../../components/rowLink";
 import { PersonName } from "../../components/PersonName";
@@ -47,6 +48,7 @@ import {
   documentUrl,
   euroInput,
   fetchInvoices,
+  fetchInvoiceSuggestion,
   fetchBudgetSettings,
   fetchItems,
   fiscalYearOf,
@@ -67,6 +69,7 @@ import {
   type InvoiceLine,
   type InvoiceLineUpdate,
   type InvoiceList,
+  type InvoiceSuggestion,
   type InvoiceUpdate,
   type Item,
   type ItemStatus,
@@ -91,6 +94,7 @@ import {
   contractPath,
   CopyLinkBar,
   invoicePath,
+  itemIdsFromParam,
   itemPath,
   LinkedBlock,
   linkedYear,
@@ -101,6 +105,8 @@ import {
 interface FormProps {
   /** null: neue Rechnung erfassen. */
   invoice: Invoice | null;
+  /** Nur bei neuer Rechnung: Vorbelegung aus Budgetposten (Partner, Posten, offener Rest). */
+  suggestion?: InvoiceSuggestion | null;
   partners: Partner[];
   items: Item[];
   /** Monat, mit dem das Geschäftsjahr beginnt, und das gerade gezeigte Jahr als Vorgabe. */
@@ -155,6 +161,17 @@ function draftOf(line: InvoiceLine, key: number): LineDraft {
   };
 }
 
+/** Position aus dem Vorschlag: der Posten mit seinem offenen Rest; ohne Rest bleibt der Betrag leer. */
+function suggestedLine(line: InvoiceSuggestion["lines"][number], key: number): LineDraft {
+  return {
+    ...emptyLine(key),
+    itemId: String(line.item_id),
+    amount: amountValue(line.net_cents > 0 ? line.net_cents : null, line.tax_rate_bp),
+    description: line.description,
+    closes: line.closes_item,
+  };
+}
+
 const STATUS_ORDER: (ItemStatus | null)[] = ["offen", "rechnung", "abgeschlossen", null];
 
 function groupLabel(status: ItemStatus | null, yearName: string): string {
@@ -186,6 +203,7 @@ function lineNet(line: LineDraft): number | null {
 
 function InvoiceForm({
   invoice,
+  suggestion = null,
   partners,
   items,
   startMonth,
@@ -196,21 +214,34 @@ function InvoiceForm({
 }: FormProps) {
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => heading.current?.focus(), []);
-  const [invoicerId, setInvoicerId] = useState(invoice ? String(invoice.invoicer_id) : "");
+  const fromItems = invoice === null ? suggestion : null;
+  const [invoicerId, setInvoicerId] = useState(
+    invoice
+      ? String(invoice.invoicer_id)
+      : fromItems?.invoicer_id
+        ? String(fromItems.invoicer_id)
+        : "",
+  );
   const [number, setNumber] = useState(invoice?.number ?? "");
   const [internal, setInternal] = useState(invoice?.internal_number ?? "");
   const [date, setDate] = useState(invoice?.invoice_date ?? "");
   const [lines, setLines] = useState<LineDraft[]>(
-    invoice ? invoice.lines.map(draftOf) : [emptyLine(0)],
+    invoice
+      ? invoice.lines.map(draftOf)
+      : fromItems && fromItems.lines.length > 0
+        ? fromItems.lines.map(suggestedLine)
+        : [emptyLine(0)],
   );
-  const [nextKey, setNextKey] = useState(invoice ? invoice.lines.length : 1);
+  const [nextKey, setNextKey] = useState(
+    invoice ? invoice.lines.length : Math.max(fromItems?.lines.length ?? 0, 1),
+  );
   // Rechnungsbetrag laut Beleg: freiwillig, dient dem Abgleich mit der Summe der Positionen
   const [total, setTotal] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [tried, setTried] = useState(false);
   // Status der Budgetposten im Geschäftsjahr des Rechnungsdatums, für die Auswahl
-  const fiscalYear = fiscalYearOf(date, startMonth) ?? listYear;
+  const fiscalYear = fiscalYearOf(date, startMonth) ?? fromItems?.year ?? listYear;
   const [statuses, setStatuses] = useState<{
     year: number;
     byItem: Map<number, ItemStatus | null>;
@@ -415,6 +446,37 @@ function InvoiceForm({
         />
       </div>
       <form className="detail-body settings-form budget-form" onSubmit={onSubmit} noValidate>
+        {fromItems && (
+          <div className="hint-box" role="note" aria-labelledby="rechnung-vorschlag-titel">
+            <p id="rechnung-vorschlag-titel">
+              <strong>
+                {fromItems.lines.length === 1
+                  ? `Aus dem Posten ${fromItems.lines[0]?.item_number ?? ""} übernommen`
+                  : `Aus ${fromItems.lines.length} Posten übernommen`}
+              </strong>
+            </p>
+            <p className="small">
+              Vorbelegt sind {fromItems.invoicer_id ? "der Rechnungssteller, " : ""}
+              {fromItems.lines.length === 1 ? "der Posten" : "je Posten eine Position"} und der noch
+              offene Betrag <InfoTip term="budget.offener-rest" /> für {yearLabel}{" "}
+              {fromItems.year_name}. Gleich die Beträge mit dem Beleg ab. Rechnungsnummer und Datum
+              trägst du selbst ein.
+            </p>
+            {fromItems.notes.length > 0 && (
+              <ul className="small">
+                {fromItems.notes.map((note) => (
+                  <li key={note}>{note}</li>
+                ))}
+              </ul>
+            )}
+          </div>
+        )}
+        {fromItems && date && fiscalYear !== fromItems.year && (
+          <p className="hint-box hint-warn" role="note">
+            Das Rechnungsdatum zählt für {yearLabel} {yearName}. Der vorgeschlagene Betrag ist der
+            Rest für {fromItems.year_name}. Prüf ihn bitte.
+          </p>
+        )}
         <RequiredNote />
         <ErrorSummary problems={shown} />
         <FormStep number={1} title="Von wem">
@@ -884,7 +946,7 @@ const SPLIT_KEY = "werkbank-rechnungen-breite";
  *  Tabelle mit Ansicht rechts; erfassen und bearbeiten ebenfalls in der Ansicht. */
 type InvoiceView =
   | { kind: "rechnung"; id: number }
-  | { kind: "neu"; round: number }
+  | { kind: "neu"; round: number; suggestion?: InvoiceSuggestion }
   | { kind: "bearbeiten"; id: number }
   | null;
 
@@ -1070,6 +1132,37 @@ export function InvoicesPage({
       active = false;
     };
   }, [year, round]);
+
+  // Aus einem Budgetposten oder einer Auswahl (?neu=1&posten=1,2): Maske vorbelegt öffnen.
+  const newParam = useSearchParam("neu");
+  const itemsParam = useSearchParam("posten");
+  useEffect(() => {
+    const ids = itemIdsFromParam(itemsParam);
+    if (!canEdit || newParam !== "1" || ids.length === 0) {
+      return;
+    }
+    let active = true;
+    fetchInvoiceSuggestion(ids, linkedYear(linkedYearText))
+      .then((suggestion) => {
+        if (active) {
+          setMessage(null);
+          setViewState({ kind: "neu", round: Date.now(), suggestion });
+        }
+      })
+      .catch((error: unknown) => {
+        if (active) {
+          setMessage({
+            kind: "alert",
+            text: errorText(error, "Die Angaben aus dem Posten konnten nicht geladen werden."),
+          });
+        }
+      });
+    return () => {
+      active = false;
+    };
+    // Nur bei neuer Adresse; das Jahr gehört zur selben Adresse.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [canEdit, newParam, itemsParam]);
 
   const done = (text: string, next: InvoiceView = null) => {
     setMessage({ kind: "status", text });
@@ -1673,6 +1766,7 @@ export function InvoicesPage({
                   <InvoiceForm
                     key={view.kind === "neu" ? `neu-${view.round}` : `rechnung-${view.id}`}
                     invoice={view.kind === "bearbeiten" ? selected : null}
+                    suggestion={view.kind === "neu" ? view.suggestion : null}
                     partners={data.partners}
                     items={data.items}
                     startMonth={data.startMonth}
