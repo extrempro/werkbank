@@ -300,6 +300,17 @@ Geändert: `modules/inventory/psref_sync.py`. Der Abruf auf Klick (`POST /api/in
 
 **Ohne Fund geprüft:** parallele Anfragen (ein Abruf, Rest 429), Zählung je Konto statt je Sitzung, keine weiteren Auslöser auf Klick (Worker begrenzt, keine Mehrfachaktion), Reihenfolge Rechte, 404, 409, 429, Speicher begrenzt (`MAX_KEYS`), ein uvicorn-Prozess, Rechte unverändert, kein Audit-Eintrag ohne Abruf.
 
+**Nachtrag 15.12.2026 – MTM aus der Kurzform der Produkt-ID** (`modules/inventory/lenovo.py`, sicherheitskritischer Pfad, unabhängiger Prüfer):
+
+| # | Fund | Schwere | Stand |
+|---|---|---|---|
+| P51 | Erster Entwurf las eine sechsstellige Seriennummer als Modellteil, wenn die Seriennummer nicht oder nicht genau am Ende stand (ohne Angabe, Schrägstrich am Ende, doppelt). Folge wäre ein falsches MTM am Modell. | niedrig | ✅ Kurzform nur mit eigener Seriennummer am Ende, nie die eigene Seriennummer, leere Teile am Ende verworfen; Tests |
+| P52 | `upper()` vor der Zeichenprüfung machte aus Unicode-Zeichen ASCII (Ligatur, punktloses i). | Info | ✅ nur ASCII; Test |
+| P53 | MTM wurde aus dem ungekürzten Feld gelesen, gespeichert aber nur 200 Zeichen. | Info | ✅ gelesen wird nur das Gespeicherte; Test |
+| P54 | Rückfall bei der Einzelabfrage nimmt die Kurzform ohne Seriennummer am Ende nicht an. | Info | akzeptiert: bewusst vorsichtig, sonst könnte eine fremde kurze Seriennummer zählen |
+
+Ohne Fund: MTM immer `[0-9A-Z]{10}`, vor dem Abruf erneut geprüft und mit `quote()` in die feste PSREF-Adresse, Speicherung in `String(16)`, Zuordnung in `products_with` über den letzten Teil, vorhandenes `psref_mtm` wird nicht überschrieben, Laufzeit linear und durch die Kürzung begrenzt.
+
 ## Stand je ASVS-Kapitel (5.0.0)
 
 | Kapitel | Stand | Umsetzung und Belege |
