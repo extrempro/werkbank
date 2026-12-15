@@ -1,6 +1,7 @@
 """Rückmeldungen: senden, eigene sehen, Admins lesen und antworten, Glocke, Aufräumen."""
 
 import base64
+import threading
 from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
 
@@ -11,6 +12,7 @@ from sqlalchemy.orm import Session
 from tests.test_admin_settings import HEADERS
 from tests.test_m365_api import client_for
 from werkbank.config import Settings
+from werkbank.core.models import AuditLog
 from werkbank.modules.feedback.api import PER_HOUR, image_type, purge_feedback
 from werkbank.modules.feedback.models import FeedbackEntry
 from werkbank.modules.feedback.notifications import feedback_notifications
@@ -177,3 +179,111 @@ def test_new_feedback_is_a_task_for_admins(db: Session) -> None:
     # Mit geändertem Stand zählt sie nicht mehr
     admin.put(f"{BASE}/{first['id']}/status", json={"status": "in_arbeit"}, headers=HEADERS)
     assert _feedback_tasks(admin) == [("Neue Rückmeldung sichten", 1, "/verwaltung/rueckmeldungen")]
+
+
+@pytest.mark.db
+def test_person_answers_while_open(db: Session) -> None:
+    """Die Person antwortet auf ihre offene Rückmeldung; die IT sieht es in Liste, Glocke und
+    Aufgaben. Fremde und abgeschlossene Rückmeldungen gehen nicht."""
+    person = client_for(["Bestand.Reader"], "rm-antwort")
+    other = client_for(["Bestand.Reader"], "rm-fremd")
+    admin = client_for(["Werkbank.Admin"], "rm-admin-antwort")
+    entry = person.post(BASE, json={"kind": "fehler", "text": "Knopf fehlt"}, headers=HEADERS)
+    entry_id = entry.json()["id"]
+    url = f"{BASE}/{entry_id}/my-replies"
+    admin.post(f"{BASE}/{entry_id}/replies", json={"text": "Auf welcher Seite?"}, headers=HEADERS)
+    admin.put(f"{BASE}/{entry_id}/status", json={"status": "in_arbeit"}, headers=HEADERS)
+    assert _feedback_tasks(admin) == []
+
+    # Fremde Rückmeldung: 404 wie bei einer, die es nicht gibt; ohne Herkunft: 403
+    assert other.post(url, json={"text": "Ich auch"}, headers=HEADERS).status_code == 404
+    assert (
+        person.post(f"{BASE}/999999/my-replies", json={"text": "x"}, headers=HEADERS).status_code
+        == 404
+    )
+    assert person.post(url, json={"text": "Ohne Herkunft"}).status_code == 403
+    assert person.post(url, json={"text": "   "}, headers=HEADERS).status_code == 422
+
+    answered = person.post(url, json={"text": "Bei den Tickets"}, headers=HEADERS)
+    assert answered.status_code == 200, answered.text
+    body = answered.json()
+    assert [(r["side"], r["text"]) for r in body["reply_list"]] == [
+        ("it", "Auf welcher Seite?"),
+        ("person", "Bei den Tickets"),
+    ]
+    assert body["status"] == "in_arbeit"  # der Stand bleibt
+    assert body["technical"] == {}
+
+    # Für die IT: Kennzeichen in der Liste, Aufgabe, Glocke nur mit Nummer
+    listed = {row["id"]: row for row in admin.get(BASE).json()["entries"]}
+    assert listed[entry_id]["new_answer"] is True
+    assert _feedback_tasks(admin) == [
+        ("Antwort auf eine Rückmeldung lesen", 1, "/verwaltung/rueckmeldungen")
+    ]
+    events = list(feedback_notifications(db, Settings(environment="test"), datetime.now(UTC)))
+    person_events = [event for event in events if event.kind == "rueckmeldung.antwort_person"]
+    assert len(person_events) == 1
+    assert "Tickets" not in person_events[0].title
+    assert person_events[0].link == f"/verwaltung/rueckmeldungen/{entry_id}"
+    # Die Person bekommt für ihre eigene Antwort keine „Antwort der IT“
+    owner = db.scalars(select(FeedbackEntry.user_id).where(FeedbackEntry.id == entry_id)).one()
+    assert person_events[0].exclude == frozenset({owner})
+    it_answers = [event for event in events if event.kind == "rueckmeldung.antwort"]
+    assert len(it_answers) == 1
+
+    # Antwortet die IT, ist das Kennzeichen weg und die Aufgabe erledigt
+    admin.post(f"{BASE}/{entry_id}/replies", json={"text": "Danke!"}, headers=HEADERS)
+    assert admin.get(f"{BASE}/{entry_id}").json()["new_answer"] is False
+    assert _feedback_tasks(admin) == []
+
+    # Abgeschlossen: keine Antwort mehr, Hinweis auf eine neue Rückmeldung
+    admin.put(f"{BASE}/{entry_id}/status", json={"status": "erledigt"}, headers=HEADERS)
+    closed = person.post(url, json={"text": "Noch was"}, headers=HEADERS)
+    assert closed.status_code == 409
+    assert "neue Rückmeldung" in closed.json()["detail"]
+
+    # Audit ohne Inhalt
+    rows = db.scalars(
+        select(AuditLog).where(
+            AuditLog.action == "rueckmeldung.antwort_person", AuditLog.object_id == str(entry_id)
+        )
+    ).all()
+    assert len(rows) == 1 and "Tickets" not in str(rows[0].details)
+
+
+@pytest.mark.db
+def test_person_answers_count_against_the_hourly_limit(db: Session) -> None:
+    person = client_for(["Bestand.Reader"], "rm-viel")
+    entry = person.post(BASE, json={"kind": "idee", "text": "Eine Idee"}, headers=HEADERS).json()
+    url = f"{BASE}/{entry['id']}/my-replies"
+    # Melden und Antworten zählen zusammen: eine Rückmeldung plus neun Antworten
+    for index in range(PER_HOUR - 1):
+        assert person.post(url, json={"text": f"Noch {index}"}, headers=HEADERS).status_code == 200
+    assert person.post(url, json={"text": "Zu viel"}, headers=HEADERS).status_code == 429
+    assert (
+        person.post(BASE, json={"kind": "idee", "text": "Noch eine"}, headers=HEADERS).status_code
+        == 429
+    )
+
+
+@pytest.mark.db
+def test_parallel_answers_do_not_pass_the_hourly_limit(db: Session) -> None:
+    """Gleichzeitige Antworten auf verschiedene eigene Rückmeldungen zählen trotzdem richtig."""
+    person = client_for(["Bestand.Reader"], "rm-parallel")
+    ids = [
+        person.post(BASE, json={"kind": "idee", "text": f"Idee {n}"}, headers=HEADERS).json()["id"]
+        for n in range(PER_HOUR - 1)
+    ]
+    results: list[int] = []
+
+    def answer(entry_id: int) -> None:
+        response = person.post(f"{BASE}/{entry_id}/my-replies", json={"text": "x"}, headers=HEADERS)
+        results.append(response.status_code)
+
+    threads = [threading.Thread(target=answer, args=(entry_id,)) for entry_id in ids]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+    # Neun Rückmeldungen plus genau eine Antwort erreichen die Grenze von zehn
+    assert sorted(results) == [200] + [429] * (PER_HOUR - 2)

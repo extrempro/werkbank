@@ -40,6 +40,33 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.278.0",
+    date: "2026-12-15",
+    summary: "Auf eine Rückfrage der IT zu deiner Rückmeldung kannst du jetzt direkt antworten.",
+    sections: [
+      {
+        area: "Rückmeldungen",
+        entries: [
+          "Unter „Meine Rückmeldungen“ steht unter den Antworten der IT ein Feld „Antworten“. Solange deine Rückmeldung offen ist, schreibst du dort zurück, und die IT bekommt Bescheid.",
+          "Ist eine Rückmeldung abgeschlossen, gibst du bei Bedarf eine neue Rückmeldung und nennst darin die alte Nummer.",
+          "Für die Verwaltung: In der Liste steht „neue Antwort“, und unter „Meine Aufgaben“ steht „Antwort auf eine Rückmeldung lesen“, bis du selbst antwortest.",
+        ],
+        images: [
+          {
+            file: "0.278.0-rueckmeldung-antworten-vorher.webp",
+            alt: "Vorher: Meine Rückmeldungen mit der Antwort der IT, aber ohne Möglichkeit, darauf zu antworten",
+            caption: "Vorher",
+          },
+          {
+            file: "0.278.0-rueckmeldung-antworten-nachher.webp",
+            alt: "Nachher: unter der Antwort der IT steht das Feld Antworten mit dem Knopf Antwort senden",
+            caption: "Nachher",
+          },
+        ],
+      },
+    ],
+  },
+  {
     version: "0.277.0",
     date: "2026-12-15",
     summary: "Der Reiter „Technik“ bei der Hardware ist kompakter und passt auf einen Bildschirm.",

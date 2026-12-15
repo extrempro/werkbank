@@ -4,7 +4,7 @@ import uuid
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import DateTime, ForeignKey, LargeBinary, String, Text, func
+from sqlalchemy import CheckConstraint, DateTime, ForeignKey, LargeBinary, String, Text, func
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -41,10 +41,15 @@ class FeedbackEntry(Base):
     closed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
+SIDE_IT = "it"
+SIDE_PERSON = "person"
+
+
 class FeedbackReply(Base):
-    """Antwort der IT auf eine Rückmeldung."""
+    """Antwort auf eine Rückmeldung: von der IT oder von der Person, die gemeldet hat."""
 
     __tablename__ = "feedback_replies"
+    __table_args__ = (CheckConstraint("side IN ('it', 'person')", name="side"),)
 
     id: Mapped[int] = mapped_column(primary_key=True)
     entry_id: Mapped[int] = mapped_column(
@@ -56,3 +61,5 @@ class FeedbackReply(Base):
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), index=True
     )
+    # it: Werkbank-Admin; person: wer die Rückmeldung gegeben hat
+    side: Mapped[str] = mapped_column(String(8), default=SIDE_IT, server_default=SIDE_IT)

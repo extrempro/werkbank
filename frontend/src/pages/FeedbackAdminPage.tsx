@@ -198,12 +198,16 @@ function FeedbackDetail({ id, onChanged }: { id: number; onChanged: () => void }
           <div className="form-stack">
             <h3 className="sub-head">Antworten</h3>
             {entry.reply_list.map((item) => (
-              <div key={item.id} className="feedback-reply">
+              <div
+                key={item.id}
+                className={`feedback-reply${item.side === "person" ? " feedback-reply-own" : ""}`}
+              >
                 <p className="small">
                   <strong>
                     <PersonName oid={item.author_oid} name={item.author} />
                   </strong>{" "}
-                  · {when(item.created_at)}
+                  · {item.side === "person" ? "Antwort der Person" : "Antwort der IT"} ·{" "}
+                  {when(item.created_at)}
                 </p>
                 <p>{item.text}</p>
               </div>
@@ -213,7 +217,7 @@ function FeedbackDetail({ id, onChanged }: { id: number; onChanged: () => void }
         <form className="form-stack" onSubmit={onReply} noValidate>
           <Field
             label={`Antwort an ${entry.user_name || "die Person"}`}
-            hint="Die Person bekommt eine Benachrichtigung ohne Inhalt und liest die Antwort unter „Meine Rückmeldungen“."
+            hint="Die Person bekommt eine Benachrichtigung ohne Inhalt, liest die Antwort unter „Meine Rückmeldungen“ und kann dort antworten, solange die Rückmeldung offen ist."
           >
             {(control) => (
               <textarea
@@ -375,6 +379,9 @@ export function FeedbackAdminPage({ id }: { id: number | null }) {
                             <span className={`pill ${FEEDBACK_STATUS[entry.status].pill}`}>
                               {FEEDBACK_STATUS[entry.status].label}
                             </span>
+                            {entry.new_answer && (
+                              <span className="pill pill-info">neue Antwort</span>
+                            )}
                           </span>
                           <strong>{entry.title}</strong>
                           <span className="small">

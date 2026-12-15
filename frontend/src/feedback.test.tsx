@@ -171,6 +171,79 @@ describe("Seiten Rückmeldungen", () => {
     expect(screen.getByText("In Arbeit")).toBeTruthy();
   });
 
+  it("lässt die Person auf eine offene Rückmeldung antworten", async () => {
+    const answered: Feedback = {
+      ...entry,
+      reply_list: [
+        ...entry.reply_list,
+        {
+          id: 2,
+          author: "Ina Beispiel",
+          text: "Auf der Seite Statistik",
+          created_at: "2026-11-27T12:00:00Z",
+          side: "person",
+        },
+      ],
+    };
+    const calls = stubFetch({
+      "GET /api/feedback/mine": [entry],
+      "POST /api/feedback/12/my-replies": answered,
+    });
+    render(<MyFeedbackPage onNew={() => {}} />);
+    expect(await screen.findByText("Antwort der IT")).toBeTruthy();
+    // Leer: Hinweis, nichts gesendet
+    fireEvent.click(screen.getByRole("button", { name: "Antwort senden" }));
+    expect(await screen.findByText("Die Antwort ist leer.")).toBeTruthy();
+    expect(calls.some((call) => call.method === "POST")).toBe(false);
+    fireEvent.change(screen.getByLabelText(/^Antworten/), {
+      target: { value: "  Auf der Seite Statistik  " },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Antwort senden" }));
+    expect(await screen.findByText(/Deine Antwort ist gesendet/)).toBeTruthy();
+    expect(calls.find((call) => call.url.endsWith("/my-replies"))?.body).toEqual({
+      text: "Auf der Seite Statistik",
+    });
+    expect(screen.getByText("Deine Antwort").closest(".feedback-reply")).toHaveClass(
+      "feedback-reply-own",
+    );
+  });
+
+  it("zeigt bei abgeschlossenen Rückmeldungen den Weg zu einer neuen", async () => {
+    stubFetch({ "GET /api/feedback/mine": [{ ...entry, status: "erledigt" }] });
+    const onNew = vi.fn();
+    render(<MyFeedbackPage onNew={onNew} />);
+    expect(await screen.findByText(/Diese Rückmeldung ist abgeschlossen/)).toBeTruthy();
+    expect(screen.queryByLabelText(/^Antworten/)).toBeNull();
+    const section = screen.getByRole("region", { name: /Diagramm bleibt leer/ });
+    fireEvent.click(within(section).getByRole("button", { name: "Neue Rückmeldung" }));
+    expect(onNew).toHaveBeenCalled();
+  });
+
+  it("zeigt Admins neue Antworten der Person", async () => {
+    const withAnswer: Feedback = {
+      ...entry,
+      new_answer: true,
+      reply_list: [
+        ...entry.reply_list,
+        {
+          id: 2,
+          author: "Ina Beispiel",
+          text: "Auf der Seite Statistik",
+          created_at: "2026-11-27T12:00:00Z",
+          side: "person",
+        },
+      ],
+    };
+    stubFetch({
+      "GET /api/feedback": { entries: [withAnswer], open: 1 },
+      "GET /api/feedback/12": withAnswer,
+    });
+    render(<FeedbackAdminPage id={12} />);
+    expect(await screen.findByText("neue Antwort")).toBeTruthy();
+    expect(await screen.findByText(/Antwort der Person/)).toBeTruthy();
+    expect(screen.getByText(/Antwort der IT/)).toBeTruthy();
+  });
+
   it("lässt Admins Stand setzen und antworten", async () => {
     const calls = stubFetch({
       "GET /api/feedback": { entries: [entry], open: 1 },

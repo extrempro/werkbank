@@ -42,6 +42,8 @@ export interface FeedbackReply {
   author_oid?: string | null;
   text: string;
   created_at: string;
+  /** it: Antwort der IT; person: Antwort der Person, die gemeldet hat */
+  side?: "it" | "person";
 }
 
 export interface FeedbackSummary {
@@ -55,6 +57,8 @@ export interface FeedbackSummary {
   user_oid?: string | null;
   has_screenshot: boolean;
   replies: number;
+  /** Die letzte Antwort ist von der Person: die IT ist wieder dran */
+  new_answer?: boolean;
   created_at: string;
 }
 
@@ -246,6 +250,16 @@ export function setFeedbackStatus(id: number, status: FeedbackStatus): Promise<F
 
 export function replyFeedback(id: number, text: string): Promise<Feedback> {
   return postJson(`/api/feedback/${id}/replies`, { text }, { quiet: true });
+}
+
+/** Antwort der Person auf ihre eigene, noch offene Rückmeldung. */
+export function answerMyFeedback(id: number, text: string): Promise<Feedback> {
+  return postJson(`/api/feedback/${id}/my-replies`, { text }, { quiet: true });
+}
+
+/** Abgeschlossen: erledigt oder nicht umgesetzt; dann gibt es keine Antwort mehr. */
+export function feedbackClosed(status: FeedbackStatus): boolean {
+  return status === "erledigt" || status === "abgelehnt";
 }
 
 export function screenshotUrl(id: number): string {

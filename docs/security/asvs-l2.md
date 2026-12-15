@@ -311,6 +311,19 @@ Geändert: `modules/inventory/psref_sync.py`. Der Abruf auf Klick (`POST /api/in
 
 Ohne Fund: MTM immer `[0-9A-Z]{10}`, vor dem Abruf erneut geprüft und mit `quote()` in die feste PSREF-Adresse, Speicherung in `String(16)`, Zuordnung in `products_with` über den letzten Teil, vorhandenes `psref_mtm` wird nicht überschrieben, Laufzeit linear und durch die Kürzung begrenzt.
 
+## Nachprüfung vom 15.12.2026 (0.278.0: Antworten der Person auf Rückmeldungen)
+
+Geändert: `modules/feedback` (neuer Endpunkt `POST /api/feedback/{id}/my-replies`, `side` an den Antworten, Migration 0147, Aufgabe und Benachrichtigung für Admins). Prüfung des Besitzes serverseitig (nur die eigene Rückmeldung, sonst 404 wie bei einer, die es nicht gibt; Admins ohne Besitz ebenfalls 404), nur offene (409), Text nur als Text, Melden und Antworten zusammen höchstens 10 je Stunde und Person. Unabhängiger Prüfer mit Code, Tests und eigenen Angriffstests (fremd, ohne Besitzer, Rennen mit Abschließen, gleichzeitige Anfragen, CSRF, HTML im Text, Prüfbedingung).
+
+| # | Fund | Schwere | Stand |
+|---|---|---|---|
+| P55 | Die Grenze je Stunde ließ sich mit gleichzeitigen Antworten auf mehrere eigene Rückmeldungen überschreiten (14 statt 10); beim Melden bestand das schon vorher. | niedrig | ✅ Sperre je Person (`pg_advisory_xact_lock`) vor dem Zählen, beim Melden und beim Antworten; Test mit gleichzeitigen Anfragen |
+| P56 | Aufgabe und Kennzeichen bestimmten die letzte Antwort unterschiedlich (Nummer bzw. Zeit). | Info | ✅ beide nach der Nummer |
+| P57 | Name der Prüfbedingung doppelt vorangestellt (Namenskonvention). | Info | ✅ vor dem ersten Ausrollen korrigiert (`ck_feedback_replies_side`) |
+| P58 | Ein Admin, der selbst eine Rückmeldung gegeben hat, sieht bei der eigenen Antwort „neue Antwort“ und die Aufgabe. | Info | akzeptiert: nur Anzeige, die Benachrichtigung lässt den Autor aus |
+
+**Ohne Fund geprüft:** fremde, nicht vorhandene und besitzerlose Rückmeldungen gleich (404), 422 vor der Besitzprüfung, 409 und 429 nur für den Besitzer, Abschließen und Antworten gleichzeitig (Sperre der Zeile, danach 409), CSRF über die Prüfung der Herkunft, Steuerzeichen und Länge (422), `side` vom Server gesetzt, Ausgabe nur als Text, keine technischen Angaben oder Bildschirmfoto an die Person, Audit ohne Inhalt, Benachrichtigung nur an `Werkbank.Admin` ohne den Autor und nur mit Nummer, keine „Antwort der IT“ an die Person für ihre eigene Antwort, Löschung der Antworten mit der Rückmeldung (`ON DELETE CASCADE`), Migration hoch und runter, Prüfbedingung greift.
+
 ## Stand je ASVS-Kapitel (5.0.0)
 
 | Kapitel | Stand | Umsetzung und Belege |
