@@ -753,7 +753,15 @@ describe("Konten", () => {
     // Nach dem Speichern schließt das Formular.
     expect(screen.queryByLabelText("Kontonummer")).toBeNull();
 
-    fireEvent.click(screen.getByRole("button", { name: "Konto 0420 bearbeiten" }));
+    // Ein Klick auf die Zeile öffnet das Konto als Blatt; dort wird bearbeitet.
+    fireEvent.click(screen.getByRole("button", { name: "0420 Hardware" }));
+    const sheet = within(screen.getByRole("dialog", { name: "Konto 0420 Hardware" }));
+    expect(sheet.getByRole("link", { name: "Budgetposten dieses Kontos" })).toHaveAttribute(
+      "href",
+      "/budget/posten?suche=0420",
+    );
+    expect(window.location.search).toBe("?auswahl=2");
+    fireEvent.click(sheet.getByRole("button", { name: "Bearbeiten" }));
     expect(screen.getByRole("heading", { name: "Konto 0420 bearbeiten" })).toBeVisible();
     expect(screen.getByRole("button", { name: "Investition" })).toHaveAttribute(
       "aria-pressed",
@@ -768,6 +776,51 @@ describe("Konten", () => {
     });
     const table = within(screen.getByRole("region", { name: "Konten" }));
     expect(table.getByRole("row", { name: /0420/ })).toHaveTextContent("aktiv");
+  });
+
+  it("zeigt Plan, Ist und Hochrechnung je Konto, sucht, filtert und sortiert", async () => {
+    stubFetch({
+      "GET /api/budget/accounts": [hardware, software],
+      "GET /api/budget/overview": overview({
+        rows: [
+          {
+            account: hardware,
+            expected_cents: 1_000_000,
+            previous_cents: null,
+            actual_cents: 900_000,
+            forecast_cents: 0,
+            pending_cents: 0,
+            contracts_cents: 300_000,
+            projection_cents: 1_200_000,
+          },
+          {
+            account: software,
+            expected_cents: 1_000_000,
+            previous_cents: null,
+            actual_cents: 100_000,
+            forecast_cents: 0,
+            pending_cents: 0,
+            contracts_cents: 0,
+            projection_cents: 100_000,
+          },
+        ],
+      }),
+    });
+    render(<AccountsPage roles={["Budget.Reader"]} />);
+    const table = within(await screen.findByRole("region", { name: "Konten" }));
+    const hardwareRow = await table.findByRole("row", { name: /0420/ });
+    expect(plain(hardwareRow.textContent)).toContain("12.000,00 €");
+    expect(hardwareRow).toHaveTextContent("90 %");
+    expect(within(hardwareRow).getByText(/12\.000,00/)).toHaveClass("budget-bad");
+    expect(screen.getByText(/^2 Konten/)).toBeVisible();
+    fireEvent.change(screen.getByLabelText("Suchen"), { target: { value: "6815" } });
+    expect(screen.getByText(/^1 von 2 Konten/)).toBeVisible();
+    fireEvent.change(screen.getByLabelText("Suchen"), { target: { value: "" } });
+    fireEvent.change(screen.getByLabelText("Sortieren"), {
+      target: { value: "ausschoepfung-ab" },
+    });
+    const names = table.getAllByRole("rowheader").map((cell) => cell.textContent ?? "");
+    expect(names[0]).toContain("0420");
   });
 });
 
@@ -2025,19 +2078,43 @@ describe("Löschen", () => {
     await vi.waitFor(() => expect(onDeleted).toHaveBeenCalledTimes(1));
   });
 
-  it("löscht einen Partner aus der Liste", async () => {
+  it("führt aus der Liste zur Firma; dort wird bearbeitet und gelöscht", async () => {
+    stubFetch({ "GET /api/budget/partners": [partner, distributor] });
+    const { unmount } = render(<PartnersPage roles={["Budget.Editor"]} />);
+    const row = await screen.findByRole("row", { name: /Beispiel Distribution AG/ });
+    // Keine Knöpfe je Zeile mehr: die ganze Zeile führt zur Firma
+    expect(within(row).queryByRole("button")).toBeNull();
+    expect(within(row).getByRole("link", { name: "Beispiel Distribution AG" })).toHaveAttribute(
+      "href",
+      "/budget/partner/2",
+    );
+    unmount();
+
     const calls = stubFetch({
+      "GET /api/budget/partners/2/contacts": [],
+      "GET /api/budget/partners/2/projects": { projects: [], hidden: 0, contacts: {} },
+      "GET /api/budget/partners/2": {
+        partner: distributor,
+        contracts: [],
+        invoices: [],
+        invoice_total: 0,
+      },
       "GET /api/budget/partners": [partner, distributor],
+      "PUT /api/budget/partners/2": { ...distributor, note: "Neue Notiz" },
       "DELETE /api/budget/partners/2": { deleted: true },
     });
-    render(<PartnersPage roles={["Budget.Editor"]} />);
+    render(<PartnerDetailPage roles={["Budget.Editor"]} partnerId={2} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Bearbeiten" }));
+    fireEvent.click(screen.getByRole("button", { name: "Änderungen speichern" }));
+    expect(await screen.findByText("Beispiel Distribution AG ist gespeichert.")).toBeVisible();
+    expect(calls.some((call) => call.method === "PUT")).toBe(true);
+    expect(screen.getByText("Neue Notiz")).toBeVisible();
     fireEvent.click(
-      await screen.findByRole("button", { name: "Partner Beispiel Distribution AG löschen" }),
+      screen.getByRole("button", { name: "Partner Beispiel Distribution AG löschen" }),
     );
     await confirmDialog("Löschen");
-    expect(await screen.findByText("Beispiel Distribution AG ist gelöscht.")).toBeVisible();
+    await vi.waitFor(() => expect(window.location.pathname).toBe("/budget/partner"));
     expect(calls.some((call) => call.method === "DELETE")).toBe(true);
-    expect(screen.queryByRole("link", { name: "Beispiel Distribution AG" })).toBeNull();
   });
 });
 

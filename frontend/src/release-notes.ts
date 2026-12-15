@@ -40,6 +40,33 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.282.0",
+    date: "2026-12-15",
+    summary: "Konten und Partner im IT-Budget funktionieren jetzt wie die übrigen Listen.",
+    sections: [
+      {
+        area: "IT-Budget",
+        entries: [
+          "Die Konten zeigen für das gewählte Geschäftsjahr Geplant, Ist, Hochrechnung und Ausschöpfung. Du kannst suchen, nach Stand filtern, sortieren und nach Art gruppieren.",
+          "Ein Klick auf ein Konto öffnet es rechts mit seinen Beträgen und dem Weg zu seinen Budgetposten. Dort findest du auch „Bearbeiten“.",
+          "In der Liste der Partner führt die ganze Zeile zur Firma. Bearbeiten, Stilllegen und Löschen findest du jetzt dort, nicht mehr in jeder Zeile.",
+        ],
+        images: [
+          {
+            file: "0.282.0-konten-vorher.webp",
+            alt: "Vorher: Konten als einfache Tabelle mit Nummer, Bezeichnung, Art, Notiz, Stand und einem Knopf Bearbeiten je Zeile",
+            caption: "Vorher",
+          },
+          {
+            file: "0.282.0-konten-nachher.webp",
+            alt: "Nachher: Konten mit Suche, Stand, Sortieren und Gruppieren und je Konto Geplant, Ist, Hochrechnung und Ausschöpfung",
+            caption: "Nachher",
+          },
+        ],
+      },
+    ],
+  },
+  {
     version: "0.281.0",
     date: "2026-12-15",
     summary:

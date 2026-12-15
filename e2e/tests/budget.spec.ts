@@ -40,6 +40,20 @@ test("Budgetverwalter legt ein Konto an und plant es", async ({ page }) => {
     page.getByRole("row", { name: new RegExp(number) }),
   ).toContainText("aktiv");
   await expectNoA11yViolations(page);
+  // Ein Klick auf das Konto öffnet es als Blatt mit Beträgen und dem Weg zu seinen Posten.
+  await page
+    .getByRole("button", { name: `${number} Testkonto Wartung` })
+    .click();
+  const accountSheet = page.getByRole("dialog", {
+    name: `Konto ${number} Testkonto Wartung`,
+  });
+  await expect(
+    accountSheet.getByRole("link", { name: "Budgetposten dieses Kontos" }),
+  ).toBeVisible();
+  await expect(page).toHaveURL(/auswahl=\d+/);
+  await expectNoA11yViolations(page);
+  await page.keyboard.press("Escape");
+  await expect(accountSheet).toHaveCount(0);
 
   // Tags pflegt der Budgetverwalter in den Einstellungen.
   await page.goto("/budget/einstellungen");
@@ -66,6 +80,25 @@ test("Budgetverwalter legt ein Konto an und plant es", async ({ page }) => {
   await expect(
     page.getByText(`Beispiel Partner ${number} ist gespeichert.`),
   ).toBeVisible();
+  await expectNoA11yViolations(page);
+  // Bearbeitet und gelöscht wird in der Ansicht der Firma, nicht in der Liste.
+  const partnerRow = page.getByRole("row", {
+    name: new RegExp(`Beispiel Partner ${number}`),
+  });
+  await expect(partnerRow.getByRole("button")).toHaveCount(0);
+  await partnerRow
+    .getByRole("link", { name: `Beispiel Partner ${number}` })
+    .click();
+  await expect(
+    page.getByRole("heading", {
+      level: 1,
+      name: `Beispiel Partner ${number}`,
+    }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Bearbeiten" }).click();
+  await page.getByLabel(/^Notiz/).fill("Wartungsfirma");
+  await page.getByRole("button", { name: "Änderungen speichern" }).click();
+  await expect(page.getByText("Wartungsfirma")).toBeVisible();
   await expectNoA11yViolations(page);
 
   await page.goto("/budget/posten");
@@ -442,7 +475,9 @@ test("Budgetverwalter legt ein Konto an und plant es", async ({ page }) => {
   await expect(
     page.getByRole("heading", { name: /^Weg zum Ende von/ }),
   ).toBeVisible();
-  await expect(page.getByText("Hochrechnung", { exact: true }).first()).toBeVisible();
+  await expect(
+    page.getByText("Hochrechnung", { exact: true }).first(),
+  ).toBeVisible();
   // Gewählter Monat (auch per Maus) verdeckt die Linien nicht
   const march = page.getByRole("button", { name: "März anzeigen" });
   await march.hover();
@@ -467,7 +502,9 @@ test("Budgetverwalter legt ein Konto an und plant es", async ({ page }) => {
   await expect(
     page.getByRole("button", { name: /^Laufende Kosten: / }),
   ).toBeVisible();
-  await expect(page.getByRole("button", { name: "Überlappend" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Überlappend" })).toHaveCount(
+    0,
+  );
   await expectNoA11yViolations(page);
 
   await page.goto("/budget");
