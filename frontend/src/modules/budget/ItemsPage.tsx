@@ -103,6 +103,7 @@ import {
   LinkedBlock,
   linkedYear,
   PdfLink,
+  quickInvoicesPath,
   type LinkedEntry,
 } from "./links";
 
@@ -1568,6 +1569,35 @@ export function ItemsPage({
                     if (selection.count > INVOICE_LINES_MAX) {
                       setMessage({
                         kind: "alert",
+                        text: `Du kannst höchstens ${INVOICE_LINES_MAX} Rechnungen auf einmal erfassen. Wähl bitte weniger Posten.`,
+                      });
+                      return;
+                    }
+                    navigate(quickInvoicesPath(selection.ids, shownYear));
+                  }}
+                >
+                  Rechnungen erfassen
+                </button>
+                <button
+                  type="button"
+                  className="button button-secondary"
+                  onClick={() => {
+                    const chosen = new Set(selection.ids);
+                    const partners = new Set(
+                      all
+                        .filter((row) => chosen.has(row.item.id))
+                        .map((row) => row.item.partner_id ?? null),
+                    );
+                    if (partners.size !== 1 || partners.has(null)) {
+                      setMessage({
+                        kind: "alert",
+                        text: "Eine Sammelrechnung geht nur für Posten desselben Partners. Für Belege verschiedener Partner nimm „Rechnungen erfassen“.",
+                      });
+                      return;
+                    }
+                    if (selection.count > INVOICE_LINES_MAX) {
+                      setMessage({
+                        kind: "alert",
                         text: `Eine Rechnung hat höchstens ${INVOICE_LINES_MAX} Positionen. Wähl bitte weniger Posten.`,
                       });
                       return;
@@ -1575,7 +1605,7 @@ export function ItemsPage({
                     navigate(invoiceFromItemsPath(selection.ids, shownYear));
                   }}
                 >
-                  Rechnung aus Auswahl
+                  Sammelrechnung
                 </button>
                 <button
                   type="button"

@@ -699,6 +699,7 @@ export interface InvoiceSuggestionLine {
   closes_item: boolean;
   contract_title: string | null;
   partner_id: number | null;
+  partner_name: string | null;
 }
 
 export interface InvoiceSuggestion {
@@ -721,6 +722,44 @@ export function fetchInvoiceSuggestion(
     query.set("year", String(year));
   }
   return getJson<InvoiceSuggestion>(`/api/budget/invoices/suggestion?${query.toString()}`);
+}
+
+/** Eine Zeile der Schnellerfassung: ein Budgetposten, eine eigene Rechnung (Betrag brutto). */
+export interface QuickInvoiceRow {
+  item_id: number;
+  number: string;
+  invoice_date: string;
+  gross_cents: number;
+}
+
+export interface QuickInvoiceResult {
+  /** Stelle der Zeile in der Anfrage, ab 0 */
+  index: number;
+  item_id: number;
+  item_number: string;
+  /** Warum die Zeile nicht erfasst wird; null: geht */
+  problem: string | null;
+  notes: string[];
+  /** Nach dem Erfassen: die neue Rechnung */
+  invoice_id: number | null;
+}
+
+export interface QuickInvoiceOutcome {
+  rows: QuickInvoiceResult[];
+  /** Vorschau: so viele werden erfasst; danach: so viele wurden erfasst */
+  ready: number;
+  /** Status der neuen Rechnungen (Budgetverwalter: gebucht) */
+  status: "zu_pruefen" | "gebucht";
+}
+
+/** Vorschau der Schnellerfassung; der Server speichert dabei nichts. */
+export function previewQuickInvoices(rows: QuickInvoiceRow[]): Promise<QuickInvoiceOutcome> {
+  return postJson<QuickInvoiceOutcome>("/api/budget/invoices/batch/preview", { rows });
+}
+
+/** Schnellerfassung: je Zeile eine Rechnung; Zeilen mit Problem werden übersprungen. */
+export function createQuickInvoices(rows: QuickInvoiceRow[]): Promise<QuickInvoiceOutcome> {
+  return postJson<QuickInvoiceOutcome>("/api/budget/invoices/batch", { rows });
 }
 
 export function createInvoice(update: InvoiceUpdate): Promise<Invoice> {

@@ -53,6 +53,7 @@ import {
   BUDGET_IMPORT_PATH,
   BUDGET_CONTRACTS_PATH,
   BUDGET_INVOICES_PATH,
+  BUDGET_INVOICES_QUICK_PATH,
   BUDGET_PLANNING_PATH,
   BUDGET_STATISTICS_PATH,
   BUDGET_ITEMS_PATH,
@@ -218,6 +219,7 @@ import { ImportDetailPage } from "../modules/budget/ImportDetailPage";
 import { ImportsPage } from "../modules/budget/ImportsPage";
 import { ContractsPage } from "../modules/budget/ContractsPage";
 import { InvoicesPage } from "../modules/budget/InvoicesPage";
+import { QuickInvoicesPage } from "../modules/budget/QuickInvoicesPage";
 import { ItemsPage as BudgetItemsPage } from "../modules/budget/ItemsPage";
 import { PartnerDetailPage } from "../modules/budget/PartnerDetailPage";
 import { PlanningPage } from "../modules/budget/PlanningPage";
@@ -817,6 +819,12 @@ export function Layout({ me }: LayoutProps) {
     page = <PlanningPage />;
   } else if (path === BUDGET_STATISTICS_PATH && current) {
     page = <StatisticsPage roles={me.roles} />;
+  } else if (
+    path === BUDGET_INVOICES_QUICK_PATH &&
+    items.some((item) => item.path === BUDGET_INVOICES_PATH)
+  ) {
+    // Unterseite ohne eigenen Menüpunkt; der Server prüft, ob du Rechnungen erfassen darfst
+    page = <QuickInvoicesPage roles={me.roles} />;
   } else if (path === BUDGET_INVOICES_PATH && current) {
     page = <InvoicesPage roles={me.roles} />;
   } else if (invoiceId !== null && items.some((item) => item.path === BUDGET_INVOICES_PATH)) {

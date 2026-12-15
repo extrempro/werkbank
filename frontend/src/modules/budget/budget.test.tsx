@@ -429,11 +429,32 @@ describe("Budgetposten", () => {
     );
     fireEvent.click(screen.getByRole("button", { name: "Angezeigte wählen" }));
     const bar = within(screen.getByRole("region", { name: "Auswahl" }));
-    fireEvent.click(bar.getByRole("button", { name: "Rechnung aus Auswahl" }));
-    expect(window.location.pathname).toBe("/budget/rechnungen");
+    // Sammelrechnung nur für einen Partner; die Posten hier haben verschiedene.
+    fireEvent.click(bar.getByRole("button", { name: "Sammelrechnung" }));
+    expect(
+      await screen.findByText(/Eine Sammelrechnung geht nur für Posten desselben Partners/),
+    ).toBeVisible();
+    expect(window.location.pathname).not.toBe("/budget/rechnungen");
+    // Je Posten eine Rechnung: zur Schnellerfassung.
+    fireEvent.click(bar.getByRole("button", { name: "Rechnungen erfassen" }));
+    expect(window.location.pathname).toBe("/budget/rechnungen/erfassen");
     const query = new URLSearchParams(window.location.search);
-    expect([query.get("neu"), query.get("jahr")]).toEqual(["1", "2026"]);
+    expect(query.get("jahr")).toBe("2026");
     expect(query.get("posten")?.split(",").sort()).toEqual(["11", "12"]);
+  });
+
+  it("öffnet die Sammelrechnung, wenn alle Posten denselben Partner haben", async () => {
+    stubFetch({
+      "GET /api/budget/overview": overview(),
+      "GET /api/budget/accounts": [hardware, software],
+    });
+    render(<ItemsPage roles={["Budget.Editor"]} />);
+    await screen.findByRole("table");
+    fireEvent.click(screen.getByRole("checkbox", { name: /Office-Lizenzen/ }));
+    const bar = within(screen.getByRole("region", { name: "Auswahl" }));
+    fireEvent.click(bar.getByRole("button", { name: "Sammelrechnung" }));
+    expect(window.location.pathname).toBe("/budget/rechnungen");
+    expect(new URLSearchParams(window.location.search).get("posten")).toBe("11");
   });
 
   it("zeigt Lesenden kein Erfassen am Posten", async () => {
