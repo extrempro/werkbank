@@ -97,49 +97,39 @@ export function WarrantyPanel({
   }
 
   const entries = warranty?.entries ?? [];
+  const shipped = [warranty?.shipped_on ? formatDay(warranty.shipped_on) : "", warranty?.country]
+    .filter(Boolean)
+    .join(" · ");
   return (
     <section className="panel" aria-labelledby="geraet-garantie">
       <div className="panel-head">
         <h2 id="geraet-garantie">
           Garantie <InfoTip term="bestand.garantie" />
         </h2>
-        <WarrantyPill end={warranty?.ends_on} status={warranty?.status} />
+        <div className="panel-head-actions">
+          <WarrantyPill end={warranty?.ends_on} status={warranty?.status} />
+          {warranty?.ends_on && (
+            <span>
+              bis <strong>{formatDay(warranty.ends_on)}</strong>
+            </span>
+          )}
+          {canEdit && lenovo && device.serial && (
+            <button
+              type="button"
+              className="button button-secondary"
+              onClick={() => void refresh()}
+              disabled={busy}
+            >
+              {busy ? "Wird abgefragt …" : "Jetzt bei Lenovo abfragen"}
+            </button>
+          )}
+        </div>
       </div>
-      <div className="detail-body tech-list">
+      <div className="detail-body">
         {!warranty ? (
           <p className="empty">Für dieses Gerät wurde die Garantie noch nicht abgefragt.</p>
         ) : (
           <>
-            {warranty.ends_on && (
-              <p>
-                Garantie bis <strong>{formatDay(warranty.ends_on)}</strong>
-              </p>
-            )}
-            {entries.length > 0 && (
-              <div className="table-wrap">
-                <table className="table">
-                  <caption className="visually-hidden">Garantien laut Lenovo</caption>
-                  <thead>
-                    <tr>
-                      <th scope="col">Garantie</th>
-                      <th scope="col">Art</th>
-                      <th scope="col">Beginn</th>
-                      <th scope="col">Ende</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {entries.map((entry, index) => (
-                      <tr key={`${entry.name}-${index}`}>
-                        <td>{entry.name || "–"}</td>
-                        <td>{entry.type || "–"}</td>
-                        <td>{formatDay(entry.start)}</td>
-                        <td>{formatDay(entry.end)}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
             {warranty.status !== "ok" && !warranty.ends_on && (
               <p className="small">
                 {warranty.status === "mehrdeutig"
@@ -147,16 +137,26 @@ export function WarrantyPanel({
                   : "Lenovo hat zu dieser Seriennummer keine Garantiedaten."}
               </p>
             )}
-            {(warranty.shipped_on ||
-              warranty.purchased_on ||
-              warranty.country ||
-              warranty.mtm ||
-              warranty.product) && (
-              <dl className="facts">
-                {warranty.shipped_on && (
+            {(entries.length > 0 || shipped || warranty.purchased_on || warranty.mtm) && (
+              <dl className="facts facts-dense">
+                {entries.map((entry, index) => {
+                  const over = entry.end ? warrantyDaysLeft(entry.end) < 0 : false;
+                  return (
+                    <div key={`${entry.name}-${index}`}>
+                      <dt>{entry.name || "Garantie"}</dt>
+                      <dd className={over ? "is-past" : undefined}>
+                        {[entry.type, `${formatDay(entry.start)} – ${formatDay(entry.end)}`]
+                          .filter(Boolean)
+                          .join(" · ")}
+                        {over && " (abgelaufen)"}
+                      </dd>
+                    </div>
+                  );
+                })}
+                {shipped && (
                   <div>
                     <dt>Ausgeliefert</dt>
-                    <dd>{formatDay(warranty.shipped_on)}</dd>
+                    <dd>{shipped}</dd>
                   </div>
                 )}
                 {warranty.purchased_on && (
@@ -165,22 +165,10 @@ export function WarrantyPanel({
                     <dd>{formatDay(warranty.purchased_on)}</dd>
                   </div>
                 )}
-                {warranty.country && (
-                  <div>
-                    <dt>Lieferland</dt>
-                    <dd>{warranty.country}</dd>
-                  </div>
-                )}
                 {warranty.mtm && (
                   <div>
                     <dt>Maschinentyp-Modell</dt>
                     <dd className="mono">{warranty.mtm}</dd>
-                  </div>
-                )}
-                {warranty.product && (
-                  <div>
-                    <dt>Produkt laut Lenovo</dt>
-                    <dd className="mono">{warranty.product}</dd>
                   </div>
                 )}
               </dl>
@@ -191,23 +179,19 @@ export function WarrantyPanel({
               </p>
             )}
             {warranty.error && <p className="field-error">Letzter Abruf: {warranty.error}</p>}
-            <p className="small">
-              Stand {formatDate(warranty.checked_at)} · aus der Lenovo Support-API, gesendet wird
-              nur die Seriennummer
-            </p>
+            <div className="small">
+              Stand {formatDate(warranty.checked_at)} · aus der Lenovo Support-API
+              <details className="inline-details">
+                <summary>Details zur Abfrage</summary>
+                <p>Gesendet wird nur die Seriennummer.</p>
+                {warranty.product && (
+                  <p>
+                    Produkt laut Lenovo: <span className="mono path">{warranty.product}</span>
+                  </p>
+                )}
+              </details>
+            </div>
           </>
-        )}
-        {canEdit && lenovo && device.serial && (
-          <p>
-            <button
-              type="button"
-              className="button button-secondary"
-              onClick={() => void refresh()}
-              disabled={busy}
-            >
-              {busy ? "Wird abgefragt …" : "Jetzt bei Lenovo abfragen"}
-            </button>
-          </p>
         )}
         <Feedback message={message} onClose={() => setMessage(null)} />
       </div>

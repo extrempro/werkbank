@@ -4,6 +4,16 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.277.0] – 2026-12-15
+
+### Geändert
+
+- **IT-Bestand: Reiter „Technik“ kompakter** – Garantie, Angaben aus NinjaOne und PSREF stehen als dichte Liste (`facts-dense`, Name und Wert nebeneinander, Spalten nach Platz). Was schon im Kopf der Seite steht oder doppelt wäre, fällt am Gerät weg (Seriennummer, Hersteller und Modell, Bezeichnung im Bestand, Zuletzt in NinjaOne, Typ laut NinjaOne, wenn er der Geräterolle entspricht); in Vorgängen bleibt alles. Garantie: Kennzeichen, Enddatum und Abfrage im Kopf, Garantien als Zeilen (abgelaufene leise), Produkt laut Lenovo unter „Details zur Abfrage“. PSREF ist nicht mehr eingeklappt, mit Modellname, Link und Abruf in seiner Kopfzeile. Neue gemeinsame Klassen `facts-dense`, `panel-head-actions`, `tech-part`, `inline-details`.
+
+### Tests
+
+- E2E für den Reiter „Technik“ (Garantie und PSREF ohne NinjaOne, alle Profile), Unit-Tests für die Anzeige und das Weglassen doppelter Angaben.
+
 ## [0.276.2] – 2026-12-14
 
 ### Tests

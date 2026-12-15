@@ -319,8 +319,9 @@ describe("Gerät", () => {
     fireEvent.click(screen.getByRole("button", { name: "Bei PSREF abrufen" }));
     expect(await screen.findByText("Die Daten aus PSREF sind aktuell.")).toBeTruthy();
     expect(calls.some((call) => call.method === "POST" && call.url.endsWith("/psref"))).toBe(true);
-    // Eingeklappt unter den Werten aus NinjaOne; Prozessor kommt aus NinjaOne, nicht aus PSREF
-    expect(screen.getByText("Lenovo PSREF").closest("details")).not.toHaveAttribute("open");
+    // Offen unter den Werten aus NinjaOne, mit Modellname; Prozessor kommt aus NinjaOne
+    const part = screen.getByRole("group", { name: /Lenovo PSREF · ThinkCentre M720 Tiny/ });
+    expect(part.closest("details")).toBeNull();
     expect(screen.getByText("Grafik")).toBeTruthy();
     expect(screen.queryByText("Prozessor")).toBeNull();
     expect(screen.getByText("Support-Ende bei Lenovo")).toBeTruthy();
@@ -361,9 +362,21 @@ describe("Gerät", () => {
     expect(calls.some((call) => call.method === "POST" && call.url.endsWith("/lenovo"))).toBe(true);
     const garantie = screen.getByRole("region", { name: /^Garantie/ });
     expect(within(garantie).getByText("läuft")).toBeTruthy();
+    expect(within(garantie).getByText("14.03.2099", { selector: "strong" })).toBeTruthy();
     expect(within(garantie).getByText("3Y Onsite NBD")).toBeTruthy();
-    expect(within(garantie).getByText("Erweiterung")).toBeTruthy();
+    expect(
+      within(garantie).getByText("Erweiterung · 15.03.2025 – 14.03.2099", { selector: "dd" }),
+    ).toBeTruthy();
+    // Abgelaufene Garantien leise und benannt
+    const depot = within(garantie).getByText(/^Basis · 15\.03\.2025 – 14\.03\.2026/);
+    expect(depot).toHaveClass("is-past");
+    expect(depot.textContent).toContain("(abgelaufen)");
+    expect(within(garantie).getByText("12.03.2025 · Germany", { selector: "dd" })).toBeTruthy();
     expect(within(garantie).getByText("15.03.2025", { selector: "dd" })).toBeTruthy();
+    // Die Produktkennung steht hinter „Details zur Abfrage“
+    expect(
+      within(garantie).getByText("Details zur Abfrage").closest("details"),
+    ).not.toHaveAttribute("open");
   });
 
   it("zeigt beim Monitor Produkt und Grund, wenn das Maschinentyp-Modell fehlt", async () => {

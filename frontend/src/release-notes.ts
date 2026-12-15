@@ -40,6 +40,33 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.277.0",
+    date: "2026-12-15",
+    summary: "Der Reiter „Technik“ bei der Hardware ist kompakter und passt auf einen Bildschirm.",
+    sections: [
+      {
+        area: "IT-Bestand",
+        entries: [
+          "Im Reiter „Technik“ stehen die Angaben jetzt als kurze Liste nebeneinander. Was schon oben auf der Seite steht, wie Seriennummer, Hersteller und Modell, kommt dort nicht noch einmal.",
+          "Bei der Garantie siehst du oben gleich, bis wann sie läuft, und den Knopf zum Abfragen. Abgelaufene Garantien sind grau, die lange Produktangabe von Lenovo steht unter „Details zur Abfrage“.",
+          "Die Daten aus PSREF sind nicht mehr eingeklappt: Du siehst das Modell und die wichtigsten Eckdaten sofort, alle Merkmale klappst du bei Bedarf auf.",
+        ],
+        images: [
+          {
+            file: "0.277.0-technik-kompakt-vorher.webp",
+            alt: "Vorher: Reiter Technik mit großem Kasten Garantie samt Tabelle und langer Produktangabe, darunter alle Angaben aus NinjaOne in großen Kacheln, PSREF eingeklappt am Ende",
+            caption: "Vorher",
+          },
+          {
+            file: "0.277.0-technik-kompakt-nachher.webp",
+            alt: "Nachher: Garantie mit Kennzeichen läuft, Enddatum und Knopf im Kopf, darunter eine kurze Liste; Technik als dichte Liste in zwei Spalten, darunter Lenovo PSREF mit Modellname, Eckdaten und Alle Merkmale",
+            caption: "Nachher",
+          },
+        ],
+      },
+    ],
+  },
+  {
     version: "0.276.2",
     date: "2026-12-14",
     summary:
