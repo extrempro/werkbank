@@ -3553,7 +3553,7 @@ export const AREAS: readonly Area[] = [
             blocks: [
               {
                 kind: "text",
-                text: "Partner sind Firmen, keine Personen. Die Detailseite zeigt Verträge, Budgetposten und Rechnungen der Firma aus allen Jahren. Nicht mehr gebrauchte Partner legst du still.",
+                text: "Partner sind Firmen, keine Personen. Ein Klick auf eine Zeile öffnet die Firma mit Verträgen, Budgetposten und Rechnungen aus allen Jahren. Dort änderst du sie unter „Bearbeiten“ und legst nicht mehr gebrauchte Partner still. „Löschen“ geht nur, solange die Firma keine Verträge, Budgetposten, Rechnungen oder Projekte hat.",
               },
               {
                 kind: "text",
@@ -3580,7 +3580,7 @@ export const AREAS: readonly Area[] = [
             blocks: [
               {
                 kind: "text",
-                text: "Konten haben eine eindeutige Nummer, eine Bezeichnung und eine Art: laufende Kosten oder Investition. Konten werden nicht gelöscht, sondern stillgelegt.",
+                text: "Konten haben eine eindeutige Nummer, eine Bezeichnung und eine Art: laufende Kosten oder Investition. Konten werden nicht gelöscht, sondern stillgelegt. Die Liste zeigt je Konto für das oben gewählte Geschäftsjahr Geplant, Ist, Hochrechnung und Ausschöpfung. Du suchst nach Nummer, Bezeichnung oder Notiz, filterst nach Stand, sortierst und gruppierst nach Art. Ein Klick auf ein Konto öffnet es rechts mit seinen Beträgen und dem Weg zu seinen Budgetposten; dort findest du auch „Bearbeiten“.",
               },
             ],
             links: [{ to: "/budget/konten", label: "Zu den Konten" }],

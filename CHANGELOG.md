@@ -4,6 +4,13 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.282.0] – 2026-12-15
+
+### Geändert
+
+- **IT-Budget, Konten nach den Listenregeln:** je Konto für das gewählte Geschäftsjahr Geplant, Ist, Hochrechnung (über dem Plan rot) und Ausschöpfung aus der Übersicht; Suche, Stand als Chips, Trefferzahl, Sortieren (auch über die Spaltenköpfe) und Gruppieren nach Art mit Summen; angehefteter Kopf. Ein Klick auf die Zeile öffnet das Konto als Blatt von rechts (`?auswahl=`) mit Beträgen, „Budgetposten dieses Kontos“ und „Bearbeiten“; der Knopf je Zeile entfällt.
+- **IT-Budget, Partner:** „Bearbeiten“ und „Löschen“ je Zeile entfallen; die ganze Zeile führt zur Firma, dort stehen „Bearbeiten“ (mit Stilllegen) und „Löschen“ (nur ohne Bezüge). Der Satz über der Liste sagt das statt „Partner werden nicht gelöscht“.
+
 ## [0.281.0] – 2026-12-15
 
 ### Neu
