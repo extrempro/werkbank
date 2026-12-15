@@ -95,6 +95,9 @@ function wholeNumber(text: string): number | null {
   return /^\d{1,3}$/.test(clean) ? Number(clean) : Number.NaN;
 }
 
+/** So viele Budgetposten stehen in der Vertragsmaske höchstens zur Wahl; mehr über die Suche. */
+const ITEM_CHOICES_MAX = 20;
+
 function ContractForm({ contract, partners, items, yearLabel, onSaved, onCancel }: FormProps) {
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => heading.current?.focus(), []);
@@ -132,13 +135,18 @@ function ContractForm({ contract, partners, items, yearLabel, onSaved, onCancel 
   const otherContract = (entry: Item) =>
     !!entry.contract_id && entry.contract_id !== contract?.id && !itemIds.includes(entry.id);
   const hiddenItems = items.filter((entry) => entry.active && otherContract(entry));
-  // Aktive Posten und die schon zugeordneten; der Suchtext grenzt ein, Gewählte bleiben sichtbar.
-  const itemChoices = items.filter(
-    (entry) =>
-      !otherContract(entry) &&
-      (entry.active || itemIds.includes(entry.id)) &&
-      (itemIds.includes(entry.id) || itemMatches(entry, itemSearch)),
+  // Zur Wahl: die schon zugeordneten, dazu ohne Suche die freien Posten des Vertragspartners,
+  // mit Suche alle passenden freien Posten. Höchstens ITEM_CHOICES_MAX, Gewählte zuerst.
+  const searching = itemSearch.trim() !== "";
+  const free = items.filter(
+    (entry) => !otherContract(entry) && entry.active && !itemIds.includes(entry.id),
   );
+  const candidates = searching
+    ? free.filter((entry) => itemMatches(entry, itemSearch))
+    : free.filter((entry) => partnerId !== "" && String(entry.partner_id ?? "") === partnerId);
+  const chosenItems = items.filter((entry) => itemIds.includes(entry.id));
+  const itemChoices = [...chosenItems, ...candidates.slice(0, ITEM_CHOICES_MAX)];
+  const moreCandidates = Math.max(0, candidates.length - ITEM_CHOICES_MAX);
   const toggleItem = (id: number) =>
     setItemIds(itemIds.includes(id) ? itemIds.filter((entry) => entry !== id) : [...itemIds, id]);
   // Kündigungsfrist 0 bis 12 Monate; ein älterer, längerer Wert bleibt wählbar.
@@ -454,8 +462,19 @@ function ContractForm({ contract, partners, items, yearLabel, onSaved, onCancel 
               />
             )}
           </Field>
+          {!searching && (
+            <p className="small budget-muted form-wide">
+              {partnerId === ""
+                ? "Wähl oben den Vertragspartner; dann stehen hier seine Budgetposten. Andere findest du über die Suche."
+                : "Hier stehen die Budgetposten des Vertragspartners. Andere findest du über die Suche."}
+            </p>
+          )}
           {itemChoices.length === 0 ? (
-            <p className="small budget-muted form-wide">Kein Budgetposten passt zur Suche.</p>
+            <p className="small budget-muted form-wide">
+              {searching
+                ? "Kein Budgetposten passt zur Suche."
+                : "Der Vertragspartner hat keine freien Budgetposten."}
+            </p>
           ) : (
             <ul className="budget-choices form-wide">
               {itemChoices.map((entry) => (
@@ -472,6 +491,13 @@ function ContractForm({ contract, partners, items, yearLabel, onSaved, onCancel 
                 </li>
               ))}
             </ul>
+          )}
+          {moreCandidates > 0 && (
+            <p className="small budget-muted form-wide" role="status">
+              {moreCandidates === 1
+                ? "1 weiterer Budgetposten passt; grenz die Suche ein."
+                : `${moreCandidates} weitere Budgetposten passen; grenz die Suche ein.`}
+            </p>
           )}
           {hiddenItems.length > 0 && (
             <p className="small budget-muted form-wide">

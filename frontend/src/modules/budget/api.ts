@@ -106,6 +106,8 @@ export interface Item {
   /** Zugeordneter Vertrag; ein Posten hat höchstens einen. */
   contract_id?: number | null;
   contract_title?: string | null;
+  /** Monatsposten: gehört zu einem monatlichen Vertrag und läuft nur in einem Jahr. */
+  monthly?: boolean;
   /** IT-Projekt, zu dem der Posten gehört; höchstens eins. */
   project_id?: number | null;
   project_name?: string | null;

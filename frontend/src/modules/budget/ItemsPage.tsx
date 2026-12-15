@@ -987,6 +987,8 @@ export function ItemsPage({
   const [partners, setPartners] = useState<Partner[]>([]);
   const [invoices, setInvoices] = useState<Invoice[] | null>(null);
   const [projectFilter, setProjectFilter] = useState("");
+  // Monatsposten monatlicher Verträge (je Monat einer) machen die Liste lang; auf Wunsch ohne
+  const [withoutMonthly, setWithoutMonthly] = useState(false);
   // Suchtext aus der Adresse (Treffer der Suche oben führen mit der Nummer des Postens hierher).
   // Eigene Eingabe gilt, bis ein neuer Suchtext über die Adresse kommt.
   const linked = useSearchParam("suche");
@@ -1108,7 +1110,8 @@ export function ItemsPage({
         itemMatches(row.item, search) &&
         (tagFilter === "" || hasTag(row.item, tagFilter)) &&
         matchesStatus(row, statusFilter) &&
-        (projectFilter === "" || String(row.item.project_id ?? "") === projectFilter),
+        (projectFilter === "" || String(row.item.project_id ?? "") === projectFilter) &&
+        !(withoutMonthly && row.item.monthly),
     )
     .sort(
       compareStable(compareRows(sort.key), sort.up, (left, right) => left.item.id - right.item.id),
@@ -1148,8 +1151,14 @@ export function ItemsPage({
     actual: rows.reduce((sum, row) => sum + row.actual_cents, 0),
   };
   const filtered =
-    search.trim() !== "" || tagFilter !== "" || statusFilter !== "alle" || projectFilter !== "";
-  const moreActive = (tagFilter !== "" ? 1 : 0) + (projectFilter !== "" ? 1 : 0);
+    search.trim() !== "" ||
+    tagFilter !== "" ||
+    statusFilter !== "alle" ||
+    projectFilter !== "" ||
+    withoutMonthly;
+  const moreActive =
+    (tagFilter !== "" ? 1 : 0) + (projectFilter !== "" ? 1 : 0) + (withoutMonthly ? 1 : 0);
+  const monthlyCount = all.filter((row) => row.item.monthly).length;
   const yearChoices = [...(overview?.years ?? [])].sort((left, right) => left.year - right.year);
   // Kommt die Nummer eines Postens über die Adresse, öffnet er gleich (bis zum Schließen).
   const [dismissed, setDismissed] = useState("");
@@ -1205,6 +1214,7 @@ export function ItemsPage({
     setTagFilter("");
     setStatusFilter("alle");
     setProjectFilter("");
+    setWithoutMonthly(false);
     sortGroup.reset();
   };
 
@@ -1425,6 +1435,18 @@ export function ItemsPage({
                         {entry.name}
                       </option>
                     ))}
+                  </select>
+                </label>
+              )}
+              {monthlyCount > 0 && (
+                <label className="filter-field">
+                  Monatsposten
+                  <select
+                    value={withoutMonthly ? "ohne" : "mit"}
+                    onChange={(event) => setWithoutMonthly(event.target.value === "ohne")}
+                  >
+                    <option value="mit">zeigen ({monthlyCount})</option>
+                    <option value="ohne">ausblenden</option>
                   </select>
                 </label>
               )}

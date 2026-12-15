@@ -228,6 +228,8 @@ class ItemOut(BaseModel):
     # Zugeordneter Vertrag (höchstens einer)
     contract_id: int | None = None
     contract_title: str | None = None
+    # Monatsposten: gehört zu einem monatlichen Vertrag und läuft nur in einem Geschäftsjahr
+    monthly: bool = False
     # IT-Projekt, zu dem der Posten gehört (höchstens eins)
     project_id: int | None = None
     project_name: str | None = None
@@ -536,6 +538,9 @@ def item_out(
         status=status_text,
         contract_id=contract.id if contract else None,
         contract_title=contract.title if contract else None,
+        monthly=contract is not None
+        and contract.interval == "monatlich"
+        and row.end_year == row.start_year,
         project_id=row.project_id,
         project_name=(
             projects.get(row.project_id)

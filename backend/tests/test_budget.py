@@ -1943,6 +1943,16 @@ def test_monthly_contracts_create_one_item_per_payment(db: Session) -> None:
     assert (first["start_year"], first["end_year"]) == (year, year)
     assert first["contract_id"] == created["id"]
     assert first["name"].startswith("Mobilfunk ")
+    # Monatsposten sind gekennzeichnet (Filter „ohne Monatsposten“ in der Liste)
+    listed = {
+        row["item"]["id"]: row["item"] for row in reader.get(f"{BASE}/overview").json()["items"]
+    }
+    assert listed[first["id"]]["monthly"] is True
+    assert all(
+        not entry["monthly"]
+        for key, entry in listed.items()
+        if key not in {item["id"] for item in result["created"]}
+    )
     assert first["number"].startswith(f"BP-{year}-")
     linked = manager.get(f"{BASE}/contracts", params={"year": year}).json()["entries"]
     assert len(linked[0]["items"]) == 12
