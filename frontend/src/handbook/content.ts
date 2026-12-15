@@ -384,7 +384,7 @@ export const AREAS: readonly Area[] = [
               },
               {
                 kind: "text",
-                text: "Unter Kontomenü › „Meine Rückmeldungen“ siehst du, was du gemeldet hast, mit Stand und Antworten der IT. Bei einer Antwort oder einem neuen Stand bekommst du eine Benachrichtigung an der Glocke. Deine Rückmeldungen sieht nur die Verwaltung der Werkbank. 30 Tage nachdem eine Rückmeldung abgeschlossen ist, löscht die Werkbank sie mit allen Antworten.",
+                text: "Unter Kontomenü › „Meine Rückmeldungen“ siehst du, was du gemeldet hast, mit Stand und Antworten der IT. Bei einer Antwort oder einem neuen Stand bekommst du eine Benachrichtigung an der Glocke. Hat die IT eine Rückfrage, schreibst du deine Antwort direkt darunter in „Antworten“, solange die Rückmeldung offen ist. Ist sie abgeschlossen, gibst du bei Bedarf eine neue Rückmeldung und nennst darin die alte Nummer. Deine Rückmeldungen sieht nur die Verwaltung der Werkbank. 30 Tage nachdem eine Rückmeldung abgeschlossen ist, löscht die Werkbank sie mit allen Antworten.",
               },
             ],
             links: [{ to: "/konto/rueckmeldungen", label: "Zu meinen Rückmeldungen" }],
@@ -4195,7 +4195,7 @@ export const AREAS: readonly Area[] = [
               },
               {
                 kind: "text",
-                text: "Solange Rückmeldungen den Stand „Neu“ haben, steht unter „Meine Aufgaben“ und auf der Startseite „Neue Rückmeldungen sichten“ mit ihrer Zahl. Sobald du den Stand änderst, zählt die Rückmeldung nicht mehr mit. Zusätzlich meldet die Glocke jede neue Rückmeldung; per Mail, Teams oder Push schaltest du das in deinen Benachrichtigungen ein.",
+                text: "Solange Rückmeldungen den Stand „Neu“ haben, steht unter „Meine Aufgaben“ und auf der Startseite „Neue Rückmeldungen sichten“ mit ihrer Zahl. Sobald du den Stand änderst, zählt die Rückmeldung nicht mehr mit. Antwortet die Person auf eine offene Rückmeldung, steht in der Liste „neue Antwort“ und unter „Meine Aufgaben“ „Antwort auf eine Rückmeldung lesen“, bis du selbst antwortest; der Stand bleibt dabei, wie er ist. Lässt du nach einer Rückfrage den Stand auf „In Arbeit“, kann die Person antworten; abgeschlossene Rückmeldungen nehmen keine Antworten mehr an. Zusätzlich meldet die Glocke jede neue Rückmeldung und jede Antwort der Person; per Mail, Teams oder Push schaltest du das in deinen Benachrichtigungen ein.",
               },
               {
                 kind: "text",

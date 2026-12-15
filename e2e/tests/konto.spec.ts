@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import {
+  BASE_URL,
   expectNoA11yViolations,
   loginAs,
   openAccountMenu,
@@ -122,5 +123,73 @@ test("Rückmeldung geben, eigene sehen, Verwaltung antwortet", async ({
   ).toBeVisible();
   await page.getByRole("button", { name: "Erledigt", exact: true }).click();
   await expect(page.getByText(/Der Stand ist jetzt „Erledigt“/)).toBeVisible();
+  await expectNoA11yViolations(page);
+});
+
+test("Rückmeldung: Rückfrage der IT, Antwort der Person, danach abgeschlossen", async ({
+  page,
+}, testInfo) => {
+  const origin = { Origin: new URL(BASE_URL).origin };
+  // Eigenes Konto je Lauf: Melden und Antworten zählen zur Grenze je Stunde und Person
+  const person = `Paul ${testInfo.project.name} ${Date.now().toString(36)}`;
+  const text = `Rückfrage ${Date.now()}: Knopf fehlt`;
+  await loginAs(page, ["Bestand.Reader"], person);
+  await page.goto("/");
+  const created = await page.request.post("/api/feedback", {
+    data: { kind: "fehler", text, page: "/bestand" },
+    headers: origin,
+  });
+  expect(created.ok(), await created.text()).toBe(true);
+  const id = (await created.json()).id as number;
+
+  await loginAs(page, ["Werkbank.Admin"], "Rita Rückmeldung");
+  await page.goto("/");
+  const asked = await page.request.post(`/api/feedback/${id}/replies`, {
+    data: { text: "Auf welcher Seite genau?" },
+    headers: origin,
+  });
+  expect(asked.ok(), await asked.text()).toBe(true);
+
+  // Die Person antwortet unter „Meine Rückmeldungen“
+  await loginAs(page, ["Bestand.Reader"], person);
+  await page.goto("/konto/rueckmeldungen");
+  const mine = page.getByRole("region", {
+    name: new RegExp(text.slice(0, 20)),
+  });
+  await expect(mine.getByText("Auf welcher Seite genau?")).toBeVisible();
+  await mine.getByLabel(/^Antworten/).fill("Bei den Geräten oben rechts");
+  await mine.getByRole("button", { name: "Antwort senden" }).click();
+  await expect(page.getByText(/Deine Antwort ist gesendet/)).toBeVisible();
+  await expect(mine.getByText("Deine Antwort", { exact: true })).toBeVisible();
+  await expectNoA11yViolations(page);
+
+  // Die IT sieht die neue Antwort in der Liste, antwortet und schließt ab
+  await loginAs(page, ["Werkbank.Admin"], "Rita Rückmeldung");
+  await page.goto("/verwaltung/rueckmeldungen");
+  const item = () =>
+    page.getByRole("button", { name: new RegExp(text.slice(0, 20)) }).first();
+  await expect(item().getByText("neue Antwort")).toBeVisible();
+  await item().click();
+  await expect(page.getByText(/Antwort der Person/)).toBeVisible();
+  await expectNoA11yViolations(page);
+  await page.getByLabel(`Antwort an ${person}`).fill("Danke, ist behoben.");
+  await page.getByRole("button", { name: "Antwort senden" }).click();
+  await expect(page.getByText(/Die Antwort ist gesendet/)).toBeVisible();
+  await page.getByRole("button", { name: "Erledigt", exact: true }).click();
+  await expect(page.getByText(/Der Stand ist jetzt „Erledigt“/)).toBeVisible();
+  const view = (await (
+    await page.request.get(`/api/feedback/${id}`)
+  ).json()) as {
+    new_answer: boolean;
+  };
+  expect(view.new_answer).toBe(false);
+
+  // Abgeschlossen: kein Antwortfeld mehr, dafür der Weg zu einer neuen Rückmeldung
+  await loginAs(page, ["Bestand.Reader"], person);
+  await page.goto("/konto/rueckmeldungen");
+  await expect(
+    mine.getByText(/Diese Rückmeldung ist abgeschlossen/),
+  ).toBeVisible();
+  await expect(mine.getByLabel(/^Antworten/)).toHaveCount(0);
   await expectNoA11yViolations(page);
 });

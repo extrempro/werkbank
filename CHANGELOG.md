@@ -4,6 +4,12 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.278.0] – 2026-12-15
+
+### Neu
+
+- **Rückmeldungen: Die Person kann antworten.** Unter „Meine Rückmeldungen“ steht bei offenen Rückmeldungen ein Feld „Antworten“ (`POST /api/feedback/{id}/my-replies`: nur die eigene, sonst 404; nur offen, sonst 409 mit Hinweis auf eine neue Rückmeldung; Melden und Antworten zusammen höchstens 10 je Stunde). Antworten tragen `side` (`it`/`person`, Migration 0147). Die Verwaltung sieht „neue Antwort“ in der Liste (`new_answer`), eine Aufgabe „Antwort auf eine Rückmeldung lesen“ und eine Glocke `rueckmeldung.antwort_person` nur mit Nummer. Der Stand bleibt unverändert; Audit `rueckmeldung.antwort_person` ohne Inhalt.
+
 ### Intern
 
 - `styles.css`: `.facts` war zweimal mit unterschiedlichen Werten festgelegt; jetzt eine Festlegung mit genau den Werten, die vorher galten (berechnete Stile vorher und nachher verglichen, keine sichtbare Änderung).

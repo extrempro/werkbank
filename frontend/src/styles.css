@@ -20377,6 +20377,12 @@ textarea.field-control {
   white-space: pre-line;
 }
 
+/* Antwort der Person, die gemeldet hat: mit Rand, damit beide Seiten unterscheidbar sind */
+.feedback-reply-own {
+  background: var(--farbe-flaeche);
+  border: 1px solid var(--farbe-rand-stark);
+}
+
 .feedback-screenshot {
   display: block;
   max-width: 100%;

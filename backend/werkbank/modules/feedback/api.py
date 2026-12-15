@@ -1,11 +1,12 @@
 """Rückmeldungen (Fehler und Ideen) aus der Werkbank.
 
 Jede angemeldete Person kann eine Rückmeldung zu der Seite geben, auf der sie gerade ist, und
-sieht unter „Meine Rückmeldungen“ ihre eigenen mit Stand und Antworten. Lesen, Stand setzen und
-antworten dürfen nur Werkbank-Admins. Ideen bleiben privat. Bei Fehlern gehen technische
-Angaben (Version, Fenstergröße, Browser, letzte Fehlermeldungen des Browsers) und auf Wunsch ein
-Bildschirmfoto mit; beides sehen nur Admins. Abgeschlossene Rückmeldungen werden 30 Tage nach
-Abschluss ganz gelöscht. Benachrichtigungen (Glocke) nennen nur die Nummer.
+sieht unter „Meine Rückmeldungen“ ihre eigenen mit Stand und Antworten; solange eine offen ist,
+kann sie darauf antworten. Alle lesen, Stand setzen und als IT antworten dürfen nur
+Werkbank-Admins. Ideen bleiben privat. Bei Fehlern gehen technische Angaben (Version,
+Fenstergröße, Browser, letzte Fehlermeldungen des Browsers) und auf Wunsch ein Bildschirmfoto
+mit; beides sehen nur Admins. Abgeschlossene Rückmeldungen werden 30 Tage nach Abschluss ganz
+gelöscht. Benachrichtigungen (Glocke) nennen nur die Nummer.
 """
 
 import base64
@@ -25,7 +26,12 @@ from werkbank.core.deps import CurrentUserDep, DbDep, require_roles
 from werkbank.core.people import oid_of, user_oids
 from werkbank.core.roles import Role
 from werkbank.core.sessions import CurrentUser, now_utc
-from werkbank.modules.feedback.models import FeedbackEntry, FeedbackReply
+from werkbank.modules.feedback.models import (
+    SIDE_IT,
+    SIDE_PERSON,
+    FeedbackEntry,
+    FeedbackReply,
+)
 
 router = APIRouter(prefix="/api/feedback")
 
@@ -144,6 +150,8 @@ class ReplyOut(BaseModel):
     author_oid: str | None = None
     text: str
     created_at: datetime
+    # it: Antwort der IT; person: Antwort der Person, die gemeldet hat
+    side: str = SIDE_IT
 
 
 class FeedbackSummary(BaseModel):
@@ -157,6 +165,8 @@ class FeedbackSummary(BaseModel):
     user_oid: str | None = None
     has_screenshot: bool
     replies: int
+    # Die letzte Antwort ist von der Person: die IT ist wieder dran
+    new_answer: bool = False
     created_at: datetime
 
 
@@ -188,7 +198,8 @@ def _replies(db: Session, entry_ids: list[int]) -> dict[int, list[FeedbackReply]
     for row in db.scalars(
         select(FeedbackReply)
         .where(FeedbackReply.entry_id.in_(entry_ids))
-        .order_by(FeedbackReply.created_at, FeedbackReply.id)
+        # nach der Nummer: dieselbe Reihenfolge wie bei der Aufgabe (letzte Antwort)
+        .order_by(FeedbackReply.id)
     ).all():
         result.setdefault(row.entry_id, []).append(row)
     return result
@@ -208,6 +219,7 @@ def _summary(
         user_oid=oid_of(oids or {}, entry.user_id),
         has_screenshot=entry.screenshot is not None,
         replies=len(replies),
+        new_answer=bool(replies) and replies[-1].side == SIDE_PERSON,
         created_at=entry.created_at,
     )
 
@@ -229,6 +241,7 @@ def _out(db: Session, entry: FeedbackEntry, *, admin: bool) -> FeedbackOut:
                 author_oid=oid_of(oids, row.author_id),
                 text=row.text,
                 created_at=row.created_at,
+                side=row.side,
             )
             for row in replies
         ],
@@ -242,6 +255,28 @@ def _entry(db: Session, entry_id: int) -> FeedbackEntry:
     if row is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Nicht gefunden")
     return row
+
+
+def _written_last_hour(db: Session, user: CurrentUser) -> int:
+    """Rückmeldungen und eigene Antworten dieser Person in der letzten Stunde. Sperrt die Person
+    bis zum Ende der Transaktion, damit gleichzeitige Anfragen die Grenze nicht umgehen."""
+    db.execute(select(func.pg_advisory_xact_lock(func.hashtext(f"rueckmeldung:{user.user_id}"))))
+    since = now_utc() - timedelta(hours=1)
+    entries = db.scalar(
+        select(func.count())
+        .select_from(FeedbackEntry)
+        .where(FeedbackEntry.user_id == user.user_id, FeedbackEntry.created_at >= since)
+    )
+    replies = db.scalar(
+        select(func.count())
+        .select_from(FeedbackReply)
+        .where(
+            FeedbackReply.author_id == user.user_id,
+            FeedbackReply.side == SIDE_PERSON,
+            FeedbackReply.created_at >= since,
+        )
+    )
+    return int(entries or 0) + int(replies or 0)
 
 
 def _audit(
@@ -286,16 +321,8 @@ def _technical(body: FeedbackIn, request: Request) -> dict[str, Any]:
 def create_feedback(
     request: Request, body: FeedbackIn, user: CurrentUserDep, db: DbDep
 ) -> FeedbackOut:
-    """Neue Rückmeldung; höchstens 10 je Stunde und Person."""
-    recent = db.scalar(
-        select(func.count())
-        .select_from(FeedbackEntry)
-        .where(
-            FeedbackEntry.user_id == user.user_id,
-            FeedbackEntry.created_at >= now_utc() - timedelta(hours=1),
-        )
-    )
-    if (recent or 0) >= PER_HOUR:
+    """Neue Rückmeldung; mit den eigenen Antworten zusammen höchstens 10 je Stunde und Person."""
+    if _written_last_hour(db, user) >= PER_HOUR:
         raise HTTPException(
             status_code=status.HTTP_429_TOO_MANY_REQUESTS,
             detail="Du hast in der letzten Stunde schon viele Rückmeldungen gegeben. "
@@ -350,6 +377,45 @@ def my_feedback(user: CurrentUserDep, db: DbDep) -> list[FeedbackOut]:
         .limit(LIST_MAX)
     ).all()
     return [_out(db, row, admin=False) for row in rows]
+
+
+@router.post("/{entry_id}/my-replies")
+def add_my_reply(
+    request: Request,
+    entry_id: Annotated[int, Path(ge=1)],
+    body: ReplyIn,
+    user: CurrentUserDep,
+    db: DbDep,
+) -> FeedbackOut:
+    """Antwort auf die eigene Rückmeldung, solange sie offen ist; mit dem Melden zusammen
+    höchstens 10 je Stunde und Person."""
+    entry = db.get(FeedbackEntry, entry_id, with_for_update=True)
+    if entry is None or entry.user_id is None or entry.user_id != user.user_id:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Nicht gefunden")
+    if entry.status in CLOSED:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Diese Rückmeldung ist abgeschlossen. Ist noch etwas offen, gib bitte eine "
+            "neue Rückmeldung.",
+        )
+    if _written_last_hour(db, user) >= PER_HOUR:
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail="Du hast in der letzten Stunde schon viel geschrieben. "
+            "Versuch es bitte später noch einmal.",
+        )
+    db.add(
+        FeedbackReply(
+            entry_id=entry.id,
+            author_id=user.user_id,
+            author_name=user.display_name[:256],
+            text=body.text,
+            side=SIDE_PERSON,
+        )
+    )
+    _audit(db, request, user, "antwort_person", entry.id)
+    db.commit()
+    return _out(db, entry, admin=False)
 
 
 # --- Endpunkte für Admins ----------------------------------------------------------------
@@ -444,6 +510,7 @@ def add_reply(
             author_id=user.user_id,
             author_name=user.display_name[:256],
             text=body.text,
+            side=SIDE_IT,
         )
     )
     _audit(db, request, user, "antwort", entry.id)
