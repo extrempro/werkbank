@@ -77,7 +77,11 @@ function apply(table: HTMLTableElement, widths: number[] | null): void {
   const scale = fits ? scaleOf(cells, widths) : 1;
   cells.forEach((cell, index) => {
     const width = fits && !hidden(cell) ? (widths[index] ?? 0) * scale : 0;
-    cell.style.width = width > 0 ? `${round(width)}%` : "";
+    const next = width > 0 ? `${round(width)}%` : "";
+    // Nur setzen, was sich ändert: sonst löst jedes Setzen eine neue Messung aus
+    if (cell.style.width !== next) {
+      cell.style.width = next;
+    }
   });
 }
 
@@ -236,10 +240,22 @@ function setup(
     observer.observe(head, { childList: true, subtree: true });
   }
   // Spalten fallen weg oder kommen wieder (Container-Query, Ansicht daneben): neu verteilen
+  // Nur bei geänderter Breite und nur mit eigenen Breiten; Höhe und eigene Änderungen zählen
+  // nicht, sonst schaukelt sich das Messen auf (Bildlaufleiste kommt und geht).
+  let lastWidth = -1;
   const sized =
     typeof ResizeObserver === "undefined"
       ? null
-      : new ResizeObserver(() => apply(table, current.current));
+      : new ResizeObserver((entries) => {
+          const width = Math.round(entries[0]?.contentRect.width ?? 0);
+          if (width === lastWidth) {
+            return;
+          }
+          lastWidth = width;
+          if (current.current !== null) {
+            window.requestAnimationFrame(() => apply(table, current.current));
+          }
+        });
   sized?.observe(table.parentElement ?? table);
   return () => {
     observer.disconnect();
