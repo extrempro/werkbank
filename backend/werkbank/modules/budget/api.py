@@ -2042,6 +2042,7 @@ class SuggestionLineOut(BaseModel):
     closes_item: bool
     contract_title: str | None
     partner_id: int | None
+    partner_name: str | None
 
 
 class SuggestionOut(BaseModel):
@@ -2127,6 +2128,7 @@ def invoice_suggestion(
                 closes_item=contract is None,
                 contract_title=contract.title if contract else None,
                 partner_id=row.partner_id,
+                partner_name=row.partner.name if row.partner else None,
             )
         )
     partner_ids = {line.partner_id for line in lines}
@@ -2222,6 +2224,214 @@ def update_invoice(
     )
     db.commit()
     return _invoice_rows(db, [row])[0]
+
+
+class BatchRowIn(BaseModel):
+    """Eine Zeile der Schnellerfassung: ein Budgetposten, eine eigene Rechnung."""
+
+    item_id: int = Field(ge=1)
+    number: str = Field(min_length=1, max_length=80)
+    invoice_date: date
+    # Betrag laut Beleg, brutto; der Steuersatz kommt aus dem Budgetposten.
+    gross_cents: int = Field(ge=0, le=2 * AMOUNT_MAX)
+
+    @field_validator("number")
+    @classmethod
+    def plain(cls, value: str) -> str:
+        value = _single_line(value)
+        if not value:
+            raise ValueError("Darf nicht leer sein")
+        return value
+
+    @field_validator("invoice_date")
+    @classmethod
+    def in_range(cls, value: date) -> date:
+        if not DATE_MIN <= value <= DATE_MAX:
+            raise ValueError("Das Datum liegt außerhalb des erlaubten Bereichs")
+        return value
+
+
+class BatchIn(BaseModel):
+    rows: list[BatchRowIn] = Field(min_length=1, max_length=LINES_MAX)
+
+
+class BatchRowOut(BaseModel):
+    # Stelle der Zeile in der Anfrage, ab 0
+    index: int
+    item_id: int
+    item_number: str
+    # Warum die Zeile nicht erfasst wird; None: geht
+    problem: str | None
+    # Hinweise, die das Erfassen nicht verhindern (z. B. Posten schon abgeschlossen)
+    notes: list[str]
+    # Nur nach dem Erfassen: die neue Rechnung
+    invoice_id: int | None = None
+
+
+class BatchOut(BaseModel):
+    rows: list[BatchRowOut]
+    # Zahl der Zeilen, die erfasst werden (Vorschau) bzw. erfasst wurden
+    ready: int
+    # Status der neuen Rechnungen: Der Budgetverwalter bucht sofort.
+    status: str
+
+
+def _batch_check(
+    db: DbDep, body: BatchIn
+) -> tuple[list[BatchRowOut], dict[int, BudgetItem], dict[int, BudgetPartner]]:
+    """Prüft jede Zeile der Schnellerfassung für sich; gespeichert wird nichts."""
+    settings = load_settings(db)
+    ids = {row.item_id for row in body.rows}
+    items = {row.id: row for row in db.scalars(select(BudgetItem).where(BudgetItem.id.in_(ids)))}
+    partner_ids = {item.partner_id for item in items.values() if item.partner_id is not None}
+    partners = {
+        row.id: row
+        for row in db.scalars(select(BudgetPartner).where(BudgetPartner.id.in_(partner_ids)))
+    }
+    numbers = {row.number.lower() for row in body.rows}
+    taken = {
+        (invoicer_id, number.lower())
+        for invoicer_id, number in db.execute(
+            select(BudgetInvoice.invoicer_id, BudgetInvoice.number).where(
+                BudgetInvoice.invoicer_id.in_(partner_ids),
+                func.lower(BudgetInvoice.number).in_(numbers),
+            )
+        ).all()
+    }
+    years = sorted({fiscal_year_of(row.invoice_date, settings.start_month) for row in body.rows})
+    closed = _year_lines(db, years, settings.start_month)
+    seen: set[tuple[int, str]] = set()
+    out: list[BatchRowOut] = []
+    for index, row in enumerate(body.rows):
+        item = items.get(row.item_id)
+        problem: str | None = None
+        notes: list[str] = []
+        number = item_number(item.number_year, item.number_seq) if item else ""
+        partner = partners.get(item.partner_id) if item and item.partner_id else None
+        key = (item.partner_id or 0, row.number.lower()) if item else (0, "")
+        year = fiscal_year_of(row.invoice_date, settings.start_month)
+        if item is None:
+            problem = "Den Budgetposten gibt es nicht."
+        elif partner is None:
+            problem = "Der Budgetposten hat keinen Partner. Trag ihn am Posten ein."
+        elif not (partner.active and partner.is_invoicer):
+            problem = f"{partner.name} ist nicht als Rechnungssteller freigegeben."
+        elif key in taken:
+            problem = f"Die Rechnung {row.number} von {partner.name} gibt es schon."
+        elif key in seen:
+            problem = f"Die Rechnung {row.number} von {partner.name} steht doppelt in der Liste."
+        if item is not None:
+            entry = closed.get((item.id, year))
+            if entry is not None and entry.closed:
+                notes.append(f"{number} ist für dieses Geschäftsjahr schon abgeschlossen.")
+            if not item.active:
+                notes.append(f"{number} ist stillgelegt.")
+        if problem is None:
+            seen.add(key)
+        out.append(
+            BatchRowOut(
+                index=index,
+                item_id=row.item_id,
+                item_number=number,
+                problem=problem,
+                notes=notes,
+            )
+        )
+    return out, items, partners
+
+
+def _batch_status(user: CurrentUser) -> str:
+    return STATUS_BOOKED if user.has_any_role(Role.BUDGET_MANAGER) else STATUS_OPEN
+
+
+@router.post("/invoices/batch/preview")
+def preview_invoice_batch(body: BatchIn, user: Editor, db: DbDep) -> BatchOut:
+    """Vorschau der Schnellerfassung: welche Zeilen erfasst werden und welche nicht, mit Grund."""
+    rows, _, _ = _batch_check(db, body)
+    return BatchOut(
+        rows=rows,
+        ready=sum(1 for row in rows if row.problem is None),
+        status=_batch_status(user),
+    )
+
+
+@router.post("/invoices/batch")
+def create_invoice_batch(request: Request, body: BatchIn, user: Editor, db: DbDep) -> BatchOut:
+    """Schnellerfassung: je Zeile eine eigene Rechnung mit einer Position auf ihrem Budgetposten.
+
+    Rechnungssteller ist der Partner des Postens, der Steuersatz der des Postens. Zeilen, die
+    nicht gehen, werden übersprungen und mit Grund zurückgegeben; die übrigen werden erfasst.
+    """
+    rows, items, _ = _batch_check(db, body)
+    with_contract = set(_item_contracts(db))
+    # „Projekt“ und „jährlich“ wie bei der letzten Position des Postens; sonst aus dem Posten
+    last_flags: dict[int, tuple[bool, bool]] = {}
+    for item_id, is_project, is_yearly in db.execute(
+        select(BudgetInvoiceLine.item_id, BudgetInvoiceLine.is_project, BudgetInvoiceLine.is_yearly)
+        .where(BudgetInvoiceLine.item_id.in_(items))
+        .order_by(BudgetInvoiceLine.id)
+    ).all():
+        last_flags[item_id] = (is_project, is_yearly)
+    state = _batch_status(user)
+    created = 0
+    for result, row in zip(rows, body.rows, strict=True):
+        if result.problem is not None:
+            continue
+        item = items[row.item_id]
+        is_project, is_yearly = last_flags.get(item.id, (item.project_id is not None, False))
+        net = net_from_gross(row.gross_cents, item.tax_rate_bp)
+        invoice = BudgetInvoice(
+            status=state,
+            created_by=user.user_id,
+            invoicer_id=item.partner_id,
+            number=row.number,
+            internal_number="",
+            invoice_date=row.invoice_date,
+            net_cents=net,
+            gross_cents=row.gross_cents,
+            lines=[
+                BudgetInvoiceLine(
+                    position=0,
+                    item_id=item.id,
+                    net_cents=net,
+                    tax_rate_bp=item.tax_rate_bp,
+                    gross_cents=row.gross_cents,
+                    description=item.name[:200],
+                    is_project=is_project,
+                    is_yearly=is_yearly,
+                    closes_item=item.id not in with_contract,
+                )
+            ],
+        )
+        if state == STATUS_BOOKED:
+            invoice.booked_by = user.user_id
+            invoice.booked_at = now_utc()
+        db.add(invoice)
+        db.flush()
+        write_audit(
+            db,
+            module=MODULE,
+            action="budget.rechnung_erfasst",
+            user_id=user.user_id,
+            object_type="rechnung",
+            object_id=str(invoice.id),
+            ip=client_ip(request),
+            details={**_invoice_details(invoice), "schnellerfassung": True},
+        )
+        result.invoice_id = invoice.id
+        created += 1
+    write_audit(
+        db,
+        module=MODULE,
+        action="budget.rechnungen_schnellerfasst",
+        user_id=user.user_id,
+        object_type="rechnung",
+        object_id=None,
+        ip=client_ip(request),
+        details={"zeilen": len(rows), "erfasst": created, "uebersprungen": len(rows) - created},
+    )
+    db.commit()
+    return BatchOut(rows=rows, ready=created, status=state)
 
 
 @router.post("/invoices/{invoice_id}/book")

@@ -40,6 +40,42 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.280.0",
+    date: "2026-12-15",
+    summary:
+      "Liegengebliebene Belege erfasst du jetzt in einem Zug: je Budgetposten eine eigene Rechnung.",
+    sections: [
+      {
+        area: "IT-Budget",
+        entries: [
+          "Wähl in den Budgetposten die Posten aus, zu denen du Belege hast, und tipp auf „Rechnungen erfassen“. Für jeden Posten entsteht eine eigene Rechnung.",
+          "Rechnungssteller und Steuersatz kommen aus dem Posten, der offene Betrag ist schon eingetragen. Du trägst nur Rechnungsnummer, Datum und, falls er abweicht, den Betrag ein. „Für alle übernehmen“ setzt dasselbe Datum in jede Zeile.",
+          "Vor dem Speichern siehst du, was erfasst wird. Geht eine Zeile nicht, zum Beispiel weil es die Rechnungsnummer beim Partner schon gibt, bleibt sie mit dem Grund stehen, die übrigen werden erfasst.",
+          "Eine gemeinsame Rechnung für mehrere Posten heißt jetzt „Sammelrechnung“ und geht nur, wenn alle Posten denselben Partner haben.",
+        ],
+
+        images: [
+          {
+            file: "0.280.0-rechnungen-erfassen-vorher.webp",
+            alt: "Vorher: In der Leiste der ausgewählten Budgetposten gab es nur Rechnung aus Auswahl für eine gemeinsame Rechnung",
+            caption: "Vorher",
+          },
+          {
+            file: "0.280.0-rechnungen-erfassen-nachher.webp",
+            alt: "Nachher: Seite Rechnungen erfassen mit Datum für alle und je Budgetposten einem Kasten mit Partner, Rechnungsnummer, Rechnungsdatum und Betrag brutto",
+            caption: "Nachher",
+          },
+        ],
+      },
+      {
+        area: "Listen",
+        entries: [
+          "Hast du Spaltenbreiten gezogen und öffnest rechts einen Eintrag, füllt die Liste wieder die ganze Breite. Vorher endeten Kopf und Zeilen mittendrin, und lange Nummern liefen in die Nachbarspalte.",
+        ],
+      },
+    ],
+  },
+  {
     version: "0.279.0",
     date: "2026-12-15",
     summary:

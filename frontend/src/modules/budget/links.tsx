@@ -1,7 +1,12 @@
 import { CopyButton } from "../../components/CopyButton";
 import { Icon } from "../../components/Icon";
 import { Link } from "../../components/Link";
-import { BUDGET_CONTRACTS_PATH, BUDGET_INVOICES_PATH, BUDGET_ITEMS_PATH } from "../../navigation";
+import {
+  BUDGET_CONTRACTS_PATH,
+  BUDGET_INVOICES_PATH,
+  BUDGET_INVOICES_QUICK_PATH,
+  BUDGET_ITEMS_PATH,
+} from "../../navigation";
 import { documentUrl, INVOICE_LINES_MAX } from "./api";
 
 /** Eigene Adressen für Budgetposten, Rechnungen und Verträge, zum Springen und Weitergeben. */
@@ -24,6 +29,15 @@ export function invoiceFromItemsPath(itemIds: readonly number[], year: number | 
     query.set("jahr", String(year));
   }
   return `${BUDGET_INVOICES_PATH}?${query.toString()}`;
+}
+
+/** Adresse der Schnellerfassung: je Budgetposten eine Rechnung (?posten=1,2&jahr=). */
+export function quickInvoicesPath(itemIds: readonly number[], year: number | null): string {
+  const query = new URLSearchParams({ posten: itemIds.join(",") });
+  if (year !== null) {
+    query.set("jahr", String(year));
+  }
+  return `${BUDGET_INVOICES_QUICK_PATH}?${query.toString()}`;
 }
 
 /** Posten-IDs aus ?posten=1,2 (ungültige fallen weg, höchstens INVOICE_LINES_MAX). */

@@ -73,6 +73,8 @@ export const BUDGET_CONTRACTS_PATH = "/budget/vertraege";
 export const BUDGET_PARTNERS_PATH = "/budget/partner";
 export const BUDGET_ITEMS_PATH = "/budget/posten";
 export const BUDGET_INVOICES_PATH = "/budget/rechnungen";
+/** Schnellerfassung: je Budgetposten eine Rechnung (Unterseite ohne eigenen Menüpunkt) */
+export const BUDGET_INVOICES_QUICK_PATH = "/budget/rechnungen/erfassen";
 export const BUDGET_PLANNING_PATH = "/budget/planung";
 export const BUDGET_STATISTICS_PATH = "/budget/statistik";
 export const MONITORING_DNS_PATH = "/monitoring/dns";

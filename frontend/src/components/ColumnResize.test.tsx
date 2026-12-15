@@ -3,7 +3,7 @@ import { useRef } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ColumnResetButton, useColumnResize } from "./ColumnResize";
 
-function Liste() {
+function Liste({ hideSource = false }: { hideSource?: boolean }) {
   const ref = useRef<HTMLTableElement>(null);
   const columns = useColumnResize(ref, "test-liste");
   return (
@@ -13,7 +13,7 @@ function Liste() {
         <thead>
           <tr>
             <th>Name</th>
-            <th>Quelle</th>
+            <th style={hideSource ? { display: "none" } : undefined}>Quelle</th>
             <th>Ziel</th>
           </tr>
         </thead>
@@ -46,6 +46,27 @@ afterEach(() => {
 });
 
 describe("useColumnResize", () => {
+  it("streckt die sichtbaren Spalten, wenn eine Nebenspalte ausgeblendet ist", () => {
+    window.localStorage.setItem("werkbank.spalten.test-liste", JSON.stringify([20, 50, 30]));
+    render(<Liste hideSource />);
+    const head = screen.getAllByRole("columnheader", { hidden: true });
+    // Gemerkt 20/50/30; ohne „Quelle“ füllen Name und Ziel die ganze Breite (20:30).
+    expect(head[0]?.style.width).toBe("40%");
+    expect(head[1]?.style.width).toBe("");
+    expect(head[2]?.style.width).toBe("60%");
+    // Ziehen am Namen gibt die Breite an die nächste sichtbare Spalte; „Quelle“ bleibt gemerkt.
+    act(() => {
+      fireEvent.keyDown(screen.getAllByRole("separator", { hidden: true })[0] as HTMLElement, {
+        key: "ArrowRight",
+      });
+    });
+    expect(head[0]?.style.width).toBe("42%");
+    expect(head[2]?.style.width).toBe("58%");
+    expect(JSON.parse(window.localStorage.getItem("werkbank.spalten.test-liste") ?? "[]")).toEqual([
+      21, 50, 29,
+    ]);
+  });
+
   it("hängt Griffe an, ändert Breiten per Tastatur, merkt sie und setzt sie zurück", () => {
     render(<Liste />);
     const handles = screen.getAllByRole("separator");

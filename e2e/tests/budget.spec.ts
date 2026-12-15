@@ -647,12 +647,103 @@ test("Rechnung aus einem Posten und aus der Auswahl erfassen", async ({
   await expect(page.getByText(/^2 von \d+ Budgetposten/)).toBeVisible();
   await page.getByRole("button", { name: "Angezeigte wählen" }).click();
   const bar = page.getByRole("region", { name: "Auswahl" });
-  await bar.getByRole("button", { name: "Rechnung aus Auswahl" }).click();
+  await bar.getByRole("button", { name: "Sammelrechnung" }).click();
   await expect(form.getByText("Aus 2 Posten übernommen")).toBeVisible();
   await expect(form.getByRole("group", { name: "Position 2" })).toBeVisible();
   // Der erste Posten ist schon ganz erfasst: sein Betrag bleibt leer, mit Hinweis.
   await expect(form.getByText(/schon alles erfasst/)).toBeVisible();
   await expectNoA11yViolations(page);
+});
+
+test("Liegengebliebene Belege: je Posten eine Rechnung erfassen", async ({
+  page,
+}) => {
+  await loginAs(page, ["Budget.Editor"], "Ina Beispiel");
+  const headers = { Origin: ORIGIN };
+  const suffix = `${Date.now()}`.slice(-6);
+  const account = await (
+    await page.request.post("/api/budget/accounts", {
+      data: {
+        number: `S${suffix}`,
+        name: `Schnell ${suffix}`,
+        kind: "laufend",
+      },
+      headers,
+    })
+  ).json();
+  const items = [];
+  for (const name of [`Druck ${suffix}`, `Hosting ${suffix}`]) {
+    const partner = await (
+      await page.request.post("/api/budget/partners", {
+        data: { name: `Partner ${name}` },
+        headers,
+      })
+    ).json();
+    const created = await page.request.post("/api/budget/items", {
+      data: {
+        account_id: account.id,
+        partner_id: partner.id,
+        name,
+        amount_cents: 119_000,
+      },
+      headers,
+    });
+    expect(created.status()).toBe(201);
+    items.push(await created.json());
+  }
+
+  await page.goto("/budget/posten");
+  await page.getByLabel("Suchen").fill(suffix);
+  await expect(page.getByText(/^2 von \d+ Budgetposten/)).toBeVisible();
+  await page.getByRole("button", { name: "Angezeigte wählen" }).click();
+  const bar = page.getByRole("region", { name: "Auswahl" });
+  // Verschiedene Partner: keine Sammelrechnung, dafür je Posten eine Rechnung.
+  await bar.getByRole("button", { name: "Sammelrechnung" }).click();
+  await expect(
+    page.getByRole("alert").filter({ hasText: "desselben Partners" }),
+  ).toBeVisible();
+  await bar.getByRole("button", { name: "Rechnungen erfassen" }).click();
+  await expect(
+    page.getByRole("heading", { level: 1, name: "Rechnungen erfassen" }),
+  ).toBeVisible();
+  const first = page.getByRole("group", {
+    name: `${items[0].number} · Druck ${suffix}`,
+  });
+  const second = page.getByRole("group", {
+    name: `${items[1].number} · Hosting ${suffix}`,
+  });
+  await expect(first.getByLabel(/^Betrag brutto/)).toHaveValue("1190,00");
+  await expectNoA11yViolations(page);
+
+  await page
+    .getByLabel("Rechnungsdatum für alle")
+    .fill(new Date().toISOString().slice(0, 10));
+  await page.getByRole("button", { name: "Für alle übernehmen" }).click();
+  await first.getByLabel(/^Rechnungsnummer/).fill(`D-${suffix}`);
+  await second.getByLabel(/^Rechnungsnummer/).fill(`H-${suffix}`);
+  await page.getByRole("button", { name: "2 Rechnungen erfassen" }).click();
+  const dialog = page.getByRole("alertdialog");
+  await expect(dialog).toContainText("werden erfasst");
+  await dialog.getByRole("button", { name: "2 erfassen" }).click();
+  await expect(
+    page.getByRole("status").filter({ hasText: "2 Rechnungen erfasst" }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("link", { name: `Rechnung D-${suffix}` }),
+  ).toBeVisible();
+  await expectNoA11yViolations(page);
+
+  // Dieselbe Nummer noch einmal: die Zeile bleibt mit Grund stehen.
+  await page.goto(`/budget/rechnungen/erfassen?posten=${items[0].id}`);
+  await first.getByLabel(/^Rechnungsnummer/).fill(`D-${suffix}`);
+  await first
+    .getByLabel(/^Rechnungsdatum/)
+    .fill(new Date().toISOString().slice(0, 10));
+  // Schon ganz erfasst: kein offener Rest, der Betrag kommt vom Beleg.
+  await expect(first.getByLabel(/^Betrag brutto/)).toHaveValue("");
+  await first.getByLabel(/^Betrag brutto/).fill("10");
+  await page.getByRole("button", { name: "Rechnung erfassen" }).click();
+  await expect(first.getByText(/gibt es schon/)).toBeVisible();
 });
 
 test("Mehrere Rechnungen buchen, exportieren und löschen", async ({

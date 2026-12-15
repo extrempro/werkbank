@@ -51,23 +51,55 @@ function round(value: number): number {
   return Math.round(value * 100) / 100;
 }
 
+/** Ausgeblendete Spalte (z. B. Nebenspalte, wenn rechts eine Ansicht offen ist)? */
+function hidden(cell: HTMLTableCellElement): boolean {
+  return window.getComputedStyle(cell).display === "none";
+}
+
+/**
+ * Anteil, mit dem die gemerkten Breiten der sichtbaren Spalten auf 100 % gestreckt werden.
+ * Gemerkt wird je Spalte, auch für gerade ausgeblendete; sonst würden die übrigen Spalten
+ * nur einen Teil der Tabelle füllen, sobald Nebenspalten wegfallen.
+ */
+function scaleOf(cells: HTMLTableCellElement[], widths: number[]): number {
+  const sum = cells.reduce(
+    (total, cell, index) => total + (hidden(cell) ? 0 : (widths[index] ?? 0)),
+    0,
+  );
+  return sum > 0 ? 100 / sum : 1;
+}
+
 /** Breiten setzen: feste Verteilung in Prozent oder (null) wieder automatisch. */
 function apply(table: HTMLTableElement, widths: number[] | null): void {
   const cells = headCells(table);
   const fits = widths !== null && widths.length === cells.length;
   table.classList.toggle("col-sized", fits);
+  const scale = fits ? scaleOf(cells, widths) : 1;
   cells.forEach((cell, index) => {
-    // 0: Spalte war ausgeblendet (wenig Platz); sie teilt sich dann den Rest
-    const width = fits ? (widths[index] ?? 0) : 0;
-    cell.style.width = width > 0 ? `${width}%` : "";
+    const width = fits && !hidden(cell) ? (widths[index] ?? 0) * scale : 0;
+    const next = width > 0 ? `${round(width)}%` : "";
+    // Nur setzen, was sich ändert: sonst löst jedes Setzen eine neue Messung aus
+    if (cell.style.width !== next) {
+      cell.style.width = next;
+    }
   });
 }
 
-/** Aktuelle Breiten der Köpfe in Prozent der Tabellenbreite. */
+/**
+ * Aktuelle Breiten der Köpfe in Prozent der Tabellenbreite. Ausgeblendete Spalten bekommen
+ * die mittlere Breite der sichtbaren, damit sie beim Wiedereinblenden nicht verschwinden.
+ */
 function measure(table: HTMLTableElement): number[] {
   const cells = headCells(table);
   const total = table.getBoundingClientRect().width || 1;
-  return cells.map((cell) => round((cell.getBoundingClientRect().width / total) * 100));
+  const shown = cells.map((cell) =>
+    hidden(cell) ? null : (cell.getBoundingClientRect().width / total) * 100,
+  );
+  const visible = shown.filter((width): width is number => width !== null);
+  const average = visible.length > 0 ? visible.reduce((a, b) => a + b, 0) / visible.length : 0;
+  const raw = shown.map((width) => width ?? average);
+  const sum = raw.reduce((a, b) => a + b, 0) || 1;
+  return raw.map((width) => round((width / sum) * 100));
 }
 
 /** Sichtbarer Name der Spalte, ohne Info-Symbol, Sortierpfeil und Griff. */
@@ -126,15 +158,23 @@ function setup(
       sync();
 
       const resize = (deltaPercent: number, base: number[]) => {
+        const cells = headCells(table);
+        // Nachbar ist die nächste sichtbare Spalte; ohne sie gibt es nichts zu verteilen.
+        const neighbour = cells.findIndex((entry, at) => at > index && !hidden(entry));
+        if (neighbour < 0 || hidden(cell)) {
+          return base;
+        }
+        // Gezogen wird in der sichtbaren Verteilung, gemerkt in der vollen.
+        const scale = scaleOf(cells, base);
         const total = table.getBoundingClientRect().width || 1;
         const min = (MIN_PX / total) * 100;
-        const left = base[index] ?? 0;
-        const right = base[index + 1] ?? 0;
+        const left = (base[index] ?? 0) * scale;
+        const right = (base[neighbour] ?? 0) * scale;
         const pair = left + right;
         const nextLeft = Math.min(Math.max(left + deltaPercent, min), pair - min);
         const next = [...base];
-        next[index] = round(nextLeft);
-        next[index + 1] = round(pair - nextLeft);
+        next[index] = round(nextLeft / scale);
+        next[neighbour] = round((pair - nextLeft) / scale);
         current.current = next;
         apply(table, next);
         sync();
@@ -199,8 +239,27 @@ function setup(
   if (head) {
     observer.observe(head, { childList: true, subtree: true });
   }
+  // Spalten fallen weg oder kommen wieder (Container-Query, Ansicht daneben): neu verteilen
+  // Nur bei geänderter Breite und nur mit eigenen Breiten; Höhe und eigene Änderungen zählen
+  // nicht, sonst schaukelt sich das Messen auf (Bildlaufleiste kommt und geht).
+  let lastWidth = -1;
+  const sized =
+    typeof ResizeObserver === "undefined"
+      ? null
+      : new ResizeObserver((entries) => {
+          const width = Math.round(entries[0]?.contentRect.width ?? 0);
+          if (width === lastWidth) {
+            return;
+          }
+          lastWidth = width;
+          if (current.current !== null) {
+            window.requestAnimationFrame(() => apply(table, current.current));
+          }
+        });
+  sized?.observe(table.parentElement ?? table);
   return () => {
     observer.disconnect();
+    sized?.disconnect();
     for (const handle of handles) {
       handle.remove();
     }

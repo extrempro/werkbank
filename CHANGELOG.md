@@ -4,6 +4,20 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.280.0] – 2026-12-15
+
+### Neu
+
+- **IT-Budget: Schnellerfassung liegengebliebener Belege.** In den Budgetposten öffnet „Rechnungen erfassen“ für die Auswahl (höchstens 50) die Seite `/budget/rechnungen/erfassen?posten=…&jahr=`. Je Posten entsteht eine eigene Rechnung mit einer Position: Rechnungssteller ist der Partner des Postens, Steuersatz der des Postens, Betrag brutto (vorbelegt mit dem offenen Rest), „schließt ab“ wie beim Erfassen, „Projekt“ und „jährlich“ wie bei der letzten Position des Postens. Einzutragen sind Rechnungsnummer, Datum (auch „für alle“) und gegebenenfalls der Betrag. `POST /api/budget/invoices/batch/preview` (speichert nichts) und `POST /api/budget/invoices/batch` (`Budget.Editor`, `Budget.Manager`) prüfen jede Zeile: Posten vorhanden, Partner vorhanden und aktiver Rechnungssteller, Rechnungsnummer beim Partner noch nicht vergeben und nicht doppelt in der Liste (ohne Groß- und Kleinschreibung). Zeilen mit Problem werden übersprungen und bleiben mit Grund stehen. Der Budgetverwalter bucht sofort. Audit je Rechnung `budget.rechnung_erfasst` (mit `schnellerfassung`) und je Vorgang `budget.rechnungen_schnellerfasst` nur mit Zahlen. Der Vorschlag `GET /api/budget/invoices/suggestion` liefert je Posten zusätzlich `partner_name`.
+
+### Geändert
+
+- **Sammelrechnung:** „Rechnung aus Auswahl“ heißt jetzt „Sammelrechnung“ und öffnet die Rechnungsmaske nur, wenn alle gewählten Posten denselben Partner haben; sonst ein Hinweis auf „Rechnungen erfassen“.
+
+### Behoben
+
+- **Gezogene Spaltenbreiten bei ausgeblendeten Nebenspalten:** War rechts eine Ansicht offen (z. B. ein Budgetposten), fielen Nebenspalten weg, die gemerkten Breiten galten aber weiter für alle Spalten. Die Tabelle füllte dann nur einen Teil der Breite, Kopf und Zeilen endeten mittendrin, und lange Nummern liefen in die Nachbarspalte. `components/ColumnResize.tsx` streckt jetzt die sichtbaren Spalten auf die ganze Breite, merkt die Breiten der ausgeblendeten weiter, verteilt beim Ziehen an die nächste sichtbare Spalte und rechnet neu, sobald sich die Breite der Liste ändert (`ResizeObserver`). Gilt für alle Listen mit ziehbaren Spalten.
+
 ## [0.279.0] – 2026-12-15
 
 ### Neu
