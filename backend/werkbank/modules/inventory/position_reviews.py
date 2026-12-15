@@ -712,17 +712,16 @@ def review_tasks(db: Session, user: CurrentUser, settings: Settings) -> list[Tas
     count = open_count(db)
     if not count:
         return []
-    link = (
-        "/bestand/stellen/zusammenfuehrung"
-        if user.has_any_role(Role.INVENTORY_EDITOR)
-        else "/m365/lizenzverwaltung/zusammenfuehrung"
-    )
+    inventory = user.has_any_role(Role.INVENTORY_EDITOR)
     return [
         TaskItem(
-            module="Stellenplan",
-            title="Zusammenführung der Stellen prüfen",
+            module="IT-Bestand" if inventory else "Microsoft 365",
+            area="Stellen" if inventory else "Lizenzverwaltung",
+            title="Zusammenführung prüfen",
             subtitle="Stellen zusammenführen, Abteilung wählen oder so lassen",
-            link=link,
+            link="/bestand/stellen/zusammenfuehrung"
+            if inventory
+            else "/m365/lizenzverwaltung/zusammenfuehrung",
             count=count,
         )
     ]

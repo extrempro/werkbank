@@ -161,7 +161,7 @@ def test_admin_reads_answers_and_closes(db: Session) -> None:
 
 def _feedback_tasks(client: object) -> list[tuple[str, int, str]]:
     tasks = client.get("/api/tasks").json()["tasks"]  # type: ignore[attr-defined]
-    return [(t["title"], t["count"], t["link"]) for t in tasks if t["module"] == "Rückmeldungen"]
+    return [(t["title"], t["count"], t["link"]) for t in tasks if t["area"] == "Rückmeldungen"]
 
 
 def test_new_feedback_is_a_task_for_admins(db: Session) -> None:
@@ -169,16 +169,20 @@ def test_new_feedback_is_a_task_for_admins(db: Session) -> None:
     admin = client_for(["Werkbank.Admin"], "rm-admin")
     assert _feedback_tasks(admin) == []
     first = person.post(BASE, json={"kind": "fehler", "text": "Liste leer"}, headers=HEADERS).json()
-    assert _feedback_tasks(admin) == [("Neue Rückmeldung sichten", 1, "/verwaltung/rueckmeldungen")]
+    assert _feedback_tasks(admin) == [
+        ("Neue Rückmeldung sichten", 1, "/verwaltung/rueckmeldungen?ansicht=neu")
+    ]
     person.post(BASE, json={"kind": "idee", "text": "Dunkles Logo"}, headers=HEADERS)
     assert _feedback_tasks(admin) == [
-        ("Neue Rückmeldungen sichten", 2, "/verwaltung/rueckmeldungen")
+        ("Neue Rückmeldungen sichten", 2, "/verwaltung/rueckmeldungen?ansicht=neu")
     ]
     # Andere Rollen sehen die Aufgabe nicht
     assert _feedback_tasks(person) == []
     # Mit geändertem Stand zählt sie nicht mehr
     admin.put(f"{BASE}/{first['id']}/status", json={"status": "in_arbeit"}, headers=HEADERS)
-    assert _feedback_tasks(admin) == [("Neue Rückmeldung sichten", 1, "/verwaltung/rueckmeldungen")]
+    assert _feedback_tasks(admin) == [
+        ("Neue Rückmeldung sichten", 1, "/verwaltung/rueckmeldungen?ansicht=neu")
+    ]
 
 
 @pytest.mark.db
@@ -217,8 +221,14 @@ def test_person_answers_while_open(db: Session) -> None:
     # Für die IT: Kennzeichen in der Liste, Aufgabe, Glocke nur mit Nummer
     listed = {row["id"]: row for row in admin.get(BASE).json()["entries"]}
     assert listed[entry_id]["new_answer"] is True
+    # Filter für die Links aus den Aufgaben: „neue Antwort“ und „neu“
+    answered_ids = [
+        row["id"] for row in admin.get(BASE, params={"state": "antwort"}).json()["entries"]
+    ]
+    assert answered_ids == [entry_id]
+    assert admin.get(BASE, params={"state": "neu"}).json()["entries"] == []
     assert _feedback_tasks(admin) == [
-        ("Antwort auf eine Rückmeldung lesen", 1, "/verwaltung/rueckmeldungen")
+        ("Antwort auf Rückmeldung lesen", 1, "/verwaltung/rueckmeldungen?ansicht=antwort")
     ]
     events = list(feedback_notifications(db, Settings(environment="test"), datetime.now(UTC)))
     person_events = [event for event in events if event.kind == "rueckmeldung.antwort_person"]

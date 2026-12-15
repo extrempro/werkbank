@@ -7,9 +7,9 @@ from sqlalchemy.orm import Session
 from werkbank.config import Settings
 from werkbank.core.roles import Role
 from werkbank.core.sessions import CurrentUser
-from werkbank.core.tasks import TaskItem
-from werkbank.modules.feedback.api import CLOSED
-from werkbank.modules.feedback.models import SIDE_PERSON, FeedbackEntry, FeedbackReply
+from werkbank.core.tasks import TaskItem, counted
+from werkbank.modules.feedback.api import answered_ids
+from werkbank.modules.feedback.models import FeedbackEntry
 
 
 def feedback_tasks(db: Session, user: CurrentUser, settings: Settings) -> list[TaskItem]:
@@ -18,42 +18,29 @@ def feedback_tasks(db: Session, user: CurrentUser, settings: Settings) -> list[T
     if not user.has_any_role(Role.WERKBANK_ADMIN):
         return []
     count = db.scalar(select(func.count()).where(FeedbackEntry.status == "neu")) or 0
-    # Offene Rückmeldungen, deren letzte Antwort von der Person ist
-    last = (
-        select(FeedbackReply.entry_id, func.max(FeedbackReply.id).label("last_id"))
-        .group_by(FeedbackReply.entry_id)
-        .subquery()
-    )
-    answered = (
-        db.scalar(
-            select(func.count())
-            .select_from(FeedbackEntry)
-            .join(last, last.c.entry_id == FeedbackEntry.id)
-            .join(FeedbackReply, FeedbackReply.id == last.c.last_id)
-            .where(FeedbackEntry.status.not_in(CLOSED), FeedbackReply.side == SIDE_PERSON)
-        )
-        or 0
-    )
+    answered = db.scalar(select(func.count()).select_from(answered_ids().subquery())) or 0
     items: list[TaskItem] = []
     if count:
         items.append(
             TaskItem(
-                module="Rückmeldungen",
-                title="Neue Rückmeldungen sichten" if count > 1 else "Neue Rückmeldung sichten",
+                module="Verwaltung",
+                area="Rückmeldungen",
+                title=counted(count, "Neue Rückmeldung sichten", "Neue Rückmeldungen sichten"),
                 subtitle="Stand setzen oder antworten",
-                link="/verwaltung/rueckmeldungen",
+                link="/verwaltung/rueckmeldungen?ansicht=neu",
                 count=int(count),
             )
         )
     if answered:
         items.append(
             TaskItem(
-                module="Rückmeldungen",
-                title="Antworten auf Rückmeldungen lesen"
-                if answered > 1
-                else "Antwort auf eine Rückmeldung lesen",
+                module="Verwaltung",
+                area="Rückmeldungen",
+                title=counted(
+                    answered, "Antwort auf Rückmeldung lesen", "Antworten auf Rückmeldungen lesen"
+                ),
                 subtitle="Die Person hat geantwortet",
-                link="/verwaltung/rueckmeldungen",
+                link="/verwaltung/rueckmeldungen?ansicht=antwort",
                 count=int(answered),
             )
         )

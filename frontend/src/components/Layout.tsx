@@ -197,6 +197,7 @@ import { useMediaQuery } from "./FilterBar";
 import { HelpProvider, topicLink } from "../help/HelpContext";
 import { pageTopics } from "../help/terms";
 import { NotificationBell } from "./NotificationBell";
+import { TasksButton, TasksSheet } from "./TasksPanel";
 import { NotFoundPage } from "../pages/NotFoundPage";
 import { SEARCH_PATH, SearchPage } from "../pages/SearchPage";
 import { PlaceholderPage } from "../pages/PlaceholderPage";
@@ -449,10 +450,10 @@ export function Layout({ me }: LayoutProps) {
       go(area.home);
     }
   };
-  const onTasks = () => {
-    go("/");
-    window.setTimeout(() => document.getElementById("aufgaben")?.focus(), 0);
-  };
+  // Handy: „Aufgaben“ in der Leiste unten öffnet ein Blatt mit den Aufgaben
+  const [tasksOpen, setTasksOpen] = useState(false);
+  const onTasks = () => setTasksOpen(true);
+  const closeTasks = useCallback(() => setTasksOpen(false), []);
 
   // Besuchte Seiten der Navigation merken (Start selbst nicht).
   const visited = current && path !== "/" ? path : null;
@@ -932,22 +933,7 @@ export function Layout({ me }: LayoutProps) {
               <Icon name="rueckmeldung" />
             </button>
             <NotificationBell path={path} />
-            <a
-              className="header-tasks"
-              href="/"
-              aria-label={taskCount > 0 ? `Meine Aufgaben: ${taskCount} offen` : "Meine Aufgaben"}
-              onClick={(event) => {
-                event.preventDefault();
-                onTasks();
-              }}
-            >
-              <Icon name="aufgaben" />
-              {taskCount > 0 && (
-                <span className="header-tasks-count" aria-hidden="true">
-                  {taskCount}
-                </span>
-              )}
-            </a>
+            <TasksButton tasks={tasks} />
             <AccountMenu
               me={me}
               newsUnseen={newsUnseen}
@@ -1031,9 +1017,11 @@ export function Layout({ me }: LayoutProps) {
           onNavigate={go}
           onSearch={() => setSearchOpen(true)}
           onTasks={onTasks}
+          tasksOpen={tasksOpen}
           extraFor={(area, navigateTo) => ticketBarFor(area, "sheet", navigateTo)}
         />
         {searchOpen && <QuickSearch areas={areas} onClose={closeSearch} onNavigate={go} />}
+        {tasksOpen && <TasksSheet tasks={tasks} onClose={closeTasks} />}
         {feedbackOpen && (
           <FeedbackDialog
             page={path}

@@ -219,6 +219,16 @@ describe("Seiten Rückmeldungen", () => {
     expect(onNew).toHaveBeenCalled();
   });
 
+  it("öffnet aus den Aufgaben den Filter „Neue Antwort“", async () => {
+    window.history.replaceState(null, "", "/verwaltung/rueckmeldungen?ansicht=antwort");
+    const calls = stubFetch({ "GET /api/feedback": { entries: [], open: 0 } });
+    render(<FeedbackAdminPage id={null} />);
+    await vi.waitFor(() =>
+      expect(calls.some((call) => call.url === "/api/feedback?state=antwort")).toBe(true),
+    );
+    window.history.replaceState(null, "", "/");
+  });
+
   it("zeigt Admins neue Antworten der Person", async () => {
     const withAnswer: Feedback = {
       ...entry,

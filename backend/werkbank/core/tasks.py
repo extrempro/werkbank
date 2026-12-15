@@ -18,13 +18,35 @@ from werkbank.core.sessions import CurrentUser
 
 TaskGroup = Literal["frist", "dich", "stapel"]
 
+# Bereiche wie im Menü der Werkbank; jede Aufgabe gehört zu genau einem (docs/design.md,
+# Abschnitt „Aufgaben“). Der Unterbereich (z. B. „Lizenzverwaltung“) steht in ``area``.
+AREAS = (
+    "Microsoft 365",
+    "IT-Monitoring",
+    "Tickets",
+    "IT-Bestand",
+    "Projekte",
+    "Dokumentation",
+    "IT-Budget",
+    "Verwaltung",
+)
+
+
+def counted(count: int, one: str, many: str) -> str:
+    """Titel in Einzahl oder Mehrzahl, je nach Zahl („Rechnung prüfen“ / „Rechnungen prüfen“)."""
+    return one if count == 1 else many
+
 
 @dataclass(frozen=True)
 class TaskItem:
-    """Eine Aufgabe für die Startseite. count: wie viele Dinge dahinter stehen.
+    """Eine Aufgabe für Startseite und Aufgaben-Fenster. count: wie viele Dinge dahinter stehen.
 
-    group ordnet sie auf der Startseite ein: „frist“ (ein Termin rückt näher oder ist vorbei),
-    „dich“ (dir zugewiesen oder nur von dir zu bestätigen), „stapel“ (zum Abarbeiten).
+    module ist der Bereich im Menü (``AREAS``), area der Unterbereich, falls es einen gibt.
+    Der Titel sagt, was zu tun ist (Verb, Einzahl oder Mehrzahl nach count), die Unterzeile in
+    einem Satz, warum oder wie. link führt genau zu den betroffenen Einträgen (mit Filter).
+    group ordnet sie ein: „frist“ (ein echter Termin rückt näher oder ist vorbei), „dich“ (dir
+    zugewiesen oder nur von dir zu bestätigen), „stapel“ (zum Abarbeiten). Fehler eines Systems
+    sind keine Aufgabe, sondern Glocke und Hinweis auf der Seite.
     """
 
     module: str
@@ -33,6 +55,7 @@ class TaskItem:
     subtitle: str | None = None
     count: int = 1
     group: TaskGroup = "stapel"
+    area: str | None = None
 
 
 TaskProvider = Callable[[Session, CurrentUser, Settings], list[TaskItem]]
@@ -42,6 +65,8 @@ router = APIRouter(prefix="/api")
 
 class TaskOut(BaseModel):
     module: str
+    # Unterbereich, z. B. „Lizenzverwaltung“
+    area: str | None = None
     title: str
     subtitle: str | None
     link: str
@@ -65,6 +90,7 @@ def list_tasks(
         tasks=[
             TaskOut(
                 module=item.module,
+                area=item.area,
                 title=item.title,
                 subtitle=item.subtitle,
                 link=item.link,

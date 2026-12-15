@@ -7,7 +7,7 @@ from werkbank.core.permissions import AREA_BY_KEY
 from werkbank.core.profiles import missing_areas
 from werkbank.core.roles import Role
 from werkbank.core.sessions import CurrentUser
-from werkbank.core.tasks import TaskItem
+from werkbank.core.tasks import TaskItem, counted
 
 
 def permission_tasks(db: Session, user: CurrentUser, settings: Settings) -> list[TaskItem]:
@@ -21,8 +21,13 @@ def permission_tasks(db: Session, user: CurrentUser, settings: Settings) -> list
     return [
         TaskItem(
             module="Verwaltung",
-            title="Neue Bereiche in den Berechtigungsprofilen einstellen",
-            subtitle=f"Noch in keinem Profil festgelegt: {names}",
+            area="Berechtigungen",
+            title=counted(
+                len(missing),
+                "Neuen Bereich in den Profilen festlegen",
+                "Neue Bereiche in den Profilen festlegen",
+            ),
+            subtitle=f"Noch in keinem Profil: {names}",
             link="/verwaltung/berechtigungen?ansicht=profile",
             count=len(missing),
         )

@@ -1,4 +1,4 @@
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import pytest
@@ -22,6 +22,7 @@ from werkbank.modules.m365_config.models import (
     ChangeStatus,
 )
 from werkbank.modules.m365_config.normalize import SettingValue, normalize_object
+from werkbank.modules.m365_config.notifications import m365_config_notifications
 from werkbank.modules.m365_config.versioning import apply_snapshot
 from werkbank.worker.jobs import enqueue
 
@@ -517,6 +518,9 @@ def test_tasks_depend_on_role_and_state(db: Session) -> None:
     assert [(task["title"], task["count"], task["link"]) for task in data["tasks"]] == [
         ("Änderungen bewerten", 3, "/m365/aenderungen")
     ]
+    assert {(task["module"], task["area"]) for task in data["tasks"]} == {
+        ("Microsoft 365", "Konfiguration")
+    }
 
     setting_id = first_setting_id(reviewer)
     reviewer.put(
@@ -525,7 +529,9 @@ def test_tasks_depend_on_role_and_state(db: Session) -> None:
         headers=headers,
     )
     titles = [task["title"] for task in reviewer.get("/api/tasks").json()["tasks"]]
-    assert titles == ["Änderungen bewerten", "Abweichungen vom Soll-Wert prüfen"]
+    assert titles == ["Änderungen bewerten", "Abweichung vom Soll-Wert prüfen"]
+    links = [task["link"] for task in reviewer.get("/api/tasks").json()["tasks"]]
+    assert links[1] == "/m365/einstellungen?ansicht=abweichung"
 
     # Leser und andere Rollen bekommen keine Aufgaben aus dem Modul
     for roles, oid in ((["Config.Reader"], "m365-leser"), (["Evergreen.Reader"], "m365-team")):
@@ -533,7 +539,8 @@ def test_tasks_depend_on_role_and_state(db: Session) -> None:
 
 
 @pytest.mark.db
-def test_failed_collect_is_a_task_for_admins(db: Session) -> None:
+def test_failed_collect_is_no_task_but_a_notification(db: Session) -> None:
+    """Fehler eines Systems sind keine Aufgabe (docs/design.md, „Aufgaben“): Glocke dafür."""
     configured = {
         "entra_tenant_id": "00000000-0000-0000-0000-00000000aaaa",
         "collector_client_id": "00000000-0000-0000-0000-00000000cccc",
@@ -543,12 +550,19 @@ def test_failed_collect_is_a_task_for_admins(db: Session) -> None:
 
     apply_snapshot(db, [], {SOURCE: False})
     db.commit()
-    tasks = admin.get("/api/tasks").json()["tasks"]
-    assert [(task["title"], task["link"]) for task in tasks] == [
-        ("Abruf aus dem Tenant ist fehlgeschlagen", "/audit")
-    ]
-    # ohne eingerichteten Abruf keine Meldung
-    assert client_for(["Werkbank.Admin"], "m365-admin").get("/api/tasks").json()["tasks"] == []
+    assert admin.get("/api/tasks").json()["tasks"] == []
+    events = list(
+        m365_config_notifications(
+            db,
+            Settings(
+                environment="test",
+                entra_tenant_id=configured["entra_tenant_id"],
+                collector_client_id=configured["collector_client_id"],
+            ),
+            datetime.now(UTC),
+        )
+    )
+    assert any(event.kind == "config.abruf_fehlgeschlagen" for event in events)
 
 
 def snapshot_ids(db: Session) -> list[int]:

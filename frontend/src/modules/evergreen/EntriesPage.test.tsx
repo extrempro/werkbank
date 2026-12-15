@@ -5,7 +5,11 @@ import { entryPath, parseEvergreenPath, type Entry, type EntrySummary } from "./
 import { EntriesPage, groupByTopic, groupEntries } from "./EntriesPage";
 import { confirmDialog } from "../../test/confirm";
 
-vi.mock("../../router", () => ({ navigate: vi.fn(), useSearchParam: () => "" }));
+vi.mock("../../router", () => ({
+  navigate: vi.fn(),
+  useSearchParam: () => "",
+  viewParam: (_allowed: readonly string[], fallback: string) => fallback,
+}));
 
 afterEach(() => {
   cleanup();

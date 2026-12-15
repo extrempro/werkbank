@@ -40,6 +40,35 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.279.0",
+    date: "2026-12-15",
+    summary:
+      "„Meine Aufgaben“ öffnet jetzt ein kleines Fenster, und alle Aufgaben sind einheitlich benannt.",
+    sections: [
+      {
+        area: "Werkbank",
+        entries: [
+          "Oben rechts öffnet „Meine Aufgaben“ ein Fenster wie die Glocke. Du siehst alle Aufgaben, ohne die Seite zu verlassen. Am Handy öffnet „Aufgaben“ in der Leiste unten dasselbe als Blatt.",
+          "Jede Aufgabe sagt jetzt, was zu tun ist, zum Beispiel „Rechnung prüfen und buchen“, und nennt ihren Bereich wie im Menü.",
+          "Ein Klick auf eine Aufgabe zeigt dir genau die betroffenen Einträge, schon passend gefiltert.",
+          "Zertifikate und Secrets, die bald oder schon abgelaufen sind, stehen in einer Aufgabe. Ein fehlgeschlagener Abruf aus dem Tenant ist keine Aufgabe mehr, er kommt nur noch über die Glocke.",
+        ],
+        images: [
+          {
+            file: "0.279.0-aufgaben-fenster-vorher.webp",
+            alt: "Vorher: Die Aufgaben standen nur auf der Startseite, mit uneinheitlichen Titeln",
+            caption: "Vorher",
+          },
+          {
+            file: "0.279.0-aufgaben-fenster-nachher.webp",
+            alt: "Nachher: Fenster Meine Aufgaben rechts oben über der Seite, gruppiert, mit Bereich, Titel, Zahl und dem Link Alle Aufgaben auf der Startseite",
+            caption: "Nachher",
+          },
+        ],
+      },
+    ],
+  },
+  {
     version: "0.278.0",
     date: "2026-12-15",
     summary: "Auf eine Rückfrage der IT zu deiner Rückmeldung kannst du jetzt direkt antworten.",

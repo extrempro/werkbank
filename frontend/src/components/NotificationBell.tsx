@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type MouseEvent } from "react";
+import { useEffect, useState, type MouseEvent } from "react";
 import { TASKS_CHANGED } from "../api";
 import {
   fetchNotifications,
@@ -13,6 +13,7 @@ import {
 import { navigate } from "../router";
 import { claimUntil, playTone, seenUntil, storedSounds, toneForBatch } from "../sounds";
 import { Icon } from "./Icon";
+import { usePopover } from "./usePopover";
 
 /** Abstand, in dem die Glocke nachfragt. */
 const REFRESH_MS = 5 * 60 * 1000;
@@ -43,11 +44,7 @@ function ring(list: NotificationList): void {
 /** Glocke in der Kopfzeile: Zahl der ungelesenen Benachrichtigungen und die neuesten zum Aufklappen. */
 export function NotificationBell({ path }: { path: string }) {
   const [list, setList] = useState<NotificationList | null>(null);
-  const [open, setOpen] = useState(false);
-  const panelId = useId();
-  const headingId = useId();
-  const wrap = useRef<HTMLDivElement>(null);
-  const button = useRef<HTMLButtonElement>(null);
+  const { open, setOpen, panelId, headingId, wrap, button } = usePopover();
   const unread = list?.unread ?? 0;
 
   // Neu laden wie die Aufgaben: Seitenwechsel, Änderung, Rückkehr ins Fenster, alle 5 Minuten.
@@ -84,30 +81,6 @@ export function NotificationBell({ path }: { path: string }) {
       window.clearInterval(timer);
     };
   }, [path]);
-
-  // Schließen mit Escape oder einem Klick außerhalb
-  useEffect(() => {
-    if (!open) {
-      return;
-    }
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        setOpen(false);
-        button.current?.focus();
-      }
-    };
-    const onPointer = (event: PointerEvent) => {
-      if (wrap.current && !wrap.current.contains(event.target as Node)) {
-        setOpen(false);
-      }
-    };
-    document.addEventListener("keydown", onKey);
-    document.addEventListener("pointerdown", onPointer);
-    return () => {
-      document.removeEventListener("keydown", onKey);
-      document.removeEventListener("pointerdown", onPointer);
-    };
-  }, [open]);
 
   const go = (event: MouseEvent<HTMLAnchorElement>, target: string, id?: number) => {
     event.preventDefault();

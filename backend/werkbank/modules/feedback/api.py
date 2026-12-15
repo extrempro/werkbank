@@ -18,7 +18,7 @@ from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request, Response, status
 from pydantic import BaseModel, Field, field_validator
-from sqlalchemy import delete, func, select
+from sqlalchemy import Select, delete, func, select
 from sqlalchemy.orm import Session
 
 from werkbank.core.audit import truncate_ip, write_audit
@@ -257,6 +257,21 @@ def _entry(db: Session, entry_id: int) -> FeedbackEntry:
     return row
 
 
+def answered_ids() -> Select[int]:
+    """Offene Rückmeldungen, deren letzte Antwort (höchste Nummer) von der Person ist."""
+    last = (
+        select(FeedbackReply.entry_id, func.max(FeedbackReply.id).label("last_id"))
+        .group_by(FeedbackReply.entry_id)
+        .subquery()
+    )
+    return (
+        select(FeedbackEntry.id)
+        .join(last, last.c.entry_id == FeedbackEntry.id)
+        .join(FeedbackReply, FeedbackReply.id == last.c.last_id)
+        .where(FeedbackEntry.status.not_in(CLOSED), FeedbackReply.side == SIDE_PERSON)
+    )
+
+
 def _written_last_hour(db: Session, user: CurrentUser) -> int:
     """Rückmeldungen und eigene Antworten dieser Person in der letzten Stunde. Sperrt die Person
     bis zum Ende der Transaktion, damit gleichzeitige Anfragen die Grenze nicht umgehen."""
@@ -425,11 +440,17 @@ def add_my_reply(
 def list_feedback(
     user: Admin,
     db: DbDep,
-    state: Annotated[Literal["offen", "fehler", "idee", "erledigt", "alle"], Query()] = "offen",
+    state: Annotated[
+        Literal["offen", "neu", "antwort", "fehler", "idee", "erledigt", "alle"], Query()
+    ] = "offen",
 ) -> FeedbackListOut:
     query = select(FeedbackEntry)
     if state == "offen":
         query = query.where(FeedbackEntry.status.not_in(CLOSED))
+    elif state == "neu":
+        query = query.where(FeedbackEntry.status == "neu")
+    elif state == "antwort":
+        query = query.where(FeedbackEntry.id.in_(answered_ids()))
     elif state in KINDS:
         query = query.where(FeedbackEntry.kind == state, FeedbackEntry.status.not_in(CLOSED))
     elif state == "erledigt":

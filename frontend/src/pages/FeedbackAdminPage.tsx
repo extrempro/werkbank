@@ -30,7 +30,7 @@ import {
   type FeedbackStatus,
   type FeedbackSummary,
 } from "../feedback";
-import { navigate } from "../router";
+import { navigate, viewParam } from "../router";
 
 function when(value: string | null): string {
   if (!value) {
@@ -260,7 +260,12 @@ const FEEDBACK_GROUPS: GroupOption<FeedbackGroup>[] = [
 
 /** Verwaltung › Rückmeldungen: Fehler und Ideen aus der Werkbank bearbeiten. */
 export function FeedbackAdminPage({ id }: { id: number | null }) {
-  const [filter, setFilter] = useState<FeedbackFilter>("offen");
+  const [filter, setFilter] = useState<FeedbackFilter>(() =>
+    viewParam(
+      FEEDBACK_FILTERS.map((entry) => entry.id),
+      "offen",
+    ),
+  );
   const [list, setList] = useState<{ entries: FeedbackSummary[]; open: number } | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
   const [reload, setReload] = useState(0);

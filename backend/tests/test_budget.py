@@ -672,7 +672,10 @@ def test_contracts_bind_budget_and_raise_tasks(db: Session) -> None:
 
     assert budget_tasks_of(reader) == []
     tasks = budget_tasks_of(manager)
-    assert [(task["count"], task["link"]) for task in tasks] == [(1, "/budget/vertraege")]
+    assert [(task["count"], task["link"]) for task in tasks] == [
+        (1, "/budget/vertraege?ansicht=bald")
+    ]
+    assert (tasks[0]["title"], tasks[0]["area"]) == ("Kündigungstermin prüfen", "Verträge")
     # Ein Termin: auf der Startseite unter „Mit Frist“
     assert tasks[0]["group"] == "frist"
 
@@ -827,7 +830,11 @@ def test_invoices_are_checked_and_booked(db: Session) -> None:
     # Aufgabe für den Budgetverwalter, nicht für die IT.
     def waiting(client: Any) -> list[int]:
         tasks: list[dict[str, Any]] = client.get("/api/tasks").json()["tasks"]
-        return [task["count"] for task in tasks if task["link"] == "/budget/rechnungen"]
+        return [
+            task["count"]
+            for task in tasks
+            if task["link"] == "/budget/rechnungen?ansicht=zu_pruefen"
+        ]
 
     assert waiting(manager) == [1]
     assert waiting(editor) == []

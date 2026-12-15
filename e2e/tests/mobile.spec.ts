@@ -17,7 +17,7 @@ test("Handy: Leiste unten, Menü als Blatt mit allen Bereichen", async ({
   const items = [
     bar.getByRole("link", { name: "Start" }),
     bar.getByRole("button", { name: "Suche" }),
-    bar.getByRole("link", { name: /^Aufgaben/ }),
+    bar.getByRole("button", { name: /^Aufgaben/ }),
     bar.getByRole("button", { name: "Menü" }),
   ];
   for (const item of items) {

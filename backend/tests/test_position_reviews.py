@@ -224,17 +224,25 @@ def test_rights_and_task(db: Session) -> None:
             == 403
         )
     lizenz = client_for(["Lizenzen.Verwaltung"], "sp-lizenz")
-    task = next(t for t in lizenz.get("/api/tasks").json()["tasks"] if t["module"] == "Stellenplan")
+    task = next(
+        t
+        for t in lizenz.get("/api/tasks").json()["tasks"]
+        if t["title"] == "Zusammenführung prüfen"
+    )
     assert task["count"] == 1 and task["link"] == "/m365/lizenzverwaltung/zusammenfuehrung"
+    assert (task["module"], task["area"]) == ("Microsoft 365", "Lizenzverwaltung")
     bestand = client_for(["Bestand.Editor"], "sp-bestand")
     task = next(
-        t for t in bestand.get("/api/tasks").json()["tasks"] if t["module"] == "Stellenplan"
+        t
+        for t in bestand.get("/api/tasks").json()["tasks"]
+        if t["title"] == "Zusammenführung prüfen"
     )
     assert task["link"] == "/bestand/stellen/zusammenfuehrung"
+    assert (task["module"], task["area"]) == ("IT-Bestand", "Stellen")
     assert not [
         t
         for t in client_for(["Bestand.Reader"], "sp-leser").get("/api/tasks").json()["tasks"]
-        if t["module"] == "Stellenplan"
+        if t["title"] == "Zusammenführung prüfen"
     ]
 
 

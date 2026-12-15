@@ -10,7 +10,7 @@ from werkbank.core.tasks import TaskItem
 from werkbank.modules.projects.models import Project
 from werkbank.modules.software.models import STATUS_RETIRED, Software, SoftwareProjectLink
 
-MODULE_LABEL = "Software"
+MODULE_LABEL = "IT-Bestand"
 
 
 def open_proposals(db: Session) -> list[tuple[Project, int]]:
@@ -39,7 +39,8 @@ def software_tasks(db: Session, user: CurrentUser, settings: Settings) -> list[T
     return [
         TaskItem(
             module=MODULE_LABEL,
-            title=f"Vorschläge aus „{project.name}“ übernehmen",
+            area="Software",
+            title=f"Software aus „{project.name}“ in Betrieb nehmen",
             subtitle="Das Projekt ist abgeschlossen: Software in Betrieb oder außer Betrieb nehmen",
             link=f"/projekte/{project.id}/software",
             count=count,

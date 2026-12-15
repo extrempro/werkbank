@@ -27,7 +27,7 @@ import {
   type SortOption,
 } from "../../components/SortGroup";
 import { BUDGET_CONTRACTS_PATH } from "../../navigation";
-import { navigate } from "../../router";
+import { navigate, viewParam } from "../../router";
 import {
   applyContractBulk,
   BUDGET_EDITOR_ROLES,
@@ -541,7 +541,8 @@ interface Loaded {
   yearLabel: string;
 }
 
-type ContractFilter = "laufend" | "bald" | "gekuendigt" | "avv" | "alle";
+const CONTRACT_FILTERS = ["laufend", "bald", "gekuendigt", "avv", "alle"] as const;
+type ContractFilter = (typeof CONTRACT_FILTERS)[number];
 const SPLIT_KEY = "werkbank-vertraege-breite";
 
 /** IT-Budget › Verträge: Tabelle mit Ansicht rechts. Ein gewählter Vertrag (eigene Adresse)
@@ -557,7 +558,9 @@ export function ContractsPage({
   const canEdit = BUDGET_EDITOR_ROLES.some((role) => roles.includes(role));
   const [data, setData] = useState<Loaded | null>(null);
   const [failed, setFailed] = useState(false);
-  const [filter, setFilter] = useState<ContractFilter>("laufend");
+  const [filter, setFilter] = useState<ContractFilter>(() =>
+    viewParam(CONTRACT_FILTERS, "laufend"),
+  );
   const [search, setSearch] = useState("");
   const [partnerFilter, setPartnerFilter] = useState("");
   const [intervalFilter, setIntervalFilter] = useState<ContractInterval | "">("");

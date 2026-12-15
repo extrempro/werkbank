@@ -36,7 +36,7 @@ import {
 import { Link } from "../../components/Link";
 import { SplitHandle, useSplit } from "../../components/SplitHandle";
 import { BUDGET_INVOICES_PATH } from "../../navigation";
-import { navigate, useSearchParam } from "../../router";
+import { navigate, useSearchParam, viewParam } from "../../router";
 import {
   bookInvoice,
   BUDGET_EDITOR_ROLES,
@@ -939,7 +939,8 @@ function InvoiceDetail({
   );
 }
 
-type InvoiceFilter = "alle" | "zu_pruefen" | "gebucht";
+const INVOICE_FILTERS = ["alle", "zu_pruefen", "gebucht"] as const;
+type InvoiceFilter = (typeof INVOICE_FILTERS)[number];
 const SPLIT_KEY = "werkbank-rechnungen-breite";
 
 /** IT-Budget › Rechnungen: erfassen, prüfen und buchen. Erst Gebuchtes zählt zum Ist.
@@ -1099,7 +1100,9 @@ export function InvoicesPage({
   };
   const [round, setRound] = useState(0);
   const [search, setSearch] = useState("");
-  const [statusFilter, setStatusFilter] = useState<InvoiceFilter>("alle");
+  const [statusFilter, setStatusFilter] = useState<InvoiceFilter>(() =>
+    viewParam(INVOICE_FILTERS, "alle"),
+  );
   const [invoicerFilter, setInvoicerFilter] = useState("");
   const [accountFilter, setAccountFilter] = useState("");
   const [message, setMessage] = useState<{ kind: "status" | "alert"; text: string } | null>(null);
