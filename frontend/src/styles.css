@@ -2198,23 +2198,6 @@ tbody tr:last-child td {
   display: block;
 }
 
-.facts {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
-  gap: 12px 24px;
-  margin: 16px 0 0;
-}
-
-.facts dt {
-  font-size: 0.8rem;
-  font-weight: 600;
-  color: var(--farbe-text-leise);
-}
-
-.facts dd {
-  margin: 2px 0 0;
-}
-
 .path {
   display: block;
   overflow-wrap: anywhere;
@@ -3482,6 +3465,7 @@ details summary {
   align-items: start;
 }
 
+/* Angaben als Liste (Name klein über dem Wert); dichte Variante: facts-dense */
 .facts {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
@@ -3492,6 +3476,7 @@ details summary {
 
 .facts dt {
   font-size: 0.8125rem;
+  font-weight: 600;
   color: var(--farbe-text-leise);
 }
 

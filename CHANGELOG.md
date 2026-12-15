@@ -4,6 +4,10 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+### Intern
+
+- `styles.css`: `.facts` war zweimal mit unterschiedlichen Werten festgelegt; jetzt eine Festlegung mit genau den Werten, die vorher galten (berechnete Stile vorher und nachher verglichen, keine sichtbare Änderung).
+
 ## [0.277.0] – 2026-12-15
 
 ### Geändert
