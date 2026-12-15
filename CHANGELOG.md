@@ -4,6 +4,20 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.276.2] – 2026-12-14
+
+### Tests
+
+- E2E „Datensicherung: jetzt sichern“: Testzeit auf 90 Sekunden, passend zu den erlaubten 60 Sekunden für die Sicherung (vorher brach der Test schon nach 30 Sekunden ab).
+
+### Behoben
+
+- **IT-Bestand: Maschinentyp-Modell für Monitore aus der Kurzform** – Lenovo nennt in der Produkt-ID nach dem Maschinentyp oft nur den Modellteil (`…/1A2B/C3D4EF/<Seriennummer>`). Beides zusammen ergibt jetzt das Maschinentyp-Modell für PSREF, aber nur, wenn die eigene Seriennummer am Ende steht (eine kurze Seriennummer zählt nie als Modellteil). Ausgewertet werden nur ASCII-Zeichen und die gespeicherten 200 Zeichen.
+
+### Sicherheit
+
+- **IT-Bestand: PSREF-Abruf auf Klick begrenzt** (`POST /api/inventory/hardware/{id}/psref`): höchstens einmal je Minute und Maschinentyp-Modell (auch für andere Geräte und gleich lautende Modelle, auch nach Fehlern) und höchstens zehnmal je Person und Minute, sonst 429 mit Hinweis und `Retry-After`. Gezählt wird erst, wenn wirklich abgefragt wird (ein 409 ohne Maschinentyp zählt nicht). Zähler im Speicher wie beim Lenovo-Abruf. Behebt P40 aus dem Sicherheitsnachweis.
+
 ### Abhängigkeiten
 
 - Frontend: tiptap 3.35.0 → 3.35.2 (`@tiptap/y-tiptap` 3.3.2), `zxing-wasm` 3.1.8, vite 8.4.1, vitest 5.1.2, `@vitejs/plugin-react` 6.3.1, eslint 10.16.0, globals 17.15.0, prettier 3.10.2, `@types/node` 26.6.11, `@types/react` 19.3.3.

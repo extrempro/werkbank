@@ -552,6 +552,8 @@ test("Verbindungen: Berechtigungen für den Abruf prüfen", async ({ page }) => 
 test("Datensicherung: Zeitplan einstellen und jetzt sichern", async ({
   page,
 }) => {
+  // Die Sicherung darf bis zu 60 Sekunden brauchen (siehe unten), der Test also länger als 30.
+  test.setTimeout(90_000);
   await loginAs(page, ["Werkbank.Admin"], "Ada Admin");
   await page.goto("/verwaltung/datensicherung");
   await expect(

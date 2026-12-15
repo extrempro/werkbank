@@ -40,6 +40,21 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.276.2",
+    date: "2026-12-14",
+    summary:
+      "PSREF findet mehr Monitore, und den Knopf dafür kannst du nicht mehr beliebig oft hintereinander drücken.",
+    sections: [
+      {
+        area: "IT-Bestand",
+        entries: [
+          "Bei Monitoren findet die Werkbank das Maschinentyp-Modell jetzt auch, wenn Lenovo es nur verkürzt liefert. Drück bei so einem Monitor einfach noch einmal „Bei PSREF abrufen“.",
+          "Die Daten aus PSREF kannst du je Modell einmal pro Minute neu abrufen und insgesamt höchstens zehnmal pro Minute. Drückst du öfter, sagt dir die Werkbank, dass du kurz warten sollst.",
+        ],
+      },
+    ],
+  },
+  {
     version: "0.276.1",
     date: "2026-12-14",
     summary: "Monitore von Lenovo bekommen jetzt die technischen Daten aus PSREF.",
