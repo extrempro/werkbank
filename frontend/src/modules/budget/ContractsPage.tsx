@@ -774,7 +774,7 @@ export function ContractsPage({
     <div className="page page-wide budget-page">
       <BudgetHead
         title="Verträge"
-        sub="Soll: im Jahr fällige Zahlungen. Ist: Rechnungen der zugeordneten Posten, sobald sie abgeschlossen sind."
+        sub="Soll: im Jahr fällige Zahlungen. Ist: gebuchte Rechnungen der zugeordneten Posten im Jahr."
       >
         {data && (
           <div className="budget-head-actions settings-form">

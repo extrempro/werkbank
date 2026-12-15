@@ -54,6 +54,12 @@ export interface OverviewRow {
   actual_cents: number;
   /** Abgeschlossen das Ist, sonst das Höhere aus erwarteten Kosten und Ist. */
   forecast_cents: number;
+  /** Erfasste, noch nicht gebuchte Rechnungen (zu prüfen) im Jahr */
+  pending_cents: number;
+  /** Zahlungen laufender Verträge, die nach heute bis zum Jahresende fällig werden */
+  contracts_cents: number;
+  /** Hochrechnung bis zum Jahresende: Ist + zu prüfen + offene Vertragszahlungen */
+  projection_cents: number;
 }
 
 /** Eine Rechnung zu einem Budgetposten, für Links und das PDF-Symbol. */
@@ -181,6 +187,10 @@ export interface Overview {
   previous: Totals;
   actual: Totals;
   forecast: Totals;
+  /** Hochrechnung und ihre Teile; Verträge ohne Budgetposten zählen als laufende Kosten. */
+  pending: Totals;
+  contracts: Totals;
+  projection: Totals;
   /** Budgetposten dieses Jahres nach Status. */
   statuses: { open: number; invoiced: number; closed: number };
   /** Rechnungen dieses Jahres, die noch auf die Prüfung warten. */
@@ -525,11 +535,8 @@ export function dpaTone(status: DpaStatus): "ok" | "bad" | "neutral" {
   return status === "fehlt" ? "bad" : status === "vorhanden" ? "ok" : "neutral";
 }
 
-/** So viele Tage vorher zeigt die Werkbank einen Kündigungstermin als anstehend. */
-export const DEADLINE_WINDOW_DAYS = 120;
-
-/** Filter „Kündigung bald“ in den Verträgen: dieselbe Frist wie die Aufgabe auf der Startseite
- *  (`NOTICE_WARN_DAYS` im Backend), damit der Link aus der Aufgabe genau ihre Verträge zeigt. */
+/** „Bald kündbar“: überall dieselbe Frist wie im Backend (`NOTICE_WARN_DAYS`), in Aufgabe,
+ *  Filter, Kennzeichen am Vertrag, Übersicht und Statistik. */
 export const NOTICE_SOON_DAYS = 60;
 
 /** Hinweis zum Kündigungstermin: Text und Dringlichkeit; null ohne Termin. */
@@ -543,7 +550,7 @@ export function deadlineBadge(
   if (days < 0) {
     return { text: "Frist verstrichen", tone: "bad" };
   }
-  if (days <= DEADLINE_WINDOW_DAYS) {
+  if (days <= NOTICE_SOON_DAYS) {
     const text = days === 0 ? "heute" : days === 1 ? "noch 1 Tag" : `noch ${days} Tage`;
     return { text, tone: days <= 30 ? "bad" : "todo" };
   }
@@ -960,10 +967,20 @@ export interface StatisticSummary {
   elapsed_months: number;
   expected_cents: number;
   actual_cents: number;
+  /** Hochrechnung bis zum Jahresende und ihre Teile */
+  pending_cents: number;
+  contracts_cents: number;
+  projection_cents: number;
   compare_to_date_cents: number | null;
   compare_actual_cents: number | null;
   months: { name: string; actual_cents: number; compare_cents: number | null }[];
-  accounts: { account: Account; expected_cents: number; actual_cents: number }[];
+  accounts: {
+    account: Account;
+    expected_cents: number;
+    actual_cents: number;
+    /** Ist + zu prüfen + offene Vertragszahlungen */
+    projection_cents: number;
+  }[];
   partners: { id: number; name: string; actual_cents: number }[];
   contracts: {
     yearly_cents: number;

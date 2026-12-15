@@ -432,14 +432,17 @@ test("Budgetverwalter legt ein Konto an und plant es", async ({ page }) => {
   await page.evaluate(() => window.scrollTo(0, 0));
   await expectNoA11yViolations(page);
 
-  // Überblick und Jahresvergleich der Statistik
-  await page.getByRole("tab", { name: "Überblick" }).click();
+  // Jahr und Jahresvergleich der Statistik
+  await page.getByRole("tab", { name: "Jahr", exact: true }).click();
   await expect(
     page.getByRole("heading", {
       name: new RegExp(`^Verlauf ${new Date().getFullYear()}`),
     }),
   ).toBeVisible();
-  await expect(page.getByRole("heading", { name: "Verträge" })).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: /^Weg zum Ende von/ }),
+  ).toBeVisible();
+  await expect(page.getByText("Hochrechnung", { exact: true }).first()).toBeVisible();
   // Gewählter Monat (auch per Maus) verdeckt die Linien nicht
   const march = page.getByRole("button", { name: "März anzeigen" });
   await march.hover();
@@ -453,7 +456,7 @@ test("Budgetverwalter legt ein Konto an und plant es", async ({ page }) => {
     });
   expect(lines).toEqual({ z: "1", events: "none" });
   await expectNoA11yViolations(page);
-  await page.getByRole("tab", { name: "Konten und Partner" }).click();
+  await page.getByRole("tab", { name: "Jahresvergleich" }).click();
   await expect(
     page.getByRole("group", { name: "Jahre im Vergleich" }),
   ).toBeVisible();
@@ -464,7 +467,7 @@ test("Budgetverwalter legt ein Konto an und plant es", async ({ page }) => {
   await expect(
     page.getByRole("button", { name: /^Laufende Kosten: / }),
   ).toBeVisible();
-  await page.getByRole("button", { name: "Überlappend" }).click();
+  await expect(page.getByRole("button", { name: "Überlappend" })).toHaveCount(0);
   await expectNoA11yViolations(page);
 
   await page.goto("/budget");
@@ -476,7 +479,7 @@ test("Budgetverwalter legt ein Konto an und plant es", async ({ page }) => {
   ).toBeVisible();
   await expect(
     page
-      .getByRole("img", { name: /Testkonto Wartung: \d+ % ausgegeben/ })
+      .getByRole("img", { name: /Testkonto Wartung: \d+ % ausgeschöpft/ })
       .first(),
   ).toBeVisible();
   await expectNoA11yViolations(page);

@@ -40,6 +40,46 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.281.0",
+    date: "2026-12-15",
+    summary:
+      "Das IT-Budget rechnet jetzt hoch, womit du bis zum Jahresende sicher rechnen musst, und nennt die Zahlen überall gleich.",
+    sections: [
+      {
+        area: "IT-Budget",
+        entries: [
+          "Neu ist die Hochrechnung: gebuchte Rechnungen, Rechnungen „zu prüfen“ und die Vertragszahlungen, die bis zum Jahresende noch fällig werden. Auf der Übersicht ersetzt sie „Verfügbar“ und zeigt, was danach noch frei ist, oder rot, um wie viel es über dem Plan liegt.",
+          "„Budget nach Konten“ zeigt je Konto Geplant, Ist, Hochrechnung und Ausschöpfung, die höchste Ausschöpfung oben. Konten ohne Beträge blendest du bei Bedarf unter der Tabelle ein.",
+          "Die Statistik hat neue Reiter: „Jahr“ zeigt den Weg zum Jahresende Schritt für Schritt, dazu Verlauf, Konten, Monate und Rechnungssteller. „Jahresvergleich“ zeigt nur noch Säulen. Unter „Nach Tags“ suchst du Tags, und gespeicherte Statistiken stehen als Liste.",
+          "Das Ist eines Vertrags zählt jetzt wie überall gebuchte Rechnungen, nicht erst abgeschlossene Posten.",
+          "„Bald kündbar“ heißt überall 60 Tage, und für Ist durch Plan steht überall „Ausschöpfung“.",
+        ],
+        images: [
+          {
+            file: "0.281.0-budget-uebersicht-vorher.webp",
+            alt: "Vorher: Übersicht mit den Kennzahlen Geplant, Ist, Verfügbar und Budgetposten",
+            caption: "Übersicht vorher",
+          },
+          {
+            file: "0.281.0-budget-uebersicht-nachher.webp",
+            alt: "Nachher: Übersicht mit der Kennzahl Hochrechnung und je Konto Geplant, Ist, Hochrechnung und Ausschöpfung",
+            caption: "Übersicht nachher",
+          },
+          {
+            file: "0.281.0-budget-statistik-vorher.webp",
+            alt: "Vorher: Statistik mit den Reitern Überblick, Konten und Partner, Nach Tags und fünf Kacheln",
+            caption: "Statistik vorher",
+          },
+          {
+            file: "0.281.0-budget-statistik-nachher.webp",
+            alt: "Nachher: Statistik mit den Reitern Jahr, Jahresvergleich, Nach Tags und dem Weg zum Jahresende von Geplant über Gebucht, Noch zu buchen und Verträge bis zur Hochrechnung",
+            caption: "Statistik nachher",
+          },
+        ],
+      },
+    ],
+  },
+  {
     version: "0.280.0",
     date: "2026-12-15",
     summary:

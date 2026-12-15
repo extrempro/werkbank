@@ -6313,19 +6313,78 @@ td > .budget-row-actions {
   font-size: 0.75rem;
 }
 
-.budget-saved {
+/* Statistik: Weg zum Jahresende (Geplant, Gebucht, + zu prüfen, + Verträge = Hochrechnung) */
+.stat-path {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  gap: 12px;
+  margin: 0;
+}
+
+.stat-path > div {
   display: flex;
-  flex-wrap: wrap;
-  gap: 8px 16px;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  padding: 12px 14px;
+  border: 1px solid var(--farbe-rand);
+  border-radius: 8px;
+}
+
+.stat-path dt {
+  font-size: 0.875rem;
+  color: var(--farbe-text-mittel);
+}
+
+.stat-path dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.stat-path-value {
+  font-size: 1.125rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.stat-path-compare {
+  margin: 12px 0 0;
+}
+
+.stat-path > .stat-path-result {
+  border-color: var(--farbe-primaer);
+  border-width: 2px;
+}
+
+/* Statistik: gespeicherte Auswertungen als Liste */
+.stat-saved {
+  display: flex;
+  flex-direction: column;
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
-.budget-saved li {
+.stat-saved li {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
+  gap: 4px 12px;
+  min-height: 44px;
+  border-bottom: 1px solid var(--farbe-rand);
+}
+
+.stat-saved li:last-child {
+  border-bottom: 0;
+}
+
+.stat-saved-open[aria-pressed="true"] {
+  font-weight: 700;
+}
+
+.stat-saved .icon-button {
+  margin-left: auto;
 }
 
 .budget-chart {
@@ -12939,6 +12998,22 @@ td > .budget-row-actions {
 
 .stat-line-c1 {
   stroke: var(--chart-2);
+}
+
+.stat-line-forecast {
+  stroke: var(--chart-1);
+  stroke-width: 2;
+  stroke-dasharray: 3 4;
+  vector-effect: non-scaling-stroke;
+}
+
+.stat-key-forecast {
+  width: 18px;
+  height: 0;
+  border: 0;
+  border-top: 2px dotted var(--chart-1);
+  border-radius: 0;
+  background: none;
 }
 
 .stat-line-plan {

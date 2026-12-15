@@ -5,14 +5,21 @@ gebuchte Rechnungspositionen nach Rechnungsdatum. Alle Beträge sind brutto.
 """
 
 from dataclasses import dataclass, field
-from datetime import date
+from datetime import date, timedelta
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from werkbank.modules.budget.contracts import is_running, notice_deadline, yearly_cents
+from werkbank.modules.budget.contracts import (
+    NOTICE_WARN_DAYS,
+    expected_cents,
+    is_running,
+    notice_deadline,
+    yearly_cents,
+)
 from werkbank.modules.budget.models import (
     BudgetContract,
+    BudgetContractItem,
     BudgetInvoice,
     BudgetInvoiceLine,
     BudgetItem,
@@ -22,8 +29,9 @@ from werkbank.modules.budget.plan import expected_in
 from werkbank.modules.budget.settings import fiscal_year_of, fiscal_year_range
 
 BOOKED = "gebucht"
-# Verträge, deren Kündigungstermin in so vielen Tagen erreicht ist, zählen als „bald kündbar“.
-CONTRACT_SOON_DAYS = 90
+# Verträge, deren Kündigungstermin in so vielen Tagen erreicht ist, zählen als „bald kündbar“;
+# dieselbe Frist wie bei Aufgabe, Filter und Kennzeichen am Vertrag.
+CONTRACT_SOON_DAYS = NOTICE_WARN_DAYS
 # So viele nächste Kündigungstermine zeigt der Überblick.
 CONTRACT_NEXT = 3
 
@@ -258,3 +266,67 @@ def summarize_contracts(db: Session, today: date) -> ContractSummary:
     upcoming.sort(key=lambda entry: (entry.deadline, entry.contract.title.lower()))
     soon = sum(1 for entry in upcoming if (entry.deadline - today).days <= CONTRACT_SOON_DAYS)
     return ContractSummary(yearly_cents=total, soon=soon, next=upcoming[:CONTRACT_NEXT])
+
+
+@dataclass
+class Projection:
+    """Hochrechnung eines Geschäftsjahrs: was sicher kommt, zusätzlich zum gebuchten Ist.
+
+    `pending` sind erfasste, noch nicht gebuchte Rechnungen (zu prüfen); `contracts` die Zahlungen
+    laufender Verträge, die nach heute bis zum Ende des Jahrs fällig werden. Beides je Konto;
+    Verträge ohne Budgetposten stehen unter `None`.
+    """
+
+    pending: dict[int, int] = field(default_factory=dict)
+    contracts: dict[int | None, int] = field(default_factory=dict)
+
+    @property
+    def pending_cents(self) -> int:
+        return sum(self.pending.values())
+
+    @property
+    def contracts_cents(self) -> int:
+        return sum(self.contracts.values())
+
+
+def contract_account(item_ids: list[int], account_of: dict[int, int]) -> int | None:
+    """Konto eines Vertrags: das Konto, auf dem die meisten seiner Posten liegen."""
+    counts: dict[int, int] = {}
+    for item_id in sorted(item_ids):
+        account = account_of.get(item_id)
+        if account is not None:
+            counts[account] = counts.get(account, 0) + 1
+    if not counts:
+        return None
+    return max(counts, key=lambda account: (counts[account], -account))
+
+
+def project_year(
+    db: Session, items: list[BudgetItem], year: int, start_month: int, today: date
+) -> Projection:
+    """Noch zu buchende Rechnungen und offene Vertragszahlungen eines Geschäftsjahrs je Konto."""
+    out = Projection()
+    first, last = fiscal_year_range(year, start_month)
+    account_of = {item.id: item.account_id for item in items}
+    rows = db.execute(
+        select(BudgetInvoiceLine.item_id, BudgetInvoiceLine.gross_cents)
+        .join(BudgetInvoice, BudgetInvoice.id == BudgetInvoiceLine.invoice_id)
+        .where(BudgetInvoice.status != BOOKED, BudgetInvoice.invoice_date.between(first, last))
+    ).all()
+    for item_id, cents in rows:
+        account = account_of.get(item_id)
+        if account is not None:
+            out.pending[account] = out.pending.get(account, 0) + cents
+    # Nur, was nach heute noch fällig wird; vergangene Jahre haben keine offenen Zahlungen.
+    start = max(first, today + timedelta(days=1))
+    if start > last:
+        return out
+    linked: dict[int, list[int]] = {}
+    for entry in db.scalars(select(BudgetContractItem)).all():
+        linked.setdefault(entry.contract_id, []).append(entry.item_id)
+    for contract in db.scalars(select(BudgetContract)).all():
+        cents = expected_cents(contract, start, last)
+        if cents:
+            account = contract_account(linked.get(contract.id, []), account_of)
+            out.contracts[account] = out.contracts.get(account, 0) + cents
+    return out

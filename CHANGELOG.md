@@ -4,6 +4,24 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.281.0] – 2026-12-15
+
+### Neu
+
+- **IT-Budget: Hochrechnung.** Gebucht + Rechnungen „zu prüfen“ + Zahlungen laufender Verträge, die nach heute bis zum Jahresende fällig werden (`statistics.project_year`; Vertragszahlungen beim Konto mit den meisten zugeordneten Posten, Verträge ohne Posten nur in der Summe als laufende Kosten). `GET /api/budget/overview` liefert je Konto `pending_cents`, `contracts_cents`, `projection_cents` und gesamt `pending`, `contracts`, `projection`; `GET /api/budget/statistics/summary` dieselben Summen und je Konto `projection_cents`. Info-Symbol `budget.hochrechnung`.
+
+### Geändert
+
+- **Übersicht:** Kachel „Hochrechnung“ (noch frei bzw. über dem Plan) statt „Verfügbar“; „Budget nach Konten“ mit Geplant, Ist, Hochrechnung und Ausschöpfung, höchste Ausschöpfung zuerst, Konten ohne Beträge zum Einblenden, Verträge ohne Posten als eigene Zeile. „Konto über dem Plan“ richtet sich nach der Hochrechnung.
+- **Statistik neu gegliedert:** Reiter „Jahr“ (Weg zum Jahresende mit Hochrechnung, Vergleich als Zeile, Verlauf mit Hochrechnung als gepunktete Fortsetzung, Konten sortiert nach Ausschöpfung mit Hochrechnung, Ausgaben je Monat, größte Rechnungssteller), „Jahresvergleich“ (nur noch Säulen; überlappende Balken und Balken nebeneinander entfallen), „Nach Tags“ (Tags als Kästchen, ab 13 mit Suche; gespeicherte Statistiken als Liste, Löschen als Symbolknopf mit Bestätigung). Die Kacheln Geplant, Ist, Verfügbar, „Höchste Ausschöpfung“ und „Verträge“ entfallen in der Statistik.
+- **Ist bei Verträgen** zählt jetzt wie überall gebuchte Rechnungen der zugeordneten Posten im Geschäftsjahr, nicht erst abgeschlossene (entschieden); die Zahl der abgeschlossenen Posten steht weiter daneben.
+- **Eine Frist für „bald kündbar“:** 60 Tage auch im Kasten der Übersicht (vorher 120), im Kennzeichen am Vertrag (vorher 120) und in der Statistik (vorher 90). `DEADLINE_WINDOW_DAYS` entfällt, `NOTICE_SOON_DAYS` gilt überall.
+- **Ein Begriff:** „Ausschöpfung“ statt „Auslastung“ und „% des Geplanten“.
+
+### Behoben
+
+- Import: Der Hinweis nannte noch die Aufgaben auf der Startseite; sie stehen seit 0.279.0 unter „Meine Aufgaben“ oben rechts.
+
 ## [0.280.0] – 2026-12-15
 
 ### Neu

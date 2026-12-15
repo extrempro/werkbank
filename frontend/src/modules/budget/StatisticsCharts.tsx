@@ -330,8 +330,9 @@ function cumulative(values: number[], upto: number): number {
 }
 
 /**
- * Verlauf eines Jahres: Ist aufsummiert je Monat, das Vergleichsjahr und die erwarteten Kosten
- * als Linie. Monate lassen sich antippen; dieselben Zahlen gibt es als Tabelle.
+ * Verlauf eines Jahres: Ist aufsummiert je Monat, das Vergleichsjahr, die erwarteten Kosten
+ * als Linie und, solange das Jahr läuft, die Hochrechnung als gestrichelte Fortsetzung bis zum
+ * Jahresende. Monate lassen sich antippen; dieselben Zahlen gibt es als Tabelle.
  */
 export function CumulativeChart({
   months,
@@ -339,6 +340,7 @@ export function CumulativeChart({
   compare,
   compareName,
   expected,
+  projection = null,
   elapsed,
   yearName,
 }: {
@@ -347,6 +349,8 @@ export function CumulativeChart({
   compare: number[] | null;
   compareName: string | null;
   expected: number;
+  /** Hochrechnung bis zum Jahresende; null: nicht zeigen (z. B. abgeschlossenes Jahr) */
+  projection?: number | null;
   elapsed: number;
   yearName: string;
 }) {
@@ -354,8 +358,20 @@ export function CumulativeChart({
   const [table, setTable] = useState(false);
   const shown = actual.slice(0, elapsed);
   const total = (values: number[]) => values.reduce((sum, value) => sum + value, 0);
-  const max = niceMax(Math.max(1, expected, total(shown), compare ? total(compare) : 0));
+  const max = niceMax(
+    Math.max(1, expected, total(shown), compare ? total(compare) : 0, projection ?? 0),
+  );
   const planY = H - (expected / max) * H;
+  // Von heute (letzter angefangener Monat) bis zum Jahresende
+  const forecastLine =
+    projection !== null && elapsed < 12
+      ? {
+          x1: (Math.max(elapsed, 1) - 0.5) * (W / 12),
+          y1: H - (total(shown) / max) * H,
+          x2: 11.5 * (W / 12),
+          y2: H - (projection / max) * H,
+        }
+      : null;
   return (
     <div className="stat-cumulative">
       <ul className="stat-keys">
@@ -371,8 +387,14 @@ export function CumulativeChart({
         )}
         <li>
           <span className="stat-key stat-key-plan" aria-hidden="true" />
-          Erwartet {yearName}
+          Plan {yearName}
         </li>
+        {forecastLine && (
+          <li>
+            <span className="stat-key stat-key-forecast" aria-hidden="true" />
+            Hochrechnung
+          </li>
+        )}
       </ul>
       <div className="stat-readout" aria-live="polite">
         <strong>{months[month]}</strong>
@@ -386,8 +408,13 @@ export function CumulativeChart({
           </span>
         )}
         <span>
-          Erwartet im ganzen Jahr: <strong>{formatEuro(expected)}</strong>
+          Plan im ganzen Jahr: <strong>{formatEuro(expected)}</strong>
         </span>
+        {projection !== null && (
+          <span>
+            Hochrechnung: <strong>{formatEuro(projection)}</strong>
+          </span>
+        )}
         <button
           type="button"
           className="button button-secondary stat-table-toggle"
@@ -457,6 +484,7 @@ export function CumulativeChart({
                   {shown.length > 0 && (
                     <polyline className="stat-line stat-line-c0" points={points(shown, max)} />
                   )}
+                  {forecastLine && <line className="stat-line-forecast" {...forecastLine} />}
                 </svg>
                 <div className="stat-months">
                   {months.map((name, index) => (
