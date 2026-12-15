@@ -231,6 +231,14 @@ Kopfzeile, Navigation, Seitentitel, Filter-Chips, Tabelle, Listeneintrag, Detail
 - **Screenreader** hören „Zurück: <Ziel>“. Es bleibt ein echter Link mit Adresse, Strg+Klick öffnet einen neuen Tab. Schließt er nur eine Ansicht auf derselben Seite, übernimmt `onBack` das.
 - **Nicht dafür:** „Zurück“ in Assistenten und Schritt-Abläufen (Knopf neben „Weiter“), Blättern (Vorige, Nächste), das Pfeilsymbol im Ticket-Kopf (`IconButton`-Muster).
 
+### Angaben zum Nachlesen (dichte Liste)
+
+- **Wofür:** viele kurze, nur lesende Angaben zu einem Ding, etwa technische Daten, Garantie oder Kenndaten aus einem anderen System. Für wenige, wichtige Angaben bleibt die normale Liste `dl.facts` (Name klein über dem Wert).
+- **Aussehen:** `dl.facts.facts-dense`: Name links leise, Wert rechts in normaler Schrift, eine feine Linie je Zeile, Spalten nach Platz (am PC zwei bis drei, am Handy eine). Vergangenes (abgelaufene Garantie) bekommt `is-past` und ein Wort dazu, nicht nur Farbe.
+- **Nichts doppelt:** Was schon im Kopf der Seite steht (Seriennummer, Hersteller und Modell, Bezeichnung), wiederholt die Liste nicht.
+- **Teile mit eigener Überschrift** im selben Kasten: `tech-part` mit `tech-part-head` (Überschrift links, Links und Knöpfe rechts). Knöpfe und Kennzeichen im Kopf eines Kastens stehen in `panel-head-actions`.
+- **Lange oder seltene Angaben** (Produktkennung, alle Merkmale) stehen aufklappbar in `details.inline-details`, die Zusammenfassung ist ein Link-farbiger Text mit 44 px Klickfläche am Handy.
+
 ### Bilder in den Neuigkeiten
 
 - Geänderte Bedienung oder eine neue Seite bekommt in `frontend/src/release-notes.ts` am Abschnitt `images`: bei geänderter Bedienung „Vorher“ und „Nachher“, bei Neuem ein Bild. Reine Fehlerbehebungen und unsichtbare Änderungen bleiben ohne Bild.

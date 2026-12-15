@@ -10788,6 +10788,98 @@ td > .budget-row-actions {
   gap: 16px;
 }
 
+/* Dichte Faktenliste: Name und Wert nebeneinander, Spalten nach Platz (Technik, Garantie) */
+.facts.facts-dense {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 19rem), 1fr));
+  gap: 0 24px;
+  margin: 0;
+  padding: 0;
+}
+
+.facts-dense > div {
+  display: grid;
+  grid-template-columns: minmax(7.5rem, 42%) minmax(0, 1fr);
+  gap: 8px;
+  padding: 5px 0;
+  border-top: 1px solid var(--farbe-trenner);
+  font-size: 0.875rem;
+  line-height: 1.4;
+}
+
+.facts-dense dt {
+  font-size: inherit;
+  font-weight: 400;
+  color: var(--farbe-text-leise);
+}
+
+.facts-dense dd {
+  margin: 0;
+  font-weight: 400;
+  overflow-wrap: anywhere;
+}
+
+.facts-dense dd.mono {
+  font-size: 0.8125rem;
+}
+
+.facts-dense .is-past {
+  color: var(--farbe-text-leise);
+}
+
+/* Rechts im Kopf eines Kastens: Kennzeichen, Links und Knöpfe in einer Reihe */
+.panel-head-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+
+/* Teil in einem Kasten mit eigener Überschrift und Aktionen (z. B. PSREF unter Technik) */
+.tech-part {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 14px;
+  border-top: 1px solid var(--farbe-rand);
+}
+
+.tech-part-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+}
+
+.tech-part-head .sub-head {
+  margin: 0;
+}
+
+.tech-part-name {
+  font-weight: 400;
+  color: var(--farbe-text-mittel);
+}
+
+/* Aufklappbare Einzelheiten im Fließtext („Details zur Abfrage“, „Alle Merkmale“) */
+.inline-details > summary {
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+  font-size: 0.875rem;
+  color: var(--farbe-link);
+  cursor: pointer;
+}
+
+.inline-details > p {
+  margin: 4px 0 0;
+}
+
+@media (pointer: fine) {
+  .inline-details > summary {
+    min-height: 32px;
+  }
+}
+
 .scope-options {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr));
