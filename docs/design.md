@@ -239,6 +239,20 @@ Kopfzeile, Navigation, Seitentitel, Filter-Chips, Tabelle, Listeneintrag, Detail
 - **Teile mit eigener Überschrift** im selben Kasten: `tech-part` mit `tech-part-head` (Überschrift links, Links und Knöpfe rechts). Knöpfe und Kennzeichen im Kopf eines Kastens stehen in `panel-head-actions`.
 - **Lange oder seltene Angaben** (Produktkennung, alle Merkmale) stehen aufklappbar in `details.inline-details`, die Zusammenfassung ist ein Link-farbiger Text mit 44 px Klickfläche am Handy.
 
+### Aufgaben
+
+- **Was eine Aufgabe ist:** etwas, das eine Person tun kann und das verschwindet, sobald es getan ist. Fehler eines Systems (fehlgeschlagener Abruf, Verbindung weg) sind keine Aufgabe, sondern Glocke und Hinweis auf der Seite.
+- **Bereich und Unterbereich:** `module` ist der Name im Menü (`AREAS` in `core/tasks.py`), `area` der Unterbereich (z. B. „Lizenzverwaltung“). Angezeigt wird der Bereich klein, der Unterbereich vor der Unterzeile („Lizenzverwaltung · …“).
+- **Titel:** sagt, was zu tun ist, als Verb („Rechnung prüfen und buchen“), in Einzahl oder Mehrzahl nach der Zahl (`counted`). Die Zahl steht daneben, nicht im Titel. Kein Zustand als Titel („… warten auf Freigabe“).
+- **Unterzeile:** ein kurzer Satz, warum es dich betrifft oder was genau zu tun ist.
+- **Gruppe:** „Mit Frist“ nur bei einem echten Termin, „Für dich“ nur, wenn es dir zugewiesen ist oder nur du es bestätigen kannst, sonst „Zum Abarbeiten“.
+- **Ziel:** führt genau zu den betroffenen Einträgen, gefiltert über `?ansicht=<wert>` (Zielseite liest es mit `viewParam` aus `router.ts`) oder einen Sprung (`#…`). Ein Test prüft Bereich, Ziel und Titel aller Quellen.
+
+### Fenster in der Kopfzeile
+
+- Glocke und „Meine Aufgaben“ öffnen ein Fenster rechts oben (am Handy unter der Kopfzeile über die ganze Breite). Esc und ein Klick daneben schließen es, mit Esc geht der Fokus zurück auf den Knopf. Unten steht der Weg zur ganzen Seite („Alle anzeigen“, „Alle Aufgaben auf der Startseite“).
+- Umsetzung nur über `components/usePopover.ts` und die Klassen `bell-panel`, `bell-head`, `bell-foot`. Am Handy öffnet „Aufgaben“ in der Leiste unten die Aufgaben als Blatt von unten (`TasksSheet`).
+
 ### Bilder in den Neuigkeiten
 
 - Geänderte Bedienung oder eine neue Seite bekommt in `frontend/src/release-notes.ts` am Abschnitt `images`: bei geänderter Bedienung „Vorher“ und „Nachher“, bei Neuem ein Bild. Reine Fehlerbehebungen und unsichtbare Änderungen bleiben ohne Bild.

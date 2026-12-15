@@ -111,7 +111,7 @@ export const AREAS: readonly Area[] = [
               {
                 kind: "list",
                 items: [
-                  "Kopfzeile: Name der Werkbank, Suchfeld, Glocke für Benachrichtigungen, „Meine Aufgaben“ und rechts dein Kontomenü.",
+                  "Kopfzeile: Name der Werkbank, Suchfeld, Glocke für Benachrichtigungen, „Meine Aufgaben“ (beides öffnet ein kleines Fenster) und rechts dein Kontomenü.",
                   "Bereichsleiste ganz links: ein Symbol je Bereich, zum Beispiel Start, M365, Monitoring, Bestand, Budget, Projekte und Tools. Fährst du mit der Maus darüber, steht der volle Name da. Handbuch und Verwaltung findest du im Kontomenü oben rechts.",
                   "Ein Punkt an einem Symbol zeigt: In diesem Bereich warten Aufgaben auf dich.",
                   "Seitenmenü daneben: oben der Name des Bereichs, darunter seine Seiten in Gruppen. Eine Gruppe klappst du mit einem Klick auf ihre Überschrift auf oder zu; dein Browser merkt sich das. Zähler zeigen, wie viele Aufgaben auf einer Seite warten.",
@@ -153,7 +153,7 @@ export const AREAS: readonly Area[] = [
               },
               {
                 kind: "text",
-                text: "Aufgaben werden nicht abgehakt. Sie verschwinden von selbst, sobald die Sache erledigt ist. Die Zähler laden bei jedem Seitenwechsel, nach jeder Änderung und alle fünf Minuten neu.",
+                text: "Aufgaben werden nicht abgehakt. Sie verschwinden von selbst, sobald die Sache erledigt ist. Die Zähler laden bei jedem Seitenwechsel, nach jeder Änderung und alle fünf Minuten neu. Oben rechts öffnet „Meine Aufgaben“ ein kleines Fenster mit allen Aufgaben, so wie die Glocke, ohne dass du die Seite verlässt; am Handy öffnet „Aufgaben“ in der Leiste unten dasselbe als Blatt. Jede Aufgabe nennt ihren Bereich, sagt, was zu tun ist, und führt mit einem Klick genau zu den betroffenen Einträgen, schon passend gefiltert. „Mit Frist“ heißt: Ein Termin rückt näher oder ist vorbei. „Für dich“ heißt: Es ist dir zugewiesen oder nur du kannst es bestätigen. Alles andere steht unter „Zum Abarbeiten“. Fehler eines Systems, etwa ein fehlgeschlagener Abruf, sind keine Aufgabe; sie meldet die Glocke.",
               },
               {
                 kind: "text",

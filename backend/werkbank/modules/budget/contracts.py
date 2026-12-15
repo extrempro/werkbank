@@ -15,6 +15,7 @@ INTERVAL_MONTHS: dict[str, int] = {
 }
 INTERVALS: frozenset[str] = frozenset({*INTERVAL_MONTHS, INTERVAL_ONCE})
 # So viele Tage vor dem Kündigungstermin wird ein Vertrag zur Aufgabe.
+# Aufgabe auf der Startseite und Filter „Kündigung bald“ (NOTICE_SOON_DAYS im Frontend)
 NOTICE_WARN_DAYS = 60
 
 

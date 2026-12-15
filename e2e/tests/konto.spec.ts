@@ -100,10 +100,18 @@ test("Rückmeldung geben, eigene sehen, Verwaltung antwortet", async ({
 
   // Neue Rückmeldungen sind eine Aufgabe für die Verwaltung
   const tasks = (await (await page.request.get("/api/tasks")).json()) as {
-    tasks: { module: string; title: string; link: string; count: number }[];
+    tasks: {
+      module: string;
+      area: string | null;
+      title: string;
+      link: string;
+      count: number;
+    }[];
   };
-  const task = tasks.tasks.find((t) => t.module === "Rückmeldungen");
-  expect(task?.link).toBe("/verwaltung/rueckmeldungen");
+  const task = tasks.tasks.find(
+    (t) => t.module === "Verwaltung" && t.area === "Rückmeldungen",
+  );
+  expect(task?.link).toBe("/verwaltung/rueckmeldungen?ansicht=neu");
   expect(task?.count).toBeGreaterThan(0);
 
   await page.goto("/konto/rueckmeldungen");

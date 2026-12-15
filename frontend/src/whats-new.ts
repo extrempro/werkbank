@@ -30,6 +30,32 @@ export interface WhatsNewRelease {
   slides: readonly WhatsNewSlide[];
 }
 
+const AUFGABEN: WhatsNewRelease = {
+  version: "0.279.0",
+  date: "2026-12-15",
+  slides: [
+    {
+      area: "Werkbank",
+      title: "Deine Aufgaben auf einen Blick",
+      text: "Oben rechts öffnet „Meine Aufgaben“ jetzt ein Fenster wie die Glocke. Du siehst alles, was dich gerade braucht, ohne die Seite zu verlassen. Am Handy findest du es unten unter „Aufgaben“.",
+      art: "hinweis",
+    },
+    {
+      area: "Werkbank",
+      title: "Klar, was zu tun ist",
+      text: "Jede Aufgabe sagt in einem Satz, was zu tun ist, zum Beispiel „Rechnung prüfen und buchen“, und nennt ihren Bereich wie im Menü. Oben steht, was eine Frist hat, dann, was nur dich betrifft.",
+      art: "inhalt",
+    },
+    {
+      area: "Werkbank",
+      title: "Ein Klick, die richtigen Einträge",
+      text: "Ein Klick auf eine Aufgabe öffnet die Liste schon passend gefiltert: nur die Rechnungen zum Prüfen, nur die Verträge mit naher Kündigung, nur die Rückmeldungen mit neuer Antwort.",
+      art: "abgleich",
+      link: { to: "/", label: "Zur Startseite" },
+    },
+  ],
+};
+
 const STELLENPLAN: WhatsNewRelease = {
   version: "0.262.0",
   date: "2026-12-09",
@@ -120,10 +146,10 @@ const SOFTWARE: WhatsNewRelease = {
 };
 
 /** Alle großen Releases mit Folien, neueste zuerst. */
-export const HIGHLIGHTS: readonly WhatsNewRelease[] = [STELLENPLAN, SOFTWARE];
+export const HIGHLIGHTS: readonly WhatsNewRelease[] = [AUFGABEN, STELLENPLAN, SOFTWARE];
 
 /** Das neueste große Release: seine Folien erscheinen nach der Anmeldung. */
-export const WHATS_NEW: WhatsNewRelease = STELLENPLAN;
+export const WHATS_NEW: WhatsNewRelease = AUFGABEN;
 
 /** Folien eines Releases, falls es ein großes Release ist. */
 export function highlightsFor(version: string): WhatsNewRelease | null {

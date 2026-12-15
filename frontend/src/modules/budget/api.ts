@@ -528,6 +528,10 @@ export function dpaTone(status: DpaStatus): "ok" | "bad" | "neutral" {
 /** So viele Tage vorher zeigt die Werkbank einen Kündigungstermin als anstehend. */
 export const DEADLINE_WINDOW_DAYS = 120;
 
+/** Filter „Kündigung bald“ in den Verträgen: dieselbe Frist wie die Aufgabe auf der Startseite
+ *  (`NOTICE_WARN_DAYS` im Backend), damit der Link aus der Aufgabe genau ihre Verträge zeigt. */
+export const NOTICE_SOON_DAYS = 60;
+
 /** Hinweis zum Kündigungstermin: Text und Dringlichkeit; null ohne Termin. */
 export function deadlineBadge(
   contract: Contract,

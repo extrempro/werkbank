@@ -180,7 +180,7 @@ def test_others_names_only_and_confirm_per_area(db: Session, tmp_path: Path) -> 
     db.refresh(server)
     assert server.status == "offen"
     tasks = client.get("/api/tasks").json()["tasks"]
-    assert not any("NetBird bestätigen" in t["title"] for t in tasks)
+    assert not any("in NetBird bestätigen" in t["title"] for t in tasks)
 
 
 @pytest.mark.db
@@ -209,7 +209,7 @@ def test_admin_manages_areas(db: Session, tmp_path: Path) -> None:
     # Gruppen ohne Bereich: Hinweis und Aufgabe
     assert {g["id"] for g in client.get(f"{BASE}/areas").json()["unassigned"]} >= {"g-vertrieb"}
     tasks = client.get("/api/tasks").json()["tasks"]
-    assert any("NetBird-Gruppen ohne Bereich" in t["title"] for t in tasks)
+    assert any(t["title"].startswith("NetBird-Gruppe") for t in tasks)
     # System-Admin sieht alles
     assert client.get(f"{BASE}/peers").json()["total"] == 6
     assert client.get(f"{BASE}/peers", params={"bereich": str(it["id"])}).json()["total"] == 1

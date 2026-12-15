@@ -16,6 +16,8 @@ interface MobileNavProps {
   onNavigate: (path: string) => void;
   onSearch: () => void;
   onTasks: () => void;
+  /** Blatt mit den Aufgaben ist offen */
+  tasksOpen?: boolean;
   /** Zusätzlicher Inhalt im Menü-Blatt eines Bereichs, z. B. die Ticket-Leiste. */
   extraFor?: (
     area: NavArea,
@@ -24,7 +26,8 @@ interface MobileNavProps {
 }
 
 /**
- * Handy: feste Leiste unten (Start, Suche, Aufgaben, Menü). „Menü“ öffnet ein Blatt von unten:
+ * Handy: feste Leiste unten (Start, Suche, Aufgaben, Menü). „Aufgaben“ öffnet die Aufgaben als
+ * Blatt von unten (TasksSheet im Layout). „Menü“ öffnet ein Blatt von unten:
  * erst die Seiten des aktuellen Bereichs, über „Alle Bereiche“ jeden anderen.
  */
 export function MobileNav({
@@ -38,6 +41,7 @@ export function MobileNav({
   onNavigate,
   onSearch,
   onTasks,
+  tasksOpen = false,
   extraFor,
 }: MobileNavProps) {
   const [sheetOpen, setSheetOpen] = useState(false);
@@ -73,13 +77,12 @@ export function MobileNav({
           <Icon name="suche" />
           <span>Suche</span>
         </button>
-        <a
-          href="/"
+        <button
+          type="button"
           className="mobile-bar-item"
-          onClick={(event) => {
-            event.preventDefault();
-            onTasks();
-          }}
+          aria-haspopup="dialog"
+          aria-expanded={tasksOpen}
+          onClick={onTasks}
         >
           <Icon name="aufgaben" />
           <span>Aufgaben</span>
@@ -89,7 +92,7 @@ export function MobileNav({
               {taskCount > 99 ? "99+" : taskCount} <span className="visually-hidden">offen</span>
             </span>
           )}
-        </a>
+        </button>
         <button
           type="button"
           className="mobile-bar-item"

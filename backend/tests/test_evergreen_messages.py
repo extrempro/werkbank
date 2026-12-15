@@ -177,11 +177,13 @@ def test_tasks_and_notifications_only_for_editors(db: Session) -> None:
     editor = client_for(["Evergreen.Editor"], "ev-bearbeiter")
     reader = client_for(["Evergreen.Reader"], "ev-leser")
     tasks = editor.get("/api/tasks").json()["tasks"]
-    mine = [task for task in tasks if task["module"] == "Evergreen"]
-    assert [(task["title"], task["count"], task["link"]) for task in mine] == [
-        ("Microsoft 365: neue Einträge sichten", 2, "/m365/neuerungen")
+    mine = [task for task in tasks if task["area"] == "Nachrichtencenter"]
+    assert [(task["module"], task["title"], task["count"], task["link"]) for task in mine] == [
+        ("Microsoft 365", "Neuerungen in Microsoft 365 sichten", 2, "/m365/neuerungen?ansicht=neu")
     ]
-    assert not [t for t in reader.get("/api/tasks").json()["tasks"] if t["module"] == "Evergreen"]
+    assert not [
+        t for t in reader.get("/api/tasks").json()["tasks"] if t["area"] == "Nachrichtencenter"
+    ]
 
     events = list(evergreen_notifications(db, Settings(environment="test"), moment.now(UTC)))
     assert len(events) == 1

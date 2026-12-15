@@ -200,6 +200,7 @@
   --farbe-kopf-knopf-rand: #ffffff;
   --farbe-kopf-leise: #ffffff;
   --farbe-akzent: #b35c00;
+  --farbe-auf-akzent: #ffffff;
   --farbe-primaer: #0033cc;
   --farbe-primaer-dunkel: #002699;
   --farbe-auf-primaer: #ffffff;
@@ -232,6 +233,7 @@
   --farbe-kopf-knopf-rand: #ffffff;
   --farbe-kopf-leise: #ffffff;
   --farbe-akzent: #ffd400;
+  --farbe-auf-akzent: #000000;
   --farbe-primaer: #ffd400;
   --farbe-primaer-dunkel: #ffe14d;
   --farbe-auf-primaer: #000000;

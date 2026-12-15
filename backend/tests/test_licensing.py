@@ -492,7 +492,8 @@ def test_deviations_notifications_and_tasks(
     assert {row["name"]: row["members"] for row in overview["packages"]}["E3 full"] == 2
 
     tasks = client.get("/api/tasks").json()["tasks"]
-    task = next(entry for entry in tasks if entry["module"] == "Lizenzverwaltung")
+    task = next(entry for entry in tasks if entry["title"].startswith("Lizenz-Abweichung"))
+    assert (task["module"], task["area"]) == ("Microsoft 365", "Lizenzverwaltung")
     assert task["count"] == overview["warnings"]
 
     # Gruppe in Entra gelöscht: Mitglieder fallen weg

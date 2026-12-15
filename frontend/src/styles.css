@@ -3163,7 +3163,8 @@ details summary {
   padding: 0 5px;
   border-radius: 999px;
   background: var(--farbe-akzent);
-  color: var(--farbe-kopf);
+  /* Schrift auf dem Akzent; im Theme „Kontrast“ weiß (schwarz erreicht dort nur 4,44:1) */
+  color: var(--farbe-auf-akzent, var(--farbe-kopf));
   font-size: 0.6875rem;
   font-weight: 700;
 }
@@ -3195,6 +3196,26 @@ details summary {
 }
 
 .bell-panel[hidden] {
+  display: none;
+}
+
+/* Aufgaben im Fenster der Kopfzeile und im Blatt am Handy (gleiche Klassen wie die Glocke;
+   docs/design.md, „Fenster in der Kopfzeile“): Bereich klein über dem Titel, ohne Pfeil */
+.tasks-panel-body .start-task-group .tasks li {
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 2px 12px;
+  padding: 10px 14px;
+}
+
+.tasks-panel-body .task-module {
+  grid-column: 1 / -1;
+}
+
+.tasks-panel-body .start-task-group-title {
+  padding: 6px 14px;
+}
+
+.tasks-panel-body .start-task-group .tasks .icon {
   display: none;
 }
 

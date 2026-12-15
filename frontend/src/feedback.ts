@@ -4,7 +4,7 @@ import { CURRENT_VERSION } from "./releaseInfo";
 
 export type FeedbackKind = "fehler" | "idee";
 export type FeedbackStatus = "neu" | "in_arbeit" | "erledigt" | "abgelehnt";
-export type FeedbackFilter = "offen" | "fehler" | "idee" | "erledigt" | "alle";
+export type FeedbackFilter = "offen" | "neu" | "antwort" | "fehler" | "idee" | "erledigt" | "alle";
 
 export const FEEDBACK_PATH = "/konto/rueckmeldungen";
 export const FEEDBACK_ADMIN_PATH = ADMIN_FEEDBACK_PATH;
@@ -30,6 +30,8 @@ export const FEEDBACK_STATUS: Record<FeedbackStatus, { label: string; pill: stri
 
 export const FEEDBACK_FILTERS: { id: FeedbackFilter; label: string }[] = [
   { id: "offen", label: "Offen" },
+  { id: "neu", label: "Neu" },
+  { id: "antwort", label: "Neue Antwort" },
   { id: "fehler", label: "Fehler" },
   { id: "idee", label: "Ideen" },
   { id: "erledigt", label: "Abgeschlossen" },

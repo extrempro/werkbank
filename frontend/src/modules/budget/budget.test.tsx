@@ -1057,7 +1057,7 @@ describe("Verträge", () => {
     expect(row).toHaveTextContent("noch 15 Tage");
     expect(plain(row.textContent)).toContain("6.000,00 € im Jahr");
     expect(screen.getByText("Laufende Verträge", { selector: "dt" })).toBeVisible();
-    expect(screen.getByText(/1 Kündigungstermin in 120 Tagen/)).toBeVisible();
+    expect(screen.getByText(/1 Kündigungstermin in 60 Tagen/)).toBeVisible();
     expect(screen.queryByRole("button", { name: "Vertrag anlegen" })).toBeNull();
 
     fireEvent.click(screen.getByRole("button", { name: "Alle · 2" }));

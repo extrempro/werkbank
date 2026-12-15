@@ -20,7 +20,7 @@ from werkbank.config import Settings
 from werkbank.core.notifications import Event
 from werkbank.core.roles import Role
 from werkbank.core.sessions import CurrentUser, now_utc
-from werkbank.core.tasks import TaskItem
+from werkbank.core.tasks import TaskItem, counted
 from werkbank.modules.inventory.models import InventoryPosition
 from werkbank.modules.licensing.entra import LicenseDirectory
 from werkbank.modules.licensing.models import (
@@ -167,8 +167,9 @@ def account_tasks(db: Session, user: CurrentUser, settings: Settings) -> list[Ta
         return []
     return [
         TaskItem(
-            module=MODULE_LABEL,
-            title="Konten ohne Stelle einordnen",
+            module="Microsoft 365",
+            area=MODULE_LABEL,
+            title=counted(todo, "Konto einer Stelle zuordnen", "Konten einer Stelle zuordnen"),
             subtitle="Konten in Entra ohne Stelle und ohne Kontingent",
             link=ACCOUNTS_LINK,
             count=todo,

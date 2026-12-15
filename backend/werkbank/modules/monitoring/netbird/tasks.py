@@ -6,7 +6,7 @@ from sqlalchemy.orm import Session
 from werkbank.config import Settings
 from werkbank.core.roles import Role
 from werkbank.core.sessions import CurrentUser
-from werkbank.core.tasks import TaskItem
+from werkbank.core.tasks import TaskItem, counted
 from werkbank.modules.monitoring.netbird.areas import confirm_scope
 from werkbank.modules.monitoring.netbird.collector import latest_state
 from werkbank.modules.monitoring.netbird.models import NbChange
@@ -39,7 +39,10 @@ def netbird_tasks(db: Session, user: CurrentUser, settings: Settings) -> list[Ta
     return [
         TaskItem(
             module=MODULE_LABEL,
-            title="Änderungen in NetBird bestätigen",
+            area="NetBird",
+            title=counted(
+                total, "Änderung in NetBird bestätigen", "Änderungen in NetBird bestätigen"
+            ),
             subtitle=subtitle,
             link=CHANGES_LINK,
             count=total,

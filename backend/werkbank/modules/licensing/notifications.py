@@ -10,7 +10,7 @@ from werkbank.config import Settings
 from werkbank.core.notifications import Event
 from werkbank.core.roles import Role
 from werkbank.core.sessions import CurrentUser
-from werkbank.core.tasks import TaskItem
+from werkbank.core.tasks import TaskItem, counted
 from werkbank.modules.licensing.deviations import compute
 from werkbank.modules.licensing.models import LicDeviationSeen
 
@@ -44,8 +44,9 @@ def licensing_tasks(db: Session, user: CurrentUser, settings: Settings) -> list[
         return []
     return [
         TaskItem(
-            module=MODULE_LABEL,
-            title="Abweichungen bei den Lizenzen prüfen",
+            module="Microsoft 365",
+            area=MODULE_LABEL,
+            title=counted(len(warnings), "Lizenz-Abweichung prüfen", "Lizenz-Abweichungen prüfen"),
             subtitle="Plan und Lizenzgruppen in Entra passen nicht zusammen",
             link=ABGLEICH_LINK,
             count=len(warnings),

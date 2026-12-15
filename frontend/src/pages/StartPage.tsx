@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
-import type { Me, Task, TaskGroup } from "../api";
+import type { Me, Task } from "../api";
 import { CATCHUP_PATH, fetchCatchupSummary, sinceText, type CatchupSummary } from "../catchup";
-import { Icon } from "../components/Icon";
+import { TaskGroups, taskGroupOf } from "../components/TaskList";
 import { InfoTip } from "../components/InfoTip";
 import { Link } from "../components/Link";
 import { firstName, greeting } from "../user";
@@ -14,55 +14,6 @@ interface StartPageProps {
   tasks: Task[] | null;
   /** Nur für Tests: fester Zeitpunkt statt der aktuellen Uhrzeit. */
   now?: Date;
-}
-
-const GROUPS: { group: TaskGroup; label: string }[] = [
-  { group: "frist", label: "Mit Frist" },
-  { group: "dich", label: "Für dich" },
-  { group: "stapel", label: "Zum Abarbeiten" },
-];
-
-const groupOf = (task: Task): TaskGroup => task.group ?? "stapel";
-
-/** Gruppierte Aufgaben: zuerst, was eine Frist hat, dann deins, dann die Stapel. */
-function TaskGroups({ tasks }: { tasks: Task[] }) {
-  return (
-    <>
-      {GROUPS.map(({ group, label }) => {
-        const items = tasks.filter((task) => groupOf(task) === group);
-        if (items.length === 0) {
-          return null;
-        }
-        return (
-          <div key={group} className="start-task-group">
-            <h3 className="start-task-group-title">{label}</h3>
-            <ul className="tasks">
-              {items.map((task) => (
-                <li key={`${task.module}-${task.title}`}>
-                  <span className="task-module">{task.module}</span>
-                  <span className="task-text">
-                    <Link to={task.link} className="task-title">
-                      {task.title}
-                    </Link>
-                    {task.subtitle && <span className="small">{task.subtitle}</span>}
-                  </span>
-                  <span
-                    className={group === "frist" ? "task-count task-count-frist" : "task-count"}
-                  >
-                    {task.count}
-                    <span className="visually-hidden">
-                      {task.count === 1 ? " Eintrag" : " Einträge"}
-                    </span>
-                  </span>
-                  <Icon name="pfeil-rechts" />
-                </li>
-              ))}
-            </ul>
-          </div>
-        );
-      })}
-    </>
-  );
 }
 
 /** Überblick oben: vier ruhige Zahlen statt einer Zahlenkette im Kopf. */
@@ -81,7 +32,7 @@ function Overview({
   const deadlines =
     tasks === null
       ? null
-      : tasks.filter((task) => groupOf(task) === "frist").reduce((sum, t) => sum + t.count, 0);
+      : tasks.filter((task) => taskGroupOf(task) === "frist").reduce((sum, t) => sum + t.count, 0);
   return (
     <section className="panel start-overview" aria-label="Überblick">
       <div>
