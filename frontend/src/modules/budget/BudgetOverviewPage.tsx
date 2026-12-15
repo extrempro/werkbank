@@ -9,8 +9,8 @@ import {
 } from "../../navigation";
 import {
   BUDGET_EDITOR_ROLES,
-  DEADLINE_WINDOW_DAYS,
   deadlineBadge,
+  NOTICE_SOON_DAYS,
   fetchBudgetOverview,
   rememberedYear,
   rememberYear,
@@ -23,11 +23,18 @@ import {
   type Contract,
   type Invoice,
   type Overview,
+  type OverviewRow,
 } from "./api";
 import { ReadOnlyNote } from "./shared";
 
 function amount(cents: number | null): string {
   return cents === null ? "–" : formatEuro(cents);
+}
+
+/** Ausschöpfung eines Kontos: Ist im Verhältnis zum Plan (ohne Plan: 0). */
+function exhaustion(row: OverviewRow): number {
+  const plan = row.expected_cents ?? 0;
+  return plan > 0 ? row.actual_cents / plan : 0;
 }
 
 interface Todo {
@@ -65,13 +72,13 @@ function todos(overview: Overview, contracts: Contract[]): Todo[] {
       entry.running &&
       entry.days_to_deadline !== null &&
       entry.days_to_deadline >= 0 &&
-      entry.days_to_deadline <= DEADLINE_WINDOW_DAYS,
+      entry.days_to_deadline <= NOTICE_SOON_DAYS,
   ).length;
   if (soon > 0) {
     found.push({
       count: soon,
       text: soon === 1 ? "Kündigungstermin" : "Kündigungstermine",
-      sub: `in den nächsten ${DEADLINE_WINDOW_DAYS} Tagen`,
+      sub: `in den nächsten ${NOTICE_SOON_DAYS} Tagen`,
       tone: "todo",
       to: BUDGET_CONTRACTS_PATH,
     });
@@ -87,13 +94,13 @@ function todos(overview: Overview, contracts: Contract[]): Todo[] {
     });
   }
   const over = overview.rows.filter(
-    (row) => row.expected_cents !== null && row.actual_cents > row.expected_cents,
+    (row) => row.expected_cents !== null && row.projection_cents > row.expected_cents,
   ).length;
   if (over > 0) {
     found.push({
       count: over,
       text: over === 1 ? "Konto über dem Plan" : "Konten über dem Plan",
-      sub: "Ist liegt über den geplanten Kosten",
+      sub: "die Hochrechnung liegt über den geplanten Kosten",
       tone: "bad",
       to: BUDGET_ITEMS_PATH,
     });
@@ -167,18 +174,33 @@ export function BudgetOverviewPage({ roles }: { roles: readonly string[] }) {
         entry.running &&
         entry.days_to_deadline !== null &&
         entry.days_to_deadline >= 0 &&
-        entry.days_to_deadline <= DEADLINE_WINDOW_DAYS,
+        entry.days_to_deadline <= NOTICE_SOON_DAYS,
     )
     .sort((a, b) => (a.days_to_deadline ?? 0) - (b.days_to_deadline ?? 0));
   const todoList = overview ? todos(overview, contracts) : [];
   const expected = overview?.expected.total_cents ?? 0;
   const actual = overview?.actual.total_cents ?? 0;
+  const projection = overview?.projection.total_cents ?? 0;
+  const [allAccounts, setAllAccounts] = useState(false);
+  // Ohne Plan, Ist und Hochrechnung sagt ein Konto nichts; auf Wunsch trotzdem zeigen.
+  const hasAmounts = (row: OverviewRow) =>
+    (row.expected_cents ?? 0) > 0 || row.actual_cents > 0 || row.projection_cents > 0;
+  const empty = (overview?.rows ?? []).filter((row) => !hasAmounts(row)).length;
   const groups = (["laufend", "investition"] as const).map((kind) => ({
     kind,
-    rows: (overview?.rows ?? []).filter(
-      (row) => row.account.kind === kind && (row.expected_cents !== null || row.actual_cents > 0),
-    ),
+    rows: (overview?.rows ?? [])
+      .filter((row) => row.account.kind === kind && (allAccounts || hasAmounts(row)))
+      // Höchste Ausschöpfung zuerst, bei Gleichstand nach Kontonummer
+      .sort(
+        (left, right) =>
+          exhaustion(right) - exhaustion(left) ||
+          left.account.number.localeCompare(right.account.number, "de"),
+      ),
   }));
+  const loose = overview
+    ? overview.contracts.total_cents -
+      overview.rows.reduce((sum, row) => sum + row.contracts_cents, 0)
+    : 0;
   const [booked, setBooked] = useState<Invoice[]>([]);
   const shownYear = overview?.year ?? null;
   useEffect(() => {
@@ -293,17 +315,19 @@ export function BudgetOverviewPage({ roles }: { roles: readonly string[] }) {
                 Ist bis heute <InfoTip term="budget.ist" />
               </dt>
               <dd className="budget-card-value">{formatEuro(actual)}</dd>
-              <dd className="budget-card-sub">{share(actual, expected)} % des Geplanten</dd>
+              <dd className="budget-card-sub">{share(actual, expected)} % ausgeschöpft</dd>
             </div>
             <div className="panel budget-card">
               <dt>
-                Verfügbar <InfoTip term="budget.verfuegbar" />
+                Hochrechnung <InfoTip term="budget.hochrechnung" />
               </dt>
-              <dd className="budget-card-value">{formatEuro(expected - actual)}</dd>
+              <dd className="budget-card-value">{formatEuro(projection)}</dd>
               <dd
-                className={expected - actual < 0 ? "budget-card-sub budget-bad" : "budget-card-sub"}
+                className={projection > expected ? "budget-card-sub budget-bad" : "budget-card-sub"}
               >
-                {expected - actual < 0 ? "über dem Plan" : "noch nicht ausgegeben"}
+                {projection > expected
+                  ? `${formatEuro(projection - expected)} über dem Plan`
+                  : `noch frei ${formatEuro(expected - projection)}`}
               </dd>
             </div>
             <div className="panel budget-card">
@@ -350,9 +374,11 @@ export function BudgetOverviewPage({ roles }: { roles: readonly string[] }) {
                             Ist
                           </th>
                           <th scope="col" className="betrag">
-                            Verfügbar
+                            Hochrechnung <InfoTip term="budget.hochrechnung" />
                           </th>
-                          <th scope="col">Auslastung</th>
+                          <th scope="col">
+                            Ausschöpfung <InfoTip term="budget.ausschoepfung" />
+                          </th>
                         </tr>
                       </thead>
                       {groups
@@ -368,6 +394,7 @@ export function BudgetOverviewPage({ roles }: { roles: readonly string[] }) {
                               const plan = row.expected_cents ?? 0;
                               const used = share(row.actual_cents, plan);
                               const over = row.actual_cents > plan;
+                              const overForecast = row.projection_cents > plan;
                               return (
                                 <tr key={row.account.id}>
                                   <th scope="row">
@@ -380,17 +407,17 @@ export function BudgetOverviewPage({ roles }: { roles: readonly string[] }) {
                                     {formatEuro(row.actual_cents)}
                                   </td>
                                   <td
-                                    className={over ? "betrag budget-bad" : "betrag"}
-                                    data-label="Verfügbar"
+                                    className={overForecast ? "betrag budget-bad" : "betrag"}
+                                    data-label="Hochrechnung"
                                   >
-                                    {formatEuro(plan - row.actual_cents)}
+                                    {formatEuro(row.projection_cents)}
                                   </td>
-                                  <td data-label="Auslastung">
+                                  <td data-label="Ausschöpfung">
                                     <span className="budget-usage">
                                       <Bar
                                         used={used}
                                         over={over}
-                                        label={`${row.account.name}: ${used} % ausgegeben`}
+                                        label={`${row.account.name}: ${used} % ausgeschöpft`}
                                       />
                                       <span className="small">{used} %</span>
                                     </span>
@@ -401,6 +428,21 @@ export function BudgetOverviewPage({ roles }: { roles: readonly string[] }) {
                           </tbody>
                         ))}
                       <tfoot>
+                        {loose > 0 && (
+                          <tr>
+                            <th scope="row">Verträge ohne Budgetposten</th>
+                            <td className="betrag" data-label="Geplant">
+                              –
+                            </td>
+                            <td className="betrag" data-label="Ist">
+                              –
+                            </td>
+                            <td className="betrag" data-label="Hochrechnung">
+                              {formatEuro(loose)}
+                            </td>
+                            <td />
+                          </tr>
+                        )}
                         <tr>
                           <th scope="row">Summe</th>
                           <td className="betrag" data-label="Geplant">
@@ -409,14 +451,31 @@ export function BudgetOverviewPage({ roles }: { roles: readonly string[] }) {
                           <td className="betrag" data-label="Ist">
                             {formatEuro(actual)}
                           </td>
-                          <td className="betrag" data-label="Verfügbar">
-                            {formatEuro(expected - actual)}
+                          <td
+                            className={projection > expected ? "betrag budget-bad" : "betrag"}
+                            data-label="Hochrechnung"
+                          >
+                            {formatEuro(projection)}
                           </td>
-                          <td />
+                          <td data-label="Ausschöpfung">{share(actual, expected)} %</td>
                         </tr>
                       </tfoot>
                     </table>
                   </div>
+                )}
+                {empty > 0 && (
+                  <p>
+                    <button
+                      type="button"
+                      className="button-link"
+                      aria-pressed={allAccounts}
+                      onClick={() => setAllAccounts(!allAccounts)}
+                    >
+                      {allAccounts
+                        ? "Konten ohne Beträge ausblenden"
+                        : `${empty === 1 ? "1 Konto" : `${empty} Konten`} ohne Beträge zeigen`}
+                    </button>
+                  </p>
                 )}
               </section>
 
@@ -428,7 +487,7 @@ export function BudgetOverviewPage({ roles }: { roles: readonly string[] }) {
                   </div>
                   {upcoming.length === 0 ? (
                     <p className="budget-muted">
-                      Kein Termin in den nächsten {DEADLINE_WINDOW_DAYS} Tagen.
+                      Kein Termin in den nächsten {NOTICE_SOON_DAYS} Tagen.
                     </p>
                   ) : (
                     <ul className="budget-list">

@@ -1,7 +1,11 @@
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { errorText } from "../../api";
+import { useConfirm } from "../../components/ConfirmDialog";
+import { CheckChips } from "../../components/Field";
+import { IconButton } from "../../components/IconButton";
 import { InfoTip } from "../../components/InfoTip";
 import { Link } from "../../components/Link";
+import { SearchField } from "../../components/SearchField";
 import { Tabs, tabIds } from "../../components/Tabs";
 import { useSearchParam } from "../../router";
 import {
@@ -25,7 +29,7 @@ import {
   type TagCount,
   type TagMode,
 } from "./api";
-import { BudgetHead, DeleteButton } from "./shared";
+import { BudgetHead } from "./shared";
 import {
   CumulativeChart,
   GroupChart,
@@ -33,20 +37,21 @@ import {
   YearChips,
   change,
   type ChartGroup,
-  type ChartLayout,
   type ChartYear,
 } from "./StatisticsCharts";
 import { Feedback } from "../../components/Feedback";
 
-type Tab = "ueberblick" | "konten" | "tags";
+type Tab = "jahr" | "vergleich" | "tags";
 type Measure = "stichtag" | "ganz";
 type Grouping = "konto" | "art";
 
 const TABS: { id: Tab; label: string }[] = [
-  { id: "ueberblick", label: "Überblick" },
-  { id: "konten", label: "Konten und Partner" },
+  { id: "jahr", label: "Jahr" },
+  { id: "vergleich", label: "Jahresvergleich" },
   { id: "tags", label: "Nach Tags" },
 ];
+/** So viele Tags stehen ohne Suche zur Wahl (design.md: ab etwa acht eine Auswahl mit Suche). */
+const TAGS_SHOWN = 12;
 const PARTNERS_SHOWN = 5;
 const KINDS: AccountKind[] = ["laufend", "investition"];
 
@@ -91,7 +96,7 @@ function Segmented<T extends string>({
 export function StatisticsPage({ roles }: { roles: readonly string[] }) {
   const canEdit = BUDGET_EDITOR_ROLES.some((role) => roles.includes(role));
   const linked = useSearchParam("tag");
-  const [tab, setTab] = useState<Tab>(linked ? "tags" : "ueberblick");
+  const [tab, setTab] = useState<Tab>(linked ? "tags" : "jahr");
   // null, bis das laufende Jahr bekannt ist
   const [year, setYear] = useState<number | null>(null);
   const [compare, setCompare] = useState<number | null | "vorjahr">("vorjahr");
@@ -101,7 +106,9 @@ export function StatisticsPage({ roles }: { roles: readonly string[] }) {
   const [chosenYears, setChosenYears] = useState<number[] | null>(null);
   const [measure, setMeasure] = useState<Measure>("stichtag");
   const [grouping, setGrouping] = useState<Grouping>("konto");
-  const [layout, setLayout] = useState<ChartLayout>("saeulen");
+  const [allAccounts, setAllAccounts] = useState(false);
+  const [tagSearch, setTagSearch] = useState("");
+  const [ask, dialog] = useConfirm();
   const [selected, setSelected] = useState<string | null>(null);
   const [tagSelected, setTagSelected] = useState<string | null>(null);
 
@@ -275,14 +282,15 @@ export function StatisticsPage({ roles }: { roles: readonly string[] }) {
 
   const isChosen = (tag: string) =>
     chosen.some((entry) => entry.toLowerCase() === tag.toLowerCase());
-  const toggleTag = (tag: string) => {
-    setMessage(null);
-    setChosen(
-      isChosen(tag)
-        ? chosen.filter((entry) => entry.toLowerCase() !== tag.toLowerCase())
-        : [...chosen, tag],
-    );
-  };
+  // Gewählte zuerst, dann die Treffer der Suche; ohne Suche höchstens TAGS_SHOWN
+  const needle = tagSearch.trim().toLowerCase();
+  const tagMatches = (tags ?? []).filter(
+    (entry) => isChosen(entry.tag) || !needle || entry.tag.toLowerCase().includes(needle),
+  );
+  const tagOptions = [
+    ...tagMatches.filter((entry) => isChosen(entry.tag)),
+    ...tagMatches.filter((entry) => !isChosen(entry.tag)),
+  ].slice(0, Math.max(TAGS_SHOWN, chosen.length));
   const openSaved = saved.find((entry) => entry.mode === mode && sameTags(entry.tags, chosen));
 
   const onSave = (event: FormEvent) => {
@@ -322,11 +330,19 @@ export function StatisticsPage({ roles }: { roles: readonly string[] }) {
       : null;
   const ratio = (entry: { expected_cents: number; actual_cents: number }) =>
     entry.expected_cents > 0 ? entry.actual_cents / entry.expected_cents : 0;
-  const topAccounts = summary
+  // Konten mit Beträgen, höchste Ausschöpfung zuerst; leere auf Wunsch
+  const hasAmounts = (entry: {
+    expected_cents: number;
+    actual_cents: number;
+    projection_cents: number;
+  }) => entry.expected_cents > 0 || entry.actual_cents > 0 || entry.projection_cents > 0;
+  const emptyAccounts = summary ? summary.accounts.filter((entry) => !hasAmounts(entry)).length : 0;
+  const accountRows = summary
     ? summary.accounts
-        .filter((entry) => entry.expected_cents > 0)
-        .sort((a, b) => ratio(b) - ratio(a))
-        .slice(0, 4)
+        .filter((entry) => allAccounts || hasAmounts(entry))
+        .sort(
+          (a, b) => ratio(b) - ratio(a) || a.account.number.localeCompare(b.account.number, "de"),
+        )
     : [];
   const partnerTotal = summary?.partners.reduce((sum, entry) => sum + entry.actual_cents, 0) ?? 0;
   const partnerRows = summary
@@ -375,16 +391,6 @@ export function StatisticsPage({ roles }: { roles: readonly string[] }) {
           onChange={setMeasure}
         />
       )}
-      <Segmented
-        label="Darstellung"
-        options={[
-          ["saeulen", "Säulen"],
-          ["ueberlappend", "Überlappend"],
-          ["nebeneinander", "Nebeneinander"],
-        ]}
-        value={layout}
-        onChange={setLayout}
-      />
     </div>
   );
 
@@ -449,79 +455,77 @@ export function StatisticsPage({ roles }: { roles: readonly string[] }) {
             onChange={setTab}
           />
 
-          {tab === "ueberblick" && (
+          {tab === "jahr" && (
             <div
               role="tabpanel"
-              id={tabIds("statistik", "ueberblick").panel}
-              aria-labelledby={tabIds("statistik", "ueberblick").tab}
+              id={tabIds("statistik", "jahr").panel}
+              aria-labelledby={tabIds("statistik", "jahr").tab}
               className="stat-panel"
             >
-              <dl className="budget-cards">
-                <div className="panel budget-card">
-                  <dt>
-                    Geplant <InfoTip term="budget.geplant" />
-                  </dt>
-                  <dd className="budget-card-value">{formatEuro(summary.expected_cents)}</dd>
-                  <dd className="budget-card-sub">Erwartete Kosten aller Posten</dd>
-                </div>
-                <div className="panel budget-card">
-                  <dt>
-                    Ist <InfoTip term="budget.ist" />
-                  </dt>
-                  <dd className="budget-card-value">{formatEuro(summary.actual_cents)}</dd>
-                  <dd className="budget-card-sub">
-                    {isCurrent
-                      ? "gebucht bis heute"
-                      : summary.year > current
-                        ? "Jahr hat noch nicht begonnen"
-                        : "Jahr abgeschlossen"}
-                  </dd>
-                </div>
-                <div className="panel budget-card">
-                  <dt>
-                    Verfügbar <InfoTip term="budget.verfuegbar" />
-                  </dt>
-                  <dd className="budget-card-value">
-                    {formatEuro(summary.expected_cents - summary.actual_cents)}
-                  </dd>
-                  <dd
-                    className={
-                      summary.expected_cents < summary.actual_cents
-                        ? "budget-card-sub budget-bad"
-                        : "budget-card-sub"
-                    }
-                  >
-                    {summary.expected_cents < summary.actual_cents
-                      ? "über dem Plan"
-                      : "Plan minus Ist"}
-                  </dd>
-                </div>
-                <div className="panel budget-card">
-                  <dt>
-                    Ausschöpfung <InfoTip term="budget.ausschoepfung" />
-                  </dt>
-                  <dd className="budget-card-value">
-                    {percent(summary.actual_cents, summary.expected_cents)}
-                  </dd>
-                  <dd className="budget-card-sub">nach {summary.elapsed_months} von 12 Monaten</dd>
-                </div>
-                <div className="panel budget-card">
-                  <dt>
-                    {summary.compare_name ? `Zu ${summary.compare_name}` : "Vergleich"}{" "}
-                    <InfoTip term="budget.vergleich" />
-                  </dt>
-                  <dd className="budget-card-value">
-                    {summary.compare_to_date_cents !== null
-                      ? change(summary.actual_cents, summary.compare_to_date_cents) || "±0 %"
-                      : "–"}
-                  </dd>
-                  <dd className="budget-card-sub">
-                    {summary.compare_to_date_cents !== null
-                      ? `Ist im selben Zeitraum: ${formatEuro(summary.compare_to_date_cents)}`
-                      : "oben ein Jahr zum Vergleich wählen"}
-                  </dd>
-                </div>
-              </dl>
+              <section className="panel budget-section" aria-labelledby="statistik-weg">
+                <h2 id="statistik-weg">
+                  {isCurrent
+                    ? `Weg zum Ende von ${summary.year_name}`
+                    : `${label} ${summary.year_name}`}{" "}
+                  <InfoTip term="budget.hochrechnung" />
+                </h2>
+                <dl className="stat-path">
+                  <div>
+                    <dt>
+                      Geplant <InfoTip term="budget.geplant" />
+                    </dt>
+                    <dd className="stat-path-value">{formatEuro(summary.expected_cents)}</dd>
+                  </div>
+                  <div>
+                    <dt>
+                      Gebucht <InfoTip term="budget.ist" />
+                    </dt>
+                    <dd className="stat-path-value">{formatEuro(summary.actual_cents)}</dd>
+                    <dd className="small budget-muted">
+                      {percent(summary.actual_cents, summary.expected_cents)} ausgeschöpft
+                    </dd>
+                  </div>
+                  <div>
+                    <dt>Noch zu buchen</dt>
+                    <dd className="stat-path-value">+ {formatEuro(summary.pending_cents)}</dd>
+                    <dd className="small budget-muted">Rechnungen „zu prüfen“</dd>
+                  </div>
+                  <div>
+                    <dt>Verträge bis Jahresende</dt>
+                    <dd className="stat-path-value">+ {formatEuro(summary.contracts_cents)}</dd>
+                    <dd className="small budget-muted">fällige Zahlungen nach heute</dd>
+                  </div>
+                  <div className="stat-path-result">
+                    <dt>Hochrechnung</dt>
+                    <dd className="stat-path-value">= {formatEuro(summary.projection_cents)}</dd>
+                    <dd
+                      className={
+                        summary.projection_cents > summary.expected_cents
+                          ? "small budget-bad"
+                          : "small budget-muted"
+                      }
+                    >
+                      {summary.projection_cents > summary.expected_cents
+                        ? `${formatEuro(summary.projection_cents - summary.expected_cents)} über dem Plan`
+                        : `noch frei ${formatEuro(summary.expected_cents - summary.projection_cents)}`}
+                    </dd>
+                  </div>
+                </dl>
+                <p className="small stat-path-compare">
+                  {summary.compare_name ? `Zu ${summary.compare_name}` : "Vergleich"}{" "}
+                  <InfoTip term="budget.vergleich" />:{" "}
+                  {summary.compare_to_date_cents !== null ? (
+                    <>
+                      <strong>
+                        {change(summary.actual_cents, summary.compare_to_date_cents) || "±0 %"}
+                      </strong>{" "}
+                      · Ist im selben Zeitraum {formatEuro(summary.compare_to_date_cents)}
+                    </>
+                  ) : (
+                    "oben ein Jahr zum Vergleich wählen"
+                  )}
+                </p>
+              </section>
 
               <section className="panel budget-section" aria-labelledby="statistik-verlauf">
                 <h2 id="statistik-verlauf">Verlauf {summary.year_name}</h2>
@@ -532,12 +536,71 @@ export function StatisticsPage({ roles }: { roles: readonly string[] }) {
                   compare={compareMonths}
                   compareName={summary.compare_name}
                   expected={summary.expected_cents}
+                  projection={summary.year >= current ? summary.projection_cents : null}
                   elapsed={summary.elapsed_months}
                   yearName={summary.year_name}
                 />
               </section>
 
-              <div className="stat-cards">
+              <section className="panel budget-section" aria-labelledby="statistik-plan-ist">
+                <h2 id="statistik-plan-ist">Konten {summary.year_name}</h2>
+                <p className="small budget-muted">
+                  Höchste Ausschöpfung zuerst. Der Strich zeigt, wie weit das Jahr ist (
+                  {summary.elapsed_months} von 12 Monaten).
+                </p>
+                {accountRows.length === 0 ? (
+                  <p className="small budget-muted">
+                    Für dieses Jahr ist noch nichts geplant oder gebucht.
+                  </p>
+                ) : (
+                  <ul className="stat-meters">
+                    {accountRows.map((entry) => {
+                      const over = entry.projection_cents > entry.expected_cents;
+                      return (
+                        <li key={entry.account.id}>
+                          <span className="stat-meter-head">
+                            <span>
+                              {entry.account.name}{" "}
+                              <span className="pill pill-neutral budget-pill">
+                                {KIND_LABELS[entry.account.kind]}
+                              </span>
+                            </span>
+                            <span>
+                              {formatEuro(entry.actual_cents)} von{" "}
+                              {formatEuro(entry.expected_cents)} ·{" "}
+                              <strong>{percent(entry.actual_cents, entry.expected_cents)}</strong>
+                            </span>
+                          </span>
+                          <span className="stat-meter" aria-hidden="true">
+                            <span style={{ width: `${Math.min(100, ratio(entry) * 100)}%` }} />
+                            <span className="stat-meter-now" style={{ left: `${timeMark}%` }} />
+                          </span>
+                          <span className={over ? "small budget-bad" : "small budget-muted"}>
+                            Hochrechnung {formatEuro(entry.projection_cents)}
+                            {over ? " · über dem Plan" : ""}
+                          </span>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                )}
+                {emptyAccounts > 0 && (
+                  <p>
+                    <button
+                      type="button"
+                      className="button-link"
+                      aria-pressed={allAccounts}
+                      onClick={() => setAllAccounts(!allAccounts)}
+                    >
+                      {allAccounts
+                        ? "Konten ohne Beträge ausblenden"
+                        : `${emptyAccounts === 1 ? "1 Konto" : `${emptyAccounts} Konten`} ohne Beträge zeigen`}
+                    </button>
+                  </p>
+                )}
+              </section>
+
+              <div className="stat-cards stat-cards-two">
                 <section className="panel budget-section" aria-labelledby="statistik-monate">
                   <h2 id="statistik-monate">Ausgaben je Monat</h2>
                   <ul className="stat-keys">
@@ -559,89 +622,45 @@ export function StatisticsPage({ roles }: { roles: readonly string[] }) {
                     elapsed={summary.elapsed_months}
                   />
                 </section>
-
-                <section className="panel budget-section" aria-labelledby="statistik-ausschoepfung">
-                  <div className="stat-section-head">
-                    <h2 id="statistik-ausschoepfung">Höchste Ausschöpfung</h2>
-                    <button type="button" className="button-link" onClick={() => setTab("konten")}>
-                      Alle Konten
-                    </button>
-                  </div>
-                  {topAccounts.length === 0 ? (
-                    <p className="small budget-muted">
-                      Für dieses Jahr sind keine Kosten erwartet.
-                    </p>
+                <section className="panel budget-section" aria-labelledby="statistik-partner">
+                  <h2 id="statistik-partner">Größte Rechnungssteller {summary.year_name}</h2>
+                  <p className="small budget-muted">Gebuchte Rechnungen im Jahr.</p>
+                  {partnerRows.length === 0 ? (
+                    <p className="small budget-muted">Noch keine gebuchten Rechnungen.</p>
                   ) : (
-                    <ul className="stat-meters">
-                      {topAccounts.map((entry) => (
-                        <li key={entry.account.id}>
-                          <span className="stat-meter-head">
-                            <span>{entry.account.name}</span>
-                            <span>
-                              {formatEuro(entry.actual_cents)} von{" "}
-                              {formatEuro(entry.expected_cents)} ·{" "}
-                              <strong>{percent(entry.actual_cents, entry.expected_cents)}</strong>
-                            </span>
-                          </span>
+                    <ul className="stat-partners">
+                      {partnerRows.map((entry) => (
+                        <li key={entry.id}>
+                          {entry.id ? (
+                            <Link to={`/budget/partner/${entry.id}`}>{entry.name}</Link>
+                          ) : (
+                            <span>{entry.name}</span>
+                          )}
                           <span className="stat-meter" aria-hidden="true">
-                            <span style={{ width: `${Math.min(100, ratio(entry) * 100)}%` }} />
+                            <span
+                              style={{
+                                width: `${Math.min(100, (entry.actual_cents / partnerMax) * 100)}%`,
+                              }}
+                            />
+                          </span>
+                          <span className="betrag">
+                            {formatEuro(entry.actual_cents)} ·{" "}
+                            {percent(entry.actual_cents, partnerTotal)}
                           </span>
                         </li>
                       ))}
                     </ul>
                   )}
                 </section>
-
-                <section className="panel budget-section" aria-labelledby="statistik-vertraege">
-                  <div className="stat-section-head">
-                    <h2 id="statistik-vertraege">Verträge</h2>
-                    <Link to="/budget/vertraege">Zu den Verträgen</Link>
-                  </div>
-                  <dl className="stat-facts">
-                    <div>
-                      <dt>Wiederkehrend pro Jahr</dt>
-                      <dd>{formatEuro(summary.contracts.yearly_cents)}</dd>
-                    </div>
-                    <div>
-                      <dt>Kündbar in {summary.contracts.soon_days} Tagen</dt>
-                      <dd>
-                        {summary.contracts.soon === 1
-                          ? "1 Vertrag"
-                          : `${summary.contracts.soon} Verträge`}
-                      </dd>
-                    </div>
-                  </dl>
-                  {summary.contracts.next.length > 0 && (
-                    <>
-                      <h3 className="stat-subhead">
-                        Nächste Kündigungstermine <InfoTip term="budget.kuendigungstermin" />
-                      </h3>
-                      <ul className="stat-contracts">
-                        {summary.contracts.next.map((entry) => (
-                          <li key={entry.id}>
-                            <Link to={`/budget/vertraege/${entry.id}`}>{entry.title}</Link>
-                            <span>
-                              {entry.yearly_cents !== null
-                                ? `${formatEuro(entry.yearly_cents)} im Jahr`
-                                : "einmalig"}
-                            </span>
-                            <span className="small budget-muted">{entry.partner_name}</span>
-                            <span className="small">bis {day(entry.notice_deadline)}</span>
-                          </li>
-                        ))}
-                      </ul>
-                    </>
-                  )}
-                </section>
               </div>
             </div>
           )}
 
-          {tab === "konten" && (
+          {tab === "vergleich" && (
             <div
               role="tabpanel"
-              id={tabIds("statistik", "konten").panel}
-              aria-labelledby={tabIds("statistik", "konten").tab}
+              id={tabIds("statistik", "vergleich").panel}
+              aria-labelledby={tabIds("statistik", "vergleich").tab}
               className="stat-panel"
             >
               <section className="panel budget-section" aria-labelledby="statistik-jahresvergleich">
@@ -666,7 +685,7 @@ export function StatisticsPage({ roles }: { roles: readonly string[] }) {
                       groupHead={grouping === "art" ? "Art" : "Konto"}
                       years={shownYears}
                       groups={accountGroups}
-                      layout={layout}
+                      layout="saeulen"
                       selected={selected}
                       onSelect={setSelected}
                     />
@@ -714,68 +733,6 @@ export function StatisticsPage({ roles }: { roles: readonly string[] }) {
                   })()}
                 </div>
               </section>
-
-              <div className="stat-cards stat-cards-two">
-                <section className="panel budget-section" aria-labelledby="statistik-plan-ist">
-                  <h2 id="statistik-plan-ist">Plan und Ist {summary.year_name}</h2>
-                  <p className="small budget-muted">
-                    Der Strich zeigt, wie weit das Jahr ist ({summary.elapsed_months} von 12
-                    Monaten).
-                  </p>
-                  <ul className="stat-meters">
-                    {summary.accounts.map((entry) => (
-                      <li key={entry.account.id}>
-                        <span className="stat-meter-head">
-                          <span>
-                            {entry.account.name}{" "}
-                            <span className="pill pill-neutral budget-pill">
-                              {KIND_LABELS[entry.account.kind]}
-                            </span>
-                          </span>
-                          <span>
-                            {formatEuro(entry.actual_cents)} von {formatEuro(entry.expected_cents)}{" "}
-                            · <strong>{percent(entry.actual_cents, entry.expected_cents)}</strong>
-                          </span>
-                        </span>
-                        <span className="stat-meter" aria-hidden="true">
-                          <span style={{ width: `${Math.min(100, ratio(entry) * 100)}%` }} />
-                          <span className="stat-meter-now" style={{ left: `${timeMark}%` }} />
-                        </span>
-                      </li>
-                    ))}
-                  </ul>
-                </section>
-                <section className="panel budget-section" aria-labelledby="statistik-partner">
-                  <h2 id="statistik-partner">Größte Rechnungssteller {summary.year_name}</h2>
-                  <p className="small budget-muted">Gebuchte Rechnungen im Jahr.</p>
-                  {partnerRows.length === 0 ? (
-                    <p className="small budget-muted">Noch keine gebuchten Rechnungen.</p>
-                  ) : (
-                    <ul className="stat-partners">
-                      {partnerRows.map((entry) => (
-                        <li key={entry.id}>
-                          {entry.id ? (
-                            <Link to={`/budget/partner/${entry.id}`}>{entry.name}</Link>
-                          ) : (
-                            <span>{entry.name}</span>
-                          )}
-                          <span className="stat-meter" aria-hidden="true">
-                            <span
-                              style={{
-                                width: `${Math.min(100, (entry.actual_cents / partnerMax) * 100)}%`,
-                              }}
-                            />
-                          </span>
-                          <span className="betrag">
-                            {formatEuro(entry.actual_cents)} ·{" "}
-                            {percent(entry.actual_cents, partnerTotal)}
-                          </span>
-                        </li>
-                      ))}
-                    </ul>
-                  )}
-                </section>
-              </div>
             </div>
           )}
 
@@ -795,12 +752,12 @@ export function StatisticsPage({ roles }: { roles: readonly string[] }) {
               {saved.length > 0 && (
                 <section className="panel budget-section" aria-labelledby="statistik-gespeichert">
                   <h2 id="statistik-gespeichert">Gespeicherte Statistiken</h2>
-                  <ul className="budget-saved">
+                  <ul className="stat-saved">
                     {saved.map((entry) => (
                       <li key={entry.id}>
                         <button
                           type="button"
-                          className="chip chip-filter"
+                          className="button-link stat-saved-open"
                           aria-pressed={openSaved?.id === entry.id}
                           onClick={() => {
                             setMessage(null);
@@ -810,17 +767,42 @@ export function StatisticsPage({ roles }: { roles: readonly string[] }) {
                         >
                           {entry.name}
                         </button>
+                        <span className="small budget-muted">
+                          {entry.tags.join(entry.mode === "all" ? " und " : " oder ")}
+                        </span>
                         {canEdit && (
-                          <DeleteButton
-                            what={`Statistik ${entry.name}`}
-                            run={() => deleteStatistic(entry.id)}
-                            onDeleted={() => {
-                              setMessage({
-                                kind: "status",
-                                text: `Die Statistik „${entry.name}“ ist gelöscht.`,
-                              });
-                              setRound(round + 1);
-                            }}
+                          <IconButton
+                            icon="loeschen"
+                            small
+                            label={`Statistik ${entry.name} löschen`}
+                            onClick={() =>
+                              ask(
+                                {
+                                  title: `Statistik „${entry.name}“ löschen?`,
+                                  text: "Die gespeicherte Auswahl verschwindet für alle. Tags und Budgetposten bleiben unverändert.",
+                                  action: "Löschen",
+                                  danger: true,
+                                },
+                                () =>
+                                  deleteStatistic(entry.id)
+                                    .then(() => {
+                                      setMessage({
+                                        kind: "status",
+                                        text: `Die Statistik „${entry.name}“ ist gelöscht.`,
+                                      });
+                                      setRound(round + 1);
+                                    })
+                                    .catch((problem: unknown) =>
+                                      setMessage({
+                                        kind: "alert",
+                                        text: errorText(
+                                          problem,
+                                          "Die Statistik konnte nicht gelöscht werden.",
+                                        ),
+                                      }),
+                                    ),
+                              )
+                            }
                           />
                         )}
                       </li>
@@ -831,19 +813,39 @@ export function StatisticsPage({ roles }: { roles: readonly string[] }) {
               {tags !== null && tags.length > 0 && (
                 <section className="panel budget-section" aria-labelledby="statistik-auswahl">
                   <h2 id="statistik-auswahl">Auswertung nach Tags</h2>
-                  <div className="chips" role="group" aria-label="Tags wählen">
-                    {tags.map((entry) => (
-                      <button
-                        key={entry.tag}
-                        type="button"
-                        className="chip chip-filter"
-                        aria-pressed={isChosen(entry.tag)}
-                        onClick={() => toggleTag(entry.tag)}
-                      >
-                        {entry.tag} ({entry.items})
-                      </button>
-                    ))}
-                  </div>
+                  {tags.length > TAGS_SHOWN && (
+                    <SearchField
+                      label="Tags suchen"
+                      value={tagSearch}
+                      onChange={setTagSearch}
+                      placeholder="Name des Tags"
+                      noPanel
+                    />
+                  )}
+                  <CheckChips
+                    legend="Tags"
+                    value={tags.filter((entry) => isChosen(entry.tag)).map((entry) => entry.tag)}
+                    options={tagOptions.map((entry) => ({
+                      value: entry.tag,
+                      label: `${entry.tag} (${entry.items})`,
+                    }))}
+                    onChange={(next) => {
+                      setMessage(null);
+                      // Gewählte, die gerade nicht angezeigt werden, bleiben gewählt.
+                      const hidden = chosen.filter(
+                        (tag) =>
+                          !tagOptions.some(
+                            (entry) => entry.tag.toLowerCase() === tag.toLowerCase(),
+                          ),
+                      );
+                      setChosen([...hidden, ...next]);
+                    }}
+                    hint={
+                      tagMatches.length > tagOptions.length
+                        ? `${tagOptions.length} von ${tagMatches.length} Tags; grenz die Suche ein.`
+                        : undefined
+                    }
+                  />
                   <label className="check-label">
                     <input
                       type="checkbox"
@@ -870,7 +872,7 @@ export function StatisticsPage({ roles }: { roles: readonly string[] }) {
                           groupHead="Tag"
                           years={shownYears}
                           groups={tagGroups}
-                          layout={layout}
+                          layout="saeulen"
                           selected={tagSelected}
                           onSelect={setTagSelected}
                         />
@@ -962,6 +964,7 @@ export function StatisticsPage({ roles }: { roles: readonly string[] }) {
                 </section>
               )}
               <Feedback message={message} onClose={() => setMessage(null)} />
+              {dialog}
             </div>
           )}
         </>

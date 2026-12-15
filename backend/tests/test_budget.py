@@ -1664,7 +1664,7 @@ def test_items_are_closed_by_hand_and_contracts_show_target_and_actual(db: Sessi
         9_500,
     )
 
-    # Monatlicher Vertrag mit je einem Posten pro Monat: Soll im Jahr, Ist aus abgeschlossenen
+    # Monatlicher Vertrag mit je einem Posten pro Monat: Soll im Jahr, Ist aus gebuchten Rechnungen
     contract = post(
         manager,
         "/contracts",
@@ -1724,6 +1724,20 @@ def test_items_are_closed_by_hand_and_contracts_show_target_and_actual(db: Sessi
     assert post(editor, reopen, {"year": year}).status_code == 409
     _, listed = contract_row()
     assert listed["closed_items"] == 1
+    # Ist zählt mit der Buchung, auch wenn der Posten offen bleibt (wie überall im IT-Budget).
+    booked = post(
+        manager,
+        "/invoices",
+        {
+            "invoicer_id": partner["id"],
+            "number": "MF-OFFEN",
+            "invoice_date": f"{year}-02-15",
+            "lines": [{"item_id": february["id"], "net_cents": 1_000, "closes_item": False}],
+        },
+    )
+    assert booked.status_code == 201, booked.text
+    _, listed = contract_row()
+    assert (listed["year_actual_cents"], listed["closed_items"]) == (9_500 + 1_190, 1)
     # Schließt eine Rechnungsposition ab, bleibt der Posten nach dem Wieder-Öffnen zu.
     final = post(
         editor,

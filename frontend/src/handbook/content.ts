@@ -3341,7 +3341,12 @@ export const AREAS: readonly Area[] = [
                   ],
                   ["Plan", "die Beträge der Budgetposten (geplant)"],
                   ["Ist", "Summe der gebuchten Rechnungspositionen (brutto) im Geschäftsjahr"],
-                  ["Verfügbar", "Plan minus Ist"],
+                  [
+                    "Hochrechnung",
+                    "Ist plus Rechnungen „zu prüfen“ plus Zahlungen laufender Verträge, die bis zum Jahresende noch fällig werden",
+                  ],
+                  ["Ausschöpfung", "Ist geteilt durch Plan, in Prozent"],
+                  ["Verfügbar", "am Budgetposten: Plan minus Ist"],
                 ],
               },
               {
@@ -3356,7 +3361,7 @@ export const AREAS: readonly Area[] = [
             blocks: [
               {
                 kind: "text",
-                text: "Oben steht, was zu erledigen ist, zum Beispiel zu prüfende Rechnungen, Posten ohne Partner, anstehende Kündigungstermine oder Verträge ohne AVV; ein Klick führt in die passende Liste. Darunter stehen die Kennzahlen Geplant, Ist, Verfügbar und die Zahl der Budgetposten, das Budget nach Konten (laufende Kosten und Investitionen) mit Auslastung, die Kündigungstermine der nächsten 120 Tage und die zuletzt gebuchten Rechnungen.",
+                text: "Oben steht, was zu erledigen ist, zum Beispiel zu prüfende Rechnungen, Posten ohne Partner, anstehende Kündigungstermine oder Verträge ohne AVV; ein Klick führt in die passende Liste. Darunter stehen die Kennzahlen Geplant, Ist mit der Ausschöpfung, die Hochrechnung bis zum Jahresende (mit dem, was danach noch frei ist, oder rot, um wie viel sie über dem Plan liegt) und die Zahl der Budgetposten. „Budget nach Konten“ zeigt je Konto Geplant, Ist, Hochrechnung und Ausschöpfung, getrennt nach laufenden Kosten und Investitionen und mit der höchsten Ausschöpfung oben; Konten ohne Beträge blendest du unter der Tabelle ein. Verträge ohne Budgetposten stehen als eigene Zeile in der Summe. Rechts stehen die Kündigungstermine der nächsten 60 Tage und die zuletzt gebuchten Rechnungen. Ein Konto gilt als „über dem Plan“, wenn seine Hochrechnung über dem Geplanten liegt.",
               },
             ],
             links: [{ to: "/budget", label: "Zur Übersicht" }],
@@ -3375,15 +3380,15 @@ export const AREAS: readonly Area[] = [
               },
               {
                 kind: "text",
-                text: "„Überblick“ zeigt Geplant, Ist, Verfügbar, Ausschöpfung und die Veränderung zum Vergleichsjahr im selben Zeitraum. Darunter stehen der Verlauf (Ist aufsummiert je Monat mit dem Vergleichsjahr und den erwarteten Kosten als Linie), die Ausgaben je Monat, die Konten mit der höchsten Ausschöpfung und eine Kachel zu den Verträgen mit den nächsten Kündigungsterminen. Tippst du einen Monat an, stehen seine Werte darüber; „Als Tabelle“ zeigt dieselben Zahlen.",
+                text: "„Jahr“ beginnt mit dem Weg zum Jahresende: Geplant, Gebucht, Noch zu buchen (Rechnungen „zu prüfen“), Verträge bis Jahresende und daraus die Hochrechnung mit der Abweichung zum Plan; dazu die Veränderung zum Vergleichsjahr im selben Zeitraum. Darunter stehen der Verlauf (Ist aufsummiert je Monat mit dem Vergleichsjahr, Plan und Hochrechnung als Linien), die Ausgaben je Monat, die Konten mit Geplant, Ist, Hochrechnung und Ausschöpfung (höchste Ausschöpfung oben, über dem Plan rot, Konten ohne Beträge zum Einblenden) und die größten Rechnungssteller. Tippst du einen Monat an, stehen seine Werte darüber; „Als Tabelle“ zeigt dieselben Zahlen.",
               },
               {
                 kind: "text",
-                text: "„Konten und Partner“ beginnt mit dem Jahresvergleich: je Konto (oder unter „Nach Art“ für laufende Kosten und Investitionen) ein Wert für jedes gewählte Jahr. Du wählst das oben gewählte Jahr und bis zu vier davor; jedes behält seine Farbe. Im laufenden Jahr vergleicht „Bis heute“ jedes Jahr bis zum selben Tag, „Ganzes Jahr“ nimmt für laufende und künftige Jahre die erwarteten Kosten (gestrichelt). Die Darstellung wählst du als Säulen, überlappende Balken oder Balken nebeneinander. Tippst du ein Konto an, siehst du seine Werte und rechts den Verlauf über fünf Jahre. Darunter stehen Plan und Ist je Konto und die größten Rechnungssteller.",
+                text: "„Jahresvergleich“ zeigt je Konto (oder unter „Nach Art“ für laufende Kosten und Investitionen) eine Säule für jedes gewählte Jahr. Du wählst das oben gewählte Jahr und bis zu vier davor; jedes behält seine Farbe. Im laufenden Jahr vergleicht „Bis heute“ jedes Jahr bis zum selben Tag, „Ganzes Jahr“ nimmt für laufende und künftige Jahre die erwarteten Kosten (gestrichelt). Tippst du ein Konto an, siehst du seine Werte und rechts den Verlauf über fünf Jahre.",
               },
               {
                 kind: "text",
-                text: "„Nach Tags“ wertet Posten mit gewählten Tags aus: je Tag eine Gruppe mit denselben Jahren wie im Jahresvergleich. Müssen alle gewählten Tags am Posten stehen, gibt es eine gemeinsame Gruppe. Darunter stehen die passenden Posten; eine Auswahl lässt sich unter einem Namen speichern. Für einen Ausblick wählst du oben ein künftiges Jahr.",
+                text: "„Nach Tags“ wertet Posten mit gewählten Tags aus: Du suchst die Tags im Feld „Tags“ und wählst sie aus; je Tag gibt es eine Gruppe mit denselben Jahren wie im Jahresvergleich. Müssen alle gewählten Tags am Posten stehen, gibt es eine gemeinsame Gruppe. Darunter stehen die passenden Posten; eine Auswahl lässt sich unter einem Namen speichern. Gespeicherte Statistiken stehen oben als Liste: ein Klick öffnet sie, das Papierkorb-Symbol löscht sie nach einer Rückfrage. Für einen Ausblick wählst du oben ein künftiges Jahr.",
               },
             ],
             links: [
@@ -3525,7 +3530,7 @@ export const AREAS: readonly Area[] = [
                   "Ab 60 Tagen vor dem Termin steht der Vertrag als Aufgabe auf der Startseite; die Glocke erinnert 60, 30 und 7 Tage vorher.",
                   "Kosten kommen nur über Rechnungen ins Budget. Am Vertrag siehst du je Geschäftsjahr (Auswahl oben) das Soll und das Ist.",
                   "Soll: die Zahlungen, die im Geschäftsjahr fällig werden. Bei einem jährlichen Vertrag ist das der Jahresbetrag. Bei einem monatlichen Vertrag trägst du den Monatsbetrag ein; die Liste zeigt dazu die Summe eines vollen Jahres.",
-                  "Ist: die Rechnungen der zugeordneten Budgetposten, sobald ein Posten abgeschlossen ist. Bei monatlichen Verträgen legst du je Monat einen Posten an; das Ist wächst dann mit jedem abgeschlossenen Monat.",
+                  "Ist: die gebuchten Rechnungen der zugeordneten Budgetposten im Geschäftsjahr, wie überall im IT-Budget. Daneben steht, wie viele der Posten schon abgeschlossen sind. Bei monatlichen Verträgen legst du je Monat einen Posten an.",
                   "Monatsposten: Bei einem laufenden monatlichen Vertrag wählst du in der Ansicht das Konto und „Monatsposten anlegen“. Für das gewählte Geschäftsjahr entsteht je fälliger Zahlung ein Posten mit Partner und Monatsbetrag, z. B. „Mobilfunk Oktober 2026“, und wird dem Vertrag zugeordnet. Gibt es einen Monat schon, wird er übersprungen.",
                   "Gekündigt: Das Soll zählt nur die Zahlungen bis zum Kündigungstag, im folgenden Geschäftsjahr nichts mehr.",
                 ],

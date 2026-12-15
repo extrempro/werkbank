@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 from tests.test_budget import BASE, HEADERS, db, post  # noqa: F401
 from tests.test_m365_api import client_for
 from werkbank.modules.budget import api as budget_api
-from werkbank.modules.budget.models import BudgetContract
+from werkbank.modules.budget.models import BudgetContract, BudgetContractItem
 from werkbank.modules.budget.statistics import (
     cutoff_for,
     elapsed_months,
@@ -167,6 +167,45 @@ def test_summary_compare_and_tags(db: Session, monkeypatch: pytest.MonkeyPatch) 
         for row in earlier["accounts"]
         for value in row["values"]
     )
+
+    # Hochrechnung: gebucht + zu prüfen + Vertragszahlungen, die nach heute im Jahr fällig werden.
+    assert (data["pending_cents"], data["contracts_cents"]) == (0, 0)
+    assert data["projection_cents"] == 47_600
+    editor = client_for(["Budget.Editor"], "statistik-it")
+    invoice(editor, first["id"], licence["id"], "2026-11-01", 10_000, "RE-6")
+    monthly = BudgetContract(
+        title="Wartung monatlich",
+        partner_id=second["id"],
+        starts_on=date(2026, 12, 1),
+        net_cents=1_000,
+        tax_rate_bp=0,
+        amount_cents=1_000,
+        interval="monatlich",
+    )
+    db.add(monthly)
+    db.flush()
+    db.add(BudgetContractItem(contract_id=monthly.id, item_id=device["id"]))
+    db.commit()
+    data = reader.get(f"{BASE}/statistics/summary").json()
+    # Dezember bis Juli: acht Zahlungen; die Rechnung „zu prüfen“ zählt, ist aber kein Ist.
+    assert (data["actual_cents"], data["pending_cents"], data["contracts_cents"]) == (
+        47_600,
+        11_900,
+        8_000,
+    )
+    assert data["projection_cents"] == 67_500
+    by_account = {row["account"]["number"]: row for row in data["accounts"]}
+    assert by_account["6815"]["projection_cents"] == 11_900 + 11_900
+    assert by_account["0800"]["projection_cents"] == 35_700 + 8_000
+    # Ein früheres Jahr hat keine offenen Zahlungen mehr.
+    assert (
+        reader.get(f"{BASE}/statistics/summary", params={"year": 2025}).json()["contracts_cents"]
+        == 0
+    )
+    overview = reader.get(f"{BASE}/overview").json()
+    assert overview["projection"]["total_cents"] == 67_500
+    assert overview["pending"]["total_cents"] == 11_900
+    assert overview["contracts"]["investment_cents"] == 8_000
 
     tags = reader.post(
         f"{BASE}/statistics/query",

@@ -1,5 +1,6 @@
 """API des Moduls IT-Budget: Konten, Posten, Plan, Verträge, Rechnungen und Statistik."""
 
+from collections.abc import Sequence
 from datetime import date, datetime
 from typing import Annotated, Literal
 
@@ -78,6 +79,7 @@ from werkbank.modules.budget.statistics import (
     compare_accounts,
     cutoff_for,
     elapsed_months,
+    project_year,
     summarize_contracts,
     summarize_year,
     tag_years,
@@ -296,6 +298,10 @@ class OverviewRow(BaseModel):
     # Summe der gebuchten Rechnungspositionen und die Prognose
     actual_cents: int
     forecast_cents: int
+    # Hochrechnung: Ist + noch zu buchende Rechnungen + offene Vertragszahlungen im Jahr
+    pending_cents: int = 0
+    contracts_cents: int = 0
+    projection_cents: int = 0
 
 
 class ItemRow(BaseModel):
@@ -343,6 +349,11 @@ class OverviewOut(BaseModel):
     previous: Totals
     actual: Totals
     forecast: Totals
+    # Hochrechnung bis zum Ende des Jahrs: Ist + zu prüfen + offene Vertragszahlungen.
+    # Verträge ohne Budgetposten zählen als laufende Kosten.
+    pending: Totals
+    contracts: Totals
+    projection: Totals
     # Budgetposten dieses Jahres nach Status
     statuses: StatusCounts
     # Rechnungen dieses Jahres, die noch auf die Prüfung warten
@@ -371,7 +382,7 @@ def account_out(row: BudgetAccount) -> AccountOut:
     )
 
 
-def _totals(rows: list[tuple[str, int | None]]) -> Totals:
+def _totals(rows: Sequence[tuple[str, int | None]]) -> Totals:
     running = sum(amount or 0 for kind, amount in rows if kind == KIND_RUNNING)
     investment = sum(amount or 0 for kind, amount in rows if kind == KIND_INVESTMENT)
     return Totals(
@@ -694,21 +705,33 @@ def _overview(db: DbDep, year: int) -> OverviewOut:
                 contracts=contracts.get(item.id, 0),
             )
         )
+    projection = project_year(db, _items(db, accounts), year, settings.start_month, today)
     rows = []
     for account in accounts.values():
         own = [entry for entry in items if entry.item.account_id == account.id]
         # Stillgelegte Konten erscheinen nur, solange sie Posten in diesem Jahr haben.
         if not account.active and not own:
             continue
+        actual = sum(entry.actual_cents for entry in own)
+        pending = projection.pending.get(account.id, 0)
+        contracts_rest = projection.contracts.get(account.id, 0)
         rows.append(
             OverviewRow(
                 account=account_out(account),
                 expected_cents=_sum([entry.expected_cents for entry in own]),
                 previous_cents=_sum([entry.previous_cents for entry in own]),
-                actual_cents=sum(entry.actual_cents for entry in own),
+                actual_cents=actual,
                 forecast_cents=sum(entry.forecast_cents for entry in own),
+                pending_cents=pending,
+                contracts_cents=contracts_rest,
+                projection_cents=actual + pending + contracts_rest,
             )
         )
+    # Verträge ohne Budgetposten: kein Konto, zählen als laufende Kosten
+    loose = projection.contracts.get(None, 0)
+    contract_totals = _totals(
+        [(row.account.kind, row.contracts_cents) for row in rows] + [(KIND_RUNNING, loose)]
+    )
     start_years = set(db.scalars(select(BudgetItem.start_year).distinct()).all())
     years = sorted(
         {*start_years, *range(out.current_year - 5, out.current_year + PLAN_AHEAD + 1), year},
@@ -732,6 +755,11 @@ def _overview(db: DbDep, year: int) -> OverviewOut:
         previous=_totals([(row.account.kind, row.previous_cents) for row in rows]),
         actual=_totals([(row.account.kind, row.actual_cents) for row in rows]),
         forecast=_totals([(row.account.kind, row.forecast_cents) for row in rows]),
+        pending=_totals([(row.account.kind, row.pending_cents) for row in rows]),
+        contracts=contract_totals,
+        projection=_totals(
+            [(row.account.kind, row.projection_cents) for row in rows] + [(KIND_RUNNING, loose)]
+        ),
         statuses=StatusCounts(
             open=states.count(ITEM_OPEN),
             invoiced=states.count(ITEM_INVOICED),
@@ -1266,7 +1294,7 @@ class ContractOut(BaseModel):
     deadline_soon: bool
     # Soll: Zahlungen, die im gewählten Geschäftsjahr fällig werden (bis zur Kündigung)
     current_year_cents: int
-    # Ist: gebuchte Rechnungen der zugeordneten Posten, die im Geschäftsjahr abgeschlossen sind
+    # Ist: gebuchte Rechnungen der zugeordneten Posten im Geschäftsjahr
     year_actual_cents: int
     # So viele der zugeordneten Posten sind im Geschäftsjahr abgeschlossen
     closed_items: int
@@ -1345,12 +1373,13 @@ def contract_out(
     today: date,
     year_range: tuple[date, date],
     item_ids: list[int],
-    actuals: dict[int, int] | None = None,
+    actuals: tuple[dict[int, int], set[int]] | None = None,
     invoices: dict[int, list[InvoiceRef]] | None = None,
 ) -> ContractOut:
     deadline = notice_deadline(row, today)
     days = (deadline - today).days if deadline is not None else None
     partner = partners.get(row.partner_id)
+    booked, closed = actuals if actuals is not None else ({}, set())
     linked: list[ContractItemOut] = []
     for item_id in item_ids:
         item = items.get(item_id)
@@ -1398,8 +1427,8 @@ def contract_out(
         days_to_deadline=days,
         deadline_soon=running and days is not None and 0 <= days <= NOTICE_WARN_DAYS,
         current_year_cents=expected_cents(row, *year_range),
-        year_actual_cents=sum((actuals or {}).get(item_id, 0) for item_id in item_ids),
-        closed_items=sum(1 for item_id in item_ids if item_id in (actuals or {})),
+        year_actual_cents=sum(booked.get(item_id, 0) for item_id in item_ids),
+        closed_items=sum(1 for item_id in item_ids if item_id in closed),
     )
 
 
@@ -1436,14 +1465,23 @@ def _contract_items(db: DbDep) -> dict[int, list[int]]:
     return linked
 
 
-def _contract_actuals(db: DbDep, year: int) -> dict[int, int]:
-    """Ist je Budgetposten, der im Geschäftsjahr abgeschlossen ist (gebuchte Rechnungen)."""
+def _contract_actuals(db: DbDep, year: int) -> tuple[dict[int, int], set[int]]:
+    """Ist je Budgetposten im Geschäftsjahr (gebuchte Rechnungen) und die abgeschlossenen Posten.
+
+    Das Ist zählt wie überall im IT-Budget mit der Buchung, nicht erst mit dem Abschluss.
+    """
     lines = _year_lines(db, [year], load_settings(db).start_month)
-    return {
+    actuals = {
         item_id: entry.actual_cents
+        for (item_id, line_year), entry in lines.items()
+        if line_year == year
+    }
+    closed = {
+        item_id
         for (item_id, line_year), entry in lines.items()
         if line_year == year and entry.closed
     }
+    return actuals, closed
 
 
 def _one_contract(db: DbDep, row: BudgetContract) -> ContractOut:
@@ -3450,6 +3488,8 @@ class SummaryAccount(BaseModel):
     account: AccountOut
     expected_cents: int
     actual_cents: int
+    # Hochrechnung: Ist + zu prüfen + offene Vertragszahlungen
+    projection_cents: int
 
 
 class SummaryPartner(BaseModel):
@@ -3487,6 +3527,10 @@ class StatisticSummaryOut(BaseModel):
     elapsed_months: int
     expected_cents: int
     actual_cents: int
+    # Hochrechnung bis zum Ende des Jahrs: gebucht + zu prüfen + offene Vertragszahlungen
+    pending_cents: int
+    contracts_cents: int
+    projection_cents: int
     # Ist des Vergleichsjahrs bis zum selben Tag bzw. im ganzen Jahr
     compare_to_date_cents: int | None
     compare_actual_cents: int | None
@@ -3556,11 +3600,15 @@ def statistic_summary(
     names = [MONTH_NAMES[(settings.start_month - 1 + index) % 12] for index in range(12)]
     partner_names = {row.id: row.name for row in db.scalars(select(BudgetPartner)).all()}
     contracts = summarize_contracts(db, today)
+    projection = project_year(db, items, chosen, settings.start_month, today)
     rows = [
         SummaryAccount(
             account=account_out(account),
             expected_cents=summary.accounts_expected.get(account.id, 0),
             actual_cents=summary.accounts_actual.get(account.id, 0),
+            projection_cents=summary.accounts_actual.get(account.id, 0)
+            + projection.pending.get(account.id, 0)
+            + projection.contracts.get(account.id, 0),
         )
         for account in accounts.values()
         if account.active
@@ -3580,6 +3628,11 @@ def statistic_summary(
         elapsed_months=elapsed_months(chosen, current, today, settings.start_month),
         expected_cents=summary.expected_cents,
         actual_cents=summary.actual_cents,
+        pending_cents=projection.pending_cents,
+        contracts_cents=projection.contracts_cents,
+        projection_cents=summary.actual_cents
+        + projection.pending_cents
+        + projection.contracts_cents,
         compare_to_date_cents=to_date,
         compare_actual_cents=other.actual_cents if other is not None else None,
         months=[

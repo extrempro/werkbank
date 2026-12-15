@@ -145,6 +145,9 @@ function overview(overrides: Partial<Overview> = {}): Overview {
         previous_cents: null,
         actual_cents: 0,
         forecast_cents: 0,
+        pending_cents: 0,
+        contracts_cents: 0,
+        projection_cents: 0,
       },
       {
         account: software,
@@ -152,6 +155,9 @@ function overview(overrides: Partial<Overview> = {}): Overview {
         previous_cents: 1_000_000,
         actual_cents: 0,
         forecast_cents: 600_000,
+        pending_cents: 0,
+        contracts_cents: 0,
+        projection_cents: 0,
       },
     ],
     items: [
@@ -182,6 +188,9 @@ function overview(overrides: Partial<Overview> = {}): Overview {
     previous: { running_cents: 1_000_000, investment_cents: 0, total_cents: 1_000_000 },
     actual: { running_cents: 0, investment_cents: 0, total_cents: 0 },
     forecast: { running_cents: 600_000, investment_cents: 0, total_cents: 600_000 },
+    pending: { running_cents: 0, investment_cents: 0, total_cents: 0 },
+    contracts: { running_cents: 0, investment_cents: 0, total_cents: 0 },
+    projection: { running_cents: 0, investment_cents: 0, total_cents: 0 },
     statuses: { open: 1, invoiced: 1, closed: 0 },
     open_invoices: 0,
     ...overrides,
@@ -857,9 +866,14 @@ function contract(overrides: Partial<Contract> = {}): Contract {
 describe("Hilfen für Verträge", () => {
   it("stuft den Kündigungstermin ein", () => {
     expect(deadlineBadge(contract())).toEqual({ text: "noch 15 Tage", tone: "bad" });
-    expect(deadlineBadge(contract({ days_to_deadline: 90 }))).toEqual({
-      text: "noch 90 Tage",
+    // „Bald“ heißt überall 60 Tage
+    expect(deadlineBadge(contract({ days_to_deadline: 60 }))).toEqual({
+      text: "noch 60 Tage",
       tone: "todo",
+    });
+    expect(deadlineBadge(contract({ days_to_deadline: 90 }))).toEqual({
+      text: "in 3 Monaten",
+      tone: "ok",
     });
     expect(deadlineBadge(contract({ days_to_deadline: 300 }))).toEqual({
       text: "in 10 Monaten",
@@ -909,6 +923,9 @@ describe("Übersicht mit Karten und Balken", () => {
             previous_cents: null,
             actual_cents: 0,
             forecast_cents: 119_000,
+            pending_cents: 0,
+            contracts_cents: 0,
+            projection_cents: 0,
           },
           {
             account: software,
@@ -916,11 +933,18 @@ describe("Übersicht mit Karten und Balken", () => {
             previous_cents: 1_000_000,
             actual_cents: 0,
             forecast_cents: 600_000,
+            pending_cents: 119_000,
+            contracts_cents: 500_000,
+            projection_cents: 619_000,
           },
         ],
         expected: { running_cents: 500_000, investment_cents: 0, total_cents: 500_000 },
         actual: { running_cents: 0, investment_cents: 0, total_cents: 0 },
         forecast: { running_cents: 600_000, investment_cents: 119_000, total_cents: 719_000 },
+        pending: { running_cents: 119_000, investment_cents: 0, total_cents: 119_000 },
+        // 1.000 € aus einem Vertrag ohne Budgetposten
+        contracts: { running_cents: 600_000, investment_cents: 0, total_cents: 600_000 },
+        projection: { running_cents: 719_000, investment_cents: 0, total_cents: 719_000 },
         open_invoices: 0,
       }),
       "GET /api/budget/contracts": {
@@ -937,14 +961,26 @@ describe("Übersicht mit Karten und Balken", () => {
     render(<BudgetOverviewPage roles={["Budget.Reader"]} />);
     expect(await screen.findByText("Geplant 2026/27", { selector: "dt" })).toBeVisible();
     expect(screen.getByText(/1 offen · 1 mit Rechnung · 0 abgeschlossen/)).toBeVisible();
-    expect(
-      plain(screen.getByText("Verfügbar", { selector: "dt" }).nextSibling?.textContent ?? null),
-    ).toBe("5.000,00 €");
-    // Konten nach Art, mit Auslastung; keine Prognose mehr
+    // Hochrechnung: Ist + zu prüfen + Verträge, über dem Plan rot
+    const hochrechnung = screen.getByText(/^Hochrechnung/, { selector: "dt" });
+    expect(plain(hochrechnung.nextSibling?.textContent ?? null)).toBe("7.190,00 €");
+    expect(hochrechnung.parentElement).toHaveTextContent(/2\.190,00 € über dem Plan/);
+    expect(screen.getByText(/0 % ausgeschöpft/)).toBeVisible();
+    // Konten nach Art, mit Hochrechnung und Ausschöpfung; leere Konten erst auf Wunsch
     const konten = within(screen.getByRole("table", { name: /Budget nach Konten/ }));
     expect(konten.getByRole("rowheader", { name: "Laufende Kosten" })).toBeVisible();
-    expect(konten.getByRole("img", { name: "Softwarewartung: 0 % ausgegeben" })).toBeVisible();
+    expect(konten.getByRole("img", { name: "Softwarewartung: 0 % ausgeschöpft" })).toBeVisible();
+    expect(konten.getByRole("rowheader", { name: /Verträge ohne Budgetposten/ })).toBeVisible();
+    expect(konten.queryByRole("rowheader", { name: /Hardware/ })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "1 Konto ohne Beträge zeigen" }));
+    expect(konten.getByRole("rowheader", { name: /Hardware/ })).toBeVisible();
     expect(screen.queryByText(/Prognose/)).toBeNull();
+    // Hochrechnung über dem Plan: Konto über dem Plan
+    expect(
+      within(screen.getByRole("region", { name: "Zu erledigen" })).getByRole("link", {
+        name: /1 Konto über dem Plan/,
+      }),
+    ).toBeVisible();
 
     // Zu erledigen mit Sprung in die Liste
     const todo = within(screen.getByRole("region", { name: "Zu erledigen" }));
@@ -2377,6 +2413,9 @@ describe("Statistik", () => {
     elapsed_months: 4,
     expected_cents: 10_000_000,
     actual_cents: 2_500_000,
+    pending_cents: 300_000,
+    contracts_cents: 800_000,
+    projection_cents: 3_600_000,
     compare_to_date_cents: 2_000_000,
     compare_actual_cents: 9_000_000,
     months: monthNames.map((name, index) => ({
@@ -2385,13 +2424,29 @@ describe("Statistik", () => {
       compare_cents: 750_000,
     })),
     accounts: [
-      { account: software, expected_cents: 8_000_000, actual_cents: 2_000_000 },
-      { account: hardware, expected_cents: 2_000_000, actual_cents: 500_000 },
+      {
+        account: hardware,
+        expected_cents: 2_000_000,
+        actual_cents: 400_000,
+        projection_cents: 2_100_000,
+      },
+      {
+        account: software,
+        expected_cents: 8_000_000,
+        actual_cents: 2_000_000,
+        projection_cents: 3_000_000,
+      },
+      {
+        account: { ...software, id: 9, name: "Leer" },
+        expected_cents: 0,
+        actual_cents: 0,
+        projection_cents: 0,
+      },
     ],
     partners: [{ id: 5, name: "Beispiel Software GmbH", actual_cents: 2_500_000 }],
     contracts: {
       yearly_cents: 1_200_000,
-      soon_days: 90,
+      soon_days: 60,
       soon: 1,
       next: [
         {
@@ -2434,12 +2489,13 @@ describe("Statistik", () => {
     "GET /api/budget/statistics": [{ id: 3, name: "Alles Cloud", tags: ["cloud"], mode: "any" }],
     "POST /api/budget/statistics/query": statistic,
     "POST /api/budget/statistics": { id: 4, name: "Lizenzen genau", tags: [], mode: "all" },
+    "DELETE /api/budget/statistics/3": { deleted: true },
   };
 
-  it("zeigt den Überblick des laufenden Jahres mit Vergleich zum Vorjahr", async () => {
+  it("zeigt das laufende Jahr mit Hochrechnung und Vergleich zum Vorjahr", async () => {
     const calls = stubFetch(routes);
     render(<StatisticsPage roles={["Budget.Reader"]} />);
-    expect(await screen.findByRole("tab", { name: "Überblick" })).toHaveAttribute(
+    expect(await screen.findByRole("tab", { name: "Jahr" })).toHaveAttribute(
       "aria-selected",
       "true",
     );
@@ -2451,20 +2507,43 @@ describe("Statistik", () => {
     expect(calls.some((call) => call.url === "/api/budget/statistics/compare?year=2026")).toBe(
       true,
     );
-    const cards = screen.getAllByRole("definition").map((entry) => plain(entry.textContent));
-    expect(cards).toContain("100.000,00 €");
-    expect(cards).toContain("25 %");
-    expect(cards).toContain("+25 %");
+    // Weg zum Jahresende: Geplant, Gebucht, + zu prüfen, + Verträge = Hochrechnung
+    const path = within(screen.getByRole("region", { name: /Weg zum Ende von 2026\/27/ }));
+    const values = path.getAllByRole("definition").map((entry) => plain(entry.textContent));
+    expect(values).toEqual(
+      expect.arrayContaining([
+        "100.000,00 €",
+        "25.000,00 €",
+        "25 % ausgeschöpft",
+        "+ 3.000,00 €",
+        "+ 8.000,00 €",
+        "= 36.000,00 €",
+        "noch frei 64.000,00 €",
+      ]),
+    );
+    expect(plain(path.getByText(/^Zu 2025\/26/).textContent)).toContain("+25 %");
     expect(screen.getByLabelText("Wirtschaftsjahr")).toHaveValue("2026");
     expect(screen.getByLabelText("Vergleich mit")).toHaveValue("2025");
     fireEvent.click(screen.getByRole("button", { name: "Oktober anzeigen" }));
     expect(plain(screen.getByText(/^Ist bis dahin/).textContent)).toContain("18.750,00 €");
+    expect(plain(screen.getByText(/^Hochrechnung:/).textContent)).toContain("36.000,00 €");
     fireEvent.click(screen.getAllByRole("button", { name: "Als Tabelle" })[0]!);
     expect(screen.getByRole("region", { name: "Ist je Monat 2026/27" })).toBeVisible();
-    expect(screen.getByRole("link", { name: "Wartung Server" })).toHaveAttribute(
+    // Konten: höchste Ausschöpfung zuerst, über dem Plan rot, leere erst auf Wunsch
+    const konten = within(screen.getByRole("region", { name: /^Konten 2026\/27/ }));
+    const names = konten.getAllByRole("listitem").map((entry) => entry.textContent ?? "");
+    expect(names[0]).toContain("Softwarewartung");
+    expect(names[1]).toContain("Hardware");
+    expect(names[1]).toContain("über dem Plan");
+    expect(konten.queryByText(/^Leer/)).toBeNull();
+    fireEvent.click(konten.getByRole("button", { name: "1 Konto ohne Beträge zeigen" }));
+    expect(konten.getByText(/^Leer/)).toBeVisible();
+    expect(screen.getByRole("link", { name: "Beispiel Software GmbH" })).toHaveAttribute(
       "href",
-      "/budget/vertraege/7",
+      "/budget/partner/5",
     );
+    // Kündigungstermine gehören zu Übersicht und Verträgen
+    expect(screen.queryByRole("link", { name: "Wartung Server" })).toBeNull();
 
     fireEvent.change(screen.getByLabelText("Vergleich mit"), { target: { value: "" } });
     await vi.waitFor(() =>
@@ -2475,7 +2554,9 @@ describe("Statistik", () => {
   it("vergleicht Konten über mehrere Jahre, bis heute oder im ganzen Jahr", async () => {
     stubFetch(routes);
     render(<StatisticsPage roles={["Budget.Reader"]} />);
-    fireEvent.click(await screen.findByRole("tab", { name: "Konten und Partner" }));
+    fireEvent.click(await screen.findByRole("tab", { name: "Jahresvergleich" }));
+    // Nur noch eine Darstellung
+    expect(screen.queryByRole("button", { name: "Überlappend" })).toBeNull();
     const chips = within(screen.getByRole("group", { name: "Jahre im Vergleich" }));
     expect(chips.getByRole("button", { name: /^2026\/27/ })).toBeDisabled();
     expect(chips.getByRole("button", { name: /^2025\/26/ })).toHaveAttribute(
@@ -2505,16 +2586,10 @@ describe("Statistik", () => {
     fireEvent.click(screen.getByRole("button", { name: "Nach Art" }));
     expect(screen.getByRole("button", { name: /^Laufende Kosten: / })).toBeVisible();
     expect(screen.getByRole("button", { name: /^Investition: / })).toBeVisible();
-    fireEvent.click(screen.getByRole("button", { name: "Überlappend" }));
-    expect(screen.getByRole("button", { name: /^Investition: / })).toHaveClass("stat-row");
     fireEvent.click(screen.getAllByRole("button", { name: "Als Tabelle" })[0]!);
     const table = within(screen.getByRole("region", { name: "Jahresvergleich nach Art" }));
     expect(plain(table.getByRole("row", { name: /^Investition/ }).textContent)).toContain(
       "18.000,00 €",
-    );
-    expect(screen.getByRole("link", { name: "Beispiel Software GmbH" })).toHaveAttribute(
-      "href",
-      "/budget/partner/5",
     );
   });
 
@@ -2530,7 +2605,7 @@ describe("Statistik", () => {
     render(<StatisticsPage roles={["Budget.Reader"]} />);
     fireEvent.click(await screen.findByRole("tab", { name: "Nach Tags" }));
     expect(await screen.findByText("Bitte wähle mindestens einen Tag.")).toBeVisible();
-    fireEvent.click(screen.getByRole("button", { name: "Cloud (1)" }));
+    fireEvent.click(screen.getByRole("checkbox", { name: "Cloud (1)" }));
     await vi.waitFor(() =>
       expect(calls.find((call) => call.url.endsWith("/query"))?.body).toEqual({
         tags: ["Cloud"],
@@ -2559,8 +2634,8 @@ describe("Statistik", () => {
     const calls = stubFetch(routes);
     render(<StatisticsPage roles={["Budget.Editor"]} />);
     fireEvent.click(await screen.findByRole("tab", { name: "Nach Tags" }));
-    fireEvent.click(await screen.findByRole("button", { name: "Lizenzen (1)" }));
-    fireEvent.click(screen.getByRole("button", { name: "Cloud (1)" }));
+    fireEvent.click(await screen.findByRole("checkbox", { name: "Lizenzen (1)" }));
+    fireEvent.click(screen.getByRole("checkbox", { name: "Cloud (1)" }));
     fireEvent.click(screen.getByLabelText(/^Alle gewählten Tags müssen/));
     await vi.waitFor(() =>
       expect(calls.filter((call) => call.url.endsWith("/query")).at(-1)?.body).toEqual({
@@ -2589,6 +2664,15 @@ describe("Statistik", () => {
         mode: "any",
         start: 2022,
       }),
+    );
+
+    // Löschen nur nach Rückfrage
+    fireEvent.click(screen.getByRole("button", { name: "Statistik Alles Cloud löschen" }));
+    await confirmDialog("Löschen");
+    await vi.waitFor(() =>
+      expect(
+        calls.some((call) => call.method === "DELETE" && call.url === "/api/budget/statistics/3"),
+      ).toBe(true),
     );
   });
 });

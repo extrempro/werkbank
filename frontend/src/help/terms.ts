@@ -614,6 +614,11 @@ export const HELP = {
     text: "Geplant minus Ist. Ein negativer Betrag heißt: mehr ausgegeben als geplant.",
     topic: ["it-budget", "begriffe"],
   },
+  "budget.hochrechnung": {
+    term: "Hochrechnung",
+    text: "Womit du bis zum Jahresende sicher rechnen musst: gebuchte Rechnungen, Rechnungen „zu prüfen“ und die Zahlungen laufender Verträge, die nach heute noch fällig werden. Liegt sie über dem Plan, wird sie rot.",
+    topic: ["it-budget", "begriffe"],
+  },
   "budget.ausschoepfung": {
     term: "Ausschöpfung",
     text: "Wie viel vom Geplanten schon ausgegeben ist: Ist geteilt durch Geplant. Vergleich sie mit den vergangenen Monaten des Jahres.",
