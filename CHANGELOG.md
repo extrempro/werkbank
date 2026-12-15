@@ -8,11 +8,12 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ### Neu
 
+- **Highlights „Was ist neu“** mit drei Folien zu den Aufgaben, für alle Rollen.
 - **Aufgaben als Fenster:** „Meine Aufgaben“ in der Kopfzeile öffnet ein Fenster wie die Glocke (Gruppen „Mit Frist“, „Für dich“, „Zum Abarbeiten“, Weg zur Startseite, Esc und Klick daneben schließen). Am Handy öffnet „Aufgaben“ in der Leiste unten ein Blatt. Gemeinsamer Hook `components/usePopover.ts` (auch für die Glocke), Liste `components/TaskList.tsx` (auch für die Startseite).
 
 ### Geändert
 
-- **Aufgaben vereinheitlicht** (abgestimmte Tabelle): Bereich wie im Menü plus Unterbereich (`area`), Titel als Verb in Einzahl oder Mehrzahl (`counted`), Gruppen nach festen Regeln, Ziele mit Filter (`?ansicht=…`, neu in Verträgen, Rechnungen, Nachrichtencenter, Rückmeldungen mit `neu` und `antwort`, Einstellungen mit `abweichung`; Dokumentation springt zu den offenen Kommentaren). Zertifikate und Secrets sind eine Aufgabe „Zugangsdaten erneuern“. Ein fehlgeschlagener Abruf aus dem Tenant ist keine Aufgabe mehr, nur noch Glocke. Test über alle Quellen (`tests/test_tasks_rules.py`), Regeln in `docs/design.md` („Aufgaben“, „Fenster in der Kopfzeile“).
+- **Aufgaben vereinheitlicht** (abgestimmte Tabelle): Bereich wie im Menü plus Unterbereich (`area`), Titel als Verb in Einzahl oder Mehrzahl (`counted`), Gruppen nach festen Regeln, Ziele mit Filter (`?ansicht=…`, neu in Verträgen, Rechnungen, Nachrichtencenter, Rückmeldungen mit `neu` und `antwort`, Einstellungen mit `abweichung`; Dokumentation springt zu den offenen Kommentaren). Zertifikate und Secrets sind eine Aufgabe „Zugangsdaten erneuern“. Der Filter „Kündigung bald“ in den Verträgen nutzt jetzt dieselben 60 Tage wie die Aufgabe (`NOTICE_SOON_DAYS`; die Übersicht bleibt bei 120 Tagen). Software-Aufgabe heißt „Vorschläge aus „…“ umsetzen“. Ein fehlgeschlagener Abruf aus dem Tenant ist keine Aufgabe mehr, nur noch Glocke. Test über alle Quellen (`tests/test_tasks_rules.py`), Regeln in `docs/design.md` („Aufgaben“, „Fenster in der Kopfzeile“).
 
 ### Behoben
 

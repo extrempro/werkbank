@@ -40,7 +40,7 @@ def software_tasks(db: Session, user: CurrentUser, settings: Settings) -> list[T
         TaskItem(
             module=MODULE_LABEL,
             area="Software",
-            title=f"Software aus „{project.name}“ in Betrieb nehmen",
+            title=f"Vorschläge aus „{project.name}“ umsetzen",
             subtitle="Das Projekt ist abgeschlossen: Software in Betrieb oder außer Betrieb nehmen",
             link=f"/projekte/{project.id}/software",
             count=count,

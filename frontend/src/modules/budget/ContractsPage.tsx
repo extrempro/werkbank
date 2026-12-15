@@ -35,7 +35,7 @@ import {
   exportContracts,
   previewContractBulk,
   type ContractBulk,
-  DEADLINE_WINDOW_DAYS,
+  NOTICE_SOON_DAYS,
   deadlineBadge,
   DPA_LABELS,
   dpaTone,
@@ -637,7 +637,7 @@ export function ContractsPage({
     entry.running &&
     entry.days_to_deadline !== null &&
     entry.days_to_deadline >= 0 &&
-    entry.days_to_deadline <= DEADLINE_WINDOW_DAYS;
+    entry.days_to_deadline <= NOTICE_SOON_DAYS;
   const matchesFilter = (entry: Contract, key: ContractFilter) =>
     key === "alle"
       ? true
@@ -825,8 +825,8 @@ export function ContractsPage({
             <dt>Laufende Verträge</dt>
             <dd className="budget-card-value">{running.length}</dd>
             <dd className="budget-card-sub">
-              {soon} {soon === 1 ? "Kündigungstermin" : "Kündigungstermine"} in{" "}
-              {DEADLINE_WINDOW_DAYS} Tagen
+              {soon} {soon === 1 ? "Kündigungstermin" : "Kündigungstermine"} in {NOTICE_SOON_DAYS}{" "}
+              Tagen
             </dd>
           </div>
           <div className="panel budget-card">

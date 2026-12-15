@@ -89,7 +89,7 @@ def test_every_task_has_a_menu_area_and_a_page() -> None:
 
 
 # Titel, die für jede Zahl passen (die Zahl steht daneben)
-SAME_FOR_ANY_COUNT = ("Zusammenführung prüfen", "Zugangsdaten erneuern", "Software aus „")
+SAME_FOR_ANY_COUNT = ("Zusammenführung prüfen", "Zugangsdaten erneuern", "Vorschläge aus „")
 
 
 def test_titles_follow_the_count_and_no_task_for_system_errors() -> None:
