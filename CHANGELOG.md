@@ -17,6 +17,7 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ### Behoben
 
+- Strg- und Mittelklick auf eine Aufgabe im Fenster öffnen wieder ein neues Tab.
 - Farbtheme „Kontrast“: Die Zahl an Glocke und Aufgaben erreichte nur 4,44:1 (schwarz auf Orange). Neue Variable `--farbe-auf-akzent`, im Theme „Kontrast“ weiß (hell) bzw. schwarz (dunkel).
 
 ## [0.278.0] – 2026-12-15

@@ -2,6 +2,7 @@ import { useRef, type MouseEvent } from "react";
 import type { Task } from "../api";
 import { navigate } from "../router";
 import { Icon } from "./Icon";
+import { isPlainClick } from "./Link";
 import { useModal } from "./nav/useModal";
 import { TaskGroups } from "./TaskList";
 import { usePopover } from "./usePopover";
@@ -30,6 +31,9 @@ function TaskContent({
 
 /** Wechsel zu einer Aufgabe: Fenster zu, dann zur Seite, Fokus in den Inhalt. */
 function goTo(event: MouseEvent<HTMLAnchorElement>, link: string, close: () => void) {
+  if (!isPlainClick(event)) {
+    return;
+  }
   event.preventDefault();
   close();
   navigate(link);
@@ -85,6 +89,9 @@ export function TasksSheet({ tasks, onClose }: { tasks: Task[] | null; onClose: 
   const sheet = useRef<HTMLDivElement>(null);
   useModal(sheet, true, onClose);
   const pick = (event: MouseEvent<HTMLAnchorElement>, link: string) => {
+    if (!isPlainClick(event)) {
+      return;
+    }
     event.preventDefault();
     onClose();
     window.setTimeout(() => {

@@ -324,6 +324,17 @@ Geändert: `modules/feedback` (neuer Endpunkt `POST /api/feedback/{id}/my-replie
 
 **Ohne Fund geprüft:** fremde, nicht vorhandene und besitzerlose Rückmeldungen gleich (404), 422 vor der Besitzprüfung, 409 und 429 nur für den Besitzer, Abschließen und Antworten gleichzeitig (Sperre der Zeile, danach 409), CSRF über die Prüfung der Herkunft, Steuerzeichen und Länge (422), `side` vom Server gesetzt, Ausgabe nur als Text, keine technischen Angaben oder Bildschirmfoto an die Person, Audit ohne Inhalt, Benachrichtigung nur an `Werkbank.Admin` ohne den Autor und nur mit Nummer, keine „Antwort der IT“ an die Person für ihre eigene Antwort, Löschung der Antworten mit der Rückmeldung (`ON DELETE CASCADE`), Migration hoch und runter, Prüfbedingung greift.
 
+## Nachprüfung vom 15.12.2026 (0.279.0: Aufgaben als Fenster und einheitlich benannt)
+
+Geändert: Titel, Bereich und Ziel-Links der Aufgaben in allen Quellen, darunter die sicherheitskritischen Pfade `modules/devices/tasks.py`, `modules/monitoring/netbird/areas_api.py` und `modules/monitoring/zabbix/areas_api.py`; dazu `?ansicht=` als Anfangsfilter der Zielseiten, die Zustände `neu` und `antwort` bei den Rückmeldungen und das Aufgabenfenster in der Kopfzeile. Rollenprüfungen der Quellen unverändert. Unabhängiger Prüfer mit Code, Tests und eigenen Angriffstests (Rollen ohne Recht, ungültige Zustände, Werte in der Adresse).
+
+| # | Fund | Schwere | Stand |
+|---|---|---|---|
+| P59 | Strg-, Umschalt- und Mittelklick auf eine Aufgabe im Fenster oder Blatt wechselte im selben Tab statt ein neues zu öffnen. | Info | ✅ dieselbe Prüfung wie bei den übrigen Links (`isPlainClick`); Test |
+| P60 | Der Projektname im Titel der Software-Aufgabe steht jetzt im Fenster auf jeder Seite, nicht nur auf der Startseite. | Info | akzeptiert: dieselbe Rolle sah ihn schon vorher, Ausgabe als Text |
+
+**Ohne Fund geprüft:** keine Rollenprüfung geändert (alle Quellen, auch NetBird je Bereich über `confirm_scope`), `area` nur feste Texte, eine Aufgabe weniger (fehlgeschlagener Abruf jetzt als Glocke), `?state=` der Rückmeldungen nur für Admins (403) und nur feste Werte (422 bei allem anderen), `?ansicht=` nur aus fester Liste und ohne Einfluss auf Rechte oder Anfragen, Navigation nur zu festen Links des Servers (Test `test_tasks_rules`), Ausgabe als Text, keine teuren Abfragen (`answered_ids` über ORM mit Index, Liste begrenzt).
+
 ## Stand je ASVS-Kapitel (5.0.0)
 
 | Kapitel | Stand | Umsetzung und Belege |

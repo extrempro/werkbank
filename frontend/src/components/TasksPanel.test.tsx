@@ -62,6 +62,17 @@ describe("Aufgaben in der Kopfzeile", () => {
     expect(button).toHaveAttribute("aria-expanded", "false");
   });
 
+  it("lässt Strg- und Mittelklick ein neues Tab öffnen", () => {
+    render(<TasksButton tasks={tasks} />);
+    const button = screen.getByRole("button", { name: "Meine Aufgaben: 5 offen" });
+    fireEvent.click(button);
+    const link = screen.getByRole("link", { name: "Tickets bearbeiten" });
+    expect(fireEvent.click(link, { ctrlKey: true })).toBe(true);
+    expect(fireEvent.click(link, { button: 1 })).toBe(true);
+    expect(navigate).not.toHaveBeenCalled();
+    expect(button).toHaveAttribute("aria-expanded", "true");
+  });
+
   it("sagt, wenn nichts zu tun ist", () => {
     render(<TasksButton tasks={[]} />);
     fireEvent.click(screen.getByRole("button", { name: "Meine Aufgaben" }));
