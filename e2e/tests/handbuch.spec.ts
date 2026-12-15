@@ -64,11 +64,15 @@ test("Info-Symbol erklärt einen Begriff, „Hilfe“ führt zum Thema der Seite
   await expect(
     page.getByRole("heading", { level: 1, name: "Übersicht" }),
   ).toBeVisible();
-  const info = page.getByRole("button", { name: "Erklärung: Verfügbar" });
+  const info = page
+    .getByRole("button", { name: "Erklärung: Hochrechnung" })
+    .first();
   await info.click();
   await expect(info).toHaveAttribute("aria-expanded", "true");
   await expect(
-    page.getByText("Geplant minus Ist.", { exact: false }),
+    page.getByText("Womit du bis zum Jahresende sicher rechnen musst", {
+      exact: false,
+    }),
   ).toBeVisible();
   await expectNoA11yViolations(page);
   await page.keyboard.press("Escape");
@@ -84,7 +88,7 @@ test("Info-Symbol erklärt einen Begriff, „Hilfe“ führt zum Thema der Seite
 
   await page.goto("/handbuch/hilfe/begriffe");
   await expect(
-    page.getByRole("term").filter({ hasText: "Verfügbar" }),
+    page.getByRole("term").filter({ hasText: "Hochrechnung" }),
   ).toBeVisible();
   await expect(
     page.getByRole("term").filter({ hasText: "Steuerbar" }),
