@@ -2,6 +2,7 @@ import { useEffect, useId, useState } from "react";
 import { InfoTip } from "../../components/InfoTip";
 import { Link } from "../../components/Link";
 import type { HelpKey } from "../../help/terms";
+import { Icon } from "../../components/Icon";
 
 /* Bereiche im IT-Monitoring (spec.md 8b): Auswahl oben auf den Seiten von Zabbix und NetBird.
    Die Wahl steht in der Adresse (`?bereich=`) und wird je Quelle im Browser gemerkt. */
@@ -160,7 +161,12 @@ export function ForeignAreaNote({ me, area, onChange, foreignNote = "" }: Picker
     <p role="status" className="hint-box mon-area-foreign no-print">
       Du siehst den Bereich <strong>{current.name}</strong> eines anderen Teams, nur lesend.
       {foreignNote && ` ${foreignNote}`}{" "}
-      <button type="button" className="button-link" onClick={() => onChange("")}>
+      <button
+        type="button"
+        className="button button-ghost button-dense with-icon"
+        onClick={() => onChange("")}
+      >
+        <Icon name="zurueck" small />
         Zurück zu meinen Bereichen
       </button>
     </p>

@@ -49,7 +49,7 @@ export function ImportSteps({
             aria-current={step === current ? "step" : undefined}
           >
             {done && step <= reached && current !== last ? (
-              <button type="button" className="button-link" onClick={() => onGo(step)}>
+              <button type="button" className="button-link link-title" onClick={() => onGo(step)}>
                 <span aria-hidden="true">✓ </span>
                 {text}
               </button>

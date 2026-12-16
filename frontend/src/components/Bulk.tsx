@@ -2,6 +2,7 @@ import { useCallback, useMemo, useState, type ReactNode } from "react";
 import { errorText } from "../api";
 import type { ConfirmOptions } from "./ConfirmDialog";
 import type { FeedbackMessage } from "./Feedback";
+import { Icon } from "./Icon";
 
 /* Mehrfachbearbeitung (design.md „Mehrfachbearbeitung und Export“): Auswahl per Kästchen,
    „alle N Treffer wählen“, Aktionsleiste und die Zusammenfassung für den Bestätigungsdialog.
@@ -101,7 +102,7 @@ export function SelectionBar({
         {selection.count} {selection.count === 1 ? noun[0] : noun[1]} ausgewählt
       </span>
       {selection.canSelectAll && (
-        <button type="button" className="button-link" onClick={selection.selectAll}>
+        <button type="button" className="button button-ghost" onClick={selection.selectAll}>
           Alle {total} Treffer wählen
         </button>
       )}
@@ -261,7 +262,12 @@ export function useBulkRun<B extends { ids: number[] }>({
               <>
                 <BulkSummary preview={result} showChange={!danger} />
                 <p>
-                  <button type="button" className="button-link" onClick={() => onExport(body.ids)}>
+                  <button
+                    type="button"
+                    className="button button-ghost with-icon"
+                    onClick={() => onExport(body.ids)}
+                  >
+                    <Icon name="herunterladen" small />
                     Ganze Liste als Excel
                   </button>
                 </p>

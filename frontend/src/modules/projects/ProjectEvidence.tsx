@@ -682,7 +682,7 @@ export function EvidencePanel({
                                 <th scope="row">
                                   <button
                                     type="button"
-                                    className="button-link"
+                                    className="button-link link-title"
                                     onClick={() => setOpen(entry.id)}
                                   >
                                     {entry.title}

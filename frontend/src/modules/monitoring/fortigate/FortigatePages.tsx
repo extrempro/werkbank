@@ -723,7 +723,7 @@ function PolicyRow({
       <th scope="row">
         <button
           type="button"
-          className="button-link fg-pick"
+          className="button-link link-title fg-pick"
           aria-pressed={selected}
           onClick={onPick}
         >
@@ -1234,7 +1234,7 @@ function ObjectRow({
       <th scope="row">
         <button
           type="button"
-          className="button-link fg-pick"
+          className="button-link link-title fg-pick"
           aria-pressed={selected}
           onClick={onPick}
         >

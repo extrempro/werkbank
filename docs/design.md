@@ -167,7 +167,11 @@ Für Listen, in denen Einträge einzeln geprüft und entschieden werden: Abweich
 | Hauptaktion | gefüllt, Primärfarbe | genau eine pro Bereich |
 | Nebenaktion | weiß, Rahmen | weitere Aktionen |
 | Gefährliche Aktion | weiß, Rahmen, roter Text | ablehnen, zurückweisen, löschen. Nie als Hauptaktion |
-| Textlink-Button | ohne Rahmen | Navigation innerhalb der Seite |
+| Leiser Knopf | ohne Rahmen und Unterstrich, blauer Text, Fläche beim Darüberfahren, meist mit Symbol | Ansicht und Auswahl: zurücksetzen, mehr oder weniger zeigen, alle wählen, Excel im Bestätigungsdialog |
+| Link | unterstrichen | nur, was woandershin führt: Verweise im Text und Titel einer Listenzeile, die das Detail öffnet |
+
+- **Aktionen sind nie Textlinks.** Was etwas ändert, sendet oder entfernt, ist eine Nebenaktion (bei Folgen „Gefährliche Aktion“), was nur die Ansicht ändert, ein leiser Knopf (`button button-ghost`). Unterstrichen ist nur ein Link (`<a>` bzw. `Link`) oder der Titel einer Listenzeile (`button-link link-title`). Ein Test in `components/IconButton.test.tsx` findet `button-link` ohne `link-title`.
+- In Zellen, Hinweisen und dichten Zeilen die Variante `button-dense` (28 px hoch, mit dem Finger 44 px).
 
 - Reihenfolge: Hauptaktion zuerst (links bzw. oben), dann Nebenaktionen, gefährliche Aktionen zuletzt.
 - Deaktivierte Buttons zeigen darunter, **warum** sie deaktiviert sind.

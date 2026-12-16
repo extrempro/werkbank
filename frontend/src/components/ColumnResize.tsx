@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
+import { Icon } from "./Icon";
 
 /* Spaltenbreiten ziehen bei breiten Arbeitslisten (design.md „Breite Tabellen“).
 
@@ -338,7 +339,8 @@ export function ColumnResetButton({ state }: { state: ColumnResize }) {
     return null;
   }
   return (
-    <button type="button" className="button-link col-reset" onClick={state.reset}>
+    <button type="button" className="button button-ghost col-reset with-icon" onClick={state.reset}>
+      <Icon name="rueckgaengig" small />
       Spaltenbreiten zurücksetzen
     </button>
   );

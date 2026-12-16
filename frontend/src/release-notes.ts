@@ -40,6 +40,33 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.288.0",
+    date: "2026-12-16",
+    summary: "Knöpfe sehen jetzt wie Knöpfe aus, nicht mehr wie Links.",
+    sections: [
+      {
+        area: "Werkbank",
+        entries: [
+          "Was nur die Ansicht ändert, etwa „Spaltenbreiten zurücksetzen“, „Alle zeigen“ oder „Alle Treffer wählen“, ist jetzt ein ruhiger Knopf mit Symbol statt eines unterstrichenen Textes.",
+          "Aktionen wie „Lösen“, „Antworten“ oder „Testnachricht senden“ sind normale Knöpfe. „Abmelden“, „Entfernen“ und „Löschen“ sind rot beschriftet, damit du siehst, dass sie Folgen haben.",
+          "Unterstrichen ist nur noch, was dich woandershin bringt, zum Beispiel der Titel einer Zeile in einer Liste.",
+        ],
+        images: [
+          {
+            file: "0.288.0-leise-knoepfe-vorher.webp",
+            alt: "Liste der Budgetposten mit dem unterstrichenen Text „Spaltenbreiten zurücksetzen“ oben rechts.",
+            label: "Vorher",
+          },
+          {
+            file: "0.288.0-leise-knoepfe-nachher.webp",
+            alt: "Liste der Budgetposten mit dem Knopf „Spaltenbreiten zurücksetzen“ mit Symbol oben rechts.",
+            label: "Nachher",
+          },
+        ],
+      },
+    ],
+  },
+  {
     version: "0.287.0",
     date: "2026-12-16",
     summary:

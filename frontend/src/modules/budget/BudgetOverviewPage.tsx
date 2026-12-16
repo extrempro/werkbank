@@ -443,7 +443,7 @@ export function BudgetOverviewPage({ roles }: { roles: readonly string[] }) {
                   <p>
                     <button
                       type="button"
-                      className="button-link"
+                      className="button button-ghost"
                       aria-pressed={allAccounts}
                       onClick={() => setAllAccounts(!allAccounts)}
                     >

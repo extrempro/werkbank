@@ -112,6 +112,7 @@ import {
   quickInvoicesPath,
   type LinkedEntry,
 } from "./links";
+import { Icon } from "../../components/Icon";
 
 /** Kurze Erklärung je Planart in der Maske. */
 const PLAN_TYPE_HINTS: Record<PlanType, string> = {
@@ -1349,9 +1350,10 @@ export function ItemsPage({
                 <p>
                   <button
                     type="button"
-                    className="button-link"
+                    className="button button-ghost with-icon"
                     onClick={() => void exportRows(body.ids)}
                   >
+                    <Icon name="herunterladen" small />
                     Ganze Liste als Excel
                   </button>
                 </p>
@@ -1981,7 +1983,7 @@ function ItemTableRow({
         </span>
         <button
           type="button"
-          className="button-link budget-row-title"
+          className="button-link link-title budget-row-title"
           aria-current={selected ? "true" : undefined}
           onClick={onOpen}
         >

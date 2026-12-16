@@ -73,3 +73,24 @@ describe("Symbole auf Knöpfen", () => {
     expect(found).toEqual([]);
   });
 });
+
+// Aktionen sind nie Textlinks: `button-link` nur für Titel einer Listenzeile (`link-title`),
+// sonst leiser Knopf, Nebenaktion oder Gefahr (design.md, „Buttons und Aktionen“).
+// Geprüft werden feste Klassennamen (`className="…"`); zusammengesetzte Klassen sieht der Test nicht.
+describe("Textlinks als Knopf", () => {
+  it("nutzt button-link nur für Titel", () => {
+    const found: string[] = [];
+    for (const [path, text] of Object.entries(SOURCES)) {
+      if (path.includes(".test.")) continue;
+      text.split("\n").forEach((line, index) => {
+        for (const match of line.matchAll(/className="([^"]*)"/g)) {
+          const classes = (match[1] ?? "").split(/\s+/);
+          if (classes.includes("button-link") && !classes.includes("link-title")) {
+            found.push(`${path}:${index + 1}: ${line.trim()}`);
+          }
+        }
+      });
+    }
+    expect(found).toEqual([]);
+  });
+});
