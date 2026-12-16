@@ -21,7 +21,7 @@ export function SinceVisit({
           )}
         </h2>
         <Link to={CATCHUP_PATH} className="small">
-          Alles ansehen
+          Was ist passiert?
         </Link>
       </div>
       {summary === undefined && (

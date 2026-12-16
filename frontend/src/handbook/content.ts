@@ -157,7 +157,7 @@ export const AREAS: readonly Area[] = [
               },
               {
                 kind: "text",
-                text: "„Seit deinem letzten Besuch“ zeigt je Bereich, wie viel Neues es gibt und wie viel davon dich braucht oder wichtig ist. Ein Klick auf einen Bereich, auf „Alles ansehen“ oder auf „Was ist passiert?“ oben rechts öffnet die Einzelheiten.",
+                text: "„Seit deinem letzten Besuch“ zeigt je Bereich, wie viel Neues es gibt und wie viel davon dich braucht oder wichtig ist. Ein Klick auf einen Bereich oder auf „Was ist passiert?“ öffnet die Einzelheiten.",
               },
             ],
             links: [{ to: "/", label: "Zur Startseite" }],

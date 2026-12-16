@@ -154,7 +154,7 @@ describe("StartPage", () => {
     expect(budget).toHaveTextContent("2 für dich");
     expect(within(panel).getByRole("link", { name: /Tickets/ })).toHaveTextContent("1 wichtig");
     expect(panel).toHaveTextContent("· gestern");
-    expect(within(panel).getByRole("link", { name: "Alles ansehen" })).toHaveAttribute(
+    expect(within(panel).getByRole("link", { name: "Was ist passiert?" })).toHaveAttribute(
       "href",
       "/was-ist-passiert",
     );
@@ -258,5 +258,15 @@ describe("StartPage", () => {
       last_snapshot: { finished_at: "2026-12-01T08:00:00Z" },
     } as unknown as Parameters<typeof configTile>[0]);
     expect(done).toMatchObject({ status: "alles geprüft", neutral: false });
+  });
+
+  it("sagt im Überblick „Nichts offen“ und „Keine“ statt „0 keine“", () => {
+    mockApi({});
+    render(<StartPage me={me} tasks={[]} now={new Date(2026, 10, 14, 8, 30)} />);
+    const overview = screen.getByRole("region", { name: "Überblick" });
+    expect(overview).toHaveTextContent("Braucht dichNichts offen");
+    expect(overview).toHaveTextContent("Mit FristKeine");
+    // „Was ist passiert?“ steht nur noch einmal, im Kasten „Seit deinem letzten Besuch“
+    expect(screen.getAllByRole("link", { name: "Was ist passiert?" })).toHaveLength(1);
   });
 });

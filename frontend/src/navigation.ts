@@ -269,27 +269,36 @@ export function areasFor(
           { path: LICENSING_PATH, label: "Übersicht", icon: "uebersicht" },
           { path: LICENSING_POSITIONS_PATH, label: "Stellen", icon: "benutzer" },
           { path: LICENSING_QUOTAS_PATH, label: "Kontingente", icon: "statistik" },
-          { path: LICENSING_DEVIATIONS_PATH, label: "Abgleich", icon: "aenderungen" },
+          { path: LICENSING_DEVIATIONS_PATH, label: "Abgleich mit Entra", icon: "aenderungen" },
           { path: LICENSING_PACKAGES_PATH, label: "Pakete", icon: "lizenzen" },
           { path: LICENSES_PATH, label: "Gekaufte Lizenzen", icon: "lizenzen" },
           ...(roles.includes(LICENSE_MANAGER)
-            ? [
-                { path: LICENSING_CASES_PATH, label: "Vorgänge", icon: "vorgaenge" as const },
-                {
-                  path: LICENSING_IMPORT_PATH,
-                  label: "Abgleich Personalliste",
-                  icon: "import" as const,
-                },
-                {
-                  path: LICENSING_MERGE_PATH,
-                  label: "Zusammenführung prüfen",
-                  icon: "stellen" as const,
-                },
-              ]
+            ? [{ path: LICENSING_CASES_PATH, label: "Vorgänge", icon: "vorgaenge" as const }]
             : []),
-          ...accountItems,
+          accountItems[0]!,
         ],
       });
+      // Seltenes in eine eingeklappte Gruppe wie im IT-Bestand, damit das Menü kurz bleibt
+      const rare = [
+        ...(roles.includes(LICENSE_MANAGER)
+          ? [
+              {
+                path: LICENSING_IMPORT_PATH,
+                label: "Abgleich Personalliste",
+                icon: "import" as const,
+              },
+              {
+                path: LICENSING_MERGE_PATH,
+                label: "Zusammenführung prüfen",
+                icon: "stellen" as const,
+              },
+            ]
+          : []),
+        ...accountItems.slice(1),
+      ];
+      if (rare.length > 0) {
+        groups.push({ title: "Lizenzen verwalten", collapsed: true, items: rare });
+      }
     } else if (roles.includes(ADMIN)) {
       groups.push({ title: "Lizenzverwaltung", items: accountItems });
     }

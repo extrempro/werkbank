@@ -1184,6 +1184,16 @@ a {
 .side-item .icon {
   width: calc(20px * var(--nav-scale));
   height: calc(20px * var(--nav-scale));
+  /* Bei langen, umbrechenden Namen schrumpft das Symbol nicht */
+  flex-shrink: 0;
+}
+
+/* Zusatz bei gleichnamigen Seiten in Angeheftet und Zuletzt besucht („Übersicht“ › Gruppe) */
+.nav-sub {
+  display: block;
+  color: var(--farbe-text-leise);
+  font-size: 0.8em;
+  font-weight: 400;
 }
 
 /* Stern neben dem Menüpunkt: sichtbar beim Darüberfahren, mit Tastaturfokus und wenn angeheftet. */

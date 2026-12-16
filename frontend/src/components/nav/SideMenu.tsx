@@ -2,7 +2,7 @@ import { useId, useState, type MouseEvent, type ReactNode } from "react";
 import type { NavArea } from "../../navigation";
 import { useNavPrefs } from "../../navPrefs";
 import { Icon } from "../Icon";
-import { menuGroups, type MenuGroup } from "./menuGroups";
+import { menuGroups, type MenuGroup, entryQualifier } from "./menuGroups";
 import { PinButton } from "./PinButton";
 
 /** Gemerkter Zustand der Gruppen (auf/zu) in diesem Browser. */
@@ -112,7 +112,12 @@ export function SideMenu({
                           onClick={(event) => onNavigate(event, entry.item.path)}
                         >
                           <Icon name={entry.item.icon} />
-                          <span className="nav-label">{entry.item.label}</span>
+                          <span className="nav-label">
+                            {entry.item.label}
+                            {group.personal && entryQualifier(entry) && (
+                              <span className="nav-sub"> {entryQualifier(entry)}</span>
+                            )}
+                          </span>
                           {entry.item.detail && (
                             <>
                               {" "}
