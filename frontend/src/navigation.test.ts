@@ -208,6 +208,7 @@ describe("areasFor", () => {
       );
     const shared = [
       "/budget",
+      "/budget/jahresplanung",
       "/budget/planung",
       "/budget/statistik",
       "/budget/posten",

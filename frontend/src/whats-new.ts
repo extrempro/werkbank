@@ -30,6 +30,35 @@ export interface WhatsNewRelease {
   slides: readonly WhatsNewSlide[];
 }
 
+const JAHRESPLANUNG: WhatsNewRelease = {
+  version: "0.287.0",
+  date: "2026-12-16",
+  slides: [
+    {
+      area: "IT-Budget",
+      title: "Die Jahresplanung rechnet mit",
+      text: "Unter „Jahresplanung“ rechnet die Werkbank die Fixkosten aus deinen Verträgen: Zahlungen im Jahr, aufgeteilt nach Anteilen. Ohne Vertrag zählt der Betrag am Budgetposten.",
+      art: "inhalt",
+      link: { to: "/budget/jahresplanung", label: "Zur Jahresplanung" },
+      roles: ["Budget."],
+    },
+    {
+      area: "IT-Budget",
+      title: "Abweichend planen, mit Grund",
+      text: "Weißt du es besser, planst du einen Posten abweichend und nennst den Grund. Oben siehst du sofort, wie viel Puffer der Rahmen für Ungeplantes lässt.",
+      art: "abgleich",
+      roles: ["Budget."],
+    },
+    {
+      area: "IT-Budget",
+      title: "Bewilligt heißt festgeschrieben",
+      text: "Ist der Rahmen bewilligt, schreibt der Budgetverwalter den Plan fest. Danach bleibt er stehen, Änderungen an Verträgen zeigt „Erwartet“.",
+      art: "hinweis",
+      roles: ["Budget."],
+    },
+  ],
+};
+
 const AUFGABEN: WhatsNewRelease = {
   version: "0.279.0",
   date: "2026-12-15",
@@ -146,10 +175,15 @@ const SOFTWARE: WhatsNewRelease = {
 };
 
 /** Alle großen Releases mit Folien, neueste zuerst. */
-export const HIGHLIGHTS: readonly WhatsNewRelease[] = [AUFGABEN, STELLENPLAN, SOFTWARE];
+export const HIGHLIGHTS: readonly WhatsNewRelease[] = [
+  JAHRESPLANUNG,
+  AUFGABEN,
+  STELLENPLAN,
+  SOFTWARE,
+];
 
 /** Das neueste große Release: seine Folien erscheinen nach der Anmeldung. */
-export const WHATS_NEW: WhatsNewRelease = AUFGABEN;
+export const WHATS_NEW: WhatsNewRelease = JAHRESPLANUNG;
 
 /** Folien eines Releases, falls es ein großes Release ist. */
 export function highlightsFor(version: string): WhatsNewRelease | null {

@@ -219,6 +219,7 @@ def test_summary_compare_and_tags(db: Session, monkeypatch: pytest.MonkeyPatch) 
     assert list(per_tag) == ["Lizenz", "Hardware"]
     assert per_tag["Lizenz"][2026]["actual_cents"] == 47_600
     assert per_tag["Lizenz"][2025]["actual_to_date_cents"] == 9_520
+    # Geplant zusätzlich: der Betrag am Posten, auch mit Vertrag
     assert per_tag["Hardware"][2026]["expected_cents"] == 50_000
     assert per_tag["Hardware"][2025]["actual_cents"] == 0
     assert tags["years"][-1]["actual_to_date_cents"] == 47_600

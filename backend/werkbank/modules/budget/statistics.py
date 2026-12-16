@@ -32,10 +32,8 @@ from werkbank.modules.budget.plan import (
     PLAN_PLANNED,
     PLAN_TYPES,
     PLAN_UNPLANNED,
+    PlanBook,
     YearLines,
-    expected_in,
-    plan_in,
-    plan_type_in,
     runs_in,
 )
 from werkbank.modules.budget.settings import fiscal_year_of, fiscal_year_range
@@ -123,14 +121,16 @@ def compare_accounts(
     today: date,
     current: int,
     with_cutoff: bool,
+    book: PlanBook | None = None,
 ) -> Comparison:
     """Plan und Ist je Konto über die Jahre; mit Stichtag zusätzlich das Ist bis dahin."""
+    book = book or PlanBook()
     result = Comparison(years=years, cutoff=today if with_cutoff else None)
     if not years:
         return result
     for item in items:
         for year in years:
-            amount = plan_in(item, year)
+            amount = book.plan(item, year)
             if amount is not None:
                 entry = result.accounts.setdefault(item.account_id, {}).setdefault(
                     year, AccountYear()
@@ -165,14 +165,16 @@ def tag_years(
     start_month: int,
     today: date,
     current: int,
+    book: PlanBook | None = None,
 ) -> dict[int, TagYear]:
     """Plan, Ist und Ist bis zum Stichtag der Posten je Geschäftsjahr."""
+    book = book or PlanBook()
     out = {year: TagYear() for year in years}
     if not years or not items:
         return out
     for item in items:
         for year in years:
-            amount = plan_in(item, year)
+            amount = book.plan(item, year)
             if amount is not None:
                 out[year].expected_cents += amount
     ids = {item.id for item in items}
@@ -204,13 +206,18 @@ class YearSummary:
 
 
 def summarize_year(
-    db: Session, items: list[BudgetItem], year: int, start_month: int
+    db: Session,
+    items: list[BudgetItem],
+    year: int,
+    start_month: int,
+    book: PlanBook | None = None,
 ) -> YearSummary:
     """Plan, Ist, Ist je Monat, je Konto und je Rechnungssteller eines Geschäftsjahrs."""
+    book = book or PlanBook()
     expected = 0
     accounts_expected: dict[int, int] = {}
     for item in items:
-        amount = plan_in(item, year)
+        amount = book.plan(item, year)
         if amount is not None:
             expected += amount
             accounts_expected[item.account_id] = accounts_expected.get(item.account_id, 0) + amount
@@ -417,9 +424,11 @@ def plan_status(
     year: int,
     lines: dict[tuple[int, int], YearLines],
     projection: Projection,
+    book: PlanBook | None = None,
 ) -> PlanStatus:
     """Plan, Ist und Erwartet je Planart; Posten zählen, solange sie aktiv im Jahr laufen
     oder im Jahr Rechnungen oder offene Vertragszahlungen haben."""
+    book = book or PlanBook()
     types = {kind: PlanTypeYear() for kind in PLAN_TYPES}
     expected_items: dict[int, int] = {}
     for item in items:
@@ -428,17 +437,22 @@ def plan_status(
         pending = projection.pending_items.get(item.id, 0)
         contract = projection.contract_items.get(item.id, 0)
         running = runs_in(item, year)
-        active = (running and item.active) or year_lines is not None or pending or contract
+        frozen = book.in_frozen(item, year)
+        active = (
+            (running and item.active) or year_lines is not None or pending or contract or frozen
+        )
         if not active:
             continue
-        plan = expected_in(item, year) if item.active or year_lines is not None else None
+        visible = item.active or year_lines is not None or frozen
+        planned = book.plan(item, year) if visible else None
+        basis = book.basis(item, year) if visible else None
         closed = bool(year_lines and year_lines.closed)
-        value = item_expected(plan, actual, pending, contract, closed)
-        kind = plan_type_in(item, year)
+        value = item_expected(basis, actual, pending, contract, closed)
+        kind = book.kind(item, year)
         kind = kind if kind in types else PLAN_PLANNED
         entry = types[kind]
         if kind != PLAN_UNPLANNED:
-            entry.plan_cents += plan or 0
+            entry.plan_cents += planned or 0
         entry.actual_cents += actual
         entry.expected_cents += value
         entry.items += 1

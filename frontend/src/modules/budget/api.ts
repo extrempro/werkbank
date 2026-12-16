@@ -1401,3 +1401,90 @@ export function parseShare(text: string): number | null {
   const bp = Number(whole) * 100 + Number(fraction.padEnd(2, "0"));
   return bp <= SHARE_FULL ? bp : null;
 }
+
+/** Ein Budgetposten in der Jahresplanung: berechneter Plan, abweichender Plan und Grund. */
+export interface PlanLine {
+  item_id: number;
+  number: string;
+  name: string;
+  account_id: number;
+  account_number: string;
+  account_name: string;
+  partner_name: string | null;
+  /** Fixkosten oder geplant zusätzlich in diesem Jahr */
+  kind: "fix" | "geplant";
+  runtime: "einmalig" | "mehrjaehrig" | "laufend";
+  /** Woraus gerechnet wird: aus dem Vertrag oder dem Betrag am Posten */
+  source: "vertrag" | "posten";
+  payments: number | null;
+  payment_cents: number | null;
+  /** Anteil am Vertrag in Hundertstel Prozent, wenn der Vertrag mehrere Posten hat */
+  share_bp: number | null;
+  contract_id: number | null;
+  contract_title: string | null;
+  ends_in_year: boolean;
+  /** Warum sich der Plan nicht berechnen lässt */
+  problem: string | null;
+  previous_cents: number | null;
+  calc_cents: number;
+  hand_cents: number | null;
+  reason: string;
+  plan_cents: number;
+}
+
+export interface AnnualPlan {
+  year: number;
+  year_name: string;
+  year_label: string;
+  current_year: number;
+  years: { year: number; name: string }[];
+  frame_cents: number | null;
+  frame_note: string;
+  frozen: boolean;
+  approved_at: string | null;
+  approved_by_name: string | null;
+  approved_by_oid: string | null;
+  lines: PlanLine[];
+  fix_cents: number;
+  fix_calc_cents: number;
+  fix_previous_cents: number;
+  extra_cents: number;
+  hand_count: number;
+  problem_count: number;
+  buffer_cents: number | null;
+}
+
+export function fetchAnnualPlan(year: number | null): Promise<AnnualPlan> {
+  return getJson<AnnualPlan>(
+    year === null ? "/api/budget/annual-plan" : `/api/budget/annual-plan/${year}`,
+  );
+}
+
+export function setPlanValue(
+  year: number,
+  itemId: number,
+  planCents: number,
+  reason: string,
+): Promise<AnnualPlan> {
+  return putJson<AnnualPlan>(`/api/budget/annual-plan/${year}/items/${itemId}`, {
+    plan_cents: planCents,
+    reason,
+  });
+}
+
+export function resetPlanValue(year: number, itemId: number): Promise<AnnualPlan> {
+  return deleteJson<AnnualPlan>(`/api/budget/annual-plan/${year}/items/${itemId}`);
+}
+
+export function freezePlan(year: number): Promise<AnnualPlan> {
+  return postJson<AnnualPlan>(`/api/budget/annual-plan/${year}/freeze`);
+}
+
+export function unfreezePlan(year: number): Promise<AnnualPlan> {
+  return postJson<AnnualPlan>(`/api/budget/annual-plan/${year}/unfreeze`);
+}
+
+/** Adresse der Excel-Datei der Jahresplanung (je Konto und je Posten). */
+export function annualPlanExportUrl(year: number): string {
+  return `/api/budget/annual-plan/${year}/export`;
+}

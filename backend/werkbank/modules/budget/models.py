@@ -107,6 +107,43 @@ class BudgetFrame(Base):
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
     )
+    # Rahmen bewilligt und Plan des Jahrs festgeschrieben (Planung); None: noch offen
+    approved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    approved_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id"))
+
+
+class BudgetPlanValue(Base):
+    """Planwert eines Budgetpostens in einem Geschäftsjahr (Jahresplanung).
+
+    Bis zum Festschreiben rechnet die Werkbank den Plan aus Verträgen und Posten; hier steht nur,
+    was jemand abweichend geplant hat (mit Grund). Beim Festschreiben wird der Plan jedes
+    Postens als feste Zahl gespeichert und ändert sich danach nicht mehr.
+    """
+
+    __tablename__ = "budget_plan_values"
+    __table_args__ = (
+        CheckConstraint("hand_cents IS NULL OR hand_cents >= 0", name="hand"),
+        CheckConstraint("frozen_cents IS NULL OR frozen_cents >= 0", name="frozen"),
+        CheckConstraint(
+            "frozen_kind IS NULL OR frozen_kind IN ('fix', 'geplant')", name="frozen_kind"
+        ),
+    )
+
+    year: Mapped[int] = mapped_column(Integer, primary_key=True)
+    item_id: Mapped[int] = mapped_column(
+        ForeignKey("budget_items.id", ondelete="CASCADE"), primary_key=True
+    )
+    # Abweichend geplant (von Hand) und warum
+    hand_cents: Mapped[int | None] = mapped_column(BigInteger)
+    reason: Mapped[str] = mapped_column(String(300), default="", server_default="")
+    # Festgeschriebener Plan
+    frozen_cents: Mapped[int | None] = mapped_column(BigInteger)
+    # Planart beim Festschreiben (fix oder geplant); gilt im Jahr, auch wenn sie sich später ändert
+    frozen_kind: Mapped[str | None] = mapped_column(String(10))
+    updated_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id"))
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
+    )
 
 
 class BudgetItemClosure(Base):

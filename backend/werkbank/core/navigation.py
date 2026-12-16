@@ -60,6 +60,7 @@ PAGES: dict[str, tuple[str, ...]] = {
     "/m365/geraete/zuordnung": (Role.DEVICES_ASSOCIATION,),
     "/m365/neuerungen": EVERGREEN,
     "/budget": BUDGET,
+    "/budget/jahresplanung": BUDGET,
     "/budget/planung": BUDGET,
     "/budget/statistik": BUDGET,
     "/budget/posten": BUDGET,

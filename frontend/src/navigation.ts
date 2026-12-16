@@ -76,6 +76,7 @@ export const BUDGET_INVOICES_PATH = "/budget/rechnungen";
 /** Schnellerfassung: je Budgetposten eine Rechnung (Unterseite ohne eigenen Menüpunkt) */
 export const BUDGET_INVOICES_QUICK_PATH = "/budget/rechnungen/erfassen";
 export const BUDGET_PLANNING_PATH = "/budget/planung";
+export const BUDGET_ANNUAL_PLAN_PATH = "/budget/jahresplanung";
 export const BUDGET_STATISTICS_PATH = "/budget/statistik";
 export const MONITORING_DNS_PATH = "/monitoring/dns";
 export const MONITORING_ZABBIX_PATH = "/monitoring/zabbix";
@@ -550,6 +551,7 @@ export function areasFor(
         title: "Überblick",
         items: [
           { path: BUDGET_PATH, label: "Übersicht", icon: "uebersicht" },
+          { path: BUDGET_ANNUAL_PLAN_PATH, label: "Jahresplanung", icon: "planung" },
           { path: BUDGET_PLANNING_PATH, label: "Mehrjahresübersicht", icon: "kalender" },
           { path: BUDGET_STATISTICS_PATH, label: "Statistik", icon: "statistik" },
         ],

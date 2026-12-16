@@ -3,6 +3,7 @@
 import logging
 
 from fastapi import FastAPI, Response, status
+from fastapi.exceptions import RequestValidationError
 
 from werkbank import __version__
 from werkbank.backup.api import router as backup_router
@@ -30,6 +31,7 @@ from werkbank.core.security_events import SecurityCounterMiddleware
 from werkbank.core.security_events import flush as flush_security_counts
 from werkbank.core.security_events import router as metrics_router
 from werkbank.core.tasks import router as tasks_router
+from werkbank.core.validation import validation_error_handler
 from werkbank.core.whats_new import router as whats_new_router
 from werkbank.db import database_ready
 from werkbank.modules.budget.api import router as budget_router
@@ -179,6 +181,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         openapi_url=None,
     )
     app.state.settings = settings
+    # 422 ohne die abgelehnte Eingabe (core/validation.py)
+    app.add_exception_handler(RequestValidationError, validation_error_handler)
     # Module, die Aufgaben für die Startseite melden
     app.state.task_providers = [
         m365_config_tasks,

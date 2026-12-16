@@ -40,6 +40,32 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.287.0",
+    date: "2026-12-16",
+    summary:
+      "Neu im IT-Budget: die Jahresplanung. Die Fixkosten rechnen sich aus den Verträgen, du planst nur noch, wo du es besser weißt.",
+    sections: [
+      {
+        area: "IT-Budget",
+        entries: [
+          "Unter „Jahresplanung“ bereitest du ein Geschäftsjahr vor. Die Werkbank rechnet die Fixkosten aus den Zahlungen der Verträge im Jahr; ohne Vertrag und bei geplant zusätzlich zählt der Betrag am Posten.",
+          "Oben siehst du Rahmen, Fixkosten, geplant zusätzlich und den Puffer, der für Ungeplantes bleibt. Lässt sich ein Posten nicht berechnen, zum Beispiel weil der Vertrag keinen Betrag hat, steht er in einem Hinweis mit Link zum Ergänzen.",
+          "Weißt du es besser, planst du einen Posten abweichend und nennst den Grund. Der Plan gilt dann auch in Übersicht und Statistik.",
+          "Ist der Rahmen bewilligt, schreibst du den Plan fest. Danach bleibt er stehen, auch wenn sich ein Vertrag ändert; die Änderung siehst du in „Erwartet“.",
+          "Die Excel-Datei für die Geschäftsführung enthält den Plan je Konto und je Posten mit Vorjahr, Berechnung und Grund.",
+          "Gehört ein Budgetposten mit Vertrag zu den Fixkosten, ergibt sich sein Plan jetzt überall aus den Vertragszahlungen.",
+        ],
+        images: [
+          {
+            file: "0.287.0-jahresplanung.webp",
+            alt: "Die Seite Jahresplanung mit Rahmen, Fixkosten, geplant zusätzlich und Puffer, einem Hinweis auf einen nicht berechenbaren Posten und der Tabelle mit Plan je Budgetposten, gruppiert nach Planart.",
+            caption: "Die neue Jahresplanung",
+          },
+        ],
+      },
+    ],
+  },
+  {
     version: "0.286.0",
     date: "2026-12-16",
     summary:

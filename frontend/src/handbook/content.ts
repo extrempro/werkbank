@@ -3341,7 +3341,7 @@ export const AREAS: readonly Area[] = [
                   ],
                   [
                     "Plan",
-                    "die Beträge der Budgetposten mit Planart Fixkosten oder geplant zusätzlich; ungeplante Posten haben keinen Plan",
+                    "was für einen Budgetposten mit Planart Fixkosten oder geplant zusätzlich vorgesehen ist: bei Fixkosten mit Vertrag aus dessen Zahlungen im Geschäftsjahr, sonst der Betrag am Posten, oder was in der Jahresplanung abweichend geplant ist; ungeplante Posten haben keinen Plan. Ist der Plan festgeschrieben, gilt er unverändert.",
                   ],
                   [
                     "Planart",
@@ -3385,6 +3385,29 @@ export const AREAS: readonly Area[] = [
               },
             ],
             links: [{ to: "/budget", label: "Zur Übersicht" }],
+          },
+          {
+            id: "jahresplanung",
+            title: "Jahresplanung",
+            blocks: [
+              {
+                kind: "text",
+                text: "In der Jahresplanung bereitest du ein Geschäftsjahr vor, meist das nächste. Oben wählst du das Jahr. Die Werkbank rechnet den Plan jedes Budgetpostens mit Planart Fixkosten oder geplant zusätzlich: Fixkosten mit Vertrag aus den Zahlungen des Vertrags im Geschäftsjahr (bei mehreren Posten nach ihrem Anteil am Vertrag); sonst aus dem Betrag am Posten. Ungeplante Posten stehen nicht in der Planung.",
+              },
+              {
+                kind: "text",
+                text: "Oben stehen der Rahmen, die Summe der Fixkosten, geplant zusätzlich und der Puffer für Ungeplantes (Rahmen minus beides, rot, wenn er nicht reicht). Kann ein Posten nicht berechnet werden, zum Beispiel weil der Vertrag keinen Betrag hat, steht er in einem Hinweis mit Link zum Ergänzen. Die Tabelle zeigt je Posten, wie gerechnet wird, den Plan des Vorjahrs, den berechneten Betrag und den Plan; du kannst suchen, filtern, sortieren und nach Planart oder Konto gruppieren.",
+              },
+              {
+                kind: "text",
+                text: "Ein Klick auf eine Zeile öffnet den Posten rechts. Als Budgetverwalter planst du dort abweichend: Betrag und Grund eintragen, „Übernehmen“. Der abweichende Plan gilt dann auch in Übersicht und Statistik; „Berechnung übernehmen“ nimmt ihn zurück. Die Excel-Datei enthält ein Blatt je Konto und eines je Posten, mit Vorjahr, Berechnung, Plan und Grund.",
+              },
+              {
+                kind: "text",
+                text: "Bis zur Bewilligung rechnet sich der Plan bei jeder Änderung an Verträgen und Posten neu. Ist der Rahmen bewilligt, schreibt der Budgetverwalter den Plan fest („Rahmen bewilligt: Plan festschreiben“). Danach gilt der Plan jedes Postens als feste Zahl, auch wenn sich ein Vertrag ändert; die Änderung siehst du in „Erwartet“. Posten, die erst danach dazukommen, haben in diesem Jahr keinen Plan; stillgelegte Posten behalten ihren Plan. Solange der Plan festgeschrieben ist, lassen sich der Rahmen und Posten mit Plan nicht ändern bzw. löschen. „Festschreiben aufheben“ macht das rückgängig. Planen lässt sich das laufende und die drei nächsten Geschäftsjahre.",
+              },
+            ],
+            links: [{ to: "/budget/jahresplanung", label: "Zur Jahresplanung" }],
           },
           {
             id: "auswertung",
