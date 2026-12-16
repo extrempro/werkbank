@@ -1,10 +1,13 @@
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { useRef } from "react";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { SectionIndex } from "./SectionIndex";
 import { useDirtyForms } from "./useDirtyForms";
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+});
 
 function Page() {
   const ref = useRef<HTMLDivElement>(null);
@@ -42,15 +45,18 @@ describe("Auf dieser Seite", () => {
   });
 
   it("merkt ungespeicherte Formulare, bis sie abgesendet sind", () => {
+    vi.useFakeTimers();
     render(<Page />);
     fireEvent.input(screen.getByLabelText("Wert NinjaOne"), { target: { value: "x" } });
     // Ohne Speichern-Knopf (speichert sofort) zählt die Eingabe nicht
     fireEvent.input(screen.getByLabelText("Wert Lenovo"), { target: { value: "y" } });
+    act(() => vi.runAllTimers());
     const index = screen.getByRole("navigation", { name: "Auf dieser Seite" });
     expect(index).toHaveTextContent("NinjaOnenicht gespeichert");
     expect(index).not.toHaveTextContent("Lenovonicht gespeichert");
     act(() => {
       fireEvent.submit(screen.getByRole("button", { name: "Speichern NinjaOne" }).closest("form")!);
+      vi.runAllTimers();
     });
     expect(index).not.toHaveTextContent("nicht gespeichert");
   });

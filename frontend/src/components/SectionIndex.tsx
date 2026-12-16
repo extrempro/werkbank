@@ -19,7 +19,13 @@ function read(root: HTMLElement): Entry[] {
     return [
       {
         id,
-        title: heading.textContent?.trim() ?? "",
+        // Nur der Text der Überschrift, ohne Knöpfe darin (z. B. das Info-Symbol)
+        title: [...heading.childNodes]
+          .filter((node) => !(node instanceof HTMLElement && node.querySelector("button, svg")))
+          .filter((node) => !(node instanceof HTMLButtonElement))
+          .map((node) => node.textContent ?? "")
+          .join("")
+          .trim(),
         status: pill?.textContent?.trim() || null,
         ok: pill?.classList.contains("pill-ok") ?? false,
       },

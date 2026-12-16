@@ -26,25 +26,31 @@ export function useDirtyForms(container: RefObject<HTMLElement | null>): string[
       if (!form || !root.contains(form) || !form.querySelector('[type="submit"]')) {
         return;
       }
-      setDirty((previous) => {
-        if (previous.has(form)) {
-          return previous;
-        }
-        const next = new Map(previous);
-        next.set(form, sectionTitle(form));
-        return next;
-      });
+      // Erst nach dem Ereignis merken: Ein Neuzeichnen mitten im Ereignis setzte das Feld auf den
+      // alten Wert zurück, bevor React die Eingabe sieht (die Eingabe ginge verloren).
+      window.setTimeout(() =>
+        setDirty((previous) => {
+          if (previous.has(form)) {
+            return previous;
+          }
+          const next = new Map(previous);
+          next.set(form, sectionTitle(form));
+          return next;
+        }),
+      );
     };
     const onSubmit = (event: Event) => {
       const form = event.target as HTMLFormElement;
-      setDirty((previous) => {
-        if (!previous.has(form)) {
-          return previous;
-        }
-        const next = new Map(previous);
-        next.delete(form);
-        return next;
-      });
+      window.setTimeout(() =>
+        setDirty((previous) => {
+          if (!previous.has(form)) {
+            return previous;
+          }
+          const next = new Map(previous);
+          next.delete(form);
+          return next;
+        }),
+      );
     };
     root.addEventListener("input", onEdit);
     root.addEventListener("change", onEdit);
