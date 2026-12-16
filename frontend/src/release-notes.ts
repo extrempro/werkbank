@@ -40,6 +40,19 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.289.1",
+    date: "2026-12-16",
+    summary: "Das Menü reicht wieder bis unten.",
+    sections: [
+      {
+        area: "Werkbank",
+        entries: [
+          "Auf Seiten mit Diagrammen, etwa der Übersicht von Microsoft 365, ließ sich die Seite weiter scrollen als nötig. Darunter war eine leere Fläche, und das Menü hörte zu früh auf. Das ist behoben.",
+        ],
+      },
+    ],
+  },
+  {
     version: "0.289.0",
     date: "2026-12-16",
     summary:
