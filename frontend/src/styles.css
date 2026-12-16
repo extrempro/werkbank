@@ -2167,11 +2167,9 @@ tbody tr:last-child td {
 td.details {
   overflow-wrap: anywhere;
 }
-.audit-details summary {
-  cursor: pointer;
-}
-.audit-details p {
-  margin: 0.25rem 0 0;
+/* Aufklappen über .inline-details (Linkfarbe, auch dunkel lesbar) */
+.audit-details > summary {
+  text-align: left;
 }
 
 .role-label {

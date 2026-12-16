@@ -137,7 +137,7 @@ function Details({ text }: { text: string }) {
     return <>{text}</>;
   }
   return (
-    <details className="audit-details">
+    <details className="inline-details audit-details">
       <summary>{text.slice(0, DETAILS_SHORT).trimEnd()} …</summary>
       <p>{text}</p>
     </details>
