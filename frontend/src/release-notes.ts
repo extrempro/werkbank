@@ -40,6 +40,32 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.293.0",
+    date: "2026-12-16",
+    summary: "Die langen Seiten der Verwaltung sind übersichtlicher und verlieren nichts mehr.",
+    sections: [
+      {
+        area: "Verwaltung",
+        entries: [
+          "Oben auf Allgemein, Mail & Teams, Verbindungen und Datensicherung steht „Auf dieser Seite“: Ein Klick springt zum Kasten, daneben steht sein Stand, etwa „eingerichtet“.",
+          "Hast du in einem Kasten etwas geändert und noch nicht gespeichert, steht dort „nicht gespeichert“. Willst du die Seite verlassen, fragt die Werkbank vorher nach.",
+        ],
+        images: [
+          {
+            file: "0.293.0-verbindungen-vorher.webp",
+            alt: "Verwaltung, Verbindungen: die Kästen stehen ohne Überblick untereinander.",
+            label: "Vorher",
+          },
+          {
+            file: "0.293.0-verbindungen-nachher.webp",
+            alt: "Verwaltung, Verbindungen: oben „Auf dieser Seite“ mit Links zu allen Kästen und ihrem Stand wie „nicht eingerichtet“ oder „erlaubt“.",
+            label: "Nachher",
+          },
+        ],
+      },
+    ],
+  },
+  {
     version: "0.292.0",
     date: "2026-12-16",
     summary: "Benachrichtigungen stellst du schneller ein.",

@@ -4,6 +4,16 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.293.0] – 2026-12-16
+
+### Geändert
+
+- **Verwaltung: Sprungliste und ungespeicherte Änderungen:** Die Sammelseiten Allgemein, Mail & Teams, Verbindungen und Datensicherung zeigen oben „Auf dieser Seite“ mit einem Sprung je Kasten und seinem Stand aus dem Kopf des Kastens (`components/SectionIndex.tsx`). Eingaben in einem Formular mit Speichern-Knopf merkt `components/useDirtyForms.ts`, bis es abgesendet ist: In der Liste steht „nicht gespeichert“, und vor dem Verlassen fragt die Seite nach (`useLeaveGuard`).
+
+### Dokumentation
+
+- `docs/usability-iso9241.md`: Expertenprüfung vom 16.12.2026 eingetragen (Stand je Prinzip, Funde U1–U12 mit Stand) und ein Vorschlag für den ersten Nutzertest mit drei Rollen, drei Aufgaben je Rolle und SUS-Fragebogen.
+
 ## [0.292.0] – 2026-12-16
 
 ### Geändert
