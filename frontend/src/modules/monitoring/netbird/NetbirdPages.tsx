@@ -482,7 +482,11 @@ function PeersChart({
         <p className="small">
           {formatDay(data.chart[0]?.day ?? "")} bis {formatDay(data.chart.at(-1)?.day ?? "")} ·
           graue Balken: Wochenende ·{" "}
-          <button type="button" className="button-link" onClick={() => setTable(!table)}>
+          <button
+            type="button"
+            className="button button-ghost button-dense"
+            onClick={() => setTable(!table)}
+          >
             {table ? "Tabelle ausblenden" : "als Tabelle zeigen"}
           </button>
         </p>
@@ -781,7 +785,7 @@ export function NetbirdPeersPage() {
                                   <th scope="row">
                                     <button
                                       type="button"
-                                      className="button-link fg-pick"
+                                      className="button-link link-title fg-pick"
                                       aria-pressed={isSelected}
                                       onClick={() => choose(row.id)}
                                     >

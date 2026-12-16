@@ -324,7 +324,7 @@ export function FortigateFindingsPage() {
                             <th scope="row">
                               <button
                                 type="button"
-                                className="button-link fg-pick"
+                                className="button-link link-title fg-pick"
                                 aria-pressed={isSelected}
                                 onClick={() => choose(row)}
                               >

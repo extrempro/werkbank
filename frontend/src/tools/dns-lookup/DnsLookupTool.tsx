@@ -457,7 +457,7 @@ export default function DnsLookupTool() {
             </div>
             <button
               type="button"
-              className="button button-link"
+              className="button button-ghost button-dense"
               aria-expanded={showMore}
               onClick={() => setShowMore(!showMore)}
             >
@@ -465,12 +465,16 @@ export default function DnsLookupTool() {
             </button>
             <button
               type="button"
-              className="button button-link"
+              className="button button-ghost button-dense"
               onClick={() => setTypes(QUICK_COMMON)}
             >
               gängige
             </button>
-            <button type="button" className="button button-link" onClick={() => setTypes(["A"])}>
+            <button
+              type="button"
+              className="button button-ghost button-dense"
+              onClick={() => setTypes(["A"])}
+            >
               nur A
             </button>
           </div>

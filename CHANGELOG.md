@@ -4,6 +4,12 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.288.0] – 2026-12-16
+
+### Geändert
+
+- **Knöpfe statt Textlinks:** Aktionen sehen nicht mehr wie unterstrichene Links aus. Neue Variante „leiser Knopf“ (`button-ghost`, dicht `button-dense`) für Ansicht und Auswahl (Spaltenbreiten zurücksetzen, mehr oder weniger zeigen, alle wählen, Excel im Bestätigungsdialog); Aktionen mit Wirkung als Nebenaktion, Entfernen, Löschen und Abmelden als Nebenaktion in Rot. `button-link` bleibt nur für Titel von Listenzeilen (`link-title`), ein Test in `components/IconButton.test.tsx` hält das fest. Regel in `docs/design.md` und `CLAUDE.md`.
+
 ## [0.287.0] – 2026-12-16
 
 ### Neu

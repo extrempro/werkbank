@@ -381,6 +381,16 @@ Geändert: `modules/budget` (Endpunkte `/api/budget/annual-plan`, `planning.py`,
 
 **Ohne Fund geprüft:** Zugriff je Rolle (Lesen und Export mit jeder Budget-Rolle, Planen, Festschreiben und Aufheben nur `Budget.Manager`, ohne Budget-Rolle 403, ohne Anmeldung 401), Herkunftsprüfung, Grenzen für Beträge, Jahre und Kennungen, nicht passende Posten 404, Sperre bei festgeschriebenem Plan (409) auch bei gleichzeitigen Anfragen, Excel nur mit Text-Zellen (keine Formeln) und fester Dateiname, Ausgabe nur als Text, Fehlermeldungen ohne Interna, Audit für Planen, Zurücknehmen, Festschreiben, Aufheben und Export, Migration (Fremdschlüssel, Prüfbedingungen, Zurückrollen).
 
+## Nachprüfung vom 16.12.2026 (0.288.0: Knöpfe statt Textlinks)
+
+Geändert: sicherheitskritischer Pfad `CLAUDE.md` (neue Pflicht „Knöpfe statt Textlinks“, keine bestehende Regel geändert), dazu nur Gestaltung in `frontend/src` (Klassen der Knöpfe, Symbole). Unabhängiger Prüfer mit dem Unterschied zu `main`: keine Abschwächung der Arbeitsregeln, Bestätigungsdialoge bei allen Aktionen mit Folgen erhalten, keine Handler, Rechte oder Texte verloren, keine internen Angaben.
+
+| # | Fund | Schwere | Stand |
+|---|---|---|---|
+| P80 | „Zusammenführen“ mit einem Ticket sah weiter wie ein Link aus (Titel des Kandidaten), obwohl es eine Aktion mit Folgen ist. | niedrig | ✅ Titel als Text, daneben Knopf „Zusammenführen“ (Nebenaktion, Bestätigung unverändert) |
+| P81 | „Antworten“ in Kommentaren öffnet nur die Eingabe. | Info | ✅ leiser Knopf statt Nebenaktion |
+| P82 | Der Test findet nur feste Klassennamen. | Info | ✅ im Test vermerkt; heute keine zusammengesetzten Klassen mit `button-link` |
+
 ## Stand je ASVS-Kapitel (5.0.0)
 
 | Kapitel | Stand | Umsetzung und Belege |

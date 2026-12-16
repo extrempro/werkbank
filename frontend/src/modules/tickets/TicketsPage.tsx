@@ -53,6 +53,7 @@ import {
   type TicketStatus,
   type View,
 } from "./api";
+import { Icon } from "../../components/Icon";
 
 /** Wert in der Auswahl für „niemand“ bzw. „keine Kategorie“ (an den Server geht leer). */
 const NOBODY = "-";
@@ -286,9 +287,10 @@ export function TicketsPage({ access }: { access: TicketAccess }) {
                   <p>
                     <button
                       type="button"
-                      className="button-link"
+                      className="button button-ghost with-icon"
                       onClick={() => void exportTickets(body.numbers)}
                     >
+                      <Icon name="herunterladen" small />
                       Ganze Liste als Excel
                     </button>
                   </p>

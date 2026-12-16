@@ -2111,9 +2111,8 @@ th {
 }
 
 .col-reset {
-  display: block;
+  display: flex;
   margin: 0 0 6px auto;
-  font-size: 0.875rem;
 }
 
 .table-sticky thead th {
@@ -3901,6 +3900,8 @@ details summary {
   color: var(--farbe-bad-text);
 }
 
+/* Titel einer Listenzeile, der das Detail öffnet: sieht aus wie ein Link (nur mit `link-title`,
+   design.md, „Buttons und Aktionen“). Aktionen sind nie Textlinks. */
 .button-link {
   padding: 0 4px;
   background: none;
@@ -3912,6 +3913,49 @@ details summary {
 .button-link:disabled {
   background: none;
   border-color: transparent;
+}
+
+/* Leiser Knopf: Aktionen für Ansicht und Auswahl (zurücksetzen, mehr zeigen, alle wählen,
+   Excel im Dialog). Ohne Rahmen und Unterstrich, Fläche beim Darüberfahren. */
+.button-ghost {
+  min-height: 36px;
+  padding: 0 10px;
+  gap: 6px;
+  background: transparent;
+  border-color: transparent;
+  color: var(--farbe-link);
+}
+
+.button-ghost:hover {
+  background: var(--farbe-auswahl);
+  color: var(--farbe-auswahl-text);
+}
+
+.button-ghost:disabled,
+.button-ghost:disabled:hover {
+  background: transparent;
+  border-color: transparent;
+  color: var(--farbe-text-leise);
+}
+
+/* Dichte Knöpfe in Zellen, Hinweisen und Zeilen: 28 px, mit dem Finger 44 px */
+.button-dense {
+  min-height: 28px;
+  padding: 0 8px;
+  font-size: 0.875rem;
+  vertical-align: middle;
+}
+
+.button-secondary.button-dense,
+.button-danger.button-dense {
+  padding: 0 10px;
+}
+
+@media (pointer: coarse) {
+  .button-ghost,
+  .button-dense {
+    min-height: 44px;
+  }
 }
 
 .tree-group .panel-head h2 {
@@ -15816,6 +15860,14 @@ button.ticket-file-thumb {
   overflow-wrap: anywhere;
 }
 
+.ticket-pick-item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 12px;
+}
+
 .ticket-from {
   color: var(--farbe-text-leise);
 }
@@ -21178,7 +21230,6 @@ textarea.field-control {
 
 .fg-names-toggle {
   margin-top: 4px;
-  min-height: 24px;
 }
 
 .fg-detail-head {

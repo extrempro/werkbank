@@ -479,7 +479,7 @@ export function AccountsPage({ roles }: { roles: readonly string[] }) {
                           <th scope="row">
                             <button
                               type="button"
-                              className="button-link"
+                              className="button-link link-title"
                               onClick={() => open(line.account.id)}
                             >
                               <span className="mono">{line.account.number}</span>{" "}

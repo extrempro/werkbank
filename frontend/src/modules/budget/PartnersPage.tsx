@@ -37,6 +37,7 @@ import {
 } from "./api";
 import { BudgetHead, ReadOnlyNote, useRevealOnMount } from "./shared";
 import { Feedback } from "../../components/Feedback";
+import { Icon } from "../../components/Icon";
 
 interface FormProps {
   /** null: neuen Partner anlegen. */
@@ -313,9 +314,10 @@ export function PartnersPage({ roles }: { roles: readonly string[] }) {
                 <p>
                   <button
                     type="button"
-                    className="button-link"
+                    className="button button-ghost with-icon"
                     onClick={() => void exportRows(body.ids)}
                   >
+                    <Icon name="herunterladen" small />
                     Ganze Liste als Excel
                   </button>
                 </p>

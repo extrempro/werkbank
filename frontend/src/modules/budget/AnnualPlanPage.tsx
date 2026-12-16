@@ -387,7 +387,11 @@ export function AnnualPlanPage({ roles }: { roles: readonly string[] }) {
               </ul>
               {problems.length > 5 && (
                 <p className="small">
-                  <button type="button" className="button-link" onClick={() => setFilter("fehlt")}>
+                  <button
+                    type="button"
+                    className="button button-ghost button-dense"
+                    onClick={() => setFilter("fehlt")}
+                  >
                     Alle {problems.length} zeigen
                   </button>
                 </p>
@@ -503,7 +507,7 @@ export function AnnualPlanPage({ roles }: { roles: readonly string[] }) {
                             <th scope="row">
                               <button
                                 type="button"
-                                className="button-link"
+                                className="button-link link-title"
                                 onClick={() => open(line.item_id)}
                               >
                                 {line.name}

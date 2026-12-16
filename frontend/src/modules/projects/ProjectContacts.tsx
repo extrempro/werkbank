@@ -421,7 +421,12 @@ function AddContactDialog({
                     </label>
                   ))}
                   {!creating && (
-                    <button type="button" className="button-link" onClick={() => setCreating(true)}>
+                    <button
+                      type="button"
+                      className="button button-secondary with-icon"
+                      onClick={() => setCreating(true)}
+                    >
+                      <Icon name="plus" small />
                       Neuen Ansprechpartner bei {partner.name} anlegen
                     </button>
                   )}

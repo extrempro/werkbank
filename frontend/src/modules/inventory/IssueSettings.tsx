@@ -172,7 +172,7 @@ export function IssueSettingsPanel({ kinds, canEdit }: { kinds: Kind[]; canEdit:
                   <span className="small">{row.kind}:</span> {row.name}{" "}
                   {canEdit && (
                     <ConfirmButton
-                      className="button-link"
+                      className="button button-danger button-dense"
                       disabled={busy}
                       confirm={{
                         title: "Zubehör entfernen?",
@@ -242,7 +242,7 @@ export function IssueSettingsPanel({ kinds, canEdit }: { kinds: Kind[]; canEdit:
                       {row.label}{" "}
                       {canEdit && (
                         <ConfirmButton
-                          className="button-link"
+                          className="button button-danger button-dense"
                           disabled={busy}
                           confirm={{
                             title: "Punkt entfernen?",

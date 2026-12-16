@@ -109,7 +109,7 @@ export function PushDevices() {
           {state.devices.length > 0 && (
             <button
               type="button"
-              className="button button-link"
+              className="button button-secondary"
               disabled={busy}
               onClick={() => run(sendPushTest, "Die Testnachricht ist unterwegs.")}
             >
@@ -132,7 +132,7 @@ export function PushDevices() {
                 </span>
               </span>
               <ConfirmButton
-                className="button button-link"
+                className="button button-danger button-dense"
                 disabled={busy}
                 confirm={{
                   title: `${device.label || "Gerät"} entfernen?`,

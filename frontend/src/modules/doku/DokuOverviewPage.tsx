@@ -269,7 +269,12 @@ export function DokuStartPage() {
               </ul>
             )}
             {data.recent_total > data.recent.length && limit < RECENT_MORE && (
-              <button type="button" className="button-link" onClick={() => setLimit(RECENT_MORE)}>
+              <button
+                type="button"
+                className="button button-ghost with-icon"
+                onClick={() => setLimit(RECENT_MORE)}
+              >
+                <Icon name="pfeil-unten" small />
                 Weitere Änderungen zeigen
               </button>
             )}

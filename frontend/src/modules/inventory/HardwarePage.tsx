@@ -57,6 +57,7 @@ import {
 import { WarrantyPill } from "./Warranty";
 import { LookupPicker } from "./LookupPicker";
 import { MoreButton, useDebounced, usePagedList } from "./paged";
+import { Icon } from "../../components/Icon";
 
 type HardwareSort =
   | "geraet"
@@ -555,9 +556,10 @@ export function HardwarePage({ roles }: { roles: readonly string[] }) {
                 <p>
                   <button
                     type="button"
-                    className="button-link"
+                    className="button button-ghost with-icon"
                     onClick={() => void exportRows(body.ids)}
                   >
+                    <Icon name="herunterladen" small />
                     Ganze Liste als Excel
                   </button>
                 </p>

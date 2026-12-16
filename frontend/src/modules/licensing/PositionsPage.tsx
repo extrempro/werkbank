@@ -68,6 +68,7 @@ import {
 } from "../../components/Bulk";
 import { useConfirm } from "../../components/ConfirmDialog";
 import { LicensingHead, LicensingReadOnlyNote, useCanEditLicensing } from "./shared";
+import { Icon } from "../../components/Icon";
 
 /** Ab so vielen Zeilen zeigt die Liste nicht alles auf einmal (design.md, „Lange Listen“). */
 const PAGE = 200;
@@ -705,9 +706,10 @@ export function PositionsPage() {
                 <p>
                   <button
                     type="button"
-                    className="button-link"
+                    className="button button-ghost with-icon"
                     onClick={() => void exportRows(body.ids)}
                   >
+                    <Icon name="herunterladen" small />
                     Ganze Liste als Excel
                   </button>
                 </p>
@@ -970,7 +972,7 @@ export function PositionsPage() {
                                 <th scope="row">
                                   <button
                                     type="button"
-                                    className="button-link fg-pick"
+                                    className="button-link link-title fg-pick"
                                     aria-pressed={isSelected}
                                     onClick={() => choose(String(row.id))}
                                   >

@@ -102,7 +102,7 @@ export function AccountSessions() {
                   </button>
                 ) : (
                   <ConfirmButton
-                    className="button button-link"
+                    className="button button-danger button-dense"
                     disabled={busy}
                     confirm={{
                       title: `${entry.device} abmelden?`,

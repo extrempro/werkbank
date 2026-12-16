@@ -1549,14 +1549,22 @@ function MergePanel({
         )}
         <ul className="ticket-pick-list" aria-live="polite">
           {search.items.map((c) => (
-            <li key={c.number}>
-              <button type="button" className="button button-link" onClick={() => merge(c)}>
-                {ticketLabel(c.number)} {c.subject}
-              </button>
-              <span className="small">
-                {" "}
-                · {c.reporter_name} · {STATUS_LABELS[c.status]}
+            <li key={c.number} className="ticket-pick-item">
+              <span>
+                <strong>{ticketLabel(c.number)}</strong> {c.subject}
+                <span className="small">
+                  {" "}
+                  · {c.reporter_name} · {STATUS_LABELS[c.status]}
+                </span>
               </span>
+              <button
+                type="button"
+                className="button button-secondary button-dense"
+                aria-label={`Zusammenführen mit ${ticketLabel(c.number)} ${c.subject}`}
+                onClick={() => merge(c)}
+              >
+                Zusammenführen
+              </button>
             </li>
           ))}
           {!search.failed && search.items.length === 0 && (

@@ -204,10 +204,11 @@ export function ChangeDetail({
                   {change.status !== "offen" && (
                     <button
                       type="button"
-                      className="button button-link"
+                      className="button button-ghost with-icon"
                       disabled={busy}
                       onClick={() => decide("offen")}
                     >
+                      <Icon name="rueckgaengig" small />
                       Bewertung zurücksetzen
                     </button>
                   )}

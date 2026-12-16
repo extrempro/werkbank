@@ -79,6 +79,7 @@ import {
   type Problem,
 } from "../../components/Field";
 import { AmountFields, amountValue, readAmount, type AmountValue } from "./AmountFields";
+import { Icon } from "../../components/Icon";
 
 interface FormProps {
   /** null: neuen Vertrag anlegen. */
@@ -860,9 +861,10 @@ export function ContractsPage({
                 <p>
                   <button
                     type="button"
-                    className="button-link"
+                    className="button button-ghost with-icon"
                     onClick={() => void exportRows(body.ids)}
                   >
+                    <Icon name="herunterladen" small />
                     Ganze Liste als Excel
                   </button>
                 </p>

@@ -101,6 +101,7 @@ import {
   PdfLink,
   type LinkedEntry,
 } from "./links";
+import { Icon } from "../../components/Icon";
 
 interface FormProps {
   /** null: neue Rechnung erfassen. */
@@ -1291,9 +1292,10 @@ export function InvoicesPage({
                 <p>
                   <button
                     type="button"
-                    className="button-link"
+                    className="button button-ghost with-icon"
                     onClick={() => void exportRows(body.ids)}
                   >
+                    <Icon name="herunterladen" small />
                     Ganze Liste als Excel
                   </button>
                 </p>
@@ -1616,7 +1618,7 @@ export function InvoicesPage({
                                 </span>
                                 <button
                                   type="button"
-                                  className="button-link budget-row-title"
+                                  className="button-link link-title budget-row-title"
                                   aria-current={isSelected ? "true" : undefined}
                                   onClick={openIt}
                                 >

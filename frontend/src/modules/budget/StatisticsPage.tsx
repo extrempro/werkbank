@@ -597,7 +597,7 @@ export function StatisticsPage({ roles }: { roles: readonly string[] }) {
                   <p>
                     <button
                       type="button"
-                      className="button-link"
+                      className="button button-ghost"
                       aria-pressed={allAccounts}
                       onClick={() => setAllAccounts(!allAccounts)}
                     >
@@ -766,7 +766,7 @@ export function StatisticsPage({ roles }: { roles: readonly string[] }) {
                       <li key={entry.id}>
                         <button
                           type="button"
-                          className="button-link stat-saved-open"
+                          className="button-link link-title stat-saved-open"
                           aria-pressed={openSaved?.id === entry.id}
                           onClick={() => {
                             setMessage(null);

@@ -449,7 +449,7 @@ export function ChangesPage({ me }: ChangesPageProps) {
                     {canReview && (
                       <button
                         type="button"
-                        className="button button-link"
+                        className="button button-ghost button-dense"
                         onClick={() => toggleSection(section)}
                       >
                         {allSelected ? "Auswahl aufheben" : "Alle auswählen"}
