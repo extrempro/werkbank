@@ -1,3 +1,4 @@
+import { EmptyList } from "../../components/EmptyList";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { ColumnResetButton, useColumnResize } from "../../components/ColumnResize";
 import {
@@ -602,6 +603,17 @@ export function HardwarePage({ roles }: { roles: readonly string[] }) {
   const bulkReady = bulkField !== "" && (bulkField !== "kind_id" || bulkValue !== "") && !bulkBusy;
   const retireReady = retireReason !== "" && retireWhere !== "" && retireDay !== "" && !bulkBusy;
 
+  const resetFilters =
+    query !== "" || state !== "aktiv" || kindId !== null || warranty !== "" || sortGroup.changed
+      ? () => {
+          setQuery("");
+          setState("aktiv");
+          setKindId(null);
+          setWarranty("");
+          sortGroup.reset();
+        }
+      : undefined;
+
   return (
     <div className="page page-wide">
       <header className="page-head project-head">
@@ -670,21 +682,7 @@ export function HardwarePage({ roles }: { roles: readonly string[] }) {
             options: STATES.map((entry) => ({ value: entry.id, label: entry.label })),
           }}
           moreActive={(kindId === null ? 0 : 1) + (warranty === "" ? 0 : 1)}
-          onReset={
-            query !== "" ||
-            state !== "aktiv" ||
-            kindId !== null ||
-            warranty !== "" ||
-            sortGroup.changed
-              ? () => {
-                  setQuery("");
-                  setState("aktiv");
-                  setKindId(null);
-                  setWarranty("");
-                  sortGroup.reset();
-                }
-              : undefined
-          }
+          onReset={resetFilters}
           extra={<SortGroupFields state={sortGroup} />}
           more={
             <>
@@ -728,9 +726,11 @@ export function HardwarePage({ roles }: { roles: readonly string[] }) {
           )}
           {!listFailed && !shown && <p role="status">Wird geladen …</p>}
           {shown && shown.length === 0 && (
-            <p className="small" role="status">
-              Keine Geräte für diese Auswahl.
-            </p>
+            <EmptyList
+              noun="Geräte"
+              emptyText={state === "aktiv" ? "Noch keine Geräte im Bestand." : undefined}
+              onReset={resetFilters}
+            />
           )}
         </div>
         {shown && shown.length > 0 && (

@@ -71,15 +71,21 @@ function Overview({
             className={
               config.attention
                 ? "start-overview-value start-overview-todo"
-                : "start-overview-value start-overview-ok"
+                : config.neutral
+                  ? "start-overview-value"
+                  : "start-overview-value start-overview-ok"
             }
           >
-            {config.attention ? config.status : "Alles geprüft"}
+            {config.attention || config.neutral ? upperFirst(config.status) : "Alles geprüft"}
           </p>
         </div>
       )}
     </section>
   );
+}
+
+function upperFirst(text: string): string {
+  return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
 export function StartPage({ me, tasks, now = new Date() }: StartPageProps) {

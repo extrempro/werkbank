@@ -40,6 +40,30 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.289.2",
+    date: "2026-12-16",
+    summary: "Kleine Verbesserungen aus der Prüfung der Bedienung.",
+    sections: [
+      {
+        area: "Werkbank",
+        entries: [
+          "Leere Listen sagen jetzt, ob es noch nichts gibt oder ob dein Filter alles ausblendet, und bieten dann gleich „Filter aufheben“ an.",
+          "Sortieren und Gruppieren stehen in allen Listen direkt neben der Suche.",
+          "Die Startseite zeigt bei der M365-Konfiguration nur noch „Alles geprüft“, wenn wirklich schon abgerufen wurde.",
+          "Die Suche bei den IT-Tools sieht aus wie alle anderen Suchfelder.",
+          "Bei den Benachrichtigungen im Konto führt oben ein Pfeil zurück zum Konto.",
+        ],
+      },
+      {
+        area: "Verwaltung",
+        entries: [
+          "Das Audit-Log ist wieder gut lesbar: Namen und Aktionen werden nicht mehr zerquetscht, lange Details klappst du auf. Filter wirken sofort, und du kannst nach allen Bereichen filtern.",
+          "Ist der Abruf aus Microsoft 365 noch nicht eingerichtet, führt dich die Übersicht direkt zu den Verbindungen.",
+        ],
+      },
+    ],
+  },
+  {
     version: "0.289.1",
     date: "2026-12-16",
     summary: "Das Menü reicht wieder bis unten.",

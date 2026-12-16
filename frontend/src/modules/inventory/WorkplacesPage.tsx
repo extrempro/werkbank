@@ -1,3 +1,4 @@
+import { EmptyList } from "../../components/EmptyList";
 import { BackLink } from "../../components/BackLink";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { rowLink } from "../../components/rowLink";
@@ -626,6 +627,15 @@ export function WorkplacesPage({ roles }: { roles: readonly string[] }) {
     );
   };
 
+  const resetFilters =
+    query !== "" || filter !== "alle" || sortGroup.changed
+      ? () => {
+          setQuery("");
+          setFilter("alle");
+          sortGroup.reset();
+        }
+      : undefined;
+
   return (
     <div className="page page-wide">
       <header className="page-head project-head">
@@ -699,24 +709,12 @@ export function WorkplacesPage({ roles }: { roles: readonly string[] }) {
             onChange: setFilter,
             options: WORKPLACE_FILTERS.map((entry) => ({ value: entry.id, label: entry.label })),
           }}
-          onReset={
-            query !== "" || filter !== "alle" || sortGroup.changed
-              ? () => {
-                  setQuery("");
-                  setFilter("alle");
-                  sortGroup.reset();
-                }
-              : undefined
-          }
+          onReset={resetFilters}
           extra={<SortGroupFields state={sortGroup} />}
         />
         <div className="detail-body">
           {!failed && !list && <p role="status">Wird geladen …</p>}
-          {list && list.length === 0 && (
-            <p className="small" role="status">
-              Keine Arbeitsplätze für diese Auswahl.
-            </p>
-          )}
+          {list && list.length === 0 && <EmptyList noun="Arbeitsplätze" onReset={resetFilters} />}
         </div>
         {list && list.length > 0 && (
           <div className="list-head">

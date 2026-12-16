@@ -1,6 +1,6 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { AuditPage } from "./AuditPage";
+import { AuditPage, describeDetails, moduleLabel } from "./AuditPage";
 
 afterEach(() => {
   cleanup();
@@ -31,7 +31,14 @@ describe("AuditPage", () => {
       vi.fn(async () => new Response(JSON.stringify(page), { status: 200 })),
     );
     render(<AuditPage />);
-    expect(await screen.findByText("anmeldung.erfolgreich")).toBeVisible();
+    // Die Aktion bricht nur am Punkt um (<wbr>), der Text bleibt vollständig
+    expect(
+      await screen.findByText(
+        (_, element) =>
+          element?.classList.contains("audit-action-name") === true &&
+          element.textContent === "anmeldung.erfolgreich",
+      ),
+    ).toBeVisible();
     expect(screen.getByText("Ada Admin")).toBeVisible();
     expect(screen.getByText("methode: entra")).toBeVisible();
     expect(screen.getByText("203.0.113.0/24")).toBeVisible();
@@ -73,7 +80,7 @@ describe("AuditPage", () => {
     render(<AuditPage />);
     await screen.findByText("x");
     fireEvent.change(screen.getByLabelText("Gruppieren"), { target: { value: "modul" } });
-    expect(await screen.findByRole("button", { name: /kern.*12 Einträge/ })).toBeVisible();
+    expect(await screen.findByRole("button", { name: /Anmeldung.*12 Einträge/ })).toBeVisible();
     expect(calls.at(-1)).toContain("group=modul");
     fireEvent.click(screen.getByRole("button", { name: /Aktion/ }));
     await screen.findByRole("columnheader", { name: /Aktion/ });
@@ -89,5 +96,13 @@ describe("AuditPage", () => {
     );
     render(<AuditPage />);
     expect(await screen.findByText(/Keine Berechtigung/)).toBeVisible();
+  });
+
+  it("zeigt Details lesbar und Listen mit Lücken", () => {
+    expect(describeDetails({ admin: true, rollen: ["A.Leser", "B.Admin"], methode: "test" })).toBe(
+      "admin: ja; rollen: A.Leser, B.Admin; methode: test",
+    );
+    expect(moduleLabel("budget")).toBe("IT-Budget");
+    expect(moduleLabel("neu")).toBe("neu");
   });
 });

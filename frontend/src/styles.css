@@ -2156,6 +2156,24 @@ tbody tr:last-child td {
   color: var(--farbe-text-leise);
 }
 
+/* Audit-Log: Namen und Module brechen nur zwischen Wörtern um, Aktionen nur am Punkt,
+   lange Details überall (vorher zerquetschten die Details alle anderen Spalten) */
+.table-wrap td.audit-person,
+.table-wrap td.audit-module,
+.table-wrap td.audit-action,
+.table-wrap td.audit-person .person-name-text {
+  overflow-wrap: normal;
+}
+td.details {
+  overflow-wrap: anywhere;
+}
+.audit-details summary {
+  cursor: pointer;
+}
+.audit-details p {
+  margin: 0.25rem 0 0;
+}
+
 .role-label {
   display: block;
   font-weight: 600;
@@ -5012,24 +5030,7 @@ p.badges {
 }
 
 .tool-search {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
   max-width: 28rem;
-  font-size: 0.875rem;
-  font-weight: 600;
-}
-
-.tool-search input {
-  min-height: 44px;
-  padding: 0 10px;
-  border: 1px solid var(--farbe-rand-kontrast);
-  border-radius: 8px;
-  background: var(--farbe-flaeche);
-  color: var(--farbe-text);
-  font: inherit;
-  font-size: 1rem;
-  font-weight: 400;
 }
 
 .tool-cards {
@@ -25407,4 +25408,38 @@ path.wn-warn-stroke {
 .budget-freeze h2,
 .budget-freeze p {
   margin: 0;
+}
+
+/* Leere Liste mit nächstem Schritt (components/EmptyList.tsx) */
+.empty-list {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1rem;
+}
+.empty-list p {
+  margin: 0;
+  color: var(--farbe-text-leise);
+}
+
+/* Audit-Log bei mittlerer Breite (design.md „Breite Tabellen“): Modul, Ergebnis und Herkunft
+   rücken als Unterzeile unter die Aktion */
+.audit-when-narrow {
+  display: none;
+}
+
+.audit-sub {
+  font-family: var(--schrift, inherit);
+  font-size: 0.8125rem;
+  color: var(--farbe-text-leise);
+}
+
+@container (min-width: 761px) and (max-width: 1100px) {
+  .audit-table .audit-col-wide {
+    display: none;
+  }
+
+  .audit-table .audit-when-narrow {
+    display: block;
+  }
 }

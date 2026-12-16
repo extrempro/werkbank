@@ -38,14 +38,23 @@ function shortTime(iso: string | null | undefined): string {
   });
 }
 
-function configTile(overview: Overview): Tile {
+export function configTile(overview: Overview): Tile {
   const open = count(overview.open_changes);
   const snapshot = overview.last_snapshot ?? null;
   return {
     title: "M365-Konfiguration",
     link: "/m365",
-    status: open > 0 ? `${open} offen` : "alles geprüft",
+    // Ohne jeden Abruf gibt es nichts, was „geprüft“ sein könnte
+    status:
+      open > 0
+        ? `${open} offen`
+        : !overview.collector_configured
+          ? "nicht eingerichtet"
+          : snapshot
+            ? "alles geprüft"
+            : "noch kein Abruf",
     attention: open > 0,
+    neutral: open === 0 && (!overview.collector_configured || !snapshot),
     lines: [
       { label: "Überwachte Einstellungen", value: String(count(overview.settings_total)) },
       { label: "Abweichungen vom Soll-Wert", value: String(count(overview.deviations)) },

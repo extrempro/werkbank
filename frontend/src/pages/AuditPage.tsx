@@ -1,3 +1,4 @@
+import { EmptyList } from "../components/EmptyList";
 import { Field } from "../components/Field";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { PersonName } from "../components/PersonName";
@@ -26,10 +27,31 @@ import {
 const EMPTY_FILTER: AuditFilter = { module: "", action: "", since: "", until: "" };
 const MODULES = [
   { value: "", label: "Alle" },
-  { value: "kern", label: "Kern" },
+  { value: "kern", label: "Anmeldung" },
+  { value: "verwaltung", label: "Verwaltung" },
   { value: "m365_config", label: "M365-Konfiguration" },
-  { value: "evergreen", label: "Evergreen" },
+  { value: "evergreen", label: "M365-Neuerungen" },
+  { value: "tenant", label: "M365-Tenant" },
+  { value: "lizenzen", label: "Lizenzverwaltung" },
+  { value: "geraete", label: "Gerätezuordnung" },
+  { value: "bestand", label: "IT-Bestand" },
+  { value: "software", label: "Software" },
+  { value: "tickets", label: "Tickets" },
+  { value: "monitoring", label: "IT-Monitoring" },
+  { value: "doku", label: "Dokumentation" },
+  { value: "budget", label: "IT-Budget" },
+  { value: "projekte", label: "IT-Projekte" },
+  { value: "tools", label: "IT-Tools" },
+  { value: "rueckmeldungen", label: "Rückmeldungen" },
 ];
+const MODULE_LABEL = new Map(
+  MODULES.filter((module) => module.value).map((m) => [m.value, m.label]),
+);
+
+/** Name des Moduls für die Anzeige, unbekannte Kürzel bleiben stehen. */
+export function moduleLabel(module: string): string {
+  return MODULE_LABEL.get(module) ?? module;
+}
 
 type AuditSort = "zeitpunkt" | "person" | "modul" | "aktion" | "ergebnis";
 type AuditGroup = "keine" | "modul" | "person" | "ergebnis";
@@ -62,13 +84,64 @@ function entryCount(count: number): string {
   return count === 1 ? "1 Eintrag" : `${count} Einträge`;
 }
 
-function describeDetails(details: AuditEntry["details"]): string {
+function describeValue(value: unknown): string {
+  if (typeof value === "string") {
+    return value;
+  }
+  if (Array.isArray(value)) {
+    // Listen mit Leerzeichen, damit sie umbrechen (vorher eine lange Zeile ohne Lücke)
+    return value.map(describeValue).join(", ");
+  }
+  if (value === true) {
+    return "ja";
+  }
+  if (value === false) {
+    return "nein";
+  }
+  return JSON.stringify(value);
+}
+
+/** Details lesbar: „Schlüssel: Wert“ je Zeile, Listen durch Komma getrennt. */
+export function describeDetails(details: AuditEntry["details"]): string {
   if (!details) {
     return "";
   }
   return Object.entries(details)
-    .map(([key, value]) => `${key}: ${typeof value === "string" ? value : JSON.stringify(value)}`)
-    .join(", ");
+    .map(([key, value]) => `${key}: ${describeValue(value)}`)
+    .join("; ");
+}
+
+const DETAILS_SHORT = 120;
+
+/** Aktion wie „anmeldung.erfolgreich“: Umbruch nur nach einem Punkt, nie mitten im Wort. */
+function ActionName({ action }: { action: string }) {
+  const parts = action.split(".");
+  return (
+    <span className="audit-action-name">
+      {parts.map((part, index) => (
+        <span key={index}>
+          {part}
+          {index < parts.length - 1 && (
+            <>
+              .<wbr />
+            </>
+          )}
+        </span>
+      ))}
+    </span>
+  );
+}
+
+function Details({ text }: { text: string }) {
+  if (text.length <= DETAILS_SHORT) {
+    return <>{text}</>;
+  }
+  return (
+    <details className="audit-details">
+      <summary>{text.slice(0, DETAILS_SHORT).trimEnd()} …</summary>
+      <p>{text}</p>
+    </details>
+  );
 }
 
 export function AuditPage() {
@@ -124,11 +197,41 @@ export function AuditPage() {
     load(filter, 0, { sort: view.sort, group: view.group });
   }, [filter, load, view.sort, view.group]);
 
+  // Filter wirken sofort wie in allen anderen Listen; Text erst nach einer kurzen Pause
+  useEffect(() => {
+    if (
+      draft.module === filter.module &&
+      draft.action === filter.action &&
+      draft.since === filter.since &&
+      draft.until === filter.until
+    ) {
+      return;
+    }
+    const timer = window.setTimeout(
+      () => {
+        setStatus("loading");
+        setFilter({ ...draft });
+      },
+      draft.action === filter.action ? 0 : 300,
+    );
+    return () => window.clearTimeout(timer);
+  }, [draft, filter]);
+
   const onSubmit = (event: FormEvent) => {
     event.preventDefault();
     setStatus("loading");
     setFilter({ ...draft });
   };
+
+  const filtered =
+    filter.module !== "" || filter.action !== "" || filter.since !== "" || filter.until !== "";
+  const resetFilters = filtered
+    ? () => {
+        setDraft(EMPTY_FILTER);
+        setStatus("loading");
+        setFilter(EMPTY_FILTER);
+      }
+    : undefined;
 
   if (status === "forbidden") {
     return (
@@ -141,7 +244,7 @@ export function AuditPage() {
 
   return (
     <>
-      <p className="module-label">Allgemein</p>
+      <p className="module-label">Verwaltung</p>
       <h1>Audit-Log</h1>
       <p className="lead">Unveränderliches Protokoll aller Aktionen in der Werkbank.</p>
 
@@ -194,9 +297,6 @@ export function AuditPage() {
         </Field>
         <SortGroupFields state={sortGroup} />
         <div className="filter-actions">
-          <button type="submit" className="button button-primary">
-            Anzeigen
-          </button>
           <a
             className="button button-secondary"
             href={`/api/audit/export.xlsx?${auditQuery(filter)}`}
@@ -215,7 +315,7 @@ export function AuditPage() {
       )}
       {status === "loading" && <p role="status">Wird geladen …</p>}
       {status === "ready" && entries.length === 0 && (
-        <p className="empty">Keine Einträge für diese Auswahl.</p>
+        <EmptyList noun="Einträge" onReset={resetFilters} />
       )}
       {entries.length > 0 && (
         <div
@@ -224,7 +324,7 @@ export function AuditPage() {
           role="region"
           aria-label="Audit-Einträge"
         >
-          <table className="table-cards">
+          <table className="table-cards audit-table">
             <caption className="visually-hidden">
               Audit-Einträge, sortiert nach {sortOption?.label},{" "}
               {sortGroup.sort.up ? sortOption?.up : sortOption?.down}
@@ -237,16 +337,18 @@ export function AuditPage() {
                 <SortHeader state={sortGroup} sortKey="person">
                   Person
                 </SortHeader>
-                <SortHeader state={sortGroup} sortKey="modul">
+                <SortHeader state={sortGroup} sortKey="modul" className="audit-col-wide">
                   Modul
                 </SortHeader>
                 <SortHeader state={sortGroup} sortKey="aktion">
                   Aktion
                 </SortHeader>
-                <SortHeader state={sortGroup} sortKey="ergebnis">
+                <SortHeader state={sortGroup} sortKey="ergebnis" className="audit-col-wide">
                   Ergebnis
                 </SortHeader>
-                <th scope="col">Herkunft</th>
+                <th scope="col" className="audit-col-wide">
+                  Herkunft
+                </th>
                 <th scope="col">Details</th>
               </tr>
             </thead>
@@ -257,7 +359,10 @@ export function AuditPage() {
                   {groupKey && sortGroup.group !== "keine" && (
                     <GroupHead
                       colSpan={7}
-                      title={run.key || AUDIT_GROUP_EMPTY[sortGroup.group]}
+                      title={
+                        (sortGroup.group === "modul" ? moduleLabel(run.key) : run.key) ||
+                        AUDIT_GROUP_EMPTY[sortGroup.group]
+                      }
                       meta={entryCount(groupCounts.get(run.key) ?? run.rows.length)}
                       open={open}
                       onToggle={() => groupsOpen.toggle(run.key)}
@@ -269,19 +374,27 @@ export function AuditPage() {
                         <td className="nowrap" data-label="Zeitpunkt">
                           {formatDateTime(entry.occurred_at)}
                         </td>
-                        <td data-label="Person">
+                        <td className="audit-person" data-label="Person">
                           {entry.user ? <PersonName oid={entry.user_oid} name={entry.user} /> : "–"}
                         </td>
-                        <td data-label="Modul">{entry.module}</td>
-                        <td className="mono" data-label="Aktion">
-                          {entry.action}
+                        <td className="audit-module audit-col-wide" data-label="Modul">
+                          {moduleLabel(entry.module)}
                         </td>
-                        <td data-label="Ergebnis">{entry.result}</td>
-                        <td className="mono nowrap" data-label="Herkunft">
+                        <td className="mono audit-action" data-label="Aktion">
+                          <ActionName action={entry.action} />
+                          <span className="audit-sub audit-when-narrow">
+                            {moduleLabel(entry.module)} · {entry.result}
+                            {entry.origin ? ` · ${entry.origin}` : ""}
+                          </span>
+                        </td>
+                        <td className="audit-col-wide" data-label="Ergebnis">
+                          {entry.result}
+                        </td>
+                        <td className="mono nowrap audit-col-wide" data-label="Herkunft">
                           {entry.origin ?? "–"}
                         </td>
                         <td className="details" data-label="Details">
-                          {describeDetails(entry.details)}
+                          <Details text={describeDetails(entry.details)} />
                         </td>
                       </tr>
                     ))}

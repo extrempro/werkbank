@@ -1,3 +1,4 @@
+import { EmptyList } from "../../components/EmptyList";
 import { useEffect, useRef, useState, type RefObject } from "react";
 import {
   ColumnResetButton,
@@ -344,6 +345,15 @@ export function TicketsPage({ access }: { access: TicketAccess }) {
   const viewLabel = (id: View) =>
     counted[id] === undefined ? VIEW_LABELS[id] : `${VIEW_LABELS[id]} · ${counted[id]}`;
 
+  const resetFilters = filtered
+    ? () => {
+        setView("open");
+        setArea(null);
+        setSearch("");
+        sortGroup.reset();
+      }
+    : undefined;
+
   return (
     <div className="page page-wide">
       <header className="page-head project-head">
@@ -436,16 +446,7 @@ export function TicketsPage({ access }: { access: TicketAccess }) {
           }
           moreActive={area !== null ? 1 : 0}
           extra={<SortGroupFields state={sortGroup} />}
-          onReset={
-            filtered
-              ? () => {
-                  setView("open");
-                  setArea(null);
-                  setSearch("");
-                  sortGroup.reset();
-                }
-              : undefined
-          }
+          onReset={resetFilters}
         />
         {failed && (
           <p role="alert" className="hint-box hint-bad">
@@ -457,12 +458,15 @@ export function TicketsPage({ access }: { access: TicketAccess }) {
             Wird geladen …
           </p>
         )}
+        {items && items.length === 0 && (
+          <div className="detail-body">
+            <EmptyList noun="Tickets" emptyText="Keine offenen Tickets." onReset={resetFilters} />
+          </div>
+        )}
         {items && (
           <div className="list-head detail-body">
             <p className="small" role="status">
-              {items.length === 0
-                ? "Keine Tickets für diese Auswahl."
-                : `${items.length} von ${total} Tickets`}
+              {items.length === 0 ? "" : `${items.length} von ${total} Tickets`}
             </p>
             {items.length > 0 && (
               <span className="list-head-actions">

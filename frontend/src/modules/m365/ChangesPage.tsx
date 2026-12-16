@@ -1,3 +1,4 @@
+import { EmptyList } from "../../components/EmptyList";
 import { useEffect, useState } from "react";
 import { FilterBar } from "../../components/FilterBar";
 import { ApiError, formatDateTime, type Me } from "../../api";
@@ -314,6 +315,17 @@ export function ChangesPage({ me }: ChangesPageProps) {
 
   const shown = review.current;
 
+  const resetFilters =
+    filter !== "offen" || place.workload || sortGroup.changed
+      ? () => {
+          pickFilter("offen");
+          if (place.workload) {
+            pickPlace("");
+          }
+          sortGroup.reset();
+        }
+      : undefined;
+
   return (
     <div className="page page-wide">
       <header className="page-head">
@@ -338,17 +350,7 @@ export function ChangesPage({ me }: ChangesPageProps) {
         }}
         moreTitle="Dienst und Bereich"
         moreActive={place.workload ? 1 : 0}
-        onReset={
-          filter !== "offen" || place.workload || sortGroup.changed
-            ? () => {
-                pickFilter("offen");
-                if (place.workload) {
-                  pickPlace("");
-                }
-                sortGroup.reset();
-              }
-            : undefined
-        }
+        onReset={resetFilters}
         extra={<SortGroupFields state={sortGroup} />}
         more={
           groups.length > 0 || place.workload ? (
@@ -421,7 +423,13 @@ export function ChangesPage({ me }: ChangesPageProps) {
       {status === "error" && <p role="alert">Die Änderungen konnten nicht geladen werden.</p>}
       {status === "loading" && <p role="status">Wird geladen …</p>}
       {status === "ready" && entries.length === 0 && (
-        <p className="panel panel-empty">Keine Änderungen für diese Auswahl.</p>
+        <div className="panel panel-empty">
+          <EmptyList
+            noun="Änderungen"
+            emptyText="Keine offenen Änderungen."
+            onReset={resetFilters}
+          />
+        </div>
       )}
 
       {entries.length > 0 && (

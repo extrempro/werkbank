@@ -15,6 +15,7 @@ import {
   type Change,
   type Overview,
 } from "./api";
+import { ADMIN_CONNECTIONS_PATH } from "../../navigation";
 import { ChangesChart } from "./ChangesChart";
 import { Feedback } from "../../components/Feedback";
 
@@ -93,7 +94,15 @@ export function OverviewPage({ me }: OverviewPageProps) {
           {!overview.collector_configured && (
             <p className="hint-box hint-warn">
               Der Abruf aus dem Tenant ist noch nicht eingerichtet. Solange erscheinen hier keine
-              Einstellungen.
+              Einstellungen.{" "}
+              {isAdmin ? (
+                <>
+                  Die Abruf-App trägt der Betrieb ein; ihre Rechte prüfst du in der Verwaltung unter{" "}
+                  <Link to={ADMIN_CONNECTIONS_PATH}>Verbindungen</Link>.
+                </>
+              ) : (
+                "Ein Admin richtet ihn ein."
+              )}
             </p>
           )}
 
