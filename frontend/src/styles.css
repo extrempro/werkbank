@@ -31,6 +31,8 @@
   --farbe-kopf-knopf-rand: #4a5b80;
   --farbe-kopf-leise: #c3cbda;
   --farbe-akzent: #f2a33a;
+  /* Fokusrahmen: mind. 3:1 gegen Fläche und Seitengrund (WCAG 1.4.11); im dunklen Kopf Orange */
+  --farbe-fokus: #b54708;
   --farbe-primaer: #1f57c3;
   --farbe-primaer-dunkel: #163f8f;
   --farbe-auf-primaer: #ffffff;
@@ -87,6 +89,7 @@
 }
 
 :root[data-theme="dunkel"] {
+  --farbe-fokus: #f2a33a;
   --code-schluessel: #ff7b72;
   --code-text: #a5d6ff;
   --code-kommentar: #8b949e;
@@ -217,8 +220,14 @@ a {
 }
 
 :focus-visible {
-  outline: 3px solid var(--farbe-akzent);
+  outline: 3px solid var(--farbe-fokus);
   outline-offset: 2px;
+}
+
+/* Auf dunklem Grund (Kopfleiste, Anmeldeseite) bleibt der Fokusrahmen orange */
+.app-header :focus-visible,
+.login-aside :focus-visible {
+  outline-color: var(--farbe-akzent);
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -510,7 +519,7 @@ a {
 }
 
 .login-button:focus-visible {
-  outline: 3px solid var(--farbe-akzent);
+  outline: 3px solid var(--farbe-fokus);
   outline-offset: 3px;
 }
 
@@ -1869,7 +1878,7 @@ a {
 }
 
 .theme-options input:focus-visible + span {
-  outline: 3px solid var(--farbe-akzent);
+  outline: 3px solid var(--farbe-fokus);
   outline-offset: 2px;
 }
 
@@ -2106,13 +2115,8 @@ th {
 }
 
 .col-resize:focus-visible {
-  outline: 3px solid var(--farbe-akzent);
+  outline: 3px solid var(--farbe-fokus);
   outline-offset: -3px;
-}
-
-.col-reset {
-  display: flex;
-  margin: 0 0 6px auto;
 }
 
 .table-sticky thead th {
@@ -4922,7 +4926,7 @@ p.badges {
 }
 
 .tree-summary:focus-visible {
-  outline: 3px solid var(--farbe-akzent);
+  outline: 3px solid var(--farbe-fokus);
   outline-offset: -3px;
 }
 
@@ -7034,7 +7038,7 @@ td > .budget-row-actions {
 }
 
 .health-cube-button:focus-visible {
-  outline: 3px solid var(--farbe-akzent);
+  outline: 3px solid var(--farbe-fokus);
   outline-offset: 2px;
 }
 
@@ -8403,7 +8407,7 @@ td > .budget-row-actions {
 }
 
 .kpi-button:focus-visible {
-  outline: 3px solid var(--farbe-akzent);
+  outline: 3px solid var(--farbe-fokus);
   outline-offset: 2px;
 }
 
@@ -15047,7 +15051,7 @@ html:has(.ticket-composer) {
 }
 
 .mail-recipients:focus-within {
-  outline: 3px solid var(--farbe-akzent);
+  outline: 3px solid var(--farbe-fokus);
   outline-offset: 1px;
 }
 
@@ -22918,7 +22922,10 @@ body.is-resizing * {
 .list-head-actions {
   display: flex;
   flex-wrap: wrap;
+  justify-content: flex-end;
   gap: 8px;
+  /* rutscht bei wenig Platz in die nächste Zeile, bleibt dann rechts */
+  margin-left: auto;
 }
 
 .selection-bar {

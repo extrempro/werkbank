@@ -478,6 +478,7 @@ export function PositionsPage({ roles }: { roles: readonly string[] }) {
               {paged.total === 1 ? "Stelle" : "Stellen"}
             </p>
             <span className="list-head-actions">
+              <ColumnResetButton state={columns} />
               {canEdit && (
                 <button
                   type="button"
@@ -499,7 +500,6 @@ export function PositionsPage({ roles }: { roles: readonly string[] }) {
         )}
         {list && list.length > 0 && (
           <>
-            <ColumnResetButton state={columns} />
             <div
               className="table-wrap card-wrap table-sticky"
               role="region"

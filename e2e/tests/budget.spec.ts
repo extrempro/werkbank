@@ -1363,3 +1363,59 @@ test("Ohne Budget-Rolle gibt es den Bereich und die Daten nicht", async ({
     expect((await page.request.get(path)).status()).toBe(403);
   }
 });
+
+test("Spaltenbreiten ändern und in der Trefferzeile zurücksetzen", async ({
+  page,
+}, testInfo) => {
+  // Griffe gibt es nur in der Tabellenansicht am PC; Tablet und Handy zeigen hier Karten
+  test.skip(testInfo.project.name !== "desktop", "Kartenansicht ohne Griffe");
+  await loginAs(page, ["Budget.Manager"], "Sina Spalte");
+  const headers = { Origin: ORIGIN };
+  const suffix = `${Date.now()}`.slice(-6);
+  const account = await (
+    await page.request.post("/api/budget/accounts", {
+      data: {
+        number: `S${suffix}`,
+        name: `Spalten ${suffix}`,
+        kind: "laufend",
+      },
+      headers,
+    })
+  ).json();
+  const partner = await (
+    await page.request.post("/api/budget/partners", {
+      data: { name: `Spalten Partner ${suffix}` },
+      headers,
+    })
+  ).json();
+  const year = (await (await page.request.get("/api/budget/settings")).json())
+    .current_year;
+  await page.request.post("/api/budget/items", {
+    data: {
+      account_id: account.id,
+      partner_id: partner.id,
+      name: `Spaltenposten ${suffix}`,
+      amount_cents: 10_000,
+      start_year: year,
+      end_year: year,
+    },
+    headers,
+  });
+
+  await page.goto("/budget/posten");
+  const reset = page.getByRole("button", {
+    name: "Spaltenbreiten zurücksetzen",
+  });
+  await expect(page.getByRole("table").first()).toBeVisible();
+  await expect(reset).toHaveCount(0);
+  const handle = page.locator(".col-resize").first();
+  await handle.focus();
+  await page.keyboard.press("ArrowRight");
+  await page.keyboard.press("ArrowRight");
+  // Der Knopf steht in der Zeile mit der Trefferzahl, nicht über der Tabelle
+  const head = page.locator(".list-head").filter({ has: reset });
+  await expect(head.getByRole("status")).toContainText("Budgetposten");
+  await expectNoA11yViolations(page);
+  await reset.click();
+  await expect(reset).toHaveCount(0);
+});

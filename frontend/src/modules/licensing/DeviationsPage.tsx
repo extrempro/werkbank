@@ -286,17 +286,19 @@ export function DeviationsPage() {
         </p>
       )}
       {data && entries.length > 0 && (
-        <p className="small fg-count" role="status">
-          {filtered ? `${shown.length} von ${entries.length}` : entries.length}{" "}
-          {entries.length === 1 ? "Abweichung" : "Abweichungen"}
-        </p>
+        <div className="list-head">
+          <p className="small fg-count" role="status">
+            {filtered ? `${shown.length} von ${entries.length}` : entries.length}{" "}
+            {entries.length === 1 ? "Abweichung" : "Abweichungen"}
+          </p>
+          {shown.length > 0 && <ColumnResetButton state={columns} />}
+        </div>
       )}
       {entries.length > 0 && shown.length === 0 && (
         <p className="empty">Keine Abweichung passt zu Suche und Filter.</p>
       )}
       {shown.length > 0 && (
         <>
-          <ColumnResetButton state={columns} />
           <div
             className="table-wrap card-wrap table-sticky"
             role="region"

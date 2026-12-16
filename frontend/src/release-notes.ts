@@ -40,6 +40,33 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.289.0",
+    date: "2026-12-16",
+    summary:
+      "„Spaltenbreiten zurücksetzen“ steht jetzt bei den Knöpfen der Liste, und der Rahmen um das gerade gewählte Element ist besser zu sehen.",
+    sections: [
+      {
+        area: "Werkbank",
+        entries: [
+          "Hast du in einer breiten Liste Spalten breiter oder schmaler gezogen, findest du „Spaltenbreiten zurücksetzen“ jetzt in der Zeile mit der Zahl der Treffer, bei „Excel-Export“ und den anderen Knöpfen der Liste.",
+          "Wenn du mit der Tastatur arbeitest, ist der Rahmen um das gewählte Element im hellen Design jetzt dunkler und damit deutlich besser zu erkennen.",
+        ],
+        images: [
+          {
+            file: "0.289.0-spaltenbreiten-vorher.webp",
+            alt: "Liste der Budgetposten: „Spaltenbreiten zurücksetzen“ steht allein über der Tabelle, die Knöpfe der Liste darüber.",
+            label: "Vorher",
+          },
+          {
+            file: "0.289.0-spaltenbreiten-nachher.webp",
+            alt: "Liste der Budgetposten: „Spaltenbreiten zurücksetzen“ steht bei „Angezeigte wählen“ und „Excel-Export“ unter der Trefferzahl.",
+            label: "Nachher",
+          },
+        ],
+      },
+    ],
+  },
+  {
     version: "0.288.0",
     date: "2026-12-16",
     summary: "Knöpfe sehen jetzt wie Knöpfe aus, nicht mehr wie Links.",

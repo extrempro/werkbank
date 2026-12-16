@@ -740,6 +740,7 @@ export function HardwarePage({ roles }: { roles: readonly string[] }) {
               {paged.total === 1 ? "Gerät" : "Geräte"}
             </p>
             <span className="list-head-actions">
+              <ColumnResetButton state={columns} />
               {canEdit && (
                 <button
                   type="button"
@@ -759,7 +760,6 @@ export function HardwarePage({ roles }: { roles: readonly string[] }) {
             </span>
           </div>
         )}
-        {shown && shown.length > 0 && <ColumnResetButton state={columns} />}
         {shown && shown.length > 0 && (
           <div
             className="table-wrap card-wrap table-sticky"

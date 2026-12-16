@@ -871,6 +871,7 @@ export function PositionsPage() {
             {all.length === 1 ? "Stelle" : "Stellen"}
           </p>
           <span className="list-head-actions">
+            {shown.length > 0 && <ColumnResetButton state={columns} />}
             {canEdit && shown.length > 0 && (
               <button
                 type="button"
@@ -901,7 +902,6 @@ export function PositionsPage() {
             )}
             {shown.length > 0 && (
               <>
-                <ColumnResetButton state={columns} />
                 <div
                   className="table-wrap card-wrap table-sticky"
                   role="region"
