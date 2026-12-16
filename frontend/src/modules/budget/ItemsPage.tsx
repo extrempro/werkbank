@@ -1584,6 +1584,7 @@ export function ItemsPage({
           </p>
           {rows.length > 0 && (
             <span className="list-head-actions">
+              <ColumnResetButton state={columns} />
               {canEdit && (
                 <button
                   type="button"
@@ -1617,7 +1618,6 @@ export function ItemsPage({
           style={{ "--case-split": split } as CSSProperties}
         >
           <div className="panel case-list">
-            <ColumnResetButton state={columns} />
             <div className="case-scroll">
               {all.length > 0 && rows.length === 0 && (
                 <p className="empty">Kein Budgetposten passt zu Suche und Filter.</p>

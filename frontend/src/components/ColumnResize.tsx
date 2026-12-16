@@ -339,7 +339,7 @@ export function ColumnResetButton({ state }: { state: ColumnResize }) {
     return null;
   }
   return (
-    <button type="button" className="button button-ghost col-reset with-icon" onClick={state.reset}>
+    <button type="button" className="button button-ghost with-icon" onClick={state.reset}>
       <Icon name="rueckgaengig" small />
       Spaltenbreiten zurücksetzen
     </button>

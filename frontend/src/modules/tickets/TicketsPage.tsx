@@ -1,5 +1,9 @@
-import { useEffect, useRef, useState } from "react";
-import { ColumnResetButton, useColumnResize } from "../../components/ColumnResize";
+import { useEffect, useRef, useState, type RefObject } from "react";
+import {
+  ColumnResetButton,
+  useColumnResize,
+  type ColumnResize,
+} from "../../components/ColumnResize";
 import { rowLink } from "../../components/rowLink";
 import { errorText, formatDateTime } from "../../api";
 import { FilterBar } from "../../components/FilterBar";
@@ -331,6 +335,7 @@ export function TicketsPage({ access }: { access: TicketAccess }) {
   };
   const filtered = view !== "open" || area !== null || search.trim() !== "" || sortGroup.changed;
   const showArea = access.areas.length > 1;
+  const columnWidths = useTicketColumns(items ?? [], showArea);
   const colors = colorsOf(access.areas);
   // Zahlen der Schnellfilter direkt in der Auswahl
   const counted: Partial<Record<View, number>> = counts
@@ -459,21 +464,27 @@ export function TicketsPage({ access }: { access: TicketAccess }) {
                 ? "Keine Tickets für diese Auswahl."
                 : `${items.length} von ${total} Tickets`}
             </p>
-            {canBulk && items.length > 0 && (
+            {items.length > 0 && (
               <span className="list-head-actions">
-                <button
-                  type="button"
-                  className="button button-secondary"
-                  onClick={() => selection.toggleVisible(!selection.allVisible)}
-                >
-                  {selection.allVisible ? "Auswahl der angezeigten aufheben" : "Angezeigte wählen"}
-                </button>
+                <ColumnResetButton state={columnWidths.state} />
+                {canBulk && (
+                  <button
+                    type="button"
+                    className="button button-secondary"
+                    onClick={() => selection.toggleVisible(!selection.allVisible)}
+                  >
+                    {selection.allVisible
+                      ? "Auswahl der angezeigten aufheben"
+                      : "Angezeigte wählen"}
+                  </button>
+                )}
               </span>
             )}
           </div>
         )}
         {items && items.length > 0 && (
           <TicketTable
+            columnWidths={columnWidths}
             items={items}
             showArea={showArea}
             colors={colors}
@@ -616,6 +627,29 @@ export function TicketsPage({ access }: { access: TicketAccess }) {
  * am Zeilenanfang ein Streifen in der Farbe des Bereichs, mit `meOid` sind eigene Tickets
  * hervorgehoben („Du“, fetter Betreff, getönte Zeile).
  */
+interface TicketColumns {
+  ref: RefObject<HTMLTableElement | null>;
+  state: ColumnResize;
+}
+
+function ticketColumnFlags(items: readonly TicketItem[]) {
+  return {
+    showCategory: items.some((t) => t.category),
+    showDue: items.some((t) => t.sla_solution_due),
+  };
+}
+
+/** Spaltenbreiten der Ticketliste, je nach gezeigten Spalten gemerkt. */
+function useTicketColumns(items: readonly TicketItem[], showArea: boolean): TicketColumns {
+  const { showCategory, showDue } = ticketColumnFlags(items);
+  const ref = useRef<HTMLTableElement>(null);
+  const state = useColumnResize(
+    ref,
+    `tickets${showArea ? "-bereich" : ""}${showCategory ? "-kategorie" : ""}${showDue ? "-frist" : ""}`,
+  );
+  return { ref, state };
+}
+
 export function TicketTable({
   items,
   showArea,
@@ -624,6 +658,7 @@ export function TicketTable({
   selection,
   sortGroup,
   grouping,
+  columnWidths,
 }: {
   items: TicketItem[];
   showArea: boolean;
@@ -635,9 +670,10 @@ export function TicketTable({
   sortGroup?: SortGroup<TicketSort, TicketGroup>;
   /** Gruppen wie vom Server geliefert */
   grouping?: TicketGrouping;
+  /** Spaltenbreiten aus der Seite (Knopf zum Zurücksetzen in der Zeile mit der Trefferzahl) */
+  columnWidths?: TicketColumns;
 }) {
-  const showCategory = items.some((t) => t.category);
-  const showDue = items.some((t) => t.sla_solution_due);
+  const { showCategory, showDue } = ticketColumnFlags(items);
   const groupsOpen = useClosedGroups(grouping?.group ?? "keine");
   const counts = new Map((grouping?.counts ?? []).map((entry) => [entry.key, entry.count]));
   const columnCount =
@@ -646,14 +682,11 @@ export function TicketTable({
   const caption = sortOption
     ? `Tickets, sortiert nach ${sortOption.label}, ${sortGroup?.sort.up ? sortOption.up : sortOption.down}`
     : "Tickets, zuletzt geändert zuerst";
-  const columnsRef = useRef<HTMLTableElement>(null);
-  const columns = useColumnResize(
-    columnsRef,
-    `tickets${showArea ? "-bereich" : ""}${showCategory ? "-kategorie" : ""}${showDue ? "-frist" : ""}`,
-  );
+  const own = useTicketColumns(items, showArea);
+  const { ref: columnsRef, state: columns } = columnWidths ?? own;
   return (
     <>
-      <ColumnResetButton state={columns} />
+      {!columnWidths && <ColumnResetButton state={columns} />}
       <div
         className="table-wrap table-sticky card-wrap"
         tabIndex={0}

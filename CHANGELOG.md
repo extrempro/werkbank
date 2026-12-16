@@ -4,6 +4,16 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.289.0] – 2026-12-16
+
+### Geändert
+
+- **Spaltenbreiten zurücksetzen:** Der Knopf steht in allen breiten Listen in der Zeile mit der Trefferzahl bei den Knöpfen der Liste, nicht mehr allein über der Tabelle (Budgetposten, Rechnungen, Hardware, Arbeitsplätze, Stellen im IT-Bestand und in der Lizenzverwaltung, Abweichungen, FortiGate-Policies und -Objekte, Tickets). Knöpfe der Liste rücken bei wenig Platz rechtsbündig in die nächste Zeile. E2E-Test für Ziehen und Zurücksetzen.
+
+### Barrierefreiheit
+
+- **Fokusrahmen:** Eigene Farbe `--farbe-fokus`; im hellen Thema dunkles Orange (mind. 4,6:1 gegen Fläche, Seitengrund und Auswahl statt etwa 2:1), in Kopfleiste, Anmeldeseite und dunklem Thema weiter helles Orange (WCAG 1.4.11).
+
 ## [0.288.0] – 2026-12-16
 
 ### Geändert

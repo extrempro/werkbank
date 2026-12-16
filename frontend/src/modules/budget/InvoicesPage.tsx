@@ -1485,6 +1485,7 @@ export function InvoicesPage({
           </p>
           {shown.length > 0 && (
             <span className="list-head-actions">
+              <ColumnResetButton state={columns} />
               {canEdit && (
                 <button
                   type="button"
@@ -1523,7 +1524,6 @@ export function InvoicesPage({
           style={{ "--case-split": split } as CSSProperties}
         >
           <div className="panel case-list">
-            <ColumnResetButton state={columns} />
             <div className="case-scroll">
               {entries.length > 0 && shown.length === 0 && (
                 <p className="empty">Keine Rechnung passt zu Suche und Filter.</p>
