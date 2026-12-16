@@ -147,6 +147,7 @@ def test_plan_type_in_bulk_edit_and_export(db: Session) -> None:
         .order_by(AuditLog.id.desc())
     ).first()
     assert entry is not None
+    assert entry.details is not None
     assert entry.details["wert"] == "geplant"
     assert entry.details["geaenderte_posten"] == sorted(ids)
 
