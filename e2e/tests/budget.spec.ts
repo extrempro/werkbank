@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import "./zz-diag";
 import {
   BASE_URL,
   chooseFilter,
