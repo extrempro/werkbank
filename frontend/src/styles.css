@@ -2162,7 +2162,9 @@ tbody tr:last-child td {
 .table-wrap td.audit-module,
 .table-wrap td.audit-action,
 .table-wrap td.audit-person .person-name-text {
-  overflow-wrap: normal;
+  /* break-word statt anywhere: Die Spalte wird so breit wie das längste Wort, bricht ein Wort
+     aber doch, wenn es allein nicht passt (Karten am Handy) */
+  overflow-wrap: break-word;
 }
 td.details {
   overflow-wrap: anywhere;
