@@ -287,6 +287,8 @@ def test_expected_costs_and_overview(db: Session) -> None:
             "amount_cents": amount,
             "start_year": start,
             "end_year": end,
+            # Geplant zählt nur, was eingeplant ist (Ungeplantes hat keinen Plan)
+            "plan_type": "geplant",
         }
         created = post(manager, "/items", body)
         assert created.status_code == 201, created.text
@@ -1037,6 +1039,7 @@ def test_status_follows_invoice_lines(db: Session) -> None:
             "amount_cents": 1_800_000,
             "start_year": year,
             "end_year": year,
+            "plan_type": "geplant",
         },
     ).json()
 

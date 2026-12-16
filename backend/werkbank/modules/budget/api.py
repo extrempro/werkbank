@@ -64,11 +64,14 @@ from werkbank.modules.budget.plan import (
     ITEM_OPEN,
     PLAN_FIX,
     PLAN_PLANNED,
+    PLAN_UNPLANNED,
     PlanType,
     YearLines,
     expected_in,
     forecast,
     item_status,
+    plan_in,
+    plan_type_in,
     runs_in,
     suggest_plan_type,
 )
@@ -84,11 +87,13 @@ from werkbank.modules.budget.settings import (
 )
 from werkbank.modules.budget.statistics import (
     CONTRACT_SOON_DAYS,
+    Projection,
     actual_until,
     compare_accounts,
     contract_weights,
     cutoff_for,
     elapsed_months,
+    plan_status,
     project_year,
     summarize_contracts,
     summarize_year,
@@ -342,6 +347,8 @@ class ItemRow(BaseModel):
     closed_by_invoice: bool = False
     # Zahl der laufenden Verträge, die diesem Posten zugeordnet sind
     contracts: int
+    # Planart in diesem Geschäftsjahr (läuft ein Posten weiter, ab dem zweiten Jahr Fixkosten)
+    plan_type: str = PLAN_PLANNED
 
 
 class Totals(BaseModel):
@@ -359,6 +366,43 @@ class StatusCounts(BaseModel):
     open: int
     invoiced: int
     closed: int
+
+
+class PlanTypeOut(BaseModel):
+    plan_type: str
+    # None bei ungeplant: Ungeplantes hat keinen Plan
+    plan_cents: int | None
+    actual_cents: int
+    expected_cents: int
+    items: int
+
+
+class UnplannedOut(BaseModel):
+    id: int
+    number: str
+    name: str
+    partner_name: str | None
+    created_at: datetime
+    expected_cents: int
+
+
+class PlanStatusOut(BaseModel):
+    """Planung und Ist eines Geschäftsjahrs nach Planart, mit Rahmen, Puffer und Spielraum."""
+
+    # Rahmen des Geschäftsjahrs; None, wenn keiner eingetragen ist
+    frame_cents: int | None
+    types: list[PlanTypeOut]
+    # Geplant: Fixkosten und geplant zusätzlich
+    planned_cents: int
+    actual_cents: int
+    # Erwartet bis zum Ende des Jahrs, mit Verträgen ohne Budgetposten
+    expected_cents: int
+    loose_contracts_cents: int
+    # Rahmen minus Geplant (Puffer für Ungeplantes) und Rahmen minus Erwartet (Spielraum)
+    buffer_cents: int | None
+    room_cents: int | None
+    # Zuletzt angelegte ungeplante Posten (höchstens drei)
+    unplanned_recent: list[UnplannedOut]
 
 
 class OverviewOut(BaseModel):
@@ -383,6 +427,62 @@ class OverviewOut(BaseModel):
     statuses: StatusCounts
     # Rechnungen dieses Jahres, die noch auf die Prüfung warten
     open_invoices: int
+    # Planung und Ist nach Planart
+    plan: PlanStatusOut
+
+
+UNPLANNED_RECENT = 3
+
+
+def _plan_status_out(
+    db: DbDep,
+    items: list[BudgetItem],
+    year: int,
+    lines: dict[tuple[int, int], YearLines],
+    projection: Projection,
+) -> PlanStatusOut:
+    status_ = plan_status(items, year, lines, projection)
+    frame = db.get(BudgetFrame, year)
+    frame_cents = frame.amount_cents if frame is not None else None
+    unplanned = sorted(
+        (
+            item
+            for item in items
+            if plan_type_in(item, year) == PLAN_UNPLANNED and item.id in status_.expected_items
+        ),
+        key=lambda item: (item.created_at, item.id),
+        reverse=True,
+    )[:UNPLANNED_RECENT]
+    return PlanStatusOut(
+        frame_cents=frame_cents,
+        types=[
+            PlanTypeOut(
+                plan_type=kind,
+                plan_cents=None if kind == PLAN_UNPLANNED else entry.plan_cents,
+                actual_cents=entry.actual_cents,
+                expected_cents=entry.expected_cents,
+                items=entry.items,
+            )
+            for kind, entry in status_.types.items()
+        ],
+        planned_cents=status_.planned_cents,
+        actual_cents=status_.actual_cents,
+        expected_cents=status_.expected_cents,
+        loose_contracts_cents=status_.loose_contracts_cents,
+        buffer_cents=None if frame_cents is None else frame_cents - status_.planned_cents,
+        room_cents=None if frame_cents is None else frame_cents - status_.expected_cents,
+        unplanned_recent=[
+            UnplannedOut(
+                id=item.id,
+                number=item_number(item.number_year, item.number_seq),
+                name=item.name,
+                partner_name=item.partner.name if item.partner is not None else None,
+                created_at=item.created_at,
+                expected_cents=status_.expected_items[item.id],
+            )
+            for item in unplanned
+        ],
+    )
 
 
 def settings_out(settings: BudgetSettings) -> SettingsOut:
@@ -813,7 +913,8 @@ def _overview(db: DbDep, year: int) -> OverviewOut:
     invoices = item_invoices(db)
     items: list[ItemRow] = []
     for item in _items(db, accounts):
-        expected = expected_in(item, year)
+        # Geplant: Ungeplantes hat keinen Plan (Planart)
+        expected = plan_in(item, year)
         year_lines = lines.get((item.id, year))
         status_text = item_status(item, year, year_lines)
         spent = year_lines.actual_cents if year_lines else 0
@@ -835,16 +936,18 @@ def _overview(db: DbDep, year: int) -> OverviewOut:
                     invoices=invoices,
                 ),
                 expected_cents=expected,
-                previous_cents=expected_in(item, year - 1),
+                previous_cents=plan_in(item, year - 1),
                 actual_cents=spent,
                 forecast_cents=forecast(expected, spent, closed),
                 status=status_text,
                 closed_by_hand=bool(year_lines and year_lines.closed_by_hand),
                 closed_by_invoice=bool(year_lines and year_lines.closed_by_invoice),
                 contracts=contracts.get(item.id, 0),
+                plan_type=plan_type_in(item, year),
             )
         )
-    projection = project_year(db, _items(db, accounts), year, settings.start_month, today)
+    all_items = _items(db, accounts)
+    projection = project_year(db, all_items, year, settings.start_month, today)
     rows = []
     for account in accounts.values():
         own = [entry for entry in items if entry.item.account_id == account.id]
@@ -905,6 +1008,7 @@ def _overview(db: DbDep, year: int) -> OverviewOut:
             closed=states.count(ITEM_CLOSED),
         ),
         open_invoices=open_invoices,
+        plan=_plan_status_out(db, all_items, year, lines, projection),
     )
 
 
@@ -3687,7 +3791,7 @@ def query_statistic(body: StatisticQuery, user: Reader, db: DbDep) -> StatisticO
     ids = [item.id for item in chosen]
     for item in chosen:
         for year in years:
-            amount = expected_in(item, year)
+            amount = plan_in(item, year)
             if amount is not None:
                 plan.setdefault(year, {})[item.id] = amount
     if ids and years:
@@ -3797,6 +3901,8 @@ class StatisticSummaryOut(BaseModel):
     accounts: list[SummaryAccount]
     partners: list[SummaryPartner]
     contracts: SummaryContracts
+    # Planung und Ist nach Planart
+    plan: PlanStatusOut
 
 
 class CompareValue(BaseModel):
@@ -3860,6 +3966,9 @@ def statistic_summary(
     partner_names = {row.id: row.name for row in db.scalars(select(BudgetPartner)).all()}
     contracts = summarize_contracts(db, today)
     projection = project_year(db, items, chosen, settings.start_month, today)
+    plan = _plan_status_out(
+        db, items, chosen, _year_lines(db, [chosen], settings.start_month), projection
+    )
     rows = [
         SummaryAccount(
             account=account_out(account),
@@ -3926,6 +4035,7 @@ def statistic_summary(
                 for entry in contracts.next
             ],
         ),
+        plan=plan,
     )
 
 

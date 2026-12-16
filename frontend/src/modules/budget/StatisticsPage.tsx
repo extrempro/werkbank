@@ -8,8 +8,10 @@ import { Link } from "../../components/Link";
 import { SearchField } from "../../components/SearchField";
 import { Tabs, tabIds } from "../../components/Tabs";
 import { useSearchParam } from "../../router";
+import { PlanStatusPanel } from "./PlanStatus";
 import {
   BUDGET_EDITOR_ROLES,
+  BUDGET_MANAGER_ROLE,
   KIND_LABELS,
   deleteStatistic,
   fetchBudgetSettings,
@@ -462,6 +464,13 @@ export function StatisticsPage({ roles }: { roles: readonly string[] }) {
               aria-labelledby={tabIds("statistik", "jahr").tab}
               className="stat-panel"
             >
+              <PlanStatusPanel
+                plan={summary.plan}
+                year={summary.year}
+                yearLabel={label}
+                yearName={summary.year_name}
+                canSetFrame={roles.includes(BUDGET_MANAGER_ROLE)}
+              />
               <section className="panel budget-section" aria-labelledby="statistik-weg">
                 <h2 id="statistik-weg">
                   {isCurrent

@@ -40,6 +40,43 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.286.0",
+    date: "2026-12-16",
+    summary:
+      "Übersicht und Statistik zeigen jetzt Planung und Ist: Rahmen, Geplant, Erwartet und Spielraum je Planart.",
+    sections: [
+      {
+        area: "IT-Budget",
+        entries: [
+          "Oben in der Übersicht steht „Planung und Ist“: der Rahmen des Jahres, was geplant ist, was du bis zum Jahresende erwarten musst und wie viel Spielraum bleibt.",
+          "Ein Balken zeigt, wie sich der Rahmen auf Fixkosten, geplant zusätzlich, Ungeplantes und den noch freien Puffer verteilt.",
+          "Die Tabelle nennt je Planart Plan, Ist, Erwartet und die Abweichung. Bei „Ungeplant“ siehst du, wie viel vom Puffer schon verbraucht ist, und mit einem Klick die Posten dazu.",
+          "Ungeplante Posten zählen nicht mehr zum Geplanten, wohl aber zu Ist und Erwartet. So siehst du, wo Ungeplantes ein Konto belastet.",
+          "Läuft ein Posten über sein erstes Jahr hinaus weiter, zählt er ab dem zweiten Jahr zu den Fixkosten.",
+          "Dieselbe Auswertung steht in der Statistik im Reiter „Jahr“.",
+        ],
+        images: [
+          {
+            file: "0.286.0-planung-ist-vorher.webp",
+            alt: "Vorher: Oben in der Übersicht standen vier Kennzahlen Geplant, Ist, Hochrechnung und Budgetposten",
+            caption: "Vorher",
+          },
+          {
+            file: "0.286.0-planung-ist-nachher.webp",
+            alt: "Nachher: Planung und Ist mit Rahmen, Geplant, Erwartet, Spielraum, einem Balken und der Tabelle je Planart",
+            caption: "Nachher",
+          },
+        ],
+      },
+      {
+        area: "Barrierefreiheit",
+        entries: [
+          "Bei mehr als 99 Aufgaben oder Benachrichtigungen sagt der Screenreader jetzt dasselbe an, was oben rechts steht: „99+“.",
+        ],
+      },
+    ],
+  },
+  {
     version: "0.285.0",
     date: "2026-12-16",
     summary: "Die Kosten eines Vertrags verteilen sich jetzt auf alle seine Budgetposten.",

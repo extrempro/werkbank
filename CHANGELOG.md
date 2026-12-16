@@ -4,6 +4,18 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.286.0] – 2026-12-16
+
+### Neu
+
+- **IT-Budget, Planung und Ist:** Übersicht und Statistik (Reiter „Jahr“) zeigen Rahmen, Geplant, Erwartet bis Jahresende und Spielraum, einen Balken über den Rahmen und je Planart Plan, Ist, Erwartet, Abweichung und Zahl der Posten, dazu den Puffer für Ungeplantes und die zuletzt ungeplant dazugekommenen Posten (`plan` in `GET /api/budget/overview` und `GET /api/budget/statistics/summary`, `statistics.plan_status`). Komponente `PlanStatusPanel`. Info-Symbole `budget.erwartet`, `budget.puffer`, `budget.spielraum`.
+- **IT-Budget, Budgetposten:** Filter Planart aus der Adresse (`?planart=`). Planart je Geschäftsjahr: Wer weiterläuft, zählt ab dem zweiten Jahr zu den Fixkosten (`plan.plan_type_in`, `plan_type` an den Zeilen der Übersicht).
+
+### Geändert
+
+- **Kopfzeile, Barrierefreiheit:** Aufgaben und Glocke nennen ab 100 Einträgen im zugänglichen Namen dieselbe Zahl wie sichtbar („99+“, WCAG 2.5.3).
+- **IT-Budget, Geplant:** Ungeplante Posten haben keinen Plan (`plan.plan_in`); Geplant in Übersicht, Konten, Budgetposten, Statistik, Jahresvergleich und Tags zählt nur Fixkosten und geplant zusätzlich. Die Mehrjahresübersicht bleibt bei den erwarteten Kosten aller Posten. Die Kennzahlen oben in der Übersicht weichen „Planung und Ist“; Ist, Hochrechnung und Status der Posten stehen als Zeile darunter.
+
 ## [0.285.0] – 2026-12-16
 
 ### Neu

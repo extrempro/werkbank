@@ -30,6 +30,7 @@ import {
   type Item,
   type Overview,
   type Partner,
+  type PlanStatus,
 } from "./api";
 import { BudgetOverviewPage } from "./BudgetOverviewPage";
 import { BudgetSettingsPage } from "./BudgetSettingsPage";
@@ -131,6 +132,37 @@ const server: Item = {
   plan_type: "ungeplant",
 };
 
+function planStatus(overrides: Partial<PlanStatus> = {}): PlanStatus {
+  return {
+    frame_cents: null,
+    types: [
+      {
+        plan_type: "fix",
+        plan_cents: 1_190_000,
+        actual_cents: 0,
+        expected_cents: 1_190_000,
+        items: 1,
+      },
+      { plan_type: "geplant", plan_cents: 0, actual_cents: 0, expected_cents: 0, items: 0 },
+      {
+        plan_type: "ungeplant",
+        plan_cents: null,
+        actual_cents: 0,
+        expected_cents: 5_000_050,
+        items: 1,
+      },
+    ],
+    planned_cents: 1_190_000,
+    actual_cents: 0,
+    expected_cents: 6_190_050,
+    loose_contracts_cents: 0,
+    buffer_cents: null,
+    room_cents: null,
+    unplanned_recent: [],
+    ...overrides,
+  };
+}
+
 function overview(overrides: Partial<Overview> = {}): Overview {
   return {
     settings,
@@ -198,6 +230,7 @@ function overview(overrides: Partial<Overview> = {}): Overview {
     projection: { running_cents: 0, investment_cents: 0, total_cents: 0 },
     statuses: { open: 1, invoiced: 1, closed: 0 },
     open_invoices: 0,
+    plan: planStatus(),
     ...overrides,
   };
 }
@@ -476,6 +509,19 @@ describe("Budgetposten", () => {
     expect(dialog).toHaveTextContent("Geplant zusätzlich");
     const preview = calls.find((call) => call.url.endsWith("/bulk/preview"));
     expect(preview?.body).toMatchObject({ field: "plan_type", value: "geplant" });
+  });
+
+  it("übernimmt die Planart aus der Adresse", async () => {
+    window.history.replaceState(null, "", "/budget/posten?planart=ungeplant");
+    stubFetch({
+      "GET /api/budget/overview": overview(),
+      "GET /api/budget/accounts": [hardware, software],
+    });
+    render(<ItemsPage roles={["Budget.Reader"]} />);
+    await screen.findByRole("table");
+    expect(screen.getByText(/^1 von 2 Budgetposten/)).toBeVisible();
+    expect(screen.getByLabelText("Planart")).toHaveValue("ungeplant");
+    window.history.replaceState(null, "", "/");
   });
 
   it("blendet Monatsposten auf Wunsch aus", async () => {
@@ -1087,6 +1133,40 @@ describe("Übersicht mit Karten und Balken", () => {
         contracts: { running_cents: 600_000, investment_cents: 0, total_cents: 600_000 },
         projection: { running_cents: 719_000, investment_cents: 0, total_cents: 719_000 },
         open_invoices: 0,
+        plan: planStatus({
+          frame_cents: 1_000_000,
+          buffer_cents: 810_000,
+          room_cents: -50_000,
+          expected_cents: 1_050_000,
+          types: [
+            {
+              plan_type: "fix",
+              plan_cents: 190_000,
+              actual_cents: 0,
+              expected_cents: 200_000,
+              items: 2,
+            },
+            { plan_type: "geplant", plan_cents: 0, actual_cents: 0, expected_cents: 0, items: 0 },
+            {
+              plan_type: "ungeplant",
+              plan_cents: null,
+              actual_cents: 0,
+              expected_cents: 850_000,
+              items: 1,
+            },
+          ],
+          planned_cents: 190_000,
+          unplanned_recent: [
+            {
+              id: 12,
+              number: "BP-2026-001",
+              name: "Server",
+              partner_name: null,
+              created_at: "2026-12-01T10:00:00Z",
+              expected_cents: 850_000,
+            },
+          ],
+        }),
       }),
       "GET /api/budget/contracts": {
         year: 2026,
@@ -1100,13 +1180,22 @@ describe("Übersicht mit Karten und Balken", () => {
       },
     });
     render(<BudgetOverviewPage roles={["Budget.Reader"]} />);
-    expect(await screen.findByText("Geplant 2026/27", { selector: "dt" })).toBeVisible();
-    expect(screen.getByText(/1 offen · 1 mit Rechnung · 0 abgeschlossen/)).toBeVisible();
-    // Hochrechnung: Ist + zu prüfen + Verträge, über dem Plan rot
-    const hochrechnung = screen.getByText(/^Hochrechnung/, { selector: "dt" });
-    expect(plain(hochrechnung.nextSibling?.textContent ?? null)).toBe("7.190,00 €");
-    expect(hochrechnung.parentElement).toHaveTextContent(/2\.190,00 € über dem Plan/);
-    expect(screen.getByText(/0 % ausgeschöpft/)).toBeVisible();
+    // Planung und Ist: Rahmen, Geplant, Erwartet, Spielraum (negativ rot)
+    const planning = within(await screen.findByRole("region", { name: "Planung und Ist 2026/27" }));
+    const room = planning.getByText(/^Spielraum/, { selector: "dt" });
+    expect(plain(room.nextSibling?.textContent ?? null)).toBe("−500,00 €");
+    expect(room.nextSibling).toHaveClass("budget-bad");
+    expect(planning.getByRole("img", { name: /^Rahmen 10\.000,00/ })).toBeVisible();
+    const types = within(planning.getByRole("table", { name: /je Planart/ }));
+    expect(types.getByRole("rowheader", { name: /Puffer für Ungeplantes/ })).toBeVisible();
+    // 8.500 € ungeplant bei 8.100 € Puffer: 105 %, rot
+    expect(types.getByText("105 % des Puffers")).toHaveClass("budget-bad");
+    expect(types.getByRole("link", { name: "2 Posten" })).toHaveAttribute(
+      "href",
+      "/budget/posten?planart=fix&jahr=2026",
+    );
+    expect(planning.getByRole("link", { name: "Server" })).toBeVisible();
+    expect(screen.getByText(/1 offen, 1 mit\s+Rechnung, 0 abgeschlossen/)).toBeVisible();
     // Konten nach Art, mit Hochrechnung und Ausschöpfung; leere Konten erst auf Wunsch
     const konten = within(screen.getByRole("table", { name: /Budget nach Konten/ }));
     expect(konten.getByRole("rowheader", { name: "Laufende Kosten" })).toBeVisible();
@@ -2700,6 +2789,7 @@ describe("Statistik", () => {
     ],
     compare: 2025,
     compare_name: "2025/26",
+    plan: planStatus(),
     elapsed_months: 4,
     expected_cents: 10_000_000,
     actual_cents: 2_500_000,

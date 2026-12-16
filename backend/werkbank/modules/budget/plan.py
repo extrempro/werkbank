@@ -20,6 +20,13 @@ def expected_in(item: BudgetItem, year: int) -> int | None:
     return item.amount_cents if runs_in(item, year) else None
 
 
+def plan_in(item: BudgetItem, year: int) -> int | None:
+    """Geplante Kosten im Geschäftsjahr: wie erwartet, aber Ungeplantes hat keinen Plan."""
+    if plan_type_in(item, year) == PLAN_UNPLANNED:
+        return None
+    return expected_in(item, year)
+
+
 @dataclass
 class YearLines:
     """Was die Rechnungspositionen eines Postens in einem Geschäftsjahr ergeben."""
@@ -75,3 +82,11 @@ def suggest_plan_type(
     if start_year > current_year:
         return PLAN_PLANNED
     return PLAN_UNPLANNED
+
+
+def plan_type_in(item: BudgetItem, year: int) -> str:
+    """Planart in einem Geschäftsjahr: Läuft ein Posten über sein erstes Jahr hinaus weiter,
+    gehört er danach zu den Fixkosten, auch wenn er geplant oder ungeplant begonnen hat."""
+    if year > item.start_year:
+        return PLAN_FIX
+    return item.plan_type

@@ -116,7 +116,11 @@ export function NotificationBell({ path }: { path: string }) {
         className="header-tasks"
         aria-expanded={open}
         aria-controls={panelId}
-        aria-label={unread > 0 ? `Benachrichtigungen: ${unread} ungelesen` : "Benachrichtigungen"}
+        aria-label={
+          unread > 0
+            ? `Benachrichtigungen: ${unread > 99 ? "99+" : unread} ungelesen`
+            : "Benachrichtigungen"
+        }
         onClick={() => setOpen((value) => !value)}
       >
         <Icon name="glocke" />

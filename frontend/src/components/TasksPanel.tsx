@@ -53,7 +53,9 @@ export function TasksButton({ tasks }: { tasks: Task[] | null }) {
         className="header-tasks"
         aria-expanded={open}
         aria-controls={panelId}
-        aria-label={count > 0 ? `Meine Aufgaben: ${count} offen` : "Meine Aufgaben"}
+        aria-label={
+          count > 0 ? `Meine Aufgaben: ${count > 99 ? "99+" : count} offen` : "Meine Aufgaben"
+        }
         onClick={() => setOpen((value) => !value)}
       >
         <Icon name="aufgaben" />

@@ -27,7 +27,17 @@ from werkbank.modules.budget.models import (
     BudgetItem,
     BudgetPartner,
 )
-from werkbank.modules.budget.plan import expected_in, runs_in
+from werkbank.modules.budget.plan import (
+    PLAN_FIX,
+    PLAN_PLANNED,
+    PLAN_TYPES,
+    PLAN_UNPLANNED,
+    YearLines,
+    expected_in,
+    plan_in,
+    plan_type_in,
+    runs_in,
+)
 from werkbank.modules.budget.settings import fiscal_year_of, fiscal_year_range
 
 BOOKED = "gebucht"
@@ -120,7 +130,7 @@ def compare_accounts(
         return result
     for item in items:
         for year in years:
-            amount = expected_in(item, year)
+            amount = plan_in(item, year)
             if amount is not None:
                 entry = result.accounts.setdefault(item.account_id, {}).setdefault(
                     year, AccountYear()
@@ -162,7 +172,7 @@ def tag_years(
         return out
     for item in items:
         for year in years:
-            amount = expected_in(item, year)
+            amount = plan_in(item, year)
             if amount is not None:
                 out[year].expected_cents += amount
     ids = {item.id for item in items}
@@ -200,7 +210,7 @@ def summarize_year(
     expected = 0
     accounts_expected: dict[int, int] = {}
     for item in items:
-        amount = expected_in(item, year)
+        amount = plan_in(item, year)
         if amount is not None:
             expected += amount
             accounts_expected[item.account_id] = accounts_expected.get(item.account_id, 0) + amount
@@ -281,6 +291,8 @@ class Projection:
     """
 
     pending: dict[int, int] = field(default_factory=dict)
+    # Rechnungen „zu prüfen“ je Budgetposten
+    pending_items: dict[int, int] = field(default_factory=dict)
     contracts: dict[int | None, int] = field(default_factory=dict)
     # Offene Vertragszahlungen je Budgetposten (nach den Anteilen am Vertrag)
     contract_items: dict[int, int] = field(default_factory=dict)
@@ -310,6 +322,7 @@ def project_year(
         account = account_of.get(item_id)
         if account is not None:
             out.pending[account] = out.pending.get(account, 0) + cents
+            out.pending_items[item_id] = out.pending_items.get(item_id, 0) + cents
     # Nur, was nach heute noch fällig wird; vergangene Jahre haben keine offenen Zahlungen.
     start = max(first, today + timedelta(days=1))
     if start > last:
@@ -352,3 +365,86 @@ def contract_weights(links: list[tuple[BudgetItem, int | None]], year: int) -> d
     Dieselbe Regel gilt für die Anzeige der Anteile und die Hochrechnung."""
     running = [(item, share) for item, share in links if runs_in(item, year)] or links
     return item_weights([(item.id, share, item.amount_cents) for item, share in running])
+
+
+@dataclass
+class PlanTypeYear:
+    """Plan, Ist und Erwartet der Posten einer Planart in einem Geschäftsjahr."""
+
+    plan_cents: int = 0
+    actual_cents: int = 0
+    expected_cents: int = 0
+    items: int = 0
+
+
+@dataclass
+class PlanStatus:
+    """Planung und Ist eines Geschäftsjahrs nach Planart.
+
+    Erwartet je Posten: abgeschlossen das Sichere (gebucht + zu prüfen + offene
+    Vertragszahlungen), sonst das Höhere aus Plan und Sicherem. Vertragszahlungen sind Teil des
+    Plans und zählen so nicht doppelt. Verträge ohne Budgetposten zählen nur in der Summe.
+    """
+
+    types: dict[str, PlanTypeYear]
+    loose_contracts_cents: int
+    expected_items: dict[int, int]
+
+    @property
+    def planned_cents(self) -> int:
+        """Geplant: Fixkosten und geplant zusätzlich (Ungeplantes hat keinen Plan)."""
+        return self.types[PLAN_FIX].plan_cents + self.types[PLAN_PLANNED].plan_cents
+
+    @property
+    def expected_cents(self) -> int:
+        return sum(entry.expected_cents for entry in self.types.values()) + (
+            self.loose_contracts_cents
+        )
+
+    @property
+    def actual_cents(self) -> int:
+        return sum(entry.actual_cents for entry in self.types.values())
+
+
+def item_expected(plan: int | None, actual: int, pending: int, contract: int, closed: bool) -> int:
+    """Erwartete Kosten eines Postens im Geschäftsjahr (siehe PlanStatus)."""
+    sure = actual + pending + contract
+    return sure if closed else max(plan or 0, sure)
+
+
+def plan_status(
+    items: list[BudgetItem],
+    year: int,
+    lines: dict[tuple[int, int], YearLines],
+    projection: Projection,
+) -> PlanStatus:
+    """Plan, Ist und Erwartet je Planart; Posten zählen, solange sie aktiv im Jahr laufen
+    oder im Jahr Rechnungen oder offene Vertragszahlungen haben."""
+    types = {kind: PlanTypeYear() for kind in PLAN_TYPES}
+    expected_items: dict[int, int] = {}
+    for item in items:
+        year_lines = lines.get((item.id, year))
+        actual = year_lines.actual_cents if year_lines else 0
+        pending = projection.pending_items.get(item.id, 0)
+        contract = projection.contract_items.get(item.id, 0)
+        running = runs_in(item, year)
+        active = (running and item.active) or year_lines is not None or pending or contract
+        if not active:
+            continue
+        plan = expected_in(item, year) if item.active or year_lines is not None else None
+        closed = bool(year_lines and year_lines.closed)
+        value = item_expected(plan, actual, pending, contract, closed)
+        kind = plan_type_in(item, year)
+        kind = kind if kind in types else PLAN_PLANNED
+        entry = types[kind]
+        if kind != PLAN_UNPLANNED:
+            entry.plan_cents += plan or 0
+        entry.actual_cents += actual
+        entry.expected_cents += value
+        entry.items += 1
+        expected_items[item.id] = value
+    return PlanStatus(
+        types=types,
+        loose_contracts_cents=projection.contracts.get(None, 0),
+        expected_items=expected_items,
+    )
