@@ -40,6 +40,52 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.290.0",
+    date: "2026-12-16",
+    summary: "Menü und Startseite sind übersichtlicher.",
+    sections: [
+      {
+        area: "Startseite",
+        entries: [
+          "Oben steht jetzt „Nichts offen“ oder „Keine“, wenn nichts zu tun ist, statt einer Null.",
+          "„Was ist passiert?“ findest du im Kasten „Seit deinem letzten Besuch“. Der zweite Knopf oben rechts ist weg.",
+          "Unter „Bereiche im Blick“ stehen nur noch Bereiche mit einem Stand, die IT-Tools nicht mehr.",
+        ],
+        images: [
+          {
+            file: "0.290.0-startseite-vorher.webp",
+            alt: "Startseite mit „0 Bereiche“ und „0 keine“ im Überblick und dem Knopf „Was ist passiert?“ oben rechts.",
+            label: "Vorher",
+          },
+          {
+            file: "0.290.0-startseite-nachher.webp",
+            alt: "Startseite mit „Nichts offen“ und „Keine“ im Überblick, ohne Knopf oben rechts.",
+            label: "Nachher",
+          },
+        ],
+      },
+      {
+        area: "Menü",
+        entries: [
+          "Heißen in einem Bereich zwei Seiten gleich, etwa „Übersicht“, steht unter „Zuletzt besucht“ und „Angeheftet“ jetzt dabei, welche gemeint ist.",
+          "Im Menü von Microsoft 365 stehen Abgleich Personalliste, Zusammenführung prüfen und Einstellungen der Lizenzverwaltung in der zugeklappten Gruppe „Lizenzen verwalten“. „Abgleich“ heißt jetzt „Abgleich mit Entra“.",
+        ],
+        images: [
+          {
+            file: "0.290.0-menue-vorher.webp",
+            alt: "Menü von Microsoft 365 mit allen Seiten der Lizenzverwaltung untereinander, darunter „Abgleich“.",
+            label: "Vorher",
+          },
+          {
+            file: "0.290.0-menue-nachher.webp",
+            alt: "Menü von Microsoft 365 mit „Abgleich mit Entra“ und der zugeklappten Gruppe „Lizenzen verwalten“ am Ende.",
+            label: "Nachher",
+          },
+        ],
+      },
+    ],
+  },
+  {
     version: "0.289.2",
     date: "2026-12-16",
     summary: "Kleine Verbesserungen aus der Prüfung der Bedienung.",
