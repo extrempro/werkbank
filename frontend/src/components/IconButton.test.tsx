@@ -94,3 +94,20 @@ describe("Textlinks als Knopf", () => {
     expect(found).toEqual([]);
   });
 });
+
+// Eine Tabelle mit `visually-hidden` wird so hoch wie ihre Zeilen und verlängert die Seite;
+// verstecken nur über einen Kasten darum (`<div className="visually-hidden"><table>`).
+describe("Versteckte Tabellen", () => {
+  it("versteckt Tabellen nur über einen Kasten", () => {
+    const found = Object.entries(SOURCES)
+      .filter(([path]) => !path.includes(".test."))
+      .flatMap(([path, text]) =>
+        text
+          .split("\n")
+          .map((line, index) => ({ line, index }))
+          .filter(({ line }) => /<table[^>]*className="[^"]*\bvisually-hidden\b/.test(line))
+          .map(({ line, index }) => `${path}:${index + 1}: ${line.trim()}`),
+      );
+    expect(found).toEqual([]);
+  });
+});

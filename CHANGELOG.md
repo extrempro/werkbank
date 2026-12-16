@@ -4,6 +4,12 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.289.1] – 2026-12-16
+
+### Behoben
+
+- **Seitenlänge mit Diagrammen:** Die nur für Screenreader gedachten Datentabellen unter den Diagrammen (M365-Übersicht „Änderungen pro Tag“, Störungen je Monat beim Tenant) waren trotz `visually-hidden` so hoch wie ihre Zeilen und verlängerten die Seite. Beim Scrollen endete das Menü dann über einer leeren Fläche. Die Tabellen stecken jetzt in einem versteckten Kasten; ein Test in `components/IconButton.test.tsx` verhindert `visually-hidden` direkt an einer Tabelle.
+
 ## [0.289.0] – 2026-12-16
 
 ### Geändert

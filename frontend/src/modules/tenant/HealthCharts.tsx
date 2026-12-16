@@ -193,23 +193,27 @@ function Monthly({ health }: { health: Health }) {
           </div>
         ))}
       </div>
-      <table className="visually-hidden">
-        <caption>Störungen je Monat</caption>
-        <thead>
-          <tr>
-            <th scope="col">Monat</th>
-            <th scope="col">Störungen</th>
-          </tr>
-        </thead>
-        <tbody>
-          {months.map((entry) => (
-            <tr key={entry.month}>
-              <td>{monthLong.format(month(entry.month))}</td>
-              <td>{entry.incidents}</td>
+      {/* Die Tabelle steckt in einem Kasten: eine Tabelle selbst wird trotz 1 px so hoch wie ihre Zeilen
+          und macht die Seite länger (das Menü endete dann zu früh). */}
+      <div className="visually-hidden">
+        <table>
+          <caption>Störungen je Monat</caption>
+          <thead>
+            <tr>
+              <th scope="col">Monat</th>
+              <th scope="col">Störungen</th>
             </tr>
-          ))}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {months.map((entry) => (
+              <tr key={entry.month}>
+                <td>{monthLong.format(month(entry.month))}</td>
+                <td>{entry.incidents}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
     </section>
   );
 }
