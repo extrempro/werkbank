@@ -40,6 +40,31 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.291.0",
+    date: "2026-12-16",
+    summary: "Am Handy siehst du Listen schneller.",
+    sections: [
+      {
+        area: "Werkbank",
+        entries: [
+          "Am Handy stehen „Sortieren“ und „Gruppieren“ jetzt hinter dem Knopf „Ansicht“. Darauf siehst du, wie die Liste gerade geordnet ist; ein Tippen öffnet beide Auswahlen. So beginnt die Liste ein ganzes Stück weiter oben.",
+        ],
+        images: [
+          {
+            file: "0.291.0-handy-ansicht-vorher.webp",
+            alt: "Budgetposten am Handy: unter Suche, Status und „Weitere Filter“ stehen noch die Felder „Gruppieren“ und „Sortieren“.",
+            label: "Vorher",
+          },
+          {
+            file: "0.291.0-handy-ansicht-nachher.webp",
+            alt: "Budgetposten am Handy: Ein Knopf „Ansicht“ mit „Nummer, aufsteigend · nach Konto“ ersetzt die beiden Felder, darunter beginnt die Liste.",
+            label: "Nachher",
+          },
+        ],
+      },
+    ],
+  },
+  {
     version: "0.290.0",
     date: "2026-12-16",
     summary: "Menü und Startseite sind übersichtlicher.",

@@ -4,6 +4,12 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.291.0] – 2026-12-16
+
+### Geändert
+
+- **Ansicht am Handy:** `SortGroupFields` zeigt am Handy statt der Felder „Gruppieren“ und „Sortieren“ einen Knopf „Ansicht“ mit der aktuellen Wahl; er öffnet beide als Blatt von unten (`FilterSheet`, jetzt exportiert). Die Liste beginnt damit deutlich weiter oben. Neues Symbol `sortieren`, E2E-Helfer `chooseView`, Regel in `docs/design.md`, Abschnitt „Sortieren und Gruppieren“.
+
 ## [0.290.0] – 2026-12-16
 
 ### Geändert
