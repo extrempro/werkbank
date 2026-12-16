@@ -1,5 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { deviceLabel, groupByModule, safeLink, timeAgo, toggleChannel } from "./notifications";
+import {
+  applyPreset,
+  areaSummary,
+  deviceLabel,
+  groupByModule,
+  NOTIFICATION_PRESETS,
+  safeLink,
+  timeAgo,
+  toggleChannel,
+} from "./notifications";
 
 describe("Benachrichtigungen", () => {
   it("lässt nur Pfade in der Werkbank als Ziel zu", () => {
@@ -83,5 +92,41 @@ describe("Benachrichtigungen", () => {
     expect(deviceLabel("Mozilla/5.0 (Linux; Android 15; Pixel 9)")).toBe("Android");
     expect(deviceLabel("Mozilla/5.0 (Windows NT 10.0; Win64; x64)")).toBe("Windows");
     expect(deviceLabel("irgendwas")).toBe("Browser");
+  });
+});
+
+describe("Vorlagen und Stand je Bereich", () => {
+  const kind = (
+    k: string,
+    on: Partial<Record<"enabled" | "mail" | "teams" | "push", boolean>>,
+  ) => ({
+    kind: k,
+    module: "IT-Budget",
+    label: k,
+    enabled: false,
+    mail: false,
+    teams: false,
+    push: false,
+    ...on,
+  });
+
+  it("setzt alle Arten auf die Vorlage, ohne fehlende Wege einzuschalten", () => {
+    const all = NOTIFICATION_PRESETS.find((preset) => preset.id === "alle")!;
+    const result = applyPreset([kind("a", {}), kind("b", { mail: true })], all, {
+      mail: false,
+      teams: true,
+      push: true,
+    });
+    expect(result.map((entry) => [entry.enabled, entry.mail, entry.teams, entry.push])).toEqual([
+      [true, false, true, true],
+      [true, false, true, true],
+    ]);
+  });
+
+  it("fasst einen Bereich kurz zusammen", () => {
+    expect(areaSummary([kind("a", { enabled: true, push: true }), kind("b", {})])).toBe(
+      "Glocke 1 von 2 · Push 1",
+    );
+    expect(areaSummary([kind("a", {})])).toBe("aus");
   });
 });
