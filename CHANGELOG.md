@@ -16,6 +16,10 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 - **Kopfzeile, Barrierefreiheit:** Aufgaben und Glocke nennen ab 100 Einträgen im zugänglichen Namen dieselbe Zahl wie sichtbar („99+“, WCAG 2.5.3).
 - **IT-Budget, Geplant:** Ungeplante Posten haben keinen Plan (`plan.plan_in`); Geplant in Übersicht, Konten, Budgetposten, Statistik, Jahresvergleich und Tags zählt nur Fixkosten und geplant zusätzlich. Die Mehrjahresübersicht bleibt bei den erwarteten Kosten aller Posten. Die Kennzahlen oben in der Übersicht weichen „Planung und Ist“; Ist, Hochrechnung und Status der Posten stehen als Zeile darunter.
 
+### Behoben
+
+- **IT-Budget, Budgetposten am Handy:** Die Statusspalte bricht um; mit Beleg und Betrag wurde die Liste sonst breiter als der Bildschirm.
+
 ## [0.285.0] – 2026-12-16
 
 ### Neu

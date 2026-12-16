@@ -1,5 +1,4 @@
 import { expect, test } from "@playwright/test";
-import "./zz-diag";
 import {
   BASE_URL,
   chooseFilter,
@@ -425,6 +424,8 @@ test("Budgetverwalter legt ein Konto an und plant es", async ({ page }) => {
   await expectNoA11yViolations(page);
   await page.getByLabel("Gruppieren").selectOption("konto");
   await page.getByLabel("Sortieren").selectOption("nr-auf");
+  // Auch mit Beleg und Betrag in der Statusspalte nicht breiter als der Bildschirm
+  await expectNoA11yViolations(page);
 
   // Tags: in der Liste filtern, dann über fünf Jahre auswerten und die Auswahl speichern.
   await chooseFilter(page, "Tag", `Tag ${number} (1)`);

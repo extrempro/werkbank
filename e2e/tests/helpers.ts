@@ -241,47 +241,7 @@ export async function chooseFilter(page: Page, label: string, option: string) {
     await sheet
       .getByRole("combobox", { name: label, exact: true })
       .selectOption({ label: option });
-    // DIAGNOSE (wird wieder entfernt)
-    const done = sheet.getByRole("button", { name: "Fertig" });
-    try {
-      await done.click({ timeout: 8000 });
-    } catch (error) {
-      const info = await page.evaluate(() => {
-        const box = (selector: string) =>
-          [...document.querySelectorAll(selector)].map((el) => {
-            const r = el.getBoundingClientRect();
-            return `${selector} ${Math.round(r.x)},${Math.round(r.y)} ${Math.round(r.width)}x${Math.round(r.height)} ${getComputedStyle(el).transform}`;
-          });
-        const button = [...document.querySelectorAll("button")].find(
-          (el) => el.textContent === "Fertig",
-        );
-        const r = button?.getBoundingClientRect();
-        const hit = r
-          ? document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)
-          : null;
-        return JSON.stringify({
-          inner: [window.innerWidth, window.innerHeight],
-          visual: [
-            window.visualViewport?.height,
-            window.visualViewport?.offsetTop,
-          ],
-          scrollY: window.scrollY,
-          dialogs: document.querySelectorAll("[role=dialog]").length,
-          boxes: [
-            ...box("[role=dialog]"),
-            ...box(".sheet-body"),
-            ...box(".filter-sheet-foot"),
-          ],
-          button: r ? [r.x, r.y, r.width, r.height] : null,
-          hit: hit ? `${hit.tagName}.${hit.className}` : null,
-          html: document
-            .querySelector("[role=dialog]")
-            ?.outerHTML.slice(0, 3000),
-        });
-      });
-      console.log(`DIAGNOSE Fertig: ${info}`);
-      throw error;
-    }
+    await sheet.getByRole("button", { name: "Fertig" }).click();
   } else {
     await page
       .getByRole("combobox", { name: label, exact: true })

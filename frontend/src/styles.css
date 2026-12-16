@@ -12492,6 +12492,14 @@ td > .budget-row-actions {
   color: var(--farbe-text);
 }
 
+/* Am Handy und Tablet darf die Statusspalte umbrechen (Status, Beleg und Betrag), sonst wird
+   die Liste breiter als der Bildschirm. */
+@media (max-width: 1023px) {
+  .budget-status-cell {
+    white-space: normal;
+  }
+}
+
 .budget-pane .detail-body {
   display: flex;
   flex-direction: column;

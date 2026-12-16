@@ -54,6 +54,7 @@ export const RELEASES: readonly Release[] = [
           "Ungeplante Posten zählen nicht mehr zum Geplanten, wohl aber zu Ist und Erwartet. So siehst du, wo Ungeplantes ein Konto belastet.",
           "Läuft ein Posten über sein erstes Jahr hinaus weiter, zählt er ab dem zweiten Jahr zu den Fixkosten.",
           "Dieselbe Auswertung steht in der Statistik im Reiter „Jahr“.",
+          "Am Handy passt die Liste der Budgetposten wieder auf den Bildschirm, auch wenn ein Posten Beleg und Betrag zeigt.",
         ],
         images: [
           {
