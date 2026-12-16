@@ -4,6 +4,12 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.292.0] – 2026-12-16
+
+### Geändert
+
+- **Benachrichtigungen übersichtlicher:** „Schnell einstellen“ setzt alle Arten mit Rückfrage auf eine Vorlage (Nur Glocke, Glocke und Push, Glocke und Mail, Alle Wege; nur Wege, die es gibt) – `applyPreset` und `NOTIFICATION_PRESETS` in `notifications.ts`. Am PC sind die Bereiche anfangs zugeklappt und zeigen ihren Stand („Glocke 3 von 4 · Push 2“, `areaSummary`). Der Einleitungstext ist auf zwei Sätze gekürzt, die Einzelheiten stehen im Handbuch.
+
 ## [0.291.0] – 2026-12-16
 
 ### Geändert
