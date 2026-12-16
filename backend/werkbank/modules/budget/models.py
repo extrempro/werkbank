@@ -256,6 +256,9 @@ class BudgetContractItem(Base):
     ein Posten höchstens einen Vertrag."""
 
     __tablename__ = "budget_contract_items"
+    __table_args__ = (
+        CheckConstraint("share_bp IS NULL OR share_bp BETWEEN 0 AND 10000", name="share_bp"),
+    )
 
     contract_id: Mapped[int] = mapped_column(
         ForeignKey("budget_contracts.id", ondelete="CASCADE"), primary_key=True
@@ -263,6 +266,9 @@ class BudgetContractItem(Base):
     item_id: Mapped[int] = mapped_column(
         ForeignKey("budget_items.id"), primary_key=True, unique=True
     )
+    # Anteil des Postens an den Kosten des Vertrags in Hundertstel Prozent (10000 = 100 %).
+    # None: automatisch nach den Beträgen der Posten (contracts.item_weights).
+    share_bp: Mapped[int | None] = mapped_column(Integer)
 
 
 class BudgetInvoice(Base):

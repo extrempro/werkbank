@@ -46,8 +46,12 @@ import {
   fetchPartners,
   formatBudgetDay,
   formatEuro,
+  formatShare,
   itemMatches,
   INTERVAL_LABELS,
+  parseShare,
+  SHARE_FULL,
+  splitShares,
   rememberedYear,
   rememberYear,
   share,
@@ -95,6 +99,11 @@ function wholeNumber(text: string): number | null {
   return /^\d{1,3}$/.test(clean) ? Number(clean) : Number.NaN;
 }
 
+/** Anteil als Wert fürs Eingabefeld, z. B. „33,33“. */
+function shareInput(bp: number | undefined): string {
+  return bp === undefined ? "" : (bp / 100).toLocaleString("de-DE", { maximumFractionDigits: 2 });
+}
+
 /** So viele Budgetposten stehen in der Vertragsmaske höchstens zur Wahl; mehr über die Suche. */
 const ITEM_CHOICES_MAX = 20;
 
@@ -105,6 +114,13 @@ function ContractForm({ contract, partners, items, yearLabel, onSaved, onCancel 
   const [partnerId, setPartnerId] = useState(contract ? String(contract.partner_id) : "");
   const [itemIds, setItemIds] = useState<number[]>(contract?.items.map((entry) => entry.id) ?? []);
   const [itemSearch, setItemSearch] = useState("");
+  // Aufteilung der Kosten auf die Posten: automatisch nach den Beträgen oder eigene Anteile
+  const [ownShares, setOwnShares] = useState(contract?.shares_manual ?? false);
+  const [shareTexts, setShareTexts] = useState<Record<number, string>>(() =>
+    Object.fromEntries(
+      (contract?.items ?? []).map((entry) => [entry.id, shareInput(entry.share_bp)]),
+    ),
+  );
   const [invoicerId, setInvoicerId] = useState(
     contract?.invoicer_id ? String(contract.invoicer_id) : "",
   );
@@ -147,6 +163,20 @@ function ContractForm({ contract, partners, items, yearLabel, onSaved, onCancel 
   const chosenItems = items.filter((entry) => itemIds.includes(entry.id));
   const itemChoices = [...chosenItems, ...candidates.slice(0, ITEM_CHOICES_MAX)];
   const moreCandidates = Math.max(0, candidates.length - ITEM_CHOICES_MAX);
+  const autoShares = splitShares(
+    Object.fromEntries(
+      itemIds.map((id) => [id, items.find((entry) => entry.id === id)?.amount_cents ?? 0]),
+    ),
+  );
+  const splitting = itemIds.length >= 2;
+  const ownRead = itemIds.map((id) => parseShare(shareTexts[id] ?? ""));
+  const ownSum = ownRead.reduce<number>((sum, value) => sum + (value ?? 0), 0);
+  const startOwnShares = () => {
+    setShareTexts(
+      Object.fromEntries(itemIds.map((id) => [id, shareTexts[id] ?? shareInput(autoShares[id])])),
+    );
+    setOwnShares(true);
+  };
   const toggleItem = (id: number) =>
     setItemIds(itemIds.includes(id) ? itemIds.filter((entry) => entry !== id) : [...itemIds, id]);
   // Kündigungsfrist 0 bis 12 Monate; ein älterer, längerer Wert bleibt wählbar.
@@ -203,6 +233,21 @@ function ContractForm({ contract, partners, items, yearLabel, onSaved, onCancel 
       text: "Eine Verlängerung gibt es nur bei einem Ende der Laufzeit.",
     });
   }
+  if (splitting && ownShares) {
+    if (ownRead.some((value) => value === null)) {
+      problems.push({
+        id: "vertrag-anteile",
+        label: "Aufteilung der Kosten",
+        text: "Trag jeden Anteil in Prozent ein, z. B. 60 oder 33,33.",
+      });
+    } else if (ownSum !== SHARE_FULL) {
+      problems.push({
+        id: "vertrag-anteile",
+        label: "Aufteilung der Kosten",
+        text: `Die Anteile ergeben zusammen ${formatShare(ownSum)}, nicht 100 %.`,
+      });
+    }
+  }
   const shown = tried ? problems : [];
 
   const onSubmit = (event: FormEvent) => {
@@ -215,6 +260,10 @@ function ContractForm({ contract, partners, items, yearLabel, onSaved, onCancel 
       title: title.trim(),
       partner_id: Number(partnerId),
       item_ids: itemIds,
+      shares:
+        splitting && ownShares
+          ? Object.fromEntries(itemIds.map((id, index) => [String(id), ownRead[index] ?? 0]))
+          : null,
       invoicer_id: invoicerId ? Number(invoicerId) : null,
       dpa_status: dpa,
       number: number.trim(),
@@ -498,6 +547,62 @@ function ContractForm({ contract, partners, items, yearLabel, onSaved, onCancel 
                 ? "1 weiterer Budgetposten passt; grenz die Suche ein."
                 : `${moreCandidates} weitere Budgetposten passen; grenz die Suche ein.`}
             </p>
+          )}
+          {splitting && (
+            <div className="form-wide form-field">
+              <span className="form-label" id="vertrag-aufteilung">
+                Aufteilung der Kosten <InfoTip term="budget.anteil" />
+              </span>
+              <div className="segmented" role="group" aria-labelledby="vertrag-aufteilung">
+                <button type="button" aria-pressed={!ownShares} onClick={() => setOwnShares(false)}>
+                  Nach den Beträgen der Posten
+                </button>
+                <button type="button" aria-pressed={ownShares} onClick={startOwnShares}>
+                  Eigene Anteile
+                </button>
+              </div>
+              <ul className="budget-shares" aria-label="Anteile der Budgetposten">
+                {itemIds.map((id, index) => {
+                  const entry = items.find((candidate) => candidate.id === id);
+                  const name = entry ? `${entry.number} ${entry.name}` : `Budgetposten ${id}`;
+                  return (
+                    <li key={id}>
+                      {ownShares ? (
+                        <Field
+                          label={`Anteil ${name} (%)`}
+                          id={index === 0 ? "vertrag-anteile" : undefined}
+                          className="narrow"
+                        >
+                          {(control) => (
+                            <input
+                              {...control}
+                              type="text"
+                              inputMode="decimal"
+                              value={shareTexts[id] ?? ""}
+                              onChange={(event) =>
+                                setShareTexts({ ...shareTexts, [id]: event.target.value })
+                              }
+                            />
+                          )}
+                        </Field>
+                      ) : (
+                        <span>
+                          {name}: <strong>{formatShare(autoShares[id] ?? 0)}</strong>
+                        </span>
+                      )}
+                    </li>
+                  );
+                })}
+              </ul>
+              <p className="small budget-muted" aria-live="polite">
+                {ownShares
+                  ? `Zusammen ${formatShare(ownSum)}. Die Anteile müssen 100 % ergeben.`
+                  : "Die Kosten verteilen sich im Verhältnis der erwarteten Kosten der Posten."}
+              </p>
+              {problemFor(shown, "vertrag-anteile") && (
+                <p className="field-error">{problemFor(shown, "vertrag-anteile")}</p>
+              )}
+            </div>
           )}
           {hiddenItems.length > 0 && (
             <p className="small budget-muted form-wide">

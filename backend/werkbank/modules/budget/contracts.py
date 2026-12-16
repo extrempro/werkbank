@@ -118,3 +118,43 @@ def net_from_gross(gross_cents: int, tax_rate_bp: int) -> int:
 def gross_cents(net_cents: int, tax_rate_bp: int) -> int:
     """Brutto aus Netto und Steuersatz (in Hundertstel Prozent), kaufmännisch gerundet."""
     return (net_cents * (10_000 + tax_rate_bp) + 5_000) // 10_000
+
+
+# 100 % in Hundertstel Prozent
+SHARE_FULL = 10_000
+
+
+def split_cents(cents: int, weights: dict[int, int]) -> dict[int, int]:
+    """Teilt einen Betrag nach Gewichten auf; die Summe stimmt auf den Cent.
+
+    Reste gehen an die größten Nachkommastellen (bei Gleichstand an die kleinere ID). Ohne
+    Gewicht (alle 0) wird gleich verteilt.
+    """
+    if not weights:
+        return {}
+    keys = sorted(weights)
+    total = sum(max(0, weights[key]) for key in keys)
+    if total <= 0:
+        weights = {key: 1 for key in keys}
+        total = len(keys)
+    parts = {key: cents * max(0, weights[key]) // total for key in keys}
+    rest = cents - sum(parts.values())
+    order = sorted(keys, key=lambda key: (-(cents * max(0, weights[key]) % total), key))
+    for key in order[:rest]:
+        parts[key] += 1
+    return parts
+
+
+def item_weights(links: list[tuple[int, int | None, int]]) -> dict[int, int]:
+    """Gewichte der Posten eines Vertrags aus (Posten, eigener Anteil, Betrag des Postens).
+
+    Haben alle Posten einen eigenen Anteil, gelten diese; sonst die Beträge der Posten.
+    """
+    if links and all(share is not None for _, share, _ in links):
+        return {item_id: share or 0 for item_id, share, _ in links}
+    return {item_id: amount for item_id, _, amount in links}
+
+
+def item_shares(links: list[tuple[int, int | None, int]]) -> dict[int, int]:
+    """Anteile der Posten in Hundertstel Prozent, zusammen genau 100 %."""
+    return split_cents(SHARE_FULL, item_weights(links))

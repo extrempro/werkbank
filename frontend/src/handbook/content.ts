@@ -3351,7 +3351,7 @@ export const AREAS: readonly Area[] = [
                   ["Ist", "Summe der gebuchten Rechnungspositionen (brutto) im Geschäftsjahr"],
                   [
                     "Hochrechnung",
-                    "Ist plus Rechnungen „zu prüfen“ plus Zahlungen laufender Verträge, die bis zum Jahresende noch fällig werden",
+                    "Ist plus Rechnungen „zu prüfen“ plus Zahlungen laufender Verträge, die bis zum Jahresende noch fällig werden; die Zahlungen eines Vertrags verteilen sich nach seinen Anteilen auf die Konten seiner Posten",
                   ],
                   ["Ausschöpfung", "Ist geteilt durch Plan, in Prozent"],
                   ["Verfügbar", "am Budgetposten: Plan minus Ist"],
@@ -3533,7 +3533,7 @@ export const AREAS: readonly Area[] = [
             blocks: [
               {
                 kind: "text",
-                text: "Ein Vertrag hat Partner, Turnus, Betrag je Zahlung (netto oder brutto mit Steuersatz), Beginn, Laufzeit, Verlängerung, Kündigungsfrist und den Stand des Auftragsverarbeitungsvertrags (AVV). In der Maske wählst du zuerst den Turnus; das Betragsfeld heißt dann passend, zum Beispiel „Monatsbetrag“ oder „Jahresbetrag“, und darunter steht das Soll in Worten. Die Zuordnung zu Budgetposten pflegst du am Vertrag oder am Posten. In der Maske stehen die schon zugeordneten Posten und die freien Posten des Vertragspartners zur Wahl; alle anderen findest du über „Budgetposten suchen“. Es stehen höchstens 20 auf einmal da; passen mehr, grenzt du die Suche ein. Posten, die schon zu einem anderen Vertrag gehören, stehen nicht zur Wahl; ein Hinweis nennt, wie viele es sind. Oben stehen die Kennzahlen, darunter die Tabelle mit den Filtern Laufend, Kündigung bald, Gekündigt, AVV fehlt und Alle; ein Klick öffnet den Vertrag rechts daneben.",
+                text: "Ein Vertrag hat Partner, Turnus, Betrag je Zahlung (netto oder brutto mit Steuersatz), Beginn, Laufzeit, Verlängerung, Kündigungsfrist und den Stand des Auftragsverarbeitungsvertrags (AVV). In der Maske wählst du zuerst den Turnus; das Betragsfeld heißt dann passend, zum Beispiel „Monatsbetrag“ oder „Jahresbetrag“, und darunter steht das Soll in Worten. Die Zuordnung zu Budgetposten pflegst du am Vertrag oder am Posten. In der Maske stehen die schon zugeordneten Posten und die freien Posten des Vertragspartners zur Wahl; alle anderen findest du über „Budgetposten suchen“. Es stehen höchstens 20 auf einmal da; passen mehr, grenzt du die Suche ein. Posten, die schon zu einem anderen Vertrag gehören, stehen nicht zur Wahl; ein Hinweis nennt, wie viele es sind. Hat ein Vertrag zwei oder mehr Posten, legst du unter „Aufteilung der Kosten“ fest, wie sich seine Kosten verteilen: „Nach den Beträgen der Posten“ (im Verhältnis ihrer erwarteten Kosten, die Prozente stehen daneben) oder „Eigene Anteile“ in Prozent, die zusammen 100 % ergeben müssen. Die Aufteilung zählt in der Hochrechnung je Konto, und zwar je Geschäftsjahr nur für die Posten, die darin laufen; so zeigt sie auch die Vertragsansicht. Kommt ein Posten nicht über die Vertragsmaske dazu oder geht er weg, etwa über „Monatsposten anlegen“ oder am Posten selbst, gilt wieder die Aufteilung nach den Beträgen. Oben stehen die Kennzahlen, darunter die Tabelle mit den Filtern Laufend, Kündigung bald, Gekündigt, AVV fehlt und Alle; ein Klick öffnet den Vertrag rechts daneben.",
               },
               {
                 kind: "list",

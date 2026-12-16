@@ -14,7 +14,9 @@ from werkbank.modules.budget.contracts import (
     NOTICE_WARN_DAYS,
     expected_cents,
     is_running,
+    item_weights,
     notice_deadline,
+    split_cents,
     yearly_cents,
 )
 from werkbank.modules.budget.models import (
@@ -25,7 +27,7 @@ from werkbank.modules.budget.models import (
     BudgetItem,
     BudgetPartner,
 )
-from werkbank.modules.budget.plan import expected_in
+from werkbank.modules.budget.plan import expected_in, runs_in
 from werkbank.modules.budget.settings import fiscal_year_of, fiscal_year_range
 
 BOOKED = "gebucht"
@@ -274,11 +276,14 @@ class Projection:
 
     `pending` sind erfasste, noch nicht gebuchte Rechnungen (zu prüfen); `contracts` die Zahlungen
     laufender Verträge, die nach heute bis zum Ende des Jahrs fällig werden. Beides je Konto;
-    Verträge ohne Budgetposten stehen unter `None`.
+    Verträge ohne Budgetposten stehen unter `None`. Die Zahlungen eines Vertrags verteilen sich
+    nach den Anteilen auf seine Posten, die im Jahr laufen (`contract_split`).
     """
 
     pending: dict[int, int] = field(default_factory=dict)
     contracts: dict[int | None, int] = field(default_factory=dict)
+    # Offene Vertragszahlungen je Budgetposten (nach den Anteilen am Vertrag)
+    contract_items: dict[int, int] = field(default_factory=dict)
 
     @property
     def pending_cents(self) -> int:
@@ -287,18 +292,6 @@ class Projection:
     @property
     def contracts_cents(self) -> int:
         return sum(self.contracts.values())
-
-
-def contract_account(item_ids: list[int], account_of: dict[int, int]) -> int | None:
-    """Konto eines Vertrags: das Konto, auf dem die meisten seiner Posten liegen."""
-    counts: dict[int, int] = {}
-    for item_id in sorted(item_ids):
-        account = account_of.get(item_id)
-        if account is not None:
-            counts[account] = counts.get(account, 0) + 1
-    if not counts:
-        return None
-    return max(counts, key=lambda account: (counts[account], -account))
 
 
 def project_year(
@@ -321,12 +314,41 @@ def project_year(
     start = max(first, today + timedelta(days=1))
     if start > last:
         return out
-    linked: dict[int, list[int]] = {}
+    by_id = {item.id: item for item in items}
+    linked: dict[int, list[tuple[BudgetItem, int | None]]] = {}
     for entry in db.scalars(select(BudgetContractItem)).all():
-        linked.setdefault(entry.contract_id, []).append(entry.item_id)
+        item = by_id.get(entry.item_id)
+        if item is not None:
+            linked.setdefault(entry.contract_id, []).append((item, entry.share_bp))
     for contract in db.scalars(select(BudgetContract)).all():
         cents = expected_cents(contract, start, last)
-        if cents:
-            account = contract_account(linked.get(contract.id, []), account_of)
-            out.contracts[account] = out.contracts.get(account, 0) + cents
+        if not cents:
+            continue
+        parts = contract_split(cents, linked.get(contract.id, []), year)
+        if not parts:
+            out.contracts[None] = out.contracts.get(None, 0) + cents
+            continue
+        for item_id, part in parts.items():
+            account = account_of[item_id]
+            out.contracts[account] = out.contracts.get(account, 0) + part
+            out.contract_items[item_id] = out.contract_items.get(item_id, 0) + part
     return out
+
+
+def contract_split(
+    cents: int, links: list[tuple[BudgetItem, int | None]], year: int
+) -> dict[int, int]:
+    """Verteilt Zahlungen eines Vertrags im Geschäftsjahr auf seine Posten.
+
+    Zählen die Posten, die im Jahr laufen; läuft keiner, alle. Eigene Anteile gelten, wenn alle
+    diese Posten einen haben, sonst die Beträge der Posten. Ohne Posten: leer.
+    """
+    return split_cents(cents, contract_weights(links, year))
+
+
+def contract_weights(links: list[tuple[BudgetItem, int | None]], year: int) -> dict[int, int]:
+    """Gewichte der Posten eines Vertrags im Geschäftsjahr: nur Posten, die darin laufen
+    (läuft keiner, alle); eigene Anteile, wenn alle diese Posten einen haben, sonst Beträge.
+    Dieselbe Regel gilt für die Anzeige der Anteile und die Hochrechnung."""
+    running = [(item, share) for item, share in links if runs_in(item, year)] or links
+    return item_weights([(item.id, share, item.amount_cents) for item, share in running])

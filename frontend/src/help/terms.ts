@@ -619,6 +619,11 @@ export const HELP = {
     text: "Womit du bis zum Jahresende sicher rechnen musst: gebuchte Rechnungen, Rechnungen „zu prüfen“ und die Zahlungen laufender Verträge, die nach heute noch fällig werden. Liegt sie über dem Plan, wird sie rot.",
     topic: ["it-budget", "begriffe"],
   },
+  "budget.anteil": {
+    term: "Anteil am Vertrag",
+    text: "Wie sich die Kosten eines Vertrags auf seine Budgetposten verteilen. Ohne eigene Anteile im Verhältnis der erwarteten Kosten der Posten.",
+    topic: ["it-budget", "begriffe"],
+  },
   "budget.planart": {
     term: "Planart",
     text: "Ob ein Budgetposten zu den Fixkosten gehört, zusätzlich eingeplant war oder ungeplant im laufenden Jahr dazukam. Die Werkbank schlägt sie beim Anlegen vor, du kannst sie ändern.",

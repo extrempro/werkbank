@@ -618,6 +618,76 @@ test("Rahmen eintragen und Planart beim Anlegen vorschlagen", async ({
   expect(account.id).toBeGreaterThan(0);
 });
 
+test("Kosten eines Vertrags mit eigenen Anteilen auf die Posten verteilen", async ({
+  page,
+}) => {
+  test.setTimeout(90_000);
+  await loginAs(page, ["Budget.Manager"], "Anton Anteil");
+  const headers = { Origin: ORIGIN };
+  const suffix = `${Date.now()}`.slice(-6);
+  const account = await (
+    await page.request.post("/api/budget/accounts", {
+      data: {
+        number: `A${suffix}`,
+        name: `Anteile ${suffix}`,
+        kind: "laufend",
+      },
+      headers,
+    })
+  ).json();
+  const partner = await (
+    await page.request.post("/api/budget/partners", {
+      data: { name: `Anteil Partner ${suffix}`, is_contract_partner: true },
+      headers,
+    })
+  ).json();
+  for (const [name, cents] of [
+    [`Lizenzen ${suffix}`, 30_000],
+    [`Betrieb ${suffix}`, 10_000],
+  ] as const) {
+    const created = await page.request.post("/api/budget/items", {
+      data: {
+        account_id: account.id,
+        partner_id: partner.id,
+        name,
+        amount_cents: cents,
+      },
+      headers,
+    });
+    expect(created.status()).toBe(201);
+  }
+
+  await page.goto("/budget/vertraege");
+  await page.getByRole("button", { name: "Vertrag anlegen" }).click();
+  const form = page.getByRole("region", { name: "Vertrag anlegen" });
+  await form
+    .getByRole("textbox", { name: /^Bezeichnung/ })
+    .fill(`Betreuung ${suffix}`);
+  await pickFromList(form, /^Vertragspartner/, `Anteil Partner ${suffix}`);
+  await form
+    .getByRole("group", { name: /^Jahresbetrag/ })
+    .getByRole("textbox", { name: /^Betrag netto/ })
+    .fill("1.000,00");
+  await form.getByLabel(new RegExp(`· Lizenzen ${suffix}$`)).check();
+  await form.getByLabel(new RegExp(`· Betrieb ${suffix}$`)).check();
+  const shares = form.getByRole("list", { name: "Anteile der Budgetposten" });
+  // Nach den Beträgen: 300 zu 100
+  await expect(shares).toContainText("75 %");
+  await expect(shares).toContainText("25 %");
+  await form.getByRole("button", { name: "Eigene Anteile" }).click();
+  await shares.getByLabel(new RegExp(`Lizenzen ${suffix}`)).fill("60");
+  await shares.getByLabel(new RegExp(`Betrieb ${suffix}`)).fill("40");
+  await expect(form.getByText(/Zusammen 100 %/)).toBeVisible();
+  await form.getByLabel(/^Beginn/).fill(`${new Date().getFullYear()}-01-01`);
+  await expectNoA11yViolations(page);
+  await form.getByRole("button", { name: "Vertrag anlegen" }).click();
+  const pane = page.getByRole("region", { name: `Betreuung ${suffix}` });
+  await expect(pane).toContainText("eigene Anteile");
+  await expect(pane).toContainText("Anteil 60 %");
+  await expect(pane).toContainText("Anteil 40 %");
+  await expectNoA11yViolations(page);
+});
+
 test("Mehrere Budgetposten bearbeiten, exportieren und löschen", async ({
   page,
 }) => {
