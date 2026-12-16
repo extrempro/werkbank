@@ -284,13 +284,18 @@ def _apply_items(
         else:
             setattr(row, str(body.field), value)
     result = plan.result()
-    _audit(db, ip, user, body, result)
+    _audit(db, ip, user, body, result, sorted(chosen))
     db.commit()
     return result
 
 
 def _audit(
-    db: Session, ip: str | None, user: CurrentUser, body: ItemBulk, result: BulkResult
+    db: Session,
+    ip: str | None,
+    user: CurrentUser,
+    body: ItemBulk,
+    result: BulkResult,
+    changed: list[int],
 ) -> None:
     action = {
         "loeschen": "budget.posten_mehrfach_geloescht",
@@ -306,7 +311,9 @@ def _audit(
         ip=ip,
         details={
             "feld": FIELD_LABELS.get(body.field or "", body.action),
+            "wert": body.value if body.action == "setzen" else None,
             "jahr": body.year,
+            "geaenderte_posten": changed,
             "posten": result.affected,
             "gleich": result.unchanged,
             "uebersprungen": result.skipped,

@@ -8,6 +8,7 @@ from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request, sta
 from fastapi.responses import FileResponse, Response
 from pydantic import BaseModel, Field, field_validator, model_validator
 from sqlalchemy import ColumnElement, delete, func, select, update
+from sqlalchemy.dialects.postgresql import insert as pg_insert
 
 from werkbank.core.app_settings import set_setting
 from werkbank.core.audit import write_audit
@@ -130,9 +131,18 @@ def client_ip(request: Request) -> str | None:
     return request.client.host if request.client else None
 
 
+# Zeichen, die in einzeiligen Texten nichts zu suchen haben: Steuerzeichen (auch DEL und C1),
+# Zeilen- und Absatztrenner sowie Steuerzeichen der Schreibrichtung (könnten die Anzeige
+# daneben verfälschen, z. B. Beträge umdrehen).
+_BIDI = frozenset("\u200e\u200f\u202a\u202b\u202c\u202d\u202e\u2066\u2067\u2068\u2069")
+
+
 def _single_line(value: str) -> str:
     value = value.strip()
-    if any(ord(char) < 32 for char in value):
+    if any(
+        ord(char) < 32 or 0x7F <= ord(char) <= 0x9F or char in "\u2028\u2029" or char in _BIDI
+        for char in value
+    ):
         raise ValueError("Keine Zeilenumbrüche oder Steuerzeichen")
     return value
 
@@ -483,16 +493,31 @@ def list_frames(user: Reader, db: DbDep) -> list[FrameOut]:
 def set_frame(
     request: Request, year: FrameYear, body: FrameIn, user: Manager, db: DbDep
 ) -> FrameOut:
-    """Trägt den Rahmen eines Geschäftsjahrs ein oder ändert ihn, auch für künftige Jahre."""
-    row: BudgetFrame | None = db.get(BudgetFrame, year)
-    before = None if row is None else {"amount_cents": row.amount_cents, "note": row.note}
-    if row is None:
-        row = BudgetFrame(year=year, amount_cents=body.amount_cents)
-        db.add(row)
-    row.amount_cents = body.amount_cents
-    row.note = body.note
-    row.updated_by = user.user_id
-    row.updated_at = now_utc()
+    """Trägt den Rahmen eines Geschäftsjahrs ein oder ändert ihn, auch für künftige Jahre.
+
+    Gleichzeitige Anfragen für dasselbe Jahr: Einfügen oder Ändern in einem Schritt (kein 500).
+    """
+    existing = db.scalars(
+        select(BudgetFrame).where(BudgetFrame.year == year).with_for_update()
+    ).first()
+    before = (
+        None if existing is None else {"amount_cents": existing.amount_cents, "note": existing.note}
+    )
+    values = {
+        "amount_cents": body.amount_cents,
+        "note": body.note,
+        "updated_by": user.user_id,
+        "updated_at": now_utc(),
+    }
+    db.execute(
+        pg_insert(BudgetFrame)
+        .values(year=year, **values)
+        .on_conflict_do_update(index_elements=[BudgetFrame.year], set_=values)
+    )
+    db.expire_all()
+    row = db.get(BudgetFrame, year)
+    if row is None:  # pragma: no cover - gerade geschrieben
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Nicht gefunden")
     write_audit(
         db,
         module=MODULE,
@@ -512,8 +537,11 @@ def set_frame(
 
 @router.delete("/frames/{year}")
 def delete_frame(request: Request, year: FrameYear, user: Manager, db: DbDep) -> dict[str, bool]:
-    row: BudgetFrame | None = db.get(BudgetFrame, year)
-    if row is None:
+    # Nur wer wirklich löscht, bekommt 200 und einen Audit-Eintrag (gleichzeitige Anfragen: 404).
+    amount = db.scalar(
+        delete(BudgetFrame).where(BudgetFrame.year == year).returning(BudgetFrame.amount_cents)
+    )
+    if amount is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Nicht gefunden")
     write_audit(
         db,
@@ -523,9 +551,8 @@ def delete_frame(request: Request, year: FrameYear, user: Manager, db: DbDep) ->
         object_type="rahmen",
         object_id=str(year),
         ip=client_ip(request),
-        details={"amount_cents": row.amount_cents},
+        details={"amount_cents": amount},
     )
-    db.delete(row)
     db.commit()
     return {"deleted": True}
 

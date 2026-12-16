@@ -1,5 +1,6 @@
 """IT-Budget: Planart je Budgetposten und Rahmen je Geschäftsjahr."""
 
+import threading
 from collections.abc import Iterator
 from typing import Any
 
@@ -139,6 +140,15 @@ def test_plan_type_in_bulk_edit_and_export(db: Session) -> None:
     assert editor.post(f"{BASE}/items/bulk/preview", json=wrong, headers=HEADERS).status_code == 422
     exported = editor.post(f"{BASE}/items/export", json={"ids": ids}, headers=HEADERS)
     assert exported.status_code == 200
+    # Das Audit nennt den neuen Wert und die geänderten Posten
+    entry = db.scalars(
+        select(AuditLog)
+        .where(AuditLog.action == "budget.posten_mehrfach_geaendert")
+        .order_by(AuditLog.id.desc())
+    ).first()
+    assert entry is not None
+    assert entry.details["wert"] == "geplant"
+    assert entry.details["geaenderte_posten"] == sorted(ids)
 
 
 @pytest.mark.db
@@ -175,3 +185,53 @@ def test_frames_are_set_by_managers_also_for_future_years(db: Session) -> None:
     db.expire_all()
     actions = set(db.scalars(select(AuditLog.action).where(AuditLog.object_type == "rahmen")).all())
     assert actions == {"budget.rahmen_gesetzt", "budget.rahmen_entfernt"}
+
+
+@pytest.mark.db
+def test_frames_survive_parallel_requests_and_reject_control_characters(db: Session) -> None:
+    manager = client_for(["Budget.Manager"], "rahmen-parallel")
+    year = manager.get(f"{BASE}/settings").json()["current_year"] + 2
+    results: list[int] = []
+
+    def put(amount: int) -> None:
+        response = manager.put(
+            f"{BASE}/frames/{year}", json={"amount_cents": amount}, headers=HEADERS
+        )
+        results.append(response.status_code)
+
+    threads = [threading.Thread(target=put, args=(100 + n,)) for n in range(8)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+    assert results == [200] * 8
+    assert len(manager.get(f"{BASE}/frames").json()) == 1
+
+    removed: list[int] = []
+
+    def remove() -> None:
+        removed.append(manager.delete(f"{BASE}/frames/{year}", headers=HEADERS).status_code)
+
+    threads = [threading.Thread(target=remove) for _ in range(6)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+    assert sorted(removed) == [200] + [404] * 5
+    db.expire_all()
+    deletions = db.scalars(
+        select(AuditLog).where(
+            AuditLog.action == "budget.rahmen_entfernt", AuditLog.object_id == str(year)
+        )
+    ).all()
+    assert len(deletions) == 1
+
+    for note in ("a\u202eb", "a\x7fb", "a\x85b", "a\u2028b", "a\u2066b"):
+        response = manager.put(
+            f"{BASE}/frames/{year}", json={"amount_cents": 1, "note": note}, headers=HEADERS
+        )
+        assert response.status_code == 422, note
+    ok = manager.put(
+        f"{BASE}/frames/{year}", json={"amount_cents": 1, "note": "Größe ok"}, headers=HEADERS
+    )
+    assert ok.status_code == 200

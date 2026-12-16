@@ -15,6 +15,10 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 - `ChoiceCards` nimmt als Überschrift auch Inhalt mit Info-Symbol.
 
+### Sicherheit
+
+- Einzeilige Texte im IT-Budget weisen auch DEL, C1-Steuerzeichen, Zeilentrenner und Steuerzeichen der Schreibrichtung ab. Das Audit der Mehrfachbearbeitung von Budgetposten nennt den neuen Wert und die geänderten Posten. Nachprüfung mit unabhängigem Prüfer in `docs/security/asvs-l2.md` (P61–P65).
+
 ## [0.283.0] – 2026-12-15
 
 ### Geändert
