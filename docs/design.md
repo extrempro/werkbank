@@ -235,6 +235,13 @@ Kopfzeile, Navigation, Seitentitel, Filter-Chips, Tabelle, Listeneintrag, Detail
 - **Screenreader** hören „Zurück: <Ziel>“. Es bleibt ein echter Link mit Adresse, Strg+Klick öffnet einen neuen Tab. Schließt er nur eine Ansicht auf derselben Seite, übernimmt `onBack` das.
 - **Nicht dafür:** „Zurück“ in Assistenten und Schritt-Abläufen (Knopf neben „Weiter“), Blättern (Vorige, Nächste), das Pfeilsymbol im Ticket-Kopf (`IconButton`-Muster).
 
+### Leere Listen
+
+- **Ein Baustein:** Eine leere Liste entsteht über `components/EmptyList.tsx`, nicht als eigener Satz je Seite.
+- **Mit Filter:** „Keine <Dinge> für diese Auswahl.“ und daneben „Filter aufheben“ (dieselbe Funktion wie in der Filterleiste).
+- **Ohne Filter:** sagen, dass es noch nichts gibt („Noch keine Geräte im Bestand.“, „Keine offenen Änderungen.“), und, wo es keinen Knopf im Kopf der Seite gibt, den nächsten Schritt als Knopf daneben. Denselben Knopf nicht doppelt zeigen.
+- **Nicht eingerichtet** ist kein leerer Zustand: dann ein Hinweis mit Link zur Stelle, an der es eingerichtet wird (z. B. Verwaltung › Verbindungen), und auf Übersichten kein grünes „alles geprüft“.
+
 ### Angaben zum Nachlesen (dichte Liste)
 
 - **Wofür:** viele kurze, nur lesende Angaben zu einem Ding, etwa technische Daten, Garantie oder Kenndaten aus einem anderen System. Für wenige, wichtige Angaben bleibt die normale Liste `dl.facts` (Name klein über dem Wert).

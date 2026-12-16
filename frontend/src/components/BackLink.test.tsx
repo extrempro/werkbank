@@ -42,10 +42,21 @@ const SOURCES = import.meta.glob<string>("../**/*.tsx", {
   import: "default",
   eager: true,
 });
-const OLD = [/className="case-back/, />\s*Zurück zu (den|der|dem|allen) /, /^\s*Zur Liste\s*$/];
+// Brotkrume „Konto › Seite“ statt Rücksprung über BackLink
+const OLD = [
+  /className="case-back/,
+  />\s*Zurück zu (den|der|dem|allen) /,
+  /^\s*Zur Liste\s*$/,
+  /<\/Link>\s*›/,
+];
 // „Zur Liste“ als Knopf im Dialog nach dem Scannen (kein Rücksprung auf eine Seite);
 // im Ticket-Kopf ein reiner Symbolknopf vor der Nummer (bewusst ausgenommen)
-const ALLOWED = ["modules/devices/DeviceAssociationPage.tsx", "modules/tickets/TicketPage.tsx"];
+// im Handbuch ist der Pfad Bereich › Teil das Modul-Label einer Themenseite (kein Rücksprung)
+const ALLOWED = [
+  "modules/devices/DeviceAssociationPage.tsx",
+  "modules/tickets/TicketPage.tsx",
+  "pages/HandbookPage.tsx",
+];
 
 describe("Zurück-Links", () => {
   it("entstehen nur über BackLink", () => {

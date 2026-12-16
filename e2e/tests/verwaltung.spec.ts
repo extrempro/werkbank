@@ -39,12 +39,11 @@ test("Audit-Log lässt sich nach Modul filtern", async ({ page }) => {
   await loginAs(page, ["Werkbank.Admin"], "Ada Admin");
   await page.goto("/audit");
   await page.getByLabel("Modul").first().selectOption("kern");
+  // Filter wirken sofort, ohne Knopf
   await page.getByLabel("Aktion enthält").fill("anmeldung");
-  await page.getByRole("button", { name: "Anzeigen" }).click();
   await expect(page.getByText("anmeldung.erfolgreich").first()).toBeVisible();
 
   await page.getByLabel("Aktion enthält").fill("gibt-es-nicht");
-  await page.getByRole("button", { name: "Anzeigen" }).click();
   await expect(
     page.getByText("Keine Einträge für diese Auswahl."),
   ).toBeVisible();

@@ -107,3 +107,22 @@ describe("FilterBar", () => {
     expect(screen.queryByRole("dialog")).toBeNull();
   });
 });
+
+describe("Reihenfolge in der Filterleiste", () => {
+  it("setzt Sortieren und Gruppieren gleich neben die Suche, vor weitere Filter", () => {
+    screenWidth(1400);
+    render(
+      <FilterBar
+        search={{ label: "Suchen", value: "", onChange: () => undefined }}
+        more={<label>Art</label>}
+        onReset={() => undefined}
+        extra={<label>Sortieren</label>}
+      />,
+    );
+    const order = [...document.querySelectorAll(".filter-row label, .filter-row button")].map(
+      (element) => element.textContent?.trim(),
+    );
+    expect(order.indexOf("Sortieren")).toBeLessThan(order.indexOf("Art"));
+    expect(order.indexOf("Sortieren")).toBeLessThan(order.indexOf("Filter aufheben"));
+  });
+});

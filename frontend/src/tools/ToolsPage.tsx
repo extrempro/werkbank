@@ -1,3 +1,4 @@
+import { SearchField } from "../components/SearchField";
 import { BackLink } from "../components/BackLink";
 import { Suspense, useEffect, useMemo, useState } from "react";
 import { Link } from "../components/Link";
@@ -105,15 +106,15 @@ export function ToolsOverviewPage({ category }: { category?: ToolCategory }) {
         </p>
       </header>
 
-      <label className="tool-search">
-        Tool suchen
-        <input
-          type="search"
+      <div className="tool-search">
+        <SearchField
+          label="Tool suchen"
           value={query}
-          maxLength={100}
-          onChange={(event) => setQuery(event.target.value)}
+          placeholder="Name oder Stichwort, z. B. Subnetz"
+          onChange={(value) => setQuery(value.slice(0, 100))}
+          noPanel
         />
-      </label>
+      </div>
       <p className="small" role="status">
         {hits.length === 1 ? "1 Tool" : `${hits.length} Tools`}
       </p>

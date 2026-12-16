@@ -2,6 +2,7 @@ import { cleanup, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Me } from "../api";
 import { resetNavPrefs } from "../navPrefs";
+import { configTile } from "./ModuleTiles";
 import { StartPage } from "./StartPage";
 
 afterEach(() => {
@@ -233,5 +234,29 @@ describe("StartPage", () => {
     )!;
     expect(row).toHaveTextContent("3 neu");
     expect(row).toHaveTextContent("Microsoft 365: offen: 5 · davon neu: 3");
+  });
+
+  it("meldet „alles geprüft“ nur nach einem Abruf", () => {
+    const base = {
+      collector_configured: true,
+      collect_pending: false,
+      last_snapshot: null,
+      settings_total: 0,
+      open_changes: 0,
+      deviations: 0,
+      resources_this_month: 0,
+      monthly_limit: 20000,
+      workloads: [],
+    } as unknown as Parameters<typeof configTile>[0];
+    expect(configTile({ ...base, collector_configured: false })).toMatchObject({
+      status: "nicht eingerichtet",
+      neutral: true,
+    });
+    expect(configTile(base)).toMatchObject({ status: "noch kein Abruf", neutral: true });
+    const done = configTile({
+      ...base,
+      last_snapshot: { finished_at: "2026-12-01T08:00:00Z" },
+    } as unknown as Parameters<typeof configTile>[0]);
+    expect(done).toMatchObject({ status: "alles geprüft", neutral: false });
   });
 });

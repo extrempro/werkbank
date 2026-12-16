@@ -4,6 +4,20 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.289.2] – 2026-12-16
+
+### Behoben
+
+Funde der Usability-Prüfung, erster Teil:
+
+- **Audit-Log lesbar:** Die Spalten Person, Modul und Aktion wurden von langen Details zusammengedrückt, Namen brachen Buchstabe für Buchstabe um. Details stehen jetzt lesbar („admin: ja; rollen: A, B“) und klappen ab 120 Zeichen auf, Aktionen brechen nur am Punkt um, bei mittlerer Breite rücken Modul, Ergebnis und Herkunft unter die Aktion. Filter wirken sofort (kein Knopf „Anzeigen“ mehr), alle Module stehen zur Wahl und mit Namen statt Kürzel; das Modul-Label heißt „Verwaltung“.
+- **Startseite ehrlich:** „Alles geprüft“ bei der M365-Konfiguration nur noch nach einem Abruf; sonst „Nicht eingerichtet“ bzw. „Noch kein Abruf“ ohne grüne Farbe.
+- **M365-Übersicht:** Der Hinweis „Abruf noch nicht eingerichtet“ führt Admins zu Verwaltung › Verbindungen.
+- **Leere Listen mit nächstem Schritt:** Neuer Baustein `components/EmptyList.tsx`: mit Filter „Keine … für diese Auswahl“ und „Filter aufheben“, ohne Filter „Noch keine …“ bzw. „Keine offenen …“. Eingesetzt in Audit-Log, Hardware, Arbeitsplätze, Tickets und M365-Änderungen; Regel in `docs/design.md`, Abschnitt „Leere Listen“.
+- **Filterleiste:** Sortieren und Gruppieren stehen in allen Listen gleich neben der Suche, vor weiteren Filtern und „Filter aufheben“ (vorher rutschten sie z. B. bei Hardware in eine zweite Zeile).
+- **App hinter Dialogen inert:** Solange ein Dialog im Body offen ist (z. B. eine Bestätigung), ist die App dahinter `inert` (`components/nav/useModal.ts`): nicht bedienbar und für Screenreader verdeckt. Vorher meldete axe Knöpfe am Rand des Dialogs als „teilweise verdeckt“.
+- **Eigene Regeln eingehalten:** Konto › Benachrichtigungen hat einen Zurück-Link statt einer Brotkrume (Test in `components/BackLink.test.tsx` erweitert), die Suche der IT-Tools nutzt das gemeinsame Suchfeld.
+
 ## [0.289.1] – 2026-12-16
 
 ### Behoben
