@@ -571,7 +571,7 @@ export const HELP = {
   },
   "budget.geplant": {
     term: "Geplant",
-    text: "Was für das gewählte Jahr vorgesehen ist, als Bruttobetrag.",
+    text: "Was für das gewählte Jahr eingeplant ist, als Bruttobetrag: Fixkosten und geplant zusätzlich. Ungeplante Posten haben keinen Plan.",
     topic: ["it-budget", "begriffe"],
   },
   "bestand.grundriss_ausrichtung": {
@@ -622,6 +622,21 @@ export const HELP = {
   "budget.anteil": {
     term: "Anteil am Vertrag",
     text: "Wie sich die Kosten eines Vertrags auf seine Budgetposten verteilen. Ohne eigene Anteile im Verhältnis der erwarteten Kosten der Posten.",
+    topic: ["it-budget", "begriffe"],
+  },
+  "budget.erwartet": {
+    term: "Erwartet",
+    text: "Womit du bis zum Jahresende rechnest: je Posten das Höhere aus Plan und Sicherem (gebucht, zu prüfen, fällige Vertragszahlungen). Anders als die Hochrechnung zählt so auch der offene Rest geplanter Posten.",
+    topic: ["it-budget", "begriffe"],
+  },
+  "budget.puffer": {
+    term: "Puffer",
+    text: "Was vom Rahmen für Ungeplantes bleibt: Rahmen minus Fixkosten und geplant zusätzlich. Ungeplante Posten zehren ihn auf.",
+    topic: ["it-budget", "begriffe"],
+  },
+  "budget.spielraum": {
+    term: "Spielraum",
+    text: "Rahmen minus Erwartet. Ist er negativ, wirst du den Rahmen voraussichtlich überschreiten.",
     topic: ["it-budget", "begriffe"],
   },
   "budget.planart": {

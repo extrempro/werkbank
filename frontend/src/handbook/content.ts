@@ -3339,7 +3339,10 @@ export const AREAS: readonly Area[] = [
                     "Rechnung",
                     "Kopf mit Rechnungssteller, Nummer und Datum und eine oder mehrere Positionen, jede auf einem Budgetposten",
                   ],
-                  ["Plan", "die Beträge der Budgetposten (geplant)"],
+                  [
+                    "Plan",
+                    "die Beträge der Budgetposten mit Planart Fixkosten oder geplant zusätzlich; ungeplante Posten haben keinen Plan",
+                  ],
                   [
                     "Planart",
                     "ordnet jeden Budgetposten ein: Fixkosten (läuft jedes Jahr wieder, z. B. aus einem Vertrag), geplant zusätzlich (im Voraus für das Jahr eingeplant) oder ungeplant (im laufenden Jahr dazugekommen)",
@@ -3353,6 +3356,15 @@ export const AREAS: readonly Area[] = [
                     "Hochrechnung",
                     "Ist plus Rechnungen „zu prüfen“ plus Zahlungen laufender Verträge, die bis zum Jahresende noch fällig werden; die Zahlungen eines Vertrags verteilen sich nach seinen Anteilen auf die Konten seiner Posten",
                   ],
+                  [
+                    "Erwartet",
+                    "womit du bis zum Jahresende rechnest: je Posten das Höhere aus Plan und dem Sicheren (gebucht, zu prüfen, fällige Vertragszahlungen), bei abgeschlossenen Posten nur das Sichere",
+                  ],
+                  [
+                    "Puffer",
+                    "Rahmen minus Fixkosten und geplant zusätzlich: was für Ungeplantes bleibt",
+                  ],
+                  ["Spielraum", "Rahmen minus Erwartet"],
                   ["Ausschöpfung", "Ist geteilt durch Plan, in Prozent"],
                   ["Verfügbar", "am Budgetposten: Plan minus Ist"],
                 ],
@@ -3369,7 +3381,7 @@ export const AREAS: readonly Area[] = [
             blocks: [
               {
                 kind: "text",
-                text: "Oben steht, was zu erledigen ist, zum Beispiel zu prüfende Rechnungen, Posten ohne Partner, anstehende Kündigungstermine oder Verträge ohne AVV; ein Klick führt in die passende Liste. Darunter stehen die Kennzahlen Geplant, Ist mit der Ausschöpfung, die Hochrechnung bis zum Jahresende (mit dem, was danach noch frei ist, oder rot, um wie viel sie über dem Plan liegt) und die Zahl der Budgetposten. „Budget nach Konten“ zeigt je Konto Geplant, Ist, Hochrechnung und Ausschöpfung, getrennt nach laufenden Kosten und Investitionen und mit der höchsten Ausschöpfung oben; Konten ohne Beträge blendest du unter der Tabelle ein. Verträge ohne Budgetposten stehen als eigene Zeile in der Summe. Rechts stehen die Kündigungstermine der nächsten 60 Tage und die zuletzt gebuchten Rechnungen. Ein Konto gilt als „über dem Plan“, wenn seine Hochrechnung über dem Geplanten liegt.",
+                text: "Oben steht, was zu erledigen ist, zum Beispiel zu prüfende Rechnungen, Posten ohne Partner, anstehende Kündigungstermine oder Verträge ohne AVV; ein Klick führt in die passende Liste. Darunter steht „Planung und Ist“: der Rahmen des Geschäftsjahrs, Geplant (Fixkosten und geplant zusätzlich), Erwartet bis Jahresende und der Spielraum (Rahmen minus Erwartet, rot, wenn er negativ ist). Mit Rahmen zeigt ein Balken, wie er sich auf Fixkosten, geplant zusätzlich, ungeplant Erwartetes und den noch freien Puffer verteilt. Die Tabelle nennt je Planart Plan, Ist, Erwartet und die Abweichung; die Zeile „Puffer für Ungeplantes“ zeigt, was der Rahmen nach dem Geplanten übrig lässt, und bei „Ungeplant“ steht, wie viel davon schon verbraucht ist. Ein Klick auf „N Posten“ öffnet die Budgetposten dieser Planart. Darunter stehen die zuletzt ungeplant dazugekommenen Posten. Ist noch kein Rahmen eingetragen, fehlen Balken, Puffer und Spielraum; der Budgetverwalter findet dort „Rahmen eintragen“. „Budget nach Konten“ zeigt je Konto Geplant, Ist, Hochrechnung und Ausschöpfung, getrennt nach laufenden Kosten und Investitionen und mit der höchsten Ausschöpfung oben; Konten ohne Beträge blendest du unter der Tabelle ein. Verträge ohne Budgetposten stehen als eigene Zeile in der Summe. Rechts stehen die Kündigungstermine der nächsten 60 Tage und die zuletzt gebuchten Rechnungen. Ein Konto gilt als „über dem Plan“, wenn seine Hochrechnung über dem Geplanten liegt. Ungeplante Posten zählen dort nicht zum Geplanten, wohl aber zum Ist.",
               },
             ],
             links: [{ to: "/budget", label: "Zur Übersicht" }],
@@ -3388,7 +3400,7 @@ export const AREAS: readonly Area[] = [
               },
               {
                 kind: "text",
-                text: "„Jahr“ beginnt mit dem Weg zum Jahresende: Geplant, Gebucht, Noch zu buchen (Rechnungen „zu prüfen“), Verträge bis Jahresende und daraus die Hochrechnung mit der Abweichung zum Plan; dazu die Veränderung zum Vergleichsjahr im selben Zeitraum. Darunter stehen der Verlauf (Ist aufsummiert je Monat mit dem Vergleichsjahr, Plan und Hochrechnung als Linien), die Ausgaben je Monat, die Konten mit Geplant, Ist, Hochrechnung und Ausschöpfung (höchste Ausschöpfung oben, über dem Plan rot, Konten ohne Beträge zum Einblenden) und die größten Rechnungssteller. Tippst du einen Monat an, stehen seine Werte darüber; „Als Tabelle“ zeigt dieselben Zahlen.",
+                text: "„Jahr“ beginnt mit „Planung und Ist“ wie in der Übersicht (Rahmen, Geplant, Erwartet, Spielraum und die Tabelle je Planart). Danach kommt der Weg zum Jahresende: Geplant, Gebucht, Noch zu buchen (Rechnungen „zu prüfen“), Verträge bis Jahresende und daraus die Hochrechnung mit der Abweichung zum Plan; dazu die Veränderung zum Vergleichsjahr im selben Zeitraum. Darunter stehen der Verlauf (Ist aufsummiert je Monat mit dem Vergleichsjahr, Plan und Hochrechnung als Linien), die Ausgaben je Monat, die Konten mit Geplant, Ist, Hochrechnung und Ausschöpfung (höchste Ausschöpfung oben, über dem Plan rot, Konten ohne Beträge zum Einblenden) und die größten Rechnungssteller. Tippst du einen Monat an, stehen seine Werte darüber; „Als Tabelle“ zeigt dieselben Zahlen.",
               },
               {
                 kind: "text",
@@ -3440,7 +3452,7 @@ export const AREAS: readonly Area[] = [
               },
               {
                 kind: "text",
-                text: "Die Planart zeigt, ob ein Posten zu den festen Kosten gehört, zusätzlich eingeplant war oder ungeplant dazukam. Beim Bearbeiten bleibt sie, wie sie ist, auch wenn du die Laufzeit änderst. Bei der Einführung wurden bestehende Posten mit Vertrag oder über mehrere Jahre zu Fixkosten, alle anderen zu „geplant zusätzlich“. Was davon ungeplant war, stellst du über die Auswahl und „Bearbeiten“ › Planart für mehrere Posten auf einmal um.",
+                text: "Die Planart zeigt, ob ein Posten zu den festen Kosten gehört, zusätzlich eingeplant war oder ungeplant dazukam. Beim Bearbeiten bleibt sie, wie sie ist, auch wenn du die Laufzeit änderst. Läuft ein Posten über sein erstes Geschäftsjahr hinaus, zählt er ab dem zweiten Jahr zu den Fixkosten; Liste und Filter zeigen die Planart im gewählten Jahr. Bei der Einführung wurden bestehende Posten mit Vertrag oder über mehrere Jahre zu Fixkosten, alle anderen zu „geplant zusätzlich“. Was davon ungeplant war, stellst du über die Auswahl und „Bearbeiten“ › Planart für mehrere Posten auf einmal um.",
               },
               {
                 kind: "text",

@@ -9,6 +9,7 @@ import {
 } from "../../navigation";
 import {
   BUDGET_EDITOR_ROLES,
+  BUDGET_MANAGER_ROLE,
   deadlineBadge,
   NOTICE_SOON_DAYS,
   fetchBudgetOverview,
@@ -26,6 +27,7 @@ import {
   type OverviewRow,
 } from "./api";
 import { ReadOnlyNote } from "./shared";
+import { PlanStatusPanel } from "./PlanStatus";
 
 function amount(cents: number | null): string {
   return cents === null ? "–" : formatEuro(cents);
@@ -300,47 +302,21 @@ export function BudgetOverviewPage({ roles }: { roles: readonly string[] }) {
               </ul>
             </section>
           )}
-          <dl className="budget-cards">
-            <div className="panel budget-card">
-              <dt>
-                Geplant {overview.year_name} <InfoTip term="budget.geplant" />
-              </dt>
-              <dd className="budget-card-value">{formatEuro(expected)}</dd>
-              <dd className="budget-card-sub">
-                Vorjahr {formatEuro(overview.previous.total_cents)}
-              </dd>
-            </div>
-            <div className="panel budget-card">
-              <dt>
-                Ist bis heute <InfoTip term="budget.ist" />
-              </dt>
-              <dd className="budget-card-value">{formatEuro(actual)}</dd>
-              <dd className="budget-card-sub">{share(actual, expected)} % ausgeschöpft</dd>
-            </div>
-            <div className="panel budget-card">
-              <dt>
-                Hochrechnung <InfoTip term="budget.hochrechnung" />
-              </dt>
-              <dd className="budget-card-value">{formatEuro(projection)}</dd>
-              <dd
-                className={projection > expected ? "budget-card-sub budget-bad" : "budget-card-sub"}
-              >
-                {projection > expected
-                  ? `${formatEuro(projection - expected)} über dem Plan`
-                  : `noch frei ${formatEuro(expected - projection)}`}
-              </dd>
-            </div>
-            <div className="panel budget-card">
-              <dt>Budgetposten</dt>
-              <dd className="budget-card-value">
-                {overview.statuses.open + overview.statuses.invoiced + overview.statuses.closed}
-              </dd>
-              <dd className="budget-card-sub">
-                {overview.statuses.open} offen · {overview.statuses.invoiced} mit Rechnung ·{" "}
-                {overview.statuses.closed} abgeschlossen
-              </dd>
-            </div>
-          </dl>
+          <PlanStatusPanel
+            plan={overview.plan}
+            year={overview.year}
+            yearLabel={label}
+            yearName={overview.year_name}
+            canSetFrame={roles.includes(BUDGET_MANAGER_ROLE)}
+            showRecent
+          />
+          <p className="small budget-muted">
+            Ist bis heute {formatEuro(actual)} ({share(actual, expected)} % des Geplanten) ·
+            Hochrechnung {formatEuro(projection)} <InfoTip term="budget.hochrechnung" /> ·{" "}
+            {overview.statuses.open + overview.statuses.invoiced + overview.statuses.closed}{" "}
+            Budgetposten: {overview.statuses.open} offen, {overview.statuses.invoiced} mit Rechnung,{" "}
+            {overview.statuses.closed} abgeschlossen
+          </p>
 
           {overview.rows.length === 0 ? (
             <p className="panel panel-empty">

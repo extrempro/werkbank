@@ -92,6 +92,7 @@ def test_summary_compare_and_tags(db: Session, monkeypatch: pytest.MonkeyPatch) 
             "start_year": 2026,
             "end_year": 2026,
             "tags": ["Hardware", "Lizenz"],
+            "plan_type": "geplant",
         },
     ).json()
     # Brutto mit 19 %: 10.000 → 11.900, 8.000 → 9.520, 20.000 → 23.800, 5.000 → 5.950

@@ -5870,6 +5870,100 @@ html {
   color: var(--farbe-text-leise);
 }
 
+/* IT-Budget: Planung und Ist (Rahmen als Balken, Farben je Planart) */
+
+.budget-plan-cards {
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  margin-bottom: 16px;
+}
+
+.budget-plan-cards .budget-card {
+  padding: 4px 0;
+}
+
+.budget-frame {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 16px;
+}
+
+.budget-frame-bar {
+  display: flex;
+  height: 20px;
+  overflow: hidden;
+  border: 1px solid var(--farbe-rand-stark);
+  border-radius: 6px;
+  background: var(--farbe-flaeche);
+}
+
+.budget-frame-part {
+  height: 100%;
+}
+
+.budget-frame-part + .budget-frame-part {
+  border-left: 2px solid var(--farbe-flaeche);
+}
+
+.budget-frame-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 20px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 0.8125rem;
+  color: var(--farbe-text-mittel);
+}
+
+.budget-frame-key {
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  margin-right: 6px;
+  vertical-align: -1px;
+  border-radius: 3px;
+}
+
+.budget-frame-fix {
+  background: var(--chart-1);
+}
+
+.budget-frame-geplant {
+  background: var(--chart-3);
+}
+
+.budget-frame-ungeplant {
+  background: var(--chart-4);
+}
+
+.budget-frame-frei {
+  background: repeating-linear-gradient(
+    135deg,
+    var(--farbe-flaeche) 0 5px,
+    var(--farbe-rand-stark) 5px 7px
+  );
+  border: 1px solid var(--farbe-rand-stark);
+}
+
+.budget-frame-part.budget-frame-frei {
+  border: 0;
+}
+
+.budget-plan-buffer th,
+.budget-plan-buffer td {
+  background: var(--farbe-hover);
+}
+
+.budget-plan-recent {
+  margin-top: 16px;
+}
+
+.budget-plan-recent h3 {
+  margin: 0 0 8px;
+  font-size: 1rem;
+}
+
 .budget-ok {
   color: var(--farbe-ok-text);
   font-weight: 600;
@@ -12396,6 +12490,14 @@ td > .budget-row-actions {
   margin: 4px 0 0;
   text-align: right;
   color: var(--farbe-text);
+}
+
+/* Am Handy und Tablet darf die Statusspalte umbrechen (Status, Beleg und Betrag), sonst wird
+   die Liste breiter als der Bildschirm. */
+@media (max-width: 1023px) {
+  .budget-status-cell {
+    white-space: normal;
+  }
 }
 
 .budget-pane .detail-body {

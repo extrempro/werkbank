@@ -122,6 +122,11 @@ test("Budgetverwalter legt ein Konto an und plant es", async ({ page }) => {
     .fill("1.500,00");
   await expect(itemAmount.getByText(/^Netto: 1\.260,50\s€/)).toBeVisible();
   await expect(itemForm.getByText(/^Plan: 1\.500,00\s€ nur für/)).toBeVisible();
+  // Einmalig im laufenden Jahr schlägt die Werkbank „Ungeplant“ vor; dieser Posten ist eingeplant.
+  await itemForm
+    .getByRole("group", { name: /^Planart/ })
+    .getByRole("radio", { name: /^Geplant zusätzlich/ })
+    .check();
   // Tags stehen sichtbar in der Maske.
   await itemForm
     .getByRole("group", { name: "Tags" })
@@ -419,6 +424,8 @@ test("Budgetverwalter legt ein Konto an und plant es", async ({ page }) => {
   await expectNoA11yViolations(page);
   await page.getByLabel("Gruppieren").selectOption("konto");
   await page.getByLabel("Sortieren").selectOption("nr-auf");
+  // Auch mit Beleg und Betrag in der Statusspalte nicht breiter als der Bildschirm
+  await expectNoA11yViolations(page);
 
   // Tags: in der Liste filtern, dann über fünf Jahre auswerten und die Auswahl speichern.
   await chooseFilter(page, "Tag", `Tag ${number} (1)`);
@@ -686,6 +693,82 @@ test("Kosten eines Vertrags mit eigenen Anteilen auf die Posten verteilen", asyn
   await expect(pane).toContainText("Anteil 60 %");
   await expect(pane).toContainText("Anteil 40 %");
   await expectNoA11yViolations(page);
+});
+
+test("Übersicht zeigt Planung und Ist nach Planart", async ({ page }) => {
+  test.setTimeout(90_000);
+  await loginAs(page, ["Budget.Manager"], "Petra Plan");
+  const headers = { Origin: ORIGIN };
+  const suffix = `${Date.now()}`.slice(-6);
+  const settings = await (
+    await page.request.get("/api/budget/settings")
+  ).json();
+  const year: number = settings.current_year;
+  const before = (
+    await (await page.request.get("/api/budget/frames")).json()
+  ).find((entry: { year: number }) => entry.year === year);
+  await page.request.put(`/api/budget/frames/${year}`, {
+    data: { amount_cents: 999_999_900 },
+    headers,
+  });
+  const account = await (
+    await page.request.post("/api/budget/accounts", {
+      data: {
+        number: `U${suffix}`,
+        name: `Ungeplant ${suffix}`,
+        kind: "laufend",
+      },
+      headers,
+    })
+  ).json();
+  const partner = await (
+    await page.request.post("/api/budget/partners", {
+      data: { name: `Plan Partner ${suffix}` },
+      headers,
+    })
+  ).json();
+  const created = await page.request.post("/api/budget/items", {
+    data: {
+      account_id: account.id,
+      partner_id: partner.id,
+      name: `Notfall ${suffix}`,
+      amount_cents: 50_000,
+      start_year: year,
+      end_year: year,
+    },
+    headers,
+  });
+  expect((await created.json()).plan_type).toBe("ungeplant");
+
+  await page.goto("/budget");
+  const planning = page.getByRole("region", { name: /^Planung und Ist/ });
+  await expect(
+    planning.getByText("9.999.999,00", { exact: false }),
+  ).toBeVisible();
+  const table = planning.getByRole("table", { name: /je Planart/ });
+  await expect(
+    table.getByRole("rowheader", { name: /Puffer für Ungeplantes/ }),
+  ).toBeVisible();
+  await expect(
+    planning.getByRole("link", { name: `Notfall ${suffix}` }),
+  ).toBeVisible();
+  await expectNoA11yViolations(page);
+  await table
+    .getByRole("row", { name: /^Ungeplant/ })
+    .getByRole("link", { name: /Posten$/ })
+    .click();
+  await expect(page).toHaveURL(/\/budget\/posten\?planart=ungeplant/);
+  await page.getByLabel("Suchen").fill(suffix);
+  await expect(page.getByText(/^1 von \d+ Budgetposten/)).toBeVisible();
+
+  if (before) {
+    await page.request.put(`/api/budget/frames/${year}`, {
+      data: { amount_cents: before.amount_cents, note: before.note },
+      headers,
+    });
+  } else {
+    await page.request.delete(`/api/budget/frames/${year}`, { headers });
+  }
 });
 
 test("Mehrere Budgetposten bearbeiten, exportieren und löschen", async ({
@@ -1103,7 +1186,9 @@ test("Lesende sehen das Budget, ändern aber nichts", async ({ page }) => {
   await expect(
     page.getByRole("heading", { level: 1, name: "Übersicht" }),
   ).toBeVisible();
-  await expect(page.getByText(/^Geplant \d{4}/)).toBeVisible();
+  await expect(
+    page.getByRole("heading", { level: 2, name: /^Planung und Ist/ }),
+  ).toBeVisible();
   await expect(page.getByText(/Nur Lesezugriff/)).toBeVisible();
   await page.goto("/budget/posten");
   await expect(

@@ -186,6 +186,8 @@ export interface ItemRow {
   closed_by_invoice: boolean;
   /** Zahl der laufenden Verträge, die dem Posten zugeordnet sind. */
   contracts: number;
+  /** Planart in diesem Geschäftsjahr: läuft ein Posten weiter, ab dem zweiten Jahr Fixkosten. */
+  plan_type?: PlanType;
 }
 
 export interface Closure {
@@ -234,6 +236,42 @@ export interface Overview {
   statuses: { open: number; invoiced: number; closed: number };
   /** Rechnungen dieses Jahres, die noch auf die Prüfung warten. */
   open_invoices: number;
+  /** Planung und Ist nach Planart. */
+  plan: PlanStatus;
+}
+
+/** Plan, Ist und Erwartet der Posten einer Planart im Geschäftsjahr. */
+export interface PlanTypeStatus {
+  plan_type: PlanType;
+  /** null bei ungeplant: Ungeplantes hat keinen Plan. */
+  plan_cents: number | null;
+  actual_cents: number;
+  expected_cents: number;
+  items: number;
+}
+
+/** Planung und Ist eines Geschäftsjahrs nach Planart, mit Rahmen, Puffer und Spielraum. */
+export interface PlanStatus {
+  frame_cents: number | null;
+  types: PlanTypeStatus[];
+  /** Geplant: Fixkosten und geplant zusätzlich. */
+  planned_cents: number;
+  actual_cents: number;
+  /** Erwartet bis zum Jahresende, mit Verträgen ohne Budgetposten. */
+  expected_cents: number;
+  loose_contracts_cents: number;
+  /** Rahmen minus Geplant; null ohne Rahmen. */
+  buffer_cents: number | null;
+  /** Rahmen minus Erwartet; null ohne Rahmen. */
+  room_cents: number | null;
+  unplanned_recent: {
+    id: number;
+    number: string;
+    name: string;
+    partner_name: string | null;
+    created_at: string;
+    expected_cents: number;
+  }[];
 }
 
 export const BUDGET_EDITOR_ROLES = ["Budget.Editor", "Budget.Manager"];
@@ -1069,6 +1107,8 @@ export interface StatisticSummary {
       notice_deadline: string;
     }[];
   };
+  /** Planung und Ist nach Planart. */
+  plan: PlanStatus;
 }
 
 export interface StatisticCompare {

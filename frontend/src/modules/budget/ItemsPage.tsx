@@ -126,6 +126,11 @@ function planReason(type: PlanType): string {
   return "einmalig im laufenden Jahr";
 }
 
+/** Planart im gezeigten Geschäftsjahr (läuft ein Posten weiter, ab dem zweiten Jahr Fixkosten). */
+function rowPlanType(row: ItemRow): PlanType {
+  return row.plan_type ?? row.item.plan_type;
+}
+
 /** Kennzeichen mit der Planart eines Postens. */
 export function PlanTypePill({ type }: { type: PlanType }) {
   return (
@@ -713,7 +718,12 @@ function ItemDetail({
     ],
     ["Konto", `${item.account_number} ${item.account_name}`],
     ["Laufzeit", runtimeText(item)],
-    ["Planart", PLAN_TYPE_LABELS[item.plan_type]],
+    [
+      "Planart",
+      rowPlanType(row) === item.plan_type
+        ? PLAN_TYPE_LABELS[item.plan_type]
+        : `${PLAN_TYPE_LABELS[item.plan_type]}, im ${yearLabel} ${yearName} ${PLAN_TYPE_LABELS[rowPlanType(row)]}, weil er weiterläuft`,
+    ],
     [
       "Vertrag",
       item.contract_id && item.contract_title ? (
@@ -770,7 +780,7 @@ function ItemDetail({
           </h2>
           <p className="budget-badges">
             <StatusPill status={row.status} />
-            <PlanTypePill type={item.plan_type} />
+            <PlanTypePill type={rowPlanType(row)} />
             {!item.active && <span className="pill pill-neutral budget-pill">stillgelegt</span>}
           </p>
         </div>
@@ -957,8 +967,8 @@ function itemGroup(row: ItemRow, group: GroupKey): { order: string; title: strin
     }
     case "planart":
       return {
-        order: String(PLAN_TYPES.indexOf(row.item.plan_type)),
-        title: PLAN_TYPE_LABELS[row.item.plan_type],
+        order: String(PLAN_TYPES.indexOf(rowPlanType(row))),
+        title: PLAN_TYPE_LABELS[rowPlanType(row)],
       };
     case "partner":
       return row.item.partner_name
@@ -1060,7 +1070,11 @@ export function ItemsPage({
   const [partners, setPartners] = useState<Partner[]>([]);
   const [invoices, setInvoices] = useState<Invoice[] | null>(null);
   const [projectFilter, setProjectFilter] = useState("");
-  const [planFilter, setPlanFilter] = useState<PlanType | "">("");
+  // Planart aus der Adresse (?planart=), etwa aus „Planung und Ist“ in der Übersicht
+  const linkedPlan = useSearchParam("planart");
+  const [planFilter, setPlanFilter] = useState<PlanType | "">(() =>
+    (PLAN_TYPES as string[]).includes(linkedPlan) ? (linkedPlan as PlanType) : "",
+  );
   // Monatsposten monatlicher Verträge (je Monat einer) machen die Liste lang; auf Wunsch ohne
   const [withoutMonthly, setWithoutMonthly] = useState(false);
   // Suchtext aus der Adresse (Treffer der Suche oben führen mit der Nummer des Postens hierher).
@@ -1185,7 +1199,7 @@ export function ItemsPage({
         (tagFilter === "" || hasTag(row.item, tagFilter)) &&
         matchesStatus(row, statusFilter) &&
         (projectFilter === "" || String(row.item.project_id ?? "") === projectFilter) &&
-        (planFilter === "" || row.item.plan_type === planFilter) &&
+        (planFilter === "" || rowPlanType(row) === planFilter) &&
         !(withoutMonthly && row.item.monthly),
     )
     .sort(
@@ -1499,7 +1513,7 @@ export function ItemsPage({
                   {PLAN_TYPES.map((entry) => (
                     <option key={entry} value={entry}>
                       {PLAN_TYPE_LABELS[entry]} (
-                      {all.filter((row) => row.item.plan_type === entry).length})
+                      {all.filter((row) => rowPlanType(row) === entry).length})
                     </option>
                   ))}
                 </select>
@@ -1974,7 +1988,7 @@ function ItemTableRow({
           {item.name}
         </button>
         <span className="small budget-muted tenant-part">{runtimeText(item)}</span>
-        <PlanTypePill type={item.plan_type} />
+        <PlanTypePill type={rowPlanType(row)} />
         {!item.active && <span className="pill pill-neutral budget-pill">stillgelegt</span>}
       </td>
       <td className="col-extra">
