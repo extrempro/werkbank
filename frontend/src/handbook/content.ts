@@ -4127,6 +4127,10 @@ export const AREAS: readonly Area[] = [
                 text: "Die Verwaltung öffnest du über das Kontomenü oben rechts, nur für Admins; ihre Seiten stehen dann links im Menü. Sie verlangt eine frische Anmeldung (siehe „Anmelden und abmelden“). Die Einstellungen verteilen sich auf diese Seiten:",
               },
               {
+                kind: "text",
+                text: "Oben auf den langen Seiten (Allgemein, Mail & Teams, Verbindungen, Datensicherung) steht „Auf dieser Seite“: ein Klick springt zum Kasten, daneben steht sein Stand, etwa „eingerichtet“. Jeder Kasten speichert für sich. Hast du in einem Kasten etwas geändert und noch nicht gespeichert, steht dort „nicht gespeichert“, und die Werkbank fragt nach, bevor du die Seite verlässt.",
+              },
+              {
                 kind: "terms",
                 items: [
                   [
