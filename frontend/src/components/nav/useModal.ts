@@ -6,6 +6,9 @@ const FOCUSABLE =
 // Offene Dialoge, der oberste zuletzt. Tasten gehören nur ihm (z. B. Bestätigung über einer
 // Geräte-Ansicht: Esc schließt nur die Bestätigung).
 const stack: object[] = [];
+// Wie viele Dialoge außerhalb der App offen sind (über ein Portal im Body). Solange einer offen
+// ist, ist die App dahinter `inert`: nicht bedienbar, für Screenreader und Prüfwerkzeuge verdeckt.
+let outsideOpen = 0;
 
 /**
  * Verhalten eines modalen Dialogs: Fokus beim Öffnen hinein (auf `initial` oder das erste
@@ -30,6 +33,12 @@ export function useModal(
     }
     const token = {};
     stack.push(token);
+    const app = document.getElementById("root");
+    const outside = app !== null && !app.contains(dialog);
+    if (outside) {
+      outsideOpen += 1;
+      app.inert = true;
+    }
     const before = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     const first = initial?.current ?? dialog.querySelector<HTMLElement>(FOCUSABLE);
     first?.focus();
@@ -69,6 +78,12 @@ export function useModal(
     return () => {
       document.removeEventListener("keydown", onKey);
       stack.splice(stack.indexOf(token), 1);
+      if (outside) {
+        outsideOpen -= 1;
+        if (outsideOpen === 0) {
+          app.inert = false;
+        }
+      }
       if (before && before.isConnected) {
         before.focus();
       }
