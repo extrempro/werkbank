@@ -788,16 +788,17 @@ def test_invoices_are_checked_and_booked(db: Session) -> None:
     assert manager.post(f"{BASE}{url}/book", headers=HEADERS).status_code == 409
     assert manager.post(f"{BASE}/invoices/999999/book", headers=HEADERS).status_code == 404
 
-    # Gebucht: zählt zum Ist; die Prognose bleibt die Erwartung, solange das Ist darunter liegt.
+    # Gebucht: zählt zum Ist; die Prognose bleibt der Plan, solange das Ist darunter liegt.
+    # Der Plan eines Postens mit Vertrag ergibt sich aus dessen Zahlungen (12 mal 1.000 €).
     overview = reader.get(f"{BASE}/overview", params={"year": year}).json()
     row = overview["items"][0]
     assert (row["actual_cents"], row["forecast_cents"], row["status"]) == (
         119_005,
-        1_000_000,
+        1_200_000,
         "rechnung",
     )
     assert overview["open_invoices"] == 0
-    assert overview["forecast"]["total_cents"] == 1_000_000
+    assert overview["forecast"]["total_cents"] == 1_200_000
     assert overview["rows"][0]["actual_cents"] == 119_005
 
     # Gebuchtes ändert und löscht nur der Budgetverwalter.
@@ -820,7 +821,7 @@ def test_invoices_are_checked_and_booked(db: Session) -> None:
     overview = reader.get(f"{BASE}/overview", params={"year": year}).json()
     assert (overview["actual"]["total_cents"], overview["forecast"]["total_cents"]) == (
         130_900,
-        1_000_000,
+        1_200_000,
     )
 
     # Liste: neueste zuerst, nach Geschäftsjahr getrennt.

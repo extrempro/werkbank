@@ -363,6 +363,24 @@ Geändert: `modules/budget` (Feld `shares` beim Anlegen und Ändern von Verträg
 
 **Ohne Fund geprüft:** Zugriff je Rolle (Anlegen und Ändern nur `Budget.Editor` und `Budget.Manager`, Lesen aller Ausgaben nur mit Budget-Rolle), Herkunftsprüfung, Validierung von `shares` (Schlüssel nur die gewählten Posten, Summe genau 100 %, 0 bis 100 %, höchstens 50 Einträge, fremde oder nicht vorhandene Posten 422 bzw. 409), Massenzuweisung, Randfälle ohne 500 (keine Posten, Beträge 0, nicht laufende Posten, keine Division durch null), Ausgabe nur als Text, Fehlermeldungen ohne Interna, Audit beim Anlegen und Ändern mit Anteilen, Migration (Prüfbedingung passt zur Prüfung der API, Namen, Reihenfolge beim Zurückrollen; bestehende Zuordnungen bleiben automatisch).
 
+## Nachprüfung vom 16.12.2026 (0.287.0: Jahresplanung im IT-Budget)
+
+Geändert: `modules/budget` (Endpunkte `/api/budget/annual-plan`, `planning.py`, Plan aus `PlanBook` in Übersicht und Statistik, Sperren an Rahmen und Löschen von Posten im festgeschriebenen Jahr), `core/validation.py` (422 ohne Eingabe), sicherheitskritische Pfade Migration `0150` (Tabelle `budget_plan_values`, Spalten `approved_at`/`approved_by` an `budget_frames`) und `werkbank/main.py` (Fehlerbehandlung für 422). Unabhängiger Prüfer mit Code und eigenen Angriffstests gegen eine laufende Instanz (Rollen, Herkunft, Eingaben, Sperre, Gleichzeitigkeit, Excel, XSS, Audit, Migration).
+
+| # | Fund | Schwere | Stand |
+|---|---|---|---|
+| P71 | Im festgeschriebenen Jahr änderte Stilllegen, Umstellen auf ungeplant oder Löschen eines Postens den festen Plan (Löschen entfernte den festen Wert über die Löschregel der Datenbank). | mittel | ✅ Posten mit festem Wert bleiben mit Plan und Planart vom Festschreiben stehen (`frozen_kind`), Löschen solcher Posten 409; Tests |
+| P72 | Nach dem Festschreiben angelegte Posten zeigten in der Jahresplanung einen berechneten Plan; Summen, Puffer und Excel wichen von der Übersicht ab. | mittel | ✅ im festgeschriebenen Jahr ohne festen Wert kein Plan (0 €, Hinweis „Nach dem Festschreiben dazugekommen“); Test |
+| P73 | Rahmen ließ sich bei festgeschriebenem Plan löschen; zurück blieben feste Werte ohne Möglichkeit, das Festschreiben aufzuheben. | mittel | ✅ Ändern und Löschen des Rahmens bei festgeschriebenem Plan 409; Test |
+| P74 | Bewilligter Rahmen ließ sich ohne Aufheben ändern. | niedrig | ✅ mit P73 |
+| P75 | Posten-Kennungen über dem Wertebereich der Spalte und einzelne Ersatzzeichen in Texten ergaben 500. | niedrig | ✅ Obergrenze für Posten-Kennungen; 422-Antworten ohne die abgelehnte Eingabe und sicher kodiert (`core/validation.py`); Tests |
+| P76 | Der Pflichtgrund nahm unsichtbare und steuernde Zeichen an (Nullbreite, Schreibrichtung). | niedrig | ✅ Steuer-, Format-, Trenn- und Ersatzzeichen abgelehnt, Grund mit mindestens drei sichtbaren Zeichen (auch Notiz am Rahmen); Tests |
+| P77 | Gleichzeitiges abweichendes Planen desselben Postens ohne Rahmen konnte Änderungen verlieren und widersprüchliche Audit-Einträge schreiben. | niedrig | ✅ Zeilensperre je Posten beim Planen und Zurücknehmen |
+| P78 | Planen und Festschreiben ging auch für vergangene und weit entfernte Jahre. | niedrig | ✅ nur das laufende und die drei nächsten Geschäftsjahre (422); Test |
+| P79 | Betrag nahm auch Text und `true` an. | Info | ✅ `StrictInt`; Test |
+
+**Ohne Fund geprüft:** Zugriff je Rolle (Lesen und Export mit jeder Budget-Rolle, Planen, Festschreiben und Aufheben nur `Budget.Manager`, ohne Budget-Rolle 403, ohne Anmeldung 401), Herkunftsprüfung, Grenzen für Beträge, Jahre und Kennungen, nicht passende Posten 404, Sperre bei festgeschriebenem Plan (409) auch bei gleichzeitigen Anfragen, Excel nur mit Text-Zellen (keine Formeln) und fester Dateiname, Ausgabe nur als Text, Fehlermeldungen ohne Interna, Audit für Planen, Zurücknehmen, Festschreiben, Aufheben und Export, Migration (Fremdschlüssel, Prüfbedingungen, Zurückrollen).
+
 ## Stand je ASVS-Kapitel (5.0.0)
 
 | Kapitel | Stand | Umsetzung und Belege |

@@ -78,10 +78,10 @@ def test_overview_and_summary_show_plan_and_actual_by_plan_type(
             "title": "Wartung",
             "partner_id": partner["id"],
             "item_ids": [fixed],
-            "starts_on": "2026-12-01",
-            "net_cents": 100,
+            "starts_on": "2026-10-01",
+            "net_cents": 12_000,
             "tax_rate_bp": 0,
-            "interval": "monatlich",
+            "interval": "jaehrlich",
         },
     )
 

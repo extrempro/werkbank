@@ -4,6 +4,21 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.287.0] – 2026-12-16
+
+### Neu
+
+- **IT-Budget, Jahresplanung:** Neue Seite `/budget/jahresplanung` mit Plan je Budgetposten (Fixkosten und geplant zusätzlich), Rahmen, Puffer für Ungeplantes und Hinweis auf nicht berechenbare Posten. Fixkosten mit Vertrag rechnen sich aus den Zahlungen des Vertrags im Geschäftsjahr nach Anteilen, alles andere aus dem Betrag am Posten (`planning.plan_lines`). Budgetverwalter planen je Posten abweichend mit Pflichtgrund und schreiben den Plan mit der Bewilligung des Rahmens fest (`GET /api/budget/annual-plan[/{jahr}]`, `PUT`/`DELETE /api/budget/annual-plan/{jahr}/items/{id}`, `POST …/freeze`, `POST …/unfreeze`, Excel-Export `GET …/export`). Tabelle `budget_plan_values`, `approved_at`/`approved_by` an `budget_frames` (Migration 0150). Audit-Einträge `budget.plan_abweichend`, `budget.plan_berechnung`, `budget.plan_festgeschrieben`, `budget.plan_festschreiben_aufgehoben`, `budget.planung_exportiert`. Info-Symbol `budget.berechnet`.
+
+### Geändert
+
+- **IT-Budget, Plan:** Übersicht, Konten, Statistik, Jahresvergleich, Tags und Mehrjahresübersicht nehmen den Plan aus der Jahresplanung (`plan.PlanBook`): festgeschrieben, sonst berechnet oder abweichend geplant. Bei Fixkosten mit Vertrag ergibt sich der Plan damit aus den Vertragszahlungen statt aus dem Betrag am Posten.
+- **IT-Budget, Rahmen:** Bei festgeschriebenem Plan lassen sich Rahmen und Budgetposten mit festem Plan nicht mehr ändern bzw. löschen (409).
+
+### Sicherheit
+
+- **Eingabefehler (422):** Antworten nennen nur Art, Ort und Meldung, nicht mehr die abgelehnte Eingabe; Texte mit einzelnen Ersatzzeichen führen nicht mehr zu 500 (`core/validation.py`). Obergrenze für Kennungen von Budgetposten. Grund und Notiz am Rahmen ohne unsichtbare oder steuernde Zeichen.
+
 ## [0.286.0] – 2026-12-16
 
 ### Neu

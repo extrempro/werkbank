@@ -54,6 +54,7 @@ import {
   BUDGET_CONTRACTS_PATH,
   BUDGET_INVOICES_PATH,
   BUDGET_INVOICES_QUICK_PATH,
+  BUDGET_ANNUAL_PLAN_PATH,
   BUDGET_PLANNING_PATH,
   BUDGET_STATISTICS_PATH,
   BUDGET_ITEMS_PATH,
@@ -223,6 +224,7 @@ import { QuickInvoicesPage } from "../modules/budget/QuickInvoicesPage";
 import { ItemsPage as BudgetItemsPage } from "../modules/budget/ItemsPage";
 import { PartnerDetailPage } from "../modules/budget/PartnerDetailPage";
 import { PlanningPage } from "../modules/budget/PlanningPage";
+import { AnnualPlanPage } from "../modules/budget/AnnualPlanPage";
 import { StatisticsPage } from "../modules/budget/StatisticsPage";
 import { PartnersPage } from "../modules/budget/PartnersPage";
 import { CredentialsPage } from "../modules/tenant/CredentialsPage";
@@ -815,6 +817,8 @@ export function Layout({ me }: LayoutProps) {
     page = <ContractsPage roles={me.roles} />;
   } else if (contractId !== null && items.some((item) => item.path === BUDGET_CONTRACTS_PATH)) {
     page = <ContractsPage roles={me.roles} selectedId={contractId} />;
+  } else if (path === BUDGET_ANNUAL_PLAN_PATH && current) {
+    page = <AnnualPlanPage roles={me.roles} />;
   } else if (path === BUDGET_PLANNING_PATH && current) {
     page = <PlanningPage />;
   } else if (path === BUDGET_STATISTICS_PATH && current) {

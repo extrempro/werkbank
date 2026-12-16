@@ -771,6 +771,94 @@ test("Übersicht zeigt Planung und Ist nach Planart", async ({ page }) => {
   }
 });
 
+test("Jahresplanung: abweichend planen und festschreiben", async ({ page }) => {
+  test.setTimeout(90_000);
+  await loginAs(page, ["Budget.Manager"], "Jana Jahr");
+  const headers = { Origin: ORIGIN };
+  const suffix = `${Date.now()}`.slice(-6);
+  const settings = await (
+    await page.request.get("/api/budget/settings")
+  ).json();
+  // Ein künftiges Jahr, damit andere Tests den Rahmen nicht sehen
+  const year: number = settings.current_year + 3;
+  const account = await (
+    await page.request.post("/api/budget/accounts", {
+      data: {
+        number: `J${suffix}`,
+        name: `Planung ${suffix}`,
+        kind: "laufend",
+      },
+      headers,
+    })
+  ).json();
+  const partner = await (
+    await page.request.post("/api/budget/partners", {
+      data: { name: `Planung Partner ${suffix}` },
+      headers,
+    })
+  ).json();
+  await page.request.post("/api/budget/items", {
+    data: {
+      account_id: account.id,
+      partner_id: partner.id,
+      name: `Vorhaben ${suffix}`,
+      amount_cents: 400_000,
+      start_year: year,
+      end_year: year,
+      plan_type: "geplant",
+    },
+    headers,
+  });
+  await page.request.put(`/api/budget/frames/${year}`, {
+    data: { amount_cents: 999_999_900 },
+    headers,
+  });
+
+  await page.goto(`/budget/jahresplanung?jahr=${year}`);
+  await expect(
+    page.getByRole("heading", { level: 1, name: /^Jahresplanung/ }),
+  ).toBeVisible();
+  await page.getByLabel("Suchen").fill(suffix);
+  const table = page.getByRole("region", { name: "Plan je Budgetposten" });
+  const row = table.getByRole("row", {
+    name: new RegExp(`Vorhaben ${suffix}`),
+  });
+  await expect(row).toContainText("Betrag am Posten");
+  await expectNoA11yViolations(page);
+
+  await row.getByRole("button", { name: `Vorhaben ${suffix}` }).click();
+  const sheet = page.getByRole("dialog", {
+    name: `Plan für Vorhaben ${suffix}`,
+  });
+  await sheet.getByLabel(/^Plan /).fill("4.500");
+  await sheet.getByLabel(/^Grund/).fill("Angebot liegt höher");
+  await sheet.getByRole("button", { name: "Übernehmen" }).click();
+  await expect(page.getByText(/ist mit 4\.500,00\s€ geplant/)).toBeVisible();
+  await expectNoA11yViolations(page);
+  await sheet.getByRole("button", { name: "Detail schließen" }).click();
+  await expect(row).toContainText("abweichend geplant");
+
+  await page
+    .getByRole("button", { name: "Rahmen bewilligt: Plan festschreiben" })
+    .click();
+  await page
+    .getByRole("alertdialog")
+    .getByRole("button", { name: "Festschreiben" })
+    .click();
+  await expect(page.getByText("Plan festgeschrieben.")).toBeVisible();
+  await expect(page.getByText("Jana Jahr", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Festschreiben aufheben" }).click();
+  await page
+    .getByRole("alertdialog")
+    .getByRole("button", { name: "Aufheben" })
+    .click();
+  await expect(
+    page.getByRole("button", { name: "Rahmen bewilligt: Plan festschreiben" }),
+  ).toBeVisible();
+
+  await page.request.delete(`/api/budget/frames/${year}`, { headers });
+});
+
 test("Mehrere Budgetposten bearbeiten, exportieren und löschen", async ({
   page,
 }) => {

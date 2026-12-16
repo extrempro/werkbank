@@ -644,6 +644,11 @@ export const HELP = {
     text: "Ob ein Budgetposten zu den Fixkosten gehört, zusätzlich eingeplant war oder ungeplant im laufenden Jahr dazukam. Die Werkbank schlägt sie beim Anlegen vor, du kannst sie ändern.",
     topic: ["it-budget", "begriffe"],
   },
+  "budget.berechnet": {
+    term: "Berechnet",
+    text: "Plan, den die Werkbank rechnet: bei Fixkosten mit Vertrag aus dessen Zahlungen im Jahr (nach Anteil), sonst aus dem Betrag am Budgetposten. Weißt du es besser, planst du abweichend und nennst den Grund.",
+    topic: ["it-budget", "jahresplanung"],
+  },
   "budget.rahmen": {
     term: "Rahmen",
     text: "Die Gesamtsumme, die das IT-Budget in einem Geschäftsjahr ausgeben darf. Der Budgetverwalter trägt ihn ein, auch schon für künftige Jahre.",
@@ -1267,6 +1272,7 @@ export const PAGE_HELP: Readonly<Record<string, readonly TopicRef[]>> = {
   "/bestand/rueckgaben": [["it-bestand", "rueckgabe"]],
   "/bestand/stammdaten": [["it-bestand", "stammdaten"]],
   "/budget": [["it-budget", "uebersicht"]],
+  "/budget/jahresplanung": [["it-budget", "jahresplanung"]],
   "/budget/planung": [["it-budget", "auswertung"]],
   "/budget/statistik": [["it-budget", "auswertung"]],
   "/budget/posten": [
