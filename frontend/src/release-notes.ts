@@ -40,6 +40,40 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.284.0",
+    date: "2026-12-16",
+    summary:
+      "Budgetposten haben jetzt eine Planart, und der Budgetverwalter trägt den Rahmen je Geschäftsjahr ein.",
+    sections: [
+      {
+        area: "IT-Budget",
+        entries: [
+          "Jeder Budgetposten hat eine Planart: Fixkosten, geplant zusätzlich oder ungeplant. Beim Anlegen schlägt die Werkbank sie vor, du kannst eine andere wählen.",
+          "In den Budgetposten steht die Planart unter dem Namen. Du filterst unter „Weitere Filter“ danach, gruppierst nach Planart und änderst sie für mehrere Posten auf einmal.",
+          "Bestehende Posten mit Vertrag oder über mehrere Jahre sind jetzt Fixkosten, alle anderen „geplant zusätzlich“. Was ungeplant dazukam, stellst du über die Auswahl um.",
+          "Unter Einstellungen trägt der Budgetverwalter den Rahmen je Geschäftsjahr ein, also die Gesamtsumme für das Jahr, auch schon für die nächsten Jahre.",
+        ],
+        images: [
+          {
+            file: "0.284.0-planart-vorher.webp",
+            alt: "Vorher: In der Maske eines neuen Budgetpostens endete der Abschnitt Kosten und Laufzeit mit dem Plan in Worten",
+            caption: "Vorher",
+          },
+          {
+            file: "0.284.0-planart-nachher.webp",
+            alt: "Nachher: Unter dem Plan in Worten steht die Planart als Auswahl, vorgeschlagen ist Ungeplant mit Begründung",
+            caption: "Nachher",
+          },
+          {
+            file: "0.284.0-rahmen.webp",
+            alt: "Unter Einstellungen steht eine Liste der Geschäftsjahre mit ihrem Rahmen und den Knöpfen Eintragen und Ändern",
+            caption: "Rahmen je Geschäftsjahr",
+          },
+        ],
+      },
+    ],
+  },
+  {
     version: "0.283.0",
     date: "2026-12-15",
     summary:

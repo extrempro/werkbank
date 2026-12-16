@@ -619,6 +619,16 @@ export const HELP = {
     text: "Womit du bis zum Jahresende sicher rechnen musst: gebuchte Rechnungen, Rechnungen „zu prüfen“ und die Zahlungen laufender Verträge, die nach heute noch fällig werden. Liegt sie über dem Plan, wird sie rot.",
     topic: ["it-budget", "begriffe"],
   },
+  "budget.planart": {
+    term: "Planart",
+    text: "Ob ein Budgetposten zu den Fixkosten gehört, zusätzlich eingeplant war oder ungeplant im laufenden Jahr dazukam. Die Werkbank schlägt sie beim Anlegen vor, du kannst sie ändern.",
+    topic: ["it-budget", "begriffe"],
+  },
+  "budget.rahmen": {
+    term: "Rahmen",
+    text: "Die Gesamtsumme, die das IT-Budget in einem Geschäftsjahr ausgeben darf. Der Budgetverwalter trägt ihn ein, auch schon für künftige Jahre.",
+    topic: ["it-budget", "begriffe"],
+  },
   "budget.ausschoepfung": {
     term: "Ausschöpfung",
     text: "Wie viel vom Geplanten schon ausgegeben ist: Ist geteilt durch Geplant. Vergleich sie mit den vergangenen Monaten des Jahres.",

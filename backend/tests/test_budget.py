@@ -1942,6 +1942,7 @@ def test_monthly_contracts_create_one_item_per_payment(db: Session) -> None:
     assert (first["partner_name"], first["amount_cents"]) == ("Beispiel Mobil GmbH", 11_900)
     assert (first["start_year"], first["end_year"]) == (year, year)
     assert first["contract_id"] == created["id"]
+    assert first["plan_type"] == "fix"
     assert first["name"].startswith("Mobilfunk ")
     # Monatsposten sind gekennzeichnet (Filter „ohne Monatsposten“ in der Liste)
     listed = {

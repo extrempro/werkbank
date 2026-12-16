@@ -3340,6 +3340,14 @@ export const AREAS: readonly Area[] = [
                     "Kopf mit Rechnungssteller, Nummer und Datum und eine oder mehrere Positionen, jede auf einem Budgetposten",
                   ],
                   ["Plan", "die Beträge der Budgetposten (geplant)"],
+                  [
+                    "Planart",
+                    "ordnet jeden Budgetposten ein: Fixkosten (läuft jedes Jahr wieder, z. B. aus einem Vertrag), geplant zusätzlich (im Voraus für das Jahr eingeplant) oder ungeplant (im laufenden Jahr dazugekommen)",
+                  ],
+                  [
+                    "Rahmen",
+                    "die Gesamtsumme, die das IT-Budget in einem Geschäftsjahr ausgeben darf; der Budgetverwalter trägt ihn ein",
+                  ],
                   ["Ist", "Summe der gebuchten Rechnungspositionen (brutto) im Geschäftsjahr"],
                   [
                     "Hochrechnung",
@@ -3418,17 +3426,21 @@ export const AREAS: readonly Area[] = [
             blocks: [
               {
                 kind: "text",
-                text: "Je Geschäftsjahr hat ein Posten einen Status: „offen“, „Rechnung liegt vor“ oder „abgeschlossen“. Abgeschlossen ist er, sobald du ihn mit „Abschließen“ abhakst (gilt für das oben gewählte Geschäftsjahr) oder eine gebuchte Rechnungsposition mit „schließt den Posten ab“ auf ihm liegt. „Wieder öffnen“ nimmt das Abhaken zurück; schließt eine Rechnung den Posten ab, entfernst du dafür den Haken an der Rechnungsposition. Die Tabelle zeigt je Posten Nummer, Konto, Partner, Geplant, Ist, Status und Vorjahr. Neben der Suche wählst du unter „Gruppieren“ nach Konto, Partner, Status, IT-Projekt, Monat des Anlegens oder ohne Gruppen und unter „Sortieren“ nach Nummer, Name, Angelegt, Konto, Partner, Geplant oder Ist. Am PC sortiert auch ein Klick auf eine Spaltenüberschrift, ein zweiter dreht die Richtung. Ein Klick auf einen Gruppenkopf klappt die Gruppe zu oder auf. Deine Wahl steht in der Adresse und bleibt in diesem Browser gemerkt; „Filter aufheben“ stellt die Vorgabe wieder her. Der Status hängt nur daran, ob eine Rechnung angelegt ist, nicht an einem PDF. Gibt es zu einer Rechnung ein PDF, steht in der Zeile ein rotes Symbol, das es direkt öffnet. Mit den Kästchen oder „Angezeigte wählen“ markierst du mehrere Posten; in der Leiste darunter erfasst du je Posten eine eigene Rechnung („Rechnungen erfassen“) oder eine gemeinsame Rechnung („Sammelrechnung“, nur bei demselben Partner), änderst für alle Konto, Partner, IT-Projekt, Tags oder aktiv/stillgelegt, schließt sie für das gezeigte Geschäftsjahr ab, exportierst sie als Excel oder löschst sie. Vorher zeigt ein Fenster, was passiert und was nicht geht, etwa Posten mit Rechnung beim Löschen; die übrigen werden trotzdem bearbeitet. „Excel-Export“ über der Liste lädt alle Treffer. Ein Klick auf einen Posten öffnet ihn rechts daneben mit Status, Beträgen, Angaben, den Rechnungen auf dem Posten und „Verknüpft“; dort findest du auch „Abschließen“, „Bearbeiten“ und „Löschen“. Ältere Posten ohne Partner tragen den Hinweis „Partner fehlt“; beim nächsten Bearbeiten wählst du ihn. Suche (auch nach Nummer und Partner), Status, Tag und IT-Projekt helfen beim Finden.",
+                text: "Je Geschäftsjahr hat ein Posten einen Status: „offen“, „Rechnung liegt vor“ oder „abgeschlossen“. Abgeschlossen ist er, sobald du ihn mit „Abschließen“ abhakst (gilt für das oben gewählte Geschäftsjahr) oder eine gebuchte Rechnungsposition mit „schließt den Posten ab“ auf ihm liegt. „Wieder öffnen“ nimmt das Abhaken zurück; schließt eine Rechnung den Posten ab, entfernst du dafür den Haken an der Rechnungsposition. Die Tabelle zeigt je Posten Nummer, Konto, Partner, Geplant, Ist, Status und Vorjahr. Unter dem Namen steht die Planart des Postens. Neben der Suche wählst du unter „Gruppieren“ nach Konto, Planart, Partner, Status, IT-Projekt, Monat des Anlegens oder ohne Gruppen und unter „Sortieren“ nach Nummer, Name, Angelegt, Konto, Partner, Geplant oder Ist. Am PC sortiert auch ein Klick auf eine Spaltenüberschrift, ein zweiter dreht die Richtung. Ein Klick auf einen Gruppenkopf klappt die Gruppe zu oder auf. Deine Wahl steht in der Adresse und bleibt in diesem Browser gemerkt; „Filter aufheben“ stellt die Vorgabe wieder her. Der Status hängt nur daran, ob eine Rechnung angelegt ist, nicht an einem PDF. Gibt es zu einer Rechnung ein PDF, steht in der Zeile ein rotes Symbol, das es direkt öffnet. Mit den Kästchen oder „Angezeigte wählen“ markierst du mehrere Posten; in der Leiste darunter erfasst du je Posten eine eigene Rechnung („Rechnungen erfassen“) oder eine gemeinsame Rechnung („Sammelrechnung“, nur bei demselben Partner), änderst für alle Konto, Partner, IT-Projekt, Planart, Tags oder aktiv/stillgelegt, schließt sie für das gezeigte Geschäftsjahr ab, exportierst sie als Excel oder löschst sie. Vorher zeigt ein Fenster, was passiert und was nicht geht, etwa Posten mit Rechnung beim Löschen; die übrigen werden trotzdem bearbeitet. „Excel-Export“ über der Liste lädt alle Treffer. Ein Klick auf einen Posten öffnet ihn rechts daneben mit Status, Beträgen, Angaben, den Rechnungen auf dem Posten und „Verknüpft“; dort findest du auch „Abschließen“, „Bearbeiten“ und „Löschen“. Ältere Posten ohne Partner tragen den Hinweis „Partner fehlt“; beim nächsten Bearbeiten wählst du ihn. Suche (auch nach Nummer und Partner), Status und unter „Weitere Filter“ Planart, Tag und IT-Projekt helfen beim Finden.",
               },
               {
                 kind: "steps",
                 items: [
                   "Wähle „Posten hinzufügen“. Die Maske öffnet rechts neben der Tabelle.",
                   "Abschnitt 1: Trag Bezeichnung, Konto und Partner (die Firma) ein; alle drei sind Pflicht.",
-                  "Abschnitt 2: Wähle „Netto“ oder „Brutto“, trag den Betrag und den Steuersatz ein und wähle die Laufzeit: einmalig in einem Geschäftsjahr, mehrere Jahre bis zu einem Geschäftsjahr oder bis auf Weiteres. Darunter stehen der andere Wert und der Plan in Worten.",
+                  "Abschnitt 2: Wähle „Netto“ oder „Brutto“, trag den Betrag und den Steuersatz ein und wähle die Laufzeit: einmalig in einem Geschäftsjahr, mehrere Jahre bis zu einem Geschäftsjahr oder bis auf Weiteres. Darunter stehen der andere Wert und der Plan in Worten. Zum Schluss die Planart: Die Werkbank schlägt sie vor (mit Vertrag oder über mehrere Jahre „Fixkosten“, einmalig in einem künftigen Jahr „geplant zusätzlich“, einmalig im laufenden Jahr „ungeplant“). Wählst du selbst eine, bleibt sie so.",
                   "Abschnitt 3 (freiwillig): Vertrag, IT-Projekt, Tags und Notiz. Tags legt der Budgetverwalter unter Einstellungen › Tags an.",
                   "Speichere. Die Nummer bekommt der Posten beim Speichern.",
                 ],
+              },
+              {
+                kind: "text",
+                text: "Die Planart zeigt, ob ein Posten zu den festen Kosten gehört, zusätzlich eingeplant war oder ungeplant dazukam. Beim Bearbeiten bleibt sie, wie sie ist, auch wenn du die Laufzeit änderst. Bei der Einführung wurden bestehende Posten mit Vertrag oder über mehrere Jahre zu Fixkosten, alle anderen zu „geplant zusätzlich“. Was davon ungeplant war, stellst du über die Auswahl und „Bearbeiten“ › Planart für mehrere Posten auf einmal um.",
               },
               {
                 kind: "text",
@@ -3633,7 +3645,7 @@ export const AREAS: readonly Area[] = [
             blocks: [
               {
                 kind: "text",
-                text: "Unter „Einstellungen“ legst du den Beginn des Geschäftsjahrs, seine Bezeichnung in der Oberfläche und die Kostenstelle fest und pflegst die Liste der Tags. Ein umbenannter Tag ändert sich an allen Posten und Statistiken; ein gelöschter verschwindet dort.",
+                text: "Unter „Einstellungen“ legst du den Beginn des Geschäftsjahrs, seine Bezeichnung in der Oberfläche und die Kostenstelle fest, trägst den Rahmen je Geschäftsjahr ein und pflegst die Liste der Tags. Den Rahmen, also die Gesamtsumme für ein Jahr, trägst du unter „Rahmen je Geschäftsjahr“ mit „Eintragen“ ein, auch schon für die nächsten Jahre; „Ändern“ und „Löschen“ stehen daneben. Ein umbenannter Tag ändert sich an allen Posten und Statistiken; ein gelöschter verschwindet dort.",
               },
             ],
             links: [{ to: "/budget/einstellungen", label: "Zu den Einstellungen" }],

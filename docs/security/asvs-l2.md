@@ -335,6 +335,20 @@ Geändert: Titel, Bereich und Ziel-Links der Aufgaben in allen Quellen, darunter
 
 **Ohne Fund geprüft:** keine Rollenprüfung geändert (alle Quellen, auch NetBird je Bereich über `confirm_scope`), `area` nur feste Texte, eine Aufgabe weniger (fehlgeschlagener Abruf jetzt als Glocke), `?state=` der Rückmeldungen nur für Admins (403) und nur feste Werte (422 bei allem anderen), `?ansicht=` nur aus fester Liste und ohne Einfluss auf Rechte oder Anfragen, Navigation nur zu festen Links des Servers (Test `test_tasks_rules`), Ausgabe als Text, keine teuren Abfragen (`answered_ids` über ORM mit Index, Liste begrenzt).
 
+## Nachprüfung vom 16.12.2026 (0.284.0: Planart und Rahmen im IT-Budget)
+
+Geändert: `modules/budget` (Planart `plan_type` an den Budgetposten mit Vorschlag, Filter, Mehrfachbearbeitung und Excel-Spalte; Rahmen je Geschäftsjahr mit `GET /api/budget/frames`, `PUT`/`DELETE /api/budget/frames/{jahr}` nur für `Budget.Manager`), sicherheitskritischer Pfad Migration `0148` (neue Spalte mit Prüfbedingung, Datenübernahme, neue Tabelle `budget_frames`). Unabhängiger Prüfer mit Code, Tests und eigenen Angriffstests gegen eine laufende Instanz (Rollen, Herkunft, Grenzwerte, gleichzeitige Anfragen, XSS, Excel, Audit).
+
+| # | Fund | Schwere | Stand |
+|---|---|---|---|
+| P61 | Gleichzeitiges erstes Eintragen desselben Rahmens ergab bei einzelnen Anfragen 500. | niedrig | ✅ Einfügen oder Ändern in einem Schritt (`ON CONFLICT DO UPDATE`); Test mit gleichzeitigen Anfragen |
+| P62 | Gleichzeitiges Löschen desselben Rahmens ergab mehrfach 200 und mehrere Audit-Einträge. | niedrig | ✅ Löschen mit `RETURNING`, Audit nur bei gelöschter Zeile, sonst 404; Test |
+| P63 | Einzeilige Texte im IT-Budget nahmen DEL, C1-Steuerzeichen, Zeilentrenner und Steuerzeichen der Schreibrichtung an (Anzeige daneben ließ sich verfälschen). | niedrig | ✅ `_single_line` weist sie ab (alle einzeiligen Felder des Moduls); Test |
+| P64 | Das Audit der Mehrfachbearbeitung von Budgetposten nannte weder den neuen Wert noch die geänderten Posten. | niedrig | ✅ `wert` und `geaenderte_posten` in den Details; Test |
+| P65 | Zahlenfelder nehmen auch `true`, `"100"` oder `1e3` an (Pydantic im Standardmodus, wie in der übrigen Anwendung). | Info | akzeptiert: Werte werden in Zahlen umgewandelt und geprüft, keine zusätzlichen Felder wirksam |
+
+**Ohne Fund geprüft:** Zugriff je Rolle auf alle neuen und geänderten Endpunkte (ohne Anmeldung 401, fremde Rolle 403, Rahmen schreiben nur `Budget.Manager`, Einstellungsseite nur Budgetverwalter), Herkunftsprüfung (fehlend, fremd, `null`: 403), Grenzen für Betrag, Jahr und Notiz, Planart nur aus fester Liste (Maske und Mehrfachbearbeitung), Feld der Mehrfachbearbeitung nur aus fester Liste (kein beliebiges `setattr`), Massenzuweisung, Ausgabe nur als Text, Excel-Zellen als Text ohne Formeln, Fehlermeldungen ohne Interna, Audit beim Eintragen, Ändern und Löschen, Migration (Prüfbedingungen, Namen, Datenübernahme, Reihenfolge beim Zurückrollen; das Zurückrollen entfernt Planart und Rahmen).
+
 ## Stand je ASVS-Kapitel (5.0.0)
 
 | Kapitel | Stand | Umsetzung und Belege |

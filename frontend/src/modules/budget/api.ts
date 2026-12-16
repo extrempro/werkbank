@@ -3,6 +3,39 @@ import type { BulkPreview } from "../../components/Bulk";
 
 export type AccountKind = "laufend" | "investition";
 
+/** Planart eines Budgetpostens: Fixkosten, geplant zusätzlich oder ungeplant. */
+export type PlanType = "fix" | "geplant" | "ungeplant";
+
+export const PLAN_TYPES: PlanType[] = ["fix", "geplant", "ungeplant"];
+
+export const PLAN_TYPE_LABELS: Record<PlanType, string> = {
+  fix: "Fixkosten",
+  geplant: "Geplant zusätzlich",
+  ungeplant: "Ungeplant",
+};
+
+/** Kennzeichen (Pill) je Planart. */
+export const PLAN_TYPE_TONES: Record<PlanType, string> = {
+  fix: "pill-info",
+  geplant: "pill-ok",
+  ungeplant: "pill-todo",
+};
+
+/**
+ * Vorschlag der Werkbank beim Anlegen (wie auf dem Server): Vertrag oder mehrjährig →
+ * Fixkosten; einmalig für ein künftiges Geschäftsjahr → geplant zusätzlich; sonst ungeplant.
+ */
+export function suggestPlanType(
+  startYear: number,
+  endYear: number | null,
+  hasContract: boolean,
+  currentYear: number,
+): PlanType {
+  if (hasContract || endYear === null || endYear > startYear) return "fix";
+  if (startYear > currentYear) return "geplant";
+  return "ungeplant";
+}
+
 export interface BudgetSettings {
   /** Monat, mit dessen erstem Tag das Geschäftsjahr beginnt (1 bis 12). */
   start_month: number;
@@ -113,6 +146,8 @@ export interface Item {
   project_name?: string | null;
   /** Rechnungen mit Positionen auf diesem Posten, neueste zuerst. */
   invoices?: InvoiceRef[];
+  /** Planart: Fixkosten, geplant zusätzlich oder ungeplant. */
+  plan_type: PlanType;
   /** Zeitpunkt des Anlegens */
   created_at?: string | null;
 }
@@ -135,6 +170,8 @@ export interface ItemUpdate {
   contract_id: number | null;
   /** IT-Projekt; null: keins. */
   project_id: number | null;
+  /** Planart; ohne Angabe beim Anlegen der Vorschlag der Werkbank, beim Ändern bleibt sie. */
+  plan_type?: PlanType;
 }
 
 export interface ItemRow {
@@ -255,6 +292,33 @@ export function createItem(update: ItemUpdate): Promise<Item> {
 
 export function updateItem(id: number, update: ItemUpdate): Promise<Item> {
   return putJson<Item>(`/api/budget/items/${id}`, update);
+}
+
+/** Rahmen eines Geschäftsjahrs: die Gesamtsumme, die das IT-Budget ausgeben darf. */
+export interface Frame {
+  year: number;
+  name: string;
+  amount_cents: number;
+  note: string;
+  updated_at: string;
+}
+
+/** Name eines Geschäftsjahrs wie auf dem Server: „2026“ oder „2026/27“. */
+export function fiscalYearName(year: number, startMonth: number): string {
+  if (startMonth === 1) return String(year);
+  return `${year}/${String((year + 1) % 100).padStart(2, "0")}`;
+}
+
+export function fetchFrames(): Promise<Frame[]> {
+  return getJson<Frame[]>("/api/budget/frames");
+}
+
+export function saveFrame(year: number, amountCents: number, note: string): Promise<Frame> {
+  return putJson<Frame>(`/api/budget/frames/${year}`, { amount_cents: amountCents, note });
+}
+
+export function deleteFrame(year: number): Promise<{ deleted: boolean }> {
+  return deleteJson<{ deleted: boolean }>(`/api/budget/frames/${year}`);
 }
 
 export function fetchBudgetOverview(year: number | null): Promise<Overview> {
@@ -1127,13 +1191,13 @@ export function niceMax(value: number): number {
 
 /** Mehrfachaktion für Budgetposten: Feld setzen, abschließen oder löschen. */
 export type ItemBulkField =
-  "account_id" | "partner_id" | "project_id" | "active" | "tag_add" | "tag_remove";
+  "account_id" | "partner_id" | "project_id" | "active" | "plan_type" | "tag_add" | "tag_remove";
 
 export interface ItemBulk {
   ids: number[];
   action: "setzen" | "abschliessen" | "loeschen";
   field?: ItemBulkField;
-  /** ID als Text, „ja“/„nein“ bei Aktiv, Name bei Tags; leer = kein Projekt */
+  /** ID als Text, „ja“/„nein“ bei Aktiv, Planart, Name bei Tags; leer = kein Projekt */
   value?: string;
   /** Geschäftsjahr fürs Abschließen */
   year?: number;
