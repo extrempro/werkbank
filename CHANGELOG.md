@@ -4,6 +4,16 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.283.0] – 2026-12-15
+
+### Geändert
+
+- **IT-Budget, Vertragsmaske:** Unter „Budgetposten“ stehen nur noch die zugeordneten und die freien aktiven Posten des Vertragspartners; alle anderen über „Budgetposten suchen“, höchstens 20 auf einmal mit Hinweis auf weitere. Ohne Vertragspartner und ohne Suche steht ein Hinweis statt einer langen Liste.
+
+### Neu
+
+- **IT-Budget, Budgetposten:** Filter „Monatsposten“ unter „Weitere Filter“ (zeigen oder ausblenden). Monatsposten sind Posten eines monatlichen Vertrags, die nur in einem Geschäftsjahr laufen; der Server liefert dafür `monthly` am Posten.
+
 ## [0.282.0] – 2026-12-15
 
 ### Geändert

@@ -424,6 +424,30 @@ describe("Budgetposten", () => {
     expect(apply?.body).toMatchObject({ action: "loeschen" });
   });
 
+  it("blendet Monatsposten auf Wunsch aus", async () => {
+    const base = overview();
+    const monthly = {
+      ...base.items[1]!,
+      item: {
+        ...office,
+        id: 21,
+        number: "BP-2026-021",
+        name: "Mobilfunk Januar 2026",
+        monthly: true,
+      },
+    };
+    stubFetch({
+      "GET /api/budget/overview": { ...base, items: [...base.items, monthly] },
+      "GET /api/budget/accounts": [hardware, software],
+    });
+    render(<ItemsPage roles={["Budget.Reader"]} />);
+    await screen.findByRole("table");
+    expect(screen.getByText(/^3 Budgetposten/)).toBeVisible();
+    fireEvent.change(screen.getByLabelText("Monatsposten"), { target: { value: "ohne" } });
+    expect(screen.getByText(/^2 von 3 Budgetposten/)).toBeVisible();
+    expect(screen.queryByText("Mobilfunk Januar 2026")).toBeNull();
+  });
+
   it("erfasst eine Rechnung aus dem Posten und aus der Auswahl", async () => {
     stubFetch({
       "GET /api/budget/overview": overview(),
@@ -1275,6 +1299,35 @@ describe("Verträge", () => {
 
     render(<ContractsPage roles={["Budget.Reader"]} selectedId={99} />);
     expect(await screen.findByText(/Diesen Vertrag gibt es nicht/)).toBeVisible();
+  });
+
+  it("bietet in der Maske zuerst die Posten des Vertragspartners an, andere über die Suche", async () => {
+    const free = { ...office, contract_id: null, contract_title: null };
+    const other = {
+      ...server,
+      id: 13,
+      number: "BP-2026-002",
+      name: "Firewall",
+      active: true,
+      partner_id: 2,
+      partner_name: "Beispiel Distribution AG",
+    };
+    stubFetch({ ...routes, "GET /api/budget/items": [free, other] });
+    render(<ContractsPage roles={["Budget.Manager"]} />);
+    await screen.findByRole("table");
+    fireEvent.click(screen.getByRole("button", { name: "Vertrag anlegen" }));
+    const form = within(screen.getByRole("region", { name: "Vertrag anlegen" }));
+    // Ohne Vertragspartner und ohne Suche: nur der Hinweis, keine lange Liste
+    expect(form.getByText(/Wähl oben den Vertragspartner/)).toBeVisible();
+    expect(form.queryByRole("checkbox")).toBeNull();
+    await pick(form, /^Vertragspartner/, "Beispiel Software GmbH");
+    expect(form.getByLabelText(/Office-Lizenzen/)).toBeVisible();
+    expect(form.queryByLabelText(/Firewall/)).toBeNull();
+    // Gewählte bleiben, auch wenn die Suche etwas anderes zeigt
+    fireEvent.click(form.getByLabelText(/Office-Lizenzen/));
+    fireEvent.change(form.getByLabelText("Budgetposten suchen"), { target: { value: "firewall" } });
+    expect(form.getByLabelText(/Firewall/)).toBeVisible();
+    expect(form.getByLabelText(/Office-Lizenzen/)).toBeChecked();
   });
 
   it("prüft die Eingaben und legt einen Vertrag in der Maske rechts an", async () => {

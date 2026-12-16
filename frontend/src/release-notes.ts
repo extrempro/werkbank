@@ -40,6 +40,33 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.283.0",
+    date: "2026-12-15",
+    summary:
+      "Die Vertragsmaske zeigt nur noch die passenden Budgetposten, und Monatsposten lassen sich ausblenden.",
+    sections: [
+      {
+        area: "IT-Budget",
+        entries: [
+          "Beim Anlegen oder Bearbeiten eines Vertrags stehen unter „Budgetposten“ nur die schon zugeordneten und die freien Posten des Vertragspartners. Andere findest du über „Budgetposten suchen“.",
+          "In den Budgetposten blendest du unter „Weitere Filter“ › „Monatsposten“ die Posten monatlicher Verträge aus. So bleibt die Liste übersichtlich.",
+        ],
+        images: [
+          {
+            file: "0.283.0-vertrag-posten-vorher.webp",
+            alt: "Vorher: In der Vertragsmaske standen alle Budgetposten als lange Liste von Kästchen",
+            caption: "Vorher",
+          },
+          {
+            file: "0.283.0-vertrag-posten-nachher.webp",
+            alt: "Nachher: Die Vertragsmaske zeigt nur den Posten des Vertragspartners und den Hinweis auf die Suche",
+            caption: "Nachher",
+          },
+        ],
+      },
+    ],
+  },
+  {
     version: "0.282.0",
     date: "2026-12-15",
     summary: "Konten und Partner im IT-Budget funktionieren jetzt wie die übrigen Listen.",
