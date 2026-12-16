@@ -4,6 +4,16 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.290.0] – 2026-12-16
+
+### Geändert
+
+Funde der Usability-Prüfung, zweiter Teil (Orientierung):
+
+- **Gleichnamige Seiten unterscheidbar:** In „Angeheftet“ und „Zuletzt besucht“ steht unter einer Seite die Gruppe, wenn der Bereich zwei Seiten mit demselben Namen hat (z. B. „Übersicht“ unter Konfiguration und unter Lizenzverwaltung); `entryQualifier` in `components/nav/menuGroups.ts`. Symbole im Menü schrumpfen bei langen Namen nicht mehr.
+- **M365-Menü kürzer:** Abgleich Personalliste, Zusammenführung prüfen und Einstellungen der Lizenzverwaltung stehen in der eingeklappten Gruppe „Lizenzen verwalten“ (wie „Verwaltung“ im IT-Bestand); „Abgleich“ heißt „Abgleich mit Entra“.
+- **Startseite ohne Doppeltes:** „Nichts offen“ und „Keine“ statt „0 Bereiche“ und „0 keine“; „Was ist passiert?“ nur noch im Kasten „Seit deinem letzten Besuch“ (statt zusätzlich oben rechts und als „Alles ansehen“); die IT-Tools stehen nicht mehr unter „Bereiche im Blick“.
+
 ## [0.289.2] – 2026-12-16
 
 ### Behoben

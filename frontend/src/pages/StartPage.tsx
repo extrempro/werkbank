@@ -1,9 +1,8 @@
 import { useEffect, useState } from "react";
 import type { Me, Task } from "../api";
-import { CATCHUP_PATH, fetchCatchupSummary, sinceText, type CatchupSummary } from "../catchup";
+import { fetchCatchupSummary, sinceText, type CatchupSummary } from "../catchup";
 import { TaskGroups, taskGroupOf } from "../components/TaskList";
 import { InfoTip } from "../components/InfoTip";
-import { Link } from "../components/Link";
 import { firstName, greeting } from "../user";
 import { AreaWatch, useModuleTiles, type Tile } from "./ModuleTiles";
 import { SinceVisit } from "./SinceVisit";
@@ -38,8 +37,14 @@ function Overview({
       <div>
         <p className="start-overview-label">Braucht dich</p>
         <p className="start-overview-value">
-          {areas ?? "–"}{" "}
-          <span className="start-overview-unit">{areas === 1 ? "Bereich" : "Bereiche"}</span>
+          {areas === 0 ? (
+            "Nichts offen"
+          ) : (
+            <>
+              {areas ?? "–"}{" "}
+              <span className="start-overview-unit">{areas === 1 ? "Bereich" : "Bereiche"}</span>
+            </>
+          )}
         </p>
       </div>
       <div>
@@ -49,8 +54,13 @@ function Overview({
             deadlines ? "start-overview-value start-overview-todo" : "start-overview-value"
           }
         >
-          {deadlines ?? "–"}{" "}
-          <span className="start-overview-unit">{deadlines ? "bald fällig" : "keine"}</span>
+          {deadlines === 0 ? (
+            "Keine"
+          ) : (
+            <>
+              {deadlines ?? "–"} <span className="start-overview-unit">bald fällig</span>
+            </>
+          )}
         </p>
       </div>
       <div>
@@ -118,9 +128,6 @@ export function StartPage({ me, tasks, now = new Date() }: StartPageProps) {
             {greeting(now)}, {firstName(me.display_name)}
           </h1>
         </div>
-        <Link to={CATCHUP_PATH} className="button button-secondary">
-          Was ist passiert?
-        </Link>
       </header>
       <Overview tasks={tasks} catchup={catchup} config={config} now={now} />
       <div className="start-columns">

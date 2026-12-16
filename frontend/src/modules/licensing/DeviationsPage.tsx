@@ -191,7 +191,7 @@ export function DeviationsPage() {
   return (
     <div className="page page-wide fg-page">
       <LicensingHead
-        title="Abgleich"
+        title="Abgleich mit Entra"
         sub="Wo die Planung und die Lizenzgruppen in Entra nicht zusammenpassen. Die Werkbank gleicht stündlich ab und ändert nichts in Entra."
         actions={
           canEdit ? (

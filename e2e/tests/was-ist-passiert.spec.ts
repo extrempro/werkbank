@@ -22,12 +22,13 @@ test("Startseite: Braucht dich, seit dem letzten Besuch und „Was ist passiert?
   const overview = page.getByRole("region", { name: "Überblick" });
   await expect(overview.getByText(/^Neu seit/)).toBeVisible();
   await expect(overview).toContainText(/\d+ Neuigkeit/);
+  // Der Weg zu „Was ist passiert?“ steht im Kasten (nicht mehr doppelt im Kopf)
   await expect(
-    since.getByRole("link", { name: "Alles ansehen" }),
+    since.getByRole("link", { name: "Was ist passiert?" }),
   ).toHaveAttribute("href", "/was-ist-passiert");
   await expectNoA11yViolations(page);
 
-  await page.getByRole("link", { name: "Was ist passiert?" }).click();
+  await since.getByRole("link", { name: "Was ist passiert?" }).click();
   await expect(page).toHaveURL(/\/was-ist-passiert$/);
   await expect(
     page.getByRole("heading", { level: 1, name: /Was ist passiert\?/ }),

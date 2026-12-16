@@ -2,7 +2,7 @@ import { useCallback, useId, useRef, useState, type MouseEvent, type ReactNode }
 import type { NavArea } from "../../navigation";
 import { useNavPrefs } from "../../navPrefs";
 import { Icon } from "../Icon";
-import { menuGroups } from "./menuGroups";
+import { menuGroups, entryQualifier } from "./menuGroups";
 import { useModal } from "./useModal";
 
 interface MobileNavProps {
@@ -225,7 +225,12 @@ function MenuSheet({
                               onClick={(event) => go(event, entry.item.path)}
                             >
                               <Icon name={entry.item.icon} />
-                              <span className="nav-label">{entry.item.label}</span>
+                              <span className="nav-label">
+                                {entry.item.label}
+                                {group.personal && entryQualifier(entry) && (
+                                  <span className="nav-sub"> {entryQualifier(entry)}</span>
+                                )}
+                              </span>
                               {entry.item.detail && (
                                 <>
                                   {" "}
