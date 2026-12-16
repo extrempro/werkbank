@@ -49,7 +49,7 @@ from werkbank.modules.budget.models import (
     BudgetItemClosure,
     BudgetPartner,
 )
-from werkbank.modules.budget.plan import ITEM_CLOSED, item_status
+from werkbank.modules.budget.plan import ITEM_CLOSED, PLAN_LABELS, PLAN_TYPES, item_status
 from werkbank.modules.budget.settings import (
     YEAR_MAX,
     YEAR_MIN,
@@ -62,12 +62,15 @@ from werkbank.modules.projects.models import Project
 
 router = APIRouter(prefix="/api/budget")
 
-ItemField = Literal["account_id", "partner_id", "project_id", "active", "tag_add", "tag_remove"]
+ItemField = Literal[
+    "account_id", "partner_id", "project_id", "active", "plan_type", "tag_add", "tag_remove"
+]
 FIELD_LABELS = {
     "account_id": "Konto",
     "partner_id": "Partner",
     "project_id": "IT-Projekt",
     "active": "Aktiv",
+    "plan_type": "Planart",
     "tag_add": "Tag hinzugefügt",
     "tag_remove": "Tag entfernt",
 }
@@ -77,7 +80,8 @@ class ItemBulk(BaseModel):
     ids: list[int] = Field(min_length=1, max_length=MAX_IDS)
     action: Literal["setzen", "abschliessen", "loeschen"]
     field: ItemField | None = None
-    # ID als Text, „ja“/„nein“ bei Aktiv, Name bei Tags; leer = kein Projekt
+    # ID als Text, „ja“/„nein“ bei Aktiv, fix/geplant/ungeplant bei Planart, Name bei Tags;
+    # leer = kein Projekt
     value: str = Field(default="", max_length=120)
     # Geschäftsjahr fürs Abschließen
     year: int | None = Field(default=None, ge=YEAR_MIN, le=YEAR_MAX)
@@ -202,6 +206,20 @@ def _plan(db: Session, body: ItemBulk, rows: list[BudgetItem]) -> tuple[Plan, ob
                     "aktiv" if active else "stillgelegt",
                 )
         return plan, active
+    if body.field == "plan_type":
+        if body.value not in PLAN_TYPES:
+            raise HTTPException(status_code=422, detail="Diese Planart gibt es nicht.")
+        for row in rows:
+            if row.plan_type == body.value:
+                plan.same.append(row.id)
+            else:
+                plan.add_change(
+                    row.id,
+                    _title(row),
+                    PLAN_LABELS.get(row.plan_type, row.plan_type),
+                    PLAN_LABELS[body.value],
+                )
+        return plan, body.value
     known = {tag.casefold(): tag for tag in _known_tags(db)}
     tag = known.get(body.value.strip().casefold())
     if tag is None:
@@ -320,6 +338,7 @@ def export_items(body: ItemExportIn, user: Reader, db: DbDep) -> Response:
             "Konto",
             "Bezeichnung",
             "Partner",
+            "Planart",
             "Erwartet brutto",
             "Erwartet netto",
             "Laufzeit ab",
@@ -345,6 +364,7 @@ def export_items(body: ItemExportIn, user: Reader, db: DbDep) -> Response:
                 f"{out.account_number} {out.account_name}".strip(),
                 out.name,
                 out.partner_name,
+                PLAN_LABELS.get(out.plan_type, out.plan_type),
                 Money(out.amount_cents),
                 Money(out.net_cents),
                 out.start_year_name,

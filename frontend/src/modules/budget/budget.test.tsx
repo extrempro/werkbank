@@ -105,6 +105,7 @@ const office: Item = {
   active: true,
   contract_id: 1,
   contract_title: "Wartung Zeiterfassung",
+  plan_type: "fix",
 };
 const server: Item = {
   id: 12,
@@ -124,6 +125,7 @@ const server: Item = {
   note: "",
   tags: [],
   active: false,
+  plan_type: "ungeplant",
 };
 
 function overview(overrides: Partial<Overview> = {}): Overview {
@@ -424,6 +426,42 @@ describe("Budgetposten", () => {
     expect(apply?.body).toMatchObject({ action: "loeschen" });
   });
 
+  it("zeigt die Planart, filtert danach und ändert sie für mehrere Posten", async () => {
+    const calls = stubFetch({
+      "POST /api/budget/items/bulk/preview": {
+        total: 2,
+        affected: 1,
+        groups: [
+          { kind: "aendern", count: 1, reason: "" },
+          { kind: "gleich", count: 1, reason: "" },
+        ],
+        samples: [{ id: 12, title: "Server", before: "Ungeplant", after: "Geplant zusätzlich" }],
+      },
+      "POST /api/budget/items/bulk/apply": { affected: 1, unchanged: 1, skipped: 0 },
+      "GET /api/budget/overview": overview(),
+      "GET /api/budget/accounts": [hardware, software],
+    });
+    render(<ItemsPage roles={["Budget.Editor"]} />);
+    const table = await screen.findByRole("table");
+    expect(within(table).getByText("Fixkosten")).toBeVisible();
+    expect(within(table).getByText("Ungeplant")).toBeVisible();
+    fireEvent.change(screen.getByLabelText("Planart"), { target: { value: "ungeplant" } });
+    expect(screen.getByText(/^1 von 2 Budgetposten/)).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Office-Lizenzen" })).toBeNull();
+    fireEvent.change(screen.getByLabelText("Planart"), { target: { value: "" } });
+
+    fireEvent.click(screen.getByRole("button", { name: "Angezeigte wählen" }));
+    const bar = within(screen.getByRole("region", { name: "Auswahl" }));
+    fireEvent.click(bar.getByRole("button", { name: "Bearbeiten" }));
+    fireEvent.change(screen.getByLabelText("Feld"), { target: { value: "plan_type" } });
+    fireEvent.change(screen.getByLabelText("Neuer Wert"), { target: { value: "geplant" } });
+    fireEvent.click(screen.getByRole("button", { name: /^Vorschau/ }));
+    const dialog = await screen.findByRole("alertdialog");
+    expect(dialog).toHaveTextContent("Geplant zusätzlich");
+    const preview = calls.find((call) => call.url.endsWith("/bulk/preview"));
+    expect(preview?.body).toMatchObject({ field: "plan_type", value: "geplant" });
+  });
+
   it("blendet Monatsposten auf Wunsch aus", async () => {
     const base = overview();
     const monthly = {
@@ -568,6 +606,10 @@ describe("Budgetposten", () => {
     expect(form.getByRole("button", { name: "Einmalig" })).toHaveAttribute("aria-pressed", "true");
     expect(form.getByLabelText("Wirtschaftsjahr")).toHaveValue("2026");
     expect(form.getByText("Plan: 5.000,00 € nur für Wirtschaftsjahr 2026/27.")).toBeVisible();
+    // Planart: einmalig im laufenden Jahr schlägt die Werkbank „Ungeplant“ vor.
+    const planCards = form.getByRole("group", { name: /^Planart/ });
+    expect(within(planCards).getByRole("radio", { name: /^Ungeplant/ })).toBeChecked();
+    expect(form.getByText(/Vorschlag der Werkbank: Ungeplant/)).toBeVisible();
     // Mehrere Jahre brauchen ein Ende; dann heißt das Feld „Ab …“.
     fireEvent.click(form.getByRole("button", { name: "Mehrere Jahre" }));
     expect(form.getByLabelText("Ab Wirtschaftsjahr")).toHaveValue("2026");
@@ -580,6 +622,8 @@ describe("Budgetposten", () => {
         .map((option) => option.textContent),
     ).toEqual(["Bitte wählen", "2027/28"]);
     fireEvent.change(form.getByLabelText(/^Bis Wirtschaftsjahr/), { target: { value: "2027" } });
+    // Über mehrere Jahre: Vorschlag Fixkosten
+    expect(within(planCards).getByRole("radio", { name: /^Fixkosten/ })).toBeChecked();
     expect(plain(form.getByText(/^Plan: 5.000,00 € je Wirtschaftsjahr/).textContent)).toContain(
       "zusammen 10.000,00 €",
     );
@@ -610,6 +654,7 @@ describe("Budgetposten", () => {
       active: true,
       contract_id: 1,
       project_id: 3,
+      plan_type: "fix",
     });
 
     // Bearbeiten: Laufzeit und Betrag sind vorbelegt.
@@ -634,6 +679,8 @@ describe("Budgetposten", () => {
         end_year: null,
         active: true,
         contract_id: null,
+        // Beim Bearbeiten bleibt die gespeicherte Planart, auch wenn sich die Laufzeit ändert.
+        plan_type: "ungeplant",
       }),
     );
   });
@@ -853,6 +900,7 @@ describe("Einstellungen", () => {
     const calls = stubFetch({
       "GET /api/budget/settings": settings,
       "GET /api/budget/tags": [],
+      "GET /api/budget/frames": [],
       "PUT /api/budget/settings": { ...settings, start_month: 1, current_year_name: "2026" },
     });
     render(<BudgetSettingsPage />);
@@ -2431,10 +2479,55 @@ describe("Tags", () => {
   });
 });
 
+describe("Rahmen in den Einstellungen", () => {
+  it("trägt den Rahmen auch für ein künftiges Jahr ein und ändert ihn", async () => {
+    const calls = stubFetch({
+      "GET /api/budget/settings": settings,
+      "GET /api/budget/tags": [],
+      "GET /api/budget/frames": [
+        {
+          year: 2026,
+          name: "2026/27",
+          amount_cents: 48_000_000,
+          note: "bewilligt",
+          updated_at: "2026-12-01T10:00:00Z",
+        },
+      ],
+      "PUT /api/budget/frames/2027": {
+        year: 2027,
+        name: "2027/28",
+        amount_cents: 50_000_000,
+        note: "",
+        updated_at: "2026-12-16T10:00:00Z",
+      },
+    });
+    render(<BudgetSettingsPage />);
+    const list = within(await screen.findByRole("list", { name: "Rahmen je Wirtschaftsjahr" }));
+    // Vorjahr, laufendes und drei künftige Jahre, neuestes oben
+    expect(list.getAllByRole("listitem")).toHaveLength(5);
+    expect(list.getByText(/480\.000,00\s€ · bewilligt/)).toBeVisible();
+    fireEvent.click(list.getByRole("button", { name: "Rahmen Wirtschaftsjahr 2027/28 eintragen" }));
+    const field = list.getByLabelText("Rahmen Wirtschaftsjahr 2027/28");
+    fireEvent.change(field, { target: { value: "viel" } });
+    fireEvent.click(list.getByRole("button", { name: "Speichern" }));
+    expect(list.getByText(/Trag den Rahmen als Betrag ein/)).toBeVisible();
+    fireEvent.change(field, { target: { value: "500.000" } });
+    fireEvent.click(list.getByRole("button", { name: "Speichern" }));
+    expect(
+      await screen.findByText(/Der Rahmen für Wirtschaftsjahr 2027\/28 ist 500\.000,00/),
+    ).toBeVisible();
+    expect(calls.find((call) => call.method === "PUT")?.body).toEqual({
+      amount_cents: 50_000_000,
+      note: "",
+    });
+  });
+});
+
 describe("Tag-Liste in den Einstellungen", () => {
   it("legt Tags an, benennt sie um und löscht sie", async () => {
     const calls = stubFetch({
       "GET /api/budget/settings": settings,
+      "GET /api/budget/frames": [],
       "GET /api/budget/tags": [
         { id: 1, tag: "Clod", items: 2 },
         { id: 2, tag: "Lizenzen", items: 0 },

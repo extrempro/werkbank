@@ -44,6 +44,7 @@ from werkbank.modules.budget.models import (
     BudgetContact,
     BudgetContract,
     BudgetContractItem,
+    BudgetFrame,
     BudgetInvoice,
     BudgetInvoiceLine,
     BudgetItem,
@@ -57,11 +58,15 @@ from werkbank.modules.budget.plan import (
     ITEM_CLOSED,
     ITEM_INVOICED,
     ITEM_OPEN,
+    PLAN_FIX,
+    PLAN_PLANNED,
+    PlanType,
     YearLines,
     expected_in,
     forecast,
     item_status,
     runs_in,
+    suggest_plan_type,
 )
 from werkbank.modules.budget.settings import (
     SETTINGS_KEY,
@@ -238,6 +243,8 @@ class ItemOut(BaseModel):
     partner_name: str | None = None
     # Rechnungen mit Positionen auf diesem Posten, neueste zuerst
     invoices: list[InvoiceRef] = Field(default_factory=list)
+    # Planart: fix, geplant oder ungeplant
+    plan_type: str = PLAN_PLANNED
     # Zeitpunkt des Anlegens (Sortieren und Gruppieren in der Liste)
     created_at: datetime | None = None
 
@@ -264,6 +271,8 @@ class ItemIn(BaseModel):
     contract_id: int | None = Field(default=None, ge=1)
     # IT-Projekt; None: keins. Ohne Angabe bleibt die Zuordnung beim Ändern.
     project_id: int | None = Field(default=None, ge=1)
+    # Planart; None: beim Anlegen der Vorschlag der Werkbank, beim Ändern bleibt sie.
+    plan_type: PlanType | None = None
 
     @field_validator("name", "note")
     @classmethod
@@ -428,6 +437,99 @@ def update_settings(request: Request, body: SettingsIn, user: Manager, db: DbDep
     return settings_out(load_settings(db))
 
 
+# --- Rahmen je Geschäftsjahr ---
+
+FrameYear = Annotated[int, Path(ge=YEAR_MIN, le=YEAR_MAX)]
+
+
+class FrameOut(BaseModel):
+    year: int
+    name: str
+    # Gesamtsumme, die das IT-Budget im Geschäftsjahr ausgeben darf (brutto, in Cent)
+    amount_cents: int
+    note: str
+    updated_at: datetime
+
+
+class FrameIn(BaseModel):
+    amount_cents: int = Field(ge=0, le=AMOUNT_MAX)
+    note: str = Field(default="", max_length=500)
+
+    @field_validator("note")
+    @classmethod
+    def plain(cls, value: str) -> str:
+        return _single_line(value)
+
+
+def frame_out(row: BudgetFrame, start_month: int) -> FrameOut:
+    return FrameOut(
+        year=row.year,
+        name=fiscal_year_name(row.year, start_month),
+        amount_cents=row.amount_cents,
+        note=row.note,
+        updated_at=row.updated_at,
+    )
+
+
+@router.get("/frames")
+def list_frames(user: Reader, db: DbDep) -> list[FrameOut]:
+    """Alle eingetragenen Rahmen, neuestes Geschäftsjahr zuerst."""
+    start_month = load_settings(db).start_month
+    rows = db.scalars(select(BudgetFrame).order_by(BudgetFrame.year.desc())).all()
+    return [frame_out(row, start_month) for row in rows]
+
+
+@router.put("/frames/{year}")
+def set_frame(
+    request: Request, year: FrameYear, body: FrameIn, user: Manager, db: DbDep
+) -> FrameOut:
+    """Trägt den Rahmen eines Geschäftsjahrs ein oder ändert ihn, auch für künftige Jahre."""
+    row: BudgetFrame | None = db.get(BudgetFrame, year)
+    before = None if row is None else {"amount_cents": row.amount_cents, "note": row.note}
+    if row is None:
+        row = BudgetFrame(year=year, amount_cents=body.amount_cents)
+        db.add(row)
+    row.amount_cents = body.amount_cents
+    row.note = body.note
+    row.updated_by = user.user_id
+    row.updated_at = now_utc()
+    write_audit(
+        db,
+        module=MODULE,
+        action="budget.rahmen_gesetzt",
+        user_id=user.user_id,
+        object_type="rahmen",
+        object_id=str(year),
+        ip=client_ip(request),
+        details={
+            "vorher": before,
+            "nachher": {"amount_cents": body.amount_cents, "note": body.note},
+        },
+    )
+    db.commit()
+    return frame_out(row, load_settings(db).start_month)
+
+
+@router.delete("/frames/{year}")
+def delete_frame(request: Request, year: FrameYear, user: Manager, db: DbDep) -> dict[str, bool]:
+    row: BudgetFrame | None = db.get(BudgetFrame, year)
+    if row is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Nicht gefunden")
+    write_audit(
+        db,
+        module=MODULE,
+        action="budget.rahmen_entfernt",
+        user_id=user.user_id,
+        object_type="rahmen",
+        object_id=str(year),
+        ip=client_ip(request),
+        details={"amount_cents": row.amount_cents},
+    )
+    db.delete(row)
+    db.commit()
+    return {"deleted": True}
+
+
 def _accounts(db: DbDep) -> list[BudgetAccount]:
     rows = db.scalars(select(BudgetAccount)).all()
     return sorted(rows, key=lambda row: (row.number.lower(), row.id))
@@ -550,6 +652,7 @@ def item_out(
         partner_id=row.partner_id,
         partner_name=row.partner.name if row.partner is not None else None,
         invoices=(invoices or {}).get(row.id, []),
+        plan_type=row.plan_type,
         created_at=row.created_at,
     )
 
@@ -929,6 +1032,7 @@ def _item_details(row: BudgetItem) -> dict[str, object]:
         "active": row.active,
         "tags": list(row.tags),
         "project_id": row.project_id,
+        "plan_type": row.plan_type,
     }
 
 
@@ -957,6 +1061,13 @@ def _apply_item(db: DbDep, row: BudgetItem, body: ItemIn) -> None:
     row.end_year = body.end_year
     row.note = body.note
     row.active = body.active
+    if body.plan_type is not None:
+        row.plan_type = body.plan_type
+    elif row.id is None:
+        current = fiscal_year_of(now_utc().date(), load_settings(db).start_month)
+        row.plan_type = suggest_plan_type(
+            row.start_year, row.end_year, body.contract_id is not None, current
+        )
 
 
 @router.post("/items", status_code=status.HTTP_201_CREATED)
@@ -1779,6 +1890,7 @@ def create_monthly_items(
             note=f"Monatsposten aus dem Vertrag {row.title}"[:500],
             tags=[],
             active=True,
+            plan_type=PLAN_FIX,
         )
         assign_item_number(db, item)
         db.add(item)

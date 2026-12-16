@@ -4,6 +4,17 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.284.0] – 2026-12-16
+
+### Neu
+
+- **IT-Budget, Planart je Budgetposten:** `fix` (Fixkosten), `geplant` (geplant zusätzlich) oder `ungeplant` (Spalte `plan_type`, Migration 0148). Beim Anlegen schlägt die Werkbank sie vor (`plan.suggest_plan_type`: Vertrag oder mehrjährig → Fixkosten, einmalig in einem künftigen Geschäftsjahr → geplant, sonst ungeplant), Monatsposten aus Verträgen sind Fixkosten; beim Ändern bleibt sie ohne Angabe. Bestehende Posten mit Vertrag oder mehrjähriger Laufzeit werden Fixkosten, alle anderen „geplant“. In der Maske als Auswahl mit Vorschlag und Begründung, in Liste und Ansicht als Kennzeichen, Filter unter „Weitere Filter“, Gruppieren nach Planart, Mehrfachbearbeitung (Feld `plan_type`) und Spalte im Excel-Export. Info-Symbol `budget.planart`.
+- **IT-Budget, Rahmen je Geschäftsjahr:** Tabelle `budget_frames`, `GET /api/budget/frames`, `PUT`/`DELETE /api/budget/frames/{jahr}` (nur Budgetverwalter, Audit `budget.rahmen_gesetzt` und `budget.rahmen_entfernt`). Unter Einstellungen › „Rahmen je Geschäftsjahr“ für das Vorjahr, das laufende und die drei nächsten Jahre. Info-Symbol `budget.rahmen`.
+
+### Geändert
+
+- `ChoiceCards` nimmt als Überschrift auch Inhalt mit Info-Symbol.
+
 ## [0.283.0] – 2026-12-15
 
 ### Geändert

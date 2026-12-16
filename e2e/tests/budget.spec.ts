@@ -549,6 +549,75 @@ test("Budgetverwalter legt ein Konto an und plant es", async ({ page }) => {
   await expectNoA11yViolations(page);
 });
 
+test("Rahmen eintragen und Planart beim Anlegen vorschlagen", async ({
+  page,
+}) => {
+  test.setTimeout(90_000);
+  await loginAs(page, ["Budget.Manager"], "Rita Rahmen");
+  const headers = { Origin: ORIGIN };
+  const suffix = `${Date.now()}`.slice(-6);
+  const settings = await (
+    await page.request.get("/api/budget/settings")
+  ).json();
+  const next: number = settings.current_year + 1;
+  // Ein Rahmen aus einem früheren Lauf stört nicht: vorher entfernen.
+  await page.request.delete(`/api/budget/frames/${next}`, { headers });
+  const account = await (
+    await page.request.post("/api/budget/accounts", {
+      data: { number: `R${suffix}`, name: `Rahmen ${suffix}`, kind: "laufend" },
+      headers,
+    })
+  ).json();
+  await page.request.post("/api/budget/partners", {
+    data: { name: `Planart Partner ${suffix}` },
+    headers,
+  });
+
+  await page.goto("/budget/einstellungen");
+  const frames = page.getByRole("list", { name: /^Rahmen je / });
+  await expect(frames.getByRole("listitem")).toHaveCount(5);
+  await frames
+    .getByRole("button", { name: new RegExp(`^Rahmen .*${next}.* eintragen$`) })
+    .click();
+  await frames.getByLabel(new RegExp(`^Rahmen .*${next}`)).fill("500.000");
+  await frames.getByRole("button", { name: "Speichern" }).click();
+  await expect(
+    page.getByRole("status").filter({ hasText: /ist 500\.000,00/ }),
+  ).toBeInViewport();
+  await expectNoA11yViolations(page);
+
+  await page.goto("/budget/posten");
+  await page.getByRole("button", { name: "Posten hinzufügen" }).click();
+  const form = page.getByRole("region", { name: "Posten hinzufügen" });
+  await form
+    .getByRole("textbox", { name: /^Bezeichnung/ })
+    .fill(`Ersatz ${suffix}`);
+  await pickChoice(form, "Konto", `R${suffix} Rahmen ${suffix}`);
+  await pickFromList(form, /^Partner/, `Planart Partner ${suffix}`);
+  await form
+    .getByRole("group", { name: /^Erwartete Kosten/ })
+    .getByRole("textbox", { name: /^Betrag/ })
+    .fill("800,00");
+  // Einmalig im laufenden Jahr: Vorschlag „Ungeplant“
+  const plan = form.getByRole("group", { name: /^Planart/ });
+  await expect(plan.getByRole("radio", { name: /^Ungeplant/ })).toBeChecked();
+  await expect(
+    form.getByText(/Vorschlag der Werkbank: Ungeplant/),
+  ).toBeVisible();
+  await expectNoA11yViolations(page);
+  await form.getByRole("button", { name: "Posten anlegen" }).click();
+  await expect(
+    page.getByRole("status").filter({ hasText: "ist gespeichert" }),
+  ).toBeInViewport();
+  // Die Ansicht des neuen Postens nennt die Planart (am PC rechts neben der Liste).
+  await expect(
+    page.getByRole("region", { name: `Ersatz ${suffix}` }),
+  ).toContainText("Ungeplant");
+  await expectNoA11yViolations(page);
+  await page.request.delete(`/api/budget/frames/${next}`, { headers });
+  expect(account.id).toBeGreaterThan(0);
+});
+
 test("Mehrere Budgetposten bearbeiten, exportieren und löschen", async ({
   page,
 }) => {

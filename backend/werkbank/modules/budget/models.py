@@ -7,6 +7,7 @@ from typing import Any
 from sqlalchemy import (
     BigInteger,
     Boolean,
+    CheckConstraint,
     Date,
     DateTime,
     ForeignKey,
@@ -53,6 +54,7 @@ class BudgetItem(Base):
     __table_args__ = (
         UniqueConstraint("account_id", "name"),
         UniqueConstraint("number_year", "number_seq"),
+        CheckConstraint("plan_type IN ('fix', 'geplant', 'ungeplant')", name="plan_type"),
     )
 
     id: Mapped[int] = mapped_column(primary_key=True)
@@ -83,7 +85,28 @@ class BudgetItem(Base):
     # keinen, bis sie bearbeitet werden. Rechnungen haben ihren eigenen Rechnungssteller.
     partner_id: Mapped[int | None] = mapped_column(ForeignKey("budget_partners.id"), index=True)
     partner: Mapped["BudgetPartner | None"] = relationship(lazy="selectin")  # noqa: UP037
+    # Planart: fix (Fixkosten), geplant (geplant zusätzlich) oder ungeplant. Beim Anlegen
+    # schlägt die Werkbank sie vor (plan.suggest_plan_type), danach ist sie frei änderbar.
+    plan_type: Mapped[str] = mapped_column(String(12), default="geplant", server_default="geplant")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class BudgetFrame(Base):
+    """Rahmen eines Geschäftsjahrs: die Gesamtsumme, die das IT-Budget ausgeben darf.
+
+    Der Budgetverwalter trägt ihn ein, auch für künftige Jahre. Ohne Eintrag gibt es keinen.
+    """
+
+    __tablename__ = "budget_frames"
+    __table_args__ = (CheckConstraint("amount_cents >= 0", name="amount"),)
+
+    year: Mapped[int] = mapped_column(Integer, primary_key=True)
+    amount_cents: Mapped[int] = mapped_column(BigInteger)
+    note: Mapped[str] = mapped_column(String(500), default="", server_default="")
+    updated_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id"))
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
+    )
 
 
 class BudgetItemClosure(Base):

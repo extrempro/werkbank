@@ -1,6 +1,7 @@
 """Erwartete Kosten, Status und Prognose eines Budgetpostens je Geschäftsjahr."""
 
 from dataclasses import dataclass
+from typing import Literal
 
 from werkbank.modules.budget.models import BudgetItem
 
@@ -48,3 +49,29 @@ def forecast(expected: int | None, actual: int, closed: bool) -> int:
     if closed:
         return actual
     return max(expected or 0, actual)
+
+
+# Planart eines Budgetpostens
+PLAN_FIX = "fix"
+PLAN_PLANNED = "geplant"
+PLAN_UNPLANNED = "ungeplant"
+PLAN_TYPES = (PLAN_FIX, PLAN_PLANNED, PLAN_UNPLANNED)
+PlanType = Literal["fix", "geplant", "ungeplant"]
+PLAN_LABELS = {
+    PLAN_FIX: "Fixkosten",
+    PLAN_PLANNED: "Geplant zusätzlich",
+    PLAN_UNPLANNED: "Ungeplant",
+}
+
+
+def suggest_plan_type(
+    start_year: int, end_year: int | None, has_contract: bool, current_year: int
+) -> str:
+    """Vorschlag beim Anlegen: Vertrag oder mehrjährig → Fixkosten; für ein künftiges
+    Geschäftsjahr → geplant zusätzlich; sonst (im laufenden oder einem vergangenen Jahr
+    neu) → ungeplant."""
+    if has_contract or end_year is None or end_year > start_year:
+        return PLAN_FIX
+    if start_year > current_year:
+        return PLAN_PLANNED
+    return PLAN_UNPLANNED

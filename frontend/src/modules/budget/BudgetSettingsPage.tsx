@@ -1,11 +1,20 @@
 import { Field } from "../../components/Field";
+import { InfoTip } from "../../components/InfoTip";
 import { useEffect, useState, type FormEvent } from "react";
 import { errorText } from "../../api";
 import {
   createTag,
+  deleteFrame,
   deleteTag,
+  euroInput,
   fetchBudgetSettings,
+  fetchFrames,
   fetchTags,
+  fiscalYearName,
+  formatEuro,
+  parseEuro,
+  saveFrame,
+  type Frame,
   MONTHS,
   renameTag,
   saveBudgetSettings,
@@ -115,6 +124,194 @@ function SettingsForm({ initial }: { initial: BudgetSettings }) {
         </div>
         <Feedback message={message} onClose={() => setMessage(null)} />
       </form>
+    </section>
+  );
+}
+
+/** Ein Geschäftsjahr mit seinem Rahmen: eintragen, ändern, entfernen. */
+function FrameRow({
+  year,
+  name,
+  frame,
+  current,
+  yearLabel,
+  onChanged,
+}: {
+  year: number;
+  name: string;
+  frame: Frame | undefined;
+  current: boolean;
+  yearLabel: string;
+  onChanged: (text: string) => void;
+}) {
+  const [editing, setEditing] = useState(false);
+  const [amount, setAmount] = useState(euroInput(frame?.amount_cents ?? null));
+  const [note, setNote] = useState(frame?.note ?? "");
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const onSave = (event: FormEvent) => {
+    event.preventDefault();
+    const cents = parseEuro(amount);
+    if (cents === null) {
+      setError("Trag den Rahmen als Betrag ein, z. B. 480.000.");
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    saveFrame(year, cents, note.trim())
+      .then((saved) => {
+        setEditing(false);
+        onChanged(
+          `Der Rahmen für ${yearLabel} ${saved.name} ist ${formatEuro(saved.amount_cents)}.`,
+        );
+      })
+      .catch((problem: unknown) => {
+        setError(errorText(problem, "Der Rahmen konnte nicht gespeichert werden."));
+      })
+      .finally(() => setBusy(false));
+  };
+
+  const title = `${yearLabel} ${name}${current ? " (laufend)" : ""}`;
+  return (
+    <li>
+      {editing ? (
+        <form className="budget-merge settings-form" onSubmit={onSave} noValidate>
+          <Field label={`Rahmen ${title}`} className="narrow" error={error}>
+            {(control) => (
+              <input
+                {...control}
+                type="text"
+                inputMode="decimal"
+                value={amount}
+                onChange={(event) => setAmount(event.target.value)}
+              />
+            )}
+          </Field>
+          <Field label="Notiz (freiwillig)" className="narrow">
+            {(control) => (
+              <input
+                {...control}
+                type="text"
+                value={note}
+                maxLength={500}
+                onChange={(event) => setNote(event.target.value)}
+              />
+            )}
+          </Field>
+          <button type="submit" className="button button-primary" disabled={busy}>
+            Speichern
+          </button>
+          <button
+            type="button"
+            className="button button-secondary"
+            onClick={() => {
+              setEditing(false);
+              setAmount(euroInput(frame?.amount_cents ?? null));
+              setNote(frame?.note ?? "");
+              setError(null);
+            }}
+          >
+            Abbrechen
+          </button>
+        </form>
+      ) : (
+        <>
+          <span>
+            {title}
+            <span className="budget-muted budget-line">
+              {frame
+                ? `${formatEuro(frame.amount_cents)}${frame.note ? ` · ${frame.note}` : ""}`
+                : "noch kein Rahmen"}
+            </span>
+          </span>
+          <span className="budget-row-actions">
+            <button
+              type="button"
+              className="button button-secondary"
+              aria-label={`Rahmen ${title} ${frame ? "ändern" : "eintragen"}`}
+              onClick={() => setEditing(true)}
+            >
+              {frame ? "Ändern" : "Eintragen"}
+            </button>
+            {frame && (
+              <DeleteButton
+                what={`Rahmen ${yearLabel} ${name}`}
+                detail={`Für ${yearLabel} ${name} gibt es danach keinen Rahmen mehr.`}
+                run={() => deleteFrame(year)}
+                onDeleted={() => onChanged(`Der Rahmen für ${yearLabel} ${name} ist gelöscht.`)}
+              />
+            )}
+          </span>
+        </>
+      )}
+    </li>
+  );
+}
+
+/** Rahmen je Geschäftsjahr: das Vorjahr, das laufende und die drei nächsten. */
+function FramesSection({ settings }: { settings: BudgetSettings }) {
+  const [frames, setFrames] = useState<Frame[] | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [round, setRound] = useState(0);
+  const [message, setMessage] = useState<{ kind: "status" | "alert"; text: string } | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    fetchFrames()
+      .then((result) => active && setFrames(result))
+      .catch(() => active && setFailed(true));
+    return () => {
+      active = false;
+    };
+  }, [round]);
+
+  const current = settings.current_year;
+  const years = new Set<number>();
+  for (let year = current - 1; year <= current + 3; year += 1) years.add(year);
+  for (const frame of frames ?? []) years.add(frame.year);
+  const shown = [...years].sort((left, right) => right - left);
+
+  return (
+    <section className="panel" aria-labelledby="budget-rahmen-titel">
+      <div className="panel-head">
+        <h2 id="budget-rahmen-titel">
+          Rahmen je {settings.year_label} <InfoTip term="budget.rahmen" />
+        </h2>
+      </div>
+      <div className="detail-body">
+        <p className="small">
+          Der Rahmen ist die Gesamtsumme, die das IT-Budget in einem {settings.year_label} ausgeben
+          darf. Trag ihn ein, sobald er feststeht, auch schon für künftige Jahre.
+        </p>
+        {failed && (
+          <p role="alert" className="hint-box hint-bad">
+            Die Rahmen konnten nicht geladen werden.
+          </p>
+        )}
+        {frames !== null && (
+          <ul className="budget-list" aria-label={`Rahmen je ${settings.year_label}`}>
+            {shown.map((year) => {
+              const frame = frames.find((entry) => entry.year === year);
+              return (
+                <FrameRow
+                  key={`${year}-${frame?.updated_at ?? "neu"}`}
+                  year={year}
+                  name={frame?.name ?? fiscalYearName(year, settings.start_month)}
+                  frame={frame}
+                  current={year === current}
+                  yearLabel={settings.year_label}
+                  onChanged={(text) => {
+                    setMessage({ kind: "status", text });
+                    setRound(round + 1);
+                  }}
+                />
+              );
+            })}
+          </ul>
+        )}
+        <Feedback message={message} onClose={() => setMessage(null)} />
+      </div>
     </section>
   );
 }
@@ -313,7 +510,7 @@ function TagsSection() {
   );
 }
 
-/** IT-Budget › Einstellungen: Geschäftsjahr, Kostenstelle und die Liste der Tags. */
+/** IT-Budget › Einstellungen: Geschäftsjahr, Kostenstelle, Rahmen und die Liste der Tags. */
 export function BudgetSettingsPage() {
   const [settings, setSettings] = useState<BudgetSettings | null>(null);
   const [failed, setFailed] = useState(false);
@@ -340,7 +537,7 @@ export function BudgetSettingsPage() {
     <div className="page budget-page">
       <BudgetHead
         title="Einstellungen"
-        sub="Grundlagen des Budgets und die Liste der Tags. Ändern darf sie der Budgetverwalter."
+        sub="Grundlagen des Budgets, der Rahmen je Jahr und die Liste der Tags. Ändern darf sie der Budgetverwalter."
       />
       {failed && (
         <p role="alert" className="panel panel-empty">
@@ -349,6 +546,7 @@ export function BudgetSettingsPage() {
       )}
       {!failed && !settings && <p role="status">Wird geladen …</p>}
       {settings && <SettingsForm initial={settings} />}
+      {settings && <FramesSection settings={settings} />}
       {settings && <TagsSection />}
     </div>
   );
