@@ -1,4 +1,5 @@
 import { useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { FilterSheet, PHONE_QUERY, useMediaQuery } from "./FilterBar";
 import { Icon } from "./Icon";
 import { useSearchParam } from "../router";
@@ -182,15 +183,19 @@ export function SortGroupFields<S extends string, G extends string>({
             <span className="filter-view-summary">{summary}</span>
           </span>
         </button>
-        {open && (
-          <FilterSheet
-            title="Ansicht"
-            onReset={state.changed ? () => state.reset() : undefined}
-            onClose={() => setOpen(false)}
-          >
-            <SortGroupSelects state={state} />
-          </FilterSheet>
-        )}
+        {/* Im Body: Steht die Auswahl in einem Formular (z. B. Audit-Log), griffe dessen Raster
+            sonst auf das Blatt durch und verdeckte „Fertig“. */}
+        {open &&
+          createPortal(
+            <FilterSheet
+              title="Ansicht"
+              onReset={state.changed ? () => state.reset() : undefined}
+              onClose={() => setOpen(false)}
+            >
+              <SortGroupSelects state={state} />
+            </FilterSheet>,
+            document.body,
+          )}
       </>
     );
   }
