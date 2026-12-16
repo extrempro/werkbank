@@ -1,5 +1,11 @@
 import { expect, test } from "@playwright/test";
-import { BASE_URL, expectNoA11yViolations, loginAs, openPage } from "./helpers";
+import {
+  BASE_URL,
+  expectNoA11yViolations,
+  loginAs,
+  openPage,
+  chooseView,
+} from "./helpers";
 
 const ORIGIN = new URL(BASE_URL).origin;
 
@@ -313,17 +319,17 @@ test("DNS-Abgleich: Abweichung im Prüfblatt bewusst so lassen", async ({
   });
   await page.goto("/monitoring/dns");
   // Vorgabe: je Zone eine Tabelle; nach Name absteigend steht www oben
-  await page.getByLabel("Sortieren").selectOption("name-ab");
+  await chooseView(page, "Sortieren", "name-ab");
   await expect(
     page
       .getByRole("region", { name: "example.com" })
       .locator("tbody tr")
       .first(),
   ).toContainText("www.example.com");
-  await page.getByLabel("Gruppieren").selectOption("status");
+  await chooseView(page, "Gruppieren", "status");
   await expect(page.getByRole("region", { name: "Abweichend" })).toBeVisible();
-  await page.getByLabel("Gruppieren").selectOption("zone");
-  await page.getByLabel("Sortieren").selectOption("name-auf");
+  await chooseView(page, "Gruppieren", "zone");
+  await chooseView(page, "Sortieren", "name-auf");
   await page.getByRole("button", { name: "mail.example.com" }).click();
   const sheet = page.getByRole("dialog", {
     name: "DNS-Eintrag: mail.example.com (A)",

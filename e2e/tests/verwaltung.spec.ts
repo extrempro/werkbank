@@ -8,6 +8,7 @@ import {
   openMenu,
   openPage,
   confirmDialog,
+  chooseView,
 } from "./helpers";
 
 test("Admin sieht das Audit-Log mit der eigenen Anmeldung", async ({
@@ -25,13 +26,13 @@ test("Admin sieht das Audit-Log mit der eigenen Anmeldung", async ({
   await expect(page.getByRole("link", { name: "Excel-Export" })).toBeVisible();
   await expectNoA11yViolations(page);
   // Gruppieren über alle Treffer, Gruppenkopf mit Zahl
-  await page.getByLabel("Gruppieren").selectOption("modul");
+  await chooseView(page, "Gruppieren", "modul");
   await expect(page).toHaveURL(/gruppe=modul/);
   await expect(
     page.getByRole("button", { name: /\d+ Einträge?$/ }).first(),
   ).toBeVisible();
   await expectNoA11yViolations(page);
-  await page.getByLabel("Gruppieren").selectOption("keine");
+  await chooseView(page, "Gruppieren", "keine");
   await expect(page).not.toHaveURL(/gruppe=/);
 });
 

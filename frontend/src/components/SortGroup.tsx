@@ -1,4 +1,6 @@
 import { useState, type ReactNode } from "react";
+import { FilterSheet, PHONE_QUERY, useMediaQuery } from "./FilterBar";
+import { Icon } from "./Icon";
 import { useSearchParam } from "../router";
 
 /*
@@ -148,6 +150,54 @@ export function useSortGroup<S extends string, G extends string>({
 
 /** „Gruppieren“ und „Sortieren“ in der Filterleiste (FilterBar `extra`), rechts neben der Suche. */
 export function SortGroupFields<S extends string, G extends string>({
+  state,
+}: {
+  state: SortGroup<S, G>;
+}) {
+  const phone = useMediaQuery(PHONE_QUERY);
+  const [open, setOpen] = useState(false);
+  if (phone) {
+    // Am Handy kosten zwei Auswahlfelder einen halben Bildschirm vor dem ersten Treffer: ein Knopf
+    // „Ansicht“ mit der aktuellen Wahl öffnet beide als Blatt von unten.
+    const sort = state.sorts.find((option) => option.key === state.sort.key);
+    const group = state.groups.find((option) => option.key === state.group);
+    const summary = [
+      sort ? `${sort.label}, ${state.sort.up ? sort.up : sort.down}` : "",
+      state.groups.length > 1 && group ? group.label : "",
+    ]
+      .filter(Boolean)
+      .join(" · ");
+    return (
+      <>
+        <button
+          type="button"
+          className="button button-secondary filter-view-button with-icon"
+          aria-haspopup="dialog"
+          aria-expanded={open}
+          onClick={() => setOpen(true)}
+        >
+          <Icon name="sortieren" />
+          <span>
+            Ansicht
+            <span className="filter-view-summary">{summary}</span>
+          </span>
+        </button>
+        {open && (
+          <FilterSheet
+            title="Ansicht"
+            onReset={state.changed ? () => state.reset() : undefined}
+            onClose={() => setOpen(false)}
+          >
+            <SortGroupSelects state={state} />
+          </FilterSheet>
+        )}
+      </>
+    );
+  }
+  return <SortGroupSelects state={state} />;
+}
+
+function SortGroupSelects<S extends string, G extends string>({
   state,
 }: {
   state: SortGroup<S, G>;
