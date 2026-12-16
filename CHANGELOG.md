@@ -15,6 +15,7 @@ Funde der Usability-Prüfung, erster Teil:
 - **M365-Übersicht:** Der Hinweis „Abruf noch nicht eingerichtet“ führt Admins zu Verwaltung › Verbindungen.
 - **Leere Listen mit nächstem Schritt:** Neuer Baustein `components/EmptyList.tsx`: mit Filter „Keine … für diese Auswahl“ und „Filter aufheben“, ohne Filter „Noch keine …“ bzw. „Keine offenen …“. Eingesetzt in Audit-Log, Hardware, Arbeitsplätze, Tickets und M365-Änderungen; Regel in `docs/design.md`, Abschnitt „Leere Listen“.
 - **Filterleiste:** Sortieren und Gruppieren stehen in allen Listen gleich neben der Suche, vor weiteren Filtern und „Filter aufheben“ (vorher rutschten sie z. B. bei Hardware in eine zweite Zeile).
+- **App hinter Dialogen inert:** Solange ein Dialog im Body offen ist (z. B. eine Bestätigung), ist die App dahinter `inert` (`components/nav/useModal.ts`): nicht bedienbar und für Screenreader verdeckt. Vorher meldete axe Knöpfe am Rand des Dialogs als „teilweise verdeckt“.
 - **Eigene Regeln eingehalten:** Konto › Benachrichtigungen hat einen Zurück-Link statt einer Brotkrume (Test in `components/BackLink.test.tsx` erweitert), die Suche der IT-Tools nutzt das gemeinsame Suchfeld.
 
 ## [0.289.1] – 2026-12-16
