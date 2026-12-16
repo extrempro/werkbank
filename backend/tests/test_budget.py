@@ -1988,7 +1988,10 @@ def test_monthly_contracts_create_one_item_per_payment(db: Session) -> None:
         == 404
     )
     assert db.scalars(
-        select(AuditLog.action).where(AuditLog.action == "budget.monatsposten_angelegt")
+        select(AuditLog.action).where(
+            AuditLog.action == "budget.monatsposten_angelegt",
+            AuditLog.object_id == str(created["id"]),
+        )
     ).all() == ["budget.monatsposten_angelegt", "budget.monatsposten_angelegt"]
 
 

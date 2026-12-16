@@ -349,6 +349,20 @@ Geändert: `modules/budget` (Planart `plan_type` an den Budgetposten mit Vorschl
 
 **Ohne Fund geprüft:** Zugriff je Rolle auf alle neuen und geänderten Endpunkte (ohne Anmeldung 401, fremde Rolle 403, Rahmen schreiben nur `Budget.Manager`, Einstellungsseite nur Budgetverwalter), Herkunftsprüfung (fehlend, fremd, `null`: 403), Grenzen für Betrag, Jahr und Notiz, Planart nur aus fester Liste (Maske und Mehrfachbearbeitung), Feld der Mehrfachbearbeitung nur aus fester Liste (kein beliebiges `setattr`), Massenzuweisung, Ausgabe nur als Text, Excel-Zellen als Text ohne Formeln, Fehlermeldungen ohne Interna, Audit beim Eintragen, Ändern und Löschen, Migration (Prüfbedingungen, Namen, Datenübernahme, Reihenfolge beim Zurückrollen; das Zurückrollen entfernt Planart und Rahmen).
 
+## Nachprüfung vom 16.12.2026 (0.285.0: Anteile der Budgetposten am Vertrag)
+
+Geändert: `modules/budget` (Feld `shares` beim Anlegen und Ändern von Verträgen, Ausgabe `share_bp` und `shares_manual`, Aufteilung der Vertragszahlungen in der Hochrechnung), sicherheitskritischer Pfad Migration `0149` (neue Spalte `share_bp` mit Prüfbedingung). Unabhängiger Prüfer mit Code, Tests und eigenen Angriffstests gegen eine laufende Instanz (Rollen, Herkunft, Validierung, Randfälle der Aufteilung, XSS, Audit).
+
+| # | Fund | Schwere | Stand |
+|---|---|---|---|
+| P66 | Eigene Anteile gingen beim Bearbeiten eines Postens mit Vertrag und beim Anlegen von Monatsposten still verloren (Zuordnung neu ohne Anteil, danach automatisch ohne Hinweis). | mittel | ✅ gleiche Zuordnung bleibt unberührt; kommt ein Posten anders dazu oder geht weg, stellen beide Verträge ausdrücklich auf automatisch zurück, mit Audit `budget.vertrag_anteile_zurueckgesetzt`; Tests |
+| P67 | Anzeige der Anteile (über alle Posten) und Hochrechnung (nur im Jahr laufende Posten) konnten voneinander abweichen. | niedrig | ✅ eine Regel für beide (`contract_weights`), Anzeige je gewähltem Geschäftsjahr; Test |
+| P68 | Anteile nahmen auch `true`, Texte und Kommazahlen an. | Info | ✅ nur ganze Zahlen (`StrictInt`); Test |
+| P69 | Das Audit schrieb „automatisch“ vorher und nachher unterschiedlich. | Info | ✅ einheitlich `null` |
+| P70 | Die Vorschau der Anteile im Browser rechnete bei sehr großen Beträgen ungenau. | Info | ✅ ganzzahlig mit `BigInt`; Test |
+
+**Ohne Fund geprüft:** Zugriff je Rolle (Anlegen und Ändern nur `Budget.Editor` und `Budget.Manager`, Lesen aller Ausgaben nur mit Budget-Rolle), Herkunftsprüfung, Validierung von `shares` (Schlüssel nur die gewählten Posten, Summe genau 100 %, 0 bis 100 %, höchstens 50 Einträge, fremde oder nicht vorhandene Posten 422 bzw. 409), Massenzuweisung, Randfälle ohne 500 (keine Posten, Beträge 0, nicht laufende Posten, keine Division durch null), Ausgabe nur als Text, Fehlermeldungen ohne Interna, Audit beim Anlegen und Ändern mit Anteilen, Migration (Prüfbedingung passt zur Prüfung der API, Namen, Reihenfolge beim Zurückrollen; bestehende Zuordnungen bleiben automatisch).
+
 ## Stand je ASVS-Kapitel (5.0.0)
 
 | Kapitel | Stand | Umsetzung und Belege |

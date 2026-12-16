@@ -444,6 +444,11 @@ export interface ContractUpdate {
   partner_id: number;
   /** Zugeordnete Budgetposten; ein Vertrag geht auch ohne. Ein Posten hat höchstens einen Vertrag. */
   item_ids: number[];
+  /**
+   * Eigene Anteile der Posten in Hundertstel Prozent (Schlüssel: ID des Postens, zusammen 10000);
+   * null oder ohne Angabe: automatisch nach den Beträgen der Posten.
+   */
+  shares?: Record<string, number> | null;
   /** Rechnungssteller, wenn er vom Vertragspartner abweicht. */
   invoicer_id: number | null;
   dpa_status: DpaStatus;
@@ -471,15 +476,19 @@ export interface ContractItem {
   account_name: string;
   /** Rechnungen des Postens, neueste zuerst. */
   invoices?: InvoiceRef[];
+  /** Anteil an den Kosten des Vertrags in Hundertstel Prozent. */
+  share_bp?: number;
 }
 
-export interface Contract extends Omit<ContractUpdate, "item_ids"> {
+export interface Contract extends Omit<ContractUpdate, "item_ids" | "shares"> {
   id: number;
   partner_name: string;
   /** Eigener Ansprechpartner; ohne gilt der Hauptkontakt des Partners. */
   contact_id?: number | null;
   /** Zugeordnete Budgetposten. */
   items: ContractItem[];
+  /** Eigene Anteile je Posten; sonst automatisch nach den Beträgen der Posten. */
+  shares_manual?: boolean;
   /** Betrag je Zahlung brutto. */
   amount_cents: number;
   invoicer_name: string | null;
@@ -1298,4 +1307,57 @@ export interface PartnerUsage {
 
 export function fetchPartnerUsage(partnerId: number): Promise<PartnerUsage> {
   return getJson(`/api/budget/partners/${partnerId}/projects`);
+}
+
+/** 100 % in Hundertstel Prozent. */
+export const SHARE_FULL = 10_000;
+
+/**
+ * Anteile nach Gewichten (wie auf dem Server): zusammen genau 100 %, Reste an die größten
+ * Nachkommastellen; ohne Gewicht gleich verteilt.
+ */
+export function splitShares(weights: Record<number, number>): Record<number, number> {
+  const keys = Object.keys(weights)
+    .map(Number)
+    .sort((left, right) => left - right);
+  if (keys.length === 0) return {};
+  // Ganzzahlig mit BigInt rechnen: Beträge bis AMOUNT_MAX mal 10000 passen nicht in eine Zahl.
+  let used = keys.map((key) => BigInt(Math.max(0, Math.round(weights[key] ?? 0))));
+  let total = used.reduce((sum, value) => sum + value, 0n);
+  if (total <= 0n) {
+    used = keys.map(() => 1n);
+    total = BigInt(keys.length);
+  }
+  const full = BigInt(SHARE_FULL);
+  const parts = used.map((weight) => (full * weight) / total);
+  let rest = full - parts.reduce((sum, value) => sum + value, 0n);
+  const order = keys
+    .map((key, index) => ({ index, key, remainder: (full * (used[index] ?? 0n)) % total }))
+    .sort((left, right) =>
+      left.remainder === right.remainder
+        ? left.key - right.key
+        : left.remainder > right.remainder
+          ? -1
+          : 1,
+    );
+  for (const entry of order) {
+    if (rest <= 0n) break;
+    parts[entry.index] = (parts[entry.index] ?? 0n) + 1n;
+    rest -= 1n;
+  }
+  return Object.fromEntries(keys.map((key, index) => [key, Number(parts[index] ?? 0n)]));
+}
+
+/** Anteil in Hundertstel Prozent als Text, z. B. „75 %“ oder „33,33 %“. */
+export function formatShare(bp: number): string {
+  return `${(bp / 100).toLocaleString("de-DE", { maximumFractionDigits: 2 })} %`;
+}
+
+/** Liest einen Anteil in Prozent („60“, „33,33“, „12,5 %“); null, wenn nicht lesbar. */
+export function parseShare(text: string): number | null {
+  const clean = text.replace(/[\s%]/g, "");
+  if (!/^\d{1,3}(,\d{1,2})?$/.test(clean)) return null;
+  const [whole = "0", fraction = ""] = clean.split(",");
+  const bp = Number(whole) * 100 + Number(fraction.padEnd(2, "0"));
+  return bp <= SHARE_FULL ? bp : null;
 }

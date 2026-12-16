@@ -6,7 +6,7 @@ from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request, status
 from fastapi.responses import FileResponse, Response
-from pydantic import BaseModel, Field, field_validator, model_validator
+from pydantic import BaseModel, Field, StrictInt, field_validator, model_validator
 from sqlalchemy import ColumnElement, delete, func, select, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 
@@ -23,12 +23,15 @@ from werkbank.db import Base
 from werkbank.modules.budget.contracts import (
     INTERVALS,
     NOTICE_WARN_DAYS,
+    SHARE_FULL,
     due_dates,
     expected_cents,
     gross_cents,
     is_running,
+    item_shares,
     net_from_gross,
     notice_deadline,
+    split_cents,
     term_end,
     yearly_cents,
 )
@@ -83,6 +86,7 @@ from werkbank.modules.budget.statistics import (
     CONTRACT_SOON_DAYS,
     actual_until,
     compare_accounts,
+    contract_weights,
     cutoff_for,
     elapsed_months,
     project_year,
@@ -1022,8 +1026,46 @@ def list_items(user: Reader, db: DbDep, year: YearQuery = None) -> list[ItemOut]
     ]
 
 
-def _set_item_contract(db: DbDep, item_id: int, contract_id: int | None) -> None:
-    """Ordnet dem Budgetposten einen Vertrag zu oder löst die Zuordnung (None)."""
+def _reset_shares(
+    db: DbDep, contract_id: int, user: CurrentUser, request: Request, reason: str
+) -> None:
+    """Eigene Anteile gelten nicht mehr, wenn sich die Posten eines Vertrags außerhalb der
+    Vertragsmaske ändern: alle Posten des Vertrags wieder automatisch, mit Audit am Vertrag."""
+    rows = db.scalars(
+        select(BudgetContractItem).where(BudgetContractItem.contract_id == contract_id)
+    ).all()
+    if not any(row.share_bp is not None for row in rows):
+        return
+    before = {row.item_id: row.share_bp for row in rows}
+    for row in rows:
+        row.share_bp = None
+    write_audit(
+        db,
+        module=MODULE,
+        action="budget.vertrag_anteile_zurueckgesetzt",
+        user_id=user.user_id,
+        object_type="vertrag",
+        object_id=str(contract_id),
+        ip=client_ip(request),
+        details={"vorher": before, "grund": reason},
+    )
+    db.flush()
+
+
+def _set_item_contract(
+    db: DbDep, item_id: int, contract_id: int | None, user: CurrentUser, request: Request
+) -> None:
+    """Ordnet dem Budgetposten einen Vertrag zu oder löst die Zuordnung (None).
+
+    Bleibt der Vertrag gleich, ändert sich nichts. Sonst gelten bei beiden Verträgen wieder
+    automatische Anteile.
+    """
+    current = _item_contract_id(db, item_id)
+    if current == contract_id:
+        return
+    for affected in (current, contract_id):
+        if affected is not None:
+            _reset_shares(db, affected, user, request, "Posten am Budgetposten geändert")
     db.execute(delete(BudgetContractItem).where(BudgetContractItem.item_id == item_id))
     if contract_id is not None:
         db.add(BudgetContractItem(contract_id=contract_id, item_id=item_id))
@@ -1106,7 +1148,7 @@ def create_item(request: Request, body: ItemIn, user: Editor, db: DbDep) -> Item
     assign_item_number(db, row)
     db.add(row)
     db.flush()
-    _set_item_contract(db, row.id, body.contract_id)
+    _set_item_contract(db, row.id, body.contract_id, user, request)
     write_audit(
         db,
         module=MODULE,
@@ -1135,7 +1177,7 @@ def update_item(
     if "project_id" in body.model_fields_set:
         row.project_id = body.project_id
     if "contract_id" in body.model_fields_set:
-        _set_item_contract(db, row.id, body.contract_id)
+        _set_item_contract(db, row.id, body.contract_id, user, request)
     write_audit(
         db,
         module=MODULE,
@@ -1397,6 +1439,8 @@ class ContractItemOut(BaseModel):
     account_name: str
     # Rechnungen des Postens, neueste zuerst
     invoices: list[InvoiceRef] = Field(default_factory=list)
+    # Anteil an den Kosten des Vertrags in Hundertstel Prozent (automatisch oder eigener)
+    share_bp: int = 0
 
 
 class ContractOut(BaseModel):
@@ -1406,6 +1450,8 @@ class ContractOut(BaseModel):
     partner_name: str
     # Zugeordnete Budgetposten
     items: list[ContractItemOut]
+    # Eigene Anteile je Posten; sonst automatisch nach den Beträgen der Posten
+    shares_manual: bool = False
     # Rechnungssteller, wenn er vom Vertragspartner abweicht
     invoicer_id: int | None
     invoicer_name: str | None
@@ -1457,6 +1503,9 @@ class ContractIn(BaseModel):
     partner_id: int = Field(ge=1)
     # Zugeordnete Budgetposten; ein Vertrag kann auch ohne Posten bestehen.
     item_ids: list[int] = Field(default_factory=list, max_length=50)
+    # Eigene Anteile in Hundertstel Prozent je Posten (zusammen 10000); None: automatisch
+    # nach den Beträgen der Posten
+    shares: dict[int, StrictInt] | None = Field(default=None, max_length=50)
     invoicer_id: int | None = Field(default=None, ge=1)
     dpa_status: Literal["vorhanden", "fehlt", "nicht_erforderlich"] = "nicht_erforderlich"
     number: str = Field(default="", max_length=60)
@@ -1493,6 +1542,18 @@ class ContractIn(BaseModel):
             raise ValueError("Ungültiger Budgetposten")
         return list(dict.fromkeys(value))
 
+    @model_validator(mode="after")
+    def shares_fit(self) -> ContractIn:
+        if self.shares is None:
+            return self
+        if set(self.shares) != set(self.item_ids):
+            raise ValueError("Die Anteile passen nicht zu den Budgetposten")
+        if any(not 0 <= share <= SHARE_FULL for share in self.shares.values()):
+            raise ValueError("Ein Anteil liegt nicht zwischen 0 und 100 %")
+        if self.item_ids and sum(self.shares.values()) != SHARE_FULL:
+            raise ValueError("Die Anteile ergeben zusammen nicht 100 %")
+        return self
+
     @field_validator("interval")
     @classmethod
     def known_interval(cls, value: str) -> str:
@@ -1518,11 +1579,25 @@ def contract_out(
     item_ids: list[int],
     actuals: tuple[dict[int, int], set[int]] | None = None,
     invoices: dict[int, list[InvoiceRef]] | None = None,
+    shares: dict[int, int | None] | None = None,
+    year: int | None = None,
 ) -> ContractOut:
     deadline = notice_deadline(row, today)
     days = (deadline - today).days if deadline is not None else None
     partner = partners.get(row.partner_id)
     booked, closed = actuals if actuals is not None else ({}, set())
+    own = shares or {}
+    present = [item_id for item_id in item_ids if item_id in items]
+    links = [(item_id, own.get(item_id), items[item_id].amount_cents) for item_id in present]
+    # Anteile im gewählten Geschäftsjahr nach derselben Regel wie die Hochrechnung
+    effective = (
+        item_shares(links)
+        if year is None
+        else split_cents(
+            SHARE_FULL,
+            contract_weights([(items[item_id], own.get(item_id)) for item_id in present], year),
+        )
+    )
     linked: list[ContractItemOut] = []
     for item_id in item_ids:
         item = items.get(item_id)
@@ -1537,6 +1612,7 @@ def contract_out(
                 account_number=account.number if account else "",
                 account_name=account.name if account else "",
                 invoices=(invoices or {}).get(item.id, []),
+                share_bp=effective.get(item.id, 0),
             )
         )
     linked.sort(key=lambda entry: (entry.account_number, entry.name.lower(), entry.id))
@@ -1548,6 +1624,7 @@ def contract_out(
         partner_id=row.partner_id,
         partner_name=partner.name if partner else "",
         items=linked,
+        shares_manual=bool(links) and all(share is not None for _, share, _ in links),
         invoicer_id=row.invoicer_id,
         invoicer_name=invoicer.name if invoicer else None,
         dpa_status=row.dpa_status,
@@ -1608,6 +1685,21 @@ def _contract_items(db: DbDep) -> dict[int, list[int]]:
     return linked
 
 
+def _contract_shares(db: DbDep) -> dict[int, dict[int, int | None]]:
+    """Eigene Anteile je Vertrag und Posten (None: automatisch)."""
+    out: dict[int, dict[int, int | None]] = {}
+    for entry in db.scalars(select(BudgetContractItem)).all():
+        out.setdefault(entry.contract_id, {})[entry.item_id] = entry.share_bp
+    return out
+
+
+def _manual_shares(shares: dict[int, int | None] | None) -> dict[int, int] | None:
+    """Eigene Anteile wie in der Anfrage: alle gesetzt, sonst None (automatisch)."""
+    if not shares or any(share is None for share in shares.values()):
+        return None
+    return {item_id: share for item_id, share in shares.items() if share is not None}
+
+
 def _contract_actuals(db: DbDep, year: int) -> tuple[dict[int, int], set[int]]:
     """Ist je Budgetposten im Geschäftsjahr (gebuchte Rechnungen) und die abgeschlossenen Posten.
 
@@ -1641,6 +1733,8 @@ def _one_contract(db: DbDep, row: BudgetContract) -> ContractOut:
         linked,
         _contract_actuals(db, year),
         item_invoices(db),
+        _contract_shares(db).get(row.id),
+        year,
     )
 
 
@@ -1682,11 +1776,14 @@ def _check_contract(db: DbDep, body: ContractIn, own_id: int | None) -> None:
         )
 
 
-def _link_items(db: DbDep, contract_id: int, item_ids: list[int]) -> None:
-    """Ersetzt die zugeordneten Budgetposten eines Vertrags."""
+def _link_items(
+    db: DbDep, contract_id: int, item_ids: list[int], shares: dict[int, int] | None = None
+) -> None:
+    """Ersetzt die zugeordneten Budgetposten eines Vertrags samt eigenen Anteilen."""
     db.execute(delete(BudgetContractItem).where(BudgetContractItem.contract_id == contract_id))
     for item_id in item_ids:
-        db.add(BudgetContractItem(contract_id=contract_id, item_id=item_id))
+        share = shares.get(item_id) if shares is not None else None
+        db.add(BudgetContractItem(contract_id=contract_id, item_id=item_id, share_bp=share))
 
 
 def _apply_contract(row: BudgetContract, body: ContractIn) -> None:
@@ -1717,6 +1814,7 @@ def _contract_details(body: ContractIn) -> dict[str, object]:
         "title": body.title,
         "partner_id": body.partner_id,
         "item_ids": body.item_ids,
+        "shares": body.shares,
         "net_cents": body.net_cents,
         "tax_rate_bp": body.tax_rate_bp,
         "interval": body.interval,
@@ -1736,6 +1834,7 @@ def list_contracts(user: Reader, db: DbDep, year: YearQuery = None) -> ContractL
     linked = _contract_items(db)
     actuals = _contract_actuals(db, chosen)
     invoices = item_invoices(db)
+    shares = _contract_shares(db)
     entries = [
         contract_out(
             row,
@@ -1747,6 +1846,8 @@ def list_contracts(user: Reader, db: DbDep, year: YearQuery = None) -> ContractL
             linked.get(row.id, []),
             actuals,
             invoices,
+            shares.get(row.id),
+            chosen,
         )
         for row in db.scalars(select(BudgetContract)).all()
     ]
@@ -1781,7 +1882,7 @@ def create_contract(request: Request, body: ContractIn, user: Editor, db: DbDep)
     _apply_contract(row, body)
     db.add(row)
     db.flush()
-    _link_items(db, row.id, body.item_ids)
+    _link_items(db, row.id, body.item_ids, body.shares)
     db.flush()
     write_audit(
         db,
@@ -1808,13 +1909,14 @@ def update_contract(
     before = {
         "title": row.title,
         "item_ids": _contract_items(db).get(row.id, []),
+        "shares": _manual_shares(_contract_shares(db).get(row.id)),
         "amount_cents": row.amount_cents,
         "interval": row.interval,
         "ends_on": row.ends_on.isoformat() if row.ends_on else None,
         "cancelled_to": row.cancelled_to.isoformat() if row.cancelled_to else None,
     }
     _apply_contract(row, body)
-    _link_items(db, row.id, body.item_ids)
+    _link_items(db, row.id, body.item_ids, body.shares)
     db.flush()
     write_audit(
         db,
@@ -1925,6 +2027,8 @@ def create_monthly_items(
         db.add(BudgetContractItem(contract_id=row.id, item_id=item.id))
         taken.add(name.casefold())
         created.append(item)
+    if created:
+        _reset_shares(db, row.id, user, request, "Monatsposten angelegt")
     write_audit(
         db,
         module=MODULE,
@@ -2701,8 +2805,19 @@ def partner_detail(partner_id: PartnerId, user: Reader, db: DbDep) -> PartnerDet
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Nicht gefunden")
     partners, accounts, items, today, year_range, _ = _contract_context(db)
     linked = _contract_items(db)
+    shares = _contract_shares(db)
     contracts = [
-        contract_out(entry, partners, accounts, items, today, year_range, linked.get(entry.id, []))
+        contract_out(
+            entry,
+            partners,
+            accounts,
+            items,
+            today,
+            year_range,
+            linked.get(entry.id, []),
+            shares=shares.get(entry.id),
+            year=fiscal_year_of(today, load_settings(db).start_month),
+        )
         for entry in db.scalars(
             select(BudgetContract).where(
                 (BudgetContract.partner_id == row.id) | (BudgetContract.invoicer_id == row.id)

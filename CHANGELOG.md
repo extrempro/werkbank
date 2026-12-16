@@ -4,6 +4,20 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.285.0] – 2026-12-16
+
+### Neu
+
+- **IT-Budget, Anteile am Vertrag:** Hat ein Vertrag mehrere Budgetposten, verteilen sich seine Kosten nach den Beträgen der Posten oder nach eigenen Anteilen in Prozent (`share_bp` an `budget_contract_items`, Migration 0149; `shares` in `POST`/`PUT /api/budget/contracts`, zusammen 100 %, sonst 422). Vertragsmaske mit „Aufteilung der Kosten“, Vertragsansicht mit Anteil je Posten (`share_bp`, `shares_manual`). Info-Symbol `budget.anteil`.
+
+### Geändert
+
+- **IT-Budget, Hochrechnung je Konto:** Vertragszahlungen verteilen sich nach den Anteilen auf die Konten der Posten, die im Jahr laufen, statt ganz auf das Konto mit den meisten Posten (`statistics.contract_split`, `Projection.contract_items` je Posten).
+
+### Sicherheit
+
+- Eigene Anteile bleiben beim Bearbeiten eines Postens mit demselben Vertrag; ändert sich die Zuordnung außerhalb der Vertragsmaske, stellen die Verträge ausdrücklich auf automatisch zurück (Audit). Anzeige der Anteile und Hochrechnung nach derselben Regel je Geschäftsjahr. Nachprüfung mit unabhängigem Prüfer in `docs/security/asvs-l2.md` (P66–P70).
+
 ## [0.284.0] – 2026-12-16
 
 ### Neu

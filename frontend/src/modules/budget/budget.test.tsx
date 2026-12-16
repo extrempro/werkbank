@@ -13,8 +13,11 @@ import {
   itemMatches,
   runtimeText,
   niceMax,
+  formatShare,
   parseEuro,
   parseRate,
+  parseShare,
+  splitShares,
   deadlineBadge,
   partnerRoles,
   share,
@@ -222,6 +225,19 @@ function stubFetch(routes: Record<string, unknown>) {
 function plain(text: string | null): string {
   return (text ?? "").replace(/\s/g, " ");
 }
+
+describe("Anteile", () => {
+  it("teilt genau auf 100 % auf, auch bei sehr großen Beträgen", () => {
+    expect(splitShares({ 1: 1, 2: 1, 3: 1 })).toEqual({ 1: 3334, 2: 3333, 3: 3333 });
+    expect(splitShares({ 1: 0, 2: 0 })).toEqual({ 1: 5000, 2: 5000 });
+    const big = splitShares({ 1: 999_999_999_999, 2: 1 });
+    expect(big[1]! + big[2]!).toBe(10_000);
+    expect(big).toEqual({ 1: 10_000, 2: 0 });
+    expect(parseShare("33,33")).toBe(3333);
+    expect(parseShare("101")).toBeNull();
+    expect(formatShare(3333)).toBe("33,33 %");
+  });
+});
 
 describe("Beträge", () => {
   it("liest die deutsche Schreibweise und lehnt alles andere ab", () => {
@@ -1378,6 +1394,56 @@ describe("Verträge", () => {
     expect(form.getByLabelText(/Office-Lizenzen/)).toBeChecked();
   });
 
+  it("teilt die Kosten nach den Beträgen oder nach eigenen Anteilen auf", async () => {
+    const free = { ...office, contract_id: null, contract_title: null };
+    const other = {
+      ...server,
+      id: 13,
+      number: "BP-2026-002",
+      name: "Firewall",
+      active: true,
+      amount_cents: 396_667,
+      partner_id: 1,
+      partner_name: "Beispiel Software GmbH",
+    };
+    const calls = stubFetch({
+      ...routes,
+      "GET /api/budget/items": [free, other],
+      "POST /api/budget/contracts": contract({ id: 3 }),
+    });
+    render(<ContractsPage roles={["Budget.Manager"]} />);
+    await screen.findByRole("table");
+    fireEvent.click(screen.getByRole("button", { name: "Vertrag anlegen" }));
+    const form = within(screen.getByRole("region", { name: "Vertrag anlegen" }));
+    await pick(form, /^Vertragspartner/, "Beispiel Software GmbH");
+    // Erst ab zwei Posten gibt es eine Aufteilung
+    fireEvent.click(form.getByLabelText(/Office-Lizenzen/));
+    expect(form.queryByRole("group", { name: /^Aufteilung der Kosten/ })).toBeNull();
+    fireEvent.click(form.getByLabelText(/Firewall/));
+    const shares = within(form.getByRole("list", { name: "Anteile der Budgetposten" }));
+    // Automatisch nach den Beträgen: 11.900 € zu 3.966,67 €
+    expect(shares.getByText("75 %")).toBeVisible();
+    expect(shares.getByText("25 %")).toBeVisible();
+    fireEvent.click(form.getByRole("button", { name: "Eigene Anteile" }));
+    fireEvent.change(form.getByLabelText(/^Anteil BP-2025-003/), { target: { value: "50" } });
+    fireEvent.change(form.getByLabelText(/^Anteil BP-2026-002/), { target: { value: "40" } });
+    expect(form.getByText(/Zusammen 90 %/)).toBeVisible();
+    fireEvent.change(form.getByLabelText(/^Bezeichnung/), { target: { value: "Betreuung" } });
+    fireEvent.click(form.getByRole("button", { name: "Brutto" }));
+    fireEvent.change(form.getByLabelText(/^Betrag brutto/), { target: { value: "100" } });
+    fireEvent.change(form.getByLabelText(/^Beginn/), { target: { value: "2026-01-01" } });
+    fireEvent.click(form.getByRole("button", { name: "Vertrag anlegen" }));
+    expect(form.getByRole("alert")).toHaveTextContent("ergeben zusammen 90 %");
+    fireEvent.change(form.getByLabelText(/^Anteil BP-2026-002/), { target: { value: "50" } });
+    fireEvent.click(form.getByRole("button", { name: "Vertrag anlegen" }));
+    await vi.waitFor(() =>
+      expect(calls.find((call) => call.method === "POST")?.body).toMatchObject({
+        item_ids: [11, 13],
+        shares: { "11": 5_000, "13": 5_000 },
+      }),
+    );
+  });
+
   it("prüft die Eingaben und legt einen Vertrag in der Maske rechts an", async () => {
     const calls = stubFetch({ ...routes, "POST /api/budget/contracts": contract({ id: 3 }) });
     render(<ContractsPage roles={["Budget.Manager"]} />);
@@ -1439,6 +1505,7 @@ describe("Verträge", () => {
     fireEvent.click(form.getByRole("button", { name: "Vertrag anlegen" }));
     expect(await screen.findByText("Wartung Zeiterfassung ist gespeichert.")).toBeVisible();
     expect(calls.find((call) => call.method === "POST")?.body).toEqual({
+      shares: null,
       title: "Neuer Vertrag",
       partner_id: 1,
       item_ids: [],

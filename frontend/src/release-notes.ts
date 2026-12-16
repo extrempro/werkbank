@@ -40,6 +40,33 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.285.0",
+    date: "2026-12-16",
+    summary: "Die Kosten eines Vertrags verteilen sich jetzt auf alle seine Budgetposten.",
+    sections: [
+      {
+        area: "IT-Budget",
+        entries: [
+          "Hat ein Vertrag mehrere Budgetposten, wählst du in der Vertragsmaske unter „Aufteilung der Kosten“, wie sich seine Kosten verteilen: nach den Beträgen der Posten oder mit eigenen Anteilen in Prozent.",
+          "Die Vertragsansicht zeigt den Anteil jedes Postens.",
+          "Die Hochrechnung je Konto verteilt die Zahlungen eines Vertrags nach diesen Anteilen. Bisher zählten sie ganz bei dem Konto mit den meisten Posten.",
+        ],
+        images: [
+          {
+            file: "0.285.0-anteile-vorher.webp",
+            alt: "Vorher: In der Vertragsmaske standen unter Budgetposten nur die Kästchen der Posten",
+            caption: "Vorher",
+          },
+          {
+            file: "0.285.0-anteile-nachher.webp",
+            alt: "Nachher: Unter den gewählten Posten steht die Aufteilung der Kosten mit Prozent je Posten",
+            caption: "Nachher",
+          },
+        ],
+      },
+    ],
+  },
+  {
     version: "0.284.0",
     date: "2026-12-16",
     summary:
