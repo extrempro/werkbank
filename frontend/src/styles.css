@@ -25517,6 +25517,7 @@ path.wn-warn-stroke {
   .audit-table .audit-when-narrow {
     display: block;
   }
+}
 
 /* „Auf dieser Seite“ auf langen Sammelseiten der Verwaltung (components/SectionIndex.tsx) */
 .section-index {
