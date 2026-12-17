@@ -533,9 +533,14 @@ export const HELP = {
     text: "Anteil der HTTPS-Abrufe der letzten 30 Tage mit Antwort. Gezählt wird erst ab Einrichtung der Prüfung.",
     topic: ["it-monitoring", "netbird-netze"],
   },
+  "netbird.ablauf_melden": {
+    term: "Ablauf der Anmeldung melden",
+    text: "Läuft die Anmeldung eines Geräts in sieben Tagen ab, gibt es einen Hinweis. Ist das aus, siehst du ihn nur bei den Peers, ohne Glocke, Mail oder Push.",
+    topic: ["it-monitoring", "netbird-einrichten"],
+  },
   "netbird.anmeldung": {
     term: "Anmeldung bis",
-    text: "Geräte mit Benutzerkonto müssen sich nach der eingestellten Zeit neu anmelden. Sieben Tage vorher gibt es eine Warnung.",
+    text: "Geräte mit Benutzerkonto müssen sich nach der eingestellten Zeit neu anmelden. Sieben Tage vorher gibt es einen Hinweis, in der Glocke nur, wenn das in der Verwaltung eingeschaltet ist.",
     topic: ["it-monitoring", "netbird-peers"],
   },
   "netbird.bestand": {
