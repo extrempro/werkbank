@@ -18785,6 +18785,48 @@ button.doku-thread-quote {
   gap: 8px 16px;
 }
 
+/* Bereich auf- und zuklappen, mit Stand („Glocke 3 von 4 · Push 2“) */
+.notify-area-toggle {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  min-height: 44px;
+  padding: 0 8px 0 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+
+.notify-area-toggle .icon {
+  transition: transform 0.15s;
+}
+
+.notify-area-toggle[aria-expanded="true"] .icon {
+  transform: rotate(90deg);
+}
+
+.notify-area-summary {
+  font-weight: 400;
+}
+
+.notify-presets {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .notify-area-toggle .icon {
+    transition: none;
+  }
+}
+
 .notify-tone {
   display: inline-flex;
   align-items: center;

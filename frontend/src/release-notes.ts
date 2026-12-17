@@ -40,6 +40,32 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.292.0",
+    date: "2026-12-16",
+    summary: "Benachrichtigungen stellst du schneller ein.",
+    sections: [
+      {
+        area: "Konto",
+        entries: [
+          "Mit „Schnell einstellen“ stellst du alle Benachrichtigungen auf einmal um, zum Beispiel auf „Nur Glocke“ oder „Glocke und Push“. Danach kannst du einzelne Arten wieder anpassen.",
+          "Am PC sind die Bereiche zugeklappt und zeigen, was eingeschaltet ist, etwa „Glocke 3 von 4 · Push 2“. Ein Klick klappt einen Bereich auf.",
+        ],
+        images: [
+          {
+            file: "0.292.0-benachrichtigungen-vorher.webp",
+            alt: "Benachrichtigungen mit langem Einleitungstext und allen Arten aufgeklappt in einer Tabelle.",
+            label: "Vorher",
+          },
+          {
+            file: "0.292.0-benachrichtigungen-nachher.webp",
+            alt: "Benachrichtigungen mit kurzem Text, „Schnell einstellen: Nur Glocke“ und zugeklappten Bereichen mit ihrem Stand.",
+            label: "Nachher",
+          },
+        ],
+      },
+    ],
+  },
+  {
     version: "0.291.0",
     date: "2026-12-16",
     summary: "Am Handy siehst du Listen schneller.",

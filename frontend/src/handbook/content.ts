@@ -238,7 +238,8 @@ export const AREAS: readonly Area[] = [
                 kind: "steps",
                 items: [
                   "Öffne im Kontomenü oben rechts „Benachrichtigungen“ (oder in der Glocke „Einstellungen“).",
-                  "Unter „Arten und Wege“ steht je Art, ob du sie in der Glocke, per Mail, in Teams oder als Push bekommst. Am Handy tippst du auf eine Art, dann klappen die Schalter auf.",
+                  "Unter „Arten und Wege“ steht je Art, ob du sie in der Glocke, per Mail, in Teams oder als Push bekommst. Am PC sind die Bereiche zugeklappt und zeigen ihren Stand, zum Beispiel „Glocke 3 von 4 · Push 2“; ein Klick auf den Bereich klappt die Arten auf. Am Handy tippst du auf eine Art, dann klappen die Schalter auf.",
+                  "Mit „Schnell einstellen“ stellst du alle Arten auf einmal um, etwa auf „Nur Glocke“ oder „Glocke und Push“. Danach kannst du einzelne Arten wieder anpassen.",
                   "Für Push: zuerst „Push auf diesem Gerät einschalten“ und die Mitteilungen erlauben, dann je Art „Push“ einschalten. Auf iPhone und iPad geht das nur in der Werkbank-App vom Home-Bildschirm (Safari › Teilen › „Zum Home-Bildschirm“).",
                   "Hake an, was du möchtest. Jede Änderung gilt sofort.",
                 ],
