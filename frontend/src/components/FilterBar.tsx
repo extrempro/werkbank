@@ -73,7 +73,7 @@ function optionText(option: StatusOption<string>): string {
 }
 
 /** Blatt von unten mit den weiteren Filtern (nur am Handy). */
-function FilterSheet({
+export function FilterSheet({
   title,
   children,
   onReset,

@@ -12,6 +12,7 @@ import {
   isPhone,
   loginAs,
   openMenu,
+  chooseView,
 } from "./helpers";
 
 // Tickets, Phase 1: Bereiche mit Rollen (Gruppen aus der Testquelle), Sichtbarkeit,
@@ -260,19 +261,19 @@ test("Tickets: mehrere Tickets auf einmal übernehmen und lösen", async ({
   await page.getByRole("combobox", { name: "Suchen", exact: true }).fill(stamp);
   await expect(page.getByText("2 von 2 Tickets")).toBeVisible();
   // Sortieren und Gruppieren neben der Suche, in der Adresse und über alle Treffer
-  await page.getByLabel("Sortieren").selectOption("betreff-ab");
+  await chooseView(page, "Sortieren", "betreff-ab");
   await expect(page).toHaveURL(/sortierung=betreff-ab/);
   await expect(page.locator("tbody tr").first()).toContainText(
     `Monitor flackert ${stamp}`,
   );
-  await page.getByLabel("Gruppieren").selectOption("status");
+  await chooseView(page, "Gruppieren", "status");
   await expect(
     page.getByRole("button", { name: /^Neu\s*2 Tickets$/ }),
   ).toBeVisible();
   await expectNoA11yViolations(page);
   // Zurück zur Vorgabe: Adresse ohne Sortierung und Gruppe
-  await page.getByLabel("Gruppieren").selectOption("keine");
-  await page.getByLabel("Sortieren").selectOption("geaendert-ab");
+  await chooseView(page, "Gruppieren", "keine");
+  await chooseView(page, "Sortieren", "geaendert-ab");
   await expect(page).not.toHaveURL(/gruppe=|sortierung=/);
   await page.getByRole("button", { name: "Angezeigte wählen" }).click();
   const bar = page.getByRole("region", { name: "Auswahl" });

@@ -10,6 +10,7 @@ import {
   openPage,
   confirmDialog,
   pickChoice,
+  chooseView,
 } from "./helpers";
 
 test("IT-Bestand: Gerät erfassen, Inventurnummer setzen, ausmustern", async ({
@@ -173,16 +174,16 @@ test("IT-Bestand: Stellen sortieren, gruppieren, mehrfach ändern und löschen",
   ).toHaveClass(/table-sticky/);
 
   // Sortieren und Gruppieren über die Filterleiste
-  await page.getByLabel("Sortieren").selectOption("stelle-ab");
+  await chooseView(page, "Sortieren", "stelle-ab");
   await expect(
     page.getByRole("link").filter({ hasText: stamp }).first(),
   ).toHaveText(`Liste B ${stamp}`);
-  await page.getByLabel("Gruppieren").selectOption("abteilung");
+  await chooseView(page, "Gruppieren", "abteilung");
   await expect(
     page.getByRole("button", { name: /ohne Abteilung/ }),
   ).toBeVisible();
   await expectNoA11yViolations(page);
-  await page.getByLabel("Gruppieren").selectOption("keine");
+  await chooseView(page, "Gruppieren", "keine");
 
   // Abteilung für beide setzen
   await page.getByRole("button", { name: "Angezeigte wählen" }).click();

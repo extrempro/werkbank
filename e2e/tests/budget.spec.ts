@@ -7,6 +7,7 @@ import {
   loginAs,
   pickChoice,
   pickFromList,
+  chooseView,
 } from "./helpers";
 
 const ORIGIN = new URL(BASE_URL).origin;
@@ -412,18 +413,18 @@ test("Budgetverwalter legt ein Konto an und plant es", async ({ page }) => {
   await expectNoA11yViolations(page);
 
   // Sortieren und Gruppieren neben der Suche, gemerkt in der Adresse
-  await page.getByLabel("Gruppieren").selectOption("status");
+  await chooseView(page, "Gruppieren", "status");
   await expect(
     page
       .getByRole("table")
       .getByRole("button", { name: /^Rechnung liegt vor/ })
       .first(),
   ).toHaveAttribute("aria-expanded", "true");
-  await page.getByLabel("Sortieren").selectOption("angelegt-ab");
+  await chooseView(page, "Sortieren", "angelegt-ab");
   await expect(page).toHaveURL(/sortierung=angelegt-ab&gruppe=status/);
   await expectNoA11yViolations(page);
-  await page.getByLabel("Gruppieren").selectOption("konto");
-  await page.getByLabel("Sortieren").selectOption("nr-auf");
+  await chooseView(page, "Gruppieren", "konto");
+  await chooseView(page, "Sortieren", "nr-auf");
   // Auch mit Beleg und Betrag in der Statusspalte nicht breiter als der Bildschirm
   await expectNoA11yViolations(page);
 
