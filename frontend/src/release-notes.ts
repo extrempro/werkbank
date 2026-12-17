@@ -40,6 +40,19 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.295.1",
+    date: "2026-12-17",
+    summary: "Das Handbuch zum IT-Budget spricht nicht mehr vom Festschreiben.",
+    sections: [
+      {
+        area: "IT-Budget",
+        entries: [
+          "Im Handbuch stand beim Plan noch, dass ein festgeschriebener Plan unverändert gilt. Festschreiben gibt es nicht mehr; der Plan rechnet sich bei jeder Änderung neu.",
+        ],
+      },
+    ],
+  },
+  {
     version: "0.295.0",
     date: "2026-12-17",
     summary: "Ablaufende Anmeldungen von NetBird-Geräten melden sich nicht mehr in der Glocke.",
