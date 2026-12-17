@@ -40,6 +40,19 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.293.1",
+    date: "2026-12-17",
+    summary: "Die Vorschau bei Änderungen an mehreren Einträgen ist besser lesbar.",
+    sections: [
+      {
+        area: "Werkbank",
+        entries: [
+          "Änderst du mehrere Einträge auf einmal, zeigt die Rückfrage vorher und nachher. Diese Tabelle trennt Wörter nicht mehr mitten drin.",
+        ],
+      },
+    ],
+  },
+  {
     version: "0.293.0",
     date: "2026-12-16",
     summary: "Die langen Seiten der Verwaltung sind übersichtlicher und verlieren nichts mehr.",
