@@ -3342,7 +3342,7 @@ export const AREAS: readonly Area[] = [
                   ],
                   [
                     "Plan",
-                    "was für einen Budgetposten mit Planart Fixkosten oder geplant zusätzlich vorgesehen ist: bei Fixkosten mit Vertrag aus dessen Zahlungen im Geschäftsjahr, sonst der Betrag am Posten, oder was in der Jahresplanung abweichend geplant ist; ungeplante Posten haben keinen Plan. Ist der Plan festgeschrieben, gilt er unverändert.",
+                    "was für einen Budgetposten mit Planart Fixkosten oder geplant zusätzlich vorgesehen ist: bei Fixkosten mit Vertrag aus dessen Zahlungen im Geschäftsjahr, sonst der Betrag am Posten, oder was in der Jahresplanung abweichend geplant ist; ungeplante Posten haben keinen Plan. Der Plan rechnet sich bei jeder Änderung neu.",
                   ],
                   [
                     "Planart",

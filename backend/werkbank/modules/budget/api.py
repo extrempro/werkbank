@@ -3312,7 +3312,7 @@ def _planning(db: DbDep, start: int | None) -> PlanningOut:
     years = [year for year in range(first, first + WINDOW_YEARS) if year <= YEAR_MAX]
     lines = _year_lines(db, years, settings.start_month)
     accounts = {row.id: row for row in _accounts(db)}
-    # Plan aus der Jahresplanung (festgeschrieben oder berechnet), sonst die erwarteten Kosten
+    # Plan aus der Jahresplanung (abweichend geplant oder berechnet), sonst die erwarteten Kosten
     book = load_plan_book(db, years, settings.start_month)
     rows: list[PlanningRow] = []
     for item in _items(db, accounts):
@@ -4238,7 +4238,7 @@ class PlanLineOut(BaseModel):
     ends_in_year: bool
     # Warum sich der Plan nicht berechnen lässt
     problem: str | None
-    # Plan im Vorjahr (festgeschrieben oder aus den Posten)
+    # Plan im Vorjahr (abweichend geplant oder aus den Posten)
     previous_cents: int | None
     calc_cents: int
     hand_cents: int | None

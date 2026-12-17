@@ -26,13 +26,14 @@ def test_annual_planning_tables_come_and_go(migrated_db: None, alembic_cfg: Conf
         found = inspect(engine)
         assert "budget_plan_values" not in found.get_table_names()
         assert "approved_at" not in {col["name"] for col in found.get_columns("budget_frames")}
+        command.upgrade(alembic_cfg, "0150")
+        found = inspect(engine)
+        assert {"hand_cents", "reason", "frozen_cents"} <= {
+            col["name"] for col in found.get_columns("budget_plan_values")
+        }
+        assert {"approved_at", "approved_by"} <= {
+            col["name"] for col in found.get_columns("budget_frames")
+        }
     finally:
         command.upgrade(alembic_cfg, "head")
-    found = inspect(engine)
-    assert {"hand_cents", "reason", "frozen_cents"} <= {
-        col["name"] for col in found.get_columns("budget_plan_values")
-    }
-    assert {"approved_at", "approved_by"} <= {
-        col["name"] for col in found.get_columns("budget_frames")
-    }
     engine.dispose()

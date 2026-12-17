@@ -391,6 +391,21 @@ Geändert: sicherheitskritischer Pfad `CLAUDE.md` (neue Pflicht „Knöpfe statt
 | P81 | „Antworten“ in Kommentaren öffnet nur die Eingabe. | Info | ✅ leiser Knopf statt Nebenaktion |
 | P82 | Der Test findet nur feste Klassennamen. | Info | ✅ im Test vermerkt; heute keine zusammengesetzten Klassen mit `button-link` |
 
+## Nachprüfung vom 17.12.2026 (0.295.1: Spalten für Festschreiben entfernt)
+
+Geändert: sicherheitskritischer Pfad Migration `0151` (entfernt `budget_frames.approved_at`/`approved_by` samt Fremdschlüssel auf `users` und `budget_plan_values.frozen_cents`/`frozen_kind` samt Prüfregeln), dazu `modules/budget/models.py`, Tests der Migrationen 0150 und 0151. Seit 0.294.0 liest und schreibt kein Code diese Spalten. Unabhängiger Prüfer mit dem Unterschied zu `main` und einer eigenen Datenbank: Suche nach verbliebenen Zugriffen, Migration mit Daten hin, zurück und wieder hin, Modelle gegen die migrierte Datenbank, Datensicherung und Wiederherstellung, Audit-Log und Rechte.
+
+| # | Fund | Schwere | Stand |
+|---|---|---|---|
+| P83 | Der Nachweis in diesem Dokument fehlte noch (die CI verlangt ihn bei Migrationen). | mittel | ✅ dieser Abschnitt |
+| P84 | Das Verzeichnis in `docs/datenschutz.md` nannte noch, wer einen Plan festgeschrieben hat; dieser Personenbezug fällt mit `approved_by` weg. | niedrig | ✅ Zeile angepasst, Entfall seit 0151 vermerkt |
+| P85 | `docs/spec.md` beschrieb noch Festschreiben, Bewilligen und `freeze`/`unfreeze`. | niedrig | ✅ auf festen Rahmen umgeschrieben |
+| P86 | Im Handbuch stand noch „Ist der Plan festgeschrieben, gilt er unverändert.“, dazu zwei veraltete Kommentare. | Info | ✅ Satz und Kommentare angepasst |
+| P87 | Zurück auf ein älteres Image geht nach 0151 nur, wenn vorher mit dem neuen Image `alembic downgrade 0150` läuft; sonst startet das ältere Image nicht. | Info | ✅ im Changelog vermerkt; der Rückweg selbst ist getestet |
+| P88 | Der Test der Migration prüfte nur den Rahmen, keinen Planwert mit Daten. | Info | ✅ Test legt Konto, Posten und Planwert mit festen und abweichenden Beträgen an; abweichender Betrag und Grund bleiben |
+
+**Ohne Fund geprüft:** keine verbliebenen Zugriffe auf die entfernten Spalten in Backend, Frontend, E2E, Datensicherung, Export, Beispiel- und Testdaten (`approved_*` der Geräte-Zuordnung ist eine andere Tabelle); Migration mit Daten hin, zurück und wieder hin ohne Fehler, Rahmen (`amount_cents`, `note`, `updated_by`) und Planwerte (`hand_cents`, `reason`) unverändert; Rückweg legt Prüfregeln und Fremdschlüssel mit denselben Namen wie 0150 an; Modelle gegen die migrierte Datenbank ohne Abweichung; eine Sicherung auf Stand 0150 lässt sich einspielen und wird beim Start hochmigriert; Audit-Log, Rechteprüfungen und Endpunkte unverändert; ein Personenbezug weniger (Datensparsamkeit).
+
 ## Stand je ASVS-Kapitel (5.0.0)
 
 | Kapitel | Stand | Umsetzung und Belege |

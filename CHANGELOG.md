@@ -4,6 +4,16 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.295.1] – 2026-12-17
+
+### Geändert
+
+- **IT-Budget: Spalten für Bewilligen und Festschreiben entfernt:** Migration `0151` entfernt `budget_frames.approved_at`/`approved_by` und `budget_plan_values.frozen_cents`/`frozen_kind` samt Prüfregeln. Seit 0.294.0 werden sie nicht mehr genutzt. Rahmen und abweichend geplante Beträge bleiben unverändert; der Rückweg legt die Spalten leer wieder an. Damit wird auch nicht mehr gespeichert, wer einen Plan festgeschrieben hat (`docs/datenschutz.md`). Zurück auf ein älteres Image geht erst nach `alembic downgrade 0150` mit diesem Image, weil ältere Images Revision 0151 nicht kennen.
+
+### Behoben
+
+- **Handbuch und Spec zur Jahresplanung:** Der Satz „Ist der Plan festgeschrieben, gilt er unverändert.“ im Handbuch (Plan) und die Beschreibung des Festschreibens in `docs/spec.md` passten nicht mehr zum festen Rahmen seit 0.294.0.
+
 ## [0.295.0] – 2026-12-17
 
 ### Geändert
