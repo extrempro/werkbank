@@ -3405,7 +3405,7 @@ export const AREAS: readonly Area[] = [
               },
               {
                 kind: "text",
-                text: "Bis zur Bewilligung rechnet sich der Plan bei jeder Änderung an Verträgen und Posten neu. Ist der Rahmen bewilligt, schreibt der Budgetverwalter den Plan fest („Rahmen bewilligt: Plan festschreiben“). Danach gilt der Plan jedes Postens als feste Zahl, auch wenn sich ein Vertrag ändert; die Änderung siehst du in „Erwartet“. Posten, die erst danach dazukommen, haben in diesem Jahr keinen Plan; stillgelegte Posten behalten ihren Plan. Solange der Plan festgeschrieben ist, lassen sich der Rahmen und Posten mit Plan nicht ändern bzw. löschen. „Festschreiben aufheben“ macht das rückgängig. Planen lässt sich das laufende und die drei nächsten Geschäftsjahre.",
+                text: "Der Rahmen ist ein fester Betrag; es gibt nichts zu beantragen oder zu bewilligen. Der Plan rechnet sich bei jeder Änderung an Verträgen und Posten neu, festgeschrieben wird nichts. Planst du mehr, als der Rahmen hergibt, steht beim Puffer, um wie viel. Planen lässt sich das laufende und die drei nächsten Geschäftsjahre.",
               },
             ],
             links: [{ to: "/budget/jahresplanung", label: "Zur Jahresplanung" }],
@@ -3681,7 +3681,7 @@ export const AREAS: readonly Area[] = [
             blocks: [
               {
                 kind: "text",
-                text: "Unter „Einstellungen“ legst du den Beginn des Geschäftsjahrs, seine Bezeichnung in der Oberfläche und die Kostenstelle fest, trägst den Rahmen je Geschäftsjahr ein und pflegst die Liste der Tags. Den Rahmen, also die Gesamtsumme für ein Jahr, trägst du unter „Rahmen je Geschäftsjahr“ mit „Eintragen“ ein, auch schon für die nächsten Jahre; „Ändern“ und „Löschen“ stehen daneben. Ein umbenannter Tag ändert sich an allen Posten und Statistiken; ein gelöschter verschwindet dort.",
+                text: "Unter „Einstellungen“ legst du den Beginn des Geschäftsjahrs, seine Bezeichnung in der Oberfläche und die Kostenstelle fest, trägst den Rahmen je Geschäftsjahr ein und pflegst die Liste der Tags. Den Rahmen, also den festen Betrag für ein Jahr, trägst du unter „Rahmen je Geschäftsjahr“ einmal mit „Eintragen“ ein. Er gilt weiter, bis du für ein späteres Jahr einen anderen einträgst; dort steht dann „wie …“ mit dem Jahr, aus dem er kommt. Ändern kannst du ihn jederzeit, das kommt selten vor: Danach steht dabei, wann und von wem er geändert wurde und welcher Betrag vorher galt. Ein umbenannter Tag ändert sich an allen Posten und Statistiken; ein gelöschter verschwindet dort.",
               },
             ],
             links: [{ to: "/budget/einstellungen", label: "Zu den Einstellungen" }],

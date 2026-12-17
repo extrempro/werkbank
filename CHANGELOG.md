@@ -4,6 +4,14 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.294.0] – 2026-12-17
+
+### Geändert
+
+- **IT-Budget: fester Rahmen statt Bewilligung:** Der Rahmen ist ein fester Betrag, der weiter gilt, bis für ein späteres Jahr ein anderer eingetragen ist (`effective_frame` in `modules/budget/api.py`; Übersicht, Statistik und Jahresplanung nutzen ihn). Die Einstellungen zeigen für Jahre ohne eigenen Eintrag „wie …“ und nach einer Änderung, wann, von wem und welcher Betrag vorher galt (`previous_cents` aus dem Audit-Log).
+- **Kein Bewilligen und Festschreiben mehr:** Schrittleiste, „Rahmen bewilligt: Plan festschreiben“ und „Festschreiben aufheben“ entfallen samt Schnittstellen `annual-plan/{jahr}/freeze` und `…/unfreeze`. Der Plan rechnet sich immer aus Verträgen und Posten; Rahmen und Posten lassen sich jederzeit ändern. Die Spalten `approved_at`, `approved_by`, `frozen_cents` und `frozen_kind` bleiben vorerst ungenutzt stehen (kein Datenverlust).
+- **Überschreitung sachlich:** Statt „Der Rahmen reicht nicht: kürze den Plan oder beantrage mehr“ steht beim Puffer, um wie viel mehr geplant ist als im Rahmen.
+
 ## [0.293.1] – 2026-12-17
 
 ### Behoben

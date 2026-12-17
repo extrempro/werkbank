@@ -92,9 +92,10 @@ class BudgetItem(Base):
 
 
 class BudgetFrame(Base):
-    """Rahmen eines Geschäftsjahrs: die Gesamtsumme, die das IT-Budget ausgeben darf.
+    """Rahmen eines Geschäftsjahrs: die feste Gesamtsumme, die das IT-Budget ausgeben darf.
 
-    Der Budgetverwalter trägt ihn ein, auch für künftige Jahre. Ohne Eintrag gibt es keinen.
+    Der Budgetverwalter trägt ihn ein, auch für künftige Jahre. Ein Jahr ohne eigenen Eintrag
+    übernimmt den Rahmen des letzten Jahrs davor (`effective_frame`).
     """
 
     __tablename__ = "budget_frames"
@@ -107,7 +108,8 @@ class BudgetFrame(Base):
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
     )
-    # Rahmen bewilligt und Plan des Jahrs festgeschrieben (Planung); None: noch offen
+    # Nicht mehr genutzt: Es gibt kein Bewilligen und Festschreiben mehr (der Rahmen ist fest).
+    # Die Spalten bleiben vorerst stehen, damit nichts verloren geht.
     approved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     approved_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id"))
 
@@ -115,9 +117,8 @@ class BudgetFrame(Base):
 class BudgetPlanValue(Base):
     """Planwert eines Budgetpostens in einem Geschäftsjahr (Jahresplanung).
 
-    Bis zum Festschreiben rechnet die Werkbank den Plan aus Verträgen und Posten; hier steht nur,
-    was jemand abweichend geplant hat (mit Grund). Beim Festschreiben wird der Plan jedes
-    Postens als feste Zahl gespeichert und ändert sich danach nicht mehr.
+    Die Werkbank rechnet den Plan aus Verträgen und Posten; hier steht nur, was jemand
+    abweichend geplant hat (mit Grund).
     """
 
     __tablename__ = "budget_plan_values"
@@ -136,7 +137,7 @@ class BudgetPlanValue(Base):
     # Abweichend geplant (von Hand) und warum
     hand_cents: Mapped[int | None] = mapped_column(BigInteger)
     reason: Mapped[str] = mapped_column(String(300), default="", server_default="")
-    # Festgeschriebener Plan
+    # Nicht mehr genutzt (früher: festgeschriebener Plan); bleibt vorerst stehen
     frozen_cents: Mapped[int | None] = mapped_column(BigInteger)
     # Planart beim Festschreiben (fix oder geplant); gilt im Jahr, auch wenn sie sich später ändert
     frozen_kind: Mapped[str | None] = mapped_column(String(10))

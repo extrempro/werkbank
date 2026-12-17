@@ -11,6 +11,7 @@ import {
   fetchFrames,
   fetchTags,
   fiscalYearName,
+  frameFor,
   formatEuro,
   parseEuro,
   saveFrame,
@@ -24,6 +25,7 @@ import {
 } from "./api";
 import { BudgetHead, DeleteButton } from "./shared";
 import { Feedback } from "../../components/Feedback";
+import { PersonName } from "../../components/PersonName";
 
 function SettingsForm({ initial }: { initial: BudgetSettings }) {
   const [settings, setSettings] = useState(initial);
@@ -133,6 +135,7 @@ function FrameRow({
   year,
   name,
   frame,
+  inherited,
   current,
   yearLabel,
   onChanged,
@@ -140,12 +143,16 @@ function FrameRow({
   year: number;
   name: string;
   frame: Frame | undefined;
+  /** Ohne eigenen Eintrag: der Rahmen des letzten Jahrs davor, der hier weiter gilt */
+  inherited: Frame | undefined;
   current: boolean;
   yearLabel: string;
   onChanged: (text: string) => void;
 }) {
   const [editing, setEditing] = useState(false);
-  const [amount, setAmount] = useState(euroInput(frame?.amount_cents ?? null));
+  const [amount, setAmount] = useState(
+    euroInput(frame?.amount_cents ?? inherited?.amount_cents ?? null),
+  );
   const [note, setNote] = useState(frame?.note ?? "");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -222,22 +229,37 @@ function FrameRow({
             <span className="budget-muted budget-line">
               {frame
                 ? `${formatEuro(frame.amount_cents)}${frame.note ? ` · ${frame.note}` : ""}`
-                : "noch kein Rahmen"}
+                : inherited
+                  ? `${formatEuro(inherited.amount_cents)} · wie ${yearLabel} ${inherited.name}`
+                  : "noch kein Rahmen"}
             </span>
+            {frame?.previous_cents != null && (
+              <span className="small budget-muted budget-line">
+                geändert am {new Date(frame.updated_at).toLocaleDateString("de-DE")}
+                {frame.updated_by_name && (
+                  <>
+                    {" "}
+                    von{" "}
+                    <PersonName oid={frame.updated_by_oid ?? null} name={frame.updated_by_name} />
+                  </>
+                )}
+                , vorher {formatEuro(frame.previous_cents)}
+              </span>
+            )}
           </span>
           <span className="budget-row-actions">
             <button
               type="button"
               className="button button-secondary"
-              aria-label={`Rahmen ${title} ${frame ? "ändern" : "eintragen"}`}
+              aria-label={`Rahmen ${title} ${frame || inherited ? "ändern" : "eintragen"}`}
               onClick={() => setEditing(true)}
             >
-              {frame ? "Ändern" : "Eintragen"}
+              {frame || inherited ? "Ändern" : "Eintragen"}
             </button>
             {frame && (
               <DeleteButton
                 what={`Rahmen ${yearLabel} ${name}`}
-                detail={`Für ${yearLabel} ${name} gibt es danach keinen Rahmen mehr.`}
+                detail={`Für ${yearLabel} ${name} gilt danach der Rahmen des Jahrs davor, falls es einen gibt.`}
                 run={() => deleteFrame(year)}
                 onDeleted={() => onChanged(`Der Rahmen für ${yearLabel} ${name} ist gelöscht.`)}
               />
@@ -281,8 +303,8 @@ function FramesSection({ settings }: { settings: BudgetSettings }) {
       </div>
       <div className="detail-body">
         <p className="small">
-          Der Rahmen ist die Gesamtsumme, die das IT-Budget in einem {settings.year_label} ausgeben
-          darf. Trag ihn ein, sobald er feststeht, auch schon für künftige Jahre.
+          Der Rahmen ist der feste Betrag, den das IT-Budget in einem {settings.year_label}
+          ausgeben darf. Er gilt weiter, bis du für ein späteres Jahr einen anderen einträgst.
         </p>
         {failed && (
           <p role="alert" className="hint-box hint-bad">
@@ -293,12 +315,14 @@ function FramesSection({ settings }: { settings: BudgetSettings }) {
           <ul className="budget-list" aria-label={`Rahmen je ${settings.year_label}`}>
             {shown.map((year) => {
               const frame = frames.find((entry) => entry.year === year);
+              const found = frameFor(frames, year);
               return (
                 <FrameRow
-                  key={`${year}-${frame?.updated_at ?? "neu"}`}
+                  key={`${year}-${frame?.updated_at ?? "neu"}-${found?.frame.updated_at ?? ""}`}
                   year={year}
                   name={frame?.name ?? fiscalYearName(year, settings.start_month)}
                   frame={frame}
+                  inherited={found?.inherited ? found.frame : undefined}
                   current={year === current}
                   yearLabel={settings.year_label}
                   onChanged={(text) => {

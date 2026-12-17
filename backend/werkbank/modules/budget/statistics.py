@@ -437,13 +437,10 @@ def plan_status(
         pending = projection.pending_items.get(item.id, 0)
         contract = projection.contract_items.get(item.id, 0)
         running = runs_in(item, year)
-        frozen = book.in_frozen(item, year)
-        active = (
-            (running and item.active) or year_lines is not None or pending or contract or frozen
-        )
+        active = (running and item.active) or year_lines is not None or pending or contract
         if not active:
             continue
-        visible = item.active or year_lines is not None or frozen
+        visible = item.active or year_lines is not None
         planned = book.plan(item, year) if visible else None
         basis = book.basis(item, year) if visible else None
         closed = bool(year_lines and year_lines.closed)
