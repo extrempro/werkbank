@@ -4,6 +4,12 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.295.0] – 2026-12-17
+
+### Geändert
+
+- **NetBird: Ablauf der Anmeldung nicht mehr in der Glocke:** Neuer Schalter „Ablauf der Anmeldung von Peers melden“ unter Verwaltung › NetBird › Überwachung (`watch.login_expiry`, Vorgabe aus). Aus heißt: Der Hinweis „Anmeldung läuft ab“ und „nicht gesehen“ bei Peers mit abgelaufener Anmeldung erzeugen keine Benachrichtigung (Glocke, Mail, Push; `notifications._silenced`), bleiben aber in Übersicht, Peer-Liste und Detail. Die Änderung steht im Audit-Eintrag der Überwachung (`ablauf_melden`). Keine Migration; der Schalter liegt in den gespeicherten Einstellungen.
+
 ## [0.294.0] – 2026-12-17
 
 ### Geändert

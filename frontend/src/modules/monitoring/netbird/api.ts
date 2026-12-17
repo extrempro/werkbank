@@ -494,6 +494,8 @@ export interface NbWatchInput {
   retention: "unbegrenzt" | "3j" | "1j" | "90t";
   reminder: 3 | 7 | 0;
   auto_confirm: boolean;
+  /* Ablauf der Anmeldung von Peers in Glocke, Mail und Push (Vorgabe aus) */
+  login_expiry: boolean;
 }
 
 export interface NbWatchSettings extends NbWatchInput {

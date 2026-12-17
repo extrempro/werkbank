@@ -55,6 +55,9 @@ class WatchSettings:
     retention: str = "unbegrenzt"
     reminder: int = 3
     auto_confirm: bool = True
+    # Hinweis „Anmeldung läuft ab“ (und „nicht gesehen“ bei abgelaufener Anmeldung) in Glocke,
+    # Mail und Push; Vorgabe aus, der Hinweis bleibt in den Listen sichtbar (seit 0.295.0)
+    login_expiry: bool = False
 
     @property
     def groups_active(self) -> bool:
@@ -96,6 +99,7 @@ def load_watch(stored: Mapping[str, Any]) -> WatchSettings:
         retention=retention if retention in RETENTIONS else "unbegrenzt",
         reminder=reminder if isinstance(reminder, int) and reminder in REMINDERS else 3,
         auto_confirm=data.get("auto_confirm") is not False,
+        login_expiry=data.get("login_expiry") is True,
     )
 
 

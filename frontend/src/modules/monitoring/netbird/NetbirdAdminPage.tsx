@@ -522,6 +522,7 @@ function WatchForm({
     retention: data.retention,
     reminder: data.reminder,
     auto_confirm: data.auto_confirm,
+    login_expiry: data.login_expiry,
   }));
   const [hits, setHits] = useState<NbWatchPreview>(data.preview);
   const [showPreview, setShowPreview] = useState(false);
@@ -667,6 +668,22 @@ function WatchForm({
         <p className="small">
           Gemeldete bleiben offen, bis jemand mit „Bestätigen“ im Bereich der Änderung sie
           bestätigt.
+        </p>
+        <label className="check-label">
+          <input
+            type="checkbox"
+            className="check"
+            checked={input.login_expiry}
+            onChange={(event) => set({ login_expiry: event.target.checked })}
+          />
+          <span>
+            Ablauf der Anmeldung von Peers melden <InfoTip term="netbird.ablauf_melden" />
+          </span>
+        </label>
+        <p className="small">
+          Vorgabe aus. Der Hinweis bleibt bei den Peers und in den Hinweisen sichtbar, kommt aber
+          nicht in die Glocke, per Mail oder Push. Das gilt auch für „nicht gesehen“, wenn der Peer
+          wegen der abgelaufenen Anmeldung offline ist.
         </p>
         <Field label="Aufbewahrung der Änderungen">
           {(control) => (

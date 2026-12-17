@@ -40,6 +40,33 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.295.0",
+    date: "2026-12-17",
+    summary: "Ablaufende Anmeldungen von NetBird-Geräten melden sich nicht mehr in der Glocke.",
+    sections: [
+      {
+        area: "NetBird",
+        entries: [
+          "Läuft die Anmeldung eines Geräts bald ab, gibt es dafür keine Benachrichtigung mehr, weder in der Glocke noch per Mail oder Push. Den Hinweis siehst du weiter bei den Peers und in der Übersicht.",
+          "Das gilt auch für „nicht gesehen“, wenn ein Gerät nur wegen der abgelaufenen Anmeldung offline ist.",
+          "Möchtest du die Benachrichtigung wieder, schaltest du in der Verwaltung unter NetBird › Überwachung „Ablauf der Anmeldung von Peers melden“ ein.",
+        ],
+        images: [
+          {
+            file: "0.295.0-netbird-ablauf-vorher.webp",
+            alt: "Einstellungen der Überwachung ohne Schalter für den Ablauf der Anmeldung.",
+            label: "Vorher",
+          },
+          {
+            file: "0.295.0-netbird-ablauf-nachher.webp",
+            alt: "Einstellungen der Überwachung mit dem ausgeschalteten Schalter „Ablauf der Anmeldung von Peers melden“.",
+            label: "Nachher",
+          },
+        ],
+      },
+    ],
+  },
+  {
     version: "0.294.0",
     date: "2026-12-17",
     summary: "Der Rahmen im IT-Budget ist ein fester Betrag.",

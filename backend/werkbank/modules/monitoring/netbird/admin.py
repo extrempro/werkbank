@@ -375,6 +375,7 @@ class WatchIn(BaseModel):
     retention: Literal["unbegrenzt", "3j", "1j", "90t"] = "unbegrenzt"
     reminder: Literal[3, 7, 0] = 3
     auto_confirm: bool = True
+    login_expiry: bool = False
 
 
 class WatchOut(BaseModel):
@@ -383,6 +384,7 @@ class WatchOut(BaseModel):
     retention: str
     reminder: int
     auto_confirm: bool
+    login_expiry: bool
     preview: dict[str, Any]
 
 
@@ -393,6 +395,7 @@ def _watch_settings(body: WatchIn) -> WatchSettings:
         retention=body.retention,
         reminder=body.reminder,
         auto_confirm=body.auto_confirm,
+        login_expiry=body.login_expiry,
     )
 
 
@@ -409,6 +412,7 @@ def _watch_out(db: DbDep) -> WatchOut:
         retention=watch.retention,
         reminder=watch.reminder,
         auto_confirm=watch.auto_confirm,
+        login_expiry=watch.login_expiry,
         preview=_preview(db, watch),
     )
 
@@ -438,6 +442,7 @@ def put_watch(request: Request, body: WatchIn, user: AdminUser, db: DbDep) -> Wa
         "retention": watch.retention,
         "reminder": watch.reminder,
         "auto_confirm": watch.auto_confirm,
+        "login_expiry": watch.login_expiry,
     }
     set_setting(db, NETBIRD_KEY, data, user.user_id)
     _audit(
@@ -448,6 +453,7 @@ def put_watch(request: Request, body: WatchIn, user: AdminUser, db: DbDep) -> Wa
         {
             "vorher": {
                 "aufbewahrung": before.retention,
+                "ablauf_melden": before.login_expiry,
             },
             "nachher": {
                 "aufbewahrung": watch.retention,
@@ -455,6 +461,7 @@ def put_watch(request: Request, body: WatchIn, user: AdminUser, db: DbDep) -> Wa
                 "mail_teams": watch.critical_mail,
                 "erinnerung": watch.reminder,
                 "automatisch": watch.auto_confirm,
+                "ablauf_melden": watch.login_expiry,
             },
         },
     )
