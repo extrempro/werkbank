@@ -4,6 +4,16 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.293.1] – 2026-12-17
+
+### Behoben
+
+- **Vorschau bei Mehrfachänderungen:** In der Tabelle „vorher / nachher“ des Bestätigungsdialogs brachen Spaltenköpfe und kurze Werte mitten im Wort um („vorhe r“). Die Spalten werden jetzt so breit wie ihr längstes Wort; nur Wörter, die allein nicht passen, brechen noch.
+
+### Tests
+
+- **Seitenzustand bei Fehlern im CI-Log:** Neuer Reporter `e2e/reporters/fehlerkontext.ts` (nur mit `CI`): Schlägt ein E2E-Test fehl, steht der Fehler mit Verlauf und dem Barrierefreiheitsbaum der Seite im Log. Die Berichte der CI lassen sich aus der Arbeitsumgebung nicht herunterladen; so lassen sich die gelegentlich roten Tests „Aufgaben“ und „Tickets: Mail wird Ticket“ beim nächsten Mal klären.
+
 ## [0.293.0] – 2026-12-16
 
 ### Geändert

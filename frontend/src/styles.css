@@ -23072,7 +23072,9 @@ body.is-resizing * {
   padding: 4px 6px 4px 0;
   border-bottom: 1px solid var(--farbe-rand);
   text-align: left;
-  overflow-wrap: anywhere;
+  /* break-word statt anywhere: Spalten werden so breit wie ihr längstes Wort („vorher“ brach
+     sonst mitten im Wort); ein Wort, das allein nicht passt, bricht trotzdem */
+  overflow-wrap: break-word;
 }
 
 .confirm-type {
