@@ -711,9 +711,8 @@ test("Übersicht zeigt Planung und Ist nach Planart", async ({ page }) => {
   const before = (
     await (await page.request.get("/api/budget/frames")).json()
   ).find((entry: { year: number }) => entry.year === year);
-  // Bewusst zu klein: die Überschreitung steht sachlich beim Puffer
   await page.request.put(`/api/budget/frames/${year}`, {
-    data: { amount_cents: 100 },
+    data: { amount_cents: 999_999_900 },
     headers,
   });
   const account = await (
@@ -814,8 +813,9 @@ test("Jahresplanung: abweichend planen, fester Rahmen", async ({ page }) => {
     },
     headers,
   });
+  // Bewusst zu klein: die Überschreitung steht sachlich beim Puffer
   await page.request.put(`/api/budget/frames/${year}`, {
-    data: { amount_cents: 999_999_900 },
+    data: { amount_cents: 100 },
     headers,
   });
 
