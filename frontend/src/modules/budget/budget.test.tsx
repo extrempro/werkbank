@@ -2645,8 +2645,11 @@ describe("Rahmen in den Einstellungen", () => {
           year: 2026,
           name: "2026/27",
           amount_cents: 48_000_000,
-          note: "bewilligt",
+          note: "fest",
           updated_at: "2026-12-01T10:00:00Z",
+          updated_by_name: "Ina Beispiel",
+          updated_by_oid: null,
+          previous_cents: 45_000_000,
         },
       ],
       "PUT /api/budget/frames/2027": {
@@ -2661,9 +2664,19 @@ describe("Rahmen in den Einstellungen", () => {
     const list = within(await screen.findByRole("list", { name: "Rahmen je Wirtschaftsjahr" }));
     // Vorjahr, laufendes und drei künftige Jahre, neuestes oben
     expect(list.getAllByRole("listitem")).toHaveLength(5);
-    expect(list.getByText(/480\.000,00\s€ · bewilligt/)).toBeVisible();
-    fireEvent.click(list.getByRole("button", { name: "Rahmen Wirtschaftsjahr 2027/28 eintragen" }));
+    expect(list.getByText(/480\.000,00\s€ · fest/)).toBeVisible();
+    // Geändert: wann, von wem und der Betrag davor
+    expect(list.getByText(/geändert am 1\.12\.2026/)).toHaveTextContent(
+      /Ina Beispiel, vorher 450\.000,00\s€/,
+    );
+    // Künftige Jahre ohne eigenen Eintrag übernehmen den Rahmen, das Vorjahr hat keinen
+    expect(list.getAllByText(/480\.000,00\s€ · wie Wirtschaftsjahr 2026\/27/)).toHaveLength(3);
+    expect(
+      list.getByRole("button", { name: "Rahmen Wirtschaftsjahr 2025/26 eintragen" }),
+    ).toBeVisible();
+    fireEvent.click(list.getByRole("button", { name: "Rahmen Wirtschaftsjahr 2027/28 ändern" }));
     const field = list.getByLabelText("Rahmen Wirtschaftsjahr 2027/28");
+    expect(field).toHaveValue("480000,00");
     fireEvent.change(field, { target: { value: "viel" } });
     fireEvent.click(list.getByRole("button", { name: "Speichern" }));
     expect(list.getByText(/Trag den Rahmen als Betrag ein/)).toBeVisible();

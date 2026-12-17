@@ -51,8 +51,8 @@ const JAHRESPLANUNG: WhatsNewRelease = {
     },
     {
       area: "IT-Budget",
-      title: "Bewilligt heißt festgeschrieben",
-      text: "Ist der Rahmen bewilligt, schreibt der Budgetverwalter den Plan fest. Danach bleibt er stehen, Änderungen an Verträgen zeigt „Erwartet“.",
+      title: "Ein fester Rahmen",
+      text: "Der Rahmen ist ein fester Betrag und gilt weiter, bis du ihn änderst. Planst du mehr, siehst du beim Puffer, um wie viel.",
       art: "hinweis",
       roles: ["Budget."],
     },

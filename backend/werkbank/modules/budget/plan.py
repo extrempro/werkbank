@@ -94,21 +94,12 @@ def plan_type_in(item: BudgetItem, year: int) -> str:
 
 @dataclass
 class PlanBook:
-    """Festgeschriebene Pläne je Geschäftsjahr; für andere Jahre gilt der Plan der Posten."""
+    """Plan je Geschäftsjahr aus der Jahresplanung (Vertrag, abweichend geplant)."""
 
-    frozen: dict[int, dict[int, int]] = field(default_factory=dict)
-    # Planart beim Festschreiben je Jahr und Posten
-    frozen_kinds: dict[int, dict[int, str]] = field(default_factory=dict)
-    # Plan aus der Jahresplanung (Vertrag, abweichend geplant) für nicht festgeschriebene Jahre
     computed: dict[int, dict[int, int]] = field(default_factory=dict)
 
     def plan(self, item: BudgetItem, year: int) -> int | None:
-        """Plan eines Postens: festgeschrieben, sonst aus der Jahresplanung, sonst wie `plan_in`.
-
-        In einem festgeschriebenen Jahr hat ein Posten, der erst danach dazukam, keinen Plan.
-        """
-        if year in self.frozen:
-            return self.frozen[year].get(item.id)
+        """Plan eines Postens: aus der Jahresplanung, sonst wie `plan_in`."""
         planned = self.computed.get(year, {}).get(item.id)
         return planned if planned is not None else plan_in(item, year)
 
@@ -117,11 +108,6 @@ class PlanBook:
         planned = self.plan(item, year)
         return planned if planned is not None else expected_in(item, year)
 
-    def in_frozen(self, item: BudgetItem, year: int) -> bool:
-        """Steht der Posten im festgeschriebenen Plan des Jahrs?"""
-        return item.id in self.frozen.get(year, {})
-
     def kind(self, item: BudgetItem, year: int) -> str:
-        """Planart im Jahr; im festgeschriebenen Jahr die beim Festschreiben."""
-        frozen = self.frozen_kinds.get(year, {}).get(item.id)
-        return frozen if frozen is not None else plan_type_in(item, year)
+        """Planart im Jahr."""
+        return plan_type_in(item, year)

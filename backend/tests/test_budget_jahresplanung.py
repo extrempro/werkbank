@@ -1,4 +1,4 @@
-"""IT-Budget: Jahresplanung (berechneter Plan, abweichend planen, festschreiben)."""
+"""IT-Budget: Jahresplanung (berechneter Plan, abweichend planen, fester Rahmen)."""
 
 from datetime import UTC, datetime
 from typing import Any
@@ -18,16 +18,12 @@ from werkbank.modules.budget.plan import PlanBook
 TODAY = datetime(2026, 11, 21, 10, 0, tzinfo=UTC)
 
 
-def test_plan_book_prefers_frozen_then_planning_then_item() -> None:
+def test_plan_book_prefers_planning_then_item() -> None:
     item = BudgetItem(id=7, plan_type="fix", start_year=2025, end_year=None, amount_cents=900)
-    book = PlanBook(frozen={2025: {7: 500}}, computed={2026: {7: 1_200}})
-    assert book.plan(item, 2025) == 500
+    book = PlanBook(computed={2026: {7: 1_200}})
     assert book.plan(item, 2026) == 1_200
     assert book.plan(item, 2027) == 900
-    # Im festgeschriebenen Jahr hat ein später dazugekommener Posten keinen Plan
-    later = BudgetItem(id=8, plan_type="fix", start_year=2025, end_year=None, amount_cents=300)
-    assert book.plan(later, 2025) is None
-    assert book.basis(later, 2025) == 300
+    assert book.basis(item, 2027) == 900
 
 
 def _post(client: Any, path: str, body: dict[str, Any]) -> dict[str, Any]:
@@ -37,7 +33,7 @@ def _post(client: Any, path: str, body: dict[str, Any]) -> dict[str, Any]:
 
 
 @pytest.mark.db
-def test_annual_plan_calculates_plans_and_can_be_frozen(
+def test_annual_plan_calculates_plans_with_fixed_frame(
     db: Session,  # noqa: F811
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -93,7 +89,7 @@ def test_annual_plan_calculates_plans_and_can_be_frozen(
     assert (lines[training]["source"], lines[training]["calc_cents"]) == ("posten", 4_000)
     assert lines[empty]["problem"] == "Posten ohne Betrag"
     assert (data["fix_cents"], data["extra_cents"], data["problem_count"]) == (80_000, 4_000, 1)
-    assert (data["frame_cents"], data["buffer_cents"], data["frozen"]) == (None, None, False)
+    assert (data["frame_cents"], data["buffer_cents"], data["frame_from"]) == (None, None, None)
 
     # Abweichend planen: nur Verwalter, mit Grund
     body = {"plan_cents": 6_000, "reason": "Zweite Schulung geplant"}
@@ -141,60 +137,46 @@ def test_annual_plan_calculates_plans_and_can_be_frozen(
     types = {entry["plan_type"]: entry for entry in overview["plan"]["types"]}
     assert (types["fix"]["plan_cents"], types["geplant"]["plan_cents"]) == (80_000, 6_000)
 
-    # Festschreiben braucht den Rahmen und den Verwalter
-    freeze = f"{BASE}/annual-plan/2026/freeze"
-    assert manager.post(freeze, headers=HEADERS).status_code == 422
+    # Kein Bewilligen und Festschreiben mehr: die alten Schnittstellen gibt es nicht
+    for gone in ("freeze", "unfreeze"):
+        assert manager.post(f"{BASE}/annual-plan/2026/{gone}", headers=HEADERS).status_code in (
+            404,
+            405,
+        )
+
+    # Fester Rahmen: einmal eintragen, gilt auch in den Jahren danach
     assert (
         manager.put(f"{BASE}/frames/2026", json={"amount_cents": 100_000}, headers=HEADERS)
     ).status_code == 200
-    assert editor.post(freeze, headers=HEADERS).status_code == 403
-    frozen = manager.post(freeze, headers=HEADERS)
-    assert frozen.status_code == 200, frozen.text
-    assert frozen.json()["frozen"] is True
-    assert frozen.json()["approved_by_name"]
-    assert frozen.json()["buffer_cents"] == 100_000 - 86_000
-    assert manager.post(freeze, headers=HEADERS).status_code == 409
-    assert manager.put(url, json=body, headers=HEADERS).status_code == 409
-    assert manager.delete(url, headers=HEADERS).status_code == 409
-
-    # Rahmen und Posten im festgeschriebenen Plan bleiben, bis es aufgehoben ist
+    data = reader.get(f"{BASE}/annual-plan/2026").json()
+    assert (data["frame_cents"], data["frame_from"]) == (100_000, None)
+    assert data["buffer_cents"] == 100_000 - 86_000
+    later = reader.get(f"{BASE}/annual-plan/2027").json()
+    assert later["frame_cents"] == 100_000
+    assert later["frame_from"]  # Name des Jahrs, aus dem er kommt
+    overview = reader.get(f"{BASE}/overview", params={"year": 2027}).json()
+    assert overview["plan"]["frame_cents"] == 100_000
+    # Vorher gibt es keinen
     assert (
-        manager.put(f"{BASE}/frames/2026", json={"amount_cents": 1}, headers=HEADERS)
-    ).status_code == 409
-    assert manager.delete(f"{BASE}/frames/2026", headers=HEADERS).status_code == 409
-    deleted = manager.delete(f"{BASE}/items/{training}", headers=HEADERS)
-    assert deleted.status_code == 409, deleted.text
-    # Stillgelegt oder auf ungeplant gesetzt: der feste Plan zählt weiter
-    put_training = manager.put(
-        f"{BASE}/items/{training}",
-        json={
-            "account_id": account["id"],
-            "partner_id": partner["id"],
-            "name": "Schulung",
-            "amount_cents": 4_000,
-            "start_year": 2026,
-            "end_year": 2026,
-            "plan_type": "ungeplant",
-            "active": False,
-        },
-        headers=HEADERS,
+        reader.get(f"{BASE}/overview", params={"year": 2025}).json()["plan"]["frame_cents"] is None
     )
-    assert put_training.status_code == 200, put_training.text
-    still = reader.get(f"{BASE}/annual-plan/2026").json()
-    assert {line["item_id"]: line for line in still["lines"]}[training]["plan_cents"] == 6_000
-    assert (still["fix_cents"], still["extra_cents"]) == (80_000, 6_000)
-    # Nach dem Festschreiben dazugekommen: in diesem Jahr ohne Plan
-    late = item("Nachzügler", 7_000, 2026, plan_type="geplant")
-    still = reader.get(f"{BASE}/annual-plan/2026").json()
-    late_line = {line["item_id"]: line for line in still["lines"]}[late]
-    assert (late_line["plan_cents"], late_line["calc_cents"]) == (0, 7_000)
-    assert late_line["problem"].startswith("Nach dem Festschreiben")
-    assert still["extra_cents"] == 6_000
-    overview = reader.get(f"{BASE}/overview", params={"year": 2026}).json()
-    types = {entry["plan_type"]: entry for entry in overview["plan"]["types"]}
-    assert (types["fix"]["plan_cents"], types["geplant"]["plan_cents"]) == (80_000, 6_000)
 
-    # Danach ändert ein neuer Betrag am Posten den Plan des Jahrs nicht mehr
+    # Ändern bleibt möglich (selten); wer, wann und der Betrag davor bleiben sichtbar
+    assert (
+        manager.put(f"{BASE}/frames/2026", json={"amount_cents": 120_000}, headers=HEADERS)
+    ).status_code == 200
+    frames = {row["year"]: row for row in reader.get(f"{BASE}/frames").json()}
+    assert frames[2026]["amount_cents"] == 120_000
+    assert frames[2026]["previous_cents"] == 100_000
+    assert frames[2026]["updated_by_name"]
+    # Ein späteres Jahr mit eigenem Betrag gilt ab dort
+    assert (
+        manager.put(f"{BASE}/frames/2028", json={"amount_cents": 90_000}, headers=HEADERS)
+    ).status_code == 200
+    assert reader.get(f"{BASE}/annual-plan/2027").json()["frame_cents"] == 120_000
+    assert reader.get(f"{BASE}/annual-plan/2028").json()["frame_cents"] == 90_000
+
+    # Der Plan folgt weiter jeder Änderung an den Posten
     put = manager.put(
         f"{BASE}/items/{empty}",
         json={
@@ -211,36 +193,14 @@ def test_annual_plan_calculates_plans_and_can_be_frozen(
     assert put.status_code == 200, put.text
     overview = reader.get(f"{BASE}/overview", params={"year": 2026}).json()
     types = {entry["plan_type"]: entry for entry in overview["plan"]["types"]}
-    assert types["geplant"]["plan_cents"] == 6_000
+    assert types["geplant"]["plan_cents"] == 6_000 + 9_000
+    # Ein Posten ohne Abhängigkeiten lässt sich weiter löschen
+    late = item("Nachzügler", 7_000, 2026, plan_type="geplant")
+    assert manager.delete(f"{BASE}/items/{late}", headers=HEADERS).status_code == 200
 
     export = reader.get(f"{BASE}/annual-plan/2026/export")
     assert export.status_code == 200
     assert export.headers["content-type"] == XLSX_TYPE
-
-    # Aufheben: der Plan rechnet sich wieder; abweichende Beträge bleiben
-    unfreeze = f"{BASE}/annual-plan/2026/unfreeze"
-    assert editor.post(unfreeze, headers=HEADERS).status_code == 403
-    opened = manager.post(unfreeze, headers=HEADERS)
-    assert opened.status_code == 200
-    assert opened.json()["frozen"] is False
-    # Die stillgelegte Schulung zählt ohne Festschreiben nicht mehr, der Nachzügler schon
-    assert opened.json()["extra_cents"] == 9_000 + 7_000
-    reopened = manager.put(
-        f"{BASE}/items/{training}",
-        json={
-            "account_id": account["id"],
-            "partner_id": partner["id"],
-            "name": "Schulung",
-            "amount_cents": 4_000,
-            "start_year": 2026,
-            "end_year": 2026,
-            "plan_type": "geplant",
-            "active": True,
-        },
-        headers=HEADERS,
-    )
-    assert reopened.status_code == 200, reopened.text
-    assert manager.post(unfreeze, headers=HEADERS).status_code == 409
 
     reset = manager.delete(url, headers=HEADERS)
     assert reset.status_code == 200
@@ -254,7 +214,5 @@ def test_annual_plan_calculates_plans_and_can_be_frozen(
     assert {
         "budget.plan_abweichend",
         "budget.plan_berechnung",
-        "budget.plan_festgeschrieben",
-        "budget.plan_festschreiben_aufgehoben",
         "budget.planung_exportiert",
     } <= actions

@@ -1,6 +1,5 @@
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { confirmDialog } from "../../test/confirm";
 import { AnnualPlanPage } from "./AnnualPlanPage";
 import type { AnnualPlan, PlanLine } from "./api";
 
@@ -68,10 +67,7 @@ const plan: AnnualPlan = {
   ],
   frame_cents: 100_000,
   frame_note: "",
-  frozen: false,
-  approved_at: null,
-  approved_by_name: null,
-  approved_by_oid: null,
+  frame_from: null,
   lines: [
     base,
     {
@@ -142,28 +138,23 @@ describe("Jahresplanung", () => {
       "href",
       "/api/budget/annual-plan/2027/export",
     );
-    // Lesende sehen weder Festschreiben noch die Maske
-    expect(screen.queryByRole("button", { name: /festschreiben/ })).toBeNull();
+    // Kein Bewilligen und Festschreiben: der Rahmen ist fest
+    expect(screen.queryByRole("button", { name: /festschreiben/i })).toBeNull();
+    expect(screen.queryByText(/bewillig|beantrag/i)).toBeNull();
+    expect(screen.getByText("fest")).toBeInTheDocument();
     fireEvent.click(table.getByRole("button", { name: "Büro-Lizenzen" }));
     const sheet = within(await screen.findByRole("dialog", { name: "Plan für Büro-Lizenzen" }));
     expect(sheet.queryByRole("button", { name: "Übernehmen" })).toBeNull();
     expect(sheet.getByRole("link", { name: "Lizenzvertrag" })).toBeInTheDocument();
   });
 
-  it("plant abweichend mit Grund und schreibt nach Rückfrage fest", async () => {
+  it("plant abweichend mit Grund", async () => {
     const calls = stubFetch({
       "GET /api/budget/annual-plan": plan,
       "GET /api/budget/settings": {},
       "PUT /api/budget/annual-plan/2027/items/1": {
         ...plan,
         lines: [{ ...base, hand_cents: 65_000, reason: "Mehr Lizenzen", plan_cents: 65_000 }],
-      },
-      "POST /api/budget/annual-plan/2027/freeze": {
-        ...plan,
-        frozen: true,
-        approved_at: "2026-11-21T10:00:00Z",
-        approved_by_name: "Ina Beispiel",
-        approved_by_oid: "00000000-0000-0000-0000-000000000001",
       },
     });
     render(<AnnualPlanPage roles={["Budget.Manager"]} />);
@@ -184,12 +175,15 @@ describe("Jahresplanung", () => {
       }),
     );
     expect(await screen.findByText(/ist mit 650,00 € geplant/)).toBeInTheDocument();
+  });
 
-    fireEvent.click(screen.getByRole("button", { name: "Detail schließen" }));
-    fireEvent.click(screen.getByRole("button", { name: "Rahmen bewilligt: Plan festschreiben" }));
-    await confirmDialog("Festschreiben");
-    expect(await screen.findByText(/Plan festgeschrieben\./)).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Festschreiben aufheben" })).toBeInTheDocument();
-    expect(calls.some((call) => call.url.endsWith("/freeze") && call.method === "POST")).toBe(true);
+  it("zeigt den Rahmen aus dem Vorjahr und eine Überschreitung sachlich", async () => {
+    stubFetch({
+      "GET /api/budget/annual-plan": { ...plan, frame_from: "2026/27", buffer_cents: -1_240_000 },
+      "GET /api/budget/settings": {},
+    });
+    render(<AnnualPlanPage roles={["Budget.Reader"]} />);
+    expect(await screen.findByText("fest, wie 2026/27")).toBeInTheDocument();
+    expect(screen.getByText("12.400,00 € mehr geplant als im Rahmen")).toBeInTheDocument();
   });
 });

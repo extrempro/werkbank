@@ -25374,40 +25374,6 @@ path.wn-warn-stroke {
 
 /* IT-Budget: Jahresplanung */
 
-.budget-steps {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin: 0 0 16px;
-  padding: 0;
-  list-style: none;
-}
-
-.budget-steps li {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 6px 14px;
-  border: 1px solid var(--farbe-rand);
-  border-radius: 999px;
-  font-size: 0.875rem;
-}
-
-.budget-steps li.done {
-  background: var(--farbe-ok-flaeche);
-  color: var(--farbe-ok-text);
-  border-color: transparent;
-}
-
-.budget-steps li[aria-current="step"] {
-  font-weight: 600;
-  border-color: currentColor;
-}
-
-.budget-step-nr {
-  font-weight: 700;
-}
-
 .budget-annual-sums {
   padding: 18px 20px;
   margin-bottom: 16px;
@@ -25450,20 +25416,6 @@ path.wn-warn-stroke {
   border-left-color: currentColor;
 }
 
-.budget-frozen {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  margin-bottom: 16px;
-}
-
-.budget-frozen p {
-  margin: 0;
-  max-width: 72ch;
-}
-
 .budget-hint-title {
   margin: 0 0 6px;
   font-size: 1rem;
@@ -25471,20 +25423,6 @@ path.wn-warn-stroke {
 
 .budget-struck {
   text-decoration: line-through;
-}
-
-.budget-freeze {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 8px;
-  padding: 18px 20px;
-  margin-top: 16px;
-}
-
-.budget-freeze h2,
-.budget-freeze p {
-  margin: 0;
 }
 
 /* Leere Liste mit nächstem Schritt (components/EmptyList.tsx) */

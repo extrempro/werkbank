@@ -1,10 +1,9 @@
-"""Jahresplanung des IT-Budgets: Plan je Budgetposten berechnen, abweichend planen, festschreiben.
+"""Jahresplanung des IT-Budgets: Plan je Budgetposten berechnen und abweichend planen.
 
 Der Plan eines Postens in einem Geschäftsjahr ergibt sich aus seinem Vertrag (Zahlungen im
 Jahr, nach den Anteilen am Vertrag) oder, ohne Vertrag, aus dem Betrag am Posten. Abweichend
-geplante Beträge stehen mit Grund in ``budget_plan_values``. Mit dem Festschreiben (Rahmen
-bewilligt) wird der Plan jedes Postens als feste Zahl gespeichert; danach gilt er überall als
-Plan des Jahrs und folgt keiner Änderung an Verträgen oder Posten mehr.
+geplante Beträge stehen mit Grund in ``budget_plan_values``. Der Plan rechnet sich immer neu;
+festgeschrieben wird nichts (der Rahmen ist ein fester Betrag ohne Bewilligung).
 """
 
 from dataclasses import dataclass
@@ -16,7 +15,6 @@ from werkbank.modules.budget.contracts import cost_end, due_dates, split_cents
 from werkbank.modules.budget.models import (
     BudgetContract,
     BudgetContractItem,
-    BudgetFrame,
     BudgetItem,
     BudgetPlanValue,
 )
@@ -35,33 +33,15 @@ from werkbank.modules.budget.statistics import contract_weights
 PROBLEM_CONTRACT_AMOUNT = "Vertrag ohne Betrag"
 PROBLEM_CONTRACT_NO_PAYMENT = "Vertrag hat im Geschäftsjahr keine Zahlung"
 PROBLEM_ITEM_AMOUNT = "Posten ohne Betrag"
-PROBLEM_AFTER_FREEZE = "Nach dem Festschreiben dazugekommen, ohne Plan in diesem Jahr"
 
 
 def load_plan_book(db: Session, years: list[int], start_month: int) -> PlanBook:
-    """Plan der Jahre: festgeschrieben, wo der Rahmen bewilligt ist, sonst aus der Jahresplanung."""
-    frozen_years = set(
-        db.scalars(
-            select(BudgetFrame.year).where(
-                BudgetFrame.approved_at.is_not(None), BudgetFrame.year.in_(years)
-            )
-        ).all()
-    )
-    book = PlanBook(frozen={year: {} for year in frozen_years})
-    for year in set(years) - frozen_years:
+    """Plan der Jahre aus der Jahresplanung."""
+    book = PlanBook()
+    for year in set(years):
         book.computed[year] = {
             line.item.id: line.plan_cents for line in plan_lines(db, year, start_month)
         }
-    if not frozen_years:
-        return book
-    for row in db.scalars(
-        select(BudgetPlanValue).where(
-            BudgetPlanValue.year.in_(frozen_years), BudgetPlanValue.frozen_cents.is_not(None)
-        )
-    ).all():
-        book.frozen[row.year][row.item_id] = row.frozen_cents or 0
-        if row.frozen_kind is not None:
-            book.frozen_kinds.setdefault(row.year, {})[row.item_id] = row.frozen_kind
     return book
 
 
@@ -82,19 +62,12 @@ class PlanLine:
     contract_title: str | None = None
     ends_in_year: bool = False
     problem: str | None = None
-    # Abweichend geplant (mit Grund) und festgeschrieben
+    # Abweichend geplant (mit Grund)
     hand_cents: int | None = None
     reason: str = ""
-    frozen_cents: int | None = None
-    # Das Jahr ist festgeschrieben: ohne festen Wert gibt es keinen Plan
-    frozen_year: bool = False
 
     @property
     def plan_cents(self) -> int:
-        if self.frozen_cents is not None:
-            return self.frozen_cents
-        if self.frozen_year:
-            return 0
         if self.hand_cents is not None:
             return self.hand_cents
         return self.calc_cents
@@ -111,21 +84,11 @@ def plan_lines(db: Session, year: int, start_month: int) -> list[PlanLine]:
     andere aus dem Betrag am Posten.
     """
     first, last = fiscal_year_range(year, start_month)
-    frozen_year = (
-        db.scalar(select(BudgetFrame.approved_at).where(BudgetFrame.year == year)) is not None
-    )
     values = {
         row.item_id: row
         for row in db.scalars(select(BudgetPlanValue).where(BudgetPlanValue.year == year)).all()
     }
-    all_items = db.scalars(select(BudgetItem)).all()
-    # Im festgeschriebenen Jahr bleiben Posten mit festem Plan stehen, auch stillgelegte
-    items = [
-        item
-        for item in all_items
-        if item.active
-        or (frozen_year and item.id in values and values[item.id].frozen_cents is not None)
-    ]
+    items = [item for item in db.scalars(select(BudgetItem)).all() if item.active]
     by_id = {item.id: item for item in items}
     links: dict[int, list[tuple[BudgetItem, int | None]]] = {}
     contract_of: dict[int, int] = {}
@@ -139,13 +102,9 @@ def plan_lines(db: Session, year: int, start_month: int) -> list[PlanLine]:
     lines: list[PlanLine] = []
     for item in items:
         value = values.get(item.id)
-        fixed = frozen_year and value is not None and value.frozen_cents is not None
-        if fixed and value is not None and value.frozen_kind is not None:
-            kind = value.frozen_kind
-        else:
-            if not runs_in(item, year):
-                continue
-            kind = plan_type_in(item, year)
+        if not runs_in(item, year):
+            continue
+        kind = plan_type_in(item, year)
         if kind not in (PLAN_FIX, PLAN_PLANNED):
             continue
         contract_id = contract_of.get(item.id)
@@ -162,13 +121,9 @@ def plan_lines(db: Session, year: int, start_month: int) -> list[PlanLine]:
                 source=SOURCE_ITEM,
                 problem=PROBLEM_ITEM_AMOUNT if amount == 0 else None,
             )
-        line.frozen_year = frozen_year
         if value is not None:
             line.hand_cents = value.hand_cents
             line.reason = value.reason
-            line.frozen_cents = value.frozen_cents if frozen_year else None
-        if frozen_year and line.frozen_cents is None:
-            line.problem = PROBLEM_AFTER_FREEZE
         lines.append(line)
     return lines
 

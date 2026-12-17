@@ -158,7 +158,7 @@ def test_frames_are_set_by_managers_also_for_future_years(db: Session) -> None:
     year = manager.get(f"{BASE}/settings").json()["current_year"]
     reader = client_for(["Budget.Reader"], "rahmen-leser")
     editor = client_for(["Budget.Editor"], "rahmen-it")
-    body = {"amount_cents": 48_000_000, "note": "bewilligt"}
+    body = {"amount_cents": 48_000_000, "note": "fester Betrag"}
     assert reader.put(f"{BASE}/frames/{year}", json=body, headers=HEADERS).status_code == 403
     assert editor.put(f"{BASE}/frames/{year}", json=body, headers=HEADERS).status_code == 403
 

@@ -15,7 +15,7 @@ from werkbank.core.app_settings import set_setting
 from werkbank.core.audit import write_audit
 from werkbank.core.bodylimit import allow_body
 from werkbank.core.deps import DbDep, SettingsDep, require_roles
-from werkbank.core.models import User
+from werkbank.core.models import AuditLog, User
 from werkbank.core.people import oid_of, user_oids
 from werkbank.core.roles import Role
 from werkbank.core.sessions import CurrentUser, now_utc
@@ -445,7 +445,7 @@ def _plan_status_out(
     book: PlanBook,
 ) -> PlanStatusOut:
     status_ = plan_status(items, year, lines, projection, book)
-    frame = db.get(BudgetFrame, year)
+    frame = effective_frame(db, year)
     frame_cents = frame.amount_cents if frame is not None else None
     unplanned = sorted(
         (
@@ -566,6 +566,10 @@ class FrameOut(BaseModel):
     amount_cents: int
     note: str
     updated_at: datetime
+    # Wer zuletzt geändert hat und der Betrag davor (selten, aber nachvollziehbar)
+    updated_by_name: str | None = None
+    updated_by_oid: str | None = None
+    previous_cents: int | None = None
 
 
 class FrameIn(BaseModel):
@@ -578,26 +582,54 @@ class FrameIn(BaseModel):
         return _visible_text(_single_line(value))
 
 
-def _frame_open(db: DbDep, year: int) -> None:
-    """409, solange der Plan des Jahrs festgeschrieben ist (der Rahmen gilt als bewilligt)."""
-    approved = db.scalar(
-        select(BudgetFrame.approved_at).where(BudgetFrame.year == year).with_for_update()
-    )
-    if approved is not None:
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail="Der Rahmen ist bewilligt und der Plan festgeschrieben. "
-            "Hebe das Festschreiben in der Jahresplanung zuerst auf.",
+def effective_frame(db: DbDep, year: int) -> BudgetFrame | None:
+    """Rahmen, der im Geschäftsjahr gilt: der eigene, sonst der des letzten Jahrs davor.
+
+    Der Rahmen ist ein fester Betrag und ändert sich selten; er gilt weiter, bis jemand für ein
+    späteres Jahr einen anderen einträgt.
+    """
+    return db.scalars(
+        select(BudgetFrame)
+        .where(BudgetFrame.year <= year)
+        .order_by(BudgetFrame.year.desc())
+        .limit(1)
+    ).first()
+
+
+def _frame_previous(db: DbDep, year: int) -> int | None:
+    """Betrag vor der letzten Änderung des Rahmens (aus dem Audit-Log), None ohne Änderung."""
+    details = db.scalar(
+        select(AuditLog.details)
+        .where(
+            AuditLog.module == MODULE,
+            AuditLog.action == "budget.rahmen_gesetzt",
+            AuditLog.object_type == "rahmen",
+            AuditLog.object_id == str(year),
         )
+        .order_by(AuditLog.occurred_at.desc(), AuditLog.id.desc())
+        .limit(1)
+    )
+    before = details.get("vorher") if isinstance(details, dict) else None
+    amount = before.get("amount_cents") if isinstance(before, dict) else None
+    return amount if isinstance(amount, int) else None
 
 
-def frame_out(row: BudgetFrame, start_month: int) -> FrameOut:
+def frame_out(db: DbDep, row: BudgetFrame, start_month: int) -> FrameOut:
+    name: str | None = None
+    oid: str | None = None
+    if row.updated_by is not None:
+        user = db.get(User, row.updated_by)
+        name = user.display_name if user is not None else None
+        oid = oid_of(user_oids(db, [row.updated_by]), row.updated_by)
     return FrameOut(
         year=row.year,
         name=fiscal_year_name(row.year, start_month),
         amount_cents=row.amount_cents,
         note=row.note,
         updated_at=row.updated_at,
+        updated_by_name=name,
+        updated_by_oid=oid,
+        previous_cents=_frame_previous(db, row.year),
     )
 
 
@@ -606,7 +638,7 @@ def list_frames(user: Reader, db: DbDep) -> list[FrameOut]:
     """Alle eingetragenen Rahmen, neuestes Geschäftsjahr zuerst."""
     start_month = load_settings(db).start_month
     rows = db.scalars(select(BudgetFrame).order_by(BudgetFrame.year.desc())).all()
-    return [frame_out(row, start_month) for row in rows]
+    return [frame_out(db, row, start_month) for row in rows]
 
 
 @router.put("/frames/{year}")
@@ -617,7 +649,6 @@ def set_frame(
 
     Gleichzeitige Anfragen für dasselbe Jahr: Einfügen oder Ändern in einem Schritt (kein 500).
     """
-    _frame_open(db, year)
     existing = db.scalars(
         select(BudgetFrame).where(BudgetFrame.year == year).with_for_update()
     ).first()
@@ -653,12 +684,11 @@ def set_frame(
         },
     )
     db.commit()
-    return frame_out(row, load_settings(db).start_month)
+    return frame_out(db, row, load_settings(db).start_month)
 
 
 @router.delete("/frames/{year}")
 def delete_frame(request: Request, year: FrameYear, user: Manager, db: DbDep) -> dict[str, bool]:
-    _frame_open(db, year)
     # Nur wer wirklich löscht, bekommt 200 und einen Audit-Eintrag (gleichzeitige Anfragen: 404).
     amount = db.scalar(
         delete(BudgetFrame).where(BudgetFrame.year == year).returning(BudgetFrame.amount_cents)
@@ -3127,21 +3157,6 @@ def delete_item(request: Request, item_id: ItemId, user: Editor, db: DbDep) -> d
             f"Der Budgetposten ist mit {used} Software verknüpft. Bitte dort erst die "
             "Verknüpfung ändern."
         )
-    frozen = db.scalar(
-        select(func.count())
-        .select_from(BudgetPlanValue)
-        .join(BudgetFrame, BudgetFrame.year == BudgetPlanValue.year)
-        .where(
-            BudgetPlanValue.item_id == row.id,
-            BudgetPlanValue.frozen_cents.is_not(None),
-            BudgetFrame.approved_at.is_not(None),
-        )
-    )
-    if frozen:
-        raise _blocked(
-            "Der Budgetposten steht im festgeschriebenen Plan eines Geschäftsjahrs. "
-            "Leg ihn still oder hebe das Festschreiben zuerst auf."
-        )
     if contracts or invoices:
         raise _blocked(
             f"Auf dem Budgetposten liegen noch {contracts} Vertrag/Verträge und {invoices} "
@@ -4239,11 +4254,8 @@ class AnnualPlanOut(BaseModel):
     years: list[YearOut]
     frame_cents: int | None
     frame_note: str
-    # Festgeschrieben (Rahmen bewilligt)
-    frozen: bool
-    approved_at: datetime | None
-    approved_by_name: str | None
-    approved_by_oid: str | None
+    # Ohne eigenen Eintrag gilt der Rahmen eines früheren Jahrs (dessen Name), sonst None
+    frame_from: str | None
     lines: list[PlanLineOut]
     fix_cents: int
     fix_calc_cents: int
@@ -4292,7 +4304,7 @@ def _annual_plan(db: DbDep, year: int) -> AnnualPlanOut:
     settings = load_settings(db)
     current = fiscal_year_of(now_utc().date(), settings.start_month)
     accounts = {row.id: row for row in _accounts(db)}
-    frame = db.get(BudgetFrame, year)
+    frame = effective_frame(db, year)
     book = load_plan_book(db, [year - 1], settings.start_month)
     lines = plan_lines(db, year, settings.start_month)
     out: list[PlanLineOut] = []
@@ -4329,12 +4341,6 @@ def _annual_plan(db: DbDep, year: int) -> AnnualPlanOut:
     fixed = [entry for entry in out if entry.kind == PLAN_FIX]
     extra = [entry for entry in out if entry.kind != PLAN_FIX]
     planned = sum(entry.plan_cents for entry in out)
-    approved_name: str | None = None
-    approved_oid: str | None = None
-    if frame is not None and frame.approved_by is not None:
-        user = db.get(User, frame.approved_by)
-        approved_name = user.display_name if user is not None else None
-        approved_oid = oid_of(user_oids(db, [frame.approved_by]), frame.approved_by)
     years = [entry for entry in range(current, current + ANNUAL_AHEAD + 1) if entry <= YEAR_MAX]
     if year not in years:
         years = sorted({*years, year})
@@ -4349,10 +4355,11 @@ def _annual_plan(db: DbDep, year: int) -> AnnualPlanOut:
         ],
         frame_cents=frame.amount_cents if frame is not None else None,
         frame_note=frame.note if frame is not None else "",
-        frozen=frame is not None and frame.approved_at is not None,
-        approved_at=frame.approved_at if frame is not None else None,
-        approved_by_name=approved_name,
-        approved_by_oid=approved_oid,
+        frame_from=(
+            fiscal_year_name(frame.year, settings.start_month)
+            if frame is not None and frame.year != year
+            else None
+        ),
         lines=out,
         fix_cents=sum(entry.plan_cents for entry in fixed),
         fix_calc_cents=sum(entry.calc_cents for entry in fixed),
@@ -4389,16 +4396,8 @@ def _plannable(db: DbDep, year: int) -> None:
 
 
 def _open_plan(db: DbDep, year: int) -> None:
-    """409, wenn der Plan des Jahrs schon festgeschrieben ist (Zeile gesperrt bis Commit)."""
+    """422, wenn das Jahr nicht planbar ist (festgeschrieben wird nichts mehr)."""
     _plannable(db, year)
-    frame = db.scalars(
-        select(BudgetFrame).where(BudgetFrame.year == year).with_for_update()
-    ).first()
-    if frame is not None and frame.approved_at is not None:
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail="Der Plan ist festgeschrieben. Hebe das Festschreiben zuerst auf.",
-        )
 
 
 def _plan_line(db: DbDep, year: int, item_id: int) -> PlanLine:
@@ -4471,92 +4470,6 @@ def reset_plan_value(
         object_id=str(item_id),
         ip=client_ip(request),
         details={"jahr": year, "vorher": before},
-    )
-    db.commit()
-    return _annual_plan(db, year)
-
-
-@router.post("/annual-plan/{year}/freeze")
-def freeze_plan(request: Request, year: AnnualYear, user: Manager, db: DbDep) -> AnnualPlanOut:
-    """Rahmen bewilligt: schreibt den Plan jedes Postens als feste Zahl fest."""
-    _plannable(db, year)
-    frame = db.scalars(
-        select(BudgetFrame).where(BudgetFrame.year == year).with_for_update()
-    ).first()
-    if frame is None:
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-            detail="Trag zuerst den Rahmen für dieses Jahr ein.",
-        )
-    if frame.approved_at is not None:
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT, detail="Der Plan ist schon festgeschrieben."
-        )
-    lines = plan_lines(db, year, load_settings(db).start_month)
-    values = {
-        row.item_id: row
-        for row in db.scalars(select(BudgetPlanValue).where(BudgetPlanValue.year == year)).all()
-    }
-    for line in lines:
-        row = values.get(line.item.id)
-        if row is None:
-            row = BudgetPlanValue(year=year, item_id=line.item.id)
-            db.add(row)
-        row.frozen_cents = line.plan_cents
-        row.frozen_kind = line.kind
-        row.updated_by = user.user_id
-        row.updated_at = now_utc()
-    frame.approved_at = now_utc()
-    frame.approved_by = user.user_id
-    write_audit(
-        db,
-        module=MODULE,
-        action="budget.plan_festgeschrieben",
-        user_id=user.user_id,
-        object_type="planung",
-        object_id=str(year),
-        ip=client_ip(request),
-        details={
-            "posten": len(lines),
-            "plan_cents": sum(line.plan_cents for line in lines),
-            "rahmen_cents": frame.amount_cents,
-        },
-    )
-    db.commit()
-    return _annual_plan(db, year)
-
-
-@router.post("/annual-plan/{year}/unfreeze")
-def unfreeze_plan(request: Request, year: AnnualYear, user: Manager, db: DbDep) -> AnnualPlanOut:
-    """Hebt das Festschreiben auf; der Plan rechnet sich wieder aus Verträgen und Posten."""
-    frame = db.scalars(
-        select(BudgetFrame).where(BudgetFrame.year == year).with_for_update()
-    ).first()
-    if frame is None or frame.approved_at is None:
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT, detail="Der Plan ist nicht festgeschrieben."
-        )
-    frame.approved_at = None
-    frame.approved_by = None
-    db.execute(
-        update(BudgetPlanValue)
-        .where(BudgetPlanValue.year == year)
-        .values(frozen_cents=None, frozen_kind=None)
-    )
-    db.execute(
-        delete(BudgetPlanValue).where(
-            BudgetPlanValue.year == year, BudgetPlanValue.hand_cents.is_(None)
-        )
-    )
-    write_audit(
-        db,
-        module=MODULE,
-        action="budget.plan_festschreiben_aufgehoben",
-        user_id=user.user_id,
-        object_type="planung",
-        object_id=str(year),
-        ip=client_ip(request),
-        details={"rahmen_cents": frame.amount_cents},
     )
     db.commit()
     return _annual_plan(db, year)

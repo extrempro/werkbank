@@ -332,13 +332,31 @@ export function updateItem(id: number, update: ItemUpdate): Promise<Item> {
   return putJson<Item>(`/api/budget/items/${id}`, update);
 }
 
-/** Rahmen eines Geschäftsjahrs: die Gesamtsumme, die das IT-Budget ausgeben darf. */
+/** Rahmen eines Geschäftsjahrs: die feste Gesamtsumme, die das IT-Budget ausgeben darf. */
 export interface Frame {
   year: number;
   name: string;
   amount_cents: number;
   note: string;
   updated_at: string;
+  /** Wer zuletzt geändert hat und der Betrag davor (null ohne Änderung) */
+  updated_by_name?: string | null;
+  updated_by_oid?: string | null;
+  previous_cents?: number | null;
+}
+
+/**
+ * Rahmen, der in einem Jahr gilt: der eigene, sonst der des letzten Jahrs davor (wie auf dem
+ * Server). `inherited` ist gesetzt, wenn er aus einem früheren Jahr kommt.
+ */
+export function frameFor(
+  frames: readonly Frame[],
+  year: number,
+): { frame: Frame; inherited: boolean } | null {
+  const own = frames.find((frame) => frame.year === year);
+  if (own) return { frame: own, inherited: false };
+  const earlier = frames.filter((frame) => frame.year < year).sort((a, b) => b.year - a.year)[0];
+  return earlier ? { frame: earlier, inherited: true } : null;
 }
 
 /** Name eines Geschäftsjahrs wie auf dem Server: „2026“ oder „2026/27“. */
@@ -1440,10 +1458,8 @@ export interface AnnualPlan {
   years: { year: number; name: string }[];
   frame_cents: number | null;
   frame_note: string;
-  frozen: boolean;
-  approved_at: string | null;
-  approved_by_name: string | null;
-  approved_by_oid: string | null;
+  /** Ohne eigenen Eintrag: Name des Jahrs, aus dem der Rahmen kommt */
+  frame_from: string | null;
   lines: PlanLine[];
   fix_cents: number;
   fix_calc_cents: number;
@@ -1474,14 +1490,6 @@ export function setPlanValue(
 
 export function resetPlanValue(year: number, itemId: number): Promise<AnnualPlan> {
   return deleteJson<AnnualPlan>(`/api/budget/annual-plan/${year}/items/${itemId}`);
-}
-
-export function freezePlan(year: number): Promise<AnnualPlan> {
-  return postJson<AnnualPlan>(`/api/budget/annual-plan/${year}/freeze`);
-}
-
-export function unfreezePlan(year: number): Promise<AnnualPlan> {
-  return postJson<AnnualPlan>(`/api/budget/annual-plan/${year}/unfreeze`);
 }
 
 /** Adresse der Excel-Datei der Jahresplanung (je Konto und je Posten). */

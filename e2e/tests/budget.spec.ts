@@ -585,7 +585,10 @@ test("Rahmen eintragen und Planart beim Anlegen vorschlagen", async ({
   const frames = page.getByRole("list", { name: /^Rahmen je / });
   await expect(frames.getByRole("listitem")).toHaveCount(5);
   await frames
-    .getByRole("button", { name: new RegExp(`^Rahmen .*${next}.* eintragen$`) })
+    // Gilt ein Rahmen aus dem laufenden Jahr weiter, heißt der Knopf „ändern“
+    .getByRole("button", {
+      name: new RegExp(`^Rahmen .*${next}.* (eintragen|ändern)$`),
+    })
     .click();
   await frames.getByLabel(new RegExp(`^Rahmen .*${next}`)).fill("500.000");
   await frames.getByRole("button", { name: "Speichern" }).click();
@@ -708,8 +711,9 @@ test("Übersicht zeigt Planung und Ist nach Planart", async ({ page }) => {
   const before = (
     await (await page.request.get("/api/budget/frames")).json()
   ).find((entry: { year: number }) => entry.year === year);
+  // Bewusst zu klein: die Überschreitung steht sachlich beim Puffer
   await page.request.put(`/api/budget/frames/${year}`, {
-    data: { amount_cents: 999_999_900 },
+    data: { amount_cents: 100 },
     headers,
   });
   const account = await (
@@ -772,7 +776,7 @@ test("Übersicht zeigt Planung und Ist nach Planart", async ({ page }) => {
   }
 });
 
-test("Jahresplanung: abweichend planen und festschreiben", async ({ page }) => {
+test("Jahresplanung: abweichend planen, fester Rahmen", async ({ page }) => {
   test.setTimeout(90_000);
   await loginAs(page, ["Budget.Manager"], "Jana Jahr");
   const headers = { Origin: ORIGIN };
@@ -839,23 +843,13 @@ test("Jahresplanung: abweichend planen und festschreiben", async ({ page }) => {
   await sheet.getByRole("button", { name: "Detail schließen" }).click();
   await expect(row).toContainText("abweichend geplant");
 
-  await page
-    .getByRole("button", { name: "Rahmen bewilligt: Plan festschreiben" })
-    .click();
-  await page
-    .getByRole("alertdialog")
-    .getByRole("button", { name: "Festschreiben" })
-    .click();
-  await expect(page.getByText("Plan festgeschrieben.")).toBeVisible();
-  await expect(page.getByText("Jana Jahr", { exact: true })).toBeVisible();
-  await page.getByRole("button", { name: "Festschreiben aufheben" }).click();
-  await page
-    .getByRole("alertdialog")
-    .getByRole("button", { name: "Aufheben" })
-    .click();
+  // Kein Bewilligen und Festschreiben: der Rahmen ist fest
+  const sums = page.getByRole("region", { name: "Rahmen und Puffer" });
+  await expect(sums).toContainText("fest");
+  await expect(sums).toContainText(/mehr geplant als im Rahmen/);
   await expect(
-    page.getByRole("button", { name: "Rahmen bewilligt: Plan festschreiben" }),
-  ).toBeVisible();
+    page.getByRole("button", { name: /festschreiben/i }),
+  ).toHaveCount(0);
 
   await page.request.delete(`/api/budget/frames/${year}`, { headers });
 });

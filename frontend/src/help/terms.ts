@@ -636,7 +636,7 @@ export const HELP = {
   },
   "budget.spielraum": {
     term: "Spielraum",
-    text: "Rahmen minus Erwartet. Ist er negativ, wirst du den Rahmen voraussichtlich überschreiten.",
+    text: "Rahmen minus Erwartet. Ist er negativ, liegst du voraussichtlich um diesen Betrag über dem Rahmen.",
     topic: ["it-budget", "begriffe"],
   },
   "budget.planart": {
@@ -651,7 +651,7 @@ export const HELP = {
   },
   "budget.rahmen": {
     term: "Rahmen",
-    text: "Die Gesamtsumme, die das IT-Budget in einem Geschäftsjahr ausgeben darf. Der Budgetverwalter trägt ihn ein, auch schon für künftige Jahre.",
+    text: "Der feste Betrag, den das IT-Budget in einem Geschäftsjahr ausgeben darf. Er gilt weiter, bis der Budgetverwalter für ein späteres Jahr einen anderen einträgt.",
     topic: ["it-budget", "begriffe"],
   },
   "budget.ausschoepfung": {

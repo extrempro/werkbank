@@ -7,7 +7,6 @@ import { Field, RequiredNote } from "../../components/Field";
 import { FilterBar } from "../../components/FilterBar";
 import { InfoTip } from "../../components/InfoTip";
 import { Link } from "../../components/Link";
-import { PersonName } from "../../components/PersonName";
 import { rowLink } from "../../components/rowLink";
 import {
   GroupHead,
@@ -29,11 +28,9 @@ import {
   euroInput,
   fetchAnnualPlan,
   formatEuro,
-  freezePlan,
   parseEuro,
   resetPlanValue,
   setPlanValue,
-  unfreezePlan,
   type AnnualPlan,
   type PlanLine,
 } from "./api";
@@ -89,7 +86,7 @@ function yearFromParam(text: string): number | null {
   return /^\d{4}$/.test(text) ? Number(text) : null;
 }
 
-/** IT-Budget › Jahresplanung: Plan je Budgetposten, Rahmen und Puffer; abweichend planen, festschreiben. */
+/** IT-Budget › Jahresplanung: Plan je Budgetposten, fester Rahmen und Puffer; abweichend planen. */
 export function AnnualPlanPage({ roles }: { roles: readonly string[] }) {
   const canManage = roles.includes(BUDGET_MANAGER_ROLE);
   const [year, setYear] = useState<number | null>(yearFromParam(useSearchParam("jahr")));
@@ -191,8 +188,7 @@ export function AnnualPlanPage({ roles }: { roles: readonly string[] }) {
   const filtered = needle !== "" || filter !== "alle";
   const chosen = lines.find((line) => line.item_id === chosenId) ?? null;
   const problems = lines.filter((line) => line.problem !== null);
-  const planned = data ? data.fix_cents + data.extra_cents : 0;
-  const editable = canManage && data !== null && !data.frozen;
+  const editable = canManage && data !== null;
 
   const apply = (result: AnnualPlan, text: string) => {
     setData(result);
@@ -239,22 +235,6 @@ export function AnnualPlanPage({ roles }: { roles: readonly string[] }) {
       {!failed && !data && <p role="status">Wird geladen …</p>}
       {data && (
         <>
-          <ol className="budget-steps" aria-label="Stand der Planung">
-            <li aria-current={data.frozen ? undefined : "step"}>
-              <span className="budget-step-nr">1</span> Planen
-            </li>
-            <li className={data.frame_cents !== null ? "done" : undefined}>
-              <span className="budget-step-nr">2</span> Rahmen eintragen
-            </li>
-            <li
-              aria-current={data.frozen ? "step" : undefined}
-              className={data.frozen ? "done" : undefined}
-            >
-              <span className="budget-step-nr">3</span>
-              {data.frozen ? " Bewilligt, Plan festgeschrieben" : " Bewilligen und festschreiben"}
-            </li>
-          </ol>
-
           <section className="panel budget-annual-sums" aria-labelledby="planung-summen">
             <h2 id="planung-summen" className="visually-hidden">
               Rahmen und Puffer
@@ -266,8 +246,12 @@ export function AnnualPlanPage({ roles }: { roles: readonly string[] }) {
                 </dt>
                 <dd>{data.frame_cents === null ? "noch keiner" : formatEuro(data.frame_cents)}</dd>
                 <dd className="small budget-muted">
-                  {data.frozen ? "bewilligt" : "Betrag, den du beantragst"}
-                  {canManage && !data.frozen && (
+                  {data.frame_cents === null
+                    ? "fester Betrag, noch nicht eingetragen"
+                    : data.frame_from
+                      ? `fest, wie ${data.frame_from}`
+                      : "fest"}
+                  {canManage && (
                     <>
                       {" · "}
                       <Link to={BUDGET_SETTINGS_PATH}>
@@ -311,58 +295,14 @@ export function AnnualPlanPage({ roles }: { roles: readonly string[] }) {
                   {data.buffer_cents === null
                     ? "ergibt sich, sobald der Rahmen eingetragen ist"
                     : data.buffer_cents < 0
-                      ? "Der Rahmen reicht nicht: kürze den Plan oder beantrage mehr."
+                      ? `${formatEuro(-data.buffer_cents)} mehr geplant als im Rahmen`
                       : `${data.frame_cents ? Math.round((data.buffer_cents / data.frame_cents) * 100) : 0} % des Rahmens`}
                 </dd>
               </div>
             </dl>
           </section>
 
-          {data.frozen && (
-            <div className="hint-box hint-ok budget-frozen">
-              <p>
-                <strong>Plan festgeschrieben.</strong> Ändert sich später ein Vertrag oder ein
-                Betrag, bleibt der Plan stehen; die Änderung siehst du in „Erwartet“.
-                {data.approved_by_name && (
-                  <>
-                    {" "}
-                    Festgeschrieben von{" "}
-                    <PersonName oid={data.approved_by_oid} name={data.approved_by_name} />
-                    {data.approved_at
-                      ? ` am ${new Date(data.approved_at).toLocaleDateString("de-DE")}`
-                      : ""}
-                    .
-                  </>
-                )}
-              </p>
-              {canManage && (
-                <ConfirmButton
-                  className="button button-secondary"
-                  confirm={{
-                    title: "Festschreiben aufheben?",
-                    text: `Der Plan für ${data.year_name} rechnet sich dann wieder aus Verträgen und Budgetposten. Abweichend geplante Beträge bleiben.`,
-                    action: "Aufheben",
-                  }}
-                  onConfirm={() =>
-                    unfreezePlan(data.year)
-                      .then((result) =>
-                        apply(
-                          result,
-                          `Der Plan für ${data.year_name} ist nicht mehr festgeschrieben.`,
-                        ),
-                      )
-                      .catch((problem: unknown) =>
-                        fail(problem, "Das Festschreiben konnte nicht aufgehoben werden."),
-                      )
-                  }
-                >
-                  Festschreiben aufheben
-                </ConfirmButton>
-              )}
-            </div>
-          )}
-
-          {problems.length > 0 && !data.frozen && (
+          {problems.length > 0 && (
             <section className="hint-box hint-warn" aria-labelledby="planung-fehlt">
               <h2 id="planung-fehlt" className="budget-hint-title">
                 {problems.length === 1
@@ -577,46 +517,12 @@ export function AnnualPlanPage({ roles }: { roles: readonly string[] }) {
               </table>
             </div>
           )}
-
-          {canManage && !data.frozen && (
-            <section className="panel budget-freeze" aria-labelledby="planung-festschreiben">
-              <h2 id="planung-festschreiben">Plan festschreiben</h2>
-              <p className="small">
-                Bis zur Bewilligung rechnet sich der Plan bei jeder Änderung an Verträgen und
-                Budgetposten neu. Ist der Rahmen bewilligt, schreibst du den Plan fest; danach folgt
-                nur noch „Erwartet“ den Verträgen.
-              </p>
-              {data.frame_cents === null && (
-                <p className="small budget-bad">Trag zuerst den Rahmen für {data.year_name} ein.</p>
-              )}
-              <ConfirmButton
-                className="button button-primary"
-                disabled={data.frame_cents === null}
-                confirm={{
-                  title: `Plan ${data.year_name} festschreiben?`,
-                  text: `Der Plan von ${lines.length} Budgetposten wird mit zusammen ${formatEuro(planned)} festgeschrieben. Spätere Änderungen an Verträgen ändern ihn nicht mehr; du kannst das Festschreiben wieder aufheben.`,
-                  action: "Festschreiben",
-                }}
-                onConfirm={() =>
-                  freezePlan(data.year)
-                    .then((result) =>
-                      apply(result, `Der Plan für ${data.year_name} ist festgeschrieben.`),
-                    )
-                    .catch((problem: unknown) =>
-                      fail(problem, "Der Plan konnte nicht festgeschrieben werden."),
-                    )
-                }
-              >
-                Rahmen bewilligt: Plan festschreiben
-              </ConfirmButton>
-            </section>
-          )}
         </>
       )}
       {data && chosen && (
         <DetailSheet label={`Plan für ${chosen.name}`} onClose={() => open(null)}>
           <PlanDetail
-            key={`${chosen.item_id}-${chosen.hand_cents ?? "berechnet"}-${data.frozen}`}
+            key={`${chosen.item_id}-${chosen.hand_cents ?? "berechnet"}`}
             data={data}
             line={chosen}
             previousName={previousName}
@@ -727,11 +633,6 @@ function PlanDetail({
       <p>
         <Link to={itemPath(line.item_id, data.year)}>Zum Budgetposten</Link>
       </p>
-      {data.frozen && (
-        <p className="small budget-muted">
-          Der Plan ist festgeschrieben. Um ihn zu ändern, hebe das Festschreiben auf.
-        </p>
-      )}
       {editable && (
         <form className="settings-form" onSubmit={onSave} noValidate>
           <h3>Abweichend planen</h3>
