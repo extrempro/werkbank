@@ -40,6 +40,34 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.294.0",
+    date: "2026-12-17",
+    summary: "Der Rahmen im IT-Budget ist ein fester Betrag.",
+    sections: [
+      {
+        area: "IT-Budget",
+        entries: [
+          "Den Rahmen trägst du einmal ein. Er gilt auch in den folgenden Jahren, bis du einen anderen einträgst; dort steht dann „wie …“ mit dem Jahr, aus dem er kommt.",
+          "Bewilligen und Festschreiben gibt es nicht mehr. Der Plan rechnet sich immer aus deinen Verträgen und Budgetposten.",
+          "Planst du mehr, als der Rahmen hergibt, steht beim Puffer, um wie viel.",
+          "Änderst du den Rahmen, siehst du in den Einstellungen, wann und von wem er geändert wurde und welcher Betrag vorher galt.",
+        ],
+        images: [
+          {
+            file: "0.294.0-jahresplanung-vorher.webp",
+            alt: "Jahresplanung mit den Schritten Planen, Rahmen eintragen sowie Bewilligen und festschreiben.",
+            label: "Vorher",
+          },
+          {
+            file: "0.294.0-jahresplanung-nachher.webp",
+            alt: "Jahresplanung ohne Schritte; unter dem Rahmen steht „fest, wie 2026“.",
+            label: "Nachher",
+          },
+        ],
+      },
+    ],
+  },
+  {
     version: "0.293.1",
     date: "2026-12-17",
     summary: "Die Vorschau bei Änderungen an mehreren Einträgen ist besser lesbar.",
