@@ -40,6 +40,31 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.296.1",
+    date: "2026-12-18",
+    summary: "Die Hardware-Liste bricht Wörter nicht mehr mitten im Wort um.",
+    sections: [
+      {
+        area: "IT-Bestand",
+        entries: [
+          "In der Hardware-Liste stand bei mittlerer Fensterbreite zum Beispiel „Mo-nit-or“ über drei Zeilen. Jetzt stehen Art, Herkunft und Garantie in dieser Breite in einer zweiten Zeile unter dem Gerät. Auf großen Bildschirmen siehst du wie bisher alle Spalten.",
+        ],
+        images: [
+          {
+            file: "0.296.1-hardware-liste-vorher.webp",
+            alt: "Hardware-Liste vorher: In der schmalen Spalte Art bricht das Wort Monitor über drei Zeilen um.",
+            label: "Vorher",
+          },
+          {
+            file: "0.296.1-hardware-liste-nachher.webp",
+            alt: "Hardware-Liste nachher: Art und Herkunft stehen als zweite Zeile unter dem Gerätenamen.",
+            label: "Nachher",
+          },
+        ],
+      },
+    ],
+  },
+  {
     version: "0.296.0",
     date: "2026-12-18",
     summary: "Knöpfe, Abschnitte, Auswahl und Hinweise heben sich deutlicher voneinander ab.",

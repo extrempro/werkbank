@@ -2100,6 +2100,29 @@ th {
   }
 }
 
+/* Spalten nach Wichtigkeit (design.md, „Breite Tabellen“): Bei mittlerer Breite fallen
+   Nebenspalten (col-wide) weg und stehen als Unterzeile in der Hauptzelle (when-narrow).
+   Darunter zeigt table-cards alle Angaben als Karte, darüber stehen alle Spalten. */
+.table-adapt .when-narrow {
+  display: none;
+}
+
+.table-adapt .cell-sub {
+  margin-top: 2px;
+  color: var(--farbe-text-leise);
+  font-weight: 400;
+}
+
+@container (min-width: 761px) and (max-width: 1100px) {
+  .table-adapt .col-wide {
+    display: none;
+  }
+
+  .table-adapt .when-narrow {
+    display: block;
+  }
+}
+
 /* Spaltenbreiten ziehen (components/ColumnResize.tsx). Bezug für den Griff; angeheftete
    Köpfe (table-sticky, case-table) bleiben angeheftet, darum ohne Gewicht (:where). */
 :where(.col-resize-on) thead th {
