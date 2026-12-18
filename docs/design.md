@@ -279,7 +279,7 @@ Kopfzeile, Navigation, Seitentitel, Filter-Chips, Tabelle, Listeneintrag, Detail
 ## 6. Farben und Schrift
 
 - Schrift: Inter (Text), JetBrains Mono (Pfade, Werte, Befehle). Beide liegen in `frontend/src/fonts/` und werden von der Werkbank selbst ausgeliefert.
-- Kopfzeile dunkel (`#14213D`), Akzent Orange (`#F2A33A`), Primärfarbe Blau (`#1F57C3`), Hintergrund `#F5F6F8`.
+- Kopfzeile dunkel (`#14213D`), Akzent Orange (`#F2A33A`), Primärfarbe Blau (`#1F57C3`), Hintergrund `#EDF0F4` (seit 0.296.0, vorher `#F5F6F8`).
 - Heller und dunkler Modus: Farben stehen ausschließlich als Variablen in `frontend/src/styles.css` (`:root` und `:root[data-theme="dunkel"]`). Neue Farben immer in beiden Blöcken anlegen, nie direkt in einer Regel.
 - Farbthemes (seit 0.265.0): Werkbank (Standard, ohne Attribut), Petrol, Graphit, Aubergine und Hoher Kontrast, je hell und dunkel, in `frontend/src/farbthemes.css` (`:root[data-farben="…"]` und `…[data-theme="dunkel"]`). Ein Theme ändert nur die Grundfarben (Kopf, Primär, Link, Akzent, Flächen, Ränder, Text, Auswahl). Farben mit Bedeutung (Status, Bereichsfarben, Diagramme, Avatare) bleiben in jedem Theme gleich. Neue Grundfarben deshalb auch in jedem Theme anlegen; `src/farbthemes.test.ts` prüft die Kontraste. Die Akzentfarbe aus dem Branding gilt nur im Theme „Werkbank“.
 - Kontraste mindestens 4,5:1 für Text, 3:1 für Bedienelemente und große Schrift.
@@ -287,6 +287,18 @@ Kopfzeile, Navigation, Seitentitel, Filter-Chips, Tabelle, Listeneintrag, Detail
 - Inline-Styles (`style={…}`) nur für Werte, die aus Daten berechnet werden (Höhe einer Säule, Lage einer Markierung, Zahl der Spalten). Feste Maße gehören als Klasse in `styles.css`.
 - **Branding:** In der Verwaltung lassen sich Name, Akzentfarbe, Logos (für hellen und dunklen Hintergrund) und Favicon festlegen. Die Kopfzeile ist in beiden Darstellungen dunkel und zeigt deshalb das Logo für dunklen Hintergrund. Aus der Akzentfarbe leitet `frontend/src/branding.ts` Primärfarbe, Links und Auswahl ab und passt sie je Darstellung an, bis die Kontraste oben eingehalten sind. Text in der Kopfzeile nutzt `--farbe-auf-kopf`, Text auf der Primärfarbe `--farbe-auf-primaer`.
 - Die Werte stehen als CSS-Variablen am Anfang von `frontend/src/styles.css`.
+
+### Unterscheidbarkeit (seit 0.296.0)
+
+Bausteine müssen sich auf hellen Monitoren, Beamern und bei Farbsehschwäche voneinander abheben, nicht nur über einen Farbton.
+
+- **Knöpfe:** Nebenaktionen (`button-secondary`, `button-danger`) haben einen Rand in `--farbe-rand-kontrast` (mindestens 3:1 gegen die Fläche, WCAG 1.4.11). Leise Knöpfe (`button-ghost`) bleiben ohne Rand.
+- **Abschnitte:** Karten und Abschnitte (`--farbe-flaeche`) heben sich vom Seitengrund (`--farbe-grund`) mit mindestens 1,12:1 ab, ihr Rand (`--farbe-rand`) mit mindestens 1,4:1 gegen die Fläche. Keine Schatten.
+- **Listen:** Die Zeile unter der Maus (`--farbe-hover`) mit mindestens 1,08:1. Die gewählte Zeile (`--farbe-auswahl`, mindestens 1,2:1) hat zusätzlich einen Balken links (`--farbe-auswahl-balken`, Textfarbe der Auswahl), damit sie nicht nur an der Farbe hängt. Der Zeilenkopf einer Listenzeile (`th` in `.row-link`) hat die Fläche der Zeile, nicht die des Tabellenkopfs. Der Tabellenkopf hat darunter einen kräftigeren Rand.
+- **Hinweise (`hint-box`):** Streifen links (`--farbe-info-streifen`, `--farbe-warn-streifen`, `--farbe-bad-streifen`, `--farbe-ok-streifen`, mindestens 3:1) und ein Symbol je Art (Info, Warnung, Fehler, OK). Die Art ist damit auch ohne Farbe erkennbar. Das Symbol ist schmückend, der Text trägt die Aussage. Wer `hint-box` als Karte nutzt (z. B. `tool-result`), blendet Streifen und Symbol aus.
+- **Gesperrte Felder:** gestrichelter Rand zusätzlich zur grauen Fläche.
+- **Kopfzeile:** Linie unten (`--farbe-kopf-rand`), damit sie sich im dunklen Modus von der Seite abhebt.
+- Die Mindestwerte prüfen `src/styles-kontrast.test.ts` (Werkbank, hell und dunkel), `src/farbthemes.test.ts` (Themes, außer „Hoher Kontrast“, das über schwarze bzw. weiße Ränder trennt) und `src/branding.test.ts` (aus der Akzentfarbe abgeleitete Auswahl).
 
 ## 7. Texte
 

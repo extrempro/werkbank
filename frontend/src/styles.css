@@ -38,18 +38,20 @@
   --farbe-auf-primaer: #ffffff;
   --farbe-auf-kopf: #ffffff;
   --farbe-link: #1f57c3;
-  --farbe-grund: #f5f6f8;
+  --farbe-grund: #edf0f4;
   --farbe-flaeche: #ffffff;
-  --farbe-hover: #fafbfc;
+  --farbe-hover: #f0f4fa;
   --farbe-neutral-flaeche: #eef0f3;
-  --farbe-rand: #e3e6eb;
+  --farbe-rand: #d3d8e0;
   --farbe-rand-stark: #c9ced6;
   --farbe-rand-kontrast: #8a93a3;
   --farbe-trenner: #eef0f3;
   --farbe-text: #171a1f;
   --farbe-text-mittel: #3d4450;
   --farbe-text-leise: #4f5765;
-  --farbe-auswahl: #e8eefb;
+  --farbe-auswahl: #dbe5fa;
+  /* Balken links an der gewählten Zeile (design.md, „Unterscheidbarkeit“) */
+  --farbe-auswahl-balken: var(--farbe-auswahl-text);
   --farbe-auswahl-text: #163f8f;
   --farbe-zaehler: #b54708;
   --farbe-stern: #b54708;
@@ -69,6 +71,11 @@
   --farbe-gefahr: #b42318;
   --farbe-auf-gefahr: #fff;
   --farbe-info-rand: #9fb8ea;
+  /* Streifen links an Hinweisen, mindestens 3:1 gegen die Fläche */
+  --farbe-info-streifen: #1f57c3;
+  --farbe-warn-streifen: #b26a00;
+  --farbe-ok-streifen: #1e7a45;
+  --farbe-bad-streifen: #b42318;
   --farbe-ki-flaeche: #efe7fb;
   --farbe-ki-text: #5b2a9a;
   /* Blase der Info-Symbole: hell weiß mit Rahmen, dunkel etwas heller als die Fläche */
@@ -116,18 +123,18 @@
   --farbe-primaer: #2f66d6;
   --farbe-primaer-dunkel: #2456bd;
   --farbe-link: #8fb4ff;
-  --farbe-grund: #0f131a;
+  --farbe-grund: #0b0e14;
   --farbe-flaeche: #171c26;
-  --farbe-hover: #1d2430;
+  --farbe-hover: #212a38;
   --farbe-neutral-flaeche: #2a3140;
-  --farbe-rand: #2a3140;
+  --farbe-rand: #353e4f;
   --farbe-rand-stark: #3d4758;
   --farbe-rand-kontrast: #7a8496;
   --farbe-trenner: #232a37;
   --farbe-text: #e8ebf0;
   --farbe-text-mittel: #c5cbd6;
   --farbe-text-leise: #a7b0bf;
-  --farbe-auswahl: #1d2c4d;
+  --farbe-auswahl: #20325a;
   --farbe-auswahl-text: #b3ccff;
   --farbe-zaehler: #b54708;
   --farbe-stern: #f2a33a;
@@ -146,6 +153,10 @@
   --farbe-gefahr: #c0392b;
   --farbe-auf-gefahr: #fff;
   --farbe-info-rand: #4a6bb0;
+  --farbe-info-streifen: #6f9cf0;
+  --farbe-warn-streifen: #c98a2b;
+  --farbe-ok-streifen: #4fc274;
+  --farbe-bad-streifen: #f07a70;
   --farbe-ki-flaeche: #2e2247;
   --farbe-ki-text: #d9c6fa;
   --farbe-blase: #222a38;
@@ -720,6 +731,7 @@ a {
 }
 
 .app-header {
+  border-bottom: 1px solid var(--farbe-kopf-rand);
   display: flex;
   align-items: center;
   gap: 16px;
@@ -1981,7 +1993,8 @@ a {
 .button-secondary {
   background: var(--farbe-flaeche);
   color: var(--farbe-text);
-  border-color: var(--farbe-rand-stark);
+  /* Rand mit mindestens 3:1, damit der Knopf als Knopf erkennbar ist (WCAG 1.4.11) */
+  border-color: var(--farbe-rand-kontrast);
 }
 
 /* Filter */
@@ -2045,6 +2058,10 @@ td {
   text-align: left;
   vertical-align: top;
   border-bottom: 1px solid var(--farbe-rand);
+}
+
+thead th {
+  border-bottom-color: var(--farbe-rand-stark);
 }
 
 th {
@@ -3403,12 +3420,35 @@ details summary {
 }
 
 .hint-box {
+  --hint-streifen: var(--farbe-info-streifen);
+  --hint-symbol: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z'/%3E%3Cpath d='M12 11v5'/%3E%3Cpath d='M12 8h.01'/%3E%3C/svg%3E");
+  position: relative;
   margin: 0;
-  padding: 12px 16px;
-  border-radius: 10px;
+  padding: 12px 16px 12px 44px;
+  border-radius: 0 10px 10px 0;
+  border-left: 4px solid var(--hint-streifen);
   background: var(--farbe-info-flaeche);
   color: var(--farbe-info-text);
   font-size: 0.875rem;
+}
+
+/* Art des Hinweises nicht nur über die Farbe: Streifen links und Symbol (design.md,
+   „Unterscheidbarkeit“). Das Symbol ist rein schmückend, der Text trägt die Aussage. */
+.hint-box::before {
+  content: "";
+  position: absolute;
+  top: 13px;
+  left: 14px;
+  width: 18px;
+  height: 18px;
+  background: var(--hint-streifen);
+  mask: var(--hint-symbol) center / contain no-repeat;
+}
+
+@media (forced-colors: active) {
+  .hint-box::before {
+    background: CanvasText;
+  }
 }
 
 .hint-box p {
@@ -3416,18 +3456,22 @@ details summary {
 }
 
 .hint-warn {
+  --hint-streifen: var(--farbe-warn-streifen);
+  --hint-symbol: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 4l9 16H3z'/%3E%3Cpath d='M12 10v4'/%3E%3Cpath d='M12 17h.01'/%3E%3C/svg%3E");
   background: var(--farbe-warn-flaeche);
-  border: 1px solid var(--farbe-warn-rand);
   color: var(--farbe-warn-text);
 }
 
 .hint-bad {
+  --hint-streifen: var(--farbe-bad-streifen);
+  --hint-symbol: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z'/%3E%3Cpath d='M9 9l6 6'/%3E%3Cpath d='M15 9l-6 6'/%3E%3C/svg%3E");
   background: var(--farbe-bad-flaeche);
   color: var(--farbe-bad-text);
 }
 
 .hint-ok {
-  border-color: var(--farbe-ok-text);
+  --hint-streifen: var(--farbe-ok-streifen);
+  --hint-symbol: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z'/%3E%3Cpath d='M8 12l3 3 5-6'/%3E%3C/svg%3E");
   background: var(--farbe-ok-flaeche);
   color: var(--farbe-ok-text);
 }
@@ -3928,7 +3972,7 @@ details summary {
 
 .button-danger {
   background: var(--farbe-flaeche);
-  border-color: var(--farbe-rand-stark);
+  border-color: var(--farbe-rand-kontrast);
   color: var(--farbe-bad-text);
 }
 
@@ -5615,6 +5659,11 @@ html {
   border: 1px solid var(--farbe-rand);
   border-radius: var(--radius);
   background: var(--farbe-flaeche);
+}
+
+/* Ergebnis als Karte, kein Hinweis: ohne Streifen und Symbol */
+.hint-box.tool-result::before {
+  content: none;
 }
 
 .tool-result p {
@@ -9759,9 +9808,21 @@ td > .budget-row-actions {
   background: var(--farbe-hover);
 }
 
+/* Zeilenkopf einer Listenzeile wie die Zeile, nicht wie der Tabellenkopf (sonst wirkt die erste
+   Zelle markiert) */
+.row-link > th {
+  background: var(--farbe-flaeche);
+}
+
 .row-link.is-selected > td,
 .row-link.is-selected > th {
   background: var(--farbe-auswahl);
+}
+
+/* Gewählte Zeile nicht nur über die Farbe: Balken links an der ersten Zelle */
+.row-link.is-selected > :first-child,
+.fg-table tr.is-selected > :first-child {
+  box-shadow: inset 3px 0 0 var(--farbe-auswahl-balken);
 }
 
 .row-link:hover > th a[href],
@@ -14119,7 +14180,7 @@ input[type="file"] {
 
 .zbx-findings {
   margin: 0;
-  padding-left: 2rem;
+  padding-left: 4rem;
 }
 
 .zbx-site-select {
@@ -19108,6 +19169,7 @@ textarea.field-control {
 }
 
 .field-control:disabled {
+  border-style: dashed;
   background: var(--farbe-neutral-flaeche);
   color: var(--farbe-text-leise);
 }

@@ -40,6 +40,36 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.296.0",
+    date: "2026-12-18",
+    summary: "Knöpfe, Abschnitte, Auswahl und Hinweise heben sich deutlicher voneinander ab.",
+    sections: [
+      {
+        area: "Überall",
+        entries: [
+          "Knöpfe wie „Exportieren“ oder „Löschen“ haben einen deutlichen Rand und sehen nicht mehr wie Text aus.",
+          "Abschnitte heben sich klarer vom Hintergrund der Seite ab, auch auf hellen Bildschirmen und am Beamer.",
+          "In Listen siehst du besser, über welcher Zeile die Maus steht. Die gerade geöffnete Zeile hat links einen Balken.",
+          "Hinweise haben links einen farbigen Streifen und ein Zeichen: Info, Warnung, Fehler oder alles in Ordnung. So erkennst du die Art auch ohne Farbe.",
+          "Gesperrte Felder haben einen gestrichelten Rand.",
+          "Das gilt auch in der dunklen Darstellung und in den Farbthemen.",
+        ],
+        images: [
+          {
+            file: "0.296.0-unterscheidung-vorher.webp",
+            alt: "Hardware-Liste vorher: Knöpfe mit kaum sichtbarem Rand, Abschnitt hebt sich kaum vom Hintergrund ab.",
+            label: "Vorher",
+          },
+          {
+            file: "0.296.0-unterscheidung-nachher.webp",
+            alt: "Hardware-Liste nachher: Knöpfe mit deutlichem Rand, Abschnitt klar vom Hintergrund abgesetzt.",
+            label: "Nachher",
+          },
+        ],
+      },
+    ],
+  },
+  {
     version: "0.295.1",
     date: "2026-12-17",
     summary: "Das Handbuch zum IT-Budget spricht nicht mehr vom Festschreiben.",

@@ -9,6 +9,7 @@ Status: ✅ erfüllt · ⚠️ teilweise · ❌ offen · n/a nicht anwendbar
 
 | Bereich | Prüfpunkt | Status | Notiz |
 |---|---|---|---|
+| Unterscheidbarkeit | Bedienelemente und Zustände nicht nur über Farbe, Grenzen mit 3:1 (1.4.1, 1.4.11) | ✅ | Seit 0.296.0: Nebenknöpfe mit Rand in `--farbe-rand-kontrast` (3,1:1 hell, 4,5:1 dunkel), gewählte Zeile mit Balken links (Textfarbe der Auswahl, mind. 4,5:1), Hinweise mit Streifen (mind. 3:1) und Symbol je Art, gesperrte Felder gestrichelt; Abschnitte, Ränder und Hover-Zeilen mit Mindestabstufung. Festgehalten in `styles-kontrast.test.ts`, `farbthemes.test.ts`, `branding.test.ts`; design.md „Unterscheidbarkeit“ |
 | Tastatur | Alle Funktionen per Tastatur bedienbar, keine Tastaturfallen | ⚠️ | Nur native Bedienelemente (Links, Buttons, Formularfelder); scrollbare Tabellen sind fokussierbar. Manuelle Prüfung offen |
 | Tastatur | Fokusreihenfolge logisch | ⚠️ | Reihenfolge folgt dem Dokument; manuelle Prüfung offen |
 | Fokus | Fokus jederzeit sichtbar und nicht verdeckt (2.4.11) | ⚠️ | Einheitlicher Fokusrahmen in `styles.css` (`--farbe-fokus`, 3 px, seit 0.289 im hellen Thema dunkles Orange mit mind. 4,6:1 gegen Fläche, Seitengrund und Auswahl, in Kopfleiste, Anmeldeseite und dunklem Thema helles Orange; 1.4.11); am Handy `scroll-padding-bottom`, damit Fokus und Sprungziele nicht unter der Leiste unten landen (seit 0.174); manuelle Prüfung offen |

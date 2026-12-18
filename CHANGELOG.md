@@ -4,6 +4,12 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.296.0] – 2026-12-18
+
+### Geändert
+
+- **Bausteine besser unterscheidbar:** Nebenknöpfe (`button-secondary`, `button-danger`) mit Rand in `--farbe-rand-kontrast` (3,1:1 statt 1,6:1), Seitengrund und Ränder kräftiger (`--farbe-grund` `#edf0f4`, `--farbe-rand` `#d3d8e0`, dunkel `#0b0e14`/`#353e4f`), Hover-Zeile und Auswahl deutlicher, gewählte Zeile mit Balken links (`--farbe-auswahl-balken`), Hinweise (`hint-box`) mit Streifen links und Symbol je Art, gesperrte Felder gestrichelt, Linie unter der Kopfzeile, Zeilenkopf in Listen mit der Fläche der Zeile. Themes Petrol, Graphit und Aubergine entsprechend nachgezogen; das Branding färbt die Auswahl so weit ein, dass sie sich abhebt, und misst gegen den neuen Grund. Mindestwerte in `styles-kontrast.test.ts`, `farbthemes.test.ts` und `branding.test.ts`; design.md „Unterscheidbarkeit“, WCAG-Nachweis.
+
 ## [0.295.1] – 2026-12-17
 
 ### Geändert
