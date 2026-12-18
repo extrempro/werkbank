@@ -4,6 +4,12 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.296.1] – 2026-12-18
+
+### Behoben
+
+- **IT-Bestand › Hardware: Umbruch mitten im Wort:** Bei mittlerer Breite (z. B. 1280 px Fenster) drückte die Tabelle die Spalte „Art“ so schmal, dass „Monitor“ mitten im Wort umbrach. Neuer gemeinsamer Baustein `table-adapt` mit `col-wide` und Unterzeile `when-narrow` (Container-Query 761–1100 px, design.md „Breite Tabellen“): „Art“, „Herkunft“ und „Garantie bis“ stehen dort unter dem Gerät.
+
 ## [0.296.0] – 2026-12-18
 
 ### Geändert

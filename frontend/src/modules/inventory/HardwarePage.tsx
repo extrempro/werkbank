@@ -767,7 +767,7 @@ export function HardwarePage({ roles }: { roles: readonly string[] }) {
             aria-label="Liste der Geräte"
             tabIndex={0}
           >
-            <table ref={columnsRef} className="table-cards" role="table">
+            <table ref={columnsRef} className="table-cards table-adapt" role="table">
               <caption className="visually-hidden">Geräte im IT-Bestand</caption>
               <thead role="rowgroup">
                 <tr role="row">
@@ -785,7 +785,7 @@ export function HardwarePage({ roles }: { roles: readonly string[] }) {
                   <SortHeader state={sortGroup} sortKey="geraet">
                     Gerät
                   </SortHeader>
-                  <SortHeader state={sortGroup} sortKey="art">
+                  <SortHeader state={sortGroup} sortKey="art" className="col-wide">
                     Art
                   </SortHeader>
                   <SortHeader state={sortGroup} sortKey="modell">
@@ -800,10 +800,10 @@ export function HardwarePage({ roles }: { roles: readonly string[] }) {
                   <SortHeader state={sortGroup} sortKey="standort">
                     Standort
                   </SortHeader>
-                  <SortHeader state={sortGroup} sortKey="herkunft">
+                  <SortHeader state={sortGroup} sortKey="herkunft" className="col-wide">
                     Herkunft
                   </SortHeader>
-                  <SortHeader state={sortGroup} sortKey="garantie">
+                  <SortHeader state={sortGroup} sortKey="garantie" className="col-wide">
                     Garantie bis
                   </SortHeader>
                 </tr>
@@ -849,8 +849,18 @@ export function HardwarePage({ roles }: { roles: readonly string[] }) {
                             {device.status === "ausgemustert" && (
                               <span className="pill pill-neutral">ausgemustert</span>
                             )}
+                            {/* Bei mittlerer Breite rücken Art, Herkunft und Garantie hierher */}
+                            <span className="when-narrow small cell-sub">
+                              {device.kind} · {SOURCE_LABELS[device.source] ?? device.source}
+                              {device.warranty_end &&
+                                ` · Garantie bis ${formatDay(device.warranty_end)}`}{" "}
+                              <WarrantyPill
+                                end={device.warranty_end}
+                                status={device.warranty_status}
+                              />
+                            </span>
                           </th>
-                          <td role="cell" data-label="Art">
+                          <td role="cell" data-label="Art" className="col-wide">
                             {device.kind}
                           </td>
                           <td role="cell" data-label="Hersteller und Modell">
@@ -865,10 +875,10 @@ export function HardwarePage({ roles }: { roles: readonly string[] }) {
                           <td role="cell" data-label="Standort">
                             {device.place ?? "–"}
                           </td>
-                          <td role="cell" data-label="Herkunft">
+                          <td role="cell" data-label="Herkunft" className="col-wide">
                             {SOURCE_LABELS[device.source] ?? device.source}
                           </td>
-                          <td role="cell" data-label="Garantie bis">
+                          <td role="cell" data-label="Garantie bis" className="col-wide">
                             {device.warranty_end ? formatDay(device.warranty_end) : null}
                             <WarrantyPill
                               end={device.warranty_end}
