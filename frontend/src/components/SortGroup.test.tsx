@@ -59,6 +59,10 @@ describe("SortGroup", () => {
       "aria-sort",
       "ascending",
     );
+    // Richtung als Symbol aus Icon.tsx, kein Schriftzeichen (design.md, „Symbole auf Knöpfen“)
+    const sortButton = screen.getByRole("button", { name: "Name" });
+    expect(sortButton.querySelector("svg.icon")).toBeTruthy();
+    expect(sortButton.textContent).toBe("Name");
     fireEvent.change(screen.getByLabelText("Gruppieren"), { target: { value: "monat" } });
     expect(window.location.search).toBe("?sortierung=name-auf&gruppe=monat");
     unmount();

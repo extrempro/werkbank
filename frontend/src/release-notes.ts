@@ -40,6 +40,20 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.296.2",
+    date: "2026-12-18",
+    summary: "Sortierpfeile und Haken sehen aus wie die übrigen Symbole.",
+    sections: [
+      {
+        area: "Überall",
+        entries: [
+          "Der Pfeil neben einer sortierten Spalte ist jetzt ein Liniensymbol wie die anderen Symbole der Werkbank.",
+          "In den Dienstlisten der Lizenzpakete stehen Haken und Kreuz ebenfalls als Symbole.",
+        ],
+      },
+    ],
+  },
+  {
     version: "0.296.1",
     date: "2026-12-18",
     summary: "Die Hardware-Liste bricht Wörter nicht mehr mitten im Wort um.",

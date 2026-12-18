@@ -267,7 +267,7 @@ export function SortHeader<S extends string, G extends string>({
     >
       <button type="button" className="th-sort" onClick={() => state.toggle(sortKey)}>
         {children}
-        <span aria-hidden="true">{on ? (state.sort.up ? " ▲" : " ▼") : ""}</span>
+        {on && <Icon name={state.sort.up ? "pfeil-hoch" : "pfeil-runter"} small />}
       </button>
     </th>
   );
