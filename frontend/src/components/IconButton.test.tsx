@@ -47,6 +47,8 @@ const ONLY_SYMBOL = /^(×|✕|✖|↑|↓|←|→|‹|›|▾|▸|▴|◂|\+|−
 const SYMBOL_IN_TAG = />\s*(×|✕|✖|↑|↓|‹|›|▾|▸|\+|−)\s*</;
 const LEADING = /^(‹|←|↑|↓|\+) [A-ZÄÖÜ{]/;
 const TRAILING = /[a-zäöüß}] (›|→|↓)$/;
+// Zeichen als Text in Anführungszeichen, z. B. die Sortierrichtung im Spaltenkopf
+const QUOTED = /["'`]\s*(×|✕|▲|▼|▴|▾|↑|↓)\s*["'`]/;
 // Zeichen als Inhalt, nicht als Knopf: Kreuzprodukt im SQL-Diagramm, Menüpfad im Fließtext
 const ALLOWED = ["tools/sql-format/SqlTool.tsx", "tools/cert-decode/CertDecodeTool.tsx"];
 
@@ -64,7 +66,8 @@ describe("Symbole auf Knöpfen", () => {
           ONLY_SYMBOL.test(trimmed) ||
           SYMBOL_IN_TAG.test(line) ||
           LEADING.test(trimmed) ||
-          TRAILING.test(trimmed)
+          TRAILING.test(trimmed) ||
+          QUOTED.test(line)
         ) {
           found.push(`${path}:${index + 1}: ${trimmed}`);
         }

@@ -109,7 +109,7 @@ function label(cell: HTMLTableCellElement): string {
   for (const extra of copy.querySelectorAll(".info-tip, .col-resize")) {
     extra.remove();
   }
-  return (copy.textContent ?? "").replace(/[▲▼]/g, "").replace(/\s+/g, " ").trim() || "Spalte";
+  return (copy.textContent ?? "").replace(/\s+/g, " ").trim() || "Spalte";
 }
 
 export interface ColumnResize {

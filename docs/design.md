@@ -186,6 +186,7 @@ Für Listen, in denen Einträge einzeln geprüft und entschieden werden: Abweich
 - **Nur Symbol** bei allgemein bekannten Aktionen: Schließen, Entfernen in einer Dateikarte, Suche leeren, Nach oben/unten, Spalte hinzufügen am Tabellenrand. **Sonst Symbol und Text**: das Symbol (`<Icon name="…" small />`) vor dem Text, bei „Nächste“, „weiter“ und Verweisen dahinter; das Element bekommt die Klasse `with-icon`. Ein Symbol nur, wo es beim Erkennen hilft, nie zur Zierde an jedem Knopf.
 - Auf- und zuklappen: `pfeil-rechts` (zu) bzw. `pfeil-unten` (auf) vor dem Text, `aria-expanded` am Knopf.
 - Ein Test (`components/IconButton.test.tsx`) findet Schriftzeichen als Symbol im Code und schlägt fehl.
+- Seit 0.296.2 auch die Sortierrichtung in Spaltenköpfen (`SortHeader`: `pfeil-hoch`/`pfeil-runter`) und die An/Aus-Zeichen in Dienstlisten der Lizenzpakete (`haken`/`schliessen`). Der Test in `components/IconButton.test.tsx` findet solche Zeichen auch als Text in Anführungszeichen.
 
 ### Bestätigen
 

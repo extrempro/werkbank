@@ -4,6 +4,12 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.296.2] – 2026-12-18
+
+### Behoben
+
+- **Symbole statt Schriftzeichen:** Die Sortierrichtung in Spaltenköpfen (`SortHeader`) zeigte ▲/▼, die Dienstlisten der Lizenzpakete ✓/✕. Beides jetzt mit Symbolen aus `Icon.tsx` (`pfeil-hoch`, `pfeil-runter`, `haken`, `schliessen`), wie in design.md „Symbole auf Knöpfen“ verlangt. Der Prüftest in `IconButton.test.tsx` erkennt solche Zeichen jetzt auch als Text in Anführungszeichen.
+
 ## [0.296.1] – 2026-12-18
 
 ### Behoben
