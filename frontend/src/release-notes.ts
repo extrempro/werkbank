@@ -40,6 +40,19 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.296.3",
+    date: "2026-12-18",
+    summary: "Meldungen nach dem Speichern verdecken keine Knöpfe unten mehr.",
+    sections: [
+      {
+        area: "Überall",
+        entries: [
+          "Die Meldung nach dem Speichern oder Senden lag manchmal über Knöpfen am unteren Rand, zum Beispiel über „Antworten“ in einem Ticket, und blieb stehen, solange die Maus darauf zeigte. Jetzt erscheint sie über solchen Leisten, und die Knöpfe bleiben frei.",
+        ],
+      },
+    ],
+  },
+  {
     version: "0.296.2",
     date: "2026-12-18",
     summary: "Sortierpfeile und Haken sehen aus wie die übrigen Symbole.",

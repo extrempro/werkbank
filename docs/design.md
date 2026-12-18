@@ -204,7 +204,7 @@ Jede Aktion mit Folgen fragt vorher in einem **Bestätigungsdialog** nach (`comp
 Gilt auf PC, Tablet und Handy.
 
 - Jede Rückmeldung nach einer Aktion (gespeichert, gelöscht, gesendet, Fehler) erscheint **immer im sichtbaren Bereich**, unabhängig davon, wie lang die Seite ist und wo gerade gescrollt ist. Eine Meldung nur an der Stelle im Formular reicht nicht, wenn sie außerhalb des Bildschirms liegen kann.
-- Ort: fest am Bildschirmrand, nicht über der Kopfzeile und nicht unter der Leiste unten auf dem Handy; sie verdeckt keine Knöpfe dauerhaft.
+- Ort: fest am Bildschirmrand, nicht über der Kopfzeile und nicht unter der Leiste unten auf dem Handy; sie verdeckt keine Knöpfe dauerhaft. Haftet unten eine Leiste (Antwortleiste der Tickets, Knöpfe einer Maske, Auswahlleiste, Tabellenleiste der Doku), steht die Meldung darüber (seit 0.296.3, `BOTTOM_BARS` in `components/Feedback.tsx`; neue haftende Leisten bekommen `data-leiste-unten`). Sonst stünde die Maus beim Klick auf einen Knopf der Leiste auf der Meldung, die dann pausiert und stehen bleibt.
 - Erfolg: `role="status"`, verschwindet nach einigen Sekunden von selbst und lässt sich vorher schließen.
 - Fehler: `role="alert"`, bleibt stehen, bis man sie schließt oder die Aktion wiederholt; sagt, was passiert ist und was man tun kann.
 - Feldfehler bleiben zusätzlich am Feld (mit `aria-describedby`), damit man weiß, was zu korrigieren ist.
