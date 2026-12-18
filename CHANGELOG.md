@@ -4,6 +4,12 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.296.3] – 2026-12-18
+
+### Behoben
+
+- **Rückmeldung verdeckte Knöpfe unten:** Die Meldung nach einer Aktion (z. B. „Die interne Notiz wurde gespeichert.“) lag unten mittig über haftenden Leisten wie der Antwortleiste der Tickets. Wer auf „Antworten“ zeigte, traf die Meldung; sie pausierte bei Hover und blieb stehen. `Feedback.tsx` misst jetzt unten haftende Leisten (`BOTTOM_BARS`: `ticket-composer`, `form-actions`, `selection-bar`, `doku-table-bar`, `[data-leiste-unten]`) und rückt die Meldung darüber, auch beim Scrollen. Ursache des wackeligen E2E-Tests „Tickets: Mail wird Ticket“ (am PC rund 2 von 5 Läufen rot).
+
 ## [0.296.2] – 2026-12-18
 
 ### Behoben
