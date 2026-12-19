@@ -149,3 +149,59 @@ def test_anonymize_clears_who_linked(db: Session, areas: dict[str, int]) -> None
     assert ina.get(f"{BASE}/tickets/{number}").json()["can_edit"] is False
     again = ina.post(f"{BASE}/tickets/{number}/dismiss/{drive['id']}", headers=HEADERS)
     assert again.status_code == 409
+
+
+def test_suggestion_edges_and_limits(db: Session, areas: dict[str, int]) -> None:
+    """Pfad nur als echter Pfad und nicht mitten im Wort; ausgeblendete Teams; strenge IDs."""
+    from werkbank.modules.responsibilities import api as zk_api
+    from werkbank.modules.responsibilities.models import Subject, Team
+
+    ina = client_for("Ina Beispiel", IT_EDITOR)
+    kurz = ina.post(f"{BASE}/drives", json={"name": "Pfadtest", "path": "tung"}).json()
+    mitte = ina.post(f"{BASE}/drives", json={"name": "Mitte", "path": r"\\nas-a\lan"}).json()
+    echt = ina.post(f"{BASE}/drives", json={"name": "Echt", "path": "//nas-a/Planung"}).json()
+    team = ina.post(
+        f"{BASE}/teams", json={"group_oid": "10000000-0000-4000-8000-000000000002"}
+    ).json()
+    number = new_ticket(
+        ina,
+        areas["it"],
+        subject="Buchhaltung",
+        body=r"Ordner \\nas-a\planung fehlt, nicht nas-a\lang.",
+    )["number"]
+    data = ina.get(f"{BASE}/tickets/{number}").json()
+    ids = {s["subject_id"] for s in data["suggestions"]}
+    assert echt["id"] in ids
+    assert kurz["id"] not in ids and mitte["id"] not in ids
+    assert (
+        ina.post(
+            f"{BASE}/tickets/{number}/links", json={"subject_id": True}, headers=HEADERS
+        ).status_code
+        == 422
+    )
+    assert (
+        ina.post(
+            f"{BASE}/tickets/{number}/links", json={"subject_id": str(echt["id"])}, headers=HEADERS
+        ).status_code
+        == 422
+    )
+    # Ausgeblendetes Team: nicht verknüpfbar
+    team_id = db.scalar(select(Subject.team_id).where(Subject.id == team["id"]))
+    db.get(Team, team_id).gone = True  # type: ignore[union-attr]
+    db.commit()
+    gone = ina.post(
+        f"{BASE}/tickets/{number}/links", json={"subject_id": team["id"]}, headers=HEADERS
+    )
+    assert gone.status_code == 422
+    # „Passt nicht“ im Audit-Log
+    ina.post(f"{BASE}/tickets/{number}/dismiss/{echt['id']}", headers=HEADERS)
+    actions = set(db.scalars(select(AuditLog.action).where(AuditLog.module == "zustaendigkeiten")))
+    assert "zustaendigkeiten.ticket_vorschlag_abgelehnt" in actions
+    # Höchstzahl Laufwerke
+    original = zk_api.ENTRIES_MAX
+    zk_api.ENTRIES_MAX = 3
+    try:
+        full = ina.post(f"{BASE}/drives", json={"name": "Zu viel"})
+        assert full.status_code == 422
+    finally:
+        zk_api.ENTRIES_MAX = original

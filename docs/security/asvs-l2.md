@@ -441,6 +441,24 @@ Geändert: `modules/responsibilities` um Teams aus Entra erweitert (`teams.py` m
 
 **Ohne Fund geprüft:** Lesen mit `Bestand.*` und `Software.*`, andere Rollen 403; Teams suchen, eintragen, abgleichen, austragen und Personen an Teams pflegen nur mit `Bestand.Editor` (auch über Kreuz und in Mehrfachaktionen); Herkunftsprüfung; Abgleich auf Laufwerk, Software oder unbekannte Kennung 404, ungültige Kennungen 422; Personen über fremde Gegenstände 404; Besitzer über die API nicht änderbar; `group_oid` nur als Objekt-ID (Groß/Klein angeglichen), Pfadteile und OData in der Kennung 422; Graph-Adressen nur aus geprüften Objekt-IDs, Folgeseiten auf den Graph-Host begrenzt, keine Weiterleitungen, `$search` ohne Anführungszeichen und Backslash, `$filter` fest; gleichzeitiges Eintragen desselben Teams ein 201, sonst 409; Rollen-Prüfregeln für Teams; Austragen nimmt Besitzer und Zuständigkeiten mit, Software 422; Export nur mit Text-Zellen; Migration 0153 hin, zurück (nur Teams fallen weg) und wieder hin, `alembic check` ohne Abweichung; Ersatz-Teams nur ohne Verbindung zu Entra und nur in Test oder Entwicklung mit Test-Login, der tägliche Auftrag nur mit eingerichteter Verbindung; Ausgabe nur als Text.
 
+
+## Nachprüfung vom 19.12.2026 (0.299.0: Laufwerke und Teams am Ticket)
+
+Geändert: `modules/responsibilities/tickets_api.py` (Verknüpfen von Laufwerken und Teams mit Tickets, Vorschlag aus Name und Pfad, „Passt nicht“, verknüpfte Tickets am Eintrag), Router in `main.py`, Migration 0154 (`responsibility_ticket_links`, `responsibility_ticket_dismissals`), `tickets/retention.py` (Anonymisieren leert, wer Software, Laufwerke oder Teams verknüpft hat), Höchstzahl für Laufwerke und Teams. Geprüft gegen die laufende Instanz mit zwei Ticket-Bereichen und allen Rollenkombinationen, dazu unabhängiger Prüfer.
+
+| # | Fund | Schwere | Stand |
+|---|---|---|---|
+| P106 | Keine Höchstzahl für Laufwerke und Teams; Vorschlag und Auswahl im Ticket wuchsen mit jedem Eintrag (2000 Laufwerke: 0,65 s und 320 KB je Aufruf). Nur mit `Bestand.Editor`. | niedrig | ✅ Höchstens 1000 Laufwerke und 1000 Teams (422, beim Laufwerk mit Sperre gegen gleichzeitiges Anlegen); Kandidaten je Aufruf nur einmal gelesen; Test |
+| P107 | Ein kurzer Pfad (z. B. „tung“) wurde mitten in Wörtern erkannt und als sicherster Vorschlag ganz oben angezeigt. | niedrig | ✅ Pfad zählt nur mit Trennzeichen und als ganzes Stück (nicht mitten im Wort), `/` und `\` gleich; Test |
+| P108 | Teams, die es in Entra nicht mehr gibt, ließen sich über die API verknüpfen. | niedrig | ✅ Verknüpfen 422; Lösen und „Passt nicht“ bleiben möglich; Test |
+| P109 | Zwischen Prüfung und Schreiben konnte das Anonymisieren laufen; der Name, wer verknüpft hat, wäre stehen geblieben. | niedrig | ✅ Ticket beim Ändern gesperrt (`FOR UPDATE`) und danach erneut geprüft (409) |
+| P110 | „Passt nicht“ stand nicht im Audit-Log. | Info | ✅ `zustaendigkeiten.ticket_vorschlag_abgelehnt`; Test |
+| P111 | Verknüpfte Tickets am Eintrag: Grenze von 500 griff vor dem Filtern nach Bereichen, die Anzahl verborgener Tickets konnte zu klein sein. | Info | ✅ Erst nach sichtbaren Bereichen filtern, verborgene getrennt zählen |
+| P112 | `subject_id` nahm `true` und Zahlen als Text an. | Info | ✅ Strenge Prüfung (`strict`); Test |
+| P113 | Wer verknüpft hat, steht nur als Name ohne Objekt-ID. | Info | Bewusst so: wird nirgends angezeigt (keine Personenanzeige nötig), dient nur der Nachvollziehbarkeit neben dem Audit-Log; beim Anonymisieren geleert |
+
+**Ohne Fund geprüft:** Ohne IT-Rolle (`Bestand.*`/`Software.*`) alle Endpunkte 403, auch für nicht vorhandene Tickets (keine Aufzählung); Tickets fremder Bereiche 404 wie nicht vorhandene; Verknüpfen nur mit Bearbeitungsrecht im Ticket-Bereich; Software-Einträge lassen sich hier nicht verknüpfen (422); anonymisierte Tickets 409, beim Lesen ohne Vorschläge und Auswahl; Anonymisieren leert den Namen (auch bei Software-Verknüpfungen, bisher übersehen); 20 gleichzeitige Verknüpfungen ergeben einmal 201, sonst 409, nie 500; „Passt nicht“ und Löschen parallel ohne 500; CSRF (fremder Origin, `null`, `text/plain`) 403; keine Regex-Einschleusung (Namen und Pfade mit `re.escape`), Laufzeit linear; am Eintrag aus fremden Bereichen nur die Anzahl; Migration mit `ON DELETE CASCADE`, eindeutig je Ticket und Eintrag, Rückweg vollständig; keine Benachrichtigung.
+
 ## Stand je ASVS-Kapitel (5.0.0)
 
 | Kapitel | Stand | Umsetzung und Belege |

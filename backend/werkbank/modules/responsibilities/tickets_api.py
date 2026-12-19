@@ -12,7 +12,7 @@ from datetime import datetime
 
 from fastapi import APIRouter, HTTPException, Request, status
 from pydantic import BaseModel, Field
-from sqlalchemy import delete, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
 from werkbank.core.audit import write_audit
@@ -50,13 +50,15 @@ def _words(word: str) -> re.Pattern[str]:
     return re.compile(rf"(?<!\w){re.escape(word.casefold())}(?!\w)")
 
 
-def _path_forms(path: str) -> list[str]:
-    """Pfad als Vergleichsformen: vollständig und ohne führende Schrägstriche (nas-a\\planung)."""
-    clean = path.strip().casefold().replace("/", "\\")
-    if len(clean) < NAME_MIN:
-        return []
-    bare = clean.lstrip("\\")
-    return [form for form in {clean, bare} if len(form) >= NAME_MIN]
+def _path_pattern(path: str) -> re.Pattern[str] | None:
+    """Pfad mit oder ohne führende Schrägstriche, nicht mitten in einem Wort.
+
+    Nur echte Pfade (mit Trennzeichen nach dem Anfang), sonst träfe ein kurzer Pfad wie „tung“
+    viele Tickets."""
+    bare = path.strip().casefold().replace("/", "\\").strip("\\")
+    if len(bare) < NAME_MIN or "\\" not in bare:
+        return None
+    return re.compile(rf"(?<!\w){re.escape(bare)}(?!\w)")
 
 
 class ReasonOut(BaseModel):
@@ -118,17 +120,23 @@ def _candidates(db: Session) -> list[tuple[int, str, str, str]]:
     return rows
 
 
-def suggestions(db: Session, ticket: Ticket, skip: set[int]) -> list[SuggestionOut]:
+def suggestions(
+    db: Session,
+    ticket: Ticket,
+    skip: set[int],
+    candidates: list[tuple[int, str, str, str]] | None = None,
+) -> list[SuggestionOut]:
     """Laufwerke und Teams, deren Name oder Pfad im Ticket steht (Betreff, erste Nachricht)."""
     text = ticket_text(db, ticket)
     found: list[SuggestionOut] = []
-    for subject_id, kind, name, path in _candidates(db):
+    for subject_id, kind, name, path in candidates if candidates is not None else _candidates(db):
         if subject_id in skip:
             continue
         reasons: list[ReasonOut] = []
         if len(name.strip()) >= NAME_MIN and _words(name.strip()).search(text):
             reasons.append(ReasonOut(word=name, kind="name"))
-        if any(form in text for form in _path_forms(path)):
+        pattern = _path_pattern(path)
+        if pattern is not None and pattern.search(text.replace("/", "\\")):
             reasons.append(ReasonOut(word=path, kind="pfad"))
         if reasons:
             found.append(
@@ -171,11 +179,12 @@ def _out(db: Session, access: TicketAccess, ticket: Ticket) -> TicketResponsibil
             )
         )
     editable = access.can_edit(ticket.area_id) and ticket.anonymized_at is None
+    candidates = _candidates(db) if editable else []
     choices = (
         sorted(
             (
                 ChoiceOut(subject_id=subject_id, kind=kind, title=name)
-                for subject_id, kind, name, _ in _candidates(db)
+                for subject_id, kind, name, _ in candidates
                 if subject_id not in linked_ids
             ),
             key=lambda c: (c.kind, c.title.casefold()),
@@ -186,7 +195,7 @@ def _out(db: Session, access: TicketAccess, ticket: Ticket) -> TicketResponsibil
     return TicketResponsibilitiesOut(
         can_edit=editable,
         linked=linked,
-        suggestions=suggestions(db, ticket, linked_ids | dismissed) if editable else [],
+        suggestions=suggestions(db, ticket, linked_ids | dismissed, candidates) if editable else [],
         choices=choices,
     )
 
@@ -201,7 +210,7 @@ def ticket_responsibilities(
 
 
 class LinkIn(BaseModel):
-    subject_id: int = Field(ge=1, le=2_000_000_000)
+    subject_id: int = Field(ge=1, le=2_000_000_000, strict=True)
 
 
 def _editable(db: Session, access: TicketAccess, number: int) -> Ticket:
@@ -209,10 +218,17 @@ def _editable(db: Session, access: TicketAccess, number: int) -> Ticket:
     ticket = _visible_ticket(db, access, number, write=True)
     if not access.can_edit(ticket.area_id):
         raise forbidden("Verknüpfen darf, wer das Ticket bearbeiten darf.")
+    # Sperren, damit das Anonymisieren nicht zwischen Prüfung und Schreiben läuft
+    db.refresh(ticket, with_for_update=True)
+    if ticket.anonymized_at is not None:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Das Ticket ist anonymisiert und lässt sich nicht mehr ändern.",
+        )
     return ticket
 
 
-def _linkable(db: Session, subject_id: int) -> Subject:
+def _linkable(db: Session, subject_id: int, *, adding: bool = False) -> Subject:
     subject = db.get(Subject, subject_id)
     if subject is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Nicht gefunden")
@@ -221,6 +237,13 @@ def _linkable(db: Session, subject_id: int) -> Subject:
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail="Software verknüpfst du im Abschnitt „Software“ des Tickets.",
         )
+    if adding and subject.team_id is not None:
+        team = db.get(Team, subject.team_id)
+        if team is not None and team.gone:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                detail="Das Team gibt es in Entra nicht mehr.",
+            )
     return subject
 
 
@@ -249,7 +272,7 @@ def link(
     request: Request, number: TicketNumber, body: LinkIn, access: AccessDep, db: DbDep
 ) -> TicketResponsibilitiesOut:
     ticket = _editable(db, access, number)
-    subject = _linkable(db, body.subject_id)
+    subject = _linkable(db, body.subject_id, adding=True)
     exists = db.scalar(
         select(TicketLink.id).where(
             TicketLink.ticket_id == ticket.id, TicketLink.subject_id == subject.id
@@ -302,6 +325,8 @@ def dismiss(
     with _no_race(db):
         if db.get(TicketDismissal, (ticket.id, subject.id)) is None:
             db.add(TicketDismissal(ticket_id=ticket.id, subject_id=subject.id))
+            db.flush()
+            _audit(db, request, access, "ticket_vorschlag_abgelehnt", subject, ticket)
         db.commit()
     return _out(db, access, ticket)
 
@@ -329,19 +354,15 @@ def subject_tickets(subject_id: ItemId, access: AccessDep, db: DbDep) -> Subject
     _require_it(access)
     if db.get(Subject, subject_id) is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Nicht gefunden")
+    linked = select(Ticket).join(TicketLink, TicketLink.ticket_id == Ticket.id)
+    linked = linked.where(TicketLink.subject_id == subject_id)
+    visible = Ticket.area_id.in_(access.visible_areas)
+    hidden = db.scalar(select(func.count()).select_from(linked.where(~visible).subquery())) or 0
     tickets = db.scalars(
-        select(Ticket)
-        .join(TicketLink, TicketLink.ticket_id == Ticket.id)
-        .where(TicketLink.subject_id == subject_id)
-        .order_by(Ticket.updated_at.desc())
-        .limit(500)
+        linked.where(visible).order_by(Ticket.updated_at.desc(), Ticket.number.desc()).limit(500)
     ).all()
     items: list[SubjectTicketOut] = []
-    hidden = 0
     for ticket in tickets:
-        if not access.can_read(ticket.area_id):
-            hidden += 1
-            continue
         items.append(
             SubjectTicketOut(
                 number=ticket.number,
