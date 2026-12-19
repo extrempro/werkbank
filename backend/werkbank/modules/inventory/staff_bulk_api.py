@@ -141,11 +141,17 @@ def _position_plan(
     plan = Plan(delete=body.action == "loeschen")
     if body.action == "loeschen":
         devices = _hardware_counts(db, "position_id", [row.id for row in rows])
+        # Spät importiert: die Zuständigkeiten hängen selbst an den Stellen
+        from werkbank.modules.responsibilities.service import position_usage
+
+        responsible = position_usage(db, [row.id for row in rows])
         for row in rows:
             if devices.get(row.id):
                 plan.add_blocked(row.id, WITH_HARDWARE)
             elif planned_packages_of(db, row.id):
                 plan.add_blocked(row.id, WITH_PACKAGES)
+            elif responsible.get(row.id):
+                plan.add_blocked(row.id, "in Zuständigkeiten eingetragen")
             else:
                 plan.change.append(row.id)
         return plan, None

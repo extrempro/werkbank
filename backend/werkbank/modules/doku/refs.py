@@ -906,11 +906,13 @@ def _live_responsibilities(rights: Rights, attrs: dict[str, Any]) -> LiveOut:
         rows.append(
             {
                 "number": person.role,
-                "title": person.partner_name if external else "",
+                "title": person.partner_name
+                if external
+                else (f"Stelle {person.position_label}" if person.kind == "stelle" else ""),
                 "status": " · ".join(v for v in (person.email, person.phone) if v)
                 if external
                 else "",
-                "who": person.name,
+                "who": person.name or ("unbesetzt" if person.vacant else ""),
                 "who_oid": person.oid,
                 "who_external": external,
                 "href": href,

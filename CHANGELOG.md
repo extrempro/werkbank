@@ -4,6 +4,13 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.301.0] – 2026-12-19
+
+### Geändert
+
+- **Zuständigkeiten an Stellen:** Neue Art `stelle` in `responsibilities` (Spalte `inventory_position_id`, Migration 0155); Name und Objekt-ID kommen beim Lesen aus der Stelle. Person direkt bleibt als Ausnahme. Umzug: Personen auf genau einer Stelle werden zur Stelle (Doppelte fallen weg), sonst `needs_position` mit Hinweis „Stelle zuordnen“; `PUT /api/responsibilities/subjects/{id}/people/{pid}/stelle` ordnet eine Stelle zu oder lässt die Person bewusst. Hinweis „Stelle unbesetzt“, unbesetzte Stellen zählen nicht für Pflichtrollen. Auswahl `GET …/choices/positions` (nur Pflegende). Mehrfachaktionen mit Stelle oder Person (`person.kind`), auch Person durch Stelle ersetzen. Link in den Stellenplan nur mit `Bestand.*`. Software-Ansprechpartner mit Stelle (Vorgabe). Doku-Live-Baustein mit Spalte „Stelle oder Partner“. Stellen in Zuständigkeiten lassen sich nicht löschen (IT-Bestand, Lizenzverwaltung, Personalliste); beim Zusammenführen wandern sie mit.
+- **Sicherheit:** Nachprüfung mit unabhängigem Prüfer (docs/security/asvs-l2.md, P118–P125): Zusammenlegen von Rollen mit Stellen, Löschsperre bei Mehrfachaktionen im Stellenplan, Sperre gegen gleichzeitiges Löschen und Eintragen, Suchtext ohne Steuerzeichen (mindestens zwei Zeichen), Stelle im Audit-Log.
+
 ## [0.300.0] – 2026-12-19
 
 ### Neu

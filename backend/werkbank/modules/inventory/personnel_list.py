@@ -47,6 +47,7 @@ class Usage:
     workplaces: int = 0
     issues: int = 0
     packages: int = 0
+    responsibilities: int = 0
 
     @property
     def blocker(self) -> str:
@@ -60,6 +61,8 @@ class Usage:
             parts.append("Ausgabe")
         if self.packages:
             parts.append("Lizenzpakete")
+        if self.responsibilities:
+            parts.append("Zuständigkeiten")
         return ", ".join(parts)
 
 
@@ -87,4 +90,9 @@ def usage(db: Session, ids: set[int]) -> dict[int, Usage]:
     ).all()
     for position_id, count in packs:
         result[position_id].packages = int(count)
+    # Spät importiert: die Zuständigkeiten hängen selbst an den Stellen
+    from werkbank.modules.responsibilities.service import position_usage
+
+    for position_id, count in position_usage(db, ids).items():
+        result[position_id].responsibilities = count
     return result

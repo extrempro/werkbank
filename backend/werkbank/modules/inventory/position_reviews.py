@@ -429,6 +429,10 @@ def merge_positions(
                 text=f"Mit Stelle {other.number} zusammengeführt",
             )
         )
+    # Zuständigkeiten wandern mit (Doppelte in derselben Rolle fallen weg)
+    from werkbank.modules.responsibilities.service import move_position
+
+    move_position(db, other.id, keep.id)
     add_staff_event(db, user, f"Mit Stelle {other.number} zusammengeführt", position_id=keep.id)
     db.flush()
     db.delete(other)

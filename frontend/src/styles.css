@@ -25603,9 +25603,16 @@ path.wn-warn-stroke {
 }
 
 .zk-person {
-  justify-content: space-between;
+  /* Name (mit Stelle) links, Rolle und Austragen rechts; „Stelle zuordnen“ darunter */
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
   padding: 6px 0;
   border-bottom: 1px solid var(--farbe-trenner);
+}
+
+.zk-person .zk-person-actions {
+  justify-content: flex-end;
 }
 
 .zk-person-actions,
@@ -25618,6 +25625,51 @@ path.wn-warn-stroke {
 
 .zk-person-actions select {
   max-width: 14rem;
+}
+
+/* Stelle unter dem Namen, Hinweis „Stelle zuordnen“ mit Aktionen über die ganze Breite */
+.zk-person-who {
+  display: inline-flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.zk-position {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  color: var(--farbe-text-leise);
+  overflow-wrap: anywhere;
+}
+
+.zk-assign,
+.zk-assign-form {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.zk-assign-form {
+  flex-direction: column;
+  align-items: stretch;
+}
+
+.zk-target {
+  display: contents;
+}
+
+.zk-position-item {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.zk-vacant {
+  font-style: italic;
 }
 
 .zk-role-group + .zk-role-group {

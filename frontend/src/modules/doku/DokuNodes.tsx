@@ -552,7 +552,7 @@ function LiveTable({ data }: { data: LiveData }) {
     geraete: ["Inventar", "Gerät", "Art", "Raum"],
     projekt: ["", "", "", ""],
     vertraege: ["Kündigung bis", "Vertrag", "Frist", "Partner"],
-    zustaendigkeiten: ["Rolle", "Partner", "Kontakt", "Person"],
+    zustaendigkeiten: ["Rolle", "Stelle oder Partner", "Kontakt", "Person"],
   };
   const [a, b, c, d] = heads[data.kind];
   return (

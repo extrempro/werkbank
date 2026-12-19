@@ -2,8 +2,9 @@
 
 Eine Zuständigkeit sagt, wer für einen Gegenstand (Software, Laufwerk, Team) in welcher Rolle
 zuständig ist. Bei Teams kommen die Besitzer zusätzlich aus Entra (``responsibility_team_owners``,
-täglicher Abgleich). Die Rollen pflegt die IT selbst. Personen sind intern eine Person aus Entra
-(Objekt-ID und Name) oder extern ein Ansprechpartner aus dem IT-Budget.
+täglicher Abgleich). Die Rollen pflegt die IT selbst. Zuständig ist in der Regel eine Stelle aus
+dem Stellenplan (die Person kommt aus der Stelle), als Ausnahme eine Person aus Entra (Objekt-ID
+und Name) oder extern ein Ansprechpartner aus dem IT-Budget.
 
 Jeder Gegenstand hat genau eine Zeile in ``responsibility_subjects``; ihre ID ist die ID in der
 Liste der Zuständigkeiten (auch für Auswahl und Mehrfachaktionen).
@@ -28,14 +29,15 @@ from sqlalchemy.orm import Mapped, mapped_column
 
 from werkbank.db import Base
 
-# Verweise auf Software und IT-Budget; die Tabellen müssen mit registriert sein.
+# Verweise auf Software, IT-Budget, Stellen und Tickets; die Tabellen müssen mit registriert sein.
 from werkbank.modules.budget import models as _budget_models  # noqa: F401
+from werkbank.modules.inventory import models as _inventory_models  # noqa: F401
 from werkbank.modules.software import models as _software_models  # noqa: F401
 from werkbank.modules.tickets import models as _tickets_models  # noqa: F401
 
 # Arten von Gegenständen
 SUBJECT_KINDS: tuple[str, ...] = ("software", "laufwerk", "team")
-PERSON_KINDS: tuple[str, ...] = ("intern", "extern")
+PERSON_KINDS: tuple[str, ...] = ("stelle", "intern", "extern")
 
 
 class ResponsibilityRole(Base):
@@ -150,19 +152,30 @@ class Subject(Base):
 
 
 class Responsibility(Base):
-    """Wer in welcher Rolle für einen Gegenstand zuständig ist."""
+    """Wer in welcher Rolle für einen Gegenstand zuständig ist: Stelle, Person oder extern."""
 
     __tablename__ = "responsibilities"
     __table_args__ = (
-        CheckConstraint("kind IN ('intern', 'extern')", name="kind"),
+        CheckConstraint("kind IN ('intern', 'extern', 'stelle')", name="kind"),
         CheckConstraint(
-            "(kind = 'intern' AND oid IS NOT NULL AND budget_contact_id IS NULL) OR "
-            "(kind = 'extern' AND oid IS NULL AND budget_contact_id IS NOT NULL)",
+            "(kind = 'intern' AND oid IS NOT NULL AND budget_contact_id IS NULL "
+            "AND inventory_position_id IS NULL) OR "
+            "(kind = 'extern' AND oid IS NULL AND budget_contact_id IS NOT NULL "
+            "AND inventory_position_id IS NULL) OR "
+            "(kind = 'stelle' AND oid IS NULL AND budget_contact_id IS NULL "
+            "AND inventory_position_id IS NOT NULL)",
             name="person",
         ),
         Index("uq_responsibilities_intern", "subject_id", "role_id", "oid", unique=True),
         Index(
             "uq_responsibilities_extern", "subject_id", "role_id", "budget_contact_id", unique=True
+        ),
+        Index(
+            "uq_responsibilities_stelle",
+            "subject_id",
+            "role_id",
+            "inventory_position_id",
+            unique=True,
         ),
     )
 
@@ -180,6 +193,14 @@ class Responsibility(Base):
     # Extern: Ansprechpartner aus dem IT-Budget
     budget_contact_id: Mapped[int | None] = mapped_column(
         ForeignKey("budget_contacts.id", ondelete="RESTRICT"), index=True
+    )
+    # Stelle: die Person kommt beim Lesen aus der Stelle (unbesetzt: Hinweis)
+    inventory_position_id: Mapped[int | None] = mapped_column(
+        ForeignKey("inventory_positions.id", ondelete="RESTRICT"), index=True
+    )
+    # Person direkt, die beim Umzug auf Stellen keiner Stelle eindeutig zuzuordnen war
+    needs_position: Mapped[bool] = mapped_column(
+        Boolean, default=False, server_default=text("false")
     )
     position: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

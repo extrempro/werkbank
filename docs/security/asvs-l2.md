@@ -473,6 +473,24 @@ Geändert: `modules/doku/refs.py`, `content.py`, `d3_api.py`: Verweisarten `lauf
 
 **Ohne Fund geprüft:** Ohne IT-Rolle liefern Auflösen, Suche, Live-Baustein und Auswahl nur `allowed: false` ohne Angaben, gleich für vorhandene und nicht vorhandene Einträge; nur lesende IT-Rollen sehen die Inhalte; Rückverweise nur auf lesbare Seiten (fremde Arbeitsbereiche, Seiten mit eigenem Recht „Kein Zugriff“ fehlen); `subject` im Seiteninhalt und im Endpunkt bei Text, negativen, riesigen Zahlen, Objekten und Listen 422; JSONPath nur mit gebundenen Variablen; Suche maskiert Platzhalter; Namen und Pfade als Text (kein HTML), Links aus Zahlen gebaut; CSRF 403.
 
+
+## Nachprüfung vom 19.12.2026 (0.301.0: Zuständigkeiten an Stellen)
+
+Geändert: Zuständigkeiten hängen in der Regel an einer Stelle (`responsibilities.inventory_position_id`, Migration 0155 mit Umzug), Auswahl `choices/positions`, „Stelle zuordnen“, Mehrfachaktionen mit Stelle oder Person, Software-Ansprechpartner mit Stelle, Löschsperren für Stellen (IT-Bestand einzeln und mehrfach, Lizenzverwaltung, Personalliste) und Mitwandern beim Zusammenführen. Geprüft gegen die laufende Instanz mit allen Rollenkombinationen, dazu unabhängiger Prüfer.
+
+| # | Fund | Schwere | Stand |
+|---|---|---|---|
+| P118 | Rollen zusammenlegen verglich Stellen-Zeilen wie Externe (`budget_contact_id IS NULL`) und löschte Stellen in der Zielrolle als „doppelt“. | mittel | ✅ Gemeinsamer Vergleich je Art (Stelle, Person, extern) für Rolle ändern und Zusammenlegen; Test |
+| P119 | Mehrfach löschen im Stellenplan kannte die Sperre nicht: Vorschau „löschen“, Ausführen 500 (Fremdschlüssel). | mittel | ✅ Als „nicht möglich: in Zuständigkeiten eingetragen“; Test |
+| P120 | Stelle löschen und gleichzeitig eintragen ergab 500. | niedrig | ✅ Prüfung sperrt die Stellen (`FOR UPDATE`); das Eintragen wartet und scheitert mit 409/422; 15 parallele Läufe ohne 500, Test |
+| P121 | NUL-Byte und Leerzeichen in der Suche nach Stellen und Ansprechpartnern ergaben 500 bzw. beliebige 20 Stellen. | niedrig | ✅ Eine Zeile ohne Steuerzeichen, mindestens zwei Zeichen (422); Test |
+| P122 | Audit-Log nannte die betroffene Stelle nicht (Eintragen, Austragen, Mehrfachaktionen). | niedrig | ✅ Stelle bzw. Objekt-ID der Person (kein Name) im Eintrag; Test |
+| P123 | Umzug verglich die Objekt-ID der Zuständigkeit nicht ohne Groß-/Kleinschreibung. | Info | ✅ `lower()` auf beiden Seiten |
+| P124 | Name bei „Person direkt“ kommt vom Browser, nicht aus Entra. | Info | Bewusst so (wie bisher): nur Pflegende, Ausgabe als Text; die Regel ist jetzt die Stelle, deren Person aus dem Stellenplan kommt |
+| P125 | Die Stellen-Suche liefert Nummer, Bezeichnung, Person und Objekt-ID auch an „Software verwalten“ ohne Rechte im IT-Bestand. | Info | Bewusst so (entschieden: Stellenname und Person sichtbar); keine Abteilung, kein Anmeldename; mindestens zwei Zeichen |
+
+**Ohne Fund geprüft:** Pflegen je Art (Software nur „Software verwalten“, Laufwerke und Teams nur „IT-Bestand bearbeiten“) auch beim Eintragen und Zuordnen von Stellen; Stellen-Suche nur für Pflegende; Link in den Stellenplan nur mit `Bestand.*` (Liste, Software, Live-Baustein); fremde `person_id` 404, Zuordnen an einer Stelle 422, unbekannte Stelle 422; strenge Prüfung von `position_id`; Mehrfachaktionen (gleiches Ziel 422, Doppelte fallen weg, fremde Arten „keine Berechtigung“); 8 parallele Einträge derselben Stelle: einmal 201, sonst 409; Löschsperre einzeln, in der Lizenzverwaltung, beim Abgleich mit der Personalliste; Zusammenführen nimmt die Zuständigkeiten mit; Migration (eine Stelle → Stelle, mehrere oder keine → Hinweis, Doppelte weg, Rückweg); CSRF 403.
+
 ## Stand je ASVS-Kapitel (5.0.0)
 
 | Kapitel | Stand | Umsetzung und Belege |
