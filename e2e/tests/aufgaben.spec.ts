@@ -50,7 +50,8 @@ test("Aufgaben: Fenster in der Kopfzeile bzw. Blatt am Handy, gefilterter Link",
     await opener.click();
   }
   await panel
-    .getByRole("link", { name: /^Neue Rückmeldungen? sichten$/ })
+    // Einzahl („Neue Rückmeldung sichten“) bei genau einer, sonst Mehrzahl
+    .getByRole("link", { name: /^Neue Rückmeldung(en)? sichten$/ })
     .click();
   await expect(page).toHaveURL(/\/verwaltung\/rueckmeldungen\?ansicht=neu$/);
   await expect(panel).toBeHidden();

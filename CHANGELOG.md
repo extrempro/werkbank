@@ -6,7 +6,7 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ### Tests
 
-- **E2E: Seite nach der axe-Prüfung wieder vorne:** `@axe-core/playwright` öffnet zum Abschluss eine zweite Seite und schließt sie. Danach galt die geprüfte Seite gelegentlich als Hintergrundseite; der Browser pausierte ihre Frames, und Playwright fand neu gezeichnete Elemente nicht mehr (z. B. „Aufgaben: Fenster in der Kopfzeile …“, Link im Fenster bis zum Timeout nicht gefunden, im Bild aber sichtbar). `expectNoA11yViolations` holt die Seite mit `page.bringToFront()` zurück.
+- **E2E: Aufgaben-Test scheiterte beim ersten Versuch:** Der Ausdruck `/^Neue Rückmeldungen? sichten$/` passte nicht auf die Einzahl „Neue Rückmeldung sichten“ (das `?` gilt nur für das „n“). In der CI mit frischer Datenbank gibt es beim ersten Versuch genau eine Rückmeldung; erst die Wiederholung legte eine zweite an. Jetzt `/^Neue Rückmeldung(en)? sichten$/`. Die Änderung aus #455 (`page.bringToFront()` nach der axe-Prüfung) beruhte auf einer falschen Annahme und ist wieder entfernt; eine vorübergehende Diagnose im CI-Log hatte die Ursache gezeigt.
 
 ## [0.296.3] – 2026-12-18
 
