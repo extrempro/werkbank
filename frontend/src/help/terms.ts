@@ -1191,6 +1191,11 @@ export const HELP = {
     text: "Die Besitzer eines Teams liest die Werkbank aus Entra und gleicht sie jeden Tag ab. Ändern kannst du sie nur in Teams oder Entra.",
     topic: ["it-bestand", "zustaendigkeiten"],
   },
+  "zustaendigkeiten.ticket": {
+    term: "Laufwerke und Teams am Ticket",
+    text: "Vorschläge kommen nur aus dem Namen und dem Pfad eingetragener Laufwerke und Teams im Betreff und in der ersten Nachricht. Verknüpft wird erst, wenn du es bestätigst.",
+    topic: ["it-bestand", "zustaendigkeiten-tickets"],
+  },
   "zustaendigkeiten.pflichtrolle": {
     term: "Pflichtrolle",
     text: "Eine Rolle, die bei jeder Software, jedem Laufwerk oder jedem Team besetzt sein soll. Fehlt sie, zeigt die Liste einen Hinweis.",

@@ -90,6 +90,9 @@ def _required_line(value: str) -> str:
 ListId = Annotated[int, Field(ge=1, le=2_000_000_000)]
 # Schlüssel der Sperre beim Anlegen von Rollen (Höchstzahl auch bei gleichzeitigen Anfragen)
 ROLES_LOCK = 715_201
+# Laufwerke und Teams: Grenze, damit Liste, Auswahl im Ticket und Vorschlag schnell bleiben
+ENTRIES_MAX = 1000
+ENTRIES_LOCK = 715_202
 
 
 @contextmanager
@@ -437,7 +440,10 @@ def _require_kind(user: CurrentUser, kind: str) -> None:
 @router.post("/drives", status_code=status.HTTP_201_CREATED)
 def create_drive(request: Request, body: DriveIn, user: Reader, db: DbDep) -> SubjectDetailOut:
     _require_kind(user, "laufwerk")
+    db.execute(text("SELECT pg_advisory_xact_lock(:key)"), {"key": ENTRIES_LOCK})
     _drive_name_free(db, body.name)
+    if (db.scalar(select(func.count()).select_from(Drive)) or 0) >= ENTRIES_MAX:
+        raise _invalid(f"Höchstens {ENTRIES_MAX} Laufwerke.")
     drive = Drive(name=body.name, path=body.path, note=body.note)
     db.add(drive)
     db.flush()
@@ -576,6 +582,8 @@ def create_team(
     oid = body.group_oid.lower()
     if db.scalar(select(Team.id).where(Team.group_oid == oid)) is not None:
         raise _conflict("Dieses Team ist schon eingetragen.")
+    if (db.scalar(select(func.count()).select_from(Team)) or 0) >= ENTRIES_MAX:
+        raise _invalid(f"Höchstens {ENTRIES_MAX} Teams.")
     # Keine offene Transaktion während der Anfrage an Entra
     db.rollback()
     snapshot = fetch_team(directory, oid)

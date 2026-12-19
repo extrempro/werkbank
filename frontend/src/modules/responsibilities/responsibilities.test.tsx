@@ -5,6 +5,7 @@ import type { ResponsibilityRole, Subject, SubjectDetail, SubjectList } from "./
 import { rolesFor } from "./api";
 import { ResponsibilitiesPage } from "./ResponsibilitiesPage";
 import { RolesPage } from "./RolesPage";
+import { TicketResponsibilitiesPanel } from "./TicketResponsibilitiesPanel";
 
 afterEach(() => {
   cleanup();
@@ -403,5 +404,125 @@ describe("Rollen", () => {
       for_drive: false,
       required_drive: false,
     });
+  });
+});
+
+describe("Zuständigkeiten am Ticket", () => {
+  const empty = { can_edit: true, linked: [], suggestions: [], choices: [] };
+
+  it("schlägt vor, verknüpft und zeigt die Zuständigen samt Besitzern", async () => {
+    const linked = {
+      ...empty,
+      linked: [
+        {
+          subject_id: 21,
+          kind: "team",
+          title: "Projekt Neubau",
+          detail: "",
+          people: [
+            {
+              id: 1,
+              role_id: 1,
+              role: "verantwortlich",
+              kind: "intern",
+              oid: "o-ina",
+              name: "Ina Beispiel",
+              budget_contact_id: null,
+              partner_name: "",
+              function: "",
+              email: "",
+              phone: "",
+            },
+          ],
+          owners: [{ oid: "o-max", name: "Max Kurz", enabled: false }],
+          hints: [],
+          created_by_name: "Ina Beispiel",
+          created_at: "2026-12-05T10:00:00Z",
+        },
+      ],
+    };
+    const calls = stubFetch({
+      "GET /api/responsibilities/tickets/12": {
+        ...empty,
+        suggestions: [
+          {
+            subject_id: 20,
+            kind: "laufwerk",
+            title: "Planung",
+            reasons: [{ word: "\\\\nas-a\\Planung", kind: "pfad" }],
+          },
+        ],
+        choices: [
+          { subject_id: 20, kind: "laufwerk", title: "Planung" },
+          { subject_id: 21, kind: "team", title: "Projekt Neubau" },
+        ],
+      },
+      "POST /api/responsibilities/tickets/12/links": linked,
+    });
+    const onMessage = vi.fn();
+    render(<TicketResponsibilitiesPanel number={12} headingId="t-zk" onMessage={onMessage} />);
+    expect(await screen.findByText("Planung", { selector: "strong" })).toBeTruthy();
+    expect(screen.getByText(/im Ticket \(Pfad\)/)).toBeTruthy();
+    expect(screen.getByRole("group", { name: "Teams" })).toBeTruthy();
+    fireEvent.change(screen.getByLabelText("Von Hand verknüpfen"), { target: { value: "21" } });
+    fireEvent.click(screen.getAllByRole("button", { name: "Verknüpfen" }).at(-1)!);
+    await vi.waitFor(() =>
+      expect(onMessage).toHaveBeenCalledWith({
+        kind: "status",
+        text: "Die Zuständigkeit ist verknüpft.",
+      }),
+    );
+    expect(calls.find((c) => c.method === "POST")!.body).toEqual({ subject_id: 21 });
+    const people = screen.getByRole("list", { name: "Zuständige für Projekt Neubau" });
+    expect(within(people).getByText("Besitzer · Entra")).toBeTruthy();
+    expect(within(people).getByText("Konto deaktiviert")).toBeTruthy();
+    expect(within(people).getByText("verantwortlich")).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Projekt Neubau" }).getAttribute("href")).toBe(
+      "/bestand/zustaendigkeiten?auswahl=21",
+    );
+  });
+
+  it("löst nach Bestätigung und lehnt Vorschläge ab", async () => {
+    const ablage = {
+      subject_id: 21,
+      kind: "laufwerk",
+      title: "Ablage",
+      detail: "\\\\nas-a\\Ablage",
+      people: [],
+      owners: [],
+      hints: ["fehlt: verantwortlich"],
+      created_by_name: "Ina Beispiel",
+      created_at: "2026-12-05T10:00:00Z",
+    };
+    const calls = stubFetch({
+      "GET /api/responsibilities/tickets/12": {
+        ...empty,
+        suggestions: [{ subject_id: 20, kind: "laufwerk", title: "Planung", reasons: [] }],
+        linked: [ablage],
+      },
+      "POST /api/responsibilities/tickets/12/dismiss/20": { ...empty, linked: [ablage] },
+      "DELETE /api/responsibilities/tickets/12/links/21": empty,
+    });
+    render(<TicketResponsibilitiesPanel number={12} headingId="t-zk" onMessage={vi.fn()} />);
+    expect(await screen.findByText("Noch niemand zuständig")).toBeTruthy();
+    expect(screen.getByText("fehlt: verantwortlich")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Passt nicht" }));
+    await vi.waitFor(() =>
+      expect(calls.some((c) => c.url.endsWith("/dismiss/20") && c.method === "POST")).toBe(true),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Ablage vom Ticket lösen" }));
+    await confirmDialog("Lösen");
+    await vi.waitFor(() =>
+      expect(calls.some((c) => c.url.endsWith("/links/21") && c.method === "DELETE")).toBe(true),
+    );
+  });
+
+  it("zeigt ohne Zugang nichts", async () => {
+    stubFetch({});
+    const { container } = render(
+      <TicketResponsibilitiesPanel number={12} headingId="t-zk" onMessage={vi.fn()} />,
+    );
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(container.textContent).toBe("");
   });
 });

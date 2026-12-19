@@ -9,6 +9,7 @@ Jeder Gegenstand hat genau eine Zeile in ``responsibility_subjects``; ihre ID is
 Liste der Zuständigkeiten (auch für Auswahl und Mehrfachaktionen).
 """
 
+import uuid
 from datetime import datetime
 
 from sqlalchemy import (
@@ -19,6 +20,7 @@ from sqlalchemy import (
     Index,
     Integer,
     String,
+    UniqueConstraint,
     func,
     text,
 )
@@ -29,6 +31,7 @@ from werkbank.db import Base
 # Verweise auf Software und IT-Budget; die Tabellen müssen mit registriert sein.
 from werkbank.modules.budget import models as _budget_models  # noqa: F401
 from werkbank.modules.software import models as _software_models  # noqa: F401
+from werkbank.modules.tickets import models as _tickets_models  # noqa: F401
 
 # Arten von Gegenständen
 SUBJECT_KINDS: tuple[str, ...] = ("software", "laufwerk", "team")
@@ -180,3 +183,33 @@ class Responsibility(Base):
     )
     position: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class TicketLink(Base):
+    """Ein Ticket an einem Laufwerk oder Team (Software verknüpft der Bereich Software)."""
+
+    __tablename__ = "responsibility_ticket_links"
+    __table_args__ = (UniqueConstraint("ticket_id", "subject_id"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    subject_id: Mapped[int] = mapped_column(
+        ForeignKey("responsibility_subjects.id", ondelete="CASCADE"), index=True
+    )
+    ticket_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("tickets.id", ondelete="CASCADE"), index=True
+    )
+    created_by_name: Mapped[str] = mapped_column(String(256), default="", server_default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class TicketDismissal(Base):
+    """„Passt nicht“: Der Vorschlag dieses Gegenstands kommt für das Ticket nicht wieder."""
+
+    __tablename__ = "responsibility_ticket_dismissals"
+
+    ticket_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("tickets.id", ondelete="CASCADE"), primary_key=True
+    )
+    subject_id: Mapped[int] = mapped_column(
+        ForeignKey("responsibility_subjects.id", ondelete="CASCADE"), primary_key=True
+    )

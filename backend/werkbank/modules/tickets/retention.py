@@ -12,7 +12,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from pathlib import Path
 
-from sqlalchemy import ColumnElement, Select, and_, delete, func, or_, select
+from sqlalchemy import ColumnElement, Select, and_, delete, func, or_, select, update
 from sqlalchemy.orm import Session
 
 from werkbank.config import Settings
@@ -159,6 +159,16 @@ def _drop_traces(db: Session, ticket: Ticket) -> None:
     db.execute(delete(TicketMailOut).where(TicketMailOut.ticket_id == ticket.id))
 
 
+def _drop_link_names(db: Session, ticket: Ticket) -> None:
+    """Wer Software, Laufwerke oder Teams verknüpft hat; die Verknüpfung selbst bleibt."""
+    # Spät importiert: die Module hängen selbst an den Tickets
+    from werkbank.modules.responsibilities.models import TicketLink as ResponsibilityLink
+    from werkbank.modules.software.models import SoftwareTicketLink
+
+    for model in (SoftwareTicketLink, ResponsibilityLink):
+        db.execute(update(model).where(model.ticket_id == ticket.id).values(created_by_name=""))
+
+
 def anonymize(db: Session, directory: Path, ticket: Ticket, now: datetime) -> None:
     """Entfernt Melder, Adressen, Betreff, Texte, Anhänge, Namen der Bearbeiter.
     Erhalten bleiben Nr., Bereich, Kategorie, Priorität, Zeitpunkte und die Fristen."""
@@ -167,6 +177,7 @@ def anonymize(db: Session, directory: Path, ticket: Ticket, now: datetime) -> No
     db.execute(delete(TicketEntry).where(TicketEntry.ticket_id == ticket.id))
     db.execute(delete(TicketParticipant).where(TicketParticipant.ticket_id == ticket.id))
     _drop_traces(db, ticket)
+    _drop_link_names(db, ticket)
     ticket.subject = ANONYMIZED_SUBJECT
     ticket.reporter_name = ""
     ticket.reporter_mail = ""

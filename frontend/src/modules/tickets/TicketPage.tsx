@@ -72,6 +72,7 @@ import { PersonName } from "../../components/PersonName";
 import { AchievementToast } from "./achievements/AchievementToast";
 import { AreaTag } from "./AreaTag";
 import { TicketSoftwarePanel } from "../software/TicketSoftwarePanel";
+import { TicketResponsibilitiesPanel } from "../responsibilities/TicketResponsibilitiesPanel";
 import { SolutionFields } from "./SolutionFields";
 import { STATUS_PILLS } from "./TicketsPage";
 import { ticketOpened } from "./ticketBar";
@@ -1167,6 +1168,12 @@ function Facts({
             key={ticket.number}
             number={ticket.number}
             headingId={`${areaId}-software`}
+            onMessage={onMessage}
+          />
+          <TicketResponsibilitiesPanel
+            key={`zk-${ticket.number}`}
+            number={ticket.number}
+            headingId={`${areaId}-zustaendigkeiten`}
             onMessage={onMessage}
           />
           {(ticket.retention.active || ticket.retention.hold_until !== null) && (
