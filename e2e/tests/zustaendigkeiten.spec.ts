@@ -131,3 +131,77 @@ test("Zuständigkeiten: Rollen anlegen und ungenutzte löschen", async ({
     page.getByRole("heading", { level: 1, name: "Zuständigkeiten" }),
   ).toBeVisible();
 });
+
+test("Zuständigkeiten: Team aus Entra eintragen, Besitzer sehen, austragen", async ({
+  page,
+}, testInfo) => {
+  const origin = { Origin: new URL(BASE_URL).origin };
+  // Je Gerät ein anderes der nachgestellten Teams, damit parallele Läufe sich nicht stören
+  const teams: Record<string, { name: string; owner: string; hint: boolean }> =
+    {
+      desktop: { name: "Team Projekt Neubau", owner: "Max Kurz", hint: false },
+      tablet: { name: "Team Empfang", owner: "Kai Weber", hint: true },
+      handy: { name: "Team Ausbildung", owner: "", hint: true },
+    };
+  const wanted = teams[testInfo.project.name] ?? teams.desktop!;
+  await loginAs(page, ["Bestand.Reader", "Bestand.Editor"], "Bea Bestand");
+  await page.goto("/bestand/zustaendigkeiten");
+  // Reste eines früheren Laufs austragen
+  const listing = (await (
+    await page.request.get("/api/responsibilities")
+  ).json()) as {
+    items: { id: number; kind: string; title: string }[];
+  };
+  for (const item of listing.items) {
+    if (item.kind === "team" && item.title === wanted.name) {
+      await page.request.delete(`/api/responsibilities/subjects/${item.id}`, {
+        headers: origin,
+      });
+    }
+  }
+  await page.reload();
+  await page.getByRole("button", { name: "Team eintragen" }).click();
+  const create = page.getByRole("dialog", { name: "Team eintragen" });
+  await create
+    .getByRole("combobox", { name: /Team/ })
+    .fill(wanted.name.slice(5, 10));
+  await create.getByRole("option", { name: new RegExp(wanted.name) }).click();
+  await expectNoA11yViolations(page);
+  await create.getByRole("button", { name: "Team eintragen" }).click();
+  await expect(page.getByText(`${wanted.name} ist eingetragen.`)).toBeVisible();
+  const sheet = page.getByRole("dialog", {
+    name: "Zuständigkeiten des Eintrags",
+  });
+  await expect(
+    sheet.getByRole("heading", { name: /Besitzer aus Entra/ }),
+  ).toBeVisible();
+  if (wanted.owner) {
+    await expect(sheet.getByText(wanted.owner, { exact: true })).toBeVisible();
+  }
+  if (wanted.hint) {
+    await expect(sheet.getByText(/kein aktiver Besitzer/)).toBeVisible();
+  }
+  await sheet.getByRole("button", { name: "Jetzt abgleichen" }).click();
+  await expect(
+    page.getByText(`Die Besitzer von ${wanted.name} sind abgeglichen.`),
+  ).toBeVisible();
+  await expectNoA11yViolations(page);
+
+  // In der Liste mit Filter „Teams“
+  await page.keyboard.press("Escape");
+  await page.getByRole("searchbox", { name: "Suchen" }).fill(wanted.name);
+  const row = page.getByRole("row").filter({ hasText: wanted.name });
+  await expect(row).toBeVisible();
+  if (wanted.owner) {
+    await expect(row.getByText("Besitzer · Entra").first()).toBeVisible();
+  }
+
+  // Austragen
+  await row.getByRole("button", { name: wanted.name }).click();
+  await sheet.getByRole("button", { name: "Team austragen" }).click();
+  await page
+    .getByRole("alertdialog")
+    .getByRole("button", { name: "Austragen" })
+    .click();
+  await expect(page.getByText(`${wanted.name} ist ausgetragen.`)).toBeVisible();
+});

@@ -26,8 +26,10 @@ const EMPTY: RoleInput = {
   description: "",
   for_software: true,
   for_drive: true,
+  for_team: true,
   required_software: false,
   required_drive: false,
+  required_team: false,
   allow_external: false,
   offered: true,
 };
@@ -36,6 +38,7 @@ function kinds(role: ResponsibilityRole, field: "for" | "required"): string {
   const parts = [
     role[`${field}_software`] ? "Software" : "",
     role[`${field}_drive`] ? "Laufwerk" : "",
+    role[`${field}_team`] ? "Team" : "",
   ].filter(Boolean);
   return parts.join(", ") || "–";
 }
@@ -62,6 +65,9 @@ function RoleForm({
       if (!changed.for_drive) {
         changed.required_drive = false;
       }
+      if (!changed.for_team) {
+        changed.required_team = false;
+      }
       return changed;
     });
   const submit = (event: FormEvent) => {
@@ -70,8 +76,8 @@ function RoleForm({
       setError("Bitte gib einen Namen ein.");
       return;
     }
-    if (!value.for_software && !value.for_drive) {
-      setError("Die Rolle muss für Software oder Laufwerke gelten.");
+    if (!value.for_software && !value.for_drive && !value.for_team) {
+      setError("Die Rolle muss für Software, Laufwerke oder Teams gelten.");
       return;
     }
     const body = { ...value, name: value.name.trim(), description: value.description.trim() };
@@ -130,6 +136,7 @@ function RoleForm({
           <legend className="field-label">Gilt für</legend>
           {check("for_software", "Software")}
           {check("for_drive", "Laufwerke")}
+          {check("for_team", "Teams")}
         </fieldset>
         <fieldset className="zk-checks">
           <legend className="field-label">
@@ -137,6 +144,7 @@ function RoleForm({
           </legend>
           {check("required_software", "Software", !value.for_software)}
           {check("required_drive", "Laufwerken", !value.for_drive)}
+          {check("required_team", "Teams", !value.for_team)}
         </fieldset>
         <fieldset className="zk-checks">
           <legend className="field-label">Weiteres</legend>

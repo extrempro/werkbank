@@ -396,3 +396,124 @@ def test_parallel_requests_stay_within_limits(db: Session) -> None:
         codes = list(pool.map(lambda _: add(editor, other, role_id, INA).status_code, range(15)))
     assert 500 not in codes
     assert codes.count(201) == 1
+
+
+TEAM_NEUBAU = "10000000-0000-4000-8000-000000000001"
+TEAM_EMPFANG = "10000000-0000-4000-8000-000000000002"
+
+
+@pytest.fixture
+def teams_clean(db: Session) -> Iterator[None]:
+    from werkbank.modules.responsibilities.models import Team
+
+    db.execute(delete(Team))
+    db.commit()
+    yield
+    db.execute(delete(Team))
+    db.commit()
+
+
+def test_teams_from_entra(db: Session, teams_clean: None) -> None:
+    """Teams eintragen (nachgestellte Teams der Testumgebung), Besitzer, Hinweise, Rechte."""
+    editor = inventory_editor()
+    manager = software_manager()
+    assert manager.get(f"{BASE}/choices/teams?q=team").status_code == 403
+    hits = editor.get(f"{BASE}/choices/teams?q=team").json()
+    assert {hit["name"] for hit in hits} >= {"Team Projekt Neubau", "Team Empfang"}
+    assert all(hit["taken"] is False for hit in hits)
+    created = editor.post(f"{BASE}/teams", json={"group_oid": TEAM_NEUBAU}, headers=HEADERS)
+    assert created.status_code == 201, created.text
+    team = created.json()
+    assert team["kind"] == "team" and team["title"] == "Team Projekt Neubau"
+    assert [o["name"] for o in team["owners"]] == ["Ina Beispiel", "Max Kurz"]
+    assert team["hints"] == [] and team["team"]["synced_at"]
+    again = editor.post(f"{BASE}/teams", json={"group_oid": TEAM_NEUBAU}, headers=HEADERS)
+    assert again.status_code == 409
+    unknown = "10000000-0000-4000-8000-0000000000ff"
+    assert (
+        editor.post(f"{BASE}/teams", json={"group_oid": unknown}, headers=HEADERS).status_code
+        == 422
+    )
+    assert (
+        editor.post(f"{BASE}/teams", json={"group_oid": "kein-oid"}, headers=HEADERS).status_code
+        == 422
+    )
+    assert (
+        manager.post(f"{BASE}/teams", json={"group_oid": TEAM_EMPFANG}, headers=HEADERS).status_code
+        == 403
+    )
+    empfang = editor.post(f"{BASE}/teams", json={"group_oid": TEAM_EMPFANG}, headers=HEADERS)
+    assert empfang.json()["hints"] == ["kein aktiver Besitzer"]
+    assert empfang.json()["owners"][0]["enabled"] is False
+    # Rollen: nur solche für Teams
+    role = roles(editor)
+    assert add(editor, team["id"], role["gibt Zugriffe frei"]).status_code == 422
+    assert add(editor, team["id"], role["verantwortlich"]).status_code == 201
+    assert add(manager, team["id"], role["Vertretung"]).status_code == 403
+    # Abgleich auf Knopfdruck
+    refreshed = editor.post(f"{BASE}/subjects/{team['id']}/team/refresh", headers=HEADERS)
+    assert refreshed.status_code == 200
+    assert len(refreshed.json()["owners"]) == 2
+    listing = editor.get(BASE).json()
+    assert listing["can_add_teams"] is True
+    assert {i["title"] for i in listing["items"] if i["kind"] == "team"} == {
+        "Team Projekt Neubau",
+        "Team Empfang",
+    }
+    hits = editor.get(f"{BASE}/choices/teams?q=neubau").json()
+    assert hits[0]["taken"] is True
+    # Austragen (in Entra ändert sich nichts) und Mehrfach löschen
+    removed = editor.delete(f"{BASE}/subjects/{team['id']}", headers=HEADERS)
+    assert removed.json() == {"title": "Team Projekt Neubau"}
+    gone = {"ids": [empfang.json()["id"]], "action": "loeschen"}
+    assert editor.post(f"{BASE}/bulk/apply", json=gone, headers=HEADERS).json()["affected"] == 1
+    assert [i for i in editor.get(BASE).json()["items"] if i["kind"] == "team"] == []
+    actions = set(db.scalars(select(AuditLog.action).where(AuditLog.module == "zustaendigkeiten")))
+    assert {"zustaendigkeiten.team_eingetragen", "zustaendigkeiten.team_ausgetragen"} <= actions
+
+
+def test_team_sync_marks_gone_and_errors(db: Session, teams_clean: None) -> None:
+    from werkbank.modules.responsibilities.models import Team, TeamOwner
+    from werkbank.modules.responsibilities.teams import (
+        Owner,
+        TeamInfo,
+        TeamsError,
+        refresh_team,
+    )
+
+    class Directory:
+        def __init__(self) -> None:
+            self.info: TeamInfo | None = TeamInfo(TEAM_NEUBAU, "Neubau", "", True)
+            self.fail = False
+
+        def search(self, query: str) -> list[TeamInfo]:
+            return []
+
+        def team(self, oid: str) -> TeamInfo | None:
+            if self.fail:
+                raise TeamsError("nicht erreichbar")
+            return self.info
+
+        def owners(self, oid: str) -> list[Owner]:
+            return [Owner("20000000-0000-4000-8000-000000000001", "Max Kurz", "", True)]
+
+    team = Team(group_oid=TEAM_NEUBAU, name="Alt")
+    db.add(team)
+    db.flush()
+    directory = Directory()
+    refresh_team(db, team, directory)
+    assert team.name == "Neubau" and team.sync_error == "" and not team.gone
+    # Fehler: Besitzer vom letzten Mal bleiben stehen
+    directory.fail = True
+    refresh_team(db, team, directory)
+    db.flush()
+    assert team.sync_error == "nicht erreichbar"
+    assert db.scalar(select(TeamOwner.name).where(TeamOwner.team_id == team.id)) == "Max Kurz"
+    # Gelöscht in Entra
+    directory.fail = False
+    directory.info = None
+    refresh_team(db, team, directory)
+    db.flush()
+    assert team.gone is True
+    assert db.scalar(select(TeamOwner.oid).where(TeamOwner.team_id == team.id)) is None
+    db.commit()

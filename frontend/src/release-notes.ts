@@ -40,6 +40,26 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.298.0",
+    date: "2026-12-19",
+    summary: "Zuständigkeiten jetzt auch für Teams, mit den Besitzern aus Entra.",
+    sections: [
+      {
+        area: "IT-Bestand",
+        entries: [
+          "Unter „Zuständigkeiten“ trägst du mit „Team eintragen“ jetzt auch Teams aus Microsoft Teams ein. Ihre Besitzer kommen aus Entra und werden jeden Tag abgeglichen, auf Wunsch mit „Jetzt abgleichen“ sofort. Weitere Rollen wie „verantwortlich“ oder „Vertretung“ trägst du wie gewohnt ein.",
+          "Hat ein Team keinen aktiven Besitzer mehr oder gibt es das Team in Entra nicht mehr, steht ein Hinweis in der Liste. Mit „Teams“ siehst du nur die Teams.",
+        ],
+        images: [
+          {
+            file: "0.298.0-zustaendigkeiten-team.webp",
+            alt: "Liste der Zuständigkeiten mit zwei Teams: Besitzer aus Entra, ein deaktiviertes Konto mit dem Hinweis „kein aktiver Besitzer“ und eine weitere Rolle",
+          },
+        ],
+      },
+    ],
+  },
+  {
     version: "0.297.0",
     date: "2026-12-19",
     summary: "Neu im IT-Bestand: Zuständigkeiten für Software und Laufwerke.",

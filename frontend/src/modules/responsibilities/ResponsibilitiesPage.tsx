@@ -35,6 +35,7 @@ import {
   searchPeople,
   type ResponsiblePerson,
   type Subject,
+  type TeamOwner,
   type SubjectBulk,
   type SubjectKind,
   type SubjectList,
@@ -93,27 +94,76 @@ function personText(person: ResponsiblePerson): string {
     : person.name;
 }
 
+interface CellEntry {
+  key: string;
+  oid: string | null;
+  name: string;
+  label: string;
+  external: boolean;
+  role: string;
+  /** Besitzer aus Entra (andere Farbe), deaktiviertes Konto */
+  owner: boolean;
+  disabled: boolean;
+}
+
+function cellEntries(people: ResponsiblePerson[], owners: TeamOwner[]): CellEntry[] {
+  return [
+    ...owners.map((owner) => ({
+      key: `besitzer-${owner.oid}`,
+      oid: owner.oid,
+      name: owner.name,
+      label: owner.name,
+      external: false,
+      role: "Besitzer · Entra",
+      owner: true,
+      disabled: !owner.enabled,
+    })),
+    ...people.map((person) => ({
+      key: `person-${person.id}`,
+      oid: person.oid,
+      name: person.name,
+      label: personText(person),
+      external: person.kind === "extern",
+      role: person.role,
+      owner: false,
+      disabled: false,
+    })),
+  ];
+}
+
 /** Zuständige in einer Zelle: die ersten drei (Suchtreffer zuerst) und „+ N weitere“. */
-export function PeopleCell({ people, query }: { people: ResponsiblePerson[]; query: string }) {
-  if (people.length === 0) {
+export function PeopleCell({
+  people,
+  owners = [],
+  query,
+}: {
+  people: ResponsiblePerson[];
+  owners?: TeamOwner[];
+  query: string;
+}) {
+  const all = cellEntries(people, owners);
+  if (all.length === 0) {
     return <span className="small budget-muted">niemand</span>;
   }
-  const hits = query.length > 1 ? people.filter((p) => text(personText(p)).includes(query)) : [];
-  const ordered = [...hits, ...people.filter((p) => !hits.includes(p))];
+  const hits = query.length > 1 ? all.filter((entry) => text(entry.label).includes(query)) : [];
+  const ordered = [...hits, ...all.filter((entry) => !hits.includes(entry))];
   const shown = ordered.slice(0, CELL_PEOPLE);
   const rest = ordered.length - shown.length;
   return (
     <ul className="zk-people" aria-label="Zuständige">
-      {shown.map((person) => (
-        <li key={person.id}>
+      {shown.map((entry) => (
+        <li key={entry.key}>
           <PersonName
-            oid={person.oid}
-            name={person.name}
-            label={personText(person)}
-            external={person.kind === "extern"}
+            oid={entry.oid}
+            name={entry.name}
+            label={entry.label}
+            external={entry.external}
             link={false}
           />
-          <span className="pill pill-neutral zk-role">{person.role}</span>
+          <span className={entry.owner ? "pill pill-info zk-role" : "pill pill-neutral zk-role"}>
+            {entry.role}
+          </span>
+          {entry.disabled && <span className="small budget-muted">Konto deaktiviert</span>}
         </li>
       ))}
       {rest > 0 && <li className="small budget-muted">+ {rest} weitere</li>}
@@ -161,9 +211,12 @@ export function ResponsibilitiesPage() {
   const needle = text(search.trim());
   const matches = (row: Subject) =>
     needle === "" ||
-    [row.title, row.detail, ...row.people.flatMap((p) => [personText(p), p.role])].some((value) =>
-      text(value).includes(needle),
-    );
+    [
+      row.title,
+      row.detail,
+      ...row.people.flatMap((p) => [personText(p), p.role]),
+      ...row.owners.map((owner) => owner.name),
+    ].some((value) => text(value).includes(needle));
   const shown = all
     .filter(
       (row) =>
@@ -199,7 +252,10 @@ export function ResponsibilitiesPage() {
       buckets.push({ key, rows: [row] });
     }
   }
-  const canEditAny = all.some((row) => row.can_edit) || (data?.can_add_drives ?? false);
+  const canEditAny =
+    all.some((row) => row.can_edit) ||
+    (data?.can_add_drives ?? false) ||
+    (data?.can_add_teams ?? false);
   const selection = useSelection(
     visible.map((row) => row.id),
     shown.map((row) => row.id),
@@ -255,13 +311,15 @@ export function ResponsibilitiesPage() {
       );
     }
   };
-  const open = (id: number | "neu") => replaceParams({ auswahl: String(id) });
+  const open = (id: number | "neu" | "team-neu") => replaceParams({ auswahl: String(id) });
   const close = () => replaceParams({ auswahl: "" });
-  const selectedId = selected === "neu" ? null : Number(selected) || null;
-  const sheetOpen = data !== null && (selected === "neu" || selectedId !== null);
+  const creating = selected === "neu" ? "laufwerk" : selected === "team-neu" ? "team" : null;
+  const selectedId = creating ? null : Number(selected) || null;
+  const sheetOpen = data !== null && (creating !== null || selectedId !== null);
   const counts = {
     software: all.filter((row) => row.kind === "software").length,
     laufwerk: all.filter((row) => row.kind === "laufwerk").length,
+    team: all.filter((row) => row.kind === "team").length,
     hinweis: all.filter((row) => row.hints.length > 0).length,
   };
   const columns = canEditAny ? 5 : 4;
@@ -273,14 +331,23 @@ export function ResponsibilitiesPage() {
           <p className="module-label">IT-Bestand</p>
           <h1>Zuständigkeiten</h1>
           <p className="page-sub">
-            Wer für eine Software oder ein Laufwerk zuständig ist und in welcher Rolle. Nur für die
-            IT sichtbar; eingetragene Personen werden nicht benachrichtigt.
+            Wer für eine Software, ein Laufwerk oder ein Team zuständig ist und in welcher Rolle.
+            Nur für die IT sichtbar; eingetragene Personen werden nicht benachrichtigt.
           </p>
         </div>
         <div className="actions">
           <Link to={RESPONSIBILITY_ROLES_PATH} className="button button-secondary">
             Rollen
           </Link>
+          {data?.can_add_teams && (
+            <button
+              type="button"
+              className="button button-secondary"
+              onClick={() => open("team-neu")}
+            >
+              Team eintragen
+            </button>
+          )}
           {data?.can_add_drives && (
             <button type="button" className="button button-primary" onClick={() => open("neu")}>
               Laufwerk eintragen
@@ -299,7 +366,7 @@ export function ResponsibilitiesPage() {
           search={{
             label: "Suchen",
             value: search,
-            placeholder: "Software, Laufwerk, Pfad, Person oder Rolle …",
+            placeholder: "Software, Laufwerk, Team, Pfad, Person oder Rolle …",
             onChange: setSearch,
           }}
           status={{
@@ -310,6 +377,7 @@ export function ResponsibilitiesPage() {
               { value: "alle", label: "Alle", count: all.length },
               { value: "software", label: "Software", count: counts.software },
               { value: "laufwerk", label: "Laufwerke", count: counts.laufwerk },
+              { value: "team", label: "Teams", count: counts.team },
               { value: "hinweis", label: "Mit Hinweis", count: counts.hinweis },
             ],
           }}
@@ -352,7 +420,7 @@ export function ResponsibilitiesPage() {
       )}
       {data && all.length === 0 && (
         <p className="panel panel-empty">
-          Es ist noch keine Software und kein Laufwerk eingetragen.
+          Es ist noch keine Software, kein Laufwerk und kein Team eingetragen.
         </p>
       )}
       {data && all.length > 0 && shown.length === 0 && (
@@ -367,7 +435,7 @@ export function ResponsibilitiesPage() {
         >
           <table className="table-cards">
             <caption className="visually-hidden">
-              Zuständigkeiten für Software und Laufwerke
+              Zuständigkeiten für Software, Laufwerke und Teams
             </caption>
             <thead>
               <tr>
@@ -452,7 +520,7 @@ export function ResponsibilitiesPage() {
                           )}
                         </td>
                         <td data-label="Zuständig">
-                          <PeopleCell people={row.people} query={needle} />
+                          <PeopleCell people={row.people} owners={row.owners} query={needle} />
                         </td>
                         <td data-label="Hinweis">
                           {row.hints.length === 0 ? (
@@ -573,23 +641,30 @@ export function ResponsibilitiesPage() {
       )}
       {sheetOpen && (
         <DetailSheet
-          label={selected === "neu" ? "Laufwerk eintragen" : "Zuständigkeiten des Eintrags"}
+          label={
+            creating === "laufwerk"
+              ? "Laufwerk eintragen"
+              : creating === "team"
+                ? "Team eintragen"
+                : "Zuständigkeiten des Eintrags"
+          }
           onClose={close}
         >
           <SubjectSheet
             key={selected}
             id={selectedId}
+            creating={creating ?? "laufwerk"}
             roles={roles}
             onChanged={(changed, note) => {
               setMessage({ kind: "status", text: note });
-              if (changed && selected === "neu") {
+              if (changed && creating !== null) {
                 replaceParams({ auswahl: String(changed.id) });
               }
               reload();
             }}
-            onDeleted={(title) => {
+            onDeleted={(note) => {
               close();
-              setMessage({ kind: "status", text: `${title} ist gelöscht.` });
+              setMessage({ kind: "status", text: note });
               reload();
             }}
             onFailed={(note) => setMessage({ kind: "alert", text: note })}

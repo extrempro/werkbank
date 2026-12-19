@@ -4,6 +4,12 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.298.0] – 2026-12-19
+
+### Neu
+
+- **Zuständigkeiten › Teams (Etappe 2):** Teams aus Microsoft Teams lassen sich eintragen (`POST /api/responsibilities/teams`, Suche `GET …/choices/teams` nur Gruppen mit `resourceProvisioningOptions` „Team“). Die Besitzer liest die Werkbank aus Entra (`/groups/{id}/owners`, nur lesend mit den schon vergebenen Rechten `GroupMember.Read.All`/`Group.Read.All`) und gleicht sie täglich ab (Auftrag `zustaendigkeiten.teams`) sowie mit „Jetzt abgleichen“ (`POST …/subjects/{id}/team/refresh`). Hinweise „kein aktiver Besitzer“, „in Entra nicht mehr vorhanden“, „Abgleich mit Entra fehlgeschlagen“. Weitere Rollen pflegt die IT wie bei Laufwerken (`Bestand.Editor`); „Team austragen“ ändert in Teams nichts. Rollen gelten jetzt auch für Teams (`for_team`, `required_team`). Excel-Export mit Spalte „Besitzer (Entra)“. Migration 0153. In der Testumgebung ohne Verbindung zu Entra liefert `fake_teams.py` erfundene Teams.
+
 ## [0.297.0] – 2026-12-19
 
 ### Neu

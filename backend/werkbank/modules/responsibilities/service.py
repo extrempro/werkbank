@@ -31,9 +31,10 @@ READ_ROLES: tuple[str, ...] = (
 EDIT_ROLES: dict[str, tuple[str, ...]] = {
     "software": (Role.SOFTWARE_MANAGER,),
     "laufwerk": (Role.INVENTORY_EDITOR,),
+    "team": (Role.INVENTORY_EDITOR,),
 }
 ROLE_EDIT_ROLES: tuple[str, ...] = (Role.INVENTORY_EDITOR, Role.SOFTWARE_MANAGER)
-KIND_LABELS: dict[str, str] = {"software": "Software", "laufwerk": "Laufwerk"}
+KIND_LABELS: dict[str, str] = {"software": "Software", "laufwerk": "Laufwerk", "team": "Team"}
 # Höchstzahl Personen je Gegenstand
 PEOPLE_MAX = 40
 
@@ -51,11 +52,19 @@ def can_edit_roles(user: CurrentUser) -> bool:
 
 
 def role_fits(role: ResponsibilityRole, kind: str) -> bool:
-    return role.for_software if kind == "software" else role.for_drive
+    if kind == "software":
+        return role.for_software
+    if kind == "team":
+        return role.for_team
+    return role.for_drive
 
 
 def role_required(role: ResponsibilityRole, kind: str) -> bool:
-    return role.required_software if kind == "software" else role.required_drive
+    if kind == "software":
+        return role.required_software
+    if kind == "team":
+        return role.required_team
+    return role.required_drive
 
 
 def subject_for_software(db: Session, software_id: int) -> Subject:

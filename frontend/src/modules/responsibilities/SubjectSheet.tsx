@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
-import { errorText } from "../../api";
+import { errorText, formatDateTime } from "../../api";
 import { ComboField, type ComboItem } from "../../components/ComboField";
 import { ConfirmButton } from "../../components/ConfirmDialog";
 import { ChoiceCards, Field } from "../../components/Field";
@@ -12,13 +12,16 @@ import {
   addPerson,
   changePersonRole,
   createDrive,
+  createTeam,
   deleteDrive,
   fetchSubject,
   KIND_LABELS,
+  refreshTeam,
   removePerson,
   rolesFor,
   searchContacts,
   searchPeople,
+  searchTeams,
   updateDrive,
   type ContactChoice,
   type DriveInput,
@@ -26,6 +29,7 @@ import {
   type ResponsibilityRole,
   type ResponsiblePerson,
   type SubjectDetail,
+  type TeamChoice,
 } from "./api";
 
 interface ContactItem extends ComboItem {
@@ -39,6 +43,70 @@ function contactItem(contact: ContactChoice): ContactItem {
     detail: [contact.partner_name, contact.function].filter(Boolean).join(" · "),
     contact,
   };
+}
+
+interface TeamItem extends ComboItem {
+  team: TeamChoice;
+}
+
+/** Team aus Entra suchen und eintragen; die Besitzer liest die Werkbank gleich mit. */
+function TeamForm({ onCreated }: { onCreated: (created: SubjectDetail) => void }) {
+  const [team, setTeam] = useState<TeamItem | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const find = useCallback(
+    (query: string) =>
+      searchTeams(query.trim()).then((found) => ({
+        items: found.map((hit) => ({
+          id: hit.group_oid,
+          label: hit.name,
+          detail: hit.taken ? "schon eingetragen" : hit.description,
+          team: hit,
+        })),
+        total: found.length,
+      })),
+    [],
+  );
+  const submit = (event: FormEvent) => {
+    event.preventDefault();
+    if (!team) {
+      setError("Bitte wähle ein Team.");
+      return;
+    }
+    if (team.team.taken) {
+      setError("Dieses Team ist schon eingetragen.");
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    createTeam(team.team.group_oid)
+      .then(onCreated)
+      .catch((problem: unknown) =>
+        setError(errorText(problem, "Das Team ließ sich nicht eintragen.")),
+      )
+      .finally(() => setBusy(false));
+  };
+  return (
+    <form className="settings-form" onSubmit={submit} noValidate>
+      <ComboField<TeamItem>
+        label="Team"
+        hint="Name des Teams in Microsoft Teams"
+        required
+        minLength={2}
+        placeholder="Name des Teams"
+        search={find}
+        nothingFound={(query) => `Kein Team gefunden für „${query}“.`}
+        value={team}
+        onChange={setTeam}
+        error={error}
+      />
+      <div className="actions">
+        <button type="submit" className="button button-primary" disabled={busy}>
+          Team eintragen
+        </button>
+      </div>
+    </form>
+  );
 }
 
 /** Name und Pfad eines Laufwerks: eintragen oder ändern. */
@@ -330,15 +398,19 @@ function PersonRow({
 /** Blatt eines Eintrags: Angaben, Hinweise, Zuständige; ohne ID ein neues Laufwerk. */
 export function SubjectSheet({
   id,
+  creating = "laufwerk",
   roles,
   onChanged,
   onDeleted,
   onFailed,
 }: {
   id: number | null;
+  /** Ohne ID: was neu eingetragen wird */
+  creating?: "laufwerk" | "team";
   roles: ResponsibilityRole[];
   onChanged: (subject: SubjectDetail | null, note: string) => void;
-  onDeleted: (title: string) => void;
+  /** Nach dem Löschen bzw. Austragen, mit der Rückmeldung */
+  onDeleted: (note: string) => void;
   onFailed: (note: string) => void;
 }) {
   const [subject, setSubject] = useState<SubjectDetail | null>(null);
@@ -363,6 +435,21 @@ export function SubjectSheet({
     onChanged(next, note);
   };
 
+  if (id === null && creating === "team") {
+    return (
+      <div className="detail-body">
+        <p className="module-label">Team</p>
+        <h2>Team eintragen</h2>
+        <p className="small">
+          Ein Team aus Microsoft Teams. Seine Besitzer liest die Werkbank aus Entra und gleicht sie
+          jeden Tag ab; weitere Rollen trägst du danach selbst ein.
+        </p>
+        <TeamForm
+          onCreated={(created) => onChanged(created, `${created.title} ist eingetragen.`)}
+        />
+      </div>
+    );
+  }
   if (id === null) {
     return (
       <div className="detail-body">
@@ -423,6 +510,56 @@ export function SubjectSheet({
         </p>
       )}
 
+      {subject.kind === "team" && subject.team && (
+        <section aria-labelledby="zk-besitzer">
+          <h3 id="zk-besitzer">
+            Besitzer aus Entra <InfoTip term="zustaendigkeiten.besitzer" />
+          </h3>
+          {subject.owners.length === 0 ? (
+            <p className="small budget-muted">Keine Besitzer gefunden.</p>
+          ) : (
+            <ul className="zk-person-list">
+              {subject.owners.map((owner) => (
+                <li key={owner.oid} className="zk-person">
+                  <PersonName oid={owner.oid} name={owner.name} size="small" />
+                  <span className="zk-person-actions">
+                    <span className="pill pill-info zk-role">Besitzer · Entra</span>
+                    {!owner.enabled && (
+                      <span className="small budget-muted">Konto deaktiviert</span>
+                    )}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
+          <p className="small budget-muted">
+            {subject.team.synced_at
+              ? `Stand ${formatDateTime(subject.team.synced_at)}. Ändern kannst du die Besitzer nur in Teams oder Entra.`
+              : "Noch nicht abgeglichen."}
+          </p>
+          {subject.team.sync_error && (
+            <p className="hint-box hint-bad small">{subject.team.sync_error}</p>
+          )}
+          {subject.can_edit && (
+            <div className="actions">
+              <button
+                type="button"
+                className="button button-secondary"
+                onClick={() =>
+                  refreshTeam(subject.id).then(
+                    (next) => update(next, `Die Besitzer von ${next.title} sind abgeglichen.`),
+                    (problem: unknown) =>
+                      onFailed(errorText(problem, "Der Abgleich mit Entra ist fehlgeschlagen.")),
+                  )
+                }
+              >
+                Jetzt abgleichen
+              </button>
+            </div>
+          )}
+        </section>
+      )}
+
       <section aria-labelledby="zk-zustaendig">
         <h3 id="zk-zustaendig">Zuständig</h3>
         {subject.people.length === 0 ? (
@@ -449,6 +586,32 @@ export function SubjectSheet({
       </section>
 
       {subject.can_edit && <AddPerson subject={subject} roles={roles} onAdded={update} />}
+
+      {subject.kind === "team" && subject.can_edit && (
+        <section aria-labelledby="zk-team" className="zk-drive">
+          <h3 id="zk-team">Team</h3>
+          <div className="actions">
+            <ConfirmButton
+              className="button button-secondary button-danger"
+              confirm={{
+                title: `${subject.title} austragen?`,
+                text: `Das Team und seine ${subject.people.length} Zuständigkeit(en) fallen aus der Werkbank. In Teams und Entra ändert sich nichts.`,
+                action: "Austragen",
+                danger: true,
+              }}
+              onConfirm={() =>
+                deleteDrive(subject.id).then(
+                  () => onDeleted(`${subject.title} ist ausgetragen.`),
+                  (problem: unknown) =>
+                    onFailed(errorText(problem, "Das Team ließ sich nicht austragen.")),
+                )
+              }
+            >
+              Team austragen
+            </ConfirmButton>
+          </div>
+        </section>
+      )}
 
       {subject.kind === "laufwerk" && subject.can_edit && subject.drive && (
         <section aria-labelledby="zk-angaben" className="zk-drive">
@@ -484,7 +647,7 @@ export function SubjectSheet({
                 }}
                 onConfirm={() =>
                   deleteDrive(subject.id).then(
-                    () => onDeleted(subject.title),
+                    () => onDeleted(`${subject.title} ist gelöscht.`),
                     (problem: unknown) =>
                       onFailed(errorText(problem, "Das Laufwerk ließ sich nicht löschen.")),
                   )
