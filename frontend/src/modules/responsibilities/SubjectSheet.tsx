@@ -9,12 +9,18 @@ import { PersonName } from "../../components/PersonName";
 import { PersonPicker } from "../inventory/PersonPicker";
 import type { Person } from "../inventory/api";
 import {
+  STATUS_LABELS as TICKET_STATUS_LABELS,
+  ticketPath,
+  type TicketStatus,
+} from "../tickets/api";
+import {
   addPerson,
   changePersonRole,
   createDrive,
   createTeam,
   deleteDrive,
   fetchSubject,
+  fetchSubjectTickets,
   KIND_LABELS,
   refreshTeam,
   removePerson,
@@ -29,6 +35,7 @@ import {
   type ResponsibilityRole,
   type ResponsiblePerson,
   type SubjectDetail,
+  type SubjectTicket,
   type TeamChoice,
 } from "./api";
 
@@ -50,6 +57,60 @@ interface TeamItem extends ComboItem {
 }
 
 /** Team aus Entra suchen und eintragen; die Besitzer liest die Werkbank gleich mit. */
+/** Verknüpfte Tickets eines Laufwerks oder Teams (eigene Bereiche einzeln, sonst die Zahl). */
+function SubjectTickets({ subjectId }: { subjectId: number }) {
+  const [data, setData] = useState<{ items: SubjectTicket[]; hidden: number } | null>(null);
+  const [failed, setFailed] = useState<string | null>(null);
+  useEffect(() => {
+    let active = true;
+    fetchSubjectTickets(subjectId).then(
+      (result) => active && setData(result),
+      (problem: unknown) =>
+        active && setFailed(errorText(problem, "Die Tickets konnten nicht geladen werden.")),
+    );
+    return () => {
+      active = false;
+    };
+  }, [subjectId]);
+  return (
+    <section aria-labelledby="zk-tickets">
+      <h3 id="zk-tickets">Tickets</h3>
+      {failed && (
+        <p role="alert" className="hint-box hint-bad">
+          {failed}
+        </p>
+      )}
+      {data && data.items.length === 0 && data.hidden === 0 && (
+        <p className="small budget-muted">
+          Noch keine Tickets verknüpft. Verknüpfen kannst du im Ticket unter „Laufwerke und Teams“.
+        </p>
+      )}
+      {data && data.items.length > 0 && (
+        <ul className="zk-person-list">
+          {data.items.map((ticket) => (
+            <li key={ticket.number}>
+              <Link to={ticketPath(ticket.number)}>
+                #{ticket.number} {ticket.subject}
+              </Link>{" "}
+              <span className={ticket.open ? "pill pill-todo" : "pill"}>
+                {TICKET_STATUS_LABELS[ticket.status as TicketStatus] ?? ticket.status}
+              </span>{" "}
+              <span className="small budget-muted">{formatDateTime(ticket.updated_at)}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+      {data && data.hidden > 0 && (
+        <p className="small">
+          {data.hidden === 1
+            ? "Ein weiteres Ticket liegt in einem Bereich, den du nicht sehen darfst."
+            : `${data.hidden} weitere Tickets liegen in Bereichen, die du nicht sehen darfst.`}
+        </p>
+      )}
+    </section>
+  );
+}
+
 function TeamForm({ onCreated }: { onCreated: (created: SubjectDetail) => void }) {
   const [team, setTeam] = useState<TeamItem | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -586,6 +647,8 @@ export function SubjectSheet({
       </section>
 
       {subject.can_edit && <AddPerson subject={subject} roles={roles} onAdded={update} />}
+
+      {subject.kind !== "software" && <SubjectTickets key={subject.id} subjectId={subject.id} />}
 
       {subject.kind === "team" && subject.can_edit && (
         <section aria-labelledby="zk-team" className="zk-drive">

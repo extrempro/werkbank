@@ -40,6 +40,32 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.299.0",
+    date: "2026-12-19",
+    summary: "Im Ticket siehst du, wer für ein Laufwerk oder Team zuständig ist.",
+    sections: [
+      {
+        area: "Tickets",
+        entries: [
+          "Für die IT gibt es im Ticket den neuen Abschnitt „Laufwerke und Teams“. Steht im Betreff oder in der ersten Nachricht der Name oder Pfad eines eingetragenen Laufwerks oder der Name eines Teams, schlägt die Werkbank es vor. Mit „Verknüpfen“ steht es am Ticket, mit „Passt nicht“ kommt der Vorschlag für dieses Ticket nicht wieder; unter „Von Hand verknüpfen“ wählst du selbst.",
+          "Am verknüpften Laufwerk oder Team siehst du gleich, wer zuständig ist, bei Teams auch die Besitzer aus Entra. Benachrichtigt wird niemand.",
+        ],
+        images: [
+          {
+            file: "0.299.0-zustaendigkeiten-ticket.webp",
+            alt: "Abschnitt „Laufwerke und Teams“ im Ticket: Vorschlag für ein Laufwerk wegen seines Pfads im Ticket, darunter ein verknüpftes Team mit zwei Besitzern aus Entra und einer Person in der Rolle IT-Betreuung",
+          },
+        ],
+      },
+      {
+        area: "IT-Bestand",
+        entries: [
+          "Im Eintrag eines Laufwerks oder Teams unter „Zuständigkeiten“ stehen jetzt die verknüpften Tickets.",
+        ],
+      },
+    ],
+  },
+  {
     version: "0.298.0",
     date: "2026-12-19",
     summary: "Zuständigkeiten jetzt auch für Teams, mit den Besitzern aus Entra.",

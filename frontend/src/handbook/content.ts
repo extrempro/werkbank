@@ -3117,6 +3117,21 @@ export const AREAS: readonly Area[] = [
             ],
             links: [{ to: "/bestand/zustaendigkeiten/rollen", label: "Zu den Rollen" }],
           },
+          {
+            id: "zustaendigkeiten-tickets",
+            title: "Zuständige am Ticket",
+            blocks: [
+              {
+                kind: "text",
+                text: "Im Ticket steht für die IT der Abschnitt „Laufwerke und Teams“. Nennt jemand im Betreff oder in der ersten Nachricht den Namen oder den Pfad eines eingetragenen Laufwerks oder den Namen eines Teams, schlägt die Werkbank es vor. Mit „Verknüpfen“ steht es am Ticket, mit „Passt nicht“ kommt der Vorschlag für dieses Ticket nicht wieder. Unter „Von Hand verknüpfen“ wählst du selbst ein Laufwerk oder Team.",
+              },
+              {
+                kind: "text",
+                text: "Am verknüpften Laufwerk oder Team siehst du gleich, wer zuständig ist, bei Teams auch die Besitzer aus Entra. So weißt du, wen du etwa für eine Freigabe fragen musst. Benachrichtigt wird niemand. Software verknüpfst du weiter im Abschnitt „Software“ des Tickets. Verknüpfen darf, wer das Ticket bearbeiten darf; im Eintrag eines Laufwerks oder Teams stehen die verknüpften Tickets.",
+              },
+            ],
+            links: [{ to: "/bestand/zustaendigkeiten", label: "Zu den Zuständigkeiten" }],
+          },
         ],
       },
     ],

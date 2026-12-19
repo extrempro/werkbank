@@ -255,3 +255,86 @@ export function rolesFor(
       (!external || role.allow_external),
   );
 }
+
+// --- Zuständigkeiten am Ticket --------------------------------------------------------------
+
+export interface TicketReason {
+  word: string;
+  kind: "name" | "pfad";
+}
+
+export interface TicketSuggestion {
+  subject_id: number;
+  kind: SubjectKind;
+  title: string;
+  reasons: TicketReason[];
+}
+
+export interface TicketLinked {
+  subject_id: number;
+  kind: SubjectKind;
+  title: string;
+  detail: string;
+  people: ResponsiblePerson[];
+  owners: TeamOwner[];
+  hints: string[];
+  created_by_name: string;
+  created_at: string;
+}
+
+export interface TicketChoice {
+  subject_id: number;
+  kind: SubjectKind;
+  title: string;
+}
+
+export interface TicketResponsibilities {
+  can_edit: boolean;
+  linked: TicketLinked[];
+  suggestions: TicketSuggestion[];
+  choices: TicketChoice[];
+}
+
+export function fetchTicketResponsibilities(number: number): Promise<TicketResponsibilities> {
+  return getJson(`${BASE}/tickets/${number}`);
+}
+
+export function linkTicketSubject(
+  number: number,
+  subjectId: number,
+): Promise<TicketResponsibilities> {
+  return postJson(`${BASE}/tickets/${number}/links`, { subject_id: subjectId }, QUIET);
+}
+
+export function unlinkTicketSubject(
+  number: number,
+  subjectId: number,
+): Promise<TicketResponsibilities> {
+  return deleteJson(`${BASE}/tickets/${number}/links/${subjectId}`, QUIET);
+}
+
+export function dismissTicketSubject(
+  number: number,
+  subjectId: number,
+): Promise<TicketResponsibilities> {
+  return postJson(`${BASE}/tickets/${number}/dismiss/${subjectId}`, undefined, QUIET);
+}
+
+export interface SubjectTicket {
+  number: number;
+  subject: string;
+  status: string;
+  open: boolean;
+  updated_at: string;
+}
+
+export function fetchSubjectTickets(
+  id: number,
+): Promise<{ items: SubjectTicket[]; hidden: number }> {
+  return getJson(`${BASE}/subjects/${id}/tickets`);
+}
+
+/** Seite der Zuständigkeiten mit geöffnetem Gegenstand */
+export function subjectPath(id: number): string {
+  return `/bestand/zustaendigkeiten?auswahl=${id}`;
+}

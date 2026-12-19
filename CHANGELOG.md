@@ -4,6 +4,12 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.299.0] – 2026-12-19
+
+### Neu
+
+- **Zuständigkeiten am Ticket (Etappe 3):** Laufwerke und Teams lassen sich mit Tickets verknüpfen (`responsibility_ticket_links`, Migration 0154). `GET /api/responsibilities/tickets/{nr}` liefert verknüpfte Laufwerke und Teams mit Zuständigen und Besitzern, Vorschläge und die Auswahl; `POST …/links`, `DELETE …/links/{id}`, `POST …/dismiss/{id}` („Passt nicht“, `responsibility_ticket_dismissals`). Vorschläge kommen aus Name (ab vier Zeichen, ganzes Wort) und Pfad eingetragener Laufwerke sowie Namen von Teams in Betreff und ursprünglicher Meldung; verknüpft wird nie von selbst. Software bleibt im Abschnitt „Software“ des Tickets. Sehen nur, wer das Ticket sieht und IT-Bestand oder Software lesen darf; verknüpfen, wer das Ticket bearbeiten darf. Audit-Einträge `zustaendigkeiten.ticket_verknuepft`/`ticket_geloest`, keine Benachrichtigung. Im Blatt eines Laufwerks oder Teams die verknüpften Tickets (`GET …/subjects/{id}/tickets`, Tickets aus fremden Bereichen nur als Anzahl).
+
 ## [0.298.0] – 2026-12-19
 
 ### Neu
