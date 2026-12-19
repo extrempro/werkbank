@@ -20,11 +20,15 @@ import {
   type PersonHit,
 } from "./api";
 import { ProjectPeoplePicker } from "./ProjectTeam";
+import { PositionPicker, type PositionItem } from "../responsibilities/PositionPicker";
+import { Link } from "../../components/Link";
 
 type Message = { kind: "status" | "alert"; text: string } | null;
 
 export interface ContactAddBody {
-  kind: "intern" | "extern";
+  kind: "stelle" | "intern" | "extern";
+  /** Stelle (nur Software) */
+  position_id?: number;
   /** Freitext (Projekt) */
   role?: string;
   /** Rolle aus einer festen Liste (Software: Rollen der Zuständigkeiten) */
@@ -50,6 +54,8 @@ export interface ContactsSource {
   partnerNote: string;
   /** Statt Freitext: Rolle aus einer Liste (Pflicht), z. B. die Rollen der Zuständigkeiten */
   roleChoices?: () => Promise<RoleChoice[]>;
+  /** Intern auch (und vorrangig) Stellen aus dem Stellenplan, z. B. bei Software */
+  positions?: boolean;
 }
 
 /** Eine wählbare Rolle; `allow_external`: auch für Ansprechpartner von außen. */
@@ -61,7 +67,13 @@ export interface RoleChoice {
 
 export function projectContactsSource(projectId: number): ContactsSource {
   return {
-    add: (body) => addContacts(projectId, { ...body, role: body.role ?? "" }),
+    // Projekte kennen keine Stellen (die Auswahl bietet sie dort nicht an)
+    add: (body) =>
+      addContacts(projectId, {
+        ...body,
+        kind: body.kind === "extern" ? "extern" : "intern",
+        role: body.role ?? "",
+      }),
     remove: (contactId) => removeContact(projectId, contactId),
     partners: fetchPartnerChoices,
     people: searchProjectPeople,
@@ -130,7 +142,7 @@ export function ContactsPanel({
   const source = given ?? projectContactsSource(projectId ?? 0);
   const [adding, setAdding] = useState(false);
   const [message, setMessage] = useState<Message>(null);
-  const internal = contacts.filter((contact) => contact.kind === "intern");
+  const internal = contacts.filter((contact) => contact.kind !== "extern");
   const external = contacts.filter((contact) => contact.kind === "extern");
   const partners = new Map<string, Contact[]>();
   for (const contact of external) {
@@ -186,8 +198,25 @@ export function ContactsPanel({
           <ul className="project-people">
             {internal.map((contact) => (
               <li key={contact.id}>
-                <PersonName oid={contact.oid} name={contact.name} size="small" />
+                {contact.kind === "stelle" && contact.vacant ? (
+                  <span className="budget-muted">Niemand auf der Stelle</span>
+                ) : (
+                  <PersonName oid={contact.oid} name={contact.name} size="small" />
+                )}
                 {contact.role && <span className="small">{contact.role}</span>}
+                {contact.kind === "stelle" && (
+                  <span className="small zk-position">
+                    {contact.position_link ? (
+                      <Link to={contact.position_link}>Stelle {contact.position_label}</Link>
+                    ) : (
+                      `Stelle ${contact.position_label ?? ""}`
+                    )}
+                    {contact.vacant && <span className="pill pill-todo zk-hint">unbesetzt</span>}
+                  </span>
+                )}
+                {contact.needs_position && (
+                  <span className="pill pill-todo zk-hint">Stelle zuordnen</span>
+                )}
                 {removeButton(contact)}
               </li>
             ))}
@@ -242,8 +271,11 @@ function AddContactDialog({
 }) {
   const box = useRef<HTMLDivElement>(null);
   useModal(box, true, onClose);
-  const [kind, setKind] = useState<"intern" | "extern">("extern");
+  const [kind, setKind] = useState<"stelle" | "intern" | "extern">(
+    source.positions ? "stelle" : "extern",
+  );
   const [person, setPerson] = useState<PersonHit | null>(null);
+  const [position, setPosition] = useState<PositionItem | null>(null);
   const [partners, setPartners] = useState<PartnerChoice[] | null>(null);
   const [partnerId, setPartnerId] = useState<string>("");
   const [picked, setPicked] = useState<number[]>([]);
@@ -258,7 +290,7 @@ function AddContactDialog({
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const offeredRoles = (roleChoices ?? []).filter(
-    (choice) => kind === "intern" || choice.allow_external,
+    (choice) => kind !== "extern" || choice.allow_external,
   );
 
   useEffect(() => {
@@ -286,7 +318,13 @@ function AddContactDialog({
       return;
     }
     const roleField = listed ? { role_id: Number(role) } : { role: role.trim() };
-    if (kind === "intern") {
+    if (kind === "stelle") {
+      if (!position) {
+        setError("Bitte wähle eine Stelle.");
+        return;
+      }
+      request = { kind, ...roleField, position_id: position.position.id };
+    } else if (kind === "intern") {
       if (!person) {
         setError("Bitte wähle eine Person aus.");
         return;
@@ -353,16 +391,37 @@ function AddContactDialog({
           </button>
         </div>
         <form className="feedback-body settings-form" onSubmit={onSubmit} noValidate>
-          <ChoiceCards
+          <ChoiceCards<"stelle" | "intern" | "extern">
             legend="Art"
             value={kind}
             options={[
-              { value: "intern", label: "Intern", hint: "Person aus der Werkbank" },
+              ...(source.positions
+                ? [
+                    {
+                      value: "stelle" as const,
+                      label: "Stelle",
+                      hint: "zuständig ist, wer die Stelle besetzt",
+                    },
+                    {
+                      value: "intern" as const,
+                      label: "Person direkt",
+                      hint: "nur, wenn es keine passende Stelle gibt",
+                    },
+                  ]
+                : [
+                    {
+                      value: "intern" as const,
+                      label: "Intern",
+                      hint: "Person aus der Werkbank",
+                    },
+                  ]),
               { value: "extern", label: "Extern", hint: "Partner aus dem IT-Budget" },
             ]}
             onChange={setKind}
           />
-          {kind === "intern" ? (
+          {kind === "stelle" ? (
+            <PositionPicker value={position} onChange={setPosition} />
+          ) : kind === "intern" ? (
             person ? (
               <p className="project-picked">
                 <PersonName oid={person.oid} name={person.name} />

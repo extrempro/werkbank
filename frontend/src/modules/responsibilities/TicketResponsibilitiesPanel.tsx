@@ -4,7 +4,6 @@ import { ConfirmButton } from "../../components/ConfirmDialog";
 import { Icon } from "../../components/Icon";
 import { InfoTip } from "../../components/InfoTip";
 import { Link } from "../../components/Link";
-import { PersonName } from "../../components/PersonName";
 import {
   dismissTicketSubject,
   fetchTicketResponsibilities,
@@ -15,6 +14,7 @@ import {
   type TicketResponsibilities,
 } from "./api";
 import { cellEntries } from "./people";
+import { EntryName } from "./EntryName";
 
 type OnMessage = (message: { kind: "status" | "alert"; text: string }) => void;
 
@@ -166,12 +166,7 @@ export function TicketResponsibilitiesPanel({
                 <ul className="zk-people" aria-label={`Zuständige für ${entry.title}`}>
                   {people.map((person) => (
                     <li key={person.key}>
-                      <PersonName
-                        oid={person.oid}
-                        name={person.name}
-                        label={person.label}
-                        external={person.external}
-                      />
+                      <EntryName entry={person} />
                       <span
                         className={
                           person.owner ? "pill pill-info zk-role" : "pill pill-neutral zk-role"

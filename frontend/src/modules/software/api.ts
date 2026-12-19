@@ -339,6 +339,8 @@ export function softwareContactsSource(id: number): ContactsSource {
     roleLabel: "Rolle",
     rolePlaceholder: "",
     partnerNote: "Solange eine Software sie nutzt, lassen sie sich dort nicht löschen.",
+    // Intern in der Regel eine Stelle (wie in den Zuständigkeiten)
+    positions: true,
     // Die Ansprechpartner sind die Zuständigkeiten der Software: Rollen aus deren Liste
     roleChoices: () =>
       fetchRoles().then((roles) =>

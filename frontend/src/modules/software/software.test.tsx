@@ -266,11 +266,18 @@ describe("Detail", () => {
       [...((await within(dialog).findByLabelText(/^Rolle/)) as HTMLSelectElement).options].map(
         (option) => option.text,
       );
-    // Vorgabe ist „Extern“: nur Rollen, die Externe erlauben
+    // Vorgabe ist „Stelle“ (wie in den Zuständigkeiten): alle angebotenen Rollen
+    expect(
+      (within(dialog).getByRole("radio", { name: /^Stelle/ }) as HTMLInputElement).checked,
+    ).toBe(true);
     await vi.waitFor(async () =>
-      expect(await options()).toEqual(["bitte wählen", "Hersteller-Support"]),
+      expect(await options()).toEqual(["bitte wählen", "verantwortlich", "Hersteller-Support"]),
     );
-    fireEvent.click(within(dialog).getByRole("radio", { name: /Intern/ }));
+    expect(within(dialog).getByRole("combobox", { name: /^Stelle/ })).toBeTruthy();
+    // Extern: nur Rollen, die Externe erlauben
+    fireEvent.click(within(dialog).getByRole("radio", { name: /Extern/ }));
+    expect(await options()).toEqual(["bitte wählen", "Hersteller-Support"]);
+    fireEvent.click(within(dialog).getByRole("radio", { name: /Person direkt/ }));
     expect(await options()).toEqual(["bitte wählen", "verantwortlich", "Hersteller-Support"]);
   });
 

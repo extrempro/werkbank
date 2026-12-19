@@ -222,6 +222,8 @@ describe("Liste der Zuständigkeiten", () => {
       "verantwortlich",
       "gibt Zugriffe frei",
     ]);
+    // Vorgabe ist die Stelle; hier eine Person direkt
+    fireEvent.click(within(sheet).getByRole("radio", { name: /Person direkt/ }));
     fireEvent.change(within(sheet).getByRole("combobox", { name: /Person/ }), {
       target: { value: "ja" },
     });
@@ -288,8 +290,14 @@ describe("Liste der Zuständigkeiten", () => {
       fireEvent.change(screen.getByRole("combobox", { name: label }), { target: { value: "xx" } });
       fireEvent.click(await screen.findByRole("option", { name }));
     };
-    await pick(/Wer gibt ab/, /Ina Beispiel/);
-    await pick(/Wer übernimmt/, /Jana Neu/);
+    fireEvent.change(screen.getByLabelText("Art für „Wer gibt ab?“"), {
+      target: { value: "person" },
+    });
+    await pick(/^Wer gibt ab/, /Ina Beispiel/);
+    fireEvent.change(screen.getByLabelText("Art für „Wer übernimmt?“"), {
+      target: { value: "person" },
+    });
+    await pick(/^Wer übernimmt/, /Jana Neu/);
     fireEvent.click(screen.getByRole("button", { name: "Vorschau und bestätigen" }));
     await confirmDialog("1 Eintrag ändern");
     expect(await screen.findByText("1 Eintrag geändert.")).toBeTruthy();
@@ -298,8 +306,8 @@ describe("Liste der Zuständigkeiten", () => {
       // In der Reihenfolge der Liste (nach Name)
       ids: [11, 10],
       action: "ersetzen",
-      person: { name: "Ina Beispiel" },
-      new_person: { name: "Jana Neu" },
+      person: { kind: "person", name: "Ina Beispiel" },
+      new_person: { kind: "person", name: "Jana Neu" },
     });
   });
 });
@@ -524,5 +532,125 @@ describe("Zuständigkeiten am Ticket", () => {
     );
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(container.textContent).toBe("");
+  });
+});
+
+describe("Stellen", () => {
+  const stelle = (id: number, label: string, holder: string, extra = {}) => ({
+    ...person(id, holder, "gibt Zugriffe frei", 2),
+    kind: "stelle" as const,
+    position_id: 70 + id,
+    position_label: label,
+    position_link: `/bestand/stellen/${70 + id}`,
+    vacant: holder === "",
+    oid: holder ? `00000000-0000-0000-0000-00000000000${id}` : null,
+    ...extra,
+  });
+
+  it("trägt eine Stelle ein (Vorgabe) und zeigt Person, Stelle und unbesetzte Stellen", async () => {
+    const detail = { ...driveDetail, people: [stelle(6, "ST-3 Sachbearbeitung", "")] };
+    const calls = stubFetch({
+      "GET /api/responsibilities": list,
+      "GET /api/responsibilities/subjects/11": detail,
+      "GET /api/responsibilities/choices/positions": [
+        { id: 71, number: "ST-1", name: "IT-Betrieb", person: "Ina Beispiel", oid: "o-ina" },
+      ],
+      "POST /api/responsibilities/subjects/11/people": {
+        ...detail,
+        people: [...detail.people, stelle(1, "ST-1 IT-Betrieb", "Ina Beispiel")],
+      },
+    });
+    window.history.replaceState(null, "", "/bestand/zustaendigkeiten?auswahl=11");
+    render(<ResponsibilitiesPage />);
+    const sheet = await screen.findByRole("dialog", { name: "Zuständigkeiten des Eintrags" });
+    expect(await within(sheet).findByText("Niemand auf der Stelle")).toBeTruthy();
+    expect(within(sheet).getByRole("link", { name: "Stelle ST-3 Sachbearbeitung" })).toBeTruthy();
+    expect(within(sheet).getByText("unbesetzt")).toBeTruthy();
+    expect(
+      (within(sheet).getByRole("radio", { name: /^Stelle/ }) as HTMLInputElement).checked,
+    ).toBe(true);
+    fireEvent.change(within(sheet).getByRole("combobox", { name: /^Stelle/ }), {
+      target: { value: "it" },
+    });
+    fireEvent.click(await within(sheet).findByRole("option", { name: /ST-1 IT-Betrieb/ }));
+    fireEvent.change(within(sheet).getByLabelText(/^Rolle(?! von)/), { target: { value: "2" } });
+    fireEvent.click(within(sheet).getByRole("button", { name: "Eintragen" }));
+    expect(
+      await screen.findByText("Stelle ST-1 IT-Betrieb ist als „gibt Zugriffe frei“ eingetragen."),
+    ).toBeTruthy();
+    expect(calls.find((c) => c.method === "POST")!.body).toEqual({
+      role_id: 2,
+      kind: "stelle",
+      position_id: 71,
+    });
+    expect(within(sheet).getByRole("combobox", { name: /^Rolle von Ina Beispiel/ })).toBeTruthy();
+  });
+
+  it("ordnet einer Person aus dem Umzug eine Stelle zu oder lässt sie", async () => {
+    const moved = { ...person(5, "Jana Neu", "gibt Zugriffe frei", 2), needs_position: true };
+    const detail = { ...driveDetail, people: [moved], hints: ["Stelle zuordnen: Jana Neu"] };
+    const calls = stubFetch({
+      "GET /api/responsibilities": list,
+      "GET /api/responsibilities/subjects/11": detail,
+      "GET /api/responsibilities/choices/positions": [
+        { id: 72, number: "ST-2", name: "Bau", person: "Jana Neu", oid: "o-jana" },
+      ],
+      "PUT /api/responsibilities/subjects/11/people/5/stelle": {
+        ...detail,
+        hints: [],
+        people: [stelle(5, "ST-2 Bau", "Jana Neu")],
+      },
+    });
+    window.history.replaceState(null, "", "/bestand/zustaendigkeiten?auswahl=11");
+    render(<ResponsibilitiesPage />);
+    const sheet = await screen.findByRole("dialog", { name: "Zuständigkeiten des Eintrags" });
+    expect(await within(sheet).findByText("Stelle zuordnen")).toBeTruthy();
+    expect(within(sheet).getByRole("button", { name: "Als Person lassen" })).toBeTruthy();
+    fireEvent.click(within(sheet).getByRole("button", { name: "Stelle wählen" }));
+    fireEvent.change(within(sheet).getByRole("combobox", { name: "Stelle für Jana Neu" }), {
+      target: { value: "bau" },
+    });
+    fireEvent.click(await within(sheet).findByRole("option", { name: /ST-2 Bau/ }));
+    fireEvent.click(within(sheet).getByRole("button", { name: "Zuordnen" }));
+    await confirmDialog("Zuordnen");
+    expect(await screen.findByText("Die Stelle ST-2 Bau ist zugeordnet.")).toBeTruthy();
+    expect(calls.find((c) => c.method === "PUT")!.body).toEqual({ position_id: 72 });
+    expect(within(sheet).queryByText("Stelle zuordnen")).toBeNull();
+  });
+
+  it("trägt eine Stelle in mehreren Einträgen ein", async () => {
+    const calls = stubFetch({
+      "GET /api/responsibilities": list,
+      "GET /api/responsibilities/choices/positions": [
+        { id: 71, number: "ST-1", name: "IT-Betrieb", person: "", oid: null },
+      ],
+      "POST /api/responsibilities/bulk/preview": {
+        total: 2,
+        affected: 2,
+        groups: [{ kind: "aendern", count: 2, reason: "" }],
+        samples: [],
+      },
+      "POST /api/responsibilities/bulk/apply": { affected: 2, unchanged: 0, skipped: 0 },
+    });
+    render(<ResponsibilitiesPage />);
+    await screen.findByRole("button", { name: "Zeiterfassung Plus" });
+    fireEvent.click(screen.getByRole("button", { name: "Angezeigte wählen" }));
+    fireEvent.click(screen.getByRole("button", { name: "Bearbeiten" }));
+    fireEvent.change(screen.getByLabelText("Was ändern?"), { target: { value: "hinzufuegen" } });
+    fireEvent.change(screen.getByRole("combobox", { name: /^Wer\?/ }), {
+      target: { value: "st" },
+    });
+    const option = await screen.findByRole("option", { name: /ST-1 IT-Betrieb/ });
+    expect(within(option).getByText("unbesetzt")).toBeTruthy();
+    fireEvent.click(option);
+    fireEvent.change(screen.getByLabelText("Rolle"), { target: { value: "1" } });
+    fireEvent.click(screen.getByRole("button", { name: "Vorschau und bestätigen" }));
+    await confirmDialog("2 Einträge ändern");
+    const apply = calls.find((c) => c.url.endsWith("/bulk/apply"))!;
+    expect(apply.body).toMatchObject({
+      action: "hinzufuegen",
+      role_id: 1,
+      person: { kind: "stelle", position_id: 71 },
+    });
   });
 });

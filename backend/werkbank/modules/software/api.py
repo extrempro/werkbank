@@ -44,7 +44,12 @@ from werkbank.modules.responsibilities.api import (
     load_person,
 )
 from werkbank.modules.responsibilities.models import Responsibility, Subject
-from werkbank.modules.responsibilities.service import people_for, subject_for_software
+from werkbank.modules.responsibilities.service import (
+    POSITIONS_PATH,
+    can_open_positions,
+    people_for,
+    subject_for_software,
+)
 from werkbank.modules.software.common import (
     MODULE,
     ItemId,
@@ -295,9 +300,16 @@ class QuotaOut(BaseModel):
 
 
 class SoftwareContactOut(ContactPersonOut):
-    """Ein Ansprechpartner der Software: eine Zuständigkeit mit Rolle aus der Liste."""
+    """Ein Ansprechpartner der Software: eine Zuständigkeit mit Rolle aus der Liste. Bei einer
+    Stelle sind Name und Objekt-ID die der Person, die sie gerade besetzt."""
 
     role_id: int
+    position_id: int | None = None
+    position_label: str = ""
+    # Link in den Stellenplan nur mit Leserecht im IT-Bestand
+    position_link: str | None = None
+    vacant: bool = False
+    needs_position: bool = False
 
 
 class SoftwareSummary(BaseModel):
@@ -337,8 +349,10 @@ class CountsOut(BaseModel):
 
 
 class SoftwareContactAddIn(BaseModel):
-    kind: Literal["intern", "extern"]
+    kind: Literal["stelle", "intern", "extern"]
     role_id: int = Field(ge=1, le=2_000_000_000)
+    # Stelle
+    position_id: int | None = Field(default=None, ge=1, le=2_000_000_000, strict=True)
     # Intern
     oid: str | None = Field(default=None, pattern=OID_PATTERN)
     name: str = Field(default="", max_length=160)
@@ -357,6 +371,8 @@ class SoftwareContactAddIn(BaseModel):
     def complete(self) -> SoftwareContactAddIn:
         if self.kind == "intern" and (not self.oid or not self.name):
             raise ValueError("Bitte wähle eine Person aus Entra.")
+        if self.kind == "stelle" and self.position_id is None:
+            raise ValueError("Bitte wähle eine Stelle.")
         if self.kind == "extern" and not self.budget_contact_ids and self.new_contact is None:
             raise ValueError("Bitte wähle mindestens einen Ansprechpartner.")
         return self
@@ -508,7 +524,9 @@ def quota_outs(db: Session, row: Software, quotas: list[SoftwareQuota]) -> list[
     return result
 
 
-def contacts_out(db: Session, software_ids: list[int]) -> dict[int, list[SoftwareContactOut]]:
+def contacts_out(
+    db: Session, software_ids: list[int], user: CurrentUser | None = None
+) -> dict[int, list[SoftwareContactOut]]:
     """Ansprechpartner je Software: ihre Zuständigkeiten, im Aufbau wie im Projekt."""
     if not software_ids:
         return {}
@@ -517,6 +535,7 @@ def contacts_out(db: Session, software_ids: list[int]) -> dict[int, list[Softwar
             select(Subject.id, Subject.software_id).where(Subject.software_id.in_(software_ids))
         ).all()
     )
+    links = user is not None and can_open_positions(user)
     result: dict[int, list[SoftwareContactOut]] = {}
     for subject_id, people in people_for(db, subjects).items():
         software_id = subjects[subject_id]
@@ -531,7 +550,14 @@ def contacts_out(db: Session, software_ids: list[int]) -> dict[int, list[Softwar
                     name=person.name,
                     role=person.role.name,
                     role_id=person.role.id,
-                    oid=person.row.oid,
+                    oid=person.oid,
+                    position_id=person.stelle.id if person.stelle else None,
+                    position_label=person.position_label,
+                    position_link=f"{POSITIONS_PATH}/{person.stelle.id}"
+                    if person.stelle and links
+                    else None,
+                    vacant=person.vacant,
+                    needs_position=person.row.kind == "intern" and person.row.needs_position,
                     budget_contact_id=contact.id if contact else None,
                     partner_id=contact.partner_id if contact else None,
                     partner_name=person.partner_name,
@@ -627,7 +653,7 @@ def detail_out(db: Session, row: Software, user: CurrentUser) -> SoftwareOut:
             for c in components
         ],
         quotas=quota_outs(db, row, quotas),
-        contacts=contacts_out(db, [row.id]).get(row.id, []),
+        contacts=contacts_out(db, [row.id], user).get(row.id, []),
         counts=CountsOut(
             tickets=tickets,
             open_tickets=open_tickets,
@@ -717,7 +743,7 @@ def list_software(user: Reader, db: DbDep) -> list[SoftwareSummary]:
         ).all()
     }
     open_mismatches = open_counts(db, ids)
-    contacts = contacts_out(db, ids)
+    contacts = contacts_out(db, ids, user)
     result = []
     for row in rows:
         own = quotas.get(row.id, [])
@@ -1226,7 +1252,12 @@ def _add_contacts(
 ) -> list[SoftwareContactOut]:
     subject = subject_for_software(db, row.id)
     added = 0
-    if body.kind == "intern":
+    if body.kind == "stelle":
+        insert_person(
+            db, subject, role_id=body.role_id, kind="stelle", position_id=body.position_id
+        )
+        added = 1
+    elif body.kind == "intern":
         insert_person(
             db, subject, role_id=body.role_id, kind="intern", oid=body.oid, name=body.name
         )
@@ -1263,7 +1294,7 @@ def _add_contacts(
         {"art": body.kind, "anzahl": added, "rolle": body.role_id},
     )
     db.commit()
-    return contacts_out(db, [row.id]).get(row.id, [])
+    return contacts_out(db, [row.id], user).get(row.id, [])
 
 
 @router.put("/{software_id}/contacts/{contact_id}")
@@ -1289,7 +1320,7 @@ def update_contact(
             {"art": contact.kind, "rolle": body.role_id},
         )
         db.commit()
-    return contacts_out(db, [row.id]).get(row.id, [])
+    return contacts_out(db, [row.id], user).get(row.id, [])
 
 
 @router.delete("/{software_id}/contacts/{contact_id}")
@@ -1304,4 +1335,4 @@ def remove_contact(
     db.delete(contact)
     _audit(db, request, user, "ansprechpartner_entfernt", row.id, {"art": kind})
     db.commit()
-    return contacts_out(db, [row.id]).get(row.id, [])
+    return contacts_out(db, [row.id], user).get(row.id, [])

@@ -14,8 +14,11 @@ import {
   ticketPath,
   type TicketStatus,
 } from "../tickets/api";
+import { PositionPicker, type PositionItem } from "./PositionPicker";
+import { personText } from "./people";
 import {
   addPerson,
+  assignPosition,
   changePersonRole,
   createDrive,
   createTeam,
@@ -263,11 +266,12 @@ function AddPerson({
   onAdded: (next: SubjectDetail, name: string) => void;
 }) {
   const external = rolesFor(roles, subject.kind, true);
-  const [kind, setKind] = useState<PersonKind>("intern");
+  const [kind, setKind] = useState<PersonKind>("stelle");
   const choices = rolesFor(roles, subject.kind, kind === "extern");
   const [roleId, setRoleId] = useState("");
   const [person, setPerson] = useState<Person | null>(null);
   const [contact, setContact] = useState<ContactItem | null>(null);
+  const [position, setPosition] = useState<PositionItem | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const findContacts = useCallback(
@@ -285,6 +289,10 @@ function AddPerson({
       setError("Bitte wähle eine Rolle.");
       return;
     }
+    if (kind === "stelle" && !position) {
+      setError("Bitte wähle eine Stelle.");
+      return;
+    }
     if (kind === "intern" && !person) {
       setError("Bitte wähle eine Person aus Entra.");
       return;
@@ -295,45 +303,68 @@ function AddPerson({
     }
     setBusy(true);
     setError(null);
-    const name = kind === "intern" ? (person?.name ?? "") : (contact?.label ?? "");
+    const name =
+      kind === "stelle"
+        ? `Stelle ${position?.label ?? ""}`
+        : kind === "intern"
+          ? (person?.name ?? "")
+          : (contact?.label ?? "");
     addPerson(
       subject.id,
-      kind === "intern"
-        ? { role_id: role.id, kind, oid: person?.oid, name }
-        : { role_id: role.id, kind, budget_contact_id: contact?.contact.id },
+      kind === "stelle"
+        ? { role_id: role.id, kind, position_id: position?.position.id }
+        : kind === "intern"
+          ? { role_id: role.id, kind, oid: person?.oid, name }
+          : { role_id: role.id, kind, budget_contact_id: contact?.contact.id },
     )
       .then((next) => {
         setPerson(null);
         setContact(null);
+        setPosition(null);
         onAdded(next, `${name} ist als „${role.name}“ eingetragen.`);
       })
-      .catch((problem: unknown) =>
-        setError(errorText(problem, "Die Person ließ sich nicht eintragen.")),
-      )
+      .catch((problem: unknown) => setError(errorText(problem, "Das ließ sich nicht eintragen.")))
       .finally(() => setBusy(false));
   };
   return (
     <form className="settings-form zk-add" onSubmit={submit} noValidate>
-      <h3>Person eintragen</h3>
-      {external.length > 0 && (
-        <ChoiceCards<PersonKind>
-          legend="Wer?"
-          value={kind}
-          onChange={(next) => {
-            setKind(next);
-            setRoleId("");
-          }}
-          options={[
-            { value: "intern", label: "Person aus Entra" },
-            {
-              value: "extern",
-              label: "Ansprechpartner von außen",
-              hint: "aus den Partnern im IT-Budget",
-            },
-          ]}
-        />
-      )}
-      {kind === "intern" ? (
+      <h3>
+        Zuständige eintragen
+        <InfoTip term="zustaendigkeiten.stelle" />
+      </h3>
+      <ChoiceCards<PersonKind>
+        legend="Wer?"
+        value={kind}
+        onChange={(next) => {
+          setKind(next);
+          setRoleId("");
+          setError(null);
+        }}
+        options={[
+          {
+            value: "stelle",
+            label: "Stelle",
+            hint: "zuständig ist, wer die Stelle besetzt",
+          },
+          {
+            value: "intern",
+            label: "Person direkt",
+            hint: "nur, wenn es keine passende Stelle gibt",
+          },
+          ...(external.length > 0
+            ? [
+                {
+                  value: "extern" as const,
+                  label: "Ansprechpartner von außen",
+                  hint: "aus den Partnern im IT-Budget",
+                },
+              ]
+            : []),
+        ]}
+      />
+      {kind === "stelle" ? (
+        <PositionPicker value={position} onChange={setPosition} />
+      ) : kind === "intern" ? (
         <PersonPicker
           label="Person"
           hint="Person aus Entra"
@@ -381,7 +412,117 @@ function AddPerson({
   );
 }
 
-/** Eine Person mit Rolle: Rolle ändern und austragen (mit Bestätigung). */
+/** Person direkt aus dem Umzug: Stelle zuordnen oder bewusst als Person lassen. */
+function AssignPosition({
+  subject,
+  person,
+  onChanged,
+  onFailed,
+}: {
+  subject: SubjectDetail;
+  person: ResponsiblePerson;
+  onChanged: (next: SubjectDetail, note: string) => void;
+  onFailed: (note: string) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const [position, setPosition] = useState<PositionItem | null>(null);
+  if (!open) {
+    return (
+      <span className="zk-assign">
+        <span className="pill pill-todo">Stelle zuordnen</span>
+        <button
+          type="button"
+          className="button button-secondary button-dense"
+          onClick={() => setOpen(true)}
+        >
+          Stelle wählen
+        </button>
+        <ConfirmButton
+          className="button button-ghost button-dense"
+          confirm={{
+            title: `${person.name} als Person lassen?`,
+            text: `${person.name} bleibt direkt eingetragen, ohne Stelle. Der Hinweis „Stelle zuordnen“ verschwindet.`,
+            action: "Als Person lassen",
+          }}
+          onConfirm={() =>
+            assignPosition(subject.id, person.id, null).then(
+              (next) => onChanged(next, `${person.name} bleibt als Person eingetragen.`),
+              (problem: unknown) => onFailed(errorText(problem, "Das ließ sich nicht speichern.")),
+            )
+          }
+        >
+          Als Person lassen
+        </ConfirmButton>
+      </span>
+    );
+  }
+  return (
+    <div className="zk-assign-form">
+      <PositionPicker
+        label={`Stelle für ${person.name}`}
+        value={position}
+        onChange={setPosition}
+        autoFocus
+      />
+      <div className="actions">
+        <ConfirmButton
+          className="button button-primary button-dense"
+          disabled={!position}
+          confirm={{
+            title: "Stelle zuordnen?",
+            text: `Statt ${person.name} ist danach die Stelle ${position?.label ?? ""} als „${person.role}“ eingetragen. Zuständig ist dann, wer die Stelle besetzt.`,
+            action: "Zuordnen",
+          }}
+          onConfirm={() =>
+            position
+              ? assignPosition(subject.id, person.id, position.position.id).then(
+                  (next) => onChanged(next, `Die Stelle ${position.label} ist zugeordnet.`),
+                  (problem: unknown) =>
+                    onFailed(errorText(problem, "Die Stelle ließ sich nicht zuordnen.")),
+                )
+              : Promise.resolve()
+          }
+        >
+          Zuordnen
+        </ConfirmButton>
+        <button
+          type="button"
+          className="button button-ghost button-dense"
+          onClick={() => {
+            setOpen(false);
+            setPosition(null);
+          }}
+        >
+          Abbrechen
+        </button>
+      </div>
+    </div>
+  );
+}
+
+/** Stelle einer Zuständigkeit: mit Link in den Stellenplan, wenn erlaubt. */
+export function PositionLine({ person }: { person: ResponsiblePerson }) {
+  if (person.kind !== "stelle") {
+    return null;
+  }
+  const label = `Stelle ${person.position_label ?? ""}`;
+  return (
+    <span className="small zk-position">
+      {person.position_link ? <Link to={person.position_link}>{label}</Link> : label}
+      {person.vacant && <span className="pill pill-todo zk-hint">unbesetzt</span>}
+    </span>
+  );
+}
+
+/** Wer zuständig ist, als Text: bei Stellen die Person (oder „unbesetzt“). */
+function who(person: ResponsiblePerson): string {
+  if (person.kind === "stelle") {
+    return person.vacant ? `Stelle ${person.position_label ?? ""}` : person.name;
+  }
+  return person.name;
+}
+
+/** Eine Zuständigkeit mit Rolle: Rolle ändern und austragen (mit Bestätigung). */
 function PersonRow({
   subject,
   person,
@@ -399,28 +540,32 @@ function PersonRow({
   const options = choices.some((role) => role.id === person.role_id)
     ? choices
     : [{ id: person.role_id, name: person.role } as ResponsibilityRole, ...choices];
-  const label =
-    person.kind === "extern" && person.partner_name
-      ? `${person.name} · ${person.partner_name}`
-      : person.name;
+  const name = who(person);
   return (
     <li className="zk-person">
-      <PersonName
-        oid={person.oid}
-        name={person.name}
-        label={label}
-        external={person.kind === "extern"}
-        size="small"
-      />
+      <span className="zk-person-who">
+        {person.kind === "stelle" && person.vacant ? (
+          <span className="budget-muted">Niemand auf der Stelle</span>
+        ) : (
+          <PersonName
+            oid={person.oid}
+            name={person.name}
+            label={person.kind === "stelle" ? person.name : personText(person)}
+            external={person.kind === "extern"}
+            size="small"
+          />
+        )}
+        <PositionLine person={person} />
+      </span>
       {subject.can_edit ? (
         <span className="zk-person-actions">
           <select
             className="field-control"
-            aria-label={`Rolle von ${person.name}`}
+            aria-label={`Rolle von ${name}`}
             value={person.role_id}
             onChange={(event) =>
               changePersonRole(subject.id, person.id, Number(event.target.value)).then(
-                (next) => onChanged(next, `Die Rolle von ${person.name} ist geändert.`),
+                (next) => onChanged(next, `Die Rolle von ${name} ist geändert.`),
                 (problem: unknown) =>
                   onFailed(errorText(problem, "Die Rolle ließ sich nicht ändern.")),
               )
@@ -435,15 +580,15 @@ function PersonRow({
           <ConfirmButton
             className="button button-secondary button-dense"
             confirm={{
-              title: `${person.name} austragen?`,
-              text: `${person.name} ist danach nicht mehr als „${person.role}“ für ${subject.title} eingetragen.`,
+              title: `${name} austragen?`,
+              text: `${name} ist danach nicht mehr als „${person.role}“ für ${subject.title} eingetragen.`,
               action: "Austragen",
             }}
             onConfirm={() =>
               removePerson(subject.id, person.id).then(
-                (next) => onChanged(next, `${person.name} ist ausgetragen.`),
+                (next) => onChanged(next, `${name} ist ausgetragen.`),
                 (problem: unknown) =>
-                  onFailed(errorText(problem, "Die Person ließ sich nicht austragen.")),
+                  onFailed(errorText(problem, "Das ließ sich nicht austragen.")),
               )
             }
           >
@@ -452,6 +597,14 @@ function PersonRow({
         </span>
       ) : (
         <span className="pill pill-neutral zk-role">{person.role}</span>
+      )}
+      {subject.can_edit && person.needs_position && (
+        <AssignPosition
+          subject={subject}
+          person={person}
+          onChanged={onChanged}
+          onFailed={onFailed}
+        />
       )}
     </li>
   );

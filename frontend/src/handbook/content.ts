@@ -3065,14 +3065,18 @@ export const AREAS: readonly Area[] = [
               },
               {
                 kind: "text",
+                text: "Zuständig ist in der Regel eine Stelle aus dem Stellenplan, nicht eine Person. Angezeigt wird, wer die Stelle gerade besetzt. Wechselt jemand die Stelle oder kommt jemand neu, stimmt die Zuständigkeit von selbst. Eine Person trägst du nur direkt ein, wenn es keine passende Stelle gibt, etwa bei einem Funktionskonto. Wer nur Software lesen darf, sieht Stelle und Person, aber keinen Link in den Stellenplan.",
+              },
+              {
+                kind: "text",
                 text: "Pflegen darf je Art, wer dort ändern darf: bei Software „Software verwalten“, bei Laufwerken und Teams „IT-Bestand bearbeiten“. Die Ansprechpartner auf der Seite einer Software sind dieselben Einträge; was du dort einträgst, steht auch hier und umgekehrt.",
               },
               {
                 kind: "steps",
                 items: [
                   "Tippe auf eine Zeile. Rechts öffnet sich der Eintrag mit allen Zuständigen, nach Rolle sortiert.",
-                  "Wähle unter „Person eintragen“ eine Person aus Entra und ihre Rolle und tippe auf „Eintragen“. Wo die Rolle es erlaubt, nimmst du auch einen Ansprechpartner von außen aus den Partnern im IT-Budget.",
-                  "Eine Rolle änderst du direkt an der Person; „Austragen“ nimmt sie heraus.",
+                  "Wähle unter „Zuständige eintragen“ eine Stelle (Suche nach Nummer, Bezeichnung oder Person) und die Rolle und tippe auf „Eintragen“. Nur wenn es keine passende Stelle gibt, wählst du „Person direkt“. Wo die Rolle es erlaubt, nimmst du auch einen Ansprechpartner von außen aus den Partnern im IT-Budget.",
+                  "Eine Rolle änderst du direkt am Eintrag; „Austragen“ nimmt ihn heraus.",
                   "Ein neues Laufwerk legst du mit „Laufwerk eintragen“ an: Name und, wenn du willst, Pfad und Notiz.",
                   "Ein Team trägst du mit „Team eintragen“ ein: Such es nach seinem Namen in Microsoft Teams und wähl es aus.",
                 ],
@@ -3083,7 +3087,7 @@ export const AREAS: readonly Area[] = [
               },
               {
                 kind: "text",
-                text: "Fehlt bei einem Eintrag eine Pflichtrolle, steht in der Spalte „Hinweis“ zum Beispiel „fehlt: verantwortlich“. Mit „Mit Hinweis“ siehst du nur diese Einträge. Wählst du mehrere Einträge aus, trägst du unter „Bearbeiten“ eine Person mit Rolle überall ein, trägst sie aus oder ersetzt sie durch eine andere, etwa wenn jemand das Unternehmen verlässt. Die Rollen bleiben dabei gleich.",
+                text: "Fehlt bei einem Eintrag eine Pflichtrolle, steht in der Spalte „Hinweis“ zum Beispiel „fehlt: verantwortlich“. Ist eine eingetragene Stelle unbesetzt, steht dort „Stelle unbesetzt“; sie zählt dann auch nicht für eine Pflichtrolle. „Stelle zuordnen“ steht bei Personen, die beim Umstieg auf Stellen keiner Stelle eindeutig zuzuordnen waren: Wähl im Eintrag mit „Stelle wählen“ die passende Stelle, oder lass sie mit „Als Person lassen“ bewusst so. Mit „Mit Hinweis“ siehst du nur diese Einträge. Wählst du mehrere Einträge aus, trägst du unter „Bearbeiten“ eine Stelle oder Person mit Rolle überall ein, trägst sie aus oder ersetzt sie, auch eine Person durch eine Stelle. Die Rollen bleiben dabei gleich. Eine Stelle, die in den Zuständigkeiten steht, lässt sich im Stellenplan nicht löschen; beim Zusammenführen zweier Stellen wandern die Zuständigkeiten mit.",
               },
               {
                 kind: "terms",
@@ -3091,6 +3095,10 @@ export const AREAS: readonly Area[] = [
                   [
                     "Pflichtrolle",
                     "Eine Rolle, die bei jeder Software, jedem Laufwerk oder jedem Team besetzt sein soll. Fehlt sie, zeigt die Liste einen Hinweis.",
+                  ],
+                  [
+                    "Stelle",
+                    "Eine Stelle aus dem Stellenplan im IT-Bestand. Zuständig ist, wer sie gerade besetzt; ist sie unbesetzt, zeigt die Liste einen Hinweis.",
                   ],
                   [
                     "Ansprechpartner von außen",
