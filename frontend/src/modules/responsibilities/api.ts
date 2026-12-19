@@ -4,18 +4,20 @@ import type { BulkDone, BulkPreview } from "../../components/Bulk";
 const BASE = "/api/responsibilities";
 const QUIET = { quiet: true };
 
-export type SubjectKind = "software" | "laufwerk";
+export type SubjectKind = "software" | "laufwerk" | "team";
 export type PersonKind = "intern" | "extern";
 
 export const KIND_LABELS: Record<SubjectKind, string> = {
   software: "Software",
   laufwerk: "Laufwerk",
+  team: "Team",
 };
 
 /** Mehrzahl für Filter und Gruppen */
 export const KIND_PLURAL: Record<SubjectKind, string> = {
   software: "Software",
   laufwerk: "Laufwerke",
+  team: "Teams",
 };
 
 export interface ResponsibilityRole {
@@ -24,8 +26,10 @@ export interface ResponsibilityRole {
   description: string;
   for_software: boolean;
   for_drive: boolean;
+  for_team: boolean;
   required_software: boolean;
   required_drive: boolean;
+  required_team: boolean;
   allow_external: boolean;
   offered: boolean;
   position: number;
@@ -49,6 +53,13 @@ export interface ResponsiblePerson {
   phone: string;
 }
 
+/** Besitzer eines Teams aus Entra (Stand des letzten Abgleichs) */
+export interface TeamOwner {
+  oid: string;
+  name: string;
+  enabled: boolean;
+}
+
 export interface Subject {
   id: number;
   kind: SubjectKind;
@@ -59,6 +70,8 @@ export interface Subject {
   link: string | null;
   retired: boolean;
   people: ResponsiblePerson[];
+  /** Nur Teams */
+  owners: TeamOwner[];
   hints: string[];
   can_edit: boolean;
   created_at: string;
@@ -66,6 +79,13 @@ export interface Subject {
 
 export interface SubjectDetail extends Subject {
   drive: { name: string; path: string; note: string } | null;
+  team: {
+    group_oid: string;
+    description: string;
+    synced_at: string | null;
+    sync_error: string;
+    gone: boolean;
+  } | null;
 }
 
 export interface SubjectList {
@@ -73,6 +93,15 @@ export interface SubjectList {
   roles: ResponsibilityRole[];
   can_edit_roles: boolean;
   can_add_drives: boolean;
+  can_add_teams: boolean;
+}
+
+export interface TeamChoice {
+  group_oid: string;
+  name: string;
+  description: string;
+  /** Schon eingetragen */
+  taken: boolean;
 }
 
 export interface DriveInput {
@@ -131,8 +160,21 @@ export function updateDrive(id: number, body: DriveInput): Promise<SubjectDetail
   return putJson(`${BASE}/subjects/${id}/drive`, body, QUIET);
 }
 
+/** Laufwerk löschen bzw. Team austragen (in Entra ändert sich nichts). */
 export function deleteDrive(id: number): Promise<{ title: string }> {
   return deleteJson(`${BASE}/subjects/${id}`, QUIET);
+}
+
+export function searchTeams(query: string): Promise<TeamChoice[]> {
+  return getJson(`${BASE}/choices/teams?q=${encodeURIComponent(query)}`);
+}
+
+export function createTeam(groupOid: string): Promise<SubjectDetail> {
+  return postJson(`${BASE}/teams`, { group_oid: groupOid }, QUIET);
+}
+
+export function refreshTeam(id: number): Promise<SubjectDetail> {
+  return postJson(`${BASE}/subjects/${id}/team/refresh`, {}, QUIET);
 }
 
 export function addPerson(id: number, body: PersonInput): Promise<SubjectDetail> {
@@ -205,7 +247,11 @@ export function rolesFor(
   return roles.filter(
     (role) =>
       role.offered &&
-      (kind === "software" ? role.for_software : role.for_drive) &&
+      (kind === "software"
+        ? role.for_software
+        : kind === "team"
+          ? role.for_team
+          : role.for_drive) &&
       (!external || role.allow_external),
   );
 }

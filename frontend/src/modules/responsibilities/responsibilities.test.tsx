@@ -48,8 +48,10 @@ function role(
     description: "",
     for_software: true,
     for_drive: true,
+    for_team: true,
     required_software: false,
     required_drive: false,
+    required_team: false,
     allow_external: false,
     offered: true,
     position: id,
@@ -94,6 +96,7 @@ const software: Subject = {
     person(3, "Lea Schmidt", "verantwortlich", 1),
     person(4, "Kai Weber", "verantwortlich", 1),
   ],
+  owners: [],
   hints: [],
   can_edit: false,
   created_at: "2026-12-01T10:00:00Z",
@@ -107,6 +110,7 @@ const drive: Subject = {
   link: null,
   retired: false,
   people: [],
+  owners: [],
   hints: ["fehlt: gibt Zugriffe frei"],
   can_edit: true,
   created_at: "2026-12-10T10:00:00Z",
@@ -117,11 +121,35 @@ const list: SubjectList = {
   roles: ROLES,
   can_edit_roles: true,
   can_add_drives: true,
+  can_add_teams: true,
 };
 
 const driveDetail: SubjectDetail = {
   ...drive,
   drive: { name: "Planung Neubau", path: "\\\\nas-a\\Planung", note: "" },
+  team: null,
+};
+
+const team: SubjectDetail = {
+  id: 12,
+  kind: "team",
+  title: "Team Empfang",
+  detail: "Microsoft Teams",
+  link: null,
+  retired: false,
+  people: [],
+  owners: [{ oid: "20000000-0000-4000-8000-000000000003", name: "Kai Weber", enabled: false }],
+  hints: ["kein aktiver Besitzer"],
+  can_edit: true,
+  created_at: "2026-12-11T10:00:00Z",
+  drive: null,
+  team: {
+    group_oid: "10000000-0000-4000-8000-000000000002",
+    description: "",
+    synced_at: "2026-12-19T03:00:00Z",
+    sync_error: "",
+    gone: false,
+  },
 };
 
 describe("Rollen je Art", () => {
@@ -271,6 +299,60 @@ describe("Liste der Zuständigkeiten", () => {
       action: "ersetzen",
       person: { name: "Ina Beispiel" },
       new_person: { name: "Jana Neu" },
+    });
+  });
+});
+
+describe("Teams", () => {
+  it("zeigt Besitzer aus Entra in der Liste und im Blatt, mit Abgleich", async () => {
+    const calls = stubFetch({
+      "GET /api/responsibilities": { ...list, items: [software, drive, team] },
+      "GET /api/responsibilities/subjects/12": team,
+      "POST /api/responsibilities/subjects/12/team/refresh": team,
+    });
+    render(<ResponsibilitiesPage />);
+    const row = (await screen.findByRole("button", { name: "Team Empfang" })).closest("tr")!;
+    expect(within(row).getByText("Besitzer · Entra")).toBeTruthy();
+    expect(within(row).getByText("Konto deaktiviert")).toBeTruthy();
+    expect(within(row).getByText("kein aktiver Besitzer")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /^Teams/ }));
+    expect(screen.queryByRole("button", { name: "Planung Neubau" })).toBeNull();
+    fireEvent.click(within(row).getByRole("button", { name: "Team Empfang" }));
+    const sheet = await screen.findByRole("dialog", { name: "Zuständigkeiten des Eintrags" });
+    expect(await within(sheet).findByRole("heading", { name: /Besitzer aus Entra/ })).toBeTruthy();
+    // Rollen nur für Teams: „Hersteller-Support“ gilt hier nicht
+    const select = within(sheet).getByLabelText(/^Rolle/) as HTMLSelectElement;
+    expect([...select.options].map((option) => option.text)).toContain("verantwortlich");
+    fireEvent.click(within(sheet).getByRole("button", { name: "Jetzt abgleichen" }));
+    expect(await screen.findByText("Die Besitzer von Team Empfang sind abgeglichen.")).toBeTruthy();
+    expect(calls.some((c) => c.url.endsWith("/team/refresh"))).toBe(true);
+  });
+
+  it("trägt ein Team aus Entra ein", async () => {
+    const calls = stubFetch({
+      "GET /api/responsibilities": list,
+      "GET /api/responsibilities/choices/teams": [
+        {
+          group_oid: "10000000-0000-4000-8000-000000000002",
+          name: "Team Empfang",
+          description: "",
+          taken: false,
+        },
+      ],
+      "POST /api/responsibilities/teams": team,
+      "GET /api/responsibilities/subjects/12": team,
+    });
+    render(<ResponsibilitiesPage />);
+    fireEvent.click(await screen.findByRole("button", { name: "Team eintragen" }));
+    const sheet = await screen.findByRole("dialog", { name: "Team eintragen" });
+    fireEvent.change(within(sheet).getByRole("combobox", { name: /Team/ }), {
+      target: { value: "emp" },
+    });
+    fireEvent.click(await within(sheet).findByRole("option", { name: /Team Empfang/ }));
+    fireEvent.click(within(sheet).getByRole("button", { name: "Team eintragen" }));
+    expect(await screen.findByText("Team Empfang ist eingetragen.")).toBeTruthy();
+    expect(calls.find((c) => c.method === "POST")?.body).toEqual({
+      group_oid: "10000000-0000-4000-8000-000000000002",
     });
   });
 });

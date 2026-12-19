@@ -1,7 +1,8 @@
 """Tabellen der Zuständigkeiten im IT-Bestand.
 
-Eine Zuständigkeit sagt, wer für einen Gegenstand (Software, Laufwerk) in welcher Rolle
-zuständig ist. Die Rollen pflegt die IT selbst. Personen sind intern eine Person aus Entra
+Eine Zuständigkeit sagt, wer für einen Gegenstand (Software, Laufwerk, Team) in welcher Rolle
+zuständig ist. Bei Teams kommen die Besitzer zusätzlich aus Entra (``responsibility_team_owners``,
+täglicher Abgleich). Die Rollen pflegt die IT selbst. Personen sind intern eine Person aus Entra
 (Objekt-ID und Name) oder extern ein Ansprechpartner aus dem IT-Budget.
 
 Jeder Gegenstand hat genau eine Zeile in ``responsibility_subjects``; ihre ID ist die ID in der
@@ -29,8 +30,8 @@ from werkbank.db import Base
 from werkbank.modules.budget import models as _budget_models  # noqa: F401
 from werkbank.modules.software import models as _software_models  # noqa: F401
 
-# Arten von Gegenständen (Team folgt mit der Anbindung an Entra)
-SUBJECT_KINDS: tuple[str, ...] = ("software", "laufwerk")
+# Arten von Gegenständen
+SUBJECT_KINDS: tuple[str, ...] = ("software", "laufwerk", "team")
 PERSON_KINDS: tuple[str, ...] = ("intern", "extern")
 
 
@@ -46,11 +47,15 @@ class ResponsibilityRole(Base):
     # Für welche Arten die Rolle angeboten wird
     for_software: Mapped[bool] = mapped_column(Boolean, default=True, server_default=text("true"))
     for_drive: Mapped[bool] = mapped_column(Boolean, default=True, server_default=text("true"))
+    for_team: Mapped[bool] = mapped_column(Boolean, default=True, server_default=text("true"))
     # Fehlt die Rolle bei einem Gegenstand dieser Art, zeigt die Liste einen Hinweis
     required_software: Mapped[bool] = mapped_column(
         Boolean, default=False, server_default=text("false")
     )
     required_drive: Mapped[bool] = mapped_column(
+        Boolean, default=False, server_default=text("false")
+    )
+    required_team: Mapped[bool] = mapped_column(
         Boolean, default=False, server_default=text("false")
     )
     # Auch Ansprechpartner von außen (aus dem IT-Budget)
@@ -83,15 +88,46 @@ class Drive(Base):
     )
 
 
+class Team(Base):
+    """Ein Team aus Microsoft Teams (Microsoft-365-Gruppe), von der IT eingetragen."""
+
+    __tablename__ = "responsibility_teams"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    group_oid: Mapped[str] = mapped_column(String(36), unique=True)
+    name: Mapped[str] = mapped_column(String(256), default="", server_default="")
+    description: Mapped[str] = mapped_column(String(500), default="", server_default="")
+    synced_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    sync_error: Mapped[str] = mapped_column(String(300), default="", server_default="")
+    # In Entra nicht mehr gefunden (gelöscht); bleibt stehen, bis die IT es austrägt
+    gone: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("false"))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class TeamOwner(Base):
+    """Stand des letzten Abgleichs: ein Besitzer des Teams (Person) aus Entra."""
+
+    __tablename__ = "responsibility_team_owners"
+
+    team_id: Mapped[int] = mapped_column(
+        ForeignKey("responsibility_teams.id", ondelete="CASCADE"), primary_key=True
+    )
+    oid: Mapped[str] = mapped_column(String(36), primary_key=True)
+    name: Mapped[str] = mapped_column(String(256), default="", server_default="")
+    enabled: Mapped[bool] = mapped_column(Boolean, default=True, server_default=text("true"))
+
+
 class Subject(Base):
-    """Ein Gegenstand mit Zuständigkeiten: verweist auf genau eine Software oder ein Laufwerk."""
+    """Ein Gegenstand mit Zuständigkeiten: verweist auf genau eine Software, ein Laufwerk oder
+    ein Team."""
 
     __tablename__ = "responsibility_subjects"
     __table_args__ = (
-        CheckConstraint("kind IN ('software', 'laufwerk')", name="kind"),
+        CheckConstraint("kind IN ('software', 'laufwerk', 'team')", name="kind"),
         CheckConstraint(
             "(kind = 'software') = (software_id IS NOT NULL) "
-            "AND (kind = 'laufwerk') = (drive_id IS NOT NULL)",
+            "AND (kind = 'laufwerk') = (drive_id IS NOT NULL) "
+            "AND (kind = 'team') = (team_id IS NOT NULL)",
             name="target",
         ),
     )
@@ -103,6 +139,9 @@ class Subject(Base):
     )
     drive_id: Mapped[int | None] = mapped_column(
         ForeignKey("responsibility_drives.id", ondelete="CASCADE"), unique=True
+    )
+    team_id: Mapped[int | None] = mapped_column(
+        ForeignKey("responsibility_teams.id", ondelete="CASCADE"), unique=True
     )
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 

@@ -1,7 +1,8 @@
-"""IT-Bestand, Zuständigkeiten: Liste, Laufwerke, Personen, Rollen, Mehrfachaktionen, Export.
+"""IT-Bestand, Zuständigkeiten: Liste, Laufwerke, Teams, Personen, Rollen, Mehrfach, Export.
 
 Rechte (docs/spec.md, Zuständigkeiten): Sehen darf, wer IT-Bestand oder Software lesen darf.
-Pflegen je Art: Software mit „Software verwalten“, Laufwerke mit „IT-Bestand bearbeiten“. Die
+Pflegen je Art: Software mit „Software verwalten“, Laufwerke und Teams mit „IT-Bestand
+bearbeiten“. Die
 Rollen pflegt, wer eins von beiden darf. Benachrichtigt wird niemand.
 """
 
@@ -32,6 +33,8 @@ from werkbank.modules.responsibilities.models import (
     Responsibility,
     ResponsibilityRole,
     Subject,
+    Team,
+    TeamOwner,
 )
 from werkbank.modules.responsibilities.service import (
     KIND_LABELS,
@@ -49,6 +52,13 @@ from werkbank.modules.responsibilities.service import (
     people_for,
     role_fits,
     usage_by_role,
+)
+from werkbank.modules.responsibilities.teams import (
+    TeamDirectory,
+    TeamsError,
+    apply_snapshot,
+    fetch_team,
+    get_team_directory,
 )
 from werkbank.modules.software.models import Software
 
@@ -141,8 +151,10 @@ class RoleOut(BaseModel):
     description: str
     for_software: bool
     for_drive: bool
+    for_team: bool
     required_software: bool
     required_drive: bool
+    required_team: bool
     allow_external: bool
     offered: bool
     position: int
@@ -165,17 +177,27 @@ class PersonOut(BaseModel):
     phone: str
 
 
+class OwnerOut(BaseModel):
+    """Besitzer eines Teams aus Entra (Stand des letzten Abgleichs)."""
+
+    oid: str
+    name: str
+    enabled: bool
+
+
 class SubjectOut(BaseModel):
     id: int
     kind: str
     title: str
-    # Laufwerk: Pfad; Software: Hersteller
+    # Laufwerk: Pfad; Software: Hersteller; Team: Beschreibung aus Entra
     detail: str
-    # Seite der Software (Laufwerke haben keine eigene Seite)
+    # Seite der Software (Laufwerke und Teams haben keine eigene Seite)
     link: str | None
     # Software außer Betrieb: keine Hinweise
     retired: bool
     people: list[PersonOut]
+    # Nur Teams: Besitzer aus Entra
+    owners: list[OwnerOut]
     hints: list[str]
     can_edit: bool
     created_at: datetime
@@ -187,8 +209,18 @@ class DriveOut(BaseModel):
     note: str
 
 
+class TeamOut(BaseModel):
+    group_oid: str
+    description: str
+    synced_at: datetime | None
+    sync_error: str
+    # In Entra nicht mehr gefunden
+    gone: bool
+
+
 class SubjectDetailOut(SubjectOut):
     drive: DriveOut | None
+    team: TeamOut | None
 
 
 class ListOut(BaseModel):
@@ -196,6 +228,7 @@ class ListOut(BaseModel):
     roles: list[RoleOut]
     can_edit_roles: bool
     can_add_drives: bool
+    can_add_teams: bool
 
 
 def role_out(role: ResponsibilityRole, used: dict[int, int]) -> RoleOut:
@@ -205,8 +238,10 @@ def role_out(role: ResponsibilityRole, used: dict[int, int]) -> RoleOut:
         description=role.description,
         for_software=role.for_software,
         for_drive=role.for_drive,
+        for_team=role.for_team,
         required_software=role.required_software,
         required_drive=role.required_drive,
+        required_team=role.required_team,
         allow_external=role.allow_external,
         offered=role.offered,
         position=role.position,
@@ -236,9 +271,10 @@ def _subjects(
 ) -> list[tuple[Subject, SubjectOut]]:
     """Alle Gegenstände (oder die gewählten) mit Zuständigen und Hinweisen."""
     query = (
-        select(Subject, Software, Drive, BudgetPartner.name)
+        select(Subject, Software, Drive, Team, BudgetPartner.name)
         .outerjoin(Software, Software.id == Subject.software_id)
         .outerjoin(Drive, Drive.id == Subject.drive_id)
+        .outerjoin(Team, Team.id == Subject.team_id)
         .outerjoin(BudgetPartner, BudgetPartner.id == Software.partner_id)
         .order_by(Subject.id)
     )
@@ -246,10 +282,13 @@ def _subjects(
         query = query.where(Subject.id.in_(ids))
     rows = db.execute(query).all()
     people = people_for(db, [row[0].id for row in rows])
+    owners = team_owners(db, [row[3].id for row in rows if row[3] is not None])
     roles = all_roles(db)
     result: list[tuple[Subject, SubjectOut]] = []
-    for subject, software, drive, partner_name in rows:
+    for subject, software, drive, team, partner_name in rows:
         own = people.get(subject.id, [])
+        team_owners_of: list[OwnerOut] = []
+        extra_hints: list[str] = []
         if subject.kind == "software" and software is not None:
             title = software.name
             detail = partner_name or ""
@@ -260,6 +299,13 @@ def _subjects(
             detail = drive.path
             link = None
             retired = False
+        elif team is not None:
+            title = team.name or "Team ohne Namen"
+            detail = team.description
+            link = None
+            retired = False
+            team_owners_of = owners.get(team.id, [])
+            extra_hints = team_hints(team, team_owners_of)
         else:
             continue
         result.append(
@@ -273,7 +319,8 @@ def _subjects(
                     link=link,
                     retired=retired,
                     people=[person_out(person) for person in own],
-                    hints=[] if retired else hints(subject.kind, own, roles),
+                    owners=team_owners_of,
+                    hints=[] if retired else extra_hints + hints(subject.kind, own, roles),
                     can_edit=can_edit_kind(user, subject.kind),
                     created_at=subject.created_at,
                 ),
@@ -294,10 +341,48 @@ def _detail(db: Session, user: CurrentUser, subject: Subject) -> SubjectDetailOu
     if not found:
         raise _not_found()
     drive = db.get(Drive, subject.drive_id) if subject.drive_id else None
+    team = db.get(Team, subject.team_id) if subject.team_id else None
     return SubjectDetailOut(
         **found[0][1].model_dump(),
         drive=DriveOut(name=drive.name, path=drive.path, note=drive.note) if drive else None,
+        team=TeamOut(
+            group_oid=team.group_oid,
+            description=team.description,
+            synced_at=team.synced_at,
+            sync_error=team.sync_error,
+            gone=team.gone,
+        )
+        if team
+        else None,
     )
+
+
+def team_owners(db: Session, team_ids: list[int]) -> dict[int, list[OwnerOut]]:
+    """Besitzer je Team, aktive zuerst, dann nach Namen."""
+    if not team_ids:
+        return {}
+    result: dict[int, list[OwnerOut]] = {}
+    for row in db.scalars(
+        select(TeamOwner)
+        .where(TeamOwner.team_id.in_(team_ids))
+        .order_by(TeamOwner.enabled.desc(), func.lower(TeamOwner.name))
+    ):
+        result.setdefault(row.team_id, []).append(
+            OwnerOut(oid=row.oid, name=row.name, enabled=row.enabled)
+        )
+    return result
+
+
+def team_hints(team: Team, owners: list[OwnerOut]) -> list[str]:
+    """Hinweise zu einem Team: aus Entra verschwunden, Abgleich gescheitert, kein Besitzer."""
+    if team.gone:
+        return ["in Entra nicht mehr vorhanden"]
+    found: list[str] = []
+    if team.sync_error:
+        found.append("Abgleich mit Entra fehlgeschlagen")
+    elif team.synced_at is not None and not any(owner.enabled for owner in owners):
+        found.append("kein aktiver Besitzer")
+    return found
 
 
 # --- Liste und Gegenstände ------------------------------------------------------------------
@@ -311,6 +396,7 @@ def list_subjects(user: Reader, db: DbDep) -> ListOut:
         roles=[role_out(role, used) for role in all_roles(db)],
         can_edit_roles=can_edit_roles(user),
         can_add_drives=can_edit_kind(user, "laufwerk"),
+        can_add_teams=can_edit_kind(user, "team"),
     )
 
 
@@ -389,20 +475,163 @@ class DeletedOut(BaseModel):
 
 @router.delete("/subjects/{subject_id}")
 def delete_drive(request: Request, subject_id: ItemId, user: Reader, db: DbDep) -> DeletedOut:
-    """Löscht ein Laufwerk mit seinen Zuständigkeiten. Software löscht man unter Software."""
+    """Löscht ein Laufwerk oder trägt ein Team aus, mit den Zuständigkeiten. Software löscht man
+    unter Software; in Entra und Teams ändert sich nichts."""
     subject = _load_subject(db, subject_id)
-    if subject.kind != "laufwerk" or subject.drive_id is None:
-        raise _invalid("Nur Laufwerke lassen sich hier löschen.")
-    _require_kind(user, "laufwerk")
+    if subject.kind == "software":
+        raise _invalid("Nur Laufwerke und Teams lassen sich hier löschen.")
+    _require_kind(user, subject.kind)
     people = count_people(db, subject.id)
-    drive = db.get(Drive, subject.drive_id)
-    title = drive.name if drive else ""
-    db.execute(delete(Drive).where(Drive.id == subject.drive_id))
+    details: dict[str, Any] = {"personen": people}
+    if subject.team_id is not None:
+        details["gruppe"] = db.scalar(select(Team.group_oid).where(Team.id == subject.team_id))
+    title = _remove_subject(db, subject)
     _audit(
-        db, request, user, "laufwerk_geloescht", "laufwerk", str(subject_id), {"personen": people}
+        db,
+        request,
+        user,
+        "laufwerk_geloescht" if subject.kind == "laufwerk" else "team_ausgetragen",
+        subject.kind,
+        str(subject_id),
+        details,
     )
     db.commit()
     return DeletedOut(title=title)
+
+
+def _remove_subject(db: Session, subject: Subject) -> str:
+    """Löscht das Laufwerk bzw. Team (der Gegenstand folgt per Fremdschlüssel); gibt den Namen."""
+    if subject.drive_id is not None:
+        drive = db.get(Drive, subject.drive_id)
+        db.execute(delete(Drive).where(Drive.id == subject.drive_id))
+        return drive.name if drive else ""
+    if subject.team_id is not None:
+        team = db.get(Team, subject.team_id)
+        db.execute(delete(Team).where(Team.id == subject.team_id))
+        return team.name if team else ""
+    return ""
+
+
+# --- Teams aus Entra ------------------------------------------------------------------------
+
+
+class TeamIn(BaseModel):
+    group_oid: str = Field(
+        pattern=r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+    )
+
+
+class TeamChoiceOut(BaseModel):
+    group_oid: str
+    name: str
+    description: str
+    # Schon in den Zuständigkeiten eingetragen
+    taken: bool
+
+
+TeamsDep = Annotated[TeamDirectory, Depends(get_team_directory)]
+
+
+def _teams_unavailable(exc: TeamsError) -> HTTPException:
+    return HTTPException(
+        status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+        detail=f"Entra ist gerade nicht erreichbar. {exc}",
+    )
+
+
+@router.get("/choices/teams")
+def choose_teams(
+    user: Reader,
+    db: DbDep,
+    directory: TeamsDep,
+    q: Annotated[str, Query(min_length=2, max_length=60)],
+) -> list[TeamChoiceOut]:
+    """Teams aus Entra zum Eintragen (nur für Pflegende)."""
+    _require_kind(user, "team")
+    try:
+        query = plain_line(q, required=True)
+    except ValueError as exc:
+        raise _invalid(str(exc)) from exc
+    # Erst Entra fragen, dann lesen: keine offene Transaktion während der Anfrage
+    db.rollback()
+    try:
+        hits = directory.search(query)
+    except TeamsError as exc:
+        raise _teams_unavailable(exc) from exc
+    taken = set(db.scalars(select(Team.group_oid)))
+    return [
+        TeamChoiceOut(
+            group_oid=hit.oid, name=hit.name, description=hit.description, taken=hit.oid in taken
+        )
+        for hit in hits
+    ]
+
+
+@router.post("/teams", status_code=status.HTTP_201_CREATED)
+def create_team(
+    request: Request, body: TeamIn, user: Reader, db: DbDep, directory: TeamsDep
+) -> SubjectDetailOut:
+    """Trägt ein Team aus Entra ein und liest seine Besitzer."""
+    _require_kind(user, "team")
+    oid = body.group_oid.lower()
+    if db.scalar(select(Team.id).where(Team.group_oid == oid)) is not None:
+        raise _conflict("Dieses Team ist schon eingetragen.")
+    # Keine offene Transaktion während der Anfrage an Entra
+    db.rollback()
+    snapshot = fetch_team(directory, oid)
+    if snapshot.info is None and snapshot.error:
+        raise _teams_unavailable(TeamsError(snapshot.error))
+    if snapshot.info is None or not snapshot.info.is_team:
+        raise _invalid("In Entra gibt es kein Team mit dieser Kennung.")
+    with _no_race(db):
+        team = Team(
+            group_oid=oid,
+            name=snapshot.info.name[:256],
+            description=snapshot.info.description[:500],
+        )
+        db.add(team)
+        db.flush()
+        apply_snapshot(db, team, snapshot)
+        subject = Subject(kind="team", team_id=team.id)
+        db.add(subject)
+        db.flush()
+        _audit(db, request, user, "team_eingetragen", "team", str(subject.id), {"gruppe": oid})
+        db.commit()
+    return _detail(db, user, subject)
+
+
+@router.post("/subjects/{subject_id}/team/refresh")
+def refresh_one_team(
+    request: Request, subject_id: ItemId, user: Reader, db: DbDep, directory: TeamsDep
+) -> SubjectDetailOut:
+    """Liest Name und Besitzer eines Teams jetzt neu („Jetzt abgleichen“)."""
+    subject = _load_subject(db, subject_id)
+    if subject.kind != "team" or subject.team_id is None:
+        raise _not_found()
+    _require_kind(user, "team")
+    team_id = subject.team_id
+    group_oid = db.scalar(select(Team.group_oid).where(Team.id == team_id))
+    if group_oid is None:
+        raise _not_found()
+    # Erst Entra fragen, dann die Zeile des Teams sperren und schreiben
+    db.rollback()
+    snapshot = fetch_team(directory, group_oid)
+    with _no_race(db):
+        team = db.scalar(select(Team).where(Team.id == team_id).with_for_update())
+        if team is None:
+            raise _not_found()
+        apply_snapshot(db, team, snapshot)
+        _audit(
+            db,
+            request,
+            user,
+            "team_abgeglichen",
+            "team",
+            str(subject_id),
+            {"gruppe": group_oid},
+        )
+        db.commit()
+    return _detail(db, user, _load_subject(db, subject_id))
 
 
 # --- Personen an einem Gegenstand -----------------------------------------------------------
@@ -612,7 +841,7 @@ class ContactChoiceOut(BaseModel):
 
 
 def _any_editor(user: CurrentUser) -> None:
-    if not (can_edit_kind(user, "software") or can_edit_kind(user, "laufwerk")):
+    if not any(can_edit_kind(user, kind) for kind in ("software", "laufwerk", "team")):
         raise _forbidden()
 
 
@@ -674,8 +903,10 @@ class RoleIn(BaseModel):
     description: str = Field(default="", max_length=200)
     for_software: bool = True
     for_drive: bool = True
+    for_team: bool = True
     required_software: bool = False
     required_drive: bool = False
+    required_team: bool = False
     allow_external: bool = False
     offered: bool = True
 
@@ -691,11 +922,13 @@ class RoleIn(BaseModel):
 
     @model_validator(mode="after")
     def consistent(self) -> RoleIn:
-        if not (self.for_software or self.for_drive):
-            raise ValueError("Die Rolle muss für Software oder Laufwerke gelten.")
+        if not (self.for_software or self.for_drive or self.for_team):
+            raise ValueError("Die Rolle muss für Software, Laufwerke oder Teams gelten.")
         if self.required_software and not self.for_software:
             raise ValueError("Pflicht geht nur, wo die Rolle gilt.")
         if self.required_drive and not self.for_drive:
+            raise ValueError("Pflicht geht nur, wo die Rolle gilt.")
+        if self.required_team and not self.for_team:
             raise ValueError("Pflicht geht nur, wo die Rolle gilt.")
         return self
 
@@ -734,8 +967,10 @@ def _apply_role(role: ResponsibilityRole, body: RoleIn) -> None:
     role.description = body.description
     role.for_software = body.for_software
     role.for_drive = body.for_drive
+    role.for_team = body.for_team
     role.required_software = body.required_software
     role.required_drive = body.required_drive
+    role.required_team = body.required_team
     role.allow_external = body.allow_external
     role.offered = body.offered
 
@@ -825,6 +1060,22 @@ def merge_role(
     target = _load_role(db, body.target_id)
     if target.id == role.id:
         raise _invalid("Wähle eine andere Rolle als Ziel.")
+    # Zusammenlegen hängt Zuständigkeiten um: nur wer alle betroffenen Arten pflegen darf
+    affected = set(
+        db.scalars(
+            select(Subject.kind)
+            .join(Responsibility, Responsibility.subject_id == Subject.id)
+            .where(Responsibility.role_id == role.id)
+            .distinct()
+        )
+    )
+    missing = sorted(KIND_LABELS[kind] for kind in affected if not can_edit_kind(user, kind))
+    if missing:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail=f"Die Rolle ist auch bei {', '.join(missing)} vergeben. Zusammenlegen darf nur, "
+            "wer dort pflegen darf.",
+        )
     rows = list(db.scalars(select(Responsibility).where(Responsibility.role_id == role.id)))
     moved = dropped = 0
     for row in rows:
@@ -832,6 +1083,8 @@ def merge_role(
         # Das Ziel gilt danach überall, wo die Rolle stand
         if kind == "software":
             target.for_software = True
+        elif kind == "team":
+            target.for_team = True
         else:
             target.for_drive = True
         if row.kind == "extern":
@@ -947,7 +1200,7 @@ def _plan(
         own = _roles_of(out, oid)
         current = [person.role for person in own]
         if body.action == "loeschen":
-            if subject.kind != "laufwerk":
+            if subject.kind == "software":
                 plan.add_blocked(subject.id, "Software löschst du unter Software")
             else:
                 plan.add_change(subject.id, out.title, out.title, "gelöscht")
@@ -1020,7 +1273,7 @@ def _apply(
         if subject.id not in chosen:
             continue
         if body.action == "loeschen":
-            db.execute(delete(Drive).where(Drive.id == subject.drive_id))
+            _remove_subject(db, subject)
         elif body.action == "hinzufuegen" and body.role_id is not None:
             # Höchstzahl auch bei gleichzeitigen Anfragen
             db.execute(select(Subject.id).where(Subject.id == subject.id).with_for_update())
@@ -1096,12 +1349,17 @@ def export(request: Request, body: ExportIn, user: Reader, db: DbDep) -> Respons
     found = [out for _, out in _subjects(db, user, set(body.ids) if body.ids is not None else None)]
     found.sort(key=lambda out: (out.title.lower(), out.id))
     roles = all_roles(db)
-    header: list[Cell] = ["Gegenstand", "Art", "Pfad oder Hersteller"]
+    header: list[Cell] = ["Gegenstand", "Art", "Pfad oder Hersteller", "Besitzer (Entra)"]
     header += [role.name for role in roles]
     header.append("Hinweise")
     table: list[list[Cell]] = [header]
     for out in found:
-        row: list[Cell] = [out.title, KIND_LABELS.get(out.kind, out.kind), out.detail or None]
+        row: list[Cell] = [
+            out.title,
+            KIND_LABELS.get(out.kind, out.kind),
+            out.detail or None,
+            ", ".join(o.name for o in out.owners if o.enabled) or None,
+        ]
         for role in roles:
             names = [_person_text(p) for p in out.people if p.role_id == role.id]
             row.append(", ".join(names) or None)

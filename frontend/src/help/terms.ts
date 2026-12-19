@@ -1183,12 +1183,17 @@ export const HELP = {
   // IT-Bestand: Zuständigkeiten
   "zustaendigkeiten.hinweis": {
     term: "Hinweis bei Zuständigkeiten",
-    text: "Bei diesem Eintrag fehlt eine Pflichtrolle, zum Beispiel niemand, der Zugriffe freigibt. Welche Rollen Pflicht sind, legst du unter „Rollen“ fest.",
+    text: "Bei diesem Eintrag fehlt etwas, zum Beispiel eine Pflichtrolle oder bei einem Team ein aktiver Besitzer. Welche Rollen Pflicht sind, legst du unter „Rollen“ fest.",
+    topic: ["it-bestand", "zustaendigkeiten"],
+  },
+  "zustaendigkeiten.besitzer": {
+    term: "Besitzer aus Entra",
+    text: "Die Besitzer eines Teams liest die Werkbank aus Entra und gleicht sie jeden Tag ab. Ändern kannst du sie nur in Teams oder Entra.",
     topic: ["it-bestand", "zustaendigkeiten"],
   },
   "zustaendigkeiten.pflichtrolle": {
     term: "Pflichtrolle",
-    text: "Eine Rolle, die bei jeder Software oder jedem Laufwerk besetzt sein soll. Fehlt sie, zeigt die Liste einen Hinweis.",
+    text: "Eine Rolle, die bei jeder Software, jedem Laufwerk oder jedem Team besetzt sein soll. Fehlt sie, zeigt die Liste einen Hinweis.",
     topic: ["it-bestand", "zustaendigkeiten-rollen"],
   },
 } as const satisfies Record<string, HelpTerm>;

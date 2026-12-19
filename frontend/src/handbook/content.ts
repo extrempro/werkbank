@@ -3061,11 +3061,11 @@ export const AREAS: readonly Area[] = [
             blocks: [
               {
                 kind: "text",
-                text: "Unter „Zuständigkeiten“ steht, wer für eine Software oder ein Laufwerk zuständig ist und in welcher Rolle, zum Beispiel „verantwortlich“, „gibt Zugriffe frei“ oder „Vertretung“. Jede Software steht von selbst in der Liste; Laufwerke und Freigaben, etwa auf einer NAS, trägst du von Hand ein. Die Liste sieht nur die IT: wer den IT-Bestand oder die Software lesen darf. Eingetragene Personen werden nicht benachrichtigt.",
+                text: "Unter „Zuständigkeiten“ steht, wer für eine Software, ein Laufwerk oder ein Team zuständig ist und in welcher Rolle, zum Beispiel „verantwortlich“, „gibt Zugriffe frei“ oder „Vertretung“. Jede Software steht von selbst in der Liste; Laufwerke und Freigaben, etwa auf einer NAS, trägst du von Hand ein, Teams wählst du aus Microsoft Teams. Die Liste sieht nur die IT: wer den IT-Bestand oder die Software lesen darf. Eingetragene Personen werden nicht benachrichtigt.",
               },
               {
                 kind: "text",
-                text: "Pflegen darf je Art, wer dort ändern darf: bei Software „Software verwalten“, bei Laufwerken „IT-Bestand bearbeiten“. Die Ansprechpartner auf der Seite einer Software sind dieselben Einträge; was du dort einträgst, steht auch hier und umgekehrt.",
+                text: "Pflegen darf je Art, wer dort ändern darf: bei Software „Software verwalten“, bei Laufwerken und Teams „IT-Bestand bearbeiten“. Die Ansprechpartner auf der Seite einer Software sind dieselben Einträge; was du dort einträgst, steht auch hier und umgekehrt.",
               },
               {
                 kind: "steps",
@@ -3074,7 +3074,12 @@ export const AREAS: readonly Area[] = [
                   "Wähle unter „Person eintragen“ eine Person aus Entra und ihre Rolle und tippe auf „Eintragen“. Wo die Rolle es erlaubt, nimmst du auch einen Ansprechpartner von außen aus den Partnern im IT-Budget.",
                   "Eine Rolle änderst du direkt an der Person; „Austragen“ nimmt sie heraus.",
                   "Ein neues Laufwerk legst du mit „Laufwerk eintragen“ an: Name und, wenn du willst, Pfad und Notiz.",
+                  "Ein Team trägst du mit „Team eintragen“ ein: Such es nach seinem Namen in Microsoft Teams und wähl es aus.",
                 ],
+              },
+              {
+                kind: "text",
+                text: "Bei Teams stehen die Besitzer aus Entra mit dabei. Die Werkbank gleicht sie jeden Tag ab, mit „Jetzt abgleichen“ sofort. Ändern kannst du sie nur in Teams oder Entra; weitere Rollen wie „verantwortlich“ trägst du in der Werkbank ein. Hat ein Team keinen aktiven Besitzer mehr, etwa weil das Konto deaktiviert ist, oder gibt es das Team in Entra nicht mehr, steht ein Hinweis in der Liste. „Team austragen“ nimmt es nur aus der Werkbank; in Teams ändert sich nichts.",
               },
               {
                 kind: "text",
@@ -3085,7 +3090,7 @@ export const AREAS: readonly Area[] = [
                 items: [
                   [
                     "Pflichtrolle",
-                    "Eine Rolle, die bei jeder Software oder jedem Laufwerk besetzt sein soll. Fehlt sie, zeigt die Liste einen Hinweis.",
+                    "Eine Rolle, die bei jeder Software, jedem Laufwerk oder jedem Team besetzt sein soll. Fehlt sie, zeigt die Liste einen Hinweis.",
                   ],
                   [
                     "Ansprechpartner von außen",
@@ -3103,7 +3108,7 @@ export const AREAS: readonly Area[] = [
             blocks: [
               {
                 kind: "text",
-                text: "Welche Rollen es gibt, legst du unter „Zuständigkeiten“ › „Rollen“ fest. Je Rolle wählst du, ob sie für Software, Laufwerke oder beides gilt, ob sie dort Pflicht ist und ob auch Ansprechpartner von außen sie bekommen können. Die Reihenfolge mit den Pfeilen ist auch die Reihenfolge beim Eintragen und im Eintrag.",
+                text: "Welche Rollen es gibt, legst du unter „Zuständigkeiten“ › „Rollen“ fest. Je Rolle wählst du, ob sie für Software, Laufwerke, Teams oder mehrere davon gilt, ob sie dort Pflicht ist und ob auch Ansprechpartner von außen sie bekommen können. Die Reihenfolge mit den Pfeilen ist auch die Reihenfolge beim Eintragen und im Eintrag.",
               },
               {
                 kind: "text",

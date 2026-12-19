@@ -78,6 +78,9 @@ from werkbank.modules.monitoring.zabbix.collector import (
     ZABBIX_JOB_INTERVAL,
     zabbix_job,
 )
+from werkbank.modules.responsibilities.teams import SYNC_INTERVAL as TEAMS_SYNC_INTERVAL
+from werkbank.modules.responsibilities.teams import SYNC_JOB as TEAMS_SYNC
+from werkbank.modules.responsibilities.teams import sync_job as teams_sync_job
 from werkbank.modules.software.lifecycle_api import CLEAR_INTERVAL as SOFTWARE_CLEAR_INTERVAL
 from werkbank.modules.software.lifecycle_api import CLEAR_JOB as SOFTWARE_CLEAR
 from werkbank.modules.software.lifecycle_api import clear_job as software_clear_job
@@ -259,6 +262,7 @@ def build_registry(settings: Settings) -> dict[str, JobType]:
         registry[SOFTWARE_SYNC] = JobType(
             handler=software_sync_job, interval=SOFTWARE_SYNC_INTERVAL
         )
+        registry[TEAMS_SYNC] = JobType(handler=teams_sync_job, interval=TEAMS_SYNC_INTERVAL)
         registry[FETCH_MESSAGES] = JobType(
             handler=fetch_messages_job,
             interval=timedelta(hours=max(settings.message_center_interval_hours, 1)),
