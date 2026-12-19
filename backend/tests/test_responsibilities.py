@@ -351,11 +351,12 @@ def test_attacks_from_review(db: Session) -> None:
     )
     assert response.status_code == 422
     # P91: sehr große Kennungen in Listen ergeben 422 statt 500
-    for path, body in (
+    big: list[tuple[str, dict[str, Any]]] = [
         ("/export", {"ids": [9_223_372_036_854_775_808]}),
         ("/bulk/preview", {"ids": [2_147_483_648], "action": "loeschen"}),
-    ):
-        assert editor.post(f"{BASE}{path}", json=body, headers=HEADERS).status_code == 422
+    ]
+    for path, payload in big:
+        assert editor.post(f"{BASE}{path}", json=payload, headers=HEADERS).status_code == 422
     # P92: Zeilentrenner, C1-Steuerzeichen, Schreibrichtung und Nullbreite werden abgelehnt
     for name in ("x\u2028y", "x\u0085y", "x\u009b31m", "PR \u202eexe.fdp", "\u200b"):
         for body in ({"name": name}, {"name": "Gut", "path": name}):
@@ -381,7 +382,8 @@ def test_parallel_requests_stay_within_limits(db: Session) -> None:
 
     def post(index: int) -> int:
         oid = f"test:parallel-{index}"
-        return add(editor, drive_id, role_id, oid, f"Person {index}").status_code
+        code: int = add(editor, drive_id, role_id, oid, f"Person {index}").status_code
+        return code
 
     with ThreadPoolExecutor(max_workers=12) as pool:
         codes = list(pool.map(post, range(PEOPLE_MAX + 12)))

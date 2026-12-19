@@ -62,9 +62,12 @@ def test_contacts_become_responsibilities(migrated_db: None, alembic_cfg: Config
             )
         command.upgrade(alembic_cfg, "0152")
         with engine.begin() as conn:
-            roles = dict(
-                conn.execute(text("SELECT name, allow_external FROM responsibility_roles")).all()
-            )
+            roles: dict[str, bool] = {
+                row[0]: row[1]
+                for row in conn.execute(
+                    text("SELECT name, allow_external FROM responsibility_roles")
+                ).all()
+            }
             # Gleicher Name wie eine Vorgabe: zusammengeführt; Leerzeichen bereinigt
             assert "Verantwortlich" not in roles and "verantwortlich" in roles
             assert "fachlich zuständig" in roles and "Fachlich zuständig" not in roles
