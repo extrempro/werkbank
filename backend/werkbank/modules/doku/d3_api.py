@@ -370,7 +370,7 @@ def mentionable(
 
 class RefIn(BaseModel):
     kind: Literal[REF_KINDS]  # type: ignore[valid-type]
-    id: str = Field(pattern=r"^\d{1,12}$")
+    id: str = Field(pattern=r"^[1-9][0-9]{0,11}$")
 
 
 class ResolveRefsIn(BaseModel):
@@ -419,6 +419,7 @@ class LiveIn(BaseModel):
     hwkind: int | None = Field(default=None, gt=0)
     project: int | None = Field(default=None, gt=0)
     months: Literal[3, 6, 12] | None = None
+    subject: int | None = Field(default=None, gt=0, le=2_000_000_000, strict=True)
 
 
 class LiveOut(BaseModel):
@@ -439,7 +440,8 @@ def live_block(body: LiveIn, access: AccessDep, db: DbDep, settings: SettingsDep
 
 @router.get("/live-bausteine/optionen")
 def live_block_options(access: AccessDep, db: DbDep, settings: SettingsDep) -> dict[str, Any]:
-    """Auswahl für die Einstellungen (Bereiche, Etagen und Räume, Arten, Projekte)."""
+    """Auswahl für die Einstellungen (Bereiche, Etagen und Räume, Arten, Projekte,
+    Zuständigkeiten)."""
     return live_options(_rights(access, db, settings))
 
 
@@ -459,7 +461,7 @@ def backlinks(
     db: DbDep,
     settings: SettingsDep,
     kind: Annotated[Literal[REF_KINDS], Query()],  # type: ignore[valid-type]
-    id: Annotated[str, Query(pattern=r"^\d{1,12}$")],
+    id: Annotated[str, Query(pattern=r"^[1-9][0-9]{0,11}$")],
 ) -> list[BacklinkOut]:
     """Seiten, die auf ein Objekt verweisen. Nur Seiten, die die Person lesen darf; nur, wenn
     sie das Objekt selbst sehen darf."""
@@ -469,7 +471,9 @@ def backlinks(
         return []
     result: list[BacklinkOut] = []
     resolvers: dict[int, RightsResolver] = {}
-    for page_id in referencing_pages(db, kind, id):
+    for page_id in referencing_pages(
+        db, kind, id, with_responsibilities=rights.allowed("zustaendigkeiten")
+    ):
         page = db.get(DokuPage, page_id)
         if page is None or page.space_id not in access.space_ids:
             continue

@@ -40,6 +40,32 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.300.0",
+    date: "2026-12-19",
+    summary: "Zuständigkeiten jetzt auch in der Dokumentation.",
+    sections: [
+      {
+        area: "Dokumentation",
+        entries: [
+          "Neuer Live-Baustein „Zuständigkeiten“: Er zeigt auf einer Seite immer aktuell, wer für eine Software, ein Laufwerk oder ein Team zuständig ist, mit Rolle und bei Teams den Besitzern aus Entra. Sehen kann den Inhalt nur die IT; alle anderen sehen nur, dass ihnen die Rechte fehlen.",
+          "Über „Verweis“ fügst du jetzt auch ein Laufwerk oder ein Team ein.",
+        ],
+        images: [
+          {
+            file: "0.300.0-zustaendigkeiten-doku.webp",
+            alt: "Seite der Dokumentation mit einem Verweis auf ein Laufwerk und dem Live-Baustein „Zuständigkeiten“ für ein Team: zwei Besitzer aus Entra und eine Person in der Rolle IT-Betreuung",
+          },
+        ],
+      },
+      {
+        area: "IT-Bestand",
+        entries: [
+          "Im Eintrag eines Laufwerks oder Teams unter „Zuständigkeiten“ steht jetzt, welche Seiten der Dokumentation darauf verweisen.",
+        ],
+      },
+    ],
+  },
+  {
     version: "0.299.0",
     date: "2026-12-19",
     summary: "Im Ticket siehst du, wer für ein Laufwerk oder Team zuständig ist.",

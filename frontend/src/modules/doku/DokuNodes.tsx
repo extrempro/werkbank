@@ -102,6 +102,8 @@ const KIND_SHORT: Record<RefKind, string> = {
   vertrag: "V",
   software: "SW",
   bestandteil: "SW",
+  laufwerk: "LW",
+  team: "TM",
 };
 
 /** Verweis als Chip: Art, Titel, Stand. Ohne Rechte nur „Kein Zugriff“. */
@@ -203,6 +205,8 @@ const REF_ORDER: readonly RefKind[] = [
   "vertrag",
   "software",
   "bestandteil",
+  "laufwerk",
+  "team",
 ];
 
 /** Suche nach einem Objekt und Einfügen als Verweis (nur Bereiche mit Rechten liefern etwas). */
@@ -277,7 +281,24 @@ export function RefPicker({ editor, onClose }: { editor: Editor; onClose: () => 
 // --- Live-Bausteine ------------------------------------------------------------------------
 
 const LIVE_REFRESH_MS = 60_000;
-const LIVE_ORDER: readonly LiveKind[] = ["tickets", "geraete", "projekt", "vertraege"];
+const LIVE_ORDER: readonly LiveKind[] = [
+  "tickets",
+  "geraete",
+  "projekt",
+  "vertraege",
+  "zustaendigkeiten",
+];
+
+/** Bausteine, die erst mit einer Auswahl etwas zeigen */
+function missingChoice(attrs: LiveAttrs): string | null {
+  if (attrs.kind === "projekt" && !attrs.project) {
+    return "Wähle ein Projekt.";
+  }
+  if (attrs.kind === "zustaendigkeiten" && !attrs.subject) {
+    return "Wähle eine Software, ein Laufwerk oder ein Team.";
+  }
+  return null;
+}
 
 function cleanAttrs(attrs: LiveAttrs): LiveAttrs {
   const result: LiveAttrs = { kind: attrs.kind };
@@ -290,6 +311,7 @@ function cleanAttrs(attrs: LiveAttrs): LiveAttrs {
     "hwkind",
     "project",
     "months",
+    "subject",
   ] as const) {
     const value = attrs[key];
     if (value !== null && value !== undefined && value !== "") {
@@ -324,14 +346,15 @@ export function LiveBlockForm({
   // Vorschau in Echtzeit: kurz nach der letzten Änderung neu laden (nicht bei jedem Tastendruck)
   const [preview, setPreview] = useState<LiveAttrs | null>(null);
   useEffect(() => {
-    const ready = attrs.kind !== "projekt" || Boolean(attrs.project);
+    const ready = missingChoice(attrs) === null;
     const timer = window.setTimeout(() => setPreview(ready ? cleanAttrs(attrs) : null), 300);
     return () => window.clearTimeout(timer);
   }, [attrs]);
   const submit = (event: FormEvent) => {
     event.preventDefault();
-    if (attrs.kind === "projekt" && !attrs.project) {
-      setProblem("Wähle ein Projekt.");
+    const missing = missingChoice(attrs);
+    if (missing) {
+      setProblem(missing);
       return;
     }
     onSubmit(cleanAttrs(attrs));
@@ -447,6 +470,18 @@ export function LiveBlockForm({
           onChange={(value) => set({ project: number(value) })}
         />
       )}
+      {attrs.kind === "zustaendigkeiten" && (
+        <ListChoice
+          compact
+          label="Eintrag"
+          required
+          unit="Einträge"
+          placeholder="Software, Laufwerk oder Team …"
+          options={(options?.subjects ?? []).map((entry) => ({ id: entry.id, label: entry.name }))}
+          value={attrs.subject ? String(attrs.subject) : ""}
+          onChange={(value) => set({ subject: number(value) })}
+        />
+      )}
       {attrs.kind === "vertraege" && (
         <Segmented
           label="Zeitraum"
@@ -467,7 +502,11 @@ export function LiveBlockForm({
         {preview ? (
           <LiveBlockContent attrs={preview} />
         ) : (
-          <p className="small doku-live-empty">Wähle ein Projekt, dann erscheint die Vorschau.</p>
+          <p className="small doku-live-empty">
+            {attrs.kind === "zustaendigkeiten"
+              ? "Wähle einen Eintrag, dann erscheint die Vorschau."
+              : "Wähle ein Projekt, dann erscheint die Vorschau."}
+          </p>
         )}
       </div>
       {problem && (
@@ -489,52 +528,77 @@ export function LiveBlockForm({
 
 function LiveTable({ data }: { data: LiveData }) {
   const rows = data.rows ?? [];
+  if (data.kind === "zustaendigkeiten" && data.rows === null) {
+    return <p className="small doku-live-empty">{data.note}</p>;
+  }
+  const note =
+    data.kind === "zustaendigkeiten" && data.note ? (
+      <p className="small">
+        <span className="pill pill-todo">{data.note}</span>
+      </p>
+    ) : null;
   if (rows.length === 0) {
-    return <p className="small doku-live-empty">Gerade nichts dabei.</p>;
+    return (
+      <>
+        {note}
+        <p className="small doku-live-empty">
+          {data.kind === "zustaendigkeiten" ? "Noch niemand zuständig." : "Gerade nichts dabei."}
+        </p>
+      </>
+    );
   }
   const heads: Record<LiveKind, [string, string, string, string]> = {
     tickets: ["Nr.", "Betreff", "Status", "Zuständig"],
     geraete: ["Inventar", "Gerät", "Art", "Raum"],
     projekt: ["", "", "", ""],
     vertraege: ["Kündigung bis", "Vertrag", "Frist", "Partner"],
+    zustaendigkeiten: ["Rolle", "Partner", "Kontakt", "Person"],
   };
   const [a, b, c, d] = heads[data.kind];
   return (
-    <div
-      className="table-wrap"
-      tabIndex={0}
-      role="region"
-      aria-label={LIVE_KIND_LABELS[data.kind].label}
-    >
-      <table>
-        <thead>
-          <tr>
-            <th scope="col">{a}</th>
-            <th scope="col">{b}</th>
-            <th scope="col">{c}</th>
-            <th scope="col">{d}</th>
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((row) => (
-            <tr key={`${row.href}-${row.number}`} {...rowLink({ href: row.href })}>
-              <td>
-                <Link to={row.href}>{row.number}</Link>
-              </td>
-              <td>{row.title}</td>
-              <td>{row.status}</td>
-              <td>
-                {row.who_oid ? (
-                  <PersonName oid={row.who_oid} name={row.who || "Unbekannt"} link={false} />
-                ) : (
-                  row.who || "–"
-                )}
-              </td>
+    <>
+      {note}
+      <div
+        className="table-wrap"
+        tabIndex={0}
+        role="region"
+        aria-label={LIVE_KIND_LABELS[data.kind].label}
+      >
+        <table>
+          <thead>
+            <tr>
+              <th scope="col">{a}</th>
+              <th scope="col">{b}</th>
+              <th scope="col">{c}</th>
+              <th scope="col">{d}</th>
             </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
+          </thead>
+          <tbody>
+            {rows.map((row) => (
+              <tr key={`${row.href}-${row.number}`} {...rowLink({ href: row.href })}>
+                <td>
+                  <Link to={row.href}>{row.number}</Link>
+                </td>
+                <td>{row.title}</td>
+                <td>{row.status}</td>
+                <td>
+                  {row.who_oid || row.who_external ? (
+                    <PersonName
+                      oid={row.who_oid ?? null}
+                      name={row.who || "Unbekannt"}
+                      external={row.who_external ?? false}
+                      link={false}
+                    />
+                  ) : (
+                    row.who || "–"
+                  )}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </>
   );
 }
 
@@ -655,6 +719,7 @@ function LiveView({ node, editor, updateAttributes, deleteNode }: ReactNodeViewP
                 hwkind: null,
                 project: null,
                 months: null,
+                subject: null,
                 ...next,
               });
               setEditing(false);
@@ -685,6 +750,7 @@ export const LiveBlock = Node.create({
       hwkind: plain,
       project: plain,
       months: plain,
+      subject: plain,
     };
   },
   parseHTML() {

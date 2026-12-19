@@ -860,7 +860,7 @@ export const HELP = {
   },
   "doku.verweise": {
     term: "Verweise und Live-Bausteine",
-    text: "Verweise und Live-Bausteine zeigen Tickets, Geräte, Projekte oder Verträge mit ihrem aktuellen Stand. Jede Person sieht nur, was sie im jeweiligen Bereich sehen darf.",
+    text: "Verweise und Live-Bausteine zeigen Tickets, Geräte, Projekte, Verträge oder Zuständigkeiten mit ihrem aktuellen Stand. Jede Person sieht nur, was sie im jeweiligen Bereich sehen darf.",
     topic: ["doku", "verweise"],
   },
   "doku.arbeitsbereich": {

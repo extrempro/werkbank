@@ -446,7 +446,9 @@ export type RefKind =
   | "projekt"
   | "vertrag"
   | "software"
-  | "bestandteil";
+  | "bestandteil"
+  | "laufwerk"
+  | "team";
 
 export const REF_KIND_LABELS: Record<RefKind, string> = {
   ticket: "Ticket",
@@ -458,6 +460,8 @@ export const REF_KIND_LABELS: Record<RefKind, string> = {
   vertrag: "Vertrag",
   software: "Software",
   bestandteil: "Bestandteil einer Software",
+  laufwerk: "Laufwerk",
+  team: "Team",
 };
 
 export interface RefData {
@@ -480,13 +484,17 @@ export function searchRefs(kind: RefKind, q: string): Promise<RefData[]> {
   return getJson(`${BASE}/refs/search?kind=${kind}&q=${encodeURIComponent(q)}`);
 }
 
-export type LiveKind = "tickets" | "geraete" | "projekt" | "vertraege";
+export type LiveKind = "tickets" | "geraete" | "projekt" | "vertraege" | "zustaendigkeiten";
 
 export const LIVE_KIND_LABELS: Record<LiveKind, { label: string; hint: string }> = {
   tickets: { label: "Ticketliste", hint: "Bereich, Status, Stichwort" },
   geraete: { label: "Geräteliste", hint: "Etage oder Raum, Art" },
   projekt: { label: "Projektstand", hint: "Fortschritt und offene Aufgaben" },
   vertraege: { label: "Vertragsfristen", hint: "Kündigungstermine der nächsten Monate" },
+  zustaendigkeiten: {
+    label: "Zuständigkeiten",
+    hint: "Wer für eine Software, ein Laufwerk oder ein Team zuständig ist",
+  },
 };
 
 export interface LiveAttrs {
@@ -499,6 +507,8 @@ export interface LiveAttrs {
   hwkind?: number | null;
   project?: number | null;
   months?: 3 | 6 | 12 | null;
+  /** Zuständigkeiten: Eintrag (Software, Laufwerk oder Team) */
+  subject?: number | null;
 }
 
 export interface LiveRow {
@@ -508,6 +518,8 @@ export interface LiveRow {
   who: string;
   /** Bei Tickets: Objekt-ID der zuständigen Person (Avatar, Profil) */
   who_oid?: string | null;
+  /** Zuständigkeiten: Ansprechpartner von außen */
+  who_external?: boolean;
   href: string;
 }
 
@@ -532,6 +544,8 @@ export interface LiveOptions {
   floors: { id: number; name: string; rooms: { id: number; name: string }[] }[];
   kinds: { id: number; name: string }[];
   projects: { id: number; name: string }[];
+  /** Einträge der Zuständigkeiten (nur für die IT) */
+  subjects?: { id: number; name: string }[];
 }
 
 export function fetchLiveData(attrs: LiveAttrs): Promise<LiveData> {

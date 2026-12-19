@@ -459,6 +459,20 @@ Geändert: `modules/responsibilities/tickets_api.py` (Verknüpfen von Laufwerken
 
 **Ohne Fund geprüft:** Ohne IT-Rolle (`Bestand.*`/`Software.*`) alle Endpunkte 403, auch für nicht vorhandene Tickets (keine Aufzählung); Tickets fremder Bereiche 404 wie nicht vorhandene; Verknüpfen nur mit Bearbeitungsrecht im Ticket-Bereich; Software-Einträge lassen sich hier nicht verknüpfen (422); anonymisierte Tickets 409, beim Lesen ohne Vorschläge und Auswahl; Anonymisieren leert den Namen (auch bei Software-Verknüpfungen, bisher übersehen); 20 gleichzeitige Verknüpfungen ergeben einmal 201, sonst 409, nie 500; „Passt nicht“ und Löschen parallel ohne 500; CSRF (fremder Origin, `null`, `text/plain`) 403; keine Regex-Einschleusung (Namen und Pfade mit `re.escape`), Laufzeit linear; am Eintrag aus fremden Bereichen nur die Anzahl; Migration mit `ON DELETE CASCADE`, eindeutig je Ticket und Eintrag, Rückweg vollständig; keine Benachrichtigung.
 
+
+## Nachprüfung vom 19.12.2026 (0.300.0: Zuständigkeiten in der Dokumentation)
+
+Geändert: `modules/doku/refs.py`, `content.py`, `d3_api.py`: Verweisarten `laufwerk` und `team`, Live-Baustein `zustaendigkeiten` (Eigenschaft `subject`), Rückverweise auch über den Live-Baustein; im Blatt eines Laufwerks oder Teams „In der Dokumentation“. Keine Migration. Geprüft gegen die laufende Instanz mit Doku-Rollen mit und ohne IT-Rolle, dazu unabhängiger Prüfer.
+
+| # | Fund | Schwere | Stand |
+|---|---|---|---|
+| P114 | Rückverweise einer Software zählten auch den Live-Baustein „Zuständigkeiten“ für Personen ohne IT-Rolle; über eine eigene Seite ließ sich so auflisten, welche Software einen Eintrag hat. | niedrig | ✅ Live-Baustein zählt bei Rückverweisen nur für Lesende mit `Bestand.*`/`Software.*`; Test |
+| P115 | Kennungen von Verweisen prüften mit `isdigit()` und nahmen hochgestellte und breite Ziffern, `0` und führende Nullen an; ein solcher Knoten ließ die Anzeige aller Verweise der Seite scheitern (422). Betrifft alle Verweisarten. | niedrig | ✅ Überall nur `[1-9][0-9]{0,11}` (Inhalt, Auflösen, Rückverweise); die Ticketsuche nimmt nur ASCII-Ziffern als Nummer; Test |
+| P116 | `subject` im Live-Endpunkt nahm Zahlen als Text und `true` an. | Info | ✅ Strenge Prüfung (`strict`); Test |
+| P117 | Die Auswahl für den Live-Baustein liefert alle Einträge ohne Grenze. | Info | Bewusst so: Laufwerke und Teams sind auf je 1000 begrenzt (P106), mit rund 1000 Einträgen 146 KB in 20 ms; bei Bedarf später Suche |
+
+**Ohne Fund geprüft:** Ohne IT-Rolle liefern Auflösen, Suche, Live-Baustein und Auswahl nur `allowed: false` ohne Angaben, gleich für vorhandene und nicht vorhandene Einträge; nur lesende IT-Rollen sehen die Inhalte; Rückverweise nur auf lesbare Seiten (fremde Arbeitsbereiche, Seiten mit eigenem Recht „Kein Zugriff“ fehlen); `subject` im Seiteninhalt und im Endpunkt bei Text, negativen, riesigen Zahlen, Objekten und Listen 422; JSONPath nur mit gebundenen Variablen; Suche maskiert Platzhalter; Namen und Pfade als Text (kein HTML), Links aus Zahlen gebaut; CSRF 403.
+
 ## Stand je ASVS-Kapitel (5.0.0)
 
 | Kapitel | Stand | Umsetzung und Belege |
