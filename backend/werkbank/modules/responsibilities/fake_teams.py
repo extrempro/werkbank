@@ -28,14 +28,12 @@ _TEAMS: tuple[TeamInfo, ...] = (
 )
 _OWNERS: dict[str, tuple[Owner, ...]] = {
     "10000000-0000-4000-8000-000000000001": (
-        Owner("20000000-0000-4000-8000-000000000001", "Max Kurz", "max.kurz@example.com", True),
-        Owner(
-            "20000000-0000-4000-8000-000000000002", "Ina Beispiel", "ina.beispiel@example.com", True
-        ),
+        Owner("20000000-0000-4000-8000-000000000001", "Max Kurz", True),
+        Owner("20000000-0000-4000-8000-000000000002", "Ina Beispiel", True),
     ),
     # Nur ein deaktiviertes Konto: ergibt den Hinweis „kein aktiver Besitzer“
     "10000000-0000-4000-8000-000000000002": (
-        Owner("20000000-0000-4000-8000-000000000003", "Kai Weber", "kai.weber@example.com", False),
+        Owner("20000000-0000-4000-8000-000000000003", "Kai Weber", False),
     ),
     "10000000-0000-4000-8000-000000000003": (),
 }

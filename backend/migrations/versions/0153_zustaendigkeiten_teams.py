@@ -44,7 +44,6 @@ def upgrade() -> None:
         sa.Column("team_id", sa.Integer(), nullable=False),
         sa.Column("oid", sa.String(length=36), nullable=False),
         sa.Column("name", sa.String(length=256), server_default="", nullable=False),
-        sa.Column("upn", sa.String(length=256), server_default="", nullable=False),
         sa.Column("enabled", sa.Boolean(), server_default=sa.text("true"), nullable=False),
         sa.ForeignKeyConstraint(
             ["team_id"],

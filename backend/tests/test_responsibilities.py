@@ -495,7 +495,7 @@ def test_team_sync_marks_gone_and_errors(db: Session, teams_clean: None) -> None
             return self.info
 
         def owners(self, oid: str) -> list[Owner]:
-            return [Owner("20000000-0000-4000-8000-000000000001", "Max Kurz", "", True)]
+            return [Owner("20000000-0000-4000-8000-000000000001", "Max Kurz", True)]
 
     team = Team(group_oid=TEAM_NEUBAU, name="Alt")
     db.add(team)
@@ -516,4 +516,102 @@ def test_team_sync_marks_gone_and_errors(db: Session, teams_clean: None) -> None
     db.flush()
     assert team.gone is True
     assert db.scalar(select(TeamOwner.oid).where(TeamOwner.team_id == team.id)) is None
+    db.commit()
+
+
+def test_team_attacks_from_review(db: Session, teams_clean: None) -> None:
+    """Angriffstests der Nachprüfung zu Teams (docs/security/asvs-l2.md, P100 bis P105)."""
+    from concurrent.futures import ThreadPoolExecutor
+
+    editor = inventory_editor()
+    manager = software_manager()
+    reader = client("Bestand.Reader", oid="00000000-0000-0000-0000-0000000000c6")
+    team = editor.post(f"{BASE}/teams", json={"group_oid": TEAM_NEUBAU}, headers=HEADERS).json()
+    drive_id = drive(editor)
+    # P100: gleichzeitiger Abgleich desselben Teams ohne 500
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        codes = list(
+            pool.map(
+                lambda _: (
+                    editor.post(
+                        f"{BASE}/subjects/{team['id']}/team/refresh", headers=HEADERS
+                    ).status_code
+                ),
+                range(16),
+            )
+        )
+    assert 500 not in codes
+    assert len(editor.get(f"{BASE}/subjects/{team['id']}").json()["owners"]) == 2
+    # Abgleich nur für Teams und nur mit „IT-Bestand bearbeiten“
+    assert (
+        editor.post(f"{BASE}/subjects/{drive_id}/team/refresh", headers=HEADERS).status_code == 404
+    )
+    assert (
+        reader.post(f"{BASE}/subjects/{team['id']}/team/refresh", headers=HEADERS).status_code
+        == 403
+    )
+    assert manager.delete(f"{BASE}/subjects/{team['id']}", headers=HEADERS).status_code == 403
+    # P101: Zusammenlegen einer Rolle, die an Teams vergeben ist, nur mit Recht für Teams
+    created = editor.post(f"{BASE}/roles", json={"name": "Prüfrolle Team"}, headers=HEADERS).json()
+    role_id = next(r["id"] for r in created if r["name"] == "Prüfrolle Team")
+    assert add(editor, team["id"], role_id).status_code == 201
+    vertretung = roles(editor)["Vertretung"]
+    merge = {"target_id": vertretung}
+    response = manager.post(f"{BASE}/roles/{role_id}/merge", json=merge, headers=HEADERS)
+    assert response.status_code == 403 and "Team" in response.json()["detail"]
+    assert (
+        editor.post(f"{BASE}/roles/{role_id}/merge", json=merge, headers=HEADERS).status_code == 200
+    )
+    # P105: Steuerzeichen in der Suche
+    assert editor.get(f"{BASE}/choices/teams?q=te%00am").status_code == 422
+    # P104: Audit nennt die Gruppe
+    entry = db.scalars(
+        select(AuditLog)
+        .where(AuditLog.action == "zustaendigkeiten.team_eingetragen")
+        .order_by(AuditLog.id.desc())
+    ).first()
+    assert entry is not None and (entry.details or {}).get("gruppe") == TEAM_NEUBAU
+
+
+def test_team_errors_stay_short(db: Session, teams_clean: None) -> None:
+    """P102: Fehler aus Graph stehen am Team nur als kurzer Text ohne Interna."""
+    from werkbank.modules.m365_config.utcm import UtcmError
+    from werkbank.modules.responsibilities.models import Team
+    from werkbank.modules.responsibilities.teams import TeamsError, _Guarded, refresh_team
+
+    guarded = _Guarded(lambda: "token", quick=True)
+
+    def failing(_client: object) -> None:
+        raise UtcmError("Graph 403 Authorization_RequestDenied request-id abc", status=403)
+
+    try:
+        guarded._run(failing)
+    except TeamsError as exc:
+        assert str(exc) == "Die Werkbank darf die Gruppe in Entra nicht lesen."
+    else:
+        raise AssertionError("TeamsError erwartet")
+
+    def broken(_client: object) -> None:
+        raise ValueError("msal invalid_client secret")
+
+    try:
+        guarded._run(broken)
+    except TeamsError as exc:
+        assert "invalid_client" not in str(exc)
+
+    class Failing:
+        def search(self, query: str) -> list[object]:
+            return []
+
+        def team(self, oid: str) -> None:
+            raise TeamsError("Entra ist nicht erreichbar.")
+
+        def owners(self, oid: str) -> list[object]:
+            return []
+
+    team = Team(group_oid=TEAM_NEUBAU, name="Neubau")
+    db.add(team)
+    db.flush()
+    refresh_team(db, team, Failing())  # type: ignore[arg-type]
+    assert team.sync_error == "Entra ist nicht erreichbar."
     db.commit()

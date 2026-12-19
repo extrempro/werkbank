@@ -56,8 +56,9 @@ from werkbank.modules.responsibilities.service import (
 from werkbank.modules.responsibilities.teams import (
     TeamDirectory,
     TeamsError,
+    apply_snapshot,
+    fetch_team,
     get_team_directory,
-    refresh_team,
 )
 from werkbank.modules.software.models import Software
 
@@ -379,7 +380,7 @@ def team_hints(team: Team, owners: list[OwnerOut]) -> list[str]:
     found: list[str] = []
     if team.sync_error:
         found.append("Abgleich mit Entra fehlgeschlagen")
-    if team.synced_at is not None and not any(owner.enabled for owner in owners):
+    elif team.synced_at is not None and not any(owner.enabled for owner in owners):
         found.append("kein aktiver Besitzer")
     return found
 
@@ -481,6 +482,9 @@ def delete_drive(request: Request, subject_id: ItemId, user: Reader, db: DbDep) 
         raise _invalid("Nur Laufwerke und Teams lassen sich hier löschen.")
     _require_kind(user, subject.kind)
     people = count_people(db, subject.id)
+    details: dict[str, Any] = {"personen": people}
+    if subject.team_id is not None:
+        details["gruppe"] = db.scalar(select(Team.group_oid).where(Team.id == subject.team_id))
     title = _remove_subject(db, subject)
     _audit(
         db,
@@ -489,7 +493,7 @@ def delete_drive(request: Request, subject_id: ItemId, user: Reader, db: DbDep) 
         "laufwerk_geloescht" if subject.kind == "laufwerk" else "team_ausgetragen",
         subject.kind,
         str(subject_id),
-        {"personen": people},
+        details,
     )
     db.commit()
     return DeletedOut(title=title)
@@ -545,7 +549,13 @@ def choose_teams(
     """Teams aus Entra zum Eintragen (nur für Pflegende)."""
     _require_kind(user, "team")
     try:
-        hits = directory.search(q)
+        query = plain_line(q, required=True)
+    except ValueError as exc:
+        raise _invalid(str(exc)) from exc
+    # Erst Entra fragen, dann lesen: keine offene Transaktion während der Anfrage
+    db.rollback()
+    try:
+        hits = directory.search(query)
     except TeamsError as exc:
         raise _teams_unavailable(exc) from exc
     taken = set(db.scalars(select(Team.group_oid)))
@@ -566,21 +576,26 @@ def create_team(
     oid = body.group_oid.lower()
     if db.scalar(select(Team.id).where(Team.group_oid == oid)) is not None:
         raise _conflict("Dieses Team ist schon eingetragen.")
-    try:
-        info = directory.team(oid)
-    except TeamsError as exc:
-        raise _teams_unavailable(exc) from exc
-    if info is None or not info.is_team:
+    # Keine offene Transaktion während der Anfrage an Entra
+    db.rollback()
+    snapshot = fetch_team(directory, oid)
+    if snapshot.info is None and snapshot.error:
+        raise _teams_unavailable(TeamsError(snapshot.error))
+    if snapshot.info is None or not snapshot.info.is_team:
         raise _invalid("In Entra gibt es kein Team mit dieser Kennung.")
     with _no_race(db):
-        team = Team(group_oid=oid, name=info.name[:256], description=info.description[:500])
+        team = Team(
+            group_oid=oid,
+            name=snapshot.info.name[:256],
+            description=snapshot.info.description[:500],
+        )
         db.add(team)
         db.flush()
-        refresh_team(db, team, directory)
+        apply_snapshot(db, team, snapshot)
         subject = Subject(kind="team", team_id=team.id)
         db.add(subject)
         db.flush()
-        _audit(db, request, user, "team_eingetragen", "team", str(subject.id), {})
+        _audit(db, request, user, "team_eingetragen", "team", str(subject.id), {"gruppe": oid})
         db.commit()
     return _detail(db, user, subject)
 
@@ -594,13 +609,29 @@ def refresh_one_team(
     if subject.kind != "team" or subject.team_id is None:
         raise _not_found()
     _require_kind(user, "team")
-    team = db.get(Team, subject.team_id)
-    if team is None:
+    team_id = subject.team_id
+    group_oid = db.scalar(select(Team.group_oid).where(Team.id == team_id))
+    if group_oid is None:
         raise _not_found()
-    refresh_team(db, team, directory)
-    _audit(db, request, user, "team_abgeglichen", "team", str(subject.id), {})
-    db.commit()
-    return _detail(db, user, subject)
+    # Erst Entra fragen, dann die Zeile des Teams sperren und schreiben
+    db.rollback()
+    snapshot = fetch_team(directory, group_oid)
+    with _no_race(db):
+        team = db.scalar(select(Team).where(Team.id == team_id).with_for_update())
+        if team is None:
+            raise _not_found()
+        apply_snapshot(db, team, snapshot)
+        _audit(
+            db,
+            request,
+            user,
+            "team_abgeglichen",
+            "team",
+            str(subject_id),
+            {"gruppe": group_oid},
+        )
+        db.commit()
+    return _detail(db, user, _load_subject(db, subject_id))
 
 
 # --- Personen an einem Gegenstand -----------------------------------------------------------
@@ -1029,6 +1060,22 @@ def merge_role(
     target = _load_role(db, body.target_id)
     if target.id == role.id:
         raise _invalid("Wähle eine andere Rolle als Ziel.")
+    # Zusammenlegen hängt Zuständigkeiten um: nur wer alle betroffenen Arten pflegen darf
+    affected = set(
+        db.scalars(
+            select(Subject.kind)
+            .join(Responsibility, Responsibility.subject_id == Subject.id)
+            .where(Responsibility.role_id == role.id)
+            .distinct()
+        )
+    )
+    missing = sorted(KIND_LABELS[kind] for kind in affected if not can_edit_kind(user, kind))
+    if missing:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail=f"Die Rolle ist auch bei {', '.join(missing)} vergeben. Zusammenlegen darf nur, "
+            "wer dort pflegen darf.",
+        )
     rows = list(db.scalars(select(Responsibility).where(Responsibility.role_id == role.id)))
     moved = dropped = 0
     for row in rows:

@@ -114,7 +114,6 @@ class TeamOwner(Base):
     )
     oid: Mapped[str] = mapped_column(String(36), primary_key=True)
     name: Mapped[str] = mapped_column(String(256), default="", server_default="")
-    upn: Mapped[str] = mapped_column(String(256), default="", server_default="")
     enabled: Mapped[bool] = mapped_column(Boolean, default=True, server_default=text("true"))
 
 

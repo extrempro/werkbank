@@ -6,7 +6,9 @@ Entra und Teams nichts. Teams trägt die IT selbst ein (entschieden: kein automa
 aller Teams); ihre Besitzer gleicht ein täglicher Auftrag ab.
 """
 
+import logging
 import re
+import unicodedata
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import timedelta
@@ -28,16 +30,31 @@ from werkbank.modules.m365_config.utcm import (
 )
 from werkbank.modules.responsibilities.models import Team, TeamOwner
 
+logger = logging.getLogger(__name__)
+
 SYNC_JOB = "zustaendigkeiten.teams"
 SYNC_INTERVAL = timedelta(hours=24)
 HTTP_TIMEOUT_SECONDS = 30
+QUICK_TIMEOUT_SECONDS = 10
 MAX_HITS = 15
 _OID = re.compile(r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$")
 _TEAM_FILTER = "resourceProvisioningOptions/Any(x:x eq 'Team')"
 
 
 class TeamsError(RuntimeError):
-    """Entra ist nicht erreichbar oder nicht eingerichtet."""
+    """Entra ist nicht erreichbar oder nicht eingerichtet. Der Text ist kurz und ohne Interna
+    (Details stehen im Log)."""
+
+
+def _short(exc: UtcmError) -> str:
+    """Kurzer Text für Oberfläche und Team: Status, keine Fehlertexte von Graph."""
+    if exc.status in (401, 403):
+        return "Die Werkbank darf die Gruppe in Entra nicht lesen."
+    if exc.status == 404:
+        return "Die Gruppe gibt es in Entra nicht."
+    if exc.status == 429:
+        return "Entra hat zu viele Anfragen gemeldet. Bitte später noch einmal."
+    return "Entra ist nicht erreichbar."
 
 
 @dataclass(frozen=True)
@@ -53,7 +70,6 @@ class TeamInfo:
 class Owner:
     oid: str
     name: str
-    upn: str
     enabled: bool
 
 
@@ -66,7 +82,14 @@ class TeamDirectory(Protocol):
 
 
 def _text(value: Any, limit: int) -> str:
-    return value[:limit] if isinstance(value, str) else ""
+    """Text aus Entra: ohne Steuer- und Formatzeichen, einzeilig, gekürzt."""
+    if not isinstance(value, str):
+        return ""
+    visible = "".join(
+        " " if unicodedata.category(char) in {"Cc", "Cf", "Cs", "Zl", "Zp"} else char
+        for char in value
+    )
+    return " ".join(visible.split())[:limit]
 
 
 def _info(item: dict[str, Any]) -> TeamInfo | None:
@@ -123,7 +146,7 @@ class GraphTeamDirectory(UtcmClient):
             return []
         items = self._pages(
             f"{GRAPH_URL}/groups/{oid.lower()}/owners/microsoft.graph.user",
-            {"$select": "id,displayName,userPrincipalName,accountEnabled", "$top": "999"},
+            {"$select": "id,displayName,accountEnabled", "$top": "999"},
         )
         result: list[Owner] = []
         for item in items:
@@ -134,7 +157,6 @@ class GraphTeamDirectory(UtcmClient):
                 Owner(
                     oid=owner_oid.lower(),
                     name=_text(item.get("displayName"), 256),
-                    upn=_text(item.get("userPrincipalName"), 256),
                     enabled=item.get("accountEnabled") is not False,
                 )
             )
@@ -142,17 +164,32 @@ class GraphTeamDirectory(UtcmClient):
 
 
 class _Guarded:
-    """Übersetzt Graph-Fehler in TeamsError und öffnet je Aufruf eine Verbindung."""
+    """Übersetzt Fehler in TeamsError und öffnet je Aufruf eine Verbindung.
 
-    def __init__(self, token: Callable[[], str]) -> None:
+    Aus der Oberfläche (``quick``) ohne Wiederholungen und mit kurzem Zeitlimit, damit niemand
+    minutenlang wartet; der tägliche Auftrag wiederholt wie die übrigen Abrufe.
+    """
+
+    def __init__(self, token: Callable[[], str], *, quick: bool) -> None:
         self._token = token
+        self._quick = quick
 
     def _run[T](self, call: Callable[[GraphTeamDirectory], T]) -> T:
+        timeout = QUICK_TIMEOUT_SECONDS if self._quick else HTTP_TIMEOUT_SECONDS
         try:
-            with httpx.Client(timeout=HTTP_TIMEOUT_SECONDS, follow_redirects=False) as http:
-                return call(GraphTeamDirectory(http, self._token))
+            with httpx.Client(timeout=timeout, follow_redirects=False) as http:
+                client = (
+                    GraphTeamDirectory(http, self._token, retry_delays=())
+                    if self._quick
+                    else GraphTeamDirectory(http, self._token)
+                )
+                return call(client)
         except UtcmError as exc:
-            raise TeamsError(str(exc)) from exc
+            logger.warning("Teams aus Entra: %s", exc)
+            raise TeamsError(_short(exc)) from exc
+        except Exception as exc:
+            logger.warning("Teams aus Entra: %s", type(exc).__name__)
+            raise TeamsError("Entra ist nicht erreichbar.") from exc
 
     def search(self, query: str) -> list[TeamInfo]:
         return self._run(lambda client: client.search(query))
@@ -188,7 +225,7 @@ def _test_mode(settings: Settings) -> bool:
     return settings.enable_test_login and settings.environment in ("test", "development")
 
 
-def team_directory(settings: Settings) -> TeamDirectory:
+def team_directory(settings: Settings, *, quick: bool = False) -> TeamDirectory:
     """Verbindung zu Entra; in der Testumgebung ohne Einrichtung die nachgestellten Teams."""
     if not settings.collector_configured:
         if _test_mode(settings):
@@ -202,13 +239,13 @@ def team_directory(settings: Settings) -> TeamDirectory:
             token = _TOKENS.setdefault(id(settings), graph_token_provider(settings))
         except (OSError, ValueError) as exc:
             raise TeamsError("Die Anmeldedaten für Entra sind nicht lesbar.") from exc
-    return _Guarded(token)
+    return _Guarded(token, quick=quick)
 
 
 def get_team_directory(settings: SettingsDep) -> TeamDirectory:
     """Abhängigkeit für die API; in Tests ersetzbar. Ohne Einrichtung antwortet sie mit 503."""
     try:
-        return team_directory(settings)
+        return team_directory(settings, quick=True)
     except TeamsError as exc:
         return _Unavailable(str(exc))
 
@@ -216,47 +253,63 @@ def get_team_directory(settings: SettingsDep) -> TeamDirectory:
 # --- Abgleich -------------------------------------------------------------------------------
 
 
-def refresh_team(db: Session, team: Team, directory: TeamDirectory) -> None:
-    """Liest Name und Besitzer eines Teams neu. Fehler stehen am Team, alte Besitzer bleiben."""
-    now = now_utc()
+@dataclass(frozen=True)
+class Snapshot:
+    """Was Entra zu einem Team sagt; geholt, bevor die Datenbank geschrieben wird."""
+
+    info: TeamInfo | None
+    owners: tuple[Owner, ...] | None
+    error: str = ""
+
+
+def fetch_team(directory: TeamDirectory, group_oid: str) -> Snapshot:
+    """Liest Angaben und Besitzer eines Teams aus Entra (ohne Datenbank)."""
     try:
-        info = directory.team(team.group_oid)
+        info = directory.team(group_oid)
     except TeamsError as exc:
-        team.sync_error = str(exc)[:300]
-        team.synced_at = now
+        return Snapshot(info=None, owners=None, error=str(exc)[:300])
+    if info is None or not info.is_team:
+        return Snapshot(info=info, owners=None)
+    try:
+        owners = tuple(directory.owners(group_oid))
+    except TeamsError as exc:
+        return Snapshot(info=info, owners=None, error=f"Besitzer nicht lesbar: {exc}"[:300])
+    return Snapshot(info=info, owners=owners)
+
+
+def apply_snapshot(db: Session, team: Team, snapshot: Snapshot) -> None:
+    """Schreibt den Stand aus Entra ans Team. Fehler stehen am Team, alte Besitzer bleiben."""
+    team.synced_at = now_utc()
+    if snapshot.info is None and snapshot.error:
+        team.sync_error = snapshot.error
         return
-    if info is None:
+    if snapshot.info is None or not snapshot.info.is_team:
+        # Gelöscht oder kein Team mehr
         team.gone = True
         team.sync_error = ""
-        team.synced_at = now
         db.execute(delete(TeamOwner).where(TeamOwner.team_id == team.id))
         return
     team.gone = False
-    team.name = info.name or team.name
-    team.description = info.description
-    try:
-        owners = directory.owners(team.group_oid)
-    except TeamsError as exc:
-        team.sync_error = f"Besitzer nicht lesbar: {exc}"[:300]
-        team.synced_at = now
+    team.name = snapshot.info.name or team.name
+    team.description = snapshot.info.description
+    if snapshot.owners is None:
+        team.sync_error = snapshot.error or "Besitzer nicht lesbar."
         return
     db.execute(delete(TeamOwner).where(TeamOwner.team_id == team.id))
     seen: set[str] = set()
-    for owner in owners:
+    for owner in snapshot.owners:
         if owner.oid in seen:
             continue
         seen.add(owner.oid)
         db.add(
-            TeamOwner(
-                team_id=team.id,
-                oid=owner.oid,
-                name=owner.name[:256],
-                upn=owner.upn[:256],
-                enabled=owner.enabled,
-            )
+            TeamOwner(team_id=team.id, oid=owner.oid, name=owner.name[:256], enabled=owner.enabled)
         )
     team.sync_error = ""
-    team.synced_at = now
+
+
+def refresh_team(db: Session, team: Team, directory: TeamDirectory) -> None:
+    """Liest Name und Besitzer eines Teams neu und schreibt sie ans Team."""
+    apply_snapshot(db, team, fetch_team(directory, team.group_oid))
 
 
 def sync_job(db: Session, settings: Settings, payload: dict[str, Any]) -> None:
@@ -268,6 +321,17 @@ def sync_job(db: Session, settings: Settings, payload: dict[str, Any]) -> None:
         directory = team_directory(settings)
     except TeamsError:
         return
-    for team in teams:
-        refresh_team(db, team, directory)
-        db.commit()
+    targets = [(team.id, team.group_oid) for team in teams]
+    db.commit()
+    for team_id, group_oid in targets:
+        try:
+            snapshot = fetch_team(directory, group_oid)
+            team = db.scalar(select(Team).where(Team.id == team_id).with_for_update())
+            if team is None:
+                db.rollback()
+                continue
+            apply_snapshot(db, team, snapshot)
+            db.commit()
+        except Exception:
+            db.rollback()
+            logger.warning("Abgleich des Teams %s fehlgeschlagen", team_id, exc_info=True)
