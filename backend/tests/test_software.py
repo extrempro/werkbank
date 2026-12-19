@@ -185,9 +185,7 @@ def test_budget_link_and_price_from_contract(db: Session) -> None:
 
 def role_ids(client: TestClient) -> dict[str, int]:
     """Rollen der Zuständigkeiten (Vorgaben aus der Migration) nach Namen."""
-    return {
-        role["name"]: role["id"] for role in client.get("/api/responsibilities/roles").json()
-    }
+    return {role["name"]: role["id"] for role in client.get("/api/responsibilities/roles").json()}
 
 
 def test_contacts_create_budget_partner(db: Session) -> None:
