@@ -6,6 +6,7 @@ import { ChoiceCards, Field } from "../../components/Field";
 import { InfoTip } from "../../components/InfoTip";
 import { Link } from "../../components/Link";
 import { PersonName } from "../../components/PersonName";
+import { DokuBacklinks } from "../doku/DokuBacklinks";
 import { PersonPicker } from "../inventory/PersonPicker";
 import type { Person } from "../inventory/api";
 import {
@@ -649,6 +650,9 @@ export function SubjectSheet({
       {subject.can_edit && <AddPerson subject={subject} roles={roles} onAdded={update} />}
 
       {subject.kind !== "software" && <SubjectTickets key={subject.id} subjectId={subject.id} />}
+      {subject.kind !== "software" && (
+        <DokuBacklinks key={`doku-${subject.id}`} kind={subject.kind} id={subject.id} />
+      )}
 
       {subject.kind === "team" && subject.can_edit && (
         <section aria-labelledby="zk-team" className="zk-drive">

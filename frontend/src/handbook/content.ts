@@ -3129,6 +3129,10 @@ export const AREAS: readonly Area[] = [
                 kind: "text",
                 text: "Am verknüpften Laufwerk oder Team siehst du gleich, wer zuständig ist, bei Teams auch die Besitzer aus Entra. So weißt du, wen du etwa für eine Freigabe fragen musst. Benachrichtigt wird niemand. Software verknüpfst du weiter im Abschnitt „Software“ des Tickets. Verknüpfen darf, wer das Ticket bearbeiten darf; im Eintrag eines Laufwerks oder Teams stehen die verknüpften Tickets.",
               },
+              {
+                kind: "text",
+                text: "In der Dokumentation verweist du mit „Verweis“ auf ein Laufwerk oder Team; mit dem Live-Baustein „Zuständigkeiten“ steht auf einer Seite immer aktuell, wer für eine Software, ein Laufwerk oder ein Team zuständig ist. Im Eintrag siehst du unter „In der Dokumentation“, welche Seiten darauf verweisen.",
+              },
             ],
             links: [{ to: "/bestand/zustaendigkeiten", label: "Zu den Zuständigkeiten" }],
           },
@@ -3266,7 +3270,7 @@ export const AREAS: readonly Area[] = [
             blocks: [
               {
                 kind: "text",
-                text: "Über „+ Baustein“ oder „/“ fügst du einen Verweis auf ein Ticket, ein Gerät, eine Stelle, einen Arbeitsplatz, einen Raum, ein IT-Projekt oder einen Vertrag ein. Er erscheint als Kästchen mit dem aktuellen Stand, zum Beispiel „T-1042 · In Bearbeitung“; ein Klick öffnet das Objekt. Die Leiste hat dafür auch den Knopf „#“.",
+                text: "Über „+ Baustein“ oder „/“ fügst du einen Verweis auf ein Ticket, ein Gerät, eine Stelle, einen Arbeitsplatz, einen Raum, ein IT-Projekt, einen Vertrag, eine Software, ein Laufwerk oder ein Team ein. Er erscheint als Kästchen mit dem aktuellen Stand, zum Beispiel „T-1042 · In Bearbeitung“; ein Klick öffnet das Objekt. Die Leiste hat dafür auch den Knopf „#“.",
               },
               {
                 kind: "terms",
@@ -3284,6 +3288,10 @@ export const AREAS: readonly Area[] = [
                     "Status, erledigte Aufgaben, nächster Jour Fixe und offene Aufgaben eines Projekts",
                   ],
                   ["Vertragsfristen", "Kündigungstermine der nächsten 3, 6 oder 12 Monate"],
+                  [
+                    "Zuständigkeiten",
+                    "Wer für eine Software, ein Laufwerk oder ein Team zuständig ist, mit Rolle und bei Teams den Besitzern aus Entra; sehen kann das nur die IT",
+                  ],
                 ],
               },
               {
@@ -3296,7 +3304,7 @@ export const AREAS: readonly Area[] = [
               },
               {
                 kind: "text",
-                text: "Umgekehrt zeigen Tickets, Geräte, Stellen, Arbeitsplätze, Projekte und Verträge unter „In der Dokumentation“, welche Seiten auf sie verweisen. Dort stehen nur Seiten, die du lesen darfst.",
+                text: "Umgekehrt zeigen Tickets, Geräte, Stellen, Arbeitsplätze, Projekte, Verträge, Software sowie Laufwerke und Teams in den Zuständigkeiten unter „In der Dokumentation“, welche Seiten auf sie verweisen, auch über den Live-Baustein „Zuständigkeiten“. Dort stehen nur Seiten, die du lesen darfst.",
               },
             ],
           },

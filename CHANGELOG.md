@@ -4,6 +4,13 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.300.0] – 2026-12-19
+
+### Neu
+
+- **Zuständigkeiten in der Doku (Etappe 4):** Verweisarten `laufwerk` und `team` (Kennung des Eintrags in den Zuständigkeiten; Titel, Pfad bzw. „Team“, Link in den Eintrag; Suche nach Name und Pfad bzw. Name, ohne ausgeblendete Teams). Neuer Live-Baustein `zustaendigkeiten` mit Eigenschaft `subject` (Software, Laufwerk oder Team): Rolle, Partner, Kontakt und Person, bei Teams die Besitzer aus Entra, Hinweise des Eintrags. Verweise und Baustein sehen nur `Bestand.*` und `Software.*`, alle anderen „Kein Zugriff“. Rückverweise zählen auch den Live-Baustein (Laufwerk, Team und Software); im Blatt eines Laufwerks oder Teams „In der Dokumentation“.
+- **Sicherheit:** Nachprüfung mit unabhängigem Prüfer (docs/security/asvs-l2.md, P114–P117): Rückverweise über den Live-Baustein nur mit IT-Rolle, Kennungen von Verweisen nur als ASCII-Ziffern ohne führende Null (alle Verweisarten), strenge Prüfung von `subject`.
+
 ## [0.299.0] – 2026-12-19
 
 ### Neu

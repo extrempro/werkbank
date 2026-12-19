@@ -1291,3 +1291,104 @@ test("Doku: Links im Text mit feiner Linie und Zeichen, in Listen ohne Linie", a
     await expect.poll(line).toBe("underline");
   }
 });
+
+test("Doku: Live-Baustein „Zuständigkeiten“, Verweis auf ein Laufwerk und Rückverweis im Eintrag", async ({
+  page,
+  browser,
+}, testInfo) => {
+  const stamp = `${testInfo.project.name}-${Date.now()}`.replace(/\s+/g, "-");
+  const s = await setup(browser, stamp);
+  const roles = ["Doku.Nutzer", "Bestand.Reader", "Bestand.Editor"];
+  const editor = await apiAs(browser, roles, s.editor);
+  const driveName = `Planung ${stamp}`;
+  const drive = await editor.post("/api/responsibilities/drives", {
+    data: { name: driveName, path: `\\\\nas-a\\${slug(driveName)}` },
+    headers: HEADERS,
+  });
+  expect(drive.status()).toBe(201);
+  const driveId = ((await drive.json()) as { id: number }).id;
+  const roleList = (await (
+    await editor.get("/api/responsibilities/roles")
+  ).json()) as { id: number; name: string }[];
+  const owner = roleList.find((role) => role.name === "verantwortlich")!;
+  const added = await editor.post(
+    `/api/responsibilities/subjects/${driveId}/people`,
+    {
+      data: {
+        role_id: owner.id,
+        kind: "intern",
+        oid: "test:tom-muster",
+        name: "Tom Muster",
+      },
+      headers: HEADERS,
+    },
+  );
+  expect(added.status()).toBe(201);
+  const made = await editor.post("/api/doku/pages", {
+    data: { space_id: s.spaceId, title: `Freigaben ${stamp}` },
+    headers: HEADERS,
+  });
+  const pageId = ((await made.json()) as { id: string }).id;
+
+  await loginAs(page, roles, s.editor);
+  await page.goto(`/doku/seite/${pageId}`);
+  await expect(
+    page.getByText("Live · wird automatisch gespeichert"),
+  ).toBeVisible({ timeout: 10_000 });
+  const content = page.getByRole("textbox", { name: "Inhalt der Seite" });
+  await content.click();
+  await content.pressSequentially("Laufwerk: ");
+  await page
+    .getByRole("button", { name: "Verweis auf Ticket, Gerät, Projekt …" })
+    .click();
+  const picker = page.getByRole("dialog", { name: "Verweis einfügen" });
+  await pickChoice(picker, "Art", "Laufwerk");
+  await picker.getByRole("combobox", { name: "Suchen" }).fill(driveName);
+  await picker.getByRole("option", { name: new RegExp(driveName) }).click();
+  await expect(
+    content.getByRole("link", { name: new RegExp(driveName) }),
+  ).toBeVisible();
+
+  await content.press("End");
+  await content.press("Enter");
+  await content.press("/");
+  const blocks = page.getByRole("combobox", { name: "Baustein suchen" });
+  await blocks.fill("Live");
+  await blocks.press("Enter");
+  const form = page.getByRole("form", { name: "Live-Baustein einfügen" });
+  await form.getByRole("radio", { name: "Zuständigkeiten" }).check();
+  await pickChoice(form, "Eintrag", `Laufwerk: ${driveName}`);
+  await expect(form.getByText("Tom Muster")).toBeVisible();
+  await expectNoA11yViolations(page);
+  await form.getByRole("button", { name: "Einfügen" }).click();
+  const live = page.getByRole("region", {
+    name: "Live-Baustein: Zuständigkeiten",
+  });
+  await expect(live).toContainText("verantwortlich");
+  await expect(live).toContainText("Tom Muster");
+  await expectNoA11yViolations(page);
+
+  // Rückverweis im Eintrag der Zuständigkeiten (Speichern abwarten)
+  await expect
+    .poll(
+      async () =>
+        (
+          (await (
+            await editor.get(`/api/doku/backlinks?kind=laufwerk&id=${driveId}`)
+          ).json()) as unknown[]
+        ).length,
+      { timeout: 15_000 },
+    )
+    .toBe(1);
+  await page.goto(`/bestand/zustaendigkeiten?auswahl=${driveId}`);
+  const sheet = page.getByRole("dialog", {
+    name: "Zuständigkeiten des Eintrags",
+  });
+  await expect(
+    sheet.getByRole("link", { name: `Freigaben ${stamp}` }),
+  ).toBeVisible();
+  await expectNoA11yViolations(page);
+  await editor.delete(`/api/responsibilities/subjects/${driveId}`, {
+    headers: HEADERS,
+  });
+});
