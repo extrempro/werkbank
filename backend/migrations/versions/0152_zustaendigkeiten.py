@@ -15,6 +15,8 @@ Revises: 0151
 Erstellt: 2026-12-19
 """
 
+import unicodedata
+
 import sqlalchemy as sa
 from alembic import op
 
@@ -49,6 +51,15 @@ DEFAULT_ROLES: tuple[tuple[str, str, bool, bool, bool, bool, bool], ...] = (
 )
 FALLBACK_ROLE = "Ansprechpartner"
 NAME_MAX = 80
+
+
+def _label(text: str | None) -> str:
+    """Rollenname aus dem alten Freitext: ohne Steuer- und Formatzeichen, gekürzt, getrimmt."""
+    visible = "".join(
+        " " if unicodedata.category(char) in {"Cc", "Cf", "Cs", "Zl", "Zp"} else char
+        for char in text or ""
+    )
+    return " ".join(visible.split())[:NAME_MAX].strip() or FALLBACK_ROLE
 
 
 def _timestamps() -> list[sa.Column[object]]:
@@ -250,7 +261,10 @@ def _carry_over() -> None:
         budget_contact_id,
         subject_id,
     ) in contacts:
-        label = " ".join((role_text or "").split())[:NAME_MAX] or FALLBACK_ROLE
+        # Zeilen ohne Person (alte Daten) fallen weg, ohne eine Rolle anzulegen
+        if (kind == "extern" and budget_contact_id is None) or (kind != "extern" and not oid):
+            continue
+        label = _label(role_text)
         key = label.casefold()
         if key not in roles:
             roles[key] = bind.execute(
@@ -268,8 +282,6 @@ def _carry_over() -> None:
             position += 1
         role_id = roles[key]
         if kind == "extern":
-            if budget_contact_id is None:
-                continue
             if key not in external:
                 bind.execute(
                     sa.text(
@@ -293,8 +305,6 @@ def _carry_over() -> None:
                 },
             )
         else:
-            if not oid:
-                continue
             bind.execute(
                 sa.text("UPDATE responsibility_roles SET for_software = true WHERE id = :id"),
                 {"id": role_id},

@@ -5,12 +5,15 @@ Pflegen je Art: Software mit „Software verwalten“, Laufwerke mit „IT-Besta
 Rollen pflegt, wer eins von beiden darf. Benachrichtigt wird niemand.
 """
 
+from collections.abc import Iterator
+from contextlib import contextmanager
 from datetime import datetime
 from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request, Response, status
 from pydantic import BaseModel, Field, field_validator, model_validator
-from sqlalchemy import delete, func, select
+from sqlalchemy import delete, func, select, text
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from werkbank.config import Settings
@@ -19,6 +22,7 @@ from werkbank.core.bulk import MAX_IDS, BulkPreview, BulkResult, Plan
 from werkbank.core.bulk_jobs import register_bulk, run_bulk
 from werkbank.core.deps import DbDep, SettingsDep, require_roles
 from werkbank.core.sessions import CurrentUser
+from werkbank.core.validation import plain_line
 from werkbank.core.xlsx import Cell, Sheet, download
 from werkbank.modules.budget.models import BudgetContact, BudgetPartner
 from werkbank.modules.inventory.people import PeopleError, PeopleFinder, get_people_finder
@@ -64,17 +68,31 @@ def _ip(request: Request) -> str | None:
 
 
 def _single_line(value: str) -> str:
-    """Einzeilig ohne Steuerzeichen; mehrere Leerzeichen werden zu einem."""
-    if any(ord(char) < 32 or ord(char) == 127 for char in value):
-        raise ValueError("Keine Zeilenumbrüche oder Steuerzeichen")
-    return " ".join(value.split())
+    """Einzeilig und sichtbar (core/validation.py)."""
+    return plain_line(value)
 
 
-def _plain(value: str) -> str:
-    """Einzeilig, außen ohne Leerzeichen; Steuerzeichen sind nicht erlaubt."""
-    if any(ord(char) < 32 or ord(char) == 127 for char in value):
-        raise ValueError("Keine Zeilenumbrüche oder Steuerzeichen")
-    return value.strip()
+def _required_line(value: str) -> str:
+    return plain_line(value, required=True)
+
+
+# Kennungen in Listen (Auswahl, Export) wie in Pfaden begrenzt
+ListId = Annotated[int, Field(ge=1, le=2_000_000_000)]
+# Schlüssel der Sperre beim Anlegen von Rollen (Höchstzahl auch bei gleichzeitigen Anfragen)
+ROLES_LOCK = 715_201
+
+
+@contextmanager
+def _no_race(db: Session) -> Iterator[None]:
+    """Gleichzeitige Änderungen (eindeutige Werte, Fremdschlüssel) ergeben 409 statt 500."""
+    try:
+        yield
+    except IntegrityError as exc:
+        db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Das wurde gerade gleichzeitig geändert. Lade neu und versuch es noch einmal.",
+        ) from exc
 
 
 def _not_found() -> HTTPException:
@@ -306,21 +324,15 @@ class DriveIn(BaseModel):
     path: str = Field(default="", max_length=260)
     note: str = Field(default="", max_length=500)
 
-    @field_validator("name", "note")
+    @field_validator("name")
+    @classmethod
+    def plain_name(cls, value: str) -> str:
+        return _required_line(value)
+
+    @field_validator("path", "note")
     @classmethod
     def plain_text(cls, value: str) -> str:
         return _single_line(value)
-
-    @field_validator("path")
-    @classmethod
-    def plain_path(cls, value: str) -> str:
-        return _plain(value)
-
-    @model_validator(mode="after")
-    def has_name(self) -> DriveIn:
-        if not self.name:
-            raise ValueError("Bitte gib einen Namen ein.")
-        return self
 
 
 def _drive_name_free(db: Session, name: str, own_id: int | None = None) -> None:
@@ -447,6 +459,8 @@ def insert_person(
 ) -> Responsibility:
     """Trägt eine Person ein (Rechte prüft der Aufrufer); 409 bei Doppelten."""
     check_role(db, role_id, subject.kind, kind)
+    # Zeile des Gegenstands sperren: die Höchstzahl gilt auch bei gleichzeitigen Anfragen
+    db.execute(select(Subject.id).where(Subject.id == subject.id).with_for_update())
     if count_people(db, subject.id) >= PEOPLE_MAX:
         raise _invalid(f"Ein Gegenstand hat höchstens {PEOPLE_MAX} Zuständige.")
     same = select(Responsibility.id).where(
@@ -464,8 +478,10 @@ def insert_person(
             position=next_position(db, subject.id),
         )
     else:
-        if budget_contact_id is None or db.get(BudgetContact, budget_contact_id) is None:
-            raise _invalid("Diesen Ansprechpartner gibt es nicht.")
+        contact = db.get(BudgetContact, budget_contact_id) if budget_contact_id else None
+        # Nur aktive Ansprechpartner (wie in der Auswahl), keine „früheren“
+        if contact is None or not contact.active:
+            raise _invalid("Diesen Ansprechpartner gibt es nicht oder er ist nicht mehr aktiv.")
         taken = db.scalar(same.where(Responsibility.budget_contact_id == budget_contact_id))
         row = Responsibility(
             subject_id=subject.id,
@@ -513,25 +529,26 @@ def post_person(
 ) -> SubjectDetailOut:
     subject = _load_subject(db, subject_id)
     _require_kind(user, subject.kind)
-    insert_person(
-        db,
-        subject,
-        role_id=body.role_id,
-        kind=body.kind,
-        oid=body.oid,
-        name=body.name,
-        budget_contact_id=body.budget_contact_id,
-    )
-    _audit(
-        db,
-        request,
-        user,
-        "person_eingetragen",
-        subject.kind,
-        str(subject.id),
-        {"art": body.kind, "rolle": body.role_id},
-    )
-    db.commit()
+    with _no_race(db):
+        insert_person(
+            db,
+            subject,
+            role_id=body.role_id,
+            kind=body.kind,
+            oid=body.oid,
+            name=body.name,
+            budget_contact_id=body.budget_contact_id,
+        )
+        _audit(
+            db,
+            request,
+            user,
+            "person_eingetragen",
+            subject.kind,
+            str(subject.id),
+            {"art": body.kind, "rolle": body.role_id},
+        )
+        db.commit()
     return _detail(db, user, subject)
 
 
@@ -547,17 +564,18 @@ def put_person(
     subject = _load_subject(db, subject_id)
     _require_kind(user, subject.kind)
     row = load_person(db, subject, person_id)
-    change_role(db, subject, row, body.role_id)
-    _audit(
-        db,
-        request,
-        user,
-        "rolle_geaendert",
-        subject.kind,
-        str(subject.id),
-        {"art": row.kind, "rolle": body.role_id},
-    )
-    db.commit()
+    with _no_race(db):
+        change_role(db, subject, row, body.role_id)
+        _audit(
+            db,
+            request,
+            user,
+            "person_rolle_geaendert",
+            subject.kind,
+            str(subject.id),
+            {"art": row.kind, "rolle": body.role_id},
+        )
+        db.commit()
     return _detail(db, user, subject)
 
 
@@ -629,14 +647,15 @@ def choose_contacts(
 ) -> list[ContactChoiceOut]:
     """Ansprechpartner aus dem IT-Budget zum Eintragen (nur für Pflegende)."""
     _any_editor(user)
-    needle = f"%{q.strip().lower()}%"
+    escaped = q.strip().lower().replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+    needle = f"%{escaped}%"
     rows = db.execute(
         select(BudgetContact, BudgetPartner.name)
         .join(BudgetPartner, BudgetPartner.id == BudgetContact.partner_id)
         .where(BudgetContact.active.is_(True))
         .where(
-            func.lower(BudgetContact.name).like(needle)
-            | func.lower(BudgetPartner.name).like(needle)
+            func.lower(BudgetContact.name).like(needle, escape="\\")
+            | func.lower(BudgetPartner.name).like(needle, escape="\\")
         )
         .order_by(func.lower(BudgetPartner.name), func.lower(BudgetContact.name))
         .limit(CHOICES_MAX)
@@ -660,15 +679,18 @@ class RoleIn(BaseModel):
     allow_external: bool = False
     offered: bool = True
 
-    @field_validator("name", "description")
+    @field_validator("name")
+    @classmethod
+    def plain_name(cls, value: str) -> str:
+        return _required_line(value)
+
+    @field_validator("description")
     @classmethod
     def plain_text(cls, value: str) -> str:
         return _single_line(value)
 
     @model_validator(mode="after")
     def consistent(self) -> RoleIn:
-        if not self.name:
-            raise ValueError("Bitte gib einen Namen ein.")
         if not (self.for_software or self.for_drive):
             raise ValueError("Die Rolle muss für Software oder Laufwerke gelten.")
         if self.required_software and not self.for_software:
@@ -683,7 +705,8 @@ class RoleMergeIn(BaseModel):
 
 
 class RoleOrderIn(BaseModel):
-    ids: list[int] = Field(min_length=1, max_length=ROLES_MAX)
+    # Großzügiger als ROLES_MAX: auch nach einem Überlauf bleibt die Reihenfolge änderbar
+    ids: list[ListId] = Field(min_length=1, max_length=500)
 
 
 def _role_name_free(db: Session, name: str, own_id: int | None = None) -> None:
@@ -747,16 +770,18 @@ def list_roles(user: Reader, db: DbDep) -> list[RoleOut]:
 
 @router.post("/roles", status_code=status.HTTP_201_CREATED)
 def create_role(request: Request, body: RoleIn, user: Editor, db: DbDep) -> list[RoleOut]:
+    db.execute(text("SELECT pg_advisory_xact_lock(:key)"), {"key": ROLES_LOCK})
     _role_name_free(db, body.name)
     if (db.scalar(select(func.count()).select_from(ResponsibilityRole)) or 0) >= ROLES_MAX:
         raise _invalid(f"Höchstens {ROLES_MAX} Rollen.")
     position = db.scalar(select(func.max(ResponsibilityRole.position)))
     role = ResponsibilityRole(position=(position if position is not None else -1) + 1)
     _apply_role(role, body)
-    db.add(role)
-    db.flush()
-    _audit(db, request, user, "rolle_angelegt", "rolle", str(role.id), {"name": role.name})
-    db.commit()
+    with _no_race(db):
+        db.add(role)
+        db.flush()
+        _audit(db, request, user, "rolle_angelegt", "rolle", str(role.id), {"name": role.name})
+        db.commit()
     return _roles_out(db)
 
 
@@ -768,8 +793,9 @@ def update_role(
     _role_name_free(db, body.name, role.id)
     _apply_role(role, body)
     _role_still_fits(db, role)
-    _audit(db, request, user, "rolle_geaendert", "rolle", str(role.id), {"name": role.name})
-    db.commit()
+    with _no_race(db):
+        _audit(db, request, user, "rolle_geaendert", "rolle", str(role.id), {"name": role.name})
+        db.commit()
     return _roles_out(db)
 
 
@@ -783,9 +809,10 @@ def delete_role(request: Request, role_id: ItemId, user: Editor, db: DbDep) -> l
             "oder leg sie mit einer anderen zusammen."
         )
     name = role.name
-    db.delete(role)
-    _audit(db, request, user, "rolle_geloescht", "rolle", str(role_id), {"name": name})
-    db.commit()
+    with _no_race(db):
+        db.delete(role)
+        _audit(db, request, user, "rolle_geloescht", "rolle", str(role_id), {"name": name})
+        db.commit()
     return _roles_out(db)
 
 
@@ -823,19 +850,20 @@ def merge_role(
         else:
             row.role_id = target.id
             moved += 1
-    db.flush()
     name = role.name
-    db.delete(role)
-    _audit(
-        db,
-        request,
-        user,
-        "rollen_zusammengelegt",
-        "rolle",
-        str(target.id),
-        {"von": name, "nach": target.name, "verschoben": moved, "doppelt": dropped},
-    )
-    db.commit()
+    with _no_race(db):
+        db.flush()
+        db.delete(role)
+        _audit(
+            db,
+            request,
+            user,
+            "rollen_zusammengelegt",
+            "rolle",
+            str(target.id),
+            {"von": name, "nach": target.name, "verschoben": moved, "doppelt": dropped},
+        )
+        db.commit()
     return _roles_out(db)
 
 
@@ -861,11 +889,11 @@ class PersonRef(BaseModel):
     @field_validator("name")
     @classmethod
     def plain_name(cls, value: str) -> str:
-        return _single_line(value)
+        return _required_line(value)
 
 
 class SubjectBulk(BaseModel):
-    ids: list[int] = Field(min_length=1, max_length=MAX_IDS)
+    ids: list[ListId] = Field(min_length=1, max_length=MAX_IDS)
     action: Literal["hinzufuegen", "entfernen", "ersetzen", "loeschen"]
     role_id: int | None = Field(default=None, ge=1, le=2_000_000_000)
     person: PersonRef | None = None
@@ -883,7 +911,7 @@ class SubjectBulk(BaseModel):
 
 
 class ExportIn(BaseModel):
-    ids: list[int] | None = Field(default=None, max_length=MAX_IDS)
+    ids: list[ListId] | None = Field(default=None, max_length=MAX_IDS)
 
 
 def _bulk_subjects(
@@ -967,7 +995,8 @@ def bulk_apply(
 ) -> BulkResult:
     found = _bulk_subjects(db, user, body.ids)
     plan = _plan(db, user, body, found)
-    return run_bulk(db, settings, "zustaendigkeiten.eintrag", user, body, _ip(request), plan)
+    with _no_race(db):
+        return run_bulk(db, settings, "zustaendigkeiten.eintrag", user, body, _ip(request), plan)
 
 
 @register_bulk(
@@ -993,6 +1022,10 @@ def _apply(
         if body.action == "loeschen":
             db.execute(delete(Drive).where(Drive.id == subject.drive_id))
         elif body.action == "hinzufuegen" and body.role_id is not None:
+            # Höchstzahl auch bei gleichzeitigen Anfragen
+            db.execute(select(Subject.id).where(Subject.id == subject.id).with_for_update())
+            if count_people(db, subject.id) >= PEOPLE_MAX:
+                continue
             db.add(
                 Responsibility(
                     subject_id=subject.id,
@@ -1058,7 +1091,7 @@ def _person_text(person: PersonOut) -> str:
 
 
 @router.post("/export")
-def export(body: ExportIn, user: Reader, db: DbDep) -> Response:
+def export(request: Request, body: ExportIn, user: Reader, db: DbDep) -> Response:
     """Alle oder die gewählten Gegenstände: je Rolle eine Spalte mit den Zuständigen."""
     found = [out for _, out in _subjects(db, user, set(body.ids) if body.ids is not None else None)]
     found.sort(key=lambda out: (out.title.lower(), out.id))
@@ -1081,6 +1114,7 @@ def export(body: ExportIn, user: Reader, db: DbDep) -> Response:
         user_id=user.user_id,
         object_type="eintrag",
         object_id="mehrere",
+        ip=_ip(request),
         details={"eintraege": len(found)},
     )
     db.commit()

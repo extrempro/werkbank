@@ -324,3 +324,73 @@ def test_export(db: Session) -> None:
         "application/vnd.openxmlformats-officedocument"
     )
     assert db.scalar(select(AuditLog.id).where(AuditLog.action == "zustaendigkeiten.exportiert"))
+
+
+def test_attacks_from_review(db: Session) -> None:
+    """Angriffstests aus der Nachprüfung (docs/security/asvs-l2.md, P89 bis P95)."""
+    editor = inventory_editor()
+    drive_id = drive(editor)
+    role = roles(editor)
+    # P89: frühere (inaktive) Ansprechpartner aus dem IT-Budget lassen sich nicht eintragen
+    partner = BudgetPartner(name="Firma Z GmbH")
+    db.add(partner)
+    db.flush()
+    old = BudgetContact(partner_id=partner.id, name="Früher Z", active=False)
+    db.add(old)
+    db.commit()
+    extern = editor.post(
+        f"{BASE}/roles",
+        json={"name": "Externe Laufwerke", "for_software": False, "allow_external": True},
+        headers=HEADERS,
+    ).json()
+    extern_id = next(r["id"] for r in extern if r["name"] == "Externe Laufwerke")
+    response = editor.post(
+        f"{BASE}/subjects/{drive_id}/people",
+        json={"role_id": extern_id, "kind": "extern", "budget_contact_id": old.id},
+        headers=HEADERS,
+    )
+    assert response.status_code == 422
+    # P91: sehr große Kennungen in Listen ergeben 422 statt 500
+    for path, body in (
+        ("/export", {"ids": [9_223_372_036_854_775_808]}),
+        ("/bulk/preview", {"ids": [2_147_483_648], "action": "loeschen"}),
+    ):
+        assert editor.post(f"{BASE}{path}", json=body, headers=HEADERS).status_code == 422
+    # P92: Zeilentrenner, C1-Steuerzeichen, Schreibrichtung und Nullbreite werden abgelehnt
+    for name in ("x\u2028y", "x\u0085y", "x\u009b31m", "PR \u202eexe.fdp", "\u200b"):
+        for body in ({"name": name}, {"name": "Gut", "path": name}):
+            response = editor.post(f"{BASE}/drives", json=body, headers=HEADERS)
+            assert response.status_code == 422, (repr(name), body)
+        response = editor.post(f"{BASE}/roles", json={"name": name}, headers=HEADERS)
+        assert response.status_code == 422, repr(name)
+        response = add(editor, drive_id, role["Vertretung"], TOM, name)
+        assert response.status_code == 422, repr(name)
+    # P96: Platzhalter in der Kontaktsuche gelten als Text
+    assert editor.get(f"{BASE}/choices/contacts?q=%25%25").json() == []
+
+
+def test_parallel_requests_stay_within_limits(db: Session) -> None:
+    """P90 und P94: Höchstzahl und Doppelte auch bei gleichzeitigen Anfragen, nie 500."""
+    from concurrent.futures import ThreadPoolExecutor
+
+    from werkbank.modules.responsibilities.service import PEOPLE_MAX
+
+    editor = inventory_editor()
+    drive_id = drive(editor)
+    role_id = roles(editor)["Vertretung"]
+
+    def post(index: int) -> int:
+        oid = f"test:parallel-{index}"
+        return add(editor, drive_id, role_id, oid, f"Person {index}").status_code
+
+    with ThreadPoolExecutor(max_workers=12) as pool:
+        codes = list(pool.map(post, range(PEOPLE_MAX + 12)))
+    assert 500 not in codes
+    assert codes.count(201) == PEOPLE_MAX
+    assert len(editor.get(f"{BASE}/subjects/{drive_id}").json()["people"]) == PEOPLE_MAX
+
+    other = drive(editor, "Parallel doppelt")
+    with ThreadPoolExecutor(max_workers=10) as pool:
+        codes = list(pool.map(lambda _: add(editor, other, role_id, INA).status_code, range(15)))
+    assert 500 not in codes
+    assert codes.count(201) == 1

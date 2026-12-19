@@ -13,6 +13,7 @@ from sqlalchemy.orm import Session
 from werkbank.core.audit import write_audit
 from werkbank.core.deps import DbDep
 from werkbank.core.sessions import CurrentUser, now_utc
+from werkbank.core.validation import plain_line
 from werkbank.modules.budget.contracts import (
     INTERVAL_MONTHS,
     INTERVAL_ONCE,
@@ -36,6 +37,7 @@ from werkbank.modules.projects.team_api import (
 )
 from werkbank.modules.responsibilities.api import (
     PersonRoleIn,
+    _no_race,
     change_role,
     check_role,
     insert_person,
@@ -341,13 +343,15 @@ class SoftwareContactAddIn(BaseModel):
     oid: str | None = Field(default=None, pattern=OID_PATTERN)
     name: str = Field(default="", max_length=160)
     # Extern: vorhandene Ansprechpartner oder ein neuer
-    budget_contact_ids: list[int] = Field(default_factory=list, max_length=30)
+    budget_contact_ids: list[Annotated[int, Field(ge=1, le=2_000_000_000)]] = Field(
+        default_factory=list, max_length=30
+    )
     new_contact: NewContactIn | None = None
 
     @field_validator("name")
     @classmethod
     def plain(cls, value: str) -> str:
-        return single_line(value)
+        return plain_line(value)
 
     @model_validator(mode="after")
     def complete(self) -> SoftwareContactAddIn:
@@ -1213,6 +1217,13 @@ def add_contacts(
 ) -> list[SoftwareContactOut]:
     """Trägt Ansprechpartner als Zuständigkeiten der Software ein (Rolle aus der Liste)."""
     row = load_software(db, software_id)
+    with _no_race(db):
+        return _add_contacts(request, row, body, user, db)
+
+
+def _add_contacts(
+    request: Request, row: Software, body: SoftwareContactAddIn, user: CurrentUser, db: Session
+) -> list[SoftwareContactOut]:
     subject = subject_for_software(db, row.id)
     added = 0
     if body.kind == "intern":
@@ -1267,16 +1278,17 @@ def update_contact(
     row = load_software(db, software_id)
     subject = subject_for_software(db, row.id)
     contact = load_person(db, subject, contact_id)
-    change_role(db, subject, contact, body.role_id)
-    _audit(
-        db,
-        request,
-        user,
-        "ansprechpartner_geaendert",
-        row.id,
-        {"art": contact.kind, "rolle": body.role_id},
-    )
-    db.commit()
+    with _no_race(db):
+        change_role(db, subject, contact, body.role_id)
+        _audit(
+            db,
+            request,
+            user,
+            "ansprechpartner_geaendert",
+            row.id,
+            {"art": contact.kind, "rolle": body.role_id},
+        )
+        db.commit()
     return contacts_out(db, [row.id]).get(row.id, [])
 
 
