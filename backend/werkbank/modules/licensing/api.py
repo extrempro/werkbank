@@ -775,6 +775,14 @@ def delete_position(
             detail="Die Stelle wird im IT-Bestand genutzt (Hardware, Arbeitsplatz oder "
             "Ausgabe). Lösch sie dort, wenn sie wegfallen soll.",
         )
+    from werkbank.modules.responsibilities.service import position_usage
+
+    if position_usage(db, [stelle_id]):
+        raise HTTPException(
+            status_code=409,
+            detail="Die Stelle ist in den Zuständigkeiten eingetragen. Trag dort zuerst eine "
+            "andere Stelle ein.",
+        )
     number = row.number
     db.delete(row.stelle)
     _audit(db, request, user, "stelle_geloescht", "stelle", position_id, {"nummer": number})

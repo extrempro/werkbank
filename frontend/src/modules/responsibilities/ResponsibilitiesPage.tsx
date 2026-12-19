@@ -7,7 +7,6 @@ import { Feedback, type FeedbackMessage } from "../../components/Feedback";
 import { FilterBar } from "../../components/FilterBar";
 import { InfoTip } from "../../components/InfoTip";
 import { Link } from "../../components/Link";
-import { PersonName } from "../../components/PersonName";
 import { rowLink } from "../../components/rowLink";
 import { ShowMore, useShowMore } from "../../components/ShowMore";
 import {
@@ -23,8 +22,7 @@ import {
 import { RESPONSIBILITY_ROLES_PATH } from "../../navigation";
 import { useSearchParam } from "../../router";
 import { replaceParams } from "../monitoring/fortigate/params";
-import { PersonPicker } from "../inventory/PersonPicker";
-import type { Person } from "../inventory/api";
+import { TargetPicker, targetRef, type Target } from "./TargetPicker";
 import {
   applySubjectBulk,
   exportSubjects,
@@ -32,7 +30,6 @@ import {
   KIND_LABELS,
   KIND_PLURAL,
   previewSubjectBulk,
-  searchPeople,
   type ResponsiblePerson,
   type Subject,
   type TeamOwner,
@@ -42,6 +39,7 @@ import {
 } from "./api";
 import { cellEntries, personText } from "./people";
 import { SubjectSheet } from "./SubjectSheet";
+import { EntryName } from "./EntryName";
 
 type Filter = "alle" | SubjectKind | "hinweis";
 type Sort = "name" | "art" | "hinweis" | "angelegt";
@@ -111,13 +109,7 @@ export function PeopleCell({
     <ul className="zk-people" aria-label="Zuständige">
       {shown.map((entry) => (
         <li key={entry.key}>
-          <PersonName
-            oid={entry.oid}
-            name={entry.name}
-            label={entry.label}
-            external={entry.external}
-            link={false}
-          />
+          <EntryName entry={entry} link={false} />
           <span className={entry.owner ? "pill pill-info zk-role" : "pill pill-neutral zk-role"}>
             {entry.role}
           </span>
@@ -140,8 +132,8 @@ export function ResponsibilitiesPage() {
   const [bulkOpen, setBulkOpen] = useState(false);
   const [bulkAction, setBulkAction] = useState<BulkAction>("");
   const [bulkRole, setBulkRole] = useState("");
-  const [bulkPerson, setBulkPerson] = useState<Person | null>(null);
-  const [bulkNew, setBulkNew] = useState<Person | null>(null);
+  const [bulkPerson, setBulkPerson] = useState<Target | null>(null);
+  const [bulkNew, setBulkNew] = useState<Target | null>(null);
   const [ask, confirmDialog] = useConfirm();
   const selected = useSearchParam("auswahl");
   const sortGroup = useSortGroup<Sort, Group>({
@@ -241,7 +233,7 @@ export function ResponsibilitiesPage() {
     onExport: (ids) => void exportRows(ids),
     failText: "Die Einträge ließen sich nicht ändern.",
   });
-  const ref = (person: Person) => ({ oid: person.oid, name: person.name });
+  const ref = targetRef;
   const bulkReady =
     bulkPerson !== null &&
     (bulkAction === "entfernen" ||
@@ -549,27 +541,25 @@ export function ResponsibilitiesPage() {
               }}
             >
               <option value="">bitte wählen</option>
-              <option value="hinzufuegen">Person mit Rolle eintragen</option>
-              <option value="ersetzen">Person durch andere ersetzen</option>
-              <option value="entfernen">Person austragen</option>
+              <option value="hinzufuegen">Stelle oder Person mit Rolle eintragen</option>
+              <option value="ersetzen">Stelle oder Person ersetzen</option>
+              <option value="entfernen">Stelle oder Person austragen</option>
             </select>
           </label>
           {bulkAction !== "" && (
-            <PersonPicker
-              label={bulkAction === "ersetzen" ? "Wer gibt ab?" : "Person"}
-              hint="Person aus Entra"
+            <TargetPicker
+              key={`von-${bulkAction}`}
+              label={bulkAction === "ersetzen" ? "Wer gibt ab?" : "Wer?"}
               value={bulkPerson}
               onChange={setBulkPerson}
-              find={searchPeople}
             />
           )}
           {bulkAction === "ersetzen" && (
-            <PersonPicker
+            <TargetPicker
               label="Wer übernimmt?"
               hint="Behält dieselben Rollen."
               value={bulkNew}
               onChange={setBulkNew}
-              find={searchPeople}
             />
           )}
           {bulkAction === "hinzufuegen" && (

@@ -40,6 +40,34 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.301.0",
+    date: "2026-12-19",
+    summary: "Zuständigkeiten hängen jetzt an Stellen, nicht an Personen.",
+    sections: [
+      {
+        area: "IT-Bestand",
+        entries: [
+          "In den Zuständigkeiten trägst du jetzt eine Stelle aus dem Stellenplan ein. Angezeigt wird, wer die Stelle gerade besetzt; wechselt die Person, stimmt die Zuständigkeit von selbst. Eine Person direkt gibt es nur noch als Ausnahme, wenn keine Stelle passt.",
+          "Bisherige Einträge sind schon umgezogen: Wer auf genau einer Stelle steht, ist jetzt diese Stelle. Bei allen anderen steht der Hinweis „Stelle zuordnen“; im Eintrag wählst du die Stelle oder lässt die Person bewusst so.",
+          "Neue Hinweise: „Stelle unbesetzt“, wenn auf einer eingetragenen Stelle niemand sitzt. Unter „Bearbeiten“ trägst du für mehrere Einträge eine Stelle ein, aus oder ersetzt eine Person durch eine Stelle.",
+          "Eine Stelle, die in den Zuständigkeiten steht, lässt sich nicht löschen; beim Zusammenführen von Stellen wandern die Zuständigkeiten mit.",
+        ],
+        images: [
+          {
+            file: "0.301.0-zustaendigkeiten-stellen.webp",
+            alt: "Zuständige eines Laufwerks: zwei Stellen mit der Person, die sie besetzt, eine unbesetzte Stelle mit Hinweis und eine Person mit dem Hinweis „Stelle zuordnen“",
+          },
+        ],
+      },
+      {
+        area: "Software",
+        entries: [
+          "Bei den Ansprechpartnern einer Software ist „Stelle“ jetzt die Vorgabe für interne Ansprechpartner.",
+        ],
+      },
+    ],
+  },
+  {
     version: "0.300.0",
     date: "2026-12-19",
     summary: "Zuständigkeiten jetzt auch in der Dokumentation.",

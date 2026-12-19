@@ -1196,6 +1196,11 @@ export const HELP = {
     text: "Vorschläge kommen nur aus dem Namen und dem Pfad eingetragener Laufwerke und Teams im Betreff und in der ersten Nachricht. Verknüpft wird erst, wenn du es bestätigst.",
     topic: ["it-bestand", "zustaendigkeiten-tickets"],
   },
+  "zustaendigkeiten.stelle": {
+    term: "Stelle oder Person",
+    text: "Trag eine Stelle ein: Zuständig ist dann, wer die Stelle gerade besetzt, und bei einem Wechsel stimmt alles von selbst. Eine Person direkt nur, wenn es keine passende Stelle gibt.",
+    topic: ["it-bestand", "zustaendigkeiten"],
+  },
   "zustaendigkeiten.pflichtrolle": {
     term: "Pflichtrolle",
     text: "Eine Rolle, die bei jeder Software, jedem Laufwerk oder jedem Team besetzt sein soll. Fehlt sie, zeigt die Liste einen Hinweis.",

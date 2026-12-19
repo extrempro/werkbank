@@ -71,6 +71,7 @@ from werkbank.modules.inventory.people import (
 from werkbank.modules.inventory.personnel_list import last_list_at, list_status
 from werkbank.modules.inventory.places import room_place
 from werkbank.modules.licensing.models import LicPosition, lic_position_packages
+from werkbank.modules.responsibilities.service import position_usage
 
 router = APIRouter(prefix="/api/inventory")
 
@@ -1095,6 +1096,11 @@ def delete_position(request: Request, position_id: ObjectId, user: Editor, db: D
         raise _conflict(
             "Für diese Stelle sind Lizenzpakete geplant. Nimm sie zuerst in der "
             "Lizenzverwaltung heraus."
+        )
+    if position_usage(db, [row.id]):
+        raise _conflict(
+            "Die Stelle ist in den Zuständigkeiten eingetragen. Trag dort zuerst eine andere "
+            "Stelle ein."
         )
     details = _position_details(row)
     for workplace_id in db.scalars(

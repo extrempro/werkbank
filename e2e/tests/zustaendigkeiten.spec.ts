@@ -205,3 +205,84 @@ test("Zuständigkeiten: Team aus Entra eintragen, Besitzer sehen, austragen", as
     .click();
   await expect(page.getByText(`${wanted.name} ist ausgetragen.`)).toBeVisible();
 });
+
+test("Zuständigkeiten: Stelle eintragen, Person aus der Stelle, Stelle löschen gesperrt", async ({
+  page,
+}, testInfo) => {
+  const origin = { Origin: new URL(BASE_URL).origin };
+  const stamp = `${testInfo.project.name} ${Date.now().toString(36)}`;
+  const name = `Ablage ${stamp}`;
+  const job = `Sachgebiet ${stamp}`;
+  await loginAs(page, ["Bestand.Reader", "Bestand.Editor"], "Bea Bestand");
+  const position = await page.request.post("/api/inventory/positions", {
+    data: { name: job, person_text: "Pia Beispiel" },
+    headers: origin,
+  });
+  expect(position.status(), await position.text()).toBe(201);
+  const stelle = (await position.json()) as { id: number; number: string };
+  const created = await page.request.post("/api/responsibilities/drives", {
+    data: { name, path: "" },
+    headers: origin,
+  });
+  expect(created.status()).toBe(201);
+  const id = ((await created.json()) as { id: number }).id;
+
+  await page.goto(`/bestand/zustaendigkeiten?auswahl=${id}`);
+  const sheet = page.getByRole("dialog", {
+    name: "Zuständigkeiten des Eintrags",
+  });
+  await expect(sheet.getByRole("heading", { name })).toBeVisible();
+  // Vorgabe ist die Stelle
+  await expect(sheet.getByRole("radio", { name: /^Stelle/ })).toBeChecked();
+  await sheet.getByRole("combobox", { name: /^Stelle/ }).fill(job);
+  await sheet.getByRole("option", { name: new RegExp(job) }).click();
+  await sheet
+    .getByLabel(/^Rolle(?! von)/)
+    .selectOption({ label: "gibt Zugriffe frei" });
+  await expectNoA11yViolations(page);
+  await sheet.getByRole("button", { name: "Eintragen" }).click();
+  await expect(
+    page.getByText(
+      `Stelle ${stelle.number} ${job} ist als „gibt Zugriffe frei“ eingetragen.`,
+    ),
+  ).toBeVisible();
+  await expect(sheet.getByText("Pia Beispiel", { exact: true })).toBeVisible();
+  await expect(
+    sheet.getByRole("link", { name: `Stelle ${stelle.number} ${job}` }),
+  ).toBeVisible();
+  await expect(sheet.getByText(/fehlt: gibt Zugriffe frei/)).toHaveCount(0);
+  await expectNoA11yViolations(page);
+
+  // Wird die Stelle frei, steht der Hinweis da
+  const freed = await page.request.put(
+    `/api/inventory/positions/${stelle.id}`,
+    {
+      data: { name: job, person_text: "" },
+      headers: origin,
+    },
+  );
+  expect(freed.ok(), await freed.text()).toBe(true);
+  await page.goto(`/bestand/zustaendigkeiten?auswahl=${id}`);
+  await expect(sheet.getByText("Niemand auf der Stelle")).toBeVisible();
+  await expect(
+    sheet.getByText(`Stelle unbesetzt: ${stelle.number} ${job}`),
+  ).toBeVisible();
+  await expectNoA11yViolations(page);
+
+  // Die Stelle lässt sich nicht löschen, solange sie eingetragen ist
+  const blocked = await page.request.delete(
+    `/api/inventory/positions/${stelle.id}`,
+    {
+      headers: origin,
+    },
+  );
+  expect(blocked.status()).toBe(409);
+
+  // Aufräumen
+  await page.request.delete(`/api/responsibilities/subjects/${id}`, {
+    headers: origin,
+  });
+  await page.request.delete(`/api/inventory/positions/${stelle.id}`, {
+    headers: origin,
+  });
+});

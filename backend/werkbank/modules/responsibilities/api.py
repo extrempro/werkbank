@@ -4,10 +4,14 @@ Rechte (docs/spec.md, Zuständigkeiten): Sehen darf, wer IT-Bestand oder Softwar
 Pflegen je Art: Software mit „Software verwalten“, Laufwerke und Teams mit „IT-Bestand
 bearbeiten“. Die
 Rollen pflegt, wer eins von beiden darf. Benachrichtigt wird niemand.
+
+Zuständig ist in der Regel eine Stelle (die Person kommt aus der Stelle); eine Person aus Entra
+direkt ist die Ausnahme, Externe kommen aus dem IT-Budget.
 """
 
 from collections.abc import Iterator
 from contextlib import contextmanager
+from dataclasses import dataclass
 from datetime import datetime
 from typing import Annotated, Any, Literal
 
@@ -26,6 +30,7 @@ from werkbank.core.sessions import CurrentUser
 from werkbank.core.validation import plain_line
 from werkbank.core.xlsx import Cell, Sheet, download
 from werkbank.modules.budget.models import BudgetContact, BudgetPartner
+from werkbank.modules.inventory.models import InventoryPosition
 from werkbank.modules.inventory.people import PeopleError, PeopleFinder, get_people_finder
 from werkbank.modules.projects.team_api import OID_PATTERN
 from werkbank.modules.responsibilities.models import (
@@ -40,12 +45,14 @@ from werkbank.modules.responsibilities.service import (
     KIND_LABELS,
     MODULE,
     PEOPLE_MAX,
+    POSITIONS_PATH,
     READ_ROLES,
     ROLE_EDIT_ROLES,
     Person,
     all_roles,
     can_edit_kind,
     can_edit_roles,
+    can_open_positions,
     count_people,
     hints,
     next_position,
@@ -169,15 +176,24 @@ class PersonOut(BaseModel):
     id: int
     role_id: int
     role: str
+    # „stelle“, „intern“ (Person direkt) oder „extern“
     kind: str
-    # Intern: Objekt-ID in Entra; extern: None
+    # Objekt-ID in Entra: der Person bzw. bei Stellen der Person auf der Stelle; extern: None
     oid: str | None
+    # Name der Person (bei Stellen: wer sie besetzt, leer bei unbesetzter Stelle)
     name: str
     budget_contact_id: int | None
     partner_name: str
     function: str
     email: str
     phone: str
+    # Stelle: Kennung, Nummer und Name; Link nur mit Leserecht im IT-Bestand
+    position_id: int | None = None
+    position_label: str = ""
+    position_link: str | None = None
+    vacant: bool = False
+    # Person direkt, der beim Umzug keine Stelle eindeutig zuzuordnen war
+    needs_position: bool = False
 
 
 class OwnerOut(BaseModel):
@@ -252,15 +268,23 @@ def role_out(role: ResponsibilityRole, used: dict[int, int]) -> RoleOut:
     )
 
 
-def person_out(person: Person) -> PersonOut:
+def person_out(person: Person, *, position_links: bool = False) -> PersonOut:
     contact = person.contact
+    stelle = person.stelle
     return PersonOut(
         id=person.row.id,
         role_id=person.role.id,
         role=person.role.name,
         kind=person.row.kind,
-        oid=person.row.oid,
+        oid=person.oid,
         name=person.name,
+        position_id=stelle.id if stelle is not None else None,
+        position_label=person.position_label,
+        position_link=f"{POSITIONS_PATH}/{stelle.id}"
+        if stelle is not None and position_links
+        else None,
+        vacant=person.vacant,
+        needs_position=person.row.kind == "intern" and person.row.needs_position,
         budget_contact_id=person.row.budget_contact_id,
         partner_name=person.partner_name,
         function=contact.function if contact else "",
@@ -287,6 +311,7 @@ def _subjects(
     people = people_for(db, [row[0].id for row in rows])
     owners = team_owners(db, [row[3].id for row in rows if row[3] is not None])
     roles = all_roles(db)
+    links = can_open_positions(user)
     result: list[tuple[Subject, SubjectOut]] = []
     for subject, software, drive, team, partner_name in rows:
         own = people.get(subject.id, [])
@@ -321,7 +346,7 @@ def _subjects(
                     detail=detail,
                     link=link,
                     retired=retired,
-                    people=[person_out(person) for person in own],
+                    people=[person_out(person, position_links=links) for person in own],
                     owners=team_owners_of,
                     hints=[] if retired else extra_hints + hints(subject.kind, own, roles),
                     can_edit=can_edit_kind(user, subject.kind),
@@ -647,10 +672,11 @@ def refresh_one_team(
 
 class PersonIn(BaseModel):
     role_id: int = Field(ge=1, le=2_000_000_000)
-    kind: Literal["intern", "extern"]
+    kind: Literal["stelle", "intern", "extern"]
     oid: str | None = Field(default=None, pattern=OID_PATTERN)
     name: str = Field(default="", max_length=160)
     budget_contact_id: int | None = Field(default=None, ge=1, le=2_000_000_000)
+    position_id: int | None = Field(default=None, ge=1, le=2_000_000_000, strict=True)
 
     @field_validator("name")
     @classmethod
@@ -663,6 +689,8 @@ class PersonIn(BaseModel):
             raise ValueError("Bitte wähle eine Person aus Entra.")
         if self.kind == "extern" and self.budget_contact_id is None:
             raise ValueError("Bitte wähle einen Ansprechpartner aus dem IT-Budget.")
+        if self.kind == "stelle" and self.position_id is None:
+            raise ValueError("Bitte wähle eine Stelle.")
         return self
 
 
@@ -680,8 +708,15 @@ def check_role(db: Session, role_id: int, kind: str, person_kind: str) -> Respon
     if not role_fits(role, kind):
         raise _invalid(f"Die Rolle „{role.name}“ gilt nicht für {KIND_LABELS[kind]}.")
     if person_kind == "extern" and not role.allow_external:
-        raise _invalid(f"Die Rolle „{role.name}“ ist nur für Personen aus Entra.")
+        raise _invalid(f"Die Rolle „{role.name}“ ist nur für Stellen und Personen aus Entra.")
     return role
+
+
+def load_position(db: Session, position_id: int | None) -> InventoryPosition:
+    position = db.get(InventoryPosition, position_id) if position_id else None
+    if position is None:
+        raise _invalid("Diese Stelle gibt es nicht.")
+    return position
 
 
 def insert_person(
@@ -693,8 +728,10 @@ def insert_person(
     oid: str | None = None,
     name: str = "",
     budget_contact_id: int | None = None,
+    position_id: int | None = None,
 ) -> Responsibility:
-    """Trägt eine Person ein (Rechte prüft der Aufrufer); 409 bei Doppelten."""
+    """Trägt eine Stelle, Person oder externe Person ein (Rechte prüft der Aufrufer); 409 bei
+    Doppelten."""
     check_role(db, role_id, subject.kind, kind)
     # Zeile des Gegenstands sperren: die Höchstzahl gilt auch bei gleichzeitigen Anfragen
     db.execute(select(Subject.id).where(Subject.id == subject.id).with_for_update())
@@ -703,7 +740,19 @@ def insert_person(
     same = select(Responsibility.id).where(
         Responsibility.subject_id == subject.id, Responsibility.role_id == role_id
     )
-    if kind == "intern":
+    if kind == "stelle":
+        position = load_position(db, position_id)
+        taken = db.scalar(same.where(Responsibility.inventory_position_id == position.id))
+        row = Responsibility(
+            subject_id=subject.id,
+            role_id=role_id,
+            kind="stelle",
+            inventory_position_id=position.id,
+            position=next_position(db, subject.id),
+        )
+        if taken is not None:
+            raise _conflict("Die Stelle hat diese Rolle schon.")
+    elif kind == "intern":
         oid = (oid or "").lower()
         taken = db.scalar(same.where(Responsibility.oid == oid))
         row = Responsibility(
@@ -741,6 +790,21 @@ def load_person(db: Session, subject: Subject, person_id: int) -> Responsibility
     return row
 
 
+def same_holder(query: Any, row: Responsibility) -> Any:
+    """Schränkt eine Abfrage auf Zeilen derselben Stelle, Person oder externen Person ein."""
+    if row.kind == "stelle":
+        return query.where(
+            Responsibility.kind == "stelle",
+            Responsibility.inventory_position_id == row.inventory_position_id,
+        )
+    if row.kind == "intern":
+        return query.where(Responsibility.kind == "intern", Responsibility.oid == row.oid)
+    return query.where(
+        Responsibility.kind == "extern",
+        Responsibility.budget_contact_id == row.budget_contact_id,
+    )
+
+
 def change_role(db: Session, subject: Subject, row: Responsibility, role_id: int) -> None:
     check_role(db, role_id, subject.kind, row.kind)
     if role_id == row.role_id:
@@ -750,14 +814,43 @@ def change_role(db: Session, subject: Subject, row: Responsibility, role_id: int
         Responsibility.role_id == role_id,
         Responsibility.id != row.id,
     )
-    same = (
-        same.where(Responsibility.oid == row.oid)
-        if row.kind == "intern"
-        else same.where(Responsibility.budget_contact_id == row.budget_contact_id)
-    )
-    if db.scalar(same) is not None:
-        raise _conflict("Die Person hat diese Rolle schon.")
+    if db.scalar(same_holder(same, row)) is not None:
+        raise _conflict(
+            "Die Stelle hat diese Rolle schon."
+            if row.kind == "stelle"
+            else "Die Person hat diese Rolle schon."
+        )
     row.role_id = role_id
+
+
+def assign_position(
+    db: Session, subject: Subject, row: Responsibility, position_id: int | None
+) -> str:
+    """Person direkt: Stelle zuordnen (die Zeile wird zur Stelle) oder bewusst als Person
+    lassen (``None``, der Hinweis entfällt). Liefert die Audit-Aktion."""
+    if row.kind != "intern":
+        raise _invalid("Eine Stelle ordnest du nur einer Person zu, die direkt eingetragen ist.")
+    if position_id is None:
+        row.needs_position = False
+        return "person_bleibt"
+    position = load_position(db, position_id)
+    taken = db.scalar(
+        select(Responsibility.id).where(
+            Responsibility.subject_id == subject.id,
+            Responsibility.role_id == row.role_id,
+            Responsibility.inventory_position_id == position.id,
+        )
+    )
+    if taken is not None:
+        # Die Stelle steht schon in dieser Rolle: die Person direkt fällt weg
+        db.delete(row)
+        return "stelle_zugeordnet"
+    row.kind = "stelle"
+    row.inventory_position_id = position.id
+    row.oid = None
+    row.name = ""
+    row.needs_position = False
+    return "stelle_zugeordnet"
 
 
 @router.post("/subjects/{subject_id}/people", status_code=status.HTTP_201_CREATED)
@@ -775,6 +868,7 @@ def post_person(
             oid=body.oid,
             name=body.name,
             budget_contact_id=body.budget_contact_id,
+            position_id=body.position_id,
         )
         _audit(
             db,
@@ -783,7 +877,8 @@ def post_person(
             "person_eingetragen",
             subject.kind,
             str(subject.id),
-            {"art": body.kind, "rolle": body.role_id},
+            {"art": body.kind, "rolle": body.role_id}
+            | ({"stelle": body.position_id} if body.position_id else {}),
         )
         db.commit()
     return _detail(db, user, subject)
@@ -816,6 +911,39 @@ def put_person(
     return _detail(db, user, subject)
 
 
+class AssignIn(BaseModel):
+    # Stelle zuordnen; leer: bewusst als Person lassen
+    position_id: int | None = Field(ge=1, le=2_000_000_000, strict=True)
+
+
+@router.put("/subjects/{subject_id}/people/{person_id}/stelle")
+def put_person_position(
+    request: Request,
+    subject_id: ItemId,
+    person_id: ItemId,
+    body: AssignIn,
+    user: Reader,
+    db: DbDep,
+) -> SubjectDetailOut:
+    """Person direkt: Stelle zuordnen oder bewusst als Person lassen."""
+    subject = _load_subject(db, subject_id)
+    _require_kind(user, subject.kind)
+    row = load_person(db, subject, person_id)
+    with _no_race(db):
+        action = assign_position(db, subject, row, body.position_id)
+        _audit(
+            db,
+            request,
+            user,
+            action,
+            subject.kind,
+            str(subject.id),
+            {"stelle": body.position_id} if body.position_id else {},
+        )
+        db.commit()
+    return _detail(db, user, subject)
+
+
 @router.delete("/subjects/{subject_id}/people/{person_id}")
 def remove_person(
     request: Request, subject_id: ItemId, person_id: ItemId, user: Reader, db: DbDep
@@ -824,8 +952,17 @@ def remove_person(
     _require_kind(user, subject.kind)
     row = load_person(db, subject, person_id)
     kind = row.kind
+    position_id = row.inventory_position_id
     db.delete(row)
-    _audit(db, request, user, "person_entfernt", subject.kind, str(subject.id), {"art": kind})
+    _audit(
+        db,
+        request,
+        user,
+        "person_entfernt",
+        subject.kind,
+        str(subject.id),
+        {"art": kind} | ({"stelle": position_id} if position_id else {}),
+    )
     db.commit()
     return _detail(db, user, subject)
 
@@ -876,6 +1013,63 @@ def choose_people(
     ]
 
 
+class PositionChoiceOut(BaseModel):
+    id: int
+    number: str
+    name: str
+    # Wer die Stelle besetzt (leer: unbesetzt); Objekt-ID für den Avatar
+    person: str
+    oid: str | None
+
+
+def _search_text(q: str) -> str:
+    """Suchtext: eine Zeile ohne Steuerzeichen, mindestens zwei Zeichen (sonst 422)."""
+    try:
+        cleaned = plain_line(q, required=True)
+    except ValueError as exc:
+        raise _invalid("Bitte gib einen Suchtext ohne Sonderzeichen ein.") from exc
+    if len(cleaned) < 2:
+        raise _invalid("Bitte gib mindestens zwei Zeichen ein.")
+    return cleaned
+
+
+def _like(q: str) -> str:
+    escaped = q.strip().lower().replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+    return f"%{escaped}%"
+
+
+@router.get("/choices/positions")
+def choose_positions(
+    user: Reader,
+    db: DbDep,
+    q: Annotated[str, Query(min_length=2, max_length=60)],
+) -> list[PositionChoiceOut]:
+    """Stellen zum Eintragen (nur für Pflegende): Suche nach Nummer, Bezeichnung und Person."""
+    _any_editor(user)
+    needle = _like(_search_text(q))
+    rows = db.scalars(
+        select(InventoryPosition)
+        .where(
+            func.lower(InventoryPosition.number).like(needle, escape="\\")
+            | func.lower(InventoryPosition.name).like(needle, escape="\\")
+            | func.lower(InventoryPosition.person_name).like(needle, escape="\\")
+            | func.lower(InventoryPosition.person_text).like(needle, escape="\\")
+        )
+        .order_by(InventoryPosition.number, InventoryPosition.id)
+        .limit(CHOICES_MAX)
+    ).all()
+    return [
+        PositionChoiceOut(
+            id=row.id,
+            number=row.number,
+            name=row.name,
+            person=row.person_name or row.person_text,
+            oid=row.person_oid.lower() if row.person_oid else None,
+        )
+        for row in rows
+    ]
+
+
 @router.get("/choices/contacts")
 def choose_contacts(
     user: Reader,
@@ -884,8 +1078,7 @@ def choose_contacts(
 ) -> list[ContactChoiceOut]:
     """Ansprechpartner aus dem IT-Budget zum Eintragen (nur für Pflegende)."""
     _any_editor(user)
-    escaped = q.strip().lower().replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
-    needle = f"%{escaped}%"
+    needle = _like(_search_text(q))
     rows = db.execute(
         select(BudgetContact, BudgetPartner.name)
         .join(BudgetPartner, BudgetPartner.id == BudgetContact.partner_id)
@@ -1100,12 +1293,7 @@ def merge_role(
         twin = select(Responsibility.id).where(
             Responsibility.subject_id == row.subject_id, Responsibility.role_id == target.id
         )
-        twin = (
-            twin.where(Responsibility.oid == row.oid)
-            if row.kind == "intern"
-            else twin.where(Responsibility.budget_contact_id == row.budget_contact_id)
-        )
-        if db.scalar(twin) is not None:
+        if db.scalar(same_holder(twin, row)) is not None:
             db.delete(row)
             dropped += 1
         else:
@@ -1144,13 +1332,25 @@ def order_roles(request: Request, body: RoleOrderIn, user: Editor, db: DbDep) ->
 
 
 class PersonRef(BaseModel):
-    oid: str = Field(pattern=OID_PATTERN)
-    name: str = Field(min_length=1, max_length=160)
+    """Wen eine Mehrfachaktion betrifft: eine Stelle oder eine Person direkt."""
+
+    kind: Literal["stelle", "person"] = "person"
+    oid: str | None = Field(default=None, pattern=OID_PATTERN)
+    name: str = Field(default="", max_length=160)
+    position_id: int | None = Field(default=None, ge=1, le=2_000_000_000, strict=True)
 
     @field_validator("name")
     @classmethod
     def plain_name(cls, value: str) -> str:
-        return _required_line(value)
+        return _single_line(value)
+
+    @model_validator(mode="after")
+    def given(self) -> PersonRef:
+        if self.kind == "person" and (not self.oid or not self.name):
+            raise ValueError("Bitte wähle eine Person aus Entra.")
+        if self.kind == "stelle" and self.position_id is None:
+            raise ValueError("Bitte wähle eine Stelle.")
+        return self
 
 
 class SubjectBulk(BaseModel):
@@ -1163,7 +1363,7 @@ class SubjectBulk(BaseModel):
     @model_validator(mode="after")
     def complete(self) -> SubjectBulk:
         if self.action != "loeschen" and self.person is None:
-            raise ValueError("Bitte wähle eine Person.")
+            raise ValueError("Bitte wähle eine Stelle oder Person.")
         if self.action == "hinzufuegen" and self.role_id is None:
             raise ValueError("Bitte wähle eine Rolle.")
         if self.action == "ersetzen" and self.new_person is None:
@@ -1184,8 +1384,61 @@ def _bulk_subjects(
     return found
 
 
-def _roles_of(out: SubjectOut, oid: str) -> list[PersonOut]:
-    return [person for person in out.people if person.oid == oid]
+@dataclass(frozen=True)
+class Target:
+    """Stelle oder Person direkt einer Mehrfachaktion, mit Text für die Vorschau."""
+
+    kind: str
+    oid: str
+    position_id: int | None
+    label: str
+
+    def matches(self, person: PersonOut) -> bool:
+        if self.kind == "stelle":
+            return person.kind == "stelle" and person.position_id == self.position_id
+        return person.kind == "intern" and person.oid == self.oid
+
+    def where(self) -> Any:
+        if self.kind == "stelle":
+            return Responsibility.inventory_position_id == self.position_id
+        return (Responsibility.kind == "intern") & (Responsibility.oid == self.oid)
+
+    def put(self, row: Responsibility) -> None:
+        """Setzt die Zeile auf dieses Ziel (beim Ersetzen und Eintragen)."""
+        if self.kind == "stelle":
+            row.kind = "stelle"
+            row.inventory_position_id = self.position_id
+            row.oid = None
+            row.name = ""
+        else:
+            row.kind = "intern"
+            row.inventory_position_id = None
+            row.oid = self.oid
+            row.name = self.label
+        row.needs_position = False
+
+
+def _audit_target(ref: PersonRef | None) -> dict[str, Any] | None:
+    """Wen eine Mehrfachaktion betraf, für das Audit-Log (Stelle oder Objekt-ID, kein Name)."""
+    if ref is None:
+        return None
+    if ref.kind == "stelle":
+        return {"art": "stelle", "stelle": ref.position_id}
+    return {"art": "person", "oid": (ref.oid or "").lower()}
+
+
+def _target(db: Session, ref: PersonRef | None) -> Target | None:
+    if ref is None:
+        return None
+    if ref.kind == "stelle":
+        position = load_position(db, ref.position_id)
+        label = f"{position.number} {position.name}"
+        return Target("stelle", "", position.id, f"Stelle {label}")
+    return Target("person", (ref.oid or "").lower(), None, ref.name)
+
+
+def _roles_of(out: SubjectOut, target: Target) -> list[PersonOut]:
+    return [person for person in out.people if target.matches(person)]
 
 
 def _plan(
@@ -1195,17 +1448,17 @@ def _plan(
     role = db.get(ResponsibilityRole, body.role_id) if body.role_id else None
     if body.action == "hinzufuegen" and (role is None or not role.offered):
         raise _invalid("Diese Rolle gibt es nicht oder sie wird nicht mehr angeboten.")
-    oid = body.person.oid.lower() if body.person else ""
-    name = body.person.name if body.person else ""
-    new_oid = body.new_person.oid.lower() if body.new_person else ""
-    new_name = body.new_person.name if body.new_person else ""
-    if body.action == "ersetzen" and oid == new_oid:
-        raise _invalid("Wähle zwei verschiedene Personen.")
+    target = _target(db, body.person)
+    new_target = _target(db, body.new_person)
+    if body.action == "ersetzen" and target == new_target:
+        raise _invalid("Wähle zwei verschiedene Stellen oder Personen.")
+    name = target.label if target else ""
+    new_name = new_target.label if new_target else ""
     for subject, out in found:
         if not can_edit_kind(user, subject.kind):
             plan.add_blocked(subject.id, f"keine Berechtigung für {KIND_LABELS[subject.kind]}")
             continue
-        own = _roles_of(out, oid)
+        own = _roles_of(out, target) if target else []
         current = [person.role for person in own]
         if body.action == "loeschen":
             if subject.kind == "software":
@@ -1223,7 +1476,7 @@ def _plan(
                 plan.add_change(
                     subject.id,
                     out.title,
-                    ", ".join(p.name for p in out.people if p.role_id == role.id) or "niemand",
+                    ", ".join(_short(p) for p in out.people if p.role_id == role.id) or "niemand",
                     f"+ {name} ({role.name})",
                 )
         elif body.action == "entfernen":
@@ -1242,6 +1495,12 @@ def _plan(
                     f"{new_name} ({', '.join(current)})",
                 )
     return plan
+
+
+def _short(person: PersonOut) -> str:
+    if person.kind == "stelle":
+        return person.name or f"Stelle {person.position_label} (unbesetzt)"
+    return person.name
 
 
 @router.post("/bulk/preview")
@@ -1273,54 +1532,48 @@ def _apply(
     found = _bulk_subjects(db, user, body.ids)
     plan = _plan(db, user, body, found)
     chosen = set(plan.change)
-    oid = body.person.oid.lower() if body.person else ""
-    name = body.person.name if body.person else ""
-    new_oid = body.new_person.oid.lower() if body.new_person else ""
-    new_name = body.new_person.name if body.new_person else ""
+    target = _target(db, body.person)
+    new_target = _target(db, body.new_person)
     for subject, _ in found:
         if subject.id not in chosen:
             continue
         if body.action == "loeschen":
             _remove_subject(db, subject)
-        elif body.action == "hinzufuegen" and body.role_id is not None:
+        elif body.action == "hinzufuegen" and body.role_id is not None and target is not None:
             # Höchstzahl auch bei gleichzeitigen Anfragen
             db.execute(select(Subject.id).where(Subject.id == subject.id).with_for_update())
             if count_people(db, subject.id) >= PEOPLE_MAX:
                 continue
-            db.add(
-                Responsibility(
-                    subject_id=subject.id,
-                    role_id=body.role_id,
-                    kind="intern",
-                    oid=oid,
-                    name=name,
-                    position=next_position(db, subject.id),
-                )
+            row = Responsibility(
+                subject_id=subject.id,
+                role_id=body.role_id,
+                position=next_position(db, subject.id),
             )
-        elif body.action == "entfernen":
+            target.put(row)
+            db.add(row)
+        elif body.action == "entfernen" and target is not None:
             db.execute(
                 delete(Responsibility).where(
-                    Responsibility.subject_id == subject.id, Responsibility.oid == oid
+                    Responsibility.subject_id == subject.id, target.where()
                 )
             )
-        else:
+        elif target is not None and new_target is not None:
             taken = set(
                 db.scalars(
                     select(Responsibility.role_id).where(
-                        Responsibility.subject_id == subject.id, Responsibility.oid == new_oid
+                        Responsibility.subject_id == subject.id, new_target.where()
                     )
                 )
             )
             for row in db.scalars(
                 select(Responsibility).where(
-                    Responsibility.subject_id == subject.id, Responsibility.oid == oid
+                    Responsibility.subject_id == subject.id, target.where()
                 )
             ):
                 if row.role_id in taken:
                     db.delete(row)
                 else:
-                    row.oid = new_oid
-                    row.name = new_name
+                    new_target.put(row)
         db.flush()
     result = plan.result()
     write_audit(
@@ -1333,6 +1586,8 @@ def _apply(
         ip=ip,
         details={
             "rolle": body.role_id,
+            "von": _audit_target(body.person),
+            "nach": _audit_target(body.new_person),
             "eintraege": result.affected,
             "gleich": result.unchanged,
             "uebersprungen": result.skipped,
@@ -1348,6 +1603,8 @@ def _apply(
 def _person_text(person: PersonOut) -> str:
     if person.kind == "extern":
         return f"{person.name} ({person.partner_name})" if person.partner_name else person.name
+    if person.kind == "stelle":
+        return f"{person.name or 'unbesetzt'} (Stelle {person.position_label})"
     return person.name
 
 

@@ -129,7 +129,8 @@ export function parseProjectPath(path: string): { id: number; tab: ProjectTab } 
 /** Ein Ansprechpartner im Projekt; extern mit den Angaben aus dem IT-Budget. */
 export interface Contact {
   id: number;
-  kind: "intern" | "extern";
+  /** „stelle“ nur bei Software (Zuständigkeiten): Name und Objekt-ID der Person auf der Stelle */
+  kind: "stelle" | "intern" | "extern";
   name: string;
   role: string;
   /** Intern: Objekt-ID in Entra; null bei alten Freitext-Einträgen. */
@@ -147,6 +148,12 @@ export interface Contact {
   active: boolean;
   /** Nur alte Freitext-Einträge. */
   contact: string;
+  /** Software: Stelle mit „Nummer Bezeichnung“ und Link (nur mit Leserecht im IT-Bestand) */
+  position_id?: number | null;
+  position_label?: string;
+  position_link?: string | null;
+  vacant?: boolean;
+  needs_position?: boolean;
 }
 
 export interface ProjectAccess {

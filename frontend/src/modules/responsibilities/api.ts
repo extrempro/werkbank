@@ -5,7 +5,8 @@ const BASE = "/api/responsibilities";
 const QUIET = { quiet: true };
 
 export type SubjectKind = "software" | "laufwerk" | "team";
-export type PersonKind = "intern" | "extern";
+/** Stelle (Regel), Person direkt (Ausnahme) oder Ansprechpartner von außen */
+export type PersonKind = "stelle" | "intern" | "extern";
 
 export const KIND_LABELS: Record<SubjectKind, string> = {
   software: "Software",
@@ -51,6 +52,14 @@ export interface ResponsiblePerson {
   function: string;
   email: string;
   phone: string;
+  /** Stelle: Kennung, „Nummer Bezeichnung“, Link (nur mit Leserecht im IT-Bestand) */
+  position_id?: number | null;
+  position_label?: string;
+  position_link?: string | null;
+  /** Stelle ohne Person */
+  vacant?: boolean;
+  /** Person direkt, der beim Umzug keine Stelle zuzuordnen war */
+  needs_position?: boolean;
 }
 
 /** Besitzer eines Teams aus Entra (Stand des letzten Abgleichs) */
@@ -116,6 +125,16 @@ export interface PersonInput {
   oid?: string;
   name?: string;
   budget_contact_id?: number;
+  position_id?: number;
+}
+
+export interface PositionChoice {
+  id: number;
+  number: string;
+  name: string;
+  /** Wer die Stelle besetzt (leer: unbesetzt) */
+  person: string;
+  oid: string | null;
 }
 
 export interface PersonChoice {
@@ -133,10 +152,10 @@ export interface ContactChoice {
   function: string;
 }
 
-export interface PersonRef {
-  oid: string;
-  name: string;
-}
+/** Wen eine Mehrfachaktion betrifft: eine Stelle oder eine Person direkt */
+export type PersonRef =
+  | { kind: "stelle"; position_id: number; name?: string }
+  | { kind: "person"; oid: string; name: string };
 
 export type SubjectBulk =
   | { ids: number[]; action: "hinzufuegen"; role_id: number; person: PersonRef }
@@ -195,6 +214,23 @@ export function removePerson(id: number, personId: number): Promise<SubjectDetai
 
 export function searchPeople(query: string): Promise<PersonChoice[]> {
   return getJson(`${BASE}/choices/people?q=${encodeURIComponent(query)}`);
+}
+
+export function searchPositions(query: string): Promise<PositionChoice[]> {
+  return getJson(`${BASE}/choices/positions?q=${encodeURIComponent(query)}`);
+}
+
+/** Person direkt: Stelle zuordnen oder (ohne Stelle) bewusst als Person lassen. */
+export function assignPosition(
+  id: number,
+  personId: number,
+  positionId: number | null,
+): Promise<SubjectDetail> {
+  return putJson(
+    `${BASE}/subjects/${id}/people/${personId}/stelle`,
+    { position_id: positionId },
+    QUIET,
+  );
 }
 
 export function searchContacts(query: string): Promise<ContactChoice[]> {
