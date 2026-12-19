@@ -126,6 +126,35 @@ async function logDiagnosis(page: Page, panel: Locator) {
     "links im panel (rolle)",
     await safe(() => panel.getByRole("link").allInnerTexts()),
   );
+  const variants: Record<string, Locator> = {
+    "panel regex": panel.getByRole("link", {
+      name: /^Neue Rückmeldungen? sichten$/,
+    }),
+    "panel regex ohne anker": panel.getByRole("link", { name: /Rückmeldung/ }),
+    "panel text": panel.getByRole("link", { name: "Neue Rückmeldung sichten" }),
+    "panel text exakt": panel.getByRole("link", {
+      name: "Neue Rückmeldung sichten",
+      exact: true,
+    }),
+    "seite regex": page.getByRole("link", {
+      name: /^Neue Rückmeldungen? sichten$/,
+    }),
+    "panel a hasText": panel.locator("a").filter({ hasText: /Rückmeldung/ }),
+    "panel gettext": panel.getByText("Neue Rückmeldung sichten"),
+  };
+  for (const [label, locator] of Object.entries(variants)) {
+    add(`zahl ${label}`, await safe(() => locator.count()));
+  }
+  add(
+    "aria name",
+    await safe(() => panel.getByRole("link").first().ariaSnapshot()),
+  );
+  // Gleiches noch einmal nach kurzer Pause: Ändert sich das Ergebnis mit der Zeit?
+  await page.waitForTimeout(2000);
+  add(
+    "zahl panel regex nach 2 s",
+    await safe(() => variants["panel regex"]!.count()),
+  );
   add(
     "links seitenweit (rolle)",
     await safe(() =>
