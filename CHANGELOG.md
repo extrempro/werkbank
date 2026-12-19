@@ -4,6 +4,10 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+### Tests
+
+- **E2E: Seite nach der axe-Prüfung wieder vorne:** `@axe-core/playwright` öffnet zum Abschluss eine zweite Seite und schließt sie. Danach galt die geprüfte Seite gelegentlich als Hintergrundseite; der Browser pausierte ihre Frames, und Playwright fand neu gezeichnete Elemente nicht mehr (z. B. „Aufgaben: Fenster in der Kopfzeile …“, Link im Fenster bis zum Timeout nicht gefunden, im Bild aber sichtbar). `expectNoA11yViolations` holt die Seite mit `page.bringToFront()` zurück.
+
 ## [0.296.3] – 2026-12-18
 
 ### Behoben
