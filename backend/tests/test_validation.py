@@ -23,3 +23,27 @@ def test_clean_errors_drop_input_and_survive_lone_surrogates() -> None:
     assert cleaned[1]["loc"] == ["path", "item_id", 0]
     # Einzelne Ersatzzeichen werden ersetzt, damit die Antwort sich schreiben lässt
     assert str(cleaned[1]["msg"]).encode("utf-8")
+
+
+def test_plain_line_rejects_invisible_and_control_characters() -> None:
+    import pytest
+
+    from werkbank.core.validation import plain_line
+
+    assert plain_line("  Planung   Neubau ") == "Planung Neubau"
+    assert plain_line(r"\\nas-a\Planung") == r"\\nas-a\Planung"
+    assert plain_line("") == ""
+    for bad in (
+        "a\nb",
+        "a\tb",
+        "a\u2028b",
+        "a\u2029b",
+        "a\u0085b",
+        "a\u009bb",
+        "a\u202eb",
+        "a\u200bb",
+    ):
+        with pytest.raises(ValueError):
+            plain_line(bad)
+    with pytest.raises(ValueError):
+        plain_line("   ", required=True)

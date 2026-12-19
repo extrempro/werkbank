@@ -6,6 +6,7 @@ als UTF-8 schreiben lassen (einzelne Ersatzzeichen), mit 500. Hier bleiben nur A
 Meldung des Fehlers.
 """
 
+import unicodedata
 from typing import Any
 
 from fastapi import Request, status
@@ -41,3 +42,22 @@ async def validation_error_handler(request: Request, exc: Exception) -> JSONResp
         status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
         content=jsonable_encoder({"detail": clean_errors(errors)}),
     )
+
+
+# Zeichen, die in einzeiligen Texten nichts zu suchen haben: Steuerzeichen (auch C1),
+# Formatzeichen (Nullbreite, Schreibrichtung), Ersatzzeichen, Zeilen- und Absatztrenner
+_INVISIBLE_CATEGORIES = frozenset({"Cc", "Cf", "Cs", "Zl", "Zp"})
+
+
+def plain_line(value: str, *, required: bool = False) -> str:
+    """Einzeiliger, sichtbarer Text: ohne Steuer- und Formatzeichen, Leerraum zusammengefasst.
+
+    Für Namen, Pfade und kurze Angaben. Mit ``required`` muss nach dem Bereinigen ein sichtbares
+    Zeichen übrig bleiben.
+    """
+    if any(unicodedata.category(char) in _INVISIBLE_CATEGORIES for char in value):
+        raise ValueError("Keine Zeilenumbrüche, Steuer- oder unsichtbaren Zeichen")
+    cleaned = " ".join(value.split())
+    if required and not cleaned:
+        raise ValueError("Bitte gib einen sichtbaren Text ein.")
+    return cleaned

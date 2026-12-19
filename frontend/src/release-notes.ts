@@ -40,6 +40,34 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.297.0",
+    date: "2026-12-19",
+    summary: "Neu im IT-Bestand: Zuständigkeiten für Software und Laufwerke.",
+    sections: [
+      {
+        area: "IT-Bestand",
+        entries: [
+          "Neu unter „Zuständigkeiten“: Für jede Software und jedes Laufwerk steht, wer zuständig ist und in welcher Rolle, zum Beispiel „verantwortlich“, „gibt Zugriffe frei“ oder „Vertretung“. Ein Klick auf eine Zeile öffnet den Eintrag; dort trägst du Personen aus Entra ein oder, wo die Rolle es erlaubt, Ansprechpartner von außen aus dem IT-Budget. Die Liste sehen nur, wer den IT-Bestand oder die Software lesen darf; eingetragene Personen werden nicht benachrichtigt.",
+          "Laufwerke und Freigaben, etwa auf einer NAS, trägst du mit „Laufwerk eintragen“ von Hand ein.",
+          "Fehlt eine Pflichtrolle, steht in der Liste ein Hinweis wie „fehlt: verantwortlich“. Welche Rollen es gibt, wofür sie gelten und ob sie Pflicht sind, legt ihr unter „Rollen“ selbst fest.",
+          "Wählst du mehrere Einträge aus, trägst du eine Person überall ein, trägst sie aus oder ersetzt sie durch eine andere, etwa wenn jemand wechselt.",
+        ],
+        images: [
+          {
+            file: "0.297.0-zustaendigkeiten.webp",
+            alt: "Liste der Zuständigkeiten mit Software und Laufwerken, den Zuständigen mit Rolle und einem Hinweis bei einem Laufwerk ohne Freigabe-Rolle",
+          },
+        ],
+      },
+      {
+        area: "Software",
+        entries: [
+          "Die Ansprechpartner einer Software sind jetzt ihre Zuständigkeiten: Statt freiem Text wählst du die Rolle aus der Liste. Die bisherigen Angaben sind übernommen; aus jedem bisherigen Text ist eine Rolle geworden, die du unter „Rollen“ umbenennen oder mit einer anderen zusammenlegen kannst.",
+        ],
+      },
+    ],
+  },
+  {
     version: "0.296.3",
     date: "2026-12-18",
     summary: "Meldungen nach dem Speichern verdecken keine Knöpfe unten mehr.",

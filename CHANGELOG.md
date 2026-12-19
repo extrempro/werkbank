@@ -4,6 +4,18 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.297.0] – 2026-12-19
+
+### Neu
+
+- **IT-Bestand › Zuständigkeiten (Etappe 1):** Neues Modul `modules/responsibilities`: wer in welcher Rolle für eine Software oder ein Laufwerk zuständig ist. Liste mit Suche, Filter („Software“, „Laufwerke“, „Mit Hinweis“), Sortieren/Gruppieren, angeheftetem Kopf, „Weitere anzeigen“ ab 200 Zeilen, bis zu drei Zuständigen je Zelle mit „+ N weitere“ und Blatt von rechts (`?auswahl=`). Laufwerke werden von Hand eingetragen. Mehrfachaktionen mit Vorschau (Person mit Rolle eintragen, austragen, ersetzen; Laufwerke löschen) und Excel-Export (je Rolle eine Spalte), beides im Audit-Log. Rollen pflegt die IT unter „Rollen“ (`/bestand/zustaendigkeiten/rollen`): gilt für Software/Laufwerke, Pflicht je Art (fehlt sie, zeigt die Liste einen Hinweis), Externe erlaubt, angeboten, Reihenfolge; vergebene Rollen lassen sich nicht löschen, nur zusammenlegen oder nicht mehr anbieten.
+- **Rechte:** Sehen darf, wer IT-Bestand oder Software lesen darf; pflegen bei Software „Software verwalten“, bei Laufwerken „IT-Bestand bearbeiten“, Rollen eins von beiden. Niemand wird benachrichtigt.
+- **Sicherheit:** Nachprüfung mit unabhängigem Prüfer (docs/security/asvs-l2.md, P89–P99): nur aktive Ansprechpartner von außen, Höchstzahlen und Doppelte auch bei gleichzeitigen Anfragen (Sperren, 409 statt 500), Kennungen in Listen begrenzt, neue gemeinsame Prüfung einzeiliger Texte `plain_line` in `core/validation.py` (Steuer-, Format- und Trennzeichen), IP beim Export im Audit-Log, Platzhalter in der Kontaktsuche maskiert.
+
+### Geändert
+
+- **Software › Ansprechpartner sind Zuständigkeiten:** Die Ansprechpartner einer Software stehen jetzt in `responsibilities` statt `software_contacts`; die Rolle kommt aus der Liste (`role_id`) statt aus freiem Text. Migration 0152 legt die Tabellen an, macht jede Software zu einem Gegenstand und übernimmt die bisherigen Ansprechpartner (je freiem Text eine Rolle, gleiche Namen wie die Vorgaben zusammengeführt, ohne Text „Ansprechpartner“). `software_contacts` bleibt mit ihren Daten stehen, wird nicht mehr geschrieben und fällt in einem späteren Release weg; ihr Fremdschlüssel auf `budget_contacts` entfällt, damit sie das Löschen im IT-Budget nicht sperrt. Ansprechpartner im IT-Budget lassen sich nicht löschen, solange sie in einer Zuständigkeit stehen (auch an Laufwerken).
+
 ### Tests
 
 - **E2E: Aufgaben-Test scheiterte beim ersten Versuch:** Der Ausdruck `/^Neue Rückmeldungen? sichten$/` passte nicht auf die Einzahl „Neue Rückmeldung sichten“ (das `?` gilt nur für das „n“). In der CI mit frischer Datenbank gibt es beim ersten Versuch genau eine Rückmeldung; erst die Wiederholung legte eine zweite an. Jetzt `/^Neue Rückmeldung(en)? sichten$/`. Die Änderung aus #455 (`page.bringToFront()` nach der axe-Prüfung) beruhte auf einer falschen Annahme und ist wieder entfernt; eine vorübergehende Diagnose im CI-Log hatte die Ursache gezeigt.

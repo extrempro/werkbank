@@ -2928,7 +2928,7 @@ export const AREAS: readonly Area[] = [
                   "Trag den Namen ein, wähle Hersteller, Art und Status und tippe auf „Anlegen“.",
                   "Trag in der Übersicht unter „Lizenz“ bzw. „Kontingente“ Modell, Bezugsart, Menge und, wenn bekannt, den Preis je Lizenz ein.",
                   "Verknüpfe unter „IT-Budget“ den Vertrag, sonst einen Budgetposten oder „Keine Kosten“.",
-                  "Trag unter „Ansprechpartner“ intern Personen aus Entra und extern Kontakte aus der Partnerliste des IT-Budgets ein. Neue Partner und Kontakte landen dort automatisch.",
+                  "Trag unter „Ansprechpartner“ intern Personen aus Entra und extern Kontakte aus der Partnerliste des IT-Budgets ein, jede mit einer Rolle aus den Zuständigkeiten. Neue Partner und Kontakte landen im IT-Budget automatisch.",
                 ],
               },
               {
@@ -3048,6 +3048,69 @@ export const AREAS: readonly Area[] = [
               },
             ],
             links: [{ to: "/bestand/software", label: "Zur Software" }],
+          },
+        ],
+      },
+      {
+        title: "Zuständigkeiten",
+        roles: [INVENTORY_READER, INVENTORY_EDITOR, SOFTWARE_READER, SOFTWARE_MANAGER],
+        topics: [
+          {
+            id: "zustaendigkeiten",
+            title: "Wer ist zuständig?",
+            blocks: [
+              {
+                kind: "text",
+                text: "Unter „Zuständigkeiten“ steht, wer für eine Software oder ein Laufwerk zuständig ist und in welcher Rolle, zum Beispiel „verantwortlich“, „gibt Zugriffe frei“ oder „Vertretung“. Jede Software steht von selbst in der Liste; Laufwerke und Freigaben, etwa auf einer NAS, trägst du von Hand ein. Die Liste sieht nur die IT: wer den IT-Bestand oder die Software lesen darf. Eingetragene Personen werden nicht benachrichtigt.",
+              },
+              {
+                kind: "text",
+                text: "Pflegen darf je Art, wer dort ändern darf: bei Software „Software verwalten“, bei Laufwerken „IT-Bestand bearbeiten“. Die Ansprechpartner auf der Seite einer Software sind dieselben Einträge; was du dort einträgst, steht auch hier und umgekehrt.",
+              },
+              {
+                kind: "steps",
+                items: [
+                  "Tippe auf eine Zeile. Rechts öffnet sich der Eintrag mit allen Zuständigen, nach Rolle sortiert.",
+                  "Wähle unter „Person eintragen“ eine Person aus Entra und ihre Rolle und tippe auf „Eintragen“. Wo die Rolle es erlaubt, nimmst du auch einen Ansprechpartner von außen aus den Partnern im IT-Budget.",
+                  "Eine Rolle änderst du direkt an der Person; „Austragen“ nimmt sie heraus.",
+                  "Ein neues Laufwerk legst du mit „Laufwerk eintragen“ an: Name und, wenn du willst, Pfad und Notiz.",
+                ],
+              },
+              {
+                kind: "text",
+                text: "Fehlt bei einem Eintrag eine Pflichtrolle, steht in der Spalte „Hinweis“ zum Beispiel „fehlt: verantwortlich“. Mit „Mit Hinweis“ siehst du nur diese Einträge. Wählst du mehrere Einträge aus, trägst du unter „Bearbeiten“ eine Person mit Rolle überall ein, trägst sie aus oder ersetzt sie durch eine andere, etwa wenn jemand das Unternehmen verlässt. Die Rollen bleiben dabei gleich.",
+              },
+              {
+                kind: "terms",
+                items: [
+                  [
+                    "Pflichtrolle",
+                    "Eine Rolle, die bei jeder Software oder jedem Laufwerk besetzt sein soll. Fehlt sie, zeigt die Liste einen Hinweis.",
+                  ],
+                  [
+                    "Ansprechpartner von außen",
+                    "Ein Kontakt eines Partners aus dem IT-Budget, etwa der Support eines Herstellers. Nur Rollen, die es erlauben, nehmen ihn auf.",
+                  ],
+                ],
+              },
+            ],
+            links: [{ to: "/bestand/zustaendigkeiten", label: "Zu den Zuständigkeiten" }],
+          },
+          {
+            id: "zustaendigkeiten-rollen",
+            title: "Rollen pflegen",
+            roles: [INVENTORY_EDITOR, SOFTWARE_MANAGER],
+            blocks: [
+              {
+                kind: "text",
+                text: "Welche Rollen es gibt, legst du unter „Zuständigkeiten“ › „Rollen“ fest. Je Rolle wählst du, ob sie für Software, Laufwerke oder beides gilt, ob sie dort Pflicht ist und ob auch Ansprechpartner von außen sie bekommen können. Die Reihenfolge mit den Pfeilen ist auch die Reihenfolge beim Eintragen und im Eintrag.",
+              },
+              {
+                kind: "text",
+                text: "Eine Rolle, die noch vergeben ist, kannst du nicht löschen. Stell sie stattdessen auf „nicht angeboten“: Sie bleibt an den bisherigen Einträgen stehen, ist aber nicht mehr wählbar. Oder leg sie mit „Zusammenlegen“ mit einer anderen Rolle zusammen; wer beide hatte, steht danach nur einmal da.",
+              },
+            ],
+            links: [{ to: "/bestand/zustaendigkeiten/rollen", label: "Zu den Rollen" }],
           },
         ],
       },

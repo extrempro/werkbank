@@ -1,0 +1,143 @@
+"""Tabellen der Zuständigkeiten im IT-Bestand.
+
+Eine Zuständigkeit sagt, wer für einen Gegenstand (Software, Laufwerk) in welcher Rolle
+zuständig ist. Die Rollen pflegt die IT selbst. Personen sind intern eine Person aus Entra
+(Objekt-ID und Name) oder extern ein Ansprechpartner aus dem IT-Budget.
+
+Jeder Gegenstand hat genau eine Zeile in ``responsibility_subjects``; ihre ID ist die ID in der
+Liste der Zuständigkeiten (auch für Auswahl und Mehrfachaktionen).
+"""
+
+from datetime import datetime
+
+from sqlalchemy import (
+    Boolean,
+    CheckConstraint,
+    DateTime,
+    ForeignKey,
+    Index,
+    Integer,
+    String,
+    func,
+    text,
+)
+from sqlalchemy.orm import Mapped, mapped_column
+
+from werkbank.db import Base
+
+# Verweise auf Software und IT-Budget; die Tabellen müssen mit registriert sein.
+from werkbank.modules.budget import models as _budget_models  # noqa: F401
+from werkbank.modules.software import models as _software_models  # noqa: F401
+
+# Arten von Gegenständen (Team folgt mit der Anbindung an Entra)
+SUBJECT_KINDS: tuple[str, ...] = ("software", "laufwerk")
+PERSON_KINDS: tuple[str, ...] = ("intern", "extern")
+
+
+class ResponsibilityRole(Base):
+    """Eine Rolle, z. B. „verantwortlich“ oder „gibt Zugriffe frei“."""
+
+    __tablename__ = "responsibility_roles"
+    __table_args__ = (Index("uq_responsibility_roles_name", text("lower(name)"), unique=True),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String(80))
+    description: Mapped[str] = mapped_column(String(200), default="", server_default="")
+    # Für welche Arten die Rolle angeboten wird
+    for_software: Mapped[bool] = mapped_column(Boolean, default=True, server_default=text("true"))
+    for_drive: Mapped[bool] = mapped_column(Boolean, default=True, server_default=text("true"))
+    # Fehlt die Rolle bei einem Gegenstand dieser Art, zeigt die Liste einen Hinweis
+    required_software: Mapped[bool] = mapped_column(
+        Boolean, default=False, server_default=text("false")
+    )
+    required_drive: Mapped[bool] = mapped_column(
+        Boolean, default=False, server_default=text("false")
+    )
+    # Auch Ansprechpartner von außen (aus dem IT-Budget)
+    allow_external: Mapped[bool] = mapped_column(
+        Boolean, default=False, server_default=text("false")
+    )
+    # Nicht mehr angebotene Rollen bleiben an bestehenden Einträgen stehen
+    offered: Mapped[bool] = mapped_column(Boolean, default=True, server_default=text("true"))
+    position: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
+    )
+
+
+class Drive(Base):
+    """Ein Laufwerk oder eine Freigabe, z. B. auf einer NAS (von Hand eingetragen)."""
+
+    __tablename__ = "responsibility_drives"
+    __table_args__ = (Index("uq_responsibility_drives_name", text("lower(name)"), unique=True),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String(120))
+    # z. B. \\nas-a\Planung
+    path: Mapped[str] = mapped_column(String(260), default="", server_default="")
+    note: Mapped[str] = mapped_column(String(500), default="", server_default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
+    )
+
+
+class Subject(Base):
+    """Ein Gegenstand mit Zuständigkeiten: verweist auf genau eine Software oder ein Laufwerk."""
+
+    __tablename__ = "responsibility_subjects"
+    __table_args__ = (
+        CheckConstraint("kind IN ('software', 'laufwerk')", name="kind"),
+        CheckConstraint(
+            "(kind = 'software') = (software_id IS NOT NULL) "
+            "AND (kind = 'laufwerk') = (drive_id IS NOT NULL)",
+            name="target",
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    kind: Mapped[str] = mapped_column(String(10))
+    software_id: Mapped[int | None] = mapped_column(
+        ForeignKey("software.id", ondelete="CASCADE"), unique=True
+    )
+    drive_id: Mapped[int | None] = mapped_column(
+        ForeignKey("responsibility_drives.id", ondelete="CASCADE"), unique=True
+    )
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class Responsibility(Base):
+    """Wer in welcher Rolle für einen Gegenstand zuständig ist."""
+
+    __tablename__ = "responsibilities"
+    __table_args__ = (
+        CheckConstraint("kind IN ('intern', 'extern')", name="kind"),
+        CheckConstraint(
+            "(kind = 'intern' AND oid IS NOT NULL AND budget_contact_id IS NULL) OR "
+            "(kind = 'extern' AND oid IS NULL AND budget_contact_id IS NOT NULL)",
+            name="person",
+        ),
+        Index("uq_responsibilities_intern", "subject_id", "role_id", "oid", unique=True),
+        Index(
+            "uq_responsibilities_extern", "subject_id", "role_id", "budget_contact_id", unique=True
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    subject_id: Mapped[int] = mapped_column(
+        ForeignKey("responsibility_subjects.id", ondelete="CASCADE"), index=True
+    )
+    role_id: Mapped[int] = mapped_column(
+        ForeignKey("responsibility_roles.id", ondelete="RESTRICT"), index=True
+    )
+    kind: Mapped[str] = mapped_column(String(8))
+    # Intern: Person aus Entra (Objekt-ID klein geschrieben) mit Namen zum Zeitpunkt des Eintrags
+    oid: Mapped[str | None] = mapped_column(String(64), index=True)
+    name: Mapped[str] = mapped_column(String(160), default="", server_default="")
+    # Extern: Ansprechpartner aus dem IT-Budget
+    budget_contact_id: Mapped[int | None] = mapped_column(
+        ForeignKey("budget_contacts.id", ondelete="RESTRICT"), index=True
+    )
+    position: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

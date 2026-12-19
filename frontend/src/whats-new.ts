@@ -30,6 +30,35 @@ export interface WhatsNewRelease {
   slides: readonly WhatsNewSlide[];
 }
 
+const ZUSTAENDIGKEITEN: WhatsNewRelease = {
+  version: "0.297.0",
+  date: "2026-12-19",
+  slides: [
+    {
+      area: "IT-Bestand",
+      title: "Wer ist zuständig?",
+      text: "Unter „Zuständigkeiten“ siehst du für jede Software und jedes Laufwerk, wer zuständig ist und in welcher Rolle. Fehlt eine Pflichtrolle, zeigt die Liste einen Hinweis.",
+      art: "bestand",
+      link: { to: "/bestand/zustaendigkeiten", label: "Zu den Zuständigkeiten" },
+      roles: ["Bestand.", "Software."],
+    },
+    {
+      area: "IT-Bestand",
+      title: "Eigene Rollen, eine Stelle",
+      text: "Die Rollen legt ihr selbst fest, etwa „verantwortlich“ oder „gibt Zugriffe frei“. Die Ansprechpartner einer Software sind dieselben Einträge wie in den Zuständigkeiten.",
+      art: "inhalt",
+      roles: ["Bestand.", "Software."],
+    },
+    {
+      area: "IT-Bestand",
+      title: "Wenn jemand wechselt",
+      text: "Wähl mehrere Einträge und ersetze eine Person in einem Schritt durch eine andere. Die Rollen bleiben dabei gleich.",
+      art: "abgleich",
+      roles: ["Bestand.", "Software."],
+    },
+  ],
+};
+
 const JAHRESPLANUNG: WhatsNewRelease = {
   version: "0.287.0",
   date: "2026-12-16",
@@ -176,6 +205,7 @@ const SOFTWARE: WhatsNewRelease = {
 
 /** Alle großen Releases mit Folien, neueste zuerst. */
 export const HIGHLIGHTS: readonly WhatsNewRelease[] = [
+  ZUSTAENDIGKEITEN,
   JAHRESPLANUNG,
   AUFGABEN,
   STELLENPLAN,
@@ -183,7 +213,7 @@ export const HIGHLIGHTS: readonly WhatsNewRelease[] = [
 ];
 
 /** Das neueste große Release: seine Folien erscheinen nach der Anmeldung. */
-export const WHATS_NEW: WhatsNewRelease = JAHRESPLANUNG;
+export const WHATS_NEW: WhatsNewRelease = ZUSTAENDIGKEITEN;
 
 /** Folien eines Releases, falls es ein großes Release ist. */
 export function highlightsFor(version: string): WhatsNewRelease | null {

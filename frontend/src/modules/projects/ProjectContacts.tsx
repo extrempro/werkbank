@@ -25,7 +25,10 @@ type Message = { kind: "status" | "alert"; text: string } | null;
 
 export interface ContactAddBody {
   kind: "intern" | "extern";
-  role: string;
+  /** Freitext (Projekt) */
+  role?: string;
+  /** Rolle aus einer festen Liste (Software: Rollen der Zuständigkeiten) */
+  role_id?: number;
   oid?: string;
   name?: string;
   budget_contact_ids?: number[];
@@ -45,11 +48,20 @@ export interface ContactsSource {
   rolePlaceholder: string;
   /** Hinweis zu neuen Partnern, z. B. „Solange ein Projekt sie nutzt, …“ */
   partnerNote: string;
+  /** Statt Freitext: Rolle aus einer Liste (Pflicht), z. B. die Rollen der Zuständigkeiten */
+  roleChoices?: () => Promise<RoleChoice[]>;
+}
+
+/** Eine wählbare Rolle; `allow_external`: auch für Ansprechpartner von außen. */
+export interface RoleChoice {
+  id: number;
+  name: string;
+  allow_external: boolean;
 }
 
 export function projectContactsSource(projectId: number): ContactsSource {
   return {
-    add: (body) => addContacts(projectId, body),
+    add: (body) => addContacts(projectId, { ...body, role: body.role ?? "" }),
     remove: (contactId) => removeContact(projectId, contactId),
     partners: fetchPartnerChoices,
     people: searchProjectPeople,
@@ -242,10 +254,19 @@ function AddContactDialog({
   const [newEmail, setNewEmail] = useState("");
   const [newPhone, setNewPhone] = useState("");
   const [role, setRole] = useState("");
+  const [roleChoices, setRoleChoices] = useState<RoleChoice[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const offeredRoles = (roleChoices ?? []).filter(
+    (choice) => kind === "intern" || choice.allow_external,
+  );
 
   useEffect(() => {
+    source
+      .roleChoices?.()
+      .then(setRoleChoices, (problem: unknown) =>
+        setError(errorText(problem, "Die Rollen konnten nicht geladen werden.")),
+      );
     source
       .partners()
       .then(setPartners, (problem: unknown) =>
@@ -259,12 +280,18 @@ function AddContactDialog({
   const onSubmit = (event: FormEvent) => {
     event.preventDefault();
     let request: ContactAddBody;
+    const listed = source.roleChoices !== undefined;
+    if (listed && !offeredRoles.some((choice) => String(choice.id) === role)) {
+      setError("Bitte wähle eine Rolle.");
+      return;
+    }
+    const roleField = listed ? { role_id: Number(role) } : { role: role.trim() };
     if (kind === "intern") {
       if (!person) {
         setError("Bitte wähle eine Person aus.");
         return;
       }
-      request = { kind, role: role.trim(), oid: person.oid, name: person.name };
+      request = { kind, ...roleField, oid: person.oid, name: person.name };
     } else {
       const newPartnerName = partnerId === "neu" ? newPartner.trim() : "";
       const wantsNew = creating || partnerId === "neu";
@@ -282,7 +309,7 @@ function AddContactDialog({
       }
       request = {
         kind,
-        role: role.trim(),
+        ...roleField,
         budget_contact_ids: picked,
         ...(wantsNew
           ? {
@@ -489,18 +516,33 @@ function AddContactDialog({
               </p>
             </>
           )}
-          <Field label={source.roleLabel}>
-            {(control) => (
-              <input
-                {...control}
-                type="text"
-                maxLength={120}
-                placeholder={source.rolePlaceholder}
-                value={role}
-                onChange={(event) => setRole(event.target.value)}
-              />
-            )}
-          </Field>
+          {source.roleChoices ? (
+            <Field label={source.roleLabel} required>
+              {(control) => (
+                <select {...control} value={role} onChange={(event) => setRole(event.target.value)}>
+                  <option value="">bitte wählen</option>
+                  {offeredRoles.map((choice) => (
+                    <option key={choice.id} value={choice.id}>
+                      {choice.name}
+                    </option>
+                  ))}
+                </select>
+              )}
+            </Field>
+          ) : (
+            <Field label={source.roleLabel}>
+              {(control) => (
+                <input
+                  {...control}
+                  type="text"
+                  maxLength={120}
+                  placeholder={source.rolePlaceholder}
+                  value={role}
+                  onChange={(event) => setRole(event.target.value)}
+                />
+              )}
+            </Field>
+          )}
           {error && (
             <p role="alert" className="hint-box hint-bad">
               {error}

@@ -1,0 +1,325 @@
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { confirmDialog } from "../../test/confirm";
+import type { ResponsibilityRole, Subject, SubjectDetail, SubjectList } from "./api";
+import { rolesFor } from "./api";
+import { ResponsibilitiesPage } from "./ResponsibilitiesPage";
+import { RolesPage } from "./RolesPage";
+
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+  window.history.replaceState(null, "", "/");
+});
+
+beforeEach(() => {
+  window.history.replaceState(null, "", "/bestand/zustaendigkeiten");
+});
+
+function stubFetch(routes: Record<string, unknown>) {
+  const calls: { url: string; method: string; body: unknown }[] = [];
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (url: string, init?: RequestInit) => {
+      const method = init?.method ?? "GET";
+      const body = typeof init?.body === "string" ? JSON.parse(init.body) : undefined;
+      calls.push({ url, method, body });
+      const key = Object.keys(routes)
+        .filter(
+          (route) => `${method} ${url}` === route || `${method} ${url}`.startsWith(`${route}?`),
+        )
+        .sort((left, right) => right.length - left.length)[0];
+      return key
+        ? new Response(JSON.stringify(routes[key]), { status: 200 })
+        : new Response(JSON.stringify({ detail: "Nicht gefunden" }), { status: 404 });
+    }),
+  );
+  return calls;
+}
+
+function role(
+  id: number,
+  name: string,
+  extra: Partial<ResponsibilityRole> = {},
+): ResponsibilityRole {
+  return {
+    id,
+    name,
+    description: "",
+    for_software: true,
+    for_drive: true,
+    required_software: false,
+    required_drive: false,
+    allow_external: false,
+    offered: true,
+    position: id,
+    used: 0,
+    ...extra,
+  };
+}
+
+const ROLES = [
+  role(1, "verantwortlich", { required_software: true, used: 2 }),
+  role(2, "gibt Zugriffe frei", { for_software: false, required_drive: true }),
+  role(3, "Hersteller-Support", { for_drive: false, allow_external: true }),
+  role(4, "Alt", { offered: false }),
+];
+
+function person(id: number, name: string, roleName: string, roleId: number) {
+  return {
+    id,
+    role_id: roleId,
+    role: roleName,
+    kind: "intern" as const,
+    oid: `00000000-0000-0000-0000-00000000000${id}`,
+    name,
+    budget_contact_id: null,
+    partner_name: "",
+    function: "",
+    email: "",
+    phone: "",
+  };
+}
+
+const software: Subject = {
+  id: 10,
+  kind: "software",
+  title: "Zeiterfassung Plus",
+  detail: "Hersteller A",
+  link: "/bestand/software/4",
+  retired: false,
+  people: [
+    person(1, "Ina Beispiel", "verantwortlich", 1),
+    person(2, "Tom Muster", "verantwortlich", 1),
+    person(3, "Lea Schmidt", "verantwortlich", 1),
+    person(4, "Kai Weber", "verantwortlich", 1),
+  ],
+  hints: [],
+  can_edit: false,
+  created_at: "2026-12-01T10:00:00Z",
+};
+
+const drive: Subject = {
+  id: 11,
+  kind: "laufwerk",
+  title: "Planung Neubau",
+  detail: "\\\\nas-a\\Planung",
+  link: null,
+  retired: false,
+  people: [],
+  hints: ["fehlt: gibt Zugriffe frei"],
+  can_edit: true,
+  created_at: "2026-12-10T10:00:00Z",
+};
+
+const list: SubjectList = {
+  items: [software, drive],
+  roles: ROLES,
+  can_edit_roles: true,
+  can_add_drives: true,
+};
+
+const driveDetail: SubjectDetail = {
+  ...drive,
+  drive: { name: "Planung Neubau", path: "\\\\nas-a\\Planung", note: "" },
+};
+
+describe("Rollen je Art", () => {
+  it("bietet nur passende, angebotene Rollen an, für Externe nur erlaubte", () => {
+    expect(rolesFor(ROLES, "laufwerk").map((r) => r.name)).toEqual([
+      "verantwortlich",
+      "gibt Zugriffe frei",
+    ]);
+    expect(rolesFor(ROLES, "software", true).map((r) => r.name)).toEqual(["Hersteller-Support"]);
+  });
+});
+
+describe("Liste der Zuständigkeiten", () => {
+  it("zeigt Einträge mit Zuständigen, kürzt lange Listen und zeigt Hinweise", async () => {
+    stubFetch({ "GET /api/responsibilities": list });
+    render(<ResponsibilitiesPage />);
+    const title = await screen.findByRole("button", { name: "Zeiterfassung Plus" });
+    const row = title.closest("tr")!;
+    expect(within(row).getByText("Ina Beispiel")).toBeTruthy();
+    expect(within(row).queryByText("Kai Weber")).toBeNull();
+    expect(within(row).getByText("+ 1 weitere")).toBeTruthy();
+    const driveRow = screen.getByRole("button", { name: "Planung Neubau" }).closest("tr")!;
+    expect(within(driveRow).getByText("fehlt: gibt Zugriffe frei")).toBeTruthy();
+    expect(screen.getByText("2 Einträge")).toBeTruthy();
+    // Filter „Mit Hinweis“ und Suchtreffer zuerst
+    fireEvent.click(screen.getByRole("button", { name: /Mit Hinweis/ }));
+    expect(screen.queryByRole("button", { name: "Zeiterfassung Plus" })).toBeNull();
+    expect(screen.getByText("1 von 2 Einträge")).toBeTruthy();
+  });
+
+  it("sucht auch nach Personen und zeigt den Treffer in der gekürzten Zelle", async () => {
+    stubFetch({ "GET /api/responsibilities": list });
+    render(<ResponsibilitiesPage />);
+    await screen.findByRole("button", { name: "Zeiterfassung Plus" });
+    fireEvent.change(screen.getByRole("searchbox", { name: "Suchen" }), {
+      target: { value: "kai" },
+    });
+    const row = screen.getByRole("button", { name: "Zeiterfassung Plus" }).closest("tr")!;
+    expect(within(row).getByText("Kai Weber")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Planung Neubau" })).toBeNull();
+  });
+
+  it("öffnet den Eintrag als Blatt über die ganze Zeile und trägt eine Person ein", async () => {
+    const calls = stubFetch({
+      "GET /api/responsibilities": list,
+      "GET /api/responsibilities/subjects/11": driveDetail,
+      "GET /api/responsibilities/choices/people": [
+        { oid: "00000000-0000-0000-0000-0000000000a1", name: "Jana Neu", upn: "jana@example.com" },
+      ],
+      "POST /api/responsibilities/subjects/11/people": {
+        ...driveDetail,
+        hints: [],
+        people: [person(5, "Jana Neu", "gibt Zugriffe frei", 2)],
+      },
+    });
+    render(<ResponsibilitiesPage />);
+    const row = (await screen.findByRole("button", { name: "Planung Neubau" })).closest("tr")!;
+    // Klick in eine Zelle ohne eigenes Bedienelement öffnet das Blatt
+    fireEvent.click(row.querySelector('td[data-label="Art"]')!);
+    expect(window.location.search).toBe("?auswahl=11");
+    const sheet = await screen.findByRole("dialog", { name: "Zuständigkeiten des Eintrags" });
+    expect(
+      await within(sheet).findByText("fehlt: gibt Zugriffe frei", { exact: false }),
+    ).toBeTruthy();
+    // Nur Rollen für Laufwerke stehen zur Wahl
+    const select = within(sheet).getByLabelText(/Rolle/) as HTMLSelectElement;
+    expect([...select.options].map((option) => option.text)).toEqual([
+      "bitte wählen",
+      "verantwortlich",
+      "gibt Zugriffe frei",
+    ]);
+    fireEvent.change(within(sheet).getByRole("combobox", { name: /Person/ }), {
+      target: { value: "ja" },
+    });
+    fireEvent.click(await within(sheet).findByRole("option", { name: /Jana Neu/ }));
+    fireEvent.change(select, { target: { value: "2" } });
+    fireEvent.click(within(sheet).getByRole("button", { name: "Eintragen" }));
+    expect(await within(sheet).findByText("Jana Neu")).toBeTruthy();
+    const post = calls.find((c) => c.method === "POST")!;
+    expect(post.body).toMatchObject({
+      role_id: 2,
+      kind: "intern",
+      oid: "00000000-0000-0000-0000-0000000000a1",
+      name: "Jana Neu",
+    });
+    expect(
+      await screen.findByText("Jana Neu ist als „gibt Zugriffe frei“ eingetragen."),
+    ).toBeTruthy();
+  });
+
+  it("legt ein Laufwerk an und zeigt es danach im Blatt", async () => {
+    const calls = stubFetch({
+      "GET /api/responsibilities": list,
+      "POST /api/responsibilities/drives": { ...driveDetail, id: 12, title: "Transfer" },
+      "GET /api/responsibilities/subjects/12": { ...driveDetail, id: 12, title: "Transfer" },
+    });
+    render(<ResponsibilitiesPage />);
+    fireEvent.click(await screen.findByRole("button", { name: "Laufwerk eintragen" }));
+    const sheet = await screen.findByRole("dialog", { name: "Laufwerk eintragen" });
+    fireEvent.change(within(sheet).getByLabelText(/^Name/), { target: { value: "Transfer" } });
+    fireEvent.click(within(sheet).getByRole("button", { name: "Laufwerk eintragen" }));
+    expect(await screen.findByText("Transfer ist eingetragen.")).toBeTruthy();
+    expect(window.location.search).toBe("?auswahl=12");
+    expect(calls.find((c) => c.method === "POST")?.body).toMatchObject({ name: "Transfer" });
+  });
+
+  it("ersetzt eine Person in mehreren Einträgen mit Vorschau", async () => {
+    const calls = stubFetch({
+      "GET /api/responsibilities": list,
+      "GET /api/responsibilities/choices/people": [
+        {
+          oid: "00000000-0000-0000-0000-000000000001",
+          name: "Ina Beispiel",
+          upn: "ina@example.com",
+        },
+        { oid: "00000000-0000-0000-0000-0000000000a1", name: "Jana Neu", upn: "jana@example.com" },
+      ],
+      "POST /api/responsibilities/bulk/preview": {
+        total: 2,
+        affected: 1,
+        groups: [
+          { kind: "aendern", count: 1, reason: "" },
+          { kind: "gleich", count: 1, reason: "" },
+        ],
+        samples: [{ id: 10, title: "Zeiterfassung Plus", before: "Ina", after: "Jana" }],
+      },
+      "POST /api/responsibilities/bulk/apply": { affected: 1, unchanged: 1, skipped: 0 },
+    });
+    render(<ResponsibilitiesPage />);
+    await screen.findByRole("button", { name: "Zeiterfassung Plus" });
+    fireEvent.click(screen.getByRole("button", { name: "Angezeigte wählen" }));
+    fireEvent.click(screen.getByRole("button", { name: "Bearbeiten" }));
+    fireEvent.change(screen.getByLabelText("Was ändern?"), { target: { value: "ersetzen" } });
+    const pick = async (label: RegExp, name: RegExp) => {
+      fireEvent.change(screen.getByRole("combobox", { name: label }), { target: { value: "xx" } });
+      fireEvent.click(await screen.findByRole("option", { name }));
+    };
+    await pick(/Wer gibt ab/, /Ina Beispiel/);
+    await pick(/Wer übernimmt/, /Jana Neu/);
+    fireEvent.click(screen.getByRole("button", { name: "Vorschau und bestätigen" }));
+    await confirmDialog("1 Eintrag ändern");
+    expect(await screen.findByText("1 Eintrag geändert.")).toBeTruthy();
+    const apply = calls.find((c) => c.url.endsWith("/bulk/apply"))!;
+    expect(apply.body).toMatchObject({
+      // In der Reihenfolge der Liste (nach Name)
+      ids: [11, 10],
+      action: "ersetzen",
+      person: { name: "Ina Beispiel" },
+      new_person: { name: "Jana Neu" },
+    });
+  });
+});
+
+describe("Rollen", () => {
+  it("zeigt Rollen, löscht nur unbenutzte und legt vergebene zusammen", async () => {
+    const calls = stubFetch({
+      "GET /api/responsibilities/roles": ROLES,
+      "DELETE /api/responsibilities/roles/2": ROLES.filter((r) => r.id !== 2),
+    });
+    render(<RolesPage roles={["Bestand.Editor"]} />);
+    const used = (await screen.findByText("verantwortlich")).closest("tr")!;
+    expect(within(used).getByRole("button", { name: "Zusammenlegen" })).toBeTruthy();
+    expect(within(used).queryByRole("button", { name: "Löschen" })).toBeNull();
+    expect(screen.getByText("nicht angeboten")).toBeTruthy();
+    const free = screen.getByText("gibt Zugriffe frei").closest("tr")!;
+    fireEvent.click(within(free).getByRole("button", { name: "Löschen" }));
+    await confirmDialog("Löschen");
+    expect(await screen.findByText("„gibt Zugriffe frei“ ist gelöscht.")).toBeTruthy();
+    expect(calls.some((c) => c.method === "DELETE")).toBe(true);
+  });
+
+  it("zeigt Lesenden keine Knöpfe", async () => {
+    stubFetch({ "GET /api/responsibilities/roles": ROLES });
+    render(<RolesPage roles={["Bestand.Reader"]} />);
+    await screen.findByText("verantwortlich");
+    expect(screen.queryByRole("button", { name: "Rolle anlegen" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Bearbeiten" })).toBeNull();
+  });
+
+  it("legt eine Rolle an; Pflicht geht nur, wo sie gilt", async () => {
+    const calls = stubFetch({
+      "GET /api/responsibilities/roles": ROLES,
+      "POST /api/responsibilities/roles": [...ROLES, role(5, "Datenschutz")],
+    });
+    render(<RolesPage roles={["Software.Manager"]} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Rolle anlegen" }));
+    fireEvent.change(screen.getByLabelText(/^Name/), { target: { value: "Datenschutz" } });
+    const form = screen.getByRole("heading", { name: "Rolle anlegen" }).closest("section")!;
+    fireEvent.click(within(form).getAllByRole("checkbox", { name: "Laufwerke" })[0]!);
+    expect(
+      (within(form).getByRole("checkbox", { name: "Laufwerken" }) as HTMLInputElement).disabled,
+    ).toBe(true);
+    fireEvent.click(within(form).getByRole("button", { name: "Rolle anlegen" }));
+    expect(await screen.findByText("„Datenschutz“ ist gespeichert.")).toBeTruthy();
+    expect(calls.find((c) => c.method === "POST")?.body).toMatchObject({
+      name: "Datenschutz",
+      for_drive: false,
+      required_drive: false,
+    });
+  });
+});

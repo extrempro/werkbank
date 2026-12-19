@@ -3209,8 +3209,8 @@ def delete_partner(
     in_software = software_using_partner(db, row.id)
     if in_software:
         raise _blocked(
-            f"Der Partner wird bei {in_software} Software verwendet (Hersteller, Ansprechpartner "
-            "oder Nachweise). Bitte dort erst ändern oder den Partner stilllegen."
+            f"Der Partner wird bei {in_software} Software oder Laufwerk(en) verwendet (Hersteller, "
+            "Ansprechpartner oder Nachweise). Bitte dort erst ändern oder den Partner stilllegen."
         )
     if contracts or invoices or items:
         raise _blocked(
