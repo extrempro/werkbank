@@ -54,9 +54,14 @@ describe("Was ist neu", () => {
     // Die Aufgaben betreffen alle: jede Person sieht die Folien
     expect(slidesFor(highlightsFor("0.279.0")!, []).length).toBeGreaterThan(0);
     // Die Jahresplanung sieht nur, wer das IT-Budget nutzt
-    expect(WHATS_NEW.version).toBe("0.287.0");
-    expect(slidesFor(WHATS_NEW, [])).toHaveLength(0);
-    expect(slidesFor(WHATS_NEW, ["Budget.Reader"])).toHaveLength(3);
+    const plan = highlightsFor("0.287.0")!;
+    expect(slidesFor(plan, [])).toHaveLength(0);
+    expect(slidesFor(plan, ["Budget.Reader"])).toHaveLength(3);
+    // Die Zuständigkeiten sieht nur, wer IT-Bestand oder Software nutzt
+    expect(WHATS_NEW.version).toBe("0.297.0");
+    expect(slidesFor(WHATS_NEW, ["Budget.Reader"])).toHaveLength(0);
+    expect(slidesFor(WHATS_NEW, ["Bestand.Reader"])).toHaveLength(3);
+    expect(slidesFor(WHATS_NEW, ["Software.Manager"])).toHaveLength(3);
   });
 
   it("blättert durch die Folien und schließt mit „Fertig“", () => {

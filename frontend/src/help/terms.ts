@@ -1180,6 +1180,17 @@ export const HELP = {
     text: "Zertifikate und Secrets aus der Tenant-Überwachung, zugeordnet über die App-ID der Software. Abläufe meldet die Glocke an „Software verwalten“.",
     topic: ["it-bestand", "software-lebenszyklus"],
   },
+  // IT-Bestand: Zuständigkeiten
+  "zustaendigkeiten.hinweis": {
+    term: "Hinweis bei Zuständigkeiten",
+    text: "Bei diesem Eintrag fehlt eine Pflichtrolle, zum Beispiel niemand, der Zugriffe freigibt. Welche Rollen Pflicht sind, legst du unter „Rollen“ fest.",
+    topic: ["it-bestand", "zustaendigkeiten"],
+  },
+  "zustaendigkeiten.pflichtrolle": {
+    term: "Pflichtrolle",
+    text: "Eine Rolle, die bei jeder Software oder jedem Laufwerk besetzt sein soll. Fehlt sie, zeigt die Liste einen Hinweis.",
+    topic: ["it-bestand", "zustaendigkeiten-rollen"],
+  },
 } as const satisfies Record<string, HelpTerm>;
 
 export type HelpKey = keyof typeof HELP;
@@ -1268,6 +1279,11 @@ export const PAGE_HELP: Readonly<Record<string, readonly TopicRef[]>> = {
   "/bestand/statistik": [["it-bestand", "statistik"]],
   "/bestand/hardware": [["it-bestand", "hardware"]],
   "/bestand/software": [["it-bestand", "software"]],
+  "/bestand/zustaendigkeiten": [["it-bestand", "zustaendigkeiten"]],
+  "/bestand/zustaendigkeiten/rollen": [
+    ["it-bestand", "zustaendigkeiten-rollen"],
+    ["it-bestand", "zustaendigkeiten"],
+  ],
   "/bestand/stellen": [["it-bestand", "stellen"]],
   "/bestand/personalliste": [["it-bestand", "personalliste"]],
   "/bestand/arbeitsplaetze": [["it-bestand", "arbeitsplaetze"]],

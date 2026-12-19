@@ -86,6 +86,8 @@ import {
   INVENTORY_POSITIONS_PATH,
   INVENTORY_WORKPLACES_PATH,
   SOFTWARE_PATH,
+  RESPONSIBILITIES_PATH,
+  RESPONSIBILITY_ROLES_PATH,
   LICENSES_PATH,
   LICENSING_DEVIATIONS_PATH,
   LICENSING_CASES_PATH,
@@ -178,6 +180,8 @@ import { PositionDetailPage, PositionsPage } from "../modules/inventory/Position
 import { parseSoftwarePath } from "../modules/software/api";
 import { SoftwareDetailPage } from "../modules/software/SoftwareDetailPage";
 import { SoftwarePage } from "../modules/software/SoftwarePage";
+import { ResponsibilitiesPage } from "../modules/responsibilities/ResponsibilitiesPage";
+import { RolesPage as ResponsibilityRolesPage } from "../modules/responsibilities/RolesPage";
 import { WorkplaceDetailPage, WorkplacesPage } from "../modules/inventory/WorkplacesPage";
 import { MasterDataPage } from "../modules/inventory/MasterDataPage";
 import { parseProjectPath } from "../modules/projects/api";
@@ -708,6 +712,13 @@ export function Layout({ me }: LayoutProps) {
     page = <IssuesPage issueId={issueRoute.id} roles={me.roles} />;
   } else if (returnRoute !== null && items.some((item) => item.path === INVENTORY_RETURNS_PATH)) {
     page = <ReturnsPage returnId={returnRoute.id} roles={me.roles} />;
+  } else if (path === RESPONSIBILITIES_PATH && current) {
+    page = <ResponsibilitiesPage />;
+  } else if (
+    path === RESPONSIBILITY_ROLES_PATH &&
+    items.some((item) => item.path === RESPONSIBILITIES_PATH)
+  ) {
+    page = <ResponsibilityRolesPage roles={me.roles} />;
   } else if (path === INVENTORY_STATISTICS_PATH && current) {
     page = <InventoryStatisticsPage />;
   } else if (path === INVENTORY_MERGE_PATH && current) {

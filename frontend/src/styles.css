@@ -25582,3 +25582,83 @@ path.wn-warn-stroke {
 .section-index a {
   font-weight: 600;
 }
+
+/* IT-Bestand › Zuständigkeiten (modules/responsibilities) */
+.zk-people,
+.zk-person-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.zk-people li,
+.zk-person {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+}
+
+.zk-person {
+  justify-content: space-between;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--farbe-trenner);
+}
+
+.zk-person-actions,
+.zk-role-actions {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.zk-person-actions select {
+  max-width: 14rem;
+}
+
+.zk-role-group + .zk-role-group {
+  margin-top: 10px;
+}
+
+.zk-role-title {
+  margin: 0 0 2px;
+  font-weight: 600;
+  color: var(--farbe-text-leise);
+}
+
+.zk-hint {
+  margin: 0 4px 4px 0;
+}
+
+.zk-role {
+  margin-left: 4px;
+}
+
+.zk-path {
+  font-family: var(--schrift-mono);
+  overflow-wrap: anywhere;
+}
+
+.zk-add,
+.zk-drive {
+  margin-top: 20px;
+  padding-top: 12px;
+  border-top: 1px solid var(--farbe-trenner);
+}
+
+.zk-checks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 20px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.zk-checks legend {
+  width: 100%;
+}

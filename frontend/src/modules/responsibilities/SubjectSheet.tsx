@@ -1,0 +1,501 @@
+import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { errorText } from "../../api";
+import { ComboField, type ComboItem } from "../../components/ComboField";
+import { ConfirmButton } from "../../components/ConfirmDialog";
+import { ChoiceCards, Field } from "../../components/Field";
+import { InfoTip } from "../../components/InfoTip";
+import { Link } from "../../components/Link";
+import { PersonName } from "../../components/PersonName";
+import { PersonPicker } from "../inventory/PersonPicker";
+import type { Person } from "../inventory/api";
+import {
+  addPerson,
+  changePersonRole,
+  createDrive,
+  deleteDrive,
+  fetchSubject,
+  KIND_LABELS,
+  removePerson,
+  rolesFor,
+  searchContacts,
+  searchPeople,
+  updateDrive,
+  type ContactChoice,
+  type DriveInput,
+  type PersonKind,
+  type ResponsibilityRole,
+  type ResponsiblePerson,
+  type SubjectDetail,
+} from "./api";
+
+interface ContactItem extends ComboItem {
+  contact: ContactChoice;
+}
+
+function contactItem(contact: ContactChoice): ContactItem {
+  return {
+    id: contact.id,
+    label: contact.name,
+    detail: [contact.partner_name, contact.function].filter(Boolean).join(" · "),
+    contact,
+  };
+}
+
+/** Name und Pfad eines Laufwerks: eintragen oder ändern. */
+function DriveForm({
+  initial,
+  submitLabel,
+  onSubmit,
+  onCancel,
+}: {
+  initial: DriveInput;
+  submitLabel: string;
+  onSubmit: (body: DriveInput) => Promise<unknown>;
+  onCancel?: () => void;
+}) {
+  const [name, setName] = useState(initial.name);
+  const [path, setPath] = useState(initial.path);
+  const [note, setNote] = useState(initial.note);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const submit = (event: FormEvent) => {
+    event.preventDefault();
+    if (!name.trim()) {
+      setError("Bitte gib einen Namen ein.");
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    onSubmit({ name: name.trim(), path: path.trim(), note: note.trim() })
+      .catch((problem: unknown) =>
+        setError(errorText(problem, "Das Laufwerk ließ sich nicht speichern.")),
+      )
+      .finally(() => setBusy(false));
+  };
+  return (
+    <form className="settings-form" onSubmit={submit} noValidate>
+      <Field label="Name" required error={error}>
+        {(control) => (
+          <input
+            {...control}
+            type="text"
+            value={name}
+            maxLength={120}
+            onChange={(event) => setName(event.target.value)}
+          />
+        )}
+      </Field>
+      <Field label="Pfad (freiwillig)" hint="z. B. \\nas-a\Planung">
+        {(control) => (
+          <input
+            {...control}
+            type="text"
+            className="mono"
+            value={path}
+            maxLength={260}
+            onChange={(event) => setPath(event.target.value)}
+          />
+        )}
+      </Field>
+      <Field label="Notiz (freiwillig)">
+        {(control) => (
+          <input
+            {...control}
+            type="text"
+            value={note}
+            maxLength={500}
+            onChange={(event) => setNote(event.target.value)}
+          />
+        )}
+      </Field>
+      <div className="actions">
+        <button type="submit" className="button button-primary" disabled={busy}>
+          {submitLabel}
+        </button>
+        {onCancel && (
+          <button type="button" className="button button-secondary" onClick={onCancel}>
+            Abbrechen
+          </button>
+        )}
+      </div>
+    </form>
+  );
+}
+
+/** Person eintragen: aus Entra oder, wo die Rolle es erlaubt, ein Ansprechpartner von außen. */
+function AddPerson({
+  subject,
+  roles,
+  onAdded,
+}: {
+  subject: SubjectDetail;
+  roles: ResponsibilityRole[];
+  onAdded: (next: SubjectDetail, name: string) => void;
+}) {
+  const external = rolesFor(roles, subject.kind, true);
+  const [kind, setKind] = useState<PersonKind>("intern");
+  const choices = rolesFor(roles, subject.kind, kind === "extern");
+  const [roleId, setRoleId] = useState("");
+  const [person, setPerson] = useState<Person | null>(null);
+  const [contact, setContact] = useState<ContactItem | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const findContacts = useCallback(
+    (query: string) =>
+      searchContacts(query.trim()).then((found) => ({
+        items: found.map(contactItem),
+        total: found.length,
+      })),
+    [],
+  );
+  const submit = (event: FormEvent) => {
+    event.preventDefault();
+    const role = choices.find((entry) => String(entry.id) === roleId);
+    if (!role) {
+      setError("Bitte wähle eine Rolle.");
+      return;
+    }
+    if (kind === "intern" && !person) {
+      setError("Bitte wähle eine Person aus Entra.");
+      return;
+    }
+    if (kind === "extern" && !contact) {
+      setError("Bitte wähle einen Ansprechpartner aus dem IT-Budget.");
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    const name = kind === "intern" ? (person?.name ?? "") : (contact?.label ?? "");
+    addPerson(
+      subject.id,
+      kind === "intern"
+        ? { role_id: role.id, kind, oid: person?.oid, name }
+        : { role_id: role.id, kind, budget_contact_id: contact?.contact.id },
+    )
+      .then((next) => {
+        setPerson(null);
+        setContact(null);
+        onAdded(next, `${name} ist als „${role.name}“ eingetragen.`);
+      })
+      .catch((problem: unknown) =>
+        setError(errorText(problem, "Die Person ließ sich nicht eintragen.")),
+      )
+      .finally(() => setBusy(false));
+  };
+  return (
+    <form className="settings-form zk-add" onSubmit={submit} noValidate>
+      <h3>Person eintragen</h3>
+      {external.length > 0 && (
+        <ChoiceCards<PersonKind>
+          legend="Wer?"
+          value={kind}
+          onChange={(next) => {
+            setKind(next);
+            setRoleId("");
+          }}
+          options={[
+            { value: "intern", label: "Person aus Entra" },
+            {
+              value: "extern",
+              label: "Ansprechpartner von außen",
+              hint: "aus den Partnern im IT-Budget",
+            },
+          ]}
+        />
+      )}
+      {kind === "intern" ? (
+        <PersonPicker
+          label="Person"
+          hint="Person aus Entra"
+          value={person}
+          onChange={setPerson}
+          find={searchPeople}
+          required
+        />
+      ) : (
+        <ComboField<ContactItem>
+          label="Ansprechpartner"
+          hint="Name oder Firma"
+          required
+          minLength={2}
+          placeholder="Name oder Firma"
+          search={findContacts}
+          nothingFound={(query) => `Kein Ansprechpartner gefunden für „${query}“.`}
+          value={contact}
+          onChange={setContact}
+        />
+      )}
+      <Field label="Rolle" required>
+        {(control) => (
+          <select {...control} value={roleId} onChange={(event) => setRoleId(event.target.value)}>
+            <option value="">bitte wählen</option>
+            {choices.map((role) => (
+              <option key={role.id} value={role.id}>
+                {role.name}
+              </option>
+            ))}
+          </select>
+        )}
+      </Field>
+      {error && (
+        <p role="alert" className="hint-box hint-bad">
+          {error}
+        </p>
+      )}
+      <div className="actions">
+        <button type="submit" className="button button-primary" disabled={busy}>
+          Eintragen
+        </button>
+      </div>
+    </form>
+  );
+}
+
+/** Eine Person mit Rolle: Rolle ändern und austragen (mit Bestätigung). */
+function PersonRow({
+  subject,
+  person,
+  roles,
+  onChanged,
+  onFailed,
+}: {
+  subject: SubjectDetail;
+  person: ResponsiblePerson;
+  roles: ResponsibilityRole[];
+  onChanged: (next: SubjectDetail, note: string) => void;
+  onFailed: (note: string) => void;
+}) {
+  const choices = rolesFor(roles, subject.kind, person.kind === "extern");
+  const options = choices.some((role) => role.id === person.role_id)
+    ? choices
+    : [{ id: person.role_id, name: person.role } as ResponsibilityRole, ...choices];
+  const label =
+    person.kind === "extern" && person.partner_name
+      ? `${person.name} · ${person.partner_name}`
+      : person.name;
+  return (
+    <li className="zk-person">
+      <PersonName
+        oid={person.oid}
+        name={person.name}
+        label={label}
+        external={person.kind === "extern"}
+        size="small"
+      />
+      {subject.can_edit ? (
+        <span className="zk-person-actions">
+          <select
+            className="field-control"
+            aria-label={`Rolle von ${person.name}`}
+            value={person.role_id}
+            onChange={(event) =>
+              changePersonRole(subject.id, person.id, Number(event.target.value)).then(
+                (next) => onChanged(next, `Die Rolle von ${person.name} ist geändert.`),
+                (problem: unknown) =>
+                  onFailed(errorText(problem, "Die Rolle ließ sich nicht ändern.")),
+              )
+            }
+          >
+            {options.map((role) => (
+              <option key={role.id} value={role.id}>
+                {role.name}
+              </option>
+            ))}
+          </select>
+          <ConfirmButton
+            className="button button-secondary button-dense"
+            confirm={{
+              title: `${person.name} austragen?`,
+              text: `${person.name} ist danach nicht mehr als „${person.role}“ für ${subject.title} eingetragen.`,
+              action: "Austragen",
+            }}
+            onConfirm={() =>
+              removePerson(subject.id, person.id).then(
+                (next) => onChanged(next, `${person.name} ist ausgetragen.`),
+                (problem: unknown) =>
+                  onFailed(errorText(problem, "Die Person ließ sich nicht austragen.")),
+              )
+            }
+          >
+            Austragen
+          </ConfirmButton>
+        </span>
+      ) : (
+        <span className="pill pill-neutral zk-role">{person.role}</span>
+      )}
+    </li>
+  );
+}
+
+/** Blatt eines Eintrags: Angaben, Hinweise, Zuständige; ohne ID ein neues Laufwerk. */
+export function SubjectSheet({
+  id,
+  roles,
+  onChanged,
+  onDeleted,
+  onFailed,
+}: {
+  id: number | null;
+  roles: ResponsibilityRole[];
+  onChanged: (subject: SubjectDetail | null, note: string) => void;
+  onDeleted: (title: string) => void;
+  onFailed: (note: string) => void;
+}) {
+  const [subject, setSubject] = useState<SubjectDetail | null>(null);
+  const [missing, setMissing] = useState(false);
+  const [editing, setEditing] = useState(false);
+
+  useEffect(() => {
+    if (id === null) {
+      return;
+    }
+    let active = true;
+    fetchSubject(id)
+      .then((result) => active && setSubject(result))
+      .catch(() => active && setMissing(true));
+    return () => {
+      active = false;
+    };
+  }, [id]);
+
+  const update = (next: SubjectDetail, note: string) => {
+    setSubject(next);
+    onChanged(next, note);
+  };
+
+  if (id === null) {
+    return (
+      <div className="detail-body">
+        <p className="module-label">Laufwerk</p>
+        <h2>Laufwerk eintragen</h2>
+        <p className="small">
+          Ein Laufwerk oder eine Freigabe, zum Beispiel auf einer NAS. Die Werkbank liest Laufwerke
+          nicht aus; du trägst sie hier von Hand ein.
+        </p>
+        <DriveForm
+          initial={{ name: "", path: "", note: "" }}
+          submitLabel="Laufwerk eintragen"
+          onSubmit={(body) =>
+            createDrive(body).then((created) =>
+              onChanged(created, `${created.title} ist eingetragen.`),
+            )
+          }
+        />
+      </div>
+    );
+  }
+  if (missing) {
+    return (
+      <div className="detail-body">
+        <p role="alert" className="hint-box hint-bad">
+          Den Eintrag gibt es nicht mehr.
+        </p>
+      </div>
+    );
+  }
+  if (!subject) {
+    return (
+      <div className="detail-body">
+        <p role="status">Wird geladen …</p>
+      </div>
+    );
+  }
+  const byRole = new Map<string, ResponsiblePerson[]>();
+  for (const person of subject.people) {
+    byRole.set(person.role, [...(byRole.get(person.role) ?? []), person]);
+  }
+  return (
+    <div className="detail-body">
+      <p className="module-label">{KIND_LABELS[subject.kind]}</p>
+      <h2>{subject.title}</h2>
+      {subject.detail && (
+        <p className={subject.kind === "laufwerk" ? "small zk-path" : "small"}>{subject.detail}</p>
+      )}
+      {subject.link && (
+        <p>
+          <Link to={subject.link}>Zur Software</Link>
+        </p>
+      )}
+      {subject.drive?.note && <p className="small">{subject.drive.note}</p>}
+      {subject.hints.length > 0 && (
+        <p className="hint-box hint-warn">
+          {subject.hints.join(", ")} <InfoTip term="zustaendigkeiten.pflichtrolle" />
+        </p>
+      )}
+
+      <section aria-labelledby="zk-zustaendig">
+        <h3 id="zk-zustaendig">Zuständig</h3>
+        {subject.people.length === 0 ? (
+          <p className="small budget-muted">Noch niemand eingetragen.</p>
+        ) : (
+          [...byRole.entries()].map(([role, people]) => (
+            <div key={role} className="zk-role-group">
+              <p className="small zk-role-title">{role}</p>
+              <ul className="zk-person-list">
+                {people.map((person) => (
+                  <PersonRow
+                    key={person.id}
+                    subject={subject}
+                    person={person}
+                    roles={roles}
+                    onChanged={update}
+                    onFailed={onFailed}
+                  />
+                ))}
+              </ul>
+            </div>
+          ))
+        )}
+      </section>
+
+      {subject.can_edit && <AddPerson subject={subject} roles={roles} onAdded={update} />}
+
+      {subject.kind === "laufwerk" && subject.can_edit && subject.drive && (
+        <section aria-labelledby="zk-angaben" className="zk-drive">
+          <h3 id="zk-angaben">Angaben zum Laufwerk</h3>
+          {editing ? (
+            <DriveForm
+              initial={subject.drive}
+              submitLabel="Änderungen speichern"
+              onCancel={() => setEditing(false)}
+              onSubmit={(body) =>
+                updateDrive(subject.id, body).then((next) => {
+                  setEditing(false);
+                  update(next, `${next.title} ist gespeichert.`);
+                })
+              }
+            />
+          ) : (
+            <div className="actions">
+              <button
+                type="button"
+                className="button button-secondary"
+                onClick={() => setEditing(true)}
+              >
+                Name und Pfad ändern
+              </button>
+              <ConfirmButton
+                className="button button-secondary button-danger"
+                confirm={{
+                  title: `${subject.title} löschen?`,
+                  text: `Das Laufwerk und seine ${subject.people.length} Zuständigkeit(en) werden gelöscht.`,
+                  action: "Löschen",
+                  danger: true,
+                }}
+                onConfirm={() =>
+                  deleteDrive(subject.id).then(
+                    () => onDeleted(subject.title),
+                    (problem: unknown) =>
+                      onFailed(errorText(problem, "Das Laufwerk ließ sich nicht löschen.")),
+                  )
+                }
+              >
+                Laufwerk löschen
+              </ConfirmButton>
+            </div>
+          )}
+        </section>
+      )}
+    </div>
+  );
+}

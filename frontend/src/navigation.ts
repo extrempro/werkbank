@@ -106,6 +106,8 @@ export const ADMIN_NETBIRD_PATH = "/verwaltung/netbird";
 export const PROJECTS_PATH = "/projekte";
 export const INVENTORY_HARDWARE_PATH = "/bestand/hardware";
 export const SOFTWARE_PATH = "/bestand/software";
+export const RESPONSIBILITIES_PATH = "/bestand/zustaendigkeiten";
+export const RESPONSIBILITY_ROLES_PATH = "/bestand/zustaendigkeiten/rollen";
 export const INVENTORY_MASTER_PATH = "/bestand/stammdaten";
 export const INVENTORY_LOCATIONS_PATH = "/bestand/standorte";
 export const INVENTORY_POSITIONS_PATH = "/bestand/stellen";
@@ -474,6 +476,12 @@ export function areasFor(
     const softwareItem = software
       ? [{ path: SOFTWARE_PATH, label: "Software", icon: "software" as const }]
       : [];
+    // Zuständigkeiten sehen alle mit IT-Bestand oder Software
+    const responsibilityItem = {
+      path: RESPONSIBILITIES_PATH,
+      label: "Zuständigkeiten",
+      icon: "benutzer" as const,
+    };
     areas.push({
       id: "bestand",
       label: "IT-Bestand",
@@ -495,6 +503,7 @@ export function areasFor(
               items: [
                 { path: INVENTORY_HARDWARE_PATH, label: "Hardware", icon: "geraet" },
                 ...softwareItem,
+                responsibilityItem,
                 { path: INVENTORY_POSITIONS_PATH, label: "Stellen", icon: "stellen" },
                 { path: INVENTORY_WORKPLACES_PATH, label: "Arbeitsplätze", icon: "arbeitsplatz" },
                 { path: INVENTORY_LOCATIONS_PATH, label: "Standorte", icon: "standort" },
@@ -530,7 +539,7 @@ export function areasFor(
               ],
             },
           ]
-        : [{ title: "Bestand", items: softwareItem }],
+        : [{ title: "Bestand", items: [...softwareItem, responsibilityItem] }],
     });
   }
   if (hasAny(roles, DOKU_ROLES)) {
