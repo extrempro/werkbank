@@ -31,10 +31,6 @@ export async function expectNoA11yViolations(page: Page) {
   // immer im Zustand ganz oben.
   await page.evaluate(() => window.scrollTo(0, 0));
   const results = await new AxeBuilder({ page }).withTags(WCAG_TAGS).analyze();
-  // axe öffnet zum Abschluss eine zweite Seite und schließt sie wieder. Danach gilt die Seite
-  // gelegentlich als Hintergrundseite: Der Browser pausiert ihre Frames, und Playwright findet
-  // neu gezeichnete Elemente nicht mehr (Test hängt bis zum Timeout). Deshalb wieder nach vorne.
-  await page.bringToFront();
   expect(
     results.violations,
     JSON.stringify(results.violations, null, 2),
