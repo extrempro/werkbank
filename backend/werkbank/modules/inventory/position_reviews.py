@@ -174,8 +174,8 @@ def _actions(row: InventoryPositionReview, refs: list[PositionRef]) -> list[Acti
     result: list[ActionOut] = []
     if row.kind in (KIND_PERSON, KIND_LINK, KIND_DUPLICATE) and len(refs) >= 2:
         result.append(ActionOut(action="zusammenfuehren", label="Zusammenführen"))
-    if row.kind == KIND_COST and _cost_key(row):
-        # Auch ohne Stelle: die Kostenstelle wird für den nächsten Abgleich gemerkt
+    if row.kind == KIND_COST and _cost_key(row) and refs:
+        # Nur mit Stelle; ohne Stelle fragt der Abgleich mit der Personalliste die Kostenstelle ab
         result.append(ActionOut(action="abteilung", label="Abteilung wählen"))
     if row.kind == KIND_QUOTAS and row.department_id is not None:
         result.append(ActionOut(action="umbenennen", label="Abteilung umbenennen"))
@@ -250,10 +250,14 @@ def _open_cost_reviews(db: Session) -> dict[str, list[InventoryPositionReview]]:
     return groups
 
 
+COST_GONE = "Keine Stelle mehr; die Kostenstelle fragt der nächste Abgleich ab"
+
+
 def forget_positions(db: Session, position_ids: list[int], user_name: str) -> None:
     """Vor dem Löschen von Stellen: aus den Vorgängen nehmen. Ein offener Vorgang, dem dadurch
-    die Stellen ausgehen (beim Zusammenführen: weniger als zwei), ist erledigt. Kostenstellen
-    bleiben offen, ihre Abteilung lässt sich auch ohne Stelle für den nächsten Abgleich wählen."""
+    die Stellen ausgehen (beim Zusammenführen: weniger als zwei), ist erledigt. Das gilt auch für
+    Kostenstellen: ohne Stelle fragt der nächste Abgleich die Kostenstelle ab. Kontingente
+    hängen an der Abteilung und bleiben offen."""
     gone = set(position_ids)
     if not gone:
         return
@@ -273,14 +277,14 @@ def forget_positions(db: Session, position_ids: list[int], user_name: str) -> No
         if not gone.intersection(ids):
             continue
         row.position_ids = [pid for pid in ids if pid not in gone]
-        if row.status != "offen" or row.kind in (KIND_COST, KIND_QUOTAS):
+        if row.status != "offen" or row.kind == KIND_QUOTAS:
             continue
         needed = 2 if row.kind in (KIND_PERSON, KIND_LINK, KIND_DUPLICATE) else 1
         if len(row.position_ids) < needed:
             row.status = "erledigt"
             row.closed_at = now
             row.closed_by = user_name[:200]
-            row.resolution = "Stelle gelöscht"
+            row.resolution = COST_GONE if row.kind == KIND_COST else "Stelle gelöscht"
 
 
 def reviews_out(db: Session, rows: list[InventoryPositionReview]) -> list[ReviewOut]:
@@ -618,7 +622,7 @@ def set_department(
     request: Request, review_id: ReviewId, body: DepartmentIn, user: Editor, db: DbDep
 ) -> ReviewOut:
     """Abteilung für die Kostenstelle: gilt für alle offenen Vorgänge mit derselben
-    Kostenstelle (auch ohne Stelle; dann nur für den nächsten Abgleich gemerkt)."""
+    Kostenstelle."""
     row, _ = _open(db, review_id, "abteilung")
     dept = _department(db, body.department_id)
     group = _open_cost_reviews(db).get(_cost_key(row), [row])
@@ -802,13 +806,15 @@ def _bulk_plan(db: Session, body: BulkKeep) -> tuple[Plan, list[InventoryPositio
                 plan.add_blocked(row.id, "schon entschieden")
             elif row.kind != KIND_COST or not _cost_key(row):
                 plan.add_blocked(row.id, "betrifft keine Kostenstelle")
+            elif not any(pid in refs for pid in row.position_ids or []):
+                plan.add_blocked(row.id, "keine Stelle mehr")
             else:
                 mine = [refs[pid] for pid in row.position_ids or [] if pid in refs]
                 free = [ref for ref in mine if not ref.department]
                 taken = sorted({ref.department for ref in mine if ref.department})
                 parts = [f"{len(free)} ohne Abteilung" if free else ""]
                 parts.append(f"bleibt: {', '.join(taken)}" if taken else "")
-                before = ", ".join(p for p in parts if p) if mine else "keine Stelle mehr"
+                before = ", ".join(p for p in parts if p)
                 after = dept.name if dept and free else "Kostenstelle gemerkt"
                 plan.add_change(row.id, _cost_name(row), before, after)
         elif row.status == "gelassen":

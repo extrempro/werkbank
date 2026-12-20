@@ -336,31 +336,35 @@ def test_similar_names_as_pairs(db: Session) -> None:
 
 @pytest.mark.db
 def test_cost_center_once_for_all_and_without_positions(db: Session) -> None:
-    """Eine Kostenstelle entscheidet man einmal; auch ohne Stelle; auch als Mehrfachaktion."""
+    """Eine Kostenstelle entscheidet man einmal, auch als Mehrfachaktion; ohne Stelle nicht."""
     first = _stelle(db, "SP-K1")
     second = _stelle(db, "SP-K2")
+    third_pos = _stelle(db, "SP-K3")
     dept = InventoryDepartment(name="Abt Akademie")
     other_dept = InventoryDepartment(name="Abt Verwaltung")
     db.add_all([dept, other_dept])
     db.flush()
     a = _review(db, "kostenstelle", [first.id], detail={"kostenstelle": "Akademie"})
     b = _review(db, "kostenstelle", [second.id], detail={"kostenstelle": " akademie "})
-    empty = _review(db, "kostenstelle", [999_999], detail={"kostenstelle": "Akademie"})
     lone = _review(db, "kostenstelle", [], detail={"kostenstelle": "Verwaltung"})
-    third = _review(db, "kostenstelle", [], detail={"kostenstelle": "Werkstatt"})
+    third = _review(db, "kostenstelle", [third_pos.id], detail={"kostenstelle": "Werkstatt"})
     person = _review(db, "gleiche_person", [first.id], detail={"person": "x"})
     client = client_for(["Bestand.Editor"], "sp-bestand")
 
     items = {r["id"]: r for r in client.get(BASE).json()["items"]}
-    # Ohne Stelle trotzdem „Abteilung wählen“; mitentschieden werden zwei weitere
-    assert "abteilung" in {x["action"] for x in items[empty.id]["actions"]}
-    assert items[empty.id]["same_cost"] == 2 and items[lone.id]["same_cost"] == 0
+    # Ohne Stelle kein „Abteilung wählen“; das fragt der nächste Abgleich
+    assert "abteilung" not in {x["action"] for x in items[lone.id]["actions"]}
+    nothing = client.post(
+        f"{BASE}/{lone.id}/abteilung", json={"department_id": dept.id}, headers=HEADERS
+    )
+    assert nothing.status_code == 422
+    assert items[a.id]["same_cost"] == 1
     picked = client.post(
-        f"{BASE}/{empty.id}/abteilung", json={"department_id": dept.id}, headers=HEADERS
+        f"{BASE}/{a.id}/abteilung", json={"department_id": dept.id}, headers=HEADERS
     )
     assert picked.status_code == 200, picked.text
     db.expire_all()
-    for row in (a, b, empty):
+    for row in (a, b):
         assert db.get(InventoryPositionReview, row.id).status == "erledigt"  # type: ignore[union-attr]
     assert db.get(InventoryPosition, first.id).department_id == dept.id  # type: ignore[union-attr]
     assert db.get(InventoryPosition, second.id).department_id == dept.id  # type: ignore[union-attr]
@@ -377,21 +381,23 @@ def test_cost_center_once_for_all_and_without_positions(db: Session) -> None:
     )
     assert again.status_code == 409
 
-    # Mehrfachaktion: nur Kostenstellen, sonst „geht nicht“
+    # Mehrfachaktion: nur Kostenstellen mit Stelle, sonst „geht nicht“
     body = {
         "ids": [lone.id, third.id, person.id],
         "action": "abteilung",
         "department_id": other_dept.id,
     }
     preview = client.post(f"{BASE}/bulk/preview", json=body, headers=HEADERS).json()
-    assert preview["affected"] == 2
+    assert preview["affected"] == 1
     assert {g["reason"] for g in preview["groups"] if g["kind"] == "nicht_moeglich"} == {
-        "betrifft keine Kostenstelle"
+        "betrifft keine Kostenstelle",
+        "keine Stelle mehr",
     }
     result = client.post(f"{BASE}/bulk/apply", json=body, headers=HEADERS).json()
-    assert result["affected"] == 2
+    assert result["affected"] == 1
     db.expire_all()
     assert db.get(InventoryPositionReview, third.id).status == "erledigt"  # type: ignore[union-attr]
+    assert db.get(InventoryPositionReview, lone.id).status == "offen"  # type: ignore[union-attr]
     assert db.get(InventoryPositionReview, person.id).status == "offen"  # type: ignore[union-attr]
     missing = {"ids": [person.id], "action": "abteilung"}
     assert client.post(f"{BASE}/bulk/preview", json=missing, headers=HEADERS).status_code == 422
@@ -419,8 +425,13 @@ def test_deleting_positions_tidies_reviews(db: Session) -> None:
         "Stelle gelöscht",
         [keep.id],
     )
-    still = db.get(InventoryPositionReview, cost.id)
-    assert still is not None and still.status == "offen" and still.position_ids == []
+    done = db.get(InventoryPositionReview, cost.id)
+    assert done is not None
+    assert (done.status, done.resolution, done.position_ids) == (
+        "erledigt",
+        "Keine Stelle mehr; die Kostenstelle fragt der nächste Abgleich ab",
+        [],
+    )
 
 
 @pytest.mark.db

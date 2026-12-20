@@ -40,6 +40,21 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.301.2",
+    date: "2026-12-20",
+    summary:
+      "„Zusammenführung prüfen“ zeigt keine Kostenstellen mehr, an denen keine Stelle hängt.",
+    sections: [
+      {
+        area: "IT-Bestand",
+        entries: [
+          "Vorgänge „Kostenstelle ohne Abteilung“, an denen keine Stelle mehr hängt, sind jetzt erledigt. Die Kostenstelle fragt dich der nächste Abgleich mit der Personalliste, falls sie dort wieder vorkommt. Bestehende Fälle sind schon aufgeräumt.",
+          "Wird die letzte Stelle eines solchen Vorgangs gelöscht, erledigt er sich ebenfalls von selbst.",
+        ],
+      },
+    ],
+  },
+  {
     version: "0.301.1",
     date: "2026-12-20",
     summary:
