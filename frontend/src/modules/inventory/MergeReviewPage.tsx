@@ -773,13 +773,11 @@ function DepartmentAction({
   const kept = item.positions.length - free;
   const others = item.same_cost ?? 0;
   const effect = [
-    item.positions.length === 0
-      ? "Am Vorgang hängt keine Stelle mehr."
-      : free === 1
-        ? "Die Stelle ohne Abteilung bekommt die Abteilung."
-        : free > 1
-          ? `Die ${free} Stellen ohne Abteilung bekommen die Abteilung.`
-          : "",
+    free === 1
+      ? "Die Stelle ohne Abteilung bekommt die Abteilung."
+      : free > 1
+        ? `Die ${free} Stellen ohne Abteilung bekommen die Abteilung.`
+        : "",
     kept > 0
       ? `${kept === 1 ? "Eine Stelle hat" : `${kept} Stellen haben`} schon eine Abteilung und ${kept === 1 ? "behält" : "behalten"} sie.`
       : "",
