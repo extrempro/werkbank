@@ -490,6 +490,19 @@ Geändert: `modules/inventory/position_reviews.py` („Abteilung wählen“ auch
 | P135 | Audit nannte nur Zahlen; Schließen durch Löschen steht nicht als eigener Eintrag. | Info | ✅ Vorgänge, Kostenstelle und „gemerkt“ im Eintrag; Schließen durch Löschen steht am Vorgang („Stelle gelöscht“, wer) und im Eintrag `stelle_geloescht` |
 
 **Ohne Fund geprüft:** Leserollen 403, ohne Anmeldung 401; CSRF 403; Eingaben (Abteilung, Auswahl, Grund, Art) 422; leere Kostenstelle „betrifft keine Kostenstelle“; parallele Entscheidungen derselben Kostenstelle: genau eine gewinnt, sonst 409; Löschen über den IT-Bestand nimmt die Stelle aus den Vorgängen. `Lizenzen.Verwaltung` darf hier wie bisher entscheiden. Mehrfachaktionen ab 500 Einträgen laufen weiterhin im Vordergrund (wie „Bewusst so lassen“ schon vorher); offen für später.
+## Nachprüfung vom 20.12.2026 (alte Tabelle `software_contacts`)
+
+Geändert: Migration 0158 (`backend/migrations/versions/0158_alte_ansprechpartner_loeschen.py`) löscht `software_contacts`, das Modell `SoftwareContact` entfällt. Unabhängiger Prüfer gegen die Test-Datenbank (Verweise, Abhängigkeiten, Migrationskette hin und zurück, `alembic check`).
+
+| # | Fund | Schwere | Stand |
+|---|---|---|---|
+| P141 | Abschnitt in dieser Datei fehlte (Prüfschritt „Sicherheitskritische Pfade“). | mittel | ✅ Dieser Abschnitt |
+| P142 | Rückweg unter 0152 hat danach keine Ansprechpartner der Software mehr. | niedrig | Bewusst so: festgehalten in `inbetriebnahme.md` und CHANGELOG, zurück vor 0.297.0 nur über eine Sicherung von vor 0158 |
+| P143 | Freigabe zum Löschen nicht belegt. | Prozess | ✅ Auf ausdrückliche Rückfrage freigegeben, in `entscheidungen.md` festgehalten |
+| P144 | Sicherungen von vor 0158 enthalten die Daten weiter. | Info | ✅ In `datenschutz.md` genannt |
+
+**Ohne Fund geprüft:** Kein Code, kein rohes SQL, kein Export, keine Sicherung und kein Live-Baustein nutzt die Tabelle noch; keine Fremdschlüssel, Views oder Trigger darauf; Schema nach dem Rückweg wie nach 0152; Kette hin und zurück (auch bis 0151 mit Daten und bis `base`); `alembic check` ohne Abweichung.
+
 ## Nachprüfung vom 20.12.2026 (0.301.2: Kostenstellen ohne Stelle)
 
 Geändert: `modules/inventory/position_reviews.py` (Kostenstellen-Vorgänge ohne vorhandene Stelle sind erledigt, „Abteilung wählen“ nur mit Stelle, Wieder öffnen), `inventory/staff_import.py` (Vorgänge vor den Stellen sperren), Migration 0157 (Altfälle). Ersetzt das Verhalten „auch ohne Stelle“ aus 0.301.1: die Kostenstelle fragt der Abgleich mit der Personalliste ab. Unabhängiger Prüfer gegen die Test-Datenbank.
