@@ -2347,6 +2347,14 @@ td.details {
   font-weight: 600;
 }
 
+/* Kästchen mit Text daneben, nicht darunter (z. B. „Kostenstelle merken“ im Prüfblatt) */
+.review label.check-label {
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  font-weight: 400;
+}
+
 .review textarea {
   padding: 10px;
   border: 1px solid var(--farbe-rand-stark);

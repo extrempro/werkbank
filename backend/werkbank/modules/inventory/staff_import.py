@@ -1169,6 +1169,9 @@ def _extras(
                 position.id,
                 {"nummer": position.number, "quelle": "personalliste"},
             )
+            from werkbank.modules.inventory.position_reviews import forget_positions
+
+            forget_positions(db, [position.id], user.display_name)
             db.delete(position)
             done.deleted += 1
         elif action == EXTRA_OUTSIDE:

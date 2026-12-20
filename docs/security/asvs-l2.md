@@ -474,6 +474,22 @@ Geändert: `modules/doku/refs.py`, `content.py`, `d3_api.py`: Verweisarten `lauf
 **Ohne Fund geprüft:** Ohne IT-Rolle liefern Auflösen, Suche, Live-Baustein und Auswahl nur `allowed: false` ohne Angaben, gleich für vorhandene und nicht vorhandene Einträge; nur lesende IT-Rollen sehen die Inhalte; Rückverweise nur auf lesbare Seiten (fremde Arbeitsbereiche, Seiten mit eigenem Recht „Kein Zugriff“ fehlen); `subject` im Seiteninhalt und im Endpunkt bei Text, negativen, riesigen Zahlen, Objekten und Listen 422; JSONPath nur mit gebundenen Variablen; Suche maskiert Platzhalter; Namen und Pfade als Text (kein HTML), Links aus Zahlen gebaut; CSRF 403.
 
 
+## Nachprüfung vom 20.12.2026 (0.301.1: Kostenstellen in „Zusammenführung prüfen“)
+
+Geändert: `modules/inventory/position_reviews.py` („Abteilung wählen“ auch ohne Stelle, je Kostenstelle für alle offenen Vorgänge, Mehrfachaktion `abteilung`, `forget_positions`), Löschwege für Stellen (`inventory/staff.py`, `staff_bulk_api.py`, `staff_import.py`, `licensing/api.py`, `licensing/bulk_api.py`), Migration 0156 (Altfälle). Geprüft gegen die laufende Instanz, dazu unabhängiger Prüfer.
+
+| # | Fund | Schwere | Stand |
+|---|---|---|---|
+| P128 | Mehrfach löschen in der Lizenzverwaltung räumte die Vorgänge nicht auf. | mittel | ✅ `forget_positions` auch dort; Test |
+| P129 | Gleichzeitig Abteilung wählen und Stelle löschen: Verklemmung (Deadlock) oder Fremdschlüsselfehler, jeweils 500. | mittel | ✅ Feste Sperr-Reihenfolge (erst Vorgänge, dann Stellen) in allen Wegen, Stellen beim Entscheiden gesperrt geladen, gelöschte übersprungen; Test |
+| P130 | Abteilung wählen überschrieb Stellen mit einer anderen Abteilung ohne Hinweis; die Vorschau zeigte immer „ohne Abteilung“. | mittel | ✅ Stellen mit Abteilung behalten sie; Vorschau und Bestätigung nennen je Vorgang „N ohne Abteilung“ bzw. „bleibt: …“; Test |
+| P131 | Gemerkte Kostenstelle gleichzeitig mit dem Abgleich der Personalliste: 500 (doppelter Schlüssel). | niedrig | ✅ Upsert; Test mit schon vorhandenem Schlüssel |
+| P132 | Mehrfachaktion nahm nur die gewählten Vorgänge, nicht die ganze Kostenstelle; das Ergebnis zählte gleichzeitig Entschiedenes mit. | niedrig | ✅ Ganze Kostenstelle wie im Einzelfall; gezählt wird, was wirklich geändert wurde |
+| P133 | Kennungen über dem Zahlenbereich der Datenbank ergaben 500. | niedrig | ✅ Obergrenzen in Pfad, Abteilung und Auswahl (422); Test |
+| P134 | Migration 0156 brach bei ungewöhnlichen Werten in `position_ids` ab. | niedrig | ✅ Nur ganze Zahlen bleiben (Ziffern-Text wird Zahl), sonst leer; Test |
+| P135 | Audit nannte nur Zahlen; Schließen durch Löschen steht nicht als eigener Eintrag. | Info | ✅ Vorgänge, Kostenstelle und „gemerkt“ im Eintrag; Schließen durch Löschen steht am Vorgang („Stelle gelöscht“, wer) und im Eintrag `stelle_geloescht` |
+
+**Ohne Fund geprüft:** Leserollen 403, ohne Anmeldung 401; CSRF 403; Eingaben (Abteilung, Auswahl, Grund, Art) 422; leere Kostenstelle „betrifft keine Kostenstelle“; parallele Entscheidungen derselben Kostenstelle: genau eine gewinnt, sonst 409; Löschen über den IT-Bestand nimmt die Stelle aus den Vorgängen. `Lizenzen.Verwaltung` darf hier wie bisher entscheiden. Mehrfachaktionen ab 500 Einträgen laufen weiterhin im Vordergrund (wie „Bewusst so lassen“ schon vorher); offen für später.
 ## Nachprüfung vom 20.12.2026 (Lighthouse CI 0.17)
 
 Geändert: `e2e/package.json` und Lockfile (`@lhci/cli` 0.16.1 → 0.17.0, damit `chrome-launcher` 1.2.3 und `lighthouse` 13.8.0). Schließt P41: die alte `glob`-Version über `chrome-launcher` 0.13 und `rimraf` 3 (GHSA-c6wh-w8c3-cv3g) entfällt. Nur Testwerkzeug, nicht in der Anwendung. Unabhängiger Prüfer (Lieferkette, nur lesend gegen npm).

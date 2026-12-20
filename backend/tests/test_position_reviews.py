@@ -332,3 +332,184 @@ def test_similar_names_as_pairs(db: Session) -> None:
     assert found[tuple(sorted((long_name.id, other.id)))]["detail"]["grund"] == "aehnlich"
     assert tuple(sorted((short.id, other.id))) not in found
     assert not any(len(key) > 2 for key in found)
+
+
+@pytest.mark.db
+def test_cost_center_once_for_all_and_without_positions(db: Session) -> None:
+    """Eine Kostenstelle entscheidet man einmal; auch ohne Stelle; auch als Mehrfachaktion."""
+    first = _stelle(db, "SP-K1")
+    second = _stelle(db, "SP-K2")
+    dept = InventoryDepartment(name="Abt Akademie")
+    other_dept = InventoryDepartment(name="Abt Verwaltung")
+    db.add_all([dept, other_dept])
+    db.flush()
+    a = _review(db, "kostenstelle", [first.id], detail={"kostenstelle": "Akademie"})
+    b = _review(db, "kostenstelle", [second.id], detail={"kostenstelle": " akademie "})
+    empty = _review(db, "kostenstelle", [999_999], detail={"kostenstelle": "Akademie"})
+    lone = _review(db, "kostenstelle", [], detail={"kostenstelle": "Verwaltung"})
+    third = _review(db, "kostenstelle", [], detail={"kostenstelle": "Werkstatt"})
+    person = _review(db, "gleiche_person", [first.id], detail={"person": "x"})
+    client = client_for(["Bestand.Editor"], "sp-bestand")
+
+    items = {r["id"]: r for r in client.get(BASE).json()["items"]}
+    # Ohne Stelle trotzdem „Abteilung wählen“; mitentschieden werden zwei weitere
+    assert "abteilung" in {x["action"] for x in items[empty.id]["actions"]}
+    assert items[empty.id]["same_cost"] == 2 and items[lone.id]["same_cost"] == 0
+    picked = client.post(
+        f"{BASE}/{empty.id}/abteilung", json={"department_id": dept.id}, headers=HEADERS
+    )
+    assert picked.status_code == 200, picked.text
+    db.expire_all()
+    for row in (a, b, empty):
+        assert db.get(InventoryPositionReview, row.id).status == "erledigt"  # type: ignore[union-attr]
+    assert db.get(InventoryPosition, first.id).department_id == dept.id  # type: ignore[union-attr]
+    assert db.get(InventoryPosition, second.id).department_id == dept.id  # type: ignore[union-attr]
+    assert (
+        db.scalar(
+            select(InventoryDepartmentAlias.department_id).where(
+                InventoryDepartmentAlias.key == "akademie"
+            )
+        )
+        == dept.id
+    )
+    again = client.post(
+        f"{BASE}/{a.id}/abteilung", json={"department_id": dept.id}, headers=HEADERS
+    )
+    assert again.status_code == 409
+
+    # Mehrfachaktion: nur Kostenstellen, sonst „geht nicht“
+    body = {
+        "ids": [lone.id, third.id, person.id],
+        "action": "abteilung",
+        "department_id": other_dept.id,
+    }
+    preview = client.post(f"{BASE}/bulk/preview", json=body, headers=HEADERS).json()
+    assert preview["affected"] == 2
+    assert {g["reason"] for g in preview["groups"] if g["kind"] == "nicht_moeglich"} == {
+        "betrifft keine Kostenstelle"
+    }
+    result = client.post(f"{BASE}/bulk/apply", json=body, headers=HEADERS).json()
+    assert result["affected"] == 2
+    db.expire_all()
+    assert db.get(InventoryPositionReview, third.id).status == "erledigt"  # type: ignore[union-attr]
+    assert db.get(InventoryPositionReview, person.id).status == "offen"  # type: ignore[union-attr]
+    missing = {"ids": [person.id], "action": "abteilung"}
+    assert client.post(f"{BASE}/bulk/preview", json=missing, headers=HEADERS).status_code == 422
+    keep = {"ids": [person.id], "action": "lassen", "reason": ""}
+    assert client.post(f"{BASE}/bulk/preview", json=keep, headers=HEADERS).status_code == 422
+    audit = set(db.scalars(select(AuditLog.action)))
+    assert any(action.endswith("stellenplan_mehrfach_abteilung") for action in audit)
+
+
+@pytest.mark.db
+def test_deleting_positions_tidies_reviews(db: Session) -> None:
+    keep = _stelle(db, "SP-D1")
+    gone = _stelle(db, "SP-D2")
+    db.commit()
+    pair = _review(db, "gleiche_person", [keep.id, gone.id], detail={"person": "x"})
+    cost = _review(db, "kostenstelle", [gone.id], detail={"kostenstelle": "Werkstatt"})
+    client = client_for(["Bestand.Editor"], "sp-bestand")
+    removed = client.delete(f"/api/inventory/positions/{gone.id}", headers=HEADERS)
+    assert removed.status_code == 200, removed.text
+    db.expire_all()
+    closed = db.get(InventoryPositionReview, pair.id)
+    assert closed is not None
+    assert (closed.status, closed.resolution, closed.position_ids) == (
+        "erledigt",
+        "Stelle gelöscht",
+        [keep.id],
+    )
+    still = db.get(InventoryPositionReview, cost.id)
+    assert still is not None and still.status == "offen" and still.position_ids == []
+
+
+@pytest.mark.db
+def test_review_findings_cost_center(db: Session) -> None:
+    """Angriffstests aus der Nachprüfung (docs/security/asvs-l2.md, P128 bis P134)."""
+    from concurrent.futures import ThreadPoolExecutor
+
+    manual = InventoryDepartment(name="Abt Manuell")
+    target = InventoryDepartment(name="Abt Ziel")
+    db.add_all([manual, target])
+    db.flush()
+    free = _stelle(db, "SP-F1")
+    owned = _stelle(db, "SP-F2", department_id=manual.id)
+    one = _review(db, "kostenstelle", [free.id], detail={"kostenstelle": "KST Ölbau-1"})
+    two = _review(db, "kostenstelle", [owned.id], detail={"kostenstelle": "kst ölbau 1"})
+    # Schon gemerkter Schlüssel (z. B. vom Abgleich): kein Fehler, wird überschrieben
+    db.add(InventoryDepartmentAlias(key="kst oelbau 1", list_name="alt", department_id=manual.id))
+    db.commit()
+    client = client_for(["Bestand.Editor"], "sp-bestand")
+    # Mehrfachaktion nimmt die ganze Kostenstelle mit; Stellen mit Abteilung bleiben
+    body = {"ids": [one.id], "action": "abteilung", "department_id": target.id}
+    preview = client.post(f"{BASE}/bulk/preview", json=body, headers=HEADERS).json()
+    assert preview["affected"] == 2
+    befores = {s["before"] for s in preview["samples"]}
+    assert "bleibt: Abt Manuell" in befores and "1 ohne Abteilung" in befores
+    applied = client.post(f"{BASE}/bulk/apply", json=body, headers=HEADERS)
+    assert applied.status_code == 200, applied.text
+    assert applied.json()["affected"] == 2
+    db.expire_all()
+    assert db.get(InventoryPosition, free.id).department_id == target.id  # type: ignore[union-attr]
+    assert db.get(InventoryPosition, owned.id).department_id == manual.id  # type: ignore[union-attr]
+    assert db.get(InventoryPositionReview, two.id).status == "erledigt"  # type: ignore[union-attr]
+    aliases = db.scalars(select(InventoryDepartmentAlias)).all()
+    assert [(a.key, a.department_id) for a in aliases] == [("kst oelbau 1", target.id)]
+    # Kennungen außerhalb des Zahlenbereichs: 422 statt 500
+    huge = 99_999_999_999
+    assert (
+        client.post(
+            f"{BASE}/{one.id}/abteilung", json={"department_id": huge}, headers=HEADERS
+        ).status_code
+        == 422
+    )
+    assert (
+        client.post(
+            f"{BASE}/bulk/preview",
+            json={"ids": [huge], "action": "lassen", "reason": "abc"},
+            headers=HEADERS,
+        ).status_code
+        == 422
+    )
+    assert client.post(f"{BASE}/2147483648/abteilung", json={}, headers=HEADERS).status_code == 422
+
+    # Gleichzeitig entscheiden und Stelle löschen: nie 500
+    for n in range(4):
+        many = [_stelle(db, f"SP-R{n}-{i}") for i in range(30)]
+        db.commit()
+        review = _review(
+            db, "kostenstelle", [p.id for p in many], detail={"kostenstelle": f"Rennen {n}"}
+        )
+        with ThreadPoolExecutor(2) as pool:
+            decide = pool.submit(
+                client.post,
+                f"{BASE}/{review.id}/abteilung",
+                json={"department_id": target.id},
+                headers=HEADERS,
+            )
+            remove = pool.submit(
+                client.delete, f"/api/inventory/positions/{many[7].id}", headers=HEADERS
+            )
+            codes = {decide.result().status_code, remove.result().status_code}
+        assert 500 not in codes, codes
+
+
+@pytest.mark.db
+def test_license_bulk_delete_tidies_reviews(db: Session) -> None:
+    keep = _stelle(db, "SP-L1")
+    gone = _stelle(db, "SP-L2")
+    db.commit()
+    lic = db.scalar(select(LicPosition).where(LicPosition.inventory_position_id == gone.id))
+    if lic is None:
+        lic = LicPosition(inventory_position_id=gone.id)
+        db.add(lic)
+        db.commit()
+    pair = _review(db, "gleiche_person", [keep.id, gone.id], detail={"person": "x"})
+    client = client_for(["Lizenzen.Verwaltung"], "sp-lizenz")
+    body = {"ids": [lic.id], "action": "loeschen"}
+    result = client.post("/api/licensing/positions/bulk/apply", json=body, headers=HEADERS)
+    assert result.status_code == 200, result.text
+    db.expire_all()
+    closed = db.get(InventoryPositionReview, pair.id)
+    assert closed is not None and closed.status == "erledigt"
+    assert closed.position_ids == [keep.id]
