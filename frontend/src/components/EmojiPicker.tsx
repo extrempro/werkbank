@@ -376,7 +376,7 @@ export function EmojiPicker({ value, onChange, label, disabled, size = "normal" 
           </div>
           {value && (
             <div className="emoji-foot">
-              <button type="button" className="button-link" onClick={() => finish("")}>
+              <button type="button" className="button button-ghost" onClick={() => finish("")}>
                 Emoji entfernen
               </button>
             </div>

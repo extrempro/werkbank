@@ -1,7 +1,7 @@
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { Feedback, FEEDBACK_SECONDS, type FeedbackMessage } from "./Feedback";
+import { Feedback, FEEDBACK_SECONDS, liftAboveBars, type FeedbackMessage } from "./Feedback";
 
 afterEach(() => {
   cleanup();
@@ -28,6 +28,44 @@ describe("Feedback", () => {
     expect(toast.closest("main")).toBeNull();
     act(() => vi.advanceTimersByTime(FEEDBACK_SECONDS * 1000));
     expect(screen.queryByRole("status")).toBeNull();
+  });
+
+  it("rückt über eine unten haftende Leiste und verdeckt ihre Knöpfe nicht", () => {
+    const bar = document.createElement("div");
+    bar.className = "form-actions";
+    document.body.appendChild(bar);
+    const height = window.innerHeight;
+    vi.spyOn(bar, "getBoundingClientRect").mockReturnValue({
+      top: height - 60,
+      bottom: height,
+      height: 60,
+      left: 0,
+      right: 800,
+      width: 800,
+      x: 0,
+      y: height - 60,
+      toJSON: () => ({}),
+    });
+    expect(liftAboveBars()).toBe(68);
+    render(<Host initial={{ kind: "status", text: "Gespeichert." }} />);
+    const region = screen.getByRole("status").closest<HTMLElement>(".feedback-region");
+    expect(region?.style.bottom).toBe("68px");
+    // Leiste weiter oben (nicht am Rand): kein Abstand
+    vi.spyOn(bar, "getBoundingClientRect").mockReturnValue({
+      top: 100,
+      bottom: 160,
+      height: 60,
+      left: 0,
+      right: 800,
+      width: 800,
+      x: 0,
+      y: 100,
+      toJSON: () => ({}),
+    });
+    expect(liftAboveBars()).toBe(0);
+    cleanup();
+    expect(region?.style.bottom).toBe("");
+    bar.remove();
   });
 
   it("pausiert, solange die Maus darauf steht", () => {

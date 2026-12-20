@@ -612,7 +612,6 @@ function History({ device }: { device: Hardware }) {
   );
 }
 
-/** Reiter Technik: Kenndaten aus NinjaOne, nur lesend. */
 /** Technische Daten des Modells aus Lenovo PSREF, mit Link und Abruf auf Zuruf. */
 function PsrefSection({
   device,
@@ -659,29 +658,40 @@ function PsrefSection({
   const highlights = psref ? psrefHighlights(psref) : [];
   const link = psref && psref.url.startsWith("https://psref.lenovo.com/") ? psref.url : null;
   return (
-    <details className="psref">
-      <summary>
-        <span className="psref-title">Lenovo PSREF</span>
-        <span className="small">
-          {psref
-            ? ` · ${psref.name || "Modell"} · ${PSREF_STATUS_LABELS[psref.status]}`
-            : " · noch nicht abgefragt"}
-        </span>
-      </summary>
-      {psref ? (
-        <p className="small">
-          {psref.checked_at && `Abgefragt ${formatDate(psref.checked_at)}`}
-          {link && (
+    <div className="tech-part" role="group" aria-labelledby="geraet-psref">
+      <div className="tech-part-head">
+        <h3 id="geraet-psref" className="sub-head">
+          Lenovo PSREF
+          {psref?.name && (
             <>
-              {psref.checked_at && " · "}
-              <a href={link} target="_blank" rel="noopener noreferrer">
-                Bei PSREF öffnen
-                <span className="visually-hidden"> (öffnet in neuem Tab)</span>
-              </a>
+              {" "}
+              <span className="tech-part-name">· {psref.name}</span>
             </>
           )}
-        </p>
-      ) : (
+        </h3>
+        <div className="panel-head-actions">
+          {psref && psref.status !== "ok" && (
+            <span className="pill pill-neutral">{PSREF_STATUS_LABELS[psref.status]}</span>
+          )}
+          {link && (
+            <a href={link} target="_blank" rel="noopener noreferrer">
+              Bei PSREF öffnen
+              <span className="visually-hidden"> (öffnet in neuem Tab)</span>
+            </a>
+          )}
+          {canEdit && lenovo && (
+            <button
+              type="button"
+              className="button button-secondary"
+              onClick={() => void refresh()}
+              disabled={busy}
+            >
+              {busy ? "Wird abgerufen …" : "Bei PSREF abrufen"}
+            </button>
+          )}
+        </div>
+      </div>
+      {!psref && (
         <p className="small">
           Für dieses Modell wurden noch keine Daten aus PSREF geholt. Abgefragt werden
           Lenovo-Geräte, deren Modell ein Maschinentyp ist, z. B. 10T700BTGE. Bei Monitoren liefert
@@ -692,7 +702,7 @@ function PsrefSection({
         <p className="field-error">Grund: {psref.error}</p>
       )}
       {highlights.length > 0 && (
-        <dl className="facts">
+        <dl className="facts facts-dense">
           {highlights.map((row) => (
             <div key={row.label}>
               <dt>{row.label}</dt>
@@ -702,9 +712,9 @@ function PsrefSection({
         </dl>
       )}
       {psref && psref.specs.length > 0 && (
-        <details>
+        <details className="inline-details">
           <summary>Alle Merkmale ({psref.specs.length})</summary>
-          <dl className="facts">
+          <dl className="facts facts-dense">
             {psref.specs.map((row, index) => (
               <div key={`${row.name}-${index}`}>
                 <dt>{row.name}</dt>
@@ -714,20 +724,8 @@ function PsrefSection({
           </dl>
         </details>
       )}
-      {canEdit && lenovo && (
-        <p>
-          <button
-            type="button"
-            className="button button-secondary"
-            onClick={() => void refresh()}
-            disabled={busy}
-          >
-            {busy ? "Wird abgerufen …" : "Bei PSREF abrufen"}
-          </button>
-        </p>
-      )}
       <Feedback message={message} onClose={() => setMessage(null)} />
-    </details>
+    </div>
   );
 }
 
@@ -741,13 +739,23 @@ function TechTab({
   onChange: (device: Hardware) => void;
 }) {
   const ninja = device.ninja;
+  const source = ninja
+    ? [
+        "nur lesend",
+        ninja.ninja_id !== null ? `NinjaOne-ID ${ninja.ninja_id}` : "",
+        ninja.seen_at ? `Abgleich ${formatDate(ninja.seen_at)}` : "",
+      ]
+        .filter(Boolean)
+        .join(" · ")
+    : "nur lesend";
+  const rows = ninja ? ninjaFactRows(ninja.facts, { onDevice: true }) : [];
   return (
     <section className="panel" aria-labelledby="geraet-technik">
       <div className="panel-head">
         <h2 id="geraet-technik">Technik</h2>
-        <span className="small">nur lesend, aus NinjaOne und Lenovo PSREF</span>
+        <span className="small">{source}</span>
       </div>
-      <div className="detail-body tech-list">
+      <div className="detail-body">
         {device.connected_to && (
           <p>
             Angeschlossen an{" "}
@@ -781,24 +789,16 @@ function TechTab({
                 Seit {formatDate(ninja.missing_since)} nicht mehr in NinjaOne.
               </p>
             )}
-            <p className="small">
-              Stand des letzten Abgleichs
-              {ninja.seen_at ? ` vom ${formatDate(ninja.seen_at)}` : ""}
-              {ninja.ninja_id !== null && (
-                <>
-                  {" "}
-                  · ID in NinjaOne <span className="mono">{ninja.ninja_id}</span>
-                </>
-              )}
-            </p>
-            <dl className="facts">
-              {ninjaFactRows(ninja.facts).map((row) => (
-                <div key={row.label}>
-                  <dt>{row.label}</dt>
-                  <dd className={row.mono ? "mono" : undefined}>{row.value}</dd>
-                </div>
-              ))}
-            </dl>
+            {rows.length > 0 && (
+              <dl className="facts facts-dense">
+                {rows.map((row) => (
+                  <div key={row.label}>
+                    <dt>{row.label}</dt>
+                    <dd className={row.mono ? "mono" : undefined}>{row.value}</dd>
+                  </div>
+                ))}
+              </dl>
+            )}
           </>
         )}
         <PsrefSection device={device} canEdit={canEdit} onChange={onChange} />

@@ -182,7 +182,7 @@ export function ChoiceCards<T extends string>({
   id,
   wide = true,
 }: {
-  legend: string;
+  legend: ReactNode;
   value: T | null;
   /** `preview`: kleines Bild über dem Namen (schmückend, für Screenreader verborgen) */
   options: readonly { value: T; label: string; hint?: string; preview?: ReactNode }[];

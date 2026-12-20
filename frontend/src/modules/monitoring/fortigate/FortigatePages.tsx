@@ -580,10 +580,13 @@ export function FortigatePoliciesPage({ roles }: { roles: readonly string[] }) {
         </p>
       )}
       {data && (
-        <p className="small fg-count" role="status">
-          {rows.length} von {mine.length} Policies auf {shownDevice || "–"}
-          {data.query && QUERY_HINT[data.query] ? ` · ${QUERY_HINT[data.query]}` : ""}
-        </p>
+        <div className="list-head">
+          <p className="small fg-count" role="status">
+            {rows.length} von {mine.length} Policies auf {shownDevice || "–"}
+            {data.query && QUERY_HINT[data.query] ? ` · ${QUERY_HINT[data.query]}` : ""}
+          </p>
+          {rows.length > 0 && <ColumnResetButton state={columns} />}
+        </div>
       )}
       {!data && !error && <p role="status">Wird geladen …</p>}
       <div
@@ -594,7 +597,6 @@ export function FortigatePoliciesPage({ roles }: { roles: readonly string[] }) {
         {data && rows.length === 0 && <p className="empty">Keine Policy passt zur Auswahl.</p>}
         {data && rows.length > 0 && (
           <>
-            <ColumnResetButton state={columns} />
             <div
               className="table-wrap card-wrap table-sticky fg-policy-wrap"
               role="region"
@@ -723,7 +725,7 @@ function PolicyRow({
       <th scope="row">
         <button
           type="button"
-          className="button-link fg-pick"
+          className="button-link link-title fg-pick"
           aria-pressed={selected}
           onClick={onPick}
         >
@@ -1144,12 +1146,15 @@ export function FortigateObjectsPage() {
         </p>
       )}
       {data && (
-        <p className="small fg-count" role="status">
-          {data.rows.length === 1 ? "1 Objekt" : `${data.rows.length} Objekte`}
-          {data.query && data.query !== "id" && QUERY_HINT[data.query]
-            ? ` · ${(QUERY_HINT[data.query] ?? "").replace(" (auch als Policy-ID)", "")}`
-            : ""}
-        </p>
+        <div className="list-head">
+          <p className="small fg-count" role="status">
+            {data.rows.length === 1 ? "1 Objekt" : `${data.rows.length} Objekte`}
+            {data.query && data.query !== "id" && QUERY_HINT[data.query]
+              ? ` · ${(QUERY_HINT[data.query] ?? "").replace(" (auch als Policy-ID)", "")}`
+              : ""}
+          </p>
+          {data.rows.length > 0 && <ColumnResetButton state={columns} />}
+        </div>
       )}
       {!data && !error && <p role="status">Wird geladen …</p>}
       <div className={detailLayout(Boolean(current))}>
@@ -1159,7 +1164,6 @@ export function FortigateObjectsPage() {
           )}
           {data && data.rows.length > 0 && (
             <>
-              <ColumnResetButton state={columns} />
               <div className="table-wrap card-wrap">
                 <table
                   ref={columnsRef}
@@ -1234,7 +1238,7 @@ function ObjectRow({
       <th scope="row">
         <button
           type="button"
-          className="button-link fg-pick"
+          className="button-link link-title fg-pick"
           aria-pressed={selected}
           onClick={onPick}
         >

@@ -16,7 +16,7 @@ from werkbank.modules.tenant.credentials import (
 )
 from werkbank.modules.tenant.models import TenantCredential
 
-MODULE_LABEL = "Tenant"
+MODULE_LABEL = "Microsoft 365"
 CREDENTIALS_LINK = "/m365/zugangsdaten"
 
 
@@ -34,27 +34,23 @@ def tenant_tasks(db: Session, user: CurrentUser, settings: Settings) -> list[Tas
     found = [level_for(days_left(expires_at, now), levels) for expires_at in dates]
     expired = sum(1 for level in found if level == LEVEL_EXPIRED)
     expiring = sum(1 for level in found if level in ATTENTION_LEVELS) - expired
-    tasks: list[TaskItem] = []
-    if expiring:
-        tasks.append(
-            TaskItem(
-                module=MODULE_LABEL,
-                title="Zertifikate und Secrets laufen bald ab",
-                subtitle=f"Ablauf in höchstens {levels[0]} Tagen: rechtzeitig erneuern",
-                link=CREDENTIALS_LINK,
-                count=expiring,
-                group="frist",
-            )
+    if not expired and not expiring:
+        return []
+    parts = [
+        f"{expired} abgelaufen" if expired else "",
+        f"{expiring} {'läuft' if expiring == 1 else 'laufen'} in höchstens {levels[0]} Tagen ab"
+        if expiring
+        else "",
+    ]
+    return [
+        TaskItem(
+            module=MODULE_LABEL,
+            area="Zertifikate & Secrets",
+            title="Zugangsdaten erneuern",
+            subtitle=", ".join(part for part in parts if part)
+            + ": erneuern oder, wenn nicht mehr gebraucht, in Entra entfernen",
+            link=CREDENTIALS_LINK,
+            count=expired + expiring,
+            group="frist",
         )
-    if expired:
-        tasks.append(
-            TaskItem(
-                module=MODULE_LABEL,
-                title="Zertifikate und Secrets sind abgelaufen",
-                subtitle="Erneuern oder, wenn nicht mehr gebraucht, in Entra entfernen",
-                link=CREDENTIALS_LINK,
-                count=expired,
-                group="frist",
-            )
-        )
-    return tasks
+    ]

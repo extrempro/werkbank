@@ -49,7 +49,17 @@ describe("App", () => {
     );
     // Das Handbuch steht im Kontomenü, nicht in der Bereichsleiste
     expect(within(bar).queryByRole("link", { name: "Handbuch" })).toBeNull();
-    expect(screen.getByRole("link", { name: "Meine Aufgaben" })).toHaveAttribute("href", "/");
+    // Aufgaben öffnen ein Fenster wie die Glocke, mit dem Weg zur Startseite
+    const tasksButton = screen.getByRole("button", { name: "Meine Aufgaben" });
+    expect(tasksButton).toHaveAttribute("aria-expanded", "false");
+    fireEvent.click(tasksButton);
+    const panel = screen.getByRole("region", { name: "Meine Aufgaben" });
+    expect(
+      within(panel).getByRole("link", { name: "Alle Aufgaben auf der Startseite" }),
+    ).toHaveAttribute("href", "/");
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(tasksButton).toHaveAttribute("aria-expanded", "false");
+    expect(tasksButton).toHaveFocus();
     fireEvent.click(screen.getByRole("button", { name: "Menü einklappen" }));
     expect(screen.queryByRole("navigation", { name: "Seiten: Start" })).toBeNull();
     expect(screen.getByRole("button", { name: "Menü ausklappen" })).toHaveAttribute(
@@ -97,7 +107,7 @@ describe("App", () => {
       ),
     );
     render(<App />);
-    const link = await screen.findByRole("link", { name: "Meine Aufgaben: 2 offen" });
+    const link = await screen.findByRole("button", { name: "Meine Aufgaben: 2 offen" });
     // Die Aufgabe ist erledigt; nach der Änderung verschwindet der Zähler.
     tasks = [];
     act(() => notifyTasksChanged());

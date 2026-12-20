@@ -26,7 +26,6 @@ import { BUDGET_PARTNERS_PATH } from "../../navigation";
 import {
   applyPartnerBulk,
   BUDGET_EDITOR_ROLES,
-  deletePartner,
   exportPartners,
   previewPartnerBulk,
   type PartnerBulk,
@@ -36,8 +35,9 @@ import {
   updatePartner,
   type Partner,
 } from "./api";
-import { BudgetHead, DeleteButton, ReadOnlyNote, useRevealOnMount } from "./shared";
+import { BudgetHead, ReadOnlyNote, useRevealOnMount } from "./shared";
 import { Feedback } from "../../components/Feedback";
+import { Icon } from "../../components/Icon";
 
 interface FormProps {
   /** null: neuen Partner anlegen. */
@@ -46,7 +46,7 @@ interface FormProps {
   onCancel: () => void;
 }
 
-function PartnerForm({ partner, onSaved, onCancel }: FormProps) {
+export function PartnerForm({ partner, onSaved, onCancel }: FormProps) {
   const reveal = useRevealOnMount<HTMLElement>();
   const [name, setName] = useState(partner?.name ?? "");
   const [contractPartner, setContractPartner] = useState(partner?.is_contract_partner ?? true);
@@ -314,9 +314,10 @@ export function PartnersPage({ roles }: { roles: readonly string[] }) {
                 <p>
                   <button
                     type="button"
-                    className="button-link"
+                    className="button button-ghost with-icon"
                     onClick={() => void exportRows(body.ids)}
                   >
+                    <Icon name="herunterladen" small />
                     Ganze Liste als Excel
                   </button>
                 </p>
@@ -396,8 +397,9 @@ export function PartnersPage({ roles }: { roles: readonly string[] }) {
         title="Partner"
         sub={
           <>
-            Firmen, mit denen Verträge bestehen oder die Rechnungen stellen. Partner werden nicht
-            gelöscht, sondern stillgelegt.
+            Firmen, mit denen Verträge bestehen oder die Rechnungen stellen. Ein Klick öffnet die
+            Firma mit allen Verträgen, Posten und Rechnungen; dort bearbeitest du sie. Partner mit
+            Bezügen legst du still, löschen geht nur ohne.
           </>
         }
       />
@@ -535,7 +537,6 @@ export function PartnersPage({ roles }: { roles: readonly string[] }) {
                 <SortHeader state={sortGroup} sortKey="stand">
                   Stand
                 </SortHeader>
-                {canEdit && <th scope="col">Aktion</th>}
               </tr>
             </thead>
             {buckets.map((bucket) => {
@@ -544,7 +545,7 @@ export function PartnersPage({ roles }: { roles: readonly string[] }) {
                 <tbody key={bucket.key || "alle"}>
                   {sortGroup.group !== "keine" && (
                     <GroupHead
-                      colSpan={canEdit ? 8 : 5}
+                      colSpan={canEdit ? 7 : 5}
                       title={bucket.key}
                       meta={noun(bucket.rows.length)}
                       open={open}
@@ -595,34 +596,6 @@ export function PartnersPage({ roles }: { roles: readonly string[] }) {
                             {partner.active ? "aktiv" : "stillgelegt"}
                           </span>
                         </td>
-                        {canEdit && (
-                          <td>
-                            <span className="budget-row-actions">
-                              <button
-                                type="button"
-                                className="button button-secondary"
-                                aria-label={`${partner.name} bearbeiten`}
-                                onClick={() => {
-                                  setStatus(null);
-                                  setEditing(partner);
-                                }}
-                              >
-                                Bearbeiten
-                              </button>
-                              <DeleteButton
-                                what={`Partner ${partner.name}`}
-                                run={() => deletePartner(partner.id)}
-                                onDeleted={() => {
-                                  setPartners(
-                                    (partners ?? []).filter((entry) => entry.id !== partner.id),
-                                  );
-                                  closeForm();
-                                  setStatus(`${partner.name} ist gelöscht.`);
-                                }}
-                              />
-                            </span>
-                          </td>
-                        )}
                       </tr>
                     ))}
                 </tbody>

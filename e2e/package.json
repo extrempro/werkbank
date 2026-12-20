@@ -1,14 +1,14 @@
 {
   "name": "werkbank-e2e",
   "private": true,
-  "version": "0.276.1",
+  "version": "0.301.2",
   "type": "module",
   "scripts": {
     "test": "playwright test"
   },
   "devDependencies": {
     "@axe-core/playwright": "^4.14.1",
-    "@lhci/cli": "^0.16.0",
+    "@lhci/cli": "^0.17.0",
     "@playwright/test": "^1.65.2",
     "@types/node": "^26.6.11",
     "typescript": "~6.0.3"

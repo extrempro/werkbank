@@ -110,6 +110,22 @@ def test_parse_response_and_product_id() -> None:
     assert mtm_from_product("MONITORS/THINKVISION/T24I-2L/62B0/V9AB12CD34") == ""
     assert mtm_from_product("X/62B0/62B0MAR2EU/62B0MAR2EV", "62B0MAR2EV") == "62B0MAR2EU"
     assert mtm_from_product("X/21ML/62B0MAR2EU") == ""
+    # Lenovo schreibt oft nur den Modellteil (sechs Zeichen) nach dem Maschinentyp
+    beispiel = "MONITORS-AND-PROJECTORS/LCD-MONITORS/BEISPIEL-MONITOR-24/1A2B/C3D4EF/PF0TEST1"
+    assert mtm_from_product(beispiel, "PF0TEST1") == "1A2BC3D4EF"
+    assert mtm_from_product(beispiel.lower() + "/", "pf0test1") == "1A2BC3D4EF"
+    # … aber nur mit bekannter Seriennummer am Ende: sonst könnte es die Seriennummer sein
+    assert mtm_from_product(beispiel) == ""
+    assert mtm_from_product("X/Y/1A2B/AB12CD") == ""
+    assert mtm_from_product("X/Y/1A2B/AB12CD", "AB12CD") == ""
+    assert mtm_from_product("X/Y/1A2B/AB12CD/", "AB12CD") == ""
+    assert mtm_from_product("X/Y/1A2B/AB12CD/AB12CD", "AB12CD") == ""
+    assert mtm_from_product("X/1A2/C3D4EF/PF0TEST1", "PF0TEST1") == ""
+    # Nur ASCII: keine Umdeutung über Großschreibung (Ligatur, punktloses i)
+    assert mtm_from_product("X/Y/1A\ufb00/C3D4EF/PF0TEST1", "PF0TEST1") == ""
+    assert mtm_from_product("X/Y/1A2B/C3D4E\u0131/PF0TEST1", "PF0TEST1") == ""
+    # Gelesen wird nur, was gespeichert wird (gekürzt auf 200 Zeichen)
+    assert mtm_from_product("A" * 300 + "/1A2B/1A2BC3D4EF") == ""
     assert mtm_from_product(None) == ""
     broken = parse_response(
         [{"Serial": "X1234", "Warranty": [{"End": "kein Datum"}, "x"], "Purchased": "0001-01-01"}]
@@ -299,11 +315,20 @@ class FakeProducts:
         self.calls.append(list(serials))
         if self.fail:
             raise LenovoError("Lenovo lehnt die Client-ID für diese Abfrage ab.")
-        return {
+        found = {
             serial.upper(): f"MONITORS/THINKVISION/T24I-2L/62B0/62B0MAR2EU/{serial}"
             for serial in serials
             if serial.startswith("VN")
         }
+        # Kurzform: nach dem Maschinentyp nur der Modellteil
+        found.update(
+            {
+                serial.upper(): f"MONITORS/LCD-MONITORS/BEISPIEL-24/1A2B/C3D4EF/{serial}"
+                for serial in serials
+                if serial.startswith("VS")
+            }
+        )
+        return found
 
 
 class FakeFetcher:
@@ -445,6 +470,20 @@ def test_monitor_mtm_from_product_query(db: Session, tmp_path: Path) -> None:
 
 
 @pytest.mark.db
+def test_monitor_mtm_from_short_product_id(db: Session, tmp_path: Path) -> None:
+    """Lenovo nennt nach dem Maschinentyp nur den Modellteil: beides zusammen ist das MTM."""
+    monitor = hardware(db, "Monitor", "Lenovo", "Beispiel 24", "VS000001")
+    settings = enable(db, tmp_path)
+    fake, products = FakeFetcher(), FakeProducts()
+    assert run_lenovo(db, settings, fake, pause=0, product_fetcher=products) == {"ok": 1}
+    db.expire_all()
+    entry = db.get(InventoryWarranty, monitor.id)
+    assert entry is not None and (entry.mtm, entry.mtm_error) == ("1A2BC3D4EF", "")
+    model = db.get(InventoryModel, monitor.model_id)
+    assert model is not None and model.psref_mtm == "1A2BC3D4EF"
+
+
+@pytest.mark.db
 def test_psref_button_asks_lenovo_for_the_monitor_mtm(db: Session, tmp_path: Path) -> None:
     monitor = hardware(db, "Monitor", "Lenovo", "T24i-2L", "VNA00001")
     settings = enable(db, tmp_path)
@@ -498,6 +537,7 @@ def test_psref_button_asks_lenovo_for_the_monitor_mtm(db: Session, tmp_path: Pat
     # Gleich noch einmal: erst nach einer Minute
     again = editor.post(f"{BASE}/hardware/{other.id}/psref", headers=HEADERS)
     assert again.status_code == 429
+    assert "bei Lenovo abgefragt" in again.json()["detail"]
 
 
 @pytest.mark.db

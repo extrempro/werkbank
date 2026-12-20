@@ -1,14 +1,19 @@
 import { useEffect, useState } from "react";
 import { errorText } from "../api";
 import {
+  applyPreset,
+  areaSummary,
   fetchNotificationSettings,
   groupByModule,
+  NOTIFICATION_PRESETS,
   saveNotificationSettings,
   toggleChannel,
   type Channel,
   type NotificationChannels,
   type NotificationKind,
+  type NotificationPreset,
 } from "../notifications";
+import { useConfirm } from "./ConfirmDialog";
 import { playTone, toneFor, toneLabel, TONES, type SoundSettings, type ToneId } from "../sounds";
 import { PHONE_QUERY, useMediaQuery } from "./FilterBar";
 import { Feedback } from "./Feedback";
@@ -83,6 +88,9 @@ export function NotificationPreferences({ sounds, onTone }: Props) {
   const [failed, setFailed] = useState(false);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<{ kind: "status" | "alert"; text: string } | null>(null);
+  // Bereiche in der Tabelle: anfangs zu, der Kopf zeigt den Stand; aufgeklappte merkt sich die Seite
+  const [openAreas, setOpenAreas] = useState<ReadonlySet<string>>(new Set());
+  const [confirm, confirmDialog] = useConfirm();
 
   useEffect(() => {
     let active = true;
@@ -115,13 +123,54 @@ export function NotificationPreferences({ sounds, onTone }: Props) {
     if (!kinds) {
       return;
     }
-    const before = kinds;
+    void save(toggleChannel(kinds, kind, channel, on), kinds);
+  };
+
+  const presetAvailable = (preset: NotificationPreset): boolean =>
+    (!preset.mail || available("mail")) &&
+    (!preset.push || available("push")) &&
+    (preset.id !== "alle" || available("mail") || available("teams") || available("push"));
+
+  const askPreset = (preset: NotificationPreset) => {
+    if (!kinds) {
+      return;
+    }
+    const current = kinds;
+    confirm(
+      {
+        title: `Alle Arten auf „${preset.label}“ stellen?`,
+        text: `Das gilt für alle ${current.length} Arten in allen Bereichen und ersetzt deine bisherigen Häkchen. Einzelne Arten kannst du danach wieder anpassen.`,
+        action: "Übernehmen",
+      },
+      () =>
+        save(
+          applyPreset(current, preset, {
+            mail: available("mail"),
+            teams: available("teams"),
+            push: available("push"),
+          }),
+          current,
+        ),
+    );
+  };
+
+  const toggleArea = (module: string) =>
+    setOpenAreas((previous) => {
+      const next = new Set(previous);
+      if (next.has(module)) {
+        next.delete(module);
+      } else {
+        next.add(module);
+      }
+      return next;
+    });
+
+  const save = (next: NotificationKind[], before: NotificationKind[]) => {
     // Sofort anzeigen; schlägt das Speichern fehl, gilt wieder der alte Stand
-    const next = toggleChannel(kinds, kind, channel, on);
     setKinds(next);
     setBusy(true);
     setMessage(null);
-    saveNotificationSettings(next)
+    return saveNotificationSettings(next)
       .then((result) => {
         setKinds(result.kinds);
         setChannels(result.channels);
@@ -145,11 +194,8 @@ export function NotificationPreferences({ sounds, onTone }: Props) {
       </div>
       <div className="detail-body settings-form">
         <p>
-          Die Glocke oben meldet, was sich in deinen Bereichen getan hat. Per Mail und in Teams
-          bekommst du höchstens alle 15 Minuten eine Sammelnachricht mit der Zahl der neuen
-          Benachrichtigungen und einem Link, ohne Inhalte. Push kommt nach wenigen Minuten auf deine
-          angemeldeten Geräte und nennt nur Bereich und Anzahl. Mail, Teams und Push sind anfangs
-          aus. Den Ton je Bereich wählst du hier, ob Töne erklingen, unter „Töne“.
+          Die Glocke meldet, was sich in deinen Bereichen getan hat. Mail, Teams und Push sind nur
+          kurze Sammelhinweise ohne Inhalte; mehr dazu steht in der Hilfe.
         </p>
         {failed && (
           <p role="alert" className="hint-box hint-bad">
@@ -174,6 +220,22 @@ export function NotificationPreferences({ sounds, onTone }: Props) {
           </p>
         )}
         {channels?.push && <PushDevices />}
+        {kinds && kinds.length > 0 && (
+          <div className="notify-presets" role="group" aria-label="Schnell einstellen">
+            <span className="small">Schnell einstellen:</span>
+            {NOTIFICATION_PRESETS.filter(presetAvailable).map((preset) => (
+              <button
+                key={preset.id}
+                type="button"
+                className="button button-secondary button-dense"
+                disabled={busy}
+                onClick={() => askPreset(preset)}
+              >
+                {preset.label}
+              </button>
+            ))}
+          </div>
+        )}
         {kinds && kinds.length > 0 && phone && (
           <div className="notify-phone">
             {groupByModule(kinds).map(([module, entries]) => (
@@ -251,42 +313,53 @@ export function NotificationPreferences({ sounds, onTone }: Props) {
                   <tr>
                     <th scope="colgroup" colSpan={COLUMNS.length + 1} className="notify-module">
                       <span className="notify-module-head">
-                        <span>{module}</span>
+                        <button
+                          type="button"
+                          className="notify-area-toggle"
+                          aria-expanded={openAreas.has(module)}
+                          onClick={() => toggleArea(module)}
+                        >
+                          <Icon name="weiter" small />
+                          <span>{module}</span>
+                          <span className="small notify-area-summary">{areaSummary(entries)}</span>
+                        </button>
                         <AreaTone module={module} sounds={sounds} onTone={onTone} />
                       </span>
                     </th>
                   </tr>
-                  {entries.map((entry) => (
-                    <tr key={entry.kind}>
-                      <th scope="row" className="notify-label">
-                        {entry.label}
-                      </th>
-                      {COLUMNS.map((column) => (
-                        <td key={column.channel} className="notify-col">
-                          <input
-                            type="checkbox"
-                            className="check"
-                            aria-label={`${entry.label}: ${column.label}`}
-                            checked={entry[column.channel]}
-                            disabled={
-                              busy ||
-                              !available(column.channel) ||
-                              (column.channel !== "enabled" && !entry.enabled)
-                            }
-                            onChange={(event) =>
-                              toggle(entry.kind, column.channel, event.target.checked)
-                            }
-                          />
-                        </td>
-                      ))}
-                    </tr>
-                  ))}
+                  {openAreas.has(module) &&
+                    entries.map((entry) => (
+                      <tr key={entry.kind}>
+                        <th scope="row" className="notify-label">
+                          {entry.label}
+                        </th>
+                        {COLUMNS.map((column) => (
+                          <td key={column.channel} className="notify-col">
+                            <input
+                              type="checkbox"
+                              className="check"
+                              aria-label={`${entry.label}: ${column.label}`}
+                              checked={entry[column.channel]}
+                              disabled={
+                                busy ||
+                                !available(column.channel) ||
+                                (column.channel !== "enabled" && !entry.enabled)
+                              }
+                              onChange={(event) =>
+                                toggle(entry.kind, column.channel, event.target.checked)
+                              }
+                            />
+                          </td>
+                        ))}
+                      </tr>
+                    ))}
                 </tbody>
               ))}
             </table>
           </div>
         )}
         <Feedback message={message} onClose={() => setMessage(null)} />
+        {confirmDialog}
       </div>
     </section>
   );

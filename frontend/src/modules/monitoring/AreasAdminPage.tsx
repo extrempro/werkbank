@@ -322,7 +322,11 @@ function AreaList({
               {data.areas.map((area) => (
                 <tr key={area.id} {...rowLink({ onOpen: () => onEdit(area) })}>
                   <th scope="row">
-                    <button type="button" className="button-link" onClick={() => onEdit(area)}>
+                    <button
+                      type="button"
+                      className="button-link link-title"
+                      onClick={() => onEdit(area)}
+                    >
                       {area.name}
                     </button>
                   </th>

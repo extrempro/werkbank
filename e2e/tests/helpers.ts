@@ -249,6 +249,22 @@ export async function chooseFilter(page: Page, label: string, option: string) {
   }
 }
 
+/** Sortieren oder Gruppieren wählen; am Handy über den Knopf „Ansicht“ und sein Blatt. */
+export async function chooseView(
+  page: Page,
+  label: "Sortieren" | "Gruppieren",
+  value: string,
+) {
+  if (isPhone(page)) {
+    await page.getByRole("button", { name: /^Ansicht/ }).click();
+    const sheet = page.getByRole("dialog", { name: "Ansicht" });
+    await sheet.getByLabel(label).selectOption(value);
+    await sheet.getByRole("button", { name: "Fertig" }).click();
+  } else {
+    await page.getByLabel(label).selectOption(value);
+  }
+}
+
 /** Bestätigungsdialog abwarten, optional auf Barrierefreiheit prüfen und mit `action` bestätigen. */
 export async function confirmDialog(
   page: Page,

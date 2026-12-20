@@ -75,7 +75,7 @@ export function NameList({
       {limit === undefined && all.length > DETAIL_LIMIT && (
         <button
           type="button"
-          className="button-link fg-names-toggle"
+          className="button button-ghost button-dense fg-names-toggle"
           aria-expanded={expanded}
           onClick={() => setExpanded(!expanded)}
         >

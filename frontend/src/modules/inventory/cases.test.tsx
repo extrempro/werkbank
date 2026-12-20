@@ -123,6 +123,30 @@ describe("Vorgänge: Hilfsfunktionen", () => {
       { label: "Hersteller und Modell", value: "A", mono: false },
     ]);
   });
+
+  it("lässt am Gerät weg, was schon im Kopf steht oder doppelt wäre", () => {
+    const facts = {
+      hostname: "NB-1",
+      serial: "SN-1",
+      maker: "A",
+      model: "M",
+      name: "Gerät 1",
+      kind: "Windows-Laptop",
+      role: "Windows-Laptop",
+      os: "Windows 11",
+      last_seen: "2026-12-01T08:00:00Z",
+    };
+    expect(ninjaFactRows(facts, { onDevice: true }).map((row) => row.label)).toEqual([
+      "Hostname",
+      "Betriebssystem",
+      "Geräterolle",
+    ]);
+    // Weicht der Typ von der Rolle ab, bleibt er stehen
+    const other = ninjaFactRows({ ...facts, kind: "Server" }, { onDevice: true });
+    expect(other.map((row) => row.label)).toContain("Typ laut NinjaOne");
+    // In Vorgängen bleibt alles
+    expect(ninjaFactRows(facts).map((row) => row.label)).toContain("Seriennummer");
+  });
 });
 
 describe("Vorgänge: Seite", () => {

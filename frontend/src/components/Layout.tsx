@@ -53,6 +53,8 @@ import {
   BUDGET_IMPORT_PATH,
   BUDGET_CONTRACTS_PATH,
   BUDGET_INVOICES_PATH,
+  BUDGET_INVOICES_QUICK_PATH,
+  BUDGET_ANNUAL_PLAN_PATH,
   BUDGET_PLANNING_PATH,
   BUDGET_STATISTICS_PATH,
   BUDGET_ITEMS_PATH,
@@ -84,6 +86,8 @@ import {
   INVENTORY_POSITIONS_PATH,
   INVENTORY_WORKPLACES_PATH,
   SOFTWARE_PATH,
+  RESPONSIBILITIES_PATH,
+  RESPONSIBILITY_ROLES_PATH,
   LICENSES_PATH,
   LICENSING_DEVIATIONS_PATH,
   LICENSING_CASES_PATH,
@@ -176,6 +180,8 @@ import { PositionDetailPage, PositionsPage } from "../modules/inventory/Position
 import { parseSoftwarePath } from "../modules/software/api";
 import { SoftwareDetailPage } from "../modules/software/SoftwareDetailPage";
 import { SoftwarePage } from "../modules/software/SoftwarePage";
+import { ResponsibilitiesPage } from "../modules/responsibilities/ResponsibilitiesPage";
+import { RolesPage as ResponsibilityRolesPage } from "../modules/responsibilities/RolesPage";
 import { WorkplaceDetailPage, WorkplacesPage } from "../modules/inventory/WorkplacesPage";
 import { MasterDataPage } from "../modules/inventory/MasterDataPage";
 import { parseProjectPath } from "../modules/projects/api";
@@ -197,6 +203,7 @@ import { useMediaQuery } from "./FilterBar";
 import { HelpProvider, topicLink } from "../help/HelpContext";
 import { pageTopics } from "../help/terms";
 import { NotificationBell } from "./NotificationBell";
+import { TasksButton, TasksSheet } from "./TasksPanel";
 import { NotFoundPage } from "../pages/NotFoundPage";
 import { SEARCH_PATH, SearchPage } from "../pages/SearchPage";
 import { PlaceholderPage } from "../pages/PlaceholderPage";
@@ -217,9 +224,11 @@ import { ImportDetailPage } from "../modules/budget/ImportDetailPage";
 import { ImportsPage } from "../modules/budget/ImportsPage";
 import { ContractsPage } from "../modules/budget/ContractsPage";
 import { InvoicesPage } from "../modules/budget/InvoicesPage";
+import { QuickInvoicesPage } from "../modules/budget/QuickInvoicesPage";
 import { ItemsPage as BudgetItemsPage } from "../modules/budget/ItemsPage";
 import { PartnerDetailPage } from "../modules/budget/PartnerDetailPage";
 import { PlanningPage } from "../modules/budget/PlanningPage";
+import { AnnualPlanPage } from "../modules/budget/AnnualPlanPage";
 import { StatisticsPage } from "../modules/budget/StatisticsPage";
 import { PartnersPage } from "../modules/budget/PartnersPage";
 import { CredentialsPage } from "../modules/tenant/CredentialsPage";
@@ -449,10 +458,10 @@ export function Layout({ me }: LayoutProps) {
       go(area.home);
     }
   };
-  const onTasks = () => {
-    go("/");
-    window.setTimeout(() => document.getElementById("aufgaben")?.focus(), 0);
-  };
+  // Handy: „Aufgaben“ in der Leiste unten öffnet ein Blatt mit den Aufgaben
+  const [tasksOpen, setTasksOpen] = useState(false);
+  const onTasks = () => setTasksOpen(true);
+  const closeTasks = useCallback(() => setTasksOpen(false), []);
 
   // Besuchte Seiten der Navigation merken (Start selbst nicht).
   const visited = current && path !== "/" ? path : null;
@@ -703,6 +712,13 @@ export function Layout({ me }: LayoutProps) {
     page = <IssuesPage issueId={issueRoute.id} roles={me.roles} />;
   } else if (returnRoute !== null && items.some((item) => item.path === INVENTORY_RETURNS_PATH)) {
     page = <ReturnsPage returnId={returnRoute.id} roles={me.roles} />;
+  } else if (path === RESPONSIBILITIES_PATH && current) {
+    page = <ResponsibilitiesPage />;
+  } else if (
+    path === RESPONSIBILITY_ROLES_PATH &&
+    items.some((item) => item.path === RESPONSIBILITIES_PATH)
+  ) {
+    page = <ResponsibilityRolesPage roles={me.roles} />;
   } else if (path === INVENTORY_STATISTICS_PATH && current) {
     page = <InventoryStatisticsPage />;
   } else if (path === INVENTORY_MERGE_PATH && current) {
@@ -812,10 +828,18 @@ export function Layout({ me }: LayoutProps) {
     page = <ContractsPage roles={me.roles} />;
   } else if (contractId !== null && items.some((item) => item.path === BUDGET_CONTRACTS_PATH)) {
     page = <ContractsPage roles={me.roles} selectedId={contractId} />;
+  } else if (path === BUDGET_ANNUAL_PLAN_PATH && current) {
+    page = <AnnualPlanPage roles={me.roles} />;
   } else if (path === BUDGET_PLANNING_PATH && current) {
     page = <PlanningPage />;
   } else if (path === BUDGET_STATISTICS_PATH && current) {
     page = <StatisticsPage roles={me.roles} />;
+  } else if (
+    path === BUDGET_INVOICES_QUICK_PATH &&
+    items.some((item) => item.path === BUDGET_INVOICES_PATH)
+  ) {
+    // Unterseite ohne eigenen Menüpunkt; der Server prüft, ob du Rechnungen erfassen darfst
+    page = <QuickInvoicesPage roles={me.roles} />;
   } else if (path === BUDGET_INVOICES_PATH && current) {
     page = <InvoicesPage roles={me.roles} />;
   } else if (invoiceId !== null && items.some((item) => item.path === BUDGET_INVOICES_PATH)) {
@@ -932,22 +956,7 @@ export function Layout({ me }: LayoutProps) {
               <Icon name="rueckmeldung" />
             </button>
             <NotificationBell path={path} />
-            <a
-              className="header-tasks"
-              href="/"
-              aria-label={taskCount > 0 ? `Meine Aufgaben: ${taskCount} offen` : "Meine Aufgaben"}
-              onClick={(event) => {
-                event.preventDefault();
-                onTasks();
-              }}
-            >
-              <Icon name="aufgaben" />
-              {taskCount > 0 && (
-                <span className="header-tasks-count" aria-hidden="true">
-                  {taskCount}
-                </span>
-              )}
-            </a>
+            <TasksButton tasks={tasks} />
             <AccountMenu
               me={me}
               newsUnseen={newsUnseen}
@@ -1031,9 +1040,11 @@ export function Layout({ me }: LayoutProps) {
           onNavigate={go}
           onSearch={() => setSearchOpen(true)}
           onTasks={onTasks}
+          tasksOpen={tasksOpen}
           extraFor={(area, navigateTo) => ticketBarFor(area, "sheet", navigateTo)}
         />
         {searchOpen && <QuickSearch areas={areas} onClose={closeSearch} onNavigate={go} />}
+        {tasksOpen && <TasksSheet tasks={tasks} onClose={closeTasks} />}
         {feedbackOpen && (
           <FeedbackDialog
             page={path}

@@ -4,7 +4,7 @@ import { CURRENT_VERSION } from "./releaseInfo";
 
 export type FeedbackKind = "fehler" | "idee";
 export type FeedbackStatus = "neu" | "in_arbeit" | "erledigt" | "abgelehnt";
-export type FeedbackFilter = "offen" | "fehler" | "idee" | "erledigt" | "alle";
+export type FeedbackFilter = "offen" | "neu" | "antwort" | "fehler" | "idee" | "erledigt" | "alle";
 
 export const FEEDBACK_PATH = "/konto/rueckmeldungen";
 export const FEEDBACK_ADMIN_PATH = ADMIN_FEEDBACK_PATH;
@@ -30,6 +30,8 @@ export const FEEDBACK_STATUS: Record<FeedbackStatus, { label: string; pill: stri
 
 export const FEEDBACK_FILTERS: { id: FeedbackFilter; label: string }[] = [
   { id: "offen", label: "Offen" },
+  { id: "neu", label: "Neu" },
+  { id: "antwort", label: "Neue Antwort" },
   { id: "fehler", label: "Fehler" },
   { id: "idee", label: "Ideen" },
   { id: "erledigt", label: "Abgeschlossen" },
@@ -42,6 +44,8 @@ export interface FeedbackReply {
   author_oid?: string | null;
   text: string;
   created_at: string;
+  /** it: Antwort der IT; person: Antwort der Person, die gemeldet hat */
+  side?: "it" | "person";
 }
 
 export interface FeedbackSummary {
@@ -55,6 +59,8 @@ export interface FeedbackSummary {
   user_oid?: string | null;
   has_screenshot: boolean;
   replies: number;
+  /** Die letzte Antwort ist von der Person: die IT ist wieder dran */
+  new_answer?: boolean;
   created_at: string;
 }
 
@@ -246,6 +252,16 @@ export function setFeedbackStatus(id: number, status: FeedbackStatus): Promise<F
 
 export function replyFeedback(id: number, text: string): Promise<Feedback> {
   return postJson(`/api/feedback/${id}/replies`, { text }, { quiet: true });
+}
+
+/** Antwort der Person auf ihre eigene, noch offene Rückmeldung. */
+export function answerMyFeedback(id: number, text: string): Promise<Feedback> {
+  return postJson(`/api/feedback/${id}/my-replies`, { text }, { quiet: true });
+}
+
+/** Abgeschlossen: erledigt oder nicht umgesetzt; dann gibt es keine Antwort mehr. */
+export function feedbackClosed(status: FeedbackStatus): boolean {
+  return status === "erledigt" || status === "abgelehnt";
 }
 
 export function screenshotUrl(id: number): string {

@@ -6,6 +6,7 @@ oder ausgeliefert.
 """
 
 import json
+import re
 from typing import Any
 
 # Größte Seite: Zeichen des JSON, Tiefe der Verschachtelung, Zahl der Bausteine
@@ -27,8 +28,12 @@ REF_KINDS = (
     "vertrag",
     "software",
     "bestandteil",
+    "laufwerk",
+    "team",
 )
-LIVE_KINDS = ("tickets", "geraete", "projekt", "vertraege")
+# Kennung eines Verweises: nur ASCII-Ziffern ohne führende Null
+REF_ID = re.compile(r"[1-9][0-9]{0,11}")
+LIVE_KINDS = ("tickets", "geraete", "projekt", "vertraege", "zustaendigkeiten")
 CALLOUT_KINDS = ("info", "warnung", "erfolg")
 
 
@@ -116,7 +121,8 @@ _NODES: dict[str, dict[str, Any]] = {
     "callout": {"kind": lambda v: v in CALLOUT_KINDS},
     "werkbankRef": {
         "kind": lambda v: v in REF_KINDS,
-        "id": lambda v: isinstance(v, str) and v.isdigit() and 0 < len(v) <= 12,
+        # Nur ASCII-Ziffern ohne führende Null (isdigit nähme auch hochgestellte und breite)
+        "id": lambda v: isinstance(v, str) and REF_ID.fullmatch(v) is not None,
     },
     "liveBlock": {
         "kind": lambda v: v in LIVE_KINDS,
@@ -128,6 +134,7 @@ _NODES: dict[str, dict[str, Any]] = {
         "hwkind": _opt_id,
         "project": _opt_id,
         "months": lambda v: v is None or v in (3, 6, 12),
+        "subject": _opt_id,
     },
     "bitwarden": {"items": _valid_vault_items},
     # Inhaltsverzeichnis: Überschriften bis Ebene, nummeriert

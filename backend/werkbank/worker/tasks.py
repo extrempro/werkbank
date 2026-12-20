@@ -78,6 +78,9 @@ from werkbank.modules.monitoring.zabbix.collector import (
     ZABBIX_JOB_INTERVAL,
     zabbix_job,
 )
+from werkbank.modules.responsibilities.teams import SYNC_INTERVAL as TEAMS_SYNC_INTERVAL
+from werkbank.modules.responsibilities.teams import SYNC_JOB as TEAMS_SYNC
+from werkbank.modules.responsibilities.teams import sync_job as teams_sync_job
 from werkbank.modules.software.lifecycle_api import CLEAR_INTERVAL as SOFTWARE_CLEAR_INTERVAL
 from werkbank.modules.software.lifecycle_api import CLEAR_JOB as SOFTWARE_CLEAR
 from werkbank.modules.software.lifecycle_api import clear_job as software_clear_job
@@ -211,6 +214,7 @@ from werkbank.modules.licensing import bulk_api as _licensing_bulk  # noqa: E402
 from werkbank.modules.licensing import cases_api as _licensing_cases  # noqa: E402, F401
 from werkbank.modules.m365_config import bulk_api as _m365_bulk  # noqa: E402, F401
 from werkbank.modules.m365_config import settings_bulk_api as _m365_settings_bulk  # noqa: E402, F401
+from werkbank.modules.responsibilities import api as _responsibilities_bulk  # noqa: E402, F401
 from werkbank.modules.tickets import bulk_api as _tickets_bulk  # noqa: E402, F401
 
 REGISTRY: dict[str, JobType] = {
@@ -258,6 +262,7 @@ def build_registry(settings: Settings) -> dict[str, JobType]:
         registry[SOFTWARE_SYNC] = JobType(
             handler=software_sync_job, interval=SOFTWARE_SYNC_INTERVAL
         )
+        registry[TEAMS_SYNC] = JobType(handler=teams_sync_job, interval=TEAMS_SYNC_INTERVAL)
         registry[FETCH_MESSAGES] = JobType(
             handler=fetch_messages_job,
             interval=timedelta(hours=max(settings.message_center_interval_hours, 1)),

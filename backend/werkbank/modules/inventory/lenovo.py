@@ -115,22 +115,38 @@ def _list(value: Any) -> list[Any]:
     return value if isinstance(value, list) else []
 
 
+_MACHINE_TYPE = re.compile(r"[0-9A-Z]{4}")
+_MODEL_PART = re.compile(r"[0-9A-Z]{6}")
+
+
 def mtm_from_product(value: Any, serial: str = "") -> str:
     """Maschinentyp-Modell aus der Produkt-ID (…/MACHINE-TYPE/MODEL[/SERIAL]); sonst leer.
 
-    Gelesen wird der Teil direkt nach dem Maschinentyp (vier Zeichen) und nur, wenn er mit
-    ihm beginnt. Die Seriennummer am Ende (auch wenn sie zehn Zeichen hat) zählt nie.
+    Gelesen wird der Teil direkt nach dem Maschinentyp (vier Zeichen). Lenovo schreibt dort das
+    volle Maschinentyp-Modell (beginnt mit dem Maschinentyp) oder nur den Modellteil (sechs
+    Zeichen); dann gehören beide zusammen, aber nur, wenn die eigene Seriennummer bekannt und
+    am Ende abgeschnitten ist, damit eine kurze Seriennummer nie als Modellteil zählt. Die
+    Seriennummer (auch mit zehn Zeichen) zählt nie. Ausgewertet wird nur, was gespeichert wird.
     """
-    if not isinstance(value, str):
+    text = _text(value, PRODUCT_MAX)
+    if not text or not text.isascii():
         return ""
     own = serial.split(".", 1)[0].strip().upper()
-    parts = [part.strip().upper() for part in value.split("/")]
+    parts = [part.strip().upper() for part in text.split("/")]
+    while parts and not parts[-1]:
+        parts.pop()
+    short_allowed = False
     if own and parts and parts[-1] == own:
-        parts = parts[:-1]
+        parts.pop()
+        short_allowed = True
     for index in range(len(parts) - 1, 0, -1):
         code, machine_type = parts[index], parts[index - 1]
-        if is_mtm(code) and len(machine_type) == 4 and code.startswith(machine_type):
+        if not _MACHINE_TYPE.fullmatch(machine_type) or code == own:
+            continue
+        if is_mtm(code) and code.startswith(machine_type):
             return code
+        if short_allowed and _MODEL_PART.fullmatch(code) and is_mtm(machine_type + code):
+            return machine_type + code
     return ""
 
 

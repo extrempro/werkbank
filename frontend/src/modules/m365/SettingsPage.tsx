@@ -26,6 +26,7 @@ import {
   type TreeObject,
 } from "./api";
 import { SettingDetailPage } from "./SettingDetailPage";
+import { viewParam } from "../../router";
 
 const EMPTY_FILTER: SettingFilter = {
   search: "",
@@ -129,8 +130,13 @@ interface SettingsPageProps {
 }
 
 export function SettingsPage({ me, selectedId }: SettingsPageProps) {
-  const [draft, setDraft] = useState<SettingFilter>(EMPTY_FILTER);
-  const [filter, setFilter] = useState<SettingFilter>(EMPTY_FILTER);
+  // ?ansicht=abweichung (Link aus den Aufgaben): nur Einstellungen, die vom Soll abweichen
+  const [initial] = useState<SettingFilter>(() => ({
+    ...EMPTY_FILTER,
+    onlyDeviating: viewParam(["abweichung", ""], "") === "abweichung",
+  }));
+  const [draft, setDraft] = useState<SettingFilter>(initial);
+  const [filter, setFilter] = useState<SettingFilter>(initial);
   const [tree, setTree] = useState<SettingTree | null>(null);
   const [workloads, setWorkloads] = useState<string[]>([]);
   const [status, setStatus] = useState<"loading" | "ready" | "error">("loading");

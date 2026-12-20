@@ -14,6 +14,7 @@ import {
   fetchPartnerDetail,
   fetchPartners,
   fetchPartnerUsage,
+  deletePartner,
   formatBudgetDay,
   formatEuro,
   mergePartner,
@@ -24,7 +25,8 @@ import {
   type PartnerUsage,
 } from "./api";
 import { PartnerContacts } from "./PartnerContacts";
-import { BudgetHead, ReadOnlyNote } from "./shared";
+import { PartnerForm } from "./PartnersPage";
+import { BudgetHead, DeleteButton, ReadOnlyNote } from "./shared";
 
 interface Props {
   roles: readonly string[];
@@ -44,6 +46,7 @@ export function PartnerDetailPage({ roles, partnerId }: Props) {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [usage, setUsage] = useState<PartnerUsage | null>(null);
+  const [editing, setEditing] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -133,6 +136,39 @@ export function PartnerDetailPage({ roles, partnerId }: Props) {
               <span className="pill pill-neutral">Kundennummer {partner.customer_number}</span>
             )}
           </p>
+          {partner.note && <p className="budget-muted">{partner.note}</p>}
+
+          {canEdit && !editing && (
+            <div className="actions">
+              <button
+                type="button"
+                className="button button-secondary"
+                onClick={() => {
+                  setMessage(null);
+                  setEditing(true);
+                }}
+              >
+                Bearbeiten
+              </button>
+              <DeleteButton
+                what={`Partner ${partner.name}`}
+                detail="Löschen geht nur, solange die Firma keine Verträge, Budgetposten, Rechnungen oder Projekte hat. Sonst leg sie unter „Bearbeiten“ still."
+                run={() => deletePartner(partner.id)}
+                onDeleted={() => navigate(BUDGET_PARTNERS_PATH)}
+              />
+            </div>
+          )}
+          {canEdit && editing && (
+            <PartnerForm
+              partner={partner}
+              onSaved={(saved) => {
+                setDetail({ ...detail, partner: { ...partner, ...saved } });
+                setEditing(false);
+                setMessage({ kind: "status", text: `${saved.name} ist gespeichert.` });
+              }}
+              onCancel={() => setEditing(false)}
+            />
+          )}
 
           {canEdit && (
             <PartnerContacts

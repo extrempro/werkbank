@@ -7,6 +7,7 @@ import {
   loginAs,
   pickChoice,
   pickFromList,
+  chooseView,
 } from "./helpers";
 
 const ORIGIN = new URL(BASE_URL).origin;
@@ -40,6 +41,20 @@ test("Budgetverwalter legt ein Konto an und plant es", async ({ page }) => {
     page.getByRole("row", { name: new RegExp(number) }),
   ).toContainText("aktiv");
   await expectNoA11yViolations(page);
+  // Ein Klick auf das Konto öffnet es als Blatt mit Beträgen und dem Weg zu seinen Posten.
+  await page
+    .getByRole("button", { name: `${number} Testkonto Wartung` })
+    .click();
+  const accountSheet = page.getByRole("dialog", {
+    name: `Konto ${number} Testkonto Wartung`,
+  });
+  await expect(
+    accountSheet.getByRole("link", { name: "Budgetposten dieses Kontos" }),
+  ).toBeVisible();
+  await expect(page).toHaveURL(/auswahl=\d+/);
+  await expectNoA11yViolations(page);
+  await page.keyboard.press("Escape");
+  await expect(accountSheet).toHaveCount(0);
 
   // Tags pflegt der Budgetverwalter in den Einstellungen.
   await page.goto("/budget/einstellungen");
@@ -67,6 +82,25 @@ test("Budgetverwalter legt ein Konto an und plant es", async ({ page }) => {
     page.getByText(`Beispiel Partner ${number} ist gespeichert.`),
   ).toBeVisible();
   await expectNoA11yViolations(page);
+  // Bearbeitet und gelöscht wird in der Ansicht der Firma, nicht in der Liste.
+  const partnerRow = page.getByRole("row", {
+    name: new RegExp(`Beispiel Partner ${number}`),
+  });
+  await expect(partnerRow.getByRole("button")).toHaveCount(0);
+  await partnerRow
+    .getByRole("link", { name: `Beispiel Partner ${number}` })
+    .click();
+  await expect(
+    page.getByRole("heading", {
+      level: 1,
+      name: `Beispiel Partner ${number}`,
+    }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Bearbeiten" }).click();
+  await page.getByLabel(/^Notiz/).fill("Wartungsfirma");
+  await page.getByRole("button", { name: "Änderungen speichern" }).click();
+  await expect(page.getByText("Wartungsfirma")).toBeVisible();
+  await expectNoA11yViolations(page);
 
   await page.goto("/budget/posten");
   await expect(
@@ -89,6 +123,11 @@ test("Budgetverwalter legt ein Konto an und plant es", async ({ page }) => {
     .fill("1.500,00");
   await expect(itemAmount.getByText(/^Netto: 1\.260,50\s€/)).toBeVisible();
   await expect(itemForm.getByText(/^Plan: 1\.500,00\s€ nur für/)).toBeVisible();
+  // Einmalig im laufenden Jahr schlägt die Werkbank „Ungeplant“ vor; dieser Posten ist eingeplant.
+  await itemForm
+    .getByRole("group", { name: /^Planart/ })
+    .getByRole("radio", { name: /^Geplant zusätzlich/ })
+    .check();
   // Tags stehen sichtbar in der Maske.
   await itemForm
     .getByRole("group", { name: "Tags" })
@@ -374,18 +413,20 @@ test("Budgetverwalter legt ein Konto an und plant es", async ({ page }) => {
   await expectNoA11yViolations(page);
 
   // Sortieren und Gruppieren neben der Suche, gemerkt in der Adresse
-  await page.getByLabel("Gruppieren").selectOption("status");
+  await chooseView(page, "Gruppieren", "status");
   await expect(
     page
       .getByRole("table")
       .getByRole("button", { name: /^Rechnung liegt vor/ })
       .first(),
   ).toHaveAttribute("aria-expanded", "true");
-  await page.getByLabel("Sortieren").selectOption("angelegt-ab");
+  await chooseView(page, "Sortieren", "angelegt-ab");
   await expect(page).toHaveURL(/sortierung=angelegt-ab&gruppe=status/);
   await expectNoA11yViolations(page);
-  await page.getByLabel("Gruppieren").selectOption("konto");
-  await page.getByLabel("Sortieren").selectOption("nr-auf");
+  await chooseView(page, "Gruppieren", "konto");
+  await chooseView(page, "Sortieren", "nr-auf");
+  // Auch mit Beleg und Betrag in der Statusspalte nicht breiter als der Bildschirm
+  await expectNoA11yViolations(page);
 
   // Tags: in der Liste filtern, dann über fünf Jahre auswerten und die Auswahl speichern.
   await chooseFilter(page, "Tag", `Tag ${number} (1)`);
@@ -432,14 +473,19 @@ test("Budgetverwalter legt ein Konto an und plant es", async ({ page }) => {
   await page.evaluate(() => window.scrollTo(0, 0));
   await expectNoA11yViolations(page);
 
-  // Überblick und Jahresvergleich der Statistik
-  await page.getByRole("tab", { name: "Überblick" }).click();
+  // Jahr und Jahresvergleich der Statistik
+  await page.getByRole("tab", { name: "Jahr", exact: true }).click();
   await expect(
     page.getByRole("heading", {
       name: new RegExp(`^Verlauf ${new Date().getFullYear()}`),
     }),
   ).toBeVisible();
-  await expect(page.getByRole("heading", { name: "Verträge" })).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: /^Weg zum Ende von/ }),
+  ).toBeVisible();
+  await expect(
+    page.getByText("Hochrechnung", { exact: true }).first(),
+  ).toBeVisible();
   // Gewählter Monat (auch per Maus) verdeckt die Linien nicht
   const march = page.getByRole("button", { name: "März anzeigen" });
   await march.hover();
@@ -453,7 +499,7 @@ test("Budgetverwalter legt ein Konto an und plant es", async ({ page }) => {
     });
   expect(lines).toEqual({ z: "1", events: "none" });
   await expectNoA11yViolations(page);
-  await page.getByRole("tab", { name: "Konten und Partner" }).click();
+  await page.getByRole("tab", { name: "Jahresvergleich" }).click();
   await expect(
     page.getByRole("group", { name: "Jahre im Vergleich" }),
   ).toBeVisible();
@@ -464,7 +510,9 @@ test("Budgetverwalter legt ein Konto an und plant es", async ({ page }) => {
   await expect(
     page.getByRole("button", { name: /^Laufende Kosten: / }),
   ).toBeVisible();
-  await page.getByRole("button", { name: "Überlappend" }).click();
+  await expect(page.getByRole("button", { name: "Überlappend" })).toHaveCount(
+    0,
+  );
   await expectNoA11yViolations(page);
 
   await page.goto("/budget");
@@ -476,7 +524,7 @@ test("Budgetverwalter legt ein Konto an und plant es", async ({ page }) => {
   ).toBeVisible();
   await expect(
     page
-      .getByRole("img", { name: /Testkonto Wartung: \d+ % ausgegeben/ })
+      .getByRole("img", { name: /Testkonto Wartung: \d+ % ausgeschöpft/ })
       .first(),
   ).toBeVisible();
   await expectNoA11yViolations(page);
@@ -507,6 +555,303 @@ test("Budgetverwalter legt ein Konto an und plant es", async ({ page }) => {
   ).toBeVisible();
   await expect(page.getByLabel("Beginn des Geschäftsjahrs")).toBeVisible();
   await expectNoA11yViolations(page);
+});
+
+test("Rahmen eintragen und Planart beim Anlegen vorschlagen", async ({
+  page,
+}) => {
+  test.setTimeout(90_000);
+  await loginAs(page, ["Budget.Manager"], "Rita Rahmen");
+  const headers = { Origin: ORIGIN };
+  const suffix = `${Date.now()}`.slice(-6);
+  const settings = await (
+    await page.request.get("/api/budget/settings")
+  ).json();
+  const next: number = settings.current_year + 1;
+  // Ein Rahmen aus einem früheren Lauf stört nicht: vorher entfernen.
+  await page.request.delete(`/api/budget/frames/${next}`, { headers });
+  const account = await (
+    await page.request.post("/api/budget/accounts", {
+      data: { number: `R${suffix}`, name: `Rahmen ${suffix}`, kind: "laufend" },
+      headers,
+    })
+  ).json();
+  await page.request.post("/api/budget/partners", {
+    data: { name: `Planart Partner ${suffix}` },
+    headers,
+  });
+
+  await page.goto("/budget/einstellungen");
+  const frames = page.getByRole("list", { name: /^Rahmen je / });
+  await expect(frames.getByRole("listitem")).toHaveCount(5);
+  await frames
+    // Gilt ein Rahmen aus dem laufenden Jahr weiter, heißt der Knopf „ändern“
+    .getByRole("button", {
+      name: new RegExp(`^Rahmen .*${next}.* (eintragen|ändern)$`),
+    })
+    .click();
+  await frames.getByLabel(new RegExp(`^Rahmen .*${next}`)).fill("500.000");
+  await frames.getByRole("button", { name: "Speichern" }).click();
+  await expect(
+    page.getByRole("status").filter({ hasText: /ist 500\.000,00/ }),
+  ).toBeInViewport();
+  await expectNoA11yViolations(page);
+
+  await page.goto("/budget/posten");
+  await page.getByRole("button", { name: "Posten hinzufügen" }).click();
+  const form = page.getByRole("region", { name: "Posten hinzufügen" });
+  await form
+    .getByRole("textbox", { name: /^Bezeichnung/ })
+    .fill(`Ersatz ${suffix}`);
+  await pickChoice(form, "Konto", `R${suffix} Rahmen ${suffix}`);
+  await pickFromList(form, /^Partner/, `Planart Partner ${suffix}`);
+  await form
+    .getByRole("group", { name: /^Erwartete Kosten/ })
+    .getByRole("textbox", { name: /^Betrag/ })
+    .fill("800,00");
+  // Einmalig im laufenden Jahr: Vorschlag „Ungeplant“
+  const plan = form.getByRole("group", { name: /^Planart/ });
+  await expect(plan.getByRole("radio", { name: /^Ungeplant/ })).toBeChecked();
+  await expect(
+    form.getByText(/Vorschlag der Werkbank: Ungeplant/),
+  ).toBeVisible();
+  await expectNoA11yViolations(page);
+  await form.getByRole("button", { name: "Posten anlegen" }).click();
+  await expect(
+    page.getByRole("status").filter({ hasText: "ist gespeichert" }),
+  ).toBeInViewport();
+  // Die Ansicht des neuen Postens nennt die Planart (am PC rechts neben der Liste).
+  await expect(
+    page.getByRole("region", { name: `Ersatz ${suffix}` }),
+  ).toContainText("Ungeplant");
+  await expectNoA11yViolations(page);
+  await page.request.delete(`/api/budget/frames/${next}`, { headers });
+  expect(account.id).toBeGreaterThan(0);
+});
+
+test("Kosten eines Vertrags mit eigenen Anteilen auf die Posten verteilen", async ({
+  page,
+}) => {
+  test.setTimeout(90_000);
+  await loginAs(page, ["Budget.Manager"], "Anton Anteil");
+  const headers = { Origin: ORIGIN };
+  const suffix = `${Date.now()}`.slice(-6);
+  const account = await (
+    await page.request.post("/api/budget/accounts", {
+      data: {
+        number: `A${suffix}`,
+        name: `Anteile ${suffix}`,
+        kind: "laufend",
+      },
+      headers,
+    })
+  ).json();
+  const partner = await (
+    await page.request.post("/api/budget/partners", {
+      data: { name: `Anteil Partner ${suffix}`, is_contract_partner: true },
+      headers,
+    })
+  ).json();
+  for (const [name, cents] of [
+    [`Lizenzen ${suffix}`, 30_000],
+    [`Betrieb ${suffix}`, 10_000],
+  ] as const) {
+    const created = await page.request.post("/api/budget/items", {
+      data: {
+        account_id: account.id,
+        partner_id: partner.id,
+        name,
+        amount_cents: cents,
+      },
+      headers,
+    });
+    expect(created.status()).toBe(201);
+  }
+
+  await page.goto("/budget/vertraege");
+  await page.getByRole("button", { name: "Vertrag anlegen" }).click();
+  const form = page.getByRole("region", { name: "Vertrag anlegen" });
+  await form
+    .getByRole("textbox", { name: /^Bezeichnung/ })
+    .fill(`Betreuung ${suffix}`);
+  await pickFromList(form, /^Vertragspartner/, `Anteil Partner ${suffix}`);
+  await form
+    .getByRole("group", { name: /^Jahresbetrag/ })
+    .getByRole("textbox", { name: /^Betrag netto/ })
+    .fill("1.000,00");
+  await form.getByLabel(new RegExp(`· Lizenzen ${suffix}$`)).check();
+  await form.getByLabel(new RegExp(`· Betrieb ${suffix}$`)).check();
+  const shares = form.getByRole("list", { name: "Anteile der Budgetposten" });
+  // Nach den Beträgen: 300 zu 100
+  await expect(shares).toContainText("75 %");
+  await expect(shares).toContainText("25 %");
+  await form.getByRole("button", { name: "Eigene Anteile" }).click();
+  await shares.getByLabel(new RegExp(`Lizenzen ${suffix}`)).fill("60");
+  await shares.getByLabel(new RegExp(`Betrieb ${suffix}`)).fill("40");
+  await expect(form.getByText(/Zusammen 100 %/)).toBeVisible();
+  await form.getByLabel(/^Beginn/).fill(`${new Date().getFullYear()}-01-01`);
+  await expectNoA11yViolations(page);
+  await form.getByRole("button", { name: "Vertrag anlegen" }).click();
+  const pane = page.getByRole("region", { name: `Betreuung ${suffix}` });
+  await expect(pane).toContainText("eigene Anteile");
+  await expect(pane).toContainText("Anteil 60 %");
+  await expect(pane).toContainText("Anteil 40 %");
+  await expectNoA11yViolations(page);
+});
+
+test("Übersicht zeigt Planung und Ist nach Planart", async ({ page }) => {
+  test.setTimeout(90_000);
+  await loginAs(page, ["Budget.Manager"], "Petra Plan");
+  const headers = { Origin: ORIGIN };
+  const suffix = `${Date.now()}`.slice(-6);
+  const settings = await (
+    await page.request.get("/api/budget/settings")
+  ).json();
+  const year: number = settings.current_year;
+  const before = (
+    await (await page.request.get("/api/budget/frames")).json()
+  ).find((entry: { year: number }) => entry.year === year);
+  await page.request.put(`/api/budget/frames/${year}`, {
+    data: { amount_cents: 999_999_900 },
+    headers,
+  });
+  const account = await (
+    await page.request.post("/api/budget/accounts", {
+      data: {
+        number: `U${suffix}`,
+        name: `Ungeplant ${suffix}`,
+        kind: "laufend",
+      },
+      headers,
+    })
+  ).json();
+  const partner = await (
+    await page.request.post("/api/budget/partners", {
+      data: { name: `Plan Partner ${suffix}` },
+      headers,
+    })
+  ).json();
+  const created = await page.request.post("/api/budget/items", {
+    data: {
+      account_id: account.id,
+      partner_id: partner.id,
+      name: `Notfall ${suffix}`,
+      amount_cents: 50_000,
+      start_year: year,
+      end_year: year,
+    },
+    headers,
+  });
+  expect((await created.json()).plan_type).toBe("ungeplant");
+
+  await page.goto("/budget");
+  const planning = page.getByRole("region", { name: /^Planung und Ist/ });
+  await expect(
+    planning.getByText("9.999.999,00", { exact: false }),
+  ).toBeVisible();
+  const table = planning.getByRole("table", { name: /je Planart/ });
+  await expect(
+    table.getByRole("rowheader", { name: /Puffer für Ungeplantes/ }),
+  ).toBeVisible();
+  await expect(
+    planning.getByRole("link", { name: `Notfall ${suffix}` }),
+  ).toBeVisible();
+  await expectNoA11yViolations(page);
+  await table
+    .getByRole("row", { name: /^Ungeplant/ })
+    .getByRole("link", { name: /Posten$/ })
+    .click();
+  await expect(page).toHaveURL(/\/budget\/posten\?planart=ungeplant/);
+  await page.getByLabel("Suchen").fill(suffix);
+  await expect(page.getByText(/^1 von \d+ Budgetposten/)).toBeVisible();
+
+  if (before) {
+    await page.request.put(`/api/budget/frames/${year}`, {
+      data: { amount_cents: before.amount_cents, note: before.note },
+      headers,
+    });
+  } else {
+    await page.request.delete(`/api/budget/frames/${year}`, { headers });
+  }
+});
+
+test("Jahresplanung: abweichend planen, fester Rahmen", async ({ page }) => {
+  test.setTimeout(90_000);
+  await loginAs(page, ["Budget.Manager"], "Jana Jahr");
+  const headers = { Origin: ORIGIN };
+  const suffix = `${Date.now()}`.slice(-6);
+  const settings = await (
+    await page.request.get("/api/budget/settings")
+  ).json();
+  // Ein künftiges Jahr, damit andere Tests den Rahmen nicht sehen
+  const year: number = settings.current_year + 3;
+  const account = await (
+    await page.request.post("/api/budget/accounts", {
+      data: {
+        number: `J${suffix}`,
+        name: `Planung ${suffix}`,
+        kind: "laufend",
+      },
+      headers,
+    })
+  ).json();
+  const partner = await (
+    await page.request.post("/api/budget/partners", {
+      data: { name: `Planung Partner ${suffix}` },
+      headers,
+    })
+  ).json();
+  await page.request.post("/api/budget/items", {
+    data: {
+      account_id: account.id,
+      partner_id: partner.id,
+      name: `Vorhaben ${suffix}`,
+      amount_cents: 400_000,
+      start_year: year,
+      end_year: year,
+      plan_type: "geplant",
+    },
+    headers,
+  });
+  // Bewusst zu klein: die Überschreitung steht sachlich beim Puffer
+  await page.request.put(`/api/budget/frames/${year}`, {
+    data: { amount_cents: 100 },
+    headers,
+  });
+
+  await page.goto(`/budget/jahresplanung?jahr=${year}`);
+  await expect(
+    page.getByRole("heading", { level: 1, name: /^Jahresplanung/ }),
+  ).toBeVisible();
+  await page.getByLabel("Suchen").fill(suffix);
+  const table = page.getByRole("region", { name: "Plan je Budgetposten" });
+  const row = table.getByRole("row", {
+    name: new RegExp(`Vorhaben ${suffix}`),
+  });
+  await expect(row).toContainText("Betrag am Posten");
+  await expectNoA11yViolations(page);
+
+  await row.getByRole("button", { name: `Vorhaben ${suffix}` }).click();
+  const sheet = page.getByRole("dialog", {
+    name: `Plan für Vorhaben ${suffix}`,
+  });
+  await sheet.getByLabel(/^Plan /).fill("4.500");
+  await sheet.getByLabel(/^Grund/).fill("Angebot liegt höher");
+  await sheet.getByRole("button", { name: "Übernehmen" }).click();
+  await expect(page.getByText(/ist mit 4\.500,00\s€ geplant/)).toBeVisible();
+  await expectNoA11yViolations(page);
+  await sheet.getByRole("button", { name: "Detail schließen" }).click();
+  await expect(row).toContainText("abweichend geplant");
+
+  // Kein Bewilligen und Festschreiben: der Rahmen ist fest
+  const sums = page.getByRole("region", { name: "Rahmen und Puffer" });
+  await expect(sums).toContainText("fest");
+  await expect(sums).toContainText(/mehr geplant als im Rahmen/);
+  await expect(
+    page.getByRole("button", { name: /festschreiben/i }),
+  ).toHaveCount(0);
+
+  await page.request.delete(`/api/budget/frames/${year}`, { headers });
 });
 
 test("Mehrere Budgetposten bearbeiten, exportieren und löschen", async ({
@@ -647,12 +992,103 @@ test("Rechnung aus einem Posten und aus der Auswahl erfassen", async ({
   await expect(page.getByText(/^2 von \d+ Budgetposten/)).toBeVisible();
   await page.getByRole("button", { name: "Angezeigte wählen" }).click();
   const bar = page.getByRole("region", { name: "Auswahl" });
-  await bar.getByRole("button", { name: "Rechnung aus Auswahl" }).click();
+  await bar.getByRole("button", { name: "Sammelrechnung" }).click();
   await expect(form.getByText("Aus 2 Posten übernommen")).toBeVisible();
   await expect(form.getByRole("group", { name: "Position 2" })).toBeVisible();
   // Der erste Posten ist schon ganz erfasst: sein Betrag bleibt leer, mit Hinweis.
   await expect(form.getByText(/schon alles erfasst/)).toBeVisible();
   await expectNoA11yViolations(page);
+});
+
+test("Liegengebliebene Belege: je Posten eine Rechnung erfassen", async ({
+  page,
+}) => {
+  await loginAs(page, ["Budget.Editor"], "Ina Beispiel");
+  const headers = { Origin: ORIGIN };
+  const suffix = `${Date.now()}`.slice(-6);
+  const account = await (
+    await page.request.post("/api/budget/accounts", {
+      data: {
+        number: `S${suffix}`,
+        name: `Schnell ${suffix}`,
+        kind: "laufend",
+      },
+      headers,
+    })
+  ).json();
+  const items = [];
+  for (const name of [`Druck ${suffix}`, `Hosting ${suffix}`]) {
+    const partner = await (
+      await page.request.post("/api/budget/partners", {
+        data: { name: `Partner ${name}` },
+        headers,
+      })
+    ).json();
+    const created = await page.request.post("/api/budget/items", {
+      data: {
+        account_id: account.id,
+        partner_id: partner.id,
+        name,
+        amount_cents: 119_000,
+      },
+      headers,
+    });
+    expect(created.status()).toBe(201);
+    items.push(await created.json());
+  }
+
+  await page.goto("/budget/posten");
+  await page.getByLabel("Suchen").fill(suffix);
+  await expect(page.getByText(/^2 von \d+ Budgetposten/)).toBeVisible();
+  await page.getByRole("button", { name: "Angezeigte wählen" }).click();
+  const bar = page.getByRole("region", { name: "Auswahl" });
+  // Verschiedene Partner: keine Sammelrechnung, dafür je Posten eine Rechnung.
+  await bar.getByRole("button", { name: "Sammelrechnung" }).click();
+  await expect(
+    page.getByRole("alert").filter({ hasText: "desselben Partners" }),
+  ).toBeVisible();
+  await bar.getByRole("button", { name: "Rechnungen erfassen" }).click();
+  await expect(
+    page.getByRole("heading", { level: 1, name: "Rechnungen erfassen" }),
+  ).toBeVisible();
+  const first = page.getByRole("group", {
+    name: `${items[0].number} · Druck ${suffix}`,
+  });
+  const second = page.getByRole("group", {
+    name: `${items[1].number} · Hosting ${suffix}`,
+  });
+  await expect(first.getByLabel(/^Betrag brutto/)).toHaveValue("1190,00");
+  await expectNoA11yViolations(page);
+
+  await page
+    .getByLabel("Rechnungsdatum für alle")
+    .fill(new Date().toISOString().slice(0, 10));
+  await page.getByRole("button", { name: "Für alle übernehmen" }).click();
+  await first.getByLabel(/^Rechnungsnummer/).fill(`D-${suffix}`);
+  await second.getByLabel(/^Rechnungsnummer/).fill(`H-${suffix}`);
+  await page.getByRole("button", { name: "2 Rechnungen erfassen" }).click();
+  const dialog = page.getByRole("alertdialog");
+  await expect(dialog).toContainText("werden erfasst");
+  await dialog.getByRole("button", { name: "2 erfassen" }).click();
+  await expect(
+    page.getByRole("status").filter({ hasText: "2 Rechnungen erfasst" }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("link", { name: `Rechnung D-${suffix}` }),
+  ).toBeVisible();
+  await expectNoA11yViolations(page);
+
+  // Dieselbe Nummer noch einmal: die Zeile bleibt mit Grund stehen.
+  await page.goto(`/budget/rechnungen/erfassen?posten=${items[0].id}`);
+  await first.getByLabel(/^Rechnungsnummer/).fill(`D-${suffix}`);
+  await first
+    .getByLabel(/^Rechnungsdatum/)
+    .fill(new Date().toISOString().slice(0, 10));
+  // Schon ganz erfasst: kein offener Rest, der Betrag kommt vom Beleg.
+  await expect(first.getByLabel(/^Betrag brutto/)).toHaveValue("");
+  await first.getByLabel(/^Betrag brutto/).fill("10");
+  await page.getByRole("button", { name: "Rechnung erfassen" }).click();
+  await expect(first.getByText(/gibt es schon/)).toBeVisible();
 });
 
 test("Mehrere Rechnungen buchen, exportieren und löschen", async ({
@@ -833,7 +1269,9 @@ test("Lesende sehen das Budget, ändern aber nichts", async ({ page }) => {
   await expect(
     page.getByRole("heading", { level: 1, name: "Übersicht" }),
   ).toBeVisible();
-  await expect(page.getByText(/^Geplant \d{4}/)).toBeVisible();
+  await expect(
+    page.getByRole("heading", { level: 2, name: /^Planung und Ist/ }),
+  ).toBeVisible();
   await expect(page.getByText(/Nur Lesezugriff/)).toBeVisible();
   await page.goto("/budget/posten");
   await expect(
@@ -919,4 +1357,60 @@ test("Ohne Budget-Rolle gibt es den Bereich und die Daten nicht", async ({
   ]) {
     expect((await page.request.get(path)).status()).toBe(403);
   }
+});
+
+test("Spaltenbreiten ändern und in der Trefferzeile zurücksetzen", async ({
+  page,
+}, testInfo) => {
+  // Griffe gibt es nur in der Tabellenansicht am PC; Tablet und Handy zeigen hier Karten
+  test.skip(testInfo.project.name !== "desktop", "Kartenansicht ohne Griffe");
+  await loginAs(page, ["Budget.Manager"], "Sina Spalte");
+  const headers = { Origin: ORIGIN };
+  const suffix = `${Date.now()}`.slice(-6);
+  const account = await (
+    await page.request.post("/api/budget/accounts", {
+      data: {
+        number: `S${suffix}`,
+        name: `Spalten ${suffix}`,
+        kind: "laufend",
+      },
+      headers,
+    })
+  ).json();
+  const partner = await (
+    await page.request.post("/api/budget/partners", {
+      data: { name: `Spalten Partner ${suffix}` },
+      headers,
+    })
+  ).json();
+  const year = (await (await page.request.get("/api/budget/settings")).json())
+    .current_year;
+  await page.request.post("/api/budget/items", {
+    data: {
+      account_id: account.id,
+      partner_id: partner.id,
+      name: `Spaltenposten ${suffix}`,
+      amount_cents: 10_000,
+      start_year: year,
+      end_year: year,
+    },
+    headers,
+  });
+
+  await page.goto("/budget/posten");
+  const reset = page.getByRole("button", {
+    name: "Spaltenbreiten zurücksetzen",
+  });
+  await expect(page.getByRole("table").first()).toBeVisible();
+  await expect(reset).toHaveCount(0);
+  const handle = page.locator(".col-resize").first();
+  await handle.focus();
+  await page.keyboard.press("ArrowRight");
+  await page.keyboard.press("ArrowRight");
+  // Der Knopf steht in der Zeile mit der Trefferzahl, nicht über der Tabelle
+  const head = page.locator(".list-head").filter({ has: reset });
+  await expect(head.getByRole("status")).toContainText("Budgetposten");
+  await expectNoA11yViolations(page);
+  await reset.click();
+  await expect(reset).toHaveCount(0);
 });

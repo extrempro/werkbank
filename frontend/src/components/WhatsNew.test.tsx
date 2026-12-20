@@ -1,7 +1,7 @@
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { CURRENT_VERSION } from "../release-notes";
-import { slidesFor, WHATS_NEW, type WhatsNewRelease } from "../whats-new";
+import { highlightsFor, slidesFor, WHATS_NEW, type WhatsNewRelease } from "../whats-new";
 import { UpdateBanner } from "./UpdateBanner";
 import { WhatsNewAfterLogin, WhatsNewDialog } from "./WhatsNew";
 import { UPDATE_EVENT } from "../sw-register";
@@ -48,8 +48,20 @@ describe("Was ist neu", () => {
     expect(slidesFor(RELEASE, ["Tools.User"]).map((s) => s.title)).toEqual(["Neue Version"]);
     expect(slidesFor(RELEASE, ["Software.Reader"])).toHaveLength(2);
     // Die Folien zum gemeinsamen Stellenplan sieht nur, wer IT-Bestand oder Lizenzen nutzt
-    expect(slidesFor(WHATS_NEW, [])).toHaveLength(0);
-    expect(slidesFor(WHATS_NEW, ["Bestand.Reader"]).length).toBeGreaterThan(0);
+    const stellenplan = highlightsFor("0.262.0")!;
+    expect(slidesFor(stellenplan, [])).toHaveLength(0);
+    expect(slidesFor(stellenplan, ["Bestand.Reader"]).length).toBeGreaterThan(0);
+    // Die Aufgaben betreffen alle: jede Person sieht die Folien
+    expect(slidesFor(highlightsFor("0.279.0")!, []).length).toBeGreaterThan(0);
+    // Die Jahresplanung sieht nur, wer das IT-Budget nutzt
+    const plan = highlightsFor("0.287.0")!;
+    expect(slidesFor(plan, [])).toHaveLength(0);
+    expect(slidesFor(plan, ["Budget.Reader"])).toHaveLength(3);
+    // Die Zuständigkeiten sieht nur, wer IT-Bestand oder Software nutzt
+    expect(WHATS_NEW.version).toBe("0.297.0");
+    expect(slidesFor(WHATS_NEW, ["Budget.Reader"])).toHaveLength(0);
+    expect(slidesFor(WHATS_NEW, ["Bestand.Reader"])).toHaveLength(3);
+    expect(slidesFor(WHATS_NEW, ["Software.Manager"])).toHaveLength(3);
   });
 
   it("blättert durch die Folien und schließt mit „Fertig“", () => {

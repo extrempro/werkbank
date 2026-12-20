@@ -1000,6 +1000,16 @@ def apply(
         raise HTTPException(
             status_code=422, detail="Entscheide zuerst bei jedem Wechsel, was passieren soll."
         )
+    # Erst die Vorgänge der zu löschenden Stellen sperren und aufräumen, dann Stellen ändern:
+    # dieselbe Reihenfolge wie beim Entscheiden (erst Vorgänge, dann Stellen), sonst Verklemmen
+    from werkbank.modules.inventory.position_reviews import forget_positions
+
+    extra_choices = {item.position_id: item.action for item in body.extras}
+    forget_positions(
+        db,
+        sorted(p.id for p in plan.extra if extra_choices.get(p.id) == EXTRA_DELETE),
+        user.display_name,
+    )
     done = ApplyOut(
         created=0,
         filled=0,
@@ -1169,6 +1179,7 @@ def _extras(
                 position.id,
                 {"nummer": position.number, "quelle": "personalliste"},
             )
+            # aus den Vorgängen genommen hat sie schon apply() vor allen Änderungen
             db.delete(position)
             done.deleted += 1
         elif action == EXTRA_OUTSIDE:

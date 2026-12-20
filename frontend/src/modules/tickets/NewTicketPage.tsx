@@ -453,7 +453,7 @@ export function NewTicketPage({ access }: { access: TicketAccess }) {
                 <p className="form-wide">
                   <button
                     type="button"
-                    className="button-link with-icon"
+                    className="button button-ghost with-icon"
                     onClick={() => setCopyOpen(true)}
                   >
                     <Icon name="plus" small />

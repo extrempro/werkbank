@@ -6,7 +6,7 @@ from sqlalchemy.orm import Session
 from werkbank.config import Settings
 from werkbank.core.roles import Role
 from werkbank.core.sessions import CurrentUser
-from werkbank.core.tasks import TaskItem
+from werkbank.core.tasks import TaskItem, counted
 from werkbank.modules.devices.models import AssociationStatus, DeviceAssociation
 
 
@@ -23,7 +23,8 @@ def devices_tasks(db: Session, user: CurrentUser, settings: Settings) -> list[Ta
     return [
         TaskItem(
             module="Microsoft 365",
-            title="Geräte warten auf Freigabe",
+            area="Gerätezuordnung",
+            title=counted(int(waiting), "Gerät freigeben", "Geräte freigeben"),
             subtitle="Mit dem Admin-Konto freigeben oder verwerfen",
             link="/m365/geraete/zuordnung?ansicht=freigabe",
             count=int(waiting),

@@ -262,6 +262,9 @@ KINDS: dict[str, KindInfo] = {
         "Werkbank", "Neue Rückmeldung (Fehler oder Idee)", (Role.WERKBANK_ADMIN,)
     ),
     "rueckmeldung.antwort": KindInfo("Werkbank", "Antwort der IT auf deine Rückmeldung", ALL_ROLES),
+    "rueckmeldung.antwort_person": KindInfo(
+        "Werkbank", "Antwort auf eine Rückmeldung", (Role.WERKBANK_ADMIN,)
+    ),
     "rueckmeldung.stand": KindInfo(
         "Werkbank", "Stand deiner Rückmeldung hat sich geändert", ALL_ROLES
     ),

@@ -6,6 +6,7 @@ import {
   expectNoA11yViolations,
   isPhone,
   loginAs,
+  chooseView,
 } from "./helpers";
 
 const ORIGIN = new URL(BASE_URL).origin;
@@ -165,12 +166,12 @@ test("Stelle anlegen, finden, bearbeiten und löschen, auch im IT-Bestand", asyn
     page.getByRole("rowheader", { name: new RegExp(title) }),
   ).toBeVisible();
   if (!isPhone(page)) {
-    await page.getByLabel("Gruppieren").selectOption("abteilung");
+    await chooseView(page, "Gruppieren", "abteilung");
     await expect(
       page.getByRole("button", { name: new RegExp(deptA) }),
     ).toBeVisible();
     await expect(page).toHaveURL(/gruppe=abteilung/);
-    await page.getByLabel("Gruppieren").selectOption("keine");
+    await chooseView(page, "Gruppieren", "keine");
   }
 
   // Bearbeiten über die ganze Zeile, Verlauf ohne Namen

@@ -5,7 +5,7 @@ from sqlalchemy.orm import Session
 
 from werkbank.config import Settings
 from werkbank.core.sessions import CurrentUser
-from werkbank.core.tasks import TaskItem
+from werkbank.core.tasks import TaskItem, counted
 from werkbank.modules.tickets.access import area_roles, group_source, user_oid
 from werkbank.modules.tickets.models import OPEN_STATUSES, Ticket
 
@@ -35,8 +35,8 @@ def tickets_tasks(db: Session, user: CurrentUser, settings: Settings) -> list[Ta
     return [
         TaskItem(
             module=MODULE_LABEL,
-            title="Dir zugewiesene Tickets bearbeiten",
-            subtitle="Offen, in Arbeit, wartend oder mit Erinnerung",
+            title=counted(int(count), "Ticket bearbeiten", "Tickets bearbeiten"),
+            subtitle="Dir zugewiesen: offen, in Arbeit, wartend oder mit Erinnerung",
             link=MINE_LINK,
             count=int(count),
             group="dich",

@@ -16,7 +16,7 @@ import {
 import { InfoTip } from "../../components/InfoTip";
 import { Link } from "../../components/Link";
 import { FixedChoice } from "../../components/ListChoice";
-import { navigate } from "../../router";
+import { navigate, viewParam } from "../../router";
 import { useDebounced } from "../inventory/paged";
 import {
   ENTRY_FILTERS,
@@ -323,7 +323,9 @@ export function EntriesPage({
   roles: readonly string[];
 }) {
   const canEdit = roles.includes(EDITOR_ROLE);
-  const [filter, setFilter] = useState<EntryFilter>("offen");
+  const [filter, setFilter] = useState<EntryFilter>(() =>
+    viewParam<EntryFilter>(["offen", "neu", "frist", "abgeschlossen"], "offen"),
+  );
   const [search, setSearch] = useState("");
   const [topic, setTopicFilter] = useState<Topic | "alle">("alle");
   const [hideInfo, setHideInfo] = useState(readHideInfo);

@@ -47,6 +47,8 @@ export interface PositionReview {
   detail: Record<string, unknown>;
   /** Aktionen, die der Server für diesen Vorgang anbietet */
   actions: { action: ReviewAction; label: string }[];
+  /** Kostenstelle: weitere offene Vorgänge mit derselben Kostenstelle (werden mitentschieden) */
+  same_cost?: number;
   created_at: string;
   closed_at: string | null;
   closed_by: string;
@@ -76,9 +78,13 @@ export const keepReview = (id: number, reason: string): Promise<PositionReview> 
   postJson(`${BASE}/${id}/lassen`, { reason });
 export const reopenReview = (id: number): Promise<PositionReview> =>
   postJson(`${BASE}/${id}/oeffnen`);
-export const previewReviewBulk = (body: { ids: number[]; reason: string }): Promise<BulkPreview> =>
+/** Mehrfachaktion: bewusst so lassen (mit Grund) oder Kostenstellen einer Abteilung zuordnen */
+export type ReviewBulk =
+  | { ids: number[]; action: "lassen"; reason: string }
+  | { ids: number[]; action: "abteilung"; department_id: number; remember: boolean };
+export const previewReviewBulk = (body: ReviewBulk): Promise<BulkPreview> =>
   postJson(`${BASE}/bulk/preview`, body, { quiet: true });
-export const applyReviewBulk = (body: { ids: number[]; reason: string }): Promise<BulkDone> =>
+export const applyReviewBulk = (body: ReviewBulk): Promise<BulkDone> =>
   postJson(`${BASE}/bulk/apply`, body);
 export const exportReviews = (
   status: "offen" | "erledigt" | "alle",

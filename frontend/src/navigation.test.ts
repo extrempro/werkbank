@@ -208,6 +208,7 @@ describe("areasFor", () => {
       );
     const shared = [
       "/budget",
+      "/budget/jahresplanung",
       "/budget/planung",
       "/budget/statistik",
       "/budget/posten",
@@ -250,7 +251,7 @@ describe("areasFor", () => {
       bestand?.groups.map((group) => [group.title, group.items.map((item) => item.label)]),
     ).toEqual([
       [null, ["Vorgänge", "Statistik"]],
-      ["Bestand", ["Hardware", "Stellen", "Arbeitsplätze", "Standorte"]],
+      ["Bestand", ["Hardware", "Zuständigkeiten", "Stellen", "Arbeitsplätze", "Standorte"]],
       ["Ausgabe & Verleih", ["Ausgabe", "Rückgabe", "Verleih"]],
       ["Verwaltung", ["Stammdaten"]],
     ]);

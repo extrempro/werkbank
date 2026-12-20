@@ -158,7 +158,8 @@ class SoftwareQuota(Base):
 
 
 class SoftwareContact(Base):
-    """Ein Ansprechpartner: intern eine Person aus Entra, extern ein Kontakt aus dem IT-Budget."""
+    """Früher: Ansprechpartner einer Software. Seit 0152 stehen sie in den Zuständigkeiten
+    (modules/responsibilities); die Tabelle wird nicht mehr geschrieben und fällt später weg."""
 
     __tablename__ = "software_contacts"
 
@@ -173,9 +174,8 @@ class SoftwareContact(Base):
     name: Mapped[str] = mapped_column(String(160), default="", server_default="")
     # z. B. „fachlich zuständig“
     role: Mapped[str] = mapped_column(String(120), default="", server_default="")
-    budget_contact_id: Mapped[int | None] = mapped_column(
-        ForeignKey("budget_contacts.id", ondelete="RESTRICT"), index=True
-    )
+    # Ohne Fremdschlüssel seit 0152 (sperrt das Löschen im IT-Budget nicht mehr)
+    budget_contact_id: Mapped[int | None] = mapped_column(Integer, index=True)
 
 
 class SoftwareGroup(Base):

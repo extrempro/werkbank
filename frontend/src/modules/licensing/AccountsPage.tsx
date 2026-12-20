@@ -441,7 +441,7 @@ export function AccountsPage() {
                       <th scope="row">
                         <button
                           type="button"
-                          className="button-link row-title"
+                          className="button-link link-title row-title"
                           onClick={() => review.open(String(item.id))}
                         >
                           {item.name || item.upn}

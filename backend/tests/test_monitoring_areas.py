@@ -212,7 +212,7 @@ def test_profile_grants_and_admin(db: Session) -> None:
     overview = admin.get(f"{BASE}/areas").json()
     assert [u["name"] for u in overview["unassigned"]] == ["Server"]
     tasks = admin.get("/api/tasks").json()["tasks"]
-    assert any("ohne Monitoring-Bereich" in task["title"] for task in tasks)
+    assert any(task["title"].startswith("Zabbix-Hostgruppe") for task in tasks)
 
     body = {
         "name": "IT",

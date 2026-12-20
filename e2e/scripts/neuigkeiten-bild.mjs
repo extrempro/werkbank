@@ -4,7 +4,7 @@
 // (höchstens 150 KB), z. B. mit `python3 -c "from PIL import Image; …"` oder cwebp.
 //
 // node scripts/neuigkeiten-bild.mjs --base http://localhost:8000 --path /tickets/einstellungen \
-//   --roles Tickets.Verwaltung --out /tmp/nachher.png [--height 300] [--width 760]
+//   --roles Tickets.Verwaltung --out /tmp/nachher.png [--height 300] [--width 760] [--viewport 1100]
 
 import { chromium } from "@playwright/test";
 
@@ -29,7 +29,8 @@ const base = args.base.replace(/\/$/, "");
 const roles = (args.roles ?? "").split(",").filter(Boolean);
 const browser = await chromium.launch();
 const context = await browser.newContext({
-  viewport: { width: 1100, height: 800 },
+  // Breiter (z. B. 1440), wenn eine Tabelle sonst als Karten erscheint
+  viewport: { width: Number(args.viewport ?? 1100), height: 800 },
   deviceScaleFactor: 2,
   colorScheme: "light",
   reducedMotion: "reduce",

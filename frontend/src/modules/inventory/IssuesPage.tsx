@@ -842,7 +842,11 @@ function IssueDetail({
                     onChange={setSignature}
                   />
                 )}
-                <button type="button" className="button-link" onClick={() => setTyped(!typed)}>
+                <button
+                  type="button"
+                  className="button button-ghost"
+                  onClick={() => setTyped(!typed)}
+                >
                   {typed ? "Doch unterschreiben" : "Name eintippen statt unterschreiben"}
                 </button>
                 <div className="project-actions">

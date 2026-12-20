@@ -424,7 +424,7 @@ export function ImportsPage() {
       </section>
       <p className="hint-box">
         Ein Vorgang lässt sich jederzeit unterbrechen und später weiter bearbeiten. Offene Vorgänge
-        stehen als Aufgabe auf der Startseite.
+        stehen unter „Meine Aufgaben“ oben rechts.
       </p>
     </div>
   );

@@ -724,7 +724,7 @@ export function ImportDetailPage({ importId }: { importId: number }) {
                       <th scope="row">
                         <button
                           type="button"
-                          className="button-link"
+                          className="button-link link-title"
                           aria-pressed={row.id === selected?.id}
                           onClick={() => review.open(String(row.id))}
                         >

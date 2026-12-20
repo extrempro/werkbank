@@ -237,6 +237,69 @@ describe("NetBird", () => {
     await waitFor(() => expect(calls.some((call) => call.includes("q=Ina"))).toBe(true));
   });
 
+  it("schaltet die Meldung zum Ablauf der Anmeldung ein und speichert sie", async () => {
+    const watch = {
+      notify: {
+        policy_change: true,
+        policy_toggle: true,
+        group_change: true,
+        members_manual: true,
+        members_scim: false,
+      },
+      critical_mail: false,
+      retention: "unbegrenzt",
+      reminder: 3,
+      auto_confirm: true,
+      login_expiry: false,
+      preview: {
+        groups: [],
+        policies: [],
+        policies_by_prefix: 0,
+        policies_by_group: 0,
+        policies_known: true,
+      },
+    };
+    stub({
+      "GET /api/admin/settings/netbird/crowdsec": {
+        url: "",
+        key_set: false,
+        exempt: "",
+        token_storage_available: true,
+      },
+      "GET /api/admin/settings/netbird/watch": watch,
+      "PUT /api/admin/settings/netbird/watch": { ...watch, login_expiry: true },
+      "GET /api/admin/settings/netbird": {
+        url: "https://netbird.example.com",
+        token_set: true,
+        ping: false,
+        signal: "",
+        relay: "",
+        server_groups: "",
+        token_storage_available: true,
+        last_run_at: null,
+        last_ok: null,
+        last_error: null,
+      },
+    });
+    render(<NetbirdAdminPage />);
+    const box = await screen.findByRole("checkbox", {
+      name: /Ablauf der Anmeldung von Peers melden/,
+    });
+    expect(box).not.toBeChecked();
+    expect(screen.getByText(/kommt aber nicht in die Glocke/)).toBeInTheDocument();
+    fireEvent.click(box);
+    fireEvent.click(screen.getByRole("button", { name: "Überwachung speichern" }));
+    expect(
+      await screen.findByText("Die Überwachung von Gruppen und Policies ist gespeichert."),
+    ).toBeInTheDocument();
+    const put = vi
+      .mocked(fetch)
+      .mock.calls.find(
+        ([url, init]) => String(url).endsWith("/netbird/watch") && init?.method === "PUT",
+      );
+    expect(JSON.parse(String(put?.[1]?.body))).toMatchObject({ login_expiry: true });
+  });
+
   it("prüft die Adresse und speichert den Zugang ohne das Token anzuzeigen", async () => {
     const settings: NbAdminSettings = {
       url: "",
@@ -273,6 +336,7 @@ describe("NetBird", () => {
         retention: "unbegrenzt",
         reminder: 3,
         auto_confirm: true,
+        login_expiry: false,
         preview: {
           groups: ["grp-beispiel-it"],
           policies: ["pol-beispiel-it"],

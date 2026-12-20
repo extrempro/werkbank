@@ -185,7 +185,9 @@ def _details(db: Session, row: Software, ticket: Ticket) -> dict[str, object]:
         if c.kind == "extern"
     ][:3]
     responsible = [
-        {"oid": c.oid, "name": c.name, "role": c.role} for c in contacts if c.kind == "intern"
+        {"oid": c.oid, "name": c.name, "role": c.role}
+        for c in contacts
+        if c.kind in ("stelle", "intern") and c.name
     ][:3]
     return {
         "assigned": assigned,

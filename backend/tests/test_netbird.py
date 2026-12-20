@@ -1102,3 +1102,57 @@ def test_admin_watch_settings_preview_and_retention(db: Session, tmp_path: Path)
     assert "alt" not in set(db.scalars(select(NbChange.object_id)))
     db.delete(area)
     db.commit()
+
+
+def test_silenced_only_login_expiry() -> None:
+    from werkbank.modules.monitoring.netbird.notifications import _silenced
+
+    quiet = frozenset({"peer:p-23"})
+    assert _silenced("anmeldung|peer:p-07", quiet)
+    assert _silenced("nicht_gesehen|peer:p-23", quiet)  # offline wegen des Ablaufs
+    assert not _silenced("nicht_gesehen|peer:p-99", quiet)  # offline aus anderem Grund
+    assert not _silenced("version|peer:p-23", quiet)
+    assert not _silenced("anmeldung|peer:p-07", None)  # Ablauf wird gemeldet
+
+
+@pytest.mark.db
+def test_login_expiry_not_notified_by_default(db: Session, tmp_path: Path) -> None:
+    settings = settings_with_key(tmp_path)
+    configure_watch(db, settings)
+    collector.collect(db, settings, transport=sample.sample_transport, checker=CHECKER)
+    hint_keys = set(db.scalars(select(NbHint.key)))
+    # Die Hinweise bleiben in den Listen
+    assert {"anmeldung|peer:p-07", "nicht_gesehen|peer:p-23"} <= hint_keys
+
+    def bell(events: Any) -> set[str]:
+        return {e.key.partition("@")[0] for e in events if e.kind.startswith("monitoring.netbird")}
+
+    quiet = bell(netbird_notifications(db, settings, now_utc()))
+    assert "anmeldung|peer:p-07" not in quiet
+    assert "nicht_gesehen|peer:p-23" not in quiet  # Anmeldung abgelaufen
+    assert "version|peer:p-23" in quiet  # andere Hinweise bleiben
+
+    configure_watch(db, settings, login_expiry=True)
+    loud = bell(netbird_notifications(db, settings, now_utc()))
+    assert {"anmeldung|peer:p-07", "nicht_gesehen|peer:p-23"} <= loud
+
+
+@pytest.mark.db
+def test_admin_watch_login_expiry_saved_and_audited(db: Session, tmp_path: Path) -> None:
+    settings = settings_with_key(tmp_path)
+    configure(db, settings)
+    client = admin(settings)
+    assert client.get(f"{ADMIN}/watch").json()["login_expiry"] is False
+    saved = client.put(f"{ADMIN}/watch", json={"login_expiry": True}, headers=HEADERS).json()
+    assert saved["login_expiry"] is True
+    from werkbank.modules.monitoring.netbird.config import stored
+
+    assert watch.load_watch(stored(db)).login_expiry is True
+    details = db.scalars(
+        select(AuditLog.details)
+        .where(AuditLog.action == "einstellungen.netbird_ueberwachung_geaendert")
+        .order_by(AuditLog.id.desc())
+    ).first()
+    assert details is not None
+    assert details["vorher"]["ablauf_melden"] is False
+    assert details["nachher"]["ablauf_melden"] is True

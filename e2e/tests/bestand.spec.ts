@@ -10,6 +10,7 @@ import {
   openPage,
   confirmDialog,
   pickChoice,
+  chooseView,
 } from "./helpers";
 
 test("IT-Bestand: Gerät erfassen, Inventurnummer setzen, ausmustern", async ({
@@ -173,16 +174,16 @@ test("IT-Bestand: Stellen sortieren, gruppieren, mehrfach ändern und löschen",
   ).toHaveClass(/table-sticky/);
 
   // Sortieren und Gruppieren über die Filterleiste
-  await page.getByLabel("Sortieren").selectOption("stelle-ab");
+  await chooseView(page, "Sortieren", "stelle-ab");
   await expect(
     page.getByRole("link").filter({ hasText: stamp }).first(),
   ).toHaveText(`Liste B ${stamp}`);
-  await page.getByLabel("Gruppieren").selectOption("abteilung");
+  await chooseView(page, "Gruppieren", "abteilung");
   await expect(
     page.getByRole("button", { name: /ohne Abteilung/ }),
   ).toBeVisible();
   await expectNoA11yViolations(page);
-  await page.getByLabel("Gruppieren").selectOption("keine");
+  await chooseView(page, "Gruppieren", "keine");
 
   // Abteilung für beide setzen
   await page.getByRole("button", { name: "Angezeigte wählen" }).click();
@@ -877,5 +878,79 @@ test("IT-Bestand: Garantie in der Liste und Lenovo in der Verwaltung", async ({
   await expect(
     panel.getByRole("button", { name: "Verbindung prüfen" }),
   ).toBeDisabled();
+  await expectNoA11yViolations(page);
+});
+
+test("IT-Bestand: Reiter Technik mit Garantie und PSREF, ohne NinjaOne", async ({
+  page,
+}, testInfo) => {
+  const stamp = `${testInfo.project.name}-${Date.now()}`.replace(/\s+/g, "-");
+  const origin = { Origin: new URL(BASE_URL).origin };
+  await loginAs(page, ["Bestand.Editor"], "Bernd Bestand");
+  await page.goto("/bestand/hardware");
+  type Maker = {
+    id: number;
+    name: string;
+    models: { id: number; name: string }[];
+  };
+  const read = async () =>
+    (await (await page.request.get("/api/inventory/master-data")).json()) as {
+      kinds: { id: number; name: string }[];
+      makers: Maker[];
+    };
+  let master = await read();
+  if (!master.makers.some((maker) => maker.name === "Lenovo")) {
+    // Die Profile laufen nacheinander; legt ein anderes den Hersteller an, ist das auch gut.
+    await page.request.post("/api/inventory/makers", {
+      data: { name: "Lenovo" },
+      headers: origin,
+    });
+    master = await read();
+  }
+  const lenovo = master.makers.find((maker) => maker.name === "Lenovo");
+  expect(lenovo).toBeTruthy();
+  const created = await page.request.post(
+    `/api/inventory/makers/${lenovo!.id}/models`,
+    { data: { name: `Technik ${stamp}` }, headers: origin },
+  );
+  expect(created.ok(), await created.text()).toBe(true);
+  const model = (await created.json()).makers
+    .find((maker: Maker) => maker.id === lenovo!.id)
+    .models.find(
+      (entry: { name: string }) => entry.name === `Technik ${stamp}`,
+    );
+  const kind = master.kinds.find((entry) => entry.name === "Monitor");
+  const response = await page.request.post("/api/inventory/hardware", {
+    data: {
+      kind_id: kind!.id,
+      model_id: model.id,
+      name: `Technik ${stamp}`,
+      serial: `SN-${stamp}`,
+    },
+    headers: origin,
+  });
+  expect(response.ok(), await response.text()).toBe(true);
+  const device = await response.json();
+
+  await page.goto(`/bestand/hardware/${device.id}/technik`);
+  const garantie = page.getByRole("region", { name: /^Garantie/ });
+  await expect(
+    garantie.getByText(
+      "Für dieses Gerät wurde die Garantie noch nicht abgefragt.",
+    ),
+  ).toBeVisible();
+  await expect(
+    garantie.getByRole("button", { name: "Jetzt bei Lenovo abfragen" }),
+  ).toBeVisible();
+  const technik = page.getByRole("region", { name: "Technik" });
+  await expect(
+    technik.getByText(/Es ist nicht mit NinjaOne verknüpft/),
+  ).toBeVisible();
+  // PSREF steht offen unter den technischen Daten, mit Abruf für Bearbeitende
+  const psref = technik.getByRole("group", { name: /^Lenovo PSREF/ });
+  await expect(psref.getByText(/noch keine Daten aus PSREF/)).toBeVisible();
+  await expect(
+    psref.getByRole("button", { name: "Bei PSREF abrufen" }),
+  ).toBeVisible();
   await expectNoA11yViolations(page);
 });

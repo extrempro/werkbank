@@ -36,7 +36,7 @@ import {
 import { Link } from "../../components/Link";
 import { SplitHandle, useSplit } from "../../components/SplitHandle";
 import { BUDGET_INVOICES_PATH } from "../../navigation";
-import { navigate, useSearchParam } from "../../router";
+import { navigate, useSearchParam, viewParam } from "../../router";
 import {
   bookInvoice,
   BUDGET_EDITOR_ROLES,
@@ -101,6 +101,7 @@ import {
   PdfLink,
   type LinkedEntry,
 } from "./links";
+import { Icon } from "../../components/Icon";
 
 interface FormProps {
   /** null: neue Rechnung erfassen. */
@@ -939,7 +940,8 @@ function InvoiceDetail({
   );
 }
 
-type InvoiceFilter = "alle" | "zu_pruefen" | "gebucht";
+const INVOICE_FILTERS = ["alle", "zu_pruefen", "gebucht"] as const;
+type InvoiceFilter = (typeof INVOICE_FILTERS)[number];
 const SPLIT_KEY = "werkbank-rechnungen-breite";
 
 /** IT-Budget › Rechnungen: erfassen, prüfen und buchen. Erst Gebuchtes zählt zum Ist.
@@ -1099,7 +1101,9 @@ export function InvoicesPage({
   };
   const [round, setRound] = useState(0);
   const [search, setSearch] = useState("");
-  const [statusFilter, setStatusFilter] = useState<InvoiceFilter>("alle");
+  const [statusFilter, setStatusFilter] = useState<InvoiceFilter>(() =>
+    viewParam(INVOICE_FILTERS, "alle"),
+  );
   const [invoicerFilter, setInvoicerFilter] = useState("");
   const [accountFilter, setAccountFilter] = useState("");
   const [message, setMessage] = useState<{ kind: "status" | "alert"; text: string } | null>(null);
@@ -1288,9 +1292,10 @@ export function InvoicesPage({
                 <p>
                   <button
                     type="button"
-                    className="button-link"
+                    className="button button-ghost with-icon"
                     onClick={() => void exportRows(body.ids)}
                   >
+                    <Icon name="herunterladen" small />
                     Ganze Liste als Excel
                   </button>
                 </p>
@@ -1480,6 +1485,7 @@ export function InvoicesPage({
           </p>
           {shown.length > 0 && (
             <span className="list-head-actions">
+              <ColumnResetButton state={columns} />
               {canEdit && (
                 <button
                   type="button"
@@ -1518,7 +1524,6 @@ export function InvoicesPage({
           style={{ "--case-split": split } as CSSProperties}
         >
           <div className="panel case-list">
-            <ColumnResetButton state={columns} />
             <div className="case-scroll">
               {entries.length > 0 && shown.length === 0 && (
                 <p className="empty">Keine Rechnung passt zu Suche und Filter.</p>
@@ -1613,7 +1618,7 @@ export function InvoicesPage({
                                 </span>
                                 <button
                                   type="button"
-                                  className="button-link budget-row-title"
+                                  className="button-link link-title budget-row-title"
                                   aria-current={isSelected ? "true" : undefined}
                                   onClick={openIt}
                                 >
