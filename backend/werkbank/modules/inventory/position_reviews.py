@@ -6,7 +6,8 @@ was man tun kann (der Server bietet je Vorgang nur die passenden Aktionen an):
 - „gleiche_person“ und „verknuepfung“: zwei Stellen zu einer zusammenführen (eine bleibt, Geräte,
   Arbeitsplätze, Ausgaben, Pakete und Verlauf der anderen wandern mit) oder bewusst so lassen.
 - „kostenstelle“: Abteilung wählen, auf Wunsch die Kostenstelle dafür merken. Gilt für alle
-  offenen Vorgänge mit derselben Kostenstelle und geht auch, wenn keine Stelle mehr dranhängt.
+  offenen Vorgänge mit derselben Kostenstelle. Hängt keine Stelle mehr dran, ist der Vorgang
+  erledigt; die Kostenstelle fragt der nächste Abgleich mit der Personalliste ab.
 - „kontingente“: die neu angelegte Abteilung umbenennen oder die Kontingente einer vorhandenen
   Abteilung geben.
 
@@ -748,11 +749,23 @@ def reopen(request: Request, review_id: ReviewId, user: Editor, db: DbDep) -> Re
         raise HTTPException(status_code=404, detail="Diesen Vorgang gibt es nicht.")
     if row.status != "gelassen":
         raise HTTPException(status_code=409, detail="Nur bewusst gelassene Vorgänge.")
-    row.status = "offen"
-    row.closed_at = None
-    row.closed_by = ""
-    row.resolution = ""
-    _audit(db, request, user, "stellenplan_geoeffnet", "pruefung", row.id, {"art": row.kind})
+    db.refresh(row, with_for_update=True)
+    if row.status != "gelassen":
+        raise HTTPException(status_code=409, detail="Nur bewusst gelassene Vorgänge.")
+    if row.kind == KIND_COST and not _refs(db, set(row.position_ids or [])):
+        # Kostenstelle ohne Stelle: nichts mehr zu entscheiden, erledigt statt offen ohne Aktion
+        row.status = "erledigt"
+        row.closed_at = datetime.now(UTC)
+        row.closed_by = user.display_name[:200]
+        row.resolution = COST_GONE
+        action = "stellenplan_erledigt"
+    else:
+        row.status = "offen"
+        row.closed_at = None
+        row.closed_by = ""
+        row.resolution = ""
+        action = "stellenplan_geoeffnet"
+    _audit(db, request, user, action, "pruefung", row.id, {"art": row.kind})
     db.commit()
     return reviews_out(db, [row])[0]
 

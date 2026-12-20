@@ -524,3 +524,28 @@ def test_license_bulk_delete_tidies_reviews(db: Session) -> None:
     closed = db.get(InventoryPositionReview, pair.id)
     assert closed is not None and closed.status == "erledigt"
     assert closed.position_ids == [keep.id]
+
+
+@pytest.mark.db
+def test_reopen_without_position_closes(db: Session) -> None:
+    """Wieder öffnen, wenn nichts mehr zu entscheiden ist: erledigt statt offen ohne Aktion."""
+    stelle = _stelle(db, "SP-R1")
+    db.commit()
+    cost = _review(db, "kostenstelle", [stelle.id], detail={"kostenstelle": "Lager"})
+    kept = _review(db, "kostenstelle", [stelle.id], detail={"kostenstelle": "Hof"})
+    for row in (cost, kept):
+        row.status = "gelassen"
+    db.commit()
+    client = client_for(["Bestand.Editor"], "sp-bestand")
+    still = client.post(f"{BASE}/{kept.id}/oeffnen", headers=HEADERS)
+    assert still.status_code == 200 and still.json()["status"] == "offen"
+    removed = client.delete(f"/api/inventory/positions/{stelle.id}", headers=HEADERS)
+    assert removed.status_code == 200, removed.text
+    out = client.post(f"{BASE}/{cost.id}/oeffnen", headers=HEADERS)
+    assert out.status_code == 200, out.text
+    assert (out.json()["status"], out.json()["resolution"]) == (
+        "erledigt",
+        "Keine Stelle mehr; die Kostenstelle fragt der nächste Abgleich ab",
+    )
+    audit = set(db.scalars(select(AuditLog.action)))
+    assert any(action.endswith("stellenplan_erledigt") for action in audit)

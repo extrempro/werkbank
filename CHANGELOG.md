@@ -9,6 +9,8 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 ### Behoben
 
 - **Zusammenführung prüfen › Kostenstelle ohne Abteilung:** Offene Vorgänge ohne vorhandene Stelle sind erledigt („Keine Stelle mehr; die Kostenstelle fragt der nächste Abgleich ab“), per Migration 0157 und künftig beim Löschen der letzten Stelle (`forget_positions`). „Abteilung wählen“ gibt es nur noch mit Stelle (sonst 422); die Mehrfachaktion `abteilung` meldet solche Vorgänge als „keine Stelle mehr“. Die Kostenstelle merkt sich wie bisher der Abgleich mit der Personalliste („Entspricht“).
+- **Wieder öffnen** eines Kostenstellen-Vorgangs ohne Stelle erledigt ihn, statt ihn offen ohne Aktion zu lassen.
+- **Sicherheit:** Nachprüfung mit unabhängigem Prüfer (docs/security/asvs-l2.md, P136–P140): Wieder öffnen, Sperr-Reihenfolge im Abgleich mit der Personalliste (erst Vorgänge, dann Stellen), Migration ohne Abhängigkeit von der Auswertungsreihenfolge.
 
 ## [0.301.1] – 2026-12-20
 

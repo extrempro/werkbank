@@ -490,6 +490,20 @@ Geändert: `modules/inventory/position_reviews.py` („Abteilung wählen“ auch
 | P135 | Audit nannte nur Zahlen; Schließen durch Löschen steht nicht als eigener Eintrag. | Info | ✅ Vorgänge, Kostenstelle und „gemerkt“ im Eintrag; Schließen durch Löschen steht am Vorgang („Stelle gelöscht“, wer) und im Eintrag `stelle_geloescht` |
 
 **Ohne Fund geprüft:** Leserollen 403, ohne Anmeldung 401; CSRF 403; Eingaben (Abteilung, Auswahl, Grund, Art) 422; leere Kostenstelle „betrifft keine Kostenstelle“; parallele Entscheidungen derselben Kostenstelle: genau eine gewinnt, sonst 409; Löschen über den IT-Bestand nimmt die Stelle aus den Vorgängen. `Lizenzen.Verwaltung` darf hier wie bisher entscheiden. Mehrfachaktionen ab 500 Einträgen laufen weiterhin im Vordergrund (wie „Bewusst so lassen“ schon vorher); offen für später.
+## Nachprüfung vom 20.12.2026 (0.301.2: Kostenstellen ohne Stelle)
+
+Geändert: `modules/inventory/position_reviews.py` (Kostenstellen-Vorgänge ohne vorhandene Stelle sind erledigt, „Abteilung wählen“ nur mit Stelle, Wieder öffnen), `inventory/staff_import.py` (Vorgänge vor den Stellen sperren), Migration 0157 (Altfälle). Ersetzt das Verhalten „auch ohne Stelle“ aus 0.301.1: die Kostenstelle fragt der Abgleich mit der Personalliste ab. Unabhängiger Prüfer gegen die Test-Datenbank.
+
+| # | Fund | Schwere | Stand |
+|---|---|---|---|
+| P136 | Bewusst gelassener Kostenstellen-Vorgang, dessen Stelle danach gelöscht wird, ließ sich wieder öffnen, bot dann aber nur „Bewusst so lassen“ an. | mittel | ✅ Wieder öffnen ohne Stelle erledigt den Vorgang („Keine Stelle mehr …“, Audit `stellenplan_erledigt`), unter Sperre; Test. Bei Vorgängen zum Zusammenführen gab es das schon vorher; die Altfälle hat 0156 geschlossen. |
+| P137 | Modul-Beschreibung und Handbuch nannten noch „auch ohne Stelle“. | niedrig | ✅ Angepasst |
+| P138 | Abgleich mit der Personalliste änderte erst Stellen und sperrte danach beim Löschen die Vorgänge (umgekehrte Sperr-Reihenfolge, mögliches Verklemmen mit gleichzeitiger Entscheidung, schon vor 0.301.2). | niedrig | ✅ `forget_positions` für alle zu löschenden Stellen am Anfang des Übernehmens, vor jeder Änderung |
+| P139 | Migration 0157 verließ sich auf die Auswertungsreihenfolge von `AND`. | Info | ✅ `CASE` wie in 0156; Test mit ungewöhnlichen Werten |
+| P140 | Schließen durch Löschen und Migration ohne eigenen Audit-Eintrag je Vorgang. | Info | Bewusst so: am Vorgang stehen wer und warum, das Löschen selbst ist protokolliert (wie P135) |
+
+**Ohne Fund geprüft:** Vorgänge mit noch einer Stelle, andere Arten, gelassene und erledigte bleiben in Migration und beim Löschen unberührt, Kontingente bleiben offen; alle Löschwege rufen `forget_positions` auf; Rechte (fremde Rolle 403); „Abteilung wählen“ ohne Stelle 422, entschieden 409, Mehrfachaktion meldet „keine Stelle mehr“; zu große Kennungen 422; gleichzeitiges Entscheiden und Löschen mit fester Sperr-Reihenfolge; Migration bei Skalar, `null`, Objekt, verschachtelten, negativen und riesigen Werten ohne Fehler.
+
 ## Nachprüfung vom 20.12.2026 (Lighthouse CI 0.17)
 
 Geändert: `e2e/package.json` und Lockfile (`@lhci/cli` 0.16.1 → 0.17.0, damit `chrome-launcher` 1.2.3 und `lighthouse` 13.8.0). Schließt P41: die alte `glob`-Version über `chrome-launcher` 0.13 und `rimraf` 3 (GHSA-c6wh-w8c3-cv3g) entfällt. Nur Testwerkzeug, nicht in der Anwendung. Unabhängiger Prüfer (Lieferkette, nur lesend gegen npm).

@@ -29,13 +29,13 @@ def upgrade() -> None:
         sa.text(
             "UPDATE inventory_position_reviews r SET status = 'erledigt', closed_at = now(), "
             "closed_by = 'Werkbank', resolution = :resolution "
-            "WHERE r.status = 'offen' AND r.kind = 'kostenstelle' AND NOT COALESCE(("
-            "  jsonb_typeof(r.position_ids) = 'array' AND EXISTS ("
+            "WHERE r.status = 'offen' AND r.kind = 'kostenstelle' AND NOT (CASE "
+            "  WHEN jsonb_typeof(r.position_ids) = 'array' THEN EXISTS ("
             "    SELECT 1 FROM jsonb_array_elements(r.position_ids) AS e(value) "
-            "    JOIN inventory_positions p ON (e.value #>> '{}') ~ '^[0-9]{1,18}$' "
+            "    JOIN inventory_positions p ON jsonb_typeof(e.value) IN ('number', 'string') "
+            "      AND (e.value #>> '{}') ~ '^[0-9]{1,18}$' "
             "      AND p.id = (e.value #>> '{}')::bigint"
-            "  )"
-            "), false)"
+            "  ) ELSE false END)"
         ),
         {"resolution": RESOLUTION},
     )
