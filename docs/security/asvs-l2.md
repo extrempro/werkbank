@@ -490,6 +490,19 @@ Geändert: `modules/inventory/position_reviews.py` („Abteilung wählen“ auch
 | P135 | Audit nannte nur Zahlen; Schließen durch Löschen steht nicht als eigener Eintrag. | Info | ✅ Vorgänge, Kostenstelle und „gemerkt“ im Eintrag; Schließen durch Löschen steht am Vorgang („Stelle gelöscht“, wer) und im Eintrag `stelle_geloescht` |
 
 **Ohne Fund geprüft:** Leserollen 403, ohne Anmeldung 401; CSRF 403; Eingaben (Abteilung, Auswahl, Grund, Art) 422; leere Kostenstelle „betrifft keine Kostenstelle“; parallele Entscheidungen derselben Kostenstelle: genau eine gewinnt, sonst 409; Löschen über den IT-Bestand nimmt die Stelle aus den Vorgängen. `Lizenzen.Verwaltung` darf hier wie bisher entscheiden. Mehrfachaktionen ab 500 Einträgen laufen weiterhin im Vordergrund (wie „Bewusst so lassen“ schon vorher); offen für später.
+## Nachprüfung vom 20.12.2026 (alte Tabelle `software_contacts`)
+
+Geändert: Migration 0158 (`backend/migrations/versions/0158_alte_ansprechpartner_loeschen.py`) löscht `software_contacts`, das Modell `SoftwareContact` entfällt. Unabhängiger Prüfer gegen die Test-Datenbank (Verweise, Abhängigkeiten, Migrationskette hin und zurück, `alembic check`).
+
+| # | Fund | Schwere | Stand |
+|---|---|---|---|
+| P141 | Abschnitt in dieser Datei fehlte (Prüfschritt „Sicherheitskritische Pfade“). | mittel | ✅ Dieser Abschnitt |
+| P142 | Rückweg unter 0152 hat danach keine Ansprechpartner der Software mehr. | niedrig | Bewusst so: festgehalten in `inbetriebnahme.md` und CHANGELOG, zurück vor 0.297.0 nur über eine Sicherung von vor 0158 |
+| P143 | Freigabe zum Löschen nicht belegt. | Prozess | ✅ Auf ausdrückliche Rückfrage freigegeben, in `entscheidungen.md` festgehalten |
+| P144 | Sicherungen von vor 0158 enthalten die Daten weiter. | Info | ✅ In `datenschutz.md` genannt |
+
+**Ohne Fund geprüft:** Kein Code, kein rohes SQL, kein Export, keine Sicherung und kein Live-Baustein nutzt die Tabelle noch; keine Fremdschlüssel, Views oder Trigger darauf; Schema nach dem Rückweg wie nach 0152; Kette hin und zurück (auch bis 0151 mit Daten und bis `base`); `alembic check` ohne Abweichung.
+
 ## Nachprüfung vom 20.12.2026 (0.301.2: Kostenstellen ohne Stelle)
 
 Geändert: `modules/inventory/position_reviews.py` (Kostenstellen-Vorgänge ohne vorhandene Stelle sind erledigt, „Abteilung wählen“ nur mit Stelle, Wieder öffnen), `inventory/staff_import.py` (Vorgänge vor den Stellen sperren), Migration 0157 (Altfälle). Ersetzt das Verhalten „auch ohne Stelle“ aus 0.301.1: die Kostenstelle fragt der Abgleich mit der Personalliste ab. Unabhängiger Prüfer gegen die Test-Datenbank.
@@ -503,6 +516,17 @@ Geändert: `modules/inventory/position_reviews.py` (Kostenstellen-Vorgänge ohne
 | P140 | Schließen durch Löschen und Migration ohne eigenen Audit-Eintrag je Vorgang. | Info | Bewusst so: am Vorgang stehen wer und warum, das Löschen selbst ist protokolliert (wie P135) |
 
 **Ohne Fund geprüft:** Vorgänge mit noch einer Stelle, andere Arten, gelassene und erledigte bleiben in Migration und beim Löschen unberührt, Kontingente bleiben offen; alle Löschwege rufen `forget_positions` auf; Rechte (fremde Rolle 403); „Abteilung wählen“ ohne Stelle 422, entschieden 409, Mehrfachaktion meldet „keine Stelle mehr“; zu große Kennungen 422; gleichzeitiges Entscheiden und Löschen mit fester Sperr-Reihenfolge; Migration bei Skalar, `null`, Objekt, verschachtelten, negativen und riesigen Werten ohne Fehler.
+
+## Nachprüfung vom 20.12.2026 (Dependabot: setup-node, typescript-eslint, FastAPI, pydantic-settings, SQLAlchemy)
+
+Geändert: `.github/workflows/ci.yml` und `lockfile.yml` (`actions/setup-node` 7.1.0 → 7.2.0, per Commit gepinnt), `frontend/package.json` und Lockfile (`typescript-eslint` 8.74.0 → 8.75.0), `backend/pyproject.toml` und `uv.lock` (`fastapi` 0.165.2, `pydantic-settings` 2.16.4, `sqlalchemy` 2.1.10). Übernommen aus drei Dependabot-PRs. Unabhängiger Prüfer (Lieferkette, nur lesend gegen npm, PyPI und das Repository der Action).
+
+| # | Fund | Schwere | Stand |
+|---|---|---|---|
+| P145 | Datum des Tags v7.2.0 von `setup-node` nicht abrufbar, nur das des Commits (18 Tage). | Info | geprüft: `v7.2.0` und `v7` zeigen auf den gepinnten Commit; in `action.yml` nur die neue Eingabe `allow-alpha` (aus) |
+| P146 | Changelog von `pydantic-settings` 2.16.4 nicht lesbar. | Info | Patch-Release ohne Sicherheitsmeldung und ohne geänderte Abhängigkeiten; CI-Tests entscheiden |
+
+**Ohne Fund geprüft:** Alle geänderten Versionen (auch transitive) mindestens 7 Tage alt; Prüfsummen in `package-lock.json` (12) und `uv.lock` (46 Dateien) stimmen mit den Registern überein; keine neuen Pakete, keine Install-Skripte; `npm audit` und `pip-audit` ohne Fund; Lizenzen MIT; Breaking Changes ohne Auswirkung (kein `Json`-Typ, kein `PropComparator.and_` in Ladeoptionen; Peer-Abhängigkeiten von typescript-eslint unverändert).
 
 ## Nachprüfung vom 20.12.2026 (Lighthouse CI 0.17)
 

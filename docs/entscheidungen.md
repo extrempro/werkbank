@@ -4,6 +4,7 @@ Neueste oben. Je Eintrag: Entscheidung, Grund, Version bzw. Datum. Fachliche Ent
 
 | Datum | Entscheidung | Grund |
 |---|---|---|
+| 20.12.2026 | `software_contacts` gelöscht (Migration 0158) | Auf ausdrückliche Rückfrage freigegeben (20.12.2026); die Ansprechpartner stehen seit 0.297.0 in den Zuständigkeiten. Der Rückweg legt die Tabelle nur leer an; vor 0.297.0 zurück nur über eine Sicherung von vor 0158 |
 | 19.12.2026 | Zuständigkeiten: ein Gegenstand je Software bzw. Laufwerk (`responsibility_subjects` mit genau einem Verweis) statt eines Verweises nach Art und ID | ganzzahlige IDs für Liste, Auswahl und Mehrfachaktionen über alle Arten; Löschen der Software oder des Laufwerks nimmt die Zuständigkeiten per Fremdschlüssel mit |
 | 19.12.2026 | `software_contacts` bleibt nach der Übernahme ein Release lang stehen, ohne Fremdschlüssel auf `budget_contacts` | Rückweg mit den alten Daten möglich; die alte Tabelle sperrt das Löschen im IT-Budget nicht mehr. Löschen der Tabelle erst nach Rückfrage |
 | 14.12.2026 | Reine Versionsanhebung in `package.json`, `package-lock.json`, `pyproject.toml`, `uv.lock` löst die Prüfung sicherheitskritischer Pfade nicht aus | jeder Release-PR hebt die Version; ein Sicherheitsnachweis dafür wäre Lärm. Verglichen wird der gelesene Inhalt ohne die eigene Version, im Zweifel zählt die Änderung |

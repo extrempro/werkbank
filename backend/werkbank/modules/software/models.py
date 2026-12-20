@@ -157,27 +157,6 @@ class SoftwareQuota(Base):
     position: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
 
 
-class SoftwareContact(Base):
-    """Früher: Ansprechpartner einer Software. Seit 0152 stehen sie in den Zuständigkeiten
-    (modules/responsibilities); die Tabelle wird nicht mehr geschrieben und fällt später weg."""
-
-    __tablename__ = "software_contacts"
-
-    id: Mapped[int] = mapped_column(primary_key=True)
-    software_id: Mapped[int] = mapped_column(
-        ForeignKey("software.id", ondelete="CASCADE"), index=True
-    )
-    position: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
-    # „intern“ oder „extern“
-    kind: Mapped[str] = mapped_column(String(8))
-    oid: Mapped[str | None] = mapped_column(String(64))
-    name: Mapped[str] = mapped_column(String(160), default="", server_default="")
-    # z. B. „fachlich zuständig“
-    role: Mapped[str] = mapped_column(String(120), default="", server_default="")
-    # Ohne Fremdschlüssel seit 0152 (sperrt das Löschen im IT-Budget nicht mehr)
-    budget_contact_id: Mapped[int | None] = mapped_column(Integer, index=True)
-
-
 class SoftwareGroup(Base):
     """Eine Entra-Gruppe der Software, z. B. für Lizenzen eines Kontingents oder für SSO."""
 
