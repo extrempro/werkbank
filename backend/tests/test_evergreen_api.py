@@ -357,6 +357,9 @@ def test_list_due_info_filter_and_kind(db: Session) -> None:
     hidden = ina.get(f"{BASE}/entries", params={"hide_info": "true"}).json()
     assert {e["id"] for e in hidden["entries"]} == {due, impact}
     assert hidden["open"] == 2
+    assert (hidden["hidden_info"], listed["hidden_info"]) == (1, 0)
+    searched = ina.get(f"{BASE}/entries", params={"hide_info": "true", "q": "Frist"}).json()
+    assert searched["hidden_info"] == 0
     frist = ina.get(f"{BASE}/entries", params={"state": "frist"}).json()
     assert [e["id"] for e in frist["entries"]] == [due]
     kinds = {e["id"]: (e["kind"], e["info_only"]) for e in listed["entries"]}

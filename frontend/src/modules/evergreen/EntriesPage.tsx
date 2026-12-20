@@ -588,6 +588,23 @@ export function EntriesPage({
             Reine Info-Meldungen ausblenden
           </label>
           <InfoTip term="evergreen.info-meldungen" />
+          {entries && hideInfo && (data?.hidden_info ?? 0) > 0 && (
+            <span className="small ev-info-hidden">
+              {data?.hidden_info === 1
+                ? "1 ist ausgeblendet."
+                : `${data?.hidden_info ?? 0} sind ausgeblendet.`}
+              <button
+                type="button"
+                className="button button-ghost button-dense"
+                onClick={() => {
+                  setHideInfo(false);
+                  storeHideInfo(false);
+                }}
+              >
+                Anzeigen
+              </button>
+            </span>
+          )}
         </div>
         <Feedback message={message} onClose={() => setMessage(null)} />
         {confirmDialog}

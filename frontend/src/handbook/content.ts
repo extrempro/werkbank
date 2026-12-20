@@ -1206,7 +1206,7 @@ export const AREAS: readonly Area[] = [
               },
               {
                 kind: "text",
-                text: "„Reine Info-Meldungen ausblenden“ versteckt Meldungen, die Microsoft nur zur Information schickt und die weder Nutzer noch Admins betreffen. Der Schalter ist anfangs an; dein Browser merkt sich, wie du ihn stellst.",
+                text: "„Reine Info-Meldungen ausblenden“ versteckt Meldungen, die Microsoft nur zur Information schickt und die weder Nutzer noch Admins betreffen. Der Schalter ist anfangs an; dein Browser merkt sich, wie du ihn stellst. Sind dadurch Meldungen ausgeblendet, steht über der Liste, wie viele, mit „Anzeigen“. Die Aufgabe „Neuerungen sichten“ und die Glocke zählen reine Info-Meldungen nicht mit.",
               },
               {
                 kind: "text",

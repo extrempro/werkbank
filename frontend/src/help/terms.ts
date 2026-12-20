@@ -198,7 +198,7 @@ export const HELP = {
   // Evergreen
   "evergreen.info-meldungen": {
     term: "Reine Info-Meldungen",
-    text: "Meldungen, die Microsoft nur zur Information schickt und die weder Nutzer noch Admins betreffen.",
+    text: "Meldungen, die Microsoft nur zur Information schickt und die weder Nutzer noch Admins betreffen. Aufgabe und Glocke zählen sie nicht mit.",
     topic: ["evergreen", "liste"],
   },
   "evergreen.kategorie": {

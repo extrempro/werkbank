@@ -10405,6 +10405,7 @@ td > .budget-row-actions {
 
 .ev-info-row {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 4px;
   padding: 0 16px;
@@ -10412,6 +10413,15 @@ td > .budget-row-actions {
 
 .ev-info-toggle {
   font-size: 0.875rem;
+}
+
+.ev-info-hidden {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  margin-left: 8px;
+  color: var(--farbe-text-mittel);
 }
 
 .ev-help-row,

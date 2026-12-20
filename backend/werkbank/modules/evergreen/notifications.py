@@ -9,14 +9,15 @@ from sqlalchemy.orm import Session
 from werkbank.config import Settings
 from werkbank.core.notifications import Event
 from werkbank.modules.evergreen.models import SOFTWARE, EntryStatus, EvEntry
+from werkbank.modules.evergreen.service import info_filter
 
 
 def evergreen_notifications(db: Session, settings: Settings, now: datetime) -> Iterable[Event]:
     """Je Software ein Hinweis auf neue Einträge. Der Schlüssel ist der neueste Eintrag:
     kommen neue dazu, gibt es einen neuen Hinweis, sonst nicht (auch nicht beim ersten Abruf
-    mit vielen Meldungen auf einmal)."""
+    mit vielen Meldungen auf einmal). Reine Info-Meldungen zählen nicht mit (wie die Aufgabe)."""
     rows = db.execute(
-        select(EvEntry.software, func.count(), func.max(EvEntry.id))
+        info_filter(select(EvEntry.software, func.count(), func.max(EvEntry.id)))
         .where(EvEntry.status == EntryStatus.NEW)
         .group_by(EvEntry.software)
     ).all()

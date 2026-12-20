@@ -96,6 +96,8 @@ export interface EntryList {
   can_edit: boolean;
   /** IDs aller Treffer, für „Alle N Treffer wählen“ */
   ids?: number[];
+  /** Treffer, die nur „Reine Info-Meldungen ausblenden“ verbirgt */
+  hidden_info?: number;
 }
 
 export interface NoteChange {

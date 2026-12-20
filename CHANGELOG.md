@@ -4,6 +4,12 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.301.3] – 2026-12-20
+
+### Behoben
+
+- **Nachrichtencenter:** Aufgabe „Neuerungen sichten“ und Glocke (`evergreen.neu`) zählten reine Info-Meldungen mit, die die Liste mit der Vorgabe „Reine Info-Meldungen ausblenden“ verbirgt; die Liste blieb dann leer. Jetzt zählen sie mit derselben Regel (`info_filter` in `evergreen/service.py`). Die Liste liefert `hidden_info` (nur durch den Schalter verborgene Treffer); die Oberfläche nennt die Zahl neben dem Schalter mit „Anzeigen“.
+
 ### Sicherheit
 
 - **Abhängigkeiten (Dependabot):** `actions/setup-node` 7.2.0 in der CI, `typescript-eslint` 8.75.0, `fastapi` 0.165.2, `pydantic-settings` 2.16.4, `sqlalchemy` 2.1.10. Nachprüfung der Lieferkette in docs/security/asvs-l2.md (P145–P146).
