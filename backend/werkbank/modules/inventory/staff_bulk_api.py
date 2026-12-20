@@ -192,9 +192,14 @@ def positions_apply(
 def _apply_positions(
     db: Session, settings: Settings, user: CurrentUser, body: PositionBulk, ip: str | None
 ) -> BulkResult:
+    from werkbank.modules.inventory.position_reviews import forget_positions
+
     rows = _positions(db, body.ids)
     plan, target = _position_plan(db, body, rows)
     chosen = set(plan.change)
+    if body.action == "loeschen":
+        # Vorgänge der Prüfung zuerst (Sperr-Reihenfolge: Vorgänge vor Stellen)
+        forget_positions(db, sorted(chosen), user.display_name)
     names = {entry.id: entry.name for entry in db.scalars(select(InventoryDepartment))}
     for row in rows:
         if row.id not in chosen:

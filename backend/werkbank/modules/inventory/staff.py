@@ -1085,6 +1085,12 @@ def update_position(
 def delete_position(request: Request, position_id: ObjectId, user: Editor, db: DbDep) -> DeletedOut:
     """Löscht eine Stelle ohne Hardware; Verknüpfungen zu Arbeitsplätzen entfallen."""
     row = _position(db, position_id)
+    # Zuerst die Vorgänge der Prüfung (Sperr-Reihenfolge wie beim Entscheiden: Vorgänge vor
+    # Stellen); scheitert das Löschen später, rollt das mit zurück.
+    # Spät importiert: die Prüfungen hängen selbst an diesem Modul
+    from werkbank.modules.inventory.position_reviews import forget_positions
+
+    forget_positions(db, [row.id], user.display_name)
     devices = db.scalar(
         select(func.count())
         .select_from(InventoryHardware)

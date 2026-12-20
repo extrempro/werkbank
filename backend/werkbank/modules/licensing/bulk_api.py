@@ -230,6 +230,15 @@ def _apply(
     rows = _rows(db, body.ids)
     plan, value = _plan(db, body, rows)
     chosen = set(plan.change)
+    if body.action == "loeschen":
+        # Spät importiert: die Prüfungen hängen am IT-Bestand
+        from werkbank.modules.inventory.position_reviews import forget_positions
+
+        forget_positions(
+            db,
+            [row.stelle.id for row in rows if row.id in chosen and row.stelle is not None],
+            user.display_name,
+        )
     for row in rows:
         if row.id not in chosen:
             continue

@@ -764,6 +764,11 @@ def delete_position(
     if row is None:
         raise _not_found()
     stelle_id = row.inventory_position_id
+    # Vorgänge der Prüfung zuerst (Sperr-Reihenfolge: Vorgänge vor Stellen); scheitert das
+    # Löschen, rollt das mit zurück
+    from werkbank.modules.inventory.position_reviews import forget_positions
+
+    forget_positions(db, [stelle_id], user.display_name)
     in_use = (
         _count(db, InventoryHardware.position_id, stelle_id)
         + _count(db, InventoryWorkplacePosition.position_id, stelle_id)

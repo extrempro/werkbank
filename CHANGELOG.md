@@ -4,6 +4,15 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.301.1] – 2026-12-20
+
+### Behoben
+
+- **Zusammenführung prüfen › Kostenstelle ohne Abteilung:** „Abteilung wählen“ fehlte, wenn keine Stelle mehr am Vorgang hing (Stelle gelöscht). Jetzt auch ohne Stelle (merkt die Kostenstelle für den Abgleich); die Wahl gilt für alle offenen Vorgänge mit derselben Kostenstelle (`same_cost` in der Antwort), auch in der neuen Mehrfachaktion `action: "abteilung"` in `/api/stellenplan/reviews/bulk/*`. Stellen mit einer Abteilung behalten sie; die Vorschau zeigt das je Vorgang.
+- **Löschen von Stellen** (einzeln, mehrfach, Lizenzverwaltung, Personalliste) nimmt die Stelle aus den Vorgängen; offene Vorgänge ohne Stelle (beim Zusammenführen: weniger als zwei) sind erledigt („Stelle gelöscht“). Migration 0156 bereinigt bestehende Fälle.
+- **Sicherheit:** Nachprüfung mit unabhängigem Prüfer (docs/security/asvs-l2.md, P128–P135): Löschen in der Lizenzverwaltung (mehrfach) räumt mit auf, feste Sperr-Reihenfolge gegen Verklemmen, gemerkte Kostenstelle als Upsert, Kennungen begrenzt, Migration robust gegen ungewöhnliche Werte, Audit mit Vorgängen.
+- **Prüfblatt:** Das Kästchen „Kostenstelle merken“ stand unter statt neben seinem Text.
+
 ### Sicherheit
 
 - **Testwerkzeuge:** `@lhci/cli` in `e2e` von 0.16 auf 0.17. Damit entfällt die alte `glob`-Version (über `chrome-launcher` 0.13 und `rimraf` 3) mit GHSA-c6wh-w8c3-cv3g; `npm audit` in `e2e` ohne Fund. 0.18 ist jünger als sieben Tage und bleibt deshalb außen vor. Betrifft nur den Lighthouse-Lauf in der CI, nicht die Anwendung.

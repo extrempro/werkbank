@@ -40,6 +40,35 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.301.1",
+    date: "2026-12-20",
+    summary:
+      "Kostenstellen in „Zusammenführung prüfen“ lassen sich wieder zuordnen, auch mehrere auf einmal.",
+    sections: [
+      {
+        area: "IT-Bestand",
+        entries: [
+          "Bei „Kostenstelle ohne Abteilung“ kannst du die Abteilung jetzt auch wählen, wenn keine Stelle mehr am Vorgang hängt. Die Werkbank merkt sich die Kostenstelle dann für den nächsten Abgleich mit der Personalliste.",
+          "Die Wahl gilt für alle offenen Vorgänge mit derselben Kostenstelle; du entscheidest jede Kostenstelle also nur einmal. Stellen, die schon eine Abteilung haben, behalten sie.",
+          "Neu unter der Auswahl: „Abteilung zuordnen“ für mehrere Vorgänge auf einmal.",
+          "Wird eine Stelle gelöscht, verschwindet sie aus den Vorgängen. Ein Vorgang, an dem keine Stelle mehr hängt, ist erledigt. Bestehende Fälle sind schon aufgeräumt.",
+        ],
+        images: [
+          {
+            file: "0.301.1-kostenstelle-vorher.webp",
+            label: "Vorher",
+            alt: "Vorgang „Kostenstelle ohne Abteilung“ ohne Stelle: unter „Was du tun kannst“ steht nichts, nur „Bewusst so lassen“",
+          },
+          {
+            file: "0.301.1-kostenstelle-nachher.webp",
+            label: "Nachher",
+            alt: "Derselbe Vorgang mit Hinweis auf zwei weitere Vorgänge mit derselben Kostenstelle, Auswahl der Abteilung, Kästchen „Kostenstelle merken“ und „Abteilung setzen“",
+          },
+        ],
+      },
+    ],
+  },
+  {
     version: "0.301.0",
     date: "2026-12-19",
     summary: "Zuständigkeiten hängen jetzt an Stellen, nicht an Personen.",
