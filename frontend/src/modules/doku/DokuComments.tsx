@@ -18,6 +18,7 @@ import {
 } from "./api";
 import { BoxTitle, type Collapse } from "./SideBox";
 import { anchorFromSelection, anchorRange, type Anchor } from "./commentMarks";
+import { Icon } from "../../components/Icon";
 
 /** So oft holt die Seite neue Kommentare anderer Personen. */
 const POLL_MS = 30_000;
@@ -372,7 +373,7 @@ export function DokuComments({
                             {comment.own && canComment && (
                               <button
                                 type="button"
-                                className="button-link doku-comment-delete"
+                                className="button button-danger button-dense doku-comment-delete"
                                 onClick={() =>
                                   ask(
                                     {
@@ -408,7 +409,12 @@ export function DokuComments({
                       </p>
                     )}
                     {canComment && !active && (
-                      <button type="button" className="button-link" onClick={() => jump(thread)}>
+                      <button
+                        type="button"
+                        className="button button-ghost button-dense with-icon"
+                        onClick={() => jump(thread)}
+                      >
+                        <Icon name="antworten" small />
                         Antworten
                       </button>
                     )}

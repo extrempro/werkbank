@@ -39,9 +39,8 @@ test("Änderungen, Einstellungen und Snapshots sind erreichbar und leer", async 
   await expect(
     page.getByRole("heading", { level: 1, name: "Änderungen" }),
   ).toBeVisible();
-  await expect(
-    page.getByText("Keine Änderungen für diese Auswahl."),
-  ).toBeVisible();
+  // Ohne eigenen Filter (Vorgabe „Offen“) sagt die leere Liste, was fehlt
+  await expect(page.getByText("Keine offenen Änderungen.")).toBeVisible();
   await expectStatus(page, "Änderungen filtern", "Offen");
   await chooseStatus(page, "Änderungen filtern", "Alle");
   await expectStatus(page, "Änderungen filtern", "Alle");

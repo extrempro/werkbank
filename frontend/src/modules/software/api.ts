@@ -1,6 +1,7 @@
 import { deleteJson, getJson, postJson, putJson } from "../../api";
 import { SOFTWARE_PATH } from "../../navigation";
 import type { ContactAddBody, ContactsSource } from "../projects/ProjectContacts";
+import { fetchRoles } from "../responsibilities/api";
 import {
   rawPost,
   type Contact,
@@ -335,9 +336,18 @@ export function softwareContactsSource(id: number): ContactsSource {
     partners: fetchPartners,
     people: searchSoftwarePeople,
     dative: "der Software",
-    roleLabel: "Aufgabe (freiwillig)",
-    rolePlaceholder: "z. B. fachlich zuständig oder Support",
+    roleLabel: "Rolle",
+    rolePlaceholder: "",
     partnerNote: "Solange eine Software sie nutzt, lassen sie sich dort nicht löschen.",
+    // Intern in der Regel eine Stelle (wie in den Zuständigkeiten)
+    positions: true,
+    // Die Ansprechpartner sind die Zuständigkeiten der Software: Rollen aus deren Liste
+    roleChoices: () =>
+      fetchRoles().then((roles) =>
+        roles
+          .filter((role) => role.offered && role.for_software)
+          .map((role) => ({ id: role.id, name: role.name, allow_external: role.allow_external })),
+      ),
   };
 }
 

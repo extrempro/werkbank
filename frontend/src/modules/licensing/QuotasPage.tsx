@@ -370,7 +370,7 @@ function QuotaCard({
             {/* Auf Tablet und Handy fehlt der Tabellenkopf mit dem Kästchen für alle */}
             <button
               type="button"
-              className="button-link"
+              className="button button-ghost"
               aria-label={`${selection.allVisible ? "Auswahl aufheben" : "Alle Personen wählen"} in ${quota.name}`}
               onClick={() => selection.toggleVisible(!selection.allVisible)}
             >

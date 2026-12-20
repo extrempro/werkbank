@@ -191,7 +191,7 @@ export function DeviationsPage() {
   return (
     <div className="page page-wide fg-page">
       <LicensingHead
-        title="Abgleich"
+        title="Abgleich mit Entra"
         sub="Wo die Planung und die Lizenzgruppen in Entra nicht zusammenpassen. Die Werkbank gleicht stündlich ab und ändert nichts in Entra."
         actions={
           canEdit ? (
@@ -286,17 +286,19 @@ export function DeviationsPage() {
         </p>
       )}
       {data && entries.length > 0 && (
-        <p className="small fg-count" role="status">
-          {filtered ? `${shown.length} von ${entries.length}` : entries.length}{" "}
-          {entries.length === 1 ? "Abweichung" : "Abweichungen"}
-        </p>
+        <div className="list-head">
+          <p className="small fg-count" role="status">
+            {filtered ? `${shown.length} von ${entries.length}` : entries.length}{" "}
+            {entries.length === 1 ? "Abweichung" : "Abweichungen"}
+          </p>
+          {shown.length > 0 && <ColumnResetButton state={columns} />}
+        </div>
       )}
       {entries.length > 0 && shown.length === 0 && (
         <p className="empty">Keine Abweichung passt zu Suche und Filter.</p>
       )}
       {shown.length > 0 && (
         <>
-          <ColumnResetButton state={columns} />
           <div
             className="table-wrap card-wrap table-sticky"
             role="region"
@@ -342,7 +344,7 @@ export function DeviationsPage() {
                       <th scope="row">
                         <button
                           type="button"
-                          className="button-link row-title"
+                          className="button-link link-title row-title"
                           onClick={() => review.open(item.key)}
                         >
                           {item.subject}

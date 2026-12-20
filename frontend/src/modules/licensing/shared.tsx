@@ -1,4 +1,5 @@
 import { createContext, useContext, type ReactNode } from "react";
+import { Icon } from "../../components/Icon";
 import type { Service } from "./api";
 
 /** Kopf einer Seite der Lizenzverwaltung. */
@@ -31,7 +32,7 @@ function ServiceItems({ services }: { services: readonly Service[] }) {
     <ul className="lz-services">
       {services.map((service) => (
         <li key={service.name} className={service.on ? "lz-on" : "lz-off"}>
-          <span aria-hidden="true">{service.on ? "✓ " : "✕ "}</span>
+          <Icon name={service.on ? "haken" : "schliessen"} small />
           {service.name}
           <span className="visually-hidden">{service.on ? ", an" : ", aus"}</span>
         </li>

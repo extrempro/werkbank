@@ -31,23 +31,27 @@
   --farbe-kopf-knopf-rand: #4a5b80;
   --farbe-kopf-leise: #c3cbda;
   --farbe-akzent: #f2a33a;
+  /* Fokusrahmen: mind. 3:1 gegen Fläche und Seitengrund (WCAG 1.4.11); im dunklen Kopf Orange */
+  --farbe-fokus: #b54708;
   --farbe-primaer: #1f57c3;
   --farbe-primaer-dunkel: #163f8f;
   --farbe-auf-primaer: #ffffff;
   --farbe-auf-kopf: #ffffff;
   --farbe-link: #1f57c3;
-  --farbe-grund: #f5f6f8;
+  --farbe-grund: #edf0f4;
   --farbe-flaeche: #ffffff;
-  --farbe-hover: #fafbfc;
+  --farbe-hover: #f0f4fa;
   --farbe-neutral-flaeche: #eef0f3;
-  --farbe-rand: #e3e6eb;
+  --farbe-rand: #d3d8e0;
   --farbe-rand-stark: #c9ced6;
   --farbe-rand-kontrast: #8a93a3;
   --farbe-trenner: #eef0f3;
   --farbe-text: #171a1f;
   --farbe-text-mittel: #3d4450;
   --farbe-text-leise: #4f5765;
-  --farbe-auswahl: #e8eefb;
+  --farbe-auswahl: #dbe5fa;
+  /* Balken links an der gewählten Zeile (design.md, „Unterscheidbarkeit“) */
+  --farbe-auswahl-balken: var(--farbe-auswahl-text);
   --farbe-auswahl-text: #163f8f;
   --farbe-zaehler: #b54708;
   --farbe-stern: #b54708;
@@ -67,6 +71,11 @@
   --farbe-gefahr: #b42318;
   --farbe-auf-gefahr: #fff;
   --farbe-info-rand: #9fb8ea;
+  /* Streifen links an Hinweisen, mindestens 3:1 gegen die Fläche */
+  --farbe-info-streifen: #1f57c3;
+  --farbe-warn-streifen: #b26a00;
+  --farbe-ok-streifen: #1e7a45;
+  --farbe-bad-streifen: #b42318;
   --farbe-ki-flaeche: #efe7fb;
   --farbe-ki-text: #5b2a9a;
   /* Blase der Info-Symbole: hell weiß mit Rahmen, dunkel etwas heller als die Fläche */
@@ -87,6 +96,7 @@
 }
 
 :root[data-theme="dunkel"] {
+  --farbe-fokus: #f2a33a;
   --code-schluessel: #ff7b72;
   --code-text: #a5d6ff;
   --code-kommentar: #8b949e;
@@ -113,18 +123,18 @@
   --farbe-primaer: #2f66d6;
   --farbe-primaer-dunkel: #2456bd;
   --farbe-link: #8fb4ff;
-  --farbe-grund: #0f131a;
+  --farbe-grund: #0b0e14;
   --farbe-flaeche: #171c26;
-  --farbe-hover: #1d2430;
+  --farbe-hover: #212a38;
   --farbe-neutral-flaeche: #2a3140;
-  --farbe-rand: #2a3140;
+  --farbe-rand: #353e4f;
   --farbe-rand-stark: #3d4758;
   --farbe-rand-kontrast: #7a8496;
   --farbe-trenner: #232a37;
   --farbe-text: #e8ebf0;
   --farbe-text-mittel: #c5cbd6;
   --farbe-text-leise: #a7b0bf;
-  --farbe-auswahl: #1d2c4d;
+  --farbe-auswahl: #20325a;
   --farbe-auswahl-text: #b3ccff;
   --farbe-zaehler: #b54708;
   --farbe-stern: #f2a33a;
@@ -143,6 +153,10 @@
   --farbe-gefahr: #c0392b;
   --farbe-auf-gefahr: #fff;
   --farbe-info-rand: #4a6bb0;
+  --farbe-info-streifen: #6f9cf0;
+  --farbe-warn-streifen: #c98a2b;
+  --farbe-ok-streifen: #4fc274;
+  --farbe-bad-streifen: #f07a70;
   --farbe-ki-flaeche: #2e2247;
   --farbe-ki-text: #d9c6fa;
   --farbe-blase: #222a38;
@@ -217,8 +231,14 @@ a {
 }
 
 :focus-visible {
-  outline: 3px solid var(--farbe-akzent);
+  outline: 3px solid var(--farbe-fokus);
   outline-offset: 2px;
+}
+
+/* Auf dunklem Grund (Kopfleiste, Anmeldeseite) bleibt der Fokusrahmen orange */
+.app-header :focus-visible,
+.login-aside :focus-visible {
+  outline-color: var(--farbe-akzent);
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -510,7 +530,7 @@ a {
 }
 
 .login-button:focus-visible {
-  outline: 3px solid var(--farbe-akzent);
+  outline: 3px solid var(--farbe-fokus);
   outline-offset: 3px;
 }
 
@@ -711,6 +731,7 @@ a {
 }
 
 .app-header {
+  border-bottom: 1px solid var(--farbe-kopf-rand);
   display: flex;
   align-items: center;
   gap: 16px;
@@ -1175,6 +1196,16 @@ a {
 .side-item .icon {
   width: calc(20px * var(--nav-scale));
   height: calc(20px * var(--nav-scale));
+  /* Bei langen, umbrechenden Namen schrumpft das Symbol nicht */
+  flex-shrink: 0;
+}
+
+/* Zusatz bei gleichnamigen Seiten in Angeheftet und Zuletzt besucht („Übersicht“ › Gruppe) */
+.nav-sub {
+  display: block;
+  color: var(--farbe-text-leise);
+  font-size: 0.8em;
+  font-weight: 400;
 }
 
 /* Stern neben dem Menüpunkt: sichtbar beim Darüberfahren, mit Tastaturfokus und wenn angeheftet. */
@@ -1869,7 +1900,7 @@ a {
 }
 
 .theme-options input:focus-visible + span {
-  outline: 3px solid var(--farbe-akzent);
+  outline: 3px solid var(--farbe-fokus);
   outline-offset: 2px;
 }
 
@@ -1962,7 +1993,8 @@ a {
 .button-secondary {
   background: var(--farbe-flaeche);
   color: var(--farbe-text);
-  border-color: var(--farbe-rand-stark);
+  /* Rand mit mindestens 3:1, damit der Knopf als Knopf erkennbar ist (WCAG 1.4.11) */
+  border-color: var(--farbe-rand-kontrast);
 }
 
 /* Filter */
@@ -2028,6 +2060,10 @@ td {
   border-bottom: 1px solid var(--farbe-rand);
 }
 
+thead th {
+  border-bottom-color: var(--farbe-rand-stark);
+}
+
 th {
   background: var(--farbe-grund);
   font-size: 0.8rem;
@@ -2061,6 +2097,29 @@ th {
 @container (min-width: 761px) {
   .table-wrap th[scope="row"] {
     min-width: 12rem;
+  }
+}
+
+/* Spalten nach Wichtigkeit (design.md, „Breite Tabellen“): Bei mittlerer Breite fallen
+   Nebenspalten (col-wide) weg und stehen als Unterzeile in der Hauptzelle (when-narrow).
+   Darunter zeigt table-cards alle Angaben als Karte, darüber stehen alle Spalten. */
+.table-adapt .when-narrow {
+  display: none;
+}
+
+.table-adapt .cell-sub {
+  margin-top: 2px;
+  color: var(--farbe-text-leise);
+  font-weight: 400;
+}
+
+@container (min-width: 761px) and (max-width: 1100px) {
+  .table-adapt .col-wide {
+    display: none;
+  }
+
+  .table-adapt .when-narrow {
+    display: block;
   }
 }
 
@@ -2106,14 +2165,8 @@ th {
 }
 
 .col-resize:focus-visible {
-  outline: 3px solid var(--farbe-akzent);
+  outline: 3px solid var(--farbe-fokus);
   outline-offset: -3px;
-}
-
-.col-reset {
-  display: block;
-  margin: 0 0 6px auto;
-  font-size: 0.875rem;
 }
 
 .table-sticky thead th {
@@ -2151,6 +2204,24 @@ tbody tr:last-child td {
 .details {
   min-width: 16rem;
   color: var(--farbe-text-leise);
+}
+
+/* Audit-Log: Namen und Module brechen nur zwischen Wörtern um, Aktionen nur am Punkt,
+   lange Details überall (vorher zerquetschten die Details alle anderen Spalten) */
+.table-wrap td.audit-person,
+.table-wrap td.audit-module,
+.table-wrap td.audit-action,
+.table-wrap td.audit-person .person-name-text {
+  /* break-word statt anywhere: Die Spalte wird so breit wie das längste Wort, bricht ein Wort
+     aber doch, wenn es allein nicht passt (Karten am Handy) */
+  overflow-wrap: break-word;
+}
+td.details {
+  overflow-wrap: anywhere;
+}
+/* Aufklappen über .inline-details (Linkfarbe, auch dunkel lesbar) */
+.audit-details > summary {
+  text-align: left;
 }
 
 .role-label {
@@ -2196,23 +2267,6 @@ tbody tr:last-child td {
 
 .stats .small {
   display: block;
-}
-
-.facts {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
-  gap: 12px 24px;
-  margin: 16px 0 0;
-}
-
-.facts dt {
-  font-size: 0.8rem;
-  font-weight: 600;
-  color: var(--farbe-text-leise);
-}
-
-.facts dd {
-  margin: 2px 0 0;
 }
 
 .path {
@@ -2291,6 +2345,14 @@ tbody tr:last-child td {
   margin-bottom: 12px;
   font-size: 0.875rem;
   font-weight: 600;
+}
+
+/* Kästchen mit Text daneben, nicht darunter (z. B. „Kostenstelle merken“ im Prüfblatt) */
+.review label.check-label {
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  font-weight: 400;
 }
 
 .review textarea {
@@ -3180,7 +3242,8 @@ details summary {
   padding: 0 5px;
   border-radius: 999px;
   background: var(--farbe-akzent);
-  color: var(--farbe-kopf);
+  /* Schrift auf dem Akzent; im Theme „Kontrast“ weiß (schwarz erreicht dort nur 4,44:1) */
+  color: var(--farbe-auf-akzent, var(--farbe-kopf));
   font-size: 0.6875rem;
   font-weight: 700;
 }
@@ -3212,6 +3275,26 @@ details summary {
 }
 
 .bell-panel[hidden] {
+  display: none;
+}
+
+/* Aufgaben im Fenster der Kopfzeile und im Blatt am Handy (gleiche Klassen wie die Glocke;
+   docs/design.md, „Fenster in der Kopfzeile“): Bereich klein über dem Titel, ohne Pfeil */
+.tasks-panel-body .start-task-group .tasks li {
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 2px 12px;
+  padding: 10px 14px;
+}
+
+.tasks-panel-body .task-module {
+  grid-column: 1 / -1;
+}
+
+.tasks-panel-body .start-task-group-title {
+  padding: 6px 14px;
+}
+
+.tasks-panel-body .start-task-group .tasks .icon {
   display: none;
 }
 
@@ -3368,12 +3451,35 @@ details summary {
 }
 
 .hint-box {
+  --hint-streifen: var(--farbe-info-streifen);
+  --hint-symbol: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z'/%3E%3Cpath d='M12 11v5'/%3E%3Cpath d='M12 8h.01'/%3E%3C/svg%3E");
+  position: relative;
   margin: 0;
-  padding: 12px 16px;
-  border-radius: 10px;
+  padding: 12px 16px 12px 44px;
+  border-radius: 0 10px 10px 0;
+  border-left: 4px solid var(--hint-streifen);
   background: var(--farbe-info-flaeche);
   color: var(--farbe-info-text);
   font-size: 0.875rem;
+}
+
+/* Art des Hinweises nicht nur über die Farbe: Streifen links und Symbol (design.md,
+   „Unterscheidbarkeit“). Das Symbol ist rein schmückend, der Text trägt die Aussage. */
+.hint-box::before {
+  content: "";
+  position: absolute;
+  top: 13px;
+  left: 14px;
+  width: 18px;
+  height: 18px;
+  background: var(--hint-streifen);
+  mask: var(--hint-symbol) center / contain no-repeat;
+}
+
+@media (forced-colors: active) {
+  .hint-box::before {
+    background: CanvasText;
+  }
 }
 
 .hint-box p {
@@ -3381,18 +3487,22 @@ details summary {
 }
 
 .hint-warn {
+  --hint-streifen: var(--farbe-warn-streifen);
+  --hint-symbol: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 4l9 16H3z'/%3E%3Cpath d='M12 10v4'/%3E%3Cpath d='M12 17h.01'/%3E%3C/svg%3E");
   background: var(--farbe-warn-flaeche);
-  border: 1px solid var(--farbe-warn-rand);
   color: var(--farbe-warn-text);
 }
 
 .hint-bad {
+  --hint-streifen: var(--farbe-bad-streifen);
+  --hint-symbol: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z'/%3E%3Cpath d='M9 9l6 6'/%3E%3Cpath d='M15 9l-6 6'/%3E%3C/svg%3E");
   background: var(--farbe-bad-flaeche);
   color: var(--farbe-bad-text);
 }
 
 .hint-ok {
-  border-color: var(--farbe-ok-text);
+  --hint-streifen: var(--farbe-ok-streifen);
+  --hint-symbol: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z'/%3E%3Cpath d='M8 12l3 3 5-6'/%3E%3C/svg%3E");
   background: var(--farbe-ok-flaeche);
   color: var(--farbe-ok-text);
 }
@@ -3482,6 +3592,7 @@ details summary {
   align-items: start;
 }
 
+/* Angaben als Liste (Name klein über dem Wert); dichte Variante: facts-dense */
 .facts {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
@@ -3492,6 +3603,7 @@ details summary {
 
 .facts dt {
   font-size: 0.8125rem;
+  font-weight: 600;
   color: var(--farbe-text-leise);
 }
 
@@ -3891,10 +4003,12 @@ details summary {
 
 .button-danger {
   background: var(--farbe-flaeche);
-  border-color: var(--farbe-rand-stark);
+  border-color: var(--farbe-rand-kontrast);
   color: var(--farbe-bad-text);
 }
 
+/* Titel einer Listenzeile, der das Detail öffnet: sieht aus wie ein Link (nur mit `link-title`,
+   design.md, „Buttons und Aktionen“). Aktionen sind nie Textlinks. */
 .button-link {
   padding: 0 4px;
   background: none;
@@ -3906,6 +4020,49 @@ details summary {
 .button-link:disabled {
   background: none;
   border-color: transparent;
+}
+
+/* Leiser Knopf: Aktionen für Ansicht und Auswahl (zurücksetzen, mehr zeigen, alle wählen,
+   Excel im Dialog). Ohne Rahmen und Unterstrich, Fläche beim Darüberfahren. */
+.button-ghost {
+  min-height: 36px;
+  padding: 0 10px;
+  gap: 6px;
+  background: transparent;
+  border-color: transparent;
+  color: var(--farbe-link);
+}
+
+.button-ghost:hover {
+  background: var(--farbe-auswahl);
+  color: var(--farbe-auswahl-text);
+}
+
+.button-ghost:disabled,
+.button-ghost:disabled:hover {
+  background: transparent;
+  border-color: transparent;
+  color: var(--farbe-text-leise);
+}
+
+/* Dichte Knöpfe in Zellen, Hinweisen und Zeilen: 28 px, mit dem Finger 44 px */
+.button-dense {
+  min-height: 28px;
+  padding: 0 8px;
+  font-size: 0.875rem;
+  vertical-align: middle;
+}
+
+.button-secondary.button-dense,
+.button-danger.button-dense {
+  padding: 0 10px;
+}
+
+@media (pointer: coarse) {
+  .button-ghost,
+  .button-dense {
+    min-height: 44px;
+  }
 }
 
 .tree-group .panel-head h2 {
@@ -4872,7 +5029,7 @@ p.badges {
 }
 
 .tree-summary:focus-visible {
-  outline: 3px solid var(--farbe-akzent);
+  outline: 3px solid var(--farbe-fokus);
   outline-offset: -3px;
 }
 
@@ -4958,24 +5115,7 @@ p.badges {
 }
 
 .tool-search {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
   max-width: 28rem;
-  font-size: 0.875rem;
-  font-weight: 600;
-}
-
-.tool-search input {
-  min-height: 44px;
-  padding: 0 10px;
-  border: 1px solid var(--farbe-rand-kontrast);
-  border-radius: 8px;
-  background: var(--farbe-flaeche);
-  color: var(--farbe-text);
-  font: inherit;
-  font-size: 1rem;
-  font-weight: 400;
 }
 
 .tool-cards {
@@ -5552,6 +5692,11 @@ html {
   background: var(--farbe-flaeche);
 }
 
+/* Ergebnis als Karte, kein Hinweis: ohne Streifen und Symbol */
+.hint-box.tool-result::before {
+  content: none;
+}
+
 .tool-result p {
   margin: 0;
 }
@@ -5862,6 +6007,100 @@ html {
 .budget-card-sub {
   font-size: 0.8125rem;
   color: var(--farbe-text-leise);
+}
+
+/* IT-Budget: Planung und Ist (Rahmen als Balken, Farben je Planart) */
+
+.budget-plan-cards {
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  margin-bottom: 16px;
+}
+
+.budget-plan-cards .budget-card {
+  padding: 4px 0;
+}
+
+.budget-frame {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 16px;
+}
+
+.budget-frame-bar {
+  display: flex;
+  height: 20px;
+  overflow: hidden;
+  border: 1px solid var(--farbe-rand-stark);
+  border-radius: 6px;
+  background: var(--farbe-flaeche);
+}
+
+.budget-frame-part {
+  height: 100%;
+}
+
+.budget-frame-part + .budget-frame-part {
+  border-left: 2px solid var(--farbe-flaeche);
+}
+
+.budget-frame-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 20px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 0.8125rem;
+  color: var(--farbe-text-mittel);
+}
+
+.budget-frame-key {
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  margin-right: 6px;
+  vertical-align: -1px;
+  border-radius: 3px;
+}
+
+.budget-frame-fix {
+  background: var(--chart-1);
+}
+
+.budget-frame-geplant {
+  background: var(--chart-3);
+}
+
+.budget-frame-ungeplant {
+  background: var(--chart-4);
+}
+
+.budget-frame-frei {
+  background: repeating-linear-gradient(
+    135deg,
+    var(--farbe-flaeche) 0 5px,
+    var(--farbe-rand-stark) 5px 7px
+  );
+  border: 1px solid var(--farbe-rand-stark);
+}
+
+.budget-frame-part.budget-frame-frei {
+  border: 0;
+}
+
+.budget-plan-buffer th,
+.budget-plan-buffer td {
+  background: var(--farbe-hover);
+}
+
+.budget-plan-recent {
+  margin-top: 16px;
+}
+
+.budget-plan-recent h3 {
+  margin: 0 0 8px;
+  font-size: 1rem;
 }
 
 .budget-ok {
@@ -6307,19 +6546,78 @@ td > .budget-row-actions {
   font-size: 0.75rem;
 }
 
-.budget-saved {
+/* Statistik: Weg zum Jahresende (Geplant, Gebucht, + zu prüfen, + Verträge = Hochrechnung) */
+.stat-path {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  gap: 12px;
+  margin: 0;
+}
+
+.stat-path > div {
   display: flex;
-  flex-wrap: wrap;
-  gap: 8px 16px;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  padding: 12px 14px;
+  border: 1px solid var(--farbe-rand);
+  border-radius: 8px;
+}
+
+.stat-path dt {
+  font-size: 0.875rem;
+  color: var(--farbe-text-mittel);
+}
+
+.stat-path dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.stat-path-value {
+  font-size: 1.125rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.stat-path-compare {
+  margin: 12px 0 0;
+}
+
+.stat-path > .stat-path-result {
+  border-color: var(--farbe-primaer);
+  border-width: 2px;
+}
+
+/* Statistik: gespeicherte Auswertungen als Liste */
+.stat-saved {
+  display: flex;
+  flex-direction: column;
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
-.budget-saved li {
+.stat-saved li {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
+  gap: 4px 12px;
+  min-height: 44px;
+  border-bottom: 1px solid var(--farbe-rand);
+}
+
+.stat-saved li:last-child {
+  border-bottom: 0;
+}
+
+.stat-saved-open[aria-pressed="true"] {
+  font-weight: 700;
+}
+
+.stat-saved .icon-button {
+  margin-left: auto;
 }
 
 .budget-chart {
@@ -6378,6 +6676,50 @@ td > .budget-row-actions {
   color: var(--farbe-text-mittel);
 }
 
+/* IT-Budget: Schnellerfassung, je Budgetposten eine Rechnung */
+
+.quick-all {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 12px 16px;
+}
+
+.quick-all .field {
+  flex: 0 1 260px;
+  min-width: 0;
+}
+
+.quick-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.quick-row-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.quick-row-head p {
+  margin: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.quick-row-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 170px), 1fr));
+  gap: 12px 16px;
+}
+
+.quick-done {
+  margin: 0 0 8px;
+  padding-left: 1.25rem;
+}
+
 .budget-checks {
   display: flex;
   flex-wrap: wrap;
@@ -6431,6 +6773,17 @@ td > .budget-row-actions {
   grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
   gap: 4px 16px;
   margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* IT-Budget: Anteile der Posten an einem Vertrag */
+
+.budget-shares {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 8px 0;
   padding: 0;
   list-style: none;
 }
@@ -6776,7 +7129,7 @@ td > .budget-row-actions {
 }
 
 .health-cube-button:focus-visible {
-  outline: 3px solid var(--farbe-akzent);
+  outline: 3px solid var(--farbe-fokus);
   outline-offset: 2px;
 }
 
@@ -8145,7 +8498,7 @@ td > .budget-row-actions {
 }
 
 .kpi-button:focus-visible {
-  outline: 3px solid var(--farbe-akzent);
+  outline: 3px solid var(--farbe-fokus);
   outline-offset: 2px;
 }
 
@@ -9486,9 +9839,21 @@ td > .budget-row-actions {
   background: var(--farbe-hover);
 }
 
+/* Zeilenkopf einer Listenzeile wie die Zeile, nicht wie der Tabellenkopf (sonst wirkt die erste
+   Zelle markiert) */
+.row-link > th {
+  background: var(--farbe-flaeche);
+}
+
 .row-link.is-selected > td,
 .row-link.is-selected > th {
   background: var(--farbe-auswahl);
+}
+
+/* Gewählte Zeile nicht nur über die Farbe: Balken links an der ersten Zelle */
+.row-link.is-selected > :first-child,
+.fg-table tr.is-selected > :first-child {
+  box-shadow: inset 3px 0 0 var(--farbe-auswahl-balken);
 }
 
 .row-link:hover > th a[href],
@@ -10788,6 +11153,98 @@ td > .budget-row-actions {
   gap: 16px;
 }
 
+/* Dichte Faktenliste: Name und Wert nebeneinander, Spalten nach Platz (Technik, Garantie) */
+.facts.facts-dense {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 19rem), 1fr));
+  gap: 0 24px;
+  margin: 0;
+  padding: 0;
+}
+
+.facts-dense > div {
+  display: grid;
+  grid-template-columns: minmax(7.5rem, 42%) minmax(0, 1fr);
+  gap: 8px;
+  padding: 5px 0;
+  border-top: 1px solid var(--farbe-trenner);
+  font-size: 0.875rem;
+  line-height: 1.4;
+}
+
+.facts-dense dt {
+  font-size: inherit;
+  font-weight: 400;
+  color: var(--farbe-text-leise);
+}
+
+.facts-dense dd {
+  margin: 0;
+  font-weight: 400;
+  overflow-wrap: anywhere;
+}
+
+.facts-dense dd.mono {
+  font-size: 0.8125rem;
+}
+
+.facts-dense .is-past {
+  color: var(--farbe-text-leise);
+}
+
+/* Rechts im Kopf eines Kastens: Kennzeichen, Links und Knöpfe in einer Reihe */
+.panel-head-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+
+/* Teil in einem Kasten mit eigener Überschrift und Aktionen (z. B. PSREF unter Technik) */
+.tech-part {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 14px;
+  border-top: 1px solid var(--farbe-rand);
+}
+
+.tech-part-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+}
+
+.tech-part-head .sub-head {
+  margin: 0;
+}
+
+.tech-part-name {
+  font-weight: 400;
+  color: var(--farbe-text-mittel);
+}
+
+/* Aufklappbare Einzelheiten im Fließtext („Details zur Abfrage“, „Alle Merkmale“) */
+.inline-details > summary {
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+  font-size: 0.875rem;
+  color: var(--farbe-link);
+  cursor: pointer;
+}
+
+.inline-details > p {
+  margin: 4px 0 0;
+}
+
+@media (pointer: fine) {
+  .inline-details > summary {
+    min-height: 32px;
+  }
+}
+
 .scope-options {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr));
@@ -11809,6 +12266,29 @@ td > .budget-row-actions {
   min-height: 44px;
 }
 
+/* Am Handy: „Ansicht“ mit der aktuellen Sortierung und Gruppe als zweite Zeile */
+.filter-view-button {
+  flex: 1 1 10rem;
+  min-width: 0;
+  min-height: 44px;
+  justify-content: flex-start;
+  text-align: left;
+}
+
+.filter-view-button > span {
+  min-width: 0;
+}
+
+.filter-view-summary {
+  display: block;
+  overflow: hidden;
+  color: var(--farbe-text-leise);
+  font-size: 0.8125rem;
+  font-weight: 400;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .filter-count {
   min-width: 22px;
   height: 22px;
@@ -12184,6 +12664,14 @@ td > .budget-row-actions {
   margin: 4px 0 0;
   text-align: right;
   color: var(--farbe-text);
+}
+
+/* Am Handy und Tablet darf die Statusspalte umbrechen (Status, Beleg und Betrag), sonst wird
+   die Liste breiter als der Bildschirm. */
+@media (max-width: 1023px) {
+  .budget-status-cell {
+    white-space: normal;
+  }
 }
 
 .budget-pane .detail-body {
@@ -12797,6 +13285,22 @@ td > .budget-row-actions {
 
 .stat-line-c1 {
   stroke: var(--chart-2);
+}
+
+.stat-line-forecast {
+  stroke: var(--chart-1);
+  stroke-width: 2;
+  stroke-dasharray: 3 4;
+  vector-effect: non-scaling-stroke;
+}
+
+.stat-key-forecast {
+  width: 18px;
+  height: 0;
+  border: 0;
+  border-top: 2px dotted var(--chart-1);
+  border-radius: 0;
+  background: none;
 }
 
 .stat-line-plan {
@@ -13707,7 +14211,7 @@ input[type="file"] {
 
 .zbx-findings {
   margin: 0;
-  padding-left: 2rem;
+  padding-left: 4rem;
 }
 
 .zbx-site-select {
@@ -14673,7 +15177,7 @@ html:has(.ticket-composer) {
 }
 
 .mail-recipients:focus-within {
-  outline: 3px solid var(--farbe-akzent);
+  outline: 3px solid var(--farbe-fokus);
   outline-offset: 1px;
 }
 
@@ -15484,6 +15988,14 @@ button.ticket-file-thumb {
   padding: 0;
   list-style: none;
   overflow-wrap: anywhere;
+}
+
+.ticket-pick-item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 12px;
 }
 
 .ticket-from {
@@ -18365,6 +18877,48 @@ button.doku-thread-quote {
   gap: 8px 16px;
 }
 
+/* Bereich auf- und zuklappen, mit Stand („Glocke 3 von 4 · Push 2“) */
+.notify-area-toggle {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  min-height: 44px;
+  padding: 0 8px 0 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+
+.notify-area-toggle .icon {
+  transition: transform 0.15s;
+}
+
+.notify-area-toggle[aria-expanded="true"] .icon {
+  transform: rotate(90deg);
+}
+
+.notify-area-summary {
+  font-weight: 400;
+}
+
+.notify-presets {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .notify-area-toggle .icon {
+    transition: none;
+  }
+}
+
 .notify-tone {
   display: inline-flex;
   align-items: center;
@@ -18646,6 +19200,7 @@ textarea.field-control {
 }
 
 .field-control:disabled {
+  border-style: dashed;
   background: var(--farbe-neutral-flaeche);
   color: var(--farbe-text-leise);
 }
@@ -20300,6 +20855,12 @@ textarea.field-control {
   white-space: pre-line;
 }
 
+/* Antwort der Person, die gemeldet hat: mit Rand, damit beide Seiten unterscheidbar sind */
+.feedback-reply-own {
+  background: var(--farbe-flaeche);
+  border: 1px solid var(--farbe-rand-stark);
+}
+
 .feedback-screenshot {
   display: block;
   max-width: 100%;
@@ -20842,7 +21403,6 @@ textarea.field-control {
 
 .fg-names-toggle {
   margin-top: 4px;
-  min-height: 24px;
 }
 
 .fg-detail-head {
@@ -22109,6 +22669,12 @@ body.is-resizing * {
   font-size: 0.8125rem;
 }
 
+.lz-services li {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
 .lz-services .lz-off {
   color: var(--farbe-text-leise);
   text-decoration: line-through;
@@ -22531,7 +23097,10 @@ body.is-resizing * {
 .list-head-actions {
   display: flex;
   flex-wrap: wrap;
+  justify-content: flex-end;
   gap: 8px;
+  /* rutscht bei wenig Platz in die nächste Zeile, bleibt dann rechts */
+  margin-left: auto;
 }
 
 .selection-bar {
@@ -22602,7 +23171,9 @@ body.is-resizing * {
   padding: 4px 6px 4px 0;
   border-bottom: 1px solid var(--farbe-rand);
   text-align: left;
-  overflow-wrap: anywhere;
+  /* break-word statt anywhere: Spalten werden so breit wie ihr längstes Wort („vorher“ brach
+     sonst mitten im Wort); ein Wort, das allein nicht passt, bricht trotzdem */
+  overflow-wrap: break-word;
 }
 
 .confirm-type {
@@ -24898,4 +25469,256 @@ path.wn-warn-stroke {
 /* Lesemodus im Projekt: Reiter bleiben zum Wechseln, Knopfleisten der Inhalte nicht */
 [data-lesemodus="an"] .project-head-pills .pill {
   display: none;
+}
+
+/* IT-Budget: Jahresplanung */
+
+.budget-annual-sums {
+  padding: 18px 20px;
+  margin-bottom: 16px;
+}
+
+.budget-plan-figures {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  gap: 16px 24px;
+  margin: 0;
+}
+
+.budget-plan-figures > div {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.budget-plan-figures dt {
+  font-size: 0.875rem;
+  color: var(--farbe-text-leise);
+}
+
+.budget-plan-figures dd {
+  margin: 0;
+}
+
+.budget-plan-figures dd:first-of-type {
+  font-size: 1.5rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.budget-plan-buffer {
+  padding-left: 14px;
+  border-left: 3px solid var(--farbe-ok-text);
+}
+
+.budget-plan-buffer.budget-bad {
+  border-left-color: currentColor;
+}
+
+.budget-hint-title {
+  margin: 0 0 6px;
+  font-size: 1rem;
+}
+
+.budget-struck {
+  text-decoration: line-through;
+}
+
+/* Leere Liste mit nächstem Schritt (components/EmptyList.tsx) */
+.empty-list {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1rem;
+}
+.empty-list p {
+  margin: 0;
+  color: var(--farbe-text-leise);
+}
+
+/* Audit-Log bei mittlerer Breite (design.md „Breite Tabellen“): Modul, Ergebnis und Herkunft
+   rücken als Unterzeile unter die Aktion */
+.audit-when-narrow {
+  display: none;
+}
+
+.audit-sub {
+  font-family: var(--schrift, inherit);
+  font-size: 0.8125rem;
+  color: var(--farbe-text-leise);
+}
+
+@container (min-width: 761px) and (max-width: 1100px) {
+  .audit-table .audit-col-wide {
+    display: none;
+  }
+
+  .audit-table .audit-when-narrow {
+    display: block;
+  }
+}
+
+/* „Auf dieser Seite“ auf langen Sammelseiten der Verwaltung (components/SectionIndex.tsx) */
+.section-index {
+  padding: 12px 16px;
+}
+
+.section-index-title {
+  margin: 0 0 6px;
+  color: var(--farbe-text-leise);
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+
+.section-index ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 20px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.section-index li {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+}
+
+.section-index a {
+  font-weight: 600;
+}
+
+/* IT-Bestand › Zuständigkeiten (modules/responsibilities) */
+.zk-people,
+.zk-person-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.zk-people li,
+.zk-person {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+}
+
+.zk-person {
+  /* Name (mit Stelle) links, Rolle und Austragen rechts; „Stelle zuordnen“ darunter */
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--farbe-trenner);
+}
+
+.zk-person .zk-person-actions {
+  justify-content: flex-end;
+}
+
+.zk-person-actions,
+.zk-role-actions {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.zk-person-actions select {
+  max-width: 14rem;
+}
+
+/* Stelle unter dem Namen, Hinweis „Stelle zuordnen“ mit Aktionen über die ganze Breite */
+.zk-person-who {
+  display: inline-flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.zk-position {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  color: var(--farbe-text-leise);
+  overflow-wrap: anywhere;
+}
+
+.zk-assign,
+.zk-assign-form {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.zk-assign-form {
+  flex-direction: column;
+  align-items: stretch;
+}
+
+.zk-target {
+  display: contents;
+}
+
+.zk-position-item {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.zk-vacant {
+  font-style: italic;
+}
+
+.zk-role-group + .zk-role-group {
+  margin-top: 10px;
+}
+
+.zk-role-title {
+  margin: 0 0 2px;
+  font-weight: 600;
+  color: var(--farbe-text-leise);
+}
+
+.zk-hint {
+  margin: 0 4px 4px 0;
+}
+
+.zk-role {
+  margin-left: 4px;
+}
+
+.zk-path {
+  font-family: var(--schrift-mono);
+  overflow-wrap: anywhere;
+}
+
+.zk-add,
+.zk-drive {
+  margin-top: 20px;
+  padding-top: 12px;
+  border-top: 1px solid var(--farbe-trenner);
+}
+
+.zk-checks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 20px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.zk-checks legend {
+  width: 100%;
 }

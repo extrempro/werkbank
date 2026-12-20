@@ -1095,7 +1095,7 @@ describe("Übersicht und Export", () => {
         }}
       />,
     );
-    await screen.findByText("Keine Tickets für diese Auswahl.");
+    await screen.findByText("Keine offenen Tickets.");
     expect(screen.queryByRole("link", { name: "Als Excel exportieren" })).toBeNull();
     unmount();
     render(

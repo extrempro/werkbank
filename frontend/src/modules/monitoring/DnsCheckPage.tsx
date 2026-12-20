@@ -113,7 +113,7 @@ function RowView({
   return (
     <tr {...rowLink({ onOpen, selected })}>
       <th scope="row" className="dns-name">
-        <button type="button" className="button-link row-title" onClick={onOpen}>
+        <button type="button" className="button-link link-title row-title" onClick={onOpen}>
           <code>{row.fqdn}</code>
         </button>
         {row.new && <span className="pill pill-todo dns-new">neu</span>}

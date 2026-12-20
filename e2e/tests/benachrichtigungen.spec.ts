@@ -1,5 +1,10 @@
 import { expect, test } from "@playwright/test";
-import { expectNoA11yViolations, isPhone, loginAs } from "./helpers";
+import {
+  confirmDialog,
+  expectNoA11yViolations,
+  isPhone,
+  loginAs,
+} from "./helpers";
 
 test("Glocke öffnet die Benachrichtigungen, Arten lassen sich ausschalten", async ({
   page,
@@ -46,11 +51,17 @@ test("Glocke öffnet die Benachrichtigungen, Arten lassen sich ausschalten", asy
   const kindRow = page.getByRole("button", {
     name: /Rechnung wartet auf Prüfung/,
   });
+  // Am PC sind die Bereiche anfangs zu, der Kopf zeigt den Stand
+  const area = page.getByRole("button", { name: /^IT-Budget/ });
   if (phone) {
     // Am Handy: je Art eine Zeile, die Schalter klappen auf
     await expect(page.getByRole("table")).toHaveCount(0);
     await kindRow.click();
     await expect(kindRow).toHaveAttribute("aria-expanded", "true");
+  } else {
+    await expect(area).toContainText(/Glocke \d+ von \d+/);
+    await area.click();
+    await expect(area).toHaveAttribute("aria-expanded", "true");
   }
   const bellBox = page.getByRole("checkbox", {
     name: "Rechnung wartet auf Prüfung: Glocke",
@@ -78,6 +89,8 @@ test("Glocke öffnet die Benachrichtigungen, Arten lassen sich ausschalten", asy
   if (phone) {
     await expect(kindRow).toContainText("Aus");
     await kindRow.click();
+  } else {
+    await area.click();
   }
   await expect(
     page.getByRole("checkbox", { name: "Rechnung wartet auf Prüfung: Glocke" }),
@@ -85,6 +98,13 @@ test("Glocke öffnet die Benachrichtigungen, Arten lassen sich ausschalten", asy
   await page
     .getByRole("checkbox", { name: "Rechnung wartet auf Prüfung: Glocke" })
     .check();
+  await expect(
+    page.getByRole("status").filter({ hasText: "Gespeichert." }),
+  ).toBeVisible();
+
+  // Vorlage für alle Arten auf einmal, mit Rückfrage
+  await page.getByRole("button", { name: "Nur Glocke" }).click();
+  await confirmDialog(page, "Übernehmen");
   await expect(
     page.getByRole("status").filter({ hasText: "Gespeichert." }),
   ).toBeVisible();

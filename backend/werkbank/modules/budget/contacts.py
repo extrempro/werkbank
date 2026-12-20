@@ -313,8 +313,9 @@ def delete_contact(request: Request, contact_id: ContactId, user: Editor, db: Db
     if in_software:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
-            detail=f"{row.name} wird bei {in_software} Software verwendet. Nimm ihn dort zuerst "
-            "heraus oder markiere ihn als früheren Ansprechpartner.",
+            detail=f"{row.name} steht in {in_software} Zuständigkeit(en) (Software oder "
+            "Laufwerk). Nimm ihn dort zuerst heraus oder markiere ihn als früheren "
+            "Ansprechpartner.",
         )
     partner_id = row.partner_id
     db.execute(

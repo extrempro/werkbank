@@ -73,7 +73,10 @@ export const BUDGET_CONTRACTS_PATH = "/budget/vertraege";
 export const BUDGET_PARTNERS_PATH = "/budget/partner";
 export const BUDGET_ITEMS_PATH = "/budget/posten";
 export const BUDGET_INVOICES_PATH = "/budget/rechnungen";
+/** Schnellerfassung: je Budgetposten eine Rechnung (Unterseite ohne eigenen Menüpunkt) */
+export const BUDGET_INVOICES_QUICK_PATH = "/budget/rechnungen/erfassen";
 export const BUDGET_PLANNING_PATH = "/budget/planung";
+export const BUDGET_ANNUAL_PLAN_PATH = "/budget/jahresplanung";
 export const BUDGET_STATISTICS_PATH = "/budget/statistik";
 export const MONITORING_DNS_PATH = "/monitoring/dns";
 export const MONITORING_ZABBIX_PATH = "/monitoring/zabbix";
@@ -103,6 +106,8 @@ export const ADMIN_NETBIRD_PATH = "/verwaltung/netbird";
 export const PROJECTS_PATH = "/projekte";
 export const INVENTORY_HARDWARE_PATH = "/bestand/hardware";
 export const SOFTWARE_PATH = "/bestand/software";
+export const RESPONSIBILITIES_PATH = "/bestand/zustaendigkeiten";
+export const RESPONSIBILITY_ROLES_PATH = "/bestand/zustaendigkeiten/rollen";
 export const INVENTORY_MASTER_PATH = "/bestand/stammdaten";
 export const INVENTORY_LOCATIONS_PATH = "/bestand/standorte";
 export const INVENTORY_POSITIONS_PATH = "/bestand/stellen";
@@ -266,27 +271,36 @@ export function areasFor(
           { path: LICENSING_PATH, label: "Übersicht", icon: "uebersicht" },
           { path: LICENSING_POSITIONS_PATH, label: "Stellen", icon: "benutzer" },
           { path: LICENSING_QUOTAS_PATH, label: "Kontingente", icon: "statistik" },
-          { path: LICENSING_DEVIATIONS_PATH, label: "Abgleich", icon: "aenderungen" },
+          { path: LICENSING_DEVIATIONS_PATH, label: "Abgleich mit Entra", icon: "aenderungen" },
           { path: LICENSING_PACKAGES_PATH, label: "Pakete", icon: "lizenzen" },
           { path: LICENSES_PATH, label: "Gekaufte Lizenzen", icon: "lizenzen" },
           ...(roles.includes(LICENSE_MANAGER)
-            ? [
-                { path: LICENSING_CASES_PATH, label: "Vorgänge", icon: "vorgaenge" as const },
-                {
-                  path: LICENSING_IMPORT_PATH,
-                  label: "Abgleich Personalliste",
-                  icon: "import" as const,
-                },
-                {
-                  path: LICENSING_MERGE_PATH,
-                  label: "Zusammenführung prüfen",
-                  icon: "stellen" as const,
-                },
-              ]
+            ? [{ path: LICENSING_CASES_PATH, label: "Vorgänge", icon: "vorgaenge" as const }]
             : []),
-          ...accountItems,
+          accountItems[0]!,
         ],
       });
+      // Seltenes in eine eingeklappte Gruppe wie im IT-Bestand, damit das Menü kurz bleibt
+      const rare = [
+        ...(roles.includes(LICENSE_MANAGER)
+          ? [
+              {
+                path: LICENSING_IMPORT_PATH,
+                label: "Abgleich Personalliste",
+                icon: "import" as const,
+              },
+              {
+                path: LICENSING_MERGE_PATH,
+                label: "Zusammenführung prüfen",
+                icon: "stellen" as const,
+              },
+            ]
+          : []),
+        ...accountItems.slice(1),
+      ];
+      if (rare.length > 0) {
+        groups.push({ title: "Lizenzen verwalten", collapsed: true, items: rare });
+      }
     } else if (roles.includes(ADMIN)) {
       groups.push({ title: "Lizenzverwaltung", items: accountItems });
     }
@@ -462,6 +476,12 @@ export function areasFor(
     const softwareItem = software
       ? [{ path: SOFTWARE_PATH, label: "Software", icon: "software" as const }]
       : [];
+    // Zuständigkeiten sehen alle mit IT-Bestand oder Software
+    const responsibilityItem = {
+      path: RESPONSIBILITIES_PATH,
+      label: "Zuständigkeiten",
+      icon: "benutzer" as const,
+    };
     areas.push({
       id: "bestand",
       label: "IT-Bestand",
@@ -483,6 +503,7 @@ export function areasFor(
               items: [
                 { path: INVENTORY_HARDWARE_PATH, label: "Hardware", icon: "geraet" },
                 ...softwareItem,
+                responsibilityItem,
                 { path: INVENTORY_POSITIONS_PATH, label: "Stellen", icon: "stellen" },
                 { path: INVENTORY_WORKPLACES_PATH, label: "Arbeitsplätze", icon: "arbeitsplatz" },
                 { path: INVENTORY_LOCATIONS_PATH, label: "Standorte", icon: "standort" },
@@ -518,7 +539,7 @@ export function areasFor(
               ],
             },
           ]
-        : [{ title: "Bestand", items: softwareItem }],
+        : [{ title: "Bestand", items: [...softwareItem, responsibilityItem] }],
     });
   }
   if (hasAny(roles, DOKU_ROLES)) {
@@ -548,6 +569,7 @@ export function areasFor(
         title: "Überblick",
         items: [
           { path: BUDGET_PATH, label: "Übersicht", icon: "uebersicht" },
+          { path: BUDGET_ANNUAL_PLAN_PATH, label: "Jahresplanung", icon: "planung" },
           { path: BUDGET_PLANNING_PATH, label: "Mehrjahresübersicht", icon: "kalender" },
           { path: BUDGET_STATISTICS_PATH, label: "Statistik", icon: "statistik" },
         ],

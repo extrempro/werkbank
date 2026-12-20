@@ -12,6 +12,7 @@ import {
   dpaTone,
   formatBudgetDay,
   formatEuro,
+  formatShare,
   formatRate,
   INTERVAL_LABELS,
   type Account,
@@ -165,7 +166,9 @@ export function ContractDetail({
       kind: "Budgetposten",
       label: `${item.number} ${item.name}`,
       path: itemPath(item.id, year),
-      extra: `${item.account_number} ${item.account_name}`,
+      extra:
+        `${item.account_number} ${item.account_name}` +
+        (contract.items.length > 1 ? ` · Anteil ${formatShare(item.share_bp ?? 0)}` : ""),
     })),
     ...contract.items.flatMap((item) =>
       (item.invoices ?? []).map((ref) => ({
@@ -192,6 +195,14 @@ export function ContractDetail({
       "Automatische Verlängerung",
       contract.renewal_months ? `ja, um ${contract.renewal_months} Monate` : "nein",
     ],
+    ...(contract.items.length > 1
+      ? ([
+          [
+            "Aufteilung auf die Posten",
+            `${contract.shares_manual ? "eigene Anteile" : "nach den Beträgen der Posten"}; Anteile im ${yearName} nur auf die Posten, die darin laufen`,
+          ],
+        ] as [string, ReactNode][])
+      : []),
     ["Turnus", INTERVAL_LABELS[contract.interval]],
     [
       "Betrag je Zahlung",

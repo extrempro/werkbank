@@ -20,12 +20,19 @@ import {
   type PersonHit,
 } from "./api";
 import { ProjectPeoplePicker } from "./ProjectTeam";
+import { PositionPicker, type PositionItem } from "../responsibilities/PositionPicker";
+import { Link } from "../../components/Link";
 
 type Message = { kind: "status" | "alert"; text: string } | null;
 
 export interface ContactAddBody {
-  kind: "intern" | "extern";
-  role: string;
+  kind: "stelle" | "intern" | "extern";
+  /** Stelle (nur Software) */
+  position_id?: number;
+  /** Freitext (Projekt) */
+  role?: string;
+  /** Rolle aus einer festen Liste (Software: Rollen der Zuständigkeiten) */
+  role_id?: number;
   oid?: string;
   name?: string;
   budget_contact_ids?: number[];
@@ -45,11 +52,28 @@ export interface ContactsSource {
   rolePlaceholder: string;
   /** Hinweis zu neuen Partnern, z. B. „Solange ein Projekt sie nutzt, …“ */
   partnerNote: string;
+  /** Statt Freitext: Rolle aus einer Liste (Pflicht), z. B. die Rollen der Zuständigkeiten */
+  roleChoices?: () => Promise<RoleChoice[]>;
+  /** Intern auch (und vorrangig) Stellen aus dem Stellenplan, z. B. bei Software */
+  positions?: boolean;
+}
+
+/** Eine wählbare Rolle; `allow_external`: auch für Ansprechpartner von außen. */
+export interface RoleChoice {
+  id: number;
+  name: string;
+  allow_external: boolean;
 }
 
 export function projectContactsSource(projectId: number): ContactsSource {
   return {
-    add: (body) => addContacts(projectId, body),
+    // Projekte kennen keine Stellen (die Auswahl bietet sie dort nicht an)
+    add: (body) =>
+      addContacts(projectId, {
+        ...body,
+        kind: body.kind === "extern" ? "extern" : "intern",
+        role: body.role ?? "",
+      }),
     remove: (contactId) => removeContact(projectId, contactId),
     partners: fetchPartnerChoices,
     people: searchProjectPeople,
@@ -118,7 +142,7 @@ export function ContactsPanel({
   const source = given ?? projectContactsSource(projectId ?? 0);
   const [adding, setAdding] = useState(false);
   const [message, setMessage] = useState<Message>(null);
-  const internal = contacts.filter((contact) => contact.kind === "intern");
+  const internal = contacts.filter((contact) => contact.kind !== "extern");
   const external = contacts.filter((contact) => contact.kind === "extern");
   const partners = new Map<string, Contact[]>();
   for (const contact of external) {
@@ -174,8 +198,25 @@ export function ContactsPanel({
           <ul className="project-people">
             {internal.map((contact) => (
               <li key={contact.id}>
-                <PersonName oid={contact.oid} name={contact.name} size="small" />
+                {contact.kind === "stelle" && contact.vacant ? (
+                  <span className="budget-muted">Niemand auf der Stelle</span>
+                ) : (
+                  <PersonName oid={contact.oid} name={contact.name} size="small" />
+                )}
                 {contact.role && <span className="small">{contact.role}</span>}
+                {contact.kind === "stelle" && (
+                  <span className="small zk-position">
+                    {contact.position_link ? (
+                      <Link to={contact.position_link}>Stelle {contact.position_label}</Link>
+                    ) : (
+                      `Stelle ${contact.position_label ?? ""}`
+                    )}
+                    {contact.vacant && <span className="pill pill-todo zk-hint">unbesetzt</span>}
+                  </span>
+                )}
+                {contact.needs_position && (
+                  <span className="pill pill-todo zk-hint">Stelle zuordnen</span>
+                )}
                 {removeButton(contact)}
               </li>
             ))}
@@ -230,8 +271,11 @@ function AddContactDialog({
 }) {
   const box = useRef<HTMLDivElement>(null);
   useModal(box, true, onClose);
-  const [kind, setKind] = useState<"intern" | "extern">("extern");
+  const [kind, setKind] = useState<"stelle" | "intern" | "extern">(
+    source.positions ? "stelle" : "extern",
+  );
   const [person, setPerson] = useState<PersonHit | null>(null);
+  const [position, setPosition] = useState<PositionItem | null>(null);
   const [partners, setPartners] = useState<PartnerChoice[] | null>(null);
   const [partnerId, setPartnerId] = useState<string>("");
   const [picked, setPicked] = useState<number[]>([]);
@@ -242,10 +286,19 @@ function AddContactDialog({
   const [newEmail, setNewEmail] = useState("");
   const [newPhone, setNewPhone] = useState("");
   const [role, setRole] = useState("");
+  const [roleChoices, setRoleChoices] = useState<RoleChoice[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const offeredRoles = (roleChoices ?? []).filter(
+    (choice) => kind !== "extern" || choice.allow_external,
+  );
 
   useEffect(() => {
+    source
+      .roleChoices?.()
+      .then(setRoleChoices, (problem: unknown) =>
+        setError(errorText(problem, "Die Rollen konnten nicht geladen werden.")),
+      );
     source
       .partners()
       .then(setPartners, (problem: unknown) =>
@@ -259,12 +312,24 @@ function AddContactDialog({
   const onSubmit = (event: FormEvent) => {
     event.preventDefault();
     let request: ContactAddBody;
-    if (kind === "intern") {
+    const listed = source.roleChoices !== undefined;
+    if (listed && !offeredRoles.some((choice) => String(choice.id) === role)) {
+      setError("Bitte wähle eine Rolle.");
+      return;
+    }
+    const roleField = listed ? { role_id: Number(role) } : { role: role.trim() };
+    if (kind === "stelle") {
+      if (!position) {
+        setError("Bitte wähle eine Stelle.");
+        return;
+      }
+      request = { kind, ...roleField, position_id: position.position.id };
+    } else if (kind === "intern") {
       if (!person) {
         setError("Bitte wähle eine Person aus.");
         return;
       }
-      request = { kind, role: role.trim(), oid: person.oid, name: person.name };
+      request = { kind, ...roleField, oid: person.oid, name: person.name };
     } else {
       const newPartnerName = partnerId === "neu" ? newPartner.trim() : "";
       const wantsNew = creating || partnerId === "neu";
@@ -282,7 +347,7 @@ function AddContactDialog({
       }
       request = {
         kind,
-        role: role.trim(),
+        ...roleField,
         budget_contact_ids: picked,
         ...(wantsNew
           ? {
@@ -326,16 +391,37 @@ function AddContactDialog({
           </button>
         </div>
         <form className="feedback-body settings-form" onSubmit={onSubmit} noValidate>
-          <ChoiceCards
+          <ChoiceCards<"stelle" | "intern" | "extern">
             legend="Art"
             value={kind}
             options={[
-              { value: "intern", label: "Intern", hint: "Person aus der Werkbank" },
+              ...(source.positions
+                ? [
+                    {
+                      value: "stelle" as const,
+                      label: "Stelle",
+                      hint: "zuständig ist, wer die Stelle besetzt",
+                    },
+                    {
+                      value: "intern" as const,
+                      label: "Person direkt",
+                      hint: "nur, wenn es keine passende Stelle gibt",
+                    },
+                  ]
+                : [
+                    {
+                      value: "intern" as const,
+                      label: "Intern",
+                      hint: "Person aus der Werkbank",
+                    },
+                  ]),
               { value: "extern", label: "Extern", hint: "Partner aus dem IT-Budget" },
             ]}
             onChange={setKind}
           />
-          {kind === "intern" ? (
+          {kind === "stelle" ? (
+            <PositionPicker value={position} onChange={setPosition} />
+          ) : kind === "intern" ? (
             person ? (
               <p className="project-picked">
                 <PersonName oid={person.oid} name={person.name} />
@@ -421,7 +507,12 @@ function AddContactDialog({
                     </label>
                   ))}
                   {!creating && (
-                    <button type="button" className="button-link" onClick={() => setCreating(true)}>
+                    <button
+                      type="button"
+                      className="button button-secondary with-icon"
+                      onClick={() => setCreating(true)}
+                    >
+                      <Icon name="plus" small />
                       Neuen Ansprechpartner bei {partner.name} anlegen
                     </button>
                   )}
@@ -484,18 +575,33 @@ function AddContactDialog({
               </p>
             </>
           )}
-          <Field label={source.roleLabel}>
-            {(control) => (
-              <input
-                {...control}
-                type="text"
-                maxLength={120}
-                placeholder={source.rolePlaceholder}
-                value={role}
-                onChange={(event) => setRole(event.target.value)}
-              />
-            )}
-          </Field>
+          {source.roleChoices ? (
+            <Field label={source.roleLabel} required>
+              {(control) => (
+                <select {...control} value={role} onChange={(event) => setRole(event.target.value)}>
+                  <option value="">bitte wählen</option>
+                  {offeredRoles.map((choice) => (
+                    <option key={choice.id} value={choice.id}>
+                      {choice.name}
+                    </option>
+                  ))}
+                </select>
+              )}
+            </Field>
+          ) : (
+            <Field label={source.roleLabel}>
+              {(control) => (
+                <input
+                  {...control}
+                  type="text"
+                  maxLength={120}
+                  placeholder={source.rolePlaceholder}
+                  value={role}
+                  onChange={(event) => setRole(event.target.value)}
+                />
+              )}
+            </Field>
+          )}
           {error && (
             <p role="alert" className="hint-box hint-bad">
               {error}

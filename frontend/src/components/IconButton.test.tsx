@@ -47,6 +47,8 @@ const ONLY_SYMBOL = /^(×|✕|✖|↑|↓|←|→|‹|›|▾|▸|▴|◂|\+|−
 const SYMBOL_IN_TAG = />\s*(×|✕|✖|↑|↓|‹|›|▾|▸|\+|−)\s*</;
 const LEADING = /^(‹|←|↑|↓|\+) [A-ZÄÖÜ{]/;
 const TRAILING = /[a-zäöüß}] (›|→|↓)$/;
+// Zeichen als Text in Anführungszeichen, z. B. die Sortierrichtung im Spaltenkopf
+const QUOTED = /["'`]\s*(×|✕|▲|▼|▴|▾|↑|↓)\s*["'`]/;
 // Zeichen als Inhalt, nicht als Knopf: Kreuzprodukt im SQL-Diagramm, Menüpfad im Fließtext
 const ALLOWED = ["tools/sql-format/SqlTool.tsx", "tools/cert-decode/CertDecodeTool.tsx"];
 
@@ -64,12 +66,51 @@ describe("Symbole auf Knöpfen", () => {
           ONLY_SYMBOL.test(trimmed) ||
           SYMBOL_IN_TAG.test(line) ||
           LEADING.test(trimmed) ||
-          TRAILING.test(trimmed)
+          TRAILING.test(trimmed) ||
+          QUOTED.test(line)
         ) {
           found.push(`${path}:${index + 1}: ${trimmed}`);
         }
       });
     }
+    expect(found).toEqual([]);
+  });
+});
+
+// Aktionen sind nie Textlinks: `button-link` nur für Titel einer Listenzeile (`link-title`),
+// sonst leiser Knopf, Nebenaktion oder Gefahr (design.md, „Buttons und Aktionen“).
+// Geprüft werden feste Klassennamen (`className="…"`); zusammengesetzte Klassen sieht der Test nicht.
+describe("Textlinks als Knopf", () => {
+  it("nutzt button-link nur für Titel", () => {
+    const found: string[] = [];
+    for (const [path, text] of Object.entries(SOURCES)) {
+      if (path.includes(".test.")) continue;
+      text.split("\n").forEach((line, index) => {
+        for (const match of line.matchAll(/className="([^"]*)"/g)) {
+          const classes = (match[1] ?? "").split(/\s+/);
+          if (classes.includes("button-link") && !classes.includes("link-title")) {
+            found.push(`${path}:${index + 1}: ${line.trim()}`);
+          }
+        }
+      });
+    }
+    expect(found).toEqual([]);
+  });
+});
+
+// Eine Tabelle mit `visually-hidden` wird so hoch wie ihre Zeilen und verlängert die Seite;
+// verstecken nur über einen Kasten darum (`<div className="visually-hidden"><table>`).
+describe("Versteckte Tabellen", () => {
+  it("versteckt Tabellen nur über einen Kasten", () => {
+    const found = Object.entries(SOURCES)
+      .filter(([path]) => !path.includes(".test."))
+      .flatMap(([path, text]) =>
+        text
+          .split("\n")
+          .map((line, index) => ({ line, index }))
+          .filter(({ line }) => /<table[^>]*className="[^"]*\bvisually-hidden\b/.test(line))
+          .map(({ line, index }) => `${path}:${index + 1}: ${line.trim()}`),
+      );
     expect(found).toEqual([]);
   });
 });

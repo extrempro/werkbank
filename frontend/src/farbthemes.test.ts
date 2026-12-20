@@ -45,6 +45,15 @@ const PAIRS: readonly [string, string, number][] = [
   ["akzent", "kopf", 3],
 ];
 
+// Trennung von Flächen, Rändern und Auswahl (design.md, „Unterscheidbarkeit“); „Hoher Kontrast“
+// trennt über schwarze bzw. weiße Ränder und ist ausgenommen
+const SEPARATION: readonly [string, string, number][] = [
+  ["flaeche", "grund", 1.12],
+  ["rand", "flaeche", 1.4],
+  ["auswahl", "flaeche", 1.2],
+  ["hover", "flaeche", 1.08],
+];
+
 describe("Farbthemes", () => {
   for (const theme of COLOR_THEMES.filter((name) => name !== "werkbank")) {
     for (const mode of ["hell", "dunkel"] as const) {
@@ -53,6 +62,12 @@ describe("Farbthemes", () => {
         for (const [front, back, minimum] of PAIRS) {
           const value = contrast(colors[front] ?? "", colors[back] ?? "");
           expect(value, `${front} auf ${back}`).toBeGreaterThanOrEqual(minimum);
+        }
+        if (theme !== "kontrast") {
+          for (const [front, back, minimum] of SEPARATION) {
+            const value = contrast(colors[front] ?? "", colors[back] ?? "");
+            expect(value, `${front} gegen ${back}`).toBeGreaterThanOrEqual(minimum);
+          }
         }
       });
     }

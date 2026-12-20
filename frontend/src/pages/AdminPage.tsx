@@ -1,5 +1,8 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ApiError, fetchAdminSettings, stepUpLoginUrl, type AdminSettings } from "../api";
+import { useLeaveGuard } from "../components/LeaveGuard";
+import { SectionIndex } from "../components/SectionIndex";
+import { useDirtyForms } from "../components/useDirtyForms";
 import { AiSettings } from "./AiSettings";
 import { BackupSettings } from "./BackupSettings";
 import { BrandingSettings } from "./BrandingSettings";
@@ -55,6 +58,14 @@ export function AdminPage({ section = "allgemein" }: { section?: AdminSection })
   }, []);
 
   const ready = status === "ready" && general !== null;
+  // Sammelseiten: Sprungliste mit Stand und Rückfrage bei ungespeicherten Änderungen
+  const content = useRef<HTMLDivElement>(null);
+  const unsaved = useDirtyForms(content);
+  const leaveDialog = useLeaveGuard(
+    unsaved.length > 0,
+    `Nicht gespeichert: ${unsaved.join(", ")}. Diese Änderungen gehen verloren.`,
+  );
+  const collected = section !== "berechtigungen";
 
   return (
     <div className="page">
@@ -80,46 +91,50 @@ export function AdminPage({ section = "allgemein" }: { section?: AdminSection })
       {status === "forbidden" && <p>Keine Berechtigung. Die Verwaltung sehen nur Admins.</p>}
       {status === "error" && <p role="alert">Die Verwaltung konnte nicht geladen werden.</p>}
 
-      {ready && section === "allgemein" && (
-        <div className="admin-section">
-          <BrandingSettings />
-          <GeneralSettings
-            settings={general}
-            onChange={setGeneral}
-            parts={["aufbewahrung", "ablauf"]}
-          />
-        </div>
-      )}
-      {ready && section === "mail-teams" && (
-        <div className="admin-section">
-          <GeneralSettings
-            settings={general}
-            onChange={setGeneral}
-            parts={["smtp", "teams", "push"]}
-          />
-        </div>
-      )}
-      {ready && section === "verbindungen" && (
-        <div className="admin-section">
-          <CollectorCheckPanel />
-          {general.ai && <AiSettings ai={general.ai} onChange={setGeneral} />}
-          <GeneralSettings
-            settings={general}
-            onChange={setGeneral}
-            parts={["netbox", "zabbix", "internet"]}
-          />
-          <NinjaSettings />
-          <LenovoSettings />
-        </div>
-      )}
+      {ready && collected && <SectionIndex container={content} unsaved={unsaved} />}
+      <div ref={content}>
+        {ready && section === "allgemein" && (
+          <div className="admin-section">
+            <BrandingSettings />
+            <GeneralSettings
+              settings={general}
+              onChange={setGeneral}
+              parts={["aufbewahrung", "ablauf"]}
+            />
+          </div>
+        )}
+        {ready && section === "mail-teams" && (
+          <div className="admin-section">
+            <GeneralSettings
+              settings={general}
+              onChange={setGeneral}
+              parts={["smtp", "teams", "push"]}
+            />
+          </div>
+        )}
+        {ready && section === "verbindungen" && (
+          <div className="admin-section">
+            <CollectorCheckPanel />
+            {general.ai && <AiSettings ai={general.ai} onChange={setGeneral} />}
+            <GeneralSettings
+              settings={general}
+              onChange={setGeneral}
+              parts={["netbox", "zabbix", "internet"]}
+            />
+            <NinjaSettings />
+            <LenovoSettings />
+          </div>
+        )}
 
-      {ready && section === "datensicherung" && (
-        <div className="admin-section">
-          <BackupSettings />
-        </div>
-      )}
+        {ready && section === "datensicherung" && (
+          <div className="admin-section">
+            <BackupSettings />
+          </div>
+        )}
+      </div>
 
       {ready && section === "berechtigungen" && <Permissions />}
+      {leaveDialog}
     </div>
   );
 }

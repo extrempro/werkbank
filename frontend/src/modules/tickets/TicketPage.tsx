@@ -72,6 +72,7 @@ import { PersonName } from "../../components/PersonName";
 import { AchievementToast } from "./achievements/AchievementToast";
 import { AreaTag } from "./AreaTag";
 import { TicketSoftwarePanel } from "../software/TicketSoftwarePanel";
+import { TicketResponsibilitiesPanel } from "../responsibilities/TicketResponsibilitiesPanel";
 import { SolutionFields } from "./SolutionFields";
 import { STATUS_PILLS } from "./TicketsPage";
 import { ticketOpened } from "./ticketBar";
@@ -1169,6 +1170,12 @@ function Facts({
             headingId={`${areaId}-software`}
             onMessage={onMessage}
           />
+          <TicketResponsibilitiesPanel
+            key={`zk-${ticket.number}`}
+            number={ticket.number}
+            headingId={`${areaId}-zustaendigkeiten`}
+            onMessage={onMessage}
+          />
           {(ticket.retention.active || ticket.retention.hold_until !== null) && (
             <section className="ticket-facts" aria-labelledby={`${areaId}-aufbewahrung`}>
               <h2 className="ticket-card-title" id={`${areaId}-aufbewahrung`}>
@@ -1549,14 +1556,22 @@ function MergePanel({
         )}
         <ul className="ticket-pick-list" aria-live="polite">
           {search.items.map((c) => (
-            <li key={c.number}>
-              <button type="button" className="button button-link" onClick={() => merge(c)}>
-                {ticketLabel(c.number)} {c.subject}
-              </button>
-              <span className="small">
-                {" "}
-                · {c.reporter_name} · {STATUS_LABELS[c.status]}
+            <li key={c.number} className="ticket-pick-item">
+              <span>
+                <strong>{ticketLabel(c.number)}</strong> {c.subject}
+                <span className="small">
+                  {" "}
+                  · {c.reporter_name} · {STATUS_LABELS[c.status]}
+                </span>
               </span>
+              <button
+                type="button"
+                className="button button-secondary button-dense"
+                aria-label={`Zusammenführen mit ${ticketLabel(c.number)} ${c.subject}`}
+                onClick={() => merge(c)}
+              >
+                Zusammenführen
+              </button>
             </li>
           ))}
           {!search.failed && search.items.length === 0 && (

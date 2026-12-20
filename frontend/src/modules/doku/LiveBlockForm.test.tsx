@@ -45,4 +45,79 @@ describe("Live-Baustein einfügen", () => {
     expect(await screen.findByText("Drucker Toner")).toBeTruthy();
     expect(bodies.at(-1)).toMatchObject({ kind: "tickets", q: "Toner" });
   });
+
+  it("Zuständigkeiten: Auswahl Pflicht, Vorschau mit Rolle, Person und Hinweis", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) => {
+        if (url.endsWith("/optionen")) {
+          return new Response(
+            JSON.stringify({
+              areas: [],
+              floors: [],
+              kinds: [],
+              projects: [],
+              subjects: [{ id: 5, name: "Laufwerk: Planung" }],
+            }),
+          );
+        }
+        return new Response(
+          JSON.stringify({
+            kind: "zustaendigkeiten",
+            allowed: true,
+            title: "Laufwerk: Planung",
+            rows: [
+              {
+                number: "verantwortlich",
+                title: "",
+                status: "",
+                who: "Tom Muster",
+                who_oid: "o-tom",
+                href: "/bestand/zustaendigkeiten?auswahl=5",
+              },
+              {
+                number: "Hersteller-Support",
+                title: "Firma A",
+                status: "support@example.com",
+                who: "Kai Weber",
+                who_oid: null,
+                who_external: true,
+                href: "/bestand/zustaendigkeiten?auswahl=5",
+              },
+            ],
+            project: null,
+            note: "fehlt: Vertretung",
+          }),
+        );
+      }),
+    );
+    const onSubmit = vi.fn();
+    const { unmount } = render(
+      <LiveBlockForm
+        initial={{ kind: "zustaendigkeiten" }}
+        onSubmit={onSubmit}
+        onCancel={() => undefined}
+      />,
+    );
+    expect(screen.getByText("Wähle einen Eintrag, dann erscheint die Vorschau.")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Übernehmen" }));
+    expect(
+      await screen.findByText("Wähle eine Software, ein Laufwerk oder ein Team."),
+    ).toBeTruthy();
+    expect(onSubmit).not.toHaveBeenCalled();
+    unmount();
+    render(
+      <LiveBlockForm
+        initial={{ kind: "zustaendigkeiten", subject: 5 }}
+        onSubmit={onSubmit}
+        onCancel={() => undefined}
+      />,
+    );
+    expect(await screen.findByText("Tom Muster")).toBeTruthy();
+    expect(screen.getByText("fehlt: Vertretung")).toBeTruthy();
+    expect(screen.getByRole("columnheader", { name: "Rolle" })).toBeTruthy();
+    expect(screen.getByText("support@example.com")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Übernehmen" }));
+    expect(onSubmit).toHaveBeenCalledWith({ kind: "zustaendigkeiten", subject: 5 });
+  });
 });

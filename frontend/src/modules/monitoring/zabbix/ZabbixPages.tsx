@@ -64,6 +64,7 @@ import {
   type ZbxUnmonitored,
 } from "./api";
 import { Feedback } from "../../../components/Feedback";
+import { Icon } from "../../../components/Icon";
 
 const MONITORING_ROLES = ["Monitoring.Reader"];
 const INVENTORY_EDITOR = "Bestand.Editor";
@@ -272,7 +273,12 @@ function OtherHosts({ item }: { item: ZbxMaintenance }) {
       {names.length > 0 && !open && (
         <>
           {" "}
-          <button type="button" className="button-link" onClick={() => setOpen(true)}>
+          <button
+            type="button"
+            className="button button-ghost button-dense with-icon"
+            onClick={() => setOpen(true)}
+          >
+            <Icon name="pfeil-unten" small />
             Alle betroffenen Hosts zeigen
           </button>
         </>

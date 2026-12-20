@@ -40,6 +40,908 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.301.2",
+    date: "2026-12-20",
+    summary:
+      "„Zusammenführung prüfen“ zeigt keine Kostenstellen mehr, an denen keine Stelle hängt.",
+    sections: [
+      {
+        area: "IT-Bestand",
+        entries: [
+          "Vorgänge „Kostenstelle ohne Abteilung“, an denen keine Stelle mehr hängt, sind jetzt erledigt. Die Kostenstelle fragt dich der nächste Abgleich mit der Personalliste, falls sie dort wieder vorkommt. Bestehende Fälle sind schon aufgeräumt.",
+          "Wird die letzte Stelle eines solchen Vorgangs gelöscht, erledigt er sich ebenfalls von selbst.",
+        ],
+      },
+    ],
+  },
+  {
+    version: "0.301.1",
+    date: "2026-12-20",
+    summary:
+      "Kostenstellen in „Zusammenführung prüfen“ lassen sich wieder zuordnen, auch mehrere auf einmal.",
+    sections: [
+      {
+        area: "IT-Bestand",
+        entries: [
+          "Bei „Kostenstelle ohne Abteilung“ kannst du die Abteilung jetzt auch wählen, wenn keine Stelle mehr am Vorgang hängt. Die Werkbank merkt sich die Kostenstelle dann für den nächsten Abgleich mit der Personalliste.",
+          "Die Wahl gilt für alle offenen Vorgänge mit derselben Kostenstelle; du entscheidest jede Kostenstelle also nur einmal. Stellen, die schon eine Abteilung haben, behalten sie.",
+          "Neu unter der Auswahl: „Abteilung zuordnen“ für mehrere Vorgänge auf einmal.",
+          "Wird eine Stelle gelöscht, verschwindet sie aus den Vorgängen. Ein Vorgang, an dem keine Stelle mehr hängt, ist erledigt. Bestehende Fälle sind schon aufgeräumt.",
+        ],
+        images: [
+          {
+            file: "0.301.1-kostenstelle-vorher.webp",
+            label: "Vorher",
+            alt: "Vorgang „Kostenstelle ohne Abteilung“ ohne Stelle: unter „Was du tun kannst“ steht nichts, nur „Bewusst so lassen“",
+          },
+          {
+            file: "0.301.1-kostenstelle-nachher.webp",
+            label: "Nachher",
+            alt: "Derselbe Vorgang mit Hinweis auf zwei weitere Vorgänge mit derselben Kostenstelle, Auswahl der Abteilung, Kästchen „Kostenstelle merken“ und „Abteilung setzen“",
+          },
+        ],
+      },
+    ],
+  },
+  {
+    version: "0.301.0",
+    date: "2026-12-19",
+    summary: "Zuständigkeiten hängen jetzt an Stellen, nicht an Personen.",
+    sections: [
+      {
+        area: "IT-Bestand",
+        entries: [
+          "In den Zuständigkeiten trägst du jetzt eine Stelle aus dem Stellenplan ein. Angezeigt wird, wer die Stelle gerade besetzt; wechselt die Person, stimmt die Zuständigkeit von selbst. Eine Person direkt gibt es nur noch als Ausnahme, wenn keine Stelle passt.",
+          "Bisherige Einträge sind schon umgezogen: Wer auf genau einer Stelle steht, ist jetzt diese Stelle. Bei allen anderen steht der Hinweis „Stelle zuordnen“; im Eintrag wählst du die Stelle oder lässt die Person bewusst so.",
+          "Neue Hinweise: „Stelle unbesetzt“, wenn auf einer eingetragenen Stelle niemand sitzt. Unter „Bearbeiten“ trägst du für mehrere Einträge eine Stelle ein, aus oder ersetzt eine Person durch eine Stelle.",
+          "Eine Stelle, die in den Zuständigkeiten steht, lässt sich nicht löschen; beim Zusammenführen von Stellen wandern die Zuständigkeiten mit.",
+        ],
+        images: [
+          {
+            file: "0.301.0-zustaendigkeiten-stellen.webp",
+            alt: "Zuständige eines Laufwerks: zwei Stellen mit der Person, die sie besetzt, eine unbesetzte Stelle mit Hinweis und eine Person mit dem Hinweis „Stelle zuordnen“",
+          },
+        ],
+      },
+      {
+        area: "Software",
+        entries: [
+          "Bei den Ansprechpartnern einer Software ist „Stelle“ jetzt die Vorgabe für interne Ansprechpartner.",
+        ],
+      },
+    ],
+  },
+  {
+    version: "0.300.0",
+    date: "2026-12-19",
+    summary: "Zuständigkeiten jetzt auch in der Dokumentation.",
+    sections: [
+      {
+        area: "Dokumentation",
+        entries: [
+          "Neuer Live-Baustein „Zuständigkeiten“: Er zeigt auf einer Seite immer aktuell, wer für eine Software, ein Laufwerk oder ein Team zuständig ist, mit Rolle und bei Teams den Besitzern aus Entra. Sehen kann den Inhalt nur die IT; alle anderen sehen nur, dass ihnen die Rechte fehlen.",
+          "Über „Verweis“ fügst du jetzt auch ein Laufwerk oder ein Team ein.",
+        ],
+        images: [
+          {
+            file: "0.300.0-zustaendigkeiten-doku.webp",
+            alt: "Seite der Dokumentation mit einem Verweis auf ein Laufwerk und dem Live-Baustein „Zuständigkeiten“ für ein Team: zwei Besitzer aus Entra und eine Person in der Rolle IT-Betreuung",
+          },
+        ],
+      },
+      {
+        area: "IT-Bestand",
+        entries: [
+          "Im Eintrag eines Laufwerks oder Teams unter „Zuständigkeiten“ steht jetzt, welche Seiten der Dokumentation darauf verweisen.",
+        ],
+      },
+    ],
+  },
+  {
+    version: "0.299.0",
+    date: "2026-12-19",
+    summary: "Im Ticket siehst du, wer für ein Laufwerk oder Team zuständig ist.",
+    sections: [
+      {
+        area: "Tickets",
+        entries: [
+          "Für die IT gibt es im Ticket den neuen Abschnitt „Laufwerke und Teams“. Steht im Betreff oder in der ersten Nachricht der Name oder Pfad eines eingetragenen Laufwerks oder der Name eines Teams, schlägt die Werkbank es vor. Mit „Verknüpfen“ steht es am Ticket, mit „Passt nicht“ kommt der Vorschlag für dieses Ticket nicht wieder; unter „Von Hand verknüpfen“ wählst du selbst.",
+          "Am verknüpften Laufwerk oder Team siehst du gleich, wer zuständig ist, bei Teams auch die Besitzer aus Entra. Benachrichtigt wird niemand.",
+        ],
+        images: [
+          {
+            file: "0.299.0-zustaendigkeiten-ticket.webp",
+            alt: "Abschnitt „Laufwerke und Teams“ im Ticket: Vorschlag für ein Laufwerk wegen seines Pfads im Ticket, darunter ein verknüpftes Team mit zwei Besitzern aus Entra und einer Person in der Rolle IT-Betreuung",
+          },
+        ],
+      },
+      {
+        area: "IT-Bestand",
+        entries: [
+          "Im Eintrag eines Laufwerks oder Teams unter „Zuständigkeiten“ stehen jetzt die verknüpften Tickets.",
+        ],
+      },
+    ],
+  },
+  {
+    version: "0.298.0",
+    date: "2026-12-19",
+    summary: "Zuständigkeiten jetzt auch für Teams, mit den Besitzern aus Entra.",
+    sections: [
+      {
+        area: "IT-Bestand",
+        entries: [
+          "Unter „Zuständigkeiten“ trägst du mit „Team eintragen“ jetzt auch Teams aus Microsoft Teams ein. Ihre Besitzer kommen aus Entra und werden jeden Tag abgeglichen, auf Wunsch mit „Jetzt abgleichen“ sofort. Weitere Rollen wie „verantwortlich“ oder „Vertretung“ trägst du wie gewohnt ein.",
+          "Hat ein Team keinen aktiven Besitzer mehr oder gibt es das Team in Entra nicht mehr, steht ein Hinweis in der Liste. Mit „Teams“ siehst du nur die Teams.",
+        ],
+        images: [
+          {
+            file: "0.298.0-zustaendigkeiten-team.webp",
+            alt: "Liste der Zuständigkeiten mit zwei Teams: Besitzer aus Entra, ein deaktiviertes Konto mit dem Hinweis „kein aktiver Besitzer“ und eine weitere Rolle",
+          },
+        ],
+      },
+    ],
+  },
+  {
+    version: "0.297.0",
+    date: "2026-12-19",
+    summary: "Neu im IT-Bestand: Zuständigkeiten für Software und Laufwerke.",
+    sections: [
+      {
+        area: "IT-Bestand",
+        entries: [
+          "Neu unter „Zuständigkeiten“: Für jede Software und jedes Laufwerk steht, wer zuständig ist und in welcher Rolle, zum Beispiel „verantwortlich“, „gibt Zugriffe frei“ oder „Vertretung“. Ein Klick auf eine Zeile öffnet den Eintrag; dort trägst du Personen aus Entra ein oder, wo die Rolle es erlaubt, Ansprechpartner von außen aus dem IT-Budget. Die Liste sehen nur, wer den IT-Bestand oder die Software lesen darf; eingetragene Personen werden nicht benachrichtigt.",
+          "Laufwerke und Freigaben, etwa auf einer NAS, trägst du mit „Laufwerk eintragen“ von Hand ein.",
+          "Fehlt eine Pflichtrolle, steht in der Liste ein Hinweis wie „fehlt: verantwortlich“. Welche Rollen es gibt, wofür sie gelten und ob sie Pflicht sind, legt ihr unter „Rollen“ selbst fest.",
+          "Wählst du mehrere Einträge aus, trägst du eine Person überall ein, trägst sie aus oder ersetzt sie durch eine andere, etwa wenn jemand wechselt.",
+        ],
+        images: [
+          {
+            file: "0.297.0-zustaendigkeiten.webp",
+            alt: "Liste der Zuständigkeiten mit Software und Laufwerken, den Zuständigen mit Rolle und einem Hinweis bei einem Laufwerk ohne Freigabe-Rolle",
+          },
+        ],
+      },
+      {
+        area: "Software",
+        entries: [
+          "Die Ansprechpartner einer Software sind jetzt ihre Zuständigkeiten: Statt freiem Text wählst du die Rolle aus der Liste. Die bisherigen Angaben sind übernommen; aus jedem bisherigen Text ist eine Rolle geworden, die du unter „Rollen“ umbenennen oder mit einer anderen zusammenlegen kannst.",
+        ],
+      },
+    ],
+  },
+  {
+    version: "0.296.3",
+    date: "2026-12-18",
+    summary: "Meldungen nach dem Speichern verdecken keine Knöpfe unten mehr.",
+    sections: [
+      {
+        area: "Überall",
+        entries: [
+          "Die Meldung nach dem Speichern oder Senden lag manchmal über Knöpfen am unteren Rand, zum Beispiel über „Antworten“ in einem Ticket, und blieb stehen, solange die Maus darauf zeigte. Jetzt erscheint sie über solchen Leisten, und die Knöpfe bleiben frei.",
+        ],
+      },
+    ],
+  },
+  {
+    version: "0.296.2",
+    date: "2026-12-18",
+    summary: "Sortierpfeile und Haken sehen aus wie die übrigen Symbole.",
+    sections: [
+      {
+        area: "Überall",
+        entries: [
+          "Der Pfeil neben einer sortierten Spalte ist jetzt ein Liniensymbol wie die anderen Symbole der Werkbank.",
+          "In den Dienstlisten der Lizenzpakete stehen Haken und Kreuz ebenfalls als Symbole.",
+        ],
+      },
+    ],
+  },
+  {
+    version: "0.296.1",
+    date: "2026-12-18",
+    summary: "Die Hardware-Liste bricht Wörter nicht mehr mitten im Wort um.",
+    sections: [
+      {
+        area: "IT-Bestand",
+        entries: [
+          "In der Hardware-Liste stand bei mittlerer Fensterbreite zum Beispiel „Mo-nit-or“ über drei Zeilen. Jetzt stehen Art, Herkunft und Garantie in dieser Breite in einer zweiten Zeile unter dem Gerät. Auf großen Bildschirmen siehst du wie bisher alle Spalten.",
+        ],
+        images: [
+          {
+            file: "0.296.1-hardware-liste-vorher.webp",
+            alt: "Hardware-Liste vorher: In der schmalen Spalte Art bricht das Wort Monitor über drei Zeilen um.",
+            label: "Vorher",
+          },
+          {
+            file: "0.296.1-hardware-liste-nachher.webp",
+            alt: "Hardware-Liste nachher: Art und Herkunft stehen als zweite Zeile unter dem Gerätenamen.",
+            label: "Nachher",
+          },
+        ],
+      },
+    ],
+  },
+  {
+    version: "0.296.0",
+    date: "2026-12-18",
+    summary: "Knöpfe, Abschnitte, Auswahl und Hinweise heben sich deutlicher voneinander ab.",
+    sections: [
+      {
+        area: "Überall",
+        entries: [
+          "Knöpfe wie „Exportieren“ oder „Löschen“ haben einen deutlichen Rand und sehen nicht mehr wie Text aus.",
+          "Abschnitte heben sich klarer vom Hintergrund der Seite ab, auch auf hellen Bildschirmen und am Beamer.",
+          "In Listen siehst du besser, über welcher Zeile die Maus steht. Die gerade geöffnete Zeile hat links einen Balken.",
+          "Hinweise haben links einen farbigen Streifen und ein Zeichen: Info, Warnung, Fehler oder alles in Ordnung. So erkennst du die Art auch ohne Farbe.",
+          "Gesperrte Felder haben einen gestrichelten Rand.",
+          "Das gilt auch in der dunklen Darstellung und in den Farbthemen.",
+        ],
+        images: [
+          {
+            file: "0.296.0-unterscheidung-vorher.webp",
+            alt: "Hardware-Liste vorher: Knöpfe mit kaum sichtbarem Rand, Abschnitt hebt sich kaum vom Hintergrund ab.",
+            label: "Vorher",
+          },
+          {
+            file: "0.296.0-unterscheidung-nachher.webp",
+            alt: "Hardware-Liste nachher: Knöpfe mit deutlichem Rand, Abschnitt klar vom Hintergrund abgesetzt.",
+            label: "Nachher",
+          },
+        ],
+      },
+    ],
+  },
+  {
+    version: "0.295.1",
+    date: "2026-12-17",
+    summary: "Das Handbuch zum IT-Budget spricht nicht mehr vom Festschreiben.",
+    sections: [
+      {
+        area: "IT-Budget",
+        entries: [
+          "Im Handbuch stand beim Plan noch, dass ein festgeschriebener Plan unverändert gilt. Festschreiben gibt es nicht mehr; der Plan rechnet sich bei jeder Änderung neu.",
+        ],
+      },
+    ],
+  },
+  {
+    version: "0.295.0",
+    date: "2026-12-17",
+    summary: "Ablaufende Anmeldungen von NetBird-Geräten melden sich nicht mehr in der Glocke.",
+    sections: [
+      {
+        area: "NetBird",
+        entries: [
+          "Läuft die Anmeldung eines Geräts bald ab, gibt es dafür keine Benachrichtigung mehr, weder in der Glocke noch per Mail oder Push. Den Hinweis siehst du weiter bei den Peers und in der Übersicht.",
+          "Das gilt auch für „nicht gesehen“, wenn ein Gerät nur wegen der abgelaufenen Anmeldung offline ist.",
+          "Möchtest du die Benachrichtigung wieder, schaltest du in der Verwaltung unter NetBird › Überwachung „Ablauf der Anmeldung von Peers melden“ ein.",
+        ],
+        images: [
+          {
+            file: "0.295.0-netbird-ablauf-vorher.webp",
+            alt: "Einstellungen der Überwachung ohne Schalter für den Ablauf der Anmeldung.",
+            label: "Vorher",
+          },
+          {
+            file: "0.295.0-netbird-ablauf-nachher.webp",
+            alt: "Einstellungen der Überwachung mit dem ausgeschalteten Schalter „Ablauf der Anmeldung von Peers melden“.",
+            label: "Nachher",
+          },
+        ],
+      },
+    ],
+  },
+  {
+    version: "0.294.0",
+    date: "2026-12-17",
+    summary: "Der Rahmen im IT-Budget ist ein fester Betrag.",
+    sections: [
+      {
+        area: "IT-Budget",
+        entries: [
+          "Den Rahmen trägst du einmal ein. Er gilt auch in den folgenden Jahren, bis du einen anderen einträgst; dort steht dann „wie …“ mit dem Jahr, aus dem er kommt.",
+          "Bewilligen und Festschreiben gibt es nicht mehr. Der Plan rechnet sich immer aus deinen Verträgen und Budgetposten.",
+          "Planst du mehr, als der Rahmen hergibt, steht beim Puffer, um wie viel.",
+          "Änderst du den Rahmen, siehst du in den Einstellungen, wann und von wem er geändert wurde und welcher Betrag vorher galt.",
+        ],
+        images: [
+          {
+            file: "0.294.0-jahresplanung-vorher.webp",
+            alt: "Jahresplanung mit den Schritten Planen, Rahmen eintragen sowie Bewilligen und festschreiben.",
+            label: "Vorher",
+          },
+          {
+            file: "0.294.0-jahresplanung-nachher.webp",
+            alt: "Jahresplanung ohne Schritte; unter dem Rahmen steht „fest, wie 2026“.",
+            label: "Nachher",
+          },
+        ],
+      },
+    ],
+  },
+  {
+    version: "0.293.1",
+    date: "2026-12-17",
+    summary: "Die Vorschau bei Änderungen an mehreren Einträgen ist besser lesbar.",
+    sections: [
+      {
+        area: "Werkbank",
+        entries: [
+          "Änderst du mehrere Einträge auf einmal, zeigt die Rückfrage vorher und nachher. Diese Tabelle trennt Wörter nicht mehr mitten drin.",
+        ],
+      },
+    ],
+  },
+  {
+    version: "0.293.0",
+    date: "2026-12-16",
+    summary: "Die langen Seiten der Verwaltung sind übersichtlicher und verlieren nichts mehr.",
+    sections: [
+      {
+        area: "Verwaltung",
+        entries: [
+          "Oben auf Allgemein, Mail & Teams, Verbindungen und Datensicherung steht „Auf dieser Seite“: Ein Klick springt zum Kasten, daneben steht sein Stand, etwa „eingerichtet“.",
+          "Hast du in einem Kasten etwas geändert und noch nicht gespeichert, steht dort „nicht gespeichert“. Willst du die Seite verlassen, fragt die Werkbank vorher nach.",
+        ],
+        images: [
+          {
+            file: "0.293.0-verbindungen-vorher.webp",
+            alt: "Verwaltung, Verbindungen: die Kästen stehen ohne Überblick untereinander.",
+            label: "Vorher",
+          },
+          {
+            file: "0.293.0-verbindungen-nachher.webp",
+            alt: "Verwaltung, Verbindungen: oben „Auf dieser Seite“ mit Links zu allen Kästen und ihrem Stand wie „nicht eingerichtet“ oder „erlaubt“.",
+            label: "Nachher",
+          },
+        ],
+      },
+    ],
+  },
+  {
+    version: "0.292.0",
+    date: "2026-12-16",
+    summary: "Benachrichtigungen stellst du schneller ein.",
+    sections: [
+      {
+        area: "Konto",
+        entries: [
+          "Mit „Schnell einstellen“ stellst du alle Benachrichtigungen auf einmal um, zum Beispiel auf „Nur Glocke“ oder „Glocke und Push“. Danach kannst du einzelne Arten wieder anpassen.",
+          "Am PC sind die Bereiche zugeklappt und zeigen, was eingeschaltet ist, etwa „Glocke 3 von 4 · Push 2“. Ein Klick klappt einen Bereich auf.",
+        ],
+        images: [
+          {
+            file: "0.292.0-benachrichtigungen-vorher.webp",
+            alt: "Benachrichtigungen mit langem Einleitungstext und allen Arten aufgeklappt in einer Tabelle.",
+            label: "Vorher",
+          },
+          {
+            file: "0.292.0-benachrichtigungen-nachher.webp",
+            alt: "Benachrichtigungen mit kurzem Text, „Schnell einstellen: Nur Glocke“ und zugeklappten Bereichen mit ihrem Stand.",
+            label: "Nachher",
+          },
+        ],
+      },
+    ],
+  },
+  {
+    version: "0.291.0",
+    date: "2026-12-16",
+    summary: "Am Handy siehst du Listen schneller.",
+    sections: [
+      {
+        area: "Werkbank",
+        entries: [
+          "Am Handy stehen „Sortieren“ und „Gruppieren“ jetzt hinter dem Knopf „Ansicht“. Darauf siehst du, wie die Liste gerade geordnet ist; ein Tippen öffnet beide Auswahlen. So beginnt die Liste ein ganzes Stück weiter oben.",
+        ],
+        images: [
+          {
+            file: "0.291.0-handy-ansicht-vorher.webp",
+            alt: "Budgetposten am Handy: unter Suche, Status und „Weitere Filter“ stehen noch die Felder „Gruppieren“ und „Sortieren“.",
+            label: "Vorher",
+          },
+          {
+            file: "0.291.0-handy-ansicht-nachher.webp",
+            alt: "Budgetposten am Handy: Ein Knopf „Ansicht“ mit „Nummer, aufsteigend · nach Konto“ ersetzt die beiden Felder, darunter beginnt die Liste.",
+            label: "Nachher",
+          },
+        ],
+      },
+    ],
+  },
+  {
+    version: "0.290.0",
+    date: "2026-12-16",
+    summary: "Menü und Startseite sind übersichtlicher.",
+    sections: [
+      {
+        area: "Startseite",
+        entries: [
+          "Oben steht jetzt „Nichts offen“ oder „Keine“, wenn nichts zu tun ist, statt einer Null.",
+          "„Was ist passiert?“ findest du im Kasten „Seit deinem letzten Besuch“. Der zweite Knopf oben rechts ist weg.",
+          "Unter „Bereiche im Blick“ stehen nur noch Bereiche mit einem Stand, die IT-Tools nicht mehr.",
+        ],
+        images: [
+          {
+            file: "0.290.0-startseite-vorher.webp",
+            alt: "Startseite mit „0 Bereiche“ und „0 keine“ im Überblick und dem Knopf „Was ist passiert?“ oben rechts.",
+            label: "Vorher",
+          },
+          {
+            file: "0.290.0-startseite-nachher.webp",
+            alt: "Startseite mit „Nichts offen“ und „Keine“ im Überblick, ohne Knopf oben rechts.",
+            label: "Nachher",
+          },
+        ],
+      },
+      {
+        area: "Menü",
+        entries: [
+          "Heißen in einem Bereich zwei Seiten gleich, etwa „Übersicht“, steht unter „Zuletzt besucht“ und „Angeheftet“ jetzt dabei, welche gemeint ist.",
+          "Im Menü von Microsoft 365 stehen Abgleich Personalliste, Zusammenführung prüfen und Einstellungen der Lizenzverwaltung in der zugeklappten Gruppe „Lizenzen verwalten“. „Abgleich“ heißt jetzt „Abgleich mit Entra“.",
+        ],
+        images: [
+          {
+            file: "0.290.0-menue-vorher.webp",
+            alt: "Menü von Microsoft 365 mit allen Seiten der Lizenzverwaltung untereinander, darunter „Abgleich“.",
+            label: "Vorher",
+          },
+          {
+            file: "0.290.0-menue-nachher.webp",
+            alt: "Menü von Microsoft 365 mit „Abgleich mit Entra“ und der zugeklappten Gruppe „Lizenzen verwalten“ am Ende.",
+            label: "Nachher",
+          },
+        ],
+      },
+    ],
+  },
+  {
+    version: "0.289.2",
+    date: "2026-12-16",
+    summary: "Kleine Verbesserungen aus der Prüfung der Bedienung.",
+    sections: [
+      {
+        area: "Werkbank",
+        entries: [
+          "Leere Listen sagen jetzt, ob es noch nichts gibt oder ob dein Filter alles ausblendet, und bieten dann gleich „Filter aufheben“ an.",
+          "Sortieren und Gruppieren stehen in allen Listen direkt neben der Suche.",
+          "Die Startseite zeigt bei der M365-Konfiguration nur noch „Alles geprüft“, wenn wirklich schon abgerufen wurde.",
+          "Die Suche bei den IT-Tools sieht aus wie alle anderen Suchfelder.",
+          "Bei den Benachrichtigungen im Konto führt oben ein Pfeil zurück zum Konto.",
+        ],
+      },
+      {
+        area: "Verwaltung",
+        entries: [
+          "Das Audit-Log ist wieder gut lesbar: Namen und Aktionen werden nicht mehr zerquetscht, lange Details klappst du auf. Filter wirken sofort, und du kannst nach allen Bereichen filtern.",
+          "Ist der Abruf aus Microsoft 365 noch nicht eingerichtet, führt dich die Übersicht direkt zu den Verbindungen.",
+        ],
+      },
+    ],
+  },
+  {
+    version: "0.289.1",
+    date: "2026-12-16",
+    summary: "Das Menü reicht wieder bis unten.",
+    sections: [
+      {
+        area: "Werkbank",
+        entries: [
+          "Auf Seiten mit Diagrammen, etwa der Übersicht von Microsoft 365, ließ sich die Seite weiter scrollen als nötig. Darunter war eine leere Fläche, und das Menü hörte zu früh auf. Das ist behoben.",
+        ],
+      },
+    ],
+  },
+  {
+    version: "0.289.0",
+    date: "2026-12-16",
+    summary:
+      "„Spaltenbreiten zurücksetzen“ steht jetzt bei den Knöpfen der Liste, und der Rahmen um das gerade gewählte Element ist besser zu sehen.",
+    sections: [
+      {
+        area: "Werkbank",
+        entries: [
+          "Hast du in einer breiten Liste Spalten breiter oder schmaler gezogen, findest du „Spaltenbreiten zurücksetzen“ jetzt in der Zeile mit der Zahl der Treffer, bei „Excel-Export“ und den anderen Knöpfen der Liste.",
+          "Wenn du mit der Tastatur arbeitest, ist der Rahmen um das gewählte Element im hellen Design jetzt dunkler und damit deutlich besser zu erkennen.",
+        ],
+        images: [
+          {
+            file: "0.289.0-spaltenbreiten-vorher.webp",
+            alt: "Liste der Budgetposten: „Spaltenbreiten zurücksetzen“ steht allein über der Tabelle, die Knöpfe der Liste darüber.",
+            label: "Vorher",
+          },
+          {
+            file: "0.289.0-spaltenbreiten-nachher.webp",
+            alt: "Liste der Budgetposten: „Spaltenbreiten zurücksetzen“ steht bei „Angezeigte wählen“ und „Excel-Export“ unter der Trefferzahl.",
+            label: "Nachher",
+          },
+        ],
+      },
+    ],
+  },
+  {
+    version: "0.288.0",
+    date: "2026-12-16",
+    summary: "Knöpfe sehen jetzt wie Knöpfe aus, nicht mehr wie Links.",
+    sections: [
+      {
+        area: "Werkbank",
+        entries: [
+          "Was nur die Ansicht ändert, etwa „Spaltenbreiten zurücksetzen“, „Alle zeigen“ oder „Alle Treffer wählen“, ist jetzt ein ruhiger Knopf mit Symbol statt eines unterstrichenen Textes.",
+          "Aktionen wie „Lösen“, „Antworten“ oder „Testnachricht senden“ sind normale Knöpfe. „Abmelden“, „Entfernen“ und „Löschen“ sind rot beschriftet, damit du siehst, dass sie Folgen haben.",
+          "Unterstrichen ist nur noch, was dich woandershin bringt, zum Beispiel der Titel einer Zeile in einer Liste.",
+        ],
+        images: [
+          {
+            file: "0.288.0-leise-knoepfe-vorher.webp",
+            alt: "Liste der Budgetposten mit dem unterstrichenen Text „Spaltenbreiten zurücksetzen“ oben rechts.",
+            label: "Vorher",
+          },
+          {
+            file: "0.288.0-leise-knoepfe-nachher.webp",
+            alt: "Liste der Budgetposten mit dem Knopf „Spaltenbreiten zurücksetzen“ mit Symbol oben rechts.",
+            label: "Nachher",
+          },
+        ],
+      },
+    ],
+  },
+  {
+    version: "0.287.0",
+    date: "2026-12-16",
+    summary:
+      "Neu im IT-Budget: die Jahresplanung. Die Fixkosten rechnen sich aus den Verträgen, du planst nur noch, wo du es besser weißt.",
+    sections: [
+      {
+        area: "IT-Budget",
+        entries: [
+          "Unter „Jahresplanung“ bereitest du ein Geschäftsjahr vor. Die Werkbank rechnet die Fixkosten aus den Zahlungen der Verträge im Jahr; ohne Vertrag und bei geplant zusätzlich zählt der Betrag am Posten.",
+          "Oben siehst du Rahmen, Fixkosten, geplant zusätzlich und den Puffer, der für Ungeplantes bleibt. Lässt sich ein Posten nicht berechnen, zum Beispiel weil der Vertrag keinen Betrag hat, steht er in einem Hinweis mit Link zum Ergänzen.",
+          "Weißt du es besser, planst du einen Posten abweichend und nennst den Grund. Der Plan gilt dann auch in Übersicht und Statistik.",
+          "Ist der Rahmen bewilligt, schreibst du den Plan fest. Danach bleibt er stehen, auch wenn sich ein Vertrag ändert; die Änderung siehst du in „Erwartet“.",
+          "Die Excel-Datei für die Geschäftsführung enthält den Plan je Konto und je Posten mit Vorjahr, Berechnung und Grund.",
+          "Gehört ein Budgetposten mit Vertrag zu den Fixkosten, ergibt sich sein Plan jetzt überall aus den Vertragszahlungen.",
+        ],
+        images: [
+          {
+            file: "0.287.0-jahresplanung.webp",
+            alt: "Die Seite Jahresplanung mit Rahmen, Fixkosten, geplant zusätzlich und Puffer, einem Hinweis auf einen nicht berechenbaren Posten und der Tabelle mit Plan je Budgetposten, gruppiert nach Planart.",
+            caption: "Die neue Jahresplanung",
+          },
+        ],
+      },
+    ],
+  },
+  {
+    version: "0.286.0",
+    date: "2026-12-16",
+    summary:
+      "Übersicht und Statistik zeigen jetzt Planung und Ist: Rahmen, Geplant, Erwartet und Spielraum je Planart.",
+    sections: [
+      {
+        area: "IT-Budget",
+        entries: [
+          "Oben in der Übersicht steht „Planung und Ist“: der Rahmen des Jahres, was geplant ist, was du bis zum Jahresende erwarten musst und wie viel Spielraum bleibt.",
+          "Ein Balken zeigt, wie sich der Rahmen auf Fixkosten, geplant zusätzlich, Ungeplantes und den noch freien Puffer verteilt.",
+          "Die Tabelle nennt je Planart Plan, Ist, Erwartet und die Abweichung. Bei „Ungeplant“ siehst du, wie viel vom Puffer schon verbraucht ist, und mit einem Klick die Posten dazu.",
+          "Ungeplante Posten zählen nicht mehr zum Geplanten, wohl aber zu Ist und Erwartet. So siehst du, wo Ungeplantes ein Konto belastet.",
+          "Läuft ein Posten über sein erstes Jahr hinaus weiter, zählt er ab dem zweiten Jahr zu den Fixkosten.",
+          "Dieselbe Auswertung steht in der Statistik im Reiter „Jahr“.",
+          "Am Handy passt die Liste der Budgetposten wieder auf den Bildschirm, auch wenn ein Posten Beleg und Betrag zeigt.",
+        ],
+        images: [
+          {
+            file: "0.286.0-planung-ist-vorher.webp",
+            alt: "Vorher: Oben in der Übersicht standen vier Kennzahlen Geplant, Ist, Hochrechnung und Budgetposten",
+            caption: "Vorher",
+          },
+          {
+            file: "0.286.0-planung-ist-nachher.webp",
+            alt: "Nachher: Planung und Ist mit Rahmen, Geplant, Erwartet, Spielraum, einem Balken und der Tabelle je Planart",
+            caption: "Nachher",
+          },
+        ],
+      },
+      {
+        area: "Barrierefreiheit",
+        entries: [
+          "Bei mehr als 99 Aufgaben oder Benachrichtigungen sagt der Screenreader jetzt dasselbe an, was oben rechts steht: „99+“.",
+        ],
+      },
+    ],
+  },
+  {
+    version: "0.285.0",
+    date: "2026-12-16",
+    summary: "Die Kosten eines Vertrags verteilen sich jetzt auf alle seine Budgetposten.",
+    sections: [
+      {
+        area: "IT-Budget",
+        entries: [
+          "Hat ein Vertrag mehrere Budgetposten, wählst du in der Vertragsmaske unter „Aufteilung der Kosten“, wie sich seine Kosten verteilen: nach den Beträgen der Posten oder mit eigenen Anteilen in Prozent.",
+          "Die Vertragsansicht zeigt den Anteil jedes Postens.",
+          "Die Hochrechnung je Konto verteilt die Zahlungen eines Vertrags nach diesen Anteilen. Bisher zählten sie ganz bei dem Konto mit den meisten Posten.",
+        ],
+        images: [
+          {
+            file: "0.285.0-anteile-vorher.webp",
+            alt: "Vorher: In der Vertragsmaske standen unter Budgetposten nur die Kästchen der Posten",
+            caption: "Vorher",
+          },
+          {
+            file: "0.285.0-anteile-nachher.webp",
+            alt: "Nachher: Unter den gewählten Posten steht die Aufteilung der Kosten mit Prozent je Posten",
+            caption: "Nachher",
+          },
+        ],
+      },
+    ],
+  },
+  {
+    version: "0.284.0",
+    date: "2026-12-16",
+    summary:
+      "Budgetposten haben jetzt eine Planart, und der Budgetverwalter trägt den Rahmen je Geschäftsjahr ein.",
+    sections: [
+      {
+        area: "IT-Budget",
+        entries: [
+          "Jeder Budgetposten hat eine Planart: Fixkosten, geplant zusätzlich oder ungeplant. Beim Anlegen schlägt die Werkbank sie vor, du kannst eine andere wählen.",
+          "In den Budgetposten steht die Planart unter dem Namen. Du filterst unter „Weitere Filter“ danach, gruppierst nach Planart und änderst sie für mehrere Posten auf einmal.",
+          "Bestehende Posten mit Vertrag oder über mehrere Jahre sind jetzt Fixkosten, alle anderen „geplant zusätzlich“. Was ungeplant dazukam, stellst du über die Auswahl um.",
+          "Unter Einstellungen trägt der Budgetverwalter den Rahmen je Geschäftsjahr ein, also die Gesamtsumme für das Jahr, auch schon für die nächsten Jahre.",
+        ],
+        images: [
+          {
+            file: "0.284.0-planart-vorher.webp",
+            alt: "Vorher: In der Maske eines neuen Budgetpostens endete der Abschnitt Kosten und Laufzeit mit dem Plan in Worten",
+            caption: "Vorher",
+          },
+          {
+            file: "0.284.0-planart-nachher.webp",
+            alt: "Nachher: Unter dem Plan in Worten steht die Planart als Auswahl, vorgeschlagen ist Ungeplant mit Begründung",
+            caption: "Nachher",
+          },
+          {
+            file: "0.284.0-rahmen.webp",
+            alt: "Unter Einstellungen steht eine Liste der Geschäftsjahre mit ihrem Rahmen und den Knöpfen Eintragen und Ändern",
+            caption: "Rahmen je Geschäftsjahr",
+          },
+        ],
+      },
+    ],
+  },
+  {
+    version: "0.283.0",
+    date: "2026-12-15",
+    summary:
+      "Die Vertragsmaske zeigt nur noch die passenden Budgetposten, und Monatsposten lassen sich ausblenden.",
+    sections: [
+      {
+        area: "IT-Budget",
+        entries: [
+          "Beim Anlegen oder Bearbeiten eines Vertrags stehen unter „Budgetposten“ nur die schon zugeordneten und die freien Posten des Vertragspartners. Andere findest du über „Budgetposten suchen“.",
+          "In den Budgetposten blendest du unter „Weitere Filter“ › „Monatsposten“ die Posten monatlicher Verträge aus. So bleibt die Liste übersichtlich.",
+        ],
+        images: [
+          {
+            file: "0.283.0-vertrag-posten-vorher.webp",
+            alt: "Vorher: In der Vertragsmaske standen alle Budgetposten als lange Liste von Kästchen",
+            caption: "Vorher",
+          },
+          {
+            file: "0.283.0-vertrag-posten-nachher.webp",
+            alt: "Nachher: Die Vertragsmaske zeigt nur den Posten des Vertragspartners und den Hinweis auf die Suche",
+            caption: "Nachher",
+          },
+        ],
+      },
+    ],
+  },
+  {
+    version: "0.282.0",
+    date: "2026-12-15",
+    summary: "Konten und Partner im IT-Budget funktionieren jetzt wie die übrigen Listen.",
+    sections: [
+      {
+        area: "IT-Budget",
+        entries: [
+          "Die Konten zeigen für das gewählte Geschäftsjahr Geplant, Ist, Hochrechnung und Ausschöpfung. Du kannst suchen, nach Stand filtern, sortieren und nach Art gruppieren.",
+          "Ein Klick auf ein Konto öffnet es rechts mit seinen Beträgen und dem Weg zu seinen Budgetposten. Dort findest du auch „Bearbeiten“.",
+          "In der Liste der Partner führt die ganze Zeile zur Firma. Bearbeiten, Stilllegen und Löschen findest du jetzt dort, nicht mehr in jeder Zeile.",
+        ],
+        images: [
+          {
+            file: "0.282.0-konten-vorher.webp",
+            alt: "Vorher: Konten als einfache Tabelle mit Nummer, Bezeichnung, Art, Notiz, Stand und einem Knopf Bearbeiten je Zeile",
+            caption: "Vorher",
+          },
+          {
+            file: "0.282.0-konten-nachher.webp",
+            alt: "Nachher: Konten mit Suche, Stand, Sortieren und Gruppieren und je Konto Geplant, Ist, Hochrechnung und Ausschöpfung",
+            caption: "Nachher",
+          },
+        ],
+      },
+    ],
+  },
+  {
+    version: "0.281.0",
+    date: "2026-12-15",
+    summary:
+      "Das IT-Budget rechnet jetzt hoch, womit du bis zum Jahresende sicher rechnen musst, und nennt die Zahlen überall gleich.",
+    sections: [
+      {
+        area: "IT-Budget",
+        entries: [
+          "Neu ist die Hochrechnung: gebuchte Rechnungen, Rechnungen „zu prüfen“ und die Vertragszahlungen, die bis zum Jahresende noch fällig werden. Auf der Übersicht ersetzt sie „Verfügbar“ und zeigt, was danach noch frei ist, oder rot, um wie viel es über dem Plan liegt.",
+          "„Budget nach Konten“ zeigt je Konto Geplant, Ist, Hochrechnung und Ausschöpfung, die höchste Ausschöpfung oben. Konten ohne Beträge blendest du bei Bedarf unter der Tabelle ein.",
+          "Die Statistik hat neue Reiter: „Jahr“ zeigt den Weg zum Jahresende Schritt für Schritt, dazu Verlauf, Konten, Monate und Rechnungssteller. „Jahresvergleich“ zeigt nur noch Säulen. Unter „Nach Tags“ suchst du Tags, und gespeicherte Statistiken stehen als Liste.",
+          "Das Ist eines Vertrags zählt jetzt wie überall gebuchte Rechnungen, nicht erst abgeschlossene Posten.",
+          "„Bald kündbar“ heißt überall 60 Tage, und für Ist durch Plan steht überall „Ausschöpfung“.",
+        ],
+        images: [
+          {
+            file: "0.281.0-budget-uebersicht-vorher.webp",
+            alt: "Vorher: Übersicht mit den Kennzahlen Geplant, Ist, Verfügbar und Budgetposten",
+            caption: "Übersicht vorher",
+          },
+          {
+            file: "0.281.0-budget-uebersicht-nachher.webp",
+            alt: "Nachher: Übersicht mit der Kennzahl Hochrechnung und je Konto Geplant, Ist, Hochrechnung und Ausschöpfung",
+            caption: "Übersicht nachher",
+          },
+          {
+            file: "0.281.0-budget-statistik-vorher.webp",
+            alt: "Vorher: Statistik mit den Reitern Überblick, Konten und Partner, Nach Tags und fünf Kacheln",
+            caption: "Statistik vorher",
+          },
+          {
+            file: "0.281.0-budget-statistik-nachher.webp",
+            alt: "Nachher: Statistik mit den Reitern Jahr, Jahresvergleich, Nach Tags und dem Weg zum Jahresende von Geplant über Gebucht, Noch zu buchen und Verträge bis zur Hochrechnung",
+            caption: "Statistik nachher",
+          },
+        ],
+      },
+    ],
+  },
+  {
+    version: "0.280.0",
+    date: "2026-12-15",
+    summary:
+      "Liegengebliebene Belege erfasst du jetzt in einem Zug: je Budgetposten eine eigene Rechnung.",
+    sections: [
+      {
+        area: "IT-Budget",
+        entries: [
+          "Wähl in den Budgetposten die Posten aus, zu denen du Belege hast, und tipp auf „Rechnungen erfassen“. Für jeden Posten entsteht eine eigene Rechnung.",
+          "Rechnungssteller und Steuersatz kommen aus dem Posten, der offene Betrag ist schon eingetragen. Du trägst nur Rechnungsnummer, Datum und, falls er abweicht, den Betrag ein. „Für alle übernehmen“ setzt dasselbe Datum in jede Zeile.",
+          "Vor dem Speichern siehst du, was erfasst wird. Geht eine Zeile nicht, zum Beispiel weil es die Rechnungsnummer beim Partner schon gibt, bleibt sie mit dem Grund stehen, die übrigen werden erfasst.",
+          "Eine gemeinsame Rechnung für mehrere Posten heißt jetzt „Sammelrechnung“ und geht nur, wenn alle Posten denselben Partner haben.",
+        ],
+
+        images: [
+          {
+            file: "0.280.0-rechnungen-erfassen-vorher.webp",
+            alt: "Vorher: In der Leiste der ausgewählten Budgetposten gab es nur Rechnung aus Auswahl für eine gemeinsame Rechnung",
+            caption: "Vorher",
+          },
+          {
+            file: "0.280.0-rechnungen-erfassen-nachher.webp",
+            alt: "Nachher: Seite Rechnungen erfassen mit Datum für alle und je Budgetposten einem Kasten mit Partner, Rechnungsnummer, Rechnungsdatum und Betrag brutto",
+            caption: "Nachher",
+          },
+        ],
+      },
+      {
+        area: "Listen",
+        entries: [
+          "Hast du Spaltenbreiten gezogen und öffnest rechts einen Eintrag, füllt die Liste wieder die ganze Breite. Vorher endeten Kopf und Zeilen mittendrin, und lange Nummern liefen in die Nachbarspalte.",
+        ],
+      },
+    ],
+  },
+  {
+    version: "0.279.0",
+    date: "2026-12-15",
+    summary:
+      "„Meine Aufgaben“ öffnet jetzt ein kleines Fenster, und alle Aufgaben sind einheitlich benannt.",
+    sections: [
+      {
+        area: "Werkbank",
+        entries: [
+          "Oben rechts öffnet „Meine Aufgaben“ ein Fenster wie die Glocke. Du siehst alle Aufgaben, ohne die Seite zu verlassen. Am Handy öffnet „Aufgaben“ in der Leiste unten dasselbe als Blatt.",
+          "Jede Aufgabe sagt jetzt, was zu tun ist, zum Beispiel „Rechnung prüfen und buchen“, und nennt ihren Bereich wie im Menü.",
+          "Ein Klick auf eine Aufgabe zeigt dir genau die betroffenen Einträge, schon passend gefiltert.",
+          "Zertifikate und Secrets, die bald oder schon abgelaufen sind, stehen in einer Aufgabe. Ein fehlgeschlagener Abruf aus dem Tenant ist keine Aufgabe mehr, er kommt nur noch über die Glocke.",
+        ],
+        images: [
+          {
+            file: "0.279.0-aufgaben-fenster-vorher.webp",
+            alt: "Vorher: Die Aufgaben standen nur auf der Startseite, mit uneinheitlichen Titeln",
+            caption: "Vorher",
+          },
+          {
+            file: "0.279.0-aufgaben-fenster-nachher.webp",
+            alt: "Nachher: Fenster Meine Aufgaben rechts oben über der Seite, gruppiert, mit Bereich, Titel, Zahl und dem Link Alle Aufgaben auf der Startseite",
+            caption: "Nachher",
+          },
+        ],
+      },
+    ],
+  },
+  {
+    version: "0.278.0",
+    date: "2026-12-15",
+    summary: "Auf eine Rückfrage der IT zu deiner Rückmeldung kannst du jetzt direkt antworten.",
+    sections: [
+      {
+        area: "Rückmeldungen",
+        entries: [
+          "Unter „Meine Rückmeldungen“ steht unter den Antworten der IT ein Feld „Antworten“. Solange deine Rückmeldung offen ist, schreibst du dort zurück, und die IT bekommt Bescheid.",
+          "Ist eine Rückmeldung abgeschlossen, gibst du bei Bedarf eine neue Rückmeldung und nennst darin die alte Nummer.",
+          "Für die Verwaltung: In der Liste steht „neue Antwort“, und unter „Meine Aufgaben“ steht „Antwort auf eine Rückmeldung lesen“, bis du selbst antwortest.",
+        ],
+        images: [
+          {
+            file: "0.278.0-rueckmeldung-antworten-vorher.webp",
+            alt: "Vorher: Meine Rückmeldungen mit der Antwort der IT, aber ohne Möglichkeit, darauf zu antworten",
+            caption: "Vorher",
+          },
+          {
+            file: "0.278.0-rueckmeldung-antworten-nachher.webp",
+            alt: "Nachher: unter der Antwort der IT steht das Feld Antworten mit dem Knopf Antwort senden",
+            caption: "Nachher",
+          },
+        ],
+      },
+    ],
+  },
+  {
+    version: "0.277.0",
+    date: "2026-12-15",
+    summary: "Der Reiter „Technik“ bei der Hardware ist kompakter und passt auf einen Bildschirm.",
+    sections: [
+      {
+        area: "IT-Bestand",
+        entries: [
+          "Im Reiter „Technik“ stehen die Angaben jetzt als kurze Liste nebeneinander. Was schon oben auf der Seite steht, wie Seriennummer, Hersteller und Modell, kommt dort nicht noch einmal.",
+          "Bei der Garantie siehst du oben gleich, bis wann sie läuft, und den Knopf zum Abfragen. Abgelaufene Garantien sind grau, die lange Produktangabe von Lenovo steht unter „Details zur Abfrage“.",
+          "Die Daten aus PSREF sind nicht mehr eingeklappt: Du siehst das Modell und die wichtigsten Eckdaten sofort, alle Merkmale klappst du bei Bedarf auf.",
+        ],
+        images: [
+          {
+            file: "0.277.0-technik-kompakt-vorher.webp",
+            alt: "Vorher: Reiter Technik mit großem Kasten Garantie samt Tabelle und langer Produktangabe, darunter alle Angaben aus NinjaOne in großen Kacheln, PSREF eingeklappt am Ende",
+            caption: "Vorher",
+          },
+          {
+            file: "0.277.0-technik-kompakt-nachher.webp",
+            alt: "Nachher: Garantie mit Kennzeichen läuft, Enddatum und Knopf im Kopf, darunter eine kurze Liste; Technik als dichte Liste in zwei Spalten, darunter Lenovo PSREF mit Modellname, Eckdaten und Alle Merkmale",
+            caption: "Nachher",
+          },
+        ],
+      },
+    ],
+  },
+  {
+    version: "0.276.2",
+    date: "2026-12-14",
+    summary:
+      "PSREF findet mehr Monitore, und den Knopf dafür kannst du nicht mehr beliebig oft hintereinander drücken.",
+    sections: [
+      {
+        area: "IT-Bestand",
+        entries: [
+          "Bei Monitoren findet die Werkbank das Maschinentyp-Modell jetzt auch, wenn Lenovo es nur verkürzt liefert. Drück bei so einem Monitor einfach noch einmal „Bei PSREF abrufen“.",
+          "Die Daten aus PSREF kannst du je Modell einmal pro Minute neu abrufen und insgesamt höchstens zehnmal pro Minute. Drückst du öfter, sagt dir die Werkbank, dass du kurz warten sollst.",
+        ],
+      },
+    ],
+  },
+  {
     version: "0.276.1",
     date: "2026-12-14",
     summary: "Monitore von Lenovo bekommen jetzt die technischen Daten aus PSREF.",

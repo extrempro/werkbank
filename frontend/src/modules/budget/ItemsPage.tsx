@@ -59,6 +59,10 @@ import {
   INVOICE_LINES_MAX,
   ITEM_STATUS_LABELS,
   itemMatches,
+  PLAN_TYPE_LABELS,
+  PLAN_TYPE_TONES,
+  PLAN_TYPES,
+  suggestPlanType,
   TAGS_MAX,
   rememberedYear,
   rememberYear,
@@ -74,6 +78,7 @@ import {
   type ItemUpdate,
   type Overview,
   type Partner,
+  type PlanType,
   type TagCount,
   applyItemBulk,
   exportItems,
@@ -87,6 +92,7 @@ import { fetchProjectChoices, projectPath, type ProjectChoice } from "../project
 import { Feedback } from "../../components/Feedback";
 import { ListPicker } from "../inventory/LookupPicker";
 import {
+  ChoiceCards,
   ErrorSummary,
   Field,
   problemFor,
@@ -103,8 +109,35 @@ import {
   LinkedBlock,
   linkedYear,
   PdfLink,
+  quickInvoicesPath,
   type LinkedEntry,
 } from "./links";
+import { Icon } from "../../components/Icon";
+
+/** Kurze Erklärung je Planart in der Maske. */
+const PLAN_TYPE_HINTS: Record<PlanType, string> = {
+  fix: "Läuft jedes Jahr wieder, z. B. aus einem Vertrag.",
+  geplant: "Im Voraus für das Jahr eingeplant.",
+  ungeplant: "Im laufenden Jahr dazugekommen, nicht eingeplant.",
+};
+
+function planReason(type: PlanType): string {
+  if (type === "fix") return "mit Vertrag oder über mehrere Jahre";
+  if (type === "geplant") return "einmalig in einem künftigen Jahr";
+  return "einmalig im laufenden Jahr";
+}
+
+/** Planart im gezeigten Geschäftsjahr (läuft ein Posten weiter, ab dem zweiten Jahr Fixkosten). */
+function rowPlanType(row: ItemRow): PlanType {
+  return row.plan_type ?? row.item.plan_type;
+}
+
+/** Kennzeichen mit der Planart eines Postens. */
+export function PlanTypePill({ type }: { type: PlanType }) {
+  return (
+    <span className={`pill ${PLAN_TYPE_TONES[type]} budget-pill`}>{PLAN_TYPE_LABELS[type]}</span>
+  );
+}
 
 function amount(cents: number | null): string {
   return cents === null ? "–" : formatEuro(cents);
@@ -154,6 +187,8 @@ interface FormProps {
   years: { year: number; name: string }[];
   /** Vorgabe für den Beginn eines neuen Postens: das gerade gezeigte Geschäftsjahr. */
   defaultYear: number;
+  /** Das laufende Geschäftsjahr (für den Vorschlag der Planart). */
+  currentYear: number;
   yearLabel: string;
   onSaved: (item: Item) => void;
   onCancel: () => void;
@@ -171,6 +206,7 @@ function ItemForm({
   canManageTags,
   years,
   defaultYear,
+  currentYear,
   yearLabel,
   onSaved,
   onCancel,
@@ -203,6 +239,8 @@ function ItemForm({
   const [note, setNote] = useState(item?.note ?? "");
   const [tags, setTags] = useState<string[]>(item?.tags ?? []);
   const [active, setActive] = useState(item?.active ?? true);
+  // Planart: beim neuen Posten folgt sie dem Vorschlag, bis du selbst eine wählst.
+  const [planType, setPlanType] = useState<PlanType | null>(item?.plan_type ?? null);
   const [error, setError] = useState<string | null>(null);
   const [tried, setTried] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -259,6 +297,20 @@ function ItemForm({
     }
   }
 
+  const endYear =
+    runtime === "einmalig" ? Number(start) : runtime === "bis" && end ? Number(end) : null;
+  const suggested = suggestPlanType(
+    Number(start),
+    runtime === "bis" && !end ? Number(start) + 1 : endYear,
+    contractId !== "",
+    currentYear,
+  );
+  const planChosen = planType ?? suggested;
+  const planHint =
+    planType === null
+      ? `Vorschlag der Werkbank: ${PLAN_TYPE_LABELS[suggested]} (${planReason(suggested)}). Du kannst eine andere Planart wählen.`
+      : undefined;
+
   // Geprüft wird beim Absenden, danach bei jeder Änderung.
   const problems: Problem[] = [];
   if (!name.trim()) {
@@ -313,6 +365,7 @@ function ItemForm({
       active,
       contract_id: contractId ? Number(contractId) : null,
       project_id: projectId ? Number(projectId) : null,
+      plan_type: planChosen,
     };
     setBusy(true);
     setError(null);
@@ -463,6 +516,25 @@ function ItemForm({
               {summary}
             </p>
           )}
+          <ChoiceCards<PlanType>
+            legend={
+              <>
+                Planart <InfoTip term="budget.planart" />
+              </>
+            }
+            id="posten-planart"
+            value={planChosen}
+            options={PLAN_TYPES.map((value) => ({
+              value,
+              label: PLAN_TYPE_LABELS[value],
+              hint: PLAN_TYPE_HINTS[value],
+            }))}
+            onChange={(next) => {
+              setTouched(true);
+              setPlanType(next);
+            }}
+            hint={planHint}
+          />
         </FormStep>
         <FormStep number={3} title="Verknüpfen" hint="freiwillig">
           <ListPicker
@@ -648,6 +720,12 @@ function ItemDetail({
     ["Konto", `${item.account_number} ${item.account_name}`],
     ["Laufzeit", runtimeText(item)],
     [
+      "Planart",
+      rowPlanType(row) === item.plan_type
+        ? PLAN_TYPE_LABELS[item.plan_type]
+        : `${PLAN_TYPE_LABELS[item.plan_type]}, im ${yearLabel} ${yearName} ${PLAN_TYPE_LABELS[rowPlanType(row)]}, weil er weiterläuft`,
+    ],
+    [
       "Vertrag",
       item.contract_id && item.contract_title ? (
         <Link to={contractPath(item.contract_id)}>{item.contract_title}</Link>
@@ -703,6 +781,7 @@ function ItemDetail({
           </h2>
           <p className="budget-badges">
             <StatusPill status={row.status} />
+            <PlanTypePill type={rowPlanType(row)} />
             {!item.active && <span className="pill pill-neutral budget-pill">stillgelegt</span>}
           </p>
         </div>
@@ -856,7 +935,7 @@ function ItemDetail({
 
 type StatusFilter = "alle" | ItemStatus | "ohne";
 type SortKey = "nr" | "name" | "konto" | "partner" | "plan" | "ist" | "angelegt";
-type GroupKey = "konto" | "partner" | "status" | "projekt" | "angelegt" | "keine";
+type GroupKey = "konto" | "planart" | "partner" | "status" | "projekt" | "angelegt" | "keine";
 
 const ITEM_SORTS: readonly SortOption<SortKey>[] = [
   { key: "nr", label: "Nummer", up: "aufsteigend", down: "absteigend" },
@@ -870,6 +949,7 @@ const ITEM_SORTS: readonly SortOption<SortKey>[] = [
 
 const ITEM_GROUPS: readonly GroupOption<GroupKey>[] = [
   { key: "konto", label: "nach Konto" },
+  { key: "planart", label: "nach Planart" },
   { key: "partner", label: "nach Partner" },
   { key: "status", label: "nach Status" },
   { key: "projekt", label: "nach IT-Projekt" },
@@ -886,6 +966,11 @@ function itemGroup(row: ItemRow, group: GroupKey): { order: string; title: strin
       const title = `${row.item.account_number} ${row.item.account_name}`;
       return { order: title, title };
     }
+    case "planart":
+      return {
+        order: String(PLAN_TYPES.indexOf(rowPlanType(row))),
+        title: PLAN_TYPE_LABELS[rowPlanType(row)],
+      };
     case "partner":
       return row.item.partner_name
         ? {
@@ -986,6 +1071,13 @@ export function ItemsPage({
   const [partners, setPartners] = useState<Partner[]>([]);
   const [invoices, setInvoices] = useState<Invoice[] | null>(null);
   const [projectFilter, setProjectFilter] = useState("");
+  // Planart aus der Adresse (?planart=), etwa aus „Planung und Ist“ in der Übersicht
+  const linkedPlan = useSearchParam("planart");
+  const [planFilter, setPlanFilter] = useState<PlanType | "">(() =>
+    (PLAN_TYPES as string[]).includes(linkedPlan) ? (linkedPlan as PlanType) : "",
+  );
+  // Monatsposten monatlicher Verträge (je Monat einer) machen die Liste lang; auf Wunsch ohne
+  const [withoutMonthly, setWithoutMonthly] = useState(false);
   // Suchtext aus der Adresse (Treffer der Suche oben führen mit der Nummer des Postens hierher).
   // Eigene Eingabe gilt, bis ein neuer Suchtext über die Adresse kommt.
   const linked = useSearchParam("suche");
@@ -1107,7 +1199,9 @@ export function ItemsPage({
         itemMatches(row.item, search) &&
         (tagFilter === "" || hasTag(row.item, tagFilter)) &&
         matchesStatus(row, statusFilter) &&
-        (projectFilter === "" || String(row.item.project_id ?? "") === projectFilter),
+        (projectFilter === "" || String(row.item.project_id ?? "") === projectFilter) &&
+        (planFilter === "" || rowPlanType(row) === planFilter) &&
+        !(withoutMonthly && row.item.monthly),
     )
     .sort(
       compareStable(compareRows(sort.key), sort.up, (left, right) => left.item.id - right.item.id),
@@ -1147,8 +1241,18 @@ export function ItemsPage({
     actual: rows.reduce((sum, row) => sum + row.actual_cents, 0),
   };
   const filtered =
-    search.trim() !== "" || tagFilter !== "" || statusFilter !== "alle" || projectFilter !== "";
-  const moreActive = (tagFilter !== "" ? 1 : 0) + (projectFilter !== "" ? 1 : 0);
+    search.trim() !== "" ||
+    tagFilter !== "" ||
+    statusFilter !== "alle" ||
+    projectFilter !== "" ||
+    planFilter !== "" ||
+    withoutMonthly;
+  const moreActive =
+    (tagFilter !== "" ? 1 : 0) +
+    (projectFilter !== "" ? 1 : 0) +
+    (planFilter !== "" ? 1 : 0) +
+    (withoutMonthly ? 1 : 0);
+  const monthlyCount = all.filter((row) => row.item.monthly).length;
   const yearChoices = [...(overview?.years ?? [])].sort((left, right) => left.year - right.year);
   // Kommt die Nummer eines Postens über die Adresse, öffnet er gleich (bis zum Schließen).
   const [dismissed, setDismissed] = useState("");
@@ -1204,6 +1308,8 @@ export function ItemsPage({
     setTagFilter("");
     setStatusFilter("alle");
     setProjectFilter("");
+    setPlanFilter("");
+    setWithoutMonthly(false);
     sortGroup.reset();
   };
 
@@ -1244,9 +1350,10 @@ export function ItemsPage({
                 <p>
                   <button
                     type="button"
-                    className="button-link"
+                    className="button button-ghost with-icon"
                     onClick={() => void exportRows(body.ids)}
                   >
+                    <Icon name="herunterladen" small />
                     Ganze Liste als Excel
                   </button>
                 </p>
@@ -1398,6 +1505,21 @@ export function ItemsPage({
           onReset={filtered || sortGroup.changed ? resetFilters : undefined}
           more={
             <>
+              <label className="filter-field">
+                Planart
+                <select
+                  value={planFilter}
+                  onChange={(event) => setPlanFilter(event.target.value as PlanType | "")}
+                >
+                  <option value="">alle</option>
+                  {PLAN_TYPES.map((entry) => (
+                    <option key={entry} value={entry}>
+                      {PLAN_TYPE_LABELS[entry]} (
+                      {all.filter((row) => rowPlanType(row) === entry).length})
+                    </option>
+                  ))}
+                </select>
+              </label>
               {knownTags.length > 0 && (
                 <label className="filter-field">
                   Tag
@@ -1427,6 +1549,18 @@ export function ItemsPage({
                   </select>
                 </label>
               )}
+              {monthlyCount > 0 && (
+                <label className="filter-field">
+                  Monatsposten
+                  <select
+                    value={withoutMonthly ? "ohne" : "mit"}
+                    onChange={(event) => setWithoutMonthly(event.target.value === "ohne")}
+                  >
+                    <option value="mit">zeigen ({monthlyCount})</option>
+                    <option value="ohne">ausblenden</option>
+                  </select>
+                </label>
+              )}
             </>
           }
           extra={
@@ -1450,6 +1584,7 @@ export function ItemsPage({
           </p>
           {rows.length > 0 && (
             <span className="list-head-actions">
+              <ColumnResetButton state={columns} />
               {canEdit && (
                 <button
                   type="button"
@@ -1483,7 +1618,6 @@ export function ItemsPage({
           style={{ "--case-split": split } as CSSProperties}
         >
           <div className="panel case-list">
-            <ColumnResetButton state={columns} />
             <div className="case-scroll">
               {all.length > 0 && rows.length === 0 && (
                 <p className="empty">Kein Budgetposten passt zu Suche und Filter.</p>
@@ -1568,6 +1702,35 @@ export function ItemsPage({
                     if (selection.count > INVOICE_LINES_MAX) {
                       setMessage({
                         kind: "alert",
+                        text: `Du kannst höchstens ${INVOICE_LINES_MAX} Rechnungen auf einmal erfassen. Wähl bitte weniger Posten.`,
+                      });
+                      return;
+                    }
+                    navigate(quickInvoicesPath(selection.ids, shownYear));
+                  }}
+                >
+                  Rechnungen erfassen
+                </button>
+                <button
+                  type="button"
+                  className="button button-secondary"
+                  onClick={() => {
+                    const chosen = new Set(selection.ids);
+                    const partners = new Set(
+                      all
+                        .filter((row) => chosen.has(row.item.id))
+                        .map((row) => row.item.partner_id ?? null),
+                    );
+                    if (partners.size !== 1 || partners.has(null)) {
+                      setMessage({
+                        kind: "alert",
+                        text: "Eine Sammelrechnung geht nur für Posten desselben Partners. Für Belege verschiedener Partner nimm „Rechnungen erfassen“.",
+                      });
+                      return;
+                    }
+                    if (selection.count > INVOICE_LINES_MAX) {
+                      setMessage({
+                        kind: "alert",
                         text: `Eine Rechnung hat höchstens ${INVOICE_LINES_MAX} Positionen. Wähl bitte weniger Posten.`,
                       });
                       return;
@@ -1575,7 +1738,7 @@ export function ItemsPage({
                     navigate(invoiceFromItemsPath(selection.ids, shownYear));
                   }}
                 >
-                  Rechnung aus Auswahl
+                  Sammelrechnung
                 </button>
                 <button
                   type="button"
@@ -1646,6 +1809,7 @@ export function ItemsPage({
                     <option value="partner_id">Partner</option>
                     <option value="project_id">IT-Projekt</option>
                     <option value="active">Aktiv oder stillgelegt</option>
+                    <option value="plan_type">Planart</option>
                     <option value="tag_add">Tag hinzufügen</option>
                     <option value="tag_remove">Tag entfernen</option>
                   </select>
@@ -1686,6 +1850,12 @@ export function ItemsPage({
                           <option value="nein">stillgelegt</option>
                         </>
                       )}
+                      {bulkField === "plan_type" &&
+                        PLAN_TYPES.map((entry) => (
+                          <option key={entry} value={entry}>
+                            {PLAN_TYPE_LABELS[entry]}
+                          </option>
+                        ))}
                       {(bulkField === "tag_add" || bulkField === "tag_remove") &&
                         knownTags.map((tag) => (
                           <option key={tag.id} value={tag.tag}>
@@ -1760,6 +1930,7 @@ export function ItemsPage({
                       canManageTags={roles.includes(BUDGET_MANAGER_ROLE)}
                       years={yearChoices}
                       defaultYear={overview.year}
+                      currentYear={overview.settings.current_year}
                       yearLabel={label}
                       onSaved={onItemSaved}
                       onCancel={() =>
@@ -1812,13 +1983,14 @@ function ItemTableRow({
         </span>
         <button
           type="button"
-          className="button-link budget-row-title"
+          className="button-link link-title budget-row-title"
           aria-current={selected ? "true" : undefined}
           onClick={onOpen}
         >
           {item.name}
         </button>
         <span className="small budget-muted tenant-part">{runtimeText(item)}</span>
+        <PlanTypePill type={rowPlanType(row)} />
         {!item.active && <span className="pill pill-neutral budget-pill">stillgelegt</span>}
       </td>
       <td className="col-extra">

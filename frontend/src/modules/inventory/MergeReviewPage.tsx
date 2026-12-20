@@ -41,6 +41,7 @@ import {
   mergeReview,
   moveReviewQuotas,
   previewReviewBulk,
+  type ReviewBulk,
   renameReviewDepartment,
   reopenReview,
   REVIEW_KIND_LABELS,
@@ -155,7 +156,9 @@ export function MergeReviewPage({
         }),
     );
   const [bulkReason, setBulkReason] = useState("");
-  const bulk = useBulkRun<{ ids: number[]; reason: string }>({
+  const [bulkDept, setBulkDept] = useState("");
+  const bulkChosen = departments.find((dept) => String(dept.id) === bulkDept);
+  const bulk = useBulkRun<ReviewBulk>({
     preview: previewReviewBulk,
     apply: applyReviewBulk,
     noun,
@@ -164,6 +167,7 @@ export function MergeReviewPage({
     onDone: () => {
       selection.clear();
       setBulkReason("");
+      setBulkDept("");
       setReload((value) => value + 1);
     },
     onExport: (ids) => void exportRows(ids),
@@ -382,7 +386,7 @@ export function MergeReviewPage({
                       <th scope="row">
                         <button
                           type="button"
-                          className="button-link row-title"
+                          className="button-link link-title row-title"
                           onClick={() => review.open(String(item.id))}
                         >
                           {item.kind_label}
@@ -452,7 +456,7 @@ export function MergeReviewPage({
             disabled={bulk.busy || bulkReason.trim().length < 3}
             onClick={() =>
               bulk.run(
-                { ids: selection.ids, reason: bulkReason.trim() },
+                { ids: selection.ids, action: "lassen", reason: bulkReason.trim() },
                 {
                   title: `Bewusst so lassen: ${noun(selection.count)}?`,
                   action: "{n} so lassen",
@@ -462,6 +466,40 @@ export function MergeReviewPage({
             }
           >
             Bewusst so lassen
+          </button>
+          <label className="filter-field">
+            Abteilung für Kostenstellen
+            <select value={bulkDept} onChange={(event) => setBulkDept(event.target.value)}>
+              <option value="">bitte wählen</option>
+              {departments.map((dept) => (
+                <option key={dept.id} value={dept.id}>
+                  {dept.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <button
+            type="button"
+            className="button button-secondary"
+            disabled={bulk.busy || !bulkChosen}
+            onClick={() =>
+              bulkChosen &&
+              bulk.run(
+                {
+                  ids: selection.ids,
+                  action: "abteilung",
+                  department_id: bulkChosen.id,
+                  remember: true,
+                },
+                {
+                  title: `Abteilung „${bulkChosen.name}“ für ${noun(selection.count)}?`,
+                  action: "{n} zuordnen",
+                  verb: "zugeordnet",
+                },
+              )
+            }
+          >
+            Abteilung zuordnen
           </button>
           <button
             type="button"
@@ -731,8 +769,34 @@ function DepartmentAction({
   const [remember, setRemember] = useState(true);
   const cost = String(item.detail.kostenstelle ?? item.detail.abteilung ?? "");
   const chosen = departments.find((dept) => String(dept.id) === department);
+  const free = item.positions.filter((position) => !position.department).length;
+  const kept = item.positions.length - free;
+  const others = item.same_cost ?? 0;
+  const effect = [
+    free === 1
+      ? "Die Stelle ohne Abteilung bekommt die Abteilung."
+      : free > 1
+        ? `Die ${free} Stellen ohne Abteilung bekommen die Abteilung.`
+        : "",
+    kept > 0
+      ? `${kept === 1 ? "Eine Stelle hat" : `${kept} Stellen haben`} schon eine Abteilung und ${kept === 1 ? "behält" : "behalten"} sie.`
+      : "",
+    others > 0
+      ? `Das gilt auch für ${others === 1 ? "einen weiteren offenen Vorgang" : `${others} weitere offene Vorgänge`} mit derselben Kostenstelle; sie werden mit erledigt; ihre Stellen ohne Abteilung bekommen sie auch.`
+      : "",
+    remember ? `Beim nächsten Abgleich gilt „${cost}“ als „${chosen?.name ?? ""}“.` : "",
+  ]
+    .filter(Boolean)
+    .join(" ");
   return (
     <div className="settings-form">
+      {others > 0 && (
+        <p className="small">
+          {others === 1
+            ? "Ein weiterer offener Vorgang hat dieselbe Kostenstelle und wird mitentschieden."
+            : `${others} weitere offene Vorgänge haben dieselbe Kostenstelle und werden mitentschieden.`}
+        </p>
+      )}
       <Field label="Abteilung" hint={`Kostenstelle in der früheren Liste: „${cost}“`}>
         {(control) => (
           <select
@@ -764,9 +828,7 @@ function DepartmentAction({
           disabled={busy || !chosen}
           confirm={{
             title: `Abteilung „${chosen?.name ?? ""}“ setzen?`,
-            text: remember
-              ? `Die Stelle bekommt die Abteilung. Beim nächsten Abgleich gilt „${cost}“ als „${chosen?.name ?? ""}“.`
-              : "Die Stelle bekommt die Abteilung.",
+            text: effect,
             action: "Abteilung setzen",
           }}
           onConfirm={() =>

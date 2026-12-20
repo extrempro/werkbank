@@ -143,6 +143,18 @@ describe("Hardware-Liste", () => {
     // Jede Zelle trägt ihren Spaltennamen für die Kartenansicht.
     const cell = screen.getByText("5CG3291XYZ");
     expect(cell.getAttribute("data-label")).toBe("Seriennummer");
+    // Nebenspalten fallen bei mittlerer Breite weg (col-wide) und stehen als Unterzeile beim Gerät,
+    // damit kurze Werte wie „Notebook“ nicht mitten im Wort umbrechen (design.md, „Breite Tabellen“)
+    const table = screen.getByRole("table");
+    expect(table).toHaveClass("table-adapt");
+    for (const label of ["Art", "Herkunft", "Garantie bis"]) {
+      expect(table.querySelector(`td[data-label="${label}"]`)).toHaveClass("col-wide");
+    }
+    expect(table.querySelector('td[data-label="Seriennummer"]')).not.toHaveClass("col-wide");
+    const sub = within(screen.getByRole("rowheader", { name: /Notebook 14 Zoll/ })).getByText(
+      /Notebook · /,
+    );
+    expect(sub).toHaveClass("when-narrow");
 
     fireEvent.change(screen.getByLabelText("Suchen"), {
       target: { value: "cn0f3" },
@@ -165,12 +177,14 @@ describe("Hardware-Liste", () => {
     });
     render(<HardwarePage roles={["Bestand.Reader"]} />);
     expect(await screen.findByRole("link", { name: "Notebook 14 Zoll" })).toBeTruthy();
-    expect(screen.getByText("endet in 20 Tagen")).toBeTruthy();
-    expect(screen.getByText(formatDay(soonText)).closest("td")).toHaveAttribute(
-      "data-label",
-      "Garantie bis",
-    );
-    expect(within(screen.getByRole("table")).getByText("keine Daten bei Lenovo")).toBeTruthy();
+    const warrantyCell = screen.getByText(formatDay(soonText)).closest("td");
+    expect(warrantyCell).toHaveAttribute("data-label", "Garantie bis");
+    expect(within(warrantyCell!).getByText("endet in 20 Tagen")).toBeTruthy();
+    // Bei mittlerer Breite steht die Garantie zusätzlich in der Unterzeile unter dem Gerät
+    const rowHead = screen.getByRole("rowheader", { name: /Notebook 14 Zoll/ });
+    expect(within(rowHead).getByText("endet in 20 Tagen")).toBeTruthy();
+    const lenovo = within(screen.getByRole("table")).getAllByText("keine Daten bei Lenovo");
+    expect(lenovo.some((pill) => pill.closest("td")?.dataset.label === "Garantie bis")).toBe(true);
     fireEvent.change(screen.getByLabelText("Garantie"), { target: { value: "bald" } });
     await vi.waitFor(() =>
       expect(calls.some((call) => call.url.includes("warranty=bald"))).toBe(true),
@@ -319,8 +333,9 @@ describe("Gerät", () => {
     fireEvent.click(screen.getByRole("button", { name: "Bei PSREF abrufen" }));
     expect(await screen.findByText("Die Daten aus PSREF sind aktuell.")).toBeTruthy();
     expect(calls.some((call) => call.method === "POST" && call.url.endsWith("/psref"))).toBe(true);
-    // Eingeklappt unter den Werten aus NinjaOne; Prozessor kommt aus NinjaOne, nicht aus PSREF
-    expect(screen.getByText("Lenovo PSREF").closest("details")).not.toHaveAttribute("open");
+    // Offen unter den Werten aus NinjaOne, mit Modellname; Prozessor kommt aus NinjaOne
+    const part = screen.getByRole("group", { name: /Lenovo PSREF · ThinkCentre M720 Tiny/ });
+    expect(part.closest("details")).toBeNull();
     expect(screen.getByText("Grafik")).toBeTruthy();
     expect(screen.queryByText("Prozessor")).toBeNull();
     expect(screen.getByText("Support-Ende bei Lenovo")).toBeTruthy();
@@ -361,9 +376,21 @@ describe("Gerät", () => {
     expect(calls.some((call) => call.method === "POST" && call.url.endsWith("/lenovo"))).toBe(true);
     const garantie = screen.getByRole("region", { name: /^Garantie/ });
     expect(within(garantie).getByText("läuft")).toBeTruthy();
+    expect(within(garantie).getByText("14.03.2099", { selector: "strong" })).toBeTruthy();
     expect(within(garantie).getByText("3Y Onsite NBD")).toBeTruthy();
-    expect(within(garantie).getByText("Erweiterung")).toBeTruthy();
+    expect(
+      within(garantie).getByText("Erweiterung · 15.03.2025 – 14.03.2099", { selector: "dd" }),
+    ).toBeTruthy();
+    // Abgelaufene Garantien leise und benannt
+    const depot = within(garantie).getByText(/^Basis · 15\.03\.2025 – 14\.03\.2026/);
+    expect(depot).toHaveClass("is-past");
+    expect(depot.textContent).toContain("(abgelaufen)");
+    expect(within(garantie).getByText("12.03.2025 · Germany", { selector: "dd" })).toBeTruthy();
     expect(within(garantie).getByText("15.03.2025", { selector: "dd" })).toBeTruthy();
+    // Die Produktkennung steht hinter „Details zur Abfrage“
+    expect(
+      within(garantie).getByText("Details zur Abfrage").closest("details"),
+    ).not.toHaveAttribute("open");
   });
 
   it("zeigt beim Monitor Produkt und Grund, wenn das Maschinentyp-Modell fehlt", async () => {

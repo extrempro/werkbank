@@ -245,7 +245,7 @@ export function SubdomainPanel({
                     <div className="image-info">
                       <button
                         type="button"
-                        className="button button-link mono tool-break"
+                        className="button-link link-title mono tool-break"
                         onClick={() => onPick(entry.name)}
                       >
                         {entry.name}

@@ -287,6 +287,8 @@ def test_expected_costs_and_overview(db: Session) -> None:
             "amount_cents": amount,
             "start_year": start,
             "end_year": end,
+            # Geplant zählt nur, was eingeplant ist (Ungeplantes hat keinen Plan)
+            "plan_type": "geplant",
         }
         created = post(manager, "/items", body)
         assert created.status_code == 201, created.text
@@ -672,7 +674,10 @@ def test_contracts_bind_budget_and_raise_tasks(db: Session) -> None:
 
     assert budget_tasks_of(reader) == []
     tasks = budget_tasks_of(manager)
-    assert [(task["count"], task["link"]) for task in tasks] == [(1, "/budget/vertraege")]
+    assert [(task["count"], task["link"]) for task in tasks] == [
+        (1, "/budget/vertraege?ansicht=bald")
+    ]
+    assert (tasks[0]["title"], tasks[0]["area"]) == ("Kündigungstermin prüfen", "Verträge")
     # Ein Termin: auf der Startseite unter „Mit Frist“
     assert tasks[0]["group"] == "frist"
 
@@ -783,16 +788,17 @@ def test_invoices_are_checked_and_booked(db: Session) -> None:
     assert manager.post(f"{BASE}{url}/book", headers=HEADERS).status_code == 409
     assert manager.post(f"{BASE}/invoices/999999/book", headers=HEADERS).status_code == 404
 
-    # Gebucht: zählt zum Ist; die Prognose bleibt die Erwartung, solange das Ist darunter liegt.
+    # Gebucht: zählt zum Ist; die Prognose bleibt der Plan, solange das Ist darunter liegt.
+    # Der Plan eines Postens mit Vertrag ergibt sich aus dessen Zahlungen (12 mal 1.000 €).
     overview = reader.get(f"{BASE}/overview", params={"year": year}).json()
     row = overview["items"][0]
     assert (row["actual_cents"], row["forecast_cents"], row["status"]) == (
         119_005,
-        1_000_000,
+        1_200_000,
         "rechnung",
     )
     assert overview["open_invoices"] == 0
-    assert overview["forecast"]["total_cents"] == 1_000_000
+    assert overview["forecast"]["total_cents"] == 1_200_000
     assert overview["rows"][0]["actual_cents"] == 119_005
 
     # Gebuchtes ändert und löscht nur der Budgetverwalter.
@@ -815,7 +821,7 @@ def test_invoices_are_checked_and_booked(db: Session) -> None:
     overview = reader.get(f"{BASE}/overview", params={"year": year}).json()
     assert (overview["actual"]["total_cents"], overview["forecast"]["total_cents"]) == (
         130_900,
-        1_000_000,
+        1_200_000,
     )
 
     # Liste: neueste zuerst, nach Geschäftsjahr getrennt.
@@ -827,7 +833,11 @@ def test_invoices_are_checked_and_booked(db: Session) -> None:
     # Aufgabe für den Budgetverwalter, nicht für die IT.
     def waiting(client: Any) -> list[int]:
         tasks: list[dict[str, Any]] = client.get("/api/tasks").json()["tasks"]
-        return [task["count"] for task in tasks if task["link"] == "/budget/rechnungen"]
+        return [
+            task["count"]
+            for task in tasks
+            if task["link"] == "/budget/rechnungen?ansicht=zu_pruefen"
+        ]
 
     assert waiting(manager) == [1]
     assert waiting(editor) == []
@@ -1030,6 +1040,7 @@ def test_status_follows_invoice_lines(db: Session) -> None:
             "amount_cents": 1_800_000,
             "start_year": year,
             "end_year": year,
+            "plan_type": "geplant",
         },
     ).json()
 
@@ -1657,7 +1668,7 @@ def test_items_are_closed_by_hand_and_contracts_show_target_and_actual(db: Sessi
         9_500,
     )
 
-    # Monatlicher Vertrag mit je einem Posten pro Monat: Soll im Jahr, Ist aus abgeschlossenen
+    # Monatlicher Vertrag mit je einem Posten pro Monat: Soll im Jahr, Ist aus gebuchten Rechnungen
     contract = post(
         manager,
         "/contracts",
@@ -1717,6 +1728,20 @@ def test_items_are_closed_by_hand_and_contracts_show_target_and_actual(db: Sessi
     assert post(editor, reopen, {"year": year}).status_code == 409
     _, listed = contract_row()
     assert listed["closed_items"] == 1
+    # Ist zählt mit der Buchung, auch wenn der Posten offen bleibt (wie überall im IT-Budget).
+    booked = post(
+        manager,
+        "/invoices",
+        {
+            "invoicer_id": partner["id"],
+            "number": "MF-OFFEN",
+            "invoice_date": f"{year}-02-15",
+            "lines": [{"item_id": february["id"], "net_cents": 1_000, "closes_item": False}],
+        },
+    )
+    assert booked.status_code == 201, booked.text
+    _, listed = contract_row()
+    assert (listed["year_actual_cents"], listed["closed_items"]) == (9_500 + 1_190, 1)
     # Schließt eine Rechnungsposition ab, bleibt der Posten nach dem Wieder-Öffnen zu.
     final = post(
         editor,
@@ -1921,7 +1946,18 @@ def test_monthly_contracts_create_one_item_per_payment(db: Session) -> None:
     assert (first["partner_name"], first["amount_cents"]) == ("Beispiel Mobil GmbH", 11_900)
     assert (first["start_year"], first["end_year"]) == (year, year)
     assert first["contract_id"] == created["id"]
+    assert first["plan_type"] == "fix"
     assert first["name"].startswith("Mobilfunk ")
+    # Monatsposten sind gekennzeichnet (Filter „ohne Monatsposten“ in der Liste)
+    listed = {
+        row["item"]["id"]: row["item"] for row in reader.get(f"{BASE}/overview").json()["items"]
+    }
+    assert listed[first["id"]]["monthly"] is True
+    assert all(
+        not entry["monthly"]
+        for key, entry in listed.items()
+        if key not in {item["id"] for item in result["created"]}
+    )
     assert first["number"].startswith(f"BP-{year}-")
     linked = manager.get(f"{BASE}/contracts", params={"year": year}).json()["entries"]
     assert len(linked[0]["items"]) == 12
@@ -1956,7 +1992,10 @@ def test_monthly_contracts_create_one_item_per_payment(db: Session) -> None:
         == 404
     )
     assert db.scalars(
-        select(AuditLog.action).where(AuditLog.action == "budget.monatsposten_angelegt")
+        select(AuditLog.action).where(
+            AuditLog.action == "budget.monatsposten_angelegt",
+            AuditLog.object_id == str(created["id"]),
+        )
     ).all() == ["budget.monatsposten_angelegt", "budget.monatsposten_angelegt"]
 
 
@@ -2098,3 +2137,135 @@ def test_invoice_suggestion_from_items(db: Session) -> None:
     # Der Vorschlag legt nichts an.
     db.expire_all()
     assert len(db.scalars(select(BudgetInvoice)).all()) == 1
+
+
+@pytest.mark.db
+def test_quick_entry_creates_one_invoice_per_item(db: Session) -> None:
+    manager = client_for(["Budget.Manager"], "schnell-verwalter")
+    editor = client_for(["Budget.Editor"], "schnell-it")
+    reader = client_for(["Budget.Reader"], "schnell-leser")
+    account = post(
+        manager, "/accounts", {"number": "6817", "name": "Lizenzen", "kind": "laufend"}
+    ).json()
+    partner = post(manager, "/partners", {"name": "Beispiel Lizenz GmbH"}).json()
+    other = post(manager, "/partners", {"name": "Beispiel Hosting GmbH"}).json()
+    contract_only = post(
+        manager,
+        "/partners",
+        {"name": "Beispiel Vertrag GmbH", "is_contract_partner": True, "is_invoicer": False},
+    ).json()
+    year = manager.get(f"{BASE}/settings").json()["current_year"]
+    day = f"{year}-02-03"
+
+    def item(name: str, partner_id: int) -> dict[str, Any]:
+        created = post(
+            manager,
+            "/items",
+            {
+                "account_id": account["id"],
+                "name": name,
+                "net_cents": 100_000,
+                "tax_rate_bp": 700,
+                "amount_cents": 107_000,
+                "partner_id": partner_id,
+            },
+        )
+        assert created.status_code == 201, created.text
+        return dict(created.json())
+
+    first = item("Lizenz A", partner["id"])
+    second = item("Hosting B", other["id"])
+    blocked = item("Vertrag C", contract_only["id"])
+    taken = post(
+        editor,
+        "/invoices",
+        {
+            "invoicer_id": partner["id"],
+            "number": "R-ALT",
+            "invoice_date": day,
+            "lines": [{"item_id": first["id"], "net_cents": 1_000}],
+        },
+    )
+    assert taken.status_code == 201, taken.text
+
+    rows = [
+        {"item_id": first["id"], "number": "R-1", "invoice_date": day, "gross_cents": 107_000},
+        {"item_id": second["id"], "number": "H-9", "invoice_date": day, "gross_cents": 53_500},
+        {"item_id": blocked["id"], "number": "V-1", "invoice_date": day, "gross_cents": 1_000},
+        {"item_id": first["id"], "number": "r-alt", "invoice_date": day, "gross_cents": 1_000},
+        {"item_id": first["id"], "number": "R-1", "invoice_date": day, "gross_cents": 1_000},
+        {"item_id": 999_999, "number": "X-1", "invoice_date": day, "gross_cents": 1_000},
+    ]
+    count_before = len(db.scalars(select(BudgetInvoice)).all())
+
+    # Vorschau: legt nichts an und nennt je Zeile den Grund.
+    preview = editor.post(f"{BASE}/invoices/batch/preview", json={"rows": rows}, headers=HEADERS)
+    assert preview.status_code == 200, preview.text
+    body = preview.json()
+    assert (body["ready"], body["status"]) == (2, "zu_pruefen")
+    problems = [row["problem"] for row in body["rows"]]
+    assert problems[:2] == [None, None]
+    assert problems[2] == "Beispiel Vertrag GmbH ist nicht als Rechnungssteller freigegeben."
+    assert problems[3] == "Die Rechnung r-alt von Beispiel Lizenz GmbH gibt es schon."
+    assert problems[4] == "Die Rechnung R-1 von Beispiel Lizenz GmbH steht doppelt in der Liste."
+    assert problems[5] == "Den Budgetposten gibt es nicht."
+    db.expire_all()
+    assert len(db.scalars(select(BudgetInvoice)).all()) == count_before
+
+    # Erfassen: je gültiger Zeile eine Rechnung mit dem Partner und Steuersatz des Postens.
+    done = editor.post(f"{BASE}/invoices/batch", json={"rows": rows}, headers=HEADERS)
+    assert done.status_code == 200, done.text
+    result = done.json()
+    assert result["ready"] == 2
+    ids = [row["invoice_id"] for row in result["rows"]]
+    assert ids[2:] == [None, None, None, None]
+    db.expire_all()
+    invoice = db.get(BudgetInvoice, ids[0])
+    assert invoice is not None
+    assert (invoice.invoicer_id, invoice.number, invoice.status) == (
+        partner["id"],
+        "R-1",
+        "zu_pruefen",
+    )
+    assert (invoice.gross_cents, invoice.net_cents) == (107_000, 100_000)
+    [line] = invoice.lines
+    assert (line.item_id, line.tax_rate_bp, line.closes_item) == (first["id"], 700, True)
+    hosting = db.get(BudgetInvoice, ids[1])
+    assert hosting is not None and hosting.invoicer_id == other["id"]
+    actions = [
+        entry.action
+        for entry in db.scalars(select(AuditLog).where(AuditLog.module == "budget")).all()
+    ]
+    assert actions.count("budget.rechnungen_schnellerfasst") == 1
+
+    # Ein zweiter Lauf erkennt die eben erfassten Nummern.
+    again = editor.post(f"{BASE}/invoices/batch/preview", json={"rows": rows[:1]}, headers=HEADERS)
+    assert again.json()["rows"][0]["problem"] == (
+        "Die Rechnung R-1 von Beispiel Lizenz GmbH gibt es schon."
+    )
+
+    # Der Budgetverwalter bucht sofort.
+    booked = manager.post(
+        f"{BASE}/invoices/batch",
+        json={"rows": [{**rows[1], "number": "H-10"}]},
+        headers=HEADERS,
+    )
+    assert booked.json()["status"] == "gebucht"
+    db.expire_all()
+    fresh = db.get(BudgetInvoice, booked.json()["rows"][0]["invoice_id"])
+    assert fresh is not None and fresh.status == "gebucht" and fresh.booked_at is not None
+
+    # Rechte und Grenzen.
+    url = f"{BASE}/invoices/batch"
+    assert reader.post(url, json={"rows": rows[:1]}, headers=HEADERS).status_code == 403
+    assert (
+        reader.post(f"{url}/preview", json={"rows": rows[:1]}, headers=HEADERS).status_code == 403
+    )
+    assert editor.post(url, json={"rows": []}, headers=HEADERS).status_code == 422
+    assert editor.post(url, json={"rows": rows[:1] * 51}, headers=HEADERS).status_code == 422
+    for bad in ({"number": "  "}, {"gross_cents": -1}, {"invoice_date": "1800-01-01"}):
+        assert (
+            editor.post(url, json={"rows": [{**rows[0], **bad}]}, headers=HEADERS).status_code
+            == 422
+        )
+    assert editor.post(url, json={"rows": rows[:1]}).status_code == 403

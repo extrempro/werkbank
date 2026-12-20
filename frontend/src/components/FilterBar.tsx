@@ -73,7 +73,7 @@ function optionText(option: StatusOption<string>): string {
 }
 
 /** Blatt von unten mit den weiteren Filtern (nur am Handy). */
-function FilterSheet({
+export function FilterSheet({
   title,
   children,
   onReset,
@@ -186,6 +186,8 @@ export function FilterBar<T extends string>({
             </select>
           </div>
         )}
+        {/* Sortieren und Gruppieren gleich neben der Suche, vor weiteren Filtern (Regel „Sortieren und Gruppieren“) */}
+        {extra}
         {phone && more !== undefined && (
           <button
             type="button"
@@ -210,7 +212,6 @@ export function FilterBar<T extends string>({
             Filter aufheben
           </button>
         )}
-        {extra}
       </div>
       {!asSelect && status && (
         <div className="chips filter-chips" role="group" aria-label={status.label}>

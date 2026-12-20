@@ -4,7 +4,7 @@ import type { Me } from "../../api";
 import { areasFor } from "../../navigation";
 import { recordVisit, resetNavPrefs, togglePin } from "../../navPrefs";
 import { AccountMenu } from "./AccountMenu";
-import { menuGroups } from "./menuGroups";
+import { entriesFor, entryQualifier, menuGroups } from "./menuGroups";
 import { MobileNav } from "./MobileNav";
 import { QuickSearch } from "./QuickSearch";
 import { GROUPS_KEY, SideMenu } from "./SideMenu";
@@ -296,7 +296,7 @@ describe("MobileNav", () => {
       />,
     );
     const bar = screen.getByRole("navigation", { name: "Schnellzugriff" });
-    expect(within(bar).getByRole("link", { name: "Aufgaben 3 offen" })).toBeVisible();
+    expect(within(bar).getByRole("button", { name: "Aufgaben 3 offen" })).toBeVisible();
     fireEvent.click(within(bar).getByRole("button", { name: "Menü" }));
     const sheet = screen.getByRole("dialog", { name: "IT-Budget" });
     expect(sheet).toHaveAttribute("aria-modal", "true");
@@ -334,5 +334,31 @@ describe("MobileNav", () => {
     const all = screen.getByRole("dialog", { name: "Alle Bereiche" });
     expect(within(all).getByRole("button", { name: /^IT-Budget/ })).toBeVisible();
     expect(within(all).queryByRole("button", { name: /^Verwaltung/ })).toBeNull();
+  });
+});
+
+describe("Gleichnamige Seiten in persönlichen Listen", () => {
+  it("nennt die Gruppe nur, wenn der Bereich zwei Seiten mit dem Namen hat", () => {
+    const areas = areasFor(["Config.Reader", "Lizenzen.Verwaltung", "Budget.Reader"]);
+    const [config, licensing, budget] = entriesFor(areas, [
+      "/m365",
+      "/m365/lizenzverwaltung",
+      "/budget",
+    ]);
+    expect(entryQualifier(config!)).toBe("Konfiguration");
+    expect(entryQualifier(licensing!)).toBe("Lizenzverwaltung");
+    // Zwischen Bereichen unterscheidet der Chip, kein Zusatz nötig
+    expect(entryQualifier(budget!)).toBeNull();
+  });
+
+  it("legt Seltenes der Lizenzverwaltung in eine eingeklappte Gruppe", () => {
+    const m365 = areasFor(["Lizenzen.Verwaltung"]).find((area) => area.id === "m365")!;
+    const rare = m365.groups.find((group) => group.title === "Lizenzen verwalten")!;
+    expect(rare.collapsed).toBe(true);
+    expect(rare.items.map((item) => item.label)).toEqual([
+      "Abgleich Personalliste",
+      "Zusammenführung prüfen",
+      "Einstellungen",
+    ]);
   });
 });

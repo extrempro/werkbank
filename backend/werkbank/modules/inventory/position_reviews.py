@@ -5,7 +5,9 @@ was man tun kann (der Server bietet je Vorgang nur die passenden Aktionen an):
 
 - „gleiche_person“ und „verknuepfung“: zwei Stellen zu einer zusammenführen (eine bleibt, Geräte,
   Arbeitsplätze, Ausgaben, Pakete und Verlauf der anderen wandern mit) oder bewusst so lassen.
-- „kostenstelle“: Abteilung wählen, auf Wunsch die Kostenstelle dafür merken.
+- „kostenstelle“: Abteilung wählen, auf Wunsch die Kostenstelle dafür merken. Gilt für alle
+  offenen Vorgänge mit derselben Kostenstelle. Hängt keine Stelle mehr dran, ist der Vorgang
+  erledigt; die Kostenstelle fragt der nächste Abgleich mit der Personalliste ab.
 - „kontingente“: die neu angelegte Abteilung umbenennen oder die Kontingente einer vorhandenen
   Abteilung geben.
 
@@ -17,8 +19,10 @@ from datetime import UTC, datetime
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request, Response
-from pydantic import BaseModel, Field, field_validator
-from sqlalchemy import delete, func, select, update
+from pydantic import BaseModel, Field, field_validator, model_validator
+from sqlalchemy import cast, delete, func, or_, select, update
+from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import Session
 
 from werkbank.config import Settings
@@ -60,7 +64,7 @@ from werkbank.modules.licensing.models import (
 router = APIRouter(prefix="/api/stellenplan/reviews")
 
 Editor = Annotated[CurrentUser, Depends(require_roles(Role.INVENTORY_EDITOR, Role.LICENSE_MANAGER))]
-ReviewId = Annotated[int, Path(ge=1)]
+ReviewId = Annotated[int, Path(ge=1, le=2_147_483_647)]
 
 KIND_PERSON = "gleiche_person"
 KIND_COST = "kostenstelle"
@@ -110,6 +114,8 @@ class ReviewOut(BaseModel):
     department: str
     detail: dict[str, object]
     actions: list[ActionOut]
+    # Kostenstelle: weitere offene Vorgänge mit derselben Kostenstelle (entscheiden mit)
+    same_cost: int = 0
     created_at: datetime
     closed_at: datetime | None
     closed_by: str
@@ -169,7 +175,8 @@ def _actions(row: InventoryPositionReview, refs: list[PositionRef]) -> list[Acti
     result: list[ActionOut] = []
     if row.kind in (KIND_PERSON, KIND_LINK, KIND_DUPLICATE) and len(refs) >= 2:
         result.append(ActionOut(action="zusammenfuehren", label="Zusammenführen"))
-    if row.kind == KIND_COST and refs:
+    if row.kind == KIND_COST and _cost_key(row) and refs:
+        # Nur mit Stelle; ohne Stelle fragt der Abgleich mit der Personalliste die Kostenstelle ab
         result.append(ActionOut(action="abteilung", label="Abteilung wählen"))
     if row.kind == KIND_QUOTAS and row.department_id is not None:
         result.append(ActionOut(action="umbenennen", label="Abteilung umbenennen"))
@@ -218,8 +225,72 @@ def _refs(db: Session, ids: set[int]) -> dict[int, PositionRef]:
     }
 
 
+def _cost_name(row: InventoryPositionReview) -> str:
+    detail = row.detail or {}
+    return str(detail.get("kostenstelle") or detail.get("abteilung") or "")
+
+
+def _cost_key(row: InventoryPositionReview) -> str:
+    return normalize(_cost_name(row))[:200]
+
+
+def _open_cost_reviews(db: Session) -> dict[str, list[InventoryPositionReview]]:
+    """Offene Vorgänge „Kostenstelle ohne Abteilung“, nach Kostenstelle."""
+    groups: dict[str, list[InventoryPositionReview]] = {}
+    for row in db.scalars(
+        select(InventoryPositionReview)
+        .where(
+            InventoryPositionReview.kind == KIND_COST,
+            InventoryPositionReview.status == "offen",
+        )
+        .order_by(InventoryPositionReview.id)
+    ):
+        key = _cost_key(row)
+        if key:
+            groups.setdefault(key, []).append(row)
+    return groups
+
+
+COST_GONE = "Keine Stelle mehr; die Kostenstelle fragt der nächste Abgleich ab"
+
+
+def forget_positions(db: Session, position_ids: list[int], user_name: str) -> None:
+    """Vor dem Löschen von Stellen: aus den Vorgängen nehmen. Ein offener Vorgang, dem dadurch
+    die Stellen ausgehen (beim Zusammenführen: weniger als zwei), ist erledigt. Das gilt auch für
+    Kostenstellen: ohne Stelle fragt der nächste Abgleich die Kostenstelle ab. Kontingente
+    hängen an der Abteilung und bleiben offen."""
+    gone = set(position_ids)
+    if not gone:
+        return
+    now = datetime.now(UTC)
+    # Nur betroffene Vorgänge, gesperrt in fester Reihenfolge: erst Vorgänge, dann Stellen
+    # (wie beim Entscheiden), damit gleichzeitiges Löschen und Entscheiden nicht verklemmt
+    touched = or_(
+        *(InventoryPositionReview.position_ids.contains(cast([pid], JSONB)) for pid in sorted(gone))
+    )
+    for row in db.scalars(
+        select(InventoryPositionReview)
+        .where(touched)
+        .order_by(InventoryPositionReview.id)
+        .with_for_update()
+    ):
+        ids = list(row.position_ids or [])
+        if not gone.intersection(ids):
+            continue
+        row.position_ids = [pid for pid in ids if pid not in gone]
+        if row.status != "offen" or row.kind == KIND_QUOTAS:
+            continue
+        needed = 2 if row.kind in (KIND_PERSON, KIND_LINK, KIND_DUPLICATE) else 1
+        if len(row.position_ids) < needed:
+            row.status = "erledigt"
+            row.closed_at = now
+            row.closed_by = user_name[:200]
+            row.resolution = COST_GONE if row.kind == KIND_COST else "Stelle gelöscht"
+
+
 def reviews_out(db: Session, rows: list[InventoryPositionReview]) -> list[ReviewOut]:
     refs = _refs(db, {pid for row in rows for pid in row.position_ids or []})
+    cost_groups = _open_cost_reviews(db) if any(r.kind == KIND_COST for r in rows) else {}
     names = dict(db.execute(select(InventoryDepartment.id, InventoryDepartment.name)).all())
     result: list[ReviewOut] = []
     for row in rows:
@@ -237,6 +308,9 @@ def reviews_out(db: Session, rows: list[InventoryPositionReview]) -> list[Review
                 department=dept,
                 detail=dict(row.detail or {}),
                 actions=_actions(row, mine),
+                same_cost=max(len(cost_groups.get(_cost_key(row), [])) - 1, 0)
+                if row.kind == KIND_COST and row.status == "offen"
+                else 0,
                 created_at=row.created_at,
                 closed_at=row.closed_at,
                 closed_by=row.closed_by,
@@ -429,6 +503,10 @@ def merge_positions(
                 text=f"Mit Stelle {other.number} zusammengeführt",
             )
         )
+    # Zuständigkeiten wandern mit (Doppelte in derselben Rolle fallen weg)
+    from werkbank.modules.responsibilities.service import move_position
+
+    move_position(db, other.id, keep.id)
     add_staff_event(db, user, f"Mit Stelle {other.number} zusammengeführt", position_id=keep.id)
     db.flush()
     db.delete(other)
@@ -473,40 +551,106 @@ def merge(
 
 
 class DepartmentIn(BaseModel):
-    department_id: int = Field(ge=1)
+    department_id: int = Field(ge=1, le=2_147_483_647)
     # Kostenstelle für den Abgleich mit der Personalliste merken
     remember: bool = True
+
+
+def _assign_cost(
+    db: Session,
+    user: CurrentUser,
+    rows: list[InventoryPositionReview],
+    dept: InventoryDepartment,
+    remember: bool,
+) -> tuple[int, int]:
+    """Setzt die Abteilung für die Stellen der Vorgänge, die noch keine Abteilung haben (eine
+    andere Abteilung bleibt), merkt die Kostenstellen und schließt die Vorgänge.
+    Liefert (Vorgänge, geänderte Stellen)."""
+    now = datetime.now(UTC)
+    changed = 0
+    seen_keys: set[str] = set()
+    ids = {pid for row in rows for pid in row.position_ids or []}
+    # Erst Vorgänge (Aufrufer), dann Stellen sperren: dieselbe Reihenfolge wie beim Löschen
+    positions = (
+        {
+            p.id: p
+            for p in db.scalars(
+                select(InventoryPosition)
+                .where(InventoryPosition.id.in_(ids))
+                .order_by(InventoryPosition.id)
+                .with_for_update()
+            )
+        }
+        if ids
+        else {}
+    )
+    for row in rows:
+        for pid in row.position_ids or []:
+            position = positions.get(pid)
+            if position is not None and position.department_id is None:
+                position.department_id = dept.id
+                changed += 1
+                add_staff_event(db, user, f"Abteilung: {dept.name} (Kostenstelle)", position_id=pid)
+        key = _cost_key(row)
+        if remember and key and key not in seen_keys and key != normalize(dept.name):
+            seen_keys.add(key)
+            # Upsert: der Abgleich mit der Personalliste kann denselben Schlüssel schreiben
+            values = {
+                "key": key,
+                "list_name": _cost_name(row)[:200],
+                "department_id": dept.id,
+                "created_by": user.display_name[:200],
+            }
+            db.execute(
+                pg_insert(InventoryDepartmentAlias)
+                .values(**values)
+                .on_conflict_do_update(
+                    index_elements=[InventoryDepartmentAlias.key],
+                    set_={k: v for k, v in values.items() if k != "key"},
+                )
+            )
+        row.status = "erledigt"
+        row.closed_at = now
+        row.closed_by = user.display_name[:200]
+        row.resolution = (
+            f"Abteilung „{dept.name}“ gesetzt" + (" und Kostenstelle gemerkt" if remember else "")
+        )[:300]
+    return len(rows), changed
 
 
 @router.post("/{review_id}/abteilung")
 def set_department(
     request: Request, review_id: ReviewId, body: DepartmentIn, user: Editor, db: DbDep
 ) -> ReviewOut:
-    row, out = _open(db, review_id, "abteilung")
+    """Abteilung für die Kostenstelle: gilt für alle offenen Vorgänge mit derselben
+    Kostenstelle."""
+    row, _ = _open(db, review_id, "abteilung")
     dept = _department(db, body.department_id)
-    for ref in out.positions:
-        position = db.get(InventoryPosition, ref.id)
-        if position is not None and position.department_id != dept.id:
-            position.department_id = dept.id
-            add_staff_event(
-                db, user, f"Abteilung: {dept.name} (Zusammenführung)", position_id=ref.id
-            )
-    cost = str((row.detail or {}).get("kostenstelle") or (row.detail or {}).get("abteilung") or "")
-    key = normalize(cost)[:200]
-    if body.remember and key and key != normalize(dept.name):
-        alias = db.scalar(
-            select(InventoryDepartmentAlias).where(InventoryDepartmentAlias.key == key)
-        )
-        if alias is None:
-            alias = InventoryDepartmentAlias(key=key)
-            db.add(alias)
-        alias.list_name = cost[:200]
-        alias.department_id = dept.id
-        alias.created_by = user.display_name[:200]
-    text = f"Abteilung „{dept.name}“ gesetzt" + (
-        " und Kostenstelle gemerkt" if body.remember else ""
+    group = _open_cost_reviews(db).get(_cost_key(row), [row])
+    for item in group:
+        db.refresh(item, with_for_update=True)
+    group = [item for item in group if item.status == "offen"]
+    if row not in group:
+        raise HTTPException(status_code=409, detail="Der Vorgang ist schon entschieden.")
+    _count, changed = _assign_cost(db, user, group, dept, body.remember)
+    _audit(
+        db,
+        request,
+        user,
+        "stellenplan_abteilung",
+        "pruefung",
+        row.id,
+        {
+            "art": row.kind,
+            "vorgaenge": [item.id for item in group],
+            "stellen": changed,
+            "abteilung": dept.id,
+            "kostenstelle": _cost_key(row),
+            "gemerkt": body.remember,
+        },
     )
-    return _close(db, request, user, row, "erledigt", text, "abteilung")
+    db.commit()
+    return reviews_out(db, [row])[0]
 
 
 class RenameIn(BaseModel):
@@ -605,33 +749,88 @@ def reopen(request: Request, review_id: ReviewId, user: Editor, db: DbDep) -> Re
         raise HTTPException(status_code=404, detail="Diesen Vorgang gibt es nicht.")
     if row.status != "gelassen":
         raise HTTPException(status_code=409, detail="Nur bewusst gelassene Vorgänge.")
-    row.status = "offen"
-    row.closed_at = None
-    row.closed_by = ""
-    row.resolution = ""
-    _audit(db, request, user, "stellenplan_geoeffnet", "pruefung", row.id, {"art": row.kind})
+    db.refresh(row, with_for_update=True)
+    if row.status != "gelassen":
+        raise HTTPException(status_code=409, detail="Nur bewusst gelassene Vorgänge.")
+    if row.kind == KIND_COST and not _refs(db, set(row.position_ids or [])):
+        # Kostenstelle ohne Stelle: nichts mehr zu entscheiden, erledigt statt offen ohne Aktion
+        row.status = "erledigt"
+        row.closed_at = datetime.now(UTC)
+        row.closed_by = user.display_name[:200]
+        row.resolution = COST_GONE
+        action = "stellenplan_erledigt"
+    else:
+        row.status = "offen"
+        row.closed_at = None
+        row.closed_by = ""
+        row.resolution = ""
+        action = "stellenplan_geoeffnet"
+    _audit(db, request, user, action, "pruefung", row.id, {"art": row.kind})
     db.commit()
     return reviews_out(db, [row])[0]
 
 
 class BulkKeep(BaseModel):
-    ids: list[int] = Field(min_length=1, max_length=MAX_IDS)
-    reason: str = Field(min_length=3, max_length=300)
+    ids: list[Annotated[int, Field(ge=1, le=2_147_483_647)]] = Field(
+        min_length=1, max_length=MAX_IDS
+    )
+    # „lassen“: bewusst so lassen (mit Grund); „abteilung“: Kostenstellen einer Abteilung zuordnen
+    action: Literal["lassen", "abteilung"] = "lassen"
+    reason: str = Field(default="", max_length=300)
+    department_id: int | None = Field(default=None, ge=1, le=2_147_483_647)
+    remember: bool = True
 
     @field_validator("reason")
     @classmethod
     def plain(cls, value: str) -> str:
         return single_line(value)
 
+    @model_validator(mode="after")
+    def complete(self) -> BulkKeep:
+        if self.action == "lassen" and len(self.reason) < 3:
+            raise ValueError("Bitte gib einen Grund an (mindestens drei Zeichen).")
+        if self.action == "abteilung" and self.department_id is None:
+            raise ValueError("Bitte wähle eine Abteilung.")
+        return self
+
 
 def _bulk_plan(db: Session, body: BulkKeep) -> tuple[Plan, list[InventoryPositionReview]]:
     rows = _query(db, "alle", body.ids)
     if len(rows) != len(set(body.ids)):
         raise HTTPException(status_code=422, detail="Nicht alle Vorgänge gibt es noch.")
+    dept = _department(db, body.department_id) if body.department_id else None
+    if body.action == "abteilung":
+        # Eine Kostenstelle entscheidet man einmal: weitere offene Vorgänge derselben
+        # Kostenstelle kommen mit (wie beim einzelnen Vorgang)
+        groups = _open_cost_reviews(db)
+        chosen_ids = {row.id for row in rows}
+        for row in list(rows):
+            if row.kind == KIND_COST and row.status == "offen":
+                for other in groups.get(_cost_key(row), []):
+                    if other.id not in chosen_ids:
+                        chosen_ids.add(other.id)
+                        rows.append(other)
+    refs = _refs(db, {pid for row in rows for pid in row.position_ids or []})
     plan = Plan()
     for row in rows:
         label = KIND_LABELS.get(row.kind, row.kind)
-        if row.status == "gelassen":
+        if body.action == "abteilung":
+            if row.status != "offen":
+                plan.add_blocked(row.id, "schon entschieden")
+            elif row.kind != KIND_COST or not _cost_key(row):
+                plan.add_blocked(row.id, "betrifft keine Kostenstelle")
+            elif not any(pid in refs for pid in row.position_ids or []):
+                plan.add_blocked(row.id, "keine Stelle mehr")
+            else:
+                mine = [refs[pid] for pid in row.position_ids or [] if pid in refs]
+                free = [ref for ref in mine if not ref.department]
+                taken = sorted({ref.department for ref in mine if ref.department})
+                parts = [f"{len(free)} ohne Abteilung" if free else ""]
+                parts.append(f"bleibt: {', '.join(taken)}" if taken else "")
+                before = ", ".join(p for p in parts if p)
+                after = dept.name if dept and free else "Kostenstelle gemerkt"
+                plan.add_change(row.id, _cost_name(row), before, after)
+        elif row.status == "gelassen":
             plan.same.append(row.id)
         elif row.status != "offen":
             plan.add_blocked(row.id, "schon entschieden")
@@ -650,23 +849,46 @@ def bulk_preview(body: BulkKeep, user: Editor, db: DbDep) -> BulkPreview:
 def bulk_apply(request: Request, body: BulkKeep, user: Editor, db: DbDep) -> BulkResult:
     plan, rows = _bulk_plan(db, body)
     chosen = set(plan.change)
-    now = datetime.now(UTC)
-    for row in rows:
+    for row in sorted(rows, key=lambda item: item.id):
         if row.id in chosen:
+            db.refresh(row, with_for_update=True)
+    picked = [row for row in rows if row.id in chosen and row.status == "offen"]
+    if body.action == "abteilung" and body.department_id is not None:
+        dept = _department(db, body.department_id)
+        _count, changed = _assign_cost(db, user, picked, dept, body.remember)
+        _audit(
+            db,
+            request,
+            user,
+            "stellenplan_mehrfach_abteilung",
+            "pruefung",
+            0,
+            {
+                "vorgaenge": [row.id for row in picked],
+                "stellen": changed,
+                "abteilung": dept.id,
+                "gemerkt": body.remember,
+            },
+        )
+    else:
+        now = datetime.now(UTC)
+        for row in picked:
             row.status = "gelassen"
             row.closed_at = now
             row.closed_by = user.display_name[:200]
             row.resolution = body.reason[:300]
-    _audit(
-        db,
-        request,
-        user,
-        "stellenplan_mehrfach_gelassen",
-        "pruefung",
-        0,
-        {"vorgaenge": len(chosen)},
-    )
+        _audit(
+            db,
+            request,
+            user,
+            "stellenplan_mehrfach_gelassen",
+            "pruefung",
+            0,
+            {"vorgaenge": [row.id for row in picked]},
+        )
     db.commit()
+    # Gezählt wird, was wirklich geändert wurde (gleichzeitig Entschiedenes fällt heraus)
+    plan.change = [row.id for row in picked]
     return plan.result()
 
 
@@ -712,17 +934,16 @@ def review_tasks(db: Session, user: CurrentUser, settings: Settings) -> list[Tas
     count = open_count(db)
     if not count:
         return []
-    link = (
-        "/bestand/stellen/zusammenfuehrung"
-        if user.has_any_role(Role.INVENTORY_EDITOR)
-        else "/m365/lizenzverwaltung/zusammenfuehrung"
-    )
+    inventory = user.has_any_role(Role.INVENTORY_EDITOR)
     return [
         TaskItem(
-            module="Stellenplan",
-            title="Zusammenführung der Stellen prüfen",
+            module="IT-Bestand" if inventory else "Microsoft 365",
+            area="Stellen" if inventory else "Lizenzverwaltung",
+            title="Zusammenführung prüfen",
             subtitle="Stellen zusammenführen, Abteilung wählen oder so lassen",
-            link=link,
+            link="/bestand/stellen/zusammenfuehrung"
+            if inventory
+            else "/m365/lizenzverwaltung/zusammenfuehrung",
             count=count,
         )
     ]

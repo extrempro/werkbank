@@ -172,7 +172,45 @@ describe("Zusammenführung prüfen", () => {
     await waitFor(() =>
       expect(calls.find((call) => call.url.endsWith("/bulk/apply"))?.body).toEqual({
         ids: [1, 2],
+        action: "lassen",
         reason: "Später klären",
+      }),
+    );
+  });
+
+  it("ordnet ausgewählte Kostenstellen einer Abteilung zu", async () => {
+    const calls = stubFetch({
+      ...ROUTES,
+      "POST /api/stellenplan/reviews/bulk/preview": {
+        total: 2,
+        affected: 1,
+        groups: [
+          { kind: "aendern", count: 1, reason: "" },
+          { kind: "nicht_moeglich", count: 1, reason: "betrifft keine Kostenstelle" },
+        ],
+        samples: [],
+      },
+      "POST /api/stellenplan/reviews/bulk/apply": { affected: 1, unchanged: 0, skipped: 1 },
+    });
+    render(<MergeReviewPage area="IT-Bestand" />);
+    await screen.findByRole("table", { name: "Vorgänge" });
+    fireEvent.click(screen.getByRole("button", { name: "Angezeigte wählen" }));
+    const bar = screen.getByRole("region", { name: "Auswahl" });
+    const assign = within(bar).getByRole("button", { name: "Abteilung zuordnen" });
+    expect(assign).toBeDisabled();
+    fireEvent.change(within(bar).getByLabelText("Abteilung für Kostenstellen"), {
+      target: { value: "4" },
+    });
+    fireEvent.click(assign);
+    const dialog = await screen.findByRole("alertdialog");
+    expect(dialog).toHaveTextContent("betrifft keine Kostenstelle");
+    fireEvent.click(within(dialog).getByRole("button", { name: /zuordnen/ }));
+    await waitFor(() =>
+      expect(calls.find((call) => call.url.endsWith("/bulk/apply"))?.body).toEqual({
+        ids: [1, 2],
+        action: "abteilung",
+        department_id: 4,
+        remember: true,
       }),
     );
   });

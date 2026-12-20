@@ -190,7 +190,11 @@ export function SearchField({
           )}
           <div className="search-panel-foot small">
             <span className="search-panel-keys">↑↓ wählen · Enter öffnen · Esc schließen</span>
-            <button type="button" className="button-link" onClick={() => setOpen(false)}>
+            <button
+              type="button"
+              className="button button-ghost button-dense"
+              onClick={() => setOpen(false)}
+            >
               {count > SEARCH_HITS ? `Alle ${count} in der Liste` : "In der Liste zeigen"}
             </button>
           </div>

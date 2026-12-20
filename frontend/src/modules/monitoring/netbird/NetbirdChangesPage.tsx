@@ -263,7 +263,11 @@ export function NetbirdChangesPage() {
       {filter.object && (
         <p className="small">
           Nur Änderungen an einem Objekt.{" "}
-          <button type="button" className="button-link" onClick={() => change({ object: "" })}>
+          <button
+            type="button"
+            className="button button-ghost button-dense"
+            onClick={() => change({ object: "" })}
+          >
             Alle Objekte zeigen
           </button>
         </p>
@@ -332,7 +336,7 @@ export function NetbirdChangesPage() {
                         <th scope="row">
                           <button
                             type="button"
-                            className="button-link fg-pick"
+                            className="button-link link-title fg-pick"
                             aria-pressed={isSelected}
                             onClick={() => choose(row.id)}
                           >

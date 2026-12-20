@@ -15,6 +15,8 @@ from tests.test_admin_settings import HEADERS, admin, settings_with_key
 from tests.test_m365_api import client_for
 from werkbank.core.app_settings import NINJA_KEY, set_setting
 from werkbank.core.models import AppSetting, AuditLog
+from werkbank.core.ratelimit import RateLimiter
+from werkbank.modules.inventory import psref_sync
 from werkbank.modules.inventory.models import (
     InventoryHardware,
     InventoryKind,
@@ -146,9 +148,15 @@ def hardware(db: Session, kind: str, maker: str, model: str, serial: str) -> Inv
         maker_row = InventoryMaker(name=maker)
         db.add(maker_row)
         db.flush()
-    model_row = InventoryModel(maker_id=maker_row.id, name=model)
-    db.add(model_row)
-    db.flush()
+    model_row = db.scalars(
+        select(InventoryModel).where(
+            InventoryModel.maker_id == maker_row.id, InventoryModel.name == model
+        )
+    ).first()
+    if model_row is None:
+        model_row = InventoryModel(maker_id=maker_row.id, name=model)
+        db.add(model_row)
+        db.flush()
     kind_id = db.scalars(select(InventoryKind.id).where(InventoryKind.name == kind)).one()
     row = InventoryHardware(kind_id=kind_id, name=model, serial=serial, model_id=model_row.id)
     db.add(row)
@@ -218,8 +226,25 @@ def test_run_psref_only_when_enabled_and_due(db: Session) -> None:
     assert tiny_model.psref_status == "ok" and tiny_model.psref_error == ""
 
 
+class Clock:
+    """Eingeschleuste Uhr für die Begrenzung der Abrufe auf Klick."""
+
+    def __init__(self) -> None:
+        self.now = 1000.0
+
+    def __call__(self) -> float:
+        return self.now
+
+
+@pytest.fixture
+def clock(monkeypatch: pytest.MonkeyPatch) -> Clock:
+    tick = Clock()
+    monkeypatch.setattr(psref_sync, "MANUAL_LIMITER", RateLimiter(window_seconds=60.0, clock=tick))
+    return tick
+
+
 @pytest.mark.db
-def test_psref_in_hardware_view_and_refresh_endpoint(db: Session) -> None:
+def test_psref_in_hardware_view_and_refresh_endpoint(db: Session, clock: Clock) -> None:
     tiny = hardware(db, "PC", "Lenovo", "10T7004BGE", "PS-11")
     other = hardware(db, "Monitor", "Lenovo", "T24D-4t", "PS-12")
     fake = FakeFetcher()
@@ -247,6 +272,15 @@ def test_psref_in_hardware_view_and_refresh_endpoint(db: Session) -> None:
     # Monitor ohne MTM
     assert editor.post(f"{BASE}/hardware/{other.id}/psref", headers=HEADERS).status_code == 409
 
+    # Gleich noch einmal: erst nach einer Minute (je Modell, auch für andere Geräte des Modells)
+    twin = hardware(db, "PC", "Lenovo", "10T7004BGE", "PS-13")
+    calls = len(fake.calls)
+    soon = editor.post(f"{BASE}/hardware/{twin.id}/psref", headers=HEADERS)
+    assert soon.status_code == 429 and "gerade erst" in soon.json()["detail"]
+    assert soon.headers["Retry-After"] == "60"
+    assert len(fake.calls) == calls  # nicht abgefragt
+    clock.now += 61  # eine Minute später
+
     # Fehler: Grund in der Ansicht und im Protokoll, Merkmale nur bei „ok“
     fake.fail = True
     failed = editor.post(url, headers=HEADERS).json()["psref"]
@@ -273,3 +307,51 @@ def test_admin_psref_toggle(db: Session, tmp_path: Path) -> None:
     )
     assert saved.status_code == 200, saved.text
     assert saved.json()["psref_enabled"] is True
+
+
+@pytest.mark.db
+def test_psref_refresh_limited_per_person(db: Session, clock: Clock) -> None:
+    """Höchstens zehn Abrufe je Person und Minute, über verschiedene Modelle; andere Personen
+    sind nicht betroffen."""
+    enable(db)
+    fake = FakeFetcher()
+    first = client_for(["Bestand.Editor"], "psref-viel")
+    second = client_for(["Bestand.Editor"], "psref-wenig")
+    for client in (first, second):
+        cast(FastAPI, client.app).dependency_overrides[get_psref_fetcher] = lambda: fake
+    devices = [hardware(db, "PC", "Lenovo", f"10T7{n:04d}GE", f"PL-{n:02d}") for n in range(12)]
+    codes = [
+        first.post(f"{BASE}/hardware/{d.id}/psref", headers=HEADERS).status_code
+        for d in devices[:11]
+    ]
+    assert codes == [200] * 10 + [429]
+    refused = first.post(f"{BASE}/hardware/{devices[11].id}/psref", headers=HEADERS)
+    assert "viele Geräte" in refused.json()["detail"]
+    other = second.post(f"{BASE}/hardware/{devices[11].id}/psref", headers=HEADERS)
+    assert other.status_code == 200
+    clock.now += 61
+    assert first.post(f"{BASE}/hardware/{devices[11].id}/psref", headers=HEADERS).status_code == 200
+
+
+@pytest.mark.db
+def test_psref_refresh_limited_per_mtm_not_per_model(db: Session, clock: Clock) -> None:
+    """Gleich lautende Modelle (andere Schreibweise, zweiter Hersteller „LENOVO“) teilen sich
+    die Sperre, weil PSREF dasselbe Maschinentyp-Modell abfragt; ein 409 ohne Abruf zählt nicht."""
+    enable(db)
+    fake = FakeFetcher()
+    editor = client_for(["Bestand.Editor"], "psref-schreibweise")
+    cast(FastAPI, editor.app).dependency_overrides[get_psref_fetcher] = lambda: fake
+    variants = [
+        hardware(db, "PC", "Lenovo", "10T7009XGE", "PV-01"),
+        hardware(db, "PC", "Lenovo", "10t7009xge", "PV-02"),
+        hardware(db, "PC", "LENOVO", " 10T7009XGE ", "PV-03"),
+    ]
+    codes = [
+        editor.post(f"{BASE}/hardware/{d.id}/psref", headers=HEADERS).status_code for d in variants
+    ]
+    assert codes == [200, 429, 429]
+    assert fake.calls.count("10T7009XGE") == 1
+
+    foreign = hardware(db, "PC", "Hersteller A", "Modell Q", "PV-04")
+    url = f"{BASE}/hardware/{foreign.id}/psref"
+    assert [editor.post(url, headers=HEADERS).status_code for _ in range(3)] == [409] * 3

@@ -31,23 +31,27 @@ export function ChangesChart({ days }: { days: DayCount[] }) {
           </div>
         ))}
       </div>
-      <table className="visually-hidden">
-        <caption>Erkannte Änderungen je Tag</caption>
-        <thead>
-          <tr>
-            <th scope="col">Tag</th>
-            <th scope="col">Änderungen</th>
-          </tr>
-        </thead>
-        <tbody>
-          {days.map((day) => (
-            <tr key={day.day}>
-              <td>{longDay.format(parseDay(day.day))}</td>
-              <td>{day.count}</td>
+      {/* Die Tabelle steckt in einem Kasten: eine Tabelle selbst wird trotz 1 px so hoch wie ihre Zeilen
+          und macht die Seite länger (das Menü endete dann zu früh). */}
+      <div className="visually-hidden">
+        <table>
+          <caption>Erkannte Änderungen je Tag</caption>
+          <thead>
+            <tr>
+              <th scope="col">Tag</th>
+              <th scope="col">Änderungen</th>
             </tr>
-          ))}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {days.map((day) => (
+              <tr key={day.day}>
+                <td>{longDay.format(parseDay(day.day))}</td>
+                <td>{day.count}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
     </section>
   );
 }

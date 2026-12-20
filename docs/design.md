@@ -80,6 +80,7 @@ Ziel: Jeder Screen sieht gleich aufgebaut aus und wird gleich bedient. Maßstab 
 
 - Listen, in denen man etwas sucht oder abarbeitet, bieten „Sortieren“ und, wo es natürliche Gruppen gibt (Konto, Partner, Status, Monat, Eingang), „Gruppieren“. Beides steht als Auswahl in der Filterleiste rechts neben der Suche (`FilterBar` `extra`), nicht unter „Weitere Filter“. Die Auswahl „Sortieren“ nennt Merkmal und Richtung in Worten („Eingetragen, neueste zuerst“), „Gruppieren“ beginnt mit „nach …“ und hat immer „nicht gruppieren“.
 - Am PC sortieren auch die Spaltenüberschriften: Knopf in der Kopfzelle, `aria-sort` an der Zelle, Pfeil ▲/▼ an der gewählten Spalte; ein zweiter Klick dreht die Richtung. Am Handy (Karten) nur die Auswahl.
+- Am Handy stehen „Sortieren“ und „Gruppieren“ nicht als zwei Felder über der Liste, sondern hinter einem Knopf „Ansicht“ mit der aktuellen Wahl als zweite Zeile („Nummer, aufsteigend · nach Konto“); er öffnet beide als Blatt von unten mit „Zurücksetzen“ und „Fertig“. `SortGroupFields` macht das von selbst; E2E-Tests wählen über `chooseView`.
 - Jede Liste hat eine sinnvolle Vorgabe, bei Datumswerten das neueste zuerst. Wo Menschen Einträge anlegen, gibt es „Eingetragen“ bzw. „Angelegt“ als Sortierung (und bei Bedarf als Spalte mit Zeitpunkt und Person). Bei Gleichstand wird nach einem festen Merkmal (z. B. der ID) weitersortiert, damit die Reihenfolge nicht springt.
 - Gruppen haben einen Kopf (`GroupHead`) über die ganze Breite: Name fett, dahinter Zahl und bei Beträgen die Summe, mindestens 44 px hoch; ein Klick klappt die Gruppe zu oder auf (`aria-expanded`). Eine neue Gruppierung klappt alles wieder auf.
 - Die Wahl steht in der Adresse (`?sortierung=<merkmal>-auf|ab&gruppe=<merkmal>`, teilbar) und wird je Person im Browser gemerkt (ohne Adresse gilt die gemerkte, sonst die Vorgabe). Sie ersetzt den Eintrag im Verlauf, damit „Zurück“ nicht durch jede Sortierung führt. „Filter aufheben“ stellt auch Sortierung und Gruppierung auf die Vorgabe zurück.
@@ -100,9 +101,9 @@ Ziel: Jeder Screen sieht gleich aufgebaut aus und wird gleich bedient. Maßstab 
 
 - **Nie breiter als der Platz:** Eine Tabelle macht die Seite nie breiter als den Bildschirm, auf PC, Tablet und Handy. Der E2E-Helfer `expectNoA11yViolations` prüft das auf jeder geprüften Seite.
 - **Umbrechen statt drücken:** Lange Werte (Namen, Adressen, IP-Listen) brechen um (`overflow-wrap: anywhere` in `table-wrap` und `case-table`). Einzeilig bleiben nur kurze Werte wie Zahlen, Datum oder Status. Keine feste Mindestbreite für die ganze Tabelle.
-- **Spalten nach Wichtigkeit:** Wird es eng, rücken Nebenspalten als Unterzeile in eine Hauptzelle oder werden ausgeblendet, gesteuert über die Breite der Tabelle (Container-Query am `card-wrap`), nicht über die Fenstergröße. Beispiel: FortiGate-Policies zeigen „Treffer“ und „Zuletzt“ zwischen 761 und 1100 px unter der Aktion.
+- **Spalten nach Wichtigkeit:** Wird es eng, rücken Nebenspalten als Unterzeile in eine Hauptzelle oder werden ausgeblendet, gesteuert über die Breite der Tabelle (Container-Query am `card-wrap`), nicht über die Fenstergröße. Beispiel: FortiGate-Policies zeigen „Treffer“ und „Zuletzt“ zwischen 761 und 1100 px unter der Aktion. Gemeinsamer Baustein seit 0.296.1: Tabelle mit `table-adapt`, Nebenspalten (Kopf und Zelle) mit `col-wide`, in der Hauptzelle eine Unterzeile `when-narrow cell-sub` mit denselben Angaben; zwischen 761 und 1100 px fallen die Nebenspalten weg und die Unterzeile erscheint. Beispiel: IT-Bestand › Hardware („Art“, „Herkunft“, „Garantie bis“ unter dem Gerät), damit kurze Werte nicht mitten im Wort umbrechen.
 - **Karten als letzte Stufe:** Reicht das nicht, zeigt die Tabelle Karten wie am Handy (`table-cards`).
-- **Spaltenbreiten ziehen** bei breiten Arbeitslisten (FortiGate-Policies und -Objekte, Lizenz-Stellen und -Abgleich, Budgetposten, Rechnungen, Tickets): Griff am rechten Rand jedes Spaltenkopfs, mit Maus oder Finger ziehen, mit der Tastatur Pfeiltasten (Alternative zum Ziehen nach WCAG 2.5.7). Breiter ziehen nimmt der rechten Nachbarspalte Platz weg; jede Spalte behält mindestens 56 px; die Breiten gelten in Prozent, die Tabelle bleibt so breit wie ihr Platz. Der Browser merkt sich die Breiten je Tabelle; „Spaltenbreiten zurücksetzen“ über der Tabelle oder Doppelklick auf einen Griff stellt die Vorgabe wieder her. In der Kartenansicht gibt es keine Griffe. Umsetzung nur über `components/ColumnResize.tsx` (`useColumnResize`, `ColumnResetButton`).
+- **Spaltenbreiten ziehen** bei breiten Arbeitslisten (FortiGate-Policies und -Objekte, Lizenz-Stellen und -Abgleich, Budgetposten, Rechnungen, Tickets): Griff am rechten Rand jedes Spaltenkopfs, mit Maus oder Finger ziehen, mit der Tastatur Pfeiltasten (Alternative zum Ziehen nach WCAG 2.5.7). Breiter ziehen nimmt der rechten Nachbarspalte Platz weg; jede Spalte behält mindestens 56 px; die Breiten gelten in Prozent, die Tabelle bleibt so breit wie ihr Platz. Der Browser merkt sich die Breiten je Tabelle; „Spaltenbreiten zurücksetzen“ (leiser Knopf in der Zeile mit der Trefferzahl, rechts bei den Knöpfen der Liste) oder Doppelklick auf einen Griff stellt die Vorgabe wieder her. In der Kartenansicht gibt es keine Griffe. Fallen Nebenspalten weg (z. B. wenn rechts eine Ansicht offen ist), füllen die sichtbaren Spalten im gemerkten Verhältnis die ganze Breite; die Breiten der ausgeblendeten bleiben gemerkt, und Ziehen verteilt an die nächste sichtbare Spalte. Umsetzung nur über `components/ColumnResize.tsx` (`useColumnResize`, `ColumnResetButton`).
 - Tests: Unit- und E2E-Test je langer Liste (angehefteter Kopf, „Weitere anzeigen“, gekürzte Aufzählungen).
 
 ### Personen anzeigen (Avatar und Profil)
@@ -167,7 +168,11 @@ Für Listen, in denen Einträge einzeln geprüft und entschieden werden: Abweich
 | Hauptaktion | gefüllt, Primärfarbe | genau eine pro Bereich |
 | Nebenaktion | weiß, Rahmen | weitere Aktionen |
 | Gefährliche Aktion | weiß, Rahmen, roter Text | ablehnen, zurückweisen, löschen. Nie als Hauptaktion |
-| Textlink-Button | ohne Rahmen | Navigation innerhalb der Seite |
+| Leiser Knopf | ohne Rahmen und Unterstrich, blauer Text, Fläche beim Darüberfahren, meist mit Symbol | Ansicht und Auswahl: zurücksetzen, mehr oder weniger zeigen, alle wählen, Excel im Bestätigungsdialog |
+| Link | unterstrichen | nur, was woandershin führt: Verweise im Text und Titel einer Listenzeile, die das Detail öffnet |
+
+- **Aktionen sind nie Textlinks.** Was etwas ändert, sendet oder entfernt, ist eine Nebenaktion (bei Folgen „Gefährliche Aktion“), was nur die Ansicht ändert, ein leiser Knopf (`button button-ghost`). Unterstrichen ist nur ein Link (`<a>` bzw. `Link`) oder der Titel einer Listenzeile (`button-link link-title`). Ein Test in `components/IconButton.test.tsx` findet `button-link` ohne `link-title`.
+- In Zellen, Hinweisen und dichten Zeilen die Variante `button-dense` (28 px hoch, mit dem Finger 44 px).
 
 - Reihenfolge: Hauptaktion zuerst (links bzw. oben), dann Nebenaktionen, gefährliche Aktionen zuletzt.
 - Deaktivierte Buttons zeigen darunter, **warum** sie deaktiviert sind.
@@ -181,6 +186,7 @@ Für Listen, in denen Einträge einzeln geprüft und entschieden werden: Abweich
 - **Nur Symbol** bei allgemein bekannten Aktionen: Schließen, Entfernen in einer Dateikarte, Suche leeren, Nach oben/unten, Spalte hinzufügen am Tabellenrand. **Sonst Symbol und Text**: das Symbol (`<Icon name="…" small />`) vor dem Text, bei „Nächste“, „weiter“ und Verweisen dahinter; das Element bekommt die Klasse `with-icon`. Ein Symbol nur, wo es beim Erkennen hilft, nie zur Zierde an jedem Knopf.
 - Auf- und zuklappen: `pfeil-rechts` (zu) bzw. `pfeil-unten` (auf) vor dem Text, `aria-expanded` am Knopf.
 - Ein Test (`components/IconButton.test.tsx`) findet Schriftzeichen als Symbol im Code und schlägt fehl.
+- Seit 0.296.2 auch die Sortierrichtung in Spaltenköpfen (`SortHeader`: `pfeil-hoch`/`pfeil-runter`) und die An/Aus-Zeichen in Dienstlisten der Lizenzpakete (`haken`/`schliessen`). Der Test in `components/IconButton.test.tsx` findet solche Zeichen auch als Text in Anführungszeichen.
 
 ### Bestätigen
 
@@ -198,7 +204,7 @@ Jede Aktion mit Folgen fragt vorher in einem **Bestätigungsdialog** nach (`comp
 Gilt auf PC, Tablet und Handy.
 
 - Jede Rückmeldung nach einer Aktion (gespeichert, gelöscht, gesendet, Fehler) erscheint **immer im sichtbaren Bereich**, unabhängig davon, wie lang die Seite ist und wo gerade gescrollt ist. Eine Meldung nur an der Stelle im Formular reicht nicht, wenn sie außerhalb des Bildschirms liegen kann.
-- Ort: fest am Bildschirmrand, nicht über der Kopfzeile und nicht unter der Leiste unten auf dem Handy; sie verdeckt keine Knöpfe dauerhaft.
+- Ort: fest am Bildschirmrand, nicht über der Kopfzeile und nicht unter der Leiste unten auf dem Handy; sie verdeckt keine Knöpfe dauerhaft. Haftet unten eine Leiste (Antwortleiste der Tickets, Knöpfe einer Maske, Auswahlleiste, Tabellenleiste der Doku), steht die Meldung darüber (seit 0.296.3, `BOTTOM_BARS` in `components/Feedback.tsx`; neue haftende Leisten bekommen `data-leiste-unten`). Sonst stünde die Maus beim Klick auf einen Knopf der Leiste auf der Meldung, die dann pausiert und stehen bleibt.
 - Erfolg: `role="status"`, verschwindet nach einigen Sekunden von selbst und lässt sich vorher schließen.
 - Fehler: `role="alert"`, bleibt stehen, bis man sie schließt oder die Aktion wiederholt; sagt, was passiert ist und was man tun kann.
 - Feldfehler bleiben zusätzlich am Feld (mit `aria-describedby`), damit man weiß, was zu korrigieren ist.
@@ -231,6 +237,35 @@ Kopfzeile, Navigation, Seitentitel, Filter-Chips, Tabelle, Listeneintrag, Detail
 - **Screenreader** hören „Zurück: <Ziel>“. Es bleibt ein echter Link mit Adresse, Strg+Klick öffnet einen neuen Tab. Schließt er nur eine Ansicht auf derselben Seite, übernimmt `onBack` das.
 - **Nicht dafür:** „Zurück“ in Assistenten und Schritt-Abläufen (Knopf neben „Weiter“), Blättern (Vorige, Nächste), das Pfeilsymbol im Ticket-Kopf (`IconButton`-Muster).
 
+### Leere Listen
+
+- **Ein Baustein:** Eine leere Liste entsteht über `components/EmptyList.tsx`, nicht als eigener Satz je Seite.
+- **Mit Filter:** „Keine <Dinge> für diese Auswahl.“ und daneben „Filter aufheben“ (dieselbe Funktion wie in der Filterleiste).
+- **Ohne Filter:** sagen, dass es noch nichts gibt („Noch keine Geräte im Bestand.“, „Keine offenen Änderungen.“), und, wo es keinen Knopf im Kopf der Seite gibt, den nächsten Schritt als Knopf daneben. Denselben Knopf nicht doppelt zeigen.
+- **Nicht eingerichtet** ist kein leerer Zustand: dann ein Hinweis mit Link zur Stelle, an der es eingerichtet wird (z. B. Verwaltung › Verbindungen), und auf Übersichten kein grünes „alles geprüft“.
+
+### Angaben zum Nachlesen (dichte Liste)
+
+- **Wofür:** viele kurze, nur lesende Angaben zu einem Ding, etwa technische Daten, Garantie oder Kenndaten aus einem anderen System. Für wenige, wichtige Angaben bleibt die normale Liste `dl.facts` (Name klein über dem Wert).
+- **Aussehen:** `dl.facts.facts-dense`: Name links leise, Wert rechts in normaler Schrift, eine feine Linie je Zeile, Spalten nach Platz (am PC zwei bis drei, am Handy eine). Vergangenes (abgelaufene Garantie) bekommt `is-past` und ein Wort dazu, nicht nur Farbe.
+- **Nichts doppelt:** Was schon im Kopf der Seite steht (Seriennummer, Hersteller und Modell, Bezeichnung), wiederholt die Liste nicht.
+- **Teile mit eigener Überschrift** im selben Kasten: `tech-part` mit `tech-part-head` (Überschrift links, Links und Knöpfe rechts). Knöpfe und Kennzeichen im Kopf eines Kastens stehen in `panel-head-actions`.
+- **Lange oder seltene Angaben** (Produktkennung, alle Merkmale) stehen aufklappbar in `details.inline-details`, die Zusammenfassung ist ein Link-farbiger Text mit 44 px Klickfläche am Handy.
+
+### Aufgaben
+
+- **Was eine Aufgabe ist:** etwas, das eine Person tun kann und das verschwindet, sobald es getan ist. Fehler eines Systems (fehlgeschlagener Abruf, Verbindung weg) sind keine Aufgabe, sondern Glocke und Hinweis auf der Seite.
+- **Bereich und Unterbereich:** `module` ist der Name im Menü (`AREAS` in `core/tasks.py`), `area` der Unterbereich (z. B. „Lizenzverwaltung“). Angezeigt wird der Bereich klein, der Unterbereich vor der Unterzeile („Lizenzverwaltung · …“).
+- **Titel:** sagt, was zu tun ist, als Verb („Rechnung prüfen und buchen“), in Einzahl oder Mehrzahl nach der Zahl (`counted`). Die Zahl steht daneben, nicht im Titel. Kein Zustand als Titel („… warten auf Freigabe“).
+- **Unterzeile:** ein kurzer Satz, warum es dich betrifft oder was genau zu tun ist.
+- **Gruppe:** „Mit Frist“ nur bei einem echten Termin, „Für dich“ nur, wenn es dir zugewiesen ist oder nur du es bestätigen kannst, sonst „Zum Abarbeiten“.
+- **Ziel:** führt genau zu den betroffenen Einträgen, gefiltert über `?ansicht=<wert>` (Zielseite liest es mit `viewParam` aus `router.ts`) oder einen Sprung (`#…`). Ein Test prüft Bereich, Ziel und Titel aller Quellen.
+
+### Fenster in der Kopfzeile
+
+- Glocke und „Meine Aufgaben“ öffnen ein Fenster rechts oben (am Handy unter der Kopfzeile über die ganze Breite). Esc und ein Klick daneben schließen es, mit Esc geht der Fokus zurück auf den Knopf. Unten steht der Weg zur ganzen Seite („Alle anzeigen“, „Alle Aufgaben auf der Startseite“).
+- Umsetzung nur über `components/usePopover.ts` und die Klassen `bell-panel`, `bell-head`, `bell-foot`. Am Handy öffnet „Aufgaben“ in der Leiste unten die Aufgaben als Blatt von unten (`TasksSheet`).
+
 ### Bilder in den Neuigkeiten
 
 - Geänderte Bedienung oder eine neue Seite bekommt in `frontend/src/release-notes.ts` am Abschnitt `images`: bei geänderter Bedienung „Vorher“ und „Nachher“, bei Neuem ein Bild. Reine Fehlerbehebungen und unsichtbare Änderungen bleiben ohne Bild.
@@ -245,7 +280,7 @@ Kopfzeile, Navigation, Seitentitel, Filter-Chips, Tabelle, Listeneintrag, Detail
 ## 6. Farben und Schrift
 
 - Schrift: Inter (Text), JetBrains Mono (Pfade, Werte, Befehle). Beide liegen in `frontend/src/fonts/` und werden von der Werkbank selbst ausgeliefert.
-- Kopfzeile dunkel (`#14213D`), Akzent Orange (`#F2A33A`), Primärfarbe Blau (`#1F57C3`), Hintergrund `#F5F6F8`.
+- Kopfzeile dunkel (`#14213D`), Akzent Orange (`#F2A33A`), Primärfarbe Blau (`#1F57C3`), Hintergrund `#EDF0F4` (seit 0.296.0, vorher `#F5F6F8`).
 - Heller und dunkler Modus: Farben stehen ausschließlich als Variablen in `frontend/src/styles.css` (`:root` und `:root[data-theme="dunkel"]`). Neue Farben immer in beiden Blöcken anlegen, nie direkt in einer Regel.
 - Farbthemes (seit 0.265.0): Werkbank (Standard, ohne Attribut), Petrol, Graphit, Aubergine und Hoher Kontrast, je hell und dunkel, in `frontend/src/farbthemes.css` (`:root[data-farben="…"]` und `…[data-theme="dunkel"]`). Ein Theme ändert nur die Grundfarben (Kopf, Primär, Link, Akzent, Flächen, Ränder, Text, Auswahl). Farben mit Bedeutung (Status, Bereichsfarben, Diagramme, Avatare) bleiben in jedem Theme gleich. Neue Grundfarben deshalb auch in jedem Theme anlegen; `src/farbthemes.test.ts` prüft die Kontraste. Die Akzentfarbe aus dem Branding gilt nur im Theme „Werkbank“.
 - Kontraste mindestens 4,5:1 für Text, 3:1 für Bedienelemente und große Schrift.
@@ -253,6 +288,18 @@ Kopfzeile, Navigation, Seitentitel, Filter-Chips, Tabelle, Listeneintrag, Detail
 - Inline-Styles (`style={…}`) nur für Werte, die aus Daten berechnet werden (Höhe einer Säule, Lage einer Markierung, Zahl der Spalten). Feste Maße gehören als Klasse in `styles.css`.
 - **Branding:** In der Verwaltung lassen sich Name, Akzentfarbe, Logos (für hellen und dunklen Hintergrund) und Favicon festlegen. Die Kopfzeile ist in beiden Darstellungen dunkel und zeigt deshalb das Logo für dunklen Hintergrund. Aus der Akzentfarbe leitet `frontend/src/branding.ts` Primärfarbe, Links und Auswahl ab und passt sie je Darstellung an, bis die Kontraste oben eingehalten sind. Text in der Kopfzeile nutzt `--farbe-auf-kopf`, Text auf der Primärfarbe `--farbe-auf-primaer`.
 - Die Werte stehen als CSS-Variablen am Anfang von `frontend/src/styles.css`.
+
+### Unterscheidbarkeit (seit 0.296.0)
+
+Bausteine müssen sich auf hellen Monitoren, Beamern und bei Farbsehschwäche voneinander abheben, nicht nur über einen Farbton.
+
+- **Knöpfe:** Nebenaktionen (`button-secondary`, `button-danger`) haben einen Rand in `--farbe-rand-kontrast` (mindestens 3:1 gegen die Fläche, WCAG 1.4.11). Leise Knöpfe (`button-ghost`) bleiben ohne Rand.
+- **Abschnitte:** Karten und Abschnitte (`--farbe-flaeche`) heben sich vom Seitengrund (`--farbe-grund`) mit mindestens 1,12:1 ab, ihr Rand (`--farbe-rand`) mit mindestens 1,4:1 gegen die Fläche. Keine Schatten.
+- **Listen:** Die Zeile unter der Maus (`--farbe-hover`) mit mindestens 1,08:1. Die gewählte Zeile (`--farbe-auswahl`, mindestens 1,2:1) hat zusätzlich einen Balken links (`--farbe-auswahl-balken`, Textfarbe der Auswahl), damit sie nicht nur an der Farbe hängt. Der Zeilenkopf einer Listenzeile (`th` in `.row-link`) hat die Fläche der Zeile, nicht die des Tabellenkopfs. Der Tabellenkopf hat darunter einen kräftigeren Rand.
+- **Hinweise (`hint-box`):** Streifen links (`--farbe-info-streifen`, `--farbe-warn-streifen`, `--farbe-bad-streifen`, `--farbe-ok-streifen`, mindestens 3:1) und ein Symbol je Art (Info, Warnung, Fehler, OK). Die Art ist damit auch ohne Farbe erkennbar. Das Symbol ist schmückend, der Text trägt die Aussage. Wer `hint-box` als Karte nutzt (z. B. `tool-result`), blendet Streifen und Symbol aus.
+- **Gesperrte Felder:** gestrichelter Rand zusätzlich zur grauen Fläche.
+- **Kopfzeile:** Linie unten (`--farbe-kopf-rand`), damit sie sich im dunklen Modus von der Seite abhebt.
+- Die Mindestwerte prüfen `src/styles-kontrast.test.ts` (Werkbank, hell und dunkel), `src/farbthemes.test.ts` (Themes, außer „Hoher Kontrast“, das über schwarze bzw. weiße Ränder trennt) und `src/branding.test.ts` (aus der Akzentfarbe abgeleitete Auswahl).
 
 ## 7. Texte
 

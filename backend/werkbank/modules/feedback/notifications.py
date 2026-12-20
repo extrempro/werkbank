@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 from werkbank.config import Settings
 from werkbank.core.notifications import Event
 from werkbank.modules.feedback.api import number
-from werkbank.modules.feedback.models import FeedbackEntry, FeedbackReply
+from werkbank.modules.feedback.models import SIDE_PERSON, FeedbackEntry, FeedbackReply
 
 RECENT = timedelta(days=7)
 KIND_LABELS = {"fehler": "Fehler", "idee": "Idee"}
@@ -36,6 +36,16 @@ def feedback_notifications(db: Session, settings: Settings, now: datetime) -> It
         .join(FeedbackEntry, FeedbackEntry.id == FeedbackReply.entry_id)
         .where(FeedbackReply.created_at >= since)
     ).all():
+        if reply.side == SIDE_PERSON:
+            # Die Person hat geantwortet: an die Admins, nicht an sie selbst
+            yield Event(
+                kind="rueckmeldung.antwort_person",
+                key=str(reply.id),
+                title=f"{number(reply.entry_id)}: Antwort auf eine Rückmeldung",
+                link=f"/verwaltung/rueckmeldungen/{reply.entry_id}",
+                exclude=frozenset({reply.author_id}) if reply.author_id else frozenset(),
+            )
+            continue
         if owner is None:
             continue
         yield Event(

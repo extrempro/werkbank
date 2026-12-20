@@ -254,11 +254,11 @@ def test_task_for_new_areas(migrated_db: None, db_session: Session) -> None:
     profile.known_areas = [area.key for area in AREAS if area.key != "budget"]
     db_session.commit()
     tasks = admin.get("/api/tasks").json()["tasks"]
-    assert any("Berechtigungsprofilen" in task["title"] for task in tasks)
+    assert any("in den Profilen festlegen" in task["title"] for task in tasks)
     admin.put(
         f"/api/admin/permissions/profiles/{pid}",
         json={"name": f"Alt {pid}", "levels": {}},
         headers=H,
     )
     tasks = admin.get("/api/tasks").json()["tasks"]
-    assert not any("Berechtigungsprofilen" in task["title"] for task in tasks)
+    assert not any("in den Profilen festlegen" in task["title"] for task in tasks)

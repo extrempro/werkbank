@@ -183,19 +183,37 @@ def test_budget_link_and_price_from_contract(db: Session) -> None:
     assert detail["quotas"][0]["effective_price_cents"] is None
 
 
+def role_ids(client: TestClient) -> dict[str, int]:
+    """Rollen der Zuständigkeiten (Vorgaben aus der Migration) nach Namen."""
+    return {role["name"]: role["id"] for role in client.get("/api/responsibilities/roles").json()}
+
+
 def test_contacts_create_budget_partner(db: Session) -> None:
     client = manager()
     sid = create(client)["id"]
+    roles = role_ids(client)
+    # Eine Rolle nur für Personen aus Entra nimmt keine Externen
+    response = client.post(
+        f"{BASE}/{sid}/contacts",
+        json={
+            "kind": "extern",
+            "role_id": roles["verantwortlich"],
+            "new_contact": {"name": "Max Muster", "partner_name": "Firma B GmbH"},
+        },
+        headers=HEADERS,
+    )
+    assert response.status_code == 422
     contacts = client.post(
         f"{BASE}/{sid}/contacts",
         json={
             "kind": "extern",
-            "role": "Support",
+            "role_id": roles["Hersteller-Support"],
             "new_contact": {"name": "Max Muster", "partner_name": "Firma B GmbH"},
         },
         headers=HEADERS,
     ).json()
     assert contacts[0]["partner_name"] == "Firma B GmbH"
+    assert contacts[0]["role"] == "Hersteller-Support"
     assert db.scalar(select(BudgetPartner).where(BudgetPartner.name == "Firma B GmbH"))
     contacts = client.post(
         f"{BASE}/{sid}/contacts",
@@ -203,11 +221,22 @@ def test_contacts_create_budget_partner(db: Session) -> None:
             "kind": "intern",
             "oid": "00000000-0000-0000-0000-0000000000b1",
             "name": "Ina Beispiel",
-            "role": "fachlich",
+            "role_id": roles["verantwortlich"],
         },
         headers=HEADERS,
     ).json()
-    assert [c["kind"] for c in contacts] == ["extern", "intern"]
+    # Sortiert nach Reihenfolge der Rollen: „verantwortlich“ vor „Hersteller-Support“
+    assert [c["kind"] for c in contacts] == ["intern", "extern"]
+    # Die Rolle ändern
+    changed = client.put(
+        f"{BASE}/{sid}/contacts/{contacts[0]['id']}",
+        json={"role_id": roles["Vertretung"]},
+        headers=HEADERS,
+    ).json()
+    assert {c["role"] for c in changed} == {"Vertretung", "Hersteller-Support"}
+    contacts = [c for c in changed if c["kind"] == "extern"] + [
+        c for c in changed if c["kind"] == "intern"
+    ]
     assert client.get(BASE).json()[0]["responsible"][0]["name"] == "Ina Beispiel"
     response = client.delete(f"{BASE}/{sid}/contacts/{contacts[0]['id']}", headers=HEADERS)
     assert len(response.json()) == 1

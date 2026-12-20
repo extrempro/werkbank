@@ -435,7 +435,9 @@ def test_credentials_api_tasks_and_warn_days(credentials_db: Session) -> None:
     stranger = client_for(["Config.Reader"], "zugang-fremd")
     assert stranger.get(f"{BASE}/credentials").status_code == 403
     assert [
-        task for task in stranger.get("/api/tasks").json()["tasks"] if task["module"] == "Tenant"
+        task
+        for task in stranger.get("/api/tasks").json()["tasks"]
+        if task["area"] == "Zertifikate & Secrets"
     ] == []
 
     reader = client_for(["Tenant.Reader"], "zugang-leser")
@@ -465,14 +467,17 @@ def test_credentials_api_tasks_and_warn_days(credentials_db: Session) -> None:
         "level",
     }
 
-    tasks = {
-        task["title"]: task
+    tasks = [
+        task
         for task in reader.get("/api/tasks").json()["tasks"]
-        if task["module"] == "Tenant"
-    }
-    assert tasks["Zertifikate und Secrets laufen bald ab"]["count"] == 2
-    assert tasks["Zertifikate und Secrets sind abgelaufen"]["count"] == 1
-    assert tasks["Zertifikate und Secrets sind abgelaufen"]["link"] == "/m365/zugangsdaten"
+        if task["area"] == "Zertifikate & Secrets"
+    ]
+    # Eine Aufgabe für abgelaufene und bald ablaufende, beide Zahlen in der Unterzeile
+    assert [(t["module"], t["title"], t["count"], t["group"]) for t in tasks] == [
+        ("Microsoft 365", "Zugangsdaten erneuern", 3, "frist")
+    ]
+    assert tasks[0]["subtitle"].startswith("1 abgelaufen, 2 laufen in höchstens ")
+    assert tasks[0]["link"] == "/m365/zugangsdaten"
 
     # Der Vorlauf lässt sich in der Verwaltung ändern; nur Admins dürfen das.
     headers = {"Origin": ORIGIN}

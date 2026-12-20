@@ -1,6 +1,7 @@
 """Erwartete Kosten, Status und Prognose eines Budgetpostens je Geschäftsjahr."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+from typing import Literal
 
 from werkbank.modules.budget.models import BudgetItem
 
@@ -17,6 +18,13 @@ def runs_in(item: BudgetItem, year: int) -> bool:
 def expected_in(item: BudgetItem, year: int) -> int | None:
     """Erwartete Kosten im Geschäftsjahr; None, wenn der Posten in dem Jahr nicht läuft."""
     return item.amount_cents if runs_in(item, year) else None
+
+
+def plan_in(item: BudgetItem, year: int) -> int | None:
+    """Geplante Kosten im Geschäftsjahr: wie erwartet, aber Ungeplantes hat keinen Plan."""
+    if plan_type_in(item, year) == PLAN_UNPLANNED:
+        return None
+    return expected_in(item, year)
 
 
 @dataclass
@@ -48,3 +56,58 @@ def forecast(expected: int | None, actual: int, closed: bool) -> int:
     if closed:
         return actual
     return max(expected or 0, actual)
+
+
+# Planart eines Budgetpostens
+PLAN_FIX = "fix"
+PLAN_PLANNED = "geplant"
+PLAN_UNPLANNED = "ungeplant"
+PLAN_TYPES = (PLAN_FIX, PLAN_PLANNED, PLAN_UNPLANNED)
+PlanType = Literal["fix", "geplant", "ungeplant"]
+PLAN_LABELS = {
+    PLAN_FIX: "Fixkosten",
+    PLAN_PLANNED: "Geplant zusätzlich",
+    PLAN_UNPLANNED: "Ungeplant",
+}
+
+
+def suggest_plan_type(
+    start_year: int, end_year: int | None, has_contract: bool, current_year: int
+) -> str:
+    """Vorschlag beim Anlegen: Vertrag oder mehrjährig → Fixkosten; für ein künftiges
+    Geschäftsjahr → geplant zusätzlich; sonst (im laufenden oder einem vergangenen Jahr
+    neu) → ungeplant."""
+    if has_contract or end_year is None or end_year > start_year:
+        return PLAN_FIX
+    if start_year > current_year:
+        return PLAN_PLANNED
+    return PLAN_UNPLANNED
+
+
+def plan_type_in(item: BudgetItem, year: int) -> str:
+    """Planart in einem Geschäftsjahr: Läuft ein Posten über sein erstes Jahr hinaus weiter,
+    gehört er danach zu den Fixkosten, auch wenn er geplant oder ungeplant begonnen hat."""
+    if year > item.start_year:
+        return PLAN_FIX
+    return item.plan_type
+
+
+@dataclass
+class PlanBook:
+    """Plan je Geschäftsjahr aus der Jahresplanung (Vertrag, abweichend geplant)."""
+
+    computed: dict[int, dict[int, int]] = field(default_factory=dict)
+
+    def plan(self, item: BudgetItem, year: int) -> int | None:
+        """Plan eines Postens: aus der Jahresplanung, sonst wie `plan_in`."""
+        planned = self.computed.get(year, {}).get(item.id)
+        return planned if planned is not None else plan_in(item, year)
+
+    def basis(self, item: BudgetItem, year: int) -> int | None:
+        """Grundlage für „Erwartet“: der Plan, sonst die erwarteten Kosten des Postens."""
+        planned = self.plan(item, year)
+        return planned if planned is not None else expected_in(item, year)
+
+    def kind(self, item: BudgetItem, year: int) -> str:
+        """Planart im Jahr."""
+        return plan_type_in(item, year)

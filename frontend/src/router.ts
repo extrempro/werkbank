@@ -68,6 +68,18 @@ if (typeof window !== "undefined") {
   });
 }
 
+/**
+ * Ansicht beim Öffnen einer Liste aus der Adresse (`?ansicht=<wert>`), z. B. für Links aus den
+ * Aufgaben; nur erlaubte Werte, sonst die Vorgabe. Gelesen wird einmal beim Öffnen.
+ */
+export function viewParam<T extends string>(allowed: readonly T[], fallback: T): T {
+  if (typeof window === "undefined") {
+    return fallback;
+  }
+  const value = new URLSearchParams(window.location.search).get("ansicht") ?? "";
+  return (allowed as readonly string[]).includes(value) ? (value as T) : fallback;
+}
+
 /** Wert eines Parameters aus der Adresszeile (z. B. `q` in `/suche?q=teams`), sonst leer. */
 export function useSearchParam(name: string): string {
   const read = () => new URLSearchParams(window.location.search).get(name) ?? "";

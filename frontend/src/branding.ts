@@ -58,8 +58,8 @@ const BLACK: Rgb = [0, 0, 0];
 const DARK_TEXT = "#000000";
 /** Flächen, auf denen die Farbe lesbar sein muss (jeweils die ungünstigste je Darstellung). */
 const SURFACE: Record<Theme, { test: string; panel: string }> = {
-  hell: { test: "#f5f6f8", panel: "#ffffff" },
-  dunkel: { test: "#1d2430", panel: "#171c26" },
+  hell: { test: "#edf0f4", panel: "#ffffff" },
+  dunkel: { test: "#212a38", panel: "#171c26" },
 };
 
 function parseHex(hex: string): Rgb {
@@ -121,9 +121,17 @@ export function accentColors(accent: string, theme: Theme): Record<string, strin
     contrast(primary, "#ffffff") >= contrast(primary, DARK_TEXT) ? "#ffffff" : DARK_TEXT;
   const hover = toHex(mix(parseHex(primary), onPrimary === "#ffffff" ? BLACK : WHITE, 0.18));
   const link = readable(accent, surface.test, 4.5, theme);
-  const selected = toHex(
-    mix(parseHex(surface.panel), parseHex(accent), theme === "hell" ? 0.12 : 0.24),
-  );
+  // Auswahl so weit eingefärbt, dass sie sich von der Fläche abhebt (design.md, „Unterscheidbarkeit“)
+  let share = theme === "hell" ? 0.12 : 0.24;
+  let selected = toHex(mix(parseHex(surface.panel), parseHex(accent), share));
+  while (contrast(selected, surface.panel) < 1.2 && share < 0.6) {
+    share += 0.02;
+    selected = toHex(mix(parseHex(surface.panel), parseHex(accent), share));
+  }
+  // Sehr helle Akzente (z. B. Gelb) erreichen das nicht: dann mit der lesbaren Primärfarbe mischen
+  for (let step = 0.1; contrast(selected, surface.panel) < 1.2 && step <= 0.6; step += 0.02) {
+    selected = toHex(mix(parseHex(surface.panel), parseHex(primary), step));
+  }
   return {
     "--farbe-primaer": primary,
     "--farbe-primaer-dunkel": hover,

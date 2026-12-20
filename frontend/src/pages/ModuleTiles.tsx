@@ -2,7 +2,6 @@ import { useEffect, useState } from "react";
 import { Link } from "../components/Link";
 import { fetchEntries, type EntryList } from "../modules/evergreen/api";
 import { fetchOverview, type Overview } from "../modules/m365/api";
-import { TOOLS } from "../tools";
 
 export interface Tile {
   title: string;
@@ -38,14 +37,23 @@ function shortTime(iso: string | null | undefined): string {
   });
 }
 
-function configTile(overview: Overview): Tile {
+export function configTile(overview: Overview): Tile {
   const open = count(overview.open_changes);
   const snapshot = overview.last_snapshot ?? null;
   return {
     title: "M365-Konfiguration",
     link: "/m365",
-    status: open > 0 ? `${open} offen` : "alles geprüft",
+    // Ohne jeden Abruf gibt es nichts, was „geprüft“ sein könnte
+    status:
+      open > 0
+        ? `${open} offen`
+        : !overview.collector_configured
+          ? "nicht eingerichtet"
+          : snapshot
+            ? "alles geprüft"
+            : "noch kein Abruf",
     attention: open > 0,
+    neutral: open === 0 && (!overview.collector_configured || !snapshot),
     lines: [
       { label: "Überwachte Einstellungen", value: String(count(overview.settings_total)) },
       { label: "Abweichungen vom Soll-Wert", value: String(count(overview.deviations)) },
@@ -100,18 +108,8 @@ export function useModuleTiles(roles: readonly string[]): Tile[] {
     };
   }, [showConfig, showEvergreen]);
 
-  // IT-Tools brauchen keine Abfrage: Die Zeile steht sofort da.
-  const tools: Tile | null = roles.includes("Tools.User")
-    ? {
-        title: "IT-Tools",
-        link: "/it-tools",
-        status: `${TOOLS.length} Tools`,
-        attention: false,
-        neutral: true,
-        lines: [{ label: "Rechnen im Browser", value: "ohne Übertragung" }],
-      }
-    : null;
-  return [config, evergreen, tools].filter((tile): tile is Tile => tile !== null);
+  // IT-Tools stehen nicht mehr in „Bereiche im Blick“: Sie haben keinen Stand, den man prüfen muss.
+  return [config, evergreen].filter((tile): tile is Tile => tile !== null);
 }
 
 /** „Bereiche im Blick“: je Modul eine ruhige Zeile mit Stand und Kennzeichen. */

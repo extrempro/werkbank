@@ -30,6 +30,90 @@ export interface WhatsNewRelease {
   slides: readonly WhatsNewSlide[];
 }
 
+const ZUSTAENDIGKEITEN: WhatsNewRelease = {
+  version: "0.297.0",
+  date: "2026-12-19",
+  slides: [
+    {
+      area: "IT-Bestand",
+      title: "Wer ist zuständig?",
+      text: "Unter „Zuständigkeiten“ siehst du für jede Software und jedes Laufwerk, wer zuständig ist und in welcher Rolle. Fehlt eine Pflichtrolle, zeigt die Liste einen Hinweis.",
+      art: "bestand",
+      link: { to: "/bestand/zustaendigkeiten", label: "Zu den Zuständigkeiten" },
+      roles: ["Bestand.", "Software."],
+    },
+    {
+      area: "IT-Bestand",
+      title: "Eigene Rollen, eine Stelle",
+      text: "Die Rollen legt ihr selbst fest, etwa „verantwortlich“ oder „gibt Zugriffe frei“. Die Ansprechpartner einer Software sind dieselben Einträge wie in den Zuständigkeiten.",
+      art: "inhalt",
+      roles: ["Bestand.", "Software."],
+    },
+    {
+      area: "IT-Bestand",
+      title: "Wenn jemand wechselt",
+      text: "Wähl mehrere Einträge und ersetze eine Person in einem Schritt durch eine andere. Die Rollen bleiben dabei gleich.",
+      art: "abgleich",
+      roles: ["Bestand.", "Software."],
+    },
+  ],
+};
+
+const JAHRESPLANUNG: WhatsNewRelease = {
+  version: "0.287.0",
+  date: "2026-12-16",
+  slides: [
+    {
+      area: "IT-Budget",
+      title: "Die Jahresplanung rechnet mit",
+      text: "Unter „Jahresplanung“ rechnet die Werkbank die Fixkosten aus deinen Verträgen: Zahlungen im Jahr, aufgeteilt nach Anteilen. Ohne Vertrag zählt der Betrag am Budgetposten.",
+      art: "inhalt",
+      link: { to: "/budget/jahresplanung", label: "Zur Jahresplanung" },
+      roles: ["Budget."],
+    },
+    {
+      area: "IT-Budget",
+      title: "Abweichend planen, mit Grund",
+      text: "Weißt du es besser, planst du einen Posten abweichend und nennst den Grund. Oben siehst du sofort, wie viel Puffer der Rahmen für Ungeplantes lässt.",
+      art: "abgleich",
+      roles: ["Budget."],
+    },
+    {
+      area: "IT-Budget",
+      title: "Ein fester Rahmen",
+      text: "Der Rahmen ist ein fester Betrag und gilt weiter, bis du ihn änderst. Planst du mehr, siehst du beim Puffer, um wie viel.",
+      art: "hinweis",
+      roles: ["Budget."],
+    },
+  ],
+};
+
+const AUFGABEN: WhatsNewRelease = {
+  version: "0.279.0",
+  date: "2026-12-15",
+  slides: [
+    {
+      area: "Werkbank",
+      title: "Deine Aufgaben auf einen Blick",
+      text: "Oben rechts öffnet „Meine Aufgaben“ jetzt ein Fenster wie die Glocke. Du siehst alles, was dich gerade braucht, ohne die Seite zu verlassen. Am Handy findest du es unten unter „Aufgaben“.",
+      art: "hinweis",
+    },
+    {
+      area: "Werkbank",
+      title: "Klar, was zu tun ist",
+      text: "Jede Aufgabe sagt in einem Satz, was zu tun ist, zum Beispiel „Rechnung prüfen und buchen“, und nennt ihren Bereich wie im Menü. Oben steht, was eine Frist hat, dann, was nur dich betrifft.",
+      art: "inhalt",
+    },
+    {
+      area: "Werkbank",
+      title: "Ein Klick, die richtigen Einträge",
+      text: "Ein Klick auf eine Aufgabe öffnet die Liste schon passend gefiltert: nur die Rechnungen zum Prüfen, nur die Verträge mit naher Kündigung, nur die Rückmeldungen mit neuer Antwort.",
+      art: "abgleich",
+      link: { to: "/", label: "Zur Startseite" },
+    },
+  ],
+};
+
 const STELLENPLAN: WhatsNewRelease = {
   version: "0.262.0",
   date: "2026-12-09",
@@ -120,10 +204,16 @@ const SOFTWARE: WhatsNewRelease = {
 };
 
 /** Alle großen Releases mit Folien, neueste zuerst. */
-export const HIGHLIGHTS: readonly WhatsNewRelease[] = [STELLENPLAN, SOFTWARE];
+export const HIGHLIGHTS: readonly WhatsNewRelease[] = [
+  ZUSTAENDIGKEITEN,
+  JAHRESPLANUNG,
+  AUFGABEN,
+  STELLENPLAN,
+  SOFTWARE,
+];
 
 /** Das neueste große Release: seine Folien erscheinen nach der Anmeldung. */
-export const WHATS_NEW: WhatsNewRelease = STELLENPLAN;
+export const WHATS_NEW: WhatsNewRelease = ZUSTAENDIGKEITEN;
 
 /** Folien eines Releases, falls es ein großes Release ist. */
 export function highlightsFor(version: string): WhatsNewRelease | null {

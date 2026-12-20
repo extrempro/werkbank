@@ -18,11 +18,13 @@ from tests.test_auth import client_for, login_as, make_app
 from tests.test_netbird import CHECKER, CONFIG, configure_watch, fetched
 from tests.test_netbird import db as netbird_db  # noqa: F401  (Fixture)
 from werkbank.config import Settings
+from werkbank.core.app_settings import NETBIRD_KEY, set_setting
 from werkbank.core.models import AuditLog, User
 from werkbank.core.sessions import now_utc
 from werkbank.modules.monitoring.netbird import collector, sample, watch
 from werkbank.modules.monitoring.netbird.areas import build_scope, watch_of, watched_by_areas
 from werkbank.modules.monitoring.netbird.client import NetBirdClient
+from werkbank.modules.monitoring.netbird.config import stored
 from werkbank.modules.monitoring.netbird.models import NbArea, NbAreaGrant, NbChange
 from werkbank.modules.monitoring.netbird.normalize import fetch
 from werkbank.modules.monitoring.netbird.notifications import netbird_notifications
@@ -180,7 +182,7 @@ def test_others_names_only_and_confirm_per_area(db: Session, tmp_path: Path) -> 
     db.refresh(server)
     assert server.status == "offen"
     tasks = client.get("/api/tasks").json()["tasks"]
-    assert not any("NetBird bestätigen" in t["title"] for t in tasks)
+    assert not any("in NetBird bestätigen" in t["title"] for t in tasks)
 
 
 @pytest.mark.db
@@ -209,7 +211,7 @@ def test_admin_manages_areas(db: Session, tmp_path: Path) -> None:
     # Gruppen ohne Bereich: Hinweis und Aufgabe
     assert {g["id"] for g in client.get(f"{BASE}/areas").json()["unassigned"]} >= {"g-vertrieb"}
     tasks = client.get("/api/tasks").json()["tasks"]
-    assert any("NetBird-Gruppen ohne Bereich" in t["title"] for t in tasks)
+    assert any(t["title"].startswith("NetBird-Gruppe") for t in tasks)
     # System-Admin sieht alles
     assert client.get(f"{BASE}/peers").json()["total"] == 6
     assert client.get(f"{BASE}/peers", params={"bereich": str(it["id"])}).json()["total"] == 1
@@ -230,6 +232,11 @@ def test_notifications_follow_areas(db: Session, tmp_path: Path) -> None:
     grant(db, it.id, it_reader)
     grant(db, it.id, it_approver, role="bestaetigen")
     grant(db, sales.id, sales_approver, role="bestaetigen")
+    # Der einzige Hinweis zu nb-peer-07 ist der Ablauf der Anmeldung (Vorgabe: nicht melden)
+    data = dict(stored(db))
+    data["watch"] = {**(data.get("watch") or {}), "login_expiry": True}
+    set_setting(db, NETBIRD_KEY, data, None)
+    db.commit()
     events = list(netbird_notifications(db, settings, now_utc()))
     changes = {e.link: e for e in events if e.kind == "monitoring.netbird_aenderung"}
     by_object = {
