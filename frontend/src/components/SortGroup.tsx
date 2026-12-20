@@ -1,4 +1,7 @@
 import { useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
+import { FilterSheet, PHONE_QUERY, useMediaQuery } from "./FilterBar";
+import { Icon } from "./Icon";
 import { useSearchParam } from "../router";
 
 /*
@@ -152,6 +155,58 @@ export function SortGroupFields<S extends string, G extends string>({
 }: {
   state: SortGroup<S, G>;
 }) {
+  const phone = useMediaQuery(PHONE_QUERY);
+  const [open, setOpen] = useState(false);
+  if (phone) {
+    // Am Handy kosten zwei Auswahlfelder einen halben Bildschirm vor dem ersten Treffer: ein Knopf
+    // „Ansicht“ mit der aktuellen Wahl öffnet beide als Blatt von unten.
+    const sort = state.sorts.find((option) => option.key === state.sort.key);
+    const group = state.groups.find((option) => option.key === state.group);
+    const summary = [
+      sort ? `${sort.label}, ${state.sort.up ? sort.up : sort.down}` : "",
+      state.groups.length > 1 && group ? group.label : "",
+    ]
+      .filter(Boolean)
+      .join(" · ");
+    return (
+      <>
+        <button
+          type="button"
+          className="button button-secondary filter-view-button with-icon"
+          aria-haspopup="dialog"
+          aria-expanded={open}
+          onClick={() => setOpen(true)}
+        >
+          <Icon name="sortieren" />
+          <span>
+            Ansicht
+            <span className="filter-view-summary">{summary}</span>
+          </span>
+        </button>
+        {/* Im Body: Steht die Auswahl in einem Formular (z. B. Audit-Log), griffe dessen Raster
+            sonst auf das Blatt durch und verdeckte „Fertig“. */}
+        {open &&
+          createPortal(
+            <FilterSheet
+              title="Ansicht"
+              onReset={state.changed ? () => state.reset() : undefined}
+              onClose={() => setOpen(false)}
+            >
+              <SortGroupSelects state={state} />
+            </FilterSheet>,
+            document.body,
+          )}
+      </>
+    );
+  }
+  return <SortGroupSelects state={state} />;
+}
+
+function SortGroupSelects<S extends string, G extends string>({
+  state,
+}: {
+  state: SortGroup<S, G>;
+}) {
   return (
     <>
       {state.groups.length > 1 && (
@@ -212,7 +267,7 @@ export function SortHeader<S extends string, G extends string>({
     >
       <button type="button" className="th-sort" onClick={() => state.toggle(sortKey)}>
         {children}
-        <span aria-hidden="true">{on ? (state.sort.up ? " ▲" : " ▼") : ""}</span>
+        {on && <Icon name={state.sort.up ? "pfeil-hoch" : "pfeil-runter"} small />}
       </button>
     </th>
   );

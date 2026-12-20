@@ -67,3 +67,18 @@ export function menuGroups(area: NavArea, areas: readonly NavArea[], prefs: NavP
   }
   return [...groups.slice(0, 1), ...personal, ...groups.slice(1)];
 }
+
+/**
+ * Zusatz für persönliche Listen (Angeheftet, Zuletzt besucht): Heißt im selben Bereich noch eine
+ * Seite so („Übersicht“ unter Konfiguration und unter Lizenzverwaltung), steht die Gruppe dabei.
+ * Zwischen Bereichen unterscheidet schon der Chip mit dem Bereich.
+ */
+export function entryQualifier(entry: NavEntry): string | null {
+  if (!entry.group) {
+    return null;
+  }
+  const twin = entry.area.groups.some((group) =>
+    group.items.some((item) => item.label === entry.item.label && item.path !== entry.item.path),
+  );
+  return twin ? entry.group : null;
+}

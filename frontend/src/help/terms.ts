@@ -533,9 +533,14 @@ export const HELP = {
     text: "Anteil der HTTPS-Abrufe der letzten 30 Tage mit Antwort. Gezählt wird erst ab Einrichtung der Prüfung.",
     topic: ["it-monitoring", "netbird-netze"],
   },
+  "netbird.ablauf_melden": {
+    term: "Ablauf der Anmeldung melden",
+    text: "Läuft die Anmeldung eines Geräts in sieben Tagen ab, gibt es einen Hinweis. Ist das aus, siehst du ihn nur bei den Peers, ohne Glocke, Mail oder Push.",
+    topic: ["it-monitoring", "netbird-einrichten"],
+  },
   "netbird.anmeldung": {
     term: "Anmeldung bis",
-    text: "Geräte mit Benutzerkonto müssen sich nach der eingestellten Zeit neu anmelden. Sieben Tage vorher gibt es eine Warnung.",
+    text: "Geräte mit Benutzerkonto müssen sich nach der eingestellten Zeit neu anmelden. Sieben Tage vorher gibt es einen Hinweis, in der Glocke nur, wenn das in der Verwaltung eingeschaltet ist.",
     topic: ["it-monitoring", "netbird-peers"],
   },
   "netbird.bestand": {
@@ -571,7 +576,7 @@ export const HELP = {
   },
   "budget.geplant": {
     term: "Geplant",
-    text: "Was für das gewählte Jahr vorgesehen ist, als Bruttobetrag.",
+    text: "Was für das gewählte Jahr eingeplant ist, als Bruttobetrag: Fixkosten und geplant zusätzlich. Ungeplante Posten haben keinen Plan.",
     topic: ["it-budget", "begriffe"],
   },
   "bestand.grundriss_ausrichtung": {
@@ -612,6 +617,46 @@ export const HELP = {
   "budget.verfuegbar": {
     term: "Verfügbar",
     text: "Geplant minus Ist. Ein negativer Betrag heißt: mehr ausgegeben als geplant.",
+    topic: ["it-budget", "begriffe"],
+  },
+  "budget.hochrechnung": {
+    term: "Hochrechnung",
+    text: "Womit du bis zum Jahresende sicher rechnen musst: gebuchte Rechnungen, Rechnungen „zu prüfen“ und die Zahlungen laufender Verträge, die nach heute noch fällig werden. Liegt sie über dem Plan, wird sie rot.",
+    topic: ["it-budget", "begriffe"],
+  },
+  "budget.anteil": {
+    term: "Anteil am Vertrag",
+    text: "Wie sich die Kosten eines Vertrags auf seine Budgetposten verteilen. Ohne eigene Anteile im Verhältnis der erwarteten Kosten der Posten.",
+    topic: ["it-budget", "begriffe"],
+  },
+  "budget.erwartet": {
+    term: "Erwartet",
+    text: "Womit du bis zum Jahresende rechnest: je Posten das Höhere aus Plan und Sicherem (gebucht, zu prüfen, fällige Vertragszahlungen). Anders als die Hochrechnung zählt so auch der offene Rest geplanter Posten.",
+    topic: ["it-budget", "begriffe"],
+  },
+  "budget.puffer": {
+    term: "Puffer",
+    text: "Was vom Rahmen für Ungeplantes bleibt: Rahmen minus Fixkosten und geplant zusätzlich. Ungeplante Posten zehren ihn auf.",
+    topic: ["it-budget", "begriffe"],
+  },
+  "budget.spielraum": {
+    term: "Spielraum",
+    text: "Rahmen minus Erwartet. Ist er negativ, liegst du voraussichtlich um diesen Betrag über dem Rahmen.",
+    topic: ["it-budget", "begriffe"],
+  },
+  "budget.planart": {
+    term: "Planart",
+    text: "Ob ein Budgetposten zu den Fixkosten gehört, zusätzlich eingeplant war oder ungeplant im laufenden Jahr dazukam. Die Werkbank schlägt sie beim Anlegen vor, du kannst sie ändern.",
+    topic: ["it-budget", "begriffe"],
+  },
+  "budget.berechnet": {
+    term: "Berechnet",
+    text: "Plan, den die Werkbank rechnet: bei Fixkosten mit Vertrag aus dessen Zahlungen im Jahr (nach Anteil), sonst aus dem Betrag am Budgetposten. Weißt du es besser, planst du abweichend und nennst den Grund.",
+    topic: ["it-budget", "jahresplanung"],
+  },
+  "budget.rahmen": {
+    term: "Rahmen",
+    text: "Der feste Betrag, den das IT-Budget in einem Geschäftsjahr ausgeben darf. Er gilt weiter, bis der Budgetverwalter für ein späteres Jahr einen anderen einträgt.",
     topic: ["it-budget", "begriffe"],
   },
   "budget.ausschoepfung": {
@@ -815,7 +860,7 @@ export const HELP = {
   },
   "doku.verweise": {
     term: "Verweise und Live-Bausteine",
-    text: "Verweise und Live-Bausteine zeigen Tickets, Geräte, Projekte oder Verträge mit ihrem aktuellen Stand. Jede Person sieht nur, was sie im jeweiligen Bereich sehen darf.",
+    text: "Verweise und Live-Bausteine zeigen Tickets, Geräte, Projekte, Verträge oder Zuständigkeiten mit ihrem aktuellen Stand. Jede Person sieht nur, was sie im jeweiligen Bereich sehen darf.",
     topic: ["doku", "verweise"],
   },
   "doku.arbeitsbereich": {
@@ -1135,6 +1180,32 @@ export const HELP = {
     text: "Zertifikate und Secrets aus der Tenant-Überwachung, zugeordnet über die App-ID der Software. Abläufe meldet die Glocke an „Software verwalten“.",
     topic: ["it-bestand", "software-lebenszyklus"],
   },
+  // IT-Bestand: Zuständigkeiten
+  "zustaendigkeiten.hinweis": {
+    term: "Hinweis bei Zuständigkeiten",
+    text: "Bei diesem Eintrag fehlt etwas, zum Beispiel eine Pflichtrolle oder bei einem Team ein aktiver Besitzer. Welche Rollen Pflicht sind, legst du unter „Rollen“ fest.",
+    topic: ["it-bestand", "zustaendigkeiten"],
+  },
+  "zustaendigkeiten.besitzer": {
+    term: "Besitzer aus Entra",
+    text: "Die Besitzer eines Teams liest die Werkbank aus Entra und gleicht sie jeden Tag ab. Ändern kannst du sie nur in Teams oder Entra.",
+    topic: ["it-bestand", "zustaendigkeiten"],
+  },
+  "zustaendigkeiten.ticket": {
+    term: "Laufwerke und Teams am Ticket",
+    text: "Vorschläge kommen nur aus dem Namen und dem Pfad eingetragener Laufwerke und Teams im Betreff und in der ersten Nachricht. Verknüpft wird erst, wenn du es bestätigst.",
+    topic: ["it-bestand", "zustaendigkeiten-tickets"],
+  },
+  "zustaendigkeiten.stelle": {
+    term: "Stelle oder Person",
+    text: "Trag eine Stelle ein: Zuständig ist dann, wer die Stelle gerade besetzt, und bei einem Wechsel stimmt alles von selbst. Eine Person direkt nur, wenn es keine passende Stelle gibt.",
+    topic: ["it-bestand", "zustaendigkeiten"],
+  },
+  "zustaendigkeiten.pflichtrolle": {
+    term: "Pflichtrolle",
+    text: "Eine Rolle, die bei jeder Software, jedem Laufwerk oder jedem Team besetzt sein soll. Fehlt sie, zeigt die Liste einen Hinweis.",
+    topic: ["it-bestand", "zustaendigkeiten-rollen"],
+  },
 } as const satisfies Record<string, HelpTerm>;
 
 export type HelpKey = keyof typeof HELP;
@@ -1223,6 +1294,11 @@ export const PAGE_HELP: Readonly<Record<string, readonly TopicRef[]>> = {
   "/bestand/statistik": [["it-bestand", "statistik"]],
   "/bestand/hardware": [["it-bestand", "hardware"]],
   "/bestand/software": [["it-bestand", "software"]],
+  "/bestand/zustaendigkeiten": [["it-bestand", "zustaendigkeiten"]],
+  "/bestand/zustaendigkeiten/rollen": [
+    ["it-bestand", "zustaendigkeiten-rollen"],
+    ["it-bestand", "zustaendigkeiten"],
+  ],
   "/bestand/stellen": [["it-bestand", "stellen"]],
   "/bestand/personalliste": [["it-bestand", "personalliste"]],
   "/bestand/arbeitsplaetze": [["it-bestand", "arbeitsplaetze"]],
@@ -1232,6 +1308,7 @@ export const PAGE_HELP: Readonly<Record<string, readonly TopicRef[]>> = {
   "/bestand/rueckgaben": [["it-bestand", "rueckgabe"]],
   "/bestand/stammdaten": [["it-bestand", "stammdaten"]],
   "/budget": [["it-budget", "uebersicht"]],
+  "/budget/jahresplanung": [["it-budget", "jahresplanung"]],
   "/budget/planung": [["it-budget", "auswertung"]],
   "/budget/statistik": [["it-budget", "auswertung"]],
   "/budget/posten": [

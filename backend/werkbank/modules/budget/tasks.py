@@ -6,7 +6,7 @@ from sqlalchemy.orm import Session
 from werkbank.config import Settings
 from werkbank.core.roles import Role
 from werkbank.core.sessions import CurrentUser, now_utc
-from werkbank.core.tasks import TaskItem
+from werkbank.core.tasks import TaskItem, counted
 from werkbank.modules.budget.contracts import NOTICE_WARN_DAYS, is_running, notice_deadline
 from werkbank.modules.budget.models import BudgetContract, BudgetImport, BudgetInvoice
 
@@ -42,7 +42,8 @@ def budget_tasks(db: Session, user: CurrentUser, settings: Settings) -> list[Tas
             tasks.append(
                 TaskItem(
                     module=MODULE_LABEL,
-                    title="Import aus Excel abarbeiten",
+                    area="Import",
+                    title=counted(imports, "Excel-Import abschließen", "Excel-Importe abschließen"),
                     subtitle="Offene Zeilen übernehmen oder überspringen",
                     link=IMPORT_LINK,
                     count=imports,
@@ -52,9 +53,12 @@ def budget_tasks(db: Session, user: CurrentUser, settings: Settings) -> list[Tas
             tasks.append(
                 TaskItem(
                     module=MODULE_LABEL,
-                    title="Rechnungen prüfen und buchen",
+                    area="Rechnungen",
+                    title=counted(
+                        waiting, "Rechnung prüfen und buchen", "Rechnungen prüfen und buchen"
+                    ),
                     subtitle="Erst gebuchte Rechnungen zählen zum Ist",
-                    link=INVOICES_LINK,
+                    link=f"{INVOICES_LINK}?ansicht=zu_pruefen",
                     count=waiting,
                 )
             )
@@ -64,9 +68,10 @@ def budget_tasks(db: Session, user: CurrentUser, settings: Settings) -> list[Tas
         *tasks,
         TaskItem(
             module=MODULE_LABEL,
-            title="Kündigungstermin von Verträgen steht an",
-            subtitle=f"Termin in höchstens {NOTICE_WARN_DAYS} Tagen: verlängern oder kündigen",
-            link=CONTRACTS_LINK,
+            area="Verträge",
+            title=counted(soon, "Kündigungstermin prüfen", "Kündigungstermine prüfen"),
+            subtitle=f"Frist in höchstens {NOTICE_WARN_DAYS} Tagen: verlängern oder kündigen",
+            link=f"{CONTRACTS_LINK}?ansicht=bald",
             count=soon,
             group="frist",
         ),

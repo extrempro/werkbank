@@ -257,7 +257,7 @@ export function ProcessTickets({
                   {canEdit && (
                     <button
                       type="button"
-                      className="button-link"
+                      className="button button-secondary button-dense"
                       disabled={busy}
                       onClick={() => remove(ticket)}
                     >

@@ -3,6 +3,7 @@
 import logging
 
 from fastapi import FastAPI, Response, status
+from fastapi.exceptions import RequestValidationError
 
 from werkbank import __version__
 from werkbank.backup.api import router as backup_router
@@ -30,6 +31,7 @@ from werkbank.core.security_events import SecurityCounterMiddleware
 from werkbank.core.security_events import flush as flush_security_counts
 from werkbank.core.security_events import router as metrics_router
 from werkbank.core.tasks import router as tasks_router
+from werkbank.core.validation import validation_error_handler
 from werkbank.core.whats_new import router as whats_new_router
 from werkbank.db import database_ready
 from werkbank.modules.budget.api import router as budget_router
@@ -114,6 +116,10 @@ from werkbank.modules.projects.evidence_api import router as projects_evidence_r
 from werkbank.modules.projects.schedule_api import router as projects_schedule_router
 from werkbank.modules.projects.search import projects_search
 from werkbank.modules.projects.team_api import router as projects_team_router
+from werkbank.modules.responsibilities.api import router as responsibilities_router
+from werkbank.modules.responsibilities.tickets_api import (
+    router as responsibilities_tickets_router,
+)
 from werkbank.modules.software.api import router as software_router
 from werkbank.modules.software.evidence_api import router as software_evidence_router
 from werkbank.modules.software.lifecycle_api import router as software_lifecycle_router
@@ -179,6 +185,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         openapi_url=None,
     )
     app.state.settings = settings
+    # 422 ohne die abgelehnte Eingabe (core/validation.py)
+    app.add_exception_handler(RequestValidationError, validation_error_handler)
     # Module, die Aufgaben für die Startseite melden
     app.state.task_providers = [
         m365_config_tasks,
@@ -242,6 +250,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(software_tickets_router)
     app.include_router(software_lifecycle_router)
     app.include_router(software_evidence_router)
+    app.include_router(responsibilities_tickets_router)
+    app.include_router(responsibilities_router)
     app.include_router(feedback_router)
     app.include_router(m365_snapshots_router)
     app.include_router(m365_bulk_router)

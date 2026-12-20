@@ -111,7 +111,7 @@ export const AREAS: readonly Area[] = [
               {
                 kind: "list",
                 items: [
-                  "Kopfzeile: Name der Werkbank, Suchfeld, Glocke für Benachrichtigungen, „Meine Aufgaben“ und rechts dein Kontomenü.",
+                  "Kopfzeile: Name der Werkbank, Suchfeld, Glocke für Benachrichtigungen, „Meine Aufgaben“ (beides öffnet ein kleines Fenster) und rechts dein Kontomenü.",
                   "Bereichsleiste ganz links: ein Symbol je Bereich, zum Beispiel Start, M365, Monitoring, Bestand, Budget, Projekte und Tools. Fährst du mit der Maus darüber, steht der volle Name da. Handbuch und Verwaltung findest du im Kontomenü oben rechts.",
                   "Ein Punkt an einem Symbol zeigt: In diesem Bereich warten Aufgaben auf dich.",
                   "Seitenmenü daneben: oben der Name des Bereichs, darunter seine Seiten in Gruppen. Eine Gruppe klappst du mit einem Klick auf ihre Überschrift auf oder zu; dein Browser merkt sich das. Zähler zeigen, wie viele Aufgaben auf einer Seite warten.",
@@ -122,7 +122,7 @@ export const AREAS: readonly Area[] = [
                   "Bei Aktionen mit Folgen, etwa Löschen, Buchen, Abschließen, Freigeben oder andere Geräte abmelden, fragt die Werkbank in einem eigenen Fenster nach, am Handy als Blatt von unten. Dort steht, was genau passiert. Lässt sich etwas nicht rückgängig machen, ist der Knopf rot und es steht ein Hinweis dabei. „Abbrechen“, Esc, ein Klick daneben oder am Handy Wischen nach unten brechen ab.",
                   "Meldungen nach einer Aktion, zum Beispiel „gespeichert“ oder ein Fehler, erscheinen unten in der Mitte des Bildschirms, am Handy über der Leiste unten. So siehst du sie auch auf langen Seiten. Erfolgsmeldungen verschwinden nach ein paar Sekunden von selbst, solange die Maus nicht darauf steht; Fehler bleiben stehen, bis du sie mit „×“ schließt.",
                   "In Tabellen öffnet ein Klick irgendwo in die Zeile die Einzelheiten, nicht nur der Klick auf den Titel. Knöpfe und Links in der Zeile behalten ihre eigene Aktion. Mit Strg (am Mac Cmd) oder der mittleren Maustaste öffnest du eine Zeile in einem neuen Tab, wenn sie zu einer eigenen Seite führt. Markierst du Text in einer Zeile, zum Beispiel eine IP-Adresse, öffnet sich nichts.",
-                  "Über Listen stehen Suche und Filter. Am Computer und Tablet wählst du den Status mit den Knöpfen darunter, „Filter aufheben“ setzt alles zurück. Auf dem Handy wählst du den Status aus einer Liste; die übrigen Filter öffnest du mit „Weitere Filter“, die Zahl daran zeigt, wie viele gesetzt sind. Auf dem Handy steht jeder Eintrag als eigene Karte untereinander.",
+                  "Über Listen stehen Suche und Filter. Am Computer und Tablet wählst du den Status mit den Knöpfen darunter, „Filter aufheben“ setzt alles zurück. Auf dem Handy wählst du den Status aus einer Liste; die übrigen Filter öffnest du mit „Weitere Filter“, die Zahl daran zeigt, wie viele gesetzt sind. Sortieren und Gruppieren stehen hinter „Ansicht“; darunter siehst du, wie die Liste gerade geordnet ist. Auf dem Handy steht jeder Eintrag als eigene Karte untereinander.",
                 ],
               },
               {
@@ -153,11 +153,11 @@ export const AREAS: readonly Area[] = [
               },
               {
                 kind: "text",
-                text: "Aufgaben werden nicht abgehakt. Sie verschwinden von selbst, sobald die Sache erledigt ist. Die Zähler laden bei jedem Seitenwechsel, nach jeder Änderung und alle fünf Minuten neu.",
+                text: "Aufgaben werden nicht abgehakt. Sie verschwinden von selbst, sobald die Sache erledigt ist. Die Zähler laden bei jedem Seitenwechsel, nach jeder Änderung und alle fünf Minuten neu. Oben rechts öffnet „Meine Aufgaben“ ein kleines Fenster mit allen Aufgaben, so wie die Glocke, ohne dass du die Seite verlässt; am Handy öffnet „Aufgaben“ in der Leiste unten dasselbe als Blatt. Jede Aufgabe nennt ihren Bereich, sagt, was zu tun ist, und führt mit einem Klick genau zu den betroffenen Einträgen, schon passend gefiltert. „Mit Frist“ heißt: Ein Termin rückt näher oder ist vorbei. „Für dich“ heißt: Es ist dir zugewiesen oder nur du kannst es bestätigen. Alles andere steht unter „Zum Abarbeiten“. Fehler eines Systems, etwa ein fehlgeschlagener Abruf, sind keine Aufgabe; sie meldet die Glocke.",
               },
               {
                 kind: "text",
-                text: "„Seit deinem letzten Besuch“ zeigt je Bereich, wie viel Neues es gibt und wie viel davon dich braucht oder wichtig ist. Ein Klick auf einen Bereich, auf „Alles ansehen“ oder auf „Was ist passiert?“ oben rechts öffnet die Einzelheiten.",
+                text: "„Seit deinem letzten Besuch“ zeigt je Bereich, wie viel Neues es gibt und wie viel davon dich braucht oder wichtig ist. Ein Klick auf einen Bereich oder auf „Was ist passiert?“ öffnet die Einzelheiten.",
               },
             ],
             links: [{ to: "/", label: "Zur Startseite" }],
@@ -238,7 +238,8 @@ export const AREAS: readonly Area[] = [
                 kind: "steps",
                 items: [
                   "Öffne im Kontomenü oben rechts „Benachrichtigungen“ (oder in der Glocke „Einstellungen“).",
-                  "Unter „Arten und Wege“ steht je Art, ob du sie in der Glocke, per Mail, in Teams oder als Push bekommst. Am Handy tippst du auf eine Art, dann klappen die Schalter auf.",
+                  "Unter „Arten und Wege“ steht je Art, ob du sie in der Glocke, per Mail, in Teams oder als Push bekommst. Am PC sind die Bereiche zugeklappt und zeigen ihren Stand, zum Beispiel „Glocke 3 von 4 · Push 2“; ein Klick auf den Bereich klappt die Arten auf. Am Handy tippst du auf eine Art, dann klappen die Schalter auf.",
+                  "Mit „Schnell einstellen“ stellst du alle Arten auf einmal um, etwa auf „Nur Glocke“ oder „Glocke und Push“. Danach kannst du einzelne Arten wieder anpassen.",
                   "Für Push: zuerst „Push auf diesem Gerät einschalten“ und die Mitteilungen erlauben, dann je Art „Push“ einschalten. Auf iPhone und iPad geht das nur in der Werkbank-App vom Home-Bildschirm (Safari › Teilen › „Zum Home-Bildschirm“).",
                   "Hake an, was du möchtest. Jede Änderung gilt sofort.",
                 ],
@@ -384,7 +385,7 @@ export const AREAS: readonly Area[] = [
               },
               {
                 kind: "text",
-                text: "Unter Kontomenü › „Meine Rückmeldungen“ siehst du, was du gemeldet hast, mit Stand und Antworten der IT. Bei einer Antwort oder einem neuen Stand bekommst du eine Benachrichtigung an der Glocke. Deine Rückmeldungen sieht nur die Verwaltung der Werkbank. 30 Tage nachdem eine Rückmeldung abgeschlossen ist, löscht die Werkbank sie mit allen Antworten.",
+                text: "Unter Kontomenü › „Meine Rückmeldungen“ siehst du, was du gemeldet hast, mit Stand und Antworten der IT. Bei einer Antwort oder einem neuen Stand bekommst du eine Benachrichtigung an der Glocke. Hat die IT eine Rückfrage, schreibst du deine Antwort direkt darunter in „Antworten“, solange die Rückmeldung offen ist. Ist sie abgeschlossen, gibst du bei Bedarf eine neue Rückmeldung und nennst darin die alte Nummer. Deine Rückmeldungen sieht nur die Verwaltung der Werkbank. 30 Tage nachdem eine Rückmeldung abgeschlossen ist, löscht die Werkbank sie mit allen Antworten.",
               },
             ],
             links: [{ to: "/konto/rueckmeldungen", label: "Zu meinen Rückmeldungen" }],
@@ -743,7 +744,7 @@ export const AREAS: readonly Area[] = [
                   "Klick auf einen Vorgang. Rechts öffnet sich ein Blatt mit dem, was nicht passt, und den betroffenen Stellen nebeneinander.",
                   "Doppelte Stelle: Dieselbe Person steht vermutlich mehrmals im Stellenplan, mit demselben Konto, einmal mit Konto und einmal nur als Name, als Name mit vertauschtem Vor- und Nachnamen oder mit zwei Konten. Ist ein Name im anderen enthalten (weiterer Vorname oder Doppelname, etwa „Anna Muster“ und „Anna Maria Muster-Beispiel“), schlägt die Werkbank das Paar mit dem Grund „ähnlicher Name“ vor; prüf dann, ob es wirklich dieselbe Person ist. Zusätze in Klammern wie „(Extern)“ zählen beim Vergleich nicht. Führe zusammen; ein Konto in Entra geht dabei vor einem Namen, bei zwei Konten bleibt das der Stelle, die du behältst. Gesucht wird nach jedem Abgleich mit der Personalliste und mit „Doppelte Stellen suchen“.",
                   "Gleiche Person auf mehreren Stellen oder Verknüpfung widerspricht der Person: Wähle, welche Stelle bleibt, und führe zusammen. Geräte, Arbeitsplätze, Ausgaben, Pakete und Verlauf wandern mit, die andere Stelle wird gelöscht. Plant sie ein anderes Basispaket, entfällt es; das steht im Ergebnis.",
-                  "Kostenstelle ohne Abteilung: Wähle die Abteilung. Auf Wunsch merkt sich die Werkbank die Kostenstelle für den Abgleich mit der Personalliste.",
+                  "Kostenstelle ohne Abteilung: Wähle die Abteilung. Das gilt für alle offenen Vorgänge mit derselben Kostenstelle; Stellen, die schon eine Abteilung haben, behalten sie. Hängt keine Stelle mehr am Vorgang, ist er erledigt: Die Kostenstelle fragt dann der nächste Abgleich mit der Personalliste ab. Auf Wunsch merkt sich die Werkbank die Kostenstelle für den Abgleich mit der Personalliste. Mehrere Vorgänge wählst du aus und ordnest sie unter „Abteilung zuordnen“ auf einmal zu.",
                   "Kontingente ohne Abteilung: Die Kontingente einer früheren Organisation hängen an einer neuen Abteilung mit deren Namen. Benenn sie um oder gib die Kontingente einer vorhandenen Abteilung.",
                   "Passt alles, wähle „Bewusst so lassen“ mit einem Grund, zum Beispiel wenn jemand wirklich zwei Stellen hat. Mehrere Vorgänge lässt du über die Auswahl auf einmal so.",
                 ],
@@ -2067,14 +2068,14 @@ export const AREAS: readonly Area[] = [
                   "Wähle „Verbindung prüfen“. Die Werkbank meldet, wie viele Peers und Gruppen sie lesen kann.",
                   "Trag für die Kacheln Signal und Relay deren Adressen als Host:Port ein (stehen nicht in der API). Den Ping in die Netze schaltest du nur ein, wenn der Server der Werkbank selbst ein NetBird-Peer ist.",
                   "Trag unter „Server-Gruppen“ die Gruppen ein, in denen Server stehen. Dann prüft die Werkbank, ob Richtlinien ohne Posture Check auf sie zugreifen.",
-                  "Unter „Überwachung von Gruppen und Policies“ siehst du, was überwacht wird (Gruppen und Policies kommen aus NetBird › Bereiche), prüfst die Treffer mit „Vorschau der Treffer“ und legst fest, was die Glocke meldet, wie lange Änderungen aufbewahrt werden und wann an offene Änderungen erinnert wird. Wer bestätigen darf, legst du unter NetBird › Bereiche mit „Bestätigen“ fest.",
+                  "Unter „Überwachung von Gruppen und Policies“ siehst du, was überwacht wird (Gruppen und Policies kommen aus NetBird › Bereiche), prüfst die Treffer mit „Vorschau der Treffer“ und legst fest, was die Glocke meldet, wie lange Änderungen aufbewahrt werden und wann an offene Änderungen erinnert wird. „Ablauf der Anmeldung von Peers melden“ ist zuerst aus: Der Hinweis steht dann nur bei den Peers und kommt nicht in die Glocke, per Mail oder Push. Wer bestätigen darf, legst du unter NetBird › Bereiche mit „Bestätigen“ fest.",
                   "Für die Kachel CrowdSec legst du einen eigenen Bouncer-Schlüssel an (z. B. „cscli bouncers add werkbank“) und trägst ihn mit der Adresse der Local API unter „CrowdSec“ ein. Dienste, die bewusst ohne CrowdSec laufen, trägst du unter „Bewusst ohne CrowdSec“ ein.",
                   "Gib unter Berechtigungen „NetBird: Lesen“ an, wer den Bereich sehen soll. Die Admin-Gruppe bekommt das nicht automatisch, weil die Peer-Liste personenbezogen ist.",
                 ],
               },
               {
                 kind: "text",
-                text: "„Jetzt abrufen“ und den Excel-Export gibt es nur für System-Admins, die zusätzlich „NetBird: Lesen“ haben. Lässt sich NetBird dreimal hintereinander nicht abrufen, meldet die Glocke das den Admins. Neue Hinweise meldet die Glocke allen mit „NetBird: Lesen“; trifft ein Hinweis nicht mehr zu, gilt seine Meldung als gelesen.",
+                text: "„Jetzt abrufen“ und den Excel-Export gibt es nur für System-Admins, die zusätzlich „NetBird: Lesen“ haben. Lässt sich NetBird dreimal hintereinander nicht abrufen, meldet die Glocke das den Admins. Neue Hinweise meldet die Glocke allen mit „NetBird: Lesen“, den Ablauf der Anmeldung nur, wenn du ihn eingeschaltet hast; trifft ein Hinweis nicht mehr zu, gilt seine Meldung als gelesen.",
               },
             ],
             links: [{ to: "/verwaltung/netbird", label: "Zur Verwaltung › NetBird" }],
@@ -2378,15 +2379,15 @@ export const AREAS: readonly Area[] = [
             blocks: [
               {
                 kind: "text",
-                text: "PCs und Notebooks gleicht die Werkbank alle 30 Minuten mit NinjaOne ab. Ein Gerät erkennt sie an seiner Kennung in NinjaOne, sonst an der Seriennummer. Welche Organisationen und Geräterollen dabei berücksichtigt werden, legt ein Admin in der Verwaltung fest. Hostname und technische Daten (unter anderem Prozessor, Arbeitsspeicher und Laufwerke) kommen aus NinjaOne; du siehst sie beim Gerät im Reiter „Technik“.",
+                text: "PCs und Notebooks gleicht die Werkbank alle 30 Minuten mit NinjaOne ab. Ein Gerät erkennt sie an seiner Kennung in NinjaOne, sonst an der Seriennummer. Welche Organisationen und Geräterollen dabei berücksichtigt werden, legt ein Admin in der Verwaltung fest. Hostname und technische Daten (unter anderem Prozessor, Arbeitsspeicher und Laufwerke) kommen aus NinjaOne; du siehst sie beim Gerät im Reiter „Technik“ als kurze Liste. Seriennummer, Hersteller und Modell stehen dort nicht noch einmal, sie stehen oben auf der Seite.",
               },
               {
                 kind: "text",
-                text: "Für Lenovo-Geräte holt die Werkbank einmal am Tag die technischen Daten von Lenovo (PSREF), wenn ein Admin das in der Verwaltung bei NinjaOne eingeschaltet hat. Im Reiter „Technik“ stehen sie unter den Werten aus NinjaOne im eingeklappten Bereich „Lenovo PSREF“: Eckdaten, die NinjaOne nicht kennt (etwa Grafik, Kamera, WLAN, Garantie ab Werk und Support-Ende bei Lenovo), alle Merkmale zum Aufklappen und ein Link zur Lenovo-Seite. Mit „Bei PSREF abrufen“ holst du die Daten sofort neu. Als Modell muss der Maschinentyp stehen, zum Beispiel 10T700BTGE; bei Rechnern liefert NinjaOne ihn von selbst. Monitore meldet NinjaOne ohne Maschinentyp; ist der Abruf der Garantie eingeschaltet, liefert Lenovo den Maschinentyp zur Seriennummer, und die Werkbank holt die Daten dann auch für Monitore. Fehlt er noch, fragt der Knopf für PSREF zuerst bei Lenovo nach; klappt das nicht, steht der Grund im Abschnitt „Garantie“. Klappt ein Abruf nicht, steht darunter der Grund.",
+                text: "Für Lenovo-Geräte holt die Werkbank einmal am Tag die technischen Daten von Lenovo (PSREF), wenn ein Admin das in der Verwaltung bei NinjaOne eingeschaltet hat. Im Reiter „Technik“ stehen sie unter den Werten aus NinjaOne im Teil „Lenovo PSREF“ mit dem Namen des Modells: Eckdaten, die NinjaOne nicht kennt (etwa Grafik, Kamera, WLAN, Garantie ab Werk und Support-Ende bei Lenovo), alle Merkmale zum Aufklappen und ein Link zur Lenovo-Seite. Mit „Bei PSREF abrufen“ holst du die Daten sofort neu, je Modell einmal pro Minute. Als Modell muss der Maschinentyp stehen, zum Beispiel 10T700BTGE; bei Rechnern liefert NinjaOne ihn von selbst. Monitore meldet NinjaOne ohne Maschinentyp; ist der Abruf der Garantie eingeschaltet, liefert Lenovo den Maschinentyp zur Seriennummer, und die Werkbank holt die Daten dann auch für Monitore. Fehlt er noch, fragt der Knopf für PSREF zuerst bei Lenovo nach; klappt das nicht, steht der Grund im Abschnitt „Garantie“. Klappt ein Abruf nicht, steht darunter der Grund.",
               },
               {
                 kind: "text",
-                text: "Die Garantie von Lenovo-Geräten fragt die Werkbank einmal pro Woche bei Lenovo ab, wenn ein Admin das in der Verwaltung unter „Lenovo“ eingeschaltet hat. Gesendet wird nur die Seriennummer. Im Reiter „Technik“ steht der Abschnitt „Garantie“: bis wann sie läuft, die einzelnen Garantien mit Art, Beginn und Ende, Liefer- und Kaufdatum laut Lenovo. Mit „Jetzt bei Lenovo abfragen“ holst du die Daten sofort. Fehlt im Bestand das Kaufdatum, trägt die Werkbank das von Lenovo ein und vermerkt das im Verlauf; ein vorhandenes Kaufdatum bleibt. In der Hardware-Liste zeigt die Spalte „Garantie bis“ das Ende; unter „Weitere Filter“ findest du „Garantie“ mit „endet in 90 Tagen“, „läuft“, „abgelaufen“ und „keine Daten bei Lenovo“, und unter „Sortieren“ lässt sich nach „Garantie bis“ sortieren.",
+                text: "Die Garantie von Lenovo-Geräten fragt die Werkbank einmal pro Woche bei Lenovo ab, wenn ein Admin das in der Verwaltung unter „Lenovo“ eingeschaltet hat. Gesendet wird nur die Seriennummer. Im Reiter „Technik“ steht der Abschnitt „Garantie“: oben, bis wann sie läuft, darunter die einzelnen Garantien mit Art, Beginn und Ende (abgelaufene in grau), Liefer- und Kaufdatum laut Lenovo. Unter „Details zur Abfrage“ steht, was Lenovo zum Produkt meldet. Mit „Jetzt bei Lenovo abfragen“ oben rechts holst du die Daten sofort. Fehlt im Bestand das Kaufdatum, trägt die Werkbank das von Lenovo ein und vermerkt das im Verlauf; ein vorhandenes Kaufdatum bleibt. In der Hardware-Liste zeigt die Spalte „Garantie bis“ das Ende; unter „Weitere Filter“ findest du „Garantie“ mit „endet in 90 Tagen“, „läuft“, „abgelaufen“ und „keine Daten bei Lenovo“, und unter „Sortieren“ lässt sich nach „Garantie bis“ sortieren.",
               },
               {
                 kind: "text",
@@ -2598,7 +2599,7 @@ export const AREAS: readonly Area[] = [
                 items: [
                   "Doppelte Stelle: Dieselbe Person steht vermutlich mehrmals im Stellenplan, mit demselben Konto, einmal mit Konto und einmal nur als Name, als Name mit vertauschtem Vor- und Nachnamen oder mit zwei Konten. Ist ein Name im anderen enthalten (weiterer Vorname oder Doppelname, etwa „Anna Muster“ und „Anna Maria Muster-Beispiel“), schlägt die Werkbank das Paar mit dem Grund „ähnlicher Name“ vor; prüf dann, ob es wirklich dieselbe Person ist. Zusätze in Klammern wie „(Extern)“ zählen beim Vergleich nicht. Führe zusammen; ein Konto in Entra geht dabei vor einem Namen, bei zwei Konten bleibt das der Stelle, die du behältst. Gesucht wird nach jedem Abgleich mit der Personalliste und mit „Doppelte Stellen suchen“.",
                   "Gleiche Person auf mehreren Stellen oder Verknüpfung widerspricht der Person: Wähle, welche Stelle bleibt, und führe zusammen. Geräte, Arbeitsplätze, Ausgaben, Pakete und Verlauf wandern mit.",
-                  "Kostenstelle ohne Abteilung: Wähle die Abteilung, auf Wunsch merkt sich die Werkbank die Kostenstelle.",
+                  "Kostenstelle ohne Abteilung: Wähle die Abteilung (gilt für alle Vorgänge mit derselben Kostenstelle), auf Wunsch merkt sich die Werkbank die Kostenstelle. Mehrere auf einmal über die Auswahl und „Abteilung zuordnen“. Wird eine Stelle gelöscht, verschwindet sie aus den Vorgängen; ein Vorgang ohne Stelle ist dann erledigt.",
                   "Kontingente ohne Abteilung: Benenn die neu angelegte Abteilung um oder gib die Kontingente einer vorhandenen.",
                   "Passt alles, wähle „Bewusst so lassen“ mit einem Grund.",
                 ],
@@ -2927,7 +2928,7 @@ export const AREAS: readonly Area[] = [
                   "Trag den Namen ein, wähle Hersteller, Art und Status und tippe auf „Anlegen“.",
                   "Trag in der Übersicht unter „Lizenz“ bzw. „Kontingente“ Modell, Bezugsart, Menge und, wenn bekannt, den Preis je Lizenz ein.",
                   "Verknüpfe unter „IT-Budget“ den Vertrag, sonst einen Budgetposten oder „Keine Kosten“.",
-                  "Trag unter „Ansprechpartner“ intern Personen aus Entra und extern Kontakte aus der Partnerliste des IT-Budgets ein. Neue Partner und Kontakte landen dort automatisch.",
+                  "Trag unter „Ansprechpartner“ intern Personen aus Entra und extern Kontakte aus der Partnerliste des IT-Budgets ein, jede mit einer Rolle aus den Zuständigkeiten. Neue Partner und Kontakte landen im IT-Budget automatisch.",
                 ],
               },
               {
@@ -3047,6 +3048,101 @@ export const AREAS: readonly Area[] = [
               },
             ],
             links: [{ to: "/bestand/software", label: "Zur Software" }],
+          },
+        ],
+      },
+      {
+        title: "Zuständigkeiten",
+        roles: [INVENTORY_READER, INVENTORY_EDITOR, SOFTWARE_READER, SOFTWARE_MANAGER],
+        topics: [
+          {
+            id: "zustaendigkeiten",
+            title: "Wer ist zuständig?",
+            blocks: [
+              {
+                kind: "text",
+                text: "Unter „Zuständigkeiten“ steht, wer für eine Software, ein Laufwerk oder ein Team zuständig ist und in welcher Rolle, zum Beispiel „verantwortlich“, „gibt Zugriffe frei“ oder „Vertretung“. Jede Software steht von selbst in der Liste; Laufwerke und Freigaben, etwa auf einer NAS, trägst du von Hand ein, Teams wählst du aus Microsoft Teams. Die Liste sieht nur die IT: wer den IT-Bestand oder die Software lesen darf. Eingetragene Personen werden nicht benachrichtigt.",
+              },
+              {
+                kind: "text",
+                text: "Zuständig ist in der Regel eine Stelle aus dem Stellenplan, nicht eine Person. Angezeigt wird, wer die Stelle gerade besetzt. Wechselt jemand die Stelle oder kommt jemand neu, stimmt die Zuständigkeit von selbst. Eine Person trägst du nur direkt ein, wenn es keine passende Stelle gibt, etwa bei einem Funktionskonto. Wer nur Software lesen darf, sieht Stelle und Person, aber keinen Link in den Stellenplan.",
+              },
+              {
+                kind: "text",
+                text: "Pflegen darf je Art, wer dort ändern darf: bei Software „Software verwalten“, bei Laufwerken und Teams „IT-Bestand bearbeiten“. Die Ansprechpartner auf der Seite einer Software sind dieselben Einträge; was du dort einträgst, steht auch hier und umgekehrt.",
+              },
+              {
+                kind: "steps",
+                items: [
+                  "Tippe auf eine Zeile. Rechts öffnet sich der Eintrag mit allen Zuständigen, nach Rolle sortiert.",
+                  "Wähle unter „Zuständige eintragen“ eine Stelle (Suche nach Nummer, Bezeichnung oder Person) und die Rolle und tippe auf „Eintragen“. Nur wenn es keine passende Stelle gibt, wählst du „Person direkt“. Wo die Rolle es erlaubt, nimmst du auch einen Ansprechpartner von außen aus den Partnern im IT-Budget.",
+                  "Eine Rolle änderst du direkt am Eintrag; „Austragen“ nimmt ihn heraus.",
+                  "Ein neues Laufwerk legst du mit „Laufwerk eintragen“ an: Name und, wenn du willst, Pfad und Notiz.",
+                  "Ein Team trägst du mit „Team eintragen“ ein: Such es nach seinem Namen in Microsoft Teams und wähl es aus.",
+                ],
+              },
+              {
+                kind: "text",
+                text: "Bei Teams stehen die Besitzer aus Entra mit dabei. Die Werkbank gleicht sie jeden Tag ab, mit „Jetzt abgleichen“ sofort. Ändern kannst du sie nur in Teams oder Entra; weitere Rollen wie „verantwortlich“ trägst du in der Werkbank ein. Hat ein Team keinen aktiven Besitzer mehr, etwa weil das Konto deaktiviert ist, oder gibt es das Team in Entra nicht mehr, steht ein Hinweis in der Liste. „Team austragen“ nimmt es nur aus der Werkbank; in Teams ändert sich nichts.",
+              },
+              {
+                kind: "text",
+                text: "Fehlt bei einem Eintrag eine Pflichtrolle, steht in der Spalte „Hinweis“ zum Beispiel „fehlt: verantwortlich“. Ist eine eingetragene Stelle unbesetzt, steht dort „Stelle unbesetzt“; sie zählt dann auch nicht für eine Pflichtrolle. „Stelle zuordnen“ steht bei Personen, die beim Umstieg auf Stellen keiner Stelle eindeutig zuzuordnen waren: Wähl im Eintrag mit „Stelle wählen“ die passende Stelle, oder lass sie mit „Als Person lassen“ bewusst so. Mit „Mit Hinweis“ siehst du nur diese Einträge. Wählst du mehrere Einträge aus, trägst du unter „Bearbeiten“ eine Stelle oder Person mit Rolle überall ein, trägst sie aus oder ersetzt sie, auch eine Person durch eine Stelle. Die Rollen bleiben dabei gleich. Eine Stelle, die in den Zuständigkeiten steht, lässt sich im Stellenplan nicht löschen; beim Zusammenführen zweier Stellen wandern die Zuständigkeiten mit.",
+              },
+              {
+                kind: "terms",
+                items: [
+                  [
+                    "Pflichtrolle",
+                    "Eine Rolle, die bei jeder Software, jedem Laufwerk oder jedem Team besetzt sein soll. Fehlt sie, zeigt die Liste einen Hinweis.",
+                  ],
+                  [
+                    "Stelle",
+                    "Eine Stelle aus dem Stellenplan im IT-Bestand. Zuständig ist, wer sie gerade besetzt; ist sie unbesetzt, zeigt die Liste einen Hinweis.",
+                  ],
+                  [
+                    "Ansprechpartner von außen",
+                    "Ein Kontakt eines Partners aus dem IT-Budget, etwa der Support eines Herstellers. Nur Rollen, die es erlauben, nehmen ihn auf.",
+                  ],
+                ],
+              },
+            ],
+            links: [{ to: "/bestand/zustaendigkeiten", label: "Zu den Zuständigkeiten" }],
+          },
+          {
+            id: "zustaendigkeiten-rollen",
+            title: "Rollen pflegen",
+            roles: [INVENTORY_EDITOR, SOFTWARE_MANAGER],
+            blocks: [
+              {
+                kind: "text",
+                text: "Welche Rollen es gibt, legst du unter „Zuständigkeiten“ › „Rollen“ fest. Je Rolle wählst du, ob sie für Software, Laufwerke, Teams oder mehrere davon gilt, ob sie dort Pflicht ist und ob auch Ansprechpartner von außen sie bekommen können. Die Reihenfolge mit den Pfeilen ist auch die Reihenfolge beim Eintragen und im Eintrag.",
+              },
+              {
+                kind: "text",
+                text: "Eine Rolle, die noch vergeben ist, kannst du nicht löschen. Stell sie stattdessen auf „nicht angeboten“: Sie bleibt an den bisherigen Einträgen stehen, ist aber nicht mehr wählbar. Oder leg sie mit „Zusammenlegen“ mit einer anderen Rolle zusammen; wer beide hatte, steht danach nur einmal da.",
+              },
+            ],
+            links: [{ to: "/bestand/zustaendigkeiten/rollen", label: "Zu den Rollen" }],
+          },
+          {
+            id: "zustaendigkeiten-tickets",
+            title: "Zuständige am Ticket",
+            blocks: [
+              {
+                kind: "text",
+                text: "Im Ticket steht für die IT der Abschnitt „Laufwerke und Teams“. Nennt jemand im Betreff oder in der ersten Nachricht den Namen oder den Pfad eines eingetragenen Laufwerks oder den Namen eines Teams, schlägt die Werkbank es vor. Mit „Verknüpfen“ steht es am Ticket, mit „Passt nicht“ kommt der Vorschlag für dieses Ticket nicht wieder. Unter „Von Hand verknüpfen“ wählst du selbst ein Laufwerk oder Team.",
+              },
+              {
+                kind: "text",
+                text: "Am verknüpften Laufwerk oder Team siehst du gleich, wer zuständig ist, bei Teams auch die Besitzer aus Entra. So weißt du, wen du etwa für eine Freigabe fragen musst. Benachrichtigt wird niemand. Software verknüpfst du weiter im Abschnitt „Software“ des Tickets. Verknüpfen darf, wer das Ticket bearbeiten darf; im Eintrag eines Laufwerks oder Teams stehen die verknüpften Tickets.",
+              },
+              {
+                kind: "text",
+                text: "In der Dokumentation verweist du mit „Verweis“ auf ein Laufwerk oder Team; mit dem Live-Baustein „Zuständigkeiten“ steht auf einer Seite immer aktuell, wer für eine Software, ein Laufwerk oder ein Team zuständig ist. Im Eintrag siehst du unter „In der Dokumentation“, welche Seiten darauf verweisen.",
+              },
+            ],
+            links: [{ to: "/bestand/zustaendigkeiten", label: "Zu den Zuständigkeiten" }],
           },
         ],
       },
@@ -3182,7 +3278,7 @@ export const AREAS: readonly Area[] = [
             blocks: [
               {
                 kind: "text",
-                text: "Über „+ Baustein“ oder „/“ fügst du einen Verweis auf ein Ticket, ein Gerät, eine Stelle, einen Arbeitsplatz, einen Raum, ein IT-Projekt oder einen Vertrag ein. Er erscheint als Kästchen mit dem aktuellen Stand, zum Beispiel „T-1042 · In Bearbeitung“; ein Klick öffnet das Objekt. Die Leiste hat dafür auch den Knopf „#“.",
+                text: "Über „+ Baustein“ oder „/“ fügst du einen Verweis auf ein Ticket, ein Gerät, eine Stelle, einen Arbeitsplatz, einen Raum, ein IT-Projekt, einen Vertrag, eine Software, ein Laufwerk oder ein Team ein. Er erscheint als Kästchen mit dem aktuellen Stand, zum Beispiel „T-1042 · In Bearbeitung“; ein Klick öffnet das Objekt. Die Leiste hat dafür auch den Knopf „#“.",
               },
               {
                 kind: "terms",
@@ -3200,6 +3296,10 @@ export const AREAS: readonly Area[] = [
                     "Status, erledigte Aufgaben, nächster Jour Fixe und offene Aufgaben eines Projekts",
                   ],
                   ["Vertragsfristen", "Kündigungstermine der nächsten 3, 6 oder 12 Monate"],
+                  [
+                    "Zuständigkeiten",
+                    "Wer für eine Software, ein Laufwerk oder ein Team zuständig ist, mit Rolle und bei Teams den Besitzern aus Entra; sehen kann das nur die IT",
+                  ],
                 ],
               },
               {
@@ -3212,7 +3312,7 @@ export const AREAS: readonly Area[] = [
               },
               {
                 kind: "text",
-                text: "Umgekehrt zeigen Tickets, Geräte, Stellen, Arbeitsplätze, Projekte und Verträge unter „In der Dokumentation“, welche Seiten auf sie verweisen. Dort stehen nur Seiten, die du lesen darfst.",
+                text: "Umgekehrt zeigen Tickets, Geräte, Stellen, Arbeitsplätze, Projekte, Verträge, Software sowie Laufwerke und Teams in den Zuständigkeiten unter „In der Dokumentation“, welche Seiten auf sie verweisen, auch über den Live-Baustein „Zuständigkeiten“. Dort stehen nur Seiten, die du lesen darfst.",
               },
             ],
           },
@@ -3339,9 +3439,34 @@ export const AREAS: readonly Area[] = [
                     "Rechnung",
                     "Kopf mit Rechnungssteller, Nummer und Datum und eine oder mehrere Positionen, jede auf einem Budgetposten",
                   ],
-                  ["Plan", "die Beträge der Budgetposten (geplant)"],
+                  [
+                    "Plan",
+                    "was für einen Budgetposten mit Planart Fixkosten oder geplant zusätzlich vorgesehen ist: bei Fixkosten mit Vertrag aus dessen Zahlungen im Geschäftsjahr, sonst der Betrag am Posten, oder was in der Jahresplanung abweichend geplant ist; ungeplante Posten haben keinen Plan. Der Plan rechnet sich bei jeder Änderung neu.",
+                  ],
+                  [
+                    "Planart",
+                    "ordnet jeden Budgetposten ein: Fixkosten (läuft jedes Jahr wieder, z. B. aus einem Vertrag), geplant zusätzlich (im Voraus für das Jahr eingeplant) oder ungeplant (im laufenden Jahr dazugekommen)",
+                  ],
+                  [
+                    "Rahmen",
+                    "die Gesamtsumme, die das IT-Budget in einem Geschäftsjahr ausgeben darf; der Budgetverwalter trägt ihn ein",
+                  ],
                   ["Ist", "Summe der gebuchten Rechnungspositionen (brutto) im Geschäftsjahr"],
-                  ["Verfügbar", "Plan minus Ist"],
+                  [
+                    "Hochrechnung",
+                    "Ist plus Rechnungen „zu prüfen“ plus Zahlungen laufender Verträge, die bis zum Jahresende noch fällig werden; die Zahlungen eines Vertrags verteilen sich nach seinen Anteilen auf die Konten seiner Posten",
+                  ],
+                  [
+                    "Erwartet",
+                    "womit du bis zum Jahresende rechnest: je Posten das Höhere aus Plan und dem Sicheren (gebucht, zu prüfen, fällige Vertragszahlungen), bei abgeschlossenen Posten nur das Sichere",
+                  ],
+                  [
+                    "Puffer",
+                    "Rahmen minus Fixkosten und geplant zusätzlich: was für Ungeplantes bleibt",
+                  ],
+                  ["Spielraum", "Rahmen minus Erwartet"],
+                  ["Ausschöpfung", "Ist geteilt durch Plan, in Prozent"],
+                  ["Verfügbar", "am Budgetposten: Plan minus Ist"],
                 ],
               },
               {
@@ -3356,10 +3481,33 @@ export const AREAS: readonly Area[] = [
             blocks: [
               {
                 kind: "text",
-                text: "Oben steht, was zu erledigen ist, zum Beispiel zu prüfende Rechnungen, Posten ohne Partner, anstehende Kündigungstermine oder Verträge ohne AVV; ein Klick führt in die passende Liste. Darunter stehen die Kennzahlen Geplant, Ist, Verfügbar und die Zahl der Budgetposten, das Budget nach Konten (laufende Kosten und Investitionen) mit Auslastung, die Kündigungstermine der nächsten 120 Tage und die zuletzt gebuchten Rechnungen.",
+                text: "Oben steht, was zu erledigen ist, zum Beispiel zu prüfende Rechnungen, Posten ohne Partner, anstehende Kündigungstermine oder Verträge ohne AVV; ein Klick führt in die passende Liste. Darunter steht „Planung und Ist“: der Rahmen des Geschäftsjahrs, Geplant (Fixkosten und geplant zusätzlich), Erwartet bis Jahresende und der Spielraum (Rahmen minus Erwartet, rot, wenn er negativ ist). Mit Rahmen zeigt ein Balken, wie er sich auf Fixkosten, geplant zusätzlich, ungeplant Erwartetes und den noch freien Puffer verteilt. Die Tabelle nennt je Planart Plan, Ist, Erwartet und die Abweichung; die Zeile „Puffer für Ungeplantes“ zeigt, was der Rahmen nach dem Geplanten übrig lässt, und bei „Ungeplant“ steht, wie viel davon schon verbraucht ist. Ein Klick auf „N Posten“ öffnet die Budgetposten dieser Planart. Darunter stehen die zuletzt ungeplant dazugekommenen Posten. Ist noch kein Rahmen eingetragen, fehlen Balken, Puffer und Spielraum; der Budgetverwalter findet dort „Rahmen eintragen“. „Budget nach Konten“ zeigt je Konto Geplant, Ist, Hochrechnung und Ausschöpfung, getrennt nach laufenden Kosten und Investitionen und mit der höchsten Ausschöpfung oben; Konten ohne Beträge blendest du unter der Tabelle ein. Verträge ohne Budgetposten stehen als eigene Zeile in der Summe. Rechts stehen die Kündigungstermine der nächsten 60 Tage und die zuletzt gebuchten Rechnungen. Ein Konto gilt als „über dem Plan“, wenn seine Hochrechnung über dem Geplanten liegt. Ungeplante Posten zählen dort nicht zum Geplanten, wohl aber zum Ist.",
               },
             ],
             links: [{ to: "/budget", label: "Zur Übersicht" }],
+          },
+          {
+            id: "jahresplanung",
+            title: "Jahresplanung",
+            blocks: [
+              {
+                kind: "text",
+                text: "In der Jahresplanung bereitest du ein Geschäftsjahr vor, meist das nächste. Oben wählst du das Jahr. Die Werkbank rechnet den Plan jedes Budgetpostens mit Planart Fixkosten oder geplant zusätzlich: Fixkosten mit Vertrag aus den Zahlungen des Vertrags im Geschäftsjahr (bei mehreren Posten nach ihrem Anteil am Vertrag); sonst aus dem Betrag am Posten. Ungeplante Posten stehen nicht in der Planung.",
+              },
+              {
+                kind: "text",
+                text: "Oben stehen der Rahmen, die Summe der Fixkosten, geplant zusätzlich und der Puffer für Ungeplantes (Rahmen minus beides, rot, wenn er nicht reicht). Kann ein Posten nicht berechnet werden, zum Beispiel weil der Vertrag keinen Betrag hat, steht er in einem Hinweis mit Link zum Ergänzen. Die Tabelle zeigt je Posten, wie gerechnet wird, den Plan des Vorjahrs, den berechneten Betrag und den Plan; du kannst suchen, filtern, sortieren und nach Planart oder Konto gruppieren.",
+              },
+              {
+                kind: "text",
+                text: "Ein Klick auf eine Zeile öffnet den Posten rechts. Als Budgetverwalter planst du dort abweichend: Betrag und Grund eintragen, „Übernehmen“. Der abweichende Plan gilt dann auch in Übersicht und Statistik; „Berechnung übernehmen“ nimmt ihn zurück. Die Excel-Datei enthält ein Blatt je Konto und eines je Posten, mit Vorjahr, Berechnung, Plan und Grund.",
+              },
+              {
+                kind: "text",
+                text: "Der Rahmen ist ein fester Betrag; es gibt nichts zu beantragen oder zu bewilligen. Der Plan rechnet sich bei jeder Änderung an Verträgen und Posten neu, festgeschrieben wird nichts. Planst du mehr, als der Rahmen hergibt, steht beim Puffer, um wie viel. Planen lässt sich das laufende und die drei nächsten Geschäftsjahre.",
+              },
+            ],
+            links: [{ to: "/budget/jahresplanung", label: "Zur Jahresplanung" }],
           },
           {
             id: "auswertung",
@@ -3375,15 +3523,15 @@ export const AREAS: readonly Area[] = [
               },
               {
                 kind: "text",
-                text: "„Überblick“ zeigt Geplant, Ist, Verfügbar, Ausschöpfung und die Veränderung zum Vergleichsjahr im selben Zeitraum. Darunter stehen der Verlauf (Ist aufsummiert je Monat mit dem Vergleichsjahr und den erwarteten Kosten als Linie), die Ausgaben je Monat, die Konten mit der höchsten Ausschöpfung und eine Kachel zu den Verträgen mit den nächsten Kündigungsterminen. Tippst du einen Monat an, stehen seine Werte darüber; „Als Tabelle“ zeigt dieselben Zahlen.",
+                text: "„Jahr“ beginnt mit „Planung und Ist“ wie in der Übersicht (Rahmen, Geplant, Erwartet, Spielraum und die Tabelle je Planart). Danach kommt der Weg zum Jahresende: Geplant, Gebucht, Noch zu buchen (Rechnungen „zu prüfen“), Verträge bis Jahresende und daraus die Hochrechnung mit der Abweichung zum Plan; dazu die Veränderung zum Vergleichsjahr im selben Zeitraum. Darunter stehen der Verlauf (Ist aufsummiert je Monat mit dem Vergleichsjahr, Plan und Hochrechnung als Linien), die Ausgaben je Monat, die Konten mit Geplant, Ist, Hochrechnung und Ausschöpfung (höchste Ausschöpfung oben, über dem Plan rot, Konten ohne Beträge zum Einblenden) und die größten Rechnungssteller. Tippst du einen Monat an, stehen seine Werte darüber; „Als Tabelle“ zeigt dieselben Zahlen.",
               },
               {
                 kind: "text",
-                text: "„Konten und Partner“ beginnt mit dem Jahresvergleich: je Konto (oder unter „Nach Art“ für laufende Kosten und Investitionen) ein Wert für jedes gewählte Jahr. Du wählst das oben gewählte Jahr und bis zu vier davor; jedes behält seine Farbe. Im laufenden Jahr vergleicht „Bis heute“ jedes Jahr bis zum selben Tag, „Ganzes Jahr“ nimmt für laufende und künftige Jahre die erwarteten Kosten (gestrichelt). Die Darstellung wählst du als Säulen, überlappende Balken oder Balken nebeneinander. Tippst du ein Konto an, siehst du seine Werte und rechts den Verlauf über fünf Jahre. Darunter stehen Plan und Ist je Konto und die größten Rechnungssteller.",
+                text: "„Jahresvergleich“ zeigt je Konto (oder unter „Nach Art“ für laufende Kosten und Investitionen) eine Säule für jedes gewählte Jahr. Du wählst das oben gewählte Jahr und bis zu vier davor; jedes behält seine Farbe. Im laufenden Jahr vergleicht „Bis heute“ jedes Jahr bis zum selben Tag, „Ganzes Jahr“ nimmt für laufende und künftige Jahre die erwarteten Kosten (gestrichelt). Tippst du ein Konto an, siehst du seine Werte und rechts den Verlauf über fünf Jahre.",
               },
               {
                 kind: "text",
-                text: "„Nach Tags“ wertet Posten mit gewählten Tags aus: je Tag eine Gruppe mit denselben Jahren wie im Jahresvergleich. Müssen alle gewählten Tags am Posten stehen, gibt es eine gemeinsame Gruppe. Darunter stehen die passenden Posten; eine Auswahl lässt sich unter einem Namen speichern. Für einen Ausblick wählst du oben ein künftiges Jahr.",
+                text: "„Nach Tags“ wertet Posten mit gewählten Tags aus: Du suchst die Tags im Feld „Tags“ und wählst sie aus; je Tag gibt es eine Gruppe mit denselben Jahren wie im Jahresvergleich. Müssen alle gewählten Tags am Posten stehen, gibt es eine gemeinsame Gruppe. Darunter stehen die passenden Posten; eine Auswahl lässt sich unter einem Namen speichern. Gespeicherte Statistiken stehen oben als Liste: ein Klick öffnet sie, das Papierkorb-Symbol löscht sie nach einer Rückfrage. Für einen Ausblick wählst du oben ein künftiges Jahr.",
               },
             ],
             links: [
@@ -3413,17 +3561,21 @@ export const AREAS: readonly Area[] = [
             blocks: [
               {
                 kind: "text",
-                text: "Je Geschäftsjahr hat ein Posten einen Status: „offen“, „Rechnung liegt vor“ oder „abgeschlossen“. Abgeschlossen ist er, sobald du ihn mit „Abschließen“ abhakst (gilt für das oben gewählte Geschäftsjahr) oder eine gebuchte Rechnungsposition mit „schließt den Posten ab“ auf ihm liegt. „Wieder öffnen“ nimmt das Abhaken zurück; schließt eine Rechnung den Posten ab, entfernst du dafür den Haken an der Rechnungsposition. Die Tabelle zeigt je Posten Nummer, Konto, Partner, Geplant, Ist, Status und Vorjahr. Neben der Suche wählst du unter „Gruppieren“ nach Konto, Partner, Status, IT-Projekt, Monat des Anlegens oder ohne Gruppen und unter „Sortieren“ nach Nummer, Name, Angelegt, Konto, Partner, Geplant oder Ist. Am PC sortiert auch ein Klick auf eine Spaltenüberschrift, ein zweiter dreht die Richtung. Ein Klick auf einen Gruppenkopf klappt die Gruppe zu oder auf. Deine Wahl steht in der Adresse und bleibt in diesem Browser gemerkt; „Filter aufheben“ stellt die Vorgabe wieder her. Der Status hängt nur daran, ob eine Rechnung angelegt ist, nicht an einem PDF. Gibt es zu einer Rechnung ein PDF, steht in der Zeile ein rotes Symbol, das es direkt öffnet. Mit den Kästchen oder „Angezeigte wählen“ markierst du mehrere Posten; in der Leiste darunter erfasst du für sie eine gemeinsame Rechnung („Rechnung aus Auswahl“), änderst für alle Konto, Partner, IT-Projekt, Tags oder aktiv/stillgelegt, schließt sie für das gezeigte Geschäftsjahr ab, exportierst sie als Excel oder löschst sie. Vorher zeigt ein Fenster, was passiert und was nicht geht, etwa Posten mit Rechnung beim Löschen; die übrigen werden trotzdem bearbeitet. „Excel-Export“ über der Liste lädt alle Treffer. Ein Klick auf einen Posten öffnet ihn rechts daneben mit Status, Beträgen, Angaben, den Rechnungen auf dem Posten und „Verknüpft“; dort findest du auch „Abschließen“, „Bearbeiten“ und „Löschen“. Ältere Posten ohne Partner tragen den Hinweis „Partner fehlt“; beim nächsten Bearbeiten wählst du ihn. Suche (auch nach Nummer und Partner), Status, Tag und IT-Projekt helfen beim Finden.",
+                text: "Je Geschäftsjahr hat ein Posten einen Status: „offen“, „Rechnung liegt vor“ oder „abgeschlossen“. Abgeschlossen ist er, sobald du ihn mit „Abschließen“ abhakst (gilt für das oben gewählte Geschäftsjahr) oder eine gebuchte Rechnungsposition mit „schließt den Posten ab“ auf ihm liegt. „Wieder öffnen“ nimmt das Abhaken zurück; schließt eine Rechnung den Posten ab, entfernst du dafür den Haken an der Rechnungsposition. Die Tabelle zeigt je Posten Nummer, Konto, Partner, Geplant, Ist, Status und Vorjahr. Unter dem Namen steht die Planart des Postens. Neben der Suche wählst du unter „Gruppieren“ nach Konto, Planart, Partner, Status, IT-Projekt, Monat des Anlegens oder ohne Gruppen und unter „Sortieren“ nach Nummer, Name, Angelegt, Konto, Partner, Geplant oder Ist. Am PC sortiert auch ein Klick auf eine Spaltenüberschrift, ein zweiter dreht die Richtung. Ein Klick auf einen Gruppenkopf klappt die Gruppe zu oder auf. Deine Wahl steht in der Adresse und bleibt in diesem Browser gemerkt; „Filter aufheben“ stellt die Vorgabe wieder her. Der Status hängt nur daran, ob eine Rechnung angelegt ist, nicht an einem PDF. Gibt es zu einer Rechnung ein PDF, steht in der Zeile ein rotes Symbol, das es direkt öffnet. Mit den Kästchen oder „Angezeigte wählen“ markierst du mehrere Posten; in der Leiste darunter erfasst du je Posten eine eigene Rechnung („Rechnungen erfassen“) oder eine gemeinsame Rechnung („Sammelrechnung“, nur bei demselben Partner), änderst für alle Konto, Partner, IT-Projekt, Planart, Tags oder aktiv/stillgelegt, schließt sie für das gezeigte Geschäftsjahr ab, exportierst sie als Excel oder löschst sie. Vorher zeigt ein Fenster, was passiert und was nicht geht, etwa Posten mit Rechnung beim Löschen; die übrigen werden trotzdem bearbeitet. „Excel-Export“ über der Liste lädt alle Treffer. Ein Klick auf einen Posten öffnet ihn rechts daneben mit Status, Beträgen, Angaben, den Rechnungen auf dem Posten und „Verknüpft“; dort findest du auch „Abschließen“, „Bearbeiten“ und „Löschen“. Ältere Posten ohne Partner tragen den Hinweis „Partner fehlt“; beim nächsten Bearbeiten wählst du ihn. Suche (auch nach Nummer und Partner), Status und unter „Weitere Filter“ Planart, Tag und IT-Projekt helfen beim Finden.",
               },
               {
                 kind: "steps",
                 items: [
                   "Wähle „Posten hinzufügen“. Die Maske öffnet rechts neben der Tabelle.",
                   "Abschnitt 1: Trag Bezeichnung, Konto und Partner (die Firma) ein; alle drei sind Pflicht.",
-                  "Abschnitt 2: Wähle „Netto“ oder „Brutto“, trag den Betrag und den Steuersatz ein und wähle die Laufzeit: einmalig in einem Geschäftsjahr, mehrere Jahre bis zu einem Geschäftsjahr oder bis auf Weiteres. Darunter stehen der andere Wert und der Plan in Worten.",
+                  "Abschnitt 2: Wähle „Netto“ oder „Brutto“, trag den Betrag und den Steuersatz ein und wähle die Laufzeit: einmalig in einem Geschäftsjahr, mehrere Jahre bis zu einem Geschäftsjahr oder bis auf Weiteres. Darunter stehen der andere Wert und der Plan in Worten. Zum Schluss die Planart: Die Werkbank schlägt sie vor (mit Vertrag oder über mehrere Jahre „Fixkosten“, einmalig in einem künftigen Jahr „geplant zusätzlich“, einmalig im laufenden Jahr „ungeplant“). Wählst du selbst eine, bleibt sie so.",
                   "Abschnitt 3 (freiwillig): Vertrag, IT-Projekt, Tags und Notiz. Tags legt der Budgetverwalter unter Einstellungen › Tags an.",
                   "Speichere. Die Nummer bekommt der Posten beim Speichern.",
                 ],
+              },
+              {
+                kind: "text",
+                text: "Die Planart zeigt, ob ein Posten zu den festen Kosten gehört, zusätzlich eingeplant war oder ungeplant dazukam. Beim Bearbeiten bleibt sie, wie sie ist, auch wenn du die Laufzeit änderst. Läuft ein Posten über sein erstes Geschäftsjahr hinaus, zählt er ab dem zweiten Jahr zu den Fixkosten; Liste und Filter zeigen die Planart im gewählten Jahr. Bei der Einführung wurden bestehende Posten mit Vertrag oder über mehrere Jahre zu Fixkosten, alle anderen zu „geplant zusätzlich“. Was davon ungeplant war, stellst du über die Auswahl und „Bearbeiten“ › Planart für mehrere Posten auf einmal um.",
               },
               {
                 kind: "text",
@@ -3463,7 +3615,11 @@ export const AREAS: readonly Area[] = [
               },
               {
                 kind: "text",
-                text: "Für eine Sammelrechnung wählst du in der Liste der Budgetposten mehrere Posten aus und tippst in der Leiste auf „Rechnung aus Auswahl“. Jeder Posten wird eine Position mit seinem offenen Rest. Haben die Posten verschiedene Partner, wählst du den Rechnungssteller selbst. Eine Rechnung hat höchstens 50 Positionen.",
+                text: "Für eine Sammelrechnung wählst du in der Liste der Budgetposten mehrere Posten desselben Partners aus und tippst in der Leiste auf „Sammelrechnung“. Jeder Posten wird eine Position mit seinem offenen Rest. Haben die Posten verschiedene Partner, geht das nicht; nimm dann „Rechnungen erfassen“. Eine Rechnung hat höchstens 50 Positionen.",
+              },
+              {
+                kind: "text",
+                text: "Hast du mehrere Belege liegen, die jeweils zu einem Budgetposten gehören, wählst du diese Posten aus und tippst auf „Rechnungen erfassen“. Für jeden Posten entsteht eine eigene Rechnung. Rechnungssteller ist der Partner des Postens, der Steuersatz kommt aus dem Posten, und der offene Betrag ist schon eingetragen. Du trägst je Beleg die Rechnungsnummer, das Datum und, wenn er abweicht, den Betrag ein. „Für alle übernehmen“ setzt dasselbe Datum in jede Zeile. Vor dem Speichern zeigt ein Fenster, wie viele Rechnungen erfasst werden und welche nicht, zum Beispiel weil es die Rechnungsnummer beim Partner schon gibt. Diese Zeilen bleiben mit dem Grund stehen, die übrigen werden erfasst. Den Beleg als PDF hängst du danach an der Rechnung an. Auf einmal gehen höchstens 50 Belege.",
               },
             ],
             links: [{ to: "/budget/rechnungen", label: "Zu den Rechnungen" }],
@@ -3512,7 +3668,7 @@ export const AREAS: readonly Area[] = [
             blocks: [
               {
                 kind: "text",
-                text: "Ein Vertrag hat Partner, Turnus, Betrag je Zahlung (netto oder brutto mit Steuersatz), Beginn, Laufzeit, Verlängerung, Kündigungsfrist und den Stand des Auftragsverarbeitungsvertrags (AVV). In der Maske wählst du zuerst den Turnus; das Betragsfeld heißt dann passend, zum Beispiel „Monatsbetrag“ oder „Jahresbetrag“, und darunter steht das Soll in Worten. Die Zuordnung zu Budgetposten pflegst du am Vertrag oder am Posten. Posten, die schon zu einem anderen Vertrag gehören, stehen in der Maske nicht zur Wahl; ein Hinweis nennt, wie viele es sind. Oben stehen die Kennzahlen, darunter die Tabelle mit den Filtern Laufend, Kündigung bald, Gekündigt, AVV fehlt und Alle; ein Klick öffnet den Vertrag rechts daneben.",
+                text: "Ein Vertrag hat Partner, Turnus, Betrag je Zahlung (netto oder brutto mit Steuersatz), Beginn, Laufzeit, Verlängerung, Kündigungsfrist und den Stand des Auftragsverarbeitungsvertrags (AVV). In der Maske wählst du zuerst den Turnus; das Betragsfeld heißt dann passend, zum Beispiel „Monatsbetrag“ oder „Jahresbetrag“, und darunter steht das Soll in Worten. Die Zuordnung zu Budgetposten pflegst du am Vertrag oder am Posten. In der Maske stehen die schon zugeordneten Posten und die freien Posten des Vertragspartners zur Wahl; alle anderen findest du über „Budgetposten suchen“. Es stehen höchstens 20 auf einmal da; passen mehr, grenzt du die Suche ein. Posten, die schon zu einem anderen Vertrag gehören, stehen nicht zur Wahl; ein Hinweis nennt, wie viele es sind. Hat ein Vertrag zwei oder mehr Posten, legst du unter „Aufteilung der Kosten“ fest, wie sich seine Kosten verteilen: „Nach den Beträgen der Posten“ (im Verhältnis ihrer erwarteten Kosten, die Prozente stehen daneben) oder „Eigene Anteile“ in Prozent, die zusammen 100 % ergeben müssen. Die Aufteilung zählt in der Hochrechnung je Konto, und zwar je Geschäftsjahr nur für die Posten, die darin laufen; so zeigt sie auch die Vertragsansicht. Kommt ein Posten nicht über die Vertragsmaske dazu oder geht er weg, etwa über „Monatsposten anlegen“ oder am Posten selbst, gilt wieder die Aufteilung nach den Beträgen. Oben stehen die Kennzahlen, darunter die Tabelle mit den Filtern Laufend, Kündigung bald, Gekündigt, AVV fehlt und Alle; ein Klick öffnet den Vertrag rechts daneben.",
               },
               {
                 kind: "list",
@@ -3521,8 +3677,8 @@ export const AREAS: readonly Area[] = [
                   "Ab 60 Tagen vor dem Termin steht der Vertrag als Aufgabe auf der Startseite; die Glocke erinnert 60, 30 und 7 Tage vorher.",
                   "Kosten kommen nur über Rechnungen ins Budget. Am Vertrag siehst du je Geschäftsjahr (Auswahl oben) das Soll und das Ist.",
                   "Soll: die Zahlungen, die im Geschäftsjahr fällig werden. Bei einem jährlichen Vertrag ist das der Jahresbetrag. Bei einem monatlichen Vertrag trägst du den Monatsbetrag ein; die Liste zeigt dazu die Summe eines vollen Jahres.",
-                  "Ist: die Rechnungen der zugeordneten Budgetposten, sobald ein Posten abgeschlossen ist. Bei monatlichen Verträgen legst du je Monat einen Posten an; das Ist wächst dann mit jedem abgeschlossenen Monat.",
-                  "Monatsposten: Bei einem laufenden monatlichen Vertrag wählst du in der Ansicht das Konto und „Monatsposten anlegen“. Für das gewählte Geschäftsjahr entsteht je fälliger Zahlung ein Posten mit Partner und Monatsbetrag, z. B. „Mobilfunk Oktober 2026“, und wird dem Vertrag zugeordnet. Gibt es einen Monat schon, wird er übersprungen.",
+                  "Ist: die gebuchten Rechnungen der zugeordneten Budgetposten im Geschäftsjahr, wie überall im IT-Budget. Daneben steht, wie viele der Posten schon abgeschlossen sind. Bei monatlichen Verträgen legst du je Monat einen Posten an.",
+                  "Monatsposten: Bei einem laufenden monatlichen Vertrag wählst du in der Ansicht das Konto und „Monatsposten anlegen“. Für das gewählte Geschäftsjahr entsteht je fälliger Zahlung ein Posten mit Partner und Monatsbetrag, z. B. „Mobilfunk Oktober 2026“, und wird dem Vertrag zugeordnet. Gibt es einen Monat schon, wird er übersprungen. In der Liste der Budgetposten blendest du Monatsposten unter „Weitere Filter“ › „Monatsposten“ aus.",
                   "Gekündigt: Das Soll zählt nur die Zahlungen bis zum Kündigungstag, im folgenden Geschäftsjahr nichts mehr.",
                 ],
               },
@@ -3544,7 +3700,7 @@ export const AREAS: readonly Area[] = [
             blocks: [
               {
                 kind: "text",
-                text: "Partner sind Firmen, keine Personen. Die Detailseite zeigt Verträge, Budgetposten und Rechnungen der Firma aus allen Jahren. Nicht mehr gebrauchte Partner legst du still.",
+                text: "Partner sind Firmen, keine Personen. Ein Klick auf eine Zeile öffnet die Firma mit Verträgen, Budgetposten und Rechnungen aus allen Jahren. Dort änderst du sie unter „Bearbeiten“ und legst nicht mehr gebrauchte Partner still. „Löschen“ geht nur, solange die Firma keine Verträge, Budgetposten, Rechnungen oder Projekte hat.",
               },
               {
                 kind: "text",
@@ -3571,7 +3727,7 @@ export const AREAS: readonly Area[] = [
             blocks: [
               {
                 kind: "text",
-                text: "Konten haben eine eindeutige Nummer, eine Bezeichnung und eine Art: laufende Kosten oder Investition. Konten werden nicht gelöscht, sondern stillgelegt.",
+                text: "Konten haben eine eindeutige Nummer, eine Bezeichnung und eine Art: laufende Kosten oder Investition. Konten werden nicht gelöscht, sondern stillgelegt. Die Liste zeigt je Konto für das oben gewählte Geschäftsjahr Geplant, Ist, Hochrechnung und Ausschöpfung. Du suchst nach Nummer, Bezeichnung oder Notiz, filterst nach Stand, sortierst und gruppierst nach Art. Ein Klick auf ein Konto öffnet es rechts mit seinen Beträgen und dem Weg zu seinen Budgetposten; dort findest du auch „Bearbeiten“.",
               },
             ],
             links: [{ to: "/budget/konten", label: "Zu den Konten" }],
@@ -3624,7 +3780,7 @@ export const AREAS: readonly Area[] = [
             blocks: [
               {
                 kind: "text",
-                text: "Unter „Einstellungen“ legst du den Beginn des Geschäftsjahrs, seine Bezeichnung in der Oberfläche und die Kostenstelle fest und pflegst die Liste der Tags. Ein umbenannter Tag ändert sich an allen Posten und Statistiken; ein gelöschter verschwindet dort.",
+                text: "Unter „Einstellungen“ legst du den Beginn des Geschäftsjahrs, seine Bezeichnung in der Oberfläche und die Kostenstelle fest, trägst den Rahmen je Geschäftsjahr ein und pflegst die Liste der Tags. Den Rahmen, also den festen Betrag für ein Jahr, trägst du unter „Rahmen je Geschäftsjahr“ einmal mit „Eintragen“ ein. Er gilt weiter, bis du für ein späteres Jahr einen anderen einträgst; dort steht dann „wie …“ mit dem Jahr, aus dem er kommt. Ändern kannst du ihn jederzeit, das kommt selten vor: Danach steht dabei, wann und von wem er geändert wurde und welcher Betrag vorher galt. Ein umbenannter Tag ändert sich an allen Posten und Statistiken; ein gelöschter verschwindet dort.",
               },
             ],
             links: [{ to: "/budget/einstellungen", label: "Zu den Einstellungen" }],
@@ -4051,7 +4207,7 @@ export const AREAS: readonly Area[] = [
             blocks: [
               {
                 kind: "text",
-                text: "Das Audit-Log hält fest, wer wann was getan hat: Anmeldungen, Bewertungen, Workflow-Aktionen, Änderungen an Angaben, Budget und Einstellungen. Filtere nach Modul, Aktion und Zeitraum (von, bis). Unter „Sortieren“ ordnest du nach Zeitpunkt, Person, Modul, Aktion oder Ergebnis, unter „Gruppieren“ fasst du nach Modul, Person oder Ergebnis zusammen; am PC sortiert auch ein Klick auf eine Spaltenüberschrift. Einträge lassen sich nicht ändern oder löschen.",
+                text: "Das Audit-Log hält fest, wer wann was getan hat: Anmeldungen, Bewertungen, Workflow-Aktionen, Änderungen an Angaben, Budget und Einstellungen. Filtere nach Modul, Aktion und Zeitraum (von, bis); die Liste passt sich sofort an. Lange Details klappst du mit einem Klick auf. Unter „Sortieren“ ordnest du nach Zeitpunkt, Person, Modul, Aktion oder Ergebnis, unter „Gruppieren“ fasst du nach Modul, Person oder Ergebnis zusammen; am PC sortiert auch ein Klick auf eine Spaltenüberschrift. Einträge lassen sich nicht ändern oder löschen.",
               },
               {
                 kind: "text",
@@ -4068,6 +4224,10 @@ export const AREAS: readonly Area[] = [
               {
                 kind: "text",
                 text: "Die Verwaltung öffnest du über das Kontomenü oben rechts, nur für Admins; ihre Seiten stehen dann links im Menü. Sie verlangt eine frische Anmeldung (siehe „Anmelden und abmelden“). Die Einstellungen verteilen sich auf diese Seiten:",
+              },
+              {
+                kind: "text",
+                text: "Oben auf den langen Seiten (Allgemein, Mail & Teams, Verbindungen, Datensicherung) steht „Auf dieser Seite“: ein Klick springt zum Kasten, daneben steht sein Stand, etwa „eingerichtet“. Jeder Kasten speichert für sich. Hast du in einem Kasten etwas geändert und noch nicht gespeichert, steht dort „nicht gespeichert“, und die Werkbank fragt nach, bevor du die Seite verlässt.",
               },
               {
                 kind: "terms",
@@ -4195,7 +4355,7 @@ export const AREAS: readonly Area[] = [
               },
               {
                 kind: "text",
-                text: "Solange Rückmeldungen den Stand „Neu“ haben, steht unter „Meine Aufgaben“ und auf der Startseite „Neue Rückmeldungen sichten“ mit ihrer Zahl. Sobald du den Stand änderst, zählt die Rückmeldung nicht mehr mit. Zusätzlich meldet die Glocke jede neue Rückmeldung; per Mail, Teams oder Push schaltest du das in deinen Benachrichtigungen ein.",
+                text: "Solange Rückmeldungen den Stand „Neu“ haben, steht unter „Meine Aufgaben“ und auf der Startseite „Neue Rückmeldungen sichten“ mit ihrer Zahl. Sobald du den Stand änderst, zählt die Rückmeldung nicht mehr mit. Antwortet die Person auf eine offene Rückmeldung, steht in der Liste „neue Antwort“ und unter „Meine Aufgaben“ „Antwort auf eine Rückmeldung lesen“, bis du selbst antwortest; der Stand bleibt dabei, wie er ist. Lässt du nach einer Rückfrage den Stand auf „In Arbeit“, kann die Person antworten; abgeschlossene Rückmeldungen nehmen keine Antworten mehr an. Zusätzlich meldet die Glocke jede neue Rückmeldung und jede Antwort der Person; per Mail, Teams oder Push schaltest du das in deinen Benachrichtigungen ein.",
               },
               {
                 kind: "text",

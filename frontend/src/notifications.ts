@@ -102,6 +102,54 @@ export function toggleChannel(
   });
 }
 
+/** Vorlage für alle Arten auf einmal: Glocke immer an, dazu die gewählten Wege. */
+export interface NotificationPreset {
+  id: "glocke" | "push" | "mail" | "alle";
+  label: string;
+  mail: boolean;
+  teams: boolean;
+  push: boolean;
+}
+
+export const NOTIFICATION_PRESETS: readonly NotificationPreset[] = [
+  { id: "glocke", label: "Nur Glocke", mail: false, teams: false, push: false },
+  { id: "push", label: "Glocke und Push", mail: false, teams: false, push: true },
+  { id: "mail", label: "Glocke und Mail", mail: true, teams: false, push: false },
+  { id: "alle", label: "Alle Wege", mail: true, teams: true, push: true },
+];
+
+/** Vorlage auf alle Arten anwenden; Wege, die es nicht gibt, bleiben aus. */
+export function applyPreset(
+  kinds: NotificationKind[],
+  preset: NotificationPreset,
+  available: { mail: boolean; teams: boolean; push: boolean },
+): NotificationKind[] {
+  return kinds.map((entry) => ({
+    ...entry,
+    enabled: true,
+    mail: preset.mail && available.mail,
+    teams: preset.teams && available.teams,
+    push: preset.push && available.push,
+  }));
+}
+
+/** Kurzer Stand eines Bereichs, z. B. „Glocke 3 von 4 · Push 2“. */
+export function areaSummary(entries: readonly NotificationKind[]): string {
+  const bell = entries.filter((entry) => entry.enabled).length;
+  const parts = [bell === 0 ? "aus" : `Glocke ${bell} von ${entries.length}`];
+  for (const [key, label] of [
+    ["mail", "Mail"],
+    ["teams", "Teams"],
+    ["push", "Push"],
+  ] as const) {
+    const count = entries.filter((entry) => entry[key]).length;
+    if (count > 0) {
+      parts.push(`${label} ${count}`);
+    }
+  }
+  return parts.join(" · ");
+}
+
 /** Nur Pfade innerhalb der Werkbank sind als Ziel erlaubt. */
 export function safeLink(link: string): string {
   return link.startsWith("/") && !link.startsWith("//") && !link.includes("\\")

@@ -3,6 +3,39 @@ import type { BulkPreview } from "../../components/Bulk";
 
 export type AccountKind = "laufend" | "investition";
 
+/** Planart eines Budgetpostens: Fixkosten, geplant zusätzlich oder ungeplant. */
+export type PlanType = "fix" | "geplant" | "ungeplant";
+
+export const PLAN_TYPES: PlanType[] = ["fix", "geplant", "ungeplant"];
+
+export const PLAN_TYPE_LABELS: Record<PlanType, string> = {
+  fix: "Fixkosten",
+  geplant: "Geplant zusätzlich",
+  ungeplant: "Ungeplant",
+};
+
+/** Kennzeichen (Pill) je Planart. */
+export const PLAN_TYPE_TONES: Record<PlanType, string> = {
+  fix: "pill-info",
+  geplant: "pill-ok",
+  ungeplant: "pill-todo",
+};
+
+/**
+ * Vorschlag der Werkbank beim Anlegen (wie auf dem Server): Vertrag oder mehrjährig →
+ * Fixkosten; einmalig für ein künftiges Geschäftsjahr → geplant zusätzlich; sonst ungeplant.
+ */
+export function suggestPlanType(
+  startYear: number,
+  endYear: number | null,
+  hasContract: boolean,
+  currentYear: number,
+): PlanType {
+  if (hasContract || endYear === null || endYear > startYear) return "fix";
+  if (startYear > currentYear) return "geplant";
+  return "ungeplant";
+}
+
 export interface BudgetSettings {
   /** Monat, mit dessen erstem Tag das Geschäftsjahr beginnt (1 bis 12). */
   start_month: number;
@@ -54,6 +87,12 @@ export interface OverviewRow {
   actual_cents: number;
   /** Abgeschlossen das Ist, sonst das Höhere aus erwarteten Kosten und Ist. */
   forecast_cents: number;
+  /** Erfasste, noch nicht gebuchte Rechnungen (zu prüfen) im Jahr */
+  pending_cents: number;
+  /** Zahlungen laufender Verträge, die nach heute bis zum Jahresende fällig werden */
+  contracts_cents: number;
+  /** Hochrechnung bis zum Jahresende: Ist + zu prüfen + offene Vertragszahlungen */
+  projection_cents: number;
 }
 
 /** Eine Rechnung zu einem Budgetposten, für Links und das PDF-Symbol. */
@@ -100,11 +139,15 @@ export interface Item {
   /** Zugeordneter Vertrag; ein Posten hat höchstens einen. */
   contract_id?: number | null;
   contract_title?: string | null;
+  /** Monatsposten: gehört zu einem monatlichen Vertrag und läuft nur in einem Jahr. */
+  monthly?: boolean;
   /** IT-Projekt, zu dem der Posten gehört; höchstens eins. */
   project_id?: number | null;
   project_name?: string | null;
   /** Rechnungen mit Positionen auf diesem Posten, neueste zuerst. */
   invoices?: InvoiceRef[];
+  /** Planart: Fixkosten, geplant zusätzlich oder ungeplant. */
+  plan_type: PlanType;
   /** Zeitpunkt des Anlegens */
   created_at?: string | null;
 }
@@ -127,6 +170,8 @@ export interface ItemUpdate {
   contract_id: number | null;
   /** IT-Projekt; null: keins. */
   project_id: number | null;
+  /** Planart; ohne Angabe beim Anlegen der Vorschlag der Werkbank, beim Ändern bleibt sie. */
+  plan_type?: PlanType;
 }
 
 export interface ItemRow {
@@ -141,6 +186,8 @@ export interface ItemRow {
   closed_by_invoice: boolean;
   /** Zahl der laufenden Verträge, die dem Posten zugeordnet sind. */
   contracts: number;
+  /** Planart in diesem Geschäftsjahr: läuft ein Posten weiter, ab dem zweiten Jahr Fixkosten. */
+  plan_type?: PlanType;
 }
 
 export interface Closure {
@@ -181,10 +228,50 @@ export interface Overview {
   previous: Totals;
   actual: Totals;
   forecast: Totals;
+  /** Hochrechnung und ihre Teile; Verträge ohne Budgetposten zählen als laufende Kosten. */
+  pending: Totals;
+  contracts: Totals;
+  projection: Totals;
   /** Budgetposten dieses Jahres nach Status. */
   statuses: { open: number; invoiced: number; closed: number };
   /** Rechnungen dieses Jahres, die noch auf die Prüfung warten. */
   open_invoices: number;
+  /** Planung und Ist nach Planart. */
+  plan: PlanStatus;
+}
+
+/** Plan, Ist und Erwartet der Posten einer Planart im Geschäftsjahr. */
+export interface PlanTypeStatus {
+  plan_type: PlanType;
+  /** null bei ungeplant: Ungeplantes hat keinen Plan. */
+  plan_cents: number | null;
+  actual_cents: number;
+  expected_cents: number;
+  items: number;
+}
+
+/** Planung und Ist eines Geschäftsjahrs nach Planart, mit Rahmen, Puffer und Spielraum. */
+export interface PlanStatus {
+  frame_cents: number | null;
+  types: PlanTypeStatus[];
+  /** Geplant: Fixkosten und geplant zusätzlich. */
+  planned_cents: number;
+  actual_cents: number;
+  /** Erwartet bis zum Jahresende, mit Verträgen ohne Budgetposten. */
+  expected_cents: number;
+  loose_contracts_cents: number;
+  /** Rahmen minus Geplant; null ohne Rahmen. */
+  buffer_cents: number | null;
+  /** Rahmen minus Erwartet; null ohne Rahmen. */
+  room_cents: number | null;
+  unplanned_recent: {
+    id: number;
+    number: string;
+    name: string;
+    partner_name: string | null;
+    created_at: string;
+    expected_cents: number;
+  }[];
 }
 
 export const BUDGET_EDITOR_ROLES = ["Budget.Editor", "Budget.Manager"];
@@ -243,6 +330,51 @@ export function createItem(update: ItemUpdate): Promise<Item> {
 
 export function updateItem(id: number, update: ItemUpdate): Promise<Item> {
   return putJson<Item>(`/api/budget/items/${id}`, update);
+}
+
+/** Rahmen eines Geschäftsjahrs: die feste Gesamtsumme, die das IT-Budget ausgeben darf. */
+export interface Frame {
+  year: number;
+  name: string;
+  amount_cents: number;
+  note: string;
+  updated_at: string;
+  /** Wer zuletzt geändert hat und der Betrag davor (null ohne Änderung) */
+  updated_by_name?: string | null;
+  updated_by_oid?: string | null;
+  previous_cents?: number | null;
+}
+
+/**
+ * Rahmen, der in einem Jahr gilt: der eigene, sonst der des letzten Jahrs davor (wie auf dem
+ * Server). `inherited` ist gesetzt, wenn er aus einem früheren Jahr kommt.
+ */
+export function frameFor(
+  frames: readonly Frame[],
+  year: number,
+): { frame: Frame; inherited: boolean } | null {
+  const own = frames.find((frame) => frame.year === year);
+  if (own) return { frame: own, inherited: false };
+  const earlier = frames.filter((frame) => frame.year < year).sort((a, b) => b.year - a.year)[0];
+  return earlier ? { frame: earlier, inherited: true } : null;
+}
+
+/** Name eines Geschäftsjahrs wie auf dem Server: „2026“ oder „2026/27“. */
+export function fiscalYearName(year: number, startMonth: number): string {
+  if (startMonth === 1) return String(year);
+  return `${year}/${String((year + 1) % 100).padStart(2, "0")}`;
+}
+
+export function fetchFrames(): Promise<Frame[]> {
+  return getJson<Frame[]>("/api/budget/frames");
+}
+
+export function saveFrame(year: number, amountCents: number, note: string): Promise<Frame> {
+  return putJson<Frame>(`/api/budget/frames/${year}`, { amount_cents: amountCents, note });
+}
+
+export function deleteFrame(year: number): Promise<{ deleted: boolean }> {
+  return deleteJson<{ deleted: boolean }>(`/api/budget/frames/${year}`);
 }
 
 export function fetchBudgetOverview(year: number | null): Promise<Overview> {
@@ -368,6 +500,11 @@ export interface ContractUpdate {
   partner_id: number;
   /** Zugeordnete Budgetposten; ein Vertrag geht auch ohne. Ein Posten hat höchstens einen Vertrag. */
   item_ids: number[];
+  /**
+   * Eigene Anteile der Posten in Hundertstel Prozent (Schlüssel: ID des Postens, zusammen 10000);
+   * null oder ohne Angabe: automatisch nach den Beträgen der Posten.
+   */
+  shares?: Record<string, number> | null;
   /** Rechnungssteller, wenn er vom Vertragspartner abweicht. */
   invoicer_id: number | null;
   dpa_status: DpaStatus;
@@ -395,15 +532,19 @@ export interface ContractItem {
   account_name: string;
   /** Rechnungen des Postens, neueste zuerst. */
   invoices?: InvoiceRef[];
+  /** Anteil an den Kosten des Vertrags in Hundertstel Prozent. */
+  share_bp?: number;
 }
 
-export interface Contract extends Omit<ContractUpdate, "item_ids"> {
+export interface Contract extends Omit<ContractUpdate, "item_ids" | "shares"> {
   id: number;
   partner_name: string;
   /** Eigener Ansprechpartner; ohne gilt der Hauptkontakt des Partners. */
   contact_id?: number | null;
   /** Zugeordnete Budgetposten. */
   items: ContractItem[];
+  /** Eigene Anteile je Posten; sonst automatisch nach den Beträgen der Posten. */
+  shares_manual?: boolean;
   /** Betrag je Zahlung brutto. */
   amount_cents: number;
   invoicer_name: string | null;
@@ -525,8 +666,9 @@ export function dpaTone(status: DpaStatus): "ok" | "bad" | "neutral" {
   return status === "fehlt" ? "bad" : status === "vorhanden" ? "ok" : "neutral";
 }
 
-/** So viele Tage vorher zeigt die Werkbank einen Kündigungstermin als anstehend. */
-export const DEADLINE_WINDOW_DAYS = 120;
+/** „Bald kündbar“: überall dieselbe Frist wie im Backend (`NOTICE_WARN_DAYS`), in Aufgabe,
+ *  Filter, Kennzeichen am Vertrag, Übersicht und Statistik. */
+export const NOTICE_SOON_DAYS = 60;
 
 /** Hinweis zum Kündigungstermin: Text und Dringlichkeit; null ohne Termin. */
 export function deadlineBadge(
@@ -539,7 +681,7 @@ export function deadlineBadge(
   if (days < 0) {
     return { text: "Frist verstrichen", tone: "bad" };
   }
-  if (days <= DEADLINE_WINDOW_DAYS) {
+  if (days <= NOTICE_SOON_DAYS) {
     const text = days === 0 ? "heute" : days === 1 ? "noch 1 Tag" : `noch ${days} Tage`;
     return { text, tone: days <= 30 ? "bad" : "todo" };
   }
@@ -695,6 +837,7 @@ export interface InvoiceSuggestionLine {
   closes_item: boolean;
   contract_title: string | null;
   partner_id: number | null;
+  partner_name: string | null;
 }
 
 export interface InvoiceSuggestion {
@@ -717,6 +860,44 @@ export function fetchInvoiceSuggestion(
     query.set("year", String(year));
   }
   return getJson<InvoiceSuggestion>(`/api/budget/invoices/suggestion?${query.toString()}`);
+}
+
+/** Eine Zeile der Schnellerfassung: ein Budgetposten, eine eigene Rechnung (Betrag brutto). */
+export interface QuickInvoiceRow {
+  item_id: number;
+  number: string;
+  invoice_date: string;
+  gross_cents: number;
+}
+
+export interface QuickInvoiceResult {
+  /** Stelle der Zeile in der Anfrage, ab 0 */
+  index: number;
+  item_id: number;
+  item_number: string;
+  /** Warum die Zeile nicht erfasst wird; null: geht */
+  problem: string | null;
+  notes: string[];
+  /** Nach dem Erfassen: die neue Rechnung */
+  invoice_id: number | null;
+}
+
+export interface QuickInvoiceOutcome {
+  rows: QuickInvoiceResult[];
+  /** Vorschau: so viele werden erfasst; danach: so viele wurden erfasst */
+  ready: number;
+  /** Status der neuen Rechnungen (Budgetverwalter: gebucht) */
+  status: "zu_pruefen" | "gebucht";
+}
+
+/** Vorschau der Schnellerfassung; der Server speichert dabei nichts. */
+export function previewQuickInvoices(rows: QuickInvoiceRow[]): Promise<QuickInvoiceOutcome> {
+  return postJson<QuickInvoiceOutcome>("/api/budget/invoices/batch/preview", { rows });
+}
+
+/** Schnellerfassung: je Zeile eine Rechnung; Zeilen mit Problem werden übersprungen. */
+export function createQuickInvoices(rows: QuickInvoiceRow[]): Promise<QuickInvoiceOutcome> {
+  return postJson<QuickInvoiceOutcome>("/api/budget/invoices/batch", { rows });
 }
 
 export function createInvoice(update: InvoiceUpdate): Promise<Invoice> {
@@ -917,10 +1098,20 @@ export interface StatisticSummary {
   elapsed_months: number;
   expected_cents: number;
   actual_cents: number;
+  /** Hochrechnung bis zum Jahresende und ihre Teile */
+  pending_cents: number;
+  contracts_cents: number;
+  projection_cents: number;
   compare_to_date_cents: number | null;
   compare_actual_cents: number | null;
   months: { name: string; actual_cents: number; compare_cents: number | null }[];
-  accounts: { account: Account; expected_cents: number; actual_cents: number }[];
+  accounts: {
+    account: Account;
+    expected_cents: number;
+    actual_cents: number;
+    /** Ist + zu prüfen + offene Vertragszahlungen */
+    projection_cents: number;
+  }[];
   partners: { id: number; name: string; actual_cents: number }[];
   contracts: {
     yearly_cents: number;
@@ -934,6 +1125,8 @@ export interface StatisticSummary {
       notice_deadline: string;
     }[];
   };
+  /** Planung und Ist nach Planart. */
+  plan: PlanStatus;
 }
 
 export interface StatisticCompare {
@@ -1065,13 +1258,13 @@ export function niceMax(value: number): number {
 
 /** Mehrfachaktion für Budgetposten: Feld setzen, abschließen oder löschen. */
 export type ItemBulkField =
-  "account_id" | "partner_id" | "project_id" | "active" | "tag_add" | "tag_remove";
+  "account_id" | "partner_id" | "project_id" | "active" | "plan_type" | "tag_add" | "tag_remove";
 
 export interface ItemBulk {
   ids: number[];
   action: "setzen" | "abschliessen" | "loeschen";
   field?: ItemBulkField;
-  /** ID als Text, „ja“/„nein“ bei Aktiv, Name bei Tags; leer = kein Projekt */
+  /** ID als Text, „ja“/„nein“ bei Aktiv, Planart, Name bei Tags; leer = kein Projekt */
   value?: string;
   /** Geschäftsjahr fürs Abschließen */
   year?: number;
@@ -1172,4 +1365,134 @@ export interface PartnerUsage {
 
 export function fetchPartnerUsage(partnerId: number): Promise<PartnerUsage> {
   return getJson(`/api/budget/partners/${partnerId}/projects`);
+}
+
+/** 100 % in Hundertstel Prozent. */
+export const SHARE_FULL = 10_000;
+
+/**
+ * Anteile nach Gewichten (wie auf dem Server): zusammen genau 100 %, Reste an die größten
+ * Nachkommastellen; ohne Gewicht gleich verteilt.
+ */
+export function splitShares(weights: Record<number, number>): Record<number, number> {
+  const keys = Object.keys(weights)
+    .map(Number)
+    .sort((left, right) => left - right);
+  if (keys.length === 0) return {};
+  // Ganzzahlig mit BigInt rechnen: Beträge bis AMOUNT_MAX mal 10000 passen nicht in eine Zahl.
+  let used = keys.map((key) => BigInt(Math.max(0, Math.round(weights[key] ?? 0))));
+  let total = used.reduce((sum, value) => sum + value, 0n);
+  if (total <= 0n) {
+    used = keys.map(() => 1n);
+    total = BigInt(keys.length);
+  }
+  const full = BigInt(SHARE_FULL);
+  const parts = used.map((weight) => (full * weight) / total);
+  let rest = full - parts.reduce((sum, value) => sum + value, 0n);
+  const order = keys
+    .map((key, index) => ({ index, key, remainder: (full * (used[index] ?? 0n)) % total }))
+    .sort((left, right) =>
+      left.remainder === right.remainder
+        ? left.key - right.key
+        : left.remainder > right.remainder
+          ? -1
+          : 1,
+    );
+  for (const entry of order) {
+    if (rest <= 0n) break;
+    parts[entry.index] = (parts[entry.index] ?? 0n) + 1n;
+    rest -= 1n;
+  }
+  return Object.fromEntries(keys.map((key, index) => [key, Number(parts[index] ?? 0n)]));
+}
+
+/** Anteil in Hundertstel Prozent als Text, z. B. „75 %“ oder „33,33 %“. */
+export function formatShare(bp: number): string {
+  return `${(bp / 100).toLocaleString("de-DE", { maximumFractionDigits: 2 })} %`;
+}
+
+/** Liest einen Anteil in Prozent („60“, „33,33“, „12,5 %“); null, wenn nicht lesbar. */
+export function parseShare(text: string): number | null {
+  const clean = text.replace(/[\s%]/g, "");
+  if (!/^\d{1,3}(,\d{1,2})?$/.test(clean)) return null;
+  const [whole = "0", fraction = ""] = clean.split(",");
+  const bp = Number(whole) * 100 + Number(fraction.padEnd(2, "0"));
+  return bp <= SHARE_FULL ? bp : null;
+}
+
+/** Ein Budgetposten in der Jahresplanung: berechneter Plan, abweichender Plan und Grund. */
+export interface PlanLine {
+  item_id: number;
+  number: string;
+  name: string;
+  account_id: number;
+  account_number: string;
+  account_name: string;
+  partner_name: string | null;
+  /** Fixkosten oder geplant zusätzlich in diesem Jahr */
+  kind: "fix" | "geplant";
+  runtime: "einmalig" | "mehrjaehrig" | "laufend";
+  /** Woraus gerechnet wird: aus dem Vertrag oder dem Betrag am Posten */
+  source: "vertrag" | "posten";
+  payments: number | null;
+  payment_cents: number | null;
+  /** Anteil am Vertrag in Hundertstel Prozent, wenn der Vertrag mehrere Posten hat */
+  share_bp: number | null;
+  contract_id: number | null;
+  contract_title: string | null;
+  ends_in_year: boolean;
+  /** Warum sich der Plan nicht berechnen lässt */
+  problem: string | null;
+  previous_cents: number | null;
+  calc_cents: number;
+  hand_cents: number | null;
+  reason: string;
+  plan_cents: number;
+}
+
+export interface AnnualPlan {
+  year: number;
+  year_name: string;
+  year_label: string;
+  current_year: number;
+  years: { year: number; name: string }[];
+  frame_cents: number | null;
+  frame_note: string;
+  /** Ohne eigenen Eintrag: Name des Jahrs, aus dem der Rahmen kommt */
+  frame_from: string | null;
+  lines: PlanLine[];
+  fix_cents: number;
+  fix_calc_cents: number;
+  fix_previous_cents: number;
+  extra_cents: number;
+  hand_count: number;
+  problem_count: number;
+  buffer_cents: number | null;
+}
+
+export function fetchAnnualPlan(year: number | null): Promise<AnnualPlan> {
+  return getJson<AnnualPlan>(
+    year === null ? "/api/budget/annual-plan" : `/api/budget/annual-plan/${year}`,
+  );
+}
+
+export function setPlanValue(
+  year: number,
+  itemId: number,
+  planCents: number,
+  reason: string,
+): Promise<AnnualPlan> {
+  return putJson<AnnualPlan>(`/api/budget/annual-plan/${year}/items/${itemId}`, {
+    plan_cents: planCents,
+    reason,
+  });
+}
+
+export function resetPlanValue(year: number, itemId: number): Promise<AnnualPlan> {
+  return deleteJson<AnnualPlan>(`/api/budget/annual-plan/${year}/items/${itemId}`);
+}
+
+/** Adresse der Excel-Datei der Jahresplanung (je Konto und je Posten). */
+export function annualPlanExportUrl(year: number): string {
+  return `/api/budget/annual-plan/${year}/export`;
 }

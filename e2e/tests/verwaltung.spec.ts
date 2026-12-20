@@ -8,6 +8,7 @@ import {
   openMenu,
   openPage,
   confirmDialog,
+  chooseView,
 } from "./helpers";
 
 test("Admin sieht das Audit-Log mit der eigenen Anmeldung", async ({
@@ -25,13 +26,13 @@ test("Admin sieht das Audit-Log mit der eigenen Anmeldung", async ({
   await expect(page.getByRole("link", { name: "Excel-Export" })).toBeVisible();
   await expectNoA11yViolations(page);
   // Gruppieren über alle Treffer, Gruppenkopf mit Zahl
-  await page.getByLabel("Gruppieren").selectOption("modul");
+  await chooseView(page, "Gruppieren", "modul");
   await expect(page).toHaveURL(/gruppe=modul/);
   await expect(
     page.getByRole("button", { name: /\d+ Einträge?$/ }).first(),
   ).toBeVisible();
   await expectNoA11yViolations(page);
-  await page.getByLabel("Gruppieren").selectOption("keine");
+  await chooseView(page, "Gruppieren", "keine");
   await expect(page).not.toHaveURL(/gruppe=/);
 });
 
@@ -39,12 +40,11 @@ test("Audit-Log lässt sich nach Modul filtern", async ({ page }) => {
   await loginAs(page, ["Werkbank.Admin"], "Ada Admin");
   await page.goto("/audit");
   await page.getByLabel("Modul").first().selectOption("kern");
+  // Filter wirken sofort, ohne Knopf
   await page.getByLabel("Aktion enthält").fill("anmeldung");
-  await page.getByRole("button", { name: "Anzeigen" }).click();
   await expect(page.getByText("anmeldung.erfolgreich").first()).toBeVisible();
 
   await page.getByLabel("Aktion enthält").fill("gibt-es-nicht");
-  await page.getByRole("button", { name: "Anzeigen" }).click();
   await expect(
     page.getByText("Keine Einträge für diese Auswahl."),
   ).toBeVisible();
@@ -552,6 +552,8 @@ test("Verbindungen: Berechtigungen für den Abruf prüfen", async ({ page }) => 
 test("Datensicherung: Zeitplan einstellen und jetzt sichern", async ({
   page,
 }) => {
+  // Die Sicherung darf bis zu 60 Sekunden brauchen (siehe unten), der Test also länger als 30.
+  test.setTimeout(90_000);
   await loginAs(page, ["Werkbank.Admin"], "Ada Admin");
   await page.goto("/verwaltung/datensicherung");
   await expect(

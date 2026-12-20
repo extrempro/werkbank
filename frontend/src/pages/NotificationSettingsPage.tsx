@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { BackLink } from "../components/BackLink";
 import { Link } from "../components/Link";
 import { NotificationPreferences } from "../components/NotificationPreferences";
 import { SoundSettings } from "../components/SoundSettings";
@@ -28,10 +29,8 @@ export function NotificationSettingsPage() {
 
   return (
     <div className="page">
+      <BackLink to={ACCOUNT_PATH}>Konto</BackLink>
       <header className="page-head">
-        <p className="small">
-          <Link to={ACCOUNT_PATH}>Konto</Link> › Benachrichtigungen
-        </p>
         <h1>Benachrichtigungen</h1>
         <p className="page-sub">
           Was du in der Glocke, per Mail, in Teams und als Push bekommst, und welcher Ton dazu

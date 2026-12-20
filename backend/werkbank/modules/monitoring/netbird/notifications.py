@@ -77,6 +77,25 @@ class _Recipients:
         return frozenset(self.admins | people_of(self.db, ids, confirm=True))
 
 
+def _quiet_peers(db: Session) -> frozenset[str] | None:
+    """Peers, deren Ablauf nicht gemeldet wird (None: Ablauf wird gemeldet): Betreffe der
+    Peers mit abgelaufener Anmeldung, für „nicht gesehen“."""
+    if load_watch(stored(db)).login_expiry:
+        return None
+    state = latest_state(db)
+    peers = (state.data if state else {}).get("peers") or []
+    return frozenset(f"peer:{p['id']}" for p in peers if p.get("id") and p.get("login_expired"))
+
+
+def _silenced(key: str, quiet: frozenset[str] | None) -> bool:
+    """Ablauf der Anmeldung abgeschaltet: kein „läuft ab“ und kein „nicht gesehen“ für Peers,
+    die wegen der abgelaufenen Anmeldung offline sind. Der Hinweis bleibt in den Listen."""
+    if quiet is None:
+        return False
+    code, _, subject = key.partition("|")
+    return code == "anmeldung" or (code == "nicht_gesehen" and subject in quiet)
+
+
 def netbird_notifications(db: Session, settings: Settings, now: datetime) -> Iterable[Event]:
     recipients = _Recipients(db)
     # Ohne Bereiche: kritische Änderungen und Erinnerungen wie bisher an NetBird.Approver
@@ -93,7 +112,10 @@ def netbird_notifications(db: Session, settings: Settings, now: datetime) -> Ite
             link=ADMIN_LINK,
         )
 
+    quiet = _quiet_peers(db)
     for hint in db.scalars(select(NbHint).order_by(NbHint.since)):
+        if _silenced(hint.key, quiet):
+            continue
         yield Event(
             kind="monitoring.netbird_info"
             if hint.level == "info"

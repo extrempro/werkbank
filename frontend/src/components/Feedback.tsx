@@ -4,7 +4,8 @@ import { createPortal } from "react-dom";
 
 /**
  * Rückmeldung nach einer Aktion, immer im sichtbaren Bereich (docs/design.md › Rückmeldungen):
- * unten mittig, auf dem Handy über der Leiste unten.
+ * unten mittig, auf dem Handy über der Leiste unten, und immer über unten haftenden Leisten
+ * der Seite (BOTTOM_BARS).
  *
  * - kind "status": Erfolg, verschwindet nach einigen Sekunden von selbst (Pause, solange die
  *   Maus darauf steht oder der Fokus darin ist).
@@ -18,6 +19,29 @@ export interface FeedbackMessage {
 }
 
 export const FEEDBACK_SECONDS = 6;
+
+/**
+ * Leisten, die unten am Bildschirm haften (Antwortleiste der Tickets, Knöpfe einer Maske,
+ * Auswahlleiste, Tabellenleiste der Doku). Die Meldung rückt darüber, damit sie keine Knöpfe
+ * verdeckt: Sonst stünde die Maus beim Klick auf den Knopf auf der Meldung, die dann pausiert
+ * und stehen bleibt. Neue haftende Leisten bekommen `data-leiste-unten`.
+ */
+export const BOTTOM_BARS =
+  ".ticket-composer, .form-actions, .selection-bar, .doku-table-bar, [data-leiste-unten]";
+
+/** Abstand der Meldung vom unteren Rand, damit sie über allen unten haftenden Leisten steht. */
+export function liftAboveBars(): number {
+  const height = window.innerHeight;
+  let top = height;
+  for (const bar of document.querySelectorAll<HTMLElement>(BOTTOM_BARS)) {
+    const box = bar.getBoundingClientRect();
+    // Nur Leisten, die gerade am unteren Rand stehen und sichtbar sind
+    if (box.height > 0 && box.bottom >= height - 24 && box.top < height) {
+      top = Math.min(top, box.top);
+    }
+  }
+  return top < height ? Math.ceil(height - top) + 8 : 0;
+}
 
 let region: HTMLElement | null = null;
 
@@ -55,6 +79,33 @@ export function Feedback({
     const timer = window.setTimeout(() => close.current(), FEEDBACK_SECONDS * 1000);
     return () => window.clearTimeout(timer);
   }, [kind, text, paused]);
+
+  // Über unten haftenden Leisten stehen; neu messen, solange die Meldung zu sehen ist
+  const shown = Boolean(message);
+  useEffect(() => {
+    if (!shown) {
+      return;
+    }
+    const target = feedbackRegion();
+    let frame = 0;
+    const place = () => {
+      frame = 0;
+      const lift = liftAboveBars();
+      target.style.bottom = lift > 0 ? `${lift}px` : "";
+    };
+    const schedule = () => {
+      if (!frame) frame = window.requestAnimationFrame(place);
+    };
+    place();
+    window.addEventListener("scroll", schedule, { passive: true });
+    window.addEventListener("resize", schedule);
+    return () => {
+      if (frame) window.cancelAnimationFrame(frame);
+      window.removeEventListener("scroll", schedule);
+      window.removeEventListener("resize", schedule);
+      target.style.bottom = "";
+    };
+  }, [shown]);
 
   if (!message || typeof document === "undefined") {
     return null;

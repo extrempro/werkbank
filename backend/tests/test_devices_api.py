@@ -161,7 +161,11 @@ def test_send_for_approval_and_approve_by_other_person(db: Session) -> None:
     assert row is not None and row.device_link_enc and "SNWAIT1" not in row.device_link_enc
     assert post(mobile, "/entries/pending", {"qr": qr("SNWAIT1")}).status_code == 409
     tasks = mobile.get("/api/tasks").json()["tasks"]
-    assert any(task["title"] == "Geräte warten auf Freigabe" for task in tasks)
+    assert any(
+        task["title"] in ("Gerät freigeben", "Geräte freigeben")
+        and task["area"] == "Gerätezuordnung"
+        for task in tasks
+    )
 
     # Ohne Admin-Konto geht die Freigabe nicht
     assert post(mobile, f"/entries/{entry['id']}/approve").status_code == 409

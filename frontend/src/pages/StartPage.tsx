@@ -1,9 +1,8 @@
 import { useEffect, useState } from "react";
-import type { Me, Task, TaskGroup } from "../api";
-import { CATCHUP_PATH, fetchCatchupSummary, sinceText, type CatchupSummary } from "../catchup";
-import { Icon } from "../components/Icon";
+import type { Me, Task } from "../api";
+import { fetchCatchupSummary, sinceText, type CatchupSummary } from "../catchup";
+import { TaskGroups, taskGroupOf } from "../components/TaskList";
 import { InfoTip } from "../components/InfoTip";
-import { Link } from "../components/Link";
 import { firstName, greeting } from "../user";
 import { AreaWatch, useModuleTiles, type Tile } from "./ModuleTiles";
 import { SinceVisit } from "./SinceVisit";
@@ -14,55 +13,6 @@ interface StartPageProps {
   tasks: Task[] | null;
   /** Nur für Tests: fester Zeitpunkt statt der aktuellen Uhrzeit. */
   now?: Date;
-}
-
-const GROUPS: { group: TaskGroup; label: string }[] = [
-  { group: "frist", label: "Mit Frist" },
-  { group: "dich", label: "Für dich" },
-  { group: "stapel", label: "Zum Abarbeiten" },
-];
-
-const groupOf = (task: Task): TaskGroup => task.group ?? "stapel";
-
-/** Gruppierte Aufgaben: zuerst, was eine Frist hat, dann deins, dann die Stapel. */
-function TaskGroups({ tasks }: { tasks: Task[] }) {
-  return (
-    <>
-      {GROUPS.map(({ group, label }) => {
-        const items = tasks.filter((task) => groupOf(task) === group);
-        if (items.length === 0) {
-          return null;
-        }
-        return (
-          <div key={group} className="start-task-group">
-            <h3 className="start-task-group-title">{label}</h3>
-            <ul className="tasks">
-              {items.map((task) => (
-                <li key={`${task.module}-${task.title}`}>
-                  <span className="task-module">{task.module}</span>
-                  <span className="task-text">
-                    <Link to={task.link} className="task-title">
-                      {task.title}
-                    </Link>
-                    {task.subtitle && <span className="small">{task.subtitle}</span>}
-                  </span>
-                  <span
-                    className={group === "frist" ? "task-count task-count-frist" : "task-count"}
-                  >
-                    {task.count}
-                    <span className="visually-hidden">
-                      {task.count === 1 ? " Eintrag" : " Einträge"}
-                    </span>
-                  </span>
-                  <Icon name="pfeil-rechts" />
-                </li>
-              ))}
-            </ul>
-          </div>
-        );
-      })}
-    </>
-  );
 }
 
 /** Überblick oben: vier ruhige Zahlen statt einer Zahlenkette im Kopf. */
@@ -81,14 +31,20 @@ function Overview({
   const deadlines =
     tasks === null
       ? null
-      : tasks.filter((task) => groupOf(task) === "frist").reduce((sum, t) => sum + t.count, 0);
+      : tasks.filter((task) => taskGroupOf(task) === "frist").reduce((sum, t) => sum + t.count, 0);
   return (
     <section className="panel start-overview" aria-label="Überblick">
       <div>
         <p className="start-overview-label">Braucht dich</p>
         <p className="start-overview-value">
-          {areas ?? "–"}{" "}
-          <span className="start-overview-unit">{areas === 1 ? "Bereich" : "Bereiche"}</span>
+          {areas === 0 ? (
+            "Nichts offen"
+          ) : (
+            <>
+              {areas ?? "–"}{" "}
+              <span className="start-overview-unit">{areas === 1 ? "Bereich" : "Bereiche"}</span>
+            </>
+          )}
         </p>
       </div>
       <div>
@@ -98,8 +54,13 @@ function Overview({
             deadlines ? "start-overview-value start-overview-todo" : "start-overview-value"
           }
         >
-          {deadlines ?? "–"}{" "}
-          <span className="start-overview-unit">{deadlines ? "bald fällig" : "keine"}</span>
+          {deadlines === 0 ? (
+            "Keine"
+          ) : (
+            <>
+              {deadlines ?? "–"} <span className="start-overview-unit">bald fällig</span>
+            </>
+          )}
         </p>
       </div>
       <div>
@@ -120,15 +81,21 @@ function Overview({
             className={
               config.attention
                 ? "start-overview-value start-overview-todo"
-                : "start-overview-value start-overview-ok"
+                : config.neutral
+                  ? "start-overview-value"
+                  : "start-overview-value start-overview-ok"
             }
           >
-            {config.attention ? config.status : "Alles geprüft"}
+            {config.attention || config.neutral ? upperFirst(config.status) : "Alles geprüft"}
           </p>
         </div>
       )}
     </section>
   );
+}
+
+function upperFirst(text: string): string {
+  return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
 export function StartPage({ me, tasks, now = new Date() }: StartPageProps) {
@@ -161,9 +128,6 @@ export function StartPage({ me, tasks, now = new Date() }: StartPageProps) {
             {greeting(now)}, {firstName(me.display_name)}
           </h1>
         </div>
-        <Link to={CATCHUP_PATH} className="button button-secondary">
-          Was ist passiert?
-        </Link>
       </header>
       <Overview tasks={tasks} catchup={catchup} config={config} now={now} />
       <div className="start-columns">

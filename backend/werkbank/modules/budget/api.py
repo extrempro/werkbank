@@ -1,18 +1,21 @@
 """API des Moduls IT-Budget: Konten, Posten, Plan, Verträge, Rechnungen und Statistik."""
 
+import unicodedata
+from collections.abc import Sequence
 from datetime import date, datetime
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request, status
 from fastapi.responses import FileResponse, Response
-from pydantic import BaseModel, Field, field_validator, model_validator
+from pydantic import BaseModel, Field, StrictInt, field_validator, model_validator
 from sqlalchemy import ColumnElement, delete, func, select, update
+from sqlalchemy.dialects.postgresql import insert as pg_insert
 
 from werkbank.core.app_settings import set_setting
 from werkbank.core.audit import write_audit
 from werkbank.core.bodylimit import allow_body
 from werkbank.core.deps import DbDep, SettingsDep, require_roles
-from werkbank.core.models import User
+from werkbank.core.models import AuditLog, User
 from werkbank.core.people import oid_of, user_oids
 from werkbank.core.roles import Role
 from werkbank.core.sessions import CurrentUser, now_utc
@@ -21,12 +24,15 @@ from werkbank.db import Base
 from werkbank.modules.budget.contracts import (
     INTERVALS,
     NOTICE_WARN_DAYS,
+    SHARE_FULL,
     due_dates,
     expected_cents,
     gross_cents,
     is_running,
+    item_shares,
     net_from_gross,
     notice_deadline,
+    split_cents,
     term_end,
     yearly_cents,
 )
@@ -43,11 +49,13 @@ from werkbank.modules.budget.models import (
     BudgetContact,
     BudgetContract,
     BudgetContractItem,
+    BudgetFrame,
     BudgetInvoice,
     BudgetInvoiceLine,
     BudgetItem,
     BudgetItemClosure,
     BudgetPartner,
+    BudgetPlanValue,
     BudgetStatistic,
     BudgetTag,
 )
@@ -56,12 +64,19 @@ from werkbank.modules.budget.plan import (
     ITEM_CLOSED,
     ITEM_INVOICED,
     ITEM_OPEN,
+    PLAN_FIX,
+    PLAN_PLANNED,
+    PLAN_UNPLANNED,
+    PlanBook,
+    PlanType,
     YearLines,
-    expected_in,
     forecast,
     item_status,
+    plan_type_in,
     runs_in,
+    suggest_plan_type,
 )
+from werkbank.modules.budget.planning import PlanLine, load_plan_book, plan_lines
 from werkbank.modules.budget.settings import (
     SETTINGS_KEY,
     YEAR_MAX,
@@ -74,10 +89,14 @@ from werkbank.modules.budget.settings import (
 )
 from werkbank.modules.budget.statistics import (
     CONTRACT_SOON_DAYS,
+    Projection,
     actual_until,
     compare_accounts,
+    contract_weights,
     cutoff_for,
     elapsed_months,
+    plan_status,
+    project_year,
     summarize_contracts,
     summarize_year,
     tag_years,
@@ -123,9 +142,18 @@ def client_ip(request: Request) -> str | None:
     return request.client.host if request.client else None
 
 
+# Zeichen, die in einzeiligen Texten nichts zu suchen haben: Steuerzeichen (auch DEL und C1),
+# Zeilen- und Absatztrenner sowie Steuerzeichen der Schreibrichtung (könnten die Anzeige
+# daneben verfälschen, z. B. Beträge umdrehen).
+_BIDI = frozenset("\u200e\u200f\u202a\u202b\u202c\u202d\u202e\u2066\u2067\u2068\u2069")
+
+
 def _single_line(value: str) -> str:
     value = value.strip()
-    if any(ord(char) < 32 for char in value):
+    if any(
+        ord(char) < 32 or 0x7F <= ord(char) <= 0x9F or char in "\u2028\u2029" or char in _BIDI
+        for char in value
+    ):
         raise ValueError("Keine Zeilenumbrüche oder Steuerzeichen")
     return value
 
@@ -226,6 +254,8 @@ class ItemOut(BaseModel):
     # Zugeordneter Vertrag (höchstens einer)
     contract_id: int | None = None
     contract_title: str | None = None
+    # Monatsposten: gehört zu einem monatlichen Vertrag und läuft nur in einem Geschäftsjahr
+    monthly: bool = False
     # IT-Projekt, zu dem der Posten gehört (höchstens eins)
     project_id: int | None = None
     project_name: str | None = None
@@ -234,6 +264,8 @@ class ItemOut(BaseModel):
     partner_name: str | None = None
     # Rechnungen mit Positionen auf diesem Posten, neueste zuerst
     invoices: list[InvoiceRef] = Field(default_factory=list)
+    # Planart: fix, geplant oder ungeplant
+    plan_type: str = PLAN_PLANNED
     # Zeitpunkt des Anlegens (Sortieren und Gruppieren in der Liste)
     created_at: datetime | None = None
 
@@ -260,6 +292,8 @@ class ItemIn(BaseModel):
     contract_id: int | None = Field(default=None, ge=1)
     # IT-Projekt; None: keins. Ohne Angabe bleibt die Zuordnung beim Ändern.
     project_id: int | None = Field(default=None, ge=1)
+    # Planart; None: beim Anlegen der Vorschlag der Werkbank, beim Ändern bleibt sie.
+    plan_type: PlanType | None = None
 
     @field_validator("name", "note")
     @classmethod
@@ -296,6 +330,10 @@ class OverviewRow(BaseModel):
     # Summe der gebuchten Rechnungspositionen und die Prognose
     actual_cents: int
     forecast_cents: int
+    # Hochrechnung: Ist + noch zu buchende Rechnungen + offene Vertragszahlungen im Jahr
+    pending_cents: int = 0
+    contracts_cents: int = 0
+    projection_cents: int = 0
 
 
 class ItemRow(BaseModel):
@@ -311,6 +349,8 @@ class ItemRow(BaseModel):
     closed_by_invoice: bool = False
     # Zahl der laufenden Verträge, die diesem Posten zugeordnet sind
     contracts: int
+    # Planart in diesem Geschäftsjahr (läuft ein Posten weiter, ab dem zweiten Jahr Fixkosten)
+    plan_type: str = PLAN_PLANNED
 
 
 class Totals(BaseModel):
@@ -330,6 +370,43 @@ class StatusCounts(BaseModel):
     closed: int
 
 
+class PlanTypeOut(BaseModel):
+    plan_type: str
+    # None bei ungeplant: Ungeplantes hat keinen Plan
+    plan_cents: int | None
+    actual_cents: int
+    expected_cents: int
+    items: int
+
+
+class UnplannedOut(BaseModel):
+    id: int
+    number: str
+    name: str
+    partner_name: str | None
+    created_at: datetime
+    expected_cents: int
+
+
+class PlanStatusOut(BaseModel):
+    """Planung und Ist eines Geschäftsjahrs nach Planart, mit Rahmen, Puffer und Spielraum."""
+
+    # Rahmen des Geschäftsjahrs; None, wenn keiner eingetragen ist
+    frame_cents: int | None
+    types: list[PlanTypeOut]
+    # Geplant: Fixkosten und geplant zusätzlich
+    planned_cents: int
+    actual_cents: int
+    # Erwartet bis zum Ende des Jahrs, mit Verträgen ohne Budgetposten
+    expected_cents: int
+    loose_contracts_cents: int
+    # Rahmen minus Geplant (Puffer für Ungeplantes) und Rahmen minus Erwartet (Spielraum)
+    buffer_cents: int | None
+    room_cents: int | None
+    # Zuletzt angelegte ungeplante Posten (höchstens drei)
+    unplanned_recent: list[UnplannedOut]
+
+
 class OverviewOut(BaseModel):
     settings: SettingsOut
     year: int
@@ -343,10 +420,72 @@ class OverviewOut(BaseModel):
     previous: Totals
     actual: Totals
     forecast: Totals
+    # Hochrechnung bis zum Ende des Jahrs: Ist + zu prüfen + offene Vertragszahlungen.
+    # Verträge ohne Budgetposten zählen als laufende Kosten.
+    pending: Totals
+    contracts: Totals
+    projection: Totals
     # Budgetposten dieses Jahres nach Status
     statuses: StatusCounts
     # Rechnungen dieses Jahres, die noch auf die Prüfung warten
     open_invoices: int
+    # Planung und Ist nach Planart
+    plan: PlanStatusOut
+
+
+UNPLANNED_RECENT = 3
+
+
+def _plan_status_out(
+    db: DbDep,
+    items: list[BudgetItem],
+    year: int,
+    lines: dict[tuple[int, int], YearLines],
+    projection: Projection,
+    book: PlanBook,
+) -> PlanStatusOut:
+    status_ = plan_status(items, year, lines, projection, book)
+    frame = effective_frame(db, year)
+    frame_cents = frame.amount_cents if frame is not None else None
+    unplanned = sorted(
+        (
+            item
+            for item in items
+            if plan_type_in(item, year) == PLAN_UNPLANNED and item.id in status_.expected_items
+        ),
+        key=lambda item: (item.created_at, item.id),
+        reverse=True,
+    )[:UNPLANNED_RECENT]
+    return PlanStatusOut(
+        frame_cents=frame_cents,
+        types=[
+            PlanTypeOut(
+                plan_type=kind,
+                plan_cents=None if kind == PLAN_UNPLANNED else entry.plan_cents,
+                actual_cents=entry.actual_cents,
+                expected_cents=entry.expected_cents,
+                items=entry.items,
+            )
+            for kind, entry in status_.types.items()
+        ],
+        planned_cents=status_.planned_cents,
+        actual_cents=status_.actual_cents,
+        expected_cents=status_.expected_cents,
+        loose_contracts_cents=status_.loose_contracts_cents,
+        buffer_cents=None if frame_cents is None else frame_cents - status_.planned_cents,
+        room_cents=None if frame_cents is None else frame_cents - status_.expected_cents,
+        unplanned_recent=[
+            UnplannedOut(
+                id=item.id,
+                number=item_number(item.number_year, item.number_seq),
+                name=item.name,
+                partner_name=item.partner.name if item.partner is not None else None,
+                created_at=item.created_at,
+                expected_cents=status_.expected_items[item.id],
+            )
+            for item in unplanned
+        ],
+    )
 
 
 def settings_out(settings: BudgetSettings) -> SettingsOut:
@@ -371,7 +510,7 @@ def account_out(row: BudgetAccount) -> AccountOut:
     )
 
 
-def _totals(rows: list[tuple[str, int | None]]) -> Totals:
+def _totals(rows: Sequence[tuple[str, int | None]]) -> Totals:
     running = sum(amount or 0 for kind, amount in rows if kind == KIND_RUNNING)
     investment = sum(amount or 0 for kind, amount in rows if kind == KIND_INVESTMENT)
     return Totals(
@@ -413,6 +552,161 @@ def update_settings(request: Request, body: SettingsIn, user: Manager, db: DbDep
     )
     db.commit()
     return settings_out(load_settings(db))
+
+
+# --- Rahmen je Geschäftsjahr ---
+
+FrameYear = Annotated[int, Path(ge=YEAR_MIN, le=YEAR_MAX)]
+
+
+class FrameOut(BaseModel):
+    year: int
+    name: str
+    # Gesamtsumme, die das IT-Budget im Geschäftsjahr ausgeben darf (brutto, in Cent)
+    amount_cents: int
+    note: str
+    updated_at: datetime
+    # Wer zuletzt geändert hat und der Betrag davor (selten, aber nachvollziehbar)
+    updated_by_name: str | None = None
+    updated_by_oid: str | None = None
+    previous_cents: int | None = None
+
+
+class FrameIn(BaseModel):
+    amount_cents: int = Field(ge=0, le=AMOUNT_MAX)
+    note: str = Field(default="", max_length=500)
+
+    @field_validator("note")
+    @classmethod
+    def plain(cls, value: str) -> str:
+        return _visible_text(_single_line(value))
+
+
+def effective_frame(db: DbDep, year: int) -> BudgetFrame | None:
+    """Rahmen, der im Geschäftsjahr gilt: der eigene, sonst der des letzten Jahrs davor.
+
+    Der Rahmen ist ein fester Betrag und ändert sich selten; er gilt weiter, bis jemand für ein
+    späteres Jahr einen anderen einträgt.
+    """
+    return db.scalars(
+        select(BudgetFrame)
+        .where(BudgetFrame.year <= year)
+        .order_by(BudgetFrame.year.desc())
+        .limit(1)
+    ).first()
+
+
+def _frame_previous(db: DbDep, year: int) -> int | None:
+    """Betrag vor der letzten Änderung des Rahmens (aus dem Audit-Log), None ohne Änderung."""
+    details = db.scalar(
+        select(AuditLog.details)
+        .where(
+            AuditLog.module == MODULE,
+            AuditLog.action == "budget.rahmen_gesetzt",
+            AuditLog.object_type == "rahmen",
+            AuditLog.object_id == str(year),
+        )
+        .order_by(AuditLog.occurred_at.desc(), AuditLog.id.desc())
+        .limit(1)
+    )
+    before = details.get("vorher") if isinstance(details, dict) else None
+    amount = before.get("amount_cents") if isinstance(before, dict) else None
+    return amount if isinstance(amount, int) else None
+
+
+def frame_out(db: DbDep, row: BudgetFrame, start_month: int) -> FrameOut:
+    name: str | None = None
+    oid: str | None = None
+    if row.updated_by is not None:
+        user = db.get(User, row.updated_by)
+        name = user.display_name if user is not None else None
+        oid = oid_of(user_oids(db, [row.updated_by]), row.updated_by)
+    return FrameOut(
+        year=row.year,
+        name=fiscal_year_name(row.year, start_month),
+        amount_cents=row.amount_cents,
+        note=row.note,
+        updated_at=row.updated_at,
+        updated_by_name=name,
+        updated_by_oid=oid,
+        previous_cents=_frame_previous(db, row.year),
+    )
+
+
+@router.get("/frames")
+def list_frames(user: Reader, db: DbDep) -> list[FrameOut]:
+    """Alle eingetragenen Rahmen, neuestes Geschäftsjahr zuerst."""
+    start_month = load_settings(db).start_month
+    rows = db.scalars(select(BudgetFrame).order_by(BudgetFrame.year.desc())).all()
+    return [frame_out(db, row, start_month) for row in rows]
+
+
+@router.put("/frames/{year}")
+def set_frame(
+    request: Request, year: FrameYear, body: FrameIn, user: Manager, db: DbDep
+) -> FrameOut:
+    """Trägt den Rahmen eines Geschäftsjahrs ein oder ändert ihn, auch für künftige Jahre.
+
+    Gleichzeitige Anfragen für dasselbe Jahr: Einfügen oder Ändern in einem Schritt (kein 500).
+    """
+    existing = db.scalars(
+        select(BudgetFrame).where(BudgetFrame.year == year).with_for_update()
+    ).first()
+    before = (
+        None if existing is None else {"amount_cents": existing.amount_cents, "note": existing.note}
+    )
+    values = {
+        "amount_cents": body.amount_cents,
+        "note": body.note,
+        "updated_by": user.user_id,
+        "updated_at": now_utc(),
+    }
+    db.execute(
+        pg_insert(BudgetFrame)
+        .values(year=year, **values)
+        .on_conflict_do_update(index_elements=[BudgetFrame.year], set_=values)
+    )
+    db.expire_all()
+    row = db.get(BudgetFrame, year)
+    if row is None:  # pragma: no cover - gerade geschrieben
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Nicht gefunden")
+    write_audit(
+        db,
+        module=MODULE,
+        action="budget.rahmen_gesetzt",
+        user_id=user.user_id,
+        object_type="rahmen",
+        object_id=str(year),
+        ip=client_ip(request),
+        details={
+            "vorher": before,
+            "nachher": {"amount_cents": body.amount_cents, "note": body.note},
+        },
+    )
+    db.commit()
+    return frame_out(db, row, load_settings(db).start_month)
+
+
+@router.delete("/frames/{year}")
+def delete_frame(request: Request, year: FrameYear, user: Manager, db: DbDep) -> dict[str, bool]:
+    # Nur wer wirklich löscht, bekommt 200 und einen Audit-Eintrag (gleichzeitige Anfragen: 404).
+    amount = db.scalar(
+        delete(BudgetFrame).where(BudgetFrame.year == year).returning(BudgetFrame.amount_cents)
+    )
+    if amount is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Nicht gefunden")
+    write_audit(
+        db,
+        module=MODULE,
+        action="budget.rahmen_entfernt",
+        user_id=user.user_id,
+        object_type="rahmen",
+        object_id=str(year),
+        ip=client_ip(request),
+        details={"amount_cents": amount},
+    )
+    db.commit()
+    return {"deleted": True}
 
 
 def _accounts(db: DbDep) -> list[BudgetAccount]:
@@ -525,6 +819,9 @@ def item_out(
         status=status_text,
         contract_id=contract.id if contract else None,
         contract_title=contract.title if contract else None,
+        monthly=contract is not None
+        and contract.interval == "monatlich"
+        and row.end_year == row.start_year,
         project_id=row.project_id,
         project_name=(
             projects.get(row.project_id)
@@ -534,6 +831,7 @@ def item_out(
         partner_id=row.partner_id,
         partner_name=row.partner.name if row.partner is not None else None,
         invoices=(invoices or {}).get(row.id, []),
+        plan_type=row.plan_type,
         created_at=row.created_at,
     )
 
@@ -640,6 +938,7 @@ def _overview(db: DbDep, year: int) -> OverviewOut:
     first_day, last_day = fiscal_year_range(year, settings.start_month)
     lines = _year_lines(db, [year], settings.start_month)
     today = now_utc().date()
+    book = load_plan_book(db, [year, year - 1], settings.start_month)
     contracts: dict[int, int] = {}
     linked = _contract_items(db)
     for contract in db.scalars(select(BudgetContract)).all():
@@ -663,7 +962,8 @@ def _overview(db: DbDep, year: int) -> OverviewOut:
     invoices = item_invoices(db)
     items: list[ItemRow] = []
     for item in _items(db, accounts):
-        expected = expected_in(item, year)
+        # Geplant: Ungeplantes hat keinen Plan (Planart)
+        expected = book.plan(item, year)
         year_lines = lines.get((item.id, year))
         status_text = item_status(item, year, year_lines)
         spent = year_lines.actual_cents if year_lines else 0
@@ -685,30 +985,44 @@ def _overview(db: DbDep, year: int) -> OverviewOut:
                     invoices=invoices,
                 ),
                 expected_cents=expected,
-                previous_cents=expected_in(item, year - 1),
+                previous_cents=book.plan(item, year - 1),
                 actual_cents=spent,
                 forecast_cents=forecast(expected, spent, closed),
                 status=status_text,
                 closed_by_hand=bool(year_lines and year_lines.closed_by_hand),
                 closed_by_invoice=bool(year_lines and year_lines.closed_by_invoice),
                 contracts=contracts.get(item.id, 0),
+                plan_type=plan_type_in(item, year),
             )
         )
+    all_items = _items(db, accounts)
+    projection = project_year(db, all_items, year, settings.start_month, today)
     rows = []
     for account in accounts.values():
         own = [entry for entry in items if entry.item.account_id == account.id]
         # Stillgelegte Konten erscheinen nur, solange sie Posten in diesem Jahr haben.
         if not account.active and not own:
             continue
+        actual = sum(entry.actual_cents for entry in own)
+        pending = projection.pending.get(account.id, 0)
+        contracts_rest = projection.contracts.get(account.id, 0)
         rows.append(
             OverviewRow(
                 account=account_out(account),
                 expected_cents=_sum([entry.expected_cents for entry in own]),
                 previous_cents=_sum([entry.previous_cents for entry in own]),
-                actual_cents=sum(entry.actual_cents for entry in own),
+                actual_cents=actual,
                 forecast_cents=sum(entry.forecast_cents for entry in own),
+                pending_cents=pending,
+                contracts_cents=contracts_rest,
+                projection_cents=actual + pending + contracts_rest,
             )
         )
+    # Verträge ohne Budgetposten: kein Konto, zählen als laufende Kosten
+    loose = projection.contracts.get(None, 0)
+    contract_totals = _totals(
+        [(row.account.kind, row.contracts_cents) for row in rows] + [(KIND_RUNNING, loose)]
+    )
     start_years = set(db.scalars(select(BudgetItem.start_year).distinct()).all())
     years = sorted(
         {*start_years, *range(out.current_year - 5, out.current_year + PLAN_AHEAD + 1), year},
@@ -732,12 +1046,18 @@ def _overview(db: DbDep, year: int) -> OverviewOut:
         previous=_totals([(row.account.kind, row.previous_cents) for row in rows]),
         actual=_totals([(row.account.kind, row.actual_cents) for row in rows]),
         forecast=_totals([(row.account.kind, row.forecast_cents) for row in rows]),
+        pending=_totals([(row.account.kind, row.pending_cents) for row in rows]),
+        contracts=contract_totals,
+        projection=_totals(
+            [(row.account.kind, row.projection_cents) for row in rows] + [(KIND_RUNNING, loose)]
+        ),
         statuses=StatusCounts(
             open=states.count(ITEM_OPEN),
             invoiced=states.count(ITEM_INVOICED),
             closed=states.count(ITEM_CLOSED),
         ),
         open_invoices=open_invoices,
+        plan=_plan_status_out(db, all_items, year, lines, projection, book),
     )
 
 
@@ -750,7 +1070,8 @@ def overview(user: Reader, db: DbDep, year: YearQuery = None) -> OverviewOut:
 
 # --- Budgetposten ---
 
-ItemId = Annotated[int, Path(ge=1)]
+# Obergrenze wie die Spalte (integer), sonst meldet die Datenbank einen Überlauf
+ItemId = Annotated[int, Path(ge=1, le=2**31 - 1)]
 
 
 def _check_item(db: DbDep, body: ItemIn, own_id: int | None) -> None:
@@ -859,8 +1180,46 @@ def list_items(user: Reader, db: DbDep, year: YearQuery = None) -> list[ItemOut]
     ]
 
 
-def _set_item_contract(db: DbDep, item_id: int, contract_id: int | None) -> None:
-    """Ordnet dem Budgetposten einen Vertrag zu oder löst die Zuordnung (None)."""
+def _reset_shares(
+    db: DbDep, contract_id: int, user: CurrentUser, request: Request, reason: str
+) -> None:
+    """Eigene Anteile gelten nicht mehr, wenn sich die Posten eines Vertrags außerhalb der
+    Vertragsmaske ändern: alle Posten des Vertrags wieder automatisch, mit Audit am Vertrag."""
+    rows = db.scalars(
+        select(BudgetContractItem).where(BudgetContractItem.contract_id == contract_id)
+    ).all()
+    if not any(row.share_bp is not None for row in rows):
+        return
+    before = {row.item_id: row.share_bp for row in rows}
+    for row in rows:
+        row.share_bp = None
+    write_audit(
+        db,
+        module=MODULE,
+        action="budget.vertrag_anteile_zurueckgesetzt",
+        user_id=user.user_id,
+        object_type="vertrag",
+        object_id=str(contract_id),
+        ip=client_ip(request),
+        details={"vorher": before, "grund": reason},
+    )
+    db.flush()
+
+
+def _set_item_contract(
+    db: DbDep, item_id: int, contract_id: int | None, user: CurrentUser, request: Request
+) -> None:
+    """Ordnet dem Budgetposten einen Vertrag zu oder löst die Zuordnung (None).
+
+    Bleibt der Vertrag gleich, ändert sich nichts. Sonst gelten bei beiden Verträgen wieder
+    automatische Anteile.
+    """
+    current = _item_contract_id(db, item_id)
+    if current == contract_id:
+        return
+    for affected in (current, contract_id):
+        if affected is not None:
+            _reset_shares(db, affected, user, request, "Posten am Budgetposten geändert")
     db.execute(delete(BudgetContractItem).where(BudgetContractItem.item_id == item_id))
     if contract_id is not None:
         db.add(BudgetContractItem(contract_id=contract_id, item_id=item_id))
@@ -896,6 +1255,7 @@ def _item_details(row: BudgetItem) -> dict[str, object]:
         "active": row.active,
         "tags": list(row.tags),
         "project_id": row.project_id,
+        "plan_type": row.plan_type,
     }
 
 
@@ -924,6 +1284,13 @@ def _apply_item(db: DbDep, row: BudgetItem, body: ItemIn) -> None:
     row.end_year = body.end_year
     row.note = body.note
     row.active = body.active
+    if body.plan_type is not None:
+        row.plan_type = body.plan_type
+    elif row.id is None:
+        current = fiscal_year_of(now_utc().date(), load_settings(db).start_month)
+        row.plan_type = suggest_plan_type(
+            row.start_year, row.end_year, body.contract_id is not None, current
+        )
 
 
 @router.post("/items", status_code=status.HTTP_201_CREATED)
@@ -935,7 +1302,7 @@ def create_item(request: Request, body: ItemIn, user: Editor, db: DbDep) -> Item
     assign_item_number(db, row)
     db.add(row)
     db.flush()
-    _set_item_contract(db, row.id, body.contract_id)
+    _set_item_contract(db, row.id, body.contract_id, user, request)
     write_audit(
         db,
         module=MODULE,
@@ -964,7 +1331,7 @@ def update_item(
     if "project_id" in body.model_fields_set:
         row.project_id = body.project_id
     if "contract_id" in body.model_fields_set:
-        _set_item_contract(db, row.id, body.contract_id)
+        _set_item_contract(db, row.id, body.contract_id, user, request)
     write_audit(
         db,
         module=MODULE,
@@ -1226,6 +1593,8 @@ class ContractItemOut(BaseModel):
     account_name: str
     # Rechnungen des Postens, neueste zuerst
     invoices: list[InvoiceRef] = Field(default_factory=list)
+    # Anteil an den Kosten des Vertrags in Hundertstel Prozent (automatisch oder eigener)
+    share_bp: int = 0
 
 
 class ContractOut(BaseModel):
@@ -1235,6 +1604,8 @@ class ContractOut(BaseModel):
     partner_name: str
     # Zugeordnete Budgetposten
     items: list[ContractItemOut]
+    # Eigene Anteile je Posten; sonst automatisch nach den Beträgen der Posten
+    shares_manual: bool = False
     # Rechnungssteller, wenn er vom Vertragspartner abweicht
     invoicer_id: int | None
     invoicer_name: str | None
@@ -1266,7 +1637,7 @@ class ContractOut(BaseModel):
     deadline_soon: bool
     # Soll: Zahlungen, die im gewählten Geschäftsjahr fällig werden (bis zur Kündigung)
     current_year_cents: int
-    # Ist: gebuchte Rechnungen der zugeordneten Posten, die im Geschäftsjahr abgeschlossen sind
+    # Ist: gebuchte Rechnungen der zugeordneten Posten im Geschäftsjahr
     year_actual_cents: int
     # So viele der zugeordneten Posten sind im Geschäftsjahr abgeschlossen
     closed_items: int
@@ -1286,6 +1657,9 @@ class ContractIn(BaseModel):
     partner_id: int = Field(ge=1)
     # Zugeordnete Budgetposten; ein Vertrag kann auch ohne Posten bestehen.
     item_ids: list[int] = Field(default_factory=list, max_length=50)
+    # Eigene Anteile in Hundertstel Prozent je Posten (zusammen 10000); None: automatisch
+    # nach den Beträgen der Posten
+    shares: dict[int, StrictInt] | None = Field(default=None, max_length=50)
     invoicer_id: int | None = Field(default=None, ge=1)
     dpa_status: Literal["vorhanden", "fehlt", "nicht_erforderlich"] = "nicht_erforderlich"
     number: str = Field(default="", max_length=60)
@@ -1322,6 +1696,18 @@ class ContractIn(BaseModel):
             raise ValueError("Ungültiger Budgetposten")
         return list(dict.fromkeys(value))
 
+    @model_validator(mode="after")
+    def shares_fit(self) -> ContractIn:
+        if self.shares is None:
+            return self
+        if set(self.shares) != set(self.item_ids):
+            raise ValueError("Die Anteile passen nicht zu den Budgetposten")
+        if any(not 0 <= share <= SHARE_FULL for share in self.shares.values()):
+            raise ValueError("Ein Anteil liegt nicht zwischen 0 und 100 %")
+        if self.item_ids and sum(self.shares.values()) != SHARE_FULL:
+            raise ValueError("Die Anteile ergeben zusammen nicht 100 %")
+        return self
+
     @field_validator("interval")
     @classmethod
     def known_interval(cls, value: str) -> str:
@@ -1345,12 +1731,27 @@ def contract_out(
     today: date,
     year_range: tuple[date, date],
     item_ids: list[int],
-    actuals: dict[int, int] | None = None,
+    actuals: tuple[dict[int, int], set[int]] | None = None,
     invoices: dict[int, list[InvoiceRef]] | None = None,
+    shares: dict[int, int | None] | None = None,
+    year: int | None = None,
 ) -> ContractOut:
     deadline = notice_deadline(row, today)
     days = (deadline - today).days if deadline is not None else None
     partner = partners.get(row.partner_id)
+    booked, closed = actuals if actuals is not None else ({}, set())
+    own = shares or {}
+    present = [item_id for item_id in item_ids if item_id in items]
+    links = [(item_id, own.get(item_id), items[item_id].amount_cents) for item_id in present]
+    # Anteile im gewählten Geschäftsjahr nach derselben Regel wie die Hochrechnung
+    effective = (
+        item_shares(links)
+        if year is None
+        else split_cents(
+            SHARE_FULL,
+            contract_weights([(items[item_id], own.get(item_id)) for item_id in present], year),
+        )
+    )
     linked: list[ContractItemOut] = []
     for item_id in item_ids:
         item = items.get(item_id)
@@ -1365,6 +1766,7 @@ def contract_out(
                 account_number=account.number if account else "",
                 account_name=account.name if account else "",
                 invoices=(invoices or {}).get(item.id, []),
+                share_bp=effective.get(item.id, 0),
             )
         )
     linked.sort(key=lambda entry: (entry.account_number, entry.name.lower(), entry.id))
@@ -1376,6 +1778,7 @@ def contract_out(
         partner_id=row.partner_id,
         partner_name=partner.name if partner else "",
         items=linked,
+        shares_manual=bool(links) and all(share is not None for _, share, _ in links),
         invoicer_id=row.invoicer_id,
         invoicer_name=invoicer.name if invoicer else None,
         dpa_status=row.dpa_status,
@@ -1398,8 +1801,8 @@ def contract_out(
         days_to_deadline=days,
         deadline_soon=running and days is not None and 0 <= days <= NOTICE_WARN_DAYS,
         current_year_cents=expected_cents(row, *year_range),
-        year_actual_cents=sum((actuals or {}).get(item_id, 0) for item_id in item_ids),
-        closed_items=sum(1 for item_id in item_ids if item_id in (actuals or {})),
+        year_actual_cents=sum(booked.get(item_id, 0) for item_id in item_ids),
+        closed_items=sum(1 for item_id in item_ids if item_id in closed),
     )
 
 
@@ -1436,14 +1839,38 @@ def _contract_items(db: DbDep) -> dict[int, list[int]]:
     return linked
 
 
-def _contract_actuals(db: DbDep, year: int) -> dict[int, int]:
-    """Ist je Budgetposten, der im Geschäftsjahr abgeschlossen ist (gebuchte Rechnungen)."""
+def _contract_shares(db: DbDep) -> dict[int, dict[int, int | None]]:
+    """Eigene Anteile je Vertrag und Posten (None: automatisch)."""
+    out: dict[int, dict[int, int | None]] = {}
+    for entry in db.scalars(select(BudgetContractItem)).all():
+        out.setdefault(entry.contract_id, {})[entry.item_id] = entry.share_bp
+    return out
+
+
+def _manual_shares(shares: dict[int, int | None] | None) -> dict[int, int] | None:
+    """Eigene Anteile wie in der Anfrage: alle gesetzt, sonst None (automatisch)."""
+    if not shares or any(share is None for share in shares.values()):
+        return None
+    return {item_id: share for item_id, share in shares.items() if share is not None}
+
+
+def _contract_actuals(db: DbDep, year: int) -> tuple[dict[int, int], set[int]]:
+    """Ist je Budgetposten im Geschäftsjahr (gebuchte Rechnungen) und die abgeschlossenen Posten.
+
+    Das Ist zählt wie überall im IT-Budget mit der Buchung, nicht erst mit dem Abschluss.
+    """
     lines = _year_lines(db, [year], load_settings(db).start_month)
-    return {
+    actuals = {
         item_id: entry.actual_cents
+        for (item_id, line_year), entry in lines.items()
+        if line_year == year
+    }
+    closed = {
+        item_id
         for (item_id, line_year), entry in lines.items()
         if line_year == year and entry.closed
     }
+    return actuals, closed
 
 
 def _one_contract(db: DbDep, row: BudgetContract) -> ContractOut:
@@ -1460,6 +1887,8 @@ def _one_contract(db: DbDep, row: BudgetContract) -> ContractOut:
         linked,
         _contract_actuals(db, year),
         item_invoices(db),
+        _contract_shares(db).get(row.id),
+        year,
     )
 
 
@@ -1501,11 +1930,14 @@ def _check_contract(db: DbDep, body: ContractIn, own_id: int | None) -> None:
         )
 
 
-def _link_items(db: DbDep, contract_id: int, item_ids: list[int]) -> None:
-    """Ersetzt die zugeordneten Budgetposten eines Vertrags."""
+def _link_items(
+    db: DbDep, contract_id: int, item_ids: list[int], shares: dict[int, int] | None = None
+) -> None:
+    """Ersetzt die zugeordneten Budgetposten eines Vertrags samt eigenen Anteilen."""
     db.execute(delete(BudgetContractItem).where(BudgetContractItem.contract_id == contract_id))
     for item_id in item_ids:
-        db.add(BudgetContractItem(contract_id=contract_id, item_id=item_id))
+        share = shares.get(item_id) if shares is not None else None
+        db.add(BudgetContractItem(contract_id=contract_id, item_id=item_id, share_bp=share))
 
 
 def _apply_contract(row: BudgetContract, body: ContractIn) -> None:
@@ -1536,6 +1968,7 @@ def _contract_details(body: ContractIn) -> dict[str, object]:
         "title": body.title,
         "partner_id": body.partner_id,
         "item_ids": body.item_ids,
+        "shares": body.shares,
         "net_cents": body.net_cents,
         "tax_rate_bp": body.tax_rate_bp,
         "interval": body.interval,
@@ -1555,6 +1988,7 @@ def list_contracts(user: Reader, db: DbDep, year: YearQuery = None) -> ContractL
     linked = _contract_items(db)
     actuals = _contract_actuals(db, chosen)
     invoices = item_invoices(db)
+    shares = _contract_shares(db)
     entries = [
         contract_out(
             row,
@@ -1566,6 +2000,8 @@ def list_contracts(user: Reader, db: DbDep, year: YearQuery = None) -> ContractL
             linked.get(row.id, []),
             actuals,
             invoices,
+            shares.get(row.id),
+            chosen,
         )
         for row in db.scalars(select(BudgetContract)).all()
     ]
@@ -1600,7 +2036,7 @@ def create_contract(request: Request, body: ContractIn, user: Editor, db: DbDep)
     _apply_contract(row, body)
     db.add(row)
     db.flush()
-    _link_items(db, row.id, body.item_ids)
+    _link_items(db, row.id, body.item_ids, body.shares)
     db.flush()
     write_audit(
         db,
@@ -1627,13 +2063,14 @@ def update_contract(
     before = {
         "title": row.title,
         "item_ids": _contract_items(db).get(row.id, []),
+        "shares": _manual_shares(_contract_shares(db).get(row.id)),
         "amount_cents": row.amount_cents,
         "interval": row.interval,
         "ends_on": row.ends_on.isoformat() if row.ends_on else None,
         "cancelled_to": row.cancelled_to.isoformat() if row.cancelled_to else None,
     }
     _apply_contract(row, body)
-    _link_items(db, row.id, body.item_ids)
+    _link_items(db, row.id, body.item_ids, body.shares)
     db.flush()
     write_audit(
         db,
@@ -1736,6 +2173,7 @@ def create_monthly_items(
             note=f"Monatsposten aus dem Vertrag {row.title}"[:500],
             tags=[],
             active=True,
+            plan_type=PLAN_FIX,
         )
         assign_item_number(db, item)
         db.add(item)
@@ -1743,6 +2181,8 @@ def create_monthly_items(
         db.add(BudgetContractItem(contract_id=row.id, item_id=item.id))
         taken.add(name.casefold())
         created.append(item)
+    if created:
+        _reset_shares(db, row.id, user, request, "Monatsposten angelegt")
     write_audit(
         db,
         module=MODULE,
@@ -2042,6 +2482,7 @@ class SuggestionLineOut(BaseModel):
     closes_item: bool
     contract_title: str | None
     partner_id: int | None
+    partner_name: str | None
 
 
 class SuggestionOut(BaseModel):
@@ -2127,6 +2568,7 @@ def invoice_suggestion(
                 closes_item=contract is None,
                 contract_title=contract.title if contract else None,
                 partner_id=row.partner_id,
+                partner_name=row.partner.name if row.partner else None,
             )
         )
     partner_ids = {line.partner_id for line in lines}
@@ -2224,6 +2666,214 @@ def update_invoice(
     return _invoice_rows(db, [row])[0]
 
 
+class BatchRowIn(BaseModel):
+    """Eine Zeile der Schnellerfassung: ein Budgetposten, eine eigene Rechnung."""
+
+    item_id: int = Field(ge=1)
+    number: str = Field(min_length=1, max_length=80)
+    invoice_date: date
+    # Betrag laut Beleg, brutto; der Steuersatz kommt aus dem Budgetposten.
+    gross_cents: int = Field(ge=0, le=2 * AMOUNT_MAX)
+
+    @field_validator("number")
+    @classmethod
+    def plain(cls, value: str) -> str:
+        value = _single_line(value)
+        if not value:
+            raise ValueError("Darf nicht leer sein")
+        return value
+
+    @field_validator("invoice_date")
+    @classmethod
+    def in_range(cls, value: date) -> date:
+        if not DATE_MIN <= value <= DATE_MAX:
+            raise ValueError("Das Datum liegt außerhalb des erlaubten Bereichs")
+        return value
+
+
+class BatchIn(BaseModel):
+    rows: list[BatchRowIn] = Field(min_length=1, max_length=LINES_MAX)
+
+
+class BatchRowOut(BaseModel):
+    # Stelle der Zeile in der Anfrage, ab 0
+    index: int
+    item_id: int
+    item_number: str
+    # Warum die Zeile nicht erfasst wird; None: geht
+    problem: str | None
+    # Hinweise, die das Erfassen nicht verhindern (z. B. Posten schon abgeschlossen)
+    notes: list[str]
+    # Nur nach dem Erfassen: die neue Rechnung
+    invoice_id: int | None = None
+
+
+class BatchOut(BaseModel):
+    rows: list[BatchRowOut]
+    # Zahl der Zeilen, die erfasst werden (Vorschau) bzw. erfasst wurden
+    ready: int
+    # Status der neuen Rechnungen: Der Budgetverwalter bucht sofort.
+    status: str
+
+
+def _batch_check(
+    db: DbDep, body: BatchIn
+) -> tuple[list[BatchRowOut], dict[int, BudgetItem], dict[int, BudgetPartner]]:
+    """Prüft jede Zeile der Schnellerfassung für sich; gespeichert wird nichts."""
+    settings = load_settings(db)
+    ids = {row.item_id for row in body.rows}
+    items = {row.id: row for row in db.scalars(select(BudgetItem).where(BudgetItem.id.in_(ids)))}
+    partner_ids = {item.partner_id for item in items.values() if item.partner_id is not None}
+    partners = {
+        row.id: row
+        for row in db.scalars(select(BudgetPartner).where(BudgetPartner.id.in_(partner_ids)))
+    }
+    numbers = {row.number.lower() for row in body.rows}
+    taken = {
+        (invoicer_id, number.lower())
+        for invoicer_id, number in db.execute(
+            select(BudgetInvoice.invoicer_id, BudgetInvoice.number).where(
+                BudgetInvoice.invoicer_id.in_(partner_ids),
+                func.lower(BudgetInvoice.number).in_(numbers),
+            )
+        ).all()
+    }
+    years = sorted({fiscal_year_of(row.invoice_date, settings.start_month) for row in body.rows})
+    closed = _year_lines(db, years, settings.start_month)
+    seen: set[tuple[int, str]] = set()
+    out: list[BatchRowOut] = []
+    for index, row in enumerate(body.rows):
+        item = items.get(row.item_id)
+        problem: str | None = None
+        notes: list[str] = []
+        number = item_number(item.number_year, item.number_seq) if item else ""
+        partner = partners.get(item.partner_id) if item and item.partner_id else None
+        key = (item.partner_id or 0, row.number.lower()) if item else (0, "")
+        year = fiscal_year_of(row.invoice_date, settings.start_month)
+        if item is None:
+            problem = "Den Budgetposten gibt es nicht."
+        elif partner is None:
+            problem = "Der Budgetposten hat keinen Partner. Trag ihn am Posten ein."
+        elif not (partner.active and partner.is_invoicer):
+            problem = f"{partner.name} ist nicht als Rechnungssteller freigegeben."
+        elif key in taken:
+            problem = f"Die Rechnung {row.number} von {partner.name} gibt es schon."
+        elif key in seen:
+            problem = f"Die Rechnung {row.number} von {partner.name} steht doppelt in der Liste."
+        if item is not None:
+            entry = closed.get((item.id, year))
+            if entry is not None and entry.closed:
+                notes.append(f"{number} ist für dieses Geschäftsjahr schon abgeschlossen.")
+            if not item.active:
+                notes.append(f"{number} ist stillgelegt.")
+        if problem is None:
+            seen.add(key)
+        out.append(
+            BatchRowOut(
+                index=index,
+                item_id=row.item_id,
+                item_number=number,
+                problem=problem,
+                notes=notes,
+            )
+        )
+    return out, items, partners
+
+
+def _batch_status(user: CurrentUser) -> str:
+    return STATUS_BOOKED if user.has_any_role(Role.BUDGET_MANAGER) else STATUS_OPEN
+
+
+@router.post("/invoices/batch/preview")
+def preview_invoice_batch(body: BatchIn, user: Editor, db: DbDep) -> BatchOut:
+    """Vorschau der Schnellerfassung: welche Zeilen erfasst werden und welche nicht, mit Grund."""
+    rows, _, _ = _batch_check(db, body)
+    return BatchOut(
+        rows=rows,
+        ready=sum(1 for row in rows if row.problem is None),
+        status=_batch_status(user),
+    )
+
+
+@router.post("/invoices/batch")
+def create_invoice_batch(request: Request, body: BatchIn, user: Editor, db: DbDep) -> BatchOut:
+    """Schnellerfassung: je Zeile eine eigene Rechnung mit einer Position auf ihrem Budgetposten.
+
+    Rechnungssteller ist der Partner des Postens, der Steuersatz der des Postens. Zeilen, die
+    nicht gehen, werden übersprungen und mit Grund zurückgegeben; die übrigen werden erfasst.
+    """
+    rows, items, _ = _batch_check(db, body)
+    with_contract = set(_item_contracts(db))
+    # „Projekt“ und „jährlich“ wie bei der letzten Position des Postens; sonst aus dem Posten
+    last_flags: dict[int, tuple[bool, bool]] = {}
+    for item_id, is_project, is_yearly in db.execute(
+        select(BudgetInvoiceLine.item_id, BudgetInvoiceLine.is_project, BudgetInvoiceLine.is_yearly)
+        .where(BudgetInvoiceLine.item_id.in_(items))
+        .order_by(BudgetInvoiceLine.id)
+    ).all():
+        last_flags[item_id] = (is_project, is_yearly)
+    state = _batch_status(user)
+    created = 0
+    for result, row in zip(rows, body.rows, strict=True):
+        if result.problem is not None:
+            continue
+        item = items[row.item_id]
+        is_project, is_yearly = last_flags.get(item.id, (item.project_id is not None, False))
+        net = net_from_gross(row.gross_cents, item.tax_rate_bp)
+        invoice = BudgetInvoice(
+            status=state,
+            created_by=user.user_id,
+            invoicer_id=item.partner_id,
+            number=row.number,
+            internal_number="",
+            invoice_date=row.invoice_date,
+            net_cents=net,
+            gross_cents=row.gross_cents,
+            lines=[
+                BudgetInvoiceLine(
+                    position=0,
+                    item_id=item.id,
+                    net_cents=net,
+                    tax_rate_bp=item.tax_rate_bp,
+                    gross_cents=row.gross_cents,
+                    description=item.name[:200],
+                    is_project=is_project,
+                    is_yearly=is_yearly,
+                    closes_item=item.id not in with_contract,
+                )
+            ],
+        )
+        if state == STATUS_BOOKED:
+            invoice.booked_by = user.user_id
+            invoice.booked_at = now_utc()
+        db.add(invoice)
+        db.flush()
+        write_audit(
+            db,
+            module=MODULE,
+            action="budget.rechnung_erfasst",
+            user_id=user.user_id,
+            object_type="rechnung",
+            object_id=str(invoice.id),
+            ip=client_ip(request),
+            details={**_invoice_details(invoice), "schnellerfassung": True},
+        )
+        result.invoice_id = invoice.id
+        created += 1
+    write_audit(
+        db,
+        module=MODULE,
+        action="budget.rechnungen_schnellerfasst",
+        user_id=user.user_id,
+        object_type="rechnung",
+        object_id=None,
+        ip=client_ip(request),
+        details={"zeilen": len(rows), "erfasst": created, "uebersprungen": len(rows) - created},
+    )
+    db.commit()
+    return BatchOut(rows=rows, ready=created, status=state)
+
+
 @router.post("/invoices/{invoice_id}/book")
 def book_invoice(request: Request, invoice_id: InvoiceId, user: Manager, db: DbDep) -> InvoiceOut:
     """Prüft und bucht eine Rechnung; erst danach zählt sie zum Ist."""
@@ -2309,8 +2959,19 @@ def partner_detail(partner_id: PartnerId, user: Reader, db: DbDep) -> PartnerDet
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Nicht gefunden")
     partners, accounts, items, today, year_range, _ = _contract_context(db)
     linked = _contract_items(db)
+    shares = _contract_shares(db)
     contracts = [
-        contract_out(entry, partners, accounts, items, today, year_range, linked.get(entry.id, []))
+        contract_out(
+            entry,
+            partners,
+            accounts,
+            items,
+            today,
+            year_range,
+            linked.get(entry.id, []),
+            shares=shares.get(entry.id),
+            year=fiscal_year_of(today, load_settings(db).start_month),
+        )
         for entry in db.scalars(
             select(BudgetContract).where(
                 (BudgetContract.partner_id == row.id) | (BudgetContract.invoicer_id == row.id)
@@ -2548,8 +3209,8 @@ def delete_partner(
     in_software = software_using_partner(db, row.id)
     if in_software:
         raise _blocked(
-            f"Der Partner wird bei {in_software} Software verwendet (Hersteller, Ansprechpartner "
-            "oder Nachweise). Bitte dort erst ändern oder den Partner stilllegen."
+            f"Der Partner wird bei {in_software} Software oder Laufwerk(en) verwendet (Hersteller, "
+            "Ansprechpartner oder Nachweise). Bitte dort erst ändern oder den Partner stilllegen."
         )
     if contracts or invoices or items:
         raise _blocked(
@@ -2651,13 +3312,15 @@ def _planning(db: DbDep, start: int | None) -> PlanningOut:
     years = [year for year in range(first, first + WINDOW_YEARS) if year <= YEAR_MAX]
     lines = _year_lines(db, years, settings.start_month)
     accounts = {row.id: row for row in _accounts(db)}
+    # Plan aus der Jahresplanung (abweichend geplant oder berechnet), sonst die erwarteten Kosten
+    book = load_plan_book(db, years, settings.start_month)
     rows: list[PlanningRow] = []
     for item in _items(db, accounts):
         cells: dict[int, PlanCell] = {}
         for year in years:
             year_lines = lines.get((item.id, year))
             cells[year] = PlanCell(
-                expected_cents=expected_in(item, year),
+                expected_cents=book.basis(item, year),
                 actual_cents=year_lines.actual_cents if year_lines else 0,
                 status=item_status(item, year, year_lines),
             )
@@ -3163,7 +3826,15 @@ def query_statistic(body: StatisticQuery, user: Reader, db: DbDep) -> StatisticO
     today = now_utc().date()
 
     def year_rows(items: list[BudgetItem]) -> list[StatisticYear]:
-        sums = tag_years(db, items, years, settings.start_month, today, current)
+        sums = tag_years(
+            db,
+            items,
+            years,
+            settings.start_month,
+            today,
+            current,
+            load_plan_book(db, years, settings.start_month),
+        )
         return [
             StatisticYear(
                 year=year,
@@ -3178,9 +3849,10 @@ def query_statistic(body: StatisticQuery, user: Reader, db: DbDep) -> StatisticO
     plan: dict[int, dict[int, int]] = {}
     actual: dict[int, dict[int, int]] = {}
     ids = [item.id for item in chosen]
+    tag_book = load_plan_book(db, years, settings.start_month)
     for item in chosen:
         for year in years:
-            amount = expected_in(item, year)
+            amount = tag_book.plan(item, year)
             if amount is not None:
                 plan.setdefault(year, {})[item.id] = amount
     if ids and years:
@@ -3240,6 +3912,8 @@ class SummaryAccount(BaseModel):
     account: AccountOut
     expected_cents: int
     actual_cents: int
+    # Hochrechnung: Ist + zu prüfen + offene Vertragszahlungen
+    projection_cents: int
 
 
 class SummaryPartner(BaseModel):
@@ -3277,6 +3951,10 @@ class StatisticSummaryOut(BaseModel):
     elapsed_months: int
     expected_cents: int
     actual_cents: int
+    # Hochrechnung bis zum Ende des Jahrs: gebucht + zu prüfen + offene Vertragszahlungen
+    pending_cents: int
+    contracts_cents: int
+    projection_cents: int
     # Ist des Vergleichsjahrs bis zum selben Tag bzw. im ganzen Jahr
     compare_to_date_cents: int | None
     compare_actual_cents: int | None
@@ -3284,6 +3962,8 @@ class StatisticSummaryOut(BaseModel):
     accounts: list[SummaryAccount]
     partners: list[SummaryPartner]
     contracts: SummaryContracts
+    # Planung und Ist nach Planart
+    plan: PlanStatusOut
 
 
 class CompareValue(BaseModel):
@@ -3335,9 +4015,14 @@ def statistic_summary(
         )
     accounts = {row.id: row for row in _accounts(db)}
     items = _items(db, accounts)
-    summary = summarize_year(db, items, chosen, settings.start_month)
+    book = load_plan_book(
+        db, [chosen] + ([compare] if compare is not None else []), settings.start_month
+    )
+    summary = summarize_year(db, items, chosen, settings.start_month, book)
     other = (
-        summarize_year(db, items, compare, settings.start_month) if compare is not None else None
+        summarize_year(db, items, compare, settings.start_month, book)
+        if compare is not None
+        else None
     )
     to_date: int | None = None
     if compare is not None:
@@ -3346,11 +4031,18 @@ def statistic_summary(
     names = [MONTH_NAMES[(settings.start_month - 1 + index) % 12] for index in range(12)]
     partner_names = {row.id: row.name for row in db.scalars(select(BudgetPartner)).all()}
     contracts = summarize_contracts(db, today)
+    projection = project_year(db, items, chosen, settings.start_month, today)
+    plan = _plan_status_out(
+        db, items, chosen, _year_lines(db, [chosen], settings.start_month), projection, book
+    )
     rows = [
         SummaryAccount(
             account=account_out(account),
             expected_cents=summary.accounts_expected.get(account.id, 0),
             actual_cents=summary.accounts_actual.get(account.id, 0),
+            projection_cents=summary.accounts_actual.get(account.id, 0)
+            + projection.pending.get(account.id, 0)
+            + projection.contracts.get(account.id, 0),
         )
         for account in accounts.values()
         if account.active
@@ -3370,6 +4062,11 @@ def statistic_summary(
         elapsed_months=elapsed_months(chosen, current, today, settings.start_month),
         expected_cents=summary.expected_cents,
         actual_cents=summary.actual_cents,
+        pending_cents=projection.pending_cents,
+        contracts_cents=projection.contracts_cents,
+        projection_cents=summary.actual_cents
+        + projection.pending_cents
+        + projection.contracts_cents,
         compare_to_date_cents=to_date,
         compare_actual_cents=other.actual_cents if other is not None else None,
         months=[
@@ -3404,6 +4101,7 @@ def statistic_summary(
                 for entry in contracts.next
             ],
         ),
+        plan=plan,
     )
 
 
@@ -3420,7 +4118,14 @@ def statistic_compare(user: Reader, db: DbDep, year: YearQuery = None) -> Statis
     years = [entry for entry in range(chosen - COMPARE_BACK, chosen + 1) if entry >= YEAR_MIN]
     accounts = {row.id: row for row in _accounts(db)}
     data = compare_accounts(
-        db, _items(db, accounts), years, settings.start_month, today, current, chosen == current
+        db,
+        _items(db, accounts),
+        years,
+        settings.start_month,
+        today,
+        current,
+        chosen == current,
+        load_plan_book(db, years, settings.start_month),
     )
     rows = []
     for account in accounts.values():
@@ -3503,3 +4208,346 @@ def delete_statistic(
     name = row.name
     db.delete(row)
     return _deleted(db, request, user, "statistik", statistic_id, name)
+
+
+# --- Jahresplanung ---
+
+# So viele Jahre über das laufende hinaus lassen sich planen
+ANNUAL_AHEAD = 3
+
+
+class PlanLineOut(BaseModel):
+    item_id: int
+    number: str
+    name: str
+    account_id: int
+    account_number: str
+    account_name: str
+    partner_name: str | None
+    # fix oder geplant (in diesem Jahr)
+    kind: str
+    # einmalig, mehrjährig oder laufend
+    runtime: str
+    # Woraus gerechnet: vertrag oder posten
+    source: str
+    payments: int | None
+    payment_cents: int | None
+    share_bp: int | None
+    contract_id: int | None
+    contract_title: str | None
+    ends_in_year: bool
+    # Warum sich der Plan nicht berechnen lässt
+    problem: str | None
+    # Plan im Vorjahr (abweichend geplant oder aus den Posten)
+    previous_cents: int | None
+    calc_cents: int
+    hand_cents: int | None
+    reason: str
+    plan_cents: int
+
+
+class AnnualPlanOut(BaseModel):
+    year: int
+    year_name: str
+    year_label: str
+    current_year: int
+    years: list[YearOut]
+    frame_cents: int | None
+    frame_note: str
+    # Ohne eigenen Eintrag gilt der Rahmen eines früheren Jahrs (dessen Name), sonst None
+    frame_from: str | None
+    lines: list[PlanLineOut]
+    fix_cents: int
+    fix_calc_cents: int
+    fix_previous_cents: int
+    extra_cents: int
+    hand_count: int
+    problem_count: int
+    # Rahmen minus Fixkosten und geplant zusätzlich
+    buffer_cents: int | None
+
+
+# Unsichtbare oder steuernde Zeichen (Steuerzeichen, Format wie Nullbreite und Schreibrichtung,
+# Zeilen- und Absatztrenner, einzelne Ersatzzeichen)
+_INVISIBLE = {"Cc", "Cf", "Cs", "Zl", "Zp"}
+
+
+def _visible_text(value: str) -> str:
+    if any(unicodedata.category(char) in _INVISIBLE for char in value):
+        raise ValueError("Keine unsichtbaren oder steuernden Zeichen")
+    return value
+
+
+class PlanValueIn(BaseModel):
+    plan_cents: StrictInt = Field(ge=0, le=AMOUNT_MAX)
+    reason: str = Field(min_length=3, max_length=300)
+
+    @field_validator("reason")
+    @classmethod
+    def plain(cls, value: str) -> str:
+        value = _visible_text(_single_line(value))
+        if len(value.replace(" ", "")) < 3:
+            raise ValueError("Nenne kurz den Grund")
+        return value
+
+
+AnnualYear = Annotated[int, Path(ge=YEAR_MIN, le=YEAR_MAX)]
+
+
+def _runtime(item: BudgetItem) -> str:
+    if item.end_year == item.start_year:
+        return "einmalig"
+    return "laufend" if item.end_year is None else "mehrjaehrig"
+
+
+def _annual_plan(db: DbDep, year: int) -> AnnualPlanOut:
+    settings = load_settings(db)
+    current = fiscal_year_of(now_utc().date(), settings.start_month)
+    accounts = {row.id: row for row in _accounts(db)}
+    frame = effective_frame(db, year)
+    book = load_plan_book(db, [year - 1], settings.start_month)
+    lines = plan_lines(db, year, settings.start_month)
+    out: list[PlanLineOut] = []
+    for line in lines:
+        item = line.item
+        account = accounts.get(item.account_id)
+        out.append(
+            PlanLineOut(
+                item_id=item.id,
+                number=item_number(item.number_year, item.number_seq),
+                name=item.name,
+                account_id=item.account_id,
+                account_number=account.number if account else "",
+                account_name=account.name if account else "",
+                partner_name=item.partner.name if item.partner is not None else None,
+                kind=line.kind,
+                runtime=_runtime(item),
+                source=line.source,
+                payments=line.payments,
+                payment_cents=line.payment_cents,
+                share_bp=line.share_bp,
+                contract_id=line.contract_id,
+                contract_title=line.contract_title,
+                ends_in_year=line.ends_in_year,
+                problem=line.problem,
+                previous_cents=book.plan(item, year - 1),
+                calc_cents=line.calc_cents,
+                hand_cents=line.hand_cents,
+                reason=line.reason,
+                plan_cents=line.plan_cents,
+            )
+        )
+    out.sort(key=lambda entry: (entry.account_number.lower(), entry.name.lower(), entry.item_id))
+    fixed = [entry for entry in out if entry.kind == PLAN_FIX]
+    extra = [entry for entry in out if entry.kind != PLAN_FIX]
+    planned = sum(entry.plan_cents for entry in out)
+    years = [entry for entry in range(current, current + ANNUAL_AHEAD + 1) if entry <= YEAR_MAX]
+    if year not in years:
+        years = sorted({*years, year})
+    return AnnualPlanOut(
+        year=year,
+        year_name=fiscal_year_name(year, settings.start_month),
+        year_label=settings.year_label,
+        current_year=current,
+        years=[
+            YearOut(year=entry, name=fiscal_year_name(entry, settings.start_month))
+            for entry in years
+        ],
+        frame_cents=frame.amount_cents if frame is not None else None,
+        frame_note=frame.note if frame is not None else "",
+        frame_from=(
+            fiscal_year_name(frame.year, settings.start_month)
+            if frame is not None and frame.year != year
+            else None
+        ),
+        lines=out,
+        fix_cents=sum(entry.plan_cents for entry in fixed),
+        fix_calc_cents=sum(entry.calc_cents for entry in fixed),
+        fix_previous_cents=sum(entry.previous_cents or 0 for entry in fixed),
+        extra_cents=sum(entry.plan_cents for entry in extra),
+        hand_count=sum(1 for entry in out if entry.hand_cents is not None),
+        problem_count=sum(1 for entry in out if entry.problem is not None),
+        buffer_cents=None if frame is None else frame.amount_cents - planned,
+    )
+
+
+@router.get("/annual-plan")
+def annual_plan_next(user: Reader, db: DbDep) -> AnnualPlanOut:
+    """Jahresplanung des nächsten Geschäftsjahrs (das wird gerade geplant)."""
+    settings = load_settings(db)
+    current = fiscal_year_of(now_utc().date(), settings.start_month)
+    return _annual_plan(db, min(current + 1, YEAR_MAX))
+
+
+@router.get("/annual-plan/{year}")
+def annual_plan(year: AnnualYear, user: Reader, db: DbDep) -> AnnualPlanOut:
+    """Jahresplanung: Plan je Budgetposten, berechnet oder abweichend, Rahmen und Puffer."""
+    return _annual_plan(db, year)
+
+
+def _plannable(db: DbDep, year: int) -> None:
+    """Geplant wird nur das laufende und künftige Jahre im Fenster der Seite."""
+    current = fiscal_year_of(now_utc().date(), load_settings(db).start_month)
+    if not current <= year <= current + ANNUAL_AHEAD:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="Planen lässt sich nur das laufende und die drei nächsten Geschäftsjahre.",
+        )
+
+
+def _open_plan(db: DbDep, year: int) -> None:
+    """422, wenn das Jahr nicht planbar ist (festgeschrieben wird nichts mehr)."""
+    _plannable(db, year)
+
+
+def _plan_line(db: DbDep, year: int, item_id: int) -> PlanLine:
+    for line in plan_lines(db, year, load_settings(db).start_month):
+        if line.item.id == item_id:
+            return line
+    raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Nicht gefunden")
+
+
+@router.put("/annual-plan/{year}/items/{item_id}")
+def set_plan_value(
+    request: Request,
+    year: AnnualYear,
+    item_id: ItemId,
+    body: PlanValueIn,
+    user: Manager,
+    db: DbDep,
+) -> AnnualPlanOut:
+    """Plant einen Posten abweichend von der Berechnung, mit Pflichtgrund."""
+    _open_plan(db, year)
+    # Je Posten nacheinander, damit „vorher“ im Audit stimmt und nichts verloren geht
+    db.scalars(select(BudgetItem.id).where(BudgetItem.id == item_id).with_for_update()).first()
+    line = _plan_line(db, year, item_id)
+    row = db.get(BudgetPlanValue, (year, item_id))
+    before = None if row is None else {"plan_cents": row.hand_cents, "reason": row.reason}
+    if row is None:
+        row = BudgetPlanValue(year=year, item_id=item_id)
+        db.add(row)
+    row.hand_cents = body.plan_cents
+    row.reason = body.reason
+    row.updated_by = user.user_id
+    row.updated_at = now_utc()
+    write_audit(
+        db,
+        module=MODULE,
+        action="budget.plan_abweichend",
+        user_id=user.user_id,
+        object_type="posten",
+        object_id=str(item_id),
+        ip=client_ip(request),
+        details={
+            "jahr": year,
+            "berechnet": line.calc_cents,
+            "vorher": before,
+            "nachher": {"plan_cents": body.plan_cents, "reason": body.reason},
+        },
+    )
+    db.commit()
+    return _annual_plan(db, year)
+
+
+@router.delete("/annual-plan/{year}/items/{item_id}")
+def reset_plan_value(
+    request: Request, year: AnnualYear, item_id: ItemId, user: Manager, db: DbDep
+) -> AnnualPlanOut:
+    """Nimmt die abweichende Planung zurück; es gilt wieder die Berechnung."""
+    _open_plan(db, year)
+    db.scalars(select(BudgetItem.id).where(BudgetItem.id == item_id).with_for_update()).first()
+    row = db.get(BudgetPlanValue, (year, item_id))
+    if row is None or row.hand_cents is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Nicht gefunden")
+    before = {"plan_cents": row.hand_cents, "reason": row.reason}
+    db.delete(row)
+    write_audit(
+        db,
+        module=MODULE,
+        action="budget.plan_berechnung",
+        user_id=user.user_id,
+        object_type="posten",
+        object_id=str(item_id),
+        ip=client_ip(request),
+        details={"jahr": year, "vorher": before},
+    )
+    db.commit()
+    return _annual_plan(db, year)
+
+
+PLAN_KIND_LABELS = {PLAN_FIX: "Fixkosten", PLAN_PLANNED: "Geplant zusätzlich"}
+
+
+@router.get("/annual-plan/{year}/export")
+def export_annual_plan(year: AnnualYear, user: Reader, db: DbDep) -> Response:
+    """Jahresplanung als Excel-Datei für die Geschäftsführung: je Konto und je Posten."""
+    data = _annual_plan(db, year)
+    by_account: dict[str, list[int]] = {}
+    for line in data.lines:
+        key = f"{line.account_number} {line.account_name}".strip()
+        sums = by_account.setdefault(key, [0, 0])
+        sums[0 if line.kind == PLAN_FIX else 1] += line.plan_cents
+    summary: list[list[Cell]] = [["Konto", "Fixkosten", "Geplant zusätzlich", "Summe"]]
+    for key in sorted(by_account, key=str.lower):
+        fix, extra = by_account[key]
+        summary.append([key, Money(fix), Money(extra), Money(fix + extra)])
+    summary.append(
+        [
+            "Summe",
+            Money(data.fix_cents),
+            Money(data.extra_cents),
+            Money(data.fix_cents + data.extra_cents),
+        ]
+    )
+    if data.frame_cents is not None:
+        summary.append(["Rahmen", None, None, Money(data.frame_cents)])
+        summary.append(["Puffer für Ungeplantes", None, None, Money(data.buffer_cents or 0)])
+    items: list[list[Cell]] = [
+        [
+            "Nummer",
+            "Konto",
+            "Budgetposten",
+            "Partner",
+            "Planart",
+            "Berechnet aus",
+            f"Plan {fiscal_year_name(year - 1, load_settings(db).start_month)}",
+            "Berechnet",
+            f"Plan {data.year_name}",
+            "Abweichend geplant",
+            "Grund",
+        ]
+    ]
+    for line in data.lines:
+        items.append(
+            [
+                line.number,
+                f"{line.account_number} {line.account_name}".strip(),
+                line.name,
+                line.partner_name,
+                PLAN_KIND_LABELS.get(line.kind, line.kind),
+                line.contract_title if line.source == "vertrag" else "Betrag am Posten",
+                Money(line.previous_cents) if line.previous_cents is not None else None,
+                Money(line.calc_cents),
+                Money(line.plan_cents),
+                "ja" if line.hand_cents is not None else "nein",
+                line.reason or None,
+            ]
+        )
+    write_audit(
+        db,
+        module=MODULE,
+        action="budget.planung_exportiert",
+        user_id=user.user_id,
+        object_type="planung",
+        object_id=str(year),
+        details={"posten": len(data.lines)},
+    )
+    db.commit()
+    return Response(
+        content=workbook([Sheet(name="Je Konto", rows=summary), Sheet(name="Posten", rows=items)]),
+        media_type=XLSX_TYPE,
+        headers={
+            "Content-Disposition": f'attachment; filename="planung-{year}.xlsx"',
+        },
+        status_code=status.HTTP_200_OK,
+    )

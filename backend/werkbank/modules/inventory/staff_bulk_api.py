@@ -141,11 +141,17 @@ def _position_plan(
     plan = Plan(delete=body.action == "loeschen")
     if body.action == "loeschen":
         devices = _hardware_counts(db, "position_id", [row.id for row in rows])
+        # Spät importiert: die Zuständigkeiten hängen selbst an den Stellen
+        from werkbank.modules.responsibilities.service import position_usage
+
+        responsible = position_usage(db, [row.id for row in rows])
         for row in rows:
             if devices.get(row.id):
                 plan.add_blocked(row.id, WITH_HARDWARE)
             elif planned_packages_of(db, row.id):
                 plan.add_blocked(row.id, WITH_PACKAGES)
+            elif responsible.get(row.id):
+                plan.add_blocked(row.id, "in Zuständigkeiten eingetragen")
             else:
                 plan.change.append(row.id)
         return plan, None
@@ -186,9 +192,14 @@ def positions_apply(
 def _apply_positions(
     db: Session, settings: Settings, user: CurrentUser, body: PositionBulk, ip: str | None
 ) -> BulkResult:
+    from werkbank.modules.inventory.position_reviews import forget_positions
+
     rows = _positions(db, body.ids)
     plan, target = _position_plan(db, body, rows)
     chosen = set(plan.change)
+    if body.action == "loeschen":
+        # Vorgänge der Prüfung zuerst (Sperr-Reihenfolge: Vorgänge vor Stellen)
+        forget_positions(db, sorted(chosen), user.display_name)
     names = {entry.id: entry.name for entry in db.scalars(select(InventoryDepartment))}
     for row in rows:
         if row.id not in chosen:

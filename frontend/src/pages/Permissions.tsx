@@ -552,7 +552,12 @@ function OriginCell({
           <span className="perm-dev-dot" aria-hidden="true" />
           {origin.lower ? "Abweichung, weniger als im Profil" : "Abweichung"}
         </span>
-        <button type="button" className="button-link" onClick={() => onReset(origin.base)}>
+        <button
+          type="button"
+          className="button button-ghost button-dense with-icon"
+          onClick={() => onReset(origin.base)}
+        >
+          <Icon name="rueckgaengig" small />
           Zurück auf {baseLabel}
         </button>
         <input

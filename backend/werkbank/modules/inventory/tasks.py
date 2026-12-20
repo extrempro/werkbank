@@ -6,7 +6,7 @@ from sqlalchemy.orm import Session
 from werkbank.config import Settings
 from werkbank.core.roles import Role
 from werkbank.core.sessions import CurrentUser
-from werkbank.core.tasks import TaskItem
+from werkbank.core.tasks import TaskItem, counted
 from werkbank.modules.inventory.models import InventoryCase
 from werkbank.modules.inventory.sync import OPEN_STATES
 
@@ -26,8 +26,9 @@ def inventory_tasks(db: Session, user: CurrentUser, settings: Settings) -> list[
     return [
         TaskItem(
             module=MODULE_LABEL,
-            title="Offene Vorgänge bearbeiten",
-            subtitle="Neue und angefangene Vorgänge im IT-Bestand",
+            area="Vorgänge",
+            title=counted(open_cases, "Vorgang bearbeiten", "Vorgänge bearbeiten"),
+            subtitle="Neue und angefangene Vorgänge",
             link=CASES_LINK,
             count=open_cases,
         )

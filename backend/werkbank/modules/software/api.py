@@ -13,6 +13,7 @@ from sqlalchemy.orm import Session
 from werkbank.core.audit import write_audit
 from werkbank.core.deps import DbDep
 from werkbank.core.sessions import CurrentUser, now_utc
+from werkbank.core.validation import plain_line
 from werkbank.modules.budget.contracts import (
     INTERVAL_MONTHS,
     INTERVAL_ONCE,
@@ -28,12 +29,26 @@ from werkbank.modules.budget.models import (
 from werkbank.modules.inventory.people import PeopleError, PeopleFinder, get_people_finder
 from werkbank.modules.projects.api import ContactPersonOut
 from werkbank.modules.projects.team_api import (
-    ContactAddIn,
-    ContactRoleIn,
+    OID_PATTERN,
     NewContactIn,
     PartnerChoice,
     PartnerContactChoice,
     PersonOut,
+)
+from werkbank.modules.responsibilities.api import (
+    PersonRoleIn,
+    _no_race,
+    change_role,
+    check_role,
+    insert_person,
+    load_person,
+)
+from werkbank.modules.responsibilities.models import Responsibility, Subject
+from werkbank.modules.responsibilities.service import (
+    POSITIONS_PATH,
+    can_open_positions,
+    people_for,
+    subject_for_software,
 )
 from werkbank.modules.software.common import (
     MODULE,
@@ -57,7 +72,6 @@ from werkbank.modules.software.models import (
     STATUS_RETIRED,
     Software,
     SoftwareComponent,
-    SoftwareContact,
     SoftwareEvidence,
     SoftwareGroup,
     SoftwareProjectLink,
@@ -71,7 +85,6 @@ router = APIRouter(prefix="/api/software")
 
 COMPONENTS_MAX = 100
 QUOTAS_MAX = 50
-CONTACTS_MAX = 30
 # Obergrenze je Betrag: 10 Milliarden Euro in Cent (wie im IT-Budget)
 AMOUNT_MAX = 1_000_000_000_000
 QUANTITY_MAX = 10_000_000
@@ -286,6 +299,19 @@ class QuotaOut(BaseModel):
     assigned: int
 
 
+class SoftwareContactOut(ContactPersonOut):
+    """Ein Ansprechpartner der Software: eine Zuständigkeit mit Rolle aus der Liste. Bei einer
+    Stelle sind Name und Objekt-ID die der Person, die sie gerade besetzt."""
+
+    role_id: int
+    position_id: int | None = None
+    position_label: str = ""
+    # Link in den Stellenplan nur mit Leserecht im IT-Bestand
+    position_link: str | None = None
+    vacant: bool = False
+    needs_position: bool = False
+
+
 class SoftwareSummary(BaseModel):
     id: int
     name: str
@@ -308,7 +334,7 @@ class SoftwareSummary(BaseModel):
     groups: int
     group_purposes: list[str]
     mismatches: int
-    responsible: list[ContactPersonOut]
+    responsible: list[SoftwareContactOut]
     retired_on: date | None
     created_at: datetime
 
@@ -320,6 +346,36 @@ class CountsOut(BaseModel):
     projects: int
     evidence: int
     groups: int
+
+
+class SoftwareContactAddIn(BaseModel):
+    kind: Literal["stelle", "intern", "extern"]
+    role_id: int = Field(ge=1, le=2_000_000_000)
+    # Stelle
+    position_id: int | None = Field(default=None, ge=1, le=2_000_000_000, strict=True)
+    # Intern
+    oid: str | None = Field(default=None, pattern=OID_PATTERN)
+    name: str = Field(default="", max_length=160)
+    # Extern: vorhandene Ansprechpartner oder ein neuer
+    budget_contact_ids: list[Annotated[int, Field(ge=1, le=2_000_000_000)]] = Field(
+        default_factory=list, max_length=30
+    )
+    new_contact: NewContactIn | None = None
+
+    @field_validator("name")
+    @classmethod
+    def plain(cls, value: str) -> str:
+        return plain_line(value)
+
+    @model_validator(mode="after")
+    def complete(self) -> SoftwareContactAddIn:
+        if self.kind == "intern" and (not self.oid or not self.name):
+            raise ValueError("Bitte wähle eine Person aus Entra.")
+        if self.kind == "stelle" and self.position_id is None:
+            raise ValueError("Bitte wähle eine Stelle.")
+        if self.kind == "extern" and not self.budget_contact_ids and self.new_contact is None:
+            raise ValueError("Bitte wähle mindestens einen Ansprechpartner.")
+        return self
 
 
 class SoftwareOut(BaseModel):
@@ -339,7 +395,7 @@ class SoftwareOut(BaseModel):
     budget: BudgetOut
     components: list[ComponentOut]
     quotas: list[QuotaOut]
-    contacts: list[ContactPersonOut]
+    contacts: list[SoftwareContactOut]
     counts: CountsOut
     retired_on: date | None
     retired_by_oid: str
@@ -468,52 +524,54 @@ def quota_outs(db: Session, row: Software, quotas: list[SoftwareQuota]) -> list[
     return result
 
 
-def contacts_out(db: Session, software_ids: list[int]) -> dict[int, list[ContactPersonOut]]:
-    """Ansprechpartner je Software, im Aufbau wie im Projekt (gleiche Anzeige)."""
+def contacts_out(
+    db: Session, software_ids: list[int], user: CurrentUser | None = None
+) -> dict[int, list[SoftwareContactOut]]:
+    """Ansprechpartner je Software: ihre Zuständigkeiten, im Aufbau wie im Projekt."""
     if not software_ids:
         return {}
-    rows = db.scalars(
-        select(SoftwareContact)
-        .where(SoftwareContact.software_id.in_(software_ids))
-        .order_by(SoftwareContact.position, SoftwareContact.id)
-    ).all()
-    contact_ids = [row.budget_contact_id for row in rows if row.budget_contact_id]
-    contacts = {
-        c.id: c
-        for c in db.scalars(select(BudgetContact).where(BudgetContact.id.in_(contact_ids))).all()
-    }
-    partners = {
-        p.id: p.name
-        for p in db.scalars(
-            select(BudgetPartner).where(
-                BudgetPartner.id.in_({c.partner_id for c in contacts.values()})
-            )
+    subjects = dict(
+        db.execute(
+            select(Subject.id, Subject.software_id).where(Subject.software_id.in_(software_ids))
         ).all()
-    }
-    result: dict[int, list[ContactPersonOut]] = {}
-    for row in rows:
-        contact = contacts.get(row.budget_contact_id) if row.budget_contact_id else None
-        result.setdefault(row.software_id, []).append(
-            ContactPersonOut(
-                id=row.id,
-                kind=row.kind,
-                name=contact.name if contact else row.name,
-                role=row.role,
-                oid=row.oid,
-                budget_contact_id=contact.id if contact else None,
-                partner_id=contact.partner_id if contact else None,
-                partner_name=partners.get(contact.partner_id, "") if contact else "",
-                function=contact.function if contact else "",
-                topics=list(contact.topics) if contact else [],
-                email=contact.email if contact else "",
-                phone=contact.phone if contact else "",
-                mobile=contact.mobile if contact else "",
-                url=contact.url if contact else "",
-                is_primary=contact.is_primary if contact else False,
-                active=contact.active if contact else True,
-                contact="",
+    )
+    links = user is not None and can_open_positions(user)
+    result: dict[int, list[SoftwareContactOut]] = {}
+    for subject_id, people in people_for(db, subjects).items():
+        software_id = subjects[subject_id]
+        for person in people:
+            contact = person.contact
+            if software_id is None:
+                continue
+            result.setdefault(software_id, []).append(
+                SoftwareContactOut(
+                    id=person.row.id,
+                    kind=person.row.kind,
+                    name=person.name,
+                    role=person.role.name,
+                    role_id=person.role.id,
+                    oid=person.oid,
+                    position_id=person.stelle.id if person.stelle else None,
+                    position_label=person.position_label,
+                    position_link=f"{POSITIONS_PATH}/{person.stelle.id}"
+                    if person.stelle and links
+                    else None,
+                    vacant=person.vacant,
+                    needs_position=person.row.kind == "intern" and person.row.needs_position,
+                    budget_contact_id=contact.id if contact else None,
+                    partner_id=contact.partner_id if contact else None,
+                    partner_name=person.partner_name,
+                    function=contact.function if contact else "",
+                    topics=list(contact.topics) if contact else [],
+                    email=contact.email if contact else "",
+                    phone=contact.phone if contact else "",
+                    mobile=contact.mobile if contact else "",
+                    url=contact.url if contact else "",
+                    is_primary=contact.is_primary if contact else False,
+                    active=contact.active if contact else True,
+                    contact="",
+                )
             )
-        )
     return result
 
 
@@ -595,7 +653,7 @@ def detail_out(db: Session, row: Software, user: CurrentUser) -> SoftwareOut:
             for c in components
         ],
         quotas=quota_outs(db, row, quotas),
-        contacts=contacts_out(db, [row.id]).get(row.id, []),
+        contacts=contacts_out(db, [row.id], user).get(row.id, []),
         counts=CountsOut(
             tickets=tickets,
             open_tickets=open_tickets,
@@ -685,7 +743,7 @@ def list_software(user: Reader, db: DbDep) -> list[SoftwareSummary]:
         ).all()
     }
     open_mismatches = open_counts(db, ids)
-    contacts = contacts_out(db, ids)
+    contacts = contacts_out(db, ids, user)
     result = []
     for row in rows:
         own = quotas.get(row.id, [])
@@ -749,6 +807,8 @@ def create_software(request: Request, body: CreateIn, user: Manager, db: DbDep) 
     )
     db.add(row)
     db.flush()
+    # Jede Software ist ein Gegenstand der Zuständigkeiten
+    db.add(Subject(kind="software", software_id=row.id))
     if not body.is_package:
         # Eine einzelne Software hat genau ein Kontingent
         db.add(SoftwareQuota(software_id=row.id, name=DEFAULT_QUOTA))
@@ -1179,27 +1239,27 @@ def _new_budget_contact(
 
 @router.post("/{software_id}/contacts", status_code=status.HTTP_201_CREATED)
 def add_contacts(
-    request: Request, software_id: SoftwareId, body: ContactAddIn, user: Manager, db: DbDep
-) -> list[ContactPersonOut]:
+    request: Request, software_id: SoftwareId, body: SoftwareContactAddIn, user: Manager, db: DbDep
+) -> list[SoftwareContactOut]:
+    """Trägt Ansprechpartner als Zuständigkeiten der Software ein (Rolle aus der Liste)."""
     row = load_software(db, software_id)
-    existing = db.scalars(
-        select(SoftwareContact).where(SoftwareContact.software_id == row.id)
-    ).all()
-    position = max((c.position for c in existing), default=-1) + 1
+    with _no_race(db):
+        return _add_contacts(request, row, body, user, db)
+
+
+def _add_contacts(
+    request: Request, row: Software, body: SoftwareContactAddIn, user: CurrentUser, db: Session
+) -> list[SoftwareContactOut]:
+    subject = subject_for_software(db, row.id)
     added = 0
-    if body.kind == "intern":
-        oid = (body.oid or "").lower()
-        if any(c.oid == oid for c in existing):
-            raise conflict("Die Person steht schon in der Liste.")
-        db.add(
-            SoftwareContact(
-                software_id=row.id,
-                position=position,
-                kind="intern",
-                oid=oid,
-                name=body.name,
-                role=body.role,
-            )
+    if body.kind == "stelle":
+        insert_person(
+            db, subject, role_id=body.role_id, kind="stelle", position_id=body.position_id
+        )
+        added = 1
+    elif body.kind == "intern":
+        insert_person(
+            db, subject, role_id=body.role_id, kind="intern", oid=body.oid, name=body.name
         )
         added = 1
     else:
@@ -1207,43 +1267,34 @@ def add_contacts(
         found = set(db.scalars(select(BudgetContact.id).where(BudgetContact.id.in_(ids))).all())
         if len(found) != len(ids):
             raise not_found()
+        check_role(db, body.role_id, "software", "extern")
         if body.new_contact is not None:
             ids.append(_new_budget_contact(db, request, user, body.new_contact))
-        taken = {c.budget_contact_id for c in existing}
+        taken = set(
+            db.scalars(
+                select(Responsibility.budget_contact_id).where(
+                    Responsibility.subject_id == subject.id,
+                    Responsibility.role_id == body.role_id,
+                )
+            )
+        )
         for contact_id in ids:
             if contact_id in taken:
                 continue
-            db.add(
-                SoftwareContact(
-                    software_id=row.id,
-                    position=position,
-                    kind="extern",
-                    budget_contact_id=contact_id,
-                    role=body.role,
-                )
+            insert_person(
+                db, subject, role_id=body.role_id, kind="extern", budget_contact_id=contact_id
             )
-            position += 1
             added += 1
-    if len(existing) + added > CONTACTS_MAX:
-        db.rollback()
-        raise unprocessable(f"Eine Software hat höchstens {CONTACTS_MAX} Ansprechpartner.")
     _audit(
         db,
         request,
         user,
         "ansprechpartner_hinzugefuegt",
         row.id,
-        {"art": body.kind, "anzahl": added},
+        {"art": body.kind, "anzahl": added, "rolle": body.role_id},
     )
     db.commit()
-    return contacts_out(db, [row.id]).get(row.id, [])
-
-
-def _contact(db: Session, software_id: int, contact_id: int) -> SoftwareContact:
-    contact = db.get(SoftwareContact, contact_id)
-    if contact is None or contact.software_id != software_id:
-        raise not_found()
-    return contact
+    return contacts_out(db, [row.id], user).get(row.id, [])
 
 
 @router.put("/{software_id}/contacts/{contact_id}")
@@ -1251,27 +1302,37 @@ def update_contact(
     request: Request,
     software_id: SoftwareId,
     contact_id: ItemId,
-    body: ContactRoleIn,
+    body: PersonRoleIn,
     user: Manager,
     db: DbDep,
-) -> list[ContactPersonOut]:
+) -> list[SoftwareContactOut]:
     row = load_software(db, software_id)
-    contact = _contact(db, row.id, contact_id)
-    contact.role = body.role
-    _audit(db, request, user, "ansprechpartner_geaendert", row.id, {"art": contact.kind})
-    db.commit()
-    return contacts_out(db, [row.id]).get(row.id, [])
+    subject = subject_for_software(db, row.id)
+    contact = load_person(db, subject, contact_id)
+    with _no_race(db):
+        change_role(db, subject, contact, body.role_id)
+        _audit(
+            db,
+            request,
+            user,
+            "ansprechpartner_geaendert",
+            row.id,
+            {"art": contact.kind, "rolle": body.role_id},
+        )
+        db.commit()
+    return contacts_out(db, [row.id], user).get(row.id, [])
 
 
 @router.delete("/{software_id}/contacts/{contact_id}")
 def remove_contact(
     request: Request, software_id: SoftwareId, contact_id: ItemId, user: Manager, db: DbDep
-) -> list[ContactPersonOut]:
+) -> list[SoftwareContactOut]:
     """Nimmt den Ansprechpartner aus der Software; im IT-Budget bleibt er."""
     row = load_software(db, software_id)
-    contact = _contact(db, row.id, contact_id)
+    subject = subject_for_software(db, row.id)
+    contact = load_person(db, subject, contact_id)
     kind = contact.kind
     db.delete(contact)
     _audit(db, request, user, "ansprechpartner_entfernt", row.id, {"art": kind})
     db.commit()
-    return contacts_out(db, [row.id]).get(row.id, [])
+    return contacts_out(db, [row.id], user).get(row.id, [])

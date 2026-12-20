@@ -458,7 +458,7 @@ export function TableTools({ editor, spot }: { editor: Editor; spot: TableSpot }
         {where(spot)} · Tab: nächste Zelle
       </span>
       <ConfirmButton
-        className="button button-link doku-danger"
+        className="button button-danger button-dense doku-danger"
         confirm={DELETE_CONFIRM}
         onConfirm={deleteTable}
       >

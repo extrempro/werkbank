@@ -180,7 +180,7 @@ def test_netbird_task_only_for_approvers(db: Session) -> None:
     approver = client_for(["NetBird.Approver"], "catchup-nb")
     reader = client_for(["NetBird.Reader"], "catchup-nb-leser")
     tasks = approver.get("/api/tasks").json()["tasks"]
-    netbird = [t for t in tasks if t["title"] == "Änderungen in NetBird bestätigen"]
+    netbird = [t for t in tasks if t["title"] == "Änderung in NetBird bestätigen"]
     assert netbird and netbird[0]["count"] == 1
     # Nur Bestätiger: auf der Startseite unter „Für dich“
     assert netbird[0]["group"] == "dich"

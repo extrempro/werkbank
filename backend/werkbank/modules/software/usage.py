@@ -4,7 +4,8 @@ from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
 
 from werkbank.modules.budget.models import BudgetContact
-from werkbank.modules.software.models import Software, SoftwareContact, SoftwareEvidence
+from werkbank.modules.responsibilities.models import Responsibility, Subject
+from werkbank.modules.software.models import Software, SoftwareEvidence
 
 
 def software_using_contract(db: Session, contract_id: int) -> int:
@@ -16,11 +17,12 @@ def software_using_item(db: Session, item_id: int) -> int:
 
 
 def software_using_contact(db: Session, contact_id: int) -> int:
+    """Gegenstände der Zuständigkeiten (Software, Laufwerke), an denen der Kontakt steht."""
     return len(
         set(
             db.scalars(
-                select(SoftwareContact.software_id).where(
-                    SoftwareContact.budget_contact_id == contact_id
+                select(Responsibility.subject_id).where(
+                    Responsibility.budget_contact_id == contact_id
                 )
             ).all()
         )
@@ -28,14 +30,24 @@ def software_using_contact(db: Session, contact_id: int) -> int:
 
 
 def software_using_partner(db: Session, partner_id: int) -> int:
-    """Software mit dem Partner als Hersteller, mit seinen Ansprechpartnern oder Nachweisen."""
+    """Software mit dem Partner als Hersteller, mit seinen Ansprechpartnern oder Nachweisen,
+    dazu Laufwerke mit seinen Ansprechpartnern in den Zuständigkeiten."""
+    drives = set(
+        db.scalars(
+            select(Subject.id)
+            .join(Responsibility, Responsibility.subject_id == Subject.id)
+            .join(BudgetContact, BudgetContact.id == Responsibility.budget_contact_id)
+            .where(BudgetContact.partner_id == partner_id, Subject.drive_id.is_not(None))
+        ).all()
+    )
     ids = (
         set(db.scalars(select(Software.id).where(Software.partner_id == partner_id)).all())
         | set(
             db.scalars(
-                select(SoftwareContact.software_id)
-                .join(BudgetContact, BudgetContact.id == SoftwareContact.budget_contact_id)
-                .where(BudgetContact.partner_id == partner_id)
+                select(Subject.software_id)
+                .join(Responsibility, Responsibility.subject_id == Subject.id)
+                .join(BudgetContact, BudgetContact.id == Responsibility.budget_contact_id)
+                .where(BudgetContact.partner_id == partner_id, Subject.software_id.is_not(None))
             ).all()
         )
         | set(
@@ -46,7 +58,7 @@ def software_using_partner(db: Session, partner_id: int) -> int:
             ).all()
         )
     )
-    return len(ids)
+    return len(ids) + len(drives)
 
 
 def move_partner(db: Session, source_id: int, target_id: int) -> None:

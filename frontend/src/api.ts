@@ -210,7 +210,10 @@ export function deleteJson<T>(url: string, options?: SendOptions): Promise<T> {
 export type TaskGroup = "frist" | "dich" | "stapel";
 
 export interface Task {
+  /** Bereich wie im Menü, z. B. „Microsoft 365“ */
   module: string;
+  /** Unterbereich, z. B. „Lizenzverwaltung“ */
+  area?: string | null;
   title: string;
   subtitle: string | null;
   link: string;

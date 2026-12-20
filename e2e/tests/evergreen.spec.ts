@@ -6,6 +6,7 @@ import {
   expectStatus,
   loginAs,
   confirmDialog,
+  chooseView,
 } from "./helpers";
 
 const ORIGIN = new URL(BASE_URL).origin;
@@ -287,7 +288,7 @@ test("Mehrere Einträge abschließen und exportieren", async ({
   await expect(
     page.locator(".ev-card", { hasText: `Mehrfach B ${stamp}` }),
   ).toBeVisible();
-  await page.getByLabel("Gruppieren").selectOption("keine");
+  await chooseView(page, "Gruppieren", "keine");
   await page.getByRole("button", { name: "Angezeigte wählen" }).click();
   await expect(page.getByText("2 Einträge ausgewählt")).toBeVisible();
   await expectNoA11yViolations(page);

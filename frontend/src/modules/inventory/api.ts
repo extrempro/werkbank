@@ -1955,13 +1955,29 @@ export function runSyncNow(): Promise<{ scheduled_at: string }> {
   return postJson(`${BASE}/ninjaone/run`, undefined, { quiet: true });
 }
 
-/** Kenndaten aus NinjaOne als Liste für die Anzeige; leere Werte fallen weg. */
+/**
+ * Kenndaten aus NinjaOne als Liste für die Anzeige; leere Werte fallen weg. Am Gerät selbst
+ * (`onDevice`) fehlt, was schon im Kopf der Seite steht (Seriennummer, Hersteller und Modell,
+ * Bezeichnung) oder doppelt wäre (Typ wie Geräterolle, zuletzt in NinjaOne wie der Abgleich).
+ */
 export function ninjaFactRows(
   facts: NinjaFacts,
+  { onDevice = false }: { onDevice?: boolean } = {},
 ): { label: string; value: string; mono?: boolean }[] {
   const rows: { label: string; value: string; mono?: boolean }[] = [];
+  const skip = onDevice
+    ? new Set([
+        "Seriennummer",
+        "Hersteller und Modell",
+        "Bezeichnung im Bestand",
+        "Zuletzt in NinjaOne",
+      ])
+    : new Set<string>();
+  if (onDevice && facts.kind && facts.kind === facts.role) {
+    skip.add("Typ laut NinjaOne");
+  }
   const add = (label: string, value: string | null | undefined, mono = false) => {
-    if (value) {
+    if (value && !skip.has(label)) {
       rows.push({ label, value, mono });
     }
   };

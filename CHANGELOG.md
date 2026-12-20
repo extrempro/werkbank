@@ -4,6 +4,361 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.301.2] – 2026-12-20
+
+### Behoben
+
+- **Zusammenführung prüfen › Kostenstelle ohne Abteilung:** Offene Vorgänge ohne vorhandene Stelle sind erledigt („Keine Stelle mehr; die Kostenstelle fragt der nächste Abgleich ab“), per Migration 0157 und künftig beim Löschen der letzten Stelle (`forget_positions`). „Abteilung wählen“ gibt es nur noch mit Stelle (sonst 422); die Mehrfachaktion `abteilung` meldet solche Vorgänge als „keine Stelle mehr“. Die Kostenstelle merkt sich wie bisher der Abgleich mit der Personalliste („Entspricht“).
+- **Wieder öffnen** eines Kostenstellen-Vorgangs ohne Stelle erledigt ihn, statt ihn offen ohne Aktion zu lassen.
+- **Sicherheit:** Nachprüfung mit unabhängigem Prüfer (docs/security/asvs-l2.md, P136–P140): Wieder öffnen, Sperr-Reihenfolge im Abgleich mit der Personalliste (erst Vorgänge, dann Stellen), Migration ohne Abhängigkeit von der Auswertungsreihenfolge.
+
+## [0.301.1] – 2026-12-20
+
+### Behoben
+
+- **Zusammenführung prüfen › Kostenstelle ohne Abteilung:** „Abteilung wählen“ fehlte, wenn keine Stelle mehr am Vorgang hing (Stelle gelöscht). Jetzt auch ohne Stelle (merkt die Kostenstelle für den Abgleich); die Wahl gilt für alle offenen Vorgänge mit derselben Kostenstelle (`same_cost` in der Antwort), auch in der neuen Mehrfachaktion `action: "abteilung"` in `/api/stellenplan/reviews/bulk/*`. Stellen mit einer Abteilung behalten sie; die Vorschau zeigt das je Vorgang.
+- **Löschen von Stellen** (einzeln, mehrfach, Lizenzverwaltung, Personalliste) nimmt die Stelle aus den Vorgängen; offene Vorgänge ohne Stelle (beim Zusammenführen: weniger als zwei) sind erledigt („Stelle gelöscht“). Migration 0156 bereinigt bestehende Fälle.
+- **Sicherheit:** Nachprüfung mit unabhängigem Prüfer (docs/security/asvs-l2.md, P128–P135): Löschen in der Lizenzverwaltung (mehrfach) räumt mit auf, feste Sperr-Reihenfolge gegen Verklemmen, gemerkte Kostenstelle als Upsert, Kennungen begrenzt, Migration robust gegen ungewöhnliche Werte, Audit mit Vorgängen.
+- **Prüfblatt:** Das Kästchen „Kostenstelle merken“ stand unter statt neben seinem Text.
+
+### Sicherheit
+
+- **Testwerkzeuge:** `@lhci/cli` in `e2e` von 0.16 auf 0.17. Damit entfällt die alte `glob`-Version (über `chrome-launcher` 0.13 und `rimraf` 3) mit GHSA-c6wh-w8c3-cv3g; `npm audit` in `e2e` ohne Fund. 0.18 ist jünger als sieben Tage und bleibt deshalb außen vor. Betrifft nur den Lighthouse-Lauf in der CI, nicht die Anwendung.
+
+## [0.301.0] – 2026-12-19
+
+### Geändert
+
+- **Zuständigkeiten an Stellen:** Neue Art `stelle` in `responsibilities` (Spalte `inventory_position_id`, Migration 0155); Name und Objekt-ID kommen beim Lesen aus der Stelle. Person direkt bleibt als Ausnahme. Umzug: Personen auf genau einer Stelle werden zur Stelle (Doppelte fallen weg), sonst `needs_position` mit Hinweis „Stelle zuordnen“; `PUT /api/responsibilities/subjects/{id}/people/{pid}/stelle` ordnet eine Stelle zu oder lässt die Person bewusst. Hinweis „Stelle unbesetzt“, unbesetzte Stellen zählen nicht für Pflichtrollen. Auswahl `GET …/choices/positions` (nur Pflegende). Mehrfachaktionen mit Stelle oder Person (`person.kind`), auch Person durch Stelle ersetzen. Link in den Stellenplan nur mit `Bestand.*`. Software-Ansprechpartner mit Stelle (Vorgabe). Doku-Live-Baustein mit Spalte „Stelle oder Partner“. Stellen in Zuständigkeiten lassen sich nicht löschen (IT-Bestand, Lizenzverwaltung, Personalliste); beim Zusammenführen wandern sie mit.
+- **Sicherheit:** Nachprüfung mit unabhängigem Prüfer (docs/security/asvs-l2.md, P118–P125): Zusammenlegen von Rollen mit Stellen, Löschsperre bei Mehrfachaktionen im Stellenplan, Sperre gegen gleichzeitiges Löschen und Eintragen, Suchtext ohne Steuerzeichen (mindestens zwei Zeichen), Stelle im Audit-Log.
+
+## [0.300.0] – 2026-12-19
+
+### Neu
+
+- **Zuständigkeiten in der Doku (Etappe 4):** Verweisarten `laufwerk` und `team` (Kennung des Eintrags in den Zuständigkeiten; Titel, Pfad bzw. „Team“, Link in den Eintrag; Suche nach Name und Pfad bzw. Name, ohne ausgeblendete Teams). Neuer Live-Baustein `zustaendigkeiten` mit Eigenschaft `subject` (Software, Laufwerk oder Team): Rolle, Partner, Kontakt und Person, bei Teams die Besitzer aus Entra, Hinweise des Eintrags. Verweise und Baustein sehen nur `Bestand.*` und `Software.*`, alle anderen „Kein Zugriff“. Rückverweise zählen auch den Live-Baustein (Laufwerk, Team und Software); im Blatt eines Laufwerks oder Teams „In der Dokumentation“.
+- **Sicherheit:** Nachprüfung mit unabhängigem Prüfer (docs/security/asvs-l2.md, P114–P117): Rückverweise über den Live-Baustein nur mit IT-Rolle, Kennungen von Verweisen nur als ASCII-Ziffern ohne führende Null (alle Verweisarten), strenge Prüfung von `subject`.
+
+## [0.299.0] – 2026-12-19
+
+### Neu
+
+- **Zuständigkeiten am Ticket (Etappe 3):** Laufwerke und Teams lassen sich mit Tickets verknüpfen (`responsibility_ticket_links`, Migration 0154). `GET /api/responsibilities/tickets/{nr}` liefert verknüpfte Laufwerke und Teams mit Zuständigen und Besitzern, Vorschläge und die Auswahl; `POST …/links`, `DELETE …/links/{id}`, `POST …/dismiss/{id}` („Passt nicht“, `responsibility_ticket_dismissals`). Vorschläge kommen aus Name (ab vier Zeichen, ganzes Wort) und Pfad eingetragener Laufwerke sowie Namen von Teams in Betreff und ursprünglicher Meldung; verknüpft wird nie von selbst. Software bleibt im Abschnitt „Software“ des Tickets. Sehen nur, wer das Ticket sieht und IT-Bestand oder Software lesen darf; verknüpfen, wer das Ticket bearbeiten darf. Audit-Einträge `zustaendigkeiten.ticket_verknuepft`/`ticket_geloest`, keine Benachrichtigung. Im Blatt eines Laufwerks oder Teams die verknüpften Tickets (`GET …/subjects/{id}/tickets`, Tickets aus fremden Bereichen nur als Anzahl).
+- **Grenzen:** höchstens 1000 Laufwerke und 1000 Teams in den Zuständigkeiten.
+- **Sicherheit:** Nachprüfung mit unabhängigem Prüfer (docs/security/asvs-l2.md, P106–P113): Höchstzahlen, Pfad nur als ganzes Stück mit Trennzeichen, keine Verknüpfung mit Teams, die es nicht mehr gibt, Ticket beim Ändern gesperrt, „Passt nicht“ im Audit-Log, strenge Prüfung der Kennung.
+
+### Behoben
+
+- **Tickets › Anonymisieren:** Wer eine Software an ein Ticket verknüpft hatte, blieb nach dem Anonymisieren als Name stehen. Jetzt wird er geleert, ebenso bei Laufwerken und Teams; die Verknüpfung selbst bleibt.
+
+## [0.298.0] – 2026-12-19
+
+### Neu
+
+- **Zuständigkeiten › Teams (Etappe 2):** Teams aus Microsoft Teams lassen sich eintragen (`POST /api/responsibilities/teams`, Suche `GET …/choices/teams` nur Gruppen mit `resourceProvisioningOptions` „Team“). Die Besitzer liest die Werkbank aus Entra (`/groups/{id}/owners`, nur lesend mit den schon vergebenen Rechten `GroupMember.Read.All`/`Group.Read.All`) und gleicht sie täglich ab (Auftrag `zustaendigkeiten.teams`) sowie mit „Jetzt abgleichen“ (`POST …/subjects/{id}/team/refresh`). Hinweise „kein aktiver Besitzer“, „in Entra nicht mehr vorhanden“, „Abgleich mit Entra fehlgeschlagen“. Weitere Rollen pflegt die IT wie bei Laufwerken (`Bestand.Editor`); „Team austragen“ ändert in Teams nichts. Rollen gelten jetzt auch für Teams (`for_team`, `required_team`). Excel-Export mit Spalte „Besitzer (Entra)“. Migration 0153. In der Testumgebung ohne Verbindung zu Entra liefert `fake_teams.py` erfundene Teams.
+- **Sicherheit:** Nachprüfung mit unabhängigem Prüfer (docs/security/asvs-l2.md, P100–P105): Abgleich sperrt das Team und liest Entra vorher (kein 500 bei gleichzeitigen Abgleichen), Zusammenlegen von Rollen nur mit Pflegerecht für alle betroffenen Arten, kurze Fehlertexte ohne Interna von Graph, Anfragen aus der Oberfläche ohne Wiederholungen, Gruppe im Audit-Log, kein Anmeldename der Besitzer gespeichert.
+
+## [0.297.0] – 2026-12-19
+
+### Neu
+
+- **IT-Bestand › Zuständigkeiten (Etappe 1):** Neues Modul `modules/responsibilities`: wer in welcher Rolle für eine Software oder ein Laufwerk zuständig ist. Liste mit Suche, Filter („Software“, „Laufwerke“, „Mit Hinweis“), Sortieren/Gruppieren, angeheftetem Kopf, „Weitere anzeigen“ ab 200 Zeilen, bis zu drei Zuständigen je Zelle mit „+ N weitere“ und Blatt von rechts (`?auswahl=`). Laufwerke werden von Hand eingetragen. Mehrfachaktionen mit Vorschau (Person mit Rolle eintragen, austragen, ersetzen; Laufwerke löschen) und Excel-Export (je Rolle eine Spalte), beides im Audit-Log. Rollen pflegt die IT unter „Rollen“ (`/bestand/zustaendigkeiten/rollen`): gilt für Software/Laufwerke, Pflicht je Art (fehlt sie, zeigt die Liste einen Hinweis), Externe erlaubt, angeboten, Reihenfolge; vergebene Rollen lassen sich nicht löschen, nur zusammenlegen oder nicht mehr anbieten.
+- **Rechte:** Sehen darf, wer IT-Bestand oder Software lesen darf; pflegen bei Software „Software verwalten“, bei Laufwerken „IT-Bestand bearbeiten“, Rollen eins von beiden. Niemand wird benachrichtigt.
+- **Sicherheit:** Nachprüfung mit unabhängigem Prüfer (docs/security/asvs-l2.md, P89–P99): nur aktive Ansprechpartner von außen, Höchstzahlen und Doppelte auch bei gleichzeitigen Anfragen (Sperren, 409 statt 500), Kennungen in Listen begrenzt, neue gemeinsame Prüfung einzeiliger Texte `plain_line` in `core/validation.py` (Steuer-, Format- und Trennzeichen), IP beim Export im Audit-Log, Platzhalter in der Kontaktsuche maskiert.
+
+### Geändert
+
+- **Software › Ansprechpartner sind Zuständigkeiten:** Die Ansprechpartner einer Software stehen jetzt in `responsibilities` statt `software_contacts`; die Rolle kommt aus der Liste (`role_id`) statt aus freiem Text. Migration 0152 legt die Tabellen an, macht jede Software zu einem Gegenstand und übernimmt die bisherigen Ansprechpartner (je freiem Text eine Rolle, gleiche Namen wie die Vorgaben zusammengeführt, ohne Text „Ansprechpartner“). `software_contacts` bleibt mit ihren Daten stehen, wird nicht mehr geschrieben und fällt in einem späteren Release weg; ihr Fremdschlüssel auf `budget_contacts` entfällt, damit sie das Löschen im IT-Budget nicht sperrt. Ansprechpartner im IT-Budget lassen sich nicht löschen, solange sie in einer Zuständigkeit stehen (auch an Laufwerken).
+
+### Tests
+
+- **E2E: Aufgaben-Test scheiterte beim ersten Versuch:** Der Ausdruck `/^Neue Rückmeldungen? sichten$/` passte nicht auf die Einzahl „Neue Rückmeldung sichten“ (das `?` gilt nur für das „n“). In der CI mit frischer Datenbank gibt es beim ersten Versuch genau eine Rückmeldung; erst die Wiederholung legte eine zweite an. Jetzt `/^Neue Rückmeldung(en)? sichten$/`. Die Änderung aus #455 (`page.bringToFront()` nach der axe-Prüfung) beruhte auf einer falschen Annahme und ist wieder entfernt; eine vorübergehende Diagnose im CI-Log hatte die Ursache gezeigt.
+
+## [0.296.3] – 2026-12-18
+
+### Behoben
+
+- **Rückmeldung verdeckte Knöpfe unten:** Die Meldung nach einer Aktion (z. B. „Die interne Notiz wurde gespeichert.“) lag unten mittig über haftenden Leisten wie der Antwortleiste der Tickets. Wer auf „Antworten“ zeigte, traf die Meldung; sie pausierte bei Hover und blieb stehen. `Feedback.tsx` misst jetzt unten haftende Leisten (`BOTTOM_BARS`: `ticket-composer`, `form-actions`, `selection-bar`, `doku-table-bar`, `[data-leiste-unten]`) und rückt die Meldung darüber, auch beim Scrollen. Ursache des wackeligen E2E-Tests „Tickets: Mail wird Ticket“ (am PC rund 2 von 5 Läufen rot).
+
+## [0.296.2] – 2026-12-18
+
+### Behoben
+
+- **Symbole statt Schriftzeichen:** Die Sortierrichtung in Spaltenköpfen (`SortHeader`) zeigte ▲/▼, die Dienstlisten der Lizenzpakete ✓/✕. Beides jetzt mit Symbolen aus `Icon.tsx` (`pfeil-hoch`, `pfeil-runter`, `haken`, `schliessen`), wie in design.md „Symbole auf Knöpfen“ verlangt. Der Prüftest in `IconButton.test.tsx` erkennt solche Zeichen jetzt auch als Text in Anführungszeichen.
+
+## [0.296.1] – 2026-12-18
+
+### Behoben
+
+- **IT-Bestand › Hardware: Umbruch mitten im Wort:** Bei mittlerer Breite (z. B. 1280 px Fenster) drückte die Tabelle die Spalte „Art“ so schmal, dass „Monitor“ mitten im Wort umbrach. Neuer gemeinsamer Baustein `table-adapt` mit `col-wide` und Unterzeile `when-narrow` (Container-Query 761–1100 px, design.md „Breite Tabellen“): „Art“, „Herkunft“ und „Garantie bis“ stehen dort unter dem Gerät.
+
+## [0.296.0] – 2026-12-18
+
+### Geändert
+
+- **Bausteine besser unterscheidbar:** Nebenknöpfe (`button-secondary`, `button-danger`) mit Rand in `--farbe-rand-kontrast` (3,1:1 statt 1,6:1), Seitengrund und Ränder kräftiger (`--farbe-grund` `#edf0f4`, `--farbe-rand` `#d3d8e0`, dunkel `#0b0e14`/`#353e4f`), Hover-Zeile und Auswahl deutlicher, gewählte Zeile mit Balken links (`--farbe-auswahl-balken`), Hinweise (`hint-box`) mit Streifen links und Symbol je Art, gesperrte Felder gestrichelt, Linie unter der Kopfzeile, Zeilenkopf in Listen mit der Fläche der Zeile. Themes Petrol, Graphit und Aubergine entsprechend nachgezogen; das Branding färbt die Auswahl so weit ein, dass sie sich abhebt, und misst gegen den neuen Grund. Mindestwerte in `styles-kontrast.test.ts`, `farbthemes.test.ts` und `branding.test.ts`; design.md „Unterscheidbarkeit“, WCAG-Nachweis.
+
+## [0.295.1] – 2026-12-17
+
+### Geändert
+
+- **IT-Budget: Spalten für Bewilligen und Festschreiben entfernt:** Migration `0151` entfernt `budget_frames.approved_at`/`approved_by` und `budget_plan_values.frozen_cents`/`frozen_kind` samt Prüfregeln. Seit 0.294.0 werden sie nicht mehr genutzt. Rahmen und abweichend geplante Beträge bleiben unverändert; der Rückweg legt die Spalten leer wieder an. Damit wird auch nicht mehr gespeichert, wer einen Plan festgeschrieben hat (`docs/datenschutz.md`). Zurück auf ein älteres Image geht erst nach `alembic downgrade 0150` mit diesem Image, weil ältere Images Revision 0151 nicht kennen.
+
+### Behoben
+
+- **Handbuch und Spec zur Jahresplanung:** Der Satz „Ist der Plan festgeschrieben, gilt er unverändert.“ im Handbuch (Plan) und die Beschreibung des Festschreibens in `docs/spec.md` passten nicht mehr zum festen Rahmen seit 0.294.0.
+
+## [0.295.0] – 2026-12-17
+
+### Geändert
+
+- **NetBird: Ablauf der Anmeldung nicht mehr in der Glocke:** Neuer Schalter „Ablauf der Anmeldung von Peers melden“ unter Verwaltung › NetBird › Überwachung (`watch.login_expiry`, Vorgabe aus). Aus heißt: Der Hinweis „Anmeldung läuft ab“ und „nicht gesehen“ bei Peers mit abgelaufener Anmeldung erzeugen keine Benachrichtigung (Glocke, Mail, Push; `notifications._silenced`), bleiben aber in Übersicht, Peer-Liste und Detail. Die Änderung steht im Audit-Eintrag der Überwachung (`ablauf_melden`). Keine Migration; der Schalter liegt in den gespeicherten Einstellungen.
+
+## [0.294.0] – 2026-12-17
+
+### Geändert
+
+- **IT-Budget: fester Rahmen statt Bewilligung:** Der Rahmen ist ein fester Betrag, der weiter gilt, bis für ein späteres Jahr ein anderer eingetragen ist (`effective_frame` in `modules/budget/api.py`; Übersicht, Statistik und Jahresplanung nutzen ihn). Die Einstellungen zeigen für Jahre ohne eigenen Eintrag „wie …“ und nach einer Änderung, wann, von wem und welcher Betrag vorher galt (`previous_cents` aus dem Audit-Log).
+- **Kein Bewilligen und Festschreiben mehr:** Schrittleiste, „Rahmen bewilligt: Plan festschreiben“ und „Festschreiben aufheben“ entfallen samt Schnittstellen `annual-plan/{jahr}/freeze` und `…/unfreeze`. Der Plan rechnet sich immer aus Verträgen und Posten; Rahmen und Posten lassen sich jederzeit ändern. Die Spalten `approved_at`, `approved_by`, `frozen_cents` und `frozen_kind` bleiben vorerst ungenutzt stehen (kein Datenverlust).
+- **Überschreitung sachlich:** Statt „Der Rahmen reicht nicht: kürze den Plan oder beantrage mehr“ steht beim Puffer, um wie viel mehr geplant ist als im Rahmen.
+
+## [0.293.1] – 2026-12-17
+
+### Behoben
+
+- **Vorschau bei Mehrfachänderungen:** In der Tabelle „vorher / nachher“ des Bestätigungsdialogs brachen Spaltenköpfe und kurze Werte mitten im Wort um („vorhe r“). Die Spalten werden jetzt so breit wie ihr längstes Wort; nur Wörter, die allein nicht passen, brechen noch.
+
+### Tests
+
+- **Seitenzustand bei Fehlern im CI-Log:** Neuer Reporter `e2e/reporters/fehlerkontext.ts` (nur mit `CI`): Schlägt ein E2E-Test fehl, steht der Fehler mit Verlauf und dem Barrierefreiheitsbaum der Seite im Log. Die Berichte der CI lassen sich aus der Arbeitsumgebung nicht herunterladen; so lassen sich die gelegentlich roten Tests „Aufgaben“ und „Tickets: Mail wird Ticket“ beim nächsten Mal klären.
+
+## [0.293.0] – 2026-12-16
+
+### Geändert
+
+- **Verwaltung: Sprungliste und ungespeicherte Änderungen:** Die Sammelseiten Allgemein, Mail & Teams, Verbindungen und Datensicherung zeigen oben „Auf dieser Seite“ mit einem Sprung je Kasten und seinem Stand aus dem Kopf des Kastens (`components/SectionIndex.tsx`). Eingaben in einem Formular mit Speichern-Knopf merkt `components/useDirtyForms.ts`, bis es abgesendet ist: In der Liste steht „nicht gespeichert“, und vor dem Verlassen fragt die Seite nach (`useLeaveGuard`).
+
+### Dokumentation
+
+- `docs/usability-iso9241.md`: Expertenprüfung vom 16.12.2026 eingetragen (Stand je Prinzip, Funde U1–U12 mit Stand) und ein Vorschlag für den ersten Nutzertest mit drei Rollen, drei Aufgaben je Rolle und SUS-Fragebogen.
+
+## [0.292.0] – 2026-12-16
+
+### Geändert
+
+- **Benachrichtigungen übersichtlicher:** „Schnell einstellen“ setzt alle Arten mit Rückfrage auf eine Vorlage (Nur Glocke, Glocke und Push, Glocke und Mail, Alle Wege; nur Wege, die es gibt) – `applyPreset` und `NOTIFICATION_PRESETS` in `notifications.ts`. Am PC sind die Bereiche anfangs zugeklappt und zeigen ihren Stand („Glocke 3 von 4 · Push 2“, `areaSummary`). Der Einleitungstext ist auf zwei Sätze gekürzt, die Einzelheiten stehen im Handbuch.
+
+## [0.291.0] – 2026-12-16
+
+### Geändert
+
+- **Ansicht am Handy:** `SortGroupFields` zeigt am Handy statt der Felder „Gruppieren“ und „Sortieren“ einen Knopf „Ansicht“ mit der aktuellen Wahl; er öffnet beide als Blatt von unten (`FilterSheet`, jetzt exportiert). Die Liste beginnt damit deutlich weiter oben. Neues Symbol `sortieren`, E2E-Helfer `chooseView`, Regel in `docs/design.md`, Abschnitt „Sortieren und Gruppieren“.
+
+## [0.290.0] – 2026-12-16
+
+### Geändert
+
+Funde der Usability-Prüfung, zweiter Teil (Orientierung):
+
+- **Gleichnamige Seiten unterscheidbar:** In „Angeheftet“ und „Zuletzt besucht“ steht unter einer Seite die Gruppe, wenn der Bereich zwei Seiten mit demselben Namen hat (z. B. „Übersicht“ unter Konfiguration und unter Lizenzverwaltung); `entryQualifier` in `components/nav/menuGroups.ts`. Symbole im Menü schrumpfen bei langen Namen nicht mehr.
+- **M365-Menü kürzer:** Abgleich Personalliste, Zusammenführung prüfen und Einstellungen der Lizenzverwaltung stehen in der eingeklappten Gruppe „Lizenzen verwalten“ (wie „Verwaltung“ im IT-Bestand); „Abgleich“ heißt „Abgleich mit Entra“.
+- **Startseite ohne Doppeltes:** „Nichts offen“ und „Keine“ statt „0 Bereiche“ und „0 keine“; „Was ist passiert?“ nur noch im Kasten „Seit deinem letzten Besuch“ (statt zusätzlich oben rechts und als „Alles ansehen“); die IT-Tools stehen nicht mehr unter „Bereiche im Blick“.
+
+## [0.289.2] – 2026-12-16
+
+### Behoben
+
+Funde der Usability-Prüfung, erster Teil:
+
+- **Audit-Log lesbar:** Die Spalten Person, Modul und Aktion wurden von langen Details zusammengedrückt, Namen brachen Buchstabe für Buchstabe um. Details stehen jetzt lesbar („admin: ja; rollen: A, B“) und klappen ab 120 Zeichen auf, Aktionen brechen nur am Punkt um, bei mittlerer Breite rücken Modul, Ergebnis und Herkunft unter die Aktion. Filter wirken sofort (kein Knopf „Anzeigen“ mehr), alle Module stehen zur Wahl und mit Namen statt Kürzel; das Modul-Label heißt „Verwaltung“.
+- **Startseite ehrlich:** „Alles geprüft“ bei der M365-Konfiguration nur noch nach einem Abruf; sonst „Nicht eingerichtet“ bzw. „Noch kein Abruf“ ohne grüne Farbe.
+- **M365-Übersicht:** Der Hinweis „Abruf noch nicht eingerichtet“ führt Admins zu Verwaltung › Verbindungen.
+- **Leere Listen mit nächstem Schritt:** Neuer Baustein `components/EmptyList.tsx`: mit Filter „Keine … für diese Auswahl“ und „Filter aufheben“, ohne Filter „Noch keine …“ bzw. „Keine offenen …“. Eingesetzt in Audit-Log, Hardware, Arbeitsplätze, Tickets und M365-Änderungen; Regel in `docs/design.md`, Abschnitt „Leere Listen“.
+- **Filterleiste:** Sortieren und Gruppieren stehen in allen Listen gleich neben der Suche, vor weiteren Filtern und „Filter aufheben“ (vorher rutschten sie z. B. bei Hardware in eine zweite Zeile).
+- **App hinter Dialogen inert:** Solange ein Dialog im Body offen ist (z. B. eine Bestätigung), ist die App dahinter `inert` (`components/nav/useModal.ts`): nicht bedienbar und für Screenreader verdeckt. Vorher meldete axe Knöpfe am Rand des Dialogs als „teilweise verdeckt“.
+- **Eigene Regeln eingehalten:** Konto › Benachrichtigungen hat einen Zurück-Link statt einer Brotkrume (Test in `components/BackLink.test.tsx` erweitert), die Suche der IT-Tools nutzt das gemeinsame Suchfeld.
+
+## [0.289.1] – 2026-12-16
+
+### Behoben
+
+- **Seitenlänge mit Diagrammen:** Die nur für Screenreader gedachten Datentabellen unter den Diagrammen (M365-Übersicht „Änderungen pro Tag“, Störungen je Monat beim Tenant) waren trotz `visually-hidden` so hoch wie ihre Zeilen und verlängerten die Seite. Beim Scrollen endete das Menü dann über einer leeren Fläche. Die Tabellen stecken jetzt in einem versteckten Kasten; ein Test in `components/IconButton.test.tsx` verhindert `visually-hidden` direkt an einer Tabelle.
+
+## [0.289.0] – 2026-12-16
+
+### Geändert
+
+- **Spaltenbreiten zurücksetzen:** Der Knopf steht in allen breiten Listen in der Zeile mit der Trefferzahl bei den Knöpfen der Liste, nicht mehr allein über der Tabelle (Budgetposten, Rechnungen, Hardware, Arbeitsplätze, Stellen im IT-Bestand und in der Lizenzverwaltung, Abweichungen, FortiGate-Policies und -Objekte, Tickets). Knöpfe der Liste rücken bei wenig Platz rechtsbündig in die nächste Zeile. E2E-Test für Ziehen und Zurücksetzen.
+
+### Barrierefreiheit
+
+- **Fokusrahmen:** Eigene Farbe `--farbe-fokus`; im hellen Thema dunkles Orange (mind. 4,6:1 gegen Fläche, Seitengrund und Auswahl statt etwa 2:1), in Kopfleiste, Anmeldeseite und dunklem Thema weiter helles Orange (WCAG 1.4.11).
+
+## [0.288.0] – 2026-12-16
+
+### Geändert
+
+- **Knöpfe statt Textlinks:** Aktionen sehen nicht mehr wie unterstrichene Links aus. Neue Variante „leiser Knopf“ (`button-ghost`, dicht `button-dense`) für Ansicht und Auswahl (Spaltenbreiten zurücksetzen, mehr oder weniger zeigen, alle wählen, Excel im Bestätigungsdialog); Aktionen mit Wirkung als Nebenaktion, Entfernen, Löschen und Abmelden als Nebenaktion in Rot. `button-link` bleibt nur für Titel von Listenzeilen (`link-title`), ein Test in `components/IconButton.test.tsx` hält das fest. Regel in `docs/design.md` und `CLAUDE.md`.
+
+## [0.287.0] – 2026-12-16
+
+### Neu
+
+- **IT-Budget, Jahresplanung:** Neue Seite `/budget/jahresplanung` mit Plan je Budgetposten (Fixkosten und geplant zusätzlich), Rahmen, Puffer für Ungeplantes und Hinweis auf nicht berechenbare Posten. Fixkosten mit Vertrag rechnen sich aus den Zahlungen des Vertrags im Geschäftsjahr nach Anteilen, alles andere aus dem Betrag am Posten (`planning.plan_lines`). Budgetverwalter planen je Posten abweichend mit Pflichtgrund und schreiben den Plan mit der Bewilligung des Rahmens fest (`GET /api/budget/annual-plan[/{jahr}]`, `PUT`/`DELETE /api/budget/annual-plan/{jahr}/items/{id}`, `POST …/freeze`, `POST …/unfreeze`, Excel-Export `GET …/export`). Tabelle `budget_plan_values`, `approved_at`/`approved_by` an `budget_frames` (Migration 0150). Audit-Einträge `budget.plan_abweichend`, `budget.plan_berechnung`, `budget.plan_festgeschrieben`, `budget.plan_festschreiben_aufgehoben`, `budget.planung_exportiert`. Info-Symbol `budget.berechnet`.
+
+### Geändert
+
+- **IT-Budget, Plan:** Übersicht, Konten, Statistik, Jahresvergleich, Tags und Mehrjahresübersicht nehmen den Plan aus der Jahresplanung (`plan.PlanBook`): festgeschrieben, sonst berechnet oder abweichend geplant. Bei Fixkosten mit Vertrag ergibt sich der Plan damit aus den Vertragszahlungen statt aus dem Betrag am Posten.
+- **IT-Budget, Rahmen:** Bei festgeschriebenem Plan lassen sich Rahmen und Budgetposten mit festem Plan nicht mehr ändern bzw. löschen (409).
+
+### Sicherheit
+
+- **Eingabefehler (422):** Antworten nennen nur Art, Ort und Meldung, nicht mehr die abgelehnte Eingabe; Texte mit einzelnen Ersatzzeichen führen nicht mehr zu 500 (`core/validation.py`). Obergrenze für Kennungen von Budgetposten. Grund und Notiz am Rahmen ohne unsichtbare oder steuernde Zeichen.
+
+## [0.286.0] – 2026-12-16
+
+### Neu
+
+- **IT-Budget, Planung und Ist:** Übersicht und Statistik (Reiter „Jahr“) zeigen Rahmen, Geplant, Erwartet bis Jahresende und Spielraum, einen Balken über den Rahmen und je Planart Plan, Ist, Erwartet, Abweichung und Zahl der Posten, dazu den Puffer für Ungeplantes und die zuletzt ungeplant dazugekommenen Posten (`plan` in `GET /api/budget/overview` und `GET /api/budget/statistics/summary`, `statistics.plan_status`). Komponente `PlanStatusPanel`. Info-Symbole `budget.erwartet`, `budget.puffer`, `budget.spielraum`.
+- **IT-Budget, Budgetposten:** Filter Planart aus der Adresse (`?planart=`). Planart je Geschäftsjahr: Wer weiterläuft, zählt ab dem zweiten Jahr zu den Fixkosten (`plan.plan_type_in`, `plan_type` an den Zeilen der Übersicht).
+
+### Geändert
+
+- **Kopfzeile, Barrierefreiheit:** Aufgaben und Glocke nennen ab 100 Einträgen im zugänglichen Namen dieselbe Zahl wie sichtbar („99+“, WCAG 2.5.3).
+- **IT-Budget, Geplant:** Ungeplante Posten haben keinen Plan (`plan.plan_in`); Geplant in Übersicht, Konten, Budgetposten, Statistik, Jahresvergleich und Tags zählt nur Fixkosten und geplant zusätzlich. Die Mehrjahresübersicht bleibt bei den erwarteten Kosten aller Posten. Die Kennzahlen oben in der Übersicht weichen „Planung und Ist“; Ist, Hochrechnung und Status der Posten stehen als Zeile darunter.
+
+### Behoben
+
+- **IT-Budget, Budgetposten am Handy:** Die Statusspalte bricht um; mit Beleg und Betrag wurde die Liste sonst breiter als der Bildschirm.
+
+## [0.285.0] – 2026-12-16
+
+### Neu
+
+- **IT-Budget, Anteile am Vertrag:** Hat ein Vertrag mehrere Budgetposten, verteilen sich seine Kosten nach den Beträgen der Posten oder nach eigenen Anteilen in Prozent (`share_bp` an `budget_contract_items`, Migration 0149; `shares` in `POST`/`PUT /api/budget/contracts`, zusammen 100 %, sonst 422). Vertragsmaske mit „Aufteilung der Kosten“, Vertragsansicht mit Anteil je Posten (`share_bp`, `shares_manual`). Info-Symbol `budget.anteil`.
+
+### Geändert
+
+- **IT-Budget, Hochrechnung je Konto:** Vertragszahlungen verteilen sich nach den Anteilen auf die Konten der Posten, die im Jahr laufen, statt ganz auf das Konto mit den meisten Posten (`statistics.contract_split`, `Projection.contract_items` je Posten).
+
+### Sicherheit
+
+- Eigene Anteile bleiben beim Bearbeiten eines Postens mit demselben Vertrag; ändert sich die Zuordnung außerhalb der Vertragsmaske, stellen die Verträge ausdrücklich auf automatisch zurück (Audit). Anzeige der Anteile und Hochrechnung nach derselben Regel je Geschäftsjahr. Nachprüfung mit unabhängigem Prüfer in `docs/security/asvs-l2.md` (P66–P70).
+
+## [0.284.0] – 2026-12-16
+
+### Neu
+
+- **IT-Budget, Planart je Budgetposten:** `fix` (Fixkosten), `geplant` (geplant zusätzlich) oder `ungeplant` (Spalte `plan_type`, Migration 0148). Beim Anlegen schlägt die Werkbank sie vor (`plan.suggest_plan_type`: Vertrag oder mehrjährig → Fixkosten, einmalig in einem künftigen Geschäftsjahr → geplant, sonst ungeplant), Monatsposten aus Verträgen sind Fixkosten; beim Ändern bleibt sie ohne Angabe. Bestehende Posten mit Vertrag oder mehrjähriger Laufzeit werden Fixkosten, alle anderen „geplant“. In der Maske als Auswahl mit Vorschlag und Begründung, in Liste und Ansicht als Kennzeichen, Filter unter „Weitere Filter“, Gruppieren nach Planart, Mehrfachbearbeitung (Feld `plan_type`) und Spalte im Excel-Export. Info-Symbol `budget.planart`.
+- **IT-Budget, Rahmen je Geschäftsjahr:** Tabelle `budget_frames`, `GET /api/budget/frames`, `PUT`/`DELETE /api/budget/frames/{jahr}` (nur Budgetverwalter, Audit `budget.rahmen_gesetzt` und `budget.rahmen_entfernt`). Unter Einstellungen › „Rahmen je Geschäftsjahr“ für das Vorjahr, das laufende und die drei nächsten Jahre. Info-Symbol `budget.rahmen`.
+
+### Geändert
+
+- `ChoiceCards` nimmt als Überschrift auch Inhalt mit Info-Symbol.
+
+### Sicherheit
+
+- Einzeilige Texte im IT-Budget weisen auch DEL, C1-Steuerzeichen, Zeilentrenner und Steuerzeichen der Schreibrichtung ab. Das Audit der Mehrfachbearbeitung von Budgetposten nennt den neuen Wert und die geänderten Posten. Nachprüfung mit unabhängigem Prüfer in `docs/security/asvs-l2.md` (P61–P65).
+
+## [0.283.0] – 2026-12-15
+
+### Geändert
+
+- **IT-Budget, Vertragsmaske:** Unter „Budgetposten“ stehen nur noch die zugeordneten und die freien aktiven Posten des Vertragspartners; alle anderen über „Budgetposten suchen“, höchstens 20 auf einmal mit Hinweis auf weitere. Ohne Vertragspartner und ohne Suche steht ein Hinweis statt einer langen Liste.
+
+### Neu
+
+- **IT-Budget, Budgetposten:** Filter „Monatsposten“ unter „Weitere Filter“ (zeigen oder ausblenden). Monatsposten sind Posten eines monatlichen Vertrags, die nur in einem Geschäftsjahr laufen; der Server liefert dafür `monthly` am Posten.
+
+## [0.282.0] – 2026-12-15
+
+### Geändert
+
+- **IT-Budget, Konten nach den Listenregeln:** je Konto für das gewählte Geschäftsjahr Geplant, Ist, Hochrechnung (über dem Plan rot) und Ausschöpfung aus der Übersicht; Suche, Stand als Chips, Trefferzahl, Sortieren (auch über die Spaltenköpfe) und Gruppieren nach Art mit Summen; angehefteter Kopf. Ein Klick auf die Zeile öffnet das Konto als Blatt von rechts (`?auswahl=`) mit Beträgen, „Budgetposten dieses Kontos“ und „Bearbeiten“; der Knopf je Zeile entfällt.
+- **IT-Budget, Partner:** „Bearbeiten“ und „Löschen“ je Zeile entfallen; die ganze Zeile führt zur Firma, dort stehen „Bearbeiten“ (mit Stilllegen) und „Löschen“ (nur ohne Bezüge). Der Satz über der Liste sagt das statt „Partner werden nicht gelöscht“.
+
+## [0.281.0] – 2026-12-15
+
+### Neu
+
+- **IT-Budget: Hochrechnung.** Gebucht + Rechnungen „zu prüfen“ + Zahlungen laufender Verträge, die nach heute bis zum Jahresende fällig werden (`statistics.project_year`; Vertragszahlungen beim Konto mit den meisten zugeordneten Posten, Verträge ohne Posten nur in der Summe als laufende Kosten). `GET /api/budget/overview` liefert je Konto `pending_cents`, `contracts_cents`, `projection_cents` und gesamt `pending`, `contracts`, `projection`; `GET /api/budget/statistics/summary` dieselben Summen und je Konto `projection_cents`. Info-Symbol `budget.hochrechnung`.
+
+### Geändert
+
+- **Übersicht:** Kachel „Hochrechnung“ (noch frei bzw. über dem Plan) statt „Verfügbar“; „Budget nach Konten“ mit Geplant, Ist, Hochrechnung und Ausschöpfung, höchste Ausschöpfung zuerst, Konten ohne Beträge zum Einblenden, Verträge ohne Posten als eigene Zeile. „Konto über dem Plan“ richtet sich nach der Hochrechnung.
+- **Statistik neu gegliedert:** Reiter „Jahr“ (Weg zum Jahresende mit Hochrechnung, Vergleich als Zeile, Verlauf mit Hochrechnung als gepunktete Fortsetzung, Konten sortiert nach Ausschöpfung mit Hochrechnung, Ausgaben je Monat, größte Rechnungssteller), „Jahresvergleich“ (nur noch Säulen; überlappende Balken und Balken nebeneinander entfallen), „Nach Tags“ (Tags als Kästchen, ab 13 mit Suche; gespeicherte Statistiken als Liste, Löschen als Symbolknopf mit Bestätigung). Die Kacheln Geplant, Ist, Verfügbar, „Höchste Ausschöpfung“ und „Verträge“ entfallen in der Statistik.
+- **Ist bei Verträgen** zählt jetzt wie überall gebuchte Rechnungen der zugeordneten Posten im Geschäftsjahr, nicht erst abgeschlossene (entschieden); die Zahl der abgeschlossenen Posten steht weiter daneben.
+- **Eine Frist für „bald kündbar“:** 60 Tage auch im Kasten der Übersicht (vorher 120), im Kennzeichen am Vertrag (vorher 120) und in der Statistik (vorher 90). `DEADLINE_WINDOW_DAYS` entfällt, `NOTICE_SOON_DAYS` gilt überall.
+- **Ein Begriff:** „Ausschöpfung“ statt „Auslastung“ und „% des Geplanten“.
+
+### Behoben
+
+- Import: Der Hinweis nannte noch die Aufgaben auf der Startseite; sie stehen seit 0.279.0 unter „Meine Aufgaben“ oben rechts.
+
+## [0.280.0] – 2026-12-15
+
+### Neu
+
+- **IT-Budget: Schnellerfassung liegengebliebener Belege.** In den Budgetposten öffnet „Rechnungen erfassen“ für die Auswahl (höchstens 50) die Seite `/budget/rechnungen/erfassen?posten=…&jahr=`. Je Posten entsteht eine eigene Rechnung mit einer Position: Rechnungssteller ist der Partner des Postens, Steuersatz der des Postens, Betrag brutto (vorbelegt mit dem offenen Rest), „schließt ab“ wie beim Erfassen, „Projekt“ und „jährlich“ wie bei der letzten Position des Postens. Einzutragen sind Rechnungsnummer, Datum (auch „für alle“) und gegebenenfalls der Betrag. `POST /api/budget/invoices/batch/preview` (speichert nichts) und `POST /api/budget/invoices/batch` (`Budget.Editor`, `Budget.Manager`) prüfen jede Zeile: Posten vorhanden, Partner vorhanden und aktiver Rechnungssteller, Rechnungsnummer beim Partner noch nicht vergeben und nicht doppelt in der Liste (ohne Groß- und Kleinschreibung). Zeilen mit Problem werden übersprungen und bleiben mit Grund stehen. Der Budgetverwalter bucht sofort. Audit je Rechnung `budget.rechnung_erfasst` (mit `schnellerfassung`) und je Vorgang `budget.rechnungen_schnellerfasst` nur mit Zahlen. Der Vorschlag `GET /api/budget/invoices/suggestion` liefert je Posten zusätzlich `partner_name`.
+
+### Geändert
+
+- **Sammelrechnung:** „Rechnung aus Auswahl“ heißt jetzt „Sammelrechnung“ und öffnet die Rechnungsmaske nur, wenn alle gewählten Posten denselben Partner haben; sonst ein Hinweis auf „Rechnungen erfassen“.
+
+### Behoben
+
+- **Gezogene Spaltenbreiten bei ausgeblendeten Nebenspalten:** War rechts eine Ansicht offen (z. B. ein Budgetposten), fielen Nebenspalten weg, die gemerkten Breiten galten aber weiter für alle Spalten. Die Tabelle füllte dann nur einen Teil der Breite, Kopf und Zeilen endeten mittendrin, und lange Nummern liefen in die Nachbarspalte. `components/ColumnResize.tsx` streckt jetzt die sichtbaren Spalten auf die ganze Breite, merkt die Breiten der ausgeblendeten weiter, verteilt beim Ziehen an die nächste sichtbare Spalte und rechnet neu, sobald sich die Breite der Liste ändert (`ResizeObserver`). Gilt für alle Listen mit ziehbaren Spalten.
+
+## [0.279.0] – 2026-12-15
+
+### Neu
+
+- **Highlights „Was ist neu“** mit drei Folien zu den Aufgaben, für alle Rollen.
+- **Aufgaben als Fenster:** „Meine Aufgaben“ in der Kopfzeile öffnet ein Fenster wie die Glocke (Gruppen „Mit Frist“, „Für dich“, „Zum Abarbeiten“, Weg zur Startseite, Esc und Klick daneben schließen). Am Handy öffnet „Aufgaben“ in der Leiste unten ein Blatt. Gemeinsamer Hook `components/usePopover.ts` (auch für die Glocke), Liste `components/TaskList.tsx` (auch für die Startseite).
+
+### Geändert
+
+- **Aufgaben vereinheitlicht** (abgestimmte Tabelle): Bereich wie im Menü plus Unterbereich (`area`), Titel als Verb in Einzahl oder Mehrzahl (`counted`), Gruppen nach festen Regeln, Ziele mit Filter (`?ansicht=…`, neu in Verträgen, Rechnungen, Nachrichtencenter, Rückmeldungen mit `neu` und `antwort`, Einstellungen mit `abweichung`; Dokumentation springt zu den offenen Kommentaren). Zertifikate und Secrets sind eine Aufgabe „Zugangsdaten erneuern“. Der Filter „Kündigung bald“ in den Verträgen nutzt jetzt dieselben 60 Tage wie die Aufgabe (`NOTICE_SOON_DAYS`; die Übersicht bleibt bei 120 Tagen). Software-Aufgabe heißt „Vorschläge aus „…“ umsetzen“. Ein fehlgeschlagener Abruf aus dem Tenant ist keine Aufgabe mehr, nur noch Glocke. Test über alle Quellen (`tests/test_tasks_rules.py`), Regeln in `docs/design.md` („Aufgaben“, „Fenster in der Kopfzeile“).
+
+### Behoben
+
+- Strg- und Mittelklick auf eine Aufgabe im Fenster öffnen wieder ein neues Tab.
+- Farbtheme „Kontrast“: Die Zahl an Glocke und Aufgaben erreichte nur 4,44:1 (schwarz auf Orange). Neue Variable `--farbe-auf-akzent`, im Theme „Kontrast“ weiß (hell) bzw. schwarz (dunkel).
+
+## [0.278.0] – 2026-12-15
+
+### Neu
+
+- **Rückmeldungen: Die Person kann antworten.** Unter „Meine Rückmeldungen“ steht bei offenen Rückmeldungen ein Feld „Antworten“ (`POST /api/feedback/{id}/my-replies`: nur die eigene, sonst 404; nur offen, sonst 409 mit Hinweis auf eine neue Rückmeldung; Melden und Antworten zusammen höchstens 10 je Stunde). Antworten tragen `side` (`it`/`person`, Migration 0147). Die Verwaltung sieht „neue Antwort“ in der Liste (`new_answer`), eine Aufgabe „Antwort auf eine Rückmeldung lesen“ und eine Glocke `rueckmeldung.antwort_person` nur mit Nummer. Der Stand bleibt unverändert; Audit `rueckmeldung.antwort_person` ohne Inhalt.
+
+### Intern
+
+- `styles.css`: `.facts` war zweimal mit unterschiedlichen Werten festgelegt; jetzt eine Festlegung mit genau den Werten, die vorher galten (berechnete Stile vorher und nachher verglichen, keine sichtbare Änderung).
+
+## [0.277.0] – 2026-12-15
+
+### Geändert
+
+- **IT-Bestand: Reiter „Technik“ kompakter** – Garantie, Angaben aus NinjaOne und PSREF stehen als dichte Liste (`facts-dense`, Name und Wert nebeneinander, Spalten nach Platz). Was schon im Kopf der Seite steht oder doppelt wäre, fällt am Gerät weg (Seriennummer, Hersteller und Modell, Bezeichnung im Bestand, Zuletzt in NinjaOne, Typ laut NinjaOne, wenn er der Geräterolle entspricht); in Vorgängen bleibt alles. Garantie: Kennzeichen, Enddatum und Abfrage im Kopf, Garantien als Zeilen (abgelaufene leise), Produkt laut Lenovo unter „Details zur Abfrage“. PSREF ist nicht mehr eingeklappt, mit Modellname, Link und Abruf in seiner Kopfzeile. Neue gemeinsame Klassen `facts-dense`, `panel-head-actions`, `tech-part`, `inline-details`.
+
+### Tests
+
+- E2E für den Reiter „Technik“ (Garantie und PSREF ohne NinjaOne, alle Profile), Unit-Tests für die Anzeige und das Weglassen doppelter Angaben.
+
+## [0.276.2] – 2026-12-14
+
+### Tests
+
+- E2E „Datensicherung: jetzt sichern“: Testzeit auf 90 Sekunden, passend zu den erlaubten 60 Sekunden für die Sicherung (vorher brach der Test schon nach 30 Sekunden ab).
+
+### Behoben
+
+- **IT-Bestand: Maschinentyp-Modell für Monitore aus der Kurzform** – Lenovo nennt in der Produkt-ID nach dem Maschinentyp oft nur den Modellteil (`…/1A2B/C3D4EF/<Seriennummer>`). Beides zusammen ergibt jetzt das Maschinentyp-Modell für PSREF, aber nur, wenn die eigene Seriennummer am Ende steht (eine kurze Seriennummer zählt nie als Modellteil). Ausgewertet werden nur ASCII-Zeichen und die gespeicherten 200 Zeichen.
+
+### Sicherheit
+
+- **IT-Bestand: PSREF-Abruf auf Klick begrenzt** (`POST /api/inventory/hardware/{id}/psref`): höchstens einmal je Minute und Maschinentyp-Modell (auch für andere Geräte und gleich lautende Modelle, auch nach Fehlern) und höchstens zehnmal je Person und Minute, sonst 429 mit Hinweis und `Retry-After`. Gezählt wird erst, wenn wirklich abgefragt wird (ein 409 ohne Maschinentyp zählt nicht). Zähler im Speicher wie beim Lenovo-Abruf. Behebt P40 aus dem Sicherheitsnachweis.
+
 ### Abhängigkeiten
 
 - Frontend: tiptap 3.35.0 → 3.35.2 (`@tiptap/y-tiptap` 3.3.2), `zxing-wasm` 3.1.8, vite 8.4.1, vitest 5.1.2, `@vitejs/plugin-react` 6.3.1, eslint 10.16.0, globals 17.15.0, prettier 3.10.2, `@types/node` 26.6.11, `@types/react` 19.3.3.

@@ -483,7 +483,7 @@ function MismatchesPanel({
                   <th scope="row">
                     <button
                       type="button"
-                      className="button-link"
+                      className="button-link link-title"
                       onClick={() => review.open(item.key)}
                     >
                       {item.name || item.upn}

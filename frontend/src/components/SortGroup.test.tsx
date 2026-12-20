@@ -1,5 +1,5 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { SortGroupFields, SortHeader, useSortGroup, type SortOption } from "./SortGroup";
 import { groupedBy, sortedBy } from "./SortGroup";
 
@@ -43,6 +43,7 @@ function Demo() {
 
 afterEach(() => {
   cleanup();
+  vi.unstubAllGlobals();
   window.localStorage.removeItem("test-ansicht");
   window.history.replaceState(null, "", "/");
 });
@@ -58,6 +59,10 @@ describe("SortGroup", () => {
       "aria-sort",
       "ascending",
     );
+    // Richtung als Symbol aus Icon.tsx, kein Schriftzeichen (design.md, „Symbole auf Knöpfen“)
+    const sortButton = screen.getByRole("button", { name: "Name" });
+    expect(sortButton.querySelector("svg.icon")).toBeTruthy();
+    expect(sortButton.textContent).toBe("Name");
     fireEvent.change(screen.getByLabelText("Gruppieren"), { target: { value: "monat" } });
     expect(window.location.search).toBe("?sortierung=name-auf&gruppe=monat");
     unmount();
@@ -109,5 +114,24 @@ describe("sortedBy und groupedBy", () => {
       ["2026", 2],
       ["", 1],
     ]);
+  });
+});
+
+describe("Ansicht am Handy", () => {
+  it("bündelt Sortieren und Gruppieren hinter einem Knopf mit der aktuellen Wahl", () => {
+    vi.stubGlobal("matchMedia", (query: string) => ({
+      matches: query.includes("max-width: 760px"),
+      addEventListener: () => undefined,
+      removeEventListener: () => undefined,
+    }));
+    render(<Demo />);
+    expect(screen.queryByLabelText("Sortieren")).toBeNull();
+    const button = screen.getByRole("button", { name: /Ansicht/ });
+    expect(button).toHaveTextContent("Datum, neueste zuerst · nicht gruppieren");
+    fireEvent.click(button);
+    const sheet = screen.getByRole("dialog", { name: "Ansicht" });
+    fireEvent.change(screen.getByLabelText("Gruppieren"), { target: { value: "monat" } });
+    expect(screen.getByRole("status")).toHaveTextContent("datum-ab-monat");
+    expect(sheet).toBeVisible();
   });
 });

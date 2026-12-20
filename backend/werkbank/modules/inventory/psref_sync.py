@@ -20,6 +20,7 @@ from sqlalchemy.orm import Session
 from werkbank.config import Settings
 from werkbank.core.app_settings import NINJA_KEY, get_setting
 from werkbank.core.deps import DbDep, SettingsDep
+from werkbank.core.ratelimit import RateLimiter
 from werkbank.core.sessions import now_utc
 from werkbank.modules.inventory.api import Editor, HardwareOut, ObjectId, _audit, hardware_out
 from werkbank.modules.inventory.lenovo_sync import FetcherDep as LenovoFetcherDep
@@ -44,6 +45,23 @@ PAUSE_SECONDS = 0.5
 STATUS_OK = "ok"
 STATUS_NOT_FOUND = "nicht_gefunden"
 STATUS_ERROR = "fehler"
+# Abruf auf Klick: höchstens einmal je Minute und Maschinentyp-Modell (gezählt wird, was
+# wirklich abgefragt wird; auch nach Fehlern, auch parallel) …
+MANUAL_LIMITER = RateLimiter(window_seconds=60.0)
+# … und höchstens so viele Abrufe je Person und Minute
+PERSON_LIMIT = 10
+TOO_SOON = "Dieses Modell wurde gerade erst in PSREF abgefragt. Bitte warte eine Minute."
+TOO_MANY = "Du hast gerade viele Geräte in PSREF abgefragt. Bitte warte eine Minute."
+
+
+def manual_wait(user_id: object, mtm: str) -> str | None:
+    """Warum diese Person PSREF für dieses Maschinentyp-Modell gerade nicht abfragen darf;
+    None: darf. Zuerst je Person, damit ein abgewiesener Klick kein Modell für andere sperrt."""
+    if not MANUAL_LIMITER.hit(f"psref-person:{user_id}", PERSON_LIMIT).allowed:
+        return TOO_MANY
+    if not MANUAL_LIMITER.hit(f"psref:mtm:{mtm.upper()}", 1).allowed:
+        return TOO_SOON
+    return None
 
 
 def psref_enabled(db: Session) -> bool:
@@ -168,7 +186,16 @@ def refresh_psref(
             _audit(db, request, user, "lenovo_abgerufen", "hardware", row.id, asked)
             db.commit()
         db.refresh(model)
-    result = refresh_model(db, model, fetcher, now_utc()) if model else None
+    mtm = mtm_for(db, model) if model is not None else None
+    if mtm is not None:
+        wait = manual_wait(user.user_id, mtm)
+        if wait is not None:
+            raise HTTPException(
+                status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+                detail=wait,
+                headers={"Retry-After": "60"},
+            )
+    result = refresh_model(db, model, fetcher, now_utc()) if model and mtm else None
     if model is None or result is None:
         db.commit()
         raise HTTPException(

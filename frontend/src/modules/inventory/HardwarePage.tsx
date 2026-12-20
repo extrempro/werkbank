@@ -1,3 +1,4 @@
+import { EmptyList } from "../../components/EmptyList";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { ColumnResetButton, useColumnResize } from "../../components/ColumnResize";
 import {
@@ -57,6 +58,7 @@ import {
 import { WarrantyPill } from "./Warranty";
 import { LookupPicker } from "./LookupPicker";
 import { MoreButton, useDebounced, usePagedList } from "./paged";
+import { Icon } from "../../components/Icon";
 
 type HardwareSort =
   | "geraet"
@@ -555,9 +557,10 @@ export function HardwarePage({ roles }: { roles: readonly string[] }) {
                 <p>
                   <button
                     type="button"
-                    className="button-link"
+                    className="button button-ghost with-icon"
                     onClick={() => void exportRows(body.ids)}
                   >
+                    <Icon name="herunterladen" small />
                     Ganze Liste als Excel
                   </button>
                 </p>
@@ -599,6 +602,17 @@ export function HardwarePage({ roles }: { roles: readonly string[] }) {
   };
   const bulkReady = bulkField !== "" && (bulkField !== "kind_id" || bulkValue !== "") && !bulkBusy;
   const retireReady = retireReason !== "" && retireWhere !== "" && retireDay !== "" && !bulkBusy;
+
+  const resetFilters =
+    query !== "" || state !== "aktiv" || kindId !== null || warranty !== "" || sortGroup.changed
+      ? () => {
+          setQuery("");
+          setState("aktiv");
+          setKindId(null);
+          setWarranty("");
+          sortGroup.reset();
+        }
+      : undefined;
 
   return (
     <div className="page page-wide">
@@ -668,21 +682,7 @@ export function HardwarePage({ roles }: { roles: readonly string[] }) {
             options: STATES.map((entry) => ({ value: entry.id, label: entry.label })),
           }}
           moreActive={(kindId === null ? 0 : 1) + (warranty === "" ? 0 : 1)}
-          onReset={
-            query !== "" ||
-            state !== "aktiv" ||
-            kindId !== null ||
-            warranty !== "" ||
-            sortGroup.changed
-              ? () => {
-                  setQuery("");
-                  setState("aktiv");
-                  setKindId(null);
-                  setWarranty("");
-                  sortGroup.reset();
-                }
-              : undefined
-          }
+          onReset={resetFilters}
           extra={<SortGroupFields state={sortGroup} />}
           more={
             <>
@@ -726,9 +726,11 @@ export function HardwarePage({ roles }: { roles: readonly string[] }) {
           )}
           {!listFailed && !shown && <p role="status">Wird geladen …</p>}
           {shown && shown.length === 0 && (
-            <p className="small" role="status">
-              Keine Geräte für diese Auswahl.
-            </p>
+            <EmptyList
+              noun="Geräte"
+              emptyText={state === "aktiv" ? "Noch keine Geräte im Bestand." : undefined}
+              onReset={resetFilters}
+            />
           )}
         </div>
         {shown && shown.length > 0 && (
@@ -738,6 +740,7 @@ export function HardwarePage({ roles }: { roles: readonly string[] }) {
               {paged.total === 1 ? "Gerät" : "Geräte"}
             </p>
             <span className="list-head-actions">
+              <ColumnResetButton state={columns} />
               {canEdit && (
                 <button
                   type="button"
@@ -757,7 +760,6 @@ export function HardwarePage({ roles }: { roles: readonly string[] }) {
             </span>
           </div>
         )}
-        {shown && shown.length > 0 && <ColumnResetButton state={columns} />}
         {shown && shown.length > 0 && (
           <div
             className="table-wrap card-wrap table-sticky"
@@ -765,7 +767,7 @@ export function HardwarePage({ roles }: { roles: readonly string[] }) {
             aria-label="Liste der Geräte"
             tabIndex={0}
           >
-            <table ref={columnsRef} className="table-cards" role="table">
+            <table ref={columnsRef} className="table-cards table-adapt" role="table">
               <caption className="visually-hidden">Geräte im IT-Bestand</caption>
               <thead role="rowgroup">
                 <tr role="row">
@@ -783,7 +785,7 @@ export function HardwarePage({ roles }: { roles: readonly string[] }) {
                   <SortHeader state={sortGroup} sortKey="geraet">
                     Gerät
                   </SortHeader>
-                  <SortHeader state={sortGroup} sortKey="art">
+                  <SortHeader state={sortGroup} sortKey="art" className="col-wide">
                     Art
                   </SortHeader>
                   <SortHeader state={sortGroup} sortKey="modell">
@@ -798,10 +800,10 @@ export function HardwarePage({ roles }: { roles: readonly string[] }) {
                   <SortHeader state={sortGroup} sortKey="standort">
                     Standort
                   </SortHeader>
-                  <SortHeader state={sortGroup} sortKey="herkunft">
+                  <SortHeader state={sortGroup} sortKey="herkunft" className="col-wide">
                     Herkunft
                   </SortHeader>
-                  <SortHeader state={sortGroup} sortKey="garantie">
+                  <SortHeader state={sortGroup} sortKey="garantie" className="col-wide">
                     Garantie bis
                   </SortHeader>
                 </tr>
@@ -847,8 +849,18 @@ export function HardwarePage({ roles }: { roles: readonly string[] }) {
                             {device.status === "ausgemustert" && (
                               <span className="pill pill-neutral">ausgemustert</span>
                             )}
+                            {/* Bei mittlerer Breite rücken Art, Herkunft und Garantie hierher */}
+                            <span className="when-narrow small cell-sub">
+                              {device.kind} · {SOURCE_LABELS[device.source] ?? device.source}
+                              {device.warranty_end &&
+                                ` · Garantie bis ${formatDay(device.warranty_end)}`}{" "}
+                              <WarrantyPill
+                                end={device.warranty_end}
+                                status={device.warranty_status}
+                              />
+                            </span>
                           </th>
-                          <td role="cell" data-label="Art">
+                          <td role="cell" data-label="Art" className="col-wide">
                             {device.kind}
                           </td>
                           <td role="cell" data-label="Hersteller und Modell">
@@ -863,10 +875,10 @@ export function HardwarePage({ roles }: { roles: readonly string[] }) {
                           <td role="cell" data-label="Standort">
                             {device.place ?? "–"}
                           </td>
-                          <td role="cell" data-label="Herkunft">
+                          <td role="cell" data-label="Herkunft" className="col-wide">
                             {SOURCE_LABELS[device.source] ?? device.source}
                           </td>
-                          <td role="cell" data-label="Garantie bis">
+                          <td role="cell" data-label="Garantie bis" className="col-wide">
                             {device.warranty_end ? formatDay(device.warranty_end) : null}
                             <WarrantyPill
                               end={device.warranty_end}

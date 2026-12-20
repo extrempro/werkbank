@@ -117,9 +117,10 @@ def test_doku_tasks_and_catchup_changes(db: Session, space: int) -> None:  # noq
     assert tasks_lea == [
         {
             "module": "Dokumentation",
-            "title": "Offene Kommentare, an denen du beteiligt bist",
-            "subtitle": "auf einer Seite",
-            "link": "/doku",
+            "area": None,
+            "title": "Kommentar beantworten",
+            "subtitle": "Offen, und du bist beteiligt: auf einer Seite",
+            "link": "/doku#offene-kommentare",
             "count": 1,
             "group": "dich",
         }

@@ -134,11 +134,12 @@ describe("Hilfen", () => {
     expect(matchesView({ ...summary, status: "ausser_betrieb" }, "aktiv")).toBe(false);
   });
 
-  it("zeigt im IT-Bestand nur die Software, wenn nur Software-Rechte da sind", () => {
+  it("zeigt im IT-Bestand nur Software und Zuständigkeiten, wenn nur Software-Rechte da sind", () => {
     const area = areasFor(["Software.Reader"]).find((entry) => entry.id === "bestand");
     expect(area?.home).toBe("/bestand/software");
     expect(area?.groups.flatMap((group) => group.items.map((item) => item.path))).toEqual([
       "/bestand/software",
+      "/bestand/zustaendigkeiten",
     ]);
     const both = areasFor(["Software.Reader", "Bestand.Reader"]).find((e) => e.id === "bestand");
     expect(both?.home).toBe("/bestand/hardware");
@@ -228,6 +229,56 @@ describe("Detail", () => {
     expect(await screen.findByText("01.05.2027")).toBeTruthy();
     const put = calls.find((c) => c.method === "PUT")!;
     expect(put.body).toEqual({ link: "vertrag", contract_id: 11, budget_item_id: null });
+  });
+
+  it("Ansprechpartner: Rolle aus den Zuständigkeiten, für Externe nur erlaubte", async () => {
+    const role = (id: number, name: string, extra: Record<string, unknown> = {}) => ({
+      id,
+      name,
+      description: "",
+      for_software: true,
+      for_drive: true,
+      required_software: false,
+      required_drive: false,
+      allow_external: false,
+      offered: true,
+      position: id,
+      used: 0,
+      ...extra,
+    });
+    stubFetch({
+      "GET /api/software/4": software,
+      "GET /api/software/choices/partners": [],
+      "GET /api/responsibilities/roles": [
+        role(1, "verantwortlich"),
+        role(2, "gibt Zugriffe frei", { for_software: false }),
+        role(3, "Hersteller-Support", { allow_external: true }),
+        role(4, "Alt", { offered: false }),
+      ],
+    });
+    render(<SoftwareDetailPage softwareId={4} tab="uebersicht" roles={["Software.Manager"]} />);
+    const panel = (await screen.findByRole("heading", { name: "Ansprechpartner" })).closest(
+      "section",
+    )!;
+    fireEvent.click(within(panel).getByRole("button", { name: "Hinzufügen" }));
+    const dialog = screen.getByRole("dialog", { name: "Ansprechpartner hinzufügen" });
+    const options = async () =>
+      [...((await within(dialog).findByLabelText(/^Rolle/)) as HTMLSelectElement).options].map(
+        (option) => option.text,
+      );
+    // Vorgabe ist „Stelle“ (wie in den Zuständigkeiten): alle angebotenen Rollen
+    expect(
+      (within(dialog).getByRole("radio", { name: /^Stelle/ }) as HTMLInputElement).checked,
+    ).toBe(true);
+    await vi.waitFor(async () =>
+      expect(await options()).toEqual(["bitte wählen", "verantwortlich", "Hersteller-Support"]),
+    );
+    expect(within(dialog).getByRole("combobox", { name: /^Stelle/ })).toBeTruthy();
+    // Extern: nur Rollen, die Externe erlauben
+    fireEvent.click(within(dialog).getByRole("radio", { name: /Extern/ }));
+    expect(await options()).toEqual(["bitte wählen", "Hersteller-Support"]);
+    fireEvent.click(within(dialog).getByRole("radio", { name: /Person direkt/ }));
+    expect(await options()).toEqual(["bitte wählen", "verantwortlich", "Hersteller-Support"]);
   });
 
   it("zeigt Lesern keine Knöpfe zum Ändern", async () => {

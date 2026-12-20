@@ -69,6 +69,14 @@ export function DokuStartPage() {
     };
   }, [changes, limit]);
 
+  // Link aus den Aufgaben (#offene-kommentare): nach dem Laden zu den offenen Kommentaren
+  const hasThreads = (data?.open_threads.count ?? 0) > 0;
+  useEffect(() => {
+    if (hasThreads && window.location.hash === "#offene-kommentare") {
+      document.getElementById("offene-kommentare")?.scrollIntoView?.({ block: "center" });
+    }
+  }, [hasThreads]);
+
   useEffect(() => {
     const term = query.trim();
     if (term.length < 2) {
@@ -182,7 +190,7 @@ export function DokuStartPage() {
                   </li>
                 ))}
                 {data.open_threads.count > 0 && (
-                  <li>
+                  <li id="offene-kommentare">
                     <span className="doku-home-dot" aria-hidden="true">
                       <Icon name="antworten" />
                     </span>
@@ -261,7 +269,12 @@ export function DokuStartPage() {
               </ul>
             )}
             {data.recent_total > data.recent.length && limit < RECENT_MORE && (
-              <button type="button" className="button-link" onClick={() => setLimit(RECENT_MORE)}>
+              <button
+                type="button"
+                className="button button-ghost with-icon"
+                onClick={() => setLimit(RECENT_MORE)}
+              >
+                <Icon name="pfeil-unten" small />
                 Weitere Änderungen zeigen
               </button>
             )}

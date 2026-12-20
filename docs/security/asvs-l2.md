@@ -268,7 +268,7 @@ Geändert: `modules/inventory/lenovo.py` (gemeinsame Anfragefunktion an die fest
 | P37 | Der Lenovo-Abruf über den PSREF-Knopf stand nicht im Audit-Log. | niedrig | ✅ `bestand.lenovo_abgerufen` mit `anlass: psref`, auch bei 409; Tests |
 | P38 | Begrenzung nur je Gerät; viele Geräte nacheinander konnten das Kontingent der Client-ID aufbrauchen. | niedrig | ✅ zusätzlich 10 Abrufe je Person und Minute für beide Knöpfe; 429 mit Hinweis; Tests |
 | P39 | Eine fremde Seriennummer, die mit dem Maschinentyp beginnt, würde als Maschinentyp-Modell gelesen. | Info | akzeptiert: bei Lenovo-Seriennummern nicht zu erwarten; die gelieferte Produkt-ID steht zur Kontrolle unter „Garantie“ |
-| P40 | Der PSREF-Abruf selbst ist nicht begrenzt (bestand schon vorher). | Info | offen, eigener PR |
+| P40 | Der PSREF-Abruf selbst ist nicht begrenzt (bestand schon vorher). | Info | ✅ 0.276.2, siehe Nachprüfung „PSREF-Abruf begrenzt“ |
 
 **Ohne Fund geprüft:** Parameter- und Header-Injection (Seriennummern geprüft und kodiert, feste Adresse, keine Weiterleitungen), Fehlerbehandlung ohne 500 (Garantie bleibt bei Fehlern der Produktabfrage erhalten), nichts wird überschrieben (`psref_mtm` und `mtm` nur, wenn leer), Rechte (Bearbeiter, serverseitig), Transaktionen beim 409, Ausgabe der Rohdaten nur als Text, Migration `0146`.
 
@@ -278,12 +278,259 @@ Geändert: `frontend/package.json` und Lockfile (tiptap 3.35.2, vite 8.4.1, vite
 
 | # | Fund | Schwere | Stand |
 |---|---|---|---|
-| P41 | `npm audit` im E2E-Ordner: 4 mittlere Meldungen in `glob` über `@lhci/cli` 0.16 (nur Testwerkzeug, schon auf `main`). Behebung mit `@lhci/cli` 0.17.0, noch keine 7 Tage alt und Breaking Change. | Info | offen, eigener PR nach Ablauf der Frist |
+| P41 | `npm audit` im E2E-Ordner: 4 mittlere Meldungen in `glob` über `@lhci/cli` 0.16 (nur Testwerkzeug, schon auf `main`). Behebung mit `@lhci/cli` 0.17.0, noch keine 7 Tage alt und Breaking Change. | Info | ✅ 20.12.2026 mit `@lhci/cli` 0.17.0 (siehe Nachprüfung Lighthouse CI 0.17) |
 | P42 | `pyproject.toml` nannte `uvicorn>=0.55.0`, gesperrt war 0.56.0. | Info | ✅ Untergrenze auf 0.56.0 |
 | P43 | uvicorn 0.56 schreibt Pfade im Zugriffsprotokoll unkodiert (`raw_path`); CR/LF lehnt der HTTP-Parser vorher ab. | Info | akzeptiert: keine Protokoll-Injektion, Log wird nicht maschinell ausgewertet |
 | P44 | Herkunft der neuen SHA von codeql-action (Tag v4.39.5) war aus der Prüfumgebung nicht abrufbar. | Info | akzeptiert: Vorschlag von Dependabot, volle SHA gepinnt, sonst keine Änderung am Workflow |
 
 **Ohne Fund geprüft:** alle geänderten Lockfile-Einträge aus `registry.npmjs.org` bzw. `files.pythonhosted.org` mit passendem Hash (gegen `npm view` und PyPI), Alter aller neuen Versionen mindestens 7 Tage, ein neues Paket (`napi-windows-process-start-time`, optional für Windows, vom Vite-Team, mit Provenance), entfernte WASM-Laufzeit von Rolldown, keine Installationsskripte (`ignore-scripts` bleibt), httpx 0.29 ohne geänderte Standards für TLS, Weiterleitungen, Proxy und Timeout (alle Clients mit `follow_redirects=False` und Timeout), uvicorn 0.56 ohne Änderung an Proxy-Headern (`--forwarded-allow-ips` im Dockerfile gesetzt), `npm audit` im Frontend ohne Meldung, PyPI ohne Sicherheitsmeldung, codeql-Workflow ohne Änderung an Rechten oder Triggern.
+
+## Nachprüfung vom 14.12.2026 (0.276.2: PSREF-Abruf begrenzt)
+
+Geändert: `modules/inventory/psref_sync.py`. Der Abruf auf Klick (`POST /api/inventory/hardware/{id}/psref`, Bearbeiter) ist begrenzt: zuerst höchstens zehnmal je Person und Minute, dann höchstens einmal je Minute und Maschinentyp-Modell (Schlüssel ist das MTM, das wirklich abgefragt wird), sonst 429 mit `Retry-After`. Gezählt wird erst nach 404, 409 (ausgeschaltet) und der Nachfrage bei Lenovo; ohne MTM kommt 409 ohne Zählung. Zähler im Speicher mit Sperre (`RateLimiter`, ein Prozess). Unabhängiger Prüfer mit Code, Tests und eigenen Testskripten, danach Korrektur.
+
+| # | Fund | Schwere | Stand |
+|---|---|---|---|
+| P45 | Erster Entwurf zählte je Modell-Eintrag; gleich lautende Modelle (andere Schreibweise, zweiter Hersteller „LENOVO“) fragten dasselbe MTM mehrfach ab. | mittel | ✅ Schlüssel je MTM; Test |
+| P46 | Erster Entwurf zählte vor der Prüfung auf ein MTM; ein 409 sperrte den Knopf mit falscher Meldung. | niedrig | ✅ Zählung erst vor dem Abruf; Test |
+| P47 | Tests prüften nicht, dass bei 429 nichts abgefragt wird, und leerten den Zähler über interne Felder. | niedrig | ✅ eingeschleuste Uhr, Abrufe gezählt; Lenovo-Test prüft die Meldung |
+| P48 | 429 ohne `Retry-After`. | Info | ✅ für PSREF; der Lenovo-Knopf bleibt vorerst ohne |
+| P49 | Abgewiesene Klicks zählen zur Grenze je Person. | Info | akzeptiert: strenger als nötig, verhindert, dass eine gebremste Person Modelle für andere sperrt |
+| P50 | Ein Bearbeiter kann mit zehn Klicks je Minute bis zu zehn Modelle für andere sperren. | Info | akzeptiert: nur mit Bearbeiterrecht, der tägliche Lauf ist nicht betroffen |
+
+**Ohne Fund geprüft:** parallele Anfragen (ein Abruf, Rest 429), Zählung je Konto statt je Sitzung, keine weiteren Auslöser auf Klick (Worker begrenzt, keine Mehrfachaktion), Reihenfolge Rechte, 404, 409, 429, Speicher begrenzt (`MAX_KEYS`), ein uvicorn-Prozess, Rechte unverändert, kein Audit-Eintrag ohne Abruf.
+
+**Nachtrag 15.12.2026 – MTM aus der Kurzform der Produkt-ID** (`modules/inventory/lenovo.py`, sicherheitskritischer Pfad, unabhängiger Prüfer):
+
+| # | Fund | Schwere | Stand |
+|---|---|---|---|
+| P51 | Erster Entwurf las eine sechsstellige Seriennummer als Modellteil, wenn die Seriennummer nicht oder nicht genau am Ende stand (ohne Angabe, Schrägstrich am Ende, doppelt). Folge wäre ein falsches MTM am Modell. | niedrig | ✅ Kurzform nur mit eigener Seriennummer am Ende, nie die eigene Seriennummer, leere Teile am Ende verworfen; Tests |
+| P52 | `upper()` vor der Zeichenprüfung machte aus Unicode-Zeichen ASCII (Ligatur, punktloses i). | Info | ✅ nur ASCII; Test |
+| P53 | MTM wurde aus dem ungekürzten Feld gelesen, gespeichert aber nur 200 Zeichen. | Info | ✅ gelesen wird nur das Gespeicherte; Test |
+| P54 | Rückfall bei der Einzelabfrage nimmt die Kurzform ohne Seriennummer am Ende nicht an. | Info | akzeptiert: bewusst vorsichtig, sonst könnte eine fremde kurze Seriennummer zählen |
+
+Ohne Fund: MTM immer `[0-9A-Z]{10}`, vor dem Abruf erneut geprüft und mit `quote()` in die feste PSREF-Adresse, Speicherung in `String(16)`, Zuordnung in `products_with` über den letzten Teil, vorhandenes `psref_mtm` wird nicht überschrieben, Laufzeit linear und durch die Kürzung begrenzt.
+
+## Nachprüfung vom 15.12.2026 (0.278.0: Antworten der Person auf Rückmeldungen)
+
+Geändert: `modules/feedback` (neuer Endpunkt `POST /api/feedback/{id}/my-replies`, `side` an den Antworten, Migration 0147, Aufgabe und Benachrichtigung für Admins). Prüfung des Besitzes serverseitig (nur die eigene Rückmeldung, sonst 404 wie bei einer, die es nicht gibt; Admins ohne Besitz ebenfalls 404), nur offene (409), Text nur als Text, Melden und Antworten zusammen höchstens 10 je Stunde und Person. Unabhängiger Prüfer mit Code, Tests und eigenen Angriffstests (fremd, ohne Besitzer, Rennen mit Abschließen, gleichzeitige Anfragen, CSRF, HTML im Text, Prüfbedingung).
+
+| # | Fund | Schwere | Stand |
+|---|---|---|---|
+| P55 | Die Grenze je Stunde ließ sich mit gleichzeitigen Antworten auf mehrere eigene Rückmeldungen überschreiten (14 statt 10); beim Melden bestand das schon vorher. | niedrig | ✅ Sperre je Person (`pg_advisory_xact_lock`) vor dem Zählen, beim Melden und beim Antworten; Test mit gleichzeitigen Anfragen |
+| P56 | Aufgabe und Kennzeichen bestimmten die letzte Antwort unterschiedlich (Nummer bzw. Zeit). | Info | ✅ beide nach der Nummer |
+| P57 | Name der Prüfbedingung doppelt vorangestellt (Namenskonvention). | Info | ✅ vor dem ersten Ausrollen korrigiert (`ck_feedback_replies_side`) |
+| P58 | Ein Admin, der selbst eine Rückmeldung gegeben hat, sieht bei der eigenen Antwort „neue Antwort“ und die Aufgabe. | Info | akzeptiert: nur Anzeige, die Benachrichtigung lässt den Autor aus |
+
+**Ohne Fund geprüft:** fremde, nicht vorhandene und besitzerlose Rückmeldungen gleich (404), 422 vor der Besitzprüfung, 409 und 429 nur für den Besitzer, Abschließen und Antworten gleichzeitig (Sperre der Zeile, danach 409), CSRF über die Prüfung der Herkunft, Steuerzeichen und Länge (422), `side` vom Server gesetzt, Ausgabe nur als Text, keine technischen Angaben oder Bildschirmfoto an die Person, Audit ohne Inhalt, Benachrichtigung nur an `Werkbank.Admin` ohne den Autor und nur mit Nummer, keine „Antwort der IT“ an die Person für ihre eigene Antwort, Löschung der Antworten mit der Rückmeldung (`ON DELETE CASCADE`), Migration hoch und runter, Prüfbedingung greift.
+
+## Nachprüfung vom 15.12.2026 (0.279.0: Aufgaben als Fenster und einheitlich benannt)
+
+Geändert: Titel, Bereich und Ziel-Links der Aufgaben in allen Quellen, darunter die sicherheitskritischen Pfade `modules/devices/tasks.py`, `modules/monitoring/netbird/areas_api.py` und `modules/monitoring/zabbix/areas_api.py`; dazu `?ansicht=` als Anfangsfilter der Zielseiten, die Zustände `neu` und `antwort` bei den Rückmeldungen und das Aufgabenfenster in der Kopfzeile. Rollenprüfungen der Quellen unverändert. Unabhängiger Prüfer mit Code, Tests und eigenen Angriffstests (Rollen ohne Recht, ungültige Zustände, Werte in der Adresse).
+
+| # | Fund | Schwere | Stand |
+|---|---|---|---|
+| P59 | Strg-, Umschalt- und Mittelklick auf eine Aufgabe im Fenster oder Blatt wechselte im selben Tab statt ein neues zu öffnen. | Info | ✅ dieselbe Prüfung wie bei den übrigen Links (`isPlainClick`); Test |
+| P60 | Der Projektname im Titel der Software-Aufgabe steht jetzt im Fenster auf jeder Seite, nicht nur auf der Startseite. | Info | akzeptiert: dieselbe Rolle sah ihn schon vorher, Ausgabe als Text |
+
+**Ohne Fund geprüft:** keine Rollenprüfung geändert (alle Quellen, auch NetBird je Bereich über `confirm_scope`), `area` nur feste Texte, eine Aufgabe weniger (fehlgeschlagener Abruf jetzt als Glocke), `?state=` der Rückmeldungen nur für Admins (403) und nur feste Werte (422 bei allem anderen), `?ansicht=` nur aus fester Liste und ohne Einfluss auf Rechte oder Anfragen, Navigation nur zu festen Links des Servers (Test `test_tasks_rules`), Ausgabe als Text, keine teuren Abfragen (`answered_ids` über ORM mit Index, Liste begrenzt).
+
+## Nachprüfung vom 16.12.2026 (0.284.0: Planart und Rahmen im IT-Budget)
+
+Geändert: `modules/budget` (Planart `plan_type` an den Budgetposten mit Vorschlag, Filter, Mehrfachbearbeitung und Excel-Spalte; Rahmen je Geschäftsjahr mit `GET /api/budget/frames`, `PUT`/`DELETE /api/budget/frames/{jahr}` nur für `Budget.Manager`), sicherheitskritischer Pfad Migration `0148` (neue Spalte mit Prüfbedingung, Datenübernahme, neue Tabelle `budget_frames`). Unabhängiger Prüfer mit Code, Tests und eigenen Angriffstests gegen eine laufende Instanz (Rollen, Herkunft, Grenzwerte, gleichzeitige Anfragen, XSS, Excel, Audit).
+
+| # | Fund | Schwere | Stand |
+|---|---|---|---|
+| P61 | Gleichzeitiges erstes Eintragen desselben Rahmens ergab bei einzelnen Anfragen 500. | niedrig | ✅ Einfügen oder Ändern in einem Schritt (`ON CONFLICT DO UPDATE`); Test mit gleichzeitigen Anfragen |
+| P62 | Gleichzeitiges Löschen desselben Rahmens ergab mehrfach 200 und mehrere Audit-Einträge. | niedrig | ✅ Löschen mit `RETURNING`, Audit nur bei gelöschter Zeile, sonst 404; Test |
+| P63 | Einzeilige Texte im IT-Budget nahmen DEL, C1-Steuerzeichen, Zeilentrenner und Steuerzeichen der Schreibrichtung an (Anzeige daneben ließ sich verfälschen). | niedrig | ✅ `_single_line` weist sie ab (alle einzeiligen Felder des Moduls); Test |
+| P64 | Das Audit der Mehrfachbearbeitung von Budgetposten nannte weder den neuen Wert noch die geänderten Posten. | niedrig | ✅ `wert` und `geaenderte_posten` in den Details; Test |
+| P65 | Zahlenfelder nehmen auch `true`, `"100"` oder `1e3` an (Pydantic im Standardmodus, wie in der übrigen Anwendung). | Info | akzeptiert: Werte werden in Zahlen umgewandelt und geprüft, keine zusätzlichen Felder wirksam |
+
+**Ohne Fund geprüft:** Zugriff je Rolle auf alle neuen und geänderten Endpunkte (ohne Anmeldung 401, fremde Rolle 403, Rahmen schreiben nur `Budget.Manager`, Einstellungsseite nur Budgetverwalter), Herkunftsprüfung (fehlend, fremd, `null`: 403), Grenzen für Betrag, Jahr und Notiz, Planart nur aus fester Liste (Maske und Mehrfachbearbeitung), Feld der Mehrfachbearbeitung nur aus fester Liste (kein beliebiges `setattr`), Massenzuweisung, Ausgabe nur als Text, Excel-Zellen als Text ohne Formeln, Fehlermeldungen ohne Interna, Audit beim Eintragen, Ändern und Löschen, Migration (Prüfbedingungen, Namen, Datenübernahme, Reihenfolge beim Zurückrollen; das Zurückrollen entfernt Planart und Rahmen).
+
+## Nachprüfung vom 16.12.2026 (0.285.0: Anteile der Budgetposten am Vertrag)
+
+Geändert: `modules/budget` (Feld `shares` beim Anlegen und Ändern von Verträgen, Ausgabe `share_bp` und `shares_manual`, Aufteilung der Vertragszahlungen in der Hochrechnung), sicherheitskritischer Pfad Migration `0149` (neue Spalte `share_bp` mit Prüfbedingung). Unabhängiger Prüfer mit Code, Tests und eigenen Angriffstests gegen eine laufende Instanz (Rollen, Herkunft, Validierung, Randfälle der Aufteilung, XSS, Audit).
+
+| # | Fund | Schwere | Stand |
+|---|---|---|---|
+| P66 | Eigene Anteile gingen beim Bearbeiten eines Postens mit Vertrag und beim Anlegen von Monatsposten still verloren (Zuordnung neu ohne Anteil, danach automatisch ohne Hinweis). | mittel | ✅ gleiche Zuordnung bleibt unberührt; kommt ein Posten anders dazu oder geht weg, stellen beide Verträge ausdrücklich auf automatisch zurück, mit Audit `budget.vertrag_anteile_zurueckgesetzt`; Tests |
+| P67 | Anzeige der Anteile (über alle Posten) und Hochrechnung (nur im Jahr laufende Posten) konnten voneinander abweichen. | niedrig | ✅ eine Regel für beide (`contract_weights`), Anzeige je gewähltem Geschäftsjahr; Test |
+| P68 | Anteile nahmen auch `true`, Texte und Kommazahlen an. | Info | ✅ nur ganze Zahlen (`StrictInt`); Test |
+| P69 | Das Audit schrieb „automatisch“ vorher und nachher unterschiedlich. | Info | ✅ einheitlich `null` |
+| P70 | Die Vorschau der Anteile im Browser rechnete bei sehr großen Beträgen ungenau. | Info | ✅ ganzzahlig mit `BigInt`; Test |
+
+**Ohne Fund geprüft:** Zugriff je Rolle (Anlegen und Ändern nur `Budget.Editor` und `Budget.Manager`, Lesen aller Ausgaben nur mit Budget-Rolle), Herkunftsprüfung, Validierung von `shares` (Schlüssel nur die gewählten Posten, Summe genau 100 %, 0 bis 100 %, höchstens 50 Einträge, fremde oder nicht vorhandene Posten 422 bzw. 409), Massenzuweisung, Randfälle ohne 500 (keine Posten, Beträge 0, nicht laufende Posten, keine Division durch null), Ausgabe nur als Text, Fehlermeldungen ohne Interna, Audit beim Anlegen und Ändern mit Anteilen, Migration (Prüfbedingung passt zur Prüfung der API, Namen, Reihenfolge beim Zurückrollen; bestehende Zuordnungen bleiben automatisch).
+
+## Nachprüfung vom 16.12.2026 (0.287.0: Jahresplanung im IT-Budget)
+
+Geändert: `modules/budget` (Endpunkte `/api/budget/annual-plan`, `planning.py`, Plan aus `PlanBook` in Übersicht und Statistik, Sperren an Rahmen und Löschen von Posten im festgeschriebenen Jahr), `core/validation.py` (422 ohne Eingabe), sicherheitskritische Pfade Migration `0150` (Tabelle `budget_plan_values`, Spalten `approved_at`/`approved_by` an `budget_frames`) und `werkbank/main.py` (Fehlerbehandlung für 422). Unabhängiger Prüfer mit Code und eigenen Angriffstests gegen eine laufende Instanz (Rollen, Herkunft, Eingaben, Sperre, Gleichzeitigkeit, Excel, XSS, Audit, Migration).
+
+| # | Fund | Schwere | Stand |
+|---|---|---|---|
+| P71 | Im festgeschriebenen Jahr änderte Stilllegen, Umstellen auf ungeplant oder Löschen eines Postens den festen Plan (Löschen entfernte den festen Wert über die Löschregel der Datenbank). | mittel | ✅ Posten mit festem Wert bleiben mit Plan und Planart vom Festschreiben stehen (`frozen_kind`), Löschen solcher Posten 409; Tests |
+| P72 | Nach dem Festschreiben angelegte Posten zeigten in der Jahresplanung einen berechneten Plan; Summen, Puffer und Excel wichen von der Übersicht ab. | mittel | ✅ im festgeschriebenen Jahr ohne festen Wert kein Plan (0 €, Hinweis „Nach dem Festschreiben dazugekommen“); Test |
+| P73 | Rahmen ließ sich bei festgeschriebenem Plan löschen; zurück blieben feste Werte ohne Möglichkeit, das Festschreiben aufzuheben. | mittel | ✅ Ändern und Löschen des Rahmens bei festgeschriebenem Plan 409; Test |
+| P74 | Bewilligter Rahmen ließ sich ohne Aufheben ändern. | niedrig | ✅ mit P73 |
+| P75 | Posten-Kennungen über dem Wertebereich der Spalte und einzelne Ersatzzeichen in Texten ergaben 500. | niedrig | ✅ Obergrenze für Posten-Kennungen; 422-Antworten ohne die abgelehnte Eingabe und sicher kodiert (`core/validation.py`); Tests |
+| P76 | Der Pflichtgrund nahm unsichtbare und steuernde Zeichen an (Nullbreite, Schreibrichtung). | niedrig | ✅ Steuer-, Format-, Trenn- und Ersatzzeichen abgelehnt, Grund mit mindestens drei sichtbaren Zeichen (auch Notiz am Rahmen); Tests |
+| P77 | Gleichzeitiges abweichendes Planen desselben Postens ohne Rahmen konnte Änderungen verlieren und widersprüchliche Audit-Einträge schreiben. | niedrig | ✅ Zeilensperre je Posten beim Planen und Zurücknehmen |
+| P78 | Planen und Festschreiben ging auch für vergangene und weit entfernte Jahre. | niedrig | ✅ nur das laufende und die drei nächsten Geschäftsjahre (422); Test |
+| P79 | Betrag nahm auch Text und `true` an. | Info | ✅ `StrictInt`; Test |
+
+**Ohne Fund geprüft:** Zugriff je Rolle (Lesen und Export mit jeder Budget-Rolle, Planen, Festschreiben und Aufheben nur `Budget.Manager`, ohne Budget-Rolle 403, ohne Anmeldung 401), Herkunftsprüfung, Grenzen für Beträge, Jahre und Kennungen, nicht passende Posten 404, Sperre bei festgeschriebenem Plan (409) auch bei gleichzeitigen Anfragen, Excel nur mit Text-Zellen (keine Formeln) und fester Dateiname, Ausgabe nur als Text, Fehlermeldungen ohne Interna, Audit für Planen, Zurücknehmen, Festschreiben, Aufheben und Export, Migration (Fremdschlüssel, Prüfbedingungen, Zurückrollen).
+
+## Nachprüfung vom 16.12.2026 (0.288.0: Knöpfe statt Textlinks)
+
+Geändert: sicherheitskritischer Pfad `CLAUDE.md` (neue Pflicht „Knöpfe statt Textlinks“, keine bestehende Regel geändert), dazu nur Gestaltung in `frontend/src` (Klassen der Knöpfe, Symbole). Unabhängiger Prüfer mit dem Unterschied zu `main`: keine Abschwächung der Arbeitsregeln, Bestätigungsdialoge bei allen Aktionen mit Folgen erhalten, keine Handler, Rechte oder Texte verloren, keine internen Angaben.
+
+| # | Fund | Schwere | Stand |
+|---|---|---|---|
+| P80 | „Zusammenführen“ mit einem Ticket sah weiter wie ein Link aus (Titel des Kandidaten), obwohl es eine Aktion mit Folgen ist. | niedrig | ✅ Titel als Text, daneben Knopf „Zusammenführen“ (Nebenaktion, Bestätigung unverändert) |
+| P81 | „Antworten“ in Kommentaren öffnet nur die Eingabe. | Info | ✅ leiser Knopf statt Nebenaktion |
+| P82 | Der Test findet nur feste Klassennamen. | Info | ✅ im Test vermerkt; heute keine zusammengesetzten Klassen mit `button-link` |
+
+## Nachprüfung vom 17.12.2026 (0.295.1: Spalten für Festschreiben entfernt)
+
+Geändert: sicherheitskritischer Pfad Migration `0151` (entfernt `budget_frames.approved_at`/`approved_by` samt Fremdschlüssel auf `users` und `budget_plan_values.frozen_cents`/`frozen_kind` samt Prüfregeln), dazu `modules/budget/models.py`, Tests der Migrationen 0150 und 0151. Seit 0.294.0 liest und schreibt kein Code diese Spalten. Unabhängiger Prüfer mit dem Unterschied zu `main` und einer eigenen Datenbank: Suche nach verbliebenen Zugriffen, Migration mit Daten hin, zurück und wieder hin, Modelle gegen die migrierte Datenbank, Datensicherung und Wiederherstellung, Audit-Log und Rechte.
+
+| # | Fund | Schwere | Stand |
+|---|---|---|---|
+| P83 | Der Nachweis in diesem Dokument fehlte noch (die CI verlangt ihn bei Migrationen). | mittel | ✅ dieser Abschnitt |
+| P84 | Das Verzeichnis in `docs/datenschutz.md` nannte noch, wer einen Plan festgeschrieben hat; dieser Personenbezug fällt mit `approved_by` weg. | niedrig | ✅ Zeile angepasst, Entfall seit 0151 vermerkt |
+| P85 | `docs/spec.md` beschrieb noch Festschreiben, Bewilligen und `freeze`/`unfreeze`. | niedrig | ✅ auf festen Rahmen umgeschrieben |
+| P86 | Im Handbuch stand noch „Ist der Plan festgeschrieben, gilt er unverändert.“, dazu zwei veraltete Kommentare. | Info | ✅ Satz und Kommentare angepasst |
+| P87 | Zurück auf ein älteres Image geht nach 0151 nur, wenn vorher mit dem neuen Image `alembic downgrade 0150` läuft; sonst startet das ältere Image nicht. | Info | ✅ im Changelog vermerkt; der Rückweg selbst ist getestet |
+| P88 | Der Test der Migration prüfte nur den Rahmen, keinen Planwert mit Daten. | Info | ✅ Test legt Konto, Posten und Planwert mit festen und abweichenden Beträgen an; abweichender Betrag und Grund bleiben |
+
+**Ohne Fund geprüft:** keine verbliebenen Zugriffe auf die entfernten Spalten in Backend, Frontend, E2E, Datensicherung, Export, Beispiel- und Testdaten (`approved_*` der Geräte-Zuordnung ist eine andere Tabelle); Migration mit Daten hin, zurück und wieder hin ohne Fehler, Rahmen (`amount_cents`, `note`, `updated_by`) und Planwerte (`hand_cents`, `reason`) unverändert; Rückweg legt Prüfregeln und Fremdschlüssel mit denselben Namen wie 0150 an; Modelle gegen die migrierte Datenbank ohne Abweichung; eine Sicherung auf Stand 0150 lässt sich einspielen und wird beim Start hochmigriert; Audit-Log, Rechteprüfungen und Endpunkte unverändert; ein Personenbezug weniger (Datensparsamkeit).
+
+## Nachprüfung vom 19.12.2026 (0.297.0: Zuständigkeiten im IT-Bestand)
+
+Geändert: neues Modul `modules/responsibilities` (Endpunkte `/api/responsibilities`: Liste, Gegenstände, Laufwerke, Personen, Rollen, Auswahl aus Entra und IT-Budget, Mehrfachaktionen, Export), `modules/software/api.py` (Ansprechpartner der Software laufen über die Zuständigkeiten, Rolle aus der Liste), `software/usage.py` und `budget/contacts.py` (Sperre beim Löschen im IT-Budget), neue Prüfung `plain_line` in `core/validation.py`; sicherheitskritische Pfade Migration `0152` (neue Tabellen, Übernahme von `software_contacts`, Fremdschlüssel der alten Tabelle auf `budget_contacts` entfällt), `werkbank/main.py` (Router eingebunden) sowie die Versionsdateien. Unabhängiger Prüfer mit Code und eigenen Angriffstests gegen eine laufende Instanz (alle Endpunkte je Rolle und Art, fremde Kennungen, Mehrfachaktionen, Export, Eingaben, Gleichzeitigkeit, Löschregeln, Migration hin und zurück in eigener Datenbank). Die Korrekturen sind mit Tests in `tests/test_responsibilities.py` und `tests/test_migration_0152.py` belegt und gegen die laufende Instanz wiederholt (80 gleichzeitige Einträge: höchstens 40, kein 500; Export mit IP).
+
+| # | Fund | Schwere | Stand |
+|---|---|---|---|
+| P89 | Mit „IT-Bestand bearbeiten“ ließ sich über eine selbst angelegte Rolle jeder Ansprechpartner des IT-Budgets (auch „frühere“, durch Hochzählen der Kennung) an ein Laufwerk hängen und so mit Kontaktdaten lesen; im Budget sehen diese Daten nur Budget-Bearbeitende. | mittel | ✅ Neue Einträge nur mit aktiven Ansprechpartnern (wie in der Auswahl); dass die IT eingetragene Ansprechpartner von außen in den Zuständigkeiten sieht, ist in `docs/datenschutz.md` festgehalten; Test |
+| P90 | Die Höchstzahl von 40 Zuständigen je Gegenstand wurde bei gleichzeitigen Anfragen überschritten (44). | niedrig | ✅ Zeilensperre auf den Gegenstand vor dem Zählen, auch in der Mehrfachaktion; Test mit parallelen Anfragen |
+| P91 | Sehr große Kennungen in Listen (Export, Mehrfachaktion, `budget_contact_ids` der Software) ergaben 500. | niedrig | ✅ Kennungen in Listen wie in Pfaden begrenzt (422); Test |
+| P92 | Einzeilige Texte nahmen Zeilen- und Absatztrenner, C1-Steuerzeichen, Schreibrichtungs- und Nullbreitezeichen an, ein Name nur aus Nullbreite war möglich. | niedrig | ✅ gemeinsame Prüfung `plain_line` (`core/validation.py`, Kategorien Cc, Cf, Cs, Zl, Zp) für alle Texte des Moduls und den Namen der Software-Ansprechpartner; Pflichtnamen müssen sichtbar sein; Test |
+| P93 | Beim Excel-Export fehlte die IP im Audit-Log. | niedrig | ✅ IP übergeben; an der laufenden Instanz geprüft |
+| P94 | Doppelte Einträge bei gleichzeitigen Anfragen ergaben 500 (eindeutiger Index), ebenso Löschen oder Zusammenlegen einer Rolle während eines Eintrags. | niedrig | ✅ `IntegrityError` wird 409 mit Hinweis zum Neuladen (Personen, Rollen, Zusammenlegen, Mehrfachaktion, Software-Ansprechpartner); Test mit parallelen Anfragen |
+| P95 | Die Höchstzahl von 60 Rollen wurde bei gleichzeitigem Anlegen überschritten; danach ließ sich die Reihenfolge nicht mehr ändern. | niedrig | ✅ Sperre beim Anlegen (`pg_advisory_xact_lock`); die Reihenfolge nimmt bis zu 500 Kennungen |
+| P96 | `%` und `_` in der Kontaktsuche wirkten als Platzhalter. | Info | ✅ maskiert; Test |
+| P97 | `zustaendigkeiten.rolle_geaendert` stand für zwei verschiedene Vorgänge. | Info | ✅ Rolle einer Person heißt jetzt `zustaendigkeiten.person_rolle_geaendert` |
+| P98 | Migration: Steuerzeichen aus alten Freitexten landeten in Rollennamen, Kürzen ließ Leerzeichen am Ende stehen, für übersprungene Zeilen ohne Person entstanden ungenutzte Rollen. | Info | ✅ Namen bereinigt und getrimmt, Rollen nur für übernommene Zeilen; dass der Rückweg alle Änderungen nach dem Upgrade verwirft, ist im Changelog und in `docs/entscheidungen.md` vermerkt |
+| P99 | „Software verwalten“ kann Rollen zusammenlegen, die an Laufwerken vergeben sind (und umgekehrt). | Info | bewusst so (spec: Rollen pflegt, wer IT-Bestand bearbeiten oder Software verwalten darf) |
+
+**Ohne Fund geprüft:** ohne Anmeldung 401 auf allen Endpunkten; Herkunftsprüfung (ohne, fremder, `null`-Origin, nur Referer, Formular) 403; Lesen nur mit `Bestand.*` oder `Software.*`, andere Rollen 403; Pflegen je Art (Laufwerke nur `Bestand.Editor`, Software nur `Software.Manager`) über alle Endpunkte, auch über Kreuz; fremde Kennungen von Personen über einen anderen Gegenstand oder über die Software 404; Personen- und Kontaktsuche nur für Pflegende; Rollen: vergebene nicht löschbar (409), nicht entziehbar (422), doppelte Namen 409; Mehrfachaktionen prüfen jeden Eintrag, Software nicht löschbar, Audit nur mit Zahlen; Massenzuweisung ohne Wirkung; Längen, Typen, kaputtes JSON, Surrogate, große Pfad-Kennungen 422; gespeicherte Texte nur als Text, Excel nur mit Text-Zellen (keine Formeln); gleichzeitige gleiche Namen von Laufwerken und Rollen ohne 500; Löschsperre im IT-Budget für Kontakte und Partner in Zuständigkeiten (409), Zusammenlegen von Partnern behält die Verweise; Migration 0152 hin, zurück und wieder hin, jede Software als Gegenstand, Fremdschlüssel (Gegenstand CASCADE, Rolle und Budget-Kontakt RESTRICT); keine Benachrichtigungen; Audit ohne Namen von Personen. Nicht neu und unverändert: der Name einer Person aus Entra wird beim Eintragen nicht gegen Entra geprüft (wie in Projekten und Software), die 503-Meldung der Personensuche nennt den Grund aus der Graph-Schicht.
+
+## Nachprüfung vom 19.12.2026 (0.298.0: Teams in den Zuständigkeiten)
+
+Geändert: `modules/responsibilities` um Teams aus Entra erweitert (`teams.py` mit Suche, Angaben und Besitzern über Graph, nur lesend; `fake_teams.py` mit erfundenen Teams nur in Test- und Entwicklungsumgebung ohne Verbindung zu Entra; Endpunkte `GET …/choices/teams`, `POST …/teams`, `POST …/subjects/{id}/team/refresh`, Austragen über `DELETE …/subjects/{id}` und Mehrfachaktion), täglicher Auftrag `zustaendigkeiten.teams` in `worker/tasks.py`; sicherheitskritischer Pfad Migration `0153` (Tabellen `responsibility_teams`, `responsibility_team_owners`, Spalte `team_id` und neue Prüfregeln an `responsibility_subjects`, `for_team`/`required_team` an Rollen) sowie die Versionsdateien. Keine neue Berechtigung in Entra (`GroupMember.Read.All`/`Group.Read.All` waren schon vergeben). Unabhängiger Prüfer mit Code und eigenen Angriffstests gegen eine laufende Instanz und mit Migration hin und zurück in eigener Datenbank. Die Korrekturen sind mit Tests in `tests/test_responsibilities.py` belegt und gegen die laufende Instanz wiederholt (40 gleichzeitige Abgleiche: alle 200).
+
+| # | Fund | Schwere | Stand |
+|---|---|---|---|
+| P100 | Gleichzeitiger Abgleich desselben Teams ergab 500 (doppelter Schlüssel bei den Besitzern); der tägliche Auftrag konnte dadurch für alle übrigen Teams abbrechen. | niedrig | ✅ Erst Entra lesen, dann die Zeile des Teams sperren und schreiben; 409 statt 500 bei Restfällen; der Auftrag fängt Fehler je Team ab; Test mit parallelen Abgleichen |
+| P101 | „Software verwalten“ konnte über das Zusammenlegen von Rollen Zuständigkeiten an Teams (und Laufwerken) umhängen, „IT-Bestand bearbeiten“ an Software. | niedrig | ✅ Zusammenlegen nur, wer alle Arten pflegen darf, an denen die Rolle vergeben ist (sonst 403 mit Grund); ersetzt die Einordnung „bewusst so“ von P99; Test |
+| P102 | Fehlertexte von Graph (Status, Fehlercode, request-id, bei der Anmeldung MSAL-Codes) standen am Team und waren für alle Lesenden sichtbar. | niedrig | ✅ Am Team und in 503-Antworten nur kurze feste Texte, die Details im Log; Test |
+| P103 | Anfragen an Graph aus der Oberfläche konnten mit Wiederholungen minutenlang dauern, bei offener Datenbank-Transaktion; Fehler der Anmeldung außerhalb von httpx ergaben 500. | niedrig | ✅ Aus der Oberfläche ohne Wiederholungen und mit 10 s Zeitlimit, Transaktion vor der Anfrage beendet, alle Fehler werden `TeamsError` (503) |
+| P104 | Das Audit-Log nannte das Team nicht; nach dem Austragen war nicht mehr nachvollziehbar, welche Gruppe betroffen war. | niedrig | ✅ Objekt-ID der Gruppe in den Details von Eintragen, Abgleich und Austragen; Test |
+| P105 | Anmeldename der Besitzer wurde gespeichert, aber nicht genutzt; Steuerzeichen in der Suche und in Texten aus Entra; „kein aktiver Besitzer“ auch bei gescheitertem Abgleich; die Gruppenart wurde beim Abgleich nicht erneut geprüft. | Info | ✅ Anmeldename entfällt (Datensparsamkeit), Suche mit `plain_line`, Texte aus Entra bereinigt, Hinweis nur nach erfolgreichem Abgleich, eine Gruppe, die kein Team mehr ist, gilt als „nicht mehr vorhanden“ |
+
+**Ohne Fund geprüft:** Lesen mit `Bestand.*` und `Software.*`, andere Rollen 403; Teams suchen, eintragen, abgleichen, austragen und Personen an Teams pflegen nur mit `Bestand.Editor` (auch über Kreuz und in Mehrfachaktionen); Herkunftsprüfung; Abgleich auf Laufwerk, Software oder unbekannte Kennung 404, ungültige Kennungen 422; Personen über fremde Gegenstände 404; Besitzer über die API nicht änderbar; `group_oid` nur als Objekt-ID (Groß/Klein angeglichen), Pfadteile und OData in der Kennung 422; Graph-Adressen nur aus geprüften Objekt-IDs, Folgeseiten auf den Graph-Host begrenzt, keine Weiterleitungen, `$search` ohne Anführungszeichen und Backslash, `$filter` fest; gleichzeitiges Eintragen desselben Teams ein 201, sonst 409; Rollen-Prüfregeln für Teams; Austragen nimmt Besitzer und Zuständigkeiten mit, Software 422; Export nur mit Text-Zellen; Migration 0153 hin, zurück (nur Teams fallen weg) und wieder hin, `alembic check` ohne Abweichung; Ersatz-Teams nur ohne Verbindung zu Entra und nur in Test oder Entwicklung mit Test-Login, der tägliche Auftrag nur mit eingerichteter Verbindung; Ausgabe nur als Text.
+
+
+## Nachprüfung vom 19.12.2026 (0.299.0: Laufwerke und Teams am Ticket)
+
+Geändert: `modules/responsibilities/tickets_api.py` (Verknüpfen von Laufwerken und Teams mit Tickets, Vorschlag aus Name und Pfad, „Passt nicht“, verknüpfte Tickets am Eintrag), Router in `main.py`, Migration 0154 (`responsibility_ticket_links`, `responsibility_ticket_dismissals`), `tickets/retention.py` (Anonymisieren leert, wer Software, Laufwerke oder Teams verknüpft hat), Höchstzahl für Laufwerke und Teams. Geprüft gegen die laufende Instanz mit zwei Ticket-Bereichen und allen Rollenkombinationen, dazu unabhängiger Prüfer.
+
+| # | Fund | Schwere | Stand |
+|---|---|---|---|
+| P106 | Keine Höchstzahl für Laufwerke und Teams; Vorschlag und Auswahl im Ticket wuchsen mit jedem Eintrag (2000 Laufwerke: 0,65 s und 320 KB je Aufruf). Nur mit `Bestand.Editor`. | niedrig | ✅ Höchstens 1000 Laufwerke und 1000 Teams (422, beim Laufwerk mit Sperre gegen gleichzeitiges Anlegen); Kandidaten je Aufruf nur einmal gelesen; Test |
+| P107 | Ein kurzer Pfad (z. B. „tung“) wurde mitten in Wörtern erkannt und als sicherster Vorschlag ganz oben angezeigt. | niedrig | ✅ Pfad zählt nur mit Trennzeichen und als ganzes Stück (nicht mitten im Wort), `/` und `\` gleich; Test |
+| P108 | Teams, die es in Entra nicht mehr gibt, ließen sich über die API verknüpfen. | niedrig | ✅ Verknüpfen 422; Lösen und „Passt nicht“ bleiben möglich; Test |
+| P109 | Zwischen Prüfung und Schreiben konnte das Anonymisieren laufen; der Name, wer verknüpft hat, wäre stehen geblieben. | niedrig | ✅ Ticket beim Ändern gesperrt (`FOR UPDATE`) und danach erneut geprüft (409) |
+| P110 | „Passt nicht“ stand nicht im Audit-Log. | Info | ✅ `zustaendigkeiten.ticket_vorschlag_abgelehnt`; Test |
+| P111 | Verknüpfte Tickets am Eintrag: Grenze von 500 griff vor dem Filtern nach Bereichen, die Anzahl verborgener Tickets konnte zu klein sein. | Info | ✅ Erst nach sichtbaren Bereichen filtern, verborgene getrennt zählen |
+| P112 | `subject_id` nahm `true` und Zahlen als Text an. | Info | ✅ Strenge Prüfung (`strict`); Test |
+| P113 | Wer verknüpft hat, steht nur als Name ohne Objekt-ID. | Info | Bewusst so: wird nirgends angezeigt (keine Personenanzeige nötig), dient nur der Nachvollziehbarkeit neben dem Audit-Log; beim Anonymisieren geleert |
+
+**Ohne Fund geprüft:** Ohne IT-Rolle (`Bestand.*`/`Software.*`) alle Endpunkte 403, auch für nicht vorhandene Tickets (keine Aufzählung); Tickets fremder Bereiche 404 wie nicht vorhandene; Verknüpfen nur mit Bearbeitungsrecht im Ticket-Bereich; Software-Einträge lassen sich hier nicht verknüpfen (422); anonymisierte Tickets 409, beim Lesen ohne Vorschläge und Auswahl; Anonymisieren leert den Namen (auch bei Software-Verknüpfungen, bisher übersehen); 20 gleichzeitige Verknüpfungen ergeben einmal 201, sonst 409, nie 500; „Passt nicht“ und Löschen parallel ohne 500; CSRF (fremder Origin, `null`, `text/plain`) 403; keine Regex-Einschleusung (Namen und Pfade mit `re.escape`), Laufzeit linear; am Eintrag aus fremden Bereichen nur die Anzahl; Migration mit `ON DELETE CASCADE`, eindeutig je Ticket und Eintrag, Rückweg vollständig; keine Benachrichtigung.
+
+
+## Nachprüfung vom 19.12.2026 (0.300.0: Zuständigkeiten in der Dokumentation)
+
+Geändert: `modules/doku/refs.py`, `content.py`, `d3_api.py`: Verweisarten `laufwerk` und `team`, Live-Baustein `zustaendigkeiten` (Eigenschaft `subject`), Rückverweise auch über den Live-Baustein; im Blatt eines Laufwerks oder Teams „In der Dokumentation“. Keine Migration. Geprüft gegen die laufende Instanz mit Doku-Rollen mit und ohne IT-Rolle, dazu unabhängiger Prüfer.
+
+| # | Fund | Schwere | Stand |
+|---|---|---|---|
+| P114 | Rückverweise einer Software zählten auch den Live-Baustein „Zuständigkeiten“ für Personen ohne IT-Rolle; über eine eigene Seite ließ sich so auflisten, welche Software einen Eintrag hat. | niedrig | ✅ Live-Baustein zählt bei Rückverweisen nur für Lesende mit `Bestand.*`/`Software.*`; Test |
+| P115 | Kennungen von Verweisen prüften mit `isdigit()` und nahmen hochgestellte und breite Ziffern, `0` und führende Nullen an; ein solcher Knoten ließ die Anzeige aller Verweise der Seite scheitern (422). Betrifft alle Verweisarten. | niedrig | ✅ Überall nur `[1-9][0-9]{0,11}` (Inhalt, Auflösen, Rückverweise); die Ticketsuche nimmt nur ASCII-Ziffern als Nummer; Test |
+| P116 | `subject` im Live-Endpunkt nahm Zahlen als Text und `true` an. | Info | ✅ Strenge Prüfung (`strict`); Test |
+| P117 | Die Auswahl für den Live-Baustein liefert alle Einträge ohne Grenze. | Info | Bewusst so: Laufwerke und Teams sind auf je 1000 begrenzt (P106), mit rund 1000 Einträgen 146 KB in 20 ms; bei Bedarf später Suche |
+
+**Ohne Fund geprüft:** Ohne IT-Rolle liefern Auflösen, Suche, Live-Baustein und Auswahl nur `allowed: false` ohne Angaben, gleich für vorhandene und nicht vorhandene Einträge; nur lesende IT-Rollen sehen die Inhalte; Rückverweise nur auf lesbare Seiten (fremde Arbeitsbereiche, Seiten mit eigenem Recht „Kein Zugriff“ fehlen); `subject` im Seiteninhalt und im Endpunkt bei Text, negativen, riesigen Zahlen, Objekten und Listen 422; JSONPath nur mit gebundenen Variablen; Suche maskiert Platzhalter; Namen und Pfade als Text (kein HTML), Links aus Zahlen gebaut; CSRF 403.
+
+
+## Nachprüfung vom 20.12.2026 (0.301.1: Kostenstellen in „Zusammenführung prüfen“)
+
+Geändert: `modules/inventory/position_reviews.py` („Abteilung wählen“ auch ohne Stelle, je Kostenstelle für alle offenen Vorgänge, Mehrfachaktion `abteilung`, `forget_positions`), Löschwege für Stellen (`inventory/staff.py`, `staff_bulk_api.py`, `staff_import.py`, `licensing/api.py`, `licensing/bulk_api.py`), Migration 0156 (Altfälle). Geprüft gegen die laufende Instanz, dazu unabhängiger Prüfer.
+
+| # | Fund | Schwere | Stand |
+|---|---|---|---|
+| P128 | Mehrfach löschen in der Lizenzverwaltung räumte die Vorgänge nicht auf. | mittel | ✅ `forget_positions` auch dort; Test |
+| P129 | Gleichzeitig Abteilung wählen und Stelle löschen: Verklemmung (Deadlock) oder Fremdschlüsselfehler, jeweils 500. | mittel | ✅ Feste Sperr-Reihenfolge (erst Vorgänge, dann Stellen) in allen Wegen, Stellen beim Entscheiden gesperrt geladen, gelöschte übersprungen; Test |
+| P130 | Abteilung wählen überschrieb Stellen mit einer anderen Abteilung ohne Hinweis; die Vorschau zeigte immer „ohne Abteilung“. | mittel | ✅ Stellen mit Abteilung behalten sie; Vorschau und Bestätigung nennen je Vorgang „N ohne Abteilung“ bzw. „bleibt: …“; Test |
+| P131 | Gemerkte Kostenstelle gleichzeitig mit dem Abgleich der Personalliste: 500 (doppelter Schlüssel). | niedrig | ✅ Upsert; Test mit schon vorhandenem Schlüssel |
+| P132 | Mehrfachaktion nahm nur die gewählten Vorgänge, nicht die ganze Kostenstelle; das Ergebnis zählte gleichzeitig Entschiedenes mit. | niedrig | ✅ Ganze Kostenstelle wie im Einzelfall; gezählt wird, was wirklich geändert wurde |
+| P133 | Kennungen über dem Zahlenbereich der Datenbank ergaben 500. | niedrig | ✅ Obergrenzen in Pfad, Abteilung und Auswahl (422); Test |
+| P134 | Migration 0156 brach bei ungewöhnlichen Werten in `position_ids` ab. | niedrig | ✅ Nur ganze Zahlen bleiben (Ziffern-Text wird Zahl), sonst leer; Test |
+| P135 | Audit nannte nur Zahlen; Schließen durch Löschen steht nicht als eigener Eintrag. | Info | ✅ Vorgänge, Kostenstelle und „gemerkt“ im Eintrag; Schließen durch Löschen steht am Vorgang („Stelle gelöscht“, wer) und im Eintrag `stelle_geloescht` |
+
+**Ohne Fund geprüft:** Leserollen 403, ohne Anmeldung 401; CSRF 403; Eingaben (Abteilung, Auswahl, Grund, Art) 422; leere Kostenstelle „betrifft keine Kostenstelle“; parallele Entscheidungen derselben Kostenstelle: genau eine gewinnt, sonst 409; Löschen über den IT-Bestand nimmt die Stelle aus den Vorgängen. `Lizenzen.Verwaltung` darf hier wie bisher entscheiden. Mehrfachaktionen ab 500 Einträgen laufen weiterhin im Vordergrund (wie „Bewusst so lassen“ schon vorher); offen für später.
+## Nachprüfung vom 20.12.2026 (0.301.2: Kostenstellen ohne Stelle)
+
+Geändert: `modules/inventory/position_reviews.py` (Kostenstellen-Vorgänge ohne vorhandene Stelle sind erledigt, „Abteilung wählen“ nur mit Stelle, Wieder öffnen), `inventory/staff_import.py` (Vorgänge vor den Stellen sperren), Migration 0157 (Altfälle). Ersetzt das Verhalten „auch ohne Stelle“ aus 0.301.1: die Kostenstelle fragt der Abgleich mit der Personalliste ab. Unabhängiger Prüfer gegen die Test-Datenbank.
+
+| # | Fund | Schwere | Stand |
+|---|---|---|---|
+| P136 | Bewusst gelassener Kostenstellen-Vorgang, dessen Stelle danach gelöscht wird, ließ sich wieder öffnen, bot dann aber nur „Bewusst so lassen“ an. | mittel | ✅ Wieder öffnen ohne Stelle erledigt den Vorgang („Keine Stelle mehr …“, Audit `stellenplan_erledigt`), unter Sperre; Test. Bei Vorgängen zum Zusammenführen gab es das schon vorher; die Altfälle hat 0156 geschlossen. |
+| P137 | Modul-Beschreibung und Handbuch nannten noch „auch ohne Stelle“. | niedrig | ✅ Angepasst |
+| P138 | Abgleich mit der Personalliste änderte erst Stellen und sperrte danach beim Löschen die Vorgänge (umgekehrte Sperr-Reihenfolge, mögliches Verklemmen mit gleichzeitiger Entscheidung, schon vor 0.301.2). | niedrig | ✅ `forget_positions` für alle zu löschenden Stellen am Anfang des Übernehmens, vor jeder Änderung |
+| P139 | Migration 0157 verließ sich auf die Auswertungsreihenfolge von `AND`. | Info | ✅ `CASE` wie in 0156; Test mit ungewöhnlichen Werten |
+| P140 | Schließen durch Löschen und Migration ohne eigenen Audit-Eintrag je Vorgang. | Info | Bewusst so: am Vorgang stehen wer und warum, das Löschen selbst ist protokolliert (wie P135) |
+
+**Ohne Fund geprüft:** Vorgänge mit noch einer Stelle, andere Arten, gelassene und erledigte bleiben in Migration und beim Löschen unberührt, Kontingente bleiben offen; alle Löschwege rufen `forget_positions` auf; Rechte (fremde Rolle 403); „Abteilung wählen“ ohne Stelle 422, entschieden 409, Mehrfachaktion meldet „keine Stelle mehr“; zu große Kennungen 422; gleichzeitiges Entscheiden und Löschen mit fester Sperr-Reihenfolge; Migration bei Skalar, `null`, Objekt, verschachtelten, negativen und riesigen Werten ohne Fehler.
+
+## Nachprüfung vom 20.12.2026 (Lighthouse CI 0.17)
+
+Geändert: `e2e/package.json` und Lockfile (`@lhci/cli` 0.16.1 → 0.17.0, damit `chrome-launcher` 1.2.3 und `lighthouse` 13.8.0). Schließt P41: die alte `glob`-Version über `chrome-launcher` 0.13 und `rimraf` 3 (GHSA-c6wh-w8c3-cv3g) entfällt. Nur Testwerkzeug, nicht in der Anwendung. Unabhängiger Prüfer (Lieferkette, nur lesend gegen npm).
+
+| # | Fund | Schwere | Stand |
+|---|---|---|---|
+| P126 | Erster Entwurf des Lockfiles mit lokalem npm 10 erzeugt; das kennt `min-release-age` nicht, 11 Versionen waren jünger als 7 Tage. | mittel | ✅ Lockfile mit npm 11.21.3 neu erzeugt, alle geänderten Versionen mindestens 7 Tage alt (nachgeprüft) |
+| P127 | Mehrere Pakete werden jetzt aus GitHub Actions mit Herkunftsnachweis veröffentlicht statt von Hand. | Info | geprüft: Nachweise verweisen auf die richtigen Repositories |
+
+**Ohne Fund geprüft:** alle neuen oder geänderten Einträge aus `registry.npmjs.org` mit passendem Hash, keine neuen Pakete (73 fallen weg, darunter `@sentry/*`, `glob`, `rimraf`), keine Installationsskripte (`ignore-scripts` bleibt), Maintainer von `@lhci/cli` unverändert, `npm audit` in `e2e` ohne Fund. `@lhci/cli` 0.18.0 bleibt außen vor (jünger als 7 Tage).
+
+## Nachprüfung vom 19.12.2026 (0.301.0: Zuständigkeiten an Stellen)
+
+Geändert: Zuständigkeiten hängen in der Regel an einer Stelle (`responsibilities.inventory_position_id`, Migration 0155 mit Umzug), Auswahl `choices/positions`, „Stelle zuordnen“, Mehrfachaktionen mit Stelle oder Person, Software-Ansprechpartner mit Stelle, Löschsperren für Stellen (IT-Bestand einzeln und mehrfach, Lizenzverwaltung, Personalliste) und Mitwandern beim Zusammenführen. Geprüft gegen die laufende Instanz mit allen Rollenkombinationen, dazu unabhängiger Prüfer.
+
+| # | Fund | Schwere | Stand |
+|---|---|---|---|
+| P118 | Rollen zusammenlegen verglich Stellen-Zeilen wie Externe (`budget_contact_id IS NULL`) und löschte Stellen in der Zielrolle als „doppelt“. | mittel | ✅ Gemeinsamer Vergleich je Art (Stelle, Person, extern) für Rolle ändern und Zusammenlegen; Test |
+| P119 | Mehrfach löschen im Stellenplan kannte die Sperre nicht: Vorschau „löschen“, Ausführen 500 (Fremdschlüssel). | mittel | ✅ Als „nicht möglich: in Zuständigkeiten eingetragen“; Test |
+| P120 | Stelle löschen und gleichzeitig eintragen ergab 500. | niedrig | ✅ Prüfung sperrt die Stellen (`FOR UPDATE`); das Eintragen wartet und scheitert mit 409/422; 15 parallele Läufe ohne 500, Test |
+| P121 | NUL-Byte und Leerzeichen in der Suche nach Stellen und Ansprechpartnern ergaben 500 bzw. beliebige 20 Stellen. | niedrig | ✅ Eine Zeile ohne Steuerzeichen, mindestens zwei Zeichen (422); Test |
+| P122 | Audit-Log nannte die betroffene Stelle nicht (Eintragen, Austragen, Mehrfachaktionen). | niedrig | ✅ Stelle bzw. Objekt-ID der Person (kein Name) im Eintrag; Test |
+| P123 | Umzug verglich die Objekt-ID der Zuständigkeit nicht ohne Groß-/Kleinschreibung. | Info | ✅ `lower()` auf beiden Seiten |
+| P124 | Name bei „Person direkt“ kommt vom Browser, nicht aus Entra. | Info | Bewusst so (wie bisher): nur Pflegende, Ausgabe als Text; die Regel ist jetzt die Stelle, deren Person aus dem Stellenplan kommt |
+| P125 | Die Stellen-Suche liefert Nummer, Bezeichnung, Person und Objekt-ID auch an „Software verwalten“ ohne Rechte im IT-Bestand. | Info | Bewusst so (entschieden: Stellenname und Person sichtbar); keine Abteilung, kein Anmeldename; mindestens zwei Zeichen |
+
+**Ohne Fund geprüft:** Pflegen je Art (Software nur „Software verwalten“, Laufwerke und Teams nur „IT-Bestand bearbeiten“) auch beim Eintragen und Zuordnen von Stellen; Stellen-Suche nur für Pflegende; Link in den Stellenplan nur mit `Bestand.*` (Liste, Software, Live-Baustein); fremde `person_id` 404, Zuordnen an einer Stelle 422, unbekannte Stelle 422; strenge Prüfung von `position_id`; Mehrfachaktionen (gleiches Ziel 422, Doppelte fallen weg, fremde Arten „keine Berechtigung“); 8 parallele Einträge derselben Stelle: einmal 201, sonst 409; Löschsperre einzeln, in der Lizenzverwaltung, beim Abgleich mit der Personalliste; Zusammenführen nimmt die Zuständigkeiten mit; Migration (eine Stelle → Stelle, mehrere oder keine → Hinweis, Doppelte weg, Rückweg); CSRF 403.
 
 ## Stand je ASVS-Kapitel (5.0.0)
 

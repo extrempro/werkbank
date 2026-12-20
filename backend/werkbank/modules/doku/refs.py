@@ -19,7 +19,7 @@ from sqlalchemy.orm import Session
 from werkbank.config import Settings
 from werkbank.core.roles import Role
 from werkbank.core.sessions import CurrentUser, now_utc
-from werkbank.modules.doku.content import LIVE_KINDS, REF_KINDS
+from werkbank.modules.doku.content import LIVE_KINDS, REF_ID, REF_KINDS
 
 # Kennung eines Verweises immer als Ziffernfolge (Ticket über seine Nummer)
 LIVE_MONTHS = (3, 6, 12)
@@ -39,6 +39,8 @@ KIND_LABELS = {
     "vertrag": "Vertrag",
     "software": "Software",
     "bestandteil": "Bestandteil einer Software",
+    "laufwerk": "Laufwerk",
+    "team": "Team",
 }
 
 TICKET_STATUS = {
@@ -68,7 +70,7 @@ def _pairs(rows: Any) -> dict[Any, Any]:
 
 
 def valid_ref_id(value: object) -> bool:
-    return isinstance(value, str) and value.isdigit() and 0 < len(value) <= 12
+    return isinstance(value, str) and REF_ID.fullmatch(value) is not None
 
 
 @dataclass
@@ -129,6 +131,9 @@ class Rights:
             return self.projects
         if kind in ("vertrag", "vertraege"):
             return self.budget
+        if kind in ("laufwerk", "team", "zustaendigkeiten"):
+            # Zuständigkeiten sieht nur die IT (wie im IT-Bestand)
+            return self.inventory or self.software
         # Software: den Namen sieht jede Person, die die Seite sieht (entschieden); Angaben zur
         # Software nur mit „Software lesen“
         return kind in ("software", "bestandteil")
@@ -432,6 +437,47 @@ def _resolve_component(rights: Rights, ids: list[int]) -> dict[str, RefOut]:
     }
 
 
+def _subject_path(subject_id: int) -> str:
+    return f"/bestand/zustaendigkeiten?auswahl={subject_id}"
+
+
+def _resolve_responsibility(kind: str) -> Callable[[Rights, list[int]], dict[str, RefOut]]:
+    """Laufwerk oder Team aus den Zuständigkeiten; Kennung ist die des Eintrags."""
+
+    def resolve_kind(rights: Rights, ids: list[int]) -> dict[str, RefOut]:
+        from werkbank.modules.responsibilities.models import Drive, Subject, Team
+
+        result: dict[str, RefOut] = {}
+        if kind == "laufwerk":
+            for subject_id, name, path in rights.db.execute(
+                select(Subject.id, Drive.name, Drive.path)
+                .join(Drive, Drive.id == Subject.drive_id)
+                .where(Subject.id.in_(ids))
+            ):
+                result[str(subject_id)] = RefOut(
+                    kind, str(subject_id), True, True, name, "", path, _subject_path(subject_id)
+                )
+        else:
+            for subject_id, name, gone in rights.db.execute(
+                select(Subject.id, Team.name, Team.gone)
+                .join(Team, Team.id == Subject.team_id)
+                .where(Subject.id.in_(ids))
+            ):
+                result[str(subject_id)] = RefOut(
+                    kind,
+                    str(subject_id),
+                    True,
+                    True,
+                    name,
+                    "in Entra nicht mehr vorhanden" if gone else "",
+                    "Team",
+                    _subject_path(subject_id),
+                )
+        return result
+
+    return resolve_kind
+
+
 RESOLVERS: dict[str, Callable[[Rights, list[int]], dict[str, RefOut]]] = {
     "ticket": _resolve_ticket,
     "hardware": _resolve_hardware,
@@ -442,6 +488,8 @@ RESOLVERS: dict[str, Callable[[Rights, list[int]], dict[str, RefOut]]] = {
     "vertrag": _resolve_contract,
     "software": _resolve_software,
     "bestandteil": _resolve_component,
+    "laufwerk": _resolve_responsibility("laufwerk"),
+    "team": _resolve_responsibility("team"),
 }
 
 
@@ -499,7 +547,7 @@ def search(rights: Rights, kind: str, query: str) -> list[RefOut]:
     if kind == "ticket":
         stmt = select(Ticket.number).where(Ticket.area_id.in_(rights.ticket_areas))
         cond: Any = Ticket.subject.ilike(like)
-        if digits.isdigit():
+        if digits.isascii() and digits.isdigit() and len(digits) <= 12:
             cond = or_(cond, Ticket.number == int(digits))
         ids = list(db.scalars(stmt.where(cond).order_by(Ticket.number.desc()).limit(SEARCH_HITS)))
     elif kind == "hardware":
@@ -587,6 +635,30 @@ def search(rights: Rights, kind: str, query: str) -> list[RefOut]:
                 .limit(SEARCH_HITS)
             )
         )
+    elif kind == "laufwerk":
+        from werkbank.modules.responsibilities.models import Drive, Subject
+
+        ids = list(
+            db.scalars(
+                select(Subject.id)
+                .join(Drive, Drive.id == Subject.drive_id)
+                .where(or_(Drive.name.ilike(like), Drive.path.ilike(like)))
+                .order_by(Drive.name)
+                .limit(SEARCH_HITS)
+            )
+        )
+    elif kind == "team":
+        from werkbank.modules.responsibilities.models import Subject, Team
+
+        ids = list(
+            db.scalars(
+                select(Subject.id)
+                .join(Team, Team.id == Subject.team_id)
+                .where(Team.name.ilike(like), Team.gone.is_(False))
+                .order_by(Team.name)
+                .limit(SEARCH_HITS)
+            )
+        )
     else:
         ids = list(
             db.scalars(
@@ -632,6 +704,8 @@ def live_data(rights: Rights, attrs: dict[str, Any]) -> LiveOut:
         return _live_devices(rights, attrs)
     if kind == "projekt":
         return _live_project(rights, attrs)
+    if kind == "zustaendigkeiten":
+        return _live_responsibilities(rights, attrs)
     return _live_contracts(rights, attrs)
 
 
@@ -804,6 +878,56 @@ def _live_contracts(rights: Rights, attrs: dict[str, Any]) -> LiveOut:
     )
 
 
+def _live_responsibilities(rights: Rights, attrs: dict[str, Any]) -> LiveOut:
+    """Wer für eine Software, ein Laufwerk oder ein Team zuständig ist (mit Besitzern)."""
+    from werkbank.modules.responsibilities.api import _subjects
+
+    subject_id = _int_or_none(attrs.get("subject"))
+    found = _subjects(rights.db, rights.user, {subject_id}) if subject_id else []
+    if not found:
+        return LiveOut(
+            "zustaendigkeiten", True, note="Kein Eintrag gewählt oder den Eintrag gibt es nicht."
+        )
+    out = found[0][1]
+    href = _subject_path(out.id)
+    rows: list[dict[str, Any]] = [
+        {
+            "number": "Besitzer · Entra",
+            "title": "",
+            "status": "" if owner.enabled else "Konto deaktiviert",
+            "who": owner.name,
+            "who_oid": owner.oid,
+            "href": href,
+        }
+        for owner in out.owners
+    ]
+    for person in out.people:
+        external = person.kind == "extern"
+        rows.append(
+            {
+                "number": person.role,
+                "title": person.partner_name
+                if external
+                else (f"Stelle {person.position_label}" if person.kind == "stelle" else ""),
+                "status": " · ".join(v for v in (person.email, person.phone) if v)
+                if external
+                else "",
+                "who": person.name or ("unbesetzt" if person.vacant else ""),
+                "who_oid": person.oid,
+                "who_external": external,
+                "href": href,
+            }
+        )
+    kind_label = {"software": "Software", "laufwerk": "Laufwerk", "team": "Team"}[out.kind]
+    return LiveOut(
+        "zustaendigkeiten",
+        True,
+        f"{kind_label}: {out.title}",
+        rows,
+        note=" · ".join(out.hints),
+    )
+
+
 def live_options(rights: Rights) -> dict[str, Any]:
     """Auswahl für die Einstellungen der Live-Bausteine, je nach Rechten."""
     from werkbank.modules.inventory.models import (
@@ -817,7 +941,13 @@ def live_options(rights: Rights) -> dict[str, Any]:
     from werkbank.modules.tickets.models import TicketArea
 
     db = rights.db
-    result: dict[str, Any] = {"areas": [], "floors": [], "kinds": [], "projects": []}
+    result: dict[str, Any] = {
+        "areas": [],
+        "floors": [],
+        "kinds": [],
+        "projects": [],
+        "subjects": [],
+    }
     if rights.ticket_areas:
         result["areas"] = [
             {"id": i, "name": n}
@@ -861,15 +991,41 @@ def live_options(rights: Rights) -> dict[str, Any]:
             for i, n in db.execute(select(Project.id, Project.name).order_by(Project.name))
             if i in rights.project_ids
         ]
+    if rights.allowed("zustaendigkeiten"):
+        from werkbank.modules.responsibilities.models import Drive, Subject, Team
+        from werkbank.modules.software.models import Software
+
+        labels = {"software": "Software", "laufwerk": "Laufwerk", "team": "Team"}
+        result["subjects"] = sorted(
+            (
+                {"id": i, "name": f"{labels[k]}: {n}"}
+                for i, k, n in db.execute(
+                    select(
+                        Subject.id,
+                        Subject.kind,
+                        func.coalesce(Software.name, Drive.name, Team.name),
+                    )
+                    .outerjoin(Software, Software.id == Subject.software_id)
+                    .outerjoin(Drive, Drive.id == Subject.drive_id)
+                    .outerjoin(Team, Team.id == Subject.team_id)
+                )
+            ),
+            key=lambda entry: str(entry["name"]).casefold(),
+        )
     return result
 
 
 # --- Rückverweise --------------------------------------------------------------------------
 
 
-def referencing_pages(db: Session, kind: str, ref_id: str) -> list[uuid.UUID]:
+def referencing_pages(
+    db: Session, kind: str, ref_id: str, *, with_responsibilities: bool = True
+) -> list[uuid.UUID]:
     """Seiten (nicht im Papierkorb), die auf das Objekt verweisen; ein Projekt auch über den
-    Live-Baustein „Projektstand“. Rechte prüft der Aufrufer."""
+    Live-Baustein „Projektstand“, ein Eintrag der Zuständigkeiten (auch über seine Software)
+    über den Live-Baustein „Zuständigkeiten“, aber nur mit `with_responsibilities` (sonst
+    verriete die Liste Personen ohne Recht, ob es einen Eintrag gibt). Rechte prüft der
+    Aufrufer."""
     from werkbank.modules.doku.models import DokuPage
 
     if kind not in RESOLVERS or not valid_ref_id(ref_id):
@@ -890,6 +1046,27 @@ def referencing_pages(db: Session, kind: str, ref_id: str) -> list[uuid.UUID]:
                 DokuPage.content,
                 cast(literal(live), JSONPATH),
                 literal({"n": int(ref_id)}, type_=JSONB),
+            ),
+        )
+    subject_id: int | None = None
+    if with_responsibilities and kind in ("laufwerk", "team"):
+        subject_id = int(ref_id)
+    elif with_responsibilities and kind == "software":
+        from werkbank.modules.responsibilities.models import Subject
+
+        subject_id = db.scalar(select(Subject.id).where(Subject.software_id == int(ref_id)))
+    if subject_id is not None:
+        # Live-Baustein „Zuständigkeiten“ für diesen Eintrag
+        live_path = (
+            '$.** ? (@.type == "liveBlock" && @.attrs.kind == "zustaendigkeiten"'
+            " && @.attrs.subject == $n)"
+        )
+        cond = or_(
+            cond,
+            func.jsonb_path_exists(
+                DokuPage.content,
+                cast(literal(live_path), JSONPATH),
+                literal({"n": subject_id}, type_=JSONB),
             ),
         )
     if kind == "software":

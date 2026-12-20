@@ -28,7 +28,7 @@ describe("accentColors", () => {
     for (const accent of colors) {
       for (const theme of ["hell", "dunkel"] as const) {
         const result = accentColors(accent, theme);
-        const surface = theme === "hell" ? "#f5f6f8" : "#1d2430";
+        const surface = theme === "hell" ? "#edf0f4" : "#212a38";
         const label = `${accent} ${theme}`;
         expect(contrast(result["--farbe-primaer"]!, surface), label).toBeGreaterThanOrEqual(3);
         expect(contrast(result["--farbe-link"]!, surface), label).toBeGreaterThanOrEqual(4.5);
@@ -44,6 +44,9 @@ describe("accentColors", () => {
           contrast(result["--farbe-auswahl-text"]!, result["--farbe-auswahl"]!),
           label,
         ).toBeGreaterThanOrEqual(4.5);
+        // Auswahl hebt sich von der Fläche ab; der Balken nutzt die Textfarbe der Auswahl (oben)
+        const panel = theme === "hell" ? "#ffffff" : "#171c26";
+        expect(contrast(result["--farbe-auswahl"]!, panel), label).toBeGreaterThanOrEqual(1.2);
       }
     }
   });

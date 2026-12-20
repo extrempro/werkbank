@@ -10,11 +10,19 @@ interface LinkProps {
   title?: string;
 }
 
+/**
+ * Gewöhnlicher Linksklick ohne Zusatztaste? Nur dann bleibt der Wechsel in der Seite;
+ * Strg-, Umschalt- oder Mittelklick öffnet wie gewohnt ein neues Tab oder Fenster.
+ */
+export function isPlainClick(event: MouseEvent<HTMLAnchorElement>): boolean {
+  const modified = event.metaKey || event.ctrlKey || event.shiftKey || event.altKey;
+  return !event.defaultPrevented && event.button === 0 && !modified;
+}
+
 /** Verweis innerhalb der Werkbank ohne Neuladen der Seite. */
 export function Link({ to, children, className, title, "aria-current": ariaCurrent }: LinkProps) {
   const onClick = (event: MouseEvent<HTMLAnchorElement>) => {
-    const modified = event.metaKey || event.ctrlKey || event.shiftKey || event.altKey;
-    if (event.defaultPrevented || event.button !== 0 || modified) {
+    if (!isPlainClick(event)) {
       return;
     }
     event.preventDefault();

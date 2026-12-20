@@ -22,7 +22,7 @@ from werkbank.core.deps import DbDep, require_recent_login, require_roles
 from werkbank.core.models import PermissionProfile, User
 from werkbank.core.roles import Role
 from werkbank.core.sessions import CurrentUser, now_utc
-from werkbank.core.tasks import TaskItem
+from werkbank.core.tasks import TaskItem, counted
 from werkbank.modules.monitoring.area_overlap import group_conflicts
 from werkbank.modules.monitoring.prefixes import PREFIX_LEN, PREFIX_MAX, clean_prefixes
 from werkbank.modules.monitoring.zabbix.areas import (
@@ -584,7 +584,12 @@ def area_tasks(db: Session, user: CurrentUser, settings: Settings) -> list[TaskI
     return [
         TaskItem(
             module="IT-Monitoring",
-            title="Hostgruppen ohne Monitoring-Bereich zuordnen",
+            area="Zabbix",
+            title=counted(
+                len(loose),
+                "Zabbix-Hostgruppe einem Bereich zuordnen",
+                "Zabbix-Hostgruppen einem Bereich zuordnen",
+            ),
             subtitle="Ihre Hosts sieht sonst nur der System-Admin.",
             link="/monitoring/zabbix/bereiche",
             count=len(loose),
