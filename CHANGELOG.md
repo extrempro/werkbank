@@ -6,7 +6,7 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ### Entfernt
 
-- **Software:** Die alte Tabelle `software_contacts` fällt weg (Migration 0158). Die Ansprechpartner stehen seit 0.297.0 in den Zuständigkeiten (Migration 0152); die Tabelle wurde seitdem nicht mehr geschrieben. Der Rückweg legt sie leer an. Nichts davon ist in der Anwendung zu bemerken.
+- **Software:** Die alte Tabelle `software_contacts` fällt weg (Migration 0158). Die Ansprechpartner stehen seit 0.297.0 in den Zuständigkeiten (Migration 0152); die Tabelle wurde seitdem nicht mehr geschrieben. Der Rückweg legt sie leer an; zurück vor 0.297.0 also nur über eine Sicherung von vor 0158 (docs/inbetriebnahme.md). Nichts davon ist in der Anwendung zu bemerken. Nachprüfung in docs/security/asvs-l2.md (P141–P144).
 
 ## [0.301.2] – 2026-12-20
 
