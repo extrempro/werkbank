@@ -4,7 +4,7 @@ import uuid
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import func, select, text
+from sqlalchemy import func, or_, select, text
 from sqlalchemy.orm import Session
 
 from werkbank.core.roles import Role
@@ -19,6 +19,15 @@ NUMBER_LOCK = 3_650_001
 READER_ROLES = (Role.EVERGREEN_READER, Role.EVERGREEN_EDITOR)
 EDITOR_ROLES = (Role.EVERGREEN_EDITOR,)
 OPEN_STATES = (EntryStatus.NEW, EntryStatus.WORKED)
+
+
+def info_filter(query: Any) -> Any:
+    """Blendet reine Info-Meldungen aus (Kategorie „stayInformed“ ohne Auswirkung)."""
+    impact = or_(
+        EvEntry.tags.contains(["User impact"]),
+        EvEntry.tags.contains(["Admin impact"]),
+    )
+    return query.where(or_(EvEntry.category.is_(None), EvEntry.category != "stayInformed", impact))
 
 
 def create_entry(

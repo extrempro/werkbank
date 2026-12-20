@@ -40,6 +40,32 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.301.3",
+    date: "2026-12-20",
+    summary: "Das Nachrichtencenter zeigt, wie viele reine Info-Meldungen ausgeblendet sind.",
+    sections: [
+      {
+        area: "Microsoft 365",
+        entries: [
+          "Ist „Reine Info-Meldungen ausblenden“ an, steht daneben, wie viele Meldungen dadurch fehlen. Mit „Anzeigen“ holst du sie in die Liste.",
+          "Die Aufgabe „Neuerungen sichten“ und die Glocke zählen reine Info-Meldungen nicht mehr mit. Bisher stand dort eine Zahl, die Liste blieb aber leer.",
+        ],
+        images: [
+          {
+            file: "0.301.3-info-meldungen-vorher.webp",
+            label: "Vorher",
+            alt: "Nachrichtencenter mit „Offen 0“ und angehaktem „Reine Info-Meldungen ausblenden“, ohne Hinweis auf ausgeblendete Meldungen",
+          },
+          {
+            file: "0.301.3-info-meldungen-nachher.webp",
+            label: "Nachher",
+            alt: "Dieselbe Ansicht mit dem Hinweis „3 sind ausgeblendet.“ und dem Knopf „Anzeigen“ neben dem Schalter",
+          },
+        ],
+      },
+    ],
+  },
+  {
     version: "0.301.2",
     date: "2026-12-20",
     summary:

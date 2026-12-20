@@ -45,6 +45,7 @@ from werkbank.modules.evergreen.service import (
     READER_ROLES,
     add_note,
     create_entry,
+    info_filter,
 )
 from werkbank.modules.evergreen.topics import TOPIC_LABELS, effective_topic
 from werkbank.modules.inventory.search import escape_like
@@ -101,6 +102,8 @@ class EntryListOut(BaseModel):
     can_edit: bool
     # IDs aller Treffer (Filter und Suche), für „Alle N Treffer wählen“
     ids: list[int] = []
+    # Treffer, die nur der Schalter „Reine Info-Meldungen ausblenden“ verbirgt
+    hidden_info: int = 0
 
 
 class NoteChange(BaseModel):
@@ -412,15 +415,6 @@ def _audit(
     )
 
 
-def _info_filter(query: Any) -> Any:
-    """Blendet reine Info-Meldungen aus (Kategorie „stayInformed“ ohne Auswirkung)."""
-    impact = or_(
-        EvEntry.tags.contains(["User impact"]),
-        EvEntry.tags.contains(["Admin impact"]),
-    )
-    return query.where(or_(EvEntry.category.is_(None), EvEntry.category != "stayInformed", impact))
-
-
 EntryState = Literal["offen", "neu", "frist", "bearbeitet", "abgeschlossen", "alle"]
 
 
@@ -428,7 +422,7 @@ def entries_query(software: str, state: str, q: str, hide_info: bool) -> tuple[A
     """Abfrage der Treffer und die Grundabfrage ohne Status und Suche (für die Zähler)."""
     base = select(EvEntry).where(EvEntry.software == software)
     if hide_info:
-        base = _info_filter(base)
+        base = info_filter(base)
     query = base
     if state == "offen":
         query = query.where(EvEntry.status.in_(OPEN_STATES))
@@ -476,6 +470,12 @@ def list_entries(
     Kennung der Meldung (z. B. MC123456), Diensten und Text. Die Gruppen bildet die Oberfläche."""
     query, base = entries_query(software, state, q, hide_info)
     total = db.scalar(select(func.count()).select_from(query.subquery())) or 0
+    hidden_info = 0
+    if hide_info:
+        everything, _ = entries_query(software, state, q, False)
+        hidden_info = (
+            db.scalar(select(func.count()).select_from(everything.subquery())) or 0
+        ) - total
     rows = db.scalars(
         query.order_by(EvEntry.created_at.desc(), EvEntry.id.desc()).limit(limit)
     ).all()
@@ -501,6 +501,7 @@ def list_entries(
         due=int(due),
         done=int(counts.get(EntryStatus.DONE, 0)),
         can_edit=user.has_any_role(*EDITOR_ROLES),
+        hidden_info=hidden_info,
         ids=list(
             db.scalars(
                 query.with_only_columns(EvEntry.id).order_by(

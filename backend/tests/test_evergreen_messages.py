@@ -173,7 +173,17 @@ def test_tasks_and_notifications_only_for_editors(db: Session) -> None:
 
     from werkbank.modules.evergreen.notifications import evergreen_notifications
 
-    fetch_messages(db, FakeGraph([raw("MC300001"), raw("MC300002")]).client())
+    # Reine Info-Meldung (MC300003) zählt wie in der Liste mit der Vorgabe nicht mit
+    fetch_messages(
+        db,
+        FakeGraph(
+            [
+                raw("MC300001", category="planForChange"),
+                raw("MC300002", category="stayInformed", tags=["Admin impact"]),
+                raw("MC300003"),
+            ]
+        ).client(),
+    )
     editor = client_for(["Evergreen.Editor"], "ev-bearbeiter")
     reader = client_for(["Evergreen.Reader"], "ev-leser")
     tasks = editor.get("/api/tasks").json()["tasks"]

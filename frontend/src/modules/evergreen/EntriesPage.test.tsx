@@ -277,6 +277,21 @@ describe("EntriesPage", () => {
     expect(window.localStorage.getItem("werkbank-evergreen-info")).toBe("aus");
   });
 
+  it("nennt ausgeblendete Info-Meldungen und zeigt sie auf Wunsch", async () => {
+    const calls = stubFetch({
+      ...routes,
+      "GET /api/evergreen/entries": { ...list, entries: [], total: 0, open: 0, hidden_info: 69 },
+    });
+    render(<EntriesPage software="m365" entryId={null} roles={["Evergreen.Reader"]} />);
+    expect(await screen.findByText(/69 sind ausgeblendet/)).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Anzeigen" }));
+    await waitFor(() => expect(calls.at(-1)?.url).toContain("hide_info=false"));
+    expect(
+      screen.getByRole("checkbox", { name: "Reine Info-Meldungen ausblenden" }),
+    ).not.toBeChecked();
+    expect(window.localStorage.getItem("werkbank-evergreen-info")).toBe("aus");
+  });
+
   it("zeigt Lesern Steckbrief, Rollout und Reiter ohne Formular", async () => {
     stubFetch({ ...routes, "GET /api/evergreen/entries/5": { ...entry, can_edit: false } });
     render(<EntriesPage software="m365" entryId={5} roles={["Evergreen.Reader"]} />);

@@ -7,15 +7,16 @@ from werkbank.config import Settings
 from werkbank.core.sessions import CurrentUser
 from werkbank.core.tasks import TaskItem, counted
 from werkbank.modules.evergreen.models import SOFTWARE, EntryStatus, EvEntry
-from werkbank.modules.evergreen.service import EDITOR_ROLES
+from werkbank.modules.evergreen.service import EDITOR_ROLES, info_filter
 
 
 def evergreen_tasks(db: Session, user: CurrentUser, settings: Settings) -> list[TaskItem]:
-    """Je Software: wie viele neue Einträge noch gesichtet werden müssen."""
+    """Je Software: wie viele neue Einträge noch gesichtet werden müssen. Reine Info-Meldungen
+    zählen nicht mit, wie in der Liste mit der Vorgabe „Reine Info-Meldungen ausblenden“."""
     if not user.has_any_role(*EDITOR_ROLES):
         return []
     rows = db.execute(
-        select(EvEntry.software, func.count())
+        info_filter(select(EvEntry.software, func.count()))
         .where(EvEntry.status == EntryStatus.NEW)
         .group_by(EvEntry.software)
     ).all()
