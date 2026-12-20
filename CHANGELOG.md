@@ -4,6 +4,10 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+### Sicherheit
+
+- **Abhängigkeiten (Dependabot):** `actions/setup-node` 7.2.0 in der CI, `typescript-eslint` 8.75.0, `fastapi` 0.165.2, `pydantic-settings` 2.16.4, `sqlalchemy` 2.1.10. Nachprüfung der Lieferkette in docs/security/asvs-l2.md (P145–P146).
+
 ## [0.301.2] – 2026-12-20
 
 ### Behoben

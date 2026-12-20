@@ -504,6 +504,17 @@ Geändert: `modules/inventory/position_reviews.py` (Kostenstellen-Vorgänge ohne
 
 **Ohne Fund geprüft:** Vorgänge mit noch einer Stelle, andere Arten, gelassene und erledigte bleiben in Migration und beim Löschen unberührt, Kontingente bleiben offen; alle Löschwege rufen `forget_positions` auf; Rechte (fremde Rolle 403); „Abteilung wählen“ ohne Stelle 422, entschieden 409, Mehrfachaktion meldet „keine Stelle mehr“; zu große Kennungen 422; gleichzeitiges Entscheiden und Löschen mit fester Sperr-Reihenfolge; Migration bei Skalar, `null`, Objekt, verschachtelten, negativen und riesigen Werten ohne Fehler.
 
+## Nachprüfung vom 20.12.2026 (Dependabot: setup-node, typescript-eslint, FastAPI, pydantic-settings, SQLAlchemy)
+
+Geändert: `.github/workflows/ci.yml` und `lockfile.yml` (`actions/setup-node` 7.1.0 → 7.2.0, per Commit gepinnt), `frontend/package.json` und Lockfile (`typescript-eslint` 8.74.0 → 8.75.0), `backend/pyproject.toml` und `uv.lock` (`fastapi` 0.165.2, `pydantic-settings` 2.16.4, `sqlalchemy` 2.1.10). Übernommen aus drei Dependabot-PRs. Unabhängiger Prüfer (Lieferkette, nur lesend gegen npm, PyPI und das Repository der Action).
+
+| # | Fund | Schwere | Stand |
+|---|---|---|---|
+| P145 | Datum des Tags v7.2.0 von `setup-node` nicht abrufbar, nur das des Commits (18 Tage). | Info | geprüft: `v7.2.0` und `v7` zeigen auf den gepinnten Commit; in `action.yml` nur die neue Eingabe `allow-alpha` (aus) |
+| P146 | Changelog von `pydantic-settings` 2.16.4 nicht lesbar. | Info | Patch-Release ohne Sicherheitsmeldung und ohne geänderte Abhängigkeiten; CI-Tests entscheiden |
+
+**Ohne Fund geprüft:** Alle geänderten Versionen (auch transitive) mindestens 7 Tage alt; Prüfsummen in `package-lock.json` (12) und `uv.lock` (46 Dateien) stimmen mit den Registern überein; keine neuen Pakete, keine Install-Skripte; `npm audit` und `pip-audit` ohne Fund; Lizenzen MIT; Breaking Changes ohne Auswirkung (kein `Json`-Typ, kein `PropComparator.and_` in Ladeoptionen; Peer-Abhängigkeiten von typescript-eslint unverändert).
+
 ## Nachprüfung vom 20.12.2026 (Lighthouse CI 0.17)
 
 Geändert: `e2e/package.json` und Lockfile (`@lhci/cli` 0.16.1 → 0.17.0, damit `chrome-launcher` 1.2.3 und `lighthouse` 13.8.0). Schließt P41: die alte `glob`-Version über `chrome-launcher` 0.13 und `rimraf` 3 (GHSA-c6wh-w8c3-cv3g) entfällt. Nur Testwerkzeug, nicht in der Anwendung. Unabhängiger Prüfer (Lieferkette, nur lesend gegen npm).
