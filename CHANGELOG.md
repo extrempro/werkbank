@@ -4,6 +4,10 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+### Sicherheit
+
+- **Testwerkzeuge:** `@lhci/cli` in `e2e` von 0.16 auf 0.17. Damit entfällt die alte `glob`-Version (über `chrome-launcher` 0.13 und `rimraf` 3) mit GHSA-c6wh-w8c3-cv3g; `npm audit` in `e2e` ohne Fund. 0.18 ist jünger als sieben Tage und bleibt deshalb außen vor. Betrifft nur den Lighthouse-Lauf in der CI, nicht die Anwendung.
+
 ## [0.301.0] – 2026-12-19
 
 ### Geändert
