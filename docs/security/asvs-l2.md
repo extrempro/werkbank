@@ -278,7 +278,7 @@ Geändert: `frontend/package.json` und Lockfile (tiptap 3.35.2, vite 8.4.1, vite
 
 | # | Fund | Schwere | Stand |
 |---|---|---|---|
-| P41 | `npm audit` im E2E-Ordner: 4 mittlere Meldungen in `glob` über `@lhci/cli` 0.16 (nur Testwerkzeug, schon auf `main`). Behebung mit `@lhci/cli` 0.17.0, noch keine 7 Tage alt und Breaking Change. | Info | offen, eigener PR nach Ablauf der Frist |
+| P41 | `npm audit` im E2E-Ordner: 4 mittlere Meldungen in `glob` über `@lhci/cli` 0.16 (nur Testwerkzeug, schon auf `main`). Behebung mit `@lhci/cli` 0.17.0, noch keine 7 Tage alt und Breaking Change. | Info | ✅ 20.12.2026 mit `@lhci/cli` 0.17.0 (siehe Nachprüfung Lighthouse CI 0.17) |
 | P42 | `pyproject.toml` nannte `uvicorn>=0.55.0`, gesperrt war 0.56.0. | Info | ✅ Untergrenze auf 0.56.0 |
 | P43 | uvicorn 0.56 schreibt Pfade im Zugriffsprotokoll unkodiert (`raw_path`); CR/LF lehnt der HTTP-Parser vorher ab. | Info | akzeptiert: keine Protokoll-Injektion, Log wird nicht maschinell ausgewertet |
 | P44 | Herkunft der neuen SHA von codeql-action (Tag v4.39.5) war aus der Prüfumgebung nicht abrufbar. | Info | akzeptiert: Vorschlag von Dependabot, volle SHA gepinnt, sonst keine Änderung am Workflow |
@@ -473,6 +473,17 @@ Geändert: `modules/doku/refs.py`, `content.py`, `d3_api.py`: Verweisarten `lauf
 
 **Ohne Fund geprüft:** Ohne IT-Rolle liefern Auflösen, Suche, Live-Baustein und Auswahl nur `allowed: false` ohne Angaben, gleich für vorhandene und nicht vorhandene Einträge; nur lesende IT-Rollen sehen die Inhalte; Rückverweise nur auf lesbare Seiten (fremde Arbeitsbereiche, Seiten mit eigenem Recht „Kein Zugriff“ fehlen); `subject` im Seiteninhalt und im Endpunkt bei Text, negativen, riesigen Zahlen, Objekten und Listen 422; JSONPath nur mit gebundenen Variablen; Suche maskiert Platzhalter; Namen und Pfade als Text (kein HTML), Links aus Zahlen gebaut; CSRF 403.
 
+
+## Nachprüfung vom 20.12.2026 (Lighthouse CI 0.17)
+
+Geändert: `e2e/package.json` und Lockfile (`@lhci/cli` 0.16.1 → 0.17.0, damit `chrome-launcher` 1.2.3 und `lighthouse` 13.8.0). Schließt P41: die alte `glob`-Version über `chrome-launcher` 0.13 und `rimraf` 3 (GHSA-c6wh-w8c3-cv3g) entfällt. Nur Testwerkzeug, nicht in der Anwendung. Unabhängiger Prüfer (Lieferkette, nur lesend gegen npm).
+
+| # | Fund | Schwere | Stand |
+|---|---|---|---|
+| P126 | Erster Entwurf des Lockfiles mit lokalem npm 10 erzeugt; das kennt `min-release-age` nicht, 11 Versionen waren jünger als 7 Tage. | mittel | ✅ Lockfile mit npm 11.21.3 neu erzeugt, alle geänderten Versionen mindestens 7 Tage alt (nachgeprüft) |
+| P127 | Mehrere Pakete werden jetzt aus GitHub Actions mit Herkunftsnachweis veröffentlicht statt von Hand. | Info | geprüft: Nachweise verweisen auf die richtigen Repositories |
+
+**Ohne Fund geprüft:** alle neuen oder geänderten Einträge aus `registry.npmjs.org` mit passendem Hash, keine neuen Pakete (73 fallen weg, darunter `@sentry/*`, `glob`, `rimraf`), keine Installationsskripte (`ignore-scripts` bleibt), Maintainer von `@lhci/cli` unverändert, `npm audit` in `e2e` ohne Fund. `@lhci/cli` 0.18.0 bleibt außen vor (jünger als 7 Tage).
 
 ## Nachprüfung vom 19.12.2026 (0.301.0: Zuständigkeiten an Stellen)
 
