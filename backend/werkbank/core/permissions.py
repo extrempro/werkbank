@@ -123,6 +123,26 @@ AREAS: tuple[Area, ...] = (
         ),
     ),
     Area(
+        "netz",
+        "Netz",
+        "Lesen: DNS-Zonen, Einträge und den DNS-Abgleich ansehen. Pflegen: zusätzlich Zonen und "
+        "Einträge ändern und Abweichungen entscheiden.",
+        _levels(
+            (
+                "Lesen",
+                [Role.NETZ_READER],
+                "Du siehst DNS-Zonen mit ihren Einträgen und das Ergebnis des DNS-Abgleichs, "
+                "änderst aber nichts.",
+            ),
+            (
+                "Pflegen",
+                [Role.NETZ_READER, Role.NETZ_EDITOR],
+                "Zusätzlich legst du Zonen und Einträge an, änderst und löschst sie, liest "
+                "Zonendateien ein und entscheidest Abweichungen des Abgleichs.",
+            ),
+        ),
+    ),
+    Area(
         "geraete",
         "Gerätezuordnung",
         "Neue Windows-Geräte per QR-Code scannen, zur Freigabe senden und freigeben.",
@@ -325,7 +345,7 @@ AREA_BY_KEY: dict[str, Area] = {area.key: area for area in AREAS}
 # stehen. Jeder Bereich gehört zu genau einem Abschnitt.
 SECTIONS: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("Betrieb", ("tickets", "doku", "projekte", "tools")),
-    ("Bestand", ("bestand", "software", "geraete")),
+    ("Bestand", ("bestand", "software", "netz", "geraete")),
     ("Netz und Monitoring", ("monitoring", "fortigate", "netbird")),
     ("Microsoft 365", ("m365", "lizenzen", "evergreen")),
     ("Finanzen", ("budget",)),

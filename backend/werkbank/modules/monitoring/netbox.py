@@ -119,7 +119,10 @@ def list_all(
         results = [item for item in page["results"] if isinstance(item, dict)]
         out.extend(results)
         offset += len(page["results"])
-        more = bool(page.get("next")) if "next" in page else len(out) < int(page.get("count", 0))
+        count = page.get("count", 0)
+        if not isinstance(count, int) or isinstance(count, bool):
+            count = 0
+        more = bool(page.get("next")) if "next" in page else len(out) < count
         if not more or not page["results"]:
             return out
     raise NetboxError("NetBox liefert zu viele Seiten.")

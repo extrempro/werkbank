@@ -1,21 +1,153 @@
-import { Field } from "../components/Field";
 import { useEffect, useState, type FormEvent } from "react";
-import { FixedChoice, ListChoice } from "../components/ListChoice";
 import { errorText } from "../api";
+import { useConfirm } from "../components/ConfirmDialog";
+import { Feedback } from "../components/Feedback";
+import { Field } from "../components/Field";
+import { Link } from "../components/Link";
+import { FixedChoice, ListChoice } from "../components/ListChoice";
 import {
+  applyNetboxImport,
   fetchNetboxSettings,
+  fetchNetzDnsSettings,
+  previewNetboxImport,
+  removeNetbox,
   saveNetboxSettings,
+  saveNetzDnsSettings,
   testNetbox,
+  type NetboxImport,
   type NetboxSettings as Settings,
   type NetboxTest,
   type NetboxUpdate,
-} from "../modules/monitoring/api";
-import { Feedback } from "../components/Feedback";
+  type NetzDnsSettings as DnsSettings,
+} from "../modules/network/adminApi";
+import { NETZ_DNS_PATH } from "../navigation";
 
 type Message = { kind: "status" | "alert"; text: string };
 
-/** Verwaltung › Allgemein: NetBox für den DNS-Abgleich im IT-Monitoring. */
+/** Verwaltung › Verbindungen: DNS-Abgleich und die Übernahme aus NetBox. */
 export function NetboxSettings() {
+  return (
+    <>
+      <NetzDnsPanel />
+      <NetboxPanel />
+    </>
+  );
+}
+
+/** Resolver, TTL-Vergleich und Schalter des DNS-Abgleichs (IT-Bestand › Netz). */
+function NetzDnsPanel() {
+  const [stored, setStored] = useState<DnsSettings | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [enabled, setEnabled] = useState(false);
+  const [resolver, setResolver] = useState("");
+  const [compareTtl, setCompareTtl] = useState(true);
+  const [message, setMessage] = useState<Message | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const take = (settings: DnsSettings) => {
+    setStored(settings);
+    setEnabled(settings.enabled);
+    setResolver(settings.resolver);
+    setCompareTtl(settings.compare_ttl);
+  };
+
+  useEffect(() => {
+    let active = true;
+    fetchNetzDnsSettings().then(
+      (settings) => {
+        if (!active) {
+          return;
+        }
+        // Ältere Server kennen den DNS-Abgleich im IT-Bestand noch nicht
+        if (Array.isArray(settings.resolvers)) {
+          take(settings);
+        } else {
+          setFailed(true);
+        }
+      },
+      () => active && setFailed(true),
+    );
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  if (failed) {
+    return <p className="hint-box hint-bad">Der DNS-Abgleich konnte nicht geladen werden.</p>;
+  }
+  if (!stored) {
+    return null;
+  }
+
+  const onSave = (event: FormEvent) => {
+    event.preventDefault();
+    setBusy(true);
+    setMessage(null);
+    saveNetzDnsSettings({ enabled, resolver, compare_ttl: compareTtl })
+      .then((settings) => {
+        take(settings);
+        setMessage({ kind: "status", text: "Der DNS-Abgleich ist gespeichert." });
+      })
+      .catch((error: unknown) =>
+        setMessage({
+          kind: "alert",
+          text: errorText(error, "Die Angaben konnten nicht gespeichert werden."),
+        }),
+      )
+      .finally(() => setBusy(false));
+  };
+
+  return (
+    <section className="panel" aria-labelledby="netz-dns-titel">
+      <div className="panel-head">
+        <h3 id="netz-dns-titel">DNS-Abgleich (IT-Bestand › Netz)</h3>
+        <span className={stored.enabled ? "pill pill-ok" : "pill pill-neutral"}>
+          {stored.enabled ? "eingeschaltet" : "ausgeschaltet"}
+        </span>
+      </div>
+      <form className="detail-body settings-form" onSubmit={onSave}>
+        <p className="small">
+          Alle 4 Stunden prüft die Werkbank die Einträge der{" "}
+          <Link to={NETZ_DNS_PATH}>DNS-Zonen</Link> mit Prüfung im öffentlichen DNS.
+        </p>
+        <FixedChoice
+          label="Öffentlicher Resolver"
+          wide
+          value={resolver}
+          options={stored.resolvers.map((entry) => ({ value: entry.id, label: entry.name }))}
+          onChange={setResolver}
+        />
+        <label className="check-label">
+          <input
+            type="checkbox"
+            className="check"
+            checked={compareTtl}
+            onChange={(event) => setCompareTtl(event.target.checked)}
+          />
+          TTL vergleichen (öffentlich größer als in der Zone gilt als Abweichung)
+        </label>
+        <label className="check-label">
+          <input
+            type="checkbox"
+            className="check"
+            checked={enabled}
+            onChange={(event) => setEnabled(event.target.checked)}
+          />
+          DNS-Abgleich einschalten
+        </label>
+        <div className="actions">
+          <button type="submit" className="button button-primary" disabled={busy}>
+            DNS-Abgleich speichern
+          </button>
+        </div>
+        <Feedback message={message} onClose={() => setMessage(null)} />
+      </form>
+    </section>
+  );
+}
+
+/** NetBox: nur noch, um die Zonen einmalig in die Werkbank zu übernehmen. */
+function NetboxPanel() {
   const [stored, setStored] = useState<{ settings: Settings; version: number } | null>(null);
   const [failed, setFailed] = useState(false);
   const [saved, setSaved] = useState<Message | null>(null);
@@ -23,17 +155,7 @@ export function NetboxSettings() {
   useEffect(() => {
     let active = true;
     fetchNetboxSettings().then(
-      (settings) => {
-        if (!active) {
-          return;
-        }
-        // Ältere Server kennen die Anbindung noch nicht
-        if (Array.isArray(settings.resolvers)) {
-          setStored({ settings, version: 0 });
-        } else {
-          setFailed(true);
-        }
-      },
+      (settings) => active && setStored({ settings, version: 0 }),
       () => active && setFailed(true),
     );
     return () => {
@@ -49,16 +171,17 @@ export function NetboxSettings() {
   if (!stored) {
     return null;
   }
-  // Nach dem Speichern neu aufbauen, damit das Formular den gespeicherten Stand zeigt
+  const replace = (settings: Settings, text: string) => {
+    setSaved({ kind: "status", text });
+    setStored({ settings, version: stored.version + 1 });
+  };
   return (
     <NetboxForm
       key={stored.version}
       stored={stored.settings}
       initialMessage={saved}
-      onSaved={(settings) => {
-        setSaved({ kind: "status", text: "Die Anbindung an NetBox ist gespeichert." });
-        setStored({ settings, version: stored.version + 1 });
-      }}
+      onSaved={(settings) => replace(settings, "Die Anbindung an NetBox ist gespeichert.")}
+      onRemoved={(settings) => replace(settings, "Die Anbindung an NetBox ist entfernt.")}
     />
   );
 }
@@ -67,36 +190,29 @@ function NetboxForm({
   stored,
   initialMessage,
   onSaved,
+  onRemoved,
 }: {
   stored: Settings;
   initialMessage: Message | null;
   onSaved: (settings: Settings) => void;
+  onRemoved: (settings: Settings) => void;
 }) {
-  const [enabled, setEnabled] = useState(stored.enabled);
   const [url, setUrl] = useState(stored.url);
   const [token, setToken] = useState("");
-  const [removeToken, setRemoveToken] = useState(false);
   const [ca, setCa] = useState("");
   const [removeCa, setRemoveCa] = useState(false);
   const [viewId, setViewId] = useState<number | null>(stored.view_id);
-  const [resolver, setResolver] = useState(stored.resolver);
-  const [compareTtl, setCompareTtl] = useState(stored.compare_ttl);
   const [tested, setTested] = useState<NetboxTest | null>(null);
+  const [preview, setPreview] = useState<NetboxImport | null>(null);
   const [message, setMessage] = useState<Message | null>(initialMessage);
   const [busy, setBusy] = useState(false);
+  const [ask, confirmDialog] = useConfirm();
+  const ready = stored.token_set && stored.url !== "";
 
   const onSave = (event: FormEvent) => {
     event.preventDefault();
-    const update: NetboxUpdate = {
-      enabled,
-      url: url.trim(),
-      view_id: viewId,
-      resolver,
-      compare_ttl: compareTtl,
-    };
-    if (removeToken) {
-      update.token = "";
-    } else if (token.trim()) {
+    const update: NetboxUpdate = { url: url.trim(), view_id: viewId };
+    if (token.trim()) {
       update.token = token.trim();
     }
     if (removeCa) {
@@ -117,42 +233,94 @@ function NetboxForm({
       });
   };
 
-  const onTest = () => {
+  const run = <T,>(call: () => Promise<T>, done: (result: T) => void, fail: string) => {
     setBusy(true);
     setMessage(null);
-    testNetbox()
-      .then((result) => {
+    call()
+      .then(done)
+      .catch((error: unknown) =>
+        setMessage({ kind: "alert", text: `${fail}: ${errorText(error, "unbekannter Fehler")}` }),
+      )
+      .finally(() => setBusy(false));
+  };
+
+  const onTest = () =>
+    run(
+      testNetbox,
+      (result) => {
         setTested(result);
         setMessage({
           kind: "status",
           text: `Verbindung in Ordnung: NetBox ${result.version}, Plugin netbox-dns ${result.dns_plugin ?? "?"}, ${result.zones} ${result.zones === 1 ? "Zone" : "Zonen"}.`,
         });
-      })
-      .catch((error: unknown) =>
-        setMessage({
-          kind: "alert",
-          text: `NetBox ist nicht erreichbar: ${errorText(error, "unbekannter Fehler")}`,
-        }),
-      )
-      .finally(() => setBusy(false));
-  };
+      },
+      "NetBox ist nicht erreichbar",
+    );
 
-  const ready = stored.enabled && stored.token_set && stored.url !== "";
+  const onPreview = () =>
+    run(previewNetboxImport, setPreview, "Die Zonen ließen sich nicht aus NetBox lesen");
+
+  const newZones = preview?.zones.filter((zone) => !zone.exists) ?? [];
+  const onApply = () =>
+    ask(
+      {
+        title: "Zonen aus NetBox übernehmen?",
+        text: `${newZones.length === 1 ? "1 Zone" : `${newZones.length} Zonen`} mit ${preview?.records ?? 0} Einträgen kommen in die Werkbank. Zonen, die es schon gibt, bleiben unverändert.`,
+        action: "Übernehmen",
+      },
+      () =>
+        applyNetboxImport()
+          .then((result) => {
+            setPreview(null);
+            setMessage({
+              kind: "status",
+              text: `Übernommen: ${result.zones.filter((zone) => !zone.exists).length} Zonen mit ${result.records} Einträgen.`,
+            });
+          })
+          .catch((error: unknown) =>
+            setMessage({
+              kind: "alert",
+              text: errorText(error, "Die Zonen ließen sich nicht übernehmen."),
+            }),
+          ),
+    );
+
+  const onRemove = () =>
+    ask(
+      {
+        title: "Verbindung zu NetBox entfernen?",
+        text: "Adresse, Token und CA-Zertifikat werden gelöscht. Die übernommenen Zonen bleiben in der Werkbank.",
+        action: "Entfernen",
+        danger: true,
+      },
+      () =>
+        removeNetbox()
+          .then(onRemoved)
+          .catch((error: unknown) =>
+            setMessage({
+              kind: "alert",
+              text: errorText(error, "Die Verbindung ließ sich nicht entfernen."),
+            }),
+          ),
+    );
+
   const views = tested?.views ?? [];
 
   return (
     <section className="panel" aria-labelledby="netbox-titel">
       <div className="panel-head">
-        <h3 id="netbox-titel">NetBox (IT-Monitoring)</h3>
-        <span className={ready ? "pill pill-ok" : "pill pill-neutral"}>
-          {ready ? "eingeschaltet" : stored.token_set ? "ausgeschaltet" : "nicht eingerichtet"}
+        <h3 id="netbox-titel">NetBox (Übernahme)</h3>
+        <span className={ready ? "pill pill-info" : "pill pill-neutral"}>
+          {ready ? "verbunden" : "nicht eingerichtet"}
         </span>
       </div>
       <form className="detail-body settings-form" onSubmit={onSave}>
         <p className="small">
-          Für den DNS-Abgleich im Bereich IT-Monitoring liest die Werkbank alle 4 Stunden die
-          DNS-Einträge aus NetBox (Plugin netbox-dns) und prüft sie im öffentlichen DNS. Der Token
-          braucht nur Leserecht.
+          Die DNS-Zonen pflegst du jetzt in der Werkbank. Hast du sie bisher in NetBox (Plugin
+          netbox-dns) gepflegt, übernimmst du sie hier einmalig und entfernst danach die Verbindung.
+          Der Token braucht nur Leserecht.
+          {stored.imported_at &&
+            ` Zuletzt übernommen am ${new Date(stored.imported_at).toLocaleString("de-DE")}.`}
         </p>
         <Field label="Adresse von NetBox">
           {(control) => (
@@ -171,13 +339,11 @@ function NetboxForm({
         <Field
           label={stored.token_set ? "Neuer API-Token" : "API-Token"}
           hint={
-            <>
-              {!stored.token_storage_available
-                ? "Auf dem Server fehlt die Schlüsseldatei „settings_key“. Ohne sie kann kein Token gespeichert werden."
-                : stored.token_set
-                  ? "Ein Token ist gespeichert und wird nie angezeigt. Leer lassen, um ihn zu behalten."
-                  : "Der Token liegt verschlüsselt in der Datenbank und wird nie angezeigt."}
-            </>
+            !stored.token_storage_available
+              ? "Auf dem Server fehlt die Schlüsseldatei „settings_key“. Ohne sie kann kein Token gespeichert werden."
+              : stored.token_set
+                ? "Ein Token ist gespeichert und wird nie angezeigt. Leer lassen, um ihn zu behalten; bei einer neuen Adresse trag ihn neu ein."
+                : "Der Token liegt verschlüsselt in der Datenbank und wird nie angezeigt."
           }
         >
           {(control) => (
@@ -188,22 +354,11 @@ function NetboxForm({
               maxLength={500}
               autoComplete="off"
               spellCheck={false}
-              disabled={!stored.token_storage_available || removeToken}
+              disabled={!stored.token_storage_available}
               onChange={(event) => setToken(event.target.value)}
             />
           )}
         </Field>
-        {stored.token_set && (
-          <label className="check-label">
-            <input
-              type="checkbox"
-              className="check"
-              checked={removeToken}
-              onChange={(event) => setRemoveToken(event.target.checked)}
-            />
-            Gespeicherten Token löschen
-          </label>
-        )}
         <Field
           label={stored.ca_set ? "Neues CA-Zertifikat (PEM)" : "CA-Zertifikat (PEM, optional)"}
           hint={
@@ -253,31 +408,6 @@ function NetboxForm({
           value={viewId === null ? "" : String(viewId)}
           onChange={(value) => setViewId(value === "" ? null : Number(value))}
         />
-        <FixedChoice
-          label="Öffentlicher Resolver"
-          wide
-          value={resolver}
-          options={stored.resolvers.map((entry) => ({ value: entry.id, label: entry.name }))}
-          onChange={setResolver}
-        />
-        <label className="check-label">
-          <input
-            type="checkbox"
-            className="check"
-            checked={compareTtl}
-            onChange={(event) => setCompareTtl(event.target.checked)}
-          />
-          TTL vergleichen (öffentlich größer als in NetBox gilt als Abweichung)
-        </label>
-        <label className="check-label">
-          <input
-            type="checkbox"
-            className="check"
-            checked={enabled}
-            onChange={(event) => setEnabled(event.target.checked)}
-          />
-          DNS-Abgleich einschalten
-        </label>
         <div className="actions">
           <button type="submit" className="button button-primary" disabled={busy}>
             NetBox speichern
@@ -285,14 +415,75 @@ function NetboxForm({
           <button
             type="button"
             className="button button-secondary"
-            disabled={busy || !stored.token_set || stored.url === ""}
+            disabled={busy || !ready}
             onClick={onTest}
           >
             Verbindung prüfen
           </button>
+          <button
+            type="button"
+            className="button button-secondary"
+            disabled={busy || !ready}
+            onClick={onPreview}
+          >
+            Übernahme ansehen
+          </button>
+          {stored.configured && (
+            <button
+              type="button"
+              className="button button-secondary button-danger"
+              disabled={busy}
+              onClick={onRemove}
+            >
+              Verbindung entfernen
+            </button>
+          )}
         </div>
+        {preview && (
+          <div className="hint-box" role="status">
+            <p>
+              {newZones.length === 0
+                ? "Alle Zonen aus NetBox gibt es schon in der Werkbank."
+                : `${newZones.length === 1 ? "1 Zone" : `${newZones.length} Zonen`} mit ${preview.records} Einträgen kämen dazu${preview.inactive > 0 ? `, davon ${preview.inactive} nicht aktiv` : ""}.`}
+              {preview.accepted > 0 &&
+                ` ${preview.accepted} bewusst so gelassene Abweichungen bleiben erhalten.`}
+            </p>
+            <ul className="plain small">
+              {preview.zones.map((zone) => (
+                <li key={zone.name}>
+                  <span className="mono">{zone.name}</span> · {zone.records} Einträge
+                  {zone.exists && " · schon vorhanden, bleibt unverändert"}
+                  {zone.unchecked && " · ohne Prüfung"}
+                </li>
+              ))}
+            </ul>
+            {preview.skipped.length > 0 && (
+              <>
+                <p className="small">Nicht übernommen:</p>
+                <ul className="plain small">
+                  {preview.skipped.map((line) => (
+                    <li key={line}>{line}</li>
+                  ))}
+                </ul>
+              </>
+            )}
+            {newZones.length > 0 && (
+              <div className="actions">
+                <button
+                  type="button"
+                  className="button button-primary"
+                  disabled={busy}
+                  onClick={onApply}
+                >
+                  Übernehmen
+                </button>
+              </div>
+            )}
+          </div>
+        )}
         <Feedback message={message} onClose={() => setMessage(null)} />
       </form>
+      {confirmDialog}
     </section>
   );
 }

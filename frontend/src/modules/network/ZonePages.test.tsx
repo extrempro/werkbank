@@ -1,0 +1,182 @@
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import type { DnsRecord, Zone, ZoneDetail } from "./api";
+import { parseZonePath } from "./api";
+import { ZonePage } from "./ZonePage";
+import { ZonesPage } from "./ZonesPage";
+
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+  window.history.replaceState(null, "", "/");
+});
+
+const zone: Zone = {
+  id: 1,
+  name: "example.com",
+  kind: "oeffentlich",
+  check: "oeffentlich",
+  provider: "Anbieter A",
+  contract: null,
+  default_ttl: 3600,
+  note: "",
+  records: 3,
+  problems: 1,
+  accepted: 0,
+  unchecked: 0,
+  created_at: "2026-12-01T08:00:00Z",
+  updated_at: "2026-12-01T08:00:00Z",
+  updated_by: "Ina Beispiel",
+  updated_by_oid: null,
+};
+
+function record(id: number, name: string, type: string, extra: Partial<DnsRecord> = {}): DnsRecord {
+  return {
+    id,
+    name,
+    fqdn: name === "@" ? "example.com" : `${name}.example.com`,
+    type,
+    value: "192.0.2.10",
+    ttl: null,
+    active: true,
+    checked: true,
+    note: "",
+    status: "ok",
+    accepted: false,
+    key: `${name}|${type}`,
+    updated_at: "2026-12-01T08:00:00Z",
+    updated_by: "Ina Beispiel",
+    updated_by_oid: null,
+    ...extra,
+  };
+}
+
+const detail: ZoneDetail = {
+  zone,
+  records: [
+    record(1, "@", "A"),
+    record(2, "www", "A", { status: "abweichend" }),
+    record(3, "alt", "A", { active: false, status: "inaktiv" }),
+  ],
+  can_edit: true,
+  types: ["A", "AAAA", "CNAME", "TXT"],
+  checked_types: ["A", "AAAA", "CNAME", "TXT"],
+  can_pick_contract: false,
+};
+
+function stub(responses: Record<string, unknown>) {
+  const calls: { method: string; url: string; body: unknown }[] = [];
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (url: string, init?: RequestInit) => {
+      const method = init?.method ?? "GET";
+      calls.push({ method, url, body: init?.body ? JSON.parse(String(init.body)) : null });
+      const body = responses[`${method} ${url}`];
+      return new Response(JSON.stringify(body ?? {}), { status: body === undefined ? 404 : 200 });
+    }),
+  );
+  return calls;
+}
+
+describe("parseZonePath", () => {
+  it("liest nur Zahlen", () => {
+    expect(parseZonePath("/bestand/netz/dns/12")).toBe(12);
+    expect(parseZonePath("/bestand/netz/dns/abc")).toBeNull();
+    expect(parseZonePath("/bestand/netz/dns")).toBeNull();
+  });
+});
+
+describe("ZonesPage", () => {
+  it("listet Zonen mit Abweichungen und filtert", async () => {
+    stub({
+      "GET /api/netz/zones": {
+        zones: [
+          zone,
+          { ...zone, id: 2, name: "intern.example", kind: "intern", check: "keine", problems: 0 },
+        ],
+        can_edit: true,
+      },
+    });
+    render(<ZonesPage />);
+    expect(await screen.findByRole("link", { name: "example.com" })).toHaveAttribute(
+      "href",
+      "/bestand/netz/dns/1",
+    );
+    expect(screen.getByText("2 Zonen")).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Mit Abweichung · 1" }));
+    expect(screen.getByText("1 von 2 Zonen")).toBeVisible();
+    expect(screen.queryByText("intern.example")).toBeNull();
+  });
+
+  it("öffnet „Zone anlegen“ als Blatt und prüft den Namen", async () => {
+    const calls = stub({ "GET /api/netz/zones": { zones: [], can_edit: true } });
+    render(<ZonesPage />);
+    fireEvent.click(await screen.findByRole("button", { name: "Zone anlegen" }));
+    const sheet = screen.getByRole("dialog", { name: "Zone anlegen" });
+    fireEvent.change(within(sheet).getByLabelText(/Name der Zone/), { target: { value: "x y" } });
+    fireEvent.click(within(sheet).getByRole("button", { name: "Zone anlegen" }));
+    expect(within(sheet).getAllByText(/Trag den Namen der Zone ein/).length).toBeGreaterThan(0);
+    expect(calls.some((call) => call.method === "POST")).toBe(false);
+  });
+
+  it("zeigt Lesenden keinen Knopf zum Anlegen", async () => {
+    stub({ "GET /api/netz/zones": { zones: [zone], can_edit: false } });
+    render(<ZonesPage />);
+    await screen.findByRole("link", { name: "example.com" });
+    expect(screen.queryByRole("button", { name: "Zone anlegen" })).toBeNull();
+  });
+});
+
+describe("ZonePage", () => {
+  it("zeigt Einträge, filtert nach Abweichung und öffnet einen Eintrag", async () => {
+    stub({ "GET /api/netz/zones/1": detail });
+    render(<ZonePage id={1} />);
+    expect(await screen.findByRole("heading", { level: 1, name: "example.com" })).toBeVisible();
+    expect(screen.getByRole("link", { name: "Zurück: DNS-Zonen" })).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Mit Abweichung · 1" }));
+    expect(screen.getByText("1 von 3 Einträge")).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "www" }));
+    expect(window.location.search).toBe("?auswahl=2");
+    const sheet = screen.getByRole("dialog", { name: "Eintrag www.example.com" });
+    expect(within(sheet).getByText("abweichend")).toBeVisible();
+    expect(within(sheet).getByRole("link", { name: "Im Abgleich ansehen" })).toBeVisible();
+  });
+
+  it("löscht mehrere Einträge erst nach der Vorschau", async () => {
+    const calls = stub({
+      "GET /api/netz/zones/1": detail,
+      "POST /api/netz/records/bulk/preview": {
+        total: 3,
+        affected: 3,
+        groups: [{ kind: "loeschen", count: 3, reason: "" }],
+        samples: [],
+      },
+      "POST /api/netz/records/bulk/apply": { affected: 3, unchanged: 0, skipped: 0 },
+    });
+    render(<ZonePage id={1} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Angezeigte wählen" }));
+    fireEvent.click(screen.getByRole("button", { name: "Löschen" }));
+    await screen.findByRole("alertdialog");
+    expect(calls.some((call) => call.url.endsWith("/bulk/apply"))).toBe(false);
+    expect(calls.find((call) => call.url.endsWith("/bulk/preview"))?.body).toEqual({
+      ids: [1, 3, 2],
+      action: "loeschen",
+    });
+  });
+
+  it("meldet eine Zone, die es nicht mehr gibt", async () => {
+    stub({});
+    render(<ZonePage id={9} />);
+    expect(await screen.findByText("Diese Zone gibt es nicht mehr.")).toBeVisible();
+  });
+
+  it("zeigt Lesenden keine Auswahl und kein Formular", async () => {
+    stub({ "GET /api/netz/zones/1": { ...detail, can_edit: false } });
+    window.history.replaceState(null, "", "/bestand/netz/dns/1?auswahl=1");
+    render(<ZonePage id={1} />);
+    const sheet = await screen.findByRole("dialog", { name: "Eintrag example.com" });
+    expect(within(sheet).queryByRole("button", { name: "Speichern" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Angezeigte wählen" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Eintrag anlegen" })).toBeNull();
+  });
+});

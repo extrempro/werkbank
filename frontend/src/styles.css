@@ -25732,3 +25732,15 @@ path.wn-warn-stroke {
 .zk-checks legend {
   width: 100%;
 }
+
+/* IT-Bestand › Netz: lange DNS-Werte (TXT, DKIM) brechen um statt die Tabelle zu verbreitern */
+.dns-value {
+  overflow-wrap: anywhere;
+  max-width: 48ch;
+}
+
+/* Lange Namen ohne Leerzeichen (FQDN, SOA) brechen um, statt das Blatt am Handy zu verbreitern */
+.dns-wrap {
+  overflow-wrap: anywhere;
+  min-width: 0;
+}

@@ -122,7 +122,12 @@ def _escape_label(raw: bytes) -> str:
 
 
 def _character_string(reader: _Reader) -> str:
-    raw = reader.take(reader.u8())
+    return '"' + _escape_bytes(reader.take(reader.u8())) + '"'
+
+
+def _escape_bytes(raw: bytes) -> str:
+    """Wie in einer Zonendatei: „"“ und „\\“ mit Rückstrich, Steuerzeichen und Nicht-ASCII als
+    \\DDD. So kommt kein Zeilenumbruch und kein Steuerzeichen aus einer Antwort in die Werte."""
     out = []
     for byte in raw:
         if byte in (0x22, 0x5C):
@@ -131,7 +136,7 @@ def _character_string(reader: _Reader) -> str:
             out.append(f"\\{byte:03d}")
         else:
             out.append(chr(byte))
-    return '"' + "".join(out) + '"'
+    return "".join(out)
 
 
 def _rdata(reader: _Reader, type_name: str, length: int) -> str:
@@ -160,10 +165,11 @@ def _rdata(reader: _Reader, type_name: str, length: int) -> str:
         value = " ".join([mname, rname, *map(str, numbers)])
     elif type_name == "CAA" and length >= 2:
         flags = reader.u8()
-        tag = reader.take(reader.u8()).decode("ascii", "replace")
-        content = reader.take(end - reader.pos).decode("utf-8", "replace")
-        escaped = content.replace("\\", "\\\\").replace('"', '\\"')
-        value = f'{flags} {tag} "{escaped}"'
+        tag = "".join(
+            chr(byte) if chr(byte).isascii() and chr(byte).isalnum() else f"\\{byte:03d}"
+            for byte in reader.take(reader.u8())
+        )
+        value = f'{flags} {tag} "{_escape_bytes(reader.take(end - reader.pos))}"'
     else:
         raw = reader.take(length)
         value = f"\\# {length} {raw.hex().upper()}"

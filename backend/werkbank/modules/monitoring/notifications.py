@@ -21,7 +21,7 @@ from werkbank.modules.monitoring.zabbix.models import (
     ZbxStatus,
 )
 
-DNS_LINK = "/monitoring/dns"
+DNS_LINK = "/bestand/netz/abgleich"
 ZABBIX_LINK = "/verwaltung/zabbix"
 # So viele fehlgeschlagene Abfragen in Folge, bevor die Glocke meldet
 ZABBIX_FAILURES = 3
@@ -35,7 +35,7 @@ def monitoring_notifications(db: Session, settings: Settings, now: datetime) -> 
         yield Event(
             kind="monitoring.dns_fehlgeschlagen",
             key=str(last.id),
-            title="DNS-Abgleich mit NetBox ist fehlgeschlagen",
+            title="DNS-Abgleich ist fehlgeschlagen",
             link=DNS_LINK,
         )
     run, new = new_problem_keys(db)
@@ -45,9 +45,9 @@ def monitoring_notifications(db: Session, settings: Settings, now: datetime) -> 
             kind="monitoring.dns_abweichung",
             key=str(run.id),
             title=(
-                "DNS-Abgleich: eine neue Abweichung zu NetBox"
+                "DNS-Abgleich: eine neue Abweichung"
                 if count == 1
-                else f"DNS-Abgleich: {count} neue Abweichungen zu NetBox"
+                else f"DNS-Abgleich: {count} neue Abweichungen"
             ),
             link=f"{DNS_LINK}?ansicht=neu",
         )

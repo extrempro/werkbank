@@ -448,6 +448,21 @@ export const HELP = {
     text: "Ohne Ping heißt erreichbar: Mindestens ein Routing-Peer des Netzes ist verbunden. Mit Ping muss zusätzlich das Testziel im Netz antworten.",
     topic: ["it-monitoring", "netbird-netze"],
   },
+  "netz.pruefung": {
+    term: "Prüfung",
+    text: "Mit „öffentlicher Resolver“ vergleicht der DNS-Abgleich die Zone mit dem öffentlichen DNS. „Ohne Prüfung“ dokumentiert die Zone nur.",
+    topic: ["it-bestand", "dns-zonen"],
+  },
+  "netz.stand": {
+    term: "Stand im Abgleich",
+    text: "Was der letzte DNS-Abgleich zu diesem Eintrag gefunden hat. „Noch nicht geprüft“ heißt, dass seit dem Anlegen kein Lauf war.",
+    topic: ["it-bestand", "dns-abgleich"],
+  },
+  "netz.ttl": {
+    term: "TTL",
+    text: "Wie lange andere eine Antwort zwischenspeichern dürfen, in Sekunden. Einträge ohne eigene TTL nutzen die der Zone.",
+    topic: ["it-bestand", "dns-zonen"],
+  },
   "netbird.pruefung": {
     term: "Prüfung der Richtlinien",
     text: "Die Werkbank sucht in den Richtlinien nach zu weiten Freigaben, leeren Gruppen und lange ausgeschalteten Regeln. Kritisch ist „All“ zu „All“ auf allen Ports.",
@@ -1247,7 +1262,8 @@ export const PAGE_HELP: Readonly<Record<string, readonly TopicRef[]>> = {
   "/m365/lizenzverwaltung/einstellungen": [["m365", "lizenz-konten"]],
   "/m365/geraete/zuordnung": [["m365", "worum-es-geht"]],
   "/m365/neuerungen": [["evergreen", "liste"]],
-  "/monitoring/dns": [["it-monitoring", "dns-abgleich"]],
+  "/bestand/netz/dns": [["it-bestand", "dns-zonen"]],
+  "/bestand/netz/abgleich": [["it-bestand", "dns-abgleich"]],
   "/verwaltung/zabbix": [
     ["it-monitoring", "zabbix-einrichten"],
     ["it-monitoring", "zabbix-uebersicht"],

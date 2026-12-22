@@ -40,6 +40,59 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.302.0",
+    date: "2026-12-22",
+    summary: "Neu im IT-Bestand: Netz mit DNS-Zonen; der DNS-Abgleich braucht kein NetBox mehr.",
+    sections: [
+      {
+        area: "IT-Bestand",
+        entries: [
+          "Neu: Unter Netz › DNS-Zonen pflegst du, wie deine Zonen aussehen sollen: je Zone die Einträge mit Name, Typ, Wert und TTL. Die Werkbank ändert nichts bei deinem DNS-Anbieter.",
+          "„Zonendatei einlesen“ übernimmt die Datei deines Anbieters. Vorher siehst du, was dazukommt und was wegfällt. „Zonendatei herunterladen“ gibt dir die Zone im selben Format zurück.",
+          "Mehrere Einträge wählst du über die Kästchen und änderst TTL, Prüfung oder „Aktiv“ auf einmal, exportierst sie nach Excel oder löschst sie.",
+          "Für Netz gibt es eigene Rechte: „Lesen“ und „Pflegen“.",
+        ],
+        images: [
+          {
+            file: "0.302.0-dns-zonen.webp",
+            alt: "Liste der DNS-Zonen mit Spalten Zone, Einträge und Abweichungen; bei example.com stehen 4 Abweichungen",
+          },
+          {
+            file: "0.302.0-dns-zone.webp",
+            alt: "Einträge der Zone example.com mit Name, Typ, Wert und Stand, zum Beispiel „stimmt“, „fehlt“ und „abweichend“",
+          },
+        ],
+      },
+      {
+        area: "DNS-Abgleich",
+        entries: [
+          "Der DNS-Abgleich steht jetzt im IT-Bestand unter Netz und vergleicht die Zonen der Werkbank mit dem öffentlichen DNS. Die alte Adresse führt dich dorthin.",
+          "Ist die Zone in der Werkbank veraltet, übernimmt „Öffentlichen Stand übernehmen“ die öffentlichen Werte. Mit „Zum Eintrag in der Zone“ springst du direkt zum Eintrag.",
+          "Bewusst so gelassene Abweichungen bleiben erhalten.",
+        ],
+        images: [
+          {
+            file: "0.302.0-dns-abgleich-vorher.webp",
+            label: "Vorher",
+            alt: "Prüfblatt des DNS-Abgleichs mit NetBox: links „NetBox“ 192.0.2.20, rechts „Öffentlich“ 192.0.2.21",
+          },
+          {
+            file: "0.302.0-dns-abgleich-nachher.webp",
+            label: "Nachher",
+            alt: "Dasselbe Prüfblatt unter IT-Bestand › Netz: links „Soll (Werkbank)“ 192.0.2.20, rechts „Öffentlich“ 192.0.2.21",
+          },
+        ],
+      },
+      {
+        area: "Verwaltung",
+        entries: [
+          "Unter Verbindungen hat der DNS-Abgleich einen eigenen Abschnitt mit Resolver und TTL-Vergleich.",
+          "NetBox brauchst du nur noch einmal: „Übernahme ansehen“ und „Übernehmen“ legen die Zonen aus NetBox in der Werkbank an. Danach entfernst du die Verbindung.",
+        ],
+      },
+    ],
+  },
+  {
     version: "0.301.3",
     date: "2026-12-20",
     summary: "Das Nachrichtencenter zeigt, wie viele reine Info-Meldungen ausgeblendet sind.",

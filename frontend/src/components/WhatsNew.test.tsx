@@ -58,10 +58,15 @@ describe("Was ist neu", () => {
     expect(slidesFor(plan, [])).toHaveLength(0);
     expect(slidesFor(plan, ["Budget.Reader"])).toHaveLength(3);
     // Die Zuständigkeiten sieht nur, wer IT-Bestand oder Software nutzt
-    expect(WHATS_NEW.version).toBe("0.297.0");
-    expect(slidesFor(WHATS_NEW, ["Budget.Reader"])).toHaveLength(0);
-    expect(slidesFor(WHATS_NEW, ["Bestand.Reader"])).toHaveLength(3);
-    expect(slidesFor(WHATS_NEW, ["Software.Manager"])).toHaveLength(3);
+    const zustaendig = highlightsFor("0.297.0")!;
+    expect(slidesFor(zustaendig, ["Budget.Reader"])).toHaveLength(0);
+    expect(slidesFor(zustaendig, ["Bestand.Reader"])).toHaveLength(3);
+    expect(slidesFor(zustaendig, ["Software.Manager"])).toHaveLength(3);
+    // Netz: zwei Folien für die Netz-Rollen, die dritte nur für Admins
+    expect(WHATS_NEW.version).toBe("0.302.0");
+    expect(slidesFor(WHATS_NEW, ["Bestand.Reader"])).toHaveLength(0);
+    expect(slidesFor(WHATS_NEW, ["Netz.Reader"])).toHaveLength(2);
+    expect(slidesFor(WHATS_NEW, ["Netz.Editor", "Werkbank.Admin"])).toHaveLength(3);
   });
 
   it("blättert durch die Folien und schließt mit „Fertig“", () => {
