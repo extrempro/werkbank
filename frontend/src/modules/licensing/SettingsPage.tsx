@@ -200,43 +200,45 @@ export function LicensingSettingsPage() {
                       <th scope="row">{kind.name}</th>
                       <td data-label="Namensmuster">{kind.patterns.join(", ") || "–"}</td>
                       <td data-label="Konten">{kind.used}</td>
-                      <td data-label="Aktionen" className="nowrap">
-                        <button
-                          type="button"
-                          className="button button-secondary"
-                          aria-label={`Art ${kind.name} bearbeiten`}
-                          onClick={() => setEditing(kind.id)}
-                        >
-                          Bearbeiten
-                        </button>{" "}
-                        <ConfirmButton
-                          className="button button-secondary"
-                          aria-label={`Art ${kind.name} löschen`}
-                          disabled={kind.used > 0}
-                          title={
-                            kind.used > 0
-                              ? "Die Art ist vergeben. Ordne die Konten zuerst anders ein."
-                              : undefined
-                          }
-                          confirm={{
-                            title: `Art „${kind.name}“ löschen?`,
-                            text: "Die Art steht danach nicht mehr zur Wahl.",
-                            action: "Löschen",
-                            danger: true,
-                          }}
-                          onConfirm={() =>
-                            deleteAccountKind(kind.id).then(
-                              (rows) => saved(rows, `Die Art „${kind.name}“ ist gelöscht.`),
-                              (problem: unknown) =>
-                                setMessage({
-                                  kind: "alert",
-                                  text: errorText(problem, "Die Art ließ sich nicht löschen."),
-                                }),
-                            )
-                          }
-                        >
-                          Löschen
-                        </ConfirmButton>
+                      <td data-label="Aktionen">
+                        <div className="row-actions">
+                          <button
+                            type="button"
+                            className="button button-secondary"
+                            aria-label={`Art ${kind.name} bearbeiten`}
+                            onClick={() => setEditing(kind.id)}
+                          >
+                            Bearbeiten
+                          </button>
+                          <ConfirmButton
+                            className="button button-secondary"
+                            aria-label={`Art ${kind.name} löschen`}
+                            disabled={kind.used > 0}
+                            title={
+                              kind.used > 0
+                                ? "Die Art ist vergeben. Ordne die Konten zuerst anders ein."
+                                : undefined
+                            }
+                            confirm={{
+                              title: `Art „${kind.name}“ löschen?`,
+                              text: "Die Art steht danach nicht mehr zur Wahl.",
+                              action: "Löschen",
+                              danger: true,
+                            }}
+                            onConfirm={() =>
+                              deleteAccountKind(kind.id).then(
+                                (rows) => saved(rows, `Die Art „${kind.name}“ ist gelöscht.`),
+                                (problem: unknown) =>
+                                  setMessage({
+                                    kind: "alert",
+                                    text: errorText(problem, "Die Art ließ sich nicht löschen."),
+                                  }),
+                              )
+                            }
+                          >
+                            Löschen
+                          </ConfirmButton>
+                        </div>
                       </td>
                     </tr>
                   ),

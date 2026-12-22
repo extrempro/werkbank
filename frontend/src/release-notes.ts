@@ -40,6 +40,22 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.302.1",
+    date: "2026-12-22",
+    summary: "Knöpfe und Felder stehen nicht mehr aneinander.",
+    sections: [
+      {
+        area: "Werkbank",
+        entries: [
+          "Knöpfe in Tabellenzeilen haben wieder Abstand, zum Beispiel „Bearbeiten“ und „Entfernen“ bei Software, in der Lizenzverwaltung und in der Verwaltung der Dokumentation.",
+          "Im Blatt rechts läuft die erste Zeile nicht mehr unter das „×“, etwa „Lesemodus“ beim Prüfen.",
+          "Der Titel einer Doku-Seite hat Abstand zum Emoji davor.",
+          "Am Handy haben die Tickets unter „Favoriten“ und „Geöffnet“ Abstand zur Überschrift, und in der Software-Liste stehen Filter und „Excel-Export“ nicht mehr aneinander.",
+        ],
+      },
+    ],
+  },
+  {
     version: "0.302.0",
     date: "2026-12-22",
     summary: "Neu im IT-Bestand: Netz mit DNS-Zonen; der DNS-Abgleich braucht kein NetBox mehr.",

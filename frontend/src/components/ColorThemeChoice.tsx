@@ -23,7 +23,7 @@ function ThemePreview({ theme }: { theme: ColorTheme }) {
           <span className="theme-preview-head" />
           <span className="theme-preview-line" />
           <span className="theme-preview-link" />
-          <span className="theme-preview-actions">
+          <span className="theme-preview-bar">
             <span className="theme-preview-button" />
             <span className="theme-preview-dot" />
           </span>

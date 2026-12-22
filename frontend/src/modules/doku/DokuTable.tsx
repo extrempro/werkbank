@@ -324,6 +324,7 @@ export function TableTools({ editor, spot }: { editor: Editor; spot: TableSpot }
           <div className="doku-sheet-backdrop" onClick={() => setSheet(false)}>
             <div
               className="doku-sheet"
+              data-abstand="verbunden"
               role="dialog"
               aria-modal="true"
               aria-label={`Tabelle bearbeiten, ${where(spot)}`}

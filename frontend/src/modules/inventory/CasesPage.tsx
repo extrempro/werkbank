@@ -276,7 +276,7 @@ function DecisionForm({ entry, onDone }: { entry: Case; onDone: (next: Case) => 
             )}
             <div className="case-options">
               {group.options.map((option) => (
-                <span key={option.id} className="case-option-wrap">
+                <span key={option.id} className="case-option-wrap" data-abstand="verbunden">
                   <button
                     type="button"
                     className="case-option"

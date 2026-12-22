@@ -779,41 +779,46 @@ function LicensePanel({
                       : formatEuro(entry.effective_price_cents)}
                   </td>
                   {software.can_manage && (
-                    <td data-label="Aktionen" className="row-actions">
-                      <button
-                        type="button"
-                        className="button button-secondary"
-                        onClick={() => setEditing(entry)}
-                      >
-                        Bearbeiten
-                      </button>
-                      <ConfirmButton
-                        className="button button-secondary"
-                        confirm={{
-                          title: `Kontingent „${entry.name}“ entfernen?`,
-                          text:
-                            entry.assigned > 0
-                              ? `Die Nutzerliste mit ${entry.assigned} Personen wird mit entfernt. Entra-Gruppen bleiben an der Software, aber ohne Kontingent.`
-                              : "Entra-Gruppen bleiben an der Software, aber ohne Kontingent.",
-                          action: "Entfernen",
-                          danger: entry.assigned > 0,
-                        }}
-                        onConfirm={() =>
-                          removeQuota(software.id, entry.id).then(
-                            (next) => {
-                              onChange(next);
-                              setMessage({ kind: "status", text: "Das Kontingent ist entfernt." });
-                            },
-                            (problem: unknown) =>
-                              setMessage({
-                                kind: "alert",
-                                text: errorText(problem, "Konnte nicht entfernt werden."),
-                              }),
-                          )
-                        }
-                      >
-                        Entfernen
-                      </ConfirmButton>
+                    <td data-label="Aktionen">
+                      <div className="row-actions">
+                        <button
+                          type="button"
+                          className="button button-secondary"
+                          onClick={() => setEditing(entry)}
+                        >
+                          Bearbeiten
+                        </button>
+                        <ConfirmButton
+                          className="button button-secondary"
+                          confirm={{
+                            title: `Kontingent „${entry.name}“ entfernen?`,
+                            text:
+                              entry.assigned > 0
+                                ? `Die Nutzerliste mit ${entry.assigned} Personen wird mit entfernt. Entra-Gruppen bleiben an der Software, aber ohne Kontingent.`
+                                : "Entra-Gruppen bleiben an der Software, aber ohne Kontingent.",
+                            action: "Entfernen",
+                            danger: entry.assigned > 0,
+                          }}
+                          onConfirm={() =>
+                            removeQuota(software.id, entry.id).then(
+                              (next) => {
+                                onChange(next);
+                                setMessage({
+                                  kind: "status",
+                                  text: "Das Kontingent ist entfernt.",
+                                });
+                              },
+                              (problem: unknown) =>
+                                setMessage({
+                                  kind: "alert",
+                                  text: errorText(problem, "Konnte nicht entfernt werden."),
+                                }),
+                            )
+                          }
+                        >
+                          Entfernen
+                        </ConfirmButton>
+                      </div>
                     </td>
                   )}
                 </tr>
@@ -1312,37 +1317,42 @@ function ComponentsPanel({
                   </td>
                   <td data-label="Tickets">{entry.tickets}</td>
                   {software.can_manage && (
-                    <td data-label="Aktionen" className="row-actions">
-                      <button
-                        type="button"
-                        className="button button-secondary"
-                        onClick={() => setEditing(entry)}
-                      >
-                        Bearbeiten
-                      </button>
-                      <ConfirmButton
-                        className="button button-secondary"
-                        confirm={{
-                          title: `Bestandteil „${entry.name}“ entfernen?`,
-                          text: "Seine Tickets und Doku-Verweise hängen danach am Paket.",
-                          action: "Entfernen",
-                        }}
-                        onConfirm={() =>
-                          removeComponent(software.id, entry.id).then(
-                            (next) => {
-                              onChange(next);
-                              setMessage({ kind: "status", text: "Der Bestandteil ist entfernt." });
-                            },
-                            (problem: unknown) =>
-                              setMessage({
-                                kind: "alert",
-                                text: errorText(problem, "Konnte nicht entfernt werden."),
-                              }),
-                          )
-                        }
-                      >
-                        Entfernen
-                      </ConfirmButton>
+                    <td data-label="Aktionen">
+                      <div className="row-actions">
+                        <button
+                          type="button"
+                          className="button button-secondary"
+                          onClick={() => setEditing(entry)}
+                        >
+                          Bearbeiten
+                        </button>
+                        <ConfirmButton
+                          className="button button-secondary"
+                          confirm={{
+                            title: `Bestandteil „${entry.name}“ entfernen?`,
+                            text: "Seine Tickets und Doku-Verweise hängen danach am Paket.",
+                            action: "Entfernen",
+                          }}
+                          onConfirm={() =>
+                            removeComponent(software.id, entry.id).then(
+                              (next) => {
+                                onChange(next);
+                                setMessage({
+                                  kind: "status",
+                                  text: "Der Bestandteil ist entfernt.",
+                                });
+                              },
+                              (problem: unknown) =>
+                                setMessage({
+                                  kind: "alert",
+                                  text: errorText(problem, "Konnte nicht entfernt werden."),
+                                }),
+                            )
+                          }
+                        >
+                          Entfernen
+                        </ConfirmButton>
+                      </div>
                     </td>
                   )}
                 </tr>

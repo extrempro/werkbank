@@ -349,7 +349,7 @@ export function EmojiPicker({ value, onChange, label, disabled, size = "normal" 
               .map((section) => (
                 <div key={section.label} role="group" aria-label={section.label}>
                   <p className="emoji-group-label">{section.label}</p>
-                  <div className="emoji-grid">
+                  <div className="emoji-grid" data-abstand="verbunden">
                     {section.items.map((emoji, position) => {
                       const own = section.start + position;
                       return (
