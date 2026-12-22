@@ -468,6 +468,11 @@ export const HELP = {
     text: "Sagt, welcher Name zu einer Adresse gehört; wichtig etwa für Mailserver. Die Werkbank liest ihn aus einer Reverse-Zone, wenn du sie unter DNS-Zonen pflegst.",
     topic: ["it-bestand", "oeffentliche-ips"],
   },
+  "netz.firewall": {
+    term: "Firewall",
+    text: "Wo die FortiGates die Adresse nutzen: als VIP, im IP-Pool für ausgehende Verbindungen oder als eigene Adresse. Die Werkbank liest das nur aus dem jüngsten Abruf und ändert nichts.",
+    topic: ["it-bestand", "oeffentliche-ips"],
+  },
   "netz.fremde_adressen": {
     term: "Außerhalb eurer Blöcke",
     text: "Namen eurer öffentlichen Zonen, die auf Adressen zeigen, die nicht euch gehören. Bestätige sie einmal, dann sind sie erledigt, bis sich Name oder Adresse ändern.",

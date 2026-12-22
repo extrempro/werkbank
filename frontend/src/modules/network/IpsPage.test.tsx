@@ -10,6 +10,7 @@ afterEach(() => {
 });
 
 const dns = { names: [], via_cname: [], ptr: [], reverse_zone: false };
+const firewall = { uses: [], count: 0 };
 
 const web: IpAddress = {
   id: 1,
@@ -21,6 +22,10 @@ const web: IpAddress = {
   target: "Webserver",
   note: "",
   dns: { ...dns, names: ["web.example.com"], via_cname: ["www.example.com"] },
+  firewall: {
+    uses: [{ kind: "vip", device: "fw-a", name: "web-https", detail: "→ 10.0.20.15:443" }],
+    count: 1,
+  },
   hints: [],
   created_at: "2026-12-01T08:00:00Z",
   updated_at: "2026-12-01T08:00:00Z",
@@ -29,6 +34,8 @@ const web: IpAddress = {
 };
 
 const data: IpsData = {
+  firewall_details: true,
+  firewall_at: "2026-12-01T08:00:00Z",
   blocks: [
     {
       id: 1,
@@ -42,10 +49,11 @@ const data: IpsData = {
       used: 2,
       hints: 1,
       tiles: true,
-      free_in_dns: [
+      free_used: [
         {
           address: "203.0.113.14",
           dns: { ...dns, names: ["alt.example.com"] },
+          firewall,
           hints: ["Hier als frei eingetragen, aber alt.example.com zeigt hierher."],
         },
       ],
@@ -63,6 +71,7 @@ const data: IpsData = {
       purpose: "vpn",
       service: "",
       dns,
+      firewall,
       hints: ["Der Reverse-Eintrag (PTR) fehlt, obwohl ein Name hierher zeigt."],
     },
   ],
@@ -131,7 +140,7 @@ describe("IpsPage", () => {
       within(tiles).getByRole("button", { name: /203\.0\.113\.10\s?Webauftritt/ }),
     ).toBeVisible();
     expect(
-      within(tiles).getByRole("button", { name: /203\.0\.113\.14\s?frei, im DNS/ }),
+      within(tiles).getByRole("button", { name: /203\.0\.113\.14\s?frei, genutzt/ }),
     ).toBeVisible();
     expect(screen.getByText(/203\.0\.113\.14: Hier als frei eingetragen/)).toBeVisible();
     expect(screen.getByText("2 Adressen")).toBeVisible();
@@ -150,6 +159,10 @@ describe("IpsPage", () => {
     const sheet = screen.getByRole("dialog", { name: "Adresse 203.0.113.10" });
     expect(within(sheet).getByText("web.example.com")).toBeVisible();
     expect(within(sheet).getByText(/über CNAME/)).toBeVisible();
+    expect(within(sheet).getByRole("link", { name: "web-https" })).toHaveAttribute(
+      "href",
+      "/monitoring/fortigate/objekte?art=vips&q=web-https&auswahl=web-https",
+    );
     fireEvent.click(within(sheet).getByRole("button", { name: "Detail schließen" }));
     fireEvent.click(screen.getByRole("button", { name: /203\.0\.113\.11\s?frei/ }));
     const add = screen.getByRole("dialog", { name: "Adresse 203.0.113.11" });
@@ -159,6 +172,21 @@ describe("IpsPage", () => {
     await screen.findByText("Die Adresse ist eingetragen.");
     const post = calls.find((call) => call.method === "POST");
     expect(post?.body).toMatchObject({ address: "203.0.113.11", purpose: "vpn" });
+  });
+
+  it("zeigt ohne FortiGate-Recht nur, dass die Firewall die Adresse nutzt", async () => {
+    stub({
+      "GET /api/netz/ips": {
+        ...data,
+        firewall_details: false,
+        addresses: [{ ...web, firewall: { uses: [], count: 1 } }],
+      },
+    });
+    render(<IpsPage />);
+    fireEvent.click(await screen.findByRole("button", { name: "203.0.113.10" }));
+    const sheet = screen.getByRole("dialog", { name: "Adresse 203.0.113.10" });
+    expect(within(sheet).getByText(/Auf der Firewall genutzt \(1\)/)).toBeVisible();
+    expect(within(sheet).queryByText(/web-https/)).toBeNull();
   });
 
   it("zeigt Lesenden keine Knöpfe zum Pflegen", async () => {
