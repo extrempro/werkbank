@@ -1,0 +1,1039 @@
+"""IT-Bestand, Netz: öffentliche IP-Adressen.
+
+Blöcke vom Provider und je Adresse Zweck und Dienst. Das DNS wird aus den Zonen der Werkbank
+dazugelesen (A, AAAA, CNAME, PTR), nicht gepflegt. Daraus entstehen Hinweise (frei eingetragen,
+aber das DNS zeigt hierher; Reverse-Eintrag fehlt oder passt nicht) und die Liste der Einträge
+öffentlicher Zonen, die auf Adressen außerhalb der eigenen Blöcke zeigen.
+
+Lesen: Netz.Reader oder Netz.Editor. Ändern: Netz.Editor.
+"""
+
+import ipaddress
+import uuid
+from dataclasses import dataclass, field
+from datetime import datetime
+from typing import Annotated, Literal
+
+from fastapi import APIRouter, Depends, HTTPException, Request, Response
+from pydantic import BaseModel, Field, field_validator
+from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session
+
+from werkbank.config import Settings
+from werkbank.core.admin_settings import client_ip
+from werkbank.core.audit import write_audit
+from werkbank.core.bulk import MAX_IDS, BulkPreview, BulkResult, Plan
+from werkbank.core.bulk_jobs import register_bulk, run_bulk
+from werkbank.core.deps import DbDep, SettingsDep, require_roles
+from werkbank.core.people import oid_of, user_oids
+from werkbank.core.roles import Role
+from werkbank.core.sessions import CurrentUser
+from werkbank.core.xlsx import Cell, Sheet, download
+from werkbank.modules.budget.models import BudgetContract
+from werkbank.modules.network.models import (
+    KIND_PUBLIC,
+    PURPOSES,
+    NetIpAddress,
+    NetIpBlock,
+    NetIpExternal,
+    NetRecord,
+    NetZone,
+)
+from werkbank.modules.network.service import fqdn_of, plain_text
+
+router = APIRouter(prefix="/api/netz")
+MODULE = "netz"
+READ_ROLES = (Role.NETZ_READER, Role.NETZ_EDITOR)
+BUDGET_ROLES = (Role.BUDGET_READER, Role.BUDGET_EDITOR, Role.BUDGET_MANAGER)
+ID_MAX = 2_147_483_647
+# Kacheln im Browser nur bis zu dieser Größe; größere Blöcke als Liste
+TILES_MAX = 256
+
+Reader = Annotated[CurrentUser, Depends(require_roles(*READ_ROLES))]
+Editor = Annotated[CurrentUser, Depends(require_roles(Role.NETZ_EDITOR))]
+ItemId = Annotated[int, Field(ge=1, le=ID_MAX)]
+
+PURPOSE_TEXT = {
+    "nat": "NAT auf internen Dienst",
+    "dienst": "Dienst direkt",
+    "gateway": "Gateway",
+    "vpn": "VPN",
+    "mail": "Mail",
+    "reserviert": "reserviert",
+    "sonstiges": "sonstiges",
+}
+
+Network = ipaddress.IPv4Network | ipaddress.IPv6Network
+Address = ipaddress.IPv4Address | ipaddress.IPv6Address
+
+
+def _ip(request: Request) -> str | None:
+    return client_ip(request)
+
+
+def _one_line(value: str, limit: int) -> str:
+    return plain_text(value, limit)
+
+
+def _note(value: str, limit: int) -> str:
+    return "".join(char for char in value if char == "\n" or char.isprintable())[:limit]
+
+
+# --- Adressen und Netze prüfen ----------------------------------------------------------------
+
+
+def parse_block(value: str) -> Network:
+    """Netz eines Blocks; Fehler als 422."""
+    text = value.strip()
+    if "/" not in text or "%" in text or len(text) > 50:
+        raise HTTPException(status_code=422, detail="Bitte ein Netz mit Präfix eintragen.")
+    try:
+        network = ipaddress.ip_network(text, strict=True)
+    except ValueError:
+        raise HTTPException(
+            status_code=422,
+            detail="Das ist kein gültiges Netz (Adresse muss am Anfang des Netzes liegen).",
+        ) from None
+    first = network.network_address
+    if first.is_loopback or first.is_link_local or first.is_multicast or first.is_unspecified:
+        raise HTTPException(status_code=422, detail="Dieses Netz ist hier nicht erlaubt.")
+    if isinstance(network, ipaddress.IPv6Network) and network.network_address.ipv4_mapped:
+        raise HTTPException(status_code=422, detail="Dieses Netz ist hier nicht erlaubt.")
+    if network.prefixlen < (8 if network.version == 4 else 16):
+        raise HTTPException(status_code=422, detail="Der Block ist zu groß.")
+    return network
+
+
+def parse_address(value: str) -> Address:
+    text = value.strip()
+    if "%" in text or len(text) > 45:
+        raise HTTPException(status_code=422, detail="Bitte eine IP-Adresse eintragen.")
+    try:
+        address = ipaddress.ip_address(text)
+    except ValueError:
+        raise HTTPException(status_code=422, detail="Bitte eine IP-Adresse eintragen.") from None
+    if isinstance(address, ipaddress.IPv6Address) and address.ipv4_mapped is not None:
+        raise HTTPException(status_code=422, detail="Bitte die IPv4-Adresse direkt eintragen.")
+    return address
+
+
+def usable(network: Network) -> int:
+    """Nutzbare Adressen: bei IPv4 ohne Netz- und Broadcast-Adresse (außer /31 und /32)."""
+    if network.version == 4 and network.prefixlen < 31:
+        return network.num_addresses - 2
+    return network.num_addresses
+
+
+def reserved_text(network: Network, address: Address) -> str | None:
+    """„Netz“ oder „Broadcast“ für die Randadressen eines IPv4-Blocks."""
+    if network.version != 4 or network.prefixlen >= 31:
+        return None
+    if address == network.network_address:
+        return "Netz"
+    if address == network.broadcast_address:
+        return "Broadcast"
+    return None
+
+
+def reverse_name(address: Address) -> str:
+    return address.reverse_pointer.lower()
+
+
+def _sort_key(value: str) -> tuple[int, int]:
+    address = ipaddress.ip_address(value)
+    return (address.version, int(address))
+
+
+# --- DNS aus den Zonen ------------------------------------------------------------------------
+
+
+@dataclass
+class DnsView:
+    # Adresse → Namen mit A bzw. AAAA (aktive Einträge öffentlicher Zonen)
+    names: dict[str, list[str]] = field(default_factory=dict)
+    # Adresse → Namen, die per CNAME auf einen dieser Namen zeigen
+    via_cname: dict[str, list[str]] = field(default_factory=dict)
+    # Adresse → Ziele der PTR-Einträge
+    ptr: dict[str, list[str]] = field(default_factory=dict)
+    # Reverse-Zonen der Werkbank (Namen)
+    reverse_zones: list[str] = field(default_factory=list)
+    # (Name, Adresse, Zone) aller A/AAAA öffentlicher Zonen
+    pointers: list[tuple[str, str, str]] = field(default_factory=list)
+
+    def has_reverse_zone(self, address: Address) -> bool:
+        name = reverse_name(address)
+        return any(name == zone or name.endswith("." + zone) for zone in self.reverse_zones)
+
+
+def dns_view(db: Session) -> DnsView:
+    view = DnsView()
+    zones = {zone.id: zone for zone in db.scalars(select(NetZone))}
+    view.reverse_zones = sorted(
+        zone.name for zone in zones.values() if zone.name.endswith((".in-addr.arpa", ".ip6.arpa"))
+    )
+    cnames: list[tuple[str, str]] = []
+    records = db.scalars(
+        select(NetRecord).where(
+            NetRecord.active.is_(True), NetRecord.type.in_(("A", "AAAA", "CNAME", "PTR"))
+        )
+    )
+    for record in records:
+        zone = zones.get(record.zone_id)
+        if zone is None:
+            continue
+        name = fqdn_of(record.name, zone.name)
+        value = record.value.strip().lower().removesuffix(".")
+        if record.type in ("A", "AAAA"):
+            if zone.kind != KIND_PUBLIC:
+                continue
+            try:
+                address = str(ipaddress.ip_address(value))
+            except ValueError:
+                continue
+            view.names.setdefault(address, []).append(name)
+            view.pointers.append((name, address, zone.name))
+        elif record.type == "CNAME" and zone.kind == KIND_PUBLIC:
+            target = value if "." in value else f"{value}.{zone.name}"
+            cnames.append((name, target))
+        elif record.type == "PTR":
+            address_text = _address_from_reverse(name)
+            if address_text is not None:
+                target = value if "." in value else f"{value}.{zone.name}"
+                view.ptr.setdefault(address_text, []).append(target)
+    by_name: dict[str, list[str]] = {}
+    for address, names in view.names.items():
+        for name in names:
+            by_name.setdefault(name, []).append(address)
+    for name, target in cnames:
+        for address in by_name.get(target, []):
+            view.via_cname.setdefault(address, []).append(name)
+    for values in (*view.names.values(), *view.via_cname.values(), *view.ptr.values()):
+        values.sort()
+    return view
+
+
+def _address_from_reverse(name: str) -> str | None:
+    """Adresse aus einem vollständigen Reverse-Namen (nur ganze Adressen)."""
+    try:
+        if name.endswith(".in-addr.arpa"):
+            parts = name.removesuffix(".in-addr.arpa").split(".")
+            if len(parts) != 4:
+                return None
+            return str(ipaddress.IPv4Address(".".join(reversed(parts))))
+        if name.endswith(".ip6.arpa"):
+            nibbles = name.removesuffix(".ip6.arpa").split(".")
+            if len(nibbles) != 32 or any(len(nibble) != 1 for nibble in nibbles):
+                return None
+            hexa = "".join(reversed(nibbles))
+            return str(ipaddress.IPv6Address(int(hexa, 16)))
+    except ValueError:
+        return None
+    return None
+
+
+def hints_for(address: Address, registered: bool, view: DnsView) -> list[str]:
+    """Hinweise zu einer Adresse eines Blocks."""
+    key = str(address)
+    names = view.names.get(key, [])
+    out: list[str] = []
+    if not registered and names:
+        out.append(f"Hier als frei eingetragen, aber {', '.join(names[:3])} zeigt hierher.")
+    ptr = view.ptr.get(key, [])
+    if names and not ptr and view.has_reverse_zone(address):
+        out.append("Der Reverse-Eintrag (PTR) fehlt, obwohl ein Name hierher zeigt.")
+    elif ptr and names and not set(ptr) & set(names):
+        out.append(f"Der Reverse-Eintrag zeigt auf {ptr[0]}, kein Name zeigt mit A hierher.")
+    return out
+
+
+# --- Lesen ------------------------------------------------------------------------------------
+
+
+class ContractOut(BaseModel):
+    id: int
+    title: str
+    link: str | None
+
+
+class DnsOut(BaseModel):
+    names: list[str]
+    via_cname: list[str]
+    ptr: list[str]
+    # Gibt es in der Werkbank eine Reverse-Zone für die Adresse?
+    reverse_zone: bool
+
+
+class AddressOut(BaseModel):
+    id: int
+    address: str
+    block_id: int
+    block: str
+    purpose: str
+    service: str
+    target: str
+    note: str
+    dns: DnsOut
+    hints: list[str]
+    created_at: datetime
+    updated_at: datetime
+    updated_by: str
+    updated_by_oid: str | None
+
+
+class FreeUse(BaseModel):
+    """Eine nicht eingetragene Adresse eines Blocks, auf die das DNS zeigt."""
+
+    address: str
+    dns: DnsOut
+    hints: list[str]
+
+
+class BlockOut(BaseModel):
+    id: int
+    cidr: str
+    version: int
+    label: str
+    provider: str
+    contract: ContractOut | None
+    note: str
+    usable: int
+    used: int
+    hints: int
+    # Kacheln zeigen (IPv4 bis 256 Adressen)
+    tiles: bool
+    free_in_dns: list[FreeUse]
+    created_at: datetime
+    updated_by: str
+    updated_by_oid: str | None
+
+
+class ExternalOut(BaseModel):
+    key: str
+    name: str
+    address: str
+    zone: str
+    accepted: bool
+    reason: str
+    accepted_by: str
+    accepted_by_oid: str | None
+    accepted_at: datetime | None
+
+
+class IpsOut(BaseModel):
+    blocks: list[BlockOut]
+    addresses: list[AddressOut]
+    external: list[ExternalOut]
+    purposes: dict[str, str]
+    can_edit: bool
+    can_pick_contract: bool
+
+
+def _contract(db: Session, user: CurrentUser, contract_id: int | None) -> ContractOut | None:
+    if contract_id is None:
+        return None
+    if not user.has_any_role(*BUDGET_ROLES):
+        return ContractOut(id=0, title="", link=None)
+    contract = db.get(BudgetContract, contract_id)
+    if contract is None:
+        return None
+    return ContractOut(
+        id=contract.id, title=contract.title, link=f"/budget/vertraege/{contract.id}"
+    )
+
+
+def _dns_out(address: str, view: DnsView) -> DnsOut:
+    return DnsOut(
+        names=view.names.get(address, []),
+        via_cname=view.via_cname.get(address, []),
+        ptr=view.ptr.get(address, []),
+        reverse_zone=view.has_reverse_zone(ipaddress.ip_address(address)),
+    )
+
+
+def _blocks(db: Session) -> list[tuple[NetIpBlock, Network]]:
+    return sorted(
+        ((block, ipaddress.ip_network(block.cidr)) for block in db.scalars(select(NetIpBlock))),
+        key=lambda pair: (pair[1].version, int(pair[1].network_address)),
+    )
+
+
+def _block_of(blocks: list[tuple[NetIpBlock, Network]], address: Address) -> NetIpBlock | None:
+    for block, network in blocks:
+        if address.version == network.version and address in network:
+            return block
+    return None
+
+
+def _address_out(
+    item: NetIpAddress, block: str, view: DnsView, oids: dict[uuid.UUID, str]
+) -> AddressOut:
+    return AddressOut(
+        id=item.id,
+        address=item.address,
+        block_id=item.block_id,
+        block=block,
+        purpose=item.purpose,
+        service=item.service,
+        target=item.target,
+        note=item.note,
+        dns=_dns_out(item.address, view),
+        hints=hints_for(ipaddress.ip_address(item.address), True, view),
+        created_at=item.created_at,
+        updated_at=item.updated_at,
+        updated_by=item.updated_by,
+        updated_by_oid=oid_of(oids, item.updated_by_id),
+    )
+
+
+def overview(db: Session, user: CurrentUser) -> IpsOut:
+    view = dns_view(db)
+    blocks = _blocks(db)
+    names = {block.id: block.cidr for block, _ in blocks}
+    items = sorted(db.scalars(select(NetIpAddress)), key=lambda item: _sort_key(item.address))
+    oids = user_oids(
+        db,
+        [item.updated_by_id for item in items]
+        + [block.updated_by_id for block, _ in blocks]
+        + [ok.accepted_by_id for ok in db.scalars(select(NetIpExternal))],
+    )
+    addresses = [_address_out(item, names.get(item.block_id, ""), view, oids) for item in items]
+    registered = {item.address for item in items}
+    by_block: dict[int, list[AddressOut]] = {}
+    for item in addresses:
+        by_block.setdefault(item.block_id, []).append(item)
+
+    out_blocks: list[BlockOut] = []
+    for block, network in blocks:
+        free: list[FreeUse] = []
+        for text in sorted(view.names, key=_sort_key):
+            address = ipaddress.ip_address(text)
+            if address.version != network.version or address not in network:
+                continue
+            if text in registered:
+                continue
+            free.append(
+                FreeUse(
+                    address=text,
+                    dns=_dns_out(text, view),
+                    hints=hints_for(address, False, view)
+                    + (
+                        [f"{reserved_text(network, address)}-Adresse des Blocks."]
+                        if reserved_text(network, address)
+                        else []
+                    ),
+                )
+            )
+        own = by_block.get(block.id, [])
+        out_blocks.append(
+            BlockOut(
+                id=block.id,
+                cidr=block.cidr,
+                version=network.version,
+                label=block.label,
+                provider=block.provider,
+                contract=_contract(db, user, block.contract_id),
+                note=block.note,
+                usable=usable(network),
+                used=len(own),
+                hints=sum(len(item.hints) for item in own) + sum(len(f.hints) for f in free),
+                tiles=network.version == 4 and network.num_addresses <= TILES_MAX,
+                free_in_dns=free,
+                created_at=block.created_at,
+                updated_by=block.updated_by,
+                updated_by_oid=oid_of(oids, block.updated_by_id),
+            )
+        )
+
+    accepted = {ok.key: ok for ok in db.scalars(select(NetIpExternal))}
+    external: list[ExternalOut] = []
+    seen: set[str] = set()
+    for name, text, zone in sorted(view.pointers, key=lambda row: (row[0], _sort_key(row[1]))):
+        address = ipaddress.ip_address(text)
+        if not address.is_global and not _documentation(address):
+            continue  # private Adressen in öffentlichen Zonen meldet der Abgleich nicht hier
+        if _block_of(blocks, address) is not None:
+            continue
+        key = f"{name}|{text}"
+        if key in seen:
+            continue
+        seen.add(key)
+        ok = accepted.get(key)
+        external.append(
+            ExternalOut(
+                key=key,
+                name=name,
+                address=text,
+                zone=zone,
+                accepted=ok is not None,
+                reason=ok.reason if ok else "",
+                accepted_by=ok.accepted_by if ok else "",
+                accepted_by_oid=oid_of(oids, ok.accepted_by_id) if ok else None,
+                accepted_at=ok.accepted_at if ok else None,
+            )
+        )
+    return IpsOut(
+        blocks=out_blocks,
+        addresses=addresses,
+        external=external,
+        purposes=PURPOSE_TEXT,
+        can_edit=user.has_any_role(Role.NETZ_EDITOR),
+        can_pick_contract=user.has_any_role(Role.NETZ_EDITOR) and user.has_any_role(*BUDGET_ROLES),
+    )
+
+
+# Dokumentationsnetze zählen hier als „fremd“, damit Beispiele und Tests sie nutzen können
+_DOC_NETS = tuple(
+    ipaddress.ip_network(net)
+    for net in ("192.0.2.0/24", "198.51.100.0/24", "203.0.113.0/24", "2001:db8::/32")
+)
+
+
+def _documentation(address: Address) -> bool:
+    return any(address.version == net.version and address in net for net in _DOC_NETS)
+
+
+@router.get("/ips")
+def get_ips(user: Reader, db: DbDep) -> IpsOut:
+    return overview(db, user)
+
+
+# --- Blöcke -----------------------------------------------------------------------------------
+
+
+class BlockIn(BaseModel):
+    cidr: str = Field(min_length=1, max_length=60)
+    label: str = Field(default="", max_length=120)
+    provider: str = Field(default="", max_length=120)
+    contract_id: int | None = Field(default=None, ge=1, le=ID_MAX)
+    note: str = Field(default="", max_length=2000)
+
+    @field_validator("label", "provider")
+    @classmethod
+    def one_line(cls, value: str) -> str:
+        return _one_line(value, 120)
+
+    @field_validator("note")
+    @classmethod
+    def note_text(cls, value: str) -> str:
+        return _note(value, 2000)
+
+
+def _check_contract(
+    db: Session, user: CurrentUser, wanted: int | None, current: int | None
+) -> int | None:
+    """Ohne Recht im IT-Budget bleibt der Vertrag, wie er ist."""
+    if not user.has_any_role(*BUDGET_ROLES):
+        if wanted not in (None, current):
+            raise HTTPException(
+                status_code=403,
+                detail="Einen Vertrag wählen kann nur, wer im IT-Budget lesen darf.",
+            )
+        return current
+    if wanted is not None and wanted != current and db.get(BudgetContract, wanted) is None:
+        raise HTTPException(status_code=422, detail="Diesen Vertrag gibt es nicht.")
+    return wanted
+
+
+def _no_overlap(db: Session, network: Network, block_id: int | None) -> None:
+    for block, other in _blocks(db):
+        if block.id != block_id and other.version == network.version and other.overlaps(network):
+            raise HTTPException(
+                status_code=409, detail=f"Der Block überschneidet sich mit {block.cidr}."
+            )
+
+
+def _block_audit(block: NetIpBlock) -> dict[str, object]:
+    return {
+        "block": block.cidr,
+        "bezeichnung": block.label,
+        "anbieter": block.provider,
+        "vertrag": block.contract_id,
+        "notiz_zeichen": len(block.note),
+    }
+
+
+def _flush(db: Session, text: str) -> None:
+    try:
+        db.flush()
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(status_code=409, detail=text) from None
+
+
+def _lock_blocks(db: Session) -> None:
+    """Blöcke anlegen und ändern nacheinander, damit sich keine zwei überschneiden."""
+    db.execute(select(NetIpBlock.id).order_by(NetIpBlock.id).with_for_update())
+
+
+@router.post("/ip-blocks")
+def create_block(request: Request, body: BlockIn, user: Editor, db: DbDep) -> dict[str, int]:
+    network = parse_block(body.cidr)
+    _lock_blocks(db)
+    _no_overlap(db, network, None)
+    block = NetIpBlock(
+        cidr=str(network),
+        version=network.version,
+        label=body.label,
+        provider=body.provider,
+        contract_id=_check_contract(db, user, body.contract_id, None),
+        note=body.note,
+        updated_by=user.display_name[:200],
+        updated_by_id=user.user_id,
+    )
+    db.add(block)
+    _flush(db, "Diesen Block gibt es schon.")
+    write_audit(
+        db,
+        module=MODULE,
+        action="ip_block.angelegt",
+        user_id=user.user_id,
+        object_type="ip_block",
+        object_id=str(block.id),
+        ip=_ip(request),
+        details=_block_audit(block),
+    )
+    db.commit()
+    return {"id": block.id}
+
+
+def _block(db: Session, block_id: int, *, lock: bool = False) -> NetIpBlock:
+    query = select(NetIpBlock).where(NetIpBlock.id == block_id)
+    block = db.scalars(query.with_for_update() if lock else query).first()
+    if block is None:
+        raise HTTPException(status_code=404, detail="Diesen Block gibt es nicht.")
+    return block
+
+
+@router.put("/ip-blocks/{block_id}")
+def update_block(
+    request: Request, block_id: ItemId, body: BlockIn, user: Editor, db: DbDep
+) -> dict[str, int]:
+    _lock_blocks(db)
+    block = _block(db, block_id, lock=True)
+    network = parse_block(body.cidr)
+    _no_overlap(db, network, block.id)
+    if str(network) != block.cidr:
+        outside = [
+            item.address
+            for item in db.scalars(select(NetIpAddress).where(NetIpAddress.block_id == block.id))
+            if ipaddress.ip_address(item.address) not in network
+        ]
+        if outside:
+            raise HTTPException(
+                status_code=409,
+                detail=f"{len(outside)} eingetragene Adressen lägen außerhalb, z. B. {outside[0]}.",
+            )
+    before = _block_audit(block)
+    block.cidr = str(network)
+    block.version = network.version
+    block.label = body.label
+    block.provider = body.provider
+    block.contract_id = _check_contract(db, user, body.contract_id, block.contract_id)
+    block.note = body.note
+    block.updated_by = user.display_name[:200]
+    block.updated_by_id = user.user_id
+    _flush(db, "Diesen Block gibt es schon.")
+    write_audit(
+        db,
+        module=MODULE,
+        action="ip_block.geaendert",
+        user_id=user.user_id,
+        object_type="ip_block",
+        object_id=str(block.id),
+        ip=_ip(request),
+        details={"vorher": before, "nachher": _block_audit(block)},
+    )
+    db.commit()
+    return {"id": block.id}
+
+
+@router.delete("/ip-blocks/{block_id}")
+def delete_block(request: Request, block_id: ItemId, user: Editor, db: DbDep) -> dict[str, int]:
+    block = _block(db, block_id, lock=True)
+    count = len(list(db.scalars(select(NetIpAddress.id).where(NetIpAddress.block_id == block.id))))
+    write_audit(
+        db,
+        module=MODULE,
+        action="ip_block.geloescht",
+        user_id=user.user_id,
+        object_type="ip_block",
+        object_id=str(block.id),
+        ip=_ip(request),
+        details={**_block_audit(block), "adressen": count},
+    )
+    db.delete(block)
+    db.commit()
+    return {"adressen": count}
+
+
+# --- Adressen ---------------------------------------------------------------------------------
+
+
+class AddressIn(BaseModel):
+    address: str = Field(min_length=1, max_length=60)
+    purpose: Literal["nat", "dienst", "gateway", "vpn", "mail", "reserviert", "sonstiges"]
+    service: str = Field(default="", max_length=120)
+    target: str = Field(default="", max_length=200)
+    note: str = Field(default="", max_length=1000)
+
+    @field_validator("service")
+    @classmethod
+    def service_line(cls, value: str) -> str:
+        return _one_line(value, 120)
+
+    @field_validator("target")
+    @classmethod
+    def target_line(cls, value: str) -> str:
+        return _one_line(value, 200)
+
+    @field_validator("note")
+    @classmethod
+    def note_text(cls, value: str) -> str:
+        return _note(value, 1000)
+
+
+def _address_audit(item: NetIpAddress) -> dict[str, object]:
+    return {
+        "adresse": item.address,
+        "zweck": item.purpose,
+        "dienst": item.service,
+        "ziel": item.target,
+        "notiz_zeichen": len(item.note),
+    }
+
+
+def _place(db: Session, value: str) -> tuple[str, NetIpBlock]:
+    """Adresse in einheitlicher Schreibweise und ihr Block; sonst 422."""
+    address = parse_address(value)
+    blocks = _blocks(db)
+    block = _block_of(blocks, address)
+    if block is None:
+        raise HTTPException(
+            status_code=422, detail="Die Adresse liegt in keinem eingetragenen Block."
+        )
+    network = ipaddress.ip_network(block.cidr)
+    reserved = reserved_text(network, address)
+    if reserved:
+        raise HTTPException(status_code=422, detail=f"Das ist die {reserved}-Adresse des Blocks.")
+    return str(address), block
+
+
+def _fill(item: NetIpAddress, body: AddressIn, user: CurrentUser) -> None:
+    item.purpose = body.purpose if body.purpose in PURPOSES else "sonstiges"
+    item.service = body.service
+    item.target = body.target
+    item.note = body.note
+    item.updated_by = user.display_name[:200]
+    item.updated_by_id = user.user_id
+
+
+@router.post("/ips")
+def create_address(request: Request, body: AddressIn, user: Editor, db: DbDep) -> dict[str, int]:
+    _lock_blocks(db)
+    address, block = _place(db, body.address)
+    if db.scalars(select(NetIpAddress.id).where(NetIpAddress.address == address)).first():
+        raise HTTPException(status_code=409, detail="Diese Adresse ist schon eingetragen.")
+    item = NetIpAddress(address=address, block_id=block.id)
+    _fill(item, body, user)
+    db.add(item)
+    _flush(db, "Diese Adresse ist schon eingetragen.")
+    write_audit(
+        db,
+        module=MODULE,
+        action="ip.angelegt",
+        user_id=user.user_id,
+        object_type="ip",
+        object_id=str(item.id),
+        ip=_ip(request),
+        details=_address_audit(item),
+    )
+    db.commit()
+    return {"id": item.id}
+
+
+def _item(db: Session, item_id: int) -> NetIpAddress:
+    item = db.scalars(
+        select(NetIpAddress).where(NetIpAddress.id == item_id).with_for_update()
+    ).first()
+    if item is None:
+        raise HTTPException(status_code=404, detail="Diese Adresse ist nicht mehr eingetragen.")
+    return item
+
+
+@router.put("/ips/{item_id}")
+def update_address(
+    request: Request, item_id: ItemId, body: AddressIn, user: Editor, db: DbDep
+) -> dict[str, int]:
+    _lock_blocks(db)
+    item = _item(db, item_id)
+    address, block = _place(db, body.address)
+    if (
+        address != item.address
+        and db.scalars(select(NetIpAddress.id).where(NetIpAddress.address == address)).first()
+    ):
+        raise HTTPException(status_code=409, detail="Diese Adresse ist schon eingetragen.")
+    before = _address_audit(item)
+    item.address = address
+    item.block_id = block.id
+    _fill(item, body, user)
+    _flush(db, "Diese Adresse ist schon eingetragen.")
+    write_audit(
+        db,
+        module=MODULE,
+        action="ip.geaendert",
+        user_id=user.user_id,
+        object_type="ip",
+        object_id=str(item.id),
+        ip=_ip(request),
+        details={"vorher": before, "nachher": _address_audit(item)},
+    )
+    db.commit()
+    return {"id": item.id}
+
+
+@router.delete("/ips/{item_id}")
+def delete_address(request: Request, item_id: ItemId, user: Editor, db: DbDep) -> dict[str, bool]:
+    item = _item(db, item_id)
+    write_audit(
+        db,
+        module=MODULE,
+        action="ip.geloescht",
+        user_id=user.user_id,
+        object_type="ip",
+        object_id=str(item.id),
+        ip=_ip(request),
+        details=_address_audit(item),
+    )
+    db.delete(item)
+    db.commit()
+    return {"deleted": True}
+
+
+# --- Excel und Mehrfachbearbeitung ------------------------------------------------------------
+
+
+class ExportIn(BaseModel):
+    # None: alle Adressen
+    ids: list[ItemId] | None = Field(default=None, max_length=MAX_IDS)
+
+
+@router.post("/ips/export")
+def export_addresses(request: Request, body: ExportIn, user: Reader, db: DbDep) -> Response:
+    data = overview(db, user)
+    wanted = None if body.ids is None else set(body.ids)
+    rows = [item for item in data.addresses if wanted is None or item.id in wanted]
+    table: list[list[Cell]] = [
+        [
+            "Adresse",
+            "Block",
+            "Zweck",
+            "Dienst",
+            "Ziel intern",
+            "DNS",
+            "Reverse",
+            "Hinweise",
+            "Notiz",
+        ]
+    ]
+    for item in rows:
+        table.append(
+            [
+                item.address,
+                item.block,
+                PURPOSE_TEXT.get(item.purpose, item.purpose),
+                item.service or None,
+                item.target or None,
+                ", ".join(item.dns.names + item.dns.via_cname) or None,
+                ", ".join(item.dns.ptr) or None,
+                " ".join(item.hints) or None,
+                item.note or None,
+            ]
+        )
+    write_audit(
+        db,
+        module=MODULE,
+        action="ips.exportiert",
+        user_id=user.user_id,
+        object_type="ip",
+        object_id="mehrere",
+        ip=_ip(request),
+        details={"adressen": len(rows)},
+    )
+    db.commit()
+    return download([Sheet(name="Öffentliche IPs", rows=table)], "oeffentliche-ips.xlsx")
+
+
+class AddressBulk(BaseModel):
+    ids: list[ItemId] = Field(min_length=1, max_length=MAX_IDS)
+    action: Literal["zweck", "loeschen"]
+    purpose: Literal["nat", "dienst", "gateway", "vpn", "mail", "reserviert", "sonstiges"] = (
+        "sonstiges"
+    )
+
+
+def _bulk_items(db: Session, ids: list[int]) -> list[NetIpAddress]:
+    return list(
+        db.scalars(
+            select(NetIpAddress).where(NetIpAddress.id.in_(set(ids))).order_by(NetIpAddress.id)
+        )
+    )
+
+
+def _bulk_plan(body: AddressBulk, found: list[NetIpAddress]) -> Plan:
+    plan = Plan(delete=body.action == "loeschen")
+    known = {item.id for item in found}
+    for missing in dict.fromkeys(body.ids):
+        if missing not in known:
+            plan.add_blocked(missing, "ist nicht mehr eingetragen")
+    for item in found:
+        if body.action == "loeschen":
+            plan.add_change(
+                item.id, item.address, PURPOSE_TEXT.get(item.purpose, item.purpose), "frei"
+            )
+        elif item.purpose == body.purpose:
+            plan.same.append(item.id)
+        else:
+            plan.add_change(
+                item.id,
+                item.address,
+                PURPOSE_TEXT.get(item.purpose, item.purpose),
+                PURPOSE_TEXT[body.purpose],
+            )
+    return plan
+
+
+@router.post("/ips/bulk/preview")
+def bulk_preview(body: AddressBulk, user: Editor, db: DbDep) -> BulkPreview:
+    return _bulk_plan(body, _bulk_items(db, body.ids)).preview(len(set(body.ids)))
+
+
+@router.post("/ips/bulk/apply")
+def bulk_apply(
+    request: Request, body: AddressBulk, user: Editor, db: DbDep, settings: SettingsDep
+) -> BulkResult:
+    plan = _bulk_plan(body, _bulk_items(db, body.ids))
+    return run_bulk(db, settings, "netz.ip", user, body, _ip(request), plan)
+
+
+@register_bulk(
+    "netz.ip", AddressBulk, ("Adresse", "Adressen"), "/bestand/netz/ips", (Role.NETZ_EDITOR,)
+)
+def _apply(
+    db: Session, settings: Settings, user: CurrentUser, body: AddressBulk, ip: str | None
+) -> BulkResult:
+    db.execute(
+        select(NetIpAddress.id)
+        .where(NetIpAddress.id.in_(set(body.ids)))
+        .order_by(NetIpAddress.id)
+        .with_for_update()
+    )
+    found = _bulk_items(db, body.ids)
+    plan = _bulk_plan(body, found)
+    chosen = set(plan.change)
+    for item in found:
+        if item.id not in chosen:
+            continue
+        if body.action == "loeschen":
+            db.delete(item)
+            continue
+        item.purpose = body.purpose
+        item.updated_by = user.display_name[:200]
+        item.updated_by_id = user.user_id
+    result = plan.result()
+    write_audit(
+        db,
+        module=MODULE,
+        action=f"ip.mehrfach_{body.action}",
+        user_id=user.user_id,
+        object_type="ip",
+        object_id="mehrere",
+        ip=ip,
+        details={
+            "zweck": body.purpose if body.action == "zweck" else None,
+            "adressen": result.affected,
+            "gleich": result.unchanged,
+            "ids": sorted(chosen)[:200],
+        },
+    )
+    db.commit()
+    return result
+
+
+# --- Fremde Adressen in den Zonen -------------------------------------------------------------
+
+
+class ExternalAccept(BaseModel):
+    key: str = Field(min_length=3, max_length=320)
+    reason: str = Field(min_length=1, max_length=500)
+
+    @field_validator("reason")
+    @classmethod
+    def reason_line(cls, value: str) -> str:
+        text = _note(value, 500).strip()
+        if not text:
+            raise ValueError("Bitte einen Grund angeben.")
+        return text
+
+
+class ExternalKey(BaseModel):
+    key: str = Field(min_length=3, max_length=320)
+
+
+def _external(db: Session, user: CurrentUser, key: str) -> ExternalOut:
+    for item in overview(db, user).external:
+        if item.key == key:
+            return item
+    raise HTTPException(status_code=404, detail="Diesen Eintrag gibt es nicht mehr.")
+
+
+@router.post("/ips/extern/accept")
+def accept_external(
+    request: Request, body: ExternalAccept, user: Editor, db: DbDep
+) -> dict[str, bool]:
+    item = _external(db, user, body.key)
+    if item.accepted:
+        raise HTTPException(status_code=409, detail="Das ist schon bestätigt.")
+    db.add(
+        NetIpExternal(
+            key=item.key,
+            reason=body.reason,
+            accepted_by=user.display_name[:200],
+            accepted_by_id=user.user_id,
+        )
+    )
+    _flush(db, "Das ist schon bestätigt.")
+    write_audit(
+        db,
+        module=MODULE,
+        action="ip_extern.bestaetigt",
+        user_id=user.user_id,
+        object_type="ip_extern",
+        object_id=item.key[:100],
+        ip=_ip(request),
+        details={"name": item.name, "adresse": item.address, "grund": body.reason},
+    )
+    db.commit()
+    return {"accepted": True}
+
+
+@router.post("/ips/extern/reopen")
+def reopen_external(
+    request: Request, body: ExternalKey, user: Editor, db: DbDep
+) -> dict[str, bool]:
+    ok = db.get(NetIpExternal, body.key)
+    if ok is None:
+        raise HTTPException(status_code=404, detail="Das ist nicht bestätigt.")
+    db.delete(ok)
+    write_audit(
+        db,
+        module=MODULE,
+        action="ip_extern.wieder_offen",
+        user_id=user.user_id,
+        object_type="ip_extern",
+        object_id=body.key[:100],
+        ip=_ip(request),
+        details={"schluessel": body.key},
+    )
+    db.commit()
+    return {"accepted": False}

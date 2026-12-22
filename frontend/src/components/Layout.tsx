@@ -65,6 +65,7 @@ import {
   HEALTH_PATH,
   MONITORING_DNS_PATH,
   NETZ_CHECK_PATH,
+  NETZ_IPS_PATH,
   NETZ_DNS_PATH,
   MONITORING_ZABBIX_HOSTS_PATH,
   MONITORING_ZABBIX_MAINTENANCE_PATH,
@@ -146,6 +147,7 @@ import { parseZonePath } from "../modules/network/api";
 import { CheckPage as NetzCheckPage } from "../modules/network/CheckPage";
 import { ZonePage } from "../modules/network/ZonePage";
 import { ZonesPage } from "../modules/network/ZonesPage";
+import { IpsPage } from "../modules/network/IpsPage";
 import {
   ZabbixConnectionPage,
   ZabbixHostsPage,
@@ -772,6 +774,8 @@ export function Layout({ me }: LayoutProps) {
     page = <ZonesPage />;
   } else if (zoneId !== null && items.some((item) => item.path === NETZ_DNS_PATH)) {
     page = <ZonePage key={zoneId} id={zoneId} />;
+  } else if (path === NETZ_IPS_PATH && current) {
+    page = <IpsPage />;
   } else if (path === NETZ_CHECK_PATH && current) {
     page = (
       <NetzCheckPage

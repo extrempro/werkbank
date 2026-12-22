@@ -458,6 +458,21 @@ export const HELP = {
     text: "Was der letzte DNS-Abgleich zu diesem Eintrag gefunden hat. „Noch nicht geprüft“ heißt, dass seit dem Anlegen kein Lauf war.",
     topic: ["it-bestand", "dns-abgleich"],
   },
+  "netz.zweck": {
+    term: "Zweck einer Adresse",
+    text: "Wofür eine öffentliche Adresse genutzt wird, etwa NAT auf einen internen Dienst oder VPN. Nicht eingetragene Adressen eines Blocks gelten als frei.",
+    topic: ["it-bestand", "oeffentliche-ips"],
+  },
+  "netz.ptr": {
+    term: "Reverse-Eintrag (PTR)",
+    text: "Sagt, welcher Name zu einer Adresse gehört; wichtig etwa für Mailserver. Die Werkbank liest ihn aus einer Reverse-Zone, wenn du sie unter DNS-Zonen pflegst.",
+    topic: ["it-bestand", "oeffentliche-ips"],
+  },
+  "netz.fremde_adressen": {
+    term: "Außerhalb eurer Blöcke",
+    text: "Namen eurer öffentlichen Zonen, die auf Adressen zeigen, die nicht euch gehören. Bestätige sie einmal, dann sind sie erledigt, bis sich Name oder Adresse ändern.",
+    topic: ["it-bestand", "oeffentliche-ips"],
+  },
   "netz.ttl": {
     term: "TTL",
     text: "Wie lange andere eine Antwort zwischenspeichern dürfen, in Sekunden. Einträge ohne eigene TTL nutzen die der Zone.",
@@ -1264,6 +1279,7 @@ export const PAGE_HELP: Readonly<Record<string, readonly TopicRef[]>> = {
   "/m365/neuerungen": [["evergreen", "liste"]],
   "/bestand/netz/dns": [["it-bestand", "dns-zonen"]],
   "/bestand/netz/abgleich": [["it-bestand", "dns-abgleich"]],
+  "/bestand/netz/ips": [["it-bestand", "oeffentliche-ips"]],
   "/verwaltung/zabbix": [
     ["it-monitoring", "zabbix-einrichten"],
     ["it-monitoring", "zabbix-uebersicht"],

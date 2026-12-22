@@ -4,6 +4,12 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.304.0] – 2026-12-22
+
+### Hinzugefügt
+
+- **Netz, Etappe 3: öffentliche IP-Adressen** (`/bestand/netz/ips`, `modules/network/ips.py`, Migration 0160 mit `net_ip_blocks`, `net_ip_addresses`, `net_ip_external`). Blöcke (Netz, Bezeichnung, Provider, Vertrag, Notiz; keine Überschneidung, 409), Adressen mit Zweck, Dienst, Ziel und Notiz (nur innerhalb eines Blocks, nicht Netz- oder Broadcast-Adresse). DNS aus den Zonen dazugelesen: A/AAAA aktiver Einträge öffentlicher Zonen, CNAME darauf, PTR aus Reverse-Zonen; Hinweise bei freien Adressen mit DNS-Namen, fehlendem oder abweichendem PTR. „Außerhalb eurer Blöcke“ mit Bestätigen und Wieder-öffnen (`/api/netz/ips/extern/accept|reopen`). Kacheln für IPv4-Blöcke bis 256 Adressen, Liste mit Suche, Filter, Sortieren, Gruppieren, Mehrfachbearbeitung (Zweck, Freigeben) und Excel-Export. Rechte wie bei den Zonen (`Netz.Reader`/`Netz.Editor`), Audit für alle Änderungen und Exporte.
+
 ## [0.303.0] – 2026-12-22
 
 ### Hinzugefügt

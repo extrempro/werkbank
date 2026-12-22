@@ -25763,3 +25763,78 @@ path.wn-warn-stroke {
 .filter-bar-plain + .list-head {
   margin-top: var(--abstand-3);
 }
+
+/* Öffentliche IPs: Kacheln je Adresse eines kleinen IPv4-Blocks */
+.ip-block h2 {
+  margin: 0;
+}
+
+.ip-tiles {
+  margin: 0 0 var(--abstand-3);
+  padding: 0;
+  list-style: none;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(156px, 1fr));
+  gap: var(--abstand-2);
+}
+
+.ip-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--abstand-1);
+  width: 100%;
+  min-height: 64px;
+  box-sizing: border-box;
+  padding: var(--abstand-2) var(--abstand-3);
+  border: 1px solid var(--farbe-rand);
+  border-radius: 8px;
+  background: var(--farbe-neutral-flaeche);
+  color: var(--farbe-text-mittel);
+  font: inherit;
+  text-align: left;
+}
+
+button.ip-tile {
+  cursor: pointer;
+}
+
+button.ip-tile:hover {
+  border-color: var(--farbe-rand-kontrast);
+}
+
+.ip-tile[data-state="vergeben"] {
+  background: var(--farbe-ok-flaeche);
+  color: var(--farbe-ok-text);
+}
+
+.ip-tile[data-state="frei"] {
+  background: var(--farbe-flaeche);
+  border-style: dashed;
+  border-color: var(--farbe-rand-stark);
+}
+
+.ip-tile[data-state="hinweis"] {
+  background: var(--farbe-todo-flaeche);
+  color: var(--farbe-todo-text);
+  border: 2px dashed var(--farbe-warn-rand-stark);
+}
+
+.ip-tile-address {
+  font-weight: 700;
+  font-size: 0.95rem;
+}
+
+/* Kennzahlen im Kopf eines Blocks: Kennzeichen nicht auf Knopfhöhe ziehen */
+.ip-block-meta {
+  align-items: center;
+}
+
+.ip-tile-label {
+  font-size: 0.85rem;
+  overflow-wrap: anywhere;
+}
+
+.ip-external {
+  margin-top: var(--abstand-5);
+}

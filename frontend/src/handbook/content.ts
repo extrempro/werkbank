@@ -3081,6 +3081,51 @@ export const AREAS: readonly Area[] = [
             links: [{ to: "/bestand/netz/abgleich", label: "Zum DNS-Abgleich" }],
           },
           {
+            id: "oeffentliche-ips",
+            title: "Öffentliche IPs",
+            roles: [NETZ_READER, NETZ_EDITOR],
+            blocks: [
+              {
+                kind: "text",
+                text: "Unter Netz › Öffentliche IPs stehen die Adressblöcke deiner Provider und je Adresse, wofür sie genutzt wird. Was im DNS auf eine Adresse zeigt, liest die Werkbank aus den DNS-Zonen dazu; dort pflegst du es auch.",
+              },
+              {
+                kind: "terms",
+                items: [
+                  [
+                    "Block",
+                    "ein Netz vom Provider, z. B. 203.0.113.8/29, mit Bezeichnung, Provider und Vertrag",
+                  ],
+                  ["vergeben", "die Adresse ist mit Zweck eingetragen"],
+                  ["frei", "die Adresse ist nicht eingetragen"],
+                  [
+                    "Netz und Broadcast",
+                    "die erste und letzte Adresse eines IPv4-Blocks; sie lassen sich nicht vergeben",
+                  ],
+                  [
+                    "Hinweis",
+                    "etwas passt nicht zusammen, z. B. eine freie Adresse, auf die ein Name zeigt, oder ein fehlender Reverse-Eintrag",
+                  ],
+                ],
+              },
+              {
+                kind: "list",
+                items: [
+                  "Kleine IPv4-Blöcke (bis 256 Adressen) zeigen jede Adresse als Kachel. Ein Klick auf eine Kachel öffnet die Adresse als Blatt von rechts; bei einer freien Kachel trägst du sie dort ein. Größere Blöcke und IPv6 stehen nur in der Liste.",
+                  "Im Blatt siehst du, welche Namen mit A oder AAAA hierher zeigen, welche per CNAME dazukommen und was der Reverse-Eintrag (PTR) sagt. Den PTR liest die Werkbank nur, wenn du die passende Reverse-Zone unter DNS-Zonen pflegst.",
+                  "Die Liste „Eingetragene Adressen“ filterst du nach „Mit Hinweis“, sortierst und gruppierst nach Block oder Zweck. Über die Kästchen änderst du den Zweck mehrerer Adressen, exportierst sie nach Excel oder gibst sie frei.",
+                  "„Außerhalb eurer Blöcke“ zeigt Namen deiner öffentlichen Zonen, die auf fremde Adressen zeigen, etwa beim Hoster. Öffne einen Eintrag und bestätige ihn mit Grund; ändern sich Name oder Adresse, ist er wieder offen.",
+                  "„Adresse freigeben“ entfernt nur den Eintrag in der Werkbank. Im DNS und auf der Firewall ändert sich nichts.",
+                ],
+              },
+              {
+                kind: "text",
+                text: "Lesen darf, wer für Netz „Lesen“ hat; Blöcke und Adressen pflegen und fremde Adressen bestätigen, wer „Pflegen“ hat.",
+              },
+            ],
+            links: [{ to: "/bestand/netz/ips", label: "Zu den öffentlichen IPs" }],
+          },
+          {
             id: "netz-einrichten",
             title: "DNS-Abgleich einrichten und NetBox ablösen",
             roles: [ADMIN],

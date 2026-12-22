@@ -62,13 +62,14 @@ describe("areasFor", () => {
     expect(areasFor(["Werkbank.Admin"]).some((area) => area.id === "monitoring")).toBe(false);
   });
 
-  it("führt DNS-Zonen und DNS-Abgleich unter IT-Bestand › Netz", () => {
+  it("führt DNS-Zonen, DNS-Abgleich und öffentliche IPs unter IT-Bestand › Netz", () => {
     const area = areasFor(["Netz.Reader"]).find((entry) => entry.id === "bestand");
     expect(area?.home).toBe("/bestand/netz/dns");
     const netz = area?.groups.find((group) => group.title === "Netz");
     expect(allNavItems(netz ? [netz] : []).map((item) => item.path)).toEqual([
       "/bestand/netz/dns",
       "/bestand/netz/abgleich",
+      "/bestand/netz/ips",
     ]);
     expect(areasFor(["Monitoring.Reader"]).find((entry) => entry.id === "bestand")).toBeUndefined();
   });

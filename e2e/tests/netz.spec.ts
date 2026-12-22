@@ -256,3 +256,70 @@ test("DNS-Abgleich: interner Eintrag zeigt die DNS-Server und den zweiten Server
     expect(Math.abs(a.y - b.y)).toBeLessThan(2);
   await expectNoA11yViolations(page);
 });
+
+test("Öffentliche IPs: Block, Kacheln, Adresse eintragen und freigeben", async ({
+  page,
+}, testInfo) => {
+  await loginAs(page, ["Netz.Reader", "Netz.Editor"], "Nele Netz");
+  // Je Profil ein eigener Block, damit parallele Läufe sich nicht überschneiden
+  const base =
+    { desktop: 0, tablet: 8, handy: 16 }[testInfo.project.name] ?? 24;
+  const cidr = `198.51.100.${base}/29`;
+  const used = `198.51.100.${base + 2}`;
+  const headers = { Origin: ORIGIN };
+  const before = (await (await page.request.get("/api/netz/ips")).json()) as {
+    blocks: { id: number; cidr: string }[];
+  };
+  for (const old of before.blocks.filter((block) => block.cidr === cidr)) {
+    await page.request.delete(`/api/netz/ip-blocks/${old.id}`, { headers });
+  }
+
+  await page.goto("/");
+  await openPage(page, "IT-Bestand", "Öffentliche IPs");
+  await expect(page).toHaveURL(/\/bestand\/netz\/ips$/);
+  await page.getByRole("button", { name: "Block anlegen" }).click();
+  const create = page.getByRole("dialog", { name: "Block anlegen" });
+  await create.getByLabel(/^Netz/).fill(cidr);
+  await create.getByLabel(/Bezeichnung/).fill("Leitung Test");
+  await expectNoA11yViolations(page);
+  await create.getByRole("button", { name: "Block anlegen" }).click();
+  await expect(page.getByText("Der Block ist angelegt.")).toBeVisible();
+
+  const tiles = page.getByRole("list", { name: `Adressen von ${cidr}` });
+  await expect(tiles.getByRole("listitem")).toHaveCount(8);
+  await tiles.getByRole("button", { name: `${used} frei` }).click();
+  const sheet = page.getByRole("dialog", { name: `Adresse ${used}` });
+  await sheet.getByLabel(/Zweck/).selectOption("vpn");
+  await sheet.getByLabel(/Dienst/).fill("VPN-Zugang");
+  await expectNoA11yViolations(page);
+  await sheet.getByRole("button", { name: "Adresse eintragen" }).click();
+  await expect(page.getByText("Die Adresse ist eingetragen.")).toBeVisible();
+  await page.getByRole("button", { name: "Detail schließen" }).click();
+  await expect(
+    tiles.getByRole("button", { name: `${used} VPN-Zugang` }),
+  ).toBeVisible();
+  await expectNoA11yViolations(page);
+
+  // In der Liste wiederfinden, öffnen und freigeben
+  await page.getByLabel("Suchen").fill(used);
+  await expect(page.getByText(/^1 von \d+ Adressen$/)).toBeVisible();
+  await page
+    .getByRole("region", { name: "Eingetragene Adressen" })
+    .getByRole("button", { name: used })
+    .click();
+  const detail = page.getByRole("dialog", { name: `Adresse ${used}` });
+  await detail.getByRole("button", { name: "Adresse freigeben" }).click();
+  await page
+    .getByRole("alertdialog")
+    .getByRole("button", { name: "Freigeben" })
+    .click();
+  await expect(page.getByText("Die Adresse ist freigegeben.")).toBeVisible();
+
+  // Aufräumen
+  const after = (await (await page.request.get("/api/netz/ips")).json()) as {
+    blocks: { id: number; cidr: string }[];
+  };
+  for (const old of after.blocks.filter((block) => block.cidr === cidr)) {
+    await page.request.delete(`/api/netz/ip-blocks/${old.id}`, { headers });
+  }
+});

@@ -1003,3 +1003,11 @@ def contract_choices(user: Editor, db: DbDep) -> list[ContractChoice]:
         ContractChoice(id=contract.id, title=contract.title)
         for contract in db.scalars(select(BudgetContract).order_by(BudgetContract.title))
     ]
+
+
+# --- Öffentliche IP-Adressen (eigene Datei, hier eingebunden) -------------------------------
+
+from werkbank.modules.network.ips import router as _ips_router  # noqa: E402
+
+# Routen direkt übernehmen (kein verschachtelter Router), Prefix steht schon dran
+router.routes.extend(_ips_router.routes)
