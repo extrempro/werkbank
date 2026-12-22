@@ -1392,3 +1392,95 @@ test("Doku: Live-Baustein „Zuständigkeiten“, Verweis auf ein Laufwerk und R
     headers: HEADERS,
   });
 });
+
+test("Doku: Verweis auf einen DNS-Eintrag, Live-Baustein „DNS-Zone“ und Rückverweis an der Zone", async ({
+  page,
+  browser,
+}, testInfo) => {
+  const stamp = `${testInfo.project.name}-${Date.now()}`.replace(/\s+/g, "-");
+  const s = await setup(browser, stamp);
+  const roles = ["Doku.Nutzer", "Netz.Reader", "Netz.Editor"];
+  const editor = await apiAs(browser, roles, s.editor);
+  const zoneName = `doku-${stamp}.example.org`.toLowerCase();
+  const zone = await editor.post("/api/netz/zones", {
+    data: { name: zoneName, check: "keine" },
+    headers: HEADERS,
+  });
+  expect(zone.status()).toBe(200);
+  const zoneId = ((await zone.json()) as { id: number }).id;
+  for (const record of [
+    { name: "mail-gw", type: "A", value: "192.0.2.13" },
+    { name: "@", type: "TXT", value: '"v=spf1 -all"' },
+  ]) {
+    const made = await editor.post(`/api/netz/zones/${zoneId}/records`, {
+      data: record,
+      headers: HEADERS,
+    });
+    expect(made.status()).toBe(200);
+  }
+  const made = await editor.post("/api/doku/pages", {
+    data: { space_id: s.spaceId, title: `Mail-Ablauf ${stamp}` },
+    headers: HEADERS,
+  });
+  const pageId = ((await made.json()) as { id: string }).id;
+
+  await loginAs(page, roles, s.editor);
+  await page.goto(`/doku/seite/${pageId}`);
+  await expect(
+    page.getByText("Live · wird automatisch gespeichert"),
+  ).toBeVisible({ timeout: 10_000 });
+  const content = page.getByRole("textbox", { name: "Inhalt der Seite" });
+  await content.click();
+  await content.pressSequentially("Gateway: ");
+  await page
+    .getByRole("button", { name: "Verweis auf Ticket, Gerät, Projekt …" })
+    .click();
+  const picker = page.getByRole("dialog", { name: "Verweis einfügen" });
+  await pickChoice(picker, "Art", "DNS-Eintrag");
+  await picker
+    .getByRole("combobox", { name: "Suchen" })
+    .fill(`mail-gw.${zoneName}`);
+  await picker
+    .getByRole("option", { name: new RegExp(`mail-gw\\.${zoneName}`) })
+    .click();
+  await expect(
+    content.getByRole("link", { name: new RegExp(`mail-gw\\.${zoneName}`) }),
+  ).toBeVisible();
+
+  await content.press("End");
+  await content.press("Enter");
+  await content.press("/");
+  const blocks = page.getByRole("combobox", { name: "Baustein suchen" });
+  await blocks.fill("Live");
+  await blocks.press("Enter");
+  const form = page.getByRole("form", { name: "Live-Baustein einfügen" });
+  await form.getByRole("radio", { name: "DNS-Zone" }).check();
+  await pickChoice(form, "Zone", zoneName);
+  await form.getByLabel("Typ").selectOption("TXT");
+  await expect(form.getByText('"v=spf1 -all"')).toBeVisible();
+  await expectNoA11yViolations(page);
+  await form.getByRole("button", { name: "Einfügen" }).click();
+  const live = page.getByRole("region", { name: "Live-Baustein: DNS-Zone" });
+  await expect(live).toContainText('"v=spf1 -all"');
+  await expect(live).not.toContainText("mail-gw");
+  await expectNoA11yViolations(page);
+
+  // Rückverweis an der Zone (Speichern abwarten)
+  await expect
+    .poll(
+      async () =>
+        (
+          (await (
+            await editor.get(`/api/doku/backlinks?kind=zone&id=${zoneId}`)
+          ).json()) as unknown[]
+        ).length,
+      { timeout: 15_000 },
+    )
+    .toBe(1);
+  await page.goto(`/bestand/netz/dns/${zoneId}`);
+  await expect(
+    page.getByRole("link", { name: `Mail-Ablauf ${stamp}` }),
+  ).toBeVisible();
+  await expectNoA11yViolations(page);
+  await editor.delete(`/api/netz/zones/${zoneId}`, { headers: HEADERS });
+});

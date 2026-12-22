@@ -3118,6 +3118,7 @@ export const AREAS: readonly Area[] = [
                   "Unter „Firewall“ steht, wo die FortiGates die Adresse nutzen: als VIP mit dem Ziel im eigenen Netz, im IP-Pool für ausgehende Verbindungen oder als eigene Adresse eines Interfaces. Das kommt aus dem jüngsten FortiGate-Abruf und ist nur zur Anzeige. Einzelheiten siehst du, wenn du „FortiGate lesen“ hast; sonst nur, dass die Firewall die Adresse nutzt.",
                   "Ist eine Adresse als frei eingetragen, wird aber im DNS oder auf der Firewall genutzt, ist ihre Kachel gelb und es steht ein Hinweis dabei.",
                   "„Adresse freigeben“ entfernt nur den Eintrag in der Werkbank. Im DNS und auf der Firewall ändert sich nichts.",
+                  "In der Dokumentation verweist du mit „Verweis“ auf eine Adresse, eine Zone oder einen DNS-Eintrag; der Live-Baustein „DNS-Zone“ zeigt die Einträge einer Zone mit Stand. Im Blatt einer Adresse, bei der Zone und beim Eintrag siehst du unter „In der Dokumentation“, welche Seiten darauf verweisen.",
                 ],
               },
               {
@@ -3373,7 +3374,7 @@ export const AREAS: readonly Area[] = [
             blocks: [
               {
                 kind: "text",
-                text: "Über „+ Baustein“ oder „/“ fügst du einen Verweis auf ein Ticket, ein Gerät, eine Stelle, einen Arbeitsplatz, einen Raum, ein IT-Projekt, einen Vertrag, eine Software, ein Laufwerk oder ein Team ein. Er erscheint als Kästchen mit dem aktuellen Stand, zum Beispiel „T-1042 · In Bearbeitung“; ein Klick öffnet das Objekt. Die Leiste hat dafür auch den Knopf „#“.",
+                text: "Über „+ Baustein“ oder „/“ fügst du einen Verweis auf ein Ticket, ein Gerät, eine Stelle, einen Arbeitsplatz, einen Raum, ein IT-Projekt, einen Vertrag, eine Software, ein Laufwerk, ein Team, eine DNS-Zone, einen DNS-Eintrag oder eine öffentliche IP-Adresse ein. Er erscheint als Kästchen mit dem aktuellen Stand, zum Beispiel „T-1042 · In Bearbeitung“; ein Klick öffnet das Objekt. Die Leiste hat dafür auch den Knopf „#“.",
               },
               {
                 kind: "terms",
@@ -3395,6 +3396,10 @@ export const AREAS: readonly Area[] = [
                     "Zuständigkeiten",
                     "Wer für eine Software, ein Laufwerk oder ein Team zuständig ist, mit Rolle und bei Teams den Besitzern aus Entra; sehen kann das nur die IT",
                   ],
+                  [
+                    "DNS-Zone",
+                    "Einträge einer Zone mit dem Stand aus dem DNS-Abgleich, optional nur ein Typ (z. B. TXT) oder Namen mit einem Stichwort; sehen kann das nur, wer für Netz „Lesen“ hat",
+                  ],
                 ],
               },
               {
@@ -3407,7 +3412,7 @@ export const AREAS: readonly Area[] = [
               },
               {
                 kind: "text",
-                text: "Umgekehrt zeigen Tickets, Geräte, Stellen, Arbeitsplätze, Projekte, Verträge, Software sowie Laufwerke und Teams in den Zuständigkeiten unter „In der Dokumentation“, welche Seiten auf sie verweisen, auch über den Live-Baustein „Zuständigkeiten“. Dort stehen nur Seiten, die du lesen darfst.",
+                text: "Umgekehrt zeigen Tickets, Geräte, Stellen, Arbeitsplätze, Projekte, Verträge, Software, Laufwerke und Teams in den Zuständigkeiten sowie DNS-Zonen, DNS-Einträge und öffentliche IP-Adressen unter „In der Dokumentation“, welche Seiten auf sie verweisen, auch über die Live-Bausteine „Zuständigkeiten“ und „DNS-Zone“. Dort stehen nur Seiten, die du lesen darfst.",
               },
             ],
           },

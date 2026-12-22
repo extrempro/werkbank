@@ -40,6 +40,34 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.306.0",
+    date: "2026-12-22",
+    summary:
+      "In der Dokumentation verweist du jetzt auf DNS-Zonen, DNS-Einträge und öffentliche IPs.",
+    sections: [
+      {
+        area: "Dokumentation",
+        entries: [
+          "Über „Verweis“ fügst du eine DNS-Zone, einen DNS-Eintrag oder eine öffentliche IP-Adresse ein. Der Verweis zeigt den aktuellen Stand, zum Beispiel „abweichend“, und führt in den IT-Bestand.",
+          "Neuer Live-Baustein „DNS-Zone“: Er zeigt die Einträge einer Zone mit Stand aus dem DNS-Abgleich, auf Wunsch nur einen Typ wie TXT oder Namen mit einem Stichwort.",
+          "Wer für Netz kein Recht hat, sieht an diesen Stellen nur „Kein Zugriff“.",
+        ],
+        images: [
+          {
+            file: "0.306.0-doku-dns.webp",
+            alt: "Doku-Seite mit einem Verweis auf den DNS-Eintrag mail-gw · A und darunter dem Live-Baustein „DNS-Zone“ mit Name, Wert, Stand und Typ",
+          },
+        ],
+      },
+      {
+        area: "IT-Bestand",
+        entries: [
+          "Bei einer DNS-Zone, im Blatt eines DNS-Eintrags und im Blatt einer öffentlichen Adresse siehst du unter „In der Dokumentation“, welche Seiten darauf verweisen.",
+        ],
+      },
+    ],
+  },
+  {
     version: "0.305.0",
     date: "2026-12-22",
     summary: "Öffentliche IPs zeigen jetzt auch, wo die Firewall eine Adresse nutzt.",

@@ -8,6 +8,7 @@ import { FilterBar } from "../../components/FilterBar";
 import { InfoTip } from "../../components/InfoTip";
 import { Link } from "../../components/Link";
 import { PersonName } from "../../components/PersonName";
+import { DokuBacklinks } from "../doku/DokuBacklinks";
 import { ReviewSheet, useReviewSelection } from "../../components/ReviewSheet";
 import { rowLink } from "../../components/rowLink";
 import { ShowMore, useShowMore } from "../../components/ShowMore";
@@ -1043,6 +1044,9 @@ export function IpsPage() {
                   reload();
                 }}
               />
+            )}
+            {selectedItem && (
+              <DokuBacklinks key={`doku-${selectedItem.id}`} kind="ip" id={selectedItem.id} />
             )}
             {selectedItem && canEdit && (
               <div className="actions">

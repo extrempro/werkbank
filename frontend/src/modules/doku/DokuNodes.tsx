@@ -11,6 +11,7 @@ import { Link } from "../../components/Link";
 import {
   fetchLiveData,
   fetchLiveOptions,
+  LIVE_DNS_TYPES,
   LIVE_KIND_LABELS,
   REF_KIND_LABELS,
   resolveRefs,
@@ -104,6 +105,9 @@ const KIND_SHORT: Record<RefKind, string> = {
   bestandteil: "SW",
   laufwerk: "LW",
   team: "TM",
+  zone: "DZ",
+  dnseintrag: "DE",
+  ip: "IP",
 };
 
 /** Verweis als Chip: Art, Titel, Stand. Ohne Rechte nur „Kein Zugriff“. */
@@ -207,6 +211,9 @@ const REF_ORDER: readonly RefKind[] = [
   "bestandteil",
   "laufwerk",
   "team",
+  "zone",
+  "dnseintrag",
+  "ip",
 ];
 
 /** Suche nach einem Objekt und Einfügen als Verweis (nur Bereiche mit Rechten liefern etwas). */
@@ -287,6 +294,7 @@ const LIVE_ORDER: readonly LiveKind[] = [
   "projekt",
   "vertraege",
   "zustaendigkeiten",
+  "dns",
 ];
 
 /** Bausteine, die erst mit einer Auswahl etwas zeigen */
@@ -296,6 +304,9 @@ function missingChoice(attrs: LiveAttrs): string | null {
   }
   if (attrs.kind === "zustaendigkeiten" && !attrs.subject) {
     return "Wähle eine Software, ein Laufwerk oder ein Team.";
+  }
+  if (attrs.kind === "dns" && !attrs.zone) {
+    return "Wähle eine Zone.";
   }
   return null;
 }
@@ -312,6 +323,8 @@ function cleanAttrs(attrs: LiveAttrs): LiveAttrs {
     "project",
     "months",
     "subject",
+    "zone",
+    "rtype",
   ] as const) {
     const value = attrs[key];
     if (value !== null && value !== undefined && value !== "") {
@@ -482,6 +495,49 @@ export function LiveBlockForm({
           onChange={(value) => set({ subject: number(value) })}
         />
       )}
+      {attrs.kind === "dns" && (
+        <>
+          <ListChoice
+            compact
+            label="Zone"
+            required
+            unit="Zonen"
+            placeholder="Name der Zone …"
+            options={(options?.zones ?? []).map((entry) => ({ id: entry.id, label: entry.name }))}
+            value={attrs.zone ? String(attrs.zone) : ""}
+            onChange={(value) => set({ zone: number(value) })}
+          />
+          <div className="form-grid">
+            <Field label="Typ">
+              {(control) => (
+                <select
+                  {...control}
+                  value={attrs.rtype ?? ""}
+                  onChange={(e) => set({ rtype: (e.target.value || null) as LiveAttrs["rtype"] })}
+                >
+                  <option value="">alle Typen</option>
+                  {LIVE_DNS_TYPES.map((type) => (
+                    <option key={type} value={type}>
+                      {type}
+                    </option>
+                  ))}
+                </select>
+              )}
+            </Field>
+            <Field label="Name enthält">
+              {(control) => (
+                <input
+                  {...control}
+                  type="text"
+                  maxLength={60}
+                  value={attrs.q ?? ""}
+                  onChange={(e) => set({ q: e.target.value })}
+                />
+              )}
+            </Field>
+          </div>
+        </>
+      )}
       {attrs.kind === "vertraege" && (
         <Segmented
           label="Zeitraum"
@@ -505,7 +561,9 @@ export function LiveBlockForm({
           <p className="small doku-live-empty">
             {attrs.kind === "zustaendigkeiten"
               ? "Wähle einen Eintrag, dann erscheint die Vorschau."
-              : "Wähle ein Projekt, dann erscheint die Vorschau."}
+              : attrs.kind === "dns"
+                ? "Wähle eine Zone, dann erscheint die Vorschau."
+                : "Wähle ein Projekt, dann erscheint die Vorschau."}
           </p>
         )}
       </div>
@@ -528,11 +586,13 @@ export function LiveBlockForm({
 
 function LiveTable({ data }: { data: LiveData }) {
   const rows = data.rows ?? [];
-  if (data.kind === "zustaendigkeiten" && data.rows === null) {
+  if ((data.kind === "zustaendigkeiten" || data.kind === "dns") && data.rows === null) {
     return <p className="small doku-live-empty">{data.note}</p>;
   }
   const note =
-    data.kind === "zustaendigkeiten" && data.note ? (
+    data.kind === "dns" && data.note ? (
+      <p className="small">{data.note}</p>
+    ) : data.kind === "zustaendigkeiten" && data.note ? (
       <p className="small">
         <span className="pill pill-todo">{data.note}</span>
       </p>
@@ -553,6 +613,7 @@ function LiveTable({ data }: { data: LiveData }) {
     projekt: ["", "", "", ""],
     vertraege: ["Kündigung bis", "Vertrag", "Frist", "Partner"],
     zustaendigkeiten: ["Rolle", "Stelle oder Partner", "Kontakt", "Person"],
+    dns: ["Name", "Wert", "Stand", "Typ"],
   };
   const [a, b, c, d] = heads[data.kind];
   return (
@@ -720,6 +781,8 @@ function LiveView({ node, editor, updateAttributes, deleteNode }: ReactNodeViewP
                 project: null,
                 months: null,
                 subject: null,
+                zone: null,
+                rtype: null,
                 ...next,
               });
               setEditing(false);
@@ -751,6 +814,8 @@ export const LiveBlock = Node.create({
       project: plain,
       months: plain,
       subject: plain,
+      zone: plain,
+      rtype: plain,
     };
   },
   parseHTML() {

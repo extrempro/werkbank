@@ -4,6 +4,12 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.306.0] – 2026-12-22
+
+### Hinzugefügt
+
+- **Netz, Etappe 5: Doku.** Verweise `zone`, `dnseintrag` und `ip` (`doku/refs.py`: Auflösen mit Stand aus dem letzten Abgleich, Suche, Rechte über `Netz.Reader`/`Netz.Editor`). Live-Baustein `dns` mit `zone`, `rtype` und `q` (höchstens 15 Einträge, Hinweis auf weitere); `content.py` prüft die neuen Eigenschaften. Rückverweise an der Zone (auch über den Live-Baustein), am Eintrag und an der Adresse (`DokuBacklinks`).
+
 ## [0.305.0] – 2026-12-22
 
 ### Hinzugefügt
