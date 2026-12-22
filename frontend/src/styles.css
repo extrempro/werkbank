@@ -25845,3 +25845,17 @@ button.ip-tile:hover {
 .ip-external {
   margin-top: var(--abstand-5);
 }
+
+/* Öffentliche IPs: Verlauf einer Adresse im Blatt */
+.ip-history {
+  margin-top: var(--abstand-4);
+}
+
+.ip-history-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: var(--abstand-3);
+}

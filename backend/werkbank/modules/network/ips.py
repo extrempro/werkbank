@@ -14,9 +14,9 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, Depends, HTTPException, Request, Response
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from pydantic import BaseModel, Field, field_validator
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -37,6 +37,7 @@ from werkbank.modules.network.models import (
     NetIpAddress,
     NetIpBlock,
     NetIpExternal,
+    NetIpHistory,
     NetRecord,
     NetZone,
 )
@@ -397,6 +398,23 @@ class FirewallOut(BaseModel):
     count: int
 
 
+class SoftwareRef(BaseModel):
+    id: int
+    name: str
+    # Seite der Software nur mit Recht auf die Software
+    link: str | None
+
+
+class ResponsibleOut(BaseModel):
+    role: str
+    # Person (bei Stellen: wer sie besetzt); leer bei unbesetzter Stelle
+    name: str
+    oid: str | None
+    external: bool
+    vacant: bool
+    position: str
+
+
 class AddressOut(BaseModel):
     id: int
     address: str
@@ -408,6 +426,11 @@ class AddressOut(BaseModel):
     note: str
     dns: DnsOut
     firewall: FirewallOut
+    software: SoftwareRef | None
+    # Zuständige aus den Zuständigkeiten der Software; None ohne Recht (nur die IT)
+    responsible: list[ResponsibleOut] | None
+    # Eintrag in den Zuständigkeiten (Link), None ohne Recht oder ohne Software
+    responsible_link: str | None
     hints: list[str]
     created_at: datetime
     updated_at: datetime
@@ -515,6 +538,65 @@ def _firewall_out(address: str, firewall: FirewallView, details: bool) -> Firewa
     )
 
 
+@dataclass
+class SoftwareView:
+    names: dict[int, str] = field(default_factory=dict)
+    # Software → (Eintrag der Zuständigkeiten, Zuständige); leer ohne Recht
+    responsible: dict[int, tuple[int, list[ResponsibleOut]]] = field(default_factory=dict)
+    may_see: bool = False
+    may_open: bool = False
+
+
+def software_view(db: Session, user: CurrentUser, ids: set[int]) -> SoftwareView:
+    """Namen der Software (für alle, entschieden) und ihre Zuständigen (nur für die IT, wie
+    in den Zuständigkeiten: Recht im IT-Bestand oder auf die Software)."""
+    from werkbank.modules.software.models import Software
+
+    view = SoftwareView(
+        may_see=user.has_any_role(
+            Role.INVENTORY_READER,
+            Role.INVENTORY_EDITOR,
+            Role.SOFTWARE_READER,
+            Role.SOFTWARE_MANAGER,
+        ),
+        may_open=user.has_any_role(Role.SOFTWARE_READER, Role.SOFTWARE_MANAGER),
+    )
+    if not ids:
+        return view
+    view.names = {
+        row.id: row.name for row in db.scalars(select(Software).where(Software.id.in_(ids)))
+    }
+    if view.may_see:
+        from werkbank.modules.responsibilities.api import _subjects
+        from werkbank.modules.responsibilities.models import Subject
+
+        subject_ids = {
+            subject_id: software_id
+            for subject_id, software_id in db.execute(
+                select(Subject.id, Subject.software_id).where(Subject.software_id.in_(ids))
+            )
+        }
+        for subject, out in _subjects(db, user, set(subject_ids)):
+            software_id = subject_ids.get(subject.id)
+            if software_id is None:
+                continue
+            view.responsible[software_id] = (
+                subject.id,
+                [
+                    ResponsibleOut(
+                        role=person.role,
+                        name=person.name,
+                        oid=person.oid,
+                        external=person.kind == "extern",
+                        vacant=person.vacant,
+                        position=person.position_label,
+                    )
+                    for person in out.people
+                ],
+            )
+    return view
+
+
 def _address_out(
     item: NetIpAddress,
     block: str,
@@ -522,7 +604,11 @@ def _address_out(
     oids: dict[uuid.UUID, str],
     firewall: FirewallView,
     details: bool,
+    software: SoftwareView | None = None,
 ) -> AddressOut:
+    soft = software or SoftwareView()
+    name = soft.names.get(item.software_id) if item.software_id else None
+    entry = soft.responsible.get(item.software_id) if item.software_id else None
     return AddressOut(
         id=item.id,
         address=item.address,
@@ -534,6 +620,17 @@ def _address_out(
         note=item.note,
         dns=_dns_out(item.address, view),
         firewall=_firewall_out(item.address, firewall, details),
+        software=SoftwareRef(
+            id=item.software_id,
+            name=name,
+            link=f"/bestand/software/{item.software_id}" if soft.may_open else None,
+        )
+        if item.software_id and name is not None
+        else None,
+        responsible=(entry[1] if entry else []) if soft.may_see and item.software_id else None,
+        responsible_link=f"/bestand/zustaendigkeiten?auswahl={entry[0]}"
+        if soft.may_see and entry
+        else None,
         hints=hints_for(ipaddress.ip_address(item.address), True, view, firewall, details),
         created_at=item.created_at,
         updated_at=item.updated_at,
@@ -555,8 +652,9 @@ def overview(db: Session, user: CurrentUser) -> IpsOut:
         + [block.updated_by_id for block, _ in blocks]
         + [ok.accepted_by_id for ok in db.scalars(select(NetIpExternal))],
     )
+    soft = software_view(db, user, {item.software_id for item in items if item.software_id})
     addresses = [
-        _address_out(item, names.get(item.block_id, ""), view, oids, firewall, details)
+        _address_out(item, names.get(item.block_id, ""), view, oids, firewall, details, soft)
         for item in items
     ]
     registered = {item.address for item in items}
@@ -826,6 +924,16 @@ def delete_block(request: Request, block_id: ItemId, user: Editor, db: DbDep) ->
         ip=_ip(request),
         details={**_block_audit(block), "adressen": count},
     )
+    # Der Verlauf der Adressen des Blocks geht mit
+    network = ipaddress.ip_network(block.cidr)
+    gone = [
+        row.id
+        for row in db.scalars(select(NetIpHistory))
+        if ipaddress.ip_address(row.address).version == network.version
+        and ipaddress.ip_address(row.address) in network
+    ]
+    if gone:
+        db.execute(delete(NetIpHistory).where(NetIpHistory.id.in_(gone)))
     db.delete(block)
     db.commit()
     return {"adressen": count}
@@ -839,6 +947,7 @@ class AddressIn(BaseModel):
     purpose: Literal["nat", "dienst", "gateway", "vpn", "mail", "reserviert", "sonstiges"]
     service: str = Field(default="", max_length=120)
     target: str = Field(default="", max_length=200)
+    software_id: int | None = Field(default=None, ge=1, le=ID_MAX)
     note: str = Field(default="", max_length=1000)
 
     @field_validator("service")
@@ -863,8 +972,60 @@ def _address_audit(item: NetIpAddress) -> dict[str, object]:
         "zweck": item.purpose,
         "dienst": item.service,
         "ziel": item.target,
+        "software": item.software_id,
         "notiz_zeichen": len(item.note),
     }
+
+
+# --- Verlauf je Adresse -----------------------------------------------------------------------
+
+HISTORY_TEXT_MAX = 200
+
+
+def _software_name(db: Session, software_id: int | None) -> str:
+    from werkbank.modules.software.models import Software
+
+    if software_id is None:
+        return ""
+    software = db.get(Software, software_id)
+    return software.name if software is not None else ""
+
+
+def _history_values(db: Session, item: NetIpAddress) -> dict[str, str]:
+    return {
+        "Adresse": item.address,
+        "Zweck": PURPOSE_TEXT.get(item.purpose, item.purpose),
+        "Dienst": item.service,
+        "Ziel intern": item.target,
+        "Software": _software_name(db, item.software_id),
+        "Notiz": item.note[:HISTORY_TEXT_MAX],
+    }
+
+
+def _add_history(
+    db: Session,
+    user: CurrentUser,
+    address: str,
+    action: str,
+    before: dict[str, str] | None,
+    after: dict[str, str] | None,
+) -> None:
+    changes = [
+        {"feld": key, "vorher": (before or {}).get(key, ""), "nachher": (after or {}).get(key, "")}
+        for key in (after or before or {})
+        if (before or {}).get(key, "") != (after or {}).get(key, "")
+    ]
+    if action == "geaendert" and not changes:
+        return
+    db.add(
+        NetIpHistory(
+            address=address,
+            action=action,
+            changes=changes,
+            by=user.display_name[:200],
+            by_id=user.user_id,
+        )
+    )
 
 
 def _place(db: Session, value: str) -> tuple[str, NetIpBlock]:
@@ -883,7 +1044,15 @@ def _place(db: Session, value: str) -> tuple[str, NetIpBlock]:
     return str(address), block
 
 
+def _check_software(db: Session, software_id: int | None) -> None:
+    from werkbank.modules.software.models import Software
+
+    if software_id is not None and db.get(Software, software_id) is None:
+        raise HTTPException(status_code=422, detail="Diese Software gibt es nicht.")
+
+
 def _fill(item: NetIpAddress, body: AddressIn, user: CurrentUser) -> None:
+    item.software_id = body.software_id
     item.purpose = body.purpose if body.purpose in PURPOSES else "sonstiges"
     item.service = body.service
     item.target = body.target
@@ -898,10 +1067,12 @@ def create_address(request: Request, body: AddressIn, user: Editor, db: DbDep) -
     address, block = _place(db, body.address)
     if db.scalars(select(NetIpAddress.id).where(NetIpAddress.address == address)).first():
         raise HTTPException(status_code=409, detail="Diese Adresse ist schon eingetragen.")
+    _check_software(db, body.software_id)
     item = NetIpAddress(address=address, block_id=block.id)
     _fill(item, body, user)
     db.add(item)
     _flush(db, "Diese Adresse ist schon eingetragen.")
+    _add_history(db, user, item.address, "eingetragen", None, _history_values(db, item))
     write_audit(
         db,
         module=MODULE,
@@ -937,11 +1108,21 @@ def update_address(
         and db.scalars(select(NetIpAddress.id).where(NetIpAddress.address == address)).first()
     ):
         raise HTTPException(status_code=409, detail="Diese Adresse ist schon eingetragen.")
+    _check_software(db, body.software_id)
     before = _address_audit(item)
+    old_values = _history_values(db, item)
+    old_address = item.address
     item.address = address
     item.block_id = block.id
     _fill(item, body, user)
     _flush(db, "Diese Adresse ist schon eingetragen.")
+    new_values = _history_values(db, item)
+    if old_address != item.address:
+        # Neue Adresse: Verlauf der alten endet, die neue beginnt mit „eingetragen“
+        _add_history(db, user, old_address, "freigegeben", old_values, None)
+        _add_history(db, user, item.address, "eingetragen", None, new_values)
+    else:
+        _add_history(db, user, item.address, "geaendert", old_values, new_values)
     write_audit(
         db,
         module=MODULE,
@@ -969,9 +1150,69 @@ def delete_address(request: Request, item_id: ItemId, user: Editor, db: DbDep) -
         ip=_ip(request),
         details=_address_audit(item),
     )
+    _add_history(db, user, item.address, "freigegeben", _history_values(db, item), None)
     db.delete(item)
     db.commit()
     return {"deleted": True}
+
+
+class HistoryChange(BaseModel):
+    feld: str
+    vorher: str
+    nachher: str
+
+
+class HistoryOut(BaseModel):
+    at: datetime
+    action: str
+    changes: list[HistoryChange]
+    by: str
+    by_oid: str | None
+
+
+@router.get("/ip-verlauf")
+def address_history(
+    user: Reader, db: DbDep, adresse: Annotated[str, Query(min_length=1, max_length=45)]
+) -> list[HistoryOut]:
+    """Verlauf einer Adresse (auch nach dem Freigeben), neueste zuerst."""
+    address = str(parse_address(adresse))
+    rows = list(
+        db.scalars(
+            select(NetIpHistory)
+            .where(NetIpHistory.address == address)
+            .order_by(NetIpHistory.at.desc(), NetIpHistory.id.desc())
+            .limit(200)
+        )
+    )
+    oids = user_oids(db, [row.by_id for row in rows])
+    return [
+        HistoryOut(
+            at=row.at,
+            action=row.action,
+            changes=[HistoryChange(**change) for change in row.changes or []],
+            by=row.by,
+            by_oid=oid_of(oids, row.by_id),
+        )
+        for row in rows
+    ]
+
+
+class SoftwareChoice(BaseModel):
+    id: int
+    name: str
+
+
+@router.get("/choices/software")
+def software_choices(user: Editor, db: DbDep) -> list[SoftwareChoice]:
+    """Software zum Verknüpfen (Namen sieht jede Person, entschieden); ohne außer Betrieb."""
+    from werkbank.modules.software.models import STATUS_RETIRED, Software
+
+    return [
+        SoftwareChoice(id=row.id, name=row.name)
+        for row in db.scalars(
+            select(Software).where(Software.status != STATUS_RETIRED).order_by(Software.name)
+        )
+    ]
 
 
 # --- Excel und Mehrfachbearbeitung ------------------------------------------------------------
@@ -994,6 +1235,7 @@ def export_addresses(request: Request, body: ExportIn, user: Reader, db: DbDep) 
             "Zweck",
             "Dienst",
             "Ziel intern",
+            "Software",
             "DNS",
             "Reverse",
             "Firewall",
@@ -1009,6 +1251,7 @@ def export_addresses(request: Request, body: ExportIn, user: Reader, db: DbDep) 
                 PURPOSE_TEXT.get(item.purpose, item.purpose),
                 item.service or None,
                 item.target or None,
+                item.software.name if item.software else None,
                 ", ".join(item.dns.names + item.dns.via_cname) or None,
                 ", ".join(item.dns.ptr) or None,
                 "; ".join(
@@ -1104,11 +1347,14 @@ def _apply(
         if item.id not in chosen:
             continue
         if body.action == "loeschen":
+            _add_history(db, user, item.address, "freigegeben", _history_values(db, item), None)
             db.delete(item)
             continue
+        old_values = _history_values(db, item)
         item.purpose = body.purpose
         item.updated_by = user.display_name[:200]
         item.updated_by_id = user.user_id
+        _add_history(db, user, item.address, "geaendert", old_values, _history_values(db, item))
     result = plan.result()
     write_audit(
         db,

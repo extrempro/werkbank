@@ -2,10 +2,12 @@ import { useEffect, useState, type FormEvent } from "react";
 import { errorText } from "../../api";
 import { ErrorSummary, Field, RequiredNote, problemFor } from "../../components/Field";
 import type { Problem } from "../../components/Field";
+import { ListChoice } from "../../components/ListChoice";
 import { fetchContractChoices, type ContractChoice } from "./api";
 import {
   createAddress,
   createBlock,
+  fetchSoftwareChoices,
   PURPOSES,
   updateAddress,
   updateBlock,
@@ -205,10 +207,25 @@ export function AddressForm({
   const [purpose, setPurpose] = useState<Purpose>(item?.purpose ?? "nat");
   const [service, setService] = useState(item?.service ?? "");
   const [target, setTarget] = useState(item?.target ?? "");
+  const [software, setSoftware] = useState(item?.software ? String(item.software.id) : "");
+  const [softwares, setSoftwares] = useState<{ id: number; name: string }[]>([]);
   const [note, setNote] = useState(item?.note ?? "");
   const [problems, setProblems] = useState<Problem[]>([]);
   const [failure, setFailure] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    if (!canEdit) {
+      return;
+    }
+    let active = true;
+    fetchSoftwareChoices()
+      .then((list) => active && setSoftwares(list))
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, [canEdit]);
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
@@ -225,7 +242,14 @@ export function AddressForm({
     if (found.length > 0) {
       return;
     }
-    const input = { address: clean, purpose, service: service.trim(), target: target.trim(), note };
+    const input = {
+      address: clean,
+      purpose,
+      service: service.trim(),
+      target: target.trim(),
+      software_id: software ? Number(software) : null,
+      note,
+    };
     setBusy(true);
     setFailure(null);
     (item ? updateAddress(item.id, input) : createAddress(input))
@@ -308,6 +332,19 @@ export function AddressForm({
           />
         )}
       </Field>
+      {canEdit && (
+        <ListChoice
+          compact
+          label="Software (freiwillig)"
+          none="Keine Software"
+          unit="Software"
+          placeholder="Name der Software …"
+          hint="Wer zuständig ist, kommt aus den Zuständigkeiten der Software."
+          options={softwares.map((entry) => ({ id: entry.id, label: entry.name }))}
+          value={software}
+          onChange={setSoftware}
+        />
+      )}
       <Field label="Notiz (freiwillig)" wide>
         {(control) => (
           <textarea

@@ -26,6 +26,18 @@ const web: IpAddress = {
     uses: [{ kind: "vip", device: "fw-a", name: "web-https", detail: "→ 10.0.20.15:443" }],
     count: 1,
   },
+  software: { id: 4, name: "Webauftritt CMS", link: "/bestand/software/4" },
+  responsible: [
+    {
+      role: "verantwortlich",
+      name: "Tom Muster",
+      oid: "test:tom",
+      external: false,
+      vacant: false,
+      position: "",
+    },
+  ],
+  responsible_link: "/bestand/zustaendigkeiten?auswahl=9",
   hints: [],
   created_at: "2026-12-01T08:00:00Z",
   updated_at: "2026-12-01T08:00:00Z",
@@ -153,12 +165,27 @@ describe("IpsPage", () => {
     const calls = stub({
       "GET /api/netz/ips": data,
       "POST /api/netz/ips": { id: 3 },
+      "GET /api/netz/choices/software": [{ id: 4, name: "Webauftritt CMS" }],
+      "GET /api/netz/ip-verlauf?adresse=203.0.113.10": [
+        {
+          at: "2026-12-01T09:00:00Z",
+          action: "geaendert",
+          changes: [{ feld: "Zweck", vorher: "NAT auf internen Dienst", nachher: "VPN" }],
+          by: "Ina Beispiel",
+          by_oid: null,
+        },
+      ],
+      "GET /api/netz/ip-verlauf?adresse=203.0.113.11": [],
     });
     render(<IpsPage />);
     fireEvent.click(await screen.findByRole("button", { name: "203.0.113.10" }));
     const sheet = screen.getByRole("dialog", { name: "Adresse 203.0.113.10" });
     expect(within(sheet).getByText("web.example.com")).toBeVisible();
     expect(within(sheet).getByText(/über CNAME/)).toBeVisible();
+    expect(within(sheet).getByRole("link", { name: "Webauftritt CMS" })).toBeVisible();
+    expect(within(sheet).getByText("Tom Muster")).toBeVisible();
+    expect(await within(sheet).findByText("geändert")).toBeVisible();
+    expect(within(sheet).getByText("Zweck: NAT auf internen Dienst → VPN")).toBeVisible();
     expect(within(sheet).getByRole("link", { name: "web-https" })).toHaveAttribute(
       "href",
       "/monitoring/fortigate/objekte?art=vips&q=web-https&auswahl=web-https",

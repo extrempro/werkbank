@@ -19,12 +19,14 @@ from sqlalchemy import (
     func,
     text,
 )
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
 from werkbank.db import Base
 
-# Verweis auf Verträge im IT-Budget; die Tabelle muss mit registriert sein.
+# Verweis auf Verträge im IT-Budget und Software; die Tabellen müssen mit registriert sein.
 from werkbank.modules.budget import models as _budget_models  # noqa: F401
+from werkbank.modules.software import models as _software_models  # noqa: F401
 
 # Art der Zone
 KIND_PUBLIC = "oeffentlich"
@@ -144,6 +146,10 @@ class NetIpAddress(Base):
     service: Mapped[str] = mapped_column(String(120), default="", server_default="")
     # Ziel im eigenen Netz, z. B. „Webserver in der DMZ“
     target: Mapped[str] = mapped_column(String(200), default="", server_default="")
+    # Software aus dem IT-Bestand; zuständig sind die aus deren Zuständigkeiten
+    software_id: Mapped[int | None] = mapped_column(
+        ForeignKey("software.id", ondelete="SET NULL"), index=True
+    )
     note: Mapped[str] = mapped_column(String(1000), default="", server_default="")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(
@@ -170,3 +176,20 @@ class NetIpExternal(Base):
     accepted_by_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("users.id", ondelete="SET NULL")
     )
+
+
+class NetIpHistory(Base):
+    """Verlauf einer öffentlichen Adresse: eintragen, ändern, freigeben. Nach der Adresse
+    (nicht der Kennung), damit der Verlauf ein Freigeben und neues Eintragen überdauert."""
+
+    __tablename__ = "net_ip_history"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    address: Mapped[str] = mapped_column(String(45), index=True)
+    at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    # „eingetragen“, „geaendert“, „freigegeben“
+    action: Mapped[str] = mapped_column(String(20))
+    # [{"feld": "Zweck", "vorher": "…", "nachher": "…"}]
+    changes: Mapped[list[dict[str, str]]] = mapped_column(JSONB, default=list)
+    by: Mapped[str] = mapped_column(String(200), default="", server_default="")
+    by_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))

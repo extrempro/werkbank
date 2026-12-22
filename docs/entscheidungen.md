@@ -4,6 +4,7 @@ Neueste oben. Je Eintrag: Entscheidung, Grund, Version bzw. Datum. Fachliche Ent
 
 | Datum | Entscheidung | Grund |
 |---|---|---|
+| 22.12.2026 | Öffentliche IPs: „Zuständig“ über eine verknüpfte Software und deren Zuständigkeiten; Verlauf in eigener Tabelle nach Adresse statt aus dem Audit-Log | Personen bleiben an einer Stelle gepflegt; das Audit-Log ist nur 90 Tage da und nur für Admins, der Verlauf soll für alle mit Netz-Recht lesbar sein und das Freigeben überdauern |
 | 22.12.2026 | Doku: Verweise auf Zone, DNS-Eintrag und Adresse über ihre Kennung; Live-Baustein „DNS-Zone“ mit Filter nach Typ und Name, höchstens 15 Einträge | wie die anderen Verweise (Rechte beim Lesen, nichts im Seiteninhalt außer Kennung); der Baustein bleibt auf einer Seite lesbar |
 | 22.12.2026 | Öffentliche IPs: Firewall-Bezug aus den gespeicherten FortiGate-Ständen, ohne eigenen Abruf; Einzelheiten nur mit `FortiGate.Reader` | keine weiteren Zugriffe auf die Geräte; interne Ziele und Gerätenamen bleiben bei den Personen mit Recht auf die Firewall |
 | 22.12.2026 | Öffentliche IPs: DNS-Bezug wird beim Lesen aus den Zonen berechnet, nicht gespeichert; Routen in `network/ips.py`, über `api.py` übernommen (`main.py` bleibt unverändert) | ein Stand, keine doppelte Pflege; keine Änderung an sicherheitskritischen Dateien |

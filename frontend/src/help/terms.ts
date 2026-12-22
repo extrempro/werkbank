@@ -473,6 +473,11 @@ export const HELP = {
     text: "Wo die FortiGates die Adresse nutzen: als VIP, im IP-Pool für ausgehende Verbindungen oder als eigene Adresse. Die Werkbank liest das nur aus dem jüngsten Abruf und ändert nichts.",
     topic: ["it-bestand", "oeffentliche-ips"],
   },
+  "netz.zustaendig": {
+    term: "Zuständig",
+    text: "Wer für die Adresse zuständig ist, kommt aus den Zuständigkeiten der gewählten Software. Die Personen siehst du, wenn du den IT-Bestand oder die Software lesen darfst.",
+    topic: ["it-bestand", "oeffentliche-ips"],
+  },
   "netz.fremde_adressen": {
     term: "Außerhalb eurer Blöcke",
     text: "Namen eurer öffentlichen Zonen, die auf Adressen zeigen, die nicht euch gehören. Bestätige sie einmal, dann sind sie erledigt, bis sich Name oder Adresse ändern.",

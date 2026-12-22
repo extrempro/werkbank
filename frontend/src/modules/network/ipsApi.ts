@@ -37,6 +37,22 @@ export interface IpFirewall {
   count: number;
 }
 
+export interface IpSoftware {
+  id: number;
+  name: string;
+  /** Seite der Software nur mit Recht auf die Software */
+  link: string | null;
+}
+
+export interface IpResponsible {
+  role: string;
+  name: string;
+  oid: string | null;
+  external: boolean;
+  vacant: boolean;
+  position: string;
+}
+
 export interface IpAddress {
   id: number;
   address: string;
@@ -48,6 +64,10 @@ export interface IpAddress {
   note: string;
   dns: IpDns;
   firewall: IpFirewall;
+  software: IpSoftware | null;
+  /** Zuständige aus den Zuständigkeiten der Software; null ohne Recht */
+  responsible: IpResponsible[] | null;
+  responsible_link: string | null;
   hints: string[];
   created_at: string;
   updated_at: string;
@@ -120,7 +140,24 @@ export interface AddressInput {
   purpose: Purpose;
   service: string;
   target: string;
+  software_id: number | null;
   note: string;
+}
+
+export interface IpHistory {
+  at: string;
+  action: "eingetragen" | "geaendert" | "freigegeben";
+  changes: { feld: string; vorher: string; nachher: string }[];
+  by: string;
+  by_oid: string | null;
+}
+
+export function fetchIpHistory(address: string): Promise<IpHistory[]> {
+  return getJson(`${BASE}/ip-verlauf?adresse=${encodeURIComponent(address)}`);
+}
+
+export function fetchSoftwareChoices(): Promise<{ id: number; name: string }[]> {
+  return getJson(`${BASE}/choices/software`);
 }
 
 export function fetchIps(): Promise<IpsData> {

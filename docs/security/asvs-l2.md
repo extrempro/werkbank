@@ -490,6 +490,12 @@ Geändert: `modules/inventory/position_reviews.py` („Abteilung wählen“ auch
 | P135 | Audit nannte nur Zahlen; Schließen durch Löschen steht nicht als eigener Eintrag. | Info | ✅ Vorgänge, Kostenstelle und „gemerkt“ im Eintrag; Schließen durch Löschen steht am Vorgang („Stelle gelöscht“, wer) und im Eintrag `stelle_geloescht` |
 
 **Ohne Fund geprüft:** Leserollen 403, ohne Anmeldung 401; CSRF 403; Eingaben (Abteilung, Auswahl, Grund, Art) 422; leere Kostenstelle „betrifft keine Kostenstelle“; parallele Entscheidungen derselben Kostenstelle: genau eine gewinnt, sonst 409; Löschen über den IT-Bestand nimmt die Stelle aus den Vorgängen. `Lizenzen.Verwaltung` darf hier wie bisher entscheiden. Mehrfachaktionen ab 500 Einträgen laufen weiterhin im Vordergrund (wie „Bewusst so lassen“ schon vorher); offen für später.
+## Nachprüfung vom 22.12.2026 (0.307.0: Zuständig und Verlauf der öffentlichen IPs)
+
+Neu: `GET /api/netz/ip-verlauf`, `GET /api/netz/choices/software`, Spalte `software_id`, Tabelle `net_ip_history` (Migration 0161). Keine sicherheitskritischen Pfade berührt. Tests in `tests/test_network_ips.py` (`test_ips_software_responsible_and_history`).
+
+**Ohne Fund geprüft:** Verlauf nur mit `Netz.Reader`/`Netz.Editor` (`Bestand.Reader` 403), Adresse geprüft (422 bei Unsinn), höchstens 200 Einträge; Auswahl der Software nur für `Netz.Editor`; Zuständige und Link nur mit `Bestand.*`/`Software.*` (Test: ohne diese Rechte steht kein Personenname in der Antwort); unbekannte Software 422; Texte im Verlauf gekürzt (Notiz 200 Zeichen), Ausgabe nur als Text.
+
 ## Nachprüfung vom 22.12.2026 (0.306.0: Netz in der Dokumentation)
 
 Geändert: `doku/refs.py`, `doku/content.py`, `doku/d3_api.py` (Verweise `zone`, `dnseintrag`, `ip`, Live-Baustein `dns`). Keine sicherheitskritischen Pfade berührt (`doku/access.py` und `collab.py` unverändert). Tests in `tests/test_doku_netz.py`, E2E in `e2e/tests/doku.spec.ts`.
