@@ -94,3 +94,79 @@ class NetRecord(Base):
     updated_by_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("users.id", ondelete="SET NULL")
     )
+
+
+# --- Öffentliche IP-Adressen ------------------------------------------------------------------
+
+# Wofür eine Adresse genutzt wird; nicht eingetragene Adressen eines Blocks sind frei
+PURPOSES: tuple[str, ...] = ("nat", "dienst", "gateway", "vpn", "mail", "reserviert", "sonstiges")
+
+
+class NetIpBlock(Base):
+    """Ein Adressblock vom Provider, z. B. 203.0.113.8/29 oder 2001:db8:100::/48."""
+
+    __tablename__ = "net_ip_blocks"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    # Netz in einheitlicher Schreibweise (ipaddress), eindeutig
+    cidr: Mapped[str] = mapped_column(String(50), unique=True)
+    version: Mapped[int] = mapped_column(Integer)
+    # z. B. „Leitung Standort A“
+    label: Mapped[str] = mapped_column(String(120), default="", server_default="")
+    provider: Mapped[str] = mapped_column(String(120), default="", server_default="")
+    contract_id: Mapped[int | None] = mapped_column(
+        ForeignKey("budget_contracts.id", ondelete="SET NULL"), index=True
+    )
+    note: Mapped[str] = mapped_column(Text, default="", server_default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
+    )
+    updated_by: Mapped[str] = mapped_column(String(200), default="", server_default="")
+    updated_by_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL")
+    )
+
+
+class NetIpAddress(Base):
+    """Eine vergebene Adresse eines Blocks mit Zweck."""
+
+    __tablename__ = "net_ip_addresses"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    block_id: Mapped[int] = mapped_column(
+        ForeignKey("net_ip_blocks.id", ondelete="CASCADE"), index=True
+    )
+    # einheitliche Schreibweise, eindeutig
+    address: Mapped[str] = mapped_column(String(45), unique=True)
+    purpose: Mapped[str] = mapped_column(String(20))
+    # Dienst oder Software, z. B. „Webauftritt“
+    service: Mapped[str] = mapped_column(String(120), default="", server_default="")
+    # Ziel im eigenen Netz, z. B. „Webserver in der DMZ“
+    target: Mapped[str] = mapped_column(String(200), default="", server_default="")
+    note: Mapped[str] = mapped_column(String(1000), default="", server_default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
+    )
+    updated_by: Mapped[str] = mapped_column(String(200), default="", server_default="")
+    updated_by_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL")
+    )
+
+
+class NetIpExternal(Base):
+    """Bestätigt: ein Eintrag einer öffentlichen Zone zeigt bewusst auf eine fremde Adresse
+    (Hoster, Cloud). Schlüssel „Name|Adresse“; ändert sich einer davon, ist es neu zu prüfen."""
+
+    __tablename__ = "net_ip_external"
+
+    key: Mapped[str] = mapped_column(String(320), primary_key=True)
+    reason: Mapped[str] = mapped_column(String(500))
+    accepted_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+    accepted_by: Mapped[str] = mapped_column(String(200), default="", server_default="")
+    accepted_by_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL")
+    )

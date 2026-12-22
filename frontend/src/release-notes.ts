@@ -40,6 +40,30 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.304.0",
+    date: "2026-12-22",
+    summary:
+      "Neu unter Netz: öffentliche IP-Adressen mit Blöcken, Zweck je Adresse und Bezug zum DNS.",
+    sections: [
+      {
+        area: "IT-Bestand",
+        entries: [
+          "Neu: Unter Netz › Öffentliche IPs trägst du die Adressblöcke deiner Provider ein, mit Bezeichnung, Provider und Vertrag.",
+          "Kleine IPv4-Blöcke zeigen jede Adresse als Kachel: vergeben, frei, Netz oder Broadcast. Ein Klick öffnet die Adresse; bei einer freien trägst du Zweck, Dienst und Ziel ein.",
+          "Zu jeder Adresse siehst du, welche Namen aus deinen DNS-Zonen hierher zeigen und was der Reverse-Eintrag sagt. Passt etwas nicht zusammen, steht ein Hinweis dabei, etwa bei einer freien Adresse, auf die ein Name zeigt.",
+          "„Außerhalb eurer Blöcke“ listet Namen, die auf fremde Adressen zeigen, zum Beispiel beim Hoster. Du bestätigst sie einmal mit Grund.",
+          "In der Liste der Adressen änderst du den Zweck mehrerer Adressen auf einmal, exportierst sie nach Excel oder gibst sie frei.",
+        ],
+        images: [
+          {
+            file: "0.304.0-oeffentliche-ips.webp",
+            alt: "Seite „Öffentliche IPs“ mit dem Block 203.0.113.8/29 als Kacheln: Netz, Gateway Provider, Webauftritt, frei, VPN, Mail-Gateway, frei im DNS und Broadcast, darunter Hinweise",
+          },
+        ],
+      },
+    ],
+  },
+  {
     version: "0.303.0",
     date: "2026-12-22",
     summary: "Der DNS-Abgleich prüft jetzt auch interne Zonen auf deinen eigenen DNS-Servern.",

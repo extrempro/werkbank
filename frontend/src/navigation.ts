@@ -83,6 +83,7 @@ export const BUDGET_STATISTICS_PATH = "/budget/statistik";
 export const MONITORING_DNS_PATH = "/monitoring/dns";
 export const NETZ_DNS_PATH = "/bestand/netz/dns";
 export const NETZ_CHECK_PATH = "/bestand/netz/abgleich";
+export const NETZ_IPS_PATH = "/bestand/netz/ips";
 export const MONITORING_ZABBIX_PATH = "/monitoring/zabbix";
 export const MONITORING_ZABBIX_HOSTS_PATH = "/monitoring/zabbix/hosts";
 export const MONITORING_ZABBIX_MAINTENANCE_PATH = "/monitoring/zabbix/wartungen";
@@ -478,6 +479,7 @@ export function areasFor(
           items: [
             { path: NETZ_DNS_PATH, label: "DNS-Zonen", icon: "netzwerk" as const },
             { path: NETZ_CHECK_PATH, label: "DNS-Abgleich", icon: "aenderungen" as const },
+            { path: NETZ_IPS_PATH, label: "Öffentliche IPs", icon: "netzwerk" as const },
           ],
         },
       ]

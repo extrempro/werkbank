@@ -1,0 +1,335 @@
+import { useEffect, useState, type FormEvent } from "react";
+import { errorText } from "../../api";
+import { ErrorSummary, Field, RequiredNote, problemFor } from "../../components/Field";
+import type { Problem } from "../../components/Field";
+import { fetchContractChoices, type ContractChoice } from "./api";
+import {
+  createAddress,
+  createBlock,
+  PURPOSES,
+  updateAddress,
+  updateBlock,
+  type IpAddress,
+  type IpBlock,
+  type Purpose,
+} from "./ipsApi";
+
+const CIDR_RE = /^[0-9a-fA-F:.]+\/\d{1,3}$/;
+const ADDRESS_RE = /^[0-9a-fA-F:.]+$/;
+
+/** Block anlegen oder ändern (im Blatt von rechts). */
+export function BlockForm({
+  block,
+  canPickContract,
+  onSaved,
+  onCancel,
+}: {
+  block: IpBlock | null;
+  canPickContract: boolean;
+  onSaved: (text: string) => void;
+  onCancel: () => void;
+}) {
+  const [cidr, setCidr] = useState(block?.cidr ?? "");
+  const [label, setLabel] = useState(block?.label ?? "");
+  const [provider, setProvider] = useState(block?.provider ?? "");
+  const [contract, setContract] = useState(block?.contract ? String(block.contract.id) : "");
+  const [note, setNote] = useState(block?.note ?? "");
+  const [contracts, setContracts] = useState<ContractChoice[]>([]);
+  const [problems, setProblems] = useState<Problem[]>([]);
+  const [failure, setFailure] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    if (!canPickContract) {
+      return;
+    }
+    let active = true;
+    fetchContractChoices()
+      .then((list) => active && setContracts(list))
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, [canPickContract]);
+
+  const submit = (event: FormEvent) => {
+    event.preventDefault();
+    const clean = cidr.trim();
+    const found: Problem[] = [];
+    if (!CIDR_RE.test(clean)) {
+      found.push({
+        id: "block-cidr",
+        label: "Netz",
+        text: "Trag das Netz mit Präfix ein, z. B. 203.0.113.8/29.",
+      });
+    }
+    setProblems(found);
+    if (found.length > 0) {
+      return;
+    }
+    const input = {
+      cidr: clean,
+      label: label.trim(),
+      provider: provider.trim(),
+      // Ohne Recht im IT-Budget lässt der Server den Vertrag, wie er ist
+      contract_id: canPickContract && contract ? Number(contract) : null,
+      note,
+    };
+    setBusy(true);
+    setFailure(null);
+    (block ? updateBlock(block.id, input) : createBlock(input))
+      .then(() => onSaved(block ? "Der Block ist gespeichert." : "Der Block ist angelegt."))
+      .catch((problem: unknown) =>
+        setFailure(errorText(problem, "Der Block ließ sich nicht speichern.")),
+      )
+      .finally(() => setBusy(false));
+  };
+
+  return (
+    <form className="form-grid" onSubmit={submit} noValidate>
+      <RequiredNote />
+      <ErrorSummary problems={problems} />
+      {failure && (
+        <p role="alert" className="hint-box hint-bad field-wide">
+          {failure}
+        </p>
+      )}
+      <Field
+        label="Netz"
+        id="block-cidr"
+        required
+        wide
+        hint="Adresse und Präfix, z. B. 203.0.113.8/29 oder 2001:db8:100::/48"
+        error={problemFor(problems, "block-cidr")}
+      >
+        {(control) => (
+          <input
+            {...control}
+            className={`${control.className} mono`}
+            type="text"
+            value={cidr}
+            maxLength={50}
+            autoComplete="off"
+            spellCheck={false}
+            onChange={(event) => setCidr(event.target.value)}
+          />
+        )}
+      </Field>
+      <Field label="Bezeichnung (freiwillig)" hint="z. B. die Leitung, zu der der Block gehört.">
+        {(control) => (
+          <input
+            {...control}
+            type="text"
+            value={label}
+            maxLength={120}
+            onChange={(event) => setLabel(event.target.value)}
+          />
+        )}
+      </Field>
+      <Field label="Provider (freiwillig)">
+        {(control) => (
+          <input
+            {...control}
+            type="text"
+            value={provider}
+            maxLength={120}
+            onChange={(event) => setProvider(event.target.value)}
+          />
+        )}
+      </Field>
+      {canPickContract ? (
+        <Field label="Vertrag (freiwillig)" hint="Aus dem IT-Budget.">
+          {(control) => (
+            <select
+              {...control}
+              value={contract}
+              onChange={(event) => setContract(event.target.value)}
+            >
+              <option value="">kein Vertrag</option>
+              {contracts.map((choice) => (
+                <option key={choice.id} value={choice.id}>
+                  {choice.title}
+                </option>
+              ))}
+            </select>
+          )}
+        </Field>
+      ) : (
+        block?.contract && (
+          <p className="small field-wide">
+            Verknüpft mit einem Vertrag. Ändern kann ihn nur, wer im IT-Budget lesen darf.
+          </p>
+        )
+      )}
+      <Field label="Notiz (freiwillig)" wide>
+        {(control) => (
+          <textarea
+            {...control}
+            rows={3}
+            value={note}
+            maxLength={2000}
+            onChange={(event) => setNote(event.target.value)}
+          />
+        )}
+      </Field>
+      <div className="actions field-wide">
+        <button type="button" className="button button-secondary" onClick={onCancel}>
+          Abbrechen
+        </button>
+        <button type="submit" className="button button-primary" disabled={busy}>
+          {block ? "Speichern" : "Block anlegen"}
+        </button>
+      </div>
+    </form>
+  );
+}
+
+/** Adresse eintragen oder ändern (im Blatt von rechts). */
+export function AddressForm({
+  item,
+  address: preset,
+  purposes,
+  canEdit,
+  onSaved,
+  onCancel,
+}: {
+  item: IpAddress | null;
+  /** vorbelegt, z. B. aus einer freien Kachel */
+  address: string;
+  purposes: Record<Purpose, string>;
+  canEdit: boolean;
+  onSaved: (text: string, id: number) => void;
+  onCancel: () => void;
+}) {
+  const [address, setAddress] = useState(item?.address ?? preset);
+  const [purpose, setPurpose] = useState<Purpose>(item?.purpose ?? "nat");
+  const [service, setService] = useState(item?.service ?? "");
+  const [target, setTarget] = useState(item?.target ?? "");
+  const [note, setNote] = useState(item?.note ?? "");
+  const [problems, setProblems] = useState<Problem[]>([]);
+  const [failure, setFailure] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const submit = (event: FormEvent) => {
+    event.preventDefault();
+    const clean = address.trim();
+    const found: Problem[] = [];
+    if (!ADDRESS_RE.test(clean)) {
+      found.push({
+        id: "ip-address",
+        label: "Adresse",
+        text: "Trag eine IP-Adresse ein, z. B. 203.0.113.10.",
+      });
+    }
+    setProblems(found);
+    if (found.length > 0) {
+      return;
+    }
+    const input = { address: clean, purpose, service: service.trim(), target: target.trim(), note };
+    setBusy(true);
+    setFailure(null);
+    (item ? updateAddress(item.id, input) : createAddress(input))
+      .then((saved) =>
+        onSaved(item ? "Die Adresse ist gespeichert." : "Die Adresse ist eingetragen.", saved.id),
+      )
+      .catch((problem: unknown) =>
+        setFailure(errorText(problem, "Die Adresse ließ sich nicht speichern.")),
+      )
+      .finally(() => setBusy(false));
+  };
+
+  return (
+    <form className="form-grid" onSubmit={submit} noValidate>
+      {canEdit && <RequiredNote />}
+      <ErrorSummary problems={problems} />
+      {failure && (
+        <p role="alert" className="hint-box hint-bad field-wide">
+          {failure}
+        </p>
+      )}
+      <Field
+        label="Adresse"
+        id="ip-address"
+        required
+        error={problemFor(problems, "ip-address")}
+        hint="Muss in einem eingetragenen Block liegen."
+      >
+        {(control) => (
+          <input
+            {...control}
+            className={`${control.className} mono`}
+            type="text"
+            value={address}
+            maxLength={45}
+            autoComplete="off"
+            spellCheck={false}
+            readOnly={!canEdit}
+            onChange={(event) => setAddress(event.target.value)}
+          />
+        )}
+      </Field>
+      <Field label="Zweck" required>
+        {(control) => (
+          <select
+            {...control}
+            value={purpose}
+            disabled={!canEdit}
+            onChange={(event) => setPurpose(event.target.value as Purpose)}
+          >
+            {PURPOSES.map((key) => (
+              <option key={key} value={key}>
+                {purposes[key]}
+              </option>
+            ))}
+          </select>
+        )}
+      </Field>
+      <Field label="Dienst (freiwillig)" hint="z. B. „Webauftritt“ oder der Name der Software.">
+        {(control) => (
+          <input
+            {...control}
+            type="text"
+            value={service}
+            maxLength={120}
+            readOnly={!canEdit}
+            onChange={(event) => setService(event.target.value)}
+          />
+        )}
+      </Field>
+      <Field label="Ziel intern (freiwillig)" hint="Wohin die Adresse führt, z. B. ein Server.">
+        {(control) => (
+          <input
+            {...control}
+            type="text"
+            value={target}
+            maxLength={200}
+            readOnly={!canEdit}
+            onChange={(event) => setTarget(event.target.value)}
+          />
+        )}
+      </Field>
+      <Field label="Notiz (freiwillig)" wide>
+        {(control) => (
+          <textarea
+            {...control}
+            rows={3}
+            value={note}
+            maxLength={1000}
+            readOnly={!canEdit}
+            onChange={(event) => setNote(event.target.value)}
+          />
+        )}
+      </Field>
+      {canEdit && (
+        <div className="actions field-wide">
+          <button type="button" className="button button-secondary" onClick={onCancel}>
+            Abbrechen
+          </button>
+          <button type="submit" className="button button-primary" disabled={busy}>
+            {item ? "Speichern" : "Adresse eintragen"}
+          </button>
+        </div>
+      )}
+    </form>
+  );
+}
