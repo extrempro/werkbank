@@ -6,12 +6,24 @@ export interface NetzDnsSettings {
   resolver: string;
   compare_ttl: boolean;
   resolvers: { id: string; name: string }[];
+  /** Interne DNS-Server (IP-Adressen, höchstens zwei) */
+  internal_servers: string[];
 }
 
 export interface NetzDnsUpdate {
   enabled: boolean;
   resolver: string;
   compare_ttl: boolean;
+  internal_servers: string[];
+}
+
+export interface InternalTest {
+  zone: string;
+  servers: { server: string; ok: boolean; message: string }[];
+}
+
+export function testInternalServers(): Promise<InternalTest> {
+  return postJson("/api/admin/settings/netz-dns/test-intern");
 }
 
 export function fetchNetzDnsSettings(): Promise<NetzDnsSettings> {

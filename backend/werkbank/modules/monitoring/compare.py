@@ -1,7 +1,7 @@
-"""Abgleich NetBox-DNS ↔ öffentliches DNS, reine Logik ohne Netzwerk.
+"""Abgleich der Zonen ↔ DNS (öffentlich oder interne Server), reine Logik ohne Netzwerk.
 
-Grundlage ist der NetBox-DNS-Abgleich aus den IT-Tools, beschränkt auf die Einträge aus NetBox:
-Gesucht wird nichts Neues, geprüft wird nur, ob die Einträge aus NetBox öffentlich so stehen.
+Gesucht wird nichts Neues, geprüft wird nur, ob die Einträge der Zonen im DNS so stehen. Die Felder
+heißen teils noch wie zur Zeit mit NetBox („netbox“ = Soll), damit Fingerabdrücke gültig bleiben.
 Namen werden klein und ohne Punkt am Ende geführt.
 """
 
@@ -239,8 +239,12 @@ class Row:
     missing: list[str]
     extra: list[str]
     notes: list[str]
-    # Link auf den ersten Eintrag in NetBox
+    # Link auf den ersten Eintrag in der Zone (Name aus der Zeit mit NetBox)
     netbox_url: str | None = None
+    # Wo gefragt wurde: „oeffentlich“ (Resolver) oder „intern“ (DNS-Server aus der Verwaltung)
+    source: str = "oeffentlich"
+    # Interne Zone mit zwei Servern: Antwort des zweiten, wenn sie anders ist
+    second: list[str] | None = None
 
     @property
     def key(self) -> str:
@@ -258,7 +262,10 @@ def build_row(
     configured_ttl: int | None,
     compare_ttl: bool,
     netbox_url: str | None = None,
+    source: str = "oeffentlich",
 ) -> Row:
+    where = "auf den DNS-Servern" if source == "intern" else "öffentlich"
+    where_cap = "Auf den DNS-Servern" if source == "intern" else "Öffentlich"
     row = Row(
         fqdn=fqdn,
         type=type_name.upper(),
@@ -271,9 +278,10 @@ def build_row(
         extra=[],
         notes=[],
         netbox_url=netbox_url,
+        source=source,
     )
     if answer.cname:
-        row.notes.append(f"Öffentlich ist {fqdn} ein CNAME auf {answer.cname}.")
+        row.notes.append(f"{where_cap} ist {fqdn} ein CNAME auf {answer.cname}.")
     if answer.error:
         row.status = ERROR
         row.notes.append(answer.error)
@@ -282,10 +290,10 @@ def build_row(
         if answer.values:
             row.status = DIFF
             row.extra = list(answer.values)
-            row.notes.append("In NetBox nur inaktiv erfasst, öffentlich aber vorhanden.")
+            row.notes.append(f"In der Zone nur inaktiv eingetragen, {where} aber vorhanden.")
         else:
             row.status = INACTIVE
-            row.notes.append("In NetBox inaktiv, öffentlich wie erwartet nicht vorhanden.")
+            row.notes.append(f"In der Zone inaktiv, {where} wie erwartet nicht vorhanden.")
         return row
     row.missing, row.extra = compare_values(type_name, zone, expected, answer.values)
     if not answer.values:
@@ -312,7 +320,7 @@ def build_row(
         and configured_ttl is not None
         and answer.ttl > configured_ttl
     ):
-        # Resolver liefern die Rest-TTL aus dem Cache; nur „größer als in NetBox“ weicht ab
+        # Resolver liefern die Rest-TTL aus dem Cache; nur „größer als in der Zone“ weicht ab
         row.status = DIFF
-        row.notes.append(f"TTL öffentlich {answer.ttl} s, in NetBox {configured_ttl} s.")
+        row.notes.append(f"TTL {where} {answer.ttl} s, in der Zone {configured_ttl} s.")
     return row

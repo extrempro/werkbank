@@ -13,6 +13,7 @@ import {
   removeNetbox,
   saveNetboxSettings,
   saveNetzDnsSettings,
+  testInternalServers,
   testNetbox,
   type NetboxImport,
   type NetboxSettings as Settings,
@@ -41,6 +42,8 @@ function NetzDnsPanel() {
   const [enabled, setEnabled] = useState(false);
   const [resolver, setResolver] = useState("");
   const [compareTtl, setCompareTtl] = useState(true);
+  const [server1, setServer1] = useState("");
+  const [server2, setServer2] = useState("");
   const [message, setMessage] = useState<Message | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -49,6 +52,8 @@ function NetzDnsPanel() {
     setEnabled(settings.enabled);
     setResolver(settings.resolver);
     setCompareTtl(settings.compare_ttl);
+    setServer1(settings.internal_servers[0] ?? "");
+    setServer2(settings.internal_servers[1] ?? "");
   };
 
   useEffect(() => {
@@ -83,7 +88,12 @@ function NetzDnsPanel() {
     event.preventDefault();
     setBusy(true);
     setMessage(null);
-    saveNetzDnsSettings({ enabled, resolver, compare_ttl: compareTtl })
+    saveNetzDnsSettings({
+      enabled,
+      resolver,
+      compare_ttl: compareTtl,
+      internal_servers: [server1, server2].map((value) => value.trim()).filter(Boolean),
+    })
       .then((settings) => {
         take(settings);
         setMessage({ kind: "status", text: "Der DNS-Abgleich ist gespeichert." });
@@ -92,6 +102,29 @@ function NetzDnsPanel() {
         setMessage({
           kind: "alert",
           text: errorText(error, "Die Angaben konnten nicht gespeichert werden."),
+        }),
+      )
+      .finally(() => setBusy(false));
+  };
+
+  const onTestInternal = () => {
+    setBusy(true);
+    setMessage(null);
+    testInternalServers()
+      .then((result) => {
+        const failed = result.servers.filter((item) => !item.ok);
+        setMessage({
+          kind: failed.length ? "alert" : "status",
+          text: result.servers
+            .map((item) => `${item.server}: ${item.message}`)
+            .join(" ")
+            .concat(` (geprüft mit der Zone ${result.zone})`),
+        });
+      })
+      .catch((error: unknown) =>
+        setMessage({
+          kind: "alert",
+          text: errorText(error, "Die DNS-Server ließen sich nicht prüfen."),
         }),
       )
       .finally(() => setBusy(false));
@@ -108,7 +141,8 @@ function NetzDnsPanel() {
       <form className="detail-body settings-form" onSubmit={onSave}>
         <p className="small">
           Alle 4 Stunden prüft die Werkbank die Einträge der{" "}
-          <Link to={NETZ_DNS_PATH}>DNS-Zonen</Link> mit Prüfung im öffentlichen DNS.
+          <Link to={NETZ_DNS_PATH}>DNS-Zonen</Link> mit Prüfung: öffentliche über den Resolver,
+          interne über die internen DNS-Server.
         </p>
         <FixedChoice
           label="Öffentlicher Resolver"
@@ -126,6 +160,44 @@ function NetzDnsPanel() {
           />
           TTL vergleichen (öffentlich größer als in der Zone gilt als Abweichung)
         </label>
+        <Field
+          label="Interner DNS-Server 1"
+          hint="IP-Adresse, z. B. eines Domänencontrollers. Gefragt werden nur interne Zonen mit Prüfung „interne DNS-Server“, auf Port 53."
+        >
+          {(control) => (
+            <input
+              {...control}
+              type="text"
+              inputMode="decimal"
+              className={`${control.className} mono`}
+              value={server1}
+              maxLength={45}
+              autoComplete="off"
+              spellCheck={false}
+              placeholder="10.0.0.10"
+              onChange={(event) => setServer1(event.target.value)}
+            />
+          )}
+        </Field>
+        <Field
+          label="Interner DNS-Server 2 (freiwillig)"
+          hint="Mit zwei Servern zeigt der Abgleich, wenn sie unterschiedlich antworten."
+        >
+          {(control) => (
+            <input
+              {...control}
+              type="text"
+              inputMode="decimal"
+              className={`${control.className} mono`}
+              value={server2}
+              maxLength={45}
+              autoComplete="off"
+              spellCheck={false}
+              placeholder="10.0.0.11"
+              onChange={(event) => setServer2(event.target.value)}
+            />
+          )}
+        </Field>
         <label className="check-label">
           <input
             type="checkbox"
@@ -138,6 +210,14 @@ function NetzDnsPanel() {
         <div className="actions">
           <button type="submit" className="button button-primary" disabled={busy}>
             DNS-Abgleich speichern
+          </button>
+          <button
+            type="button"
+            className="button button-secondary"
+            disabled={busy || stored.internal_servers.length === 0}
+            onClick={onTestInternal}
+          >
+            DNS-Server prüfen
           </button>
         </div>
         <Feedback message={message} onClose={() => setMessage(null)} />

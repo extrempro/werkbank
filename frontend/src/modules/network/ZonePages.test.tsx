@@ -119,6 +119,27 @@ describe("ZonesPage", () => {
     expect(calls.some((call) => call.method === "POST")).toBe(false);
   });
 
+  it("bietet bei internen Zonen die internen DNS-Server als Prüfung an", async () => {
+    const calls = stub({
+      "GET /api/netz/zones": { zones: [], can_edit: true },
+      "POST /api/netz/zones": { ...zone, id: 5, name: "intern.example", kind: "intern" },
+    });
+    render(<ZonesPage />);
+    fireEvent.click(await screen.findByRole("button", { name: "Zone anlegen" }));
+    const sheet = screen.getByRole("dialog", { name: "Zone anlegen" });
+    fireEvent.change(within(sheet).getByLabelText(/Name der Zone/), {
+      target: { value: "intern.example" },
+    });
+    fireEvent.click(within(sheet).getByRole("radio", { name: /^intern/ }));
+    expect(within(sheet).getByRole("radio", { name: /interne DNS-Server/ })).toBeChecked();
+    expect(within(sheet).queryByRole("radio", { name: /öffentlicher Resolver/ })).toBeNull();
+    fireEvent.click(within(sheet).getByRole("button", { name: "Zone anlegen" }));
+    await screen.findByRole("dialog", { name: "Zone anlegen" });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    const post = calls.find((call) => call.method === "POST");
+    expect(post?.body).toMatchObject({ kind: "intern", check: "intern" });
+  });
+
   it("zeigt Lesenden keinen Knopf zum Anlegen", async () => {
     stub({ "GET /api/netz/zones": { zones: [zone], can_edit: false } });
     render(<ZonesPage />);

@@ -238,4 +238,31 @@ describe("CheckPage", () => {
     expect(await screen.findByText("Der öffentliche Stand ist übernommen.")).toBeVisible();
     expect(calls).toEqual(["/api/netz/abgleich/adopt"]);
   });
+
+  it("zeigt bei internen Zonen die DNS-Server und den zweiten Server", async () => {
+    stubFetch({
+      ...overview,
+      rows: [
+        row("neu.intern.example", "abweichend", {
+          zone: "intern.example",
+          source: "intern",
+          public: ["10.0.0.20"],
+          expected: ["10.0.0.20"],
+          missing: [],
+          extra: [],
+          second: [],
+          notes: ["Die DNS-Server antworten unterschiedlich: 10.0.0.10 und 10.0.0.11."],
+        }),
+      ],
+    });
+    render(<CheckPage canEdit isAdmin={false} />);
+    fireEvent.click(await screen.findByRole("button", { name: "neu.intern.example" }));
+    const sheet = screen.getByRole("dialog", { name: "DNS-Eintrag: neu.intern.example (A)" });
+    expect(within(sheet).getByRole("region", { name: "DNS-Server (intern)" })).toHaveTextContent(
+      "Zweiter Server: kein Eintrag",
+    );
+    expect(
+      within(sheet).getByRole("button", { name: "Stand der DNS-Server übernehmen" }),
+    ).toBeVisible();
+  });
 });

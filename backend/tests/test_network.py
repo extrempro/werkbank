@@ -679,3 +679,340 @@ def test_tokens_stay_linear_with_open_quotes() -> None:
     started = time.monotonic()
     parse_zone('www IN TXT "' + '\\"' * 500_000, "example.com")
     assert time.monotonic() - started < 2
+
+
+# --- Etappe 2: interne Zonen über die internen DNS-Server ----------------------------------
+
+
+def internal_transport(
+    answers: dict[str, dict[tuple[str, str], list[tuple[str, str, int, str]]]],
+    down: tuple[str, ...] = (),
+) -> Any:
+    """Falsche interne Server: je Server Antworten zu (Name, Typ)."""
+    from tests.test_monitoring import question, response
+    from werkbank.modules.tools.net import NetError
+
+    def send(server: str, query: bytes) -> bytes:
+        if server in down:
+            raise NetError(f"Der DNS-Server {server} antwortet nicht.")
+        name, qtype = question(query)
+        found = answers.get(server, {}).get((name, qtype))
+        return response(name, qtype, found or [], rcode=0 if found else 3)
+
+    return send
+
+
+def internal_soll(*records: tuple[str, str, str]) -> Soll:
+    return Soll(
+        zones=[
+            {
+                "id": 1,
+                "name": "intern.example",
+                "default_ttl": 3600,
+                "status": "active",
+                "source": "intern",
+            },
+            {
+                "id": 2,
+                "name": "10.in-addr.arpa",
+                "default_ttl": None,
+                "status": "active",
+                "source": "intern",
+            },
+        ],
+        records=[
+            {
+                "id": index,
+                "zone": {"id": 2 if zone == "10.in-addr.arpa" else 1, "name": zone},
+                "name": name,
+                "type": "A",
+                "value": value,
+                "ttl": None,
+                "status": "active",
+                "link": f"/bestand/netz/dns/1?auswahl={index}",
+            }
+            for index, (zone, name, value) in enumerate(records, start=1)
+        ],
+    )
+
+
+def test_internal_servers_only_internal_addresses() -> None:
+    from werkbank.modules.network.internal_dns import _check, query_with_id, server_problem
+    from werkbank.modules.tools.net import NetError
+
+    for good in ("10.0.0.10", "192.168.1.2", "100.64.0.5", "fd00::53"):
+        assert server_problem(good) is None, good
+    for bad in (
+        "dc1.example.com",
+        "8.8.8.8",
+        "127.0.0.1",
+        "169.254.1.1",
+        "0.0.0.0",  # noqa: S104 (nur geprüfter Text, keine Bindung)
+        "::1",
+        "224.0.0.1",
+        "10.0.0.1:53",
+        "",
+    ):
+        assert server_problem(bad) is not None, bad
+    ident, query = query_with_id("dc.intern.example", "A")
+    assert query[0:2] == ident
+    reply = bytearray(query)
+    reply[2] |= 0x80
+    assert _check(bytes(reply), query) == bytes(reply)
+    wrong_id = bytearray(reply)
+    wrong_id[0] ^= 0xFF
+    with pytest.raises(NetError):
+        _check(bytes(wrong_id), query)
+    other = bytearray(reply)
+    other[13] = ord("x")
+    with pytest.raises(NetError):
+        _check(bytes(other), query)
+    with pytest.raises(NetError):
+        _check(bytes(query), query)  # keine Antwort (QR-Bit fehlt)
+
+
+def test_internal_servers_fixed_allowlist() -> None:
+    """Angriff: Teredo, 6to4, IPv4-mapped, Scope-IDs und Sondernetze gelten nicht als intern."""
+    from werkbank.modules.network.internal_dns import normalize, server_problem
+
+    for bad in (
+        "2001:0:4136:e378:8000:63bf:3fff:fdd2",  # Teredo
+        "2002:808:808::1",  # 6to4 für eine öffentliche Adresse
+        "2002:7f00:1::1",  # 6to4 für Loopback
+        "::ffff:10.0.0.1",  # IPv4-mapped
+        "fd00::1%lo",  # Scope-ID
+        "192.0.2.1",  # Dokumentation
+        "198.18.0.1",  # Benchmark
+        "2001:db8::1",
+        "0.1.2.3",
+        "1" * 2000,
+    ):
+        assert server_problem(bad) is not None, bad
+    assert normalize("fd00:0::1") == "fd00::1"
+    assert normalize(" 10.0.0.1 ") == "10.0.0.1"
+
+
+def test_internal_transport_deadline_and_stray_packets(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Angriff: tröpfelnde TCP-Antwort hält nicht länger als die Frist; fremde UDP-Pakete
+    werden verworfen statt die Abfrage abzubrechen."""
+    import socket
+    import threading
+    import time
+
+    from werkbank.modules.network import internal_dns
+    from werkbank.modules.tools.net import NetError
+
+    _ident, query = internal_dns.query_with_id("dc.intern.example", "A")
+    reply = bytearray(query)
+    reply[2] |= 0x80
+
+    # TCP: Länge 64, dann ein Byte je 0,2 s; die Frist von 0,5 s greift
+    left, right = socket.socketpair()
+
+    def drip() -> None:
+        right.sendall((64).to_bytes(2, "big"))
+        for _ in range(10):
+            time.sleep(0.2)
+            try:
+                right.sendall(b"x")
+            except OSError:
+                return
+
+    threading.Thread(target=drip, daemon=True).start()
+    started = time.monotonic()
+    with pytest.raises(TimeoutError):
+        size = int.from_bytes(internal_dns._read_exact(left, 2, time.monotonic() + 0.5), "big")
+        internal_dns._read_exact(left, size, started + 0.5)
+    assert time.monotonic() - started < 1.0
+    left.close()
+    right.close()
+
+    # UDP: erst falsche Kennung, dann die richtige Antwort
+    server = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    server.bind(("127.0.0.1", 0))
+    port = server.getsockname()[1]
+
+    def answer() -> None:
+        _, peer = server.recvfrom(512)
+        wrong = bytearray(reply)
+        wrong[0] ^= 0xFF
+        server.sendto(bytes(wrong), peer)
+        server.sendto(bytes(reply), peer)
+
+    threading.Thread(target=answer, daemon=True).start()
+    monkeypatch.setattr(internal_dns, "PORT", port)
+    got = internal_dns._udp("127.0.0.1", socket.AF_INET, query, time.monotonic() + 2)
+    assert got == bytes(reply)
+    server.close()
+    with pytest.raises(NetError):
+        internal_dns.udp_tcp_transport("127.0.0.1", query)  # Loopback bleibt verboten
+
+
+def test_records_of_child_zone_not_mixed() -> None:
+    """Angriff: ein Eintrag der öffentlichen Elternzone, der unter eine interne Unterzone fällt,
+    geht weder an den Resolver noch mischt er sich mit dem internen Soll."""
+    config = DnsCheckConfig(
+        resolver="cloudflare", compare_ttl=False, internal_servers=("10.0.0.10",)
+    )
+    soll = Soll(
+        zones=[
+            {
+                "id": 1,
+                "name": "example.com",
+                "default_ttl": 3600,
+                "status": "active",
+                "source": "oeffentlich",
+            },
+            {
+                "id": 2,
+                "name": "corp.example.com",
+                "default_ttl": 3600,
+                "status": "active",
+                "source": "intern",
+            },
+        ],
+        records=[
+            {
+                "id": 1,
+                "zone": {"id": 1, "name": "example.com"},
+                "name": "vpn.corp",
+                "type": "A",
+                "value": "203.0.113.5",
+                "ttl": None,
+                "status": "active",
+                "link": "",
+            },
+            {
+                "id": 2,
+                "zone": {"id": 2, "name": "corp.example.com"},
+                "name": "vpn",
+                "type": "A",
+                "value": "10.0.0.5",
+                "ttl": None,
+                "status": "active",
+                "link": "",
+            },
+        ],
+    )
+
+    def never(*args: Any) -> Any:
+        raise AssertionError("öffentlicher Resolver gefragt")
+
+    send = internal_transport(
+        {
+            "10.0.0.10": {
+                ("vpn.corp.example.com", "A"): [("vpn.corp.example.com", "A", 3600, "10.0.0.5")]
+            }
+        }
+    )
+    rows = run_check(config, soll, fetch=never, transport=send).rows
+    assert len(rows) == 1
+    assert rows[0].source == "intern" and rows[0].netbox == ["10.0.0.5"]
+    assert rows[0].status == "ok"
+
+
+def test_internal_check_two_servers() -> None:
+    config = DnsCheckConfig(
+        resolver="cloudflare", compare_ttl=False, internal_servers=("10.0.0.10", "10.0.0.11")
+    )
+    soll = internal_soll(
+        ("intern.example", "dc", "10.0.0.10"),
+        ("intern.example", "neu", "10.0.0.20"),
+        ("intern.example", "weg", "10.0.0.30"),
+    )
+    both = {
+        ("dc.intern.example", "A"): [("dc.intern.example", "A", 3600, "10.0.0.10")],
+        ("neu.intern.example", "A"): [("neu.intern.example", "A", 3600, "10.0.0.20")],
+    }
+    late = {("dc.intern.example", "A"): both[("dc.intern.example", "A")]}
+    send = internal_transport({"10.0.0.10": both, "10.0.0.11": late})
+    result = run_check(config, soll, transport=send)
+    rows = {row.fqdn: row for row in result.rows}
+    assert rows["dc.intern.example"].status == "ok" and rows["dc.intern.example"].source == "intern"
+    # Der zweite Server kennt „neu“ noch nicht: Abweichung mit Hinweis und seiner Antwort
+    assert rows["neu.intern.example"].status == "abweichend"
+    assert rows["neu.intern.example"].second == []
+    assert any("unterschiedlich" in note for note in rows["neu.intern.example"].notes)
+    assert rows["weg.intern.example"].status == "fehlt"
+
+    # Ein Server fällt aus: verglichen wird mit dem anderen, mit Hinweis
+    send = internal_transport({"10.0.0.11": both}, down=("10.0.0.10",))
+    rows = {row.fqdn: row for row in run_check(config, soll, transport=send).rows}
+    assert rows["dc.intern.example"].status == "ok"
+    assert any("10.0.0.10 antwortet nicht" in note for note in rows["dc.intern.example"].notes)
+
+    # Ohne eingetragene Server: Fehler je Zeile, nichts geht an den öffentlichen Resolver
+    def never(*args: Any) -> Any:
+        raise AssertionError("öffentlicher Resolver gefragt")
+
+    bare = DnsCheckConfig(resolver="cloudflare", compare_ttl=False)
+    rows = {row.fqdn: row for row in run_check(bare, soll, fetch=never, transport=send).rows}
+    assert rows["dc.intern.example"].status == "fehler"
+
+
+def test_private_reverse_zone_checked_internally() -> None:
+    config = DnsCheckConfig(
+        resolver="cloudflare", compare_ttl=False, internal_servers=("10.0.0.10",)
+    )
+    soll = internal_soll(("10.in-addr.arpa", "10.0.0", "10.0.0.10"))
+    soll.records[0]["type"] = "A"
+    send = internal_transport({"10.0.0.10": {}})
+    result = run_check(config, soll, transport=send)
+    assert result.zones == 2 and [row.status for row in result.rows] == ["fehlt"]
+
+
+@pytest.mark.db
+def test_internal_zone_rules_settings_and_test(db: Session, tmp_path: Path) -> None:
+    from werkbank.modules.network.admin import get_transport
+
+    settings = settings_with_key(tmp_path)
+    client = client_for(make_app(settings))
+    login_as(client, ["Netz.Reader", "Netz.Editor"], oid="netz-pflege")
+    bad = {"name": "example.com", "kind": "oeffentlich", "check": "intern"}
+    assert client.post(ZONES_API, json=bad, headers=HEADERS).status_code == 422
+    zone = client.post(
+        ZONES_API,
+        json={"name": "intern.example", "kind": "intern", "check": "intern"},
+        headers=HEADERS,
+    )
+    assert zone.status_code == 200 and zone.json()["check"] == "intern"
+    assert (
+        client.put(
+            "/api/admin/settings/netz-dns", json={"enabled": True}, headers=HEADERS
+        ).status_code
+        == 403
+    )
+
+    admin_client = admin(settings)
+    api = "/api/admin/settings/netz-dns"
+    for servers in (
+        ["8.8.8.8"],
+        ["dc1.example.com"],
+        ["10.0.0.1", "10.0.0.1"],
+        ["10.0.0.1", "10.0.0.2", "10.0.0.3"],
+    ):
+        body = {"enabled": True, "internal_servers": servers}
+        assert admin_client.put(api, json=body, headers=HEADERS).status_code == 422, servers
+    saved = admin_client.put(
+        api,
+        json={"enabled": True, "internal_servers": ["10.0.0.10", " 10.0.0.11 "]},
+        headers=HEADERS,
+    )
+    assert saved.status_code == 200 and saved.json()["internal_servers"] == [
+        "10.0.0.10",
+        "10.0.0.11",
+    ]
+
+    soa = [
+        ("intern.example", "SOA", 3600, "dc1.intern.example hostmaster.intern.example 1 2 3 4 5")
+    ]
+    admin_client.app.dependency_overrides[get_transport] = lambda: internal_transport(  # type: ignore[attr-defined]
+        {"10.0.0.10": {("intern.example", "SOA"): soa}}, down=("10.0.0.11",)
+    )
+    tested = admin_client.post(f"{api}/test-intern", headers=HEADERS)
+    assert tested.status_code == 200, tested.text
+    result = {item["server"]: item for item in tested.json()["servers"]}
+    assert result["10.0.0.11"]["ok"] is False
+    assert "einstellungen.netz_dns_getestet" in set(db.scalars(select(AuditLog.action)))
+    db.execute(delete(NetZone))
+    db.commit()

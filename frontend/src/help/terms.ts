@@ -450,7 +450,7 @@ export const HELP = {
   },
   "netz.pruefung": {
     term: "Prüfung",
-    text: "Mit „öffentlicher Resolver“ vergleicht der DNS-Abgleich die Zone mit dem öffentlichen DNS. „Ohne Prüfung“ dokumentiert die Zone nur.",
+    text: "Öffentliche Zonen vergleicht der DNS-Abgleich mit dem öffentlichen DNS, interne Zonen mit den internen DNS-Servern aus der Verwaltung. „Ohne Prüfung“ dokumentiert die Zone nur.",
     topic: ["it-bestand", "dns-zonen"],
   },
   "netz.stand": {

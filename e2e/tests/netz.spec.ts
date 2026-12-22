@@ -186,3 +186,73 @@ test("DNS-Abgleich: alte Adresse führt zu Netz, Prüfblatt mit Soll", async ({
   ).toBeVisible();
   expect(reason).toBe("Umzug geplant");
 });
+
+test("DNS-Abgleich: interner Eintrag zeigt die DNS-Server und den zweiten Server", async ({
+  page,
+}) => {
+  await loginAs(page, ["Netz.Reader", "Netz.Editor"], "Nele Netz");
+  const run = {
+    id: 2,
+    started_at: "2026-12-01T08:00:00Z",
+    finished_at: "2026-12-01T08:01:00Z",
+    status: "ok",
+    error: null,
+    zones: 1,
+    records: 1,
+    queries: 2,
+    counts: { abweichend: 1 },
+    delegations: [],
+    skipped_types: {},
+  };
+  await page.route("**/api/netz/abgleich", (route) =>
+    route.fulfill({
+      json: {
+        enabled: true,
+        interval_hours: 4,
+        last_run: run,
+        result_run: run,
+        next_run_at: null,
+        rows: [
+          {
+            key: "drucker.intern.example|A",
+            fqdn: "drucker.intern.example",
+            type: "A",
+            zone: "intern.example",
+            status: "abweichend",
+            new: true,
+            expected: ["10.0.2.30"],
+            inactive: [],
+            public: ["10.0.2.31"],
+            missing: ["10.0.2.30"],
+            extra: ["10.0.2.31"],
+            notes: [
+              "Die DNS-Server antworten unterschiedlich: 10.0.0.10 und 10.0.0.11.",
+            ],
+            source: "intern",
+            second: [],
+            link: "/bestand/netz/dns/3?auswahl=7",
+          },
+        ],
+        history: [],
+      },
+    }),
+  );
+  await page.goto("/bestand/netz/abgleich");
+  await expect(page.getByText("interne DNS-Server").first()).toBeVisible();
+  await page.getByRole("button", { name: "drucker.intern.example" }).click();
+  const sheet = page.getByRole("dialog", {
+    name: "DNS-Eintrag: drucker.intern.example (A)",
+  });
+  const right = sheet.getByRole("region", { name: "DNS-Server (intern)" });
+  await expect(right).toContainText("10.0.2.31");
+  await expect(right).toContainText("Zweiter Server: kein Eintrag");
+  await expect(
+    sheet.getByRole("button", { name: "Stand der DNS-Server übernehmen" }),
+  ).toBeVisible();
+  // Beide Seiten der Gegenüberstellung stehen oben bündig
+  const left = sheet.getByRole("region", { name: "Soll (Werkbank)" });
+  const [a, b] = [await left.boundingBox(), await right.boundingBox()];
+  if (a && b && Math.abs(a.x - b.x) > 10)
+    expect(Math.abs(a.y - b.y)).toBeLessThan(2);
+  await expectNoA11yViolations(page);
+});

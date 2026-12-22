@@ -4,6 +4,8 @@ Neueste oben. Je Eintrag: Entscheidung, Grund, Version bzw. Datum. Fachliche Ent
 
 | Datum | Entscheidung | Grund |
 |---|---|---|
+| 22.12.2026 | Interne DNS-Abfragen über einen eigenen kleinen Client (`network/internal_dns.py`, UDP mit TCP-Rückfall, vorhandener Abfragebau aus `tools/net.py`) statt eines Pakets wie dnspython | nur A-, AAAA-, SOA- und Typ-Fragen an zwei feste Server; Kennung und Frage werden geprüft; kein neues Paket |
+| 22.12.2026 | Interne DNS-Server nur als IP-Adresse aus einer festen Liste (10/8, 172.16/12, 192.168/16, 100.64/10, fc00::/7) statt `is_private` | keine Namensauflösung vor der Frage, kein Weg zu Loopback, Link-Local oder öffentlichen Adressen (SSRF); `is_private` schließt je nach Python-Version auch Teredo und 6to4 ein |
 | 22.12.2026 | DNS-Zonen in der Werkbank statt NetBox (Modul `modules/network`, Migration 0159); der Abgleich bleibt in `monitoring/dns_check.py` mit denselben Tabellen und Schlüsseln, das Soll kommt aus `net_zones`/`net_records` | bewusst gelassene Abweichungen und der Verlauf bleiben beim Umstieg erhalten; der Name des Datenfelds bleibt „netbox“, damit die Fingerabdrücke gleich bleiben |
 | 22.12.2026 | Zonendatei-Parser selbst geschrieben (`network/zonefile.py`), kein neues Paket | nur ein kleiner Teil des BIND-Formats nötig; feste Grenzen (Größe, Zeilen, Einträge), `$INCLUDE` abgelehnt; weniger Abhängigkeiten |
 | 22.12.2026 | Eigene Rollen `Netz.Reader`/`Netz.Editor` statt `Bestand.*` oder `Monitoring.Reader` | auf Rückfrage entschieden; Netz und DNS betreffen andere Personen als Hardware |

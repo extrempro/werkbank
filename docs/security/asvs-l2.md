@@ -490,6 +490,22 @@ Geändert: `modules/inventory/position_reviews.py` („Abteilung wählen“ auch
 | P135 | Audit nannte nur Zahlen; Schließen durch Löschen steht nicht als eigener Eintrag. | Info | ✅ Vorgänge, Kostenstelle und „gemerkt“ im Eintrag; Schließen durch Löschen steht am Vorgang („Stelle gelöscht“, wer) und im Eintrag `stelle_geloescht` |
 
 **Ohne Fund geprüft:** Leserollen 403, ohne Anmeldung 401; CSRF 403; Eingaben (Abteilung, Auswahl, Grund, Art) 422; leere Kostenstelle „betrifft keine Kostenstelle“; parallele Entscheidungen derselben Kostenstelle: genau eine gewinnt, sonst 409; Löschen über den IT-Bestand nimmt die Stelle aus den Vorgängen. `Lizenzen.Verwaltung` darf hier wie bisher entscheiden. Mehrfachaktionen ab 500 Einträgen laufen weiterhin im Vordergrund (wie „Bewusst so lassen“ schon vorher); offen für später.
+## Nachprüfung vom 22.12.2026 (0.303.0: interne Zonen über eigene DNS-Server)
+
+Neu: `modules/network/internal_dns.py` (DNS-Client über UDP und TCP Port 53), `internal_servers` und `POST /api/admin/settings/netz-dns/test-intern` (nur `Werkbank.Admin`), Prüfung „intern“ der Zonen, Abfrage interner Zonen im Abgleich. Keine sicherheitskritischen Pfade berührt. Unabhängiger Prüfer gegen die laufende Testinstanz und den Code; Angriffstests in `tests/test_network.py` (`test_internal_servers_fixed_allowlist`, `test_internal_transport_deadline_and_stray_packets`, `test_records_of_child_zone_not_mixed`, `test_internal_servers_only_internal_addresses`).
+
+| # | Fund | Schwere | Stand |
+|---|---|---|---|
+| P164 | Die Frist galt nur je `recv`; ein Server, der die TCP-Antwort Byte für Byte tröpfelt, hielt einen Abgleich-Thread bzw. die Anfrage „DNS-Server prüfen“ minutenlang fest. | mittel | ✅ eine Frist von 3 s je Weg für die ganze Antwort (`_rest`), Test |
+| P165 | Die Adressprüfung nutzte `is_private`; damit galten Teredo (2001::/23) und 6to4 (2002::/16) als intern, über 6to4 auch Loopback und Link-Local. | niedrig (nur Admins) | ✅ feste Liste 10/8, 172.16/12, 192.168/16, 100.64/10, fc00::/7; IPv4-mapped und Scope-IDs abgelehnt; Test |
+| P166 | Ein Eintrag der öffentlichen Elternzone, der unter eine interne Unterzone fällt (gleicher Name und Typ), mischte sich mit dem internen Soll; je nach Reihenfolge ging ein interner Wert an den öffentlichen Resolver oder umgekehrt. | niedrig | ✅ solche Einträge werden nur in der spezifischeren Zone geprüft; Test |
+| P167 | Ein einziges gefälschtes UDP-Paket mit falscher Kennung brach die Abfrage ab (keine Vergiftung, Kennung und Frage werden geprüft). | niedrig | ✅ fremde Pakete werden bis zur Frist verworfen; Test |
+| P168 | Gleiche Server in anderer Schreibweise (`fd00::1`, `fd00:0::1`) wurden doppelt angenommen. | Info | ✅ einheitliche Schreibweise gespeichert |
+| P169 | Sonderadressen (Dokumentation, Benchmark, 0.0.0.0/8) und Scope-IDs wurden angenommen. | Info | ✅ mit P165 |
+| P170 | Kein Längenlimit je Server-Eintrag vor dem Parsen. | Info | ✅ höchstens 64 Zeichen je Eintrag |
+
+**Ohne Fund geprüft:** Rechte der neuen und geänderten Endpunkte je Rolle (nur Admin für die Einstellungen, nur `Netz.Editor` für Zonen), CSRF über Origin; Namen, Ports, CIDR, oktale und hexadezimale Formen als Server abgelehnt; Kombination Art/Prüfung (intern + öffentlich und umgekehrt 422); DNS-Client gegen falsche Kennung, falsche Frage, kurze Antworten, fehlendes QR-Bit, Länge 0, abgebrochene Verbindung, Kompressionsschleifen und 300 000 Fuzz-Antworten; Fehlermeldungen ohne Interna; DNS-Antworten in der Oberfläche nur als Text, Excel ohne Formeln; Audit der Einstellung und des Tests.
+
 ## Nachprüfung vom 22.12.2026 (Abstands-Stufen, ohne Version)
 
 Geändert: `CLAUDE.md` (Regel „Abstände“ um die Stufen ergänzt), `e2e/tests/helpers.ts` (`expectControlsApart` schneller), `components/Spacing.test.ts`, `styles.css` (Stufen als Variablen, ohne geänderten Wert). Unabhängiger Prüfer gegen den Diff.

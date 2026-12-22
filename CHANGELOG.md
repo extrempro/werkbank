@@ -4,6 +4,16 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.303.0] – 2026-12-22
+
+### Hinzugefügt
+
+- **Netz, Etappe 2: interne Zonen über eigene DNS-Server.** Prüfung „interne DNS-Server“ (`intern`) für interne Zonen; öffentliche Zonen nur mit Resolver, interne nur mit DNS-Servern (sonst 422). Eigener kleiner DNS-Client `network/internal_dns.py` (UDP, TCP bei abgeschnittener Antwort, Port 53, 3 s, zufällige Kennung, Prüfung von Kennung, QR-Bit und Frage). Bis zu zwei Server in `/api/admin/settings/netz-dns` (`internal_servers`, nur IP-Adressen aus einer festen Liste: 10/8, 172.16/12, 192.168/16, 100.64/10, fc00::/7; eine Frist je Weg für die ganze Antwort, fremde UDP-Pakete verworfen; Einträge einer spezifischeren Unterzone nur dort geprüft; ASVS P164–P170); `POST …/netz-dns/test-intern` fragt den SOA der ersten internen Zone (Audit `einstellungen.netz_dns_getestet`). Der Abgleich fragt den ersten Server, bei Ausfall den zweiten; unterschiedliche Antworten machen den Eintrag „abweichend“ (Feld `second`, Hinweis). Zeilen tragen `source`; Texte neutral („im DNS“). Private Reverse-Zonen werden intern geprüft.
+
+### Behoben
+
+- **Prüfblatt:** Die rechte Seite der Gegenüberstellung stand tiefer als die linke (globale Regel `section + section`); jetzt oben bündig.
+
 ### Geändert
 
 - **Abstands-Stufen (Schritt 2, ohne sichtbare Änderung):** Variablen `--abstand-0` bis `--abstand-6` (2/4/8/12/16/24/32 px) in `styles.css`; alle `gap`, `margin` und `padding`, die schon genau einer Stufe entsprachen, nutzen sie (keine Regel verändert ihren Wert). 303 ältere Zwischenwerte werden je Bereich umgestellt; `Spacing.test.ts` lässt ihre Zahl nur sinken. `expectControlsApart` prüft nur noch den sichtbaren Bereich, sortiert und mit gemerkter Ebene (schneller bei langen Seiten). Regeln in `docs/design.md` und `CLAUDE.md` ergänzt.

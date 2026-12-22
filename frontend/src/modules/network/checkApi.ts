@@ -36,6 +36,10 @@ export interface DnsRow {
   notes: string[];
   /** Zone und Eintrag in der Werkbank */
   link: string | null;
+  /** „oeffentlich“ (Resolver) oder „intern“ (DNS-Server aus der Verwaltung) */
+  source?: "oeffentlich" | "intern";
+  /** Intern mit zwei Servern: abweichende Antwort des zweiten */
+  second?: string[] | null;
   /** Bewusst so gelassen (gilt, solange sich Status und Werte nicht ändern) */
   accepted?: boolean;
   accepted_reason?: string;

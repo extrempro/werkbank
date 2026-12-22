@@ -68,6 +68,10 @@ class RowOut(BaseModel):
     notes: list[str]
     # Zone und erster Eintrag in der Werkbank
     link: str | None
+    # „oeffentlich“ (Resolver) oder „intern“ (DNS-Server aus der Verwaltung)
+    source: str = "oeffentlich"
+    # Intern mit zwei Servern: abweichende Antwort des zweiten
+    second: list[str] | None = None
     # „Bewusst so lassen“ (nur bei Problemen, solange sich Status und Werte nicht ändern)
     accepted: bool = False
     accepted_reason: str = ""
@@ -169,6 +173,8 @@ def dns_overview(user: Reader, db: DbDep) -> DnsOut:
                     extra=_strings(data.get("extra")),
                     notes=_strings(data.get("notes")),
                     link=url if isinstance(url, str) and url.startswith("/bestand/") else None,
+                    source="intern" if data.get("source") == "intern" else "oeffentlich",
+                    second=_strings(data.get("second")) if data.get("second") is not None else None,
                     accepted=decision is not None,
                     accepted_reason=decision.reason if decision else "",
                     accepted_by=decision.accepted_by if decision else "",

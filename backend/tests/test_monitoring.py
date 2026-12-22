@@ -24,7 +24,7 @@ from werkbank.modules.monitoring.netbox import (
 )
 from werkbank.modules.tools.net import Fetched
 
-CODES = {"A": 1, "NS": 2, "CNAME": 5, "MX": 15, "TXT": 16, "AAAA": 28}
+CODES = {"A": 1, "NS": 2, "CNAME": 5, "SOA": 6, "MX": 15, "TXT": 16, "AAAA": 28}
 NOW = now_utc().replace(microsecond=0)
 
 
@@ -49,6 +49,9 @@ def rdata(type_name: str, value: str) -> bytes:
     if type_name == "TXT":
         raw = value.encode()
         return bytes([len(raw)]) + raw
+    if type_name == "SOA":
+        mname, rname, *numbers = value.split()
+        return encode_name(mname) + encode_name(rname) + struct.pack(">IIIII", *map(int, numbers))
     raise ValueError(type_name)
 
 
