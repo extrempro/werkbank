@@ -4,6 +4,14 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.304.1] – 2026-12-22
+
+### Geändert
+
+- **Abstände im IT-Bestand (Schritt 2b, erster Bereich):** Lücken in Stammdaten, Raumliste, Ausstattung, Statistik (auch Kennzahlen und Balken in Tickets und Budget), Grundriss-Editor, Ausgabe und Rückgabe, Vorgänge und Bestätigungsbox auf die Stufen umgestellt (6 → 8, 10 → 12, 14 → 16, 20 → 24 px); Zahl der alten Lücken in `Spacing.test.ts` von 303 auf 288 gesenkt.
+- **Neuigkeiten:** Bilder, die noch laden, haben eine Mindesthöhe von 48 px; vorher war die Tippfläche am Handy kurz nur 2 px hoch (axe `target-size`).
+- **Knöpfe statt Textlinks:** Aktionen der Stammdaten und das Entfernen einer Stelle am Arbeitsplatz sind `button-secondary`/`button-danger` mit `button-dense` statt `row-button`.
+
 ## [0.304.0] – 2026-12-22
 
 ### Hinzugefügt

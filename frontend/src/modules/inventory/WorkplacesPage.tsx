@@ -416,7 +416,7 @@ function WorkplaceForm({
                     <span className="master-actions">
                       <button
                         type="button"
-                        className="row-button"
+                        className="button button-secondary button-dense"
                         aria-label={`${label} entfernen`}
                         onClick={() => setPositionIds(positionIds.filter((value) => value !== id))}
                       >

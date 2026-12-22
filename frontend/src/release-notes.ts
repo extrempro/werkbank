@@ -40,6 +40,33 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.304.1",
+    date: "2026-12-22",
+    summary:
+      "Im IT-Bestand sind Abstände einheitlicher, und Aktionen in den Stammdaten sind Knöpfe.",
+    sections: [
+      {
+        area: "IT-Bestand",
+        entries: [
+          "In den Stammdaten und bei den Arbeitsplätzen sind „Umbenennen“, „Bearbeiten“, „Löschen“ und „Entfernen“ jetzt Knöpfe statt blauer Textlinks; Löschen ist rot.",
+          "Abstände in Statistik, Raumliste, Ausgabe und Rückgabe, Vorgängen und Stammdaten folgen jetzt einheitlichen Stufen. Einiges steht dadurch etwas luftiger.",
+        ],
+        images: [
+          {
+            file: "0.304.1-stammdaten-vorher.webp",
+            label: "Vorher",
+            alt: "Hardware-Arten in den Stammdaten mit „Umbenennen“ und „Löschen“ als blaue Textlinks",
+          },
+          {
+            file: "0.304.1-stammdaten-nachher.webp",
+            label: "Nachher",
+            alt: "Dieselbe Liste mit den Knöpfen „Umbenennen“ und „Löschen“, Löschen in Rot",
+          },
+        ],
+      },
+    ],
+  },
+  {
     version: "0.304.0",
     date: "2026-12-22",
     summary:
