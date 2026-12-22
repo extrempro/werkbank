@@ -4,6 +4,10 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+### Geändert
+
+- **Abstands-Stufen (Schritt 2, ohne sichtbare Änderung):** Variablen `--abstand-0` bis `--abstand-6` (2/4/8/12/16/24/32 px) in `styles.css`; alle `gap`, `margin` und `padding`, die schon genau einer Stufe entsprachen, nutzen sie (keine Regel verändert ihren Wert). 303 ältere Zwischenwerte werden je Bereich umgestellt; `Spacing.test.ts` lässt ihre Zahl nur sinken. `expectControlsApart` prüft nur noch den sichtbaren Bereich, sortiert und mit gemerkter Ebene (schneller bei langen Seiten). Regeln in `docs/design.md` und `CLAUDE.md` ergänzt.
+
 ## [0.302.1] – 2026-12-22
 
 ### Behoben
