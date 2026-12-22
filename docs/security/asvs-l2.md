@@ -490,6 +490,12 @@ Geändert: `modules/inventory/position_reviews.py` („Abteilung wählen“ auch
 | P135 | Audit nannte nur Zahlen; Schließen durch Löschen steht nicht als eigener Eintrag. | Info | ✅ Vorgänge, Kostenstelle und „gemerkt“ im Eintrag; Schließen durch Löschen steht am Vorgang („Stelle gelöscht“, wer) und im Eintrag `stelle_geloescht` |
 
 **Ohne Fund geprüft:** Leserollen 403, ohne Anmeldung 401; CSRF 403; Eingaben (Abteilung, Auswahl, Grund, Art) 422; leere Kostenstelle „betrifft keine Kostenstelle“; parallele Entscheidungen derselben Kostenstelle: genau eine gewinnt, sonst 409; Löschen über den IT-Bestand nimmt die Stelle aus den Vorgängen. `Lizenzen.Verwaltung` darf hier wie bisher entscheiden. Mehrfachaktionen ab 500 Einträgen laufen weiterhin im Vordergrund (wie „Bewusst so lassen“ schon vorher); offen für später.
+## Nachprüfung vom 22.12.2026 (0.306.0: Netz in der Dokumentation)
+
+Geändert: `doku/refs.py`, `doku/content.py`, `doku/d3_api.py` (Verweise `zone`, `dnseintrag`, `ip`, Live-Baustein `dns`). Keine sicherheitskritischen Pfade berührt (`doku/access.py` und `collab.py` unverändert). Tests in `tests/test_doku_netz.py`, E2E in `e2e/tests/doku.spec.ts`.
+
+**Ohne Fund geprüft:** Auflösen, Suche, Live-Baustein, Auswahl der Zonen und Rückverweise nur mit `Netz.Reader`/`Netz.Editor`; ohne Recht „Kein Zugriff“ ohne Titel, Stand oder Hinweis, ob es das Objekt gibt; Rückverweise nur für Seiten, die die Person lesen darf; im Seiteninhalt stehen nur Art und Kennung (Ziffern), `rtype` nur aus einer festen Liste (sonst 422, auch im Inhalt), `zone` als ganze Zahl; Werte der Einträge werden nur als Text gezeigt; die Suche nutzt Parameter und maskiert `%` und `_`.
+
 ## Nachprüfung vom 22.12.2026 (0.305.0: Firewall-Bezug der öffentlichen IPs)
 
 Geändert: `modules/network/ips.py` liest die gespeicherten FortiGate-Stände (`mon_fg_snapshots`) und zeigt je öffentlicher Adresse VIPs, IP-Pools und Interfaces. Keine sicherheitskritischen Pfade berührt, kein neuer Zugriff auf die Geräte. Tests in `tests/test_network_ips.py` (`test_ips_firewall_from_fortigate`).

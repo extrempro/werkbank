@@ -448,7 +448,10 @@ export type RefKind =
   | "software"
   | "bestandteil"
   | "laufwerk"
-  | "team";
+  | "team"
+  | "zone"
+  | "dnseintrag"
+  | "ip";
 
 export const REF_KIND_LABELS: Record<RefKind, string> = {
   ticket: "Ticket",
@@ -462,6 +465,9 @@ export const REF_KIND_LABELS: Record<RefKind, string> = {
   bestandteil: "Bestandteil einer Software",
   laufwerk: "Laufwerk",
   team: "Team",
+  zone: "DNS-Zone",
+  dnseintrag: "DNS-Eintrag",
+  ip: "Öffentliche IP-Adresse",
 };
 
 export interface RefData {
@@ -484,7 +490,22 @@ export function searchRefs(kind: RefKind, q: string): Promise<RefData[]> {
   return getJson(`${BASE}/refs/search?kind=${kind}&q=${encodeURIComponent(q)}`);
 }
 
-export type LiveKind = "tickets" | "geraete" | "projekt" | "vertraege" | "zustaendigkeiten";
+export type LiveKind = "tickets" | "geraete" | "projekt" | "vertraege" | "zustaendigkeiten" | "dns";
+
+/** Typen, nach denen der Live-Baustein „DNS-Zone“ filtern kann */
+export const LIVE_DNS_TYPES = [
+  "A",
+  "AAAA",
+  "CNAME",
+  "MX",
+  "TXT",
+  "SPF",
+  "CAA",
+  "NS",
+  "SRV",
+  "PTR",
+  "SOA",
+] as const;
 
 export const LIVE_KIND_LABELS: Record<LiveKind, { label: string; hint: string }> = {
   tickets: { label: "Ticketliste", hint: "Bereich, Status, Stichwort" },
@@ -495,6 +516,7 @@ export const LIVE_KIND_LABELS: Record<LiveKind, { label: string; hint: string }>
     label: "Zuständigkeiten",
     hint: "Wer für eine Software, ein Laufwerk oder ein Team zuständig ist",
   },
+  dns: { label: "DNS-Zone", hint: "Einträge einer Zone mit Stand aus dem DNS-Abgleich" },
 };
 
 export interface LiveAttrs {
@@ -509,6 +531,9 @@ export interface LiveAttrs {
   months?: 3 | 6 | 12 | null;
   /** Zuständigkeiten: Eintrag (Software, Laufwerk oder Team) */
   subject?: number | null;
+  /** DNS-Zone: Zone und Typ (Name über `q`) */
+  zone?: number | null;
+  rtype?: (typeof LIVE_DNS_TYPES)[number] | null;
 }
 
 export interface LiveRow {
@@ -546,6 +571,8 @@ export interface LiveOptions {
   projects: { id: number; name: string }[];
   /** Einträge der Zuständigkeiten (nur für die IT) */
   subjects?: { id: number; name: string }[];
+  /** DNS-Zonen (nur mit Recht „Netz“) */
+  zones?: { id: number; name: string }[];
 }
 
 export function fetchLiveData(attrs: LiveAttrs): Promise<LiveData> {

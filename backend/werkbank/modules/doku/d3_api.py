@@ -37,7 +37,7 @@ from werkbank.modules.doku.access import (
     space_pages,
     visible_page,
 )
-from werkbank.modules.doku.content import LIVE_KINDS, REF_KINDS
+from werkbank.modules.doku.content import LIVE_DNS_TYPES, LIVE_KINDS, REF_KINDS
 from werkbank.modules.doku.models import (
     ROLE_NONE,
     ROLE_READ,
@@ -420,6 +420,8 @@ class LiveIn(BaseModel):
     project: int | None = Field(default=None, gt=0)
     months: Literal[3, 6, 12] | None = None
     subject: int | None = Field(default=None, gt=0, le=2_000_000_000, strict=True)
+    zone: int | None = Field(default=None, gt=0, le=2_000_000_000, strict=True)
+    rtype: Literal[LIVE_DNS_TYPES] | None = None  # type: ignore[valid-type]
 
 
 class LiveOut(BaseModel):

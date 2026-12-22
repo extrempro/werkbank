@@ -30,10 +30,16 @@ REF_KINDS = (
     "bestandteil",
     "laufwerk",
     "team",
+    # IT-Bestand, Netz: DNS-Zone, Eintrag einer Zone, öffentliche IP-Adresse
+    "zone",
+    "dnseintrag",
+    "ip",
 )
 # Kennung eines Verweises: nur ASCII-Ziffern ohne führende Null
 REF_ID = re.compile(r"[1-9][0-9]{0,11}")
-LIVE_KINDS = ("tickets", "geraete", "projekt", "vertraege", "zustaendigkeiten")
+LIVE_KINDS = ("tickets", "geraete", "projekt", "vertraege", "zustaendigkeiten", "dns")
+# Typen, nach denen der Live-Baustein „DNS-Zone“ filtern kann
+LIVE_DNS_TYPES = ("A", "AAAA", "CNAME", "MX", "TXT", "SPF", "CAA", "NS", "SRV", "PTR", "SOA")
 CALLOUT_KINDS = ("info", "warnung", "erfolg")
 
 
@@ -135,6 +141,9 @@ _NODES: dict[str, dict[str, Any]] = {
         "project": _opt_id,
         "months": lambda v: v is None or v in (3, 6, 12),
         "subject": _opt_id,
+        # DNS-Zone: Zone und Filter nach Typ (Name über `q`)
+        "zone": _opt_id,
+        "rtype": lambda v: v is None or v in LIVE_DNS_TYPES,
     },
     "bitwarden": {"items": _valid_vault_items},
     # Inhaltsverzeichnis: Überschriften bis Ebene, nummeriert

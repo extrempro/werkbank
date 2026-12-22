@@ -41,6 +41,9 @@ KIND_LABELS = {
     "bestandteil": "Bestandteil einer Software",
     "laufwerk": "Laufwerk",
     "team": "Team",
+    "zone": "DNS-Zone",
+    "dnseintrag": "DNS-Eintrag",
+    "ip": "Öffentliche IP-Adresse",
 }
 
 TICKET_STATUS = {
@@ -62,6 +65,8 @@ PROJECT_STATUS = {
 INVENTORY_ROLES = (Role.INVENTORY_READER, Role.INVENTORY_EDITOR)
 PROJECT_ROLES = (Role.PROJECTS_READER, Role.PROJECTS_EDITOR)
 BUDGET_ROLES = (Role.BUDGET_READER, Role.BUDGET_EDITOR, Role.BUDGET_MANAGER)
+NETZ_ROLES = (Role.NETZ_READER, Role.NETZ_EDITOR)
+NETZ_KINDS = ("zone", "dnseintrag", "ip", "dns")
 
 
 def _pairs(rows: Any) -> dict[Any, Any]:
@@ -131,12 +136,18 @@ class Rights:
             return self.projects
         if kind in ("vertrag", "vertraege"):
             return self.budget
+        if kind in NETZ_KINDS:
+            return self.netz
         if kind in ("laufwerk", "team", "zustaendigkeiten"):
             # Zuständigkeiten sieht nur die IT (wie im IT-Bestand)
             return self.inventory or self.software
         # Software: den Namen sieht jede Person, die die Seite sieht (entschieden); Angaben zur
         # Software nur mit „Software lesen“
         return kind in ("software", "bestandteil")
+
+    @property
+    def netz(self) -> bool:
+        return self.user.has_any_role(*NETZ_ROLES)
 
     @property
     def software(self) -> bool:
@@ -478,6 +489,122 @@ def _resolve_responsibility(kind: str) -> Callable[[Rights, list[int]], dict[str
     return resolve_kind
 
 
+# --- Netz ----------------------------------------------------------------------------------
+
+# Stand eines DNS-Eintrags wie in der Zone (network/api.STATUS_TEXT)
+DNS_STATUS = {
+    "ok": "stimmt",
+    "abweichend": "abweichend",
+    "fehlt": "fehlt",
+    "fehler": "Fehler bei der Abfrage",
+    "inaktiv": "nicht aktiv",
+    "ohne_pruefung": "ohne Prüfung",
+    "offen": "noch nicht geprüft",
+}
+
+
+def _record_state(record: Any, zone: Any, status: dict[str, tuple[str, bool]]) -> str:
+    """Stand eines Eintrags aus dem letzten Abgleich als Text."""
+    from werkbank.modules.monitoring.compare import CHECKED_TYPES
+    from werkbank.modules.network.models import CHECK_NONE
+    from werkbank.modules.network.service import key_of
+
+    if zone.check == CHECK_NONE or not record.checked or record.type not in CHECKED_TYPES:
+        return DNS_STATUS["ohne_pruefung"]
+    state, accepted = status.get(key_of(record, zone.name), ("offen", False))
+    text = DNS_STATUS.get(state, state)
+    return f"{text} (bewusst so gelassen)" if accepted else text
+
+
+def _resolve_zone(rights: Rights, ids: list[int]) -> dict[str, RefOut]:
+    from werkbank.modules.monitoring.compare import PROBLEMS
+    from werkbank.modules.network.models import CHECK_NONE, KIND_INTERNAL, NetRecord, NetZone
+    from werkbank.modules.network.service import key_of, status_by_key
+
+    zones = rights.db.scalars(select(NetZone).where(NetZone.id.in_(ids))).all()
+    status = status_by_key(rights.db)
+    result: dict[str, RefOut] = {}
+    for zone in zones:
+        problems = 0
+        if zone.check != CHECK_NONE:
+            keys = {
+                key_of(record, zone.name)
+                for record in rights.db.scalars(
+                    select(NetRecord).where(NetRecord.zone_id == zone.id)
+                )
+                if record.checked
+            }
+            problems = sum(
+                1
+                for key in keys
+                if status.get(key, ("", False))[0] in PROBLEMS and not status[key][1]
+            )
+        result[str(zone.id)] = RefOut(
+            "zone",
+            str(zone.id),
+            True,
+            True,
+            zone.name,
+            "ohne Prüfung"
+            if zone.check == CHECK_NONE
+            else (f"{problems} Abweichungen" if problems != 1 else "1 Abweichung")
+            if problems
+            else "stimmt",
+            "interne Zone" if zone.kind == KIND_INTERNAL else "öffentliche Zone",
+            f"/bestand/netz/dns/{zone.id}",
+        )
+    return result
+
+
+def _resolve_record(rights: Rights, ids: list[int]) -> dict[str, RefOut]:
+    from werkbank.modules.network.models import NetRecord, NetZone
+    from werkbank.modules.network.service import fqdn_of, status_by_key
+
+    rows = rights.db.execute(
+        select(NetRecord, NetZone)
+        .join(NetZone, NetZone.id == NetRecord.zone_id)
+        .where(NetRecord.id.in_(ids))
+    ).all()
+    status = status_by_key(rights.db) if rows else {}
+    return {
+        str(record.id): RefOut(
+            "dnseintrag",
+            str(record.id),
+            True,
+            True,
+            f"{fqdn_of(record.name, zone.name)} · {record.type}",
+            _record_state(record, zone, status) if record.active else DNS_STATUS["inaktiv"],
+            record.value[:120],
+            f"/bestand/netz/dns/{zone.id}?auswahl={record.id}",
+        )
+        for record, zone in rows
+    }
+
+
+def _resolve_ip(rights: Rights, ids: list[int]) -> dict[str, RefOut]:
+    from werkbank.modules.network.ips import PURPOSE_TEXT
+    from werkbank.modules.network.models import NetIpAddress, NetIpBlock
+
+    rows = rights.db.execute(
+        select(NetIpAddress, NetIpBlock.cidr)
+        .join(NetIpBlock, NetIpBlock.id == NetIpAddress.block_id)
+        .where(NetIpAddress.id.in_(ids))
+    ).all()
+    return {
+        str(item.id): RefOut(
+            "ip",
+            str(item.id),
+            True,
+            True,
+            item.address,
+            item.service or PURPOSE_TEXT.get(item.purpose, item.purpose),
+            f"{PURPOSE_TEXT.get(item.purpose, item.purpose)} · Block {cidr}",
+            f"/bestand/netz/ips?auswahl=ip-{item.id}",
+        )
+        for item, cidr in rows
+    }
+
+
 RESOLVERS: dict[str, Callable[[Rights, list[int]], dict[str, RefOut]]] = {
     "ticket": _resolve_ticket,
     "hardware": _resolve_hardware,
@@ -490,6 +617,9 @@ RESOLVERS: dict[str, Callable[[Rights, list[int]], dict[str, RefOut]]] = {
     "bestandteil": _resolve_component,
     "laufwerk": _resolve_responsibility("laufwerk"),
     "team": _resolve_responsibility("team"),
+    "zone": _resolve_zone,
+    "dnseintrag": _resolve_record,
+    "ip": _resolve_ip,
 }
 
 
@@ -647,6 +777,58 @@ def search(rights: Rights, kind: str, query: str) -> list[RefOut]:
                 .limit(SEARCH_HITS)
             )
         )
+    elif kind == "zone":
+        from werkbank.modules.network.models import NetZone
+
+        ids = list(
+            db.scalars(
+                select(NetZone.id)
+                .where(NetZone.name.ilike(like))
+                .order_by(NetZone.name)
+                .limit(SEARCH_HITS)
+            )
+        )
+    elif kind == "dnseintrag":
+        from werkbank.modules.network.models import NetRecord, NetZone
+
+        # „www.example.com“ findet den Eintrag „www“ der Zone „example.com“
+        name_part, _, zone_part = query.lower().partition(".")
+        cond = or_(
+            NetRecord.name.ilike(like),
+            NetRecord.value.ilike(like),
+            NetZone.name.ilike(like),
+        )
+        if zone_part:
+            cond = or_(
+                cond,
+                (NetRecord.name == name_part) & NetZone.name.ilike(_like(zone_part)),
+            )
+        ids = list(
+            db.scalars(
+                select(NetRecord.id)
+                .join(NetZone, NetZone.id == NetRecord.zone_id)
+                .where(cond)
+                .order_by(NetZone.name, NetRecord.name, NetRecord.type)
+                .limit(SEARCH_HITS)
+            )
+        )
+    elif kind == "ip":
+        from werkbank.modules.network.models import NetIpAddress
+
+        ids = list(
+            db.scalars(
+                select(NetIpAddress.id)
+                .where(
+                    or_(
+                        NetIpAddress.address.ilike(like),
+                        NetIpAddress.service.ilike(like),
+                        NetIpAddress.target.ilike(like),
+                    )
+                )
+                .order_by(NetIpAddress.address)
+                .limit(SEARCH_HITS)
+            )
+        )
     elif kind == "team":
         from werkbank.modules.responsibilities.models import Subject, Team
 
@@ -706,6 +888,8 @@ def live_data(rights: Rights, attrs: dict[str, Any]) -> LiveOut:
         return _live_project(rights, attrs)
     if kind == "zustaendigkeiten":
         return _live_responsibilities(rights, attrs)
+    if kind == "dns":
+        return _live_dns(rights, attrs)
     return _live_contracts(rights, attrs)
 
 
@@ -928,6 +1112,53 @@ def _live_responsibilities(rights: Rights, attrs: dict[str, Any]) -> LiveOut:
     )
 
 
+def _live_dns(rights: Rights, attrs: dict[str, Any]) -> LiveOut:
+    """Einträge einer DNS-Zone mit Stand aus dem letzten Abgleich, gefiltert nach Typ und Name."""
+    from werkbank.modules.doku.content import LIVE_DNS_TYPES
+    from werkbank.modules.network.models import NetRecord, NetZone
+    from werkbank.modules.network.service import status_by_key
+
+    zone_id = _int_or_none(attrs.get("zone"))
+    zone = rights.db.get(NetZone, zone_id) if zone_id else None
+    if zone is None:
+        return LiveOut("dns", True, note="Keine Zone gewählt oder die Zone gibt es nicht.")
+    stmt = select(NetRecord).where(NetRecord.zone_id == zone.id)
+    rtype = attrs.get("rtype")
+    if rtype in LIVE_DNS_TYPES:
+        stmt = stmt.where(NetRecord.type == rtype)
+    query = str(attrs.get("q") or "").strip()[:60]
+    if query:
+        stmt = stmt.where(NetRecord.name.ilike(_like(query)))
+    records = rights.db.scalars(
+        stmt.order_by(NetRecord.name != "@", NetRecord.name, NetRecord.type, NetRecord.id)
+    ).all()
+    status = status_by_key(rights.db)
+    parts = [zone.name]
+    if rtype in LIVE_DNS_TYPES:
+        parts.append(f"Typ {rtype}")
+    if query:
+        parts.append(f"Name „{query}“")
+    href = f"/bestand/netz/dns/{zone.id}"
+    return LiveOut(
+        "dns",
+        True,
+        " · ".join(parts),
+        [
+            {
+                "number": record.name,
+                "title": record.value[:300],
+                "status": _record_state(record, zone, status)
+                if record.active
+                else DNS_STATUS["inaktiv"],
+                "who": record.type,
+                "href": f"{href}?auswahl={record.id}",
+            }
+            for record in records[:LIVE_ROWS]
+        ],
+        note=f"{len(records) - LIVE_ROWS} weitere in der Zone" if len(records) > LIVE_ROWS else "",
+    )
+
+
 def live_options(rights: Rights) -> dict[str, Any]:
     """Auswahl für die Einstellungen der Live-Bausteine, je nach Rechten."""
     from werkbank.modules.inventory.models import (
@@ -947,6 +1178,7 @@ def live_options(rights: Rights) -> dict[str, Any]:
         "kinds": [],
         "projects": [],
         "subjects": [],
+        "zones": [],
     }
     if rights.ticket_areas:
         result["areas"] = [
@@ -990,6 +1222,13 @@ def live_options(rights: Rights) -> dict[str, Any]:
             {"id": i, "name": n}
             for i, n in db.execute(select(Project.id, Project.name).order_by(Project.name))
             if i in rights.project_ids
+        ]
+    if rights.netz:
+        from werkbank.modules.network.models import NetZone
+
+        result["zones"] = [
+            {"id": i, "name": n}
+            for i, n in db.execute(select(NetZone.id, NetZone.name).order_by(NetZone.name))
         ]
     if rights.allowed("zustaendigkeiten"):
         from werkbank.modules.responsibilities.models import Drive, Subject, Team
@@ -1042,6 +1281,16 @@ def referencing_pages(
         )
         cond = or_(
             exists,
+            func.jsonb_path_exists(
+                DokuPage.content,
+                cast(literal(live), JSONPATH),
+                literal({"n": int(ref_id)}, type_=JSONB),
+            ),
+        )
+    if kind == "zone":
+        live = '$.** ? (@.type == "liveBlock" && @.attrs.kind == "dns" && @.attrs.zone == $n)'
+        cond = or_(
+            cond,
             func.jsonb_path_exists(
                 DokuPage.content,
                 cast(literal(live), JSONPATH),

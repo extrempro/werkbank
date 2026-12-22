@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { ApiError, errorText } from "../../api";
 import { BackLink } from "../../components/BackLink";
+import { DokuBacklinks } from "../doku/DokuBacklinks";
 import { SelectionBar, useBulkRun, useSelection } from "../../components/Bulk";
 import { useConfirm } from "../../components/ConfirmDialog";
 import { DetailSheet } from "../../components/DetailSheet";
@@ -397,6 +398,7 @@ export function ZonePage({ id }: { id: number }) {
           </div>
         )}
       </dl>
+      <DokuBacklinks kind="zone" id={zone.id} />
       <h2>Einträge</h2>
       <FilterBar<Filter>
         search={{
@@ -676,6 +678,13 @@ export function ZonePage({ id }: { id: number }) {
                 reload();
               }}
             />
+            {selectedRecord && (
+              <DokuBacklinks
+                key={`doku-${selectedRecord.id}`}
+                kind="dnseintrag"
+                id={selectedRecord.id}
+              />
+            )}
           </div>
         </DetailSheet>
       )}
