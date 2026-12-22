@@ -518,8 +518,7 @@ test("Tickets: Mail wird Ticket, Antwort landet im selben Ticket, Notiz erzeugt 
 
   // „Weiterleiten“ am Eintrag: Symbol mittig neben dem Text
   const forwardButton = page
-    .locator(".row-button")
-    .filter({ hasText: "Weiterleiten" })
+    .getByRole("button", { name: "Weiterleiten", exact: true })
     .first();
   const misalign = await forwardButton.evaluate((button) => {
     const icon = button.querySelector(".icon")!.getBoundingClientRect();

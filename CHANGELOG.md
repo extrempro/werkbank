@@ -4,6 +4,13 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.307.1] – 2026-12-22
+
+### Geändert
+
+- **Abstände in Tickets (Schritt 2b, zweiter Bereich):** Lücken in Ticket-Liste und -Detail, Auswahlfeldern, Einstellungen, Bereich-Assistent, Upload-Liste und Erfolgen (Vitrine, Räume) auf die Stufen umgestellt; Zahl der alten Lücken in `Spacing.test.ts` von 288 auf 254 gesenkt.
+- **Knöpfe statt Textlinks:** In Ticket-Detail, Ticket-Leiste, Einstellungen (Arbeit, Mail, Rechte), Bereich-Assistent und Erfolgen sind die Aktionen `button-secondary`/`button-danger`/`button-ghost` statt `row-button`; „Weiterleiten“ am Eintrag hat volle Höhe (axe `target-size` neben der angehefteten Antwortleiste).
+
 ## [0.307.0] – 2026-12-22
 
 ### Hinzugefügt

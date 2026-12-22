@@ -267,7 +267,11 @@ function EntryItem({
       </p>
       <EntryContent number={ticket.number} entry={entry} text={text}>
         {long && (
-          <button type="button" className="row-button" onClick={() => setFull(!full)}>
+          <button
+            type="button"
+            className="button button-ghost button-dense"
+            onClick={() => setFull(!full)}
+          >
             {full ? "Nachricht kürzen" : "Ganze Nachricht anzeigen"}
           </button>
         )}
@@ -279,7 +283,11 @@ function EntryItem({
         )}
       </EntryContent>
       {onForward && (entry.kind === "inbound" || entry.kind === "reply") && (
-        <button type="button" className="row-button" onClick={() => onForward(entry)}>
+        <button
+          type="button"
+          className="button button-secondary with-icon"
+          onClick={() => onForward(entry)}
+        >
           <Icon name="weiterleiten" />
           Weiterleiten
         </button>
@@ -870,7 +878,7 @@ function Participants({
             {ticket.permissions.edit && (
               <button
                 type="button"
-                className="row-button"
+                className="button button-secondary button-danger button-dense"
                 disabled={busy}
                 aria-label={`${p.mail} entfernen`}
                 onClick={() =>

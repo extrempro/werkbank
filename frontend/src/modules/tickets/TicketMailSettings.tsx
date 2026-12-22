@@ -639,7 +639,7 @@ export function BlocksSection({ areaId, onMessage }: { areaId: number; onMessage
               <span className="mono">{block.value}</span>
               <button
                 type="button"
-                className="row-button"
+                className="button button-secondary button-danger button-dense"
                 aria-label={`Sperre für ${block.value} aufheben`}
                 onClick={() =>
                   ask(

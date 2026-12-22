@@ -257,7 +257,7 @@ export function CategoriesSection({ areaId, onMessage }: { areaId: number; onMes
               </label>
               <button
                 type="button"
-                className="row-button"
+                className="button button-secondary button-danger button-dense"
                 aria-label={`Kategorie ${item.name} löschen`}
                 onClick={() => askDelete(item, items)}
               >
@@ -375,7 +375,7 @@ export function SolutionTypesSection({
               </label>
               <button
                 type="button"
-                className="row-button"
+                className="button button-secondary button-danger button-dense"
                 aria-label={`Lösungsart ${item.name} löschen`}
                 onClick={() => askDelete(item, items)}
               >
@@ -719,12 +719,16 @@ export function TemplatesSection({ areaId, onMessage }: { areaId: number; onMess
                 <span className="small"> · {item.kind === "reply" ? "Antwort" : "Notiz"}</span>
               </span>
               <span>
-                <button type="button" className="row-button" onClick={() => startEdit(item)}>
+                <button
+                  type="button"
+                  className="button button-secondary button-dense"
+                  onClick={() => startEdit(item)}
+                >
                   Bearbeiten
                 </button>
                 <button
                   type="button"
-                  className="row-button"
+                  className="button button-secondary button-danger button-dense"
                   aria-label={`Textbaustein ${item.name} löschen`}
                   onClick={() => remove(item)}
                 >

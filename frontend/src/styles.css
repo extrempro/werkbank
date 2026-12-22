@@ -9623,7 +9623,7 @@ td > .budget-row-actions {
 
 .picker {
   display: grid;
-  gap: 6px;
+  gap: var(--abstand-2);
 }
 
 .picker-label {
@@ -15039,7 +15039,7 @@ input[type="file"] {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 6px var(--abstand-2);
+  gap: var(--abstand-2) var(--abstand-2);
 }
 
 .ticket-party {
@@ -15072,7 +15072,7 @@ input[type="file"] {
 .ticket-marker {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--abstand-2);
   font-weight: 700;
 }
 
@@ -15156,7 +15156,7 @@ html:has(.ticket-composer) {
 .ticket-note-button {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--abstand-2);
   border-color: var(--farbe-warn-rand-stark);
 }
 
@@ -15178,7 +15178,7 @@ html:has(.ticket-composer) {
 /* Empfänger beim Antworten (An, Cc) */
 .ticket-recipients {
   display: grid;
-  gap: 10px;
+  gap: var(--abstand-3);
 }
 
 .ticket-recipients .field {
@@ -15362,7 +15362,7 @@ html:has(.ticket-composer) {
 .ticket-note-label {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--abstand-2);
   font-weight: 700;
 }
 
@@ -15374,7 +15374,7 @@ html:has(.ticket-composer) {
 .ticket-reply-button {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--abstand-2);
   border-color: var(--farbe-info-rand);
 }
 
@@ -15504,7 +15504,7 @@ button.ticket-image-chip {
 .ticket-thumbs {
   display: flex;
   flex-wrap: wrap;
-  gap: 10px;
+  gap: var(--abstand-3);
 }
 
 .ticket-thumb {
@@ -15540,7 +15540,7 @@ button.ticket-image-chip {
 .ticket-files {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(250px, 100%), 1fr));
-  gap: 10px;
+  gap: var(--abstand-3);
 }
 
 .ticket-file {
@@ -15557,7 +15557,7 @@ button.ticket-image-chip {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 6px;
+  gap: var(--abstand-2);
   height: 120px;
   padding: 0;
   border: 0;
@@ -15596,7 +15596,7 @@ button.ticket-file-thumb {
 .ticket-file-actions {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: var(--abstand-2);
 }
 
 .ticket-file-actions .button {
@@ -15637,7 +15637,7 @@ button.ticket-file-thumb {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 6px;
+  gap: var(--abstand-2);
   min-width: 44px;
   min-height: 44px;
   padding: 0 14px;
@@ -15705,7 +15705,7 @@ button.ticket-file-thumb {
 .ticket-text-head {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: var(--abstand-3);
 }
 
 .ticket-text-head h2 {
@@ -15914,7 +15914,7 @@ button.ticket-file-thumb {
   flex-wrap: wrap;
   justify-content: space-between;
   align-items: center;
-  gap: 6px var(--abstand-3);
+  gap: var(--abstand-2) var(--abstand-3);
   padding: var(--abstand-2) 0;
   border-bottom: 1px solid var(--farbe-trenner);
   overflow-wrap: anywhere;
@@ -15935,7 +15935,7 @@ button.ticket-file-thumb {
 .ticket-solution legend {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--abstand-2);
   margin-bottom: var(--abstand-1);
   padding: 0;
   font-weight: 600;
@@ -15995,7 +15995,7 @@ button.ticket-file-thumb {
 .ticket-merge[open] {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: var(--abstand-2);
 }
 
 .ticket-device input,
@@ -16064,7 +16064,7 @@ button.ticket-file-thumb {
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 6px var(--abstand-3);
+  gap: var(--abstand-2) var(--abstand-3);
   padding: var(--abstand-1) 0;
 }
 
@@ -16082,7 +16082,7 @@ button.ticket-file-thumb {
 .ticket-days {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--abstand-1) 14px;
+  gap: var(--abstand-1) var(--abstand-4);
   border: 0;
   padding: 0;
   margin: 0;
@@ -16135,7 +16135,7 @@ button.ticket-file-thumb {
 .ticket-merge {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: var(--abstand-2);
 }
 
 .ticket-facts-toggle > summary {
@@ -18830,7 +18830,7 @@ button.doku-thread-quote {
 .ticket-legend > span {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  gap: var(--abstand-1);
 }
 
 .ticket-legend .ticket-dot {
@@ -19342,7 +19342,7 @@ textarea.field-control {
 .combo-person {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: var(--abstand-3);
   min-width: 0;
   flex: 1 1 auto;
 }
@@ -19683,7 +19683,7 @@ textarea.field-control {
 .settings-checks {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 240px), 1fr));
-  gap: 0 20px;
+  gap: 0 var(--abstand-5);
   margin: var(--abstand-3) 0 0;
   padding: 0;
   border: 0;
@@ -19743,7 +19743,7 @@ textarea.field-control {
 .area-tag {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--abstand-2);
   font-weight: 600;
 }
 
@@ -20001,7 +20001,7 @@ textarea.field-control {
 .erfolg-spieler {
   display: flex;
   flex-wrap: wrap;
-  gap: 20px;
+  gap: var(--abstand-5);
   align-items: center;
   padding: 18px;
   border-radius: 14px;
@@ -20012,7 +20012,7 @@ textarea.field-control {
   flex: 1 1 260px;
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: var(--abstand-2);
 }
 
 .erfolg-spieler p {
@@ -20103,7 +20103,7 @@ textarea.field-control {
   position: relative;
   display: flex;
   flex-direction: column;
-  gap: 18px;
+  gap: var(--abstand-4);
   padding: var(--abstand-3) clamp(12px, 6%, 56px) 22px;
   border-inline: 10px solid #2a3243;
   overflow: hidden;
@@ -20294,7 +20294,7 @@ textarea.field-control {
 }
 
 .vitrine-klein .vitrine-boden {
-  gap: 6px;
+  gap: var(--abstand-2);
 }
 
 /* Trennzeichen nur für den Namen des Knopfs (inline, damit keine Leerzeichen entstehen) */
@@ -20357,7 +20357,7 @@ textarea.field-control {
 .vitrine-bereich {
   display: flex;
   flex-wrap: wrap;
-  gap: 20px;
+  gap: var(--abstand-5);
   align-items: flex-start;
 }
 
@@ -20370,7 +20370,7 @@ textarea.field-control {
   flex: 1 1 260px;
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: var(--abstand-3);
   padding: var(--abstand-4);
   border-radius: 14px;
   background: rgba(255, 255, 255, 0.06);
@@ -20432,7 +20432,7 @@ textarea.field-control {
   min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: var(--abstand-2);
 }
 
 .erfolg-karte-text p {
@@ -20442,7 +20442,7 @@ textarea.field-control {
 .erfolg-karte-kopf {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--abstand-1) 10px;
+  gap: var(--abstand-1) var(--abstand-3);
   align-items: baseline;
   justify-content: space-between;
 }
@@ -20463,18 +20463,10 @@ textarea.field-control {
   gap: var(--abstand-1) var(--abstand-3);
 }
 
-.erfolg-raum .row-button {
-  color: #9cc3ff;
-}
-
-.erfolg-raum .row-button:disabled {
-  color: #8a93a3;
-}
-
 .erfolg-leiter {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(76px, 1fr));
-  gap: 6px;
+  gap: var(--abstand-2);
   margin-top: 6px;
 }
 
@@ -20495,7 +20487,7 @@ textarea.field-control {
 .erfolg-kranz {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
-  gap: 10px;
+  gap: var(--abstand-3);
 }
 
 .erfolg-kranz li {
@@ -23237,7 +23229,7 @@ body.is-resizing * {
 
 .ticket-upload-list {
   display: grid;
-  gap: 6px;
+  gap: var(--abstand-2);
 }
 
 .ticket-upload-list .file-drop-card {
