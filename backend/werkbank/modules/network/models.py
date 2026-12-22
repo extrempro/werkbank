@@ -30,10 +30,12 @@ from werkbank.modules.budget import models as _budget_models  # noqa: F401
 KIND_PUBLIC = "oeffentlich"
 KIND_INTERNAL = "intern"
 KINDS: tuple[str, ...] = (KIND_PUBLIC, KIND_INTERNAL)
-# Worüber der Abgleich prüft: öffentlicher Resolver oder gar nicht (nur dokumentiert)
+# Worüber der Abgleich prüft: öffentlicher Resolver, interne DNS-Server oder gar nicht
 CHECK_PUBLIC = "oeffentlich"
+# Über die internen DNS-Server aus der Verwaltung (z. B. Domänencontroller)
+CHECK_INTERNAL = "intern"
 CHECK_NONE = "keine"
-CHECKS: tuple[str, ...] = (CHECK_PUBLIC, CHECK_NONE)
+CHECKS: tuple[str, ...] = (CHECK_PUBLIC, CHECK_INTERNAL, CHECK_NONE)
 
 NAME_MAX = 253
 VALUE_MAX = 4000

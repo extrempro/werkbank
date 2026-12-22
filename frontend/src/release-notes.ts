@@ -40,6 +40,56 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.303.0",
+    date: "2026-12-22",
+    summary: "Der DNS-Abgleich prüft jetzt auch interne Zonen auf deinen eigenen DNS-Servern.",
+    sections: [
+      {
+        area: "IT-Bestand",
+        entries: [
+          "Interne Zonen kannst du jetzt prüfen lassen: Wähl bei der Zone „intern“ und als Prüfung „interne DNS-Server“. Ihre Namen gehen nie an einen öffentlichen Resolver.",
+          "Im DNS-Abgleich steht bei internen Einträgen, was die DNS-Server antworten. Antworten deine zwei Server unterschiedlich, zählt der Eintrag als abweichend, und du siehst die Antwort des zweiten Servers.",
+          "Bei internen Zonen heißt die Übernahme „Stand der DNS-Server übernehmen“.",
+          "In der Gegenüberstellung beim Prüfen stehen beide Seiten jetzt oben bündig.",
+        ],
+        images: [
+          {
+            file: "0.303.0-zone-intern-vorher.webp",
+            label: "Vorher",
+            alt: "Formular „Zone anlegen“ mit Art „intern“ und dem Hinweis, dass interne Zonen nicht geprüft werden",
+          },
+          {
+            file: "0.303.0-zone-intern-nachher.webp",
+            label: "Nachher",
+            alt: "Formular „Zone anlegen“ mit Art „intern“ und der Prüfung „interne DNS-Server“ oder „ohne Prüfung“",
+          },
+          {
+            file: "0.303.0-dns-abgleich-intern.webp",
+            alt: "Gegenüberstellung im DNS-Abgleich: Soll 10.0.2.30, DNS-Server (intern) 10.0.2.31, darunter „Zweiter Server: kein Eintrag“",
+          },
+        ],
+      },
+      {
+        area: "Verwaltung",
+        entries: [
+          "Unter Verbindungen › DNS-Abgleich trägst du bis zu zwei interne DNS-Server als IP-Adresse ein, zum Beispiel deine Domänencontroller. „DNS-Server prüfen“ zeigt dir, ob sie antworten.",
+        ],
+        images: [
+          {
+            file: "0.303.0-dns-einstellungen-vorher.webp",
+            label: "Vorher",
+            alt: "Abschnitt DNS-Abgleich mit Resolver, TTL-Vergleich und Schalter",
+          },
+          {
+            file: "0.303.0-dns-einstellungen-nachher.webp",
+            label: "Nachher",
+            alt: "Abschnitt DNS-Abgleich mit zusätzlich „Interner DNS-Server 1“ 10.0.0.10, „Interner DNS-Server 2“ 10.0.0.11 und dem Knopf „DNS-Server prüfen“",
+          },
+        ],
+      },
+    ],
+  },
+  {
     version: "0.302.1",
     date: "2026-12-22",
     summary: "Knöpfe und Felder stehen nicht mehr aneinander.",

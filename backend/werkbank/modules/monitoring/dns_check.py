@@ -37,6 +37,7 @@ from werkbank.modules.monitoring.compare import (
 )
 from werkbank.modules.monitoring.dnswire import WireError, parse_response
 from werkbank.modules.monitoring.models import MonDnsAccepted, MonDnsRow, MonDnsRun
+from werkbank.modules.network.internal_dns import Transport
 from werkbank.modules.tools.net import RESOLVERS, Fetcher, NetError, dns_query, http_fetch
 
 logger = logging.getLogger(__name__)
@@ -59,6 +60,8 @@ NXDOMAIN = 3
 class DnsCheckConfig:
     resolver: str
     compare_ttl: bool
+    # Interne DNS-Server (IP-Adressen, höchstens zwei) für Zonen mit Prüfung „intern“
+    internal_servers: tuple[str, ...] = ()
 
 
 def stored_config(db: Session) -> dict[str, Any]:
@@ -77,7 +80,21 @@ def load_config(
     return DnsCheckConfig(
         resolver=resolver if resolver in RESOLVERS else DEFAULT_RESOLVER,
         compare_ttl=stored.get("compare_ttl") is not False,
+        internal_servers=internal_servers(stored),
     )
+
+
+def internal_servers(stored: dict[str, Any]) -> tuple[str, ...]:
+    """Gespeicherte interne Server, nur gültige Adressen, höchstens zwei."""
+    from werkbank.modules.network.internal_dns import MAX_SERVERS, server_problem
+
+    raw = stored.get("internal_servers")
+    values = (
+        [str(item).strip() for item in raw if isinstance(item, str)]
+        if isinstance(raw, list)
+        else []
+    )
+    return tuple(value for value in values if server_problem(value) is None)[:MAX_SERVERS]
 
 
 @dataclass
@@ -90,7 +107,7 @@ class Soll:
 
 def load_soll(db: Session) -> Soll:
     """Zonen mit Prüfung über den öffentlichen Resolver und ihre geprüften Einträge."""
-    from werkbank.modules.network.models import CHECK_PUBLIC, NetRecord, NetZone
+    from werkbank.modules.network.models import CHECK_INTERNAL, CHECK_PUBLIC, NetRecord, NetZone
 
     zones = list(db.scalars(select(NetZone).order_by(NetZone.name)))
     records = list(
@@ -107,7 +124,8 @@ def load_soll(db: Session) -> Soll:
                 "id": zone.id,
                 "name": zone.name,
                 "default_ttl": zone.default_ttl,
-                "status": "active" if zone.check == CHECK_PUBLIC else "inactive",
+                "status": "active" if zone.check in (CHECK_PUBLIC, CHECK_INTERNAL) else "inactive",
+                "source": "intern" if zone.check == CHECK_INTERNAL else "oeffentlich",
             }
             for zone in zones
         ],
@@ -154,6 +172,62 @@ def resolve(fetch: Fetcher, resolver: str, fqdn: str, type_name: str) -> PublicA
     return PublicAnswer(error="Keine Antwort.")
 
 
+def resolve_internal(transport: Transport, server: str, fqdn: str, type_name: str) -> PublicAnswer:
+    """Antwort eines internen DNS-Servers; eine Wiederholung bei Netzfehlern."""
+    from werkbank.modules.network.internal_dns import query_with_id
+
+    for attempt in range(2):
+        try:
+            _, query = query_with_id(fqdn, type_name)
+            response = parse_response(transport(server, query))
+        except (NetError, WireError) as error:
+            if attempt == 0:
+                time.sleep(0.3)
+                continue
+            return PublicAnswer(error=str(error))
+        if response.rcode in RCODE_NAMES:
+            return PublicAnswer(error=f"{server} meldet {RCODE_NAMES[response.rcode]}.")
+        if response.rcode not in (0, NXDOMAIN):
+            return PublicAnswer(error=f"{server} meldet Fehler {response.rcode}.")
+        own = [answer for answer in response.answers if strip_dot(answer.name) == fqdn]
+        matching = [answer for answer in own if answer.type == type_name]
+        cname = next((answer.data for answer in own if answer.type == "CNAME"), None)
+        return PublicAnswer(
+            values=[answer.data for answer in matching],
+            ttl=matching[0].ttl if matching else None,
+            cname=strip_dot(cname) if cname and type_name != "CNAME" else None,
+        )
+    return PublicAnswer(error="Keine Antwort.")
+
+
+def ask_internal(
+    transport: Transport, servers: tuple[str, ...], fqdn: str, type_name: str
+) -> tuple[PublicAnswer, list[str] | None, str | None]:
+    """Fragt alle internen Server. Liefert die Antwort zum Vergleich, die abweichende Antwort des
+    zweiten Servers (sonst None) und einen Hinweis."""
+    if not servers:
+        return PublicAnswer(error="Es sind keine internen DNS-Server eingetragen."), None, None
+    answers = [(server, resolve_internal(transport, server, fqdn, type_name)) for server in servers]
+    usable = [(server, answer) for server, answer in answers if answer.error is None]
+    if not usable:
+        return answers[0][1], None, None
+    first_server, first = usable[0]
+    note: str | None = None
+    second: list[str] | None = None
+    failed = [server for server, answer in answers if answer.error is not None]
+    if failed:
+        note = f"{', '.join(failed)} antwortet nicht; verglichen mit {first_server}."
+    elif len(usable) > 1:
+        other_server, other = usable[1]
+        if sorted(other.values) != sorted(first.values):
+            second = list(other.values)
+            note = (
+                f"Die DNS-Server antworten unterschiedlich: {first_server} und {other_server}. "
+                "Die Replikation ist womöglich noch nicht durch."
+            )
+    return first, second, note
+
+
 @dataclass
 class CheckResult:
     rows: list[Row]
@@ -171,14 +245,36 @@ def _ttl(record: dict[str, Any], zone: dict[str, Any] | None) -> int | None:
     return None
 
 
-def run_check(config: DnsCheckConfig, soll: Soll, *, fetch: Fetcher = http_fetch) -> CheckResult:
-    """Ein Abgleich der Einträge aus `soll`."""
+def _in_child_zone(fqdn: str, own: str, zone_names: set[str]) -> bool:
+    """Liegt der Name in einer anderen Zone, die spezifischer ist als die eigene?"""
+    name = fqdn.lower()
+    return any(
+        len(other) > len(own) and (name == other or name.endswith("." + other))
+        for other in zone_names
+        if other != own
+    )
+
+
+def run_check(
+    config: DnsCheckConfig,
+    soll: Soll,
+    *,
+    fetch: Fetcher = http_fetch,
+    transport: Transport | None = None,
+) -> CheckResult:
+    """Ein Abgleich der Einträge aus `soll`. Öffentliche Zonen fragt der Resolver, interne Zonen
+    die internen DNS-Server; Reverse-Zonen privater Adressen nur intern."""
+    from werkbank.modules.network.internal_dns import udp_tcp_transport
+
+    send = transport or udp_tcp_transport
     all_zones = soll.zones
     zones = [
         zone
         for zone in all_zones
         if zone.get("status", "active") == "active"
-        and not is_private_reverse_zone(str(zone.get("name", "")))
+        and (
+            zone.get("source") == "intern" or not is_private_reverse_zone(str(zone.get("name", "")))
+        )
     ]
     zone_by_id = {zone["id"]: zone for zone in zones if isinstance(zone.get("id"), int)}
     records = [
@@ -199,6 +295,10 @@ def run_check(config: DnsCheckConfig, soll: Soll, *, fetch: Fetcher = http_fetch
         fqdn = record_fqdn(record)
         if excluded_by_delegation(fqdn, type_name, delegations):
             continue
+        if _in_child_zone(fqdn, strip_dot(str(record["zone"].get("name", ""))), zone_names):
+            # Gehört zu einer eigenen, spezifischeren Zone (z. B. interne Unterzone): dort prüfen,
+            # damit sich öffentliche und interne Einträge nie vermischen
+            continue
         if type_name not in CHECKED_TYPES:
             skipped[type_name] = skipped.get(type_name, 0) + 1
             continue
@@ -210,11 +310,13 @@ def run_check(config: DnsCheckConfig, soll: Soll, *, fetch: Fetcher = http_fetch
 
     keys = sorted(places)
 
-    def ask(key: str) -> tuple[str, PublicAnswer]:
-        fqdn, type_name, _ = places[key]
-        return key, resolve(fetch, config.resolver, fqdn, type_name)
+    def ask(key: str) -> tuple[str, tuple[PublicAnswer, list[str] | None, str | None]]:
+        fqdn, type_name, zone = places[key]
+        if zone.get("source") == "intern":
+            return key, ask_internal(send, config.internal_servers, fqdn, type_name)
+        return key, (resolve(fetch, config.resolver, fqdn, type_name), None, None)
 
-    answers: dict[str, PublicAnswer] = {}
+    answers: dict[str, tuple[PublicAnswer, list[str] | None, str | None]] = {}
     if keys:
         with ThreadPoolExecutor(max_workers=min(PARALLEL, len(keys))) as pool:
             answers = dict(pool.map(ask, keys))
@@ -225,19 +327,27 @@ def run_check(config: DnsCheckConfig, soll: Soll, *, fetch: Fetcher = http_fetch
         mine = expected.get(key, [])
         first = (mine or inactive.get(key) or [{}])[0]
         url = first.get("link")
-        rows.append(
-            build_row(
-                fqdn=fqdn,
-                type_name=type_name,
-                zone=strip_dot(str(zone.get("name", ""))),
-                expected=[str(record.get("value", "")) for record in mine],
-                inactive=[str(record.get("value", "")) for record in inactive.get(key, [])],
-                answer=answers[key],
-                configured_ttl=_ttl(first, zone),
-                compare_ttl=config.compare_ttl,
-                netbox_url=url if isinstance(url, str) and url.startswith("/bestand/") else None,
-            )
+        answer, second, note = answers[key]
+        row = build_row(
+            fqdn=fqdn,
+            type_name=type_name,
+            zone=strip_dot(str(zone.get("name", ""))),
+            expected=[str(record.get("value", "")) for record in mine],
+            inactive=[str(record.get("value", "")) for record in inactive.get(key, [])],
+            answer=answer,
+            configured_ttl=_ttl(first, zone),
+            compare_ttl=config.compare_ttl,
+            netbox_url=url if isinstance(url, str) and url.startswith("/bestand/") else None,
+            source="intern" if zone.get("source") == "intern" else "oeffentlich",
         )
+        if note:
+            row.notes.append(note)
+        if second is not None:
+            row.second = second
+            # Unterschied zwischen den Servern zählt als Abweichung (Hinweis steht dabei)
+            if row.status == "ok":
+                row.status = "abweichend"
+        rows.append(row)
     return CheckResult(
         rows=rows,
         zones=len(zones),
@@ -313,6 +423,8 @@ def record_run(
                         "extra": row.extra,
                         "notes": row.notes,
                         "netbox_url": row.netbox_url,
+                        "source": row.source,
+                        "second": row.second,
                     },
                 )
             )

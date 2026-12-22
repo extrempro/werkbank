@@ -3008,11 +3008,11 @@ export const AREAS: readonly Area[] = [
                   ["öffentlich", "die Zone ist im Internet sichtbar"],
                   [
                     "intern",
-                    "die Zone gibt es nur im eigenen Netz; ihre Namen gehen nie an einen öffentlichen Resolver, sie ist deshalb „ohne Prüfung“",
+                    "die Zone gibt es nur im eigenen Netz; ihre Namen gehen nie an einen öffentlichen Resolver",
                   ],
                   [
                     "Prüfung",
-                    "„öffentlicher Resolver“: der DNS-Abgleich fragt das öffentliche DNS; „ohne Prüfung“: die Zone ist nur dokumentiert",
+                    "„öffentlicher Resolver“ (öffentliche Zonen): der DNS-Abgleich fragt das öffentliche DNS; „interne DNS-Server“ (interne Zonen): er fragt die DNS-Server aus der Verwaltung, z. B. die Domänencontroller; „ohne Prüfung“: die Zone ist nur dokumentiert",
                   ],
                   ["TTL", "wie lange andere eine Antwort zwischenspeichern dürfen, in Sekunden"],
                   ["@", "steht für die Zone selbst, z. B. example.com"],
@@ -3044,20 +3044,20 @@ export const AREAS: readonly Area[] = [
             blocks: [
               {
                 kind: "text",
-                text: "Alle 4 Stunden prüft die Werkbank, ob jeder aktive, zu prüfende Eintrag einer Zone mit Prüfung öffentlich genau so im DNS steht. Gesucht wird nichts Neues: Was im DNS steht, aber nicht in der Zone, fällt nur auf, wenn es denselben Namen und Typ betrifft.",
+                text: "Alle 4 Stunden prüft die Werkbank, ob jeder aktive, zu prüfende Eintrag einer Zone mit Prüfung genau so im DNS steht: öffentliche Zonen im öffentlichen DNS, interne Zonen auf den internen DNS-Servern. Gesucht wird nichts Neues: Was im DNS steht, aber nicht in der Zone, fällt nur auf, wenn es denselben Namen und Typ betrifft.",
               },
               {
                 kind: "terms",
                 items: [
-                  ["in Ordnung", "öffentlich steht genau, was in der Zone steht"],
+                  ["in Ordnung", "im DNS steht genau, was in der Zone steht"],
                   [
                     "abweichend",
-                    "öffentlich steht etwas anderes oder zusätzlich etwas; bei eingeschaltetem TTL-Vergleich auch eine größere TTL",
+                    "im DNS steht etwas anderes oder zusätzlich etwas; bei eingeschaltetem TTL-Vergleich auch eine größere TTL; intern auch, wenn die beiden DNS-Server unterschiedlich antworten",
                   ],
-                  ["fehlt öffentlich", "den Eintrag gibt es im öffentlichen DNS nicht"],
+                  ["fehlt im DNS", "den Eintrag gibt es im DNS nicht"],
                   [
                     "Fehler",
-                    "die öffentliche Abfrage ging nicht, z. B. keine Antwort des Resolvers",
+                    "die Abfrage ging nicht, z. B. keine Antwort des Resolvers oder der DNS-Server",
                   ],
                   ["inaktiv", "in der Zone nicht aktiv; öffentlich wie erwartet nicht vorhanden"],
                 ],
@@ -3067,9 +3067,10 @@ export const AREAS: readonly Area[] = [
                 items: [
                   "Die Filter über der Liste: „Probleme“ zeigt abweichende, fehlende und fehlerhafte Einträge, „Neu“ nur die, die beim letzten Lauf dazukamen, „Bewusst so gelassen“ die bewusst so gelassenen, „Alle“ alles. Das Suchfeld filtert nach Name, Zone, Typ und Wert.",
                   "Ein Klick auf einen Eintrag öffnet ein Blatt von rechts: Soll (Werkbank) und öffentlich nebeneinander, Name und Werte zum Kopieren und „Zum Eintrag in der Zone“. Mit den Pfeiltasten blätterst du, Esc oder Zurück im Browser schließt das Blatt.",
-                  "Wer „Pflegen“ hat, kann eine Abweichung auf zwei Arten auflösen: Ist der Eintrag beim Anbieter falsch, korrigierst du ihn dort; ist die Zone in der Werkbank veraltet, übernimmt „Öffentlichen Stand übernehmen“ die öffentlichen Werte in die Zone. Fehlt ein Eintrag öffentlich, setzt diese Aktion ihn auf „nicht aktiv“.",
+                  "Wer „Pflegen“ hat, kann eine Abweichung auf zwei Arten auflösen: Ist der Eintrag beim Anbieter falsch, korrigierst du ihn dort; ist die Zone in der Werkbank veraltet, übernimmt „Öffentlichen Stand übernehmen“ (intern: „Stand der DNS-Server übernehmen“) die Werte aus dem DNS in die Zone. Fehlt ein Eintrag im DNS, setzt diese Aktion ihn auf „nicht aktiv“.",
                   "„Bewusst so lassen“ mit einem Grund lässt eine gewollte Abweichung stehen. Sie zählt dann nicht mehr als Problem und meldet sich nicht in der Glocke, bis sich Stand oder Werte ändern. „Wieder öffnen“ hebt das auf.",
-                  "Nicht geprüft werden Zonen ohne Prüfung, Reverse-Zonen privater Adressen, Einträge mit ausgeschaltetem „Im Abgleich prüfen“ und Typen, die der Abgleich nicht kennt.",
+                  "Interne Zonen mit zwei DNS-Servern: Antworten die beiden unterschiedlich, zählt der Eintrag als abweichend, und im Blatt steht die Antwort des zweiten Servers. Oft ist dann nur die Replikation noch nicht durch. Antwortet ein Server nicht, vergleicht die Werkbank mit dem anderen und sagt das im Hinweis.",
+                  "Nicht geprüft werden Zonen ohne Prüfung, Reverse-Zonen privater Adressen über den öffentlichen Resolver (intern schon), Einträge mit ausgeschaltetem „Im Abgleich prüfen“ und Typen, die der Abgleich nicht kennt.",
                 ],
               },
               {
@@ -3088,6 +3089,7 @@ export const AREAS: readonly Area[] = [
                 kind: "steps",
                 items: [
                   "Öffne Verwaltung › Verbindungen › DNS-Abgleich. Wähle den öffentlichen Resolver, lege fest, ob die TTL verglichen wird, hake „DNS-Abgleich einschalten“ an und speichere.",
+                  "Für interne Zonen trag bis zu zwei interne DNS-Server als IP-Adresse ein, z. B. die Domänencontroller. Die Werkbank muss sie auf Port 53 (UDP und TCP) erreichen; gib dafür nur diesen Port frei. Leg die Zone als „intern“ mit Prüfung „interne DNS-Server“ an und wähle „DNS-Server prüfen“.",
                   "Lege die Zonen unter IT-Bestand › Netz › DNS-Zonen an und lies je Zone die Zonendatei deines Anbieters ein.",
                   "Hast du die Einträge bisher in NetBox gepflegt: Unter Verwaltung › Verbindungen › NetBox (Übernahme) siehst du, welche Zonen und Einträge übernommen würden. „Übernehmen“ legt fehlende Zonen an; vorhandene Zonen bleiben unverändert.",
                   "Prüfe danach die Zonen und den DNS-Abgleich. Passt alles, entfernst du die Verbindung zu NetBox mit „Verbindung entfernen“; der Token wird dabei gelöscht.",
@@ -4342,7 +4344,7 @@ export const AREAS: readonly Area[] = [
                   "Dokumentation – Nutzen: Öffnet die Dokumentation. Welche Seiten du siehst und änderst, regeln deine Arbeitsbereiche und die Rechte einzelner Seiten. Verwalten: Zusätzlich legst du Arbeitsbereiche an, ordnest Personen zu, archivierst und leerst den Papierkorb. Inhalte siehst du nur, wo du Mitglied bist.",
                   "IT-Bestand – Lesen: Du siehst Hardware mit Verlauf, Stammdaten und Vorgänge, änderst aber nichts. Bearbeiten: Zusätzlich erfasst und änderst du Hardware, setzt Inventurnummern, musterst aus und pflegst Stammdaten und Vorgänge.",
                   "Software – Lesen: Du siehst Software mit Lizenzen, Verträgen, Nutzern und Abgleich, änderst aber nichts. Verwalten: Zusätzlich legst du Software an, änderst sie, pflegst Nutzerlisten und nimmst Software außer Betrieb.",
-                  "Netz – Lesen: Du siehst DNS-Zonen und den DNS-Abgleich. Pflegen: Zusätzlich pflegst du Zonen und Einträge, liest Zonendateien ein, startest den Abgleich, lässt Abweichungen bewusst so und übernimmst den öffentlichen Stand.",
+                  "Netz – Lesen: Du siehst DNS-Zonen und den DNS-Abgleich. Pflegen: Zusätzlich pflegst du Zonen und Einträge, liest Zonendateien ein, startest den Abgleich, lässt Abweichungen bewusst so und übernimmst den Stand aus dem DNS.",
                   "Gerätezuordnung – Nutzen: Du scannst neue Windows-Geräte per QR-Code, schickst sie zur Freigabe oder verwirfst sie. Freigeben kannst du mit einem verbundenen Admin-Konto.",
                   "IT-Projekte – Lesen: Du siehst Projekte, in denen du Mitglied bist, und offene Projekte. Was du darin tun darfst, regeln die Rechte im Projekt. Bearbeiten: Zusätzlich legst du neue Projekte an und leitest sie. In offenen Projekten arbeitest du mit. Verwalten: Du siehst und verwaltest alle Projekte, auch die nur für Mitglieder.",
                   "IT-Budget – Lesen: Du siehst Budget, Posten, Verträge und Rechnungen, änderst aber nichts, zum Beispiel für Geschäftsführung oder Controlling. Bearbeiten: Zusätzlich pflegst du Konten, Budgetposten, Verträge, Partner und Rechnungen. Buchen darfst du nicht. Verwalten: Zusätzlich buchst du Rechnungen, legst Partner zusammen und legst die Einstellungen des Budgets fest.",

@@ -22,6 +22,7 @@ const dns: NetzDnsSettings = {
   enabled: true,
   resolver: "cloudflare",
   compare_ttl: true,
+  internal_servers: [],
   resolvers: [
     { id: "cloudflare", name: "Cloudflare (1.1.1.1)" },
     { id: "google", name: "Google (8.8.8.8)" },
@@ -57,6 +58,7 @@ describe("NetboxSettings", () => {
       enabled: true,
       resolver: "google",
       compare_ttl: true,
+      internal_servers: [],
     });
   });
 
@@ -120,5 +122,33 @@ describe("NetboxSettings", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Verbindung prüfen" }));
     expect(await screen.findByText(/NetBox 4.4.1/)).toBeVisible();
     expect(screen.getByRole("radio", { name: "extern" })).toBeInTheDocument();
+  });
+
+  it("speichert die internen DNS-Server und prüft sie", async () => {
+    const calls = stubFetch({
+      "GET /api/admin/settings/netz-dns": { ...dns, internal_servers: ["10.0.0.10"] },
+      "PUT /api/admin/settings/netz-dns": {
+        ...dns,
+        internal_servers: ["10.0.0.10", "10.0.0.11"],
+      },
+      "POST /api/admin/settings/netz-dns/test-intern": {
+        zone: "intern.example",
+        servers: [{ server: "10.0.0.10", ok: true, message: "Antwortet für die Zone." }],
+      },
+    });
+    render(<NetboxSettings />);
+    expect(await screen.findByLabelText("Interner DNS-Server 1")).toHaveValue("10.0.0.10");
+    fireEvent.change(screen.getByLabelText(/Interner DNS-Server 2/), {
+      target: { value: " 10.0.0.11 " },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "DNS-Abgleich speichern" }));
+    expect(await screen.findByText("Der DNS-Abgleich ist gespeichert.")).toBeVisible();
+    const put = calls.find((call) => call.init?.method === "PUT" && call.url.endsWith("/netz-dns"));
+    expect(JSON.parse(String(put?.init?.body)).internal_servers).toEqual([
+      "10.0.0.10",
+      "10.0.0.11",
+    ]);
+    fireEvent.click(screen.getByRole("button", { name: "DNS-Server prüfen" }));
+    expect(await screen.findByText(/10\.0\.0\.10: Antwortet für die Zone/)).toBeVisible();
   });
 });

@@ -22942,8 +22942,13 @@ body.is-resizing * {
   overflow-wrap: anywhere;
 }
 
+/* Beide Seiten oben bündig (sonst greift der Abstand von „section + section“) */
+.review-compare section + section {
+  margin-top: 0;
+}
+
 .review-compare h3 {
-  margin: 0 0 6px;
+  margin: 0 0 var(--abstand-2);
   font-size: 0.95rem;
 }
 

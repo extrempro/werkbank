@@ -81,7 +81,7 @@ export function ZoneForm({
     const input: ZoneInput = {
       name: clean,
       kind,
-      check: kind === "intern" ? "keine" : check,
+      check,
       provider: provider.trim(),
       // Ohne Recht im IT-Budget lässt der Server den Vertrag, wie er ist
       contract_id: canPickContract && contract ? Number(contract) : null,
@@ -132,36 +132,45 @@ export function ZoneForm({
       <ChoiceCards<ZoneKind>
         legend="Art"
         value={kind}
-        onChange={setKind}
+        onChange={(next) => {
+          setKind(next);
+          if (check !== "keine") {
+            setCheck(next === "intern" ? "intern" : "oeffentlich");
+          }
+        }}
         options={[
           { value: "oeffentlich", label: "öffentlich", hint: "Im Internet sichtbar" },
           { value: "intern", label: "intern", hint: "Nur im eigenen Netz" },
         ]}
       />
-      {kind === "intern" ? (
-        <p className="field-hint field-wide">
-          Interne Zonen prüft der Abgleich nicht über einen öffentlichen Resolver; ihre Namen
-          bleiben im eigenen Netz.
-        </p>
-      ) : (
-        <ChoiceCards<ZoneCheck>
-          legend={
-            <>
-              Prüfung <InfoTip term="netz.pruefung" />
-            </>
-          }
-          value={check}
-          onChange={setCheck}
-          options={[
-            {
-              value: "oeffentlich",
-              label: "öffentlicher Resolver",
-              hint: "Der Abgleich fragt das öffentliche DNS.",
-            },
-            { value: "keine", label: "ohne Prüfung", hint: "Nur dokumentiert." },
-          ]}
-        />
-      )}
+      <ChoiceCards<ZoneCheck>
+        legend={
+          <>
+            Prüfung <InfoTip term="netz.pruefung" />
+          </>
+        }
+        value={check}
+        onChange={setCheck}
+        options={
+          kind === "intern"
+            ? [
+                {
+                  value: "intern",
+                  label: "interne DNS-Server",
+                  hint: "Der Abgleich fragt die DNS-Server aus der Verwaltung.",
+                },
+                { value: "keine", label: "ohne Prüfung", hint: "Nur dokumentiert." },
+              ]
+            : [
+                {
+                  value: "oeffentlich",
+                  label: "öffentlicher Resolver",
+                  hint: "Der Abgleich fragt das öffentliche DNS.",
+                },
+                { value: "keine", label: "ohne Prüfung", hint: "Nur dokumentiert." },
+              ]
+        }
+      />
       <Field label="Anbieter (freiwillig)" hint="Wo die Zone gepflegt wird.">
         {(control) => (
           <input

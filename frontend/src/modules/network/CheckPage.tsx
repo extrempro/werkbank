@@ -70,7 +70,7 @@ const PILL: Record<DnsStatus, string> = {
 const VIEWS: { id: DnsView; label: string }[] = [
   { id: "probleme", label: "Probleme" },
   { id: "abweichend", label: "Abweichend" },
-  { id: "fehlt", label: "Fehlt öffentlich" },
+  { id: "fehlt", label: "Fehlt im DNS" },
   { id: "fehler", label: "Fehler" },
   { id: "ok", label: "In Ordnung" },
   { id: "neu", label: "Neu" },
@@ -83,7 +83,7 @@ const TILES: { id: DnsView; label: string; warn: boolean }[] = [
   { id: "alle", label: "Geprüft", warn: false },
   { id: "ok", label: "In Ordnung", warn: false },
   { id: "abweichend", label: "Abweichend", warn: true },
-  { id: "fehlt", label: "Fehlt öffentlich", warn: true },
+  { id: "fehlt", label: "Fehlt im DNS", warn: true },
   { id: "fehler", label: "Fehler bei der Abfrage", warn: false },
   { id: "neu", label: "Neu seit dem letzten Lauf", warn: true },
 ];
@@ -132,8 +132,9 @@ function RowView({
           <span className="small">nicht aktiv eingetragen</span>
         )}
       </td>
-      <td data-label="Öffentlich">
+      <td data-label="Im DNS">
         <Values values={row.public} marked={row.extra} />
+        {row.source === "intern" && <span className="small">interne DNS-Server</span>}
       </td>
       <td data-label="Hinweise">
         {row.notes.map((note) => (
@@ -155,7 +156,7 @@ const SUMMARY: Record<DnsStatus, string> = {
   inaktiv: "Der Eintrag ist als nicht aktiv eingetragen und steht wie erwartet nicht im DNS.",
 };
 
-/** Prüfblatt eines DNS-Eintrags: Soll gegen öffentlich; öffentlichen Stand übernehmen, Angaben
+/** Prüfblatt eines DNS-Eintrags: Soll gegen DNS; dessen Stand übernehmen, Angaben
  *  für den Anbieter kopieren oder bewusst so lassen. */
 function DnsSheet({
   row,
@@ -182,6 +183,7 @@ function DnsSheet({
       .finally(() => setBusy(false));
   };
   const expected = row.expected.length ? row.expected : row.inactive;
+  const internal = row.source === "intern";
   const adoptText =
     row.status === "fehlt"
       ? "Die Einträge mit diesem Namen und Typ werden „nicht aktiv“. Der nächste Abgleich startet gleich."
@@ -214,7 +216,20 @@ function DnsSheet({
               : "Soll (Werkbank)",
           body: <Values values={expected} marked={row.missing} />,
         },
-        right: { title: "Öffentlich", body: <Values values={row.public} marked={row.extra} /> },
+        right: {
+          title: internal ? "DNS-Server (intern)" : "Öffentlich",
+          body: (
+            <>
+              <Values values={row.public} marked={row.extra} />
+              {row.second && (
+                <p className="small">
+                  Zweiter Server:{" "}
+                  {row.second.length > 0 ? <code>{row.second.join(", ")}</code> : "kein Eintrag"}
+                </p>
+              )}
+            </>
+          ),
+        },
       }}
       facts={
         <>
@@ -247,9 +262,9 @@ function DnsSheet({
           {problem && (
             <>
               <p className="small">
-                Die Werkbank ändert beim DNS-Anbieter nichts. War die Änderung dort gewollt,
-                übernimm den öffentlichen Stand. Stimmt das Soll, trag die Werte beim Anbieter ein;
-                beim nächsten Abgleich ist die Abweichung dann weg.
+                {internal
+                  ? "Die Werkbank ändert auf den DNS-Servern nichts. War die Änderung dort gewollt, übernimm den Stand der DNS-Server. Stimmt das Soll, trag die Werte auf dem DNS-Server ein; beim nächsten Abgleich ist die Abweichung dann weg."
+                  : "Die Werkbank ändert beim DNS-Anbieter nichts. War die Änderung dort gewollt, übernimm den öffentlichen Stand. Stimmt das Soll, trag die Werte beim Anbieter ein; beim nächsten Abgleich ist die Abweichung dann weg."}
               </p>
               <ul className="review-copy">
                 <li>
@@ -272,7 +287,9 @@ function DnsSheet({
                 className="button button-secondary"
                 disabled={busy}
                 confirm={{
-                  title: "Öffentlichen Stand übernehmen?",
+                  title: internal
+                    ? "Stand der DNS-Server übernehmen?"
+                    : "Öffentlichen Stand übernehmen?",
                   text: adoptText,
                   action: "Übernehmen",
                 }}
@@ -281,12 +298,14 @@ function DnsSheet({
                     () => adoptPublic(row.key),
                     row.status === "fehlt"
                       ? "Die Einträge sind jetzt nicht aktiv."
-                      : "Der öffentliche Stand ist übernommen.",
+                      : internal
+                        ? "Der Stand der DNS-Server ist übernommen."
+                        : "Der öffentliche Stand ist übernommen.",
                     "Das ließ sich nicht übernehmen.",
                   )
                 }
               >
-                Öffentlichen Stand übernehmen
+                {internal ? "Stand der DNS-Server übernehmen" : "Öffentlichen Stand übernehmen"}
               </ConfirmButton>
             )}
             {row.link && (
@@ -546,7 +565,7 @@ export function CheckPage({ canEdit, isAdmin }: { canEdit: boolean; isAdmin: boo
               },
               {
                 id: "fehlt",
-                label: "Fehlt öffentlich",
+                label: "Fehlt im DNS",
                 values: days.map((entry) => entry.counts.fehlt ?? 0),
               },
               {
@@ -616,7 +635,7 @@ export function CheckPage({ canEdit, isAdmin }: { canEdit: boolean; isAdmin: boo
                         Status
                       </SortHeader>
                       <th scope="col">Soll</th>
-                      <th scope="col">Öffentlich</th>
+                      <th scope="col">Im DNS</th>
                       <th scope="col">Hinweise</th>
                     </tr>
                   </thead>

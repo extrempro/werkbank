@@ -27,7 +27,9 @@ from werkbank.core.xlsx import Cell, Sheet, download
 from werkbank.modules.budget.models import BudgetContract
 from werkbank.modules.monitoring.compare import CHECKED_TYPES, PROBLEMS
 from werkbank.modules.network.models import (
+    CHECK_INTERNAL,
     CHECK_NONE,
+    CHECK_PUBLIC,
     CHECKS,
     KIND_INTERNAL,
     KINDS,
@@ -65,6 +67,13 @@ def _ip(request: Request) -> str | None:
 
 
 # --- Zonen ----------------------------------------------------------------------------------
+
+
+CHECK_TEXT = {
+    CHECK_PUBLIC: "öffentlicher Resolver",
+    CHECK_INTERNAL: "interne DNS-Server",
+    CHECK_NONE: "ohne Prüfung",
+}
 
 
 class ContractOut(BaseModel):
@@ -185,7 +194,7 @@ def list_zones(user: Reader, db: DbDep) -> ZonesOut:
 class ZoneIn(BaseModel):
     name: str = Field(min_length=1, max_length=253)
     kind: Literal["oeffentlich", "intern"] = "oeffentlich"
-    check: Literal["oeffentlich", "keine"] = "oeffentlich"
+    check: Literal["oeffentlich", "intern", "keine"] = "oeffentlich"
     provider: str = Field(default="", max_length=120)
     contract_id: int | None = Field(default=None, ge=1, le=ID_MAX)
     default_ttl: int | None = Field(default=None, ge=0, le=TTL_MAX)
@@ -225,11 +234,17 @@ def _check_contract(
 
 
 def _check_kind(body: ZoneIn) -> None:
-    # Interne Namen gehen nie an einen öffentlichen Resolver
-    if body.kind == KIND_INTERNAL and body.check != CHECK_NONE:
+    # Interne Namen gehen nie an einen öffentlichen Resolver; öffentliche Zonen prüft der
+    # öffentliche Resolver (die internen Server antworten für sie womöglich anders)
+    if body.kind == KIND_INTERNAL and body.check == CHECK_PUBLIC:
         raise HTTPException(
             status_code=422,
             detail="Interne Zonen werden nicht über einen öffentlichen Resolver geprüft.",
+        )
+    if body.kind != KIND_INTERNAL and body.check == CHECK_INTERNAL:
+        raise HTTPException(
+            status_code=422,
+            detail="Über die internen DNS-Server werden nur interne Zonen geprüft.",
         )
 
 
@@ -754,7 +769,7 @@ def export_zones(request: Request, body: ZoneExportIn, user: Reader, db: DbDep) 
             [
                 zone.name,
                 "intern" if zone.kind == "intern" else "öffentlich",
-                "ohne Prüfung" if zone.check == CHECK_NONE else "öffentlicher Resolver",
+                CHECK_TEXT.get(zone.check, zone.check),
                 zone.provider or None,
                 contract,
                 zone.records,

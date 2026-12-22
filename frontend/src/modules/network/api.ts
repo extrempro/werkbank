@@ -3,7 +3,7 @@ import type { BulkDone, BulkPreview } from "../../components/Bulk";
 import { NETZ_DNS_PATH } from "../../navigation";
 
 export type ZoneKind = "oeffentlich" | "intern";
-export type ZoneCheck = "oeffentlich" | "keine";
+export type ZoneCheck = "oeffentlich" | "intern" | "keine";
 /** Stand eines Eintrags aus dem letzten Abgleich; „ohne_pruefung“ und „offen“ von der Werkbank */
 export type RecordStatus =
   "ok" | "abweichend" | "fehlt" | "fehler" | "inaktiv" | "ohne_pruefung" | "offen";
@@ -93,6 +93,7 @@ export const KIND_LABELS: Record<ZoneKind, string> = {
 
 export const CHECK_LABELS: Record<ZoneCheck, string> = {
   oeffentlich: "öffentlicher Resolver",
+  intern: "interne DNS-Server",
   keine: "ohne Prüfung",
 };
 
