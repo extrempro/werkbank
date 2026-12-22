@@ -40,6 +40,27 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.305.0",
+    date: "2026-12-22",
+    summary: "Öffentliche IPs zeigen jetzt auch, wo die Firewall eine Adresse nutzt.",
+    sections: [
+      {
+        area: "IT-Bestand",
+        entries: [
+          "Bei jeder öffentlichen Adresse steht unter „Firewall“, ob eine FortiGate sie nutzt: als VIP mit dem Ziel im eigenen Netz, im IP-Pool für ausgehende Verbindungen oder als eigene Adresse. Die VIP führt dich zu den Objekten der FortiGate.",
+          "Ist eine Adresse als frei eingetragen, wird aber auf der Firewall genutzt, ist ihre Kachel gelb und es steht ein Hinweis dabei.",
+          "Die Einzelheiten siehst du, wenn du „FortiGate lesen“ hast; sonst nur, dass die Firewall die Adresse nutzt.",
+        ],
+        images: [
+          {
+            file: "0.305.0-ip-firewall.webp",
+            alt: "Angaben zur Adresse 203.0.113.10: Name web.example.com, Reverse-Eintrag web.example.com und Firewall „VIP web-https auf Firewall A → 10.0.20.15:443“",
+          },
+        ],
+      },
+    ],
+  },
+  {
     version: "0.304.1",
     date: "2026-12-22",
     summary:

@@ -4,6 +4,12 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.305.0] – 2026-12-22
+
+### Hinzugefügt
+
+- **Netz, Etappe 4: Firewall-Bezug der öffentlichen IPs.** Aus dem jüngsten Stand je eingeschalteter FortiGate (`mon_fg_snapshots`) die externen Adressen der VIPs (mit Ziel und Port), IP-Pools und eigenen Interface-Adressen; Bereiche über 256 Adressen werden nicht aufgelöst. Je Adresse `firewall` (`uses`, `count`), `firewall_at`, `firewall_details`; `free_in_dns` heißt jetzt `free_used` und enthält auch Adressen, die nur die Firewall nutzt (Hinweis). Einzelheiten nur mit `FortiGate.Reader`, sonst nur die Anzahl; Excel-Export mit Spalte „Firewall“.
+
 ## [0.304.1] – 2026-12-22
 
 ### Geändert
