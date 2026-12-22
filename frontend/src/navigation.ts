@@ -37,6 +37,7 @@ const NETBIRD_ADMIN = "NetBird.Admin";
 const PROJECT_ROLES = ["Projekte.Reader", "Projekte.Editor", "Projekte.Admin"];
 const INVENTORY_ROLES = ["Bestand.Reader", "Bestand.Editor"];
 const SOFTWARE_ROLES = ["Software.Reader", "Software.Manager"];
+export const NETZ_ROLES = ["Netz.Reader", "Netz.Editor"];
 const TENANT_READER = "Tenant.Reader";
 const LICENSE_MANAGER = "Lizenzen.Verwaltung";
 const LICENSE_READER = "Lizenzen.Leser";
@@ -78,7 +79,10 @@ export const BUDGET_INVOICES_QUICK_PATH = "/budget/rechnungen/erfassen";
 export const BUDGET_PLANNING_PATH = "/budget/planung";
 export const BUDGET_ANNUAL_PLAN_PATH = "/budget/jahresplanung";
 export const BUDGET_STATISTICS_PATH = "/budget/statistik";
+/** Früher IT-Monitoring › DNS-Abgleich, jetzt im IT-Bestand (Weiterleitung) */
 export const MONITORING_DNS_PATH = "/monitoring/dns";
+export const NETZ_DNS_PATH = "/bestand/netz/dns";
+export const NETZ_CHECK_PATH = "/bestand/netz/abgleich";
 export const MONITORING_ZABBIX_PATH = "/monitoring/zabbix";
 export const MONITORING_ZABBIX_HOSTS_PATH = "/monitoring/zabbix/hosts";
 export const MONITORING_ZABBIX_MAINTENANCE_PATH = "/monitoring/zabbix/wartungen";
@@ -362,24 +366,18 @@ export function areasFor(
   };
   const monitoringGroups: NavGroup[] = [];
   if (monitoringFull) {
-    monitoringGroups.push(
-      {
-        title: "Zabbix",
-        items: [
-          { path: MONITORING_ZABBIX_PATH, label: "Übersicht", icon: "uebersicht" },
-          { path: MONITORING_ZABBIX_HOSTS_PATH, label: "Hosts", icon: "geraet" },
-          { path: MONITORING_ZABBIX_MAINTENANCE_PATH, label: "Wartungen", icon: "kalender" },
-          reportsItem,
-          ...(roles.includes(MONITORING_ADMIN)
-            ? [{ path: MONITORING_ZABBIX_AREAS_PATH, label: "Bereiche", icon: "ordner" as const }]
-            : []),
-        ],
-      },
-      {
-        title: "NetBox",
-        items: [{ path: MONITORING_DNS_PATH, label: "DNS-Abgleich", icon: "netzwerk" }],
-      },
-    );
+    monitoringGroups.push({
+      title: "Zabbix",
+      items: [
+        { path: MONITORING_ZABBIX_PATH, label: "Übersicht", icon: "uebersicht" },
+        { path: MONITORING_ZABBIX_HOSTS_PATH, label: "Hosts", icon: "geraet" },
+        { path: MONITORING_ZABBIX_MAINTENANCE_PATH, label: "Wartungen", icon: "kalender" },
+        reportsItem,
+        ...(roles.includes(MONITORING_ADMIN)
+          ? [{ path: MONITORING_ZABBIX_AREAS_PATH, label: "Bereiche", icon: "ordner" as const }]
+          : []),
+      ],
+    });
   } else if (roles.includes(MONITORING_REPORTS)) {
     // Nur die Berichte, ohne Hostdetails
     monitoringGroups.push({ title: "Zabbix", items: [reportsItem] });
@@ -471,7 +469,20 @@ export function areasFor(
   }
   const inventory = hasAny(roles, INVENTORY_ROLES);
   const software = hasAny(roles, SOFTWARE_ROLES);
-  if (inventory || software) {
+  const netz = hasAny(roles, NETZ_ROLES);
+  // Netz hat eigene Rechte: Wer nur sie hat, sieht im IT-Bestand nur das Netz.
+  const netzGroup = netz
+    ? [
+        {
+          title: "Netz",
+          items: [
+            { path: NETZ_DNS_PATH, label: "DNS-Zonen", icon: "netzwerk" as const },
+            { path: NETZ_CHECK_PATH, label: "DNS-Abgleich", icon: "aenderungen" as const },
+          ],
+        },
+      ]
+    : [];
+  if (inventory || software || netz) {
     // Software hat eigene Rechte: Wer nur sie hat, sieht im IT-Bestand nur die Software.
     const softwareItem = software
       ? [{ path: SOFTWARE_PATH, label: "Software", icon: "software" as const }]
@@ -488,7 +499,7 @@ export function areasFor(
       short: "Bestand",
       icon: "bestand",
       section: "betrieb",
-      home: inventory ? INVENTORY_HARDWARE_PATH : SOFTWARE_PATH,
+      home: inventory ? INVENTORY_HARDWARE_PATH : software ? SOFTWARE_PATH : NETZ_DNS_PATH,
       groups: inventory
         ? [
             {
@@ -509,6 +520,7 @@ export function areasFor(
                 { path: INVENTORY_LOCATIONS_PATH, label: "Standorte", icon: "standort" },
               ],
             },
+            ...netzGroup,
             {
               title: "Ausgabe & Verleih",
               items: [
@@ -539,7 +551,12 @@ export function areasFor(
               ],
             },
           ]
-        : [{ title: "Bestand", items: [...softwareItem, responsibilityItem] }],
+        : [
+            ...(software
+              ? [{ title: "Bestand", items: [...softwareItem, responsibilityItem] }]
+              : []),
+            ...netzGroup,
+          ],
     });
   }
   if (hasAny(roles, DOKU_ROLES)) {

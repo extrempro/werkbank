@@ -1,0 +1,721 @@
+import { useEffect, useState } from "react";
+import { ApiError, errorText } from "../../api";
+import { BackLink } from "../../components/BackLink";
+import { SelectionBar, useBulkRun, useSelection } from "../../components/Bulk";
+import { useConfirm } from "../../components/ConfirmDialog";
+import { DetailSheet } from "../../components/DetailSheet";
+import { Feedback, type FeedbackMessage } from "../../components/Feedback";
+import { FilterBar } from "../../components/FilterBar";
+import { InfoTip } from "../../components/InfoTip";
+import { Link } from "../../components/Link";
+import { PersonName } from "../../components/PersonName";
+import { rowLink } from "../../components/rowLink";
+import { ShowMore, useShowMore } from "../../components/ShowMore";
+import {
+  compareStable,
+  GroupHead,
+  SortGroupFields,
+  SortHeader,
+  useClosedGroups,
+  useSortGroup,
+  type GroupOption,
+  type SortOption,
+} from "../../components/SortGroup";
+import { NETZ_CHECK_PATH, NETZ_DNS_PATH } from "../../navigation";
+import { navigate, useSearchParam } from "../../router";
+import { replaceParams } from "../monitoring/fortigate/params";
+import {
+  applyRecordBulk,
+  CHECK_LABELS,
+  deleteRecord,
+  deleteZone,
+  exportRecords,
+  fetchZone,
+  KIND_LABELS,
+  previewRecordBulk,
+  RECORD_STATUS_LABELS,
+  RECORD_STATUS_PILL,
+  zoneFileUrl,
+  type DnsRecord,
+  type RecordBulk,
+  type RecordStatus,
+  type ZoneDetail,
+} from "./api";
+import { RecordForm } from "./RecordForm";
+import { ZoneFileImport } from "./ZoneFileImport";
+import { ZoneForm } from "./ZoneForm";
+
+type Filter = "alle" | "abweichung" | "ohne_pruefung" | "inaktiv";
+type Sort = "name" | "typ" | "stand" | "eingetragen";
+type Group = "keine" | "typ" | "stand";
+type BulkAction = "" | "ttl" | "pruefung" | "aktiv";
+
+const SORTS: SortOption<Sort>[] = [
+  { key: "name", label: "Name", up: "A bis Z", down: "Z bis A" },
+  { key: "typ", label: "Typ", up: "A bis Z", down: "Z bis A" },
+  { key: "stand", label: "Stand", up: "Abweichungen zuerst", down: "Abweichungen zuletzt" },
+  { key: "eingetragen", label: "Eingetragen", up: "älteste zuerst", down: "neueste zuerst" },
+];
+const GROUPS: GroupOption<Group>[] = [
+  { key: "keine", label: "nicht gruppieren" },
+  { key: "typ", label: "nach Typ" },
+  { key: "stand", label: "nach Stand" },
+];
+const STEP = 200;
+/** Reihenfolge beim Sortieren nach Stand: was zu tun ist, zuerst. */
+const STATUS_ORDER: RecordStatus[] = [
+  "fehlt",
+  "abweichend",
+  "fehler",
+  "offen",
+  "ok",
+  "inaktiv",
+  "ohne_pruefung",
+];
+const PROBLEM: RecordStatus[] = ["abweichend", "fehlt", "fehler"];
+
+const text = (value: string) => value.toLocaleLowerCase("de");
+const isProblem = (record: DnsRecord) => PROBLEM.includes(record.status) && !record.accepted;
+/** „@“ zuerst, sonst alphabetisch. */
+const nameKey = (record: DnsRecord) => (record.name === "@" ? "" : text(record.name));
+
+function compareBy(key: Sort): (left: DnsRecord, right: DnsRecord) => number {
+  switch (key) {
+    case "name":
+      return (left, right) => nameKey(left).localeCompare(nameKey(right), "de");
+    case "typ":
+      return (left, right) => left.type.localeCompare(right.type);
+    case "stand":
+      return (left, right) =>
+        STATUS_ORDER.indexOf(left.status) - STATUS_ORDER.indexOf(right.status);
+    case "eingetragen":
+      return (left, right) => left.id - right.id;
+  }
+}
+
+function groupOf(record: DnsRecord, group: Group): string {
+  if (group === "typ") {
+    return record.type;
+  }
+  if (group === "stand") {
+    return RECORD_STATUS_LABELS[record.status];
+  }
+  return "";
+}
+
+/** IT-Bestand › Netz › DNS-Zonen › eine Zone mit ihren Einträgen. */
+export function ZonePage({ id }: { id: number }) {
+  const [data, setData] = useState<ZoneDetail | null>(null);
+  const [failed, setFailed] = useState<"fehlt" | "fehler" | null>(null);
+  const [round, setRound] = useState(0);
+  const [search, setSearch] = useState("");
+  const [filter, setFilter] = useState<Filter>("alle");
+  const [message, setMessage] = useState<FeedbackMessage | null>(null);
+  const [bulkOpen, setBulkOpen] = useState(false);
+  const [bulkAction, setBulkAction] = useState<BulkAction>("");
+  const [bulkTtl, setBulkTtl] = useState("");
+  const [bulkOn, setBulkOn] = useState("ja");
+  const [ask, confirmDialog] = useConfirm();
+  const selected = useSearchParam("auswahl");
+  const sortGroup = useSortGroup<Sort, Group>({
+    storageKey: "werkbank-netz-eintraege-ansicht",
+    sorts: SORTS,
+    groups: GROUPS,
+    sort: { key: "name", up: true },
+    group: "keine",
+  });
+  const groupsOpen = useClosedGroups(sortGroup.group);
+
+  useEffect(() => {
+    let active = true;
+    fetchZone(id)
+      .then((result) => {
+        if (active) {
+          setData(result);
+          setFailed(null);
+        }
+      })
+      .catch((problem: unknown) => {
+        if (active) {
+          setFailed(problem instanceof ApiError && problem.status === 404 ? "fehlt" : "fehler");
+        }
+      });
+    return () => {
+      active = false;
+    };
+  }, [id, round]);
+
+  const reload = () => setRound((current) => current + 1);
+  const zone = data?.zone ?? null;
+  const records = data?.records ?? [];
+  const canEdit = data?.can_edit ?? false;
+  const needle = text(search.trim());
+  const shown = records
+    .filter(
+      (record) =>
+        (filter === "alle" ||
+          (filter === "abweichung" && isProblem(record)) ||
+          (filter === "ohne_pruefung" && record.status === "ohne_pruefung") ||
+          (filter === "inaktiv" && !record.active)) &&
+        (needle === "" ||
+          [record.name, record.fqdn, record.type, record.value, record.note].some((value) =>
+            text(value).includes(needle),
+          )),
+    )
+    .sort(
+      compareStable(
+        compareBy(sortGroup.sort.key),
+        sortGroup.sort.up,
+        (left, right) =>
+          nameKey(left).localeCompare(nameKey(right), "de") ||
+          left.type.localeCompare(right.type) ||
+          left.id - right.id,
+      ),
+    );
+  if (sortGroup.group !== "keine") {
+    const group = sortGroup.group;
+    shown.sort((left, right) => groupOf(left, group).localeCompare(groupOf(right, group), "de"));
+  }
+  const more = useShowMore(STEP, `${needle}|${filter}|${sortGroup.sort.key}|${sortGroup.group}`);
+  const visible = shown.slice(0, more.limit);
+  const buckets: { key: string; rows: DnsRecord[] }[] = [];
+  for (const record of visible) {
+    const key = groupOf(record, sortGroup.group);
+    const last = buckets.at(-1);
+    if (last && last.key === key) {
+      last.rows.push(record);
+    } else {
+      buckets.push({ key, rows: [record] });
+    }
+  }
+  const selection = useSelection(
+    visible.map((record) => record.id),
+    shown.map((record) => record.id),
+  );
+  const filtered = needle !== "" || filter !== "alle";
+  const noun = (count: number) => (count === 1 ? "1 Eintrag" : `${count} Einträge`);
+  const exportRows = (ids: number[] | null) => {
+    if (!zone) {
+      return;
+    }
+    exportRecords(zone, ids).catch((problem: unknown) =>
+      setMessage({
+        kind: "alert",
+        text: errorText(problem, "Der Excel-Export ist fehlgeschlagen."),
+      }),
+    );
+  };
+  const bulk = useBulkRun<RecordBulk>({
+    preview: previewRecordBulk,
+    apply: applyRecordBulk,
+    noun,
+    ask,
+    onMessage: setMessage,
+    onDone: () => {
+      selection.clear();
+      setBulkOpen(false);
+      reload();
+    },
+    onExport: (ids) => exportRows(ids),
+    failText: "Die Einträge ließen sich nicht ändern.",
+  });
+  const ttlNumber = bulkTtl.trim() === "" ? null : Number(bulkTtl);
+  const ttlValid = ttlNumber === null || (Number.isInteger(ttlNumber) && ttlNumber >= 0);
+  const runEdit = () => {
+    const ids = selection.ids;
+    const labels = {
+      title: `${noun(selection.count)} ändern?`,
+      action: "{n} ändern",
+      verb: "geändert",
+    };
+    if (bulkAction === "ttl" && ttlValid) {
+      bulk.run({ ids, action: "ttl", ttl: ttlNumber }, labels);
+    } else if (bulkAction === "pruefung" || bulkAction === "aktiv") {
+      bulk.run({ ids, action: bulkAction, on: bulkOn === "ja" }, labels);
+    }
+  };
+  const open = (value: number | "neu" | "zone" | "datei") =>
+    replaceParams({ auswahl: String(value) });
+  const close = () => replaceParams({ auswahl: "" });
+  const selectedRecord = records.find((record) => String(record.id) === selected) ?? null;
+  const counts = {
+    abweichung: records.filter(isProblem).length,
+    ohne_pruefung: records.filter((record) => record.status === "ohne_pruefung").length,
+    inaktiv: records.filter((record) => !record.active).length,
+  };
+  const columns = canEdit ? 6 : 5;
+
+  const removeRecord = (record: DnsRecord) =>
+    ask(
+      {
+        title: "Eintrag löschen?",
+        text: `${record.fqdn} ${record.type} wird aus der Zone entfernt. Im DNS selbst ändert sich nichts.`,
+        action: "Löschen",
+        danger: true,
+      },
+      () =>
+        deleteRecord(record.id)
+          .then(() => {
+            close();
+            setMessage({ kind: "status", text: "Der Eintrag ist gelöscht." });
+            reload();
+          })
+          .catch((problem: unknown) =>
+            setMessage({
+              kind: "alert",
+              text: errorText(problem, "Der Eintrag ließ sich nicht löschen."),
+            }),
+          ),
+    );
+
+  const removeZone = () => {
+    if (!zone) {
+      return;
+    }
+    ask(
+      {
+        title: "Zone löschen?",
+        text: `${zone.name} und ${noun(zone.records)} werden aus der Werkbank entfernt. Im DNS selbst ändert sich nichts.`,
+        action: "Löschen",
+        danger: true,
+        typeToConfirm: zone.records >= 50 ? zone.name : undefined,
+      },
+      () =>
+        deleteZone(zone.id)
+          .then(() => navigate(NETZ_DNS_PATH))
+          .catch((problem: unknown) =>
+            setMessage({
+              kind: "alert",
+              text: errorText(problem, "Die Zone ließ sich nicht löschen."),
+            }),
+          ),
+    );
+  };
+
+  if (failed) {
+    return (
+      <div className="page">
+        <BackLink to={NETZ_DNS_PATH}>DNS-Zonen</BackLink>
+        <p role="alert" className="panel panel-empty">
+          {failed === "fehlt"
+            ? "Diese Zone gibt es nicht mehr."
+            : "Die Zone konnte nicht geladen werden."}
+        </p>
+      </div>
+    );
+  }
+  if (!data || !zone) {
+    return (
+      <div className="page">
+        <BackLink to={NETZ_DNS_PATH}>DNS-Zonen</BackLink>
+        <p role="status">Wird geladen …</p>
+      </div>
+    );
+  }
+
+  return (
+    <div className="page page-wide">
+      <BackLink to={NETZ_DNS_PATH}>DNS-Zonen</BackLink>
+      <header className="page-head project-head">
+        <div>
+          <p className="module-label">IT-Bestand · Netz</p>
+          <h1 className="mono">{zone.name}</h1>
+          <p className="page-sub">
+            {KIND_LABELS[zone.kind]} · {CHECK_LABELS[zone.check]}
+            {zone.problems > 0 && (
+              <>
+                {" · "}
+                <Link to={NETZ_CHECK_PATH}>
+                  {zone.problems === 1 ? "1 Abweichung" : `${zone.problems} Abweichungen`}
+                </Link>
+              </>
+            )}
+          </p>
+        </div>
+        <div className="actions">
+          <a className="button button-secondary" href={zoneFileUrl(zone.id)} download>
+            Zonendatei herunterladen
+          </a>
+          {canEdit && (
+            <>
+              <button
+                type="button"
+                className="button button-secondary"
+                onClick={() => open("datei")}
+              >
+                Zonendatei einlesen
+              </button>
+              <button
+                type="button"
+                className="button button-secondary"
+                onClick={() => open("zone")}
+              >
+                Zone bearbeiten
+              </button>
+              <button type="button" className="button button-primary" onClick={() => open("neu")}>
+                Eintrag anlegen
+              </button>
+            </>
+          )}
+        </div>
+      </header>
+      <dl className="facts facts-dense">
+        <div>
+          <dt>Anbieter</dt>
+          <dd>{zone.provider || "–"}</dd>
+        </div>
+        <div>
+          <dt>Vertrag</dt>
+          <dd>
+            {!zone.contract ? (
+              "–"
+            ) : zone.contract.title && zone.contract.link ? (
+              <Link to={zone.contract.link}>{zone.contract.title}</Link>
+            ) : (
+              <span className="budget-muted">verknüpft (kein Zugriff aufs IT-Budget)</span>
+            )}
+          </dd>
+        </div>
+        <div>
+          <dt>
+            TTL der Zone <InfoTip term="netz.ttl" />
+          </dt>
+          <dd>{zone.default_ttl ?? "–"}</dd>
+        </div>
+        {zone.updated_by && (
+          <div>
+            <dt>Zuletzt geändert</dt>
+            <dd>
+              <PersonName name={zone.updated_by} oid={zone.updated_by_oid} />
+            </dd>
+          </div>
+        )}
+        {zone.note && (
+          <div>
+            <dt>Notiz</dt>
+            <dd>{zone.note}</dd>
+          </div>
+        )}
+      </dl>
+      <h2>Einträge</h2>
+      <FilterBar<Filter>
+        search={{
+          label: "Suchen",
+          value: search,
+          placeholder: "Name, Typ, Wert oder Notiz …",
+          onChange: setSearch,
+        }}
+        status={{
+          label: "Anzeigen",
+          value: filter,
+          onChange: setFilter,
+          options: [
+            { value: "alle", label: "Alle", count: records.length },
+            { value: "abweichung", label: "Mit Abweichung", count: counts.abweichung },
+            { value: "ohne_pruefung", label: "Ohne Prüfung", count: counts.ohne_pruefung },
+            { value: "inaktiv", label: "Nicht aktiv", count: counts.inaktiv },
+          ],
+        }}
+        onReset={
+          filtered || sortGroup.changed
+            ? () => {
+                setSearch("");
+                setFilter("alle");
+                sortGroup.reset();
+              }
+            : undefined
+        }
+        extra={<SortGroupFields state={sortGroup} />}
+      />
+      {records.length > 0 && (
+        <div className="list-head">
+          <p role="status" className="small budget-muted">
+            {filtered ? `${shown.length} von ${records.length}` : records.length} Einträge
+          </p>
+          <span className="list-head-actions">
+            {canEdit && (
+              <button
+                type="button"
+                className="button button-secondary"
+                onClick={() => selection.toggleVisible(!selection.allVisible)}
+              >
+                {selection.allVisible ? "Auswahl der angezeigten aufheben" : "Angezeigte wählen"}
+              </button>
+            )}
+            <button
+              type="button"
+              className="button button-secondary"
+              onClick={() => exportRows(filtered ? shown.map((record) => record.id) : null)}
+            >
+              Excel-Export
+            </button>
+          </span>
+        </div>
+      )}
+      {records.length === 0 && (
+        <p className="panel panel-empty">
+          Die Zone hat noch keine Einträge.
+          {canEdit && " Leg einen an oder lies eine Zonendatei ein."}
+        </p>
+      )}
+      {records.length > 0 && shown.length === 0 && (
+        <p className="panel panel-empty">Kein Eintrag passt zu Suche und Filter.</p>
+      )}
+      {visible.length > 0 && (
+        <div
+          className="table-wrap card-wrap table-sticky table-adapt"
+          tabIndex={0}
+          role="region"
+          aria-label={`Einträge von ${zone.name}`}
+        >
+          <table className="table-cards">
+            <caption className="visually-hidden">Einträge von {zone.name}</caption>
+            <thead>
+              <tr>
+                {canEdit && (
+                  <th scope="col" className="col-pick">
+                    <input
+                      type="checkbox"
+                      className="check"
+                      aria-label="Alle angezeigten Einträge auswählen"
+                      checked={selection.allVisible}
+                      onChange={(event) => selection.toggleVisible(event.target.checked)}
+                    />
+                  </th>
+                )}
+                <SortHeader state={sortGroup} sortKey="name">
+                  Name
+                </SortHeader>
+                <SortHeader state={sortGroup} sortKey="typ">
+                  Typ
+                </SortHeader>
+                <th scope="col">Wert</th>
+                <th scope="col" className="col-wide">
+                  TTL
+                </th>
+                <SortHeader state={sortGroup} sortKey="stand">
+                  Stand
+                </SortHeader>
+              </tr>
+            </thead>
+            {buckets.map((bucket) => {
+              const groupOpen = groupsOpen.isOpen(bucket.key);
+              return (
+                <tbody key={bucket.key || "alle"}>
+                  {sortGroup.group !== "keine" && (
+                    <GroupHead
+                      colSpan={columns}
+                      title={bucket.key}
+                      meta={noun(bucket.rows.length)}
+                      open={groupOpen}
+                      onToggle={() => groupsOpen.toggle(bucket.key)}
+                    />
+                  )}
+                  {groupOpen &&
+                    bucket.rows.map((record) => (
+                      <tr
+                        key={record.id}
+                        {...rowLink({
+                          onOpen: () => open(record.id),
+                          selected: selectedRecord?.id === record.id,
+                        })}
+                      >
+                        {canEdit && (
+                          <td className="col-pick">
+                            <input
+                              type="checkbox"
+                              className="check"
+                              aria-label={`${record.name} ${record.type} auswählen`}
+                              checked={selection.has(record.id)}
+                              onChange={(event) =>
+                                selection.toggle(record.id, event.target.checked)
+                              }
+                            />
+                          </td>
+                        )}
+                        <th scope="row">
+                          <button
+                            type="button"
+                            className="button-link link-title mono"
+                            onClick={() => open(record.id)}
+                          >
+                            {record.name}
+                          </button>
+                          {record.note && <div className="cell-sub">{record.note}</div>}
+                        </th>
+                        <td data-label="Typ">{record.type}</td>
+                        <td data-label="Wert" className="mono dns-value">
+                          {record.value}
+                        </td>
+                        <td data-label="TTL" className="col-wide">
+                          {record.ttl ?? <span className="budget-muted">Zone</span>}
+                        </td>
+                        <td data-label="Stand">
+                          <span className={RECORD_STATUS_PILL[record.status]}>
+                            {RECORD_STATUS_LABELS[record.status]}
+                          </span>
+                          {record.accepted && <div className="cell-sub">bewusst so gelassen</div>}
+                          {!record.active && record.status !== "inaktiv" && (
+                            <div className="cell-sub">nicht aktiv</div>
+                          )}
+                        </td>
+                      </tr>
+                    ))}
+                </tbody>
+              );
+            })}
+          </table>
+        </div>
+      )}
+      <ShowMore shown={visible.length} total={shown.length} onMore={more.more} onAll={more.all} />
+      {canEdit && (
+        <SelectionBar selection={selection} total={shown.length} noun={["Eintrag", "Einträge"]}>
+          <button
+            type="button"
+            className="button button-secondary"
+            aria-expanded={bulkOpen}
+            onClick={() => setBulkOpen(!bulkOpen)}
+          >
+            Bearbeiten
+          </button>
+          <button
+            type="button"
+            className="button button-secondary"
+            onClick={() => exportRows(selection.ids)}
+          >
+            Auswahl exportieren
+          </button>
+          <button
+            type="button"
+            className="button button-secondary button-danger"
+            disabled={bulk.busy}
+            onClick={() =>
+              bulk.run(
+                { ids: selection.ids, action: "loeschen" },
+                {
+                  title: `${noun(selection.count)} löschen?`,
+                  action: "{n} löschen",
+                  verb: "gelöscht",
+                  danger: true,
+                },
+              )
+            }
+          >
+            Löschen
+          </button>
+        </SelectionBar>
+      )}
+      {canEdit && bulkOpen && selection.count > 0 && (
+        <div className="actions bulk-edit" role="group" aria-label="Mehrere Einträge bearbeiten">
+          <label className="filter-field">
+            Was ändern?
+            <select
+              value={bulkAction}
+              onChange={(event) => setBulkAction(event.target.value as BulkAction)}
+            >
+              <option value="">bitte wählen</option>
+              <option value="ttl">TTL</option>
+              <option value="pruefung">Im Abgleich prüfen</option>
+              <option value="aktiv">Aktiv</option>
+            </select>
+          </label>
+          {bulkAction === "ttl" && (
+            <label className="filter-field">
+              Neue TTL (leer: wie die Zone)
+              <input
+                type="number"
+                inputMode="numeric"
+                min={0}
+                value={bulkTtl}
+                aria-invalid={ttlValid ? undefined : true}
+                onChange={(event) => setBulkTtl(event.target.value)}
+              />
+            </label>
+          )}
+          {(bulkAction === "pruefung" || bulkAction === "aktiv") && (
+            <label className="filter-field">
+              Neuer Wert
+              <select value={bulkOn} onChange={(event) => setBulkOn(event.target.value)}>
+                <option value="ja">ja</option>
+                <option value="nein">nein</option>
+              </select>
+            </label>
+          )}
+          <button
+            type="button"
+            className="button button-primary"
+            disabled={bulkAction === "" || (bulkAction === "ttl" && !ttlValid) || bulk.busy}
+            onClick={runEdit}
+          >
+            Vorschau und bestätigen
+          </button>
+        </div>
+      )}
+      {(selectedRecord || (canEdit && selected === "neu")) && (
+        <DetailSheet
+          label={selectedRecord ? `Eintrag ${selectedRecord.fqdn}` : "Eintrag anlegen"}
+          onClose={close}
+        >
+          <h2 className="mono">
+            {selectedRecord ? `${selectedRecord.name} ${selectedRecord.type}` : "Eintrag anlegen"}
+          </h2>
+          <RecordForm
+            key={selected}
+            zone={zone}
+            record={selectedRecord}
+            types={data.types}
+            checkedTypes={data.checked_types}
+            canEdit={canEdit}
+            onCancel={close}
+            onDelete={removeRecord}
+            onSaved={(saved, note) => {
+              setMessage({ kind: "status", text: note });
+              replaceParams({ auswahl: String(saved.id) });
+              reload();
+            }}
+          />
+        </DetailSheet>
+      )}
+      {canEdit && selected === "zone" && (
+        <DetailSheet label="Zone bearbeiten" onClose={close}>
+          <h2>Zone bearbeiten</h2>
+          <ZoneForm
+            zone={zone}
+            canPickContract={data.can_pick_contract}
+            onCancel={close}
+            onSaved={(_saved, note) => {
+              close();
+              setMessage({ kind: "status", text: note });
+              reload();
+            }}
+          />
+          <div className="actions">
+            <button
+              type="button"
+              className="button button-secondary button-danger"
+              onClick={removeZone}
+            >
+              Zone löschen
+            </button>
+          </div>
+        </DetailSheet>
+      )}
+      {canEdit && selected === "datei" && (
+        <DetailSheet label="Zonendatei einlesen" onClose={close}>
+          <h2>Zonendatei einlesen</h2>
+          <ZoneFileImport
+            zone={zone}
+            onCancel={close}
+            onDone={(note) => {
+              close();
+              setMessage({ kind: "status", text: note });
+              reload();
+            }}
+          />
+        </DetailSheet>
+      )}
+      {confirmDialog}
+      <Feedback message={message} onClose={() => setMessage(null)} />
+    </div>
+  );
+}

@@ -1,0 +1,239 @@
+import { deleteJson, downloadFile, getJson, postJson, putJson } from "../../api";
+import type { BulkDone, BulkPreview } from "../../components/Bulk";
+import { NETZ_DNS_PATH } from "../../navigation";
+
+export type ZoneKind = "oeffentlich" | "intern";
+export type ZoneCheck = "oeffentlich" | "keine";
+/** Stand eines Eintrags aus dem letzten Abgleich; „ohne_pruefung“ und „offen“ von der Werkbank */
+export type RecordStatus =
+  "ok" | "abweichend" | "fehlt" | "fehler" | "inaktiv" | "ohne_pruefung" | "offen";
+
+export interface ZoneContract {
+  id: number;
+  /** leer: kein Leserecht im IT-Budget */
+  title: string;
+  link: string | null;
+}
+
+export interface Zone {
+  id: number;
+  name: string;
+  kind: ZoneKind;
+  check: ZoneCheck;
+  provider: string;
+  contract: ZoneContract | null;
+  default_ttl: number | null;
+  note: string;
+  records: number;
+  problems: number;
+  accepted: number;
+  unchecked: number;
+  created_at: string;
+  updated_at: string;
+  updated_by: string;
+  updated_by_oid: string | null;
+}
+
+export interface ZoneList {
+  zones: Zone[];
+  can_edit: boolean;
+}
+
+export interface DnsRecord {
+  id: number;
+  name: string;
+  fqdn: string;
+  type: string;
+  value: string;
+  ttl: number | null;
+  active: boolean;
+  checked: boolean;
+  note: string;
+  status: RecordStatus;
+  accepted: boolean;
+  key: string;
+  updated_at: string;
+  updated_by: string;
+  updated_by_oid: string | null;
+}
+
+export interface ZoneDetail {
+  zone: Zone;
+  records: DnsRecord[];
+  can_edit: boolean;
+  types: string[];
+  checked_types: string[];
+  can_pick_contract: boolean;
+}
+
+export interface ZoneInput {
+  name: string;
+  kind: ZoneKind;
+  check: ZoneCheck;
+  provider: string;
+  contract_id: number | null;
+  default_ttl: number | null;
+  note: string;
+}
+
+export interface RecordInput {
+  name: string;
+  type: string;
+  value: string;
+  ttl: number | null;
+  active: boolean;
+  checked: boolean;
+  note: string;
+}
+
+export const KIND_LABELS: Record<ZoneKind, string> = {
+  oeffentlich: "öffentlich",
+  intern: "intern",
+};
+
+export const CHECK_LABELS: Record<ZoneCheck, string> = {
+  oeffentlich: "öffentlicher Resolver",
+  keine: "ohne Prüfung",
+};
+
+export const RECORD_STATUS_LABELS: Record<RecordStatus, string> = {
+  ok: "stimmt",
+  abweichend: "abweichend",
+  fehlt: "fehlt",
+  fehler: "Fehler",
+  inaktiv: "nicht aktiv",
+  ohne_pruefung: "ohne Prüfung",
+  offen: "noch nicht geprüft",
+};
+
+export const RECORD_STATUS_PILL: Record<RecordStatus, string> = {
+  ok: "pill pill-ok",
+  abweichend: "pill pill-bad",
+  fehlt: "pill pill-bad",
+  fehler: "pill pill-todo",
+  inaktiv: "pill pill-neutral",
+  ohne_pruefung: "pill pill-neutral",
+  offen: "pill pill-neutral",
+};
+
+const BASE = "/api/netz";
+
+export function zonePath(id: number): string {
+  return `${NETZ_DNS_PATH}/${id}`;
+}
+
+/** Kennung der Zone aus der Adresse (/bestand/netz/dns/12), sonst null. */
+export function parseZonePath(path: string): number | null {
+  const match = /^\/bestand\/netz\/dns\/(\d{1,9})$/.exec(path);
+  return match ? Number(match[1]) : null;
+}
+
+export function fetchZones(): Promise<ZoneList> {
+  return getJson(`${BASE}/zones`);
+}
+
+export function fetchZone(id: number): Promise<ZoneDetail> {
+  return getJson(`${BASE}/zones/${id}`);
+}
+
+export function createZone(input: ZoneInput): Promise<Zone> {
+  return postJson(`${BASE}/zones`, input);
+}
+
+export function updateZone(id: number, input: ZoneInput): Promise<Zone> {
+  return putJson(`${BASE}/zones/${id}`, input);
+}
+
+export function deleteZone(id: number): Promise<{ records: number }> {
+  return deleteJson(`${BASE}/zones/${id}`);
+}
+
+export function createRecord(zoneId: number, input: RecordInput): Promise<DnsRecord> {
+  return postJson(`${BASE}/zones/${zoneId}/records`, input);
+}
+
+export function updateRecord(id: number, input: RecordInput): Promise<DnsRecord> {
+  return putJson(`${BASE}/records/${id}`, input);
+}
+
+export function deleteRecord(id: number): Promise<{ deleted: boolean }> {
+  return deleteJson(`${BASE}/records/${id}`);
+}
+
+export interface ZoneFileSample {
+  name: string;
+  type: string;
+  value: string;
+}
+
+export interface ZoneFilePreview {
+  read: number;
+  new: number;
+  same: number;
+  removed: number;
+  errors: string[];
+  new_samples: ZoneFileSample[];
+  removed_samples: ZoneFileSample[];
+  origin_mismatch: string | null;
+  default_ttl: number | null;
+  /** Datei nicht ganz gelesen: Übernehmen gesperrt */
+  incomplete: string | null;
+}
+
+export type ZoneFileMode = "ergaenzen" | "ersetzen";
+
+export function previewZoneFile(
+  zoneId: number,
+  text: string,
+  mode: ZoneFileMode,
+): Promise<ZoneFilePreview> {
+  return postJson(`${BASE}/zones/${zoneId}/import/preview`, { text, mode });
+}
+
+export function applyZoneFile(
+  zoneId: number,
+  text: string,
+  mode: ZoneFileMode,
+): Promise<ZoneFilePreview> {
+  return postJson(`${BASE}/zones/${zoneId}/import/apply`, { text, mode });
+}
+
+/** Zonendatei herunterladen (GET, Dateiname vom Server). */
+export function zoneFileUrl(zoneId: number): string {
+  return `${BASE}/zones/${zoneId}/zonefile`;
+}
+
+export function exportZones(ids: number[] | null): Promise<void> {
+  return downloadFile(`${BASE}/zones/export`, { ids }, "dns-zonen.xlsx");
+}
+
+export function exportRecords(zone: Zone, ids: number[] | null): Promise<void> {
+  return downloadFile(`${BASE}/zones/${zone.id}/export`, { ids }, `dns-${zone.name}.xlsx`);
+}
+
+export type RecordBulk =
+  | { ids: number[]; action: "ttl"; ttl: number | null }
+  | { ids: number[]; action: "pruefung" | "aktiv"; on: boolean }
+  | { ids: number[]; action: "loeschen" };
+
+export function previewRecordBulk(body: RecordBulk): Promise<BulkPreview> {
+  return postJson(`${BASE}/records/bulk/preview`, body);
+}
+
+export function applyRecordBulk(body: RecordBulk): Promise<BulkDone> {
+  return postJson(`${BASE}/records/bulk/apply`, body);
+}
+
+export interface ContractChoice {
+  id: number;
+  title: string;
+}
+
+export function fetchContractChoices(): Promise<ContractChoice[]> {
+  return getJson(`${BASE}/choices/contracts`);
+}
+
+/** Name einer Zeile wie im DNS: „@“ ist die Zone selbst. */
+export function shownName(record: DnsRecord): string {
+  return record.name === "@" ? "@" : record.name;
+}

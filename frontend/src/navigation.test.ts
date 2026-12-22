@@ -58,8 +58,19 @@ describe("areasFor", () => {
     const both = areasFor(["Monitoring.Reader", "FortiGate.Reader"]).find(
       (area) => area.id === "monitoring",
     );
-    expect(both?.groups.map((group) => group.title)).toEqual(["Zabbix", "NetBox", "FortiGate"]);
+    expect(both?.groups.map((group) => group.title)).toEqual(["Zabbix", "FortiGate"]);
     expect(areasFor(["Werkbank.Admin"]).some((area) => area.id === "monitoring")).toBe(false);
+  });
+
+  it("führt DNS-Zonen und DNS-Abgleich unter IT-Bestand › Netz", () => {
+    const area = areasFor(["Netz.Reader"]).find((entry) => entry.id === "bestand");
+    expect(area?.home).toBe("/bestand/netz/dns");
+    const netz = area?.groups.find((group) => group.title === "Netz");
+    expect(allNavItems(netz ? [netz] : []).map((item) => item.path)).toEqual([
+      "/bestand/netz/dns",
+      "/bestand/netz/abgleich",
+    ]);
+    expect(areasFor(["Monitoring.Reader"]).find((entry) => entry.id === "bestand")).toBeUndefined();
   });
 
   const all = ["Werkbank.Admin", "Config.Reader", "Evergreen.Editor"];

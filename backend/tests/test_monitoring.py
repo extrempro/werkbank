@@ -1,32 +1,20 @@
-"""IT-Monitoring: DNS-Abgleich mit NetBox (Wire-Format, Vergleich, Lauf, API, Verwaltung)."""
+"""DNS-Abgleich: Wire-Format, Vergleich, Lauf ohne Datenbank und das Lesen aus NetBox (für die
+Übernahme). Lauf, API und Verwaltung mit Datenbank stehen in test_network.py."""
 
 import struct
-from datetime import timedelta
-from pathlib import Path
 from typing import Any
 
 import pytest
-from sqlalchemy import delete, select
-from sqlalchemy.orm import Session
 
-from tests.test_admin_settings import HEADERS, admin, settings_with_key
-from tests.test_auth import client_for, login_as, make_app
-from werkbank.config import Settings
-from werkbank.core.app_settings import NETBOX_KEY, encrypt_secret, set_setting
-from werkbank.core.models import AppSetting, Job, JobStatus
 from werkbank.core.sessions import now_utc
 from werkbank.modules.monitoring import compare
-from werkbank.modules.monitoring.admin import get_netbox_getter
 from werkbank.modules.monitoring.dns_check import (
-    DNS_CHECK,
     DnsCheckConfig,
+    Soll,
     fingerprint,
-    load_config,
-    record_run,
     run_check,
 )
 from werkbank.modules.monitoring.dnswire import WireError, parse_response
-from werkbank.modules.monitoring.models import MonDnsRow, MonDnsRun
 from werkbank.modules.monitoring.netbox import (
     NetboxConfig,
     NetboxError,
@@ -34,7 +22,6 @@ from werkbank.modules.monitoring.netbox import (
     list_all,
     valid_netbox_url,
 )
-from werkbank.modules.monitoring.notifications import monitoring_notifications
 from werkbank.modules.tools.net import Fetched
 
 CODES = {"A": 1, "NS": 2, "CNAME": 5, "MX": 15, "TXT": 16, "AAAA": 28}
@@ -315,16 +302,19 @@ def fake_fetch(
     return Fetched(200, {}, response(name, qtype, answers or [], rcode=0 if answers else 3))
 
 
-CONFIG = DnsCheckConfig(
-    netbox=NetboxConfig("https://netbox.example.com", "t"),
-    view_id=None,
-    resolver="cloudflare",
-    compare_ttl=True,
-)
+CONFIG = DnsCheckConfig(resolver="cloudflare", compare_ttl=True)
 
 
-def test_run_check_only_netbox_records() -> None:
-    result = run_check(CONFIG, get=fake_get, fetch=fake_fetch)
+def soll_from_netbox() -> Soll:
+    """Die NetBox-Beispieldaten im Format des Abgleichs (Link wie aus der Werkbank)."""
+    records = [
+        {**record, "link": f"/bestand/netz/dns/1?auswahl={record['id']}"} for record in RECORDS
+    ]
+    return Soll(zones=ZONES, records=records)
+
+
+def test_run_check_only_soll_records() -> None:
+    result = run_check(CONFIG, soll_from_netbox(), fetch=fake_fetch)
     by_key = {row.key: row for row in result.rows}
     assert result.zones == 1
     assert result.delegations == ["kunde.example.com"]
@@ -337,233 +327,12 @@ def test_run_check_only_netbox_records() -> None:
         "kunde.example.com|NS",
     }
     assert by_key["www.example.com|A"].status == "ok"
-    assert by_key["www.example.com|A"].netbox_url == "https://netbox.example.com/x/10"
+    assert by_key["www.example.com|A"].netbox_url == "/bestand/netz/dns/1?auswahl=10"
     assert by_key["mail.example.com|A"].status == "abweichend"
     assert by_key["mail.example.com|A"].missing == ["192.0.2.5"]
     assert by_key["example.com|MX"].status == "ok"
     assert by_key["alt.example.com|A"].status == "inaktiv"
     assert by_key["kunde.example.com|NS"].status == "ok"
-
-
-# --- mit Datenbank ------------------------------------------------------------------------
-
-
-@pytest.fixture
-def db(migrated_db: None, db_session: Session) -> Session:
-    for table in (MonDnsRow, MonDnsRun, AppSetting):
-        db_session.execute(delete(table))
-    db_session.execute(delete(Job).where(Job.type == DNS_CHECK))
-    db_session.commit()
-    return db_session
-
-
-def configure(db: Session, settings: Settings, enabled: bool = True) -> None:
-    set_setting(
-        db,
-        NETBOX_KEY,
-        {
-            "enabled": enabled,
-            "url": "https://netbox.example.com",
-            "token_encrypted": encrypt_secret(settings, "geheimer-token"),
-            "view_id": None,
-            "resolver": "google",
-            "compare_ttl": False,
-            "ca_pem": None,
-        },
-        None,
-    )
-    db.commit()
-
-
-@pytest.mark.db
-def test_record_run_new_problems_and_notifications(db: Session, tmp_path: Path) -> None:
-    settings = settings_with_key(tmp_path)
-    assert record_run(db, settings) is None  # nicht eingerichtet
-    configure(db, settings)
-    config = load_config(db, settings)
-    assert config is not None
-    assert config.netbox.token == "geheimer-token"  # noqa: S105
-    assert config.resolver == "google" and config.compare_ttl is False
-
-    first = record_run(
-        db, settings, checker=lambda c: run_check(CONFIG, get=fake_get, fetch=fake_fetch)
-    )
-    assert first is not None and first.status == "ok"
-    assert first.counts == {"ok": 3, "abweichend": 1, "inaktiv": 1}
-    events = list(monitoring_notifications(db, settings, NOW))
-    assert [(e.kind, e.title) for e in events] == [
-        ("monitoring.dns_abweichung", "DNS-Abgleich: eine neue Abweichung zu NetBox")
-    ]
-
-    # Gleiches Ergebnis: nichts Neues
-    record_run(db, settings, checker=lambda c: run_check(CONFIG, get=fake_get, fetch=fake_fetch))
-    assert list(monitoring_notifications(db, settings, NOW)) == []
-
-    # NetBox nicht lesbar: fehlgeschlagen, die Zeilen des letzten guten Laufs bleiben
-    def broken(config: DnsCheckConfig) -> Any:
-        raise NetboxError("NetBox lehnt den Token ab (ungültig, abgelaufen oder ohne Leserecht).")
-
-    failed = record_run(db, settings, checker=broken)
-    assert failed is not None and failed.status == "fehlgeschlagen"
-    assert [e.kind for e in monitoring_notifications(db, settings, NOW)] == [
-        "monitoring.dns_fehlgeschlagen"
-    ]
-    # Zeilen nur für die letzten beiden erfolgreichen Läufe
-    runs_with_rows = set(db.scalars(select(MonDnsRow.run_id)))
-    assert len(runs_with_rows) == 2
-
-
-@pytest.mark.db
-def test_api_for_readers_only(db: Session, tmp_path: Path) -> None:
-    settings = settings_with_key(tmp_path)
-    configure(db, settings)
-    record_run(db, settings, checker=lambda c: run_check(CONFIG, get=fake_get, fetch=fake_fetch))
-    client = client_for(make_app(settings))
-    login_as(client, ["Budget.Reader"], oid="mon-fremd")
-    assert client.get("/api/monitoring/dns").status_code == 403
-    login_as(client, ["Monitoring.Reader"], oid="mon-leser")
-    data = client.get("/api/monitoring/dns").json()
-    assert data["enabled"] is True and data["interval_hours"] == 4
-    assert data["result_run"]["counts"]["abweichend"] == 1
-    assert data["result_run"]["delegations"] == ["kunde.example.com"]
-    mail = next(row for row in data["rows"] if row["key"] == "mail.example.com|A")
-    assert mail["new"] is True and mail["missing"] == ["192.0.2.5"]
-    assert len(data["history"]) == 1
-    assert "geheimer-token" not in str(data)
-    summary = client.get("/api/monitoring/dns/summary").json()
-    assert summary["enabled"] is True and summary["last_status"] == "ok"
-    assert summary["deviations"] == 2 and summary["result_at"] is not None
-    # Nur Admins ziehen den Lauf vor
-    assert client.post("/api/monitoring/dns/run", headers=HEADERS).status_code == 403
-
-
-@pytest.mark.db
-def test_admin_netbox_settings_and_run_now(db: Session, tmp_path: Path) -> None:
-    settings = settings_with_key(tmp_path)
-    client = admin(settings)
-    base = "/api/admin/settings/netbox"
-    assert client.get(base).json()["token_set"] is False
-    assert (
-        client.put(
-            base, json={"enabled": True, "url": "http://netbox.example.com"}, headers=HEADERS
-        ).status_code
-        == 422
-    )
-    assert (
-        client.put(
-            base, json={"enabled": True, "url": "https://netbox.example.com"}, headers=HEADERS
-        ).status_code
-        == 422
-    )
-    saved = client.put(
-        base,
-        json={
-            "enabled": True,
-            "url": "https://netbox.example.com/",
-            "token": "nbt_geheim",
-            "resolver": "quad9",
-            "compare_ttl": False,
-        },
-        headers=HEADERS,
-    )
-    assert saved.status_code == 200, saved.text
-    body = saved.json()
-    assert body["url"] == "https://netbox.example.com" and body["token_set"] is True
-    assert body["resolver"] == "quad9" and "nbt_geheim" not in saved.text
-    stored = db.scalars(select(AppSetting).where(AppSetting.key == NETBOX_KEY)).one()
-    db.refresh(stored)
-    assert "nbt_geheim" not in str(stored.value)
-    assert (
-        client.put(
-            base,
-            json={"enabled": True, "url": "https://netbox.example.com", "ca_pem": "kein pem"},
-            headers=HEADERS,
-        ).status_code
-        == 422
-    )
-
-    client.app.dependency_overrides[get_netbox_getter] = lambda: fake_get  # type: ignore[attr-defined]
-    tested = client.post(f"{base}/test", headers=HEADERS).json()
-    assert tested == {
-        "version": "4.4.1",
-        "dns_plugin": "1.4.0",
-        "views": [{"id": 7, "name": "extern"}],
-        "zones": 3,
-    }
-
-    # Admins ohne Monitoring.Reader sehen das Monitoring nicht und dürfen nicht vorziehen
-    assert client.get("/api/monitoring/dns").status_code == 403
-    assert client.post("/api/monitoring/dns/run", headers=HEADERS).status_code == 403
-    login_as(client, ["Werkbank.Admin", "Monitoring.Reader"], oid="einstellungen-admin")
-    scheduled = client.post("/api/monitoring/dns/run", headers=HEADERS)
-    assert scheduled.status_code == 200
-    planned = list(
-        db.scalars(select(Job).where(Job.type == DNS_CHECK, Job.status == JobStatus.PLANNED))
-    )
-    assert len(planned) == 1
-    # Noch einmal: kein zweiter Auftrag
-    client.post("/api/monitoring/dns/run", headers=HEADERS)
-    db.expire_all()
-    assert (
-        len(
-            list(
-                db.scalars(
-                    select(Job).where(Job.type == DNS_CHECK, Job.status == JobStatus.PLANNED)
-                )
-            )
-        )
-        == 1
-    )
-    assert planned[0].scheduled_at <= now_utc() + timedelta(seconds=1)
-
-
-@pytest.mark.db
-def test_keep_deviation_as_is(db: Session, tmp_path: Path) -> None:
-    settings = settings_with_key(tmp_path)
-    configure(db, settings)
-    record_run(db, settings, checker=lambda c: run_check(CONFIG, get=fake_get, fetch=fake_fetch))
-    client = client_for(make_app(settings))
-    key = "mail.example.com|A"
-    body = {"key": key, "reason": "Wird\nbald umgezogen"}
-    # Leser dürfen nicht, Admins ohne Monitoring-Lesen auch nicht
-    login_as(client, ["Monitoring.Reader"], oid="mon-leser")
-    assert client.post("/api/monitoring/dns/accept", json=body, headers=HEADERS).status_code == 403
-    login_as(client, ["Werkbank.Admin"], oid="nur-admin")
-    assert client.post("/api/monitoring/dns/accept", json=body, headers=HEADERS).status_code == 403
-    login_as(client, ["Werkbank.Admin", "Monitoring.Reader"], oid="dns-admin")
-    unknown = {"key": "gibt.es.nicht|A", "reason": "x"}
-    assert (
-        client.post("/api/monitoring/dns/accept", json=unknown, headers=HEADERS).status_code == 404
-    )
-    ok_row = next(
-        row["key"]
-        for row in client.get("/api/monitoring/dns").json()["rows"]
-        if row["status"] == "ok"
-    )
-    assert (
-        client.post(
-            "/api/monitoring/dns/accept", json={"key": ok_row, "reason": "x"}, headers=HEADERS
-        ).status_code
-        == 422
-    )
-    assert client.post("/api/monitoring/dns/accept", json=body, headers=HEADERS).status_code == 200
-    assert client.post("/api/monitoring/dns/accept", json=body, headers=HEADERS).status_code == 409
-    data = client.get("/api/monitoring/dns").json()
-    mail = next(row for row in data["rows"] if row["key"] == key)
-    assert mail["accepted"] is True and mail["accepted_reason"] == "Wird bald umgezogen"
-    assert mail["accepted_by"] and mail["accepted_at"]
-    # Zählt nicht mehr als Abweichung, keine Glocke dafür
-    assert client.get("/api/monitoring/dns/summary").json()["deviations"] == 1
-    assert list(monitoring_notifications(db, settings, NOW)) == []
-    # Wieder öffnen
-    reopen = {"key": key}
-    assert (
-        client.post("/api/monitoring/dns/reopen", json=reopen, headers=HEADERS).status_code == 200
-    )
-    assert (
-        client.post("/api/monitoring/dns/reopen", json=reopen, headers=HEADERS).status_code == 404
-    )
-    assert client.get("/api/monitoring/dns/summary").json()["deviations"] == 2
 
 
 def test_fingerprint_changes_with_values() -> None:

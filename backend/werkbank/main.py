@@ -97,7 +97,6 @@ from werkbank.modules.m365_config.settings_bulk_api import router as m365_settin
 from werkbank.modules.m365_config.snapshots_api import router as m365_snapshots_router
 from werkbank.modules.m365_config.tasks import m365_config_tasks
 from werkbank.modules.monitoring.admin import router as monitoring_admin_router
-from werkbank.modules.monitoring.api import router as monitoring_router
 from werkbank.modules.monitoring.fortigate.admin import router as fortigate_admin_router
 from werkbank.modules.monitoring.fortigate.api import router as fortigate_router
 from werkbank.modules.monitoring.netbird.admin import router as netbird_admin_router
@@ -110,6 +109,9 @@ from werkbank.modules.monitoring.zabbix.api import router as zabbix_router
 from werkbank.modules.monitoring.zabbix.areas_api import area_tasks
 from werkbank.modules.monitoring.zabbix.areas_api import router as zabbix_areas_router
 from werkbank.modules.monitoring.zabbix.reports_api import router as zabbix_reports_router
+from werkbank.modules.network.admin import router as network_admin_router
+from werkbank.modules.network.api import router as network_router
+from werkbank.modules.network.check_api import router as network_check_router
 from werkbank.modules.people.api import router as people_router
 from werkbank.modules.projects.api import router as projects_router
 from werkbank.modules.projects.evidence_api import router as projects_evidence_router
@@ -298,7 +300,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(tools_account_router)
     app.include_router(tools_acl_router)
     app.include_router(tools_acl_store_router)
-    app.include_router(monitoring_router)
+    app.include_router(network_router)
+    app.include_router(network_check_router)
+    app.include_router(network_admin_router)
     app.include_router(monitoring_admin_router)
     app.include_router(zabbix_areas_router)
     app.include_router(zabbix_router)

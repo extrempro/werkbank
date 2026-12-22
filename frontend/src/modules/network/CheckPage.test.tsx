@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { DnsOverview, DnsRow } from "./api";
-import { DnsCheckPage } from "./DnsCheckPage";
+import type { DnsOverview, DnsRow } from "./checkApi";
+import { CheckPage } from "./CheckPage";
 
 afterEach(() => {
   cleanup();
@@ -17,13 +17,13 @@ function row(fqdn: string, status: DnsRow["status"], extra: Partial<DnsRow> = {}
     zone: "example.com",
     status,
     new: false,
-    netbox: ["192.0.2.5"],
+    expected: ["192.0.2.5"],
     inactive: [],
     public: status === "ok" ? ["192.0.2.5"] : ["192.0.2.6"],
     missing: status === "ok" ? [] : ["192.0.2.5"],
     extra: status === "ok" ? [] : ["192.0.2.6"],
     notes: [],
-    netbox_url: null,
+    link: null,
     ...extra,
   };
 }
@@ -52,7 +52,7 @@ const overview: DnsOverview = {
     row("www.example.com", "ok"),
     row("mail.example.com", "abweichend", {
       new: true,
-      netbox_url: "https://netbox.example.com/x/1",
+      link: "/bestand/netz/dns/1?auswahl=4",
     }),
   ],
   history: [
@@ -68,7 +68,7 @@ function stubFetch(body: unknown) {
   );
 }
 
-describe("DnsCheckPage", () => {
+describe("CheckPage", () => {
   it("lässt eine Abweichung mit Grund bewusst so und zeigt sie im eigenen Filter", async () => {
     const calls: { url: string; body: unknown }[] = [];
     let accepted = false;
@@ -93,7 +93,7 @@ describe("DnsCheckPage", () => {
         return new Response(JSON.stringify({ ...overview, rows }), { status: 200 });
       }),
     );
-    render(<DnsCheckPage isAdmin />);
+    render(<CheckPage canEdit isAdmin />);
     fireEvent.click(await screen.findByRole("button", { name: "mail.example.com" }));
     const sheet = screen.getByRole("dialog", { name: "DNS-Eintrag: mail.example.com (A)" });
     fireEvent.change(within(sheet).getByLabelText(/Grund/), { target: { value: "Umzug geplant" } });
@@ -102,14 +102,14 @@ describe("DnsCheckPage", () => {
     fireEvent.click(within(dialog).getByRole("button", { name: "So lassen" }));
     expect(await screen.findByText("Der Eintrag ist bewusst so gelassen.")).toBeVisible();
     expect(calls[0]).toEqual({
-      url: "/api/monitoring/dns/accept",
+      url: "/api/netz/abgleich/accept",
       body: { key: "mail.example.com|A", reason: "Umzug geplant" },
     });
     // Kein weiteres Problem: das Blatt schließt, der Eintrag steht nur noch unter „Bewusst so gelassen“
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     await waitFor(() =>
       expect(
-        screen.getByText("Keine Probleme: Alle Einträge aus NetBox stehen öffentlich so im DNS."),
+        screen.getByText("Keine Probleme: Alle eingetragenen Einträge stehen so im DNS."),
       ).toBeVisible(),
     );
     fireEvent.click(screen.getByRole("button", { name: "Bewusst so gelassen · 1" }));
@@ -123,31 +123,36 @@ describe("DnsCheckPage", () => {
       within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Wieder öffnen" }),
     );
     expect(await screen.findByText("Der Eintrag ist wieder offen.")).toBeVisible();
-    expect(calls[1]?.url).toBe("/api/monitoring/dns/reopen");
+    expect(calls[1]?.url).toBe("/api/netz/abgleich/reopen");
   });
 
-  it("zeigt Probleme mit Werten, Hinweisen und Link nach NetBox", async () => {
+  it("zeigt Probleme mit Werten, Hinweisen und Link zum Eintrag", async () => {
     stubFetch(overview);
-    render(<DnsCheckPage isAdmin={false} />);
+    render(<CheckPage canEdit={false} isAdmin={false} />);
     expect(await screen.findByText("mail.example.com")).toBeVisible();
     expect(screen.queryByText("www.example.com")).toBeNull();
     expect(screen.getByText("neu")).toBeVisible();
     expect(screen.getByText("kunde.example.com")).toBeVisible();
     expect(screen.queryByRole("button", { name: "Jetzt prüfen" })).toBeNull();
-    // Die Zeile öffnet das Prüfblatt mit NetBox gegen öffentlich und dem Weg nach NetBox
+    // Die Zeile öffnet das Prüfblatt mit Soll gegen öffentlich und dem Weg zum Eintrag
     fireEvent.click(screen.getByRole("button", { name: "mail.example.com" }));
     const sheet = screen.getByRole("dialog", { name: "DNS-Eintrag: mail.example.com (A)" });
     expect(window.location.search).toBe("?auswahl=mail.example.com%7CA");
-    expect(within(sheet).getByRole("region", { name: "NetBox" })).toHaveTextContent("192.0.2.5");
+    expect(within(sheet).getByRole("region", { name: "Soll (Werkbank)" })).toHaveTextContent(
+      "192.0.2.5",
+    );
     expect(within(sheet).getByRole("region", { name: "Öffentlich" })).toHaveTextContent(
       "192.0.2.6",
     );
-    expect(within(sheet).getByRole("link", { name: /In NetBox öffnen/ })).toHaveAttribute(
+    expect(within(sheet).getByRole("link", { name: "Zum Eintrag in der Zone" })).toHaveAttribute(
       "href",
-      "https://netbox.example.com/x/1",
+      "/bestand/netz/dns/1?auswahl=4",
     );
-    // Ohne Admin-Recht kein „Bewusst so lassen“
+    // Ohne „Pflegen“ weder „Bewusst so lassen“ noch Übernehmen
     expect(within(sheet).queryByRole("button", { name: "So lassen" })).toBeNull();
+    expect(
+      within(sheet).queryByRole("button", { name: "Öffentlichen Stand übernehmen" }),
+    ).toBeNull();
     fireEvent.click(within(sheet).getByRole("button", { name: "Detail schließen" }));
 
     fireEvent.click(screen.getByRole("button", { name: "Alle · 2" }));
@@ -156,7 +161,7 @@ describe("DnsCheckPage", () => {
 
   it("filtert über die Kacheln und die Filter nach Status", async () => {
     stubFetch(overview);
-    render(<DnsCheckPage isAdmin={false} />);
+    render(<CheckPage canEdit={false} isAdmin={false} />);
     const ok = await screen.findByRole("button", { name: /^In Ordnung 1$/ });
     fireEvent.click(ok);
     expect(ok).toHaveAttribute("aria-pressed", "true");
@@ -181,10 +186,10 @@ describe("DnsCheckPage", () => {
     expect(screen.getByRole("heading", { level: 3, name: "example.com 2 Einträge" })).toBeVisible();
   });
 
-  it("öffnet aus der Benachrichtigung die neuen Probleme und lässt Admins vorziehen", async () => {
-    window.history.replaceState(null, "", "/monitoring/dns?ansicht=neu");
+  it("öffnet aus der Benachrichtigung die neuen Probleme und lässt Pflegende vorziehen", async () => {
+    window.history.replaceState(null, "", "/bestand/netz/abgleich?ansicht=neu");
     stubFetch(overview);
-    render(<DnsCheckPage isAdmin />);
+    render(<CheckPage canEdit isAdmin />);
     expect(await screen.findByRole("button", { name: "Neu · 1" })).toHaveAttribute(
       "aria-pressed",
       "true",
@@ -205,7 +210,32 @@ describe("DnsCheckPage", () => {
       rows: [],
       history: [],
     });
-    render(<DnsCheckPage isAdmin={false} />);
-    expect(await screen.findByText(/nicht eingerichtet oder ausgeschaltet/)).toBeVisible();
+    render(<CheckPage canEdit={false} isAdmin={false} />);
+    expect(await screen.findByText(/Der Abgleich ist ausgeschaltet/)).toBeVisible();
+  });
+
+  it("übernimmt den öffentlichen Stand erst nach Bestätigung", async () => {
+    const calls: string[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string, init?: RequestInit) => {
+        if (init?.method === "POST") {
+          calls.push(url);
+          return new Response(JSON.stringify({ added: 1, removed: 1, deactivated: 0 }), {
+            status: 200,
+          });
+        }
+        return new Response(JSON.stringify(overview), { status: 200 });
+      }),
+    );
+    render(<CheckPage canEdit isAdmin={false} />);
+    fireEvent.click(await screen.findByRole("button", { name: "mail.example.com" }));
+    const sheet = screen.getByRole("dialog", { name: "DNS-Eintrag: mail.example.com (A)" });
+    fireEvent.click(within(sheet).getByRole("button", { name: "Öffentlichen Stand übernehmen" }));
+    const dialog = await screen.findByRole("alertdialog");
+    expect(calls).toEqual([]);
+    fireEvent.click(within(dialog).getByRole("button", { name: "Übernehmen" }));
+    expect(await screen.findByText("Der öffentliche Stand ist übernommen.")).toBeVisible();
+    expect(calls).toEqual(["/api/netz/abgleich/adopt"]);
   });
 });

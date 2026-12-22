@@ -1,4 +1,4 @@
-import { getJson, postJson, putJson } from "../../api";
+import { getJson, postJson } from "../../api";
 
 export type DnsStatus = "ok" | "abweichend" | "fehlt" | "inaktiv" | "fehler";
 
@@ -12,9 +12,9 @@ export interface DnsRun {
   records: number;
   queries: number;
   counts: Partial<Record<DnsStatus, number>>;
-  /** Extern verwaltete Subdomains (NS-Delegation in NetBox), nicht geprüft */
+  /** Extern verwaltete Subdomains (NS-Delegation in der Zone), nicht geprüft */
   delegations: string[];
-  /** Typen aus NetBox, die der Abgleich nicht abfragt, mit Anzahl */
+  /** Typen, die der Abgleich nicht abfragt, mit Anzahl */
   skipped_types: Record<string, number>;
 }
 
@@ -26,13 +26,16 @@ export interface DnsRow {
   status: DnsStatus;
   /** Seit dem vorletzten Lauf als Problem hinzugekommen */
   new: boolean;
-  netbox: string[];
+  /** Soll aus der Werkbank (aktive Einträge) */
+  expected: string[];
+  /** Soll, das gerade nicht aktiv ist */
   inactive: string[];
   public: string[];
   missing: string[];
   extra: string[];
   notes: string[];
-  netbox_url: string | null;
+  /** Zone und Eintrag in der Werkbank */
+  link: string | null;
   /** Bewusst so gelassen (gilt, solange sich Status und Werte nicht ändern) */
   accepted?: boolean;
   accepted_reason?: string;
@@ -57,21 +60,34 @@ export interface DnsOverview {
   history: DnsHistory[];
 }
 
+const BASE = "/api/netz/abgleich";
+
 export function fetchDnsOverview(): Promise<DnsOverview> {
-  return getJson("/api/monitoring/dns");
+  return getJson(BASE);
 }
 
 export function runDnsCheckNow(): Promise<{ scheduled_at: string }> {
-  return postJson("/api/monitoring/dns/run");
+  return postJson(`${BASE}/run`);
 }
 
-/** Abweichung bewusst so lassen (Admins), mit Grund. */
+/** Abweichung bewusst so lassen (Netz pflegen), mit Grund. */
 export function acceptDnsRow(key: string, reason: string): Promise<{ accepted: boolean }> {
-  return postJson("/api/monitoring/dns/accept", { key, reason });
+  return postJson(`${BASE}/accept`, { key, reason });
 }
 
 export function reopenDnsRow(key: string): Promise<{ accepted: boolean }> {
-  return postJson("/api/monitoring/dns/reopen", { key });
+  return postJson(`${BASE}/reopen`, { key });
+}
+
+export interface AdoptResult {
+  added: number;
+  removed: number;
+  deactivated: number;
+}
+
+/** Öffentlichen Stand als Soll übernehmen (Netz pflegen). */
+export function adoptPublic(key: string): Promise<AdoptResult> {
+  return postJson(`${BASE}/adopt`, { key });
 }
 
 export const PROBLEM_STATUSES: readonly DnsStatus[] = ["abweichend", "fehlt", "fehler"];
@@ -117,7 +133,7 @@ export function filterRows(rows: DnsRow[], view: DnsView, query: string): DnsRow
     if (!inView(row, view)) {
       return false;
     }
-    const text = [row.fqdn, row.zone, row.type, ...row.netbox, ...row.public]
+    const text = [row.fqdn, row.zone, row.type, ...row.expected, ...row.public]
       .join(" ")
       .toLowerCase();
     return words.every((word) => text.includes(word));
@@ -153,51 +169,6 @@ export function viewFromSearch(search: string): DnsView {
   const value = new URLSearchParams(search).get("ansicht");
   const views: readonly string[] = ["neu", "alle", "gelassen", ...STATUS_VIEWS];
   return value && views.includes(value) ? (value as DnsView) : "probleme";
-}
-
-// --- Verwaltung ---
-
-export interface NetboxSettings {
-  enabled: boolean;
-  url: string;
-  token_set: boolean;
-  token_storage_available: boolean;
-  view_id: number | null;
-  resolver: string;
-  compare_ttl: boolean;
-  ca_set: boolean;
-  resolvers: { id: string; name: string }[];
-}
-
-export interface NetboxUpdate {
-  enabled: boolean;
-  url: string;
-  /** Weglassen: bleibt. Leerer Text: löschen. */
-  token?: string;
-  view_id: number | null;
-  resolver: string;
-  compare_ttl: boolean;
-  /** Weglassen: bleibt. Leerer Text: löschen. */
-  ca_pem?: string;
-}
-
-export interface NetboxTest {
-  version: string;
-  dns_plugin: string | null;
-  views: { id: number; name: string }[];
-  zones: number;
-}
-
-export function fetchNetboxSettings(): Promise<NetboxSettings> {
-  return getJson("/api/admin/settings/netbox");
-}
-
-export function saveNetboxSettings(update: NetboxUpdate): Promise<NetboxSettings> {
-  return putJson("/api/admin/settings/netbox", update);
-}
-
-export function testNetbox(): Promise<NetboxTest> {
-  return postJson("/api/admin/settings/netbox/test");
 }
 
 /** Anzahl der Zeilen je Ansicht, für die Filter. */

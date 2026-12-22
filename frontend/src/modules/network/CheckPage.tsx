@@ -3,8 +3,11 @@ import { FilterBar } from "../../components/FilterBar";
 import { errorText, formatDateTime } from "../../api";
 import { LineChart } from "../../components/LineChart";
 import { Link } from "../../components/Link";
+import { ConfirmButton } from "../../components/ConfirmDialog";
+import { ADMIN_CONNECTIONS_PATH, NETZ_DNS_PATH } from "../../navigation";
 import {
   acceptDnsRow,
+  adoptPublic,
   dailyHistory,
   fetchDnsOverview,
   filterRows,
@@ -18,7 +21,7 @@ import {
   type DnsRow,
   type DnsStatus,
   type DnsView,
-} from "./api";
+} from "./checkApi";
 import { Feedback } from "../../components/Feedback";
 import { CopyButton } from "../../components/CopyButton";
 import { PersonName } from "../../components/PersonName";
@@ -123,10 +126,10 @@ function RowView({
         <span className={PILL[row.status]}>{STATUS_LABELS[row.status]}</span>
         {row.accepted && <span className="pill pill-neutral">bewusst so gelassen</span>}
       </td>
-      <td data-label="NetBox">
-        <Values values={row.netbox.length ? row.netbox : row.inactive} marked={row.missing} />
-        {row.netbox.length === 0 && row.inactive.length > 0 && (
-          <span className="small">inaktiv erfasst</span>
+      <td data-label="Soll">
+        <Values values={row.expected.length ? row.expected : row.inactive} marked={row.missing} />
+        {row.expected.length === 0 && row.inactive.length > 0 && (
+          <span className="small">nicht aktiv eingetragen</span>
         )}
       </td>
       <td data-label="Öffentlich">
@@ -145,15 +148,15 @@ function RowView({
 
 /** Was an einem Eintrag nicht stimmt, in einem Satz. */
 const SUMMARY: Record<DnsStatus, string> = {
-  ok: "Der Eintrag steht öffentlich genau so im DNS wie in NetBox.",
-  abweichend: "Öffentlich stehen andere Werte im DNS als in NetBox.",
-  fehlt: "Den Eintrag aus NetBox gibt es öffentlich nicht.",
-  fehler: "Die öffentliche Abfrage ist fehlgeschlagen.",
-  inaktiv: "Der Eintrag ist in NetBox nicht aktiv.",
+  ok: "Der Eintrag steht im DNS genau so, wie er in der Zone eingetragen ist.",
+  abweichend: "Im DNS stehen andere Werte, als in der Zone eingetragen sind.",
+  fehlt: "Den eingetragenen Eintrag gibt es im DNS nicht.",
+  fehler: "Die Abfrage ist fehlgeschlagen.",
+  inaktiv: "Der Eintrag ist als nicht aktiv eingetragen und steht wie erwartet nicht im DNS.",
 };
 
-/** Prüfblatt eines DNS-Eintrags: NetBox gegen öffentlich, in NetBox oder beim DNS-Anbieter
- *  beheben, oder bewusst so lassen. */
+/** Prüfblatt eines DNS-Eintrags: Soll gegen öffentlich; öffentlichen Stand übernehmen, Angaben
+ *  für den Anbieter kopieren oder bewusst so lassen. */
 function DnsSheet({
   row,
   review,
@@ -178,7 +181,11 @@ function DnsSheet({
       )
       .finally(() => setBusy(false));
   };
-  const expected = row.netbox.length ? row.netbox : row.inactive;
+  const expected = row.expected.length ? row.expected : row.inactive;
+  const adoptText =
+    row.status === "fehlt"
+      ? "Die Einträge mit diesem Namen und Typ werden „nicht aktiv“. Der nächste Abgleich startet gleich."
+      : "Die Werte aus dem DNS ersetzen die eingetragenen Werte mit diesem Namen und Typ. Der nächste Abgleich startet gleich.";
   return (
     <ReviewSheet
       label={`DNS-Eintrag: ${row.fqdn} (${row.type})`}
@@ -201,7 +208,10 @@ function DnsSheet({
       onClose={review.close}
       compare={{
         left: {
-          title: row.netbox.length === 0 && row.inactive.length > 0 ? "NetBox (inaktiv)" : "NetBox",
+          title:
+            row.expected.length === 0 && row.inactive.length > 0
+              ? "Soll (nicht aktiv)"
+              : "Soll (Werkbank)",
           body: <Values values={expected} marked={row.missing} />,
         },
         right: { title: "Öffentlich", body: <Values values={row.public} marked={row.extra} /> },
@@ -233,52 +243,59 @@ function DnsSheet({
         </>
       }
       actions={
-        problem ? (
-          <>
-            <p className="small">
-              Die Werkbank ändert nichts an NetBox oder am DNS. Ist NetBox richtig, trag die Werte
-              beim DNS-Anbieter ein; ist das DNS richtig, pass den Eintrag in NetBox an. Beim
-              nächsten Abgleich ist die Abweichung dann weg.
-            </p>
-            <ul className="review-copy">
-              <li>
-                Name: <code>{row.fqdn}</code>
-                <CopyButton value={row.fqdn} label="Namen kopieren" />
-              </li>
-              {expected.length > 0 && (
+        <>
+          {problem && (
+            <>
+              <p className="small">
+                Die Werkbank ändert beim DNS-Anbieter nichts. War die Änderung dort gewollt,
+                übernimm den öffentlichen Stand. Stimmt das Soll, trag die Werte beim Anbieter ein;
+                beim nächsten Abgleich ist die Abweichung dann weg.
+              </p>
+              <ul className="review-copy">
                 <li>
-                  Werte aus NetBox: <code>{expected.join(", ")}</code>{" "}
-                  <CopyButton value={expected.join("\n")} label="Werte aus NetBox kopieren" />
+                  Name: <code>{row.fqdn}</code>
+                  <CopyButton value={row.fqdn} label="Namen kopieren" />
                 </li>
-              )}
-            </ul>
-            {row.netbox_url && (
-              <div className="actions">
-                <a
-                  className="button button-secondary"
-                  href={row.netbox_url}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                >
-                  In NetBox öffnen
-                  <span className="visually-hidden"> (neues Fenster)</span>
-                </a>
-              </div>
-            )}
-          </>
-        ) : row.netbox_url ? (
+                <li>Typ: {row.type}</li>
+                {expected.length > 0 && (
+                  <li>
+                    Soll: <code>{expected.join(", ")}</code>{" "}
+                    <CopyButton value={expected.join("\n")} label="Soll-Werte kopieren" />
+                  </li>
+                )}
+              </ul>
+            </>
+          )}
           <div className="actions">
-            <a
-              className="button button-secondary"
-              href={row.netbox_url}
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              In NetBox öffnen
-              <span className="visually-hidden"> (neues Fenster)</span>
-            </a>
+            {problem && canEdit && row.status !== "fehler" && (
+              <ConfirmButton
+                className="button button-secondary"
+                disabled={busy}
+                confirm={{
+                  title: "Öffentlichen Stand übernehmen?",
+                  text: adoptText,
+                  action: "Übernehmen",
+                }}
+                onConfirm={() =>
+                  run(
+                    () => adoptPublic(row.key),
+                    row.status === "fehlt"
+                      ? "Die Einträge sind jetzt nicht aktiv."
+                      : "Der öffentliche Stand ist übernommen.",
+                    "Das ließ sich nicht übernehmen.",
+                  )
+                }
+              >
+                Öffentlichen Stand übernehmen
+              </ConfirmButton>
+            )}
+            {row.link && (
+              <Link className="button button-secondary" to={row.link}>
+                Zum Eintrag in der Zone
+              </Link>
+            )}
           </div>
-        ) : undefined
+        </>
       }
       keep={
         problem
@@ -315,8 +332,8 @@ function DnsSheet({
   );
 }
 
-/** IT-Monitoring › DNS-Abgleich mit NetBox: letzter Stand, Verlauf, Zeilen nach Zone. */
-export function DnsCheckPage({ isAdmin }: { isAdmin: boolean }) {
+/** IT-Bestand › Netz › DNS-Abgleich: letzter Stand, Verlauf, Zeilen nach Zone. */
+export function CheckPage({ canEdit, isAdmin }: { canEdit: boolean; isAdmin: boolean }) {
   const [data, setData] = useState<DnsOverview | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
   const [view, setView] = useState<DnsView>(() => viewFromSearch(window.location.search));
@@ -401,11 +418,11 @@ export function DnsCheckPage({ isAdmin }: { isAdmin: boolean }) {
 
   const head = (
     <header className="page-head">
-      <p className="module-label">IT-Monitoring</p>
-      <h1>DNS-Abgleich mit NetBox</h1>
+      <p className="module-label">IT-Bestand · Netz</p>
+      <h1>DNS-Abgleich</h1>
       <p className="page-sub">
-        Alle {data?.interval_hours ?? 4} Stunden prüft die Werkbank, ob die DNS-Einträge aus NetBox
-        öffentlich genau so im DNS stehen.
+        Alle {data?.interval_hours ?? 4} Stunden prüft die Werkbank, ob das DNS die Einträge aus den{" "}
+        <Link to={NETZ_DNS_PATH}>DNS-Zonen</Link> genau so ausliefert.
       </p>
     </header>
   );
@@ -444,14 +461,14 @@ export function DnsCheckPage({ isAdmin }: { isAdmin: boolean }) {
 
       {!data.enabled && (
         <p className="hint-box">
-          Der Abgleich ist nicht eingerichtet oder ausgeschaltet.{" "}
+          Der Abgleich ist ausgeschaltet.{" "}
           {isAdmin ? (
             <>
-              Adresse und Token von NetBox trägst du unter{" "}
-              <Link to="/verwaltung/verbindungen">Verwaltung › Verbindungen</Link> ein.
+              Einschalten kannst du ihn unter{" "}
+              <Link to={ADMIN_CONNECTIONS_PATH}>Verwaltung › Verbindungen</Link>.
             </>
           ) : (
-            "Die Verwaltung richtet ihn ein."
+            "Die Verwaltung schaltet ihn ein."
           )}
         </p>
       )}
@@ -471,7 +488,7 @@ export function DnsCheckPage({ isAdmin }: { isAdmin: boolean }) {
             data.enabled &&
             ` · nächster Abgleich ${formatDateTime(data.next_run_at)}`}
         </p>
-        {isAdmin && data.enabled && (
+        {canEdit && data.enabled && (
           <button
             type="button"
             className="button button-secondary"
@@ -571,7 +588,7 @@ export function DnsCheckPage({ isAdmin }: { isAdmin: boolean }) {
             <p className="small" role="status">
               {shown.length === 0
                 ? view === "probleme" && !query
-                  ? "Keine Probleme: Alle Einträge aus NetBox stehen öffentlich so im DNS."
+                  ? "Keine Probleme: Alle eingetragenen Einträge stehen so im DNS."
                   : "Keine Einträge für diese Auswahl."
                 : `${numbers.format(shown.length)} ${shown.length === 1 ? "Eintrag" : "Einträge"}`}
             </p>
@@ -598,7 +615,7 @@ export function DnsCheckPage({ isAdmin }: { isAdmin: boolean }) {
                       <SortHeader state={sortGroup} sortKey="status">
                         Status
                       </SortHeader>
-                      <th scope="col">NetBox</th>
+                      <th scope="col">Soll</th>
                       <th scope="col">Öffentlich</th>
                       <th scope="col">Hinweise</th>
                     </tr>
@@ -629,8 +646,8 @@ export function DnsCheckPage({ isAdmin }: { isAdmin: boolean }) {
             {run.delegations.length > 0 && (
               <>
                 <p>
-                  Extern verwaltete Subdomains (in NetBox als NS-Delegation erfasst). Geprüft werden
-                  nur ihre NS-Einträge:
+                  Extern verwaltete Subdomains (in der Zone als NS-Delegation eingetragen). Geprüft
+                  werden nur ihre NS-Einträge:
                 </p>
                 <ul>
                   {run.delegations.map((name) => (
@@ -651,8 +668,8 @@ export function DnsCheckPage({ isAdmin }: { isAdmin: boolean }) {
               </p>
             )}
             <p className="small">
-              Reverse-Zonen privater Adressen und nicht aktive Zonen gibt es im öffentlichen DNS
-              nicht; sie sind ausgenommen.
+              Zonen ohne Prüfung, Reverse-Zonen privater Adressen und Einträge ohne Prüfung sind
+              ausgenommen.
             </p>
           </div>
         </section>
@@ -662,7 +679,7 @@ export function DnsCheckPage({ isAdmin }: { isAdmin: boolean }) {
           key={review.current.key}
           row={review.current}
           review={review}
-          canEdit={isAdmin}
+          canEdit={canEdit}
           onDone={(text) => {
             setMessage({ kind: "status", text });
             // Entschieden: der Eintrag fällt aus der Ansicht, weiter zum nächsten

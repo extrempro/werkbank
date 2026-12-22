@@ -6,7 +6,7 @@ import {
   viewCounts,
   viewFromSearch,
   type DnsRow,
-} from "./api";
+} from "./checkApi";
 
 function row(fqdn: string, status: DnsRow["status"], extra: Partial<DnsRow> = {}): DnsRow {
   return {
@@ -16,13 +16,13 @@ function row(fqdn: string, status: DnsRow["status"], extra: Partial<DnsRow> = {}
     zone: fqdn.split(".").slice(-2).join("."),
     status,
     new: false,
-    netbox: ["192.0.2.1"],
+    expected: ["192.0.2.1"],
     inactive: [],
     public: [],
     missing: [],
     extra: [],
     notes: [],
-    netbox_url: null,
+    link: null,
     ...extra,
   };
 }

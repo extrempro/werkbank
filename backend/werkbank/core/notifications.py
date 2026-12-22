@@ -146,14 +146,14 @@ KINDS: dict[str, KindInfo] = {
         (Role.SOFTWARE_MANAGER,),
     ),
     "monitoring.dns_abweichung": KindInfo(
-        "IT-Monitoring",
-        "DNS-Abgleich mit NetBox findet neue Abweichungen",
-        (Role.MONITORING_READER,),
+        "IT-Bestand: Netz",
+        "DNS-Abgleich findet neue Abweichungen",
+        (Role.NETZ_READER, Role.NETZ_EDITOR),
     ),
     "monitoring.dns_fehlgeschlagen": KindInfo(
-        "IT-Monitoring",
-        "DNS-Abgleich mit NetBox ist fehlgeschlagen",
-        (Role.MONITORING_READER, Role.WERKBANK_ADMIN),
+        "IT-Bestand: Netz",
+        "DNS-Abgleich ist fehlgeschlagen",
+        (Role.NETZ_READER, Role.NETZ_EDITOR),
     ),
     "monitoring.zabbix_warnung": KindInfo(
         "IT-Monitoring",

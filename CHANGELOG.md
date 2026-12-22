@@ -4,6 +4,23 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.302.0] – 2026-12-22
+
+### Hinzugefügt
+
+- **IT-Bestand › Netz, DNS-Zonen (Etappe 1):** Neues Modul `modules/network` mit Tabellen `net_zones` und `net_records` (Migration 0159), Rollen `Netz.Reader` und `Netz.Editor` (Bereich „Netz“ der Rechteverwaltung). Zonen anlegen, ändern, löschen; Einträge mit Prüfung der Werte, Duplikatsperre, Mehrfachbearbeitung (TTL, Prüfung, aktiv, löschen) und Excel-Export; Zonendatei (BIND) einlesen mit Vorschau („Ergänzen“/„Ersetzen“, eigener Parser `zonefile.py` mit festen Grenzen, `$INCLUDE` abgelehnt) und herunterladen. Vertrag aus dem IT-Budget nur mit Budget-Rolle wählbar und lesbar. Seiten `/bestand/netz/dns` und `/bestand/netz/dns/{id}`, Handbuch und Info-Symbole.
+- **DNS-Abgleich: „Öffentlichen Stand übernehmen“** (`POST /api/netz/abgleich/adopt`, `Netz.Editor`).
+- **Verwaltung › Verbindungen › NetBox (Übernahme):** Vorschau und Übernahme der Zonen aus NetBox (`/api/admin/settings/netbox/import/preview|apply`), „Verbindung entfernen“.
+
+### Geändert
+
+- **DNS-Abgleich** zieht von IT-Monitoring nach IT-Bestand › Netz (`/bestand/netz/abgleich`, API `/api/netz/abgleich`); das Soll kommt aus den Zonen der Werkbank statt aus NetBox. Läufe, Zeilen und bewusst gelassene Abweichungen bleiben erhalten (gleiche Schlüssel und Fingerabdrücke). `/monitoring/dns` leitet weiter. Rechte jetzt `Netz.*` statt `Monitoring.Reader`; „Jetzt prüfen“ und „Bewusst so lassen“ mit `Netz.Editor` statt Admin. Einstellungen Resolver, TTL-Vergleich und Ein/Aus unter eigenem Schlüssel `netz.dns` (`/api/admin/settings/netz-dns`, aus der NetBox-Einstellung übernommen). Benachrichtigungen des Abgleichs gehen an die Netz-Rollen.
+- **IT-Monitoring:** Gruppe „NetBox“ entfällt.
+
+### Sicherheit
+
+- **Nachprüfung IT-Bestand › Netz** (docs/security/asvs-l2.md, P147–P157): Werte müssen in einer Zonendatei unverändert lesbar sein, auch beim Übernehmen des öffentlichen Stands und aus NetBox; Export ohne Werte, die die Datei verändern würden; CAA-Antworten mit Steuerzeichen als `\DDD`; unvollständig gelesene Zonendateien gesperrt; robuste TTL-Angaben; 409 statt 500 bei gleichzeitigem Umbenennen; NetBox-Token nur mit neuer Eingabe an eine neue Adresse; Vertrag ohne Budget-Recht weder lösbar noch mit Kennung sichtbar; interne Zonen nie über öffentliche Resolver; Audit-Log ergänzt.
+
 ## [0.301.3] – 2026-12-20
 
 ### Behoben

@@ -27,6 +27,8 @@ TOOLS_INTERNET_KEY = "tools_internet"
 TEAMS_KEY = "teams_workflow"
 PUSH_KEY = "push"
 NETBOX_KEY = "netbox"
+# DNS-Abgleich der Zonen im IT-Bestand: an/aus, Resolver, TTL vergleichen
+NETZ_DNS_KEY = "netz.dns"
 ZABBIX_KEY = "monitoring.zabbix"
 ZABBIX_OPTIONS_KEY = "monitoring.zabbix.optionen"
 FORTIGATE_KEY = "monitoring.fortigate"

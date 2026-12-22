@@ -64,6 +64,8 @@ import {
   CREDENTIALS_PATH,
   HEALTH_PATH,
   MONITORING_DNS_PATH,
+  NETZ_CHECK_PATH,
+  NETZ_DNS_PATH,
   MONITORING_ZABBIX_HOSTS_PATH,
   MONITORING_ZABBIX_MAINTENANCE_PATH,
   MONITORING_ZABBIX_PATH,
@@ -140,7 +142,10 @@ import {
   FortigateOverviewPage,
   FortigatePoliciesPage,
 } from "../modules/monitoring/fortigate/FortigatePages";
-import { DnsCheckPage } from "../modules/monitoring/DnsCheckPage";
+import { parseZonePath } from "../modules/network/api";
+import { CheckPage as NetzCheckPage } from "../modules/network/CheckPage";
+import { ZonePage } from "../modules/network/ZonePage";
+import { ZonesPage } from "../modules/network/ZonesPage";
 import {
   ZabbixConnectionPage,
   ZabbixHostsPage,
@@ -486,6 +491,14 @@ export function Layout({ me }: LayoutProps) {
       window.dispatchEvent(new Event("werkbank:navigate"));
     }
   }, [evergreenMoved]);
+  // Alte Adresse des DNS-Abgleichs (Monitoring) führt auf IT-Bestand › Netz.
+  useEffect(() => {
+    if (path === MONITORING_DNS_PATH) {
+      window.history.replaceState(null, "", `${NETZ_CHECK_PATH}${window.location.search}`);
+      window.dispatchEvent(new Event("werkbank:navigate"));
+    }
+  }, [path]);
+  const zoneId = parseZonePath(path);
   const evergreenAllowed =
     evergreenRoute !== null && items.some((item) => item.path === EVERGREEN_M365_PATH);
 
@@ -755,8 +768,17 @@ export function Layout({ me }: LayoutProps) {
     );
   } else if (path === INVENTORY_MASTER_PATH && current) {
     page = <MasterDataPage roles={me.roles} />;
-  } else if (path === MONITORING_DNS_PATH && current) {
-    page = <DnsCheckPage isAdmin={me.roles.includes("Werkbank.Admin")} />;
+  } else if (path === NETZ_DNS_PATH && current) {
+    page = <ZonesPage />;
+  } else if (zoneId !== null && items.some((item) => item.path === NETZ_DNS_PATH)) {
+    page = <ZonePage key={zoneId} id={zoneId} />;
+  } else if (path === NETZ_CHECK_PATH && current) {
+    page = (
+      <NetzCheckPage
+        canEdit={me.roles.includes("Netz.Editor")}
+        isAdmin={me.roles.includes("Werkbank.Admin")}
+      />
+    );
   } else if (path === MONITORING_ZABBIX_PATH && current) {
     page = <ZabbixOverviewPage />;
   } else if (

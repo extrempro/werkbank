@@ -4,6 +4,9 @@ Neueste oben. Je Eintrag: Entscheidung, Grund, Version bzw. Datum. Fachliche Ent
 
 | Datum | Entscheidung | Grund |
 |---|---|---|
+| 22.12.2026 | DNS-Zonen in der Werkbank statt NetBox (Modul `modules/network`, Migration 0159); der Abgleich bleibt in `monitoring/dns_check.py` mit denselben Tabellen und Schlüsseln, das Soll kommt aus `net_zones`/`net_records` | bewusst gelassene Abweichungen und der Verlauf bleiben beim Umstieg erhalten; der Name des Datenfelds bleibt „netbox“, damit die Fingerabdrücke gleich bleiben |
+| 22.12.2026 | Zonendatei-Parser selbst geschrieben (`network/zonefile.py`), kein neues Paket | nur ein kleiner Teil des BIND-Formats nötig; feste Grenzen (Größe, Zeilen, Einträge), `$INCLUDE` abgelehnt; weniger Abhängigkeiten |
+| 22.12.2026 | Eigene Rollen `Netz.Reader`/`Netz.Editor` statt `Bestand.*` oder `Monitoring.Reader` | auf Rückfrage entschieden; Netz und DNS betreffen andere Personen als Hardware |
 | 20.12.2026 | `software_contacts` gelöscht (Migration 0158) | Auf ausdrückliche Rückfrage freigegeben (20.12.2026); die Ansprechpartner stehen seit 0.297.0 in den Zuständigkeiten. Der Rückweg legt die Tabelle nur leer an; vor 0.297.0 zurück nur über eine Sicherung von vor 0158 |
 | 19.12.2026 | Zuständigkeiten: ein Gegenstand je Software bzw. Laufwerk (`responsibility_subjects` mit genau einem Verweis) statt eines Verweises nach Art und ID | ganzzahlige IDs für Liste, Auswahl und Mehrfachaktionen über alle Arten; Löschen der Software oder des Laufwerks nimmt die Zuständigkeiten per Fremdschlüssel mit |
 | 19.12.2026 | `software_contacts` bleibt nach der Übernahme ein Release lang stehen, ohne Fremdschlüssel auf `budget_contacts` | Rückweg mit den alten Daten möglich; die alte Tabelle sperrt das Löschen im IT-Budget nicht mehr. Löschen der Tabelle erst nach Rückfrage |

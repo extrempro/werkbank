@@ -43,6 +43,9 @@ class Role(StrEnum):
     # Software im IT-Bestand: lesen bzw. verwalten (eigene Rechte, unabhängig von der Hardware)
     SOFTWARE_READER = "Software.Reader"
     SOFTWARE_MANAGER = "Software.Manager"
+    # Netz im IT-Bestand (DNS-Zonen, später öffentliche IPs): lesen bzw. pflegen
+    NETZ_READER = "Netz.Reader"
+    NETZ_EDITOR = "Netz.Editor"
     DEVICES_ASSOCIATION = "Geraete.Zuordnung"
     TICKETS_USER = "Tickets.Nutzer"
     TICKETS_MANAGER = "Tickets.Verwaltung"

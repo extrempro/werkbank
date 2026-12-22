@@ -143,7 +143,12 @@ describe("Neuigkeiten", () => {
   });
 
   it("zeigt Highlights im Abschnitt ihrer Version, oben nur beim neuesten Release", async () => {
-    render(<NewsPage highlights roles={["Software.Reader", "Bestand.Reader", "Budget.Reader"]} />);
+    render(
+      <NewsPage
+        highlights
+        roles={["Software.Reader", "Bestand.Reader", "Budget.Reader", "Netz.Reader"]}
+      />,
+    );
     await showAll();
     const old = screen.getByRole("region", { name: "Version 0.244.0" });
     expect(

@@ -20,6 +20,7 @@ from werkbank.modules.monitoring import models as monitoring_models  # noqa: F40
 from werkbank.modules.monitoring.fortigate import models as fortigate_models  # noqa: F401
 from werkbank.modules.monitoring.netbird import models as netbird_models  # noqa: F401
 from werkbank.modules.monitoring.zabbix import models as zabbix_models  # noqa: F401
+from werkbank.modules.network import models as network_models  # noqa: F401
 from werkbank.modules.projects import models as projects_models  # noqa: F401
 from werkbank.modules.responsibilities import models as responsibilities_models  # noqa: F401
 from werkbank.modules.software import models as software_models  # noqa: F401

@@ -30,6 +30,36 @@ export interface WhatsNewRelease {
   slides: readonly WhatsNewSlide[];
 }
 
+const NETZ: WhatsNewRelease = {
+  version: "0.302.0",
+  date: "2026-12-22",
+  slides: [
+    {
+      area: "IT-Bestand",
+      title: "DNS-Zonen in der Werkbank",
+      text: "Unter Netz › DNS-Zonen pflegst du, wie deine Zonen aussehen sollen. Eine Zonendatei deines Anbieters liest du mit Vorschau ein; nichts ändert sich beim Anbieter.",
+      art: "bestand",
+      link: { to: "/bestand/netz/dns", label: "Zu den DNS-Zonen" },
+      roles: ["Netz."],
+    },
+    {
+      area: "IT-Bestand",
+      title: "Der DNS-Abgleich zieht um",
+      text: "Der DNS-Abgleich vergleicht jetzt die Zonen der Werkbank mit dem öffentlichen DNS und steht unter Netz. Ist die Zone veraltet, übernimmst du den öffentlichen Stand mit einem Klick.",
+      art: "abgleich",
+      link: { to: "/bestand/netz/abgleich", label: "Zum DNS-Abgleich" },
+      roles: ["Netz."],
+    },
+    {
+      area: "Verwaltung",
+      title: "Ohne NetBox",
+      text: "Unter Verwaltung › Verbindungen übernimmst du die Zonen einmal aus NetBox und entfernst danach die Verbindung. Der Abgleich hat dort einen eigenen Abschnitt.",
+      art: "hinweis",
+      roles: ["Werkbank.Admin"],
+    },
+  ],
+};
+
 const ZUSTAENDIGKEITEN: WhatsNewRelease = {
   version: "0.297.0",
   date: "2026-12-19",
@@ -205,6 +235,7 @@ const SOFTWARE: WhatsNewRelease = {
 
 /** Alle großen Releases mit Folien, neueste zuerst. */
 export const HIGHLIGHTS: readonly WhatsNewRelease[] = [
+  NETZ,
   ZUSTAENDIGKEITEN,
   JAHRESPLANUNG,
   AUFGABEN,
@@ -213,7 +244,7 @@ export const HIGHLIGHTS: readonly WhatsNewRelease[] = [
 ];
 
 /** Das neueste große Release: seine Folien erscheinen nach der Anmeldung. */
-export const WHATS_NEW: WhatsNewRelease = ZUSTAENDIGKEITEN;
+export const WHATS_NEW: WhatsNewRelease = NETZ;
 
 /** Folien eines Releases, falls es ein großes Release ist. */
 export function highlightsFor(version: string): WhatsNewRelease | null {

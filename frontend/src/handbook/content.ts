@@ -24,6 +24,8 @@ const INVENTORY_READER = "Bestand.Reader";
 const INVENTORY_EDITOR = "Bestand.Editor";
 const SOFTWARE_READER = "Software.Reader";
 const SOFTWARE_MANAGER = "Software.Manager";
+const NETZ_READER = "Netz.Reader";
+const NETZ_EDITOR = "Netz.Editor";
 const DEVICES = "Geraete.Zuordnung";
 // Tickets: Kennzeichen aus den Rollen je Bereich (siehe navigation.ts)
 const TICKETS_MEMBER = "tickets:bereich";
@@ -69,7 +71,7 @@ export const AREAS: readonly Area[] = [
                     "Konten, Budgetposten, Verträge, Rechnungen und Partner je Geschäftsjahr",
                   ],
                   ["IT-Tools", "Rechner, Generatoren und Konverter für den IT-Alltag"],
-                  ["IT-Monitoring", "regelmäßige Prüfungen, z. B. ob das DNS zu NetBox passt"],
+                  ["IT-Monitoring", "regelmäßige Prüfungen, z. B. Zabbix, FortiGate und NetBird"],
                   [
                     "Dokumentation",
                     "Seiten in Arbeitsbereichen schreiben, mit Rechten und Versionen",
@@ -1311,8 +1313,7 @@ export const AREAS: readonly Area[] = [
   {
     id: "it-monitoring",
     title: "IT-Monitoring",
-    summary:
-      "Überwachung der IT aus Zabbix, der DNS-Abgleich mit NetBox, die Regeln der FortiGates und NetBird.",
+    summary: "Überwachung der IT aus Zabbix, die Regeln der FortiGates und NetBird.",
     roles: [MONITORING, MONITORING_REPORTS, FORTIGATE, NETBIRD, ADMIN],
     parts: [
       {
@@ -1527,76 +1528,6 @@ export const AREAS: readonly Area[] = [
               },
             ],
             links: [{ to: "/verwaltung/zabbix", label: "Zu Verwaltung › Zabbix" }],
-          },
-        ],
-      },
-      {
-        title: "NetBox",
-        roles: [MONITORING],
-        topics: [
-          {
-            id: "dns-abgleich",
-            title: "DNS-Abgleich mit NetBox",
-            blocks: [
-              {
-                kind: "text",
-                text: "In NetBox sind die DNS-Einträge dokumentiert. Alle 4 Stunden prüft die Werkbank, ob jeder aktive Eintrag aus NetBox öffentlich genau so im DNS steht. Gesucht wird nichts Neues: Was im DNS steht, aber nicht in NetBox, fällt nur auf, wenn es denselben Namen und Typ betrifft.",
-              },
-              {
-                kind: "terms",
-                items: [
-                  ["in Ordnung", "öffentlich steht genau, was in NetBox steht"],
-                  [
-                    "abweichend",
-                    "öffentlich steht etwas anderes oder zusätzlich etwas; bei eingeschaltetem TTL-Vergleich auch eine größere TTL",
-                  ],
-                  ["fehlt öffentlich", "den Eintrag gibt es im öffentlichen DNS nicht"],
-                  [
-                    "Fehler",
-                    "die öffentliche Abfrage ging nicht, z. B. keine Antwort des Resolvers",
-                  ],
-                  ["inaktiv", "in NetBox nicht aktiv; öffentlich wie erwartet nicht vorhanden"],
-                ],
-              },
-              {
-                kind: "list",
-                items: [
-                  "Die Filter über der Liste: „Probleme“ zeigt abweichende, fehlende und fehlerhafte Einträge, „Abweichend“, „Fehlt öffentlich“, „Fehler“ und „In Ordnung“ je einen Stand, „Neu“ nur die, die beim letzten Lauf dazukamen, „Bewusst so gelassen“ die bewusst so gelassenen, „Alle“ alles. Ein Klick auf eine Kachel oben filtert genauso. Das Suchfeld filtert nach Name, Zone, Typ und Wert. Vorgabe ist je Zone eine Tabelle; unter „Gruppieren“ fasst du stattdessen nach Status oder Typ zusammen oder zeigst alles in einer Tabelle, unter „Sortieren“ ordnest du nach Name, Typ oder Status (auch per Klick auf die Spaltenüberschrift).",
-                  "Abweichende Werte sind in den Spalten NetBox und Öffentlich markiert.",
-                  "Ein Klick auf einen Eintrag öffnet ein Blatt von rechts: NetBox und öffentlich nebeneinander, Name und Werte zum Kopieren und „In NetBox öffnen“. Mit ↑↓ blätterst du, Esc oder Zurück im Browser schließt das Blatt.",
-                  "Admins lassen eine Abweichung unter „Bewusst so lassen“ mit einem Grund stehen, zum Beispiel wenn sie gewollt ist. Sie zählt dann nicht mehr als Problem und meldet sich nicht in der Glocke, bis sich Status oder Werte ändern. Unter dem Filter „Bewusst so gelassen“ findest du sie wieder; „Wieder öffnen“ hebt das auf.",
-                  "Das Diagramm zeigt für die letzten 90 Tage je Tag den letzten Lauf.",
-                  "Nicht geprüft werden Reverse-Zonen privater Adressen, nicht aktive Zonen und extern verwaltete Subdomains (in NetBox als NS-Delegation erfasst; nur deren NS-Einträge werden geprüft).",
-                ],
-              },
-              {
-                kind: "hint",
-                text: "Kommen beim Abgleich neue Probleme dazu oder schlägt er fehl, meldet die Glocke das. Ob du das auch per Mail oder in Teams bekommst, stellst du im Konto ein.",
-              },
-            ],
-            links: [{ to: "/monitoring/dns", label: "Zum DNS-Abgleich" }],
-          },
-          {
-            id: "einrichten",
-            title: "DNS-Abgleich einrichten",
-            roles: [ADMIN],
-            blocks: [
-              {
-                kind: "steps",
-                items: [
-                  "Lege in NetBox einen API-Token mit Leserecht an.",
-                  "Öffne Verwaltung › Verbindungen › NetBox (IT-Monitoring).",
-                  "Trage die https-Adresse von NetBox und den Token ein. Stammt das Zertifikat von NetBox aus einer eigenen Zertifizierungsstelle, füge deren CA-Zertifikat im PEM-Format ein.",
-                  "Speichere und wähle „Verbindung prüfen“. Danach kannst du eine View wählen; sonst gelten alle Views.",
-                  "Wähle den öffentlichen Resolver, lege fest, ob die TTL verglichen wird, hake „DNS-Abgleich einschalten“ an und speichere.",
-                  "Auf der Seite „DNS-Abgleich“ (Gruppe NetBox) ziehst du mit „Jetzt prüfen“ den nächsten Lauf vor.",
-                ],
-              },
-              {
-                kind: "text",
-                text: "Den Bereich sieht, wer für IT-Monitoring „Lesen“ hat, auch in der Admin-Gruppe. „Jetzt prüfen“ darf, wer in der Admin-Gruppe ist und zusätzlich „Lesen“ hat. Der Token liegt verschlüsselt in der Datenbank und wird nie angezeigt.",
-              },
-            ],
           },
         ],
       },
@@ -2367,7 +2298,14 @@ export const AREAS: readonly Area[] = [
     title: "IT-Bestand",
     summary:
       "Vorgänge aus NinjaOne, Hardware mit Inventurnummer und Verlauf, Software mit Lizenzen, Stellen und Arbeitsplätze, Standorte mit Grundrissen, Verleih, Ausmustern und die Stammdaten dazu.",
-    roles: [INVENTORY_READER, INVENTORY_EDITOR, SOFTWARE_READER, SOFTWARE_MANAGER],
+    roles: [
+      INVENTORY_READER,
+      INVENTORY_EDITOR,
+      SOFTWARE_READER,
+      SOFTWARE_MANAGER,
+      NETZ_READER,
+      NETZ_EDITOR,
+    ],
     parts: [
       {
         title: "Vorgänge",
@@ -3048,6 +2986,114 @@ export const AREAS: readonly Area[] = [
               },
             ],
             links: [{ to: "/bestand/software", label: "Zur Software" }],
+          },
+        ],
+      },
+      {
+        title: "Netz",
+        roles: [NETZ_READER, NETZ_EDITOR, ADMIN],
+        topics: [
+          {
+            id: "dns-zonen",
+            title: "DNS-Zonen",
+            roles: [NETZ_READER, NETZ_EDITOR],
+            blocks: [
+              {
+                kind: "text",
+                text: "Unter Netz › DNS-Zonen steht, wie deine Zonen aussehen sollen: je Zone die Einträge mit Name, Typ, Wert und TTL. Die Werkbank ändert nichts beim DNS-Anbieter; sie dokumentiert und vergleicht.",
+              },
+              {
+                kind: "terms",
+                items: [
+                  ["öffentlich", "die Zone ist im Internet sichtbar"],
+                  [
+                    "intern",
+                    "die Zone gibt es nur im eigenen Netz; ihre Namen gehen nie an einen öffentlichen Resolver, sie ist deshalb „ohne Prüfung“",
+                  ],
+                  [
+                    "Prüfung",
+                    "„öffentlicher Resolver“: der DNS-Abgleich fragt das öffentliche DNS; „ohne Prüfung“: die Zone ist nur dokumentiert",
+                  ],
+                  ["TTL", "wie lange andere eine Antwort zwischenspeichern dürfen, in Sekunden"],
+                  ["@", "steht für die Zone selbst, z. B. example.com"],
+                ],
+              },
+              {
+                kind: "list",
+                items: [
+                  "Die Liste der Zonen zeigt je Zone die Zahl der Einträge und der offenen Abweichungen. Ein Klick auf eine Zeile öffnet die Zone.",
+                  "In der Zone filterst du nach „Mit Abweichung“, „Ohne Prüfung“ und „Nicht aktiv“, sortierst und gruppierst nach Typ oder Stand. Ein Klick auf einen Eintrag öffnet ihn als Blatt von rechts.",
+                  "„Zonendatei einlesen“ liest eine Datei im BIND-Format, wie sie DNS-Anbieter zum Herunterladen anbieten. Du siehst vorher, was neu dazukommt und was wegfällt. „Ergänzen“ behält vorhandene Einträge, „Ersetzen“ macht die Zone gleich der Datei. Zeilen, die sich nicht lesen lassen, werden übersprungen und genannt.",
+                  "„Zonendatei herunterladen“ gibt dir die Zone im selben Format, etwa als Sicherung oder zum Vergleich beim Anbieter.",
+                  "Über die Kästchen wählst du mehrere Einträge und änderst TTL, „Im Abgleich prüfen“ oder „Aktiv“ auf einmal, exportierst sie nach Excel oder löschst sie.",
+                  "Einen Vertrag aus dem IT-Budget verknüpfst oder löst du nur, wenn du im IT-Budget lesen darfst. Wer das nicht darf, sieht nur, dass ein Vertrag verknüpft ist.",
+                  "Werte müssen so geschrieben sein, wie sie in einer Zonendatei stehen: Text bei TXT in Anführungszeichen, „;“ und Klammern nur darin, bei MX Vorrang und Server (z. B. „10 mail“).",
+                ],
+              },
+              {
+                kind: "text",
+                text: "Lesen darf, wer für Netz „Lesen“ hat; Zonen und Einträge pflegen, wer „Pflegen“ hat.",
+              },
+            ],
+            links: [{ to: "/bestand/netz/dns", label: "Zu den DNS-Zonen" }],
+          },
+          {
+            id: "dns-abgleich",
+            title: "DNS-Abgleich",
+            roles: [NETZ_READER, NETZ_EDITOR],
+            blocks: [
+              {
+                kind: "text",
+                text: "Alle 4 Stunden prüft die Werkbank, ob jeder aktive, zu prüfende Eintrag einer Zone mit Prüfung öffentlich genau so im DNS steht. Gesucht wird nichts Neues: Was im DNS steht, aber nicht in der Zone, fällt nur auf, wenn es denselben Namen und Typ betrifft.",
+              },
+              {
+                kind: "terms",
+                items: [
+                  ["in Ordnung", "öffentlich steht genau, was in der Zone steht"],
+                  [
+                    "abweichend",
+                    "öffentlich steht etwas anderes oder zusätzlich etwas; bei eingeschaltetem TTL-Vergleich auch eine größere TTL",
+                  ],
+                  ["fehlt öffentlich", "den Eintrag gibt es im öffentlichen DNS nicht"],
+                  [
+                    "Fehler",
+                    "die öffentliche Abfrage ging nicht, z. B. keine Antwort des Resolvers",
+                  ],
+                  ["inaktiv", "in der Zone nicht aktiv; öffentlich wie erwartet nicht vorhanden"],
+                ],
+              },
+              {
+                kind: "list",
+                items: [
+                  "Die Filter über der Liste: „Probleme“ zeigt abweichende, fehlende und fehlerhafte Einträge, „Neu“ nur die, die beim letzten Lauf dazukamen, „Bewusst so gelassen“ die bewusst so gelassenen, „Alle“ alles. Das Suchfeld filtert nach Name, Zone, Typ und Wert.",
+                  "Ein Klick auf einen Eintrag öffnet ein Blatt von rechts: Soll (Werkbank) und öffentlich nebeneinander, Name und Werte zum Kopieren und „Zum Eintrag in der Zone“. Mit den Pfeiltasten blätterst du, Esc oder Zurück im Browser schließt das Blatt.",
+                  "Wer „Pflegen“ hat, kann eine Abweichung auf zwei Arten auflösen: Ist der Eintrag beim Anbieter falsch, korrigierst du ihn dort; ist die Zone in der Werkbank veraltet, übernimmt „Öffentlichen Stand übernehmen“ die öffentlichen Werte in die Zone. Fehlt ein Eintrag öffentlich, setzt diese Aktion ihn auf „nicht aktiv“.",
+                  "„Bewusst so lassen“ mit einem Grund lässt eine gewollte Abweichung stehen. Sie zählt dann nicht mehr als Problem und meldet sich nicht in der Glocke, bis sich Stand oder Werte ändern. „Wieder öffnen“ hebt das auf.",
+                  "Nicht geprüft werden Zonen ohne Prüfung, Reverse-Zonen privater Adressen, Einträge mit ausgeschaltetem „Im Abgleich prüfen“ und Typen, die der Abgleich nicht kennt.",
+                ],
+              },
+              {
+                kind: "hint",
+                text: "Kommen beim Abgleich neue Probleme dazu oder schlägt er fehl, meldet die Glocke das. Ob du das auch per Mail oder in Teams bekommst, stellst du im Konto ein.",
+              },
+            ],
+            links: [{ to: "/bestand/netz/abgleich", label: "Zum DNS-Abgleich" }],
+          },
+          {
+            id: "netz-einrichten",
+            title: "DNS-Abgleich einrichten und NetBox ablösen",
+            roles: [ADMIN],
+            blocks: [
+              {
+                kind: "steps",
+                items: [
+                  "Öffne Verwaltung › Verbindungen › DNS-Abgleich. Wähle den öffentlichen Resolver, lege fest, ob die TTL verglichen wird, hake „DNS-Abgleich einschalten“ an und speichere.",
+                  "Lege die Zonen unter IT-Bestand › Netz › DNS-Zonen an und lies je Zone die Zonendatei deines Anbieters ein.",
+                  "Hast du die Einträge bisher in NetBox gepflegt: Unter Verwaltung › Verbindungen › NetBox (Übernahme) siehst du, welche Zonen und Einträge übernommen würden. „Übernehmen“ legt fehlende Zonen an; vorhandene Zonen bleiben unverändert.",
+                  "Prüfe danach die Zonen und den DNS-Abgleich. Passt alles, entfernst du die Verbindung zu NetBox mit „Verbindung entfernen“; der Token wird dabei gelöscht.",
+                ],
+              },
+            ],
           },
         ],
       },
@@ -4246,7 +4292,7 @@ export const AREAS: readonly Area[] = [
                   ],
                   [
                     "Verbindungen",
-                    "„Berechtigungen für den Abruf“ prüft, ob die Collector-App und der Dienstprinzipal von UTCM die Rechte für die eingetragenen Typen und eingeschalteten Funktionen haben, und nennt je fehlendem Recht die betroffenen Typen; Entra-Rollen wie „Globaler Leser“ prüft sie nicht. KI-Texte (Art der Schnittstelle: OpenAI-kompatibel oder Anthropic, Adresse, Modell, Schlüssel, Höchstzahl je Stunde; je ein Schalter für die Beschreibungen in M365 und die Vorschläge in Evergreen, Vorgabe: aus; „Verbindung testen“ zeigt bei Fehlern die Meldung des Anbieters), NetBox für den DNS-Abgleich, Abfragen der IT-Tools ins Internet (Vorgabe: erlaubt), NinjaOne für den IT-Bestand und die Lenovo Support-API für die Garantie (Client-ID von Lenovo, wird verschlüsselt gespeichert und nie angezeigt; „Verbindung prüfen“; darunter der Stand der Abrufe)",
+                    "„Berechtigungen für den Abruf“ prüft, ob die Collector-App und der Dienstprinzipal von UTCM die Rechte für die eingetragenen Typen und eingeschalteten Funktionen haben, und nennt je fehlendem Recht die betroffenen Typen; Entra-Rollen wie „Globaler Leser“ prüft sie nicht. KI-Texte (Art der Schnittstelle: OpenAI-kompatibel oder Anthropic, Adresse, Modell, Schlüssel, Höchstzahl je Stunde; je ein Schalter für die Beschreibungen in M365 und die Vorschläge in Evergreen, Vorgabe: aus; „Verbindung testen“ zeigt bei Fehlern die Meldung des Anbieters), den DNS-Abgleich (Resolver, TTL-Vergleich, Ein/Aus), NetBox nur noch zur Übernahme der Zonen, Abfragen der IT-Tools ins Internet (Vorgabe: erlaubt), NinjaOne für den IT-Bestand und die Lenovo Support-API für die Garantie (Client-ID von Lenovo, wird verschlüsselt gespeichert und nie angezeigt; „Verbindung prüfen“; darunter der Stand der Abrufe)",
                   ],
                   [
                     "Datensicherung",
@@ -4296,10 +4342,11 @@ export const AREAS: readonly Area[] = [
                   "Dokumentation – Nutzen: Öffnet die Dokumentation. Welche Seiten du siehst und änderst, regeln deine Arbeitsbereiche und die Rechte einzelner Seiten. Verwalten: Zusätzlich legst du Arbeitsbereiche an, ordnest Personen zu, archivierst und leerst den Papierkorb. Inhalte siehst du nur, wo du Mitglied bist.",
                   "IT-Bestand – Lesen: Du siehst Hardware mit Verlauf, Stammdaten und Vorgänge, änderst aber nichts. Bearbeiten: Zusätzlich erfasst und änderst du Hardware, setzt Inventurnummern, musterst aus und pflegst Stammdaten und Vorgänge.",
                   "Software – Lesen: Du siehst Software mit Lizenzen, Verträgen, Nutzern und Abgleich, änderst aber nichts. Verwalten: Zusätzlich legst du Software an, änderst sie, pflegst Nutzerlisten und nimmst Software außer Betrieb.",
+                  "Netz – Lesen: Du siehst DNS-Zonen und den DNS-Abgleich. Pflegen: Zusätzlich pflegst du Zonen und Einträge, liest Zonendateien ein, startest den Abgleich, lässt Abweichungen bewusst so und übernimmst den öffentlichen Stand.",
                   "Gerätezuordnung – Nutzen: Du scannst neue Windows-Geräte per QR-Code, schickst sie zur Freigabe oder verwirfst sie. Freigeben kannst du mit einem verbundenen Admin-Konto.",
                   "IT-Projekte – Lesen: Du siehst Projekte, in denen du Mitglied bist, und offene Projekte. Was du darin tun darfst, regeln die Rechte im Projekt. Bearbeiten: Zusätzlich legst du neue Projekte an und leitest sie. In offenen Projekten arbeitest du mit. Verwalten: Du siehst und verwaltest alle Projekte, auch die nur für Mitglieder.",
                   "IT-Budget – Lesen: Du siehst Budget, Posten, Verträge und Rechnungen, änderst aber nichts, zum Beispiel für Geschäftsführung oder Controlling. Bearbeiten: Zusätzlich pflegst du Konten, Budgetposten, Verträge, Partner und Rechnungen. Buchen darfst du nicht. Verwalten: Zusätzlich buchst du Rechnungen, legst Partner zusammen und legst die Einstellungen des Budgets fest.",
-                  "IT-Monitoring – Je Bereich: Du siehst NetBox und DNS ganz, in Zabbix nur die Monitoring-Bereiche, die unter Zabbix › Bereiche für dich freigegeben sind. Solange es keine Bereiche gibt, siehst du alles. System-Admin: Du siehst alle Hosts, pflegst die Monitoring-Bereiche und ordnest Geräte dem IT-Bestand zu.",
+                  "IT-Monitoring – Je Bereich: Du siehst in Zabbix nur die Monitoring-Bereiche, die unter Zabbix › Bereiche für dich freigegeben sind. Solange es keine Bereiche gibt, siehst du alles. System-Admin: Du siehst alle Hosts, pflegst die Monitoring-Bereiche und ordnest Geräte dem IT-Bestand zu.",
                   "FortiGate – Lesen: Du siehst Policies, Adressen und Dienste der Firewalls mit ihren Befunden. Bearbeiten: Zusätzlich rufst du die Firewalls neu ab.",
                   "NetBird – Je Bereich: Du siehst Peers, Netze, Dienste und Richtlinien nur in den NetBird-Bereichen, die für dich freigegeben sind; dort bestätigst du Änderungen, wenn der Bereich es erlaubt. Solange es keine Bereiche gibt, siehst du alles. System-Admin: Du siehst alles in NetBird, bestätigst alle Änderungen und pflegst die NetBird-Bereiche.",
                   "M365-Einstellungen – Lesen: Du siehst die M365-Einstellungen mit Verlauf und Änderungen sowie die Tenant- Übersicht, bewertest aber nichts. Prüfen: Zusätzlich bewertest du Änderungen, pflegst Beschreibungen und Begründungen und setzt Soll-Werte.",

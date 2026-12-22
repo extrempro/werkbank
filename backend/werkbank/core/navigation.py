@@ -32,6 +32,7 @@ PROJECTS = (Role.PROJECTS_READER, Role.PROJECTS_EDITOR, Role.PROJECTS_ADMIN)
 INVENTORY = (Role.INVENTORY_READER, Role.INVENTORY_EDITOR)
 SOFTWARE = (Role.SOFTWARE_READER, Role.SOFTWARE_MANAGER)
 LICENSES = (Role.LICENSE_READER, Role.LICENSE_MANAGER)
+NETZ = (Role.NETZ_READER, Role.NETZ_EDITOR)
 EVERYONE: tuple[str, ...] = ()
 
 # Seite → Rollen (eine davon genügt; leer = alle Angemeldeten). Wie areasFor im Frontend.
@@ -78,6 +79,8 @@ PAGES: dict[str, tuple[str, ...]] = {
     "/bestand/hardware": INVENTORY,
     "/bestand/software": SOFTWARE,
     "/bestand/zustaendigkeiten": INVENTORY + SOFTWARE,
+    "/bestand/netz/dns": NETZ,
+    "/bestand/netz/abgleich": NETZ,
     "/bestand/stellen": INVENTORY,
     "/bestand/stellen/zusammenfuehrung": (Role.INVENTORY_EDITOR,),
     "/bestand/arbeitsplaetze": INVENTORY,
@@ -86,7 +89,6 @@ PAGES: dict[str, tuple[str, ...]] = {
     "/bestand/stammdaten": INVENTORY,
     # Admins sehen das Monitoring nur mit Monitoring.Reader (entschieden); die Verbindung zu
     # Zabbix richten sie in der Verwaltung ein.
-    "/monitoring/dns": (Role.MONITORING_READER,),
     "/monitoring/zabbix": (Role.MONITORING_READER,),
     "/monitoring/zabbix/hosts": (Role.MONITORING_READER,),
     "/monitoring/zabbix/wartungen": (Role.MONITORING_READER,),
