@@ -328,16 +328,19 @@ export function ZonesPage() {
       <ShowMore shown={visible.length} total={shown.length} onMore={more.more} onAll={more.all} />
       {data?.can_edit && creating && (
         <DetailSheet label="Zone anlegen" onClose={() => replaceParams({ auswahl: "" })}>
-          <h2>Zone anlegen</h2>
-          <ZoneForm
-            zone={null}
-            canPickContract={false}
-            onCancel={() => replaceParams({ auswahl: "" })}
-            onSaved={(zone) => {
-              setRound((current) => current + 1);
-              navigate(zonePath(zone.id));
-            }}
-          />
+          <div className="detail-body">
+            <p className="module-label">DNS-Zone</p>
+            <h2>Zone anlegen</h2>
+            <ZoneForm
+              zone={null}
+              canPickContract={false}
+              onCancel={() => replaceParams({ auswahl: "" })}
+              onSaved={(zone) => {
+                setRound((current) => current + 1);
+                navigate(zonePath(zone.id));
+              }}
+            />
+          </div>
         </DetailSheet>
       )}
       <Feedback message={message} onClose={() => setMessage(null)} />

@@ -656,62 +656,71 @@ export function ZonePage({ id }: { id: number }) {
           label={selectedRecord ? `Eintrag ${selectedRecord.fqdn}` : "Eintrag anlegen"}
           onClose={close}
         >
-          <h2 className="mono">
-            {selectedRecord ? `${selectedRecord.name} ${selectedRecord.type}` : "Eintrag anlegen"}
-          </h2>
-          <RecordForm
-            key={selected}
-            zone={zone}
-            record={selectedRecord}
-            types={data.types}
-            checkedTypes={data.checked_types}
-            canEdit={canEdit}
-            onCancel={close}
-            onDelete={removeRecord}
-            onSaved={(saved, note) => {
-              setMessage({ kind: "status", text: note });
-              replaceParams({ auswahl: String(saved.id) });
-              reload();
-            }}
-          />
+          <div className="detail-body">
+            <p className="module-label">{zone.name}</p>
+            <h2 className="mono">
+              {selectedRecord ? `${selectedRecord.name} ${selectedRecord.type}` : "Eintrag anlegen"}
+            </h2>
+            <RecordForm
+              key={selected}
+              zone={zone}
+              record={selectedRecord}
+              types={data.types}
+              checkedTypes={data.checked_types}
+              canEdit={canEdit}
+              onCancel={close}
+              onDelete={removeRecord}
+              onSaved={(saved, note) => {
+                setMessage({ kind: "status", text: note });
+                replaceParams({ auswahl: String(saved.id) });
+                reload();
+              }}
+            />
+          </div>
         </DetailSheet>
       )}
       {canEdit && selected === "zone" && (
         <DetailSheet label="Zone bearbeiten" onClose={close}>
-          <h2>Zone bearbeiten</h2>
-          <ZoneForm
-            zone={zone}
-            canPickContract={data.can_pick_contract}
-            onCancel={close}
-            onSaved={(_saved, note) => {
-              close();
-              setMessage({ kind: "status", text: note });
-              reload();
-            }}
-          />
-          <div className="actions">
-            <button
-              type="button"
-              className="button button-secondary button-danger"
-              onClick={removeZone}
-            >
-              Zone löschen
-            </button>
+          <div className="detail-body">
+            <p className="module-label">{zone.name}</p>
+            <h2>Zone bearbeiten</h2>
+            <ZoneForm
+              zone={zone}
+              canPickContract={data.can_pick_contract}
+              onCancel={close}
+              onSaved={(_saved, note) => {
+                close();
+                setMessage({ kind: "status", text: note });
+                reload();
+              }}
+            />
+            <div className="actions">
+              <button
+                type="button"
+                className="button button-secondary button-danger"
+                onClick={removeZone}
+              >
+                Zone löschen
+              </button>
+            </div>
           </div>
         </DetailSheet>
       )}
       {canEdit && selected === "datei" && (
         <DetailSheet label="Zonendatei einlesen" onClose={close}>
-          <h2>Zonendatei einlesen</h2>
-          <ZoneFileImport
-            zone={zone}
-            onCancel={close}
-            onDone={(note) => {
-              close();
-              setMessage({ kind: "status", text: note });
-              reload();
-            }}
-          />
+          <div className="detail-body">
+            <p className="module-label">{zone.name}</p>
+            <h2>Zonendatei einlesen</h2>
+            <ZoneFileImport
+              zone={zone}
+              onCancel={close}
+              onDone={(note) => {
+                close();
+                setMessage({ kind: "status", text: note });
+                reload();
+              }}
+            />
+          </div>
         </DetailSheet>
       )}
       {confirmDialog}
