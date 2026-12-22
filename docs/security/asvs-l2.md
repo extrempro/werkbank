@@ -490,6 +490,18 @@ Geändert: `modules/inventory/position_reviews.py` („Abteilung wählen“ auch
 | P135 | Audit nannte nur Zahlen; Schließen durch Löschen steht nicht als eigener Eintrag. | Info | ✅ Vorgänge, Kostenstelle und „gemerkt“ im Eintrag; Schließen durch Löschen steht am Vorgang („Stelle gelöscht“, wer) und im Eintrag `stelle_geloescht` |
 
 **Ohne Fund geprüft:** Leserollen 403, ohne Anmeldung 401; CSRF 403; Eingaben (Abteilung, Auswahl, Grund, Art) 422; leere Kostenstelle „betrifft keine Kostenstelle“; parallele Entscheidungen derselben Kostenstelle: genau eine gewinnt, sonst 409; Löschen über den IT-Bestand nimmt die Stelle aus den Vorgängen. `Lizenzen.Verwaltung` darf hier wie bisher entscheiden. Mehrfachaktionen ab 500 Einträgen laufen weiterhin im Vordergrund (wie „Bewusst so lassen“ schon vorher); offen für später.
+## Nachprüfung vom 22.12.2026 (Abstands-Stufen, ohne Version)
+
+Geändert: `CLAUDE.md` (Regel „Abstände“ um die Stufen ergänzt), `e2e/tests/helpers.ts` (`expectControlsApart` schneller), `components/Spacing.test.ts`, `styles.css` (Stufen als Variablen, ohne geänderten Wert). Unabhängiger Prüfer gegen den Diff.
+
+| # | Fund | Schwere | Stand |
+|---|---|---|---|
+| P161 | Zählregel für alte Lücken prüfte nur „höchstens“; nach dem Umstellen wäre Spielraum für neue freie Werte geblieben. | niedrig | ✅ prüft genau die Zahl; wer umstellt, senkt sie |
+| P162 | Jede Variable mit Namen auf `-gap` galt als erlaubt; damit ließ sich die Zählregel umgehen. | niedrig | ✅ nur noch die drei festen Variablen erlaubt |
+| P163 | Für `margin` und `padding` gibt es keinen Test, nur die Regel. | Info | in `design.md` so festgehalten |
+
+**Ohne Fund geprüft:** keine Regel in `CLAUDE.md` abgeschwächt; keine internen Angaben oder Rechte; axe und Breitenprüfung unverändert vor der Abstandsprüfung; Sortierung und Abbruch in `expectControlsApart` lassen keine Paare aus; Beschränkung auf den sichtbaren Bereich wie zuvor durch `elementFromPoint`.
+
 ## Nachprüfung vom 22.12.2026 (0.302.1: Regel und Prüfung für Abstände)
 
 Geändert: `CLAUDE.md` (neue Pflicht „Abstände“, keine bestehende Zeile geändert), Versionsdateien (nur die Version), dazu `e2e/tests/helpers.ts` (`expectControlsApart`), `components/Spacing.test.ts`, Gestaltung einzelner Seiten. Unabhängiger Prüfer gegen den Diff.

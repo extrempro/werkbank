@@ -82,6 +82,14 @@ export async function expectControlsApart(page: Page) {
           continue;
         const box = node.getBoundingClientRect();
         if (box.width < 6 || box.height < 6) continue;
+        // Geprüft wird, was im Bildschirm steht (wie bei axe nach dem Scrollen nach oben)
+        if (
+          box.bottom < 0 ||
+          box.top > window.innerHeight ||
+          box.right < 0 ||
+          box.left > window.innerWidth
+        )
+          continue;
         // Reiter und Einträge von Menüs, Listen und Bäumen liegen bewusst aneinander
         if (
           node.closest(
@@ -110,38 +118,35 @@ export async function expectControlsApart(page: Page) {
     }
     // Ebene: nächster Vorfahr mit fester, haftender oder absoluter Lage. Leisten, Blätter
     // und Klapplisten liegen über dem Inhalt; dort zählt kein Abstand zum Inhalt darunter.
-    const layers = new Map<HTMLElement, Element | null>();
-    const layer = (node: HTMLElement): Element | null => {
-      if (layers.has(node)) return layers.get(node) ?? null;
-      // Ein haftender Knopf selbst (z. B. „×“ im Blatt) schwebt über dem gescrollten Inhalt
-      const own = getComputedStyle(node).position;
-      let found: Element | null =
-        own === "sticky" || own === "fixed" ? node : null;
-      for (
-        let up = found ? null : node.parentElement;
-        up;
-        up = up.parentElement
-      ) {
-        const position = getComputedStyle(up).position;
-        if (
-          position === "fixed" ||
-          position === "sticky" ||
-          position === "absolute"
-        ) {
-          found = up;
-          break;
-        }
-      }
-      layers.set(node, found);
+    const layers = new Map<Element, Element | null>();
+    const layerOfAncestor = (start: Element | null): Element | null => {
+      if (!start) return null;
+      if (layers.has(start)) return layers.get(start) ?? null;
+      const position = getComputedStyle(start).position;
+      const found =
+        position === "fixed" || position === "sticky" || position === "absolute"
+          ? start
+          : layerOfAncestor(start.parentElement);
+      layers.set(start, found);
       return found;
+    };
+    // Ein haftender Knopf selbst (z. B. „×“ im Blatt) schwebt über dem gescrollten Inhalt
+    const layer = (node: HTMLElement): Element | null => {
+      const own = getComputedStyle(node).position;
+      return own === "sticky" || own === "fixed"
+        ? node
+        : layerOfAncestor(node.parentElement);
     };
     const name = (node: HTMLElement) =>
       `${node.tagName.toLowerCase()} „${(node.getAttribute("aria-label") ?? node.textContent ?? node.getAttribute("name") ?? "").trim().slice(0, 30)}“`;
     const out: string[] = [];
+    // Nach oben sortiert: nur Paare vergleichen, die sich in der Höhe nahekommen
+    items.sort((x, y) => x.box.top - y.box.top);
     for (let i = 0; i < items.length && out.length < 5; i++) {
       for (let j = i + 1; j < items.length && out.length < 5; j++) {
         const a = items[i]!;
         const b = items[j]!;
+        if (b.box.top >= a.box.bottom + MIN) break;
         if (a.node.contains(b.node) || b.node.contains(a.node)) continue;
         if (layer(a.node) !== layer(b.node)) continue;
         const inside = (x: DOMRect, y: DOMRect) =>
