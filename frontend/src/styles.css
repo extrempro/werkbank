@@ -8779,7 +8779,7 @@ td > .budget-row-actions {
 .confirm-box {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: var(--abstand-3);
 }
 
 .confirm-box p {
@@ -8801,7 +8801,7 @@ td > .budget-row-actions {
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 6px var(--abstand-4);
+  gap: var(--abstand-2) var(--abstand-4);
   padding: var(--abstand-2) 0;
   border-top: 1px solid var(--farbe-trenner);
 }
@@ -8818,7 +8818,12 @@ td > .budget-row-actions {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--abstand-2) 14px;
+  gap: var(--abstand-2) var(--abstand-4);
+}
+
+/* Knöpfe einer Zeile stehen wie in .actions 8 px auseinander */
+.master-actions {
+  gap: var(--abstand-2);
 }
 
 .master-edit input {
@@ -9319,10 +9324,10 @@ td > .budget-row-actions {
 .room-row {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: var(--abstand-3);
   width: 100%;
   min-height: 48px;
-  padding: 6px var(--abstand-2);
+  padding: var(--abstand-2);
   border: 0;
   border-radius: 6px;
   background: none;
@@ -9679,7 +9684,7 @@ td > .budget-row-actions {
 
 .equip-list {
   display: grid;
-  gap: 10px;
+  gap: var(--abstand-3);
   margin: 0;
   padding: 0;
   list-style: none;
@@ -11303,7 +11308,7 @@ td > .budget-row-actions {
 
 .stat-bars {
   display: grid;
-  gap: 6px;
+  gap: var(--abstand-2);
   margin: 0;
   padding: 0;
   list-style: none;
@@ -11313,7 +11318,7 @@ td > .budget-row-actions {
   display: grid;
   grid-template-columns: minmax(0, 11rem) minmax(0, 1fr) 3.5rem;
   align-items: center;
-  gap: 10px;
+  gap: var(--abstand-3);
   min-height: 28px;
 }
 
@@ -11503,7 +11508,7 @@ td > .budget-row-actions {
 
 .spot-editor {
   display: grid;
-  gap: 10px;
+  gap: var(--abstand-3);
   margin-top: var(--abstand-3);
 }
 
@@ -13370,7 +13375,7 @@ td > .budget-row-actions {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
   align-items: start;
-  gap: 20px;
+  gap: var(--abstand-5);
 }
 
 .stat-panel > .panel,
@@ -14721,7 +14726,7 @@ input[type="file"] {
   display: grid;
   grid-template-columns: minmax(0, 11rem) minmax(0, 1fr) 3.5rem;
   align-items: center;
-  gap: 10px;
+  gap: var(--abstand-3);
   width: 100%;
   min-height: 32px;
   padding: 2px var(--abstand-1);
@@ -20574,7 +20579,7 @@ textarea.field-control {
 .issue-devices > li {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: var(--abstand-2);
 }
 
 .issue-devices .check-label,
@@ -20582,7 +20587,7 @@ textarea.field-control {
 .issue-accessories .check-label,
 .issue-check {
   display: flex;
-  gap: 10px;
+  gap: var(--abstand-3);
   align-items: flex-start;
   min-height: 32px;
 }
@@ -20590,7 +20595,7 @@ textarea.field-control {
 .issue-accessories {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--abstand-1) 20px;
+  gap: var(--abstand-1) var(--abstand-5);
   margin: 0 0 var(--abstand-1) 34px;
   padding: 0;
   border: 0;
@@ -25140,7 +25145,7 @@ path.wn-warn-stroke {
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 6px var(--abstand-2);
+  gap: var(--abstand-2) var(--abstand-2);
   overflow-wrap: anywhere;
 }
 
@@ -25170,7 +25175,7 @@ path.wn-warn-stroke {
 
 .process-create {
   display: grid;
-  gap: 6px;
+  gap: var(--abstand-2);
   margin-top: var(--abstand-2);
 }
 

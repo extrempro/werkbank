@@ -71,7 +71,7 @@ describe("Abstände", () => {
   it("nimmt für Lücken die Stufen; alte Werte werden nur weniger", () => {
     // Noch nicht umgestellte Lücken (6, 10, 14, 18, 20 px u. a.) aus der Zeit vor den Stufen.
     // Sie werden je Bereich umgestellt; dann diese Zahl senken, nie erhöhen.
-    const LEGACY = 303;
+    const LEGACY = 288;
     const loose = [...STYLES.matchAll(/(?<![\w-])(?:row-|column-)?gap:\s*([^;{}]+);/g)]
       .map((match) => (match[1] ?? "").trim())
       .filter(

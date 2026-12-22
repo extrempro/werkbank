@@ -193,11 +193,15 @@ function EntryRow({
       )}
       {canEdit && !editing && (
         <span className="master-actions">
-          <button type="button" className="row-button" onClick={() => setEditing(true)}>
+          <button
+            type="button"
+            className="button button-secondary button-dense"
+            onClick={() => setEditing(true)}
+          >
             Umbenennen
           </button>
           <ConfirmButton
-            className="row-button"
+            className="button button-secondary button-danger button-dense"
             disabled={used > 0}
             title={used > 0 ? "Wird noch verwendet" : undefined}
             confirm={{
@@ -401,7 +405,7 @@ function KitEditor({
               <div>
                 <button
                   type="button"
-                  className="row-button"
+                  className="button button-secondary button-dense"
                   disabled={rows.length === 1}
                   onClick={() => setRows(rows.filter((_, at) => at !== index))}
                 >
@@ -935,11 +939,11 @@ function KitEntry({
       </span>
       {canEdit && (
         <span className="master-actions">
-          <button type="button" className="row-button" onClick={onEdit}>
+          <button type="button" className="button button-secondary button-dense" onClick={onEdit}>
             Bearbeiten
           </button>
           <ConfirmButton
-            className="row-button"
+            className="button button-secondary button-danger button-dense"
             disabled={kit.used > 0}
             title={kit.used > 0 ? "Wird noch an Arbeitsplätzen verwendet" : undefined}
             confirm={{
