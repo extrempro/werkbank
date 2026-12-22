@@ -417,7 +417,7 @@ function AchievementCard({
           {reached && (
             <button
               type="button"
-              className="row-button"
+              className="button button-secondary button-dense"
               aria-pressed={pinned}
               disabled={!pinned && full}
               onClick={onPin}
@@ -427,7 +427,7 @@ function AchievementCard({
           )}
           <button
             type="button"
-            className="row-button"
+            className="button button-ghost button-dense"
             aria-expanded={ladder}
             onClick={() => setLadder(!ladder)}
           >
@@ -487,7 +487,7 @@ function ShowcasePanel({
                 <button
                   key={entry.id}
                   type="button"
-                  className="row-button"
+                  className="button button-secondary button-dense"
                   onClick={() => onPin(entry.id)}
                 >
                   {entry.name} · {levelName(style, entry.level)}
@@ -533,7 +533,7 @@ function ShowcasePanel({
       <div className="vitrine-aktionen">
         <button
           type="button"
-          className="row-button"
+          className="button button-secondary button-dense"
           disabled={place === 0}
           onClick={() => onMove(-1)}
         >
@@ -541,13 +541,17 @@ function ShowcasePanel({
         </button>
         <button
           type="button"
-          className="row-button"
+          className="button button-secondary button-dense"
           disabled={place >= count - 1}
           onClick={() => onMove(1)}
         >
           Nach hinten
         </button>
-        <button type="button" className="row-button" onClick={() => onPin(item.id)}>
+        <button
+          type="button"
+          className="button button-secondary button-dense"
+          onClick={() => onPin(item.id)}
+        >
           Aus der Vitrine nehmen
         </button>
       </div>

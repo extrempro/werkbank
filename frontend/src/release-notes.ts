@@ -40,6 +40,33 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.307.1",
+    date: "2026-12-22",
+    summary:
+      "In den Tickets sind Abstände einheitlicher, und Aktionen sind Knöpfe statt Textlinks.",
+    sections: [
+      {
+        area: "Tickets",
+        entries: [
+          "Im Ticket, in den Einstellungen und bei den Erfolgen sind Aktionen wie „Weiterleiten“, „Bearbeiten“, „Löschen“ und „Entfernen“ jetzt Knöpfe statt blauer Textlinks; Löschen ist rot.",
+          "Abstände in der Ticket-Liste, im Ticket, in den Einstellungen und bei den Erfolgen folgen jetzt einheitlichen Stufen.",
+        ],
+        images: [
+          {
+            file: "0.307.1-abstaende-tickets-vorher.webp",
+            label: "Vorher",
+            alt: "Kategorien in den Ticket-Einstellungen mit „Löschen“ als blauer Textlink",
+          },
+          {
+            file: "0.307.1-abstaende-tickets-nachher.webp",
+            label: "Nachher",
+            alt: "Dieselben Kategorien mit dem roten Knopf „Löschen“",
+          },
+        ],
+      },
+    ],
+  },
+  {
     version: "0.307.0",
     date: "2026-12-22",
     summary: "Öffentliche IPs zeigen, wer zuständig ist, und haben einen Verlauf.",

@@ -70,7 +70,11 @@ function RolePick({
         <p>
           Gewählt: <strong>{value.found.name}</strong>{" "}
           <span className="small">{value.kind === "group" ? "Gruppe" : value.found.mail}</span>{" "}
-          <button type="button" className="row-button" onClick={() => onChange(null)}>
+          <button
+            type="button"
+            className="button button-ghost button-dense"
+            onClick={() => onChange(null)}
+          >
             Ändern
           </button>
         </p>

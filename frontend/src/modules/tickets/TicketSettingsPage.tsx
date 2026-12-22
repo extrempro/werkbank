@@ -357,7 +357,7 @@ function AreaRoles({
                       {(manager || role !== "admin") && (
                         <button
                           type="button"
-                          className="row-button"
+                          className="button button-secondary button-danger button-dense"
                           aria-label={`${ROLE_LABELS[role]} für ${grant.name} entziehen`}
                           onClick={() =>
                             ask(

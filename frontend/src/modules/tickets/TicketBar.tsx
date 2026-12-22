@@ -165,7 +165,7 @@ export function TicketBar({ activeNumber, variant, onNavigate }: TicketBarProps)
           {bar.recent.length > 0 && (
             <button
               type="button"
-              className="row-button ticket-bar-clear"
+              className="button button-secondary button-dense ticket-bar-clear"
               onClick={() =>
                 ask(
                   {
