@@ -19,7 +19,7 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ### Sicherheit
 
-- **Nachprüfung IT-Bestand › Netz** (docs/security/asvs-l2.md, P147–P157): Werte müssen in einer Zonendatei unverändert lesbar sein, auch beim Übernehmen des öffentlichen Stands und aus NetBox; Export ohne Werte, die die Datei verändern würden; CAA-Antworten mit Steuerzeichen als `\DDD`; unvollständig gelesene Zonendateien gesperrt; robuste TTL-Angaben; 409 statt 500 bei gleichzeitigem Umbenennen; NetBox-Token nur mit neuer Eingabe an eine neue Adresse; Vertrag ohne Budget-Recht weder lösbar noch mit Kennung sichtbar; interne Zonen nie über öffentliche Resolver; Audit-Log ergänzt.
+- **Nachprüfung IT-Bestand › Netz** (docs/security/asvs-l2.md, P147–P158): Zonendatei ohne regulären Ausdruck zerlegt (CodeQL, ReDoS); Werte müssen in einer Zonendatei unverändert lesbar sein, auch beim Übernehmen des öffentlichen Stands und aus NetBox; Export ohne Werte, die die Datei verändern würden; CAA-Antworten mit Steuerzeichen als `\DDD`; unvollständig gelesene Zonendateien gesperrt; robuste TTL-Angaben; 409 statt 500 bei gleichzeitigem Umbenennen; NetBox-Token nur mit neuer Eingabe an eine neue Adresse; Vertrag ohne Budget-Recht weder lösbar noch mit Kennung sichtbar; interne Zonen nie über öffentliche Resolver; Audit-Log ergänzt.
 
 ## [0.301.3] – 2026-12-20
 

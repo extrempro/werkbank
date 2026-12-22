@@ -668,3 +668,14 @@ def test_netbox_token_never_follows_a_new_address(db: Session, tmp_path: Path) -
         headers=HEADERS,
     )
     assert with_token.status_code == 200 and with_token.json()["token_set"] is True
+
+
+def test_tokens_stay_linear_with_open_quotes() -> None:
+    import time
+
+    from werkbank.modules.network.zonefile import _tokens
+
+    assert _tokens('x "a \\" b" "offen \\" c') == ["x", '"a \\" b"', "offen", "\\", "c"]
+    started = time.monotonic()
+    parse_zone('www IN TXT "' + '\\"' * 500_000, "example.com")
+    assert time.monotonic() - started < 2

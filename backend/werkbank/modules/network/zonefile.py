@@ -155,8 +155,43 @@ def _strip_comment(line: str) -> str:
 
 
 def _tokens(text: str) -> list[str]:
-    """Teile einer Zeile; Zeichenketten in Anführungszeichen bleiben mit ihnen zusammen."""
-    return re.findall(r'"(?:[^"\\]|\\.)*"|[^\s"]+', text)
+    """Teile einer Zeile; Zeichenketten in Anführungszeichen bleiben mit ihnen zusammen.
+
+    Von Hand in einem Durchlauf statt mit einem regulären Ausdruck: Bei einem nicht
+    geschlossenen Anführungszeichen bleibt die Laufzeit linear (kein Zurückgehen)."""
+    out: list[str] = []
+    current: list[str] = []
+    quoted = False
+    escaped = False
+    for char in text:
+        if quoted:
+            current.append(char)
+            if escaped:
+                escaped = False
+            elif char == "\\":
+                escaped = True
+            elif char == '"':
+                quoted = False
+                out.append("".join(current))
+                current = []
+            continue
+        if char == '"':
+            if current:
+                out.append("".join(current))
+            current = [char]
+            quoted = True
+        elif char.isspace():
+            if current:
+                out.append("".join(current))
+                current = []
+        else:
+            current.append(char)
+    if current and not quoted:
+        out.append("".join(current))
+    elif current:
+        # Nicht geschlossen: wie bisher ohne das Anführungszeichen weiterlesen
+        out.extend(part for part in re.split(r'[\s"]+', "".join(current[1:])) if part)
+    return out
 
 
 def _logical_lines(text: str) -> list[tuple[int, str, bool]]:
