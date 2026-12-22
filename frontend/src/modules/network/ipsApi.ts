@@ -24,6 +24,19 @@ export interface IpDns {
   reverse_zone: boolean;
 }
 
+export interface FwUse {
+  kind: "vip" | "ippool" | "interface";
+  device: string;
+  name: string;
+  detail: string;
+}
+
+export interface IpFirewall {
+  /** leer ohne Recht „FortiGate lesen“; dann nur `count` */
+  uses: FwUse[];
+  count: number;
+}
+
 export interface IpAddress {
   id: number;
   address: string;
@@ -34,6 +47,7 @@ export interface IpAddress {
   target: string;
   note: string;
   dns: IpDns;
+  firewall: IpFirewall;
   hints: string[];
   created_at: string;
   updated_at: string;
@@ -44,6 +58,7 @@ export interface IpAddress {
 export interface FreeUse {
   address: string;
   dns: IpDns;
+  firewall: IpFirewall;
   hints: string[];
 }
 
@@ -60,7 +75,8 @@ export interface IpBlock {
   hints: number;
   /** Kacheln zeigen (IPv4 bis 256 Adressen) */
   tiles: boolean;
-  free_in_dns: FreeUse[];
+  /** nicht eingetragene Adressen, die das DNS oder die Firewall nutzt */
+  free_used: FreeUse[];
   created_at: string;
   updated_by: string;
   updated_by_oid: string | null;
@@ -79,6 +95,10 @@ export interface ExternalUse {
 }
 
 export interface IpsData {
+  /** Darf die Person Einzelheiten der Firewall sehen (FortiGate lesen)? */
+  firewall_details: boolean;
+  /** Stand des FortiGate-Abrufs; null ohne Abruf */
+  firewall_at: string | null;
   blocks: IpBlock[];
   addresses: IpAddress[];
   external: ExternalUse[];

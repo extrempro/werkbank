@@ -232,13 +232,133 @@ def _address_from_reverse(name: str) -> str | None:
     return None
 
 
-def hints_for(address: Address, registered: bool, view: DnsView) -> list[str]:
-    """Hinweise zu einer Adresse eines Blocks."""
+# --- Firewall aus dem FortiGate-Abruf (nur Anzeige) ------------------------------------------
+
+# Bereiche (VIP, IP-Pool) mit mehr Adressen werden nicht aufgelöst
+RANGE_MAX = 256
+
+
+@dataclass
+class FwUse:
+    kind: str  # „vip“, „ippool“ oder „interface“
+    device: str
+    name: str
+    # z. B. „→ 10.0.20.15:443“ bei VIPs, „ausgehend (SNAT)“ bei IP-Pools
+    detail: str
+
+
+@dataclass
+class FirewallView:
+    uses: dict[str, list[FwUse]] = field(default_factory=dict)
+    # ältester jüngster Stand der Geräte (für „Stand vom …“)
+    taken_at: datetime | None = None
+
+
+def _range_addresses(value: str) -> list[str]:
+    """Adressen eines Werts „a“, „a/nn“ oder „a-b“ (nur IPv4, höchstens RANGE_MAX)."""
+    text = value.strip()
+    try:
+        if "-" in text:
+            start, _, end = text.partition("-")
+            first = ipaddress.IPv4Address(start.strip())
+            last = ipaddress.IPv4Address(end.strip())
+            if int(last) < int(first) or int(last) - int(first) >= RANGE_MAX:
+                return []
+            return [str(ipaddress.IPv4Address(n)) for n in range(int(first), int(last) + 1)]
+        network = ipaddress.IPv4Network(text, strict=False)
+    except ValueError:
+        return []
+    if network.num_addresses > RANGE_MAX:
+        return []
+    if network.num_addresses == 1:
+        return [str(network.network_address)]
+    return [str(item) for item in network]
+
+
+def firewall_view(db: Session) -> FirewallView:
+    """Welche Adressen die FortiGates nutzen: externe Adressen von VIPs, IP-Pools und eigene
+    Adressen der Interfaces, aus dem jüngsten Stand je eingeschaltetem Gerät."""
+    from werkbank.modules.monitoring.fortigate.collector import latest_snapshot
+    from werkbank.modules.monitoring.fortigate.models import FgDevice
+
+    view = FirewallView()
+    devices = db.scalars(
+        select(FgDevice).where(FgDevice.enabled.is_(True)).order_by(FgDevice.position, FgDevice.id)
+    )
+    for device in devices:
+        snapshot = latest_snapshot(db, device.id)
+        if snapshot is None or not isinstance(snapshot.data, dict):
+            continue
+        if view.taken_at is None or snapshot.taken_at < view.taken_at:
+            view.taken_at = snapshot.taken_at
+        data = snapshot.data
+        for vip in data.get("vips") or []:
+            if not isinstance(vip, dict):
+                continue
+            mapped = ", ".join(str(value) for value in vip.get("mapped") or [])
+            port = (
+                f":{vip.get('mappedport') or vip.get('extport')}"
+                if vip.get("portforward") and (vip.get("mappedport") or vip.get("extport"))
+                else ""
+            )
+            detail = f"→ {mapped}{port}" if mapped else ""
+            for address in _range_addresses(str(vip.get("extip") or "")):
+                view.uses.setdefault(address, []).append(
+                    FwUse("vip", device.name, str(vip.get("name") or ""), detail)
+                )
+        for pool in data.get("ippools") or []:
+            if not isinstance(pool, dict):
+                continue
+            value = f"{pool.get('start') or ''}-{pool.get('end') or pool.get('start') or ''}"
+            for address in _range_addresses(value):
+                view.uses.setdefault(address, []).append(
+                    FwUse("ippool", device.name, str(pool.get("name") or ""), "ausgehend (SNAT)")
+                )
+        for interface in data.get("interfaces") or []:
+            if not isinstance(interface, dict):
+                continue
+            ip = str(interface.get("ip") or "").split("/")[0]
+            if not ip:
+                continue
+            try:
+                address = str(ipaddress.ip_address(ip))
+            except ValueError:
+                continue
+            view.uses.setdefault(address, []).append(
+                FwUse(
+                    "interface",
+                    device.name,
+                    str(interface.get("name") or ""),
+                    "Adresse der Firewall",
+                )
+            )
+    return view
+
+
+def _fw_label(use: FwUse) -> str:
+    kind = {"vip": "VIP", "ippool": "IP-Pool", "interface": "Interface"}.get(use.kind, use.kind)
+    return f"{kind} „{use.name}“ auf {use.device}"
+
+
+def hints_for(
+    address: Address,
+    registered: bool,
+    view: DnsView,
+    firewall: FirewallView | None = None,
+    details: bool = True,
+) -> list[str]:
+    """Hinweise zu einer Adresse eines Blocks. Ohne `details` ohne Namen aus der Firewall."""
     key = str(address)
     names = view.names.get(key, [])
     out: list[str] = []
     if not registered and names:
         out.append(f"Hier als frei eingetragen, aber {', '.join(names[:3])} zeigt hierher.")
+    uses = firewall.uses.get(key, []) if firewall else []
+    if not registered and uses:
+        if details:
+            out.append(f"Hier als frei eingetragen, aber genutzt: {_fw_label(uses[0])}.")
+        else:
+            out.append("Hier als frei eingetragen, aber auf der Firewall genutzt.")
     ptr = view.ptr.get(key, [])
     if names and not ptr and view.has_reverse_zone(address):
         out.append("Der Reverse-Eintrag (PTR) fehlt, obwohl ein Name hierher zeigt.")
@@ -264,6 +384,19 @@ class DnsOut(BaseModel):
     reverse_zone: bool
 
 
+class FwUseOut(BaseModel):
+    kind: str
+    device: str
+    name: str
+    detail: str
+
+
+class FirewallOut(BaseModel):
+    # Einträge auf der Firewall; leer ohne Recht „FortiGate lesen“ (dann nur `count`)
+    uses: list[FwUseOut]
+    count: int
+
+
 class AddressOut(BaseModel):
     id: int
     address: str
@@ -274,6 +407,7 @@ class AddressOut(BaseModel):
     target: str
     note: str
     dns: DnsOut
+    firewall: FirewallOut
     hints: list[str]
     created_at: datetime
     updated_at: datetime
@@ -282,10 +416,11 @@ class AddressOut(BaseModel):
 
 
 class FreeUse(BaseModel):
-    """Eine nicht eingetragene Adresse eines Blocks, auf die das DNS zeigt."""
+    """Eine nicht eingetragene Adresse eines Blocks, auf die das DNS oder die Firewall zeigt."""
 
     address: str
     dns: DnsOut
+    firewall: FirewallOut
     hints: list[str]
 
 
@@ -302,7 +437,8 @@ class BlockOut(BaseModel):
     hints: int
     # Kacheln zeigen (IPv4 bis 256 Adressen)
     tiles: bool
-    free_in_dns: list[FreeUse]
+    # nicht eingetragene Adressen, die das DNS oder die Firewall nutzt
+    free_used: list[FreeUse]
     created_at: datetime
     updated_by: str
     updated_by_oid: str | None
@@ -321,6 +457,10 @@ class ExternalOut(BaseModel):
 
 
 class IpsOut(BaseModel):
+    # Darf die Person Einzelheiten der Firewall sehen (FortiGate lesen)?
+    firewall_details: bool
+    # Stand des FortiGate-Abrufs (ältester jüngster Stand der Geräte); None ohne Abruf
+    firewall_at: datetime | None
     blocks: list[BlockOut]
     addresses: list[AddressOut]
     external: list[ExternalOut]
@@ -365,8 +505,23 @@ def _block_of(blocks: list[tuple[NetIpBlock, Network]], address: Address) -> Net
     return None
 
 
+def _firewall_out(address: str, firewall: FirewallView, details: bool) -> FirewallOut:
+    uses = firewall.uses.get(address, [])
+    return FirewallOut(
+        uses=[FwUseOut(kind=u.kind, device=u.device, name=u.name, detail=u.detail) for u in uses]
+        if details
+        else [],
+        count=len(uses),
+    )
+
+
 def _address_out(
-    item: NetIpAddress, block: str, view: DnsView, oids: dict[uuid.UUID, str]
+    item: NetIpAddress,
+    block: str,
+    view: DnsView,
+    oids: dict[uuid.UUID, str],
+    firewall: FirewallView,
+    details: bool,
 ) -> AddressOut:
     return AddressOut(
         id=item.id,
@@ -378,7 +533,8 @@ def _address_out(
         target=item.target,
         note=item.note,
         dns=_dns_out(item.address, view),
-        hints=hints_for(ipaddress.ip_address(item.address), True, view),
+        firewall=_firewall_out(item.address, firewall, details),
+        hints=hints_for(ipaddress.ip_address(item.address), True, view, firewall, details),
         created_at=item.created_at,
         updated_at=item.updated_at,
         updated_by=item.updated_by,
@@ -388,6 +544,8 @@ def _address_out(
 
 def overview(db: Session, user: CurrentUser) -> IpsOut:
     view = dns_view(db)
+    firewall = firewall_view(db)
+    details = user.has_any_role(Role.FORTIGATE_READER)
     blocks = _blocks(db)
     names = {block.id: block.cidr for block, _ in blocks}
     items = sorted(db.scalars(select(NetIpAddress)), key=lambda item: _sort_key(item.address))
@@ -397,7 +555,10 @@ def overview(db: Session, user: CurrentUser) -> IpsOut:
         + [block.updated_by_id for block, _ in blocks]
         + [ok.accepted_by_id for ok in db.scalars(select(NetIpExternal))],
     )
-    addresses = [_address_out(item, names.get(item.block_id, ""), view, oids) for item in items]
+    addresses = [
+        _address_out(item, names.get(item.block_id, ""), view, oids, firewall, details)
+        for item in items
+    ]
     registered = {item.address for item in items}
     by_block: dict[int, list[AddressOut]] = {}
     for item in addresses:
@@ -406,7 +567,7 @@ def overview(db: Session, user: CurrentUser) -> IpsOut:
     out_blocks: list[BlockOut] = []
     for block, network in blocks:
         free: list[FreeUse] = []
-        for text in sorted(view.names, key=_sort_key):
+        for text in sorted(set(view.names) | set(firewall.uses), key=_sort_key):
             address = ipaddress.ip_address(text)
             if address.version != network.version or address not in network:
                 continue
@@ -416,7 +577,8 @@ def overview(db: Session, user: CurrentUser) -> IpsOut:
                 FreeUse(
                     address=text,
                     dns=_dns_out(text, view),
-                    hints=hints_for(address, False, view)
+                    firewall=_firewall_out(text, firewall, details),
+                    hints=hints_for(address, False, view, firewall, details)
                     + (
                         [f"{reserved_text(network, address)}-Adresse des Blocks."]
                         if reserved_text(network, address)
@@ -438,7 +600,7 @@ def overview(db: Session, user: CurrentUser) -> IpsOut:
                 used=len(own),
                 hints=sum(len(item.hints) for item in own) + sum(len(f.hints) for f in free),
                 tiles=network.version == 4 and network.num_addresses <= TILES_MAX,
-                free_in_dns=free,
+                free_used=free,
                 created_at=block.created_at,
                 updated_by=block.updated_by,
                 updated_by_oid=oid_of(oids, block.updated_by_id),
@@ -473,6 +635,8 @@ def overview(db: Session, user: CurrentUser) -> IpsOut:
             )
         )
     return IpsOut(
+        firewall_details=details,
+        firewall_at=firewall.taken_at,
         blocks=out_blocks,
         addresses=addresses,
         external=external,
@@ -832,6 +996,7 @@ def export_addresses(request: Request, body: ExportIn, user: Reader, db: DbDep) 
             "Ziel intern",
             "DNS",
             "Reverse",
+            "Firewall",
             "Hinweise",
             "Notiz",
         ]
@@ -846,6 +1011,10 @@ def export_addresses(request: Request, body: ExportIn, user: Reader, db: DbDep) 
                 item.target or None,
                 ", ".join(item.dns.names + item.dns.via_cname) or None,
                 ", ".join(item.dns.ptr) or None,
+                "; ".join(
+                    f"{use.name} ({use.device}) {use.detail}".strip() for use in item.firewall.uses
+                )
+                or (f"{item.firewall.count} Einträge" if item.firewall.count else None),
                 " ".join(item.hints) or None,
                 item.note or None,
             ]

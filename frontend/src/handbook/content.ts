@@ -3115,6 +3115,8 @@ export const AREAS: readonly Area[] = [
                   "Im Blatt siehst du, welche Namen mit A oder AAAA hierher zeigen, welche per CNAME dazukommen und was der Reverse-Eintrag (PTR) sagt. Den PTR liest die Werkbank nur, wenn du die passende Reverse-Zone unter DNS-Zonen pflegst.",
                   "Die Liste „Eingetragene Adressen“ filterst du nach „Mit Hinweis“, sortierst und gruppierst nach Block oder Zweck. Über die Kästchen änderst du den Zweck mehrerer Adressen, exportierst sie nach Excel oder gibst sie frei.",
                   "„Außerhalb eurer Blöcke“ zeigt Namen deiner öffentlichen Zonen, die auf fremde Adressen zeigen, etwa beim Hoster. Öffne einen Eintrag und bestätige ihn mit Grund; ändern sich Name oder Adresse, ist er wieder offen.",
+                  "Unter „Firewall“ steht, wo die FortiGates die Adresse nutzen: als VIP mit dem Ziel im eigenen Netz, im IP-Pool für ausgehende Verbindungen oder als eigene Adresse eines Interfaces. Das kommt aus dem jüngsten FortiGate-Abruf und ist nur zur Anzeige. Einzelheiten siehst du, wenn du „FortiGate lesen“ hast; sonst nur, dass die Firewall die Adresse nutzt.",
+                  "Ist eine Adresse als frei eingetragen, wird aber im DNS oder auf der Firewall genutzt, ist ihre Kachel gelb und es steht ein Hinweis dabei.",
                   "„Adresse freigeben“ entfernt nur den Eintrag in der Werkbank. Im DNS und auf der Firewall ändert sich nichts.",
                 ],
               },

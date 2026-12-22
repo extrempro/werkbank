@@ -490,6 +490,12 @@ Geändert: `modules/inventory/position_reviews.py` („Abteilung wählen“ auch
 | P135 | Audit nannte nur Zahlen; Schließen durch Löschen steht nicht als eigener Eintrag. | Info | ✅ Vorgänge, Kostenstelle und „gemerkt“ im Eintrag; Schließen durch Löschen steht am Vorgang („Stelle gelöscht“, wer) und im Eintrag `stelle_geloescht` |
 
 **Ohne Fund geprüft:** Leserollen 403, ohne Anmeldung 401; CSRF 403; Eingaben (Abteilung, Auswahl, Grund, Art) 422; leere Kostenstelle „betrifft keine Kostenstelle“; parallele Entscheidungen derselben Kostenstelle: genau eine gewinnt, sonst 409; Löschen über den IT-Bestand nimmt die Stelle aus den Vorgängen. `Lizenzen.Verwaltung` darf hier wie bisher entscheiden. Mehrfachaktionen ab 500 Einträgen laufen weiterhin im Vordergrund (wie „Bewusst so lassen“ schon vorher); offen für später.
+## Nachprüfung vom 22.12.2026 (0.305.0: Firewall-Bezug der öffentlichen IPs)
+
+Geändert: `modules/network/ips.py` liest die gespeicherten FortiGate-Stände (`mon_fg_snapshots`) und zeigt je öffentlicher Adresse VIPs, IP-Pools und Interfaces. Keine sicherheitskritischen Pfade berührt, kein neuer Zugriff auf die Geräte. Tests in `tests/test_network_ips.py` (`test_ips_firewall_from_fortigate`).
+
+**Ohne Fund geprüft:** Einzelheiten der Firewall (Gerätename, Objektname, internes Ziel und Port) nur mit `FortiGate.Reader`; ohne dieses Recht nur die Anzahl und ein Hinweis ohne Namen, auch im Excel-Export (Test: die Antwort enthält keinen Gerätenamen); nur eingeschaltete Geräte; große Bereiche (über 256 Adressen) werden nicht aufgelöst (keine Last durch riesige VIP-Bereiche); fehlerhafte Werte im Stand werden übersprungen; Links auf die FortiGate-Objekte prüfen dort wie bisher die Rolle.
+
 ## Nachprüfung vom 22.12.2026 (0.304.0: öffentliche IP-Adressen)
 
 Neu: `modules/network/ips.py` mit `GET /api/netz/ips`, `POST|PUT|DELETE /api/netz/ip-blocks…`, `POST|PUT|DELETE /api/netz/ips…`, Export, Mehrfachbearbeitung und Bestätigen fremder Adressen; Migration 0160. Keine sicherheitskritischen Pfade berührt (Routen über `network/api.py` übernommen, `main.py` unverändert). Eigene Prüfung mit Tests in `tests/test_network_ips.py`; kein Zugriff auf andere Systeme, keine Abfragen nach außen.

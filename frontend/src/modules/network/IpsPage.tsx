@@ -21,7 +21,7 @@ import {
   type GroupOption,
   type SortOption,
 } from "../../components/SortGroup";
-import { NETZ_DNS_PATH } from "../../navigation";
+import { MONITORING_FORTIGATE_OBJECTS_PATH, NETZ_DNS_PATH } from "../../navigation";
 import { useSearchParam } from "../../router";
 import { replaceParams } from "../monitoring/fortigate/params";
 import { AddressForm, BlockForm } from "./IpForms";
@@ -43,6 +43,7 @@ import {
   type IpAddress,
   type IpBlock,
   type IpDns,
+  type IpFirewall,
   type IpsData,
   type Purpose,
 } from "./ipsApi";
@@ -79,7 +80,7 @@ function DnsFacts({ dns }: { dns: IpDns }) {
             <span className="mono dns-wrap">{dns.names.join(", ")}</span>
           )}
           {dns.via_cname.length > 0 && (
-            <div className="cell-sub">
+            <div className="small budget-muted">
               über CNAME: <span className="mono dns-wrap">{dns.via_cname.join(", ")}</span>
             </div>
           )}
@@ -100,6 +101,63 @@ function DnsFacts({ dns }: { dns: IpDns }) {
         </dd>
       </div>
     </>
+  );
+}
+
+const FW_KIND: Record<string, string> = { vip: "VIP", ippool: "IP-Pool", interface: "Interface" };
+
+/** Nutzung auf der Firewall (Inhalt einer `dl.facts`). */
+function FirewallFacts({
+  firewall,
+  details,
+  at,
+}: {
+  firewall: IpFirewall;
+  details: boolean;
+  at: string | null;
+}) {
+  return (
+    <div>
+      <dt>
+        Firewall <InfoTip term="netz.firewall" />
+      </dt>
+      <dd>
+        {firewall.count === 0 ? (
+          at ? (
+            "nicht genutzt"
+          ) : (
+            "kein FortiGate-Abruf"
+          )
+        ) : details ? (
+          <>
+            {firewall.uses.map((use) => (
+              <div key={`${use.device}|${use.kind}|${use.name}`}>
+                {FW_KIND[use.kind] ?? use.kind}{" "}
+                {use.kind === "vip" ? (
+                  <Link
+                    to={`${MONITORING_FORTIGATE_OBJECTS_PATH}?art=vips&q=${encodeURIComponent(use.name)}&auswahl=${encodeURIComponent(use.name)}`}
+                    className="mono"
+                  >
+                    {use.name}
+                  </Link>
+                ) : (
+                  <span className="mono">{use.name}</span>
+                )}{" "}
+                auf {use.device}
+                {use.detail && <span className="mono"> {use.detail}</span>}
+              </div>
+            ))}
+          </>
+        ) : (
+          `Auf der Firewall genutzt (${firewall.count}). Einzelheiten siehst du mit „FortiGate lesen“.`
+        )}
+        {at && firewall.count > 0 && (
+          <div className="small budget-muted">
+            aus dem FortiGate-Abruf vom {formatDateTime(at)}, nur zur Anzeige
+          </div>
+        )}
+      </dd>
+    </div>
   );
 }
 
@@ -131,7 +189,7 @@ function Tiles({
   onOpen: (key: string) => void;
 }) {
   const all = ipv4Range(block.cidr);
-  const freeDns = new Map(block.free_in_dns.map((use) => [use.address, use]));
+  const freeDns = new Map(block.free_used.map((use) => [use.address, use]));
   return (
     <ul className="ip-tiles" aria-label={`Adressen von ${block.cidr}`}>
       {all.map((address) => {
@@ -145,7 +203,7 @@ function Tiles({
           : edge
             ? edge
             : dnsOnly
-              ? "frei, im DNS"
+              ? "frei, genutzt"
               : "frei";
         const open = item
           ? () => onOpen(`ip-${item.id}`)
@@ -382,9 +440,7 @@ export function IpsPage() {
   const freeUse =
     freeAddress === null
       ? undefined
-      : data?.blocks
-          .flatMap((block) => block.free_in_dns)
-          .find((use) => use.address === freeAddress);
+      : data?.blocks.flatMap((block) => block.free_used).find((use) => use.address === freeAddress);
   const columns = canEdit ? 6 : 5;
 
   const removeBlock = (block: IpBlock) =>
@@ -444,8 +500,9 @@ export function IpsPage() {
           <p className="module-label">IT-Bestand · Netz</p>
           <h1>Öffentliche IPs</h1>
           <p className="page-sub">
-            Blöcke vom Provider, je Adresse Zweck und Dienst. Das DNS wird aus den{" "}
-            <Link to={NETZ_DNS_PATH}>DNS-Zonen</Link> dazugelesen, nicht gepflegt.
+            Blöcke vom Provider, je Adresse Zweck und Dienst. DNS aus den{" "}
+            <Link to={NETZ_DNS_PATH}>DNS-Zonen</Link> und Firewall aus dem FortiGate-Abruf werden
+            dazugelesen, nicht gepflegt.
           </p>
         </div>
         {canEdit && (
@@ -483,7 +540,7 @@ export function IpsPage() {
         const own = all.filter((item) => item.block_id === block.id);
         const hints = [
           ...own.flatMap((item) => item.hints.map((hint) => `${item.address}: ${hint}`)),
-          ...block.free_in_dns.flatMap((use) => use.hints.map((hint) => `${use.address}: ${hint}`)),
+          ...block.free_used.flatMap((use) => use.hints.map((hint) => `${use.address}: ${hint}`)),
         ];
         const free = block.usable - block.used;
         return (
@@ -951,6 +1008,11 @@ export function IpsPage() {
             {(selectedItem || freeUse) && (
               <dl className="facts">
                 <DnsFacts dns={(selectedItem?.dns ?? freeUse?.dns) as IpDns} />
+                <FirewallFacts
+                  firewall={(selectedItem?.firewall ?? freeUse?.firewall) as IpFirewall}
+                  details={data.firewall_details}
+                  at={data.firewall_at}
+                />
                 {selectedItem?.updated_by && (
                   <div>
                     <dt>Zuletzt geändert</dt>

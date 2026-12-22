@@ -10,7 +10,10 @@ from sqlalchemy.orm import Session
 
 from tests.test_admin_settings import HEADERS, settings_with_key
 from tests.test_auth import client_for, login_as, make_app
+from werkbank.core.app_settings import encrypt_secret
 from werkbank.core.models import AuditLog
+from werkbank.core.sessions import now_utc
+from werkbank.modules.monitoring.fortigate.models import FgDevice, FgRun, FgSnapshot
 from werkbank.modules.network.ips import (
     DnsView,
     _address_from_reverse,
@@ -95,7 +98,16 @@ def test_hints() -> None:
 
 @pytest.fixture
 def db(migrated_db: None, db_session: Session) -> Session:
-    for table in (NetIpExternal, NetIpAddress, NetIpBlock, NetRecord, NetZone):
+    for table in (
+        NetIpExternal,
+        NetIpAddress,
+        NetIpBlock,
+        NetRecord,
+        NetZone,
+        FgRun,
+        FgSnapshot,
+        FgDevice,
+    ):
         db_session.execute(delete(table))
     db_session.commit()
     return db_session
@@ -196,7 +208,7 @@ def test_ips_rights_blocks_addresses_and_dns(db: Session, tmp_path: Path) -> Non
     }
     assert items["203.0.113.10"]["hints"] == []
     assert any("PTR" in hint for hint in items["203.0.113.13"]["hints"])
-    free = {use["address"]: use for use in out_block["free_in_dns"]}
+    free = {use["address"]: use for use in out_block["free_used"]}
     # Die interne Zone zählt nicht, nur öffentliche Zonen
     assert set(free) == {"203.0.113.14"}
     assert out_block["hints"] == 3  # .13 ohne PTR; .14 frei und ohne PTR
@@ -278,3 +290,87 @@ def test_ips_rights_blocks_addresses_and_dns(db: Session, tmp_path: Path) -> Non
         "ip_extern.wieder_offen",
     ):
         assert action in actions, action
+
+
+@pytest.mark.db
+def test_ips_firewall_from_fortigate(db: Session, tmp_path: Path) -> None:
+    settings = settings_with_key(tmp_path)
+    device = FgDevice(
+        name="fw-a",
+        url="https://fw-a.example.com",
+        token_encrypted=encrypt_secret(settings, "geheim"),
+        position=0,
+        runtime={},
+    )
+    off = FgDevice(
+        name="fw-alt",
+        url="https://fw-alt.example.com",
+        token_encrypted=encrypt_secret(settings, "geheim"),
+        position=1,
+        runtime={},
+        enabled=False,
+    )
+    db.add_all([device, off])
+    db.flush()
+    now = now_utc()
+    data = {
+        "vips": [
+            {
+                "name": "web-https",
+                "extip": "203.0.113.10",
+                "mapped": ["10.0.20.15"],
+                "portforward": True,
+                "extport": "443",
+                "mappedport": "443",
+            },
+            {"name": "alt-web", "extip": "203.0.113.11", "mapped": ["10.0.20.16"]},
+            {"name": "riesig", "extip": "198.51.100.0/16", "mapped": []},
+        ],
+        "ippools": [{"name": "snat", "start": "203.0.113.12", "end": "203.0.113.12"}],
+        "interfaces": [{"name": "wan1", "ip": "203.0.113.9/29"}, {"name": "lan", "ip": ""}],
+    }
+    db.add(FgSnapshot(device_id=device.id, taken_at=now, seen_at=now, digest="a", data=data))
+    db.add(
+        FgSnapshot(
+            device_id=off.id,
+            taken_at=now,
+            seen_at=now,
+            digest="b",
+            data={"vips": [{"name": "alt", "extip": "203.0.113.13", "mapped": []}]},
+        )
+    )
+    db.add(NetIpBlock(cidr="203.0.113.8/29", version=4))
+    db.commit()
+    block_id = db.scalars(select(NetIpBlock.id)).one()
+    db.add(NetIpAddress(block_id=block_id, address="203.0.113.10", purpose="nat"))
+    db.commit()
+
+    client = client_for(make_app(settings))
+    # Mit „FortiGate lesen“: Einzelheiten
+    login_as(client, ["Netz.Reader", "FortiGate.Reader"], oid="netz-fw")
+    data_out = client.get(f"{API}/ips").json()
+    assert data_out["firewall_details"] is True and data_out["firewall_at"] is not None
+    web = data_out["addresses"][0]
+    assert web["firewall"] == {
+        "uses": [
+            {"kind": "vip", "device": "fw-a", "name": "web-https", "detail": "→ 10.0.20.15:443"}
+        ],
+        "count": 1,
+    }
+    free = {use["address"]: use for use in data_out["blocks"][0]["free_used"]}
+    # .11 (VIP), .12 (IP-Pool), .9 (Interface); das ausgeschaltete Gerät zählt nicht
+    assert set(free) == {"203.0.113.9", "203.0.113.11", "203.0.113.12"}
+    assert free["203.0.113.11"]["hints"] == [
+        "Hier als frei eingetragen, aber genutzt: VIP „alt-web“ auf fw-a."
+    ]
+    assert free["203.0.113.12"]["firewall"]["uses"][0]["detail"] == "ausgehend (SNAT)"
+    # Ohne „FortiGate lesen“: nur, dass die Firewall die Adresse nutzt
+    login_as(client, ["Netz.Reader"], oid="netz-leser")
+    data_out = client.get(f"{API}/ips").json()
+    assert data_out["firewall_details"] is False
+    assert data_out["addresses"][0]["firewall"] == {"uses": [], "count": 1}
+    free = {use["address"]: use for use in data_out["blocks"][0]["free_used"]}
+    assert free["203.0.113.11"]["hints"] == [
+        "Hier als frei eingetragen, aber auf der Firewall genutzt."
+    ]
+    assert "fw-a" not in client.get(f"{API}/ips").text

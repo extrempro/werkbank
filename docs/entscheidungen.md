@@ -4,6 +4,7 @@ Neueste oben. Je Eintrag: Entscheidung, Grund, Version bzw. Datum. Fachliche Ent
 
 | Datum | Entscheidung | Grund |
 |---|---|---|
+| 22.12.2026 | Öffentliche IPs: Firewall-Bezug aus den gespeicherten FortiGate-Ständen, ohne eigenen Abruf; Einzelheiten nur mit `FortiGate.Reader` | keine weiteren Zugriffe auf die Geräte; interne Ziele und Gerätenamen bleiben bei den Personen mit Recht auf die Firewall |
 | 22.12.2026 | Öffentliche IPs: DNS-Bezug wird beim Lesen aus den Zonen berechnet, nicht gespeichert; Routen in `network/ips.py`, über `api.py` übernommen (`main.py` bleibt unverändert) | ein Stand, keine doppelte Pflege; keine Änderung an sicherheitskritischen Dateien |
 | 22.12.2026 | Öffentliche IPs: Zweck als feste Liste, Dienst und Ziel als Freitext; kein Feld „Zuständig“ | Personen nur mit Avatar und Profil (Regel „Personen anzeigen“); Zuständigkeit kommt über die Software in einer späteren Etappe |
 | 22.12.2026 | Interne DNS-Abfragen über einen eigenen kleinen Client (`network/internal_dns.py`, UDP mit TCP-Rückfall, vorhandener Abfragebau aus `tools/net.py`) statt eines Pakets wie dnspython | nur A-, AAAA-, SOA- und Typ-Fragen an zwei feste Server; Kennung und Frage werden geprüft; kein neues Paket |
