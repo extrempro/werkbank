@@ -25311,6 +25311,8 @@ path.wn-warn-stroke {
 .news-image-open {
   display: block;
   width: 100%;
+  /* Solange ein Bild (lazy) noch lädt, bleibt die Tippfläche groß genug (WCAG 2.5.8) */
+  min-height: 48px;
   padding: 0;
   border: 1px solid var(--farbe-rand);
   border-radius: var(--radius);
