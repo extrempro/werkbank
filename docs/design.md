@@ -211,6 +211,17 @@ Gilt auf PC, Tablet und Handy.
 - Kontrast, Fokus und Tastaturbedienung wie überall (WCAG 2.2 AA); die Meldung nimmt nicht den Fokus weg.
 - Umsetzung: `components/Feedback.tsx` (`<Feedback message={message} onClose={() => setMessage(null)} />`, Meldung als `{ kind: "status" | "alert", text }`). Nicht je Seite nachbauen. Erfolg verschwindet nach 6 Sekunden. Rückmeldungen innerhalb eines offenen Dialogs bleiben im Dialog, weil er ohnehin sichtbar ist.
 
+### Abstände
+
+Bedienelemente (Knöpfe, Links in Knopf-Optik, Felder) berühren sich nie. Der Abstand kommt immer vom Behälter, nie vom einzelnen Element.
+
+- **Knopfgruppen nur in einem Behälter mit `gap`:** `.actions` (8 px, bricht um), in Tabellenzellen `.row-actions` als `div` in der Zelle (nie die Zelle selbst flex machen). Eigene Klassen für Kopf, Liste oder Leiste dürfen Lage und Ausrichtung ändern, den Abstand nehmen sie von `.actions` oder haben selbst `gap`.
+- **Nicht:** ein Leerzeichen `{" "}` zwischen Knöpfen, `margin` am Knopf, `.button + .button`. Bricht die Zeile um, fehlt sonst der Abstand nach oben.
+- **Mindestabstand 4 px**, Vorgabe 8 px zwischen Knöpfen. Bewusst verbundene Gruppen bekommen am Behälter `data-abstand="verbunden"` (z. B. Ansicht „Kompakt/Ausführlich“, Schwerebalken, Emoji-Raster); Segmentknöpfe (`.segmented`) gelten von selbst als verbunden.
+- **Erste Zeile im Blatt:** Das „×“ haftet oben rechts; die erste Zeile eines Blatts hält 52 px frei (`.detail-sheet > .detail-body > :first-child`). Inhalte im Blatt stehen in `div.detail-body` (Modul-Label, Überschrift, Inhalt).
+- **Was nicht zählt:** Reiter, Einträge von Menüs, Klapplisten und Bäumen, Zeilen einer Liste untereinander, Elemente ineinander (z. B. „Suche leeren“ im Feld) und alles auf einer anderen Ebene (haftende Leisten, Blätter, Klapplisten über dem Inhalt). Beim Info-Symbol zählt der sichtbare Kreis, nicht die größere Tippfläche.
+- **Prüfung:** Der E2E-Helfer `expectNoA11yViolations` (über `expectControlsApart`) meldet auf jeder geprüften Seite Bedienelemente, die sich berühren oder näher als 4 px stehen; `components/Spacing.test.ts` findet Leerzeichen zwischen Knöpfen, Behälter von Aktionen ohne `gap` und Abstände am Knopf.
+
 ## 4. Status-Badges
 
 Einheitlich für die ganze App, immer mit Text (nie nur Farbe):

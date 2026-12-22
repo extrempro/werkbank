@@ -4,6 +4,16 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.302.1] – 2026-12-22
+
+### Behoben
+
+- **Abstände zwischen Bedienelementen:** Knöpfe in Tabellenzellen stehen in `div.row-actions` (Software › Kontingente und Nutzer, Lizenzverwaltung › Einstellungen, Doku › Verwaltung; vorher ohne CSS, mit Leerzeichen oder `.button + .button`), Lebenszyklus der Software in `.actions`. Im Blatt hält die erste Zeile Platz für „×“ frei (`.detail-sheet > .detail-body > :first-child`). Doku-Titel mit 8 px Abstand zum Emoji. Leiste „Favoriten/Geöffnet“ mit 4 px zwischen Einträgen und zur Überschrift; Liste unter einem Filter ohne Rahmen mit 12 px Abstand.
+
+### Hinzugefügt
+
+- **Prüfung der Abstände:** E2E-Helfer `expectControlsApart` (läuft in `expectNoA11yViolations` auf jeder geprüften Seite): sichtbare Bedienelemente auf derselben Ebene berühren sich nicht und haben mindestens 4 px Luft; ausgenommen Elemente ineinander, Reiter, Menü- und Listeneinträge, Zeilen einer Liste untereinander, `.segmented` und Gruppen mit `data-abstand="verbunden"`. `components/Spacing.test.ts` findet Leerzeichen zwischen Knöpfen, Behälter von Aktionen ohne `gap` und Abstände am Knopf. Regel in `docs/design.md` („Abstände“) und `CLAUDE.md`.
+
 ## [0.302.0] – 2026-12-22
 
 ### Hinzugefügt

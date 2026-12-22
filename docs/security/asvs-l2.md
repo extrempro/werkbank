@@ -490,6 +490,17 @@ Geändert: `modules/inventory/position_reviews.py` („Abteilung wählen“ auch
 | P135 | Audit nannte nur Zahlen; Schließen durch Löschen steht nicht als eigener Eintrag. | Info | ✅ Vorgänge, Kostenstelle und „gemerkt“ im Eintrag; Schließen durch Löschen steht am Vorgang („Stelle gelöscht“, wer) und im Eintrag `stelle_geloescht` |
 
 **Ohne Fund geprüft:** Leserollen 403, ohne Anmeldung 401; CSRF 403; Eingaben (Abteilung, Auswahl, Grund, Art) 422; leere Kostenstelle „betrifft keine Kostenstelle“; parallele Entscheidungen derselben Kostenstelle: genau eine gewinnt, sonst 409; Löschen über den IT-Bestand nimmt die Stelle aus den Vorgängen. `Lizenzen.Verwaltung` darf hier wie bisher entscheiden. Mehrfachaktionen ab 500 Einträgen laufen weiterhin im Vordergrund (wie „Bewusst so lassen“ schon vorher); offen für später.
+## Nachprüfung vom 22.12.2026 (0.302.1: Regel und Prüfung für Abstände)
+
+Geändert: `CLAUDE.md` (neue Pflicht „Abstände“, keine bestehende Zeile geändert), Versionsdateien (nur die Version), dazu `e2e/tests/helpers.ts` (`expectControlsApart`), `components/Spacing.test.ts`, Gestaltung einzelner Seiten. Unabhängiger Prüfer gegen den Diff.
+
+| # | Fund | Schwere | Stand |
+|---|---|---|---|
+| P159 | Die Ausnahme `data-abstand="verbunden"` gilt für alles unter dem Behälter; an einem großen Behälter wäre die Abstandsprüfung dort still aus (andere Prüfungen nicht betroffen). | niedrig | ✅ `Spacing.test.ts` erlaubt das Attribut nur an einer festen Liste von Stellen; jede neue fällt im Review auf |
+| P160 | Der Quelltext-Test zählt eine Klasse schon als „mit Abstand“, wenn sie in irgendeiner Regel mit `gap` vorkommt. | niedrig | bewusst so: Qualitätsprüfung, keine Sicherheitsfunktion; die E2E-Prüfung misst das Ergebnis im Browser |
+
+**Ohne Fund geprüft:** keine Regel in `CLAUDE.md` abgeschwächt oder entfernt; keine internen Angaben; keine zusätzlichen Rechte für KI-Sitzungen; `expectControlsApart` läuft zusätzlich nach axe und der Breitenprüfung und kann sie nicht überspringen; Bestätigungsdialoge und gesperrte Knöpfe der geänderten Seiten unverändert; in den Abhängigkeitsdateien nur die Version.
+
 ## Nachprüfung vom 22.12.2026 (0.302.0: IT-Bestand › Netz, DNS-Zonen ohne NetBox)
 
 Geändert: neues Modul `modules/network` (`api.py`, `check_api.py`, `admin.py`, `service.py`, `zonefile.py`, `models.py`), Migration 0159 (`net_zones`, `net_records`, Einstellung `netz.dns`), `main.py` (Router), `monitoring/admin.py` (NetBox nur noch zur Übernahme), `monitoring/dns_check.py` (Soll aus der Werkbank), `monitoring/dnswire.py` (CAA), Rollen `Netz.Reader`/`Netz.Editor`. Unabhängiger Prüfer gegen die laufende Test-Instanz (alle Rollen, 27 Endpunkte, Mock-NetBox) und den Code.

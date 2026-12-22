@@ -290,48 +290,50 @@ function SpacesTab({ notify }: { notify: Notify }) {
                   <td data-label="Seiten">{space.pages}</td>
                   <td data-label="mit Schloss">{space.own_rights}</td>
                   <td data-label="Zuletzt geändert">{formatDateTime(space.updated_at)}</td>
-                  <td className="doku-row-actions" data-label="Aktionen">
-                    <button
-                      type="button"
-                      className="button button-secondary"
-                      onClick={() => setEditing(space)}
-                    >
-                      Bearbeiten<span className="visually-hidden">{`: ${space.name}`}</span>
-                    </button>
-                    {space.pages === 0 && (
+                  <td data-label="Aktionen">
+                    <div className="row-actions">
                       <button
                         type="button"
-                        className="button button-secondary doku-danger"
-                        onClick={() =>
-                          ask(
-                            {
-                              title: `Arbeitsbereich „${space.name}“ löschen?`,
-                              text: "Der Arbeitsbereich und seine Zuordnungen verschwinden. Das lässt sich nicht rückgängig machen.",
-                              action: "Löschen",
-                              danger: true,
-                            },
-                            () =>
-                              deleteSpace(space.id).then(
-                                () => {
-                                  notifyTreeChanged();
-                                  notify({
-                                    kind: "status",
-                                    text: "Der Arbeitsbereich wurde gelöscht.",
-                                  });
-                                  load();
-                                },
-                                (problem: unknown) =>
-                                  notify({
-                                    kind: "alert",
-                                    text: errorText(problem, "Konnte nicht gelöscht werden."),
-                                  }),
-                              ),
-                          )
-                        }
+                        className="button button-secondary"
+                        onClick={() => setEditing(space)}
                       >
-                        Löschen<span className="visually-hidden">{`: ${space.name}`}</span>
+                        Bearbeiten<span className="visually-hidden">{`: ${space.name}`}</span>
                       </button>
-                    )}
+                      {space.pages === 0 && (
+                        <button
+                          type="button"
+                          className="button button-secondary doku-danger"
+                          onClick={() =>
+                            ask(
+                              {
+                                title: `Arbeitsbereich „${space.name}“ löschen?`,
+                                text: "Der Arbeitsbereich und seine Zuordnungen verschwinden. Das lässt sich nicht rückgängig machen.",
+                                action: "Löschen",
+                                danger: true,
+                              },
+                              () =>
+                                deleteSpace(space.id).then(
+                                  () => {
+                                    notifyTreeChanged();
+                                    notify({
+                                      kind: "status",
+                                      text: "Der Arbeitsbereich wurde gelöscht.",
+                                    });
+                                    load();
+                                  },
+                                  (problem: unknown) =>
+                                    notify({
+                                      kind: "alert",
+                                      text: errorText(problem, "Konnte nicht gelöscht werden."),
+                                    }),
+                                ),
+                            )
+                          }
+                        >
+                          Löschen<span className="visually-hidden">{`: ${space.name}`}</span>
+                        </button>
+                      )}
+                    </div>
                   </td>
                 </tr>
               ))}
@@ -690,42 +692,44 @@ function TrashTab({ notify }: { notify: Notify }) {
                           </span>
                         </td>
                         <td data-label="Endgültig weg am">{formatDateTime(item.purge_at)}</td>
-                        <td className="doku-row-actions" data-label="Aktionen">
-                          <button
-                            type="button"
-                            className="button button-secondary"
-                            onClick={() =>
-                              restoreTrash(item.id).then(
-                                done("Die Seite wurde wiederhergestellt."),
-                                failed("Konnte nicht wiederhergestellt werden."),
-                              )
-                            }
-                          >
-                            Wiederherstellen
-                            <span className="visually-hidden">{`: ${item.title}`}</span>
-                          </button>
-                          <button
-                            type="button"
-                            className="button button-secondary doku-danger"
-                            onClick={() =>
-                              ask(
-                                {
-                                  title: `„${item.title}“ endgültig löschen?`,
-                                  text: "Die Seite, ihre Unterseiten und alle Versionen werden sofort gelöscht. Das lässt sich nicht rückgängig machen.",
-                                  action: "Endgültig löschen",
-                                  danger: true,
-                                },
-                                () =>
-                                  purgeTrash(item.id).then(
-                                    done("Die Seite wurde endgültig gelöscht."),
-                                    failed("Konnte nicht gelöscht werden."),
-                                  ),
-                              )
-                            }
-                          >
-                            Endgültig löschen
-                            <span className="visually-hidden">{`: ${item.title}`}</span>
-                          </button>
+                        <td data-label="Aktionen">
+                          <div className="row-actions">
+                            <button
+                              type="button"
+                              className="button button-secondary"
+                              onClick={() =>
+                                restoreTrash(item.id).then(
+                                  done("Die Seite wurde wiederhergestellt."),
+                                  failed("Konnte nicht wiederhergestellt werden."),
+                                )
+                              }
+                            >
+                              Wiederherstellen
+                              <span className="visually-hidden">{`: ${item.title}`}</span>
+                            </button>
+                            <button
+                              type="button"
+                              className="button button-secondary doku-danger"
+                              onClick={() =>
+                                ask(
+                                  {
+                                    title: `„${item.title}“ endgültig löschen?`,
+                                    text: "Die Seite, ihre Unterseiten und alle Versionen werden sofort gelöscht. Das lässt sich nicht rückgängig machen.",
+                                    action: "Endgültig löschen",
+                                    danger: true,
+                                  },
+                                  () =>
+                                    purgeTrash(item.id).then(
+                                      done("Die Seite wurde endgültig gelöscht."),
+                                      failed("Konnte nicht gelöscht werden."),
+                                    ),
+                                )
+                              }
+                            >
+                              Endgültig löschen
+                              <span className="visually-hidden">{`: ${item.title}`}</span>
+                            </button>
+                          </div>
                         </td>
                       </tr>
                     ))}

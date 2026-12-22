@@ -367,7 +367,7 @@ function SeverityBar({
   }
   return (
     <>
-      <div className="zbx-sevbar">
+      <div className="zbx-sevbar" data-abstand="verbunden">
         {shown.map((entry) => (
           <button
             key={entry.value}

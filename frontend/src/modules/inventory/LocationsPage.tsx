@@ -1178,7 +1178,12 @@ export function LocationsPage({
                   <Icon name="einklappen" />
                 </button>
               </div>
-              <div className="lt-views" role="group" aria-label="Ansicht des Baums">
+              <div
+                className="lt-views"
+                role="group"
+                aria-label="Ansicht des Baums"
+                data-abstand="verbunden"
+              >
                 {TREE_VIEWS.map((option) => (
                   <button
                     key={option.value}

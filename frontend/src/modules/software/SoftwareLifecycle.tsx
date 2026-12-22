@@ -282,7 +282,7 @@ export function LifecycleActions({
   };
   const retired = software.status === "ausser_betrieb";
   return (
-    <div className="software-lifecycle">
+    <div className="actions">
       {!retired && (
         <button type="button" className="button button-secondary" onClick={() => start("retire")}>
           Außer Betrieb nehmen

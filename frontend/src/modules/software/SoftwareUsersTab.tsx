@@ -623,34 +623,36 @@ function UsersPanel({
                     )}
                   </td>
                   {software.can_manage && (
-                    <td data-label="Aktionen" className="row-actions">
-                      <ConfirmButton
-                        className="button button-secondary"
-                        confirm={{
-                          title: `${entry.name} aus der Liste nehmen?`,
-                          text: "Die Person steht danach nicht mehr in der Nutzerliste. In Entra ändert sich nichts.",
-                          action: "Aus der Liste nehmen",
-                        }}
-                        onConfirm={() =>
-                          removeUser(software.id, quotaId, entry.id).then(
-                            (next) => {
-                              onUsers(next.items);
-                              onChanged();
-                              setMessage({
-                                kind: "status",
-                                text: `${entry.name} ist aus der Liste genommen.`,
-                              });
-                            },
-                            (problem: unknown) =>
-                              setMessage({
-                                kind: "alert",
-                                text: errorText(problem, "Konnte nicht entfernt werden."),
-                              }),
-                          )
-                        }
-                      >
-                        Entfernen
-                      </ConfirmButton>
+                    <td data-label="Aktionen">
+                      <div className="row-actions">
+                        <ConfirmButton
+                          className="button button-secondary"
+                          confirm={{
+                            title: `${entry.name} aus der Liste nehmen?`,
+                            text: "Die Person steht danach nicht mehr in der Nutzerliste. In Entra ändert sich nichts.",
+                            action: "Aus der Liste nehmen",
+                          }}
+                          onConfirm={() =>
+                            removeUser(software.id, quotaId, entry.id).then(
+                              (next) => {
+                                onUsers(next.items);
+                                onChanged();
+                                setMessage({
+                                  kind: "status",
+                                  text: `${entry.name} ist aus der Liste genommen.`,
+                                });
+                              },
+                              (problem: unknown) =>
+                                setMessage({
+                                  kind: "alert",
+                                  text: errorText(problem, "Konnte nicht entfernt werden."),
+                                }),
+                            )
+                          }
+                        >
+                          Entfernen
+                        </ConfirmButton>
+                      </div>
                     </td>
                   )}
                 </tr>

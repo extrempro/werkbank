@@ -50,6 +50,141 @@ export async function expectNoA11yViolations(page: Page) {
     return `Seite ${extra}px breiter als der Bildschirm: ${wide.join(", ")}`;
   });
   expect(overflow, overflow ?? "").toBeNull();
+  await expectControlsApart(page);
+}
+
+/**
+ * Abstände (design.md „Abstände“): Sichtbare Bedienelemente berühren sich nicht und haben
+ * mindestens 4 px Luft. Ausgenommen sind Elemente ineinander (z. B. „Suche leeren“ im Feld)
+ * und Gruppen, die bewusst verbunden sind (`data-abstand="verbunden"` am Behälter).
+ */
+export async function expectControlsApart(page: Page) {
+  const touching = await page.evaluate(() => {
+    const MIN = 4;
+    const selector =
+      'button, a.button, [role="button"], input:not([type="hidden"]), select, textarea';
+    const roots = [
+      ...document.querySelectorAll<HTMLElement>(
+        'main, [role="dialog"], [role="alertdialog"]',
+      ),
+    ];
+    const seen = new Set<HTMLElement>();
+    const items: { node: HTMLElement; box: DOMRect }[] = [];
+    for (const root of roots) {
+      for (const node of root.querySelectorAll<HTMLElement>(selector)) {
+        if (seen.has(node)) continue;
+        seen.add(node);
+        if (
+          node.closest(
+            '[data-abstand="verbunden"], .segmented, [aria-hidden="true"], [inert]',
+          )
+        )
+          continue;
+        const box = node.getBoundingClientRect();
+        if (box.width < 6 || box.height < 6) continue;
+        // Reiter und Einträge von Menüs, Listen und Bäumen liegen bewusst aneinander
+        if (
+          node.closest(
+            '[role="tab"], [role="menuitem"], [role="option"], [role="treeitem"]',
+          )
+        )
+          continue;
+        // Nur, was man wirklich sieht: in der Mitte nicht verdeckt oder weggescrollt
+        const hit = document.elementFromPoint(
+          box.left + box.width / 2,
+          box.top + box.height / 2,
+        );
+        if (!hit || !(node === hit || node.contains(hit) || hit.contains(node)))
+          continue;
+        const style = getComputedStyle(node);
+        if (style.visibility === "hidden" || Number(style.opacity) === 0)
+          continue;
+        if (style.position === "absolute" && style.clip.startsWith("rect"))
+          continue;
+        // Info-Symbol: sichtbar ist der Kreis (16 px), die größere Tippfläche zählt nicht
+        const visible = node.classList.contains("info-tip-button")
+          ? (node.querySelector(".info-tip-i")?.getBoundingClientRect() ?? box)
+          : box;
+        items.push({ node, box: visible });
+      }
+    }
+    // Ebene: nächster Vorfahr mit fester, haftender oder absoluter Lage. Leisten, Blätter
+    // und Klapplisten liegen über dem Inhalt; dort zählt kein Abstand zum Inhalt darunter.
+    const layers = new Map<HTMLElement, Element | null>();
+    const layer = (node: HTMLElement): Element | null => {
+      if (layers.has(node)) return layers.get(node) ?? null;
+      // Ein haftender Knopf selbst (z. B. „×“ im Blatt) schwebt über dem gescrollten Inhalt
+      const own = getComputedStyle(node).position;
+      let found: Element | null =
+        own === "sticky" || own === "fixed" ? node : null;
+      for (
+        let up = found ? null : node.parentElement;
+        up;
+        up = up.parentElement
+      ) {
+        const position = getComputedStyle(up).position;
+        if (
+          position === "fixed" ||
+          position === "sticky" ||
+          position === "absolute"
+        ) {
+          found = up;
+          break;
+        }
+      }
+      layers.set(node, found);
+      return found;
+    };
+    const name = (node: HTMLElement) =>
+      `${node.tagName.toLowerCase()} „${(node.getAttribute("aria-label") ?? node.textContent ?? node.getAttribute("name") ?? "").trim().slice(0, 30)}“`;
+    const out: string[] = [];
+    for (let i = 0; i < items.length && out.length < 5; i++) {
+      for (let j = i + 1; j < items.length && out.length < 5; j++) {
+        const a = items[i]!;
+        const b = items[j]!;
+        if (a.node.contains(b.node) || b.node.contains(a.node)) continue;
+        if (layer(a.node) !== layer(b.node)) continue;
+        const inside = (x: DOMRect, y: DOMRect) =>
+          x.left <= y.left &&
+          x.right >= y.right &&
+          x.top <= y.top &&
+          x.bottom >= y.bottom;
+        if (inside(a.box, b.box) || inside(b.box, a.box)) continue;
+        // Zeilen einer Liste untereinander (Einträge, Baum) trennt der Rahmen der Zeile
+        const rowA = a.node.closest("li");
+        const rowB = b.node.closest("li");
+        if (
+          rowA &&
+          rowB &&
+          rowA !== rowB &&
+          (rowA.parentElement === rowB.parentElement ||
+            rowA.contains(rowB) ||
+            rowB.contains(rowA))
+        ) {
+          const besides =
+            Math.min(a.box.bottom, b.box.bottom) >
+            Math.max(a.box.top, b.box.top);
+          if (!besides) continue;
+        }
+        const dx =
+          Math.max(a.box.left, b.box.left) - Math.min(a.box.right, b.box.right);
+        const dy =
+          Math.max(a.box.top, b.box.top) - Math.min(a.box.bottom, b.box.bottom);
+        // dx < 0: nebeneinander in derselben Höhe überlappend; dy < 0 entsprechend
+        const tooClose = (dy < 0 && dx < MIN) || (dx < 0 && dy < MIN);
+        if (tooClose) {
+          out.push(
+            `${name(a.node)} und ${name(b.node)}: ${Math.round(Math.max(dx, dy))} px`,
+          );
+        }
+      }
+    }
+    return out;
+  });
+  expect(
+    touching,
+    `Bedienelemente ohne Abstand:\n${touching.join("\n")}`,
+  ).toEqual([]);
 }
 
 function escape(text: string): string {
