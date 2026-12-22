@@ -294,6 +294,11 @@ test("Öffentliche IPs: Block, Kacheln, Adresse eintragen und freigeben", async 
   await expectNoA11yViolations(page);
   await sheet.getByRole("button", { name: "Adresse eintragen" }).click();
   await expect(page.getByText("Die Adresse ist eingetragen.")).toBeVisible();
+  const verlauf = page
+    .getByRole("dialog", { name: `Adresse ${used}` })
+    .getByRole("region", { name: "Verlauf" });
+  await expect(verlauf.getByText("eingetragen", { exact: true })).toBeVisible();
+  await expect(verlauf).toContainText("Nele Netz");
   await page.getByRole("button", { name: "Detail schließen" }).click();
   await expect(
     tiles.getByRole("button", { name: `${used} VPN-Zugang` }),

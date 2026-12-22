@@ -40,6 +40,27 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.307.0",
+    date: "2026-12-22",
+    summary: "Öffentliche IPs zeigen, wer zuständig ist, und haben einen Verlauf.",
+    sections: [
+      {
+        area: "IT-Bestand",
+        entries: [
+          "Bei einer öffentlichen Adresse wählst du jetzt eine Software. Unter „Zuständig“ steht dann, wer laut den Zuständigkeiten dieser Software zuständig ist, mit Link dorthin.",
+          "Die Personen siehst du, wenn du den IT-Bestand oder die Software lesen darfst; sonst nur den Namen der Software.",
+          "Neu im Blatt einer Adresse: der Verlauf. Er zeigt, wer sie wann eingetragen, geändert oder freigegeben hat, und was sich geändert hat. Er bleibt auch nach dem Freigeben erhalten.",
+        ],
+        images: [
+          {
+            file: "0.307.0-ip-zustaendig-verlauf.webp",
+            alt: "Blatt einer Adresse: Zuständig mit Software „Webauftritt CMS“ und „verantwortlich: Tom Muster“, darunter der Verlauf mit „geändert“ (Zweck und Ziel intern) und „eingetragen“",
+          },
+        ],
+      },
+    ],
+  },
+  {
     version: "0.306.0",
     date: "2026-12-22",
     summary:

@@ -4,6 +4,12 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.307.0] – 2026-12-22
+
+### Hinzugefügt
+
+- **Öffentliche IPs: Zuständig und Verlauf.** Migration 0161: `net_ip_addresses.software_id` (Software aus dem IT-Bestand) und `net_ip_history` (Verlauf nach Adresse). Zuständige aus den Zuständigkeiten der Software (nur mit `Bestand.*`/`Software.*`), Name der Software für alle mit Netz-Recht. `GET /api/netz/ip-verlauf?adresse=`, `GET /api/netz/choices/software`; Verlauf auch bei Mehrfachaktionen und Wechsel der Adresse, er geht mit dem Block. Excel-Export mit Spalte „Software“.
+
 ## [0.306.0] – 2026-12-22
 
 ### Hinzugefügt

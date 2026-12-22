@@ -34,6 +34,7 @@ import {
   deleteBlock,
   edgeLabel,
   exportAddresses,
+  fetchIpHistory,
   fetchIps,
   ipv4Range,
   previewAddressBulk,
@@ -45,6 +46,7 @@ import {
   type IpBlock,
   type IpDns,
   type IpFirewall,
+  type IpHistory,
   type IpsData,
   type Purpose,
 } from "./ipsApi";
@@ -159,6 +161,103 @@ function FirewallFacts({
         )}
       </dd>
     </div>
+  );
+}
+
+/** Software und wer zuständig ist (Inhalt einer `dl.facts`). */
+function ResponsibleFacts({ item }: { item: IpAddress }) {
+  if (!item.software) {
+    return null;
+  }
+  return (
+    <div>
+      <dt>
+        Zuständig <InfoTip term="netz.zustaendig" />
+      </dt>
+      <dd>
+        <div>
+          Software:{" "}
+          {item.software.link ? (
+            <Link to={item.software.link}>{item.software.name}</Link>
+          ) : (
+            item.software.name
+          )}
+        </div>
+        {item.responsible !== null &&
+          (item.responsible.length === 0 ? (
+            <div className="small budget-muted">Noch niemand zuständig.</div>
+          ) : (
+            item.responsible.map((person, index) => (
+              <div key={`${person.role}-${person.oid ?? person.name}-${index}`}>
+                {person.role}:{" "}
+                {person.vacant ? (
+                  <span className="budget-muted">unbesetzt ({person.position})</span>
+                ) : (
+                  <PersonName
+                    name={person.name || "Unbekannt"}
+                    oid={person.oid}
+                    external={person.external}
+                  />
+                )}
+              </div>
+            ))
+          ))}
+        {item.responsible_link && (
+          <div className="small">
+            <Link to={item.responsible_link}>In den Zuständigkeiten</Link>
+          </div>
+        )}
+      </dd>
+    </div>
+  );
+}
+
+const HISTORY_ACTION: Record<IpHistory["action"], string> = {
+  eingetragen: "eingetragen",
+  geaendert: "geändert",
+  freigegeben: "freigegeben",
+};
+
+/** Verlauf einer Adresse (auch über Freigeben und neues Eintragen hinweg). */
+function AddressHistory({ address }: { address: string }) {
+  const [rows, setRows] = useState<IpHistory[] | null>(null);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    let active = true;
+    fetchIpHistory(address).then(
+      (found) => active && setRows(found),
+      () => active && setFailed(true),
+    );
+    return () => {
+      active = false;
+    };
+  }, [address]);
+  return (
+    <section className="ip-history" aria-labelledby="ip-verlauf-titel">
+      <h3 id="ip-verlauf-titel">Verlauf</h3>
+      {failed && <p className="small">Der Verlauf konnte nicht geladen werden.</p>}
+      {!failed && rows === null && <p className="small">Wird geladen …</p>}
+      {rows !== null && rows.length === 0 && <p className="small">Noch kein Eintrag.</p>}
+      {rows !== null && rows.length > 0 && (
+        <ol className="ip-history-list">
+          {rows.map((row, index) => (
+            <li key={`${row.at}-${index}`}>
+              <div>
+                <strong>{HISTORY_ACTION[row.action]}</strong>{" "}
+                <span className="small budget-muted">{formatDateTime(row.at)}</span>
+              </div>
+              {row.by && <PersonName name={row.by} oid={row.by_oid} />}
+              {row.action === "geaendert" &&
+                row.changes.map((change) => (
+                  <div key={change.feld} className="small">
+                    {change.feld}: {change.vorher || "–"} → {change.nachher || "–"}
+                  </div>
+                ))}
+            </li>
+          ))}
+        </ol>
+      )}
+    </section>
   );
 }
 
@@ -1014,6 +1113,7 @@ export function IpsPage() {
                   details={data.firewall_details}
                   at={data.firewall_at}
                 />
+                {selectedItem && <ResponsibleFacts item={selectedItem} />}
                 {selectedItem?.updated_by && (
                   <div>
                     <dt>Zuletzt geändert</dt>
@@ -1047,6 +1147,12 @@ export function IpsPage() {
             )}
             {selectedItem && (
               <DokuBacklinks key={`doku-${selectedItem.id}`} kind="ip" id={selectedItem.id} />
+            )}
+            {(selectedItem || freeAddress) && (
+              <AddressHistory
+                key={`verlauf-${selectedItem?.address ?? freeAddress}-${round}`}
+                address={(selectedItem?.address ?? freeAddress) as string}
+              />
             )}
             {selectedItem && canEdit && (
               <div className="actions">

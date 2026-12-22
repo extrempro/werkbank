@@ -98,7 +98,10 @@ def test_hints() -> None:
 
 @pytest.fixture
 def db(migrated_db: None, db_session: Session) -> Session:
+    from werkbank.modules.network.models import NetIpHistory
+
     for table in (
+        NetIpHistory,
         NetIpExternal,
         NetIpAddress,
         NetIpBlock,
@@ -374,3 +377,103 @@ def test_ips_firewall_from_fortigate(db: Session, tmp_path: Path) -> None:
         "Hier als frei eingetragen, aber auf der Firewall genutzt."
     ]
     assert "fw-a" not in client.get(f"{API}/ips").text
+
+
+@pytest.mark.db
+def test_ips_software_responsible_and_history(db: Session, tmp_path: Path) -> None:
+    from werkbank.modules.network.models import NetIpHistory
+    from werkbank.modules.responsibilities.models import Subject
+    from werkbank.modules.software.models import Software
+
+    db.execute(delete(NetIpHistory))
+    db.execute(delete(Subject).where(Subject.software_id.is_not(None)))
+    db.execute(delete(Software))
+    db.commit()
+    settings = settings_with_key(tmp_path)
+    client = client_for(make_app(settings))
+    it = ["Netz.Reader", "Netz.Editor", "Bestand.Reader", "Bestand.Editor", "Software.Manager"]
+    login_as(client, it, oid="netz-it")
+    made = client.post(
+        "/api/software", json={"name": "Webauftritt CMS", "kind": "cloud"}, headers=HEADERS
+    )
+    assert made.status_code == 201, made.text
+    software_id = made.json()["id"]
+    subject = next(
+        item["id"]
+        for item in client.get("/api/responsibilities").json()["items"]
+        if item["link"] == f"/bestand/software/{software_id}"
+    )
+    roles = {r["name"]: r["id"] for r in client.get("/api/responsibilities/roles").json()}
+    person = client.post(
+        f"/api/responsibilities/subjects/{subject}/people",
+        json={
+            "role_id": roles["verantwortlich"],
+            "kind": "intern",
+            "oid": "test:tom-muster",
+            "name": "Tom Muster",
+        },
+        headers=HEADERS,
+    )
+    assert person.status_code == 201, person.text
+    client.post(f"{API}/ip-blocks", json={"cidr": "203.0.113.8/29"}, headers=HEADERS)
+    bad = client.post(
+        f"{API}/ips",
+        json={"address": "203.0.113.10", "purpose": "nat", "software_id": 999999},
+        headers=HEADERS,
+    )
+    assert bad.status_code == 422
+    item = client.post(
+        f"{API}/ips",
+        json={"address": "203.0.113.10", "purpose": "nat", "software_id": software_id},
+        headers=HEADERS,
+    ).json()["id"]
+    client.put(
+        f"{API}/ips/{item}",
+        json={"address": "203.0.113.10", "purpose": "dienst", "software_id": software_id},
+        headers=HEADERS,
+    )
+    out = client.get(f"{API}/ips").json()["addresses"][0]
+    assert out["software"]["name"] == "Webauftritt CMS"
+    assert out["software"]["link"] == f"/bestand/software/{software_id}"
+    assert [(r["role"], r["name"], r["oid"]) for r in out["responsible"]] == [
+        ("verantwortlich", "Tom Muster", "test:tom-muster")
+    ]
+    assert out["responsible_link"] == f"/bestand/zustaendigkeiten?auswahl={subject}"
+    choices = client.get(f"{API}/choices/software").json()
+    assert {"id": software_id, "name": "Webauftritt CMS"} in choices
+
+    # Nur Netz: Name der Software ja, Zuständige und Link nein
+    login_as(client, ["Netz.Reader"], oid="netz-leser")
+    out = client.get(f"{API}/ips").json()["addresses"][0]
+    assert out["software"] == {"id": software_id, "name": "Webauftritt CMS", "link": None}
+    assert out["responsible"] is None and out["responsible_link"] is None
+    assert "Tom Muster" not in client.get(f"{API}/ips").text
+    assert client.get(f"{API}/choices/software").status_code == 403
+
+    # Verlauf: eintragen, ändern, freigeben, wieder eintragen
+    login_as(client, it, oid="netz-it")
+    client.delete(f"{API}/ips/{item}", headers=HEADERS)
+    client.post(f"{API}/ips", json={"address": "203.0.113.10", "purpose": "vpn"}, headers=HEADERS)
+    history = client.get(f"{API}/ip-verlauf", params={"adresse": "203.0.113.10"}).json()
+    assert [entry["action"] for entry in history] == [
+        "eingetragen",
+        "freigegeben",
+        "geaendert",
+        "eingetragen",
+    ]
+    changed = history[2]["changes"]
+    assert changed == [
+        {"feld": "Zweck", "vorher": "NAT auf internen Dienst", "nachher": "Dienst direkt"}
+    ]
+    assert history[0]["by"] and history[0]["by_oid"] == "test:netz-it"
+    assert client.get(f"{API}/ip-verlauf", params={"adresse": "kein"}).status_code == 422
+    login_as(client, ["Bestand.Reader"], oid="bestand")
+    assert client.get(f"{API}/ip-verlauf", params={"adresse": "203.0.113.10"}).status_code == 403
+    # Block löschen nimmt den Verlauf mit
+    login_as(client, it, oid="netz-it")
+    block_id = client.get(f"{API}/ips").json()["blocks"][0]["id"]
+    client.delete(f"{API}/ip-blocks/{block_id}", headers=HEADERS)
+    assert client.get(f"{API}/ip-verlauf", params={"adresse": "203.0.113.10"}).json() == []
+    db.execute(delete(Subject).where(Subject.software_id.is_not(None)))
+    db.execute(delete(Software))
+    db.commit()
