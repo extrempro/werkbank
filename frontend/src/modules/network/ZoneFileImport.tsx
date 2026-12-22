@@ -23,7 +23,7 @@ function Samples({ title, rows, more }: { title: string; rows: ZoneFileSample[];
   return (
     <div>
       <h3 className="small">{title}</h3>
-      <ul className="plain mono small">
+      <ul className="plain mono small dns-wrap">
         {rows.slice(0, SAMPLES).map((row) => (
           <li key={`${row.name}|${row.type}|${row.value}`}>
             {row.name} {row.type} {row.value}
@@ -165,7 +165,7 @@ export function ZoneFileImport({
         </p>
       )}
       {preview && (
-        <div className="field-wide" role="status">
+        <div className="field-wide dns-wrap" role="status">
           {preview.incomplete && (
             <p className="hint-box hint-bad">
               {preview.incomplete} Teil sie auf oder kürze sie, damit nichts verloren geht.
@@ -183,7 +183,7 @@ export function ZoneFileImport({
                   ? "Eine Zeile lässt sich nicht lesen und wird übersprungen:"
                   : `${preview.errors.length} Zeilen lassen sich nicht lesen und werden übersprungen:`}
               </p>
-              <ul className="plain small">
+              <ul className="plain small dns-wrap">
                 {preview.errors.slice(0, SAMPLES).map((error) => (
                   <li key={error}>{error}</li>
                 ))}

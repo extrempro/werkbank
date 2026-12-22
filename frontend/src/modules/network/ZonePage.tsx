@@ -319,7 +319,7 @@ export function ZonePage({ id }: { id: number }) {
       <header className="page-head project-head">
         <div>
           <p className="module-label">IT-Bestand · Netz</p>
-          <h1 className="mono">{zone.name}</h1>
+          <h1 className="mono dns-wrap">{zone.name}</h1>
           <p className="page-sub">
             {KIND_LABELS[zone.kind]} · {CHECK_LABELS[zone.check]}
             {zone.problems > 0 && (
@@ -658,7 +658,7 @@ export function ZonePage({ id }: { id: number }) {
         >
           <div className="detail-body">
             <p className="module-label">{zone.name}</p>
-            <h2 className="mono">
+            <h2 className="mono dns-wrap">
               {selectedRecord ? `${selectedRecord.name} ${selectedRecord.type}` : "Eintrag anlegen"}
             </h2>
             <RecordForm

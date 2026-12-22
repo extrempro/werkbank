@@ -25738,3 +25738,9 @@ path.wn-warn-stroke {
   overflow-wrap: anywhere;
   max-width: 48ch;
 }
+
+/* Lange Namen ohne Leerzeichen (FQDN, SOA) brechen um, statt das Blatt am Handy zu verbreitern */
+.dns-wrap {
+  overflow-wrap: anywhere;
+  min-width: 0;
+}

@@ -118,7 +118,7 @@ export function RecordForm({
         <dl className="facts">
           <div>
             <dt>Ganzer Name</dt>
-            <dd className="mono">{record.fqdn}</dd>
+            <dd className="mono dns-wrap">{record.fqdn}</dd>
           </div>
           <div>
             <dt>
@@ -299,7 +299,7 @@ export function RecordForm({
             </div>
             <div>
               <dt>Wert</dt>
-              <dd className="mono">{record.value}</dd>
+              <dd className="mono dns-wrap">{record.value}</dd>
             </div>
             <div>
               <dt>TTL</dt>
