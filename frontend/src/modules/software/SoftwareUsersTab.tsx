@@ -1,47 +1,37 @@
-import { CredentialsPanel } from "./SoftwareLifecycle";
+/** Reiter „Nutzer & Lizenzen“: Kontingent wählen, Stand, Personen und (zugeklappt) Einrichtung. */
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { errorText, formatDateTime } from "../../api";
 import { ComboField, type ComboItem } from "../../components/ComboField";
 import { ConfirmButton } from "../../components/ConfirmDialog";
+import type { FeedbackMessage } from "../../components/Feedback";
 import { ChoiceCards, Field, Segmented } from "../../components/Field";
+import { PHONE_QUERY, useMediaQuery } from "../../components/FilterBar";
 import { InfoTip } from "../../components/InfoTip";
-import { PersonName } from "../../components/PersonName";
-import { ReviewSheet, useReviewSelection } from "../../components/ReviewSheet";
-import { rowLink } from "../../components/rowLink";
-import { SearchField } from "../../components/SearchField";
-import { ProjectPeoplePicker } from "../projects/ProjectTeam";
-import { formatDay, type PersonHit } from "../projects/api";
+import { Link } from "../../components/Link";
+import { useSearchParam } from "../../router";
+import { replaceParams } from "../monitoring/fortigate/params";
 import {
-  ACQUISITION_LABELS,
   addGroup,
-  addUser,
-  decideMismatch,
   fetchGroups,
-  fetchMismatches,
-  fetchUsers,
+  fetchPersons,
   MODEL_LABELS,
   PURPOSE_LABELS,
   removeGroup,
-  removeUser,
   searchGroups,
-  searchSoftwarePeople,
+  softwarePath,
   syncSoftware,
   usageText,
   type Group,
   type GroupPurpose,
-  type Mismatch,
+  type Quota,
+  type QuotaPersons,
   type Software,
-  type SoftwareUser,
 } from "./api";
 import { Dialog, UsageBar } from "./parts";
+import { PersonsPanel } from "./PersonsPanel";
+import { CredentialsPanel, useCredentials } from "./SoftwareLifecycle";
 
-type SetMessage = (message: { kind: "status" | "alert"; text: string } | null) => void;
-
-const STATE_PILLS: Record<SoftwareUser["entra_state"], [string, string]> = {
-  aktiv: ["pill pill-ok", "aktiv"],
-  deaktiviert: ["pill pill-bad", "deaktiviert"],
-  geloescht: ["pill pill-neutral", "in Entra gelöscht"],
-};
+type SetMessage = (message: FeedbackMessage | null) => void;
 
 interface GroupItem extends ComboItem {
   oid: string;
@@ -160,512 +150,246 @@ function AddGroupDialog({
   );
 }
 
-function GroupsPanel({
+/** Kontingent wählen: am PC als Umschalter, am Handy und bei vielen als Auswahl. */
+function QuotaChoice({
+  software,
+  quota,
+  onChange,
+}: {
+  software: Software;
+  quota: Quota;
+  onChange: (id: number) => void;
+}) {
+  const phone = useMediaQuery(PHONE_QUERY);
+  if (software.quotas.length < 2) {
+    return null;
+  }
+  const label = (entry: Quota) => `${entry.name} · ${usageText(entry.assigned, entry.quantity)}`;
+  return software.quotas.length <= 4 && !phone ? (
+    <Segmented
+      label="Kontingent"
+      value={String(quota.id)}
+      options={software.quotas.map((entry) => ({ value: String(entry.id), label: label(entry) }))}
+      onChange={(value) => onChange(Number(value))}
+    />
+  ) : (
+    <Field label="Kontingent">
+      {(control) => (
+        <select {...control} value={quota.id} onChange={(e) => onChange(Number(e.target.value))}>
+          {software.quotas.map((entry) => (
+            <option key={entry.id} value={entry.id}>
+              {label(entry)}
+            </option>
+          ))}
+        </select>
+      )}
+    </Field>
+  );
+}
+
+/** Stand des Kontingents: vergeben, frei, zu klären und wann abgeglichen. */
+function QuotaStand({
+  quota,
+  data,
+  canManage,
+  syncing,
+  onSync,
+}: {
+  quota: Quota;
+  data: QuotaPersons;
+  canManage: boolean;
+  syncing: boolean;
+  onSync: () => void;
+}) {
+  const assigned = data.items.filter((person) => person.in_list).length;
+  const open = data.items.filter((person) => person.status === "offen").length;
+  const free = quota.quantity === null ? null : quota.quantity - assigned;
+  const compared = data.compare === "abgeglichen";
+  return (
+    <section className="panel sw-stand" aria-label="Stand des Kontingents">
+      <dl className="sw-stand-numbers">
+        <div className="sw-stand-usage">
+          <dt>Vergeben</dt>
+          <dd>
+            {usageText(assigned, quota.quantity)}
+            <UsageBar assigned={assigned} quantity={quota.quantity} />
+          </dd>
+        </div>
+        {free !== null && (
+          <div>
+            <dt>{free < 0 ? "Zu viel vergeben" : "Frei"}</dt>
+            <dd>{Math.abs(free)}</dd>
+          </div>
+        )}
+        <div className={open > 0 ? "sw-stand-open" : undefined}>
+          <dt>
+            Zu klären <InfoTip term="software.abgleich" />
+          </dt>
+          <dd>{open > 0 || compared ? open : "–"}</dd>
+        </div>
+      </dl>
+      <div className="sw-stand-sync">
+        <p className="small">
+          {compared ? (
+            `Abgleich mit Entra, Stand ${formatDateTime(data.synced_at)}`
+          ) : (
+            <span className={data.compare === "fehler" ? "pill pill-bad" : "pill pill-neutral"}>
+              nicht abgeglichen
+            </span>
+          )}
+        </p>
+        {canManage && data.compare !== "keine_gruppe" && (
+          <button
+            type="button"
+            className="button button-secondary"
+            disabled={syncing}
+            onClick={onSync}
+          >
+            {compared ? "Jetzt abgleichen" : "Erneut versuchen"}
+          </button>
+        )}
+      </div>
+    </section>
+  );
+}
+
+function GroupsSection({
   software,
   groups,
-  quotaId,
+  onAdd,
   onGroups,
-  onSynced,
   setMessage,
 }: {
   software: Software;
   groups: Group[];
-  quotaId: number | null;
+  onAdd: () => void;
   onGroups: (next: Group[]) => void;
-  onSynced: () => void;
   setMessage: SetMessage;
 }) {
-  const [adding, setAdding] = useState(false);
-  const [busy, setBusy] = useState(false);
   const quotaName = new Map(software.quotas.map((quota) => [quota.id, quota.name]));
-  const synced = groups
-    .map((group) => group.synced_at)
-    .filter((value): value is string => Boolean(value))
-    .sort()
-    .at(-1);
-  const sync = () => {
-    setBusy(true);
-    syncSoftware(software.id)
-      .then((next) => {
-        onGroups(next);
-        onSynced();
-        setMessage({ kind: "status", text: "Gruppen und Konten sind neu gelesen." });
-      })
-      .catch((problem: unknown) =>
-        setMessage({ kind: "alert", text: errorText(problem, "Der Abgleich ist fehlgeschlagen.") }),
-      )
-      .finally(() => setBusy(false));
-  };
   return (
-    <section className="panel" aria-labelledby="sw-gruppen">
-      <div className="panel-head">
-        <h2 id="sw-gruppen">
-          Entra-Gruppen <InfoTip term="software.gruppe" />
-        </h2>
-        {software.can_manage && (
-          <div className="project-actions">
-            <button
-              type="button"
-              className="button button-secondary"
-              onClick={sync}
-              disabled={busy}
-            >
-              Jetzt abgleichen
-            </button>
-            <button
-              type="button"
-              className="button button-secondary"
-              onClick={() => setAdding(true)}
-            >
-              Gruppe hinzufügen
-            </button>
-          </div>
-        )}
-      </div>
-      <div className="detail-body">
-        {groups.length === 0 ? (
-          <p className="small">Noch keine Gruppe eingetragen.</p>
-        ) : (
-          <ul className="software-groups">
-            {groups.map((group) => (
-              <li key={group.id} className="software-group">
-                <div>
-                  <strong className="mono">{group.name || group.group_oid}</strong>{" "}
-                  <span
-                    className={group.purpose === "lizenz" ? "pill pill-info" : "pill pill-neutral"}
-                  >
-                    {PURPOSE_LABELS[group.purpose]}
-                  </span>
-                  <span className="small tenant-part">
-                    {[
-                      group.member_count === null ? "" : `${group.member_count} Mitglieder`,
-                      group.quota_id ? `Kontingent ${quotaName.get(group.quota_id) ?? ""}` : "",
-                    ]
-                      .filter(Boolean)
-                      .join(" · ")}
-                  </span>
-                  {group.sync_error && <span className="small hint-bad">{group.sync_error}</span>}
-                </div>
-                {software.can_manage && (
-                  <ConfirmButton
-                    className="button button-secondary"
-                    confirm={{
-                      title: `Gruppe „${group.name}“ entfernen?`,
-                      text: "Die Gruppe steht danach nicht mehr bei der Software. In Entra bleibt sie unverändert.",
-                      action: "Entfernen",
-                    }}
-                    onConfirm={() =>
-                      removeGroup(software.id, group.id).then(
-                        (next) => {
-                          onGroups(next);
-                          onSynced();
-                          setMessage({ kind: "status", text: "Die Gruppe ist entfernt." });
-                        },
-                        (problem: unknown) =>
-                          setMessage({
-                            kind: "alert",
-                            text: errorText(problem, "Konnte nicht entfernt werden."),
-                          }),
-                      )
-                    }
-                  >
-                    Entfernen
-                  </ConfirmButton>
-                )}
-              </li>
-            ))}
-          </ul>
-        )}
-        <p className="small">
-          {synced ? `Stand ${formatDateTime(synced)} · ` : ""}stündlich und mit „Jetzt abgleichen“.
-          Die Werkbank ändert in Entra nichts.
-        </p>
-      </div>
-      {adding && (
-        <AddGroupDialog
-          software={software}
-          quotaId={quotaId}
-          onClose={() => setAdding(false)}
-          onSaved={(next) => {
-            onGroups(next);
-            onSynced();
-            setAdding(false);
-            setMessage({ kind: "status", text: "Die Gruppe ist hinzugefügt und gelesen." });
-          }}
-        />
-      )}
-    </section>
-  );
-}
-
-function MismatchSheet({
-  software,
-  item,
-  review,
-  onDecided,
-  setMessage,
-}: {
-  software: Software;
-  item: Mismatch;
-  review: ReturnType<typeof useReviewSelection<Mismatch>>;
-  onDecided: (next: Mismatch[]) => void;
-  setMessage: SetMessage;
-}) {
-  const [busy, setBusy] = useState(false);
-  const run = (action: Mismatch["actions"][number]["key"], reason?: string) => {
-    setBusy(true);
-    if (action !== "wieder_oeffnen" && action !== "bewusst") {
-      review.advance();
-    }
-    decideMismatch(software.id, { key: item.key, action, reason })
-      .then((next) => {
-        onDecided(next);
-        setMessage({
-          kind: "status",
-          text: item.actions.find((a) => a.key === action)?.result ?? "Gespeichert.",
-        });
-      })
-      .catch((problem: unknown) =>
-        setMessage({
-          kind: "alert",
-          text: errorText(problem, "Die Entscheidung ließ sich nicht speichern."),
-        }),
-      )
-      .finally(() => setBusy(false));
-  };
-  const listActions = item.actions.filter((a) => a.key === "in_liste" || a.key === "aus_liste");
-  return (
-    <ReviewSheet
-      label={`Abweichung: ${item.name}`}
-      badges={
-        <span className={item.decided ? "pill pill-neutral" : "pill pill-todo"}>
-          {item.kind_label}
-        </span>
-      }
-      title={<PersonName oid={item.oid} name={item.name || item.upn} />}
-      summary={`${item.kind_label} (Kontingent „${item.quota_name}“).`}
-      position={review.position}
-      total={review.total}
-      onPrev={review.prev}
-      onNext={review.next}
-      onClose={review.close}
-      compare={{
-        left: {
-          title: "Nutzerliste in der Werkbank",
-          body: item.in_list ? "steht in der Liste" : "fehlt",
-        },
-        right: {
-          title: "Lizenzgruppe in Entra",
-          body:
-            item.kind === "deaktiviert"
-              ? "Konto ist deaktiviert"
-              : item.in_group
-                ? `Mitglied in ${item.groups.join(", ")}`
-                : `kein Mitglied in ${item.groups.join(", ") || "der Gruppe"}`,
-        },
-      }}
-      facts={
-        <>
-          <div>
-            <dt>Anmeldename</dt>
-            <dd>{item.upn || "–"}</dd>
-          </div>
-          <div>
-            <dt>Kontingent</dt>
-            <dd>{item.quota_name}</dd>
-          </div>
-        </>
-      }
-      actions={
-        software.can_manage && !item.decided ? (
-          <>
-            <p className="small">
-              {item.kind === "nur_gruppe"
-                ? "Gehört die Person dazu, nimm sie in die Liste auf. Sonst entferne sie in Entra aus der Gruppe; beim nächsten Abgleich ist die Abweichung weg."
-                : "Braucht die Person keine Lizenz mehr, nimm sie aus der Liste und in Entra aus der Gruppe. Die Werkbank ändert in Entra nichts."}
-            </p>
-            <div className="actions">
-              {listActions.map((action) => (
-                <ConfirmButton
-                  key={action.key}
-                  className="button button-primary"
-                  disabled={busy}
-                  confirm={{ title: `${action.label}?`, text: action.result, action: action.label }}
-                  onConfirm={() => run(action.key)}
-                >
-                  {action.label}
-                </ConfirmButton>
-              ))}
-            </div>
-          </>
-        ) : undefined
-      }
-      keep={{
-        accepted: item.decided,
-        reason: item.reason,
-        by: item.decided_by_name ? (
-          <PersonName oid={item.decided_by_oid || null} name={item.decided_by_name} />
-        ) : (
-          ""
-        ),
-        at: item.decided_at ? formatDateTime(item.decided_at) : "",
-        canEdit: software.can_manage,
-        busy,
-        hint: "Zum Beispiel: Vertretung, Testkonto, Lizenz läuft bald aus.",
-        effect:
-          "Die Abweichung zählt nicht mehr als offen und meldet sich nicht in der Glocke, bis sich etwas ändert.",
-        onAccept: (reason) => run("bewusst", reason),
-        onReopen: () => run("wieder_oeffnen"),
-      }}
-    />
-  );
-}
-
-function MismatchesPanel({
-  software,
-  items,
-  onItems,
-  setMessage,
-}: {
-  software: Software;
-  items: Mismatch[];
-  onItems: (next: Mismatch[]) => void;
-  setMessage: SetMessage;
-}) {
-  const [showDecided, setShowDecided] = useState<"offen" | "bewusst">("offen");
-  const shown = items.filter((item) => item.decided === (showDecided === "bewusst"));
-  const review = useReviewSelection(shown, (item) => item.key);
-  const open = items.filter((item) => !item.decided).length;
-  return (
-    <section className="panel project-full" aria-labelledby="sw-abgleich">
-      <div className="panel-head">
-        <h2 id="sw-abgleich">
-          Abgleich mit Entra <InfoTip term="software.abgleich" />
-        </h2>
-        <Segmented
-          label="Zeigen"
-          value={showDecided}
-          options={[
-            { value: "offen", label: `Offen (${open})` },
-            { value: "bewusst", label: `Bewusst so gelassen (${items.length - open})` },
-          ]}
-          onChange={setShowDecided}
-        />
-      </div>
-      {shown.length === 0 ? (
-        <p className="detail-body small">
-          {showDecided === "offen" ? "Keine offenen Abweichungen." : "Nichts bewusst so gelassen."}
-        </p>
+    <section aria-labelledby="sw-gruppen">
+      <h3 id="sw-gruppen">
+        Entra-Gruppen <InfoTip term="software.gruppe" />
+      </h3>
+      {groups.length === 0 ? (
+        <p className="small">Noch keine Gruppe eingetragen.</p>
       ) : (
-        <div
-          className="table-wrap card-wrap"
-          tabIndex={0}
-          role="region"
-          aria-label="Liste der Abweichungen"
-        >
-          <table className="table-cards">
-            <thead>
-              <tr>
-                <th scope="col">Person</th>
-                <th scope="col">Abweichung</th>
-                <th scope="col">Kontingent</th>
-              </tr>
-            </thead>
-            <tbody>
-              {shown.map((item) => (
-                <tr
-                  key={item.key}
-                  {...rowLink({
-                    onOpen: () => review.open(item.key),
-                    selected: review.key === item.key,
-                  })}
+        <ul className="sw-groups">
+          {groups.map((group) => (
+            <li key={group.id}>
+              <div>
+                <strong className="mono">{group.name || group.group_oid}</strong>
+                <span className="fg-sub">
+                  {[
+                    PURPOSE_LABELS[group.purpose],
+                    group.member_count === null ? "" : `${group.member_count} Mitglieder`,
+                    group.quota_id && software.quotas.length > 1
+                      ? `Kontingent „${quotaName.get(group.quota_id) ?? ""}“`
+                      : "",
+                  ]
+                    .filter(Boolean)
+                    .join(" · ")}
+                </span>
+                {group.sync_error && <span className="field-error">{group.sync_error}</span>}
+              </div>
+              {software.can_manage && (
+                <ConfirmButton
+                  className="button button-secondary"
+                  aria-label={`Gruppe ${group.name} entfernen`}
+                  confirm={{
+                    title: `Gruppe „${group.name}“ entfernen?`,
+                    text: "Die Gruppe steht danach nicht mehr bei der Software. In Entra bleibt sie unverändert.",
+                    action: "Entfernen",
+                  }}
+                  onConfirm={() =>
+                    removeGroup(software.id, group.id).then(
+                      (next) => {
+                        onGroups(next);
+                        setMessage({ kind: "status", text: "Die Gruppe ist entfernt." });
+                      },
+                      (problem: unknown) =>
+                        setMessage({
+                          kind: "alert",
+                          text: errorText(problem, "Konnte nicht entfernt werden."),
+                        }),
+                    )
+                  }
                 >
-                  <th scope="row">
-                    <button
-                      type="button"
-                      className="button-link link-title"
-                      onClick={() => review.open(item.key)}
-                    >
-                      {item.name || item.upn}
-                    </button>
-                    <span className="small tenant-part">{item.upn}</span>
-                  </th>
-                  <td data-label="Abweichung">
-                    <span className={item.decided ? "pill pill-neutral" : "pill pill-todo"}>
-                      {item.kind_label}
-                    </span>
-                  </td>
-                  <td data-label="Kontingent">{item.quota_name}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+                  Entfernen
+                </ConfirmButton>
+              )}
+            </li>
+          ))}
+        </ul>
       )}
-      {review.current && (
-        <MismatchSheet
-          software={software}
-          item={review.current}
-          review={review}
-          onDecided={onItems}
-          setMessage={setMessage}
-        />
+      <p className="small">
+        Die Werkbank liest die Gruppen stündlich und mit „Jetzt abgleichen“. In Entra ändert sie
+        nichts.
+      </p>
+      {software.can_manage && (
+        <div className="actions">
+          <button type="button" className="button button-secondary" onClick={onAdd}>
+            Gruppe hinzufügen
+          </button>
+        </div>
       )}
     </section>
   );
 }
 
-function UsersPanel({
+/** Gruppen und Unternehmens-App; zugeklappt, solange nichts davon Aufmerksamkeit braucht. */
+function SetupPanel({
   software,
-  quotaId,
-  users,
-  onUsers,
-  onChanged,
-  setMessage,
+  groups,
+  failed,
+  ...actions
 }: {
   software: Software;
-  quotaId: number;
-  users: SoftwareUser[];
-  onUsers: (next: SoftwareUser[]) => void;
-  onChanged: () => void;
+  groups: Group[] | null;
+  failed: boolean;
+  onAdd: () => void;
+  onGroups: (next: Group[]) => void;
   setMessage: SetMessage;
 }) {
-  const [query, setQuery] = useState("");
-  const needle = query.trim().toLocaleLowerCase("de");
-  const shown = users.filter((entry) =>
-    [entry.name, entry.upn, entry.position, entry.department].some((text) =>
-      text.toLocaleLowerCase("de").includes(needle),
-    ),
-  );
-  const add = (person: PersonHit) =>
-    addUser(software.id, quotaId, {
-      oid: person.oid,
-      name: person.name,
-      upn: person.upn,
-      since: null,
-      note: "",
-    })
-      .then((next) => {
-        onUsers(next.items);
-        onChanged();
-        setMessage({ kind: "status", text: `${person.name} steht jetzt in der Liste.` });
-      })
-      .catch((problem: unknown) =>
-        setMessage({ kind: "alert", text: errorText(problem, "Konnte nicht hinzugefügt werden.") }),
-      );
+  const credentials = useCredentials(software);
+  const expiring =
+    credentials?.items.some((item) => ["abgelaufen", "dringend", "warnung"].includes(item.level)) ??
+    false;
+  const broken = groups?.some((group) => group.sync_error) ?? false;
+  const [chosen, setChosen] = useState<boolean | null>(null);
+  const open = chosen ?? (broken || expiring || failed);
   return (
-    <section className="panel project-full" aria-labelledby="sw-nutzer">
-      <div className="panel-head">
-        <h2 id="sw-nutzer">
-          Nutzerliste <InfoTip term="software.nutzerliste" />
-        </h2>
+    <details className="panel sw-setup" open={open}>
+      <summary
+        onClick={(event) => {
+          event.preventDefault();
+          setChosen(!open);
+        }}
+      >
+        <span className="sw-setup-title">Einrichtung</span>
+        <span className="small">
+          {groups === null
+            ? "Entra-Gruppen"
+            : groups.length === 0
+              ? "Keine Entra-Gruppe"
+              : groups.length === 1
+                ? "1 Entra-Gruppe"
+                : `${groups.length} Entra-Gruppen`}{" "}
+          und Unternehmens-App
+        </span>
+        {broken && <span className="pill pill-bad">Gruppe nicht lesbar</span>}
+        {expiring && <span className="pill pill-todo">Zertifikat oder Secret läuft ab</span>}
+      </summary>
+      <div className="sw-setup-body">
+        {failed && <p className="hint-box hint-bad">Die Gruppen ließen sich nicht laden.</p>}
+        {groups && <GroupsSection software={software} groups={groups} {...actions} />}
+        {credentials && <CredentialsPanel data={credentials} />}
       </div>
-      <div className="detail-body settings-form">
-        {software.can_manage && (
-          <ProjectPeoplePicker
-            label="Person hinzufügen"
-            exclude={users.map((entry) => entry.oid)}
-            onPick={add}
-            searchPeople={searchSoftwarePeople}
-          />
-        )}
-        <SearchField
-          label="In der Liste suchen"
-          value={query}
-          placeholder="Name, Stelle, Abteilung"
-          onChange={setQuery}
-        />
-        <p className="small" role="status">
-          {shown.length} von {users.length} Personen
-        </p>
-      </div>
-      {shown.length > 0 && (
-        <div
-          className="table-wrap card-wrap table-sticky"
-          tabIndex={0}
-          role="region"
-          aria-label="Personen in der Nutzerliste"
-        >
-          <table className="table-cards">
-            <thead>
-              <tr>
-                <th scope="col">Person</th>
-                <th scope="col">Stelle</th>
-                <th scope="col">Seit</th>
-                <th scope="col">Entra</th>
-                {software.can_manage && (
-                  <th scope="col">
-                    <span className="visually-hidden">Aktionen</span>
-                  </th>
-                )}
-              </tr>
-            </thead>
-            <tbody>
-              {shown.map((entry) => (
-                <tr key={entry.id}>
-                  <th scope="row">
-                    <PersonName oid={entry.oid} name={entry.name} size="small" />
-                    {entry.upn && <span className="small tenant-part">{entry.upn}</span>}
-                  </th>
-                  <td data-label="Stelle">
-                    {entry.position || <span className="small">ohne Stelle</span>}
-                    {entry.department && (
-                      <span className="small tenant-part">{entry.department}</span>
-                    )}
-                  </td>
-                  <td data-label="Seit">{formatDay(entry.since)}</td>
-                  <td data-label="Entra">
-                    <span className={STATE_PILLS[entry.entra_state][0]}>
-                      {STATE_PILLS[entry.entra_state][1]}
-                    </span>{" "}
-                    {entry.in_group === false && (
-                      <span className="pill pill-todo">nicht in der Gruppe</span>
-                    )}
-                  </td>
-                  {software.can_manage && (
-                    <td data-label="Aktionen">
-                      <div className="row-actions">
-                        <ConfirmButton
-                          className="button button-secondary"
-                          confirm={{
-                            title: `${entry.name} aus der Liste nehmen?`,
-                            text: "Die Person steht danach nicht mehr in der Nutzerliste. In Entra ändert sich nichts.",
-                            action: "Aus der Liste nehmen",
-                          }}
-                          onConfirm={() =>
-                            removeUser(software.id, quotaId, entry.id).then(
-                              (next) => {
-                                onUsers(next.items);
-                                onChanged();
-                                setMessage({
-                                  kind: "status",
-                                  text: `${entry.name} ist aus der Liste genommen.`,
-                                });
-                              },
-                              (problem: unknown) =>
-                                setMessage({
-                                  kind: "alert",
-                                  text: errorText(problem, "Konnte nicht entfernt werden."),
-                                }),
-                            )
-                          }
-                        >
-                          Entfernen
-                        </ConfirmButton>
-                      </div>
-                    </td>
-                  )}
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
-    </section>
+    </details>
   );
 }
 
-/** Reiter „Nutzer & Lizenzen“: Kontingent wählen, Gruppen, Abgleich und Nutzerliste. */
 export function SoftwareUsersTab({
   software,
   onReload,
@@ -675,22 +399,28 @@ export function SoftwareUsersTab({
   onReload: () => void;
   setMessage: SetMessage;
 }) {
-  const [quotaId, setQuotaId] = useState<number | null>(software.quotas[0]?.id ?? null);
+  const wanted = useSearchParam("kontingent");
+  const quota =
+    software.quotas.find((entry) => String(entry.id) === wanted) ?? software.quotas[0] ?? null;
+  const quotaId = quota?.id ?? null;
   const [groups, setGroups] = useState<Group[] | null>(null);
-  const [items, setItems] = useState<Mismatch[]>([]);
-  const [users, setUsers] = useState<SoftwareUser[] | null>(null);
+  const [groupsFailed, setGroupsFailed] = useState(false);
+  const [persons, setPersons] = useState<QuotaPersons | null>(null);
+  const [failed, setFailed] = useState<string | null>(null);
   const [round, setRound] = useState(0);
-  const quota = software.quotas.find((entry) => entry.id === quotaId) ?? null;
+  const [syncing, setSyncing] = useState(false);
+  const [adding, setAdding] = useState(false);
 
   useEffect(() => {
     let active = true;
     fetchGroups(software.id).then(
-      (next) => active && setGroups(next),
-      () => active && setGroups([]),
-    );
-    fetchMismatches(software.id).then(
-      (next) => active && setItems(next),
-      () => active && setItems([]),
+      (next) => {
+        if (active) {
+          setGroups(next);
+          setGroupsFailed(false);
+        }
+      },
+      () => active && setGroupsFailed(true),
     );
     return () => {
       active = false;
@@ -700,9 +430,15 @@ export function SoftwareUsersTab({
   useEffect(() => {
     let active = true;
     if (quotaId !== null) {
-      fetchUsers(software.id, quotaId).then(
-        (next) => active && setUsers(next.items),
-        () => active && setUsers([]),
+      fetchPersons(software.id, quotaId).then(
+        (next) => {
+          if (active) {
+            setPersons(next);
+            setFailed(null);
+          }
+        },
+        (problem: unknown) =>
+          active && setFailed(errorText(problem, "Die Personen ließen sich nicht laden.")),
       );
     }
     return () => {
@@ -710,113 +446,135 @@ export function SoftwareUsersTab({
     };
   }, [software.id, quotaId, round]);
 
-  const changed = () => {
-    setRound((value) => value + 1);
-    onReload();
-  };
-
-  if (software.quotas.length === 0 || quota === null) {
+  if (quota === null) {
     return (
       <p className="panel panel-empty">
         Noch kein Kontingent eingetragen. Leg in der Übersicht unter „Kontingente“ eins an.
       </p>
     );
   }
-  const quotaItems = items.filter((item) => item.quota_id === quota.id);
+
+  const changed = () => {
+    setRound((value) => value + 1);
+    onReload();
+  };
+  const sync = () => {
+    setSyncing(true);
+    syncSoftware(software.id)
+      .then((next) => {
+        changed();
+        const broken = next.filter((group) => group.sync_error);
+        setMessage(
+          broken.length > 0
+            ? {
+                kind: "alert",
+                text: `Nicht lesbar: ${broken.map((group) => group.name || group.group_oid).join(", ")}.`,
+              }
+            : { kind: "status", text: "Gruppen und Konten sind neu gelesen." },
+        );
+      })
+      .catch((problem: unknown) =>
+        setMessage({ kind: "alert", text: errorText(problem, "Der Abgleich ist fehlgeschlagen.") }),
+      )
+      .finally(() => setSyncing(false));
+  };
+  // Beim Wechsel des Kontingents nie die Personen des vorigen zeigen
+  const data = persons?.quota_id === quota.id ? persons : null;
+  const canManage = software.can_manage;
   return (
-    <div className="project-grid">
-      {software.quotas.length > 1 && (
-        <section className="panel project-full" aria-labelledby="sw-kontingent-wahl">
-          <h2 id="sw-kontingent-wahl" className="visually-hidden">
-            Kontingent wählen
-          </h2>
-          <div className="detail-body settings-form">
-            {software.quotas.length <= 4 ? (
-              <Segmented
-                label="Kontingent"
-                value={String(quota.id)}
-                options={software.quotas.map((entry) => ({
-                  value: String(entry.id),
-                  label: `${entry.name} ${usageText(entry.assigned, entry.quantity)}`,
-                }))}
-                onChange={(value) => setQuotaId(Number(value))}
-              />
-            ) : (
-              <Field label="Kontingent">
-                {(control) => (
-                  <select
-                    {...control}
-                    value={quota.id}
-                    onChange={(e) => setQuotaId(Number(e.target.value))}
-                  >
-                    {software.quotas.map((entry) => (
-                      <option key={entry.id} value={entry.id}>
-                        {entry.name} · {usageText(entry.assigned, entry.quantity)}
-                      </option>
-                    ))}
-                  </select>
-                )}
-              </Field>
-            )}
-          </div>
-        </section>
+    <div className="sw-tab">
+      {!canManage && (
+        <p className="hint-box">
+          Du hast hier nur Lesezugriff: Du siehst alles, kannst aber nichts ändern.
+        </p>
       )}
-      <section className="panel project-wide" aria-labelledby="sw-kontingent-info">
-        <div className="panel-head">
-          <h2 id="sw-kontingent-info">
-            {software.is_package ? `Kontingent „${quota.name}“` : "Lizenz"}
-          </h2>
-        </div>
-        <div className="detail-body">
-          <dl className="facts">
-            <div>
-              <dt>Modell</dt>
-              <dd>
-                {MODEL_LABELS[quota.model]} · {ACQUISITION_LABELS[quota.acquisition]}
-              </dd>
-            </div>
-            <div>
-              <dt>Vergeben</dt>
-              <dd>
-                {usageText(quota.assigned, quota.quantity)}
-                <UsageBar assigned={quota.assigned} quantity={quota.quantity} />
-              </dd>
-            </div>
-            <div>
-              <dt>Offene Abweichungen</dt>
-              <dd>{quotaItems.filter((item) => !item.decided).length}</dd>
-            </div>
-          </dl>
-        </div>
-      </section>
-      {groups && (
-        <GroupsPanel
+      <div className="sw-quota">
+        <QuotaChoice
           software={software}
-          groups={groups}
-          quotaId={quota.id}
-          onGroups={setGroups}
-          onSynced={changed}
-          setMessage={setMessage}
+          quota={quota}
+          onChange={(id) => replaceParams({ kontingent: String(id), auswahl: "" })}
         />
+        <p className="small">
+          {MODEL_LABELS[quota.model]}. Menge und Preis stehen in der{" "}
+          <Link to={softwarePath(software.id)}>Übersicht</Link>.
+        </p>
+      </div>
+      {failed && (
+        <div className="hint-box hint-bad sw-hint" role="alert">
+          <p>{failed}</p>
+          <button type="button" className="button button-secondary" onClick={changed}>
+            Erneut laden
+          </button>
+        </div>
       )}
-      <CredentialsPanel software={software} />
-      <MismatchesPanel
+      {!data && !failed && <p role="status">Wird geladen …</p>}
+      {data && (
+        <>
+          <QuotaStand
+            quota={quota}
+            data={data}
+            canManage={canManage}
+            syncing={syncing}
+            onSync={sync}
+          />
+          {data.compare === "fehler" && (
+            <p className="hint-box hint-bad" role="alert">
+              <strong>
+                {data.failed_groups.length === 1
+                  ? `Die Gruppe „${data.failed_groups[0]}“ ließ sich nicht lesen.`
+                  : `Diese Gruppen ließen sich nicht lesen: ${data.failed_groups.join(", ")}.`}
+              </strong>{" "}
+              Wer nicht zur Gruppe passt, ist deshalb gerade nicht zu sehen.
+            </p>
+          )}
+          {data.compare === "keine_gruppe" && (
+            <div className="hint-box sw-hint">
+              <p>Ohne Lizenzgruppe prüft die Werkbank nur, ob die Konten noch aktiv sind.</p>
+              {canManage && (
+                <button
+                  type="button"
+                  className="button button-secondary"
+                  onClick={() => setAdding(true)}
+                >
+                  Lizenzgruppe eintragen
+                </button>
+              )}
+            </div>
+          )}
+          <PersonsPanel
+            key={quota.id}
+            softwareId={software.id}
+            quota={quota}
+            otherQuotas={software.quotas.filter((entry) => entry.id !== quota.id)}
+            data={data}
+            canManage={canManage}
+            onChanged={changed}
+            setMessage={setMessage}
+          />
+        </>
+      )}
+      <SetupPanel
         software={software}
-        items={quotaItems}
-        onItems={(next) => {
-          setItems(next);
+        groups={groups}
+        failed={groupsFailed}
+        onAdd={() => setAdding(true)}
+        onGroups={(next) => {
+          setGroups(next);
           changed();
         }}
         setMessage={setMessage}
       />
-      {users && (
-        <UsersPanel
+      {adding && (
+        <AddGroupDialog
           software={software}
           quotaId={quota.id}
-          users={users}
-          onUsers={setUsers}
-          onChanged={changed}
-          setMessage={setMessage}
+          onClose={() => setAdding(false)}
+          onSaved={(next) => {
+            setGroups(next);
+            changed();
+            setAdding(false);
+            setMessage({ kind: "status", text: "Die Gruppe ist hinzugefügt und gelesen." });
+          }}
         />
       )}
     </div>

@@ -390,12 +390,15 @@ function credentialText(item: Credential): string {
 }
 
 /** Unternehmens-App in Entra: Zertifikate und Secrets aus der Tenant-Überwachung (App-ID). */
-export function CredentialsPanel({ software }: { software: Software }) {
-  const [data, setData] = useState<{
-    app_id: string;
-    can_open: boolean;
-    items: Credential[];
-  } | null>(null);
+export interface CredentialList {
+  app_id: string;
+  can_open: boolean;
+  items: Credential[];
+}
+
+/** Zertifikate und Secrets der Unternehmens-App; null, solange sie nicht geladen sind. */
+export function useCredentials(software: Software): CredentialList | null {
+  const [data, setData] = useState<CredentialList | null>(null);
   useEffect(() => {
     let active = true;
     fetchCredentials(software.id).then(
@@ -406,60 +409,57 @@ export function CredentialsPanel({ software }: { software: Software }) {
       active = false;
     };
   }, [software.id, software.entra_app_id]);
-  if (!data) {
-    return null;
-  }
+  return data;
+}
+
+export function CredentialsPanel({ data }: { data: CredentialList }) {
   return (
-    <section className="panel" aria-labelledby="sw-zertifikate">
-      <div className="panel-head">
-        <h2 id="sw-zertifikate">
-          Unternehmens-App in Entra <InfoTip term="software.zertifikate" />
-        </h2>
-      </div>
-      <div className="detail-body">
-        {!data.app_id ? (
-          <p className="small">
-            Trag in der Übersicht unter „Angaben“ die App-ID ein. Dann zeigt die Werkbank hier die
-            Zertifikate und Secrets der Unternehmens-App.
-          </p>
-        ) : data.items.length === 0 ? (
-          <p className="small">
-            Zur App-ID gibt es in der Tenant-Überwachung keine Zertifikate oder Secrets.
-          </p>
-        ) : (
-          <ul className="software-credentials">
-            {data.items.map((item) => (
-              <li key={item.id}>
-                <strong>
-                  {item.kind === "zertifikat"
-                    ? item.owner_kind === "sso"
-                      ? "SAML-Signaturzertifikat"
-                      : "Zertifikat"
-                    : "Client-Secret"}
-                </strong>
-                {item.name && <span className="small"> ({item.name})</span>}{" "}
-                <span className={LEVEL_PILLS[item.level] ?? "pill"}>{credentialText(item)}</span>
-                {item.expires_at && (
-                  <span className="small">
-                    {" "}
-                    · gültig bis {new Date(item.expires_at).toLocaleDateString("de-DE")}
-                  </span>
-                )}
-              </li>
-            ))}
-          </ul>
-        )}
+    <section aria-labelledby="sw-zertifikate">
+      <h3 id="sw-zertifikate">
+        Unternehmens-App in Entra <InfoTip term="software.zertifikate" />
+      </h3>
+      {!data.app_id ? (
         <p className="small">
-          Aus der Tenant-Überwachung (Zertifikate und Secrets), zugeordnet über die App-ID. Die
-          Werkbank meldet Abläufe mit dem dort eingestellten Vorlauf.
-          {data.can_open && (
-            <>
-              {" "}
-              <Link to="/m365/zugangsdaten">Dort öffnen</Link>
-            </>
-          )}
+          Trag in der Übersicht unter „Angaben“ die App-ID ein. Dann zeigt die Werkbank hier die
+          Zertifikate und Secrets der Unternehmens-App.
         </p>
-      </div>
+      ) : data.items.length === 0 ? (
+        <p className="small">
+          Zur App-ID gibt es in der Tenant-Überwachung keine Zertifikate oder Secrets.
+        </p>
+      ) : (
+        <ul className="software-credentials">
+          {data.items.map((item) => (
+            <li key={item.id}>
+              <strong>
+                {item.kind === "zertifikat"
+                  ? item.owner_kind === "sso"
+                    ? "SAML-Signaturzertifikat"
+                    : "Zertifikat"
+                  : "Client-Secret"}
+              </strong>
+              {item.name && <span className="small"> ({item.name})</span>}{" "}
+              <span className={LEVEL_PILLS[item.level] ?? "pill"}>{credentialText(item)}</span>
+              {item.expires_at && (
+                <span className="small">
+                  {" "}
+                  · gültig bis {new Date(item.expires_at).toLocaleDateString("de-DE")}
+                </span>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+      <p className="small">
+        Aus der Tenant-Überwachung (Zertifikate und Secrets), zugeordnet über die App-ID. Die
+        Werkbank meldet Abläufe mit dem dort eingestellten Vorlauf.
+        {data.can_open && (
+          <>
+            {" "}
+            <Link to="/m365/zugangsdaten">Dort öffnen</Link>
+          </>
+        )}
+      </p>
     </section>
   );
 }

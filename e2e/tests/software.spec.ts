@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { expectNoA11yViolations, loginAs } from "./helpers";
+import { BASE_URL, expectNoA11yViolations, loginAs } from "./helpers";
 
 test("Software: Paket anlegen, Kontingent und Bestandteil eintragen, in der Liste sehen", async ({
   page,
@@ -69,31 +69,86 @@ test("Software: Lesen ohne Hardware-Rechte zeigt nur die Software", async ({
   ).toHaveCount(0);
 });
 
-test("Software: Reiter Nutzer & Lizenzen mit Gruppen, Abgleich, Nutzerliste und Kosten", async ({
+test("Software: Reiter Nutzer & Lizenzen mit Personenliste, Prüfblatt und Mehrfachaktion", async ({
   page,
 }) => {
-  const name = `Zeiterfassung ${Date.now()}`;
+  const name = `Grafikpaket ${Date.now()}`;
+  const headers = { Origin: new URL(BASE_URL).origin };
   await loginAs(page, ["Software.Reader", "Software.Manager"], "Sven Software");
-  await page.goto("/bestand/software");
-  await page.getByRole("button", { name: "Software hinzufügen" }).click();
-  await page.getByLabel(/^Name/).fill(name);
-  await page.getByRole("button", { name: "Anlegen", exact: true }).click();
-  await expect(page.getByRole("heading", { level: 1, name })).toBeVisible();
-  await expect(
-    page.getByRole("heading", { name: /Kosten je Abteilung/ }),
-  ).toBeVisible();
-  await page.getByRole("link", { name: "Nutzer & Lizenzen" }).click();
+  const post = async (path: string, data: unknown) => {
+    const response = await page.request.post(`/api/software${path}`, {
+      data,
+      headers,
+    });
+    expect(response.ok()).toBeTruthy();
+    return response.json();
+  };
+  const { id } = await post("", { name, is_package: true });
+  await post(`/${id}/quotas`, { name: "Alle Apps", quantity: 3 });
+  const { quotas } = await post(`/${id}/quotas`, {
+    name: "Einzel",
+    quantity: 1,
+  });
+  await post(`/${id}/quotas/${quotas[0].id}/persons`, {
+    people: ["Ada Beispiel", "Ben Beispiel", "Cleo Beispiel"].map(
+      (person, index) => ({
+        oid: `66666666-6666-6666-6666-00000000000${index}`,
+        name: person,
+        upn: `${person.toLowerCase().replace(" ", ".")}@example.com`,
+      }),
+    ),
+  });
+
+  await page.goto(`/bestand/software/${id}/nutzer`);
+  const stand = page.getByRole("region", { name: "Stand des Kontingents" });
+  await expect(stand.getByText("3 von 3")).toBeVisible();
+  // Ohne Lizenzgruppe ehrlich „nicht abgeglichen“, nicht „passt“
+  await expect(stand.getByText("nicht abgeglichen")).toBeVisible();
+  const list = page.getByRole("region", { name: "Personen des Kontingents" });
+  await expect(list.getByRole("button", { name: "Ada Beispiel" })).toBeVisible();
+  await expectNoA11yViolations(page);
+
+  // Einrichtung ist zugeklappt und zeigt Gruppen und Unternehmens-App
+  await page.getByText("Einrichtung", { exact: true }).click();
   await expect(
     page.getByRole("heading", { name: /Entra-Gruppen/ }),
   ).toBeVisible();
-  await expect(
-    page.getByRole("heading", { name: /Abgleich mit Entra/ }),
-  ).toBeVisible();
-  await expect(
-    page.getByRole("heading", { name: /^Nutzerliste/ }),
-  ).toBeVisible();
-  await expect(page.getByText("Keine offenen Abweichungen.")).toBeVisible();
   await expectNoA11yViolations(page);
+
+  // Prüfblatt: Notiz ändern
+  await list.getByRole("button", { name: "Ada Beispiel" }).click();
+  const sheet = page.getByRole("dialog", { name: "Person: Ada Beispiel" });
+  await expect(sheet.getByText("keine Lizenzgruppe eingetragen")).toBeVisible();
+  await expectNoA11yViolations(page);
+  await sheet.getByLabel("Notiz").fill("Schulung im März");
+  await sheet.getByRole("button", { name: "Speichern" }).click();
+  await expect(page.getByText("Die Angaben sind gespeichert.")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(sheet).toHaveCount(0);
+  await expect(list.getByText("Schulung im März")).toBeVisible();
+
+  // Mehrere verschieben: Die Vorschau warnt, weil das Ziel nur eine Lizenz hat
+  await list.getByRole("checkbox", { name: "Ada Beispiel wählen" }).check();
+  await list.getByRole("checkbox", { name: "Ben Beispiel wählen" }).check();
+  const bar = page.getByRole("region", { name: "Auswahl" });
+  await expect(bar.getByText("2 Personen ausgewählt")).toBeVisible();
+  await expectNoA11yViolations(page);
+  const choice = bar.getByLabel("Aktion");
+  if (await choice.isVisible()) {
+    await choice.selectOption({ label: "Verschieben" });
+    await bar.getByRole("button", { name: "Weiter" }).click();
+  } else {
+    await bar.getByRole("button", { name: "Verschieben" }).click();
+  }
+  await page.getByRole("button", { name: "Weiter zur Vorschau" }).click();
+  const confirm = page.getByRole("alertdialog");
+  await expect(
+    confirm.getByText("Das sind 1 mehr, als das Kontingent hat."),
+  ).toBeVisible();
+  await expectNoA11yViolations(page);
+  await confirm.getByRole("button", { name: "2 Personen verschieben" }).click();
+  await expect(page.getByText("2 Personen verschoben.")).toBeVisible();
+  await expect(stand.getByText("1 von 3")).toBeVisible();
 });
 
 test("Software: im Projekt verknüpfen, Reiter Tickets & Projekte zeigt das Projekt", async ({

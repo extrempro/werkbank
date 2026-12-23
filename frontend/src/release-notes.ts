@@ -40,6 +40,43 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.309.0",
+    date: "2026-12-23",
+    summary: "Software: Unter „Nutzer & Lizenzen“ steht alles in einer Personenliste.",
+    sections: [
+      {
+        area: "IT-Bestand",
+        entries: [
+          "Nutzerliste und Abgleich mit Entra sind jetzt eine Liste. Jede Person steht einmal da, und was zu klären ist, steht oben.",
+          "Ein Klick öffnet die Person: aufnehmen, aus der Liste nehmen, in ein anderes Kontingent verschieben, bewusst so lassen, „Seit“ und Notiz ändern.",
+          "Das geht auch für mehrere Personen auf einmal. Vorher siehst du, wie viele Lizenzen danach vergeben sind.",
+          "„Person hinzufügen“ nimmt mehrere Personen auf einmal auf, und die Liste gibt es als Excel-Datei.",
+          "Entra-Gruppen und Unternehmens-App stehen unten unter „Einrichtung“. Hakt dort etwas, klappt sie von selbst auf.",
+          "Lässt sich eine Lizenzgruppe nicht lesen, steht das jetzt deutlich oben statt „Keine offenen Abweichungen“.",
+          "Die Zahl der Abweichungen in der Liste der Software zählt jede Person nur noch einmal.",
+        ],
+        images: [
+          {
+            file: "0.309.0-nutzer-vorher.webp",
+            alt: "Reiter „Nutzer & Lizenzen“ mit einzelnen Kästen für Lizenz, Entra-Gruppen, Unternehmens-App, Abgleich und Nutzerliste.",
+            label: "Vorher",
+          },
+          {
+            file: "0.309.0-nutzer-nachher.webp",
+            alt: "Reiter „Nutzer & Lizenzen“ mit dem Stand des Kontingents und darunter einer Personenliste mit Status.",
+            label: "Nachher",
+          },
+        ],
+      },
+      {
+        area: "Überall",
+        entries: [
+          "Am Handy steht die Leiste für mehrere gewählte Einträge jetzt über dem Menü unten, „Auswahl aufheben“ ist nicht mehr verdeckt.",
+        ],
+      },
+    ],
+  },
+  {
     version: "0.308.1",
     date: "2026-12-23",
     summary: "Abstände sind jetzt in der ganzen Werkbank einheitlich.",
