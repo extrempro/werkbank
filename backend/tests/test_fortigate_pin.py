@@ -123,6 +123,16 @@ def test_fingerprint_text_and_info() -> None:
         cert_info("kein Zertifikat")
 
 
+def test_unreadable_name_in_certificate() -> None:
+    """Name in alter Kodierung (T61String mit Umlaut): Meldung statt Serverfehler."""
+    der = ssl.PEM_cert_to_DER_cert(make_cert("FGT-XY")[0])
+    # UTF8String „FGT-XY“ → T61String „FGT-ÄY“ in Latin-1, gleiche Länge
+    broken = der.replace(b"\x0c\x06FGT-XY", b"\x14\x06FGT-\xc4Y")
+    assert broken != der
+    with pytest.raises(FortiGateError, match="kein lesbares Zertifikat"):
+        cert_info(ssl.DER_cert_to_PEM_cert(broken))
+
+
 def test_pinned_certificate_is_trusted_others_refused_before_token(
     server: tuple[str, str],
 ) -> None:
