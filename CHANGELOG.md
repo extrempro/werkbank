@@ -4,6 +4,12 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.307.5] – 2026-12-23
+
+### Geändert
+
+- **Abstände im IT-Monitoring (Schritt 2b, fünfter Bereich):** 27 Lücken in Zabbix (Übersicht, Standorte, Zellen, Legenden, Stunden), FortiGate (Zertifikate, HA-Paare, Namen, Schalter, Befunde, Topologie, FortiAnalyzer-Schritte), NetBird (Diagramm, Ziele, Schlüssel, Gruppen) und Zustand (Hinweise, Kalender, Wartungsfenster) auf die Stufen umgestellt; Lücken von 3 px zwischen Zellen in Kalendern und Rastern auf `--abstand-0` (2 px). Zahl der alten Lücken in `Spacing.test.ts` von 183 auf 156 gesenkt.
+
 ## [0.307.4] – 2026-12-23
 
 ### Geändert

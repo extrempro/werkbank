@@ -40,6 +40,19 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.307.5",
+    date: "2026-12-23",
+    summary: "Im IT-Monitoring sind Abstände einheitlicher.",
+    sections: [
+      {
+        area: "IT-Monitoring",
+        entries: [
+          "Abstände bei Zabbix, FortiGate, NetBird und im Zustand folgen jetzt einheitlichen Stufen. Die Felder in Kalendern und Rastern stehen etwas enger beieinander.",
+        ],
+      },
+    ],
+  },
+  {
     version: "0.307.4",
     date: "2026-12-23",
     summary: "Im IT-Budget sind Abstände einheitlicher.",
