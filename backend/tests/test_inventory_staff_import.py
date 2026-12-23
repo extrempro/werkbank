@@ -321,6 +321,10 @@ def test_positions_not_in_list(editor: TestClient, db: Session) -> None:
         {"position_id": spare, "action": "loeschen"},
         {"position_id": funktion, "action": "erwartet"},
     ]
+    body["devices"] = [
+        {"hardware_id": item["id"], "person_oid": gone, "action": "bleibt"}
+        for item in found[left]["devices"]
+    ]
     done = editor.post(f"{BASE}/apply", json=body, headers=HEADERS)
     assert done.status_code == 200, done.text
     result = done.json()
@@ -369,8 +373,17 @@ def test_move_to_free_and_remember_cost_center(editor: TestClient, db: Session) 
     assert [item["id"] for item in anna["free"]] == [target.id]
     body["moves"] = [{"row_id": anna["id"], "action": "umsetzen", "position_id": target.id}]
     body["people"] = [{"row_id": rows["Kim Neu"]["id"], "oid": None}]
+    # Ohne Entscheidung zum Gerät wird nichts übernommen
+    device = anna["current"][0]["devices"][0]
+    refused = editor.post(f"{BASE}/apply", json=body, headers=HEADERS)
+    assert refused.status_code == 422 and device["name"] in refused.json()["detail"]
+    db.expire_all()
+    assert db.scalar(
+        select(InventoryPosition.person_oid).where(InventoryPosition.id == ids["anna"])
+    )
+    body["devices"] = [{"hardware_id": device["id"], "person_oid": ANNA, "action": "bleibt"}]
     result = editor.post(f"{BASE}/apply", json=body, headers=HEADERS).json()
-    assert result["moved"] == 1 and result["hardware_left"] == 1
+    assert result["moved"] == 1 and result["devices_kept"] == 1
     db.expire_all()
     old = db.get(InventoryPosition, ids["anna"])
     new = db.get(InventoryPosition, target.id)

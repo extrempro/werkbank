@@ -52,6 +52,7 @@ from werkbank.modules.inventory.people import (
     PersonLookup,
     get_person_lookup,
 )
+from werkbank.modules.inventory.person_change import MAX_CHOICES, DeviceChoice, change_person
 from werkbank.modules.inventory.places import room_place
 from werkbank.modules.inventory.search import escape_like
 from werkbank.modules.inventory.staff import add_staff_event
@@ -213,6 +214,8 @@ class DecisionIn(BaseModel):
     due_on: date | None = None
     # bei „nachfolge“: neue Person (Objekt-ID aus Entra)
     person_oid: str | None = Field(default=None, min_length=36, max_length=36)
+    # bei „frei“ und „nachfolge“: was je Gerät der bisherigen Person passiert
+    devices: list[DeviceChoice] = Field(default=[], max_length=MAX_CHOICES)
 
 
 class SyncRunOut(BaseModel):
@@ -572,6 +575,7 @@ def _decide_person(
         raise _conflict("Die Stelle ist inzwischen anders besetzt.")
     before = position.person_name or "unbesetzt"
     if body.decision == "frei":
+        details["geraete"] = change_person(db, user, position, None, "", body.devices)
         position.person_oid = None
         position.person_name = ""
         position.person_upn = ""
@@ -589,6 +593,9 @@ def _decide_person(
         ) from exc
     if person is None or not person.enabled:
         raise _invalid("Diese Person gibt es in Entra nicht oder ihr Konto ist deaktiviert.")
+    details["geraete"] = change_person(
+        db, user, position, person.oid, person.name or person.upn, body.devices
+    )
     position.person_oid = person.oid
     position.person_name = (person.name or person.upn)[:200]
     position.person_upn = person.upn[:200]

@@ -2485,11 +2485,15 @@ export const AREAS: readonly Area[] = [
               },
               {
                 kind: "hint",
-                text: "Im Vorgang zu einer Stelle wählst du „Stelle frei machen“, „Neue Person eintragen“ oder „Erst mal so lassen“ (zum Beispiel in der Elternzeit). Beim Verleih trägst du die Rückgabe wie gewohnt ein; dann schließt sich der Vorgang selbst. Wird das Konto wieder aktiv, schließen sich offene Vorgänge ebenfalls von selbst.",
+                text: "Im Vorgang zu einer Stelle wählst du „Stelle frei machen“, „Neue Person eintragen“ oder „Erst mal so lassen“ (zum Beispiel in der Elternzeit). Bei den ersten beiden wählst du dazu je Gerät, was damit passiert. Beim Verleih trägst du die Rückgabe wie gewohnt ein; dann schließt sich der Vorgang selbst. Wird das Konto wieder aktiv, schließen sich offene Vorgänge ebenfalls von selbst.",
               },
               {
                 kind: "text",
-                text: "Unter „Stellen“ steht jede Stelle mit Nummer, Abteilung und der Person, die sie besetzt. Hardware und Arbeitsplätze hängen an der Stelle, nicht an der Person: Wechselt die Person, bleibt alles an der Stelle. Die Stellen teilt sich der IT-Bestand mit der Lizenzverwaltung (gemeinsamer Stellenplan); Bezeichnung, Abteilung, Beschäftigungsgruppe, Person und Notiz gelten in beiden Bereichen.",
+                text: "Unter „Stellen“ steht jede Stelle mit Nummer, Abteilung und der Person, die sie besetzt. Hardware und Arbeitsplätze hängen an der Stelle, nicht an der Person. Die Stellen teilt sich der IT-Bestand mit der Lizenzverwaltung (gemeinsamer Stellenplan); Bezeichnung, Abteilung, Beschäftigungsgruppe, Person und Notiz gelten in beiden Bereichen.",
+              },
+              {
+                kind: "text",
+                text: "Wechselst oder entfernst du die Person einer Stelle, erscheinen in der Maske ihre Geräte. Je Gerät wählst du „zurückgeben“, „bleibt hier“ (die neue Person übernimmt es, oder es bleibt an der freien Stelle) oder „geht mit“ zu einer anderen Stelle der Person. Nichts ist vorausgewählt, und ohne Wahl lässt sich nicht speichern. „Zurückgeben“ legt sofort eine Rückgabe für die bisherige Person an, auch wenn ihr Konto noch aktiv ist; läuft für sie schon eine, kommt das Gerät dort dazu. Arbeitsplätze und das geplante Lizenzpaket bleiben an der Stelle. Bei einem Namen ohne Konto fragt die Werkbank nicht nach.",
               },
               {
                 kind: "text",
@@ -2569,7 +2573,7 @@ export const AREAS: readonly Area[] = [
                 items: [
                   "Hat eine Person noch keine Stelle, besetzt sie eine freie Stelle mit gleicher Abteilung und Bezeichnung; gibt es keine, legt die Werkbank eine neue an. Die Bezeichnung ist die Beschäftigungsgruppe, sonst die Kostenstelle.",
                   "Bezeichnungen vorhandener Stellen überschreibt der Abgleich nie. Weicht die Liste ab, steht nur ein Hinweis in der Vorschau.",
-                  "Wechsel: Die Person sitzt auf einer Stelle einer anderen Abteilung. Nichts ist vorausgewählt; du wählst „anpassen“ (die Stelle bekommt die neue Abteilung, die Geräte bleiben bei der Person), „auf freie Stelle umsetzen“, „neue Stelle anlegen“ oder „So lassen“. Beim Umsetzen bleiben die Geräte an der alten Stelle; die Werkbank sagt dir, wie viele es sind.",
+                  "Wechsel: Die Person sitzt auf einer Stelle einer anderen Abteilung. Nichts ist vorausgewählt; du wählst „anpassen“ (die Stelle bekommt die neue Abteilung, die Geräte bleiben bei der Person), „auf freie Stelle umsetzen“, „neue Stelle anlegen“ oder „So lassen“. Beim Umsetzen wählst du je Gerät: zurückgeben, an der alten Stelle lassen oder zur neuen Stelle mitgeben. Vorher lässt sich der Abgleich nicht übernehmen; das gilt auch bei „Person entfernen“.",
                   "Wählst du bei einem nicht eindeutigen Namen ein Konto, merkt sich die Werkbank das für den nächsten Abgleich. Die gemerkten Zuordnungen gelten auch in der Lizenzverwaltung.",
                   "Stellen, die nicht in der Liste stehen (mit Konto, nur mit Namen oder frei), zeigt die Vorschau vollständig unter „Nicht in der Personalliste“. Ohne Entscheidung bleiben sie. Je Stelle oder für alle angezeigten wählst du „Person entfernen“ (die Stelle wird frei), „Stelle löschen“ (nur ohne Geräte, Arbeitsplätze, Ausgaben, Pakete und Zuständigkeiten) oder „Nicht in der Liste erwartet“, etwa für Funktionskonten und Externe; die erscheinen danach nicht mehr.",
                   "Namen vergleicht der Abgleich ohne Reihenfolge („Muster, Max“ ist „Max Muster“). Findet er für eine Zeile kein Konto, sitzt die Person aber mit Konto auf einer Stelle, nimmt er diese Stelle. Nach dem Übernehmen sucht die Werkbank doppelte Stellen; neue Funde stehen unter „Zusammenführung prüfen“.",
@@ -2778,7 +2782,7 @@ export const AREAS: readonly Area[] = [
             blocks: [
               {
                 kind: "text",
-                text: "Eine Rückgabe sammelt alle Geräte einer Person: an ihren Stellen und aus offenen Verleihen. Wird das Konto der Person in Entra deaktiviert, legt die Werkbank die Rückgabe selbst an. Du kannst sie auch von Hand starten.",
+                text: "Eine Rückgabe sammelt alle Geräte einer Person: an ihren Stellen und aus offenen Verleihen. Wird das Konto der Person in Entra deaktiviert, legt die Werkbank die Rückgabe selbst an. Bei einem Personenwechsel kommen nur die Geräte hinein, die du dort wählst. Du kannst sie auch von Hand starten; läuft schon eine, kommen die übrigen Geräte der Person dazu.",
               },
               {
                 kind: "steps",
@@ -2791,7 +2795,7 @@ export const AREAS: readonly Area[] = [
               },
               {
                 kind: "text",
-                text: "Beim Abschließen werden zurückgegebene Geräte von der Stelle gelöst und, wenn du einen Raum gewählt hast, dort eingetragen. Geräte aus einem Verleih werden dort zurückgetragen. Was fehlt, bleibt an der Stelle und steht im Verlauf des Geräts. Eine neue Rückgabe legt die Werkbank dafür nicht an, solange das Konto deaktiviert bleibt.",
+                text: "Beim Abschließen werden zurückgegebene Geräte von der Stelle gelöst und, wenn du einen Raum gewählt hast, dort eingetragen. Geräte aus einem Verleih werden dort zurückgetragen. Was fehlt, bleibt an der Stelle und steht im Verlauf des Geräts; ist die Stelle inzwischen frei oder neu besetzt, hängt das Gerät an keiner Stelle mehr. Eine neue Rückgabe legt die Werkbank dafür nicht an, solange das Konto deaktiviert bleibt.",
               },
             ],
             links: [{ to: "/bestand/rueckgaben", label: "Zur Rückgabe" }],

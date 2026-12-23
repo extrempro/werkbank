@@ -5,6 +5,7 @@ weg ist (Person verknüpft, Stelle frei, Bezeichnung geändert); das prüft jede
 Audit und Verlauf nennen nur, was entschieden wurde, keine Namen.
 """
 
+from collections.abc import Collection
 from datetime import UTC, datetime
 from typing import Annotated, Literal
 
@@ -23,6 +24,14 @@ from werkbank.core.roles import Role
 from werkbank.core.sessions import CurrentUser
 from werkbank.core.xlsx import XLSX_TYPE, Cell, Sheet, workbook
 from werkbank.modules.inventory.models import InventoryDepartment, InventoryPosition
+from werkbank.modules.inventory.person_change import (
+    DEVICES_OPEN,
+    MAX_CHOICES,
+    DeviceChoice,
+    change_person,
+    lock_changes,
+    undecided,
+)
 from werkbank.modules.inventory.personnel_list import KEEP
 from werkbank.modules.inventory.staff import position_state, record_changes
 from werkbank.modules.licensing.api import CHANGED_HERE, PersonIn, _audit, _event, line
@@ -217,9 +226,14 @@ def _done(
     return _out(case, position, dept.name if dept else "")
 
 
+class LinkIn(PersonIn):
+    # nur nötig, wenn auf der Stelle inzwischen eine andere Person mit Geräten steht
+    devices: list[DeviceChoice] = Field(default=[], max_length=MAX_CHOICES)
+
+
 @router.post("/{case_id}/person")
 def link_person(
-    request: Request, case_id: CaseId, body: PersonIn, user: Manager, db: DbDep
+    request: Request, case_id: CaseId, body: LinkIn, user: Manager, db: DbDep
 ) -> CaseOut:
     """Person aus Entra mit der Stelle verknüpfen (der Name als Text entfällt)."""
     case, position = _open(db, case_id, KIND_PERSON)
@@ -234,6 +248,7 @@ def link_person(
             status_code=409,
             detail=f"Die Person steht schon auf der Stelle „{other.number} {other.name}“.",
         )
+    change_person(db, user, position.stelle, body.oid, body.name, body.devices)
     before = position_state(db, position.stelle)
     position.person_oid = body.oid
     position.person_name = body.name
@@ -292,7 +307,19 @@ def set_title(
     )
 
 
-def _free(db: Session, user: CurrentUser, position: LicPosition) -> None:
+class DevicesIn(BaseModel):
+    # Was je Gerät der Person im IT-Bestand passiert (`person_change`)
+    devices: list[DeviceChoice] = Field(default=[], max_length=MAX_CHOICES)
+
+
+def _free(
+    db: Session,
+    user: CurrentUser,
+    position: LicPosition,
+    devices: list[DeviceChoice],
+    leaving: Collection[int] = (),
+) -> None:
+    change_person(db, user, position.stelle, None, "", devices, leaving=leaving)
     before = position_state(db, position.stelle)
     position.person_oid = None
     position.person_name = ""
@@ -302,10 +329,16 @@ def _free(db: Session, user: CurrentUser, position: LicPosition) -> None:
 
 
 @router.post("/{case_id}/austragen")
-def free_position(request: Request, case_id: CaseId, user: Manager, db: DbDep) -> CaseOut:
+def free_position(
+    request: Request,
+    case_id: CaseId,
+    user: Manager,
+    db: DbDep,
+    body: DevicesIn | None = None,
+) -> CaseOut:
     """Person von der Stelle nehmen; die Stelle bleibt mit ihren Paketen (frei)."""
     case, position = _open(db, case_id, KIND_MISSING)
-    _free(db, user, position)
+    _free(db, user, position, body.devices if body else [])
     return _done(db, request, user, case, position, "Person ausgetragen, Stelle frei", "austragen")
 
 
@@ -343,6 +376,8 @@ BULK_ACTIONS = {
 class CaseBulk(BaseModel):
     ids: list[int] = Field(min_length=1, max_length=MAX_IDS)
     action: Literal["bezeichnung_behalten", "ohne_konto", "lassen", "austragen"]
+    # bei „austragen“: was je Gerät der Person passiert
+    devices: list[DeviceChoice] = Field(default=[], max_length=MAX_CHOICES)
 
 
 def _bulk_plan(db: Session, body: CaseBulk) -> tuple[BulkPlan, list[tuple[LicCase, LicPosition]]]:
@@ -356,12 +391,19 @@ def _bulk_plan(db: Session, body: CaseBulk) -> tuple[BulkPlan, list[tuple[LicCas
         raise HTTPException(status_code=422, detail="Nicht alle Vorgänge gibt es noch.")
     kind, after = BULK_ACTIONS[body.action]
     plan = BulkPlan()
+    open_devices = (
+        undecided(db, [position.stelle for _, position in rows], body.devices)
+        if body.action == "austragen"
+        else {}
+    )
     chosen: list[tuple[LicCase, LicPosition]] = []
     for case, position in rows:
         if case.status != "offen":
             plan.same.append(case.id)
         elif case.kind != kind:
             plan.add_blocked(case.id, f"passt nicht zu „{KIND_LABELS.get(case.kind, '')}“")
+        elif position.inventory_position_id in open_devices:
+            plan.add_blocked(case.id, DEVICES_OPEN)
         else:
             plan.add_change(case.id, position.title, KIND_LABELS[case.kind], after)
             chosen.append((case, position))
@@ -393,11 +435,14 @@ def bulk_apply(
 def _bulk_run(
     db: Session, settings: Settings, user: CurrentUser, body: CaseBulk, ip: str | None
 ) -> BulkResult:
+    if body.action == "austragen":
+        lock_changes(db)
     plan, chosen = _bulk_plan(db, body)
     _, resolution = BULK_ACTIONS[body.action]
+    leaving = {position.inventory_position_id for _, position in chosen}
     for case, position in chosen:
         if body.action == "austragen":
-            _free(db, user, position)
+            _free(db, user, position, body.devices, leaving)
         close_case(case, user.display_name, resolution)
         _event(
             db,

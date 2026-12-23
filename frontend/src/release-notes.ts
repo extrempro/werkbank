@@ -40,6 +40,40 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.316.0",
+    date: "2026-12-23",
+    summary: "Wechselt die Person einer Stelle, entscheidest du je Gerät, was damit passiert.",
+    sections: [
+      {
+        area: "Stellen (IT-Bestand und Lizenzverwaltung)",
+        entries: [
+          "Wechselst oder entfernst du die Person, siehst du in derselben Maske ihre Geräte. Je Gerät wählst du: zurückgeben, bleibt an der Stelle oder geht mit zu einer anderen Stelle der Person. Ohne Wahl lässt sich nicht speichern.",
+          "„Zurückgeben“ legt sofort eine Rückgabe für die bisherige Person an, auch wenn ihr Konto noch aktiv ist.",
+          "Das gilt überall gleich: in beiden Bereichen, beim Bearbeiten mehrerer Stellen, in den Vorgängen und beim Abgleich mit der Personalliste.",
+        ],
+        images: [
+          {
+            file: "0.316.0-personenwechsel-vorher.webp",
+            label: "Vorher",
+            alt: "Maske einer Stelle nach dem Entfernen der Person: Name ohne Konto, Notiz und Personalliste, kein Hinweis auf Geräte",
+          },
+          {
+            file: "0.316.0-personenwechsel-nachher.webp",
+            label: "Nachher",
+            alt: "Dieselbe Maske mit dem Kasten „Geräte von Pia Beispiel“: je Gerät eine Auswahl, was damit passiert",
+          },
+        ],
+      },
+      {
+        area: "Rückgabe",
+        entries: [
+          "Je Person gibt es nur eine offene Rückgabe. Geht die Person später ganz, kommen ihre übrigen Geräte dort dazu.",
+          "Fehlt ein Gerät und ist die Stelle inzwischen frei oder neu besetzt, hängt es danach an keiner Stelle mehr. So steht es nicht bei der falschen Person.",
+        ],
+      },
+    ],
+  },
+  {
     version: "0.315.0",
     date: "2026-12-23",
     summary: "Lizenzverwaltung und IT-Bestand behandeln Stellen jetzt gleich.",

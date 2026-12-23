@@ -1,3 +1,4 @@
+import type { DeviceChoice } from "./PersonDevices";
 import { contains } from "./planGeometry";
 import { ApiError, deleteJson, downloadFile, getJson, postJson, putJson } from "../../api";
 import type { BulkDone, BulkPreview } from "../../components/Bulk";
@@ -1043,6 +1044,8 @@ export interface PositionInput {
   note: string;
   /** Steht absichtlich nicht in der Personalliste; fehlt: unverändert */
   outside_list?: boolean;
+  /** Beim Wechsel der Person: was je Gerät passiert */
+  devices?: DeviceChoice[];
 }
 
 export interface EquipmentRow {
@@ -1855,6 +1858,8 @@ export interface DecisionInput {
   due_on?: string;
   /** bei „nachfolge“: neue Person (Objekt-ID aus Entra) */
   person_oid?: string;
+  /** bei „frei“ und „nachfolge“: was je Gerät der bisherigen Person passiert */
+  devices?: DeviceChoice[];
 }
 
 export interface SyncRun {

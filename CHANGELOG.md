@@ -4,6 +4,21 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.316.0] – 2026-12-23
+
+### Hinzugefügt
+
+- **Personenwechsel mit Entscheidung je Gerät:** Verlässt eine Person mit Konto ihre Stelle, ist je Gerät eine Wahl Pflicht: zurückgeben (sofort eine Rückgabe), bleibt an der Stelle oder geht mit zu einer anderen Stelle der Person. Gilt in IT-Bestand, Lizenzverwaltung, Mehrfachbearbeitung, Vorgängen und Personalliste; ohne Wahl ändert sich nichts. `modules/inventory/person_change.py`, `PersonDevices.tsx`.
+
+### Geändert
+
+- **Rückgabe:** Eine offene Rückgabe wird ergänzt, statt eine zweite anzulegen, wenn die Person danach ganz geht oder jemand die Rückgabe von Hand startet. Fehlt ein Gerät und ist die Stelle inzwischen frei oder neu besetzt, hängt es danach an keiner Stelle mehr.
+- **Zusammenführung prüfen:** Zwei Stellen mit verschiedenen Konten lassen sich erst zusammenführen, wenn an der aufgehenden Stelle keine Geräte ohne Entscheidung hängen.
+
+### Sicherheit
+
+- Nachprüfung mit unabhängigem Prüfer in docs/security/asvs-l2.md.
+
 ## [0.315.0] – 2026-12-23
 
 ### Hinzugefügt

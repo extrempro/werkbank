@@ -14,8 +14,9 @@ Entschieden:
 - Bezeichnung einer neuen Stelle: Beschäftigungsgruppe, sonst die Kostenstelle. Bestehende
   Bezeichnungen werden nie überschrieben, nur als Hinweis gezeigt.
 - Sitzt eine Person auf einer Stelle einer anderen Abteilung, ist das ein Wechsel ohne Vorauswahl:
-  Stelle anpassen, auf eine freie Stelle umsetzen, neue Stelle anlegen oder so lassen. Geräte an
-  der alten Stelle bleiben dort (nur ein Hinweis).
+  Stelle anpassen, auf eine freie Stelle umsetzen, neue Stelle anlegen oder so lassen. Verlässt
+  die Person dabei ihre Stelle (auch bei „Person entfernen“), ist je Gerät dort zu wählen:
+  zurückgeben, bleibt an der Stelle oder geht mit. Ohne Wahl wird nichts übernommen.
 - Stellen, die nicht in der Liste stehen (mit Konto, Name als Text oder frei), zeigt die Vorschau
   vollständig. Vorgabe „lassen“; wählbar sind „Person entfernen“ (Stelle wird frei), „löschen“
   (nur ohne Hardware, Arbeitsplatz, Ausgabe und Pakete) und „nicht in der Liste erwartet“
@@ -28,6 +29,7 @@ Entschieden:
 """
 
 from collections import Counter, defaultdict
+from collections.abc import Collection
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Annotated, Literal
@@ -53,6 +55,18 @@ from werkbank.modules.inventory.models import (
     InventoryDepartmentAlias,
     InventoryPosition,
     InventoryPositionReview,
+)
+from werkbank.modules.inventory.person_change import (
+    ALONG,
+    BACK,
+    MAX_CHOICES,
+    STAYS,
+    DeviceChoice,
+    LeavingDevice,
+    PositionDevices,
+    change_person,
+    devices_of,
+    lock_changes,
 )
 from werkbank.modules.inventory.personnel_list import usage
 from werkbank.modules.inventory.staff import _hardware_counts, add_staff_event, next_number
@@ -205,6 +219,8 @@ class PlanIn(BaseModel):
     moves: list[MoveChoice] = Field(default_factory=list, max_length=3000)
     # Entscheidungen zu Stellen, die nicht in der Liste stehen (ohne Eintrag: lassen)
     extras: list[ExtraChoice] = Field(default_factory=list, max_length=5000)
+    # Was mit den Geräten passiert, wenn eine Person ihre Stelle verlässt (`person_change`)
+    devices: list[DeviceChoice] = Field(default_factory=list, max_length=MAX_CHOICES)
 
 
 def _rows(body: PlanIn) -> list[ImportRow]:
@@ -740,6 +756,9 @@ class PositionRef(BaseModel):
     department: str
     person_name: str
     hardware: int
+    person_oid: str = ""
+    # Geräte, über die beim Umsetzen oder Entfernen der Person zu entscheiden ist
+    devices: list[LeavingDevice] = []
 
 
 class PreviewRowOut(BaseModel):
@@ -810,8 +829,12 @@ def _candidate(item: Candidate) -> CandidateOut:
 
 
 def _ref(
-    position: InventoryPosition, names: dict[int, str], hardware: dict[int, int]
+    position: InventoryPosition,
+    names: dict[int, str],
+    hardware: dict[int, int],
+    devices: dict[int, PositionDevices] | None = None,
 ) -> PositionRef:
+    leaving = (devices or {}).get(position.id)
     return PositionRef(
         id=position.id,
         number=position.number,
@@ -819,6 +842,8 @@ def _ref(
         department=names.get(position.department_id or 0, ""),
         person_name=position.person_name,
         hardware=hardware.get(position.id, 0),
+        person_oid=position.person_oid or "",
+        devices=leaving.devices if leaving else [],
     )
 
 
@@ -829,6 +854,9 @@ def preview(body: PlanIn, user: Editor, db: DbDep, directory: DirectoryDep) -> P
     plan = make_plan(db, body, index)
     names = {dept.id: dept.name for dept in _departments(db).values()}
     hardware = _hardware_counts(db, "position_id")
+    # Geräte nur dort, wo die Person die Stelle verlassen kann
+    movable = [p for item in plan.rows if item.action == ACT_MOVE for p in item.current]
+    devices = {entry.id: entry for entry in devices_of(db, [*movable, *plan.extra])}
     counts: Counter[str] = Counter()
     rows: list[PreviewRowOut] = []
     for item in plan.rows:
@@ -857,7 +885,7 @@ def preview(body: PlanIn, user: Editor, db: DbDep, directory: DirectoryDep) -> P
                 note=item.note,
                 hints=item.hints,
                 position=_ref(item.position, names, hardware) if item.position else None,
-                current=[_ref(p, names, hardware) for p in item.current],
+                current=[_ref(p, names, hardware, devices) for p in item.current],
                 free=[_ref(p, names, hardware) for p in item.free],
                 move=item.move.action if item.move else None,
                 move_position_id=item.position.id if item.move and item.position else None,
@@ -877,7 +905,7 @@ def preview(body: PlanIn, user: Editor, db: DbDep, directory: DirectoryDep) -> P
     twins = duplicate_numbers(db) if plan.extra else {}
     extra = [
         ExtraOut(
-            **_ref(p, names, hardware).model_dump(),
+            **_ref(p, names, hardware, devices).model_dump(),
             kind="konto" if p.person_oid else "name" if p.person_text.strip() else "frei",
             workplaces=used[p.id].workplaces,
             packages=used[p.id].packages,
@@ -922,8 +950,10 @@ class ApplyOut(BaseModel):
     skipped: int
     departments_created: int
     departments_renamed: int
-    # Geräte, die an verlassenen Stellen hängen (Hinweis)
-    hardware_left: int
+    # Geräte an verlassenen Stellen: in eine Rückgabe, geblieben, mitgegangen
+    devices_back: int = 0
+    devices_kept: int = 0
+    devices_moved: int = 0
     # Stellen, die nicht in der Liste stehen: Person entfernt, gelöscht, als erwartet markiert
     freed: int = 0
     deleted: int = 0
@@ -978,6 +1008,22 @@ def _occupy(db: Session, user: CurrentUser, row: InventoryPosition, item: PlanRo
     )
 
 
+def _leave(
+    db: Session,
+    user: CurrentUser,
+    row: InventoryPosition,
+    body: PlanIn,
+    done: ApplyOut,
+    target: InventoryPosition | None = None,
+    leaving: Collection[int] = (),
+) -> None:
+    """Entscheidungen zu den Geräten der Person, bevor sie die Stelle verlässt."""
+    counts = change_person(db, user, row, None, "", body.devices, target=target, leaving=leaving)
+    done.devices_back += counts.get(BACK, 0)
+    done.devices_kept += counts.get(STAYS, 0)
+    done.devices_moved += counts.get(ALONG, 0)
+
+
 def _vacate(db: Session, user: CurrentUser, row: InventoryPosition, to_number: str) -> None:
     add_staff_event(
         db, user, f"Person umgesetzt nach {to_number} (Personalliste)", position_id=row.id
@@ -995,6 +1041,8 @@ def apply(
     index, people_error = _index(db, directory)
     if people_error:
         raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=people_error)
+    # Vor dem Plan: Danach ändert kein anderer Personenwechsel mehr, was hier entschieden ist
+    lock_changes(db)
     plan = make_plan(db, body, index)
     if any(item.action == ACT_MOVE and item.move is None for item in plan.rows):
         raise HTTPException(
@@ -1019,7 +1067,6 @@ def apply(
         skipped=0,
         departments_created=0,
         departments_renamed=0,
-        hardware_left=0,
     )
     departments = _departments(db)
     # Kostenstellen: umbenennen, merken, anlegen
@@ -1057,7 +1104,6 @@ def apply(
             done.departments_created += 1
             _forget_alias(db, target.key)
     db.flush()
-    hardware = _hardware_counts(db, "position_id")
     listed = set(plan.covered)
     for item in plan.rows:
         person = item.person
@@ -1101,7 +1147,7 @@ def apply(
                     new_row = _new_position(db, user, item, target_id, person)
                 listed.add(new_row.id)
                 for old_row in item.current:
-                    done.hardware_left += hardware.get(old_row.id, 0)
+                    _leave(db, user, old_row, body, done, new_row)
                     _vacate(db, user, old_row, new_row.number)
                     # Jetzt frei: steht so nicht in der Liste
                     listed.discard(old_row.id)
@@ -1131,6 +1177,9 @@ def apply(
             "person_entfernt": done.freed,
             "geloescht": done.deleted,
             "erwartet": done.marked,
+            "geraete_rueckgabe": done.devices_back,
+            "geraete_bleiben": done.devices_kept,
+            "geraete_mitgegangen": done.devices_moved,
         },
     )
     db.commit()
@@ -1152,11 +1201,13 @@ def _extras(
             detail=f"{first.number} lässt sich nicht löschen: {used[first.id].blocker}. "
             "Wähle „Person entfernen“ oder „lassen“.",
         )
+    leaving = {p.id for p in chosen if choices[p.id] in (EXTRA_FREE, EXTRA_DELETE)}
     for position in chosen:
         action = choices[position.id]
         if action == EXTRA_FREE:
             if not position.person_oid and not position.person_text.strip():
                 continue
+            _leave(db, user, position, body, done, leaving=leaving)
             add_staff_event(
                 db,
                 user,

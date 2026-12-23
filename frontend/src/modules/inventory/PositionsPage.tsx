@@ -36,6 +36,7 @@ import { InfoTip } from "../../components/InfoTip";
 import { Link } from "../../components/Link";
 import { INVENTORY_MASTER_PATH, INVENTORY_POSITIONS_PATH } from "../../navigation";
 import { navigate } from "../../router";
+import { deviceProblems, devicesPart, PersonDevices, useLeavingDevices } from "./PersonDevices";
 import { PersonPicker } from "./PersonPicker";
 import { LocationPanel, PlaceLine } from "./PlaceInfo";
 import { DeviceList, EventPanel } from "./parts";
@@ -69,12 +70,15 @@ import { PositionPoolPanel } from "./PoolPanel";
 /** Formular für eine Stelle; beim Anlegen und Bearbeiten gleich. */
 function PositionForm({
   departments,
+  positionId = null,
   initial,
   submitLabel,
   onSave,
   onCancel,
 }: {
   departments: Department[];
+  /** vorhandene Stelle; beim Wechsel der Person fragt die Maske nach deren Geräten */
+  positionId?: number | null;
   initial: PositionInput;
   submitLabel: string;
   onSave: (body: PositionInput) => Promise<unknown>;
@@ -92,9 +96,15 @@ function PositionForm({
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [tried, setTried] = useState(false);
-  const all: Problem[] = name.trim()
-    ? []
-    : [{ id: "stelle-name", label: "Bezeichnung", text: "Trag eine Bezeichnung ein." }];
+  const changing =
+    positionId !== null && initial.person !== null && person?.oid !== initial.person.oid;
+  const leaving = useLeavingDevices(changing ? { area: "bestand", ids: [positionId] } : null);
+  const all: Problem[] = [
+    ...(name.trim()
+      ? []
+      : [{ id: "stelle-name", label: "Bezeichnung", text: "Trag eine Bezeichnung ein." }]),
+    ...deviceProblems(leaving.places, leaving.choices),
+  ];
   const problems = tried ? all : [];
 
   const onSubmit = (event: FormEvent) => {
@@ -113,6 +123,7 @@ function PositionForm({
       person_text: person ? "" : personText.trim(),
       note: note.trim(),
       outside_list: outside,
+      ...devicesPart(leaving.places, leaving.choices),
     }).catch((problem: unknown) => {
       setError(errorText(problem, "Die Stelle konnte nicht gespeichert werden."));
       setBusy(false);
@@ -192,6 +203,13 @@ function PositionForm({
             )}
           </Field>
         )}
+        <PersonDevices
+          places={leaving.places}
+          choices={leaving.choices}
+          onChange={leaving.setChoices}
+          successor={person?.name ?? personText.trim()}
+          problems={problems}
+        />
         <Field label="Notiz" hint="freiwillig" wide>
           {(control) => (
             <input
@@ -220,13 +238,13 @@ function PositionForm({
           </label>
         </fieldset>
       </div>
-      {error && (
+      {(error ?? leaving.error) && (
         <p role="alert" className="hint-box hint-bad">
-          {error}
+          {error ?? leaving.error}
         </p>
       )}
       <div className="form-actions">
-        <button type="submit" className="button button-primary" disabled={busy}>
+        <button type="submit" className="button button-primary" disabled={busy || !leaving.ready}>
           {submitLabel}
         </button>
         <button type="button" className="button button-secondary" onClick={onCancel}>
@@ -764,6 +782,7 @@ function Overview({
       {mode === "bearbeiten" && departments ? (
         <PositionForm
           departments={departments}
+          positionId={position.id}
           initial={{
             name: position.name,
             department_id: position.department_id,

@@ -25,6 +25,14 @@ from werkbank.modules.inventory.models import (
     InventoryDepartment,
     InventoryPosition,
 )
+from werkbank.modules.inventory.person_change import (
+    DEVICES_OPEN,
+    MAX_CHOICES,
+    DeviceChoice,
+    change_person,
+    lock_changes,
+    undecided,
+)
 from werkbank.modules.inventory.personnel_list import usage
 from werkbank.modules.inventory.staff import position_state, record_changes
 from werkbank.modules.licensing.api import CHANGED_HERE, _event, line, packages_label, positions_out
@@ -68,6 +76,8 @@ class BulkChange(BaseModel):
     # Neuer Wert: Paket- bzw. Abteilungs-ID als Text (leer: keine Abteilung), Text des Felds oder
     # bei „outside_list“ „ja“ (nicht in der Personalliste erwartet) bzw. „nein“
     value: str = Field(default="", max_length=200)
+    # bei „person_clear“: was je Gerät im IT-Bestand passiert
+    devices: list[DeviceChoice] = Field(default=[], max_length=MAX_CHOICES)
 
 
 class ExportIn(BaseModel):
@@ -144,10 +154,13 @@ def _plan(db: Session, body: BulkChange, rows: list[LicPosition]) -> tuple[Plan,
                 plan.add_change(row.id, row.title, before, dept.name if dept else "keine")
         return plan, dept
     if body.field == "person_clear":
+        open_devices = undecided(db, [row.stelle for row in rows], body.devices)
         for row in rows:
             before = row.person_name or row.person_text
             if row.person_oid is None and not row.person_text:
                 plan.same.append(row.id)
+            elif row.inventory_position_id in open_devices:
+                plan.add_blocked(row.id, DEVICES_OPEN)
             else:
                 plan.add_change(row.id, row.title, before, "frei")
         return plan, None
@@ -216,9 +229,13 @@ def bulk_apply(
 def _apply(
     db: Session, settings: Settings, user: CurrentUser, body: BulkChange, ip: str | None
 ) -> BulkResult:
+    if body.field == "person_clear":
+        # Vor dem Plan: Danach ändert kein anderer Wechsel mehr, was hier entschieden ist
+        lock_changes(db)
     rows = _rows(db, body)
     plan, value = _plan(db, body, rows)
     chosen = set(plan.change)
+    leaving = {row.inventory_position_id for row in rows if row.id in chosen}
     if body.action == "loeschen":
         # Spät importiert: die Prüfungen hängen am IT-Bestand
         from werkbank.modules.inventory.position_reviews import forget_positions
@@ -234,6 +251,8 @@ def _apply(
         if body.action == "loeschen":
             db.delete(row.stelle)
             continue
+        if body.field == "person_clear":
+            change_person(db, user, row.stelle, None, "", body.devices, leaving=leaving)
         state = position_state(db, row.stelle)
         if body.field == "department_id":
             dept = value if isinstance(value, InventoryDepartment) else None

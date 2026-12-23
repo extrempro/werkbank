@@ -2,6 +2,8 @@
 import { postJson } from "../../api";
 import { readPersonnelFile, type ColumnRole, type ImportCandidate } from "../licensing/api";
 
+import type { DeviceChoice, LeavingDevice, PositionDevices } from "./PersonDevices";
+
 const BASE = "/api/inventory/staff-import";
 
 export interface StaffSheet {
@@ -53,6 +55,8 @@ export interface StaffPlanIn {
   people: PersonChoice[];
   moves: MoveChoice[];
   extras?: ExtraChoice[];
+  /** Was mit den Geräten passiert, wenn eine Person ihre Stelle verlässt */
+  devices?: DeviceChoice[];
 }
 
 export interface CostCenter {
@@ -83,6 +87,9 @@ export interface PositionRef {
   department: string;
   person_name: string;
   hardware: number;
+  person_oid?: string;
+  /** Geräte, über die beim Umsetzen oder Entfernen der Person zu entscheiden ist */
+  devices?: LeavingDevice[];
 }
 
 export type StaffAction =
@@ -156,7 +163,10 @@ export interface StaffApplyResult {
   skipped: number;
   departments_created: number;
   departments_renamed: number;
-  hardware_left: number;
+  /** Geräte an verlassenen Stellen: in eine Rückgabe, geblieben, mitgegangen */
+  devices_back: number;
+  devices_kept: number;
+  devices_moved: number;
   freed: number;
   deleted: number;
   marked: number;
@@ -172,3 +182,22 @@ export const previewStaffImport = (body: StaffPlanIn): Promise<StaffPreview> =>
   postJson(`${BASE}/preview`, body);
 export const applyStaffImport = (body: StaffPlanIn): Promise<StaffApplyResult> =>
   postJson(`${BASE}/apply`, body);
+
+/** Stelle aus der Vorschau mit den Geräten, über die zu entscheiden ist (leer: keine). */
+export function leavingPlaces(refs: readonly PositionRef[]): PositionDevices[] {
+  return refs.flatMap((ref) =>
+    ref.person_oid && ref.devices?.length
+      ? [
+          {
+            id: ref.id,
+            number: ref.number,
+            name: ref.name,
+            person_oid: ref.person_oid,
+            person_name: ref.person_name,
+            devices: ref.devices,
+            others: [],
+          },
+        ]
+      : [],
+  );
+}

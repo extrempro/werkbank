@@ -26,6 +26,12 @@ import {
   type SortOption,
 } from "../../components/SortGroup";
 import { LICENSING_IMPORT_PATH, LICENSING_POSITIONS_PATH } from "../../navigation";
+import {
+  deviceProblems,
+  PersonDevices,
+  toDeviceChoices,
+  useLeavingDevices,
+} from "../inventory/PersonDevices";
 import { PersonPicker } from "../inventory/PersonPicker";
 import type { Person } from "../inventory/api";
 import {
@@ -39,6 +45,7 @@ import {
   previewCaseBulk,
   searchLicensePeople,
   setCaseTitle,
+  type CaseBulk,
   type CaseBulkAction,
   type CaseKind,
   type CaseStatus,
@@ -163,7 +170,7 @@ export function CasesPage() {
           text: errorText(problem, "Der Excel-Export ist fehlgeschlagen."),
         }),
     );
-  const bulk = useBulkRun<{ ids: number[]; action: CaseBulkAction }>({
+  const bulk = useBulkRun<CaseBulk>({
     preview: previewCaseBulk,
     apply: applyCaseBulk,
     noun,
@@ -176,6 +183,22 @@ export function CasesPage() {
     onExport: (ids) => void exportRows(ids),
     failText: "Die Vorgänge ließen sich nicht erledigen.",
   });
+  const [freeing, setFreeing] = useState(false);
+  const chosen = new Set(selection.ids);
+  const leaving = useLeavingDevices(
+    freeing && selection.count > 0
+      ? {
+          area: "lizenz",
+          ids: [
+            ...new Set(
+              cases
+                .filter((item) => item.kind === "nicht_in_liste" && chosen.has(item.id))
+                .map((item) => item.position_id),
+            ),
+          ],
+        }
+      : null,
+  );
   const review = useReviewSelection(ordered, (item) => String(item.id));
   const counts = data?.open_counts ?? {};
   const openTotal = Object.values(counts).reduce((sum, value) => sum + (value ?? 0), 0);
@@ -442,7 +465,15 @@ export function CasesPage() {
           {bulkButton("bezeichnung_behalten", "Bezeichnung der Kostenstelle behalten", "erledigt")}
           {bulkButton("ohne_konto", "Ohne Konto lassen", "erledigt")}
           {bulkButton("lassen", "So lassen", "erledigt")}
-          {bulkButton("austragen", "Person austragen", "erledigt", true)}
+          <button
+            type="button"
+            className="button button-secondary"
+            aria-expanded={freeing}
+            disabled={bulk.busy}
+            onClick={() => setFreeing(!freeing)}
+          >
+            Person austragen
+          </button>
           <button
             type="button"
             className="button button-secondary"
@@ -451,6 +482,48 @@ export function CasesPage() {
             Auswahl exportieren
           </button>
         </SelectionBar>
+      )}
+      {status === "offen" && freeing && selection.count > 0 && (
+        <div className="actions bulk-edit" role="group" aria-label="Personen austragen">
+          <PersonDevices
+            places={leaving.places}
+            choices={leaving.choices}
+            onChange={leaving.setChoices}
+            leaving={leaving.places.map((place) => place.id)}
+            disabled={bulk.busy}
+          />
+          {leaving.error && (
+            <p role="alert" className="hint-box hint-bad">
+              {leaving.error}
+            </p>
+          )}
+          <button
+            type="button"
+            className="button button-primary"
+            disabled={
+              bulk.busy ||
+              !leaving.ready ||
+              deviceProblems(leaving.places, leaving.choices).length > 0
+            }
+            onClick={() =>
+              bulk.run(
+                {
+                  ids: selection.ids,
+                  action: "austragen",
+                  devices: toDeviceChoices(leaving.places, leaving.choices),
+                },
+                {
+                  title: `Person austragen: ${noun(selection.count)}?`,
+                  action: "{n} erledigen",
+                  verb: "erledigt",
+                  danger: true,
+                },
+              )
+            }
+          >
+            Vorschau und bestätigen
+          </button>
+        </div>
       )}
       {review.current && (
         <CaseDetail
@@ -730,20 +803,40 @@ function TitleDecision({ item, busy, run }: { item: LicenseCase; busy: boolean; 
 }
 
 function MissingDecision({ item, busy, run }: { item: LicenseCase; busy: boolean; run: Run }) {
+  const leaving = useLeavingDevices({ area: "lizenz", ids: [item.position_id] });
+  const open = deviceProblems(leaving.places, leaving.choices).length;
   return (
-    <div className="actions">
-      <ConfirmButton
-        className="button button-primary"
+    <>
+      <PersonDevices
+        places={leaving.places}
+        choices={leaving.choices}
+        onChange={leaving.setChoices}
         disabled={busy}
-        confirm={{
-          title: "Person austragen?",
-          text: "Die Person wird von der Stelle genommen. Die Stelle bleibt mit ihren Paketen und ist danach frei.",
-          action: "Austragen",
-        }}
-        onConfirm={() => run(() => freeCasePosition(item.id), "Person ausgetragen, Stelle frei.")}
-      >
-        Person austragen
-      </ConfirmButton>
-    </div>
+      />
+      {leaving.error && (
+        <p role="alert" className="hint-box hint-bad">
+          {leaving.error}
+        </p>
+      )}
+      <div className="actions">
+        <ConfirmButton
+          className="button button-primary"
+          disabled={busy || !leaving.ready || open > 0}
+          confirm={{
+            title: "Person austragen?",
+            text: "Die Person wird von der Stelle genommen. Die Stelle bleibt mit ihren Paketen und ist danach frei.",
+            action: "Austragen",
+          }}
+          onConfirm={() =>
+            run(
+              () => freeCasePosition(item.id, toDeviceChoices(leaving.places, leaving.choices)),
+              "Person ausgetragen, Stelle frei.",
+            )
+          }
+        >
+          Person austragen
+        </ConfirmButton>
+      </div>
+    </>
   );
 }

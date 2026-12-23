@@ -70,6 +70,13 @@ from werkbank.modules.inventory.people import (
     PeopleFinder,
     get_people_finder,
 )
+from werkbank.modules.inventory.person_change import (
+    MAX_CHOICES,
+    DeviceChoice,
+    PositionDevices,
+    change_person,
+    devices_of,
+)
 from werkbank.modules.inventory.personnel_list import last_list_at, list_status, usage
 from werkbank.modules.inventory.places import room_place
 
@@ -165,6 +172,8 @@ class PositionIn(BaseModel):
     note: str = Field(default="", max_length=500)
     # Steht absichtlich nicht in der Personalliste; None: unverändert
     outside_list: bool | None = None
+    # Beim Wechsel der Person: was je Gerät passiert (`person_change`)
+    devices: list[DeviceChoice] = Field(default=[], max_length=MAX_CHOICES)
 
     @field_validator("name", "note", "staff_group", "person_text")
     @classmethod
@@ -1089,6 +1098,14 @@ def update_position(
 ) -> PositionOut:
     row = _position(db, position_id)
     department = _department(db, body.department_id)
+    devices = change_person(
+        db,
+        user,
+        row,
+        body.person.oid if body.person else None,
+        body.person.name if body.person else body.person_text,
+        body.devices,
+    )
     before = _position_details(row)
     state = position_state(db, row)
     if body.outside_list is not None:
@@ -1110,11 +1127,21 @@ def update_position(
             "stelle_geaendert",
             "stelle",
             row.id,
-            {"vorher": before, "nachher": _position_details(row)},
+            {
+                "vorher": before,
+                "nachher": _position_details(row),
+                **({"geraete": devices} if devices else {}),
+            },
         )
     db.commit()
     db.refresh(row)
     return position_out(db, row)
+
+
+@router.get("/positions/{position_id}/devices")
+def read_position_devices(position_id: ObjectId, user: Reader, db: DbDep) -> PositionDevices | None:
+    """Geräte der Person an der Stelle, über die ein Wechsel entscheidet; None: keine."""
+    return next(iter(devices_of(db, [_position(db, position_id)])), None)
 
 
 @router.delete("/positions/{position_id}")
