@@ -7887,7 +7887,7 @@ td > .budget-row-actions {
 .project-task-text {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: var(--abstand-3);
   min-height: 44px;
 }
 
@@ -7909,7 +7909,7 @@ td > .budget-row-actions {
 .project-people li {
   display: flex;
   align-items: flex-start;
-  gap: 10px;
+  gap: var(--abstand-3);
 }
 
 .project-people li {
@@ -8037,7 +8037,7 @@ td > .budget-row-actions {
 .project-row {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: var(--abstand-3);
   margin: 0;
   padding: var(--abstand-3) 14px;
   border: 1px solid var(--farbe-rand);
@@ -8147,7 +8147,7 @@ td > .budget-row-actions {
 .project-pick-list {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: var(--abstand-2);
   margin: 0;
   padding: 0;
   border: 0;
@@ -8222,7 +8222,7 @@ td > .budget-row-actions {
 .project-role-legend {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
-  gap: 10px;
+  gap: var(--abstand-3);
   margin: var(--abstand-3) 0 0;
 }
 
@@ -16198,7 +16198,7 @@ button.ticket-file-thumb {
 
 .doku-new {
   margin: var(--abstand-1) 10px var(--abstand-2);
-  gap: 6px;
+  gap: var(--abstand-2);
 }
 
 .doku-tree-list {
@@ -16248,7 +16248,7 @@ button.doku-tree-toggle:hover {
   min-width: 0;
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--abstand-2);
   min-height: max(36px, calc(36px * var(--nav-scale)));
   padding: var(--abstand-1) var(--abstand-2);
   border-radius: 8px;
@@ -16297,7 +16297,7 @@ button.doku-tree-toggle:hover {
 }
 
 .doku-phone-pages {
-  gap: 6px;
+  gap: var(--abstand-2);
   margin-bottom: var(--abstand-3);
 }
 
@@ -16319,7 +16319,7 @@ button.doku-tree-toggle:hover {
 .doku-title {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: var(--abstand-3);
   margin: var(--abstand-1) 0 0;
   font-size: 1.75rem;
   overflow-wrap: anywhere;
@@ -16354,7 +16354,7 @@ button.doku-tree-toggle:hover {
 }
 
 .doku-head-actions .button {
-  gap: 6px;
+  gap: var(--abstand-2);
 }
 
 .doku-save {
@@ -16418,14 +16418,14 @@ button.doku-tree-toggle:hover {
 
 .doku-side-panel {
   display: grid;
-  gap: 10px;
+  gap: var(--abstand-3);
   padding: var(--abstand-4);
 }
 
 .doku-side-panel h2 {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--abstand-2);
   margin: 0;
   font-size: 1rem;
 }
@@ -16435,7 +16435,7 @@ button.doku-tree-toggle:hover {
 }
 
 .doku-danger {
-  gap: 6px;
+  gap: var(--abstand-2);
   color: var(--farbe-bad-text);
 }
 
@@ -16633,7 +16633,7 @@ img.ProseMirror-separator {
 }
 
 .doku-tabletools {
-  gap: 6px 14px;
+  gap: var(--abstand-2) var(--abstand-4);
   background: var(--farbe-grund);
 }
 
@@ -16719,7 +16719,7 @@ img.ProseMirror-separator {
 .doku-table-picker {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: var(--abstand-3);
   padding: 14px;
 }
 
@@ -16752,7 +16752,7 @@ img.ProseMirror-separator {
   z-index: 15;
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 6px;
+  gap: var(--abstand-2);
   padding: var(--abstand-2) 10px;
   border-top: 1px solid var(--farbe-rand);
   background: var(--farbe-flaeche);
@@ -16907,7 +16907,7 @@ img.ProseMirror-separator {
   position: relative;
   z-index: 6;
   display: grid;
-  gap: 6px;
+  gap: var(--abstand-2);
   max-width: 22rem;
   margin: var(--abstand-2) var(--abstand-3);
   padding: var(--abstand-2);
@@ -17085,7 +17085,7 @@ img.ProseMirror-separator {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 6px 10px;
+  gap: var(--abstand-2) var(--abstand-3);
   padding: var(--abstand-1) 6px var(--abstand-1) var(--abstand-3);
   border-bottom: 1px solid var(--farbe-rand);
   background: var(--farbe-flaeche);
@@ -17115,7 +17115,7 @@ img.ProseMirror-separator {
 .doku-code-copy {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--abstand-2);
   min-height: 32px;
   min-width: 44px;
   margin-left: auto;
@@ -17409,7 +17409,7 @@ img.ProseMirror-separator {
 .doku-choice legend {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--abstand-2);
   margin-bottom: var(--abstand-1);
   font-weight: 600;
 }
@@ -17417,7 +17417,7 @@ img.ProseMirror-separator {
 .doku-choice label {
   display: flex;
   align-items: flex-start;
-  gap: 10px;
+  gap: var(--abstand-3);
   padding: 10px var(--abstand-3);
   border: 1px solid var(--farbe-rand);
   border-radius: 10px;
@@ -17462,7 +17462,7 @@ img.ProseMirror-separator {
 
 .doku-picker {
   display: grid;
-  gap: 6px;
+  gap: var(--abstand-2);
   font-size: 0.875rem;
   font-weight: 600;
 }
@@ -17489,7 +17489,7 @@ img.ProseMirror-separator {
 
 .doku-space-members {
   display: grid;
-  gap: 10px;
+  gap: var(--abstand-3);
   padding-top: var(--abstand-3);
   border-top: 1px solid var(--farbe-trenner);
 }
@@ -18278,7 +18278,7 @@ img.ProseMirror-separator {
 .doku-ref {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--abstand-2);
   max-width: 100%;
   min-height: 28px;
   margin: 1px 0;
@@ -18350,7 +18350,7 @@ a.doku-ref:focus-visible {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--abstand-1) 10px;
+  gap: var(--abstand-1) var(--abstand-3);
   padding: var(--abstand-2) var(--abstand-3);
   background: var(--farbe-auswahl);
 }
@@ -18394,7 +18394,7 @@ a.doku-ref:focus-visible {
 
 .doku-picker {
   display: grid;
-  gap: 10px;
+  gap: var(--abstand-3);
   margin: var(--abstand-2) var(--abstand-3);
   padding: var(--abstand-3);
   border: 1px solid var(--farbe-rand-stark);
@@ -18436,7 +18436,7 @@ a.doku-ref:focus-visible {
 .doku-picker-kinds {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: var(--abstand-2);
   margin: 0;
   padding: 0;
   border: 0;
@@ -18451,7 +18451,7 @@ a.doku-ref:focus-visible {
 
 .doku-picker-hits {
   display: grid;
-  gap: 6px;
+  gap: var(--abstand-2);
   margin: 0;
   padding: 0;
   list-style: none;
@@ -18501,12 +18501,12 @@ a.doku-ref:focus-visible {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
+  gap: var(--abstand-2);
 }
 
 .doku-threads {
   display: grid;
-  gap: 10px;
+  gap: var(--abstand-3);
   margin: 0;
   padding: 0;
   list-style: none;
@@ -18569,7 +18569,7 @@ button.doku-thread-quote {
 .doku-comment-form,
 .doku-mention {
   display: grid;
-  gap: 6px;
+  gap: var(--abstand-2);
 }
 
 .doku-mention label {
@@ -21019,7 +21019,7 @@ textarea.field-control {
 .doku-tree-new-row {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--abstand-2);
 }
 
 .doku-tree-new-row .field-control {
@@ -21102,7 +21102,7 @@ textarea.field-control {
 }
 
 .doku-vault-open {
-  gap: 6px;
+  gap: var(--abstand-2);
 }
 
 .doku-vault-open .icon {
@@ -21113,7 +21113,7 @@ textarea.field-control {
 .doku-vault-tools {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: var(--abstand-2);
 }
 
 .doku-vault-empty {
@@ -22445,13 +22445,13 @@ body.is-resizing * {
 .doku-home {
   display: flex;
   flex-direction: column;
-  gap: 20px;
+  gap: var(--abstand-5);
 }
 
 .doku-home-head {
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: var(--abstand-4);
   padding: 20px var(--abstand-5);
 }
 
@@ -22470,7 +22470,7 @@ body.is-resizing * {
 .doku-home-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr));
-  gap: 20px;
+  gap: var(--abstand-5);
 }
 
 .doku-home-card {
@@ -22591,7 +22591,7 @@ body.is-resizing * {
 .doku-home-space h3 {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: var(--abstand-3);
   margin: 0;
   font-size: 1rem;
 }
@@ -22620,7 +22620,7 @@ body.is-resizing * {
 
 .doku-home-space-tags {
   display: flex;
-  gap: 6px;
+  gap: var(--abstand-2);
 }
 
 /* Lizenzverwaltung: Dienste eines Pakets und Verlauf einer Stelle */
@@ -23196,7 +23196,7 @@ body.is-resizing * {
 .doku-version-authors {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--abstand-1) 10px;
+  gap: var(--abstand-1) var(--abstand-3);
 }
 
 /* Partner: angehefteter Kopf ohne eigenen Scrollrahmen; Köpfe und Aktionen dürfen umbrechen,
@@ -24479,7 +24479,7 @@ button.schedule-list-open {
 .doku-box-toggle {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--abstand-2);
   min-height: 32px;
   padding: 0 var(--abstand-1) 0 0;
   border: 0;
@@ -24505,7 +24505,7 @@ button.schedule-list-open {
 
 .doku-comments-body {
   display: grid;
-  gap: 10px;
+  gap: var(--abstand-3);
 }
 
 .doku-toc-list {

@@ -40,6 +40,25 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.307.3",
+    date: "2026-12-23",
+    summary: "In Doku und IT-Projekten sind Abstände einheitlicher.",
+    sections: [
+      {
+        area: "Doku",
+        entries: [
+          "Abstände auf der Startseite, im Seitenbaum, in der Seitenleiste, bei Kommentaren, Versionen und in den Werkzeugen für Tabellen und Code folgen jetzt einheitlichen Stufen. Einiges steht dadurch etwas luftiger.",
+        ],
+      },
+      {
+        area: "IT-Projekte",
+        entries: [
+          "Abstände bei Aufgaben, Personen und in der Projektliste folgen jetzt einheitlichen Stufen.",
+        ],
+      },
+    ],
+  },
+  {
     version: "0.307.2",
     date: "2026-12-23",
     summary: "Knöpfe nur mit Symbol sehen überall gleich aus und sind leichter zu treffen.",
