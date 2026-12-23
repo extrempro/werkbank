@@ -64,6 +64,7 @@ from werkbank.modules.software.common import (
     single_line,
     unprocessable,
 )
+from werkbank.modules.software.follow import lock_groups
 from werkbank.modules.software.models import (
     ACQUISITIONS,
     BUDGET_LINKS,
@@ -297,6 +298,8 @@ class QuotaOut(BaseModel):
     valid_until: date | None
     note: str
     assigned: int
+    # Wer die Nutzerliste führt: hand oder gruppe
+    leader: str
 
 
 class SoftwareContactOut(ContactPersonOut):
@@ -519,6 +522,7 @@ def quota_outs(db: Session, row: Software, quotas: list[SoftwareQuota]) -> list[
                 valid_until=quota.valid_until,
                 note=quota.note,
                 assigned=counts.get(quota.id, 0),
+                leader=quota.leader,
             )
         )
     return result
@@ -1109,6 +1113,7 @@ def remove_quota(
     quota = _quota(db, row.id, quota_id)
     if not row.is_package:
         raise unprocessable("Das Kontingent einer einzelnen Software lässt sich nicht entfernen.")
+    lock_groups(db, row.id)
     users = _count(db, SoftwareUser, SoftwareUser.quota_id, quota.id)
     name = quota.name
     for component in db.scalars(

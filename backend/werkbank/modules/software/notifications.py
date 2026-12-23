@@ -4,6 +4,7 @@ Empfänger sind Personen mit „Software verwalten“. Software außer Betrieb m
 Titel nennen die Software, aber keine Personen.
 """
 
+from collections import Counter
 from collections.abc import Iterable
 from datetime import datetime
 
@@ -16,8 +17,15 @@ from werkbank.core.notifications import Event
 from werkbank.modules.budget.contracts import is_running, notice_deadline
 from werkbank.modules.budget.models import BudgetContract
 from werkbank.modules.software.lifecycle_api import credentials_for
-from werkbank.modules.software.models import STATUS_RETIRED, Software
+from werkbank.modules.software.models import (
+    STATUS_RETIRED,
+    Software,
+    SoftwareGroup,
+    SoftwarePersonChange,
+    SoftwareQuota,
+)
 from werkbank.modules.software.reconcile import mismatches
+from werkbank.modules.software.sync import GROUP_GONE
 from werkbank.modules.tenant.credentials import (
     KIND_CERTIFICATE,
     LEVEL_EXPIRED,
@@ -90,6 +98,51 @@ def software_notifications(db: Session, settings: Settings, now: datetime) -> It
             key=f"{found.software_id}:{found.key}",
             title=f"{names[found.software_id]}: neue Abweichung mit Entra ({found.quota_name})",
             link=_link_id(found.software_id),
+        )
+
+    # Kontingente, die der Gruppe folgen: je Abgleich eine Meldung, ohne Namen
+    quotas = {
+        quota.id: quota
+        for quota in db.scalars(select(SoftwareQuota).where(SoftwareQuota.software_id.in_(names)))
+    }
+    batches: dict[tuple[int, datetime], Counter[str]] = {}
+    for change in db.scalars(
+        select(SoftwarePersonChange).where(
+            SoftwarePersonChange.quota_id.in_(quotas), SoftwarePersonChange.pending.is_(True)
+        )
+    ):
+        batches.setdefault((change.quota_id, change.at), Counter())[change.kind] += 1
+    for (quota_id, at), counts in batches.items():
+        quota = quotas[quota_id]
+        parts = [f"{counts['zugang']} dazu"] if counts["zugang"] else []
+        parts += [f"{counts['abgang']} weg"] if counts["abgang"] else []
+        yield Event(
+            kind="software.gruppe",
+            key=f"{quota_id}:{at.isoformat()}",
+            title=f"{names[quota.software_id]}: {', '.join(parts)} in der Gruppe ({quota.name})",
+            link=f"{_link_id(quota.software_id)}?kontingent={quota_id}",
+        )
+    for quota in quotas.values():
+        if quota.leader == "gruppe" and quota.empty_since is not None:
+            yield Event(
+                kind="software.gruppe",
+                key=f"{quota.id}:leer:{quota.empty_since.isoformat()}",
+                title=f"{names[quota.software_id]}: Gruppe ist plötzlich leer ({quota.name})",
+                link=f"{_link_id(quota.software_id)}?kontingent={quota.id}",
+            )
+    for group in db.scalars(
+        select(SoftwareGroup).where(
+            SoftwareGroup.quota_id.in_([q.id for q in quotas.values() if q.leader == "gruppe"]),
+            SoftwareGroup.purpose == "lizenz",
+            SoftwareGroup.sync_error == GROUP_GONE,
+        )
+    ):
+        quota = quotas[group.quota_id or 0]
+        yield Event(
+            kind="software.gruppe",
+            key=f"{quota.id}:fehlt:{group.id}",
+            title=f"{names[quota.software_id]}: Gruppe gibt es in Entra nicht mehr ({quota.name})",
+            link=f"{_link_id(quota.software_id)}?kontingent={quota.id}",
         )
 
 

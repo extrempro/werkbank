@@ -21,7 +21,6 @@ from werkbank.core.audit import write_audit
 from werkbank.core.bulk import MAX_IDS, BulkPreview, BulkResult, Plan
 from werkbank.core.bulk_jobs import register_bulk, run_bulk
 from werkbank.core.deps import DbDep, SettingsDep
-from werkbank.core.models import User
 from werkbank.core.roles import Role
 from werkbank.core.sessions import CurrentUser, now_utc
 from werkbank.core.xlsx import Sheet, as_cell, download
@@ -40,12 +39,20 @@ from werkbank.modules.software.common import (
     single_line,
     unprocessable,
 )
+from werkbank.modules.software.follow import LEADER_GROUP, Actor, actor_of, confirm, record
 from werkbank.modules.software.models import (
     SoftwareDecision,
+    SoftwarePersonChange,
     SoftwareQuota,
     SoftwareUser,
 )
-from werkbank.modules.software.reconcile import KINDS, Mismatch, mismatches, quota_groups
+from werkbank.modules.software.reconcile import (
+    KINDS,
+    Mismatch,
+    mismatches,
+    pending_changes,
+    quota_groups,
+)
 
 router = APIRouter(prefix="/api/software/{software_id}/quotas/{quota_id}/persons")
 
@@ -55,11 +62,13 @@ ADD_MAX = 100
 SINCE_MIN = date(1990, 1, 1)
 BULK_NAME = "software.personen"
 
-Action = Literal["in_liste", "aus_liste", "verschieben", "bewusst", "wieder_oeffnen"]
+Action = Literal["in_liste", "aus_liste", "verschieben", "bewusst", "wieder_oeffnen", "bestaetigen"]
 # So lang wie die Spalte; Objekt-IDs aus Entra haben 36 Zeichen
 OID_MAX = 36
 Oid = Annotated[str, Field(pattern=OID_PATTERN, max_length=OID_MAX)]
 OidPath = Annotated[str, Path(pattern=OID_PATTERN, max_length=OID_MAX)]
+
+CHANGE_LABELS = {"zugang": "neu in der Gruppe", "abgang": "nicht mehr in der Gruppe"}
 
 STATUS_LABELS = {
     "passt": "passt",
@@ -85,10 +94,24 @@ class Person:
     groups: tuple[str, ...]
     entra_state: str
     issues: list[Mismatch] = field(default_factory=list)
+    # Zu- oder Abgang aus der Gruppe, der noch zu bestätigen ist
+    change: SoftwarePersonChange | None = None
+
+    @property
+    def undecided(self) -> bool:
+        return any(not issue.decided for issue in self.issues)
+
+    @property
+    def labels(self) -> list[tuple[str, str]]:
+        """Was zu dieser Person zu klären ist: Art und Beschriftung."""
+        found = [(issue.kind, KINDS[issue.kind]) for issue in self.issues]
+        if self.change is not None:
+            found.insert(0, (self.change.kind, CHANGE_LABELS[self.change.kind]))
+        return found
 
     @property
     def status(self) -> str:
-        if any(not issue.decided for issue in self.issues):
+        if self.change is not None or self.undecided:
             return "offen"
         if self.issues:
             return "bewusst"
@@ -129,6 +152,19 @@ def persons_of(db: Session, quota: SoftwareQuota) -> dict[str, Person]:
     for issue in mismatches(db, [quota.software_id]):
         if issue.quota_id == quota.id:
             result[issue.oid].issues.append(issue)
+    for (_, oid), change in pending_changes(db, [quota.id]).items():
+        if oid not in result:
+            # Nicht mehr in der Gruppe: zählt nicht mehr, steht aber bis zur Bestätigung da
+            result[oid] = Person(
+                oid=oid,
+                name=change.name,
+                upn=change.upn,
+                entry=None,
+                in_group=False if comparable else None,
+                groups=(),
+                entra_state="aktiv",
+            )
+        result[oid].change = change
     return dict(sorted(result.items(), key=lambda pair: (pair[1].title.casefold(), pair[0])))
 
 
@@ -183,6 +219,10 @@ class PersonOut(BaseModel):
 
 class PersonsOut(BaseModel):
     quota_id: int
+    # hand oder gruppe
+    leader: str
+    # Seit wann die Gruppe leer ist, obwohl noch Personen in der Liste stehen
+    empty_since: datetime | None
     # abgeglichen, keine_gruppe oder fehler
     compare: str
     groups: list[str]
@@ -192,13 +232,13 @@ class PersonsOut(BaseModel):
     items: list[PersonOut]
 
 
-def _usage(quota: SoftwareQuota, count: int) -> str:
+def usage_after(quota: SoftwareQuota, count: int) -> str:
     """„Danach sind …“; mit Hinweis, wenn es mehr sind, als das Kontingent hat."""
     of = "" if quota.quantity is None else f" von {quota.quantity}"
     return f"Danach sind in „{quota.name}“ {count}{of} vergeben."
 
 
-def _over(quota: SoftwareQuota, count: int) -> str:
+def over_text(quota: SoftwareQuota, count: int) -> str:
     if quota.quantity is None or count <= quota.quantity:
         return ""
     return f"Das sind {count - quota.quantity} mehr, als das Kontingent hat."
@@ -215,14 +255,30 @@ def _actions(person: Person, quota: SoftwareQuota, others: bool, assigned: int) 
             )
         ]
     actions: list[ActionOut] = []
-    if person.entry is None:
+    if person.change is not None:
+        actions.append(
+            ActionOut(
+                key="bestaetigen",
+                label="Bestätigen",
+                result=(
+                    f"{person.title} bleibt in der Liste und zählt nicht mehr als „Zu klären“."
+                    if person.entry is not None
+                    else f"{person.title} steht danach nicht mehr hier, nur noch im Verlauf. "
+                    "„Seit“ und Notiz gehen verloren."
+                ),
+            )
+        )
+    if quota.leader == LEADER_GROUP or (person.entry is None and not person.in_group):
+        # Wer in der Liste steht, bestimmt hier die Gruppe
+        pass
+    elif person.entry is None:
         actions.append(
             ActionOut(
                 key="in_liste",
                 label="In die Liste aufnehmen",
                 result=(
                     f"{person.title} steht danach in der Liste und belegt eine Lizenz. "
-                    f"{_usage(quota, assigned + 1)} {_over(quota, assigned + 1)}"
+                    f"{usage_after(quota, assigned + 1)} {over_text(quota, assigned + 1)}"
                 ).strip(),
             )
         )
@@ -251,7 +307,7 @@ def _actions(person: Person, quota: SoftwareQuota, others: bool, assigned: int) 
                     result=f"{person.title} steht danach im gewählten Kontingent.",
                 )
             )
-    if person.status == "offen":
+    if person.undecided:
         actions.append(
             ActionOut(
                 key="bewusst",
@@ -284,7 +340,7 @@ def _person_out(
         position=position,
         department=department,
         status=person.status,
-        issues=[IssueOut(kind=i.kind, label=KINDS[i.kind]) for i in person.issues],
+        issues=[IssueOut(kind=kind, label=label) for kind, label in person.labels],
         reason=decided.reason if decided else "",
         decided_by_oid=decided.decided_by_oid if decided else "",
         decided_by_name=decided.decided_by_name if decided else "",
@@ -293,7 +349,9 @@ def _person_out(
     )
 
 
-def _quota(db: Session, software_id: int, quota_id: int, *, lock: bool = False) -> SoftwareQuota:
+def load_quota(
+    db: Session, software_id: int, quota_id: int, *, lock: bool = False
+) -> SoftwareQuota:
     load_software(db, software_id)
     quota = db.get(SoftwareQuota, quota_id, with_for_update=lock, populate_existing=lock)
     if quota is None or quota.software_id != software_id:
@@ -303,7 +361,7 @@ def _quota(db: Session, software_id: int, quota_id: int, *, lock: bool = False) 
 
 @router.get("")
 def list_persons(software_id: SoftwareId, quota_id: ItemId, user: Reader, db: DbDep) -> PersonsOut:
-    quota = _quota(db, software_id, quota_id)
+    quota = load_quota(db, software_id, quota_id)
     persons = persons_of(db, quota)
     positions = positions_of(db, set(persons))
     groups = quota_groups(db, [quota.id])[quota.id]
@@ -318,6 +376,8 @@ def list_persons(software_id: SoftwareId, quota_id: ItemId, user: Reader, db: Db
     assigned = sum(1 for person in persons.values() if person.entry is not None)
     return PersonsOut(
         quota_id=quota.id,
+        leader=quota.leader,
+        empty_since=quota.empty_since,
         compare=groups.state,
         groups=[g.name or g.group_oid for g in groups.groups],
         failed_groups=[
@@ -377,7 +437,7 @@ def _check_room(db: Session, quota: SoftwareQuota, more: int) -> None:
         raise unprocessable(f"Eine Liste hat höchstens {USERS_MAX} Personen.")
 
 
-def _check_not_cleared(db: Session, software_id: int) -> None:
+def check_not_cleared(db: Session, software_id: int) -> None:
     """Nach dem Leeren (12 Monate außer Betrieb) kommen keine Personen mehr dazu."""
     if load_software(db, software_id).users_cleared_at is not None:
         raise conflict("Die Software ist außer Betrieb und ihre Liste geleert.")
@@ -392,7 +452,15 @@ def _forget_decisions(db: Session, quota_id: int, oids: set[str]) -> None:
     )
 
 
-def _audit(
+def _check_by_hand(quota: SoftwareQuota) -> None:
+    if quota.leader == LEADER_GROUP:
+        raise conflict(
+            f"„{quota.name}“ folgt der Gruppe. Ändere die Mitglieder in Entra, "
+            "der nächste Abgleich übernimmt es."
+        )
+
+
+def audit_software(
     db: Session,
     user: CurrentUser,
     ip: str | None,
@@ -422,8 +490,9 @@ def add_persons(
     db: DbDep,
 ) -> BulkResult:
     """Nimmt Personen in die Liste auf; wer schon drinsteht, bleibt unverändert."""
-    quota = _quota(db, software_id, quota_id, lock=True)
-    _check_not_cleared(db, software_id)
+    quota = load_quota(db, software_id, quota_id, lock=True)
+    check_not_cleared(db, software_id)
+    _check_by_hand(quota)
     wanted = {person.oid.lower(): person for person in body.people}
     known = set(
         db.scalars(
@@ -440,6 +509,8 @@ def add_persons(
             else "Alle Personen stehen schon in der Liste."
         )
     _check_room(db, quota, len(new))
+    now = now_utc()
+    actor = actor_of(db, user)
     for oid, person in new.items():
         db.add(
             SoftwareUser(
@@ -451,8 +522,12 @@ def add_persons(
                 note=body.note,
             )
         )
+        record(
+            db, quota.id, person.model_copy(update={"oid": oid}), "zugang", "hand", now, by=actor
+        )
     _forget_decisions(db, quota.id, set(new))
-    _audit(
+    confirm(db, quota.id, set(new), actor, now)
+    audit_software(
         db,
         user,
         client_ip(request),
@@ -475,7 +550,7 @@ def update_person(
     db: DbDep,
 ) -> BulkResult:
     """„Seit“ und Notiz einer Person der Liste."""
-    quota = _quota(db, software_id, quota_id, lock=True)
+    quota = load_quota(db, software_id, quota_id, lock=True)
     entry = db.scalar(
         select(SoftwareUser).where(
             SoftwareUser.quota_id == quota.id, SoftwareUser.oid == oid.lower()
@@ -485,7 +560,7 @@ def update_person(
         raise not_found()
     entry.since = body.since
     entry.note = body.note
-    _audit(
+    audit_software(
         db,
         user,
         client_ip(request),
@@ -549,6 +624,7 @@ def _target(db: Session, quota: SoftwareQuota, body: DecisionIn) -> SoftwareQuot
     target = db.get(SoftwareQuota, body.target_quota_id)
     if target is None or target.software_id != quota.software_id:
         raise unprocessable("Dieses Kontingent gibt es bei der Software nicht.")
+    _check_by_hand(target)
     return target
 
 
@@ -556,7 +632,9 @@ def _prepare(db: Session, quota: SoftwareQuota, body: DecisionIn, oids: list[str
     if body.action == "bewusst" and not body.reason:
         raise unprocessable("Bitte gib einen Grund an.")
     if body.action == "in_liste":
-        _check_not_cleared(db, quota.software_id)
+        check_not_cleared(db, quota.software_id)
+    if body.action in ("in_liste", "aus_liste", "verschieben"):
+        _check_by_hand(quota)
     target = _target(db, quota, body)
     persons = persons_of(db, quota)
     order = [persons.get(oid) for oid in dict.fromkeys(oid.lower() for oid in oids)]
@@ -571,8 +649,18 @@ def _prepare(db: Session, quota: SoftwareQuota, body: DecisionIn, oids: list[str
             plan.add_blocked(index, "steht hier nicht mehr")
             continue
         listed = person.entry is not None
-        before = ", ".join(KINDS[i.kind] for i in person.issues) or STATUS_LABELS[person.status]
-        if body.action == "wieder_oeffnen":
+        before = ", ".join(label for _, label in person.labels) or STATUS_LABELS[person.status]
+        if body.action == "bestaetigen":
+            if person.change is None:
+                plan.add_blocked(index, "hier ist nichts zu bestätigen")
+            else:
+                plan.add_change(
+                    index,
+                    person.title,
+                    CHANGE_LABELS[person.change.kind],
+                    "in der Liste" if listed else "nur noch im Verlauf",
+                )
+        elif body.action == "wieder_oeffnen":
             if person.status == "bewusst":
                 plan.add_change(index, person.title, STATUS_LABELS["bewusst"], "zu klären")
             else:
@@ -582,13 +670,15 @@ def _prepare(db: Session, quota: SoftwareQuota, body: DecisionIn, oids: list[str
         elif body.action == "bewusst":
             if person.status == "bewusst":
                 plan.same.append(index)
-            elif person.status == "offen":
+            elif person.undecided:
                 plan.add_change(index, person.title, before, STATUS_LABELS["bewusst"])
             else:
                 plan.add_blocked(index, "hier ist nichts zu klären")
         elif body.action == "in_liste":
             if listed:
                 plan.same.append(index)
+            elif not person.in_group:
+                plan.add_blocked(index, "ist nicht mehr in der Gruppe")
             else:
                 plan.add_change(index, person.title, before, "in der Liste")
         elif body.action == "aus_liste":
@@ -613,20 +703,45 @@ def _outlook(db: Session, quota: SoftwareQuota, prepared: Prepared, action: str)
     if action not in ("in_liste", "aus_liste", "verschieben") or not changed:
         return "", ""
     after = _count(db, goal.id) + (-changed if action == "aus_liste" else changed)
-    note = _usage(goal, after)
+    note = usage_after(goal, after)
     if action == "in_liste":
-        return note, _over(goal, after)
+        return note, over_text(goal, after)
     still = sum(1 for person in prepared.chosen if person.in_group)
     if still:
         note += (
             f" Noch in der Gruppe: {still}. Nimm sie auch in Entra heraus, "
             "sonst stehen sie hier unter „Zu klären“."
         )
-    return note, "" if action == "aus_liste" else _over(goal, after)
+    return note, "" if action == "aus_liste" else over_text(goal, after)
 
 
-def _decider_oid(db: Session, user: CurrentUser) -> str:
-    return (db.scalar(select(User.entra_oid).where(User.id == user.user_id)) or "").lower()
+def _write_history(
+    db: Session,
+    quota: SoftwareQuota,
+    body: DecisionIn,
+    prepared: Prepared,
+    actor: Actor,
+    now: datetime,
+) -> None:
+    """Verlauf je Person; „Bestätigen“ steht am bestätigten Zu- oder Abgang selbst."""
+    kinds = {
+        "in_liste": "zugang",
+        "aus_liste": "abgang",
+        "verschieben": "verschoben_weg",
+        "bewusst": "bewusst",
+        "wieder_oeffnen": "wieder_offen",
+    }
+    kind = kinds.get(body.action)
+    if kind is None:
+        return
+    target = prepared.target
+    detail = target.name if target else body.reason if body.action == "bewusst" else ""
+    for person in prepared.chosen:
+        record(db, quota.id, person, kind, "hand", now, detail=detail, by=actor)
+        if target is not None:
+            record(
+                db, target.id, person, "verschoben_hin", "hand", now, detail=quota.name, by=actor
+            )
 
 
 def _execute(
@@ -640,6 +755,11 @@ def _execute(
     """Führt die Entscheidung für die gewählten Personen aus (ohne Commit)."""
     chosen = prepared.chosen
     oids = {person.oid for person in chosen}
+    now = now_utc()
+    actor = actor_of(db, user)
+    _write_history(db, quota, body, prepared, actor, now)
+    if body.action in ("bestaetigen", "in_liste", "aus_liste", "verschieben"):
+        confirm(db, quota.id, oids, actor, now)
     if body.action == "in_liste":
         _check_room(db, quota, len(chosen))
         db.add_all(
@@ -648,7 +768,7 @@ def _execute(
                 oid=person.oid,
                 name=person.title,
                 upn=person.upn,
-                since=now_utc().date(),
+                since=now.date(),
                 entra_state=person.entra_state,
             )
             for person in chosen
@@ -665,18 +785,18 @@ def _execute(
             if person.entry is not None:
                 person.entry.quota_id = prepared.target.id
         _forget_decisions(db, prepared.target.id, oids)
-    # Auch ein neuer Grund ersetzt den alten, und „Wieder öffnen“ nimmt ihn weg
-    _forget_decisions(db, quota.id, oids)
+    if body.action != "bestaetigen":
+        # Auch ein neuer Grund ersetzt den alten, und „Wieder öffnen“ nimmt ihn weg
+        _forget_decisions(db, quota.id, oids)
     if body.action == "bewusst":
-        decider = _decider_oid(db, user)
         db.add_all(
             SoftwareDecision(
                 quota_id=quota.id,
                 oid=person.oid,
                 kind=issue.kind,
                 reason=body.reason,
-                decided_by_oid=decider,
-                decided_by_name=user.display_name[:256],
+                decided_by_oid=actor.oid,
+                decided_by_name=actor.name,
             )
             for person in chosen
             for issue in person.issues
@@ -693,7 +813,7 @@ def _execute(
     }
     if prepared.target is not None:
         details["ziel_kontingent"] = prepared.target.id
-    _audit(db, user, ip, "personen_entschieden", quota.software_id, details)
+    audit_software(db, user, ip, "personen_entschieden", quota.software_id, details)
 
 
 def _lock(db: Session, software_id: int, quota_id: int, target_id: int | None) -> SoftwareQuota:
@@ -705,7 +825,9 @@ def _lock(db: Session, software_id: int, quota_id: int, target_id: int | None) -
         .order_by(SoftwareQuota.id)
         .with_for_update()
     ).all()
-    return _quota(db, software_id, quota_id)
+    # Was vor dem Warten auf die Sperre geladen wurde, kann veraltet sein
+    db.expire_all()
+    return load_quota(db, software_id, quota_id)
 
 
 @router.post("/decide")
@@ -737,7 +859,7 @@ def bulk_preview(
     software_id: SoftwareId, quota_id: ItemId, body: BulkIn, user: Manager, db: DbDep
 ) -> BulkPreview:
     """Was die Mehrfachaktion bewirken würde, ohne etwas zu ändern."""
-    quota = _quota(db, software_id, quota_id)
+    quota = load_quota(db, software_id, quota_id)
     prepared = _prepare(db, quota, body, body.oids)
     preview = prepared.plan.preview(len(prepared.order))
     preview.note, preview.warning = _outlook(db, quota, prepared, body.action)
@@ -755,7 +877,7 @@ def bulk_apply(
     settings: SettingsDep,
 ) -> BulkResult:
     """Führt die Mehrfachaktion aus; ab 500 Personen im Hintergrund."""
-    quota = _quota(db, software_id, quota_id)
+    quota = load_quota(db, software_id, quota_id)
     prepared = _prepare(db, quota, body, body.oids)
     job = BulkJob(**body.model_dump(), software_id=software_id, quota_id=quota_id)
     return run_bulk(db, settings, BULK_NAME, user, job, client_ip(request), prepared.plan)
@@ -797,7 +919,7 @@ def export_persons(
     db: DbDep,
 ) -> Response:
     """Personen des Kontingents als Excel-Datei: alle oder die genannten."""
-    quota = _quota(db, software_id, quota_id)
+    quota = load_quota(db, software_id, quota_id)
     persons = persons_of(db, quota)
     if body.oids is not None:
         wanted = {oid.lower() for oid in body.oids}
@@ -808,7 +930,7 @@ def export_persons(
     ]
     for person in persons.values():
         position, department = positions.get(person.oid, ("", ""))
-        labels = [KINDS[issue.kind] for issue in person.issues]
+        labels = [label for _, label in person.labels]
         if person.status != "offen":
             labels.insert(0, STATUS_LABELS[person.status])
         if person.entra_state == "geloescht":
@@ -825,7 +947,7 @@ def export_persons(
                 person.issues[0].reason if person.status == "bewusst" else "",
             ]
         )
-    _audit(
+    audit_software(
         db,
         user,
         client_ip(request),

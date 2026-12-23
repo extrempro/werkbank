@@ -2942,6 +2942,27 @@ export const AREAS: readonly Area[] = [
               },
               {
                 kind: "text",
+                text: "Je Kontingent legst du unter „Einrichtung“ fest, wer die Liste führt. „Von Hand“: Du pflegst sie hier, die Werkbank zeigt Abweichungen. „Folgt der Gruppe“: Wer in Entra in die Lizenzgruppe kommt oder herausfällt, steht nach dem nächsten Abgleich auch hier in der Liste oder nicht mehr. Ändern lässt sich die Liste dann nur noch in Entra.",
+              },
+              {
+                kind: "steps",
+                items: [
+                  "Öffne „Einrichtung“ und wähle „Der Gruppe folgen“. Die Vorschau zeigt, wer dazukommt und wer wegfällt. Dieser Stand ist der Ausgangspunkt.",
+                  "Ändert sich später etwas, meldet es die Glocke einmal je Abgleich, zum Beispiel „2 dazu, 1 weg“.",
+                  "Die Personen stehen unter „Zu klären“ als „neu in der Gruppe“ oder „nicht mehr in der Gruppe“. Bestätige sie einzeln oder über die Haken links für mehrere.",
+                  "War es ein Versehen, ändere es in Entra. Kommt jemand zurück, bevor du bestätigt hast, gelten „Seit“ und Notiz wieder.",
+                ],
+              },
+              {
+                kind: "text",
+                text: "Ist die Gruppe plötzlich leer oder nicht lesbar, bleibt die Liste stehen und du bekommst einen Hinweis. Stimmt es, wählst du „Gruppe ist wirklich leer“. Wer die Gruppe in Entra geändert hat, weiß die Werkbank nicht.",
+              },
+              {
+                kind: "text",
+                text: "Unter „Verlauf“ stehen Zu- und Abgänge, Verschiebungen und Entscheidungen der letzten 12 Monate, auch bei Listen von Hand. Den Verlauf einer Person siehst du in ihrem Blatt.",
+              },
+              {
+                kind: "text",
                 text: "Konten, die in Entra gelöscht sind, stehen noch 30 Tage als „in Entra gelöscht“ in der Liste und fallen danach von selbst heraus. Deaktivierte Konten bleiben, bis du sie entfernst.",
               },
               {

@@ -501,6 +501,26 @@ Geändert: `modules/inventory/position_reviews.py` („Abteilung wählen“ auch
 | P135 | Audit nannte nur Zahlen; Schließen durch Löschen steht nicht als eigener Eintrag. | Info | ✅ Vorgänge, Kostenstelle und „gemerkt“ im Eintrag; Schließen durch Löschen steht am Vorgang („Stelle gelöscht“, wer) und im Eintrag `stelle_geloescht` |
 
 **Ohne Fund geprüft:** Leserollen 403, ohne Anmeldung 401; CSRF 403; Eingaben (Abteilung, Auswahl, Grund, Art) 422; leere Kostenstelle „betrifft keine Kostenstelle“; parallele Entscheidungen derselben Kostenstelle: genau eine gewinnt, sonst 409; Löschen über den IT-Bestand nimmt die Stelle aus den Vorgängen. `Lizenzen.Verwaltung` darf hier wie bisher entscheiden. Mehrfachaktionen ab 500 Einträgen laufen weiterhin im Vordergrund (wie „Bewusst so lassen“ schon vorher); offen für später.
+
+## Nachprüfung vom 23.12.2026 (0.312.0: Kontingent folgt der Gruppe, Verlauf der Nutzerliste)
+
+Neu: `modules/software/leader_api.py` (`GET …/quotas/{id}/leader/preview`, `PUT …/leader`, `POST …/leader/empty`, `GET …/history`), `modules/software/follow.py` (Übernahme im Abgleich), Aktion `bestaetigen`, Migration 0163. Sicherheitskritische Pfade: `backend/migrations/versions/0163_software_gruppe_fuehrt.py`, `backend/werkbank/main.py` (nur der neue Router). Unabhängiger Prüfer mit Code und eigenen Angriffen auf eine laufende Instanz, Gruppen in der Datenbank nachgestellt. Kein Fund „hoch“.
+
+| # | Fund | Schwere | Bezug | Stand |
+|---|---|---|---|---|
+| P1 | Mehrfachaktion, die auf das Umstellen eines Kontingents wartete, arbeitete mit dem alten Stand und änderte die Liste trotz „folgt der Gruppe“ | mittel | V2.3 | ✅ nach der Sperre wird alles neu gelesen (`test_switching_wins_over_changes_that_waited`) |
+| P2 | Zwei Gruppen gleichzeitig entfernt: Das Kontingent folgte danach keiner Gruppe, die Liste fror ein | mittel | V2.3 | ✅ Prüfung unter Sperre von Gruppen und Kontingent |
+| P3 | Verlauf wurde nur mit eingerichteter Entra-Verbindung nach 12 Monaten gelöscht | niedrig | V14 | ✅ im täglichen Auftrag, der immer läuft |
+| P4 | Offene Zugänge blieben nach „Gruppe ist wirklich leer“ stehen | niedrig | V2.3 | ✅ werden mit erledigt |
+| P5 | Kontingent löschen während des Abgleichs: gegenseitige Sperre, Fehler 500 | niedrig | V16 | ✅ überall dieselbe Reihenfolge (`test_removing_a_quota_waits_for_the_sync`) |
+| P6 | Kontingent an der Gruppe ohne Obergrenze: Fehler 500 | niedrig | V2.2.1 | ✅ 422 |
+| P7 | „Seit“ und Notiz blieben nach der Bestätigung im Verlauf gespeichert | Info | V14 | ✅ werden mit der Bestätigung gelöscht |
+| P8 | Mehrfachaktion im Hintergrund, die nicht mehr geht, meldete sich nicht | Info | V16 | ✅ Meldung über die Glocke mit Grund |
+
+**Bewusst so:** Nur eine ganz leere Gruppe hält die Übernahme an. Fallen viele, aber nicht alle weg, gilt das sofort; die Abgänge werden gemeldet, und „Seit“ und Notiz kommen zurück, wenn die Person vor der Bestätigung wieder in der Gruppe ist.
+
+**Ohne Fund geprüft:** alle neuen Routen ohne Anmeldung (401), mit fremden Rollen (403) und mit `Software.Reader` (nur Lesen und Verlauf); Kontingent einer anderen Software (404); Verlauf bleibt auf das Kontingent beschränkt; fehlender und fremder Origin (403); Aufnehmen, Herausnehmen und Verschieben hinein und hinaus bei „folgt der Gruppe“ (409, einzeln und mehrfach); leere, gelöschte und nicht lesbare Gruppe (Liste bleibt); veraltete Vorschau (409); paralleles Abgleichen, Bestätigen und Umstellen ohne Fehler; Namen mit HTML nur als Text; Meldungen und Audit-Log nur mit Zahlen, ohne Personen. Nicht live geprüft: Antworten eines echten Entra.
+
 ## Nachprüfung vom 23.12.2026 (0.310.0: Personenliste je Kontingent)
 
 Neu: `modules/software/persons_api.py` mit `GET|POST …/quotas/{id}/persons`, `PUT …/persons/{oid}`, `POST …/persons/decide`, `…/bulk/preview`, `…/bulk/apply` und `…/export`; die Routen `…/quotas/{id}/users` und `…/mismatches` entfallen. Sicherheitskritischer Pfad: `backend/werkbank/main.py` (nur der neue Router). Unabhängiger Prüfer mit Code und eigenen Angriffen auf eine laufende Instanz. Kein Fund „hoch“ oder „mittel“.

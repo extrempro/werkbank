@@ -7,6 +7,7 @@ import {
   softwarePath,
   usagePercent,
   usageText,
+  type PersonChange,
   type QuotaPerson,
   type QuotaPersons,
   type Software,
@@ -101,6 +102,7 @@ const software: Software = {
       valid_until: null,
       note: "",
       assigned: 9,
+      leader: "hand",
     },
   ],
   contacts: [],
@@ -369,16 +371,37 @@ describe("Nutzer & Lizenzen", () => {
   };
   const persons: QuotaPersons = {
     quota_id: 2,
+    leader: "hand",
+    empty_since: null,
     compare: "abgeglichen",
     groups: ["SW-Zeit-Lizenz"],
     failed_groups: [],
     synced_at: "2026-12-06T06:00:00Z",
     items: [eva, base, tom],
   };
+  const change: PersonChange = {
+    id: 1,
+    oid: tom.oid,
+    name: tom.name,
+    at: "2026-12-06T06:00:00Z",
+    kind: "abgang",
+    source: "gruppe",
+    detail: "",
+    by_oid: "",
+    by_name: "",
+    pending: true,
+    confirmed_at: null,
+    confirmed_by_oid: "",
+    confirmed_by_name: "",
+  };
   const routes = (data: QuotaPersons = persons, item: Software = single) => ({
     "GET /api/software/4": item,
     "GET /api/software/4/groups": [group],
     [`GET ${PERSONS}`]: data,
+    "GET /api/software/4/quotas/2/history": { total: 1, items: [change] },
+    [`GET /api/software/4/quotas/2/history?oid=${base.oid}`]: { total: 0, items: [] },
+    [`GET /api/software/4/quotas/2/history?oid=${tom.oid}`]: { total: 1, items: [change] },
+    [`GET /api/software/4/quotas/2/history?oid=${eva.oid}`]: { total: 0, items: [] },
     [`POST ${PERSONS}/decide`]: { affected: 1, unchanged: 0, skipped: 0 },
     [`POST ${PERSONS}/bulk/preview`]: {
       total: 2,
@@ -475,6 +498,97 @@ describe("Nutzer & Lizenzen", () => {
     expect(calls.find((c) => c.url.endsWith("/bulk/preview"))!.body).toEqual(body);
     expect(calls.find((c) => c.url.endsWith("/bulk/apply"))!.body).toEqual(body);
     expect(screen.queryByRole("region", { name: "Auswahl" })).toBeNull();
+  });
+
+  it("folgt der Gruppe: Zu- und Abgänge werden nur bestätigt", async () => {
+    const follows = { ...single, quotas: [{ ...single.quotas[0]!, leader: "gruppe" as const }] };
+    const confirmAction = {
+      key: "bestaetigen" as const,
+      label: "Bestätigen",
+      result: "Tom steht danach nur noch im Verlauf.",
+    };
+    const gone: QuotaPerson = {
+      ...tom,
+      in_list: false,
+      entra_state: "aktiv",
+      issues: [{ kind: "abgang", label: "nicht mehr in der Gruppe" }],
+      actions: [confirmAction],
+    };
+    const data: QuotaPersons = {
+      ...persons,
+      leader: "gruppe",
+      items: [{ ...base, actions: [] }, gone],
+    };
+    const calls = stubFetch(routes(data, follows));
+    const table = await open(follows);
+    const stand = screen.getByRole("region", { name: "Stand des Kontingents" });
+    expect(within(stand).getByText("folgt der Gruppe")).toBeTruthy();
+    expect(within(stand).getByText(/^1 von/)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Person hinzufügen" })).toBeNull();
+
+    fireEvent.click(within(table).getByRole("checkbox", { name: "Tom Test wählen" }));
+    const bar = screen.getByRole("region", { name: "Auswahl" });
+    expect(within(bar).getByRole("button", { name: "Bestätigen" })).toBeTruthy();
+    expect(within(bar).queryByRole("button", { name: "Aus der Liste nehmen" })).toBeNull();
+
+    fireEvent.click(within(table).getByText("Tom Test"));
+    const sheet = await screen.findByRole("dialog", { name: "Person: Tom Test" });
+    expect(await within(sheet).findByText("noch nicht bestätigt")).toBeTruthy();
+    expect(within(sheet).queryByLabelText(/^Grund/)).toBeNull();
+    fireEvent.click(within(sheet).getByRole("button", { name: "Bestätigen" }));
+    const confirm = await screen.findByRole("alertdialog");
+    expect(within(confirm).getByText(confirmAction.result)).toBeTruthy();
+    fireEvent.click(within(confirm).getByRole("button", { name: "Bestätigen" }));
+    expect(await screen.findByText("Tom Test ist bestätigt.")).toBeTruthy();
+    expect(calls.find((c) => c.url.endsWith("/decide"))!.body).toEqual({
+      oid: tom.oid,
+      action: "bestaetigen",
+    });
+  });
+
+  it("stellt nach der Vorschau auf „folgt der Gruppe“ um", async () => {
+    const calls = stubFetch({
+      ...routes(),
+      "GET /api/software/4/quotas/2/leader/preview": {
+        come: 1,
+        go: 12,
+        kept: 1,
+        come_names: ["Eva Probe"],
+        go_names: ["Tom Test"],
+        note: "Danach sind in „Alle Apps“ 2 von 10 vergeben.",
+        warning: "",
+        synced_at: "2026-12-06T06:00:00Z",
+      },
+      "PUT /api/software/4/quotas/2/leader": { leader: "gruppe" },
+    });
+    await open();
+    fireEvent.click(screen.getByText("Einrichtung"));
+    fireEvent.click(screen.getByRole("button", { name: "Der Gruppe folgen" }));
+    const dialog = await screen.findByRole("dialog", { name: /der Gruppe folgen lassen/ });
+    expect(within(dialog).getByText("Tom Test + 11 weitere")).toBeTruthy();
+    expect(within(dialog).getByText(/1 Person, die du bewusst so gelassen hast/)).toBeTruthy();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Der Gruppe folgen" }));
+    expect(await screen.findByText(/folgt jetzt der Gruppe/)).toBeTruthy();
+    expect(calls.find((c) => c.url.endsWith("/leader"))!.body).toEqual({
+      leader: "gruppe",
+      come: 1,
+      go: 12,
+    });
+  });
+
+  it("leert eine plötzlich leere Gruppe erst nach Rückfrage und zeigt den Verlauf", async () => {
+    const calls = stubFetch({
+      ...routes({ ...persons, leader: "gruppe", empty_since: "2026-12-06T06:00:00Z" }),
+      "POST /api/software/4/quotas/2/leader/empty": { leader: "gruppe" },
+    });
+    await open();
+    fireEvent.click(screen.getByText("Verlauf"));
+    expect(await screen.findByText("nicht mehr in der Gruppe")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Gruppe ist wirklich leer" }));
+    const confirm = await screen.findByRole("alertdialog");
+    expect(calls.some((c) => c.url.endsWith("/leader/empty"))).toBe(false);
+    fireEvent.click(within(confirm).getByRole("button", { name: "Liste leeren" }));
+    expect(await screen.findByText("Die Liste ist leer.")).toBeTruthy();
   });
 
   it("sagt, wenn die Gruppe nicht lesbar ist, und klappt die Einrichtung auf", async () => {

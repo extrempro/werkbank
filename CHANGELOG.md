@@ -4,6 +4,22 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.312.0] – 2026-12-23
+
+### Hinzugefügt
+
+- **Kontingent folgt der Gruppe:** Je Kontingent einstellbar, wer die Nutzerliste führt (`leader`: „von Hand“ oder „folgt der Gruppe“, Einrichtung mit Vorschau). Folgt es der Gruppe, übernimmt jeder Abgleich Zu- und Abgänge sofort; sie stehen unter „Zu klären“, bis sie bestätigt sind (einzeln oder mehrfach). Ist die Gruppe plötzlich leer oder nicht lesbar, bleibt der alte Stand mit Warnung. `GET …/leader/preview`, `PUT …/leader`, `POST …/leader/empty`, Migration 0163.
+- **Verlauf der Nutzerliste** (`software_person_changes`, `GET …/history`): Zu- und Abgänge, Verschieben, „Bewusst so lassen“ und Umstellen, bei beiden Arten, 12 Monate; je Person im Prüfblatt.
+- **Glocke `software.gruppe`:** je Abgleich eine Meldung mit Zahlen, ohne Namen.
+
+### Geändert
+
+- Mehrfachaktionen im Hintergrund melden sich über die Glocke auch dann, wenn sie nicht mehr ausgeführt werden können.
+
+### Behoben
+
+- **Klick direkt nach dem Laden einer Liste** ging gelegentlich verloren (`usePath`, `useSearchParam` hörten erst kurz nach dem Anzeigen auf Wechsel der Adresse); damit ist auch der wacklige Test zum Prüfblatt der Software stabil.
+
 ### Sicherheit
 
 - **Abhängigkeiten (Dependabot):** `cryptography` 51.0.1, `fastapi` 0.168.1, `msal` 1.40.0, `psycopg` 3.3.10, `uvicorn` 0.57.0, `ruff` 0.17.7, `highlight.js` 11.13.0, `zxing-wasm` 3.1.9, `vite` 8.4.4 und weitere Entwicklungswerkzeuge im Frontend, Playwright 1.66.0, codeql-action 4.39.7. Nachprüfung der Lieferkette in docs/security/asvs-l2.md (P181–P183).
