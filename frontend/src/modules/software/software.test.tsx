@@ -103,6 +103,10 @@ const software: Software = {
       note: "",
       assigned: 9,
       leader: "hand",
+      by_number: false,
+      used: null,
+      used_note: "",
+      used_at: null,
     },
   ],
   contacts: [],
@@ -589,6 +593,50 @@ describe("Nutzer & Lizenzen", () => {
     expect(calls.some((c) => c.url.endsWith("/leader/empty"))).toBe(false);
     fireEvent.click(within(confirm).getByRole("button", { name: "Liste leeren" }));
     expect(await screen.findByText("Die Liste ist leer.")).toBeTruthy();
+  });
+
+  it("zeigt Lizenzen ohne Personen als Zahl", async () => {
+    const devices: Software = {
+      ...single,
+      quotas: [
+        {
+          ...single.quotas[0]!,
+          model: "geraet",
+          quantity: 10,
+          by_number: true,
+          used: 7,
+          assigned: 7,
+          used_note: "laut Verwaltungskonsole",
+          used_at: "2026-12-06T06:00:00Z",
+        },
+      ],
+    };
+    const calls = stubFetch({
+      ...routes(persons, devices),
+      "PUT /api/software/4/quotas/2/used": { used: 12, note: "" },
+    });
+    window.history.replaceState(null, "", "/bestand/software/4/nutzer");
+    render(<SoftwareDetailPage softwareId={4} tab="nutzer" roles={["Software.Manager"]} />);
+    const stand = await screen.findByRole("region", { name: "Stand des Kontingents" });
+    expect(within(stand).getByText("7 von 10")).toBeTruthy();
+    expect(screen.getByText(/laut Verwaltungskonsole/)).toBeTruthy();
+    expect(screen.queryByRole("region", { name: "Personen des Kontingents" })).toBeNull();
+    expect(calls.some((c) => c.url.endsWith("/persons"))).toBe(false);
+
+    fireEvent.click(within(stand).getByRole("button", { name: "Zahl ändern" }));
+    const dialog = await screen.findByRole("dialog", { name: /in Benutzung/ });
+    const field = within(dialog).getByLabelText(/^In Benutzung/);
+    fireEvent.change(field, { target: { value: "viele" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Speichern" }));
+    expect(within(dialog).getByText(/Nur eine ganze Zahl/)).toBeTruthy();
+    fireEvent.change(field, { target: { value: "12" } });
+    expect(within(dialog).getByText(/Das sind 2 mehr/)).toBeTruthy();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Speichern" }));
+    expect(await screen.findByText("„In Benutzung“ ist gespeichert.")).toBeTruthy();
+    expect(calls.find((c) => c.url.endsWith("/used"))!.body).toEqual({
+      used: 12,
+      note: "laut Verwaltungskonsole",
+    });
   });
 
   it("sagt, wenn die Gruppe nicht lesbar ist, und klappt die Einrichtung auf", async () => {

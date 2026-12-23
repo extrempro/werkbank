@@ -43,7 +43,7 @@ import {
   updateComponent,
   updateQuota,
   updateSoftware,
-  usageText,
+  quotaUsage,
   type Acquisition,
   type BudgetLink,
   type Component,
@@ -640,9 +640,9 @@ function quotaFacts(software: Software, quota: Quota) {
         </dd>
       </div>
       <div>
-        <dt>Vergeben</dt>
+        <dt>{quota.by_number ? "In Benutzung" : "Vergeben"}</dt>
         <dd>
-          {usageText(quota.assigned, quota.quantity)}
+          {quotaUsage(quota)}
           <UsageBar assigned={quota.assigned} quantity={quota.quantity} />
         </dd>
       </div>
@@ -770,7 +770,8 @@ function LicensePanel({
                     </span>
                   </td>
                   <td data-label="Vergeben">
-                    {usageText(entry.assigned, entry.quantity)}
+                    {quotaUsage(entry)}
+                    {entry.by_number && <span className="small tenant-part">in Benutzung</span>}
                     <UsageBar assigned={entry.assigned} quantity={entry.quantity} />
                   </td>
                   <td data-label="Preis je Lizenz" className="betrag">
@@ -793,11 +794,11 @@ function LicensePanel({
                           confirm={{
                             title: `Kontingent „${entry.name}“ entfernen?`,
                             text:
-                              entry.assigned > 0
+                              entry.assigned > 0 && !entry.by_number
                                 ? `Die Nutzerliste mit ${entry.assigned} Personen wird mit entfernt. Entra-Gruppen bleiben an der Software, aber ohne Kontingent.`
                                 : "Entra-Gruppen bleiben an der Software, aber ohne Kontingent.",
                             action: "Entfernen",
-                            danger: entry.assigned > 0,
+                            danger: entry.assigned > 0 && !entry.by_number,
                           }}
                           onConfirm={() =>
                             removeQuota(software.id, entry.id).then(
