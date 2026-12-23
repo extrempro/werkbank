@@ -664,7 +664,11 @@ def _pool_counts(db: Session) -> dict[int, int]:
 
 
 def position_out(db: Session, row: InventoryPosition) -> PositionOut:
-    summary = position_summaries(db, row.id)[0]
+    found = position_summaries(db, row.id)
+    if not found:
+        # Gleichzeitig gelöscht: Gespeichert war die Änderung, die Stelle gibt es nicht mehr
+        raise _not_found()
+    summary = found[0]
     places = _places(db)
     workplaces = db.scalars(
         select(InventoryWorkplace)
