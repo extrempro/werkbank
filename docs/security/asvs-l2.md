@@ -502,6 +502,23 @@ Geändert: `modules/inventory/position_reviews.py` („Abteilung wählen“ auch
 
 **Ohne Fund geprüft:** Leserollen 403, ohne Anmeldung 401; CSRF 403; Eingaben (Abteilung, Auswahl, Grund, Art) 422; leere Kostenstelle „betrifft keine Kostenstelle“; parallele Entscheidungen derselben Kostenstelle: genau eine gewinnt, sonst 409; Löschen über den IT-Bestand nimmt die Stelle aus den Vorgängen. `Lizenzen.Verwaltung` darf hier wie bisher entscheiden. Mehrfachaktionen ab 500 Einträgen laufen weiterhin im Vordergrund (wie „Bewusst so lassen“ schon vorher); offen für später.
 
+## Nachprüfung vom 23.12.2026 (0.314.0: Lizenzen ohne Personen als Zahl)
+
+Neu: `PUT …/quotas/{id}/used` in `modules/software/leader_api.py`, `modules/software/counting.py` (zählt ein Kontingent Personen oder eine Zahl), Migration 0164. Sicherheitskritischer Pfad: `backend/migrations/versions/0164_software_lizenzen_als_zahl.py`. Unabhängiger Prüfer mit Code und eigenen Angriffen auf eine laufende Instanz. Kein Fund „hoch“ oder „mittel“.
+
+| # | Fund | Schwere | Bezug | Stand |
+|---|---|---|---|---|
+| P1 | Eine alte Zahl galt nach dem Wechsel zu „Pro Person“ und zurück wieder als aktuell | niedrig | V2.3 | ✅ der Wechsel löscht Zahl und Notiz und steht im Verlauf (`test_old_number_never_comes_back`) |
+| P2 | Kontingent gleichzeitig ändern und löschen: Fehler 500 | niedrig | V16 | ✅ gesperrt gelesen, dann 404 |
+| P3 | Unbestätigte Zu- und Abgänge wären bei der Zahl nicht mehr zu sehen | niedrig | V14 | ✅ bis zur Bestätigung bleibt die Liste (`test_unconfirmed_changes_keep_the_list`) |
+| P4 | Leere Anfrage löschte die Zahl, `true` galt als 1 | Info | V2.2.1 | ✅ Pflichtfeld, nur ganze Zahlen oder leer |
+| P5 | Nach dem Leeren (12 Monate außer Betrieb) ließ sich die Zahl noch ändern, die Notiz blieb | Info | V14 | ✅ 409, die Notiz wird mit geleert |
+| P6 | Audit-Log nannte weder alte Zahl noch Modellwechsel | Info | V16 | ✅ vorher und nachher, Modellwechsel |
+
+**Bewusst so:** Speichern zwei Personen gleichzeitig, gilt die letzte Zahl; der Verlauf zeigt beide.
+
+**Ohne Fund geprüft:** ohne Anmeldung (401), fremde Rolle und `Software.Reader` (403), Kontingent einer anderen Software (404), fremder und fehlender Origin (403), Grenzwerte und falsche Typen (422), Steuerzeichen in der Notiz (422), HTML nur als Text, Aufnehmen und Verschieben von Personen in ein solches Kontingent (409, einzeln und mehrfach), 40 parallele Durchläufe mit Modellwechsel, Aufnehmen und Zahl setzen, Audit-Log ohne Notiztexte und Namen.
+
 ## Nachprüfung vom 23.12.2026 (0.312.0: Kontingent folgt der Gruppe, Verlauf der Nutzerliste)
 
 Neu: `modules/software/leader_api.py` (`GET …/quotas/{id}/leader/preview`, `PUT …/leader`, `POST …/leader/empty`, `GET …/history`), `modules/software/follow.py` (Übernahme im Abgleich), Aktion `bestaetigen`, Migration 0163. Sicherheitskritische Pfade: `backend/migrations/versions/0163_software_gruppe_fuehrt.py`, `backend/werkbank/main.py` (nur der neue Router). Unabhängiger Prüfer mit Code und eigenen Angriffen auf eine laufende Instanz, Gruppen in der Datenbank nachgestellt. Kein Fund „hoch“.

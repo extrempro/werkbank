@@ -251,6 +251,23 @@ def follow_groups(db: Session, now: datetime, software_ids: list[int] | None = N
         )
 
 
+def record_used(
+    db: Session, quota: SoftwareQuota, used: int | None, now: datetime, by: Actor
+) -> None:
+    """Hält eine neue Zahl „In Benutzung“ im Verlauf fest und setzt sie."""
+    if used != quota.used:
+        before, after = (str(v) if v is not None else "leer" for v in (quota.used, used))
+        record(db, quota.id, None, "zahl", LEADER_HAND, now, detail=f"{before} → {after}", by=by)
+    quota.used = used
+
+
+def forget_used(db: Session, quota: SoftwareQuota, now: datetime, by: Actor) -> None:
+    """Das Kontingent zählt Personen: Zahl, Notiz und Stand entfallen."""
+    record_used(db, quota, None, now, by)
+    quota.used_note = ""
+    quota.used_at = None
+
+
 def lock_groups(db: Session, software_id: int) -> None:
     """Sperrt die Gruppen einer Software. Überall gilt: erst Gruppen, dann Kontingente."""
     db.scalars(

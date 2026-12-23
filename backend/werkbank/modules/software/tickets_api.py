@@ -11,7 +11,7 @@ from datetime import datetime
 
 from fastapi import APIRouter, Request, status
 from pydantic import BaseModel, Field
-from sqlalchemy import delete, func, select
+from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 from werkbank.core.audit import write_audit
@@ -27,6 +27,7 @@ from werkbank.modules.software.common import (
     load_software,
     not_found,
 )
+from werkbank.modules.software.counting import assigned_counts
 from werkbank.modules.software.models import (
     STATUS_RETIRED,
     Software,
@@ -152,14 +153,7 @@ class TicketSoftwareOut(BaseModel):
 
 def _details(db: Session, row: Software, ticket: Ticket) -> dict[str, object]:
     quotas = db.scalars(select(SoftwareQuota).where(SoftwareQuota.software_id == row.id)).all()
-    assigned = (
-        db.scalar(
-            select(func.count())
-            .select_from(SoftwareUser)
-            .where(SoftwareUser.quota_id.in_([q.id for q in quotas]))
-        )
-        or 0
-    )
+    assigned = sum(assigned_counts(db, quotas).values())
     quantity = sum(q.quantity or 0 for q in quotas)
     reporter = (ticket.reporter_mail or "").casefold()
     in_list = bool(

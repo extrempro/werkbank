@@ -64,7 +64,8 @@ from werkbank.modules.software.common import (
     single_line,
     unprocessable,
 )
-from werkbank.modules.software.follow import lock_groups
+from werkbank.modules.software.counting import MODEL_PERSON, assigned_counts, by_number
+from werkbank.modules.software.follow import actor_of, forget_used, lock_groups
 from werkbank.modules.software.models import (
     ACQUISITIONS,
     BUDGET_LINKS,
@@ -300,6 +301,11 @@ class QuotaOut(BaseModel):
     assigned: int
     # Wer die Nutzerliste führt: hand oder gruppe
     leader: str
+    # Hängt nicht an Personen: „In Benutzung“ als Zahl statt Liste; None: nicht eingetragen
+    by_number: bool
+    used: int | None
+    used_note: str
+    used_at: datetime | None
 
 
 class SoftwareContactOut(ContactPersonOut):
@@ -462,17 +468,6 @@ def budget_out(db: Session, row: Software, today: date) -> BudgetOut:
     )
 
 
-def assigned_counts(db: Session, quota_ids: list[int]) -> dict[int, int]:
-    if not quota_ids:
-        return {}
-    rows = db.execute(
-        select(SoftwareUser.quota_id, func.count())
-        .where(SoftwareUser.quota_id.in_(quota_ids))
-        .group_by(SoftwareUser.quota_id)
-    ).all()
-    return {quota_id: count for quota_id, count in rows}
-
-
 def quotas_of(db: Session, software_id: int) -> list[SoftwareQuota]:
     return list(
         db.scalars(
@@ -501,7 +496,8 @@ def contract_price(db: Session, row: Software, quotas: list[SoftwareQuota]) -> i
 
 
 def quota_outs(db: Session, row: Software, quotas: list[SoftwareQuota]) -> list[QuotaOut]:
-    counts = assigned_counts(db, [q.id for q in quotas])
+    counts = assigned_counts(db, quotas)
+    numbers = by_number(db, quotas)
     from_contract = contract_price(db, row, quotas)
     result = []
     for quota in quotas:
@@ -523,6 +519,10 @@ def quota_outs(db: Session, row: Software, quotas: list[SoftwareQuota]) -> list[
                 note=quota.note,
                 assigned=counts.get(quota.id, 0),
                 leader=quota.leader,
+                by_number=quota.id in numbers,
+                used=quota.used,
+                used_note=quota.used_note,
+                used_at=quota.used_at,
             )
         )
     return result
@@ -707,7 +707,7 @@ def list_software(user: Reader, db: DbDep) -> list[SoftwareSummary]:
         .order_by(SoftwareQuota.position, SoftwareQuota.id)
     ).all():
         quotas.setdefault(quota.software_id, []).append(quota)
-    counts = assigned_counts(db, [q.id for qs in quotas.values() for q in qs])
+    counts = assigned_counts(db, [q for qs in quotas.values() for q in qs])
     components = dict(
         db.execute(
             select(SoftwareComponent.software_id, func.count())
@@ -1040,7 +1040,8 @@ def remove_component(
 
 
 def _quota(db: Session, software_id: int, quota_id: int) -> SoftwareQuota:
-    quota = db.get(SoftwareQuota, quota_id)
+    """Kontingent zum Ändern oder Entfernen, gesperrt."""
+    quota = db.get(SoftwareQuota, quota_id, with_for_update=True, populate_existing=True)
     if quota is None or quota.software_id != software_id:
         raise not_found()
     return quota
@@ -1098,8 +1099,14 @@ def update_quota(
     row = load_software(db, software_id)
     quota = _quota(db, row.id, quota_id)
     _quota_name_free(db, row.id, body.name, quota.id)
+    details: dict[str, Any] = {"name": body.name}
+    if quota.model != body.model:
+        details["modell"] = f"{quota.model} → {body.model}"
     _apply_quota(quota, body)
-    _audit(db, request, user, "kontingent_geaendert", row.id, {"name": body.name})
+    if quota.model == MODEL_PERSON:
+        # Ab jetzt zählt die Liste; eine alte Zahl darf später nicht wieder gelten
+        forget_used(db, quota, now_utc(), actor_of(db, user))
+    _audit(db, request, user, "kontingent_geaendert", row.id, details)
     db.commit()
     return detail_out(db, row, user)
 
@@ -1110,10 +1117,10 @@ def remove_quota(
 ) -> SoftwareOut:
     """Entfernt ein Kontingent eines Pakets samt Nutzerliste; Gruppen bleiben ohne Kontingent."""
     row = load_software(db, software_id)
-    quota = _quota(db, row.id, quota_id)
     if not row.is_package:
         raise unprocessable("Das Kontingent einer einzelnen Software lässt sich nicht entfernen.")
     lock_groups(db, row.id)
+    quota = _quota(db, row.id, quota_id)
     users = _count(db, SoftwareUser, SoftwareUser.quota_id, quota.id)
     name = quota.name
     for component in db.scalars(
