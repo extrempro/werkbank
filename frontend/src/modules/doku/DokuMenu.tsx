@@ -3,6 +3,7 @@ import { errorText } from "../../api";
 import { EmojiPicker } from "../../components/EmojiPicker";
 import { Field } from "../../components/Field";
 import { Icon } from "../../components/Icon";
+import { IconButton } from "../../components/IconButton";
 import { navigate } from "../../router";
 import { NewPageDialog } from "./NewPageDialog";
 import {
@@ -396,26 +397,22 @@ export function DokuMenuContent({ pageId, adminOpen, onNavigate, onCreated }: Me
             {foldable.length > 0 && (
               <div className="doku-tree-tools">
                 <span className="side-subhead">Seitenbaum</span>
-                <button
-                  type="button"
-                  className="row-button"
-                  aria-label="Alle aufklappen"
-                  title="Alle aufklappen"
+                <IconButton
+                  icon="alles-ausklappen"
+                  variant="ghost"
+                  small
+                  label="Alle aufklappen"
                   disabled={allOpen}
                   onClick={() => setAll(true)}
-                >
-                  <Icon name="alles-ausklappen" />
-                </button>
-                <button
-                  type="button"
-                  className="row-button"
-                  aria-label="Alle zuklappen"
-                  title="Alle zuklappen"
+                />
+                <IconButton
+                  icon="alles-einklappen"
+                  variant="ghost"
+                  small
+                  label="Alle zuklappen"
                   disabled={allClosed}
                   onClick={() => setAll(false)}
-                >
-                  <Icon name="alles-einklappen" />
-                </button>
+                />
               </div>
             )}
             {spaces === null && !failed && <p className="small">Wird geladen …</p>}

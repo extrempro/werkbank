@@ -4,6 +4,13 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.307.2] – 2026-12-23
+
+### Geändert
+
+- **Letzte `row-button` ersetzt, Klasse entfernt:** Knöpfe nur mit Symbol über `IconButton` (Standortbaum, Seitenbaum und Inhaltsverzeichnis der Doku, Mitglieder, Projektteam, Update-Hinweis), mit Bestätigung über das neue `ConfirmIconButton` (Ansprechpartner im Projekt, Software und Zuständigkeiten am Ticket). Zeilentitel in Änderungen (M365) und Gerätezuordnung als `button-link link-title`, „Ändern“ im Auswahlfeld und „Alle Räume“ als leise Knöpfe.
+- **Abstände:** Lücken in Ansprechpartnern und im Inhaltsverzeichnis der Doku auf die Stufen umgestellt; Zahl der alten Lücken in `Spacing.test.ts` von 254 auf 250 gesenkt.
+
 ## [0.307.1] – 2026-12-22
 
 ### Geändert

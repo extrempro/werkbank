@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { withLeaveGuard } from "../router";
 import { UPDATE_EVENT, applyUpdate } from "../sw-register";
 import { Icon } from "./Icon";
+import { IconButton } from "./IconButton";
 
 const LATER_KEY = "werkbank-update-spaeter";
 const NEWS_KEY = "werkbank-nach-update-neuigkeiten";
@@ -91,15 +92,7 @@ export function UpdateBanner({ releaseNotes = false }: { releaseNotes?: boolean 
             Eine neue Version der Werkbank ist bereit. Neu geladen wird erst, wenn du es willst.
           </p>
         </div>
-        <button
-          type="button"
-          className="row-button"
-          aria-label="Später"
-          title="Später"
-          onClick={later}
-        >
-          <Icon name="schliessen" />
-        </button>
+        <IconButton icon="schliessen" variant="ghost" label="Später" onClick={later} />
       </div>
       <div className="update-card-actions">
         {releaseNotes && (

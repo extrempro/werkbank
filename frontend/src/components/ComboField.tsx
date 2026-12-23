@@ -189,7 +189,7 @@ export function ComboField<T extends ComboItem>({
           <button
             id={inputId}
             type="button"
-            className="row-button"
+            className="button button-ghost button-dense"
             aria-label={`${label} ändern: ${value.label}`}
             onClick={() => {
               onChange(null);

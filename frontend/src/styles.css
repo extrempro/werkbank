@@ -3752,40 +3752,12 @@ details summary {
   overflow-wrap: anywhere;
 }
 
-.row-button {
-  align-self: flex-start;
-  min-height: 32px;
-  padding: 0;
-  border: 0;
-  background: none;
-  color: var(--farbe-link);
-  font: inherit;
-  font-weight: 600;
-  text-align: left;
-  cursor: pointer;
-}
-
-.row-button:hover {
-  text-decoration: underline;
-}
-
-/* Symbol vor dem Text (z. B. „Weiterleiten“ im Ticketverlauf): mittig neben dem Text */
-.row-button:has(> .icon) {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.row-button > .icon {
-  flex: none;
-}
-
 .row-current {
   background: var(--farbe-auswahl);
   box-shadow: inset 3px 0 0 var(--farbe-primaer);
 }
 
-.row-current .row-button {
+.row-current .link-title {
   color: var(--farbe-auswahl-text);
 }
 
@@ -8115,7 +8087,7 @@ td > .budget-row-actions {
 .project-contacts {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(240px, 100%), 1fr));
-  gap: 10px;
+  gap: var(--abstand-3);
   margin: 0;
   padding: 0;
   list-style: none;
@@ -8140,7 +8112,7 @@ td > .budget-row-actions {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
+  gap: var(--abstand-2);
 }
 
 .project-contact-head .project-contact-remove {
@@ -8912,15 +8884,6 @@ td > .budget-row-actions {
 .loc-tree-title {
   flex: 1;
   font-weight: 700;
-}
-
-.loc-tree-hide,
-.loc-tree-collapse {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 36px;
-  min-height: 36px;
 }
 
 .loc-crumbs {
@@ -19406,11 +19369,10 @@ textarea.field-control {
   background: var(--farbe-neutral-flaeche);
 }
 
-/* „Ändern“ mittig und mit Abstand zum Rand (row-button steht sonst oben) */
-.combo-chosen .row-button {
+/* „Ändern“ mittig neben dem gewählten Wert */
+.combo-chosen > .button {
   align-self: center;
   flex: none;
-  padding: 0 var(--abstand-2);
 }
 
 .combo-text {
@@ -22479,11 +22441,6 @@ body.is-resizing * {
   margin: 0;
 }
 
-.doku-tree-tools .row-button:disabled {
-  opacity: 0.45;
-  cursor: default;
-}
-
 /* Doku: Übersicht */
 .doku-home {
   display: flex;
@@ -24508,10 +24465,10 @@ button.schedule-list-open {
 .doku-toc-head {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--abstand-2);
 }
 
-.doku-toc-head > .row-button {
+.doku-toc-head > .icon-button {
   margin-left: auto;
 }
 

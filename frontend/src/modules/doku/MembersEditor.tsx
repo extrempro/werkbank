@@ -1,4 +1,4 @@
-import { Icon } from "../../components/Icon";
+import { IconButton } from "../../components/IconButton";
 import { PeoplePicker } from "./PeoplePicker";
 import type { PersonRight } from "./api";
 
@@ -61,15 +61,13 @@ export function MembersEditor({
                 </td>
                 <td>
                   {!fixed?.has(person.oid) && (
-                    <button
-                      type="button"
-                      className="row-button"
-                      aria-label={`${person.name || person.oid} entfernen`}
+                    <IconButton
+                      icon="loeschen"
+                      small
+                      label={`${person.name || person.oid} entfernen`}
                       title="Entfernen"
                       onClick={() => onChange(people.filter((p) => p.oid !== person.oid))}
-                    >
-                      <Icon name="loeschen" />
-                    </button>
+                    />
                   )}
                 </td>
               </tr>

@@ -8,6 +8,8 @@ import {
   type ReactNode,
 } from "react";
 import { createPortal } from "react-dom";
+import { IconButton } from "./IconButton";
+import type { IconName } from "./Icon";
 import { useModal } from "./nav/useModal";
 
 export interface ConfirmOptions {
@@ -223,6 +225,29 @@ export function ConfirmButton({
       <button type="button" {...button} onClick={() => ask(confirm, onConfirm)}>
         {children}
       </button>
+      {dialog}
+    </>
+  );
+}
+
+/**
+ * Knopf nur mit Symbol und Bestätigung: `IconButton` (Beschriftung Pflicht), der den Dialog öffnet.
+ *
+ *   <ConfirmIconButton icon="loeschen" small label="Lea Beispiel entfernen" title="Entfernen" confirm={…} onConfirm={…} />
+ */
+export function ConfirmIconButton({
+  confirm,
+  onConfirm,
+  ...button
+}: Omit<Parameters<typeof IconButton>[0], "onClick" | "type"> & {
+  icon: IconName;
+  confirm: ConfirmOptions;
+  onConfirm: Run;
+}) {
+  const [ask, dialog] = useConfirm();
+  return (
+    <>
+      <IconButton {...button} onClick={() => ask(confirm, onConfirm)} />
       {dialog}
     </>
   );

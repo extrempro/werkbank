@@ -4,6 +4,7 @@ import { errorText } from "../../api";
 import { ConfirmButton } from "../../components/ConfirmDialog";
 import { FileDrop } from "../../components/FileDrop";
 import { Icon } from "../../components/Icon";
+import { IconButton } from "../../components/IconButton";
 import { Link } from "../../components/Link";
 import { navigate } from "../../router";
 import { RoomList } from "./RoomList";
@@ -782,7 +783,11 @@ function RoomPanel({
 
   return (
     <section className="room-side" aria-labelledby="raum-titel">
-      <button type="button" className="row-button room-back with-icon" onClick={onBack}>
+      <button
+        type="button"
+        className="button button-ghost button-dense with-icon room-back"
+        onClick={onBack}
+      >
         <Icon name="zurueck" small />
         Alle Räume
       </button>
@@ -1159,24 +1164,22 @@ export function LocationsPage({
             >
               <div className="loc-tree-head">
                 <span className="loc-tree-title">Standorte</span>
-                <button
-                  type="button"
-                  className="row-button loc-tree-collapse"
-                  aria-label="Alles einklappen"
-                  title="Alles einklappen"
+                <IconButton
+                  icon="alles-einklappen"
+                  variant="ghost"
+                  small
+                  className="loc-tree-collapse"
+                  label="Alles einklappen"
                   onClick={() => setCollapses(collapses + 1)}
-                >
-                  <Icon name="alles-einklappen" />
-                </button>
-                <button
-                  type="button"
-                  className="row-button loc-tree-hide"
-                  aria-label="Standortbaum ausblenden"
-                  title="Standortbaum ausblenden"
+                />
+                <IconButton
+                  icon="einklappen"
+                  variant="ghost"
+                  small
+                  className="loc-tree-hide"
+                  label="Standortbaum ausblenden"
                   onClick={() => toggleTree(true)}
-                >
-                  <Icon name="einklappen" />
-                </button>
+                />
               </div>
               <div
                 className="lt-views"
