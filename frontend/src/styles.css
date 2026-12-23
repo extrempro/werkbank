@@ -25486,6 +25486,10 @@ button.schedule-list-open {
   overflow: visible;
 }
 
+.sw-number > p {
+  margin: 0;
+}
+
 .sw-persons-body {
   padding: var(--abstand-4) 18px;
 }

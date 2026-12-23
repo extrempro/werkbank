@@ -22,6 +22,16 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 - **IT-Budget:** Die Rückfrage beim Buchen behauptete, die Rechnung lasse sich danach nicht mehr bearbeiten; Budgetverwalter können das.
 - **Rückmeldungen** rücken auch über eine Knopfleiste, die erst nach der Meldung erscheint.
 
+## [0.314.0] – 2026-12-23
+
+### Geändert
+
+- **Lizenzen ohne Personen als Zahl:** Kontingente mit einem anderen Modell als „Pro Person“ führen statt der Personenliste eine Zahl „In Benutzung“ mit Notiz (`PUT …/quotas/{id}/used`, Migration 0164). Personen und Lizenzgruppen gibt es dort nicht; stehen aus früherer Zeit schon welche dort, bleibt es bei der Liste. Die Zahl zählt in der Liste der Software, am Ticket und bei den Kosten (Zeile „nicht je Person“) mit; Änderungen stehen im Verlauf.
+
+### Behoben
+
+- Ein Kontingent, das jemand gerade löscht, gleichzeitig zu ändern ergibt eine verständliche Meldung statt eines Serverfehlers.
+
 ## [0.313.0] – 2026-12-23
 
 ### Hinzugefügt

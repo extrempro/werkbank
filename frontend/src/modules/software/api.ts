@@ -142,6 +142,12 @@ export interface Quota {
   assigned: number;
   /** Wer die Nutzerliste führt: von Hand gepflegt oder die Lizenzgruppe */
   leader: "hand" | "gruppe";
+  /** Hängt nicht an Personen: „In Benutzung“ als Zahl statt Liste */
+  by_number: boolean;
+  /** null: noch nicht eingetragen */
+  used: number | null;
+  used_note: string;
+  used_at: string | null;
 }
 
 export interface SoftwareSummary {
@@ -458,7 +464,8 @@ export interface PersonChange {
     | "bewusst"
     | "wieder_offen"
     | "folgt_gruppe"
-    | "von_hand";
+    | "von_hand"
+    | "zahl";
   source: "hand" | "gruppe" | "umstellung" | "entra";
   detail: string;
   by_oid: string;
@@ -595,6 +602,15 @@ export function setLeader(
   body: { leader: Quota["leader"]; come?: number; go?: number },
 ): Promise<{ leader: Quota["leader"] }> {
   return putJson(`${BASE}/${id}/quotas/${quotaId}/leader`, body, QUIET);
+}
+
+/** „In Benutzung“ bei Lizenzen, die nicht an Personen hängen. */
+export function setUsed(
+  id: number,
+  quotaId: number,
+  body: { used: number | null; note: string },
+): Promise<{ used: number | null; note: string }> {
+  return putJson(`${BASE}/${id}/quotas/${quotaId}/used`, body, QUIET);
 }
 
 /** „Gruppe ist wirklich leer“: leert die Liste, die der Abgleich stehen ließ. */
@@ -881,4 +897,17 @@ export function softwareEvidenceSource(id: number): EvidenceSource {
     upload: (file, info) => uploadSoftwareEvidence(id, file, info),
     partners: fetchPartners,
   };
+}
+
+/** Vergeben bzw. in Benutzung, je nachdem, wie das Kontingent zählt */
+export function quotaUsage(quota: Quota): string {
+  if (!quota.by_number) {
+    return usageText(quota.assigned, quota.quantity);
+  }
+  if (quota.used === null) {
+    return quota.quantity === null ? "nicht eingetragen" : `${quota.quantity}, Nutzung offen`;
+  }
+  return quota.quantity === null
+    ? `${quota.used} in Benutzung`
+    : `${quota.used} von ${quota.quantity}`;
 }

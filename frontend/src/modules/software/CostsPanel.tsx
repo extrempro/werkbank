@@ -51,8 +51,8 @@ export function CostsPanel({ software }: { software: Software }) {
       )}
       {costs && rows.length === 0 && (
         <p className="detail-body small">
-          Noch niemand in den Nutzerlisten. Die Kosten verteilt die Werkbank nach den Stellen der
-          Personen.
+          Noch niemand in den Nutzerlisten und nichts in Benutzung eingetragen. Die Kosten verteilt
+          die Werkbank nach den Stellen der Personen.
         </p>
       )}
       {costs && rows.length > 0 && (
@@ -74,7 +74,7 @@ export function CostsPanel({ software }: { software: Software }) {
                   ))
                 ) : (
                   <th scope="col" className="betrag">
-                    Personen
+                    {software.quotas[0]?.by_number ? "Lizenzen" : "Personen"}
                   </th>
                 )}
                 <th scope="col" className="betrag">
