@@ -2,11 +2,8 @@ import { useEffect, useRef, useState, type FocusEvent, type PointerEvent } from 
 import { Link } from "../../components/Link";
 import { navigate } from "../../router";
 import {
-  clampRect,
   pointToPlan,
   pointToView,
-  rectFromPoints,
-  rectToPlan,
   rectToView,
   splitRoomName,
   spotInfo,
@@ -16,6 +13,7 @@ import {
   type Room,
   type RoomRect,
 } from "./api";
+import { tagSpot } from "./planGeometry";
 import { roomPlaces } from "./RoomList";
 
 /** Platz eines Arbeitsplatzes im Grundriss, in Prozent der Etage. */
@@ -36,11 +34,6 @@ export interface PlanSpot {
   lines?: string[];
   href?: string;
 }
-
-type Drag =
-  | { kind: "neu"; start: { x: number; y: number }; rect: RoomRect }
-  | { kind: "schieben"; room: Room; offset: { x: number; y: number }; rect: RoomRect }
-  | { kind: "groesse"; room: Room; rect: RoomRect };
 
 type Corner = "lo" | "ro" | "lu" | "ru";
 
@@ -84,30 +77,26 @@ function styleOf(rect: RoomRect) {
 }
 
 /**
- * Grundriss einer Etage mit den Räumen als Rechtecke.
+ * Grundriss einer Etage mit den Räumen als Rechteck oder Vieleck.
  *
  * Ist der Grundriss gedreht (``plan.rotation``), dreht die Anzeige Bild, Räume und Plätze mit.
- * Gerechnet wird beim Ziehen in der Anzeige; an die Aufrufer gehen Lagen immer im ungedrehten
- * Bild, so wie sie gespeichert sind. Namen und Beschriftungen bleiben waagerecht.
+ * An die Aufrufer gehen Lagen immer im ungedrehten Bild, so wie sie gespeichert sind. Namen und Beschriftungen bleiben waagerecht.
  *
  * Am Raum steht nur die Nummer („2.14 - Lager“ → „2.14“), der ganze Name im Info-Fenster und
  * für Screenreader.
  *
- * Im Bearbeiten-Modus zieht man auf freier Fläche einen neuen Raum auf, verschiebt Räume und
- * ändert ihre Größe am Griff unten rechts. Für die Bedienung ohne Maus gibt es die Zahlenfelder
- * im Raum (siehe LocationsPage).
+ * Räume mit Ecken zeichnet ein SVG im Knopf; nur ihre Fläche nimmt Klicks an. Eingezeichnet und
+ * geändert wird in ``PlanEditor``.
  */
 export function PlanView({
   floor,
   selectedId,
   highlighted = [],
   spots = [],
+  numbers = true,
   placing = false,
-  editing = false,
   label,
   onSelect,
-  onDraw,
-  onMove,
   onPlace,
 }: {
   floor: Floor;
@@ -116,17 +105,15 @@ export function PlanView({
   highlighted?: number[];
   /** Plätze der Arbeitsplätze; ``on`` hebt sie hervor */
   spots?: PlanSpot[];
+  /** Schilder mit der Raumnummer zeigen */
+  numbers?: boolean;
   /** Platzieren: ein Klick in den Grundriss meldet die Stelle über ``onPlace`` */
   placing?: boolean;
-  editing?: boolean;
   label: string;
   onSelect?: (room: Room) => void;
-  onDraw?: (rect: RoomRect) => void;
-  onMove?: (room: Room, rect: RoomRect) => void;
   onPlace?: (point: { x: number; y: number }) => void;
 }) {
   const box = useRef<HTMLDivElement>(null);
-  const [drag, setDrag] = useState<Drag | null>(null);
   const [openSpot, setOpenSpot] = useState<number | null>(null);
   const [touchTip, setTouchTip] = useState(false);
   const [hoverRoom, setHoverRoom] = useState<number | null>(null);
@@ -200,92 +187,15 @@ export function PlanView({
     };
   };
 
-  const capture = (event: PointerEvent) => {
-    try {
-      box.current?.setPointerCapture(event.pointerId);
-    } catch {
-      // ältere Browser ohne Pointer Capture
-    }
-  };
-
   const onBoxDown = (event: PointerEvent<HTMLDivElement>) => {
     if (placing) {
       event.preventDefault();
       onPlace?.(pointToPlan(point(event), rotation));
-      return;
     }
-    if (!editing || event.target !== event.currentTarget) {
-      return;
-    }
-    const start = point(event);
-    capture(event);
-    setDrag({ kind: "neu", start, rect: { ...start, w: 0, h: 0 } });
-  };
-
-  const onRoomDown = (event: PointerEvent, room: Room) => {
-    if (placing || !editing) {
-      return;
-    }
-    event.stopPropagation();
-    const at = point(event);
-    const shown = viewOf(room);
-    capture(event);
-    onSelect?.(room);
-    setDrag({
-      kind: "schieben",
-      room,
-      offset: { x: at.x - shown.x, y: at.y - shown.y },
-      rect: shown,
-    });
-  };
-
-  const onHandleDown = (event: PointerEvent, room: Room) => {
-    event.stopPropagation();
-    capture(event);
-    setDrag({ kind: "groesse", room, rect: viewOf(room) });
-  };
-
-  const onMoveDrag = (event: PointerEvent) => {
-    if (!drag) {
-      return;
-    }
-    const at = point(event);
-    if (drag.kind === "neu") {
-      setDrag({ ...drag, rect: rectFromPoints(drag.start, at) });
-    } else if (drag.kind === "schieben") {
-      setDrag({
-        ...drag,
-        rect: clampRect({ ...drag.rect, x: at.x - drag.offset.x, y: at.y - drag.offset.y }),
-      });
-    } else {
-      setDrag({
-        ...drag,
-        rect: clampRect({ ...drag.rect, w: at.x - drag.rect.x, h: at.y - drag.rect.y }),
-      });
-    }
-  };
-
-  const onUp = () => {
-    if (!drag) {
-      return;
-    }
-    if (drag.kind === "neu") {
-      // Kleine Rechtecke sind meist ein versehentlicher Klick.
-      if (drag.rect.w >= 2 && drag.rect.h >= 2) {
-        onDraw?.(clampRect(rectToPlan(clampRect(drag.rect), rotation)));
-      }
-    } else {
-      const { room } = drag;
-      const rect = clampRect(rectToPlan(drag.rect, rotation));
-      if (rect.x !== room.x || rect.y !== room.y || rect.w !== room.w || rect.h !== room.h) {
-        onMove?.(room, rect);
-      }
-    }
-    setDrag(null);
   };
 
   const tipRoom =
-    editing || placing || openSpot !== null || hoverRoom === selectedId
+    placing || openSpot !== null || hoverRoom === selectedId
       ? undefined
       : floor.rooms.find((room) => room.id === hoverRoom);
   const tipRect = tipRoom ? viewOf(tipRoom) : null;
@@ -293,16 +203,11 @@ export function PlanView({
   return (
     <div
       ref={box}
-      className={["plan-box", editing ? "plan-edit" : "", placing ? "plan-placing" : ""]
-        .filter(Boolean)
-        .join(" ")}
+      className={placing ? "plan-box plan-placing" : "plan-box"}
       style={{ aspectRatio: ratio }}
       role="group"
       aria-label={label}
       onPointerDown={onBoxDown}
-      onPointerMove={onMoveDrag}
-      onPointerUp={onUp}
-      onPointerCancel={() => setDrag(null)}
     >
       {floor.plan ? (
         <img
@@ -317,15 +222,36 @@ export function PlanView({
         <span className="plan-empty small">Noch kein Grundriss</span>
       )}
       {floor.rooms.map((room) => {
-        const moving = drag && drag.kind !== "neu" && drag.room.id === room.id;
-        const rect = moving ? drag.rect : viewOf(room);
+        const rect = viewOf(room);
+        const shape = room.corners?.map((corner) => {
+          const shown = pointToView({ x: corner[0], y: corner[1] }, rotation);
+          return [shown.x, shown.y * tall] as const;
+        });
+        const inRoom = spots
+          .map((spot) => pointToView(spot, rotation))
+          .filter(
+            (spot) =>
+              spot.x >= rect.x &&
+              spot.x <= rect.x + rect.w &&
+              spot.y >= rect.y &&
+              spot.y <= rect.y + rect.h,
+          );
+        const tag = shape
+          ? tagSpot(
+              shape,
+              // Ungefähre Größe des Schilds im Verhältnis zur Breite des Grundrisses
+              [5, 2.5],
+              inRoom.map((spot) => [spot.x, spot.y * tall] as const),
+            )
+          : null;
         const selected = room.id === selectedId || highlighted.includes(room.id);
         return (
           <div
             key={room.id}
-            className={selected ? "plan-room plan-room-on" : "plan-room"}
+            className={["plan-room", selected ? "plan-room-on" : "", shape ? "plan-room-shape" : ""]
+              .filter(Boolean)
+              .join(" ")}
             style={styleOf(rect)}
-            onPointerDown={(event) => onRoomDown(event, room)}
             onPointerEnter={(event) => event.pointerType === "mouse" && setHoverRoom(room.id)}
             onPointerLeave={() => setHoverRoom((current) => (current === room.id ? null : current))}
           >
@@ -337,30 +263,34 @@ export function PlanView({
               tabIndex={placing ? -1 : undefined}
               onClick={() => onSelect?.(room)}
             >
-              <span
-                className={`plan-tag plan-tag-${tagCorner(
-                  rect,
-                  spots
-                    .map((spot) => pointToView(spot, rotation))
-                    .filter(
-                      (spot) =>
-                        spot.x >= rect.x &&
-                        spot.x <= rect.x + rect.w &&
-                        spot.y >= rect.y &&
-                        spot.y <= rect.y + rect.h,
-                    ),
-                )}`}
-              >
-                {splitRoomName(room.name)?.number ?? room.name}
-              </span>
+              {shape && (
+                <svg
+                  viewBox={`${rect.x} ${rect.y * tall} ${rect.w} ${rect.h * tall}`}
+                  preserveAspectRatio="none"
+                  aria-hidden="true"
+                >
+                  <polygon points={shape.map((corner) => corner.join()).join(" ")} />
+                </svg>
+              )}
+              {numbers && (
+                <span
+                  className={
+                    tag ? "plan-tag plan-tag-frei" : `plan-tag plan-tag-${tagCorner(rect, inRoom)}`
+                  }
+                  style={
+                    tag
+                      ? {
+                          left: `${((tag.at[0] - rect.x) / rect.w) * 100}%`,
+                          top: `${((tag.at[1] / tall - rect.y) / rect.h) * 100}%`,
+                          transform: `translate(${tag.x > 0 ? "2px" : "calc(-100% - 2px)"}, ${tag.y > 0 ? "2px" : "calc(-100% - 2px)"})`,
+                        }
+                      : undefined
+                  }
+                >
+                  {splitRoomName(room.name)?.number ?? room.name}
+                </span>
+              )}
             </button>
-            {editing && selected && (
-              <span
-                className="plan-handle"
-                aria-hidden="true"
-                onPointerDown={(event) => onHandleDown(event, room)}
-              />
-            )}
           </div>
         );
       })}
@@ -374,7 +304,7 @@ export function PlanView({
               ? "plan-spot plan-spot-free"
               : "plan-spot";
         const style = { left: `${spot.x}%`, top: `${spot.y}%` };
-        if (placing || editing || !spot.href) {
+        if (placing || !spot.href) {
           return (
             <span
               key={spot.id}
@@ -492,9 +422,6 @@ export function PlanView({
             <span>{roomPlaces(tipRoom) || "Keine Arbeitsplätze"}</span>
           </span>
         </span>
-      )}
-      {drag && drag.kind === "neu" && drag.rect.w > 0 && (
-        <span className="plan-draft" style={styleOf(drag.rect)} aria-hidden="true" />
       )}
     </div>
   );

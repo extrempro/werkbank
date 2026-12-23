@@ -1,4 +1,4 @@
-"""Migration 0162: Kontingente, die der Gruppe folgen, und Verlauf der Nutzerliste."""
+"""Migration 0163: Kontingente, die der Gruppe folgen, und Verlauf der Nutzerliste."""
 
 import os
 
@@ -22,13 +22,13 @@ def alembic_cfg() -> Config:
 def test_existing_quotas_stay_by_hand(migrated_db: None, alembic_cfg: Config) -> None:
     engine = create_engine(os.environ["DATABASE_URL"])
     try:
-        command.downgrade(alembic_cfg, "0161")
+        command.downgrade(alembic_cfg, "0162")
         inspector = inspect(engine)
         assert "software_person_changes" not in inspector.get_table_names()
         assert "leader" not in {c["name"] for c in inspector.get_columns("software_quotas")}
         with engine.begin() as connection:
             software_id = connection.scalar(
-                text("INSERT INTO software (name) VALUES ('Migration 0162') RETURNING id")
+                text("INSERT INTO software (name) VALUES ('Migration 0163') RETURNING id")
             )
             connection.execute(
                 text("INSERT INTO software_quotas (software_id, name) VALUES (:id, 'Alle')"),

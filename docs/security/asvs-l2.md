@@ -474,6 +474,17 @@ Geändert: `modules/doku/refs.py`, `content.py`, `d3_api.py`: Verweisarten `lauf
 **Ohne Fund geprüft:** Ohne IT-Rolle liefern Auflösen, Suche, Live-Baustein und Auswahl nur `allowed: false` ohne Angaben, gleich für vorhandene und nicht vorhandene Einträge; nur lesende IT-Rollen sehen die Inhalte; Rückverweise nur auf lesbare Seiten (fremde Arbeitsbereiche, Seiten mit eigenem Recht „Kein Zugriff“ fehlen); `subject` im Seiteninhalt und im Endpunkt bei Text, negativen, riesigen Zahlen, Objekten und Listen 422; JSONPath nur mit gebundenen Variablen; Suche maskiert Platzhalter; Namen und Pfade als Text (kein HTML), Links aus Zahlen gebaut; CSRF 403.
 
 
+## Nachprüfung vom 23.12.2026 (0.310.1: E2E-Tests bei mehreren Workern, Knopfleiste am Handy)
+
+Geändert: `CLAUDE.md` (Regel „Abstände“: überholter Hinweis auf eine Zahl in `Spacing.test.ts` entfernt), Versionsdateien (nur die eigene Version), E2E-Tests (`personId`, Sperre in `shared.ts`), `styles.css` (`.panel .form-actions`). Unabhängiger Prüfer gegen den Diff.
+
+| # | Fund | Schwere | Stand |
+|---|---|---|---|
+| P175 | Die Ports der Testsperre lagen im Bereich für ausgehende Verbindungen; eine zufällige Belegung hätte Tests aufgehalten. | Info | ✅ Ports darunter gewählt |
+| P176 | Die CI läuft mit einem Worker und prüft den parallelen Betrieb der E2E-Tests nicht. | Info | lokal mit 4 und 6 Workern geprüft |
+
+**Ohne Fund geprüft:** keine Regel in `CLAUDE.md` abgeschwächt; alle Rechteprüfungen (403, „Seite nicht gefunden“) in den geänderten Tests erhalten, nichts übersprungen; Sperre nur an 127.0.0.1, ohne Datenaustausch, nicht im Image; Test-Login unverändert und in Produktion gesperrt; keine internen Angaben.
+
 ## Nachprüfung vom 20.12.2026 (0.301.1: Kostenstellen in „Zusammenführung prüfen“)
 
 Geändert: `modules/inventory/position_reviews.py` („Abteilung wählen“ auch ohne Stelle, je Kostenstelle für alle offenen Vorgänge, Mehrfachaktion `abteilung`, `forget_positions`), Löschwege für Stellen (`inventory/staff.py`, `staff_bulk_api.py`, `staff_import.py`, `licensing/api.py`, `licensing/bulk_api.py`), Migration 0156 (Altfälle). Geprüft gegen die laufende Instanz, dazu unabhängiger Prüfer.
@@ -491,9 +502,9 @@ Geändert: `modules/inventory/position_reviews.py` („Abteilung wählen“ auch
 
 **Ohne Fund geprüft:** Leserollen 403, ohne Anmeldung 401; CSRF 403; Eingaben (Abteilung, Auswahl, Grund, Art) 422; leere Kostenstelle „betrifft keine Kostenstelle“; parallele Entscheidungen derselben Kostenstelle: genau eine gewinnt, sonst 409; Löschen über den IT-Bestand nimmt die Stelle aus den Vorgängen. `Lizenzen.Verwaltung` darf hier wie bisher entscheiden. Mehrfachaktionen ab 500 Einträgen laufen weiterhin im Vordergrund (wie „Bewusst so lassen“ schon vorher); offen für später.
 
-## Nachprüfung vom 23.12.2026 (0.311.0: Kontingent folgt der Gruppe, Verlauf der Nutzerliste)
+## Nachprüfung vom 23.12.2026 (0.312.0: Kontingent folgt der Gruppe, Verlauf der Nutzerliste)
 
-Neu: `modules/software/leader_api.py` (`GET …/quotas/{id}/leader/preview`, `PUT …/leader`, `POST …/leader/empty`, `GET …/history`), `modules/software/follow.py` (Übernahme im Abgleich), Aktion `bestaetigen`, Migration 0162. Sicherheitskritische Pfade: `backend/migrations/versions/0162_software_gruppe_fuehrt.py`, `backend/werkbank/main.py` (nur der neue Router). Unabhängiger Prüfer mit Code und eigenen Angriffen auf eine laufende Instanz, Gruppen in der Datenbank nachgestellt. Kein Fund „hoch“.
+Neu: `modules/software/leader_api.py` (`GET …/quotas/{id}/leader/preview`, `PUT …/leader`, `POST …/leader/empty`, `GET …/history`), `modules/software/follow.py` (Übernahme im Abgleich), Aktion `bestaetigen`, Migration 0163. Sicherheitskritische Pfade: `backend/migrations/versions/0163_software_gruppe_fuehrt.py`, `backend/werkbank/main.py` (nur der neue Router). Unabhängiger Prüfer mit Code und eigenen Angriffen auf eine laufende Instanz, Gruppen in der Datenbank nachgestellt. Kein Fund „hoch“.
 
 | # | Fund | Schwere | Bezug | Stand |
 |---|---|---|---|---|
@@ -659,6 +670,19 @@ Geändert: `e2e/package.json` und Lockfile (`@lhci/cli` 0.16.1 → 0.17.0, damit
 | P127 | Mehrere Pakete werden jetzt aus GitHub Actions mit Herkunftsnachweis veröffentlicht statt von Hand. | Info | geprüft: Nachweise verweisen auf die richtigen Repositories |
 
 **Ohne Fund geprüft:** alle neuen oder geänderten Einträge aus `registry.npmjs.org` mit passendem Hash, keine neuen Pakete (73 fallen weg, darunter `@sentry/*`, `glob`, `rimraf`), keine Installationsskripte (`ignore-scripts` bleibt), Maintainer von `@lhci/cli` unverändert, `npm audit` in `e2e` ohne Fund. `@lhci/cli` 0.18.0 bleibt außen vor (jünger als 7 Tage).
+
+## Nachprüfung vom 23.12.2026 (0.311.0: Räume mit Ecken einzeichnen)
+
+Geändert: `corners` an `POST /api/inventory/floors/{id}/rooms` und `PUT /api/inventory/rooms/{id}` (`modules/inventory/locations.py`, `room_shape.py`, Migration 0162), Umrechnen der Arbeitsplätze bei geänderter Größe, neuer Editor im Browser (`PlanEditor.tsx`). Geprüft gegen die laufende Instanz und mit eigener Datenbank, dazu unabhängiger Prüfer.
+
+| # | Fund | Schwere | Stand |
+|---|---|---|---|
+| P177 | Gleichzeitiges Speichern desselben Raums konnte Form, Rechteck und Plätze aus verschiedenen Ständen mischen. | mittel | ✅ Raum und Plätze gesperrt gelesen (`FOR UPDATE`); Test mit parallelen Anfragen |
+| P178 | Beim Verkleinern gingen Plätze am Rand verloren (an den Rand gezogen, nicht umkehrbar). | niedrig | ✅ Lage bleibt erhalten, Hinweis in der Oberfläche; Test |
+| P179 | Rundung ließ einzelne Umrisse durch, bei denen eine Ecke auf einer fremden Seite liegt, auch nach dem Umrechnen auf ein kleines Rechteck. | niedrig | ✅ Rechnen in ganzen Hundertsteln, erneute Prüfung nach dem Umrechnen (422); Test |
+| P180 | Audit-Einträge zum Anlegen und Löschen eines Raums nannten Lage und Form nicht. | Info | ✅ ergänzt |
+
+**Ohne Fund geprüft:** Anlegen, Ändern und Löschen nur `Bestand.Editor` (serverseitig), CSRF 403; Ecken nur als Zahlen von 0 bis 100, 3 bis 24 Stück, sonst 422; Raumname und Beschreibung im Editor nur als Text.
 
 ## Nachprüfung vom 23.12.2026 (0.309.0: Grundriss, Nummer und Nutzung trennen)
 

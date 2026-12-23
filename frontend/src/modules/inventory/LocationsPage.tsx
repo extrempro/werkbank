@@ -10,13 +10,13 @@ import { Link } from "../../components/Link";
 import { PersonName } from "../../components/PersonName";
 import { navigate } from "../../router";
 import { RoomList } from "./RoomList";
+import { PlanEditor } from "./PlanEditor";
 import { planSpots, PlanView } from "./PlanView";
 import {
   applyRoomSplit,
   clampRect,
   createFloor,
   createLevel,
-  createRoom,
   deleteLevel,
   deletePlan,
   deleteRoom,
@@ -114,17 +114,20 @@ function saveTreeHidden(hidden: boolean): void {
 /** Arbeitsplätze im Grundriss zeigen (in diesem Browser gemerkt). */
 const SPOTS_KEY = "werkbank-grundriss-plaetze";
 
-function readSpotsShown(): boolean {
+/** Schilder mit der Raumnummer zeigen; aus, wenn die Nummern schon im Grundriss stehen. */
+const NUMBERS_KEY = "werkbank-grundriss-nummern";
+
+function readShown(key: string): boolean {
   try {
-    return window.localStorage.getItem(SPOTS_KEY) !== "aus";
+    return window.localStorage.getItem(key) !== "aus";
   } catch {
     return true;
   }
 }
 
-function saveSpotsShown(shown: boolean): void {
+function saveShown(key: string, shown: boolean): void {
   try {
-    window.localStorage.setItem(SPOTS_KEY, shown ? "an" : "aus");
+    window.localStorage.setItem(key, shown ? "an" : "aus");
   } catch {
     // Speicher gesperrt: gilt nur bis zum Neuladen
   }
@@ -936,57 +939,6 @@ function RoomPanel({
   );
 }
 
-/** Name für einen neu aufgezogenen Raum. */
-function NewRoomForm({
-  onSave,
-  onCancel,
-}: {
-  onSave: (name: string) => Promise<unknown>;
-  onCancel: () => void;
-}) {
-  const [name, setName] = useState("");
-  const [error, setError] = useState<string | null>(null);
-  const onSubmit = (event: FormEvent) => {
-    event.preventDefault();
-    if (!name.trim()) {
-      setError("Bitte trag einen Namen für den Raum ein.");
-      return;
-    }
-    onSave(name.trim()).catch((problem: unknown) =>
-      setError(errorText(problem, "Der Raum konnte nicht angelegt werden.")),
-    );
-  };
-  return (
-    <form className="hint-box confirm-box settings-form form-stack" onSubmit={onSubmit} noValidate>
-      <Field label="Name des neuen Raums">
-        {(control) => (
-          <input
-            {...control}
-            type="text"
-            value={name}
-            maxLength={80}
-            autoFocus
-            onChange={(event) => setName(event.target.value)}
-          />
-        )}
-      </Field>
-      {error && (
-        <p role="alert" className="hint-box hint-bad">
-          {error}
-        </p>
-      )}
-      <div className="project-actions">
-        <button type="submit" className="button button-primary">
-          Raum anlegen
-        </button>
-        <button type="button" className="button button-secondary" onClick={onCancel}>
-          Verwerfen
-        </button>
-      </div>
-    </form>
-  );
-}
-
 /** IT-Bestand › Standorte: links der Baum, rechts genau das, was gewählt ist. */
 export function LocationsPage({
   floorId,
@@ -1005,9 +957,9 @@ export function LocationsPage({
   const [floor, setFloor] = useState<Floor | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
   const [query, setQuery] = useState("");
-  const [editing, setEditing] = useState(false);
+  // Etage, deren Räume gerade bearbeitet werden
+  const [editing, setEditing] = useState<number | null>(null);
   const [floorSettings, setFloorSettings] = useState(false);
-  const [draft, setDraft] = useState<RoomRect | null>(null);
   const [mobileTree, setMobileTree] = useState(false);
   const [treeHidden, setTreeHidden] = useState(readTreeHidden);
   const [view, setView] = useState<TreeView>(readTreeView);
@@ -1015,7 +967,8 @@ export function LocationsPage({
   const [collapses, setCollapses] = useState(0);
   const [notice, setNotice] = useState<string | null>(null);
   const [saved, setSaved] = useState<string | null>(null);
-  const [spotsShown, setSpotsShown] = useState(readSpotsShown);
+  const [spotsShown, setSpotsShown] = useState(() => readShown(SPOTS_KEY));
+  const [numbersShown, setNumbersShown] = useState(() => readShown(NUMBERS_KEY));
   const [ask, confirmDialog] = useConfirm();
   const nodeKey = node ? `${node.level}-${node.id}` : "";
 
@@ -1082,7 +1035,6 @@ export function LocationsPage({
   const open = (href: string) => {
     setQuery("");
     setMobileTree(false);
-    setDraft(null);
     navigate(href);
   };
   const applyFloor = (next: Floor) => {
@@ -1114,11 +1066,6 @@ export function LocationsPage({
       setNotice(errorText(problem, "Der Grundriss konnte nicht hochgeladen werden.")),
     );
   };
-
-  const moveRoom = (target: Room, rect: RoomRect) =>
-    updateRoom(target.id, { name: target.name, ...clampRect(rect) }).then(applyFloor, (problem) =>
-      setNotice(errorText(problem, "Der Raum konnte nicht verschoben werden.")),
-    );
 
   // Räume, bei denen Nummer und Nutzung noch zusammen im Namen stehen
   const splittable = (shownFloor?.rooms ?? []).filter(
@@ -1364,14 +1311,11 @@ export function LocationsPage({
                       <div className="project-actions">
                         <button
                           type="button"
-                          className={editing ? "button button-primary" : "button button-secondary"}
-                          aria-pressed={editing}
-                          onClick={() => {
-                            setEditing(!editing);
-                            setDraft(null);
-                          }}
+                          className="button button-secondary"
+                          aria-haspopup="dialog"
+                          onClick={() => setEditing(shownFloor.id)}
                         >
-                          {editing ? "Fertig" : "Räume bearbeiten"}
+                          Räume bearbeiten
                         </button>
                         <button
                           type="button"
@@ -1483,25 +1427,16 @@ export function LocationsPage({
                         setSaved(null);
                       }}
                     />
-                    {editing && (
-                      <p className="hint-box">
-                        Auf freier Fläche ein Rechteck aufziehen legt einen Raum an. Räume ziehen
-                        verschiebt sie, der Griff unten rechts ändert die Größe. Ohne Maus: Raum
-                        wählen und die Lage in Prozent eintragen.
-                      </p>
-                    )}
-                    {draft && (
-                      <NewRoomForm
-                        onCancel={() => setDraft(null)}
-                        onSave={(name) =>
-                          createRoom(shownFloor.id, { name, ...draft }).then((next) => {
-                            setDraft(null);
-                            applyFloor(next);
-                          })
-                        }
+                    {canEdit && editing === shownFloor.id && (
+                      <PlanEditor
+                        key={shownFloor.id}
+                        floor={shownFloor}
+                        selectedId={room?.id ?? null}
+                        onFloor={applyFloor}
+                        onClose={() => setEditing(null)}
                       />
                     )}
-                    {canEdit && !editing && splittable > 0 && (
+                    {canEdit && splittable > 0 && (
                       <div className="hint-box plan-split">
                         <span>
                           Bei {plural(splittable, "Raum", "Räumen")} stehen Nummer und Nutzung noch
@@ -1519,20 +1454,35 @@ export function LocationsPage({
                     <div className="plan-area">
                       <div className="plan-with-list">
                         <div className="plan-main">
-                          {!editing && shownFloor.workplaces.length > 0 && (
+                          {(shownFloor.workplaces.length > 0 || shownFloor.rooms.length > 0) && (
                             <div className="plan-options">
-                              <label className="check-label">
-                                <input
-                                  type="checkbox"
-                                  checked={spotsShown}
-                                  onChange={(event) => {
-                                    setSpotsShown(event.target.checked);
-                                    saveSpotsShown(event.target.checked);
-                                  }}
-                                />
-                                Arbeitsplätze zeigen
-                              </label>
-                              {spotsShown && (
+                              {shownFloor.rooms.length > 0 && (
+                                <label className="check-label">
+                                  <input
+                                    type="checkbox"
+                                    checked={numbersShown}
+                                    onChange={(event) => {
+                                      setNumbersShown(event.target.checked);
+                                      saveShown(NUMBERS_KEY, event.target.checked);
+                                    }}
+                                  />
+                                  Raumnummern zeigen
+                                </label>
+                              )}
+                              {shownFloor.workplaces.length > 0 && (
+                                <label className="check-label">
+                                  <input
+                                    type="checkbox"
+                                    checked={spotsShown}
+                                    onChange={(event) => {
+                                      setSpotsShown(event.target.checked);
+                                      saveShown(SPOTS_KEY, event.target.checked);
+                                    }}
+                                  />
+                                  Arbeitsplätze zeigen
+                                </label>
+                              )}
+                              {spotsShown && shownFloor.workplaces.length > 0 && (
                                 <span className="small plan-legend">
                                   <span>
                                     <span className="plan-dot" aria-hidden="true" /> belegt oder
@@ -1549,8 +1499,8 @@ export function LocationsPage({
                           <PlanView
                             floor={shownFloor}
                             selectedId={room?.id ?? null}
-                            editing={editing}
-                            spots={editing || !spotsShown ? [] : planSpots(shownFloor)}
+                            numbers={numbersShown}
+                            spots={!spotsShown ? [] : planSpots(shownFloor)}
                             label={`Grundriss ${shownFloor.name}`}
                             onSelect={(entry) =>
                               navigate(
@@ -1560,13 +1510,11 @@ export function LocationsPage({
                                 ),
                               )
                             }
-                            onDraw={(rect) => setDraft(rect)}
-                            onMove={(entry, rect) => void moveRoom(entry, rect)}
                           />
                         </div>
                         {room ? (
                           <RoomPanel
-                            key={`${room.id}-${room.x}-${room.y}-${room.w}-${room.h}-${room.name}`}
+                            key={`${room.id}-${room.x}-${room.y}-${room.w}-${room.h}-${room.name}-${room.corners?.join() ?? ""}`}
                             room={room}
                             rotation={shownFloor.plan?.rotation ?? 0}
                             workplaces={shownFloor.workplaces.filter(
@@ -1589,7 +1537,7 @@ export function LocationsPage({
                             rooms={shownFloor.rooms}
                             emptyText={
                               canEdit
-                                ? "Noch keine Räume. Mit „Räume bearbeiten“ ziehst du sie im Grundriss auf."
+                                ? "Noch keine Räume. Mit „Räume bearbeiten“ zeichnest du sie im Grundriss ein."
                                 : "Noch keine Räume."
                             }
                             onOpen={(entry) => navigate(locationPath(shownFloor.id, entry.id))}

@@ -624,6 +624,11 @@ export const HELP = {
     text: "Dreht den Grundriss beim Anzeigen in Vierteldrehungen, etwa wenn er hochkant eingescannt ist. Räume und Plätze drehen mit, das Bild bleibt unverändert.",
     topic: ["it-bestand", "standorte"],
   },
+  "bestand.einrasten": {
+    term: "Einrasten",
+    text: "Ecken und Seiten eines Raums springen an die Räume daneben, wenn sie nah genug sind. Schalte es aus, wenn du etwas ganz frei setzen willst.",
+    topic: ["it-bestand", "standorte"],
+  },
   "bestand.vorgang-ticket": {
     term: "Tickets am Vorgang",
     text: "Verknüpfte Tickets zeigen, woher ein Verleih, eine Ausgabe oder Rückgabe kommt. Im Ticket stehen dazu interne Notizen, zum Beispiel wenn alles zurück ist.",

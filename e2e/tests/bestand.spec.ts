@@ -479,6 +479,57 @@ test("IT-Bestand: Grundriss mit Raumnummern und anklickbaren Arbeitsplätzen", a
   await expect(page).toHaveURL(
     new RegExp(`/bestand/arbeitsplaetze/${place.id}$`),
   );
+
+  // Räume einzeichnen: Ecken antippen, Nummer bestätigen, rückgängig, wiederholen
+  await page.goto(`/bestand/standorte/etage/${floor.id}`);
+  await page.getByRole("button", { name: "Räume bearbeiten" }).click();
+  const editor = page.getByRole("dialog", { name: /^Räume bearbeiten/ });
+  await expect(editor).toBeVisible();
+  await expectNoA11yViolations(page);
+  await editor.getByRole("button", { name: "Ecken", exact: true }).click();
+  // Der Grundriss ist mit 12 px Rand eingepasst; ohne Bild gilt 4:3
+  const stage = await editor.locator(".plan-stage").boundingBox();
+  if (!stage) {
+    throw new Error("Zeichenfläche fehlt");
+  }
+  const scale = Math.min((stage.width - 24) / 100, (stage.height - 24) / 75);
+  const tapAt = async (x: number, y: number) => {
+    const left = stage.x + stage.width / 2 + (x - 50) * scale;
+    const top = stage.y + stage.height / 2 + (y * 0.75 - 37.5) * scale;
+    if (testInfo.project.name === "desktop") {
+      await page.mouse.click(left, top);
+    } else {
+      await page.touchscreen.tap(left, top);
+    }
+  };
+  await tapAt(12, 77);
+  await tapAt(44, 81);
+  await tapAt(40, 97);
+  await tapAt(8, 93);
+  await editor.getByRole("button", { name: "Raum schließen" }).click();
+  await expect(editor.getByLabel(/Nummer oder Name/)).toHaveValue("2.03");
+  await expectNoA11yViolations(page);
+  await editor.getByRole("button", { name: "Raum anlegen" }).click();
+  await expect(editor.getByLabel("Raum", { exact: true })).toHaveValue(/\d+/);
+  await expectNoA11yViolations(page);
+  const cornersOf = async () => {
+    const answer = await page.request.get(`/api/inventory/floors/${floor.id}`);
+    const saved = (await answer.json()) as {
+      rooms: { name: string; corners: number[][] | null }[];
+    };
+    return saved.rooms.find((entry) => entry.name === "2.03")?.corners?.length;
+  };
+  expect(await cornersOf()).toBe(4);
+  await editor.getByRole("button", { name: "Rückgängig" }).click();
+  await expect.poll(cornersOf).toBeUndefined();
+  await editor.getByRole("button", { name: "Wiederholen" }).click();
+  await expect.poll(cornersOf).toBe(4);
+  await editor.getByRole("button", { name: "Fertig" }).click();
+  await expect(editor).toHaveCount(0);
+  const slanted = plan.getByRole("button", { name: "2.03", exact: true });
+  await slanted.click();
+  await expect(page).toHaveURL(/\/raum\/\d+/);
+  await expectNoA11yViolations(page);
 });
 
 test("IT-Bestand: Stelle und Arbeitsplatz anlegen", async ({

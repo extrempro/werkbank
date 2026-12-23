@@ -4,11 +4,11 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
-## [0.311.0] – 2026-12-23
+## [0.312.0] – 2026-12-23
 
 ### Hinzugefügt
 
-- **Kontingent folgt der Gruppe:** Je Kontingent einstellbar, wer die Nutzerliste führt (`leader`: „von Hand“ oder „folgt der Gruppe“, Einrichtung mit Vorschau). Folgt es der Gruppe, übernimmt jeder Abgleich Zu- und Abgänge sofort; sie stehen unter „Zu klären“, bis sie bestätigt sind (einzeln oder mehrfach). Ist die Gruppe plötzlich leer oder nicht lesbar, bleibt der alte Stand mit Warnung. `GET …/leader/preview`, `PUT …/leader`, `POST …/leader/empty`, Migration 0162.
+- **Kontingent folgt der Gruppe:** Je Kontingent einstellbar, wer die Nutzerliste führt (`leader`: „von Hand“ oder „folgt der Gruppe“, Einrichtung mit Vorschau). Folgt es der Gruppe, übernimmt jeder Abgleich Zu- und Abgänge sofort; sie stehen unter „Zu klären“, bis sie bestätigt sind (einzeln oder mehrfach). Ist die Gruppe plötzlich leer oder nicht lesbar, bleibt der alte Stand mit Warnung. `GET …/leader/preview`, `PUT …/leader`, `POST …/leader/empty`, Migration 0163.
 - **Verlauf der Nutzerliste** (`software_person_changes`, `GET …/history`): Zu- und Abgänge, Verschieben, „Bewusst so lassen“ und Umstellen, bei beiden Arten, 12 Monate; je Person im Prüfblatt.
 - **Glocke `software.gruppe`:** je Abgleich eine Meldung mit Zahlen, ohne Namen.
 
@@ -19,6 +19,34 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 ### Behoben
 
 - **Klick direkt nach dem Laden einer Liste** ging gelegentlich verloren (`usePath`, `useSearchParam` hörten erst kurz nach dem Anzeigen auf Wechsel der Adresse); damit ist auch der wacklige Test zum Prüfblatt der Software stabil.
+
+## [0.311.0] – 2026-12-23
+
+### Hinzugefügt
+
+- **Räume mit Ecken:** Ein Raum kann 3 bis 24 Ecken haben (`corners` an `POST/PUT` der Räume, Migration `0162`), der Server prüft den Umriss und berechnet das umschließende Rechteck. Grundriss und Auswahl zeigen die Form.
+- **Grundriss: Raumnummern ausblenden** („Raumnummern zeigen“, gemerkt im Browser), etwa wenn die Nummern schon im Bild stehen.
+- **„Räume bearbeiten“ über den ganzen Bildschirm** (`PlanEditor.tsx`): Zoom mit zwei Fingern, Trackpad und Knöpfen; Rechteck mit zwei Ecken antippen oder aufziehen, Räume mit Ecken der Reihe nach antippen; Einrasten an den Nachbarn (abschaltbar); Feinschritte mit Knöpfen und Pfeiltasten; Rückgängig und Wiederholen; Vorschlag der nächsten freien Nummer.
+
+### Geändert
+
+- Räume lassen sich erst nach dem Auswählen verschieben oder ändern. Ändert sich die Größe, bleiben die Arbeitsplätze an ihrer Stelle im Grundriss; liegt einer danach außerhalb, nennt ihn ein Hinweis.
+- Audit-Einträge zu angelegten, geänderten und gelöschten Räumen enthalten Lage und Ecken.
+
+### Behoben
+
+- Gleichzeitige Änderungen am selben Raum laufen nacheinander, damit Form und Arbeitsplätze zusammenpassen.
+
+## [0.310.1] – 2026-12-23
+
+### Behoben
+
+- **Knopfleiste in Formularen am Handy:** `.form-actions` in einem Kasten (`.panel`) lag dauerhaft rund 40 px zu hoch und verdeckte das letzte Feld, auch ganz unten auf der Seite (z. B. den letzten Budgetposten beim Anlegen eines Vertrags). Der Kasten schneidet Überstehendes ab, deshalb haftet die Leiste darin nicht am Bildschirm; der Versatz für die untere Leiste der App entfällt dort. E2E-Test ergänzt.
+
+### Tests
+
+- **E2E-Tests bei mehreren Workern:** Jeder Worker meldet eigene Testpersonen an (`personId` in `e2e/tests/helpers.ts`); vorher setzten sich parallele Tests gegenseitig die Rechte derselben Person zurück. Tests, die gemeinsamen Zustand umstellen (Budgetrahmen, FortiGate, NetBird, Zabbix-Bereiche), laufen über eine Sperre nacheinander (`e2e/tests/shared.ts`). Die Rahmen-Tests stehen in `budget-rahmen.spec.ts`. Ein Rahmen-Test und einer der Zuständigkeiten setzen keine Daten anderer Tests mehr voraus.
+- **`CLAUDE.md`:** Hinweis auf die Zahl in `Spacing.test.ts` entfernt, die es seit 0.308.1 nicht mehr gibt.
 
 ## [0.310.0] – 2026-12-23
 
