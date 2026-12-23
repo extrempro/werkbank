@@ -10,7 +10,7 @@ function show(roles: string[]) {
   return render(
     <HelpProvider roles={roles}>
       <p>
-        Verfügbar <InfoTip term="budget.verfuegbar" />
+        Noch frei <InfoTip term="budget.noch-frei" />
       </p>
       <button type="button">Daneben</button>
     </HelpProvider>,
@@ -20,13 +20,13 @@ function show(roles: string[]) {
 describe("InfoTip", () => {
   it("öffnet die Erklärung als Blase mit Verweis ins Handbuch und schließt wieder", () => {
     show(["Budget.Reader"]);
-    const button = screen.getByRole("button", { name: "Erklärung: Verfügbar" });
+    const button = screen.getByRole("button", { name: "Erklärung: Noch frei" });
     expect(button).toHaveAttribute("aria-expanded", "false");
-    expect(screen.queryByText(HELP["budget.verfuegbar"].text)).toBeNull();
+    expect(screen.queryByText(HELP["budget.noch-frei"].text)).toBeNull();
 
     fireEvent.click(button);
     expect(button).toHaveAttribute("aria-expanded", "true");
-    expect(screen.getByRole("status")).toHaveTextContent(HELP["budget.verfuegbar"].text);
+    expect(screen.getByRole("status")).toHaveTextContent(HELP["budget.noch-frei"].text);
     expect(screen.getByRole("link", { name: "Mehr im Handbuch" })).toHaveAttribute(
       "href",
       "/handbuch/it-budget/begriffe",
@@ -46,8 +46,8 @@ describe("InfoTip", () => {
 
   it("zeigt den Verweis nur, wenn die Person das Thema sehen darf", () => {
     show(["Evergreen.Reader"]);
-    fireEvent.click(screen.getByRole("button", { name: "Erklärung: Verfügbar" }));
-    expect(screen.getByRole("status")).toHaveTextContent(HELP["budget.verfuegbar"].text);
+    fireEvent.click(screen.getByRole("button", { name: "Erklärung: Noch frei" }));
+    expect(screen.getByRole("status")).toHaveTextContent(HELP["budget.noch-frei"].text);
     expect(screen.queryByRole("link", { name: "Mehr im Handbuch" })).toBeNull();
   });
 });

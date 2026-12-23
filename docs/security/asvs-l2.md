@@ -741,7 +741,7 @@ Geändert: `GET/POST /api/inventory/floors/{id}/rooms/split` (`modules/inventory
 
 **Ohne Fund geprüft:** Dauer, Regeln und Ziel des Scans unverändert; FAIL-Treffer, abgeschnittener Bericht, dreimal kein Bericht und kaum benutzte Sitzung lassen den Job weiter scheitern; kein Artefakt aus dem angemeldeten Scan; Rechte des Workflows unverändert (`contents: read`).
 
-## Nachprüfung vom 23.12.2026 (0.314.1: Rückgabe bei fehlendem Gerät)
+## Nachprüfung vom 23.12.2026 (0.315.1: Rückgabe bei fehlendem Gerät)
 
 Geändert: `issues.py` legt aus dem Abgleich mit Entra keine weitere Rückgabe für Geräte an, die seit Beginn der Inaktivität schon mit „fehlt“ abgeschlossen sind; Stellen mit Ausgabe nennen beim Löschen den Grund. Keine neuen Endpunkte, Rechte oder Daten. Eigene Angriffstests gegen die Testinstanz und unabhängiger Prüfer (Code und Tests zu dieser Änderung). Keine Funde.
 

@@ -34,7 +34,7 @@ import {
   type AnnualPlan,
   type PlanLine,
 } from "./api";
-import { PlanTypePill } from "./ItemsPage";
+import { PlanTypePill } from "./pills";
 import { contractPath, itemPath } from "./links";
 import { BudgetHead, ReadOnlyNote } from "./shared";
 

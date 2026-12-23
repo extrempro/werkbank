@@ -106,7 +106,7 @@ export function DeleteButton({ what, detail, run, onDeleted, disabled = false }:
   return (
     <span className="budget-delete">
       <ConfirmButton
-        className="button button-secondary"
+        className="button button-secondary button-danger"
         aria-label={`${what} löschen`}
         disabled={disabled}
         confirm={{
