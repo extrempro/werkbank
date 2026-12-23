@@ -1,9 +1,8 @@
-import { Icon } from "./Icon";
-import { useState, type KeyboardEvent, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { replaceParams } from "../modules/monitoring/fortigate/params";
 import { useSearchParam } from "../router";
 import { ConfirmButton } from "./ConfirmDialog";
-import { DetailSheet } from "./DetailSheet";
+import { DetailSheet, pageWithArrows, SheetPager } from "./DetailSheet";
 import { Field } from "./Field";
 import { ReadingModeButton } from "./ReadingMode";
 
@@ -113,48 +112,14 @@ export function ReviewSheet({
   /** Zusätzlicher Inhalt nach dem Satz, z. B. „Wird geladen …“ */
   children?: ReactNode;
 }) {
-  // ↑↓ blättern, solange der Fokus nicht in einem Eingabefeld steht
-  const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
-    const target = event.target as HTMLElement;
-    if (["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName)) {
-      return;
-    }
-    if (event.key === "ArrowDown" && onNext) {
-      event.preventDefault();
-      onNext();
-    } else if (event.key === "ArrowUp" && onPrev) {
-      event.preventDefault();
-      onPrev();
-    }
-  };
   return (
     <DetailSheet label={label} onClose={onClose}>
-      <div className="detail-body review" onKeyDown={onKeyDown}>
+      <div
+        className="detail-body review"
+        onKeyDown={(event) => pageWithArrows(event, { onPrev, onNext })}
+      >
         <nav className="review-nav" aria-label="Blättern">
-          <button
-            type="button"
-            className="button button-secondary with-icon"
-            disabled={!onPrev}
-            onClick={() => onPrev?.()}
-          >
-            <Icon name="pfeil-hoch" small />
-            Vorige
-          </button>
-          {/* Steht der Eintrag nicht in der geladenen Liste (Link, weitere Seite), fehlt „N von M“ */}
-          {position > 0 && (
-            <span className="small">
-              {position} von {total}
-            </span>
-          )}
-          <button
-            type="button"
-            className="button button-secondary with-icon"
-            disabled={!onNext}
-            onClick={() => onNext?.()}
-          >
-            Nächste
-            <Icon name="pfeil-runter" small />
-          </button>
+          <SheetPager position={position} total={total} onPrev={onPrev} onNext={onNext} />
           <ReadingModeButton className="review-reading" />
         </nav>
         {(badges || keep?.accepted) && (

@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { exportUrl, fetchPlanning, formatEuro, runtimeText, type Planning } from "./api";
-import { StatusPill } from "./ItemsPage";
+import { StatusPill } from "./pills";
 import { BudgetHead } from "./shared";
 
 /** IT-Budget › Mehrjahresübersicht: erwartete Kosten, Ist und Status über fünf Geschäftsjahre. */
