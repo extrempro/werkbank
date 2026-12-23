@@ -68,10 +68,9 @@ describe("Abstände", () => {
     expect(used).toEqual([...allowed].sort());
   });
 
-  it("nimmt für Lücken die Stufen; alte Werte werden nur weniger", () => {
-    // Noch nicht umgestellte Lücken (6, 10, 14, 18, 20 px u. a.) aus der Zeit vor den Stufen.
-    // Sie werden je Bereich umgestellt; dann diese Zahl senken, nie erhöhen.
-    const LEGACY = 78;
+  it("nimmt für Lücken nur die Stufen", () => {
+    // Seit 0.308.1 sind alle Lücken umgestellt; alte Zwischenwerte (6, 10, 14, 18, 20 px u. a.)
+    // kommen nicht wieder dazu.
     const loose = [...STYLES.matchAll(/(?<![\w-])(?:row-|column-)?gap:\s*([^;{}]+);/g)]
       .map((match) => (match[1] ?? "").trim())
       .filter(
@@ -82,8 +81,7 @@ describe("Abstände", () => {
               /^(0|1px|var\(--(abstand-[0-6]|lt-gap|nav-item-gap|nav-group-gap)\))$/.test(part),
             ),
       );
-    // Gleich, nicht „höchstens“: Wer Werte umstellt, senkt die Zahl hier mit
-    expect(loose.length, "Zahl LEGACY in Spacing.test.ts anpassen (nur senken)").toBe(LEGACY);
+    expect(loose, "gap nur mit --abstand-0 bis --abstand-6").toEqual([]);
   });
 
   it("setzt Abstände zwischen Knöpfen nicht mit Außenabstand am Knopf", () => {
