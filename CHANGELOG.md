@@ -4,6 +4,10 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+### Tests
+
+- **Angemeldeter Sicherheitsscan (ZAP) in der CI zuverlässig:** Der Spider klickte manchmal auf „Abmelden“ und beendete damit die Sitzung, mit der er prüft; die Ausnahme für diese Adresse wirkt in seinem Browser nicht. Das Sitzungs-Cookie geht jetzt an jede Adresse außer `/auth/logout`. ZAP bekommt einen festen Port, weil ein belegter Zufallsport den Scan ohne Bericht enden ließ; startet ZAP trotzdem nicht, gibt es höchstens zwei neue Versuche. Umfang und Regeln sind unverändert, ebenso die Grenze von 60 Sekunden für die benutzte Sitzung ([Nachweis](docs/security/asvs-l2.md)).
+
 ## [0.310.1] – 2026-12-23
 
 ### Behoben

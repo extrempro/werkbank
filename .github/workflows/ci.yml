@@ -250,7 +250,7 @@ jobs:
           mkdir -p zap && cp .zap/rules.tsv zap/ && chmod -R 777 zap
           rc=0
           docker run --rm --network host -v "$PWD/zap:/zap/wrk:rw" "$ZAP_IMAGE" \
-            zap-baseline.py -t http://localhost:8080 -c rules.tsv -J zap.json -r zap.html -m 3 \
+            zap-baseline.py -t http://localhost:8080 -P 8090 -c rules.tsv -J zap.json -r zap.html -m 3 \
             || rc=$?
           [ -s zap/zap.json ] || { echo "::error::Kein ZAP-Bericht (rc=$rc)"; exit 1; }
           python3 - <<'PY'
@@ -278,8 +278,8 @@ jobs:
           retention-days: 14
 
   dast-auth:
-    # Passiver Scan angemeldet (Test-Login) je Rolle, mit AJAX-Spider durch die Oberfläche.
-    # Abmelden ist ausgenommen. Der Bericht wird nicht hochgeladen (öffentliches Repository).
+    # Passiver Scan angemeldet (Test-Login) je Rolle, mit Client-Spider durch die Oberfläche.
+    # Abmelden läuft ohne Sitzung. Der Bericht wird nicht hochgeladen (öffentliches Repository).
     name: DAST (ZAP, angemeldet)
     runs-on: ubuntu-latest
     needs: [detect, docker]
@@ -313,25 +313,45 @@ jobs:
           ROLE: ${{ matrix.profile.role }}
         run: |
           body=$(printf '{"oid":"zap-%s","name":"ZAP %s","roles":["%s"]}' "$PROFILE" "$PROFILE" "$ROLE")
-          cookie=$(curl -s -o /dev/null -D - -X POST http://localhost:8080/auth/test-login \
-            -H "Origin: http://localhost:8080" -H "Content-Type: application/json" -d "$body" \
-            | tr -d '\r' | sed -n 's/^[Ss]et-[Cc]ookie: \([^;]*\).*/\1/p' | paste -sd ';')
-          [ -n "$cookie" ] || { echo "::error::Test-Login ohne Cookie"; exit 1; }
-          echo "::add-mask::$cookie"
-          mkdir -p zap && cp .zap/rules.tsv zap/ && chmod -R 777 zap
-          rc=0
-          docker run --rm --network host -v "$PWD/zap:/zap/wrk:rw" "$ZAP_IMAGE" \
-            zap-baseline.py -t http://localhost:8080 -j -m 3 -c rules.tsv -J zap.json \
-            -z "-config replacer.full_list(0).description=sitzung \
-                -config replacer.full_list(0).enabled=true \
-                -config replacer.full_list(0).matchtype=REQ_HEADER \
-                -config replacer.full_list(0).matchstr=Cookie \
-                -config replacer.full_list(0).regex=false \
-                -config replacer.full_list(0).replacement=$cookie \
-                -config globalexcludeurl.url_list.url(0).regex=.*/auth/logout.* \
-                -config globalexcludeurl.url_list.url(0).enabled=true \
-                -config spider.postform=false" \
-            || rc=$?
+          # Der Spider klickt auch auf „Abmelden“; globalexcludeurl gilt in seinem Browser nicht.
+          # Das Cookie wird deshalb überall eingesetzt außer bei /auth/logout: Der Klick beendet
+          # dann nicht die Sitzung, mit der gescannt wird (der Browser selbst hat kein Cookie).
+          with_session='^(?!https?://[^/]+/auth/logout).*'
+          # Fester Port (-P): Sonst würfelt das Skript einen aus dem Bereich, aus dem auch ausgehende
+          # Verbindungen ihre Ports bekommen; ist er belegt, endet ZAP ohne Bericht (rc=3).
+          # Startet ZAP trotzdem nicht (rc=3, kein Bericht), höchstens zwei neue Versuche, jeweils
+          # mit neuer Anmeldung. Jeder andere Ausgang zählt sofort, auch ein Treffer ohne Bericht.
+          for attempt in 1 2 3; do
+            cookie=$(curl -s -o /dev/null -D - -X POST http://localhost:8080/auth/test-login \
+              -H "Origin: http://localhost:8080" -H "Content-Type: application/json" -d "$body" \
+              | tr -d '\r' | sed -n 's/^[Ss]et-[Cc]ookie: \([^;]*\).*/\1/p' | paste -sd ';')
+            [ -n "$cookie" ] || { echo "::error::Test-Login ohne Cookie"; exit 1; }
+            # Auch das Token allein: ZAP schreibt das Cookie in anderer Form in sein Log
+            token=${cookie#*=}
+            echo "::add-mask::$cookie"
+            echo "::add-mask::${token%%;*}"
+            rm -rf zap && mkdir -p zap && cp .zap/rules.tsv zap/ && chmod -R 777 zap
+            rc=0
+            docker run --name "zap-$attempt" --network host -v "$PWD/zap:/zap/wrk:rw" "$ZAP_IMAGE" \
+              zap-baseline.py -t http://localhost:8080 -P 8090 -j -m 3 -c rules.tsv -J zap.json \
+              -z "-config replacer.full_list(0).description=sitzung \
+                  -config replacer.full_list(0).enabled=true \
+                  -config replacer.full_list(0).url=$with_session \
+                  -config replacer.full_list(0).matchtype=REQ_HEADER \
+                  -config replacer.full_list(0).matchstr=Cookie \
+                  -config replacer.full_list(0).regex=false \
+                  -config replacer.full_list(0).replacement=$cookie \
+                  -config globalexcludeurl.url_list.url(0).regex=.*/auth/logout.* \
+                  -config globalexcludeurl.url_list.url(0).enabled=true \
+                  -config spider.postform=false" \
+              || rc=$?
+            if [ -s zap/zap.json ] || [ "$rc" -ne 3 ]; then break; fi
+            echo "::warning::ZAP ohne Bericht (Versuch $attempt, rc=$rc)"
+            # Ursache festhalten: ZAP schreibt Startfehler nur in sein eigenes Log
+            docker cp "zap-$attempt:/home/zap/.ZAP/zap.log" - 2>/dev/null | tar -xO 2>/dev/null \
+              | grep -v 'Setting config' | grep -E ' (WARN|ERROR|FATAL) |Exception|OutOfMemory' \
+              | tail -n 30 || true
+          done
           [ -s zap/zap.json ] || { echo "::error::Kein ZAP-Bericht (rc=$rc)"; exit 1; }
           python3 - <<'PY'
           import json
@@ -351,11 +371,12 @@ jobs:
                   print(f"::warning::ZAP [{profile}] {clean(plugin)} {clean(name)} ({clean(risk)}): {clean(where)}")
           PY
           # War ZAP angemeldet unterwegs? Die Sitzung muss lange nach der Anmeldung noch benutzt
-          # worden sein (letzte Nutzung mindestens 60 Sekunden nach dem Anlegen).
+          # worden sein (letzte Nutzung mindestens 60 Sekunden nach dem Anlegen). Es zählt nur die
+          # Sitzung des letzten Versuchs.
           used=$(docker compose -f deploy/docker-compose.yml --env-file deploy/.env exec -T db \
-            psql -U werkbank -d werkbank -Atc "select coalesce(max(extract(epoch from s.last_seen_at - s.created_at))::int, 0) from user_sessions s join users u on u.id = s.user_id where u.entra_oid = 'test:zap-$PROFILE'")
-          echo "Sitzung benutzt bis $used Sekunden nach der Anmeldung"
-          [ "${used:-0}" -ge 60 ] || { echo "::error::ZAP hat die Sitzung kaum benutzt (${used}s): Scan lief vermutlich ohne Anmeldung"; exit 1; }
+            psql -U werkbank -d werkbank -Atc "select extract(epoch from s.last_seen_at - s.created_at)::int from user_sessions s join users u on u.id = s.user_id where u.entra_oid = 'test:zap-$PROFILE' order by s.created_at desc limit 1")
+          echo "Sitzung benutzt bis ${used:-0} Sekunden nach der Anmeldung"
+          [ "${used:-0}" -ge 60 ] || { echo "::error::ZAP hat die Sitzung kaum benutzt (${used:-0}s) oder sie wurde während des Scans beendet"; exit 1; }
           # Sitzung noch gültig? Sonst hat der Scan nur die Anmeldeseite gesehen
           status=$(curl -s -o /dev/null -w '%{http_code}' -H "Cookie: $cookie" http://localhost:8080/api/me)
           [ "$status" = 200 ] || { echo "::error::Sitzung nach dem Scan ungültig (Status $status)"; exit 1; }
