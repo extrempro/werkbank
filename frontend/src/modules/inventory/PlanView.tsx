@@ -13,7 +13,7 @@ import {
   type Room,
   type RoomRect,
 } from "./api";
-import { labelPoint } from "./planGeometry";
+import { tagSpot } from "./planGeometry";
 import { roomPlaces } from "./RoomList";
 
 /** Platz eines Arbeitsplatzes im Grundriss, in Prozent der Etage. */
@@ -93,6 +93,7 @@ export function PlanView({
   selectedId,
   highlighted = [],
   spots = [],
+  numbers = true,
   placing = false,
   label,
   onSelect,
@@ -104,6 +105,8 @@ export function PlanView({
   highlighted?: number[];
   /** Plätze der Arbeitsplätze; ``on`` hebt sie hervor */
   spots?: PlanSpot[];
+  /** Schilder mit der Raumnummer zeigen */
+  numbers?: boolean;
   /** Platzieren: ein Klick in den Grundriss meldet die Stelle über ``onPlace`` */
   placing?: boolean;
   label: string;
@@ -234,8 +237,10 @@ export function PlanView({
               spot.y <= rect.y + rect.h,
           );
         const tag = shape
-          ? labelPoint(
+          ? tagSpot(
               shape,
+              // Ungefähre Größe des Schilds im Verhältnis zur Breite des Grundrisses
+              [5, 2.5],
               inRoom.map((spot) => [spot.x, spot.y * tall] as const),
             )
           : null;
@@ -267,21 +272,24 @@ export function PlanView({
                   <polygon points={shape.map((corner) => corner.join()).join(" ")} />
                 </svg>
               )}
-              <span
-                className={
-                  tag ? "plan-tag plan-tag-frei" : `plan-tag plan-tag-${tagCorner(rect, inRoom)}`
-                }
-                style={
-                  tag
-                    ? {
-                        left: `${((tag[0] - rect.x) / rect.w) * 100}%`,
-                        top: `${((tag[1] / tall - rect.y) / rect.h) * 100}%`,
-                      }
-                    : undefined
-                }
-              >
-                {splitRoomName(room.name)?.number ?? room.name}
-              </span>
+              {numbers && (
+                <span
+                  className={
+                    tag ? "plan-tag plan-tag-frei" : `plan-tag plan-tag-${tagCorner(rect, inRoom)}`
+                  }
+                  style={
+                    tag
+                      ? {
+                          left: `${((tag.at[0] - rect.x) / rect.w) * 100}%`,
+                          top: `${((tag.at[1] / tall - rect.y) / rect.h) * 100}%`,
+                          transform: `translate(${tag.x > 0 ? "2px" : "calc(-100% - 2px)"}, ${tag.y > 0 ? "2px" : "calc(-100% - 2px)"})`,
+                        }
+                      : undefined
+                  }
+                >
+                  {splitRoomName(room.name)?.number ?? room.name}
+                </span>
+              )}
             </button>
           </div>
         );

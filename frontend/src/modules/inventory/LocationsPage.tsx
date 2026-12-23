@@ -114,17 +114,20 @@ function saveTreeHidden(hidden: boolean): void {
 /** Arbeitsplätze im Grundriss zeigen (in diesem Browser gemerkt). */
 const SPOTS_KEY = "werkbank-grundriss-plaetze";
 
-function readSpotsShown(): boolean {
+/** Schilder mit der Raumnummer zeigen; aus, wenn die Nummern schon im Grundriss stehen. */
+const NUMBERS_KEY = "werkbank-grundriss-nummern";
+
+function readShown(key: string): boolean {
   try {
-    return window.localStorage.getItem(SPOTS_KEY) !== "aus";
+    return window.localStorage.getItem(key) !== "aus";
   } catch {
     return true;
   }
 }
 
-function saveSpotsShown(shown: boolean): void {
+function saveShown(key: string, shown: boolean): void {
   try {
-    window.localStorage.setItem(SPOTS_KEY, shown ? "an" : "aus");
+    window.localStorage.setItem(key, shown ? "an" : "aus");
   } catch {
     // Speicher gesperrt: gilt nur bis zum Neuladen
   }
@@ -964,7 +967,8 @@ export function LocationsPage({
   const [collapses, setCollapses] = useState(0);
   const [notice, setNotice] = useState<string | null>(null);
   const [saved, setSaved] = useState<string | null>(null);
-  const [spotsShown, setSpotsShown] = useState(readSpotsShown);
+  const [spotsShown, setSpotsShown] = useState(() => readShown(SPOTS_KEY));
+  const [numbersShown, setNumbersShown] = useState(() => readShown(NUMBERS_KEY));
   const [ask, confirmDialog] = useConfirm();
   const nodeKey = node ? `${node.level}-${node.id}` : "";
 
@@ -1450,20 +1454,35 @@ export function LocationsPage({
                     <div className="plan-area">
                       <div className="plan-with-list">
                         <div className="plan-main">
-                          {shownFloor.workplaces.length > 0 && (
+                          {(shownFloor.workplaces.length > 0 || shownFloor.rooms.length > 0) && (
                             <div className="plan-options">
-                              <label className="check-label">
-                                <input
-                                  type="checkbox"
-                                  checked={spotsShown}
-                                  onChange={(event) => {
-                                    setSpotsShown(event.target.checked);
-                                    saveSpotsShown(event.target.checked);
-                                  }}
-                                />
-                                Arbeitsplätze zeigen
-                              </label>
-                              {spotsShown && (
+                              {shownFloor.rooms.length > 0 && (
+                                <label className="check-label">
+                                  <input
+                                    type="checkbox"
+                                    checked={numbersShown}
+                                    onChange={(event) => {
+                                      setNumbersShown(event.target.checked);
+                                      saveShown(NUMBERS_KEY, event.target.checked);
+                                    }}
+                                  />
+                                  Raumnummern zeigen
+                                </label>
+                              )}
+                              {shownFloor.workplaces.length > 0 && (
+                                <label className="check-label">
+                                  <input
+                                    type="checkbox"
+                                    checked={spotsShown}
+                                    onChange={(event) => {
+                                      setSpotsShown(event.target.checked);
+                                      saveShown(SPOTS_KEY, event.target.checked);
+                                    }}
+                                  />
+                                  Arbeitsplätze zeigen
+                                </label>
+                              )}
+                              {spotsShown && shownFloor.workplaces.length > 0 && (
                                 <span className="small plan-legend">
                                   <span>
                                     <span className="plan-dot" aria-hidden="true" /> belegt oder
@@ -1480,6 +1499,7 @@ export function LocationsPage({
                           <PlanView
                             floor={shownFloor}
                             selectedId={room?.id ?? null}
+                            numbers={numbersShown}
                             spots={!spotsShown ? [] : planSpots(shownFloor)}
                             label={`Grundriss ${shownFloor.name}`}
                             onSelect={(entry) =>

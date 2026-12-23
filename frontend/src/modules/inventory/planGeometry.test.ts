@@ -9,6 +9,7 @@ import {
   quad,
   snapMove,
   snapPoint,
+  tagSpot,
   type Pt,
 } from "./planGeometry";
 
@@ -110,5 +111,19 @@ describe("Nummer vorschlagen", () => {
   });
   it("schlägt ohne Nummern nichts vor", () => {
     expect(nextNumber([0, 0], [rooms[2]!])).toBe("");
+  });
+});
+
+describe("Nummernschild", () => {
+  it("steht links oben an der Ecke und ragt in den Raum", () => {
+    expect(tagSpot(neighbour, [40, 20])).toEqual({ at: [100, 100], x: 1, y: 1 });
+  });
+  it("weicht einem Arbeitsplatz aus", () => {
+    expect(tagSpot(neighbour, [40, 20], [[115, 110]])).toEqual({ at: [200, 100], x: -1, y: 1 });
+  });
+  it("bleibt in schrägen Räumen mit der Mitte im Raum", () => {
+    const { at, x, y } = tagSpot(slanted, [40, 20]);
+    expect(slanted).toContainEqual(at);
+    expect(contains(slanted, [at[0] + x * 20, at[1] + y * 10])).toBe(true);
   });
 });

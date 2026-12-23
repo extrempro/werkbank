@@ -316,3 +316,39 @@ export function nextNumber(
   }
   return "";
 }
+
+/** Schild an einer Ecke: ``x`` und ``y`` sagen, wohin es von dort aus ragt (1 rechts bzw. unten). */
+export interface TagSpot {
+  at: Pt;
+  x: 1 | -1;
+  y: 1 | -1;
+}
+
+/**
+ * Ecke für das Nummernschild in einem Raum mit Ecken, möglichst links oben und ohne Arbeitsplatz.
+ * In der Mitte stünde es oft auf der Nummer, die schon im Grundriss gedruckt ist.
+ */
+export function tagSpot(
+  points: readonly Pt[],
+  size: readonly [number, number],
+  avoid: readonly Pt[] = [],
+): TagSpot {
+  const box = boxOf(points);
+  const inside = labelPoint(points);
+  const spots = points.map((at) => {
+    const x = at[0] <= inside[0] ? 1 : -1;
+    const y = at[1] <= inside[1] ? 1 : -1;
+    const center: Pt = [at[0] + (x * size[0]) / 2, at[1] + (y * size[1]) / 2];
+    const near = Math.min(...avoid.map((spot) => distance(center, spot)));
+    return {
+      spot: { at, x, y } satisfies TagSpot,
+      // Weniger ist besser: erst im Raum, dann frei von Plätzen, dann links oben
+      rank:
+        (contains(points, center) ? 0 : 100) +
+        (near < size[0] ? 10 : 0) +
+        (at[0] - box.left) / (box.right - box.left) +
+        ((at[1] - box.top) / (box.bottom - box.top)) * 2,
+    };
+  });
+  return spots.reduce((best, entry) => (entry.rank < best.rank ? entry : best)).spot;
+}

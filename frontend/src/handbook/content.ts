@@ -2639,7 +2639,7 @@ export const AREAS: readonly Area[] = [
               },
               {
                 kind: "text",
-                text: "Im Grundriss steht am Raum nur die Nummer. Zeigst du mit der Maus auf einen Raum, siehst du den ganzen Namen, die Nutzung und die belegten Arbeitsplätze. Ein Punkt ist ein belegter Arbeitsplatz oder ein Pool-Arbeitsplatz, ein Ring ein freier. Mit „Arbeitsplätze zeigen“ blendest du sie aus und wieder ein; dein Browser merkt sich die Wahl.",
+                text: "Im Grundriss steht am Raum nur die Nummer. Zeigst du mit der Maus auf einen Raum, siehst du den ganzen Namen, die Nutzung und die belegten Arbeitsplätze. Ein Punkt ist ein belegter Arbeitsplatz oder ein Pool-Arbeitsplatz, ein Ring ein freier. Mit „Arbeitsplätze zeigen“ blendest du sie aus und wieder ein, mit „Raumnummern zeigen“ die Schilder, zum Beispiel wenn die Nummern schon im Grundriss stehen. Dein Browser merkt sich die Wahl.",
               },
               {
                 kind: "hint",

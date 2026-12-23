@@ -9,6 +9,7 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 ### Hinzugefügt
 
 - **Räume mit Ecken:** Ein Raum kann 3 bis 24 Ecken haben (`corners` an `POST/PUT` der Räume, Migration `0162`), der Server prüft den Umriss und berechnet das umschließende Rechteck. Grundriss und Auswahl zeigen die Form.
+- **Grundriss: Raumnummern ausblenden** („Raumnummern zeigen“, gemerkt im Browser), etwa wenn die Nummern schon im Bild stehen.
 - **„Räume bearbeiten“ über den ganzen Bildschirm** (`PlanEditor.tsx`): Zoom mit zwei Fingern, Trackpad und Knöpfen; Rechteck mit zwei Ecken antippen oder aufziehen, Räume mit Ecken der Reihe nach antippen; Einrasten an den Nachbarn (abschaltbar); Feinschritte mit Knöpfen und Pfeiltasten; Rückgängig und Wiederholen; Vorschlag der nächsten freien Nummer.
 
 ### Geändert

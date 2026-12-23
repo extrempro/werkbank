@@ -9535,7 +9535,6 @@ td > .budget-row-actions {
 
 .plan-tag-frei {
   max-width: none;
-  transform: translate(-50%, -50%);
 }
 
 /* Räume einzeichnen: über den ganzen Bildschirm */
@@ -9635,7 +9634,6 @@ td > .budget-row-actions {
   paint-order: stroke;
   font-size: 0.8125rem;
   font-weight: 700;
-  text-anchor: middle;
   dominant-baseline: central;
   pointer-events: none;
 }

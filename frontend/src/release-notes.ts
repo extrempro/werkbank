@@ -52,6 +52,7 @@ export const RELEASES: readonly Release[] = [
           "Räume rasten bündig an ihren Nachbarn ein. Mit dem Häkchen „Einrasten“ schaltest du das aus.",
           "Mit Feinschritten oder Pfeiltasten rückst du Räume und einzelne Ecken genau zurecht. „Rückgängig“ nimmt den letzten Schritt zurück.",
           "Räume verschiebst du erst, wenn du sie ausgewählt hast. So verrutscht beim Tippen nichts mehr.",
+          "Stehen die Raumnummern schon im Grundriss, blendest du die Schilder mit „Raumnummern zeigen“ aus.",
         ],
         images: [
           {

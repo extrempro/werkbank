@@ -37,7 +37,6 @@ import {
   dragRectCorner,
   isSimple,
   keepInside,
-  labelPoint,
   middle,
   mix,
   nextNumber,
@@ -48,6 +47,7 @@ import {
   sidesOf,
   snapMove,
   snapPoint,
+  tagSpot,
   type Pt,
 } from "./planGeometry";
 
@@ -1046,11 +1046,17 @@ export function PlanEditor({
             </g>
             {ordered.map(({ room, number, shape }) => {
               const on = room.id === selected;
-              const label = toScreen(labelPoint(shape.points));
+              // Größe der Schrift in der Zeichenfläche, damit sie bei jedem Zoom in der Ecke sitzt
+              const tag = tagSpot(shape.points, [40 / view.scale, 20 / view.scale]);
+              const label = toScreen(tag.at);
               return (
                 <g key={room.id} className={on ? "plan-outline plan-outline-on" : "plan-outline"}>
                   <polygon points={path(shape.points.map(toScreen))} />
-                  <text x={label[0]} y={label[1]}>
+                  <text
+                    x={label[0] + tag.x * 10}
+                    y={label[1] + tag.y * 15}
+                    textAnchor={tag.x > 0 ? "start" : "end"}
+                  >
                     {number}
                   </text>
                 </g>
