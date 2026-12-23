@@ -1,4 +1,5 @@
-import { deleteJson, getJson, postJson, putJson } from "../../api";
+import { deleteJson, downloadFile, getJson, postJson, putJson } from "../../api";
+import type { BulkDone, BulkPreview } from "../../components/Bulk";
 import { SOFTWARE_PATH } from "../../navigation";
 import type { ContactAddBody, ContactsSource } from "../projects/ProjectContacts";
 import { fetchRoles } from "../responsibilities/api";
@@ -400,44 +401,45 @@ export interface Group {
   sync_error: string;
 }
 
-export interface SoftwareUser {
-  id: number;
+export type PersonActionKey =
+  "in_liste" | "aus_liste" | "verschieben" | "bewusst" | "wieder_oeffnen";
+
+/** Eine Person des Kontingents: aus der Liste, aus der Lizenzgruppe oder aus beiden. */
+export interface QuotaPerson {
   oid: string;
   name: string;
   upn: string;
+  in_list: boolean;
+  /** null: Mit der Gruppe ist gerade nichts vergleichbar */
+  in_group: boolean | null;
+  groups: string[];
   since: string | null;
   note: string;
   entra_state: "aktiv" | "deaktiviert" | "geloescht";
-  missing_since: string | null;
   position: string;
   department: string;
-  in_group: boolean | null;
-}
-
-export interface MismatchAction {
-  key: "in_liste" | "aus_liste" | "bewusst" | "wieder_oeffnen";
-  label: string;
-  result: string;
-}
-
-export interface Mismatch {
-  key: string;
-  kind: "nur_liste" | "nur_gruppe" | "deaktiviert";
-  kind_label: string;
-  quota_id: number;
-  quota_name: string;
-  oid: string;
-  name: string;
-  upn: string;
-  groups: string[];
-  in_list: boolean;
-  in_group: boolean;
-  decided: boolean;
+  status: "passt" | "offen" | "bewusst" | "ungeprueft";
+  issues: { kind: "nur_liste" | "nur_gruppe" | "deaktiviert"; label: string }[];
   reason: string;
   decided_by_oid: string;
   decided_by_name: string;
   decided_at: string | null;
-  actions: MismatchAction[];
+  actions: { key: PersonActionKey; label: string; result: string }[];
+}
+
+export interface QuotaPersons {
+  quota_id: number;
+  compare: "abgeglichen" | "keine_gruppe" | "fehler";
+  groups: string[];
+  failed_groups: string[];
+  synced_at: string | null;
+  items: QuotaPerson[];
+}
+
+export interface PersonDecision {
+  action: PersonActionKey;
+  reason?: string;
+  target_quota_id?: number;
 }
 
 export interface Costs {
@@ -463,14 +465,6 @@ export function addGroup(
   return postJson(`${BASE}/${id}/groups`, body, QUIET);
 }
 
-export function updateGroup(
-  id: number,
-  groupId: number,
-  body: { purpose: GroupPurpose; quota_id: number | null },
-): Promise<Group[]> {
-  return putJson(`${BASE}/${id}/groups/${groupId}`, body, QUIET);
-}
-
 export function removeGroup(id: number, groupId: number): Promise<Group[]> {
   return deleteJson(`${BASE}/${id}/groups/${groupId}`, QUIET);
 }
@@ -479,35 +473,61 @@ export function syncSoftware(id: number): Promise<Group[]> {
   return postJson(`${BASE}/${id}/sync`, undefined, QUIET);
 }
 
-export function fetchUsers(id: number, quotaId: number): Promise<{ items: SoftwareUser[] }> {
-  return getJson(`${BASE}/${id}/quotas/${quotaId}/users`);
+function personsUrl(id: number, quotaId: number): string {
+  return `${BASE}/${id}/quotas/${quotaId}/persons`;
 }
 
-export function addUser(
+export function fetchPersons(id: number, quotaId: number): Promise<QuotaPersons> {
+  return getJson(personsUrl(id, quotaId));
+}
+
+export function addPersons(
   id: number,
   quotaId: number,
-  body: { oid: string; name: string; upn: string; since: string | null; note: string },
-): Promise<{ items: SoftwareUser[] }> {
-  return postJson(`${BASE}/${id}/quotas/${quotaId}/users`, body, QUIET);
+  body: { people: { oid: string; name: string; upn: string }[]; note: string },
+): Promise<BulkDone> {
+  return postJson(personsUrl(id, quotaId), body, QUIET);
 }
 
-export function removeUser(
+export function updatePerson(
   id: number,
   quotaId: number,
-  userId: number,
-): Promise<{ items: SoftwareUser[] }> {
-  return deleteJson(`${BASE}/${id}/quotas/${quotaId}/users/${userId}`, QUIET);
+  oid: string,
+  body: { since: string | null; note: string },
+): Promise<BulkDone> {
+  return putJson(`${personsUrl(id, quotaId)}/${oid}`, body, QUIET);
 }
 
-export function fetchMismatches(id: number): Promise<Mismatch[]> {
-  return getJson(`${BASE}/${id}/mismatches`);
-}
-
-export function decideMismatch(
+export function decidePerson(
   id: number,
-  body: { key: string; action: MismatchAction["key"]; reason?: string },
-): Promise<Mismatch[]> {
-  return postJson(`${BASE}/${id}/mismatches/decide`, body, QUIET);
+  quotaId: number,
+  oid: string,
+  decision: PersonDecision,
+): Promise<BulkDone> {
+  return postJson(`${personsUrl(id, quotaId)}/decide`, { oid, ...decision }, QUIET);
+}
+
+export type PersonBulk = PersonDecision & { ids: string[] };
+
+export function previewPersons(
+  id: number,
+  quotaId: number,
+  { ids, ...decision }: PersonBulk,
+): Promise<BulkPreview> {
+  return postJson(`${personsUrl(id, quotaId)}/bulk/preview`, { oids: ids, ...decision }, QUIET);
+}
+
+export function applyPersons(
+  id: number,
+  quotaId: number,
+  { ids, ...decision }: PersonBulk,
+): Promise<BulkDone> {
+  return postJson(`${personsUrl(id, quotaId)}/bulk/apply`, { oids: ids, ...decision }, QUIET);
+}
+
+/** Excel-Datei mit allen oder den genannten Personen des Kontingents. */
+export function exportPersons(id: number, quotaId: number, oids?: string[]): Promise<void> {
+  return downloadFile(`${personsUrl(id, quotaId)}/export`, { oids: oids ?? null }, "personen.xlsx");
 }
 
 export function fetchCosts(id: number): Promise<Costs> {

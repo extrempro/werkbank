@@ -23521,6 +23521,19 @@ body.is-resizing * {
   box-shadow: 0 6px 18px rgb(0 0 0 / 12%);
 }
 
+@media (max-width: 760px) {
+  /* über der Leiste mit Start, Suche, Aufgaben und Menü, sonst verdeckt sie „Auswahl aufheben“ */
+  .selection-bar {
+    bottom: calc(76px + env(safe-area-inset-bottom));
+  }
+
+  /* .panel schneidet Überstehendes ab, die Leiste haftet darin nicht am Bildschirm. Der Platz
+     für die Leiste unten würde sie nur über den letzten Eintrag schieben. */
+  .panel:not(.sw-persons, .table-sticky, .tree, .case-list:has(.case-table)) .selection-bar {
+    bottom: 0;
+  }
+}
+
 .selection-count {
   font-weight: 600;
 }
@@ -24831,6 +24844,205 @@ button.schedule-list-open {
     border-top: 0;
     break-inside: avoid;
   }
+}
+
+/* Software: Reiter „Nutzer & Lizenzen“ (Stand, Personen, Einrichtung) */
+.sw-tab {
+  display: grid;
+  gap: var(--abstand-4);
+  margin-top: var(--abstand-4);
+}
+
+.sw-tab > * {
+  min-width: 0;
+  margin: 0;
+}
+
+.sw-quota {
+  display: grid;
+  gap: var(--abstand-2);
+}
+
+.sw-quota > p,
+.sw-hint > p,
+.sw-stand-sync > p {
+  margin: 0;
+}
+
+.sw-hint {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--abstand-2) var(--abstand-4);
+}
+
+.sw-hint > p {
+  flex: 1 1 280px;
+}
+
+.sw-stand {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--abstand-4) var(--abstand-6);
+  padding: var(--abstand-4) 18px;
+  /* Die Blase des Info-Symbols darf über den Rand hinaus */
+  overflow: visible;
+}
+
+.sw-stand-numbers {
+  display: flex;
+  flex: 1 1 320px;
+  flex-wrap: wrap;
+  gap: var(--abstand-3) var(--abstand-6);
+  margin: 0;
+}
+
+.sw-stand-numbers dt {
+  color: var(--farbe-text-leise);
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+
+.sw-stand-numbers dd {
+  margin: 0;
+  font-size: 1.375rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.sw-stand-usage {
+  flex: 0 1 260px;
+}
+
+.sw-stand-open dd {
+  color: var(--farbe-todo-text);
+}
+
+.sw-stand-sync {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--abstand-2) var(--abstand-3);
+}
+
+/* Die Mehrfachleiste haftet am Fenster; dafür darf die Karte nichts abschneiden */
+.sw-persons {
+  overflow: visible;
+}
+
+.sw-persons-body {
+  padding: var(--abstand-4) 18px;
+}
+
+.sw-persons-body > .filter-bar {
+  padding: 0 0 var(--abstand-3);
+}
+
+.sw-persons .link-title {
+  padding: 0;
+  font-family: inherit;
+  font-size: inherit;
+  text-align: left;
+}
+
+.sw-head {
+  display: flex;
+  align-items: center;
+  gap: var(--abstand-1);
+}
+
+.sw-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--abstand-1);
+}
+
+.sw-sentence {
+  display: block;
+}
+
+.sw-todo,
+.sw-move,
+.sw-details {
+  display: grid;
+  gap: var(--abstand-3);
+  justify-items: start;
+}
+
+.sw-todo > p {
+  margin: 0;
+}
+
+.sw-picked,
+.sw-groups {
+  display: grid;
+  gap: var(--abstand-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.sw-picked > li,
+.sw-groups > li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--abstand-2);
+}
+
+.sw-picked {
+  max-height: 260px;
+  overflow: auto;
+}
+
+.sw-groups > li {
+  padding-bottom: var(--abstand-2);
+  border-bottom: 1px solid var(--farbe-trenner);
+}
+
+.sw-groups > li > div {
+  flex: 1 1 200px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.sw-setup {
+  overflow: visible;
+}
+
+.sw-setup > summary {
+  min-height: 52px;
+  padding: var(--abstand-3) 18px;
+  color: inherit;
+}
+
+.sw-setup-title {
+  margin-right: var(--abstand-3);
+  font-weight: 600;
+}
+
+.sw-setup > summary .pill {
+  margin-left: var(--abstand-2);
+}
+
+.sw-setup-body {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr));
+  gap: var(--abstand-5);
+  padding: var(--abstand-4) 18px;
+  border-top: 1px solid var(--farbe-trenner);
+}
+
+.sw-setup-body > .hint-box {
+  grid-column: 1 / -1;
+}
+
+.sw-setup-body h3 {
+  margin: 0 0 var(--abstand-2);
+  font-size: 1rem;
 }
 
 /* Software: Ticket, Projekt-Modul */

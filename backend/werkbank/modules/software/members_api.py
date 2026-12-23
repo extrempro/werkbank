@@ -1,18 +1,17 @@
-"""Nutzer, Entra-Gruppen, Abgleich und Kosten der Software; Excel-Export der Liste."""
+"""Entra-Gruppen, Abgleich und Kosten der Software; Excel-Export der Liste."""
 
-from datetime import date, datetime
+from datetime import datetime
 from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
-from pydantic import BaseModel, Field, field_validator
-from sqlalchemy import delete, func, select
+from pydantic import BaseModel, Field
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from werkbank.core.audit import write_audit
 from werkbank.core.deps import DbDep
-from werkbank.core.sessions import CurrentUser, now_utc
+from werkbank.core.sessions import CurrentUser
 from werkbank.core.xlsx import Money, Sheet, as_cell, download
-from werkbank.modules.inventory.models import InventoryDepartment, InventoryPosition
 from werkbank.modules.licensing.entra import (
     DirectoryError,
     LicenseDirectory,
@@ -35,20 +34,16 @@ from werkbank.modules.software.common import (
     conflict,
     load_software,
     not_found,
-    single_line,
     unprocessable,
 )
 from werkbank.modules.software.models import (
     GROUP_PURPOSES,
     Software,
-    SoftwareDecision,
     SoftwareGroup,
-    SoftwareGroupMember,
     SoftwareQuota,
     SoftwareUser,
 )
-from werkbank.modules.software.reconcile import KINDS as MISMATCH_KINDS
-from werkbank.modules.software.reconcile import Mismatch, mismatches
+from werkbank.modules.software.persons_api import positions_of
 from werkbank.modules.software.sync import refresh
 
 router = APIRouter(prefix="/api/software")
@@ -270,390 +265,6 @@ def sync_now(
     return groups_out(db, row.id)
 
 
-# --- Nutzerliste --------------------------------------------------------------------------
-
-
-class UserIn(BaseModel):
-    oid: str = Field(pattern=OID_PATTERN)
-    name: str = Field(min_length=1, max_length=256)
-    upn: str = Field(default="", max_length=256)
-    since: date | None = None
-    note: str = Field(default="", max_length=300)
-
-    @field_validator("name", "upn", "note")
-    @classmethod
-    def plain(cls, value: str) -> str:
-        return single_line(value)
-
-
-class UserUpdateIn(BaseModel):
-    since: date | None = None
-    note: str = Field(default="", max_length=300)
-
-    @field_validator("note")
-    @classmethod
-    def plain(cls, value: str) -> str:
-        return single_line(value)
-
-
-class UserOut(BaseModel):
-    id: int
-    oid: str
-    name: str
-    upn: str
-    since: date | None
-    note: str
-    entra_state: str
-    missing_since: datetime | None
-    position: str
-    department: str
-    # In einer Lizenzgruppe des Kontingents (None: keine abgerufene Lizenzgruppe)
-    in_group: bool | None
-
-
-class UsersOut(BaseModel):
-    quota_id: int
-    items: list[UserOut]
-
-
-def _positions(db: Session, oids: set[str]) -> dict[str, tuple[str, str]]:
-    """Stelle und Abteilung je Person (erste Stelle nach Nummer)."""
-    if not oids:
-        return {}
-    result: dict[str, tuple[str, str]] = {}
-    for position, department in db.execute(
-        select(InventoryPosition, InventoryDepartment.name)
-        .outerjoin(InventoryDepartment, InventoryDepartment.id == InventoryPosition.department_id)
-        .where(func.lower(InventoryPosition.person_oid).in_(oids))
-        .order_by(InventoryPosition.number)
-    ).all():
-        key = (position.person_oid or "").lower()
-        result.setdefault(key, (position.name, department or ""))
-    return result
-
-
-def _group_members(db: Session, quota_id: int) -> set[str] | None:
-    groups = db.scalars(
-        select(SoftwareGroup).where(
-            SoftwareGroup.quota_id == quota_id,
-            SoftwareGroup.purpose == "lizenz",
-            SoftwareGroup.synced_at.is_not(None),
-            SoftwareGroup.sync_error == "",
-        )
-    ).all()
-    if not groups:
-        return None
-    return set(
-        db.scalars(
-            select(SoftwareGroupMember.oid).where(
-                SoftwareGroupMember.group_id.in_([g.id for g in groups])
-            )
-        ).all()
-    )
-
-
-def users_out(db: Session, quota_id: int) -> UsersOut:
-    rows = db.scalars(
-        select(SoftwareUser)
-        .where(SoftwareUser.quota_id == quota_id)
-        .order_by(func.lower(SoftwareUser.name), SoftwareUser.id)
-    ).all()
-    positions = _positions(db, {r.oid for r in rows})
-    members = _group_members(db, quota_id)
-    return UsersOut(
-        quota_id=quota_id,
-        items=[
-            UserOut(
-                id=r.id,
-                oid=r.oid,
-                name=r.name,
-                upn=r.upn,
-                since=r.since,
-                note=r.note,
-                entra_state=r.entra_state,
-                missing_since=r.missing_since,
-                position=positions.get(r.oid, ("", ""))[0],
-                department=positions.get(r.oid, ("", ""))[1],
-                in_group=None if members is None else r.oid in members,
-            )
-            for r in rows
-        ],
-    )
-
-
-@router.get("/{software_id}/quotas/{quota_id}/users")
-def list_users(software_id: SoftwareId, quota_id: ItemId, user: Reader, db: DbDep) -> UsersOut:
-    row = load_software(db, software_id)
-    return users_out(db, _quota(db, row.id, quota_id).id)
-
-
-def _add_user(db: Session, quota: SoftwareQuota, body: UserIn) -> None:
-    oid = body.oid.lower()
-    if db.scalar(
-        select(SoftwareUser.id).where(SoftwareUser.quota_id == quota.id, SoftwareUser.oid == oid)
-    ):
-        raise conflict(f"{body.name} steht schon in der Liste.")
-    count = db.scalar(
-        select(func.count()).select_from(SoftwareUser).where(SoftwareUser.quota_id == quota.id)
-    )
-    if (count or 0) >= USERS_MAX:
-        raise unprocessable("Die Liste ist voll.")
-    db.add(
-        SoftwareUser(
-            quota_id=quota.id,
-            oid=oid,
-            name=body.name,
-            upn=body.upn,
-            since=body.since or now_utc().date(),
-            note=body.note,
-        )
-    )
-    # Eine Entscheidung „bewusst so lassen“ für diese Person gilt nicht mehr
-    db.execute(
-        delete(SoftwareDecision).where(
-            SoftwareDecision.quota_id == quota.id, SoftwareDecision.oid == oid
-        )
-    )
-
-
-@router.post("/{software_id}/quotas/{quota_id}/users", status_code=status.HTTP_201_CREATED)
-def add_user(
-    request: Request,
-    software_id: SoftwareId,
-    quota_id: ItemId,
-    body: UserIn,
-    user: Manager,
-    db: DbDep,
-) -> UsersOut:
-    row = load_software(db, software_id)
-    quota = _quota(db, row.id, quota_id)
-    _add_user(db, quota, body)
-    _audit(db, request, user, "nutzer_hinzugefuegt", row.id, {"kontingent": quota.id})
-    db.commit()
-    return users_out(db, quota.id)
-
-
-def _user(db: Session, quota_id: int, user_id: int) -> SoftwareUser:
-    entry = db.get(SoftwareUser, user_id)
-    if entry is None or entry.quota_id != quota_id:
-        raise not_found()
-    return entry
-
-
-@router.put("/{software_id}/quotas/{quota_id}/users/{user_id}")
-def update_user(
-    request: Request,
-    software_id: SoftwareId,
-    quota_id: ItemId,
-    user_id: ItemId,
-    body: UserUpdateIn,
-    user: Manager,
-    db: DbDep,
-) -> UsersOut:
-    row = load_software(db, software_id)
-    quota = _quota(db, row.id, quota_id)
-    entry = _user(db, quota.id, user_id)
-    entry.since = body.since
-    entry.note = body.note
-    _audit(db, request, user, "nutzer_geaendert", row.id, {"kontingent": quota.id})
-    db.commit()
-    return users_out(db, quota.id)
-
-
-@router.delete("/{software_id}/quotas/{quota_id}/users/{user_id}")
-def remove_user(
-    request: Request,
-    software_id: SoftwareId,
-    quota_id: ItemId,
-    user_id: ItemId,
-    user: Manager,
-    db: DbDep,
-) -> UsersOut:
-    row = load_software(db, software_id)
-    quota = _quota(db, row.id, quota_id)
-    entry = _user(db, quota.id, user_id)
-    db.execute(
-        delete(SoftwareDecision).where(
-            SoftwareDecision.quota_id == quota.id, SoftwareDecision.oid == entry.oid
-        )
-    )
-    db.delete(entry)
-    _audit(db, request, user, "nutzer_entfernt", row.id, {"kontingent": quota.id})
-    db.commit()
-    return users_out(db, quota.id)
-
-
-# --- Abgleich -----------------------------------------------------------------------------
-
-
-class ActionOut(BaseModel):
-    key: str
-    label: str
-    result: str
-
-
-class MismatchOut(BaseModel):
-    key: str
-    kind: str
-    kind_label: str
-    quota_id: int
-    quota_name: str
-    oid: str
-    name: str
-    upn: str
-    groups: list[str]
-    in_list: bool
-    in_group: bool
-    decided: bool
-    reason: str
-    decided_by_oid: str
-    decided_by_name: str
-    decided_at: datetime | None
-    actions: list[ActionOut]
-
-
-def _actions(item: Mismatch) -> list[ActionOut]:
-    if item.decided:
-        return [
-            ActionOut(
-                key="wieder_oeffnen",
-                label="Wieder öffnen",
-                result="Die Abweichung ist wieder offen.",
-            )
-        ]
-    actions: list[ActionOut] = []
-    if item.kind == "nur_gruppe":
-        actions.append(
-            ActionOut(
-                key="in_liste",
-                label="In die Nutzerliste aufnehmen",
-                result=f"{item.name} steht danach in der Nutzerliste von „{item.quota_name}“.",
-            )
-        )
-    else:
-        actions.append(
-            ActionOut(
-                key="aus_liste",
-                label="Aus der Nutzerliste nehmen",
-                result=(
-                    f"{item.name} steht danach nicht mehr in der Nutzerliste "
-                    f"von „{item.quota_name}“."
-                ),
-            )
-        )
-    actions.append(
-        ActionOut(
-            key="bewusst",
-            label="Bewusst so lassen",
-            result="Die Abweichung verschwindet aus den offenen, bis sich etwas ändert.",
-        )
-    )
-    return actions
-
-
-def mismatch_out(item: Mismatch) -> MismatchOut:
-    return MismatchOut(
-        key=item.key,
-        kind=item.kind,
-        kind_label=MISMATCH_KINDS[item.kind],
-        quota_id=item.quota_id,
-        quota_name=item.quota_name,
-        oid=item.oid,
-        name=item.name,
-        upn=item.upn,
-        groups=list(item.groups),
-        in_list=item.kind != "nur_gruppe",
-        in_group=item.kind not in ("nur_liste",),
-        decided=item.decided,
-        reason=item.reason,
-        decided_by_oid=item.decided_by_oid,
-        decided_by_name=item.decided_by_name,
-        decided_at=item.decided_at,
-        actions=_actions(item),
-    )
-
-
-@router.get("/{software_id}/mismatches")
-def list_mismatches(software_id: SoftwareId, user: Reader, db: DbDep) -> list[MismatchOut]:
-    row = load_software(db, software_id)
-    return [mismatch_out(item) for item in mismatches(db, [row.id])]
-
-
-class DecideIn(BaseModel):
-    key: str = Field(min_length=5, max_length=80)
-    action: Literal["in_liste", "aus_liste", "bewusst", "wieder_oeffnen"]
-    reason: str = Field(default="", max_length=300)
-
-    @field_validator("reason")
-    @classmethod
-    def plain(cls, value: str) -> str:
-        return single_line(value)
-
-
-def _decider_oid(db: Session, user: CurrentUser) -> str:
-    from werkbank.core.models import User
-
-    return (db.scalar(select(User.entra_oid).where(User.id == user.user_id)) or "").lower()
-
-
-@router.post("/{software_id}/mismatches/decide")
-def decide(
-    request: Request, software_id: SoftwareId, body: DecideIn, user: Manager, db: DbDep
-) -> list[MismatchOut]:
-    """Eine Entscheidung zu einer Abweichung; der Server prüft, ob sie für den Eintrag geht."""
-    row = load_software(db, software_id)
-    found = next((m for m in mismatches(db, [row.id]) if m.key == body.key), None)
-    if found is None:
-        raise not_found()
-    allowed = {a.key for a in _actions(found)}
-    if body.action not in allowed:
-        raise conflict("Diese Entscheidung passt nicht (mehr) zu der Abweichung.")
-    quota = _quota(db, row.id, found.quota_id)
-    if body.action == "in_liste":
-        _add_user(
-            db,
-            quota,
-            UserIn(oid=found.oid, name=found.name or found.upn or found.oid, upn=found.upn),
-        )
-    elif body.action == "aus_liste":
-        db.execute(
-            delete(SoftwareUser).where(
-                SoftwareUser.quota_id == quota.id, SoftwareUser.oid == found.oid
-            )
-        )
-    elif body.action == "bewusst":
-        if not body.reason:
-            raise unprocessable("Bitte gib einen Grund an.")
-        db.add(
-            SoftwareDecision(
-                quota_id=quota.id,
-                oid=found.oid,
-                kind=found.kind,
-                reason=body.reason,
-                decided_by_oid=_decider_oid(db, user),
-                decided_by_name=user.display_name[:256],
-            )
-        )
-    else:
-        db.execute(
-            delete(SoftwareDecision).where(
-                SoftwareDecision.quota_id == quota.id,
-                SoftwareDecision.oid == found.oid,
-                SoftwareDecision.kind == found.kind,
-            )
-        )
-    _audit(
-        db,
-        request,
-        user,
-        "abweichung_entschieden",
-        row.id,
-        {"kontingent": quota.id, "art": found.kind, "entscheidung": body.action},
-    )
-    db.commit()
-    return [mismatch_out(item) for item in mismatches(db, [row.id])]
-
-
 # --- Kosten je Abteilung ------------------------------------------------------------------
 
 
@@ -687,7 +298,7 @@ def costs(software_id: SoftwareId, user: Reader, db: DbDep) -> CostsOut:
     users = db.scalars(
         select(SoftwareUser).where(SoftwareUser.quota_id.in_([q.id for q in quotas]))
     ).all()
-    positions = _positions(db, {u.oid for u in users})
+    positions = positions_of(db, {u.oid for u in users})
     index = {q.id: i for i, q in enumerate(quotas)}
     table: dict[str, list[int]] = {}
     for entry in users:

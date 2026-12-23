@@ -19,7 +19,7 @@ from tests.test_software import contract
 from werkbank.config import Settings
 from werkbank.modules.budget.models import BudgetContact, BudgetContract, BudgetPartner
 from werkbank.modules.software.lifecycle_api import clear_job
-from werkbank.modules.software.models import Software, SoftwareQuota, SoftwareUser
+from werkbank.modules.software.models import Software, SoftwareDecision, SoftwareQuota, SoftwareUser
 from werkbank.modules.software.notifications import software_notifications
 from werkbank.modules.tenant.models import TenantCredential
 
@@ -133,6 +133,14 @@ def test_retire_check_delete_and_clear(db: Session, tmp_path: Path) -> None:
     quota = db.scalar(select(SoftwareQuota).where(SoftwareQuota.software_id == sid))
     assert quota is not None
     db.add(SoftwareUser(quota_id=quota.id, oid="44444444-4444-4444-4444-4444444444a1", name="A"))
+    db.add(
+        SoftwareDecision(
+            quota_id=quota.id,
+            oid="44444444-4444-4444-4444-4444444444a1",
+            kind="nur_liste",
+            reason="Vertretung",
+        )
+    )
     db.commit()
     retired = manager.post(
         f"{BASE}/{sid}/retire",
@@ -146,6 +154,14 @@ def test_retire_check_delete_and_clear(db: Session, tmp_path: Path) -> None:
     assert software is not None
     assert software.users_cleared_count == 1
     assert db.scalar(select(SoftwareUser).where(SoftwareUser.quota_id == quota.id)) is None
+    assert db.scalar(select(SoftwareDecision).where(SoftwareDecision.quota_id == quota.id)) is None
+    # Danach kommt niemand mehr dazu, sonst bliebe die Person für immer stehen
+    late = manager.post(
+        f"{BASE}/{sid}/quotas/{quota.id}/persons",
+        json={"people": [{"oid": "44444444-4444-4444-4444-4444444444a1", "name": "A"}]},
+        headers=HEADERS,
+    )
+    assert late.status_code == 409
     assert manager.post(f"{BASE}/{sid}/reactivate", headers=HEADERS).status_code == 409
 
 

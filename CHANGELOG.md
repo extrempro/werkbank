@@ -20,6 +20,22 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 - Gleichzeitige Änderungen am selben Raum laufen nacheinander, damit Form und Arbeitsplätze zusammenpassen.
 
+## [0.310.0] – 2026-12-23
+
+### Geändert
+
+- **IT-Bestand › Software › „Nutzer & Lizenzen“ neu aufgebaut:** Kontingent wählen (`?kontingent=`), Stand (vergeben, frei, zu klären, Abgleich), eine Personenliste aus Nutzerliste und Lizenzgruppe, Einrichtung (Entra-Gruppen, Unternehmens-App) zugeklappt am Ende. Eine Person ist eine Zeile und eine Entscheidung, auch bei mehreren Abweichungen; das Prüfblatt ändert auch „Seit“ und Notiz. Modell, Menge und Preis stehen nur noch in der Übersicht.
+- **Schnittstelle:** `…/quotas/{id}/persons` (Liste, mehrere aufnehmen, Angaben, `decide`, `bulk/preview`, `bulk/apply`, `export`) ersetzt `…/quotas/{id}/users` und `…/mismatches`. Mehrfachaktionen (aufnehmen, aus der Liste nehmen, verschieben, bewusst so lassen) nach dem Standard, ab 500 im Hintergrund; ein Audit-Eintrag je Vorgang (`software.personen_entschieden`, `software.personen_exportiert`).
+- **Abweichungen je Software** zählen Personen, nicht mehr einzelne Gründe.
+- Bausteine: `useSelection` und `useBulkRun` nehmen auch Text-Kennungen, die Vorschau kennt `note` und `warning`, `ReviewSheet` den Abschnitt „Angaben“ (`details`).
+
+### Behoben
+
+- Lässt sich eine Lizenzgruppe nicht lesen, meldet der Reiter „nicht abgeglichen“ statt „Keine offenen Abweichungen“; bei mehreren Gruppen gilt niemand mehr als fehlend, nur weil eine davon nicht lesbar war. Ladefehler erscheinen als Fehler statt als leere Liste.
+- Am Handy verdeckt die Leiste unten die Aktionsleiste der Mehrfachauswahl nicht mehr; in Kästen (`.panel`) steht die Leiste wie bisher am Ende der Liste (E2E-Helfer `expectSelectionBarBelowList`).
+- Zwölf Monate nach „außer Betrieb“ werden mit den Listen auch die Entscheidungen „Bewusst so lassen“ geleert; danach lassen sich keine Personen mehr eintragen.
+- Bereich Software: Texte ohne Trenn- und Richtungszeichen, „Seit“ frühestens 1990 ([Nachweis](docs/security/asvs-l2.md)).
+
 ## [0.309.0] – 2026-12-23
 
 ### Hinzugefügt

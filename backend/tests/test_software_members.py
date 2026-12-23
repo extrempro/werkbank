@@ -7,12 +7,16 @@ from typing import Any, cast
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
+from httpx import Response
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 from tests.test_budget import HEADERS
 from tests.test_m365_api import client_for
 from tests.test_software import BASE, contract, create, manager, reader
+from werkbank.config import Settings
+from werkbank.core.bulk_jobs import BULK_JOB, bulk_job
+from werkbank.core.models import Job
 from werkbank.core.sessions import now_utc
 from werkbank.modules.budget.models import BudgetContact, BudgetContract, BudgetPartner
 from werkbank.modules.inventory.models import InventoryDepartment, InventoryPosition
@@ -116,6 +120,15 @@ def setup_software(client: TestClient) -> tuple[int, int]:
     return sid, qid
 
 
+def decide(client: TestClient, url: str, oid: str, action: str, **extra: Any) -> Response:
+    body = {"oid": oid, "action": action, **extra}
+    return cast(Response, client.post(f"{url}/decide", json=body, headers=HEADERS))
+
+
+def by_name(client: TestClient, url: str) -> dict[str, dict[str, Any]]:
+    return {p["name"]: p for p in client.get(url).json()["items"]}
+
+
 def test_groups_users_and_reconcile(db: Session) -> None:
     directory = FakeDirectory()
     client = with_directory(manager(), directory)
@@ -132,69 +145,228 @@ def test_groups_users_and_reconcile(db: Session) -> None:
     duplicate = client.post(f"{BASE}/{sid}/groups", json={"group_oid": GROUP}, headers=HEADERS)
     assert duplicate.status_code == 409
 
-    for oid, name in ((INA, "Ina Beispiel"), (TOM, "Tom Test")):
-        response = client.post(
-            f"{BASE}/{sid}/quotas/{qid}/users", json=person(oid, name), headers=HEADERS
-        )
-        assert response.status_code == 201, response.text
-    again = client.post(
-        f"{BASE}/{sid}/quotas/{qid}/users", json=person(INA, "Ina Beispiel"), headers=HEADERS
-    )
-    assert again.status_code == 409
+    url = f"{BASE}/{sid}/quotas/{qid}/persons"
+    both = {"people": [person(INA, "Ina Beispiel"), person(TOM, "Tom Test")]}
+    added = client.post(url, json=both, headers=HEADERS)
+    assert added.status_code == 201 and added.json()["affected"] == 2
+    assert client.post(url, json=both, headers=HEADERS).status_code == 409
 
-    # Abgleich: Tom nur in der Liste (und nach dem Lesen deaktiviert), Eva nur in der Gruppe
+    # Abgleich: Tom fehlt in der Gruppe und ist deaktiviert, Eva ist nur in der Gruppe
     client.post(f"{BASE}/{sid}/sync", headers=HEADERS)
-    items = client.get(f"{BASE}/{sid}/mismatches").json()
-    kinds = sorted((i["name"], i["kind"]) for i in items)
-    assert kinds == [
-        ("Eva Probe", "nur_gruppe"),
-        ("Tom Test", "deaktiviert"),
-        ("Tom Test", "nur_liste"),
-    ]
-    assert client.get(BASE).json()[0]["mismatches"] == 3
-    users = client.get(f"{BASE}/{sid}/quotas/{qid}/users").json()["items"]
-    assert {u["name"]: u["in_group"] for u in users} == {"Ina Beispiel": True, "Tom Test": False}
+    data = client.get(url).json()
+    assert data["compare"] == "abgeglichen" and data["groups"] == ["SW-Zeit-Lizenz"]
+    people = {p["name"]: p for p in data["items"]}
+    assert list(people) == ["Eva Probe", "Ina Beispiel", "Tom Test"]
+    assert {n: (p["in_list"], p["in_group"], p["status"]) for n, p in people.items()} == {
+        "Eva Probe": (False, True, "offen"),
+        "Ina Beispiel": (True, True, "passt"),
+        "Tom Test": (True, False, "offen"),
+    }
+    assert sorted(i["kind"] for i in people["Tom Test"]["issues"]) == ["deaktiviert", "nur_liste"]
+    assert [a["key"] for a in people["Eva Probe"]["actions"]] == ["in_liste", "bewusst"]
+    assert [a["key"] for a in people["Ina Beispiel"]["actions"]] == ["aus_liste"]
+    # Eine Person zählt einmal, auch mit zwei Abweichungen; nur in der Gruppe ist nicht vergeben
+    listed = client.get(BASE).json()[0]
+    assert listed["mismatches"] == 2 and listed["assigned"] == 2
 
-    eva = next(i for i in items if i["kind"] == "nur_gruppe")
-    assert [a["key"] for a in eva["actions"]] == ["in_liste", "bewusst"]
-    items = client.post(
-        f"{BASE}/{sid}/mismatches/decide",
-        json={"key": eva["key"], "action": "in_liste"},
-        headers=HEADERS,
-    ).json()
-    assert all(i["name"] != "Eva Probe" for i in items)
-    tom = next(i for i in items if i["kind"] == "nur_liste")
-    no_reason = client.post(
-        f"{BASE}/{sid}/mismatches/decide",
-        json={"key": tom["key"], "action": "bewusst"},
-        headers=HEADERS,
-    )
-    assert no_reason.status_code == 422
-    items = client.post(
-        f"{BASE}/{sid}/mismatches/decide",
-        json={"key": tom["key"], "action": "bewusst", "reason": "Vertretung"},
-        headers=HEADERS,
-    ).json()
-    decided = next(i for i in items if i["kind"] == "nur_liste")
-    assert decided["decided"] and decided["reason"] == "Vertretung"
-    assert [a["key"] for a in decided["actions"]] == ["wieder_oeffnen"]
-    wrong = client.post(
-        f"{BASE}/{sid}/mismatches/decide",
-        json={"key": decided["key"], "action": "aus_liste"},
-        headers=HEADERS,
-    )
-    assert wrong.status_code == 409
-    assert client.get(BASE).json()[0]["mismatches"] == 1
+    assert decide(client, url, EVA, "in_liste").status_code == 200
+    assert decide(client, url, EVA, "in_liste").status_code == 409
+    assert decide(client, url, TOM, "bewusst").status_code == 422
+    assert decide(client, url, TOM, "bewusst", reason="Vertretung").status_code == 200
+    tom = by_name(client, url)["Tom Test"]
+    assert tom["status"] == "bewusst" and tom["reason"] == "Vertretung"
+    assert [a["key"] for a in tom["actions"]] == ["wieder_oeffnen"]
+    assert decide(client, url, TOM, "aus_liste").status_code == 409
+    assert client.get(BASE).json()[0]["mismatches"] == 0
+    assert decide(client, url, TOM, "wieder_oeffnen").status_code == 200
+    assert decide(client, url, TOM, "aus_liste").status_code == 200
+    assert "Tom Test" not in by_name(client, url)
+    assert decide(client, url, TOM, "aus_liste").status_code == 404
 
-    # Leser sieht alles, darf aber nichts ändern
+    changed = client.put(
+        f"{url}/{INA}", json={"since": "2026-02-01", "note": "Schulung"}, headers=HEADERS
+    )
+    assert changed.status_code == 200
+    ina = by_name(client, url)["Ina Beispiel"]
+    assert (ina["since"], ina["note"]) == ("2026-02-01", "Schulung")
+    assert client.put(f"{url}/{TOM}", json={"note": "x"}, headers=HEADERS).status_code == 404
+
+
+def test_reader_sees_but_changes_nothing(db: Session) -> None:
+    directory = FakeDirectory()
+    sid, qid = setup_software(with_directory(manager(), directory))
+    url = f"{BASE}/{sid}/quotas/{qid}/persons"
     viewer = with_directory(reader(), directory)
-    assert viewer.get(f"{BASE}/{sid}/mismatches").status_code == 200
-    assert (
-        viewer.post(
-            f"{BASE}/{sid}/quotas/{qid}/users", json=person(EVA, "Eva"), headers=HEADERS
-        ).status_code
-        == 403
+    assert viewer.get(url).status_code == 200
+    assert viewer.post(f"{url}/export", json={}, headers=HEADERS).status_code == 200
+    bulk = {"oids": [INA], "action": "aus_liste"}
+    for path, body in (
+        ("", {"people": [person(EVA, "Eva")]}),
+        ("/decide", {"oid": EVA, "action": "in_liste"}),
+        ("/bulk/preview", bulk),
+        ("/bulk/apply", bulk),
+    ):
+        assert viewer.post(url + path, json=body, headers=HEADERS).status_code == 403
+    assert viewer.put(f"{url}/{INA}", json={}, headers=HEADERS).status_code == 403
+    nobody = client_for(["Bestand.Reader"], "00000000-0000-0000-0000-0000000000a9")
+    assert nobody.get(url).status_code == 403
+    assert nobody.post(f"{url}/export", json={}, headers=HEADERS).status_code == 403
+
+
+def test_unreadable_group_reports_no_missing_people(db: Session) -> None:
+    directory = FakeDirectory()
+    client = with_directory(manager(), directory)
+    sid, qid = setup_software(client)
+    url = f"{BASE}/{sid}/quotas/{qid}/persons"
+    client.post(url, json={"people": [person(TOM, "Tom Test")]}, headers=HEADERS)
+    assert client.get(url).json()["compare"] == "keine_gruppe"
+    client.post(f"{BASE}/{sid}/groups", json={"group_oid": GROUP}, headers=HEADERS)
+    assert by_name(client, url)["Tom Test"]["status"] == "offen"
+    directory.broken = True
+    refresh(db, directory, [sid])
+    db.commit()
+    data = client.get(url).json()
+    assert data["compare"] == "fehler" and data["failed_groups"] == ["SW-Zeit-Lizenz"]
+    assert [(p["name"], p["status"], p["in_group"]) for p in data["items"]] == [
+        ("Tom Test", "ungeprueft", None)
+    ]
+
+
+def two_quotas(client: TestClient) -> tuple[str, str, int]:
+    sid = create(client, name="Paket", is_package=True)["id"]
+    for name, quantity in (("Alle Apps", 5), ("Einzel", 1)):
+        client.post(
+            f"{BASE}/{sid}/quotas", json={"name": name, "quantity": quantity}, headers=HEADERS
+        )
+    quotas = client.get(f"{BASE}/{sid}").json()["quotas"]
+    first, second = (f"{BASE}/{sid}/quotas/{q['id']}/persons" for q in quotas)
+    client.post(
+        f"{BASE}/{sid}/groups",
+        json={"group_oid": GROUP, "quota_id": quotas[0]["id"]},
+        headers=HEADERS,
     )
+    return first, second, quotas[1]["id"]
+
+
+def test_bulk_preview_and_apply(db: Session) -> None:
+    client = with_directory(manager(), FakeDirectory())
+    first, second, target = two_quotas(client)
+    client.post(
+        first,
+        json={
+            "people": [person(INA, "Ina Beispiel"), person(TOM, "Tom Test")],
+            "since": "2026-01-05",
+            "note": "Schulung",
+        },
+        headers=HEADERS,
+    )
+
+    def bulk(step: str, oids: list[str], action: str, **extra: Any) -> dict[str, Any]:
+        response = client.post(
+            f"{first}/bulk/{step}", json={"oids": oids, "action": action, **extra}, headers=HEADERS
+        )
+        assert response.status_code == 200, response.text
+        return cast(dict[str, Any], response.json())
+
+    everyone = [INA, TOM, EVA]
+    preview = bulk("preview", everyone, "in_liste")
+    assert [(g["kind"], g["count"]) for g in preview["groups"]] == [("aendern", 1), ("gleich", 2)]
+    assert preview["note"] == "Danach sind in „Alle Apps“ 3 von 5 vergeben."
+    assert preview["warning"] == ""
+
+    # Verschieben: Eva steht nicht in der Liste, das Ziel hat nur eine Lizenz
+    preview = bulk("preview", everyone, "verschieben", target_quota_id=target)
+    assert preview["affected"] == 2
+    assert preview["groups"][1]["reason"] == "steht nicht in der Liste"
+    assert "2 von 1" in preview["note"] and "Noch in der Gruppe: 1." in preview["note"]
+    assert preview["warning"] == "Das sind 1 mehr, als das Kontingent hat."
+    # Die Vorschau ändert nichts
+    assert client.get(second).json()["items"] == []
+
+    result = bulk("apply", everyone, "verschieben", target_quota_id=target)
+    assert (result["affected"], result["skipped"]) == (2, 1)
+    moved = by_name(client, second)
+    assert {(p["since"], p["note"]) for p in moved.values()} == {("2026-01-05", "Schulung")}
+    left = by_name(client, first)
+    assert {n: p["in_list"] for n, p in left.items()} == {"Eva Probe": False, "Ina Beispiel": False}
+
+    bulk("apply", [EVA, INA], "bewusst", reason="Testkonten")
+    assert {p["status"] for p in by_name(client, first).values()} == {"bewusst"}
+    preview = bulk("preview", [EVA, INA], "in_liste")
+    assert preview["affected"] == 0
+    assert preview["groups"][1]["reason"] == "bewusst so gelassen, erst wieder öffnen"
+    bulk("apply", [EVA, INA], "wieder_oeffnen")
+    assert {p["status"] for p in by_name(client, first).values()} == {"offen"}
+    # Wer im Ziel schon steht, wird nicht doppelt eingetragen
+    bulk("apply", [INA], "in_liste")
+    preview = bulk("preview", [INA], "verschieben", target_quota_id=target)
+    assert preview["groups"][1]["reason"] == "steht schon in „Einzel“"
+
+
+def test_bulk_stays_within_the_software(db: Session) -> None:
+    client = with_directory(manager(), FakeDirectory())
+    first, _, _ = two_quotas(client)
+    client.post(first, json={"people": [person(INA, "Ina Beispiel")]}, headers=HEADERS)
+    other, other_quota = setup_software(client)
+    move = {"oids": [INA], "action": "verschieben", "target_quota_id": other_quota}
+    assert client.post(f"{first}/bulk/apply", json=move, headers=HEADERS).status_code == 422
+    assert client.post(f"{first}/bulk/preview", json=move, headers=HEADERS).status_code == 422
+    # Ein Kontingent über die Adresse einer anderen Software gibt es nicht
+    wrong = f"{BASE}/{other}/quotas/{first.split('/')[-2]}/persons"
+    assert client.get(wrong).status_code == 404
+    gone = {"oids": [INA], "action": "aus_liste"}
+    assert client.post(f"{wrong}/bulk/apply", json=gone, headers=HEADERS).status_code == 404
+    assert client.post(f"{wrong}/export", json={}, headers=HEADERS).status_code == 404
+    assert "Ina Beispiel" in by_name(client, first)
+
+
+def test_input_limits(db: Session) -> None:
+    client = with_directory(manager(), FakeDirectory())
+    first, _, _ = two_quotas(client)
+
+    def add(**values: Any) -> int:
+        people = [{"oid": INA, "name": "Ina Beispiel", **values.pop("person", {})}]
+        body = {"people": people, **values}
+        response: Response = client.post(first, json=body, headers=HEADERS)
+        return response.status_code
+
+    # länger als die Spalte: abgelehnt statt Fehler der Datenbank
+    assert add(person={"oid": "test:" + "a" * 32}) == 422
+    for name in ("   ", "a\u0085b", "a\u202eb", "a\u2028b", "a\u2066b"):
+        assert add(person={"name": name}) == 422, repr(name)
+    assert add(since="0001-01-01") == 422
+    assert add(note="a\u202eb") == 422
+    assert add(since="1990-01-01") == 201
+
+    big = {"oids": [INA], "target_quota_id": 2_147_483_648}
+    for action in ("verschieben", "aus_liste"):
+        for step in ("preview", "apply"):
+            response = client.post(
+                f"{first}/bulk/{step}", json={**big, "action": action}, headers=HEADERS
+            )
+            assert response.status_code == 422
+    one = {"oid": INA, "action": "aus_liste", "target_quota_id": 2_147_483_648}
+    assert client.post(f"{first}/decide", json=one, headers=HEADERS).status_code == 422
+    assert "Ina Beispiel" in by_name(client, first)
+
+
+def test_bulk_from_500_runs_in_the_background(db: Session) -> None:
+    client = with_directory(manager(), FakeDirectory())
+    sid, qid = setup_software(client)
+    url = f"{BASE}/{sid}/quotas/{qid}/persons"
+    oids = [f"55555555-5555-5555-5555-{number:012d}" for number in range(500)]
+    db.add_all(SoftwareUser(quota_id=qid, oid=oid, name=f"Person {oid[-3:]}") for oid in oids)
+    db.commit()
+    body = {"oids": oids, "action": "aus_liste"}
+    result = client.post(f"{url}/bulk/apply", json=body, headers=HEADERS).json()
+    assert result["queued"] and result["affected"] == 500
+    db.expire_all()
+    job = db.scalars(select(Job).where(Job.type == BULK_JOB).order_by(Job.id.desc())).first()
+    assert job is not None
+    bulk_job(db, Settings(), job.payload or {})
+    assert client.get(url).json()["items"] == []
+    db.delete(job)
+    db.commit()
 
 
 def test_package_group_needs_quota(db: Session) -> None:
@@ -210,7 +382,11 @@ def test_deleted_accounts_fall_out_after_30_days(db: Session) -> None:
     directory = FakeDirectory()
     client = with_directory(manager(), directory)
     sid, qid = setup_software(client)
-    client.post(f"{BASE}/{sid}/quotas/{qid}/users", json=person(TOM, "Tom Test"), headers=HEADERS)
+    client.post(
+        f"{BASE}/{sid}/quotas/{qid}/persons",
+        json={"people": [person(TOM, "Tom Test")]},
+        headers=HEADERS,
+    )
     directory.accounts = [a for a in directory.accounts if a.oid != TOM]
     refresh(db, directory, [sid])
     db.commit()
@@ -228,7 +404,9 @@ def test_empty_account_list_changes_nothing(db: Session) -> None:
     client = with_directory(manager(), directory)
     sid, qid = setup_software(client)
     client.post(
-        f"{BASE}/{sid}/quotas/{qid}/users", json=person(INA, "Ina Beispiel"), headers=HEADERS
+        f"{BASE}/{sid}/quotas/{qid}/persons",
+        json={"people": [person(INA, "Ina Beispiel")]},
+        headers=HEADERS,
     )
     directory.accounts = []
     refresh(db, directory, [sid])
@@ -262,7 +440,11 @@ def test_costs_per_department(db: Session) -> None:
         f"{BASE}/{sid}/budget", json={"link": "vertrag", "contract_id": row.id}, headers=HEADERS
     )
     for oid, name in ((INA, "Ina Beispiel"), (TOM, "Tom Test")):
-        client.post(f"{BASE}/{sid}/quotas/{qid}/users", json=person(oid, name), headers=HEADERS)
+        client.post(
+            f"{BASE}/{sid}/quotas/{qid}/persons",
+            json={"people": [person(oid, name)]},
+            headers=HEADERS,
+        )
     data = client.get(f"{BASE}/{sid}/costs").json()
     # 480 € im Jahr für 4 Lizenzen: 120 € je Lizenz
     assert data["quotas"][0]["price_cents"] == 12_000
