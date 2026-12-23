@@ -1,7 +1,10 @@
-import { expect, test } from "@playwright/test";
+import { expect } from "@playwright/test";
 import { BASE_URL, expectNoA11yViolations, loginAs, openPage } from "./helpers";
+import { test } from "./shared";
 
 const ORIGIN = new URL(BASE_URL).origin;
+
+test.use({ shared: "zabbix" });
 
 test("IT-Monitoring: Zabbix ohne Verbindung, Hosts und Wartungen", async ({
   page,

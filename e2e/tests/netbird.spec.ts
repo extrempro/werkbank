@@ -1,7 +1,10 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, type Page } from "@playwright/test";
 import { BASE_URL, expectNoA11yViolations, isPhone, loginAs } from "./helpers";
+import { test } from "./shared";
 
 const ORIGIN = new URL(BASE_URL).origin;
+
+test.use({ shared: "netbird" });
 
 /** Erfundene NetBird-Daten laden (nur in der Test-Umgebung). */
 async function loadSample(page: Page) {
@@ -21,7 +24,7 @@ test("NetBird: ohne eigenes Recht kein Zugriff, auch nicht für Admins", async (
   await loginAs(
     page,
     ["Werkbank.Admin", "Monitoring.Reader"],
-    "Mona Monitoring",
+    "Rico Ohnerecht",
   );
   await page.goto("/monitoring/netbird/peers");
   await expect(

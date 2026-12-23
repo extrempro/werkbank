@@ -3,6 +3,7 @@ import {
   BASE_URL,
   expectNoA11yViolations,
   loginAs,
+  personId,
   openAccountMenu,
 } from "./helpers";
 
@@ -124,7 +125,7 @@ test("„Was ist neu“ nach der Anmeldung, einmal je großem Release", async ({
   const name = `Wanda Neu ${testInfo.project.name} ${Date.now()}`;
   const response = await page.request.post("/auth/test-login", {
     data: {
-      oid: name.toLowerCase().replace(/\s+/g, "-"),
+      oid: personId(name),
       name,
       roles: ["Software.Reader", "Doku.Nutzer", "Bestand.Editor"],
       whats_new: true,

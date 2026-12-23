@@ -70,6 +70,19 @@ export const RELEASES: readonly Release[] = [
     ],
   },
   {
+    version: "0.310.1",
+    date: "2026-12-23",
+    summary: "Am Handy verdecken die Knöpfe in Formularen kein Feld mehr.",
+    sections: [
+      {
+        area: "Überall",
+        entries: [
+          "In langen Formularen lag die Leiste mit „Anlegen“ und „Abbrechen“ am Handy über dem letzten Feld, zum Beispiel beim Anlegen eines Vertrags. Jetzt steht sie darunter, und du kannst alle Felder antippen.",
+        ],
+      },
+    ],
+  },
+  {
     version: "0.310.0",
     date: "2026-12-23",
     summary: "Software: Unter „Nutzer & Lizenzen“ steht alles in einer Personenliste.",
