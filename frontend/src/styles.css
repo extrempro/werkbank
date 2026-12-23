@@ -23094,6 +23094,12 @@ body.is-resizing * {
   .selection-bar {
     bottom: calc(76px + env(safe-area-inset-bottom));
   }
+
+  /* .panel schneidet Überstehendes ab, die Leiste haftet darin nicht am Bildschirm. Der Platz
+     für die Leiste unten würde sie nur über den letzten Eintrag schieben. */
+  .panel:not(.sw-persons, .table-sticky, .tree, .case-list:has(.case-table)) .selection-bar {
+    bottom: 0;
+  }
 }
 
 .selection-count {

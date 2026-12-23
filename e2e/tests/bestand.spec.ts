@@ -11,6 +11,7 @@ import {
   confirmDialog,
   pickChoice,
   chooseView,
+  expectSelectionBarBelowList,
 } from "./helpers";
 
 test("IT-Bestand: Gerät erfassen, Inventurnummer setzen, ausmustern", async ({
@@ -103,6 +104,7 @@ test("IT-Bestand: Mehrere Geräte ändern, exportieren und ausmustern", async ({
   ).toBeVisible();
   await page.getByRole("button", { name: "Angezeigte wählen" }).click();
   await expect(page.getByText("2 Geräte ausgewählt")).toBeVisible();
+  await expectSelectionBarBelowList(page);
   await expectNoA11yViolations(page);
 
   // Anschaffungsdatum für beide setzen
@@ -188,6 +190,7 @@ test("IT-Bestand: Stellen sortieren, gruppieren, mehrfach ändern und löschen",
   // Abteilung für beide setzen
   await page.getByRole("button", { name: "Angezeigte wählen" }).click();
   await expect(page.getByText("2 Stellen ausgewählt")).toBeVisible();
+  await expectSelectionBarBelowList(page);
   await page.getByRole("button", { name: "Bearbeiten", exact: true }).click();
   const edit = page.getByRole("group", { name: "Mehrere Stellen bearbeiten" });
   await edit.getByLabel("Neue Abteilung").selectOption(String(department.id));

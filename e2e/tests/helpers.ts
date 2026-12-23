@@ -463,3 +463,18 @@ export async function pickChoice(scope: Locator, label: string, text: string) {
 function escapeRegExp(text: string): string {
   return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
+
+/** Am Ende der Seite steht die Leiste der Mehrfachauswahl unter der Liste, nicht darüber. */
+export async function expectSelectionBarBelowList(page: Page) {
+  await page.evaluate(() =>
+    window.scrollTo(0, document.documentElement.scrollHeight),
+  );
+  const covered = await page.locator(".selection-bar").evaluate((bar) => {
+    const before = bar.previousElementSibling?.getBoundingClientRect();
+    return before ? before.bottom - bar.getBoundingClientRect().top : 0;
+  });
+  expect(
+    covered,
+    "Leiste verdeckt das Ende der Liste (px)",
+  ).toBeLessThanOrEqual(0);
+}

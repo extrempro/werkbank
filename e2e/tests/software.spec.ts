@@ -1,5 +1,10 @@
 import { expect, test } from "@playwright/test";
-import { BASE_URL, expectNoA11yViolations, loginAs } from "./helpers";
+import {
+  BASE_URL,
+  expectNoA11yViolations,
+  loginAs,
+  expectSelectionBarBelowList,
+} from "./helpers";
 
 test("Software: Paket anlegen, Kontingent und Bestandteil eintragen, in der Liste sehen", async ({
   page,
@@ -105,7 +110,9 @@ test("Software: Reiter Nutzer & Lizenzen mit Personenliste, Prüfblatt und Mehrf
   // Ohne Lizenzgruppe ehrlich „nicht abgeglichen“, nicht „passt“
   await expect(stand.getByText("nicht abgeglichen")).toBeVisible();
   const list = page.getByRole("region", { name: "Personen des Kontingents" });
-  await expect(list.getByRole("button", { name: "Ada Beispiel" })).toBeVisible();
+  await expect(
+    list.getByRole("button", { name: "Ada Beispiel" }),
+  ).toBeVisible();
   await expectNoA11yViolations(page);
 
   // Einrichtung ist zugeklappt und zeigt Gruppen und Unternehmens-App
@@ -132,6 +139,7 @@ test("Software: Reiter Nutzer & Lizenzen mit Personenliste, Prüfblatt und Mehrf
   await list.getByRole("checkbox", { name: "Ben Beispiel wählen" }).check();
   const bar = page.getByRole("region", { name: "Auswahl" });
   await expect(bar.getByText("2 Personen ausgewählt")).toBeVisible();
+  await expectSelectionBarBelowList(page);
   await expectNoA11yViolations(page);
   const choice = bar.getByLabel("Aktion");
   if (await choice.isVisible()) {

@@ -4,6 +4,7 @@ import {
   expectNoA11yViolations,
   expectStatus,
   loginAs,
+  expectSelectionBarBelowList,
 } from "./helpers";
 
 // Die Testumgebung hat keinen Zugang zu einem Tenant: geprüft werden Aufbau, Rechte und
@@ -277,6 +278,7 @@ test("Einstellungen: mehrere wählen und die Kritikalität mit Vorschau setzen",
   ).toBeVisible();
   await page.getByRole("button", { name: "Angezeigte wählen" }).click();
   await expect(page.getByText("2 Einstellungen ausgewählt")).toBeVisible();
+  await expectSelectionBarBelowList(page);
   await expectNoA11yViolations(page);
   await page.getByRole("button", { name: "Bearbeiten" }).click();
   const edit = page.getByRole("group", {
