@@ -534,7 +534,7 @@ export const AREAS: readonly Area[] = [
               },
               {
                 kind: "text",
-                text: "Mehrere auf einmal: Hak in aufgeklappten Objekten Eigenschaften an oder wähle „Angezeigte wählen“, danach auf Wunsch „Alle N Treffer wählen“ für alle Treffer des Filters. In der Leiste unten setzt du für alle die Kritikalität oder Verantwortlich (leer entfernt sie) oder schreibst mit „Aktuellen Wert als Soll“ den heutigen Wert als Soll-Wert fest. Vorher zeigt ein Fenster, was sich ändert; jede Änderung steht im Verlauf der Angaben. „Excel-Export“ lädt alle Treffer, „Auswahl exportieren“ die gewählten.",
+                text: "Mehrere auf einmal: Hak in aufgeklappten Objekten Eigenschaften an oder wähle „Angezeigte wählen“, danach auf Wunsch „Alle N Treffer wählen“ für alle Treffer des Filters. In der Leiste unten öffnet „Bearbeiten“ darunter Feld und neuen Wert: Wähle Kritikalität oder Verantwortlich, dann den Wert (bei Verantwortlich entfernt ein leeres Feld den Eintrag, bei der Kritikalität „leeren“) und „Vorschau und bestätigen“. Mit „Aktuellen Wert als Soll“ schreibst du den heutigen Wert als Soll-Wert fest. Vorher zeigt ein Fenster, was sich ändert; jede Änderung steht im Verlauf der Angaben. „Excel-Export“ lädt alle Treffer, „Auswahl exportieren“ die gewählten.",
               },
             ],
             links: [{ to: "/m365/einstellungen", label: "Zu den Einstellungen" }],

@@ -4,12 +4,18 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
-## [0.307.8] – 2026-12-23
+## [0.308.1] – 2026-12-23
 
 ### Geändert
 
 - **Abstände der gemeinsamen Bausteine (Schritt 2b abgeschlossen):** die letzten 78 Lücken umgestellt, unter anderem Kopfzeile und Suche, Seitenmenü und Bereichsleiste, Konto-Menü, Blatt von rechts, Aufgaben, Details, Unterschiede, Zeitleiste, Schritte, Filterleiste und Filterblatt, Formularschritte und Felder, Auswahlkarten, Bestätigungsdialog, Rückmeldungen, Mail-Empfänger, Dateiauswahl, Mehrfachaktionen, Update-Hinweis, Highlights, Assistent und Inhaltsübersicht. Symbol und Text im selben Knopf oder Link (leiser Knopf, Zurück-Link, Bereichsleiste) mit `--abstand-1` wie `.with-icon`; Rückmeldungen mit `--abstand-2`, damit sie am Handy nicht höher werden.
 - **`Spacing.test.ts`:** zählt nicht mehr, sondern verlangt für jede Lücke eine Stufe; `docs/design.md` angepasst.
+
+## [0.308.0] – 2026-12-23
+
+### Geändert
+
+- **M365 › Einstellungen: Mehrfachbearbeitung nach dem Standard.** Die Aktionsleiste trägt nur noch „Bearbeiten“, „Aktuellen Wert als Soll“, „Auswahl exportieren“ und „Auswahl aufheben“; „Bearbeiten“ öffnet darunter Feld (Kritikalität, Verantwortlich), neuen Wert und „Vorschau und bestätigen“ (wie Verträge, Hardware, Adressen). Vorher standen beide Felder mit je eigenem Knopf in der angehefteten Leiste; am Handy war sie dadurch rund 400 px hoch und verdeckte unter anderem „Excel-Export“. Schnittstelle unverändert. Unit-Tests für Kritikalität (auch leeren) und Verantwortlich, E2E angepasst, Handbuch angepasst.
 
 ## [0.307.7] – 2026-12-23
 

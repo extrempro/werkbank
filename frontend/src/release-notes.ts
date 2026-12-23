@@ -40,7 +40,7 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
-    version: "0.307.8",
+    version: "0.308.1",
     date: "2026-12-23",
     summary: "Abstände sind jetzt in der ganzen Werkbank einheitlich.",
     sections: [
@@ -49,6 +49,33 @@ export const RELEASES: readonly Release[] = [
         entries: [
           "Kopfzeile, Seitenmenü, Filter, Formulare, Dialoge, Rückmeldungen, Dateiauswahl und Mehrfachaktionen folgen jetzt denselben Abstandsstufen wie der Rest der Werkbank.",
           "Bei leisen Knöpfen und Zurück-Links steht das Symbol etwas näher am Text, so wie bei allen anderen Knöpfen.",
+        ],
+      },
+    ],
+  },
+  {
+    version: "0.308.0",
+    date: "2026-12-23",
+    summary:
+      "In M365 › Einstellungen bearbeitest du mehrere Einstellungen wie in den anderen Listen.",
+    sections: [
+      {
+        area: "M365-Konfiguration",
+        entries: [
+          "Hast du mehrere Einstellungen gewählt, öffnet „Bearbeiten“ in der Leiste unten jetzt Feld und neuen Wert: erst Kritikalität oder Verantwortlich wählen, dann den Wert und „Vorschau und bestätigen“. So geht es auch in den anderen Listen der Werkbank.",
+          "Die Leiste ist dadurch viel kleiner und verdeckt am Handy nicht mehr die halbe Seite.",
+        ],
+        images: [
+          {
+            file: "0.308.0-m365-auswahl-vorher.webp",
+            label: "Vorher",
+            alt: "Handy: Leiste mit „2 Einstellungen ausgewählt“, darin Felder für Kritikalität und Verantwortlich mit eigenen Knöpfen, die Leiste füllt den halben Bildschirm",
+          },
+          {
+            file: "0.308.0-m365-auswahl-nachher.webp",
+            label: "Nachher",
+            alt: "Handy: kleine Leiste mit „Bearbeiten“, „Aktuellen Wert als Soll“, „Auswahl exportieren“ und „Auswahl aufheben“, darunter Feld „Kritikalität“, neuer Wert „Hoch“ und „Vorschau und bestätigen“",
+          },
         ],
       },
     ],

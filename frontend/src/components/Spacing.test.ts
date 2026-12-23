@@ -69,7 +69,7 @@ describe("Abstände", () => {
   });
 
   it("nimmt für Lücken nur die Stufen", () => {
-    // Seit 0.307.8 sind alle Lücken umgestellt; alte Zwischenwerte (6, 10, 14, 18, 20 px u. a.)
+    // Seit 0.308.1 sind alle Lücken umgestellt; alte Zwischenwerte (6, 10, 14, 18, 20 px u. a.)
     // kommen nicht wieder dazu.
     const loose = [...STYLES.matchAll(/(?<![\w-])(?:row-|column-)?gap:\s*([^;{}]+);/g)]
       .map((match) => (match[1] ?? "").trim())
