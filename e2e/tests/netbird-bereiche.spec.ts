@@ -1,7 +1,10 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, type Page } from "@playwright/test";
 import { BASE_URL, expectNoA11yViolations, isPhone, loginAs } from "./helpers";
+import { test } from "./shared";
 
 const ORIGIN = new URL(BASE_URL).origin;
+
+test.use({ shared: "netbird" });
 const ADMIN_ROLES = ["NetBird.Reader", "NetBird.Approver", "NetBird.Admin"];
 
 /* NetBird-Bereiche: Ohne Bereiche gilt das alte Verhalten, das die übrigen NetBird-Tests

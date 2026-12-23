@@ -4,6 +4,7 @@ import {
   chooseFilter,
   expectNoA11yViolations,
   loginAs,
+  personId,
 } from "./helpers";
 
 // IT-Bestand: Tickets an Verleih, Ausgabe und Rückgabe. Ein Verleih braucht eine Person aus
@@ -11,10 +12,6 @@ import {
 // Maske und Filter der Listen.
 
 const HEADERS = { Origin: new URL(BASE_URL).origin };
-
-function slug(name: string): string {
-  return name.toLowerCase().replace(/\s+/g, "-");
-}
 
 /** Bereich mit der Person als Admin und ein Ticket darin; liefert die Ticketnummer. */
 async function ticketFor(
@@ -25,7 +22,7 @@ async function ticketFor(
   const manager = await browser.newContext({ baseURL: BASE_URL });
   const login = await manager.request.post("/auth/test-login", {
     data: {
-      oid: slug(`Vera ${stamp}`),
+      oid: personId(`Vera ${stamp}`),
       name: `Vera ${stamp}`,
       roles: ["Tickets.Verwaltung"],
     },
@@ -36,7 +33,12 @@ async function ticketFor(
   const area = await manager.request.post("/api/tickets/settings/areas", {
     data: {
       name: `Service ${stamp}`,
-      admin: { role: "admin", kind: "person", oid: `test:${slug(name)}`, name },
+      admin: {
+        role: "admin",
+        kind: "person",
+        oid: `test:${personId(name)}`,
+        name,
+      },
     },
     headers: HEADERS,
   });
@@ -47,7 +49,7 @@ async function ticketFor(
   const own = await browser.newContext({ baseURL: BASE_URL });
   const ownLogin = await own.request.post("/auth/test-login", {
     data: {
-      oid: slug(name),
+      oid: personId(name),
       name,
       roles: ["Tickets.Nutzer", "Bestand.Editor"],
     },
