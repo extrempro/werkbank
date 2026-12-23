@@ -8,6 +8,7 @@ import {
   pickChoice,
   pickFromList,
   chooseView,
+  expectSelectionBarBelowList,
 } from "./helpers";
 
 const ORIGIN = new URL(BASE_URL).origin;
@@ -1155,6 +1156,7 @@ test("Mehrere Rechnungen buchen, exportieren und löschen", async ({
   await page.getByRole("button", { name: "Angezeigte wählen" }).click();
   const bar = page.getByRole("region", { name: "Auswahl" });
   await expect(bar).toContainText("2 Rechnungen ausgewählt");
+  await expectSelectionBarBelowList(page);
   await expectNoA11yViolations(page);
   await bar.getByRole("button", { name: "Buchen" }).click();
   const dialog = page.getByRole("alertdialog");

@@ -7,6 +7,7 @@ import {
   loginAs,
   confirmDialog,
   chooseView,
+  expectSelectionBarBelowList,
 } from "./helpers";
 
 const ORIGIN = new URL(BASE_URL).origin;
@@ -291,6 +292,7 @@ test("Mehrere Einträge abschließen und exportieren", async ({
   await chooseView(page, "Gruppieren", "keine");
   await page.getByRole("button", { name: "Angezeigte wählen" }).click();
   await expect(page.getByText("2 Einträge ausgewählt")).toBeVisible();
+  await expectSelectionBarBelowList(page);
   await expectNoA11yViolations(page);
 
   const download = page.waitForEvent("download");
