@@ -39,6 +39,7 @@ from werkbank.modules.software.common import (
     single_line,
     unprocessable,
 )
+from werkbank.modules.software.counting import check_counts_persons
 from werkbank.modules.software.follow import LEADER_GROUP, Actor, actor_of, confirm, record
 from werkbank.modules.software.models import (
     SoftwareDecision,
@@ -492,6 +493,7 @@ def add_persons(
     """Nimmt Personen in die Liste auf; wer schon drinsteht, bleibt unverändert."""
     quota = load_quota(db, software_id, quota_id, lock=True)
     check_not_cleared(db, software_id)
+    check_counts_persons(db, quota)
     _check_by_hand(quota)
     wanted = {person.oid.lower(): person for person in body.people}
     known = set(
@@ -624,6 +626,7 @@ def _target(db: Session, quota: SoftwareQuota, body: DecisionIn) -> SoftwareQuot
     target = db.get(SoftwareQuota, body.target_quota_id)
     if target is None or target.software_id != quota.software_id:
         raise unprocessable("Dieses Kontingent gibt es bei der Software nicht.")
+    check_counts_persons(db, target)
     _check_by_hand(target)
     return target
 

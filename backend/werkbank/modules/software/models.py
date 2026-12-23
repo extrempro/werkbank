@@ -160,6 +160,10 @@ class SoftwareQuota(Base):
     leader: Mapped[str] = mapped_column(String(8), default="hand", server_default="hand")
     # Nur bei „gruppe“: seit wann die Gruppe leer ist, obwohl Personen in der Liste stehen
     empty_since: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # Hängt die Lizenz nicht an Personen (counting.py): wie viele in Benutzung sind
+    used: Mapped[int | None] = mapped_column(Integer)
+    used_note: Mapped[str] = mapped_column(String(300), default="", server_default="")
+    used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
 class SoftwareGroup(Base):
@@ -252,7 +256,8 @@ class SoftwarePersonChange(Base):
     upn: Mapped[str] = mapped_column(String(256), default="", server_default="")
     # Alle Änderungen eines Abgleichs haben denselben Zeitpunkt
     at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
-    # zugang, abgang, verschoben_hin, verschoben_weg, bewusst, wieder_offen
+    # zugang, abgang, verschoben_hin, verschoben_weg, bewusst, wieder_offen; ohne Person:
+    # folgt_gruppe, von_hand, zahl
     kind: Mapped[str] = mapped_column(String(16))
     # hand, gruppe (Abgleich), umstellung (Ausgangsstand) oder entra (Konto gelöscht)
     source: Mapped[str] = mapped_column(String(12))

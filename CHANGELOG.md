@@ -4,7 +4,7 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
-## [0.316.0] – 2026-12-23
+## [0.317.0] – 2026-12-23
 
 ### Hinzugefügt
 
@@ -19,7 +19,7 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 - Nachprüfung mit unabhängigem Prüfer in docs/security/asvs-l2.md (P193–P199).
 
-## [0.315.0] – 2026-12-23
+## [0.316.0] – 2026-12-23
 
 ### Hinzugefügt
 
@@ -39,12 +39,22 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 - Nachprüfung mit unabhängigem Prüfer in docs/security/asvs-l2.md (P188–P192).
 
-## [0.313.1] – 2026-12-23
+## [0.314.1] – 2026-12-23
 
 ### Behoben
 
 - **IT-Bestand › Rückgabe:** Fehlte ein Gerät bei der Rückgabe, legte der stündliche Abgleich mit Entra immer neue Rückgaben an, solange das Konto deaktiviert war. Was seit Beginn der Inaktivität als „fehlt“ abgeschlossen ist, kommt nicht noch einmal; ein weiteres Gerät ergibt weiter eine Rückgabe.
 - **IT-Bestand › Stellen:** Eine Stelle mit Ausgabe zu löschen, endete in einem Serverfehler. Die Seite nennt jetzt den Grund, bei der Mehrfachbearbeitung steht „hat Ausgaben“.
+
+## [0.314.0] – 2026-12-23
+
+### Geändert
+
+- **Lizenzen ohne Personen als Zahl:** Kontingente mit einem anderen Modell als „Pro Person“ führen statt der Personenliste eine Zahl „In Benutzung“ mit Notiz (`PUT …/quotas/{id}/used`, Migration 0164). Personen und Lizenzgruppen gibt es dort nicht; stehen aus früherer Zeit schon welche dort, bleibt es bei der Liste. Die Zahl zählt in der Liste der Software, am Ticket und bei den Kosten (Zeile „nicht je Person“) mit; Änderungen stehen im Verlauf.
+
+### Behoben
+
+- Ein Kontingent, das jemand gerade löscht, gleichzeitig zu ändern ergibt eine verständliche Meldung statt eines Serverfehlers.
 
 ## [0.313.0] – 2026-12-23
 

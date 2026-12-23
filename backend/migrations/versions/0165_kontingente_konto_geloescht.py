@@ -4,7 +4,7 @@ Vorhandene Einträge beginnen leer; der nächste Abgleich setzt die Zeit. Rückw
 entfällt, die Personen bleiben.
 
 Revision ID: 0165
-Revises: 0163
+Revises: 0164
 Erstellt: 2026-12-23
 """
 
@@ -12,7 +12,7 @@ import sqlalchemy as sa
 from alembic import op
 
 revision: str = "0165"
-down_revision: str | None = "0163"
+down_revision: str | None = "0164"
 branch_labels = None
 depends_on = None
 

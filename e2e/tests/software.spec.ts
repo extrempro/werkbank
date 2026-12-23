@@ -74,6 +74,38 @@ test("Software: Lesen ohne Hardware-Rechte zeigt nur die Software", async ({
   ).toHaveCount(0);
 });
 
+test("Software: Lizenz pro Gerät zeigt eine Zahl statt Personen", async ({
+  page,
+}) => {
+  const headers = { Origin: new URL(BASE_URL).origin };
+  await loginAs(page, ["Software.Reader", "Software.Manager"], "Sven Software");
+  const created = await page.request.post("/api/software", {
+    data: { name: `Virenschutz ${Date.now()}`, is_package: true },
+    headers,
+  });
+  const { id } = await created.json();
+  const added = await page.request.post(`/api/software/${id}/quotas`, {
+    data: { name: "Endgeräte", model: "geraet", quantity: 40 },
+    headers,
+  });
+  expect(added.ok()).toBeTruthy();
+
+  await page.goto(`/bestand/software/${id}/nutzer`);
+  const stand = page.getByRole("region", { name: "Stand des Kontingents" });
+  await expect(page.getByText(/hängt nicht an Personen/)).toBeVisible();
+  await stand.getByRole("button", { name: "Zahl eintragen" }).click();
+  const dialog = page.getByRole("dialog", { name: /in Benutzung/ });
+  await dialog.getByLabel(/^In Benutzung/).fill("42");
+  await expect(dialog.getByText(/2 mehr/)).toBeVisible();
+  await dialog.getByLabel(/^Notiz/).fill("laut Verwaltungskonsole");
+  await expectNoA11yViolations(page);
+  await dialog.getByRole("button", { name: "Speichern" }).click();
+  await expect(stand.getByText("42 von 40")).toBeVisible();
+  await page.getByText("Verlauf", { exact: true }).click();
+  await expect(page.getByText("In Benutzung: leer → 42")).toBeVisible();
+  await expectNoA11yViolations(page);
+});
+
 test("Software: Reiter Nutzer & Lizenzen mit Personenliste, Prüfblatt und Mehrfachaktion", async ({
   page,
 }) => {

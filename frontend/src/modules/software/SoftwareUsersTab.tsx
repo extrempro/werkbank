@@ -22,6 +22,7 @@ import {
   searchGroups,
   softwarePath,
   syncSoftware,
+  quotaUsage,
   usageText,
   type Group,
   type GroupPurpose,
@@ -31,6 +32,7 @@ import {
 } from "./api";
 import { ChangeHistory } from "./ChangeHistory";
 import { LeaderSection } from "./LeaderSection";
+import { NumberPanel } from "./NumberPanel";
 import { Dialog, UsageBar } from "./parts";
 import { PersonsPanel } from "./PersonsPanel";
 import { CredentialsPanel, useCredentials } from "./SoftwareLifecycle";
@@ -57,8 +59,12 @@ function AddGroupDialog({
   onSaved: (next: Group[]) => void;
 }) {
   const [group, setGroup] = useState<GroupItem | null>(null);
-  const [purpose, setPurpose] = useState<GroupPurpose>("lizenz");
-  const [quota, setQuota] = useState<string>(quotaId ? String(quotaId) : "");
+  // Lizenzgruppen passen nur zu Kontingenten mit Personenliste
+  const listed = software.quotas.filter((entry) => !entry.by_number);
+  const [purpose, setPurpose] = useState<GroupPurpose>(listed.length > 0 ? "lizenz" : "sso");
+  const [quota, setQuota] = useState<string>(
+    listed.some((entry) => entry.id === quotaId) ? String(quotaId) : "",
+  );
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const search = useCallback(
@@ -116,11 +122,15 @@ function AddGroupDialog({
           legend="Zweck"
           value={purpose}
           options={[
-            {
-              value: "lizenz",
-              label: PURPOSE_LABELS.lizenz,
-              hint: "Wird mit der Nutzerliste des Kontingents abgeglichen.",
-            },
+            ...(listed.length > 0
+              ? [
+                  {
+                    value: "lizenz" as const,
+                    label: PURPOSE_LABELS.lizenz,
+                    hint: "Wird mit der Nutzerliste des Kontingents abgeglichen.",
+                  },
+                ]
+              : []),
             { value: "sso", label: PURPOSE_LABELS.sso, hint: "Wer sich anmelden darf." },
             { value: "sonstige", label: PURPOSE_LABELS.sonstige, hint: "Nur zur Info." },
           ]}
@@ -131,7 +141,7 @@ function AddGroupDialog({
             {(control) => (
               <select {...control} value={quota} onChange={(e) => setQuota(e.target.value)}>
                 <option value="">Bitte wählen</option>
-                {software.quotas.map((entry) => (
+                {listed.map((entry) => (
                   <option key={entry.id} value={entry.id}>
                     {entry.name}
                   </option>
@@ -180,7 +190,7 @@ function QuotaChoice({
   if (software.quotas.length < 2) {
     return null;
   }
-  const label = (entry: Quota) => `${entry.name} · ${usageText(entry.assigned, entry.quantity)}`;
+  const label = (entry: Quota) => `${entry.name} · ${quotaUsage(entry)}`;
   return software.quotas.length <= 4 && !phone ? (
     <Segmented
       label="Kontingent"
@@ -437,6 +447,7 @@ export function SoftwareUsersTab({
   const quota =
     software.quotas.find((entry) => String(entry.id) === wanted) ?? software.quotas[0] ?? null;
   const quotaId = quota?.id ?? null;
+  const byNumber = quota?.by_number ?? false;
   const [groups, setGroups] = useState<Group[] | null>(null);
   const [groupsFailed, setGroupsFailed] = useState(false);
   const [persons, setPersons] = useState<QuotaPersons | null>(null);
@@ -465,7 +476,7 @@ export function SoftwareUsersTab({
 
   useEffect(() => {
     let active = true;
-    if (quotaId !== null) {
+    if (quotaId !== null && !byNumber) {
       fetchPersons(software.id, quotaId).then(
         (next) => {
           if (active) {
@@ -480,7 +491,7 @@ export function SoftwareUsersTab({
     return () => {
       active = false;
     };
-  }, [software.id, quotaId, round]);
+  }, [software.id, quotaId, byNumber, round]);
 
   if (quota === null) {
     return (
@@ -535,7 +546,17 @@ export function SoftwareUsersTab({
           <Link to={softwarePath(software.id)}>Übersicht</Link>.
         </p>
       </div>
-      {failed && (
+      {byNumber && (
+        <NumberPanel
+          key={quota.id}
+          softwareId={software.id}
+          quota={quota}
+          canManage={canManage}
+          onChanged={changed}
+          setMessage={setMessage}
+        />
+      )}
+      {failed && !byNumber && (
         <div className="hint-box hint-bad sw-hint" role="alert">
           <p>{failed}</p>
           <button type="button" className="button button-secondary" onClick={changed}>
@@ -543,8 +564,8 @@ export function SoftwareUsersTab({
           </button>
         </div>
       )}
-      {!data && !failed && <p role="status">Wird geladen …</p>}
-      {data && (
+      {!data && !failed && !byNumber && <p role="status">Wird geladen …</p>}
+      {data && !byNumber && (
         <>
           <QuotaStand
             quota={quota}
@@ -618,38 +639,50 @@ export function SoftwareUsersTab({
             softwareId={software.id}
             quota={quota}
             otherQuotas={software.quotas.filter(
-              (entry) => entry.id !== quota.id && entry.leader !== "gruppe",
+              (entry) => entry.id !== quota.id && entry.leader !== "gruppe" && !entry.by_number,
             )}
             data={data}
             canManage={canManage}
             onChanged={changed}
             setMessage={setMessage}
           />
-          <details className="panel sw-setup" key={`verlauf-${quota.id}`}>
-            <summary onClick={() => setHistoryOpen(true)}>
-              <span className="sw-setup-title">Verlauf</span>
-              <span className="small">Zu- und Abgänge der letzten 12 Monate</span>
-            </summary>
-            <div className="sw-history-body">
-              {historyOpen && (
-                <ChangeHistory softwareId={software.id} quotaId={quota.id} round={data} />
-              )}
-            </div>
-          </details>
         </>
+      )}
+      {(data || byNumber) && (
+        <details className="panel sw-setup" key={`verlauf-${quota.id}`}>
+          <summary onClick={() => setHistoryOpen(true)}>
+            <span className="sw-setup-title">Verlauf</span>
+            <span className="small">
+              {byNumber
+                ? "Änderungen der letzten 12 Monate"
+                : "Zu- und Abgänge der letzten 12 Monate"}
+            </span>
+          </summary>
+          <div className="sw-history-body">
+            {historyOpen && (
+              <ChangeHistory
+                softwareId={software.id}
+                quotaId={quota.id}
+                round={byNumber ? quota : data}
+              />
+            )}
+          </div>
+        </details>
       )}
       <SetupPanel
         software={software}
         leader={
-          <LeaderSection
-            key={quota.id}
-            softwareId={software.id}
-            quota={quota}
-            comparable={data?.compare === "abgeglichen"}
-            canManage={canManage}
-            onChanged={changed}
-            setMessage={setMessage}
-          />
+          byNumber ? null : (
+            <LeaderSection
+              key={quota.id}
+              softwareId={software.id}
+              quota={quota}
+              comparable={data?.compare === "abgeglichen"}
+              canManage={canManage}
+              onChanged={changed}
+              setMessage={setMessage}
+            />
+          )
         }
         groups={groups}
         failed={groupsFailed}

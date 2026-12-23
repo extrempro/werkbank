@@ -1200,6 +1200,11 @@ export const HELP = {
     text: "Von Hand: Du pflegst die Liste, die Werkbank zeigt Abweichungen zur Gruppe. Folgt der Gruppe: Zu- und Abgänge in Entra gelten von selbst, du bestätigst sie nur.",
     topic: ["it-bestand", "software-nutzer"],
   },
+  "software.in_benutzung": {
+    term: "In Benutzung",
+    text: "Bei Lizenzen, die nicht an Personen hängen, trägst du ein, wie viele gerade genutzt werden. Daraus rechnet die Werkbank, was frei ist.",
+    topic: ["it-bestand", "software-nutzer"],
+  },
   "software.nutzerliste": {
     term: "Nutzerliste",
     text: "Wer eine Lizenz des Kontingents hat, dazu wer nur in der Lizenzgruppe ist. Nur wer in der Liste steht, zählt als vergeben.",
