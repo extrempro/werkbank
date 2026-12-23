@@ -18,6 +18,7 @@ import { replaceParams } from "../monitoring/fortigate/params";
 import { useSearchParam } from "../../router";
 import type { Person } from "../inventory/api";
 import { PersonPicker } from "../inventory/PersonPicker";
+import { PlacesHint } from "./PlacesHint";
 import {
   addQuotaMember,
   applyQuotaMemberBulk,
@@ -526,6 +527,7 @@ function QuotaCard({
         )}
         {canEdit && (
           <>
+            <PlacesHint person={person} quotaId={quota.id} />
             <div className="lz-quota-add">
               <PersonPicker
                 id={`lz-kontingent-person-${quota.id}`}

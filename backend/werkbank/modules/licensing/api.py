@@ -41,6 +41,7 @@ from werkbank.modules.inventory.person_change import (
     lock_changes,
 )
 from werkbank.modules.inventory.personnel_list import KEEP, last_list_at, list_status, usage
+from werkbank.modules.inventory.position_reviews import open_count
 from werkbank.modules.inventory.staff import (
     add_staff_event,
     next_number,
@@ -48,9 +49,8 @@ from werkbank.modules.inventory.staff import (
     position_state,
     record_changes,
 )
-from werkbank.modules.licensing.accounts import planned_accounts
+from werkbank.modules.licensing.accounts import accounts_todo, planned_accounts
 from werkbank.modules.licensing.deviations import compute, record_seen
-from werkbank.modules.licensing.deviations import planned_by_sku as planned_by_sku_of
 from werkbank.modules.licensing.entra import (
     DirectoryError,
     LicenseDirectory,
@@ -60,6 +60,7 @@ from werkbank.modules.licensing.entra import (
 )
 from werkbank.modules.licensing.group_owners import software_of_groups
 from werkbank.modules.licensing.models import (
+    LicCase,
     LicPackage,
     LicPosition,
     LicPositionEvent,
@@ -855,117 +856,156 @@ def search_people(
 # --- Übersicht --------------------------------------------------------------------------------
 
 
-class LicenseSumOut(BaseModel):
-    sku_id: str
-    name: str
-    planned: int
-    # Aus dem Tenant (gekauft, zugewiesen); None, wenn die Lizenz dort fehlt
-    bought: int | None
-    assigned: int | None
-    free_after_plan: int | None
-    next_lifecycle: datetime | None
-    packages: list[str]
-
-
-class DepartmentRowOut(BaseModel):
-    department: str
-    # Gruppe → Lizenzname → Anzahl
-    counts: dict[str, dict[str, int]]
-    total: int
-
-
-class PackageSumOut(BaseModel):
+class LicensePackageOut(BaseModel):
     id: int
     name: str
-    sku_name: str
+    group_name: str
     planned: int
     # Mitglieder der Gruppe in Entra; None, solange nicht gelesen
     members: int | None
 
 
+class PlannedSplitOut(BaseModel):
+    """Woraus „Geplant“ besteht."""
+
+    positions: int
+    # Teil der Stellen: frei, das Paket bleibt vorgehalten
+    free_positions: int
+    # Volle Menge der Kontingente, auch bei freien Plätzen
+    quotas: int
+    # Konten ohne Stelle mit gewolltem Paket
+    accounts: int
+
+
+class LicenseSumOut(BaseModel):
+    sku_id: str
+    # Eintrag im Tenant (für den Verlauf); None, wenn die Lizenz dort fehlt
+    license_id: int | None
+    name: str
+    planned: int
+    planned_split: PlannedSplitOut
+    # Aus dem Tenant (gekauft, zugewiesen); None, wenn die Lizenz dort fehlt
+    bought: int | None
+    assigned: int | None
+    free_after_plan: int | None
+    next_lifecycle: datetime | None
+    # Leer: gekauft, aber noch kein Paket angelegt
+    packages: list[LicensePackageOut]
+
+
+class DepartmentRowOut(BaseModel):
+    # Leer: Konten ohne Stelle; sie gehören zu keiner Abteilung
+    department: str
+    # Paket → geplante Lizenzen (Stellen und Kontingente)
+    counts: dict[int, int]
+
+
 class OverviewOut(BaseModel):
+    # Letzter Abgleich der Lizenzgruppen
+    fetched_at: datetime | None
+    # Alles, was unter „Zu klären“ offen ist
+    todo: int
     licenses: list[LicenseSumOut]
-    packages: list[PackageSumOut]
-    warnings: int
-    hints: int
-    groups: list[str]
-    license_names: list[str]
     departments: list[DepartmentRowOut]
     positions: int
     filled: int
     without_license: int
 
 
+NO_DEPARTMENT = "Ohne Abteilung"
+
+
+def _todo(db: Session, user: CurrentUser) -> int:
+    """Summe der Reiter unter „Zu klären“, die die Person sieht."""
+    total = sum(1 for item in compute(db) if item.level == "warnung") + accounts_todo(db)
+    if user.has_any_role(Role.LICENSE_MANAGER):
+        cases = select(func.count(LicCase.id)).where(LicCase.status == "offen")
+        total += (db.scalar(cases) or 0) + open_count(db)
+    return total
+
+
 @router.get("/overview")
 def overview(user: Reader, db: DbDep) -> OverviewOut:
     pack_rows = packages(db)
     names = _sku_names(db)
-    pack_sku = {row.id: row.sku_id for row in pack_rows}
     tenant = {row.sku_id: row for row in db.scalars(select(TenantLicense))}
     rows = list(db.scalars(select(LicPosition)))
+    quotas = list(db.scalars(select(LicQuota)))
+    accounts = planned_accounts(db)
     dept_names = dict(db.execute(select(InventoryDepartment.id, InventoryDepartment.name)).all())
-    planned_by_sku: dict[str, int] = dict(
-        planned_by_sku_of(
-            rows,
-            list(db.scalars(select(LicQuota))),
-            {p.id: p for p in pack_rows},
-            planned_accounts(db),
+    free = [row for row in rows if not (row.person_oid or row.person_text)]
+    planned_packs = _planned_by_package(db)
+
+    def split_of(ids: set[int]) -> PlannedSplitOut:
+        """Eine Stelle mit zwei Paketen derselben Lizenz braucht sie nur einmal."""
+        return PlannedSplitOut(
+            positions=sum(1 for row in rows if ids.intersection(row.package_ids)),
+            free_positions=sum(1 for row in free if ids.intersection(row.package_ids)),
+            quotas=sum(quota.amount for quota in quotas if quota.package_id in ids),
+            accounts=sum(count for pid, count in accounts.items() if pid in ids),
         )
-    )
-    cost: dict[str, dict[str, dict[str, int]]] = {}
-    cost_total: dict[str, int] = {}
-    groups: set[str] = set()
-    for row in rows:
-        center = dept_names.get(row.department_id or 0, "") or "Ohne Abteilung"
-        group = row.group_label or "-"
-        groups.add(group)
-        cost_total[center] = cost_total.get(center, 0) + 1
-        for sku in {pack_sku.get(pid, "") for pid in row.package_ids}:
-            if not sku:
-                continue
-            label = names.get(sku, sku)
-            bucket = cost.setdefault(center, {}).setdefault(group, {})
-            bucket[label] = bucket.get(label, 0) + 1
-    skus = sorted({sku for sku in pack_sku.values() if sku}, key=lambda sku: names.get(sku, sku))
+
+    # Mit Paket geplante Lizenzen, dazu gekaufte ohne Paket (nur mit Stichtag, also bezahlte)
+    skus = {row.sku_id for row in pack_rows} | {
+        lic.sku_id for lic in tenant.values() if lic.active and lic.next_lifecycle is not None
+    }
     licenses: list[LicenseSumOut] = []
     for sku in skus:
         lic = tenant.get(sku)
-        planned = planned_by_sku.get(sku, 0)
+        split = split_of({row.id for row in pack_rows if row.sku_id == sku})
+        planned = split.positions + split.quotas + split.accounts
         licenses.append(
             LicenseSumOut(
                 sku_id=sku,
-                name=names.get(sku, sku),
+                license_id=lic.id if lic else None,
+                name=names.get(sku, sku) or "Pakete ohne erkannte Lizenz",
                 planned=planned,
+                planned_split=split,
                 bought=lic.total if lic else None,
                 assigned=lic.consumed if lic else None,
                 free_after_plan=(lic.total - planned) if lic else None,
                 next_lifecycle=lic.next_lifecycle if lic else None,
-                packages=[row.name for row in pack_rows if row.sku_id == sku],
+                packages=[
+                    LicensePackageOut(
+                        id=row.id,
+                        name=row.name,
+                        group_name=row.group_name,
+                        planned=planned_packs.get(row.id, 0),
+                        members=row.members,
+                    )
+                    for row in pack_rows
+                    if row.sku_id == sku
+                ],
             )
         )
-    planned_packs = _planned_by_package(db)
-    found = compute(db)
+    licenses.sort(key=lambda row: (not row.packages, not row.sku_id, row.name.lower(), row.sku_id))
+
+    counts: dict[str, dict[int, int]] = {}
+    for position in rows:
+        name = dept_names.get(position.department_id or 0, "") or NO_DEPARTMENT
+        row_counts = counts.setdefault(name, {})
+        for package_id in position.package_ids:
+            row_counts[package_id] = row_counts.get(package_id, 0) + 1
+    for quota in quotas:
+        name = dept_names.get(quota.department_id, "") or NO_DEPARTMENT
+        row_counts = counts.setdefault(name, {})
+        if quota.package_id is not None:
+            row_counts[quota.package_id] = row_counts.get(quota.package_id, 0) + quota.amount
+    departments = [
+        DepartmentRowOut(department=name, counts=values)
+        for name, values in sorted(
+            counts.items(), key=lambda item: (item[0] == NO_DEPARTMENT, item[0].lower())
+        )
+        if values
+    ]
+    if accounts:
+        departments.append(DepartmentRowOut(department="", counts=accounts))
     return OverviewOut(
+        fetched_at=min((row.fetched_at for row in pack_rows if row.fetched_at), default=None),
+        todo=_todo(db, user),
         licenses=licenses,
-        packages=[
-            PackageSumOut(
-                id=row.id,
-                name=row.name,
-                sku_name=names.get(row.sku_id, row.sku_id),
-                planned=planned_packs.get(row.id, 0),
-                members=row.members,
-            )
-            for row in pack_rows
-        ],
-        warnings=sum(1 for item in found if item.level == "warnung"),
-        hints=sum(1 for item in found if item.level == "hinweis"),
-        groups=sorted(groups, key=lambda value: (value == "-", value)),
-        license_names=[names.get(sku, sku) for sku in skus],
-        departments=[
-            DepartmentRowOut(department=center, counts=cost.get(center, {}), total=total)
-            for center, total in sorted(cost_total.items(), key=lambda item: item[0].lower())
-        ],
+        departments=departments,
         positions=len(rows),
-        filled=sum(1 for row in rows if row.person_oid or row.person_text),
+        filled=len(rows) - len(free),
         without_license=sum(1 for row in rows if not row.packages),
     )

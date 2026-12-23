@@ -51,7 +51,7 @@ import {
   type AccountStatus,
 } from "./accountsApi";
 import { formatDate } from "./api";
-import { LicensingHead } from "./shared";
+import { ClarifyHead } from "./shared";
 
 const PAGE = 200;
 type StatusFilter = "alle" | AccountStatus;
@@ -70,18 +70,51 @@ const GROUPS: readonly GroupOption<AccountGroup>[] = [
   { key: "stand", label: "nach Stand" },
   { key: "art", label: "nach Art" },
 ];
-const STATUS_ORDER: Record<AccountStatus, number> = { offen: 1, faellig: 2, eingeordnet: 3 };
+const STATUS_ORDER: Record<AccountStatus, number> = { offen: 1, faellig: 2, lizenz: 3, eingeordnet: 4 };
 const STATUS_PILL: Record<AccountStatus, string> = {
   offen: "pill pill-todo",
   faellig: "pill pill-info",
+  lizenz: "pill pill-bad",
   eingeordnet: "pill pill-ok",
 };
+
+/** Was an der Lizenz nicht passt, in einem Satz; leer, wenn alles stimmt. */
+export function licenseIssueText(item: Account): string {
+  const groups = item.packages.join(", ");
+  switch (item.license_issue) {
+    case "ungewollt":
+      return item.license_package_name
+        ? `Gewollt ist nur ${item.license_package_name}, in Entra steht das Konto in: ${groups}.`
+        : `Gewollt ist keine Lizenz, in Entra steht das Konto aber in: ${groups}.`;
+    case "fehlt":
+      return `Gewollt ist ${item.license_package_name}, in Entra ist das Konto nicht in dieser Lizenzgruppe.`;
+    case "paket_offen":
+      return "Eine Lizenz ist gewollt, aber noch kein Paket gewählt. So zählt das Konto nicht als geplant.";
+    default:
+      return "";
+  }
+}
+
+function wantedText(item: Account): string {
+  if (!item.license_wanted) {
+    return "keine Lizenz";
+  }
+  return item.license_package_name || "Lizenz gewollt, Paket offen";
+}
+
+/** Auswahl des gewollten Pakets. „Paket offen“ bleibt sichtbar, bis jemand entscheidet. */
+const WANTED_OPEN = "offen";
 
 function kindLabel(item: Account): string {
   return item.kind_name || "noch nicht eingeordnet";
 }
 
-export function AccountsPage() {
+export function AccountsPage({
+  accountsOnly = false,
+}: {
+  /** IT-Admin ohne Rechte an der Lizenzverwaltung */
+  accountsOnly?: boolean;
+}) {
   const [status, setStatus] = useState<StatusFilter>("alle");
   const [kindFilter, setKindFilter] = useState("alle");
   const [enabled, setEnabled] = useState<EnabledFilter>("alle");
@@ -120,6 +153,7 @@ export function AccountsPage() {
 
   const items = data?.items ?? [];
   const kinds = data?.kinds ?? [];
+  const packages = data?.packages ?? [];
   const canEdit = data?.can_edit ?? false;
   const needle = search.trim().toLocaleLowerCase("de");
   const matching = items.filter(
@@ -165,12 +199,12 @@ export function AccountsPage() {
     );
   const [bulkKind, setBulkKind] = useState(SUGGESTION);
   const [bulkReason, setBulkReason] = useState("");
-  const [bulkWanted, setBulkWanted] = useState(false);
+  const [bulkPackage, setBulkPackage] = useState("");
   const bulk = useBulkRun<{
     ids: number[];
     kind_id: number | null;
     reason: string;
-    license_wanted: boolean;
+    license_package_id: number | null;
   }>({
     preview: previewAccountBulk,
     apply: applyAccountBulk,
@@ -214,7 +248,7 @@ export function AccountsPage() {
 
   return (
     <div className="page page-wide fg-page">
-      <LicensingHead
+      <ClarifyHead
         title={
           <>
             Konten ohne Stelle <InfoTip term="lizenzen.konten-ohne-stelle" />
@@ -227,6 +261,13 @@ export function AccountsPage() {
             sie gibt und wer sich kümmert.
             {data?.fetched_at && ` Stand: ${formatDateTime(data.fetched_at)}.`}
           </>
+        }
+        note={
+          accountsOnly ? (
+            <p className="hint-box">
+              Mit deinem Recht siehst du hier nur die Konten ohne Stelle.
+            </p>
+          ) : undefined
         }
         actions={
           canEdit ? (
@@ -449,6 +490,9 @@ export function AccountsPage() {
                           {ACCOUNT_STATUS_LABELS[item.status]}
                         </span>{" "}
                         {item.kind_name}
+                        {item.license_issue && (
+                          <span className="fg-sub">{licenseIssueText(item)}</span>
+                        )}
                         {item.suggestion && (
                           <span className="fg-sub">Vorschlag: {item.suggestion.kind_name}</span>
                         )}
@@ -525,14 +569,16 @@ export function AccountsPage() {
               onChange={(event) => setBulkReason(event.target.value)}
             />
           </label>
-          <label className="check-label">
-            <input
-              type="checkbox"
-              className="check"
-              checked={bulkWanted}
-              onChange={(event) => setBulkWanted(event.target.checked)}
-            />
-            Lizenz gewollt
+          <label className="filter-field">
+            Gewollte Lizenz
+            <select value={bulkPackage} onChange={(event) => setBulkPackage(event.target.value)}>
+              <option value="">keine Lizenz</option>
+              {packages.map((pack) => (
+                <option key={pack.id} value={String(pack.id)}>
+                  {pack.name}
+                </option>
+              ))}
+            </select>
           </label>
           <button
             type="button"
@@ -544,7 +590,7 @@ export function AccountsPage() {
                   ids: selection.ids,
                   kind_id: bulkKind === SUGGESTION ? null : Number(bulkKind),
                   reason: bulkReason.trim(),
-                  license_wanted: bulkWanted,
+                  license_package_id: bulkPackage ? Number(bulkPackage) : null,
                 },
                 {
                   title: `${noun(selection.count)} einordnen?`,
@@ -570,6 +616,7 @@ export function AccountsPage() {
           key={review.current.id}
           item={review.current}
           kinds={kinds}
+          packages={packages}
           canEdit={canEdit}
           review={review}
           onDone={decided}
@@ -600,6 +647,7 @@ function searchPeople(query: string) {
 function AccountDetail({
   item,
   kinds,
+  packages,
   canEdit,
   review,
   onDone,
@@ -607,6 +655,7 @@ function AccountDetail({
 }: {
   item: Account;
   kinds: readonly AccountKind[];
+  packages: AccountList["packages"];
   canEdit: boolean;
   review: ReviewSelection<Account>;
   onDone: (text: string, advance: boolean) => void;
@@ -627,7 +676,13 @@ function AccountDetail({
       : null,
   );
   const [recheck, setRecheck] = useState(item.recheck_on ?? "");
-  const [wanted, setWanted] = useState(item.license_wanted);
+  const [wanted, setWanted] = useState(
+    item.license_package_id !== null
+      ? String(item.license_package_id)
+      : item.license_wanted
+        ? WANTED_OPEN
+        : "",
+  );
 
   useEffect(() => {
     let active = true;
@@ -649,7 +704,9 @@ function AccountDetail({
       .catch((problem: unknown) => onFail(problem, "Das ließ sich nicht speichern."))
       .finally(() => setBusy(false));
   };
-  const valid = chosen !== undefined && reason.trim().length >= 3;
+  const valid = chosen !== undefined && reason.trim().length >= 3 && wanted !== WANTED_OPEN;
+  const wantedName = packages.find((pack) => String(pack.id) === wanted)?.name;
+  const issue = licenseIssueText(item);
   return (
     <ReviewSheet
       label={`Konto ohne Stelle: ${title}`}
@@ -662,7 +719,9 @@ function AccountDetail({
           ? "Dieses Konto hat weder eine Stelle noch einen Platz in einem Kontingent und ist noch nicht eingeordnet."
           : item.status === "faellig"
             ? `Eingeordnet als ${item.kind_name}; die erneute Prüfung ist fällig.`
-            : `Eingeordnet als ${item.kind_name}.`
+            : issue
+              ? `Eingeordnet als ${item.kind_name}. ${issue}`
+              : `Eingeordnet als ${item.kind_name}.`
       }
       position={review.position}
       total={review.total}
@@ -700,9 +759,9 @@ function AccountDetail({
                 )}
               </dd>
               <dt>
-                Lizenz gewollt <InfoTip term="lizenzen.lizenz-gewollt" />
+                Gewollte Lizenz <InfoTip term="lizenzen.lizenz-gewollt" />
               </dt>
-              <dd>{item.license_wanted ? "ja" : "nein"}</dd>
+              <dd>{wantedText(item)}</dd>
               <dt>Erneut prüfen am</dt>
               <dd>{formatDate(item.recheck_on) || "–"}</dd>
             </>
@@ -769,24 +828,36 @@ function AccountDetail({
                 />
               )}
             </Field>
-            <label className="check-label">
-              <input
-                type="checkbox"
-                className="check"
-                checked={wanted}
-                onChange={(event) => setWanted(event.target.checked)}
-              />
-              Lizenz gewollt <InfoTip term="lizenzen.lizenz-gewollt" />
-            </label>
+            <Field
+              label="Gewollte Lizenz"
+              info={<InfoTip term="lizenzen.lizenz-gewollt" />}
+              hint="Zählt in der Übersicht als geplant, wie eine Stelle mit Paket."
+            >
+              {(control) => (
+                <select
+                  {...control}
+                  value={wanted}
+                  onChange={(event) => setWanted(event.target.value)}
+                >
+                  {wanted === WANTED_OPEN && <option value={WANTED_OPEN}>bitte wählen</option>}
+                  <option value="">keine Lizenz</option>
+                  {packages.map((pack) => (
+                    <option key={pack.id} value={String(pack.id)}>
+                      {pack.name}
+                    </option>
+                  ))}
+                </select>
+              )}
+            </Field>
             <div className="actions">
               <ConfirmButton
                 className="button button-primary"
                 disabled={busy || !valid}
                 confirm={{
                   title: `${title} als ${chosen?.name ?? ""} einordnen?`,
-                  text: wanted
-                    ? "Das Konto gilt als eingeordnet. Ist es in einer Lizenzgruppe, warnt der Abgleich dafür nicht mehr."
-                    : "Das Konto gilt als eingeordnet und verschwindet aus den Aufgaben.",
+                  text: wantedName
+                    ? `Das Konto gilt als eingeordnet und zählt als geplant für ${wantedName}. In Entra ändert sich nichts.`
+                    : "Das Konto gilt als eingeordnet, ohne Lizenz. In Entra ändert sich nichts.",
                   action: "Einordnen",
                 }}
                 onConfirm={() =>
@@ -798,7 +869,7 @@ function AccountDetail({
                         reason: reason.trim(),
                         responsible_oid: responsible?.oid ?? null,
                         recheck_on: recheck || null,
-                        license_wanted: wanted,
+                        license_package_id: wanted ? Number(wanted) : null,
                       }),
                     `${title} ist als ${chosen.name} eingeordnet.`,
                     item.status !== "eingeordnet",

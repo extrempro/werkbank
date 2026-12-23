@@ -450,6 +450,15 @@ export interface QuotaMember {
   hints: string[];
 }
 
+/** Wo eine Person schon steht (Stellen und Kontingente), für die Warnung beim Zuordnen. */
+export interface PersonPlaces {
+  positions: { id: number; name: string }[];
+  quotas: { id: number; name: string }[];
+}
+
+export const fetchPersonPlaces = (oid: string): Promise<PersonPlaces> =>
+  getJson(`${BASE}/people/${encodeURIComponent(oid)}/places`);
+
 export interface Quota {
   id: number;
   department_id: number;

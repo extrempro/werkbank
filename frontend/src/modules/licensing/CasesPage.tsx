@@ -53,7 +53,7 @@ import {
   type LicenseCase,
   type LicenseCaseList,
 } from "./api";
-import { LicensingHead } from "./shared";
+import { ClarifyHead } from "./shared";
 
 const PAGE = 200;
 
@@ -230,7 +230,7 @@ export function CasesPage() {
 
   return (
     <div className="page page-wide fg-page">
-      <LicensingHead
+      <ClarifyHead
         title="Vorgänge"
         sub="Offene Fragen aus früheren Abgleichen der Lizenzverwaltung mit der Personalliste. Neue entstehen hier nicht mehr: der gemeinsame Abgleich klärt sie gleich in der Vorschau. Ein Vorgang schließt sich, sobald das Problem an der Stelle erledigt ist."
       />

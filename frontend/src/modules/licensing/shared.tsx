@@ -1,5 +1,6 @@
 import { createContext, useContext, type ReactNode } from "react";
 import { Icon } from "../../components/Icon";
+import { PageTabs } from "../../components/PageTabs";
 import type { Service } from "./api";
 
 /** Kopf einer Seite der Lizenzverwaltung. */
@@ -21,6 +22,40 @@ export function LicensingHead({
       </div>
       {actions && <div className="fg-head-actions no-print">{actions}</div>}
     </header>
+  );
+}
+
+/**
+ * Kopf der Seiten unter „Zu klären“: überall dieselbe Überschrift, darunter die Reiter. Was der
+ * Reiter zeigt, steht als eigene Überschrift über seinem Inhalt.
+ */
+export function ClarifyHead({
+  title,
+  sub,
+  actions,
+  note,
+}: {
+  /** Name des Reiters */
+  title: ReactNode;
+  sub: ReactNode;
+  actions?: ReactNode;
+  /** Hinweis für Personen, die nur einen Teil sehen */
+  note?: ReactNode;
+}) {
+  return (
+    <>
+      <LicensingHead
+        title="Zu klären"
+        sub="Alles, was eine Entscheidung braucht, an einer Stelle. Die Werkbank ändert nichts in Entra."
+        actions={actions}
+      />
+      {note}
+      <PageTabs label="Zu klären" />
+      <div className="tab-intro">
+        <h2>{title}</h2>
+        <p className="page-sub">{sub}</p>
+      </div>
+    </>
   );
 }
 

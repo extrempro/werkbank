@@ -39,7 +39,7 @@ import {
   type DeviationGroup as EntraGroup,
   type DeviationList,
 } from "./api";
-import { LicensingHead, LicensingReadOnlyNote, useCanEditLicensing } from "./shared";
+import { ClarifyHead, LicensingReadOnlyNote, useCanEditLicensing } from "./shared";
 
 const PAGE = 200;
 
@@ -61,12 +61,17 @@ const GROUPS: readonly GroupOption<DeviationGroup>[] = [
 
 const LEVEL_LABELS = { warnung: "Warnung", hinweis: "Hinweis" } as const;
 
+/** Genau dieses Kontingent, nicht nur die Liste. */
+function quotaHref(id: number): string {
+  return `${LICENSING_QUOTAS_PATH}?kontingent=${id}`;
+}
+
 /** Wohin eine Abweichung führt: zur Stelle, sonst zu den Paketen. */
 export function deviationHref(item: Deviation): string {
   if (item.position_id !== null) {
     return `${LICENSING_POSITIONS_PATH}?auswahl=${item.position_id}`;
   }
-  return item.quota_id !== null ? LICENSING_QUOTAS_PATH : LICENSING_PACKAGES_PATH;
+  return item.quota_id !== null ? quotaHref(item.quota_id) : LICENSING_PACKAGES_PATH;
 }
 
 /** M365 › Lizenzverwaltung › Abgleich: Plan gegen Lizenzgruppen in Entra. */
@@ -190,9 +195,9 @@ export function DeviationsPage() {
 
   return (
     <div className="page page-wide fg-page">
-      <LicensingHead
+      <ClarifyHead
         title="Abgleich mit Entra"
-        sub="Wo die Planung und die Lizenzgruppen in Entra nicht zusammenpassen. Die Werkbank gleicht stündlich ab und ändert nichts in Entra."
+        sub="Wo die Planung und die Lizenzgruppen in Entra nicht zusammenpassen. Die Werkbank gleicht stündlich ab."
         actions={
           canEdit ? (
             <button
@@ -506,7 +511,9 @@ function DeviationDetail({
               <>
                 <dt>Kontingent</dt>
                 <dd>
-                  <Link to={LICENSING_QUOTAS_PATH}>{item.quota_name}</Link>
+                  <Link to={item.quota_id !== null ? quotaHref(item.quota_id) : LICENSING_QUOTAS_PATH}>
+                    {item.quota_name}
+                  </Link>
                 </dd>
               </>
             )}
@@ -527,7 +534,10 @@ function DeviationDetail({
                       disabled={busy}
                       confirm={{
                         title: `${fix.label}?`,
-                        text: `Danach plant die Stelle „${fix.after}“. In Entra ändert sich nichts.`,
+                        text:
+                          fix.action === "aus_kontingent"
+                            ? `${item.subject} ist danach ${fix.after}. Der Platz wird frei, die Stelle bleibt. In Entra ändert sich nichts.`
+                            : `Danach plant die Stelle „${fix.after}“. In Entra ändert sich nichts.`,
                         action: "Anpassen",
                       }}
                       onConfirm={() =>
@@ -584,7 +594,7 @@ function DeviationDetail({
                   {item.position_id !== null
                     ? "Stelle öffnen"
                     : item.quota_id !== null
-                      ? "Kontingente öffnen"
+                      ? "Kontingent öffnen"
                       : "Pakete öffnen"}
                 </Link>
               </p>

@@ -19,6 +19,7 @@ import {
   type ReviewSelection,
 } from "../../components/ReviewSheet";
 import { rowLink } from "../../components/rowLink";
+import { ClarifyHead } from "../licensing/shared";
 import {
   GroupHead,
   groupedBy,
@@ -182,51 +183,58 @@ export function MergeReviewPage({
     setReload((value) => value + 1);
   };
 
+  const title = (
+    <>
+      Zusammenführung prüfen <InfoTip term="stellenplan.zusammenfuehrung" />
+    </>
+  );
+  const sub =
+    "Fragen zum gemeinsamen Stellenplan von IT-Bestand und Lizenzverwaltung: doppelte Stellen, Kostenstellen ohne Abteilung und anderes, das du entscheiden musst. Nach jedem Abgleich mit der Personalliste sucht die Werkbank neue doppelte Stellen.";
+  const searchButton = (
+    <button
+      type="button"
+      className="button button-secondary"
+      disabled={searching}
+      onClick={() => {
+        setSearching(true);
+        searchDuplicates()
+          .then((found) => {
+            setMessage({
+              kind: "status",
+              text:
+                found.created === 0
+                  ? "Keine neuen doppelten Stellen gefunden."
+                  : `${found.created} ${found.created === 1 ? "neuer Vorgang" : "neue Vorgänge"} „Doppelte Stelle“.`,
+            });
+            setReload((value) => value + 1);
+          })
+          .catch((problem: unknown) =>
+            setMessage({
+              kind: "alert",
+              text: errorText(problem, "Die Suche ist fehlgeschlagen."),
+            }),
+          )
+          .finally(() => setSearching(false));
+      }}
+    >
+      Doppelte Stellen suchen
+    </button>
+  );
+
   return (
     <div className="page page-wide fg-page">
-      <header className="page-head fg-head">
-        <div>
-          <p className="module-label">{area}</p>
-          <h1>
-            Zusammenführung prüfen <InfoTip term="stellenplan.zusammenfuehrung" />
-          </h1>
-          <p className="page-sub">
-            Fragen zum gemeinsamen Stellenplan von IT-Bestand und Lizenzverwaltung: doppelte
-            Stellen, Kostenstellen ohne Abteilung und anderes, das du entscheiden musst. Nach jedem
-            Abgleich mit der Personalliste sucht die Werkbank neue doppelte Stellen.
-          </p>
-        </div>
-        <div className="fg-head-actions">
-          <button
-            type="button"
-            className="button button-secondary"
-            disabled={searching}
-            onClick={() => {
-              setSearching(true);
-              searchDuplicates()
-                .then((found) => {
-                  setMessage({
-                    kind: "status",
-                    text:
-                      found.created === 0
-                        ? "Keine neuen doppelten Stellen gefunden."
-                        : `${found.created} ${found.created === 1 ? "neuer Vorgang" : "neue Vorgänge"} „Doppelte Stelle“.`,
-                  });
-                  setReload((value) => value + 1);
-                })
-                .catch((problem: unknown) =>
-                  setMessage({
-                    kind: "alert",
-                    text: errorText(problem, "Die Suche ist fehlgeschlagen."),
-                  }),
-                )
-                .finally(() => setSearching(false));
-            }}
-          >
-            Doppelte Stellen suchen
-          </button>
-        </div>
-      </header>
+      {area === "Lizenzverwaltung" ? (
+        <ClarifyHead title={title} sub={sub} actions={searchButton} />
+      ) : (
+        <header className="page-head fg-head">
+          <div>
+            <p className="module-label">{area}</p>
+            <h1>{title}</h1>
+            <p className="page-sub">{sub}</p>
+          </div>
+          <div className="fg-head-actions">{searchButton}</div>
+        </header>
+      )}
       <FilterBar<KindFilter>
         search={{
           label: "Suchen",

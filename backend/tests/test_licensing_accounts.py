@@ -439,7 +439,10 @@ def test_wanted_package_counts_as_planned(db: Session, directory: Directory) -> 
     assert (good["status"], good["license_package_name"]) == ("eingeordnet", "E3 full")
     assert planned() == 1
     overview = manager.get("/api/licensing/overview").json()
-    assert overview["packages"][0]["planned"] == 1
+    assert overview["licenses"][0]["packages"][0]["planned"] == 1
+    assert overview["licenses"][0]["planned_split"]["accounts"] == 1
+    # Konten ohne Stelle gehören zu keiner Abteilung und stehen in einer eigenen Zeile
+    assert overview["departments"][-1]["department"] == ""
 
     # Nicht mehr in der Gruppe: zu klären, bleibt aber geplant
     directory.member_lists = {GROUP_FULL: []}

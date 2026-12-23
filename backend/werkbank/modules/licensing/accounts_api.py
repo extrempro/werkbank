@@ -96,12 +96,19 @@ class AccountOut(BaseModel):
     suggestion: SuggestionOut | None
 
 
+class PackageRef(BaseModel):
+    id: int
+    name: str
+
+
 class AccountsOut(BaseModel):
     # Letzter Abgleich mit Entra; None, solange nie gelesen
     fetched_at: datetime | None
     can_edit: bool
     counts: dict[str, int]
     kinds: list[KindOut]
+    # Wählbare Pakete für „Gewollte Lizenz“; IT-Admins sehen die Seite „Pakete“ nicht
+    packages: list[PackageRef]
     items: list[AccountOut]
 
 
@@ -200,6 +207,10 @@ def list_accounts(user: Reader, db: DbDep) -> AccountsOut:
         can_edit=user.has_any_role(*EDIT_ROLES),
         counts=counts,
         kinds=_kinds_out(db),
+        packages=[
+            PackageRef(id=pack.id, name=pack.name)
+            for pack in db.scalars(select(LicPackage).order_by(LicPackage.sort, LicPackage.name))
+        ],
         items=items,
     )
 

@@ -53,6 +53,7 @@ PAGES: dict[str, tuple[str, ...]] = {
     "/m365/lizenzverwaltung/stellen": LICENSES,
     "/m365/lizenzverwaltung/pakete": LICENSES,
     "/m365/lizenzverwaltung/abgleich": LICENSES,
+    "/m365/lizenzverwaltung/vorgaenge": (Role.LICENSE_MANAGER,),
     "/m365/lizenzverwaltung/import": (Role.LICENSE_MANAGER,),
     "/m365/lizenzverwaltung/kontingente": LICENSES,
     "/m365/lizenzverwaltung/zusammenfuehrung": (Role.LICENSE_MANAGER,),
