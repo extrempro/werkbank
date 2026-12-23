@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, type Page } from "@playwright/test";
 import {
   BASE_URL,
   expectNoA11yViolations,
@@ -6,8 +6,11 @@ import {
   loginAs,
   openPage,
 } from "./helpers";
+import { test } from "./shared";
 
 const ORIGIN = new URL(BASE_URL).origin;
+
+test.use({ shared: "fortigate" });
 
 /** Erfundene Beispielgeräte laden (nur in der Test-Umgebung). */
 async function loadSample(page: Page) {
@@ -27,7 +30,7 @@ test("FortiGate: ohne eigenes Recht kein Zugriff, auch nicht für Admins", async
   await loginAs(
     page,
     ["Monitoring.Reader", "Werkbank.Admin"],
-    "Mona Monitoring",
+    "Rico Ohnerecht",
   );
   await page.goto("/monitoring/fortigate/policies");
   await expect(

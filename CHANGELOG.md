@@ -4,6 +4,17 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.310.1] – 2026-12-23
+
+### Behoben
+
+- **Knopfleiste in Formularen am Handy:** `.form-actions` in einem Kasten (`.panel`) lag dauerhaft rund 40 px zu hoch und verdeckte das letzte Feld, auch ganz unten auf der Seite (z. B. den letzten Budgetposten beim Anlegen eines Vertrags). Der Kasten schneidet Überstehendes ab, deshalb haftet die Leiste darin nicht am Bildschirm; der Versatz für die untere Leiste der App entfällt dort. E2E-Test ergänzt.
+
+### Tests
+
+- **E2E-Tests bei mehreren Workern:** Jeder Worker meldet eigene Testpersonen an (`personId` in `e2e/tests/helpers.ts`); vorher setzten sich parallele Tests gegenseitig die Rechte derselben Person zurück. Tests, die gemeinsamen Zustand umstellen (Budgetrahmen, FortiGate, NetBird, Zabbix-Bereiche), laufen über eine Sperre nacheinander (`e2e/tests/shared.ts`). Die Rahmen-Tests stehen in `budget-rahmen.spec.ts`. Ein Rahmen-Test und einer der Zuständigkeiten setzen keine Daten anderer Tests mehr voraus.
+- **`CLAUDE.md`:** Hinweis auf die Zahl in `Spacing.test.ts` entfernt, die es seit 0.308.1 nicht mehr gibt.
+
 ## [0.310.0] – 2026-12-23
 
 ### Geändert
