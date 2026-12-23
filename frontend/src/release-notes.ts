@@ -59,6 +59,10 @@ export const RELEASES: readonly Release[] = [
           },
         ],
       },
+      {
+        area: "Überall",
+        entries: ["Ein Klick direkt nach dem Laden einer Liste geht nicht mehr verloren."],
+      },
     ],
   },
   {

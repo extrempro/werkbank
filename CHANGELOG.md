@@ -16,6 +16,10 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 - Mehrfachaktionen im Hintergrund melden sich über die Glocke auch dann, wenn sie nicht mehr ausgeführt werden können.
 
+### Behoben
+
+- **Klick direkt nach dem Laden einer Liste** ging gelegentlich verloren (`usePath`, `useSearchParam` hörten erst kurz nach dem Anzeigen auf Wechsel der Adresse); damit ist auch der wacklige Test zum Prüfblatt der Software stabil.
+
 ## [0.310.0] – 2026-12-23
 
 ### Geändert
