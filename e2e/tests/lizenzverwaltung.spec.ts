@@ -190,6 +190,7 @@ test("Stelle anlegen, finden, bearbeiten und löschen, auch im IT-Bestand", asyn
   await expect(page.getByText(deptB).first()).toBeVisible();
   await expect(page.getByText("Max Muster").first()).toBeVisible();
   // Der IT-Bestand sieht, was die Lizenzverwaltung geändert hat
+  await page.getByRole("link", { name: "Verlauf", exact: true }).click();
   await expect(page.getByText(change)).toBeVisible();
 
   await page.goto("/m365/lizenzverwaltung/stellen");
