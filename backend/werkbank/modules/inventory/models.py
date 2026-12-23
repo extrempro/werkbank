@@ -165,7 +165,7 @@ class InventoryFloorPlan(Base):
 
 
 class InventoryRoom(Base):
-    """Ein Raum auf einer Etage. Lage als Rechteck in Prozent des Grundrisses."""
+    """Ein Raum auf einer Etage. Lage in Prozent des Grundrisses, als Rechteck oder mit Ecken."""
 
     __tablename__ = "inventory_rooms"
     __table_args__ = (UniqueConstraint("floor_id", "name", name="uq_inventory_rooms_floor_name"),)
@@ -181,6 +181,8 @@ class InventoryRoom(Base):
     y: Mapped[float] = mapped_column(Float)
     w: Mapped[float] = mapped_column(Float)
     h: Mapped[float] = mapped_column(Float)
+    # Vieleck: Ecken der Reihe nach, x bis h ist dann das umschließende Rechteck; leer: Rechteck
+    corners: Mapped[list[list[float]] | None] = mapped_column(JSONB(none_as_null=True))
 
 
 class InventoryHardware(Base):

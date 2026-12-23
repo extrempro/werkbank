@@ -4,9 +4,22 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
-### Tests
+## [0.311.0] – 2026-12-23
 
-- **Angemeldeter Sicherheitsscan (ZAP) in der CI zuverlässig:** Der Spider klickte manchmal auf „Abmelden“ und beendete damit die Sitzung, mit der er prüft; die Ausnahme für diese Adresse wirkt in seinem Browser nicht. Das Sitzungs-Cookie geht jetzt an jede Adresse außer `/auth/logout`. ZAP bekommt einen festen Port, weil ein belegter Zufallsport den Scan ohne Bericht enden ließ; startet ZAP trotzdem nicht, gibt es höchstens zwei neue Versuche. Umfang und Regeln sind unverändert, ebenso die Grenze von 60 Sekunden für die benutzte Sitzung ([Nachweis](docs/security/asvs-l2.md)).
+### Hinzugefügt
+
+- **Räume mit Ecken:** Ein Raum kann 3 bis 24 Ecken haben (`corners` an `POST/PUT` der Räume, Migration `0162`), der Server prüft den Umriss und berechnet das umschließende Rechteck. Grundriss und Auswahl zeigen die Form.
+- **Grundriss: Raumnummern ausblenden** („Raumnummern zeigen“, gemerkt im Browser), etwa wenn die Nummern schon im Bild stehen.
+- **„Räume bearbeiten“ über den ganzen Bildschirm** (`PlanEditor.tsx`): Zoom mit zwei Fingern, Trackpad und Knöpfen; Rechteck mit zwei Ecken antippen oder aufziehen, Räume mit Ecken der Reihe nach antippen; Einrasten an den Nachbarn (abschaltbar); Feinschritte mit Knöpfen und Pfeiltasten; Rückgängig und Wiederholen; Vorschlag der nächsten freien Nummer.
+
+### Geändert
+
+- Räume lassen sich erst nach dem Auswählen verschieben oder ändern. Ändert sich die Größe, bleiben die Arbeitsplätze an ihrer Stelle im Grundriss; liegt einer danach außerhalb, nennt ihn ein Hinweis.
+- Audit-Einträge zu angelegten, geänderten und gelöschten Räumen enthalten Lage und Ecken.
+
+### Behoben
+
+- Gleichzeitige Änderungen am selben Raum laufen nacheinander, damit Form und Arbeitsplätze zusammenpassen.
 
 ## [0.310.1] – 2026-12-23
 

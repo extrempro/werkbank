@@ -40,6 +40,36 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.311.0",
+    date: "2026-12-23",
+    summary: "Räume zeichnest du jetzt bequem im Grundriss ein, auch schräge und auf dem Tablet.",
+    sections: [
+      {
+        area: "IT-Bestand",
+        entries: [
+          "„Räume bearbeiten“ unter Standorte öffnet den Grundriss über den ganzen Bildschirm. Mit zwei Fingern, dem Trackpad oder den Knöpfen zoomst du heran.",
+          "Für ein Rechteck tippst du zwei gegenüberliegende Ecken an. Schräge und verwinkelte Räume zeichnest du mit „Ecken“: der Reihe nach antippen, dann „Raum schließen“.",
+          "Räume rasten bündig an ihren Nachbarn ein. Mit dem Häkchen „Einrasten“ schaltest du das aus.",
+          "Mit Feinschritten oder Pfeiltasten rückst du Räume und einzelne Ecken genau zurecht. „Rückgängig“ nimmt den letzten Schritt zurück.",
+          "Räume verschiebst du erst, wenn du sie ausgewählt hast. So verrutscht beim Tippen nichts mehr.",
+          "Stehen die Raumnummern schon im Grundriss, blendest du die Schilder mit „Raumnummern zeigen“ aus.",
+        ],
+        images: [
+          {
+            file: "0.311.0-raeume-einzeichnen-vorher.webp",
+            label: "Vorher",
+            alt: "Räume bearbeiten in der Seite: Der Grundriss ist klein und unten abgeschnitten, darüber ein Hinweis zum Aufziehen von Rechtecken.",
+          },
+          {
+            file: "0.311.0-raeume-einzeichnen-nachher.webp",
+            label: "Nachher",
+            alt: "Räume bearbeiten über den ganzen Bildschirm: Werkzeuge oben, ein neuer schräger Raum im Flur und daneben das Formular mit der vorgeschlagenen Nummer 1.11.",
+          },
+        ],
+      },
+    ],
+  },
+  {
     version: "0.310.1",
     date: "2026-12-23",
     summary: "Am Handy verdecken die Knöpfe in Formularen kein Feld mehr.",

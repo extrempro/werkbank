@@ -651,6 +651,19 @@ Geändert: `e2e/package.json` und Lockfile (`@lhci/cli` 0.16.1 → 0.17.0, damit
 
 **Ohne Fund geprüft:** alle neuen oder geänderten Einträge aus `registry.npmjs.org` mit passendem Hash, keine neuen Pakete (73 fallen weg, darunter `@sentry/*`, `glob`, `rimraf`), keine Installationsskripte (`ignore-scripts` bleibt), Maintainer von `@lhci/cli` unverändert, `npm audit` in `e2e` ohne Fund. `@lhci/cli` 0.18.0 bleibt außen vor (jünger als 7 Tage).
 
+## Nachprüfung vom 23.12.2026 (0.311.0: Räume mit Ecken einzeichnen)
+
+Geändert: `corners` an `POST /api/inventory/floors/{id}/rooms` und `PUT /api/inventory/rooms/{id}` (`modules/inventory/locations.py`, `room_shape.py`, Migration 0162), Umrechnen der Arbeitsplätze bei geänderter Größe, neuer Editor im Browser (`PlanEditor.tsx`). Geprüft gegen die laufende Instanz und mit eigener Datenbank, dazu unabhängiger Prüfer.
+
+| # | Fund | Schwere | Stand |
+|---|---|---|---|
+| P177 | Gleichzeitiges Speichern desselben Raums konnte Form, Rechteck und Plätze aus verschiedenen Ständen mischen. | mittel | ✅ Raum und Plätze gesperrt gelesen (`FOR UPDATE`); Test mit parallelen Anfragen |
+| P178 | Beim Verkleinern gingen Plätze am Rand verloren (an den Rand gezogen, nicht umkehrbar). | niedrig | ✅ Lage bleibt erhalten, Hinweis in der Oberfläche; Test |
+| P179 | Rundung ließ einzelne Umrisse durch, bei denen eine Ecke auf einer fremden Seite liegt, auch nach dem Umrechnen auf ein kleines Rechteck. | niedrig | ✅ Rechnen in ganzen Hundertsteln, erneute Prüfung nach dem Umrechnen (422); Test |
+| P180 | Audit-Einträge zum Anlegen und Löschen eines Raums nannten Lage und Form nicht. | Info | ✅ ergänzt |
+
+**Ohne Fund geprüft:** Anlegen, Ändern und Löschen nur `Bestand.Editor` (serverseitig), CSRF 403; Ecken nur als Zahlen von 0 bis 100, 3 bis 24 Stück, sonst 422; Raumname und Beschreibung im Editor nur als Text.
+
 ## Nachprüfung vom 23.12.2026 (0.309.0: Grundriss, Nummer und Nutzung trennen)
 
 Geändert: `GET/POST /api/inventory/floors/{id}/rooms/split` (`modules/inventory/locations.py`, `rooms_split.py`), Beschreibung des Raums in Baum, Schnellsuche, Auswahl und Doku-Verweisen, Objekt-ID der Person und Pool-Merkmal an den Plätzen der Etage. Geprüft gegen die laufende Instanz und mit eigener Datenbank, dazu unabhängiger Prüfer.
