@@ -471,7 +471,6 @@ def test_deviations_notifications_and_tasks(
         [
             "anderes_paket",
             "nicht_in_gruppe",
-            "frei_mit_lizenz",
             "doppelte_stelle",
             "ohne_stelle",
             "deaktiviert",
@@ -508,7 +507,7 @@ def test_deviations_notifications_and_tasks(
     assert "In einer Paketgruppe, Stelle plant keine Lizenz" in events[0].title
 
     overview = client.get(f"{BASE}/overview").json()
-    assert overview["warnings"] >= 6 and overview["hints"] == 2
+    assert overview["warnings"] >= 6 and overview["hints"] == 1
     assert {row["name"]: row["members"] for row in overview["packages"]}["E3 full"] == 2
 
     tasks = client.get("/api/tasks").json()["tasks"]

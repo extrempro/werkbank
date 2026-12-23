@@ -13,12 +13,15 @@ from tests.test_licensing import (
     GROUP_FULL,
     GROUP_LIMITED,
     HEADERS,
+    MAX,
     PERSON,
     FakeDirectory,
+    dept,
     post,
 )
 from tests.test_licensing import db as licensing_db  # noqa: F401
 from tests.test_licensing import manager as licensing_manager  # noqa: F401
+from tests.test_m365_api import client_for
 from werkbank.modules.licensing.entra import Member
 from werkbank.modules.licensing.models import LicDeviationSeen, LicPosition, LicPositionEvent
 
@@ -54,7 +57,7 @@ def test_context_fix_and_accept(manager: tuple[TestClient, FakeDirectory], db: S
         "/positions",
         {"title": "Sachbearbeitung", "person": ina, "package_ids": [full["id"]]},
     )
-    frei = post(client, "/positions", {"title": "Frei", "package_ids": [full["id"]]})
+    post(client, "/positions", {"title": "Frei", "package_ids": [full["id"]]})
     assert client.post(f"{BASE}/packages/refresh", headers=HEADERS).status_code == 200
 
     entries = _entries(client)
@@ -72,18 +75,25 @@ def test_context_fix_and_accept(manager: tuple[TestClient, FakeDirectory], db: S
     assert other["fixes"] == [
         {"action": "paket_tauschen", "label": "Plan an Entra anpassen", "after": "E3 limited"}
     ]
-    assert entries["frei_mit_lizenz"]["fixes"][0]["action"] == "plan_leeren"
+    # Eine freie Stelle mit Paket ist vorgehalten, keine Abweichung
+    assert "frei_mit_lizenz" not in entries
+    assert (
+        next(row for row in client.get(f"{BASE}/packages").json() if row["id"] == full["id"])[
+            "planned"
+        ]
+        == 2
+    )
 
     # Falsche Korrektur und unbekannte Abweichung
     wrong = client.post(
         f"{BASE}/deviations/fix",
-        json={"key": other["key"], "action": "plan_leeren"},
+        json={"key": other["key"], "action": "paket_entfernen"},
         headers=HEADERS,
     )
     assert wrong.status_code == 422
     gone = client.post(
         f"{BASE}/deviations/fix",
-        json={"key": "gibt:es:nicht", "action": "plan_leeren"},
+        json={"key": "gibt:es:nicht", "action": "paket_entfernen"},
         headers=HEADERS,
     )
     assert gone.status_code == 404
@@ -103,47 +113,102 @@ def test_context_fix_and_accept(manager: tuple[TestClient, FakeDirectory], db: S
     assert "Lizenz geplant (Abgleich): E3 full → E3 limited" in events
     assert "anderes_paket" not in _entries(client)
 
+    max_ = post(
+        client,
+        "/positions",
+        {
+            "title": "Lager",
+            "person": {"oid": MAX, "name": "Max Muster"},
+            "package_ids": [full["id"]],
+        },
+    )
     # Bewusst so lassen: aus Übersicht und Liste „offen“ raus, bis sich etwas ändert
-    free_key = _entries(client)["frei_mit_lizenz"]["key"]
+    key = _entries(client)["nicht_in_gruppe"]["key"]
     assert (
         client.post(
-            f"{BASE}/deviations/accept", json={"key": free_key, "reason": " "}, headers=HEADERS
+            f"{BASE}/deviations/accept", json={"key": key, "reason": " "}, headers=HEADERS
         ).status_code
         == 422
     )
     kept = client.post(
         f"{BASE}/deviations/accept",
-        json={"key": free_key, "reason": "Stelle wird bald besetzt"},
+        json={"key": key, "reason": "Kommt nächste Woche"},
         headers=HEADERS,
     ).json()
-    assert kept["accepted"] and kept["accepted_reason"] == "Stelle wird bald besetzt"
-    listed = _entries(client)["frei_mit_lizenz"]
+    assert kept["accepted"] and kept["accepted_reason"] == "Kommt nächste Woche"
+    listed = _entries(client)["nicht_in_gruppe"]
     assert listed["accepted"] is True
     positions = {item["id"]: item for item in client.get(f"{BASE}/positions").json()}
-    assert positions[frei["id"]]["deviations"] == []
+    assert positions[max_["id"]]["deviations"] == []
     # Einzelheiten ändern sich (anderes Paket geplant): wieder offen
-    seen = db.get(LicDeviationSeen, free_key)
+    seen = db.get(LicDeviationSeen, key)
     assert seen is not None
     seen.accepted_detail = "früherer Stand"
     db.commit()
-    assert _entries(client)["frei_mit_lizenz"]["accepted"] is False
+    assert _entries(client)["nicht_in_gruppe"]["accepted"] is False
     # Zurücknehmen
     client.post(
         f"{BASE}/deviations/accept",
-        json={"key": free_key, "reason": "Stelle wird bald besetzt"},
+        json={"key": key, "reason": "Kommt nächste Woche"},
         headers=HEADERS,
     )
-    reopened = client.post(
-        f"{BASE}/deviations/reopen", json={"key": free_key}, headers=HEADERS
-    ).json()
+    reopened = client.post(f"{BASE}/deviations/reopen", json={"key": key}, headers=HEADERS).json()
     assert reopened["accepted"] is False
-    # Plan leeren
+    # Paket aus dem Plan nehmen
     client.post(
-        f"{BASE}/deviations/fix", json={"key": free_key, "action": "plan_leeren"}, headers=HEADERS
+        f"{BASE}/deviations/fix", json={"key": key, "action": "paket_entfernen"}, headers=HEADERS
     )
     db.expire_all()
-    cleared = db.get(LicPosition, frei["id"])
+    cleared = db.get(LicPosition, max_["id"])
     assert cleared is not None and cleared.package_ids == []
+
+
+@pytest.mark.db
+def test_leave_quota_and_places(manager: tuple[TestClient, FakeDirectory], db: Session) -> None:
+    client, directory = manager
+    directory.member_lists = {GROUP_FULL: []}
+    full = post(client, "/packages", {"name": "E3 full", "group_oid": GROUP_FULL})
+    quota = post(
+        client,
+        "/quotas",
+        {
+            "department_id": dept(db, "K"),
+            "name": "Aushilfen",
+            "package_id": full["id"],
+            "amount": 2,
+        },
+    )
+    ina = {"oid": PERSON, "name": "Ina Beispiel", "upn": "ina@example.com"}
+    post(client, f"/quotas/{quota['id']}/members", ina)
+    stelle = post(client, "/positions", {"title": "Technik", "person": ina})
+    # Beim Zuordnen: Wo steht die Person schon?
+    places = client.get(f"{BASE}/people/{PERSON}/places").json()
+    assert places == {
+        "positions": [{"id": stelle["id"], "name": f"{stelle['number']} Technik"}],
+        "quotas": [{"id": quota["id"], "name": "Aushilfen"}],
+    }
+    assert client.get(f"{BASE}/people/{MAX}/places").json() == {"positions": [], "quotas": []}
+    assert (
+        client_for(["Lizenzen.Leser"], "lic-leser")
+        .get(f"{BASE}/people/{PERSON}/places")
+        .status_code
+        == 403
+    )
+
+    entries = _entries(client)
+    for kind in ("nicht_in_gruppe", "doppelte_stelle"):
+        assert entries[kind]["fixes"] == [
+            {
+                "action": "aus_kontingent",
+                "label": "Person aus dem Kontingent nehmen",
+                "after": "nicht mehr in „Aushilfen“",
+            }
+        ]
+    body = {"key": entries["nicht_in_gruppe"]["key"], "action": "aus_kontingent"}
+    assert client.post(f"{BASE}/deviations/fix", json=body, headers=HEADERS).status_code == 200
+    assert client.get(f"{BASE}/quotas").json()[0]["members"] == []
+    assert _entries(client) == {}
+    assert client.post(f"{BASE}/deviations/fix", json=body, headers=HEADERS).status_code == 404
 
 
 @pytest.mark.db

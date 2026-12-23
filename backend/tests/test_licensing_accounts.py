@@ -2,6 +2,7 @@
 
 from collections.abc import Iterator
 from datetime import UTC, date, datetime, timedelta
+from typing import Any
 
 import httpx
 import pytest
@@ -24,6 +25,7 @@ from werkbank.modules.licensing.accounts import (
     DELETED_KEEP,
     account_notifications,
     account_tasks,
+    planned_accounts,
     refresh_accounts,
     suggest,
     without_position,
@@ -251,7 +253,7 @@ def test_rights(db: Session, directory: Directory) -> None:
 def test_classify_reopen_and_events(db: Session, directory: Directory) -> None:
     api = client(["Lizenzen.Verwaltung"], directory)
     listed = api.post(f"{BASE}/refresh", headers=HEADERS).json()
-    assert listed["counts"] == {"offen": 4, "faellig": 0, "eingeordnet": 0}
+    assert listed["counts"] == {"offen": 4, "faellig": 0, "lizenz": 0, "eingeordnet": 0}
     test_row = next(item for item in listed["items"] if item["oid"] == TEST)
     assert test_row["suggestion"]["kind_name"] == "Testkonto"
     url = f"{BASE}/{test_row['id']}"
@@ -261,7 +263,6 @@ def test_classify_reopen_and_events(db: Session, directory: Directory) -> None:
         "reason": "Testkonto für Updates",
         "responsible_oid": INA,
         "recheck_on": later,
-        "license_wanted": True,
     }
     # Grund ist Pflicht, Datum in der Zukunft, Person muss es geben
     assert api.put(url, json={**body, "reason": " "}, headers=HEADERS).status_code == 422
@@ -273,7 +274,7 @@ def test_classify_reopen_and_events(db: Session, directory: Directory) -> None:
     assert saved.status_code == 200, saved.text
     data = saved.json()
     assert data["status"] == "eingeordnet" and data["kind_name"] == "Testkonto"
-    assert data["responsible_name"] == "Ina Beispiel" and data["license_wanted"] is True
+    assert data["responsible_name"] == "Ina Beispiel" and data["license_wanted"] is False
     assert data["suggestion"] is None and data["classified_by"]
     events = api.get(f"{url}/events").json()
     assert "Eingeordnet als Testkonto" in events[0]["text"]
@@ -399,26 +400,69 @@ def test_notifications_and_tasks(db: Session, directory: Directory) -> None:
 
 
 @pytest.mark.db
-def test_license_wanted_silences_deviation(db: Session, directory: Directory) -> None:
+def test_wanted_package_counts_as_planned(db: Session, directory: Directory) -> None:
+    """Konten ohne Stelle klärt man samt Lizenz nur hier; das gewollte Paket zählt als geplant."""
     manager = client(["Lizenzen.Verwaltung"], directory)
-    directory.member_lists = {GROUP_FULL: [member(SVC, "Scanner", "svc-scan@example.com")]}
+    directory.member_lists = {
+        GROUP_FULL: [
+            member(SVC, "Scanner", "svc-scan@example.com"),
+            member("c1111111-1111-1111-1111-111111111111", "Gast", "gast@example.com"),
+        ]
+    }
     created = manager.post(
         "/api/licensing/packages",
         json={"name": "E3 full", "group_oid": GROUP_FULL},
         headers=HEADERS,
     )
     assert created.status_code == 201, created.text
+    pack = created.json()["id"]
     refresh_accounts(db, directory)
     db.commit()
-    assert any(item.kind == "ohne_stelle" and item.person_oid == SVC for item in compute(db))
-    row_id = db.scalar(select(LicAccount.id).where(LicAccount.oid == SVC))
-    body = {"kind_id": kind_id(db, "Dienstkonto"), "reason": "Scanner", "license_wanted": True}
-    assert manager.put(f"{BASE}/{row_id}", json=body, headers=HEADERS).status_code == 200
-    db.expire_all()
-    assert not any(item.kind == "ohne_stelle" and item.person_oid == SVC for item in compute(db))
-    listed = manager.get(BASE).json()
-    svc = next(item for item in listed["items"] if item["oid"] == SVC)
-    assert svc["packages"] == ["E3 full"]
+    # Der Abgleich meldet nur, wer kein Konto des Tenants ist (Gast)
+    assert [(item.kind, item.subject) for item in compute(db)] == [("ohne_stelle", "Gast")]
+
+    def scanner() -> dict[str, Any]:
+        items = manager.get(BASE).json()["items"]
+        return next(item for item in items if item["oid"] == SVC)
+
+    def planned() -> int:
+        return int(manager.get("/api/licensing/packages").json()[0]["planned"])
+
+    url = f"{BASE}/{scanner()['id']}"
+    body = {"kind_id": kind_id(db, "Dienstkonto"), "reason": "Scanner"}
+    none = manager.put(url, json=body, headers=HEADERS).json()
+    assert (none["status"], none["license_issue"]) == ("lizenz", "ungewollt")
+    assert planned() == 0
+    unknown = {**body, "license_package_id": 999999}
+    assert manager.put(url, json=unknown, headers=HEADERS).status_code == 422
+    good = manager.put(url, json={**body, "license_package_id": pack}, headers=HEADERS).json()
+    assert (good["status"], good["license_package_name"]) == ("eingeordnet", "E3 full")
+    assert planned() == 1
+    overview = manager.get("/api/licensing/overview").json()
+    assert overview["packages"][0]["planned"] == 1
+
+    # Nicht mehr in der Gruppe: zu klären, bleibt aber geplant
+    directory.member_lists = {GROUP_FULL: []}
+    manager.post("/api/licensing/packages/refresh", headers=HEADERS)
+    assert (scanner()["license_issue"], planned()) == ("fehlt", 1)
+    # Paket gelöscht: Das Konto braucht eine neue Wahl
+    manager.delete(f"/api/licensing/packages/{pack}", headers=HEADERS)
+    assert scanner()["license_issue"] == "paket_offen"
+
+
+@pytest.mark.db
+def test_placed_account_is_not_planned_twice(db: Session, directory: Directory) -> None:
+    refresh_accounts(db, directory)
+    pack = LicPackage(name="F3", group_oid=GROUP_FULL)
+    db.add(pack)
+    db.flush()
+    row = db.scalars(select(LicAccount).where(LicAccount.oid == INA)).one()
+    row.kind_id, row.license_package_id = kind_id(db, "Sonstiges"), pack.id
+    db.commit()
+    assert planned_accounts(db) == {pack.id: 1}
+    db.add(InventoryPosition(number="KT-9", name="Stelle", person_oid=INA, person_name="Ina"))
+    db.commit()
+    assert planned_accounts(db) == {}
 
 
 @pytest.mark.db

@@ -48,6 +48,7 @@ from werkbank.modules.inventory.staff import (
     position_state,
     record_changes,
 )
+from werkbank.modules.licensing.accounts import planned_accounts
 from werkbank.modules.licensing.deviations import compute, record_seen
 from werkbank.modules.licensing.deviations import planned_by_sku as planned_by_sku_of
 from werkbank.modules.licensing.entra import (
@@ -219,6 +220,8 @@ def _planned_by_package(db: Session) -> dict[int, int]:
     ).all():
         if package_id is not None:
             planned[package_id] = planned.get(package_id, 0) + int(amount or 0)
+    for package_id, count in planned_accounts(db).items():
+        planned[package_id] = planned.get(package_id, 0) + count
     return planned
 
 
@@ -902,7 +905,12 @@ def overview(user: Reader, db: DbDep) -> OverviewOut:
     rows = list(db.scalars(select(LicPosition)))
     dept_names = dict(db.execute(select(InventoryDepartment.id, InventoryDepartment.name)).all())
     planned_by_sku: dict[str, int] = dict(
-        planned_by_sku_of(rows, list(db.scalars(select(LicQuota))), {p.id: p for p in pack_rows})
+        planned_by_sku_of(
+            rows,
+            list(db.scalars(select(LicQuota))),
+            {p.id: p for p in pack_rows},
+            planned_accounts(db),
+        )
     )
     cost: dict[str, dict[str, dict[str, int]]] = {}
     cost_total: dict[str, int] = {}

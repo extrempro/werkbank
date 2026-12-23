@@ -18,13 +18,14 @@ from werkbank.core.deps import DbDep, require_roles
 from werkbank.core.roles import Role
 from werkbank.core.sessions import CurrentUser
 from werkbank.core.xlsx import XLSX_TYPE, Cell, Sheet, workbook
-from werkbank.modules.inventory.models import InventoryDepartment
+from werkbank.modules.inventory.models import InventoryDepartment, InventoryPosition
 from werkbank.modules.licensing.accounts import DELETED_KEEP
 from werkbank.modules.licensing.api import PersonIn, _audit, line
 from werkbank.modules.licensing.deviations import compute
 from werkbank.modules.licensing.models import (
     LicGroupMember,
     LicPackage,
+    LicPosition,
     LicQuota,
     LicQuotaMember,
 )
@@ -145,7 +146,10 @@ def _quota_out(db: Session, rows: list[LicQuota]) -> list[QuotaOut]:
                                 f"{item.title}: {item.detail}"
                                 for item in found
                                 if item.person_oid == member.person_oid
-                                and item.quota_id in (row.id, None)
+                                and (
+                                    item.quota_id in (row.id, None)
+                                    or item.kind == "doppelte_stelle"
+                                )
                                 and item.kind != "nicht_in_gruppe"
                             }
                         ),
@@ -179,6 +183,42 @@ def quota_rows(db: Session, department_id: int | None) -> list[LicQuota]:
 def list_quotas(user: Reader, db: DbDep, department_id: DepartmentFilter = None) -> list[QuotaOut]:
     """Kontingente aller Abteilungen (oder einer), nach Abteilung sortiert."""
     return _quota_out(db, quota_rows(db, department_id))
+
+
+class PlaceRef(BaseModel):
+    id: int
+    name: str
+
+
+class PlacesOut(BaseModel):
+    """Wo eine Person schon steht, für die Warnung beim Zuordnen."""
+
+    positions: list[PlaceRef]
+    quotas: list[PlaceRef]
+
+
+@router.get("/people/{oid}/places")
+def person_places(
+    oid: Annotated[str, Path(min_length=36, max_length=36, pattern=r"^[0-9a-fA-F-]{36}$")],
+    user: Manager,
+    db: DbDep,
+) -> PlacesOut:
+    positions = db.scalars(
+        select(LicPosition)
+        .join(InventoryPosition, InventoryPosition.id == LicPosition.inventory_position_id)
+        .where(func.lower(InventoryPosition.person_oid) == oid.lower())
+        .order_by(InventoryPosition.number)
+    )
+    quotas = db.scalars(
+        select(LicQuota)
+        .join(LicQuotaMember, LicQuotaMember.quota_id == LicQuota.id)
+        .where(func.lower(LicQuotaMember.person_oid) == oid.lower())
+        .order_by(LicQuota.name, LicQuota.id)
+    )
+    return PlacesOut(
+        positions=[PlaceRef(id=row.id, name=f"{row.number} {row.title}") for row in positions],
+        quotas=[PlaceRef(id=row.id, name=row.name) for row in quotas],
+    )
 
 
 @router.post("/quotas", status_code=status.HTTP_201_CREATED)

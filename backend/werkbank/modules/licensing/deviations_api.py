@@ -29,6 +29,7 @@ from werkbank.modules.licensing.models import (
     LicPackage,
     LicPosition,
     LicQuota,
+    LicQuotaMember,
 )
 from werkbank.modules.licensing.sync import packages
 
@@ -41,9 +42,9 @@ Reader = Annotated[CurrentUser, Depends(require_roles(Role.LICENSE_READER, Role.
 FIX_LABELS = {
     "paket_tauschen": "Plan an Entra anpassen",
     "paket_entfernen": "Paket aus dem Plan nehmen",
-    "plan_leeren": "Lizenz aus dem Plan nehmen",
     "gruppen_uebernehmen": "Gruppen aus Entra in den Plan übernehmen",
     "zusatz_uebernehmen": "Gruppe aus Entra in den Plan übernehmen",
+    "aus_kontingent": "Person aus dem Kontingent nehmen",
 }
 
 
@@ -64,7 +65,7 @@ class PlaceOut(BaseModel):
 class FixOut(BaseModel):
     action: str
     label: str
-    # Was danach geplant ist, z. B. „E3 limited“
+    # Was danach gilt, z. B. „E3 limited“
     after: str
 
 
@@ -149,7 +150,9 @@ def _groups(ctx: _Context, ids: set[int] | list[int]) -> list[GroupOut]:
 def _fixes(ctx: _Context, item: Deviation) -> list[tuple[str, list[int]]]:
     """Mögliche Korrekturen am Plan der Stelle: (Aktion, Pakete danach)."""
     position = ctx.positions.get(item.position_id) if item.position_id else None
-    if position is None or item.quota_id is not None:
+    if item.quota_id is not None and item.person_oid is not None:
+        return [("aus_kontingent", position.package_ids if position else [])]
+    if position is None:
         return []
     planned = position.package_ids
     groups = ctx.groups_of.get(position.person_oid or "", set())
@@ -157,8 +160,6 @@ def _fixes(ctx: _Context, item: Deviation) -> list[tuple[str, list[int]]]:
     def one_basis(ids: list[int]) -> bool:
         return sum(1 for pid in ids if ctx.packs[pid].kind == "basis") <= 1
 
-    if item.kind == "frei_mit_lizenz":
-        return [("plan_leeren", [])]
     if item.kind == "nicht_in_gruppe" and item.package_id in planned:
         return [("paket_entfernen", [pid for pid in planned if pid != item.package_id])]
     if item.kind == "anderes_paket" and item.package_id in planned:
@@ -222,7 +223,11 @@ def _out(
             FixOut(
                 action=action,
                 label=FIX_LABELS[action],
-                after=packages_label([ctx.packs[pid] for pid in after]) or "keine Lizenz",
+                after=(
+                    f"nicht mehr in „{quota.name}“"
+                    if action == "aus_kontingent" and quota
+                    else packages_label([ctx.packs[pid] for pid in after]) or "keine Lizenz"
+                ),
             )
             for action, after in _fixes(ctx, item)
         ],
@@ -262,10 +267,38 @@ class FixIn(BaseModel):
     action: Literal[
         "paket_tauschen",
         "paket_entfernen",
-        "plan_leeren",
         "gruppen_uebernehmen",
         "zusatz_uebernehmen",
+        "aus_kontingent",
     ]
+
+
+def _leave_quota(request: Request, user: CurrentUser, db: Session, item: Deviation) -> DeviationOut:
+    """Person aus dem Kontingent nehmen; in Entra ändert sich nichts."""
+    member = db.scalar(
+        select(LicQuotaMember)
+        .where(
+            LicQuotaMember.quota_id == item.quota_id, LicQuotaMember.person_oid == item.person_oid
+        )
+        .with_for_update()
+    )
+    if member is None:
+        raise HTTPException(status_code=409, detail="Die Person ist nicht mehr im Kontingent.")
+    ctx = _context(db)
+    seen = {row.key: row for row in db.scalars(select(LicDeviationSeen))}
+    result = _out(ctx, item, seen, False)
+    db.delete(member)
+    _audit(
+        db,
+        request,
+        user,
+        "kontingent_person_entfernt",
+        "kontingent",
+        item.quota_id,
+        {"art": item.kind},
+    )
+    db.commit()
+    return result
 
 
 @router.post("/fix")
@@ -274,6 +307,8 @@ def fix(request: Request, body: FixIn, user: Manager, db: DbDep) -> DeviationOut
     item = _find(db, body.key)
     ctx = _context(db)
     chosen = dict(_fixes(ctx, item)).get(body.action)
+    if chosen is not None and body.action == "aus_kontingent":
+        return _leave_quota(request, user, db, item)
     if chosen is None or item.position_id is None:
         raise HTTPException(status_code=422, detail="Diese Korrektur passt nicht zur Abweichung.")
     # Festhalten, damit die Stelle nicht gleichzeitig gelöscht wird

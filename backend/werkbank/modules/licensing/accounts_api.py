@@ -20,7 +20,9 @@ from werkbank.core.xlsx import XLSX_TYPE, Cell, Sheet, workbook
 from werkbank.modules.licensing.accounts import (
     EDIT_ROLES,
     READ_ROLES,
+    groups_by_oid,
     kinds,
+    license_issue,
     refresh_accounts,
     status_of,
     suggest,
@@ -43,7 +45,12 @@ Reader = Annotated[CurrentUser, Depends(require_roles(*READ_ROLES))]
 Editor = Annotated[CurrentUser, Depends(require_roles(*EDIT_ROLES))]
 AccountId = Annotated[int, Path(ge=1, le=MAX_DB_ID)]
 KindId = Annotated[int, Path(ge=1, le=MAX_DB_ID)]
-STATUS_LABELS = {"offen": "offen", "faellig": "erneut prüfen", "eingeordnet": "eingeordnet"}
+STATUS_LABELS = {
+    "offen": "offen",
+    "faellig": "erneut prüfen",
+    "lizenz": "Lizenz prüfen",
+    "eingeordnet": "eingeordnet",
+}
 PATTERN_MAX = 20
 
 
@@ -69,7 +76,7 @@ class AccountOut(BaseModel):
     mail: str
     enabled: bool
     first_seen: datetime
-    # offen, faellig, eingeordnet
+    # offen, faellig, lizenz, eingeordnet
     status: str
     packages: list[str]
     kind_id: int | None
@@ -79,6 +86,10 @@ class AccountOut(BaseModel):
     responsible_name: str
     recheck_on: date | None
     license_wanted: bool
+    license_package_id: int | None
+    license_package_name: str
+    # ungewollt, fehlt, paket_offen oder leer
+    license_issue: str
     classified_at: datetime | None
     classified_by: str
     classified_by_oid: str | None
@@ -133,9 +144,15 @@ def _packages_by_oid(db: Session) -> dict[str, list[str]]:
     return result
 
 
+def _package_names(db: Session) -> dict[int, str]:
+    return dict(db.execute(select(LicPackage.id, LicPackage.name)).tuples().all())
+
+
 def accounts_out(db: Session, rows: list[LicAccount]) -> list[AccountOut]:
     all_kinds = kinds(db)
     packs = _packages_by_oid(db)
+    groups = groups_by_oid(db)
+    names = _package_names(db)
     today = today_local()
     oids = user_oids(db, [row.classified_by_id for row in rows])
     result = []
@@ -150,7 +167,7 @@ def accounts_out(db: Session, rows: list[LicAccount]) -> list[AccountOut]:
                 mail=row.mail,
                 enabled=row.enabled,
                 first_seen=row.first_seen,
-                status=status_of(row, today),
+                status=status_of(row, today, groups.get(row.oid, set())),
                 packages=packs.get(row.oid, []),
                 kind_id=row.kind_id,
                 kind_name=row.kind.name if row.kind else "",
@@ -159,6 +176,9 @@ def accounts_out(db: Session, rows: list[LicAccount]) -> list[AccountOut]:
                 responsible_name=row.responsible_name,
                 recheck_on=row.recheck_on,
                 license_wanted=row.license_wanted,
+                license_package_id=row.license_package_id,
+                license_package_name=names.get(row.license_package_id or 0, ""),
+                license_issue=license_issue(row, groups.get(row.oid, set())),
                 classified_at=row.classified_at,
                 classified_by=row.classified_by,
                 classified_by_oid=oid_of(oids, row.classified_by_id),
@@ -237,7 +257,8 @@ class ClassifyIn(BaseModel):
     reason: str = Field(min_length=3, max_length=300)
     responsible_oid: str | None = Field(default=None, max_length=36)
     recheck_on: date | None = None
-    license_wanted: bool = False
+    # Gewolltes Paket; leer: keine Lizenz
+    license_package_id: int | None = Field(default=None, ge=1, le=MAX_DB_ID)
 
     @field_validator("reason")
     @classmethod
@@ -264,13 +285,23 @@ def _responsible(db: Session, oid: str | None) -> tuple[str | None, str]:
     return person.oid, person.name
 
 
+def _wanted_package(db: Session, package_id: int | None) -> LicPackage | None:
+    if package_id is None:
+        return None
+    # Festhalten, damit das Paket nicht gleichzeitig gelöscht wird
+    pack = db.get(LicPackage, package_id, with_for_update={"read": True, "key_share": True})
+    if pack is None:
+        raise HTTPException(status_code=422, detail="Dieses Paket gibt es nicht.")
+    return pack
+
+
 def _classify(
     row: LicAccount,
     kind: LicAccountKind,
     reason: str,
     responsible: tuple[str | None, str],
     recheck_on: date | None,
-    license_wanted: bool,
+    pack: LicPackage | None,
     user: CurrentUser,
 ) -> None:
     row.kind_id = kind.id
@@ -278,14 +309,18 @@ def _classify(
     row.reason = reason
     row.responsible_oid, row.responsible_name = responsible
     row.recheck_on = recheck_on
-    row.license_wanted = license_wanted
+    row.license_wanted = pack is not None
+    row.license_package_id = pack.id if pack else None
     row.classified_at = now_utc()
     row.classified_by = user.display_name[:200]
     row.classified_by_id = user.user_id
 
 
-def _summary(kind: LicAccountKind, license_wanted: bool, recheck_on: date | None) -> str:
-    parts = [f"Eingeordnet als {kind.name}", "Lizenz gewollt" if license_wanted else "keine Lizenz"]
+def _summary(kind: LicAccountKind, pack: LicPackage | None, recheck_on: date | None) -> str:
+    parts = [
+        f"Eingeordnet als {kind.name}",
+        f"gewollte Lizenz {pack.name}" if pack else "keine Lizenz",
+    ]
     if recheck_on:
         parts.append(f"erneut prüfen am {recheck_on.strftime('%d.%m.%Y')}")
     return ", ".join(parts)
@@ -302,12 +337,13 @@ def classify_account(
             status_code=422, detail="„Erneut prüfen am“ muss in der Zukunft liegen."
         )
     responsible = _responsible(db, body.responsible_oid)
-    _classify(row, kind, body.reason, responsible, body.recheck_on, body.license_wanted, user)
+    pack = _wanted_package(db, body.license_package_id)
+    _classify(row, kind, body.reason, responsible, body.recheck_on, pack, user)
     _event(
         db,
         row,
         user,
-        f"{_summary(kind, body.license_wanted, body.recheck_on)}. Grund: {body.reason}",
+        f"{_summary(kind, pack, body.recheck_on)}. Grund: {body.reason}",
     )
     _audit(db, request, user, "konto_eingeordnet", "konto", row.id, {"art": kind.name})
     db.commit()
@@ -328,6 +364,7 @@ def reopen_account(request: Request, account_id: AccountId, user: Editor, db: Db
     row.responsible_name = ""
     row.recheck_on = None
     row.license_wanted = False
+    row.license_package_id = None
     row.classified_at = None
     row.classified_by = ""
     row.classified_by_id = None
@@ -381,7 +418,7 @@ class BulkClassify(BaseModel):
     # Feste Art für alle; leer: je Konto den Vorschlag übernehmen
     kind_id: int | None = Field(default=None, ge=1, le=MAX_DB_ID)
     reason: str = Field(min_length=3, max_length=300)
-    license_wanted: bool = False
+    license_package_id: int | None = Field(default=None, ge=1, le=MAX_DB_ID)
 
     @field_validator("reason")
     @classmethod
@@ -430,16 +467,17 @@ def bulk_preview(body: BulkClassify, user: Editor, db: DbDep) -> BulkPreview:
 @router.post("/bulk/apply")
 def bulk_apply(request: Request, body: BulkClassify, user: Editor, db: DbDep) -> BulkResult:
     plan, rows, chosen = _bulk_plan(db, body)
+    pack = _wanted_package(db, body.license_package_id)
     for row in rows:
         kind = chosen.get(row.id)
         if kind is None:
             continue
-        _classify(row, kind, body.reason, (None, ""), None, body.license_wanted, user)
+        _classify(row, kind, body.reason, (None, ""), None, pack, user)
         _event(
             db,
             row,
             user,
-            f"{_summary(kind, body.license_wanted, None)} (mehrfach). Grund: {body.reason}",
+            f"{_summary(kind, pack, None)} (mehrfach). Grund: {body.reason}",
         )
     _audit(db, request, user, "konten_mehrfach_eingeordnet", "konto", 0, {"konten": len(chosen)})
     db.commit()
@@ -447,6 +485,10 @@ def bulk_apply(request: Request, body: BulkClassify, user: Editor, db: DbDep) ->
 
 
 # --- Export -----------------------------------------------------------------------------------
+
+
+def _wanted_label(item: AccountOut) -> str:
+    return item.license_package_name or ("ja, Paket offen" if item.license_wanted else "keine")
 
 
 class ExportIn(BaseModel):
@@ -471,7 +513,7 @@ def export_accounts(request: Request, body: ExportIn, user: Reader, db: DbDep) -
             "Grund",
             "Zuständig",
             "Erneut prüfen am",
-            "Lizenz gewollt",
+            "Gewollte Lizenz",
             "Lizenzgruppen",
         ]
     ]
@@ -487,7 +529,7 @@ def export_accounts(request: Request, body: ExportIn, user: Reader, db: DbDep) -
                 item.reason or None,
                 item.responsible_name or None,
                 item.recheck_on,
-                ("ja" if item.license_wanted else "nein") if item.kind_id else None,
+                _wanted_label(item) if item.kind_id else None,
                 ", ".join(item.packages) or None,
             ]
         )
