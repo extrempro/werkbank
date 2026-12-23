@@ -53,7 +53,8 @@ function matches(room: Room, text: string): boolean {
   );
 }
 
-function places(room: Room): string {
+/** Belegung in Worten, leer ohne Arbeitsplätze. */
+export function roomPlaces(room: Room): string {
   if (room.workplaces === 0) {
     return "";
   }
@@ -122,7 +123,7 @@ export function RoomList({
   const rows = (list: Room[]) => (
     <ul className="room-rows">
       {list.map((room) => {
-        const line = [room.description, places(room)].filter(Boolean).join(" · ");
+        const line = [room.description, roomPlaces(room)].filter(Boolean).join(" · ");
         return (
           <li key={room.id}>
             <button type="button" className="room-row" onClick={() => onOpen(room)}>

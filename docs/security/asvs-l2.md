@@ -490,7 +490,7 @@ Geändert: `modules/inventory/position_reviews.py` („Abteilung wählen“ auch
 | P135 | Audit nannte nur Zahlen; Schließen durch Löschen steht nicht als eigener Eintrag. | Info | ✅ Vorgänge, Kostenstelle und „gemerkt“ im Eintrag; Schließen durch Löschen steht am Vorgang („Stelle gelöscht“, wer) und im Eintrag `stelle_geloescht` |
 
 **Ohne Fund geprüft:** Leserollen 403, ohne Anmeldung 401; CSRF 403; Eingaben (Abteilung, Auswahl, Grund, Art) 422; leere Kostenstelle „betrifft keine Kostenstelle“; parallele Entscheidungen derselben Kostenstelle: genau eine gewinnt, sonst 409; Löschen über den IT-Bestand nimmt die Stelle aus den Vorgängen. `Lizenzen.Verwaltung` darf hier wie bisher entscheiden. Mehrfachaktionen ab 500 Einträgen laufen weiterhin im Vordergrund (wie „Bewusst so lassen“ schon vorher); offen für später.
-## Nachprüfung vom 23.12.2026 (0.309.0: Personenliste je Kontingent)
+## Nachprüfung vom 23.12.2026 (0.310.0: Personenliste je Kontingent)
 
 Neu: `modules/software/persons_api.py` mit `GET|POST …/quotas/{id}/persons`, `PUT …/persons/{oid}`, `POST …/persons/decide`, `…/bulk/preview`, `…/bulk/apply` und `…/export`; die Routen `…/quotas/{id}/users` und `…/mismatches` entfallen. Sicherheitskritischer Pfad: `backend/werkbank/main.py` (nur der neue Router). Unabhängiger Prüfer mit Code und eigenen Angriffen auf eine laufende Instanz. Kein Fund „hoch“ oder „mittel“.
 
@@ -639,6 +639,19 @@ Geändert: `e2e/package.json` und Lockfile (`@lhci/cli` 0.16.1 → 0.17.0, damit
 | P127 | Mehrere Pakete werden jetzt aus GitHub Actions mit Herkunftsnachweis veröffentlicht statt von Hand. | Info | geprüft: Nachweise verweisen auf die richtigen Repositories |
 
 **Ohne Fund geprüft:** alle neuen oder geänderten Einträge aus `registry.npmjs.org` mit passendem Hash, keine neuen Pakete (73 fallen weg, darunter `@sentry/*`, `glob`, `rimraf`), keine Installationsskripte (`ignore-scripts` bleibt), Maintainer von `@lhci/cli` unverändert, `npm audit` in `e2e` ohne Fund. `@lhci/cli` 0.18.0 bleibt außen vor (jünger als 7 Tage).
+
+## Nachprüfung vom 23.12.2026 (0.309.0: Grundriss, Nummer und Nutzung trennen)
+
+Geändert: `GET/POST /api/inventory/floors/{id}/rooms/split` (`modules/inventory/locations.py`, `rooms_split.py`), Beschreibung des Raums in Baum, Schnellsuche, Auswahl und Doku-Verweisen, Objekt-ID der Person und Pool-Merkmal an den Plätzen der Etage. Geprüft gegen die laufende Instanz und mit eigener Datenbank, dazu unabhängiger Prüfer.
+
+| # | Fund | Schwere | Stand |
+|---|---|---|---|
+| P171 | Trennen ersetzte eine Beschreibung, die sich nur in Groß- und Kleinschreibung unterschied, ohne Hinweis in Vorschau und Audit. | niedrig | ✅ Vorhandene Beschreibung bleibt; Test |
+| P172 | Gleichzeitiges Anlegen oder Umbenennen auf denselben Raumnamen ergab 500 (Daten blieben richtig). | niedrig | ✅ 409; Test mit parallelen Anfragen |
+| P173 | Kennungen über dem Wertebereich der Spalte ergaben an den Standort-Endpunkten 500. | niedrig | ✅ Obergrenze (422); Test |
+| P174 | Ausführen berechnet die Aufteilung neu und ist nicht an die gezeigte Vorschau gebunden. | Info | Bewusst so: gleiche Regel, Zeilen gesperrt, die Rückmeldung nennt die tatsächliche Zahl |
+
+**Ohne Fund geprüft:** Trennen nur `Bestand.Editor` (Leser und fremde Rollen 403, ohne Anmeldung 401), unbekannte Etage 404; CSRF mit sechs Varianten 403; Beschreibung in Suche, Auswahl und Doku-Verweisen nur mit Bestand-Rolle; Objekt-ID der Person sehen nur Rollen, die sie schon in den Stellen sehen; LIKE-Platzhalter maskiert; regulärer Ausdruck ohne auffällige Laufzeit (200 000 Eingaben); 15 Runden mit je vier parallelen Aufteilungen: genau ein Audit-Eintrag, keine doppelten Namen; Audit ohne Personendaten; Raumname und Beschreibung mit HTML nur als Text; im Browser gemerkt wird nur die Wahl „Arbeitsplätze zeigen“.
 
 ## Nachprüfung vom 19.12.2026 (0.301.0: Zuständigkeiten an Stellen)
 

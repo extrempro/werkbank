@@ -69,12 +69,13 @@ def _pick(
     return LookupOut(items=found[:limit], total=len(found))
 
 
-def _room_paths(db: DbDep) -> dict[int, tuple[str, str, int]]:
-    """Raumname und Pfad (Stadt / Standort / Abschnitt / Etage) je Raum."""
+def _room_paths(db: DbDep) -> dict[int, tuple[str, str, str, int]]:
+    """Raumname, Beschreibung, Pfad (Stadt / Standort / Abschnitt / Etage) und Etage je Raum."""
     rows = db.execute(
         select(
             InventoryRoom.id,
             InventoryRoom.name,
+            InventoryRoom.description,
             InventoryFloor.id,
             InventoryFloor.name,
             InventorySection.name,
@@ -88,8 +89,8 @@ def _room_paths(db: DbDep) -> dict[int, tuple[str, str, int]]:
         .order_by(InventoryCity.name, InventorySite.name, InventoryFloor.name, InventoryRoom.name)
     ).all()
     return {
-        room_id: (room, f"{city} / {site} / {section} / {floor}", floor_id)
-        for room_id, room, floor_id, floor, section, site, city in rows
+        room_id: (room, description, f"{city} / {site} / {section} / {floor}", floor_id)
+        for room_id, room, description, floor_id, floor, section, site, city in rows
     }
 
 
@@ -143,10 +144,15 @@ def lookup(
             words,
             (
                 (
-                    LookupItem(id=room_id, label=f"Raum {name}", detail=path, floor_id=floor_id),
-                    (name, path),
+                    LookupItem(
+                        id=room_id,
+                        label=f"Raum {name}",
+                        detail=f"{description} · {path}" if description else path,
+                        floor_id=floor_id,
+                    ),
+                    (name, description, path),
                 )
-                for room_id, (name, path, floor_id) in rooms.items()
+                for room_id, (name, description, path, floor_id) in rooms.items()
             ),
             limit,
         )
@@ -167,14 +173,14 @@ def lookup(
         ).all()
 
         def workplace_item(row: InventoryWorkplace) -> tuple[LookupItem, tuple[str, ...]]:
-            room, path, _floor = rooms.get(row.room_id or 0, ("", "", 0))
+            room, description, path, _floor = rooms.get(row.room_id or 0, ("", "", "", 0))
             holders = ", ".join(people.get(row.id, [])) or "frei"
             label = f"{row.number} · Raum {room}" if room else row.number
             return (
                 LookupItem(
                     id=row.id, label=label, detail=f"{holders} · {path}" if path else holders
                 ),
-                (row.number, room, path, holders),
+                (row.number, room, description, path, holders),
             )
 
         return _pick(words, (workplace_item(row) for row in workplaces), limit)

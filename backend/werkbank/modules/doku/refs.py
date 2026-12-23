@@ -724,7 +724,7 @@ def search(rights: Rights, kind: str, query: str) -> list[RefOut]:
         ids = list(
             db.scalars(
                 select(InventoryRoom.id)
-                .where(InventoryRoom.name.ilike(like))
+                .where(or_(InventoryRoom.name.ilike(like), InventoryRoom.description.ilike(like)))
                 .order_by(InventoryRoom.name)
                 .limit(SEARCH_HITS)
             )

@@ -149,12 +149,16 @@ const GROUP_TEXT: Record<string, { text: string; tone: string }> = {
 export function BulkSummary({
   preview,
   showChange = true,
+  showAll = false,
 }: {
   preview: BulkPreview;
   /** false beim Löschen: nur die Namen, ohne vorher → nachher */
   showChange?: boolean;
+  /** Alle Einträge der Vorschau zeigen, wenn der Server sie vollständig liefert */
+  showAll?: boolean;
 }) {
-  const rest = preview.affected - Math.min(preview.samples.length, SHOWN_SAMPLES);
+  const shown = showAll ? preview.samples.length : SHOWN_SAMPLES;
+  const rest = preview.affected - Math.min(preview.samples.length, shown);
   return (
     <div className="bulk-summary">
       <ul className="bulk-groups">
@@ -181,7 +185,7 @@ export function BulkSummary({
             </tr>
           </thead>
           <tbody>
-            {preview.samples.slice(0, SHOWN_SAMPLES).map((sample) => (
+            {preview.samples.slice(0, shown).map((sample) => (
               <tr key={sample.id}>
                 <th scope="row">{sample.title}</th>
                 <td>{sample.before}</td>
