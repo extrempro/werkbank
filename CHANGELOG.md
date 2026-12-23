@@ -4,6 +4,19 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.309.0] – 2026-12-23
+
+### Hinzugefügt
+
+- **IT-Budget: Beleg beim Erfassen.** Die PDF lässt sich schon in der Rechnungsmaske wählen und steht als Vorschau daneben (Blättern, Vergrößern; pdf.js im Browser, CSP unverändert). Hochgeladen wird sie nach dem Speichern; schlägt nur das fehl, bleibt die Rechnung gespeichert, und die Seite nennt den Grund.
+- **IT-Budget: „Anlegen und nächsten eintragen“** für mehrere Budgetposten nacheinander.
+- **Bausteine:** `components/FormDialog.tsx` (Maske im Dialog) und `components/PdfPreview.tsx`; Regeln in `docs/design.md`, Abschnitt „Masken im Dialog“.
+
+### Geändert
+
+- **IT-Budget: Budgetposten und Rechnungen werden in einem eigenen Dialog angelegt und bearbeitet** statt in der Ansicht rechts. „Rechnung erfassen“ am Posten und „Sammelrechnung“ öffnen den Dialog direkt über der Liste der Budgetposten; Links mit `?neu=1&posten=` gehen weiter. Planart als Knopfleiste im Abschnitt „Zuordnen“, seltenere Angaben einer Position unter „Weitere Angaben“, Summe und Abgleich fest neben den Knöpfen. Mit Eingaben fragt der Dialog vor dem Schließen nach; der eigene Kasten vor dem Wechsel zu den Tags entfällt zugunsten von „Seite verlassen?“.
+- **`ComboField`:** Esc schließt bei offener Trefferliste nur diese, nicht auch den Dialog darum herum.
+
 ## [0.308.2] – 2026-12-23
 
 ### Behoben

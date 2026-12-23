@@ -3668,11 +3668,11 @@ export const AREAS: readonly Area[] = [
               {
                 kind: "steps",
                 items: [
-                  "Wähle „Posten hinzufügen“. Die Maske öffnet rechts neben der Tabelle.",
+                  "Wähle „Posten hinzufügen“. Es öffnet sich ein Fenster über der Liste.",
                   "Abschnitt 1: Trag Bezeichnung, Konto und Partner (die Firma) ein; alle drei sind Pflicht.",
-                  "Abschnitt 2: Wähle „Netto“ oder „Brutto“, trag den Betrag und den Steuersatz ein und wähle die Laufzeit: einmalig in einem Geschäftsjahr, mehrere Jahre bis zu einem Geschäftsjahr oder bis auf Weiteres. Darunter stehen der andere Wert und der Plan in Worten. Zum Schluss die Planart: Die Werkbank schlägt sie vor (mit Vertrag oder über mehrere Jahre „Fixkosten“, einmalig in einem künftigen Jahr „geplant zusätzlich“, einmalig im laufenden Jahr „ungeplant“). Wählst du selbst eine, bleibt sie so.",
-                  "Abschnitt 3 (freiwillig): Vertrag, IT-Projekt, Tags und Notiz. Tags legt der Budgetverwalter unter Einstellungen › Tags an.",
-                  "Speichere. Die Nummer bekommt der Posten beim Speichern.",
+                  "Abschnitt 2: Wähle „Netto“ oder „Brutto“, trag den Betrag und den Steuersatz ein und wähle die Laufzeit: einmalig in einem Geschäftsjahr, mehrere Jahre bis zu einem Geschäftsjahr oder bis auf Weiteres. Darunter stehen der andere Wert und der Plan in Worten.",
+                  "Abschnitt 3 (freiwillig): Planart, Vertrag, IT-Projekt, Tags und Notiz. Zur Planart: Die Werkbank schlägt sie vor (mit Vertrag oder über mehrere Jahre „Fixkosten“, einmalig in einem künftigen Jahr „geplant zusätzlich“, einmalig im laufenden Jahr „ungeplant“). Wählst du selbst eine, bleibt sie so. Tags legt der Budgetverwalter unter Einstellungen › Tags an.",
+                  "Wähle „Posten anlegen“. Die Nummer bekommt der Posten beim Speichern. Willst du gleich weitere eintragen, wähle „Anlegen und nächsten eintragen“; das Fenster bleibt dann offen. Schließt du es mit Eingaben, fragt die Werkbank vorher nach.",
                 ],
               },
               {
@@ -3698,13 +3698,14 @@ export const AREAS: readonly Area[] = [
               {
                 kind: "steps",
                 items: [
-                  "Wähle auf der Seite „Rechnungen“ „Rechnung erfassen“. Die Maske öffnet rechts neben der Tabelle.",
+                  "Wähle auf der Seite „Rechnungen“ „Rechnung erfassen“. Es öffnet sich ein Fenster über der Liste.",
+                  "Hast du den Beleg als PDF (höchstens 15 MB), wähle ihn gleich aus. Er steht dann als Vorschau neben den Feldern, du kannst blättern und vergrößern. Am Handy klappst du die „Vorschau“ auf. Den Beleg kannst du auch später an der Rechnung anhängen.",
                   "Wähle zuerst den Rechnungssteller. Seine Budgetposten stehen danach oben in der Auswahl.",
                   "Trage Rechnungsnummer, interne Nummer und Rechnungsdatum ein. Das Datum bestimmt das Geschäftsjahr.",
-                  "Lege für jeden Budgetposten eine Position an: Wähle den Budgetposten aus der Liste, dann „Netto“ oder „Brutto“, und trag Betrag und Steuersatz ein. Den anderen Wert rechnet die Werkbank. Weicht das Brutto auf der Rechnung um ein paar Cent ab, trag bei „Netto“ zusätzlich das Brutto laut Rechnung ein.",
+                  "Lege für jeden Budgetposten eine Position an: Wähle den Budgetposten aus der Liste, dann „Netto“ oder „Brutto“, und trag Betrag und Steuersatz ein. Den anderen Wert rechnet die Werkbank. Weicht das Brutto auf der Rechnung um ein paar Cent ab, trag bei „Netto“ unter „Weitere Angaben“ zusätzlich das Brutto laut Rechnung ein. Dort stehen auch Bezeichnung, „Gehört zu einem Projekt“ und „Kommt jährlich wieder“.",
                   "Prüfe das Kennzeichen „schließt den Posten ab“; bei Posten mit Vertrag ist es anfangs aus.",
-                  "Optional: Trag den Rechnungsbetrag laut Beleg ein; er muss zur Summe passen. Häng den Beleg als PDF an (höchstens 15 MB).",
-                  "Tippe auf „Rechnung speichern“.",
+                  "Optional: Trag den Rechnungsbetrag laut Beleg ein; er muss zur Summe passen. Die Summe siehst du unten neben den Knöpfen.",
+                  "Tippe auf „Rechnung erfassen“.",
                 ],
               },
               {
@@ -3713,7 +3714,7 @@ export const AREAS: readonly Area[] = [
               },
               {
                 kind: "text",
-                text: "Schneller geht es vom Budgetposten aus: Öffne den Posten und tippe bei „Rechnungen auf diesem Posten“ auf „Rechnung erfassen“. Die Maske ist dann schon ausgefüllt: der Partner des Postens als Rechnungssteller, der Posten als Position, als Betrag der noch offene Rest im Geschäftsjahr (erwartet minus schon erfasste Rechnungen, auch die noch zu prüfenden) und der Name des Postens als Bezeichnung. Rechnungsnummer und Datum trägst du selbst ein, die Beträge gleichst du mit dem Beleg ab. Liegt das Rechnungsdatum in einem anderen Geschäftsjahr, weist die Maske darauf hin.",
+                text: "Schneller geht es vom Budgetposten aus: Öffne den Posten und tippe bei „Rechnungen auf diesem Posten“ auf „Rechnung erfassen“. Das Fenster öffnet sich über der Liste und ist schon ausgefüllt: der Partner des Postens als Rechnungssteller, der Posten als Position, als Betrag der noch offene Rest im Geschäftsjahr (erwartet minus schon erfasste Rechnungen, auch die noch zu prüfenden) und der Name des Postens als Bezeichnung. Rechnungsnummer und Datum trägst du selbst ein, die Beträge gleichst du mit dem Beleg ab. Liegt das Rechnungsdatum in einem anderen Geschäftsjahr, weist die Maske darauf hin.",
               },
               {
                 kind: "text",

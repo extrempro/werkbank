@@ -159,6 +159,8 @@ export function ComboField<T extends ComboItem>({
       }
     } else if (event.key === "Escape" && open) {
       event.preventDefault();
+      // Nur die Trefferliste schließen, nicht auch den Dialog darum herum
+      event.stopPropagation();
       setOpen(false);
     } else if (event.key === "Escape" && onEscape) {
       event.preventDefault();
