@@ -40,6 +40,33 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.308.0",
+    date: "2026-12-23",
+    summary:
+      "In M365 › Einstellungen bearbeitest du mehrere Einstellungen wie in den anderen Listen.",
+    sections: [
+      {
+        area: "M365-Konfiguration",
+        entries: [
+          "Hast du mehrere Einstellungen gewählt, öffnet „Bearbeiten“ in der Leiste unten jetzt Feld und neuen Wert: erst Kritikalität oder Verantwortlich wählen, dann den Wert und „Vorschau und bestätigen“. So geht es auch in den anderen Listen der Werkbank.",
+          "Die Leiste ist dadurch viel kleiner und verdeckt am Handy nicht mehr die halbe Seite.",
+        ],
+        images: [
+          {
+            file: "0.308.0-m365-auswahl-vorher.webp",
+            label: "Vorher",
+            alt: "Handy: Leiste mit „2 Einstellungen ausgewählt“, darin Felder für Kritikalität und Verantwortlich mit eigenen Knöpfen, die Leiste füllt den halben Bildschirm",
+          },
+          {
+            file: "0.308.0-m365-auswahl-nachher.webp",
+            label: "Nachher",
+            alt: "Handy: kleine Leiste mit „Bearbeiten“, „Aktuellen Wert als Soll“, „Auswahl exportieren“ und „Auswahl aufheben“, darunter Feld „Kritikalität“, neuer Wert „Hoch“ und „Vorschau und bestätigen“",
+          },
+        ],
+      },
+    ],
+  },
+  {
     version: "0.307.7",
     date: "2026-12-23",
     summary: "In vielen weiteren Bereichen sind Abstände einheitlicher.",

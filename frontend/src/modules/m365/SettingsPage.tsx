@@ -43,6 +43,9 @@ function preview(value: unknown): string {
   return text.length > VALUE_PREVIEW ? `${text.slice(0, VALUE_PREVIEW - 1)}…` : text;
 }
 
+/** Auswahl „leeren“ bei der Kritikalität (leerer Wert heißt dort „bitte wählen“). */
+const CLEAR = "leeren";
+
 const areaKey = (workload: string, area: string) => `${workload}\u0000${area}`;
 const objectKey = (workload: string, area: string, objectId: string) =>
   `${workload}\u0000${area}\u0000${objectId}`;
@@ -149,8 +152,10 @@ export function SettingsPage({ me, selectedId }: SettingsPageProps) {
   const canEdit = me.roles.includes("Config.Reviewer");
   const [matchingIds, setMatchingIds] = useState<number[]>([]);
   const [message, setMessage] = useState<FeedbackMessage | null>(null);
-  const [bulkCriticality, setBulkCriticality] = useState("hoch");
-  const [bulkOwner, setBulkOwner] = useState("");
+  const [bulkOpen, setBulkOpen] = useState(false);
+  const [bulkField, setBulkField] = useState<"criticality" | "owner" | "">("");
+  /** Kritikalität: niedrig, mittel, hoch oder CLEAR; Verantwortlich: Text, leer entfernt. */
+  const [bulkValue, setBulkValue] = useState("");
   const [ask, confirmDialog] = useConfirm();
 
   useEffect(() => {
@@ -346,6 +351,7 @@ export function SettingsPage({ me, selectedId }: SettingsPageProps) {
     onMessage: setMessage,
     onDone: () => {
       selection.clear();
+      setBulkOpen(false);
       reloadObjects();
     },
     onExport: (ids) => void exportRows(ids),
@@ -623,61 +629,13 @@ export function SettingsPage({ me, selectedId }: SettingsPageProps) {
               total={matchingIds.length}
               noun={["Einstellung", "Einstellungen"]}
             >
-              <label className="filter-field">
-                Kritikalität
-                <select
-                  value={bulkCriticality}
-                  onChange={(event) => setBulkCriticality(event.target.value)}
-                >
-                  <option value="niedrig">Niedrig</option>
-                  <option value="mittel">Mittel</option>
-                  <option value="hoch">Hoch</option>
-                  <option value="">leeren</option>
-                </select>
-              </label>
               <button
                 type="button"
                 className="button button-secondary"
-                disabled={bulk.busy}
-                onClick={() =>
-                  bulk.run(
-                    { ids: selection.ids, field: "criticality", value: bulkCriticality },
-                    {
-                      title: `Kritikalität für ${noun(selection.count)} setzen?`,
-                      action: "Für {n} setzen",
-                      verb: "geändert",
-                    },
-                  )
-                }
+                aria-expanded={bulkOpen}
+                onClick={() => setBulkOpen(!bulkOpen)}
               >
-                Kritikalität setzen
-              </button>
-              <label className="filter-field">
-                Verantwortlich
-                <input
-                  type="text"
-                  maxLength={256}
-                  value={bulkOwner}
-                  placeholder="leer: entfernen"
-                  onChange={(event) => setBulkOwner(event.target.value)}
-                />
-              </label>
-              <button
-                type="button"
-                className="button button-secondary"
-                disabled={bulk.busy}
-                onClick={() =>
-                  bulk.run(
-                    { ids: selection.ids, field: "owner", value: bulkOwner.trim() },
-                    {
-                      title: `Verantwortlich für ${noun(selection.count)} setzen?`,
-                      action: "Für {n} setzen",
-                      verb: "geändert",
-                    },
-                  )
-                }
-              >
-                Verantwortlich setzen
+                Bearbeiten
               </button>
               <button
                 type="button"
@@ -704,6 +662,81 @@ export function SettingsPage({ me, selectedId }: SettingsPageProps) {
                 Auswahl exportieren
               </button>
             </SelectionBar>
+          )}
+          {canEdit && bulkOpen && selection.count > 0 && (
+            <div
+              className="actions bulk-edit"
+              role="group"
+              aria-label="Mehrere Einstellungen bearbeiten"
+            >
+              <label className="filter-field">
+                Feld
+                <select
+                  value={bulkField}
+                  onChange={(event) => {
+                    setBulkField(event.target.value as "criticality" | "owner" | "");
+                    setBulkValue("");
+                  }}
+                >
+                  <option value="">bitte wählen</option>
+                  <option value="criticality">Kritikalität</option>
+                  <option value="owner">Verantwortlich</option>
+                </select>
+              </label>
+              {bulkField === "criticality" && (
+                <label className="filter-field">
+                  Neuer Wert
+                  <select value={bulkValue} onChange={(event) => setBulkValue(event.target.value)}>
+                    <option value="">bitte wählen</option>
+                    <option value="niedrig">Niedrig</option>
+                    <option value="mittel">Mittel</option>
+                    <option value="hoch">Hoch</option>
+                    <option value={CLEAR}>leeren</option>
+                  </select>
+                </label>
+              )}
+              {bulkField === "owner" && (
+                <label className="filter-field">
+                  Neuer Wert
+                  <input
+                    type="text"
+                    maxLength={256}
+                    value={bulkValue}
+                    placeholder="leer: entfernen"
+                    onChange={(event) => setBulkValue(event.target.value)}
+                  />
+                </label>
+              )}
+              <button
+                type="button"
+                className="button button-primary"
+                disabled={
+                  bulkField === "" || bulk.busy || (bulkField === "criticality" && bulkValue === "")
+                }
+                onClick={() =>
+                  bulkField !== "" &&
+                  bulk.run(
+                    {
+                      ids: selection.ids,
+                      field: bulkField,
+                      value:
+                        bulkField === "criticality"
+                          ? bulkValue === CLEAR
+                            ? ""
+                            : bulkValue
+                          : bulkValue.trim(),
+                    },
+                    {
+                      title: `${bulkField === "criticality" ? "Kritikalität" : "Verantwortlich"} für ${noun(selection.count)} setzen?`,
+                      action: "Für {n} setzen",
+                      verb: "geändert",
+                    },
+                  )
+                }
+              >
+                Vorschau und bestätigen
+              </button>
+            </div>
           )}
         </div>
 

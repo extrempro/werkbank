@@ -278,7 +278,16 @@ test("Einstellungen: mehrere wählen und die Kritikalität mit Vorschau setzen",
   await page.getByRole("button", { name: "Angezeigte wählen" }).click();
   await expect(page.getByText("2 Einstellungen ausgewählt")).toBeVisible();
   await expectNoA11yViolations(page);
-  await page.getByRole("button", { name: "Kritikalität setzen" }).click();
+  await page.getByRole("button", { name: "Bearbeiten" }).click();
+  const edit = page.getByRole("group", {
+    name: "Mehrere Einstellungen bearbeiten",
+  });
+  await edit
+    .getByRole("combobox", { name: "Feld" })
+    .selectOption("criticality");
+  await edit.getByRole("combobox", { name: "Neuer Wert" }).selectOption("hoch");
+  await expectNoA11yViolations(page);
+  await edit.getByRole("button", { name: "Vorschau und bestätigen" }).click();
   const dialog = page.getByRole("alertdialog");
   await expect(dialog).toContainText("hoch");
   await expectNoA11yViolations(page);

@@ -4,6 +4,12 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.308.0] – 2026-12-23
+
+### Geändert
+
+- **M365 › Einstellungen: Mehrfachbearbeitung nach dem Standard.** Die Aktionsleiste trägt nur noch „Bearbeiten“, „Aktuellen Wert als Soll“, „Auswahl exportieren“ und „Auswahl aufheben“; „Bearbeiten“ öffnet darunter Feld (Kritikalität, Verantwortlich), neuen Wert und „Vorschau und bestätigen“ (wie Verträge, Hardware, Adressen). Vorher standen beide Felder mit je eigenem Knopf in der angehefteten Leiste; am Handy war sie dadurch rund 400 px hoch und verdeckte unter anderem „Excel-Export“. Schnittstelle unverändert. Unit-Tests für Kritikalität (auch leeren) und Verantwortlich, E2E angepasst, Handbuch angepasst.
+
 ## [0.307.7] – 2026-12-23
 
 ### Geändert
