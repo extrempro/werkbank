@@ -139,38 +139,48 @@ export interface PositionUpdate {
   devices?: DeviceChoice[];
 }
 
+export interface LicensePackage {
+  id: number;
+  name: string;
+  group_name: string;
+  planned: number;
+  /** Mitglieder der Gruppe in Entra; null, solange nicht gelesen */
+  members: number | null;
+}
+
 export interface LicenseSum {
   sku_id: string;
+  /** Eintrag im Tenant (für den Verlauf); null, wenn die Lizenz dort fehlt */
+  license_id: number | null;
   name: string;
   planned: number;
+  planned_split: {
+    positions: number;
+    /** Teil der Stellen: frei, das Paket bleibt vorgehalten */
+    free_positions: number;
+    quotas: number;
+    accounts: number;
+  };
   bought: number | null;
   assigned: number | null;
   free_after_plan: number | null;
   next_lifecycle: string | null;
-  packages: string[];
+  /** Leer: gekauft, aber noch kein Paket angelegt */
+  packages: LicensePackage[];
 }
 
 export interface DepartmentRow {
+  /** Leer: Konten ohne Stelle, sie gehören zu keiner Abteilung */
   department: string;
-  counts: Record<string, Record<string, number>>;
-  total: number;
-}
-
-export interface PackageSum {
-  id: number;
-  name: string;
-  sku_name: string;
-  planned: number;
-  members: number | null;
+  /** Paket → geplante Lizenzen */
+  counts: Record<number, number>;
 }
 
 export interface Overview {
+  fetched_at: string | null;
+  /** Alles, was unter „Zu klären“ offen ist */
+  todo: number;
   licenses: LicenseSum[];
-  packages: PackageSum[];
-  warnings: number;
-  hints: number;
-  groups: string[];
-  license_names: string[];
   departments: DepartmentRow[];
   positions: number;
   filled: number;
@@ -255,7 +265,7 @@ export interface DeviationFix {
 export type DeviationFixAction =
   | "paket_tauschen"
   | "paket_entfernen"
-  | "plan_leeren"
+  | "aus_kontingent"
   | "gruppen_uebernehmen"
   | "zusatz_uebernehmen";
 
@@ -469,6 +479,8 @@ export interface Quota {
   amount: number;
   note: string;
   sort: number;
+  /** Offene Abweichungen zu Personen dieses Kontingents (ohne bewusst so gelassene) */
+  issues: number;
   members: QuotaMember[];
 }
 

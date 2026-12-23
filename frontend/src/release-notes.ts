@@ -40,6 +40,60 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.319.0",
+    date: "2026-12-23",
+    summary: "Die Lizenzverwaltung hat ein kurzes Menü und einen Ort für alles, was offen ist.",
+    sections: [
+      {
+        area: "Lizenzverwaltung › Zu klären (neu)",
+        entries: [
+          "Abgleich mit Entra, Konten ohne Stelle, Vorgänge und Zusammenführung stehen jetzt als Reiter unter „Zu klären“. Die Zahl im Menü zählt alles zusammen.",
+          "Pakete, Personalliste und Kontoarten findest du eingeklappt unter „Lizenzen einrichten“, die gekauften Lizenzen über die Übersicht.",
+          "Eine freie Stelle mit Paket ist keine Abweichung mehr, das Paket bleibt vorgehalten. Konten ohne Stelle stehen nur noch unter „Konten ohne Stelle“.",
+          "Bei Konten ohne Stelle wählst du jetzt, welches Paket gewollt ist. Es zählt als geplant; passt es nicht zu Entra, steht dort „Lizenz prüfen“.",
+        ],
+        images: [
+          {
+            file: "0.319.0-zu-klaeren-vorher.webp",
+            label: "Vorher",
+            alt: "Seitenmenü der Lizenzverwaltung mit elf Einträgen neben der Seite „Abgleich mit Entra“",
+          },
+          {
+            file: "0.319.0-zu-klaeren-nachher.webp",
+            label: "Nachher",
+            alt: "Seitenmenü mit vier Einträgen neben der Seite „Zu klären“ mit den Reitern „Abgleich mit Entra“ und „Konten ohne Stelle“",
+          },
+        ],
+      },
+      {
+        area: "Lizenzverwaltung › Kontingente",
+        entries: [
+          "Die Kontingente stehen als Liste mit Suche und Filtern. Ein Klick öffnet das Kontingent mit seinen Personen rechts als Blatt.",
+          "Ordnest du jemanden zu, der schon eine Stelle oder ein Kontingent hat, warnt die Werkbank vorher. Im Abgleich nimmst du eine Person direkt aus dem Kontingent.",
+        ],
+        images: [
+          {
+            file: "0.319.0-kontingente-vorher.webp",
+            label: "Vorher",
+            alt: "Seite „Kontingente“ mit langen Karten untereinander, jede mit Personen, Zuordnen und Knöpfen",
+          },
+          {
+            file: "0.319.0-kontingente-nachher.webp",
+            label: "Nachher",
+            alt: "Kontingente als Liste nach Abteilung, rechts das Blatt eines Kontingents mit seinen Personen",
+          },
+        ],
+      },
+      {
+        area: "Lizenzverwaltung › Übersicht",
+        entries: [
+          "Klapp eine Lizenz auf, um ihre Pakete zu sehen. Ein Klick auf den Namen zeigt, woraus „Geplant“ besteht, und den Verlauf je Monat.",
+          "Gekaufte Lizenzen, für die es noch kein Paket gibt, stehen mit in der Liste.",
+        ],
+      },
+    ],
+  },
+  {
     version: "0.318.0",
     date: "2026-12-23",
     summary: "Geht eine Person, steht alles Offene zu ihr in einem Austritt.",

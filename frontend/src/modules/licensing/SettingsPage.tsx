@@ -1,5 +1,5 @@
 /**
- * Lizenzverwaltung › Einstellungen: die Arten für „Konten ohne Stelle“ mit ihren Namensmustern.
+ * Lizenzverwaltung › Kontoarten: die Arten für „Konten ohne Stelle“ mit ihren Namensmustern.
  * Pflegen dürfen Lizenz-Verwalter und IT-Admins.
  */
 import { useEffect, useState, type FormEvent } from "react";
@@ -148,7 +148,7 @@ export function LicensingSettingsPage() {
     <div className="page">
       <BackLink to={LICENSING_ACCOUNTS_PATH}>Konten ohne Stelle</BackLink>
       <LicensingHead
-        title="Einstellungen"
+        title="Kontoarten"
         sub="Arten für Konten ohne Stelle. Passt der Anmeldename (vor dem @) oder der Anzeigename zu einem Muster, schlägt die Werkbank die Art vor; die erste passende Art in der Reihenfolge gewinnt."
       />
       <Feedback message={message} onClose={() => setMessage(null)} />

@@ -88,6 +88,8 @@ class QuotaOut(BaseModel):
     amount: int
     note: str
     sort: int
+    # Offene Abweichungen zu Personen dieses Kontingents (ohne bewusst so gelassene)
+    issues: int
     members: list[QuotaMemberOut]
 
 
@@ -121,6 +123,7 @@ def _quota_out(db: Session, rows: list[LicQuota]) -> list[QuotaOut]:
                 amount=row.amount,
                 note=row.note,
                 sort=row.sort,
+                issues=sum(1 for item in found if item.quota_id == row.id),
                 members=[
                     QuotaMemberOut(
                         id=member.id,

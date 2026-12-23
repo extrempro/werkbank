@@ -4,6 +4,26 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.319.0] – 2026-12-23
+
+### Hinzugefügt
+
+- **Lizenzverwaltung › Zu klären:** Abgleich mit Entra, Konten ohne Stelle, Vorgänge und Zusammenführung als Reiter unter einem Menüpunkt mit gemeinsamer Zahl (`components/PageTabs.tsx`, `NavItem.pages`). Offene Vorgänge sind jetzt auch eine Aufgabe.
+- **Warnung beim Zuordnen:** Steht eine Person schon auf einer Stelle oder in einem Kontingent, sagen das Stelle und Kontingent vor dem Speichern (`GET /api/licensing/people/{oid}/places`).
+- **Abgleich:** „Person aus dem Kontingent nehmen“ als Korrektur.
+
+### Geändert
+
+- **Menü der Lizenzverwaltung:** Übersicht, Zu klären, Stellen, Kontingente; Pakete, Personalliste und Kontoarten eingeklappt unter „Lizenzen einrichten“. „Gekaufte Lizenzen“ öffnet die Übersicht.
+- **Übersicht:** Pakete je Lizenz zum Aufklappen, Blatt mit der Aufteilung von „Geplant“ und dem Verlauf je Monat, gekaufte Lizenzen ohne Paket, Abteilungen eingeklappt.
+- **Kontingente:** Liste mit Suche und Filtern statt langer Karten, Personen im Blatt von rechts, Stammdaten im Dialog. Verweise öffnen genau das Kontingent.
+- **Konten ohne Stelle:** „Lizenz gewollt“ verlangt ein Paket und zählt als geplant; neuer Stand „Lizenz prüfen“. Migration 0167 (eine Spalte) übernimmt das Paket, wenn das Konto genau in einer Lizenzgruppe ist.
+- **Abgleich:** Konten des Tenants ohne Stelle stehen nur noch unter „Konten ohne Stelle“, freie Stellen mit Paket gelten als vorgehalten.
+
+### Sicherheit
+
+- Nachprüfung mit unabhängigem Prüfer in docs/security/asvs-l2.md.
+
 ## [0.318.0] – 2026-12-23
 
 ### Hinzugefügt

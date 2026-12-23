@@ -76,7 +76,7 @@ export const HELP = {
   },
   "lizenzen.geplant": {
     term: "Geplante Lizenzen",
-    text: "So viele Stellen planen eine Lizenz dieser Art, über alle Pakete zusammen.",
+    text: "Alle Stellen mit einem Paket dieser Lizenz (auch freie), die volle Menge der Kontingente und Konten ohne Stelle mit gewollter Lizenz. Ein Klick auf die Lizenz zeigt die Aufteilung.",
     topic: ["m365", "lizenzverwaltung"],
   },
   "lizenzen.frei-nach-plan": {
@@ -115,8 +115,8 @@ export const HELP = {
     topic: ["m365", "lizenz-konten"],
   },
   "lizenzen.lizenz-gewollt": {
-    term: "Lizenz gewollt",
-    text: "Das Konto soll eine Lizenz haben, obwohl es keine Stelle hat. Der Abgleich warnt dann nicht mehr, dass es ohne Stelle in einer Lizenzgruppe ist.",
+    term: "Gewollte Lizenz",
+    text: "Das Paket, das dieses Konto auch ohne Stelle haben soll; es zählt als geplant. Ist das Konto in einer anderen Lizenzgruppe oder fehlt es in dieser, steht es auf „Lizenz prüfen“.",
     topic: ["m365", "lizenz-konten"],
   },
   "lizenzen.kontingent": {

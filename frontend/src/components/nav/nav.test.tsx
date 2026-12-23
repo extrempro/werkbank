@@ -353,12 +353,12 @@ describe("Gleichnamige Seiten in persönlichen Listen", () => {
 
   it("legt Seltenes der Lizenzverwaltung in eine eingeklappte Gruppe", () => {
     const m365 = areasFor(["Lizenzen.Verwaltung"]).find((area) => area.id === "m365")!;
-    const rare = m365.groups.find((group) => group.title === "Lizenzen verwalten")!;
+    const rare = m365.groups.find((group) => group.title === "Lizenzen einrichten")!;
     expect(rare.collapsed).toBe(true);
     expect(rare.items.map((item) => item.label)).toEqual([
+      "Pakete",
       "Abgleich Personalliste",
-      "Zusammenführung prüfen",
-      "Einstellungen",
+      "Kontoarten",
     ]);
   });
 });

@@ -45,7 +45,7 @@ test("Lizenz-Verwalter sieht Lizenzverwaltung und Tenant ohne Zertifikate", asyn
     page.getByRole("heading", { level: 1, name: "Übersicht" }),
   ).toBeVisible();
   await expect(
-    page.getByRole("heading", { name: "Je Lizenzart" }),
+    page.getByRole("heading", { name: "Je Lizenz", exact: true }),
   ).toBeVisible();
   await expectNoA11yViolations(page);
 
@@ -53,6 +53,29 @@ test("Lizenz-Verwalter sieht Lizenzverwaltung und Tenant ohne Zertifikate", asyn
   await expect(
     page.getByRole("heading", { level: 1, name: "Pakete" }),
   ).toBeVisible();
+  await expectNoA11yViolations(page);
+
+  // „Zu klären“: Reiter mit eigener Adresse, der Menüpunkt bleibt hervorgehoben
+  await page.goto("/m365/lizenzverwaltung/abgleich");
+  const tabs = page.getByRole("navigation", { name: "Zu klären" });
+  await expect(
+    tabs.getByRole("link", { name: /^Abgleich mit Entra/ }),
+  ).toHaveAttribute("aria-current", "page");
+  await tabs.getByRole("link", { name: /^Konten ohne Stelle/ }).click();
+  await expect(page).toHaveURL(/\/konten$/);
+  await expect(
+    page.getByRole("heading", { level: 1, name: "Zu klären" }),
+  ).toBeVisible();
+  await expect(
+    tabs.getByRole("link", { name: /^Konten ohne Stelle/ }),
+  ).toHaveAttribute("aria-current", "page");
+  if (!isPhone(page)) {
+    await expect(
+      page
+        .getByRole("navigation", { name: "Seiten: Microsoft 365" })
+        .getByRole("link", { name: /^Zu klären/ }),
+    ).toHaveAttribute("aria-current", "page");
+  }
   await expectNoA11yViolations(page);
 
   // Andere Rollen kommen nicht an die Lizenzverwaltung
@@ -104,11 +127,11 @@ test("Lizenz-Leser sieht die Lizenzverwaltung nur zum Lesen", async ({
   ).toHaveCount(0);
   await page.goto("/m365/lizenzverwaltung/vorgaenge");
   await expect(
-    page.getByRole("heading", { level: 1, name: "Vorgänge" }),
+    page.getByRole("heading", { level: 2, name: "Vorgänge" }),
   ).toHaveCount(0);
   await page.goto("/m365/lizenzverwaltung/zusammenfuehrung");
   await expect(
-    page.getByRole("heading", { level: 1, name: /Zusammenführung prüfen/ }),
+    page.getByRole("heading", { level: 2, name: /Zusammenführung prüfen/ }),
   ).toHaveCount(0);
   expect((await page.request.get("/api/stellenplan/reviews")).status()).toBe(
     403,
@@ -330,7 +353,7 @@ test("Vorgänge: leere Liste mit Weg zum Abgleich", async ({ page }) => {
   await loginAs(page, ["Lizenzen.Verwaltung"], "Lena Lizenz");
   await page.goto("/m365/lizenzverwaltung/vorgaenge");
   await expect(
-    page.getByRole("heading", { level: 1, name: "Vorgänge" }),
+    page.getByRole("heading", { level: 2, name: "Vorgänge" }),
   ).toBeVisible();
   await expect(page.getByLabel("Stand")).toHaveValue("offen");
   // Neue Vorgänge entstehen nicht mehr: Hinweis mit Weg zum gemeinsamen Abgleich
@@ -353,34 +376,43 @@ test("Kontingent je Abteilung anlegen, bearbeiten und löschen", async ({
 
   await page.goto(`/m365/lizenzverwaltung/kontingente?abteilung=${deptId}`);
   await expect(
-    page.getByRole("heading", { level: 1, name: "Kontingente" }),
+    page.getByRole("heading", { level: 1, name: /^Kontingente/ }),
   ).toBeVisible();
   await page.getByRole("button", { name: "Kontingent anlegen" }).click();
-  await expect(page.locator("#lz-kontingent-abteilung")).toHaveValue(
-    String(deptId),
-  );
-  await page.getByRole("textbox", { name: "Bereich" }).fill("Bereich A");
-  await page.getByRole("textbox", { name: /Menge/ }).fill("5");
-  await page.getByRole("button", { name: "Kontingent speichern" }).click();
+  const form = page.getByRole("dialog", { name: "Kontingent anlegen" });
+  await expect(form.getByLabel(/^Abteilung/)).toHaveValue(String(deptId));
+  await expectNoA11yViolations(page);
+  await form.getByRole("textbox", { name: "Bereich" }).fill("Bereich A");
+  await form.getByRole("textbox", { name: /Menge/ }).fill("5");
+  await form.getByRole("button", { name: "Kontingent anlegen" }).click();
   await expect(
     page
       .getByRole("status")
       .filter({ hasText: "Das Kontingent Bereich A ist angelegt" }),
   ).toBeVisible();
-  await expect(page.getByRole("heading", { name: deptName })).toBeVisible();
-  await expect(page.getByText("0 von 5", { exact: true })).toBeVisible();
+  const table = page.getByRole("table", { name: "Kontingente" });
+  await expect(table.getByText(deptName)).toBeVisible();
   await expectNoA11yViolations(page);
 
-  await page.getByRole("button", { name: "Kontingent bearbeiten" }).click();
-  await page.getByRole("textbox", { name: /Menge/ }).fill("7");
-  await page.getByRole("button", { name: "Änderungen speichern" }).click();
-  await expect(page.getByText("0 von 7", { exact: true })).toBeVisible();
+  // Personen und Bearbeiten im Blatt; die Adresse zeigt auf das Kontingent
+  await table.getByRole("button", { name: "Bereich A" }).click();
+  await expect(page).toHaveURL(/auswahl=\d+/);
+  const sheet = page.getByRole("dialog", { name: "Kontingent Bereich A" });
+  await expect(sheet.getByText("0 von 5 vergeben")).toBeVisible();
+  await expectNoA11yViolations(page);
+  await sheet.getByRole("button", { name: "Kontingent bearbeiten" }).click();
+  const edit = page.getByRole("dialog", { name: "Bereich A bearbeiten" });
+  await edit.getByRole("textbox", { name: /Menge/ }).fill("7");
+  await expect(edit.getByText("7 frei")).toBeVisible();
+  await edit.getByRole("button", { name: "Änderungen speichern" }).click();
+  await expect(sheet.getByText("0 von 7 vergeben")).toBeVisible();
 
-  await page.getByRole("button", { name: "Kontingent löschen" }).click();
+  await sheet.getByRole("button", { name: "Kontingent löschen" }).click();
   await confirmDialog(page, "Löschen");
   await expect(
     page.getByRole("status").filter({ hasText: "Bereich A ist gelöscht" }),
   ).toBeVisible();
+  await expect(sheet).toHaveCount(0);
 });
 
 test("IT-Bestand zeigt an der Stelle den Block Lizenz der gemeinsamen Stelle", async ({
@@ -481,7 +513,9 @@ test("Mehrere Personen eines Kontingents verschieben und exportieren", async ({
   }
 
   await page.goto(`/m365/lizenzverwaltung/kontingente?abteilung=${deptId}`);
-  await expect(page.getByText("2 von 5", { exact: true })).toBeVisible();
+  const table = page.getByRole("table", { name: "Kontingente" });
+  await table.getByRole("button", { name: "Bereich A" }).click();
+  await expect(page.getByText("2 von 5 vergeben")).toBeVisible();
   await page
     .getByRole("button", { name: "Alle Personen wählen in Bereich A" })
     .click();
@@ -497,8 +531,11 @@ test("Mehrere Personen eines Kontingents verschieben und exportieren", async ({
       .getByRole("status")
       .filter({ hasText: "2 Personen nach Bereich B verschoben" }),
   ).toBeVisible();
-  await expect(page.getByText("0 von 5", { exact: true })).toBeVisible();
-  await expect(page.getByText("2 von 5", { exact: true })).toBeVisible();
+  await expect(page.getByText("0 von 5 vergeben")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(
+    table.getByRole("row").filter({ hasText: "Bereich B" }),
+  ).toContainText("2 von 5");
 
   const download = page.waitForEvent("download");
   await page.getByRole("button", { name: "Excel-Export" }).click();

@@ -53,6 +53,9 @@ function account(id: number, overrides: Partial<Account> = {}): Account {
     responsible_name: "",
     recheck_on: null,
     license_wanted: false,
+    license_package_id: null,
+    license_package_name: "",
+    license_issue: "",
     classified_at: null,
     classified_by: "",
     classified_by_oid: null,
@@ -64,8 +67,12 @@ function account(id: number, overrides: Partial<Account> = {}): Account {
 const LIST: AccountList = {
   fetched_at: "2026-12-09T08:00:00Z",
   can_edit: true,
-  counts: { offen: 1, faellig: 0, eingeordnet: 1 },
+  counts: { offen: 1, faellig: 0, lizenz: 1, eingeordnet: 1 },
   kinds: KINDS,
+  packages: [
+    { id: 7, name: "E3 full" },
+    { id: 8, name: "E3 limited" },
+  ],
   items: [
     account(1, {
       name: "Scanner",
@@ -82,6 +89,15 @@ const LIST: AccountList = {
       responsible_oid: "o-ina",
       responsible_name: "Ina Beispiel",
     }),
+    account(3, {
+      name: "Schulung",
+      status: "lizenz",
+      kind_id: 2,
+      kind_name: "Testkonto",
+      reason: "Für Kurse",
+      license_wanted: true,
+      license_issue: "paket_offen",
+    }),
   ],
 };
 
@@ -95,7 +111,7 @@ describe("Konten ohne Stelle", () => {
     const table = await screen.findByRole("table", { name: "Konten ohne Stelle" });
     expect(within(table).getByText("Vorschlag: Dienstkonto")).toBeTruthy();
     expect(within(table).getByText("Ina Beispiel")).toBeTruthy();
-    expect(screen.getByText("2 Konten")).toBeTruthy();
+    expect(screen.getByText("3 Konten")).toBeTruthy();
     const row = within(table).getByText("svc-scan@example.com").closest("tr");
     expect(row?.className).toContain("row-link");
     fireEvent.click(row as HTMLElement);
@@ -121,10 +137,12 @@ describe("Konten ohne Stelle", () => {
     fireEvent.change(within(sheet).getByLabelText(/^Grund/), {
       target: { value: "Scanner im Flur" },
     });
-    fireEvent.click(within(sheet).getByRole("checkbox", { name: /Lizenz gewollt/ }));
+    fireEvent.change(within(sheet).getByLabelText(/^Gewollte Lizenz/), {
+      target: { value: "7" },
+    });
     fireEvent.click(within(sheet).getByRole("button", { name: "Einordnen" }));
     const confirm = await screen.findByRole("alertdialog");
-    expect(within(confirm).getByText(/warnt der Abgleich dafür nicht mehr/)).toBeTruthy();
+    expect(within(confirm).getByText(/zählt als geplant für E3 full/)).toBeTruthy();
     fireEvent.click(within(confirm).getByRole("button", { name: "Einordnen" }));
     await waitFor(() => expect(calls.some((call) => call.method === "PUT")).toBe(true));
     const put = calls.find((call) => call.method === "PUT");
@@ -133,8 +151,24 @@ describe("Konten ohne Stelle", () => {
       reason: "Scanner im Flur",
       responsible_oid: null,
       recheck_on: null,
-      license_wanted: true,
+      license_package_id: 7,
     });
+  });
+
+  it("verlangt ein Paket, wenn bisher nur „Lizenz gewollt“ vermerkt ist", async () => {
+    stubFetch({
+      "GET /api/licensing/accounts": LIST,
+      "GET /api/licensing/accounts/3/events": [],
+    });
+    window.history.replaceState(null, "", "/?auswahl=3");
+    render(<AccountsPage accountsOnly />);
+    const sheet = await screen.findByRole("dialog", { name: "Konto ohne Stelle: Schulung" });
+    expect(within(sheet).getByText(/noch kein Paket gewählt/)).toBeTruthy();
+    const save = within(sheet).getByRole("button", { name: "Einordnung speichern" });
+    expect(save).toHaveProperty("disabled", true);
+    fireEvent.change(within(sheet).getByLabelText(/^Gewollte Lizenz/), { target: { value: "" } });
+    expect(save).toHaveProperty("disabled", false);
+    expect(screen.getByText(/siehst du hier nur die Konten ohne Stelle/)).toBeTruthy();
   });
 
   it("filtert nach Stand und zeigt Lesern keine Auswahl", async () => {
@@ -144,7 +178,7 @@ describe("Konten ohne Stelle", () => {
     expect(within(table).queryAllByRole("checkbox")).toHaveLength(0);
     expect(screen.queryByRole("button", { name: "Aus Entra neu lesen" })).toBeNull();
     fireEvent.change(screen.getByLabelText("Stand"), { target: { value: "eingeordnet" } });
-    expect(screen.getByText("1 von 2 Konten")).toBeTruthy();
+    expect(screen.getByText("1 von 3 Konten")).toBeTruthy();
   });
 });
 

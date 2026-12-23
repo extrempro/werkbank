@@ -18,6 +18,7 @@ export function FormDialog({
   title,
   sub,
   wide = false,
+  narrow = false,
   dirty,
   busy = false,
   actions,
@@ -32,6 +33,8 @@ export function FormDialog({
   sub?: ReactNode;
   /** Breites Fenster, z. B. mit einem Beleg neben den Feldern */
   wide?: boolean;
+  /** Schmales Fenster für kurze Masken mit wenigen Feldern untereinander */
+  narrow?: boolean;
   /** Etwas eingetragen oder geändert, noch nicht gespeichert */
   dirty: boolean;
   /** Speichern läuft: Der Dialog bleibt offen. */
@@ -90,7 +93,13 @@ export function FormDialog({
         >
           <div
             ref={box}
-            className={wide ? "form-dialog form-dialog-wide" : "form-dialog"}
+            className={[
+              "form-dialog",
+              wide ? "form-dialog-wide" : "",
+              narrow ? "form-dialog-narrow" : "",
+            ]
+              .filter(Boolean)
+              .join(" ")}
             role="dialog"
             aria-modal="true"
             aria-labelledby={titleId}

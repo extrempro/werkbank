@@ -35,6 +35,9 @@ function account(id: number, extra: Record<string, unknown>) {
     responsible_name: "",
     recheck_on: null,
     license_wanted: false,
+    license_package_id: null,
+    license_package_name: "",
+    license_issue: "",
     classified_at: null,
     classified_by: "",
     classified_by_oid: null,
@@ -46,8 +49,9 @@ function account(id: number, extra: Record<string, unknown>) {
 const LIST = {
   fetched_at: "2026-12-09T08:00:00Z",
   can_edit: true,
-  counts: { offen: 2, faellig: 0, eingeordnet: 1 },
+  counts: { offen: 2, faellig: 0, lizenz: 0, eingeordnet: 1 },
   kinds: KINDS,
+  packages: [{ id: 7, name: "E3 full" }],
   items: [
     account(1, {
       name: "Scanner Flur",
@@ -91,8 +95,16 @@ test("Rechte und leerer Zustand ohne Abgleich", async ({ page }) => {
   await loginAs(page, ["Werkbank.Admin"], "Ada Admin");
   await page.goto("/m365/lizenzverwaltung/konten");
   await expect(
-    page.getByRole("heading", { level: 1, name: /Konten ohne Stelle/ }),
+    page.getByRole("heading", { level: 1, name: "Zu klären" }),
   ).toBeVisible();
+  // IT-Admins sehen nur diesen Teil, ohne Reiter
+  await expect(
+    page.getByRole("heading", { level: 2, name: /Konten ohne Stelle/ }),
+  ).toBeVisible();
+  await expect(page.getByText(/nur die Konten ohne Stelle/)).toBeVisible();
+  await expect(page.getByRole("navigation", { name: "Zu klären" })).toHaveCount(
+    0,
+  );
   await expect(page.getByText(/noch nicht aus Entra gelesen/)).toBeVisible();
   // Ohne Verbindung zu Entra: verständlicher Fehler
   await page.getByRole("button", { name: "Aus Entra neu lesen" }).click();
@@ -129,7 +141,7 @@ test("Liste, Prüfblatt und Einordnen", async ({ page }) => {
   await expect(sheet.getByLabel(/^Art/)).toHaveValue("3");
   await expect(sheet.getByText("2 von 3")).toBeVisible();
   await sheet.getByLabel(/^Grund/).fill("Scanner im Flur");
-  await sheet.getByRole("checkbox", { name: /Lizenz gewollt/ }).check();
+  await sheet.getByLabel(/^Gewollte Lizenz/).selectOption("7");
   await expectNoA11yViolations(page);
   await sheet.getByRole("button", { name: "Einordnen" }).click();
   await confirmDialog(page, "Einordnen", true);
@@ -139,7 +151,7 @@ test("Liste, Prüfblatt und Einordnen", async ({ page }) => {
   expect(saved).toMatchObject({
     kind_id: 3,
     reason: "Scanner im Flur",
-    license_wanted: true,
+    license_package_id: 7,
   });
 
   // Esc schließt, Filter nach Stand

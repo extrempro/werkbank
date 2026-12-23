@@ -70,7 +70,12 @@ const GROUPS: readonly GroupOption<AccountGroup>[] = [
   { key: "stand", label: "nach Stand" },
   { key: "art", label: "nach Art" },
 ];
-const STATUS_ORDER: Record<AccountStatus, number> = { offen: 1, faellig: 2, lizenz: 3, eingeordnet: 4 };
+const STATUS_ORDER: Record<AccountStatus, number> = {
+  offen: 1,
+  faellig: 2,
+  lizenz: 3,
+  eingeordnet: 4,
+};
 const STATUS_PILL: Record<AccountStatus, string> = {
   offen: "pill pill-todo",
   faellig: "pill pill-info",
@@ -264,9 +269,7 @@ export function AccountsPage({
         }
         note={
           accountsOnly ? (
-            <p className="hint-box">
-              Mit deinem Recht siehst du hier nur die Konten ohne Stelle.
-            </p>
+            <p className="hint-box">Mit deinem Recht siehst du hier nur die Konten ohne Stelle.</p>
           ) : undefined
         }
         actions={

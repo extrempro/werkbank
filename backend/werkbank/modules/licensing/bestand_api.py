@@ -103,7 +103,7 @@ def position_license(
     manage_path = None
     if manager:
         if quota is not None and via == "kontingent":
-            manage_path = f"/m365/lizenzverwaltung/kontingente?abteilung={quota.department_id}"
+            manage_path = f"/m365/lizenzverwaltung/kontingente?auswahl={quota.id}"
         elif lic is not None:
             manage_path = f"/m365/lizenzverwaltung/stellen?auswahl={lic.id}"
         else:

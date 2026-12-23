@@ -63,7 +63,7 @@ const LEVEL_LABELS = { warnung: "Warnung", hinweis: "Hinweis" } as const;
 
 /** Genau dieses Kontingent, nicht nur die Liste. */
 function quotaHref(id: number): string {
-  return `${LICENSING_QUOTAS_PATH}?kontingent=${id}`;
+  return `${LICENSING_QUOTAS_PATH}?auswahl=${id}`;
 }
 
 /** Wohin eine Abweichung führt: zur Stelle, sonst zu den Paketen. */
@@ -511,7 +511,9 @@ function DeviationDetail({
               <>
                 <dt>Kontingent</dt>
                 <dd>
-                  <Link to={item.quota_id !== null ? quotaHref(item.quota_id) : LICENSING_QUOTAS_PATH}>
+                  <Link
+                    to={item.quota_id !== null ? quotaHref(item.quota_id) : LICENSING_QUOTAS_PATH}
+                  >
                     {item.quota_name}
                   </Link>
                 </dd>
