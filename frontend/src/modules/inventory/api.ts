@@ -1,3 +1,4 @@
+import { contains } from "./planGeometry";
 import { ApiError, deleteJson, downloadFile, getJson, postJson, putJson } from "../../api";
 import type { BulkDone, BulkPreview } from "../../components/Bulk";
 import { addView, type GroupCount, type ListView } from "../../components/SortGroup";
@@ -467,12 +468,27 @@ export interface Room {
   y: number;
   w: number;
   h: number;
+  /** Ecken der Reihe nach in Prozent des Grundrisses; ohne Ecken ein Rechteck */
+  corners?: RoomCorner[] | null;
   hardware: number;
   /** Arbeitsplätze im Raum, davon ohne Stelle */
   workplaces: number;
   workplaces_free: number;
   /** Personen der Stellen an den Arbeitsplätzen im Raum */
   people: string[];
+}
+
+export type RoomCorner = readonly [number, number];
+
+/**
+ * Angaben zum Anlegen und Ändern. ``corners``: Ecken eines Vielecks, leer für ein Rechteck; ohne
+ * die Angabe bleibt die Form und wandert mit dem Rechteck.
+ */
+export interface RoomBody extends RoomRect {
+  name: string;
+  /** ohne Angabe bleibt die Beschreibung, wie sie ist */
+  description?: string;
+  corners?: readonly RoomCorner[];
 }
 
 export interface RoomRect {
@@ -618,18 +634,11 @@ export function updateFloor(id: number, body: { name: string; position: number }
   return putJson(`${BASE}/floors/${id}`, body, { quiet: true });
 }
 
-export function createRoom(
-  floorId: number,
-  body: RoomRect & { name: string; description?: string },
-): Promise<Floor> {
+export function createRoom(floorId: number, body: RoomBody): Promise<Floor> {
   return postJson(`${BASE}/floors/${floorId}/rooms`, body, { quiet: true });
 }
 
-/** Ohne ``description`` bleibt die Beschreibung, wie sie ist (z. B. beim Verschieben). */
-export function updateRoom(
-  id: number,
-  body: RoomRect & { name: string; description?: string },
-): Promise<Floor> {
+export function updateRoom(id: number, body: RoomBody): Promise<Floor> {
   return putJson(`${BASE}/rooms/${id}`, body, { quiet: true });
 }
 
@@ -1345,9 +1354,12 @@ export function fetchPlaceInfo(kind: PlaceKind, id: number): Promise<PlaceInfo> 
 /** Punkt in Prozent der Etage → Prozent im Raum; null, wenn er außerhalb des Raums liegt. */
 export function spotInRoom(
   point: { x: number; y: number },
-  room: RoomRect,
+  room: RoomRect & Pick<Room, "corners">,
 ): { x: number; y: number } | null {
   if (room.w <= 0 || room.h <= 0) {
+    return null;
+  }
+  if (room.corners && !contains(room.corners, [point.x, point.y])) {
     return null;
   }
   const x = ((point.x - room.x) / room.w) * 100;

@@ -228,6 +228,18 @@ describe("Standorte: Nummer und Nutzung trennen, Plätze ausblenden", () => {
     expect(screen.queryByRole("button", { name: "Aufteilung ansehen" })).toBeNull();
   });
 
+  it("blendet Raumnummern aus und merkt sich das, der Raum behält seinen Namen", async () => {
+    stub();
+    render(<LocationsPage floorId={4} roomId={null} roles={["Bestand.Reader"]} />);
+    const box = await screen.findByRole("checkbox", { name: "Raumnummern zeigen" });
+    const plan = screen.getByRole("group", { name: "Grundriss Erdgeschoss" });
+    expect(plan.querySelector(".plan-tag")).not.toBeNull();
+    fireEvent.click(box);
+    expect(plan.querySelector(".plan-tag")).toBeNull();
+    expect(plan.querySelector(".plan-room-button")).toHaveAccessibleName();
+    expect(window.localStorage.getItem("werkbank-grundriss-nummern")).toBe("aus");
+  });
+
   it("blendet Arbeitsplätze aus und merkt sich das", async () => {
     stub();
     render(<LocationsPage floorId={4} roomId={null} roles={["Bestand.Reader"]} />);
