@@ -2855,7 +2855,7 @@ section + section {
 .fg-cert {
   display: grid;
   grid-template-columns: max-content 1fr;
-  gap: 6px var(--abstand-3);
+  gap: var(--abstand-2) var(--abstand-3);
   margin: var(--abstand-3) 0 0;
 }
 
@@ -7064,7 +7064,7 @@ td > .budget-row-actions {
 .health-issue-meta {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--abstand-0) 14px;
+  gap: var(--abstand-0) var(--abstand-4);
   font-weight: 400;
   color: var(--farbe-text-leise);
 }
@@ -7186,14 +7186,14 @@ td > .budget-row-actions {
   grid-auto-flow: column;
   grid-template-rows: repeat(7, 16px);
   grid-auto-columns: 16px;
-  gap: 3px;
+  gap: var(--abstand-0);
 }
 
 .health-cal-months {
   display: grid;
   grid-auto-flow: column;
   grid-auto-columns: 16px;
-  gap: 3px;
+  gap: var(--abstand-0);
   font-size: 0.75rem;
   color: var(--farbe-text-leise);
   white-space: nowrap;
@@ -7246,7 +7246,7 @@ td > .budget-row-actions {
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
-  gap: var(--abstand-1) 10px;
+  gap: var(--abstand-1) var(--abstand-3);
   padding: var(--abstand-2) 0;
   border-bottom: 1px solid var(--farbe-trenner);
 }
@@ -13855,14 +13855,14 @@ input[type="file"] {
 .zbx-summary {
   display: grid;
   grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1fr);
-  gap: 14px;
+  gap: var(--abstand-4);
   margin-bottom: var(--abstand-4);
 }
 
 .zbx-hero {
   display: flex;
   align-items: center;
-  gap: 18px;
+  gap: var(--abstand-4);
   padding: 18px 20px;
   border: 1px solid transparent;
   border-radius: 12px;
@@ -13905,7 +13905,7 @@ input[type="file"] {
 .zbx-card {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: var(--abstand-2);
   padding: var(--abstand-4) 18px;
   border: 1px solid var(--farbe-rand);
   border-radius: 12px;
@@ -13969,7 +13969,7 @@ input[type="file"] {
 
 .zbx-sites-wrap {
   display: grid;
-  gap: 10px;
+  gap: var(--abstand-3);
   margin-bottom: var(--abstand-4);
 }
 
@@ -13977,7 +13977,7 @@ input[type="file"] {
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
-  gap: 6px var(--abstand-3);
+  gap: var(--abstand-2) var(--abstand-3);
 }
 
 .zbx-sites-head h2 {
@@ -14027,7 +14027,7 @@ input[type="file"] {
 .zbx-cells {
   display: flex;
   flex-wrap: wrap;
-  gap: 3px;
+  gap: var(--abstand-0);
 }
 
 .zbx-cell {
@@ -14079,7 +14079,7 @@ input[type="file"] {
 .zbx-legend {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px var(--abstand-4);
+  gap: var(--abstand-2) var(--abstand-4);
   margin: 0;
   padding: 0;
   list-style: none;
@@ -14088,7 +14088,7 @@ input[type="file"] {
 .zbx-legend li {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--abstand-2);
 }
 
 .zbx-main {
@@ -14109,7 +14109,7 @@ input[type="file"] {
 .zbx-hours {
   display: flex;
   align-items: flex-end;
-  gap: 3px;
+  gap: var(--abstand-0);
   height: 90px;
   border-bottom: 1px solid var(--farbe-rand-stark);
 }
@@ -14249,7 +14249,7 @@ input[type="file"] {
 .zbx-kinds {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--abstand-1) 20px;
+  gap: var(--abstand-1) var(--abstand-5);
 }
 
 .settings-form .zbx-kinds label {
@@ -21208,7 +21208,7 @@ textarea.field-control {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 6px var(--abstand-3);
+  gap: var(--abstand-2) var(--abstand-3);
   width: 100%;
   min-height: 44px;
   padding: 6px var(--abstand-3);
@@ -21353,7 +21353,7 @@ textarea.field-control {
 .fg-detail .fg-names ul {
   flex-direction: row;
   flex-wrap: wrap;
-  gap: var(--abstand-1) 6px;
+  gap: var(--abstand-1) var(--abstand-2);
   margin-top: 2px;
 }
 
@@ -21530,7 +21530,7 @@ textarea.field-control {
   padding-left: 18px;
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: var(--abstand-2);
 }
 
 /* Links untereinander: groß genug zum Tippen (mindestens 24px) */
@@ -21597,7 +21597,7 @@ textarea.field-control {
 .fg-field-tip {
   display: flex;
   align-items: flex-start;
-  gap: 6px;
+  gap: var(--abstand-2);
 }
 
 .fg-field-tip > :first-child {
@@ -21620,7 +21620,7 @@ textarea.field-control {
 .fg-switches {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--abstand-1) 20px;
+  gap: var(--abstand-1) var(--abstand-5);
 }
 
 .fg-findings {
@@ -21634,7 +21634,7 @@ textarea.field-control {
   padding: 0;
   list-style: none;
   display: grid;
-  gap: 6px;
+  gap: var(--abstand-2);
 }
 
 .fg-detail-findings h3,
@@ -21765,7 +21765,7 @@ textarea.field-control {
   display: inline-flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
+  gap: var(--abstand-2);
   color: var(--farbe-text-mittel);
 }
 
@@ -22043,7 +22043,7 @@ textarea.field-control {
 .nb-chart {
   display: flex;
   align-items: flex-end;
-  gap: 3px;
+  gap: var(--abstand-0);
   height: 140px;
   border-bottom: 1px solid var(--farbe-rand-stark);
 }
@@ -22119,7 +22119,7 @@ textarea.field-control {
   margin: 0;
   padding: 0;
   display: grid;
-  gap: 6px;
+  gap: var(--abstand-2);
 }
 
 .nb-targets .fg-sub {
@@ -22174,7 +22174,7 @@ textarea.field-control {
 .nb-keys-counts {
   display: inline-flex;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: var(--abstand-2);
   margin-right: auto;
 }
 
@@ -22223,7 +22223,7 @@ textarea.field-control {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 6px 10px;
+  gap: var(--abstand-2) var(--abstand-3);
   width: 100%;
   min-height: 44px;
   padding: 6px var(--abstand-3);
@@ -22656,7 +22656,7 @@ body.is-resizing * {
 /* FortiGate-Verwaltung: Schritte von „FortiAnalyzer prüfen“ */
 .fg-faz-steps ol {
   display: grid;
-  gap: 6px;
+  gap: var(--abstand-2);
   margin: var(--abstand-1) 0 0;
   padding-left: 1.25rem;
 }
