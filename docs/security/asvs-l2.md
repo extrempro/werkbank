@@ -618,6 +618,18 @@ Geändert: `modules/inventory/position_reviews.py` (Kostenstellen-Vorgänge ohne
 
 **Ohne Fund geprüft:** Vorgänge mit noch einer Stelle, andere Arten, gelassene und erledigte bleiben in Migration und beim Löschen unberührt, Kontingente bleiben offen; alle Löschwege rufen `forget_positions` auf; Rechte (fremde Rolle 403); „Abteilung wählen“ ohne Stelle 422, entschieden 409, Mehrfachaktion meldet „keine Stelle mehr“; zu große Kennungen 422; gleichzeitiges Entscheiden und Löschen mit fester Sperr-Reihenfolge; Migration bei Skalar, `null`, Objekt, verschachtelten, negativen und riesigen Werten ohne Fehler.
 
+## Nachprüfung vom 23.12.2026 (Dependabot: cryptography 51, FastAPI, Frontend, Playwright, CodeQL)
+
+Geändert: `backend/pyproject.toml` und `uv.lock` (`cryptography` 50.0.2 → 51.0.1, `fastapi` 0.168.1, `msal` 1.40.0, `psycopg` 3.3.10, `uvicorn` 0.57.0, `ruff` 0.17.7), `frontend/package.json` und Lockfile (`highlight.js` 11.13.0, `zxing-wasm` 3.1.9, `vite` 8.4.4, `eslint`, `jsdom`, `prettier`, `typescript-eslint`, Typen), `e2e/package.json` und Lockfile (Playwright 1.66.0), `.github/workflows/codeql.yml` (codeql-action v4.39.7, per Commit gepinnt). Fasst die Dependabot-PRs #468 bis #473 und #476 zusammen; npm-Lockfiles von Dependabot übernommen. Unabhängiger Prüfer (Lieferkette, nur lesend gegen npm, PyPI und das Repository der Action, Quellvergleich der Laufzeitpakete).
+
+| # | Fund | Schwere | Stand |
+|---|---|---|---|
+| P177 | `cryptography` 51 lehnt Zertifikate mit Formfehlern im Namen ab (z. B. Umlaut in einer Mailadresse), die 50 noch las. Ein FortiGate-Gerät mit solchem Zertifikat lässt sich nicht neu anheften. | niedrig | akzeptiert: verständliche Meldung statt Fehler (nachgestellt), bestehende Verbindungen nutzen `ssl` und sind nicht betroffen |
+| P178 | `msal` 1.40 lädt den privaten Schlüssel schon beim Anlegen des Clients und verlangt bei EC-Schlüsseln das Zertifikat dazu. | Info | geprüft: Die dokumentierte Einrichtung nutzt RSA, dafür unverändert |
+| P179 | codeql-action 4.39.7 behebt GHSA-r4rr-x8p7-qv2x (Token für Registries und andere Repositories in späteren Schritten lesbar). | Info | ✅ angehoben; der Workflow übergibt keine solchen Token |
+
+**Ohne Fund geprüft:** Alle geänderten Versionen (auch transitive) mindestens 7 Tage alt; Prüfsummen in den npm-Lockfiles (53 Einträge) und in `uv.lock` (104 Dateien) stimmen mit den Registern überein; ein neues Paket (`character-entities`, MIT, nur für Tests), keine Installationsskripte, keine Lizenzwechsel; `npm audit` und die Schwachstellendaten von PyPI ohne Meldung; der gepinnte Commit gehört zum Tag v4.39.7, Rechte und Auslöser des Workflows unverändert. Mit `cryptography` 50 verschlüsselte Werte (Fernet) lassen sich mit 51 entschlüsseln (nachgestellt). Prüfung der ID-Token in `msal` und Umgang mit Proxy-Headern in `uvicorn` unverändert. Binärinhalte der Pakete nur per Prüfsumme geprüft.
+
 ## Nachprüfung vom 20.12.2026 (Dependabot: setup-node, typescript-eslint, FastAPI, pydantic-settings, SQLAlchemy)
 
 Geändert: `.github/workflows/ci.yml` und `lockfile.yml` (`actions/setup-node` 7.1.0 → 7.2.0, per Commit gepinnt), `frontend/package.json` und Lockfile (`typescript-eslint` 8.74.0 → 8.75.0), `backend/pyproject.toml` und `uv.lock` (`fastapi` 0.165.2, `pydantic-settings` 2.16.4, `sqlalchemy` 2.1.10). Übernommen aus drei Dependabot-PRs. Unabhängiger Prüfer (Lieferkette, nur lesend gegen npm, PyPI und das Repository der Action).
