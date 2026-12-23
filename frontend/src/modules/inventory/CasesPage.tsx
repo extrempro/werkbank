@@ -13,7 +13,13 @@ import {
 } from "../../components/ReviewSheet";
 import { MoreButton, useDebounced, usePagedList } from "./paged";
 import { EventList } from "./parts";
-import { deviceProblems, devicesPart, PersonDevices, useLeavingDevices } from "./PersonDevices";
+import {
+  deviceProblems,
+  DevicesError,
+  devicesPart,
+  PersonDevices,
+  useLeavingDevices,
+} from "./PersonDevices";
 import { PersonPicker } from "./PersonPicker";
 import {
   addCaseNote,
@@ -231,6 +237,7 @@ function DecisionForm({ entry, onDone }: { entry: Case; onDone: (next: Case) => 
         setBusy(true);
         return decideCase(entry.id, body).then(onDone, (problem: unknown) => {
           setError(errorText(problem, "Die Entscheidung konnte nicht gespeichert werden."));
+          leaving.reload();
           setBusy(false);
         });
       },
@@ -395,9 +402,10 @@ function DecisionForm({ entry, onDone }: { entry: Case; onDone: (next: Case) => 
           abschließen.
         </p>
       )}
-      {(error ?? leaving.error) && (
+      <DevicesError error={leaving.error} reload={leaving.reload} />
+      {error && (
         <p role="alert" className="hint-box hint-bad">
-          {error ?? leaving.error}
+          {error}
         </p>
       )}
       <div className="project-actions">

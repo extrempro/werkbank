@@ -71,11 +71,11 @@ from werkbank.modules.inventory.people import (
     get_people_finder,
 )
 from werkbank.modules.inventory.person_change import (
-    MAX_CHOICES,
-    DeviceChoice,
+    DeviceChoices,
     PositionDevices,
     change_person,
     devices_of,
+    lock_changes,
 )
 from werkbank.modules.inventory.personnel_list import last_list_at, list_status, usage
 from werkbank.modules.inventory.places import room_place
@@ -173,7 +173,7 @@ class PositionIn(BaseModel):
     # Steht absichtlich nicht in der Personalliste; None: unverändert
     outside_list: bool | None = None
     # Beim Wechsel der Person: was je Gerät passiert (`person_change`)
-    devices: list[DeviceChoice] = Field(default=[], max_length=MAX_CHOICES)
+    devices: DeviceChoices = []
 
     @field_validator("name", "note", "staff_group", "person_text")
     @classmethod
@@ -1096,6 +1096,7 @@ def read_position(position_id: ObjectId, user: Reader, db: DbDep) -> PositionOut
 def update_position(
     request: Request, position_id: ObjectId, body: PositionIn, user: Editor, db: DbDep
 ) -> PositionOut:
+    lock_changes(db)
     row = _position(db, position_id)
     department = _department(db, body.department_id)
     devices = change_person(

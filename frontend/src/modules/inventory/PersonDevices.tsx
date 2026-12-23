@@ -65,6 +65,7 @@ const EMPTY: Loaded = { key: "", places: [], choices: {}, error: null };
 export function useLeavingDevices(source: DeviceSource | null) {
   const key = source?.ids.length ? `${source.area}|${source.ids.join(",")}` : "";
   const [state, setState] = useState<Loaded>(EMPTY);
+  const [run, setRun] = useState(0);
   useEffect(() => {
     if (!key) {
       return;
@@ -72,7 +73,15 @@ export function useLeavingDevices(source: DeviceSource | null) {
     const [area, ids] = key.split("|") as [DeviceSource["area"], string];
     let active = true;
     fetchDevices(area, ids.split(",").map(Number)).then(
-      (places) => active && setState({ key, places, choices: {}, error: null }),
+      (places) =>
+        active &&
+        // Beim erneuten Laden bleibt stehen, was schon gewählt ist
+        setState((current) => ({
+          key,
+          places,
+          choices: current.key === key ? current.choices : {},
+          error: null,
+        })),
       (problem: unknown) =>
         active &&
         setState({
@@ -85,7 +94,7 @@ export function useLeavingDevices(source: DeviceSource | null) {
     return () => {
       active = false;
     };
-  }, [key]);
+  }, [key, run]);
   const loaded = key === "" ? EMPTY : state.key === key ? state : null;
   return {
     places: loaded?.places ?? [],
@@ -93,8 +102,25 @@ export function useLeavingDevices(source: DeviceSource | null) {
     /** Geräte bekannt; vorher lässt sich nicht speichern */
     ready: loaded !== null && loaded.places !== null,
     error: loaded?.error ?? null,
+    /** Neu laden, z. B. wenn das Speichern scheitert, weil ein Gerät dazukam */
+    reload: () => setRun((value) => value + 1),
     setChoices: (choices: DeviceChoices) => setState((current) => ({ ...current, choices })),
   };
+}
+
+/** Meldung, wenn sich die Geräte nicht laden ließen, mit „Erneut versuchen“. */
+export function DevicesError({ error, reload }: { error: string | null; reload: () => void }) {
+  if (!error) {
+    return null;
+  }
+  return (
+    <div role="alert" className="hint-box hint-bad">
+      <p>{error}</p>
+      <button type="button" className="button button-secondary" onClick={reload}>
+        Erneut versuchen
+      </button>
+    </div>
+  );
 }
 
 const fieldId = (device: number) => `geraet-wahl-${device}`;

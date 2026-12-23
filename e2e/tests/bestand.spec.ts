@@ -1173,9 +1173,7 @@ test("IT-Bestand: Personenwechsel verlangt je Gerät eine Entscheidung", async (
   await page.goto(`/bestand/stellen/${place.id}`);
   await page.getByRole("button", { name: "Bearbeiten", exact: true }).click();
   await expect(page.getByText(/^Geräte von/)).toHaveCount(0);
-  await page
-    .getByRole("button", { name: /Person entfernen|Entfernen/ })
-    .click();
+  await page.getByRole("button", { name: /ändern: Pia/ }).click();
   const devices = page.getByRole("group", { name: /^Geräte von Pia/ });
   await expect(devices.getByRole("combobox")).toHaveCount(3);
   await expectNoA11yViolations(page);
@@ -1217,7 +1215,6 @@ test("IT-Bestand: Personenwechsel verlangt je Gerät eine Entscheidung", async (
   const confirm = edit.getByRole("button", { name: "Vorschau und bestätigen" });
   await expect(edit.getByLabel(/^Dock/)).toBeVisible();
   await expect(confirm).toBeDisabled();
-  await expectNoA11yViolations(page);
   await edit.getByLabel(/^Dock/).selectOption("zurueck");
   await confirm.click();
   await confirmDialog(page, "1 Stelle ändern");

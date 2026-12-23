@@ -52,7 +52,7 @@ from werkbank.modules.inventory.people import (
     PersonLookup,
     get_person_lookup,
 )
-from werkbank.modules.inventory.person_change import MAX_CHOICES, DeviceChoice, change_person
+from werkbank.modules.inventory.person_change import DeviceChoices, change_person, lock_changes
 from werkbank.modules.inventory.places import room_place
 from werkbank.modules.inventory.search import escape_like
 from werkbank.modules.inventory.staff import add_staff_event
@@ -215,7 +215,7 @@ class DecisionIn(BaseModel):
     # bei „nachfolge“: neue Person (Objekt-ID aus Entra)
     person_oid: str | None = Field(default=None, min_length=36, max_length=36)
     # bei „frei“ und „nachfolge“: was je Gerät der bisherigen Person passiert
-    devices: list[DeviceChoice] = Field(default=[], max_length=MAX_CHOICES)
+    devices: DeviceChoices = []
 
 
 class SyncRunOut(BaseModel):
@@ -596,7 +596,7 @@ def _decide_person(
     details["geraete"] = change_person(
         db, user, position, person.oid, person.name or person.upn, body.devices
     )
-    position.person_oid = person.oid
+    position.person_oid = person.oid.lower()
     position.person_name = (person.name or person.upn)[:200]
     position.person_upn = person.upn[:200]
     add_staff_event(
@@ -747,6 +747,9 @@ def decide_case(
     lookup: Annotated[PersonLookup, Depends(get_person_lookup)],
 ) -> CaseOut:
     """Führt die Entscheidung aus und schließt den Vorgang (außer bei „prüfen“)."""
+    if body.decision == "frei":
+        # „nachfolge“ fragt erst Entra; `change_person` prüft danach, ob der Stand noch gilt
+        lock_changes(db)
     row = _case(db, case_id)
     _open(row)
     options = DECISIONS.get(row.kind, {})

@@ -36,7 +36,13 @@ import { InfoTip } from "../../components/InfoTip";
 import { Link } from "../../components/Link";
 import { INVENTORY_MASTER_PATH, INVENTORY_POSITIONS_PATH } from "../../navigation";
 import { navigate } from "../../router";
-import { deviceProblems, devicesPart, PersonDevices, useLeavingDevices } from "./PersonDevices";
+import {
+  deviceProblems,
+  DevicesError,
+  devicesPart,
+  PersonDevices,
+  useLeavingDevices,
+} from "./PersonDevices";
 import { PersonPicker } from "./PersonPicker";
 import { LocationPanel, PlaceLine } from "./PlaceInfo";
 import { DeviceList, EventPanel } from "./parts";
@@ -126,6 +132,7 @@ function PositionForm({
       ...devicesPart(leaving.places, leaving.choices),
     }).catch((problem: unknown) => {
       setError(errorText(problem, "Die Stelle konnte nicht gespeichert werden."));
+      leaving.reload();
       setBusy(false);
     });
   };
@@ -238,9 +245,10 @@ function PositionForm({
           </label>
         </fieldset>
       </div>
-      {(error ?? leaving.error) && (
+      <DevicesError error={leaving.error} reload={leaving.reload} />
+      {error && (
         <p role="alert" className="hint-box hint-bad">
-          {error ?? leaving.error}
+          {error}
         </p>
       )}
       <div className="form-actions">

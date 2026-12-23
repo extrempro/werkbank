@@ -27,8 +27,7 @@ from werkbank.modules.inventory.models import (
 )
 from werkbank.modules.inventory.person_change import (
     DEVICES_OPEN,
-    MAX_CHOICES,
-    DeviceChoice,
+    DeviceChoices,
     change_person,
     lock_changes,
     undecided,
@@ -77,7 +76,7 @@ class BulkChange(BaseModel):
     # bei „outside_list“ „ja“ (nicht in der Personalliste erwartet) bzw. „nein“
     value: str = Field(default="", max_length=200)
     # bei „person_clear“: was je Gerät im IT-Bestand passiert
-    devices: list[DeviceChoice] = Field(default=[], max_length=MAX_CHOICES)
+    devices: DeviceChoices = []
 
 
 class ExportIn(BaseModel):
@@ -214,6 +213,8 @@ def bulk_apply(
     request: Request, body: BulkChange, user: Manager, db: DbDep, settings: SettingsDep
 ) -> BulkResult:
     """Führt die Mehrfachaktion aus; ab 500 Stellen im Hintergrund."""
+    if body.field == "person_clear":
+        lock_changes(db)
     plan, _ = _plan(db, body, _rows(db, body))
     ip = request.client.host if request.client else None
     return run_bulk(db, settings, "lizenzen.stellen", user, body, ip, plan)

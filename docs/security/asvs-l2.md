@@ -724,6 +724,24 @@ Geändert: `GET/POST /api/inventory/floors/{id}/rooms/split` (`modules/inventory
 
 **Ohne Fund geprüft:** Dauer, Regeln und Ziel des Scans unverändert; FAIL-Treffer, abgeschnittener Bericht, dreimal kein Bericht und kaum benutzte Sitzung lassen den Job weiter scheitern; kein Artefakt aus dem angemeldeten Scan; Rechte des Workflows unverändert (`contents: read`).
 
+## Nachprüfung vom 23.12.2026 (0.316.0: Geräte beim Personenwechsel)
+
+Geändert: Verlässt eine Person mit Konto ihre Stelle, ist je Gerät eine Entscheidung Pflicht (`inventory/person_change.py`), auf jedem Weg, der die Person ändert; Rückgaben entstehen dabei sofort oder werden ergänzt (`inventory/issues.py`). Neue Abfragen `GET /api/inventory/positions/{id}/devices` und `POST /api/licensing/positions/devices`. Geprüft gegen die laufende Testinstanz mit allen Rollen und gleichzeitigen Anfragen, dazu unabhängiger Prüfer.
+
+| # | Fund | Schwere | Stand |
+|---|---|---|---|
+| P193 | Zwei gleichzeitige Besetzungen einer freien Stelle verdrängten eine Person ohne Frage nach ihren Geräten (V2.3, V15.4). | mittel | ✅ Ein Personenwechsel nach dem anderen (Advisory Lock vor dem Lesen), dann neu geprüft; Test |
+| P194 | Personenwechsel gleichzeitig mit dem Abschluss einer Rückgabe, dem Löschen der Stelle, doppeltem Absenden oder dem Zusammenführen ergab Verklemmungen und Serverfehler (V15.4, V16.5). | mittel | ✅ Alle diese Wege nehmen zuerst dieselbe Sperre; gelöschte Stelle 409; Tests mit parallelen Anfragen |
+| P195 | Ein Gerät aus der offenen Rückgabe einer Person galt nach dem Umhängen auch bei der nächsten Person als entschieden (V2.3). | mittel | ✅ Zählt nur, solange es an der Herkunftsstelle hängt; Test |
+| P196 | Zusammenführen zweier Stellen konnte einen gleichzeitigen Personenwechsel verwerfen (V15.4). | mittel | ✅ Gleiche Sperre, Test |
+| P197 | Vorschau der Mehrfachbearbeitung meldete ungültige Ziele für „geht mit“ nicht; zwei Entscheidungen für ein Gerät wurden angenommen (V2.2). | niedrig | ✅ Als „nicht möglich“ bzw. 422; Test |
+| P198 | Zu große Vorgangsnummern in der Mehrfachaktion der Vorgänge ergaben 500 (V2.2). | niedrig | ✅ Grenze der Datenbank geprüft (422) |
+| P199 | `Lizenzen.Verwaltung` sieht beim Personenwechsel Name, Art und Inventurnummer der Geräte und legt Rückgaben an, ohne Rolle im IT-Bestand. | Info | Bewusst so: gemeinsamer Stellenplan, wie beim Abgleich mit der Personalliste; nur Geräte direkt an der Stelle, nur `Lizenzen.Verwaltung` |
+
+**Ohne Fund geprüft:** neue und geänderte Endpunkte mit fünf Rollen und ohne Anmeldung (403 bzw. 401); fehlender, fremder und leerer Origin 403; fremde Geräte, Personen und Stellen in den Entscheidungen abgelehnt, nichts geändert; negative, riesige und falsche Werte 422; 10.000 Entscheidungen auf einmal; nie zwei offene Rückgaben je Person; HTML in Namen erscheint als Text; Audit-Log ohne Namen.
+
+**Nicht geprüft:** echte Verbindung zu Entra, Mehrfachaktionen ab 500 Stellen im Hintergrund.
+
 ## Nachprüfung vom 23.12.2026 (0.315.0: Stellenplan mit einer Löschregel und einem Verlauf)
 
 Geändert: gemeinsame Löschregel für Stellen (`personnel_list.usage`), gemeinsame Angaben aus der Lizenzverwaltung im Verlauf der Stelle, gelöschte Konten in M365-Kontingenten (`missing_since`, Migration 0165), Hinweis auf doppelt geführte Lizenzgruppen. Geprüft mit Angriffsskripten gegen die Testinstanz (Rollen, Gleichzeitigkeit, Grenzwerte, Abgleich, Migration), dazu unabhängiger Prüfer.

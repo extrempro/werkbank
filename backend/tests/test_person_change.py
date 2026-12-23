@@ -1,6 +1,6 @@
 """Personenwechsel: je Gerät eine Entscheidung, auf jedem Weg, der die Person ändert."""
 
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from concurrent.futures import ThreadPoolExecutor
 from typing import Any
 
@@ -16,6 +16,7 @@ from werkbank.modules.inventory.models import (
     InventoryHardware,
     InventoryKind,
     InventoryPosition,
+    InventoryPositionReview,
     InventoryReturn,
     InventoryReturnItem,
 )
@@ -28,6 +29,7 @@ HEADERS = {"Origin": ORIGIN}
 INVENTORY = "/api/inventory/positions"
 LICENSING = "/api/licensing"
 OLD = "aaaaaaaa-0000-0000-0000-000000000001"
+ROUNDS = 10
 NEW = "aaaaaaaa-0000-0000-0000-000000000002"
 PERSON = {"oid": NEW, "name": "Tom Muster", "upn": "tom@example.com"}
 
@@ -65,6 +67,9 @@ def db(db_session: Session) -> Iterator[Session]:
         kinds = select(InventoryKind.id).where(InventoryKind.name == "PW-Art")
         db_session.execute(
             delete(InventoryReturn).where(InventoryReturn.person_oid.in_([OLD, NEW]))
+        )
+        db_session.execute(
+            delete(InventoryPositionReview).where(InventoryPositionReview.kind == "verknuepfung")
         )
         db_session.execute(delete(InventoryHardware).where(InventoryHardware.kind_id.in_(kinds)))
         db_session.execute(delete(InventoryKind).where(InventoryKind.name == "PW-Art"))
@@ -246,8 +251,13 @@ def test_bulk_skips_positions_without_choice(db: Session) -> None:
         choice(second.devices[0], "mit", target=third.id),
         choice(third.devices[0], "bleibt"),
     ]
-    assert client.post(f"{url}/apply", json=body, headers=HEADERS).status_code == 422
-    assert person_of(db, second) == OLD and person_of(db, third) == OLD
+    shown = client.post(f"{url}/preview", json=body, headers=HEADERS).json()
+    assert shown["affected"] == 1 and "Entscheidung" in shown["groups"][1]["reason"]
+    assert client.post(f"{url}/apply", json=body, headers=HEADERS).json()["skipped"] == 1
+    assert person_of(db, second) == OLD and person_of(db, third) is None
+    # Zwei Entscheidungen für dasselbe Gerät
+    body["devices"] = [choice(second.devices[0], action) for action in ("bleibt", "zurueck")]
+    assert client.post(f"{url}/preview", json=body, headers=HEADERS).status_code == 422
 
 
 @pytest.mark.parametrize("many", [False, True])
@@ -288,3 +298,144 @@ def test_parallel_changes_give_one_return(db: Session) -> None:
         InventoryReturn.person_oid == OLD, InventoryReturn.state == "offen"
     )
     assert db.scalar(count) == 1 and len(returned(db)) == 16
+
+
+def test_moved_device_counts_for_its_new_person(db: Session) -> None:
+    client = client_for(["Bestand.Editor"], "pw-editor")
+    place, target = Place(db, "PW-1", 1), Place(db, "PW-2", 0, NEW)
+    device = place.devices[0]
+    assert put(client, place, None, [choice(device, "zurueck")]).is_success
+    # Jemand hängt das Gerät von Hand an die Stelle einer anderen Person
+    db.get_one(InventoryHardware, device).position_id = target.id
+    db.commit()
+    assert put(client, target, None, []).status_code == 422
+    assert put(client, target, None, [choice(device, "zurueck", NEW)]).is_success
+    assert returned(db, NEW) == [device]
+    # Zurück an eine Stelle der ersten Person: dieselbe Zeile der Rückgabe, kein Doppel
+    again = Place(db, "PW-3", 0)
+    db.get_one(InventoryHardware, device).position_id = again.id
+    db.commit()
+    assert put(client, again, None, [choice(device, "zurueck")]).is_success
+    assert returned(db) == [device]
+
+
+Job = Callable[[TestClient], Any]
+
+
+def changing(place: Place, person: Any, *devices: dict[str, Any]) -> Job:
+    return lambda client: put(client, place, person, list(devices))
+
+
+def sending(method: str, url: str, body: Any = None) -> Job:
+    return lambda client: client.request(method, url, json=body, headers=HEADERS)
+
+
+def race(clients: list[TestClient], *jobs: Job) -> list[int]:
+    with ThreadPoolExecutor(len(jobs)) as pool:
+        futures = [pool.submit(job, client) for job, client in zip(jobs, clients, strict=False)]
+        answers = [future.result() for future in futures]
+    assert all(answer.status_code < 500 for answer in answers), [item.text for item in answers]
+    return [answer.status_code for answer in answers]
+
+
+@pytest.fixture
+def clients() -> list[TestClient]:
+    roles = ["Bestand.Editor", "Lizenzen.Verwaltung"]
+    return [client_for(roles, f"pw-{name}") for name in "ab"]
+
+
+def test_two_people_for_one_free_position(db: Session, clients: list[TestClient]) -> None:
+    old = {"oid": OLD, "name": "Pia Beispiel", "upn": "pia@example.com"}
+    for number in range(ROUNDS):
+        place = Place(db, f"PW-{number}", 1, None)
+        body = {"title": "Technik", "person": PERSON}
+        url = f"{LICENSING}/positions/{place.lic}"
+        codes = race(
+            clients,
+            changing(place, old),
+            sending("PUT", url, body),
+        )
+        # Wer zuerst kommt, steht auf der Stelle; danach wäre über das Gerät zu entscheiden
+        assert sorted(codes) == [200, 422], codes
+
+
+@pytest.mark.parametrize("state", ["zurueck", "fehlt"])
+def test_change_while_return_is_completed(
+    db: Session, clients: list[TestClient], state: str
+) -> None:
+    for number in range(ROUNDS):
+        place = Place(db, f"PW-{number}", 2)
+        first, second = place.devices
+        ref = next_return(db, place, first)
+        url = f"/api/inventory/returns/{ref}"
+        item = clients[0].get(url).json()["entries"][0]["id"]
+        body = {"state": state, "condition": "in_ordnung"}
+        assert clients[0].put(f"{url}/items/{item}", json=body, headers=HEADERS).is_success
+        done, changed = race(
+            clients,
+            sending("POST", f"{url}/complete"),
+            changing(place, PERSON, choice(second, "bleibt")),
+        )
+        assert done == 200
+        # Fehlt das Gerät und war der Abschluss zuerst da, ist wieder darüber zu entscheiden
+        assert changed == 200 or (state == "fehlt" and changed == 422)
+        assert holder(db, first) == (None if changed == 200 else place.id)
+
+
+def next_return(db: Session, place: Place, device: int) -> int:
+    row = InventoryReturn(
+        number=f"PW-R-{place.id}", person_oid=OLD, person_name="Pia Beispiel", reason="manuell"
+    )
+    db.add(row)
+    db.flush()
+    db.add(InventoryReturnItem(return_id=row.id, hardware_id=device, position_id=place.id))
+    db.commit()
+    return row.id
+
+
+def test_change_against_delete_and_double_submit(db: Session, clients: list[TestClient]) -> None:
+    for number in range(ROUNDS):
+        place = Place(db, f"PW-{number}", 0)
+        race(
+            clients,
+            changing(place, PERSON),
+            sending("DELETE", f"{INVENTORY}/{place.id}"),
+        )
+        other = Place(db, f"PW-{number}-x", 1)
+        case = LicCase(position_id=other.lic, kind=KIND_MISSING, detail={})
+        db.add(case)
+        db.commit()
+        body = {
+            "ids": [case.id],
+            "action": "austragen",
+            "devices": [choice(other.devices[0], "bleibt")],
+        }
+        url = f"{LICENSING}/cases/bulk/apply"
+        race(clients, *[sending("POST", url, body)] * 2)
+        assert person_of(db, other) is None
+
+
+def test_change_against_merge(db: Session, clients: list[TestClient]) -> None:
+    for number in range(ROUNDS):
+        keep, other = Place(db, f"PW-{number}-a", 0, None), Place(db, f"PW-{number}-b", 1)
+        review = InventoryPositionReview(kind="verknuepfung", position_ids=[keep.id, other.id])
+        db.add(review)
+        db.commit()
+        body = {"keep_id": keep.id, "merge_id": other.id}
+        url = f"/api/stellenplan/reviews/{review.id}/zusammenfuehren"
+        merged, changed = race(
+            clients,
+            sending("POST", url, body),
+            changing(other, PERSON, choice(other.devices[0], "zurueck")),
+        )
+        assert merged == 200, merged
+        # Gespeicherte Wechsel überstehen das Zusammenführen
+        assert person_of(db, keep) == (NEW if changed == 200 else OLD)
+
+
+def test_too_large_case_ids_are_refused(db: Session) -> None:
+    client = client_for(["Lizenzen.Verwaltung"], "pw-lizenz")
+    body = {"ids": [2_147_483_648], "action": "lassen"}
+    for step in ("preview", "apply"):
+        answer = client.post(f"{LICENSING}/cases/bulk/{step}", json=body, headers=HEADERS)
+        assert answer.status_code == 422

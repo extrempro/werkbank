@@ -17,7 +17,7 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ### Sicherheit
 
-- Nachprüfung mit unabhängigem Prüfer in docs/security/asvs-l2.md.
+- Nachprüfung mit unabhängigem Prüfer in docs/security/asvs-l2.md (P193–P199).
 
 ## [0.315.0] – 2026-12-23
 

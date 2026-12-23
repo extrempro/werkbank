@@ -59,9 +59,8 @@ from werkbank.modules.inventory.models import (
 from werkbank.modules.inventory.person_change import (
     ALONG,
     BACK,
-    MAX_CHOICES,
     STAYS,
-    DeviceChoice,
+    DeviceChoices,
     LeavingDevice,
     PositionDevices,
     change_person,
@@ -220,7 +219,7 @@ class PlanIn(BaseModel):
     # Entscheidungen zu Stellen, die nicht in der Liste stehen (ohne Eintrag: lassen)
     extras: list[ExtraChoice] = Field(default_factory=list, max_length=5000)
     # Was mit den Geräten passiert, wenn eine Person ihre Stelle verlässt (`person_change`)
-    devices: list[DeviceChoice] = Field(default_factory=list, max_length=MAX_CHOICES)
+    devices: DeviceChoices = []
 
 
 def _rows(body: PlanIn) -> list[ImportRow]:

@@ -52,7 +52,7 @@ from werkbank.modules.inventory.models import (
     InventoryReturnItem,
     InventoryWorkplacePosition,
 )
-from werkbank.modules.inventory.person_change import named, undecided
+from werkbank.modules.inventory.person_change import lock_changes, named, undecided
 from werkbank.modules.inventory.staff import add_staff_event
 from werkbank.modules.licensing.importer import normalize
 from werkbank.modules.licensing.models import (
@@ -519,6 +519,7 @@ def merge(
     request: Request, review_id: ReviewId, body: MergeIn, user: Editor, db: DbDep
 ) -> ReviewOut:
     """Zwei Stellen des Vorgangs zu einer machen: ``keep_id`` bleibt, ``merge_id`` geht auf."""
+    lock_changes(db)
     row, out = _open(db, review_id, "zusammenfuehren")
     ids = {ref.id for ref in out.positions}
     if body.keep_id == body.merge_id or not {body.keep_id, body.merge_id} <= ids:

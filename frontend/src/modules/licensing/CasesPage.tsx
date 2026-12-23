@@ -28,6 +28,7 @@ import {
 import { LICENSING_IMPORT_PATH, LICENSING_POSITIONS_PATH } from "../../navigation";
 import {
   deviceProblems,
+  DevicesError,
   PersonDevices,
   toDeviceChoices,
   useLeavingDevices,
@@ -492,11 +493,7 @@ export function CasesPage() {
             leaving={leaving.places.map((place) => place.id)}
             disabled={bulk.busy}
           />
-          {leaving.error && (
-            <p role="alert" className="hint-box hint-bad">
-              {leaving.error}
-            </p>
-          )}
+          <DevicesError error={leaving.error} reload={leaving.reload} />
           <button
             type="button"
             className="button button-primary"
@@ -813,11 +810,7 @@ function MissingDecision({ item, busy, run }: { item: LicenseCase; busy: boolean
         onChange={leaving.setChoices}
         disabled={busy}
       />
-      {leaving.error && (
-        <p role="alert" className="hint-box hint-bad">
-          {leaving.error}
-        </p>
-      )}
+      <DevicesError error={leaving.error} reload={leaving.reload} />
       <div className="actions">
         <ConfirmButton
           className="button button-primary"

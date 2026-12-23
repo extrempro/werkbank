@@ -1661,12 +1661,11 @@ def _person_devices(db: Session, oid: str) -> list[DeviceOrigin]:
 
 
 def open_return(db: Session, oid: str) -> InventoryReturn | None:
-    """Offene Rückgabe der Person, festgehalten: Wer sie ergänzt, kommt vor dem Abschließen."""
+    """Offene Rückgabe der Person (höchstens eine, siehe `lock_changes`)."""
     return db.scalars(
         select(InventoryReturn)
         .where(InventoryReturn.person_oid == oid, InventoryReturn.state == RETURN_OPEN)
         .limit(1)
-        .with_for_update()
         .execution_options(populate_existing=True)
     ).first()
 
@@ -1751,7 +1750,14 @@ def _add_items(
     devices: list[DeviceOrigin],
     text: str,
 ) -> None:
+    known = {item.hardware_id: item for item in _return_items(db, row.id)}
     for device_id, position_id, loan_id in devices:
+        item = known.get(device_id)
+        if item is not None:
+            # Inzwischen umgehängt: dieselbe Zeile, jetzt mit der neuen Herkunft und wieder offen
+            item.position_id, item.loan_id, item.state = position_id, loan_id, ITEM_OPEN
+            add_event(db, device_id, user, text)
+            continue
         db.add(
             InventoryReturnItem(
                 return_id=row.id, hardware_id=device_id, position_id=position_id, loan_id=loan_id
@@ -1843,12 +1849,12 @@ def start_return(
     request: Request, body: ReturnIn, user: Editor, access: AccessDep, db: DbDep
 ) -> ReturnOut:
     """Rückgabe von Hand, ausgehend von einer Stelle: alle Geräte der Person dort."""
+    lock_changes(db)
     position = db.get(InventoryPosition, body.position_id)
     if position is None:
         raise _invalid("Unbekannte Stelle")
     if not position.person_oid:
         raise _conflict("An dieser Stelle ist niemand eingetragen.")
-    lock_changes(db)
     existing = open_return(db, position.person_oid)
     if existing is not None:
         # Aus einem Personenwechsel: enthält nur die dort gewählten Geräte, der Rest kommt dazu
@@ -1919,9 +1925,9 @@ def update_return_item(
 @router.post("/returns/{return_id}/complete")
 def complete_return(request: Request, return_id: ObjectId, user: Editor, db: DbDep) -> ReturnOut:
     """Schließt ab: Zurückgegebene Geräte werden frei bzw. der Verleih zurückgetragen."""
+    # Kein Personenwechsel zwischendurch: Er entscheidet, wer an der Stelle steht
+    lock_changes(db)
     row = _return(db, return_id)
-    # Festhalten: Kommt gerade ein Gerät dazu, zählt es hier mit
-    db.refresh(row, with_for_update=True)
     if row.state != RETURN_OPEN:
         raise _conflict("Die Rückgabe ist schon abgeschlossen.")
     items = _return_items(db, row.id)

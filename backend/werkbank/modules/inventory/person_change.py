@@ -15,11 +15,11 @@ Entra hat keine Rückgabe; dort fragt die Werkbank nicht nach.
 """
 
 from collections.abc import Collection, Iterable
-from typing import Literal
+from typing import Annotated, Literal
 
 from fastapi import HTTPException
-from pydantic import BaseModel, Field
-from sqlalchemy import func, select
+from pydantic import AfterValidator, BaseModel, Field
+from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
 from werkbank.core.bulk import BulkId
@@ -54,6 +54,15 @@ class DeviceChoice(BaseModel):
     position_id: BulkId | None = None
 
 
+def _once(value: list[DeviceChoice]) -> list[DeviceChoice]:
+    if len({item.hardware_id for item in value}) != len(value):
+        raise ValueError("Je Gerät geht nur eine Entscheidung")
+    return value
+
+
+DeviceChoices = Annotated[list[DeviceChoice], Field(max_length=MAX_CHOICES), AfterValidator(_once)]
+
+
 class PositionRef(BaseModel):
     id: int
     number: str
@@ -80,19 +89,32 @@ class PositionDevices(PositionRef):
 
 
 def lock_changes(db: Session) -> None:
-    """Hält die Reihe bis zum Ende der Transaktion."""
+    """Hält die Reihe bis zum Ende der Transaktion.
+
+    Zuerst aufrufen, vor dem Lesen von Stellen und vor jeder anderen Sperre: So gilt der gelesene
+    Stand bis zum Speichern, und niemand wartet mit einer Sperre in der Hand auf die Reihe.
+    """
     db.execute(select(func.pg_advisory_xact_lock(func.hashtext(LOCK_NAME))))
 
 
 def in_return(db: Session, hardware_ids: Collection[int]) -> dict[int, str]:
-    """Nummer der offenen Rückgabe je Gerät."""
+    """Nummer der offenen Rückgabe je Gerät.
+
+    Nur wenn das Gerät noch dort ist, woher die Rückgabe es holt: Wer es von Hand umhängt, gibt
+    es der nächsten Person, und für die ist wieder zu entscheiden.
+    """
     if not hardware_ids:
         return {}
     rows = db.execute(
         select(InventoryReturnItem.hardware_id, InventoryReturn.number)
         .join(InventoryReturn, InventoryReturn.id == InventoryReturnItem.return_id)
+        .join(InventoryHardware, InventoryHardware.id == InventoryReturnItem.hardware_id)
         .where(
             InventoryReturn.state == "offen",
+            or_(
+                InventoryReturnItem.position_id == InventoryHardware.position_id,
+                InventoryReturnItem.loan_id.is_not(None),
+            ),
             InventoryReturnItem.hardware_id.in_(set(hardware_ids)),
         )
     ).all()
@@ -145,7 +167,7 @@ def devices_of(db: Session, positions: Iterable[InventoryPosition]) -> list[Posi
                 )
                 for device, kind in found[row.id]
             ],
-            others=[ref for ref in others[row.person_oid or ""] if ref.id != row.id],
+            others=[ref for ref in others.get(row.person_oid or "", []) if ref.id != row.id],
         )
         for row in rows.values()
         if row.id in found
@@ -155,10 +177,22 @@ def devices_of(db: Session, positions: Iterable[InventoryPosition]) -> list[Posi
 def undecided(
     db: Session, positions: Iterable[InventoryPosition], choices: Iterable[DeviceChoice]
 ) -> dict[int, list[str]]:
-    """Stellen, an denen noch eine Entscheidung fehlt, mit den Namen dieser Geräte."""
-    decided = {(item.hardware_id, item.person_oid.lower()) for item in choices}
+    """Stellen, an denen eine gültige Entscheidung fehlt, mit den Namen dieser Geräte.
+
+    Alle ``positions`` werden zusammen frei; dorthin geht deshalb nichts mit.
+    """
+    rows = list(positions)
+    leaving = {row.id for row in rows}
+    given = {item.hardware_id: item for item in choices}
     result: dict[int, list[str]] = {}
-    for entry in devices_of(db, positions):
+    for entry in devices_of(db, rows):
+        targets = {other.id for other in entry.others} - leaving
+        decided = {
+            (item.hardware_id, item.person_oid.lower())
+            for device in entry.devices
+            if (item := given.get(device.id)) is not None
+            and (item.action != ALONG or item.position_id in targets)
+        }
         missing = [
             device.name
             for device in entry.devices
@@ -199,18 +233,23 @@ def change_person(
     Person beim Umsetzen, dann gilt „mit“ für sie. ``leaving``: Stellen, die im selben Vorgang
     auch frei werden; dorthin geht nichts mit. Liefert die Zahl der Geräte je Entscheidung.
     """
-    if not position.person_oid or position.person_oid == (new_oid or "").lower():
-        return {}
     from werkbank.modules.inventory.api import STATUS_RETIRED, add_event, position_label
     from werkbank.modules.inventory.issues import return_devices
 
-    old_oid, old_name = position.person_oid, position.person_name or "die Person"
+    seen = (position.person_oid, position.person_text)
     db.flush()
     lock_changes(db)
-    # Stand nach dem Warten: Ein gleichzeitiger Wechsel gilt schon
-    db.refresh(position, with_for_update={"key_share": True})
-    if position.person_oid != old_oid:
+    # Stand nach dem Warten: Ein gleichzeitiger Wechsel oder ein Löschen gilt schon
+    row = db.get(
+        InventoryPosition, position.id, with_for_update={"key_share": True}, populate_existing=True
+    )
+    if row is None:
+        raise HTTPException(status_code=409, detail="Die Stelle gibt es nicht mehr.")
+    if (row.person_oid, row.person_text) != seen:
         raise _stale()
+    if not row.person_oid or row.person_oid == (new_oid or "").lower():
+        return {}
+    old_oid, old_name = row.person_oid, row.person_name or "die Person"
     devices = list(
         db.scalars(
             select(InventoryHardware)

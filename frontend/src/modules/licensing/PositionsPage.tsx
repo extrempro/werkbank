@@ -36,6 +36,7 @@ import { useSearchParam } from "../../router";
 import { positionPath, type Person } from "../inventory/api";
 import {
   deviceProblems,
+  DevicesError,
   devicesPart,
   PersonDevices,
   useLeavingDevices,
@@ -309,6 +310,7 @@ function PositionEditor({
       (problem: unknown) => {
         setBusy(false);
         setError(errorText(problem, "Die Stelle konnte nicht gespeichert werden."));
+        leaving.reload();
       },
     );
   };
@@ -509,9 +511,10 @@ function PositionEditor({
               </span>
             </label>
           </fieldset>
-          {(error ?? leaving.error) && (
+          <DevicesError error={leaving.error} reload={leaving.reload} />
+          {error && (
             <p role="alert" className="hint-box hint-bad">
-              {error ?? leaving.error}
+              {error}
             </p>
           )}
           <div className="actions">
@@ -1231,11 +1234,7 @@ export function PositionsPage() {
                     disabled={bulkBusy}
                   />
                 )}
-                {bulkLeaving.error && (
-                  <p role="alert" className="hint-box hint-bad">
-                    {bulkLeaving.error}
-                  </p>
-                )}
+                <DevicesError error={bulkLeaving.error} reload={bulkLeaving.reload} />
               </div>
             )}
           </div>

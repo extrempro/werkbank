@@ -34,11 +34,11 @@ from werkbank.modules.inventory.people import (
     get_people_finder,
 )
 from werkbank.modules.inventory.person_change import (
-    MAX_CHOICES,
-    DeviceChoice,
+    DeviceChoices,
     PositionDevices,
     change_person,
     devices_of,
+    lock_changes,
 )
 from werkbank.modules.inventory.personnel_list import KEEP, last_list_at, list_status, usage
 from werkbank.modules.inventory.staff import (
@@ -464,7 +464,7 @@ class PositionIn(BaseModel):
     # Steht absichtlich nicht in der Personalliste; None: unverändert
     outside_list: bool | None = None
     # Beim Wechsel der Person: was je Gerät im IT-Bestand passiert (`person_change`)
-    devices: list[DeviceChoice] = Field(default=[], max_length=MAX_CHOICES)
+    devices: DeviceChoices = []
 
     @field_validator("title", "staff_group", "group_label", "person_text", "note")
     @classmethod
@@ -771,6 +771,7 @@ def read_position_devices(body: DevicesIn, user: Manager, db: DbDep) -> list[Pos
 def update_position(
     request: Request, position_id: PositionId, body: PositionIn, user: Manager, db: DbDep
 ) -> PositionDetailOut:
+    lock_changes(db)
     # Festhalten: Ein gleichzeitiges Löschen wartet und sieht danach, was hier geplant wurde
     row = db.get(LicPosition, position_id, with_for_update=KEEP)
     if row is None:
