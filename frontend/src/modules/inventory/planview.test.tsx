@@ -1,0 +1,240 @@
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { navigate } from "../../router";
+import { splitRoomName, type Floor, type FloorSpot, type Room } from "./api";
+import { LocationsPage } from "./LocationsPage";
+import { planSpots, PlanView, tagCorner } from "./PlanView";
+
+vi.mock("../../router", () => ({ navigate: vi.fn(), useSearchParam: () => "" }));
+
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+  vi.mocked(navigate).mockClear();
+  window.localStorage.clear();
+});
+
+function room(id: number, name: string, extra: Partial<Room> = {}): Room {
+  return {
+    id,
+    name,
+    description: "",
+    x: 10,
+    y: 10,
+    w: 20,
+    h: 20,
+    hardware: 0,
+    workplaces: 0,
+    workplaces_free: 0,
+    people: [],
+    ...extra,
+  };
+}
+
+function spot(id: number, x: number, y: number, extra: Partial<FloorSpot> = {}): FloorSpot {
+  return {
+    id,
+    number: `AP-00${id}`,
+    room_id: 9,
+    x,
+    y,
+    shared: false,
+    positions: [{ number: "ST-004", name: "Einkauf", person_name: "Alex Beispiel" }],
+    hardware: [],
+    hardware_more: 0,
+    ...extra,
+  };
+}
+
+const floor: Floor = {
+  id: 4,
+  name: "Erdgeschoss",
+  position: 0,
+  section_id: 3,
+  section: "Bauteil A",
+  site_id: 2,
+  site: "Haus Nord",
+  city_id: 1,
+  city: "Musterstadt",
+  plan: { url: "/plan", width: 1000, height: 1000, rotation: 0 },
+  rooms: [
+    room(9, "2.14 - Lager", { workplaces: 2, workplaces_free: 1 }),
+    room(10, "Teeküche", { x: 50 }),
+  ],
+  workplaces: [spot(1, 15, 15), spot(2, 18, 15, { positions: [] })],
+};
+
+describe("Raumname in Nummer und Nutzung", () => {
+  it("trennt nur, wenn vorn eine Nummer mit Strich oder Doppelpunkt steht", () => {
+    expect(splitRoomName("2.14 - Lager")).toEqual({ number: "2.14", description: "Lager" });
+    expect(splitRoomName("R.205a – Kleine Werkstatt")).toEqual({
+      number: "R.205a",
+      description: "Kleine Werkstatt",
+    });
+    expect(splitRoomName("Raum 12: Technik")).toEqual({
+      number: "Raum 12",
+      description: "Technik",
+    });
+    for (const name of ["Lager", "2.14", "2.14 Lager", "Flur 2 - Nord", "201 - 203", "201-A"]) {
+      expect(splitRoomName(name), name).toBeNull();
+    }
+  });
+});
+
+describe("Grundriss: Raumschild", () => {
+  it("zeigt nur die Nummer, der ganze Name bleibt für Screenreader", () => {
+    render(<PlanView floor={floor} selectedId={null} label="Grundriss" />);
+    expect(screen.getByRole("button", { name: "2.14 - Lager" })).toHaveTextContent(/^2\.14$/);
+    expect(screen.getByRole("button", { name: "Teeküche" })).toHaveTextContent("Teeküche");
+  });
+
+  it("weicht den Arbeitsplätzen aus", () => {
+    const rect = { x: 10, y: 10, w: 20, h: 20 };
+    expect(tagCorner(rect, [])).toBe("lo");
+    expect(tagCorner(rect, [{ x: 15, y: 13 }])).toBe("ro");
+    expect(
+      tagCorner(rect, [
+        { x: 15, y: 13 },
+        { x: 25, y: 13 },
+      ]),
+    ).toBe("lu");
+  });
+
+  it("zeigt mit der Maus Name und Belegung des Raums", () => {
+    render(<PlanView floor={floor} selectedId={null} label="Grundriss" />);
+    const box = screen.getByRole("button", { name: "2.14 - Lager" }).parentElement!;
+    fireEvent.pointerEnter(box, { pointerType: "mouse" });
+    expect(screen.getByText("1 von 2 Arbeitsplätzen belegt")).toBeInTheDocument();
+    fireEvent.pointerLeave(box, { pointerType: "mouse" });
+    expect(screen.queryByText("1 von 2 Arbeitsplätzen belegt")).toBeNull();
+  });
+});
+
+describe("Grundriss: Arbeitsplätze", () => {
+  const show = () => {
+    const view = render(
+      <PlanView floor={floor} selectedId={null} spots={planSpots(floor)} label="Grundriss" />,
+    );
+    return view.container;
+  };
+
+  it("öffnet mit der Maus direkt und kennzeichnet freie Plätze", () => {
+    show();
+    const first = screen.getByRole("button", { name: /^AP-001/ });
+    fireEvent.pointerDown(first, { pointerType: "mouse" });
+    fireEvent.click(first);
+    expect(navigate).toHaveBeenCalledWith("/bestand/arbeitsplaetze/1");
+    expect(first).not.toHaveClass("plan-spot-free");
+    expect(screen.getByRole("button", { name: /^AP-002/ })).toHaveClass("plan-spot-free");
+  });
+
+  it("zählt Pool-Arbeitsplätze nie als frei", () => {
+    const [entry] = planSpots({
+      ...floor,
+      workplaces: [spot(3, 15, 15, { positions: [], pool: true })],
+    });
+    expect(entry?.free).toBe(false);
+    expect(entry?.title).toContain("Pool");
+  });
+
+  it("zeigt beim Antippen das Info-Fenster mit Knopf und schließt es daneben", () => {
+    show();
+    const first = screen.getByRole("button", { name: /^AP-001/ });
+    fireEvent.pointerDown(first, { pointerType: "touch" });
+    fireEvent.click(first);
+    expect(navigate).not.toHaveBeenCalled();
+    const link = screen.getByRole("link", { name: "Arbeitsplatz öffnen" });
+    expect(link).toHaveAttribute("href", "/bestand/arbeitsplaetze/1");
+    // Der Fokus wechselt vor dem Klick zum Knopf: Das Fenster muss stehen bleiben
+    fireEvent.blur(first);
+    fireEvent.pointerDown(link, { pointerType: "touch" });
+    expect(screen.getByRole("link", { name: "Arbeitsplatz öffnen" })).toBeInTheDocument();
+    fireEvent.pointerDown(document.body, { pointerType: "touch" });
+    expect(screen.queryByRole("link", { name: "Arbeitsplatz öffnen" })).toBeNull();
+  });
+
+  it("nimmt bei dichten Plätzen den nächsten zum Finger", () => {
+    show();
+    screen.getByRole("group", { name: "Grundriss" }).getBoundingClientRect = () =>
+      ({ left: 0, top: 0, width: 500, height: 500, right: 500, bottom: 500 }) as DOMRect;
+    // Getroffen wird die Fläche von AP-002 (90 px), der Finger liegt aber näher an AP-001 (75 px)
+    const second = screen.getByRole("button", { name: /^AP-002/ });
+    fireEvent.pointerDown(second, { pointerType: "touch" });
+    fireEvent.click(second, { clientX: 78, clientY: 75 });
+    expect(screen.getByRole("link", { name: "Arbeitsplatz öffnen" })).toHaveAttribute(
+      "href",
+      "/bestand/arbeitsplaetze/1",
+    );
+  });
+});
+
+describe("Standorte: Nummer und Nutzung trennen, Plätze ausblenden", () => {
+  const tree = { cities: [{ id: 1, name: "Musterstadt", sites: [] }] };
+  const after: Floor = {
+    ...floor,
+    rooms: [room(9, "2.14", { description: "Lager" }), room(10, "Teeküche", { x: 50 })],
+  };
+
+  function stub() {
+    const calls: string[] = [];
+    let done = false;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string, init?: RequestInit) => {
+        const key = `${init?.method ?? "GET"} ${url}`;
+        calls.push(key);
+        const body: Record<string, unknown> = {
+          "GET /api/inventory/locations": tree,
+          "GET /api/inventory/floors/4": done ? after : floor,
+          "GET /api/inventory/floors/4/rooms/split": {
+            total: 2,
+            affected: 1,
+            groups: [
+              { kind: "aendern", count: 1, reason: "" },
+              { kind: "nicht_moeglich", count: 1, reason: "vorn steht keine Nummer" },
+            ],
+            samples: [{ id: 9, title: "2.14", before: "2.14 - Lager", after: "2.14 · Lager" }],
+          },
+          "POST /api/inventory/floors/4/rooms/split": { affected: 1, unchanged: 0, skipped: 1 },
+        };
+        if (key.startsWith("POST")) {
+          done = true;
+        }
+        return key in body
+          ? new Response(JSON.stringify(body[key]), { status: 200 })
+          : new Response("{}", { status: 404 });
+      }),
+    );
+    return calls;
+  }
+  it("zeigt die Vorschau, ändert erst nach dem Bestätigen und meldet das Ergebnis", async () => {
+    const calls = stub();
+    render(<LocationsPage floorId={4} roomId={null} roles={["Bestand.Editor"]} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Aufteilung ansehen" }));
+    const dialog = await screen.findByRole("alertdialog");
+    expect(within(dialog).getByText("2.14 · Lager")).toBeInTheDocument();
+    expect(calls.some((call) => call.startsWith("POST"))).toBe(false);
+    fireEvent.click(within(dialog).getByRole("button", { name: "1 Raum ändern" }));
+    expect(
+      await screen.findByText("Bei 1 Raum sind Nummer und Nutzung getrennt."),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Aufteilung ansehen" })).toBeNull();
+  });
+
+  it("bietet Lesern die Aufteilung nicht an", async () => {
+    stub();
+    render(<LocationsPage floorId={4} roomId={null} roles={["Bestand.Reader"]} />);
+    await screen.findByRole("group", { name: "Grundriss Erdgeschoss" });
+    expect(screen.queryByRole("button", { name: "Aufteilung ansehen" })).toBeNull();
+  });
+
+  it("blendet Arbeitsplätze aus und merkt sich das", async () => {
+    stub();
+    render(<LocationsPage floorId={4} roomId={null} roles={["Bestand.Reader"]} />);
+    const box = await screen.findByRole("checkbox", { name: "Arbeitsplätze zeigen" });
+    expect(screen.getByRole("button", { name: /^AP-001/ })).toBeInTheDocument();
+    fireEvent.click(box);
+    await waitFor(() => expect(screen.queryByRole("button", { name: /^AP-001/ })).toBeNull());
+    expect(window.localStorage.getItem("werkbank-grundriss-plaetze")).toBe("aus");
+  });
+});

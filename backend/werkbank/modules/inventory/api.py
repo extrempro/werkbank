@@ -513,12 +513,21 @@ def _names(db: Session) -> tuple[dict[int, str], dict[int, tuple[str, str]]]:
 def _places(db: Session) -> dict[int, str]:
     """Kurztext je Raum für die Liste."""
     rows = db.execute(
-        select(InventoryRoom.id, InventoryRoom.name, InventoryFloor.name, InventorySite.name)
+        select(
+            InventoryRoom.id,
+            InventoryRoom.name,
+            InventoryRoom.description,
+            InventoryFloor.name,
+            InventorySite.name,
+        )
         .join(InventoryFloor, InventoryFloor.id == InventoryRoom.floor_id)
         .join(InventorySection, InventorySection.id == InventoryFloor.section_id)
         .join(InventorySite, InventorySite.id == InventorySection.site_id)
     ).all()
-    return {room_id: f"{room} · {site}, {floor}" for room_id, room, floor, site in rows}
+    return {
+        room_id: f"{f'{room} {description}'.strip()} · {site}, {floor}"
+        for room_id, room, description, floor, site in rows
+    }
 
 
 def _linked(row: InventoryHardware | None) -> LinkedDevice | None:

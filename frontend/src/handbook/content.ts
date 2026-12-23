@@ -2620,7 +2620,7 @@ export const AREAS: readonly Area[] = [
               },
               {
                 kind: "hint",
-                text: "Fährst du mit der Maus über einen Platz, siehst du Stellen, Personen und Hardware des Arbeitsplatzes; ein Klick öffnet ihn. Auf Tablet und Handy öffnet das erste Antippen das Info-Fenster, das zweite den Arbeitsplatz. Die Plätze siehst du auch unter „Standorte“. Wechselt der Arbeitsplatz den Raum, entfällt der Platz und du setzt ihn neu. Den Platz setzen dürfen nur Bearbeiterinnen und Bearbeiter des IT-Bestands.",
+                text: "Fährst du mit der Maus über einen Platz, siehst du Stellen, Personen und Hardware des Arbeitsplatzes; ein Klick öffnet ihn. Auf Tablet und Handy öffnet das Antippen ein Info-Fenster; mit „Arbeitsplatz öffnen“ kommst du zum Arbeitsplatz. Die Plätze siehst du auch unter „Standorte“. Wechselt der Arbeitsplatz den Raum, entfällt der Platz und du setzt ihn neu. Den Platz setzen dürfen nur Bearbeiterinnen und Bearbeiter des IT-Bestands.",
               },
             ],
             links: [{ to: "/bestand/arbeitsplaetze", label: "Zu den Arbeitsplätzen" }],
@@ -2635,7 +2635,11 @@ export const AREAS: readonly Area[] = [
               },
               {
                 kind: "text",
-                text: "Rechts steht immer genau das, was du gewählt hast: Bei einer Stadt, einem Standort oder Abschnitt siehst du, was darunter liegt. Bei einer Etage siehst du den Grundriss und daneben die Räume: je Raum der Name, darunter Nutzung oder Beschreibung und die belegten Arbeitsplätze (freie Plätze stehen extra da), rechts die Zahl der Geräte. Über „Raum suchen“ findest du Räume nach Name, Beschreibung oder Person, über „Zeigen“ nur Räume mit freien Plätzen, mit Geräten oder ohne Geräte. Ab 13 Räumen ordnet die Werkbank sie nach dem Anfang der Raumnummer in Gruppen, zum Beispiel „Räume 200–299“; jede Gruppe lässt sich zuklappen. Wählst du einen Raum, stehen seine Angaben und Arbeitsplätze neben dem Grundriss; „Alle Räume“ führt zurück. Der Pfad über dem Titel ist anklickbar.",
+                text: "Rechts steht immer genau das, was du gewählt hast: Bei einer Stadt, einem Standort oder Abschnitt siehst du, was darunter liegt. Bei einer Etage siehst du den Grundriss und daneben oder darunter die Räume: je Raum der Name, darunter Nutzung oder Beschreibung und die belegten Arbeitsplätze (freie Plätze stehen extra da), rechts die Zahl der Geräte. Über „Raum suchen“ findest du Räume nach Name, Beschreibung oder Person, über „Zeigen“ nur Räume mit freien Plätzen, mit Geräten oder ohne Geräte. Ab 13 Räumen ordnet die Werkbank sie nach dem Anfang der Raumnummer in Gruppen, zum Beispiel „Räume 200–299“; jede Gruppe lässt sich zuklappen. Wählst du einen Raum, stehen dort seine Angaben und Arbeitsplätze, ein Klick auf die Zeile öffnet den Arbeitsplatz; „Alle Räume“ führt zurück. Der Pfad über dem Titel ist anklickbar.",
+              },
+              {
+                kind: "text",
+                text: "Im Grundriss steht am Raum nur die Nummer. Zeigst du mit der Maus auf einen Raum, siehst du den ganzen Namen, die Nutzung und die belegten Arbeitsplätze. Ein Punkt ist ein belegter Arbeitsplatz oder ein Pool-Arbeitsplatz, ein Ring ein freier. Mit „Arbeitsplätze zeigen“ blendest du sie aus und wieder ein; dein Browser merkt sich die Wahl.",
               },
               {
                 kind: "hint",
@@ -2655,6 +2659,10 @@ export const AREAS: readonly Area[] = [
                   "Räume verschiebst du durch Ziehen; der Griff unten rechts ändert die Größe. Ohne Maus wählst du den Raum und trägst die Lage in Prozent ein.",
                   "Tippe auf „Fertig“.",
                 ],
+              },
+              {
+                kind: "text",
+                text: "Steht die Nutzung noch im Namen, zum Beispiel „2.14 - Lager“, zeigt die Etage einen Hinweis. Mit „Aufteilung ansehen“ siehst du für alle Räume, was sich ändert; nach dem Bestätigen heißt der Raum „2.14“ und „Lager“ steht als Beschreibung daran. Räume, bei denen es nicht eindeutig geht, bleiben unverändert. Arbeitsplätze und Geräte bleiben, wo sie sind.",
               },
               {
                 kind: "text",
