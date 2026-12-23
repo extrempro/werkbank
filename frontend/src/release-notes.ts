@@ -40,6 +40,19 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.307.4",
+    date: "2026-12-23",
+    summary: "Im IT-Budget sind Abstände einheitlicher.",
+    sections: [
+      {
+        area: "IT-Budget",
+        entries: [
+          "Abstände in Übersicht, Karten, Legenden, Beträgen, Vorschlägen und Aufgaben folgen jetzt einheitlichen Stufen. Einiges steht dadurch etwas luftiger.",
+        ],
+      },
+    ],
+  },
+  {
     version: "0.307.3",
     date: "2026-12-23",
     summary: "In Doku und IT-Projekten sind Abstände einheitlicher.",
