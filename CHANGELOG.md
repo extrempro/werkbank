@@ -4,6 +4,23 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.309.0] – 2026-12-23
+
+### Hinzugefügt
+
+- **Standorte: Nummer und Nutzung trennen.** Steht beides im Namen des Raums („2.14 - Lager“), bietet die Etage `Bestand.Editor` „Aufteilung ansehen“: Vorschau aller Räume, dann wird die Nummer der Name und der Rest die Beschreibung. `GET/POST /api/inventory/floors/{id}/rooms/split`, ein Audit-Eintrag je Vorgang (`bestand.raeume_getrennt`).
+- **Grundriss: Arbeitsplätze ausblenden** („Arbeitsplätze zeigen“, gemerkt im Browser) und Legende belegt/frei; freie Arbeitsplätze als Ring.
+
+### Geändert
+
+- **Grundriss ruhiger:** Am Raum steht nur die Nummer auf einem deckenden Schild in einer Ecke ohne Arbeitsplatz, der ganze Name im Info-Fenster und für Screenreader; dünnere Linien, hellere Flächen. Die Raumliste steht nur neben dem Grundriss, wenn dieser dabei groß genug bleibt, sonst darunter.
+- **Arbeitsplätze im Grundriss:** Mit dem Finger öffnet das Antippen ein Info-Fenster mit dem Knopf „Arbeitsplatz öffnen“; größere Trefferfläche, bei dicht liegenden Plätzen gilt der nächste. Am Raum führt die ganze Zeile zum Arbeitsplatz.
+- **Suche:** Räume und Arbeitsplätze auch über die Beschreibung des Raums (Schnellsuche, Baum, Auswahl mit Suche, Doku-Verweise).
+
+### Behoben
+
+- Räume mit demselben Namen gleichzeitig anzulegen oder umzubenennen ergibt eine verständliche Meldung (409) statt eines Serverfehlers.
+
 ## [0.308.1] – 2026-12-23
 
 ### Geändert
