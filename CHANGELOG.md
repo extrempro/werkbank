@@ -4,6 +4,28 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.313.0] – 2026-12-23
+
+### Hinzugefügt
+
+- **IT-Budget: Beleg beim Erfassen.** Die PDF lässt sich schon in der Rechnungsmaske wählen und steht als Vorschau daneben (Blättern, Vergrößern; pdf.js im Browser, CSP unverändert). Hochgeladen wird sie nach dem Speichern; schlägt nur das fehl, bleibt die Rechnung gespeichert, und die Seite nennt den Grund.
+- **IT-Budget: „Anlegen und nächsten eintragen“** für mehrere Budgetposten nacheinander.
+- **Bausteine:** `components/FormDialog.tsx` (Maske im Dialog) und `components/PdfPreview.tsx`; Regeln in `docs/design.md`, Abschnitt „Masken im Dialog“.
+
+### Geändert
+
+- **IT-Budget: Budgetposten und Rechnungen werden in einem eigenen Dialog angelegt und bearbeitet** statt in der Ansicht rechts. „Rechnung erfassen“ am Posten und „Sammelrechnung“ öffnen den Dialog direkt über der Liste der Budgetposten; Links mit `?neu=1&posten=` gehen weiter. Planart als Knopfleiste im Abschnitt „Zuordnen“, seltenere Angaben einer Position unter „Weitere Angaben“, Summe und Abgleich fest neben den Knöpfen. Mit Eingaben fragt der Dialog vor dem Schließen nach; der eigene Kasten vor dem Wechsel zu den Tags entfällt zugunsten von „Seite verlassen?“.
+- **`ComboField`:** Esc schließt bei offener Trefferliste nur diese, nicht auch den Dialog darum herum.
+
+### Behoben
+
+- **IT-Monitoring › FortiGate:** Zertifikate mit nicht lesbarem Namen ergeben beim Abrufen die Meldung „Das Gerät zeigt kein lesbares Zertifikat.“ statt eines Serverfehlers.
+- **Dokumentation:** Codeblöcke über 20.000 Zeichen bleiben einfarbig (`HIGHLIGHT_MAX`), damit Seiten mit sehr langem Code flüssig bleiben. Text und „Kopieren“ sind unverändert.
+
+### Tests
+
+- **Angemeldeter Sicherheitsscan (ZAP) in der CI zuverlässig:** Der Spider klickte manchmal auf „Abmelden“ und beendete damit die Sitzung, mit der er prüft; die Ausnahme für diese Adresse wirkt in seinem Browser nicht. Das Sitzungs-Cookie geht jetzt an jede Adresse außer `/auth/logout`. ZAP bekommt einen festen Port, weil ein belegter Zufallsport den Scan ohne Bericht enden ließ; startet ZAP trotzdem nicht, gibt es höchstens zwei neue Versuche. Umfang und Regeln sind unverändert, ebenso die Grenze von 60 Sekunden für die benutzte Sitzung ([Nachweis](docs/security/asvs-l2.md)).
+
 ## [0.312.0] – 2026-12-23
 
 ### Hinzugefügt

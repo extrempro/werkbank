@@ -40,6 +40,47 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.313.0",
+    date: "2026-12-23",
+    summary: "Budgetposten und Rechnungen trägst du jetzt in einem eigenen Fenster ein.",
+    sections: [
+      {
+        area: "IT-Budget",
+        entries: [
+          "„Posten hinzufügen“, „Rechnung erfassen“ und „Bearbeiten“ öffnen ein Fenster über der Liste. Darin ist mehr Platz, die Knöpfe bleiben immer sichtbar, und die Liste steht danach noch da, wo du warst.",
+          "Den Beleg wählst du gleich beim Erfassen der Rechnung. Die PDF steht als Vorschau neben den Feldern, du kannst blättern und vergrößern.",
+          "Mehrere Budgetposten nacheinander: „Anlegen und nächsten eintragen“ lässt das Fenster offen.",
+          "„Rechnung erfassen“ am Budgetposten und „Sammelrechnung“ öffnen das Fenster direkt über der Liste der Budgetposten.",
+          "Hast du schon etwas eingetragen, fragt die Werkbank nach, bevor das Fenster schließt.",
+        ],
+        images: [
+          {
+            file: "0.313.0-rechnung-vorher.webp",
+            alt: "Rechnung erfassen in der schmalen Ansicht rechts neben der Liste der Rechnungen",
+            label: "Vorher",
+          },
+          {
+            file: "0.313.0-rechnung-nachher.webp",
+            alt: "Rechnung erfassen in einem Fenster über der Liste: links der Beleg mit Vorschau, rechts Angaben vom Beleg und Verteilung auf Budgetposten, unten Knöpfe und Summe",
+            label: "Nachher",
+          },
+        ],
+      },
+      {
+        area: "IT-Monitoring",
+        entries: [
+          "Lässt sich das Zertifikat einer FortiGate nicht lesen, sagt dir das jetzt eine verständliche Meldung.",
+        ],
+      },
+      {
+        area: "Dokumentation",
+        entries: [
+          "Seiten mit sehr langen Codeblöcken bleiben flüssig: Ab 20.000 Zeichen steht der Code in einer Farbe.",
+        ],
+      },
+    ],
+  },
+  {
     version: "0.312.0",
     date: "2026-12-23",
     summary: "Software: Ein Kontingent kann jetzt seiner Gruppe in Entra folgen.",

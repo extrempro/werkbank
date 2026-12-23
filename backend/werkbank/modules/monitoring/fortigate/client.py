@@ -183,16 +183,17 @@ def fingerprint_text(sha256: str) -> str:
 def cert_info(pem: str) -> CertInfo:
     try:
         cert = x509.load_pem_x509_certificate(pem.encode())
+        # Namen liest cryptography erst beim Zugriff, auch dabei kann es am Format scheitern
+        return CertInfo(
+            pem=pem,
+            sha256=cert.fingerprint(hashes.SHA256()).hex(),
+            subject=cert.subject.rfc4514_string()[:300],
+            issuer=cert.issuer.rfc4514_string()[:300],
+            not_before=cert.not_valid_before_utc,
+            not_after=cert.not_valid_after_utc,
+        )
     except ValueError as error:
         raise FortiGateError("Das Gerät zeigt kein lesbares Zertifikat.") from error
-    return CertInfo(
-        pem=pem,
-        sha256=cert.fingerprint(hashes.SHA256()).hex(),
-        subject=cert.subject.rfc4514_string()[:300],
-        issuer=cert.issuer.rfc4514_string()[:300],
-        not_before=cert.not_valid_before_utc,
-        not_after=cert.not_valid_after_utc,
-    )
 
 
 def fetch_certificate(url: str) -> CertInfo:

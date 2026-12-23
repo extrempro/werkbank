@@ -11,15 +11,7 @@ import {
 import { ColumnResetButton, useColumnResize } from "../../components/ColumnResize";
 import { rowLink } from "../../components/rowLink";
 import { InfoTip } from "../../components/InfoTip";
-import {
-  useEffect,
-  useRef,
-  useState,
-  type CSSProperties,
-  type FormEvent,
-  type MouseEvent,
-  type ReactNode,
-} from "react";
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { errorText } from "../../api";
 import { FilterBar } from "../../components/FilterBar";
 import {
@@ -34,23 +26,19 @@ import {
 } from "../../components/SortGroup";
 import { Link } from "../../components/Link";
 import { SplitHandle, useSplit } from "../../components/SplitHandle";
-import {
-  BUDGET_ACCOUNTS_PATH,
-  BUDGET_ITEMS_PATH,
-  BUDGET_SETTINGS_PATH,
-  BUDGET_STATISTICS_PATH,
-} from "../../navigation";
+import { BUDGET_ACCOUNTS_PATH, BUDGET_ITEMS_PATH, BUDGET_STATISTICS_PATH } from "../../navigation";
 import { navigate, useSearchParam } from "../../router";
 import {
   BUDGET_EDITOR_ROLES,
   BUDGET_MANAGER_ROLE,
   closeItem,
-  createItem,
   deleteItem,
   fetchAccounts,
   fetchBudgetOverview,
   fetchContracts,
   fetchInvoices,
+  fetchInvoiceSuggestion,
+  fetchItems,
   fetchPartners,
   fetchTags,
   formatBudgetDay,
@@ -62,20 +50,17 @@ import {
   PLAN_TYPE_LABELS,
   PLAN_TYPE_TONES,
   PLAN_TYPES,
-  suggestPlanType,
-  TAGS_MAX,
   rememberedYear,
   rememberYear,
   reopenItem,
   runtimeText,
-  updateItem,
   type Account,
   type Contract,
   type Invoice,
+  type InvoiceSuggestion,
   type Item,
   type ItemRow,
   type ItemStatus,
-  type ItemUpdate,
   type Overview,
   type Partner,
   type PlanType,
@@ -86,24 +71,15 @@ import {
   type ItemBulk,
   type ItemBulkField,
 } from "./api";
-import { DeleteButton, FormStep, ReadOnlyNote } from "./shared";
-import { AmountFields, amountValue, readAmount, type AmountValue } from "./AmountFields";
+import { DeleteButton, ReadOnlyNote } from "./shared";
+import { InvoiceDialog, invoiceSavedMessage } from "./InvoiceDialog";
+import { ItemDialog } from "./ItemDialog";
 import { fetchProjectChoices, projectPath, type ProjectChoice } from "../projects/api";
 import { Feedback } from "../../components/Feedback";
-import { ListPicker } from "../inventory/LookupPicker";
-import {
-  ChoiceCards,
-  ErrorSummary,
-  Field,
-  problemFor,
-  RequiredNote,
-  type Problem,
-} from "../../components/Field";
-import { ListChoice } from "../../components/ListChoice";
+import { Field } from "../../components/Field";
 import {
   contractPath,
   CopyLinkBar,
-  invoiceFromItemsPath,
   invoicePath,
   itemPath,
   LinkedBlock,
@@ -113,19 +89,6 @@ import {
   type LinkedEntry,
 } from "./links";
 import { Icon } from "../../components/Icon";
-
-/** Kurze Erklärung je Planart in der Maske. */
-const PLAN_TYPE_HINTS: Record<PlanType, string> = {
-  fix: "Läuft jedes Jahr wieder, z. B. aus einem Vertrag.",
-  geplant: "Im Voraus für das Jahr eingeplant.",
-  ungeplant: "Im laufenden Jahr dazugekommen, nicht eingeplant.",
-};
-
-function planReason(type: PlanType): string {
-  if (type === "fix") return "mit Vertrag oder über mehrere Jahre";
-  if (type === "geplant") return "einmalig in einem künftigen Jahr";
-  return "einmalig im laufenden Jahr";
-}
 
 /** Planart im gezeigten Geschäftsjahr (läuft ein Posten weiter, ab dem zweiten Jahr Fixkosten). */
 function rowPlanType(row: ItemRow): PlanType {
@@ -161,512 +124,6 @@ export function StatusPill({ status }: { status: ItemStatus | null | undefined }
   );
 }
 
-type Runtime = "einmalig" | "bis" | "offen";
-
-const RUNTIMES: { value: Runtime; label: string }[] = [
-  { value: "einmalig", label: "Einmalig" },
-  { value: "bis", label: "Mehrere Jahre" },
-  { value: "offen", label: "Bis auf Weiteres" },
-];
-
-interface FormProps {
-  /** null: neuen Budgetposten anlegen. */
-  item: Item | null;
-  accounts: Account[];
-  /** Verträge zur Auswahl; ein Posten hat höchstens einen. */
-  contracts: Contract[];
-  /** IT-Projekte zur Auswahl; ein Posten gehört höchstens zu einem. */
-  projects: ProjectChoice[];
-  /** Partner zur Auswahl (Pflicht am Posten). */
-  partners: Partner[];
-  /** Die Liste der Tags, aus der der Posten wählt. */
-  knownTags: TagCount[];
-  /** Darf die Liste der Tags pflegen (Budgetverwalter): zeigt den Weg dorthin. */
-  canManageTags: boolean;
-  /** Wählbare Geschäftsjahre, aufsteigend. */
-  years: { year: number; name: string }[];
-  /** Vorgabe für den Beginn eines neuen Postens: das gerade gezeigte Geschäftsjahr. */
-  defaultYear: number;
-  /** Das laufende Geschäftsjahr (für den Vorschlag der Planart). */
-  currentYear: number;
-  yearLabel: string;
-  onSaved: (item: Item) => void;
-  onCancel: () => void;
-}
-
-/** Maske für einen Budgetposten in drei Abschnitten: was und bei wem, Kosten und Laufzeit,
- *  Verknüpfen. Steht in der Ansicht rechts neben der Tabelle. */
-function ItemForm({
-  item,
-  accounts,
-  contracts,
-  projects,
-  partners,
-  knownTags,
-  canManageTags,
-  years,
-  defaultYear,
-  currentYear,
-  yearLabel,
-  onSaved,
-  onCancel,
-}: FormProps) {
-  const heading = useRef<HTMLHeadingElement>(null);
-  useEffect(() => heading.current?.focus(), []);
-  const [accountId, setAccountId] = useState(item ? String(item.account_id) : "");
-  const [partnerId, setPartnerId] = useState(item?.partner_id ? String(item.partner_id) : "");
-  // Stillgelegte Partner nur, wenn der Posten sie schon hat.
-  const partnerChoices = partners.filter((entry) => entry.active || entry.id === item?.partner_id);
-  const [name, setName] = useState(item?.name ?? "");
-  const [cost, setCost] = useState<AmountValue>(
-    item ? amountValue(item.net_cents, item.tax_rate_bp) : amountValue(null),
-  );
-  const [start, setStart] = useState(String(item?.start_year ?? defaultYear));
-  const [runtime, setRuntime] = useState<Runtime>(
-    !item || item.end_year === item.start_year
-      ? "einmalig"
-      : item.end_year === null
-        ? "offen"
-        : "bis",
-  );
-  const [end, setEnd] = useState(item?.end_year ? String(item.end_year) : "");
-  const [contractId, setContractId] = useState(item?.contract_id ? String(item.contract_id) : "");
-  const [projectId, setProjectId] = useState(item?.project_id ? String(item.project_id) : "");
-  // Abgeschlossene Projekte stehen nur zur Wahl, wenn der Posten schon dazugehört.
-  const projectChoices = projects.filter(
-    (entry) => entry.status !== "abgeschlossen" || entry.id === item?.project_id,
-  );
-  const [note, setNote] = useState(item?.note ?? "");
-  const [tags, setTags] = useState<string[]>(item?.tags ?? []);
-  const [active, setActive] = useState(item?.active ?? true);
-  // Planart: beim neuen Posten folgt sie dem Vorschlag, bis du selbst eine wählst.
-  const [planType, setPlanType] = useState<PlanType | null>(item?.plan_type ?? null);
-  const [error, setError] = useState<string | null>(null);
-  const [tried, setTried] = useState(false);
-  const [busy, setBusy] = useState(false);
-  // Etwas eingetragen oder gewählt: Vor dem Wechsel zu den Tags wird nachgefragt.
-  const [touched, setTouched] = useState(false);
-  const [leaveAsked, setLeaveAsked] = useState(false);
-  const choices = accounts.filter((entry) => entry.active || entry.id === item?.account_id);
-  const isChosen = (tag: string) => tags.some((entry) => entry.toLowerCase() === tag.toLowerCase());
-  const toggleTag = (tag: string) => {
-    setTouched(true);
-    setTags(
-      isChosen(tag)
-        ? tags.filter((entry) => entry.toLowerCase() !== tag.toLowerCase())
-        : [...tags, tag],
-    );
-  };
-
-  const onManageTags = (event: MouseEvent<HTMLAnchorElement>) => {
-    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) {
-      return;
-    }
-    event.preventDefault();
-    if (touched) {
-      setLeaveAsked(true);
-    } else {
-      navigate(BUDGET_SETTINGS_PATH);
-    }
-  };
-  // Ein Jahr außerhalb der Liste (z. B. ein alter Posten) bleibt wählbar.
-  const yearChoices = [...years];
-  for (const value of [item?.start_year, item?.end_year]) {
-    if (value && !yearChoices.some((entry) => entry.year === value)) {
-      yearChoices.push({ year: value, name: String(value) });
-    }
-  }
-  yearChoices.sort((left, right) => left.year - right.year);
-  const endChoices = yearChoices.filter((entry) => entry.year > Number(start));
-  const yearName = (value: string) =>
-    yearChoices.find((entry) => String(entry.year) === value)?.name ?? value;
-
-  // Zusammenfassung in Worten unter Kosten und Laufzeit
-  const costRead = readAmount(cost);
-  const costCents = "problem" in costRead ? null : costRead.gross_cents;
-  let summary: string | null = null;
-  if (costCents !== null && cost.amount.trim() !== "") {
-    const each = formatEuro(costCents);
-    if (runtime === "einmalig") {
-      summary = `Plan: ${each} nur für ${yearLabel} ${yearName(start)}.`;
-    } else if (runtime === "offen") {
-      summary = `Plan: ${each} je ${yearLabel} ab ${yearName(start)}, bis du ein Ende einträgst.`;
-    } else if (end && Number(end) > Number(start)) {
-      const count = endChoices.filter((entry) => entry.year <= Number(end)).length + 1;
-      summary = `Plan: ${each} je ${yearLabel} von ${yearName(start)} bis ${yearName(end)}, zusammen ${formatEuro(costCents * count)}.`;
-    }
-  }
-
-  const endYear =
-    runtime === "einmalig" ? Number(start) : runtime === "bis" && end ? Number(end) : null;
-  const suggested = suggestPlanType(
-    Number(start),
-    runtime === "bis" && !end ? Number(start) + 1 : endYear,
-    contractId !== "",
-    currentYear,
-  );
-  const planChosen = planType ?? suggested;
-  const planHint =
-    planType === null
-      ? `Vorschlag der Werkbank: ${PLAN_TYPE_LABELS[suggested]} (${planReason(suggested)}). Du kannst eine andere Planart wählen.`
-      : undefined;
-
-  // Geprüft wird beim Absenden, danach bei jeder Änderung.
-  const problems: Problem[] = [];
-  if (!name.trim()) {
-    problems.push({ id: "posten-name", label: "Bezeichnung", text: "Trag eine Bezeichnung ein." });
-  }
-  if (!accountId) {
-    problems.push({ id: "posten-konto", label: "Konto", text: "Wähle ein Konto." });
-  }
-  if (!partnerId) {
-    problems.push({ id: "posten-partner", label: "Partner", text: "Wähle einen Partner." });
-  }
-  if ("problem" in costRead) {
-    problems.push({
-      id: "posten-betrag",
-      label: "Erwartete Kosten",
-      text: cost.amount.trim() ? costRead.problem : "Trag die erwarteten Kosten ein.",
-    });
-  }
-  if (runtime === "bis" && (!end || Number(end) <= Number(start))) {
-    problems.push({
-      id: "posten-ende",
-      label: `Bis ${yearLabel}`,
-      text: `Wähle, bis zu welchem ${yearLabel} der Posten läuft.`,
-    });
-  }
-  if (tags.length > TAGS_MAX) {
-    problems.push({
-      id: "posten-tags-erste",
-      label: "Tags",
-      text: `Es sind höchstens ${TAGS_MAX} Tags je Budgetposten möglich.`,
-    });
-  }
-  const shown = tried ? problems : [];
-
-  const onSubmit = (event: FormEvent) => {
-    event.preventDefault();
-    setTried(true);
-    if (problems.length > 0 || "problem" in costRead) {
-      return;
-    }
-    const update: ItemUpdate = {
-      account_id: Number(accountId),
-      partner_id: Number(partnerId),
-      name: name.trim(),
-      amount_cents: costRead.gross_cents,
-      net_cents: costRead.net_cents,
-      tax_rate_bp: costRead.tax_rate_bp,
-      start_year: Number(start),
-      end_year: runtime === "einmalig" ? Number(start) : runtime === "bis" ? Number(end) : null,
-      note: note.trim(),
-      tags,
-      active,
-      contract_id: contractId ? Number(contractId) : null,
-      project_id: projectId ? Number(projectId) : null,
-      plan_type: planChosen,
-    };
-    setBusy(true);
-    setError(null);
-    (item ? updateItem(item.id, update) : createItem(update))
-      .then(onSaved)
-      .catch((problem: unknown) => {
-        setError(errorText(problem, "Der Budgetposten konnte nicht gespeichert werden."));
-        setBusy(false);
-      });
-  };
-
-  return (
-    <section className="panel budget-pane" aria-labelledby="posten-formular-titel">
-      <div className="panel-head case-head">
-        <div>
-          <p className="small">
-            {item ? `Budgetposten ${item.number}` : "Die Nummer wird beim Speichern vergeben."}
-          </p>
-          <h2 id="posten-formular-titel" ref={heading} tabIndex={-1}>
-            {item ? `${item.name} bearbeiten` : "Posten hinzufügen"}
-          </h2>
-        </div>
-        <IconButton
-          icon="schliessen"
-          className="case-close"
-          label="Maske schließen"
-          onClick={onCancel}
-        />
-      </div>
-      <form
-        className="detail-body settings-form budget-form"
-        onSubmit={onSubmit}
-        onChange={() => setTouched(true)}
-        noValidate
-      >
-        <RequiredNote />
-        <ErrorSummary problems={shown} />
-        <FormStep number={1} title="Was und bei wem">
-          <Field
-            label="Bezeichnung"
-            id="posten-name"
-            required
-            wide
-            error={problemFor(shown, "posten-name")}
-          >
-            {(control) => (
-              <input
-                {...control}
-                type="text"
-                value={name}
-                maxLength={160}
-                onChange={(event) => setName(event.target.value)}
-              />
-            )}
-          </Field>
-          <ListChoice
-            label="Konto"
-            id="posten-konto"
-            required
-            unit="Konten"
-            placeholder="Nummer oder Name des Kontos …"
-            options={choices.map((entry) => ({
-              id: entry.id,
-              label: `${entry.number} ${entry.name}`,
-            }))}
-            value={accountId}
-            onChange={(next) => {
-              setTouched(true);
-              setAccountId(next);
-            }}
-            error={problemFor(shown, "posten-konto")}
-          />
-          <div className="field-wide">
-            <ListPicker
-              label="Partner"
-              id="posten-partner"
-              required
-              placeholder="Name des Partners …"
-              hint="Die Firma, um die es geht."
-              options={partnerChoices.map((entry) => ({ id: entry.id, label: entry.name }))}
-              value={partnerId}
-              onChange={setPartnerId}
-              error={problemFor(shown, "posten-partner")}
-            />
-          </div>
-        </FormStep>
-        <FormStep number={2} title="Kosten und Laufzeit">
-          <AmountFields
-            legend="Erwartete Kosten"
-            id="posten-betrag"
-            value={cost}
-            onChange={setCost}
-            hint="Fürs Budget zählt das Brutto."
-            error={problemFor(shown, "posten-betrag")}
-          />
-          <Field label={runtime === "einmalig" ? yearLabel : `Ab ${yearLabel}`}>
-            {(control) => (
-              <select {...control} value={start} onChange={(event) => setStart(event.target.value)}>
-                {yearChoices.map((entry) => (
-                  <option key={entry.year} value={entry.year}>
-                    {entry.name}
-                  </option>
-                ))}
-              </select>
-            )}
-          </Field>
-          <div className="form-wide form-field">
-            <span className="form-label" id="posten-laufzeit">
-              Laufzeit
-            </span>
-            <div className="segmented" role="group" aria-labelledby="posten-laufzeit">
-              {RUNTIMES.map((entry) => (
-                <button
-                  key={entry.value}
-                  type="button"
-                  aria-pressed={runtime === entry.value}
-                  onClick={() => {
-                    setTouched(true);
-                    setRuntime(entry.value);
-                  }}
-                >
-                  {entry.label}
-                </button>
-              ))}
-            </div>
-          </div>
-          {runtime === "bis" && (
-            <Field
-              label={`Bis ${yearLabel}`}
-              id="posten-ende"
-              required
-              error={problemFor(shown, "posten-ende")}
-            >
-              {(control) => (
-                <select {...control} value={end} onChange={(event) => setEnd(event.target.value)}>
-                  <option value="">Bitte wählen</option>
-                  {endChoices.map((entry) => (
-                    <option key={entry.year} value={entry.year}>
-                      {entry.name}
-                    </option>
-                  ))}
-                </select>
-              )}
-            </Field>
-          )}
-          {summary && (
-            <p className="form-wide form-summary" aria-live="polite">
-              {summary}
-            </p>
-          )}
-          <ChoiceCards<PlanType>
-            legend={
-              <>
-                Planart <InfoTip term="budget.planart" />
-              </>
-            }
-            id="posten-planart"
-            value={planChosen}
-            options={PLAN_TYPES.map((value) => ({
-              value,
-              label: PLAN_TYPE_LABELS[value],
-              hint: PLAN_TYPE_HINTS[value],
-            }))}
-            onChange={(next) => {
-              setTouched(true);
-              setPlanType(next);
-            }}
-            hint={planHint}
-          />
-        </FormStep>
-        <FormStep number={3} title="Verknüpfen" hint="freiwillig">
-          <ListPicker
-            label="Vertrag"
-            hint="Leer lassen, wenn kein Vertrag dazugehört."
-            placeholder="Bezeichnung oder Partner …"
-            options={contracts.map((entry) => ({
-              id: entry.id,
-              label: entry.title,
-              detail: entry.partner_name,
-            }))}
-            value={contractId}
-            onChange={setContractId}
-          />
-          {projectChoices.length > 0 && (
-            <ListChoice
-              label="IT-Projekt"
-              none="Kein Projekt"
-              unit="Projekte"
-              placeholder="Name des Projekts …"
-              options={projectChoices.map((entry) => ({
-                id: entry.id,
-                label: entry.name,
-                detail: entry.status === "abgeschlossen" ? "abgeschlossen" : undefined,
-              }))}
-              value={projectId}
-              onChange={(next) => {
-                setTouched(true);
-                setProjectId(next);
-              }}
-            />
-          )}
-          <div className="form-wide form-field">
-            <span className="form-label" id="posten-tags">
-              Tags
-            </span>
-            {knownTags.length > 0 ? (
-              <div className="chips" role="group" aria-labelledby="posten-tags">
-                {knownTags.map((entry, index) => (
-                  <button
-                    key={entry.id}
-                    id={index === 0 ? "posten-tags-erste" : undefined}
-                    type="button"
-                    className="chip budget-tag"
-                    aria-pressed={isChosen(entry.tag)}
-                    onClick={() => toggleTag(entry.tag)}
-                  >
-                    {entry.tag}
-                  </button>
-                ))}
-              </div>
-            ) : (
-              <p className="small budget-muted">
-                Es gibt noch keine Tags.{" "}
-                {canManageTags
-                  ? "Lege sie zuerst an, dann kannst du sie hier wählen."
-                  : "Der Budgetverwalter legt sie unter Einstellungen an."}
-              </p>
-            )}
-            {canManageTags && !leaveAsked && (
-              <p className="small">
-                <a href={BUDGET_SETTINGS_PATH} onClick={onManageTags}>
-                  Tags verwalten unter Einstellungen › Tags
-                </a>
-              </p>
-            )}
-            {canManageTags && leaveAsked && (
-              <div className="hint-box" role="alert">
-                <p>
-                  Du hast in diesem Formular schon etwas eingetragen. Beim Wechsel zu den Tags geht
-                  das verloren, weil der Budgetposten noch nicht gespeichert ist.
-                </p>
-                <div className="actions">
-                  <button
-                    type="button"
-                    className="button button-primary"
-                    onClick={() => setLeaveAsked(false)}
-                  >
-                    Hierbleiben
-                  </button>
-                  <button
-                    type="button"
-                    className="button button-secondary"
-                    onClick={() => navigate(BUDGET_SETTINGS_PATH)}
-                  >
-                    Trotzdem zu den Tags
-                  </button>
-                </div>
-              </div>
-            )}
-          </div>
-          <Field label="Notiz" wide>
-            {(control) => (
-              <input
-                {...control}
-                type="text"
-                value={note}
-                maxLength={500}
-                onChange={(event) => setNote(event.target.value)}
-              />
-            )}
-          </Field>
-          {item && (
-            <label className="check-label form-wide">
-              <input
-                type="checkbox"
-                className="check"
-                checked={active}
-                onChange={(event) => setActive(event.target.checked)}
-              />
-              Budgetposten ist aktiv
-            </label>
-          )}
-        </FormStep>
-        {error && (
-          <p role="alert" className="hint-box hint-bad">
-            {error}
-          </p>
-        )}
-        <div className="form-actions">
-          <button type="submit" className="button button-primary" disabled={busy}>
-            {item ? "Änderungen speichern" : "Posten anlegen"}
-          </button>
-          <button type="button" className="button button-secondary" onClick={onCancel}>
-            Abbrechen
-          </button>
-        </div>
-      </form>
-    </section>
-  );
-}
-
 const STEPS: { status: ItemStatus; label: string }[] = [
   { status: "offen", label: "offen" },
   { status: "rechnung", label: "Rechnung liegt vor" },
@@ -683,6 +140,7 @@ function ItemDetail({
   canEdit,
   canOpenProjects,
   onEdit,
+  onInvoice,
   onClosure,
   onDeleted,
   onClose,
@@ -697,6 +155,8 @@ function ItemDetail({
   canEdit: boolean;
   canOpenProjects: boolean;
   onEdit: () => void;
+  /** Rechnung aus diesem Posten erfassen */
+  onInvoice: () => void;
   onClosure: (close: boolean) => unknown;
   onDeleted: () => void;
   onClose: () => void;
@@ -851,9 +311,9 @@ function ItemDetail({
         <div className="budget-section-head">
           <h3>Rechnungen auf diesem Posten</h3>
           {canEdit && (
-            <Link to={invoiceFromItemsPath([item.id], year)} className="button button-secondary">
+            <button type="button" className="button button-secondary" onClick={onInvoice}>
               Rechnung erfassen
-            </Link>
+            </button>
           )}
         </div>
         {invoices === null ? (
@@ -1096,13 +556,17 @@ export function ItemsPage({
   const { sort, group } = sortGroup;
   const groupsOpen = useClosedGroups(group);
   const [failed, setFailed] = useState(false);
-  // Ansicht rechts: ein gewählter Posten, die Maske für einen neuen oder einen gewählten Posten
-  const [picked, setView] = useState<
-    | { kind: "posten"; id: number }
-    | { kind: "neu"; round: number }
-    | { kind: "bearbeiten"; id: number }
+  // Ansicht rechts: ein gewählter Posten
+  const [picked, setView] = useState<{ kind: "posten"; id: number } | null>(
+    linkedId === undefined ? null : { kind: "posten", id: linkedId },
+  );
+  // Maske im Dialog: neuer Posten, gewählter Posten oder eine Rechnung aus Posten
+  const [dialog, setDialog] = useState<
+    | { kind: "neu"; round: number; notice?: string }
+    | { kind: "bearbeiten"; item: Item }
+    | { kind: "rechnung"; suggestion: InvoiceSuggestion; items: Item[] }
     | null
-  >(linkedId === undefined ? null : { kind: "posten", id: linkedId });
+  >(null);
   // Wechselt die Adresse (Link, Zurück im Browser), folgt die Ansicht ihr.
   const [seen, setSeen] = useState({ id: linkedId, year: linkedYearText });
   if (seen.id !== linkedId || seen.year !== linkedYearText) {
@@ -1262,10 +726,10 @@ export function ItemsPage({
   const view =
     picked ??
     (linkedRow && dismissed !== linked ? { kind: "posten" as const, id: linkedRow.item.id } : null);
-  const selectedId = view && view.kind !== "neu" ? view.id : null;
+  const selectedId = view ? view.id : null;
   const selectedRow =
     selectedId === null ? null : (all.find((row) => row.item.id === selectedId) ?? null);
-  const paneOpen = view !== null && (view.kind === "neu" || selectedRow !== null);
+  const paneOpen = selectedRow !== null;
   /** Posten in der Ansicht zeigen; die Adresse folgt, damit sich der Link weitergeben lässt. */
   const showItem = (id: number | null) => {
     setView(id === null ? null : { kind: "posten", id });
@@ -1276,9 +740,39 @@ export function ItemsPage({
     setDismissed(linked);
   };
 
-  const onItemSaved = (saved: Item) => {
-    setMessage({ kind: "status", text: `${saved.name} (${saved.number}) ist gespeichert.` });
+  const onItemSaved = (saved: Item, next: boolean) => {
+    const text = `${saved.name} (${saved.number}) ist gespeichert.`;
+    setRound(round + 1);
+    if (next) {
+      // Der Dialog bleibt für den nächsten Posten offen, die Rückmeldung steht darin.
+      setDialog((open) => ({
+        kind: "neu",
+        round: open?.kind === "neu" ? open.round + 1 : 1,
+        notice: text,
+      }));
+      return;
+    }
+    setDialog(null);
+    setMessage({ kind: "status", text });
     showItem(saved.id);
+  };
+
+  /** Rechnung aus Posten erfassen: Dialog über der Liste, vorbelegt mit dem offenen Rest. */
+  const openInvoice = (ids: number[]) => {
+    setMessage(null);
+    Promise.all([fetchInvoiceSuggestion(ids, shownYear), fetchItems()])
+      .then(([suggestion, items]) => setDialog({ kind: "rechnung", suggestion, items }))
+      .catch((error: unknown) =>
+        setMessage({
+          kind: "alert",
+          text: errorText(error, "Die Angaben aus dem Posten konnten nicht geladen werden."),
+        }),
+      );
+  };
+  const onInvoiceSaved = (saved: Invoice, documentError: string | null) => {
+    setDialog(null);
+    setMessage(invoiceSavedMessage(saved, documentError));
+    selection.clear();
     setRound(round + 1);
   };
 
@@ -1436,7 +930,7 @@ export function ItemsPage({
                 className="button button-primary"
                 onClick={() => {
                   setMessage(null);
-                  setView({ kind: "neu", round: round + 1 });
+                  setDialog({ kind: "neu", round: round + 1 });
                 }}
               >
                 Posten hinzufügen
@@ -1735,7 +1229,7 @@ export function ItemsPage({
                       });
                       return;
                     }
-                    navigate(invoiceFromItemsPath(selection.ids, shownYear));
+                    openInvoice(selection.ids);
                   }}
                 >
                   Sammelrechnung
@@ -1904,7 +1398,11 @@ export function ItemsPage({
                     invoices={invoices}
                     canEdit={canEdit}
                     canOpenProjects={canOpenProjects}
-                    onEdit={() => setView({ kind: "bearbeiten", id: selectedRow.item.id })}
+                    onEdit={() => {
+                      setMessage(null);
+                      setDialog({ kind: "bearbeiten", item: selectedRow.item });
+                    }}
+                    onInvoice={() => openInvoice([selectedRow.item.id])}
                     onClosure={(close) => onClosure(selectedRow, close)}
                     onDeleted={() => {
                       setMessage({
@@ -1917,31 +1415,42 @@ export function ItemsPage({
                     onClose={closeView}
                   />
                 )}
-                {canEdit &&
-                  (view?.kind === "neu" || (view?.kind === "bearbeiten" && selectedRow)) && (
-                    <ItemForm
-                      key={view.kind === "neu" ? `neu-${view.round}` : `posten-${view.id}`}
-                      item={view.kind === "bearbeiten" && selectedRow ? selectedRow.item : null}
-                      accounts={accounts}
-                      contracts={contracts}
-                      projects={projects}
-                      partners={partners}
-                      knownTags={knownTags}
-                      canManageTags={roles.includes(BUDGET_MANAGER_ROLE)}
-                      years={yearChoices}
-                      defaultYear={overview.year}
-                      currentYear={overview.settings.current_year}
-                      yearLabel={label}
-                      onSaved={onItemSaved}
-                      onCancel={() =>
-                        setView(view.kind === "bearbeiten" ? { kind: "posten", id: view.id } : null)
-                      }
-                    />
-                  )}
               </>
             )}
           </div>
         </div>
+      )}
+      {canEdit && overview && (dialog?.kind === "neu" || dialog?.kind === "bearbeiten") && (
+        <ItemDialog
+          key={dialog.kind === "neu" ? `neu-${dialog.round}` : `posten-${dialog.item.id}`}
+          item={dialog.kind === "bearbeiten" ? dialog.item : null}
+          accounts={accounts}
+          contracts={contracts}
+          projects={projects}
+          partners={partners}
+          knownTags={knownTags}
+          canManageTags={roles.includes(BUDGET_MANAGER_ROLE)}
+          years={yearChoices}
+          defaultYear={overview.year}
+          currentYear={overview.settings.current_year}
+          yearLabel={label}
+          notice={dialog.kind === "neu" ? dialog.notice : null}
+          onSaved={onItemSaved}
+          onCancel={() => setDialog(null)}
+        />
+      )}
+      {canEdit && overview && dialog?.kind === "rechnung" && (
+        <InvoiceDialog
+          invoice={null}
+          suggestion={dialog.suggestion}
+          partners={partners}
+          items={dialog.items}
+          startMonth={overview.settings.start_month}
+          listYear={overview.year}
+          yearLabel={label}
+          onSaved={onInvoiceSaved}
+          onCancel={() => setDialog(null)}
+        />
       )}
     </div>
   );

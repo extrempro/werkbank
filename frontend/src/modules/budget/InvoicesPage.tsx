@@ -1,17 +1,9 @@
 import { BackLink } from "../../components/BackLink";
-import { InfoTip } from "../../components/InfoTip";
 import { IconButton } from "../../components/IconButton";
 import { rowLink } from "../../components/rowLink";
 import { PersonName } from "../../components/PersonName";
 import { ColumnResetButton, useColumnResize } from "../../components/ColumnResize";
-import {
-  useEffect,
-  useRef,
-  useState,
-  type CSSProperties,
-  type FormEvent,
-  type ReactNode,
-} from "react";
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { errorText } from "../../api";
 import {
   BULK_QUEUED,
@@ -41,55 +33,37 @@ import {
   bookInvoice,
   BUDGET_EDITOR_ROLES,
   BUDGET_MANAGER_ROLE,
-  createInvoice,
   deleteDocument,
   deleteInvoice,
   DOCUMENT_MAX_MB,
   documentUrl,
-  euroInput,
   fetchInvoices,
   fetchInvoiceSuggestion,
   fetchBudgetSettings,
   fetchItems,
-  fiscalYearOf,
   fetchPartners,
   fileSize,
   formatBudgetDay,
   formatEuro,
   formatRate,
-  grossCents,
-  parseEuro,
   rememberedYear,
   rememberYear,
   STATUS_LABELS,
-  updateInvoice,
   uploadDocument,
-  INVOICE_LINES_MAX,
   type Invoice,
-  type InvoiceLine,
-  type InvoiceLineUpdate,
   type InvoiceList,
   type InvoiceSuggestion,
-  type InvoiceUpdate,
   type Item,
-  type ItemStatus,
   type Partner,
   applyInvoiceBulk,
   exportInvoices,
   previewInvoiceBulk,
   type InvoiceBulk,
 } from "./api";
-import { AmountFields, amountValue, readAmount, type AmountValue } from "./AmountFields";
-import { BudgetHead, DeleteButton, FormStep, ReadOnlyNote } from "./shared";
+import { InvoiceDialog, invoiceSavedMessage } from "./InvoiceDialog";
+import { BudgetHead, DeleteButton, ReadOnlyNote } from "./shared";
 import { Feedback } from "../../components/Feedback";
-import {
-  ErrorSummary,
-  Field,
-  problemFor,
-  RequiredNote,
-  type Problem,
-} from "../../components/Field";
-import { ListPicker } from "../inventory/LookupPicker";
+import { Field } from "../../components/Field";
 import {
   contractPath,
   CopyLinkBar,
@@ -102,612 +76,6 @@ import {
   type LinkedEntry,
 } from "./links";
 import { Icon } from "../../components/Icon";
-
-interface FormProps {
-  /** null: neue Rechnung erfassen. */
-  invoice: Invoice | null;
-  /** Nur bei neuer Rechnung: Vorbelegung aus Budgetposten (Partner, Posten, offener Rest). */
-  suggestion?: InvoiceSuggestion | null;
-  partners: Partner[];
-  items: Item[];
-  /** Monat, mit dem das Geschäftsjahr beginnt, und das gerade gezeigte Jahr als Vorgabe. */
-  startMonth: number;
-  listYear: number;
-  yearLabel: string;
-  onSaved: (invoice: Invoice) => void;
-  onCancel: () => void;
-}
-
-/** Eingaben einer Position als Text, wie sie in den Feldern stehen. */
-interface LineDraft {
-  key: number;
-  itemId: string;
-  /** Betrag netto oder brutto mit Steuersatz */
-  amount: AmountValue;
-  /** Nur bei Netto: leer, dann wird Brutto gerechnet; gefüllt, dann Brutto laut Rechnung. */
-  gross: string;
-  description: string;
-  project: boolean;
-  yearly: boolean;
-  /** Schließt den Posten für das Geschäftsjahr der Rechnung ab. */
-  closes: boolean;
-}
-
-function emptyLine(key: number): LineDraft {
-  return {
-    key,
-    itemId: "",
-    amount: amountValue(null),
-    gross: "",
-    description: "",
-    project: false,
-    yearly: false,
-    closes: true,
-  };
-}
-
-function draftOf(line: InvoiceLine, key: number): LineDraft {
-  return {
-    key,
-    itemId: String(line.item_id),
-    amount: amountValue(line.net_cents, line.tax_rate_bp),
-    gross:
-      line.gross_cents !== grossCents(line.net_cents, line.tax_rate_bp)
-        ? euroInput(line.gross_cents)
-        : "",
-    description: line.description,
-    project: line.is_project,
-    yearly: line.is_yearly,
-    closes: line.closes_item,
-  };
-}
-
-/** Position aus dem Vorschlag: der Posten mit seinem offenen Rest; ohne Rest bleibt der Betrag leer. */
-function suggestedLine(line: InvoiceSuggestion["lines"][number], key: number): LineDraft {
-  return {
-    ...emptyLine(key),
-    itemId: String(line.item_id),
-    amount: amountValue(line.net_cents > 0 ? line.net_cents : null, line.tax_rate_bp),
-    description: line.description,
-    closes: line.closes_item,
-  };
-}
-
-const STATUS_ORDER: (ItemStatus | null)[] = ["offen", "rechnung", "abgeschlossen", null];
-
-function groupLabel(status: ItemStatus | null, yearName: string): string {
-  if (status === null) {
-    return `Läuft ${yearName} nicht`;
-  }
-  return status === "offen"
-    ? `Offen ${yearName}`
-    : status === "rechnung"
-      ? `Rechnung liegt vor ${yearName}`
-      : `Abgeschlossen ${yearName}`;
-}
-
-/** Brutto einer Position, solange Netto und Steuersatz lesbar sind; sonst null. */
-function lineGross(line: LineDraft): number | null {
-  const typed = line.gross.trim();
-  if (line.amount.mode === "netto" && typed !== "") {
-    return parseEuro(typed);
-  }
-  const read = readAmount(line.amount);
-  return "problem" in read ? null : read.gross_cents;
-}
-
-/** Netto einer Position, solange es lesbar ist; sonst null. */
-function lineNet(line: LineDraft): number | null {
-  const read = readAmount(line.amount);
-  return "problem" in read ? null : read.net_cents;
-}
-
-function InvoiceForm({
-  invoice,
-  suggestion = null,
-  partners,
-  items,
-  startMonth,
-  listYear,
-  yearLabel,
-  onSaved,
-  onCancel,
-}: FormProps) {
-  const heading = useRef<HTMLHeadingElement>(null);
-  useEffect(() => heading.current?.focus(), []);
-  const fromItems = invoice === null ? suggestion : null;
-  const [invoicerId, setInvoicerId] = useState(
-    invoice
-      ? String(invoice.invoicer_id)
-      : fromItems?.invoicer_id
-        ? String(fromItems.invoicer_id)
-        : "",
-  );
-  const [number, setNumber] = useState(invoice?.number ?? "");
-  const [internal, setInternal] = useState(invoice?.internal_number ?? "");
-  const [date, setDate] = useState(invoice?.invoice_date ?? "");
-  const [lines, setLines] = useState<LineDraft[]>(
-    invoice
-      ? invoice.lines.map(draftOf)
-      : fromItems && fromItems.lines.length > 0
-        ? fromItems.lines.map(suggestedLine)
-        : [emptyLine(0)],
-  );
-  const [nextKey, setNextKey] = useState(
-    invoice ? invoice.lines.length : Math.max(fromItems?.lines.length ?? 0, 1),
-  );
-  // Rechnungsbetrag laut Beleg: freiwillig, dient dem Abgleich mit der Summe der Positionen
-  const [total, setTotal] = useState("");
-  const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [tried, setTried] = useState(false);
-  // Status der Budgetposten im Geschäftsjahr des Rechnungsdatums, für die Auswahl
-  const fiscalYear = fiscalYearOf(date, startMonth) ?? fromItems?.year ?? listYear;
-  const [statuses, setStatuses] = useState<{
-    year: number;
-    byItem: Map<number, ItemStatus | null>;
-  }>({ year: 0, byItem: new Map() });
-  useEffect(() => {
-    let active = true;
-    fetchItems(fiscalYear)
-      .then((list) => {
-        if (active) {
-          setStatuses({
-            year: fiscalYear,
-            byItem: new Map(list.map((entry) => [entry.id, entry.status ?? null])),
-          });
-        }
-      })
-      // Ohne Status bleibt die Auswahl nutzbar, nur ungruppiert.
-      .catch(() => undefined);
-    return () => {
-      active = false;
-    };
-  }, [fiscalYear]);
-  const yearName =
-    startMonth === 1
-      ? String(fiscalYear)
-      : `${fiscalYear}/${String((fiscalYear + 1) % 100).padStart(2, "0")}`;
-  const statusOf = (id: number): ItemStatus | null =>
-    statuses.year === fiscalYear ? (statuses.byItem.get(id) ?? null) : null;
-
-  const usedItems = new Set(invoice?.lines.map((line) => line.item_id));
-  const partnerChoices = partners.filter(
-    (entry) => (entry.active && entry.is_invoicer) || entry.id === invoice?.invoicer_id,
-  );
-  const itemChoices = items.filter((entry) => entry.active || usedItems.has(entry.id));
-  // Posten des gewählten Rechnungsstellers stehen oben in der Auswahl.
-  const ownItems = invoicerId
-    ? itemChoices.filter((entry) => String(entry.partner_id ?? "") === invoicerId)
-    : [];
-  const otherItems = itemChoices.filter((entry) => !ownItems.includes(entry));
-  const invoicerName = partners.find((entry) => String(entry.id) === invoicerId)?.name;
-  // Auswahl der Budgetposten: zuerst die des Rechnungsstellers, dann nach Stand im Jahr.
-  const itemOption = (entry: Item, group: string) => ({
-    id: entry.id,
-    label: `${entry.number} · ${entry.name}`,
-    detail: `${entry.account_number} · erwartet ${formatEuro(entry.amount_cents)} · ${group}`,
-  });
-  const itemOptions = [
-    ...ownItems.map((entry) =>
-      itemOption(entry, `Posten von ${invoicerName ?? "diesem Rechnungssteller"}`),
-    ),
-    ...STATUS_ORDER.flatMap((group) =>
-      otherItems
-        .filter((entry) => statusOf(entry.id) === group)
-        .map((entry) => itemOption(entry, groupLabel(group, yearName))),
-    ),
-  ];
-
-  const change = (key: number, update: Partial<LineDraft>) =>
-    setLines(lines.map((line) => (line.key === key ? { ...line, ...update } : line)));
-
-  const itemById = (value: string) => items.find((entry) => String(entry.id) === value);
-  const pickItem = (line: LineDraft, value: string) => {
-    // Hat der Posten einen Vertrag (laufende Zahlungen), schließt die Position ihn nicht ab.
-    change(line.key, { itemId: value, closes: !itemById(value)?.contract_id });
-  };
-
-  const sums = lines.map(lineGross);
-  const grossSum = sums.every((value) => value !== null)
-    ? sums.reduce<number>((sum, value) => sum + (value ?? 0), 0)
-    : null;
-  const netSum = lines.reduce<number | null>((sum, line) => {
-    const net = lineNet(line);
-    return sum === null || net === null ? null : sum + net;
-  }, 0);
-  const totalText = total.trim();
-  const totalCents = totalText === "" ? null : parseEuro(totalText);
-  const rest = totalCents !== null && grossSum !== null ? totalCents - grossSum : null;
-
-  // Geprüft wird beim Absenden, danach bei jeder Änderung.
-  const problems: Problem[] = [];
-  if (!invoicerId) {
-    problems.push({
-      id: "rechnung-steller",
-      label: "Rechnungssteller",
-      text: "Wähle den Rechnungssteller.",
-    });
-  }
-  if (!number.trim()) {
-    problems.push({
-      id: "rechnung-nummer",
-      label: "Rechnungsnummer",
-      text: "Trag die Rechnungsnummer ein.",
-    });
-  }
-  if (!date) {
-    problems.push({
-      id: "rechnung-datum",
-      label: "Rechnungsdatum",
-      text: "Trag das Rechnungsdatum ein.",
-    });
-  }
-  const parsed: InvoiceLineUpdate[] = [];
-  lines.forEach((line, index) => {
-    const where = lines.length > 1 ? `Position ${index + 1}, ` : "";
-    const read = readAmount(line.amount);
-    const byGross = line.amount.mode === "brutto";
-    const grossText = byGross ? "" : line.gross.trim();
-    const grossValue = grossText === "" ? null : parseEuro(grossText);
-    let fine = true;
-    if (!line.itemId) {
-      problems.push({
-        id: `rechnung-posten-${line.key}`,
-        label: `${where}Budgetposten`,
-        text: "Wähle den Budgetposten.",
-      });
-      fine = false;
-    }
-    if ("problem" in read) {
-      problems.push({
-        id: `rechnung-betrag-${line.key}`,
-        label: `${where}Betrag`,
-        text: line.amount.amount.trim() ? read.problem : "Trag den Betrag ein.",
-      });
-      fine = false;
-    }
-    if (grossText !== "" && grossValue === null) {
-      problems.push({
-        id: `rechnung-brutto-${line.key}`,
-        label: `${where}Brutto laut Rechnung`,
-        text: "Nicht lesbar. Trag es so ein: 1190,00",
-      });
-      fine = false;
-    }
-    if (fine && !("problem" in read)) {
-      parsed.push({
-        item_id: Number(line.itemId),
-        net_cents: read.net_cents,
-        tax_rate_bp: read.tax_rate_bp,
-        gross_cents: byGross ? read.gross_cents : grossValue,
-        description: line.description.trim(),
-        is_project: line.project,
-        is_yearly: line.yearly,
-        closes_item: line.closes,
-      });
-    }
-  });
-  if (totalText !== "" && totalCents === null) {
-    problems.push({
-      id: "rechnung-summe",
-      label: "Rechnungsbetrag",
-      text: "Nicht lesbar. Trag ihn so ein: 1190,00",
-    });
-  } else if (rest !== null && rest !== 0) {
-    problems.push({
-      id: "rechnung-summe",
-      label: "Rechnungsbetrag",
-      text:
-        rest > 0
-          ? `Davon sind noch ${formatEuro(rest)} nicht auf Positionen verteilt.`
-          : `Die Positionen ergeben ${formatEuro(-rest)} mehr.`,
-    });
-  }
-  const shown = tried ? problems : [];
-
-  const onSubmit = (event: FormEvent) => {
-    event.preventDefault();
-    setTried(true);
-    if (problems.length > 0) {
-      return;
-    }
-    const update: InvoiceUpdate = {
-      invoicer_id: Number(invoicerId),
-      number: number.trim(),
-      internal_number: internal.trim(),
-      invoice_date: date,
-      lines: parsed,
-      total_gross_cents: totalCents,
-    };
-    setBusy(true);
-    setError(null);
-    (invoice ? updateInvoice(invoice.id, update) : createInvoice(update))
-      .then(onSaved)
-      .catch((failure: unknown) => {
-        setError(errorText(failure, "Die Rechnung konnte nicht gespeichert werden."));
-        setBusy(false);
-      });
-  };
-
-  return (
-    <section className="panel budget-pane" aria-labelledby="rechnung-formular-titel">
-      <div className="panel-head case-head">
-        <div>
-          <p className="small">Rechnungen</p>
-          <h2 id="rechnung-formular-titel" ref={heading} tabIndex={-1}>
-            {invoice ? `Rechnung ${invoice.number} bearbeiten` : "Rechnung erfassen"}
-          </h2>
-        </div>
-        <IconButton
-          icon="schliessen"
-          className="case-close"
-          label="Maske schließen"
-          onClick={onCancel}
-        />
-      </div>
-      <form className="detail-body settings-form budget-form" onSubmit={onSubmit} noValidate>
-        {fromItems && (
-          <div className="hint-box" role="note" aria-labelledby="rechnung-vorschlag-titel">
-            <p id="rechnung-vorschlag-titel">
-              <strong>
-                {fromItems.lines.length === 1
-                  ? `Aus dem Posten ${fromItems.lines[0]?.item_number ?? ""} übernommen`
-                  : `Aus ${fromItems.lines.length} Posten übernommen`}
-              </strong>
-            </p>
-            <p className="small">
-              Vorbelegt sind {fromItems.invoicer_id ? "der Rechnungssteller, " : ""}
-              {fromItems.lines.length === 1 ? "der Posten" : "je Posten eine Position"} und der noch
-              offene Betrag <InfoTip term="budget.offener-rest" /> für {yearLabel}{" "}
-              {fromItems.year_name}. Gleich die Beträge mit dem Beleg ab. Rechnungsnummer und Datum
-              trägst du selbst ein.
-            </p>
-            {fromItems.notes.length > 0 && (
-              <ul className="small">
-                {fromItems.notes.map((note) => (
-                  <li key={note}>{note}</li>
-                ))}
-              </ul>
-            )}
-          </div>
-        )}
-        {fromItems && date && fiscalYear !== fromItems.year && (
-          <p className="hint-box hint-warn" role="note">
-            Das Rechnungsdatum zählt für {yearLabel} {yearName}. Der vorgeschlagene Betrag ist der
-            Rest für {fromItems.year_name}. Prüf ihn bitte.
-          </p>
-        )}
-        <RequiredNote />
-        <ErrorSummary problems={shown} />
-        <FormStep number={1} title="Von wem">
-          <ListPicker
-            label="Rechnungssteller"
-            id="rechnung-steller"
-            required
-            placeholder="Name des Rechnungsstellers …"
-            hint="Danach stehen seine Budgetposten oben in der Auswahl."
-            options={partnerChoices.map((entry) => ({ id: entry.id, label: entry.name }))}
-            value={invoicerId}
-            onChange={setInvoicerId}
-            error={problemFor(shown, "rechnung-steller")}
-          />
-        </FormStep>
-        <FormStep number={2} title="Rechnung">
-          <Field
-            label="Rechnungsnummer"
-            id="rechnung-nummer"
-            required
-            error={problemFor(shown, "rechnung-nummer")}
-          >
-            {(control) => (
-              <input
-                {...control}
-                type="text"
-                value={number}
-                maxLength={80}
-                onChange={(event) => setNumber(event.target.value)}
-              />
-            )}
-          </Field>
-          <Field label="Interne Nummer" hint="freiwillig">
-            {(control) => (
-              <input
-                {...control}
-                type="text"
-                value={internal}
-                maxLength={60}
-                onChange={(event) => setInternal(event.target.value)}
-              />
-            )}
-          </Field>
-          <Field
-            label="Rechnungsdatum"
-            id="rechnung-datum"
-            required
-            hint={`Zählt für ${yearLabel} ${yearName}.`}
-            error={problemFor(shown, "rechnung-datum")}
-          >
-            {(control) => (
-              <input
-                {...control}
-                type="date"
-                value={date}
-                onChange={(event) => setDate(event.target.value)}
-              />
-            )}
-          </Field>
-        </FormStep>
-        <FormStep number={3} title="Positionen">
-          {lines.map((line, index) => {
-            const gross = lineGross(line);
-            return (
-              <fieldset key={line.key} className="budget-fieldset form-wide">
-                <legend>{lines.length > 1 ? `Position ${index + 1}` : "Position"}</legend>
-                <ListPicker
-                  label="Budgetposten"
-                  id={`rechnung-posten-${line.key}`}
-                  required
-                  placeholder="Nummer, Name oder Konto …"
-                  options={itemOptions}
-                  value={line.itemId}
-                  onChange={(value) => pickItem(line, value)}
-                  error={problemFor(shown, `rechnung-posten-${line.key}`)}
-                />
-                {itemById(line.itemId)?.contract_title && (
-                  <p className="small budget-muted">
-                    Vertrag des Postens: {itemById(line.itemId)?.contract_title}
-                  </p>
-                )}
-                <AmountFields
-                  legend="Betrag der Position"
-                  id={`rechnung-betrag-${line.key}`}
-                  error={problemFor(shown, `rechnung-betrag-${line.key}`)}
-                  value={line.amount}
-                  onChange={(amount) => change(line.key, { amount })}
-                  summaryText={
-                    gross !== null
-                      ? `Brutto der Position: ${formatEuro(gross)}${
-                          line.amount.mode === "brutto"
-                            ? ` · netto ${formatEuro(lineNet(line) ?? 0)}`
-                            : ""
-                        }`
-                      : null
-                  }
-                  extra={
-                    line.amount.mode === "netto" && (
-                      <Field
-                        label="Brutto laut Rechnung"
-                        id={`rechnung-brutto-${line.key}`}
-                        hint="freiwillig"
-                        error={problemFor(shown, `rechnung-brutto-${line.key}`)}
-                      >
-                        {(control) => (
-                          <input
-                            {...control}
-                            type="text"
-                            inputMode="decimal"
-                            value={line.gross}
-                            onChange={(event) => change(line.key, { gross: event.target.value })}
-                          />
-                        )}
-                      </Field>
-                    )
-                  }
-                />
-                <Field label="Bezeichnung" hint="freiwillig" wide>
-                  {(control) => (
-                    <input
-                      {...control}
-                      type="text"
-                      value={line.description}
-                      maxLength={200}
-                      onChange={(event) => change(line.key, { description: event.target.value })}
-                    />
-                  )}
-                </Field>
-                <div className="budget-checks">
-                  <label className="check-label">
-                    <input
-                      type="checkbox"
-                      className="check"
-                      checked={line.project}
-                      onChange={(event) => change(line.key, { project: event.target.checked })}
-                    />
-                    Gehört zu einem Projekt
-                  </label>
-                  <label className="check-label">
-                    <input
-                      type="checkbox"
-                      className="check"
-                      checked={line.yearly}
-                      onChange={(event) => change(line.key, { yearly: event.target.checked })}
-                    />
-                    Kommt jährlich wieder
-                  </label>
-                  <label className="check-label">
-                    <input
-                      type="checkbox"
-                      className="check"
-                      checked={line.closes}
-                      onChange={(event) => change(line.key, { closes: event.target.checked })}
-                    />
-                    Schließt den Budgetposten ab
-                  </label>
-                  {lines.length > 1 && (
-                    <button
-                      type="button"
-                      className="button button-secondary"
-                      onClick={() => setLines(lines.filter((entry) => entry.key !== line.key))}
-                    >
-                      Position {index + 1} entfernen
-                    </button>
-                  )}
-                </div>
-              </fieldset>
-            );
-          })}
-          {lines.length < INVOICE_LINES_MAX && (
-            <div className="form-wide">
-              <button
-                type="button"
-                className="button button-secondary"
-                onClick={() => {
-                  setLines([...lines, emptyLine(nextKey)]);
-                  setNextKey(nextKey + 1);
-                }}
-              >
-                Position hinzufügen
-              </button>
-            </div>
-          )}
-        </FormStep>
-        <FormStep number={4} title="Summe">
-          <Field
-            label="Rechnungsbetrag laut Beleg (brutto)"
-            id="rechnung-summe"
-            hint="freiwillig"
-            error={problemFor(shown, "rechnung-summe")}
-          >
-            {(control) => (
-              <input
-                {...control}
-                type="text"
-                inputMode="decimal"
-                value={total}
-                onChange={(event) => setTotal(event.target.value)}
-              />
-            )}
-          </Field>
-          <p className="small form-wide form-summary" role="status">
-            {grossSum !== null && netSum !== null
-              ? `Summe der Positionen: netto ${formatEuro(netSum)}, brutto ${formatEuro(grossSum)}.`
-              : "Die Summe erscheint, sobald alle Beträge lesbar sind."}
-            {rest === 0 && " Das entspricht dem Rechnungsbetrag."}
-            {rest !== null && rest > 0 && ` Noch nicht verteilt: ${formatEuro(rest)}.`}
-            {rest !== null && rest < 0 && ` Zu viel verteilt: ${formatEuro(-rest)}.`}
-            {
-              " Fürs Budget zählt das Brutto. Weicht eine Position um Cent ab, trage ihr Brutto ein (höchstens 1 Euro Abweichung)."
-            }
-          </p>
-        </FormStep>
-        {error && (
-          <p role="alert" className="hint-box hint-bad">
-            {error}
-          </p>
-        )}
-        <div className="form-actions">
-          <button type="submit" className="button button-primary" disabled={busy}>
-            {invoice ? "Änderungen speichern" : "Rechnung erfassen"}
-          </button>
-          <button type="button" className="button button-secondary" onClick={onCancel}>
-            Abbrechen
-          </button>
-        </div>
-      </form>
-    </section>
-  );
-}
 
 interface Loaded {
   list: InvoiceList;
@@ -945,11 +313,13 @@ type InvoiceFilter = (typeof INVOICE_FILTERS)[number];
 const SPLIT_KEY = "werkbank-rechnungen-breite";
 
 /** IT-Budget › Rechnungen: erfassen, prüfen und buchen. Erst Gebuchtes zählt zum Ist.
- *  Tabelle mit Ansicht rechts; erfassen und bearbeiten ebenfalls in der Ansicht. */
-type InvoiceView =
-  | { kind: "rechnung"; id: number }
+ *  Tabelle mit Ansicht rechts; erfassen und bearbeiten im Dialog. */
+type InvoiceView = { kind: "rechnung"; id: number } | null;
+
+/** Maske im Dialog: neue oder gewählte Rechnung */
+type InvoiceMask =
   | { kind: "neu"; round: number; suggestion?: InvoiceSuggestion }
-  | { kind: "bearbeiten"; id: number }
+  | { kind: "bearbeiten"; invoice: Invoice }
   | null;
 
 type InvoiceSort = "eingetragen" | "datum" | "betrag" | "steller" | "nummer";
@@ -1073,6 +443,7 @@ export function InvoicesPage({
   const [view, setViewState] = useState<InvoiceView>(
     linkedId === undefined ? null : { kind: "rechnung", id: linkedId },
   );
+  const [mask, setMask] = useState<InvoiceMask>(null);
   // Wechselt die Adresse (Link, Zurück im Browser), folgt die Ansicht ihr.
   const [seen, setSeen] = useState({ id: linkedId, year: linkedYearText });
   if (seen.id !== linkedId || seen.year !== linkedYearText) {
@@ -1093,11 +464,7 @@ export function InvoicesPage({
   /** Ansicht wechseln; die Adresse folgt, damit sich der Link einer Rechnung weitergeben lässt. */
   const setView = (next: InvoiceView) => {
     setViewState(next);
-    navigate(
-      next !== null && next.kind !== "neu"
-        ? invoicePath(next.id, data?.list.year)
-        : BUDGET_INVOICES_PATH,
-    );
+    navigate(next === null ? BUDGET_INVOICES_PATH : invoicePath(next.id, data?.list.year));
   };
   const [round, setRound] = useState(0);
   const [search, setSearch] = useState("");
@@ -1150,7 +517,7 @@ export function InvoicesPage({
       .then((suggestion) => {
         if (active) {
           setMessage(null);
-          setViewState({ kind: "neu", round: Date.now(), suggestion });
+          setMask({ kind: "neu", round: Date.now(), suggestion });
         }
       })
       .catch((error: unknown) => {
@@ -1176,13 +543,18 @@ export function InvoicesPage({
   const fail = (error: unknown, fallback: string) =>
     setMessage({ kind: "alert", text: errorText(error, fallback) });
 
-  const onSaved = (saved: Invoice) => {
-    done(
-      saved.status === "gebucht"
-        ? `Rechnung ${saved.number} ist gespeichert und gebucht.`
-        : `Rechnung ${saved.number} ist gespeichert und wartet auf die Prüfung.`,
-      { kind: "rechnung", id: saved.id },
-    );
+  const onSaved = (saved: Invoice, documentError: string | null) => {
+    setMask(null);
+    setMessage(invoiceSavedMessage(saved, documentError));
+    setView({ kind: "rechnung", id: saved.id });
+    setRound(round + 1);
+  };
+  const closeMask = () => {
+    setMask(null);
+    // Aus einem Link mit vorbelegter Maske (?neu=1): Neuladen soll sie nicht wieder öffnen.
+    if (newParam === "1") {
+      navigate(BUDGET_INVOICES_PATH);
+    }
   };
   const onBook = (entry: Invoice) =>
     bookInvoice(entry.id)
@@ -1347,10 +719,10 @@ export function InvoicesPage({
       }
     }
   }
-  const selectedId = view && view.kind !== "neu" ? view.id : null;
+  const selectedId = view ? view.id : null;
   const selected =
     selectedId === null ? null : (entries.find((entry) => entry.id === selectedId) ?? null);
-  const paneOpen = view !== null && (view.kind === "neu" || selected !== null);
+  const paneOpen = selected !== null;
   const closeView = () => setView(null);
 
   return (
@@ -1387,7 +759,7 @@ export function InvoicesPage({
                 className="button button-primary"
                 onClick={() => {
                   setMessage(null);
-                  setView({ kind: "neu", round: round + 1 });
+                  setMask({ kind: "neu", round: round + 1 });
                 }}
               >
                 Rechnung erfassen
@@ -1755,7 +1127,10 @@ export function InvoicesPage({
                     canBook={canBook}
                     mayChange={mayChange(selected)}
                     onBook={() => onBook(selected)}
-                    onEdit={() => setView({ kind: "bearbeiten", id: selected.id })}
+                    onEdit={() => {
+                      setMessage(null);
+                      setMask({ kind: "bearbeiten", invoice: selected });
+                    }}
                     onDelete={() => onDelete(selected)}
                     onUpload={(file) => onUpload(selected, file)}
                     onDocumentDeleted={() =>
@@ -1767,26 +1142,24 @@ export function InvoicesPage({
                     onClose={closeView}
                   />
                 )}
-                {canEdit && (view?.kind === "neu" || (view?.kind === "bearbeiten" && selected)) && (
-                  <InvoiceForm
-                    key={view.kind === "neu" ? `neu-${view.round}` : `rechnung-${view.id}`}
-                    invoice={view.kind === "bearbeiten" ? selected : null}
-                    suggestion={view.kind === "neu" ? view.suggestion : null}
-                    partners={data.partners}
-                    items={data.items}
-                    startMonth={data.startMonth}
-                    listYear={data.list.year}
-                    yearLabel={data.yearLabel}
-                    onSaved={onSaved}
-                    onCancel={() =>
-                      setView(view.kind === "bearbeiten" ? { kind: "rechnung", id: view.id } : null)
-                    }
-                  />
-                )}
               </>
             )}
           </div>
         </div>
+      )}
+      {canEdit && data && mask && (
+        <InvoiceDialog
+          key={mask.kind === "neu" ? `neu-${mask.round}` : `rechnung-${mask.invoice.id}`}
+          invoice={mask.kind === "bearbeiten" ? mask.invoice : null}
+          suggestion={mask.kind === "neu" ? mask.suggestion : null}
+          partners={data.partners}
+          items={data.items}
+          startMonth={data.startMonth}
+          listYear={data.list.year}
+          yearLabel={data.yearLabel}
+          onSaved={onSaved}
+          onCancel={closeMask}
+        />
       )}
     </div>
   );
