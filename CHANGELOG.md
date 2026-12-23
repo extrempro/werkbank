@@ -4,6 +4,18 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.311.0] – 2026-12-23
+
+### Hinzugefügt
+
+- **Kontingent folgt der Gruppe:** Je Kontingent einstellbar, wer die Nutzerliste führt (`leader`: „von Hand“ oder „folgt der Gruppe“, Einrichtung mit Vorschau). Folgt es der Gruppe, übernimmt jeder Abgleich Zu- und Abgänge sofort; sie stehen unter „Zu klären“, bis sie bestätigt sind (einzeln oder mehrfach). Ist die Gruppe plötzlich leer oder nicht lesbar, bleibt der alte Stand mit Warnung. `GET …/leader/preview`, `PUT …/leader`, `POST …/leader/empty`, Migration 0162.
+- **Verlauf der Nutzerliste** (`software_person_changes`, `GET …/history`): Zu- und Abgänge, Verschieben, „Bewusst so lassen“ und Umstellen, bei beiden Arten, 12 Monate; je Person im Prüfblatt.
+- **Glocke `software.gruppe`:** je Abgleich eine Meldung mit Zahlen, ohne Namen.
+
+### Geändert
+
+- Mehrfachaktionen im Hintergrund melden sich über die Glocke auch dann, wenn sie nicht mehr ausgeführt werden können.
+
 ## [0.310.0] – 2026-12-23
 
 ### Geändert

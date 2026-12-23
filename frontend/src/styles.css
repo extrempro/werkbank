@@ -24784,6 +24784,49 @@ button.schedule-list-open {
   border-top: 1px solid var(--farbe-trenner);
 }
 
+.sw-history-body {
+  display: grid;
+  justify-items: start;
+  gap: var(--abstand-3);
+  padding: var(--abstand-4) 18px;
+  border-top: 1px solid var(--farbe-trenner);
+}
+
+.sw-history {
+  display: grid;
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.sw-history > li {
+  display: grid;
+  grid-template-columns: 9rem minmax(0, 1fr);
+  gap: var(--abstand-2) var(--abstand-4);
+  padding: var(--abstand-2) 0;
+  border-bottom: 1px solid var(--farbe-trenner);
+}
+
+.sw-history > li > div,
+.sw-history-by {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--abstand-1) var(--abstand-2);
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 760px) {
+  .sw-history > li {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.review .sw-history > li {
+  grid-template-columns: minmax(0, 1fr);
+}
+
 .sw-setup-body > .hint-box {
   grid-column: 1 / -1;
 }

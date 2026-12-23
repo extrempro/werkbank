@@ -3,7 +3,7 @@
 Läuft stündlich im Worker und auf Knopfdruck („Jetzt abgleichen“). Nur lesend: Die Werkbank
 schreibt nichts in Entra. Konten der Nutzerlisten, die in Entra fehlen (gelöscht), stehen 30 Tage
 als „gelöscht“ in der Liste und fallen danach weg (entschieden); deaktivierte bleiben und zeigen
-sich als Abweichung.
+sich als Abweichung. Kontingente, die der Gruppe folgen, übernehmen Zu- und Abgänge (follow.py).
 """
 
 from datetime import datetime, timedelta
@@ -20,6 +20,7 @@ from werkbank.modules.licensing.entra import (
     Member,
     graph_directory,
 )
+from werkbank.modules.software.follow import follow_groups, record
 from werkbank.modules.software.models import (
     Software,
     SoftwareGroup,
@@ -28,6 +29,7 @@ from werkbank.modules.software.models import (
     SoftwareUser,
 )
 
+GROUP_GONE = "Die Gruppe gibt es in Entra nicht mehr."
 SYNC_JOB = "software.abgleich"
 SYNC_INTERVAL = timedelta(hours=1)
 # So lange bleibt ein in Entra gelöschtes Konto in der Nutzerliste stehen
@@ -44,7 +46,7 @@ def refresh_group(db: Session, group: SoftwareGroup, directory: LicenseDirectory
         group.synced_at = now
         return
     if info is None:
-        group.sync_error = "Die Gruppe gibt es in Entra nicht mehr."
+        group.sync_error = GROUP_GONE
         group.synced_at = now
         group.member_count = None
         db.execute(delete(SoftwareGroupMember).where(SoftwareGroupMember.group_id == group.id))
@@ -90,6 +92,14 @@ def refresh_users(
                 user.missing_since = now
             user.entra_state = "geloescht"
             if now - user.missing_since >= DELETED_KEEP:
+                record(
+                    db,
+                    user.quota_id,
+                    user,
+                    "abgang",
+                    "entra",
+                    now,
+                )
                 db.delete(user)
                 removed += 1
             continue
@@ -113,8 +123,10 @@ def refresh(
         user_query = user_query.join(
             SoftwareQuota, SoftwareQuota.id == SoftwareUser.quota_id
         ).where(SoftwareQuota.software_id.in_(software_ids))
-    for group in db.scalars(group_query).all():
+    # Feste Reihenfolge, damit sich zwei Vorgänge nicht gegenseitig blockieren
+    for group in db.scalars(group_query.order_by(SoftwareGroup.id)).all():
         refresh_group(db, group, directory)
+    follow_groups(db, now_utc(), software_ids)
     users = list(db.scalars(user_query).all())
     if users:
         try:

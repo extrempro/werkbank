@@ -40,6 +40,28 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.311.0",
+    date: "2026-12-23",
+    summary: "Software: Ein Kontingent kann jetzt seiner Gruppe in Entra folgen.",
+    sections: [
+      {
+        area: "IT-Bestand",
+        entries: [
+          "Unter „Nutzer & Lizenzen“ legst du je Kontingent fest, wer die Liste führt: du von Hand oder die Lizenzgruppe in Entra. Umstellen kannst du das unter „Einrichtung“, vorher siehst du, wer dazukommt und wer wegfällt.",
+          "Folgt das Kontingent der Gruppe, gelten Zu- und Abgänge von selbst. Die Glocke meldet sie, und unter „Zu klären“ bestätigst du sie, auch mehrere auf einmal.",
+          "Ist die Gruppe plötzlich leer oder nicht lesbar, bleibt die Liste stehen und du bekommst einen Hinweis.",
+          "Unter „Verlauf“ siehst du die Zu- und Abgänge der letzten 12 Monate, auch bei Listen von Hand.",
+        ],
+        images: [
+          {
+            file: "0.311.0-folgt-der-gruppe.webp",
+            alt: "Kontingent, das der Gruppe folgt: Oben steht der Stand mit zwei zu klärenden Personen, in der Liste eine Person „nicht mehr in der Gruppe“ und eine „neu in der Gruppe“.",
+          },
+        ],
+      },
+    ],
+  },
+  {
     version: "0.310.0",
     date: "2026-12-23",
     summary: "Software: Unter „Nutzer & Lizenzen“ steht alles in einer Personenliste.",

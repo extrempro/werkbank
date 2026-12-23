@@ -120,6 +120,12 @@ test("Software: Reiter Nutzer & Lizenzen mit Personenliste, Prüfblatt und Mehrf
   await expect(
     page.getByRole("heading", { name: /Entra-Gruppen/ }),
   ).toBeVisible();
+  // Ohne Lizenzgruppe lässt sich das Kontingent nicht der Gruppe folgen
+  await expect(
+    page.getByText(/geht, sobald eine Lizenzgruppe eingetragen/),
+  ).toBeVisible();
+  await page.getByText("Verlauf", { exact: true }).click();
+  await expect(page.getByText("in die Liste aufgenommen")).toHaveCount(3);
   await expectNoA11yViolations(page);
 
   // Prüfblatt: Notiz ändern

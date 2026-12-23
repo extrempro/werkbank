@@ -1185,6 +1185,11 @@ export const HELP = {
     text: "Personen, bei denen Liste und Lizenzgruppe nicht zusammenpassen oder das Konto deaktiviert ist. Ausnahmen lässt du bewusst so.",
     topic: ["it-bestand", "software-nutzer"],
   },
+  "software.fuehrung": {
+    term: "Wer die Liste führt",
+    text: "Von Hand: Du pflegst die Liste, die Werkbank zeigt Abweichungen zur Gruppe. Folgt der Gruppe: Zu- und Abgänge in Entra gelten von selbst, du bestätigst sie nur.",
+    topic: ["it-bestand", "software-nutzer"],
+  },
   "software.nutzerliste": {
     term: "Nutzerliste",
     text: "Wer eine Lizenz des Kontingents hat, dazu wer nur in der Lizenzgruppe ist. Nur wer in der Liste steht, zählt als vergeben.",

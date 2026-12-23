@@ -45,6 +45,7 @@ import {
   type QuotaPerson,
   type QuotaPersons,
 } from "./api";
+import { ChangeHistory } from "./ChangeHistory";
 import { Dialog } from "./parts";
 
 const PAGE = 200;
@@ -76,9 +77,17 @@ const SENTENCES: Record<QuotaPerson["issues"][number]["kind"], string> = {
   nur_liste: "Steht in der Liste, ist in Entra aber nicht in der Lizenzgruppe.",
   nur_gruppe:
     "Ist in der Lizenzgruppe, steht aber nicht in der Liste und zählt nicht als vergeben.",
+  zugang: "Ist neu in der Lizenzgruppe und zählt schon als vergeben.",
+  abgang: "Ist nicht mehr in der Lizenzgruppe und zählt nicht mehr als vergeben.",
   deaktiviert: "Das Konto ist in Entra deaktiviert, belegt aber noch eine Lizenz.",
 };
 const BULK: Record<BulkAction, { label: string; title: string; action: string; verb: string }> = {
+  bestaetigen: {
+    label: "Bestätigen",
+    title: "bestätigen?",
+    action: "{n} bestätigen",
+    verb: "bestätigt",
+  },
   in_liste: {
     label: "In die Liste aufnehmen",
     title: "in die Liste aufnehmen?",
@@ -105,6 +114,7 @@ const BULK: Record<BulkAction, { label: string; title: string; action: string; v
   },
 };
 const DONE: Record<PersonActionKey, string> = {
+  bestaetigen: "ist bestätigt.",
   in_liste: "steht jetzt in der Liste.",
   aus_liste: "ist aus der Liste genommen.",
   verschieben: "ist verschoben.",
@@ -182,6 +192,8 @@ export function PersonsPanel({
   const closed = useClosedGroups(sortGroup.group);
 
   const { items } = data;
+  // Folgt das Kontingent der Gruppe, ändert man die Personen nur in Entra
+  const follows = data.leader === "gruppe";
   const needle = query.trim().toLocaleLowerCase("de");
   const matching = items.filter(
     (person) =>
@@ -270,8 +282,12 @@ export function PersonsPanel({
       runBulk({ action });
     }
   };
-  const bulkActions = (Object.keys(BULK) as BulkAction[]).filter(
-    (action) => action !== "verschieben" || otherQuotas.length > 0,
+  const bulkActions = (Object.keys(BULK) as BulkAction[]).filter((action) =>
+    action === "bestaetigen"
+      ? items.some((person) => person.actions.some((entry) => entry.key === action))
+      : action === "bewusst"
+        ? !follows || items.some((person) => person.actions.some((entry) => entry.key === action))
+        : !follows && (action !== "verschieben" || otherQuotas.length > 0),
   );
 
   const decided = (person: QuotaPerson, action: PersonActionKey) => {
@@ -303,7 +319,7 @@ export function PersonsPanel({
               Excel-Export
             </button>
           )}
-          {canManage && (
+          {canManage && !follows && (
             <button
               type="button"
               className="button button-primary"
@@ -316,8 +332,8 @@ export function PersonsPanel({
       </div>
       {items.length === 0 ? (
         <p className="panel-empty">
-          Noch keine Personen eingetragen.
-          {canManage && " Füge sie über „Person hinzufügen“ hinzu."}
+          {follows ? "In der Lizenzgruppe ist niemand." : "Noch keine Personen eingetragen."}
+          {canManage && !follows && " Füge sie über „Person hinzufügen“ hinzu."}
         </p>
       ) : (
         <div className="sw-persons-body">
@@ -871,6 +887,9 @@ function PersonSheet({
   const addTo = action("in_liste");
   const takeOut = action("aus_liste");
   const move = action("verschieben");
+  // „Bewusst so lassen“ gilt nur für Abweichungen; Zu- und Abgänge bestätigt man
+  const keepable = person.status === "bewusst" || action("bewusst") !== undefined;
+  const confirmChange = action("bestaetigen");
   const groupNames = data.groups.join(", ");
   const targetName = otherQuotas.find((entry) => String(entry.id) === target)?.name;
   return (
@@ -930,8 +949,14 @@ function PersonSheet({
         </>
       }
       actions={
-        canManage && (addTo || takeOut) ? (
+        canManage && (confirmChange || addTo || takeOut) ? (
           <div className="sw-todo">
+            {confirmChange && (
+              <p className="small">
+                Wer das in Entra geändert hat, weiß die Werkbank nicht. War es ein Versehen, ändere
+                es in Entra; der nächste Abgleich übernimmt es.
+              </p>
+            )}
             {has("nur_liste") && !has("deaktiviert") && (
               <p className="small">
                 Soll die Person die Lizenz behalten, nimm sie in Entra in {groupNames} auf. Beim
@@ -945,6 +970,20 @@ function PersonSheet({
               </p>
             )}
             <div className="actions">
+              {confirmChange && (
+                <ConfirmButton
+                  className="button button-primary"
+                  disabled={busy}
+                  confirm={{
+                    title: `${has("zugang") ? "Zugang" : "Abgang"} von ${titleOf(person)} bestätigen?`,
+                    text: confirmChange.result,
+                    action: confirmChange.label,
+                  }}
+                  onConfirm={() => run({ action: "bestaetigen" })}
+                >
+                  {confirmChange.label}
+                </ConfirmButton>
+              )}
               {addTo && (
                 <ConfirmButton
                   className="button button-primary"
@@ -997,7 +1036,7 @@ function PersonSheet({
         ) : undefined
       }
       keep={
-        person.issues.length > 0
+        keepable
           ? {
               accepted: person.status === "bewusst",
               reason: person.reason,
@@ -1055,6 +1094,9 @@ function PersonSheet({
         ) : person.note ? (
           <p>{person.note}</p>
         ) : undefined
+      }
+      history={
+        <ChangeHistory softwareId={softwareId} quotaId={quota.id} oid={person.oid} round={data} />
       }
     />
   );

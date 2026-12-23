@@ -15,6 +15,7 @@ from sqlalchemy import (
     Date,
     DateTime,
     ForeignKey,
+    Index,
     Integer,
     String,
     UniqueConstraint,
@@ -155,6 +156,10 @@ class SoftwareQuota(Base):
     valid_until: Mapped[date | None] = mapped_column(Date)
     note: Mapped[str] = mapped_column(String(500), default="", server_default="")
     position: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    # Wer die Nutzerliste führt: hand (in der Werkbank gepflegt) oder gruppe (folgt der Gruppe)
+    leader: Mapped[str] = mapped_column(String(8), default="hand", server_default="hand")
+    # Nur bei „gruppe“: seit wann die Gruppe leer ist, obwohl Personen in der Liste stehen
+    empty_since: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
 class SoftwareGroup(Base):
@@ -232,6 +237,37 @@ class SoftwareDecision(Base):
     decided_by_oid: Mapped[str] = mapped_column(String(64), default="", server_default="")
     decided_by_name: Mapped[str] = mapped_column(String(256), default="", server_default="")
     decided_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class SoftwarePersonChange(Base):
+    """Verlauf der Nutzerliste: Zu- und Abgänge und Entscheidungen, 12 Monate."""
+
+    __tablename__ = "software_person_changes"
+    __table_args__ = (Index("ix_software_person_changes_quota_at", "quota_id", "at"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    quota_id: Mapped[int] = mapped_column(ForeignKey("software_quotas.id", ondelete="CASCADE"))
+    oid: Mapped[str] = mapped_column(String(36))
+    name: Mapped[str] = mapped_column(String(256), default="", server_default="")
+    upn: Mapped[str] = mapped_column(String(256), default="", server_default="")
+    # Alle Änderungen eines Abgleichs haben denselben Zeitpunkt
+    at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    # zugang, abgang, verschoben_hin, verschoben_weg, bewusst, wieder_offen
+    kind: Mapped[str] = mapped_column(String(16))
+    # hand, gruppe (Abgleich), umstellung (Ausgangsstand) oder entra (Konto gelöscht)
+    source: Mapped[str] = mapped_column(String(12))
+    # Grund, Gruppen oder das andere Kontingent
+    detail: Mapped[str] = mapped_column(String(300), default="", server_default="")
+    by_oid: Mapped[str] = mapped_column(String(64), default="", server_default="")
+    by_name: Mapped[str] = mapped_column(String(256), default="", server_default="")
+    # Angaben beim Abgang; kommt die Person zurück, bevor er bestätigt ist, gelten sie wieder
+    since: Mapped[date | None] = mapped_column(Date)
+    note: Mapped[str] = mapped_column(String(300), default="", server_default="")
+    # Zu- und Abgänge aus der Gruppe stehen unter „Zu klären“, bis sie jemand bestätigt
+    pending: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("false"))
+    confirmed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    confirmed_by_oid: Mapped[str] = mapped_column(String(64), default="", server_default="")
+    confirmed_by_name: Mapped[str] = mapped_column(String(256), default="", server_default="")
 
 
 class SoftwareTicketLink(Base):

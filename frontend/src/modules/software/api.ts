@@ -140,6 +140,8 @@ export interface Quota {
   valid_until: string | null;
   note: string;
   assigned: number;
+  /** Wer die Nutzerliste führt: von Hand gepflegt oder die Lizenzgruppe */
+  leader: "hand" | "gruppe";
 }
 
 export interface SoftwareSummary {
@@ -402,7 +404,7 @@ export interface Group {
 }
 
 export type PersonActionKey =
-  "in_liste" | "aus_liste" | "verschieben" | "bewusst" | "wieder_oeffnen";
+  "in_liste" | "aus_liste" | "verschieben" | "bewusst" | "wieder_oeffnen" | "bestaetigen";
 
 /** Eine Person des Kontingents: aus der Liste, aus der Lizenzgruppe oder aus beiden. */
 export interface QuotaPerson {
@@ -419,7 +421,10 @@ export interface QuotaPerson {
   position: string;
   department: string;
   status: "passt" | "offen" | "bewusst" | "ungeprueft";
-  issues: { kind: "nur_liste" | "nur_gruppe" | "deaktiviert"; label: string }[];
+  issues: {
+    kind: "nur_liste" | "nur_gruppe" | "deaktiviert" | "zugang" | "abgang";
+    label: string;
+  }[];
   reason: string;
   decided_by_oid: string;
   decided_by_name: string;
@@ -429,11 +434,50 @@ export interface QuotaPerson {
 
 export interface QuotaPersons {
   quota_id: number;
+  leader: Quota["leader"];
+  /** Seit wann die Gruppe leer ist, obwohl noch Personen in der Liste stehen */
+  empty_since: string | null;
   compare: "abgeglichen" | "keine_gruppe" | "fehler";
   groups: string[];
   failed_groups: string[];
   synced_at: string | null;
   items: QuotaPerson[];
+}
+
+/** Eintrag im Verlauf der Nutzerliste; ohne `oid` betrifft er das ganze Kontingent. */
+export interface PersonChange {
+  id: number;
+  oid: string;
+  name: string;
+  at: string;
+  kind:
+    | "zugang"
+    | "abgang"
+    | "verschoben_hin"
+    | "verschoben_weg"
+    | "bewusst"
+    | "wieder_offen"
+    | "folgt_gruppe"
+    | "von_hand";
+  source: "hand" | "gruppe" | "umstellung" | "entra";
+  detail: string;
+  by_oid: string;
+  by_name: string;
+  pending: boolean;
+  confirmed_at: string | null;
+  confirmed_by_oid: string;
+  confirmed_by_name: string;
+}
+
+export interface LeaderPreview {
+  come: number;
+  go: number;
+  kept: number;
+  come_names: string[];
+  go_names: string[];
+  note: string;
+  warning: string;
+  synced_at: string | null;
 }
 
 export interface PersonDecision {
@@ -523,6 +567,42 @@ export function applyPersons(
   { ids, ...decision }: PersonBulk,
 ): Promise<BulkDone> {
   return postJson(`${personsUrl(id, quotaId)}/bulk/apply`, { oids: ids, ...decision }, QUIET);
+}
+
+export function fetchChanges(
+  id: number,
+  quotaId: number,
+  { oid, offset = 0 }: { oid?: string | undefined; offset?: number },
+): Promise<{ total: number; items: PersonChange[] }> {
+  const query = new URLSearchParams();
+  if (oid) {
+    query.set("oid", oid);
+  }
+  if (offset > 0) {
+    query.set("offset", String(offset));
+  }
+  const text = query.toString();
+  return getJson(`${BASE}/${id}/quotas/${quotaId}/history${text ? `?${text}` : ""}`);
+}
+
+export function fetchLeaderPreview(id: number, quotaId: number): Promise<LeaderPreview> {
+  return getJson(`${BASE}/${id}/quotas/${quotaId}/leader/preview`);
+}
+
+export function setLeader(
+  id: number,
+  quotaId: number,
+  body: { leader: Quota["leader"]; come?: number; go?: number },
+): Promise<{ leader: Quota["leader"] }> {
+  return putJson(`${BASE}/${id}/quotas/${quotaId}/leader`, body, QUIET);
+}
+
+/** „Gruppe ist wirklich leer“: leert die Liste, die der Abgleich stehen ließ. */
+export function acceptEmptyGroup(
+  id: number,
+  quotaId: number,
+): Promise<{ leader: Quota["leader"] }> {
+  return postJson(`${BASE}/${id}/quotas/${quotaId}/leader/empty`, {}, QUIET);
 }
 
 /** Excel-Datei mit allen oder den genannten Personen des Kontingents. */

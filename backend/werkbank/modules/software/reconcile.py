@@ -9,7 +9,9 @@ Lizenzgruppen (Stand des letzten Abrufs) verglichen. Abweichungen:
 
 „Bewusst so lassen“ (SoftwareDecision) nimmt eine Abweichung aus den offenen. Ohne Lizenzgruppe
 gibt es keine Abweichungen der ersten beiden Arten, ebenso wenn sich eine Lizenzgruppe des
-Kontingents nicht lesen ließ: Sonst sähe es so aus, als fehlten Personen in der Gruppe.
+Kontingents nicht lesen ließ: Sonst sähe es so aus, als fehlten Personen in der Gruppe. Folgt ein
+Kontingent der Gruppe (follow.py), gibt es statt der ersten beiden Arten Zu- und Abgänge, die zu
+bestätigen sind.
 """
 
 from dataclasses import dataclass
@@ -22,6 +24,7 @@ from werkbank.modules.software.models import (
     SoftwareDecision,
     SoftwareGroup,
     SoftwareGroupMember,
+    SoftwarePersonChange,
     SoftwareQuota,
     SoftwareUser,
 )
@@ -155,24 +158,45 @@ def mismatches(db: Session, software_ids: list[int] | None = None) -> list[Misma
 
     for quota_id, quota in quotas.items():
         entry = grouped[quota_id]
+        follows = quota.leader == "gruppe"
         listed = {u.oid: u for u in users.get(quota_id, [])}
         group_names = [g.name for g in entry.groups]
         for oid, user in listed.items():
             if user.entra_state == "deaktiviert":
                 add(quota, oid, user.name, user.upn, "deaktiviert", [])
-            if entry.state == COMPARE_OK and oid not in entry.members:
+            if not follows and entry.state == COMPARE_OK and oid not in entry.members:
                 add(quota, oid, user.name, user.upn, "nur_liste", group_names)
         for oid, (member, names) in entry.members.items():
-            if oid not in listed:
+            if not follows and oid not in listed:
                 add(quota, oid, member.name, member.upn, "nur_gruppe", list(names))
     result.sort(key=lambda m: (m.software_id, m.quota_name.casefold(), m.name.casefold(), m.kind))
     return result
 
 
+def pending_changes(
+    db: Session, quota_ids: list[int]
+) -> dict[tuple[int, str], SoftwarePersonChange]:
+    """Letzter offener Zu- oder Abgang je Kontingent und Person."""
+    rows = db.scalars(
+        select(SoftwarePersonChange)
+        .where(SoftwarePersonChange.quota_id.in_(quota_ids), SoftwarePersonChange.pending.is_(True))
+        .order_by(SoftwarePersonChange.at, SoftwarePersonChange.id)
+    ).all()
+    return {(row.quota_id, row.oid): row for row in rows}
+
+
 def open_counts(db: Session, software_ids: list[int] | None = None) -> dict[int, int]:
-    """Personen mit offenen Abweichungen je Software (je Kontingent einmal, wie in der Liste)."""
+    """Personen, bei denen etwas zu klären ist, je Software (je Kontingent einmal)."""
     found: dict[int, set[tuple[int, str]]] = {}
     for item in mismatches(db, software_ids):
         if not item.decided:
             found.setdefault(item.software_id, set()).add((item.quota_id, item.oid))
+    pending = select(
+        SoftwareQuota.software_id, SoftwarePersonChange.quota_id, SoftwarePersonChange.oid
+    ).join(SoftwareQuota, SoftwareQuota.id == SoftwarePersonChange.quota_id)
+    pending = pending.where(SoftwarePersonChange.pending.is_(True))
+    if software_ids is not None:
+        pending = pending.where(SoftwareQuota.software_id.in_(software_ids))
+    for software_id, quota_id, oid in db.execute(pending).all():
+        found.setdefault(software_id, set()).add((quota_id, oid))
     return {software_id: len(people) for software_id, people in found.items()}

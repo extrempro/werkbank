@@ -12,6 +12,7 @@ from dataclasses import dataclass
 from datetime import timedelta
 from typing import Any
 
+from fastapi import HTTPException
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
@@ -138,7 +139,13 @@ def bulk_job(db: Session, settings: Settings, payload: dict[str, Any]) -> None:
         return
     body = runner.model.model_validate(payload["body"])
     # Jeder Eintrag wird beim Ausführen erneut geprüft (Plan wie im Endpunkt)
-    result = runner.run(db, settings, actor, body, payload.get("ip"))
+    try:
+        result = runner.run(db, settings, actor, body, payload.get("ip"))
+    except HTTPException as exc:
+        # Seit dem Start hat sich etwas geändert, das die ganze Aktion ausschließt
+        db.rollback()
+        _notify(db, runner, user_id, f"Mehrfachaktion nicht ausgeführt: {exc.detail}"[:300])
+        return
     reasons = {str(key): int(value) for key, value in (payload.get("reasons") or {}).items()}
     _notify(db, runner, user_id, _title(runner, result, reasons))
 
