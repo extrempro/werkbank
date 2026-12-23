@@ -4,6 +4,12 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.307.3] – 2026-12-23
+
+### Geändert
+
+- **Abstände in Doku und IT-Projekten (Schritt 2b, dritter Bereich):** 42 Lücken in Doku (Startseite, Seitenbaum, Kopf, Seitenleiste, Tabellen- und Code-Werkzeuge, Blockmenü, Auswahl für Verweise und Live-Bausteine, Kommentare, Versionen, Tresor) und IT-Projekten (Aufgaben, Personen, Projektzeilen, Auswahl, Rollen-Legende) auf die Stufen umgestellt (6 → 8, 10 → 12, 14 → 16, 20 → 24 px); Zahl der alten Lücken in `Spacing.test.ts` von 250 auf 208 gesenkt.
+
 ## [0.307.2] – 2026-12-23
 
 ### Geändert
