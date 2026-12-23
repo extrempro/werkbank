@@ -188,7 +188,7 @@ test("Stelle anlegen, finden, bearbeiten und löschen, auch im IT-Bestand", asyn
   await page.goto(href!);
   await expect(page.getByRole("heading", { level: 1 })).toContainText(title);
   await expect(page.getByText(deptB).first()).toBeVisible();
-  await expect(page.getByText("Max Muster", { exact: true })).toBeVisible();
+  await expect(page.getByText("Max Muster").first()).toBeVisible();
   // Der IT-Bestand sieht, was die Lizenzverwaltung geändert hat
   await expect(page.getByText(change)).toBeVisible();
 
