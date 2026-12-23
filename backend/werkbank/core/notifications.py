@@ -145,6 +145,11 @@ KINDS: dict[str, KindInfo] = {
         "Neue Abweichung zwischen Nutzerliste und Entra-Gruppe",
         (Role.SOFTWARE_MANAGER,),
     ),
+    "software.gruppe": KindInfo(
+        "Software",
+        "Gruppe geändert, der ein Kontingent folgt: Zu- und Abgänge, plötzlich leer oder gelöscht",
+        (Role.SOFTWARE_MANAGER,),
+    ),
     "monitoring.dns_abweichung": KindInfo(
         "IT-Bestand: Netz",
         "DNS-Abgleich findet neue Abweichungen",

@@ -1,5 +1,5 @@
 /** Reiter „Nutzer & Lizenzen“: Kontingent wählen, Stand, Personen und (zugeklappt) Einrichtung. */
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { errorText, formatDateTime } from "../../api";
 import { ComboField, type ComboItem } from "../../components/ComboField";
 import { ConfirmButton } from "../../components/ConfirmDialog";
@@ -11,6 +11,7 @@ import { Link } from "../../components/Link";
 import { useSearchParam } from "../../router";
 import { replaceParams } from "../monitoring/fortigate/params";
 import {
+  acceptEmptyGroup,
   addGroup,
   fetchGroups,
   fetchPersons,
@@ -27,6 +28,8 @@ import {
   type QuotaPersons,
   type Software,
 } from "./api";
+import { ChangeHistory } from "./ChangeHistory";
+import { LeaderSection } from "./LeaderSection";
 import { Dialog, UsageBar } from "./parts";
 import { PersonsPanel } from "./PersonsPanel";
 import { CredentialsPanel, useCredentials } from "./SoftwareLifecycle";
@@ -229,6 +232,7 @@ function QuotaStand({
         </div>
       </dl>
       <div className="sw-stand-sync">
+        {data.leader === "gruppe" && <span className="pill pill-neutral">folgt der Gruppe</span>}
         <p className="small">
           {compared ? (
             `Abgleich mit Entra, Stand ${formatDateTime(data.synced_at)}`
@@ -341,11 +345,14 @@ function GroupsSection({
 /** Gruppen und Unternehmens-App; zugeklappt, solange nichts davon Aufmerksamkeit braucht. */
 function SetupPanel({
   software,
+  leader,
   groups,
   failed,
   ...actions
 }: {
   software: Software;
+  /** Abschnitt „Wer die Liste führt“ des gewählten Kontingents */
+  leader: ReactNode;
   groups: Group[] | null;
   failed: boolean;
   onAdd: () => void;
@@ -384,6 +391,7 @@ function SetupPanel({
       <div className="sw-setup-body">
         {failed && <p className="hint-box hint-bad">Die Gruppen ließen sich nicht laden.</p>}
         {groups && <GroupsSection software={software} groups={groups} {...actions} />}
+        {leader}
         {credentials && <CredentialsPanel data={credentials} />}
       </div>
     </details>
@@ -410,6 +418,8 @@ export function SoftwareUsersTab({
   const [round, setRound] = useState(0);
   const [syncing, setSyncing] = useState(false);
   const [adding, setAdding] = useState(false);
+  // Den Verlauf erst laden, wenn ihn jemand aufklappt
+  const [historyOpen, setHistoryOpen] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -524,8 +534,44 @@ export function SoftwareUsersTab({
                   ? `Die Gruppe „${data.failed_groups[0]}“ ließ sich nicht lesen.`
                   : `Diese Gruppen ließen sich nicht lesen: ${data.failed_groups.join(", ")}.`}
               </strong>{" "}
-              Wer nicht zur Gruppe passt, ist deshalb gerade nicht zu sehen.
+              {data.leader === "gruppe"
+                ? "Die Liste bleibt auf dem letzten Stand, bis der Abgleich wieder klappt."
+                : "Wer nicht zur Gruppe passt, ist deshalb gerade nicht zu sehen."}
             </p>
+          )}
+          {data.compare === "abgeglichen" && data.empty_since && (
+            <div className="hint-box hint-bad sw-hint" role="alert">
+              <p>
+                <strong>Die Gruppe ist seit {formatDateTime(data.empty_since)} leer.</strong> Das
+                kann ein Versehen sein, deshalb hat die Werkbank niemanden aus der Liste genommen.
+              </p>
+              {canManage && (
+                <ConfirmButton
+                  className="button button-danger"
+                  confirm={{
+                    title: "Ist die Gruppe wirklich leer?",
+                    text: `Die Liste von „${quota.name}“ ist danach leer, alle Lizenzen sind frei. „Seit“ und Notizen gehen verloren.`,
+                    action: "Liste leeren",
+                    danger: true,
+                  }}
+                  onConfirm={() =>
+                    acceptEmptyGroup(software.id, quota.id).then(
+                      () => {
+                        setMessage({ kind: "status", text: "Die Liste ist leer." });
+                        changed();
+                      },
+                      (problem: unknown) =>
+                        setMessage({
+                          kind: "alert",
+                          text: errorText(problem, "Die Liste ließ sich nicht leeren."),
+                        }),
+                    )
+                  }
+                >
+                  Gruppe ist wirklich leer
+                </ConfirmButton>
+              )}
+            </div>
           )}
           {data.compare === "keine_gruppe" && (
             <div className="hint-box sw-hint">
@@ -545,16 +591,40 @@ export function SoftwareUsersTab({
             key={quota.id}
             softwareId={software.id}
             quota={quota}
-            otherQuotas={software.quotas.filter((entry) => entry.id !== quota.id)}
+            otherQuotas={software.quotas.filter(
+              (entry) => entry.id !== quota.id && entry.leader !== "gruppe",
+            )}
             data={data}
             canManage={canManage}
             onChanged={changed}
             setMessage={setMessage}
           />
+          <details className="panel sw-setup" key={`verlauf-${quota.id}`}>
+            <summary onClick={() => setHistoryOpen(true)}>
+              <span className="sw-setup-title">Verlauf</span>
+              <span className="small">Zu- und Abgänge der letzten 12 Monate</span>
+            </summary>
+            <div className="sw-history-body">
+              {historyOpen && (
+                <ChangeHistory softwareId={software.id} quotaId={quota.id} round={data} />
+              )}
+            </div>
+          </details>
         </>
       )}
       <SetupPanel
         software={software}
+        leader={
+          <LeaderSection
+            key={quota.id}
+            softwareId={software.id}
+            quota={quota}
+            comparable={data?.compare === "abgeglichen"}
+            canManage={canManage}
+            onChanged={changed}
+            setMessage={setMessage}
+          />
+        }
         groups={groups}
         failed={groupsFailed}
         onAdd={() => setAdding(true)}

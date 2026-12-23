@@ -1,0 +1,412 @@
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { useState } from "react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { Floor, Room, RoomBody } from "./api";
+import { PlanEditor } from "./PlanEditor";
+
+// Zeichenfläche 1024 × 1024: der Grundriss (quadratisch, 1000) liegt mit 12 Rand im Maßstab 1
+const EDGE = 12;
+
+function room(id: number, name: string, extra: Partial<Room> = {}): Room {
+  return {
+    id,
+    name,
+    description: "",
+    x: 10,
+    y: 10,
+    w: 20,
+    h: 20,
+    corners: null,
+    hardware: 0,
+    workplaces: 0,
+    workplaces_free: 0,
+    people: [],
+    ...extra,
+  };
+}
+
+const start: Floor = {
+  id: 4,
+  name: "Erdgeschoss",
+  position: 0,
+  section_id: 3,
+  section: "Bauteil A",
+  site_id: 2,
+  site: "Haus Nord",
+  city_id: 1,
+  city: "Musterstadt",
+  plan: { url: "/plan", width: 1000, height: 1000, rotation: 0 },
+  rooms: [room(1, "0.11"), room(2, "0.12", { x: 60 })],
+  workplaces: [],
+};
+
+let floor: Floor;
+let calls: { method: string; body: RoomBody | null }[];
+let refuse: boolean;
+
+/** Kleiner Server: legt an, ändert und löscht wie die Schnittstelle. */
+function serve(url: string, init?: RequestInit) {
+  const method = init?.method ?? "GET";
+  const body = init?.body ? (JSON.parse(String(init.body)) as RoomBody) : null;
+  calls.push({ method, body });
+  if (refuse) {
+    return Promise.resolve(
+      new Response(JSON.stringify({ detail: "Diesen Raum gibt es auf dieser Etage schon." }), {
+        status: 409,
+        headers: { "Content-Type": "application/json" },
+      }),
+    );
+  }
+  const id = Number(url.split("/").pop());
+  const saved = body && { ...body, corners: body.corners?.length ? [...body.corners] : null };
+  if (method === "POST" && saved) {
+    const next = Math.max(...floor.rooms.map((entry) => entry.id)) + 1;
+    floor = { ...floor, rooms: [...floor.rooms, { ...room(next, ""), ...saved }] };
+  } else if (method === "PUT" && saved) {
+    floor = {
+      ...floor,
+      rooms: floor.rooms.map((entry) => (entry.id === id ? { ...entry, ...saved } : entry)),
+    };
+  } else if (method === "DELETE") {
+    floor = { ...floor, rooms: floor.rooms.filter((entry) => entry.id !== id) };
+  }
+  return Promise.resolve(
+    new Response(JSON.stringify(floor), {
+      status: 200,
+      headers: { "Content-Type": "application/json" },
+    }),
+  );
+}
+
+beforeEach(() => {
+  floor = structuredClone(start);
+  calls = [];
+  refuse = false;
+  vi.stubGlobal("fetch", vi.fn(serve));
+  vi.spyOn(Element.prototype, "getBoundingClientRect").mockReturnValue({
+    left: 0,
+    top: 0,
+    width: 1000 + 2 * EDGE,
+    height: 1000 + 2 * EDGE,
+    right: 1024,
+    bottom: 1024,
+  } as DOMRect);
+});
+
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
+
+function Editor({ onClose = () => undefined }: { onClose?: () => void }) {
+  const [shown, setShown] = useState(floor);
+  return <PlanEditor floor={shown} selectedId={null} onFloor={setShown} onClose={onClose} />;
+}
+
+const canvas = () => screen.getByRole("img", { name: /Grundriss Erdgeschoss/ });
+const at = (x: number, y: number, pointerType = "touch", pointerId = 1) => ({
+  clientX: x + EDGE,
+  clientY: y + EDGE,
+  pointerType,
+  pointerId,
+  button: 0,
+});
+const tap = (x: number, y: number) => {
+  fireEvent.pointerDown(canvas(), at(x, y));
+  fireEvent.pointerUp(canvas(), at(x, y));
+};
+const drag = (from: [number, number], to: [number, number]) => {
+  fireEvent.pointerDown(canvas(), at(...from));
+  fireEvent.pointerMove(canvas(), at((from[0] + to[0]) / 2, (from[1] + to[1]) / 2));
+  fireEvent.pointerMove(canvas(), at(...to));
+  fireEvent.pointerUp(canvas(), at(...to));
+};
+const press = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
+const last = () => calls.at(-1);
+
+describe("Räume einzeichnen", () => {
+  it("legt ein Rechteck mit zwei Antippern an und schlägt die nächste Nummer vor", async () => {
+    render(<Editor />);
+    press("Rechteck");
+    tap(605, 505);
+    tap(805, 705);
+    expect(screen.getByLabelText(/Nummer oder Name/)).toHaveValue("0.13");
+    fireEvent.change(screen.getByLabelText("Nutzung oder Beschreibung"), {
+      target: { value: "Lager" },
+    });
+    press("Raum anlegen");
+    await waitFor(() => expect(screen.getByLabelText("Raum")).toHaveValue("3"));
+    // Links rastet auf die Kante von 0.12 ein (600), der Rest bleibt
+    expect(last()).toEqual({
+      method: "POST",
+      body: { name: "0.13", description: "Lager", x: 60, y: 50.5, w: 20.5, h: 20, corners: [] },
+    });
+  });
+
+  it("rastet nicht ein, wenn es ausgeschaltet ist", async () => {
+    render(<Editor />);
+    fireEvent.click(screen.getByRole("checkbox", { name: "Einrasten" }));
+    press("Rechteck");
+    drag([605, 505], [805, 705]);
+    press("Raum anlegen");
+    await waitFor(() => expect(calls).toHaveLength(1));
+    expect(last()?.body).toMatchObject({ x: 60.5, y: 50.5, w: 20, h: 20 });
+  });
+
+  it("zeichnet einen schrägen Raum mit Ecken", async () => {
+    render(<Editor />);
+    press("Ecken");
+    for (const [x, y] of [
+      [400, 500],
+      [550, 540],
+      [510, 690],
+      [360, 650],
+    ] as const) {
+      tap(x, y);
+    }
+    // Erste Ecke noch einmal: schließt den Raum
+    tap(404, 503);
+    press("Raum anlegen");
+    await waitFor(() => expect(calls).toHaveLength(1));
+    expect(last()?.body).toMatchObject({
+      x: 36,
+      y: 50,
+      w: 19,
+      h: 19,
+      corners: [
+        [40, 50],
+        [55, 54],
+        [51, 69],
+        [36, 65],
+      ],
+    });
+  });
+
+  it("lehnt gekreuzte Seiten ab, ohne zu speichern", () => {
+    render(<Editor />);
+    press("Ecken");
+    for (const [x, y] of [
+      [400, 500],
+      [600, 700],
+      [600, 500],
+      [400, 700],
+    ] as const) {
+      tap(x, y);
+    }
+    press("Raum schließen");
+    expect(screen.getByRole("alert")).toHaveTextContent("nicht kreuzen");
+    expect(calls).toHaveLength(0);
+  });
+
+  it("verschiebt erst nach der Auswahl und macht rückgängig", async () => {
+    render(<Editor />);
+    // Nicht ausgewählt: Ziehen bewegt nur den Grundriss
+    drag([200, 200], [250, 260]);
+    expect(calls).toHaveLength(0);
+    press("Ganzen Grundriss zeigen");
+
+    tap(200, 200);
+    expect(screen.getByLabelText("Raum")).toHaveValue("1");
+    drag([200, 200], [250, 460]);
+    await waitFor(() => expect(calls).toHaveLength(1));
+    expect(last()?.body).toMatchObject({ name: "0.11", x: 15, y: 36 });
+    await waitFor(() => expect(screen.getByRole("button", { name: "Rückgängig" })).toBeEnabled());
+    press("Rückgängig");
+    await waitFor(() => expect(calls).toHaveLength(2));
+    expect(last()?.body).toMatchObject({ x: 10, y: 10, w: 20, h: 20 });
+    await waitFor(() => expect(screen.getByRole("button", { name: "Wiederholen" })).toBeEnabled());
+    press("Wiederholen");
+    await waitFor(() => expect(last()?.body).toMatchObject({ x: 15, y: 36 }));
+  });
+
+  it("ändert beim Rechteck die Ecke und beim Raum mit Ecken nur sie", async () => {
+    render(<Editor />);
+    tap(200, 200);
+    drag([300, 300], [340, 360]);
+    await waitFor(() => expect(last()?.body).toMatchObject({ x: 10, y: 10, w: 24, h: 26 }));
+    press("Ecken einzeln ändern");
+    await waitFor(() => expect(last()?.body?.corners).toHaveLength(4));
+    await waitFor(() => expect(screen.queryByText("Ecken einzeln ändern")).toBeNull());
+    drag([340, 360], [380, 420]);
+    await waitFor(() => expect(last()?.body?.corners?.[2]).toEqual([38, 42]));
+    expect(last()?.body?.corners?.[0]).toEqual([10, 10]);
+  });
+
+  it("speichert Feinschritte gesammelt, auch für eine Ecke", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    render(<Editor />);
+    fireEvent.change(screen.getByLabelText("Raum"), { target: { value: "1" } });
+    press("Nach rechts");
+    press("Nach rechts");
+    fireEvent.keyDown(screen.getByRole("dialog"), { key: "ArrowDown", shiftKey: true });
+    expect(calls).toHaveLength(0);
+    await act(() => vi.advanceTimersByTimeAsync(600));
+    expect(calls).toHaveLength(1);
+    expect(last()?.body).toMatchObject({ x: 10.2, y: 11, w: 20, h: 20 });
+    fireEvent.change(screen.getByLabelText("Feinschritte für"), { target: { value: "2" } });
+    press("Nach unten");
+    await act(() => vi.advanceTimersByTimeAsync(600));
+    expect(last()?.body).toMatchObject({ x: 10.2, y: 11, w: 20, h: 20.1 });
+  });
+
+  it("holt einen gelöschten Raum zurück", async () => {
+    render(<Editor />);
+    tap(200, 200);
+    press("Raum löschen");
+    fireEvent.click(
+      within(screen.getByRole("alertdialog")).getByRole("button", { name: "Raum löschen" }),
+    );
+    await waitFor(() => expect(last()?.method).toBe("DELETE"));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Rückgängig" })).toBeEnabled());
+    press("Rückgängig");
+    await waitFor(() =>
+      expect(last()).toMatchObject({ method: "POST", body: { name: "0.11", x: 10 } }),
+    );
+    // Noch einmal vor: löscht den neu angelegten Raum, nicht den alten
+    await waitFor(() => expect(screen.getByRole("button", { name: "Wiederholen" })).toBeEnabled());
+    press("Wiederholen");
+    await waitFor(() => expect(floor.rooms.map((entry) => entry.name)).toEqual(["0.12"]));
+  });
+
+  it("zeigt den Fehler am Namen und behält den neuen Raum", async () => {
+    refuse = true;
+    render(<Editor />);
+    press("Rechteck");
+    press("Rechteck in die Mitte setzen");
+    press("Raum anlegen");
+    expect(await screen.findByText("Diesen Raum gibt es auf dieser Etage schon.")).toBeVisible();
+    expect(screen.getByLabelText(/Nummer oder Name/)).toBeVisible();
+  });
+
+  it("zoomt mit zwei Fingern, ohne zu zeichnen", () => {
+    render(<Editor />);
+    press("Rechteck");
+    const shown = () => canvas().querySelector("g")?.getAttribute("transform");
+    const before = shown();
+    fireEvent.pointerDown(canvas(), at(400, 500, "touch", 1));
+    fireEvent.pointerDown(canvas(), at(600, 500, "touch", 2));
+    fireEvent.pointerMove(canvas(), at(800, 500, "touch", 2));
+    expect(shown()).toContain("scale(2)");
+    fireEvent.pointerUp(canvas(), at(800, 500, "touch", 2));
+    fireEvent.pointerUp(canvas(), at(400, 500, "touch", 1));
+    expect(screen.queryByRole("form", { name: "Neuer Raum" })).toBeNull();
+    press("Ganzen Grundriss zeigen");
+    expect(shown()).toBe(before);
+  });
+
+  it("nimmt bei schnellem Rückgängig den letzten Schritt, auch wenn er noch speichert", async () => {
+    render(<Editor />);
+    tap(200, 200);
+    drag([200, 200], [200, 500]);
+    fireEvent.change(screen.getByLabelText("Raum"), { target: { value: "2" } });
+    press("Nach unten");
+    fireEvent.keyDown(screen.getByRole("dialog"), { key: "z", ctrlKey: true });
+    await waitFor(() => expect(calls).toHaveLength(3));
+    // Raum 2 geht zurück, Raum 1 bleibt verschoben
+    expect(last()?.body).toMatchObject({ name: "0.12", y: 10 });
+    await waitFor(() => expect(floor.rooms[0]?.y).toBe(40));
+  });
+
+  it("findet einen zurückgeholten Raum beim nächsten Schritt unter der neuen Kennung", async () => {
+    render(<Editor />);
+    tap(200, 200);
+    drag([200, 200], [200, 500]);
+    press("Raum löschen");
+    fireEvent.click(
+      within(screen.getByRole("alertdialog")).getByRole("button", { name: "Raum löschen" }),
+    );
+    await waitFor(() => expect(last()?.method).toBe("DELETE"));
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+    const dialog = screen.getByRole("dialog");
+    fireEvent.keyDown(dialog, { key: "z", ctrlKey: true });
+    fireEvent.keyDown(dialog, { key: "z", ctrlKey: true });
+    await waitFor(() =>
+      expect(floor.rooms.find((entry) => entry.name === "0.11")).toMatchObject({ id: 3, y: 10 }),
+    );
+  });
+
+  it("bleibt offen, wenn beim Schließen das Speichern scheitert", async () => {
+    const onClose = vi.fn();
+    render(<Editor onClose={onClose} />);
+    tap(200, 200);
+    press("Nach rechts");
+    refuse = true;
+    press("Fertig");
+    expect(await screen.findByRole("alert")).toHaveTextContent("gibt es auf dieser Etage schon");
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it("verschiebt nichts, solange die Rückfrage offen ist", () => {
+    render(<Editor />);
+    tap(200, 200);
+    press("Raum löschen");
+    const shown = () => canvas().querySelector(".plan-outline-on polygon")?.getAttribute("points");
+    const before = shown();
+    fireEvent.keyDown(screen.getByRole("alertdialog"), { key: "ArrowDown" });
+    expect(shown()).toBe(before);
+  });
+
+  it("fügt eine Ecke durch Antippen oder per Knopf ein und entfernt sie wieder", async () => {
+    floor = {
+      ...floor,
+      rooms: [
+        room(1, "0.11", {
+          corners: [
+            [10, 10],
+            [30, 10],
+            [30, 30],
+            [10, 30],
+          ],
+        }),
+      ],
+    };
+    render(<Editor />);
+    tap(200, 250);
+    // Punkt mitten auf der oberen Seite
+    tap(200, 100);
+    await waitFor(() => expect(last()?.body?.corners).toHaveLength(5));
+    expect(last()?.body?.corners?.[1]).toEqual([20, 10]);
+    press("Ecke danach einfügen");
+    await waitFor(() => expect(last()?.body?.corners).toHaveLength(6));
+    expect(last()?.body?.corners?.[2]).toEqual([25, 10]);
+    press("Ecke entfernen");
+    await waitFor(() => expect(last()?.body?.corners).toHaveLength(5));
+  });
+
+  it("nennt Arbeitsplätze, die nach dem Verkleinern außerhalb liegen", async () => {
+    floor = {
+      ...floor,
+      workplaces: [
+        {
+          id: 7,
+          number: "AP-007",
+          room_id: 1,
+          x: 28,
+          y: 28,
+          shared: false,
+          positions: [],
+          hardware: [],
+          hardware_more: 0,
+        },
+      ],
+    };
+    render(<Editor />);
+    tap(200, 200);
+    drag([300, 300], [240, 240]);
+    expect(await screen.findByText(/AP-007/)).toBeVisible();
+  });
+
+  it("schließt mit Esc Schritt für Schritt und speichert vorher", async () => {
+    const onClose = vi.fn();
+    render(<Editor onClose={onClose} />);
+    tap(200, 200);
+    press("Nach rechts");
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(onClose).not.toHaveBeenCalled();
+    fireEvent.keyDown(document, { key: "Escape" });
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
+    expect(last()?.body).toMatchObject({ x: 10.1 });
+  });
+});

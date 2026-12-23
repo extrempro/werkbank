@@ -38,12 +38,14 @@ from werkbank.modules.software.common import (
     not_found,
     unprocessable,
 )
+from werkbank.modules.software.follow import drop_old_history
 from werkbank.modules.software.models import (
     PROJECT_LINKS,
     STATUS_RETIRED,
     Software,
     SoftwareDecision,
     SoftwareEvidence,
+    SoftwarePersonChange,
     SoftwareProjectLink,
     SoftwareUser,
 )
@@ -486,6 +488,7 @@ def clear_users(db: Session, row: Software, now: datetime) -> int:
     for user in users:
         db.delete(user)
     db.execute(delete(SoftwareDecision).where(SoftwareDecision.quota_id.in_(quota_ids)))
+    db.execute(delete(SoftwarePersonChange).where(SoftwarePersonChange.quota_id.in_(quota_ids)))
     row.users_cleared_at = now
     row.users_cleared_count = len(users)
     return len(users)
@@ -496,8 +499,10 @@ CLEAR_INTERVAL = timedelta(hours=24)
 
 
 def clear_job(db: Session, settings: Settings, payload: dict[str, Any]) -> None:
-    """Leert die Nutzerlisten 12 Monate nach dem Außer-Betrieb-Nehmen (entschieden)."""
+    """Leert Nutzerlisten 12 Monate nach „außer Betrieb“ und löscht alten Verlauf."""
     now = now_utc()
+    drop_old_history(db, now)
+    db.commit()
     for row in users_to_clear(db, now.date()):
         count = clear_users(db, row, now)
         write_audit(

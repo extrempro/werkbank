@@ -40,7 +40,7 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
-    version: "0.312.0",
+    version: "0.313.0",
     date: "2026-12-23",
     summary: "Budgetposten und Rechnungen trägst du jetzt in einem eigenen Fenster ein.",
     sections: [
@@ -55,12 +55,12 @@ export const RELEASES: readonly Release[] = [
         ],
         images: [
           {
-            file: "0.312.0-rechnung-vorher.webp",
+            file: "0.313.0-rechnung-vorher.webp",
             alt: "Rechnung erfassen in der schmalen Ansicht rechts neben der Liste der Rechnungen",
             label: "Vorher",
           },
           {
-            file: "0.312.0-rechnung-nachher.webp",
+            file: "0.313.0-rechnung-nachher.webp",
             alt: "Rechnung erfassen in einem Fenster über der Liste: links der Beleg mit Vorschau, rechts Angaben vom Beleg und Verteilung auf Budgetposten, unten Knöpfe und Summe",
             label: "Nachher",
           },
@@ -76,6 +76,62 @@ export const RELEASES: readonly Release[] = [
         area: "Dokumentation",
         entries: [
           "Seiten mit sehr langen Codeblöcken bleiben flüssig: Ab 20.000 Zeichen steht der Code in einer Farbe.",
+        ],
+      },
+    ],
+  },
+  {
+    version: "0.312.0",
+    date: "2026-12-23",
+    summary: "Software: Ein Kontingent kann jetzt seiner Gruppe in Entra folgen.",
+    sections: [
+      {
+        area: "IT-Bestand",
+        entries: [
+          "Unter „Nutzer & Lizenzen“ legst du je Kontingent fest, wer die Liste führt: du von Hand oder die Lizenzgruppe in Entra. Umstellen kannst du das unter „Einrichtung“, vorher siehst du, wer dazukommt und wer wegfällt.",
+          "Folgt das Kontingent der Gruppe, gelten Zu- und Abgänge von selbst. Die Glocke meldet sie, und unter „Zu klären“ bestätigst du sie, auch mehrere auf einmal.",
+          "Ist die Gruppe plötzlich leer oder nicht lesbar, bleibt die Liste stehen und du bekommst einen Hinweis.",
+          "Unter „Verlauf“ siehst du die Zu- und Abgänge der letzten 12 Monate, auch bei Listen von Hand.",
+        ],
+        images: [
+          {
+            file: "0.312.0-folgt-der-gruppe.webp",
+            alt: "Kontingent, das der Gruppe folgt: Oben steht der Stand mit zwei zu klärenden Personen, in der Liste eine Person „nicht mehr in der Gruppe“ und eine „neu in der Gruppe“.",
+          },
+        ],
+      },
+      {
+        area: "Überall",
+        entries: ["Ein Klick direkt nach dem Laden einer Liste geht nicht mehr verloren."],
+      },
+    ],
+  },
+  {
+    version: "0.311.0",
+    date: "2026-12-23",
+    summary: "Räume zeichnest du jetzt bequem im Grundriss ein, auch schräge und auf dem Tablet.",
+    sections: [
+      {
+        area: "IT-Bestand",
+        entries: [
+          "„Räume bearbeiten“ unter Standorte öffnet den Grundriss über den ganzen Bildschirm. Mit zwei Fingern, dem Trackpad oder den Knöpfen zoomst du heran.",
+          "Für ein Rechteck tippst du zwei gegenüberliegende Ecken an. Schräge und verwinkelte Räume zeichnest du mit „Ecken“: der Reihe nach antippen, dann „Raum schließen“.",
+          "Räume rasten bündig an ihren Nachbarn ein. Mit dem Häkchen „Einrasten“ schaltest du das aus.",
+          "Mit Feinschritten oder Pfeiltasten rückst du Räume und einzelne Ecken genau zurecht. „Rückgängig“ nimmt den letzten Schritt zurück.",
+          "Räume verschiebst du erst, wenn du sie ausgewählt hast. So verrutscht beim Tippen nichts mehr.",
+          "Stehen die Raumnummern schon im Grundriss, blendest du die Schilder mit „Raumnummern zeigen“ aus.",
+        ],
+        images: [
+          {
+            file: "0.311.0-raeume-einzeichnen-vorher.webp",
+            label: "Vorher",
+            alt: "Räume bearbeiten in der Seite: Der Grundriss ist klein und unten abgeschnitten, darüber ein Hinweis zum Aufziehen von Rechtecken.",
+          },
+          {
+            file: "0.311.0-raeume-einzeichnen-nachher.webp",
+            label: "Nachher",
+            alt: "Räume bearbeiten über den ganzen Bildschirm: Werkzeuge oben, ein neuer schräger Raum im Flur und daneben das Formular mit der vorgeschlagenen Nummer 1.11.",
+          },
         ],
       },
     ],

@@ -4,7 +4,7 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
-## [0.312.0] – 2026-12-23
+## [0.313.0] – 2026-12-23
 
 ### Hinzugefügt
 
@@ -25,6 +25,43 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 ### Tests
 
 - **Angemeldeter Sicherheitsscan (ZAP) in der CI zuverlässig:** Der Spider klickte manchmal auf „Abmelden“ und beendete damit die Sitzung, mit der er prüft; die Ausnahme für diese Adresse wirkt in seinem Browser nicht. Das Sitzungs-Cookie geht jetzt an jede Adresse außer `/auth/logout`. ZAP bekommt einen festen Port, weil ein belegter Zufallsport den Scan ohne Bericht enden ließ; startet ZAP trotzdem nicht, gibt es höchstens zwei neue Versuche. Umfang und Regeln sind unverändert, ebenso die Grenze von 60 Sekunden für die benutzte Sitzung ([Nachweis](docs/security/asvs-l2.md)).
+
+## [0.312.0] – 2026-12-23
+
+### Hinzugefügt
+
+- **Kontingent folgt der Gruppe:** Je Kontingent einstellbar, wer die Nutzerliste führt (`leader`: „von Hand“ oder „folgt der Gruppe“, Einrichtung mit Vorschau). Folgt es der Gruppe, übernimmt jeder Abgleich Zu- und Abgänge sofort; sie stehen unter „Zu klären“, bis sie bestätigt sind (einzeln oder mehrfach). Ist die Gruppe plötzlich leer oder nicht lesbar, bleibt der alte Stand mit Warnung. `GET …/leader/preview`, `PUT …/leader`, `POST …/leader/empty`, Migration 0163.
+- **Verlauf der Nutzerliste** (`software_person_changes`, `GET …/history`): Zu- und Abgänge, Verschieben, „Bewusst so lassen“ und Umstellen, bei beiden Arten, 12 Monate; je Person im Prüfblatt.
+- **Glocke `software.gruppe`:** je Abgleich eine Meldung mit Zahlen, ohne Namen.
+
+### Geändert
+
+- Mehrfachaktionen im Hintergrund melden sich über die Glocke auch dann, wenn sie nicht mehr ausgeführt werden können.
+
+### Behoben
+
+- **Klick direkt nach dem Laden einer Liste** ging gelegentlich verloren (`usePath`, `useSearchParam` hörten erst kurz nach dem Anzeigen auf Wechsel der Adresse); damit ist auch der wacklige Test zum Prüfblatt der Software stabil.
+
+### Sicherheit
+
+- **Abhängigkeiten (Dependabot):** `cryptography` 51.0.1, `fastapi` 0.168.1, `msal` 1.40.0, `psycopg` 3.3.10, `uvicorn` 0.57.0, `ruff` 0.17.7, `highlight.js` 11.13.0, `zxing-wasm` 3.1.9, `vite` 8.4.4 und weitere Entwicklungswerkzeuge im Frontend, Playwright 1.66.0, codeql-action 4.39.7. Nachprüfung der Lieferkette in docs/security/asvs-l2.md (P181–P183).
+
+## [0.311.0] – 2026-12-23
+
+### Hinzugefügt
+
+- **Räume mit Ecken:** Ein Raum kann 3 bis 24 Ecken haben (`corners` an `POST/PUT` der Räume, Migration `0162`), der Server prüft den Umriss und berechnet das umschließende Rechteck. Grundriss und Auswahl zeigen die Form.
+- **Grundriss: Raumnummern ausblenden** („Raumnummern zeigen“, gemerkt im Browser), etwa wenn die Nummern schon im Bild stehen.
+- **„Räume bearbeiten“ über den ganzen Bildschirm** (`PlanEditor.tsx`): Zoom mit zwei Fingern, Trackpad und Knöpfen; Rechteck mit zwei Ecken antippen oder aufziehen, Räume mit Ecken der Reihe nach antippen; Einrasten an den Nachbarn (abschaltbar); Feinschritte mit Knöpfen und Pfeiltasten; Rückgängig und Wiederholen; Vorschlag der nächsten freien Nummer.
+
+### Geändert
+
+- Räume lassen sich erst nach dem Auswählen verschieben oder ändern. Ändert sich die Größe, bleiben die Arbeitsplätze an ihrer Stelle im Grundriss; liegt einer danach außerhalb, nennt ihn ein Hinweis.
+- Audit-Einträge zu angelegten, geänderten und gelöschten Räumen enthalten Lage und Ecken.
+
+### Behoben
+
+- Gleichzeitige Änderungen am selben Raum laufen nacheinander, damit Form und Arbeitsplätze zusammenpassen.
 
 ## [0.310.1] – 2026-12-23
 

@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session
 
 from werkbank.core.audit import write_audit
 from werkbank.core.deps import DbDep
-from werkbank.core.sessions import CurrentUser
+from werkbank.core.sessions import CurrentUser, now_utc
 from werkbank.core.xlsx import Money, Sheet, as_cell, download
 from werkbank.modules.licensing.entra import (
     DirectoryError,
@@ -36,6 +36,7 @@ from werkbank.modules.software.common import (
     not_found,
     unprocessable,
 )
+from werkbank.modules.software.follow import LEADER_GROUP, follow_groups, lock_groups
 from werkbank.modules.software.models import (
     GROUP_PURPOSES,
     Software,
@@ -95,12 +96,12 @@ class GroupHitOut(BaseModel):
 class GroupIn(BaseModel):
     group_oid: str = Field(pattern=OID_PATTERN)
     purpose: Literal[GROUP_PURPOSES] = "lizenz"  # type: ignore[valid-type]
-    quota_id: int | None = Field(default=None, ge=1)
+    quota_id: int | None = Field(default=None, ge=1, le=2_000_000_000)
 
 
 class GroupUpdateIn(BaseModel):
     purpose: Literal[GROUP_PURPOSES] = "lizenz"  # type: ignore[valid-type]
-    quota_id: int | None = Field(default=None, ge=1)
+    quota_id: int | None = Field(default=None, ge=1, le=2_000_000_000)
 
 
 class GroupOut(BaseModel):
@@ -200,9 +201,32 @@ def add_group(
     from werkbank.modules.software.sync import refresh_group
 
     refresh_group(db, group, directory)
+    follow_groups(db, now_utc(), [row.id])
     _audit(db, request, user, "gruppe_hinzugefuegt", row.id, {"gruppe": oid, "zweck": body.purpose})
     db.commit()
     return groups_out(db, row.id)
+
+
+def _check_last_group(db: Session, group: SoftwareGroup) -> None:
+    """Ein Kontingent, das der Gruppe folgt, braucht mindestens eine Lizenzgruppe."""
+    if group.quota_id is None:
+        return
+    quota = db.get(SoftwareQuota, group.quota_id, with_for_update=True, populate_existing=True)
+    if quota is None or group.purpose != "lizenz" or quota.leader != LEADER_GROUP:
+        return
+    others = db.scalar(
+        select(SoftwareGroup.id)
+        .where(
+            SoftwareGroup.quota_id == quota.id,
+            SoftwareGroup.purpose == "lizenz",
+            SoftwareGroup.id != group.id,
+        )
+        .limit(1)
+    )
+    if others is None:
+        raise conflict(
+            f"„{quota.name}“ folgt dieser Gruppe. Stell das Kontingent erst auf „von Hand“ um."
+        )
 
 
 def _group(db: Session, software_id: int, group_id: int) -> SoftwareGroup:
@@ -222,9 +246,14 @@ def update_group(
     db: DbDep,
 ) -> list[GroupOut]:
     row = load_software(db, software_id)
+    lock_groups(db, row.id)
     group = _group(db, row.id, group_id)
+    quota_id = _check_group_quota(db, row, body.purpose, body.quota_id)
+    if (body.purpose, quota_id) != (group.purpose, group.quota_id):
+        _check_last_group(db, group)
     group.purpose = body.purpose
-    group.quota_id = _check_group_quota(db, row, body.purpose, body.quota_id)
+    group.quota_id = quota_id
+    follow_groups(db, now_utc(), [row.id])
     _audit(db, request, user, "gruppe_geaendert", row.id, {"gruppe": group.group_oid})
     db.commit()
     return groups_out(db, row.id)
@@ -236,9 +265,12 @@ def remove_group(
 ) -> list[GroupOut]:
     """Nimmt die Gruppe aus der Software; in Entra bleibt sie unverändert."""
     row = load_software(db, software_id)
+    lock_groups(db, row.id)
     group = _group(db, row.id, group_id)
     oid = group.group_oid
+    _check_last_group(db, group)
     db.delete(group)
+    follow_groups(db, now_utc(), [row.id])
     _audit(db, request, user, "gruppe_entfernt", row.id, {"gruppe": oid})
     db.commit()
     return groups_out(db, row.id)

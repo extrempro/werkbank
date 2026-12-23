@@ -501,6 +501,26 @@ Geändert: `modules/inventory/position_reviews.py` („Abteilung wählen“ auch
 | P135 | Audit nannte nur Zahlen; Schließen durch Löschen steht nicht als eigener Eintrag. | Info | ✅ Vorgänge, Kostenstelle und „gemerkt“ im Eintrag; Schließen durch Löschen steht am Vorgang („Stelle gelöscht“, wer) und im Eintrag `stelle_geloescht` |
 
 **Ohne Fund geprüft:** Leserollen 403, ohne Anmeldung 401; CSRF 403; Eingaben (Abteilung, Auswahl, Grund, Art) 422; leere Kostenstelle „betrifft keine Kostenstelle“; parallele Entscheidungen derselben Kostenstelle: genau eine gewinnt, sonst 409; Löschen über den IT-Bestand nimmt die Stelle aus den Vorgängen. `Lizenzen.Verwaltung` darf hier wie bisher entscheiden. Mehrfachaktionen ab 500 Einträgen laufen weiterhin im Vordergrund (wie „Bewusst so lassen“ schon vorher); offen für später.
+
+## Nachprüfung vom 23.12.2026 (0.312.0: Kontingent folgt der Gruppe, Verlauf der Nutzerliste)
+
+Neu: `modules/software/leader_api.py` (`GET …/quotas/{id}/leader/preview`, `PUT …/leader`, `POST …/leader/empty`, `GET …/history`), `modules/software/follow.py` (Übernahme im Abgleich), Aktion `bestaetigen`, Migration 0163. Sicherheitskritische Pfade: `backend/migrations/versions/0163_software_gruppe_fuehrt.py`, `backend/werkbank/main.py` (nur der neue Router). Unabhängiger Prüfer mit Code und eigenen Angriffen auf eine laufende Instanz, Gruppen in der Datenbank nachgestellt. Kein Fund „hoch“.
+
+| # | Fund | Schwere | Bezug | Stand |
+|---|---|---|---|---|
+| P1 | Mehrfachaktion, die auf das Umstellen eines Kontingents wartete, arbeitete mit dem alten Stand und änderte die Liste trotz „folgt der Gruppe“ | mittel | V2.3 | ✅ nach der Sperre wird alles neu gelesen (`test_switching_wins_over_changes_that_waited`) |
+| P2 | Zwei Gruppen gleichzeitig entfernt: Das Kontingent folgte danach keiner Gruppe, die Liste fror ein | mittel | V2.3 | ✅ Prüfung unter Sperre von Gruppen und Kontingent |
+| P3 | Verlauf wurde nur mit eingerichteter Entra-Verbindung nach 12 Monaten gelöscht | niedrig | V14 | ✅ im täglichen Auftrag, der immer läuft |
+| P4 | Offene Zugänge blieben nach „Gruppe ist wirklich leer“ stehen | niedrig | V2.3 | ✅ werden mit erledigt |
+| P5 | Kontingent löschen während des Abgleichs: gegenseitige Sperre, Fehler 500 | niedrig | V16 | ✅ überall dieselbe Reihenfolge (`test_removing_a_quota_waits_for_the_sync`) |
+| P6 | Kontingent an der Gruppe ohne Obergrenze: Fehler 500 | niedrig | V2.2.1 | ✅ 422 |
+| P7 | „Seit“ und Notiz blieben nach der Bestätigung im Verlauf gespeichert | Info | V14 | ✅ werden mit der Bestätigung gelöscht |
+| P8 | Mehrfachaktion im Hintergrund, die nicht mehr geht, meldete sich nicht | Info | V16 | ✅ Meldung über die Glocke mit Grund |
+
+**Bewusst so:** Nur eine ganz leere Gruppe hält die Übernahme an. Fallen viele, aber nicht alle weg, gilt das sofort; die Abgänge werden gemeldet, und „Seit“ und Notiz kommen zurück, wenn die Person vor der Bestätigung wieder in der Gruppe ist.
+
+**Ohne Fund geprüft:** alle neuen Routen ohne Anmeldung (401), mit fremden Rollen (403) und mit `Software.Reader` (nur Lesen und Verlauf); Kontingent einer anderen Software (404); Verlauf bleibt auf das Kontingent beschränkt; fehlender und fremder Origin (403); Aufnehmen, Herausnehmen und Verschieben hinein und hinaus bei „folgt der Gruppe“ (409, einzeln und mehrfach); leere, gelöschte und nicht lesbare Gruppe (Liste bleibt); veraltete Vorschau (409); paralleles Abgleichen, Bestätigen und Umstellen ohne Fehler; Namen mit HTML nur als Text; Meldungen und Audit-Log nur mit Zahlen, ohne Personen. Nicht live geprüft: Antworten eines echten Entra.
+
 ## Nachprüfung vom 23.12.2026 (0.310.0: Personenliste je Kontingent)
 
 Neu: `modules/software/persons_api.py` mit `GET|POST …/quotas/{id}/persons`, `PUT …/persons/{oid}`, `POST …/persons/decide`, `…/bulk/preview`, `…/bulk/apply` und `…/export`; die Routen `…/quotas/{id}/users` und `…/mismatches` entfallen. Sicherheitskritischer Pfad: `backend/werkbank/main.py` (nur der neue Router). Unabhängiger Prüfer mit Code und eigenen Angriffen auf eine laufende Instanz. Kein Fund „hoch“ oder „mittel“.
@@ -629,6 +649,18 @@ Geändert: `modules/inventory/position_reviews.py` (Kostenstellen-Vorgänge ohne
 
 **Ohne Fund geprüft:** Vorgänge mit noch einer Stelle, andere Arten, gelassene und erledigte bleiben in Migration und beim Löschen unberührt, Kontingente bleiben offen; alle Löschwege rufen `forget_positions` auf; Rechte (fremde Rolle 403); „Abteilung wählen“ ohne Stelle 422, entschieden 409, Mehrfachaktion meldet „keine Stelle mehr“; zu große Kennungen 422; gleichzeitiges Entscheiden und Löschen mit fester Sperr-Reihenfolge; Migration bei Skalar, `null`, Objekt, verschachtelten, negativen und riesigen Werten ohne Fehler.
 
+## Nachprüfung vom 23.12.2026 (Dependabot: cryptography 51, FastAPI, Frontend, Playwright, CodeQL)
+
+Geändert: `backend/pyproject.toml` und `uv.lock` (`cryptography` 50.0.2 → 51.0.1, `fastapi` 0.168.1, `msal` 1.40.0, `psycopg` 3.3.10, `uvicorn` 0.57.0, `ruff` 0.17.7), `frontend/package.json` und Lockfile (`highlight.js` 11.13.0, `zxing-wasm` 3.1.9, `vite` 8.4.4, `eslint`, `jsdom`, `prettier`, `typescript-eslint`, Typen), `e2e/package.json` und Lockfile (Playwright 1.66.0), `.github/workflows/codeql.yml` (codeql-action v4.39.7, per Commit gepinnt). Fasst die Dependabot-PRs #468 bis #473 und #476 zusammen; npm-Lockfiles von Dependabot übernommen. Unabhängiger Prüfer (Lieferkette, nur lesend gegen npm, PyPI und das Repository der Action, Quellvergleich der Laufzeitpakete).
+
+| # | Fund | Schwere | Stand |
+|---|---|---|---|
+| P181 | `cryptography` 51 lehnt Zertifikate mit Formfehlern im Namen ab (z. B. Umlaut in einer Mailadresse), die 50 noch las. Ein FortiGate-Gerät mit solchem Zertifikat lässt sich nicht neu anheften. | niedrig | akzeptiert: verständliche Meldung statt Fehler (nachgestellt), bestehende Verbindungen nutzen `ssl` und sind nicht betroffen |
+| P182 | `msal` 1.40 lädt den privaten Schlüssel schon beim Anlegen des Clients und verlangt bei EC-Schlüsseln das Zertifikat dazu. | Info | geprüft: Die dokumentierte Einrichtung nutzt RSA, dafür unverändert |
+| P183 | codeql-action 4.39.7 behebt GHSA-r4rr-x8p7-qv2x (Token für Registries und andere Repositories in späteren Schritten lesbar). | Info | ✅ angehoben; der Workflow übergibt keine solchen Token |
+
+**Ohne Fund geprüft:** Alle geänderten Versionen (auch transitive) mindestens 7 Tage alt; Prüfsummen in den npm-Lockfiles (53 Einträge) und in `uv.lock` (104 Dateien) stimmen mit den Registern überein; ein neues Paket (`character-entities`, MIT, nur für Tests), keine Installationsskripte, keine Lizenzwechsel; `npm audit` und die Schwachstellendaten von PyPI ohne Meldung; der gepinnte Commit gehört zum Tag v4.39.7, Rechte und Auslöser des Workflows unverändert. Mit `cryptography` 50 verschlüsselte Werte (Fernet) lassen sich mit 51 entschlüsseln (nachgestellt). Prüfung der ID-Token in `msal` und Umgang mit Proxy-Headern in `uvicorn` unverändert. Binärinhalte der Pakete nur per Prüfsumme geprüft.
+
 ## Nachprüfung vom 20.12.2026 (Dependabot: setup-node, typescript-eslint, FastAPI, pydantic-settings, SQLAlchemy)
 
 Geändert: `.github/workflows/ci.yml` und `lockfile.yml` (`actions/setup-node` 7.1.0 → 7.2.0, per Commit gepinnt), `frontend/package.json` und Lockfile (`typescript-eslint` 8.74.0 → 8.75.0), `backend/pyproject.toml` und `uv.lock` (`fastapi` 0.165.2, `pydantic-settings` 2.16.4, `sqlalchemy` 2.1.10). Übernommen aus drei Dependabot-PRs. Unabhängiger Prüfer (Lieferkette, nur lesend gegen npm, PyPI und das Repository der Action).
@@ -651,6 +683,19 @@ Geändert: `e2e/package.json` und Lockfile (`@lhci/cli` 0.16.1 → 0.17.0, damit
 
 **Ohne Fund geprüft:** alle neuen oder geänderten Einträge aus `registry.npmjs.org` mit passendem Hash, keine neuen Pakete (73 fallen weg, darunter `@sentry/*`, `glob`, `rimraf`), keine Installationsskripte (`ignore-scripts` bleibt), Maintainer von `@lhci/cli` unverändert, `npm audit` in `e2e` ohne Fund. `@lhci/cli` 0.18.0 bleibt außen vor (jünger als 7 Tage).
 
+## Nachprüfung vom 23.12.2026 (0.311.0: Räume mit Ecken einzeichnen)
+
+Geändert: `corners` an `POST /api/inventory/floors/{id}/rooms` und `PUT /api/inventory/rooms/{id}` (`modules/inventory/locations.py`, `room_shape.py`, Migration 0162), Umrechnen der Arbeitsplätze bei geänderter Größe, neuer Editor im Browser (`PlanEditor.tsx`). Geprüft gegen die laufende Instanz und mit eigener Datenbank, dazu unabhängiger Prüfer.
+
+| # | Fund | Schwere | Stand |
+|---|---|---|---|
+| P177 | Gleichzeitiges Speichern desselben Raums konnte Form, Rechteck und Plätze aus verschiedenen Ständen mischen. | mittel | ✅ Raum und Plätze gesperrt gelesen (`FOR UPDATE`); Test mit parallelen Anfragen |
+| P178 | Beim Verkleinern gingen Plätze am Rand verloren (an den Rand gezogen, nicht umkehrbar). | niedrig | ✅ Lage bleibt erhalten, Hinweis in der Oberfläche; Test |
+| P179 | Rundung ließ einzelne Umrisse durch, bei denen eine Ecke auf einer fremden Seite liegt, auch nach dem Umrechnen auf ein kleines Rechteck. | niedrig | ✅ Rechnen in ganzen Hundertsteln, erneute Prüfung nach dem Umrechnen (422); Test |
+| P180 | Audit-Einträge zum Anlegen und Löschen eines Raums nannten Lage und Form nicht. | Info | ✅ ergänzt |
+
+**Ohne Fund geprüft:** Anlegen, Ändern und Löschen nur `Bestand.Editor` (serverseitig), CSRF 403; Ecken nur als Zahlen von 0 bis 100, 3 bis 24 Stück, sonst 422; Raumname und Beschreibung im Editor nur als Text.
+
 ## Nachprüfung vom 23.12.2026 (0.309.0: Grundriss, Nummer und Nutzung trennen)
 
 Geändert: `GET/POST /api/inventory/floors/{id}/rooms/split` (`modules/inventory/locations.py`, `rooms_split.py`), Beschreibung des Raums in Baum, Schnellsuche, Auswahl und Doku-Verweisen, Objekt-ID der Person und Pool-Merkmal an den Plätzen der Etage. Geprüft gegen die laufende Instanz und mit eigener Datenbank, dazu unabhängiger Prüfer.
@@ -663,6 +708,21 @@ Geändert: `GET/POST /api/inventory/floors/{id}/rooms/split` (`modules/inventory
 | P174 | Ausführen berechnet die Aufteilung neu und ist nicht an die gezeigte Vorschau gebunden. | Info | Bewusst so: gleiche Regel, Zeilen gesperrt, die Rückmeldung nennt die tatsächliche Zahl |
 
 **Ohne Fund geprüft:** Trennen nur `Bestand.Editor` (Leser und fremde Rollen 403, ohne Anmeldung 401), unbekannte Etage 404; CSRF mit sechs Varianten 403; Beschreibung in Suche, Auswahl und Doku-Verweisen nur mit Bestand-Rolle; Objekt-ID der Person sehen nur Rollen, die sie schon in den Stellen sehen; LIKE-Platzhalter maskiert; regulärer Ausdruck ohne auffällige Laufzeit (200 000 Eingaben); 15 Runden mit je vier parallelen Aufteilungen: genau ein Audit-Eintrag, keine doppelten Namen; Audit ohne Personendaten; Raumname und Beschreibung mit HTML nur als Text; im Browser gemerkt wird nur die Wahl „Arbeitsplätze zeigen“.
+
+## Nachprüfung vom 23.12.2026 (angemeldeter DAST-Scan in der CI)
+
+**Was geprüft wurde:** Workflow `.github/workflows/ci.yml`, Jobs „DAST (ZAP Baseline)“ und „DAST (ZAP, angemeldet)“. Keine Änderung am Code der Anwendung. Der angemeldete Scan fiel seit dem 14.12.2026 mehrfach aus, ohne einen Treffer zu melden.
+
+| # | Fund | Schwere | Stand |
+|---|---|---|---|
+| E20 | Die Ausnahme für `/auth/logout` (`globalexcludeurl`) wirkt im Browser des Client-Spiders nicht. Klickte er „Abmelden“, endete die Sitzung des Scans; der Rest lief ohne Anmeldung. Die Prüfung aus P22 hat das jedes Mal erkannt (Job rot). | mittel (Prüfung) | ✅ Das Cookie geht an jede Adresse außer `/auth/logout`. Nachgestellt mit einer Testseite vor der App: vorher Sitzung gelöscht und `/api/me` 401, nachher Sitzung vorhanden und 200 |
+| E21 | Selten endete ZAP nach etwa 30 Sekunden ohne Bericht (rc=3). Das Skript würfelt den Port von ZAP aus dem Bereich für ausgehende Verbindungen; ein belegter Port führt zu genau dieser Meldung. Ob das in den CI-Läufen die Ursache war, zeigen deren Logs nicht. | niedrig | ✅ fester Port, bei rc=3 ohne Bericht höchstens zwei neue Versuche, Fehlerzeilen aus dem Log von ZAP erscheinen im Job |
+| P184 | Unabhängiger Prüfer: Die neue Schleife wiederholte auch einen Lauf mit FAIL-Treffer (rc=1), wenn nur der Bericht fehlte; der Treffer konnte so verloren gehen. | mittel | ✅ vor dem Merge behoben: neuer Versuch nur bei rc=3 ohne Bericht, jeder andere Ausgang zählt sofort |
+| P185 | Unabhängiger Prüfer: Die 60-Sekunden-Prüfung zählte Sitzungen früherer Versuche mit. | niedrig | ✅ vor dem Merge behoben: nur die Sitzung des letzten Versuchs |
+| P186 | Unabhängiger Prüfer: ZAP schreibt das Cookie in anderer Form in sein Log als maskiert. Nichts gelangte ins Job-Log (Testsitzung auf einem Wegwerf-Runner). | niedrig | ✅ Token einzeln maskiert, Zeilen mit Einstellungen werden nicht ausgegeben |
+| P187 | Unabhängiger Prüfer: Das Cookie würde auch an fremde Hosts gesendet (schon vorher so). | Info | akzeptiert: Testsitzung, laut CSP lädt die App nichts von fremden Hosts |
+
+**Ohne Fund geprüft:** Dauer, Regeln und Ziel des Scans unverändert; FAIL-Treffer, abgeschnittener Bericht, dreimal kein Bericht und kaum benutzte Sitzung lassen den Job weiter scheitern; kein Artefakt aus dem angemeldeten Scan; Rechte des Workflows unverändert (`contents: read`).
 
 ## Nachprüfung vom 19.12.2026 (0.301.0: Zuständigkeiten an Stellen)
 

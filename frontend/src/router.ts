@@ -7,6 +7,8 @@ export function usePath(): string {
     const update = () => setPath(window.location.pathname);
     window.addEventListener("popstate", update);
     window.addEventListener("werkbank:navigate", update);
+    // Wechsel zwischen dem ersten Anzeigen und dem Anmelden der Listener
+    update();
     return () => {
       window.removeEventListener("popstate", update);
       window.removeEventListener("werkbank:navigate", update);
@@ -88,6 +90,8 @@ export function useSearchParam(name: string): string {
     const update = () => setValue(new URLSearchParams(window.location.search).get(name) ?? "");
     window.addEventListener("popstate", update);
     window.addEventListener("werkbank:navigate", update);
+    // Wechsel zwischen dem ersten Anzeigen und dem Anmelden der Listener
+    update();
     return () => {
       window.removeEventListener("popstate", update);
       window.removeEventListener("werkbank:navigate", update);
