@@ -3625,7 +3625,7 @@ details summary {
 .chart {
   display: flex;
   align-items: stretch;
-  gap: 6px;
+  gap: var(--abstand-2);
   height: 180px;
   padding: var(--abstand-4) 18px var(--abstand-3);
 }
@@ -5556,7 +5556,7 @@ p.badges {
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
-  gap: 6px 20px;
+  gap: var(--abstand-2) var(--abstand-5);
   font-size: 1rem;
 }
 
@@ -5567,7 +5567,7 @@ p.badges {
 .chart-legend {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px 20px;
+  gap: var(--abstand-2) var(--abstand-5);
   margin: 0;
   padding: 0;
   list-style: none;
@@ -10268,7 +10268,7 @@ td > .budget-row-actions {
 .ev-topic-group ul {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr));
-  gap: 10px;
+  gap: var(--abstand-3);
   margin: 0;
   padding: var(--abstand-3);
   list-style: none;
@@ -10338,14 +10338,14 @@ td > .budget-row-actions {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 6px var(--abstand-2);
+  gap: var(--abstand-2) var(--abstand-2);
   margin: var(--abstand-2) 0;
 }
 
 .ev-topic {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--abstand-2);
   padding: 2px 10px;
   border: 1px solid var(--bereich);
   border-radius: 999px;
@@ -10443,7 +10443,7 @@ td > .budget-row-actions {
 .ev-card {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: var(--abstand-2);
   height: 100%;
   box-sizing: border-box;
   padding: 14px var(--abstand-4);
@@ -10462,7 +10462,7 @@ td > .budget-row-actions {
 .ev-card-head {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: var(--abstand-3);
   color: var(--farbe-text-leise);
   font-size: 0.8125rem;
 }
@@ -10470,7 +10470,7 @@ td > .budget-row-actions {
 .ev-state {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--abstand-2);
   margin-left: auto;
   color: var(--farbe-text-mittel);
 }
@@ -10549,7 +10549,7 @@ td > .budget-row-actions {
 .ev-badges {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: var(--abstand-2);
   margin: 0;
   padding: 0;
   list-style: none;
@@ -10558,7 +10558,7 @@ td > .budget-row-actions {
 .ev-facts {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
-  gap: 10px;
+  gap: var(--abstand-3);
   margin: var(--abstand-4) 0 0;
 }
 
@@ -10636,7 +10636,7 @@ td > .budget-row-actions {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 6px 10px;
+  gap: var(--abstand-2) var(--abstand-3);
 }
 
 .ev-ai-box-head h3 {
@@ -10963,7 +10963,7 @@ td > .budget-row-actions {
 
 .ev-phases {
   display: grid;
-  gap: 10px;
+  gap: var(--abstand-3);
   margin: var(--abstand-2) 0 0;
   padding: 0;
   border: 0;
@@ -11334,7 +11334,7 @@ td > .budget-row-actions {
 .stat-legend {
   flex: 1 1 200px;
   display: grid;
-  gap: 6px;
+  gap: var(--abstand-2);
   margin: 0;
   padding: 0;
   list-style: none;
@@ -12901,7 +12901,7 @@ td > .budget-row-actions {
 .stat-panel {
   display: flex;
   flex-direction: column;
-  gap: 20px;
+  gap: var(--abstand-5);
   padding-top: var(--abstand-4);
 }
 
@@ -12967,14 +12967,14 @@ td > .budget-row-actions {
 .stat-keys li {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--abstand-2);
 }
 
 .stat-readout {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 6px 18px;
+  gap: var(--abstand-2) var(--abstand-4);
   margin: var(--abstand-3) 0 0;
   padding: 10px 14px;
   border-radius: 8px;
@@ -12986,7 +12986,7 @@ td > .budget-row-actions {
 .stat-readout > span {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--abstand-2);
 }
 
 .stat-table-toggle {
@@ -12996,7 +12996,7 @@ td > .budget-row-actions {
 .stat-controls {
   display: flex;
   flex-wrap: wrap;
-  gap: 10px var(--abstand-4);
+  gap: var(--abstand-3) var(--abstand-4);
   margin: var(--abstand-3) 0;
 }
 
@@ -13121,7 +13121,7 @@ td > .budget-row-actions {
 .stat-month-names,
 .stat-month-bars {
   display: grid;
-  gap: 6px;
+  gap: var(--abstand-2);
 }
 
 .stat-groups {
@@ -13310,7 +13310,7 @@ td > .budget-row-actions {
 .stat-month-names,
 .stat-month-bars {
   grid-template-columns: repeat(12, minmax(0, 1fr));
-  gap: 3px;
+  gap: var(--abstand-0);
 }
 
 .stat-month-bars {
@@ -13365,7 +13365,7 @@ td > .budget-row-actions {
 .stat-meters {
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: var(--abstand-4);
   margin: var(--abstand-3) 0 0;
   padding: 0;
   list-style: none;
@@ -13407,7 +13407,7 @@ td > .budget-row-actions {
 .stat-facts {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 10px;
+  gap: var(--abstand-3);
   margin: var(--abstand-3) 0 0;
 }
 

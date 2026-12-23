@@ -4,6 +4,12 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.307.6] – 2026-12-23
+
+### Geändert
+
+- **Abstände in Evergreen und Statistiken (Schritt 2b, sechster Bereich):** 23 Lücken in Evergreen (Themen, Karten, Status, Abzeichen, Fakten, KI-Box, Phasen) und in den gemeinsamen Diagramm- und Statistikbausteinen (`.chart*`, `.stat-*`: Legenden, Ablesewerte, Steuerung, Gruppen, Monate, Messwerte, Fakten) auf die Stufen umgestellt; 3 px zwischen Monatsbalken auf `--abstand-0` (2 px). Zahl der alten Lücken in `Spacing.test.ts` von 156 auf 133 gesenkt.
+
 ## [0.307.5] – 2026-12-23
 
 ### Geändert
