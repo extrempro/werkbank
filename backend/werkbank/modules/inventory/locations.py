@@ -35,6 +35,14 @@ from werkbank.modules.inventory.models import (
     InventoryWorkplacePosition,
 )
 from werkbank.modules.inventory.plans import inspect_plan
+from werkbank.modules.inventory.room_shape import (
+    MAX_CORNERS,
+    Rect,
+    bounds,
+    check_corners,
+    fit,
+    keep_spot,
+)
 from werkbank.modules.inventory.rooms_split import SplitPlan, split_plan
 
 router = APIRouter(prefix="/api/inventory")
@@ -81,6 +89,10 @@ class FloorIn(NameIn):
     position: int = Field(default=0, ge=-20, le=200)
 
 
+Percent = Annotated[float, Field(ge=0, le=100, allow_inf_nan=False)]
+Corner = tuple[Percent, Percent]
+
+
 class RoomIn(NameIn):
     # None: Beschreibung bleibt (z. B. beim Verschieben im Grundriss); leer: löschen
     description: str | None = Field(default=None, max_length=120)
@@ -88,6 +100,9 @@ class RoomIn(NameIn):
     y: float = Field(ge=0, le=100)
     w: float = Field(ge=ROOM_MIN, le=100)
     h: float = Field(ge=ROOM_MIN, le=100)
+    # None: Form bleibt (Ecken wandern mit dem Rechteck); leer: Rechteck; sonst Ecken der Reihe
+    # nach, x bis h ergeben sich dann daraus
+    corners: list[Corner] | None = Field(default=None, max_length=MAX_CORNERS)
 
     @field_validator("description")
     @classmethod
@@ -96,6 +111,12 @@ class RoomIn(NameIn):
 
     @model_validator(mode="after")
     def inside(self) -> RoomIn:
+        if self.corners:
+            self.corners = [(round(x, 2), round(y, 2)) for x, y in self.corners]
+            check_corners(self.corners)
+            self.x, self.y, self.w, self.h = bounds(self.corners)
+            if self.w < ROOM_MIN or self.h < ROOM_MIN:
+                raise ValueError("Der Raum ist zu klein")
         # Kleine Rundungsfehler der Oberfläche zulassen
         if self.x + self.w > 100.01 or self.y + self.h > 100.01:
             raise ValueError("Der Raum muss ganz auf dem Grundriss liegen")
@@ -161,6 +182,8 @@ class RoomOut(BaseModel):
     y: float
     w: float
     h: float
+    # Ecken der Reihe nach; None: Rechteck
+    corners: list[tuple[float, float]] | None
     hardware: int
     # Arbeitsplätze im Raum, davon ohne Stelle; Personen der Stellen an diesen Plätzen
     workplaces: int
@@ -332,6 +355,7 @@ def floor_out(db: Session, floor: InventoryFloor) -> FloorOut:
                 y=room.y,
                 w=room.w,
                 h=room.h,
+                corners=[(x, y) for x, y in room.corners] if room.corners else None,
                 hardware=counts.get(room.id, 0),
                 workplaces=occupancy.get(room.id, (0, 0, []))[0],
                 workplaces_free=occupancy.get(room.id, (0, 0, []))[1],
@@ -897,13 +921,23 @@ def create_room(
     floor = _floor(db, floor_id)
     _room_name_free(db, floor.id, body.name, None)
     row = InventoryRoom(
-        floor_id=floor.id, name=body.name, description=body.description or "", **_rect(body)
+        floor_id=floor.id,
+        name=body.name,
+        description=body.description or "",
+        corners=[list(corner) for corner in body.corners] if body.corners else None,
+        **_rect(body),
     )
     db.add(row)
     with _room_name_guard(db, ROOM_TAKEN):
         db.flush()
     _audit(
-        db, request, user, "raum_angelegt", "raum", row.id, {"name": row.name, "etage": floor.id}
+        db,
+        request,
+        user,
+        "raum_angelegt",
+        "raum",
+        row.id,
+        {"name": row.name, "etage": floor.id, **_rect(body), "ecken": row.corners},
     )
     db.commit()
     return floor_out(db, floor)
@@ -954,11 +988,30 @@ def split_rooms(request: Request, floor_id: ObjectId, user: Editor, db: DbDep) -
     return result
 
 
+def _keep_spots(db: Session, room_id: int, old: Rect, new: Rect) -> None:
+    """Neue Größe: Die Plätze bleiben im Grundriss, wo sie sind. Sonst wandern sie mit."""
+    if abs(old[2] - new[2]) <= 0.02 and abs(old[3] - new[3]) <= 0.02:
+        return
+    rows = db.scalars(
+        select(InventoryWorkplace)
+        .where(InventoryWorkplace.room_id == room_id, InventoryWorkplace.spot_x.is_not(None))
+        .order_by(InventoryWorkplace.id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    )
+    for place in rows:
+        if place.spot_x is not None and place.spot_y is not None:
+            place.spot_x, place.spot_y = keep_spot((place.spot_x, place.spot_y), old, new)
+
+
 @router.put("/rooms/{room_id}")
 def update_room(
     request: Request, room_id: ObjectId, body: RoomIn, user: Editor, db: DbDep
 ) -> FloorOut:
-    row = _room(db, room_id)
+    # Gesperrt lesen: Form und Plätze werden aus dem alten Stand berechnet
+    row = db.get(InventoryRoom, room_id, with_for_update=True, populate_existing=True)
+    if row is None:
+        raise _not_found()
     _room_name_free(db, row.floor_id, body.name, row.id)
     before = {
         "name": row.name,
@@ -967,12 +1020,31 @@ def update_room(
         "y": row.y,
         "w": row.w,
         "h": row.h,
+        "ecken": row.corners,
     }
+    old: Rect = (row.x, row.y, row.w, row.h)
     row.name = body.name
     if body.description is not None:
         row.description = body.description
     for key, value in _rect(body).items():
         setattr(row, key, value)
+    new: Rect = (row.x, row.y, row.w, row.h)
+    if body.corners:
+        row.corners = [list(corner) for corner in body.corners]
+    elif body.corners is not None:
+        row.corners = None
+    elif row.corners and new != old:
+        moved = fit([(x, y) for x, y in row.corners], old, new)
+        try:
+            check_corners(moved)
+        except ValueError as exc:
+            db.rollback()
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                detail="So klein lässt sich die Form des Raums nicht darstellen.",
+            ) from exc
+        row.corners = [list(corner) for corner in moved]
+    _keep_spots(db, row.id, old, new)
     with _room_name_guard(db, ROOM_TAKEN):
         db.flush()
     _audit(
@@ -984,7 +1056,12 @@ def update_room(
         row.id,
         {
             "vorher": before,
-            "nachher": {"name": row.name, "beschreibung": row.description, **_rect(body)},
+            "nachher": {
+                "name": row.name,
+                "beschreibung": row.description,
+                **_rect(body),
+                "ecken": row.corners,
+            },
         },
     )
     db.commit()
@@ -1007,8 +1084,16 @@ def delete_room(request: Request, room_id: ObjectId, user: Editor, db: DbDep) ->
     ):
         raise _conflict("In diesem Raum gibt es noch Arbeitsplätze.")
     floor_id = row.floor_id
-    name = row.name
+    details = {
+        "name": row.name,
+        "etage": floor_id,
+        "x": row.x,
+        "y": row.y,
+        "w": row.w,
+        "h": row.h,
+        "ecken": row.corners,
+    }
     db.delete(row)
-    _audit(db, request, user, "raum_geloescht", "raum", room_id, {"name": name})
+    _audit(db, request, user, "raum_geloescht", "raum", room_id, details)
     db.commit()
     return floor_out(db, _floor(db, floor_id))
