@@ -17,6 +17,11 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 - **IT-Budget: Budgetposten und Rechnungen werden in einem eigenen Dialog angelegt und bearbeitet** statt in der Ansicht rechts. „Rechnung erfassen“ am Posten und „Sammelrechnung“ öffnen den Dialog direkt über der Liste der Budgetposten; Links mit `?neu=1&posten=` gehen weiter. Planart als Knopfleiste im Abschnitt „Zuordnen“, seltenere Angaben einer Position unter „Weitere Angaben“, Summe und Abgleich fest neben den Knöpfen. Mit Eingaben fragt der Dialog vor dem Schließen nach; der eigene Kasten vor dem Wechsel zu den Tags entfällt zugunsten von „Seite verlassen?“.
 - **`ComboField`:** Esc schließt bei offener Trefferliste nur diese, nicht auch den Dialog darum herum.
 
+### Behoben
+
+- **IT-Monitoring › FortiGate:** Zertifikate mit nicht lesbarem Namen ergeben beim Abrufen die Meldung „Das Gerät zeigt kein lesbares Zertifikat.“ statt eines Serverfehlers.
+- **Dokumentation:** Codeblöcke über 20.000 Zeichen bleiben einfarbig (`HIGHLIGHT_MAX`), damit Seiten mit sehr langem Code flüssig bleiben. Text und „Kopieren“ sind unverändert.
+
 ## [0.310.1] – 2026-12-23
 
 ### Behoben

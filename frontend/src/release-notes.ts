@@ -66,6 +66,18 @@ export const RELEASES: readonly Release[] = [
           },
         ],
       },
+      {
+        area: "IT-Monitoring",
+        entries: [
+          "Lässt sich das Zertifikat einer FortiGate nicht lesen, sagt dir das jetzt eine verständliche Meldung.",
+        ],
+      },
+      {
+        area: "Dokumentation",
+        entries: [
+          "Seiten mit sehr langen Codeblöcken bleiben flüssig: Ab 20.000 Zeichen steht der Code in einer Farbe.",
+        ],
+      },
     ],
   },
   {
