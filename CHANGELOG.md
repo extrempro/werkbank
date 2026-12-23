@@ -4,6 +4,10 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+### Sicherheit
+
+- **Abhängigkeiten (Dependabot):** `cryptography` 51.0.1, `fastapi` 0.168.1, `msal` 1.40.0, `psycopg` 3.3.10, `uvicorn` 0.57.0, `ruff` 0.17.7, `highlight.js` 11.13.0, `zxing-wasm` 3.1.9, `vite` 8.4.4 und weitere Entwicklungswerkzeuge im Frontend, Playwright 1.66.0, codeql-action 4.39.7. Nachprüfung der Lieferkette in docs/security/asvs-l2.md (P181–P183).
+
 ## [0.311.0] – 2026-12-23
 
 ### Hinzugefügt
