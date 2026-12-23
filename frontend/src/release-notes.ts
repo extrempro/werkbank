@@ -40,6 +40,25 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.307.6",
+    date: "2026-12-23",
+    summary: "In Evergreen und in den Statistiken sind Abstände einheitlicher.",
+    sections: [
+      {
+        area: "Evergreen",
+        entries: [
+          "Abstände bei Themen, Karten, Phasen und in der KI-Box folgen jetzt einheitlichen Stufen.",
+        ],
+      },
+      {
+        area: "Überall",
+        entries: [
+          "In Diagrammen und Statistiken (IT-Budget, IT-Bestand, Tickets, M365) folgen Legenden, Ablesewerte und Monatsbalken jetzt einheitlichen Abständen.",
+        ],
+      },
+    ],
+  },
+  {
     version: "0.307.5",
     date: "2026-12-23",
     summary: "Im IT-Monitoring sind Abstände einheitlicher.",
