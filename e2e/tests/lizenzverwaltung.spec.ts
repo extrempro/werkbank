@@ -174,20 +174,23 @@ test("Stelle anlegen, finden, bearbeiten und löschen, auch im IT-Bestand", asyn
     await chooseView(page, "Gruppieren", "keine");
   }
 
-  // Bearbeiten über die ganze Zeile, Verlauf ohne Namen
+  // Bearbeiten über die ganze Zeile
   await page
     .getByRole("rowheader", { name: new RegExp(title) })
     .getByRole("button")
     .click();
   await edit.getByLabel("Abteilung").selectOption({ label: deptB });
   await edit.getByRole("button", { name: "Änderungen speichern" }).click();
-  await expect(edit.getByText("Abteilung geändert")).toBeVisible();
+  const change = `In der Lizenzverwaltung geändert: Abteilung: ${deptA} → ${deptB}`;
+  await expect(edit.getByText(change)).toBeVisible();
 
   // Im IT-Bestand: dieselbe Stelle mit der neuen Abteilung und dem Namen ohne Konto
   await page.goto(href!);
   await expect(page.getByRole("heading", { level: 1 })).toContainText(title);
   await expect(page.getByText(deptB).first()).toBeVisible();
-  await expect(page.getByText("Max Muster")).toBeVisible();
+  await expect(page.getByText("Max Muster", { exact: true })).toBeVisible();
+  // Der IT-Bestand sieht, was die Lizenzverwaltung geändert hat
+  await expect(page.getByText(change)).toBeVisible();
 
   await page.goto("/m365/lizenzverwaltung/stellen");
   await page.getByLabel("Suchen").fill(suffix);

@@ -10,25 +10,28 @@ Prüfung, je einmal. Aufgabe: offene und fällige Konten.
 """
 
 from collections.abc import Iterable
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from fnmatch import fnmatchcase
 
 from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
 from werkbank.config import Settings
+from werkbank.core.audit import write_audit
 from werkbank.core.notifications import Event
 from werkbank.core.roles import Role
 from werkbank.core.sessions import CurrentUser, now_utc
 from werkbank.core.tasks import TaskItem, counted
 from werkbank.modules.inventory.models import InventoryPosition
-from werkbank.modules.licensing.entra import LicenseDirectory
+from werkbank.modules.licensing.entra import LicenseDirectory, Member
 from werkbank.modules.licensing.models import (
     LicAccount,
     LicAccountKind,
     LicQuotaMember,
 )
 
+# So lange bleibt ein in Entra gelöschtes Konto in einem Kontingent stehen (wie bei Software)
+DELETED_KEEP = timedelta(days=30)
 ACCOUNTS_LINK = "/m365/lizenzverwaltung/konten"
 MODULE_LABEL = "Lizenzverwaltung"
 NOTIFY_KIND = "lizenzen.konto_ohne_stelle"
@@ -67,8 +70,41 @@ def refresh_accounts(db: Session, directory: LicenseDirectory) -> int:
     gone = [oid for oid in known if oid not in seen]
     if gone:
         db.execute(delete(LicAccount).where(LicAccount.oid.in_(gone)))
+    refresh_quota_members(db, {member.oid.lower(): member for member in members}, now)
     db.flush()
     return len(seen)
+
+
+def refresh_quota_members(db: Session, accounts: dict[str, Member], now: datetime) -> int:
+    """Name und Anmeldename in den Kontingenten nachziehen; gelöschte Konten nach 30 Tagen raus.
+
+    Dieselbe Regel wie in den Nutzerlisten der Software. Liefert die Zahl der entfernten Einträge.
+    """
+    removed: dict[int, int] = {}
+    for entry in db.scalars(select(LicQuotaMember).order_by(LicQuotaMember.id)).all():
+        account = accounts.get(entry.person_oid.lower())
+        if account is None:
+            if entry.missing_since is None:
+                entry.missing_since = now
+            if now - entry.missing_since >= DELETED_KEEP:
+                db.delete(entry)
+                removed[entry.quota_id] = removed.get(entry.quota_id, 0) + 1
+            continue
+        entry.missing_since = None
+        if account.name:
+            entry.person_name = account.name[:200]
+        if account.upn:
+            entry.person_upn = account.upn[:200]
+    for quota_id, count in removed.items():
+        write_audit(
+            db,
+            module="lizenzen",
+            action="lizenzen.kontingent_konten_geloescht",
+            object_type="kontingent",
+            object_id=str(quota_id),
+            details={"personen": count},
+        )
+    return sum(removed.values())
 
 
 def placed_oids(db: Session) -> set[str]:

@@ -37,6 +37,7 @@ function groupItem(group: GroupHit): GroupItem {
     detail: [
       group.sku_names.length ? group.sku_names.join(", ") : "vergibt keine Lizenz",
       group.used ? "schon ein Paket" : "",
+      group.software?.length ? "hängt an einer Software" : "",
     ]
       .filter(Boolean)
       .join(" · "),
@@ -175,6 +176,16 @@ function PackageForm({
         </div>
         {group?.group.used && (
           <p className="hint-box hint-bad">Diese Gruppe ist schon ein Paket.</p>
+        )}
+        {!!group?.group.software?.length && (
+          <p role="status" className="hint-box hint-warn">
+            Diese Gruppe ist schon Lizenzgruppe{" "}
+            {group.group.software.some(Boolean)
+              ? `bei ${group.group.software.map((entry) => `„${entry}“`).join(", ")}`
+              : "bei einer Software"}
+            . Microsoft-Lizenzen führst du hier. Nimm die Gruppe dann bei der Software heraus, sonst
+            gibt es zwei Listen und zwei Abgleiche.
+          </p>
         )}
         {error && (
           <p role="alert" className="hint-box hint-bad">

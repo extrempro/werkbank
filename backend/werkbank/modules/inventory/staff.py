@@ -8,6 +8,7 @@ haben; die Werkbank zeigt dann, was fehlt.
 
 import re
 from collections.abc import Callable
+from dataclasses import dataclass
 from datetime import datetime
 from typing import Annotated, Literal
 
@@ -68,10 +69,8 @@ from werkbank.modules.inventory.people import (
     PeopleFinder,
     get_people_finder,
 )
-from werkbank.modules.inventory.personnel_list import last_list_at, list_status
+from werkbank.modules.inventory.personnel_list import last_list_at, list_status, usage
 from werkbank.modules.inventory.places import room_place
-from werkbank.modules.licensing.models import LicPosition, lic_position_packages
-from werkbank.modules.responsibilities.service import position_usage
 
 router = APIRouter(prefix="/api/inventory")
 
@@ -401,28 +400,6 @@ def _events(db: Session, **target: int) -> list[EventOut]:
     ]
 
 
-def positions_with_issues(db: Session, position_ids: list[int]) -> set[int]:
-    """Stellen mit mindestens einer Ausgabe; sie bleibt als Nachweis und hält die Stelle."""
-    return set(
-        db.scalars(
-            select(InventoryIssue.position_id).where(InventoryIssue.position_id.in_(position_ids))
-        )
-    )
-
-
-def planned_packages_of(db: Session, position_id: int) -> int:
-    """Wie viele Lizenzpakete der Lizenz-Teil der Stelle plant (gemeinsamer Stellenplan)."""
-    return int(
-        db.scalar(
-            select(func.count())
-            .select_from(lic_position_packages)
-            .join(LicPosition, LicPosition.id == lic_position_packages.c.position_id)
-            .where(LicPosition.inventory_position_id == position_id)
-        )
-        or 0
-    )
-
-
 def format_number(prefix: str, value: int) -> str:
     return f"{prefix}{value:03d}"
 
@@ -484,10 +461,78 @@ def _person(row: InventoryPosition) -> PersonOut | None:
     return PersonOut(oid=row.person_oid, name=row.person_name, upn=row.person_upn)
 
 
-def _person_text(row: InventoryPosition) -> str:
+def person_label(row: InventoryPosition) -> str:
     if row.person_oid:
         return row.person_name
     return f"{row.person_text} (ohne Konto)" if row.person_text else "unbesetzt"
+
+
+@dataclass(frozen=True)
+class PositionState:
+    """Gemeinsame Angaben einer Stelle, um vorher und nachher zu vergleichen."""
+
+    name: str
+    department: str
+    staff_group: str
+    note: str
+    person: tuple[str | None, str]
+    person_label: str
+    outside_list: bool
+
+
+def position_state(db: Session, row: InventoryPosition) -> PositionState:
+    department = db.get(InventoryDepartment, row.department_id) if row.department_id else None
+    return PositionState(
+        name=row.name,
+        department=department.name if department else "keine",
+        staff_group=row.staff_group or "",
+        note=row.note or "",
+        person=(row.person_oid, "" if row.person_oid else row.person_text),
+        person_label=person_label(row),
+        outside_list=bool(row.outside_list),
+    )
+
+
+def state_changes(before: PositionState, after: PositionState) -> dict[str, str]:
+    """Geänderte Angaben: Bezeichnung des Felds → Text für den Verlauf.
+
+    Die Besetzung steht vorn, damit sie auch bei langen Texten nicht abgeschnitten wird.
+    """
+    changes: dict[str, str] = {}
+    if before.person != after.person:
+        changes["Besetzung"] = f"Besetzung: {before.person_label} → {after.person_label}"
+    if before.name != after.name:
+        changes["Bezeichnung"] = f"Bezeichnung: {before.name} → {after.name}"
+    if before.department != after.department:
+        changes["Abteilung"] = f"Abteilung: {before.department} → {after.department}"
+    if before.staff_group != after.staff_group:
+        changes["Beschäftigungsgruppe"] = "Beschäftigungsgruppe geändert"
+    if before.note != after.note:
+        changes["Notiz"] = "Notiz geändert"
+    if before.outside_list != after.outside_list:
+        changes["Personalliste"] = (
+            "Steht nicht in der Personalliste (erwartet)"
+            if after.outside_list
+            else "Wird in der Personalliste erwartet"
+        )
+    return changes
+
+
+def record_changes(
+    db: Session,
+    user: CurrentUser,
+    row: InventoryPosition,
+    before: PositionState,
+    lead: str = "Geändert",
+) -> list[str]:
+    """Schreibt geänderte gemeinsame Angaben in den Verlauf der Stelle.
+
+    Diesen Verlauf zeigen IT-Bestand und Lizenzverwaltung. Liefert die geänderten Felder.
+    """
+    changes = state_changes(before, position_state(db, row))
+    if changes:
+        add_staff_event(db, user, f"{lead}: " + "; ".join(changes.values()), position_id=row.id)
+    return list(changes)
 
 
 def _site_names(db: Session) -> dict[int, str]:
@@ -1037,45 +1082,19 @@ def update_position(
     row = _position(db, position_id)
     department = _department(db, body.department_id)
     before = _position_details(row)
-    changes: list[str] = []
-    if row.name != body.name:
-        changes.append(f"Bezeichnung: {row.name} → {body.name}")
-    new_department = department.id if department else None
-    if row.department_id != new_department:
-        old = db.get(InventoryDepartment, row.department_id) if row.department_id else None
-        old_name = old.name if old else "keine"
-        new_name = department.name if department else "keine"
-        changes.append(f"Abteilung: {old_name} → {new_name}")
-    if row.staff_group != body.staff_group:
-        changes.append("Beschäftigungsgruppe geändert")
-    if row.note != body.note:
-        changes.append("Notiz geändert")
-    new_oid = body.person.oid if body.person else None
-    new_text = "" if body.person else body.person_text
-    if row.person_oid != new_oid or row.person_text != new_text:
-        if body.person:
-            after = body.person.name
-        else:
-            after = f"{new_text} (ohne Konto)" if new_text else "unbesetzt"
-        changes.append(f"Besetzung: {_person_text(row)} → {after}")
-    if body.outside_list is not None and row.outside_list != body.outside_list:
-        changes.append(
-            "Steht nicht in der Personalliste (erwartet)"
-            if body.outside_list
-            else "Wird in der Personalliste erwartet"
-        )
+    state = position_state(db, row)
+    if body.outside_list is not None:
         row.outside_list = body.outside_list
     row.name = body.name
-    row.department_id = new_department
+    row.department_id = department.id if department else None
     row.staff_group = body.staff_group
-    row.person_text = new_text
+    row.person_text = "" if body.person else body.person_text
     row.note = body.note
-    row.person_oid = new_oid
+    row.person_oid = body.person.oid if body.person else None
     # Name und Anmeldename aktualisieren, auch wenn dieselbe Person gewählt bleibt
     row.person_name = body.person.name if body.person else ""
     row.person_upn = body.person.upn if body.person else ""
-    if changes:
-        add_staff_event(db, user, "Geändert: " + "; ".join(changes), position_id=row.id)
+    if record_changes(db, user, row, state):
         _audit(
             db,
             request,
@@ -1092,7 +1111,7 @@ def update_position(
 
 @router.delete("/positions/{position_id}")
 def delete_position(request: Request, position_id: ObjectId, user: Editor, db: DbDep) -> DeletedOut:
-    """Löscht eine Stelle ohne Hardware; Verknüpfungen zu Arbeitsplätzen entfallen."""
+    """Löscht eine Stelle, an der nichts mehr hängt (`personnel_list.Usage`)."""
     row = _position(db, position_id)
     # Zuerst die Vorgänge der Prüfung (Sperr-Reihenfolge wie beim Entscheiden: Vorgänge vor
     # Stellen); scheitert das Löschen später, rollt das mit zurück.
@@ -1100,39 +1119,10 @@ def delete_position(request: Request, position_id: ObjectId, user: Editor, db: D
     from werkbank.modules.inventory.position_reviews import forget_positions
 
     forget_positions(db, [row.id], user.display_name)
-    devices = db.scalar(
-        select(func.count())
-        .select_from(InventoryHardware)
-        .where(InventoryHardware.position_id == row.id)
-    )
-    if devices:
-        raise _conflict("An dieser Stelle hängt noch Hardware.")
-    if positions_with_issues(db, [row.id]):
-        raise _conflict(
-            "Zu dieser Stelle gibt es Ausgaben. Sie kann deshalb nicht gelöscht werden."
-        )
-    if planned_packages_of(db, row.id):
-        raise _conflict(
-            "Für diese Stelle sind Lizenzpakete geplant. Nimm sie zuerst in der "
-            "Lizenzverwaltung heraus."
-        )
-    if position_usage(db, [row.id]):
-        raise _conflict(
-            "Die Stelle ist in den Zuständigkeiten eingetragen. Trag dort zuerst eine andere "
-            "Stelle ein."
-        )
+    used = usage(db, {row.id})[row.id]
+    if used.blocker:
+        raise _conflict(used.refusal)
     details = _position_details(row)
-    for workplace_id in db.scalars(
-        select(InventoryWorkplacePosition.workplace_id).where(
-            InventoryWorkplacePosition.position_id == row.id
-        )
-    ).all():
-        add_staff_event(
-            db,
-            user,
-            f"Stelle entfernt: {position_label(row)} (Stelle gelöscht)",
-            workplace_id=workplace_id,
-        )
     db.delete(row)
     _audit(db, request, user, "stelle_geloescht", "stelle", position_id, details)
     db.commit()

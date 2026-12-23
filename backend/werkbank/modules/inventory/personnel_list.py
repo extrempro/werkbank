@@ -51,7 +51,10 @@ class Usage:
 
     @property
     def blocker(self) -> str:
-        """Warum die Stelle nicht gelöscht werden kann (leer: kann gelöscht werden)."""
+        """Was das Löschen der Stelle verhindert (leer: kann gelöscht werden).
+
+        Eine Regel für IT-Bestand, Lizenzverwaltung und Personalliste.
+        """
         parts = []
         if self.hardware:
             parts.append("Hardware")
@@ -64,6 +67,20 @@ class Usage:
         if self.responsibilities:
             parts.append("Zuständigkeiten")
         return ", ".join(parts)
+
+    @property
+    def refusal(self) -> str:
+        """Meldung, wenn jemand die Stelle trotzdem löschen will: was, und wo es sich löst."""
+        places = []
+        if self.hardware or self.workplaces:
+            places.append("Hardware und Arbeitsplätze löst du im IT-Bestand.")
+        if self.packages:
+            places.append("Pakete nimmst du in der Lizenzverwaltung heraus.")
+        if self.responsibilities:
+            places.append("In den Zuständigkeiten trägst du eine andere Stelle ein.")
+        if self.issues:
+            places.append("Ausgaben bleiben als Nachweis, die Stelle bleibt deshalb bestehen.")
+        return " ".join([f"An dieser Stelle hängt noch: {self.blocker}.", *places])
 
 
 def usage(db: Session, ids: set[int]) -> dict[int, Usage]:

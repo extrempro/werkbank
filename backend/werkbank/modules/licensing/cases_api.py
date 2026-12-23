@@ -23,7 +23,8 @@ from werkbank.core.roles import Role
 from werkbank.core.sessions import CurrentUser
 from werkbank.core.xlsx import XLSX_TYPE, Cell, Sheet, workbook
 from werkbank.modules.inventory.models import InventoryDepartment, InventoryPosition
-from werkbank.modules.licensing.api import PersonIn, _audit, _event, line
+from werkbank.modules.inventory.staff import position_state, record_changes
+from werkbank.modules.licensing.api import CHANGED_HERE, PersonIn, _audit, _event, line
 from werkbank.modules.licensing.models import LicCase, LicPosition
 from werkbank.modules.licensing.name_links import remember
 
@@ -232,10 +233,12 @@ def link_person(
             status_code=409,
             detail=f"Die Person steht schon auf der Stelle „{other.number} {other.name}“.",
         )
+    before = position_state(db, position.stelle)
     position.person_oid = body.oid
     position.person_name = body.name
     position.person_upn = body.upn
     position.person_text = ""
+    record_changes(db, user, position.stelle, before, CHANGED_HERE)
     # Name aus der Liste merken: beim nächsten Abgleich ist er eindeutig
     remember(
         db,
@@ -274,7 +277,9 @@ def set_title(
     """Bezeichnung festlegen: die der Kostenstelle behalten oder von Hand eintragen."""
     case, position = _open(db, case_id, KIND_TITLE)
     kept = body.title == position.title
+    before = position_state(db, position.stelle)
     position.title = body.title
+    record_changes(db, user, position.stelle, before, CHANGED_HERE)
     return _done(
         db,
         request,
@@ -286,14 +291,20 @@ def set_title(
     )
 
 
-@router.post("/{case_id}/austragen")
-def free_position(request: Request, case_id: CaseId, user: Manager, db: DbDep) -> CaseOut:
-    """Person von der Stelle nehmen; die Stelle bleibt mit ihren Paketen (frei)."""
-    case, position = _open(db, case_id, KIND_MISSING)
+def _free(db: Session, user: CurrentUser, position: LicPosition) -> None:
+    before = position_state(db, position.stelle)
     position.person_oid = None
     position.person_name = ""
     position.person_upn = ""
     position.person_text = ""
+    record_changes(db, user, position.stelle, before, CHANGED_HERE)
+
+
+@router.post("/{case_id}/austragen")
+def free_position(request: Request, case_id: CaseId, user: Manager, db: DbDep) -> CaseOut:
+    """Person von der Stelle nehmen; die Stelle bleibt mit ihren Paketen (frei)."""
+    case, position = _open(db, case_id, KIND_MISSING)
+    _free(db, user, position)
     return _done(db, request, user, case, position, "Person ausgetragen, Stelle frei", "austragen")
 
 
@@ -385,10 +396,7 @@ def _bulk_run(
     _, resolution = BULK_ACTIONS[body.action]
     for case, position in chosen:
         if body.action == "austragen":
-            position.person_oid = None
-            position.person_name = ""
-            position.person_upn = ""
-            position.person_text = ""
+            _free(db, user, position)
         close_case(case, user.display_name, resolution)
         _event(
             db,

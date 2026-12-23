@@ -271,6 +271,8 @@ class LicQuotaMember(Base):
     person_oid: Mapped[str] = mapped_column(String(36), index=True)
     person_name: Mapped[str] = mapped_column(String(200), default="", server_default="")
     person_upn: Mapped[str] = mapped_column(String(200), default="", server_default="")
+    # Seit wann das Konto in Entra fehlt (gelöscht); nach 30 Tagen fällt der Eintrag weg
+    missing_since: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     added_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     added_by: Mapped[str] = mapped_column(String(200), default="", server_default="")
 

@@ -433,7 +433,7 @@ def test_position_with_issue_cannot_be_deleted(db: Session) -> None:
 
     both = {"ids": [place.id, empty.id], "action": "loeschen"}
     preview = client.post(f"{BASE}/positions/bulk/preview", json=both, headers=HEADERS)
-    assert preview.status_code == 200 and "hat Ausgaben" in preview.text
+    assert preview.status_code == 200 and "hängt noch: Ausgabe" in preview.text
     done = client.post(f"{BASE}/positions/bulk/apply", json=both, headers=HEADERS)
     assert done.status_code == 200, done.text
     db.expire_all()

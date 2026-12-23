@@ -164,6 +164,15 @@ def test_bulk_preview_apply_delete_export(
     # Löschen
     delete = {"ids": ids, "action": "loeschen"}
     preview = client.post(f"{BASE}/positions/bulk/preview", json=delete, headers=HEADERS).json()
+    # Geplante Pakete halten die Stelle, wie im IT-Bestand und beim Abgleich mit der Liste
+    assert {
+        "kind": "nicht_moeglich",
+        "count": 2,
+        "reason": "hängt noch: Lizenzpakete",
+    } in preview["groups"]
+    empty = {"ids": ids, "action": "setzen", "field": "package_clear"}
+    client.post(f"{BASE}/positions/bulk/apply", json=empty, headers=HEADERS)
+    preview = client.post(f"{BASE}/positions/bulk/preview", json=delete, headers=HEADERS).json()
     assert preview["groups"] == [{"kind": "loeschen", "count": 3, "reason": ""}]
     assert client.post(f"{BASE}/positions/bulk/apply", json=delete, headers=HEADERS).json() == {
         "affected": 3,
@@ -301,7 +310,8 @@ def test_bulk_person_and_personnel_list(
     db.expire_all()
     first = db.get(LicPosition, ids[0])
     assert first is not None and first.person_text == "" and first.person_oid is None
-    texts = db.scalars(
-        select(LicPositionEvent.text).where(LicPositionEvent.position_id == ids[0])
-    ).all()
-    assert "Person entfernt (mehrere Stellen)" in texts
+    detail = client.get(f"{BASE}/positions/{ids[0]}").json()
+    shared = [event["text"] for event in detail["events"] if event["source"] == "bestand"]
+    lead = "In der Lizenzverwaltung geändert (mehrere Stellen): "
+    assert f"{lead}Besetzung: Person 0 (ohne Konto) → unbesetzt" in shared
+    assert f"{lead}Steht nicht in der Personalliste (erwartet)" in shared

@@ -8,6 +8,7 @@ import { ChoiceCards, Field, Segmented } from "../../components/Field";
 import { PHONE_QUERY, useMediaQuery } from "../../components/FilterBar";
 import { InfoTip } from "../../components/InfoTip";
 import { Link } from "../../components/Link";
+import { LICENSING_PACKAGES_PATH } from "../../navigation";
 import { useSearchParam } from "../../router";
 import { replaceParams } from "../monitoring/fortigate/params";
 import {
@@ -36,8 +37,12 @@ import { CredentialsPanel, useCredentials } from "./SoftwareLifecycle";
 
 type SetMessage = (message: FeedbackMessage | null) => void;
 
+/** „das Paket „E3““ oder, ohne Leserecht in der Lizenzverwaltung, „ein Paket“. */
+const packageText = (name: string) => (name ? `das Paket „${name}“` : "ein Paket");
+
 interface GroupItem extends ComboItem {
   oid: string;
+  package: string | null;
 }
 
 function AddGroupDialog({
@@ -62,8 +67,9 @@ function AddGroupDialog({
         items: hits.map((hit): GroupItem => ({
           id: hit.oid,
           label: hit.name,
-          detail: "",
+          detail: hit.m365_package == null ? "" : "schon ein M365-Paket",
           oid: hit.oid,
+          package: hit.m365_package ?? null,
         })),
         total: hits.length,
       })),
@@ -133,6 +139,13 @@ function AddGroupDialog({
               </select>
             )}
           </Field>
+        )}
+        {purpose === "lizenz" && group && group.package !== null && (
+          <p role="status" className="hint-box hint-warn">
+            Diese Gruppe ist in der M365-Lizenzverwaltung schon {packageText(group.package)}.
+            Microsoft-Lizenzen führst du dort. Trägst du sie hier auch ein, gibt es zwei Listen und
+            zwei Abgleiche.
+          </p>
         )}
         <p className="small">Die Werkbank liest die Gruppe nur und ändert in Entra nichts.</p>
         {error && (
@@ -295,6 +308,19 @@ function GroupsSection({
                     .filter(Boolean)
                     .join(" · ")}
                 </span>
+                {group.m365_package != null && (
+                  <span className="fg-sub">
+                    Doppelt geführt: In der M365-Lizenzverwaltung ist sie{" "}
+                    {packageText(group.m365_package)}. Dort wird sie geführt
+                    {group.m365_package ? (
+                      <>
+                        , siehe <Link to={LICENSING_PACKAGES_PATH}>Pakete</Link>.
+                      </>
+                    ) : (
+                      "."
+                    )}
+                  </span>
+                )}
                 {group.sync_error && <span className="field-error">{group.sync_error}</span>}
               </div>
               {software.can_manage && (

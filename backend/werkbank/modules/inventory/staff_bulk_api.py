@@ -45,20 +45,15 @@ from werkbank.modules.inventory.models import (
     InventoryWorkplace,
     InventoryWorkplacePosition,
 )
+from werkbank.modules.inventory.personnel_list import usage
 from werkbank.modules.inventory.places import room_place
-from werkbank.modules.inventory.staff import (
-    add_staff_event,
-    planned_packages_of,
-    positions_with_issues,
-)
+from werkbank.modules.inventory.staff import add_staff_event
 from werkbank.modules.inventory.sync import OPEN_STATES, STATE_NEW, STATE_WORK
 
 router = APIRouter(prefix="/api/inventory")
 
 MISSING = "Nicht alle gewählten Einträge gibt es noch."
 WITH_HARDWARE = "hat noch Hardware"
-WITH_PACKAGES = "hat geplante Lizenzpakete"
-WITH_ISSUES = "hat Ausgaben"
 CASE_STATES = {STATE_NEW: "neu", STATE_WORK: "in Bearbeitung"}
 
 
@@ -145,21 +140,10 @@ def _position_plan(
 ) -> tuple[Plan, InventoryDepartment | None]:
     plan = Plan(delete=body.action == "loeschen")
     if body.action == "loeschen":
-        devices = _hardware_counts(db, "position_id", [row.id for row in rows])
-        # Spät importiert: die Zuständigkeiten hängen selbst an den Stellen
-        from werkbank.modules.responsibilities.service import position_usage
-
-        responsible = position_usage(db, [row.id for row in rows])
-        issued = positions_with_issues(db, [row.id for row in rows])
+        used = usage(db, {row.id for row in rows})
         for row in rows:
-            if devices.get(row.id):
-                plan.add_blocked(row.id, WITH_HARDWARE)
-            elif row.id in issued:
-                plan.add_blocked(row.id, WITH_ISSUES)
-            elif planned_packages_of(db, row.id):
-                plan.add_blocked(row.id, WITH_PACKAGES)
-            elif responsible.get(row.id):
-                plan.add_blocked(row.id, "in Zuständigkeiten eingetragen")
+            if used[row.id].blocker:
+                plan.add_blocked(row.id, f"hängt noch: {used[row.id].blocker}")
             else:
                 plan.change.append(row.id)
         return plan, None
@@ -213,18 +197,6 @@ def _apply_positions(
         if row.id not in chosen:
             continue
         if body.action == "loeschen":
-            for workplace_id in db.scalars(
-                select(InventoryWorkplacePosition.workplace_id).where(
-                    InventoryWorkplacePosition.position_id == row.id
-                )
-            ).all():
-                add_staff_event(
-                    db,
-                    user,
-                    f"Stelle entfernt: {position_label(row)} "
-                    "(Stelle gelöscht, Mehrfachbearbeitung)",
-                    workplace_id=workplace_id,
-                )
             db.delete(row)
             continue
         before = names.get(row.department_id, "keine") if row.department_id else "keine"

@@ -117,7 +117,7 @@ def test_positions_sort_group_export_and_bulk(db: Session) -> None:
     preview = editor.post(f"{BASE}/positions/bulk/preview", json=delete_body, headers=HEADERS)
     groups = preview.json()["groups"]
     assert {"kind": "loeschen", "count": 2, "reason": ""} in groups
-    assert {"kind": "nicht_moeglich", "count": 1, "reason": "hat noch Hardware"} in groups
+    assert {"kind": "nicht_moeglich", "count": 1, "reason": "hängt noch: Hardware"} in groups
     done = editor.post(f"{BASE}/positions/bulk/apply", json=delete_body, headers=HEADERS).json()
     assert (done["affected"], done["skipped"]) == (2, 1)
     db.expire_all()

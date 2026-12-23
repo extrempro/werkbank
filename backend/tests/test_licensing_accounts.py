@@ -16,9 +16,10 @@ from tests.test_licensing import (
 )
 from tests.test_m365_api import ORIGIN, client_for
 from werkbank.config import Settings
-from werkbank.core.sessions import CurrentUser
+from werkbank.core.sessions import CurrentUser, now_utc
 from werkbank.modules.inventory.models import InventoryPosition
 from werkbank.modules.licensing.accounts import (
+    DELETED_KEEP,
     account_notifications,
     account_tasks,
     refresh_accounts,
@@ -155,6 +156,57 @@ def test_without_position_skips_positions_and_quotas(db: Session, directory: Dir
     db.add(LicQuotaMember(quota_id=quota.id, person_oid=SVC))
     db.commit()
     assert {row.oid for row in without_position(db)} == {TEST, ROOM}
+
+
+@pytest.mark.db
+def test_quota_members_follow_entra(db: Session, directory: Directory) -> None:
+    quota = LicQuota(department_id=_department(db), name="Kontingent", amount=2)
+    db.add(quota)
+    db.flush()
+    db.add(LicQuotaMember(quota_id=quota.id, person_oid=INA.upper(), person_name="Alter Name"))
+    db.add(LicQuotaMember(quota_id=quota.id, person_oid=SVC, person_name="Scanner"))
+    db.commit()
+
+    def entries() -> dict[str, LicQuotaMember]:
+        db.expire_all()
+        return {row.person_oid.lower(): row for row in db.scalars(select(LicQuotaMember))}
+
+    # Name und Anmeldename nachziehen; das gelöschte Konto bleibt zunächst stehen
+    directory.people = [row for row in MEMBERS if row.oid != SVC]
+    refresh_accounts(db, directory)
+    db.commit()
+    ina, gone = entries()[INA], entries()[SVC]
+    assert (ina.person_name, ina.person_upn) == ("Ina Beispiel", "ina@example.com")
+    assert ina.missing_since is None and gone.missing_since is not None
+    reader = client(["Lizenzen.Leser"], directory)
+    shown = reader.get("/api/licensing/quotas").json()[0]["members"]
+    assert [bool(row["removed_on"]) for row in shown] == [False, True]
+
+    # Wiederhergestellt: die Frist beginnt von vorn
+    gone.missing_since = now_utc() - DELETED_KEEP - timedelta(minutes=1)
+    db.commit()
+    directory.people = list(MEMBERS)
+    refresh_accounts(db, directory)
+    db.commit()
+    assert entries()[SVC].missing_since is None
+
+    # Knapp vor Ablauf bleibt der Eintrag, eine leere Antwort entfernt nie etwas
+    directory.people = [row for row in MEMBERS if row.oid != SVC]
+    entries()[SVC].missing_since = now_utc() - DELETED_KEEP + timedelta(minutes=5)
+    db.commit()
+    refresh_accounts(db, directory)
+    db.commit()
+    entries()[SVC].missing_since = now_utc() - DELETED_KEEP - timedelta(minutes=1)
+    db.commit()
+    directory.people = []
+    refresh_accounts(db, directory)
+    db.commit()
+    assert set(entries()) == {INA, SVC}
+
+    directory.people = [row for row in MEMBERS if row.oid != SVC]
+    refresh_accounts(db, directory)
+    db.commit()
+    assert set(entries()) == {INA}
 
 
 def _department(db: Session) -> int:

@@ -23,13 +23,11 @@ from werkbank.core.sessions import CurrentUser
 from werkbank.core.xlsx import XLSX_TYPE, Cell, Sheet, workbook
 from werkbank.modules.inventory.models import (
     InventoryDepartment,
-    InventoryHardware,
-    InventoryIssue,
     InventoryPosition,
-    InventoryWorkplacePosition,
 )
-from werkbank.modules.inventory.staff import add_staff_event
-from werkbank.modules.licensing.api import _event, line, packages_label, positions_out
+from werkbank.modules.inventory.personnel_list import usage
+from werkbank.modules.inventory.staff import position_state, record_changes
+from werkbank.modules.licensing.api import CHANGED_HERE, _event, line, packages_label, positions_out
 from werkbank.modules.licensing.models import LicPackage, LicPosition
 
 router = APIRouter(prefix="/api/licensing")
@@ -121,31 +119,15 @@ def _department(db: Session, value: str) -> InventoryDepartment | None:
     return dept
 
 
-def _in_use(db: Session, rows: list[LicPosition]) -> set[int]:
-    """Stellen (Lizenz-Teil-IDs), die im IT-Bestand Hardware, Arbeitsplätze oder Ausgaben haben."""
-    stellen = {row.inventory_position_id: row.id for row in rows}
-    used: set[int] = set()
-    for column in (
-        InventoryHardware.position_id,
-        InventoryWorkplacePosition.position_id,
-        InventoryIssue.position_id,
-    ):
-        used |= {
-            stellen[stelle_id]
-            for stelle_id in db.scalars(select(column).where(column.in_(set(stellen))).distinct())
-            if stelle_id is not None
-        }
-    return used
-
-
 def _plan(db: Session, body: BulkChange, rows: list[LicPosition]) -> tuple[Plan, object]:
     """Folgen je Stelle; zweiter Wert: neues Paket, neue Abteilung bzw. neuer Text."""
     plan = Plan(delete=body.action == "loeschen")
     if body.action == "loeschen":
-        used = _in_use(db, rows)
+        used = usage(db, {row.inventory_position_id for row in rows})
         for row in rows:
-            if row.id in used:
-                plan.add_blocked(row.id, "wird im IT-Bestand genutzt")
+            blocker = used[row.inventory_position_id].blocker
+            if blocker:
+                plan.add_blocked(row.id, f"hängt noch: {blocker}")
             else:
                 plan.add_change(row.id, row.title, row.title, "gelöscht")
         return plan, None
@@ -244,45 +226,28 @@ def _apply(
             continue
         if body.action == "loeschen":
             db.delete(row.stelle)
-        elif body.field == "department_id":
+            continue
+        state = position_state(db, row.stelle)
+        if body.field == "department_id":
             dept = value if isinstance(value, InventoryDepartment) else None
             row.department_id = dept.id if dept else None
-            _event(
-                db,
-                row.id,
-                user,
-                f"Abteilung geändert (mehrere Stellen): {dept.name if dept else 'keine'}",
-            )
         elif body.field == "person_clear":
-            before = row.person_name or row.person_text
             row.person_oid = None
             row.person_name = ""
             row.person_upn = ""
             row.person_text = ""
-            _event(db, row.id, user, "Person entfernt (mehrere Stellen)")
-            add_staff_event(
-                db, user, f"Person entfernt: {before} (Lizenzverwaltung)", position_id=row.stelle.id
-            )
         elif body.field == "outside_list":
             row.stelle.outside_list = value is True
-            _event(
-                db,
-                row.id,
-                user,
-                "Steht nicht in der Personalliste (erwartet, mehrere Stellen)"
-                if value is True
-                else "Wird in der Personalliste erwartet (mehrere Stellen)",
-            )
         elif body.field in TEXT_FIELDS:
             before = getattr(row, body.field) or "leer"
             setattr(row, body.field, value)
-            _event(
-                db,
-                row.id,
-                user,
-                f"{FIELD_LABELS[body.field]} geändert (mehrere Stellen): {before} → "
-                f"{value or 'leer'}",
-            )
+            if body.field == "group_label":
+                _event(
+                    db,
+                    row.id,
+                    user,
+                    f"Gruppe geändert (mehrere Stellen): {before} → {value or 'leer'}",
+                )
         elif body.field is not None:
             pack = value if isinstance(value, LicPackage) else None
             row.packages = _next_packages(row, body.field, pack)
@@ -292,6 +257,8 @@ def _apply(
                 user,
                 f"Lizenz geplant (mehrere Stellen): {packages_label(row.packages)}",
             )
+        # Gemeinsame Angaben (Abteilung, Person …) stehen im Verlauf beider Bereiche
+        record_changes(db, user, row.stelle, state, f"{CHANGED_HERE} (mehrere Stellen)")
     result = plan.result()
     write_audit(
         db,

@@ -401,6 +401,8 @@ export interface Group {
   member_count: number | null;
   synced_at: string | null;
   sync_error: string;
+  /** Schon Paket in der M365-Lizenzverwaltung (nur Lizenzgruppen), wie bei der Suche */
+  m365_package?: string | null;
 }
 
 export type PersonActionKey =
@@ -498,7 +500,14 @@ export function fetchGroups(id: number): Promise<Group[]> {
   return getJson(`${BASE}/${id}/groups`);
 }
 
-export function searchGroups(query: string): Promise<{ oid: string; name: string }[]> {
+export interface GroupHit {
+  oid: string;
+  name: string;
+  /** Schon Paket in der M365-Lizenzverwaltung: Name, leer ohne Leserecht dort; null: nein */
+  m365_package?: string | null;
+}
+
+export function searchGroups(query: string): Promise<GroupHit[]> {
   return getJson(`${BASE}/choices/groups?${new URLSearchParams({ q: query }).toString()}`);
 }
 

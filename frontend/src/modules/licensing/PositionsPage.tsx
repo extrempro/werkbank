@@ -504,7 +504,7 @@ function PositionEditor({
                 className="button button-secondary"
                 confirm={{
                   title: `Stelle ${detail.number} ${detail.title} löschen?`,
-                  text: "Die Stelle verschwindet aus dem ganzen Stellenplan, also auch aus dem IT-Bestand, samt Verlauf. Hat sie im IT-Bestand Geräte, Arbeitsplätze oder Ausgaben, geht das nicht. In Entra ändert sich nichts.",
+                  text: "Die Stelle verschwindet aus dem ganzen Stellenplan, also auch aus dem IT-Bestand, samt Verlauf. Das geht nur, wenn nichts mehr an ihr hängt: keine Hardware, kein Arbeitsplatz, keine Ausgabe, kein Lizenzpaket und keine Zuständigkeit. In Entra ändert sich nichts.",
                   action: "Löschen",
                   danger: true,
                 }}
@@ -527,7 +527,7 @@ function PositionEditor({
                 <span className="small budget-muted">
                   {formatDateTime(event.at)}
                   {" · "}
-                  {event.source === "bestand" ? "IT-Bestand" : "Lizenzverwaltung"}
+                  {event.source === "bestand" ? "Stelle" : "Lizenzverwaltung"}
                   {event.user_name && (
                     <>
                       {" · "}

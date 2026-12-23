@@ -27,6 +27,7 @@ import {
   fetchDepartments,
   fetchPackages,
   fetchQuotas,
+  formatDate,
   previewQuotaMemberBulk,
   removeQuotaMember,
   searchLicensePeople,
@@ -234,6 +235,12 @@ function QuotaForm({
 }
 
 function memberState(member: QuotaMember): { className: string; text: string } {
+  if (member.removed_on) {
+    return {
+      className: "pill pill-bad",
+      text: `Konto gelöscht, entfällt am ${formatDate(member.removed_on)}`,
+    };
+  }
   if (member.enabled === false) {
     return { className: "pill pill-bad", text: "Konto deaktiviert" };
   }

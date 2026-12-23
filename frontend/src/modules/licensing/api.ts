@@ -6,6 +6,15 @@ const BASE = "/api/licensing";
 
 export const LICENSE_MANAGER = "Lizenzen.Verwaltung";
 
+/** Datum ohne Uhrzeit, z. B. „23.01.2027“. */
+export function formatDate(iso: string | null): string {
+  if (!iso) {
+    return "";
+  }
+  const [year, month, day] = iso.slice(0, 10).split("-");
+  return `${day}.${month}.${year}`;
+}
+
 export interface Service {
   name: string;
   on: boolean;
@@ -52,6 +61,8 @@ export interface GroupHit {
   name: string;
   sku_names: string[];
   used: boolean;
+  /** Software, die diese Gruppe als Lizenzgruppe führt; leerer Name ohne Leserecht dort */
+  software?: string[];
 }
 
 /** Abteilung des gemeinsamen Stellenplans (gepflegt im IT-Bestand, Stammdaten) */
@@ -425,6 +436,8 @@ export interface QuotaMember {
   /** In der Gruppe des Pakets; null, solange die Gruppe nicht gelesen wurde */
   in_group: boolean | null;
   enabled: boolean | null;
+  /** In Entra gelöscht: an diesem Tag fällt der Eintrag von selbst weg */
+  removed_on?: string | null;
   hints: string[];
 }
 

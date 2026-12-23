@@ -291,7 +291,7 @@ def test_review_findings(db: Session, positions: dict[str, int]) -> None:
     body = {"ids": [positions["ina"]], "action": "loeschen"}
     preview = editor.post("/api/inventory/positions/bulk/preview", json=body, headers=HEADERS)
     reasons = {g["reason"] for g in preview.json()["groups"] if g["kind"] == "nicht_moeglich"}
-    assert reasons == {"in Zuständigkeiten eingetragen"}
+    assert reasons == {"hängt noch: Zuständigkeiten"}
     applied = editor.post("/api/inventory/positions/bulk/apply", json=body, headers=HEADERS)
     assert applied.status_code == 200 and applied.json()["affected"] == 0
     # Steuerzeichen und zu kurze Suche: 422 statt 500
