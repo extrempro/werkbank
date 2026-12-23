@@ -46,7 +46,11 @@ from werkbank.modules.inventory.models import (
     InventoryWorkplacePosition,
 )
 from werkbank.modules.inventory.places import room_place
-from werkbank.modules.inventory.staff import add_staff_event, planned_packages_of
+from werkbank.modules.inventory.staff import (
+    add_staff_event,
+    planned_packages_of,
+    positions_with_issues,
+)
 from werkbank.modules.inventory.sync import OPEN_STATES, STATE_NEW, STATE_WORK
 
 router = APIRouter(prefix="/api/inventory")
@@ -54,6 +58,7 @@ router = APIRouter(prefix="/api/inventory")
 MISSING = "Nicht alle gewählten Einträge gibt es noch."
 WITH_HARDWARE = "hat noch Hardware"
 WITH_PACKAGES = "hat geplante Lizenzpakete"
+WITH_ISSUES = "hat Ausgaben"
 CASE_STATES = {STATE_NEW: "neu", STATE_WORK: "in Bearbeitung"}
 
 
@@ -145,9 +150,12 @@ def _position_plan(
         from werkbank.modules.responsibilities.service import position_usage
 
         responsible = position_usage(db, [row.id for row in rows])
+        issued = positions_with_issues(db, [row.id for row in rows])
         for row in rows:
             if devices.get(row.id):
                 plan.add_blocked(row.id, WITH_HARDWARE)
+            elif row.id in issued:
+                plan.add_blocked(row.id, WITH_ISSUES)
             elif planned_packages_of(db, row.id):
                 plan.add_blocked(row.id, WITH_PACKAGES)
             elif responsible.get(row.id):

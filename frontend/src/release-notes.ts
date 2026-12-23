@@ -40,6 +40,20 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.313.1",
+    date: "2026-12-23",
+    summary: "Fehlende Geräte führen nicht mehr zu immer neuen Rückgaben.",
+    sections: [
+      {
+        area: "IT-Bestand",
+        entries: [
+          "Hast du bei einer Rückgabe ein Gerät mit „fehlt“ abgeschlossen, entsteht dafür keine neue Rückgabe mehr. Das Gerät bleibt an der Stelle, und in seinem Verlauf steht, dass es fehlt.",
+          "Hat eine Stelle Ausgaben, lässt sie sich nicht löschen. Statt einer Fehlermeldung ohne Erklärung siehst du jetzt den Grund.",
+        ],
+      },
+    ],
+  },
+  {
     version: "0.313.0",
     date: "2026-12-23",
     summary: "Budgetposten und Rechnungen trägst du jetzt in einem eigenen Fenster ein.",

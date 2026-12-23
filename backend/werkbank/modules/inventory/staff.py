@@ -401,6 +401,15 @@ def _events(db: Session, **target: int) -> list[EventOut]:
     ]
 
 
+def positions_with_issues(db: Session, position_ids: list[int]) -> set[int]:
+    """Stellen mit mindestens einer Ausgabe; sie bleibt als Nachweis und hält die Stelle."""
+    return set(
+        db.scalars(
+            select(InventoryIssue.position_id).where(InventoryIssue.position_id.in_(position_ids))
+        )
+    )
+
+
 def planned_packages_of(db: Session, position_id: int) -> int:
     """Wie viele Lizenzpakete der Lizenz-Teil der Stelle plant (gemeinsamer Stellenplan)."""
     return int(
@@ -1098,6 +1107,10 @@ def delete_position(request: Request, position_id: ObjectId, user: Editor, db: D
     )
     if devices:
         raise _conflict("An dieser Stelle hängt noch Hardware.")
+    if positions_with_issues(db, [row.id]):
+        raise _conflict(
+            "Zu dieser Stelle gibt es Ausgaben. Sie kann deshalb nicht gelöscht werden."
+        )
     if planned_packages_of(db, row.id):
         raise _conflict(
             "Für diese Stelle sind Lizenzpakete geplant. Nimm sie zuerst in der "

@@ -2518,7 +2518,7 @@ export const AREAS: readonly Area[] = [
               },
               {
                 kind: "text",
-                text: "Anlegen und ändern dürfen nur Bearbeiterinnen und Bearbeiter des IT-Bestands. Die Personen kommen aus Entra; eine neue Besetzung steht im Verlauf der Stelle. Hat die Person kein Konto, trägst du ihren Namen unter „Name ohne Konto in Entra“ ein. Eine Stelle lässt sich nur löschen, wenn keine Hardware mehr an ihr hängt und die Lizenzverwaltung keine Pakete für sie plant.",
+                text: "Anlegen und ändern dürfen nur Bearbeiterinnen und Bearbeiter des IT-Bestands. Die Personen kommen aus Entra; eine neue Besetzung steht im Verlauf der Stelle. Hat die Person kein Konto, trägst du ihren Namen unter „Name ohne Konto in Entra“ ein. Eine Stelle lässt sich nur löschen, wenn keine Hardware mehr an ihr hängt, es keine Ausgabe zu ihr gibt und die Lizenzverwaltung keine Pakete für sie plant.",
               },
             ],
             links: [{ to: "/bestand/stellen", label: "Zu den Stellen" }],
@@ -2791,7 +2791,7 @@ export const AREAS: readonly Area[] = [
               },
               {
                 kind: "text",
-                text: "Beim Abschließen werden zurückgegebene Geräte von der Stelle gelöst und, wenn du einen Raum gewählt hast, dort eingetragen. Geräte aus einem Verleih werden dort zurückgetragen. Was fehlt, bleibt an der Stelle und steht im Verlauf des Geräts.",
+                text: "Beim Abschließen werden zurückgegebene Geräte von der Stelle gelöst und, wenn du einen Raum gewählt hast, dort eingetragen. Geräte aus einem Verleih werden dort zurückgetragen. Was fehlt, bleibt an der Stelle und steht im Verlauf des Geräts. Eine neue Rückgabe legt die Werkbank dafür nicht an, solange das Konto deaktiviert bleibt.",
               },
             ],
             links: [{ to: "/bestand/rueckgaben", label: "Zur Rückgabe" }],

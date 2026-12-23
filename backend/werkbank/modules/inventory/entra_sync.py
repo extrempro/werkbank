@@ -246,10 +246,11 @@ def run_entra_sync(
             state.state = new_state
             db.flush()
             created += _inactive_cases(db, oid, state, own_positions, own_loans)
-            # Rückgabe aller Geräte der Person automatisch anlegen (einmal, solange keine läuft)
+            # Rückgabe aller Geräte der Person automatisch anlegen (nicht noch einmal für
+            # Geräte, die seit der Deaktivierung schon als fehlend entschieden sind)
             from werkbank.modules.inventory.issues import ensure_exit_return
 
-            ensure_exit_return(db, oid, state.name)
+            ensure_exit_return(db, oid, state.name, state.inactive_since)
         db.commit()
     return changed, created
 

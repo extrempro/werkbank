@@ -412,3 +412,30 @@ def test_return_manual_and_on_exit(db: Session) -> None:
     auto = db.scalars(select(InventoryReturn).where(InventoryReturn.reason == "austritt")).one()
     assert auto.state == "offen"
     assert ensure_exit_return(db, "77777777-2222-3333-4444-555555555555", "Niemand") is False
+
+
+@pytest.mark.db
+def test_position_with_issue_cannot_be_deleted(db: Session) -> None:
+    client = editor()
+    place = position(db)
+    empty = position(db, "TA-2", None)
+    notebook = device(db, "Notebook", "Notebook 7", "AG-7")
+    created = client.post(
+        f"{BASE}/issues",
+        json=body(place.id, [{"hardware_id": notebook.id, "accessories": []}]),
+        headers=HEADERS,
+    ).json()
+    # Auch abgebrochen bleibt die Ausgabe als Nachweis an der Stelle
+    assert client.post(f"{BASE}/issues/{created['id']}/cancel", headers=HEADERS).status_code == 200
+
+    single = client.delete(f"{BASE}/positions/{place.id}", headers=HEADERS)
+    assert single.status_code == 409 and "Ausgaben" in single.json()["detail"]
+
+    both = {"ids": [place.id, empty.id], "action": "loeschen"}
+    preview = client.post(f"{BASE}/positions/bulk/preview", json=both, headers=HEADERS)
+    assert preview.status_code == 200 and "hat Ausgaben" in preview.text
+    done = client.post(f"{BASE}/positions/bulk/apply", json=both, headers=HEADERS)
+    assert done.status_code == 200, done.text
+    db.expire_all()
+    left = db.scalars(select(InventoryPosition.number).where(InventoryPosition.number.like("TA-%")))
+    assert list(left) == ["TA-1"]

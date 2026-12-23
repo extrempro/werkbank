@@ -22,6 +22,8 @@ from werkbank.modules.inventory.models import (
     InventoryLoan,
     InventoryPersonState,
     InventoryPosition,
+    InventoryReturn,
+    InventoryReturnItem,
 )
 from werkbank.modules.inventory.people import PeopleError, Person, get_person_lookup
 
@@ -60,6 +62,7 @@ class FakeEntra:
 def db(db_session: Session) -> Iterator[Session]:
     def clean() -> None:
         db_session.execute(delete(InventoryLoan))
+        db_session.execute(delete(InventoryReturn))
         db_session.execute(delete(InventoryCase))
         db_session.execute(delete(InventoryHardware))
         db_session.execute(delete(InventoryPosition))
@@ -206,3 +209,94 @@ def test_entra_sync(db: Session) -> None:
     assert by_position[None].id in {
         case.id for case in person_cases(db) if case.decision == "zurueck"
     }
+
+
+def _device_at(db: Session, position_id: int, serial: str) -> int:
+    kind_id = db.scalars(select(InventoryKind.id).where(InventoryKind.name == "Notebook")).one()
+    row = InventoryHardware(
+        kind_id=kind_id, name=f"Notebook {serial}", serial=serial, position_id=position_id
+    )
+    db.add(row)
+    db.commit()
+    return row.id
+
+
+def _complete_return(client: TestClient, db: Session, state: str) -> InventoryReturn:
+    """Schließt die eine offene Rückgabe ab, jedes Gerät mit demselben Stand."""
+    db.expire_all()
+    row = db.scalars(select(InventoryReturn).where(InventoryReturn.state == "offen")).one()
+    url = f"{BASE}/returns/{row.id}"
+    for entry in client.get(url).json()["entries"]:
+        put = client.put(f"{url}/items/{entry['id']}", json={"state": state}, headers=HEADERS)
+        assert put.status_code == 200, put.text
+    assert client.post(f"{url}/complete", headers=HEADERS).status_code == 200
+    return row
+
+
+def _returned_devices(db: Session) -> list[list[int]]:
+    """Je Rückgabe die Geräte, älteste zuerst."""
+    db.expire_all()
+    return [
+        list(
+            db.scalars(
+                select(InventoryReturnItem.hardware_id)
+                .where(InventoryReturnItem.return_id == row.id)
+                .order_by(InventoryReturnItem.hardware_id)
+            )
+        )
+        for row in db.scalars(select(InventoryReturn).order_by(InventoryReturn.id))
+    ]
+
+
+@pytest.mark.db
+def test_missing_device_makes_no_second_return(db: Session) -> None:
+    entra = FakeEntra()
+    client = editor(entra)
+    holder = {"oid": OID, "name": "Pia Beispiel", "upn": "pia@example.com"}
+    place = client.post(
+        f"{BASE}/positions", json={"name": "Sachbearbeitung", "person": holder}, headers=HEADERS
+    ).json()
+    first = _device_at(db, place["id"], "RG-1")
+    entra.people[OID] = person(OID, "Pia Beispiel", "pia@example.com", enabled=False)
+    sync(db, entra)
+    _complete_return(client, db, "fehlt")
+
+    # Das fehlende Gerät hängt noch an der Stelle, ist aber entschieden
+    sync(db, entra)
+    sync(db, entra)
+    assert _returned_devices(db) == [[first]]
+
+    # Ein weiteres Gerät ergibt eine Rückgabe, nur mit diesem Gerät
+    second = _device_at(db, place["id"], "RG-2")
+    sync(db, entra)
+    assert _returned_devices(db) == [[first], [second]]
+    _complete_return(client, db, "zurueck")
+
+    # Wieder aktiv und erneut deaktiviert: neuer Zeitraum, das fehlende Gerät zählt wieder
+    entra.people[OID] = person(OID, "Pia Beispiel", "pia@example.com")
+    sync(db, entra)
+    del entra.people[OID]
+    sync(db, entra)
+    assert _returned_devices(db) == [[first], [second], [first]]
+
+
+@pytest.mark.db
+def test_device_missing_for_one_person_counts_for_the_next(db: Session) -> None:
+    entra = FakeEntra()
+    client = editor(entra)
+    other = "bbbbbbbb-2222-3333-4444-555555555555"
+    url = f"{BASE}/positions"
+    body = {"name": "Sachbearbeitung"}
+    holder = {"oid": OID, "name": "Pia Beispiel", "upn": "pia@example.com"}
+    place = client.post(url, json={**body, "person": holder}, headers=HEADERS).json()
+    device = _device_at(db, place["id"], "RG-3")
+    entra.people[OID] = person(OID, "Pia Beispiel", "pia@example.com", enabled=False)
+    sync(db, entra)
+    _complete_return(client, db, "fehlt")
+
+    # Die Stelle bekommt eine neue Person; das Gerät ist wieder da und fällt mit ihr an
+    after = {"oid": other, "name": "Tom Muster", "upn": "tom@example.com"}
+    client.put(f"{url}/{place['id']}", json={**body, "person": after}, headers=HEADERS)
+    entra.people[other] = person(other, "Tom Muster", "tom@example.com", enabled=False)
+    sync(db, entra)
+    assert _returned_devices(db) == [[device], [device]]
