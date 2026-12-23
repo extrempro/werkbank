@@ -2672,10 +2672,6 @@ export const AREAS: readonly Area[] = [
               },
               {
                 kind: "text",
-                text: "Steht die Nutzung noch im Namen, zum Beispiel „2.14 - Lager“, zeigt die Etage einen Hinweis. Mit „Aufteilung ansehen“ siehst du für alle Räume, was sich ändert; nach dem Bestätigen heißt der Raum „2.14“ und „Lager“ steht als Beschreibung daran. Räume, bei denen es nicht eindeutig geht, bleiben unverändert. Arbeitsplätze und Geräte bleiben, wo sie sind.",
-              },
-              {
-                kind: "text",
                 text: "Ein Gerät ordnest du beim Erfassen oder unter „Bearbeiten“ einem Raum zu. Im Gerät zeigt der Reiter „Standort“ den Raum auf dem Grundriss. Am gewählten Raum trägst du unter „Nutzung oder Beschreibung“ freiwillig ein, wofür er dient, zum Beispiel Besprechung oder Technik. Umbenennen und löschen kannst du Stadt, Standort und Abschnitt dort, wo du sie geöffnet hast. Löschen lässt sich nur, was leer ist: ein Raum ohne Geräte, eine Etage ohne Räume und so weiter.",
               },
             ],
