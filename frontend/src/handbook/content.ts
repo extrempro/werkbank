@@ -2963,11 +2963,15 @@ export const AREAS: readonly Area[] = [
               },
               {
                 kind: "text",
+                text: "Lizenzen, die nicht an Personen hängen, etwa „Pro Gerät“, „Gleichzeitige Nutzer“ oder „Pro Server“, haben keine Personenliste. Dort trägst du mit „Zahl eintragen“ ein, wie viele in Benutzung sind, und in der Notiz, woher die Zahl kommt. Stehen aus früherer Zeit schon Personen oder eine Lizenzgruppe dort, bleibt es bei der Liste, bis du beides entfernst.",
+              },
+              {
+                kind: "text",
                 text: "Konten, die in Entra gelöscht sind, stehen noch 30 Tage als „in Entra gelöscht“ in der Liste und fallen danach von selbst heraus. Deaktivierte Konten bleiben, bis du sie entfernst.",
               },
               {
                 kind: "text",
-                text: "„Kosten je Abteilung“ in der Übersicht rechnet den Preis je Lizenz mal die Personen jeder Abteilung, nach den Stellen im IT-Bestand. Personen ohne Stelle und freie Lizenzen stehen in eigenen Zeilen. Ohne eigenen Preis nimmt die Werkbank bei einer einzelnen Software die Vertragskosten geteilt durch die Menge. Mit „Excel-Export“ lädst du die Tabelle herunter, ebenso die ganze Liste der Software.",
+                text: "„Kosten je Abteilung“ in der Übersicht rechnet den Preis je Lizenz mal die Personen jeder Abteilung, nach den Stellen im IT-Bestand. Personen ohne Stelle, Lizenzen, die nicht je Person zählen, und freie Lizenzen stehen in eigenen Zeilen. Ohne eigenen Preis nimmt die Werkbank bei einer einzelnen Software die Vertragskosten geteilt durch die Menge. Mit „Excel-Export“ lädst du die Tabelle herunter, ebenso die ganze Liste der Software.",
               },
             ],
             links: [{ to: "/bestand/software", label: "Zur Software" }],

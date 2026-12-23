@@ -40,7 +40,7 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
-    version: "0.313.1",
+    version: "0.314.1",
     date: "2026-12-23",
     summary: "Fehlende Geräte führen nicht mehr zu immer neuen Rückgaben.",
     sections: [
@@ -49,6 +49,34 @@ export const RELEASES: readonly Release[] = [
         entries: [
           "Hast du bei einer Rückgabe ein Gerät mit „fehlt“ abgeschlossen, entsteht dafür keine neue Rückgabe mehr. Das Gerät bleibt an der Stelle, und in seinem Verlauf steht, dass es fehlt.",
           "Hat eine Stelle Ausgaben, lässt sie sich nicht löschen. Statt einer Fehlermeldung ohne Erklärung siehst du jetzt den Grund.",
+        ],
+      },
+    ],
+  },
+  {
+    version: "0.314.0",
+    date: "2026-12-23",
+    summary:
+      "Software: Lizenzen pro Gerät oder Server führst du jetzt als Zahl statt als Personenliste.",
+    sections: [
+      {
+        area: "IT-Bestand",
+        entries: [
+          "Hängt eine Lizenz nicht an Personen, zum Beispiel „Pro Gerät“ oder „Gleichzeitige Nutzer“, trägst du unter „Nutzer & Lizenzen“ nur noch ein, wie viele in Benutzung sind. In der Notiz steht, woher die Zahl kommt.",
+          "Die Werkbank rechnet daraus, was frei ist. Bei den Kosten je Abteilung stehen diese Lizenzen in einer eigenen Zeile.",
+          "Stehen bei einer solchen Lizenz schon Personen oder eine Lizenzgruppe, bleibt es bei der Liste, bis du beides entfernst.",
+        ],
+        images: [
+          {
+            file: "0.314.0-lizenz-geraet-vorher.webp",
+            label: "Vorher",
+            alt: "Lizenz pro Gerät mit leerer Personenliste und dem Hinweis auf eine fehlende Lizenzgruppe.",
+          },
+          {
+            file: "0.314.0-lizenz-geraet-nachher.webp",
+            label: "Nachher",
+            alt: "Dieselbe Lizenz: „In Benutzung 34 von 40“, sechs frei, darunter die Notiz, woher die Zahl kommt.",
+          },
         ],
       },
     ],

@@ -31,6 +31,8 @@ function sentence(change: PersonChange): string {
       return "wieder geöffnet";
     case "folgt_gruppe":
       return "Die Liste folgt ab hier der Gruppe.";
+    case "zahl":
+      return `In Benutzung: ${change.detail}`;
     case "von_hand":
       return "Die Liste wird ab hier von Hand geführt.";
   }

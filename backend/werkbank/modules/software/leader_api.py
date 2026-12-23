@@ -4,12 +4,13 @@ from datetime import datetime
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Query, Request
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import func, select
 
 from werkbank.core.deps import DbDep
 from werkbank.core.sessions import now_utc
 from werkbank.modules.projects.team_api import OID_PATTERN
+from werkbank.modules.software.api import QUANTITY_MAX
 from werkbank.modules.software.common import (
     ItemId,
     Manager,
@@ -17,13 +18,16 @@ from werkbank.modules.software.common import (
     SoftwareId,
     client_ip,
     conflict,
+    single_line,
 )
+from werkbank.modules.software.counting import by_number
 from werkbank.modules.software.follow import (
     LEADER_GROUP,
     LEADER_HAND,
     actor_of,
     difference,
     record,
+    record_used,
     take_over,
 )
 from werkbank.modules.software.models import (
@@ -176,6 +180,57 @@ def accept_empty(
     )
     db.commit()
     return LeaderOut(leader=quota.leader)
+
+
+# --- Lizenzen ohne Personen ---------------------------------------------------------------
+
+
+class UsedIn(BaseModel):
+    # Pflichtfeld; null: nicht eingetragen
+    used: int | None = Field(ge=0, le=QUANTITY_MAX, strict=True)
+    note: str = Field(default="", max_length=300)
+
+    @field_validator("note")
+    @classmethod
+    def plain(cls, value: str) -> str:
+        return single_line(value)
+
+
+class UsedOut(BaseModel):
+    used: int | None
+    note: str
+
+
+@router.put("/used")
+def set_used(
+    request: Request,
+    software_id: SoftwareId,
+    quota_id: ItemId,
+    body: UsedIn,
+    user: Manager,
+    db: DbDep,
+) -> UsedOut:
+    """„In Benutzung“ bei Lizenzen, die nicht an Personen hängen."""
+    check_not_cleared(db, software_id)
+    quota = load_quota(db, software_id, quota_id, lock=True)
+    if not by_number(db, [quota]):
+        raise conflict("Dieses Kontingent zählt die Personen der Liste, nicht eine Zahl.")
+    now = now_utc()
+    before = quota.used
+    record_used(db, quota, body.used, now, actor_of(db, user))
+    quota.used_note = body.note
+    # Auch eine unveränderte Zahl ist mit dem Speichern neu geprüft
+    quota.used_at = now
+    audit_software(
+        db,
+        user,
+        client_ip(request),
+        "in_benutzung_geaendert",
+        software_id,
+        {"kontingent": quota.id, "vorher": before, "nachher": body.used},
+    )
+    db.commit()
+    return UsedOut(used=quota.used, note=quota.used_note)
 
 
 # --- Verlauf ------------------------------------------------------------------------------

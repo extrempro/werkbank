@@ -36,6 +36,7 @@ from werkbank.modules.software.common import (
     not_found,
     unprocessable,
 )
+from werkbank.modules.software.counting import by_number, check_counts_persons
 from werkbank.modules.software.follow import LEADER_GROUP, follow_groups, lock_groups
 from werkbank.modules.software.models import (
     GROUP_PURPOSES,
@@ -163,9 +164,10 @@ def _check_group_quota(
     if quota_id is None:
         quotas = quotas_of(db, row.id)
         if len(quotas) == 1:
+            check_counts_persons(db, quotas[0])
             return quotas[0].id
         raise unprocessable("Bitte wähle das Kontingent, zu dem die Lizenzgruppe gehört.")
-    _quota(db, row.id, quota_id)
+    check_counts_persons(db, _quota(db, row.id, quota_id))
     return quota_id
 
 
@@ -317,6 +319,7 @@ class CostsOut(BaseModel):
 
 
 NO_POSITION = "ohne Stelle"
+WITHOUT_PERSONS = "nicht je Person"
 FREE = "frei (nicht vergeben)"
 
 
@@ -333,6 +336,11 @@ def costs(software_id: SoftwareId, user: Reader, db: DbDep) -> CostsOut:
     positions = positions_of(db, {u.oid for u in users})
     index = {q.id: i for i, q in enumerate(quotas)}
     table: dict[str, list[int]] = {}
+    # Lizenzen ohne Personen lassen sich keiner Abteilung zuordnen
+    numbers = by_number(db, quotas)
+    for quota in quotas:
+        if quota.id in numbers and quota.used:
+            table.setdefault(WITHOUT_PERSONS, [0] * len(quotas))[index[quota.id]] = quota.used
     for entry in users:
         department = positions.get(entry.oid, ("", ""))[1] or NO_POSITION
         table.setdefault(department, [0] * len(quotas))[index[entry.quota_id]] += 1
@@ -343,7 +351,8 @@ def costs(software_id: SoftwareId, user: Reader, db: DbDep) -> CostsOut:
     rows = [
         CostRowOut(department=name, counts=counts, cents=cents_of(counts))
         for name, counts in sorted(
-            table.items(), key=lambda kv: (kv[0] == NO_POSITION, -cents_of(kv[1]), kv[0])
+            table.items(),
+            key=lambda kv: (kv[0] in (NO_POSITION, WITHOUT_PERSONS), -cents_of(kv[1]), kv[0]),
         )
     ]
     free_counts = [
