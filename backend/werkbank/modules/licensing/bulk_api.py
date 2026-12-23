@@ -15,7 +15,7 @@ from sqlalchemy.orm import Session
 
 from werkbank.config import Settings
 from werkbank.core.audit import write_audit
-from werkbank.core.bulk import MAX_IDS, BulkPreview, BulkResult, Plan
+from werkbank.core.bulk import MAX_IDS, BulkId, BulkPreview, BulkResult, Plan, db_id
 from werkbank.core.bulk_jobs import register_bulk, run_bulk
 from werkbank.core.deps import DbDep, SettingsDep, require_roles
 from werkbank.core.roles import Role
@@ -46,7 +46,8 @@ FIELD_LABELS = {
     "person_clear": "Person entfernt",
     "outside_list": "Personalliste",
 }
-TEXT_FIELDS = ("group_label", "staff_group")
+# Textfelder mit ihrer Länge in der Datenbank
+TEXT_LIMITS = {"group_label": 40, "staff_group": 120}
 
 BulkField = Literal[
     "package_add",
@@ -61,7 +62,7 @@ BulkField = Literal[
 
 
 class BulkChange(BaseModel):
-    ids: list[int] = Field(min_length=1, max_length=MAX_IDS)
+    ids: list[BulkId] = Field(min_length=1, max_length=MAX_IDS)
     action: Literal["setzen", "loeschen"]
     field: BulkField | None = None
     # Neuer Wert: Paket- bzw. Abteilungs-ID als Text (leer: keine Abteilung), Text des Felds oder
@@ -71,23 +72,24 @@ class BulkChange(BaseModel):
 
 class ExportIn(BaseModel):
     # None: alle Stellen
-    ids: list[int] | None = Field(default=None, max_length=MAX_IDS)
+    ids: list[BulkId] | None = Field(default=None, max_length=MAX_IDS)
 
 
-def _rows(db: Session, ids: list[int]) -> list[LicPosition]:
-    rows = list(
-        db.scalars(select(LicPosition).where(LicPosition.id.in_(set(ids))).order_by(LicPosition.id))
-    )
+def _rows(db: Session, body: BulkChange) -> list[LicPosition]:
+    ids = body.ids
+    query = select(LicPosition).where(LicPosition.id.in_(set(ids))).order_by(LicPosition.id)
+    if body.action == "setzen":
+        # Festhalten: Ein gleichzeitiges Löschen sieht danach, was hier geplant wurde
+        query = query.with_for_update(read=True, key_share=True)
+    rows = list(db.scalars(query))
     if len(rows) != len(set(ids)):
         raise HTTPException(status_code=422, detail="Nicht alle Stellen gibt es noch.")
     return rows
 
 
 def _package(db: Session, value: str) -> LicPackage:
-    try:
-        pack = db.get(LicPackage, int(value))
-    except ValueError:
-        pack = None
+    number = db_id(value)
+    pack = db.get(LicPackage, number) if number else None
     if pack is None:
         raise HTTPException(status_code=422, detail="Dieses Paket gibt es nicht.")
     return pack
@@ -110,10 +112,8 @@ def _next_packages(row: LicPosition, field: str, pack: LicPackage | None) -> lis
 def _department(db: Session, value: str) -> InventoryDepartment | None:
     if not value.strip():
         return None
-    try:
-        dept = db.get(InventoryDepartment, int(value))
-    except ValueError:
-        dept = None
+    number = db_id(value)
+    dept = db.get(InventoryDepartment, number) if number else None
     if dept is None:
         raise HTTPException(status_code=422, detail="Diese Abteilung gibt es nicht.")
     return dept
@@ -162,8 +162,15 @@ def _plan(db: Session, body: BulkChange, rows: list[LicPosition]) -> tuple[Plan,
             else:
                 plan.add_change(row.id, row.title, label[row.stelle.outside_list], label[wanted])
         return plan, wanted
-    if body.field in TEXT_FIELDS:
-        text = line(body.value)
+    if body.field in TEXT_LIMITS:
+        try:
+            text = line(body.value)
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=f"{exc}.") from exc
+        if len(text) > TEXT_LIMITS[body.field]:
+            raise HTTPException(
+                status_code=422, detail=f"Höchstens {TEXT_LIMITS[body.field]} Zeichen."
+            )
         for row in rows:
             before = getattr(row, body.field)
             if before == text:
@@ -184,7 +191,7 @@ def _plan(db: Session, body: BulkChange, rows: list[LicPosition]) -> tuple[Plan,
 @router.post("/positions/bulk/preview")
 def bulk_preview(body: BulkChange, user: Manager, db: DbDep) -> BulkPreview:
     """Was die Mehrfachaktion bewirken würde, ohne etwas zu ändern."""
-    rows = _rows(db, body.ids)
+    rows = _rows(db, body)
     plan, _ = _plan(db, body, rows)
     return plan.preview(len(rows))
 
@@ -194,7 +201,7 @@ def bulk_apply(
     request: Request, body: BulkChange, user: Manager, db: DbDep, settings: SettingsDep
 ) -> BulkResult:
     """Führt die Mehrfachaktion aus; ab 500 Stellen im Hintergrund."""
-    plan, _ = _plan(db, body, _rows(db, body.ids))
+    plan, _ = _plan(db, body, _rows(db, body))
     ip = request.client.host if request.client else None
     return run_bulk(db, settings, "lizenzen.stellen", user, body, ip, plan)
 
@@ -209,7 +216,7 @@ def bulk_apply(
 def _apply(
     db: Session, settings: Settings, user: CurrentUser, body: BulkChange, ip: str | None
 ) -> BulkResult:
-    rows = _rows(db, body.ids)
+    rows = _rows(db, body)
     plan, value = _plan(db, body, rows)
     chosen = set(plan.change)
     if body.action == "loeschen":
@@ -238,7 +245,7 @@ def _apply(
             row.person_text = ""
         elif body.field == "outside_list":
             row.stelle.outside_list = value is True
-        elif body.field in TEXT_FIELDS:
+        elif body.field in TEXT_LIMITS:
             before = getattr(row, body.field) or "leer"
             setattr(row, body.field, value)
             if body.field == "group_label":

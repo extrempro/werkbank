@@ -23,6 +23,9 @@ from werkbank.modules.licensing.models import LicPosition, lic_position_packages
 LISTED = "gelistet"
 MISSING = "fehlt"
 OUTSIDE = "ausserhalb"
+# Sperre für alles, was etwas an eine Stelle hängt: hält sie fest, bis es gespeichert ist.
+# Untereinander stören sich diese Zugriffe nicht, nur das Löschen (`usage`) wartet.
+KEEP: dict[str, bool] = {"read": True, "key_share": True}
 
 
 def last_list_at(db: Session) -> datetime | None:
@@ -84,10 +87,22 @@ class Usage:
 
 
 def usage(db: Session, ids: set[int]) -> dict[int, Usage]:
-    """Was an den Stellen hängt: Hardware, Arbeitsplätze, Ausgaben, geplante Pakete."""
+    """Was an den Stellen hängt: Hardware, Arbeitsplätze, Ausgaben, Pakete, Zuständigkeiten.
+
+    Sperrt die Stellen samt Lizenz-Teil bis zum Ende der Transaktion und zählt erst danach. Wer
+    gleichzeitig etwas an die Stelle hängt (`KEEP`), ist entweder schon mitgezählt oder wartet und
+    findet die Stelle dann nicht mehr. Reihenfolge der Tabellen wie beim Laden von `LicPosition`.
+    """
     result = {position_id: Usage() for position_id in ids}
     if not ids:
         return result
+    db.execute(
+        select(LicPosition.id)
+        .join(LicPosition.stelle)
+        .where(LicPosition.inventory_position_id.in_(ids))
+        .order_by(LicPosition.id)
+        .with_for_update()
+    )
     for column, name in (
         (InventoryHardware.position_id, "hardware"),
         (InventoryWorkplacePosition.position_id, "workplaces"),

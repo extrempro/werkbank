@@ -17,6 +17,7 @@ from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
+from werkbank.core.bulk import MAX_DB_ID, BulkId
 from werkbank.core.deps import DbDep
 from werkbank.core.listing import GroupCount, GroupQuery, SortQuery, grouped, ordered
 from werkbank.core.models import User
@@ -156,7 +157,7 @@ class NumberRangeIn(BaseModel):
 
 class PositionIn(BaseModel):
     name: str = Field(min_length=1, max_length=120)
-    department_id: int | None = Field(default=None, ge=1)
+    department_id: int | None = Field(default=None, ge=1, le=MAX_DB_ID)
     staff_group: str = Field(default="", max_length=120)
     person: PersonIn | None = None
     # Name ohne Konto in Entra; gilt nur ohne Person
@@ -262,14 +263,14 @@ class PositionOut(PositionSummary):
 
 
 class WorkplaceIn(BaseModel):
-    room_id: int | None = Field(default=None, ge=1)
+    room_id: int | None = Field(default=None, ge=1, le=MAX_DB_ID)
     shared: bool = False
     # Pool-Arbeitsplatz: ohne Stelle, mit Zweck (Pflicht) und Abteilung (freiwillig)
     pool: bool = False
-    purpose_id: int | None = Field(default=None, ge=1)
-    department_id: int | None = Field(default=None, ge=1)
-    kit_id: int | None = Field(default=None, ge=1)
-    position_ids: list[int] = Field(default_factory=list, max_length=POSITIONS_PER_WORKPLACE)
+    purpose_id: int | None = Field(default=None, ge=1, le=MAX_DB_ID)
+    department_id: int | None = Field(default=None, ge=1, le=MAX_DB_ID)
+    kit_id: int | None = Field(default=None, ge=1, le=MAX_DB_ID)
+    position_ids: list[BulkId] = Field(default_factory=list, max_length=POSITIONS_PER_WORKPLACE)
     note: str = Field(default="", max_length=500)
 
     @field_validator("note")
@@ -493,14 +494,21 @@ def position_state(db: Session, row: InventoryPosition) -> PositionState:
     )
 
 
+def _short(text: str, limit: int = 120) -> str:
+    return text if len(text) <= limit else f"{text[: limit - 1]}…"
+
+
 def state_changes(before: PositionState, after: PositionState) -> dict[str, str]:
     """Geänderte Angaben: Bezeichnung des Felds → Text für den Verlauf.
 
-    Die Besetzung steht vorn, damit sie auch bei langen Texten nicht abgeschnitten wird.
+    Die Besetzung steht vorn und sehr lange Namen sind gekürzt, damit alte und neue Person immer
+    in den Eintrag passen (höchstens 400 Zeichen).
     """
     changes: dict[str, str] = {}
     if before.person != after.person:
-        changes["Besetzung"] = f"Besetzung: {before.person_label} → {after.person_label}"
+        changes["Besetzung"] = (
+            f"Besetzung: {_short(before.person_label)} → {_short(after.person_label)}"
+        )
     if before.name != after.name:
         changes["Bezeichnung"] = f"Bezeichnung: {before.name} → {after.name}"
     if before.department != after.department:
@@ -1176,7 +1184,10 @@ def _check_workplace(
     positions = (
         list(
             db.scalars(
-                select(InventoryPosition).where(InventoryPosition.id.in_(position_ids))
+                select(InventoryPosition)
+                .where(InventoryPosition.id.in_(position_ids))
+                .order_by(InventoryPosition.id)
+                .with_for_update(read=True, key_share=True)
             ).all()
         )
         if position_ids

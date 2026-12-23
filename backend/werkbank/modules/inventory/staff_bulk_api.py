@@ -20,7 +20,7 @@ from sqlalchemy.orm import Session
 
 from werkbank.config import Settings
 from werkbank.core.audit import write_audit
-from werkbank.core.bulk import MAX_IDS, BulkPreview, BulkResult, Plan
+from werkbank.core.bulk import MAX_IDS, BulkId, BulkPreview, BulkResult, Plan, db_id
 from werkbank.core.bulk_jobs import register_bulk, run_bulk
 from werkbank.core.deps import DbDep, SettingsDep
 from werkbank.core.models import User
@@ -62,10 +62,10 @@ def _invalid(detail: str) -> HTTPException:
 
 
 def _id(value: str, missing: str) -> int:
-    try:
-        return int(value)
-    except ValueError as exc:
-        raise _invalid(missing) from exc
+    number = db_id(value)
+    if number is None:
+        raise _invalid(missing)
+    return number
 
 
 def _audit(
@@ -107,7 +107,7 @@ def _hardware_counts(db: Session, column: str, ids: list[int]) -> dict[int, int]
 
 
 class PositionBulk(BaseModel):
-    ids: list[int] = Field(min_length=1, max_length=MAX_IDS)
+    ids: list[BulkId] = Field(min_length=1, max_length=MAX_IDS)
     action: Literal["setzen", "loeschen"]
     # Abteilung als ID; leer = keine Abteilung
     value: str = Field(default="", max_length=20)
@@ -231,7 +231,7 @@ WORKPLACE_FIELDS = {"room_id": "Raum", "kit_id": "Vorlage"}
 
 
 class WorkplaceBulk(BaseModel):
-    ids: list[int] = Field(min_length=1, max_length=MAX_IDS)
+    ids: list[BulkId] = Field(min_length=1, max_length=MAX_IDS)
     action: Literal["setzen", "loeschen"]
     field: WorkplaceField | None = None
     # ID als Text; leer = kein Raum bzw. keine Vorlage
@@ -389,7 +389,7 @@ def _apply_workplaces(
 
 
 class CaseBulk(BaseModel):
-    ids: list[int] = Field(min_length=1, max_length=MAX_IDS)
+    ids: list[BulkId] = Field(min_length=1, max_length=MAX_IDS)
     action: Literal["uebernehmen", "status"]
     status: Literal["neu", "arbeit"] | None = None
 

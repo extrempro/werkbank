@@ -25,6 +25,8 @@ from werkbank.modules.m365_config.utcm import (
 
 HTTP_TIMEOUT_SECONDS = 30
 MAX_GROUP_HITS = 15
+# Seiten zu je 999 Personen; darüber ein Fehler, weil fehlende Konten sonst als gelöscht gälten
+PEOPLE_PAGES = 100
 _OID = re.compile(r"^[0-9a-fA-F-]{36}$")
 
 # Bekannte Dienste (Service Plans) mit lesbarem Namen; die übrigen zeigt die Werkbank mit ihrem
@@ -329,7 +331,7 @@ class GraphLicenseDirectory(UtcmClient):
         )
 
     def _people(self, url: str, params: dict[str, str]) -> list[Member]:
-        items = self._pages(url, params)
+        items = self._pages(url, params, complete_within=PEOPLE_PAGES)
         members: list[Member] = []
         for item in items:
             member_oid = item.get("id")

@@ -291,16 +291,25 @@ class UtcmClient:
             raise UtcmError("Unerwartete Antwort von Microsoft Graph")
         return data
 
-    def _pages(self, url: str, params: dict[str, str]) -> list[dict[str, Any]]:
-        """Liest eine Liste samt Folgeseiten (begrenzt)."""
+    def _pages(
+        self, url: str, params: dict[str, str], *, complete_within: int | None = None
+    ) -> list[dict[str, Any]]:
+        """Liest eine Liste samt Folgeseiten (begrenzt).
+
+        `complete_within`: so viele Seiten höchstens; gibt es danach noch mehr, ist das ein Fehler
+        statt einer still gekürzten Liste (für Abgleiche, die Fehlendes als gelöscht werten).
+        """
         items: list[dict[str, Any]] = []
         data = self._json("GET", url, params=params)
-        for _ in range(MAX_PAGES):
+        for _ in range(complete_within or MAX_PAGES):
             items.extend(item for item in data.get("value") or [] if isinstance(item, dict))
             next_link = data.get("@odata.nextLink")
             if not isinstance(next_link, str):
                 break
             data = self._json("GET", next_link)
+        else:
+            if complete_within is not None:
+                raise UtcmError("Microsoft Graph liefert mehr Einträge, als die Werkbank liest")
         return items
 
     @staticmethod

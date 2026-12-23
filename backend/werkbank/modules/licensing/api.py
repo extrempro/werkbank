@@ -16,6 +16,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import InstrumentedAttribute, Session
 
 from werkbank.core.audit import write_audit
+from werkbank.core.bulk import MAX_DB_ID, BulkId
 from werkbank.core.deps import DbDep, require_roles
 from werkbank.core.models import User
 from werkbank.core.roles import Role
@@ -32,7 +33,7 @@ from werkbank.modules.inventory.people import (
     PeopleFinder,
     get_people_finder,
 )
-from werkbank.modules.inventory.personnel_list import last_list_at, list_status, usage
+from werkbank.modules.inventory.personnel_list import KEEP, last_list_at, list_status, usage
 from werkbank.modules.inventory.staff import (
     add_staff_event,
     next_number,
@@ -68,11 +69,10 @@ Manager = Annotated[CurrentUser, Depends(require_roles(Role.LICENSE_MANAGER))]
 # Lesen: Lizenz-Leser und Lizenz-Verwalter
 Reader = Annotated[CurrentUser, Depends(require_roles(Role.LICENSE_READER, Role.LICENSE_MANAGER))]
 DirectoryDep = Annotated[LicenseDirectory, Depends(get_directory)]
-PackageId = Annotated[int, Path(ge=1)]
-PositionId = Annotated[int, Path(ge=1)]
+PackageId = Annotated[int, Path(ge=1, le=MAX_DB_ID)]
+PositionId = Annotated[int, Path(ge=1, le=MAX_DB_ID)]
 _OID = re.compile(r"^[0-9a-fA-F-]{36}$")
 _CONTROL = re.compile(r"[\x00-\x1f\x7f]")
-# Felder einer Stelle, deren Änderung im Verlauf steht (ohne Werte bei Personen)
 # Angaben der gemeinsamen Stelle, die auch die Lizenzverwaltung ändert
 SHARED_FIELDS = ("title", "staff_group", "department_id", "note")
 CHANGED_HERE = "In der Lizenzverwaltung geändert"
@@ -446,13 +446,13 @@ class PersonIn(BaseModel):
 
 class PositionIn(BaseModel):
     title: str = Field(min_length=1, max_length=120)
-    department_id: int | None = Field(default=None, ge=1)
+    department_id: int | None = Field(default=None, ge=1, le=MAX_DB_ID)
     staff_group: str = Field(default="", max_length=120)
     group_label: str = Field(default="", max_length=40)
     person: PersonIn | None = None
     person_text: str = Field(default="", max_length=200)
     # Geplante Pakete: höchstens ein Basispaket, dazu Zusatzpakete; leer = keine Lizenz
-    package_ids: list[int] = Field(default=[], max_length=20)
+    package_ids: list[BulkId] = Field(default=[], max_length=20)
     note: str = Field(default="", max_length=500)
     # Steht absichtlich nicht in der Personalliste; None: unverändert
     outside_list: bool | None = None
@@ -746,7 +746,8 @@ def create_position(
 def update_position(
     request: Request, position_id: PositionId, body: PositionIn, user: Manager, db: DbDep
 ) -> PositionDetailOut:
-    row = db.get(LicPosition, position_id)
+    # Festhalten: Ein gleichzeitiges Löschen wartet und sieht danach, was hier geplant wurde
+    row = db.get(LicPosition, position_id, with_for_update=KEEP)
     if row is None:
         raise _not_found()
     _check_refs(db, body)

@@ -12,6 +12,7 @@ from fastapi import APIRouter, HTTPException, Path
 from pydantic import BaseModel
 from sqlalchemy import select
 
+from werkbank.core.bulk import MAX_DB_ID
 from werkbank.core.deps import DbDep
 from werkbank.core.roles import Role
 from werkbank.modules.inventory.api import Reader
@@ -58,7 +59,7 @@ class InventoryLicenseOut(BaseModel):
 
 @router.get("/positions/{position_id}/license")
 def position_license(
-    position_id: Annotated[int, Path(ge=1)], user: Reader, db: DbDep
+    position_id: Annotated[int, Path(ge=1, le=MAX_DB_ID)], user: Reader, db: DbDep
 ) -> InventoryLicenseOut:
     inv = db.get(InventoryPosition, position_id)
     if inv is None:

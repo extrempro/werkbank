@@ -81,7 +81,11 @@ def refresh_quota_members(db: Session, accounts: dict[str, Member], now: datetim
     Dieselbe Regel wie in den Nutzerlisten der Software. Liefert die Zahl der entfernten Einträge.
     """
     removed: dict[int, int] = {}
-    for entry in db.scalars(select(LicQuotaMember).order_by(LicQuotaMember.id)).all():
+    # Nur Einträge, die gerade niemand ändert oder entfernt; die übrigen folgen beim nächsten Mal
+    entries = db.scalars(
+        select(LicQuotaMember).order_by(LicQuotaMember.id).with_for_update(skip_locked=True)
+    ).all()
+    for entry in entries:
         account = accounts.get(entry.person_oid.lower())
         if account is None:
             if entry.missing_since is None:

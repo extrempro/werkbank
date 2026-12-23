@@ -13,7 +13,7 @@ from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from werkbank.core.bulk import MAX_IDS, BulkPreview, BulkResult, Plan
+from werkbank.core.bulk import MAX_DB_ID, MAX_IDS, BulkPreview, BulkResult, Plan
 from werkbank.core.deps import DbDep, require_roles
 from werkbank.core.roles import Role
 from werkbank.core.sessions import CurrentUser
@@ -34,14 +34,14 @@ router = APIRouter(prefix="/api/licensing")
 Manager = Annotated[CurrentUser, Depends(require_roles(Role.LICENSE_MANAGER))]
 # Lesen: Lizenz-Leser und Lizenz-Verwalter
 Reader = Annotated[CurrentUser, Depends(require_roles(Role.LICENSE_READER, Role.LICENSE_MANAGER))]
-QuotaId = Annotated[int, Path(ge=1)]
-DepartmentFilter = Annotated[int | None, Query(ge=1)]
+QuotaId = Annotated[int, Path(ge=1, le=MAX_DB_ID)]
+DepartmentFilter = Annotated[int | None, Query(ge=1, le=MAX_DB_ID)]
 
 
 class QuotaIn(BaseModel):
-    department_id: int = Field(ge=1)
+    department_id: int = Field(ge=1, le=MAX_DB_ID)
     name: str = Field(min_length=1, max_length=120)
-    package_id: int | None = Field(default=None, ge=1)
+    package_id: int | None = Field(default=None, ge=1, le=MAX_DB_ID)
     amount: int = Field(ge=0, le=100000)
     note: str = Field(default="", max_length=300)
     sort: int = Field(default=0, ge=0, le=999)
@@ -277,7 +277,7 @@ class MemberBulk(BaseModel):
     # Kennungen der Zuordnungen (QuotaMemberOut.id) in diesem Kontingent
     ids: list[int] = Field(min_length=1, max_length=MAX_IDS)
     action: Literal["entfernen", "verschieben"]
-    target_quota_id: int | None = Field(default=None, ge=1)
+    target_quota_id: int | None = Field(default=None, ge=1, le=MAX_DB_ID)
 
 
 def _member_plan(

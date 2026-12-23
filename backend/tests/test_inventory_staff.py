@@ -647,3 +647,14 @@ def test_pool_workplaces_with_purpose_and_department(db: Session) -> None:
     )
     assert any("Typ: einzeln" in event["text"] for event in single["events"])
     assert editor.delete(f"{BASE}/purposes/{werkstatt['id']}", headers=HEADERS).status_code == 200
+
+
+def test_history_keeps_old_and_new_person_with_long_names() -> None:
+    from werkbank.modules.inventory.staff import PositionState, state_changes
+
+    old = PositionState("A" * 120, "a" * 120, "", "", (None, "x"), "X" * 200, False)
+    new = PositionState("B" * 120, "b" * 120, "", "", (None, "y"), "Y" * 200, False)
+    text = "In der Lizenzverwaltung geändert (mehrere Stellen): " + "; ".join(
+        state_changes(old, new).values()
+    )
+    assert f"{'X' * 119}… → {'Y' * 119}…" in text[:400]

@@ -10,6 +10,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from werkbank.core.audit import write_audit
+from werkbank.core.bulk import MAX_DB_ID
 from werkbank.core.deps import DbDep, require_roles
 from werkbank.core.listing import GroupCount, GroupQuery, SortQuery, grouped, ordered
 from werkbank.core.models import User
@@ -64,7 +65,7 @@ Reader = Annotated[
     CurrentUser, Depends(require_roles(Role.INVENTORY_READER, Role.INVENTORY_EDITOR))
 ]
 Editor = Annotated[CurrentUser, Depends(require_roles(Role.INVENTORY_EDITOR))]
-ObjectId = Annotated[int, Path(ge=1)]
+ObjectId = Annotated[int, Path(ge=1, le=MAX_DB_ID)]
 
 
 def client_ip(request: Request) -> str | None:
@@ -190,16 +191,16 @@ PURCHASE_MIN_YEAR = 1990
 
 
 class HardwareIn(BaseModel):
-    kind_id: int = Field(ge=1)
-    model_id: int | None = Field(default=None, ge=1)
+    kind_id: int = Field(ge=1, le=MAX_DB_ID)
+    model_id: int | None = Field(default=None, ge=1, le=MAX_DB_ID)
     name: str = Field(min_length=1, max_length=160)
     serial: str = Field(default="", max_length=80)
     hostname: str = Field(default="", max_length=80)
     note: str = Field(default="", max_length=500)
-    room_id: int | None = Field(default=None, ge=1)
+    room_id: int | None = Field(default=None, ge=1, le=MAX_DB_ID)
     # Zugeordnet zu einer Stelle oder einem Arbeitsplatz (höchstens eins von beiden)
-    position_id: int | None = Field(default=None, ge=1)
-    workplace_id: int | None = Field(default=None, ge=1)
+    position_id: int | None = Field(default=None, ge=1, le=MAX_DB_ID)
+    workplace_id: int | None = Field(default=None, ge=1, le=MAX_DB_ID)
     # Anschaffungsdatum; leer heißt unbekannt
     purchased_on: date | None = None
 
@@ -248,7 +249,7 @@ def _inventory_no(value: str | None) -> str | None:
 
 
 class RetireIn(BaseModel):
-    reason_id: int = Field(ge=1)
+    reason_id: int = Field(ge=1, le=MAX_DB_ID)
     whereabouts: Literal["entsorgt", "abgegeben", "leasing", "hersteller"]
     retired_on: date
     wiped: bool = False
@@ -833,7 +834,12 @@ def _holder(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail="Ein Gerät gehört entweder zu einer Stelle oder zu einem Arbeitsplatz.",
         )
-    position = db.get(InventoryPosition, position_id) if position_id is not None else None
+    # Festhalten, damit sie nicht gleichzeitig gelöscht wird (Gegenstück: personnel_list.usage)
+    position = (
+        db.get(InventoryPosition, position_id, with_for_update={"read": True, "key_share": True})
+        if position_id is not None
+        else None
+    )
     if position_id is not None and position is None:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail="Unbekannte Stelle"
