@@ -474,6 +474,17 @@ Geändert: `modules/doku/refs.py`, `content.py`, `d3_api.py`: Verweisarten `lauf
 **Ohne Fund geprüft:** Ohne IT-Rolle liefern Auflösen, Suche, Live-Baustein und Auswahl nur `allowed: false` ohne Angaben, gleich für vorhandene und nicht vorhandene Einträge; nur lesende IT-Rollen sehen die Inhalte; Rückverweise nur auf lesbare Seiten (fremde Arbeitsbereiche, Seiten mit eigenem Recht „Kein Zugriff“ fehlen); `subject` im Seiteninhalt und im Endpunkt bei Text, negativen, riesigen Zahlen, Objekten und Listen 422; JSONPath nur mit gebundenen Variablen; Suche maskiert Platzhalter; Namen und Pfade als Text (kein HTML), Links aus Zahlen gebaut; CSRF 403.
 
 
+## Nachprüfung vom 23.12.2026 (0.310.1: E2E-Tests bei mehreren Workern, Knopfleiste am Handy)
+
+Geändert: `CLAUDE.md` (Regel „Abstände“: überholter Hinweis auf eine Zahl in `Spacing.test.ts` entfernt), Versionsdateien (nur die eigene Version), E2E-Tests (`personId`, Sperre in `shared.ts`), `styles.css` (`.panel .form-actions`). Unabhängiger Prüfer gegen den Diff.
+
+| # | Fund | Schwere | Stand |
+|---|---|---|---|
+| P175 | Die Ports der Testsperre lagen im Bereich für ausgehende Verbindungen; eine zufällige Belegung hätte Tests aufgehalten. | Info | ✅ Ports darunter gewählt |
+| P176 | Die CI läuft mit einem Worker und prüft den parallelen Betrieb der E2E-Tests nicht. | Info | lokal mit 4 und 6 Workern geprüft |
+
+**Ohne Fund geprüft:** keine Regel in `CLAUDE.md` abgeschwächt; alle Rechteprüfungen (403, „Seite nicht gefunden“) in den geänderten Tests erhalten, nichts übersprungen; Sperre nur an 127.0.0.1, ohne Datenaustausch, nicht im Image; Test-Login unverändert und in Produktion gesperrt; keine internen Angaben.
+
 ## Nachprüfung vom 20.12.2026 (0.301.1: Kostenstellen in „Zusammenführung prüfen“)
 
 Geändert: `modules/inventory/position_reviews.py` („Abteilung wählen“ auch ohne Stelle, je Kostenstelle für alle offenen Vorgänge, Mehrfachaktion `abteilung`, `forget_positions`), Löschwege für Stellen (`inventory/staff.py`, `staff_bulk_api.py`, `staff_import.py`, `licensing/api.py`, `licensing/bulk_api.py`), Migration 0156 (Altfälle). Geprüft gegen die laufende Instanz, dazu unabhängiger Prüfer.
@@ -624,9 +635,9 @@ Geändert: `backend/pyproject.toml` und `uv.lock` (`cryptography` 50.0.2 → 51.
 
 | # | Fund | Schwere | Stand |
 |---|---|---|---|
-| P177 | `cryptography` 51 lehnt Zertifikate mit Formfehlern im Namen ab (z. B. Umlaut in einer Mailadresse), die 50 noch las. Ein FortiGate-Gerät mit solchem Zertifikat lässt sich nicht neu anheften. | niedrig | akzeptiert: verständliche Meldung statt Fehler (nachgestellt), bestehende Verbindungen nutzen `ssl` und sind nicht betroffen |
-| P178 | `msal` 1.40 lädt den privaten Schlüssel schon beim Anlegen des Clients und verlangt bei EC-Schlüsseln das Zertifikat dazu. | Info | geprüft: Die dokumentierte Einrichtung nutzt RSA, dafür unverändert |
-| P179 | codeql-action 4.39.7 behebt GHSA-r4rr-x8p7-qv2x (Token für Registries und andere Repositories in späteren Schritten lesbar). | Info | ✅ angehoben; der Workflow übergibt keine solchen Token |
+| P181 | `cryptography` 51 lehnt Zertifikate mit Formfehlern im Namen ab (z. B. Umlaut in einer Mailadresse), die 50 noch las. Ein FortiGate-Gerät mit solchem Zertifikat lässt sich nicht neu anheften. | niedrig | akzeptiert: verständliche Meldung statt Fehler (nachgestellt), bestehende Verbindungen nutzen `ssl` und sind nicht betroffen |
+| P182 | `msal` 1.40 lädt den privaten Schlüssel schon beim Anlegen des Clients und verlangt bei EC-Schlüsseln das Zertifikat dazu. | Info | geprüft: Die dokumentierte Einrichtung nutzt RSA, dafür unverändert |
+| P183 | codeql-action 4.39.7 behebt GHSA-r4rr-x8p7-qv2x (Token für Registries und andere Repositories in späteren Schritten lesbar). | Info | ✅ angehoben; der Workflow übergibt keine solchen Token |
 
 **Ohne Fund geprüft:** Alle geänderten Versionen (auch transitive) mindestens 7 Tage alt; Prüfsummen in den npm-Lockfiles (53 Einträge) und in `uv.lock` (104 Dateien) stimmen mit den Registern überein; ein neues Paket (`character-entities`, MIT, nur für Tests), keine Installationsskripte, keine Lizenzwechsel; `npm audit` und die Schwachstellendaten von PyPI ohne Meldung; der gepinnte Commit gehört zum Tag v4.39.7, Rechte und Auslöser des Workflows unverändert. Mit `cryptography` 50 verschlüsselte Werte (Fernet) lassen sich mit 51 entschlüsseln (nachgestellt). Prüfung der ID-Token in `msal` und Umgang mit Proxy-Headern in `uvicorn` unverändert. Binärinhalte der Pakete nur per Prüfsumme geprüft.
 

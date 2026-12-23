@@ -11,6 +11,7 @@ import {
   expectNoA11yViolations,
   isPhone,
   loginAs,
+  personId,
   pickChoice,
 } from "./helpers";
 
@@ -19,10 +20,6 @@ import {
 
 const HEADERS = { Origin: new URL(BASE_URL).origin };
 
-function slug(name: string): string {
-  return name.toLowerCase().replace(/\s+/g, "-");
-}
-
 async function apiAs(
   browser: Browser,
   roles: string[],
@@ -30,7 +27,7 @@ async function apiAs(
 ): Promise<APIRequestContext> {
   const context = await browser.newContext({ baseURL: BASE_URL });
   const response = await context.request.post("/auth/test-login", {
-    data: { oid: slug(name), name, roles },
+    data: { oid: personId(name), name, roles },
     headers: HEADERS,
     maxRedirects: 0,
   });
@@ -60,8 +57,8 @@ async function setup(browser: Browser, stamp: string): Promise<Setup> {
       description: "Testbereich",
       archived: false,
       members: [
-        { oid: `test:${slug(s.editor)}`, name: s.editor, role: "manage" },
-        { oid: `test:${slug(s.reader)}`, name: s.reader, role: "read" },
+        { oid: `test:${personId(s.editor)}`, name: s.editor, role: "manage" },
+        { oid: `test:${personId(s.reader)}`, name: s.reader, role: "read" },
       ],
     },
     headers: HEADERS,
@@ -334,9 +331,9 @@ test("Doku: zwei Personen schreiben gleichzeitig, Lesen sieht live mit", async (
       description: "",
       archived: false,
       members: [
-        { oid: `test:${slug(s.editor)}`, name: s.editor, role: "manage" },
-        { oid: `test:${slug(second)}`, name: second, role: "edit" },
-        { oid: `test:${slug(s.reader)}`, name: s.reader, role: "read" },
+        { oid: `test:${personId(s.editor)}`, name: s.editor, role: "manage" },
+        { oid: `test:${personId(second)}`, name: second, role: "edit" },
+        { oid: `test:${personId(s.reader)}`, name: s.reader, role: "read" },
       ],
     },
     headers: HEADERS,
@@ -476,7 +473,9 @@ test("Doku D3: Verweis, Live-Baustein, Kommentar mit Erwähnung und Rückverweis
   const threads = (await (
     await page.request.get(`/api/doku/pages/${pageId}/threads`)
   ).json()) as { comments: { mentions: string[] }[] }[];
-  expect(threads[0]?.comments[0]?.mentions).toEqual([`test:${slug(s.reader)}`]);
+  expect(threads[0]?.comments[0]?.mentions).toEqual([
+    `test:${personId(s.reader)}`,
+  ]);
 
   // Umgekehrt: Das Projekt zeigt die Seite unter „In der Dokumentation“
   await page.goto(`/projekte/${projectId}`);
@@ -1302,7 +1301,10 @@ test("Doku: Live-Baustein „Zuständigkeiten“, Verweis auf ein Laufwerk und R
   const editor = await apiAs(browser, roles, s.editor);
   const driveName = `Planung ${stamp}`;
   const drive = await editor.post("/api/responsibilities/drives", {
-    data: { name: driveName, path: `\\\\nas-a\\${slug(driveName)}` },
+    data: {
+      name: driveName,
+      path: `\\\\nas-a\\${driveName.toLowerCase().replace(/\s+/g, "-")}`,
+    },
     headers: HEADERS,
   });
   expect(drive.status()).toBe(201);

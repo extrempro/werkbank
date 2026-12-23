@@ -1,14 +1,10 @@
 import { expect, test, type Browser } from "@playwright/test";
-import { BASE_URL, expectNoA11yViolations, loginAs } from "./helpers";
+import { BASE_URL, expectNoA11yViolations, loginAs, personId } from "./helpers";
 
 // Zuständigkeiten am Ticket: Vorschlag aus dem Pfad eines Laufwerks, verknüpfen, Zuständige
 // sehen, Rücksprung in die Zuständigkeiten mit den verknüpften Tickets.
 
 const HEADERS = { Origin: new URL(BASE_URL).origin };
-
-function slug(name: string): string {
-  return name.toLowerCase().replace(/\s+/g, "-");
-}
 
 /** Bereich mit der Person als Admin; liefert die Bereichs-ID. */
 async function areaFor(
@@ -19,7 +15,7 @@ async function areaFor(
   const manager = await browser.newContext({ baseURL: BASE_URL });
   const login = await manager.request.post("/auth/test-login", {
     data: {
-      oid: slug(`Vera ${stamp}`),
+      oid: personId(`Vera ${stamp}`),
       name: `Vera ${stamp}`,
       roles: ["Tickets.Verwaltung"],
     },
@@ -30,7 +26,12 @@ async function areaFor(
   const area = await manager.request.post("/api/tickets/settings/areas", {
     data: {
       name: `Service ${stamp}`,
-      admin: { role: "admin", kind: "person", oid: `test:${slug(name)}`, name },
+      admin: {
+        role: "admin",
+        kind: "person",
+        oid: `test:${personId(name)}`,
+        name,
+      },
     },
     headers: HEADERS,
   });

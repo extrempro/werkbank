@@ -19780,6 +19780,12 @@ textarea.field-control {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
+
+  /* .panel schneidet Überstehendes ab, die Leiste haftet darin nicht am Bildschirm. Der Platz
+     für die Leiste der App unten würde sie nur über das letzte Feld schieben. */
+  .panel .form-actions {
+    bottom: 0;
+  }
 }
 
 /* Ticket-Einstellungen: Bereich oben, vier Reiter, nummerierte Abschnitte */

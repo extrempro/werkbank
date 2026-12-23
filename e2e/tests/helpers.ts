@@ -1,5 +1,5 @@
 import AxeBuilder from "@axe-core/playwright";
-import { expect, type Locator, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 
 export const BASE_URL = process.env.BASE_URL ?? "http://localhost:8080";
 export const WCAG_TAGS = [
@@ -10,6 +10,28 @@ export const WCAG_TAGS = [
   "wcag22aa",
 ];
 
+let personScope: string | null = null;
+
+/** Setzt `shared.ts`: Tests mit gemeinsamer Sperre teilen sich ihre Personen. */
+export function usePersonScope(scope: string | null) {
+  personScope = scope;
+}
+
+/**
+ * Kennung einer Testperson. Die Rechte hängen in der Werkbank an der Person, und jede Anmeldung
+ * setzt sie neu. Melden sich zwei Worker gleichzeitig als dieselbe Person an, verliert eine
+ * davon mitten im Test ihre Rechte. Deshalb hat jeder Worker eigene Personen; der erste (und
+ * damit ein Lauf mit einem Worker) behält die Kennung ohne Zusatz.
+ */
+export function personId(name: string): string {
+  const id = name.toLowerCase().replace(/\s+/g, "-");
+  if (personScope) {
+    return `${id}-${personScope}`;
+  }
+  const worker = test.info().parallelIndex;
+  return worker === 0 ? id : `${id}-w${worker}`;
+}
+
 /** Anmeldung über den Test-Login (nur in der Testumgebung aktiv). */
 export async function loginAs(
   page: Page,
@@ -17,7 +39,7 @@ export async function loginAs(
   name = "Erika Beispiel",
 ) {
   const response = await page.request.post("/auth/test-login", {
-    data: { oid: name.toLowerCase().replace(/\s+/g, "-"), name, roles },
+    data: { oid: personId(name), name, roles },
     headers: { Origin: new URL(BASE_URL).origin },
     maxRedirects: 0,
   });
@@ -442,6 +464,14 @@ export async function pickFromList(
  */
 export async function pickChoice(scope: Locator, label: string, text: string) {
   const group = scope.getByRole("group", { name: label, exact: true });
+  const change = scope.getByRole("button", {
+    name: new RegExp(`^${escapeRegExp(label)} ändern`),
+  });
+  const search = scope.getByRole("combobox", {
+    name: new RegExp(`^${escapeRegExp(label)}`),
+  });
+  // Welche Form es wird, steht erst fest, wenn die Daten geladen sind
+  await expect(group.or(change).or(search).first()).toBeVisible();
   if ((await group.count()) > 0) {
     const name = new RegExp(escapeRegExp(text));
     if ((await group.getByRole("radio").count()) > 0) {
@@ -451,9 +481,6 @@ export async function pickChoice(scope: Locator, label: string, text: string) {
     }
     return;
   }
-  const change = scope.getByRole("button", {
-    name: new RegExp(`^${escapeRegExp(label)} ändern`),
-  });
   if ((await change.count()) > 0) {
     await change.click();
   }
