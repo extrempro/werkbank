@@ -353,7 +353,7 @@ Gilt für jede Suche, jeden Filter und jede Eingabemaske auf PC, Tablet und Hand
 
 ### Masken im Dialog
 
-Budgetposten und Rechnungen werden in einem Dialog über der Liste angelegt und bearbeitet (seit 0.309.0, `components/FormDialog.tsx`). Liste, Auswahl und Ansicht rechts bleiben dahinter stehen. Geeignet für Masken, die aus einer Liste heraus gebraucht werden und auf einen Blick passen; die übrigen Masken bleiben, wo sie sind.
+Budgetposten und Rechnungen werden in einem Dialog über der Liste angelegt und bearbeitet (seit 0.310.0, `components/FormDialog.tsx`). Liste, Auswahl und Ansicht rechts bleiben dahinter stehen. Geeignet für Masken, die aus einer Liste heraus gebraucht werden und auf einen Blick passen; die übrigen Masken bleiben, wo sie sind.
 
 1. **Größe:** PC und Tablet ein Fenster in der Mitte, 1000 px breit, mit `wide` 1240 px (z. B. Beleg neben den Feldern), höchstens so hoch wie der Bildschirm. Handy über den ganzen Bildschirm.
 2. **Aufbau:** Kopf mit Überschrift, einer Zeile Zusatz und „Maske schließen“; Felder in nummerierten Abschnitten; Knopfleiste. Kopf und Knopfleiste stehen fest, nur die Felder scrollen. Pflichtangaben links, Freiwilliges rechts, wo der Platz reicht, sonst untereinander.

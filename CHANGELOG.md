@@ -4,7 +4,7 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
-## [0.309.0] – 2026-12-23
+## [0.310.0] – 2026-12-23
 
 ### Hinzugefügt
 
@@ -17,8 +17,6 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 - **IT-Budget: Budgetposten und Rechnungen werden in einem eigenen Dialog angelegt und bearbeitet** statt in der Ansicht rechts. „Rechnung erfassen“ am Posten und „Sammelrechnung“ öffnen den Dialog direkt über der Liste der Budgetposten; Links mit `?neu=1&posten=` gehen weiter. Planart als Knopfleiste im Abschnitt „Zuordnen“, seltenere Angaben einer Position unter „Weitere Angaben“, Summe und Abgleich fest neben den Knöpfen. Mit Eingaben fragt der Dialog vor dem Schließen nach; der eigene Kasten vor dem Wechsel zu den Tags entfällt zugunsten von „Seite verlassen?“.
 - **`ComboField`:** Esc schließt bei offener Trefferliste nur diese, nicht auch den Dialog darum herum.
 
-## [0.308.2] – 2026-12-23
-
 ### Behoben
 
 - **Knopfleiste in Formularen am Handy:** `.form-actions` in einem Kasten (`.panel`) lag dauerhaft rund 40 px zu hoch und verdeckte das letzte Feld, auch ganz unten auf der Seite (z. B. den letzten Budgetposten beim Anlegen eines Vertrags). Der Kasten schneidet Überstehendes ab, deshalb haftet die Leiste darin nicht am Bildschirm; der Versatz für die untere Leiste der App entfällt dort. E2E-Test ergänzt.
@@ -27,6 +25,23 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 - **E2E-Tests bei mehreren Workern:** Jeder Worker meldet eigene Testpersonen an (`personId` in `e2e/tests/helpers.ts`); vorher setzten sich parallele Tests gegenseitig die Rechte derselben Person zurück. Tests, die gemeinsamen Zustand umstellen (Budgetrahmen, FortiGate, NetBird, Zabbix-Bereiche), laufen über eine Sperre nacheinander (`e2e/tests/shared.ts`). Die Rahmen-Tests stehen in `budget-rahmen.spec.ts`. Ein Rahmen-Test und einer der Zuständigkeiten setzen keine Daten anderer Tests mehr voraus.
 - **`CLAUDE.md`:** Hinweis auf die Zahl in `Spacing.test.ts` entfernt, die es seit 0.308.1 nicht mehr gibt.
+
+## [0.309.0] – 2026-12-23
+
+### Hinzugefügt
+
+- **Standorte: Nummer und Nutzung trennen.** Steht beides im Namen des Raums („2.14 - Lager“), bietet die Etage `Bestand.Editor` „Aufteilung ansehen“: Vorschau aller Räume, dann wird die Nummer der Name und der Rest die Beschreibung. `GET/POST /api/inventory/floors/{id}/rooms/split`, ein Audit-Eintrag je Vorgang (`bestand.raeume_getrennt`).
+- **Grundriss: Arbeitsplätze ausblenden** („Arbeitsplätze zeigen“, gemerkt im Browser) und Legende belegt/frei; freie Arbeitsplätze als Ring.
+
+### Geändert
+
+- **Grundriss ruhiger:** Am Raum steht nur die Nummer auf einem deckenden Schild in einer Ecke ohne Arbeitsplatz, der ganze Name im Info-Fenster und für Screenreader; dünnere Linien, hellere Flächen. Die Raumliste steht nur neben dem Grundriss, wenn dieser dabei groß genug bleibt, sonst darunter.
+- **Arbeitsplätze im Grundriss:** Mit dem Finger öffnet das Antippen ein Info-Fenster mit dem Knopf „Arbeitsplatz öffnen“; größere Trefferfläche, bei dicht liegenden Plätzen gilt der nächste. Am Raum führt die ganze Zeile zum Arbeitsplatz.
+- **Suche:** Räume und Arbeitsplätze auch über die Beschreibung des Raums (Schnellsuche, Baum, Auswahl mit Suche, Doku-Verweise).
+
+### Behoben
+
+- Räume mit demselben Namen gleichzeitig anzulegen oder umzubenennen ergibt eine verständliche Meldung (409) statt eines Serverfehlers.
 
 ## [0.308.1] – 2026-12-23
 

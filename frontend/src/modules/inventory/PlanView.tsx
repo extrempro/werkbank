@@ -1,4 +1,5 @@
-import { useRef, useState, type FocusEvent, type PointerEvent } from "react";
+import { useEffect, useRef, useState, type FocusEvent, type PointerEvent } from "react";
+import { Link } from "../../components/Link";
 import { navigate } from "../../router";
 import {
   clampRect,
@@ -7,6 +8,7 @@ import {
   rectFromPoints,
   rectToPlan,
   rectToView,
+  splitRoomName,
   spotInfo,
   workplacePath,
   type Floor,
@@ -14,6 +16,7 @@ import {
   type Room,
   type RoomRect,
 } from "./api";
+import { roomPlaces } from "./RoomList";
 
 /** Platz eines Arbeitsplatzes im Grundriss, in Prozent der Etage. */
 export interface PlanSpot {
@@ -24,6 +27,10 @@ export interface PlanSpot {
   on: boolean;
   /** Nur möglich, nicht fest (Pool-Arbeitsplatz der Abteilung einer Stelle) */
   possible?: boolean;
+  /** Kein Pool und keine Stelle: Ring statt Punkt */
+  free?: boolean;
+  /** Raum des Platzes; danach richtet sich die Trefferfläche mit dem Finger */
+  roomId?: number;
   /** Info-Fenster: Überschrift und Zeilen; mit ``href`` öffnet ein Klick den Arbeitsplatz */
   title?: string;
   lines?: string[];
@@ -34,6 +41,38 @@ type Drag =
   | { kind: "neu"; start: { x: number; y: number }; rect: RoomRect }
   | { kind: "schieben"; room: Room; offset: { x: number; y: number }; rect: RoomRect }
   | { kind: "groesse"; room: Room; rect: RoomRect };
+
+type Corner = "lo" | "ro" | "lu" | "ru";
+
+/**
+ * Ecke für das Nummernschild: links oben, außer dort liegt ein Arbeitsplatz; dann die erste
+ * freie Ecke, sonst die mit dem größten Abstand. Alles in Prozent der Anzeige.
+ */
+export function tagCorner(rect: RoomRect, spots: readonly { x: number; y: number }[]): Corner {
+  const corners: [Corner, number, number][] = [
+    ["lo", 0.25, 0.18],
+    ["ro", 0.75, 0.18],
+    ["lu", 0.25, 0.82],
+    ["ru", 0.75, 0.82],
+  ];
+  let best: Corner = "lo";
+  let far = -1;
+  for (const [corner, cx, cy] of corners) {
+    const near = Math.min(
+      ...spots.map((spot) =>
+        Math.hypot((spot.x - rect.x) / rect.w - cx, (spot.y - rect.y) / rect.h - cy),
+      ),
+    );
+    if (near > 0.3) {
+      return corner;
+    }
+    if (near > far) {
+      best = corner;
+      far = near;
+    }
+  }
+  return best;
+}
 
 function styleOf(rect: RoomRect) {
   return {
@@ -50,6 +89,9 @@ function styleOf(rect: RoomRect) {
  * Ist der Grundriss gedreht (``plan.rotation``), dreht die Anzeige Bild, Räume und Plätze mit.
  * Gerechnet wird beim Ziehen in der Anzeige; an die Aufrufer gehen Lagen immer im ungedrehten
  * Bild, so wie sie gespeichert sind. Namen und Beschriftungen bleiben waagerecht.
+ *
+ * Am Raum steht nur die Nummer („2.14 - Lager“ → „2.14“), der ganze Name im Info-Fenster und
+ * für Screenreader.
  *
  * Im Bearbeiten-Modus zieht man auf freier Fläche einen neuen Raum auf, verschiebt Räume und
  * ändert ihre Größe am Griff unten rechts. Für die Bedienung ohne Maus gibt es die Zahlenfelder
@@ -87,8 +129,24 @@ export function PlanView({
   const [drag, setDrag] = useState<Drag | null>(null);
   const [openSpot, setOpenSpot] = useState<number | null>(null);
   const [touchTip, setTouchTip] = useState(false);
+  const [hoverRoom, setHoverRoom] = useState<number | null>(null);
   // Wie zuletzt gezeigt wurde: Bei Berührung öffnet das erste Antippen das Info-Fenster.
   const pointerKind = useRef("mouse");
+  // Mit dem Finger geöffnet: bleibt stehen, bis man woanders hintippt (nicht beim Fokuswechsel,
+  // sonst wäre „Arbeitsplatz öffnen“ weg, bevor der Klick ankommt).
+  useEffect(() => {
+    if (!touchTip || openSpot === null) {
+      return;
+    }
+    const close = (event: Event) => {
+      const inside = event.target instanceof Element && event.target.closest(".plan-spot-wrap");
+      if (!inside) {
+        setOpenSpot(null);
+      }
+    };
+    document.addEventListener("pointerdown", close, true);
+    return () => document.removeEventListener("pointerdown", close, true);
+  }, [touchTip, openSpot]);
   const rotation: PlanRotation = floor.plan?.rotation ?? 0;
   const turned = rotation === 90 || rotation === 270;
   const ratio = floor.plan
@@ -98,6 +156,38 @@ export function PlanView({
     : "4 / 3";
   // Lage eines Raums in der Anzeige
   const viewOf = (room: RoomRect) => rectToView(room, rotation);
+
+  // Höhe zu Breite der Anzeige, für Größen in Prozent der Breite
+  const tall = floor.plan
+    ? turned
+      ? floor.plan.width / floor.plan.height
+      : floor.plan.height / floor.plan.width
+    : 3 / 4;
+  /** Trefferfläche mit dem Finger: höchstens 40 % der kurzen Raumseite, damit der Raum bleibt. */
+  const touchSize = (roomId: number | undefined): Record<string, string> => {
+    const room = floor.rooms.find((entry) => entry.id === roomId);
+    if (!room) {
+      return {};
+    }
+    const shown = viewOf(room);
+    return { "--treffer": `${(Math.min(shown.w, shown.h * tall) * 0.4).toFixed(2)}cqw` };
+  };
+
+  /** Liegen Plätze dicht beieinander, gilt der nächste zum Zeiger, nicht der oberste. */
+  const nearestSpot = (clientX: number, clientY: number, own: PlanSpot): PlanSpot => {
+    const bounds = box.current?.getBoundingClientRect();
+    if (!bounds || bounds.width === 0) {
+      return own;
+    }
+    const away = (spot: PlanSpot) => {
+      const shown = pointToView(spot, rotation);
+      return Math.hypot(
+        bounds.left + (shown.x / 100) * bounds.width - clientX,
+        bounds.top + (shown.y / 100) * bounds.height - clientY,
+      );
+    };
+    return spots.reduce((best, spot) => (spot.href && away(spot) < away(best) ? spot : best), own);
+  };
 
   const point = (event: PointerEvent) => {
     const bounds = box.current?.getBoundingClientRect();
@@ -194,6 +284,12 @@ export function PlanView({
     setDrag(null);
   };
 
+  const tipRoom =
+    editing || placing || openSpot !== null || hoverRoom === selectedId
+      ? undefined
+      : floor.rooms.find((room) => room.id === hoverRoom);
+  const tipRect = tipRoom ? viewOf(tipRoom) : null;
+
   return (
     <div
       ref={box}
@@ -230,15 +326,33 @@ export function PlanView({
             className={selected ? "plan-room plan-room-on" : "plan-room"}
             style={styleOf(rect)}
             onPointerDown={(event) => onRoomDown(event, room)}
+            onPointerEnter={(event) => event.pointerType === "mouse" && setHoverRoom(room.id)}
+            onPointerLeave={() => setHoverRoom((current) => (current === room.id ? null : current))}
           >
             <button
               type="button"
               className="plan-room-button"
+              aria-label={room.name}
               aria-pressed={selected}
               tabIndex={placing ? -1 : undefined}
               onClick={() => onSelect?.(room)}
             >
-              {room.name}
+              <span
+                className={`plan-tag plan-tag-${tagCorner(
+                  rect,
+                  spots
+                    .map((spot) => pointToView(spot, rotation))
+                    .filter(
+                      (spot) =>
+                        spot.x >= rect.x &&
+                        spot.x <= rect.x + rect.w &&
+                        spot.y >= rect.y &&
+                        spot.y <= rect.y + rect.h,
+                    ),
+                )}`}
+              >
+                {splitRoomName(room.name)?.number ?? room.name}
+              </span>
             </button>
             {editing && selected && (
               <span
@@ -256,7 +370,9 @@ export function PlanView({
           ? "plan-spot plan-spot-on"
           : spot.possible
             ? "plan-spot plan-spot-possible"
-            : "plan-spot";
+            : spot.free
+              ? "plan-spot plan-spot-free"
+              : "plan-spot";
         const style = { left: `${spot.x}%`, top: `${spot.y}%` };
         if (placing || editing || !spot.href) {
           return (
@@ -274,15 +390,13 @@ export function PlanView({
         const href = spot.href;
         const text = [spot.title ?? spot.label, ...(spot.lines ?? [])];
         const open = openSpot === spot.id;
-        const tipClass = [
-          "plan-tip",
-          spot.x > 55 ? "plan-tip-left" : "",
-          spot.y > 60 ? "plan-tip-up" : "",
-        ]
-          .filter(Boolean)
-          .join(" ");
+        const byTouch = open && touchTip;
         return (
-          <span key={spot.id} className="plan-spot-wrap" style={style}>
+          <span
+            key={spot.id}
+            className="plan-spot-wrap"
+            style={{ ...style, ...touchSize(stored.roomId) }}
+          >
             <button
               type="button"
               className={`${className} plan-spot-button`}
@@ -294,13 +408,15 @@ export function PlanView({
               onPointerEnter={(event) => {
                 if (event.pointerType !== "touch" && event.pointerType !== "pen") {
                   setTouchTip(false);
-                  setOpenSpot(spot.id);
+                  setOpenSpot(nearestSpot(event.clientX, event.clientY, stored).id);
                 }
               }}
+              onPointerMove={(event) =>
+                event.pointerType === "mouse" &&
+                setOpenSpot(nearestSpot(event.clientX, event.clientY, stored).id)
+              }
               onPointerLeave={(event) =>
-                event.pointerType !== "touch" &&
-                event.pointerType !== "pen" &&
-                setOpenSpot((current) => (current === spot.id ? null : current))
+                event.pointerType !== "touch" && event.pointerType !== "pen" && setOpenSpot(null)
               }
               onFocus={(event: FocusEvent<HTMLButtonElement>) => {
                 if (pointerKind.current === "mouse" || focusVisible(event.currentTarget)) {
@@ -308,44 +424,91 @@ export function PlanView({
                   setOpenSpot(spot.id);
                 }
               }}
-              onBlur={() => setOpenSpot((current) => (current === spot.id ? null : current))}
+              onBlur={() =>
+                !byTouch && setOpenSpot((current) => (current === spot.id ? null : current))
+              }
               onKeyDown={(event) => {
                 pointerKind.current = "keyboard";
                 if (event.key === "Escape") {
                   setOpenSpot(null);
                 }
               }}
-              onClick={() => {
+              onClick={(event) => {
+                const target =
+                  pointerKind.current === "keyboard"
+                    ? stored
+                    : nearestSpot(event.clientX, event.clientY, stored);
                 const touch = pointerKind.current === "touch" || pointerKind.current === "pen";
-                if (touch && !open) {
-                  setTouchTip(true);
-                  setOpenSpot(spot.id);
+                if (!touch || openSpot === target.id) {
+                  navigate(target.href ?? href);
                   return;
                 }
-                navigate(href);
+                setTouchTip(true);
+                setOpenSpot(target.id);
               }}
             >
               {spot.on && <span className="plan-spot-label">{spot.label}</span>}
             </button>
             {open && (
-              <span className={tipClass} role="tooltip" aria-hidden="true">
+              <span
+                className={tipClass(spot.y, byTouch)}
+                style={tipStyle(spot.x)}
+                role={byTouch ? "group" : "tooltip"}
+                aria-label={byTouch ? text[0] : undefined}
+                aria-hidden={byTouch ? undefined : "true"}
+                onPointerDown={(event) => event.stopPropagation()}
+              >
                 <strong>{text[0]}</strong>
                 {text.slice(1).map((line, index) => (
                   <span key={index}>{line}</span>
                 ))}
-                <span className="plan-tip-hint">
-                  {touchTip ? "Nochmal tippen zum Öffnen" : "Klick öffnet den Arbeitsplatz"}
-                </span>
+                {byTouch ? (
+                  <Link to={href} className="button button-primary">
+                    Arbeitsplatz öffnen
+                  </Link>
+                ) : (
+                  <span className="plan-tip-hint">Klick öffnet den Arbeitsplatz</span>
+                )}
               </span>
             )}
           </span>
         );
       })}
+      {tipRoom && tipRect && (
+        <span
+          className="plan-spot-wrap"
+          style={{
+            left: `${tipRect.x + tipRect.w / 2}%`,
+            top: `${tipRect.y > 60 ? tipRect.y : tipRect.y + tipRect.h}%`,
+          }}
+          aria-hidden="true"
+        >
+          <span
+            className={tipClass(tipRect.y, false)}
+            style={tipStyle(tipRect.x + tipRect.w / 2)}
+            role="tooltip"
+          >
+            <strong>{[tipRoom.name, tipRoom.description].filter(Boolean).join(" · ")}</strong>
+            <span>{roomPlaces(tipRoom) || "Keine Arbeitsplätze"}</span>
+          </span>
+        </span>
+      )}
       {drag && drag.kind === "neu" && drag.rect.w > 0 && (
         <span className="plan-draft" style={styleOf(drag.rect)} aria-hidden="true" />
       )}
     </div>
   );
+}
+
+function tipClass(y: number, byTouch: boolean): string {
+  return ["plan-tip", y > 60 ? "plan-tip-up" : "", byTouch ? "plan-tip-touch" : ""]
+    .filter(Boolean)
+    .join(" ");
+}
+
+/** Schiebt das Info-Fenster so weit nach links, wie der Punkt rechts liegt: bleibt im Plan. */
+function tipStyle(x: number) {
+  return { transform: `translateX(-${x}%)` };
 }
 
 function focusVisible(element: Element): boolean {
@@ -367,6 +530,8 @@ export function planSpots(floor: Floor): PlanSpot[] {
       y: spot.y,
       label: spot.number,
       on: false,
+      free: spot.positions.length === 0 && !spot.pool,
+      roomId: spot.room_id,
       title: info.title,
       lines: info.lines,
       href: workplacePath(spot.id),

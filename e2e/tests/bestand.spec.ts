@@ -356,6 +356,128 @@ test("IT-Bestand: Standorte anlegen und Etage öffnen", async ({
   }
 });
 
+test("IT-Bestand: Grundriss mit Raumnummern und anklickbaren Arbeitsplätzen", async ({
+  page,
+}, testInfo) => {
+  const stamp = `${testInfo.project.name}-${Date.now()}`.replace(/\s+/g, "-");
+  await loginAs(page, ["Bestand.Editor"], "Bernd Bestand");
+  const send = async <T>(
+    method: "post" | "put",
+    path: string,
+    data: unknown,
+  ) => {
+    const answer = await page.request[method](`/api/inventory/${path}`, {
+      data,
+      headers: { Origin: BASE_URL },
+    });
+    expect(answer.ok(), `${path}: ${answer.status()}`).toBe(true);
+    return (await answer.json()) as T;
+  };
+  interface Named {
+    id: number;
+    name: string;
+  }
+  interface Tree {
+    cities: (Named & {
+      sites: (Named & { sections: Named[] })[];
+    })[];
+  }
+  const cityName = `Planstadt ${stamp}`;
+  const cityOf = (tree: Tree) => {
+    const city = tree.cities.find((entry) => entry.name === cityName);
+    if (!city) {
+      throw new Error("Stadt fehlt");
+    }
+    return city;
+  };
+  const city = cityOf(await send<Tree>("post", "cities", { name: cityName }));
+  const [site] = cityOf(
+    await send<Tree>("post", "sites", { name: "Haus", city_id: city.id }),
+  ).sites;
+  const [section] = cityOf(
+    await send<Tree>("post", "sections", { name: "Teil", site_id: site.id }),
+  ).sites[0].sections;
+  const floor = await send<Named>("post", "floors", {
+    name: `Plan ${stamp}`,
+    section_id: section.id,
+    position: 1,
+  });
+  let rooms: Named[] = [];
+  for (const [name, x] of [
+    ["2.01 - Werkstatt", 5],
+    ["2.02 - Archiv", 55],
+  ] as const) {
+    ({ rooms } = await send<{ rooms: Named[] }>(
+      "post",
+      `floors/${floor.id}/rooms`,
+      { name, x, y: 10, w: 40, h: 60 },
+    ));
+  }
+  const workshop = rooms.find((room) => room.name.startsWith("2.01"));
+  const place = await send<{ id: number; number: string }>(
+    "post",
+    "workplaces",
+    {
+      name: "",
+      room_id: workshop?.id,
+      position_ids: [],
+      shared: false,
+      spot_x: 50,
+      spot_y: 60,
+    },
+  );
+
+  await page.goto(`/bestand/standorte/etage/${floor.id}`);
+  const plan = page.getByRole("group", { name: `Grundriss Plan ${stamp}` });
+  const room = plan.getByRole("button", {
+    name: "2.01 - Werkstatt",
+    exact: true,
+  });
+  // Am Raum steht nur die Nummer, der ganze Name bleibt für Screenreader
+  await expect(room).toHaveText("2.01");
+  await expectNoA11yViolations(page);
+
+  // Nummer und Nutzung trennen: erst ansehen, dann bestätigen
+  await page.getByRole("button", { name: "Aufteilung ansehen" }).click();
+  const preview = page.getByRole("alertdialog");
+  await expect(preview).toContainText("2.01 - Werkstatt");
+  await expectNoA11yViolations(page);
+  await preview.getByRole("button", { name: "2 Räume ändern" }).click();
+  await expect(preview).toBeHidden();
+  await expect(
+    plan.getByRole("button", { name: "2.01", exact: true }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Aufteilung ansehen" }),
+  ).toHaveCount(0);
+
+  // Arbeitsplätze lassen sich ausblenden, die Wahl bleibt
+  const spot = plan.getByRole("button", { name: new RegExp(place.number) });
+  const toggle = page.getByRole("checkbox", { name: "Arbeitsplätze zeigen" });
+  await toggle.uncheck();
+  await expect(spot).toHaveCount(0);
+  await page.reload();
+  await expect(toggle).not.toBeChecked();
+  await toggle.check();
+  await expect(spot).toBeVisible();
+
+  // Mit dem Finger erst das Info-Fenster, mit der Maus direkt der Arbeitsplatz
+  if (testInfo.project.name === "desktop") {
+    await spot.hover();
+    await expect(plan.getByText("Klick öffnet den Arbeitsplatz")).toBeVisible();
+    await spot.click();
+  } else {
+    await spot.tap();
+    const open = plan.getByRole("link", { name: "Arbeitsplatz öffnen" });
+    await expect(open).toBeVisible();
+    await expectNoA11yViolations(page);
+    await open.tap();
+  }
+  await expect(page).toHaveURL(
+    new RegExp(`/bestand/arbeitsplaetze/${place.id}$`),
+  );
+});
+
 test("IT-Bestand: Stelle und Arbeitsplatz anlegen", async ({
   page,
 }, testInfo) => {

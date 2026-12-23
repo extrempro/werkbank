@@ -69,8 +69,8 @@ const tree: Locations = {
                   position: 0,
                   has_plan: true,
                   rooms: [
-                    { id: 9, name: "Büro 0.12" },
-                    { id: 10, name: "Lager" },
+                    { id: 9, name: "Büro 0.12", description: "Empfang" },
+                    { id: 10, name: "Lager", description: "" },
                   ],
                   workplaces_free: 3,
                 },

@@ -109,6 +109,7 @@ def _workplaces(db: Session, pattern: str, limit: int) -> list[SearchHit]:
             or_(
                 func.lower(InventoryWorkplace.number).like(pattern, escape="\\"),
                 func.lower(func.coalesce(InventoryRoom.name, "")).like(pattern, escape="\\"),
+                func.lower(func.coalesce(InventoryRoom.description, "")).like(pattern, escape="\\"),
             )
         )
         .order_by(InventoryWorkplace.number)
@@ -134,14 +135,23 @@ def _workplaces(db: Session, pattern: str, limit: int) -> list[SearchHit]:
 
 
 def _rooms(db: Session, pattern: str, limit: int) -> list[SearchHit]:
-    """Räume nach Name; der Treffer öffnet die Etage mit markiertem Raum."""
+    """Räume nach Name und Beschreibung; der Treffer öffnet die Etage mit markiertem Raum."""
     rows = db.execute(
         select(InventoryRoom.id, InventoryRoom.name, InventoryFloor.id, InventoryFloor.name)
-        .add_columns(InventorySite.name)
+        .add_columns(InventorySite.name, InventoryRoom.description)
         .join(InventoryFloor, InventoryFloor.id == InventoryRoom.floor_id)
         .join(InventorySection, InventorySection.id == InventoryFloor.section_id)
         .join(InventorySite, InventorySite.id == InventorySection.site_id)
-        .where(func.lower(InventoryRoom.name).like(pattern, escape="\\"))
+        .where(
+            or_(
+                func.lower(InventoryRoom.name).like(pattern, escape="\\"),
+                func.lower(InventoryRoom.description).like(pattern, escape="\\"),
+                # „2.14 Lager“: Nummer und Nutzung zusammen
+                func.lower(InventoryRoom.name + " " + InventoryRoom.description).like(
+                    pattern, escape="\\"
+                ),
+            )
+        )
         .order_by(func.lower(InventoryRoom.name), InventoryRoom.id)
         .limit(limit)
     ).all()
@@ -150,8 +160,8 @@ def _rooms(db: Session, pattern: str, limit: int) -> list[SearchHit]:
             module=MODULE,
             kind="Raum",
             title=f"Raum {name}",
-            subtitle=f"{site} · {floor}",
+            subtitle=" · ".join(part for part in (description, site, floor) if part),
             link=f"/bestand/standorte/etage/{floor_id}/raum/{room_id}",
         )
-        for room_id, name, floor_id, floor, site in rows
+        for room_id, name, floor_id, floor, site, description in rows
     ]

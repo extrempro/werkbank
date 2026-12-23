@@ -423,6 +423,7 @@ export function today(now: Date = new Date()): string {
 export interface RoomBrief {
   id: number;
   name: string;
+  description: string;
 }
 
 export interface FloorBrief {
@@ -505,14 +506,20 @@ export interface FloorSpot {
   x: number;
   y: number;
   shared: boolean;
-  positions: { number: string; name: string; person_name: string }[];
+  /** Pool-Arbeitsplatz: gehört absichtlich keiner Stelle und zählt nie als frei */
+  pool?: boolean;
+  positions: { number: string; name: string; person_name: string; person_oid?: string }[];
   hardware: { name: string; kind: string }[];
   hardware_more: number;
 }
 
 /** Inhalt des Info-Fensters am Platz: Überschrift und Zeilen (nur Text). */
 export function spotInfo(spot: FloorSpot, room: string | null): { title: string; lines: string[] } {
-  const title = [spot.number, room ? `Raum ${room}` : "", spot.shared ? "geteilt" : "einzeln"]
+  const title = [
+    spot.number,
+    room ? `Raum ${room}` : "",
+    spot.pool ? "Pool" : spot.shared ? "geteilt" : "einzeln",
+  ]
     .filter(Boolean)
     .join(" · ");
   const lines =
@@ -730,6 +737,27 @@ export async function uploadPlan(floorId: number, file: File): Promise<Floor> {
   return (await response.json()) as Floor;
 }
 
+/**
+ * Nummer und Nutzung aus einem Raumnamen wie „2.14 - Lager“; sonst null. Dieselbe Regel wie
+ * auf dem Server (`split_name` in backend/werkbank/modules/inventory/rooms_split.py).
+ */
+export function splitRoomName(name: string): { number: string; description: string } | null {
+  const found =
+    /^((?:(?:R|Raum|Zi|Zimmer|Nr)\.?\s?)?\d[\p{L}\p{N}_./]{0,15})(?:\s?[–—:]\s?|\s-\s?|-\s)(\p{L}.*)$/iu.exec(
+      name,
+    );
+  return found?.[1] && found[2] ? { number: found[1], description: found[2] } : null;
+}
+
+/** Vorschau: Nummer und Nutzung aller Räume einer Etage trennen. */
+export function previewRoomSplit(floorId: number): Promise<BulkPreview> {
+  return getJson(`${BASE}/floors/${floorId}/rooms/split`);
+}
+
+export function applyRoomSplit(floorId: number): Promise<BulkDone> {
+  return postJson(`${BASE}/floors/${floorId}/rooms/split`, {}, { quiet: true });
+}
+
 /** Rechteck auf 0–100 % begrenzen und auf zwei Stellen runden. */
 export function clampRect(rect: RoomRect, min = 1): RoomRect {
   const round = (value: number) => Math.round(value * 100) / 100;
@@ -802,10 +830,11 @@ export function searchLocations(tree: Locations, query: string): FloorHit[] {
             });
           }
           for (const room of floor.rooms) {
-            if (has(room.name)) {
+            const label = [room.name, room.description].filter(Boolean).join(" ");
+            if (has(label)) {
               hits.push({
                 kind: "Raum",
-                name: room.name,
+                name: label,
                 path: `${where} › ${floor.name}`,
                 href: locationPath(floor.id, room.id),
               });

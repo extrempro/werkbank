@@ -40,7 +40,7 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
-    version: "0.309.0",
+    version: "0.310.0",
     date: "2026-12-23",
     summary: "Budgetposten und Rechnungen trägst du jetzt in einem eigenen Fenster ein.",
     sections: [
@@ -55,28 +55,51 @@ export const RELEASES: readonly Release[] = [
         ],
         images: [
           {
-            file: "0.309.0-rechnung-vorher.webp",
+            file: "0.310.0-rechnung-vorher.webp",
             alt: "Rechnung erfassen in der schmalen Ansicht rechts neben der Liste der Rechnungen",
             label: "Vorher",
           },
           {
-            file: "0.309.0-rechnung-nachher.webp",
+            file: "0.310.0-rechnung-nachher.webp",
             alt: "Rechnung erfassen in einem Fenster über der Liste: links der Beleg mit Vorschau, rechts Angaben vom Beleg und Verteilung auf Budgetposten, unten Knöpfe und Summe",
             label: "Nachher",
           },
         ],
       },
-    ],
-  },
-  {
-    version: "0.308.2",
-    date: "2026-12-23",
-    summary: "Am Handy verdecken die Knöpfe in Formularen kein Feld mehr.",
-    sections: [
       {
         area: "Überall",
         entries: [
           "In langen Formularen lag die Leiste mit „Anlegen“ und „Abbrechen“ am Handy über dem letzten Feld, zum Beispiel beim Anlegen eines Vertrags. Jetzt steht sie darunter, und du kannst alle Felder antippen.",
+        ],
+      },
+    ],
+  },
+  {
+    version: "0.309.0",
+    date: "2026-12-23",
+    summary:
+      "Der Grundriss unter Standorte ist übersichtlicher, und Arbeitsplätze öffnest du direkt.",
+    sections: [
+      {
+        area: "IT-Bestand",
+        entries: [
+          "Im Grundriss steht am Raum nur noch die Nummer. Den ganzen Namen und die Arbeitsplätze siehst du, wenn du mit der Maus darauf zeigst oder den Raum wählst.",
+          "Auf Tablet und Handy tippst du einen Arbeitsplatz an und öffnest ihn im Info-Fenster mit „Arbeitsplatz öffnen“. Am Computer genügt ein Klick.",
+          "Freie Arbeitsplätze erkennst du am Ring, belegte am Punkt. Mit „Arbeitsplätze zeigen“ blendest du sie aus und wieder ein.",
+          "Stehen Nummer und Nutzung zusammen im Namen, zum Beispiel „2.14 - Lager“, trennst du sie für die ganze Etage mit „Aufteilung ansehen“. Vorher siehst du, was sich ändert.",
+          "Die Suche findet Räume auch über ihre Beschreibung.",
+        ],
+        images: [
+          {
+            file: "0.309.0-raumplan-vorher.webp",
+            label: "Vorher",
+            alt: "Grundriss mit zehn Räumen: Nummer und Nutzung stehen groß in jedem Raum und überdecken die Arbeitsplätze.",
+          },
+          {
+            file: "0.309.0-raumplan-nachher.webp",
+            label: "Nachher",
+            alt: "Derselbe Grundriss: Je Raum steht nur die Nummer in einer Ecke, Arbeitsplätze sind Punkte oder Ringe, ein Info-Fenster zeigt den gewählten Arbeitsplatz.",
+          },
         ],
       },
     ],
