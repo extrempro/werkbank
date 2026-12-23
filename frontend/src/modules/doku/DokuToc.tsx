@@ -1,6 +1,6 @@
 import type { Editor } from "@tiptap/react";
 import { useEffect, useMemo, useState } from "react";
-import { Icon } from "../../components/Icon";
+import { IconButton } from "../../components/IconButton";
 import { InfoTip } from "../../components/InfoTip";
 import { BoxTitle, type Collapse } from "./SideBox";
 import { activeHeading, collectHeadings, goToHeading, type TocHeading } from "./toc";
@@ -83,15 +83,13 @@ export function DokuToc({
         </BoxTitle>
         <InfoTip term="doku.inhalt" />
         {onHide && (
-          <button
-            type="button"
-            className="row-button"
-            aria-label="Seitenleiste ausblenden"
-            title="Seitenleiste ausblenden"
+          <IconButton
+            icon="pfeil-rechts"
+            variant="ghost"
+            small
+            label="Seitenleiste ausblenden"
             onClick={onHide}
-          >
-            <Icon name="pfeil-rechts" />
-          </button>
+          />
         )}
       </div>
       {collapse && !collapse.open ? null : headings.length === 0 ? (

@@ -1111,7 +1111,7 @@ export function DeviceAssociationPage() {
                     <td>
                       <button
                         type="button"
-                        className="row-button mono"
+                        className="button-link link-title mono"
                         onClick={() => setSelected(device)}
                       >
                         {device.serial_number}

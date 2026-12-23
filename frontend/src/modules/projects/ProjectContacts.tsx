@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "rea
 import { MailLink } from "../../components/MailLink";
 import { createPortal } from "react-dom";
 import { errorText } from "../../api";
-import { ConfirmButton } from "../../components/ConfirmDialog";
+import { ConfirmIconButton } from "../../components/ConfirmDialog";
 import { Feedback } from "../../components/Feedback";
 import { ChoiceCards, Field } from "../../components/Field";
 import { Icon } from "../../components/Icon";
@@ -162,9 +162,11 @@ export function ContactsPanel({
       );
   const removeButton = (contact: Contact) =>
     canEdit ? (
-      <ConfirmButton
-        className="row-button project-contact-remove"
-        aria-label={`${contact.name} aus ${source.dative} nehmen`}
+      <ConfirmIconButton
+        icon="loeschen"
+        small
+        className="project-contact-remove"
+        label={`${contact.name} aus ${source.dative} nehmen`}
         title={`Aus ${source.dative} nehmen`}
         confirm={{
           title: `Aus ${source.dative} nehmen?`,
@@ -175,9 +177,7 @@ export function ContactsPanel({
           action: `Aus ${source.dative} nehmen`,
         }}
         onConfirm={() => remove(contact)}
-      >
-        <Icon name="loeschen" />
-      </ConfirmButton>
+      />
     ) : null;
 
   return (

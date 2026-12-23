@@ -40,6 +40,33 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.307.2",
+    date: "2026-12-23",
+    summary: "Knöpfe nur mit Symbol sehen überall gleich aus und sind leichter zu treffen.",
+    sections: [
+      {
+        area: "Überall",
+        entries: [
+          "Knöpfe nur mit einem Symbol, etwa zum Entfernen von Ansprechpartnern, Mitgliedern oder Software am Ticket, haben jetzt einen Rahmen und eine feste Größe, statt nur ein blaues Symbol zu sein.",
+          "Im Standortbaum, im Seitenbaum und im Inhaltsverzeichnis der Doku sowie beim Hinweis auf eine neue Version sehen die Symbolknöpfe einheitlich aus.",
+          "„Ändern“ in Auswahlfeldern und „Alle Räume“ bei den Standorten sind jetzt Knöpfe statt blauer Textlinks.",
+        ],
+        images: [
+          {
+            file: "0.307.2-knoepfe-symbole-vorher.webp",
+            label: "Vorher",
+            alt: "Ansprechpartner im Projekt mit einem blauen Papierkorb-Symbol ohne Rahmen zum Entfernen",
+          },
+          {
+            file: "0.307.2-knoepfe-symbole-nachher.webp",
+            label: "Nachher",
+            alt: "Dieselben Ansprechpartner mit gerahmten Knöpfen mit Papierkorb-Symbol",
+          },
+        ],
+      },
+    ],
+  },
+  {
     version: "0.307.1",
     date: "2026-12-22",
     summary:

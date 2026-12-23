@@ -3,7 +3,7 @@ import { errorText } from "../../api";
 import { ComboField, type ComboItem } from "../../components/ComboField";
 import { Feedback } from "../../components/Feedback";
 import { Segmented } from "../../components/Field";
-import { Icon } from "../../components/Icon";
+import { IconButton } from "../../components/IconButton";
 import { InfoTip } from "../../components/InfoTip";
 import { PersonName } from "../../components/PersonName";
 import { announceProjectsChanged } from "../../navProjects";
@@ -311,17 +311,15 @@ export function TeamSection({ projectId, onSaved }: { projectId: number; onSaved
                         </td>
                       ))}
                       <td>
-                        <button
-                          type="button"
-                          className="row-button"
-                          aria-label={`${member.name} entfernen`}
+                        <IconButton
+                          icon="loeschen"
+                          small
+                          label={`${member.name} entfernen`}
                           title="Entfernen"
                           onClick={() =>
                             setMembers(members.filter((entry) => entry.oid !== member.oid))
                           }
-                        >
-                          <Icon name="loeschen" />
-                        </button>
+                        />
                       </td>
                     </tr>
                   ))}

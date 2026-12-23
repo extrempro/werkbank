@@ -1,7 +1,6 @@
 import { useEffect, useState } from "react";
 import { errorText } from "../../api";
-import { ConfirmButton } from "../../components/ConfirmDialog";
-import { Icon } from "../../components/Icon";
+import { ConfirmIconButton } from "../../components/ConfirmDialog";
 import { InfoTip } from "../../components/InfoTip";
 import { Link } from "../../components/Link";
 import {
@@ -136,9 +135,10 @@ export function TicketResponsibilitiesPanel({
                 </Link>
               </span>
               {data.can_edit && (
-                <ConfirmButton
-                  className="row-button"
-                  aria-label={`${entry.title} vom Ticket lösen`}
+                <ConfirmIconButton
+                  icon="loeschen"
+                  small
+                  label={`${entry.title} vom Ticket lösen`}
                   title="Vom Ticket lösen"
                   confirm={{
                     title: `${KIND_LABELS[entry.kind]} vom Ticket lösen?`,
@@ -151,9 +151,7 @@ export function TicketResponsibilitiesPanel({
                       "Die Zuständigkeit ist gelöst.",
                     )
                   }
-                >
-                  <Icon name="loeschen" />
-                </ConfirmButton>
+                />
               )}
             </div>
             <div className="small">

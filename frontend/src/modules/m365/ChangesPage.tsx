@@ -488,7 +488,7 @@ export function ChangesPage({ me }: ChangesPageProps) {
                         <span className="row-main">
                           <button
                             type="button"
-                            className="row-title row-button"
+                            className="button-link link-title row-title"
                             aria-current={entry.id === current ? "true" : undefined}
                             onClick={() => open(entry.id)}
                           >

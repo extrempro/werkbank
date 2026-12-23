@@ -1,7 +1,6 @@
 import { useEffect, useState } from "react";
 import { errorText } from "../../api";
-import { ConfirmButton } from "../../components/ConfirmDialog";
-import { Icon } from "../../components/Icon";
+import { ConfirmIconButton } from "../../components/ConfirmDialog";
 import { InfoTip } from "../../components/InfoTip";
 import { Link } from "../../components/Link";
 import { MailLink } from "../../components/MailLink";
@@ -137,9 +136,10 @@ export function TicketSoftwarePanel({
               <strong>{choiceLabel(entry.name, entry.component_name)}</strong>
             )}
             {data.can_edit && (
-              <ConfirmButton
-                className="row-button"
-                aria-label={`${entry.name} vom Ticket lösen`}
+              <ConfirmIconButton
+                icon="loeschen"
+                small
+                label={`${entry.name} vom Ticket lösen`}
                 title="Vom Ticket lösen"
                 confirm={{
                   title: "Software vom Ticket lösen?",
@@ -149,9 +149,7 @@ export function TicketSoftwarePanel({
                 onConfirm={() =>
                   run(unlinkTicket(number, entry.software_id), "Die Software ist gelöst.")
                 }
-              >
-                <Icon name="loeschen" />
-              </ConfirmButton>
+              />
             )}
           </div>
           {entry.details && (
