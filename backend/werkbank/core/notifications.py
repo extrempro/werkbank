@@ -261,7 +261,7 @@ KINDS: dict[str, KindInfo] = {
     "bestand.austritt_neu": KindInfo(
         "IT-Bestand",
         "Neuer Austritt: Ein Konto ist in Entra deaktiviert oder gelöscht",
-        (Role.INVENTORY_EDITOR, Role.LICENSE_MANAGER),
+        (Role.INVENTORY_EDITOR, Role.LICENSE_MANAGER, Role.SOFTWARE_MANAGER),
     ),
     "bestand.abgleich_fehlgeschlagen": KindInfo(
         "IT-Bestand",

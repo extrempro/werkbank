@@ -65,5 +65,7 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
+    # Den Stand „entfallen“ kennt die Version davor nicht
+    op.execute("UPDATE inventory_returns SET state = 'abgeschlossen' WHERE state = 'entfallen'")
     op.drop_table("inventory_exit_parts")
     op.drop_table("inventory_exits")

@@ -1791,14 +1791,16 @@ def ensure_exit_return(db: Session, oid: str, name: str, since: datetime | None 
 def drop_exit_return(db: Session, oid: str) -> None:
     """Doch kein Austritt: Die von selbst angelegte Rückgabe entfällt, die Geräte bleiben.
 
-    Nur solange noch bei keinem Gerät etwas eingetragen ist; sonst entscheidet, wer daran
-    arbeitet. ``lock_changes`` ist vorher aufzurufen.
+    Nur solange noch bei keinem Gerät etwas eingetragen ist und alle noch bei der Person sind.
+    Ist ihre Stelle schon frei oder neu besetzt, bleibt die Rückgabe offen: Sonst gingen die
+    Geräte still auf die Nachfolge über. ``lock_changes`` ist vorher aufzurufen.
     """
     row = open_return(db, oid)
     if row is None or row.reason != REASON_EXIT:
         return
     items = _return_items(db, row.id)
-    if any(item.state != ITEM_OPEN for item in items):
+    own = {device_id for device_id, _, _ in _person_devices(db, oid)}
+    if any(item.state != ITEM_OPEN or item.hardware_id not in own for item in items):
         return
     row.state = RETURN_DROPPED
     row.closed_at = now_utc()
@@ -1954,6 +1956,8 @@ def update_return_item(
     user: Editor,
     db: DbDep,
 ) -> ReturnOut:
+    # Nicht, während „Kein Austritt“ oder der Abgleich die Rückgabe gerade schließt
+    lock_changes(db)
     row = _return(db, return_id)
     if row.state != RETURN_OPEN:
         raise _conflict("Die Rückgabe ist schon abgeschlossen.")

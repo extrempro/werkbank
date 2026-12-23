@@ -54,7 +54,7 @@ const AUSTRITTE: WhatsNewRelease = {
       title: "Kein Austritt? Mit Grund schließen",
       text: "Bei einer längeren Abwesenheit trägst du einen Grund ein und schließt den Austritt. Wird das Konto gelöscht, öffnet er sich wieder.",
       art: "hinweis",
-      roles: ["Bestand.Editor", "Lizenzen.Verwaltung"],
+      roles: ["Bestand.Editor", "Lizenzen.Verwaltung", "Software.Manager"],
     },
   ],
 };

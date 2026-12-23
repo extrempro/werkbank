@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session
 from werkbank.config import Settings
 from werkbank.core.notifications import Event
 from werkbank.modules.inventory.exits import EXIT_OPEN
+from werkbank.modules.inventory.exits_api import EDIT
 from werkbank.modules.inventory.models import InventoryCase, InventoryExit, InventorySyncRun
 from werkbank.modules.inventory.sync import OPEN_STATES, STATUS_FAILED
 
@@ -38,6 +39,7 @@ def inventory_notifications(db: Session, settings: Settings, now: datetime) -> I
             key=str(row.id),
             title="Neuer Austritt: Ein Konto ist deaktiviert oder gelöscht",
             link=f"{EXITS_LINK}?auswahl={row.id}",
+            roles=tuple(sorted({role for part in row.parts for role in EDIT[part.kind]})),
         )
     last = db.scalars(
         select(InventorySyncRun).order_by(InventorySyncRun.started_at.desc()).limit(1)

@@ -2338,7 +2338,7 @@ export const AREAS: readonly Area[] = [
               },
               {
                 kind: "hint",
-                text: "Ist es kein Austritt, zum Beispiel eine längere Abwesenheit? Klapp unten „Kein Austritt“ auf und trag kurz den Grund ein, ohne Angaben zu Gesundheit oder Familie. Eine noch nicht begonnene Rückgabe entfällt. Wird das Konto wieder aktiv, schließt sich der Austritt von selbst. Wird es gelöscht, öffnet er sich wieder.",
+                text: "Ist es kein Austritt, zum Beispiel eine längere Abwesenheit? Klapp unten „Kein Austritt“ auf und trag kurz den Grund ein, ohne Angaben zu Gesundheit oder Familie. Eine noch nicht begonnene Rückgabe entfällt, außer die Stelle ist schon frei. Wird das Konto wieder aktiv, schließt sich der Austritt von selbst. Wird es gelöscht, öffnet er sich wieder.",
               },
               {
                 kind: "text",

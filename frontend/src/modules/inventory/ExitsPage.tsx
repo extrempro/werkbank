@@ -318,7 +318,8 @@ function ExitSheet({
       summary={
         shown.state === "kein_austritt" ? (
           <>
-            <strong>Kein Austritt:</strong> {shown.note}
+            <strong>Kein Austritt</strong>
+            {shown.note && `: ${shown.note}`}
           </>
         ) : shown.state === "wieder_aktiv" ? (
           "Das Konto ist wieder aktiv, der Austritt hat sich geschlossen."
@@ -690,7 +691,7 @@ function NoExit({ busy, onClose }: { busy: boolean; onClose: (reason: string) =>
           disabled={busy || !reason.trim()}
           confirm={{
             title: "Als kein Austritt schließen?",
-            text: "Stelle, Lizenz und Listen bleiben, wie sie sind, und eine noch nicht begonnene Rückgabe entfällt. Löscht Entra das Konto, öffnet sich der Austritt wieder.",
+            text: "Stelle, Lizenz und Listen bleiben, wie sie sind, und eine noch nicht begonnene Rückgabe entfällt. Ist die Stelle schon frei, bleibt sie offen. Löscht Entra das Konto, öffnet sich der Austritt wieder.",
             action: "Schließen",
           }}
           onConfirm={() => onClose(reason.trim())}

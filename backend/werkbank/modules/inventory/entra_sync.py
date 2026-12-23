@@ -40,6 +40,7 @@ from werkbank.modules.inventory.people import (
     PersonLookup,
     graph_person_lookup,
 )
+from werkbank.modules.inventory.person_change import lock_changes
 from werkbank.modules.inventory.sync import (
     CASE_PERSON,
     OPEN_STATES,
@@ -69,12 +70,22 @@ def _staff_event(db: Session, position_id: int, text: str) -> None:
     )
 
 
-def _open_loans(db: Session) -> list[InventoryLoan]:
+def _open_loans(db: Session, oid: str | None = None) -> list[InventoryLoan]:
+    query = select(InventoryLoan).where(InventoryLoan.returned_on.is_(None))
+    if oid is not None:
+        query = query.where(InventoryLoan.person_oid == oid)
+    return list(
+        db.scalars(query.order_by(InventoryLoan.id).execution_options(populate_existing=True)).all()
+    )
+
+
+def _positions_of(db: Session, oid: str) -> list[InventoryPosition]:
     return list(
         db.scalars(
-            select(InventoryLoan)
-            .where(InventoryLoan.returned_on.is_(None))
-            .order_by(InventoryLoan.id)
+            select(InventoryPosition)
+            .where(InventoryPosition.person_oid == oid)
+            .order_by(InventoryPosition.id)
+            .execution_options(populate_existing=True)
         ).all()
     )
 
@@ -103,7 +114,9 @@ def _close_old_cases(db: Session) -> None:
         case.decision = "austritt"
         case.status = STATE_DONE
         case.closed_at = now_utc()
-        _event(db, "Erledigt: Es geht unter „Austritte“ weiter", case_id=case.id)
+        _event(
+            db, "Erledigt: Wer nicht mehr aktiv ist, steht jetzt unter „Austritte“", case_id=case.id
+        )
 
 
 def _sync_names(
@@ -157,19 +170,15 @@ def run_entra_sync(
 ) -> tuple[int, int]:
     """Ein Lauf; liefert (geänderte Angaben, neue Austritte). Bei Fehlern in Entra: nichts."""
     now = now or now_utc()
-    positions: dict[str, list[InventoryPosition]] = {}
-    for position in db.scalars(
-        select(InventoryPosition)
-        .where(InventoryPosition.person_oid.is_not(None))
-        .order_by(InventoryPosition.id)
-    ).all():
-        if position.person_oid:
-            positions.setdefault(position.person_oid, []).append(position)
-    loans: dict[str, list[InventoryLoan]] = {}
-    for loan in _open_loans(db):
-        loans.setdefault(loan.person_oid, []).append(loan)
+    placed = db.scalars(
+        select(InventoryPosition.person_oid).where(InventoryPosition.person_oid.is_not(None))
+    )
     extra = candidates(db)
-    oids = sorted(set(positions) | set(loans) | set(extra))[:PEOPLE_MAX]
+    lending = {loan.person_oid for loan in _open_loans(db)}
+    everyone = sorted({oid for oid in placed if oid} | lending | set(extra))
+    oids = everyone[:PEOPLE_MAX]
+    if len(everyone) > len(oids):
+        logger.warning("Abgleich mit Entra prüft nur %d von %d Personen", len(oids), len(everyone))
 
     found: dict[str, Person | None] = {}
     try:
@@ -182,8 +191,11 @@ def run_entra_sync(
     changed = created = 0
     for oid in oids:
         person = found[oid]
-        own_positions = positions.get(oid, [])
-        own_loans = loans.get(oid, [])
+        # Zuerst die Reihe, dann der frische Stand: Die Abfragen in Entra dauern, inzwischen
+        # kann die Stelle anders besetzt sein
+        lock_changes(db)
+        own_positions = _positions_of(db, oid)
+        own_loans = _open_loans(db, oid)
         state = db.get(InventoryPersonState, oid)
         if state is None:
             first = (own_positions[0].person_name if own_positions else "") or (
@@ -216,7 +228,7 @@ def run_entra_sync(
                     _staff_event(db, position.id, f"{state.name} ist {REASON_LABELS[new_state]}")
         db.commit()
     _close_old_cases(db)
-    forget_old(db, now, oids)
+    forget_old(db, now)
     db.commit()
     return changed, created
 

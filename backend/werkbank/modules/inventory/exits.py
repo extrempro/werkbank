@@ -10,7 +10,7 @@ nur er fragt das Konto wirklich ab. Personen, die nur in einem Kontingent oder e
 stehen, meldet `candidates` dorthin.
 """
 
-from collections.abc import Collection, Iterable
+from collections.abc import Collection
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 
@@ -20,6 +20,7 @@ from sqlalchemy.orm import Session
 from werkbank.modules.inventory.models import (
     InventoryExit,
     InventoryExitPart,
+    InventoryLoan,
     InventoryPersonState,
     InventoryPosition,
     InventoryReturn,
@@ -87,6 +88,7 @@ def find(db: Session, oids: Collection[str]) -> dict[str, Found]:
         select(InventoryPosition)
         .where(InventoryPosition.person_oid.in_(result))
         .order_by(InventoryPosition.number, InventoryPosition.id)
+        .execution_options(populate_existing=True)
     ):
         result[position.person_oid or ""].positions.append(position)
     for oid in db.scalars(
@@ -185,18 +187,15 @@ def candidates(db: Session) -> dict[str, str]:
     """Personen außerhalb des Stellenplans, die der Abgleich mit abfragen soll (ID → Name).
 
     Wer in einem Kontingent oder einer Nutzerliste steht und laut den eigenen Abgleichen dort
-    deaktiviert oder gelöscht ist, und wer schon einen laufenden Austritt hat.
+    deaktiviert oder gelöscht ist, und wer schon einen laufenden Austritt hat, an dem etwas hängt.
     """
-    result: dict[str, str] = {}
-    result.update(
-        db.execute(
-            select(InventoryExit.person_oid, InventoryExit.person_name).where(
-                InventoryExit.over.is_(False), InventoryExit.state != EXIT_DONE
-            )
-        )
-        .tuples()
-        .all()
-    )
+    rows = db.scalars(select(InventoryExit).where(InventoryExit.over.is_(False))).all()
+    found = find(db, {row.person_oid for row in rows})
+    result = {
+        row.person_oid: row.person_name
+        for row in rows
+        if row.state != EXIT_DONE or not all(evaluate(row, found[row.person_oid]).values())
+    }
     classified = set(db.scalars(select(LicAccount.oid).where(LicAccount.kind_id.is_not(None))))
     in_quota = (
         select(LicQuotaMember.person_oid, LicQuotaMember.person_name)
@@ -232,6 +231,10 @@ def account_inactive(
                 return False
             # Eine längere Abwesenheit galt für das deaktivierte Konto, nicht für ein gelöschtes
             row.state, row.note, row.closed_at, row.closed_by = EXIT_OPEN, "", None, ""
+        if gone:
+            # Dasselbe gilt für Stellen, die „vorerst so“ bleiben sollten
+            for part in row.parts:
+                part.kept = []
         ensure_exit_return(db, oid, name, row.since)
         settle(row, find(db, [oid])[oid], now)
         return False
@@ -271,19 +274,21 @@ def account_active(db: Session, oid: str, now: datetime) -> None:
     row.over = True
 
 
-def forget_old(db: Session, now: datetime, still_there: Iterable[str]) -> None:
+def forget_old(db: Session, now: datetime) -> None:
     """Geschlossene Austritte nach 12 Monaten löschen, samt dem Kontostand der Person.
 
     Hängt noch etwas an der Person (z. B. eine Stelle, die vorerst besetzt bleibt), bleibt er.
     """
-    there = set(still_there)
-    old = [
-        row
-        for row in db.scalars(
-            select(InventoryExit).where(InventoryExit.closed_at < now - KEEP_CLOSED)
-        )
-        if row.over or row.person_oid not in there
-    ]
+    closed = db.scalars(
+        select(InventoryExit).where(InventoryExit.closed_at < now - KEEP_CLOSED)
+    ).all()
+    there = {
+        oid for oid, found in find(db, {row.person_oid for row in closed}).items() if found.kinds()
+    }
+    there.update(
+        db.scalars(select(InventoryLoan.person_oid).where(InventoryLoan.returned_on.is_(None)))
+    )
+    old = [row for row in closed if row.over or row.person_oid not in there]
     for row in old:
         db.delete(row)
     gone = {row.person_oid for row in old} - there

@@ -5,6 +5,8 @@ Bereich vorkommt. Einzelheiten (Geräte, Pakete, Nutzerlisten) gibt es nur zum e
 von den anderen Teilen steht dort nur, ob sie erledigt sind. Audit ohne Namen.
 """
 
+import unicodedata
+from collections.abc import Collection
 from datetime import datetime
 from typing import Annotated
 
@@ -75,17 +77,23 @@ EDIT: dict[str, tuple[str, ...]] = {
 }
 # Wer den ganzen Austritt schließen oder wieder öffnen darf
 DECIDE = (Role.INVENTORY_EDITOR, Role.LICENSE_MANAGER)
+# Hängt nur Software an der Person, sehen ihn die anderen gar nicht
+DECIDE_SOFTWARE = (*DECIDE, Role.SOFTWARE_MANAGER)
 
 Reader = Annotated[CurrentUser, Depends(require_roles(*INVENTORY, *LICENSES, *SOFTWARE_ROLES))]
 PositionEditor = Annotated[CurrentUser, Depends(require_roles(*EDIT[POSITION]))]
 QuotaEditor = Annotated[CurrentUser, Depends(require_roles(*EDIT[QUOTA]))]
 SoftwareEditor = Annotated[CurrentUser, Depends(require_roles(*EDIT[SOFTWARE]))]
-Decider = Annotated[CurrentUser, Depends(require_roles(*DECIDE))]
+Decider = Annotated[CurrentUser, Depends(require_roles(*DECIDE_SOFTWARE))]
 
 
 def allowed(user: CurrentUser, rules: dict[str, tuple[str, ...]]) -> set[str]:
     """Teile, die ``user`` nach ``rules`` sehen bzw. erledigen darf."""
     return {kind for kind, roles in rules.items() if user.has_any_role(*roles)}
+
+
+def can_decide(user: CurrentUser, parts: Collection[str]) -> bool:
+    return user.has_any_role(*(DECIDE_SOFTWARE if set(parts) == {SOFTWARE} else DECIDE))
 
 
 class PartState(BaseModel):
@@ -101,6 +109,7 @@ class ExitSummary(BaseModel):
     reason: str
     since: datetime
     state: str
+    # Grund bei „Kein Austritt“, nur für alle, die ihn eintragen dürfen
     note: str
     parts: list[PartState]
     # Etwas Offenes, das diese Person erledigen darf
@@ -166,6 +175,8 @@ class ReasonIn(BaseModel):
         value = single_line(value)
         if not value:
             raise ValueError("Darf nicht leer sein")
+        if any(unicodedata.category(char) == "Cf" for char in value):
+            raise ValueError("Darf keine unsichtbaren Zeichen enthalten")
         return value
 
 
@@ -184,7 +195,7 @@ def _summary(row: InventoryExit, parts: dict[str, bool], user: CurrentUser) -> E
         reason=row.reason,
         since=row.since,
         state=state,
-        note=row.note,
+        note=row.note if can_decide(user, parts) else "",
         parts=[PartState(kind=kind, done=done) for kind, done in parts.items()],
         mine=state == EXIT_OPEN and any(kind in can for kind, done in parts.items() if not done),
         closed_at=row.closed_at,
@@ -272,7 +283,7 @@ def exit_out(db: Session, row: InventoryExit, user: CurrentUser) -> ExitOut:
         **summary.model_dump(),
         details=[part_out(kind, done) for kind, done in parts.items()],
         closed_by=row.closed_by,
-        can_decide=user.has_any_role(*DECIDE),
+        can_decide=can_decide(user, parts),
         positions=_positions(db, row, found) if POSITION in can_read else [],
         returns=(
             exit_returns(db, row.person_oid, row.since)
@@ -413,6 +424,11 @@ def remove_from_software(
     return _done(db, request, user, row, "software", {"listen": count})
 
 
+def _may_decide(user: CurrentUser, row: InventoryExit, found: Found | None) -> None:
+    if not can_decide(user, evaluate(row, found)):
+        raise HTTPException(status_code=403, detail="Dafür fehlt dir die Berechtigung.")
+
+
 @router.post("/{exit_id}/none")
 def no_exit(
     request: Request, exit_id: ObjectId, body: ReasonIn, user: Decider, db: DbDep
@@ -420,6 +436,7 @@ def no_exit(
     """Kein Austritt, z. B. längere Abwesenheit: schließen, bis Entra das Konto löscht."""
     row = _running(db, exit_id, user)
     found = find(db, [row.person_oid])[row.person_oid]
+    _may_decide(user, row, found)
     settle(row, found, now_utc())
     if row.state != EXIT_OPEN:
         raise _conflict("Der Austritt ist schon abgeschlossen.")
@@ -434,6 +451,7 @@ def reopen(request: Request, exit_id: ObjectId, user: Decider, db: DbDep) -> Exi
     """Doch ein Austritt: wieder öffnen, mit der Rückgabe der Geräte."""
     lock_changes(db)
     row = _load(db, exit_id, user)
+    _may_decide(user, row, None)
     if row.state != EXIT_NONE or row.over or running(db, row.person_oid) is not row:
         raise _conflict("Nur „Kein Austritt“ lässt sich wieder öffnen.")
     row.state, row.note, row.closed_at, row.closed_by = EXIT_OPEN, "", None, ""

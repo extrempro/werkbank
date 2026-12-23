@@ -15,6 +15,7 @@ from tests.test_inventory_entra import FakeEntra, person, sync
 from tests.test_m365_api import ORIGIN, client_for
 from werkbank.core.models import AuditLog
 from werkbank.core.sessions import now_utc
+from werkbank.modules.inventory.entra_sync import run_entra_sync
 from werkbank.modules.inventory.models import (
     InventoryDepartment,
     InventoryEvent,
@@ -239,7 +240,7 @@ def test_single_messages_are_quiet_while_open(db: Session) -> None:
     # Auch ohne Stelle kein „Konto ohne Stelle“, solange der Austritt läuft
     post(client, row, "position/free", position_id=lic.inventory_position_id)
     assert without_position(db) == [] and compute(db) == []
-    post(client, row, "none", reason="Elternzeit")
+    post(client, row, "none", reason="Kommt zurück")
     db.expire_all()
     assert [item.oid for item in without_position(db)] == [OID]
     assert {item.kind for item in compute(db)} == {"deaktiviert", "ohne_stelle"}
@@ -296,8 +297,8 @@ def test_no_exit_with_reason(db: Session) -> None:
     client = client_for(["Bestand.Editor"], "austritt-bestand")
     assert post(client, row, "none", reason="").status_code == 422
     assert post(client, row, "none", reason="Zeile\nzwei").status_code == 422
-    body = post(client, row, "none", reason="Elternzeit").json()
-    assert (body["state"], body["note"], body["mine"]) == ("kein_austritt", "Elternzeit", False)
+    body = post(client, row, "none", reason="Kommt zurück").json()
+    assert (body["state"], body["note"], body["mine"]) == ("kein_austritt", "Kommt zurück", False)
     # Die Rückgabe entfällt, und der nächste Abgleich legt keine neue an
     sync(db, entra)
     db.expire_all()
@@ -311,8 +312,8 @@ def test_no_exit_with_reason(db: Session) -> None:
     states = select(InventoryReturn.state).order_by(InventoryReturn.id)
     assert db.scalars(states).all() == ["entfallen", "offen"]
 
-    # Elternzeit galt dem deaktivierten Konto; wird es gelöscht, ist es doch ein Austritt
-    post(client, row, "none", reason="Elternzeit")
+    # Der Grund galt dem deaktivierten Konto; wird es gelöscht, ist es doch ein Austritt
+    post(client, row, "none", reason="Kommt zurück")
     del entra.people[OID]
     sync(db, entra)
     row = the_exit(db)
@@ -381,7 +382,7 @@ def test_rights_and_details(db: Session) -> None:
         "position/keep": {"position_id": spot.id},
         "quotas/remove": {},
         "software/remove": {},
-        "none": {"reason": "Elternzeit"},
+        "none": {"reason": "Kommt zurück"},
         "reopen": {},
     }
     for role in ("Bestand.Reader", "Lizenzen.Leser", "Software.Reader"):
@@ -474,3 +475,123 @@ def test_parallel_steps_and_sync(db: Session) -> None:
     sync(db, entra)
     assert db.scalar(select(func.count()).select_from(InventoryReturn)) == 1
     assert db.scalar(select(func.count()).select_from(InventoryExit)) == 1
+
+
+def test_freed_position_keeps_the_return_open(db: Session) -> None:
+    """Die Geräte sollen nicht still auf die Nachfolge übergehen, wenn es kein Austritt war."""
+    spot = place(db, devices=2)
+    entra = leave(db)
+    row = the_exit(db)
+    client = client_for(["Bestand.Editor"], "austritt-bestand")
+    post(client, row, "position/free", position_id=spot.id)
+    assert post(client, row, "none", reason="Kommt zurück").status_code == 200
+    db.expire_all()
+    assert db.scalars(select(InventoryReturn.state)).all() == ["offen"]
+    body = post(client, row, "reopen").json()
+    assert parts(body)["geraete"] is False
+    spot.person_oid, spot.person_name = NEXT, "Nils Nachfolge"
+    db.commit()
+    entra.people[OID] = person(OID, "Pia Beispiel", "pia@example.com")
+    sync(db, entra)
+    assert db.scalars(select(InventoryReturn.state)).all() == ["offen"]
+
+
+def test_reason_is_only_for_those_who_decide(db: Session) -> None:
+    place(db, devices=0)
+    in_software(db)
+    leave(db)
+    row = the_exit(db)
+    editor = client_for(["Bestand.Editor"], "austritt-bestand")
+    for hidden in ("\u200b", "a\u202eb"):
+        assert post(editor, row, "none", reason=hidden).status_code == 422
+    assert post(editor, row, "none", reason="Kommt zurück").status_code == 200
+    for role in ("Software.Manager", "Bestand.Reader", "Lizenzen.Leser"):
+        client = client_for([role], f"austritt-{role}")
+        assert client.get(f"{BASE}/{row.id}").json()["note"] == ""
+        assert client.get(BASE).json()["exits"][0]["note"] == ""
+
+
+def test_software_only_exit_belongs_to_software(db: Session) -> None:
+    in_software(db)
+    leave(db)
+    row = the_exit(db)
+    event = next(
+        item
+        for item in inventory_notifications(db, make_settings(), now_utc())
+        if item.kind == "bestand.austritt_neu"
+    )
+    assert event.roles == ("Software.Manager",)
+    editor = client_for(["Bestand.Editor"], "austritt-bestand")
+    assert post(editor, row, "none", reason="x").status_code == 404
+    manager = client_for(["Software.Manager"], "austritt-software")
+    assert manager.get(f"{BASE}/{row.id}").json()["can_decide"] is True
+    assert post(manager, row, "none", reason="Kommt zurück").json()["note"] == "Kommt zurück"
+    assert post(manager, row, "reopen").json()["state"] == "offen"
+
+
+def test_no_exit_is_forgotten_after_a_year(db: Session) -> None:
+    spot = place(db, devices=0)
+    entra = leave(db)
+    row = the_exit(db)
+    post(client_for(["Bestand.Editor"], "austritt-bestand"), row, "none", reason="Kommt zurück")
+    db.expire_all()
+    spot.person_oid, spot.person_name = None, ""
+    row.closed_at = now_utc() - timedelta(days=366)
+    db.commit()
+    sync(db, entra)
+    assert db.scalars(select(InventoryExit)).all() == []
+    assert db.get(InventoryPersonState, OID) is None
+
+
+def test_finished_exit_with_a_new_license_still_closes(db: Session) -> None:
+    spot = place(db, devices=0)
+    entra = leave(db)
+    row = the_exit(db)
+    client = client_for(EVERYTHING, "austritt-alle")
+    assert (
+        post(client, row, "position/free", position_id=spot.id).json()["state"] == "abgeschlossen"
+    )
+    licensed(db)
+    assert client.get(f"{BASE}/{row.id}").json()["state"] == "offen"
+    entra.people[OID] = person(OID, "Pia Beispiel", "pia@example.com")
+    sync(db, entra)
+    assert client.get(f"{BASE}/{row.id}").json()["state"] == "abgeschlossen"
+    db.expire_all()
+    assert row.over is True
+
+
+def test_deleted_account_reopens_a_kept_position(db: Session) -> None:
+    spot = place(db, devices=0)
+    entra = leave(db)
+    row = the_exit(db)
+    client = client_for(["Bestand.Editor"], "austritt-bestand")
+    assert (
+        post(client, row, "position/keep", position_id=spot.id).json()["state"] == "abgeschlossen"
+    )
+    del entra.people[OID]
+    sync(db, entra)
+    assert client.get(f"{BASE}/{row.id}").json()["state"] == "offen"
+
+
+def test_sync_reads_positions_after_asking_entra(db: Session) -> None:
+    """Während Entra antwortet, wechselt die Stelle zu einer Person, die ebenfalls geht."""
+    spot = place(db, devices=0)
+    other = place(db, "AT-2", NEXT, devices=0)
+    entra = FakeEntra()
+    entra.people[OID] = person(OID, "Pia Neu", "pia.neu@example.com")
+    entra.people[NEXT] = person(NEXT, "Nils Nachfolge", "nils@example.com", enabled=False)
+    engine = db.get_bind()
+
+    def slow(oid: str) -> Any:
+        with Session(engine) as own:
+            row = own.get(InventoryPosition, spot.id)
+            assert row is not None
+            row.person_oid, row.person_name = NEXT, "Nils Nachfolge"
+            own.commit()
+        return entra(oid)
+
+    run_entra_sync(db, slow)
+    db.expire_all()
+    assert (spot.person_oid, spot.person_name) == (NEXT, "Nils Nachfolge")
+    assert the_exit(db).person_oid == NEXT
+    assert other.person_oid == NEXT
