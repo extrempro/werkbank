@@ -40,6 +40,20 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.307.8",
+    date: "2026-12-23",
+    summary: "Abstände sind jetzt in der ganzen Werkbank einheitlich.",
+    sections: [
+      {
+        area: "Überall",
+        entries: [
+          "Kopfzeile, Seitenmenü, Filter, Formulare, Dialoge, Rückmeldungen, Dateiauswahl und Mehrfachaktionen folgen jetzt denselben Abstandsstufen wie der Rest der Werkbank.",
+          "Bei leisen Knöpfen und Zurück-Links steht das Symbol etwas näher am Text, so wie bei allen anderen Knöpfen.",
+        ],
+      },
+    ],
+  },
+  {
     version: "0.307.7",
     date: "2026-12-23",
     summary: "In vielen weiteren Bereichen sind Abstände einheitlicher.",
