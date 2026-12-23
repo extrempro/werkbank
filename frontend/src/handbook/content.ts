@@ -2639,7 +2639,7 @@ export const AREAS: readonly Area[] = [
               },
               {
                 kind: "text",
-                text: "Im Grundriss steht am Raum nur die Nummer. Zeigst du mit der Maus auf einen Raum, siehst du den ganzen Namen, die Nutzung und die belegten Arbeitsplätze. Ein Punkt ist ein belegter Arbeitsplatz oder ein Pool-Arbeitsplatz, ein Ring ein freier. Mit „Arbeitsplätze zeigen“ blendest du sie aus und wieder ein; dein Browser merkt sich die Wahl.",
+                text: "Im Grundriss steht am Raum nur die Nummer. Zeigst du mit der Maus auf einen Raum, siehst du den ganzen Namen, die Nutzung und die belegten Arbeitsplätze. Ein Punkt ist ein belegter Arbeitsplatz oder ein Pool-Arbeitsplatz, ein Ring ein freier. Mit „Arbeitsplätze zeigen“ blendest du sie aus und wieder ein, mit „Raumnummern zeigen“ die Schilder, zum Beispiel wenn die Nummern schon im Grundriss stehen. Dein Browser merkt sich die Wahl.",
               },
               {
                 kind: "hint",
@@ -2655,10 +2655,16 @@ export const AREAS: readonly Area[] = [
                   "Eine neue Stadt legst du unten im Baum unter „Neue Stadt“ an. Den Standort legst du in der Stadt an, den Gebäudeabschnitt im Standort und die Etage im Abschnitt, jeweils rechts unter „Neuer …“.",
                   "Tippe in der Etage auf „Etage bearbeiten“ und zieh bei „Grundriss hochladen“ ein Bild (PNG, JPEG oder WebP) auf die Fläche oder wähle es aus. Dort benennst du die Etage auch um, änderst die Reihenfolge oder löschst sie.",
                   "Liegt der Grundriss quer oder auf dem Kopf, wählst du dort unter „Ausrichtung des Grundrisses“, wie er gedreht wird: 90° nach rechts, auf den Kopf oder 90° nach links. Räume und Plätze drehen mit, die Namen bleiben waagerecht. Das Bild selbst ändert sich nicht, „Wie hochgeladen“ stellt es zurück.",
-                  "Tippe auf „Räume bearbeiten“ und zieh auf freier Fläche ein Rechteck auf. Trag danach den Namen des Raums ein und tippe auf „Raum anlegen“.",
-                  "Räume verschiebst du durch Ziehen; der Griff unten rechts ändert die Größe. Ohne Maus wählst du den Raum und trägst die Lage in Prozent ein.",
+                  "Tippe auf „Räume bearbeiten“. Der Grundriss öffnet sich über den ganzen Bildschirm. Mit zwei Fingern, dem Trackpad oder „+“ und „−“ zoomst du heran.",
+                  "Für gerade Räume wählst du „Rechteck“ und tippst zwei gegenüberliegende Ecken an oder ziehst es auf. Für schräge oder verwinkelte Räume wählst du „Ecken“, tippst sie der Reihe nach an und dann auf „Raum schließen“.",
+                  "Prüf die vorgeschlagene Nummer, trag auf Wunsch die Nutzung ein und tippe auf „Raum anlegen“.",
+                  "Zum Ändern wählst du unter „Auswählen“ erst den Raum. Dann ziehst du ihn oder seine Punkte. Genauer geht es mit den Feinschritten oder Pfeiltasten, auch für eine einzelne Ecke. „Ecken einzeln ändern“ macht aus einem Rechteck einen Raum mit freien Ecken; tippst oder ziehst du einen kleinen Punkt in der Mitte einer Seite, entsteht eine neue Ecke.",
                   "Tippe auf „Fertig“.",
                 ],
+              },
+              {
+                kind: "hint",
+                text: "Jede Änderung wird sofort gespeichert. „Rückgängig“ nimmt sie zurück, solange du die Räume bearbeitest. Räume rasten an ihren Nachbarn ein; mit dem Häkchen „Einrasten“ schaltest du das aus. Änderst du die Größe eines Raums, bleiben die Arbeitsplätze im Grundriss an ihrer Stelle, und du bekommst einen Hinweis, wenn einer danach außerhalb liegt; verschiebst du ihn, wandern sie mit.",
               },
               {
                 kind: "text",

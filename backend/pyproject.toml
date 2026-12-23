@@ -4,20 +4,20 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "werkbank"
-version = "0.312.0"
+version = "0.314.0"
 description = "Werkbank - Open-Source-Plattform für IT-Abteilungen"
 license = "MIT"
 requires-python = ">=3.14"
 dependencies = [
-    "fastapi>=0.165.2",
-    "uvicorn[standard]>=0.56.0",
+    "fastapi>=0.168.1",
+    "uvicorn[standard]>=0.57.0",
     "pydantic>=2.14.4",
     "pydantic-settings>=2.16.4",
     "sqlalchemy>=2.1.10",
     "alembic>=1.20.1",
-    "psycopg[binary]>=3.3.9",
-    "msal>=1.39.0",
-    "cryptography>=50.0.2",
+    "psycopg[binary]>=3.3.10",
+    "msal>=1.40.0",
+    "cryptography>=51.0.1",
     "httpx>=0.29.0",
     # Gemeinsames Dokument der Live-Bearbeitung in der Dokumentation (Yjs-kompatibel, MIT)
     "pycrdt>=0.14.13",
@@ -26,7 +26,7 @@ dependencies = [
 [project.optional-dependencies]
 dev = [
     "pytest>=9.2.0",
-    "ruff>=0.17.6",
+    "ruff>=0.17.7",
     "mypy>=2.4.1",
 ]
 

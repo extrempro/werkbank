@@ -1,7 +1,10 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, type Page } from "@playwright/test";
 import { BASE_URL, expectNoA11yViolations, loginAs } from "./helpers";
+import { test } from "./shared";
 
 const ORIGIN = new URL(BASE_URL).origin;
+
+test.use({ shared: "zabbix" });
 const ADMIN_ROLES = ["Monitoring.Reader", "Monitoring.Admin"];
 
 /* Monitoring-Bereiche: Ohne Bereiche gilt das alte Verhalten, das die übrigen Monitoring-Tests

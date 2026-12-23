@@ -2,16 +2,16 @@
 
 Rückweg: Die eingetragenen Zahlen gehen verloren; Nutzerlisten sind nicht betroffen.
 
-Revision ID: 0163
-Revises: 0162
+Revision ID: 0164
+Revises: 0163
 Erstellt: 2026-12-23
 """
 
 import sqlalchemy as sa
 from alembic import op
 
-revision: str = "0163"
-down_revision: str | None = "0162"
+revision: str = "0164"
+down_revision: str | None = "0163"
 branch_labels = None
 depends_on = None
 
