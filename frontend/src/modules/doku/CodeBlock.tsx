@@ -10,8 +10,8 @@ import { createLowlight } from "lowlight";
 import { Icon } from "../../components/Icon";
 import { InfoTip } from "../../components/InfoTip";
 import { renderDiagram, type DiagramResult } from "./mermaid";
-// Version von highlight.js (package.json): lowlight 3.3.0 lässt nur ~11.11.0 zu, deshalb 11.11.x
-// statt der neueren 11.12. Anheben, sobald eine neue lowlight-Version höhere Versionen erlaubt.
+// Die Sprachen kommen aus dem highlight.js in package.json, der Kern aus dem, das lowlight selbst
+// mitbringt (lowlight 3.3.0 lässt nur ~11.11.0 zu).
 import bash from "highlight.js/lib/languages/bash";
 import css from "highlight.js/lib/languages/css";
 import diff from "highlight.js/lib/languages/diff";
@@ -64,14 +64,24 @@ const registered = createLowlight({
   yaml,
 });
 
-/** Ohne gewählte Sprache bleibt der Code einfarbig: kein automatisches Raten. */
+/** Bis zu dieser Länge (Zeichen) wird ein Block eingefärbt; länger bleibt er einfarbig. */
+export const HIGHLIGHT_MAX = 20_000;
+
+const plain: typeof registered.highlightAuto = (value) => ({
+  type: "root",
+  children: [{ type: "text", value }],
+  data: { language: undefined, relevance: 0 },
+});
+
+/**
+ * Ohne gewählte Sprache bleibt der Code einfarbig: kein automatisches Raten. Sehr lange Blöcke
+ * ebenso, damit die Seite beim Lesen und Tippen flüssig bleibt.
+ */
 const lowlight: typeof registered = {
   ...registered,
-  highlightAuto: (value: string) => ({
-    type: "root",
-    children: [{ type: "text", value }],
-    data: { language: undefined, relevance: 0 },
-  }),
+  highlight: (language, value, options) =>
+    value.length > HIGHLIGHT_MAX ? plain(value) : registered.highlight(language, value, options),
+  highlightAuto: plain,
 };
 
 /** Bekannte Sprache des Blocks, sonst "" (Text). */

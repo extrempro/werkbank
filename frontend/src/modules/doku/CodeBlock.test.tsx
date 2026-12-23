@@ -2,7 +2,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-libra
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Editor } from "@tiptap/react";
 import { DokuEditor } from "./DokuEditor";
-import { CODE_LANGUAGES, codeLanguage } from "./CodeBlock";
+import { CODE_LANGUAGES, codeLanguage, HIGHLIGHT_MAX } from "./CodeBlock";
 import type { DocJson } from "./api";
 
 afterEach(() => {
@@ -59,6 +59,20 @@ describe("Doku: Codeblöcke", () => {
       fireEvent.change(select, { target: { value: "" } });
     });
     expect(editor.getJSON().content?.[0]?.attrs?.language).toBeNull();
+  });
+
+  it("lässt sehr lange Blöcke einfarbig, der Text bleibt vollständig", async () => {
+    const line = 'echo "hallo"\n';
+    const short = line.repeat(Math.floor(HIGHLIGHT_MAX / line.length));
+    const colored = setup(code("bash", short), false);
+    await waitFor(() => expect(colored.container.querySelector(".hljs-string")).not.toBeNull());
+    cleanup();
+
+    const long = short + line;
+    const { container } = setup(code("bash", long), false);
+    expect(await screen.findByText("Bash / Shell")).toBeVisible();
+    expect(container.querySelector(".doku-code [class^='hljs-']")).toBeNull();
+    expect(container.querySelector(".doku-code code")?.textContent).toBe(long);
   });
 
   it("zeigt beim Lesen die Sprache und kopiert den Code", async () => {

@@ -78,6 +78,7 @@ export function AmountFields({
   summaryText,
   id: amountId,
   error = null,
+  compact = false,
 }: {
   legend: string;
   value: AmountValue;
@@ -92,6 +93,8 @@ export function AmountFields({
   id?: string;
   /** Fehler zum Betrag (ersetzt den Hinweis unter den Feldern) */
   error?: string | null;
+  /** Ohne Rahmen, Umschalter und Felder in einer Zeile (Masken im Dialog) */
+  compact?: boolean;
 }) {
   const id = useId();
   const summary = summaryText ?? amountSummary(value);
@@ -108,7 +111,11 @@ export function AmountFields({
     onChange({ ...value, mode, amount });
   };
   return (
-    <fieldset className="form-wide budget-amount">
+    <fieldset
+      className={
+        compact ? "form-wide budget-amount budget-amount-compact" : "form-wide budget-amount"
+      }
+    >
       <legend className="field-label">
         {legend}
         {required && (

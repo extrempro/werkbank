@@ -13,6 +13,28 @@ import {
 
 const ORIGIN = new URL(BASE_URL).origin;
 
+/** Eine lesbare PDF mit einer Seite und erfundenem Text, für die Vorschau. */
+function samplePdf(): Buffer {
+  const text = "BT /F1 24 Tf 60 760 Td (Beispielrechnung) Tj ET";
+  const objects = [
+    "<< /Type /Catalog /Pages 2 0 R >>",
+    "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+    "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>",
+    `<< /Length ${text.length} >>\nstream\n${text}\nendstream`,
+    "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+  ];
+  let body = "%PDF-1.4\n";
+  const offsets = objects.map((object, index) => {
+    const offset = body.length;
+    body += `${index + 1} 0 obj\n${object}\nendobj\n`;
+    return String(offset).padStart(10, "0");
+  });
+  const start = body.length;
+  body += `xref\n0 6\n0000000000 65535 f \n${offsets.map((offset) => `${offset} 00000 n \n`).join("")}`;
+  body += `trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n${start}\n%%EOF\n`;
+  return Buffer.from(body, "latin1");
+}
+
 test("Budgetverwalter legt ein Konto an und plant es", async ({ page }) => {
   // Ein langer Durchlauf durch alle Seiten des Budgets; die Vorgabe von 30 Sekunden reicht nicht.
   test.setTimeout(150_000);
@@ -108,8 +130,8 @@ test("Budgetverwalter legt ein Konto an und plant es", async ({ page }) => {
     page.getByRole("heading", { level: 1, name: "Budgetposten" }),
   ).toBeVisible();
   await page.getByRole("button", { name: "Posten hinzufügen" }).click();
-  // Die Maske steht in der Ansicht rechts (schmal: allein mit „Zur Liste“).
-  const itemForm = page.getByRole("region", { name: "Posten hinzufügen" });
+  // Die Maske öffnet sich als Dialog über der Liste.
+  const itemForm = page.getByRole("dialog", { name: "Posten hinzufügen" });
   await itemForm
     .getByRole("textbox", { name: /^Bezeichnung/ })
     .fill(`Posten ${number}`);
@@ -127,8 +149,8 @@ test("Budgetverwalter legt ein Konto an und plant es", async ({ page }) => {
   // Einmalig im laufenden Jahr schlägt die Werkbank „Ungeplant“ vor; dieser Posten ist eingeplant.
   await itemForm
     .getByRole("group", { name: /^Planart/ })
-    .getByRole("radio", { name: /^Geplant zusätzlich/ })
-    .check();
+    .getByRole("button", { name: "Geplant zusätzlich" })
+    .click();
   // Tags stehen sichtbar in der Maske.
   await itemForm
     .getByRole("group", { name: "Tags" })
@@ -239,7 +261,7 @@ test("Budgetverwalter legt ein Konto an und plant es", async ({ page }) => {
     page.getByRole("heading", { level: 1, name: "Rechnungen" }),
   ).toBeVisible();
   await page.getByRole("button", { name: "Rechnung erfassen" }).click();
-  const invoiceForm = page.getByRole("region", { name: "Rechnung erfassen" });
+  const invoiceForm = page.getByRole("dialog", { name: "Rechnung erfassen" });
   // Erst der Rechnungssteller; seine Posten stehen dann oben in der Auswahl.
   await pickFromList(
     invoiceForm,
@@ -750,8 +772,8 @@ test("Rechnung aus einem Posten und aus der Auswahl erfassen", async ({
   // Am Posten: die Maske ist mit Partner, Posten und offenem Rest vorbelegt.
   await page.goto(`/budget/posten/${items[0].id}`);
   const pane = page.getByRole("region", { name: `Wartung ${suffix}` });
-  await pane.getByRole("link", { name: "Rechnung erfassen" }).click();
-  const form = page.getByRole("region", { name: "Rechnung erfassen" });
+  await pane.getByRole("button", { name: "Rechnung erfassen" }).click();
+  const form = page.getByRole("dialog", { name: "Rechnung erfassen" });
   await expect(
     form.getByText(`Aus dem Posten ${items[0].number} übernommen`),
   ).toBeVisible();
@@ -760,6 +782,29 @@ test("Rechnung aus einem Posten und aus der Auswahl erfassen", async ({
     form.getByRole("button", { name: /^Rechnungssteller ändern/ }),
   ).toBeVisible();
   await expectNoA11yViolations(page);
+  // Der Beleg liegt schon beim Erfassen daneben: Datei wählen, Vorschau ansehen.
+  await form.getByLabel(/^Beleg \(PDF/).setInputFiles({
+    name: "Beleg Test.pdf",
+    mimeType: "application/pdf",
+    buffer: samplePdf(),
+  });
+  const preview = form.getByRole("button", { name: "Vorschau", exact: true });
+  if ((await preview.getAttribute("aria-expanded")) === "false") {
+    // Am Handy ist sie anfangs eingeklappt.
+    await preview.click();
+  }
+  await expect(
+    form.getByRole("img", { name: "Beleg Test.pdf, Seite 1 von 1" }),
+  ).toBeVisible();
+  await expectNoA11yViolations(page);
+  // Mit Eingaben fragt der Dialog vor dem Schließen nach.
+  await page.keyboard.press("Escape");
+  const question = page.getByRole("alertdialog", {
+    name: "Eingaben verwerfen?",
+  });
+  await expect(question).toBeVisible();
+  await expectNoA11yViolations(page);
+  await question.getByRole("button", { name: "Abbrechen" }).click();
   await form.getByLabel(/^Rechnungsnummer/).fill(`RE-${suffix}`);
   await form
     .getByLabel(/^Rechnungsdatum/)
@@ -769,6 +814,13 @@ test("Rechnung aus einem Posten und aus der Auswahl erfassen", async ({
     page.getByRole("status").filter({
       hasText: `RE-${suffix} ist gespeichert und wartet auf die Prüfung`,
     }),
+  ).toBeVisible();
+
+  // Der Dialog lag über der Liste; der Beleg hängt an der gespeicherten Rechnung.
+  await expect(form).toBeHidden();
+  await expect(page).toHaveURL(/\/budget\/posten/);
+  await expect(
+    page.getByRole("link", { name: /Beleg.*öffnen|PDF/ }).first(),
   ).toBeVisible();
 
   // Aus der Auswahl: eine Position je Posten.

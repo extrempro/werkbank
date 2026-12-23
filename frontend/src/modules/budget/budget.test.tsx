@@ -293,6 +293,32 @@ describe("Beträge", () => {
   });
 });
 
+const suggestion = {
+  year: 2026,
+  year_name: "2026/27",
+  invoicer_id: 1,
+  invoicer_name: "Beispiel Software GmbH",
+  lines: [
+    {
+      item_id: 11,
+      item_number: "BP-2025-003",
+      item_name: "Office-Lizenzen",
+      account_number: "6815",
+      account_name: "Softwarewartung",
+      net_cents: 200_000,
+      tax_rate_bp: 1900,
+      gross_cents: 238_000,
+      expected_net_cents: 1_000_000,
+      invoiced_net_cents: 800_000,
+      description: "Office-Lizenzen",
+      closes_item: true,
+      contract_title: null,
+      partner_id: 1,
+    },
+  ],
+  notes: [],
+};
+
 describe("Budgetposten", () => {
   it("zeigt Nummer, Status, Partner und Beträge, filtert und lädt ein anderes Jahr", async () => {
     const calls = stubFetch({
@@ -548,18 +574,62 @@ describe("Budgetposten", () => {
     expect(screen.queryByText("Mobilfunk Januar 2026")).toBeNull();
   });
 
-  it("erfasst eine Rechnung aus dem Posten und aus der Auswahl", async () => {
-    stubFetch({
+  it("trägt mehrere Posten nacheinander ein und fragt vor dem Verwerfen", async () => {
+    const calls = stubFetch({
       "GET /api/budget/overview": overview(),
       "GET /api/budget/accounts": [hardware, software],
+      "GET /api/budget/partners": [partner],
+      "POST /api/budget/items": { ...office, id: 13, number: "BP-2026-002", name: "Tastaturen" },
+    });
+    render(<ItemsPage roles={["Budget.Editor"]} />);
+    await screen.findByRole("table");
+    fireEvent.click(screen.getByRole("button", { name: "Posten hinzufügen" }));
+    const form = () => within(screen.getByRole("dialog", { name: "Posten hinzufügen" }));
+    fireEvent.change(form().getByLabelText(/^Bezeichnung/), { target: { value: "Tastaturen" } });
+    fireEvent.click(form().getByRole("radio", { name: "6815 Softwarewartung" }));
+    await pick(form(), /^Partner/, "Beispiel Software GmbH");
+    fireEvent.change(form().getByLabelText(/^Betrag netto/), { target: { value: "100,00" } });
+    fireEvent.click(form().getByRole("button", { name: "Anlegen und nächsten eintragen" }));
+    // Der Dialog bleibt offen, leer für den nächsten; die Rückmeldung steht darin.
+    expect(await screen.findByText("Tastaturen (BP-2026-002) ist gespeichert.")).toBeVisible();
+    expect(form().getByLabelText(/^Bezeichnung/)).toHaveValue("");
+    expect(calls.filter((call) => call.method === "POST")).toHaveLength(1);
+
+    // Mit Eingaben fragt der Dialog vor dem Schließen, ohne schließt er gleich.
+    fireEvent.change(form().getByLabelText(/^Bezeichnung/), { target: { value: "Mäuse" } });
+    fireEvent.click(form().getByRole("button", { name: "Abbrechen" }));
+    const question = within(screen.getByRole("alertdialog", { name: "Eingaben verwerfen?" }));
+    fireEvent.click(question.getByRole("button", { name: "Abbrechen" }));
+    expect(form().getByLabelText(/^Bezeichnung/)).toHaveValue("Mäuse");
+    fireEvent.change(form().getByLabelText(/^Bezeichnung/), { target: { value: "" } });
+    fireEvent.click(form().getByRole("button", { name: "Maske schließen" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("erfasst eine Rechnung aus dem Posten und aus der Auswahl", async () => {
+    const calls = stubFetch({
+      "GET /api/budget/overview": overview(),
+      "GET /api/budget/accounts": [hardware, software],
+      "GET /api/budget/invoices/suggestion": suggestion,
       "GET /api/budget/invoices": { year: 2026, year_name: "2026/27", years: [], entries: [] },
+      "GET /api/budget/partners": [partner],
+      "GET /api/budget/items": [office, server],
     });
     render(<ItemsPage roles={["Budget.Editor"]} selectedId={11} />);
     const pane = within(await screen.findByRole("region", { name: "Office-Lizenzen" }));
-    expect(pane.getByRole("link", { name: "Rechnung erfassen" })).toHaveAttribute(
-      "href",
-      "/budget/rechnungen?neu=1&posten=11&jahr=2026",
-    );
+    // Der Dialog öffnet sich über der Liste, vorbelegt mit dem Posten; die Seite bleibt.
+    const before = window.location.pathname;
+    fireEvent.click(pane.getByRole("button", { name: "Rechnung erfassen" }));
+    const form = within(await screen.findByRole("dialog", { name: "Rechnung erfassen" }));
+    expect(
+      calls.some((call) => call.url === "/api/budget/invoices/suggestion?items=11&year=2026"),
+    ).toBe(true);
+    expect(form.getByText("Aus dem Posten BP-2025-003 übernommen")).toBeVisible();
+    expect(form.getByLabelText(/^Betrag netto/)).toHaveValue("2000,00");
+    expect(window.location.pathname).toBe(before);
+    fireEvent.click(form.getByRole("button", { name: "Abbrechen" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(screen.getByRole("region", { name: "Office-Lizenzen" })).toBeVisible();
     fireEvent.click(screen.getByRole("button", { name: "Angezeigte wählen" }));
     const bar = within(screen.getByRole("region", { name: "Auswahl" }));
     // Sammelrechnung nur für einen Partner; die Posten hier haben verschiedene.
@@ -577,7 +647,7 @@ describe("Budgetposten", () => {
   });
 
   it("öffnet die Sammelrechnung, wenn alle Posten denselben Partner haben", async () => {
-    stubFetch({
+    const calls = stubFetch({
       "GET /api/budget/overview": overview(),
       "GET /api/budget/accounts": [hardware, software],
     });
@@ -586,8 +656,14 @@ describe("Budgetposten", () => {
     fireEvent.click(screen.getByRole("checkbox", { name: /Office-Lizenzen/ }));
     const bar = within(screen.getByRole("region", { name: "Auswahl" }));
     fireEvent.click(bar.getByRole("button", { name: "Sammelrechnung" }));
-    expect(window.location.pathname).toBe("/budget/rechnungen");
-    expect(new URLSearchParams(window.location.search).get("posten")).toBe("11");
+    await vi.waitFor(() =>
+      expect(
+        calls.some((call) => call.url === "/api/budget/invoices/suggestion?items=11&year=2026"),
+      ).toBe(true),
+    );
+    // Lässt sich der Vorschlag nicht laden, sagt die Seite das und öffnet keine leere Maske.
+    expect(await screen.findByRole("alert")).toBeVisible();
+    expect(screen.queryByRole("dialog")).toBeNull();
   });
 
   it("zeigt Lesenden kein Erfassen am Posten", async () => {
@@ -601,7 +677,7 @@ describe("Budgetposten", () => {
     expect(pane.queryByRole("link", { name: "Rechnung erfassen" })).toBeNull();
   });
 
-  it("legt einen Posten in der Maske rechts an und ändert einen", async () => {
+  it("legt einen Posten im Dialog an und ändert einen", async () => {
     const calls = stubFetch({
       "GET /api/budget/overview": overview(),
       "GET /api/budget/accounts": [hardware, software],
@@ -628,7 +704,7 @@ describe("Budgetposten", () => {
     render(<ItemsPage roles={["Budget.Editor"]} />);
     await screen.findByRole("table");
     fireEvent.click(screen.getByRole("button", { name: "Posten hinzufügen" }));
-    const form = within(screen.getByRole("region", { name: "Posten hinzufügen" }));
+    const form = within(screen.getByRole("dialog", { name: "Posten hinzufügen" }));
     fireEvent.click(form.getByRole("button", { name: "Posten anlegen" }));
     // Beim Absenden stehen alle fehlenden Angaben oben, mit Links zu den Feldern.
     const summary = () => form.getAllByRole("alert")[0] as HTMLElement;
@@ -670,7 +746,10 @@ describe("Budgetposten", () => {
     expect(form.getByText("Plan: 5.000,00 € nur für Wirtschaftsjahr 2026/27.")).toBeVisible();
     // Planart: einmalig im laufenden Jahr schlägt die Werkbank „Ungeplant“ vor.
     const planCards = form.getByRole("group", { name: /^Planart/ });
-    expect(within(planCards).getByRole("radio", { name: /^Ungeplant/ })).toBeChecked();
+    expect(within(planCards).getByRole("button", { name: "Ungeplant" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
     expect(form.getByText(/Vorschlag der Werkbank: Ungeplant/)).toBeVisible();
     // Mehrere Jahre brauchen ein Ende; dann heißt das Feld „Ab …“.
     fireEvent.click(form.getByRole("button", { name: "Mehrere Jahre" }));
@@ -685,7 +764,10 @@ describe("Budgetposten", () => {
     ).toEqual(["Bitte wählen", "2027/28"]);
     fireEvent.change(form.getByLabelText(/^Bis Wirtschaftsjahr/), { target: { value: "2027" } });
     // Über mehrere Jahre: Vorschlag Fixkosten
-    expect(within(planCards).getByRole("radio", { name: /^Fixkosten/ })).toBeChecked();
+    expect(within(planCards).getByRole("button", { name: "Fixkosten" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
     expect(plain(form.getByText(/^Plan: 5.000,00 € je Wirtschaftsjahr/).textContent)).toContain(
       "zusammen 10.000,00 €",
     );
@@ -699,6 +781,7 @@ describe("Budgetposten", () => {
     ).toEqual(["Kein Projekt", "WLAN-Erneuerung"]);
     fireEvent.click(within(projectCards).getByRole("radio", { name: "WLAN-Erneuerung" }));
     fireEvent.click(form.getByRole("button", { name: "Posten anlegen" }));
+    await vi.waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     expect(
       await screen.findByText("Zeiterfassung Lizenz (BP-2026-002) ist gespeichert."),
     ).toBeVisible();
@@ -722,7 +805,7 @@ describe("Budgetposten", () => {
     // Bearbeiten: Laufzeit und Betrag sind vorbelegt.
     fireEvent.click(await screen.findByRole("button", { name: "Server" }));
     fireEvent.click(screen.getByRole("button", { name: "Bearbeiten" }));
-    const edit = within(screen.getByRole("region", { name: "Server bearbeiten" }));
+    const edit = within(screen.getByRole("dialog", { name: "Server bearbeiten" }));
     expect(edit.getByRole("button", { name: "Einmalig" })).toHaveAttribute("aria-pressed", "true");
     expect(edit.getByLabelText(/^Betrag netto/)).toHaveValue("42017,23");
     expect(edit.getByLabelText("Steuersatz (%)")).toHaveValue("19");
@@ -1867,7 +1950,7 @@ describe("Rechnungen", () => {
     });
     render(<InvoicesPage roles={["Budget.Editor"]} />);
     fireEvent.click(await screen.findByRole("button", { name: "Rechnung erfassen" }));
-    const form = within(screen.getByRole("region", { name: "Rechnung erfassen" }));
+    const form = within(screen.getByRole("dialog", { name: "Rechnung erfassen" }));
     fireEvent.click(form.getByRole("button", { name: "Rechnung erfassen" }));
     const summary = () => form.getAllByRole("alert")[0] as HTMLElement;
     expect(summary()).toHaveTextContent("Rechnungssteller: Wähle den Rechnungssteller.");
@@ -1892,14 +1975,21 @@ describe("Rechnungen", () => {
     expect(form.getByText("Zählt für Wirtschaftsjahr 2026/27.")).toBeVisible();
     fireEvent.change(form.getByLabelText(/^Betrag netto/), { target: { value: "1.000,00" } });
     expect(plain(form.getByText(/^Brutto der Position/).textContent)).toContain("1.190,00 €");
+    // Selteneres ist eingeklappt und zählt mit, was eingetragen ist.
+    const more = form.getByRole("button", { name: "Weitere Angaben" });
+    expect(more).toHaveAttribute("aria-expanded", "false");
+    expect(form.getByLabelText(/^Brutto laut Rechnung/)).not.toBeVisible();
     fireEvent.change(form.getByLabelText(/^Brutto laut Rechnung/), { target: { value: "x" } });
     fireEvent.click(form.getByRole("button", { name: "Rechnung erfassen" }));
     expect(summary()).toHaveTextContent("Brutto laut Rechnung: Nicht lesbar.");
+    // Ein Fehler darin klappt sie auf.
+    expect(form.getByLabelText(/^Brutto laut Rechnung/)).toBeVisible();
 
     fireEvent.change(form.getByLabelText(/^Brutto laut Rechnung/), {
       target: { value: "1190,02" },
     });
     fireEvent.click(form.getByLabelText("Gehört zu einem Projekt"));
+    expect(form.getByRole("button", { name: "Weitere Angaben (2)" })).toBeVisible();
 
     // Zweite Position für einen anderen Budgetposten, mit anderem Steuersatz
     fireEvent.click(form.getByRole("button", { name: "Position hinzufügen" }));
@@ -1964,31 +2054,47 @@ describe("Rechnungen", () => {
     });
   });
 
-  const suggestion = {
-    year: 2026,
-    year_name: "2026/27",
-    invoicer_id: 1,
-    invoicer_name: "Beispiel Software GmbH",
-    lines: [
-      {
-        item_id: 11,
-        item_number: "BP-2025-003",
-        item_name: "Office-Lizenzen",
-        account_number: "6815",
-        account_name: "Softwarewartung",
-        net_cents: 200_000,
-        tax_rate_bp: 1900,
-        gross_cents: 238_000,
-        expected_net_cents: 1_000_000,
-        invoiced_net_cents: 800_000,
-        description: "Office-Lizenzen",
-        closes_item: true,
-        contract_title: null,
-        partner_id: 1,
-      },
-    ],
-    notes: [],
-  };
+  it("lädt den Beleg nach dem Speichern hoch und legt bei einem Fehler nichts doppelt an", async () => {
+    const calls = stubFetch({
+      "GET /api/budget/invoices/suggestion": suggestion,
+      ...routes,
+      "POST /api/budget/invoices": invoice({ id: 3, number: "RE-3" }),
+    });
+    const saving = globalThis.fetch;
+    vi.stubGlobal("fetch", (input: string, init?: RequestInit) =>
+      input === "/api/budget/invoices/3/document"
+        ? (calls.push({ url: input, method: init?.method ?? "GET", body: null }),
+          Promise.resolve(
+            new Response(JSON.stringify({ detail: "Die Datei ist keine PDF." }), {
+              status: 422,
+              headers: { "Content-Type": "application/json" },
+            }),
+          ))
+        : saving(input, init),
+    );
+    window.history.replaceState(null, "", "/budget/rechnungen?neu=1&posten=11&jahr=2026");
+    render(<InvoicesPage roles={["Budget.Editor"]} />);
+    const form = within(await screen.findByRole("dialog", { name: "Rechnung erfassen" }));
+    const choose = (file: File) =>
+      fireEvent.change(form.getByLabelText(/^Beleg/), { target: { files: [file] } });
+    choose(new File(["x"], "beleg.txt", { type: "text/plain" }));
+    expect(form.getByText("Der Beleg muss eine PDF-Datei sein.")).toBeVisible();
+    choose(new File(["%PDF-1.4"], "beleg.pdf", { type: "application/pdf" }));
+    expect(form.queryByText("Der Beleg muss eine PDF-Datei sein.")).toBeNull();
+    expect(form.getByText("beleg.pdf")).toBeVisible();
+    fireEvent.change(form.getByLabelText(/^Rechnungsnummer/), { target: { value: "RE-3" } });
+    fireEvent.change(form.getByLabelText(/^Rechnungsdatum/), { target: { value: "2026-11-02" } });
+    fireEvent.click(form.getByRole("button", { name: "Rechnung erfassen" }));
+    // Die Rechnung ist gespeichert: Der Dialog schließt, die Seite nennt den Fehler am Beleg.
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      /Rechnung RE-3 ist gespeichert, der Beleg aber nicht: Die Datei ist keine PDF\./,
+    );
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(
+      calls.filter((call) => call.method === "POST" && call.url === "/api/budget/invoices"),
+    ).toHaveLength(1);
+    expect(calls.some((call) => call.url === "/api/budget/invoices/3/document")).toBe(true);
+  });
 
   it("legt eine Rechnung aus einem Posten an, vorbelegt mit dem offenen Rest", async () => {
     // Der Vorschlag steht vor der Liste, weil die Routen nach dem Anfang verglichen werden.
@@ -1999,7 +2105,7 @@ describe("Rechnungen", () => {
     });
     window.history.replaceState(null, "", "/budget/rechnungen?neu=1&posten=11&jahr=2026");
     render(<InvoicesPage roles={["Budget.Editor"]} />);
-    const form = within(await screen.findByRole("region", { name: "Rechnung erfassen" }));
+    const form = within(await screen.findByRole("dialog", { name: "Rechnung erfassen" }));
     expect(
       calls.some((call) => call.url === "/api/budget/invoices/suggestion?items=11&year=2026"),
     ).toBe(true);
@@ -2049,7 +2155,7 @@ describe("Rechnungen", () => {
     });
     window.history.replaceState(null, "", "/budget/rechnungen?neu=1&posten=11,12");
     render(<InvoicesPage roles={["Budget.Editor"]} />);
-    const form = within(await screen.findByRole("region", { name: "Rechnung erfassen" }));
+    const form = within(await screen.findByRole("dialog", { name: "Rechnung erfassen" }));
     expect(await form.findByText("Aus 2 Posten übernommen")).toBeVisible();
     expect(form.getByText(/verschiedene Partner/)).toBeVisible();
     expect(form.queryByRole("button", { name: /^Rechnungssteller ändern/ })).toBeNull();
@@ -2065,7 +2171,7 @@ describe("Rechnungen", () => {
     window.history.replaceState(null, "", "/budget/rechnungen?neu=1&posten=11");
     render(<InvoicesPage roles={["Budget.Reader"]} />);
     expect(await screen.findByRole("button", { name: "RE-1" })).toBeVisible();
-    expect(screen.queryByRole("region", { name: "Rechnung erfassen" })).toBeNull();
+    expect(screen.queryByRole("dialog", { name: "Rechnung erfassen" })).toBeNull();
     expect(calls.some((call) => call.url.includes("suggestion"))).toBe(false);
   });
 
@@ -2624,12 +2730,13 @@ describe("Tags", () => {
       target: { value: "Neuer Posten" },
     });
     fireEvent.click(screen.getByRole("link", { name: /Tags verwalten/ }));
-    expect(screen.getByRole("alert")).toHaveTextContent("geht das verloren");
+    const question = () => within(screen.getByRole("alertdialog", { name: "Seite verlassen?" }));
+    expect(question().getByText(/noch nicht gespeichert/)).toBeVisible();
     expect(window.location.pathname).not.toBe("/budget/einstellungen");
-    fireEvent.click(screen.getByRole("button", { name: "Hierbleiben" }));
+    fireEvent.click(question().getByRole("button", { name: "Abbrechen" }));
     expect(screen.getByLabelText(/^Bezeichnung/)).toHaveValue("Neuer Posten");
     fireEvent.click(screen.getByRole("link", { name: /Tags verwalten/ }));
-    fireEvent.click(screen.getByRole("button", { name: "Trotzdem zu den Tags" }));
+    fireEvent.click(question().getByRole("button", { name: "Verlassen" }));
     expect(window.location.pathname).toBe("/budget/einstellungen");
     window.history.replaceState(null, "", "/");
   });

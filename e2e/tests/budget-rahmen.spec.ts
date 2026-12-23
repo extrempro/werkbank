@@ -55,7 +55,7 @@ test("Rahmen eintragen und Planart beim Anlegen vorschlagen", async ({
 
   await page.goto("/budget/posten");
   await page.getByRole("button", { name: "Posten hinzufügen" }).click();
-  const form = page.getByRole("region", { name: "Posten hinzufügen" });
+  const form = page.getByRole("dialog", { name: "Posten hinzufügen" });
   await form
     .getByRole("textbox", { name: /^Bezeichnung/ })
     .fill(`Ersatz ${suffix}`);
@@ -67,7 +67,10 @@ test("Rahmen eintragen und Planart beim Anlegen vorschlagen", async ({
     .fill("800,00");
   // Einmalig im laufenden Jahr: Vorschlag „Ungeplant“
   const plan = form.getByRole("group", { name: /^Planart/ });
-  await expect(plan.getByRole("radio", { name: /^Ungeplant/ })).toBeChecked();
+  await expect(plan.getByRole("button", { name: "Ungeplant" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
   await expect(
     form.getByText(/Vorschlag der Werkbank: Ungeplant/),
   ).toBeVisible();
