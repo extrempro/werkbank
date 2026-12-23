@@ -13,7 +13,7 @@ from typing import Any, Literal
 
 from fastapi import APIRouter, Request, status
 from pydantic import BaseModel, Field
-from sqlalchemy import delete, func, select
+from sqlalchemy import delete, func, select, update
 from sqlalchemy.orm import Session
 
 from werkbank.config import Settings
@@ -47,6 +47,7 @@ from werkbank.modules.software.models import (
     SoftwareEvidence,
     SoftwarePersonChange,
     SoftwareProjectLink,
+    SoftwareQuota,
     SoftwareUser,
 )
 from werkbank.modules.tenant.credentials import days_left, level_for
@@ -368,7 +369,7 @@ def open_points(db: Session, row: Software, user: CurrentUser) -> list[str]:
         if contract.notice_deadline:
             text += f", Kündigung spätestens {contract.notice_deadline.strftime('%d.%m.%Y')}"
         points.append(text)
-    users = sum(q.assigned for q in out.quotas)
+    users = sum(q.assigned for q in out.quotas if not q.by_number)
     if users:
         points.append(f"{users} Personen in den Nutzerlisten")
     if out.counts.open_tickets:
@@ -489,6 +490,8 @@ def clear_users(db: Session, row: Software, now: datetime) -> int:
         db.delete(user)
     db.execute(delete(SoftwareDecision).where(SoftwareDecision.quota_id.in_(quota_ids)))
     db.execute(delete(SoftwarePersonChange).where(SoftwarePersonChange.quota_id.in_(quota_ids)))
+    # Die Zahl bleibt, die Notiz ist Freitext und kann Namen enthalten
+    db.execute(update(SoftwareQuota).where(SoftwareQuota.id.in_(quota_ids)).values(used_note=""))
     row.users_cleared_at = now
     row.users_cleared_count = len(users)
     return len(users)
