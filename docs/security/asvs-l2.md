@@ -689,6 +689,21 @@ Geändert: `GET/POST /api/inventory/floors/{id}/rooms/split` (`modules/inventory
 
 **Ohne Fund geprüft:** Trennen nur `Bestand.Editor` (Leser und fremde Rollen 403, ohne Anmeldung 401), unbekannte Etage 404; CSRF mit sechs Varianten 403; Beschreibung in Suche, Auswahl und Doku-Verweisen nur mit Bestand-Rolle; Objekt-ID der Person sehen nur Rollen, die sie schon in den Stellen sehen; LIKE-Platzhalter maskiert; regulärer Ausdruck ohne auffällige Laufzeit (200 000 Eingaben); 15 Runden mit je vier parallelen Aufteilungen: genau ein Audit-Eintrag, keine doppelten Namen; Audit ohne Personendaten; Raumname und Beschreibung mit HTML nur als Text; im Browser gemerkt wird nur die Wahl „Arbeitsplätze zeigen“.
 
+## Nachprüfung vom 23.12.2026 (angemeldeter DAST-Scan in der CI)
+
+**Was geprüft wurde:** Workflow `.github/workflows/ci.yml`, Jobs „DAST (ZAP Baseline)“ und „DAST (ZAP, angemeldet)“. Keine Änderung am Code der Anwendung. Der angemeldete Scan fiel seit dem 14.12.2026 mehrfach aus, ohne einen Treffer zu melden.
+
+| # | Fund | Schwere | Stand |
+|---|---|---|---|
+| E20 | Die Ausnahme für `/auth/logout` (`globalexcludeurl`) wirkt im Browser des Client-Spiders nicht. Klickte er „Abmelden“, endete die Sitzung des Scans; der Rest lief ohne Anmeldung. Die Prüfung aus P22 hat das jedes Mal erkannt (Job rot). | mittel (Prüfung) | ✅ Das Cookie geht an jede Adresse außer `/auth/logout`. Nachgestellt mit einer Testseite vor der App: vorher Sitzung gelöscht und `/api/me` 401, nachher Sitzung vorhanden und 200 |
+| E21 | Selten endete ZAP nach etwa 30 Sekunden ohne Bericht (rc=3). Das Skript würfelt den Port von ZAP aus dem Bereich für ausgehende Verbindungen; ein belegter Port führt zu genau dieser Meldung. Ob das in den CI-Läufen die Ursache war, zeigen deren Logs nicht. | niedrig | ✅ fester Port, bei rc=3 ohne Bericht höchstens zwei neue Versuche, Fehlerzeilen aus dem Log von ZAP erscheinen im Job |
+| P184 | Unabhängiger Prüfer: Die neue Schleife wiederholte auch einen Lauf mit FAIL-Treffer (rc=1), wenn nur der Bericht fehlte; der Treffer konnte so verloren gehen. | mittel | ✅ vor dem Merge behoben: neuer Versuch nur bei rc=3 ohne Bericht, jeder andere Ausgang zählt sofort |
+| P185 | Unabhängiger Prüfer: Die 60-Sekunden-Prüfung zählte Sitzungen früherer Versuche mit. | niedrig | ✅ vor dem Merge behoben: nur die Sitzung des letzten Versuchs |
+| P186 | Unabhängiger Prüfer: ZAP schreibt das Cookie in anderer Form in sein Log als maskiert. Nichts gelangte ins Job-Log (Testsitzung auf einem Wegwerf-Runner). | niedrig | ✅ Token einzeln maskiert, Zeilen mit Einstellungen werden nicht ausgegeben |
+| P187 | Unabhängiger Prüfer: Das Cookie würde auch an fremde Hosts gesendet (schon vorher so). | Info | akzeptiert: Testsitzung, laut CSP lädt die App nichts von fremden Hosts |
+
+**Ohne Fund geprüft:** Dauer, Regeln und Ziel des Scans unverändert; FAIL-Treffer, abgeschnittener Bericht, dreimal kein Bericht und kaum benutzte Sitzung lassen den Job weiter scheitern; kein Artefakt aus dem angemeldeten Scan; Rechte des Workflows unverändert (`contents: read`).
+
 ## Nachprüfung vom 19.12.2026 (0.301.0: Zuständigkeiten an Stellen)
 
 Geändert: Zuständigkeiten hängen in der Regel an einer Stelle (`responsibilities.inventory_position_id`, Migration 0155 mit Umzug), Auswahl `choices/positions`, „Stelle zuordnen“, Mehrfachaktionen mit Stelle oder Person, Software-Ansprechpartner mit Stelle, Löschsperren für Stellen (IT-Bestand einzeln und mehrfach, Lizenzverwaltung, Personalliste) und Mitwandern beim Zusammenführen. Geprüft gegen die laufende Instanz mit allen Rollenkombinationen, dazu unabhängiger Prüfer.
