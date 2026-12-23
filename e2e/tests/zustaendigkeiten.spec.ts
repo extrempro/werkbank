@@ -88,8 +88,12 @@ test("Zuständigkeiten: Laufwerk eintragen, Hinweis, Rolle ändern, austragen, l
     .getByRole("button", { name: "Löschen" })
     .click();
   await expect(page.getByText(`${name} ist gelöscht.`)).toBeVisible();
+  await expect(row).toHaveCount(0);
+  // Ohne Einträge anderer Tests ist die Liste danach ganz leer
   await expect(
-    page.getByText("Kein Eintrag passt zu Suche und Filter."),
+    page.getByText(
+      /^(Kein Eintrag passt zu Suche und Filter\.|Es ist noch keine Software, )/,
+    ),
   ).toBeVisible();
 });
 

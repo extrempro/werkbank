@@ -11,6 +11,7 @@ import {
   expectNoA11yViolations,
   isPhone,
   loginAs,
+  personId,
   openMenu,
   chooseView,
 } from "./helpers";
@@ -31,10 +32,6 @@ async function openFacts(page: Page): Promise<void> {
   }
 }
 
-function slug(name: string): string {
-  return name.toLowerCase().replace(/\s+/g, "-");
-}
-
 /** Eigener Kontext, angemeldet mit den Rollen (für Vorbereitung über die API). */
 async function apiAs(
   browser: Browser,
@@ -43,7 +40,7 @@ async function apiAs(
 ): Promise<APIRequestContext> {
   const context = await browser.newContext({ baseURL: BASE_URL });
   const response = await context.request.post("/auth/test-login", {
-    data: { oid: slug(name), name, roles },
+    data: { oid: personId(name), name, roles },
     headers: HEADERS,
     maxRedirects: 0,
   });
@@ -58,7 +55,7 @@ async function membership(
   member = true,
 ) {
   const response = await api.post("/api/tickets/test/membership", {
-    data: { group_oid: group, oid: `test:${slug(name)}`, name, member },
+    data: { group_oid: group, oid: `test:${personId(name)}`, name, member },
     headers: HEADERS,
   });
   expect(response.ok()).toBe(true);
@@ -88,7 +85,7 @@ async function setup(browser: Browser, stamp: string): Promise<Setup> {
       admin: {
         role: "admin",
         kind: "person",
-        oid: `test:${slug(`Ina ${stamp}`)}`,
+        oid: `test:${personId(`Ina ${stamp}`)}`,
         name: `Ina ${stamp}`,
       },
     },
@@ -110,7 +107,7 @@ async function setup(browser: Browser, stamp: string): Promise<Setup> {
       admin: {
         role: "admin",
         kind: "person",
-        oid: `test:${slug(other)}`,
+        oid: `test:${personId(other)}`,
         name: other,
       },
     },
@@ -1211,7 +1208,7 @@ test("Tickets: Erfolge einschalten, Lösung zählt, Vitrine für Kolleginnen und
       expected_assignee_oid: null,
       status: "solved",
       change_assignee: true,
-      assignee_oid: `test:${slug(s.editor)}`,
+      assignee_oid: `test:${personId(s.editor)}`,
       solution: { text: "Toner getauscht.", public: false },
     },
     headers: HEADERS,

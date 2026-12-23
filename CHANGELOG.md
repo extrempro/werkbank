@@ -12,7 +12,7 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ### Tests
 
-- **E2E-Tests bei mehreren Workern:** Jeder Worker meldet eigene Testpersonen an (`personId` in `e2e/tests/helpers.ts`); vorher setzten sich parallele Tests gegenseitig die Rechte derselben Person zurück. Tests, die gemeinsamen Zustand umstellen (Budgetrahmen, FortiGate, NetBird, Zabbix-Bereiche), laufen über eine Sperre nacheinander (`e2e/tests/shared.ts`). Die Rahmen-Tests stehen in `budget-rahmen.spec.ts`.
+- **E2E-Tests bei mehreren Workern:** Jeder Worker meldet eigene Testpersonen an (`personId` in `e2e/tests/helpers.ts`); vorher setzten sich parallele Tests gegenseitig die Rechte derselben Person zurück. Tests, die gemeinsamen Zustand umstellen (Budgetrahmen, FortiGate, NetBird, Zabbix-Bereiche), laufen über eine Sperre nacheinander (`e2e/tests/shared.ts`). Die Rahmen-Tests stehen in `budget-rahmen.spec.ts`. Ein Rahmen-Test und einer der Zuständigkeiten setzen keine Daten anderer Tests mehr voraus.
 - **`CLAUDE.md`:** Hinweis auf die Zahl in `Spacing.test.ts` entfernt, die es seit 0.308.1 nicht mehr gibt.
 
 ## [0.308.1] – 2026-12-23

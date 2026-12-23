@@ -132,9 +132,8 @@ test("Übersicht zeigt Planung und Ist nach Planart", async ({ page }) => {
 
   await page.goto("/budget");
   const planning = page.getByRole("region", { name: /^Planung und Ist/ });
-  await expect(
-    planning.getByText("9.999.999,00", { exact: false }),
-  ).toBeVisible();
+  // Ganzer Text: Ist sonst nichts geplant, steht der Betrag mit „+“ auch beim Puffer
+  await expect(planning.getByText(/^9\.999\.999,00\s€$/)).toBeVisible();
   const table = planning.getByRole("table", { name: /je Planart/ });
   await expect(
     table.getByRole("rowheader", { name: /Puffer für Ungeplantes/ }),
