@@ -659,9 +659,9 @@ export const HELP = {
     text: "Was für den Posten im Geschäftsjahr erwartet ist, minus die schon erfassten Rechnungen, auch die noch zu prüfenden. Gleich ihn mit dem Beleg ab.",
     topic: ["it-budget", "rechnungen"],
   },
-  "budget.verfuegbar": {
-    term: "Verfügbar",
-    text: "Geplant minus Ist. Ein negativer Betrag heißt: mehr ausgegeben als geplant.",
+  "budget.noch-frei": {
+    term: "Noch frei",
+    text: "Geplant minus alle Rechnungen des Jahres, gebuchte und solche „zu prüfen“. Reicht der Plan nicht, steht dort, wie viel darüber liegt.",
     topic: ["it-budget", "begriffe"],
   },
   "budget.hochrechnung": {

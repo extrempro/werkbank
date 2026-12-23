@@ -99,7 +99,11 @@ export function Feedback({
     place();
     window.addEventListener("scroll", schedule, { passive: true });
     window.addEventListener("resize", schedule);
+    // Öffnet sich nach der Meldung noch ein Blatt mit fester Knopfleiste, rückt sie darüber
+    const watcher = new MutationObserver(schedule);
+    watcher.observe(document.body, { childList: true, subtree: true });
     return () => {
+      watcher.disconnect();
       if (frame) window.cancelAnimationFrame(frame);
       window.removeEventListener("scroll", schedule);
       window.removeEventListener("resize", schedule);

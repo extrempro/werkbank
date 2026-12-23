@@ -4,6 +4,24 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.315.0] – 2026-12-23
+
+### Hinzugefügt
+
+- **IT-Budget: „Buchen und weiter“** bucht nach der Rückfrage und öffnet die nächste zu prüfende Rechnung der Liste. Die Rückfrage nennt Budgetposten über dem Plan und einen fehlenden Beleg.
+- **`DetailSheet`:** optional fester Kopf mit Blättern (`paging`, ↑↓), `tools`, feste Knopfleiste (`foot`) und Breite `wide`; Regeln in `docs/design.md`. `ReviewSheet` nutzt denselben `SheetPager`.
+- **API:** `pending_cents` je Budgetposten in `GET /api/budget/overview`, `items` (Plan, Ist, „zu prüfen“ je Budgetposten) in `GET /api/budget/invoices`.
+
+### Geändert
+
+- **IT-Budget: Budgetposten und Rechnungen öffnen als Blatt von rechts** statt in der Ansicht neben der Liste. Am Posten steht „Noch frei“ (Geplant minus gebuchte und zu prüfende Rechnungen) statt „Verfügbar“ (Geplant minus Ist); an der Rechnung stehen Beleg, Wirkung auf die Posten und Verlauf. Summen in Übersicht und Statistik sind unverändert.
+- **IT-Budget:** „Löschen“ ist überall ein roter Knopf.
+
+### Behoben
+
+- **IT-Budget:** Die Rückfrage beim Buchen behauptete, die Rechnung lasse sich danach nicht mehr bearbeiten; Budgetverwalter können das.
+- **Rückmeldungen** rücken auch über eine Knopfleiste, die erst nach der Meldung erscheint.
+
 ## [0.313.0] – 2026-12-23
 
 ### Hinzugefügt
