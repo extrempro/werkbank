@@ -40,6 +40,25 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.311.1",
+    date: "2026-12-23",
+    summary: "Kleine Korrekturen bei FortiGate-Zertifikaten und langen Codeblöcken.",
+    sections: [
+      {
+        area: "IT-Monitoring",
+        entries: [
+          "Lässt sich das Zertifikat einer FortiGate nicht lesen, sagt dir das jetzt eine verständliche Meldung.",
+        ],
+      },
+      {
+        area: "Dokumentation",
+        entries: [
+          "Seiten mit sehr langen Codeblöcken bleiben flüssig: Ab 20.000 Zeichen steht der Code in einer Farbe.",
+        ],
+      },
+    ],
+  },
+  {
     version: "0.310.1",
     date: "2026-12-23",
     summary: "Am Handy verdecken die Knöpfe in Formularen kein Feld mehr.",

@@ -4,6 +4,13 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.311.1] – 2026-12-23
+
+### Behoben
+
+- **IT-Monitoring › FortiGate:** Zertifikate mit nicht lesbarem Namen ergeben beim Abrufen die Meldung „Das Gerät zeigt kein lesbares Zertifikat.“ statt eines Serverfehlers.
+- **Dokumentation:** Codeblöcke über 20.000 Zeichen bleiben einfarbig (`HIGHLIGHT_MAX`), damit Seiten mit sehr langem Code flüssig bleiben. Text und „Kopieren“ sind unverändert.
+
 ## [0.310.1] – 2026-12-23
 
 ### Behoben
