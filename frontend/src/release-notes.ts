@@ -40,6 +40,19 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.308.2",
+    date: "2026-12-23",
+    summary: "Am Handy verdecken die Knöpfe in Formularen kein Feld mehr.",
+    sections: [
+      {
+        area: "Überall",
+        entries: [
+          "In langen Formularen lag die Leiste mit „Anlegen“ und „Abbrechen“ am Handy über dem letzten Feld, zum Beispiel beim Anlegen eines Vertrags. Jetzt steht sie darunter, und du kannst alle Felder antippen.",
+        ],
+      },
+    ],
+  },
+  {
     version: "0.308.1",
     date: "2026-12-23",
     summary: "Abstände sind jetzt in der ganzen Werkbank einheitlich.",
