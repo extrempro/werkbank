@@ -1,6 +1,6 @@
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { ConfirmButton } from "./ConfirmDialog";
+import { ConfirmButton, ConfirmIconButton } from "./ConfirmDialog";
 
 afterEach(() => cleanup());
 
@@ -96,5 +96,35 @@ describe("ConfirmButton", () => {
     );
     fireEvent.click(screen.getByRole("button", { name: "Buchen" }));
     expect(screen.queryByRole("alertdialog")).toBeNull();
+  });
+});
+
+describe("ConfirmIconButton", () => {
+  it("ist ein Symbolknopf mit Beschriftung und fragt vor dem Ausführen nach", () => {
+    const run = vi.fn();
+    const remove = {
+      title: "Aus dem Projekt nehmen?",
+      text: "Lea Beispiel steht danach nicht mehr dort.",
+      action: "Entfernen",
+    };
+    render(
+      <ConfirmIconButton
+        icon="loeschen"
+        small
+        label="Lea Beispiel entfernen"
+        title="Entfernen"
+        confirm={remove}
+        onConfirm={run}
+      />,
+    );
+    const trigger = screen.getByRole("button", { name: "Lea Beispiel entfernen" });
+    expect(trigger).toHaveAttribute("title", "Entfernen");
+    expect(trigger).toHaveClass("icon-button", "icon-button-small");
+    expect(trigger).toHaveTextContent("");
+    fireEvent.click(trigger);
+    const dialog = screen.getByRole("alertdialog", { name: "Aus dem Projekt nehmen?" });
+    expect(run).not.toHaveBeenCalled();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Entfernen" }));
+    expect(run).toHaveBeenCalledTimes(1);
   });
 });
