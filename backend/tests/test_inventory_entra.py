@@ -1,4 +1,4 @@
-"""IT-Bestand: stündlicher Abgleich der Personen mit Entra und Vorgang „Person nicht mehr aktiv“."""
+"""IT-Bestand: stündlicher Abgleich der Personen mit Entra (Angaben, Rückgaben, alte Vorgänge)."""
 
 from collections.abc import Iterator
 from datetime import timedelta
@@ -12,11 +12,13 @@ from sqlalchemy.orm import Session
 
 from tests.test_admin_settings import HEADERS
 from tests.test_m365_api import client_for
+from werkbank.core.sessions import now_utc
 from werkbank.modules.inventory.entra_sync import run_entra_sync
 from werkbank.modules.inventory.loans import local_today
 from werkbank.modules.inventory.models import (
     InventoryCase,
     InventoryEvent,
+    InventoryExit,
     InventoryHardware,
     InventoryKind,
     InventoryLoan,
@@ -67,6 +69,7 @@ def db(db_session: Session) -> Iterator[Session]:
         db_session.execute(delete(InventoryHardware))
         db_session.execute(delete(InventoryPosition))
         db_session.execute(delete(InventoryPersonState))
+        db_session.execute(delete(InventoryExit))
         db_session.commit()
 
     clean()
@@ -142,73 +145,75 @@ def test_entra_sync(db: Session) -> None:
     ).first()
     assert sync(db, entra) == (0, 0)
 
-    # Deaktiviert: je Stelle und Verleih ein Vorgang, nur einmal
+    # Deaktiviert: ein Austritt für beide Stellen und den Verleih, nur einmal, kein Vorgang
     entra.people[OID] = person(OID, "Pia Beispiel", "pia@example.com", enabled=False)
-    assert sync(db, entra) == (0, 3)
+    assert sync(db, entra) == (0, 1)
     assert sync(db, entra) == (0, 0)
-    cases = person_cases(db)
-    assert {case.facts.get("position_id") for case in cases} == {first["id"], second["id"], None}
-    assert all(case.facts["reason"] == "deaktiviert" for case in cases)
-    loan_case = next(case for case in cases if case.facts.get("loan_id") == loan["id"])
-    position_case = next(case for case in cases if case.facts.get("position_id") == first["id"])
+    assert person_cases(db) == []
+    row = db.scalars(select(InventoryExit)).one()
+    assert (row.person_oid, row.reason, row.state) == (OID, "deaktiviert", "offen")
+    assert {part.kind for part in row.parts} == {"stelle", "geraete"}
+    assert db.scalars(
+        select(InventoryEvent).where(
+            InventoryEvent.position_id == second["id"],
+            InventoryEvent.text == "Pia Beispiel ist in Entra deaktiviert",
+        )
+    ).one()
 
-    # Verleih: nur „geklärt“; Stelle: kein „geklärt“
-    assert client.get(f"{BASE}/cases/{loan_case.id}").json()["options"] == ["geklaert"]
-    assert client.get(f"{BASE}/cases/{position_case.id}").json()["options"] == [
-        "frei",
-        "nachfolge",
-        "lassen",
-    ]
-    decide = f"{BASE}/cases/{loan_case.id}/decide"
-    assert client.post(decide, json={"decision": "frei"}, headers=HEADERS).status_code == 422
-    assert client.post(decide, json={"decision": "geklaert"}, headers=HEADERS).status_code == 200
-    decide = f"{BASE}/cases/{position_case.id}/decide"
-    assert client.post(decide, json={"decision": "geklaert"}, headers=HEADERS).status_code == 422
-    assert (
-        client.post(decide, json={"decision": "wieder_aktiv"}, headers=HEADERS).status_code == 422
-    )
-    assert client.post(decide, json={"decision": "lassen"}, headers=HEADERS).status_code == 200
-    assert client.get(f"{BASE}/cases/{position_case.id}").json()["options"] == []
-
-    # Wieder aktiv: offene Vorgänge schließen sich selbst
+    # Wieder aktiv: Der Austritt schließt sich, der Verleih läuft weiter
     entra.people[OID] = person(OID, "Pia Beispiel", "pia@example.com")
     assert sync(db, entra) == (0, 0)
-    decisions = {case.facts.get("position_id"): case.decision for case in person_cases(db)}
-    assert decisions == {first["id"]: "lassen", second["id"]: "wieder_aktiv", None: "geklaert"}
+    db.expire_all()
+    assert (row.state, row.over) == ("wieder_aktiv", True)
+    assert client.get(f"{BASE}/loans/{loan['id']}").json()["returned_on"] is None
 
-    # Gelöscht: neuer Zeitraum, neue Vorgänge
+    # Gelöscht: neuer Zeitraum, neuer Austritt
     del entra.people[OID]
-    assert sync(db, entra) == (0, 3)
-    fresh = [case for case in person_cases(db) if case.status == "neu"]
-    assert len(fresh) == 3 and all(case.facts["reason"] == "geloescht" for case in fresh)
-    by_position = {case.facts.get("position_id"): case for case in fresh}
+    assert sync(db, entra) == (0, 1)
+    fresh = db.scalars(select(InventoryExit).where(InventoryExit.over.is_(False))).one()
+    assert fresh.id != row.id and fresh.reason == "geloescht"
 
-    # Stelle frei machen
-    decided = client.post(
-        f"{BASE}/cases/{by_position[first['id']].id}/decide",
-        json={"decision": "frei"},
-        headers=HEADERS,
+
+@pytest.mark.db
+def test_old_cases_continue_in_the_exit(db: Session) -> None:
+    """Offene Vorgänge aus der Zeit vor den Austritten schließen sich, ihre Entscheidung gilt."""
+    entra = FakeEntra()
+    client = editor(entra)
+    places = [
+        InventoryPosition(number=f"EN-{i}", name="Technik", person_oid=OID, person_name="Pia")
+        for i in range(2)
+    ]
+    db.add_all(places)
+    since = now_utc() - timedelta(days=3)
+    db.add(InventoryPersonState(oid=OID, name="Pia", state="deaktiviert", inactive_since=since))
+    db.flush()
+    cases = [
+        InventoryCase(
+            number=f"V-EN-{i}",
+            kind="person_inaktiv",
+            title="Person nicht mehr aktiv",
+            status="fertig" if i == 0 else "neu",
+            decision="lassen" if i == 0 else "",
+            facts={"person_oid": OID, "position_id": place.id},
+        )
+        for i, place in enumerate(places)
+    ]
+    db.add_all(cases)
+    db.commit()
+    still = f"{BASE}/cases/{cases[1].id}"
+    assert client.get(still).json()["options"] == []
+    assert (
+        client.post(f"{still}/decide", json={"decision": "frei"}, headers=HEADERS).status_code
+        == 422
     )
-    assert decided.status_code == 200, decided.text
-    assert client.get(f"{BASE}/positions/{first['id']}").json()["person"] is None
 
-    # Neue Person eintragen: der Server liest sie aus Entra
-    url = f"{BASE}/cases/{by_position[second['id']].id}/decide"
-    assert client.post(url, json={"decision": "nachfolge"}, headers=HEADERS).status_code == 422
-    unknown = {"decision": "nachfolge", "person_oid": "cccccccc-2222-3333-4444-555555555555"}
-    assert client.post(url, json=unknown, headers=HEADERS).status_code == 422
-    done = client.post(url, json={"decision": "nachfolge", "person_oid": NEXT}, headers=HEADERS)
-    assert done.status_code == 200, done.text
-    position = client.get(f"{BASE}/positions/{second['id']}").json()
-    assert position["person"]["name"] == "Nils Nachfolge"
-
-    # Rückgabe schließt den Vorgang zum Verleih
-    client.post(
-        f"{BASE}/loans/{loan['id']}/return", json={"hardware_ids": [device.id]}, headers=HEADERS
-    )
-    assert by_position[None].id in {
-        case.id for case in person_cases(db) if case.decision == "zurueck"
-    }
+    entra.people[OID] = person(OID, "Pia Beispiel", "pia@example.com", enabled=False)
+    assert sync(db, entra)[1] == 1
+    assert [case.decision for case in person_cases(db)] == ["lassen", "austritt"]
+    assert client.get(still).json()["decision_label"] == "Im Austritt weiter"
+    row = db.scalars(select(InventoryExit)).one()
+    assert row.since == since
+    assert [part.kept for part in row.parts if part.kind == "stelle"] == [[places[0].id]]
 
 
 def _device_at(db: Session, position_id: int, serial: str) -> int:

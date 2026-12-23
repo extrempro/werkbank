@@ -1074,6 +1074,11 @@ export const HELP = {
     text: "Die Person sitzt im IT-Bestand auf einer Stelle in einer anderen Abteilung, als die Liste sagt. Du entscheidest jeden Wechsel selbst, weil die Geräte an der Stelle hängen.",
     topic: ["it-bestand", "personalliste"],
   },
+  "bestand.austritt": {
+    term: "Austritt",
+    text: "Alles, was an einer Person mit deaktiviertem oder gelöschtem Konto hängt, in einem Vorgang. Jeder Bereich erledigt seinen Teil, danach schließt er sich von selbst.",
+    topic: ["it-bestand", "austritte"],
+  },
   "bestand.rueckgabe-daten": {
     term: "Daten gelöscht",
     text: "Hake das an, wenn das Gerät zurückgesetzt ist, zum Beispiel über Intune, und keine Daten der Person mehr darauf sind.",
@@ -1352,6 +1357,7 @@ export const PAGE_HELP: Readonly<Record<string, readonly TopicRef[]>> = {
   ],
   "/tickets/einstellungen/email": [["tickets", "email"]],
   "/tickets/einstellungen/arbeit": [["tickets", "arbeitshilfen"]],
+  "/bestand/austritte": [["it-bestand", "austritte"]],
   "/bestand/vorgaenge": [["it-bestand", "vorgaenge"]],
   "/bestand/statistik": [["it-bestand", "statistik"]],
   "/bestand/hardware": [["it-bestand", "hardware"]],

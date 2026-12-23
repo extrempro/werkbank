@@ -146,6 +146,7 @@ describe("Navigation", () => {
       "/m365/lizenzen",
       "/m365/lizenzverwaltung/vorgaenge",
       "/m365/lizenzverwaltung/konten",
+      "/bestand/austritte",
       // Seltenes in der eingeklappten Gruppe „Lizenzen verwalten“
       "/m365/lizenzverwaltung/import",
       "/m365/lizenzverwaltung/zusammenfuehrung",
@@ -176,6 +177,7 @@ describe("Navigation", () => {
       "/m365/lizenzverwaltung/pakete",
       "/m365/lizenzen",
       "/m365/lizenzverwaltung/konten",
+      "/bestand/austritte",
     ]);
   });
 

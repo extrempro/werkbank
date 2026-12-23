@@ -11,8 +11,9 @@ export type IssueState = "vorbereitung" | "bereit" | "uebergeben" | "abgebrochen
 export type IssueFilter = "laufend" | IssueState | "alle";
 export type IssueCondition = "neuwertig" | "gebraucht" | "maengel";
 export type ConfirmMethod = "unterschrift" | "link";
-export type ReturnState = "offen" | "abgeschlossen";
-export type ReturnFilter = ReturnState | "alle";
+/** „entfallen“: von selbst angelegt, es war aber kein Austritt */
+export type ReturnState = "offen" | "abgeschlossen" | "entfallen";
+export type ReturnFilter = "offen" | "abgeschlossen" | "alle";
 export type ReturnItemState = "offen" | "zurueck" | "fehlt";
 export type ReturnCondition = "in_ordnung" | "maengel" | "defekt";
 
@@ -53,6 +54,7 @@ export const ISSUE_FILTERS: { id: IssueFilter; label: string }[] = [
 export const RETURN_STATES: Record<ReturnState, { label: string; pill: string }> = {
   offen: { label: "Offen", pill: "pill-todo" },
   abgeschlossen: { label: "Abgeschlossen", pill: "pill-ok" },
+  entfallen: { label: "Entfallen", pill: "pill-neutral" },
 };
 
 export const RETURN_FILTERS: { id: ReturnFilter; label: string }[] = [

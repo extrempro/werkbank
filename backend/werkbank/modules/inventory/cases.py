@@ -9,7 +9,7 @@ from collections.abc import Callable
 from datetime import date, datetime
 from typing import Annotated, Any, Literal
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
+from fastapi import APIRouter, HTTPException, Query, Request, status
 from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import Text, cast, func, or_, select
 from sqlalchemy.orm import Session
@@ -44,18 +44,10 @@ from werkbank.modules.inventory.models import (
     InventoryLoan,
     InventoryMonitorIgnore,
     InventoryNinjaIgnore,
-    InventoryPosition,
     InventorySyncRun,
 )
-from werkbank.modules.inventory.people import (
-    PeopleError,
-    PersonLookup,
-    get_person_lookup,
-)
-from werkbank.modules.inventory.person_change import DeviceChoices, change_person, lock_changes
 from werkbank.modules.inventory.places import room_place
 from werkbank.modules.inventory.search import escape_like
-from werkbank.modules.inventory.staff import add_staff_event
 from werkbank.modules.inventory.sync import (
     CASE_MISSING,
     CASE_MONITOR,
@@ -114,6 +106,7 @@ DECISIONS: dict[str, dict[str, str]] = {
         "zurueck": "Alles zurück",
     },
 }
+# Gibt es seit 0.318 nicht mehr neu (exits.py); für den Verlauf der erledigten Vorgänge
 DECISIONS[CASE_PERSON] = {
     "frei": "Stelle frei gemacht",
     "nachfolge": "Neue Person eingetragen",
@@ -121,9 +114,10 @@ DECISIONS[CASE_PERSON] = {
     "geklaert": "Geklärt",
     "wieder_aktiv": "Konto wieder aktiv",
     "zurueck": "Alles zurück",
+    "austritt": "Im Austritt weiter",
 }
-# Entscheidungen, die nur die Werkbank selbst trifft
-AUTOMATIC = frozenset({"wieder_da", "ersetzt", "zurueck", "wieder_aktiv"})
+# Entscheidungen, die nur die Werkbank selbst trifft (bei „Person nicht mehr aktiv“ alle)
+AUTOMATIC = frozenset({"wieder_da", "ersetzt", "zurueck"})
 PAGE_SIZE = 50
 PAGE_MAX = 200
 
@@ -212,10 +206,6 @@ class DecisionIn(BaseModel):
     hardware_id: int | None = Field(default=None, ge=1)
     # bei „verlaengert“: neues Rückgabedatum
     due_on: date | None = None
-    # bei „nachfolge“: neue Person (Objekt-ID aus Entra)
-    person_oid: str | None = Field(default=None, min_length=36, max_length=36)
-    # bei „frei“ und „nachfolge“: was je Gerät der bisherigen Person passiert
-    devices: DeviceChoices = []
 
 
 class SyncRunOut(BaseModel):
@@ -276,14 +266,9 @@ def _ref(db: Session, hardware_id: int | None) -> HardwareRef | None:
 
 def offered(row: InventoryCase) -> list[str]:
     """Entscheidungen, die zu einem offenen Vorgang passen (wie `decide_case` sie prüft)."""
-    if row.status not in OPEN_STATES:
+    if row.status not in OPEN_STATES or row.kind == CASE_PERSON:
         return []
-    options = [key for key in DECISIONS.get(row.kind, {}) if key not in AUTOMATIC]
-    if row.kind == CASE_PERSON:
-        # Zu einer Stelle: frei machen, neu besetzen, so lassen; zu einem Verleih: geklärt
-        at_position = isinstance((row.facts or {}).get("position_id"), int)
-        options = [key for key in options if (key == "geklaert") != at_position]
-    return options
+    return [key for key in DECISIONS.get(row.kind, {}) if key not in AUTOMATIC]
 
 
 def case_out(db: Session, row: InventoryCase) -> CaseOut:
@@ -546,66 +531,6 @@ def _decide_loan(
     _close(db, user, row, "geklaert", "Entschieden: geklärt")
 
 
-def _decide_person(
-    db: Session,
-    user: CurrentUser,
-    row: InventoryCase,
-    body: DecisionIn,
-    details: dict[str, object],
-    lookup: PersonLookup,
-) -> None:
-    """Person nicht mehr aktiv: Stelle frei machen, neu besetzen oder so lassen."""
-    facts = row.facts or {}
-    position_id = facts.get("position_id")
-    if not isinstance(position_id, int):
-        # Vorgang zu einem Verleih: Rückgabe trägt man beim Verleih ein
-        if body.decision != "geklaert":
-            raise _invalid("Diese Entscheidung passt nicht zum Vorgang.")
-        _close(db, user, row, "geklaert", "Entschieden: geklärt")
-        return
-    if body.decision == "geklaert":
-        raise _invalid("Diese Entscheidung passt nicht zum Vorgang.")
-    position = db.get(InventoryPosition, position_id)
-    if position is None:
-        raise _conflict("Die Stelle gibt es nicht mehr.")
-    if body.decision == "lassen":
-        _close(db, user, row, "lassen", "Entschieden: so gelassen")
-        return
-    if position.person_oid != facts.get("person_oid"):
-        raise _conflict("Die Stelle ist inzwischen anders besetzt.")
-    before = position.person_name or "unbesetzt"
-    if body.decision == "frei":
-        details["geraete"] = change_person(db, user, position, None, "", body.devices)
-        position.person_oid = None
-        position.person_name = ""
-        position.person_upn = ""
-        add_staff_event(db, user, f"Besetzung: {before} → unbesetzt", position_id=position.id)
-        _close(db, user, row, "frei", "Entschieden: Stelle frei gemacht")
-        return
-    if body.person_oid is None:
-        raise _invalid("Bitte wähle die neue Person.")
-    try:
-        person = lookup(body.person_oid.lower())
-    except PeopleError as exc:
-        raise HTTPException(
-            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail=f"Die Person lässt sich in Entra nicht nachschlagen: {exc}",
-        ) from exc
-    if person is None or not person.enabled:
-        raise _invalid("Diese Person gibt es in Entra nicht oder ihr Konto ist deaktiviert.")
-    details["geraete"] = change_person(
-        db, user, position, person.oid, person.name or person.upn, body.devices
-    )
-    position.person_oid = person.oid.lower()
-    position.person_name = (person.name or person.upn)[:200]
-    position.person_upn = person.upn[:200]
-    add_staff_event(
-        db, user, f"Besetzung: {before} → {position.person_name}", position_id=position.id
-    )
-    details["neue_person"] = person.oid
-    _close(db, user, row, "nachfolge", f"Entschieden: neu besetzt mit {position.person_name}")
-
-
 CaseState = Literal["offen", "neu", "arbeit", "fertig", "alle"]
 CaseKind = Literal["alle", "neu", "weg", "monitor", "person_inaktiv", "rueckgabe", "ueberfaellig"]
 
@@ -744,16 +669,12 @@ def decide_case(
     body: DecisionIn,
     user: Editor,
     db: DbDep,
-    lookup: Annotated[PersonLookup, Depends(get_person_lookup)],
 ) -> CaseOut:
     """Führt die Entscheidung aus und schließt den Vorgang (außer bei „prüfen“)."""
-    if body.decision == "frei":
-        # „nachfolge“ fragt erst Entra; `change_person` prüft danach, ob der Stand noch gilt
-        lock_changes(db)
     row = _case(db, case_id)
     _open(row)
     options = DECISIONS.get(row.kind, {})
-    if body.decision not in options or body.decision in AUTOMATIC:
+    if body.decision not in offered(row):
         raise _invalid("Diese Entscheidung passt nicht zum Vorgang.")
     details: dict[str, object] = {"nummer": row.number, "entscheidung": body.decision}
 
@@ -761,8 +682,6 @@ def decide_case(
         _decide_monitor(db, user, row, body, details)
     elif row.kind in (CASE_RETURN, CASE_OVERDUE):
         _decide_loan(db, user, row, body, details)
-    elif row.kind == CASE_PERSON:
-        _decide_person(db, user, row, body, details, lookup)
     elif row.kind == CASE_NEW:
         if body.decision in ("stelle", "arbeitsplatz", "lager"):
             device = _create_from_case(db, user, row, body)

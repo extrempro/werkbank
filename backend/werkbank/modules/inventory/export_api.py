@@ -47,7 +47,7 @@ ISSUE_STATES = {
     "uebergeben": "Übergeben",
     "abgebrochen": "Abgebrochen",
 }
-RETURN_STATES = {"offen": "Offen", "abgeschlossen": "Abgeschlossen"}
+RETURN_STATES = {"offen": "Offen", "abgeschlossen": "Abgeschlossen", "entfallen": "Entfallen"}
 RETURN_REASONS = {"austritt": "Konto in Entra deaktiviert", "manuell": "von Hand gestartet"}
 LOAN_STATES = {
     "geplant": "Geplant",

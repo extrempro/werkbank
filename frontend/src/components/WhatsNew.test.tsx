@@ -63,10 +63,10 @@ describe("Was ist neu", () => {
     expect(slidesFor(zustaendig, ["Bestand.Reader"])).toHaveLength(3);
     expect(slidesFor(zustaendig, ["Software.Manager"])).toHaveLength(3);
     // Netz: zwei Folien für die Netz-Rollen, die dritte nur für Admins
-    expect(WHATS_NEW.version).toBe("0.302.0");
-    expect(slidesFor(WHATS_NEW, ["Bestand.Reader"])).toHaveLength(0);
-    expect(slidesFor(WHATS_NEW, ["Netz.Reader"])).toHaveLength(2);
-    expect(slidesFor(WHATS_NEW, ["Netz.Editor", "Werkbank.Admin"])).toHaveLength(3);
+    expect(WHATS_NEW.version).toBe("0.318.0");
+    expect(slidesFor(WHATS_NEW, ["Netz.Reader"])).toHaveLength(0);
+    expect(slidesFor(WHATS_NEW, ["Software.Reader"])).toHaveLength(2);
+    expect(slidesFor(WHATS_NEW, ["Bestand.Editor", "Werkbank.Admin"])).toHaveLength(3);
   });
 
   it("blättert durch die Folien und schließt mit „Fertig“", () => {

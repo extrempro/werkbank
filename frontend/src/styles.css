@@ -23599,6 +23599,59 @@ body.is-resizing * {
 }
 
 /* Gegenüberstellung: nebeneinander, wird es eng (Handy), untereinander */
+.exit-parts {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: var(--abstand-1);
+}
+.exit-sections {
+  display: grid;
+  gap: var(--abstand-4);
+}
+.exit-part {
+  display: grid;
+  gap: var(--abstand-2);
+  padding-top: var(--abstand-3);
+  border-top: 1px solid var(--farbe-trenner);
+}
+.exit-part-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--abstand-2);
+}
+.exit-part-head h3 {
+  margin: 0;
+  margin-right: auto;
+}
+.exit-part p,
+.exit-part ul {
+  margin: 0;
+}
+.exit-list {
+  display: grid;
+  gap: var(--abstand-3);
+  padding: 0;
+  list-style: none;
+}
+.exit-list .actions {
+  margin-top: var(--abstand-1);
+}
+.exit-return {
+  display: grid;
+  gap: var(--abstand-2);
+}
+.exit-device {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--abstand-2);
+}
+.exit-none > :not(summary) {
+  margin-top: var(--abstand-2);
+}
+
 .review-compare {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));

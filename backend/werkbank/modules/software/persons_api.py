@@ -819,6 +819,45 @@ def _execute(
     audit_software(db, user, ip, "personen_entschieden", quota.software_id, details)
 
 
+def remove_everywhere(db: Session, user: CurrentUser, ip: str | None, oid: str) -> int:
+    """Austritt: nimmt die Person aus allen von Hand geführten Nutzerlisten (ohne Commit).
+
+    Kontingente, die der Gruppe folgen, ändern sich nur über Entra. Liefert die Zahl der Listen.
+    """
+    mine = select(SoftwareUser.quota_id).where(SoftwareUser.oid == oid)
+    # Erst sperren, dann lesen: Ein gleichzeitiger Vorgang an der Liste gilt dann schon
+    quotas = db.scalars(
+        select(SoftwareQuota)
+        .where(SoftwareQuota.id.in_(mine), SoftwareQuota.leader != LEADER_GROUP)
+        .order_by(SoftwareQuota.id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    ).all()
+    now = now_utc()
+    actor = actor_of(db, user)
+    count = 0
+    for quota in quotas:
+        entry = db.scalar(
+            select(SoftwareUser)
+            .where(SoftwareUser.quota_id == quota.id, SoftwareUser.oid == oid)
+            .execution_options(populate_existing=True)
+        )
+        if entry is None or quota.leader == LEADER_GROUP:
+            continue
+        record(db, quota.id, entry, "abgang", "hand", now, detail="Austritt", by=actor)
+        confirm(db, quota.id, {oid}, actor, now)
+        _forget_decisions(db, quota.id, {oid})
+        db.delete(entry)
+        details: dict[str, object] = {
+            "kontingent": quota.id,
+            "entscheidung": "austritt",
+            "personen": 1,
+        }
+        audit_software(db, user, ip, "personen_entschieden", quota.software_id, details)
+        count += 1
+    return count
+
+
 def _lock(db: Session, software_id: int, quota_id: int, target_id: int | None) -> SoftwareQuota:
     """Sperrt beide Kontingente in fester Reihenfolge, damit sich zwei Vorgänge nicht blockieren."""
     ids = sorted({quota_id, *([target_id] if target_id else [])})

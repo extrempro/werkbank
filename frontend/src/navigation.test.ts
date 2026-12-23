@@ -262,7 +262,7 @@ describe("areasFor", () => {
     expect(
       bestand?.groups.map((group) => [group.title, group.items.map((item) => item.label)]),
     ).toEqual([
-      [null, ["Vorgänge", "Statistik"]],
+      [null, ["Vorgänge", "Austritte", "Statistik"]],
       ["Bestand", ["Hardware", "Zuständigkeiten", "Stellen", "Arbeitsplätze", "Standorte"]],
       ["Ausgabe & Verleih", ["Ausgabe", "Rückgabe", "Verleih"]],
       ["Verwaltung", ["Stammdaten"]],

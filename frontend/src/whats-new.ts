@@ -30,6 +30,35 @@ export interface WhatsNewRelease {
   slides: readonly WhatsNewSlide[];
 }
 
+const AUSTRITTE: WhatsNewRelease = {
+  version: "0.318.0",
+  date: "2026-12-23",
+  slides: [
+    {
+      area: "IT-Bestand",
+      title: "Ein Austritt je Person",
+      text: "Ist ein Konto in Entra deaktiviert oder gelöscht, steht alles Offene zu der Person an einem Ort: Stelle, Geräte, Lizenz, Kontingent und Software.",
+      art: "bestand",
+      link: { to: "/bestand/austritte", label: "Zu den Austritten" },
+      roles: ["Bestand.", "Lizenzen.", "Software."],
+    },
+    {
+      area: "IT-Bestand",
+      title: "Jeder erledigt seinen Teil",
+      text: "„Für dich offen“ zeigt, wo dein Bereich noch etwas zu tun hat. Sind alle Teile erledigt, schließt sich der Austritt von selbst.",
+      art: "abgleich",
+      roles: ["Bestand.", "Lizenzen.", "Software."],
+    },
+    {
+      area: "IT-Bestand",
+      title: "Kein Austritt? Mit Grund schließen",
+      text: "Bei einer längeren Abwesenheit trägst du einen Grund ein und schließt den Austritt. Wird das Konto gelöscht, öffnet er sich wieder.",
+      art: "hinweis",
+      roles: ["Bestand.Editor", "Lizenzen.Verwaltung"],
+    },
+  ],
+};
+
 const NETZ: WhatsNewRelease = {
   version: "0.302.0",
   date: "2026-12-22",
@@ -235,6 +264,7 @@ const SOFTWARE: WhatsNewRelease = {
 
 /** Alle großen Releases mit Folien, neueste zuerst. */
 export const HIGHLIGHTS: readonly WhatsNewRelease[] = [
+  AUSTRITTE,
   NETZ,
   ZUSTAENDIGKEITEN,
   JAHRESPLANUNG,
@@ -244,7 +274,7 @@ export const HIGHLIGHTS: readonly WhatsNewRelease[] = [
 ];
 
 /** Das neueste große Release: seine Folien erscheinen nach der Anmeldung. */
-export const WHATS_NEW: WhatsNewRelease = NETZ;
+export const WHATS_NEW: WhatsNewRelease = AUSTRITTE;
 
 /** Folien eines Releases, falls es ein großes Release ist. */
 export function highlightsFor(version: string): WhatsNewRelease | null {
