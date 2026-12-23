@@ -10,15 +10,16 @@ import { usePersonScope } from "./helpers";
  * Die Sperre ist ein belegter lokaler Port. Endet ein Worker unerwartet, gibt ihn das
  * Betriebssystem frei; es bleibt nie eine alte Sperre liegen.
  */
+// Unterhalb der Ports, die Betriebssysteme für ausgehende Verbindungen vergeben
 const LOCK_PORTS = {
   // Rahmen je Geschäftsjahr
-  "budget-rahmen": 47811,
+  "budget-rahmen": 27811,
   // Erfundene FortiGate-Daten (test/sample)
-  fortigate: 47812,
+  fortigate: 27812,
   // Erfundene NetBird-Daten (test/sample) und NetBird-Bereiche
-  netbird: 47813,
+  netbird: 27813,
   // Zabbix-Bereiche: Sobald es einen gibt, sehen Personen ohne Freigabe nichts mehr
-  zabbix: 47814,
+  zabbix: 27814,
 } as const;
 
 type Shared = keyof typeof LOCK_PORTS;

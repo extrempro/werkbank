@@ -474,6 +474,17 @@ Geändert: `modules/doku/refs.py`, `content.py`, `d3_api.py`: Verweisarten `lauf
 **Ohne Fund geprüft:** Ohne IT-Rolle liefern Auflösen, Suche, Live-Baustein und Auswahl nur `allowed: false` ohne Angaben, gleich für vorhandene und nicht vorhandene Einträge; nur lesende IT-Rollen sehen die Inhalte; Rückverweise nur auf lesbare Seiten (fremde Arbeitsbereiche, Seiten mit eigenem Recht „Kein Zugriff“ fehlen); `subject` im Seiteninhalt und im Endpunkt bei Text, negativen, riesigen Zahlen, Objekten und Listen 422; JSONPath nur mit gebundenen Variablen; Suche maskiert Platzhalter; Namen und Pfade als Text (kein HTML), Links aus Zahlen gebaut; CSRF 403.
 
 
+## Nachprüfung vom 23.12.2026 (0.308.2: E2E-Tests bei mehreren Workern, Knopfleiste am Handy)
+
+Geändert: `CLAUDE.md` (Regel „Abstände“: überholter Hinweis auf eine Zahl in `Spacing.test.ts` entfernt), Versionsdateien (nur die eigene Version), E2E-Tests (`personId`, Sperre in `shared.ts`), `styles.css` (`.panel .form-actions`). Unabhängiger Prüfer gegen den Diff.
+
+| # | Fund | Schwere | Stand |
+|---|---|---|---|
+| P171 | Die Ports der Testsperre lagen im Bereich für ausgehende Verbindungen; eine zufällige Belegung hätte Tests aufgehalten. | Info | ✅ Ports darunter gewählt |
+| P172 | Die CI läuft mit einem Worker und prüft den parallelen Betrieb der E2E-Tests nicht. | Info | lokal mit 4 und 6 Workern geprüft |
+
+**Ohne Fund geprüft:** keine Regel in `CLAUDE.md` abgeschwächt; alle Rechteprüfungen (403, „Seite nicht gefunden“) in den geänderten Tests erhalten, nichts übersprungen; Sperre nur an 127.0.0.1, ohne Datenaustausch, nicht im Image; Test-Login unverändert und in Produktion gesperrt; keine internen Angaben.
+
 ## Nachprüfung vom 20.12.2026 (0.301.1: Kostenstellen in „Zusammenführung prüfen“)
 
 Geändert: `modules/inventory/position_reviews.py` („Abteilung wählen“ auch ohne Stelle, je Kostenstelle für alle offenen Vorgänge, Mehrfachaktion `abteilung`, `forget_positions`), Löschwege für Stellen (`inventory/staff.py`, `staff_bulk_api.py`, `staff_import.py`, `licensing/api.py`, `licensing/bulk_api.py`), Migration 0156 (Altfälle). Geprüft gegen die laufende Instanz, dazu unabhängiger Prüfer.
