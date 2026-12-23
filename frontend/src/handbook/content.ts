@@ -2620,7 +2620,7 @@ export const AREAS: readonly Area[] = [
               },
               {
                 kind: "hint",
-                text: "Fährst du mit der Maus über einen Platz, siehst du Stellen, Personen und Hardware des Arbeitsplatzes; ein Klick öffnet ihn. Auf Tablet und Handy öffnet das erste Antippen das Info-Fenster, das zweite den Arbeitsplatz. Die Plätze siehst du auch unter „Standorte“. Wechselt der Arbeitsplatz den Raum, entfällt der Platz und du setzt ihn neu. Den Platz setzen dürfen nur Bearbeiterinnen und Bearbeiter des IT-Bestands.",
+                text: "Fährst du mit der Maus über einen Platz, siehst du Stellen, Personen und Hardware des Arbeitsplatzes; ein Klick öffnet ihn. Auf Tablet und Handy öffnet das Antippen ein Info-Fenster; mit „Arbeitsplatz öffnen“ kommst du zum Arbeitsplatz. Die Plätze siehst du auch unter „Standorte“. Wechselt der Arbeitsplatz den Raum, entfällt der Platz und du setzt ihn neu. Den Platz setzen dürfen nur Bearbeiterinnen und Bearbeiter des IT-Bestands.",
               },
             ],
             links: [{ to: "/bestand/arbeitsplaetze", label: "Zu den Arbeitsplätzen" }],
@@ -2635,7 +2635,11 @@ export const AREAS: readonly Area[] = [
               },
               {
                 kind: "text",
-                text: "Rechts steht immer genau das, was du gewählt hast: Bei einer Stadt, einem Standort oder Abschnitt siehst du, was darunter liegt. Bei einer Etage siehst du den Grundriss und daneben die Räume: je Raum der Name, darunter Nutzung oder Beschreibung und die belegten Arbeitsplätze (freie Plätze stehen extra da), rechts die Zahl der Geräte. Über „Raum suchen“ findest du Räume nach Name, Beschreibung oder Person, über „Zeigen“ nur Räume mit freien Plätzen, mit Geräten oder ohne Geräte. Ab 13 Räumen ordnet die Werkbank sie nach dem Anfang der Raumnummer in Gruppen, zum Beispiel „Räume 200–299“; jede Gruppe lässt sich zuklappen. Wählst du einen Raum, stehen seine Angaben und Arbeitsplätze neben dem Grundriss; „Alle Räume“ führt zurück. Der Pfad über dem Titel ist anklickbar.",
+                text: "Rechts steht immer genau das, was du gewählt hast: Bei einer Stadt, einem Standort oder Abschnitt siehst du, was darunter liegt. Bei einer Etage siehst du den Grundriss und daneben oder darunter die Räume: je Raum der Name, darunter Nutzung oder Beschreibung und die belegten Arbeitsplätze (freie Plätze stehen extra da), rechts die Zahl der Geräte. Über „Raum suchen“ findest du Räume nach Name, Beschreibung oder Person, über „Zeigen“ nur Räume mit freien Plätzen, mit Geräten oder ohne Geräte. Ab 13 Räumen ordnet die Werkbank sie nach dem Anfang der Raumnummer in Gruppen, zum Beispiel „Räume 200–299“; jede Gruppe lässt sich zuklappen. Wählst du einen Raum, stehen dort seine Angaben und Arbeitsplätze, ein Klick auf die Zeile öffnet den Arbeitsplatz; „Alle Räume“ führt zurück. Der Pfad über dem Titel ist anklickbar.",
+              },
+              {
+                kind: "text",
+                text: "Im Grundriss steht am Raum nur die Nummer. Zeigst du mit der Maus auf einen Raum, siehst du den ganzen Namen, die Nutzung und die belegten Arbeitsplätze. Ein Punkt ist ein belegter Arbeitsplatz oder ein Pool-Arbeitsplatz, ein Ring ein freier. Mit „Arbeitsplätze zeigen“ blendest du sie aus und wieder ein; dein Browser merkt sich die Wahl.",
               },
               {
                 kind: "hint",
@@ -2655,6 +2659,10 @@ export const AREAS: readonly Area[] = [
                   "Räume verschiebst du durch Ziehen; der Griff unten rechts ändert die Größe. Ohne Maus wählst du den Raum und trägst die Lage in Prozent ein.",
                   "Tippe auf „Fertig“.",
                 ],
+              },
+              {
+                kind: "text",
+                text: "Steht die Nutzung noch im Namen, zum Beispiel „2.14 - Lager“, zeigt die Etage einen Hinweis. Mit „Aufteilung ansehen“ siehst du für alle Räume, was sich ändert; nach dem Bestätigen heißt der Raum „2.14“ und „Lager“ steht als Beschreibung daran. Räume, bei denen es nicht eindeutig geht, bleiben unverändert. Arbeitsplätze und Geräte bleiben, wo sie sind.",
               },
               {
                 kind: "text",
@@ -2903,20 +2911,28 @@ export const AREAS: readonly Area[] = [
             blocks: [
               {
                 kind: "text",
-                text: "Im Reiter „Nutzer & Lizenzen“ pflegst du je Kontingent die Nutzerliste: wer eine Lizenz hat. Bei Paketen wählst du oben das Kontingent. Personen suchst du in Entra und nimmst sie mit einem Klick auf; „Entfernen“ nimmt sie wieder heraus. In Entra ändert die Werkbank dabei nichts.",
+                text: "Im Reiter „Nutzer & Lizenzen“ siehst du je Kontingent, wer eine Lizenz hat und ob das zur Lizenzgruppe in Entra passt. Bei Paketen wählst du oben das Kontingent. Darunter steht, wie viele Lizenzen vergeben und frei sind, wie viele Personen zu klären sind und von wann der Abgleich ist.",
               },
               {
                 kind: "text",
-                text: "Unter „Entra-Gruppen“ trägst du die Gruppen der Software ein: Lizenzgruppen gehören zu einem Kontingent und werden mit seiner Nutzerliste abgeglichen, SSO-Gruppen zeigen, wer sich anmelden darf. Die Werkbank liest die Gruppen stündlich; „Jetzt abgleichen“ liest sie sofort.",
+                text: "Unter „Personen“ steht jede Person einmal, was zu klären ist, zuerst. „Person hinzufügen“ nimmt eine oder mehrere Personen aus Entra auf. Wer nur in der Gruppe ist, zählt erst als vergeben, wenn du die Person in die Liste aufnimmst. In Entra ändert die Werkbank nichts.",
               },
               {
                 kind: "steps",
                 items: [
-                  "Öffne unter „Abgleich mit Entra“ eine Abweichung. Sie öffnet sich als Blatt von rechts.",
-                  "Steht jemand nur in der Gruppe, nimm die Person in die Liste auf oder entferne sie in Entra aus der Gruppe.",
-                  "Steht jemand nur in der Liste oder ist das Konto deaktiviert, nimm die Person aus der Liste und in Entra aus der Gruppe.",
-                  "Ist die Abweichung gewollt, etwa für eine Vertretung, wähle „Bewusst so lassen“ und gib einen Grund an. Unter „Bewusst so gelassen“ öffnest du sie wieder.",
+                  "Wähle „Zu klären“ und öffne eine Person. Sie öffnet sich als Blatt von rechts.",
+                  "Ist sie nur in der Gruppe, nimm sie in die Liste auf oder entferne sie in Entra aus der Gruppe.",
+                  "Fehlt sie in der Gruppe, nimm sie in Entra dort auf oder hier aus der Liste. Ist ihr Konto deaktiviert, nimm sie aus der Liste.",
+                  "Ist es so gewollt, etwa für eine Vertretung, wähle „Bewusst so lassen“ und gib einen Grund an. Unter „Bewusst so gelassen“ öffnest du sie wieder.",
                 ],
+              },
+              {
+                kind: "text",
+                text: "Im Blatt änderst du auch „Seit“ und die Notiz oder verschiebst die Person in ein anderes Kontingent. Für mehrere auf einmal setzt du links die Haken: Die Leiste unten nimmt sie auf, nimmt sie aus der Liste, verschiebt sie, lässt sie bewusst so oder exportiert sie. Vorher siehst du, was sich ändert und wie viele Lizenzen danach vergeben sind.",
+              },
+              {
+                kind: "text",
+                text: "Unter „Einrichtung“ ganz unten trägst du die Entra-Gruppen ein: Lizenzgruppen gehören zu einem Kontingent, SSO-Gruppen zeigen, wer sich anmelden darf. Die Werkbank liest sie stündlich; „Jetzt abgleichen“ liest sie sofort. Lässt sich eine Lizenzgruppe nicht lesen, steht oben „nicht abgeglichen“, und niemand gilt als fehlend.",
               },
               {
                 kind: "text",

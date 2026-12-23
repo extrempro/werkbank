@@ -1,5 +1,7 @@
 """Gemeinsame Bausteine des Bereichs Software: Rechte, Prüfungen, Laden."""
 
+import re
+import unicodedata
 from typing import Annotated
 
 from fastapi import Depends, HTTPException, Path, Request, status
@@ -49,9 +51,13 @@ def load_software(db: Session, software_id: int) -> Software:
     return row
 
 
+# Zeilen- und Absatztrenner sowie Zeichen, die die Schreibrichtung umdrehen
+HIDDEN = re.compile(r"[\u2028\u2029\u202a-\u202e\u2066-\u2069]")
+
+
 def single_line(value: str) -> str:
     value = value.strip()
-    if any(ord(char) < 32 for char in value):
+    if any(unicodedata.category(char) == "Cc" for char in value) or HIDDEN.search(value):
         raise ValueError("Keine Zeilenumbrüche oder Steuerzeichen")
     return value
 

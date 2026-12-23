@@ -40,7 +40,7 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
-    version: "0.308.2",
+    version: "0.310.1",
     date: "2026-12-23",
     summary: "Am Handy verdecken die Knöpfe in Formularen kein Feld mehr.",
     sections: [
@@ -48,6 +48,73 @@ export const RELEASES: readonly Release[] = [
         area: "Überall",
         entries: [
           "In langen Formularen lag die Leiste mit „Anlegen“ und „Abbrechen“ am Handy über dem letzten Feld, zum Beispiel beim Anlegen eines Vertrags. Jetzt steht sie darunter, und du kannst alle Felder antippen.",
+        ],
+      },
+    ],
+  },
+  {
+    version: "0.310.0",
+    date: "2026-12-23",
+    summary: "Software: Unter „Nutzer & Lizenzen“ steht alles in einer Personenliste.",
+    sections: [
+      {
+        area: "IT-Bestand",
+        entries: [
+          "Nutzerliste und Abgleich mit Entra sind jetzt eine Liste. Jede Person steht einmal da, und was zu klären ist, steht oben.",
+          "Ein Klick öffnet die Person: aufnehmen, aus der Liste nehmen, in ein anderes Kontingent verschieben, bewusst so lassen, „Seit“ und Notiz ändern.",
+          "Das geht auch für mehrere Personen auf einmal. Vorher siehst du, wie viele Lizenzen danach vergeben sind.",
+          "„Person hinzufügen“ nimmt mehrere Personen auf einmal auf, und die Liste gibt es als Excel-Datei.",
+          "Entra-Gruppen und Unternehmens-App stehen unten unter „Einrichtung“. Hakt dort etwas, klappt sie von selbst auf.",
+          "Lässt sich eine Lizenzgruppe nicht lesen, steht das jetzt deutlich oben statt „Keine offenen Abweichungen“.",
+          "Die Zahl der Abweichungen in der Liste der Software zählt jede Person nur noch einmal.",
+        ],
+        images: [
+          {
+            file: "0.310.0-nutzer-vorher.webp",
+            alt: "Reiter „Nutzer & Lizenzen“ mit einzelnen Kästen für Lizenz, Entra-Gruppen, Unternehmens-App, Abgleich und Nutzerliste.",
+            label: "Vorher",
+          },
+          {
+            file: "0.310.0-nutzer-nachher.webp",
+            alt: "Reiter „Nutzer & Lizenzen“ mit dem Stand des Kontingents und darunter einer Personenliste mit Status.",
+            label: "Nachher",
+          },
+        ],
+      },
+      {
+        area: "Überall",
+        entries: [
+          "Am Handy steht die Leiste für mehrere gewählte Einträge jetzt über dem Menü unten, „Auswahl aufheben“ ist nicht mehr verdeckt.",
+        ],
+      },
+    ],
+  },
+  {
+    version: "0.309.0",
+    date: "2026-12-23",
+    summary:
+      "Der Grundriss unter Standorte ist übersichtlicher, und Arbeitsplätze öffnest du direkt.",
+    sections: [
+      {
+        area: "IT-Bestand",
+        entries: [
+          "Im Grundriss steht am Raum nur noch die Nummer. Den ganzen Namen und die Arbeitsplätze siehst du, wenn du mit der Maus darauf zeigst oder den Raum wählst.",
+          "Auf Tablet und Handy tippst du einen Arbeitsplatz an und öffnest ihn im Info-Fenster mit „Arbeitsplatz öffnen“. Am Computer genügt ein Klick.",
+          "Freie Arbeitsplätze erkennst du am Ring, belegte am Punkt. Mit „Arbeitsplätze zeigen“ blendest du sie aus und wieder ein.",
+          "Stehen Nummer und Nutzung zusammen im Namen, zum Beispiel „2.14 - Lager“, trennst du sie für die ganze Etage mit „Aufteilung ansehen“. Vorher siehst du, was sich ändert.",
+          "Die Suche findet Räume auch über ihre Beschreibung.",
+        ],
+        images: [
+          {
+            file: "0.309.0-raumplan-vorher.webp",
+            label: "Vorher",
+            alt: "Grundriss mit zehn Räumen: Nummer und Nutzung stehen groß in jedem Raum und überdecken die Arbeitsplätze.",
+          },
+          {
+            file: "0.309.0-raumplan-nachher.webp",
+            label: "Nachher",
+            alt: "Derselbe Grundriss: Je Raum steht nur die Nummer in einer Ecke, Arbeitsplätze sind Punkte oder Ringe, ein Info-Fenster zeigt den gewählten Arbeitsplatz.",
+          },
         ],
       },
     ],

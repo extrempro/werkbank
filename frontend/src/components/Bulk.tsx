@@ -18,13 +18,16 @@ export const BULK_QUEUED =
 /** So viele Beispiele zeigt die Zusammenfassung; der Rest steht als „+ N weitere“ da. */
 const SHOWN_SAMPLES = 5;
 
-export interface Selection {
-  picked: ReadonlySet<number>;
+/** Kennung einer Zeile: meist die ID, bei Personen die Objekt-ID. */
+type RowId = number | string;
+
+export interface Selection<K extends RowId = number> {
+  picked: ReadonlySet<K>;
   /** Gewählte unter den Treffern (Filter kann gewählte ausblenden) */
   count: number;
-  ids: number[];
-  has: (id: number) => boolean;
-  toggle: (id: number, on: boolean) => void;
+  ids: K[];
+  has: (id: K) => boolean;
+  toggle: (id: K, on: boolean) => void;
   /** Kopf: alle sichtbaren an oder aus */
   allVisible: boolean;
   someVisible: boolean;
@@ -36,13 +39,16 @@ export interface Selection {
 }
 
 /** Auswahl über `visible` (gezeigte Zeilen) und `matching` (alle Treffer des Filters). */
-export function useSelection(visible: readonly number[], matching: readonly number[]): Selection {
-  const [picked, setPicked] = useState<ReadonlySet<number>>(new Set());
+export function useSelection<K extends RowId = number>(
+  visible: readonly K[],
+  matching: readonly K[],
+): Selection<K> {
+  const [picked, setPicked] = useState<ReadonlySet<K>>(new Set());
   const ids = useMemo(() => matching.filter((id) => picked.has(id)), [matching, picked]);
   const allVisible = visible.length > 0 && visible.every((id) => picked.has(id));
   const someVisible = visible.some((id) => picked.has(id));
   const toggle = useCallback(
-    (id: number, on: boolean) =>
+    (id: K, on: boolean) =>
       setPicked((current) => {
         const next = new Set(current);
         if (on) {
@@ -81,13 +87,13 @@ export function useSelection(visible: readonly number[], matching: readonly numb
 }
 
 /** Leiste unter der Liste, sobald etwas gewählt ist: Zahl, Aktionen, „Auswahl aufheben“. */
-export function SelectionBar({
+export function SelectionBar<K extends RowId>({
   selection,
   total,
   noun,
   children,
 }: {
-  selection: Selection;
+  selection: Selection<K>;
   total: number;
   /** z. B. ["Stelle", "Stellen"] */
   noun: [string, string];
@@ -126,6 +132,10 @@ export interface BulkPreview {
   affected: number;
   groups: BulkGroup[];
   samples: { id: number; title: string; before: string; after: string }[];
+  /** Was danach gilt, z. B. „Danach sind 41 von 50 vergeben.“ */
+  note?: string;
+  /** Worauf man vor dem Bestätigen achten soll */
+  warning?: string;
 }
 
 const GROUP_TEXT: Record<string, { text: string; tone: string }> = {
@@ -139,12 +149,16 @@ const GROUP_TEXT: Record<string, { text: string; tone: string }> = {
 export function BulkSummary({
   preview,
   showChange = true,
+  showAll = false,
 }: {
   preview: BulkPreview;
   /** false beim Löschen: nur die Namen, ohne vorher → nachher */
   showChange?: boolean;
+  /** Alle Einträge der Vorschau zeigen, wenn der Server sie vollständig liefert */
+  showAll?: boolean;
 }) {
-  const rest = preview.affected - Math.min(preview.samples.length, SHOWN_SAMPLES);
+  const shown = showAll ? preview.samples.length : SHOWN_SAMPLES;
+  const rest = preview.affected - Math.min(preview.samples.length, shown);
   return (
     <div className="bulk-summary">
       <ul className="bulk-groups">
@@ -171,7 +185,7 @@ export function BulkSummary({
             </tr>
           </thead>
           <tbody>
-            {preview.samples.slice(0, SHOWN_SAMPLES).map((sample) => (
+            {preview.samples.slice(0, shown).map((sample) => (
               <tr key={sample.id}>
                 <th scope="row">{sample.title}</th>
                 <td>{sample.before}</td>
@@ -190,6 +204,8 @@ export function BulkSummary({
         </p>
       )}
       {rest > 0 && <p className="small">+ {rest} weitere</p>}
+      {preview.note && <p>{preview.note}</p>}
+      {preview.warning && <p className="hint-box hint-bad">{preview.warning}</p>}
     </div>
   );
 }
@@ -208,7 +224,7 @@ export interface BulkDone {
  * Zusammenfassung zeigen (beim Löschen ab BULK_TYPE_LIMIT die Zahl eintippen), ausführen und
  * die Rückmeldung geben. `ask` kommt aus `useConfirm`.
  */
-export function useBulkRun<B extends { ids: number[] }>({
+export function useBulkRun<B extends { ids: RowId[] }>({
   preview,
   apply,
   noun,
@@ -227,7 +243,7 @@ export function useBulkRun<B extends { ids: number[] }>({
   /** Nach dem Ausführen (auch im Hintergrund): Auswahl aufheben, Liste neu laden */
   onDone: (done: BulkDone) => void;
   /** „Ganze Liste als Excel“ im Dialog */
-  onExport: (ids: number[]) => void;
+  onExport: (ids: B["ids"]) => void;
   failText: string;
 }) {
   const [busy, setBusy] = useState(false);

@@ -9202,9 +9202,14 @@ td > .budget-row-actions {
   color: var(--farbe-auswahl-text);
 }
 
+/* Die Raumliste steht nur neben dem Grundriss, wenn er dabei groß genug bleibt */
+.plan-area {
+  container: plan-area / inline-size;
+}
+
 .plan-with-list {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 22rem;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--abstand-4);
   align-items: start;
 }
@@ -9214,10 +9219,16 @@ td > .budget-row-actions {
   min-width: 0;
 }
 
-/* Bei langer Raumliste bleibt der Grundriss im Blick */
-.plan-with-list > .plan-main {
-  position: sticky;
-  top: calc(var(--kopf-hoehe) + 16px);
+@container plan-area (min-width: 56rem) {
+  .plan-with-list {
+    grid-template-columns: minmax(0, 1fr) 22rem;
+  }
+
+  /* Bei langer Raumliste bleibt der Grundriss im Blick */
+  .plan-with-list > .plan-main {
+    position: sticky;
+    top: calc(var(--kopf-hoehe) + 16px);
+  }
 }
 
 /* Raumliste neben dem Grundriss: steht in voller Länge und scrollt mit der Seite */
@@ -9342,7 +9353,10 @@ td > .budget-row-actions {
 .plan-box {
   position: relative;
   width: 100%;
-  overflow: hidden;
+  /* Bezug für die Trefferfläche der Plätze; Info-Fenster dürfen unten und oben überstehen */
+  container-type: inline-size;
+  z-index: 1;
+  overflow: visible;
   border: 1px solid var(--farbe-rand-stark);
   border-radius: 8px;
   background: var(--farbe-neutral-flaeche);
@@ -9360,6 +9374,7 @@ td > .budget-row-actions {
   inset: 0;
   width: 100%;
   height: 100%;
+  border-radius: 7px;
   object-fit: fill;
   pointer-events: none;
 }
@@ -9405,12 +9420,18 @@ td > .budget-row-actions {
 .plan-draft {
   position: absolute;
   box-sizing: border-box;
-  border: 2px solid var(--farbe-primaer);
-  border-radius: 4px;
-  background: rgb(31 87 195 / 12%);
+  border: 1px solid var(--farbe-primaer);
+  border-radius: 2px;
+  background: rgb(31 87 195 / 5%);
 }
 
-.plan-room-on {
+.plan-room:hover {
+  background: rgb(31 87 195 / 16%);
+}
+
+.plan-room-on,
+.plan-room-on:hover {
+  border-width: 2px;
   border-color: var(--farbe-akzent);
   background: rgb(242 163 58 / 30%);
   outline: 2px solid var(--farbe-flaeche);
@@ -9422,26 +9443,166 @@ td > .budget-row-actions {
 }
 
 .plan-draft {
+  border-width: 2px;
   border-style: dashed;
   pointer-events: none;
 }
 
 .plan-room-button {
-  width: 100%;
-  height: 100%;
-  padding: 0.15rem 0.25rem;
+  position: absolute;
+  inset: 0;
+  padding: 0;
   overflow: hidden;
   border: 0;
   background: none;
-  color: var(--farbe-text);
   font: inherit;
-  font-size: 0.75rem;
-  font-weight: 600;
-  line-height: 1.2;
-  text-align: left;
-  text-overflow: ellipsis;
-  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.plan-edit .plan-room-button {
   cursor: inherit;
+}
+
+/* Schild mit der Raumnummer: deckend, damit der Text im Grundriss nicht durchscheint */
+.plan-tag {
+  position: absolute;
+  max-width: calc(100% - 4px);
+  padding: 0 var(--abstand-1);
+  overflow: hidden;
+  border-radius: 3px;
+  background: var(--farbe-flaeche);
+  box-shadow: 0 0 0 1px var(--farbe-rand-kontrast);
+  color: var(--farbe-text);
+  font-size: 0.75rem;
+  font-weight: 700;
+  line-height: 1.4;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.plan-tag-lo {
+  top: 2px;
+  left: 2px;
+}
+
+.plan-tag-ro {
+  top: 2px;
+  right: 2px;
+}
+
+.plan-tag-lu {
+  bottom: 2px;
+  left: 2px;
+}
+
+.plan-tag-ru {
+  right: 2px;
+  bottom: 2px;
+}
+
+/* Kleiner Plan (Handy): schmales Schild, damit die Nummer ganz zu lesen ist */
+@container (max-width: 30rem) {
+  .plan-tag {
+    max-width: none;
+    padding: 0 1px;
+    font-size: 0.625rem;
+    line-height: 1.2;
+    letter-spacing: -0.02em;
+  }
+
+  .plan-tag-lo,
+  .plan-tag-ro {
+    top: 0;
+  }
+
+  .plan-tag-lu,
+  .plan-tag-ru {
+    bottom: 0;
+  }
+
+  .plan-tag-lo,
+  .plan-tag-lu {
+    left: 0;
+  }
+
+  .plan-tag-ro,
+  .plan-tag-ru {
+    right: 0;
+  }
+}
+
+.plan-room-on .plan-tag {
+  background: var(--farbe-kopf);
+  box-shadow: none;
+  color: var(--farbe-auf-kopf);
+}
+
+.plan-split {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--abstand-2) var(--abstand-4);
+}
+
+.plan-options,
+.plan-legend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--abstand-1) var(--abstand-4);
+}
+
+.plan-options {
+  margin-bottom: var(--abstand-1);
+}
+
+.plan-dot {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--farbe-text-leise);
+}
+
+.plan-dot-free {
+  border: 2px solid var(--farbe-text-leise);
+  background: var(--farbe-flaeche);
+}
+
+/* Arbeitsplätze am Raum: ganze Zeile führt zum Arbeitsplatz */
+.room-places {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.room-places li {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--abstand-1) var(--abstand-3);
+  min-height: 44px;
+  padding: var(--abstand-1) var(--abstand-2);
+  border-bottom: 1px solid var(--farbe-trenner);
+}
+
+.room-places li:hover {
+  background: var(--farbe-hover);
+}
+
+.room-places a::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+
+.room-place-people {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--abstand-1) var(--abstand-3);
 }
 
 .plan-handle {
@@ -9529,14 +9690,6 @@ td > .budget-row-actions {
   .loc-tree-hide,
   .loc-tree-show {
     display: none;
-  }
-
-  .plan-with-list {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .plan-with-list > .plan-main {
-    position: static;
   }
 }
 
@@ -11416,6 +11569,13 @@ td > .budget-row-actions {
   background: var(--farbe-flaeche);
 }
 
+/* Freier Arbeitsplatz: Ring statt Punkt */
+.plan-spot-free,
+.plan-spot.plan-spot-button.plan-spot-free::before {
+  border-color: var(--farbe-text-leise);
+  background: var(--farbe-flaeche);
+}
+
 .plan-spot-label {
   position: absolute;
   top: 50%;
@@ -11484,6 +11644,11 @@ td > .budget-row-actions {
   height: 0;
 }
 
+/* Das offene Info-Fenster liegt über den Punkten der Nachbarn */
+.plan-spot-wrap:has(> .plan-tip) {
+  z-index: 6;
+}
+
 .plan-spot.plan-spot-button {
   width: 24px;
   height: 24px;
@@ -11498,14 +11663,18 @@ td > .budget-row-actions {
 .plan-spot.plan-spot-button::before {
   content: "";
   position: absolute;
-  inset: 7px;
+  inset: 0;
+  width: 10px;
+  height: 10px;
+  margin: auto;
   border: 2px solid var(--farbe-flaeche);
   border-radius: 50%;
   background: var(--farbe-text-leise);
 }
 
 .plan-spot.plan-spot-button.plan-spot-on::before {
-  inset: 3px;
+  width: 18px;
+  height: 18px;
   border-width: 3px;
   background: var(--farbe-primaer);
   box-shadow: 0 0 0 2px var(--farbe-primaer);
@@ -11519,16 +11688,24 @@ td > .budget-row-actions {
   border-radius: 50%;
 }
 
+/* Finger: bis 44 px, in kleinen Räumen weniger, damit der Raum antippbar bleibt */
+@media (pointer: coarse) {
+  .plan-spot.plan-spot-button {
+    width: clamp(24px, var(--treffer, 24px), 44px);
+    height: clamp(24px, var(--treffer, 24px), 44px);
+  }
+}
+
 .plan-tip {
   position: absolute;
   top: 16px;
-  left: 16px;
+  left: 0;
   z-index: 5;
   display: grid;
   gap: var(--abstand-1);
   width: max-content;
-  max-width: min(280px, 70vw);
-  padding: var(--abstand-2) 10px;
+  max-width: min(280px, 90cqw);
+  padding: var(--abstand-2) var(--abstand-3);
   border: 1px solid var(--farbe-rand-stark);
   border-radius: 8px;
   background: var(--farbe-flaeche);
@@ -11539,14 +11716,17 @@ td > .budget-row-actions {
   pointer-events: none;
 }
 
-.plan-tip-left {
-  right: 16px;
-  left: auto;
-}
-
 .plan-tip-up {
   top: auto;
   bottom: 16px;
+}
+
+.plan-tip-touch {
+  pointer-events: auto;
+}
+
+.plan-tip .button {
+  margin-top: var(--abstand-1);
 }
 
 .plan-tip-hint {
@@ -23095,6 +23275,19 @@ body.is-resizing * {
   box-shadow: 0 6px 18px rgb(0 0 0 / 12%);
 }
 
+@media (max-width: 760px) {
+  /* über der Leiste mit Start, Suche, Aufgaben und Menü, sonst verdeckt sie „Auswahl aufheben“ */
+  .selection-bar {
+    bottom: calc(76px + env(safe-area-inset-bottom));
+  }
+
+  /* .panel schneidet Überstehendes ab, die Leiste haftet darin nicht am Bildschirm. Der Platz
+     für die Leiste unten würde sie nur über den letzten Eintrag schieben. */
+  .panel:not(.sw-persons, .table-sticky, .tree, .case-list:has(.case-table)) .selection-bar {
+    bottom: 0;
+  }
+}
+
 .selection-count {
   font-weight: 600;
 }
@@ -24405,6 +24598,205 @@ button.schedule-list-open {
     border-top: 0;
     break-inside: avoid;
   }
+}
+
+/* Software: Reiter „Nutzer & Lizenzen“ (Stand, Personen, Einrichtung) */
+.sw-tab {
+  display: grid;
+  gap: var(--abstand-4);
+  margin-top: var(--abstand-4);
+}
+
+.sw-tab > * {
+  min-width: 0;
+  margin: 0;
+}
+
+.sw-quota {
+  display: grid;
+  gap: var(--abstand-2);
+}
+
+.sw-quota > p,
+.sw-hint > p,
+.sw-stand-sync > p {
+  margin: 0;
+}
+
+.sw-hint {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--abstand-2) var(--abstand-4);
+}
+
+.sw-hint > p {
+  flex: 1 1 280px;
+}
+
+.sw-stand {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--abstand-4) var(--abstand-6);
+  padding: var(--abstand-4) 18px;
+  /* Die Blase des Info-Symbols darf über den Rand hinaus */
+  overflow: visible;
+}
+
+.sw-stand-numbers {
+  display: flex;
+  flex: 1 1 320px;
+  flex-wrap: wrap;
+  gap: var(--abstand-3) var(--abstand-6);
+  margin: 0;
+}
+
+.sw-stand-numbers dt {
+  color: var(--farbe-text-leise);
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+
+.sw-stand-numbers dd {
+  margin: 0;
+  font-size: 1.375rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.sw-stand-usage {
+  flex: 0 1 260px;
+}
+
+.sw-stand-open dd {
+  color: var(--farbe-todo-text);
+}
+
+.sw-stand-sync {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--abstand-2) var(--abstand-3);
+}
+
+/* Die Mehrfachleiste haftet am Fenster; dafür darf die Karte nichts abschneiden */
+.sw-persons {
+  overflow: visible;
+}
+
+.sw-persons-body {
+  padding: var(--abstand-4) 18px;
+}
+
+.sw-persons-body > .filter-bar {
+  padding: 0 0 var(--abstand-3);
+}
+
+.sw-persons .link-title {
+  padding: 0;
+  font-family: inherit;
+  font-size: inherit;
+  text-align: left;
+}
+
+.sw-head {
+  display: flex;
+  align-items: center;
+  gap: var(--abstand-1);
+}
+
+.sw-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--abstand-1);
+}
+
+.sw-sentence {
+  display: block;
+}
+
+.sw-todo,
+.sw-move,
+.sw-details {
+  display: grid;
+  gap: var(--abstand-3);
+  justify-items: start;
+}
+
+.sw-todo > p {
+  margin: 0;
+}
+
+.sw-picked,
+.sw-groups {
+  display: grid;
+  gap: var(--abstand-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.sw-picked > li,
+.sw-groups > li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--abstand-2);
+}
+
+.sw-picked {
+  max-height: 260px;
+  overflow: auto;
+}
+
+.sw-groups > li {
+  padding-bottom: var(--abstand-2);
+  border-bottom: 1px solid var(--farbe-trenner);
+}
+
+.sw-groups > li > div {
+  flex: 1 1 200px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.sw-setup {
+  overflow: visible;
+}
+
+.sw-setup > summary {
+  min-height: 52px;
+  padding: var(--abstand-3) 18px;
+  color: inherit;
+}
+
+.sw-setup-title {
+  margin-right: var(--abstand-3);
+  font-weight: 600;
+}
+
+.sw-setup > summary .pill {
+  margin-left: var(--abstand-2);
+}
+
+.sw-setup-body {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr));
+  gap: var(--abstand-5);
+  padding: var(--abstand-4) 18px;
+  border-top: 1px solid var(--farbe-trenner);
+}
+
+.sw-setup-body > .hint-box {
+  grid-column: 1 / -1;
+}
+
+.sw-setup-body h3 {
+  margin: 0 0 var(--abstand-2);
+  font-size: 1rem;
 }
 
 /* Software: Ticket, Projekt-Modul */

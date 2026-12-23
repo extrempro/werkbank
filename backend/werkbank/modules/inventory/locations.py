@@ -5,15 +5,19 @@ Grundrisses darauf, damit sie bei jeder Bildgröße passen.
 """
 
 import hashlib
+from collections.abc import Iterator
+from contextlib import contextmanager
 from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, HTTPException, Path, Request, Response, status
 from pydantic import BaseModel, Field, field_validator, model_validator
 from sqlalchemy import Select, func, or_, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from werkbank.core.bodylimit import allow_body
 from werkbank.core.branding import ImageError
+from werkbank.core.bulk import BulkPreview, BulkResult
 from werkbank.core.deps import DbDep, SettingsDep
 from werkbank.core.sessions import now_utc
 from werkbank.modules.inventory.api import STATUS_ACTIVE, Editor, Reader, _audit, single_line
@@ -31,10 +35,12 @@ from werkbank.modules.inventory.models import (
     InventoryWorkplacePosition,
 )
 from werkbank.modules.inventory.plans import inspect_plan
+from werkbank.modules.inventory.rooms_split import SplitPlan, split_plan
 
 router = APIRouter(prefix="/api/inventory")
 
-ObjectId = Annotated[int, Path(ge=1)]
+# Obergrenze wie die Spalte (INTEGER), sonst scheitert erst die Datenbank
+ObjectId = Annotated[int, Path(ge=1, le=2_147_483_647)]
 # Kleinstes Rechteck eines Raums in Prozent
 ROOM_MIN = 1.0
 
@@ -99,6 +105,8 @@ class RoomIn(NameIn):
 class RoomBrief(BaseModel):
     id: int
     name: str
+    # Nutzung, damit die Suche im Baum sie findet
+    description: str
 
 
 class FloorBrief(BaseModel):
@@ -165,6 +173,7 @@ class SpotPosition(BaseModel):
     name: str
     # leer = unbesetzt
     person_name: str
+    person_oid: str
 
 
 class SpotDevice(BaseModel):
@@ -185,6 +194,8 @@ class SpotOut(BaseModel):
     x: float
     y: float
     shared: bool
+    # Pool: gehört absichtlich keiner Stelle, zählt nie als frei
+    pool: bool
     positions: list[SpotPosition]
     hardware: list[SpotDevice]
     hardware_more: int
@@ -216,7 +227,7 @@ def plan_url(floor_id: int, etag: str) -> str:
 
 
 def locations(db: Session) -> LocationsOut:
-    """Der ganze Baum mit Räumen (nur Name), sortiert nach Name bzw. Reihenfolge."""
+    """Der ganze Baum mit Räumen (Name und Beschreibung), sortiert nach Name bzw. Reihenfolge."""
     rooms: dict[int, list[RoomBrief]] = {}
     all_rooms = db.scalars(
         select(InventoryRoom).order_by(func.lower(InventoryRoom.name), InventoryRoom.id)
@@ -224,7 +235,9 @@ def locations(db: Session) -> LocationsOut:
     free: dict[int, int] = {}
     occupancy = room_occupancy(db, [room.id for room in all_rooms])
     for room in all_rooms:
-        rooms.setdefault(room.floor_id, []).append(RoomBrief(id=room.id, name=room.name))
+        rooms.setdefault(room.floor_id, []).append(
+            RoomBrief(id=room.id, name=room.name, description=room.description)
+        )
         free[room.floor_id] = free.get(room.floor_id, 0) + occupancy.get(room.id, (0, 0, []))[1]
     planned = set(db.scalars(select(InventoryFloorPlan.floor_id)).all())
     floors: dict[int, list[FloorBrief]] = {}
@@ -432,11 +445,13 @@ def floor_spots(db: Session, rooms: list[InventoryRoom]) -> list[SpotOut]:
                 x=round(room.x + room.w * row.spot_x / 100, 2),
                 y=round(room.y + room.h * row.spot_y / 100, 2),
                 shared=row.shared,
+                pool=row.pool,
                 positions=[
                     SpotPosition(
                         number=position.number,
                         name=position.name,
                         person_name=position.person_name if position.person_oid else "",
+                        person_oid=position.person_oid or "",
                     )
                     for position in positions.get(row.id, [])
                 ],
@@ -848,6 +863,9 @@ def _room(db: Session, room_id: int) -> InventoryRoom:
     return row
 
 
+ROOM_TAKEN = "Diesen Raum gibt es auf dieser Etage schon."
+
+
 def _room_name_free(db: Session, floor_id: int, name: str, own_id: int | None) -> None:
     query = select(InventoryRoom).where(
         InventoryRoom.floor_id == floor_id, func.lower(InventoryRoom.name) == name.casefold()
@@ -855,7 +873,17 @@ def _room_name_free(db: Session, floor_id: int, name: str, own_id: int | None) -
     if own_id is not None:
         query = query.where(InventoryRoom.id != own_id)
     if db.scalars(query.limit(1)).first() is not None:
-        raise _conflict("Diesen Raum gibt es auf dieser Etage schon.")
+        raise _conflict(ROOM_TAKEN)
+
+
+@contextmanager
+def _room_name_guard(db: Session, detail: str) -> Iterator[None]:
+    """Gleichzeitig vergebener Raumname: 409 statt Fehler aus der Datenbank."""
+    try:
+        yield
+    except IntegrityError as exc:
+        db.rollback()
+        raise _conflict(detail) from exc
 
 
 def _rect(body: RoomIn) -> dict[str, float]:
@@ -872,12 +900,58 @@ def create_room(
         floor_id=floor.id, name=body.name, description=body.description or "", **_rect(body)
     )
     db.add(row)
-    db.flush()
+    with _room_name_guard(db, ROOM_TAKEN):
+        db.flush()
     _audit(
         db, request, user, "raum_angelegt", "raum", row.id, {"name": row.name, "etage": floor.id}
     )
     db.commit()
     return floor_out(db, floor)
+
+
+def _split(db: Session, floor_id: int, *, lock: bool) -> tuple[list[InventoryRoom], SplitPlan]:
+    query = (
+        select(InventoryRoom)
+        .where(InventoryRoom.floor_id == floor_id)
+        .order_by(func.lower(InventoryRoom.name), InventoryRoom.id)
+    )
+    rooms = list(db.scalars(query.with_for_update() if lock else query))
+    return rooms, split_plan(rooms)
+
+
+@router.get("/floors/{floor_id}/rooms/split")
+def preview_split(floor_id: ObjectId, user: Editor, db: DbDep) -> BulkPreview:
+    """Vorschau: Welche Räume bekämen die Nummer als Namen und den Rest als Beschreibung?"""
+    rooms, split = _split(db, _floor(db, floor_id).id, lock=False)
+    return split.plan.preview(len(rooms))
+
+
+@router.post("/floors/{floor_id}/rooms/split")
+def split_rooms(request: Request, floor_id: ObjectId, user: Editor, db: DbDep) -> BulkResult:
+    """Trennt Nummer und Nutzung bei allen Räumen der Etage, bei denen es eindeutig geht."""
+    floor = _floor(db, floor_id)
+    rooms, split = _split(db, floor.id, lock=True)
+    result = split.plan.result()
+    if not split.parts:
+        return result
+    changes = []
+    for room in rooms:
+        if pair := split.parts.get(room.id):
+            changes.append({"raum": room.id, "vorher": room.name, "nachher": pair[0]})
+            room.name, room.description = pair
+    with _room_name_guard(db, "Die Räume wurden gerade geändert. Bitte versuch es noch einmal."):
+        db.flush()
+    _audit(
+        db,
+        request,
+        user,
+        "raeume_getrennt",
+        "etage",
+        floor.id,
+        {"eintraege": result.affected, "uebersprungen": result.skipped, "raeume": changes},
+    )
+    db.commit()
+    return result
 
 
 @router.put("/rooms/{room_id}")
@@ -899,6 +973,8 @@ def update_room(
         row.description = body.description
     for key, value in _rect(body).items():
         setattr(row, key, value)
+    with _room_name_guard(db, ROOM_TAKEN):
+        db.flush()
     _audit(
         db,
         request,

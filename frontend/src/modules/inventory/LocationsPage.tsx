@@ -1,15 +1,18 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { Segmented, Field } from "../../components/Field";
 import { errorText } from "../../api";
-import { ConfirmButton } from "../../components/ConfirmDialog";
+import { BulkSummary } from "../../components/Bulk";
+import { ConfirmButton, useConfirm } from "../../components/ConfirmDialog";
 import { FileDrop } from "../../components/FileDrop";
 import { Icon } from "../../components/Icon";
 import { IconButton } from "../../components/IconButton";
 import { Link } from "../../components/Link";
+import { PersonName } from "../../components/PersonName";
 import { navigate } from "../../router";
 import { RoomList } from "./RoomList";
 import { planSpots, PlanView } from "./PlanView";
 import {
+  applyRoomSplit,
   clampRect,
   createFloor,
   createLevel,
@@ -27,11 +30,13 @@ import {
   locationPath,
   PLAN_ROTATIONS,
   PLAN_TYPES,
+  previewRoomSplit,
   rectToPlan,
   rectToView,
   renameLevel,
   rotatePlan,
   searchLocations,
+  splitRoomName,
   updateFloor,
   updateRoom,
   uploadPlan,
@@ -101,6 +106,25 @@ function saveTreeView(view: TreeView): void {
 function saveTreeHidden(hidden: boolean): void {
   try {
     window.localStorage.setItem(TREE_KEY, hidden ? "aus" : "an");
+  } catch {
+    // Speicher gesperrt: gilt nur bis zum Neuladen
+  }
+}
+
+/** Arbeitsplätze im Grundriss zeigen (in diesem Browser gemerkt). */
+const SPOTS_KEY = "werkbank-grundriss-plaetze";
+
+function readSpotsShown(): boolean {
+  try {
+    return window.localStorage.getItem(SPOTS_KEY) !== "aus";
+  } catch {
+    return true;
+  }
+}
+
+function saveSpotsShown(shown: boolean): void {
+  try {
+    window.localStorage.setItem(SPOTS_KEY, shown ? "an" : "aus");
   } catch {
     // Speicher gesperrt: gilt nur bis zum Neuladen
   }
@@ -801,15 +825,25 @@ function RoomPanel({
           : plural(workplaces.length, "Arbeitsplatz", "Arbeitsplätze")}
       </p>
       {workplaces.length > 0 && (
-        <ul className="link-list">
+        <ul className="room-places">
           {workplaces.map((spot) => (
             <li key={spot.id}>
+              {/* Der Link füllt die ganze Zeile (::after) */}
               <Link to={workplacePath(spot.id)}>{spot.number}</Link>
-              <span className="small">
-                {" "}
-                {spot.positions.length === 0
-                  ? "frei"
-                  : spot.positions.map((entry) => entry.person_name || entry.name).join(", ")}
+              <span className="small room-place-people">
+                {spot.positions.length === 0 && (spot.pool ? "Pool" : "frei")}
+                {spot.positions.map((entry) =>
+                  entry.person_name ? (
+                    <PersonName
+                      key={entry.number}
+                      oid={entry.person_oid}
+                      name={entry.person_name}
+                      link={false}
+                    />
+                  ) : (
+                    <span key={entry.number}>{entry.name}, unbesetzt</span>
+                  ),
+                )}
               </span>
             </li>
           ))}
@@ -981,6 +1015,8 @@ export function LocationsPage({
   const [collapses, setCollapses] = useState(0);
   const [notice, setNotice] = useState<string | null>(null);
   const [saved, setSaved] = useState<string | null>(null);
+  const [spotsShown, setSpotsShown] = useState(readSpotsShown);
+  const [ask, confirmDialog] = useConfirm();
   const nodeKey = node ? `${node.level}-${node.id}` : "";
 
   useEffect(() => {
@@ -1083,6 +1119,53 @@ export function LocationsPage({
     updateRoom(target.id, { name: target.name, ...clampRect(rect) }).then(applyFloor, (problem) =>
       setNotice(errorText(problem, "Der Raum konnte nicht verschoben werden.")),
     );
+
+  // Räume, bei denen Nummer und Nutzung noch zusammen im Namen stehen
+  const splittable = (shownFloor?.rooms ?? []).filter(
+    (entry) => !entry.description && splitRoomName(entry.name),
+  ).length;
+
+  const askSplit = (target: Floor) => {
+    setNotice(null);
+    setSaved(null);
+    previewRoomSplit(target.id).then(
+      (preview) =>
+        ask(
+          {
+            title: "Nummer und Nutzung trennen?",
+            action:
+              preview.affected === 0
+                ? "Schließen"
+                : `${plural(preview.affected, "Raum", "Räume")} ändern`,
+            text: (
+              <>
+                <p>
+                  Die Nummer bleibt als Name des Raums, der Rest wird zur Beschreibung.
+                  Arbeitsplätze und Geräte bleiben, wo sie sind.
+                </p>
+                <BulkSummary preview={preview} showAll />
+              </>
+            ),
+          },
+          () =>
+            preview.affected === 0
+              ? undefined
+              : applyRoomSplit(target.id)
+                  .then((done) =>
+                    fetchFloor(target.id).then((next) => {
+                      applyFloor(next);
+                      setSaved(
+                        `Bei ${plural(done.affected, "Raum", "Räumen")} sind Nummer und Nutzung getrennt.`,
+                      );
+                    }),
+                  )
+                  .catch((problem: unknown) =>
+                    setNotice(errorText(problem, "Die Räume konnten nicht geändert werden.")),
+                  ),
+        ),
+      (problem: unknown) => setNotice(errorText(problem, "Die Vorschau ist fehlgeschlagen.")),
+    );
+  };
 
   if (failed) {
     return (
@@ -1418,54 +1501,101 @@ export function LocationsPage({
                         }
                       />
                     )}
-                    <div className="plan-with-list">
-                      <div className="plan-main">
-                        <PlanView
-                          floor={shownFloor}
-                          selectedId={room?.id ?? null}
-                          editing={editing}
-                          spots={editing ? [] : planSpots(shownFloor)}
-                          label={`Grundriss ${shownFloor.name}`}
-                          onSelect={(entry) =>
-                            navigate(
-                              locationPath(shownFloor.id, entry.id === room?.id ? null : entry.id),
-                            )
-                          }
-                          onDraw={(rect) => setDraft(rect)}
-                          onMove={(entry, rect) => void moveRoom(entry, rect)}
-                        />
+                    {canEdit && !editing && splittable > 0 && (
+                      <div className="hint-box plan-split">
+                        <span>
+                          Bei {plural(splittable, "Raum", "Räumen")} stehen Nummer und Nutzung noch
+                          zusammen im Namen.
+                        </span>
+                        <button
+                          type="button"
+                          className="button button-secondary"
+                          onClick={() => askSplit(shownFloor)}
+                        >
+                          Aufteilung ansehen
+                        </button>
                       </div>
-                      {room ? (
-                        <RoomPanel
-                          key={`${room.id}-${room.x}-${room.y}-${room.w}-${room.h}-${room.name}`}
-                          room={room}
-                          rotation={shownFloor.plan?.rotation ?? 0}
-                          workplaces={shownFloor.workplaces.filter(
-                            (spot) => spot.room_id === room.id,
+                    )}
+                    <div className="plan-area">
+                      <div className="plan-with-list">
+                        <div className="plan-main">
+                          {!editing && shownFloor.workplaces.length > 0 && (
+                            <div className="plan-options">
+                              <label className="check-label">
+                                <input
+                                  type="checkbox"
+                                  checked={spotsShown}
+                                  onChange={(event) => {
+                                    setSpotsShown(event.target.checked);
+                                    saveSpotsShown(event.target.checked);
+                                  }}
+                                />
+                                Arbeitsplätze zeigen
+                              </label>
+                              {spotsShown && (
+                                <span className="small plan-legend">
+                                  <span>
+                                    <span className="plan-dot" aria-hidden="true" /> belegt oder
+                                    Pool
+                                  </span>
+                                  <span>
+                                    <span className="plan-dot plan-dot-free" aria-hidden="true" />{" "}
+                                    frei
+                                  </span>
+                                </span>
+                              )}
+                            </div>
                           )}
-                          canEdit={canEdit}
-                          onBack={() => navigate(locationPath(shownFloor.id))}
-                          onSave={(name, description, rect) =>
-                            updateRoom(room.id, { name, description, ...rect }).then(applyFloor)
-                          }
-                          onDelete={() =>
-                            deleteRoom(room.id).then((next) => {
-                              applyFloor(next);
-                              navigate(locationPath(next.id));
-                            })
-                          }
-                        />
-                      ) : (
-                        <RoomList
-                          rooms={shownFloor.rooms}
-                          emptyText={
-                            canEdit
-                              ? "Noch keine Räume. Mit „Räume bearbeiten“ ziehst du sie im Grundriss auf."
-                              : "Noch keine Räume."
-                          }
-                          onOpen={(entry) => navigate(locationPath(shownFloor.id, entry.id))}
-                        />
-                      )}
+                          <PlanView
+                            floor={shownFloor}
+                            selectedId={room?.id ?? null}
+                            editing={editing}
+                            spots={editing || !spotsShown ? [] : planSpots(shownFloor)}
+                            label={`Grundriss ${shownFloor.name}`}
+                            onSelect={(entry) =>
+                              navigate(
+                                locationPath(
+                                  shownFloor.id,
+                                  entry.id === room?.id ? null : entry.id,
+                                ),
+                              )
+                            }
+                            onDraw={(rect) => setDraft(rect)}
+                            onMove={(entry, rect) => void moveRoom(entry, rect)}
+                          />
+                        </div>
+                        {room ? (
+                          <RoomPanel
+                            key={`${room.id}-${room.x}-${room.y}-${room.w}-${room.h}-${room.name}`}
+                            room={room}
+                            rotation={shownFloor.plan?.rotation ?? 0}
+                            workplaces={shownFloor.workplaces.filter(
+                              (spot) => spot.room_id === room.id,
+                            )}
+                            canEdit={canEdit}
+                            onBack={() => navigate(locationPath(shownFloor.id))}
+                            onSave={(name, description, rect) =>
+                              updateRoom(room.id, { name, description, ...rect }).then(applyFloor)
+                            }
+                            onDelete={() =>
+                              deleteRoom(room.id).then((next) => {
+                                applyFloor(next);
+                                navigate(locationPath(next.id));
+                              })
+                            }
+                          />
+                        ) : (
+                          <RoomList
+                            rooms={shownFloor.rooms}
+                            emptyText={
+                              canEdit
+                                ? "Noch keine Räume. Mit „Räume bearbeiten“ ziehst du sie im Grundriss auf."
+                                : "Noch keine Räume."
+                            }
+                            onOpen={(entry) => navigate(locationPath(shownFloor.id, entry.id))}
+                          />
+                        )}
+                      </div>
                     </div>
                   </div>
                 </section>
@@ -1474,6 +1604,7 @@ export function LocationsPage({
           </div>
         </div>
       )}
+      {confirmDialog}
     </div>
   );
 }

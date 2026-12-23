@@ -7,8 +7,9 @@ Lizenzgruppen (Stand des letzten Abrufs) verglichen. Abweichungen:
 - ``nur_gruppe``: ist in einer Lizenzgruppe, steht aber nicht in der Liste
 - ``deaktiviert``: steht in der Liste, das Konto ist in Entra deaktiviert
 
-„Bewusst so lassen“ (SoftwareDecision) nimmt eine Abweichung aus den offenen. Ohne abgerufene
-Lizenzgruppe gibt es keine Abweichungen der ersten beiden Arten.
+„Bewusst so lassen“ (SoftwareDecision) nimmt eine Abweichung aus den offenen. Ohne Lizenzgruppe
+gibt es keine Abweichungen der ersten beiden Arten, ebenso wenn sich eine Lizenzgruppe des
+Kontingents nicht lesen ließ: Sonst sähe es so aus, als fehlten Personen in der Gruppe.
 """
 
 from dataclasses import dataclass
@@ -26,10 +27,59 @@ from werkbank.modules.software.models import (
 )
 
 KINDS: dict[str, str] = {
-    "nur_liste": "Nur in der Liste, nicht in der Gruppe",
-    "nur_gruppe": "In der Gruppe, nicht in der Liste",
-    "deaktiviert": "Konto in Entra deaktiviert",
+    "nur_liste": "fehlt in der Gruppe",
+    "nur_gruppe": "nur in der Gruppe",
+    "deaktiviert": "Konto deaktiviert",
 }
+
+# Stand des Abgleichs je Kontingent
+COMPARE_OK = "abgeglichen"
+COMPARE_NONE = "keine_gruppe"
+COMPARE_FAILED = "fehler"
+
+
+@dataclass(frozen=True)
+class QuotaGroups:
+    """Lizenzgruppen eines Kontingents mit den Mitgliedern des letzten Abrufs."""
+
+    groups: tuple[SoftwareGroup, ...]
+    # Objekt-ID → (Mitglied, Namen der Gruppen); leer, solange nicht verglichen werden kann
+    members: dict[str, tuple[SoftwareGroupMember, tuple[str, ...]]]
+
+    @property
+    def state(self) -> str:
+        if not self.groups:
+            return COMPARE_NONE
+        if any(g.synced_at is None or g.sync_error for g in self.groups):
+            return COMPARE_FAILED
+        return COMPARE_OK
+
+
+def quota_groups(db: Session, quota_ids: list[int]) -> dict[int, QuotaGroups]:
+    """Lizenzgruppen und Mitglieder je Kontingent."""
+    by_quota: dict[int, list[SoftwareGroup]] = {quota_id: [] for quota_id in quota_ids}
+    for group in db.scalars(
+        select(SoftwareGroup)
+        .where(SoftwareGroup.quota_id.in_(quota_ids), SoftwareGroup.purpose == "lizenz")
+        .order_by(SoftwareGroup.name, SoftwareGroup.id)
+    ).all():
+        if group.quota_id is not None:
+            by_quota[group.quota_id].append(group)
+    result = {key: QuotaGroups(groups=tuple(rows), members={}) for key, rows in by_quota.items()}
+    comparable = {
+        group.id: (key, group.name)
+        for key, entry in result.items()
+        if entry.state == COMPARE_OK
+        for group in entry.groups
+    }
+    for member in db.scalars(
+        select(SoftwareGroupMember).where(SoftwareGroupMember.group_id.in_(list(comparable)))
+    ).all():
+        key, name = comparable[member.group_id]
+        members = result[key].members
+        known = members.get(member.oid)
+        members[member.oid] = (member, tuple(sorted({*(known[1] if known else ()), name})))
+    return result
 
 
 @dataclass(frozen=True)
@@ -67,21 +117,7 @@ def mismatches(db: Session, software_ids: list[int] | None = None) -> list[Misma
     quotas = {q.id: q for q in db.scalars(quota_query).all()}
     if not quotas:
         return []
-    groups = db.scalars(
-        select(SoftwareGroup).where(
-            SoftwareGroup.quota_id.in_(list(quotas)), SoftwareGroup.purpose == "lizenz"
-        )
-    ).all()
-    groups_by_quota: dict[int, list[SoftwareGroup]] = {}
-    for group in groups:
-        if group.quota_id is not None:
-            groups_by_quota.setdefault(group.quota_id, []).append(group)
-    synced_groups = [g.id for g in groups if g.synced_at is not None and not g.sync_error]
-    members: dict[int, dict[str, SoftwareGroupMember]] = {}
-    for member in db.scalars(
-        select(SoftwareGroupMember).where(SoftwareGroupMember.group_id.in_(synced_groups))
-    ).all():
-        members.setdefault(member.group_id, {})[member.oid] = member
+    grouped = quota_groups(db, list(quotas))
     users: dict[int, list[SoftwareUser]] = {}
     for user in db.scalars(
         select(SoftwareUser).where(SoftwareUser.quota_id.in_(list(quotas)))
@@ -118,33 +154,25 @@ def mismatches(db: Session, software_ids: list[int] | None = None) -> list[Misma
         )
 
     for quota_id, quota in quotas.items():
-        quota_groups = [
-            g
-            for g in groups_by_quota.get(quota_id, [])
-            if g.synced_at is not None and not g.sync_error
-        ]
-        in_group: dict[str, tuple[SoftwareGroupMember, list[str]]] = {}
-        for group in quota_groups:
-            for oid, member in members.get(group.id, {}).items():
-                in_group.setdefault(oid, (member, []))[1].append(group.name)
+        entry = grouped[quota_id]
         listed = {u.oid: u for u in users.get(quota_id, [])}
-        group_names = [g.name for g in quota_groups]
+        group_names = [g.name for g in entry.groups]
         for oid, user in listed.items():
             if user.entra_state == "deaktiviert":
                 add(quota, oid, user.name, user.upn, "deaktiviert", [])
-            if quota_groups and oid not in in_group:
+            if entry.state == COMPARE_OK and oid not in entry.members:
                 add(quota, oid, user.name, user.upn, "nur_liste", group_names)
-        for oid, (member, names) in in_group.items():
+        for oid, (member, names) in entry.members.items():
             if oid not in listed:
-                add(quota, oid, member.name, member.upn, "nur_gruppe", names)
+                add(quota, oid, member.name, member.upn, "nur_gruppe", list(names))
     result.sort(key=lambda m: (m.software_id, m.quota_name.casefold(), m.name.casefold(), m.kind))
     return result
 
 
 def open_counts(db: Session, software_ids: list[int] | None = None) -> dict[int, int]:
-    """Offene Abweichungen je Software."""
-    counts: dict[int, int] = {}
+    """Personen mit offenen Abweichungen je Software (je Kontingent einmal, wie in der Liste)."""
+    found: dict[int, set[tuple[int, str]]] = {}
     for item in mismatches(db, software_ids):
         if not item.decided:
-            counts[item.software_id] = counts.get(item.software_id, 0) + 1
-    return counts
+            found.setdefault(item.software_id, set()).add((item.quota_id, item.oid))
+    return {software_id: len(people) for software_id, people in found.items()}

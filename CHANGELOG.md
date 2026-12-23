@@ -4,7 +4,7 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
-## [0.308.2] – 2026-12-23
+## [0.310.1] – 2026-12-23
 
 ### Behoben
 
@@ -14,6 +14,39 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 - **E2E-Tests bei mehreren Workern:** Jeder Worker meldet eigene Testpersonen an (`personId` in `e2e/tests/helpers.ts`); vorher setzten sich parallele Tests gegenseitig die Rechte derselben Person zurück. Tests, die gemeinsamen Zustand umstellen (Budgetrahmen, FortiGate, NetBird, Zabbix-Bereiche), laufen über eine Sperre nacheinander (`e2e/tests/shared.ts`). Die Rahmen-Tests stehen in `budget-rahmen.spec.ts`. Ein Rahmen-Test und einer der Zuständigkeiten setzen keine Daten anderer Tests mehr voraus.
 - **`CLAUDE.md`:** Hinweis auf die Zahl in `Spacing.test.ts` entfernt, die es seit 0.308.1 nicht mehr gibt.
+
+## [0.310.0] – 2026-12-23
+
+### Geändert
+
+- **IT-Bestand › Software › „Nutzer & Lizenzen“ neu aufgebaut:** Kontingent wählen (`?kontingent=`), Stand (vergeben, frei, zu klären, Abgleich), eine Personenliste aus Nutzerliste und Lizenzgruppe, Einrichtung (Entra-Gruppen, Unternehmens-App) zugeklappt am Ende. Eine Person ist eine Zeile und eine Entscheidung, auch bei mehreren Abweichungen; das Prüfblatt ändert auch „Seit“ und Notiz. Modell, Menge und Preis stehen nur noch in der Übersicht.
+- **Schnittstelle:** `…/quotas/{id}/persons` (Liste, mehrere aufnehmen, Angaben, `decide`, `bulk/preview`, `bulk/apply`, `export`) ersetzt `…/quotas/{id}/users` und `…/mismatches`. Mehrfachaktionen (aufnehmen, aus der Liste nehmen, verschieben, bewusst so lassen) nach dem Standard, ab 500 im Hintergrund; ein Audit-Eintrag je Vorgang (`software.personen_entschieden`, `software.personen_exportiert`).
+- **Abweichungen je Software** zählen Personen, nicht mehr einzelne Gründe.
+- Bausteine: `useSelection` und `useBulkRun` nehmen auch Text-Kennungen, die Vorschau kennt `note` und `warning`, `ReviewSheet` den Abschnitt „Angaben“ (`details`).
+
+### Behoben
+
+- Lässt sich eine Lizenzgruppe nicht lesen, meldet der Reiter „nicht abgeglichen“ statt „Keine offenen Abweichungen“; bei mehreren Gruppen gilt niemand mehr als fehlend, nur weil eine davon nicht lesbar war. Ladefehler erscheinen als Fehler statt als leere Liste.
+- Am Handy verdeckt die Leiste unten die Aktionsleiste der Mehrfachauswahl nicht mehr; in Kästen (`.panel`) steht die Leiste wie bisher am Ende der Liste (E2E-Helfer `expectSelectionBarBelowList`).
+- Zwölf Monate nach „außer Betrieb“ werden mit den Listen auch die Entscheidungen „Bewusst so lassen“ geleert; danach lassen sich keine Personen mehr eintragen.
+- Bereich Software: Texte ohne Trenn- und Richtungszeichen, „Seit“ frühestens 1990 ([Nachweis](docs/security/asvs-l2.md)).
+
+## [0.309.0] – 2026-12-23
+
+### Hinzugefügt
+
+- **Standorte: Nummer und Nutzung trennen.** Steht beides im Namen des Raums („2.14 - Lager“), bietet die Etage `Bestand.Editor` „Aufteilung ansehen“: Vorschau aller Räume, dann wird die Nummer der Name und der Rest die Beschreibung. `GET/POST /api/inventory/floors/{id}/rooms/split`, ein Audit-Eintrag je Vorgang (`bestand.raeume_getrennt`).
+- **Grundriss: Arbeitsplätze ausblenden** („Arbeitsplätze zeigen“, gemerkt im Browser) und Legende belegt/frei; freie Arbeitsplätze als Ring.
+
+### Geändert
+
+- **Grundriss ruhiger:** Am Raum steht nur die Nummer auf einem deckenden Schild in einer Ecke ohne Arbeitsplatz, der ganze Name im Info-Fenster und für Screenreader; dünnere Linien, hellere Flächen. Die Raumliste steht nur neben dem Grundriss, wenn dieser dabei groß genug bleibt, sonst darunter.
+- **Arbeitsplätze im Grundriss:** Mit dem Finger öffnet das Antippen ein Info-Fenster mit dem Knopf „Arbeitsplatz öffnen“; größere Trefferfläche, bei dicht liegenden Plätzen gilt der nächste. Am Raum führt die ganze Zeile zum Arbeitsplatz.
+- **Suche:** Räume und Arbeitsplätze auch über die Beschreibung des Raums (Schnellsuche, Baum, Auswahl mit Suche, Doku-Verweise).
+
+### Behoben
+
+- Räume mit demselben Namen gleichzeitig anzulegen oder umzubenennen ergibt eine verständliche Meldung (409) statt eines Serverfehlers.
 
 ## [0.308.1] – 2026-12-23
 

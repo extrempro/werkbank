@@ -7,6 +7,8 @@ import {
   softwarePath,
   usagePercent,
   usageText,
+  type QuotaPerson,
+  type QuotaPersons,
   type Software,
   type SoftwareSummary,
 } from "./api";
@@ -291,90 +293,233 @@ describe("Detail", () => {
 });
 
 describe("Nutzer & Lizenzen", () => {
+  const PERSONS = "/api/software/4/quotas/2/persons";
+  const quota = { ...software.quotas[0]!, name: "Lizenz", quantity: 4, assigned: 2 };
   const single: Software = {
     ...software,
     name: "Zeiterfassung Plus",
     is_package: false,
     components: [],
-    quotas: [{ ...software.quotas[0]!, name: "Lizenz", quantity: 4, assigned: 2 }],
+    quotas: [quota],
   };
-  const mismatch = {
-    key: "2:44:nur_gruppe",
-    kind: "nur_gruppe",
-    kind_label: "In der Gruppe, nicht in der Liste",
+  const group = {
+    id: 1,
+    group_oid: "11111111-1111-1111-1111-11111111aaaa",
+    name: "SW-Zeit-Lizenz",
+    purpose: "lizenz",
     quota_id: 2,
-    quota_name: "Lizenz",
-    oid: "44444444-4444-4444-4444-4444444444a3",
-    name: "Eva Probe",
-    upn: "eva@example.com",
-    groups: ["SW-Zeit-Lizenz"],
-    in_list: false,
+    member_count: 2,
+    synced_at: "2026-12-06T06:00:00Z",
+    sync_error: "",
+  };
+  const base: QuotaPerson = {
+    oid: "44444444-4444-4444-4444-4444444444a1",
+    name: "Ina Beispiel",
+    upn: "ina@example.com",
+    in_list: true,
     in_group: true,
-    decided: false,
+    groups: ["SW-Zeit-Lizenz"],
+    since: "2026-01-01",
+    note: "",
+    entra_state: "aktiv",
+    position: "Technik",
+    department: "Abteilung A",
+    status: "passt",
+    issues: [],
     reason: "",
     decided_by_oid: "",
     decided_by_name: "",
     decided_at: null,
+    actions: [{ key: "aus_liste", label: "Aus der Liste nehmen", result: "Ina ist dann weg." }],
+  };
+  const keep = { key: "bewusst" as const, label: "Bewusst so lassen", result: "…" };
+  const tom: QuotaPerson = {
+    ...base,
+    oid: "44444444-4444-4444-4444-4444444444a2",
+    name: "Tom Test",
+    upn: "tom@example.com",
+    in_group: false,
+    groups: [],
+    entra_state: "deaktiviert",
+    status: "offen",
+    issues: [
+      { kind: "deaktiviert", label: "Konto deaktiviert" },
+      { kind: "nur_liste", label: "fehlt in der Gruppe" },
+    ],
     actions: [
-      {
-        key: "in_liste",
-        label: "In die Nutzerliste aufnehmen",
-        result: "Eva Probe steht danach in der Nutzerliste.",
-      },
-      { key: "bewusst", label: "Bewusst so lassen", result: "…" },
+      { key: "aus_liste", label: "Aus der Liste nehmen", result: "Tom ist dann weg." },
+      keep,
     ],
   };
-
-  it("zeigt Gruppen, Abgleich und Nutzerliste und nimmt eine Person aus der Gruppe auf", async () => {
-    const calls = stubFetch({
-      "GET /api/software/4": single,
-      "GET /api/software/4/groups": [
-        {
-          id: 1,
-          group_oid: "11111111-1111-1111-1111-11111111aaaa",
-          name: "SW-Zeit-Lizenz",
-          purpose: "lizenz",
-          quota_id: 2,
-          member_count: 2,
-          synced_at: "2026-12-06T06:00:00Z",
-          sync_error: "",
-        },
-      ],
-      "GET /api/software/4/mismatches": [mismatch],
-      "GET /api/software/4/quotas/2/users": {
-        items: [
-          {
-            id: 9,
-            oid: "44444444-4444-4444-4444-4444444444a2",
-            name: "Tom Test",
-            upn: "tom@example.com",
-            since: "2026-01-01",
-            note: "",
-            entra_state: "deaktiviert",
-            missing_since: null,
-            position: "Technik",
-            department: "Abteilung A",
-            in_group: false,
-          },
-        ],
-      },
-      "POST /api/software/4/mismatches/decide": [],
-    });
-    render(<SoftwareDetailPage softwareId={4} tab="nutzer" roles={["Software.Manager"]} />);
-    expect(await screen.findByText("SW-Zeit-Lizenz")).toBeTruthy();
-    const people = await screen.findByRole("region", { name: "Personen in der Nutzerliste" });
-    expect(within(people).getByText("deaktiviert")).toBeTruthy();
-    expect(within(people).getByText("nicht in der Gruppe")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Eva Probe" }));
-    const sheet = await screen.findByRole("dialog", { name: "Abweichung: Eva Probe" });
-    fireEvent.click(within(sheet).getByRole("button", { name: "In die Nutzerliste aufnehmen" }));
-    const confirm = await screen.findByRole("alertdialog");
-    fireEvent.click(within(confirm).getByRole("button", { name: "In die Nutzerliste aufnehmen" }));
-    await vi.waitFor(() =>
-      expect(calls.some((c) => c.url.endsWith("/mismatches/decide"))).toBe(true),
+  const eva: QuotaPerson = {
+    ...base,
+    oid: "44444444-4444-4444-4444-4444444444a3",
+    name: "Eva Probe",
+    upn: "eva@example.com",
+    in_list: false,
+    since: null,
+    position: "",
+    department: "",
+    status: "offen",
+    issues: [{ kind: "nur_gruppe", label: "nur in der Gruppe" }],
+    actions: [
+      { key: "in_liste", label: "In die Liste aufnehmen", result: "Eva steht danach drin." },
+      keep,
+    ],
+  };
+  const persons: QuotaPersons = {
+    quota_id: 2,
+    compare: "abgeglichen",
+    groups: ["SW-Zeit-Lizenz"],
+    failed_groups: [],
+    synced_at: "2026-12-06T06:00:00Z",
+    items: [eva, base, tom],
+  };
+  const routes = (data: QuotaPersons = persons, item: Software = single) => ({
+    "GET /api/software/4": item,
+    "GET /api/software/4/groups": [group],
+    [`GET ${PERSONS}`]: data,
+    [`POST ${PERSONS}/decide`]: { affected: 1, unchanged: 0, skipped: 0 },
+    [`POST ${PERSONS}/bulk/preview`]: {
+      total: 2,
+      affected: 2,
+      groups: [{ kind: "aendern", count: 2, reason: "" }],
+      samples: [],
+      note: "Danach sind in „Einzel“ 2 von 1 vergeben.",
+      warning: "Das sind 1 mehr, als das Kontingent hat.",
+    },
+    [`POST ${PERSONS}/bulk/apply`]: { affected: 2, unchanged: 0, skipped: 0 },
+  });
+  const open = (item: Software = single) => {
+    window.history.replaceState(null, "", "/bestand/software/4/nutzer");
+    window.localStorage.clear();
+    render(
+      <SoftwareDetailPage
+        softwareId={4}
+        tab="nutzer"
+        roles={[item.can_manage ? "Software.Manager" : "Software.Reader"]}
+      />,
     );
-    const decide = calls.find((c) => c.url.endsWith("/mismatches/decide"))!;
-    expect(decide.body).toEqual({ key: mismatch.key, action: "in_liste" });
+    return screen.findByRole("region", { name: "Personen des Kontingents" });
+  };
+
+  it("zeigt Liste und Gruppe zusammen, was zu klären ist, steht oben", async () => {
+    stubFetch(routes());
+    const table = await open();
+    const rows = within(table).getAllByRole("row").slice(1);
+    expect(rows.map((row) => within(row).getAllByRole("button")[0]!.textContent)).toEqual([
+      expect.stringContaining("Eva Probe"),
+      expect.stringContaining("Tom Test"),
+      expect.stringContaining("Ina Beispiel"),
+    ]);
+    expect(within(rows[1]!).getByText("Konto deaktiviert")).toBeTruthy();
+    expect(within(rows[1]!).getByText("fehlt in der Gruppe")).toBeTruthy();
+    expect(within(rows[2]!).getByText("passt")).toBeTruthy();
+    // Wer nur in der Gruppe ist, zählt nicht als vergeben; jede Person zählt einmal
+    const stand = screen.getByRole("region", { name: "Stand des Kontingents" });
+    expect(within(stand).getByText("2 von 4")).toBeTruthy();
+    expect(within(stand).getAllByText("2")).toHaveLength(2);
+    // Die Einrichtung ist zugeklappt, solange nichts daran hakt
+    expect(screen.getByText("Einrichtung").closest("details")!.open).toBe(false);
+  });
+
+  it("filtert, was zu klären ist, und sortiert über den Spaltenkopf", async () => {
+    stubFetch(routes());
+    const table = await open();
+    fireEvent.click(within(table).getByRole("button", { name: "Person" }));
+    expect(window.location.search).toContain("sortierung=name-auf");
+    fireEvent.click(screen.getByRole("button", { name: /^Zu klären/ }));
+    expect(screen.getByText("2 von 3 Personen")).toBeTruthy();
+    expect(screen.queryByText("Ina Beispiel")).toBeNull();
+    fireEvent.change(screen.getByLabelText("In der Liste suchen"), { target: { value: "xyz" } });
+    expect(screen.getByText("Nichts gefunden für „xyz“.")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Alle anzeigen" }));
+    expect(screen.getByText("3 Personen")).toBeTruthy();
+  });
+
+  it("nimmt im Prüfblatt auf und springt zur nächsten offenen Person", async () => {
+    const calls = stubFetch(routes());
+    const table = await open();
+    fireEvent.click(within(table).getByText("Eva Probe"));
+    const sheet = await screen.findByRole("dialog", { name: "Person: Eva Probe" });
+    expect(within(sheet).getByText("steht nicht drin")).toBeTruthy();
+    expect(within(sheet).getByText("Mitglied in SW-Zeit-Lizenz")).toBeTruthy();
+    fireEvent.click(within(sheet).getByRole("button", { name: "In die Liste aufnehmen" }));
+    const confirm = await screen.findByRole("alertdialog");
+    expect(within(confirm).getByText("Eva steht danach drin.")).toBeTruthy();
+    fireEvent.click(within(confirm).getByRole("button", { name: "In die Liste aufnehmen" }));
+    expect(await screen.findByRole("dialog", { name: "Person: Tom Test" })).toBeTruthy();
+    expect(calls.find((c) => c.url.endsWith("/decide"))!.body).toEqual({
+      oid: eva.oid,
+      action: "in_liste",
+    });
+    expect(screen.getByText("Eva Probe steht jetzt in der Liste.")).toBeTruthy();
+  });
+
+  it("verschiebt mehrere nach der Vorschau und warnt, wenn es zu viele werden", async () => {
+    const pack = { ...software, quotas: [quota, { ...quota, id: 3, name: "Einzel", quantity: 1 }] };
+    const calls = stubFetch(routes(persons, pack));
+    const table = await open(pack);
+    fireEvent.click(within(table).getByRole("checkbox", { name: "Ina Beispiel wählen" }));
+    fireEvent.click(within(table).getByRole("checkbox", { name: "Tom Test wählen" }));
+    const bar = screen.getByRole("region", { name: "Auswahl" });
+    expect(within(bar).getByText("2 Personen ausgewählt")).toBeTruthy();
+    fireEvent.click(within(bar).getByRole("button", { name: "Verschieben" }));
+    const dialog = await screen.findByRole("dialog", { name: "2 Personen verschieben" });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Weiter zur Vorschau" }));
+    const confirm = await screen.findByRole("alertdialog");
+    expect(within(confirm).getByText("Das sind 1 mehr, als das Kontingent hat.")).toBeTruthy();
+    fireEvent.click(within(confirm).getByRole("button", { name: "2 Personen verschieben" }));
+    expect(await screen.findByText("2 Personen verschoben.")).toBeTruthy();
+    const body = { oids: [tom.oid, base.oid], action: "verschieben", target_quota_id: 3 };
+    expect(calls.find((c) => c.url.endsWith("/bulk/preview"))!.body).toEqual(body);
+    expect(calls.find((c) => c.url.endsWith("/bulk/apply"))!.body).toEqual(body);
+    expect(screen.queryByRole("region", { name: "Auswahl" })).toBeNull();
+  });
+
+  it("sagt, wenn die Gruppe nicht lesbar ist, und klappt die Einrichtung auf", async () => {
+    stubFetch({
+      ...routes({
+        ...persons,
+        compare: "fehler",
+        failed_groups: ["SW-Zeit-Lizenz"],
+        items: [{ ...base, in_group: null, groups: [], status: "ungeprueft" }],
+      }),
+      "GET /api/software/4/groups": [{ ...group, sync_error: "Zeitüberschreitung" }],
+    });
+    const table = await open();
+    expect(within(table).getByText("nicht abgeglichen")).toBeTruthy();
+    expect(
+      screen.getByText("Die Gruppe „SW-Zeit-Lizenz“ ließ sich nicht lesen.").closest("p")!,
+    ).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Erneut versuchen" })).toBeTruthy();
+    await vi.waitFor(() =>
+      expect(screen.getByText("Einrichtung").closest("details")!.open).toBe(true),
+    );
+  });
+
+  it("zeigt einen Ladefehler statt einer leeren Liste", async () => {
+    stubFetch({ "GET /api/software/4": single, "GET /api/software/4/groups": [] });
+    render(<SoftwareDetailPage softwareId={4} tab="nutzer" roles={["Software.Manager"]} />);
+    expect(await screen.findByRole("button", { name: "Erneut laden" })).toBeTruthy();
+    expect(screen.queryByText(/Noch keine Personen/)).toBeNull();
+    expect(screen.queryByText("0 von 4")).toBeNull();
+  });
+
+  it("lässt Leser alles sehen, aber nichts ändern", async () => {
+    const readonly = { ...single, can_manage: false };
+    stubFetch(routes(persons, readonly));
+    const table = await open(readonly);
+    expect(screen.getByText(/nur Lesezugriff/)).toBeTruthy();
+    expect(within(table).queryByRole("checkbox")).toBeNull();
+    for (const name of ["Person hinzufügen", "Jetzt abgleichen", "Gruppe hinzufügen"]) {
+      expect(screen.queryByRole("button", { name })).toBeNull();
+    }
+    expect(screen.getByRole("button", { name: "Excel-Export" })).toBeTruthy();
+    fireEvent.click(within(table).getByText("Tom Test"));
+    const sheet = await screen.findByRole("dialog", { name: "Person: Tom Test" });
+    expect(within(sheet).queryByText("Was du tun kannst")).toBeNull();
+    expect(within(sheet).queryByRole("button", { name: "So lassen" })).toBeNull();
   });
 });
 

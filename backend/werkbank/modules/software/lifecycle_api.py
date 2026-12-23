@@ -13,7 +13,7 @@ from typing import Any, Literal
 
 from fastapi import APIRouter, Request, status
 from pydantic import BaseModel, Field
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
 from werkbank.config import Settings
@@ -42,6 +42,7 @@ from werkbank.modules.software.models import (
     PROJECT_LINKS,
     STATUS_RETIRED,
     Software,
+    SoftwareDecision,
     SoftwareEvidence,
     SoftwareProjectLink,
     SoftwareUser,
@@ -484,6 +485,7 @@ def clear_users(db: Session, row: Software, now: datetime) -> int:
     users = db.scalars(select(SoftwareUser).where(SoftwareUser.quota_id.in_(quota_ids))).all()
     for user in users:
         db.delete(user)
+    db.execute(delete(SoftwareDecision).where(SoftwareDecision.quota_id.in_(quota_ids)))
     row.users_cleared_at = now
     row.users_cleared_count = len(users)
     return len(users)
