@@ -40,6 +40,19 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.307.7",
+    date: "2026-12-23",
+    summary: "In vielen weiteren Bereichen sind Abstände einheitlicher.",
+    sections: [
+      {
+        area: "Überall",
+        entries: [
+          "Abstände bei Anmeldung, Start, Konto, Einstellungen, Handbuch, IT-Tools, Geräten, Rechten, Lizenzen, Zuständigkeiten, Erfolgen und im ACL-Simulator folgen jetzt einheitlichen Stufen. Einiges steht dadurch etwas luftiger.",
+        ],
+      },
+    ],
+  },
+  {
     version: "0.307.6",
     date: "2026-12-23",
     summary: "In Evergreen und in den Statistiken sind Abstände einheitlicher.",

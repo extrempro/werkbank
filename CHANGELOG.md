@@ -4,6 +4,12 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.307.7] – 2026-12-23
+
+### Geändert
+
+- **Abstände in den übrigen Bereichen (Schritt 2b, siebter Bereich):** 55 Lücken in Anmeldung, Start, Neuigkeiten, Einstellungen, Konto, IT-Tools, Handbuch, Nachweise, Import, Geräte (Intune), Tickets (Kennzahlen, Antwort und Notiz), Rechte, Kontakt, Erfolge, Lizenzen, Zeitplan, ACL-Simulator, Zuständigkeiten und Waben auf die Stufen umgestellt (28 px auf `--abstand-6`, 3 px auf `--abstand-0`). Zahl der alten Lücken in `Spacing.test.ts` von 133 auf 78 gesenkt; übrig sind die gemeinsamen Bausteine.
+
 ## [0.307.6] – 2026-12-23
 
 ### Geändert
