@@ -4,6 +4,12 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.307.4] – 2026-12-23
+
+### Geändert
+
+- **Abstände im IT-Budget (Schritt 2b, vierter Bereich):** 25 Lücken in Karten, Spalten, Legenden, Balken, verknüpften Einträgen, Kennzahlen, Zeilenaktionen, Betragsfeldern, Vorschlägen und Aufgaben auf die Stufen umgestellt (6 → 8, 10 → 12, 14 → 16, 20 → 24 px); Zahl der alten Lücken in `Spacing.test.ts` von 208 auf 183 gesenkt.
+
 ## [0.307.3] – 2026-12-23
 
 ### Geändert

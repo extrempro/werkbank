@@ -5964,7 +5964,7 @@ html {
 .budget-card {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: var(--abstand-2);
   padding: 18px 20px;
 }
 
@@ -6027,7 +6027,7 @@ html {
 .budget-frame-legend {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--abstand-1) 20px;
+  gap: var(--abstand-1) var(--abstand-5);
   margin: 0;
   padding: 0;
   list-style: none;
@@ -6101,7 +6101,7 @@ html {
   display: flex;
   flex-wrap: wrap;
   align-items: flex-start;
-  gap: 20px;
+  gap: var(--abstand-5);
 }
 
 .budget-main {
@@ -6114,13 +6114,13 @@ html {
   min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 20px;
+  gap: var(--abstand-5);
 }
 
 .budget-section {
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: var(--abstand-4);
   padding: 20px;
 }
 
@@ -6144,7 +6144,7 @@ html {
 
 .budget-legend {
   display: flex;
-  gap: 14px;
+  gap: var(--abstand-4);
   margin: 0;
   padding: 0;
   list-style: none;
@@ -6155,7 +6155,7 @@ html {
 .budget-legend li {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--abstand-2);
 }
 
 .budget-dot {
@@ -6175,7 +6175,7 @@ html {
 .budget-bar {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: var(--abstand-2);
 }
 
 .budget-bar-head {
@@ -6228,7 +6228,7 @@ html {
 .budget-link-bar .button {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--abstand-2);
 }
 
 .budget-link-state {
@@ -6254,7 +6254,7 @@ html {
 .budget-linked ul {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: var(--abstand-2);
   margin: 0;
   padding: 0;
   list-style: none;
@@ -6264,7 +6264,7 @@ html {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--abstand-1) 10px;
+  gap: var(--abstand-1) var(--abstand-3);
   padding: var(--abstand-2) 10px;
   border: 1px solid var(--farbe-rand);
   border-radius: 8px;
@@ -6285,7 +6285,7 @@ html {
 
 .budget-linked-actions {
   display: inline-flex;
-  gap: 6px;
+  gap: var(--abstand-2);
   margin-left: auto;
 }
 
@@ -6394,7 +6394,7 @@ html {
 .budget-facts {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
-  gap: 14px 20px;
+  gap: var(--abstand-4) var(--abstand-5);
   margin: 0;
 }
 
@@ -6436,7 +6436,7 @@ html {
 .budget-row-actions {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: var(--abstand-2);
 }
 
 .budget-list li > .budget-row-actions,
@@ -6461,7 +6461,7 @@ td > .budget-row-actions {
   display: inline-flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
+  gap: var(--abstand-2);
   margin-left: 6px;
 }
 
@@ -6704,13 +6704,13 @@ td > .budget-row-actions {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--abstand-2) 20px;
+  gap: var(--abstand-2) var(--abstand-5);
 }
 
 .budget-lines {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: var(--abstand-2);
   margin: 0;
   padding: 0;
   list-style: none;
@@ -12525,7 +12525,7 @@ td > .budget-row-actions {
 /* Betrag mit Netto/Brutto und freiem Steuersatz (Budgetposten, Vertrag, Rechnungsposition) */
 .budget-amount {
   display: grid;
-  gap: 10px;
+  gap: var(--abstand-3);
   margin: 0;
   padding: var(--abstand-3) 14px;
   border: 1px solid var(--farbe-rand-stark);
@@ -12547,7 +12547,7 @@ td > .budget-row-actions {
 .budget-amount-fields {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
-  gap: 10px 14px;
+  gap: var(--abstand-3) var(--abstand-4);
 }
 
 .budget-amount-result {
@@ -12615,7 +12615,7 @@ td > .budget-row-actions {
   display: flex;
   flex-wrap: wrap;
   align-items: flex-end;
-  gap: 10px var(--abstand-3);
+  gap: var(--abstand-3) var(--abstand-3);
 }
 
 .budget-row-title {
@@ -12672,7 +12672,7 @@ td > .budget-row-actions {
 
 .budget-cards-small {
   grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
-  gap: 10px;
+  gap: var(--abstand-3);
 }
 
 .budget-cards-small .budget-card {
@@ -12712,7 +12712,7 @@ td > .budget-row-actions {
 @media (max-width: 760px) {
   .budget-cards {
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 10px;
+    gap: var(--abstand-3);
   }
 
   .budget-card {
@@ -12728,7 +12728,7 @@ td > .budget-row-actions {
 .budget-suggest {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: var(--abstand-3);
   padding: var(--abstand-3) 14px;
   border: 1px solid var(--farbe-rand);
   border-radius: 10px;
@@ -12743,7 +12743,7 @@ td > .budget-row-actions {
   display: flex;
   flex-wrap: wrap;
   align-items: flex-end;
-  gap: 10px var(--abstand-3);
+  gap: var(--abstand-3) var(--abstand-3);
 }
 
 .budget-suggest-row label {
@@ -12764,7 +12764,7 @@ td > .budget-row-actions {
 .budget-todos {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
-  gap: 10px;
+  gap: var(--abstand-3);
   margin: 0;
   padding: 0;
   list-style: none;
