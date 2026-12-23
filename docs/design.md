@@ -128,7 +128,7 @@ Ziel: Jeder Screen sieht gleich aufgebaut aus und wird gleich bedient. Maßstab 
 ### Mehrfachbearbeitung und Export
 
 - **Auswahl:** Kästchen je Zeile; im Kopf ein Kästchen für alle angezeigten Zeilen und über der Liste „Angezeigte wählen“ (auch in der Kartenansicht am Handy). Sind alle angezeigten gewählt und gibt es mehr Treffer, bietet die Leiste „Alle N Treffer wählen“; die Auswahl folgt dann dem Filter.
-- **Aktionsleiste:** Sobald etwas gewählt ist, haftet unten eine Leiste mit „N ausgewählt“ (`role="status"`), den Aktionen „Bearbeiten“, „Auswahl exportieren“, „Löschen“ und rechts „Auswahl aufheben“. „Bearbeiten“ öffnet darunter Feld und neuen Wert und „Vorschau und bestätigen“.
+- **Aktionsleiste:** Sobald etwas gewählt ist, haftet unten eine Leiste mit „N ausgewählt“ (`role="status"`), den Aktionen „Bearbeiten“, „Auswahl exportieren“, „Löschen“ und rechts „Auswahl aufheben“; am Handy steht sie über der Leiste mit dem Menü. Gibt es mehr als drei Aktionen, werden sie dort zu einer Auswahl „Aktion“ mit „Weiter“. „Bearbeiten“ öffnet darunter Feld und neuen Wert und „Vorschau und bestätigen“.
 - **Bestätigen mit Vorschau:** Der Server rechnet die Folgen aus (Vorschau-Endpunkt, ändert nichts). Der Dialog zeigt sie zusammengefasst: Zahl je Folge („werden geändert“, „sind schon so und bleiben unverändert“, „gehen nicht“ mit Grund, „werden gelöscht“), die ersten fünf Einträge vorher → nachher (beim Löschen nur die Namen), „+ N weitere“ und „Ganze Liste als Excel“. Der Knopf nennt die Zahl, die sich wirklich ändert („1.168 Stellen ändern“).
 - **Viele Einträge:** Ab 50 Einträgen beim Löschen tippt man die Zahl zur Bestätigung ein (`typeToConfirm`). Ab 500 läuft die Aktion im Hintergrund; die Glocke meldet das Ergebnis mit Liste der übersprungenen Einträge.
 - **Server:** prüft Rolle und jeden Eintrag; was nicht geht, wird übersprungen und genannt, statt alles abzubrechen. Je Vorgang ein Audit-Eintrag (nur Zahlen), im Verlauf jedes Eintrags die Änderung.
@@ -155,7 +155,8 @@ Für Listen, in denen Einträge einzeln geprüft und entschieden werden: Abweich
   4. Betroffene Personen (`PersonName`) und Objekte als Links in einer `dl.facts`.
   5. „Was du tun kannst“: die Aktionen, die der Server für diesen Eintrag anbietet (nie im Browser hergeleitet), jede mit Bestätigungsdialog, der das Ergebnis nennt. Kann die Werkbank etwas nicht selbst ändern, stehen dort die Angaben zum Kopieren (`CopyButton`) und ein Link ins richtige System.
   6. „Bewusst so lassen“, wo Ausnahmen gewollt sein können: Pflichtfeld „Grund“, Bestätigung. Der Eintrag verschwindet aus den offenen, aus Aufgaben und Glocke, bis sich seine Einzelheiten ändern. Die Liste hat dafür den Filter „Bewusst so gelassen“; dort zeigt das Blatt Grund, wer und wann, und „Wieder öffnen“ statt der Aktionen.
-  7. Verlauf: wer wann was entschieden hat.
+  7. „Angaben“, wo sich am Eintrag etwas pflegen lässt (z. B. „Seit“ und Notiz einer Person, `details`).
+  8. Verlauf: wer wann was entschieden hat.
 - **Nach einer Entscheidung:** Rückmeldung (`Feedback`), die Liste lädt neu, das Blatt springt zum nächsten offenen Eintrag (am Ende zum vorigen, ist keiner mehr da, schließt es).
 - **Server:** prüft Rolle und Eintrag. Gibt es den Eintrag nicht mehr: 404; ist er schon entschieden: 409 mit verständlicher Meldung.
 - **Mehrfach:** Dieselben Entscheidungen gibt es als Mehrfachaktion (siehe „Mehrfachbearbeitung und Export“).
@@ -353,7 +354,7 @@ Gilt für jede Suche, jeden Filter und jede Eingabemaske auf PC, Tablet und Hand
 
 ### Masken im Dialog
 
-Budgetposten und Rechnungen werden in einem Dialog über der Liste angelegt und bearbeitet (seit 0.310.0, `components/FormDialog.tsx`). Liste, Auswahl und Ansicht rechts bleiben dahinter stehen. Geeignet für Masken, die aus einer Liste heraus gebraucht werden und auf einen Blick passen; die übrigen Masken bleiben, wo sie sind.
+Budgetposten und Rechnungen werden in einem Dialog über der Liste angelegt und bearbeitet (seit 0.312.0, `components/FormDialog.tsx`). Liste, Auswahl und Ansicht rechts bleiben dahinter stehen. Geeignet für Masken, die aus einer Liste heraus gebraucht werden und auf einen Blick passen; die übrigen Masken bleiben, wo sie sind.
 
 1. **Größe:** PC und Tablet ein Fenster in der Mitte, 1000 px breit, mit `wide` 1240 px (z. B. Beleg neben den Feldern), höchstens so hoch wie der Bildschirm. Handy über den ganzen Bildschirm.
 2. **Aufbau:** Kopf mit Überschrift, einer Zeile Zusatz und „Maske schließen“; Felder in nummerierten Abschnitten; Knopfleiste. Kopf und Knopfleiste stehen fest, nur die Felder scrollen. Pflichtangaben links, Freiwilliges rechts, wo der Platz reicht, sonst untereinander.

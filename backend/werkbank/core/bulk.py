@@ -33,6 +33,10 @@ class BulkPreview(BaseModel):
     affected: int
     groups: list[BulkGroup]
     samples: list[BulkSample]
+    # Was danach gilt, z. B. „Danach sind 41 von 50 vergeben.“
+    note: str = ""
+    # Worauf man vor dem Bestätigen achten soll
+    warning: str = ""
 
 
 class BulkResult(BaseModel):

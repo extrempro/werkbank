@@ -85,6 +85,7 @@ export function ReviewSheet({
   facts,
   actions,
   keep,
+  details,
   history,
   children,
 }: {
@@ -106,6 +107,8 @@ export function ReviewSheet({
   /** „Was du tun kannst“; leer: der Abschnitt fehlt */
   actions?: ReactNode;
   keep?: ReviewKeep;
+  /** Angaben zum Eintrag, die man hier ändern kann (Abschnitt „Angaben“) */
+  details?: ReactNode;
   history?: ReactNode;
   /** Zusätzlicher Inhalt nach dem Satz, z. B. „Wird geladen …“ */
   children?: ReactNode;
@@ -183,6 +186,12 @@ export function ReviewSheet({
           </section>
         )}
         {keep && <KeepSection keep={keep} />}
+        {details && (
+          <section aria-labelledby="review-details">
+            <h3 id="review-details">Angaben</h3>
+            {details}
+          </section>
+        )}
         {history && (
           <section aria-labelledby="review-history">
             <h3 id="review-history">Verlauf</h3>

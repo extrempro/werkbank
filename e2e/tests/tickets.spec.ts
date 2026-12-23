@@ -14,6 +14,7 @@ import {
   personId,
   openMenu,
   chooseView,
+  expectSelectionBarBelowList,
 } from "./helpers";
 
 // Tickets, Phase 1: Bereiche mit Rollen (Gruppen aus der Testquelle), Sichtbarkeit,
@@ -275,6 +276,7 @@ test("Tickets: mehrere Tickets auf einmal übernehmen und lösen", async ({
   await page.getByRole("button", { name: "Angezeigte wählen" }).click();
   const bar = page.getByRole("region", { name: "Auswahl" });
   await expect(bar).toContainText("2 Tickets ausgewählt");
+  await expectSelectionBarBelowList(page);
   await expectNoA11yViolations(page);
 
   await bar.getByRole("button", { name: "Bearbeiten" }).click();

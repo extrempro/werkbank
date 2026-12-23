@@ -1182,12 +1182,12 @@ export const HELP = {
   },
   "software.abgleich": {
     term: "Abgleich der Nutzerliste",
-    text: "Vergleicht die Nutzerliste mit den Mitgliedern der Lizenzgruppen und meldet fehlende Personen, andere Konten und deaktivierte Konten. Ausnahmen lässt du bewusst so.",
+    text: "Personen, bei denen Liste und Lizenzgruppe nicht zusammenpassen oder das Konto deaktiviert ist. Ausnahmen lässt du bewusst so.",
     topic: ["it-bestand", "software-nutzer"],
   },
   "software.nutzerliste": {
     term: "Nutzerliste",
-    text: "Wer eine Lizenz des Kontingents hat, gepflegt in der Werkbank. Konten, die in Entra gelöscht sind, fallen nach 30 Tagen von selbst heraus.",
+    text: "Wer eine Lizenz des Kontingents hat, dazu wer nur in der Lizenzgruppe ist. Nur wer in der Liste steht, zählt als vergeben.",
     topic: ["it-bestand", "software-nutzer"],
   },
   "software.kosten": {

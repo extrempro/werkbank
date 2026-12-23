@@ -126,6 +126,7 @@ from werkbank.modules.software.api import router as software_router
 from werkbank.modules.software.evidence_api import router as software_evidence_router
 from werkbank.modules.software.lifecycle_api import router as software_lifecycle_router
 from werkbank.modules.software.members_api import router as software_members_router
+from werkbank.modules.software.persons_api import router as software_persons_router
 from werkbank.modules.software.search import software_search
 from werkbank.modules.software.tasks import software_tasks
 from werkbank.modules.software.tickets_api import router as software_tickets_router
@@ -249,6 +250,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(notifications_router)
     app.include_router(software_router)
     app.include_router(software_members_router)
+    app.include_router(software_persons_router)
     app.include_router(software_tickets_router)
     app.include_router(software_lifecycle_router)
     app.include_router(software_evidence_router)

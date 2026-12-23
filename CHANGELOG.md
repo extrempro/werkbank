@@ -4,7 +4,7 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
-## [0.310.0] – 2026-12-23
+## [0.312.0] – 2026-12-23
 
 ### Hinzugefügt
 
@@ -17,6 +17,8 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 - **IT-Budget: Budgetposten und Rechnungen werden in einem eigenen Dialog angelegt und bearbeitet** statt in der Ansicht rechts. „Rechnung erfassen“ am Posten und „Sammelrechnung“ öffnen den Dialog direkt über der Liste der Budgetposten; Links mit `?neu=1&posten=` gehen weiter. Planart als Knopfleiste im Abschnitt „Zuordnen“, seltenere Angaben einer Position unter „Weitere Angaben“, Summe und Abgleich fest neben den Knöpfen. Mit Eingaben fragt der Dialog vor dem Schließen nach; der eigene Kasten vor dem Wechsel zu den Tags entfällt zugunsten von „Seite verlassen?“.
 - **`ComboField`:** Esc schließt bei offener Trefferliste nur diese, nicht auch den Dialog darum herum.
 
+## [0.310.1] – 2026-12-23
+
 ### Behoben
 
 - **Knopfleiste in Formularen am Handy:** `.form-actions` in einem Kasten (`.panel`) lag dauerhaft rund 40 px zu hoch und verdeckte das letzte Feld, auch ganz unten auf der Seite (z. B. den letzten Budgetposten beim Anlegen eines Vertrags). Der Kasten schneidet Überstehendes ab, deshalb haftet die Leiste darin nicht am Bildschirm; der Versatz für die untere Leiste der App entfällt dort. E2E-Test ergänzt.
@@ -25,6 +27,22 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 - **E2E-Tests bei mehreren Workern:** Jeder Worker meldet eigene Testpersonen an (`personId` in `e2e/tests/helpers.ts`); vorher setzten sich parallele Tests gegenseitig die Rechte derselben Person zurück. Tests, die gemeinsamen Zustand umstellen (Budgetrahmen, FortiGate, NetBird, Zabbix-Bereiche), laufen über eine Sperre nacheinander (`e2e/tests/shared.ts`). Die Rahmen-Tests stehen in `budget-rahmen.spec.ts`. Ein Rahmen-Test und einer der Zuständigkeiten setzen keine Daten anderer Tests mehr voraus.
 - **`CLAUDE.md`:** Hinweis auf die Zahl in `Spacing.test.ts` entfernt, die es seit 0.308.1 nicht mehr gibt.
+
+## [0.310.0] – 2026-12-23
+
+### Geändert
+
+- **IT-Bestand › Software › „Nutzer & Lizenzen“ neu aufgebaut:** Kontingent wählen (`?kontingent=`), Stand (vergeben, frei, zu klären, Abgleich), eine Personenliste aus Nutzerliste und Lizenzgruppe, Einrichtung (Entra-Gruppen, Unternehmens-App) zugeklappt am Ende. Eine Person ist eine Zeile und eine Entscheidung, auch bei mehreren Abweichungen; das Prüfblatt ändert auch „Seit“ und Notiz. Modell, Menge und Preis stehen nur noch in der Übersicht.
+- **Schnittstelle:** `…/quotas/{id}/persons` (Liste, mehrere aufnehmen, Angaben, `decide`, `bulk/preview`, `bulk/apply`, `export`) ersetzt `…/quotas/{id}/users` und `…/mismatches`. Mehrfachaktionen (aufnehmen, aus der Liste nehmen, verschieben, bewusst so lassen) nach dem Standard, ab 500 im Hintergrund; ein Audit-Eintrag je Vorgang (`software.personen_entschieden`, `software.personen_exportiert`).
+- **Abweichungen je Software** zählen Personen, nicht mehr einzelne Gründe.
+- Bausteine: `useSelection` und `useBulkRun` nehmen auch Text-Kennungen, die Vorschau kennt `note` und `warning`, `ReviewSheet` den Abschnitt „Angaben“ (`details`).
+
+### Behoben
+
+- Lässt sich eine Lizenzgruppe nicht lesen, meldet der Reiter „nicht abgeglichen“ statt „Keine offenen Abweichungen“; bei mehreren Gruppen gilt niemand mehr als fehlend, nur weil eine davon nicht lesbar war. Ladefehler erscheinen als Fehler statt als leere Liste.
+- Am Handy verdeckt die Leiste unten die Aktionsleiste der Mehrfachauswahl nicht mehr; in Kästen (`.panel`) steht die Leiste wie bisher am Ende der Liste (E2E-Helfer `expectSelectionBarBelowList`).
+- Zwölf Monate nach „außer Betrieb“ werden mit den Listen auch die Entscheidungen „Bewusst so lassen“ geleert; danach lassen sich keine Personen mehr eintragen.
+- Bereich Software: Texte ohne Trenn- und Richtungszeichen, „Seit“ frühestens 1990 ([Nachweis](docs/security/asvs-l2.md)).
 
 ## [0.309.0] – 2026-12-23
 

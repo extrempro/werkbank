@@ -474,6 +474,17 @@ Geändert: `modules/doku/refs.py`, `content.py`, `d3_api.py`: Verweisarten `lauf
 **Ohne Fund geprüft:** Ohne IT-Rolle liefern Auflösen, Suche, Live-Baustein und Auswahl nur `allowed: false` ohne Angaben, gleich für vorhandene und nicht vorhandene Einträge; nur lesende IT-Rollen sehen die Inhalte; Rückverweise nur auf lesbare Seiten (fremde Arbeitsbereiche, Seiten mit eigenem Recht „Kein Zugriff“ fehlen); `subject` im Seiteninhalt und im Endpunkt bei Text, negativen, riesigen Zahlen, Objekten und Listen 422; JSONPath nur mit gebundenen Variablen; Suche maskiert Platzhalter; Namen und Pfade als Text (kein HTML), Links aus Zahlen gebaut; CSRF 403.
 
 
+## Nachprüfung vom 23.12.2026 (0.310.1: E2E-Tests bei mehreren Workern, Knopfleiste am Handy)
+
+Geändert: `CLAUDE.md` (Regel „Abstände“: überholter Hinweis auf eine Zahl in `Spacing.test.ts` entfernt), Versionsdateien (nur die eigene Version), E2E-Tests (`personId`, Sperre in `shared.ts`), `styles.css` (`.panel .form-actions`). Unabhängiger Prüfer gegen den Diff.
+
+| # | Fund | Schwere | Stand |
+|---|---|---|---|
+| P175 | Die Ports der Testsperre lagen im Bereich für ausgehende Verbindungen; eine zufällige Belegung hätte Tests aufgehalten. | Info | ✅ Ports darunter gewählt |
+| P176 | Die CI läuft mit einem Worker und prüft den parallelen Betrieb der E2E-Tests nicht. | Info | lokal mit 4 und 6 Workern geprüft |
+
+**Ohne Fund geprüft:** keine Regel in `CLAUDE.md` abgeschwächt; alle Rechteprüfungen (403, „Seite nicht gefunden“) in den geänderten Tests erhalten, nichts übersprungen; Sperre nur an 127.0.0.1, ohne Datenaustausch, nicht im Image; Test-Login unverändert und in Produktion gesperrt; keine internen Angaben.
+
 ## Nachprüfung vom 20.12.2026 (0.301.1: Kostenstellen in „Zusammenführung prüfen“)
 
 Geändert: `modules/inventory/position_reviews.py` („Abteilung wählen“ auch ohne Stelle, je Kostenstelle für alle offenen Vorgänge, Mehrfachaktion `abteilung`, `forget_positions`), Löschwege für Stellen (`inventory/staff.py`, `staff_bulk_api.py`, `staff_import.py`, `licensing/api.py`, `licensing/bulk_api.py`), Migration 0156 (Altfälle). Geprüft gegen die laufende Instanz, dazu unabhängiger Prüfer.
@@ -490,6 +501,23 @@ Geändert: `modules/inventory/position_reviews.py` („Abteilung wählen“ auch
 | P135 | Audit nannte nur Zahlen; Schließen durch Löschen steht nicht als eigener Eintrag. | Info | ✅ Vorgänge, Kostenstelle und „gemerkt“ im Eintrag; Schließen durch Löschen steht am Vorgang („Stelle gelöscht“, wer) und im Eintrag `stelle_geloescht` |
 
 **Ohne Fund geprüft:** Leserollen 403, ohne Anmeldung 401; CSRF 403; Eingaben (Abteilung, Auswahl, Grund, Art) 422; leere Kostenstelle „betrifft keine Kostenstelle“; parallele Entscheidungen derselben Kostenstelle: genau eine gewinnt, sonst 409; Löschen über den IT-Bestand nimmt die Stelle aus den Vorgängen. `Lizenzen.Verwaltung` darf hier wie bisher entscheiden. Mehrfachaktionen ab 500 Einträgen laufen weiterhin im Vordergrund (wie „Bewusst so lassen“ schon vorher); offen für später.
+## Nachprüfung vom 23.12.2026 (0.310.0: Personenliste je Kontingent)
+
+Neu: `modules/software/persons_api.py` mit `GET|POST …/quotas/{id}/persons`, `PUT …/persons/{oid}`, `POST …/persons/decide`, `…/bulk/preview`, `…/bulk/apply` und `…/export`; die Routen `…/quotas/{id}/users` und `…/mismatches` entfallen. Sicherheitskritischer Pfad: `backend/werkbank/main.py` (nur der neue Router). Unabhängiger Prüfer mit Code und eigenen Angriffen auf eine laufende Instanz. Kein Fund „hoch“ oder „mittel“.
+
+| # | Fund | Schwere | Bezug | Stand |
+|---|---|---|---|---|
+| P1 | Ziel-Kontingent ohne Obergrenze: sehr große Zahl führte zu einem Fehler 500 | niedrig | V2.2.1 | ✅ Obergrenze, 422 (`test_input_limits`) |
+| P2 | Kennung einer Testanmeldung länger als die Spalte führte beim Hinzufügen zu einem Fehler 500 | niedrig | V2.2.1 | ✅ höchstens 36 Zeichen, 422 |
+| P3 | Name nur aus Leerzeichen sowie Trenn- und Richtungszeichen (z. B. U+202E) wurden gespeichert; die Anzeige eines Namens ließ sich damit verdrehen | niedrig | V2.2.1 | ✅ `single_line` lehnt sie im ganzen Bereich Software ab |
+| P4 | „Seit“ nahm jedes Datum an | Info | V2.2.1 | ✅ frühestens 1990 |
+| P5 | Export der Personen ohne IP im Audit-Log | Info | V16 | ✅ ergänzt |
+| P6 | Nach dem Leeren der Listen (12 Monate außer Betrieb) ließen sich wieder Personen eintragen, die dann nicht mehr gelöscht wurden; Entscheidungen „Bewusst so lassen“ blieben stehen | Info | V14 | ✅ 409, Entscheidungen werden mit geleert (`test_software_lifecycle.py`) |
+
+**Bewusst so:** Das Audit-Log nennt je Vorgang Anzahl, Kontingent und Entscheidung, nicht die betroffene Person (Datensparsamkeit).
+
+**Ohne Fund geprüft:** alle sieben Routen ohne Anmeldung (401) und mit zehn anderen Konten bzw. Rollen (403), `Software.Reader` nur Lesen und Export; Kontingent einer anderen Software in der Adresse (404) und als Ziel (422), zusätzliche Felder im Körper wirkungslos; fehlender und fremder Origin (403); Grenzen für Anzahl, Länge und Größe; doppelte und unbekannte Kennungen; Excel nur als Inline-Text ohne Formeln; Namen mit HTML nur als Text; gleichzeitiges Hinzufügen, Ändern, Herausnehmen und Verschieben ohne Fehler und ohne doppelte Einträge; keine Preise in der Antwort. Abgleich mit Gruppen, „Bewusst so lassen“ und der Auftrag im Hintergrund (Rechte werden dort neu geprüft) nur mit Tests und im Code geprüft, nicht live.
+
 ## Nachprüfung vom 22.12.2026 (0.307.0: Zuständig und Verlauf der öffentlichen IPs)
 
 Neu: `GET /api/netz/ip-verlauf`, `GET /api/netz/choices/software`, Spalte `software_id`, Tabelle `net_ip_history` (Migration 0161). Keine sicherheitskritischen Pfade berührt. Tests in `tests/test_network_ips.py` (`test_ips_software_responsible_and_history`).

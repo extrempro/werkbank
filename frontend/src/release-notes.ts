@@ -40,7 +40,7 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
-    version: "0.310.0",
+    version: "0.312.0",
     date: "2026-12-23",
     summary: "Budgetposten und Rechnungen trägst du jetzt in einem eigenen Fenster ein.",
     sections: [
@@ -55,13 +55,57 @@ export const RELEASES: readonly Release[] = [
         ],
         images: [
           {
-            file: "0.310.0-rechnung-vorher.webp",
+            file: "0.312.0-rechnung-vorher.webp",
             alt: "Rechnung erfassen in der schmalen Ansicht rechts neben der Liste der Rechnungen",
             label: "Vorher",
           },
           {
-            file: "0.310.0-rechnung-nachher.webp",
+            file: "0.312.0-rechnung-nachher.webp",
             alt: "Rechnung erfassen in einem Fenster über der Liste: links der Beleg mit Vorschau, rechts Angaben vom Beleg und Verteilung auf Budgetposten, unten Knöpfe und Summe",
+            label: "Nachher",
+          },
+        ],
+      },
+    ],
+  },
+  {
+    version: "0.310.1",
+    date: "2026-12-23",
+    summary: "Am Handy verdecken die Knöpfe in Formularen kein Feld mehr.",
+    sections: [
+      {
+        area: "Überall",
+        entries: [
+          "In langen Formularen lag die Leiste mit „Anlegen“ und „Abbrechen“ am Handy über dem letzten Feld, zum Beispiel beim Anlegen eines Vertrags. Jetzt steht sie darunter, und du kannst alle Felder antippen.",
+        ],
+      },
+    ],
+  },
+  {
+    version: "0.310.0",
+    date: "2026-12-23",
+    summary: "Software: Unter „Nutzer & Lizenzen“ steht alles in einer Personenliste.",
+    sections: [
+      {
+        area: "IT-Bestand",
+        entries: [
+          "Nutzerliste und Abgleich mit Entra sind jetzt eine Liste. Jede Person steht einmal da, und was zu klären ist, steht oben.",
+          "Ein Klick öffnet die Person: aufnehmen, aus der Liste nehmen, in ein anderes Kontingent verschieben, bewusst so lassen, „Seit“ und Notiz ändern.",
+          "Das geht auch für mehrere Personen auf einmal. Vorher siehst du, wie viele Lizenzen danach vergeben sind.",
+          "„Person hinzufügen“ nimmt mehrere Personen auf einmal auf, und die Liste gibt es als Excel-Datei.",
+          "Entra-Gruppen und Unternehmens-App stehen unten unter „Einrichtung“. Hakt dort etwas, klappt sie von selbst auf.",
+          "Lässt sich eine Lizenzgruppe nicht lesen, steht das jetzt deutlich oben statt „Keine offenen Abweichungen“.",
+          "Die Zahl der Abweichungen in der Liste der Software zählt jede Person nur noch einmal.",
+        ],
+        images: [
+          {
+            file: "0.310.0-nutzer-vorher.webp",
+            alt: "Reiter „Nutzer & Lizenzen“ mit einzelnen Kästen für Lizenz, Entra-Gruppen, Unternehmens-App, Abgleich und Nutzerliste.",
+            label: "Vorher",
+          },
+          {
+            file: "0.310.0-nutzer-nachher.webp",
+            alt: "Reiter „Nutzer & Lizenzen“ mit dem Stand des Kontingents und darunter einer Personenliste mit Status.",
             label: "Nachher",
           },
         ],
@@ -69,7 +113,7 @@ export const RELEASES: readonly Release[] = [
       {
         area: "Überall",
         entries: [
-          "In langen Formularen lag die Leiste mit „Anlegen“ und „Abbrechen“ am Handy über dem letzten Feld, zum Beispiel beim Anlegen eines Vertrags. Jetzt steht sie darunter, und du kannst alle Felder antippen.",
+          "Am Handy steht die Leiste für mehrere gewählte Einträge jetzt über dem Menü unten, „Auswahl aufheben“ ist nicht mehr verdeckt.",
         ],
       },
     ],
