@@ -666,6 +666,16 @@ Geändert: `modules/inventory/position_reviews.py` (Kostenstellen-Vorgänge ohne
 
 **Ohne Fund geprüft:** Vorgänge mit noch einer Stelle, andere Arten, gelassene und erledigte bleiben in Migration und beim Löschen unberührt, Kontingente bleiben offen; alle Löschwege rufen `forget_positions` auf; Rechte (fremde Rolle 403); „Abteilung wählen“ ohne Stelle 422, entschieden 409, Mehrfachaktion meldet „keine Stelle mehr“; zu große Kennungen 422; gleichzeitiges Entscheiden und Löschen mit fester Sperr-Reihenfolge; Migration bei Skalar, `null`, Objekt, verschachtelten, negativen und riesigen Werten ohne Fehler.
 
+## Nachprüfung vom 24.12.2026 (Dependabot: uvicorn 0.58, mypy 2.5)
+
+Geändert: `backend/pyproject.toml` und `uv.lock` (`uvicorn` 0.57.0 → 0.58.0; nur Entwicklung: `mypy` 2.4.1 → 2.5.0, `librt` 0.16.0 → 0.17.0), dazu Typangaben in drei Testhelfern, weil `mypy` strenger prüft. Fasst die Dependabot-PRs #472 und #503 zusammen. Unabhängiger Prüfer (Lieferkette, nur lesend gegen PyPI, Quellvergleich).
+
+| # | Fund | Schwere | Stand |
+|---|---|---|---|
+| P225 | `uvicorn` 0.58 wählt `zttp` und `zuvloop` von selbst, sobald sie installiert sind. Käme eines davon als Abhängigkeit hinzu, wechselten HTTP-Parser oder Ereignisschleife ohne eigene Änderung. | Info | akzeptiert: Beide stehen nicht in `uv.lock`, das Image installiert nur daraus; es bleibt bei `httptools` und `uvloop` (nachgestellt). Bei neuen Abhängigkeiten im Lock darauf achten |
+
+**Ohne Fund geprüft:** Alle 93 geänderten Dateien in `uv.lock` stimmen mit PyPI überein (Adresse, Prüfsumme, Größe) und sind mindestens 7 Tage alt; keine zurückgezogene Version, keine gemeldete Schwachstelle; keine neuen Pakete, Lizenzen, Projektadressen und Einstiegspunkte unverändert. `uvicorn` vollständig verglichen: Umgang mit Proxy-Headern, WebSockets, Grenzen und Zeitlimits unverändert. `mypy` und `librt` nach auffälligen Mustern durchsucht, kompilierte Teile nur per Prüfsumme geprüft. Die Teständerungen schwächen keine Prüfung ab.
+
 ## Nachprüfung vom 23.12.2026 (Dependabot: cryptography 51, FastAPI, Frontend, Playwright, CodeQL)
 
 Geändert: `backend/pyproject.toml` und `uv.lock` (`cryptography` 50.0.2 → 51.0.1, `fastapi` 0.168.1, `msal` 1.40.0, `psycopg` 3.3.10, `uvicorn` 0.57.0, `ruff` 0.17.7), `frontend/package.json` und Lockfile (`highlight.js` 11.13.0, `zxing-wasm` 3.1.9, `vite` 8.4.4, `eslint`, `jsdom`, `prettier`, `typescript-eslint`, Typen), `e2e/package.json` und Lockfile (Playwright 1.66.0), `.github/workflows/codeql.yml` (codeql-action v4.39.7, per Commit gepinnt). Fasst die Dependabot-PRs #468 bis #473 und #476 zusammen; npm-Lockfiles von Dependabot übernommen. Unabhängiger Prüfer (Lieferkette, nur lesend gegen npm, PyPI und das Repository der Action, Quellvergleich der Laufzeitpakete).
@@ -747,14 +757,14 @@ Geändert: neue Endpunkte `POST /api/licensing/deviations/adopt/preview`, `/adop
 
 | # | Fund | Schwere | Stand |
 |---|---|---|---|
-| P225 | Wechselte im selben Moment die Person einer Stelle, bekam die neue Person das Paket, das für die alte übernommen wurde; auch zwei Basispakete auf einer Stelle waren möglich (V2.3, V15.4). Bei der einzelnen Korrektur schon vorher. | mittel | ✅ vor dem Merge behoben: gleiche Sperre wie beim Personenwechsel, danach neu gerechnet; Test. Derselbe Angriff danach in 72 Läufen ohne falschen Plan (vorher 28) |
-| P226 | Die Übernahme für mehrere ersetzte den ganzen Plan einer Stelle, auch wenn dort etwas anderes „Bewusst so gelassen“ war (V2.3). | mittel | ✅ vor dem Merge behoben: Solche Stellen bleiben außen vor, mit Grund in der Vorschau; Test |
-| P227 | „Bewusst so lassen“ galt auch für einen Stand, den die Person nicht gesehen hatte (V2.3); bestand schon vorher. | niedrig | ✅ Der angezeigte Stand wird mitgeschickt, sonst 409; Test |
-| P228 | Beim Einordnen nach Vorschlag konnte sich die Art zwischen Vorschau und Speichern ändern (V2.3); bestand schon vorher. | niedrig | ✅ Der angezeigte Vorschlag wird verglichen, sonst übersprungen; Test |
-| P229 | Gleichzeitige Korrekturen und Ausnahmen ergaben teils 500, dieselbe Korrektur stand mehrfach im Verlauf (V15.4, V16.5); bestand schon vorher. | niedrig | ✅ nacheinander, die zweite bekommt 404; derselbe Angriff danach ohne 500 |
-| P230 | Das Protokoll nannte bei Ausnahmen und Mehrfachaktionen weder Stelle noch Art oder Paket (V16.2). | niedrig | ✅ Nummern im Protokoll, keine Namen; Test. Beim mehrfachen Einordnen stehen die Konten nur in ihrem eigenen Verlauf |
-| P231 | Ein Wechsel der zuständigen Person war beim mehrfachen Einordnen weder in der Vorschau noch im Verlauf zu sehen (V2.3, V16.2). | niedrig | ✅ steht in beiden, ebenso das Prüfdatum; Test. Der Verlauf kürzt weiter auf 300 Zeichen |
-| P232 | Ein deaktiviertes Konto ließ sich über die Schnittstelle als zuständig eintragen (V2.2); bestand schon vorher. | Info | ✅ 422, wer schon eingetragen ist, darf bleiben; Test |
+| P226 | Wechselte im selben Moment die Person einer Stelle, bekam die neue Person das Paket, das für die alte übernommen wurde; auch zwei Basispakete auf einer Stelle waren möglich (V2.3, V15.4). Bei der einzelnen Korrektur schon vorher. | mittel | ✅ vor dem Merge behoben: gleiche Sperre wie beim Personenwechsel, danach neu gerechnet; Test. Derselbe Angriff danach in 72 Läufen ohne falschen Plan (vorher 28) |
+| P227 | Die Übernahme für mehrere ersetzte den ganzen Plan einer Stelle, auch wenn dort etwas anderes „Bewusst so gelassen“ war (V2.3). | mittel | ✅ vor dem Merge behoben: Solche Stellen bleiben außen vor, mit Grund in der Vorschau; Test |
+| P228 | „Bewusst so lassen“ galt auch für einen Stand, den die Person nicht gesehen hatte (V2.3); bestand schon vorher. | niedrig | ✅ Der angezeigte Stand wird mitgeschickt, sonst 409; Test |
+| P229 | Beim Einordnen nach Vorschlag konnte sich die Art zwischen Vorschau und Speichern ändern (V2.3); bestand schon vorher. | niedrig | ✅ Der angezeigte Vorschlag wird verglichen, sonst übersprungen; Test |
+| P230 | Gleichzeitige Korrekturen und Ausnahmen ergaben teils 500, dieselbe Korrektur stand mehrfach im Verlauf (V15.4, V16.5); bestand schon vorher. | niedrig | ✅ nacheinander, die zweite bekommt 404; derselbe Angriff danach ohne 500 |
+| P231 | Das Protokoll nannte bei Ausnahmen und Mehrfachaktionen weder Stelle noch Art oder Paket (V16.2). | niedrig | ✅ Nummern im Protokoll, keine Namen; Test. Beim mehrfachen Einordnen stehen die Konten nur in ihrem eigenen Verlauf |
+| P232 | Ein Wechsel der zuständigen Person war beim mehrfachen Einordnen weder in der Vorschau noch im Verlauf zu sehen (V2.3, V16.2). | niedrig | ✅ steht in beiden, ebenso das Prüfdatum; Test. Der Verlauf kürzt weiter auf 300 Zeichen |
+| P233 | Ein deaktiviertes Konto ließ sich über die Schnittstelle als zuständig eintragen (V2.2); bestand schon vorher. | Info | ✅ 422, wer schon eingetragen ist, darf bleiben; Test |
 
 **Ohne Fund geprüft:** Rechte an 14 Anfragen, Lesende dürfen nichts ändern und keine Vorschau rechnen; CSRF an 9 schreibenden Endpunkten; leere, übergroße und unsinnige Eingaben ohne 500; veränderte Angaben zwischen Vorschau und Übernahme werden übersprungen; Formeln in beiden Excel-Dateien bleiben Text; HTML in Namen, Stellen, Paketen und Gruppen im Fenster und in der Vorschau; 2.000 Stellen und 5.000 Konten jeweils unter 1,5 s. **Nicht geprüft:** Zusammenführung und alte Vorgänge der Lizenzverwaltung mit HTML in Namen im Browser, echtes Microsoft Graph, Screenreader.
 

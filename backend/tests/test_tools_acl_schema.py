@@ -19,7 +19,8 @@ def example() -> dict[str, Any]:
 
 
 def node(scenario: dict[str, Any], node_id: str) -> dict[str, Any]:
-    return next(entry for entry in scenario["nodes"] if entry["id"] == node_id)
+    nodes: list[dict[str, Any]] = scenario["nodes"]
+    return next(entry for entry in nodes if entry["id"] == node_id)
 
 
 def errors(scenario: Any) -> list[str]:

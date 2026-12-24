@@ -498,7 +498,7 @@ def test_wanted_package_counts_as_planned(db: Session, directory: Directory) -> 
     assert [(item.kind, item.subject) for item in compute(db)] == [("ohne_stelle", "Gast")]
 
     def scanner() -> dict[str, Any]:
-        items = manager.get(BASE).json()["items"]
+        items: list[dict[str, Any]] = manager.get(BASE).json()["items"]
         return next(item for item in items if item["oid"] == SVC)
 
     def planned() -> int:
