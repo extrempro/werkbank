@@ -801,6 +801,7 @@ export const AREAS: readonly Area[] = [
                   "In einer anderen Paketgruppe als geplant: zum Beispiel E3 eingeschränkt geplant, aber in E3 mit allen Diensten.",
                   "In einer Paketgruppe, Stelle plant keine Lizenz.",
                   "In einer Paketgruppe, aber kein Konto des Tenants: zum Beispiel ein Gast. Konten des Tenants ohne Stelle stehen nur unter „Konten ohne Stelle“.",
+                  "Im Kontingent, Konto ist jetzt Gast: Das Konto gibt es in Entra noch, es ist aber kein Mitglied mehr. Entscheide, ob die Person den Platz behält.",
                   "Kontingent überbucht: mehr Personen zugeordnet als vorgesehen.",
                   "Konto deaktiviert, aber in einer Paketgruppe: Die Lizenz ist belegt, wird aber nicht genutzt.",
                   "In mehreren Basispaketen: zum Beispiel in E3 und F3 zugleich. Basis- und Zusatzpaket zusammen sind in Ordnung.",
@@ -905,7 +906,7 @@ export const AREAS: readonly Area[] = [
               },
               {
                 kind: "text",
-                text: "Je Person siehst du, ob sie in der Gruppe des Pakets ist und ob ihr Konto aktiv ist; Hinweise nennen, wenn sie auch auf einer Stelle oder in einem anderen Kontingent steht. Die Menge zählt in der Übersicht als geplant. Sind mehr Personen zugeordnet als vorgesehen, erscheint das Kontingent im Abgleich als überbucht. Name und Anmeldename zieht die Werkbank stündlich aus Entra nach. Ist ein Konto dort gelöscht, steht das bei der Person mit dem Tag, an dem der Eintrag von selbst wegfällt (nach 30 Tagen). Kommt das Konto vorher zurück, bleibt der Eintrag.",
+                text: "Je Person siehst du, ob sie in der Gruppe des Pakets ist und ob ihr Konto aktiv ist; Hinweise nennen, wenn sie auch auf einer Stelle oder in einem anderen Kontingent steht. Die Menge zählt in der Übersicht als geplant. Sind mehr Personen zugeordnet als vorgesehen, erscheint das Kontingent im Abgleich als überbucht. Name und Anmeldename zieht die Werkbank stündlich aus Entra nach. Ist ein Konto dort gelöscht, steht das bei der Person mit dem Tag, an dem der Eintrag von selbst wegfällt (nach 30 Tagen). Kommt das Konto vorher zurück, bleibt der Eintrag. Ist aus dem Mitglied ein Gast geworden, steht dort „jetzt Gast“ und der Eintrag bleibt; unter „Zu klären“ nimmst du die Person aus dem Kontingent oder lässt sie bewusst so.",
               },
               {
                 kind: "text",
@@ -929,7 +930,7 @@ export const AREAS: readonly Area[] = [
                   "Wähle die Art. Passt der Name zu einem Muster, steht dort schon ein Vorschlag.",
                   "Trag einen Grund ein. Zuständige Person und ein Datum für die erneute Prüfung stehen unter „Weitere Angaben“.",
                   "Soll das Konto eine Lizenz haben, zum Beispiel ein Dienstkonto mit Postfach, wähle unter „Gewollte Lizenz“ das Paket. Es zählt dann in der Übersicht als geplant, wie eine Stelle mit Paket.",
-                  "Bestätige mit „Einordnen“. Das Blatt springt zum nächsten Konto.",
+                  "Bestätige mit „Einordnen“. Das Blatt springt zum nächsten Konto. Schließt oder blätterst du vorher, fragt es nach, ob deine Eingaben verfallen sollen.",
                 ],
               },
               {
@@ -942,7 +943,7 @@ export const AREAS: readonly Area[] = [
               },
               {
                 kind: "text",
-                text: "Mehrere Konten hakst du an und ordnest sie auf einmal ein: entweder jedes nach seinem Vorschlag oder alle als dieselbe Art. Ist das Datum für die erneute Prüfung erreicht, steht das Konto wieder in den Aufgaben und in der Glocke. Gehört ein Konto doch einer Person mit Stelle, trag die Person bei der Stelle ein; dann verschwindet es aus der Liste. Wer gerade austritt, steht nicht hier, sondern unter „Austritte“.",
+                text: "Mehrere Konten hakst du an und ordnest sie auf einmal ein: entweder jedes nach seinem Vorschlag oder alle als dieselbe Art. Hat jemand anders ein Konto inzwischen eingeordnet, bleibt dessen Einordnung stehen: Mehrfach wird es übersprungen, einzeln siehst du den neuen Stand. Ist das Datum für die erneute Prüfung erreicht, steht das Konto wieder in den Aufgaben und in der Glocke. Gehört ein Konto doch einer Person mit Stelle, trag die Person bei der Stelle ein; dann verschwindet es aus der Liste. Wer gerade austritt, steht nicht hier, sondern unter „Austritte“.",
               },
               {
                 kind: "text",

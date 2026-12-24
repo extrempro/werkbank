@@ -12,7 +12,7 @@ from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
-from werkbank.core.bulk import MAX_DB_ID, MAX_IDS, BulkPreview, BulkResult, Plan
+from werkbank.core.bulk import MAX_DB_ID, MAX_IDS, BulkId, BulkPreview, BulkResult, Plan
 from werkbank.core.deps import DbDep, require_roles
 from werkbank.core.people import oid_of, user_oids
 from werkbank.core.sessions import CurrentUser, now_utc
@@ -222,9 +222,23 @@ def _account(db: Session, account_id: int) -> LicAccount:
     return row
 
 
-def _open_account(db: Session, account_id: int) -> LicAccount:
+def _locked_account(db: Session, account_id: int, seen: datetime | None) -> LicAccount:
+    """Konto, bis zum Speichern gesperrt; 409, wenn es nicht mehr auf dem Stand `seen` ist."""
+    row = db.get(LicAccount, account_id, with_for_update={"of": LicAccount}, populate_existing=True)
+    if row is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Nicht gefunden")
+    if row.classified_at != seen:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Die Einordnung wurde inzwischen geändert. Gespeichert ist nichts, du siehst "
+            "jetzt den neuen Stand.",
+        )
+    return row
+
+
+def _open_account(db: Session, account_id: int, seen: datetime | None) -> LicAccount:
     """Konto, das (noch) keine Stelle hat; sonst 409."""
-    row = _account(db, account_id)
+    row = _locked_account(db, account_id, seen)
     if row.id not in {item.id for item in without_position(db)}:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
@@ -271,6 +285,8 @@ class ClassifyIn(BaseModel):
     recheck_on: date | None = None
     # Gewolltes Paket; leer: keine Lizenz
     license_package_id: int | None = Field(default=None, ge=1, le=MAX_DB_ID)
+    # Stand, auf dem die Eingabe beruht (`classified_at`); leer: noch nicht eingeordnet
+    seen: datetime | None = None
 
     @field_validator("reason")
     @classmethod
@@ -343,7 +359,7 @@ def _summary(kind: LicAccountKind, pack: LicPackage | None, recheck_on: date | N
 def classify_account(
     request: Request, account_id: AccountId, body: ClassifyIn, user: Editor, db: DbDep
 ) -> AccountOut:
-    row = _open_account(db, account_id)
+    row = _open_account(db, account_id, body.seen)
     kind = _kind(db, body.kind_id)
     if body.recheck_on is not None and body.recheck_on <= today_local():
         raise HTTPException(
@@ -364,8 +380,15 @@ def classify_account(
 
 
 @router.delete("/{account_id}/classification")
-def reopen_account(request: Request, account_id: AccountId, user: Editor, db: DbDep) -> AccountOut:
-    row = _account(db, account_id)
+def reopen_account(
+    request: Request,
+    account_id: AccountId,
+    user: Editor,
+    db: DbDep,
+    seen: datetime | None = None,
+) -> AccountOut:
+    """`seen`: Stand (`classified_at`), den die Person vor sich hatte."""
+    row = _locked_account(db, account_id, seen)
     if row.kind_id is None:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT, detail="Das Konto ist schon offen."
@@ -429,11 +452,13 @@ def search_people(
 
 
 class BulkClassify(BaseModel):
-    ids: list[int] = Field(min_length=1, max_length=MAX_IDS)
+    ids: list[BulkId] = Field(min_length=1, max_length=MAX_IDS)
     # Feste Art für alle; leer: je Konto den Vorschlag übernehmen
     kind_id: int | None = Field(default=None, ge=1, le=MAX_DB_ID)
     reason: str = Field(min_length=3, max_length=300)
     license_package_id: int | None = Field(default=None, ge=1, le=MAX_DB_ID)
+    # Stand je Konto, auf dem die Auswahl beruht (`classified_at`); fehlt er: noch offen
+    seen: dict[int, datetime | None] = Field(default_factory=dict, max_length=MAX_IDS)
 
     @field_validator("reason")
     @classmethod
@@ -473,7 +498,9 @@ def _bulk_plan(
         before = "offen"
         if row.kind:
             before = f"{row.kind.name}, {_license_label(row, names)}"
-        if kind is None:
+        if row.classified_at != body.seen.get(row.id):
+            plan.add_blocked(row.id, "inzwischen geändert")
+        elif kind is None:
             plan.add_blocked(row.id, "kein Vorschlag")
         elif row.kind_id == kind.id and (fixed is None or same_license):
             plan.same.append(row.id)
@@ -495,6 +522,14 @@ def bulk_preview(body: BulkClassify, user: Editor, db: DbDep) -> BulkPreview:
 
 @router.post("/bulk/apply")
 def bulk_apply(request: Request, body: BulkClassify, user: Editor, db: DbDep) -> BulkResult:
+    # Erst sperren, dann planen: Eine gleichzeitige Einordnung ist danach fertig und zu sehen
+    db.scalars(
+        select(LicAccount)
+        .where(LicAccount.id.in_(body.ids))
+        .order_by(LicAccount.id)
+        .with_for_update(of=LicAccount)
+        .execution_options(populate_existing=True)
+    ).all()
     plan, rows, chosen, pack = _bulk_plan(db, body)
     today = today_local()
     for row in rows:

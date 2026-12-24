@@ -200,7 +200,15 @@ def candidates(db: Session) -> dict[str, str]:
     in_quota = (
         select(LicQuotaMember.person_oid, LicQuotaMember.person_name)
         .outerjoin(LicAccount, LicAccount.oid == LicQuotaMember.person_oid)
-        .where(or_(LicQuotaMember.missing_since.is_not(None), LicAccount.enabled.is_(False)))
+        .where(
+            or_(
+                LicQuotaMember.missing_since.is_not(None),
+                # Wer kein Mitglied ist (z. B. Gast), steht nicht in lic_accounts: nachsehen,
+                # ob das Konto noch aktiv ist
+                LicAccount.id.is_(None),
+                LicAccount.enabled.is_(False),
+            )
+        )
     )
     for oid, name in db.execute(in_quota).all():
         result.setdefault(oid, name)

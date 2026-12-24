@@ -273,6 +273,8 @@ class LicQuotaMember(Base):
     person_upn: Mapped[str] = mapped_column(String(200), default="", server_default="")
     # Seit wann das Konto in Entra fehlt (gelöscht); nach 30 Tagen fällt der Eintrag weg
     missing_since: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # In Entra vom Mitglied zum Gast geworden: bleibt stehen, bis jemand entscheidet
+    is_guest: Mapped[bool] = mapped_column(Boolean, default=False, server_default=sql_text("false"))
     added_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     added_by: Mapped[str] = mapped_column(String(200), default="", server_default="")
 

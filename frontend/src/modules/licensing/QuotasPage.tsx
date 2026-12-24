@@ -291,6 +291,9 @@ function memberState(member: QuotaMember): { className: string; text: string } {
       text: `Konto gelöscht, entfällt am ${formatDate(member.removed_on)}`,
     };
   }
+  if (member.guest) {
+    return { className: "pill pill-bad", text: "jetzt Gast" };
+  }
   if (member.enabled === false) {
     return { className: "pill pill-bad", text: "Konto deaktiviert" };
   }

@@ -1,6 +1,8 @@
 """Lizenzverwaltung: Konten ohne Stelle, Arten, Vorschläge, Glocke und Aufgabe."""
 
-from collections.abc import Iterator
+from collections.abc import Collection, Iterator
+from concurrent.futures import ThreadPoolExecutor
+from dataclasses import replace
 from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
@@ -20,6 +22,7 @@ from tests.test_m365_api import ORIGIN, client_for
 from werkbank.config import Settings
 from werkbank.core.sessions import CurrentUser, now_utc
 from werkbank.db import get_sessionmaker
+from werkbank.modules.inventory.exits import candidates
 from werkbank.modules.inventory.models import InventoryPosition
 from werkbank.modules.licensing.accounts import (
     DELETED_KEEP,
@@ -55,6 +58,7 @@ INA = "a1111111-1111-1111-1111-111111111111"
 TEST = "a2222222-2222-2222-2222-222222222222"
 SVC = "a3333333-3333-3333-3333-333333333333"
 ROOM = "a4444444-4444-4444-4444-444444444444"
+GUEST = "b1111111-1111-1111-1111-111111111111"
 
 
 def member(oid: str, name: str, upn: str, enabled: bool = True) -> Member:
@@ -73,10 +77,15 @@ class Directory(FakeDirectory):
     def __init__(self) -> None:
         super().__init__()
         self.people = list(MEMBERS)
+        self.guests: list[Member] = []
 
     def users(self) -> list[Member]:
         self._check()
         return self.people
+
+    def lookup(self, oids: Collection[str]) -> list[Member]:
+        self._check()
+        return [row for row in [*self.people, *self.guests] if row.oid in oids]
 
 
 @pytest.fixture
@@ -233,7 +242,7 @@ def test_rights(db: Session, directory: Directory) -> None:
     refresh_accounts(db, directory)
     db.commit()
     row_id = db.scalar(select(LicAccount.id).where(LicAccount.oid == TEST))
-    body = {"kind_id": kind_id(db, "Testkonto"), "reason": "Testkonto der IT"}
+    body: dict[str, Any] = {"kind_id": kind_id(db, "Testkonto"), "reason": "Testkonto der IT"}
     for roles in (["Tenant.Reader"], ["Bestand.Editor"]):
         other = client(roles, directory)
         assert other.get(BASE).status_code == 403
@@ -246,7 +255,9 @@ def test_rights(db: Session, directory: Directory) -> None:
     for roles in (["Werkbank.Admin"], ["Lizenzen.Verwaltung"]):
         editor = client(roles, directory)
         assert editor.get(BASE).json()["can_edit"] is True
-        assert editor.put(f"{BASE}/{row_id}", json=body, headers=HEADERS).status_code == 200
+        saved = editor.put(f"{BASE}/{row_id}", json=body, headers=HEADERS)
+        assert saved.status_code == 200
+        body["seen"] = saved.json()["classified_at"]
 
 
 @pytest.mark.db
@@ -280,7 +291,10 @@ def test_classify_reopen_and_events(db: Session, directory: Directory) -> None:
     assert "Eingeordnet als Testkonto" in events[0]["text"]
     # In Gebrauch: Art lässt sich nicht löschen
     assert api.delete(f"{BASE}/kinds/{body['kind_id']}", headers=HEADERS).status_code == 409
-    reopened = api.delete(f"{url}/classification", headers=HEADERS)
+    # Ohne den aktuellen Stand nicht: Sonst ginge eine fremde Einordnung verloren
+    assert api.delete(f"{url}/classification", headers=HEADERS).status_code == 409
+    seen = {"seen": saved.json()["classified_at"]}
+    reopened = api.delete(f"{url}/classification", params=seen, headers=HEADERS)
     assert reopened.status_code == 200 and reopened.json()["status"] == "offen"
     assert api.delete(f"{url}/classification", headers=HEADERS).status_code == 409
     assert len(api.get(f"{url}/events").json()) == 2
@@ -429,10 +443,11 @@ def test_wanted_package_counts_as_planned(db: Session, directory: Directory) -> 
         return int(manager.get("/api/licensing/packages").json()[0]["planned"])
 
     url = f"{BASE}/{scanner()['id']}"
-    body = {"kind_id": kind_id(db, "Dienstkonto"), "reason": "Scanner"}
+    body: dict[str, Any] = {"kind_id": kind_id(db, "Dienstkonto"), "reason": "Scanner"}
     none = manager.put(url, json=body, headers=HEADERS).json()
     assert (none["status"], none["license_issue"]) == ("lizenz", "ungewollt")
     assert planned() == 0
+    body["seen"] = none["classified_at"]
     unknown = {**body, "license_package_id": 999999}
     assert manager.put(url, json=unknown, headers=HEADERS).status_code == 422
     good = manager.put(url, json={**body, "license_package_id": pack}, headers=HEADERS).json()
@@ -549,6 +564,173 @@ def test_bulk_adds_the_package_to_the_same_kind(db: Session, directory: Director
     assert row.license_package_id == pack.id
     assert (row.responsible_oid, row.recheck_on) == (INA, later)
     assert api.post(f"{BASE}/bulk/preview", json=chosen, headers=HEADERS).json()["affected"] == 0
+
+
+@pytest.mark.db
+def test_classify_refuses_an_outdated_state(db: Session, directory: Directory) -> None:
+    """Wer auf einem alten Stand arbeitet, überschreibt keine neuere Einordnung."""
+    api = client(["Lizenzen.Verwaltung"], directory)
+    refresh_accounts(db, directory)
+    db.commit()
+    ids = {row.oid: row.id for row in db.scalars(select(LicAccount))}
+    url, kind = f"{BASE}/{ids[SVC]}", kind_id(db, "Dienstkonto")
+    first = api.put(url, json={"kind_id": kind, "reason": "Scanner"}, headers=HEADERS).json()
+    other = kind_id(db, "Sonstiges")
+    # Einzeln: beide hatten das offene Konto vor sich
+    late = {"kind_id": other, "reason": "zu spät"}
+    assert api.put(url, json=late, headers=HEADERS).status_code == 409
+    # Mehrfach: das geänderte Konto wird übersprungen, das andere eingeordnet
+    body = {
+        "ids": [ids[SVC], ids[INA]],
+        "kind_id": other,
+        "reason": "Sammlung",
+        "seen": {str(ids[SVC]): None, str(ids[INA]): None},
+    }
+    preview = api.post(f"{BASE}/bulk/preview", json=body, headers=HEADERS).json()
+    assert {"kind": "nicht_moeglich", "count": 1, "reason": "inzwischen geändert"} in preview[
+        "groups"
+    ]
+    done = api.post(f"{BASE}/bulk/apply", json=body, headers=HEADERS).json()
+    assert (done["affected"], done["skipped"]) == (1, 1)
+    db.expire_all()
+    rows = {row.oid: row for row in db.scalars(select(LicAccount))}
+    assert (rows[SVC].reason, rows[INA].reason) == ("Scanner", "Sammlung")
+    # Kennungen außerhalb der Datenbank: Eingabefehler statt Serverfehler
+    huge = {**body, "ids": [10**12]}
+    assert api.post(f"{BASE}/bulk/apply", json=huge, headers=HEADERS).status_code == 422
+    # Mit dem aktuellen Stand geht beides
+    seen = {"seen": first["classified_at"]}
+    second = api.put(url, json={**late, **seen}, headers=HEADERS)
+    assert second.status_code == 200, second.text
+    fresh = {**body, "ids": [ids[SVC]], "kind_id": kind}
+    fresh["seen"] = {str(ids[SVC]): second.json()["classified_at"]}
+    assert api.post(f"{BASE}/bulk/apply", json=fresh, headers=HEADERS).json()["affected"] == 1
+
+
+@pytest.mark.db
+def test_bulk_waits_for_a_running_classification(db: Session, directory: Directory) -> None:
+    """Speichert gerade jemand anders, wartet die Mehrfachaktion und sieht dann den neuen Stand."""
+    api = client(["Lizenzen.Verwaltung"], directory)
+    refresh_accounts(db, directory)
+    db.commit()
+    row_id = db.scalar(select(LicAccount.id).where(LicAccount.oid == INA))
+    kind = kind_id(db, "Sonstiges")
+    db.commit()
+    body = {"ids": [row_id], "kind_id": kind, "reason": "Sammlung", "seen": {str(row_id): None}}
+    with get_sessionmaker()() as other, ThreadPoolExecutor(1) as pool:
+        row = other.get(LicAccount, row_id)
+        assert row is not None
+        row.kind_id, row.reason, row.classified_at = kind, "zuerst", now_utc()
+        other.flush()
+        call = pool.submit(api.post, f"{BASE}/bulk/apply", json=body, headers=HEADERS)
+        with pytest.raises(TimeoutError):
+            call.result(timeout=1)
+        other.commit()
+        assert call.result(timeout=10).json()["skipped"] == 1
+    db.expire_all()
+    assert db.scalar(select(LicAccount.reason).where(LicAccount.id == row_id)) == "zuerst"
+
+
+@pytest.mark.db
+def test_guest_stays_in_the_quota_until_decided(db: Session, directory: Directory) -> None:
+    """Vom Mitglied zum Gast: nicht gelöscht, sondern unter „Zu klären“."""
+    quota = LicQuota(department_id=_department(db), name="Kontingent", amount=2)
+    db.add(quota)
+    db.flush()
+    # Die alte Fassung hielt das Konto für gelöscht, die Frist ist fast um
+    almost = now_utc() - DELETED_KEEP - timedelta(minutes=1)
+    db.add(
+        LicQuotaMember(
+            quota_id=quota.id, person_oid=SVC, person_name="Scanner", missing_since=almost
+        )
+    )
+    db.commit()
+    directory.people = [row for row in MEMBERS if row.oid != SVC]
+    directory.guests = [replace(member(SVC, "Scanner", "scan#EXT#@example.com"), guest=True)]
+    refresh_accounts(db, directory)
+    db.commit()
+    db.expire_all()
+    entry = db.scalars(select(LicQuotaMember)).one()
+    assert (entry.is_guest, entry.missing_since) == (True, None)
+    assert SVC in candidates(db)
+    found = [item for item in compute(db) if item.kind == "jetzt_gast"]
+    assert [(item.person_oid, item.quota_id) for item in found] == [(SVC, quota.id)]
+
+    api = client(["Lizenzen.Verwaltung"], directory)
+    shown = api.get("/api/licensing/quotas").json()[0]
+    assert shown["issues"] == 1
+    assert (shown["members"][0]["guest"], shown["members"][0]["removed_on"]) == (True, None)
+    listed = api.get("/api/licensing/deviations").json()["entries"]
+    fix = next(item for item in listed if item["kind"] == "jetzt_gast")
+    assert [item["action"] for item in fix["fixes"]] == ["aus_kontingent"]
+
+    # Wieder Mitglied: der Hinweis verschwindet
+    directory.people, directory.guests = list(MEMBERS), []
+    refresh_accounts(db, directory)
+    db.commit()
+    assert db.scalars(select(LicQuotaMember)).one().is_guest is False
+    assert not [item for item in compute(db) if item.kind == "jetzt_gast"]
+
+    # Weder Mitglied noch Gast (Typ in Entra leer), deaktiviert: Der Austritt sieht nach
+    directory.people = [row for row in MEMBERS if row.oid != SVC]
+    directory.guests = [member(SVC, "Scanner", "svc-scan@example.com", enabled=False)]
+    refresh_accounts(db, directory)
+    db.commit()
+    entry = db.scalars(select(LicQuotaMember)).one()
+    assert (entry.is_guest, entry.missing_since) == (False, None)
+    assert SVC in candidates(db)
+
+    # Wirklich gelöscht: weiter mit Frist
+    directory.guests = []
+    refresh_accounts(db, directory)
+    db.commit()
+    assert db.scalars(select(LicQuotaMember)).one().missing_since is not None
+
+
+@pytest.mark.db
+def test_refresh_asks_entra_before_it_changes_rows(db: Session, directory: Directory) -> None:
+    """Während der Anfrage an Entra ist kein Konto gesperrt, neue Zuordnungen bleiben unberührt."""
+    refresh_accounts(db, directory)
+    quota = LicQuota(department_id=_department(db), name="Kontingent", amount=2)
+    db.add(quota)
+    db.flush()
+    db.add(LicQuotaMember(quota_id=quota.id, person_oid=GUEST, person_name="Gast"))
+    db.commit()
+    quota_id = quota.id
+    late = "b2222222-2222-2222-2222-222222222222"
+    asked: list[set[str]] = []
+
+    class Slow(Directory):
+        def lookup(self, oids: Collection[str]) -> list[Member]:
+            asked.append(set(oids))
+            with get_sessionmaker()() as other:
+                other.scalars(select(LicAccount).with_for_update(nowait=True, of=LicAccount)).all()
+                other.add(LicQuotaMember(quota_id=quota_id, person_oid=late, person_name="Neu"))
+                other.commit()
+            return []
+
+    refresh_accounts(db, Slow())
+    db.commit()
+    db.expire_all()
+    missing = {row.person_oid: row.missing_since for row in db.scalars(select(LicQuotaMember))}
+    assert asked == [{GUEST}]
+    assert missing[GUEST] is not None and missing[late] is None
+
+
+def test_accounts_are_asked_in_small_groups(monkeypatch: pytest.MonkeyPatch) -> None:
+    filters: list[str] = []
+
+    def answer(self: GraphLicenseDirectory, method: str, url: str, **kwargs: Any) -> object:
+        filters.append(kwargs["params"]["$filter"])
+        return {"value": [{"id": INA, "userType": "Guest"}, {"id": SVC, "userType": "Member"}]}
+
+    monkeypatch.setattr(GraphLicenseDirectory, "_json", answer)
+    oids = [f"b0000000-0000-0000-0000-{number:012d}" for number in range(16)]
+    with httpx.Client() as http:
+        found = GraphLicenseDirectory(http, lambda: "test").lookup([*oids, "x' or 'a'", "-" * 36])
+    assert [text.count("b0000000") for text in filters] == [15, 1]
+    assert not any(" or " in text or "---" in text for text in filters)
+    assert [row.guest for row in found[:2]] == [True, False]
 
 
 @pytest.mark.db
