@@ -4,6 +4,26 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.322.0] – 2026-12-24
+
+### Hinzugefügt
+
+- **Abgleich mit Entra:** Gruppen aus Entra für mehrere Stellen auf einmal in den Plan übernehmen, mit Vorschau je Stelle und Bestand der Lizenzen (`AdoptDialog.tsx`, `POST /api/licensing/deviations/adopt/preview` und `/adopt`); Auswahl und Excel-Export (`POST /deviations/export`).
+- **Konten ohne Stelle:** Mehrfach einordnen auch mit zuständiger Person und Prüfdatum (`responsible_oid`, `recheck_on`), im Fenster mit Vorschau.
+
+### Geändert
+
+- **Zu klären, IT-Bestand › Vorgänge:** Entschieden wird im Fenster in der Mitte statt im Blatt von rechts (`components/ReviewDialog.tsx`), ohne Lesemodus, mit festen Knöpfen unten. Umkehrbare Entscheidungen speichern ohne zusätzliche Rückfrage, weil das Ergebnis im Fenster steht. Regel in `CLAUDE.md` und `docs/design.md` angepasst.
+
+### Behoben
+
+- **Abgleich mit Entra:** „Gruppen aus Entra übernehmen“ plante ein Paket doppelt, wenn es schon auf einer anderen Stelle oder in einem Kontingent der Person stand.
+- Meldungen („Gespeichert“, Fehler) lagen hinter offenen Fenstern.
+
+### Sicherheit
+
+- Nachprüfung mit unabhängigem Prüfer in docs/security/asvs-l2.md.
+
 ## [0.321.0] – 2026-12-24
 
 ### Geändert

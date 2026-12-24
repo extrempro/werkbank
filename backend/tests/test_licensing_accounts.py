@@ -359,7 +359,7 @@ def test_bulk_responsible_and_recheck(db: Session, directory: Directory) -> None
         result: dict[str, int] = done.json()
         return result
 
-    both = {"responsible_oid": INA, "recheck_on": later.isoformat()}
+    both: dict[str, object] = {"responsible_oid": INA, "recheck_on": later.isoformat()}
     assert apply(both)["affected"] == 1
     assert (row.responsible_oid, row.recheck_on) == (INA, later) and row.responsible_name
     # Ohne Angabe bleibt beides; gleiche Art und Lizenz ist dann „schon so“
@@ -370,10 +370,11 @@ def test_bulk_responsible_and_recheck(db: Session, directory: Directory) -> None
     assert apply({"recheck_on": newer.isoformat()})["affected"] == 1
     assert (row.responsible_oid, row.recheck_on) == (INA, newer)
     # Vergangenes Datum und unbekannte Person: abgelehnt, schon in der Vorschau
-    for extra in (
+    invalid: list[dict[str, object]] = [
         {"recheck_on": today_local().isoformat()},
         {"responsible_oid": "99999999-9999-9999-9999-999999999999"},
-    ):
+    ]
+    for extra in invalid:
         for step in ("preview", "apply"):
             response = api.post(f"{BASE}/bulk/{step}", json={**base, **extra}, headers=HEADERS)
             assert response.status_code == 422, (extra, step)

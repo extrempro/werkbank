@@ -23937,6 +23937,7 @@ body.is-resizing * {
 .review-window-side > section,
 .review-window-choice {
   display: flex;
+  margin: 0;
   flex-direction: column;
   gap: var(--abstand-3);
 }
