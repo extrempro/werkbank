@@ -40,6 +40,45 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.320.0",
+    date: "2026-12-24",
+    summary: "In der Lizenzverwaltung sind Ansehen und Bearbeiten jetzt getrennt.",
+    sections: [
+      {
+        area: "Lizenzverwaltung › Stellen und Pakete",
+        entries: [
+          "Ein Klick öffnet Stelle oder Paket rechts zum Ansehen, mit „Vorige“ und „Nächste“. Bearbeitet wird in einem Fenster; mit Eingaben fragt es vor dem Schließen nach.",
+          "Jede Maske sagt, worauf das Speichern wirkt. Bei Abweichungen führt „Klären“ von der Stelle direkt zum Eintrag im Abgleich.",
+          "Ein Paket zeigt, woraus sich „Geplant“ zusammensetzt. Vor dem Löschen steht dort, was Stellen, Kontingente und Konten verlieren.",
+        ],
+        images: [
+          {
+            file: "0.320.0-stelle-vorher.webp",
+            label: "Vorher",
+            alt: "Geöffnete Stelle: Rechts stehen gleich alle Felder zum Ändern untereinander",
+          },
+          {
+            file: "0.320.0-stelle-nachher.webp",
+            label: "Nachher",
+            alt: "Geöffnete Stelle: Rechts stehen Person, geplante Lizenzen, Einordnung, IT-Bestand und Verlauf zum Lesen, unten „Stelle bearbeiten“ und „Stelle löschen“",
+          },
+          {
+            file: "0.320.0-stelle-bearbeiten.webp",
+            label: "Bearbeiten",
+            alt: "Fenster zum Bearbeiten einer Stelle mit den Teilen Stelle, Person und Lizenzen nebeneinander und der Zeile „Wirkt auf“",
+          },
+        ],
+      },
+      {
+        area: "Lizenzverwaltung › Konten ohne Stelle und Kontoarten",
+        entries: [
+          "Bei offenen Konten steht die Entscheidung jetzt ganz oben, bei eingeordneten das Ergebnis mit „Einordnung ändern“.",
+          "Kontoarten legst du in einem Fenster an.",
+        ],
+      },
+    ],
+  },
+  {
     version: "0.319.0",
     date: "2026-12-23",
     summary: "Die Lizenzverwaltung hat ein kurzes Menü und einen Ort für alles, was offen ist.",

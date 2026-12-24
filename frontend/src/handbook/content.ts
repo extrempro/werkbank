@@ -700,7 +700,7 @@ export const AREAS: readonly Area[] = [
                   "Öffne „Pakete“ und wähle „Paket anlegen“.",
                   "Such die Lizenzgruppe in Entra. Gruppen, die eine Lizenz vergeben, stehen oben. Hängt die Gruppe schon an einer Software, warnt die Werkbank: Microsoft-Lizenzen führst du hier, nimm die Gruppe dann dort heraus.",
                   "Gib dem Paket einen kurzen Namen, zum Beispiel „E3 eingeschränkt“.",
-                  "Wähle die Art: „Basispaket“ für die Hauptlizenz wie E3 oder F3, „Zusatzpaket“ für Lizenzen, die dazukommen, wie Entra ID P2. Dann speichere.",
+                  "Wähle die Art: „Basispaket“ für die Hauptlizenz wie E3 oder F3, „Zusatzpaket“ für Lizenzen, die dazukommen, wie Entra ID P2. Dann wähle „Paket anlegen“.",
                 ],
               },
               {
@@ -709,11 +709,11 @@ export const AREAS: readonly Area[] = [
               },
               {
                 kind: "text",
-                text: "Die Werkbank zeigt dann Lizenz, Dienste und wie viele Personen in der Gruppe sind. Bei den Diensten siehst du zuerst, wie viele an sind und welche aus; „Alle Dienste“ klappt die ganze Liste nach Gruppen auf (Kommunikation, Office, Sicherheit und Verwaltung, Windows und weitere). Dienste, für die es keinen verständlichen Namen gibt, stehen mit ihrem technischen Namen eingeklappt am Ende. „Aus Entra neu lesen“ holt den aktuellen Stand; das passiert auch stündlich von selbst. Vergibt eine Gruppe keine oder mehrere Lizenzen, steht ein Hinweis am Paket.",
+                text: "Ein Klick auf ein Paket öffnet rechts ein Blatt: Lizenz, wie viele Personen in der Gruppe sind, woraus sich „Geplant“ zusammensetzt (Stellen, Kontingente, Konten ohne Stelle) und die Dienste. „Paket bearbeiten“ und „Paket löschen“ stehen unten im Blatt. Bei den Diensten siehst du zuerst, wie viele an sind und welche aus; „Alle Dienste“ klappt die ganze Liste nach Gruppen auf (Kommunikation, Office, Sicherheit und Verwaltung, Windows und weitere). Dienste, für die es keinen verständlichen Namen gibt, stehen mit ihrem technischen Namen eingeklappt am Ende. „Aus Entra neu lesen“ holt den aktuellen Stand; das passiert auch stündlich von selbst. Vergibt eine Gruppe keine oder mehrere Lizenzen, steht ein Hinweis am Paket.",
               },
               {
                 kind: "text",
-                text: "Löschst du ein Paket, planen die Stellen damit keine Lizenz mehr; das steht im Verlauf jeder Stelle. Die Gruppe in Entra bleibt unverändert.",
+                text: "Löschst du ein Paket, fällt es aus der Planung; das steht im Verlauf jeder Stelle. Vorher siehst du, wie viele Stellen es verlieren, wie viele davon andere Pakete behalten, welche Kontingente danach ohne Paket sind und wie viele Konten ohne Stelle eine neue Wahl brauchen. Die Gruppe in Entra bleibt unverändert.",
               },
             ],
             links: [{ to: "/m365/lizenzverwaltung/pakete", label: "Zu den Paketen" }],
@@ -768,20 +768,20 @@ export const AREAS: readonly Area[] = [
             blocks: [
               {
                 kind: "text",
-                text: "Die Liste zeigt alle Stellen des gemeinsamen Stellenplans mit Nummer, Abteilung, Gruppe, Person und geplanten Paketen. Du kannst suchen, nach Abteilung oder Paket filtern (es erscheinen alle Stellen, die das Paket planen, auch neben anderen), sortieren und gruppieren, zum Beispiel nach Abteilung. Im Detail steht, was der IT-Bestand an der Stelle hat, mit einem Link dorthin; der Verlauf zeigt Einträge aus beiden Bereichen.",
+                text: "Die Liste zeigt alle Stellen des gemeinsamen Stellenplans mit Nummer, Abteilung, Gruppe, Person und geplanten Paketen. Du kannst suchen, nach Abteilung oder Paket filtern (es erscheinen alle Stellen, die das Paket planen, auch neben anderen), sortieren und gruppieren, zum Beispiel nach Abteilung. Ein Klick auf eine Stelle öffnet sie rechts zum Ansehen, mit „Vorige“ und „Nächste“ blätterst du weiter. Weicht Entra ab, führt „Klären“ zum passenden Eintrag im Abgleich. Dazu steht dort, was der IT-Bestand an der Stelle hat, mit einem Link dorthin; der Verlauf zeigt Einträge aus beiden Bereichen.",
               },
               {
                 kind: "steps",
                 items: [
-                  "Wähle „Stelle anlegen“ oder klick auf eine Stelle.",
+                  "Wähle „Stelle anlegen“, oder öffne eine Stelle und wähle „Stelle bearbeiten“. Die Maske öffnet sich als Fenster.",
                   "Trag die Stelle ein und wähle die Abteilung, dazu auf Wunsch Beschäftigungsgruppe und Gruppe. Eine neue Stelle bekommt ihre Nummer aus dem Nummernkreis „Stellen“ und gilt auch im IT-Bestand.",
                   "Wähle die Person aus Entra. Steht sie schon auf einer Stelle oder in einem Kontingent, erscheint eine Warnung; speichern kannst du trotzdem. Hat sie kein Konto, kannst du den Namen als Text eintragen; ist die Stelle frei, lässt du beides leer.",
-                  "Wähle das Basispaket oder „kein Basispaket“, hak bei Bedarf Zusatzpakete an und speichere.",
+                  "Wähle das Basispaket oder „kein Basispaket“, hak bei Bedarf Zusatzpakete an. Notiz und Personalliste stehen unter „Weitere Angaben“. Unten siehst du, was die Stelle plant; dann speichere.",
                 ],
               },
               {
                 kind: "text",
-                text: "Hak mehrere Stellen in der Liste an, dann erscheint unten eine Leiste: „Bearbeiten“ ändert für alle dasselbe: „Paket hinzufügen“ (ein Basispaket ersetzt das bisherige, ein Zusatzpaket kommt dazu), „Paket entfernen“, „Keine Lizenz“ oder ein Feld wie Abteilung, Gruppe oder Beschäftigungsgruppe; „Auswahl exportieren“ lädt sie als Excel-Datei, „Löschen“ entfernt sie aus dem ganzen Stellenplan (Stellen mit Geräten, Arbeitsplätzen oder Ausgaben im IT-Bestand werden übersprungen). Vorher zeigt ein Fenster, was passiert: wie viele sich ändern, wie viele schon so sind, die ersten Einträge mit vorher und nachher und die ganze Liste als Excel. Löschst du 50 oder mehr, tippst du zur Bestätigung die Zahl ein. Sind alle sichtbaren angehakt, wählst du mit „Alle N Treffer wählen“ auch die übrigen Treffer des Filters. „Excel-Export“ über der Liste lädt alle Treffer. Jede Stelle hat einen Verlauf: wer wann was geändert hat. Namen von Personen stehen dort nicht.",
+                text: "Hak mehrere Stellen in der Liste an, dann erscheint unten eine Leiste: „Bearbeiten“ öffnet ein Fenster und ändert für alle dasselbe Feld: „Paket hinzufügen“ (ein Basispaket ersetzt das bisherige, ein Zusatzpaket kommt dazu), „Paket entfernen“, „Keine Lizenz“ oder ein Feld wie Abteilung, Gruppe oder Beschäftigungsgruppe; „Auswahl exportieren“ lädt sie als Excel-Datei, „Löschen“ entfernt sie aus dem ganzen Stellenplan (Stellen mit Geräten, Arbeitsplätzen oder Ausgaben im IT-Bestand werden übersprungen). Vorher zeigt ein Fenster, was passiert: wie viele sich ändern, wie viele schon so sind, die ersten Einträge mit vorher und nachher und die ganze Liste als Excel. Löschst du 50 oder mehr, tippst du zur Bestätigung die Zahl ein. Sind alle sichtbaren angehakt, wählst du mit „Alle N Treffer wählen“ auch die übrigen Treffer des Filters. „Excel-Export“ über der Liste lädt alle Treffer. Jede Stelle hat einen Verlauf: wer wann was geändert hat. Namen von Personen stehen dort nicht.",
               },
             ],
             links: [{ to: "/m365/lizenzverwaltung/stellen", label: "Zu den Stellen" }],
@@ -927,7 +927,7 @@ export const AREAS: readonly Area[] = [
                 items: [
                   "Öffne „Zu klären“ › „Konten ohne Stelle“ und klick auf ein Konto.",
                   "Wähle die Art. Passt der Name zu einem Muster, steht dort schon ein Vorschlag.",
-                  "Trag einen Grund ein, auf Wunsch die zuständige Person und ein Datum für die erneute Prüfung.",
+                  "Trag einen Grund ein. Zuständige Person und ein Datum für die erneute Prüfung stehen unter „Weitere Angaben“.",
                   "Soll das Konto eine Lizenz haben, zum Beispiel ein Dienstkonto mit Postfach, wähle unter „Gewollte Lizenz“ das Paket. Es zählt dann in der Übersicht als geplant, wie eine Stelle mit Paket.",
                   "Bestätige mit „Einordnen“. Das Blatt springt zum nächsten Konto.",
                 ],
@@ -935,6 +935,10 @@ export const AREAS: readonly Area[] = [
               {
                 kind: "text",
                 text: "Passt die Lizenz in Entra nicht zur Einordnung, steht das Konto auf „Lizenz prüfen“: Es ist in einer Lizenzgruppe, die nicht gewollt ist, fehlt in der gewollten, oder es ist noch kein Paket gewählt. Ein Zusatzpaket neben dem gewollten Paket ist in Ordnung. Wird ein Konto mit gewollter Lizenz in Entra deaktiviert, steht es einmal auf „erneut prüfen“. Ändere die Einordnung oder die Gruppe in Entra; die Werkbank selbst ändert dort nichts. Eine Glocke gibt es dafür nicht, nur die Zahl unter „Zu klären“.",
+              },
+              {
+                kind: "text",
+                text: "Ist ein Konto eingeordnet, zeigt das Blatt zuerst das Ergebnis: Art, Grund, zuständige Person, Prüfdatum und gewollte Lizenz. „Einordnung ändern“ öffnet die Felder wieder, „Einordnung aufheben“ macht das Konto wieder offen.",
               },
               {
                 kind: "text",

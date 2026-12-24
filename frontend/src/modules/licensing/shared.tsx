@@ -1,7 +1,7 @@
 import { createContext, useContext, type ReactNode } from "react";
 import { Icon } from "../../components/Icon";
 import { PageTabs } from "../../components/PageTabs";
-import type { Service } from "./api";
+import type { PlannedSplit, Service } from "./api";
 
 /** Kopf einer Seite der Lizenzverwaltung. */
 export function LicensingHead({
@@ -56,6 +56,26 @@ export function ClarifyHead({
         <p className="page-sub">{sub}</p>
       </div>
     </>
+  );
+}
+
+/** „Geplant setzt sich zusammen aus“: Stellen, Kontingente und Konten ohne Stelle. */
+export function PlannedSplitLines({ split }: { split: PlannedSplit }) {
+  const count = (value: number) => value.toLocaleString("de-DE");
+  return (
+    <section aria-labelledby="lz-geplant-aus">
+      <h3 id="lz-geplant-aus">Geplant setzt sich zusammen aus</h3>
+      <dl className="lz-lines">
+        <dt>Stellen</dt>
+        <dd>{count(split.positions)}</dd>
+        <dt className="lz-sub">davon frei, vorgehalten</dt>
+        <dd>{count(split.free_positions)}</dd>
+        <dt>Kontingente</dt>
+        <dd>{count(split.quotas)}</dd>
+        <dt>Konten ohne Stelle</dt>
+        <dd>{count(split.accounts)}</dd>
+      </dl>
+    </section>
   );
 }
 
@@ -146,4 +166,13 @@ export function LicensingReadOnlyNote() {
       aber nichts ändern. Die Rolle kommt aus der Entra-Gruppe.
     </p>
   );
+}
+
+/** Zahl und ausgeschaltete Dienste in einer Zeile, für Listen. */
+export function serviceSummary(services: readonly Service[]): string {
+  if (services.length === 0) {
+    return "–";
+  }
+  const off = services.filter((service) => !service.on).length;
+  return off > 0 ? `${services.length - off} an · ${off} aus` : `${services.length} an`;
 }

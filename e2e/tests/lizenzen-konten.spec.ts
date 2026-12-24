@@ -158,6 +158,20 @@ test("Liste, Prüfblatt und Einordnen", async ({ page }) => {
   await page.keyboard.press("Escape");
   await page.getByLabel("Stand", { exact: true }).selectOption("eingeordnet");
   await expect(page.getByText("1 von 3 Konten")).toBeVisible();
+
+  // Eingeordnete zeigen zuerst das Ergebnis
+  await table.getByText("test.konto@example.com").click();
+  const done = page.getByRole("dialog", {
+    name: "Konto ohne Stelle: Test Konto",
+  });
+  await expect(done.getByRole("region", { name: "Einordnung" })).toContainText(
+    "Für Updates der Clients",
+  );
+  await expectNoA11yViolations(page);
+  await done.getByRole("button", { name: "Einordnung ändern" }).click();
+  await expect(done.getByLabel(/^Grund/)).toHaveValue(
+    "Für Updates der Clients",
+  );
 });
 
 test("Arten in den Einstellungen pflegen", async ({ page }) => {
@@ -171,15 +185,12 @@ test("Arten in den Einstellungen pflegen", async ({ page }) => {
   await expect(
     page.getByRole("link", { name: /Konten ohne Stelle/ }).first(),
   ).toBeVisible();
-  await page
-    .getByLabel(/^Name(?!nsmuster)/)
-    .last()
-    .fill(name);
-  await page
-    .getByLabel(/^Namensmuster/)
-    .last()
-    .fill("e2e-*, *-e2e");
   await page.getByRole("button", { name: "Art anlegen" }).click();
+  const form = page.getByRole("dialog", { name: "Art anlegen" });
+  await expectNoA11yViolations(page);
+  await form.getByLabel(/^Name(?!nsmuster)/).fill(name);
+  await form.getByLabel(/^Namensmuster/).fill("e2e-*, *-e2e");
+  await form.getByRole("button", { name: "Art anlegen" }).click();
   await expect(
     page.getByRole("status").filter({ hasText: "angelegt" }),
   ).toBeVisible();

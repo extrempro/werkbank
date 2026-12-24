@@ -35,7 +35,15 @@ const PACKAGES: Package[] = [
       { name: "Intune", on: true, group: "Sicherheit und Verwaltung" },
     ],
     members: 4,
-    planned: 2,
+    planned: 6,
+    use: {
+      positions: 2,
+      free_positions: 1,
+      quotas: 3,
+      accounts: 1,
+      other_packages: 1,
+      quota_names: ["Aushilfen (Fachgruppe A)"],
+    },
     sort: 0,
     fetched_at: "2026-12-01T08:00:00Z",
     fetch_error: "",
@@ -55,6 +63,14 @@ const PACKAGES: Package[] = [
     ],
     members: null,
     planned: 0,
+    use: {
+      positions: 0,
+      free_positions: 0,
+      quotas: 0,
+      accounts: 0,
+      other_packages: 0,
+      quota_names: [],
+    },
     sort: 1,
     fetched_at: null,
     fetch_error: "Die Gruppe weist keine Lizenz zu.",
@@ -316,7 +332,9 @@ describe("Pakete", () => {
     expect(screen.getByText("Die Gruppe weist keine Lizenz zu.")).toBeTruthy();
     const limited = screen.getByRole("rowheader", { name: /E3 limited/ }).closest("tr");
     // Oben die Zahl und was aus ist, die ganze Liste nach Gruppen zum Aufklappen
-    const cell = within(limited as HTMLElement);
+    expect(within(limited as HTMLElement).getByText("1 an · 1 aus")).toBeTruthy();
+    fireEvent.click(limited as HTMLElement);
+    const cell = within(await screen.findByRole("dialog", { name: "Paket E3 limited" }));
     expect(cell.getByText("1 an · 1 aus")).toBeTruthy();
     expect(cell.getByText("Intune", { selector: ".lz-service-off" })).toBeTruthy();
     expect(cell.getByText("Alle 2 Dienste")).toBeTruthy();
@@ -329,9 +347,19 @@ describe("Pakete", () => {
     // Organisationen gibt es nicht mehr (gemeinsamer Stellenplan mit Abteilungen)
     expect(screen.queryByRole("heading", { name: "Organisationen" })).toBeNull();
 
-    fireEvent.click(screen.getByRole("button", { name: "E3 full löschen" }));
+    // Blättern zum anderen Paket: woraus „Geplant“ besteht
+    fireEvent.click(cell.getByRole("button", { name: "Vorige" }));
+    const sheet = await screen.findByRole("dialog", { name: "Paket E3 full" });
+    const split = within(sheet).getByRole("region", { name: "Geplant setzt sich zusammen aus" });
+    expect(split).toHaveTextContent(
+      "Stellen2davon frei, vorgehalten1Kontingente3Konten ohne Stelle1",
+    );
+    fireEvent.click(within(sheet).getByRole("button", { name: "Paket löschen" }));
     const dialog = await screen.findByRole("alertdialog");
-    expect(within(dialog).getByText(/2 Stellen planen dieses Paket/)).toBeTruthy();
+    // Stellen, Kontingente und Konten getrennt, statt alles „Stellen“ zu nennen
+    expect(dialog).toHaveTextContent(
+      "2 Stellen verlieren dieses Paket aus der Planung. 1 davon behält andere Pakete, 1 plant danach keine Lizenz mehr. Ohne Paket steht danach das Kontingent Aushilfen (Fachgruppe A). 1 Konto ohne Stelle braucht eine neue Wahl. Die Gruppe in Entra bleibt unverändert.",
+    );
     fireEvent.click(within(dialog).getByRole("button", { name: "Löschen" }));
     await waitFor(() => expect(calls.some((call) => call.method === "DELETE")).toBe(true));
     await waitFor(() => expect(screen.queryByRole("rowheader", { name: /E3 full/ })).toBeNull());
@@ -341,7 +369,8 @@ describe("Pakete", () => {
     stubFetch({ "GET /api/licensing/packages": [] });
     render(<PackagesPage />);
     fireEvent.click(await screen.findByRole("button", { name: "Paket anlegen" }));
-    fireEvent.click(screen.getByRole("button", { name: "Paket speichern" }));
+    const dialog = screen.getByRole("dialog", { name: "Paket anlegen" });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Paket anlegen" }));
     expect(await screen.findByText("2 Angaben fehlen noch.")).toBeTruthy();
   });
 });
@@ -396,6 +425,7 @@ describe("Stellen", () => {
     const bar = screen.getByRole("region", { name: "Auswahl" });
     expect(bar).toHaveTextContent("1 Stelle ausgewählt");
     fireEvent.click(within(bar).getByRole("button", { name: "Bearbeiten" }));
+    expect(screen.getByRole("dialog", { name: "1 Stelle bearbeiten" })).toBeTruthy();
     fireEvent.change(screen.getByLabelText("Feld"), { target: { value: "package_add" } });
     fireEvent.change(screen.getByLabelText("Welches Paket"), { target: { value: "2" } });
     fireEvent.click(screen.getByRole("button", { name: "Vorschau und bestätigen" }));
@@ -410,6 +440,18 @@ describe("Stellen", () => {
       field: "package_add",
       value: "2",
     });
+  });
+
+  it("zeigt Fehler der Mehrfachbearbeitung im Dialog, nicht dahinter", async () => {
+    stubFetch(routes);
+    render(<PositionsPage />);
+    await screen.findByRole("table", { name: "Stellen" });
+    fireEvent.click(screen.getByRole("checkbox", { name: "Leitung auswählen" }));
+    fireEvent.click(screen.getByRole("button", { name: "Bearbeiten" }));
+    const form = within(screen.getByRole("dialog", { name: "1 Stelle bearbeiten" }));
+    fireEvent.change(form.getByLabelText("Feld"), { target: { value: "package_clear" } });
+    fireEvent.click(form.getByRole("button", { name: "Vorschau und bestätigen" }));
+    expect(await form.findByRole("alert")).toBeTruthy();
   });
 
   it("verlangt beim Löschen vieler Stellen die eingetippte Zahl", async () => {
@@ -455,7 +497,8 @@ describe("Stellen", () => {
           { at: "2026-12-01T08:00:00Z", user_name: "", text: "Stelle angelegt", source: "bestand" },
         ],
         inventory: { hardware: 2, workplaces: 1 },
-        deviation_details: [],
+        deviation_details: ["Paket fehlt: E3 full ist geplant."],
+        deviation_keys: ["fehlt:2:1"],
       },
     });
     render(<PositionsPage />);
@@ -469,6 +512,17 @@ describe("Stellen", () => {
       screen.getByRole("link", { name: "Stelle ST-002 im IT-Bestand" }).getAttribute("href"),
     ).toBe("/bestand/stellen/101");
     expect(screen.getByText(/· Stelle/)).toBeTruthy();
+    // Von der Abweichung direkt zur passenden Zeile im Abgleich
+    expect(screen.getByRole("link", { name: "Klären" }).getAttribute("href")).toBe(
+      "/m365/lizenzverwaltung/abgleich?auswahl=fehlt%3A2%3A1",
+    );
+    // Bearbeiten öffnet die Maske über dem Blatt, Abbrechen führt dorthin zurück
+    fireEvent.click(screen.getByRole("button", { name: "Stelle bearbeiten" }));
+    const form = await screen.findByRole("dialog", { name: "ST-002 Assistenz bearbeiten" });
+    expect(within(form).getByText(/Lizenzplanung und IT-Bestand/)).toBeTruthy();
+    fireEvent.click(within(form).getByRole("button", { name: "Abbrechen" }));
+    expect(screen.queryByRole("dialog", { name: /bearbeiten/ })).toBeNull();
+    expect(screen.getByRole("dialog", { name: "Detail der Stelle" })).toBeTruthy();
   });
 });
 
@@ -496,7 +550,9 @@ describe("Stelle mit mehreren Paketen", () => {
     fireEvent.change(basis, { target: { value: "2" } });
     fireEvent.click(screen.getByRole("checkbox", { name: "Zusatz A" }));
     fireEvent.change(basis, { target: { value: "1" } });
-    fireEvent.click(screen.getByRole("button", { name: /speichern/ }));
+    const form = screen.getByRole("dialog", { name: "Stelle anlegen" });
+    expect(within(form).getByText("E3 full, Zusatz A")).toBeTruthy();
+    fireEvent.click(within(form).getByRole("button", { name: "Stelle anlegen" }));
     await waitFor(() =>
       expect(calls.find((call) => call.method === "POST")?.body).toMatchObject({
         package_ids: [9, 1],

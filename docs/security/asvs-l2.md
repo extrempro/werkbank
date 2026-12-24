@@ -741,6 +741,21 @@ Geändert: `GET/POST /api/inventory/floors/{id}/rooms/split` (`modules/inventory
 
 **Ohne Fund geprüft:** Dauer, Regeln und Ziel des Scans unverändert; FAIL-Treffer, abgeschnittener Bericht, dreimal kein Bericht und kaum benutzte Sitzung lassen den Job weiter scheitern; kein Artefakt aus dem angemeldeten Scan; Rechte des Workflows unverändert (`contents: read`).
 
+## Nachprüfung vom 24.12.2026 (0.320.0: neue Masken der Lizenzverwaltung)
+
+Geändert: Stellen, Pakete, Konten ohne Stelle und Kontoarten mit getrenntem Ansehen und Bearbeiten; neue Felder `use` je Paket und `deviation_keys` je Stelle, keine neuen Endpunkte. Geprüft durch einen unabhängigen Prüfer gegen die laufende Testinstanz mit sechs Rollen und ohne Anmeldung.
+
+| # | Fund | Schwere | Stand |
+|---|---|---|---|
+| P215 | Verworfene Änderungen an einer Einordnung standen beim nächsten Ändern wieder in den Feldern und wurden mitgespeichert (V2.2). | mittel | ✅ Abbrechen setzt die Felder zurück; Test |
+| P216 | Paket ändern oder planen, während es gelöscht wird, ergab 500 (V15.4, V16.5); bestand schon vorher. | mittel | ✅ Die Zeile wird gesperrt; derselbe Angriff danach je 12 Läufe ohne 500 (404 bzw. 422). Kein automatischer Test |
+| P217 | Fehler der Mehrfachbearbeitung standen hinter dem Dialog, am Handy unsichtbar (V16.5). | niedrig | ✅ Fehler im Dialog; Test |
+| P218 | Die Maske einer Stelle arbeitete auf dem Stand vom Öffnen des Blatts und überschrieb spätere Änderungen anderer (V2.3); bestand schon vorher. | niedrig | ✅ Beim Bearbeiten neu gelesen. Ändern zwei gleichzeitig, gilt weiter das letzte Speichern, beide stehen im Verlauf |
+
+**Ohne Fund geprüft:** Rechte je Rolle, auch für die neuen Felder (Lesende sahen dieselben Angaben schon unter Kontingente und Abgleich); fremder und fehlender Origin 403; HTML in Namen, Notizen, Diensten und in der Adresse; ungültige und zu große Eingaben 422 bzw. 409; Zahlen im Löschtext gegen den Server.
+
+**Nicht geprüft:** Gruppen- und Personensuche gegen ein echtes Entra, Personenwechsel mit Geräten in der neuen Maske von Hand.
+
 ## Nachprüfung vom 24.12.2026 (0.319.0: Lizenzverwaltung mit „Zu klären“, Kontingenten und Übersicht)
 
 Geändert: gewolltes Paket bei Konten ohne Stelle (Migration 0167), Korrektur „Person aus dem Kontingent nehmen“, neuer Endpunkt `GET /api/licensing/people/{oid}/places` (nur `Lizenzen.Verwaltung`), Übersicht mit Aufteilung, offene Vorgänge als Aufgabe, neues Menü. Geprüft gegen die laufende Instanz mit sieben Rollen, ohne Rolle und ohne Anmeldung, dazu unabhängiger Prüfer.

@@ -17,7 +17,12 @@ import { replaceParams } from "../monitoring/fortigate/params";
 import { UsageBar } from "../software/parts";
 import { fetchLicense, type LicenseDetail } from "../tenant/api";
 import { fetchOverview, type LicensePackage, type LicenseSum, type Overview } from "./api";
-import { LicensingHead, LicensingReadOnlyNote, useCanEditLicensing } from "./shared";
+import {
+  LicensingHead,
+  LicensingReadOnlyNote,
+  PlannedSplitLines,
+  useCanEditLicensing,
+} from "./shared";
 
 const count = (value: number | null) => (value === null ? "–" : value.toLocaleString("de-DE"));
 
@@ -391,7 +396,6 @@ function LicenseSheet({
 }) {
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => heading.current?.focus(), []);
-  const split = row.planned_split;
   return (
     <DetailSheet label={`Lizenz ${row.name}`} onClose={onClose} paging={paging}>
       <div className="lz-sheet">
@@ -425,19 +429,7 @@ function LicenseSheet({
           </p>
         ) : (
           <>
-            <section aria-labelledby="lz-geplant-aus">
-              <h3 id="lz-geplant-aus">Geplant setzt sich zusammen aus</h3>
-              <dl className="lz-lines">
-                <dt>Stellen</dt>
-                <dd>{count(split.positions)}</dd>
-                <dt className="lz-sub">davon frei, vorgehalten</dt>
-                <dd>{count(split.free_positions)}</dd>
-                <dt>Kontingente</dt>
-                <dd>{count(split.quotas)}</dd>
-                <dt>Konten ohne Stelle</dt>
-                <dd>{count(split.accounts)}</dd>
-              </dl>
-            </section>
+            <PlannedSplitLines split={row.planned_split} />
             <section aria-labelledby="lz-pakete-lizenz">
               <h3 id="lz-pakete-lizenz">Pakete mit dieser Lizenz</h3>
               <dl className="lz-lines">

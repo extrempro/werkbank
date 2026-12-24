@@ -145,6 +145,27 @@ class ServiceOut(BaseModel):
 PackageKind = Literal["basis", "zusatz"]
 
 
+class PlannedSplitOut(BaseModel):
+    """Woraus „Geplant“ besteht."""
+
+    positions: int
+    # Teil der Stellen: frei, das Paket bleibt vorgehalten
+    free_positions: int
+    # Volle Menge der Kontingente, auch bei freien Plätzen
+    quotas: int
+    # Konten ohne Stelle mit gewolltem Paket
+    accounts: int
+
+
+class PackageUseOut(PlannedSplitOut):
+    """Woraus „Geplant“ bei einem Paket besteht und was beim Löschen passiert."""
+
+    # Teil der Stellen: planen daneben noch andere Pakete und behalten sie
+    other_packages: int
+    # Kontingente mit diesem Paket, z. B. „Aushilfen (Einkauf)“
+    quota_names: list[str]
+
+
 class PackageOut(BaseModel):
     id: int
     name: str
@@ -158,6 +179,7 @@ class PackageOut(BaseModel):
     services: list[ServiceOut]
     members: int | None
     planned: int
+    use: PackageUseOut
     sort: int
     fetched_at: datetime | None
     fetch_error: str
@@ -208,27 +230,56 @@ def _sku_names(db: Session) -> dict[str, str]:
     return {sku: license_name(part) for sku, part in rows}
 
 
-def _planned_by_package(db: Session) -> dict[int, int]:
-    rows = db.execute(
-        select(lic_position_packages.c.package_id, func.count()).group_by(
-            lic_position_packages.c.package_id
+def _package_uses(db: Session) -> dict[int, PackageUseOut]:
+    """Je Paket: Stellen, volle Menge der Kontingente und Konten ohne Stelle."""
+    uses: dict[int, PackageUseOut] = {}
+
+    def use(package_id: int) -> PackageUseOut:
+        return uses.setdefault(
+            package_id,
+            PackageUseOut(
+                positions=0,
+                free_positions=0,
+                quotas=0,
+                accounts=0,
+                other_packages=0,
+                quota_names=[],
+            ),
         )
-    ).all()
-    planned = {package_id: count for package_id, count in rows}
-    # Kontingente planen ihre ganze Menge
-    for package_id, amount in db.execute(
-        select(LicQuota.package_id, func.sum(LicQuota.amount))
+
+    for row in db.scalars(select(LicPosition)):
+        for package_id in row.package_ids:
+            entry = use(package_id)
+            entry.positions += 1
+            entry.free_positions += not (row.person_oid or row.person_text)
+            entry.other_packages += len(row.package_ids) > 1
+    quotas = db.execute(
+        select(LicQuota.package_id, LicQuota.amount, LicQuota.name, InventoryDepartment.name)
+        .join(InventoryDepartment, InventoryDepartment.id == LicQuota.department_id)
         .where(LicQuota.package_id.is_not(None))
-        .group_by(LicQuota.package_id)
-    ).all():
-        if package_id is not None:
-            planned[package_id] = planned.get(package_id, 0) + int(amount or 0)
+        .order_by(InventoryDepartment.name, LicQuota.sort, LicQuota.name)
+    ).all()
+    for quota_package, amount, name, department in quotas:
+        if quota_package is None:
+            continue
+        entry = use(quota_package)
+        entry.quotas += amount
+        entry.quota_names.append(f"{name} ({department})")
     for package_id, count in planned_accounts(db).items():
-        planned[package_id] = planned.get(package_id, 0) + count
-    return planned
+        use(package_id).accounts = count
+    return uses
 
 
-def package_out(row: LicPackage, names: dict[str, str], planned: dict[int, int]) -> PackageOut:
+def _planned(use: PlannedSplitOut | None) -> int:
+    return use.positions + use.quotas + use.accounts if use else 0
+
+
+def package_out(
+    row: LicPackage, names: dict[str, str], uses: dict[int, PackageUseOut]
+) -> PackageOut:
+    use = uses.get(row.id) or PackageUseOut(
+        positions=0, free_positions=0, quotas=0, accounts=0, other_packages=0, quota_names=[]
+    )
     return PackageOut(
         id=row.id,
         name=row.name,
@@ -247,7 +298,8 @@ def package_out(row: LicPackage, names: dict[str, str], planned: dict[int, int])
             for item in ordered_services(row.services or [])
         ],
         members=row.members,
-        planned=planned.get(row.id, 0),
+        planned=_planned(use),
+        use=use,
         sort=row.sort,
         fetched_at=row.fetched_at,
         fetch_error=row.fetch_error,
@@ -257,8 +309,8 @@ def package_out(row: LicPackage, names: dict[str, str], planned: dict[int, int])
 @router.get("/packages")
 def list_packages(user: Reader, db: DbDep) -> list[PackageOut]:
     names = _sku_names(db)
-    planned = _planned_by_package(db)
-    return [package_out(row, names, planned) for row in packages(db)]
+    uses = _package_uses(db)
+    return [package_out(row, names, uses) for row in packages(db)]
 
 
 @router.get("/groups")
@@ -317,14 +369,15 @@ def create_package(
     db.flush()
     _audit(db, request, user, "paket_angelegt", "paket", row.id, {"gruppe": body.group_oid})
     db.commit()
-    return package_out(row, _sku_names(db), _planned_by_package(db))
+    return package_out(row, _sku_names(db), _package_uses(db))
 
 
 @router.put("/packages/{package_id}")
 def update_package(
     request: Request, package_id: PackageId, body: PackageIn, user: Manager, db: DbDep
 ) -> PackageOut:
-    row = db.get(LicPackage, package_id)
+    # Festhalten: Ein gleichzeitiges Löschen wartet, danach gibt es 404 statt eines Fehlers
+    row = db.get(LicPackage, package_id, with_for_update=KEEP)
     if row is None:
         raise _not_found()
     clash = db.scalar(
@@ -358,7 +411,7 @@ def update_package(
     row.name, row.note, row.sort, row.kind = body.name, body.note, body.sort, body.kind
     _audit(db, request, user, "paket_geaendert", "paket", row.id)
     db.commit()
-    return package_out(row, _sku_names(db), _planned_by_package(db))
+    return package_out(row, _sku_names(db), _package_uses(db))
 
 
 @router.delete("/packages/{package_id}")
@@ -565,6 +618,8 @@ class PositionDetailOut(PositionOut):
     inventory: InventoryPartOut
     # Abweichungen zu dieser Stelle (Titel und Einzelheiten)
     deviation_details: list[str] = []
+    # Dieselben, für den Weg zum Abgleich (`?auswahl=`)
+    deviation_keys: list[str] = []
 
 
 def _event(db: Session, position_id: int, user: CurrentUser | None, text: str) -> None:
@@ -664,13 +719,13 @@ def inventory_part(db: Session, stelle_id: int) -> InventoryPartOut:
 
 def _detail(db: Session, row: LicPosition) -> PositionDetailOut:
     base = positions_out(db, [row])[0]
+    found = [item for item in compute(db) if item.position_id == row.id]
     events = license_events(db, row.id) + _inventory_events(db, row.inventory_position_id)
     events.sort(key=lambda item: item.at, reverse=True)
     return PositionDetailOut(
         **base.model_dump(),
-        deviation_details=[
-            f"{item.title}: {item.detail}" for item in compute(db) if item.position_id == row.id
-        ],
+        deviation_details=[f"{item.title}: {item.detail}" for item in found],
+        deviation_keys=[item.key for item in found],
         events=events[:100],
         inventory=inventory_part(db, row.inventory_position_id),
     )
@@ -686,7 +741,15 @@ def planned_packages(db: Session, package_ids: list[int]) -> list[LicPackage]:
     """Die Pakete zu den IDs; prüft, dass es sie gibt und höchstens eines ein Basispaket ist."""
     if not package_ids:
         return []
-    rows = list(db.scalars(select(LicPackage).where(LicPackage.id.in_(set(package_ids)))))
+    # Bis zum Speichern festhalten, damit keins davon gleichzeitig gelöscht wird
+    rows = list(
+        db.scalars(
+            select(LicPackage)
+            .where(LicPackage.id.in_(set(package_ids)))
+            .order_by(LicPackage.id)
+            .with_for_update(read=True, key_share=True)
+        )
+    )
     if len(rows) != len(set(package_ids)):
         raise HTTPException(status_code=422, detail="Dieses Paket gibt es nicht.")
     if sum(1 for row in rows if row.kind == "basis") > 1:
@@ -887,18 +950,6 @@ class LicensePackageOut(BaseModel):
     members: int | None
 
 
-class PlannedSplitOut(BaseModel):
-    """Woraus „Geplant“ besteht."""
-
-    positions: int
-    # Teil der Stellen: frei, das Paket bleibt vorgehalten
-    free_positions: int
-    # Volle Menge der Kontingente, auch bei freien Plätzen
-    quotas: int
-    # Konten ohne Stelle mit gewolltem Paket
-    accounts: int
-
-
 class LicenseSumOut(BaseModel):
     sku_id: str
     # Eintrag im Tenant (für den Verlauf); None, wenn die Lizenz dort fehlt
@@ -956,7 +1007,7 @@ def overview(user: Reader, db: DbDep) -> OverviewOut:
     accounts = planned_accounts(db)
     dept_names = dict(db.execute(select(InventoryDepartment.id, InventoryDepartment.name)).all())
     free = [row for row in rows if not (row.person_oid or row.person_text)]
-    planned_packs = _planned_by_package(db)
+    uses = _package_uses(db)
 
     def split_of(ids: set[int]) -> PlannedSplitOut:
         """Eine Stelle mit zwei Paketen derselben Lizenz braucht sie nur einmal."""
@@ -975,7 +1026,7 @@ def overview(user: Reader, db: DbDep) -> OverviewOut:
     for sku in skus:
         lic = tenant.get(sku)
         split = split_of({row.id for row in pack_rows if row.sku_id == sku})
-        planned = split.positions + split.quotas + split.accounts
+        planned = _planned(split)
         licenses.append(
             LicenseSumOut(
                 sku_id=sku,
@@ -992,7 +1043,7 @@ def overview(user: Reader, db: DbDep) -> OverviewOut:
                         id=row.id,
                         name=row.name,
                         group_name=row.group_name,
-                        planned=planned_packs.get(row.id, 0),
+                        planned=_planned(uses.get(row.id)),
                         members=row.members,
                     )
                     for row in pack_rows

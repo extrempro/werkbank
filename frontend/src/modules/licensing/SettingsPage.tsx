@@ -7,9 +7,17 @@ import { errorText } from "../../api";
 import { BackLink } from "../../components/BackLink";
 import { ConfirmButton } from "../../components/ConfirmDialog";
 import { Feedback, type FeedbackMessage } from "../../components/Feedback";
-import { Field } from "../../components/Field";
+import {
+  ErrorSummary,
+  Field,
+  problemFor,
+  RequiredNote,
+  type Problem,
+} from "../../components/Field";
+import { FormDialog } from "../../components/FormDialog";
 import { InfoTip } from "../../components/InfoTip";
 import { LICENSING_ACCOUNTS_PATH } from "../../navigation";
+import { setLeaveGuard } from "../../router";
 import {
   createAccountKind,
   deleteAccountKind,
@@ -27,103 +35,123 @@ function patternsOf(text: string): string[] {
     .filter(Boolean);
 }
 
-/** Formular für eine neue oder eine vorhandene Art. */
+/** Eine Art anlegen oder bearbeiten, im Dialog. */
 function KindForm({
-  initial,
-  submitLabel,
-  onSave,
+  kind,
+  nextSort,
+  onSaved,
   onCancel,
 }: {
-  initial: KindBody;
-  submitLabel: string;
-  onSave: (body: KindBody) => Promise<unknown>;
-  onCancel?: () => void;
+  /** null: neue Art */
+  kind: AccountKind | null;
+  nextSort: number;
+  onSaved: (rows: AccountKind[], text: string) => void;
+  onCancel: () => void;
 }) {
+  const initial: KindBody = kind ?? { name: "", patterns: [], sort: nextSort };
   const [name, setName] = useState(initial.name);
   const [patterns, setPatterns] = useState(initial.patterns.join(", "));
   const [sort, setSort] = useState(String(initial.sort));
+  const [problems, setProblems] = useState<Problem[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
-  const onSubmit = (event: FormEvent) => {
+  const submit = (event: FormEvent) => {
     event.preventDefault();
     if (name.trim().length < 2) {
-      setError("Bitte trag einen Namen ein.");
+      setProblems([{ id: "lz-art-name", label: "Name", text: "Trag einen Namen ein." }]);
       return;
     }
+    const body = { name: name.trim(), patterns: patternsOf(patterns), sort: Number(sort) || 0 };
+    setProblems([]);
     setBusy(true);
     setError(null);
-    onSave({ name: name.trim(), patterns: patternsOf(patterns), sort: Number(sort) || 0 })
-      .then(() => {
-        if (!onCancel) {
-          setName("");
-          setPatterns("");
-          setSort(String(initial.sort));
-        }
-      })
-      .catch((problem: unknown) => setError(errorText(problem, "Das ließ sich nicht speichern.")))
-      .finally(() => setBusy(false));
+    (kind ? updateAccountKind(kind.id, body) : createAccountKind(body)).then(
+      (rows) => {
+        setLeaveGuard(null);
+        onSaved(rows, `Die Art „${body.name}“ ist ${kind ? "gespeichert" : "angelegt"}.`);
+      },
+      (problem: unknown) => {
+        setBusy(false);
+        setError(errorText(problem, "Das ließ sich nicht speichern."));
+      },
+    );
   };
 
   return (
-    <form className="settings-form" onSubmit={onSubmit} noValidate>
-      <div className="tool-row">
-        <Field label="Name" required className="narrow" error={error}>
-          {(control) => (
-            <input
-              {...control}
-              type="text"
-              value={name}
-              maxLength={80}
-              onChange={(event) => setName(event.target.value)}
-            />
-          )}
-        </Field>
-        <Field
-          label="Namensmuster"
-          hint="Durch Komma getrennt, * steht für beliebig viele Zeichen, z. B. svc-*, *-test."
-        >
-          {(control) => (
-            <input
-              {...control}
-              type="text"
-              value={patterns}
-              maxLength={600}
-              onChange={(event) => setPatterns(event.target.value)}
-            />
-          )}
-        </Field>
-        <Field label="Reihenfolge" className="narrow" hint="Kleinere Zahl steht weiter oben.">
-          {(control) => (
-            <input
-              {...control}
-              type="number"
-              min={0}
-              max={100000}
-              value={sort}
-              onChange={(event) => setSort(event.target.value)}
-            />
-          )}
-        </Field>
-      </div>
-      <div className="actions">
+    <FormDialog
+      narrow
+      title={kind ? `${kind.name} bearbeiten` : "Art anlegen"}
+      sub="Passt ein Name zum Muster, schlägt die Werkbank die Art vor."
+      dirty={
+        name !== initial.name ||
+        patterns !== initial.patterns.join(", ") ||
+        sort !== String(initial.sort)
+      }
+      busy={busy}
+      error={error}
+      onSubmit={submit}
+      onClose={onCancel}
+      actions={
         <button type="submit" className="button button-primary" disabled={busy}>
-          {submitLabel}
+          {kind ? "Änderungen speichern" : "Art anlegen"}
         </button>
-        {onCancel && (
-          <button type="button" className="button button-secondary" onClick={onCancel}>
-            Abbrechen
-          </button>
+      }
+    >
+      <RequiredNote />
+      <ErrorSummary problems={problems} />
+      <Field label="Name" id="lz-art-name" required error={problemFor(problems, "lz-art-name")}>
+        {(control) => (
+          <input
+            {...control}
+            type="text"
+            value={name}
+            maxLength={80}
+            onChange={(event) => setName(event.target.value)}
+          />
         )}
-      </div>
-    </form>
+      </Field>
+      <Field
+        label="Namensmuster"
+        hint="Durch Komma getrennt, * steht für beliebig viele Zeichen, z. B. svc-*, *-test."
+      >
+        {(control) => (
+          <input
+            {...control}
+            type="text"
+            value={patterns}
+            maxLength={600}
+            onChange={(event) => setPatterns(event.target.value)}
+          />
+        )}
+      </Field>
+      <Field label="Reihenfolge" hint="Kleinere Zahl steht weiter oben und gewinnt beim Vorschlag.">
+        {(control) => (
+          <input
+            {...control}
+            type="number"
+            min={0}
+            max={100000}
+            value={sort}
+            onChange={(event) => setSort(event.target.value)}
+          />
+        )}
+      </Field>
+      <p className="form-effect">
+        <strong>Wirkt auf:</strong> die Vorschläge für offene Konten
+        {kind && kind.used > 0
+          ? ` und den Namen der Art bei ${kind.used === 1 ? "1 Konto" : `${kind.used} Konten`}`
+          : ""}
+        . Schon eingeordnete Konten bleiben, wie sie sind.
+      </p>
+    </FormDialog>
   );
 }
 
 export function LicensingSettingsPage() {
   const [kinds, setKinds] = useState<AccountKind[] | null>(null);
   const [failed, setFailed] = useState(false);
-  const [editing, setEditing] = useState<number | null>(null);
+  const [editing, setEditing] = useState<AccountKind | "neu" | null>(null);
   const [message, setMessage] = useState<FeedbackMessage | null>(null);
 
   useEffect(() => {
@@ -150,6 +178,20 @@ export function LicensingSettingsPage() {
       <LicensingHead
         title="Kontoarten"
         sub="Arten für Konten ohne Stelle. Passt der Anmeldename (vor dem @) oder der Anzeigename zu einem Muster, schlägt die Werkbank die Art vor; die erste passende Art in der Reihenfolge gewinnt."
+        actions={
+          kinds ? (
+            <button
+              type="button"
+              className="button button-primary"
+              onClick={() => {
+                setMessage(null);
+                setEditing("neu");
+              }}
+            >
+              Art anlegen
+            </button>
+          ) : undefined
+        }
       />
       <Feedback message={message} onClose={() => setMessage(null)} />
       {failed && (
@@ -179,87 +221,66 @@ export function LicensingSettingsPage() {
                 </tr>
               </thead>
               <tbody>
-                {kinds.map((kind) =>
-                  editing === kind.id ? (
-                    <tr key={kind.id}>
-                      <td colSpan={4}>
-                        <KindForm
-                          initial={kind}
-                          submitLabel="Speichern"
-                          onCancel={() => setEditing(null)}
-                          onSave={(body) =>
-                            updateAccountKind(kind.id, body).then((rows) =>
-                              saved(rows, `Die Art „${body.name}“ ist gespeichert.`),
+                {kinds.map((kind) => (
+                  <tr key={kind.id}>
+                    <th scope="row">{kind.name}</th>
+                    <td data-label="Namensmuster">{kind.patterns.join(", ") || "–"}</td>
+                    <td data-label="Konten">{kind.used}</td>
+                    <td data-label="Aktionen">
+                      <div className="row-actions">
+                        <button
+                          type="button"
+                          className="button button-secondary"
+                          aria-label={`Art ${kind.name} bearbeiten`}
+                          onClick={() => setEditing(kind)}
+                        >
+                          Bearbeiten
+                        </button>
+                        <ConfirmButton
+                          className="button button-secondary"
+                          aria-label={`Art ${kind.name} löschen`}
+                          disabled={kind.used > 0}
+                          title={
+                            kind.used > 0
+                              ? "Die Art ist vergeben. Ordne die Konten zuerst anders ein."
+                              : undefined
+                          }
+                          confirm={{
+                            title: `Art „${kind.name}“ löschen?`,
+                            text: "Die Art steht danach nicht mehr zur Wahl.",
+                            action: "Löschen",
+                            danger: true,
+                          }}
+                          onConfirm={() =>
+                            deleteAccountKind(kind.id).then(
+                              (rows) => saved(rows, `Die Art „${kind.name}“ ist gelöscht.`),
+                              (problem: unknown) =>
+                                setMessage({
+                                  kind: "alert",
+                                  text: errorText(problem, "Die Art ließ sich nicht löschen."),
+                                }),
                             )
                           }
-                        />
-                      </td>
-                    </tr>
-                  ) : (
-                    <tr key={kind.id}>
-                      <th scope="row">{kind.name}</th>
-                      <td data-label="Namensmuster">{kind.patterns.join(", ") || "–"}</td>
-                      <td data-label="Konten">{kind.used}</td>
-                      <td data-label="Aktionen">
-                        <div className="row-actions">
-                          <button
-                            type="button"
-                            className="button button-secondary"
-                            aria-label={`Art ${kind.name} bearbeiten`}
-                            onClick={() => setEditing(kind.id)}
-                          >
-                            Bearbeiten
-                          </button>
-                          <ConfirmButton
-                            className="button button-secondary"
-                            aria-label={`Art ${kind.name} löschen`}
-                            disabled={kind.used > 0}
-                            title={
-                              kind.used > 0
-                                ? "Die Art ist vergeben. Ordne die Konten zuerst anders ein."
-                                : undefined
-                            }
-                            confirm={{
-                              title: `Art „${kind.name}“ löschen?`,
-                              text: "Die Art steht danach nicht mehr zur Wahl.",
-                              action: "Löschen",
-                              danger: true,
-                            }}
-                            onConfirm={() =>
-                              deleteAccountKind(kind.id).then(
-                                (rows) => saved(rows, `Die Art „${kind.name}“ ist gelöscht.`),
-                                (problem: unknown) =>
-                                  setMessage({
-                                    kind: "alert",
-                                    text: errorText(problem, "Die Art ließ sich nicht löschen."),
-                                  }),
-                              )
-                            }
-                          >
-                            Löschen
-                          </ConfirmButton>
-                        </div>
-                      </td>
-                    </tr>
-                  ),
-                )}
+                        >
+                          Löschen
+                        </ConfirmButton>
+                      </div>
+                    </td>
+                  </tr>
+                ))}
               </tbody>
             </table>
           </div>
-          <div className="detail-body">
-            <h3>Neue Art</h3>
-            <KindForm
-              key={nextSort}
-              initial={{ name: "", patterns: [], sort: nextSort }}
-              submitLabel="Art anlegen"
-              onSave={(body) =>
-                createAccountKind(body).then((rows) =>
-                  saved(rows, `Die Art „${body.name}“ ist angelegt.`),
-                )
-              }
-            />
-          </div>
         </section>
+      )}
+      {editing !== null && (
+        <KindForm
+          key={editing === "neu" ? "neu" : editing.id}
+          kind={editing === "neu" ? null : editing}
+          nextSort={nextSort}
+          onSaved={saved}
+          onCancel={() => setEditing(null)}
+        />
       )}
     </div>
   );
