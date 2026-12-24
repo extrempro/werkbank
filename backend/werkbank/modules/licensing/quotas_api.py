@@ -169,9 +169,9 @@ def _quota_out(db: Session, rows: list[LicQuota]) -> list[QuotaOut]:
 
 
 def _check_refs(db: Session, body: QuotaIn) -> None:
-    if db.get(InventoryDepartment, body.department_id) is None:
+    # Festhalten, damit Abteilung und Paket nicht gleichzeitig gelöscht werden
+    if db.get(InventoryDepartment, body.department_id, with_for_update=KEEP) is None:
         raise HTTPException(status_code=422, detail="Diese Abteilung gibt es nicht.")
-    # Festhalten, damit das Paket nicht gleichzeitig gelöscht wird
     if (
         body.package_id is not None
         and db.get(LicPackage, body.package_id, with_for_update=KEEP) is None
@@ -255,8 +255,11 @@ def _locked(db: Session, quota_id: int) -> LicQuota:
 def update_quota(
     request: Request, quota_id: QuotaId, body: QuotaIn, user: Manager, db: DbDep
 ) -> QuotaOut:
-    row = _locked(db, quota_id)
+    if db.get(LicQuota, quota_id) is None:
+        raise HTTPException(status_code=404, detail="Nicht gefunden")
+    # Erst Abteilung und Paket, dann das Kontingent: gleiche Reihenfolge wie beim Löschen dort
     _check_refs(db, body)
+    row = _locked(db, quota_id)
     for key, value in body.model_dump().items():
         setattr(row, key, value)
     _audit(db, request, user, "kontingent_geaendert", "kontingent", row.id)
@@ -309,9 +312,9 @@ def remove_member(
 ) -> QuotaOut:
     row = _locked(db, quota_id)
     member = db.scalar(
-        select(LicQuotaMember).where(
-            LicQuotaMember.quota_id == row.id, LicQuotaMember.person_oid == oid.lower()
-        )
+        select(LicQuotaMember)
+        .where(LicQuotaMember.quota_id == row.id, LicQuotaMember.person_oid == oid.lower())
+        .with_for_update()
     )
     if member is None:
         raise HTTPException(status_code=404, detail="Nicht gefunden")

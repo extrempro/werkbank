@@ -40,7 +40,7 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
-    version: "0.322.1",
+    version: "0.322.2",
     date: "2026-12-24",
     summary: "Gäste bleiben auch in den Nutzerlisten der Software.",
     sections: [
@@ -54,6 +54,7 @@ export const RELEASES: readonly Release[] = [
         area: "Lizenzverwaltung › Kontingente",
         entries: [
           "Ordnen zwei Personen im selben Moment dieselbe Person zu, erscheint kein Fehler der Werkbank mehr, sondern der Hinweis, dass sie schon im Kontingent ist.",
+          "Auch das Löschen eines Pakets neben anderen Änderungen und zwei Abgleiche zur selben Zeit enden nicht mehr mit einem Fehler.",
         ],
       },
     ],

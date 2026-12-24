@@ -751,6 +751,24 @@ Geändert: `GET/POST /api/inventory/floors/{id}/rooms/split` (`modules/inventory
 
 **Ohne Fund geprüft:** Dauer, Regeln und Ziel des Scans unverändert; FAIL-Treffer, abgeschnittener Bericht, dreimal kein Bericht und kaum benutzte Sitzung lassen den Job weiter scheitern; kein Artefakt aus dem angemeldeten Scan; Rechte des Workflows unverändert (`contents: read`).
 
+## Nachprüfung vom 24.12.2026 (0.322.2: Gäste in Nutzerlisten, gleichzeitige Änderungen)
+
+Geändert: Kontostand `gast` in den Nutzerlisten der Software, Sperren bei Kontingenten und bei den Abgleichen mit Entra. Keine Migration, keine neuen Endpunkte und Rechte. Berührter sicherheitskritischer Pfad: Versionsangaben. Geprüft durch einen unabhängigen Prüfer gegen die laufende Testinstanz mit mehreren Rollen und ohne Anmeldung, mit gleichzeitigen Anfragen; Entra nachgebaut.
+
+| # | Fund | Schwere | Stand |
+|---|---|---|---|
+| P234 | Kontingent ändern und Paket löschen blockierten sich gegenseitig, eine der Anfragen endete mit 500 (V15.4). | mittel | ✅ vor dem Merge behoben: gleiche Reihenfolge beim Sperren; Test. Derselbe Angriff danach in 240 Anfragen ohne 500 (vorher 85) |
+| P235 | Dasselbe beim Einordnen eines Kontos (V15.4); bestand schon vorher. | mittel | ✅ Reihenfolge angeglichen; Test. Derselbe Angriff danach in 280 Anfragen ohne 500 (vorher 63) |
+| P236 | Gleichzeitige Abgleiche der Software scheiterten (V15.4); bestand schon vorher. | mittel | ✅ nacheinander, Entra wird vor jeder Sperre gelesen; Test. Derselbe Angriff danach in 75 Läufen ohne Fehler (vorher 50) |
+| P237 | Eine Abteilung mit Kontingenten zu löschen ergab 500 (V16.5); bestand schon vorher. | mittel | ✅ 409 mit Grund; Test |
+| P238 | „Bewusst so lassen“ konnte verloren gehen, wenn gleichzeitig der Abgleich rechnete (V15.4). | niedrig | ✅ vor dem Merge behoben; Test |
+| P239 | Über 16.383 Abweichungen brach der Abgleich ab (V2.2). | niedrig | ✅ vor dem Merge behoben: in Blöcken; Test mit 17.000 |
+| P240 | Wurde ein Gast wieder Mitglied und später erneut Gast, galt die alte Entscheidung samt Grund weiter (V2.3). | niedrig | ✅ vor dem Merge behoben, ebenso bei deaktivierten Konten; Test |
+| P241 | Wurden während eines Abgleichs Personen oder Pakete entfernt, war der Lauf verloren; ein älterer Kontenabgleich konnte einen neueren überholen (V15.4); bestand schon vorher. | niedrig | ✅ erst lesen, dann sperren und ändern, Läufe nacheinander; Test |
+| P242 | Entfernten zwei Vorgänge dieselbe Person aus einem Kontingent, standen zwei Einträge im Protokoll (V16.2); bestand schon vorher. | niedrig | ✅ Zeile gesperrt, der zweite bekommt 404 |
+
+**Ohne Fund geprüft:** 40 Runden mit bis zu neun gleichzeitigen Anfragen an Kontingenten (niemand doppelt oder verloren, Protokoll stimmt); Wechsel zwischen Mitglied, Gast, deaktiviert, gelöscht und zurück samt 30-Tage-Frist und Austritten; Leserechte und CSRF an den schreibenden Endpunkten; 152 unsinnige Eingaben ohne 500. **Nicht geprüft:** echtes Microsoft Graph, Screenreader.
+
 ## Nachprüfung vom 24.12.2026 (0.322.0: „Zu klären“ im Fenster, Gruppen für mehrere übernehmen)
 
 Geändert: neue Endpunkte `POST /api/licensing/deviations/adopt/preview`, `/adopt` und `/export`, mehrfaches Einordnen mit zuständiger Person und Prüfdatum, Entscheidungen im Fenster (`ReviewDialog`) statt im Blatt. Keine Migration, keine neuen Rechte. Geprüft durch einen unabhängigen Prüfer gegen die laufende Testinstanz mit sieben Rollen und ohne Anmeldung, mit gleichzeitigen Anfragen und im Browser; Entra nachgebaut.

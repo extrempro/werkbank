@@ -4,6 +4,7 @@ from collections.abc import Collection, Iterator
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
 from datetime import UTC, date, datetime, timedelta
+from types import SimpleNamespace
 from typing import Any
 
 import httpx
@@ -24,6 +25,7 @@ from werkbank.core.sessions import CurrentUser, now_utc
 from werkbank.db import get_sessionmaker
 from werkbank.modules.inventory.exits import candidates
 from werkbank.modules.inventory.models import InventoryPosition
+from werkbank.modules.licensing import deviations
 from werkbank.modules.licensing.accounts import (
     DELETED_KEEP,
     account_notifications,
@@ -828,6 +830,79 @@ def test_two_refreshes_at_the_same_time(db: Session, directory: Directory) -> No
     with ThreadPoolExecutor(4) as pool:
         assert list(pool.map(run, range(8))) == [4] * 8
     assert len(list(db.scalars(select(LicAccount.id)))) == 4
+
+
+@pytest.mark.db
+def test_package_deleted_while_others_use_it(db: Session, directory: Directory) -> None:
+    """Löschen eines Pakets neben Änderungen an Kontingent und Konto: kein Serverfehler."""
+    department = _department(db)
+    refresh_accounts(db, directory)
+    db.commit()
+    account = db.scalar(select(LicAccount.id).where(LicAccount.oid == TEST))
+    kind = kind_id(db, "Testkonto")
+    api = client(["Lizenzen.Verwaltung"], directory)
+    base = "/api/licensing"
+    for turn in range(12):
+        pack = LicPackage(name=f"Paket {turn}", group_oid=f"{turn:08d}-0000-0000-0000-000000000000")
+        db.add(pack)
+        db.flush()
+        rows = [
+            LicQuota(department_id=department, name=f"K{turn}-{n}", amount=1, package_id=pack.id)
+            for n in range(3)
+        ]
+        db.add_all(rows)
+        db.commit()
+        calls: list[tuple[str, str, dict[str, Any] | None]] = [
+            ("DELETE", f"{base}/packages/{pack.id}", None)
+        ]
+        for row in rows:
+            body = {"department_id": department, "name": row.name, "amount": 2}
+            calls.append(("PUT", f"{base}/quotas/{row.id}", {**body, "package_id": pack.id}))
+        seen = db.scalar(select(LicAccount.classified_at).where(LicAccount.id == account))
+        order = {"kind_id": kind, "reason": "Probe", "license_package_id": pack.id}
+        order["seen"] = seen.isoformat() if seen else None
+        calls.append(("PUT", f"{base}/accounts/{account}", order))
+
+        def send(call: tuple[str, str, dict[str, Any] | None]) -> int:
+            return int(api.request(call[0], call[1], json=call[2], headers=HEADERS).status_code)
+
+        with ThreadPoolExecutor(5) as pool:
+            codes = list(pool.map(send, calls))
+        assert codes[0] == 200 and set(codes[1:]) <= {200, 422}, codes
+        db.rollback()
+
+
+@pytest.mark.db
+def test_department_with_quota_cannot_be_deleted(db: Session, directory: Directory) -> None:
+    department = _department(db)
+    db.add(LicQuota(department_id=department, name="Kontingent", amount=2))
+    db.commit()
+    api = client(["Bestand.Editor"], directory)
+    answer = api.delete(f"/api/inventory/departments/{department}", headers=HEADERS)
+    assert answer.status_code == 409 and "Kontingente" in answer.text
+
+
+@pytest.mark.db
+def test_entry_made_during_the_calculation_stays(
+    db: Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """„Bewusst so lassen“ während des Abgleichs bleibt; viele Abweichungen passen in Blöcke."""
+    now = now_utc()
+    db.add(LicDeviationSeen(key="alt", first_seen=now, last_seen=now))
+    db.commit()
+    found = [SimpleNamespace(key=f"viele:{number}") for number in range(17_000)]
+
+    def slow(_: Session, include_accepted: bool = False) -> list[Any]:
+        with get_sessionmaker()() as other:
+            other.add(LicDeviationSeen(key="neu", first_seen=now, last_seen=now))
+            other.commit()
+        return found
+
+    monkeypatch.setattr(deviations, "compute", slow)
+    record_seen(db, now)
+    db.commit()
+    keys = set(db.scalars(select(LicDeviationSeen.key)))
+    assert len(keys) == 17_001 and "neu" in keys and "alt" not in keys
 
 
 def test_accounts_are_asked_in_small_groups(monkeypatch: pytest.MonkeyPatch) -> None:

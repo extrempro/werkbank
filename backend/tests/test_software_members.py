@@ -1,6 +1,7 @@
 """Software: Entra-Gruppen, Nutzerlisten, Abgleich, Kosten je Abteilung, Export."""
 
 from collections.abc import Collection, Iterator
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
 from datetime import timedelta
 from typing import Any, cast
@@ -19,6 +20,7 @@ from werkbank.config import Settings
 from werkbank.core.bulk_jobs import BULK_JOB, bulk_job
 from werkbank.core.models import Job
 from werkbank.core.sessions import now_utc
+from werkbank.db import get_sessionmaker
 from werkbank.modules.budget.models import BudgetContact, BudgetContract, BudgetPartner
 from werkbank.modules.inventory.models import InventoryDepartment, InventoryPosition
 from werkbank.modules.licensing.entra import (
@@ -431,6 +433,14 @@ def test_guests_stay_and_are_to_be_clarified(db: Session) -> None:
     db.refresh(entry)
     assert entry.missing_since is None
 
+    # Wieder Mitglied und später erneut Gast: Die alte Entscheidung gilt nicht mehr
+    guests, directory.guests = directory.guests, [ina]
+    refresh(db, directory, [sid])
+    directory.guests = guests
+    refresh(db, directory, [sid])
+    db.commit()
+    assert by_name(client, persons)["Ina Beispiel"]["status"] == "offen"
+
     # Deaktiviert geht vor, danach wirklich gelöscht
     directory.guests = [replace(ina, guest=True, enabled=False)]
     refresh(db, directory, [sid])
@@ -438,6 +448,51 @@ def test_guests_stay_and_are_to_be_clarified(db: Session) -> None:
     directory.guests = []
     refresh(db, directory, [sid])
     assert entry.entra_state == "geloescht" and entry.missing_since is not None
+
+
+def test_refreshes_at_the_same_time(db: Session) -> None:
+    """Knopf und stündlicher Abgleich zugleich: kein Fehler, jedes Mitglied einmal."""
+    directory = FakeDirectory()
+    client = with_directory(manager(), directory)
+    sid, qid = setup_software(client)
+    client.post(f"{BASE}/{sid}/groups", json={"group_oid": GROUP}, headers=HEADERS)
+    persons = f"{BASE}/{sid}/quotas/{qid}/persons"
+
+    def run(_: int) -> None:
+        with get_sessionmaker()() as own:
+            refresh(own, directory, [sid])
+            own.commit()
+
+    def click(_: int) -> int:
+        body = {"people": [person(TOM, "Tom Test")]}
+        return int(client.post(persons, json=body, headers=HEADERS).status_code)
+
+    with ThreadPoolExecutor(6) as pool:
+        runs = [pool.submit(run, index) for index in range(9)]
+        clicks = [pool.submit(click, index) for index in range(3)]
+        assert [entry.result() for entry in runs] == [None] * 9
+        assert max(entry.result() for entry in clicks) < 500
+    assert set(by_name(client, persons)) == {"Eva Probe", "Ina Beispiel", "Tom Test"}
+
+
+def test_someone_added_during_the_refresh_is_not_deleted(db: Session) -> None:
+    """Wer erst nach der Frage an Entra dazukommt, folgt beim nächsten Abgleich."""
+    directory = FakeDirectory()
+    client = with_directory(manager(), directory)
+    sid, qid = setup_software(client)
+    persons = f"{BASE}/{sid}/quotas/{qid}/persons"
+    client.post(persons, json={"people": [person(INA, "Ina Beispiel")]}, headers=HEADERS)
+    late = "44444444-4444-4444-4444-4444444444b9"
+
+    class Slow(FakeDirectory):
+        def users(self) -> list[Member]:
+            body = {"people": [person(late, "Neu Dabei")]}
+            assert client.post(persons, json=body, headers=HEADERS).status_code < 300
+            return super().users()
+
+    refresh(db, Slow(), [sid])
+    db.commit()
+    assert by_name(client, persons)["Neu Dabei"]["entra_state"] == "aktiv"
 
 
 def test_empty_account_list_changes_nothing(db: Session) -> None:
