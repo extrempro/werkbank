@@ -152,7 +152,7 @@ test("Stelle anlegen, finden, bearbeiten und löschen, auch im IT-Bestand", asyn
 
   await page.goto("/m365/lizenzverwaltung/stellen");
   await page.getByRole("button", { name: "Stelle anlegen" }).click();
-  const detail = page.getByRole("dialog", { name: "Neue Stelle" });
+  const detail = page.getByRole("dialog", { name: "Stelle anlegen" });
   await expect(detail).toBeVisible();
   await expect(detail.getByText(/Nummernkreis „Stellen“/)).toBeVisible();
   await detail
@@ -164,7 +164,7 @@ test("Stelle anlegen, finden, bearbeiten und löschen, auch im IT-Bestand", asyn
     .fill("Gruppe 1");
   await detail.getByLabel("Name ohne Konto in Entra").fill("Max Muster");
   await expectNoA11yViolations(page);
-  await detail.getByRole("button", { name: "Stelle speichern" }).click();
+  await detail.getByRole("button", { name: "Stelle anlegen" }).click();
   await expect(
     page
       .getByRole("status")
@@ -176,14 +176,21 @@ test("Stelle anlegen, finden, bearbeiten und löschen, auch im IT-Bestand", asyn
   ).toBeVisible();
   // Dieselbe Stelle gibt es im IT-Bestand (gemeinsamer Stellenplan)
   await expect(
-    edit.getByText(/Im IT-Bestand: 0 Arbeitsplätze, 0 Geräte/),
+    edit
+      .getByRole("region", { name: /^Im IT-Bestand/ })
+      .getByText(/0 Arbeitsplätze, 0 Geräte/),
   ).toBeVisible();
   const inventoryLink = edit.getByRole("link", { name: /im IT-Bestand$/ });
   const href = await inventoryLink.getAttribute("href");
+  await expectNoA11yViolations(page);
   expect(href).toMatch(/^\/bestand\/stellen\/\d+$/);
 
+  // Zurück im Browser öffnet nicht wieder die leere Maske
+  await page.goBack();
+  await expect(edit).toBeHidden();
+  await expect(detail).toBeHidden();
+
   // Suche und Gruppieren nach Abteilung
-  await page.getByRole("button", { name: "Detail schließen" }).click();
   await page.getByLabel("Suchen").fill(suffix);
   await expect(
     page.getByRole("rowheader", { name: new RegExp(title) }),
@@ -202,8 +209,20 @@ test("Stelle anlegen, finden, bearbeiten und löschen, auch im IT-Bestand", asyn
     .getByRole("rowheader", { name: new RegExp(title) })
     .getByRole("button")
     .click();
-  await edit.getByLabel("Abteilung").selectOption({ label: deptB });
-  await edit.getByRole("button", { name: "Änderungen speichern" }).click();
+  await edit.getByRole("button", { name: "Stelle bearbeiten" }).click();
+  const form = page.getByRole("dialog", { name: /bearbeiten$/ });
+  await form.getByLabel("Abteilung").selectOption({ label: deptB });
+  // Ungespeichertes geht nicht still verloren
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("alertdialog")).toContainText(
+    "Eingaben verwerfen?",
+  );
+  await page
+    .getByRole("alertdialog")
+    .getByRole("button", { name: "Abbrechen" })
+    .click();
+  await form.getByRole("button", { name: "Änderungen speichern" }).click();
+  await expect(form).toBeHidden();
   const change = `In der Lizenzverwaltung geändert: Abteilung: ${deptA} → ${deptB}`;
   await expect(edit.getByText(change)).toBeVisible();
 
@@ -264,6 +283,10 @@ test("Mehrere Stellen bearbeiten, exportieren und löschen", async ({
   const bar = page.getByRole("region", { name: "Auswahl" });
   await expect(bar).toContainText("2 Stellen ausgewählt");
   await bar.getByRole("button", { name: "Bearbeiten" }).click();
+  await expect(
+    page.getByRole("dialog", { name: "2 Stellen bearbeiten" }),
+  ).toBeVisible();
+  await expectNoA11yViolations(page);
   await page.getByLabel("Feld").selectOption("department_id");
   await page.getByLabel("Welche Abteilung").selectOption({ label: deptName });
   await page.getByRole("button", { name: "Vorschau und bestätigen" }).click();
@@ -835,17 +858,18 @@ test("Stelle absichtlich nicht in der Personalliste und danach filtern", async (
   await loginAs(page, ["Lizenzen.Verwaltung"], "Lena Lizenz");
   await page.goto("/m365/lizenzverwaltung/stellen");
   await page.getByRole("button", { name: "Stelle anlegen" }).click();
-  const detail = page.getByRole("dialog", { name: "Neue Stelle" });
+  const detail = page.getByRole("dialog", { name: "Stelle anlegen" });
   await detail
     .getByRole("textbox", { name: "Stelle", exact: true })
     .fill(title);
+  await detail.getByText("Weitere Angaben").click();
   await detail
     .getByRole("checkbox", {
       name: /Steht absichtlich nicht in der Personalliste/,
     })
     .check();
   await expectNoA11yViolations(page);
-  await detail.getByRole("button", { name: "Stelle speichern" }).click();
+  await detail.getByRole("button", { name: "Stelle anlegen" }).click();
   await expect(
     page
       .getByRole("status")
@@ -863,4 +887,84 @@ test("Stelle absichtlich nicht in der Personalliste und danach filtern", async (
   expect(created.find((row) => row.title === title)?.list_status).toBe(
     "ausserhalb",
   );
+});
+
+test("Paket ansehen, bearbeiten und beim Löschen lesen, was wegfällt", async ({
+  page,
+}) => {
+  await loginAs(page, ["Lizenzen.Verwaltung"], "Lena Lizenz");
+  const pack = {
+    id: 1,
+    name: "E3 full",
+    note: "",
+    group_oid: "11111111-1111-1111-1111-111111111111",
+    group_name: "LIC-E3-Full",
+    sku_id: "sku-e3",
+    sku_name: "Microsoft 365 E3",
+    kind: "basis",
+    services: [
+      { name: "Exchange", on: true, group: "Kommunikation" },
+      { name: "Intune", on: false, group: "Sicherheit" },
+    ],
+    members: 4,
+    planned: 6,
+    use: {
+      positions: 2,
+      free_positions: 1,
+      quotas: 3,
+      accounts: 1,
+      other_packages: 1,
+      quota_names: ["Aushilfen (Abteilung A)"],
+    },
+    sort: 0,
+    fetched_at: "2026-12-01T08:00:00Z",
+    fetch_error: "",
+  };
+  await page.route("**/api/licensing/packages", (route) =>
+    route.fulfill({ json: [pack] }),
+  );
+  let saved: unknown = null;
+  await page.route("**/api/licensing/packages/1", (route) => {
+    saved = route.request().postDataJSON();
+    return route.fulfill({ json: { ...pack, note: "Für alle" } });
+  });
+  await page.goto("/m365/lizenzverwaltung/pakete");
+  await page
+    .getByRole("table", { name: "Lizenzpakete" })
+    .getByRole("button", { name: "E3 full" })
+    .click();
+  const sheet = page.getByRole("dialog", { name: "Paket E3 full" });
+  await expect(
+    sheet.getByRole("region", { name: "Geplant setzt sich zusammen aus" }),
+  ).toContainText("Konten ohne Stelle");
+  await expectNoA11yViolations(page);
+
+  await sheet.getByRole("button", { name: "Paket bearbeiten" }).click();
+  const form = page.getByRole("dialog", { name: "E3 full bearbeiten" });
+  await expect(form.getByText(/nur die Anzeige und Planung/)).toBeVisible();
+  await expectNoA11yViolations(page);
+  await form.getByLabel("Notiz").fill("Für alle");
+  // Verwerfen führt zurück auf den Knopf im Blatt, nicht ins Leere
+  await page.keyboard.press("Escape");
+  await page
+    .getByRole("alertdialog")
+    .getByRole("button", { name: "Verwerfen" })
+    .click();
+  await expect(form).toBeHidden();
+  const edit = sheet.getByRole("button", { name: "Paket bearbeiten" });
+  await expect(edit).toBeFocused();
+  await edit.click();
+  await form.getByLabel("Notiz").fill("Für alle");
+  await form.getByRole("button", { name: "Änderungen speichern" }).click();
+  await expect(form).toBeHidden();
+  expect(saved).toMatchObject({ name: "E3 full", note: "Für alle" });
+  await expect(sheet.getByText("Für alle")).toBeVisible();
+
+  await sheet.getByRole("button", { name: "Paket löschen" }).click();
+  const confirm = page.getByRole("alertdialog");
+  await expect(confirm).toContainText("2 Stellen verlieren dieses Paket");
+  await expect(confirm).toContainText("Aushilfen (Abteilung A)");
+  await expect(confirm).toContainText("1 Konto ohne Stelle");
+  await confirm.getByRole("button", { name: "Abbrechen" }).click();
+  await expect(sheet).toBeVisible();
 });

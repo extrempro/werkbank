@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { errorText, formatDateTime } from "../../api";
 import { ComboField, type ComboItem } from "../../components/ComboField";
 import { ConfirmButton } from "../../components/ConfirmDialog";
+import { DetailSheet, type SheetPaging } from "../../components/DetailSheet";
 import { Feedback, type FeedbackMessage } from "../../components/Feedback";
 import {
   ErrorSummary,
@@ -11,7 +12,11 @@ import {
   Segmented,
   type Problem,
 } from "../../components/Field";
+import { FormDialog } from "../../components/FormDialog";
 import { InfoTip } from "../../components/InfoTip";
+import { rowLink } from "../../components/rowLink";
+import { setLeaveGuard, useSearchParam } from "../../router";
+import { replaceParams } from "../monitoring/fortigate/params";
 import {
   createPackage,
   deletePackage,
@@ -24,7 +29,14 @@ import {
   type Package,
   type PackageKind,
 } from "./api";
-import { LicensingHead, LicensingReadOnlyNote, ServiceList, useCanEditLicensing } from "./shared";
+import {
+  LicensingHead,
+  LicensingReadOnlyNote,
+  PlannedSplitLines,
+  ServiceList,
+  serviceSummary,
+  useCanEditLicensing,
+} from "./shared";
 
 interface GroupItem extends ComboItem {
   group: GroupHit;
@@ -91,7 +103,10 @@ function PackageForm({
       ? updatePackage(pack.id, body)
       : createPackage({ ...body, group_oid: group?.group.oid ?? "" })
     ).then(
-      (saved) => onSaved(saved, pack === null),
+      (saved) => {
+        setLeaveGuard(null);
+        onSaved(saved, pack === null);
+      },
       (problem: unknown) => {
         setBusy(false);
         setError(errorText(problem, "Das Paket konnte nicht gespeichert werden."));
@@ -99,109 +114,250 @@ function PackageForm({
     );
   };
 
+  const dirty =
+    group !== null ||
+    name !== (pack?.name ?? "") ||
+    note !== (pack?.note ?? "") ||
+    kind !== (pack?.kind ?? "basis");
+
   return (
-    <section className="panel" aria-labelledby="lz-paket-formular">
-      <div className="panel-head">
-        <h2 id="lz-paket-formular">{pack ? `${pack.name} bearbeiten` : "Paket anlegen"}</h2>
-      </div>
-      <form className="detail-body settings-form" onSubmit={submit} noValidate>
-        <RequiredNote />
-        <ErrorSummary problems={problems} />
-        <div className="form-grid">
-          {pack ? (
-            <p className="field field-wide">
-              <span className="field-label">Lizenzgruppe</span>
-              {pack.group_name}
-            </p>
-          ) : (
-            <ComboField<GroupItem>
-              label="Lizenzgruppe in Entra"
-              id="lz-gruppe"
-              required
-              minLength={2}
-              placeholder="Name der Gruppe"
-              hint="Gruppen, die eine Lizenz vergeben, stehen oben."
-              error={problemFor(problems, "lz-gruppe")}
-              search={search}
-              nothingFound={(query) => `Keine Gruppe in Entra gefunden für „${query}“.`}
-              value={group}
-              onChange={(item) => {
-                setGroup(item);
-                if (item && !name.trim()) {
-                  setName(item.group.name);
-                }
-              }}
+    <FormDialog
+      narrow
+      title={pack ? `${pack.name} bearbeiten` : "Paket anlegen"}
+      sub={
+        pack
+          ? `Gruppe in Entra: ${pack.group_name}`
+          : "Ein Paket ist eine Lizenzgruppe in Entra mit ihrer Lizenz und ihren Diensten."
+      }
+      dirty={dirty}
+      busy={busy}
+      error={error}
+      onSubmit={submit}
+      onClose={onCancel}
+      actions={
+        <button type="submit" className="button button-primary" disabled={busy}>
+          {pack ? "Änderungen speichern" : "Paket anlegen"}
+        </button>
+      }
+    >
+      <RequiredNote />
+      <ErrorSummary problems={problems} />
+      <div className="form-grid">
+        {!pack && (
+          <ComboField<GroupItem>
+            label="Lizenzgruppe in Entra"
+            id="lz-gruppe"
+            required
+            minLength={2}
+            placeholder="Name der Gruppe"
+            hint="Gruppen, die eine Lizenz vergeben, stehen oben."
+            error={problemFor(problems, "lz-gruppe")}
+            search={search}
+            nothingFound={(query) => `Keine Gruppe in Entra gefunden für „${query}“.`}
+            value={group}
+            onChange={(item) => {
+              setGroup(item);
+              if (item && !name.trim()) {
+                setName(item.group.name);
+              }
+            }}
+          />
+        )}
+        <Field
+          label="Name"
+          id="lz-paketname"
+          required
+          hint="Kurz, z. B. „E3 eingeschränkt“."
+          error={problemFor(problems, "lz-paketname")}
+        >
+          {(control) => (
+            <input
+              {...control}
+              type="text"
+              value={name}
+              maxLength={80}
+              onChange={(event) => setName(event.target.value)}
             />
           )}
-          <Field
-            label="Name"
-            id="lz-paketname"
-            required
-            hint="Kurz, z. B. „E3 eingeschränkt“."
-            error={problemFor(problems, "lz-paketname")}
-          >
-            {(control) => (
-              <input
-                {...control}
-                type="text"
-                value={name}
-                maxLength={80}
-                onChange={(event) => setName(event.target.value)}
-              />
-            )}
-          </Field>
-          <Segmented<PackageKind>
-            label="Art"
-            info={<InfoTip term="lizenzen.paket-art" />}
-            wide
-            value={kind}
-            options={[
-              { value: "basis", label: "Basispaket, z. B. E3 oder F3" },
-              { value: "zusatz", label: "Zusatzpaket, z. B. Entra ID P2" },
-            ]}
-            onChange={setKind}
-            hint="Eine Stelle plant höchstens ein Basispaket und beliebig viele Zusatzpakete."
-          />
-          <Field label="Notiz" wide>
-            {(control) => (
-              <input
-                {...control}
-                type="text"
-                value={note}
-                maxLength={300}
-                onChange={(event) => setNote(event.target.value)}
-              />
-            )}
-          </Field>
-        </div>
-        {group?.group.used && (
-          <p className="hint-box hint-bad">Diese Gruppe ist schon ein Paket.</p>
-        )}
-        {!!group?.group.software?.length && (
-          <p role="status" className="hint-box hint-warn">
-            Diese Gruppe ist schon Lizenzgruppe{" "}
-            {group.group.software.some(Boolean)
-              ? `bei ${group.group.software.map((entry) => `„${entry}“`).join(", ")}`
-              : "bei einer Software"}
-            . Microsoft-Lizenzen führst du hier. Nimm die Gruppe dann bei der Software heraus, sonst
-            gibt es zwei Listen und zwei Abgleiche.
+        </Field>
+        <Segmented<PackageKind>
+          label="Art"
+          info={<InfoTip term="lizenzen.paket-art" />}
+          wide
+          value={kind}
+          options={[
+            { value: "basis", label: "Basispaket, z. B. E3 oder F3" },
+            { value: "zusatz", label: "Zusatzpaket, z. B. Entra ID P2" },
+          ]}
+          onChange={setKind}
+          hint="Eine Stelle plant höchstens ein Basispaket und beliebig viele Zusatzpakete."
+        />
+        <Field label="Notiz" wide>
+          {(control) => (
+            <input
+              {...control}
+              type="text"
+              value={note}
+              maxLength={300}
+              onChange={(event) => setNote(event.target.value)}
+            />
+          )}
+        </Field>
+      </div>
+      {group?.group.used && <p className="hint-box hint-bad">Diese Gruppe ist schon ein Paket.</p>}
+      {!!group?.group.software?.length && (
+        <p role="status" className="hint-box hint-warn">
+          Diese Gruppe ist schon Lizenzgruppe{" "}
+          {group.group.software.some(Boolean)
+            ? `bei ${group.group.software.map((entry) => `„${entry}“`).join(", ")}`
+            : "bei einer Software"}
+          . Microsoft-Lizenzen führst du hier. Nimm die Gruppe dann bei der Software heraus, sonst
+          gibt es zwei Listen und zwei Abgleiche.
+        </p>
+      )}
+      <p className="form-effect">
+        <strong>Wirkt auf:</strong> nur die Anzeige und Planung in der Werkbank. Gruppe, Lizenz und
+        Dienste änderst du in Entra.
+      </p>
+    </FormDialog>
+  );
+}
+
+function stellen(count: number): string {
+  return count === 1 ? "1 Stelle" : `${count} Stellen`;
+}
+
+/** Was beim Löschen eines Pakets passiert, getrennt nach Stellen, Kontingenten und Konten. */
+export function deleteText(pack: Package): string {
+  const { positions, other_packages: keep, quota_names: quotas, accounts } = pack.use;
+  const parts: string[] = [];
+  if (positions > 0) {
+    parts.push(
+      `${stellen(positions)} ${positions === 1 ? "verliert" : "verlieren"} dieses Paket aus der Planung.`,
+    );
+    if (keep === positions) {
+      parts.push(
+        positions === 1 ? "Sie behält ihre anderen Pakete." : "Alle behalten ihre anderen Pakete.",
+      );
+    } else if (keep > 0) {
+      parts.push(
+        `${keep} davon ${keep === 1 ? "behält" : "behalten"} andere Pakete, ${positions - keep} ${positions - keep === 1 ? "plant" : "planen"} danach keine Lizenz mehr.`,
+      );
+    } else {
+      parts.push(`${positions === 1 ? "Sie plant" : "Sie planen"} danach keine Lizenz mehr.`);
+    }
+  }
+  if (quotas.length > 0) {
+    parts.push(
+      `Ohne Paket ${quotas.length === 1 ? "steht danach das Kontingent" : "stehen danach die Kontingente"} ${quotas.join(", ")}.`,
+    );
+  }
+  if (accounts > 0) {
+    parts.push(
+      `${accounts === 1 ? "1 Konto ohne Stelle braucht" : `${accounts} Konten ohne Stelle brauchen`} eine neue Wahl.`,
+    );
+  }
+  return [...parts, "Die Gruppe in Entra bleibt unverändert."].join(" ");
+}
+
+/** Ein Paket zum Ansehen, als Blatt von rechts. */
+function PackageSheet({
+  pack,
+  canEdit,
+  paging,
+  onClose,
+  onEdit,
+  onDeleted,
+  onMessage,
+}: {
+  pack: Package;
+  canEdit: boolean;
+  paging: SheetPaging;
+  onClose: () => void;
+  onEdit: () => void;
+  onDeleted: () => void;
+  onMessage: (message: FeedbackMessage) => void;
+}) {
+  const heading = useRef<HTMLHeadingElement>(null);
+  // Beim Öffnen und Blättern auf die Überschrift, damit Vorleseprogramme den Wechsel melden
+  useEffect(() => heading.current?.focus(), [pack.id]);
+  return (
+    <DetailSheet
+      label={`Paket ${pack.name}`}
+      onClose={onClose}
+      paging={paging}
+      foot={
+        canEdit ? (
+          <>
+            <button type="button" className="button button-primary" onClick={onEdit}>
+              Paket bearbeiten
+            </button>
+            <ConfirmButton
+              className="button button-secondary button-danger detail-sheet-foot-end"
+              confirm={{
+                title: `Paket ${pack.name} löschen?`,
+                text: deleteText(pack),
+                action: "Löschen",
+                danger: true,
+              }}
+              onConfirm={() =>
+                deletePackage(pack.id).then(onDeleted, (problem: unknown) =>
+                  onMessage({
+                    kind: "alert",
+                    text: errorText(problem, "Das Paket ließ sich nicht löschen."),
+                  }),
+                )
+              }
+            >
+              Paket löschen
+            </ConfirmButton>
+          </>
+        ) : undefined
+      }
+    >
+      <div className="lz-sheet">
+        <header>
+          <h2 ref={heading} tabIndex={-1}>
+            {pack.name}
+          </h2>
+          <p>
+            <span className="pill pill-neutral">{PACKAGE_KIND_LABELS[pack.kind]}</span>
           </p>
-        )}
-        {error && (
-          <p role="alert" className="hint-box hint-bad">
-            {error}
-          </p>
-        )}
-        <div className="actions">
-          <button type="submit" className="button button-primary" disabled={busy}>
-            {pack ? "Änderungen speichern" : "Paket speichern"}
-          </button>
-          <button type="button" className="button button-secondary" onClick={onCancel}>
-            Abbrechen
-          </button>
-        </div>
-      </form>
-    </section>
+        </header>
+        {pack.fetch_error && <p className="hint-box hint-bad">{pack.fetch_error}</p>}
+        <dl className="lz-numbers">
+          <div>
+            <dt>Geplant</dt>
+            <dd className="kpi-number">{pack.planned}</dd>
+          </div>
+          <div>
+            <dt>In der Gruppe</dt>
+            <dd className="kpi-number">{pack.members ?? "–"}</dd>
+          </div>
+        </dl>
+        <dl className="lz-lines">
+          <dt>Lizenz</dt>
+          <dd>{pack.sku_name || "–"}</dd>
+          <dt>Gruppe in Entra</dt>
+          <dd>{pack.group_name}</dd>
+          <dt>Aus Entra gelesen</dt>
+          <dd>{pack.fetched_at ? formatDateTime(pack.fetched_at) : "noch nicht"}</dd>
+          {pack.note && (
+            <>
+              <dt>Notiz</dt>
+              <dd>{pack.note}</dd>
+            </>
+          )}
+        </dl>
+        <PlannedSplitLines split={pack.use} />
+        <section aria-labelledby="lz-paket-dienste">
+          <h3 id="lz-paket-dienste">
+            Dienste <InfoTip term="lizenzen.dienste" />
+          </h3>
+          <ServiceList services={pack.services} />
+        </section>
+      </div>
+    </DetailSheet>
   );
 }
 
@@ -228,6 +384,20 @@ export function PackagesPage() {
     };
   }, []);
 
+  const rows = packages ?? [];
+  const selected = Number(useSearchParam("auswahl")) || null;
+  const index = rows.findIndex((pack) => pack.id === selected);
+  const current = rows[index];
+  // Zurück im Browser bei offener Maske: Sie gehört zum gewählten Paket und geht mit zu
+  if (editing !== null && editing !== "neu" && editing.id !== selected) {
+    setEditing(null);
+  }
+  const open = (id: number | null) => replaceParams({ auswahl: id === null ? "" : String(id) });
+  const step = (by: number) => {
+    const next = rows[index + by];
+    return next ? () => open(next.id) : null;
+  };
+
   const refresh = () => {
     setRefreshing(true);
     refreshPackages()
@@ -250,15 +420,29 @@ export function PackagesPage() {
         title="Pakete"
         sub="Ein Paket ist eine Lizenzgruppe in Entra mit ihrer Lizenz und den eingeschalteten Diensten. Die Werkbank liest nur und ändert nichts in Entra."
         actions={
-          canEdit && packages && packages.length > 0 ? (
-            <button
-              type="button"
-              className="button button-secondary"
-              disabled={refreshing}
-              onClick={refresh}
-            >
-              {refreshing ? "Wird gelesen …" : "Aus Entra neu lesen"}
-            </button>
+          canEdit && packages ? (
+            <>
+              <button
+                type="button"
+                className="button button-primary"
+                onClick={() => {
+                  setMessage(null);
+                  setEditing("neu");
+                }}
+              >
+                Paket anlegen
+              </button>
+              {packages.length > 0 && (
+                <button
+                  type="button"
+                  className="button button-secondary"
+                  disabled={refreshing}
+                  onClick={refresh}
+                >
+                  {refreshing ? "Wird gelesen …" : "Aus Entra neu lesen"}
+                </button>
+              )}
+            </>
           ) : undefined
         }
       />
@@ -269,42 +453,6 @@ export function PackagesPage() {
       )}
       {!failed && !packages && <p role="status">Wird geladen …</p>}
       <LicensingReadOnlyNote />
-      {packages && canEdit && (
-        <div className="budget-toolbar">
-          <button
-            type="button"
-            className="button button-primary"
-            aria-expanded={editing !== null}
-            onClick={() => {
-              setMessage(null);
-              setEditing("neu");
-            }}
-          >
-            Paket anlegen
-          </button>
-        </div>
-      )}
-      {editing !== null && (
-        <PackageForm
-          key={editing === "neu" ? "neu" : editing.id}
-          pack={editing === "neu" ? null : editing}
-          onCancel={() => setEditing(null)}
-          onSaved={(saved, created) => {
-            setPackages((current) =>
-              [...(current ?? []).filter((entry) => entry.id !== saved.id), saved].sort(
-                (left, right) => left.sort - right.sort || left.name.localeCompare(right.name),
-              ),
-            );
-            setEditing(null);
-            setMessage({
-              kind: "status",
-              text: created
-                ? `Das Paket ${saved.name} ist angelegt.`
-                : `${saved.name} ist gespeichert.`,
-            });
-          }}
-        />
-      )}
       {packages && packages.length === 0 && (
         <p className="panel panel-empty">
           Es gibt noch kein Paket. Leg für jede Lizenzgruppe in Entra ein Paket an.
@@ -334,14 +482,19 @@ export function PackagesPage() {
                 <th scope="col" className="number">
                   Geplant
                 </th>
-                {canEdit && <th scope="col">Aktion</th>}
               </tr>
             </thead>
             <tbody>
               {packages.map((pack) => (
-                <tr key={pack.id}>
+                <tr key={pack.id} {...rowLink({ onOpen: () => open(pack.id) })}>
                   <th scope="row">
-                    {pack.name}
+                    <button
+                      type="button"
+                      className="button-link link-title row-title"
+                      onClick={() => open(pack.id)}
+                    >
+                      {pack.name}
+                    </button>
                     <span className="small tenant-part">
                       <span
                         className={pack.kind === "basis" ? "pill pill-neutral" : "pill pill-ok"}
@@ -358,9 +511,7 @@ export function PackagesPage() {
                     )}
                   </th>
                   <td data-label="Lizenz">{pack.sku_name || "–"}</td>
-                  <td data-label="Dienste">
-                    <ServiceList services={pack.services} />
-                  </td>
+                  <td data-label="Dienste">{serviceSummary(pack.services)}</td>
                   <td data-label="In der Gruppe" className="number">
                     {pack.members ?? "–"}
                     {pack.fetched_at && (
@@ -372,47 +523,6 @@ export function PackagesPage() {
                   <td data-label="Geplant" className="number">
                     {pack.planned}
                   </td>
-                  {canEdit && (
-                    <td>
-                      <span className="budget-row-actions">
-                        <button
-                          type="button"
-                          className="button button-secondary"
-                          aria-label={`${pack.name} bearbeiten`}
-                          onClick={() => {
-                            setMessage(null);
-                            setEditing(pack);
-                          }}
-                        >
-                          Bearbeiten
-                        </button>
-                        <ConfirmButton
-                          className="button button-secondary"
-                          aria-label={`${pack.name} löschen`}
-                          confirm={{
-                            title: `Paket ${pack.name} löschen?`,
-                            text:
-                              pack.planned > 0
-                                ? `${pack.planned} ${pack.planned === 1 ? "Stelle plant" : "Stellen planen"} dieses Paket und planen danach keine Lizenz mehr. Die Gruppe in Entra bleibt unverändert.`
-                                : "Die Gruppe in Entra bleibt unverändert.",
-                            action: "Löschen",
-                            danger: true,
-                          }}
-                          onConfirm={() =>
-                            deletePackage(pack.id).then(() => {
-                              setPackages((current) =>
-                                (current ?? []).filter((entry) => entry.id !== pack.id),
-                              );
-                              setEditing(null);
-                              setMessage({ kind: "status", text: `${pack.name} ist gelöscht.` });
-                            })
-                          }
-                        >
-                          Löschen
-                        </ConfirmButton>
-                      </span>
-                    </td>
-                  )}
                 </tr>
               ))}
             </tbody>
@@ -420,6 +530,51 @@ export function PackagesPage() {
         </div>
       )}
 
+      {current && (
+        <PackageSheet
+          key={`blatt-${current.id}`}
+          pack={current}
+          canEdit={canEdit}
+          paging={{
+            position: index + 1,
+            total: rows.length,
+            onPrev: step(-1),
+            onNext: step(1),
+          }}
+          onClose={() => open(null)}
+          onEdit={() => {
+            setMessage(null);
+            setEditing(current);
+          }}
+          onDeleted={() => {
+            open(null);
+            setPackages((entries) => (entries ?? []).filter((entry) => entry.id !== current.id));
+            setMessage({ kind: "status", text: `${current.name} ist gelöscht.` });
+          }}
+          onMessage={setMessage}
+        />
+      )}
+      {canEdit && editing !== null && (
+        <PackageForm
+          key={editing === "neu" ? "neu" : `maske-${editing.id}`}
+          pack={editing === "neu" ? null : editing}
+          onCancel={() => setEditing(null)}
+          onSaved={(saved, created) => {
+            setPackages((entries) =>
+              [...(entries ?? []).filter((entry) => entry.id !== saved.id), saved].sort(
+                (left, right) => left.sort - right.sort || left.name.localeCompare(right.name),
+              ),
+            );
+            setEditing(null);
+            setMessage({
+              kind: "status",
+              text: created
+                ? `Das Paket ${saved.name} ist angelegt.`
+                : `${saved.name} ist gespeichert.`,
+            });
+          }}
+        />
+      )}
       <Feedback message={message} onClose={() => setMessage(null)} />
     </div>
   );

@@ -288,6 +288,34 @@ def test_packages(manager: tuple[TestClient, FakeDirectory], db: Session) -> Non
 
 
 @pytest.mark.db
+def test_package_use(manager: tuple[TestClient, FakeDirectory], db: Session) -> None:
+    """„Geplant“ nennt Stellen, Kontingente und was beim Löschen ohne Paket bleibt."""
+    client, _ = manager
+    e3 = post(client, "/packages", {"name": "E3 full", "group_oid": GROUP_FULL})
+    f3 = post(client, "/packages", {"name": "F3 full", "group_oid": GROUP_F3, "kind": "zusatz"})
+    dept_a = dept(db, "Fachgruppe A")
+    person = {"oid": PERSON, "name": "Ina Beispiel", "upn": "ina@example.com"}
+    post(
+        client, "/positions", {"title": "A", "person": person, "package_ids": [e3["id"], f3["id"]]}
+    )
+    post(client, "/positions", {"title": "B", "package_ids": [e3["id"]]})
+    quota = {"department_id": dept_a, "name": "Aushilfen", "package_id": e3["id"], "amount": 3}
+    post(client, "/quotas", quota)
+
+    packages = {row["name"]: row for row in client.get(f"{BASE}/packages").json()}
+    assert packages["E3 full"]["planned"] == 5
+    assert packages["E3 full"]["use"] == {
+        "positions": 2,
+        "free_positions": 1,
+        "quotas": 3,
+        "accounts": 0,
+        "other_packages": 1,
+        "quota_names": ["Aushilfen (Abt Fachgruppe A)"],
+    }
+    assert packages["F3 full"]["planned"] == 1 and packages["F3 full"]["use"]["quota_names"] == []
+
+
+@pytest.mark.db
 def test_positions(manager: tuple[TestClient, FakeDirectory], db: Session) -> None:
     client, _ = manager
     e3 = post(client, "/packages", {"name": "E3 full", "group_oid": GROUP_FULL})
@@ -492,6 +520,13 @@ def test_deviations_notifications_and_tasks(
     assert detail["deviation_details"] == [
         f"Geplant, aber nicht in der Gruppe: Stelle {b['number']} B plant „E3 full“"
     ]
+    # Der Schlüssel dazu führt zur selben Zeile im Abgleich
+    keys = {
+        item["key"]
+        for item in client.get(f"{BASE}/deviations").json()["entries"]
+        if item["position_id"] == b["id"]
+    }
+    assert set(detail["deviation_keys"]) == keys and len(keys) == 1
 
     # Neue Abweichung nach dem Ausgangsstand: wird gemeldet
     client.put(

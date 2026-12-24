@@ -1210,7 +1210,7 @@ test("IT-Bestand: Personenwechsel verlangt je Gerät eine Entscheidung", async (
     .getByRole("checkbox", { name: `Empfang ${stamp} auswählen` })
     .check();
   await page.getByRole("button", { name: "Bearbeiten", exact: true }).click();
-  const edit = page.getByRole("group", { name: "Mehrere Stellen bearbeiten" });
+  const edit = page.getByRole("dialog", { name: /Stellen? bearbeiten$/ });
   await edit.getByLabel("Feld").selectOption("person_clear");
   const confirm = edit.getByRole("button", { name: "Vorschau und bestätigen" });
   await expect(edit.getByLabel(/^Dock/)).toBeVisible();

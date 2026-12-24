@@ -1,20 +1,9 @@
 import { ColumnResetButton, useColumnResize } from "../../components/ColumnResize";
 import { PersonName } from "../../components/PersonName";
-import { useEffect, useRef, useState, type FormEvent } from "react";
-import { errorText, formatDateTime } from "../../api";
-import { ConfirmButton } from "../../components/ConfirmDialog";
-import { DetailSheet } from "../../components/DetailSheet";
+import { useEffect, useRef, useState } from "react";
+import { errorText } from "../../api";
 import { Feedback, type FeedbackMessage } from "../../components/Feedback";
-import {
-  CheckChips,
-  ErrorSummary,
-  Field,
-  problemFor,
-  RequiredNote,
-  type Problem,
-} from "../../components/Field";
 import { FilterBar } from "../../components/FilterBar";
-import { InfoTip } from "../../components/InfoTip";
 import { Link } from "../../components/Link";
 import { LinkRow } from "../../components/rowLink";
 import {
@@ -27,44 +16,22 @@ import {
   type GroupOption,
   type SortOption,
 } from "../../components/SortGroup";
-import {
-  INVENTORY_MASTER_PATH,
-  LICENSING_MERGE_PATH,
-  LICENSING_PACKAGES_PATH,
-} from "../../navigation";
-import { useSearchParam } from "../../router";
-import { positionPath, type Person } from "../inventory/api";
-import {
-  deviceProblems,
-  DevicesError,
-  devicesPart,
-  PersonDevices,
-  useLeavingDevices,
-} from "../inventory/PersonDevices";
-import { PersonPicker } from "../inventory/PersonPicker";
-import { PlacesHint } from "./PlacesHint";
+import { LICENSING_MERGE_PATH } from "../../navigation";
+import { setLeaveGuard, useSearchParam } from "../../router";
 import { replaceParams } from "../monitoring/fortigate/params";
 import {
   applyPositionBulk,
-  createPosition,
-  deletePosition,
   exportPositions,
   fetchDepartments,
   fetchPackages,
-  fetchPosition,
   fetchPositions,
   packagesLabel,
   personLabel,
-  searchLicensePeople,
-  updatePosition,
   type Department,
-  PACKAGE_KIND_LABELS,
   type Package,
   type Position,
   type PositionBulk,
-  type PositionBulkField,
   type PositionDetail,
-  type PositionUpdate,
   previewPositionBulk,
 } from "./api";
 import {
@@ -75,6 +42,9 @@ import {
   useSelection,
 } from "../../components/Bulk";
 import { useConfirm } from "../../components/ConfirmDialog";
+import { PositionBulkDialog } from "./PositionBulkDialog";
+import { PositionForm } from "./PositionForm";
+import { PositionSheet } from "./PositionSheet";
 import { LicensingHead, LicensingReadOnlyNote, useCanEditLicensing } from "./shared";
 import { Icon } from "../../components/Icon";
 
@@ -142,438 +112,6 @@ function groupOf(position: Position, group: PositionGroup): string {
   }
 }
 
-/** Stand zur Personalliste, für Ansicht und Filter. */
-const LIST_STATUS_LABELS: Record<string, string> = {
-  gelistet: "in der letzten Liste",
-  fehlt: "nicht in der letzten Liste",
-  ausserhalb: "absichtlich nicht in der Liste",
-  "": "",
-};
-
-function emptyForm(departmentId: number | null): PositionUpdate {
-  return {
-    title: "",
-    department_id: departmentId,
-    staff_group: "",
-    group_label: "",
-    person: null,
-    person_text: "",
-    package_ids: [],
-    note: "",
-  };
-}
-
-function formOf(position: PositionDetail): PositionUpdate {
-  return {
-    title: position.title,
-    department_id: position.department_id,
-    staff_group: position.staff_group,
-    group_label: position.group_label,
-    person: position.person_oid
-      ? { oid: position.person_oid, name: position.person_name, upn: position.person_upn }
-      : null,
-    person_text: position.person_text,
-    package_ids: position.package_ids,
-    note: position.note,
-    outside_list: position.list_status === "ausserhalb",
-  };
-}
-
-/** Was der IT-Bestand an der Stelle hat (nur lesen), mit Verweis dorthin. */
-function InventoryPart({ detail }: { detail: PositionDetail }) {
-  const { hardware, workplaces } = detail.inventory;
-  const parts = [
-    workplaces === 1 ? "1 Arbeitsplatz" : `${workplaces} Arbeitsplätze`,
-    hardware === 1 ? "1 Gerät" : `${hardware} Geräte`,
-  ];
-  return (
-    <p className="small">
-      Im IT-Bestand: {parts.join(", ")}.{" "}
-      <Link to={positionPath(detail.stelle_id)}>Stelle {detail.number} im IT-Bestand</Link>
-      <InfoTip term="stellenplan.gemeinsam" />
-    </p>
-  );
-}
-
-/** Angaben einer Stelle zum Lesen (für `Lizenzen.Leser`). */
-function PositionFacts({ detail }: { detail: PositionDetail }) {
-  const rows: [string, string][] = [
-    ["Nummer", detail.number],
-    ["Abteilung", detail.department_name],
-    ["Beschäftigungsgruppe", detail.staff_group],
-    ["Gruppe", detail.group_label],
-    ["Person", personLabel(detail) || "frei"],
-    ["Geplante Pakete", packagesLabel(detail) || "keine Lizenz"],
-    ["Notiz", detail.note],
-    ["Personalliste", LIST_STATUS_LABELS[detail.list_status ?? ""] ?? ""],
-  ];
-  return (
-    <dl className="facts">
-      {rows
-        .filter(([, value]) => value)
-        .map(([label, value]) => (
-          <div key={label}>
-            <dt>{label}</dt>
-            <dd>{value}</dd>
-          </div>
-        ))}
-    </dl>
-  );
-}
-
-/** Anlegen oder Bearbeiten einer Stelle mit Verlauf (im Detail neben der Liste). */
-function PositionEditor({
-  id,
-  departments,
-  packages,
-  defaultDepartment,
-  onSaved,
-  onDeleted,
-}: {
-  /** null: neue Stelle */
-  id: number | null;
-  departments: readonly Department[];
-  packages: readonly Package[];
-  defaultDepartment: number | null;
-  onSaved: (saved: PositionDetail, created: boolean) => void;
-  onDeleted: (title: string) => void;
-}) {
-  const canEdit = useCanEditLicensing();
-  const [detail, setDetail] = useState<PositionDetail | null>(null);
-  const [form, setForm] = useState<PositionUpdate>(() => emptyForm(defaultDepartment));
-  const [loadError, setLoadError] = useState<string | null>(null);
-  const [problems, setProblems] = useState<Problem[]>([]);
-  const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-
-  useEffect(() => {
-    if (id === null) {
-      return;
-    }
-    let active = true;
-    fetchPosition(id).then(
-      (loaded) => {
-        if (active) {
-          setDetail(loaded);
-          setForm(formOf(loaded));
-        }
-      },
-      (problem: unknown) =>
-        active && setLoadError(errorText(problem, "Die Stelle konnte nicht geladen werden.")),
-    );
-    return () => {
-      active = false;
-    };
-  }, [id]);
-
-  const kindOf = (id: number) => packages.find((pack) => pack.id === id)?.kind;
-  const basisOf = (ids: readonly number[]) => ids.find((id) => kindOf(id) === "basis");
-  const set = <K extends keyof PositionUpdate>(key: K, value: PositionUpdate[K]) =>
-    setForm((current) => ({ ...current, [key]: value }));
-
-  const before = detail?.person_oid ?? null;
-  const leaving = useLeavingDevices(
-    id !== null && before && form.person?.oid !== before ? { area: "lizenz", ids: [id] } : null,
-  );
-  const person: Person | null = form.person
-    ? { oid: form.person.oid, name: form.person.name, upn: form.person.upn }
-    : null;
-
-  const submit = (event: FormEvent) => {
-    event.preventDefault();
-    const found: Problem[] = [];
-    if (!form.title.trim()) {
-      found.push({ id: "lz-stelle", label: "Stelle", text: "Trag ein, um welche Stelle es geht." });
-    }
-    found.push(...deviceProblems(leaving.places, leaving.choices));
-    setProblems(found);
-    if (found.length) {
-      return;
-    }
-    const body: PositionUpdate = {
-      ...form,
-      title: form.title.trim(),
-      staff_group: form.staff_group.trim(),
-      group_label: form.group_label.trim(),
-      person_text: form.person ? "" : form.person_text.trim(),
-      note: form.note.trim(),
-      ...devicesPart(leaving.places, leaving.choices),
-    };
-    setBusy(true);
-    setError(null);
-    (id === null ? createPosition(body) : updatePosition(id, body)).then(
-      (saved) => {
-        setBusy(false);
-        setDetail(saved);
-        setForm(formOf(saved));
-        onSaved(saved, id === null);
-      },
-      (problem: unknown) => {
-        setBusy(false);
-        setError(errorText(problem, "Die Stelle konnte nicht gespeichert werden."));
-        leaving.reload();
-      },
-    );
-  };
-
-  if (loadError) {
-    return (
-      <p role="alert" className="hint-box hint-bad">
-        {loadError}
-      </p>
-    );
-  }
-  if (id !== null && !detail) {
-    return <p role="status">Wird geladen …</p>;
-  }
-
-  const input = (
-    key: "title" | "staff_group" | "group_label" | "note",
-    label: string,
-    fieldId: string,
-    max: number,
-    extra: { required?: boolean; hint?: string; wide?: boolean } = {},
-  ) => (
-    <Field
-      label={label}
-      id={fieldId}
-      required={extra.required}
-      hint={extra.hint}
-      wide={extra.wide}
-      error={problemFor(problems, fieldId)}
-    >
-      {(control) => (
-        <input
-          {...control}
-          type="text"
-          value={form[key]}
-          maxLength={max}
-          onChange={(event) => set(key, event.target.value)}
-        />
-      )}
-    </Field>
-  );
-
-  return (
-    <div className="detail-body">
-      <h2>{id === null ? "Stelle anlegen" : `${detail?.number ?? ""} ${detail?.title ?? ""}`}</h2>
-      {id === null && (
-        <p className="small">
-          Die Stelle bekommt eine Nummer aus dem Nummernkreis „Stellen“ und gilt auch im IT-Bestand.
-        </p>
-      )}
-      {detail && <InventoryPart detail={detail} />}
-      {detail && detail.deviation_details.length > 0 && (
-        <div className="hint-box hint-bad">
-          <strong>Abgleich mit Entra</strong>
-          <ul>
-            {detail.deviation_details.map((text) => (
-              <li key={text}>{text}</li>
-            ))}
-          </ul>
-        </div>
-      )}
-      {canEdit ? (
-        <form className="settings-form" onSubmit={submit} noValidate>
-          <RequiredNote />
-          <ErrorSummary problems={problems} />
-          <div className="form-grid">
-            {input("title", "Stelle", "lz-stelle", 120, { required: true })}
-            <Field
-              label="Abteilung"
-              id="lz-abteilung"
-              hint={
-                departments.length === 0 ? (
-                  <>
-                    Abteilungen entstehen beim Abgleich mit der Personalliste oder unter{" "}
-                    <Link to={INVENTORY_MASTER_PATH}>Stammdaten</Link> im IT-Bestand.
-                  </>
-                ) : undefined
-              }
-            >
-              {(control) => (
-                <select
-                  {...control}
-                  value={form.department_id ?? ""}
-                  onChange={(event) =>
-                    set("department_id", event.target.value ? Number(event.target.value) : null)
-                  }
-                >
-                  <option value="">keine Abteilung</option>
-                  {departments.map((dept) => (
-                    <option key={dept.id} value={dept.id}>
-                      {dept.name}
-                    </option>
-                  ))}
-                </select>
-              )}
-            </Field>
-            {input("staff_group", "Beschäftigungsgruppe", "lz-beschaeftigung", 120)}
-            {input("group_label", "Gruppe", "lz-gruppe-text", 40, { hint: "z. B. Gruppe 1" })}
-          </div>
-          <PersonPicker
-            id="lz-person"
-            label="Person auf der Stelle"
-            hint="Person aus Entra; leer lassen, wenn die Stelle frei ist."
-            find={searchLicensePeople}
-            value={person}
-            onChange={(next) =>
-              set("person", next ? { oid: next.oid, name: next.name, upn: next.upn } : null)
-            }
-          />
-          {form.person?.oid !== before && <PlacesHint person={form.person} positionId={id} />}
-          {!form.person && (
-            <Field
-              label="Name ohne Konto in Entra"
-              hint="Nur, wenn die Person kein Konto hat, z. B. weil sie erst anfängt."
-            >
-              {(control) => (
-                <input
-                  {...control}
-                  type="text"
-                  value={form.person_text}
-                  maxLength={200}
-                  onChange={(event) => set("person_text", event.target.value)}
-                />
-              )}
-            </Field>
-          )}
-          <PersonDevices
-            places={leaving.places}
-            choices={leaving.choices}
-            onChange={leaving.setChoices}
-            successor={form.person?.name ?? form.person_text.trim()}
-            problems={problems}
-          />
-          <Field
-            label="Basispaket"
-            info={<InfoTip term="lizenzen.paket" />}
-            hint={
-              packages.length === 0 ? (
-                <>
-                  Noch keine Pakete; leg sie unter <Link to={LICENSING_PACKAGES_PATH}>Pakete</Link>{" "}
-                  an.
-                </>
-              ) : undefined
-            }
-          >
-            {(control) => (
-              <select
-                {...control}
-                value={basisOf(form.package_ids) ?? ""}
-                onChange={(event) =>
-                  set("package_ids", [
-                    ...form.package_ids.filter((id) => kindOf(id) !== "basis"),
-                    ...(event.target.value ? [Number(event.target.value)] : []),
-                  ])
-                }
-              >
-                <option value="">kein Basispaket</option>
-                {packages
-                  .filter((pack) => pack.kind === "basis")
-                  .map((pack) => (
-                    <option key={pack.id} value={pack.id}>
-                      {pack.name}
-                      {pack.sku_name ? ` (${pack.sku_name})` : ""}
-                    </option>
-                  ))}
-              </select>
-            )}
-          </Field>
-          {packages.some((pack) => pack.kind === "zusatz") && (
-            <CheckChips
-              legend="Zusatzpakete"
-              value={form.package_ids.filter((id) => kindOf(id) === "zusatz")}
-              options={packages
-                .filter((pack) => pack.kind === "zusatz")
-                .map((pack) => ({ value: pack.id, label: pack.name }))}
-              onChange={(chosen) =>
-                set("package_ids", [
-                  ...form.package_ids.filter((id) => kindOf(id) !== "zusatz"),
-                  ...chosen,
-                ])
-              }
-              hint="Zusätzlich zum Basispaket, z. B. für mehr Sicherheit."
-            />
-          )}
-          {input("note", "Notiz", "lz-notiz", 500, { wide: true })}
-          <fieldset className="seg-field field-wide">
-            <legend>
-              Personalliste <InfoTip term="stellenplan.nicht_in_liste" />
-            </legend>
-            <label className="check-label">
-              <input
-                type="checkbox"
-                className="check"
-                checked={Boolean(form.outside_list)}
-                onChange={(event) => set("outside_list", event.target.checked)}
-              />
-              <span>
-                Steht absichtlich nicht in der Personalliste (z. B. Funktionskonto, Externe)
-              </span>
-            </label>
-          </fieldset>
-          <DevicesError error={leaving.error} reload={leaving.reload} />
-          {error && (
-            <p role="alert" className="hint-box hint-bad">
-              {error}
-            </p>
-          )}
-          <div className="actions">
-            <button
-              type="submit"
-              className="button button-primary"
-              disabled={busy || !leaving.ready}
-            >
-              {id === null ? "Stelle speichern" : "Änderungen speichern"}
-            </button>
-            {detail && (
-              <ConfirmButton
-                className="button button-secondary"
-                confirm={{
-                  title: `Stelle ${detail.number} ${detail.title} löschen?`,
-                  text: "Die Stelle verschwindet aus dem ganzen Stellenplan, also auch aus dem IT-Bestand, samt Verlauf. Das geht nur, wenn nichts mehr an ihr hängt: keine Hardware, kein Arbeitsplatz, keine Ausgabe, kein Lizenzpaket und keine Zuständigkeit. In Entra ändert sich nichts.",
-                  action: "Löschen",
-                  danger: true,
-                }}
-                onConfirm={() => deletePosition(detail.id).then(() => onDeleted(detail.title))}
-              >
-                Stelle löschen
-              </ConfirmButton>
-            )}
-          </div>
-        </form>
-      ) : (
-        detail && <PositionFacts detail={detail} />
-      )}
-      {detail && detail.events.length > 0 && (
-        <section aria-labelledby="lz-verlauf">
-          <h3 id="lz-verlauf">Verlauf</h3>
-          <ul className="lz-events">
-            {detail.events.map((event, index) => (
-              <li key={index}>
-                <span className="small budget-muted">
-                  {formatDateTime(event.at)}
-                  {" · "}
-                  {event.source === "bestand" ? "Stelle" : "Lizenzverwaltung"}
-                  {event.user_name && (
-                    <>
-                      {" · "}
-                      <PersonName name={event.user_name} />
-                    </>
-                  )}
-                </span>
-                <br />
-                {event.text}
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
-    </div>
-  );
-}
-
 /** M365 › Lizenzverwaltung › Stellen: der gemeinsame Stellenplan mit den geplanten Paketen. */
 export function PositionsPage() {
   const columnsRef = useRef<HTMLTableElement>(null);
@@ -589,9 +127,10 @@ export function PositionsPage() {
   const [packageFilter, setPackageFilter] = useState("");
   const [listFilter, setListFilter] = useState("");
   const [limit, setLimit] = useState(PAGE);
-  const [bulkField, setBulkField] = useState<PositionBulkField | "">("");
-  const [bulkValue, setBulkValue] = useState("");
   const [bulkOpen, setBulkOpen] = useState(false);
+  const [editing, setEditing] = useState<PositionDetail | null>(null);
+  const [revision, setRevision] = useState(0);
+  const [bulkError, setBulkError] = useState<string | null>(null);
   const [bulkBusy, setBulkBusy] = useState(false);
   const [ask, confirmDialog] = useConfirm();
   const [message, setMessage] = useState<FeedbackMessage | null>(null);
@@ -684,7 +223,22 @@ export function PositionsPage() {
     ordered.map((row) => row.id),
   );
   const selectedId = selected === "neu" ? null : Number(selected) || null;
-  const paneOpen = selected === "neu" || selectedId !== null;
+  // Zurück im Browser bei offener Maske: Sie gehört zur gewählten Stelle und geht mit zu
+  if (editing && editing.id !== selectedId) {
+    setEditing(null);
+  }
+  // Geblättert wird in der Reihenfolge der Liste, auch wenn sie gruppiert ist
+  const sequence =
+    sortGroup.group === "keine"
+      ? ordered
+      : [...ordered].sort((left, right) =>
+          byText(groupOf(left, sortGroup.group), groupOf(right, sortGroup.group)),
+        );
+  const index = sequence.findIndex((row) => row.id === selectedId);
+  const step = (by: number) => {
+    const next = index < 0 ? undefined : sequence[index + by];
+    return next ? () => choose(String(next.id)) : null;
+  };
 
   const choose = (value: string) => replaceParams({ auswahl: value });
   // Das Blatt gibt den Fokus beim Schließen selbst zurück (useModal)
@@ -715,12 +269,13 @@ export function PositionsPage() {
         text: errorText(problem, "Der Excel-Export ist fehlgeschlagen."),
       }),
     );
-  const bulkLeaving = useLeavingDevices(
-    bulkOpen && bulkField === "person_clear" ? { area: "lizenz", ids: selection.ids } : null,
-  );
   // Mehrfachaktion: erst die Vorschau vom Server, dann der Dialog mit Zusammenfassung
   const runBulk = (body: PositionBulk, title: string, action: string, danger: boolean) => {
     setBulkBusy(true);
+    setBulkError(null);
+    // Bei offenem Dialog stehen Fehler dort, sonst lägen sie dahinter
+    const fail = (text: string) =>
+      danger ? setMessage({ kind: "alert", text }) : setBulkError(text);
     previewPositionBulk(body)
       .then((preview) => {
         const many = danger && preview.affected >= BULK_TYPE_LIMIT;
@@ -752,6 +307,7 @@ export function PositionsPage() {
               ? undefined
               : applyPositionBulk(body).then(
                   (done) => {
+                    setLeaveGuard(null);
                     selection.clear();
                     setBulkOpen(false);
                     if (done.queued) {
@@ -767,16 +323,11 @@ export function PositionsPage() {
                     return reload();
                   },
                   (problem: unknown) =>
-                    setMessage({
-                      kind: "alert",
-                      text: errorText(problem, "Die Stellen ließen sich nicht ändern."),
-                    }),
+                    fail(errorText(problem, "Die Stellen ließen sich nicht ändern.")),
                 ),
         );
       })
-      .catch((problem: unknown) =>
-        setMessage({ kind: "alert", text: errorText(problem, "Die Vorschau ist fehlgeschlagen.") }),
-      )
+      .catch((problem: unknown) => fail(errorText(problem, "Die Vorschau ist fehlgeschlagen.")))
       .finally(() => setBulkBusy(false));
   };
 
@@ -922,10 +473,10 @@ export function PositionsPage() {
           </span>
         </div>
       )}
-      {positions && all.length === 0 && !paneOpen && (
+      {positions && all.length === 0 && (
         <p className="panel panel-empty">Es gibt noch keine Stelle.</p>
       )}
-      {positions && (all.length > 0 || paneOpen) && (
+      {positions && all.length > 0 && (
         <div>
           <div className="fg-list" ref={listRef}>
             {all.length > 0 && shown.length === 0 && (
@@ -1084,8 +635,10 @@ export function PositionsPage() {
                 <button
                   type="button"
                   className="button button-secondary"
-                  aria-expanded={bulkOpen}
-                  onClick={() => setBulkOpen(!bulkOpen)}
+                  onClick={() => {
+                    setBulkError(null);
+                    setBulkOpen(true);
+                  }}
                 >
                   Bearbeiten
                 </button>
@@ -1113,165 +666,78 @@ export function PositionsPage() {
                 </button>
               </SelectionBar>
             )}
-            {canEdit && bulkOpen && selection.count > 0 && (
-              <div
-                className="actions bulk-edit"
-                role="group"
-                aria-label="Mehrere Stellen bearbeiten"
-              >
-                <label className="filter-field">
-                  Feld
-                  <select
-                    value={bulkField}
-                    onChange={(event) => {
-                      setBulkField(event.target.value as PositionBulkField | "");
-                      setBulkValue("");
-                    }}
-                  >
-                    <option value="">bitte wählen</option>
-                    <option value="package_add">Paket hinzufügen</option>
-                    <option value="package_remove">Paket entfernen</option>
-                    <option value="package_clear">Keine Lizenz</option>
-                    <option value="department_id">Abteilung</option>
-                    <option value="group_label">Gruppe</option>
-                    <option value="staff_group">Beschäftigungsgruppe</option>
-                    <option value="person_clear">Person entfernen</option>
-                    <option value="outside_list">Personalliste</option>
-                  </select>
-                </label>
-                {bulkField === "package_add" || bulkField === "package_remove" ? (
-                  <label className="filter-field">
-                    Welches Paket
-                    <select
-                      value={bulkValue}
-                      onChange={(event) => setBulkValue(event.target.value)}
-                    >
-                      <option value="">bitte wählen</option>
-                      {packages.map((pack) => (
-                        <option key={pack.id} value={pack.id}>
-                          {pack.name} ({PACKAGE_KIND_LABELS[pack.kind]})
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                ) : bulkField === "outside_list" ? (
-                  <label className="filter-field">
-                    Neuer Wert
-                    <select
-                      value={bulkValue}
-                      onChange={(event) => setBulkValue(event.target.value)}
-                    >
-                      <option value="">bitte wählen</option>
-                      <option value="ja">nicht in der Liste erwartet</option>
-                      <option value="nein">in der Liste erwartet</option>
-                    </select>
-                  </label>
-                ) : bulkField === "department_id" ? (
-                  <label className="filter-field">
-                    Welche Abteilung
-                    <select
-                      value={bulkValue}
-                      onChange={(event) => setBulkValue(event.target.value)}
-                    >
-                      <option value="">keine Abteilung</option>
-                      {departments.map((dept) => (
-                        <option key={dept.id} value={dept.id}>
-                          {dept.name}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                ) : (
-                  bulkField &&
-                  bulkField !== "package_clear" &&
-                  bulkField !== "person_clear" && (
-                    <label className="filter-field">
-                      Neuer Wert
-                      <input
-                        value={bulkValue}
-                        maxLength={200}
-                        placeholder="leer lassen zum Leeren"
-                        onChange={(event) => setBulkValue(event.target.value)}
-                      />
-                    </label>
-                  )
-                )}
-                <button
-                  type="button"
-                  className="button button-primary"
-                  disabled={
-                    !bulkField ||
-                    bulkBusy ||
-                    !bulkLeaving.ready ||
-                    deviceProblems(bulkLeaving.places, bulkLeaving.choices).length > 0 ||
-                    ((bulkField === "package_add" ||
-                      bulkField === "package_remove" ||
-                      bulkField === "outside_list") &&
-                      bulkValue === "")
-                  }
-                  onClick={() =>
-                    bulkField &&
-                    runBulk(
-                      {
-                        ids: selection.ids,
-                        action: "setzen",
-                        field: bulkField,
-                        value: bulkValue,
-                        ...devicesPart(bulkLeaving.places, bulkLeaving.choices),
-                      },
-                      `${noun(selection.count)} ändern?`,
-                      "{n} ändern",
-                      false,
-                    )
-                  }
-                >
-                  Vorschau und bestätigen
-                </button>
-                {bulkField === "person_clear" && (
-                  <PersonDevices
-                    places={bulkLeaving.places}
-                    choices={bulkLeaving.choices}
-                    onChange={bulkLeaving.setChoices}
-                    leaving={bulkLeaving.places.map((place) => place.id)}
-                    disabled={bulkBusy}
-                  />
-                )}
-                <DevicesError error={bulkLeaving.error} reload={bulkLeaving.reload} />
-              </div>
-            )}
           </div>
-          {paneOpen && (
-            <DetailSheet
-              label={selected === "neu" ? "Neue Stelle" : "Detail der Stelle"}
-              onClose={close}
-            >
-              <PositionEditor
-                key={selected}
-                id={selectedId}
-                departments={departments}
-                packages={packages}
-                defaultDepartment={deptFilter && deptFilter !== NONE ? Number(deptFilter) : null}
-                onSaved={(saved, created) => {
-                  merge([saved]);
-                  setMessage({
-                    kind: "status",
-                    text: created
-                      ? `Die Stelle ${saved.title} ist angelegt.`
-                      : `${saved.title} ist gespeichert.`,
-                  });
-                  if (created) {
-                    replaceParams({ auswahl: String(saved.id) });
-                  }
-                }}
-                onDeleted={(title) => {
-                  setPositions((current) => (current ?? []).filter((row) => row.id !== selectedId));
-                  replaceParams({ auswahl: "" });
-                  setMessage({ kind: "status", text: `${title} ist gelöscht.` });
-                }}
-              />
-            </DetailSheet>
-          )}
         </div>
+      )}
+      {selectedId !== null && positions && (
+        <PositionSheet
+          key={`blatt-${selectedId}`}
+          id={selectedId}
+          revision={revision}
+          paging={{
+            position: index + 1,
+            total: sequence.length,
+            onPrev: step(-1),
+            onNext: step(1),
+          }}
+          onClose={close}
+          onEdit={(detail) => {
+            setMessage(null);
+            setEditing(detail);
+          }}
+          onDeleted={(title) => {
+            setPositions((current) => (current ?? []).filter((row) => row.id !== selectedId));
+            close();
+            setMessage({ kind: "status", text: `${title} ist gelöscht.` });
+          }}
+          onMessage={setMessage}
+        />
+      )}
+      {canEdit && positions && (selected === "neu" || editing) && (
+        <PositionForm
+          key={editing ? `maske-${editing.id}` : "neu"}
+          detail={editing}
+          departments={departments}
+          packages={packages}
+          defaultDepartment={deptFilter && deptFilter !== NONE ? Number(deptFilter) : null}
+          onCancel={() => (editing ? setEditing(null) : close())}
+          onSaved={(saved, created) => {
+            merge([saved]);
+            setEditing(null);
+            setRevision((current) => current + 1);
+            setMessage({
+              kind: "status",
+              text: created
+                ? `Die Stelle ${saved.title} ist angelegt.`
+                : `${saved.title} ist gespeichert.`,
+            });
+            if (created) {
+              // „neu“ aus dem Browserverlauf nehmen, sonst öffnet Zurück wieder eine leere Maske
+              const query = new URLSearchParams(window.location.search);
+              query.delete("auswahl");
+              const rest = query.toString();
+              window.history.replaceState(
+                null,
+                "",
+                `${window.location.pathname}${rest ? `?${rest}` : ""}`,
+              );
+              choose(String(saved.id));
+            }
+          }}
+        />
+      )}
+      {canEdit && bulkOpen && selection.count > 0 && (
+        <PositionBulkDialog
+          ids={selection.ids}
+          departments={departments}
+          packages={packages}
+          busy={bulkBusy}
+          error={bulkError}
+          onPreview={(body) =>
+            runBulk(body, `${noun(selection.count)} ändern?`, "{n} ändern", false)
+          }
+          onClose={() => setBulkOpen(false)}
+        />
       )}
       {confirmDialog}
       <Feedback message={message} onClose={() => setMessage(null)} />

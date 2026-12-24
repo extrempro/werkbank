@@ -59,7 +59,7 @@ Ziel: Jeder Screen sieht gleich aufgebaut aus und wird gleich bedient. Maßstab 
 - Solange nichts gewählt ist, zeigt der Detailbereich auf breiten Bildschirmen einen schraffierten Platzhalter mit Hinweis (`components/Placeholder`).
 - Arbeitslisten, in denen Einträge geprüft und entschieden werden (Abweichungen, Vorgänge, Befunde, Änderungen), öffnen das Prüfblatt, siehe „Prüfen und entscheiden“. Listen, die noch das schließbare Detail nutzen, wandern bei der nächsten Änderung dorthin.
 - Ausnahme schließbares Detail (FortiGate-Objekte, NetBird-Peers): Ohne Auswahl gibt es keinen Detailbereich, die Tabelle nutzt die ganze Breite. Das Detail hat oben rechts das Symbol „schliessen“ („Detail schließen“), Esc schließt es auch; danach steht der Fokus wieder auf dem Titel der Zeile. Umsetzung über `components/DetailPane.tsx` (`DetailPane`, `detailLayout`, `closeDetail`).
-- Ausnahme Blatt von rechts (FortiGate-Policies, Lizenzverwaltung › Stellen, IT-Budget › Budgetposten und Rechnungen): Bei breiten Tabellen öffnet das Detail als modales Blatt von rechts (`useModal`: Fokus im Blatt, Esc und Klick daneben schließen, Fokus zurück), bei den Policies mit „‹ Vorherige“ und „Nächste ›“. Neue Blätter über `components/DetailSheet.tsx`.
+- Ausnahme Blatt von rechts (FortiGate-Policies, Lizenzverwaltung › Stellen, Kontingente und Pakete, IT-Budget › Budgetposten und Rechnungen): Bei breiten Tabellen öffnet das Detail als modales Blatt von rechts (`useModal`: Fokus im Blatt, Esc und Klick daneben schließen, Fokus zurück), bei den Policies mit „‹ Vorherige“ und „Nächste ›“. Neue Blätter über `components/DetailSheet.tsx`.
   - **Mit Blättern** (`paging`, seit dem Umbau im IT-Budget): fester Kopf mit „Vorige“, „N von M“, „Nächste“ (auch ↑↓, nicht aus Eingabefeldern), rechts `tools` (z. B. „Link kopieren“) und „Detail schließen“; der Inhalt scrollt dazwischen; `foot` ist die feste Knopfleiste unten mit der Hauptaktion zuerst und „Löschen“ rechts außen. Geblättert wird in der Reihenfolge der gezeigten Liste, über Gruppen hinweg; steht der Eintrag nicht in der gefilterten Liste, fehlt „N von M“, und die Knöpfe sind gesperrt. Beim Wechsel geht der Fokus auf die Überschrift.
   - **`wide`** (höchstens 1120 px) nur, wenn etwas neben den Angaben stehen muss, z. B. der Beleg einer Rechnung; sonst 640 px. Unter 900 px steht beides untereinander, die Angaben zuerst.
   - Das Wichtigste groß zuerst (z. B. „noch frei“), jede Angabe nur einmal. Bearbeiten öffnet den Dialog über dem Blatt.
@@ -358,7 +358,7 @@ Gilt für jede Suche, jeden Filter und jede Eingabemaske auf PC, Tablet und Hand
 
 ### Masken im Dialog
 
-Budgetposten und Rechnungen werden in einem Dialog über der Liste angelegt und bearbeitet (seit 0.313.0, `components/FormDialog.tsx`). Liste, Auswahl und das Blatt mit dem Detail bleiben dahinter stehen. Geeignet für Masken, die aus einer Liste heraus gebraucht werden und auf einen Blick passen; die übrigen Masken bleiben, wo sie sind.
+Budgetposten und Rechnungen (seit 0.313.0) sowie Kontingente, Pakete, Stellen und Kontoarten der Lizenzverwaltung (seit 0.320.0) werden in einem Dialog über der Liste angelegt und bearbeitet (`components/FormDialog.tsx`). Liste, Auswahl und das Blatt mit dem Detail bleiben dahinter stehen. Geeignet für Masken, die aus einer Liste heraus gebraucht werden und auf einen Blick passen; die übrigen Masken bleiben, wo sie sind.
 
 1. **Größe:** PC und Tablet ein Fenster in der Mitte, 1000 px breit, mit `wide` 1240 px (z. B. Beleg neben den Feldern), mit `narrow` 600 px für kurze Masken, höchstens so hoch wie der Bildschirm. Handy über den ganzen Bildschirm.
 2. **Aufbau:** Kopf mit Überschrift, einer Zeile Zusatz und „Maske schließen“; Felder in nummerierten Abschnitten; Knopfleiste. Kopf und Knopfleiste stehen fest, nur die Felder scrollen. Pflichtangaben links, Freiwilliges rechts, wo der Platz reicht, sonst untereinander.
@@ -368,6 +368,10 @@ Budgetposten und Rechnungen werden in einem Dialog über der Liste angelegt und 
 6. **Mehrere nacheinander:** „Anlegen und nächsten eintragen“ lässt den Dialog für den nächsten Eintrag offen; die Rückmeldung steht darin.
 7. **Selteneres** klappt „Weitere Angaben (n)“ auf (`aria-expanded`); steht darin ein Fehler, ist es offen.
 8. **PDF daneben:** `components/PdfPreview.tsx` zeigt eine gewählte oder gespeicherte PDF mit Blättern und Vergrößern, gezeichnet im Browser. Am Handy ist die Vorschau anfangs eingeklappt. Die Maske ist auch ohne Vorschau vollständig bedienbar.
+
+9. **Ansehen, Bearbeiten, Entscheiden** (Lizenzverwaltung, seit 0.320.0): Ein Klick in der Liste öffnet das Blatt zum Lesen (`DetailSheet` mit `paging`, Aktionen in `foot`), Anlegen und Bearbeiten den Dialog darüber, Entscheidungen stehen oben im Prüfblatt (`decide` in `ReviewSheet`). Blatt und Dialog brauchen verschiedene `key`s.
+10. **„Wirkt auf: …“** (`.form-effect`) sagt am Ende der Maske, was das Speichern ändert und was nicht.
+11. **Fehler vom Server** immer als `error` in den Dialog; `Feedback` liegt dahinter.
 
 ### Schwebende Fenster (Suche und Auswahl)
 

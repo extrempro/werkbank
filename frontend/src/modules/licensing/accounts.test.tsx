@@ -171,6 +171,35 @@ describe("Konten ohne Stelle", () => {
     expect(screen.getByText(/siehst du hier nur die Konten ohne Stelle/)).toBeTruthy();
   });
 
+  it("zeigt bei eingeordneten zuerst das Ergebnis, die Maske erst auf Wunsch", async () => {
+    stubFetch({
+      "GET /api/licensing/accounts": LIST,
+      "GET /api/licensing/accounts/2/events": [],
+    });
+    window.history.replaceState(null, "", "/?auswahl=2");
+    render(<AccountsPage />);
+    const sheet = within(
+      await screen.findByRole("dialog", { name: "Konto ohne Stelle: Test Konto" }),
+    );
+    const result = within(sheet.getByRole("region", { name: "Einordnung" }));
+    expect(result.getByText("Für Updates")).toBeTruthy();
+    expect(result.getByRole("button", { name: "Einordnung aufheben" })).toBeTruthy();
+    expect(sheet.queryByLabelText(/^Art/)).toBeNull();
+    fireEvent.click(result.getByRole("button", { name: "Einordnung ändern" }));
+    expect((sheet.getByLabelText(/^Grund/) as HTMLInputElement).value).toBe("Für Updates");
+    expect(document.activeElement).toBe(sheet.getByLabelText(/^Art/));
+    // Verworfenes kommt beim nächsten Ändern nicht wieder
+    fireEvent.change(sheet.getByLabelText(/^Grund/), { target: { value: "VERWORFEN" } });
+    fireEvent.change(sheet.getByLabelText(/^Art/), { target: { value: "3" } });
+    fireEvent.click(sheet.getByRole("button", { name: "Abbrechen" }));
+    expect(sheet.queryByLabelText(/^Art/)).toBeNull();
+    const change = sheet.getByRole("button", { name: "Einordnung ändern" });
+    expect(document.activeElement).toBe(change);
+    fireEvent.click(change);
+    expect((sheet.getByLabelText(/^Grund/) as HTMLInputElement).value).toBe("Für Updates");
+    expect((sheet.getByLabelText(/^Art/) as HTMLSelectElement).value).toBe("2");
+  });
+
   it("filtert nach Stand und zeigt Lesern keine Auswahl", async () => {
     stubFetch({ "GET /api/licensing/accounts": { ...LIST, can_edit: false } });
     render(<AccountsPage />);
@@ -199,13 +228,15 @@ describe("Einstellungen der Lizenzverwaltung", () => {
       true,
     );
     expect(screen.getByRole("link", { name: /Konten ohne Stelle/ })).toBeTruthy();
-    fireEvent.change(screen.getAllByLabelText(/^Name(?!nsmuster)/).at(-1) as HTMLElement, {
-      target: { value: "Schulung" },
-    });
-    fireEvent.change(screen.getAllByLabelText(/^Namensmuster/).at(-1) as HTMLElement, {
+    fireEvent.click(screen.getByRole("button", { name: "Art anlegen" }));
+    const form = within(await screen.findByRole("dialog", { name: "Art anlegen" }));
+    fireEvent.click(form.getByRole("button", { name: "Art anlegen" }));
+    expect(form.getAllByText(/Trag einen Namen ein/).length).toBeGreaterThan(0);
+    fireEvent.change(form.getByLabelText(/^Name(?!nsmuster)/), { target: { value: "Schulung" } });
+    fireEvent.change(form.getByLabelText(/^Namensmuster/), {
       target: { value: "schulung*, kurs-*" },
     });
-    fireEvent.click(screen.getByRole("button", { name: "Art anlegen" }));
+    fireEvent.click(form.getByRole("button", { name: "Art anlegen" }));
     await screen.findByText("Die Art „Schulung“ ist angelegt.");
     const post = calls.find((call) => call.method === "POST");
     expect(post?.body).toEqual({ name: "Schulung", patterns: ["schulung*", "kurs-*"], sort: 40 });

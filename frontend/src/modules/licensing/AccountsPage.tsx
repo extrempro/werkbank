@@ -2,7 +2,7 @@
  * Konten ohne Stelle (Lizenzverwaltung): Konten in Entra, die weder auf einer Stelle noch in
  * einem Kontingent stehen. Liste mit Prüfblatt; einordnen dürfen Lizenz-Verwalter und IT-Admins.
  */
-import { useEffect, useState } from "react";
+import { useEffect, useState, useRef } from "react";
 import { errorText, formatDateTime } from "../../api";
 import { SelectionBar, useBulkRun, useSelection } from "../../components/Bulk";
 import { ComboField, type ComboItem } from "../../components/ComboField";
@@ -616,7 +616,8 @@ export function AccountsPage({
       )}
       {review.current && (
         <AccountDetail
-          key={review.current.id}
+          // Nach jeder Entscheidung neu aufbauen: Felder und Verlauf zeigen den neuen Stand
+          key={`${review.current.id}-${review.current.classified_at ?? "offen"}`}
           item={review.current}
           kinds={kinds}
           packages={packages}
@@ -646,6 +647,24 @@ function searchPeople(query: string) {
   }));
 }
 
+function responsibleOf(item: Account): PersonItem | null {
+  return item.responsible_oid
+    ? {
+        id: item.responsible_oid,
+        oid: item.responsible_oid,
+        label: item.responsible_name,
+        detail: "",
+      }
+    : null;
+}
+
+function wantedOf(item: Account): string {
+  if (item.license_package_id !== null) {
+    return String(item.license_package_id);
+  }
+  return item.license_wanted ? WANTED_OPEN : "";
+}
+
 /** Prüfblatt eines Kontos: was es ist, Lizenzgruppen, einordnen und Verlauf. */
 function AccountDetail({
   item,
@@ -665,27 +684,13 @@ function AccountDetail({
   onFail: (problem: unknown, text: string) => void;
 }) {
   const [busy, setBusy] = useState(false);
+  const [editing, setEditing] = useState(false);
   const [events, setEvents] = useState<AccountEvent[] | null>(null);
   const [kindId, setKindId] = useState(String(item.kind_id ?? item.suggestion?.kind_id ?? ""));
   const [reason, setReason] = useState(item.reason);
-  const [responsible, setResponsible] = useState<PersonItem | null>(
-    item.responsible_oid
-      ? {
-          id: item.responsible_oid,
-          oid: item.responsible_oid,
-          label: item.responsible_name,
-          detail: "",
-        }
-      : null,
-  );
+  const [responsible, setResponsible] = useState<PersonItem | null>(() => responsibleOf(item));
   const [recheck, setRecheck] = useState(item.recheck_on ?? "");
-  const [wanted, setWanted] = useState(
-    item.license_package_id !== null
-      ? String(item.license_package_id)
-      : item.license_wanted
-        ? WANTED_OPEN
-        : "",
-  );
+  const [wanted, setWanted] = useState(() => wantedOf(item));
 
   useEffect(() => {
     let active = true;
@@ -698,18 +703,202 @@ function AccountDetail({
     };
   }, [item.id]);
 
+  const decide = useRef<HTMLDivElement>(null);
+  const [toggled, setToggled] = useState(false);
+  // Der geklickte Knopf verschwindet: Fokus auf das erste Feld bzw. zurück auf „ändern“
+  useEffect(() => {
+    if (toggled) {
+      decide.current?.querySelector<HTMLElement>(editing ? "select" : ".actions button")?.focus();
+    }
+  }, [editing, toggled]);
+  const startEdit = () => {
+    setToggled(true);
+    setEditing(true);
+  };
+  const cancelEdit = () => {
+    setKindId(String(item.kind_id ?? ""));
+    setReason(item.reason);
+    setResponsible(responsibleOf(item));
+    setRecheck(item.recheck_on ?? "");
+    setWanted(wantedOf(item));
+    setEditing(false);
+  };
+
   const chosen = kinds.find((kind) => String(kind.id) === kindId);
   const title = item.name || item.upn;
   const run = (call: () => Promise<unknown>, text: string, advance: boolean) => {
     setBusy(true);
     call()
-      .then(() => onDone(text, advance))
+      .then(() => {
+        onDone(text, advance);
+      })
       .catch((problem: unknown) => onFail(problem, "Das ließ sich nicht speichern."))
       .finally(() => setBusy(false));
   };
   const valid = chosen !== undefined && reason.trim().length >= 3 && wanted !== WANTED_OPEN;
   const wantedName = packages.find((pack) => String(pack.id) === wanted)?.name;
   const issue = licenseIssueText(item);
+  // Eingeordnete zeigen ihr Ergebnis, alles andere gleich die Entscheidung
+  const deciding = canEdit && (editing || item.status !== "eingeordnet");
+  const reopen = (
+    <ConfirmButton
+      className="button button-secondary"
+      disabled={busy}
+      confirm={{
+        title: "Einordnung aufheben?",
+        text: "Das Konto ist danach wieder offen und erscheint in den Aufgaben.",
+        action: "Aufheben",
+      }}
+      onConfirm={() => run(() => reopenAccount(item.id), "Die Einordnung ist aufgehoben.", false)}
+    >
+      Einordnung aufheben
+    </ConfirmButton>
+  );
+  const form = (
+    <div className="settings-form lz-decide">
+      <Field label="Art" required>
+        {(control) => (
+          <select {...control} value={kindId} onChange={(event) => setKindId(event.target.value)}>
+            <option value="">bitte wählen</option>
+            {kinds.map((kind) => (
+              <option key={kind.id} value={String(kind.id)}>
+                {kind.name}
+              </option>
+            ))}
+          </select>
+        )}
+      </Field>
+      <Field label="Grund" required hint="Zum Beispiel: Testkonto für Updates der Clients.">
+        {(control) => (
+          <input
+            {...control}
+            type="text"
+            value={reason}
+            maxLength={300}
+            onChange={(event) => setReason(event.target.value)}
+          />
+        )}
+      </Field>
+      <Field
+        label="Gewollte Lizenz"
+        info={<InfoTip term="lizenzen.lizenz-gewollt" />}
+        hint="Zählt in der Übersicht als geplant, wie eine Stelle mit Paket."
+      >
+        {(control) => (
+          <select {...control} value={wanted} onChange={(event) => setWanted(event.target.value)}>
+            {wanted === WANTED_OPEN && <option value={WANTED_OPEN}>bitte wählen</option>}
+            <option value="">keine Lizenz</option>
+            {packages.map((pack) => (
+              <option key={pack.id} value={String(pack.id)}>
+                {pack.name}
+              </option>
+            ))}
+          </select>
+        )}
+      </Field>
+      <details className="more" open={Boolean(item.responsible_oid || item.recheck_on)}>
+        <summary>Weitere Angaben</summary>
+        <div className="settings-form lz-decide">
+          <ComboField<PersonItem>
+            label="Zuständig"
+            value={responsible}
+            onChange={setResponsible}
+            search={searchPeople}
+            minLength={2}
+            placeholder="Name oder Anmeldename"
+          />
+          <Field label="Erneut prüfen am" hint="Leer lassen, wenn keine Prüfung nötig ist.">
+            {(control) => (
+              <input
+                {...control}
+                type="date"
+                value={recheck}
+                onChange={(event) => setRecheck(event.target.value)}
+              />
+            )}
+          </Field>
+        </div>
+      </details>
+      <div className="actions">
+        <ConfirmButton
+          className="button button-primary"
+          disabled={busy || !valid}
+          confirm={{
+            title: `${title} als ${chosen?.name ?? ""} einordnen?`,
+            text: wantedName
+              ? `Das Konto gilt als eingeordnet und zählt als geplant für ${wantedName}. In Entra ändert sich nichts.`
+              : "Das Konto gilt als eingeordnet, ohne Lizenz. In Entra ändert sich nichts.",
+            action: "Einordnen",
+          }}
+          onConfirm={() =>
+            chosen &&
+            run(
+              () =>
+                classifyAccount(item.id, {
+                  kind_id: chosen.id,
+                  reason: reason.trim(),
+                  responsible_oid: responsible?.oid ?? null,
+                  recheck_on: recheck || null,
+                  license_package_id: wanted ? Number(wanted) : null,
+                }),
+              `${title} ist als ${chosen.name} eingeordnet.`,
+              item.status !== "eingeordnet",
+            )
+          }
+        >
+          {item.kind_id === null ? "Einordnen" : "Einordnung speichern"}
+        </ConfirmButton>
+        {editing ? (
+          <button
+            type="button"
+            className="button button-secondary"
+            disabled={busy}
+            onClick={cancelEdit}
+          >
+            Abbrechen
+          </button>
+        ) : (
+          item.kind_id !== null && reopen
+        )}
+      </div>
+      <p className="small">
+        Gehört das Konto einer Person mit Stelle, trag die Person unter{" "}
+        <Link to={LICENSING_POSITIONS_PATH}>Stellen</Link> ein; dann verschwindet es von hier.
+      </p>
+    </div>
+  );
+  const result = (
+    <>
+      <dl className="facts">
+        <dt>Art</dt>
+        <dd>{item.kind_name}</dd>
+        <dt>Grund</dt>
+        <dd>{item.reason}</dd>
+        <dt>Zuständig</dt>
+        <dd>
+          {item.responsible_name ? (
+            <PersonName oid={item.responsible_oid} name={item.responsible_name} />
+          ) : (
+            "–"
+          )}
+        </dd>
+        <dt>Erneut prüfen am</dt>
+        <dd>{formatDate(item.recheck_on) || "–"}</dd>
+        <dt>
+          Gewollte Lizenz <InfoTip term="lizenzen.lizenz-gewollt" />
+        </dt>
+        <dd>{wantedText(item)}</dd>
+      </dl>
+      {canEdit && (
+        <div className="actions">
+          <button type="button" className="button button-secondary" onClick={startEdit}>
+            Einordnung ändern
+          </button>
+          {reopen}
+        </div>
+      )}
+    </>
+  );
   return (
     <ReviewSheet
       label={`Konto ohne Stelle: ${title}`}
@@ -731,6 +920,16 @@ function AccountDetail({
       onPrev={review.prev}
       onNext={review.next}
       onClose={review.close}
+      decide={
+        deciding
+          ? {
+              title: item.kind_id === null ? "Einordnen" : "Einordnung ändern",
+              body: <div ref={decide}>{form}</div>,
+            }
+          : item.kind_id !== null
+            ? { title: "Einordnung", body: <div ref={decide}>{result}</div> }
+            : undefined
+      }
       facts={
         <>
           <dt>Anmeldename</dt>
@@ -749,26 +948,6 @@ function AccountDetail({
           <dd>{formatDate(item.first_seen)}</dd>
           <dt>Lizenzgruppen</dt>
           <dd>{item.packages.join(", ") || "keine"}</dd>
-          {item.kind_id !== null && (
-            <>
-              <dt>Grund</dt>
-              <dd>{item.reason}</dd>
-              <dt>Zuständig</dt>
-              <dd>
-                {item.responsible_name ? (
-                  <PersonName oid={item.responsible_oid} name={item.responsible_name} />
-                ) : (
-                  "–"
-                )}
-              </dd>
-              <dt>
-                Gewollte Lizenz <InfoTip term="lizenzen.lizenz-gewollt" />
-              </dt>
-              <dd>{wantedText(item)}</dd>
-              <dt>Erneut prüfen am</dt>
-              <dd>{formatDate(item.recheck_on) || "–"}</dd>
-            </>
-          )}
           {item.suggestion && (
             <>
               <dt>
@@ -778,128 +957,6 @@ function AccountDetail({
             </>
           )}
         </>
-      }
-      actions={
-        canEdit ? (
-          <div className="settings-form">
-            <p className="small">
-              Gehört das Konto einer Person mit Stelle, trag die Person unter{" "}
-              <Link to={LICENSING_POSITIONS_PATH}>Stellen</Link> ein; dann verschwindet es von hier.
-            </p>
-            <Field label="Art" required>
-              {(control) => (
-                <select
-                  {...control}
-                  value={kindId}
-                  onChange={(event) => setKindId(event.target.value)}
-                >
-                  <option value="">bitte wählen</option>
-                  {kinds.map((kind) => (
-                    <option key={kind.id} value={String(kind.id)}>
-                      {kind.name}
-                    </option>
-                  ))}
-                </select>
-              )}
-            </Field>
-            <Field label="Grund" required hint="Zum Beispiel: Testkonto für Updates der Clients.">
-              {(control) => (
-                <input
-                  {...control}
-                  type="text"
-                  value={reason}
-                  maxLength={300}
-                  onChange={(event) => setReason(event.target.value)}
-                />
-              )}
-            </Field>
-            <ComboField<PersonItem>
-              label="Zuständig"
-              value={responsible}
-              onChange={setResponsible}
-              search={searchPeople}
-              minLength={2}
-              placeholder="Name oder Anmeldename"
-            />
-            <Field label="Erneut prüfen am" hint="Leer lassen, wenn keine Prüfung nötig ist.">
-              {(control) => (
-                <input
-                  {...control}
-                  type="date"
-                  value={recheck}
-                  onChange={(event) => setRecheck(event.target.value)}
-                />
-              )}
-            </Field>
-            <Field
-              label="Gewollte Lizenz"
-              info={<InfoTip term="lizenzen.lizenz-gewollt" />}
-              hint="Zählt in der Übersicht als geplant, wie eine Stelle mit Paket."
-            >
-              {(control) => (
-                <select
-                  {...control}
-                  value={wanted}
-                  onChange={(event) => setWanted(event.target.value)}
-                >
-                  {wanted === WANTED_OPEN && <option value={WANTED_OPEN}>bitte wählen</option>}
-                  <option value="">keine Lizenz</option>
-                  {packages.map((pack) => (
-                    <option key={pack.id} value={String(pack.id)}>
-                      {pack.name}
-                    </option>
-                  ))}
-                </select>
-              )}
-            </Field>
-            <div className="actions">
-              <ConfirmButton
-                className="button button-primary"
-                disabled={busy || !valid}
-                confirm={{
-                  title: `${title} als ${chosen?.name ?? ""} einordnen?`,
-                  text: wantedName
-                    ? `Das Konto gilt als eingeordnet und zählt als geplant für ${wantedName}. In Entra ändert sich nichts.`
-                    : "Das Konto gilt als eingeordnet, ohne Lizenz. In Entra ändert sich nichts.",
-                  action: "Einordnen",
-                }}
-                onConfirm={() =>
-                  chosen &&
-                  run(
-                    () =>
-                      classifyAccount(item.id, {
-                        kind_id: chosen.id,
-                        reason: reason.trim(),
-                        responsible_oid: responsible?.oid ?? null,
-                        recheck_on: recheck || null,
-                        license_package_id: wanted ? Number(wanted) : null,
-                      }),
-                    `${title} ist als ${chosen.name} eingeordnet.`,
-                    item.status !== "eingeordnet",
-                  )
-                }
-              >
-                {item.kind_id === null ? "Einordnen" : "Einordnung speichern"}
-              </ConfirmButton>
-              {item.kind_id !== null && (
-                <ConfirmButton
-                  className="button button-secondary"
-                  disabled={busy}
-                  confirm={{
-                    title: "Einordnung aufheben?",
-                    text: "Das Konto ist danach wieder offen und erscheint in den Aufgaben.",
-                    action: "Aufheben",
-                  }}
-                  onConfirm={() =>
-                    run(() => reopenAccount(item.id), "Die Einordnung ist aufgehoben.", false)
-                  }
-                >
-                  Einordnung aufheben
-                </ConfirmButton>
-              )}
-            </div>
-          </div>
-        ) : undefined
       }
       history={
         events === null ? (

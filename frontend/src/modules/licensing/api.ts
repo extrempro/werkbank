@@ -31,6 +31,23 @@ export const PACKAGE_KIND_LABELS: Record<PackageKind, string> = {
   zusatz: "Zusatzpaket",
 };
 
+/** Woraus „Geplant“ besteht */
+export interface PlannedSplit {
+  positions: number;
+  /** Teil der Stellen: frei, das Paket bleibt vorgehalten */
+  free_positions: number;
+  /** Volle Menge der Kontingente */
+  quotas: number;
+  accounts: number;
+}
+
+export interface PackageUse extends PlannedSplit {
+  /** Teil der Stellen: planen daneben noch andere Pakete */
+  other_packages: number;
+  /** z. B. „Aushilfen (Einkauf)“ */
+  quota_names: string[];
+}
+
 export interface Package {
   id: number;
   name: string;
@@ -43,8 +60,9 @@ export interface Package {
   services: Service[];
   /** Mitglieder der Gruppe in Entra; null, wenn sie sich nicht lesen ließen */
   members: number | null;
-  /** Stellen, die dieses Paket planen */
+  /** Stellen, Kontingente und Konten ohne Stelle zusammen */
   planned: number;
+  use: PackageUse;
   sort: number;
   fetched_at: string | null;
   fetch_error: string;
@@ -122,6 +140,8 @@ export interface PositionDetail extends Position {
   inventory: { hardware: number; workplaces: number };
   /** Abweichungen zu dieser Stelle in Worten */
   deviation_details: string[];
+  /** Dieselben, für den Weg zum Abgleich */
+  deviation_keys: string[];
 }
 
 export interface PositionUpdate {
@@ -154,13 +174,7 @@ export interface LicenseSum {
   license_id: number | null;
   name: string;
   planned: number;
-  planned_split: {
-    positions: number;
-    /** Teil der Stellen: frei, das Paket bleibt vorgehalten */
-    free_positions: number;
-    quotas: number;
-    accounts: number;
-  };
+  planned_split: PlannedSplit;
   bought: number | null;
   assigned: number | null;
   free_after_plan: number | null;

@@ -81,6 +81,7 @@ export function ReviewSheet({
   onNext,
   onClose,
   compare,
+  decide,
   facts,
   actions,
   keep,
@@ -101,6 +102,8 @@ export function ReviewSheet({
   onNext: (() => void) | null;
   onClose: () => void;
   compare?: ReviewCompare;
+  /** Entscheidung oder ihr Ergebnis, vor den Angaben */
+  decide?: { title: string; body: ReactNode };
   /** Betroffene Personen und Objekte (Inhalt einer `dl.facts`) */
   facts?: ReactNode;
   /** „Was du tun kannst“; leer: der Abschnitt fehlt */
@@ -142,6 +145,12 @@ export function ReviewSheet({
               {compare.right.body}
             </section>
           </div>
+        )}
+        {decide && (
+          <section aria-labelledby="review-decide">
+            <h3 id="review-decide">{decide.title}</h3>
+            {decide.body}
+          </section>
         )}
         {facts && <dl className="facts">{facts}</dl>}
         {actions && !keep?.accepted && (

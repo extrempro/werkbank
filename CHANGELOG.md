@@ -4,6 +4,25 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.320.0] – 2026-12-24
+
+### Geändert
+
+- **Lizenzverwaltung, Ansehen und Bearbeiten getrennt:** Stellen und Pakete öffnen als Blatt mit Blättern (`PositionSheet.tsx`, `PackagesPage.tsx`), Anlegen und Bearbeiten im Dialog (`PositionForm.tsx`), ebenso die Mehrfachbearbeitung (`PositionBulkDialog.tsx`) und Kontoarten. Jede Maske nennt „Wirkt auf“.
+- **Pakete:** Das Blatt zeigt, woraus „Geplant“ besteht (`use` in `GET /api/licensing/packages`); der Löschtext trennt Stellen, Kontingente und Konten, statt alles „Stellen“ zu nennen.
+- **Stellen:** „Klären“ führt zum passenden Eintrag im Abgleich (`deviation_keys`). Vor dem Bearbeiten wird die Stelle neu gelesen.
+- **Konten ohne Stelle:** Entscheidung oben im Blatt (`decide` in `ReviewSheet`), Zuständige und Prüfdatum unter „Weitere Angaben“, eingeordnete zeigen ihr Ergebnis.
+
+### Behoben
+
+- Dialoge: Nach „Eingaben verwerfen?“ kehrt der Fokus zum Knopf zurück (`useModal`).
+- Prüfblätter: Der Stern an Pflichtfeldern steht neben der Beschriftung statt darunter.
+- Ein Paket zu ändern oder zu planen, während es jemand löscht, ergab einen Serverfehler.
+
+### Sicherheit
+
+- Nachprüfung mit unabhängigem Prüfer in docs/security/asvs-l2.md.
+
 ## [0.319.0] – 2026-12-23
 
 ### Hinzugefügt

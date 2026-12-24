@@ -9,6 +9,8 @@ const stack: object[] = [];
 // Wie viele Dialoge außerhalb der App offen sind (über ein Portal im Body). Solange einer offen
 // ist, ist die App dahinter `inert`: nicht bedienbar, für Screenreader und Prüfwerkzeuge verdeckt.
 let outsideOpen = 0;
+// Fokus-Ziel in der App eines Dialogs, der zuging, während die App noch `inert` war
+let waiting: HTMLElement | null = null;
 
 /**
  * Verhalten eines modalen Dialogs: Fokus beim Öffnen hinein (auf `initial` oder das erste
@@ -84,8 +86,18 @@ export function useModal(
           app.inert = false;
         }
       }
-      if (before && before.isConnected) {
-        before.focus();
+      if (before?.isConnected) {
+        if (app?.inert && app.contains(before)) {
+          waiting = before;
+        } else {
+          before.focus();
+        }
+      } else if (outsideOpen === 0 && waiting?.isConnected) {
+        // z. B. „Verwerfen“: Rückfrage und Maske gehen zusammen zu
+        waiting.focus();
+      }
+      if (outsideOpen === 0) {
+        waiting = null;
       }
     };
   }, [ref, open, initial]);
