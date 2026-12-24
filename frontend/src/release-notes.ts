@@ -180,6 +180,46 @@ export const RELEASES: readonly Release[] = [
     ],
   },
   {
+    version: "0.322.3",
+    date: "2026-12-24",
+    summary: "Wieder aufgetauchte Geräte landen in einer neuen Rückgabe.",
+    sections: [
+      {
+        area: "IT-Bestand › Rückgabe",
+        entries: [
+          "Fehlte ein Gerät bei der Rückgabe und meldet es sich später wieder in NinjaOne, legt die Werkbank eine neue Rückgabe an. Das gilt, solange das Konto der Person inaktiv ist und niemand anders das Gerät hat.",
+          "Schließt du ein Gerät als „fehlt“ ab, steht es danach in keinem Raum mehr. Der letzte Raum bleibt im Verlauf.",
+        ],
+      },
+      {
+        area: "Überall",
+        entries: [
+          "Unsichtbare Zeichen, die die Schreibrichtung umdrehen, entfernt die Werkbank beim Speichern. Sie hängen manchmal an kopierten Texten und können die Anzeige verfälschen.",
+        ],
+      },
+    ],
+  },
+  {
+    version: "0.322.2",
+    date: "2026-12-24",
+    summary: "Gäste bleiben auch in den Nutzerlisten der Software.",
+    sections: [
+      {
+        area: "IT-Bestand › Software",
+        entries: [
+          "Wird ein Konto in Entra zum Gast, bleibt die Person in der Nutzerliste und steht unter „Zu klären“. Bisher galt sie als gelöscht und fiel nach 30 Tagen heraus.",
+        ],
+      },
+      {
+        area: "Lizenzverwaltung › Kontingente",
+        entries: [
+          "Ordnen zwei Personen im selben Moment dieselbe Person zu, erscheint kein Fehler der Werkbank mehr, sondern der Hinweis, dass sie schon im Kontingent ist.",
+          "Auch das Löschen eines Pakets neben anderen Änderungen und zwei Abgleiche zur selben Zeit enden nicht mehr mit einem Fehler.",
+        ],
+      },
+    ],
+  },
+  {
     version: "0.322.1",
     date: "2026-12-24",
     summary: "Nach dem Schließen eines Fensters bleibt die Seite stehen.",

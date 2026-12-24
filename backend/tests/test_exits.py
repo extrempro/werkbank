@@ -2,7 +2,7 @@
 
 from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor
-from datetime import timedelta
+from datetime import datetime, timedelta
 from typing import Any
 
 import pytest
@@ -10,24 +10,31 @@ from fastapi.testclient import TestClient
 from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
+from tests.inventory_rooms import room_for_tests
 from tests.test_auth import make_settings
 from tests.test_inventory_entra import FakeEntra, person, sync
+from tests.test_inventory_ninja import device as ninja_device
 from tests.test_m365_api import ORIGIN, client_for
 from werkbank.core.models import AuditLog
 from werkbank.core.sessions import now_utc
 from werkbank.modules.inventory.entra_sync import run_entra_sync
+from werkbank.modules.inventory.issues import found_again
 from werkbank.modules.inventory.models import (
     InventoryDepartment,
     InventoryEvent,
     InventoryExit,
     InventoryHardware,
     InventoryKind,
+    InventoryLoan,
+    InventoryLoanItem,
     InventoryPersonState,
     InventoryPosition,
     InventoryReturn,
     InventoryReturnItem,
 )
+from werkbank.modules.inventory.ninja import NinjaDevice
 from werkbank.modules.inventory.notifications import inventory_notifications
+from werkbank.modules.inventory.sync import apply_devices
 from werkbank.modules.licensing.accounts import without_position
 from werkbank.modules.licensing.deviations import compute
 from werkbank.modules.licensing.models import (
@@ -267,6 +274,135 @@ def test_missing_device_stays_missing(db: Session) -> None:
     assert device.position_id is None
     sync(db, entra)
     assert db.scalar(select(func.count()).select_from(InventoryReturn)) == 1
+
+
+def reported(contact: datetime | None) -> NinjaDevice:
+    return ninja_device(7001, "AT-NB", "SN-AT-1", last_contact=contact)
+
+
+@pytest.mark.parametrize("freed", [True, False])
+def test_missing_device_shows_up_again(db: Session, freed: bool) -> None:
+    """Fehlte bei der Rückgabe, meldet sich später in NinjaOne: neue Rückgabe, genau eine."""
+    spot = place(db)
+    device = db.scalars(
+        select(InventoryHardware).where(InventoryHardware.name == "AT-1 Gerät 0")
+    ).one()
+    device.serial = "SN-AT-1"
+    db.commit()
+    now = now_utc()
+
+    def ninja(contact: datetime | None, at: datetime) -> int:
+        result = apply_devices(db, [reported(contact)], at)
+        db.commit()
+        return result.returns
+
+    assert ninja(now - timedelta(days=3), now) == 0
+    entra = leave(db)
+    row = the_exit(db)
+    client = client_for(["Bestand.Editor"], "austritt-bestand")
+    finish_return(client, db, "fehlt")
+    if freed:
+        post(client, row, "position/free", position_id=spot.id)
+        assert the_exit(db).state == "abgeschlossen"
+
+    # Weiter still, nur kurz weg, ohne Zeitangabe oder in der Zukunft: nichts Neues
+    assert ninja(now - timedelta(days=3), now) == 0 and ninja(now, now) == 0
+    assert ninja(None, now) == 0 and ninja(now + timedelta(days=90), now) == 0
+    returns = select(func.count()).select_from(InventoryReturn)
+    assert db.scalar(returns) == 1
+
+    later = now + timedelta(days=20)
+    assert ninja(later, later) == 1
+    sync(db, entra)
+    sync(db, entra)
+    assert db.scalar(returns) == 2
+    assert the_exit(db).state == "offen"
+    body = client.get(f"{BASE}/{row.id}").json()
+    assert parts(body)["geraete"] is False
+    texts = db.scalars(
+        select(InventoryEvent.text).where(InventoryEvent.hardware_id == device.id)
+    ).all()
+    assert any("Wieder aufgetaucht" in text for text in texts)
+
+    # Wieder „fehlt“, obwohl es sich täglich meldet: keine dritte Rückgabe
+    finish_return(client, db, "fehlt")
+    assert ninja(later + timedelta(days=1), later + timedelta(days=1)) == 0
+    sync(db, entra)
+    assert db.scalar(returns) == 2
+
+
+def test_found_device_of_others_is_left_alone(db: Session) -> None:
+    """Hat es inzwischen jemand anders oder ist die Person wieder da, entsteht nichts."""
+    spot = place(db)
+    device = db.scalars(
+        select(InventoryHardware).where(InventoryHardware.name == "AT-1 Gerät 0")
+    ).one()
+    entra = leave(db)
+    row = the_exit(db)
+    client = client_for(["Bestand.Editor"], "austritt-bestand")
+    finish_return(client, db, "fehlt")
+    post(client, row, "position/free", position_id=spot.id)
+    soon = now_utc() + timedelta(minutes=1)
+    other = place(db, "AT-2", oid=NEXT, devices=0)
+    db.refresh(device)
+    device.position_id = other.id
+    db.commit()
+    assert found_again(db, device.id, soon) is None
+    device.position_id = None
+    device.status = "ausgemustert"
+    db.commit()
+    assert found_again(db, device.id, soon) is None
+    device.status = "aktiv"
+    db.commit()
+    # Kontakt vor der Rückgabe oder unbekannt
+    assert found_again(db, device.id, now_utc() - timedelta(days=60)) is None
+    assert found_again(db, device.id, None) is None
+    # Danach verliehen und zurück: Der Verbleib ist bekannt
+    today = soon.date()
+    loan = InventoryLoan(
+        number="AT-VL",
+        person_oid=NEXT,
+        person_name="Nils Nachfolge",
+        issued_on=today,
+        due_on=today,
+        returned_on=today,
+    )
+    db.add(loan)
+    db.flush()
+    db.add(InventoryLoanItem(loan_id=loan.id, hardware_id=device.id, returned_on=today))
+    db.commit()
+    assert found_again(db, device.id, soon) is None
+    db.delete(loan)
+    db.commit()
+
+    # Konto wieder aktiv, der Abgleich hat es noch nicht gesehen: Die Rückgabe entfällt danach
+    assert found_again(db, device.id, soon) is not None
+    db.commit()
+    entra.people[OID] = person(OID, "Pia Beispiel", "pia@example.com")
+    sync(db, entra)
+    states = db.scalars(select(InventoryReturn.state).order_by(InventoryReturn.id)).all()
+    assert states == ["abgeschlossen", "entfallen"]
+    assert found_again(db, device.id, soon) is None
+    db.commit()
+
+
+def test_missing_device_leaves_its_room(db: Session) -> None:
+    """Wo ein fehlendes Gerät ist, weiß niemand; liegt es später im Lager, ist es nicht vermisst."""
+    place(db)
+    device = db.scalars(
+        select(InventoryHardware).where(InventoryHardware.name == "AT-1 Gerät 0")
+    ).one()
+    leave(db)
+    client = client_for(["Bestand.Editor"], "austritt-bestand")
+    device.room_id = room_for_tests(db)
+    db.commit()
+    finish_return(client, db, "fehlt")
+    db.refresh(device)
+    assert device.room_id is None
+    device.room_id = room_for_tests(db)
+    db.commit()
+    assert found_again(db, device.id, now_utc()) is not None  # hängt noch an der Stelle
+    db.commit()
 
 
 def test_position_can_stay_for_now(db: Session) -> None:

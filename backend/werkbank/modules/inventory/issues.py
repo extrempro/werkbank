@@ -57,6 +57,7 @@ from werkbank.modules.inventory.api import (
     _audit,
     add_event,
     client_ip,
+    place_label,
     position_label,
     single_line,
 )
@@ -80,6 +81,7 @@ from werkbank.modules.inventory.models import (
     InventoryKind,
     InventoryLoan,
     InventoryLoanItem,
+    InventoryPersonState,
     InventoryPosition,
     InventoryReturn,
     InventoryReturnItem,
@@ -1788,6 +1790,98 @@ def ensure_exit_return(db: Session, oid: str, name: str, since: datetime | None 
     return create_return(db, oid, name, REASON_EXIT, None, skip=skip) is not None
 
 
+def _elsewhere(db: Session, device: InventoryHardware, since: datetime) -> bool:
+    """Ist das Gerät an einer Stelle, einem Arbeitsplatz, im Lager, in einer laufenden Ausgabe oder
+    seit ``since`` verliehen worden? Dann ist sein Verbleib bekannt."""
+    if device.position_id or device.workplace_id or device.room_id:
+        return True
+    issued = select(InventoryIssueItem.id).where(
+        InventoryIssueItem.hardware_id == device.id, InventoryIssueItem.active.is_(True)
+    )
+    lent = (
+        select(InventoryLoanItem.id)
+        .join(InventoryLoan, InventoryLoan.id == InventoryLoanItem.loan_id)
+        .where(
+            InventoryLoanItem.hardware_id == device.id,
+            or_(InventoryLoanItem.returned_on.is_(None), InventoryLoan.created_at >= since),
+        )
+    )
+    return bool(db.scalar(issued.limit(1)) or db.scalar(lent.limit(1)))
+
+
+def found_again(db: Session, hardware_id: int, contact: datetime | None) -> InventoryReturn | None:
+    """Ein Gerät meldet sich nach längerer Stille wieder in NinjaOne.
+
+    Fehlte es zuletzt bei der Rückgabe einer Person, deren Konto weiter inaktiv ist, kommt es noch
+    einmal in eine Rückgabe. ``contact``: letzter Kontakt laut NinjaOne, er muss nach der Rückgabe
+    liegen. Nicht, wenn das Gerät inzwischen anderswo ist oder der Austritt als „Kein Austritt“
+    geschlossen ist.
+    """
+    from werkbank.modules.inventory.exits import EXIT_NONE, find, running, settle
+
+    lock_changes(db)
+    # Nicht strenger sperren als nötig: Ein Eintrag im Verlauf des Geräts hält dessen Zeile fest
+    device = db.get(
+        InventoryHardware, hardware_id, with_for_update={"key_share": True}, populate_existing=True
+    )
+    if device is None or device.status == STATUS_RETIRED:
+        return None
+    last = db.execute(
+        select(InventoryReturnItem.state, InventoryReturn)
+        .join(InventoryReturn, InventoryReturn.id == InventoryReturnItem.return_id)
+        .where(
+            InventoryReturnItem.hardware_id == device.id, InventoryReturn.state != RETURN_DROPPED
+        )
+        .order_by(InventoryReturn.id.desc())
+        .limit(1)
+    ).first()
+    if last is None or last[0] != ITEM_MISSING or last[1].state != RETURN_DONE:
+        return None
+    closed = last[1].closed_at
+    if closed is None or contact is None or contact <= closed:
+        return None
+    oid, name = last[1].person_oid, last[1].person_name
+    person = db.get(InventoryPersonState, oid, populate_existing=True)
+    leaving = running(db, oid)
+    if person is None or person.inactive_since is None:
+        return None
+    if leaving is not None and leaving.state == EXIT_NONE:
+        return None
+    origin = next((entry for entry in _person_devices(db, oid) if entry[0] == device.id), None)
+    if origin is None:
+        if _elsewhere(db, device, closed):
+            return None
+        origin = (device.id, None, None)
+    add_event(db, device.id, None, "Wieder aufgetaucht: Kontakt in NinjaOne nach längerer Zeit")
+    row = open_return(db, oid)
+    if row is None:
+        row = _new_return(db, oid, name, REASON_EXIT, None, [origin])
+    else:
+        _add_items(db, row, None, [origin], f"Rückgabe {row.number} ergänzt")
+    if leaving is not None:
+        settle(leaving, find(db, [oid])[oid], now_utc())
+    return row
+
+
+def _unplaced(db: Session, oid: str, hardware_ids: list[int]) -> set[int]:
+    """Wieder aufgetauchte Geräte: fehlten schon einmal und sind keiner Stelle zugeordnet. Sie
+    gehen auf keine Nachfolge über, wenn die Rückgabe entfällt."""
+    return set(
+        db.scalars(
+            select(InventoryHardware.id)
+            .join(InventoryReturnItem, InventoryReturnItem.hardware_id == InventoryHardware.id)
+            .join(InventoryReturn, InventoryReturn.id == InventoryReturnItem.return_id)
+            .where(
+                InventoryHardware.id.in_(hardware_ids),
+                InventoryHardware.position_id.is_(None),
+                InventoryReturn.person_oid == oid,
+                InventoryReturn.state == RETURN_DONE,
+                InventoryReturnItem.state == ITEM_MISSING,
+            )
+        )
+    )
+
+
 def drop_exit_return(db: Session, oid: str) -> None:
     """Doch kein Austritt: Die von selbst angelegte Rückgabe entfällt, die Geräte bleiben.
 
@@ -1800,6 +1894,7 @@ def drop_exit_return(db: Session, oid: str) -> None:
         return
     items = _return_items(db, row.id)
     own = {device_id for device_id, _, _ in _person_devices(db, oid)}
+    own |= _unplaced(db, oid, [item.hardware_id for item in items])
     if any(item.state != ITEM_OPEN or item.hardware_id not in own for item in items):
         return
     row.state = RETURN_DROPPED
@@ -2005,6 +2100,10 @@ def complete_return(request: Request, return_id: ObjectId, user: Editor, db: DbD
             continue
         if item.state == ITEM_MISSING:
             text = f"Bei Rückgabe {row.number} nicht zurückgegeben"
+            if device.room_id is not None:
+                # Wo es ist, weiß niemand mehr; ein Raum danach heißt: wieder da
+                text += f", zuletzt {place_label(room_place(db, device.room_id))}"
+                device.room_id = None
             holder = db.get(InventoryPosition, item.position_id) if item.position_id else None
             if (
                 holder is not None

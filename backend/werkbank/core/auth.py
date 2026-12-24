@@ -27,6 +27,7 @@ from werkbank.core.color_themes import personal_theme, theme_settings
 from werkbank.core.credentials import certificate_credential
 from werkbank.core.deps import CurrentUserDep, DbDep, SettingsDep
 from werkbank.core.groups import GroupCheckerDep, GroupCheckError
+from werkbank.core.hidden_chars import strip_direction
 from werkbank.core.models import AuthFlow, User, UserSession
 from werkbank.core.permissions import ADMIN_ROLE, effective_roles, set_permissions
 from werkbank.core.roles import filter_known_roles
@@ -293,7 +294,8 @@ def callback(
             raise _deny(request, db, "keine_rolle")
         is_admin = ADMIN_ROLE in token_roles
 
-    name = str(claims.get("name") or claims.get("preferred_username") or "Unbekannt")[:256]
+    name = str(claims.get("name") or claims.get("preferred_username") or "Unbekannt")
+    name = strip_direction(name)[:256]
     email_claim = claims.get("email") or claims.get("preferred_username")
     email = str(email_claim)[:320] if email_claim else None
     # Profilbild im Namen der Person holen. Ein Fehler dabei verhindert die Anmeldung nicht.
