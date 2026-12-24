@@ -677,6 +677,57 @@ test("Abgleich: Abweichung im Blatt mit Plan, Entra und Korrektur", async ({
   await expect(sheet.getByText("2 von 2")).toBeVisible();
 });
 
+test("Abgleich: Nach dem Schließen bleibt die Seite stehen", async ({
+  page,
+}) => {
+  await loginAs(page, ["Lizenzen.Verwaltung"], "Lena Lizenz");
+  // Lange Liste: Ohne Entra gibt es keine Abweichungen, Antwort des Servers vorgeben
+  await page.route("**/api/licensing/deviations", (route) =>
+    route.fulfill({
+      json: {
+        entries: Array.from({ length: 40 }, (_, index) => ({
+          key: `ohne_plan:${index + 1}`,
+          kind: "ohne_plan",
+          level: "warnung",
+          title: "In einer Paketgruppe, aber nicht geplant",
+          subject: `Person ${index + 1}`,
+          detail: "In E3 limited",
+          position_id: index + 1,
+          package_id: 2,
+          quota_id: null,
+          person_oid: null,
+          person_upn: "",
+          first_seen: "2026-12-01T08:00:00Z",
+          new: false,
+          planned: [],
+          in_entra: [],
+          position: null,
+          quota_name: "",
+          fixes: [],
+          accepted: false,
+          accepted_at: null,
+          accepted_by: "",
+          accepted_reason: "",
+        })),
+        kinds: { ohne_plan: "In einer Paketgruppe, aber nicht geplant" },
+        fetched_at: "2026-12-01T08:00:00Z",
+      },
+    }),
+  );
+  await page.goto("/m365/lizenzverwaltung/abgleich");
+  // Klick neben den Titel: Dann bekommt der Rahmen der Tabelle den Fokus, nicht die Zeile
+  const cell = page.getByText("In E3 limited", { exact: true }).first();
+  await cell.evaluate((element) => element.scrollIntoView({ block: "center" }));
+  const scroll = () => page.evaluate(() => Math.round(window.scrollY));
+  const before = await scroll();
+  await cell.click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
+  expect(await scroll()).toBe(before);
+});
+
 test("Abgleich: Gruppen aus Entra für mehrere übernehmen", async ({ page }) => {
   await loginAs(page, ["Lizenzen.Verwaltung"], "Lena Lizenz");
   // Ohne Entra gibt es keine Abweichungen: Antworten des Servers vorgeben
