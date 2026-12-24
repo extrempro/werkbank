@@ -298,8 +298,7 @@ describe("Liste der Zuständigkeiten", () => {
       target: { value: "person" },
     });
     await pick(/^Wer übernimmt/, /Jana Neu/);
-    fireEvent.click(screen.getByRole("button", { name: "Vorschau und bestätigen" }));
-    await confirmDialog("1 Eintrag ändern");
+    fireEvent.click(await screen.findByRole("button", { name: "1 Eintrag ändern" }));
     expect(await screen.findByText("1 Eintrag geändert.")).toBeTruthy();
     const apply = calls.find((c) => c.url.endsWith("/bulk/apply"))!;
     expect(apply.body).toMatchObject({
@@ -644,8 +643,7 @@ describe("Stellen", () => {
     expect(within(option).getByText("unbesetzt")).toBeTruthy();
     fireEvent.click(option);
     fireEvent.change(screen.getByLabelText("Rolle"), { target: { value: "1" } });
-    fireEvent.click(screen.getByRole("button", { name: "Vorschau und bestätigen" }));
-    await confirmDialog("2 Einträge ändern");
+    fireEvent.click(await screen.findByRole("button", { name: "2 Einträge ändern" }));
     const apply = calls.find((c) => c.url.endsWith("/bulk/apply"))!;
     expect(apply.body).toMatchObject({
       action: "hinzufuegen",

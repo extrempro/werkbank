@@ -7,7 +7,11 @@ import { IssuesPage } from "./IssuesPage";
 import { PositionsPage } from "./PositionsPage";
 import { WorkplacesPage } from "./WorkplacesPage";
 
-vi.mock("../../router", () => ({ navigate: vi.fn(), useSearchParam: () => "" }));
+vi.mock("../../router", () => ({
+  navigate: vi.fn(),
+  setLeaveGuard: vi.fn(),
+  useSearchParam: () => "",
+}));
 
 beforeEach(() => window.localStorage.clear());
 
@@ -110,7 +114,7 @@ describe("Stellen: Liste", () => {
     expect(screen.queryByRole("link", { name: "Anna" })).toBeNull();
   });
 
-  it("setzt die Abteilung für die Auswahl nach Vorschau und Bestätigung", async () => {
+  it("setzt die Abteilung für die Auswahl im Fenster mit Vorschau", async () => {
     const calls = stubFetch({
       "GET /api/inventory/positions": {
         items: [position(1, "Anna", ""), position(2, "Berta", "")],
@@ -135,13 +139,11 @@ describe("Stellen: Liste", () => {
     const bar = screen.getByRole("region", { name: "Auswahl" });
     expect(within(bar).getByText("2 Stellen ausgewählt")).toBeTruthy();
     fireEvent.click(within(bar).getByRole("button", { name: "Bearbeiten" }));
-    const panel = screen.getByRole("group", { name: "Mehrere Stellen bearbeiten" });
-    await waitFor(() => expect(within(panel).getAllByRole("option")).toHaveLength(2));
+    const panel = screen.getByRole("dialog", { name: "2 Stellen bearbeiten" });
+    await waitFor(() => expect(within(panel).getAllByRole("option")).toHaveLength(3));
     fireEvent.change(within(panel).getByLabelText("Neue Abteilung"), { target: { value: "7" } });
-    fireEvent.click(within(panel).getByRole("button", { name: "Vorschau und bestätigen" }));
-    const dialog = await screen.findByRole("alertdialog");
-    expect(within(dialog).getByText("ST-001 Anna")).toBeTruthy();
-    fireEvent.click(within(dialog).getByRole("button", { name: "2 Stellen ändern" }));
+    expect(await within(panel).findByText("ST-001 Anna")).toBeTruthy();
+    fireEvent.click(within(panel).getByRole("button", { name: "2 Stellen ändern" }));
     expect(await screen.findByText("2 Stellen geändert.")).toBeTruthy();
     const apply = calls.find((call) => call.url.endsWith("/positions/bulk/apply"));
     expect(apply?.body).toEqual({ ids: [1, 2], action: "setzen", value: "7" });

@@ -2,6 +2,7 @@ import { Field } from "../../components/Field";
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { errorText, type Me } from "../../api";
 import { SelectionBar, useBulkRun, useSelection } from "../../components/Bulk";
+import { BulkDialog } from "../../components/BulkDialog";
 import { useConfirm } from "../../components/ConfirmDialog";
 import { Feedback, type FeedbackMessage } from "../../components/Feedback";
 import { Link } from "../../components/Link";
@@ -343,20 +344,25 @@ export function SettingsPage({ me, selectedId }: SettingsPageProps) {
       }
     }
   };
-  const bulk = useBulkRun<SettingBulk>({
+  const closeBulk = () => {
+    setBulkOpen(false);
+    setBulkField("");
+    setBulkValue("");
+  };
+  const bulkActions = {
     preview: previewSettingBulk,
     apply: applySettingBulk,
     noun,
-    ask,
     onMessage: setMessage,
     onDone: () => {
       selection.clear();
-      setBulkOpen(false);
+      closeBulk();
       reloadObjects();
     },
-    onExport: (ids) => void exportRows(ids),
+    onExport: () => void exportRows(selection.ids),
     failText: "Die Einstellungen ließen sich nicht ändern.",
-  });
+  };
+  const bulk = useBulkRun<SettingBulk>({ ...bulkActions, ask });
 
   const onSubmit = (event: FormEvent) => {
     event.preventDefault();
@@ -632,8 +638,7 @@ export function SettingsPage({ me, selectedId }: SettingsPageProps) {
               <button
                 type="button"
                 className="button button-secondary"
-                aria-expanded={bulkOpen}
-                onClick={() => setBulkOpen(!bulkOpen)}
+                onClick={() => setBulkOpen(true)}
               >
                 Bearbeiten
               </button>
@@ -664,59 +669,15 @@ export function SettingsPage({ me, selectedId }: SettingsPageProps) {
             </SelectionBar>
           )}
           {canEdit && bulkOpen && selection.count > 0 && (
-            <div
-              className="actions bulk-edit"
-              role="group"
-              aria-label="Mehrere Einstellungen bearbeiten"
-            >
-              <label className="filter-field">
-                Feld
-                <select
-                  value={bulkField}
-                  onChange={(event) => {
-                    setBulkField(event.target.value as "criticality" | "owner" | "");
-                    setBulkValue("");
-                  }}
-                >
-                  <option value="">bitte wählen</option>
-                  <option value="criticality">Kritikalität</option>
-                  <option value="owner">Verantwortlich</option>
-                </select>
-              </label>
-              {bulkField === "criticality" && (
-                <label className="filter-field">
-                  Neuer Wert
-                  <select value={bulkValue} onChange={(event) => setBulkValue(event.target.value)}>
-                    <option value="">bitte wählen</option>
-                    <option value="niedrig">Niedrig</option>
-                    <option value="mittel">Mittel</option>
-                    <option value="hoch">Hoch</option>
-                    <option value={CLEAR}>leeren</option>
-                  </select>
-                </label>
-              )}
-              {bulkField === "owner" && (
-                <label className="filter-field">
-                  Neuer Wert
-                  <input
-                    type="text"
-                    maxLength={256}
-                    value={bulkValue}
-                    placeholder="leer: entfernen"
-                    onChange={(event) => setBulkValue(event.target.value)}
-                  />
-                </label>
-              )}
-              <button
-                type="button"
-                className="button button-primary"
-                disabled={
-                  bulkField === "" || bulk.busy || (bulkField === "criticality" && bulkValue === "")
-                }
-                onClick={() =>
-                  bulkField !== "" &&
-                  bulk.run(
-                    {
+            <BulkDialog<SettingBulk>
+              {...bulkActions}
+              title={`${noun(selection.count)} bearbeiten`}
+              sub="Ein Feld auf einmal."
+              dirty={bulkField !== ""}
+              body={
+                bulkField === "" || (bulkField === "criticality" && bulkValue === "")
+                  ? null
+                  : {
                       ids: selection.ids,
                       field: bulkField,
                       value:
@@ -725,18 +686,60 @@ export function SettingsPage({ me, selectedId }: SettingsPageProps) {
                             ? ""
                             : bulkValue
                           : bulkValue.trim(),
-                    },
-                    {
-                      title: `${bulkField === "criticality" ? "Kritikalität" : "Verantwortlich"} für ${noun(selection.count)} setzen?`,
-                      action: "Für {n} setzen",
-                      verb: "geändert",
-                    },
-                  )
-                }
-              >
-                Vorschau und bestätigen
-              </button>
-            </div>
+                    }
+              }
+              action="{n} ändern"
+              verb="geändert"
+              onClose={closeBulk}
+            >
+              <Field label="Feld">
+                {(control) => (
+                  <select
+                    {...control}
+                    value={bulkField}
+                    onChange={(event) => {
+                      setBulkField(event.target.value as "criticality" | "owner" | "");
+                      setBulkValue("");
+                    }}
+                  >
+                    <option value="">bitte wählen</option>
+                    <option value="criticality">Kritikalität</option>
+                    <option value="owner">Verantwortlich</option>
+                  </select>
+                )}
+              </Field>
+              {bulkField === "criticality" && (
+                <Field label="Neuer Wert">
+                  {(control) => (
+                    <select
+                      {...control}
+                      value={bulkValue}
+                      onChange={(event) => setBulkValue(event.target.value)}
+                    >
+                      <option value="">bitte wählen</option>
+                      <option value="niedrig">Niedrig</option>
+                      <option value="mittel">Mittel</option>
+                      <option value="hoch">Hoch</option>
+                      <option value={CLEAR}>leeren</option>
+                    </select>
+                  )}
+                </Field>
+              )}
+              {bulkField === "owner" && (
+                <Field label="Neuer Wert">
+                  {(control) => (
+                    <input
+                      {...control}
+                      type="text"
+                      maxLength={256}
+                      value={bulkValue}
+                      placeholder="leer: entfernen"
+                      onChange={(event) => setBulkValue(event.target.value)}
+                    />
+                  )}
+                </Field>
+              )}
+            </BulkDialog>
           )}
         </div>
 

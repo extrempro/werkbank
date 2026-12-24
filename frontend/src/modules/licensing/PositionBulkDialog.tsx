@@ -1,5 +1,6 @@
 import { useState } from "react";
-import type { BulkDone } from "../../components/Bulk";
+import { BULK_CLEAR, bulkValueOf, type BulkDone } from "../../components/Bulk";
+import { Field } from "../../components/Field";
 import { BulkDialog } from "../../components/BulkDialog";
 import type { FeedbackMessage } from "../../components/Feedback";
 import {
@@ -20,7 +21,12 @@ import {
 } from "./api";
 
 /** Felder, die einen Wert brauchen; die übrigen leeren mit leerem Wert. */
-const NEEDS_VALUE: readonly string[] = ["package_add", "package_remove", "outside_list"];
+const NEEDS_VALUE: readonly string[] = [
+  "package_add",
+  "package_remove",
+  "outside_list",
+  "department_id",
+];
 
 /** Ein Feld für mehrere Stellen setzen, in einem Fenster mit der Vorschau vom Server. */
 export function PositionBulkDialog({
@@ -38,7 +44,7 @@ export function PositionBulkDialog({
   onClose: () => void;
   onDone: (done: BulkDone) => void;
   onMessage: (message: FeedbackMessage) => void;
-  onExport: (ids: number[]) => void;
+  onExport: () => void;
 }) {
   const [field, setField] = useState<PositionBulkField | "">("");
   const [value, setValue] = useState("");
@@ -53,7 +59,7 @@ export function PositionBulkDialog({
           ids,
           action: "setzen",
           field,
-          value,
+          value: bulkValueOf(value),
           ...devicesPart(leaving.places, leaving.choices),
         };
   return (
@@ -74,72 +80,80 @@ export function PositionBulkDialog({
       onExport={onExport}
       failText="Die Stellen ließen sich nicht ändern."
     >
-      <label className="filter-field">
-        Feld
-        <select
-          value={field}
-          onChange={(event) => {
-            setField(event.target.value as PositionBulkField | "");
-            setValue("");
-          }}
-        >
-          <option value="">bitte wählen</option>
-          <option value="package_add">Paket hinzufügen</option>
-          <option value="package_remove">Paket entfernen</option>
-          <option value="package_clear">Keine Lizenz</option>
-          <option value="department_id">Abteilung</option>
-          <option value="group_label">Gruppe</option>
-          <option value="staff_group">Beschäftigungsgruppe</option>
-          <option value="person_clear">Person entfernen</option>
-          <option value="outside_list">Personalliste</option>
-        </select>
-      </label>
+      <Field label="Feld">
+        {(control) => (
+          <select
+            {...control}
+            value={field}
+            onChange={(event) => {
+              setField(event.target.value as PositionBulkField | "");
+              setValue("");
+            }}
+          >
+            <option value="">bitte wählen</option>
+            <option value="package_add">Paket hinzufügen</option>
+            <option value="package_remove">Paket entfernen</option>
+            <option value="package_clear">Keine Lizenz</option>
+            <option value="department_id">Abteilung</option>
+            <option value="group_label">Gruppe</option>
+            <option value="staff_group">Beschäftigungsgruppe</option>
+            <option value="person_clear">Person entfernen</option>
+            <option value="outside_list">Personalliste</option>
+          </select>
+        )}
+      </Field>
       {field === "package_add" || field === "package_remove" ? (
-        <label className="filter-field">
-          Welches Paket
-          <select value={value} onChange={(event) => setValue(event.target.value)}>
-            <option value="">bitte wählen</option>
-            {packages.map((pack) => (
-              <option key={pack.id} value={pack.id}>
-                {pack.name} ({PACKAGE_KIND_LABELS[pack.kind]})
-              </option>
-            ))}
-          </select>
-        </label>
+        <Field label="Welches Paket">
+          {(control) => (
+            <select {...control} value={value} onChange={(event) => setValue(event.target.value)}>
+              <option value="">bitte wählen</option>
+              {packages.map((pack) => (
+                <option key={pack.id} value={pack.id}>
+                  {pack.name} ({PACKAGE_KIND_LABELS[pack.kind]})
+                </option>
+              ))}
+            </select>
+          )}
+        </Field>
       ) : field === "outside_list" ? (
-        <label className="filter-field">
-          Neuer Wert
-          <select value={value} onChange={(event) => setValue(event.target.value)}>
-            <option value="">bitte wählen</option>
-            <option value="ja">nicht in der Liste erwartet</option>
-            <option value="nein">in der Liste erwartet</option>
-          </select>
-        </label>
+        <Field label="Neuer Wert">
+          {(control) => (
+            <select {...control} value={value} onChange={(event) => setValue(event.target.value)}>
+              <option value="">bitte wählen</option>
+              <option value="ja">nicht in der Liste erwartet</option>
+              <option value="nein">in der Liste erwartet</option>
+            </select>
+          )}
+        </Field>
       ) : field === "department_id" ? (
-        <label className="filter-field">
-          Welche Abteilung
-          <select value={value} onChange={(event) => setValue(event.target.value)}>
-            <option value="">keine Abteilung</option>
-            {departments.map((dept) => (
-              <option key={dept.id} value={dept.id}>
-                {dept.name}
-              </option>
-            ))}
-          </select>
-        </label>
+        <Field label="Welche Abteilung">
+          {(control) => (
+            <select {...control} value={value} onChange={(event) => setValue(event.target.value)}>
+              <option value="">bitte wählen</option>
+              <option value={BULK_CLEAR}>keine Abteilung</option>
+              {departments.map((dept) => (
+                <option key={dept.id} value={dept.id}>
+                  {dept.name}
+                </option>
+              ))}
+            </select>
+          )}
+        </Field>
       ) : (
         field &&
         field !== "package_clear" &&
         field !== "person_clear" && (
-          <label className="filter-field">
-            Neuer Wert
-            <input
-              value={value}
-              maxLength={field === "group_label" ? 40 : 120}
-              placeholder="leer lassen zum Leeren"
-              onChange={(event) => setValue(event.target.value)}
-            />
-          </label>
+          <Field label="Neuer Wert">
+            {(control) => (
+              <input
+                {...control}
+                value={value}
+                maxLength={field === "group_label" ? 40 : 120}
+                placeholder="leer lassen zum Leeren"
+                onChange={(event) => setValue(event.target.value)}
+              />
+            )}
+          </Field>
         )
       )}
       {field === "person_clear" && (

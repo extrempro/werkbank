@@ -16,7 +16,14 @@ import { fetchPositionTickets } from "../tickets/api";
 import { RelatedTickets } from "../tickets/RelatedTickets";
 import { errorText } from "../../api";
 import { ConfirmButton, useConfirm } from "../../components/ConfirmDialog";
-import { SelectionBar, useBulkRun, useSelection } from "../../components/Bulk";
+import {
+  BULK_CLEAR,
+  bulkValueOf,
+  SelectionBar,
+  useBulkRun,
+  useSelection,
+} from "../../components/Bulk";
+import { BulkDialog } from "../../components/BulkDialog";
 import { ColumnResetButton, useColumnResize } from "../../components/ColumnResize";
 import { Feedback, type FeedbackMessage } from "../../components/Feedback";
 import { FilterBar } from "../../components/FilterBar";
@@ -379,20 +386,24 @@ export function PositionsPage({ roles }: { roles: readonly string[] }) {
         text: errorText(problem, "Der Excel-Export ist fehlgeschlagen."),
       }),
     );
-  const bulk = useBulkRun<PositionBulk>({
+  const closeBulk = () => {
+    setBulkOpen(false);
+    setBulkDepartment("");
+  };
+  const bulkActions = {
     preview: previewPositionBulk,
     apply: applyPositionBulk,
     noun,
-    ask,
     onMessage: setMessage,
     onDone: () => {
       selection.clear();
-      setBulkOpen(false);
+      closeBulk();
       setRound((current) => current + 1);
     },
-    onExport: (ids) => void exportRows(ids),
+    onExport: () => void exportRows(selection.ids),
     failText: "Die Stellen ließen sich nicht ändern.",
-  });
+  };
+  const bulk = useBulkRun<PositionBulk>({ ...bulkActions, ask });
   const groupKey = sortGroup.group === "keine" ? null : POSITION_GROUP_OF[sortGroup.group];
   const counts = new Map((paged.extra?.groups ?? []).map((group) => [group.key, group.count]));
   const runs = groupRuns(list ?? [], groupKey);
@@ -652,8 +663,7 @@ export function PositionsPage({ roles }: { roles: readonly string[] }) {
             <button
               type="button"
               className="button button-secondary"
-              aria-expanded={bulkOpen}
-              onClick={() => setBulkOpen((current) => !current)}
+              onClick={() => setBulkOpen(true)}
             >
               Bearbeiten
             </button>
@@ -685,39 +695,42 @@ export function PositionsPage({ roles }: { roles: readonly string[] }) {
           </SelectionBar>
         )}
         {canEdit && bulkOpen && selection.count > 0 && (
-          <div className="actions bulk-edit" role="group" aria-label="Mehrere Stellen bearbeiten">
-            <label className="filter-field">
-              Neue Abteilung
-              <select
-                value={bulkDepartment}
-                onChange={(event) => setBulkDepartment(event.target.value)}
-              >
-                <option value="">keine Abteilung</option>
-                {(departments ?? []).map((entry) => (
-                  <option key={entry.id} value={String(entry.id)}>
-                    {entry.name}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <button
-              type="button"
-              className="button button-primary"
-              disabled={bulk.busy}
-              onClick={() =>
-                bulk.run(
-                  { ids: selection.ids, action: "setzen", value: bulkDepartment },
-                  {
-                    title: `${noun(selection.count)} ändern?`,
-                    action: "{n} ändern",
-                    verb: "geändert",
-                  },
-                )
-              }
-            >
-              Vorschau und bestätigen
-            </button>
-          </div>
+          <BulkDialog<PositionBulk>
+            {...bulkActions}
+            title={`${noun(selection.count)} bearbeiten`}
+
+            dirty={bulkDepartment !== ""}
+            body={
+              bulkDepartment === ""
+                ? null
+                : {
+                    ids: selection.ids,
+                    action: "setzen",
+                    value: bulkValueOf(bulkDepartment),
+                  }
+            }
+            action="{n} ändern"
+            verb="geändert"
+            onClose={closeBulk}
+          >
+            <Field label="Neue Abteilung">
+              {(control) => (
+                <select
+                  {...control}
+                  value={bulkDepartment}
+                  onChange={(event) => setBulkDepartment(event.target.value)}
+                >
+                  <option value="">bitte wählen</option>
+                  <option value={BULK_CLEAR}>keine Abteilung</option>
+                  {(departments ?? []).map((entry) => (
+                    <option key={entry.id} value={String(entry.id)}>
+                      {entry.name}
+                    </option>
+                  ))}
+                </select>
+              )}
+            </Field>
+          </BulkDialog>
         )}
       </section>
     </div>

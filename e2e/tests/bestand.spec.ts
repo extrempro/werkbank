@@ -108,15 +108,13 @@ test("IT-Bestand: Mehrere Geräte ändern, exportieren und ausmustern", async ({
 
   // Anschaffungsdatum für beide setzen
   await page.getByRole("button", { name: "Bearbeiten", exact: true }).click();
-  const edit = page.getByRole("group", { name: "Mehrere Geräte bearbeiten" });
+  const edit = page.getByRole("dialog", { name: "2 Geräte bearbeiten" });
   await edit.getByLabel("Feld").selectOption("purchased_on");
-  await edit.getByLabel("Neues Datum (leer: unbekannt)").fill("2024-05-01");
-  await edit.getByRole("button", { name: "Vorschau und bestätigen" }).click();
-  await expect(
-    page.getByRole("alertdialog", { name: "2 Geräte ändern?" }),
-  ).toBeVisible();
+  await edit.getByLabel("Neues Datum").fill("2024-05-01");
+  const change = edit.getByRole("button", { name: "2 Geräte ändern" });
+  await expect(change).toBeEnabled();
   await expectNoA11yViolations(page);
-  await confirmDialog(page, "2 Geräte ändern", true);
+  await change.click();
   await expect(page.getByText("2 Geräte geändert.")).toBeVisible();
 
   // Export der Treffer
@@ -127,11 +125,10 @@ test("IT-Bestand: Mehrere Geräte ändern, exportieren und ausmustern", async ({
   // Ausmustern
   await page.getByRole("button", { name: "Angezeigte wählen" }).click();
   await page.getByRole("button", { name: "Ausmustern", exact: true }).click();
-  const retire = page.getByRole("group", { name: "Mehrere Geräte ausmustern" });
+  const retire = page.getByRole("dialog", { name: "2 Geräte ausmustern" });
   await retire.getByLabel("Grund").selectOption({ label: "defekt" });
   await retire.getByLabel("Verbleib").selectOption("entsorgt");
-  await retire.getByRole("button", { name: "Vorschau und bestätigen" }).click();
-  await confirmDialog(page, "2 Geräte ausmustern", true);
+  await retire.getByRole("button", { name: "2 Geräte ausmustern" }).click();
   await expect(page.getByText("2 Geräte ausgemustert.")).toBeVisible();
   await expect(page.getByText("Keine Geräte für diese Auswahl.")).toBeVisible();
 });
@@ -191,10 +188,9 @@ test("IT-Bestand: Stellen sortieren, gruppieren, mehrfach ändern und löschen",
   await expect(page.getByText("2 Stellen ausgewählt")).toBeVisible();
   await expectSelectionBarBelowList(page);
   await page.getByRole("button", { name: "Bearbeiten", exact: true }).click();
-  const edit = page.getByRole("group", { name: "Mehrere Stellen bearbeiten" });
+  const edit = page.getByRole("dialog", { name: "2 Stellen bearbeiten" });
   await edit.getByLabel("Neue Abteilung").selectOption(String(department.id));
-  await edit.getByRole("button", { name: "Vorschau und bestätigen" }).click();
-  await confirmDialog(page, "2 Stellen ändern", true);
+  await edit.getByRole("button", { name: "2 Stellen ändern" }).click();
   await expect(page.getByText("2 Stellen geändert.")).toBeVisible();
 
   // Export der Treffer

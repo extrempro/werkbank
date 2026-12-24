@@ -4,6 +4,13 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.324.0] – 2026-12-24
+
+### Geändert
+
+- **Mehrere bearbeiten in allen Listen im Fenster:** M365 › Einstellungen, Zuständigkeiten, Netz (öffentliche IPs, DNS-Einträge), IT-Budget (Partner, Verträge, Budgetposten), IT-Bestand (Stellen, Arbeitsplätze, Hardware samt „Ausmustern“), Tickets und Software › Nutzer & Lizenzen („Verschieben“, „Bewusst so lassen“) nutzen `components/BulkDialog.tsx`: Felder, Vorschau des Servers und ein Knopf in einem Fenster. Die Felder unter der Aktionsleiste und das zweite Fenster entfallen.
+- **Leeren ausdrücklich:** Auswahlen beginnen mit „bitte wählen“; einen Wert entfernen ist eine eigene Möglichkeit.
+
 ## [0.323.0] – 2026-12-24
 
 ### Hinzugefügt

@@ -537,9 +537,8 @@ describe("Budgetposten", () => {
     fireEvent.click(bar.getByRole("button", { name: "Bearbeiten" }));
     fireEvent.change(screen.getByLabelText("Feld"), { target: { value: "plan_type" } });
     fireEvent.change(screen.getByLabelText("Neuer Wert"), { target: { value: "geplant" } });
-    fireEvent.click(screen.getByRole("button", { name: /^Vorschau/ }));
-    const dialog = await screen.findByRole("alertdialog");
-    expect(dialog).toHaveTextContent("Geplant zusätzlich");
+    const dialog = screen.getByRole("dialog", { name: /Budgetposten bearbeiten$/ });
+    expect(await within(dialog).findByRole("cell", { name: "Geplant zusätzlich" })).toBeVisible();
     const preview = calls.find((call) => call.url.endsWith("/bulk/preview"));
     expect(preview?.body).toMatchObject({ field: "plan_type", value: "geplant" });
   });
@@ -1480,12 +1479,10 @@ describe("Verträge", () => {
     const bar = screen.getByRole("region", { name: "Auswahl" });
     expect(bar).toHaveTextContent("1 Vertrag ausgewählt");
     fireEvent.click(within(bar).getByRole("button", { name: "Bearbeiten" }));
-    const panel = within(screen.getByRole("group", { name: "Mehrere Verträge bearbeiten" }));
+    const panel = within(screen.getByRole("dialog", { name: "1 Vertrag bearbeiten" }));
     fireEvent.change(panel.getByLabelText("Feld"), { target: { value: "dpa_status" } });
     fireEvent.change(panel.getByLabelText("Neuer Wert"), { target: { value: "vorhanden" } });
-    fireEvent.click(panel.getByRole("button", { name: "Vorschau und bestätigen" }));
-    const dialog = await screen.findByRole("alertdialog", { name: "1 Vertrag ändern?" });
-    fireEvent.click(within(dialog).getByRole("button", { name: "1 Vertrag ändern" }));
+    fireEvent.click(await panel.findByRole("button", { name: "1 Vertrag ändern" }));
     expect(await screen.findByText("1 Vertrag geändert.")).toBeVisible();
     expect(calls.find((call) => call.url.endsWith("/bulk/apply"))?.body).toEqual({
       ids: [1],

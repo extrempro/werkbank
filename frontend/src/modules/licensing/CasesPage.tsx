@@ -508,7 +508,7 @@ export function CasesPage() {
           onClose={() => setFreeing(false)}
           onDone={bulkDone}
           onMessage={setMessage}
-          onExport={(ids) => void exportRows(ids)}
+          onExport={() => void exportRows(selection.ids)}
           failText="Die Vorgänge ließen sich nicht erledigen."
         >
           {!leaving.ready && !leaving.error && <p role="status">Geräte werden geladen …</p>}

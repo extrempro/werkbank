@@ -40,6 +40,33 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.324.0",
+    date: "2026-12-24",
+    summary: "Mehrere auf einmal bearbeiten: jetzt überall in einem Fenster mit Vorschau.",
+    sections: [
+      {
+        area: "Mehrere auf einmal bearbeiten",
+        entries: [
+          "„Bearbeiten“ in der Leiste unten öffnet jetzt überall ein Fenster statt weiterer Felder unter der Liste: bei M365-Einstellungen, Zuständigkeiten, öffentlichen IP-Adressen, DNS-Einträgen, Partnern, Verträgen, Budgetposten, Stellen, Arbeitsplätzen, Geräten und Tickets. Auch „Ausmustern“ und bei Software „Verschieben“ und „Bewusst so lassen“ laufen so.",
+          "Felder, Vorschau und Knopf stehen zusammen. Was sich ändert und was nicht geht, siehst du sofort; ein zweites Fenster zum Bestätigen gibt es nicht mehr.",
+          "Einen Wert leeren wählst du ausdrücklich, zum Beispiel „keine Abteilung“. Vorher ist nichts ausgewählt.",
+        ],
+        images: [
+          {
+            file: "0.324.0-ausmustern-vorher.webp",
+            label: "Vorher",
+            alt: "Liste der Geräte mit Leiste unten, darunter die Felder zum Ausmustern und der Knopf „Vorschau und bestätigen“",
+          },
+          {
+            file: "0.324.0-ausmustern-nachher.webp",
+            label: "Nachher",
+            alt: "Fenster „2 Geräte ausmustern“ mit Grund, Verbleib, Vorschau und dem Knopf „2 Geräte ausmustern“",
+          },
+        ],
+      },
+    ],
+  },
+  {
     version: "0.323.0",
     date: "2026-12-24",
     summary: "Weniger Schritte in den Fenstern: weniger Rückfragen, Vorschau gleich dabei.",

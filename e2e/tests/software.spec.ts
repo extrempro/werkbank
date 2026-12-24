@@ -186,8 +186,7 @@ test("Software: Reiter Nutzer & Lizenzen mit Personenliste, Prüfblatt und Mehrf
   } else {
     await bar.getByRole("button", { name: "Verschieben" }).click();
   }
-  await page.getByRole("button", { name: "Weiter zur Vorschau" }).click();
-  const confirm = page.getByRole("alertdialog");
+  const confirm = page.getByRole("dialog", { name: "2 Personen verschieben" });
   await expect(
     confirm.getByText("Das sind 1 mehr, als das Kontingent hat."),
   ).toBeVisible();

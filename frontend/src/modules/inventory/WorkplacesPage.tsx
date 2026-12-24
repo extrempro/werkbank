@@ -14,7 +14,14 @@ import { ListChoice } from "../../components/ListChoice";
 import { DokuBacklinks } from "../doku/DokuBacklinks";
 import { errorText } from "../../api";
 import { ConfirmButton, useConfirm } from "../../components/ConfirmDialog";
-import { SelectionBar, useBulkRun, useSelection } from "../../components/Bulk";
+import {
+  BULK_CLEAR,
+  bulkValueOf,
+  SelectionBar,
+  useBulkRun,
+  useSelection,
+} from "../../components/Bulk";
+import { BulkDialog } from "../../components/BulkDialog";
 import { ColumnResetButton, useColumnResize } from "../../components/ColumnResize";
 import {
   GroupHead,
@@ -583,22 +590,28 @@ export function WorkplacesPage({ roles }: { roles: readonly string[] }) {
         text: errorText(problem, "Der Excel-Export ist fehlgeschlagen."),
       }),
     );
-  const bulk = useBulkRun<WorkplaceBulk>({
+  const closeBulk = () => {
+    setBulkOpen(false);
+    setBulkField("");
+    setBulkRoom(null);
+    setBulkKit("");
+  };
+  const bulkActions = {
     preview: previewWorkplaceBulk,
     apply: applyWorkplaceBulk,
     noun,
-    ask,
     onMessage: setMessage,
     onDone: () => {
       selection.clear();
-      setBulkOpen(false);
+      closeBulk();
       setRound((current) => current + 1);
     },
-    onExport: (ids) => void exportRows(ids),
+    onExport: () => void exportRows(selection.ids),
     failText: "Die Arbeitsplätze ließen sich nicht ändern.",
-  });
+  };
+  const bulk = useBulkRun<WorkplaceBulk>({ ...bulkActions, ask });
   const openBulk = () => {
-    setBulkOpen((current) => !current);
+    setBulkOpen(true);
     if (kits === null) {
       fetchMasterData().then(
         (master) => setKits(master.kits),
@@ -855,12 +868,7 @@ export function WorkplacesPage({ roles }: { roles: readonly string[] }) {
             total={paged.total}
             noun={["Arbeitsplatz", "Arbeitsplätze"]}
           >
-            <button
-              type="button"
-              className="button button-secondary"
-              aria-expanded={bulkOpen}
-              onClick={openBulk}
-            >
+            <button type="button" className="button button-secondary" onClick={openBulk}>
               Bearbeiten
             </button>
             <button
@@ -891,78 +899,73 @@ export function WorkplacesPage({ roles }: { roles: readonly string[] }) {
           </SelectionBar>
         )}
         {canEdit && bulkOpen && selection.count > 0 && (
-          <div
-            className="actions bulk-edit"
-            role="group"
-            aria-label="Mehrere Arbeitsplätze bearbeiten"
-          >
-            <label className="filter-field">
-              Feld
-              <select
-                value={bulkField}
-                onChange={(event) => {
-                  setBulkField(event.target.value as "" | "room_id" | "kit_id");
-                  setBulkRoom(null);
-                  setBulkKit("");
-                }}
-              >
-                <option value="">bitte wählen</option>
-                <option value="room_id">Raum</option>
-                <option value="kit_id">Vorlage</option>
-              </select>
-            </label>
-            {bulkField === "room_id" && (
-              <div className="bulk-edit-wide">
-                <LookupPicker
-                  kind="room"
-                  label="Neuer Raum"
-                  hint="Der Platz im Grundriss entfällt."
-                  placeholder="Raum, Etage oder Standort …"
-                  value={bulkRoom}
-                  onChange={setBulkRoom}
-                />
-              </div>
-            )}
-            {bulkField === "kit_id" && (
-              <label className="filter-field">
-                Neue Vorlage
-                <select value={bulkKit} onChange={(event) => setBulkKit(event.target.value)}>
-                  <option value="">keine Vorlage</option>
-                  {(kits ?? []).map((kit) => (
-                    <option key={kit.id} value={String(kit.id)}>
-                      {kit.name}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            )}
-            <button
-              type="button"
-              className="button button-primary"
-              disabled={
-                bulk.busy || bulkField === "" || (bulkField === "room_id" && bulkRoom === null)
-              }
-              onClick={() =>
-                bulkField &&
-                bulk.run(
-                  {
+          <BulkDialog<WorkplaceBulk>
+            {...bulkActions}
+            title={`${noun(selection.count)} bearbeiten`}
+            sub="Ein Feld auf einmal."
+            dirty={bulkField !== ""}
+            body={
+              bulkField === "" || (bulkField === "room_id" ? !bulkRoom : bulkKit === "")
+                ? null
+                : {
                     ids: selection.ids,
                     action: "setzen",
                     field: bulkField,
                     value:
-                      bulkField === "room_id" ? (bulkRoom ? String(bulkRoom.id) : "") : bulkKit,
-                  },
-                  {
-                    title: `${noun(selection.count)} ändern?`,
-                    action: "{n} ändern",
-                    verb: "geändert",
-                  },
-                )
-              }
-            >
-              Vorschau und bestätigen
-            </button>
-          </div>
+                      bulkField === "room_id" ? String(bulkRoom?.id ?? "") : bulkValueOf(bulkKit),
+                  }
+            }
+            action="{n} ändern"
+            verb="geändert"
+            onClose={closeBulk}
+          >
+            <Field label="Feld">
+              {(control) => (
+                <select
+                  {...control}
+                  value={bulkField}
+                  onChange={(event) => {
+                    setBulkField(event.target.value as "" | "room_id" | "kit_id");
+                    setBulkRoom(null);
+                    setBulkKit("");
+                  }}
+                >
+                  <option value="">bitte wählen</option>
+                  <option value="room_id">Raum</option>
+                  <option value="kit_id">Vorlage</option>
+                </select>
+              )}
+            </Field>
+            {bulkField === "room_id" && (
+              <LookupPicker
+                kind="room"
+                label="Neuer Raum"
+                hint="Der Platz im Grundriss entfällt."
+                placeholder="Raum, Etage oder Standort …"
+                value={bulkRoom}
+                onChange={setBulkRoom}
+              />
+            )}
+            {bulkField === "kit_id" && (
+              <Field label="Neue Vorlage">
+                {(control) => (
+                  <select
+                    {...control}
+                    value={bulkKit}
+                    onChange={(event) => setBulkKit(event.target.value)}
+                  >
+                    <option value="">bitte wählen</option>
+                    <option value={BULK_CLEAR}>keine Vorlage</option>
+                    {(kits ?? []).map((kit) => (
+                      <option key={kit.id} value={String(kit.id)}>
+                        {kit.name}
+                      </option>
+                    ))}
+                  </select>
+                )}
+              </Field>
+            )}
+          </BulkDialog>
         )}
       </section>
     </div>

@@ -494,10 +494,10 @@ describe("Nutzer & Lizenzen", () => {
     expect(within(bar).getByText("2 Personen ausgewählt")).toBeTruthy();
     fireEvent.click(within(bar).getByRole("button", { name: "Verschieben" }));
     const dialog = await screen.findByRole("dialog", { name: "2 Personen verschieben" });
-    fireEvent.click(within(dialog).getByRole("button", { name: "Weiter zur Vorschau" }));
-    const confirm = await screen.findByRole("alertdialog");
-    expect(within(confirm).getByText("Das sind 1 mehr, als das Kontingent hat.")).toBeTruthy();
-    fireEvent.click(within(confirm).getByRole("button", { name: "2 Personen verschieben" }));
+    expect(
+      await within(dialog).findByText("Das sind 1 mehr, als das Kontingent hat."),
+    ).toBeTruthy();
+    fireEvent.click(within(dialog).getByRole("button", { name: "2 Personen verschieben" }));
     expect(await screen.findByText("2 Personen verschoben.")).toBeTruthy();
     const body = { oids: [tom.oid, base.oid], action: "verschieben", target_quota_id: 3 };
     expect(calls.find((c) => c.url.endsWith("/bulk/preview"))!.body).toEqual(body);

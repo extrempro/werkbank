@@ -280,15 +280,13 @@ test("Tickets: mehrere Tickets auf einmal übernehmen und lösen", async ({
   await expectNoA11yViolations(page);
 
   await bar.getByRole("button", { name: "Bearbeiten" }).click();
-  const edit = page.getByRole("group", { name: "Mehrere Tickets bearbeiten" });
+  const edit = page.getByRole("dialog", { name: "2 Tickets bearbeiten" });
   await edit.getByLabel("Feld").selectOption("assignee");
   await edit.getByLabel("Neuer Wert").selectOption("ich");
-  await edit.getByRole("button", { name: "Vorschau und bestätigen" }).click();
-  const dialog = page.getByRole("alertdialog");
-  await expect(dialog).toContainText("2 werden geändert");
-  await expect(dialog).toContainText("Die Melder bekommen dazu keine Mail.");
+  await expect(edit).toContainText("2 werden geändert");
+  await expect(edit).toContainText("Die Melder bekommen dazu keine Mail.");
   await expectNoA11yViolations(page);
-  await dialog.getByRole("button", { name: "2 Tickets ändern" }).click();
+  await edit.getByRole("button", { name: "2 Tickets ändern" }).click();
   await expect(
     page.getByRole("status").filter({ hasText: "2 Tickets geändert" }),
   ).toBeVisible();
@@ -297,8 +295,7 @@ test("Tickets: mehrere Tickets auf einmal übernehmen und lösen", async ({
   await bar.getByRole("button", { name: "Bearbeiten" }).click();
   await edit.getByLabel("Feld").selectOption("status");
   await edit.getByLabel("Neuer Wert").selectOption("solved");
-  await edit.getByRole("button", { name: "Vorschau und bestätigen" }).click();
-  await dialog.getByRole("button", { name: "2 Tickets ändern" }).click();
+  await edit.getByRole("button", { name: "2 Tickets ändern" }).click();
   await expect(
     page.getByRole("status").filter({ hasText: "2 Tickets geändert" }),
   ).toBeVisible();

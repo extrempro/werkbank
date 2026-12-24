@@ -534,7 +534,7 @@ export const AREAS: readonly Area[] = [
               },
               {
                 kind: "text",
-                text: "Mehrere auf einmal: Hak in aufgeklappten Objekten Eigenschaften an oder wähle „Angezeigte wählen“, danach auf Wunsch „Alle N Treffer wählen“ für alle Treffer des Filters. In der Leiste unten öffnet „Bearbeiten“ darunter Feld und neuen Wert: Wähle Kritikalität oder Verantwortlich, dann den Wert (bei Verantwortlich entfernt ein leeres Feld den Eintrag, bei der Kritikalität „leeren“) und „Vorschau und bestätigen“. Mit „Aktuellen Wert als Soll“ schreibst du den heutigen Wert als Soll-Wert fest. Vorher zeigt ein Fenster, was sich ändert; jede Änderung steht im Verlauf der Angaben. „Excel-Export“ lädt alle Treffer, „Auswahl exportieren“ die gewählten.",
+                text: "Mehrere auf einmal: Hak in aufgeklappten Objekten Eigenschaften an oder wähle „Angezeigte wählen“, danach auf Wunsch „Alle N Treffer wählen“ für alle Treffer des Filters. In der Leiste unten öffnet „Bearbeiten“ ein Fenster: Wähle Kritikalität oder Verantwortlich, dann den Wert (bei Verantwortlich entfernt ein leeres Feld den Eintrag, bei der Kritikalität „leeren“). Darunter siehst du gleich, was sich ändert. Mit „Aktuellen Wert als Soll“ schreibst du den heutigen Wert als Soll-Wert fest; vorher zeigt ein Fenster, was sich ändert. Jede Änderung steht im Verlauf der Angaben. „Excel-Export“ lädt alle Treffer, „Auswahl exportieren“ die gewählten.",
               },
             ],
             links: [{ to: "/m365/einstellungen", label: "Zu den Einstellungen" }],
@@ -2061,7 +2061,7 @@ export const AREAS: readonly Area[] = [
               },
               {
                 kind: "text",
-                text: "Mehrere Tickets auf einmal: Hake sie an oder wähle „Angezeigte wählen“ und danach „Alle Treffer wählen“. Mit „Bearbeiten“ setzt du für alle denselben Status (In Arbeit, Wartet, Gelöst oder Geschlossen), dieselbe Zuständigkeit, Priorität oder Kategorie. Vorher zeigt ein Fenster, was sich ändert und was nicht geht, zum Beispiel ein Ticket in einem Bereich, in dem du nur liest, oder das Ticket einer anderen Person, das nur die Bereichsverwaltung weitergeben darf. Die Melder bekommen dabei keine Mail. Die Bereichsverwaltung kann die Auswahl außerdem als Excel exportieren.",
+                text: "Mehrere Tickets auf einmal: Hake sie an oder wähle „Angezeigte wählen“ und danach „Alle Treffer wählen“. Mit „Bearbeiten“ setzt du für alle denselben Status (In Arbeit, Wartet, Gelöst oder Geschlossen), dieselbe Zuständigkeit, Priorität oder Kategorie. Im selben Fenster siehst du vorher, was sich ändert und was nicht geht, zum Beispiel ein Ticket in einem Bereich, in dem du nur liest, oder das Ticket einer anderen Person, das nur die Bereichsverwaltung weitergeben darf. Die Melder bekommen dabei keine Mail. Die Bereichsverwaltung kann die Auswahl außerdem als Excel exportieren.",
               },
             ],
             links: [
@@ -2466,7 +2466,7 @@ export const AREAS: readonly Area[] = [
               },
               {
                 kind: "text",
-                text: "Mehrere Geräte auf einmal: Hake sie in der Liste an oder wähle „Angezeigte wählen“ und danach „Alle Treffer wählen“. Mit „Bearbeiten“ setzt du für alle denselben Raum, dieselbe Art, dasselbe Modell oder dasselbe Anschaffungsdatum, mit „Ausmustern“ musterst du sie zusammen aus. Vorher zeigt die Werkbank, was sich ändert und was nicht geht, zum Beispiel ein verliehenes Gerät; die übrigen werden trotzdem bearbeitet. Jedes Gerät bekommt den Eintrag in seinem Verlauf.",
+                text: "Mehrere Geräte auf einmal: Hake sie in der Liste an oder wähle „Angezeigte wählen“ und danach „Alle Treffer wählen“. Mit „Bearbeiten“ setzt du für alle denselben Raum, dieselbe Art, dasselbe Modell oder dasselbe Anschaffungsdatum, mit „Ausmustern“ musterst du sie zusammen aus. Im selben Fenster siehst du vorher, was sich ändert und was nicht geht, zum Beispiel ein verliehenes Gerät; die übrigen werden trotzdem bearbeitet. Jedes Gerät bekommt den Eintrag in seinem Verlauf.",
               },
               {
                 kind: "text",

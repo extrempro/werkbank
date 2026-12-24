@@ -24398,25 +24398,6 @@ button.lz-expand {
   margin-left: auto;
 }
 
-.bulk-edit {
-  align-items: flex-end;
-  margin-top: var(--abstand-2);
-  padding: var(--abstand-3) 14px;
-  border: 1px solid var(--farbe-rand);
-  border-radius: var(--radius);
-  background: var(--farbe-flaeche);
-}
-
-/* Geräte beim Personenwechsel: eigene Zeile in der Bearbeiten-Leiste */
-.bulk-edit .person-devices {
-  flex-basis: 100%;
-}
-
-/* Feld über die ganze Breite der Bearbeiten-Leiste, z. B. Raumsuche oder Bestätigung */
-.bulk-edit-wide {
-  flex-basis: 100%;
-}
-
 /* Vorschau im Fenster „Mehrere bearbeiten“ (components/BulkDialog.tsx) */
 .form-dialog-body > .bulk-preview {
   display: grid;
