@@ -40,6 +40,38 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.329.0",
+    date: "2026-12-24",
+    summary: "Auch Software, Projekte, Zeitplan und Rollen legst du jetzt in einem Fenster an.",
+    sections: [
+      {
+        area: "IT-Projekte",
+        entries: [
+          "Ein neues Projekt und Einträge im Zeitplan legst du in einem Fenster an. Einträge im Zeitplan bearbeitest du auch dort.",
+          "Mehrere Vorgänge hintereinander: „Eintragen und nächsten erfassen“ lässt das Fenster offen.",
+        ],
+        images: [
+          {
+            file: "0.329.0-vorgang-vorher.webp",
+            label: "Vorher",
+            alt: "Blatt von rechts mit der Maske für einen Vorgang im Zeitplan",
+          },
+          {
+            file: "0.329.0-vorgang-nachher.webp",
+            label: "Nachher",
+            alt: "Fenster „Vorgang hinzufügen“ über dem Zeitplan",
+          },
+        ],
+      },
+      {
+        area: "IT-Bestand",
+        entries: [
+          "Software legst du in einem Fenster an. Rollen für Zuständigkeiten legst du in einem Fenster an, bearbeitest sie dort und legst sie dort zusammen; es zeigt, auf wie viele Einträge eine Änderung wirkt.",
+        ],
+      },
+    ],
+  },
+  {
     version: "0.328.0",
     date: "2026-12-24",
     summary: "Zonen, DNS-Einträge und öffentliche Adressen bearbeitest du jetzt in einem Fenster.",

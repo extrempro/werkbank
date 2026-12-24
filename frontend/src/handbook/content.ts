@@ -3317,7 +3317,7 @@ export const AREAS: readonly Area[] = [
             blocks: [
               {
                 kind: "text",
-                text: "Welche Rollen es gibt, legst du unter „Zuständigkeiten“ › „Rollen“ fest. Je Rolle wählst du, ob sie für Software, Laufwerke, Teams oder mehrere davon gilt, ob sie dort Pflicht ist und ob auch Ansprechpartner von außen sie bekommen können. Die Reihenfolge mit den Pfeilen ist auch die Reihenfolge beim Eintragen und im Eintrag.",
+                text: "Welche Rollen es gibt, legst du unter „Zuständigkeiten“ › „Rollen“ fest. Je Rolle wählst du, ob sie für Software, Laufwerke, Teams oder mehrere davon gilt, ob sie dort Pflicht ist und ob auch Ansprechpartner von außen sie bekommen können. Beim Bearbeiten steht im Fenster, wie viele Einträge die Rolle haben; für alle gilt die Änderung. Die Reihenfolge mit den Pfeilen ist auch die Reihenfolge beim Eintragen und im Eintrag.",
               },
               {
                 kind: "text",
@@ -4095,7 +4095,7 @@ export const AREAS: readonly Area[] = [
                   "Wähle „Eintrag hinzufügen“ und dann Vorgang, Meilenstein oder Phase.",
                   "Trag Titel, Beginn und Ende ein, bei einem Meilenstein das Datum.",
                   "Wähle auf Wunsch die Phase, den Fortschritt, wer zuständig ist und nach welchem Eintrag er beginnt.",
-                  "Speichere mit „Eintragen“. Zum Ändern klickst du auf den Eintrag in der Zeitachse.",
+                  "Speichere mit „Eintragen“, oder wähle „Eintragen und nächsten erfassen“, wenn gleich noch einer kommt. Zum Ändern klickst du auf den Eintrag in der Zeitachse, er öffnet sich in einem Fenster.",
                 ],
               },
               {

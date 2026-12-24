@@ -1,4 +1,6 @@
 import { useEffect, useState, type FormEvent } from "react";
+import { FormDialog } from "../../components/FormDialog";
+import { useDirty } from "../../components/useDirty";
 import { rowLink } from "../../components/rowLink";
 import {
   ErrorSummary,
@@ -22,7 +24,7 @@ import {
   type SortOption,
 } from "../../components/SortGroup";
 import { Link } from "../../components/Link";
-import { navigate } from "../../router";
+import { navigate, setLeaveGuard } from "../../router";
 import { announceProjectsChanged } from "../../navProjects";
 import { formatEuro } from "../budget/api";
 import {
@@ -92,6 +94,8 @@ function NewProjectForm({ onCancel }: { onCancel: () => void }) {
     : [{ id: "projekt-name", label: "Name", text: "Trag einen Namen ein." }];
   const problems = tried ? all : [];
 
+  const dirty = useDirty([name, description, status]);
+
   const onSubmit = (event: FormEvent) => {
     event.preventDefault();
     setTried(true);
@@ -112,6 +116,7 @@ function NewProjectForm({ onCancel }: { onCancel: () => void }) {
       links: [],
     })
       .then((project) => {
+        setLeaveGuard(null);
         announceProjectsChanged();
         navigate(projectPath(project.id, "einstellungen"));
       })
@@ -122,70 +127,60 @@ function NewProjectForm({ onCancel }: { onCancel: () => void }) {
   };
 
   return (
-    <section className="panel" aria-labelledby="projekt-neu-titel">
-      <div className="panel-head">
-        <h2 id="projekt-neu-titel">Neues Projekt</h2>
+    <FormDialog
+      title="Neues Projekt"
+      narrow
+      dirty={dirty}
+      busy={busy}
+      error={error}
+      onClose={onCancel}
+      onSubmit={onSubmit}
+      actions={
+        <button type="submit" className="button button-primary" disabled={busy}>
+          Projekt anlegen
+        </button>
+      }
+    >
+      <RequiredNote />
+      <ErrorSummary problems={problems} />
+      <div className="form-grid">
+        <Field label="Name" id="projekt-name" required error={problemFor(problems, "projekt-name")}>
+          {(control) => (
+            <input
+              {...control}
+              type="text"
+              value={name}
+              maxLength={160}
+              onChange={(event) => setName(event.target.value)}
+            />
+          )}
+        </Field>
+        <Segmented
+          label="Status"
+          value={status}
+          options={[
+            { value: "geplant", label: "geplant" },
+            { value: "aktiv", label: "aktiv" },
+          ]}
+          onChange={setStatus}
+        />
+        <Field label="Kurzbeschreibung" hint="freiwillig" wide>
+          {(control) => (
+            <input
+              {...control}
+              type="text"
+              value={description}
+              maxLength={500}
+              onChange={(event) => setDescription(event.target.value)}
+            />
+          )}
+        </Field>
       </div>
-      <form className="detail-body settings-form" onSubmit={onSubmit} noValidate>
-        <RequiredNote />
-        <ErrorSummary problems={problems} />
-        <div className="form-grid">
-          <Field
-            label="Name"
-            id="projekt-name"
-            required
-            error={problemFor(problems, "projekt-name")}
-          >
-            {(control) => (
-              <input
-                {...control}
-                type="text"
-                value={name}
-                maxLength={160}
-                onChange={(event) => setName(event.target.value)}
-              />
-            )}
-          </Field>
-          <Segmented
-            label="Status"
-            value={status}
-            options={[
-              { value: "geplant", label: "geplant" },
-              { value: "aktiv", label: "aktiv" },
-            ]}
-            onChange={setStatus}
-          />
-          <Field label="Kurzbeschreibung" hint="freiwillig" wide>
-            {(control) => (
-              <input
-                {...control}
-                type="text"
-                value={description}
-                maxLength={500}
-                onChange={(event) => setDescription(event.target.value)}
-              />
-            )}
-          </Field>
-        </div>
-        <p className="small">
-          Rollen, Links und das veranschlagte Budget trägst du danach in den Einstellungen des
-          Projekts ein.
-        </p>
-        {error && (
-          <p role="alert" className="hint-box hint-bad">
-            {error}
-          </p>
-        )}
-        <div className="form-actions">
-          <button type="submit" className="button button-primary" disabled={busy}>
-            Projekt anlegen
-          </button>
-          <button type="button" className="button button-secondary" onClick={onCancel}>
-            Abbrechen
-          </button>
-        </div>
-      </form>
-    </section>
+      <p className="small">
+        Rollen, Links und das veranschlagte Budget trägst du danach in den Einstellungen des
+        Projekts ein.
+      </p>
+    </FormDialog>
   );
 }
 
@@ -252,13 +247,8 @@ export function ProjectsPage({ roles }: { roles: readonly string[] }) {
             Alle IT-Projekte mit Budget, offenen Punkten und dem letzten Jour Fixe.
           </p>
         </div>
-        {canEdit && !creating && (
-          <button
-            type="button"
-            className="button button-primary"
-            aria-expanded={creating}
-            onClick={() => setCreating(true)}
-          >
+        {canEdit && (
+          <button type="button" className="button button-primary" onClick={() => setCreating(true)}>
             Neues Projekt
           </button>
         )}

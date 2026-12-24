@@ -1,4 +1,6 @@
 import { useEffect, useState, type FormEvent } from "react";
+import { FormDialog } from "../../components/FormDialog";
+import { useDirty } from "../../components/useDirty";
 import { downloadFile, errorText } from "../../api";
 import {
   ChoiceCards,
@@ -24,7 +26,7 @@ import {
   type GroupOption,
   type SortOption,
 } from "../../components/SortGroup";
-import { navigate } from "../../router";
+import { navigate, setLeaveGuard } from "../../router";
 import type { PartnerChoice } from "../projects/api";
 import { formatDay } from "../projects/api";
 import {
@@ -179,6 +181,8 @@ function NewSoftwareForm({ onCancel }: { onCancel: () => void }) {
     : [{ id: "software-name", label: "Name", text: "Trag einen Namen ein." }];
   const problems = tried ? all : [];
 
+  const dirty = useDirty([name, isPackage, kind, status, partnerId]);
+
   const onSubmit = (event: FormEvent) => {
     event.preventDefault();
     setTried(true);
@@ -201,7 +205,10 @@ function NewSoftwareForm({ onCancel }: { onCancel: () => void }) {
       entra_app_id: "",
       is_package: isPackage === "paket",
     })
-      .then((created) => navigate(softwarePath(created.id)))
+      .then((created) => {
+        setLeaveGuard(null);
+        navigate(softwarePath(created.id));
+      })
       .catch((problem: unknown) => {
         setError(errorText(problem, "Die Software konnte nicht angelegt werden."));
         setBusy(false);
@@ -209,111 +216,106 @@ function NewSoftwareForm({ onCancel }: { onCancel: () => void }) {
   };
 
   return (
-    <section className="panel" aria-labelledby="software-neu-titel">
-      <div className="panel-head">
-        <h2 id="software-neu-titel">Software hinzufügen</h2>
+    <FormDialog
+      title="Software hinzufügen"
+      narrow
+      dirty={dirty}
+      busy={busy}
+      error={error}
+      onClose={onCancel}
+      onSubmit={onSubmit}
+      actions={
+        <button type="submit" className="button button-primary" disabled={busy}>
+          Anlegen
+        </button>
+      }
+    >
+      <RequiredNote />
+      <ErrorSummary problems={problems} />
+      <ChoiceCards
+        legend="Was legst du an?"
+        value={isPackage}
+        options={[
+          {
+            value: "einzeln",
+            label: "Einzelne Software",
+            hint: "Ein Programm oder Dienst mit einem Kontingent Lizenzen.",
+          },
+          {
+            value: "paket",
+            label: "Paket",
+            hint: "Mehrere Programme mit gemeinsamem Vertrag, z. B. eine Suite.",
+          },
+        ]}
+        onChange={setIsPackage}
+      />
+      <div className="form-grid">
+        <Field
+          label="Name"
+          id="software-name"
+          required
+          error={problemFor(problems, "software-name")}
+        >
+          {(control) => (
+            <input
+              {...control}
+              type="text"
+              value={name}
+              maxLength={160}
+              onChange={(event) => setName(event.target.value)}
+            />
+          )}
+        </Field>
+        <Field label="Hersteller oder Anbieter" hint="aus der Partnerliste des IT-Budgets">
+          {(control) => (
+            <select
+              {...control}
+              value={partnerId}
+              onChange={(event) => setPartnerId(event.target.value)}
+            >
+              <option value="">{partners === null ? "Wird geladen …" : "– keiner –"}</option>
+              {(partners ?? []).map((partner) => (
+                <option key={partner.id} value={partner.id}>
+                  {partner.name}
+                </option>
+              ))}
+            </select>
+          )}
+        </Field>
+        <Field label="Art">
+          {(control) => (
+            <select
+              {...control}
+              value={kind}
+              onChange={(event) => setKind(event.target.value as SoftwareKind)}
+            >
+              {(Object.keys(KIND_LABELS) as SoftwareKind[]).map((entry) => (
+                <option key={entry} value={entry}>
+                  {KIND_LABELS[entry]}
+                </option>
+              ))}
+            </select>
+          )}
+        </Field>
+        <Field label="Status" info={<InfoTip term="software.status" />}>
+          {(control) => (
+            <select
+              {...control}
+              value={status}
+              onChange={(event) => setStatus(event.target.value as typeof status)}
+            >
+              <option value="planung">{STATUS_LABELS.planung}</option>
+              <option value="einfuehrung">{STATUS_LABELS.einfuehrung}</option>
+              <option value="betrieb">{STATUS_LABELS.betrieb}</option>
+            </select>
+          )}
+        </Field>
       </div>
-      <form className="detail-body settings-form" onSubmit={onSubmit} noValidate>
-        <RequiredNote />
-        <ErrorSummary problems={problems} />
-        <ChoiceCards
-          legend="Was legst du an?"
-          value={isPackage}
-          options={[
-            {
-              value: "einzeln",
-              label: "Einzelne Software",
-              hint: "Ein Programm oder Dienst mit einem Kontingent Lizenzen.",
-            },
-            {
-              value: "paket",
-              label: "Paket",
-              hint: "Mehrere Programme mit gemeinsamem Vertrag, z. B. eine Suite.",
-            },
-          ]}
-          onChange={setIsPackage}
-        />
-        <div className="form-grid">
-          <Field
-            label="Name"
-            id="software-name"
-            required
-            error={problemFor(problems, "software-name")}
-          >
-            {(control) => (
-              <input
-                {...control}
-                type="text"
-                value={name}
-                maxLength={160}
-                onChange={(event) => setName(event.target.value)}
-              />
-            )}
-          </Field>
-          <Field label="Hersteller oder Anbieter" hint="aus der Partnerliste des IT-Budgets">
-            {(control) => (
-              <select
-                {...control}
-                value={partnerId}
-                onChange={(event) => setPartnerId(event.target.value)}
-              >
-                <option value="">{partners === null ? "Wird geladen …" : "– keiner –"}</option>
-                {(partners ?? []).map((partner) => (
-                  <option key={partner.id} value={partner.id}>
-                    {partner.name}
-                  </option>
-                ))}
-              </select>
-            )}
-          </Field>
-          <Field label="Art">
-            {(control) => (
-              <select
-                {...control}
-                value={kind}
-                onChange={(event) => setKind(event.target.value as SoftwareKind)}
-              >
-                {(Object.keys(KIND_LABELS) as SoftwareKind[]).map((entry) => (
-                  <option key={entry} value={entry}>
-                    {KIND_LABELS[entry]}
-                  </option>
-                ))}
-              </select>
-            )}
-          </Field>
-          <Field label="Status" info={<InfoTip term="software.status" />}>
-            {(control) => (
-              <select
-                {...control}
-                value={status}
-                onChange={(event) => setStatus(event.target.value as typeof status)}
-              >
-                <option value="planung">{STATUS_LABELS.planung}</option>
-                <option value="einfuehrung">{STATUS_LABELS.einfuehrung}</option>
-                <option value="betrieb">{STATUS_LABELS.betrieb}</option>
-              </select>
-            )}
-          </Field>
-        </div>
-        <p className="small">
-          Lizenzen, Verknüpfung mit dem IT-Budget und Ansprechpartner trägst du danach in der
-          Übersicht der Software ein.
-        </p>
-        {error && (
-          <p role="alert" className="hint-box hint-bad">
-            {error}
-          </p>
-        )}
-        <div className="form-actions">
-          <button type="submit" className="button button-primary" disabled={busy}>
-            Anlegen
-          </button>
-          <button type="button" className="button button-secondary" onClick={onCancel}>
-            Abbrechen
-          </button>
-        </div>
-      </form>
-    </section>
+      <p className="small">
+        Lizenzen, Verknüpfung mit dem IT-Budget und Ansprechpartner trägst du danach in der
+        Übersicht der Software ein.
+      </p>
+    </FormDialog>
   );
 }
 
@@ -376,7 +378,7 @@ export function SoftwarePage({ roles }: { roles: readonly string[] }) {
             Entra-Gruppen.
           </p>
         </div>
-        {canManage && !creating && (
+        {canManage && (
           <button type="button" className="button button-primary" onClick={() => setCreating(true)}>
             Software hinzufügen
           </button>

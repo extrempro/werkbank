@@ -398,8 +398,8 @@ describe("Rollen", () => {
     });
     render(<RolesPage roles={["Software.Manager"]} />);
     fireEvent.click(await screen.findByRole("button", { name: "Rolle anlegen" }));
-    fireEvent.change(screen.getByLabelText(/^Name/), { target: { value: "Datenschutz" } });
-    const form = screen.getByRole("heading", { name: "Rolle anlegen" }).closest("section")!;
+    const form = screen.getByRole("dialog", { name: "Rolle anlegen" });
+    fireEvent.change(within(form).getByLabelText(/^Name/), { target: { value: "Datenschutz" } });
     fireEvent.click(within(form).getAllByRole("checkbox", { name: "Laufwerke" })[0]!);
     expect(
       (within(form).getByRole("checkbox", { name: "Laufwerken" }) as HTMLInputElement).disabled,
@@ -411,6 +411,39 @@ describe("Rollen", () => {
       for_drive: false,
       required_drive: false,
     });
+  });
+
+  it("nennt beim Bearbeiten, worauf die Rolle wirkt, und verlangt „Gilt für“", async () => {
+    const calls = stubFetch({ "GET /api/responsibilities/roles": ROLES });
+    render(<RolesPage roles={["Bestand.Editor"]} />);
+    const [edit] = await screen.findAllByRole("button", { name: "Bearbeiten" });
+    fireEvent.click(edit!);
+    const form = screen.getByRole("dialog", { name: /^Rolle „.*“ bearbeiten$/ });
+    expect(within(form).getByText("Wirkt auf:")).toBeTruthy();
+    for (const name of ["Software", "Laufwerke", "Teams"]) {
+      const box = within(form).getAllByRole("checkbox", { name })[0] as HTMLInputElement;
+      if (box.checked) {
+        fireEvent.click(box);
+      }
+    }
+    fireEvent.click(within(form).getByRole("button", { name: "Änderungen speichern" }));
+    expect(within(form).getByRole("alert")).toHaveTextContent("Wähl mindestens eins");
+    expect(calls.some((call) => call.method === "PUT")).toBe(false);
+  });
+
+  it("legt zwei Rollen erst nach Auswahl und Rückfrage zusammen", async () => {
+    const calls = stubFetch({ "GET /api/responsibilities/roles": ROLES });
+    render(<RolesPage roles={["Bestand.Editor"]} />);
+    const [merge] = await screen.findAllByRole("button", { name: "Zusammenlegen" });
+    fireEvent.click(merge!);
+    const form = screen.getByRole("dialog", { name: /zusammenlegen$/ });
+    fireEvent.click(within(form).getByRole("button", { name: "Zusammenlegen" }));
+    expect(within(form).getByRole("alert")).toHaveTextContent("Wähl die Rolle");
+    const target = within(form).getByLabelText(/Mit welcher Rolle/) as HTMLSelectElement;
+    fireEvent.change(target, { target: { value: target.options[1]!.value } });
+    fireEvent.click(within(form).getByRole("button", { name: "Zusammenlegen" }));
+    expect(await screen.findByRole("alertdialog")).toBeTruthy();
+    expect(calls.some((call) => call.method !== "GET")).toBe(false);
   });
 });
 

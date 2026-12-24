@@ -170,7 +170,7 @@ describe("Zeitplan: Seite", () => {
     expect(within(sheet).getByText(/Beginnt vor dem Ende von „Ausschreibung“/)).toBeVisible();
     fireEvent.click(within(sheet).getByRole("button", { name: /Verschieben auf/ }));
     expect(within(sheet).queryByText(/Beginnt vor dem Ende/)).toBeNull();
-    fireEvent.click(within(sheet).getByRole("button", { name: "Speichern" }));
+    fireEvent.click(within(sheet).getByRole("button", { name: "Änderungen speichern" }));
     expect(await screen.findByText("„Vergabe“ ist gespeichert.")).toBeVisible();
     expect(calls.find((call) => call.method === "PUT")?.body).toMatchObject({
       starts_on: "2026-03-12",
@@ -230,8 +230,26 @@ describe("Zeitplan: Seite", () => {
     expect(screen.queryByRole("button", { name: /Plan festhalten/ })).toBeNull();
     const [row] = screen.getAllByRole("button", { name: /^Vorgang Ausschreibung/ });
     fireEvent.click(row!);
-    expect(
-      within(screen.getByRole("dialog")).queryByRole("button", { name: "Speichern" }),
-    ).toBeNull();
+    const sheet = screen.getByRole("dialog", { name: "Vorgang" });
+    expect(within(sheet).getByLabelText(/^Titel/)).toBeDisabled();
+    expect(within(sheet).queryByRole("button", { name: /speichern/i })).toBeNull();
+  });
+
+  it("trägt mehrere Vorgänge nacheinander ein und zeigt Fehler am Feld", async () => {
+    const calls = stubFetch({
+      "GET /api/projects/3/schedule": schedule,
+      "POST /api/projects/3/schedule": schedule,
+    });
+    render(<ScheduleTab projectId={3} projectName="WLAN-Erneuerung" />);
+    fireEvent.click(await screen.findByRole("button", { name: "Eintrag hinzufügen" }));
+    const sheet = screen.getByRole("dialog", { name: "Vorgang hinzufügen" });
+    fireEvent.click(within(sheet).getByRole("button", { name: "Eintragen und nächsten erfassen" }));
+    expect(within(sheet).getByRole("alert")).toHaveTextContent("Titel: Trag einen Titel ein.");
+    expect(calls.some((call) => call.method === "POST")).toBe(false);
+    fireEvent.change(within(sheet).getByLabelText(/^Titel/), { target: { value: "Aufbau" } });
+    fireEvent.click(within(sheet).getByRole("button", { name: "Eintragen und nächsten erfassen" }));
+    expect(await screen.findByText("„Aufbau“ ist eingetragen.")).toBeVisible();
+    const again = screen.getByRole("dialog", { name: "Vorgang hinzufügen" });
+    expect(within(again).getByLabelText(/^Titel/)).toHaveValue("");
   });
 });
