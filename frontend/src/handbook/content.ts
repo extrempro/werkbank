@@ -696,7 +696,7 @@ export const AREAS: readonly Area[] = [
                 kind: "steps",
                 items: [
                   "Öffne „Pakete“ und wähle „Paket anlegen“.",
-                  "Such die Lizenzgruppe in Entra. Gruppen, die eine Lizenz vergeben, stehen oben.",
+                  "Such die Lizenzgruppe in Entra. Gruppen, die eine Lizenz vergeben, stehen oben. Hängt die Gruppe schon an einer Software, warnt die Werkbank: Microsoft-Lizenzen führst du hier, nimm die Gruppe dann dort heraus.",
                   "Gib dem Paket einen kurzen Namen, zum Beispiel „E3 eingeschränkt“.",
                   "Wähle die Art: „Basispaket“ für die Hauptlizenz wie E3 oder F3, „Zusatzpaket“ für Lizenzen, die dazukommen, wie Entra ID P2. Dann speichere.",
                 ],
@@ -852,7 +852,7 @@ export const AREAS: readonly Area[] = [
                   "Zeilen ohne Namen sind freie Stellen.",
                   "Neue Stellen planen keine Pakete; die planst du danach unter „Stellen“, auch für mehrere auf einmal.",
                   "Gemerkte Zuordnungen von Namen zu Personen gelten für den ganzen Abgleich.",
-                  "Stellen, die nicht in der Liste stehen (mit Konto, nur mit Namen oder frei), zeigt die Vorschau vollständig unter „Nicht in der Personalliste“. Ohne Entscheidung bleiben sie. Je Stelle oder für alle angezeigten wählst du „Person entfernen“ (die Stelle wird frei), „Stelle löschen“ (nur ohne Geräte, Arbeitsplätze, Ausgaben und Pakete) oder „Nicht in der Liste erwartet“, etwa für Funktionskonten und Externe; die erscheinen danach nicht mehr.",
+                  "Stellen, die nicht in der Liste stehen (mit Konto, nur mit Namen oder frei), zeigt die Vorschau vollständig unter „Nicht in der Personalliste“. Ohne Entscheidung bleiben sie. Je Stelle oder für alle angezeigten wählst du „Person entfernen“ (die Stelle wird frei), „Stelle löschen“ (nur ohne Geräte, Arbeitsplätze, Ausgaben, Pakete und Zuständigkeiten) oder „Nicht in der Liste erwartet“, etwa für Funktionskonten und Externe; die erscheinen danach nicht mehr.",
                   "Namen vergleicht der Abgleich ohne Reihenfolge („Muster, Max“ ist „Max Muster“). Findet er für eine Zeile kein Konto, sitzt die Person aber mit Konto auf einer Stelle, nimmt er diese Stelle. Nach dem Übernehmen sucht die Werkbank doppelte Stellen; neue Funde stehen unter „Zusammenführung prüfen“.",
                   "Unter „Stellen“ filterst du mit „Personalliste“ nach Stellen, die in der letzten Liste fehlten oder absichtlich nicht darin stehen; über die Auswahl entfernst du die Person oder markierst sie für mehrere auf einmal.",
                 ],
@@ -902,7 +902,7 @@ export const AREAS: readonly Area[] = [
               },
               {
                 kind: "text",
-                text: "Je Person siehst du, ob sie in der Gruppe des Pakets ist und ob ihr Konto aktiv ist; Hinweise nennen, wenn sie auch auf einer Stelle oder in einem anderen Kontingent steht. Die Menge zählt in der Übersicht als geplant. Sind mehr Personen zugeordnet als vorgesehen, erscheint das Kontingent im Abgleich als überbucht.",
+                text: "Je Person siehst du, ob sie in der Gruppe des Pakets ist und ob ihr Konto aktiv ist; Hinweise nennen, wenn sie auch auf einer Stelle oder in einem anderen Kontingent steht. Die Menge zählt in der Übersicht als geplant. Sind mehr Personen zugeordnet als vorgesehen, erscheint das Kontingent im Abgleich als überbucht. Name und Anmeldename zieht die Werkbank stündlich aus Entra nach. Ist ein Konto dort gelöscht, steht das bei der Person mit dem Tag, an dem der Eintrag von selbst wegfällt (nach 30 Tagen). Kommt das Konto vorher zurück, bleibt der Eintrag.",
               },
               {
                 kind: "text",
@@ -2518,7 +2518,7 @@ export const AREAS: readonly Area[] = [
               },
               {
                 kind: "text",
-                text: "Anlegen und ändern dürfen nur Bearbeiterinnen und Bearbeiter des IT-Bestands. Die Personen kommen aus Entra; eine neue Besetzung steht im Verlauf der Stelle. Hat die Person kein Konto, trägst du ihren Namen unter „Name ohne Konto in Entra“ ein. Eine Stelle lässt sich nur löschen, wenn keine Hardware mehr an ihr hängt, es keine Ausgabe zu ihr gibt und die Lizenzverwaltung keine Pakete für sie plant.",
+                text: "Anlegen und ändern dürfen nur Bearbeiterinnen und Bearbeiter des IT-Bestands. Die Personen kommen aus Entra; eine neue Besetzung steht im Verlauf der Stelle. Hat die Person kein Konto, trägst du ihren Namen unter „Name ohne Konto in Entra“ ein. Eine Stelle lässt sich nur löschen, wenn nichts mehr an ihr hängt: keine Hardware, kein Arbeitsplatz, keine Ausgabe, kein Lizenzpaket und keine Zuständigkeit. Dieselbe Regel gilt in der Lizenzverwaltung und beim Abgleich mit der Personalliste. Der Verlauf nennt auch, was die Lizenzverwaltung an der Stelle geändert hat, bei der Besetzung mit alter und neuer Person.",
               },
             ],
             links: [{ to: "/bestand/stellen", label: "Zu den Stellen" }],
@@ -2571,7 +2571,7 @@ export const AREAS: readonly Area[] = [
                   "Bezeichnungen vorhandener Stellen überschreibt der Abgleich nie. Weicht die Liste ab, steht nur ein Hinweis in der Vorschau.",
                   "Wechsel: Die Person sitzt auf einer Stelle einer anderen Abteilung. Nichts ist vorausgewählt; du wählst „anpassen“ (die Stelle bekommt die neue Abteilung, die Geräte bleiben bei der Person), „auf freie Stelle umsetzen“, „neue Stelle anlegen“ oder „So lassen“. Beim Umsetzen bleiben die Geräte an der alten Stelle; die Werkbank sagt dir, wie viele es sind.",
                   "Wählst du bei einem nicht eindeutigen Namen ein Konto, merkt sich die Werkbank das für den nächsten Abgleich. Die gemerkten Zuordnungen gelten auch in der Lizenzverwaltung.",
-                  "Stellen, die nicht in der Liste stehen (mit Konto, nur mit Namen oder frei), zeigt die Vorschau vollständig unter „Nicht in der Personalliste“. Ohne Entscheidung bleiben sie. Je Stelle oder für alle angezeigten wählst du „Person entfernen“ (die Stelle wird frei), „Stelle löschen“ (nur ohne Geräte, Arbeitsplätze, Ausgaben und Pakete) oder „Nicht in der Liste erwartet“, etwa für Funktionskonten und Externe; die erscheinen danach nicht mehr.",
+                  "Stellen, die nicht in der Liste stehen (mit Konto, nur mit Namen oder frei), zeigt die Vorschau vollständig unter „Nicht in der Personalliste“. Ohne Entscheidung bleiben sie. Je Stelle oder für alle angezeigten wählst du „Person entfernen“ (die Stelle wird frei), „Stelle löschen“ (nur ohne Geräte, Arbeitsplätze, Ausgaben, Pakete und Zuständigkeiten) oder „Nicht in der Liste erwartet“, etwa für Funktionskonten und Externe; die erscheinen danach nicht mehr.",
                   "Namen vergleicht der Abgleich ohne Reihenfolge („Muster, Max“ ist „Max Muster“). Findet er für eine Zeile kein Konto, sitzt die Person aber mit Konto auf einer Stelle, nimmt er diese Stelle. Nach dem Übernehmen sucht die Werkbank doppelte Stellen; neue Funde stehen unter „Zusammenführung prüfen“.",
                   "Ohne Konto: Gibt es schon eine Stelle mit demselben Namen, bleibt sie; sonst wird eine freie Stelle mit passender Abteilung und Bezeichnung genutzt oder eine neue angelegt. Hat eine Person später ein Konto, besetzt sie beim nächsten Abgleich ihre Stelle.",
                 ],
@@ -2938,7 +2938,7 @@ export const AREAS: readonly Area[] = [
               },
               {
                 kind: "text",
-                text: "Unter „Einrichtung“ ganz unten trägst du die Entra-Gruppen ein: Lizenzgruppen gehören zu einem Kontingent, SSO-Gruppen zeigen, wer sich anmelden darf. Die Werkbank liest sie stündlich; „Jetzt abgleichen“ liest sie sofort. Lässt sich eine Lizenzgruppe nicht lesen, steht oben „nicht abgeglichen“, und niemand gilt als fehlend.",
+                text: "Unter „Einrichtung“ ganz unten trägst du die Entra-Gruppen ein: Lizenzgruppen gehören zu einem Kontingent, SSO-Gruppen zeigen, wer sich anmelden darf. Die Werkbank liest sie stündlich; „Jetzt abgleichen“ liest sie sofort. Ist eine Lizenzgruppe schon ein Paket in der M365-Lizenzverwaltung, steht das dabei: Microsoft-Lizenzen führst du dort. Lässt sich eine Lizenzgruppe nicht lesen, steht oben „nicht abgeglichen“, und niemand gilt als fehlend.",
               },
               {
                 kind: "text",

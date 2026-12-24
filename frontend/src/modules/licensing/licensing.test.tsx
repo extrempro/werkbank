@@ -399,7 +399,7 @@ describe("Stellen", () => {
     expect(
       screen.getByRole("link", { name: "Stelle ST-002 im IT-Bestand" }).getAttribute("href"),
     ).toBe("/bestand/stellen/101");
-    expect(screen.getByText(/· IT-Bestand/)).toBeTruthy();
+    expect(screen.getByText(/· Stelle/)).toBeTruthy();
   });
 });
 
@@ -828,6 +828,18 @@ describe("Kontingente", () => {
     fireEvent.click(within(dialog).getByRole("button", { name: "Entfernen" }));
     await screen.findByText("1 von 1");
     expect(calls.some((call) => call.method === "DELETE")).toBe(true);
+  });
+
+  it("nennt bei gelöschten Konten, wann der Eintrag entfällt", async () => {
+    const gone = { ...quota.members[1], removed_on: "2027-01-22", hints: [] };
+    stubFetch({
+      "GET /api/licensing/departments": DEPARTMENTS,
+      "GET /api/licensing/packages": PACKAGES,
+      "GET /api/licensing/quotas": [{ ...quota, members: [quota.members[0], gone] }],
+    });
+    render(<QuotasPage />);
+    expect(await screen.findByText("Konto gelöscht, entfällt am 22.01.2027")).toBeTruthy();
+    expect(screen.queryByText("nicht in der Gruppe")).toBeNull();
   });
 
   it("verschiebt mehrere Personen nach Vorschau in ein anderes Kontingent", async () => {

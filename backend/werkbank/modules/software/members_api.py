@@ -17,6 +17,7 @@ from werkbank.modules.licensing.entra import (
     LicenseDirectory,
     get_directory,
 )
+from werkbank.modules.licensing.group_owners import packages_of_groups
 from werkbank.modules.projects.team_api import OID_PATTERN
 from werkbank.modules.software.api import (
     MODEL_LABELS,
@@ -92,6 +93,8 @@ def _quota(db: Session, software_id: int, quota_id: int) -> SoftwareQuota:
 class GroupHitOut(BaseModel):
     oid: str
     name: str
+    # Schon Paket in der M365-Lizenzverwaltung: Name, leer ohne Leserecht dort; None: nein
+    m365_package: str | None = None
 
 
 class GroupIn(BaseModel):
@@ -114,14 +117,17 @@ class GroupOut(BaseModel):
     member_count: int | None
     synced_at: datetime | None
     sync_error: str
+    # Schon Paket in der M365-Lizenzverwaltung (nur bei Lizenzgruppen), wie bei der Suche
+    m365_package: str | None = None
 
 
-def groups_out(db: Session, software_id: int) -> list[GroupOut]:
+def groups_out(db: Session, software_id: int, user: CurrentUser) -> list[GroupOut]:
     rows = db.scalars(
         select(SoftwareGroup)
         .where(SoftwareGroup.software_id == software_id)
         .order_by(SoftwareGroup.purpose, func.lower(SoftwareGroup.name))
     ).all()
+    packages = packages_of_groups(db, [g.group_oid for g in rows if g.purpose == "lizenz"], user)
     return [
         GroupOut(
             id=g.id,
@@ -132,6 +138,7 @@ def groups_out(db: Session, software_id: int) -> list[GroupOut]:
             member_count=g.member_count,
             synced_at=g.synced_at,
             sync_error=g.sync_error,
+            m365_package=(packages.get(g.group_oid.lower()) if g.purpose == "lizenz" else None),
         )
         for g in rows
     ]
@@ -140,6 +147,7 @@ def groups_out(db: Session, software_id: int) -> list[GroupOut]:
 @router.get("/choices/groups")
 def search_groups(
     user: Manager,
+    db: DbDep,
     directory: DirectoryDep,
     q: Annotated[str, Query(min_length=2, max_length=60)],
 ) -> list[GroupHitOut]:
@@ -148,12 +156,15 @@ def search_groups(
         hits = directory.search_groups(q)
     except DirectoryError as exc:
         raise _unavailable(exc) from exc
-    return [GroupHitOut(oid=h.oid, name=h.name) for h in hits]
+    packages = packages_of_groups(db, [h.oid for h in hits], user)
+    return [
+        GroupHitOut(oid=h.oid, name=h.name, m365_package=packages.get(h.oid.lower())) for h in hits
+    ]
 
 
 @router.get("/{software_id}/groups")
 def list_groups(software_id: SoftwareId, user: Reader, db: DbDep) -> list[GroupOut]:
-    return groups_out(db, load_software(db, software_id).id)
+    return groups_out(db, load_software(db, software_id).id, user)
 
 
 def _check_group_quota(
@@ -206,7 +217,7 @@ def add_group(
     follow_groups(db, now_utc(), [row.id])
     _audit(db, request, user, "gruppe_hinzugefuegt", row.id, {"gruppe": oid, "zweck": body.purpose})
     db.commit()
-    return groups_out(db, row.id)
+    return groups_out(db, row.id, user)
 
 
 def _check_last_group(db: Session, group: SoftwareGroup) -> None:
@@ -258,7 +269,7 @@ def update_group(
     follow_groups(db, now_utc(), [row.id])
     _audit(db, request, user, "gruppe_geaendert", row.id, {"gruppe": group.group_oid})
     db.commit()
-    return groups_out(db, row.id)
+    return groups_out(db, row.id, user)
 
 
 @router.delete("/{software_id}/groups/{group_id}")
@@ -275,7 +286,7 @@ def remove_group(
     follow_groups(db, now_utc(), [row.id])
     _audit(db, request, user, "gruppe_entfernt", row.id, {"gruppe": oid})
     db.commit()
-    return groups_out(db, row.id)
+    return groups_out(db, row.id, user)
 
 
 @router.post("/{software_id}/sync")
@@ -296,7 +307,7 @@ def sync_now(
         raise _unavailable(exc) from exc
     _audit(db, request, user, "abgeglichen", row.id)
     db.commit()
-    return groups_out(db, row.id)
+    return groups_out(db, row.id, user)
 
 
 # --- Kosten je Abteilung ------------------------------------------------------------------

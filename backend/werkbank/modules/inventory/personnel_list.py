@@ -23,6 +23,9 @@ from werkbank.modules.licensing.models import LicPosition, lic_position_packages
 LISTED = "gelistet"
 MISSING = "fehlt"
 OUTSIDE = "ausserhalb"
+# Sperre für alles, was etwas an eine Stelle hängt: hält sie fest, bis es gespeichert ist.
+# Untereinander stören sich diese Zugriffe nicht, nur das Löschen (`usage`) wartet.
+KEEP: dict[str, bool] = {"read": True, "key_share": True}
 
 
 def last_list_at(db: Session) -> datetime | None:
@@ -51,7 +54,10 @@ class Usage:
 
     @property
     def blocker(self) -> str:
-        """Warum die Stelle nicht gelöscht werden kann (leer: kann gelöscht werden)."""
+        """Was das Löschen der Stelle verhindert (leer: kann gelöscht werden).
+
+        Eine Regel für IT-Bestand, Lizenzverwaltung und Personalliste.
+        """
         parts = []
         if self.hardware:
             parts.append("Hardware")
@@ -65,12 +71,38 @@ class Usage:
             parts.append("Zuständigkeiten")
         return ", ".join(parts)
 
+    @property
+    def refusal(self) -> str:
+        """Meldung, wenn jemand die Stelle trotzdem löschen will: was, und wo es sich löst."""
+        places = []
+        if self.hardware or self.workplaces:
+            places.append("Hardware und Arbeitsplätze löst du im IT-Bestand.")
+        if self.packages:
+            places.append("Pakete nimmst du in der Lizenzverwaltung heraus.")
+        if self.responsibilities:
+            places.append("In den Zuständigkeiten trägst du eine andere Stelle ein.")
+        if self.issues:
+            places.append("Ausgaben bleiben als Nachweis, die Stelle bleibt deshalb bestehen.")
+        return " ".join([f"An dieser Stelle hängt noch: {self.blocker}.", *places])
+
 
 def usage(db: Session, ids: set[int]) -> dict[int, Usage]:
-    """Was an den Stellen hängt: Hardware, Arbeitsplätze, Ausgaben, geplante Pakete."""
+    """Was an den Stellen hängt: Hardware, Arbeitsplätze, Ausgaben, Pakete, Zuständigkeiten.
+
+    Sperrt die Stellen samt Lizenz-Teil bis zum Ende der Transaktion und zählt erst danach. Wer
+    gleichzeitig etwas an die Stelle hängt (`KEEP`), ist entweder schon mitgezählt oder wartet und
+    findet die Stelle dann nicht mehr. Reihenfolge der Tabellen wie beim Laden von `LicPosition`.
+    """
     result = {position_id: Usage() for position_id in ids}
     if not ids:
         return result
+    db.execute(
+        select(LicPosition.id)
+        .join(LicPosition.stelle)
+        .where(LicPosition.inventory_position_id.in_(ids))
+        .order_by(LicPosition.id)
+        .with_for_update()
+    )
     for column, name in (
         (InventoryHardware.position_id, "hardware"),
         (InventoryWorkplacePosition.position_id, "workplaces"),

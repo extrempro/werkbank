@@ -318,6 +318,9 @@ def _compute(db: Session) -> list[Deviation]:
             quota = quotas[item.quota_id]
             if quota.package_id is None or quota.package_id not in synced:
                 continue
+            # Gelöschtes Konto: niemand kann es noch in die Gruppe nehmen, es fällt von selbst weg
+            if item.missing_since is not None:
+                continue
             if quota.package_id in groups:
                 continue
             person = item.person_name or item.person_upn or oid

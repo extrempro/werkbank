@@ -4,6 +4,26 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.316.0] – 2026-12-23
+
+### Hinzugefügt
+
+- **Lizenzverwaltung › Kontingente:** Der stündliche Abgleich zieht Name und Anmeldename aus Entra nach. In Entra gelöschte Konten zeigt die Seite mit dem Tag, an dem der Eintrag wegfällt (nach 30 Tagen, wie bei der Software); kommt das Konto zurück, bleibt er. `lic_quota_members.missing_since`, Migration 0165, Audit `lizenzen.kontingent_konten_geloescht`.
+- **Warnung bei doppelt geführter Lizenzgruppe:** Ist eine Entra-Gruppe Paket in der Lizenzverwaltung und Lizenzgruppe einer Software, sagen das beide Seiten. Microsoft-Lizenzen führt M365. Namen aus dem anderen Bereich nur mit Leserecht dort.
+
+### Geändert
+
+- **Stellen löschen folgt überall einer Regel** (IT-Bestand, Lizenzverwaltung, Mehrfachbearbeitung, Personalliste): nur ohne Hardware, Arbeitsplatz, Ausgabe, Lizenzpaket und Zuständigkeit. Die Meldung nennt alles, was noch an der Stelle hängt. Bisher ließ der IT-Bestand Arbeitsplätze und die Lizenzverwaltung Pakete zu.
+- **Ein Verlauf für beide Bereiche:** Ändert die Lizenzverwaltung Besetzung, Bezeichnung, Abteilung, Beschäftigungsgruppe, Notiz oder „Nicht in der Liste erwartet“, steht das auch im IT-Bestand, bei der Besetzung mit alter und neuer Person. Das Audit-Log bleibt ohne Namen.
+
+### Behoben
+
+- Zu lange Texte und ungültige Nummern in der Mehrfachbearbeitung der Stellen ergeben eine Meldung statt eines Serverfehlers.
+
+### Sicherheit
+
+- Nachprüfung mit unabhängigem Prüfer in docs/security/asvs-l2.md (P188–P192).
+
 ## [0.315.1] – 2026-12-23
 
 ### Behoben

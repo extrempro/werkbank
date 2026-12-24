@@ -1,8 +1,9 @@
 """API der Lizenzverwaltung (spec.md, M365, Lizenzverwaltung).
 
 Nur für den Lizenz-Verwalter (`Lizenzen.Verwaltung`). Die Werkbank plant hier und gleicht ab;
-sie schreibt nichts in Entra. Personen auf Stellen sind personenbezogen: Audit und Verlauf
-nennen nur, was sich geändert hat, nicht die Namen.
+sie schreibt nichts in Entra. Personen auf Stellen sind personenbezogen: Audit und der
+Lizenz-Teil des Verlaufs nennen nur, was sich geändert hat. Alte und neue Person stehen im
+gemeinsamen Verlauf der Stelle, den auch der IT-Bestand zeigt.
 """
 
 import re
@@ -15,6 +16,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import InstrumentedAttribute, Session
 
 from werkbank.core.audit import write_audit
+from werkbank.core.bulk import MAX_DB_ID, BulkId
 from werkbank.core.deps import DbDep, require_roles
 from werkbank.core.models import User
 from werkbank.core.roles import Role
@@ -23,7 +25,6 @@ from werkbank.modules.inventory.models import (
     InventoryDepartment,
     InventoryEvent,
     InventoryHardware,
-    InventoryIssue,
     InventoryPosition,
     InventoryWorkplacePosition,
 )
@@ -32,8 +33,14 @@ from werkbank.modules.inventory.people import (
     PeopleFinder,
     get_people_finder,
 )
-from werkbank.modules.inventory.personnel_list import last_list_at, list_status
-from werkbank.modules.inventory.staff import add_staff_event, next_number
+from werkbank.modules.inventory.personnel_list import KEEP, last_list_at, list_status, usage
+from werkbank.modules.inventory.staff import (
+    add_staff_event,
+    next_number,
+    person_label,
+    position_state,
+    record_changes,
+)
 from werkbank.modules.licensing.deviations import compute, record_seen
 from werkbank.modules.licensing.deviations import planned_by_sku as planned_by_sku_of
 from werkbank.modules.licensing.entra import (
@@ -43,6 +50,7 @@ from werkbank.modules.licensing.entra import (
     ordered_services,
     service_group,
 )
+from werkbank.modules.licensing.group_owners import software_of_groups
 from werkbank.modules.licensing.models import (
     LicPackage,
     LicPosition,
@@ -61,18 +69,13 @@ Manager = Annotated[CurrentUser, Depends(require_roles(Role.LICENSE_MANAGER))]
 # Lesen: Lizenz-Leser und Lizenz-Verwalter
 Reader = Annotated[CurrentUser, Depends(require_roles(Role.LICENSE_READER, Role.LICENSE_MANAGER))]
 DirectoryDep = Annotated[LicenseDirectory, Depends(get_directory)]
-PackageId = Annotated[int, Path(ge=1)]
-PositionId = Annotated[int, Path(ge=1)]
+PackageId = Annotated[int, Path(ge=1, le=MAX_DB_ID)]
+PositionId = Annotated[int, Path(ge=1, le=MAX_DB_ID)]
 _OID = re.compile(r"^[0-9a-fA-F-]{36}$")
 _CONTROL = re.compile(r"[\x00-\x1f\x7f]")
-# Felder einer Stelle, deren Änderung im Verlauf steht (ohne Werte bei Personen)
-FIELD_LABELS = {
-    "title": "Stelle",
-    "staff_group": "Beschäftigungsgruppe",
-    "department_id": "Abteilung",
-    "group_label": "Gruppe",
-    "note": "Notiz",
-}
+# Angaben der gemeinsamen Stelle, die auch die Lizenzverwaltung ändert
+SHARED_FIELDS = ("title", "staff_group", "department_id", "note")
+CHANGED_HERE = "In der Lizenzverwaltung geändert"
 
 
 def line(value: str) -> str:
@@ -185,6 +188,8 @@ class GroupHitOut(BaseModel):
     sku_names: list[str]
     # Schon als Paket eingetragen
     used: bool
+    # Software, die diese Gruppe als Lizenzgruppe führt (Warnung: doppelt geführt)
+    software: list[str] = []
 
 
 def _sku_names(db: Session) -> dict[str, str]:
@@ -257,6 +262,7 @@ def search_groups(
         raise _directory_error(exc) from exc
     names = _sku_names(db)
     used = set(db.scalars(select(LicPackage.group_oid)))
+    software = software_of_groups(db, [hit.oid for hit in hits], user)
     hits.sort(key=lambda hit: (not hit.sku_ids, hit.name.lower()))
     return [
         GroupHitOut(
@@ -264,6 +270,7 @@ def search_groups(
             name=hit.name,
             sku_names=[names.get(sku, sku) for sku in hit.sku_ids],
             used=hit.oid in used,
+            software=software.get(hit.oid.lower(), []),
         )
         for hit in hits
     ]
@@ -439,13 +446,13 @@ class PersonIn(BaseModel):
 
 class PositionIn(BaseModel):
     title: str = Field(min_length=1, max_length=120)
-    department_id: int | None = Field(default=None, ge=1)
+    department_id: int | None = Field(default=None, ge=1, le=MAX_DB_ID)
     staff_group: str = Field(default="", max_length=120)
     group_label: str = Field(default="", max_length=40)
     person: PersonIn | None = None
     person_text: str = Field(default="", max_length=200)
     # Geplante Pakete: höchstens ein Basispaket, dazu Zusatzpakete; leer = keine Lizenz
-    package_ids: list[int] = Field(default=[], max_length=20)
+    package_ids: list[BulkId] = Field(default=[], max_length=20)
     note: str = Field(default="", max_length=500)
     # Steht absichtlich nicht in der Personalliste; None: unverändert
     outside_list: bool | None = None
@@ -664,35 +671,29 @@ def packages_label(rows: list[LicPackage]) -> str:
     return ", ".join(row.name for row in ordered)
 
 
-def _apply(db: Session, row: LicPosition, body: PositionIn, user: CurrentUser) -> list[str]:
-    """Übernimmt die Angaben und liefert die Texte für den Verlauf."""
+def _apply(db: Session, row: LicPosition, body: PositionIn) -> list[str]:
+    """Übernimmt die Angaben und liefert die Texte für den Lizenz-Teil des Verlaufs.
+
+    Was der gemeinsamen Stelle gehört (Bezeichnung, Abteilung, Person …), schreibt
+    `record_changes` in deren Verlauf.
+    """
     changes: list[str] = []
-    for name, label in FIELD_LABELS.items():
-        new = getattr(body, name)
-        if getattr(row, name) != new:
-            if row.id is not None:
-                changes.append(f"{label} geändert")
-            setattr(row, name, new)
+    for name in SHARED_FIELDS:
+        setattr(row, name, getattr(body, name))
+    if row.group_label != body.group_label:
+        changes.append("Gruppe geändert")
+        row.group_label = body.group_label
     new_oid = body.person.oid if body.person else None
     if row.person_oid != new_oid or (not new_oid and row.person_text != body.person_text):
-        if row.id is not None:
-            changes.append("Person zugeordnet" if new_oid else "Person entfernt")
         row.person_oid = new_oid
         row.person_name = body.person.name if body.person else ""
         row.person_upn = body.person.upn if body.person else ""
         row.person_text = "" if body.person else body.person_text
-    if body.outside_list is not None and row.stelle.outside_list != body.outside_list:
-        if row.id is not None:
-            changes.append(
-                "Steht nicht in der Personalliste (erwartet)"
-                if body.outside_list
-                else "Wird in der Personalliste erwartet"
-            )
+    if body.outside_list is not None:
         row.stelle.outside_list = body.outside_list
     if row.package_ids != body.package_ids:
         planned = planned_packages(db, body.package_ids)
-        if row.id is not None:
-            changes.append(f"Lizenz geplant: {packages_label(planned)}")
+        changes.append(f"Lizenz geplant: {packages_label(planned)}")
         row.packages = planned
     return changes
 
@@ -729,11 +730,13 @@ def create_position(
     _check_refs(db, body)
     stelle = InventoryPosition(number=next_number(db, "stelle", InventoryPosition), name=body.title)
     row = LicPosition(stelle=stelle)
-    _apply(db, row, body, user)
+    _apply(db, row, body)
     db.add(row)
     db.flush()
     _event(db, row.id, user, f"Stelle angelegt, Lizenz geplant: {packages_label(row.packages)}")
     add_staff_event(db, user, "In der Lizenzverwaltung angelegt", position_id=stelle.id)
+    if stelle.person_oid or stelle.person_text:
+        add_staff_event(db, user, f"Besetzt durch {person_label(stelle)}", position_id=stelle.id)
     _audit(db, request, user, "stelle_angelegt", "stelle", row.id, {"nummer": stelle.number})
     db.commit()
     return _detail(db, row)
@@ -743,15 +746,30 @@ def create_position(
 def update_position(
     request: Request, position_id: PositionId, body: PositionIn, user: Manager, db: DbDep
 ) -> PositionDetailOut:
-    row = db.get(LicPosition, position_id)
+    # Festhalten: Ein gleichzeitiges Löschen wartet und sieht danach, was hier geplant wurde
+    row = db.get(LicPosition, position_id, with_for_update=KEEP)
     if row is None:
         raise _not_found()
     _check_refs(db, body)
-    changes = _apply(db, row, body, user)
+    before = position_state(db, row.stelle)
+    changes = _apply(db, row, body)
     for change in changes:
         _event(db, row.id, user, change)
-    if changes:
-        _audit(db, request, user, "stelle_geaendert", "stelle", row.id, {"aenderungen": changes})
+    shared = record_changes(db, user, row.stelle, before, CHANGED_HERE)
+    if changes or shared:
+        # Audit ohne Namen: nur, welche Angaben sich geändert haben
+        details: dict[str, object] = {
+            "aenderungen": [f"{field} geändert" for field in shared] + changes
+        }
+        _audit(
+            db,
+            request,
+            user,
+            "stelle_geaendert",
+            "stelle",
+            row.id,
+            details,
+        )
     db.commit()
     return _detail(db, row)
 
@@ -769,25 +787,9 @@ def delete_position(
     from werkbank.modules.inventory.position_reviews import forget_positions
 
     forget_positions(db, [stelle_id], user.display_name)
-    in_use = (
-        _count(db, InventoryHardware.position_id, stelle_id)
-        + _count(db, InventoryWorkplacePosition.position_id, stelle_id)
-        + _count(db, InventoryIssue.position_id, stelle_id)
-    )
-    if in_use:
-        raise HTTPException(
-            status_code=409,
-            detail="Die Stelle wird im IT-Bestand genutzt (Hardware, Arbeitsplatz oder "
-            "Ausgabe). Lösch sie dort, wenn sie wegfallen soll.",
-        )
-    from werkbank.modules.responsibilities.service import position_usage
-
-    if position_usage(db, [stelle_id]):
-        raise HTTPException(
-            status_code=409,
-            detail="Die Stelle ist in den Zuständigkeiten eingetragen. Trag dort zuerst eine "
-            "andere Stelle ein.",
-        )
+    used = usage(db, {stelle_id})[stelle_id]
+    if used.blocker:
+        raise HTTPException(status_code=409, detail=used.refusal)
     number = row.number
     db.delete(row.stelle)
     _audit(db, request, user, "stelle_geloescht", "stelle", position_id, {"nummer": number})

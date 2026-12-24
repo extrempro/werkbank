@@ -28,6 +28,7 @@ from werkbank.modules.licensing.entra import (
     SkuPlans,
     get_directory,
 )
+from werkbank.modules.licensing.models import LicPackage
 from werkbank.modules.software.models import Software, SoftwareUser
 from werkbank.modules.software.sync import DELETED_KEEP, refresh
 
@@ -467,3 +468,42 @@ def test_list_export(db: Session) -> None:
     assert response.content[:2] == b"PK"
     nobody = client_for(["Bestand.Reader"], "00000000-0000-0000-0000-0000000000a9")
     assert nobody.post(f"{BASE}/export", json={}, headers=HEADERS).status_code == 403
+
+
+@pytest.mark.db
+def test_license_group_led_in_two_places_is_named(db: Session) -> None:
+    directory = FakeDirectory()
+    both = with_directory(
+        client_for(["Software.Manager", "Lizenzen.Verwaltung"], "sw-doppelt"), directory
+    )
+    sid, _ = setup_software(both)
+    pack = LicPackage(name="E3 doppelt", kind="basis", group_oid=GROUP, group_name="SW-Zeit-Lizenz")
+    db.add(pack)
+    db.commit()
+    try:
+        hits = both.get(f"{BASE}/choices/groups", params={"q": "SW"}).json()
+        named = {hit["oid"]: hit["m365_package"] for hit in hits}
+        assert named.pop(GROUP) == "E3 doppelt" and set(named.values()) <= {None}
+        # Warnen, nicht verbieten
+        added = both.post(f"{BASE}/{sid}/groups", json={"group_oid": GROUP}, headers=HEADERS)
+        assert added.status_code == 201 and added.json()[0]["m365_package"] == "E3 doppelt"
+        # Ohne Leserecht in der Lizenzverwaltung: dass, aber nicht welches Paket
+        only = with_directory(manager(), directory)
+        assert only.get(f"{BASE}/{sid}/groups").json()[0]["m365_package"] == ""
+        # Andere Richtung
+        found = both.get("/api/licensing/groups", params={"q": "SW"}).json()
+        names = {hit["oid"]: hit["software"] for hit in found}
+        assert len(names[GROUP]) == 1 and names[GROUP][0]
+        licence = with_directory(client_for(["Lizenzen.Verwaltung"], "lz-doppelt"), directory)
+        hidden = licence.get("/api/licensing/groups", params={"q": "SW"}).json()
+        assert {hit["oid"]: hit["software"] for hit in hidden}[GROUP] == [""]
+        # Nur Lizenzgruppen zählen, eine Anmeldegruppe ist kein Widerspruch
+        gid = added.json()[0]["id"]
+        sso = both.put(f"{BASE}/{sid}/groups/{gid}", json={"purpose": "sso"}, headers=HEADERS)
+        assert sso.json()[0]["m365_package"] is None
+        found = both.get("/api/licensing/groups", params={"q": "SW"}).json()
+        assert {hit["oid"]: hit["software"] for hit in found}[GROUP] == []
+    finally:
+        db.rollback()
+        db.execute(delete(LicPackage).where(LicPackage.group_oid == GROUP))
+        db.commit()

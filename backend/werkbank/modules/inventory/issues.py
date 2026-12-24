@@ -85,6 +85,7 @@ from werkbank.modules.inventory.models import (
     InventoryRoom,
 )
 from werkbank.modules.inventory.people import PeopleError, PersonLookup, get_person_lookup
+from werkbank.modules.inventory.personnel_list import KEEP
 from werkbank.modules.inventory.places import room_place
 from werkbank.modules.inventory.search import escape_like
 from werkbank.modules.inventory.staff import next_number
@@ -1051,7 +1052,8 @@ def create_issue(
 ) -> IssueOut:
     """Legt die Ausgabe an; die Geräte sind ab jetzt reserviert. Danach: Vorbereitung."""
     oid = body.person_oid.lower()
-    position = db.get(InventoryPosition, body.position_id)
+    # Festhalten, damit sie nicht gleichzeitig gelöscht wird
+    position = db.get(InventoryPosition, body.position_id, with_for_update=KEEP)
     if position is None:
         raise _invalid("Unbekannte Stelle")
     if position.person_oid != oid:

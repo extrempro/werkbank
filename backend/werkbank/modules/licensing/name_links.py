@@ -14,6 +14,7 @@ from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from werkbank.core.bulk import MAX_DB_ID
 from werkbank.core.deps import DbDep, require_roles
 from werkbank.core.roles import Role
 from werkbank.core.sessions import CurrentUser
@@ -80,7 +81,7 @@ def list_links(user: Manager, db: DbDep) -> list[NameLinkOut]:
 
 @router.delete("/{link_id}")
 def delete_link(
-    request: Request, link_id: Annotated[int, Path(ge=1)], user: Manager, db: DbDep
+    request: Request, link_id: Annotated[int, Path(ge=1, le=MAX_DB_ID)], user: Manager, db: DbDep
 ) -> dict[str, bool]:
     item = db.get(LicNameLink, link_id)
     if item is None:

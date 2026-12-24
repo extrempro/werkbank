@@ -12,7 +12,7 @@ from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
-from werkbank.core.bulk import MAX_IDS, BulkPreview, BulkResult, Plan
+from werkbank.core.bulk import MAX_DB_ID, MAX_IDS, BulkPreview, BulkResult, Plan
 from werkbank.core.deps import DbDep, require_roles
 from werkbank.core.people import oid_of, user_oids
 from werkbank.core.sessions import CurrentUser, now_utc
@@ -41,8 +41,8 @@ router = APIRouter(prefix="/api/licensing/accounts")
 
 Reader = Annotated[CurrentUser, Depends(require_roles(*READ_ROLES))]
 Editor = Annotated[CurrentUser, Depends(require_roles(*EDIT_ROLES))]
-AccountId = Annotated[int, Path(ge=1)]
-KindId = Annotated[int, Path(ge=1)]
+AccountId = Annotated[int, Path(ge=1, le=MAX_DB_ID)]
+KindId = Annotated[int, Path(ge=1, le=MAX_DB_ID)]
 STATUS_LABELS = {"offen": "offen", "faellig": "erneut prüfen", "eingeordnet": "eingeordnet"}
 PATTERN_MAX = 20
 
@@ -233,7 +233,7 @@ def account_events(account_id: AccountId, user: Reader, db: DbDep) -> list[Event
 
 
 class ClassifyIn(BaseModel):
-    kind_id: int = Field(ge=1)
+    kind_id: int = Field(ge=1, le=MAX_DB_ID)
     reason: str = Field(min_length=3, max_length=300)
     responsible_oid: str | None = Field(default=None, max_length=36)
     recheck_on: date | None = None
@@ -379,7 +379,7 @@ def search_people(
 class BulkClassify(BaseModel):
     ids: list[int] = Field(min_length=1, max_length=MAX_IDS)
     # Feste Art für alle; leer: je Konto den Vorschlag übernehmen
-    kind_id: int | None = Field(default=None, ge=1)
+    kind_id: int | None = Field(default=None, ge=1, le=MAX_DB_ID)
     reason: str = Field(min_length=3, max_length=300)
     license_wanted: bool = False
 

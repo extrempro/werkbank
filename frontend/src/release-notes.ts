@@ -40,6 +40,32 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.316.0",
+    date: "2026-12-23",
+    summary: "Lizenzverwaltung und IT-Bestand behandeln Stellen jetzt gleich.",
+    sections: [
+      {
+        area: "Stellen (IT-Bestand und Lizenzverwaltung)",
+        entries: [
+          "Ändert jemand in der Lizenzverwaltung die Person oder andere gemeinsame Angaben einer Stelle, siehst du das jetzt auch im Verlauf im IT-Bestand, mit alter und neuer Person.",
+          "Löschen folgt überall derselben Regel: Eine Stelle lässt sich nur löschen, wenn nichts mehr an ihr hängt, also keine Hardware, kein Arbeitsplatz, keine Ausgabe, kein Lizenzpaket und keine Zuständigkeit. Die Meldung sagt dir, was noch fehlt.",
+        ],
+      },
+      {
+        area: "Lizenzverwaltung › Kontingente",
+        entries: [
+          "Namen ziehen automatisch aus Entra nach. Ist ein Konto dort gelöscht, steht das bei der Person, und der Eintrag fällt nach 30 Tagen von selbst weg.",
+        ],
+      },
+      {
+        area: "Pakete und Software",
+        entries: [
+          "Führst du dieselbe Lizenzgruppe in der Lizenzverwaltung und bei einer Software, warnt dich die Werkbank. Microsoft-Lizenzen gehören in die Lizenzverwaltung.",
+        ],
+      },
+    ],
+  },
+  {
     version: "0.315.1",
     date: "2026-12-23",
     summary: "Fehlende Geräte führen nicht mehr zu immer neuen Rückgaben.",

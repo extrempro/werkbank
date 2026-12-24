@@ -734,11 +734,17 @@ function Overview({
             </button>
             <ConfirmButton
               className="button button-secondary"
-              disabled={position.hardware > 0}
-              title={position.hardware > 0 ? "An der Stelle hängt noch Hardware" : undefined}
+              disabled={position.hardware > 0 || position.workplaces > 0}
+              title={
+                position.hardware > 0
+                  ? "An der Stelle hängt noch Hardware"
+                  : position.workplaces > 0
+                    ? "Die Stelle ist noch mit einem Arbeitsplatz verknüpft"
+                    : undefined
+              }
               confirm={{
                 title: `Stelle ${position.name} löschen?`,
-                text: "Verknüpfungen zu Arbeitsplätzen entfallen.",
+                text: "Die Stelle verschwindet aus dem ganzen Stellenplan, also auch aus der Lizenzverwaltung, samt Verlauf. Das geht nur, wenn nichts mehr an ihr hängt: keine Hardware, kein Arbeitsplatz, keine Ausgabe, kein Lizenzpaket und keine Zuständigkeit.",
                 action: "Stelle löschen",
                 danger: true,
               }}

@@ -741,6 +741,22 @@ Geändert: `GET/POST /api/inventory/floors/{id}/rooms/split` (`modules/inventory
 
 **Ohne Fund geprüft:** Dauer, Regeln und Ziel des Scans unverändert; FAIL-Treffer, abgeschnittener Bericht, dreimal kein Bericht und kaum benutzte Sitzung lassen den Job weiter scheitern; kein Artefakt aus dem angemeldeten Scan; Rechte des Workflows unverändert (`contents: read`).
 
+## Nachprüfung vom 23.12.2026 (0.316.0: Stellenplan mit einer Löschregel und einem Verlauf)
+
+Geändert: gemeinsame Löschregel für Stellen (`personnel_list.usage`), gemeinsame Angaben aus der Lizenzverwaltung im Verlauf der Stelle, gelöschte Konten in M365-Kontingenten (`missing_since`, Migration 0165), Hinweis auf doppelt geführte Lizenzgruppen. Geprüft mit Angriffsskripten gegen die Testinstanz (Rollen, Gleichzeitigkeit, Grenzwerte, Abgleich, Migration), dazu unabhängiger Prüfer.
+
+| # | Fund | Schwere | Stand |
+|---|---|---|---|
+| P188 | Löschsperre für Stellen ließ sich mit gleichzeitigen Anfragen umgehen: gerade geplante Pakete oder verknüpfte Arbeitsplätze verschwanden mit der Stelle, Hardware ergab 500 (V2.3, V15.4). | mittel | ✅ Löschen sperrt Stelle und Lizenz-Teil und zählt erst danach; wer etwas anhängt, hält die Stelle fest. 192 parallele Läufe über vier Löschwege ohne 500 und ohne Verlust, Test |
+| P189 | Die Liste der Konten aus Entra wurde ab 20 Seiten still gekürzt; der neue Abgleich hätte die übrigen Personen als gelöscht gewertet (V2.2, V16.5). | niedrig | ✅ Bis 100 Seiten, darüber ein Fehler statt einer gekürzten Liste, der alte Stand bleibt; Test |
+| P190 | Zu große Nummern, Überlängen und Steuerzeichen in Stellen und Mehrfachbearbeitung ergaben 500 (V2.2.1). | niedrig | ✅ 422 mit Meldung; Test |
+| P191 | Der Abgleich der Kontingente brach ab, wenn gleichzeitig jemand eine Person entfernte (V15.4). | niedrig | ✅ Gerade geänderte Einträge überspringt er bis zum nächsten Lauf; Test |
+| P192 | Sehr lange Namen konnten die neue Person im Verlauf abschneiden (V16.2). | Info | ✅ Namen je Seite auf 120 Zeichen gekürzt, Besetzung steht vorn; Test |
+
+**Ohne Fund geprüft:** Lesen und Ändern je Rolle in beiden Bereichen (403 ohne Recht); Name des Pakets bzw. der Software nur mit Leserecht im anderen Bereich, sonst nur die Tatsache; Audit-Log ohne Namen und Anmeldenamen; HTML in Bezeichnung und Name erscheint als Text; fremder, leerer und fehlender Origin 403; Gruppensuche mit Sonderzeichen; leere Antwort aus Entra ändert nichts, zurückgekehrte Konten setzen die Frist zurück; Migration 0165 vor und zurück ohne Verlust von Personen.
+
+**Nicht geprüft:** echte Verbindung zu Entra, Mehrfachaktionen ab 500 Stellen im Hintergrund, Migration mit sehr großen Datenmengen.
+
 ## Nachprüfung vom 23.12.2026 (0.315.1: Rückgabe bei fehlendem Gerät)
 
 Geändert: `issues.py` legt aus dem Abgleich mit Entra keine weitere Rückgabe für Geräte an, die seit Beginn der Inaktivität schon mit „fehlt“ abgeschlossen sind; Stellen mit Ausgabe nennen beim Löschen den Grund. Keine neuen Endpunkte, Rechte oder Daten. Eigene Angriffstests gegen die Testinstanz und unabhängiger Prüfer (Code und Tests zu dieser Änderung). Keine Funde.

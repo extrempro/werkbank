@@ -329,7 +329,8 @@ def test_positions(manager: tuple[TestClient, FakeDirectory], db: Session) -> No
     ):
         assert client.post(f"{BASE}/positions", json=bad, headers=HEADERS).status_code == 422, bad
 
-    # Ändern: Verlauf nennt, was sich geändert hat, ohne Namen von Personen
+    # Ändern: Gemeinsame Angaben stehen mit alter und neuer Person im Verlauf der Stelle, den
+    # auch der IT-Bestand zeigt; der Lizenz-Teil nennt keine Namen
     changed = client.put(
         f"{BASE}/positions/{first['id']}",
         json={
@@ -341,8 +342,23 @@ def test_positions(manager: tuple[TestClient, FakeDirectory], db: Session) -> No
         headers=HEADERS,
     ).json()
     texts = [event["text"] for event in changed["events"]]
-    assert {"Abteilung geändert", "Person entfernt", "Lizenz geplant: F3 full"} <= set(texts)
-    assert not any("Ina" in text for text in texts)
+    shared = (
+        "In der Lizenzverwaltung geändert: Besetzung: Ina Beispiel → unbesetzt; "
+        "Abteilung: Abt Fachgruppe A → Abt Fachgruppe B; Beschäftigungsgruppe geändert"
+    )
+    assert texts.count(shared) == 1 and "Lizenz geplant: F3 full" in texts
+    assert not any("Ina" in e["text"] for e in changed["events"] if e["source"] == "lizenz")
+    reader = client_for(["Bestand.Reader"], "lz-verlauf")
+    seen = reader.get(f"/api/inventory/positions/{first['stelle_id']}").json()["events"]
+    assert seen[0]["text"] == shared
+    assert "Besetzt durch Ina Beispiel" in [event["text"] for event in seen]
+    # Audit ohne Namen
+    entry = db.scalars(
+        select(AuditLog)
+        .where(AuditLog.action == "lizenzen.stelle_geaendert")
+        .order_by(AuditLog.id.desc())
+    ).first()
+    assert entry is not None and "Ina" not in str(entry.details)
     assert changed["person_oid"] is None and changed["person_name"] == ""
     db.expire_all()
     assert db.get(InventoryPosition, first["stelle_id"]).department_id == dept_b  # type: ignore[union-attr]
@@ -375,6 +391,10 @@ def test_positions(manager: tuple[TestClient, FakeDirectory], db: Session) -> No
     assert row["total"] == 2
     assert row["counts"]["Gruppe 2"] == {"Microsoft 365 E3": 1}
 
+    # Geplante Pakete halten die Stelle (eine Regel für beide Bereiche und die Personalliste)
+    held = client.delete(f"{BASE}/positions/{third['id']}", headers=HEADERS)
+    assert held.status_code == 409 and "Lizenzpakete" in held.json()["detail"]
+    client.put(f"{BASE}/positions/{third['id']}", json={"title": "Leitung"}, headers=HEADERS)
     assert client.delete(f"{BASE}/positions/{third['id']}", headers=HEADERS).status_code == 200
     assert client.get(f"{BASE}/positions/{third['id']}").status_code == 404
     assert db.get(InventoryPosition, third["stelle_id"]) is None

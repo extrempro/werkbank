@@ -7,12 +7,25 @@ nicht_moeglich (mit Grund) oder loeschen. Ausgeführt wird nur, was in der Vorsc
 """
 
 from dataclasses import dataclass, field
+from typing import Annotated
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 # Höchstzahl je Anfrage und Zahl der Beispiele in der Vorschau
 MAX_IDS = 5000
 SAMPLES = 10
+# Größte Kennung in der Datenbank (Integer); darüber gäbe es einen Serverfehler statt 422
+MAX_DB_ID = 2_147_483_647
+BulkId = Annotated[int, Field(ge=1, le=MAX_DB_ID)]
+
+
+def db_id(value: str) -> int | None:
+    """Kennung aus einem Textfeld; None, wenn es keine gültige ist."""
+    try:
+        number = int(value)
+    except ValueError:
+        return None
+    return number if 1 <= number <= MAX_DB_ID else None
 
 
 class BulkGroup(BaseModel):

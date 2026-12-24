@@ -5,7 +5,7 @@ eigene Stelle. Personen werden aus Entra
 zugeordnet; die Prüfung (in der Gruppe, Konto aktiv, doppelt) kommt aus dem Abgleich.
 """
 
-from datetime import datetime
+from datetime import date, datetime
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request, Response, status
@@ -13,12 +13,13 @@ from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from werkbank.core.bulk import MAX_IDS, BulkPreview, BulkResult, Plan
+from werkbank.core.bulk import MAX_DB_ID, MAX_IDS, BulkPreview, BulkResult, Plan
 from werkbank.core.deps import DbDep, require_roles
 from werkbank.core.roles import Role
 from werkbank.core.sessions import CurrentUser
 from werkbank.core.xlsx import XLSX_TYPE, Cell, Sheet, workbook
 from werkbank.modules.inventory.models import InventoryDepartment
+from werkbank.modules.licensing.accounts import DELETED_KEEP
 from werkbank.modules.licensing.api import PersonIn, _audit, line
 from werkbank.modules.licensing.deviations import compute
 from werkbank.modules.licensing.models import (
@@ -33,14 +34,14 @@ router = APIRouter(prefix="/api/licensing")
 Manager = Annotated[CurrentUser, Depends(require_roles(Role.LICENSE_MANAGER))]
 # Lesen: Lizenz-Leser und Lizenz-Verwalter
 Reader = Annotated[CurrentUser, Depends(require_roles(Role.LICENSE_READER, Role.LICENSE_MANAGER))]
-QuotaId = Annotated[int, Path(ge=1)]
-DepartmentFilter = Annotated[int | None, Query(ge=1)]
+QuotaId = Annotated[int, Path(ge=1, le=MAX_DB_ID)]
+DepartmentFilter = Annotated[int | None, Query(ge=1, le=MAX_DB_ID)]
 
 
 class QuotaIn(BaseModel):
-    department_id: int = Field(ge=1)
+    department_id: int = Field(ge=1, le=MAX_DB_ID)
     name: str = Field(min_length=1, max_length=120)
-    package_id: int | None = Field(default=None, ge=1)
+    package_id: int | None = Field(default=None, ge=1, le=MAX_DB_ID)
     amount: int = Field(ge=0, le=100000)
     note: str = Field(default="", max_length=300)
     sort: int = Field(default=0, ge=0, le=999)
@@ -69,6 +70,9 @@ class QuotaMemberOut(BaseModel):
     # Ergebnis des Abgleichs: in der Gruppe des Pakets? Konto aktiv?
     in_group: bool | None
     enabled: bool | None
+    # In Entra gelöscht: seit wann es fehlt und wann der Eintrag von selbst wegfällt
+    missing_since: datetime | None = None
+    removed_on: date | None = None
     # Weitere Hinweise (z. B. doppelt, andere Gruppe)
     hints: list[str]
 
@@ -130,6 +134,12 @@ def _quota_out(db: Session, rows: list[LicQuota]) -> list[QuotaOut]:
                             else None
                         ),
                         enabled=enabled.get(member.person_oid),
+                        missing_since=member.missing_since,
+                        removed_on=(
+                            (member.missing_since + DELETED_KEEP).date()
+                            if member.missing_since
+                            else None
+                        ),
                         hints=sorted(
                             {
                                 f"{item.title}: {item.detail}"
@@ -267,7 +277,7 @@ class MemberBulk(BaseModel):
     # Kennungen der Zuordnungen (QuotaMemberOut.id) in diesem Kontingent
     ids: list[int] = Field(min_length=1, max_length=MAX_IDS)
     action: Literal["entfernen", "verschieben"]
-    target_quota_id: int | None = Field(default=None, ge=1)
+    target_quota_id: int | None = Field(default=None, ge=1, le=MAX_DB_ID)
 
 
 def _member_plan(
@@ -407,7 +417,7 @@ def export_quotas(
                     member.name or None,
                     member.upn or None,
                     _yes_no(member.in_group),
-                    _yes_no(member.enabled),
+                    "gelöscht" if member.missing_since else _yes_no(member.enabled),
                     "; ".join(member.hints) or None,
                     member.added_at.date(),
                     member.added_by or None,

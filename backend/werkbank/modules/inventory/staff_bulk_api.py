@@ -20,7 +20,7 @@ from sqlalchemy.orm import Session
 
 from werkbank.config import Settings
 from werkbank.core.audit import write_audit
-from werkbank.core.bulk import MAX_IDS, BulkPreview, BulkResult, Plan
+from werkbank.core.bulk import MAX_IDS, BulkId, BulkPreview, BulkResult, Plan, db_id
 from werkbank.core.bulk_jobs import register_bulk, run_bulk
 from werkbank.core.deps import DbDep, SettingsDep
 from werkbank.core.models import User
@@ -45,20 +45,15 @@ from werkbank.modules.inventory.models import (
     InventoryWorkplace,
     InventoryWorkplacePosition,
 )
+from werkbank.modules.inventory.personnel_list import usage
 from werkbank.modules.inventory.places import room_place
-from werkbank.modules.inventory.staff import (
-    add_staff_event,
-    planned_packages_of,
-    positions_with_issues,
-)
+from werkbank.modules.inventory.staff import add_staff_event
 from werkbank.modules.inventory.sync import OPEN_STATES, STATE_NEW, STATE_WORK
 
 router = APIRouter(prefix="/api/inventory")
 
 MISSING = "Nicht alle gewählten Einträge gibt es noch."
 WITH_HARDWARE = "hat noch Hardware"
-WITH_PACKAGES = "hat geplante Lizenzpakete"
-WITH_ISSUES = "hat Ausgaben"
 CASE_STATES = {STATE_NEW: "neu", STATE_WORK: "in Bearbeitung"}
 
 
@@ -67,10 +62,10 @@ def _invalid(detail: str) -> HTTPException:
 
 
 def _id(value: str, missing: str) -> int:
-    try:
-        return int(value)
-    except ValueError as exc:
-        raise _invalid(missing) from exc
+    number = db_id(value)
+    if number is None:
+        raise _invalid(missing)
+    return number
 
 
 def _audit(
@@ -112,7 +107,7 @@ def _hardware_counts(db: Session, column: str, ids: list[int]) -> dict[int, int]
 
 
 class PositionBulk(BaseModel):
-    ids: list[int] = Field(min_length=1, max_length=MAX_IDS)
+    ids: list[BulkId] = Field(min_length=1, max_length=MAX_IDS)
     action: Literal["setzen", "loeschen"]
     # Abteilung als ID; leer = keine Abteilung
     value: str = Field(default="", max_length=20)
@@ -145,21 +140,10 @@ def _position_plan(
 ) -> tuple[Plan, InventoryDepartment | None]:
     plan = Plan(delete=body.action == "loeschen")
     if body.action == "loeschen":
-        devices = _hardware_counts(db, "position_id", [row.id for row in rows])
-        # Spät importiert: die Zuständigkeiten hängen selbst an den Stellen
-        from werkbank.modules.responsibilities.service import position_usage
-
-        responsible = position_usage(db, [row.id for row in rows])
-        issued = positions_with_issues(db, [row.id for row in rows])
+        used = usage(db, {row.id for row in rows})
         for row in rows:
-            if devices.get(row.id):
-                plan.add_blocked(row.id, WITH_HARDWARE)
-            elif row.id in issued:
-                plan.add_blocked(row.id, WITH_ISSUES)
-            elif planned_packages_of(db, row.id):
-                plan.add_blocked(row.id, WITH_PACKAGES)
-            elif responsible.get(row.id):
-                plan.add_blocked(row.id, "in Zuständigkeiten eingetragen")
+            if used[row.id].blocker:
+                plan.add_blocked(row.id, f"hängt noch: {used[row.id].blocker}")
             else:
                 plan.change.append(row.id)
         return plan, None
@@ -213,18 +197,6 @@ def _apply_positions(
         if row.id not in chosen:
             continue
         if body.action == "loeschen":
-            for workplace_id in db.scalars(
-                select(InventoryWorkplacePosition.workplace_id).where(
-                    InventoryWorkplacePosition.position_id == row.id
-                )
-            ).all():
-                add_staff_event(
-                    db,
-                    user,
-                    f"Stelle entfernt: {position_label(row)} "
-                    "(Stelle gelöscht, Mehrfachbearbeitung)",
-                    workplace_id=workplace_id,
-                )
             db.delete(row)
             continue
         before = names.get(row.department_id, "keine") if row.department_id else "keine"
@@ -259,7 +231,7 @@ WORKPLACE_FIELDS = {"room_id": "Raum", "kit_id": "Vorlage"}
 
 
 class WorkplaceBulk(BaseModel):
-    ids: list[int] = Field(min_length=1, max_length=MAX_IDS)
+    ids: list[BulkId] = Field(min_length=1, max_length=MAX_IDS)
     action: Literal["setzen", "loeschen"]
     field: WorkplaceField | None = None
     # ID als Text; leer = kein Raum bzw. keine Vorlage
@@ -417,7 +389,7 @@ def _apply_workplaces(
 
 
 class CaseBulk(BaseModel):
-    ids: list[int] = Field(min_length=1, max_length=MAX_IDS)
+    ids: list[BulkId] = Field(min_length=1, max_length=MAX_IDS)
     action: Literal["uebernehmen", "status"]
     status: Literal["neu", "arbeit"] | None = None
 

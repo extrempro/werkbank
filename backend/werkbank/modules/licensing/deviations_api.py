@@ -20,6 +20,7 @@ from werkbank.core.deps import DbDep, require_roles
 from werkbank.core.roles import Role
 from werkbank.core.sessions import CurrentUser, now_utc
 from werkbank.modules.inventory.models import InventoryDepartment
+from werkbank.modules.inventory.personnel_list import KEEP
 from werkbank.modules.licensing.api import _audit, _event, line, packages_label
 from werkbank.modules.licensing.deviations import KINDS, Deviation, compute, is_accepted
 from werkbank.modules.licensing.models import (
@@ -275,7 +276,10 @@ def fix(request: Request, body: FixIn, user: Manager, db: DbDep) -> DeviationOut
     chosen = dict(_fixes(ctx, item)).get(body.action)
     if chosen is None or item.position_id is None:
         raise HTTPException(status_code=422, detail="Diese Korrektur passt nicht zur Abweichung.")
-    position = ctx.positions[item.position_id]
+    # Festhalten, damit die Stelle nicht gleichzeitig gelöscht wird
+    position = db.get(LicPosition, item.position_id, with_for_update=KEEP, populate_existing=True)
+    if position is None:
+        raise HTTPException(status_code=404, detail="Die Stelle gibt es nicht mehr.")
     before = packages_label(position.packages) or "keine Lizenz"
     position.packages = [ctx.packs[pid] for pid in chosen]
     after = packages_label(position.packages) or "keine Lizenz"

@@ -50,6 +50,7 @@ import {
   type AccountList,
   type AccountStatus,
 } from "./accountsApi";
+import { formatDate } from "./api";
 import { LicensingHead } from "./shared";
 
 const PAGE = 200;
@@ -75,14 +76,6 @@ const STATUS_PILL: Record<AccountStatus, string> = {
   faellig: "pill pill-info",
   eingeordnet: "pill pill-ok",
 };
-
-function formatDate(iso: string | null): string {
-  if (!iso) {
-    return "";
-  }
-  const [year, month, day] = iso.slice(0, 10).split("-");
-  return `${day}.${month}.${year}`;
-}
 
 function kindLabel(item: Account): string {
   return item.kind_name || "noch nicht eingeordnet";

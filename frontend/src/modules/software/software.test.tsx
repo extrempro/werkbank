@@ -660,6 +660,25 @@ describe("Nutzer & Lizenzen", () => {
     );
   });
 
+  it("sagt, dass M365 eine Lizenzgruppe schon führt", async () => {
+    const other = { ...group, id: 2, name: "SW-Andere" };
+    stubFetch({
+      ...routes(persons),
+      "GET /api/software/4/groups": [
+        { ...group, m365_package: "E3 full" },
+        { ...other, m365_package: "" },
+        { ...other, id: 3, name: "SW-Frei", m365_package: null },
+      ],
+    });
+    await open();
+    const named = (await screen.findByText(/ist sie das Paket „E3 full“/)).closest("li")!;
+    expect(within(named).getByRole("link", { name: "Pakete", hidden: true })).toBeTruthy();
+    // Ohne Leserecht in der Lizenzverwaltung weder Name noch Verweis
+    const hidden = screen.getByText(/ist sie ein Paket\./).closest("li")!;
+    expect(within(hidden).queryByRole("link", { hidden: true })).toBeNull();
+    expect(screen.getAllByText(/Doppelt geführt/)).toHaveLength(2);
+  });
+
   it("zeigt einen Ladefehler statt einer leeren Liste", async () => {
     stubFetch({ "GET /api/software/4": single, "GET /api/software/4/groups": [] });
     render(<SoftwareDetailPage softwareId={4} tab="nutzer" roles={["Software.Manager"]} />);
