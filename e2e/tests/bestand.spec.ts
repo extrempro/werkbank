@@ -1130,3 +1130,95 @@ test("IT-Bestand: Reiter Technik mit Garantie und PSREF, ohne NinjaOne", async (
   ).toBeVisible();
   await expectNoA11yViolations(page);
 });
+
+test("IT-Bestand: Personenwechsel verlangt je Gerät eine Entscheidung", async ({
+  page,
+}, testInfo) => {
+  const stamp = `${testInfo.project.name}-${Date.now()}`.replace(/\s+/g, "-");
+  const headers = { Origin: new URL(BASE_URL).origin };
+  await loginAs(
+    page,
+    ["Bestand.Editor", "Lizenzen.Verwaltung"],
+    "Bernd Bestand",
+  );
+  const person = { oid: crypto.randomUUID(), name: `Pia ${stamp}` };
+  const master = await (
+    await page.request.get("/api/inventory/master-data")
+  ).json();
+  const kind = master.kinds.find(
+    (entry: { name: string }) => entry.name === "Notebook",
+  );
+  const places: { id: number; number: string }[] = [];
+  for (const name of [`Technik ${stamp}`, `Empfang ${stamp}`]) {
+    const response = await page.request.post("/api/inventory/positions", {
+      data: { name, person },
+      headers,
+    });
+    expect(response.ok(), await response.text()).toBe(true);
+    places.push(await response.json());
+  }
+  const [place, second] = places;
+  for (const name of ["Notebook", "Monitor", "Dock"]) {
+    const response = await page.request.post("/api/inventory/hardware", {
+      data: {
+        kind_id: kind.id,
+        name: `${name} ${stamp}`,
+        position_id: place.id,
+      },
+      headers,
+    });
+    expect(response.ok(), await response.text()).toBe(true);
+  }
+
+  await page.goto(`/bestand/stellen/${place.id}`);
+  await page.getByRole("button", { name: "Bearbeiten", exact: true }).click();
+  await expect(page.getByText(/^Geräte von/)).toHaveCount(0);
+  await page.getByRole("button", { name: /ändern: Pia/ }).click();
+  const devices = page.getByRole("group", { name: /^Geräte von Pia/ });
+  await expect(devices.getByRole("combobox")).toHaveCount(3);
+  await expectNoA11yViolations(page);
+
+  // Ohne Wahl lässt sich nicht speichern
+  const save = page.getByRole("button", { name: "Änderungen speichern" });
+  await save.click();
+  await expect(page.getByText("3 Angaben fehlen noch.")).toBeVisible();
+  await expect(
+    devices.getByText("Wähle, was mit diesem Gerät passiert."),
+  ).toHaveCount(3);
+  await devices.getByLabel(/^Notebook/).selectOption("zurueck");
+  await devices.getByLabel(/^Monitor/).selectOption("bleibt");
+  await devices.getByLabel(/^Dock/).selectOption(`mit:${second.id}`);
+  await expectNoA11yViolations(page);
+  await save.click();
+  await expect(save).toHaveCount(0);
+
+  // Rückgabe für die bisherige Person, nur mit dem gewählten Gerät
+  const returns = await (
+    await page.request.get(
+      `/api/inventory/returns?q=${encodeURIComponent(person.name)}`,
+    )
+  ).json();
+  expect(returns.returns).toHaveLength(1);
+  await page.goto(`/bestand/rueckgaben/${returns.returns[0].id}`);
+  await expect(page.getByText(`Notebook ${stamp}`).first()).toBeVisible();
+  await expect(page.getByText(`Monitor ${stamp}`)).toHaveCount(0);
+
+  // Mehrfachbearbeitung in der Lizenzverwaltung fragt genauso
+  await page.goto("/m365/lizenzverwaltung/stellen");
+  await page.getByLabel("Suchen").fill(`Empfang ${stamp}`);
+  await page
+    .getByRole("checkbox", { name: `Empfang ${stamp} auswählen` })
+    .check();
+  await page.getByRole("button", { name: "Bearbeiten", exact: true }).click();
+  const edit = page.getByRole("group", { name: "Mehrere Stellen bearbeiten" });
+  await edit.getByLabel("Feld").selectOption("person_clear");
+  const confirm = edit.getByRole("button", { name: "Vorschau und bestätigen" });
+  await expect(edit.getByLabel(/^Dock/)).toBeVisible();
+  await expect(confirm).toBeDisabled();
+  await edit.getByLabel(/^Dock/).selectOption("zurueck");
+  await confirm.click();
+  await confirmDialog(page, "1 Stelle ändern");
+  await expect(
+    page.getByText("1 Stelle geändert, 0 unverändert."),
+  ).toBeVisible();
+});

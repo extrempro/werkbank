@@ -1,6 +1,7 @@
 import { ApiError, deleteJson, downloadFile, getJson, postJson, putJson } from "../../api";
 import type { BulkDone, BulkPreview } from "../../components/Bulk";
 import type { Person } from "../inventory/api";
+import type { DeviceChoice } from "../inventory/PersonDevices";
 
 const BASE = "/api/licensing";
 
@@ -134,6 +135,8 @@ export interface PositionUpdate {
   note: string;
   /** Steht absichtlich nicht in der Personalliste (z. B. Funktionskonto); fehlt: unverändert */
   outside_list?: boolean;
+  /** Beim Wechsel der Person: was je Gerät im IT-Bestand passiert */
+  devices?: DeviceChoice[];
 }
 
 export interface LicenseSum {
@@ -212,6 +215,8 @@ export interface PositionBulk {
   /** Paket- bzw. Abteilungs-ID als Text (leer: keine Abteilung), Text des Felds oder bei
    * „outside_list“ „ja“ bzw. „nein“ */
   value?: string;
+  /** bei „person_clear“: was je Gerät im IT-Bestand passiert */
+  devices?: DeviceChoice[];
 }
 
 export const previewPositionBulk = (body: PositionBulk): Promise<BulkPreview> =>
@@ -406,15 +411,19 @@ export const caseWithoutAccount = (id: number): Promise<LicenseCase> =>
   postJson(`${BASE}/cases/${id}/ohne-konto`);
 export const setCaseTitle = (id: number, title: string): Promise<LicenseCase> =>
   postJson(`${BASE}/cases/${id}/bezeichnung`, { title });
-export const freeCasePosition = (id: number): Promise<LicenseCase> =>
-  postJson(`${BASE}/cases/${id}/austragen`);
+export const freeCasePosition = (id: number, devices: DeviceChoice[]): Promise<LicenseCase> =>
+  postJson(`${BASE}/cases/${id}/austragen`, { devices });
 export const keepCase = (id: number, reason: string): Promise<LicenseCase> =>
   postJson(`${BASE}/cases/${id}/lassen`, { reason });
-export const previewCaseBulk = (body: {
+export interface CaseBulk {
   ids: number[];
   action: CaseBulkAction;
-}): Promise<BulkPreview> => postJson(`${BASE}/cases/bulk/preview`, body, { quiet: true });
-export const applyCaseBulk = (body: { ids: number[]; action: CaseBulkAction }): Promise<BulkDone> =>
+  /** bei „austragen“: was je Gerät der Person passiert */
+  devices?: DeviceChoice[];
+}
+export const previewCaseBulk = (body: CaseBulk): Promise<BulkPreview> =>
+  postJson(`${BASE}/cases/bulk/preview`, body, { quiet: true });
+export const applyCaseBulk = (body: CaseBulk): Promise<BulkDone> =>
   postJson(`${BASE}/cases/bulk/apply`, body);
 export const exportCases = (status: CaseStatus | "alle", ids?: number[]): Promise<void> =>
   downloadFile(

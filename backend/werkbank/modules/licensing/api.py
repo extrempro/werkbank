@@ -16,7 +16,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import InstrumentedAttribute, Session
 
 from werkbank.core.audit import write_audit
-from werkbank.core.bulk import MAX_DB_ID, BulkId
+from werkbank.core.bulk import MAX_DB_ID, MAX_IDS, BulkId
 from werkbank.core.deps import DbDep, require_roles
 from werkbank.core.models import User
 from werkbank.core.roles import Role
@@ -32,6 +32,13 @@ from werkbank.modules.inventory.people import (
     PeopleError,
     PeopleFinder,
     get_people_finder,
+)
+from werkbank.modules.inventory.person_change import (
+    DeviceChoices,
+    PositionDevices,
+    change_person,
+    devices_of,
+    lock_changes,
 )
 from werkbank.modules.inventory.personnel_list import KEEP, last_list_at, list_status, usage
 from werkbank.modules.inventory.staff import (
@@ -456,6 +463,8 @@ class PositionIn(BaseModel):
     note: str = Field(default="", max_length=500)
     # Steht absichtlich nicht in der Personalliste; None: unverändert
     outside_list: bool | None = None
+    # Beim Wechsel der Person: was je Gerät im IT-Bestand passiert (`person_change`)
+    devices: DeviceChoices = []
 
     @field_validator("title", "staff_group", "group_label", "person_text", "note")
     @classmethod
@@ -742,15 +751,40 @@ def create_position(
     return _detail(db, row)
 
 
+class DevicesIn(BaseModel):
+    ids: list[BulkId] = Field(min_length=1, max_length=MAX_IDS)
+
+
+@router.post("/positions/devices")
+def read_position_devices(body: DevicesIn, user: Manager, db: DbDep) -> list[PositionDevices]:
+    """Geräte an diesen Stellen, über die ein Wechsel der Person entscheidet (nur mit Geräten)."""
+    rows = db.scalars(
+        select(InventoryPosition)
+        .join(LicPosition, LicPosition.inventory_position_id == InventoryPosition.id)
+        .where(LicPosition.id.in_(set(body.ids)))
+        .order_by(InventoryPosition.number)
+    )
+    return devices_of(db, rows)
+
+
 @router.put("/positions/{position_id}")
 def update_position(
     request: Request, position_id: PositionId, body: PositionIn, user: Manager, db: DbDep
 ) -> PositionDetailOut:
+    lock_changes(db)
     # Festhalten: Ein gleichzeitiges Löschen wartet und sieht danach, was hier geplant wurde
     row = db.get(LicPosition, position_id, with_for_update=KEEP)
     if row is None:
         raise _not_found()
     _check_refs(db, body)
+    devices = change_person(
+        db,
+        user,
+        row.stelle,
+        body.person.oid if body.person else None,
+        body.person.name if body.person else body.person_text,
+        body.devices,
+    )
     before = position_state(db, row.stelle)
     changes = _apply(db, row, body)
     for change in changes:
@@ -759,7 +793,8 @@ def update_position(
     if changes or shared:
         # Audit ohne Namen: nur, welche Angaben sich geändert haben
         details: dict[str, object] = {
-            "aenderungen": [f"{field} geändert" for field in shared] + changes
+            "aenderungen": [f"{field} geändert" for field in shared] + changes,
+            **({"geraete": devices} if devices else {}),
         }
         _audit(
             db,

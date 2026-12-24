@@ -21,10 +21,17 @@ import {
 } from "../../navigation";
 import type { ColumnRole } from "../licensing/api";
 import { ColumnTable, ImportSteps, NameLinks } from "../licensing/importParts";
+import {
+  deviceProblems,
+  PersonDevices,
+  toDeviceChoices,
+  type DeviceChoices,
+} from "./PersonDevices";
 import { StaffImportExtras } from "./StaffImportExtras";
 import {
   applyStaffImport,
   fetchCostCenters,
+  leavingPlaces,
   previewStaffImport,
   readStaffList,
   type CostCenter,
@@ -99,6 +106,24 @@ function moveValue(row: StaffRow): string {
     : row.move;
 }
 
+/** Stellen, die eine Person nach den Entscheidungen verlässt. */
+function leavingRefs(
+  check: StaffPreview | null,
+  extras: Record<number, ExtraAction>,
+): PositionRef[] {
+  if (!check) {
+    return [];
+  }
+  return [
+    ...check.rows.filter(relocates).flatMap((row) => row.current),
+    ...check.extra.filter((item) => extras[item.id] === "frei"),
+  ];
+}
+
+function relocates(row: StaffRow): boolean {
+  return row.action === "wechsel" && (row.move === "umsetzen" || row.move === "neu");
+}
+
 function isOpen(row: StaffRow): boolean {
   return (row.action === "wechsel" && row.move === null) || row.action === "auswahl";
 }
@@ -118,6 +143,7 @@ export function StaffImportPage({
   const [people, setPeople] = useState<Record<string, string | null>>({});
   const [moves, setMoves] = useState<Record<string, MoveChoice>>({});
   const [extras, setExtras] = useState<Record<number, ExtraAction>>({});
+  const [deviceChoices, setDeviceChoices] = useState<DeviceChoices>({});
   const [check, setCheck] = useState<StaffPreview | null>(null);
   const [result, setResult] = useState<StaffApplyResult | null>(null);
   const [step, setStep] = useState(1);
@@ -163,6 +189,7 @@ export function StaffImportPage({
         setPeople({});
         setMoves({});
         setExtras({});
+        setDeviceChoices({});
         setStep(2);
       })
       .catch((problem: unknown) => fail(problem, "Die Datei ließ sich nicht lesen."))
@@ -202,6 +229,7 @@ export function StaffImportPage({
     people: Object.entries(chosen).map(([rowId, oid]) => ({ row_id: rowId, oid })),
     moves: Object.values(decided),
     extras: Object.entries(extras).map(([id, action]) => ({ position_id: Number(id), action })),
+    devices: toDeviceChoices(leavingPlaces(leavingRefs(check, extras)), deviceChoices),
   });
 
   const runCostCenters = () => {
@@ -295,6 +323,10 @@ export function StaffImportPage({
   const counts = check?.counts ?? {};
   const open = rows.filter(isOpen).length;
   const openMoves = counts.wechsel_offen ?? 0;
+  const openDevices = deviceProblems(
+    leavingPlaces(leavingRefs(check, extras)),
+    deviceChoices,
+  ).length;
   const needle = search.trim().toLocaleLowerCase("de");
   const shown = rows.filter(
     (row) =>
@@ -573,6 +605,8 @@ export function StaffImportPage({
                       busy={busy}
                       onPerson={(value) => choosePerson(row, value)}
                       onMove={(value) => chooseMove(row, value)}
+                      devices={deviceChoices}
+                      onDevices={setDeviceChoices}
                     />
                   ))}
                 </tbody>
@@ -598,11 +632,19 @@ export function StaffImportPage({
             choices={extras}
             busy={busy}
             onChange={setExtras}
+            deviceChoices={deviceChoices}
+            onDevices={setDeviceChoices}
           />
           {openMoves > 0 && (
             <p className="hint-box hint-warn">
               Noch {openMoves} Wechsel offen. Entscheide bei jedem, was passieren soll; erst dann
               lässt sich der Abgleich übernehmen.
+            </p>
+          )}
+          {openDevices > 0 && (
+            <p className="hint-box hint-warn">
+              Noch {openDevices} {openDevices === 1 ? "Gerät" : "Geräte"} offen: Wähle bei jedem, ob
+              es zurückkommt, an der Stelle bleibt oder mitgeht.
             </p>
           )}
           <div className="actions lz-import-actions">
@@ -611,7 +653,7 @@ export function StaffImportPage({
             </button>
             <ConfirmButton
               className="button button-primary"
-              disabled={busy || openMoves > 0 || Boolean(check.people_error)}
+              disabled={busy || openMoves > 0 || openDevices > 0 || Boolean(check.people_error)}
               confirm={{
                 title: "Abgleich übernehmen?",
                 text: [
@@ -624,7 +666,7 @@ export function StaffImportPage({
                     ? `${counts.auswahl} nicht eindeutige Zeilen werden weggelassen.`
                     : "",
                   extraText(extras),
-                  "Geräte bleiben an ihren Stellen.",
+                  "Geräte gehen den Weg, den du gewählt hast; alle anderen bleiben an ihren Stellen.",
                 ]
                   .filter(Boolean)
                   .join(" "),
@@ -667,11 +709,10 @@ export function StaffImportPage({
               .
             </p>
           )}
-          {result.hardware_left > 0 && (
-            <p className="hint-box hint-warn">
-              An verlassenen Stellen hängen noch {result.hardware_left}{" "}
-              {result.hardware_left === 1 ? "Gerät" : "Geräte"}. Häng sie bei Bedarf an der Stelle
-              um oder leg eine Rückgabe an.
+          {result.devices_back + result.devices_kept + result.devices_moved > 0 && (
+            <p>
+              Geräte an verlassenen Stellen: {result.devices_back} in einer Rückgabe,{" "}
+              {result.devices_kept} geblieben, {result.devices_moved} mitgegangen.
             </p>
           )}
           <div className="actions">
@@ -690,6 +731,7 @@ export function StaffImportPage({
                 setPeople({});
                 setMoves({});
                 setExtras({});
+                setDeviceChoices({});
                 setStep(1);
               }}
             >
@@ -851,11 +893,15 @@ function StaffPreviewRow({
   busy,
   onPerson,
   onMove,
+  devices,
+  onDevices,
 }: {
   row: StaffRow;
   busy: boolean;
   onPerson: (value: string) => void;
   onMove: (value: string) => void;
+  devices: DeviceChoices;
+  onDevices: (next: DeviceChoices) => void;
 }) {
   const who = row.name || "unbesetzt";
   return (
@@ -945,11 +991,15 @@ function StaffPreviewRow({
         ) : (
           "–"
         )}
-        {row.action === "wechsel" &&
-          (row.move === "umsetzen" || row.move === "neu") &&
-          row.current.some((position) => position.hardware > 0) && (
-            <span className="fg-sub">Geräte bleiben an der bisherigen Stelle.</span>
-          )}
+        {relocates(row) && (
+          <PersonDevices
+            places={leavingPlaces(row.current)}
+            choices={devices}
+            onChange={onDevices}
+            moving
+            disabled={busy}
+          />
+        )}
       </td>
     </tr>
   );

@@ -70,6 +70,13 @@ from werkbank.modules.inventory.people import (
     PeopleFinder,
     get_people_finder,
 )
+from werkbank.modules.inventory.person_change import (
+    DeviceChoices,
+    PositionDevices,
+    change_person,
+    devices_of,
+    lock_changes,
+)
 from werkbank.modules.inventory.personnel_list import last_list_at, list_status, usage
 from werkbank.modules.inventory.places import room_place
 
@@ -165,6 +172,8 @@ class PositionIn(BaseModel):
     note: str = Field(default="", max_length=500)
     # Steht absichtlich nicht in der Personalliste; None: unverändert
     outside_list: bool | None = None
+    # Beim Wechsel der Person: was je Gerät passiert (`person_change`)
+    devices: DeviceChoices = []
 
     @field_validator("name", "note", "staff_group", "person_text")
     @classmethod
@@ -655,7 +664,11 @@ def _pool_counts(db: Session) -> dict[int, int]:
 
 
 def position_out(db: Session, row: InventoryPosition) -> PositionOut:
-    summary = position_summaries(db, row.id)[0]
+    found = position_summaries(db, row.id)
+    if not found:
+        # Gleichzeitig gelöscht: Gespeichert war die Änderung, die Stelle gibt es nicht mehr
+        raise _not_found()
+    summary = found[0]
     places = _places(db)
     workplaces = db.scalars(
         select(InventoryWorkplace)
@@ -1087,8 +1100,17 @@ def read_position(position_id: ObjectId, user: Reader, db: DbDep) -> PositionOut
 def update_position(
     request: Request, position_id: ObjectId, body: PositionIn, user: Editor, db: DbDep
 ) -> PositionOut:
+    lock_changes(db)
     row = _position(db, position_id)
     department = _department(db, body.department_id)
+    devices = change_person(
+        db,
+        user,
+        row,
+        body.person.oid if body.person else None,
+        body.person.name if body.person else body.person_text,
+        body.devices,
+    )
     before = _position_details(row)
     state = position_state(db, row)
     if body.outside_list is not None:
@@ -1110,11 +1132,21 @@ def update_position(
             "stelle_geaendert",
             "stelle",
             row.id,
-            {"vorher": before, "nachher": _position_details(row)},
+            {
+                "vorher": before,
+                "nachher": _position_details(row),
+                **({"geraete": devices} if devices else {}),
+            },
         )
     db.commit()
     db.refresh(row)
     return position_out(db, row)
+
+
+@router.get("/positions/{position_id}/devices")
+def read_position_devices(position_id: ObjectId, user: Reader, db: DbDep) -> PositionDevices | None:
+    """Geräte der Person an der Stelle, über die ein Wechsel entscheidet; None: keine."""
+    return next(iter(devices_of(db, [_position(db, position_id)])), None)
 
 
 @router.delete("/positions/{position_id}")

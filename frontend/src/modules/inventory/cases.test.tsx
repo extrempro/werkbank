@@ -374,6 +374,7 @@ describe("Vorgänge: Person nicht mehr aktiv", () => {
     const calls = stubFetch({
       ...routes,
       "GET /api/inventory/cases/9": personCase,
+      "GET /api/inventory/positions/4/devices": null,
       "GET /api/inventory/people": [{ oid: next, name: "Nils Nachfolge", upn: "nils@example.com" }],
       "POST /api/inventory/cases/9/decide": { ...personCase, status: "fertig" },
     });
@@ -382,6 +383,13 @@ describe("Vorgänge: Person nicht mehr aktiv", () => {
     expect(screen.getByRole("link", { name: /ST-004 Sachbearbeitung/ })).toBeTruthy();
     expect(screen.queryByRole("button", { name: /^Geklärt/ })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: /^Neue Person eintragen/ }));
+    // Erst wenn die Geräte der Person bekannt sind, geht es weiter
+    await vi.waitFor(() =>
+      expect(
+        screen.getByRole<HTMLButtonElement>("button", { name: "Übernehmen und abschließen" })
+          .disabled,
+      ).toBe(false),
+    );
     fireEvent.click(screen.getByRole("button", { name: "Übernehmen und abschließen" }));
     expect((await screen.findByRole("alert")).textContent).toContain("neue Person");
     fireEvent.change(screen.getByRole("combobox", { name: "Neue Person" }), {

@@ -296,7 +296,11 @@ def test_device_missing_for_one_person_counts_for_the_next(db: Session) -> None:
 
     # Die Stelle bekommt eine neue Person; das Gerät ist wieder da und fällt mit ihr an
     after = {"oid": other, "name": "Tom Muster", "upn": "tom@example.com"}
-    client.put(f"{url}/{place['id']}", json={**body, "person": after}, headers=HEADERS)
+    stays = [{"hardware_id": device, "person_oid": OID, "action": "bleibt"}]
+    changed = client.put(
+        f"{url}/{place['id']}", json={**body, "person": after, "devices": stays}, headers=HEADERS
+    )
+    assert changed.status_code == 200, changed.text
     entra.people[other] = person(other, "Tom Muster", "tom@example.com", enabled=False)
     sync(db, entra)
     assert _returned_devices(db) == [[device], [device]]

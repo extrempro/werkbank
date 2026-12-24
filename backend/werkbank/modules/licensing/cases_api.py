@@ -5,6 +5,7 @@ weg ist (Person verknüpft, Stelle frei, Bezeichnung geändert); das prüft jede
 Audit und Verlauf nennen nur, was entschieden wurde, keine Namen.
 """
 
+from collections.abc import Collection
 from datetime import UTC, datetime
 from typing import Annotated, Literal
 
@@ -15,7 +16,7 @@ from sqlalchemy.orm import Session
 
 from werkbank.config import Settings
 from werkbank.core.audit import write_audit
-from werkbank.core.bulk import MAX_DB_ID, MAX_IDS, BulkPreview, BulkResult
+from werkbank.core.bulk import MAX_DB_ID, MAX_IDS, BulkId, BulkPreview, BulkResult
 from werkbank.core.bulk import Plan as BulkPlan
 from werkbank.core.bulk_jobs import register_bulk, run_bulk
 from werkbank.core.deps import DbDep, SettingsDep, require_roles
@@ -23,6 +24,14 @@ from werkbank.core.roles import Role
 from werkbank.core.sessions import CurrentUser
 from werkbank.core.xlsx import XLSX_TYPE, Cell, Sheet, workbook
 from werkbank.modules.inventory.models import InventoryDepartment, InventoryPosition
+from werkbank.modules.inventory.person_change import (
+    DEVICES_OPEN,
+    DeviceChoice,
+    DeviceChoices,
+    change_person,
+    lock_changes,
+    undecided,
+)
 from werkbank.modules.inventory.personnel_list import KEEP
 from werkbank.modules.inventory.staff import position_state, record_changes
 from werkbank.modules.licensing.api import CHANGED_HERE, PersonIn, _audit, _event, line
@@ -222,7 +231,15 @@ def link_person(
     request: Request, case_id: CaseId, body: PersonIn, user: Manager, db: DbDep
 ) -> CaseOut:
     """Person aus Entra mit der Stelle verknüpfen (der Name als Text entfällt)."""
+    lock_changes(db)
     case, position = _open(db, case_id, KIND_PERSON)
+    if position.person_oid and position.person_oid != body.oid:
+        # Der Vorgang meint den Namen als Text; ein Konto wechselt man an der Stelle
+        raise HTTPException(
+            status_code=409,
+            detail=f"Auf der Stelle steht inzwischen {position.person_name}. "
+            "Ändere die Person direkt an der Stelle.",
+        )
     other = db.scalar(
         select(InventoryPosition).where(
             InventoryPosition.person_oid == body.oid,
@@ -292,7 +309,19 @@ def set_title(
     )
 
 
-def _free(db: Session, user: CurrentUser, position: LicPosition) -> None:
+class DevicesIn(BaseModel):
+    # Was je Gerät der Person im IT-Bestand passiert (`person_change`)
+    devices: DeviceChoices = []
+
+
+def _free(
+    db: Session,
+    user: CurrentUser,
+    position: LicPosition,
+    devices: list[DeviceChoice],
+    leaving: Collection[int] = (),
+) -> None:
+    change_person(db, user, position.stelle, None, "", devices, leaving=leaving)
     before = position_state(db, position.stelle)
     position.person_oid = None
     position.person_name = ""
@@ -302,10 +331,17 @@ def _free(db: Session, user: CurrentUser, position: LicPosition) -> None:
 
 
 @router.post("/{case_id}/austragen")
-def free_position(request: Request, case_id: CaseId, user: Manager, db: DbDep) -> CaseOut:
+def free_position(
+    request: Request,
+    case_id: CaseId,
+    user: Manager,
+    db: DbDep,
+    body: DevicesIn | None = None,
+) -> CaseOut:
     """Person von der Stelle nehmen; die Stelle bleibt mit ihren Paketen (frei)."""
+    lock_changes(db)
     case, position = _open(db, case_id, KIND_MISSING)
-    _free(db, user, position)
+    _free(db, user, position, body.devices if body else [])
     return _done(db, request, user, case, position, "Person ausgetragen, Stelle frei", "austragen")
 
 
@@ -341,8 +377,10 @@ BULK_ACTIONS = {
 
 
 class CaseBulk(BaseModel):
-    ids: list[int] = Field(min_length=1, max_length=MAX_IDS)
+    ids: list[BulkId] = Field(min_length=1, max_length=MAX_IDS)
     action: Literal["bezeichnung_behalten", "ohne_konto", "lassen", "austragen"]
+    # bei „austragen“: was je Gerät der Person passiert
+    devices: DeviceChoices = []
 
 
 def _bulk_plan(db: Session, body: CaseBulk) -> tuple[BulkPlan, list[tuple[LicCase, LicPosition]]]:
@@ -356,12 +394,19 @@ def _bulk_plan(db: Session, body: CaseBulk) -> tuple[BulkPlan, list[tuple[LicCas
         raise HTTPException(status_code=422, detail="Nicht alle Vorgänge gibt es noch.")
     kind, after = BULK_ACTIONS[body.action]
     plan = BulkPlan()
+    open_devices = (
+        undecided(db, [position.stelle for _, position in rows], body.devices)
+        if body.action == "austragen"
+        else {}
+    )
     chosen: list[tuple[LicCase, LicPosition]] = []
     for case, position in rows:
         if case.status != "offen":
             plan.same.append(case.id)
         elif case.kind != kind:
             plan.add_blocked(case.id, f"passt nicht zu „{KIND_LABELS.get(case.kind, '')}“")
+        elif position.inventory_position_id in open_devices:
+            plan.add_blocked(case.id, DEVICES_OPEN)
         else:
             plan.add_change(case.id, position.title, KIND_LABELS[case.kind], after)
             chosen.append((case, position))
@@ -378,6 +423,8 @@ def bulk_preview(body: CaseBulk, user: Manager, db: DbDep) -> BulkPreview:
 def bulk_apply(
     request: Request, body: CaseBulk, user: Manager, db: DbDep, settings: SettingsDep
 ) -> BulkResult:
+    if body.action == "austragen":
+        lock_changes(db)
     plan, _ = _bulk_plan(db, body)
     ip = request.client.host if request.client else None
     return run_bulk(db, settings, "lizenzen.vorgaenge", user, body, ip, plan)
@@ -393,11 +440,14 @@ def bulk_apply(
 def _bulk_run(
     db: Session, settings: Settings, user: CurrentUser, body: CaseBulk, ip: str | None
 ) -> BulkResult:
+    if body.action == "austragen":
+        lock_changes(db)
     plan, chosen = _bulk_plan(db, body)
     _, resolution = BULK_ACTIONS[body.action]
+    leaving = {position.inventory_position_id for _, position in chosen}
     for case, position in chosen:
         if body.action == "austragen":
-            _free(db, user, position)
+            _free(db, user, position, body.devices, leaving)
         close_case(case, user.display_name, resolution)
         _event(
             db,
@@ -421,7 +471,7 @@ def _bulk_run(
 
 
 class ExportIn(BaseModel):
-    ids: list[int] | None = Field(default=None, max_length=MAX_IDS)
+    ids: list[BulkId] | None = Field(default=None, max_length=MAX_IDS)
     status: Literal["offen", "erledigt", "alle"] = "offen"
 
 

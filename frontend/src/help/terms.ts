@@ -159,6 +159,11 @@ export const HELP = {
     text: "Stellen, die in der Liste nicht vorkommen: mit Konto, nur mit Namen oder frei. Du kannst sie lassen, die Person entfernen, sie löschen oder als „nicht in der Liste erwartet“ markieren, etwa Funktionskonten.",
     topic: ["m365", "stellenplan"],
   },
+  "stellenplan.personenwechsel": {
+    term: "Geräte beim Personenwechsel",
+    text: "Geräte hängen an der Stelle. Wechselt oder geht die Person, wählst du je Gerät: zurückgeben (legt sofort eine Rückgabe an), hier lassen oder zu einer anderen Stelle der Person mitgeben.",
+    topic: ["it-bestand", "stellen"],
+  },
   "stellenplan.zusammenfuehrung": {
     term: "Zusammenführung prüfen",
     text: "Hier stehen doppelte Stellen und andere Fragen zum Stellenplan. Beim Zusammenführen wandern Geräte, Arbeitsplätze und Pakete mit; gelöscht wird nur die Stelle, die in der anderen aufgeht.",

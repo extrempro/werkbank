@@ -57,6 +57,7 @@ from werkbank.modules.inventory.api import (
     _audit,
     add_event,
     client_ip,
+    position_label,
     single_line,
 )
 from werkbank.modules.inventory.loans import (
@@ -85,6 +86,7 @@ from werkbank.modules.inventory.models import (
     InventoryRoom,
 )
 from werkbank.modules.inventory.people import PeopleError, PersonLookup, get_person_lookup
+from werkbank.modules.inventory.person_change import in_return, lock_changes
 from werkbank.modules.inventory.personnel_list import KEEP
 from werkbank.modules.inventory.places import room_place
 from werkbank.modules.inventory.search import escape_like
@@ -1629,9 +1631,13 @@ def _room_label(db: Session, room_id: int | None) -> str:
     return ", ".join(part for part in (place.room, place.floor, place.site) if part)
 
 
-def _person_devices(db: Session, oid: str) -> list[tuple[int, int | None, int | None]]:
+# (Gerät, Stelle, Verleih): woher ein Gerät einer Rückgabe kommt
+DeviceOrigin = tuple[int, int | None, int | None]
+
+
+def _person_devices(db: Session, oid: str) -> list[DeviceOrigin]:
     """(Gerät, Stelle, Verleih) aller Geräte der Person an Stellen und aus offenen Verleihen."""
-    found: list[tuple[int, int | None, int | None]] = []
+    found: list[DeviceOrigin] = []
     positions = select(InventoryPosition.id).where(InventoryPosition.person_oid == oid)
     for device_id, position_id in db.execute(
         select(InventoryHardware.id, InventoryHardware.position_id)
@@ -1655,10 +1661,12 @@ def _person_devices(db: Session, oid: str) -> list[tuple[int, int | None, int | 
 
 
 def open_return(db: Session, oid: str) -> InventoryReturn | None:
+    """Offene Rückgabe der Person (höchstens eine, siehe `lock_changes`)."""
     return db.scalars(
         select(InventoryReturn)
         .where(InventoryReturn.person_oid == oid, InventoryReturn.state == RETURN_OPEN)
         .limit(1)
+        .execution_options(populate_existing=True)
     ).first()
 
 
@@ -1688,9 +1696,40 @@ def create_return(
     skip: set[int] | None = None,
 ) -> InventoryReturn | None:
     """Neue Rückgabe mit allen Geräten der Person (ohne ``skip``); None, wenn keine bleibt."""
-    devices = [entry for entry in _person_devices(db, oid) if entry[0] not in (skip or set())]
+    devices = _open_devices(db, oid, skip)
     if not devices:
         return None
+    return _new_return(db, oid, name, reason, user, devices)
+
+
+def _open_devices(db: Session, oid: str, skip: set[int] | None = None) -> list[DeviceOrigin]:
+    """Geräte der Person, die noch in keiner offenen Rückgabe stehen (auch keiner fremden:
+    Nach einem Personenwechsel hängt ein Gerät bis zum Abschluss noch an der Stelle)."""
+    found = _person_devices(db, oid)
+    taken = set(in_return(db, [entry[0] for entry in found])) | (skip or set())
+    return [entry for entry in found if entry[0] not in taken]
+
+
+def return_devices(
+    db: Session, oid: str, name: str, user: CurrentUser | None, devices: list[DeviceOrigin]
+) -> InventoryReturn:
+    """Rückgabe genau dieser Geräte: in die offene der Person oder in eine neue."""
+    lock_changes(db)
+    row = open_return(db, oid)
+    if row is None:
+        return _new_return(db, oid, name, REASON_MANUAL, user, devices)
+    _add_items(db, row, user, devices, f"Rückgabe {row.number} ergänzt")
+    return row
+
+
+def _new_return(
+    db: Session,
+    oid: str,
+    name: str,
+    reason: str,
+    user: CurrentUser | None,
+    devices: list[DeviceOrigin],
+) -> InventoryReturn:
     row = InventoryReturn(
         number=next_number(db, "rueckgabe", InventoryReturn),
         person_oid=oid,
@@ -1700,25 +1739,50 @@ def create_return(
     )
     db.add(row)
     db.flush()
+    _add_items(db, row, user, devices, f"Rückgabe {row.number} angelegt")
+    return row
+
+
+def _add_items(
+    db: Session,
+    row: InventoryReturn,
+    user: CurrentUser | None,
+    devices: list[DeviceOrigin],
+    text: str,
+) -> None:
+    known = {item.hardware_id: item for item in _return_items(db, row.id)}
     for device_id, position_id, loan_id in devices:
+        item = known.get(device_id)
+        if item is not None:
+            # Inzwischen umgehängt: dieselbe Zeile, jetzt mit der neuen Herkunft und wieder offen
+            item.position_id, item.loan_id, item.state = position_id, loan_id, ITEM_OPEN
+            add_event(db, device_id, user, text)
+            continue
         db.add(
             InventoryReturnItem(
                 return_id=row.id, hardware_id=device_id, position_id=position_id, loan_id=loan_id
             )
         )
-        add_event(db, device_id, user, f"Rückgabe {row.number} angelegt")
-    return row
+        add_event(db, device_id, user, text)
+    db.flush()
 
 
 def ensure_exit_return(db: Session, oid: str, name: str, since: datetime | None = None) -> bool:
-    """Aus dem Abgleich mit Entra: Rückgabe anlegen, wenn noch keine offen ist.
+    """Aus dem Abgleich mit Entra: Rückgabe anlegen oder die offene ergänzen.
+
+    Eine offene Rückgabe aus einem Personenwechsel enthält nur die dort gewählten Geräte; geht
+    die Person danach ganz, kommen die übrigen dazu. True, wenn eine neue entstand.
 
     ``since``: Beginn der Inaktivität. Was seitdem bei einer Rückgabe fehlte, ist entschieden
     und kommt nicht noch einmal; sonst entstünde mit jedem Abgleich eine neue Rückgabe.
     """
-    if open_return(db, oid) is not None:
-        return False
+    lock_changes(db)
     skip = _missing_since(db, oid, since) if since is not None else None
+    running = open_return(db, oid)
+    if running is not None:
+        devices = _open_devices(db, oid, skip)
+        _add_items(db, running, None, devices, f"Rückgabe {running.number} ergänzt")
+        return False
     return create_return(db, oid, name, REASON_EXIT, None, skip=skip) is not None
 
 
@@ -1785,6 +1849,7 @@ def start_return(
     request: Request, body: ReturnIn, user: Editor, access: AccessDep, db: DbDep
 ) -> ReturnOut:
     """Rückgabe von Hand, ausgehend von einer Stelle: alle Geräte der Person dort."""
+    lock_changes(db)
     position = db.get(InventoryPosition, body.position_id)
     if position is None:
         raise _invalid("Unbekannte Stelle")
@@ -1792,8 +1857,14 @@ def start_return(
         raise _conflict("An dieser Stelle ist niemand eingetragen.")
     existing = open_return(db, position.person_oid)
     if existing is not None:
-        raise _conflict(f"Für diese Person läuft schon die Rückgabe {existing.number}.")
-    row = create_return(db, position.person_oid, position.person_name, REASON_MANUAL, user)
+        # Aus einem Personenwechsel: enthält nur die dort gewählten Geräte, der Rest kommt dazu
+        rest = _open_devices(db, position.person_oid)
+        if not rest:
+            raise _conflict(f"Für diese Person läuft schon die Rückgabe {existing.number}.")
+        _add_items(db, existing, user, rest, f"Rückgabe {existing.number} ergänzt")
+    row = existing or create_return(
+        db, position.person_oid, position.person_name, REASON_MANUAL, user
+    )
     if row is None:
         raise _conflict("Die Person hat keine Geräte im IT-Bestand.")
     if body.ticket_number is not None:
@@ -1854,6 +1925,8 @@ def update_return_item(
 @router.post("/returns/{return_id}/complete")
 def complete_return(request: Request, return_id: ObjectId, user: Editor, db: DbDep) -> ReturnOut:
     """Schließt ab: Zurückgegebene Geräte werden frei bzw. der Verleih zurückgetragen."""
+    # Kein Personenwechsel zwischendurch: Er entscheidet, wer an der Stelle steht
+    lock_changes(db)
     row = _return(db, return_id)
     if row.state != RETURN_OPEN:
         raise _conflict("Die Rückgabe ist schon abgeschlossen.")
@@ -1869,7 +1942,17 @@ def complete_return(request: Request, return_id: ObjectId, user: Editor, db: DbD
         if device is None:
             continue
         if item.state == ITEM_MISSING:
-            add_event(db, device.id, user, f"Bei Rückgabe {row.number} nicht zurückgegeben")
+            text = f"Bei Rückgabe {row.number} nicht zurückgegeben"
+            holder = db.get(InventoryPosition, item.position_id) if item.position_id else None
+            if (
+                holder is not None
+                and device.position_id == holder.id
+                and holder.person_oid != row.person_oid
+            ):
+                # Die Stelle ist frei oder neu besetzt: Das Gerät hat die Nachfolge nie bekommen
+                device.position_id = None
+                text += f", nicht mehr an {position_label(holder)}"
+            add_event(db, device.id, user, text)
             continue
         if item.position_id is not None and device.position_id == item.position_id:
             device.position_id = None

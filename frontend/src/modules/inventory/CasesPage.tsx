@@ -1,4 +1,4 @@
-import { Field } from "../../components/Field";
+import { ErrorSummary, Field, type Problem } from "../../components/Field";
 import { useEffect, useId, useState, type FormEvent } from "react";
 import { PersonName } from "../../components/PersonName";
 import { rowLink } from "../../components/rowLink";
@@ -13,6 +13,13 @@ import {
 } from "../../components/ReviewSheet";
 import { MoreButton, useDebounced, usePagedList } from "./paged";
 import { EventList } from "./parts";
+import {
+  deviceProblems,
+  DevicesError,
+  devicesPart,
+  PersonDevices,
+  useLeavingDevices,
+} from "./PersonDevices";
 import { PersonPicker } from "./PersonPicker";
 import {
   addCaseNote,
@@ -160,6 +167,14 @@ function DecisionForm({ entry, onDone }: { entry: Case; onDone: (next: Case) => 
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [ask, confirmDialog] = useConfirm();
+  const [problems, setProblems] = useState<Problem[]>([]);
+  // Die Person verlässt die Stelle: je Gerät entscheiden
+  const placeId = entry.facts.position_id;
+  const leaving = useLeavingDevices(
+    entry.kind === "person_inaktiv" && placeId && (choice === "frei" || choice === "nachfolge")
+      ? { area: "bestand", ids: [placeId] }
+      : null,
+  );
 
   const onSubmit = (event: FormEvent) => {
     event.preventDefault();
@@ -204,6 +219,12 @@ function DecisionForm({ entry, onDone }: { entry: Case; onDone: (next: Case) => 
       }
       body.due_on = dueOn;
     }
+    const missing = deviceProblems(leaving.places, leaving.choices);
+    setProblems(missing);
+    if (missing.length > 0) {
+      return;
+    }
+    Object.assign(body, devicesPart(leaving.places, leaving.choices));
     const option = options.find((item) => item.id === choice);
     setError(null);
     ask(
@@ -216,6 +237,7 @@ function DecisionForm({ entry, onDone }: { entry: Case; onDone: (next: Case) => 
         setBusy(true);
         return decideCase(entry.id, body).then(onDone, (problem: unknown) => {
           setError(errorText(problem, "Die Entscheidung konnte nicht gespeichert werden."));
+          leaving.reload();
           setBusy(false);
         });
       },
@@ -228,6 +250,7 @@ function DecisionForm({ entry, onDone }: { entry: Case; onDone: (next: Case) => 
     setChoice(id);
     setInfo(null);
     setError(null);
+    setProblems([]);
     if (id === "gleich" && entry.hint) {
       const hint = entry.hint;
       setTarget({
@@ -341,6 +364,14 @@ function DecisionForm({ entry, onDone }: { entry: Case; onDone: (next: Case) => 
           hint="Person aus Entra."
         />
       )}
+      <ErrorSummary problems={problems} />
+      <PersonDevices
+        places={leaving.places}
+        choices={leaving.choices}
+        onChange={leaving.setChoices}
+        successor={choice === "nachfolge" ? (person?.name ?? "die neue Person") : ""}
+        problems={problems}
+      />
       {choice === "verlaengert" && (
         <Field label="Neues Rückgabedatum">
           {(control) => (
@@ -371,13 +402,14 @@ function DecisionForm({ entry, onDone }: { entry: Case; onDone: (next: Case) => 
           abschließen.
         </p>
       )}
+      <DevicesError error={leaving.error} reload={leaving.reload} />
       {error && (
         <p role="alert" className="hint-box hint-bad">
           {error}
         </p>
       )}
       <div className="project-actions">
-        <button type="submit" className="button button-primary" disabled={busy}>
+        <button type="submit" className="button button-primary" disabled={busy || !leaving.ready}>
           {choice === "pruefen" ? "Übernehmen" : "Übernehmen und abschließen"}
         </button>
       </div>

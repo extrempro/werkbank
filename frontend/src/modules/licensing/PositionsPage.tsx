@@ -34,6 +34,13 @@ import {
 } from "../../navigation";
 import { useSearchParam } from "../../router";
 import { positionPath, type Person } from "../inventory/api";
+import {
+  deviceProblems,
+  DevicesError,
+  devicesPart,
+  PersonDevices,
+  useLeavingDevices,
+} from "../inventory/PersonDevices";
 import { PersonPicker } from "../inventory/PersonPicker";
 import { replaceParams } from "../monitoring/fortigate/params";
 import {
@@ -263,6 +270,10 @@ function PositionEditor({
   const set = <K extends keyof PositionUpdate>(key: K, value: PositionUpdate[K]) =>
     setForm((current) => ({ ...current, [key]: value }));
 
+  const before = detail?.person_oid ?? null;
+  const leaving = useLeavingDevices(
+    id !== null && before && form.person?.oid !== before ? { area: "lizenz", ids: [id] } : null,
+  );
   const person: Person | null = form.person
     ? { oid: form.person.oid, name: form.person.name, upn: form.person.upn }
     : null;
@@ -273,6 +284,7 @@ function PositionEditor({
     if (!form.title.trim()) {
       found.push({ id: "lz-stelle", label: "Stelle", text: "Trag ein, um welche Stelle es geht." });
     }
+    found.push(...deviceProblems(leaving.places, leaving.choices));
     setProblems(found);
     if (found.length) {
       return;
@@ -284,6 +296,7 @@ function PositionEditor({
       group_label: form.group_label.trim(),
       person_text: form.person ? "" : form.person_text.trim(),
       note: form.note.trim(),
+      ...devicesPart(leaving.places, leaving.choices),
     };
     setBusy(true);
     setError(null);
@@ -297,6 +310,7 @@ function PositionEditor({
       (problem: unknown) => {
         setBusy(false);
         setError(errorText(problem, "Die Stelle konnte nicht gespeichert werden."));
+        leaving.reload();
       },
     );
   };
@@ -422,6 +436,13 @@ function PositionEditor({
               )}
             </Field>
           )}
+          <PersonDevices
+            places={leaving.places}
+            choices={leaving.choices}
+            onChange={leaving.setChoices}
+            successor={form.person?.name ?? form.person_text.trim()}
+            problems={problems}
+          />
           <Field
             label="Basispaket"
             info={<InfoTip term="lizenzen.paket" />}
@@ -490,13 +511,18 @@ function PositionEditor({
               </span>
             </label>
           </fieldset>
+          <DevicesError error={leaving.error} reload={leaving.reload} />
           {error && (
             <p role="alert" className="hint-box hint-bad">
               {error}
             </p>
           )}
           <div className="actions">
-            <button type="submit" className="button button-primary" disabled={busy}>
+            <button
+              type="submit"
+              className="button button-primary"
+              disabled={busy || !leaving.ready}
+            >
               {id === null ? "Stelle speichern" : "Änderungen speichern"}
             </button>
             {detail && (
@@ -687,6 +713,9 @@ export function PositionsPage() {
         text: errorText(problem, "Der Excel-Export ist fehlgeschlagen."),
       }),
     );
+  const bulkLeaving = useLeavingDevices(
+    bulkOpen && bulkField === "person_clear" ? { area: "lizenz", ids: selection.ids } : null,
+  );
   // Mehrfachaktion: erst die Vorschau vom Server, dann der Dialog mit Zusammenfassung
   const runBulk = (body: PositionBulk, title: string, action: string, danger: boolean) => {
     setBulkBusy(true);
@@ -1171,6 +1200,8 @@ export function PositionsPage() {
                   disabled={
                     !bulkField ||
                     bulkBusy ||
+                    !bulkLeaving.ready ||
+                    deviceProblems(bulkLeaving.places, bulkLeaving.choices).length > 0 ||
                     ((bulkField === "package_add" ||
                       bulkField === "package_remove" ||
                       bulkField === "outside_list") &&
@@ -1184,6 +1215,7 @@ export function PositionsPage() {
                         action: "setzen",
                         field: bulkField,
                         value: bulkValue,
+                        ...devicesPart(bulkLeaving.places, bulkLeaving.choices),
                       },
                       `${noun(selection.count)} ändern?`,
                       "{n} ändern",
@@ -1193,6 +1225,16 @@ export function PositionsPage() {
                 >
                   Vorschau und bestätigen
                 </button>
+                {bulkField === "person_clear" && (
+                  <PersonDevices
+                    places={bulkLeaving.places}
+                    choices={bulkLeaving.choices}
+                    onChange={bulkLeaving.setChoices}
+                    leaving={bulkLeaving.places.map((place) => place.id)}
+                    disabled={bulkBusy}
+                  />
+                )}
+                <DevicesError error={bulkLeaving.error} reload={bulkLeaving.reload} />
               </div>
             )}
           </div>

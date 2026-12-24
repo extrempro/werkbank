@@ -52,6 +52,7 @@ from werkbank.modules.inventory.models import (
     InventoryReturnItem,
     InventoryWorkplacePosition,
 )
+from werkbank.modules.inventory.person_change import lock_changes, named, undecided
 from werkbank.modules.inventory.staff import add_staff_event
 from werkbank.modules.licensing.importer import normalize
 from werkbank.modules.licensing.models import (
@@ -518,6 +519,7 @@ def merge(
     request: Request, review_id: ReviewId, body: MergeIn, user: Editor, db: DbDep
 ) -> ReviewOut:
     """Zwei Stellen des Vorgangs zu einer machen: ``keep_id`` bleibt, ``merge_id`` geht auf."""
+    lock_changes(db)
     row, out = _open(db, review_id, "zusammenfuehren")
     ids = {ref.id for ref in out.positions}
     if body.keep_id == body.merge_id or not {body.keep_id, body.merge_id} <= ids:
@@ -529,6 +531,13 @@ def merge(
     different = keep.person_oid and other.person_oid and keep.person_oid != other.person_oid
     if different and row.kind == KIND_PERSON:
         raise HTTPException(status_code=422, detail="Die Stellen nennen verschiedene Personen.")
+    if different and (names := undecided(db, [other], []).get(other.id)):
+        # Diese Person verlöre ihre Stelle; über ihre Geräte entscheidet man an der Stelle
+        raise HTTPException(
+            status_code=409,
+            detail=f"An {other.number} hängen noch Geräte von {other.person_name}: "
+            f"{named(names)}. Nimm die Person zuerst dort von der Stelle.",
+        )
     number = other.number
     hints = merge_positions(db, user, keep, other)
     # Andere Vorgänge, die die aufgelöste Stelle nennen, zeigen auf die bleibende

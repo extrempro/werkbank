@@ -10,7 +10,8 @@ import { useState } from "react";
 import { InfoTip } from "../../components/InfoTip";
 import { Link } from "../../components/Link";
 import { ShowMore, useShowMore } from "../../components/ShowMore";
-import type { ExtraAction, ExtraRef } from "./staffImportApi";
+import { PersonDevices, type DeviceChoices } from "./PersonDevices";
+import { leavingPlaces, type ExtraAction, type ExtraRef } from "./staffImportApi";
 
 const STEP = 50;
 
@@ -68,6 +69,8 @@ export function StaffImportExtras({
   choices,
   busy,
   onChange,
+  deviceChoices,
+  onDevices,
 }: {
   extra: ExtraRef[];
   expected: number;
@@ -76,6 +79,8 @@ export function StaffImportExtras({
   choices: Record<number, ExtraAction>;
   busy: boolean;
   onChange: (next: Record<number, ExtraAction>) => void;
+  deviceChoices: DeviceChoices;
+  onDevices: (next: DeviceChoices) => void;
 }) {
   const [kind, setKind] = useState<Kind>("alle");
   const [dept, setDept] = useState("");
@@ -238,6 +243,14 @@ export function StaffImportExtras({
                         </option>
                       ))}
                     </select>
+                    {choices[item.id] === "frei" && (
+                      <PersonDevices
+                        places={leavingPlaces([item])}
+                        choices={deviceChoices}
+                        onChange={onDevices}
+                        disabled={busy}
+                      />
+                    )}
                   </td>
                 </tr>
               ))}
