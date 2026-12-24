@@ -13,12 +13,13 @@ from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from werkbank.core.bulk import MAX_DB_ID, MAX_IDS, BulkPreview, BulkResult, Plan
+from werkbank.core.bulk import MAX_DB_ID, MAX_IDS, BulkId, BulkPreview, BulkResult, Plan
 from werkbank.core.deps import DbDep, require_roles
 from werkbank.core.roles import Role
 from werkbank.core.sessions import CurrentUser
 from werkbank.core.xlsx import XLSX_TYPE, Cell, Sheet, workbook
 from werkbank.modules.inventory.models import InventoryDepartment, InventoryPosition
+from werkbank.modules.inventory.personnel_list import KEEP
 from werkbank.modules.licensing.accounts import DELETED_KEEP
 from werkbank.modules.licensing.api import PersonIn, _audit, line
 from werkbank.modules.licensing.deviations import compute
@@ -167,7 +168,11 @@ def _quota_out(db: Session, rows: list[LicQuota]) -> list[QuotaOut]:
 def _check_refs(db: Session, body: QuotaIn) -> None:
     if db.get(InventoryDepartment, body.department_id) is None:
         raise HTTPException(status_code=422, detail="Diese Abteilung gibt es nicht.")
-    if body.package_id is not None and db.get(LicPackage, body.package_id) is None:
+    # Festhalten, damit das Paket nicht gleichzeitig gelöscht wird
+    if (
+        body.package_id is not None
+        and db.get(LicPackage, body.package_id, with_for_update=KEEP) is None
+    ):
         raise HTTPException(status_code=422, detail="Dieses Paket gibt es nicht.")
 
 
@@ -318,7 +323,7 @@ def remove_member(
 
 class MemberBulk(BaseModel):
     # Kennungen der Zuordnungen (QuotaMemberOut.id) in diesem Kontingent
-    ids: list[int] = Field(min_length=1, max_length=MAX_IDS)
+    ids: list[BulkId] = Field(min_length=1, max_length=MAX_IDS)
     action: Literal["entfernen", "verschieben"]
     target_quota_id: int | None = Field(default=None, ge=1, le=MAX_DB_ID)
 

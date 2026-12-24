@@ -542,9 +542,7 @@ function DeviationDetail({
                             : `Danach plant die Stelle „${fix.after}“. In Entra ändert sich nichts.`,
                         action: "Anpassen",
                       }}
-                      onConfirm={() =>
-                        run(() => fixDeviation(item.key, fix.action), "Plan angepasst.", false)
-                      }
+                      onConfirm={() => run(() => fixDeviation(item, fix), "Plan angepasst.", false)}
                     >
                       {fix.label}
                     </ConfirmButton>

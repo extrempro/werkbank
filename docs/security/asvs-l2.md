@@ -741,6 +741,23 @@ Geändert: `GET/POST /api/inventory/floors/{id}/rooms/split` (`modules/inventory
 
 **Ohne Fund geprüft:** Dauer, Regeln und Ziel des Scans unverändert; FAIL-Treffer, abgeschnittener Bericht, dreimal kein Bericht und kaum benutzte Sitzung lassen den Job weiter scheitern; kein Artefakt aus dem angemeldeten Scan; Rechte des Workflows unverändert (`contents: read`).
 
+## Nachprüfung vom 24.12.2026 (0.319.0: Lizenzverwaltung mit „Zu klären“, Kontingenten und Übersicht)
+
+Geändert: gewolltes Paket bei Konten ohne Stelle (Migration 0167), Korrektur „Person aus dem Kontingent nehmen“, neuer Endpunkt `GET /api/licensing/people/{oid}/places` (nur `Lizenzen.Verwaltung`), Übersicht mit Aufteilung, offene Vorgänge als Aufgabe, neues Menü. Geprüft gegen die laufende Instanz mit sieben Rollen, ohne Rolle und ohne Anmeldung, dazu unabhängiger Prüfer.
+
+| # | Fund | Schwere | Stand |
+|---|---|---|---|
+| P209 | Eine Korrektur im Abgleich führte aus, was gerade galt, nicht was angezeigt war: Ein zweiter Klick auf eine veraltete Liste nahm die Person auch aus dem nächsten Kontingent (V2.3.1). | mittel | ✅ Die Seite schickt das angezeigte Ergebnis mit, bei Abweichung 409; Test |
+| P210 | Wurde ein Konto mit gewollter Lizenz deaktiviert, meldete das niemand mehr (V2.3.2). | niedrig | ✅ Der Abgleich setzt es einmal auf „erneut prüfen“; Test |
+| P211 | „Lizenz prüfen“ auch bei einem Zusatzpaket neben dem gewollten Paket und bei nie gelesener Gruppe, ohne Ausweg (V2.2.3). | niedrig | ✅ Beides ergibt keine Meldung mehr; Test |
+| P212 | Mehrfach-Einordnen überging bei gleicher Art das gewählte Paket und löschte Zuständige und Prüfdatum ohne Hinweis; die Vorschau nahm unbekannte Pakete an (V2.2.3). | niedrig | ✅ Paket zählt mit, steht in der Vorschau, Zuständige und Prüfdatum bleiben; Test |
+| P213 | Ein Paket zu löschen, änderte Konten ohne Eintrag im Verlauf (V16.3.3). | niedrig | ✅ Eintrag je Konto, Zahl im Audit-Log; Test |
+| P214 | Steuerzeichen, zu große Nummern und gleichzeitiges Löschen von Art oder Paket ergaben 500; das Protokoll des Servers enthielt dabei Eingaben und Namen (V2.2.1, V15.4, V16.2.5). | niedrig | ✅ 422 bzw. Sperre, `hide_parameters` in `db.py`; Test und Angriff mit gleichzeitigen Anfragen |
+
+**Ohne Fund geprüft:** 31 Endpunkte je Rolle (Lesende ändern nichts und sehen keine Personensuche, Rollen aus IT-Bestand und Software 403, IT-Admins nur Konten); fremder, leerer und fehlender Origin 403; HTML in Namen und Gründen; Audit-Log ohne Namen und Gründe; Formeln im Excel-Export bleiben Text; Summen der Übersicht und „Zu klären“ stimmen mit dem Menü überein; Migration hin und zurück mit Daten.
+
+**Nicht geprüft:** echte Verbindung zu Entra, Migration mit sehr großen Datenmengen.
+
 ## Nachprüfung vom 23.12.2026 (0.318.0: ein Austritt je Person)
 
 Geändert: neue Endpunkte `/api/inventory/exits` für IT-Bestand, Lizenzverwaltung und Software (`inventory/exits.py`, `exits_api.py`), Migration 0166, der stündliche Abgleich legt Austritte statt einzelner Vorgänge an (`inventory/entra_sync.py`). Geprüft gegen die laufende Testinstanz mit zehn Rollen, gleichzeitigen Anfragen und nachgestelltem Abgleich, dazu unabhängiger Prüfer.

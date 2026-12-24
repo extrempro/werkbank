@@ -87,20 +87,27 @@ def test_context_fix_and_accept(manager: tuple[TestClient, FakeDirectory], db: S
     # Falsche Korrektur und unbekannte Abweichung
     wrong = client.post(
         f"{BASE}/deviations/fix",
-        json={"key": other["key"], "action": "paket_entfernen"},
+        json={"key": other["key"], "action": "paket_entfernen", "after": "keine Lizenz"},
         headers=HEADERS,
     )
     assert wrong.status_code == 422
     gone = client.post(
         f"{BASE}/deviations/fix",
-        json={"key": "gibt:es:nicht", "action": "paket_entfernen"},
+        json={"key": "gibt:es:nicht", "action": "paket_entfernen", "after": ""},
         headers=HEADERS,
     )
     assert gone.status_code == 404
 
+    # Angekündigt war etwas anderes: nichts ändern, neu laden lassen
+    stale = client.post(
+        f"{BASE}/deviations/fix",
+        json={"key": other["key"], "action": "paket_tauschen", "after": "F3"},
+        headers=HEADERS,
+    )
+    assert stale.status_code == 409
     fixed = client.post(
         f"{BASE}/deviations/fix",
-        json={"key": other["key"], "action": "paket_tauschen"},
+        json={"key": other["key"], "action": "paket_tauschen", "after": "E3 limited"},
         headers=HEADERS,
     )
     assert fixed.status_code == 200, fixed.text
@@ -156,7 +163,9 @@ def test_context_fix_and_accept(manager: tuple[TestClient, FakeDirectory], db: S
     assert reopened["accepted"] is False
     # Paket aus dem Plan nehmen
     client.post(
-        f"{BASE}/deviations/fix", json={"key": key, "action": "paket_entfernen"}, headers=HEADERS
+        f"{BASE}/deviations/fix",
+        json={"key": key, "action": "paket_entfernen", "after": "keine Lizenz"},
+        headers=HEADERS,
     )
     db.expire_all()
     cleared = db.get(LicPosition, max_["id"])
@@ -204,11 +213,47 @@ def test_leave_quota_and_places(manager: tuple[TestClient, FakeDirectory], db: S
                 "after": "nicht mehr in „Aushilfen“",
             }
         ]
-    body = {"key": entries["nicht_in_gruppe"]["key"], "action": "aus_kontingent"}
+    body = {
+        "key": entries["nicht_in_gruppe"]["key"],
+        "action": "aus_kontingent",
+        "after": "nicht mehr in „Aushilfen“",
+        "quota_id": quota["id"],
+    }
     assert client.post(f"{BASE}/deviations/fix", json=body, headers=HEADERS).status_code == 200
     assert client.get(f"{BASE}/quotas").json()[0]["members"] == []
     assert _entries(client) == {}
     assert client.post(f"{BASE}/deviations/fix", json=body, headers=HEADERS).status_code == 404
+
+
+@pytest.mark.db
+def test_leave_quota_only_hits_the_shown_one(
+    manager: tuple[TestClient, FakeDirectory], db: Session
+) -> None:
+    """Ein zweiter Klick auf eine veraltete Liste trifft nicht das nächste Kontingent."""
+    client, _ = manager
+    ina = {"oid": PERSON, "name": "Ina Beispiel", "upn": "ina@example.com"}
+    ids = []
+    for department in ("K", "L"):
+        # Gleicher Name in zwei Abteilungen: Der Name allein genügt nicht
+        quota = post(
+            client,
+            "/quotas",
+            {"department_id": dept(db, department), "name": "Aushilfen", "amount": 2},
+        )
+        post(client, f"/quotas/{quota['id']}/members", ina)
+        ids.append(quota["id"])
+    post(client, "/positions", {"title": "Technik", "person": ina})
+    entry = _entries(client)["doppelte_stelle"]
+    body = {
+        "key": entry["key"],
+        "action": "aus_kontingent",
+        "after": entry["fixes"][0]["after"],
+        "quota_id": entry["quota_id"],
+    }
+    assert client.post(f"{BASE}/deviations/fix", json=body, headers=HEADERS).status_code == 200
+    assert client.post(f"{BASE}/deviations/fix", json=body, headers=HEADERS).status_code == 409
+    left = {row["id"]: len(row["members"]) for row in client.get(f"{BASE}/quotas").json()}
+    assert left == {entry["quota_id"]: 0, (set(ids) - {entry["quota_id"]}).pop(): 1}
 
 
 @pytest.mark.db

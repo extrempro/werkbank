@@ -60,6 +60,8 @@ from werkbank.modules.licensing.entra import (
 )
 from werkbank.modules.licensing.group_owners import software_of_groups
 from werkbank.modules.licensing.models import (
+    LicAccount,
+    LicAccountEvent,
     LicCase,
     LicPackage,
     LicPosition,
@@ -364,7 +366,7 @@ def delete_package(
     request: Request, package_id: PackageId, user: Manager, db: DbDep
 ) -> dict[str, bool]:
     """Entfernt das Paket; Stellen damit planen danach keine Lizenz mehr."""
-    row = db.get(LicPackage, package_id)
+    row = db.get(LicPackage, package_id, with_for_update=True)
     if row is None:
         raise _not_found()
     affected = list(
@@ -376,8 +378,28 @@ def delete_package(
     )
     for position_id in affected:
         _event(db, position_id, user, f"Paket „{row.name}“ gelöscht, nicht mehr geplant")
+    accounts = list(
+        db.scalars(select(LicAccount.id).where(LicAccount.license_package_id == row.id))
+    )
+    for account_id in accounts:
+        db.add(
+            LicAccountEvent(
+                account_id=account_id,
+                user_name=user.display_name[:200],
+                user_id=user.user_id,
+                text=f"Paket „{row.name}“ gelöscht, gewollte Lizenz offen",
+            )
+        )
     db.delete(row)
-    _audit(db, request, user, "paket_geloescht", "paket", package_id, {"stellen": len(affected)})
+    _audit(
+        db,
+        request,
+        user,
+        "paket_geloescht",
+        "paket",
+        package_id,
+        {"stellen": len(affected), "konten": len(accounts)},
+    )
     db.commit()
     return {"ok": True}
 

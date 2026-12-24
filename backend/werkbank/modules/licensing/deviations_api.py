@@ -16,6 +16,7 @@ from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from werkbank.core.bulk import MAX_DB_ID
 from werkbank.core.deps import DbDep, require_roles
 from werkbank.core.roles import Role
 from werkbank.core.sessions import CurrentUser, now_utc
@@ -147,6 +148,14 @@ def _groups(ctx: _Context, ids: set[int] | list[int]) -> list[GroupOut]:
     return [item for item in found if item is not None]
 
 
+def _after(ctx: _Context, item: Deviation, action: str, packs: list[int]) -> str:
+    """Was nach der Korrektur gilt; die Seite zeigt es und schickt es zum Vergleich zurück."""
+    quota = ctx.quotas.get(item.quota_id) if item.quota_id else None
+    if action == "aus_kontingent" and quota:
+        return f"nicht mehr in „{quota.name}“"
+    return packages_label([ctx.packs[pid] for pid in packs]) or "keine Lizenz"
+
+
 def _fixes(ctx: _Context, item: Deviation) -> list[tuple[str, list[int]]]:
     """Mögliche Korrekturen am Plan der Stelle: (Aktion, Pakete danach)."""
     position = ctx.positions.get(item.position_id) if item.position_id else None
@@ -223,11 +232,7 @@ def _out(
             FixOut(
                 action=action,
                 label=FIX_LABELS[action],
-                after=(
-                    f"nicht mehr in „{quota.name}“"
-                    if action == "aus_kontingent" and quota
-                    else packages_label([ctx.packs[pid] for pid in after]) or "keine Lizenz"
-                ),
+                after=_after(ctx, item, action, after),
             )
             for action, after in _fixes(ctx, item)
         ],
@@ -264,6 +269,9 @@ def _find(db: Session, key: str) -> Deviation:
 
 class FixIn(BaseModel):
     key: str = Field(min_length=1, max_length=200)
+    # Was die Liste angekündigt hat (`after` und `quota_id`): Nur das wird ausgeführt
+    after: str = Field(max_length=1000)
+    quota_id: int | None = Field(default=None, ge=1, le=MAX_DB_ID)
     action: Literal[
         "paket_tauschen",
         "paket_entfernen",
@@ -307,6 +315,14 @@ def fix(request: Request, body: FixIn, user: Manager, db: DbDep) -> DeviationOut
     item = _find(db, body.key)
     ctx = _context(db)
     chosen = dict(_fixes(ctx, item)).get(body.action)
+    if chosen is not None and (
+        body.after != _after(ctx, item, body.action, chosen)
+        or (body.action == "aus_kontingent" and body.quota_id != item.quota_id)
+    ):
+        raise HTTPException(
+            status_code=409,
+            detail="Der Stand hat sich inzwischen geändert. Lade die Liste neu und prüfe noch mal.",
+        )
     if chosen is not None and body.action == "aus_kontingent":
         return _leave_quota(request, user, db, item)
     if chosen is None or item.position_id is None:

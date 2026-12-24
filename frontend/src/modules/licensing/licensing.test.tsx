@@ -656,6 +656,8 @@ describe("Abgleich", () => {
     expect(calls.find((call) => call.url.endsWith("/deviations/fix"))?.body).toEqual({
       key: "anderes_paket:1",
       action: "paket_tauschen",
+      after: "E3 limited",
+      quota_id: null,
     });
   });
 

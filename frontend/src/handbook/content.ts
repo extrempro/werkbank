@@ -934,7 +934,7 @@ export const AREAS: readonly Area[] = [
               },
               {
                 kind: "text",
-                text: "Passt die Lizenz in Entra nicht zur Einordnung, steht das Konto auf „Lizenz prüfen“: Es ist in einer Lizenzgruppe, die nicht gewollt ist, fehlt in der gewollten, oder es ist noch kein Paket gewählt. Ändere die Einordnung oder die Gruppe in Entra; die Werkbank selbst ändert dort nichts. Eine Glocke gibt es dafür nicht, nur die Zahl unter „Zu klären“.",
+                text: "Passt die Lizenz in Entra nicht zur Einordnung, steht das Konto auf „Lizenz prüfen“: Es ist in einer Lizenzgruppe, die nicht gewollt ist, fehlt in der gewollten, oder es ist noch kein Paket gewählt. Ein Zusatzpaket neben dem gewollten Paket ist in Ordnung. Wird ein Konto mit gewollter Lizenz in Entra deaktiviert, steht es einmal auf „erneut prüfen“. Ändere die Einordnung oder die Gruppe in Entra; die Werkbank selbst ändert dort nichts. Eine Glocke gibt es dafür nicht, nur die Zahl unter „Zu klären“.",
               },
               {
                 kind: "text",

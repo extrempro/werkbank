@@ -22,6 +22,7 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ### Sicherheit
 
+- Fehler der Datenbank stehen ohne Werte (Namen, Gründe) im Protokoll des Servers (`hide_parameters`).
 - Nachprüfung mit unabhängigem Prüfer in docs/security/asvs-l2.md.
 
 ## [0.318.0] – 2026-12-23

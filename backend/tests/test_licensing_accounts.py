@@ -451,6 +451,115 @@ def test_wanted_package_counts_as_planned(db: Session, directory: Directory) -> 
     # Paket gelöscht: Das Konto braucht eine neue Wahl
     manager.delete(f"/api/licensing/packages/{pack}", headers=HEADERS)
     assert scanner()["license_issue"] == "paket_offen"
+    texts = [event["text"] for event in manager.get(f"{url}/events").json()]
+    assert texts[0] == "Paket „E3 full“ gelöscht, gewollte Lizenz offen"
+
+
+@pytest.mark.db
+def test_license_issue_allows_extras_and_waits_for_the_group(
+    db: Session, directory: Directory
+) -> None:
+    api = client(["Lizenzen.Verwaltung"], directory)
+    refresh_accounts(db, directory)
+    now = now_utc()
+    basis = LicPackage(name="F3", group_oid=GROUP_FULL)
+    other = LicPackage(name="E3", group_oid="g-e3", fetched_at=now, members=1)
+    extra = LicPackage(
+        name="Zusatz", group_oid="g-zusatz", kind="zusatz", fetched_at=now, members=1
+    )
+    db.add_all([basis, other, extra])
+    db.flush()
+    row = db.scalars(select(LicAccount).where(LicAccount.oid == SVC)).one()
+    row.kind_id, row.license_wanted = kind_id(db, "Dienstkonto"), True
+    row.license_package_id = basis.id
+    db.commit()
+
+    def issue() -> str:
+        items = api.get(BASE).json()["items"]
+        return str(next(item for item in items if item["oid"] == SVC)["license_issue"])
+
+    def join(pack: LicPackage) -> None:
+        db.add(LicGroupMember(package_id=pack.id, oid=SVC, name="Scanner", upn="", enabled=True))
+        db.commit()
+
+    # Gruppe noch nie gelesen: kein „fehlt“
+    assert issue() == ""
+    basis.fetched_at, basis.members = now, 0
+    db.commit()
+    assert issue() == "fehlt"
+    join(extra)
+    assert issue() == "ungewollt"
+    # Zusatzpaket neben dem gewollten Paket ist in Ordnung, ein zweites Basispaket nicht
+    join(basis)
+    assert issue() == ""
+    join(other)
+    assert issue() == "ungewollt"
+
+
+@pytest.mark.db
+def test_disabled_account_with_license_is_due_once(db: Session, directory: Directory) -> None:
+    refresh_accounts(db, directory)
+    pack = LicPackage(name="F3", group_oid=GROUP_FULL)
+    db.add(pack)
+    db.flush()
+    row = db.scalars(select(LicAccount).where(LicAccount.oid == SVC)).one()
+    row.kind_id, row.license_wanted = kind_id(db, "Dienstkonto"), True
+    row.license_package_id = pack.id
+    row.recheck_on = now_utc().date() + timedelta(days=90)
+    db.commit()
+    directory.people = [
+        member(SVC, "Scanner", "svc-scan@example.com", enabled=False)
+        if person.oid == SVC
+        else person
+        for person in MEMBERS
+    ]
+    refresh_accounts(db, directory)
+    db.commit()
+    assert row.recheck_on == now_utc().date()
+    events = db.scalars(select(LicAccountEvent.text).where(LicAccountEvent.account_id == row.id))
+    assert "deaktiviert" in events.one()
+    # Entschieden: Der nächste Abgleich fragt nicht noch einmal
+    row.recheck_on = None
+    db.commit()
+    refresh_accounts(db, directory)
+    assert row.recheck_on is None
+    db.rollback()
+
+
+@pytest.mark.db
+def test_bulk_adds_the_package_to_the_same_kind(db: Session, directory: Directory) -> None:
+    api = client(["Lizenzen.Verwaltung"], directory)
+    refresh_accounts(db, directory)
+    pack = LicPackage(name="F3", group_oid=GROUP_FULL)
+    db.add(pack)
+    db.flush()
+    row = db.scalars(select(LicAccount).where(LicAccount.oid == SVC)).one()
+    later = now_utc().date() + timedelta(days=30)
+    row.kind_id, row.license_wanted = kind_id(db, "Dienstkonto"), True
+    row.responsible_oid, row.responsible_name, row.recheck_on = INA, "Ina Beispiel", later
+    db.commit()
+    body = {"ids": [row.id], "kind_id": row.kind_id, "reason": "Paket nachgetragen"}
+    chosen = {**body, "license_package_id": pack.id}
+    unknown = {**body, "license_package_id": 999999}
+    assert api.post(f"{BASE}/bulk/preview", json=unknown, headers=HEADERS).status_code == 422
+    sample = api.post(f"{BASE}/bulk/preview", json=chosen, headers=HEADERS).json()["samples"][0]
+    assert (sample["before"], sample["after"]) == ("Dienstkonto, Paket offen", "Dienstkonto, F3")
+    assert api.post(f"{BASE}/bulk/apply", json=chosen, headers=HEADERS).json()["affected"] == 1
+    db.refresh(row)
+    assert row.license_package_id == pack.id
+    assert (row.responsible_oid, row.recheck_on) == (INA, later)
+    assert api.post(f"{BASE}/bulk/preview", json=chosen, headers=HEADERS).json()["affected"] == 0
+
+
+@pytest.mark.db
+def test_control_characters_are_refused(db: Session, directory: Directory) -> None:
+    api = client(["Lizenzen.Verwaltung"], directory)
+    refresh_accounts(db, directory)
+    db.commit()
+    row = db.scalars(select(LicAccount).where(LicAccount.oid == SVC)).one()
+    body = {"kind_id": kind_id(db, "Dienstkonto"), "reason": "Scanner", "responsible_oid": "\x00"}
+    assert api.put(f"{BASE}/{row.id}", json=body, headers=HEADERS).status_code == 422
+    assert api.get(f"{BASE}/people", params={"q": "\x00\x00"}).status_code == 422
 
 
 @pytest.mark.db

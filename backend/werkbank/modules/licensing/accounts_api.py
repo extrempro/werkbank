@@ -20,7 +20,7 @@ from werkbank.core.xlsx import XLSX_TYPE, Cell, Sheet, workbook
 from werkbank.modules.licensing.accounts import (
     EDIT_ROLES,
     READ_ROLES,
-    groups_by_oid,
+    group_state,
     kinds,
     license_issue,
     refresh_accounts,
@@ -158,7 +158,7 @@ def _package_names(db: Session) -> dict[int, str]:
 def accounts_out(db: Session, rows: list[LicAccount]) -> list[AccountOut]:
     all_kinds = kinds(db)
     packs = _packages_by_oid(db)
-    groups = groups_by_oid(db)
+    state = group_state(db)
     names = _package_names(db)
     today = today_local()
     oids = user_oids(db, [row.classified_by_id for row in rows])
@@ -174,7 +174,7 @@ def accounts_out(db: Session, rows: list[LicAccount]) -> list[AccountOut]:
                 mail=row.mail,
                 enabled=row.enabled,
                 first_seen=row.first_seen,
-                status=status_of(row, today, groups.get(row.oid, set())),
+                status=status_of(row, today, state),
                 packages=packs.get(row.oid, []),
                 kind_id=row.kind_id,
                 kind_name=row.kind.name if row.kind else "",
@@ -185,7 +185,7 @@ def accounts_out(db: Session, rows: list[LicAccount]) -> list[AccountOut]:
                 license_wanted=row.license_wanted,
                 license_package_id=row.license_package_id,
                 license_package_name=names.get(row.license_package_id or 0, ""),
-                license_issue=license_issue(row, groups.get(row.oid, set())),
+                license_issue=license_issue(row, state),
                 classified_at=row.classified_at,
                 classified_by=row.classified_by,
                 classified_by_oid=oid_of(oids, row.classified_by_id),
@@ -228,7 +228,8 @@ def _open_account(db: Session, account_id: int) -> LicAccount:
     if row.id not in {item.id for item in without_position(db)}:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
-            detail="Das Konto hat inzwischen eine Stelle oder einen Platz in einem Kontingent.",
+            detail="Das Konto hat inzwischen eine Stelle, einen Platz in einem Kontingent "
+            "oder einen offenen Austritt.",
         )
     return row
 
@@ -266,7 +267,7 @@ def account_events(account_id: AccountId, user: Reader, db: DbDep) -> list[Event
 class ClassifyIn(BaseModel):
     kind_id: int = Field(ge=1, le=MAX_DB_ID)
     reason: str = Field(min_length=3, max_length=300)
-    responsible_oid: str | None = Field(default=None, max_length=36)
+    responsible_oid: str | None = Field(default=None, pattern=r"^([0-9a-fA-F-]{36})?$")
     recheck_on: date | None = None
     # Gewolltes Paket; leer: keine Lizenz
     license_package_id: int | None = Field(default=None, ge=1, le=MAX_DB_ID)
@@ -281,7 +282,8 @@ class ClassifyIn(BaseModel):
 
 
 def _kind(db: Session, kind_id: int) -> LicAccountKind:
-    kind = db.get(LicAccountKind, kind_id)
+    # Festhalten, damit die Art nicht gleichzeitig gelöscht wird
+    kind = db.get(LicAccountKind, kind_id, with_for_update={"read": True, "key_share": True})
     if kind is None:
         raise HTTPException(status_code=422, detail="Diese Art gibt es nicht.")
     return kind
@@ -405,7 +407,9 @@ class PersonOut(BaseModel):
 
 @router.get("/people")
 def search_people(
-    user: Editor, db: DbDep, q: Annotated[str, Query(min_length=2, max_length=60)]
+    user: Editor,
+    db: DbDep,
+    q: Annotated[str, Query(min_length=2, max_length=60, pattern=r"^[^\x00-\x1f]*$")],
 ) -> list[PersonOut]:
     """Aktive Konten aus dem letzten Abgleich, für „zuständig“."""
     needle = f"%{q.strip().lower()}%"
@@ -440,9 +444,15 @@ class BulkClassify(BaseModel):
         return value
 
 
+def _license_label(row: LicAccount, names: dict[int, str]) -> str:
+    if not row.license_wanted:
+        return "keine Lizenz"
+    return names.get(row.license_package_id or 0) or "Paket offen"
+
+
 def _bulk_plan(
     db: Session, body: BulkClassify
-) -> tuple[Plan, list[LicAccount], dict[int, LicAccountKind]]:
+) -> tuple[Plan, list[LicAccount], dict[int, LicAccountKind], LicPackage | None]:
     wanted = set(body.ids)
     rows = [row for row in without_position(db) if row.id in wanted]
     if len(rows) != len(wanted):
@@ -450,45 +460,56 @@ def _bulk_plan(
             status_code=422, detail="Nicht alle Konten gibt es noch ohne Stelle. Bitte neu laden."
         )
     fixed = _kind(db, body.kind_id) if body.kind_id is not None else None
+    pack = _wanted_package(db, body.license_package_id)
+    new_pack = pack.id if pack else None
+    names = _package_names(db)
     all_kinds = kinds(db)
     plan = Plan()
     chosen: dict[int, LicAccountKind] = {}
     for row in rows:
         kind = fixed or suggest(row, all_kinds)
         title = row.name or row.upn
-        before = row.kind.name if row.kind else "offen"
+        same_license = (row.license_wanted, row.license_package_id) == (pack is not None, new_pack)
+        before = "offen"
+        if row.kind:
+            before = f"{row.kind.name}, {_license_label(row, names)}"
         if kind is None:
             plan.add_blocked(row.id, "kein Vorschlag")
-        elif row.kind_id == kind.id:
+        elif row.kind_id == kind.id and (fixed is None or same_license):
             plan.same.append(row.id)
         elif fixed is None and row.kind_id is not None:
             plan.add_blocked(row.id, "schon eingeordnet")
         else:
             chosen[row.id] = kind
-            plan.add_change(row.id, title, before, kind.name)
-    return plan, rows, chosen
+            plan.add_change(
+                row.id, title, before, f"{kind.name}, {pack.name if pack else 'keine Lizenz'}"
+            )
+    return plan, rows, chosen, pack
 
 
 @router.post("/bulk/preview")
 def bulk_preview(body: BulkClassify, user: Editor, db: DbDep) -> BulkPreview:
-    plan, rows, _ = _bulk_plan(db, body)
+    plan, rows, _, _ = _bulk_plan(db, body)
     return plan.preview(len(rows))
 
 
 @router.post("/bulk/apply")
 def bulk_apply(request: Request, body: BulkClassify, user: Editor, db: DbDep) -> BulkResult:
-    plan, rows, chosen = _bulk_plan(db, body)
-    pack = _wanted_package(db, body.license_package_id)
+    plan, rows, chosen, pack = _bulk_plan(db, body)
+    today = today_local()
     for row in rows:
         kind = chosen.get(row.id)
         if kind is None:
             continue
-        _classify(row, kind, body.reason, (None, ""), None, pack, user)
+        # Zuständige und ein künftiges „Erneut prüfen am“ bleiben, hier wählt man sie nicht
+        recheck = row.recheck_on if row.recheck_on and row.recheck_on > today else None
+        responsible = (row.responsible_oid, row.responsible_name)
+        _classify(row, kind, body.reason, responsible, recheck, pack, user)
         _event(
             db,
             row,
             user,
-            f"{_summary(kind, pack, None)} (mehrfach). Grund: {body.reason}",
+            f"{_summary(kind, pack, recheck)} (mehrfach). Grund: {body.reason}",
         )
     _audit(db, request, user, "konten_mehrfach_eingeordnet", "konto", 0, {"konten": len(chosen)})
     db.commit()
@@ -626,7 +647,7 @@ def update_kind(
 
 @router.delete("/kinds/{kind_id}")
 def delete_kind(request: Request, kind_id: KindId, user: Editor, db: DbDep) -> list[KindOut]:
-    row = db.get(LicAccountKind, kind_id)
+    row = db.get(LicAccountKind, kind_id, with_for_update=True)
     if row is None:
         raise HTTPException(status_code=404, detail="Nicht gefunden")
     used = db.scalar(select(func.count()).where(LicAccount.kind_id == kind_id)) or 0

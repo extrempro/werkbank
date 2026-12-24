@@ -305,8 +305,14 @@ export interface DeviationList {
 }
 
 export const fetchDeviations = (): Promise<DeviationList> => getJson(`${BASE}/deviations`);
-export const fixDeviation = (key: string, action: DeviationFixAction): Promise<Deviation> =>
-  postJson(`${BASE}/deviations/fix`, { key, action });
+/** Schickt mit, was angekündigt war: Hat sich der Stand geändert, antwortet der Server mit 409. */
+export const fixDeviation = (item: Deviation, fix: DeviationFix): Promise<Deviation> =>
+  postJson(`${BASE}/deviations/fix`, {
+    key: item.key,
+    action: fix.action,
+    after: fix.after,
+    quota_id: item.quota_id,
+  });
 export const acceptDeviation = (key: string, reason: string): Promise<Deviation> =>
   postJson(`${BASE}/deviations/accept`, { key, reason });
 export const reopenDeviation = (key: string): Promise<Deviation> =>

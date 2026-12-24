@@ -183,7 +183,9 @@ test("Arten in den Einstellungen pflegen", async ({ page }) => {
   await expect(
     page.getByRole("status").filter({ hasText: "angelegt" }),
   ).toBeVisible();
-  await expect(table.getByText("e2e-*, *-e2e")).toBeVisible();
+  await expect(
+    table.getByRole("row").filter({ hasText: name }).getByText("e2e-*, *-e2e"),
+  ).toBeVisible();
   await expectNoA11yViolations(page);
   await table.getByRole("button", { name: `Art ${name} löschen` }).click();
   await confirmDialog(page, "Löschen", true);
