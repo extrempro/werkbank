@@ -14,6 +14,8 @@ import re
 from dataclasses import dataclass
 from typing import Any
 
+from werkbank.core.hidden_chars import strip_direction
+
 # Bekannte PNP-IDs aus den EDID-Daten; unbekannte bleiben als Kennung stehen
 PNP_MAKERS: dict[str, str] = {
     "ACI": "ASUS",
@@ -77,7 +79,7 @@ def valid_field_name(value: str) -> bool:
 
 
 def _clean(value: str, limit: int = TEXT_MAX) -> str:
-    return " ".join(value.split())[:limit]
+    return " ".join(strip_direction(value).split())[:limit]
 
 
 def parse_monitor_field(text: Any) -> list[MonitorLine]:

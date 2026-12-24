@@ -13,6 +13,8 @@ from datetime import date, datetime, timedelta
 from xml.etree import ElementTree
 from xml.parsers import expat
 
+from werkbank.core.hidden_chars import strip_direction
+
 NS = {"m": "http://schemas.openxmlformats.org/spreadsheetml/2006/main"}
 REL_NS = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
 PKG_REL = "{http://schemas.openxmlformats.org/package/2006/relationships}Relationship"
@@ -112,8 +114,8 @@ def _text(element: ElementTree.Element) -> str:
     """Text eines <si> oder <is>: einfacher Text oder Abschnitte mit Formatierung."""
     plain = element.find("m:t", NS)
     if plain is not None:
-        return plain.text or ""
-    return "".join(run.text or "" for run in element.iterfind("m:r/m:t", NS))
+        return strip_direction(plain.text or "")
+    return strip_direction("".join(run.text or "" for run in element.iterfind("m:r/m:t", NS)))
 
 
 def _is_date_format(code: str) -> bool:
@@ -240,7 +242,7 @@ def _cells(root: ElementTree.Element, shared: list[str], dates: set[int]) -> She
                 inline = cell.find("m:is", NS)
                 value = _text(inline) if inline is not None else None
             elif kind in ("str", "e"):
-                value = text if kind == "str" else None
+                value = strip_direction(text) if kind == "str" and text else None
             elif kind == "b":
                 value = text == "1"
             elif kind == "d" and text:

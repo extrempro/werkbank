@@ -36,6 +36,7 @@ from werkbank.modules.inventory.models import (
     InventoryWorkplace,
     InventoryWorkplacePosition,
 )
+from werkbank.modules.inventory.ninja import contact_of
 from werkbank.modules.inventory.staff import workplace_summaries
 
 router = APIRouter(prefix="/api/inventory")
@@ -204,17 +205,6 @@ def _site_of_room(db: Session) -> dict[int, int]:
     )
 
 
-def _contact(facts: dict[str, Any]) -> datetime | None:
-    value = facts.get("last_contact")
-    if not isinstance(value, str):
-        return None
-    try:
-        moment = datetime.fromisoformat(value)
-    except ValueError:
-        return None
-    return moment if moment.tzinfo else moment.replace(tzinfo=UTC)
-
-
 def _zabbix_gaps(db: Session) -> tuple[int, int] | None:
     """Nicht überwacht und ohne Bestandseintrag aus dem Zabbix-Abgleich; None ohne Zabbix."""
     from werkbank.modules.monitoring.zabbix.config import stored_connection
@@ -379,7 +369,7 @@ def statistics(
         if not row.serial.strip():
             missing["Ohne Seriennummer"] += 1
         if row.ninja_id is not None:
-            contact = _contact(facts)
+            contact = contact_of(facts)
             if contact is not None and now - contact > timedelta(days=OFFLINE_DAYS):
                 offline += 1
         if row.created_at.astimezone(UTC).date() >= today.replace(day=1):

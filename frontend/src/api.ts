@@ -134,6 +134,15 @@ export interface SendOptions {
   quiet?: boolean;
 }
 
+// Zeichen, die die Schreibrichtung ändern. Sie hängen oft unbemerkt an kopierten Texten und
+// könnten die Anzeige verfälschen; der Server lehnt sie ab (core/hidden_chars.py).
+const DIRECTION = /[\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/g;
+
+/** Anfrage als JSON, ohne unsichtbare Zeichen der Schreibrichtung. */
+export function jsonBody(body: unknown): string {
+  return JSON.stringify(body ?? {}).replace(DIRECTION, "");
+}
+
 async function sendJson<T>(
   method: "POST" | "PUT" | "PATCH" | "DELETE",
   url: string,
@@ -144,7 +153,7 @@ async function sendJson<T>(
     method,
     credentials: "same-origin",
     headers: { Accept: "application/json", "Content-Type": "application/json" },
-    body: JSON.stringify(body ?? {}),
+    body: jsonBody(body),
   });
   if (!response.ok) {
     const stepUp = stepUpRequired(response);
@@ -168,7 +177,7 @@ export async function downloadFile(url: string, body: unknown, filename: string)
     method: "POST",
     credentials: "same-origin",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(body ?? {}),
+    body: jsonBody(body),
   });
   if (!response.ok) {
     const stepUp = stepUpRequired(response);

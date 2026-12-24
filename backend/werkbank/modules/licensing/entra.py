@@ -16,6 +16,7 @@ import httpx
 
 from werkbank.config import Settings
 from werkbank.core.deps import SettingsDep
+from werkbank.core.hidden_chars import strip_direction
 from werkbank.core.sessions import now_utc
 from werkbank.modules.inventory.people import search_term
 from werkbank.modules.m365_config.utcm import (
@@ -245,7 +246,7 @@ def services_of(plans: SkuPlans | None, disabled: frozenset[str]) -> list[dict[s
 
 
 def _text(value: Any, limit: int) -> str:
-    return value.strip()[:limit] if isinstance(value, str) else ""
+    return strip_direction(value).strip()[:limit] if isinstance(value, str) else ""
 
 
 def _licenses(value: Any) -> dict[str, frozenset[str]]:

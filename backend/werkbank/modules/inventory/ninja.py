@@ -12,6 +12,7 @@ from typing import Any
 
 import httpx
 
+from werkbank.core.hidden_chars import strip_direction
 from werkbank.modules.inventory.monitors import MonitorLine, parse_monitor_field
 
 # Regionen von NinjaOne und ihre Hosts; die Adresse wird nie frei eingegeben
@@ -97,7 +98,19 @@ class NinjaDevice:
 
 
 def _text(value: Any, limit: int = TEXT_MAX) -> str:
-    return " ".join(value.split())[:limit] if isinstance(value, str) else ""
+    return " ".join(strip_direction(value).split())[:limit] if isinstance(value, str) else ""
+
+
+def contact_of(facts: dict[str, Any]) -> datetime | None:
+    """Letzter Kontakt aus gespeicherten Kenndaten (Ergebnis von ``facts``)."""
+    value = facts.get("last_contact")
+    if not isinstance(value, str):
+        return None
+    try:
+        moment = datetime.fromisoformat(value)
+    except ValueError:
+        return None
+    return moment if moment.tzinfo else moment.replace(tzinfo=UTC)
 
 
 def _moment(value: Any) -> datetime | None:

@@ -24,6 +24,7 @@ from sqlalchemy.orm import Session
 
 from werkbank.config import Settings
 from werkbank.core.deps import CurrentUserDep, DbDep, SettingsDep
+from werkbank.core.hidden_chars import strip_direction
 from werkbank.core.models import User
 from werkbank.core.roles import Role
 from werkbank.core.sessions import CurrentUser, now_utc
@@ -83,7 +84,7 @@ def valid_oid(oid: str, settings: Settings) -> bool:
 
 
 def _text(value: Any, limit: int) -> str:
-    return value.strip()[:limit] if isinstance(value, str) else ""
+    return strip_direction(value).strip()[:limit] if isinstance(value, str) else ""
 
 
 class GraphGroups(UtcmClient):
