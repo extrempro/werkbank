@@ -79,9 +79,9 @@ test("Rahmen eintragen und Planart beim Anlegen vorschlagen", async ({
   await expect(
     page.getByRole("status").filter({ hasText: "ist gespeichert" }),
   ).toBeInViewport();
-  // Die Ansicht des neuen Postens nennt die Planart (am PC rechts neben der Liste).
+  // Die Ansicht des neuen Postens nennt die Planart (Blatt von rechts).
   await expect(
-    page.getByRole("region", { name: `Ersatz ${suffix}` }),
+    page.getByRole("dialog", { name: `Ersatz ${suffix}` }),
   ).toContainText("Ungeplant");
   await expectNoA11yViolations(page);
   await page.request.delete(`/api/budget/frames/${next}`, { headers });

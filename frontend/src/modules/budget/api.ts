@@ -179,6 +179,8 @@ export interface ItemRow {
   expected_cents: number | null;
   previous_cents: number | null;
   actual_cents: number;
+  /** Rechnungen „zu prüfen“ auf dem Posten */
+  pending_cents: number;
   forecast_cents: number;
   status: ItemStatus | null;
   /** Von Hand abgehakt („Abschließen“ am Posten) bzw. durch eine Rechnungsposition. */
@@ -793,11 +795,39 @@ export interface Invoice {
 
 export const INVOICE_LINES_MAX = 50;
 
+/** Zeitpunkt des Eintragens oder Buchens, z. B. 18.02.2026, 10:05 */
+export function formatEntered(value: string): string {
+  return new Date(value).toLocaleString("de-DE", {
+    day: "2-digit",
+    month: "2-digit",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+}
+
+/** Beträge eines Budgetpostens im Geschäftsjahr; „noch frei“ rechnet `freeCents`. */
+export interface ItemAmounts {
+  /** null: ohne Plan */
+  expected_cents: number | null;
+  actual_cents: number;
+  pending_cents: number;
+}
+
+/** „Noch frei“: Plan minus gebuchte und zu prüfende Rechnungen; null ohne Plan. */
+export function freeCents(amounts: ItemAmounts): number | null {
+  return amounts.expected_cents === null
+    ? null
+    : amounts.expected_cents - amounts.actual_cents - amounts.pending_cents;
+}
+
 export interface InvoiceList {
   year: number;
   year_name: string;
   years: { year: number; name: string }[];
   entries: Invoice[];
+  /** Beträge der Budgetposten dieser Rechnungen im Geschäftsjahr */
+  items: (ItemAmounts & { item_id: number })[];
 }
 
 export interface PartnerDetail {

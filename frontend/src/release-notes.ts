@@ -100,7 +100,7 @@ export const RELEASES: readonly Release[] = [
     ],
   },
   {
-    version: "0.314.1",
+    version: "0.315.1",
     date: "2026-12-23",
     summary: "Fehlende Geräte führen nicht mehr zu immer neuen Rückgaben.",
     sections: [
@@ -109,6 +109,37 @@ export const RELEASES: readonly Release[] = [
         entries: [
           "Hast du bei einer Rückgabe ein Gerät mit „fehlt“ abgeschlossen, entsteht dafür keine neue Rückgabe mehr. Das Gerät bleibt an der Stelle, und in seinem Verlauf steht, dass es fehlt.",
           "Hat eine Stelle Ausgaben, lässt sie sich nicht löschen. Statt einer Fehlermeldung ohne Erklärung siehst du jetzt den Grund.",
+        ],
+      },
+    ],
+  },
+  {
+    version: "0.315.0",
+    date: "2026-12-23",
+    summary:
+      "Budgetposten und Rechnungen öffnen als Blatt von rechts und zeigen das Wichtigste zuerst.",
+    sections: [
+      {
+        area: "IT-Budget",
+        entries: [
+          "Ein Klick auf einen Budgetposten oder eine Rechnung öffnet ein Blatt von rechts. Die Liste behält ihre Breite, und die Knöpfe stehen immer sichtbar unten.",
+          "Am Budgetposten steht groß, was noch frei ist. Rechnungen, die noch zu prüfen sind, sind jetzt schon abgezogen; vorher zählten nur gebuchte.",
+          "An der Rechnung steht der Beleg neben den Angaben, und du siehst je Budgetposten, was noch frei ist oder wie weit er über dem Plan liegt.",
+          "„Buchen und weiter“ bucht eine Rechnung und öffnet gleich die nächste, die zu prüfen ist.",
+          "Mit „Vorige“ und „Nächste“ oder den Pfeiltasten blätterst du durch die Liste.",
+          "Die Rückfrage beim Buchen sagt jetzt richtig, dass Budgetverwalter eine gebuchte Rechnung noch ändern können.",
+        ],
+        images: [
+          {
+            file: "0.315.0-rechnung-vorher.webp",
+            alt: "Eine Rechnung in der schmalen Ansicht rechts neben der Liste der Rechnungen",
+            label: "Vorher",
+          },
+          {
+            file: "0.315.0-rechnung-nachher.webp",
+            alt: "Eine Rechnung als breites Blatt von rechts: links der Beleg mit Vorschau, rechts Betrag und Budgetposten mit dem noch freien Betrag, unten „Buchen und weiter“, „Bearbeiten“ und „Löschen“",
+            label: "Nachher",
+          },
         ],
       },
     ],

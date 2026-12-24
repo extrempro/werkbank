@@ -1,9 +1,7 @@
-import { BackLink } from "../../components/BackLink";
-import { IconButton } from "../../components/IconButton";
 import { rowLink } from "../../components/rowLink";
 import { PersonName } from "../../components/PersonName";
 import { ColumnResetButton, useColumnResize } from "../../components/ColumnResize";
-import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useRef, useState } from "react";
 import { errorText } from "../../api";
 import {
   BULK_QUEUED,
@@ -12,8 +10,7 @@ import {
   SelectionBar,
   useSelection,
 } from "../../components/Bulk";
-import { FileDrop } from "../../components/FileDrop";
-import { ConfirmButton, useConfirm } from "../../components/ConfirmDialog";
+import { useConfirm } from "../../components/ConfirmDialog";
 import { FilterBar } from "../../components/FilterBar";
 import {
   compareStable,
@@ -25,32 +22,27 @@ import {
   type GroupOption,
   type SortOption,
 } from "../../components/SortGroup";
-import { Link } from "../../components/Link";
-import { SplitHandle, useSplit } from "../../components/SplitHandle";
 import { BUDGET_INVOICES_PATH } from "../../navigation";
 import { navigate, useSearchParam, viewParam } from "../../router";
 import {
   bookInvoice,
   BUDGET_EDITOR_ROLES,
   BUDGET_MANAGER_ROLE,
-  deleteDocument,
   deleteInvoice,
   DOCUMENT_MAX_MB,
-  documentUrl,
   fetchInvoices,
   fetchInvoiceSuggestion,
   fetchBudgetSettings,
   fetchItems,
   fetchPartners,
-  fileSize,
   formatBudgetDay,
   formatEuro,
-  formatRate,
   rememberedYear,
   rememberYear,
   STATUS_LABELS,
   uploadDocument,
   type Invoice,
+  formatEntered,
   type InvoiceList,
   type InvoiceSuggestion,
   type Item,
@@ -61,20 +53,11 @@ import {
   type InvoiceBulk,
 } from "./api";
 import { InvoiceDialog, invoiceSavedMessage } from "./InvoiceDialog";
-import { BudgetHead, DeleteButton, ReadOnlyNote } from "./shared";
+import { InvoiceSheet } from "./InvoiceSheet";
+import { BudgetHead, ReadOnlyNote } from "./shared";
 import { Feedback } from "../../components/Feedback";
 import { Field } from "../../components/Field";
-import {
-  contractPath,
-  CopyLinkBar,
-  invoicePath,
-  itemIdsFromParam,
-  itemPath,
-  LinkedBlock,
-  linkedYear,
-  PdfLink,
-  type LinkedEntry,
-} from "./links";
+import { invoicePath, itemIdsFromParam, linkedYear, PdfLink } from "./links";
 import { Icon } from "../../components/Icon";
 
 interface Loaded {
@@ -85,232 +68,8 @@ interface Loaded {
   yearLabel: string;
 }
 
-/** Ansicht einer Rechnung rechts neben der Tabelle: Kopf, Positionen, Beleg und Aktionen. */
-function InvoiceDetail({
-  entry,
-  year,
-  canBook,
-  mayChange,
-  onBook,
-  onEdit,
-  onDelete,
-  onUpload,
-  onDocumentDeleted,
-  onClose,
-}: {
-  entry: Invoice;
-  /** Geschäftsjahr der Liste, für die Links */
-  year: number;
-  canBook: boolean;
-  mayChange: boolean;
-  onBook: () => unknown;
-  onEdit: () => void;
-  onDelete: () => unknown;
-  onUpload: (file: File | undefined) => void;
-  onDocumentDeleted: () => void;
-  onClose: () => void;
-}) {
-  const heading = useRef<HTMLHeadingElement>(null);
-  useEffect(() => heading.current?.focus(), [entry.id]);
-  const booked = entry.status === "gebucht";
-  const facts: [string, ReactNode][] = [
-    ["Rechnungsdatum", formatBudgetDay(entry.invoice_date)],
-    ["Rechnungssteller", entry.invoicer_name],
-    ["Interne Nummer", entry.internal_number || "–"],
-    ["Netto", formatEuro(entry.net_cents)],
-    ["Brutto", formatEuro(entry.gross_cents)],
-    [
-      "Erfasst von",
-      entry.created_by_name ? (
-        <PersonName oid={entry.created_by_oid} name={entry.created_by_name} />
-      ) : (
-        "–"
-      ),
-    ],
-  ];
-  if (entry.booked_by_name) {
-    facts.push([
-      "Geprüft von",
-      <PersonName key="gebucht" oid={entry.booked_by_oid} name={entry.booked_by_name} />,
-    ]);
-  }
-  // Verknüpft: je Position der Budgetposten und dessen Vertrag, jeder nur einmal
-  const linkedEntries: LinkedEntry[] = [];
-  const known = new Set<string>();
-  for (const line of entry.lines) {
-    if (!known.has(`posten-${line.item_id}`)) {
-      known.add(`posten-${line.item_id}`);
-      linkedEntries.push({
-        key: `posten-${line.item_id}`,
-        kind: "Budgetposten",
-        label: `${line.item_number} ${line.item_name}`,
-        path: itemPath(line.item_id, year),
-        extra: `${line.account_number} ${line.account_name}`,
-      });
-    }
-    if (line.contract_id !== null && !known.has(`vertrag-${line.contract_id}`)) {
-      known.add(`vertrag-${line.contract_id}`);
-      linkedEntries.push({
-        key: `vertrag-${line.contract_id}`,
-        kind: "Vertrag des Postens",
-        label: line.contract_title ?? "Vertrag",
-        path: contractPath(line.contract_id),
-      });
-    }
-  }
-  const hasPdf = entry.doc_name !== null;
-  return (
-    <section className="panel budget-pane" aria-labelledby="rechnung-ansicht-titel">
-      <div className="panel-head case-head">
-        <div>
-          <p className="small">
-            {formatBudgetDay(entry.invoice_date)} · {entry.invoicer_name}
-          </p>
-          <h2 id="rechnung-ansicht-titel" ref={heading} tabIndex={-1}>
-            Rechnung {entry.number}
-          </h2>
-          <p className="budget-badges">
-            <span className={booked ? "pill pill-ok" : "pill pill-todo"}>
-              {STATUS_LABELS[entry.status]}
-            </span>
-          </p>
-        </div>
-        <IconButton
-          icon="schliessen"
-          className="case-close"
-          label="Ansicht schließen"
-          onClick={onClose}
-        />
-      </div>
-      <div className="detail-body">
-        <CopyLinkBar path={invoicePath(entry.id, year)} />
-        <dl className="budget-facts">
-          {facts.map(([term, value]) => (
-            <div key={term}>
-              <dt>{term}</dt>
-              <dd>{value}</dd>
-            </div>
-          ))}
-        </dl>
-        <div className="budget-section-head">
-          <h3>Positionen</h3>
-        </div>
-        <ul className="budget-list">
-          {entry.lines.map((line) => (
-            <li key={line.id}>
-              <span>
-                <Link to={itemPath(line.item_id, year)}>
-                  <span className="mono">{line.item_number}</span> {line.item_name}
-                </Link>{" "}
-                · {line.account_number}
-                <span className="small budget-muted tenant-part">
-                  {[
-                    `${formatRate(line.tax_rate_bp)} Steuer`,
-                    line.description,
-                    line.is_project ? "Projekt" : "",
-                    line.is_yearly ? "jährlich" : "",
-                    line.closes_item ? "schließt ab" : "",
-                  ]
-                    .filter(Boolean)
-                    .join(" · ")}
-                  {line.contract_id !== null && (
-                    <>
-                      {" · "}
-                      <Link to={contractPath(line.contract_id)}>{line.contract_title}</Link>
-                    </>
-                  )}
-                </span>
-              </span>
-              <span className="budget-linked-actions">
-                <span className="betrag">{formatEuro(line.gross_cents)}</span>
-                {hasPdf && <PdfLink invoiceId={entry.id} number={entry.number} small />}
-              </span>
-            </li>
-          ))}
-        </ul>
-        <LinkedBlock id="rechnung-verknuepft" entries={linkedEntries} />
-        <div className="budget-section-head">
-          <h3>Beleg</h3>
-        </div>
-        {entry.doc_name ? (
-          <p className="budget-doc">
-            <a href={documentUrl(entry.id)} download={entry.doc_name}>
-              {entry.doc_name}
-            </a>
-            <span className="small budget-muted">
-              {" "}
-              PDF{entry.doc_size ? `, ${fileSize(entry.doc_size)}` : ""}
-            </span>
-            {mayChange && (
-              <DeleteButton
-                what={`Beleg von Rechnung ${entry.number}`}
-                run={() => deleteDocument(entry.id)}
-                onDeleted={onDocumentDeleted}
-              />
-            )}
-          </p>
-        ) : mayChange ? (
-          <FileDrop
-            label={`Beleg zu Rechnung ${entry.number} (PDF, bis ${DOCUMENT_MAX_MB} MB)`}
-            accept="application/pdf,.pdf"
-            onFile={onUpload}
-          />
-        ) : (
-          <p className="small budget-muted">kein Beleg</p>
-        )}
-        {!booked && !canBook && (
-          <p className="small budget-muted">Prüfen und buchen darf nur der Budgetverwalter.</p>
-        )}
-        {(mayChange || (canBook && !booked)) && (
-          <div className="actions">
-            {canBook && !booked && (
-              <ConfirmButton
-                className="button button-primary"
-                confirm={{
-                  title: "Rechnung buchen?",
-                  text: `Rechnung ${entry.number} über ${formatEuro(entry.gross_cents)} wird gebucht und zählt ab dann zum Ist ihrer Budgetposten. Danach lässt sie sich nicht mehr bearbeiten.`,
-                  action: "Buchen",
-                }}
-                onConfirm={onBook}
-              >
-                Prüfen und buchen
-              </ConfirmButton>
-            )}
-            {mayChange && (
-              <>
-                <button
-                  type="button"
-                  className={
-                    canBook && !booked ? "button button-secondary" : "button button-primary"
-                  }
-                  onClick={onEdit}
-                >
-                  Bearbeiten
-                </button>
-                <ConfirmButton
-                  className="button button-secondary button-danger-text"
-                  confirm={{
-                    title: "Rechnung löschen?",
-                    text: `Rechnung ${entry.number} wird mit allen Positionen${entry.doc_name ? " und dem Beleg" : ""} gelöscht.`,
-                    action: "Löschen",
-                    danger: true,
-                  }}
-                  onConfirm={onDelete}
-                >
-                  Löschen
-                </ConfirmButton>
-              </>
-            )}
-          </div>
-        )}
-      </div>
-    </section>
-  );
-}
-
 const INVOICE_FILTERS = ["alle", "zu_pruefen", "gebucht"] as const;
 type InvoiceFilter = (typeof INVOICE_FILTERS)[number];
-const SPLIT_KEY = "werkbank-rechnungen-breite";
 
 /** IT-Budget › Rechnungen: erfassen, prüfen und buchen. Erst Gebuchtes zählt zum Ist.
  *  Tabelle mit Ansicht rechts; erfassen und bearbeiten im Dialog. */
@@ -411,16 +170,6 @@ function invoiceGroup(
   }
 }
 
-function formatEntered(value: string): string {
-  return new Date(value).toLocaleString("de-DE", {
-    day: "2-digit",
-    month: "2-digit",
-    year: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-  });
-}
-
 export function InvoicesPage({
   roles,
   selectedId: linkedId,
@@ -476,8 +225,6 @@ export function InvoicesPage({
   const [message, setMessage] = useState<{ kind: "status" | "alert"; text: string } | null>(null);
   const [ask, confirmDialog] = useConfirm();
   const [bulkBusy, setBulkBusy] = useState(false);
-  const layoutRef = useRef<HTMLDivElement>(null);
-  const [split, changeSplit] = useSplit(SPLIT_KEY);
 
   useEffect(() => {
     let active = true;
@@ -556,13 +303,14 @@ export function InvoicesPage({
       navigate(BUDGET_INVOICES_PATH);
     }
   };
-  const onBook = (entry: Invoice) =>
+  /** Bucht und zeigt die nächste zu prüfende Rechnung; ohne weitere bleibt die gebuchte offen. */
+  const onBook = (entry: Invoice, next: Invoice | null) =>
     bookInvoice(entry.id)
       .then(() =>
-        done(`Rechnung ${entry.number} ist geprüft und gebucht. Sie zählt jetzt zum Ist.`, {
-          kind: "rechnung",
-          id: entry.id,
-        }),
+        done(
+          `Rechnung ${entry.number} ist geprüft und gebucht. Sie zählt jetzt zum Ist.${next ? ` Weiter mit ${next.number}.` : ""}`,
+          { kind: "rechnung", id: (next ?? entry).id },
+        ),
       )
       .catch((error: unknown) => fail(error, "Die Rechnung konnte nicht gebucht werden."));
   const onDelete = (entry: Invoice) =>
@@ -722,7 +470,17 @@ export function InvoicesPage({
   const selectedId = view ? view.id : null;
   const selected =
     selectedId === null ? null : (entries.find((entry) => entry.id === selectedId) ?? null);
-  const paneOpen = selected !== null;
+  // Blättern im Blatt und „Buchen und weiter“: in der Reihenfolge der Liste, über Gruppen hinweg
+  const listed = grouped.flatMap((bucket) => bucket.rows);
+  const place = listed.findIndex((entry) => entry.id === selectedId);
+  const stepTo = (index: number) => {
+    const target = place < 0 ? undefined : listed[index];
+    return target ? () => setView({ kind: "rechnung", id: target.id }) : null;
+  };
+  const nextOpen =
+    [...listed.slice(place + 1), ...listed.slice(0, Math.max(place, 0))].find(
+      (entry) => entry.status !== "gebucht" && entry.id !== selectedId,
+    ) ?? null;
   const closeView = () => setView(null);
 
   return (
@@ -880,24 +638,16 @@ export function InvoicesPage({
       )}
       {confirmDialog}
       <Feedback message={message} onClose={() => setMessage(null)} />
-      {data && entries.length === 0 && !paneOpen && (
+      {data && entries.length === 0 && (
         <p className="panel panel-empty">
           Im {data.list.year_name} ist noch keine Rechnung erfasst.
         </p>
       )}
-      {data && (entries.length > 0 || paneOpen) && (
-        <div
-          ref={layoutRef}
-          className={
-            paneOpen
-              ? "case-layout case-layout-table case-layout-detail"
-              : "case-layout case-layout-table"
-          }
-          style={{ "--case-split": split } as CSSProperties}
-        >
+      {data && entries.length > 0 && (
+        <div className="case-layout case-layout-table">
           <div className="panel case-list">
             <div className="case-scroll">
-              {entries.length > 0 && shown.length === 0 && (
+              {shown.length === 0 && (
                 <p className="empty">Keine Rechnung passt zu Suche und Filter.</p>
               )}
               {shown.length > 0 && (
@@ -1106,46 +856,38 @@ export function InvoicesPage({
               </SelectionBar>
             )}
           </div>
-          {paneOpen && (
-            <SplitHandle value={split} onChange={changeSplit} container={() => layoutRef.current} />
-          )}
-          <div className="case-main">
-            {paneOpen && (
-              <>
-                <BackLink
-                  className="case-back"
-                  to={BUDGET_INVOICES_PATH}
-                  onBack={() => closeView()}
-                >
-                  Alle Rechnungen
-                </BackLink>
-                {view?.kind === "rechnung" && selected && (
-                  <InvoiceDetail
-                    key={selected.id}
-                    entry={selected}
-                    year={data.list.year}
-                    canBook={canBook}
-                    mayChange={mayChange(selected)}
-                    onBook={() => onBook(selected)}
-                    onEdit={() => {
-                      setMessage(null);
-                      setMask({ kind: "bearbeiten", invoice: selected });
-                    }}
-                    onDelete={() => onDelete(selected)}
-                    onUpload={(file) => onUpload(selected, file)}
-                    onDocumentDeleted={() =>
-                      done(`Der Beleg von ${selected.number} ist entfernt.`, {
-                        kind: "rechnung",
-                        id: selected.id,
-                      })
-                    }
-                    onClose={closeView}
-                  />
-                )}
-              </>
-            )}
-          </div>
         </div>
+      )}
+      {data && selected && (
+        <InvoiceSheet
+          entry={selected}
+          year={data.list.year}
+          amounts={new Map(data.list.items.map((item) => [item.item_id, item]))}
+          canEdit={canEdit}
+          canBook={canBook}
+          mayChange={mayChange(selected)}
+          hasNext={nextOpen !== null}
+          paging={{
+            position: place + 1,
+            total: listed.length,
+            onPrev: stepTo(place - 1),
+            onNext: stepTo(place + 1),
+          }}
+          onBook={() => onBook(selected, nextOpen)}
+          onEdit={() => {
+            setMessage(null);
+            setMask({ kind: "bearbeiten", invoice: selected });
+          }}
+          onDelete={() => onDelete(selected)}
+          onUpload={(file) => onUpload(selected, file)}
+          onDocumentDeleted={() =>
+            done(`Der Beleg von ${selected.number} ist entfernt.`, {
+              kind: "rechnung",
+              id: selected.id,
+            })
+          }
+          onClose={closeView}
+        />
       )}
       {canEdit && data && mask && (
         <InvoiceDialog

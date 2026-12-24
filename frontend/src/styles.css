@@ -13213,6 +13213,193 @@ td > .budget-row-actions {
   height: auto;
 }
 
+/* IT-Budget: Posten und Rechnung als Blatt von rechts */
+.budget-sheet {
+  display: flex;
+  flex-direction: column;
+  gap: var(--abstand-5);
+  min-width: 0;
+}
+
+.budget-sheet header {
+  display: flex;
+  flex-direction: column;
+  gap: var(--abstand-2);
+}
+
+.budget-sheet h2,
+.budget-sheet h3,
+.budget-sheet header p,
+.budget-invoice-doc h3 {
+  margin: 0;
+}
+
+.budget-sheet h2 {
+  font-size: 1.375rem;
+  overflow-wrap: anywhere;
+}
+
+.budget-sheet h3,
+.budget-invoice-doc h3 {
+  font-size: 1rem;
+}
+
+.budget-sheet section > h3 {
+  margin-bottom: var(--abstand-2);
+}
+
+.budget-sheet section,
+.budget-invoice-sheet > section {
+  margin: 0;
+}
+
+.budget-sheet .budget-badges .budget-pill {
+  margin-left: 0;
+}
+
+/* Fokus nur zum Vorlesen beim Öffnen und Blättern, die Überschrift ist nicht bedienbar */
+.budget-sheet h2:focus {
+  outline: none;
+}
+
+.budget-sheet .budget-section-head {
+  gap: var(--abstand-2);
+  margin-bottom: var(--abstand-2);
+}
+
+.budget-money {
+  display: flex;
+  flex-direction: column;
+  gap: var(--abstand-3);
+  padding: var(--abstand-4);
+  border: 1px solid var(--farbe-rand);
+  border-radius: 10px;
+}
+
+.budget-money p {
+  margin: 0;
+}
+
+.budget-money-main strong {
+  font-size: 1.75rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.budget-money-bar {
+  display: flex;
+  height: 12px;
+  overflow: hidden;
+  border: 1px solid var(--farbe-rand-kontrast);
+  border-radius: 6px;
+}
+
+.budget-money-booked {
+  background: var(--farbe-info-streifen);
+}
+
+.budget-money-pending {
+  background: repeating-linear-gradient(
+    -45deg,
+    var(--farbe-warn-streifen) 0 4px,
+    var(--farbe-warn-flaeche) 4px 8px
+  );
+}
+
+.budget-money-key {
+  margin-right: var(--abstand-1);
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  border-radius: 3px;
+}
+
+.budget-money-parts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr));
+  gap: var(--abstand-3);
+  margin: 0;
+}
+
+.budget-money-parts dt {
+  color: var(--farbe-text-leise);
+  font-size: 0.875rem;
+}
+
+.budget-money-parts dd {
+  margin: 0;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.budget-sheet-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.budget-sheet-list > li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--abstand-1) var(--abstand-3);
+  padding: var(--abstand-2) 0;
+  border-top: 1px solid var(--farbe-trenner);
+}
+
+.budget-sheet-list > li > :first-child {
+  flex: 1 1 180px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.budget-sheet-sum {
+  font-weight: 600;
+}
+
+.budget-sheet-note {
+  flex: 1 1 100%;
+}
+
+/* Beleg neben den Angaben, sobald das Blatt breit genug ist; sonst darunter */
+.budget-invoice-sheet {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--abstand-5);
+}
+
+.budget-invoice-doc {
+  display: flex;
+  flex-direction: column;
+  gap: var(--abstand-3);
+  min-width: 0;
+}
+
+.budget-invoice-file {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--abstand-2);
+  overflow-wrap: anywhere;
+}
+
+@media (min-width: 900px) {
+  .budget-invoice-sheet {
+    grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+  }
+
+  /* Im Dokument steht der Beleg hinter den Angaben (Handy), am PC links */
+  .budget-invoice-sheet > .budget-invoice-doc {
+    grid-row: 1;
+    grid-column: 1;
+  }
+
+  .budget-invoice-sheet > .budget-sheet {
+    grid-row: 1;
+    grid-column: 2;
+  }
+}
+
 /* IT-Budget: Masken für Posten und Rechnung im Dialog */
 .budget-item-columns,
 .budget-invoice-columns {
@@ -22001,6 +22188,87 @@ textarea.field-control {
 /* Platz für „×“ (44 px und Rand): die erste Zeile im Blatt läuft nicht darunter */
 .detail-sheet > .detail-body > :first-child {
   padding-right: 52px;
+}
+
+/* Blatt mit Blättern (paging): Kopf und Knopfleiste stehen fest, dazwischen scrollt der Inhalt */
+.fg-drawer.detail-sheet-fixed {
+  width: min(640px, 100%);
+  overflow: hidden;
+}
+
+.fg-drawer.detail-sheet-wide {
+  width: min(1120px, 100%);
+}
+
+.detail-sheet-head {
+  display: flex;
+  flex: 0 0 auto;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--abstand-2);
+  padding: var(--abstand-2) var(--abstand-4);
+  border-bottom: 1px solid var(--farbe-trenner);
+}
+
+.detail-sheet-paging,
+.detail-sheet-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--abstand-2);
+}
+
+.detail-sheet-tools {
+  margin-left: auto;
+}
+
+.detail-sheet-scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  padding: var(--abstand-4);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.detail-sheet-foot {
+  display: flex;
+  flex: 0 0 auto;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--abstand-2);
+  padding: var(--abstand-3) var(--abstand-4);
+  padding-bottom: max(var(--abstand-3), env(safe-area-inset-bottom));
+  border-top: 1px solid var(--farbe-trenner);
+}
+
+.detail-sheet-foot > p {
+  margin: 0;
+}
+
+.detail-sheet-foot-end {
+  margin-left: auto;
+}
+
+@media (max-width: 600px) {
+  /* Am Handy nur die Pfeile, damit der Kopf eine Zeile bleibt; der Name steht für Screenreader da */
+  .detail-sheet-paging .sheet-pager-word {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .detail-sheet-paging .button {
+    min-width: 44px;
+    justify-content: center;
+  }
+
+  .detail-sheet-foot .button {
+    padding-inline: var(--abstand-3);
+  }
 }
 
 /* Ohne gewählte Policy: kein Detail, Tabelle in voller Breite */

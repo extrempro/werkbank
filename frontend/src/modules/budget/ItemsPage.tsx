@@ -1,6 +1,4 @@
-import { BackLink } from "../../components/BackLink";
-import { IconButton } from "../../components/IconButton";
-import { ConfirmButton, useConfirm } from "../../components/ConfirmDialog";
+import { useConfirm } from "../../components/ConfirmDialog";
 import {
   BULK_QUEUED,
   BULK_TYPE_LIMIT,
@@ -10,8 +8,7 @@ import {
 } from "../../components/Bulk";
 import { ColumnResetButton, useColumnResize } from "../../components/ColumnResize";
 import { rowLink } from "../../components/rowLink";
-import { InfoTip } from "../../components/InfoTip";
-import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useRef, useState } from "react";
 import { errorText } from "../../api";
 import { FilterBar } from "../../components/FilterBar";
 import {
@@ -25,14 +22,12 @@ import {
   type SortOption,
 } from "../../components/SortGroup";
 import { Link } from "../../components/Link";
-import { SplitHandle, useSplit } from "../../components/SplitHandle";
 import { BUDGET_ACCOUNTS_PATH, BUDGET_ITEMS_PATH, BUDGET_STATISTICS_PATH } from "../../navigation";
 import { navigate, useSearchParam } from "../../router";
 import {
   BUDGET_EDITOR_ROLES,
   BUDGET_MANAGER_ROLE,
   closeItem,
-  deleteItem,
   fetchAccounts,
   fetchBudgetOverview,
   fetchContracts,
@@ -41,14 +36,12 @@ import {
   fetchItems,
   fetchPartners,
   fetchTags,
-  formatBudgetDay,
   formatEuro,
   hasTag,
   INVOICE_LINES_MAX,
   ITEM_STATUS_LABELS,
   itemMatches,
   PLAN_TYPE_LABELS,
-  PLAN_TYPE_TONES,
   PLAN_TYPES,
   rememberedYear,
   rememberYear,
@@ -71,326 +64,19 @@ import {
   type ItemBulk,
   type ItemBulkField,
 } from "./api";
-import { DeleteButton, ReadOnlyNote } from "./shared";
+import { ReadOnlyNote } from "./shared";
 import { InvoiceDialog, invoiceSavedMessage } from "./InvoiceDialog";
 import { ItemDialog } from "./ItemDialog";
-import { fetchProjectChoices, projectPath, type ProjectChoice } from "../projects/api";
+import { ItemSheet } from "./ItemSheet";
+import { PlanTypePill, rowPlanType, StatusPill } from "./pills";
+import { fetchProjectChoices, type ProjectChoice } from "../projects/api";
 import { Feedback } from "../../components/Feedback";
 import { Field } from "../../components/Field";
-import {
-  contractPath,
-  CopyLinkBar,
-  invoicePath,
-  itemPath,
-  LinkedBlock,
-  linkedYear,
-  PdfLink,
-  quickInvoicesPath,
-  type LinkedEntry,
-} from "./links";
+import { itemPath, linkedYear, PdfLink, quickInvoicesPath } from "./links";
 import { Icon } from "../../components/Icon";
-
-/** Planart im gezeigten Geschäftsjahr (läuft ein Posten weiter, ab dem zweiten Jahr Fixkosten). */
-function rowPlanType(row: ItemRow): PlanType {
-  return row.plan_type ?? row.item.plan_type;
-}
-
-/** Kennzeichen mit der Planart eines Postens. */
-export function PlanTypePill({ type }: { type: PlanType }) {
-  return (
-    <span className={`pill ${PLAN_TYPE_TONES[type]} budget-pill`}>{PLAN_TYPE_LABELS[type]}</span>
-  );
-}
 
 function amount(cents: number | null): string {
   return cents === null ? "–" : formatEuro(cents);
-}
-
-// Farben nach der Designrichtlinie: offen braucht noch etwas (orange), Rechnung liegt vor
-// wartet (blau), abgeschlossen ist erledigt (grün).
-const STATUS_PILLS: Record<ItemStatus, string> = {
-  offen: "pill pill-todo",
-  rechnung: "pill pill-info",
-  abgeschlossen: "pill pill-ok",
-};
-
-/** Status als kleines Etikett; ohne Status (Posten läuft im Jahr nicht) ein Strich. */
-export function StatusPill({ status }: { status: ItemStatus | null | undefined }) {
-  if (!status) {
-    return <span className="budget-muted">–</span>;
-  }
-  return (
-    <span className={`${STATUS_PILLS[status]} budget-pill`}>{ITEM_STATUS_LABELS[status]}</span>
-  );
-}
-
-const STEPS: { status: ItemStatus; label: string }[] = [
-  { status: "offen", label: "offen" },
-  { status: "rechnung", label: "Rechnung liegt vor" },
-  { status: "abgeschlossen", label: "abgeschlossen" },
-];
-
-/** Ansicht eines Budgetpostens rechts neben der Tabelle. */
-function ItemDetail({
-  row,
-  year,
-  yearLabel,
-  yearName,
-  invoices,
-  canEdit,
-  canOpenProjects,
-  onEdit,
-  onInvoice,
-  onClosure,
-  onDeleted,
-  onClose,
-}: {
-  row: ItemRow;
-  /** Gezeigtes Geschäftsjahr, für den eigenen Link */
-  year: number;
-  yearLabel: string;
-  yearName: string;
-  /** Rechnungen des Jahres mit einer Position auf diesem Posten; null: noch nicht geladen. */
-  invoices: Invoice[] | null;
-  canEdit: boolean;
-  canOpenProjects: boolean;
-  onEdit: () => void;
-  /** Rechnung aus diesem Posten erfassen */
-  onInvoice: () => void;
-  onClosure: (close: boolean) => unknown;
-  onDeleted: () => void;
-  onClose: () => void;
-}) {
-  const { item } = row;
-  const heading = useRef<HTMLHeadingElement>(null);
-  useEffect(() => heading.current?.focus(), [item.id]);
-  const level = row.status ? STEPS.findIndex((entry) => entry.status === row.status) : -1;
-  const lines = (invoices ?? []).flatMap((invoice) =>
-    invoice.lines.filter((line) => line.item_id === item.id).map((line) => ({ invoice, line })),
-  );
-  const canClose = canEdit && row.status !== null && row.status !== "abgeschlossen";
-  const facts: [string, ReactNode][] = [
-    ["Nummer", <span className="mono">{item.number}</span>],
-    [
-      "Partner",
-      item.partner_name ?? (
-        <span className="pill pill-todo budget-pill">fehlt – beim Bearbeiten wählen</span>
-      ),
-    ],
-    ["Konto", `${item.account_number} ${item.account_name}`],
-    ["Laufzeit", runtimeText(item)],
-    [
-      "Planart",
-      rowPlanType(row) === item.plan_type
-        ? PLAN_TYPE_LABELS[item.plan_type]
-        : `${PLAN_TYPE_LABELS[item.plan_type]}, im ${yearLabel} ${yearName} ${PLAN_TYPE_LABELS[rowPlanType(row)]}, weil er weiterläuft`,
-    ],
-    [
-      "Vertrag",
-      item.contract_id && item.contract_title ? (
-        <Link to={contractPath(item.contract_id)}>{item.contract_title}</Link>
-      ) : (
-        "–"
-      ),
-    ],
-  ];
-  const linkedEntries: LinkedEntry[] = [];
-  if (item.contract_id && item.contract_title) {
-    linkedEntries.push({
-      key: `vertrag-${item.contract_id}`,
-      kind: "Vertrag",
-      label: item.contract_title,
-      path: contractPath(item.contract_id),
-    });
-  }
-  for (const ref of item.invoices ?? []) {
-    linkedEntries.push({
-      key: `rechnung-${ref.id}`,
-      kind: "Rechnung",
-      label: ref.number,
-      path: invoicePath(ref.id, ref.year),
-      extra: `${formatBudgetDay(ref.invoice_date)} · ${ref.status === "gebucht" ? "gebucht" : "zu prüfen"}`,
-      pdf: ref.has_document ? { invoiceId: ref.id, number: ref.number } : undefined,
-    });
-  }
-  if (item.project_id && item.project_name) {
-    facts.push([
-      "IT-Projekt",
-      canOpenProjects ? (
-        <Link to={projectPath(item.project_id)}>{item.project_name}</Link>
-      ) : (
-        item.project_name
-      ),
-    ]);
-  }
-  facts.push(["Tags", item.tags.length > 0 ? item.tags.join(", ") : "–"]);
-  facts.push(["Vorjahr", amount(row.previous_cents)]);
-  if (item.note) {
-    facts.push(["Notiz", item.note]);
-  }
-  const canReopen = canEdit && row.status === "abgeschlossen" && row.closed_by_hand;
-  return (
-    <section className="panel budget-pane" aria-labelledby="posten-ansicht-titel">
-      <div className="panel-head case-head">
-        <div>
-          <p className="small">
-            <span className="mono">{item.number}</span> · {item.account_number} {item.account_name}
-          </p>
-          <h2 id="posten-ansicht-titel" ref={heading} tabIndex={-1}>
-            {item.name}
-          </h2>
-          <p className="budget-badges">
-            <StatusPill status={row.status} />
-            <PlanTypePill type={rowPlanType(row)} />
-            {!item.active && <span className="pill pill-neutral budget-pill">stillgelegt</span>}
-          </p>
-        </div>
-        <IconButton
-          icon="schliessen"
-          className="case-close"
-          label="Ansicht schließen"
-          onClick={onClose}
-        />
-      </div>
-      <div className="detail-body">
-        <CopyLinkBar path={itemPath(item.id, year)} />
-        {row.status && (
-          <div className="stepper-wrap">
-            <ol className="stepper" aria-label={`Status für ${yearLabel} ${yearName}`}>
-              {STEPS.map((entry, index) => {
-                const done = index < level || (index === level && entry.status === "abgeschlossen");
-                const current = index === level && !done;
-                return (
-                  <li
-                    key={entry.status}
-                    className={done ? "done" : current ? "current" : undefined}
-                    aria-current={index === level ? "step" : undefined}
-                  >
-                    <span className="stepper-mark" aria-hidden="true">
-                      {done ? "✓" : index + 1}
-                    </span>
-                    {entry.label}
-                  </li>
-                );
-              })}
-            </ol>
-          </div>
-        )}
-        <dl className="budget-cards budget-cards-small">
-          <div className="panel budget-card">
-            <dt>
-              Geplant <InfoTip term="budget.geplant" />
-            </dt>
-            <dd className="budget-card-value">{amount(row.expected_cents)}</dd>
-          </div>
-          <div className="panel budget-card">
-            <dt>
-              Ist <InfoTip term="budget.ist" />
-            </dt>
-            <dd className="budget-card-value">{formatEuro(row.actual_cents)}</dd>
-          </div>
-          <div className="panel budget-card">
-            <dt>
-              Verfügbar <InfoTip term="budget.verfuegbar" />
-            </dt>
-            <dd className="budget-card-value">
-              {row.expected_cents === null
-                ? "–"
-                : formatEuro(row.expected_cents - row.actual_cents)}
-            </dd>
-          </div>
-        </dl>
-        <dl className="budget-facts">
-          {facts.map(([term, value]) => (
-            <div key={term}>
-              <dt>{term}</dt>
-              <dd>{value}</dd>
-            </div>
-          ))}
-        </dl>
-        <div className="budget-section-head">
-          <h3>Rechnungen auf diesem Posten</h3>
-          {canEdit && (
-            <button type="button" className="button button-secondary" onClick={onInvoice}>
-              Rechnung erfassen
-            </button>
-          )}
-        </div>
-        {invoices === null ? (
-          <p role="status" className="small">
-            Wird geladen …
-          </p>
-        ) : lines.length === 0 ? (
-          <p className="small budget-muted">
-            Für {yearLabel} {yearName} gibt es noch keine Rechnung auf diesem Posten.
-          </p>
-        ) : (
-          <ul className="budget-list">
-            {lines.map(({ invoice, line }) => (
-              <li key={line.id}>
-                <span>
-                  <Link to={invoicePath(invoice.id, year)}>{invoice.number}</Link> ·{" "}
-                  {formatBudgetDay(invoice.invoice_date)}
-                  <span className="small budget-muted tenant-part">
-                    {invoice.status === "gebucht" ? "gebucht" : "zu prüfen"}
-                  </span>
-                </span>
-                <span className="budget-linked-actions">
-                  <span className="betrag">{formatEuro(line.gross_cents)}</span>
-                  {invoice.doc_name !== null && (
-                    <PdfLink invoiceId={invoice.id} number={invoice.number} small />
-                  )}
-                </span>
-              </li>
-            ))}
-          </ul>
-        )}
-        <LinkedBlock id="posten-verknuepft" entries={linkedEntries} />
-        {canEdit && (
-          <div className="actions">
-            {canClose && (
-              <ConfirmButton
-                className="button button-primary"
-                confirm={{
-                  title: "Posten abschließen?",
-                  text: `${item.name} gilt dann im ${yearLabel} ${yearName} als erledigt. Mit „Wieder öffnen“ machst du das rückgängig.`,
-                  action: "Abschließen",
-                }}
-                onConfirm={() => onClosure(true)}
-              >
-                Abschließen
-              </ConfirmButton>
-            )}
-            <button
-              type="button"
-              className={canClose ? "button button-secondary" : "button button-primary"}
-              onClick={onEdit}
-            >
-              Bearbeiten
-            </button>
-            {canReopen && (
-              <ConfirmButton
-                className="button button-secondary"
-                confirm={{
-                  title: "Posten wieder öffnen?",
-                  text: `${item.name} gilt im ${yearLabel} ${yearName} wieder als offen.`,
-                  action: "Wieder öffnen",
-                }}
-                onConfirm={() => onClosure(false)}
-              >
-                Wieder öffnen
-              </ConfirmButton>
-            )}
-            <DeleteButton
-              what={`Budgetposten ${item.name}`}
-              run={() => deleteItem(item.id)}
-              onDeleted={onDeleted}
-            />
-          </div>
-        )}
-      </div>
-    </section>
-  );
 }
 
 type StatusFilter = "alle" | ItemStatus | "ohne";
@@ -491,8 +177,6 @@ function compareRows(key: SortKey): (left: ItemRow, right: ItemRow) => number {
   }
 }
 
-const SPLIT_KEY = "werkbank-budgetposten-breite";
-
 /** IT-Budget › Budgetposten: Tabelle mit Ansicht rechts. Ein gewählter Posten oder die Maske
  *  öffnet neben der Tabelle; schmal steht nur die Ansicht mit „Zur Liste“. */
 /** Adresse der Ansicht; ein Suchtext aus der Adresse bleibt dabei erhalten. */
@@ -556,7 +240,7 @@ export function ItemsPage({
   const { sort, group } = sortGroup;
   const groupsOpen = useClosedGroups(group);
   const [failed, setFailed] = useState(false);
-  // Ansicht rechts: ein gewählter Posten
+  // Blatt von rechts: ein gewählter Posten
   const [picked, setView] = useState<{ kind: "posten"; id: number } | null>(
     linkedId === undefined ? null : { kind: "posten", id: linkedId },
   );
@@ -591,8 +275,6 @@ export function ItemsPage({
   const [bulkBusy, setBulkBusy] = useState(false);
   const [ask, confirmDialog] = useConfirm();
   const [message, setMessage] = useState<{ kind: "status" | "alert"; text: string } | null>(null);
-  const layoutRef = useRef<HTMLDivElement>(null);
-  const [split, changeSplit] = useSplit(SPLIT_KEY);
 
   useEffect(() => {
     let active = true;
@@ -729,7 +411,13 @@ export function ItemsPage({
   const selectedId = view ? view.id : null;
   const selectedRow =
     selectedId === null ? null : (all.find((row) => row.item.id === selectedId) ?? null);
-  const paneOpen = selectedRow !== null;
+  // Blättern im Blatt: in der Reihenfolge der Liste, über Gruppen hinweg
+  const listed = groups.flatMap((bucket) => bucket.rows);
+  const place = listed.findIndex((row) => row.item.id === selectedId);
+  const stepTo = (index: number) => {
+    const target = place < 0 ? undefined : listed[index];
+    return target ? () => showItem(target.item.id) : null;
+  };
   /** Posten in der Ansicht zeigen; die Adresse folgt, damit sich der Link weitergeben lässt. */
   const showItem = (id: number | null) => {
     setView(id === null ? null : { kind: "posten", id });
@@ -1101,19 +789,11 @@ export function ItemsPage({
       )}
       {confirmDialog}
       <Feedback message={message} onClose={() => setMessage(null)} />
-      {overview && (all.length > 0 || paneOpen) && (
-        <div
-          ref={layoutRef}
-          className={
-            paneOpen
-              ? "case-layout case-layout-table case-layout-detail"
-              : "case-layout case-layout-table"
-          }
-          style={{ "--case-split": split } as CSSProperties}
-        >
+      {overview && all.length > 0 && (
+        <div className="case-layout case-layout-table">
           <div className="panel case-list">
             <div className="case-scroll">
-              {all.length > 0 && rows.length === 0 && (
+              {rows.length === 0 && (
                 <p className="empty">Kein Budgetposten passt zu Suche und Filter.</p>
               )}
               {rows.length > 0 && (
@@ -1380,45 +1060,36 @@ export function ItemsPage({
               </div>
             )}
           </div>
-          {paneOpen && (
-            <SplitHandle value={split} onChange={changeSplit} container={() => layoutRef.current} />
-          )}
-          <div className="case-main">
-            {paneOpen && (
-              <>
-                <BackLink className="case-back" to={BUDGET_ITEMS_PATH} onBack={() => closeView()}>
-                  Alle Posten
-                </BackLink>
-                {view?.kind === "posten" && selectedRow && (
-                  <ItemDetail
-                    row={selectedRow}
-                    year={overview.year}
-                    yearLabel={label}
-                    yearName={overview.year_name}
-                    invoices={invoices}
-                    canEdit={canEdit}
-                    canOpenProjects={canOpenProjects}
-                    onEdit={() => {
-                      setMessage(null);
-                      setDialog({ kind: "bearbeiten", item: selectedRow.item });
-                    }}
-                    onInvoice={() => openInvoice([selectedRow.item.id])}
-                    onClosure={(close) => onClosure(selectedRow, close)}
-                    onDeleted={() => {
-                      setMessage({
-                        kind: "status",
-                        text: `${selectedRow.item.name} ist gelöscht.`,
-                      });
-                      showItem(null);
-                      setRound(round + 1);
-                    }}
-                    onClose={closeView}
-                  />
-                )}
-              </>
-            )}
-          </div>
         </div>
+      )}
+      {overview && selectedRow && (
+        <ItemSheet
+          row={selectedRow}
+          year={overview.year}
+          yearLabel={label}
+          yearName={overview.year_name}
+          invoices={invoices}
+          canEdit={canEdit}
+          canOpenProjects={canOpenProjects}
+          paging={{
+            position: place + 1,
+            total: listed.length,
+            onPrev: stepTo(place - 1),
+            onNext: stepTo(place + 1),
+          }}
+          onEdit={() => {
+            setMessage(null);
+            setDialog({ kind: "bearbeiten", item: selectedRow.item });
+          }}
+          onInvoice={() => openInvoice([selectedRow.item.id])}
+          onClosure={(close) => onClosure(selectedRow, close)}
+          onDeleted={() => {
+            setMessage({ kind: "status", text: `${selectedRow.item.name} ist gelöscht.` });
+            showItem(null);
+            setRound(round + 1);
+          }}
+          onClose={closeView}
+        />
       )}
       {canEdit && overview && (dialog?.kind === "neu" || dialog?.kind === "bearbeiten") && (
         <ItemDialog

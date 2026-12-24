@@ -766,6 +766,19 @@ def test_invoices_are_checked_and_booked(db: Session) -> None:
     assert first["created_by_name"]
     overview = reader.get(f"{BASE}/overview", params={"year": year}).json()
     assert (overview["open_invoices"], overview["actual"]["total_cents"]) == (1, 0)
+    # „Noch frei“: Der Betrag steht am Posten schon als „zu prüfen“, hier und an der Rechnung.
+    assert (overview["items"][0]["actual_cents"], overview["items"][0]["pending_cents"]) == (
+        0,
+        119_000,
+    )
+    assert reader.get(f"{BASE}/invoices", params={"year": year}).json()["items"] == [
+        {
+            "item_id": item["id"],
+            "expected_cents": 1_200_000,
+            "actual_cents": 0,
+            "pending_cents": 119_000,
+        }
+    ]
 
     for bad in (
         {**body, "invoicer_id": 999_999},
@@ -828,7 +841,13 @@ def test_invoices_are_checked_and_booked(db: Session) -> None:
     post(editor, "/invoices", {**body, "number": "RE-3", "invoice_date": f"{year}-03-01"})
     listing = reader.get(f"{BASE}/invoices", params={"year": year}).json()
     assert [entry["number"] for entry in listing["entries"]] == ["RE-3", "RE-2", "RE-1"]
-    assert reader.get(f"{BASE}/invoices", params={"year": year - 1}).json()["entries"] == []
+    # Zwei gebuchte und eine zu prüfende Rechnung auf demselben Posten
+    assert [
+        (entry["item_id"], entry["actual_cents"], entry["pending_cents"])
+        for entry in listing["items"]
+    ] == [(item["id"], 130_900, 119_000)]
+    before = reader.get(f"{BASE}/invoices", params={"year": year - 1}).json()
+    assert (before["entries"], before["items"]) == ([], [])
 
     # Aufgabe für den Budgetverwalter, nicht für die IT.
     def waiting(client: Any) -> list[int]:

@@ -775,7 +775,7 @@ Geändert: gemeinsame Löschregel für Stellen (`personnel_list.usage`), gemeins
 
 **Nicht geprüft:** echte Verbindung zu Entra, Mehrfachaktionen ab 500 Stellen im Hintergrund, Migration mit sehr großen Datenmengen.
 
-## Nachprüfung vom 23.12.2026 (0.314.1: Rückgabe bei fehlendem Gerät)
+## Nachprüfung vom 23.12.2026 (0.315.1: Rückgabe bei fehlendem Gerät)
 
 Geändert: `issues.py` legt aus dem Abgleich mit Entra keine weitere Rückgabe für Geräte an, die seit Beginn der Inaktivität schon mit „fehlt“ abgeschlossen sind; Stellen mit Ausgabe nennen beim Löschen den Grund. Keine neuen Endpunkte, Rechte oder Daten. Eigene Angriffstests gegen die Testinstanz und unabhängiger Prüfer (Code und Tests zu dieser Änderung). Keine Funde.
 

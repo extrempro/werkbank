@@ -71,7 +71,7 @@ describe("HandbookPage", () => {
 
   it("sammelt unter Begriffe A–Z die Erklärungen der sichtbaren Themen", () => {
     render(<HandbookPage roles={["Budget.Reader"]} areaId="hilfe" topicId="begriffe" />);
-    expect(screen.getByText(HELP["budget.verfuegbar"].text, { exact: false })).toBeVisible();
+    expect(screen.getByText(HELP["budget.noch-frei"].text, { exact: false })).toBeVisible();
     expect(screen.queryByText(HELP["evergreen.steuerbar"].text, { exact: false })).toBeNull();
     const terms = screen.getAllByRole("term").map((term) => term.textContent);
     expect(terms).toEqual([...terms].sort((a, b) => (a ?? "").localeCompare(b ?? "", "de")));
