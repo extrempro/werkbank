@@ -169,9 +169,9 @@ def _quota_out(db: Session, rows: list[LicQuota]) -> list[QuotaOut]:
 
 
 def _check_refs(db: Session, body: QuotaIn) -> None:
-    if db.get(InventoryDepartment, body.department_id) is None:
+    # Festhalten, damit Abteilung und Paket nicht gleichzeitig gelöscht werden
+    if db.get(InventoryDepartment, body.department_id, with_for_update=KEEP) is None:
         raise HTTPException(status_code=422, detail="Diese Abteilung gibt es nicht.")
-    # Festhalten, damit das Paket nicht gleichzeitig gelöscht wird
     if (
         body.package_id is not None
         and db.get(LicPackage, body.package_id, with_for_update=KEEP) is None
@@ -243,14 +243,23 @@ def create_quota(request: Request, body: QuotaIn, user: Manager, db: DbDep) -> Q
     return _quota_out(db, [row])[0]
 
 
+def _locked(db: Session, quota_id: int) -> LicQuota:
+    """Kontingent, bis zum Speichern gesperrt: Änderungen an ihm laufen nacheinander."""
+    row = db.get(LicQuota, quota_id, with_for_update=True, populate_existing=True)
+    if row is None:
+        raise HTTPException(status_code=404, detail="Nicht gefunden")
+    return row
+
+
 @router.put("/quotas/{quota_id}")
 def update_quota(
     request: Request, quota_id: QuotaId, body: QuotaIn, user: Manager, db: DbDep
 ) -> QuotaOut:
-    row = db.get(LicQuota, quota_id)
-    if row is None:
+    if db.get(LicQuota, quota_id) is None:
         raise HTTPException(status_code=404, detail="Nicht gefunden")
+    # Erst Abteilung und Paket, dann das Kontingent: gleiche Reihenfolge wie beim Löschen dort
     _check_refs(db, body)
+    row = _locked(db, quota_id)
     for key, value in body.model_dump().items():
         setattr(row, key, value)
     _audit(db, request, user, "kontingent_geaendert", "kontingent", row.id)
@@ -260,9 +269,7 @@ def update_quota(
 
 @router.delete("/quotas/{quota_id}")
 def delete_quota(request: Request, quota_id: QuotaId, user: Manager, db: DbDep) -> dict[str, bool]:
-    row = db.get(LicQuota, quota_id)
-    if row is None:
-        raise HTTPException(status_code=404, detail="Nicht gefunden")
+    row = _locked(db, quota_id)
     db.delete(row)
     _audit(db, request, user, "kontingent_geloescht", "kontingent", quota_id)
     db.commit()
@@ -273,9 +280,7 @@ def delete_quota(request: Request, quota_id: QuotaId, user: Manager, db: DbDep) 
 def add_member(
     request: Request, quota_id: QuotaId, body: PersonIn, user: Manager, db: DbDep
 ) -> QuotaOut:
-    row = db.get(LicQuota, quota_id)
-    if row is None:
-        raise HTTPException(status_code=404, detail="Nicht gefunden")
+    row = _locked(db, quota_id)
     exists = db.scalar(
         select(LicQuotaMember.id).where(
             LicQuotaMember.quota_id == row.id, LicQuotaMember.person_oid == body.oid
@@ -305,13 +310,11 @@ def remove_member(
     user: Manager,
     db: DbDep,
 ) -> QuotaOut:
-    row = db.get(LicQuota, quota_id)
-    if row is None:
-        raise HTTPException(status_code=404, detail="Nicht gefunden")
+    row = _locked(db, quota_id)
     member = db.scalar(
-        select(LicQuotaMember).where(
-            LicQuotaMember.quota_id == row.id, LicQuotaMember.person_oid == oid.lower()
-        )
+        select(LicQuotaMember)
+        .where(LicQuotaMember.quota_id == row.id, LicQuotaMember.person_oid == oid.lower())
+        .with_for_update()
     )
     if member is None:
         raise HTTPException(status_code=404, detail="Nicht gefunden")
@@ -332,8 +335,18 @@ class MemberBulk(BaseModel):
 
 
 def _member_plan(
-    db: Session, quota_id: int, body: MemberBulk
+    db: Session, quota_id: int, body: MemberBulk, lock: bool = False
 ) -> tuple[LicQuota, LicQuota | None, Plan, dict[int, LicQuotaMember]]:
+    chosen = select(LicQuotaMember).where(
+        LicQuotaMember.quota_id == quota_id, LicQuotaMember.id.in_(set(body.ids))
+    )
+    if lock:
+        # Beide Kontingente in fester Reihenfolge, dann die Personen: Was gleich gilt, steht fest
+        ids = {quota_id, body.target_quota_id or quota_id}
+        db.scalars(
+            select(LicQuota).where(LicQuota.id.in_(ids)).order_by(LicQuota.id).with_for_update()
+        ).all()
+        chosen = chosen.order_by(LicQuotaMember.id).with_for_update()
     quota = db.get(LicQuota, quota_id)
     if quota is None:
         raise HTTPException(status_code=404, detail="Nicht gefunden")
@@ -346,14 +359,7 @@ def _member_plan(
             raise HTTPException(
                 status_code=422, detail="Die Personen sind schon in diesem Kontingent."
             )
-    members = {
-        member.id: member
-        for member in db.scalars(
-            select(LicQuotaMember).where(
-                LicQuotaMember.quota_id == quota.id, LicQuotaMember.id.in_(set(body.ids))
-            )
-        )
-    }
+    members = {member.id: member for member in db.scalars(chosen)}
     in_target = (
         set(
             db.scalars(
@@ -392,7 +398,7 @@ def preview_member_bulk(
 def apply_member_bulk(
     request: Request, quota_id: QuotaId, body: MemberBulk, user: Manager, db: DbDep
 ) -> BulkResult:
-    quota, target, plan, members = _member_plan(db, quota_id, body)
+    quota, target, plan, members = _member_plan(db, quota_id, body, lock=True)
     for member_id in plan.change:
         member = members[member_id]
         if target is None:

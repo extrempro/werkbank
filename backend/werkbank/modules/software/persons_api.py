@@ -977,6 +977,8 @@ def export_persons(
             labels.insert(0, STATUS_LABELS[person.status])
         if person.entra_state == "geloescht":
             labels.append("in Entra gelöscht")
+        if person.entra_state == "gast" and "gast" not in {kind for kind, _ in person.labels}:
+            labels.append(KINDS["gast"])
         lines.append(
             [
                 person.title,

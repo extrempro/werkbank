@@ -57,6 +57,32 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 - **Abgleich mit Entra:** „Der Plan stimmt, ich ändere Entra“ ist eine Anleitung zum Aufklappen statt einer Wahl.
 - **Masken:** keine Nummern vor den Abschnitten bei Budgetposten, Rechnung, Vertrag, Stelle, Neuerung und Ticket. Am Vertrag erscheinen Verlängerung und Kündigungsfrist mit dem Laufzeitende. Ein neues Gerät mit Inventurnummer fragt nicht mehr nach.
 
+## [0.322.3] – 2026-12-24
+
+### Hinzugefügt
+
+- **IT-Bestand › Rückgabe:** Fehlte ein Gerät bei der Rückgabe und meldet es sich später wieder in NinjaOne, legt der Abgleich eine neue Rückgabe an oder ergänzt die offene, solange das Konto der Person inaktiv ist. Voraussetzung: vorher mindestens 7 Tage kein Kontakt, in NinjaOne gefehlt oder dort neu angemeldet. Nicht, wenn der Verbleib inzwischen bekannt ist (andere Stelle, Arbeitsplatz, Raum, Verleih, laufende Ausgabe) oder der Austritt „Kein Austritt“ ist.
+- **IT-Bestand › Rückgabe:** Ein Gerät, das als „fehlt“ abgeschlossen wird, steht danach in keinem Raum mehr; der letzte Raum steht im Verlauf.
+
+### Sicherheit
+
+- **Unsichtbare Zeichen, die die Schreibrichtung ändern** (Unicode-Bidi), kommen in keinen Text mehr: Die Oberfläche entfernt sie vor dem Senden, der Server lehnt JSON-Anfragen damit mit 422 ab (`core/hidden_chars.py`). Texte aus Entra, NinjaOne und Excel-Dateien, Doku-Seiten, Betreff und Absendername von Mails werden bereinigt; der Text von Mails bleibt, wie er kam.
+- Nachprüfung mit unabhängigem Prüfer in docs/security/asvs-l2.md.
+
+## [0.322.2] – 2026-12-24
+
+### Behoben
+
+- **Software, Nutzerlisten:** Wird ein Konto in Entra zum Gast, bleibt die Person in der Liste und steht unter „Zu klären“ (Abweichung `gast`), statt als gelöscht zu gelten und nach 30 Tagen zu entfallen. Folgt das Kontingent der Gruppe, zeigt die Liste nur „Konto ist Gast“.
+- **Software, „Bewusst so lassen“:** Die Entscheidung zu einem Gast oder deaktivierten Konto endet, sobald sich der Stand in Entra ändert.
+- **M365-Kontingente, Pakete, Konten ohne Stelle:** Gleichzeitige Änderungen führen nicht mehr zu Serverfehlern.
+- **Abgleiche (Lizenzverwaltung, Software):** Laufen Knopf und stündlicher Abgleich zugleich, warten sie aufeinander. Entra wird gelesen, bevor etwas gesperrt ist. Auch sehr viele Abweichungen brechen den Abgleich nicht mehr ab.
+- **Stammdaten:** Eine Abteilung mit Kontingenten lässt sich nicht löschen und nennt jetzt den Grund (vorher Serverfehler).
+
+### Sicherheit
+
+- Nachprüfung mit unabhängigem Prüfer in docs/security/asvs-l2.md.
+
 ## [0.322.1] – 2026-12-24
 
 ### Behoben

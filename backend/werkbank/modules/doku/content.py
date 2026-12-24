@@ -9,6 +9,8 @@ import json
 import re
 from typing import Any
 
+from werkbank.core.hidden_chars import strip_direction
+
 # Größte Seite: Zeichen des JSON, Tiefe der Verschachtelung, Zahl der Bausteine
 CONTENT_MAX_CHARS = 1_000_000
 DEPTH_MAX = 40
@@ -212,6 +214,8 @@ def _clean_attrs(kind: str, attrs: object, allowed: dict[str, Any]) -> dict[str,
         if check is None:
             # Unbekannte Eigenschaften (z. B. aus Erweiterungen des Editors) fallen weg
             continue
+        if isinstance(value, str):
+            value = strip_direction(value)
         if not check(value):
             raise ContentError(f"Wert von „{key}“ an „{kind}“ ist nicht erlaubt.")
         result[key] = value
@@ -257,7 +261,9 @@ class _Walker:
                 raise ContentError("Leerer Text.")
             # Steuerzeichen raus; Zeilenumbrüche bleiben nur im Codeblock (dort sind sie Inhalt)
             keep = "\t\n" if parent == "codeBlock" else "\t"
-            value = "".join(ch for ch in value if ch in keep or ord(ch) >= 32)
+            value = strip_direction("".join(ch for ch in value if ch in keep or ord(ch) >= 32))
+            # Leere Textstellen kann der Editor nicht laden
+            value = value or " "
             self.chars += len(value)
             if self.chars > TEXT_MAX:
                 raise ContentError("Die Seite hat zu viel Text.")
