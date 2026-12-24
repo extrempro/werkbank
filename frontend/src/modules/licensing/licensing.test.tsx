@@ -1053,6 +1053,19 @@ describe("Kontingente", () => {
     expect(screen.queryByText("nicht in der Gruppe")).toBeNull();
   });
 
+  it("nennt Konten, die jetzt Gast sind, ohne Datum zum Entfallen", async () => {
+    const guest = { ...quota.members[1], guest: true, removed_on: null, hints: [] };
+    stubFetch({
+      "GET /api/licensing/departments": DEPARTMENTS,
+      "GET /api/licensing/packages": PACKAGES,
+      "GET /api/licensing/quotas": [{ ...quota, members: [quota.members[0], guest] }],
+    });
+    window.history.replaceState(null, "", "/?auswahl=5");
+    render(<QuotasPage />);
+    expect(await screen.findByText("jetzt Gast")).toBeTruthy();
+    expect(screen.queryByText("nicht in der Gruppe")).toBeNull();
+  });
+
   it("verschiebt mehrere Personen nach Vorschau in ein anderes Kontingent", async () => {
     const other: Quota = { ...quota, id: 6, name: "Bereich B", members: [] };
     const preview = {

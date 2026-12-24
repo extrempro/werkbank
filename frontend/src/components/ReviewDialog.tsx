@@ -64,6 +64,7 @@ export function ReviewDialog({
   onNext,
   onClose,
   busy = false,
+  dirty: exact,
   compare,
   facts,
   question = "Was soll gelten?",
@@ -86,6 +87,8 @@ export function ReviewDialog({
   onClose: () => void;
   /** Speichern läuft: Das Fenster bleibt offen. */
   busy?: boolean;
+  /** Genau verglichen, ob etwas geändert ist; ohne Angabe zählt jede Eingabe in ein Feld */
+  dirty?: boolean;
   compare?: ReviewCompare;
   /** Betroffene Personen und Objekte (Inhalt einer `dl.facts`) */
   facts?: ReactNode;
@@ -105,8 +108,9 @@ export function ReviewDialog({
   const id = useId();
   const [foot, setFoot] = useState<HTMLElement | null>(null);
   const [choice, setChoice] = useState<string | null>(null);
-  const [dirty, setDirty] = useState(false);
-  const saved = useCallback(() => setDirty(false), []);
+  const [touched, setTouched] = useState(false);
+  const dirty = exact ?? touched;
+  const saved = useCallback(() => setTouched(false), []);
   const [ask, confirmDialog] = useConfirm();
   const leaveDialog = useLeaveGuard(dirty);
 
@@ -130,7 +134,7 @@ export function ReviewDialog({
         },
         () => {
           setLeaveGuard(null);
-          setDirty(false);
+          setTouched(false);
           go();
         },
       );
@@ -212,7 +216,7 @@ export function ReviewDialog({
               onChange={(event) => {
                 const target = event.target as HTMLElement;
                 if (!(target instanceof HTMLInputElement && target.type === "radio")) {
-                  setDirty(true);
+                  setTouched(true);
                 }
               }}
             >
@@ -251,7 +255,7 @@ export function ReviewDialog({
                           onChange={(value) => {
                             setChoice(value);
                             // Die Felder der vorigen Wahl sind damit weg
-                            setDirty(false);
+                            setTouched(false);
                           }}
                         />
                       )}

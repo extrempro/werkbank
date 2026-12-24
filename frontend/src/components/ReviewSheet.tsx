@@ -1,13 +1,15 @@
 import { useState, type ReactNode } from "react";
 import { replaceParams } from "../modules/monitoring/fortigate/params";
 import { setLeaveGuard, useSearchParam } from "../router";
-import { ConfirmButton } from "./ConfirmDialog";
+import { ConfirmButton, useConfirm } from "./ConfirmDialog";
 import { DetailSheet, pageWithArrows, SheetPager } from "./DetailSheet";
 import { Field } from "./Field";
+import { useLeaveGuard } from "./LeaveGuard";
 import { ReadingModeButton } from "./ReadingMode";
 
 /* Prüfblatt (design.md „Prüfen und entscheiden“) für Listen, in denen man vor allem liest; wo man
-   etwas wählt oder einträgt, `ReviewDialog` (Fenster). Ein Eintrag als Blatt von rechts, mit festem Aufbau: Kopf mit Blättern, was nicht stimmt, Gegenüberstellung, Betroffene,
+   etwas wählt oder einträgt, `ReviewDialog` (Fenster). Ein Eintrag als Blatt von rechts, mit
+   festem Aufbau: Kopf mit Blättern, was nicht stimmt, Gegenüberstellung, Betroffene,
    „Was du tun kannst“, „Bewusst so lassen“, Verlauf. Die Auswahl steht in der Adresse
    (`?auswahl=`), Zurück und Esc schließen. */
 
@@ -84,6 +86,7 @@ export function ReviewSheet({
   onPrev,
   onNext,
   onClose,
+  dirty = false,
   compare,
   decide,
   facts,
@@ -105,6 +108,8 @@ export function ReviewSheet({
   onPrev: (() => void) | null;
   onNext: (() => void) | null;
   onClose: () => void;
+  /** Ungespeicherte Eingaben: vor Schließen, Blättern und Verlassen der Seite fragen */
+  dirty?: boolean;
   compare?: ReviewCompare;
   /** Entscheidung oder ihr Ergebnis, vor den Angaben */
   decide?: { title: string; body: ReactNode };
@@ -119,14 +124,33 @@ export function ReviewSheet({
   /** Zusätzlicher Inhalt nach dem Satz, z. B. „Wird geladen …“ */
   children?: ReactNode;
 }) {
-  return (
-    <DetailSheet label={label} onClose={onClose}>
+  const [ask, discardDialog] = useConfirm();
+  const leaveDialog = useLeaveGuard(dirty);
+  const guarded = (action: () => void) => () =>
+    dirty
+      ? ask(
+          {
+            title: "Eingaben verwerfen?",
+            text: "Deine Eingaben sind noch nicht gespeichert und gehen verloren.",
+            action: "Verwerfen",
+            danger: true,
+          },
+          () => {
+            setLeaveGuard(null);
+            action();
+          },
+        )
+      : action();
+  const prev = onPrev && guarded(onPrev);
+  const next = onNext && guarded(onNext);
+  const sheet = (
+    <DetailSheet label={label} onClose={guarded(onClose)}>
       <div
         className="detail-body review"
-        onKeyDown={(event) => pageWithArrows(event, { onPrev, onNext })}
+        onKeyDown={(event) => pageWithArrows(event, { onPrev: prev, onNext: next })}
       >
         <nav className="review-nav" aria-label="Blättern">
-          <SheetPager position={position} total={total} onPrev={onPrev} onNext={onNext} />
+          <SheetPager position={position} total={total} onPrev={prev} onNext={next} />
           <ReadingModeButton className="review-reading" />
         </nav>
         {(badges || keep?.accepted) && (
@@ -178,6 +202,13 @@ export function ReviewSheet({
         )}
       </div>
     </DetailSheet>
+  );
+  return (
+    <>
+      {sheet}
+      {discardDialog}
+      {leaveDialog}
+    </>
   );
 }
 

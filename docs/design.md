@@ -162,6 +162,7 @@ Für Listen, in denen Einträge einzeln geprüft und entschieden werden: Abweich
   7. „Angaben“, wo sich am Eintrag etwas pflegen lässt (z. B. „Seit“ und Notiz einer Person, `details`).
   8. Verlauf: wer wann was entschieden hat.
 - **Nach einer Entscheidung:** Rückmeldung (`Feedback`), die Liste lädt neu, das Blatt springt zum nächsten offenen Eintrag (am Ende zum vorigen, ist keiner mehr da, schließt es).
+- **Ungespeicherte Eingaben:** Hat das Blatt eigene Felder, bekommt `ReviewSheet` `dirty`; Schließen, Blättern und Verlassen der Seite fragen dann „Eingaben verwerfen?“.
 - **Server:** prüft Rolle und Eintrag. Gibt es den Eintrag nicht mehr: 404; ist er schon entschieden: 409 mit verständlicher Meldung.
 - **Mehrfach:** Dieselben Entscheidungen gibt es als Mehrfachaktion (siehe „Mehrfachbearbeitung und Export“).
 - Bausteine: `components/ReviewSheet.tsx` (`ReviewSheet` auf `DetailSheet`, `useReviewSelection` für Auswahl in der Adresse, Blättern und „weiter zum nächsten“), Klassen `review-*` in `styles.css`.

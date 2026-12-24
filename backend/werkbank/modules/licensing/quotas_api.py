@@ -75,6 +75,8 @@ class QuotaMemberOut(BaseModel):
     # In Entra gelöscht: seit wann es fehlt und wann der Eintrag von selbst wegfällt
     missing_since: datetime | None = None
     removed_on: date | None = None
+    # In Entra jetzt Gast statt Mitglied: bleibt, bis jemand entscheidet
+    guest: bool = False
     # Weitere Hinweise (z. B. doppelt, andere Gruppe)
     hints: list[str]
 
@@ -145,6 +147,7 @@ def _quota_out(db: Session, rows: list[LicQuota]) -> list[QuotaOut]:
                             if member.missing_since
                             else None
                         ),
+                        guest=member.is_guest and member.missing_since is None,
                         hints=sorted(
                             {
                                 f"{item.title}: {item.detail}"
@@ -154,7 +157,7 @@ def _quota_out(db: Session, rows: list[LicQuota]) -> list[QuotaOut]:
                                     item.quota_id in (row.id, None)
                                     or item.kind == "doppelte_stelle"
                                 )
-                                and item.kind != "nicht_in_gruppe"
+                                and item.kind not in ("nicht_in_gruppe", "jetzt_gast")
                             }
                         ),
                     )
@@ -465,7 +468,11 @@ def export_quotas(
                     member.name or None,
                     member.upn or None,
                     _yes_no(member.in_group),
-                    "gelöscht" if member.missing_since else _yes_no(member.enabled),
+                    "gelöscht"
+                    if member.missing_since
+                    else "jetzt Gast"
+                    if member.guest
+                    else _yes_no(member.enabled),
                     "; ".join(member.hints) or None,
                     member.added_at.date(),
                     member.added_by or None,

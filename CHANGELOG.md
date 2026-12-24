@@ -4,6 +4,21 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.321.0] – 2026-12-24
+
+### Geändert
+
+- **Kontingente:** Wird ein Konto in Entra vom Mitglied zum Gast, bleibt die Person im Kontingent („jetzt Gast“) und steht als Abweichung `jetzt_gast` unter „Zu klären“, statt als gelöscht zu gelten und nach 30 Tagen zu entfallen. Migration 0168 (eine Spalte).
+
+### Behoben
+
+- **Konten ohne Stelle:** Das Prüfblatt fragt vor Schließen, Blättern und Verlassen der Seite nach, wenn etwas eingetragen ist (`dirty` in `ReviewSheet`).
+- **Konten ohne Stelle:** Ordnen zwei Personen gleichzeitig ein, überschreibt die spätere nicht mehr die frühere Einordnung (`seen` beim Einordnen und Aufheben, einzeln 409, mehrfach übersprungen).
+
+### Sicherheit
+
+- Nachprüfung mit unabhängigem Prüfer in docs/security/asvs-l2.md.
+
 ## [0.320.0] – 2026-12-24
 
 ### Geändert
