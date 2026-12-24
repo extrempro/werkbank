@@ -751,6 +751,39 @@ Geändert: `GET/POST /api/inventory/floors/{id}/rooms/split` (`modules/inventory
 
 **Ohne Fund geprüft:** Dauer, Regeln und Ziel des Scans unverändert; FAIL-Treffer, abgeschnittener Bericht, dreimal kein Bericht und kaum benutzte Sitzung lassen den Job weiter scheitern; kein Artefakt aus dem angemeldeten Scan; Rechte des Workflows unverändert (`contents: read`).
 
+## Nachprüfung vom 24.12.2026 (0.322.3: wieder aufgetauchte Geräte, Richtungszeichen)
+
+Geändert: neue Schicht `core/hidden_chars.py` vor allen JSON-Anfragen, Bereinigung von Texten aus anderen Systemen, `found_again` in `inventory/issues.py` aus dem Abgleich mit NinjaOne und aus „Ist dasselbe Gerät“. Keine Migration, keine neuen Endpunkte und Rechte. Berührte sicherheitskritische Pfade: `main.py`, `core/auth.py` (nur der Anzeigename), `inventory/issues.py`, `tickets/access.py`, Versionsangaben. Geprüft durch einen unabhängigen Prüfer gegen die laufende Testinstanz; Entra und NinjaOne nachgebaut.
+
+| # | Fund | Schwere | Stand |
+|---|---|---|---|
+| P243 | JSON über der Höchstgröße ergab 500 statt 413 (V16.5). | mittel | ✅ vor dem Merge behoben; Test |
+| P244 | Eine neue Rückgabe entstand auch, wenn das Gerät inzwischen verliehen und zurück, im Lager oder in einer Ausgabe war (V2.3). | mittel | ✅ vor dem Merge behoben: nur bei unbekanntem Verbleib; Test |
+| P245 | „Ist dasselbe Gerät“ prüfte nicht, ob der Kontakt nach der Rückgabe lag; Kontakte in der Zukunft zählten (V2.2). | niedrig | ✅ vor dem Merge behoben; Test |
+| P246 | War das Konto wieder aktiv, der Abgleich aber noch nicht gelaufen, blieb die neue Rückgabe offen (V2.3). | niedrig | ✅ vor dem Merge behoben: Sie entfällt; Test |
+| P247 | Brach der Abgleich zwischen Bestand und Rückgabe ab, ging der Treffer verloren (V15.4). | niedrig | ✅ vor dem Merge behoben: ein Schritt, gleiche Sperre wie Rückgabe und Personenwechsel |
+| P248 | Formelergebnisse in Excel, Monitorzeilen aus NinjaOne, Links in der Doku, Betreff im Mail-Protokoll und der Anzeigename bei der Anmeldung wurden nicht bereinigt (V1.2). | niedrig | ✅ vor dem Merge behoben |
+
+**Ohne Fund geprüft:** rund 35 Wege, die Prüfung über Kodierung, Escapes, Content-Type und doppelte Header zu umgehen; Laufzeit des regulären Ausdrucks bei 8 MB; 300 Verbindungsabbrüche; CSRF; 160 Runden mit bis zu zehn gleichzeitigen Aktionen ohne Verklemmung oder 500, höchstens eine offene Rückgabe je Person; keine Wiederholung je Abgleich; Rechte. **Nicht geprüft:** echtes NinjaOne und Microsoft Graph, Live-Bearbeitung der Doku. **Bewusst so:** Der Text von Mails bleibt unverändert.
+
+## Nachprüfung vom 24.12.2026 (0.322.2: Gäste in Nutzerlisten, gleichzeitige Änderungen)
+
+Geändert: Kontostand `gast` in den Nutzerlisten der Software, Sperren bei Kontingenten und bei den Abgleichen mit Entra. Keine Migration, keine neuen Endpunkte und Rechte. Berührter sicherheitskritischer Pfad: Versionsangaben. Geprüft durch einen unabhängigen Prüfer gegen die laufende Testinstanz mit mehreren Rollen und ohne Anmeldung, mit gleichzeitigen Anfragen; Entra nachgebaut.
+
+| # | Fund | Schwere | Stand |
+|---|---|---|---|
+| P234 | Kontingent ändern und Paket löschen blockierten sich gegenseitig, eine der Anfragen endete mit 500 (V15.4). | mittel | ✅ vor dem Merge behoben: gleiche Reihenfolge beim Sperren; Test. Derselbe Angriff danach in 240 Anfragen ohne 500 (vorher 85) |
+| P235 | Dasselbe beim Einordnen eines Kontos (V15.4); bestand schon vorher. | mittel | ✅ Reihenfolge angeglichen; Test. Derselbe Angriff danach in 280 Anfragen ohne 500 (vorher 63) |
+| P236 | Gleichzeitige Abgleiche der Software scheiterten (V15.4); bestand schon vorher. | mittel | ✅ nacheinander, Entra wird vor jeder Sperre gelesen; Test. Derselbe Angriff danach in 75 Läufen ohne Fehler (vorher 50) |
+| P237 | Eine Abteilung mit Kontingenten zu löschen ergab 500 (V16.5); bestand schon vorher. | mittel | ✅ 409 mit Grund; Test |
+| P238 | „Bewusst so lassen“ konnte verloren gehen, wenn gleichzeitig der Abgleich rechnete (V15.4). | niedrig | ✅ vor dem Merge behoben; Test |
+| P239 | Über 16.383 Abweichungen brach der Abgleich ab (V2.2). | niedrig | ✅ vor dem Merge behoben: in Blöcken; Test mit 17.000 |
+| P240 | Wurde ein Gast wieder Mitglied und später erneut Gast, galt die alte Entscheidung samt Grund weiter (V2.3). | niedrig | ✅ vor dem Merge behoben, ebenso bei deaktivierten Konten; Test |
+| P241 | Wurden während eines Abgleichs Personen oder Pakete entfernt, war der Lauf verloren; ein älterer Kontenabgleich konnte einen neueren überholen (V15.4); bestand schon vorher. | niedrig | ✅ erst lesen, dann sperren und ändern, Läufe nacheinander; Test |
+| P242 | Entfernten zwei Vorgänge dieselbe Person aus einem Kontingent, standen zwei Einträge im Protokoll (V16.2); bestand schon vorher. | niedrig | ✅ Zeile gesperrt, der zweite bekommt 404 |
+
+**Ohne Fund geprüft:** 40 Runden mit bis zu neun gleichzeitigen Anfragen an Kontingenten (niemand doppelt oder verloren, Protokoll stimmt); Wechsel zwischen Mitglied, Gast, deaktiviert, gelöscht und zurück samt 30-Tage-Frist und Austritten; Leserechte und CSRF an den schreibenden Endpunkten; 152 unsinnige Eingaben ohne 500. **Nicht geprüft:** echtes Microsoft Graph, Screenreader.
+
 ## Nachprüfung vom 24.12.2026 (0.322.0: „Zu klären“ im Fenster, Gruppen für mehrere übernehmen)
 
 Geändert: neue Endpunkte `POST /api/licensing/deviations/adopt/preview`, `/adopt` und `/export`, mehrfaches Einordnen mit zuständiger Person und Prüfdatum, Entscheidungen im Fenster (`ReviewDialog`) statt im Blatt. Keine Migration, keine neuen Rechte. Geprüft durch einen unabhängigen Prüfer gegen die laufende Testinstanz mit sieben Rollen und ohne Anmeldung, mit gleichzeitigen Anfragen und im Browser; Entra nachgebaut.
@@ -898,7 +931,7 @@ Geändert: Zuständigkeiten hängen in der Regel an einer Stelle (`responsibilit
 
 | Kapitel | Stand | Umsetzung und Belege |
 |---|---|---|
-| V1 Encoding und Sanitization | erfüllt | React-Ausgabe als Text, Doku als JSON mit Positivliste (`doku/content.py`), Mermaid-Diagramme mit `securityLevel: "strict"` nur als Bild (`<img>`, kein HTML im DOM), auch das gemeinsame Dokument der Live-Bearbeitung trägt nur Eigenschaften des Editors (P5), HTML aus Mails und Microsoft-Texten vor dem Speichern in Text umgewandelt, CSV/xlsx gegen Formeln, ORM; Tests `test_doku.py`, `test_safe_cell` |
+| V1 Encoding und Sanitization | erfüllt | Steuerzeichen der Schreibrichtung in JSON-Anfragen abgelehnt, in Texten aus anderen Systemen entfernt (`core/hidden_chars.py`), React-Ausgabe als Text, Doku als JSON mit Positivliste (`doku/content.py`), Mermaid-Diagramme mit `securityLevel: "strict"` nur als Bild (`<img>`, kein HTML im DOM), auch das gemeinsame Dokument der Live-Bearbeitung trägt nur Eigenschaften des Editors (P5), HTML aus Mails und Microsoft-Texten vor dem Speichern in Text umgewandelt, CSV/xlsx gegen Formeln, ORM; Tests `test_doku.py`, `test_safe_cell` |
 | V2 Validierung und Geschäftslogik | erfüllt | Pydantic mit Längen und Wertebereichen, Höchstgröße jedes Anfragekörpers (E8), Statuswechsel mit Ausgangsprüfung (409), Grenzen für Doku-Inhalt, Rate-Limits |
 | V3 Web-Frontend | erfüllt | strikte CSP ohne `unsafe-inline`, `frame-ancestors 'none'`, Links nur https/mailto/intern ohne Backslash (E1), Service Worker ohne `/api` |
 | V4 API und Web-Services | erfüllt | Rollenprüfung je Endpunkt, Origin-Prüfung, OpenAPI aus, `no-store`, WebSocket mit Origin- und Rechteprüfung |

@@ -15,6 +15,7 @@ from email.message import EmailMessage, Message
 from email.parser import BytesParser
 from email.utils import getaddresses, parseaddr
 
+from werkbank.core.hidden_chars import strip_direction
 from werkbank.core.text import html_to_text
 from werkbank.modules.tickets.mail_texts import REPLY_ABOVE, REPLY_ABOVE_OLD
 
@@ -105,7 +106,7 @@ def ticket_number(subject: str) -> int | None:
 
 def clean_subject(subject: str) -> str:
     """Betreff ohne Ticket-Kennung und ohne „AW:“, „WG:“ usw."""
-    subject = _TICKET.sub("", subject)
+    subject = _TICKET.sub("", strip_direction(subject))
     subject = _PREFIX.sub("", subject)
     return " ".join(subject.split())[:SUBJECT_MAX] or "(ohne Betreff)"
 
@@ -232,7 +233,7 @@ def parse(raw: bytes) -> ParsedMail:
         references=list(dict.fromkeys(references)),
         subject=subject[:500],
         sender=sender.strip().lower()[:320],
-        sender_name=sender_name.strip()[:200],
+        sender_name=strip_direction(sender_name).strip()[:200],
         to=_addresses(msg, "To"),
         cc=_addresses(msg, "Cc"),
         text=_image_marks(_body_text(msg), attachments),

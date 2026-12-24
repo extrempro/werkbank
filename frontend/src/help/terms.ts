@@ -1197,7 +1197,7 @@ export const HELP = {
   },
   "software.abgleich": {
     term: "Abgleich der Nutzerliste",
-    text: "Personen, bei denen Liste und Lizenzgruppe nicht zusammenpassen oder das Konto deaktiviert ist. Ausnahmen lässt du bewusst so.",
+    text: "Personen, bei denen Liste und Lizenzgruppe nicht zusammenpassen, das Konto deaktiviert oder jetzt Gast ist. Ausnahmen lässt du bewusst so.",
     topic: ["it-bestand", "software-nutzer"],
   },
   "software.fuehrung": {

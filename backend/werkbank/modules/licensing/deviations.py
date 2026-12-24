@@ -8,8 +8,10 @@ meldet (was beim ersten Abgleich schon da ist, gilt als Ausgangsstand).
 from collections import defaultdict
 from dataclasses import dataclass
 from datetime import datetime
+from itertools import batched
 
-from sqlalchemy import delete, select
+from sqlalchemy import delete, func, select
+from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import Session
 
 from werkbank.modules.inventory.exits import open_oids
@@ -391,24 +393,39 @@ def _compute(db: Session) -> list[Deviation]:
     return found
 
 
+# Zeilen je Anweisung (PostgreSQL erlaubt 65.535 Werte)
+WRITE_BLOCK = 5000
+
+
 def record_seen(db: Session, now: datetime) -> dict[str, LicDeviationSeen]:
     """Schreibt fort, seit wann jede Abweichung besteht; erledigte fallen weg."""
+    # Zwei Läufe (Knopf und stündlicher Abgleich) nacheinander
+    db.execute(select(func.pg_advisory_xact_lock(func.hashtext("lizenzen-abweichungen"))))
+    # Vorher lesen: Was erst während des Rechnens dazukommt („Bewusst so lassen“), bleibt
+    before = set(db.scalars(select(LicDeviationSeen.key)))
+    first_run = not before
     current = {item.key for item in compute(db, include_accepted=True)}
-    rows = {row.key: row for row in db.scalars(select(LicDeviationSeen))}
-    first_run = not rows
-    for key in current:
-        row = rows.get(key)
-        if row is None:
-            row = LicDeviationSeen(key=key, first_seen=now, last_seen=now, baseline=first_run)
-            db.add(row)
-            rows[key] = row
-        else:
-            row.last_seen = now
-    gone = [key for key in rows if key not in current and key != BASELINE_KEY]
-    if gone:
-        db.execute(delete(LicDeviationSeen).where(LicDeviationSeen.key.in_(gone)))
-        for key in gone:
-            rows.pop(key)
+    for keys in batched(sorted(current), WRITE_BLOCK, strict=False):
+        # „Bewusst so lassen“ kann denselben Eintrag gerade anlegen
+        db.execute(
+            pg_insert(LicDeviationSeen)
+            .values(
+                [
+                    {"key": key, "first_seen": now, "last_seen": now, "baseline": first_run}
+                    for key in keys
+                ]
+            )
+            .on_conflict_do_update(index_elements=[LicDeviationSeen.key], set_={"last_seen": now})
+        )
+    rows = {
+        row.key: row
+        for row in db.scalars(select(LicDeviationSeen).execution_options(populate_existing=True))
+    }
+    gone = sorted(before - current - {BASELINE_KEY})
+    for keys in batched(gone, WRITE_BLOCK, strict=False):
+        db.execute(delete(LicDeviationSeen).where(LicDeviationSeen.key.in_(keys)))
+        for key in keys:
+            rows.pop(key, None)
     # Ausgangsstand merken, auch wenn es keine Abweichung gibt
     if first_run and not current:
         db.add(LicDeviationSeen(key=BASELINE_KEY, first_seen=now, last_seen=now, baseline=True))

@@ -213,7 +213,9 @@ def candidates(db: Session) -> dict[str, str]:
     for oid, name in db.execute(in_quota).all():
         result.setdefault(oid, name)
     for oid, name in db.execute(
-        select(SoftwareUser.oid, SoftwareUser.name).where(SoftwareUser.entra_state != "aktiv")
+        select(SoftwareUser.oid, SoftwareUser.name).where(
+            SoftwareUser.entra_state.not_in(("aktiv", "gast"))
+        )
     ).all():
         # Eingeordnete Konten (z. B. Dienstkonten) gehören keiner Person, die gehen kann
         if oid not in classified:
