@@ -80,6 +80,7 @@ const SENTENCES: Record<QuotaPerson["issues"][number]["kind"], string> = {
   zugang: "Ist neu in der Lizenzgruppe und zählt schon als vergeben.",
   abgang: "Ist nicht mehr in der Lizenzgruppe und zählt nicht mehr als vergeben.",
   deaktiviert: "Das Konto ist in Entra deaktiviert, belegt aber noch eine Lizenz.",
+  gast: "Das Konto ist in Entra kein Mitglied, sondern ein Gast. Es belegt weiter eine Lizenz.",
 };
 const BULK: Record<BulkAction, { label: string; title: string; action: string; verb: string }> = {
   bestaetigen: {
@@ -152,6 +153,10 @@ function StatusPills({ person }: { person: QuotaPerson }) {
       {person.entra_state === "deaktiviert" &&
         !person.issues.some((issue) => issue.kind === "deaktiviert") && (
           <span className="pill pill-bad">Konto deaktiviert</span>
+        )}
+      {person.entra_state === "gast" &&
+        !(person.status === "offen" && person.issues.some((issue) => issue.kind === "gast")) && (
+          <span className="pill pill-neutral">Konto ist Gast</span>
         )}
     </span>
   );
@@ -398,7 +403,7 @@ export function PersonsPanel({
                     ? "Nichts bewusst so gelassen."
                     : data.compare === "abgeglichen"
                       ? "Alles geklärt: Liste und Gruppe passen zusammen."
-                      : "Kein deaktiviertes Konto in der Liste. Mit einer Gruppe ist gerade nichts abgeglichen."}
+                      : "Kein deaktiviertes Konto und kein Gast in der Liste. Mit einer Gruppe ist gerade nichts abgeglichen."}
               </p>
               <button type="button" className="button button-ghost" onClick={showAll}>
                 Alle anzeigen
@@ -1001,7 +1006,9 @@ function PersonSheet({
               {takeOut && (
                 <ConfirmButton
                   className={
-                    has("deaktiviert") ? "button button-primary" : "button button-secondary"
+                    has("deaktiviert") || has("gast")
+                      ? "button button-primary"
+                      : "button button-secondary"
                   }
                   disabled={busy}
                   confirm={{

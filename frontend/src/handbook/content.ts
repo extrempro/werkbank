@@ -2845,7 +2845,7 @@ export const AREAS: readonly Area[] = [
               },
               {
                 kind: "text",
-                text: "Beim Abschließen werden zurückgegebene Geräte von der Stelle gelöst und, wenn du einen Raum gewählt hast, dort eingetragen. Geräte aus einem Verleih werden dort zurückgetragen. Was fehlt, bleibt an der Stelle und steht im Verlauf des Geräts; ist die Stelle inzwischen frei oder neu besetzt, hängt das Gerät an keiner Stelle mehr. Eine neue Rückgabe legt die Werkbank dafür nicht an, solange das Konto deaktiviert bleibt. War es doch kein Austritt, steht eine noch nicht begonnene Rückgabe unter „Abgeschlossen“ als „Entfallen“.",
+                text: "Beim Abschließen werden zurückgegebene Geräte von der Stelle gelöst und, wenn du einen Raum gewählt hast, dort eingetragen. Geräte aus einem Verleih werden dort zurückgetragen. Was fehlt, bleibt an der Stelle und steht im Verlauf des Geräts; ist die Stelle inzwischen frei oder neu besetzt, hängt das Gerät an keiner Stelle mehr. In einem Raum steht es danach nicht mehr, der letzte bleibt im Verlauf. Meldet es sich nach mindestens 7 Tagen Stille wieder in NinjaOne, legt die Werkbank eine neue Rückgabe an, solange das Konto inaktiv ist und niemand anders das Gerät hat. Ein Gerät, das sich nicht in NinjaOne meldet (z. B. ein Monitor), trägst du von Hand ein, wenn es wieder da ist. War es doch kein Austritt, steht eine noch nicht begonnene Rückgabe unter „Abgeschlossen“ als „Entfallen“.",
               },
             ],
             links: [{ to: "/bestand/rueckgaben", label: "Zur Rückgabe" }],
@@ -3021,7 +3021,7 @@ export const AREAS: readonly Area[] = [
               },
               {
                 kind: "text",
-                text: "Konten, die in Entra gelöscht sind, stehen noch 30 Tage als „in Entra gelöscht“ in der Liste und fallen danach von selbst heraus. Deaktivierte Konten bleiben, bis du sie entfernst.",
+                text: "Konten, die in Entra gelöscht sind, stehen noch 30 Tage als „in Entra gelöscht“ in der Liste und fallen danach von selbst heraus. Deaktivierte Konten bleiben, bis du sie entfernst. Ist ein Konto in Entra jetzt Gast, bleibt die Person und steht unter „Zu klären“: Nimm sie aus der Liste oder lass sie bewusst so. Folgt das Kontingent der Gruppe, siehst du nur den Hinweis „Konto ist Gast“.",
               },
               {
                 kind: "text",

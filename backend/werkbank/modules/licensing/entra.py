@@ -9,12 +9,15 @@ ihre Lizenzen) und `GroupMember.Read.All` (Mitglieder) der Collector-App.
 import re
 from collections.abc import Callable, Collection
 from dataclasses import dataclass, field
+from datetime import datetime
 from typing import Any, NoReturn, Protocol
 
 import httpx
 
 from werkbank.config import Settings
 from werkbank.core.deps import SettingsDep
+from werkbank.core.hidden_chars import strip_direction
+from werkbank.core.sessions import now_utc
 from werkbank.modules.inventory.people import search_term
 from werkbank.modules.m365_config.utcm import (
     GRAPH_URL,
@@ -243,7 +246,7 @@ def services_of(plans: SkuPlans | None, disabled: frozenset[str]) -> list[dict[s
 
 
 def _text(value: Any, limit: int) -> str:
-    return value.strip()[:limit] if isinstance(value, str) else ""
+    return strip_direction(value).strip()[:limit] if isinstance(value, str) else ""
 
 
 def _licenses(value: Any) -> dict[str, frozenset[str]]:
@@ -468,3 +471,29 @@ def get_directory(settings: SettingsDep) -> LicenseDirectory:
         return graph_directory(settings)
     except DirectoryError as exc:
         return _Unavailable(str(exc))
+
+
+@dataclass(frozen=True)
+class GroupRead:
+    """Antwort von Entra zu einer Gruppe; ohne ``info`` und Fehler gibt es sie nicht (mehr)."""
+
+    at: datetime
+    info: GroupInfo | None = None
+    # None: nicht lesbar, der Grund steht in ``error``
+    members: list[Member] | None = None
+    error: str = ""
+
+
+def read_group(directory: LicenseDirectory, group_oid: str) -> GroupRead:
+    """Gruppe und Mitglieder lesen, ohne etwas zu ändern oder zu sperren."""
+    now = now_utc()
+    try:
+        info = directory.group(group_oid)
+    except DirectoryError as exc:
+        return GroupRead(now, error=str(exc)[:300])
+    if info is None:
+        return GroupRead(now)
+    try:
+        return GroupRead(now, info, directory.members(group_oid))
+    except DirectoryError as exc:
+        return GroupRead(now, info, error=f"Mitglieder nicht lesbar: {exc}"[:300])

@@ -41,6 +41,7 @@ from werkbank.modules.inventory.models import (
     InventoryWorkplacePurpose,
 )
 from werkbank.modules.inventory.places import RoomPlace, room_place
+from werkbank.modules.licensing.models import LicQuota
 
 router = APIRouter(prefix="/api/inventory")
 
@@ -1749,7 +1750,7 @@ def update_department(
 def delete_department(
     request: Request, department_id: ObjectId, user: Editor, db: DbDep
 ) -> MasterDataOut:
-    row = db.get(InventoryDepartment, department_id)
+    row = db.get(InventoryDepartment, department_id, with_for_update=True)
     if row is None:
         raise _not_found()
     used = db.scalar(
@@ -1765,6 +1766,10 @@ def delete_department(
         .where(InventoryWorkplace.department_id == row.id)
     ):
         raise _conflict("Diese Abteilung ist noch bei Pool-Arbeitsplätzen eingetragen.")
+    if db.scalar(
+        select(func.count()).select_from(LicQuota).where(LicQuota.department_id == row.id)
+    ):
+        raise _conflict("Diese Abteilung hat noch Kontingente in der Lizenzverwaltung.")
     name = row.name
     db.delete(row)
     _audit(db, request, user, "abteilung_geloescht", "abteilung", department_id, {"name": name})

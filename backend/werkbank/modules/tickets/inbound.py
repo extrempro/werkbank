@@ -17,6 +17,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from werkbank.config import Settings
+from werkbank.core.hidden_chars import strip_direction
 from werkbank.core.models import BrandingAsset
 from werkbank.core.sessions import now_utc
 from werkbank.modules.tickets import achievements
@@ -255,7 +256,7 @@ def _log(
             area_id=area.id,
             message_id=(mail.message_id if mail else "")[:998],
             sender=(mail.sender if mail else "")[:320],
-            subject=(mail.subject if mail else "")[:250],
+            subject=strip_direction(mail.subject if mail else "")[:250],
             result=result,
             detail=detail[:300],
             ticket_number=ticket.number if ticket else None,
