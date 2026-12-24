@@ -102,7 +102,7 @@ const LIST: AccountList = {
 };
 
 describe("Konten ohne Stelle", () => {
-  it("zeigt Liste, Vorschlag und öffnet das Prüfblatt über die ganze Zeile", async () => {
+  it("zeigt Liste, Vorschlag und öffnet das Fenster über die ganze Zeile", async () => {
     stubFetch({
       "GET /api/licensing/accounts": LIST,
       "GET /api/licensing/accounts/1/events": [],
@@ -125,7 +125,7 @@ describe("Konten ohne Stelle", () => {
     expect(window.location.search).toContain("auswahl=1");
   });
 
-  it("ordnet ein Konto mit Grund ein (mit Bestätigung)", async () => {
+  it("ordnet ein Konto mit Grund ein", async () => {
     const calls = stubFetch({
       "GET /api/licensing/accounts": LIST,
       "GET /api/licensing/accounts/1/events": [],
@@ -140,10 +140,8 @@ describe("Konten ohne Stelle", () => {
     fireEvent.change(within(sheet).getByLabelText(/^Gewollte Lizenz/), {
       target: { value: "7" },
     });
+    expect(within(sheet).getByText(/zählt als geplant für E3 full/)).toBeTruthy();
     fireEvent.click(within(sheet).getByRole("button", { name: "Einordnen" }));
-    const confirm = await screen.findByRole("alertdialog");
-    expect(within(confirm).getByText(/zählt als geplant für E3 full/)).toBeTruthy();
-    fireEvent.click(within(confirm).getByRole("button", { name: "Einordnen" }));
     await waitFor(() => expect(calls.some((call) => call.method === "PUT")).toBe(true));
     const put = calls.find((call) => call.method === "PUT");
     expect(put?.body).toEqual({
@@ -183,21 +181,59 @@ describe("Konten ohne Stelle", () => {
     );
     const result = within(sheet.getByRole("region", { name: "Einordnung" }));
     expect(result.getByText("Für Updates")).toBeTruthy();
-    expect(result.getByRole("button", { name: "Einordnung aufheben" })).toBeTruthy();
+    expect(sheet.getByRole("button", { name: "Einordnung aufheben" })).toBeTruthy();
     expect(sheet.queryByLabelText(/^Art/)).toBeNull();
-    fireEvent.click(result.getByRole("button", { name: "Einordnung ändern" }));
+    fireEvent.click(sheet.getByRole("button", { name: "Einordnung ändern" }));
     expect((sheet.getByLabelText(/^Grund/) as HTMLInputElement).value).toBe("Für Updates");
     expect(document.activeElement).toBe(sheet.getByLabelText(/^Art/));
     // Verworfenes kommt beim nächsten Ändern nicht wieder
     fireEvent.change(sheet.getByLabelText(/^Grund/), { target: { value: "VERWORFEN" } });
     fireEvent.change(sheet.getByLabelText(/^Art/), { target: { value: "3" } });
-    fireEvent.click(sheet.getByRole("button", { name: "Abbrechen" }));
+    fireEvent.click(sheet.getByRole("button", { name: "Verwerfen" }));
     expect(sheet.queryByLabelText(/^Art/)).toBeNull();
     const change = sheet.getByRole("button", { name: "Einordnung ändern" });
     expect(document.activeElement).toBe(change);
     fireEvent.click(change);
     expect((sheet.getByLabelText(/^Grund/) as HTMLInputElement).value).toBe("Für Updates");
     expect((sheet.getByLabelText(/^Art/) as HTMLSelectElement).value).toBe("2");
+  });
+
+  it("ordnet mehrere Konten im Fenster ein, nach der Vorschau", async () => {
+    const calls = stubFetch({
+      "GET /api/licensing/accounts": LIST,
+      "POST /api/licensing/accounts/bulk/preview": {
+        total: 3,
+        affected: 2,
+        groups: [
+          { kind: "aendern", count: 2, reason: "" },
+          { kind: "nicht_moeglich", count: 1, reason: "kein Vorschlag" },
+        ],
+        samples: [],
+      },
+      "POST /api/licensing/accounts/bulk/apply": { affected: 2, unchanged: 0, skipped: 1 },
+    });
+    render(<AccountsPage />);
+    await screen.findByRole("table", { name: "Konten ohne Stelle" });
+    fireEvent.click(screen.getByRole("button", { name: "Angezeigte wählen" }));
+    fireEvent.click(screen.getByRole("button", { name: "Einordnen" }));
+    const form = within(screen.getByRole("dialog", { name: "3 Konten einordnen" }));
+    expect(form.getByRole("button", { name: "Weiter zur Vorschau" })).toHaveProperty(
+      "disabled",
+      true,
+    );
+    fireEvent.change(form.getByLabelText(/^Grund/), { target: { value: "Nach Muster" } });
+    fireEvent.click(form.getByRole("button", { name: "Weiter zur Vorschau" }));
+    const confirm = within(await screen.findByRole("alertdialog"));
+    expect(confirm.getByText(/kein Vorschlag/)).toBeTruthy();
+    fireEvent.click(confirm.getByRole("button", { name: "2 Konten einordnen" }));
+    await screen.findByText("2 Konten eingeordnet, 1 übersprungen.");
+    expect(calls.find((call) => call.url.endsWith("/bulk/apply"))?.body).toEqual({
+      ids: [1, 3, 2],
+      kind_id: null,
+      reason: "Nach Muster",
+      license_package_id: null,
+    });
+    expect(screen.queryByRole("dialog")).toBeNull();
   });
 
   it("filtert nach Stand und zeigt Lesern keine Auswahl", async () => {

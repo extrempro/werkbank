@@ -110,6 +110,7 @@ describe("Zusammenführung prüfen", () => {
     expect(
       within(sheet).getByRole("link", { name: "ST-012 Sachbearbeitung" }).getAttribute("href"),
     ).toBe("/m365/lizenzverwaltung/stellen?auswahl=112");
+    fireEvent.click(within(sheet).getByRole("radio", { name: /^Zusammenführen/ }));
     fireEvent.click(within(sheet).getByRole("radio", { name: /ST-011/ }));
     fireEvent.click(within(sheet).getByRole("button", { name: "Zusammenführen" }));
     const dialog = await screen.findByRole("alertdialog");
@@ -135,6 +136,7 @@ describe("Zusammenführung prüfen", () => {
     expect(
       within(sheet).getByRole("link", { name: "ST-013 Sachbearbeitung" }).getAttribute("href"),
     ).toBe("/bestand/stellen/13");
+    fireEvent.click(within(sheet).getByRole("radio", { name: /^Abteilung setzen/ }));
     fireEvent.change(within(sheet).getByLabelText("Abteilung"), { target: { value: "4" } });
     fireEvent.click(within(sheet).getByRole("button", { name: "Abteilung setzen" }));
     const dialog = await screen.findByRole("alertdialog");
@@ -163,9 +165,11 @@ describe("Zusammenführung prüfen", () => {
     await screen.findByRole("table", { name: "Vorgänge" });
     fireEvent.click(screen.getByRole("button", { name: "Angezeigte wählen" }));
     const bar = screen.getByRole("region", { name: "Auswahl" });
-    const keep = within(bar).getByRole("button", { name: "Bewusst so lassen" });
+    fireEvent.click(within(bar).getByRole("button", { name: "Bewusst so lassen" }));
+    const form = within(screen.getByRole("dialog", { name: "Bewusst so lassen: 2 Vorgänge" }));
+    const keep = form.getByRole("button", { name: "Weiter zur Vorschau" });
     expect(keep).toBeDisabled();
-    fireEvent.change(within(bar).getByLabelText("Grund"), { target: { value: "Später klären" } });
+    fireEvent.change(form.getByLabelText(/Grund/), { target: { value: "Später klären" } });
     fireEvent.click(keep);
     const dialog = await screen.findByRole("alertdialog");
     fireEvent.click(within(dialog).getByRole("button", { name: "2 Vorgänge so lassen" }));
@@ -196,9 +200,11 @@ describe("Zusammenführung prüfen", () => {
     await screen.findByRole("table", { name: "Vorgänge" });
     fireEvent.click(screen.getByRole("button", { name: "Angezeigte wählen" }));
     const bar = screen.getByRole("region", { name: "Auswahl" });
-    const assign = within(bar).getByRole("button", { name: "Abteilung zuordnen" });
+    fireEvent.click(within(bar).getByRole("button", { name: "Abteilung zuordnen" }));
+    const form = within(screen.getByRole("dialog", { name: "Abteilung zuordnen: 2 Vorgänge" }));
+    const assign = form.getByRole("button", { name: "Weiter zur Vorschau" });
     expect(assign).toBeDisabled();
-    fireEvent.change(within(bar).getByLabelText("Abteilung für Kostenstellen"), {
+    fireEvent.change(form.getByLabelText(/Abteilung/), {
       target: { value: "4" },
     });
     fireEvent.click(assign);

@@ -1,6 +1,6 @@
 /**
  * Konten ohne Stelle (Lizenzverwaltung): Konten in Entra, die weder auf einer Stelle noch in
- * einem Kontingent stehen. Liste mit Prüfblatt; einordnen dürfen Lizenz-Verwalter und IT-Admins.
+ * einem Kontingent stehen. Liste mit Fenster je Konto; einordnen dürfen Lizenz-Verwalter und IT-Admins.
  */
 import { useEffect, useState, useRef } from "react";
 import { errorText, formatDateTime } from "../../api";
@@ -11,15 +11,13 @@ import { CopyButton } from "../../components/CopyButton";
 import { Feedback, type FeedbackMessage } from "../../components/Feedback";
 import { Field } from "../../components/Field";
 import { FilterBar } from "../../components/FilterBar";
+import { FormDialog } from "../../components/FormDialog";
 import { InfoTip } from "../../components/InfoTip";
 import { Link } from "../../components/Link";
 import { NameList } from "../../components/NameList";
 import { PersonName } from "../../components/PersonName";
-import {
-  ReviewSheet,
-  useReviewSelection,
-  type ReviewSelection,
-} from "../../components/ReviewSheet";
+import { ReviewDialog, useWindowSaved, WindowActions } from "../../components/ReviewDialog";
+import { useReviewSelection, type ReviewSelection } from "../../components/ReviewSheet";
 import { rowLink } from "../../components/rowLink";
 import {
   GroupHead,
@@ -202,9 +200,16 @@ export function AccountsPage({
           text: errorText(problem, "Der Excel-Export ist fehlgeschlagen."),
         }),
     );
+  const [bulkOpen, setBulkOpen] = useState(false);
   const [bulkKind, setBulkKind] = useState(SUGGESTION);
   const [bulkReason, setBulkReason] = useState("");
   const [bulkPackage, setBulkPackage] = useState("");
+  const closeBulk = () => {
+    setBulkOpen(false);
+    setBulkKind(SUGGESTION);
+    setBulkReason("");
+    setBulkPackage("");
+  };
   const bulk = useBulkRun<{
     ids: number[];
     kind_id: number | null;
@@ -218,7 +223,7 @@ export function AccountsPage({
     onMessage: setMessage,
     onDone: () => {
       selection.clear();
-      setBulkReason("");
+      closeBulk();
       setReload((value) => value + 1);
     },
     onExport: (ids) => void exportRows(ids),
@@ -552,57 +557,7 @@ export function AccountsPage({
       )}
       {canEdit && (
         <SelectionBar selection={selection} total={matchingIds.length} noun={["Konto", "Konten"]}>
-          <label className="filter-field">
-            Art
-            <select value={bulkKind} onChange={(event) => setBulkKind(event.target.value)}>
-              <option value={SUGGESTION}>Vorschlag übernehmen</option>
-              {kinds.map((kind) => (
-                <option key={kind.id} value={String(kind.id)}>
-                  {kind.name}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="filter-field">
-            Grund
-            <input
-              type="text"
-              value={bulkReason}
-              maxLength={300}
-              onChange={(event) => setBulkReason(event.target.value)}
-            />
-          </label>
-          <label className="filter-field">
-            Gewollte Lizenz
-            <select value={bulkPackage} onChange={(event) => setBulkPackage(event.target.value)}>
-              <option value="">keine Lizenz</option>
-              {packages.map((pack) => (
-                <option key={pack.id} value={String(pack.id)}>
-                  {pack.name}
-                </option>
-              ))}
-            </select>
-          </label>
-          <button
-            type="button"
-            className="button button-secondary"
-            disabled={bulk.busy || bulkReason.trim().length < 3}
-            onClick={() =>
-              bulk.run(
-                {
-                  ids: selection.ids,
-                  kind_id: bulkKind === SUGGESTION ? null : Number(bulkKind),
-                  reason: bulkReason.trim(),
-                  license_package_id: bulkPackage ? Number(bulkPackage) : null,
-                },
-                {
-                  title: `${noun(selection.count)} einordnen?`,
-                  action: "{n} einordnen",
-                  verb: "eingeordnet",
-                },
-              )
-            }
-          >
+          <button type="button" className="button button-primary" onClick={() => setBulkOpen(true)}>
             Einordnen
           </button>
           <button
@@ -613,6 +568,93 @@ export function AccountsPage({
             Auswahl exportieren
           </button>
         </SelectionBar>
+      )}
+      {bulkOpen && selection.count > 0 && (
+        <FormDialog
+          narrow
+          title={`${noun(selection.count)} einordnen`}
+          sub="Alles hier gilt für jedes gewählte Konto."
+          dirty={bulkKind !== SUGGESTION || bulkReason !== "" || bulkPackage !== ""}
+          busy={bulk.busy}
+          onClose={closeBulk}
+          onSubmit={(event) => {
+            event.preventDefault();
+            bulk.run(
+              {
+                ids: selection.ids,
+                kind_id: bulkKind === SUGGESTION ? null : Number(bulkKind),
+                reason: bulkReason.trim(),
+                license_package_id: bulkPackage ? Number(bulkPackage) : null,
+              },
+              {
+                title: `${noun(selection.count)} einordnen?`,
+                action: "{n} einordnen",
+                verb: "eingeordnet",
+              },
+            );
+          }}
+          actions={
+            <button
+              type="submit"
+              className="button button-primary"
+              disabled={bulk.busy || bulkReason.trim().length < 3}
+            >
+              Weiter zur Vorschau
+            </button>
+          }
+        >
+          <Field
+            label="Art"
+            required
+            hint="„Vorschlag“ nimmt je Konto die Art, die zu seinem Namen passt; Konten ohne Vorschlag bleiben offen."
+          >
+            {(control) => (
+              <select
+                {...control}
+                value={bulkKind}
+                onChange={(event) => setBulkKind(event.target.value)}
+              >
+                <option value={SUGGESTION}>Vorschlag übernehmen</option>
+                {kinds.map((kind) => (
+                  <option key={kind.id} value={String(kind.id)}>
+                    {kind.name}
+                  </option>
+                ))}
+              </select>
+            )}
+          </Field>
+          <Field label="Grund" required hint="Zum Beispiel: Testkonten für Updates der Clients.">
+            {(control) => (
+              <input
+                {...control}
+                type="text"
+                value={bulkReason}
+                maxLength={300}
+                onChange={(event) => setBulkReason(event.target.value)}
+              />
+            )}
+          </Field>
+          <Field label="Gewollte Lizenz" info={<InfoTip term="lizenzen.lizenz-gewollt" />}>
+            {(control) => (
+              <select
+                {...control}
+                value={bulkPackage}
+                onChange={(event) => setBulkPackage(event.target.value)}
+              >
+                <option value="">keine Lizenz</option>
+                {packages.map((pack) => (
+                  <option key={pack.id} value={String(pack.id)}>
+                    {pack.name}
+                  </option>
+                ))}
+              </select>
+            )}
+          </Field>
+          <p className="form-effect">
+            Wirkt auf „Konten ohne Stelle“, die Aufgaben und mit gewollter Lizenz auf die geplanten
+            Zahlen. In Entra ändert sich nichts.
+          </p>
+        </FormDialog>
       )}
       {review.current && (
         <AccountDetail
@@ -665,7 +707,25 @@ function wantedOf(item: Account): string {
   return item.license_wanted ? WANTED_OPEN : "";
 }
 
-/** Prüfblatt eines Kontos: was es ist, Lizenzgruppen, einordnen und Verlauf. */
+/** „Abbrechen“ beim Ändern: zurück zum Ergebnis, die Eingaben zählen nicht mehr. */
+function CancelEdit({ busy, onCancel }: { busy: boolean; onCancel: () => void }) {
+  const saved = useWindowSaved();
+  return (
+    <button
+      type="button"
+      className="button button-secondary"
+      disabled={busy}
+      onClick={() => {
+        onCancel();
+        saved();
+      }}
+    >
+      Verwerfen
+    </button>
+  );
+}
+
+/** Fenster eines Kontos: was es ist, Lizenzgruppen, einordnen und Verlauf. */
 function AccountDetail({
   item,
   kinds,
@@ -704,11 +764,12 @@ function AccountDetail({
   }, [item.id]);
 
   const decide = useRef<HTMLDivElement>(null);
+  const change = useRef<HTMLButtonElement>(null);
   const [toggled, setToggled] = useState(false);
   // Der geklickte Knopf verschwindet: Fokus auf das erste Feld bzw. zurück auf „ändern“
   useEffect(() => {
     if (toggled) {
-      decide.current?.querySelector<HTMLElement>(editing ? "select" : ".actions button")?.focus();
+      (editing ? decide.current?.querySelector("select") : change.current)?.focus();
     }
   }, [editing, toggled]);
   const startEdit = () => {
@@ -819,18 +880,18 @@ function AccountDetail({
           </Field>
         </div>
       </details>
-      <div className="actions">
-        <ConfirmButton
+      <p className="form-effect">
+        {wantedName
+          ? `Das Konto gilt als eingeordnet und zählt als geplant für ${wantedName}.`
+          : "Das Konto gilt als eingeordnet, ohne Lizenz."}{" "}
+        In Entra ändert sich nichts.
+      </p>
+      <WindowActions>
+        <button
+          type="button"
           className="button button-primary"
           disabled={busy || !valid}
-          confirm={{
-            title: `${title} als ${chosen?.name ?? ""} einordnen?`,
-            text: wantedName
-              ? `Das Konto gilt als eingeordnet und zählt als geplant für ${wantedName}. In Entra ändert sich nichts.`
-              : "Das Konto gilt als eingeordnet, ohne Lizenz. In Entra ändert sich nichts.",
-            action: "Einordnen",
-          }}
-          onConfirm={() =>
+          onClick={() =>
             chosen &&
             run(
               () =>
@@ -847,20 +908,13 @@ function AccountDetail({
           }
         >
           {item.kind_id === null ? "Einordnen" : "Einordnung speichern"}
-        </ConfirmButton>
+        </button>
         {editing ? (
-          <button
-            type="button"
-            className="button button-secondary"
-            disabled={busy}
-            onClick={cancelEdit}
-          >
-            Abbrechen
-          </button>
+          <CancelEdit busy={busy} onCancel={cancelEdit} />
         ) : (
           item.kind_id !== null && reopen
         )}
-      </div>
+      </WindowActions>
       <p className="small">
         Gehört das Konto einer Person mit Stelle, trag die Person unter{" "}
         <Link to={LICENSING_POSITIONS_PATH}>Stellen</Link> ein; dann verschwindet es von hier.
@@ -890,17 +944,17 @@ function AccountDetail({
         <dd>{wantedText(item)}</dd>
       </dl>
       {canEdit && (
-        <div className="actions">
-          <button type="button" className="button button-secondary" onClick={startEdit}>
+        <WindowActions>
+          <button ref={change} type="button" className="button button-primary" onClick={startEdit}>
             Einordnung ändern
           </button>
           {reopen}
-        </div>
+        </WindowActions>
       )}
     </>
   );
   return (
-    <ReviewSheet
+    <ReviewDialog
       label={`Konto ohne Stelle: ${title}`}
       badges={
         <span className={STATUS_PILL[item.status]}>{ACCOUNT_STATUS_LABELS[item.status]}</span>
@@ -920,15 +974,14 @@ function AccountDetail({
       onPrev={review.prev}
       onNext={review.next}
       onClose={review.close}
+      busy={busy}
+      question={
+        !deciding ? "Einordnung" : item.kind_id === null ? "Einordnen" : "Einordnung ändern"
+      }
       decide={
-        deciding
-          ? {
-              title: item.kind_id === null ? "Einordnen" : "Einordnung ändern",
-              body: <div ref={decide}>{form}</div>,
-            }
-          : item.kind_id !== null
-            ? { title: "Einordnung", body: <div ref={decide}>{result}</div> }
-            : undefined
+        deciding || item.kind_id !== null ? (
+          <div ref={decide}>{deciding ? form : result}</div>
+        ) : undefined
       }
       facts={
         <>

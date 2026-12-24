@@ -332,6 +332,54 @@ export const acceptDeviation = (key: string, reason: string): Promise<Deviation>
 export const reopenDeviation = (key: string): Promise<Deviation> =>
   postJson(`${BASE}/deviations/reopen`, { key });
 
+/** Höchstens so viele Abweichungen auf einmal (Server: MAX_ADOPT) */
+export const ADOPT_LIMIT = 500;
+
+/** Eine Stelle, deren Plan an die Lizenzgruppen in Entra angepasst würde */
+export interface AdoptLine {
+  position: { id: number; number: string; title: string; department: string };
+  person_oid: string;
+  person_name: string;
+  before: string;
+  after: string;
+  before_ids: number[];
+  after_ids: number[];
+}
+
+export interface AdoptPreview {
+  lines: AdoptLine[];
+  /** Was sich nicht übernehmen lässt, mit Grund */
+  blocked: { subject: string; reason: string }[];
+  /** Geplante Lizenzen vorher und nachher, nur Pakete, bei denen sich etwas ändert */
+  licenses: { name: string; before: number; after: number; total: number }[];
+  /** Abweichungen, die es inzwischen nicht mehr gibt */
+  gone: number;
+}
+
+/** Abweichungen als Excel-Datei: alle offenen (bzw. gelassenen) oder die gewählten. */
+export const exportDeviations = (accepted: boolean, keys?: string[]): Promise<void> =>
+  downloadFile(
+    `${BASE}/deviations/export`,
+    { keys: keys ?? null, accepted },
+    "lizenz-abgleich.xlsx",
+  );
+
+/** Vorschau: Gruppen aus Entra für mehrere Stellen übernehmen. `skip`: abgewählte Stellen. */
+export const previewAdopt = (keys: string[], skip: number[]): Promise<AdoptPreview> =>
+  postJson(`${BASE}/deviations/adopt/preview`, { keys, skip });
+/** Schickt mit, was die Vorschau gezeigt hat: Was sich seitdem geändert hat, bleibt unberührt. */
+export const applyAdopt = (
+  lines: readonly AdoptLine[],
+): Promise<{ affected: number; unchanged: number; skipped: number }> =>
+  postJson(`${BASE}/deviations/adopt`, {
+    items: lines.map((line) => ({
+      position_id: line.position.id,
+      person_oid: line.person_oid,
+      before_ids: line.before_ids,
+      after_ids: line.after_ids,
+    })),
+  });
+
 /** Wer auf der Stelle sitzt, für Listen: Person aus Entra, sonst der Name als Text */
 /** Geplante Pakete als Text, z. B. „E3 full, Entra ID P2“; leer ohne Lizenz. */
 export function packagesLabel(position: Position): string {

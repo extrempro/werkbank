@@ -6,11 +6,8 @@ import { errorText } from "../../api";
 import { Link } from "../../components/Link";
 import { LookupPicker } from "./LookupPicker";
 import { FilterBar } from "../../components/FilterBar";
-import {
-  ReviewSheet,
-  useReviewSelection,
-  type ReviewSelection,
-} from "../../components/ReviewSheet";
+import { ReviewDialog, useWindowSaved, WindowActions } from "../../components/ReviewDialog";
+import { useReviewSelection, type ReviewSelection } from "../../components/ReviewSheet";
 import { EXITS_PATH } from "../../navigation";
 import { MoreButton, useDebounced, usePagedList } from "./paged";
 import { EventList } from "./parts";
@@ -152,6 +149,7 @@ function DecisionForm({ entry, onDone }: { entry: Case; onDone: (next: Case) => 
   // Erklärung zu einer Möglichkeit: per „i“ oder für die gewählte
   const [info, setInfo] = useState<string | null>(null);
   const hintId = useId();
+  const formId = useId();
   // Gewählte Stelle, Arbeitsplatz, Raum oder Gerät (Auswahl mit Suche)
   const [target, setTarget] = useState<LookupItem | null>(null);
   const [dueOn, setDueOn] = useState("");
@@ -237,7 +235,12 @@ function DecisionForm({ entry, onDone }: { entry: Case; onDone: (next: Case) => 
   };
 
   return (
-    <form className="settings-form form-stack case-decision" onSubmit={onSubmit} noValidate>
+    <form
+      id={formId}
+      className="settings-form form-stack case-decision"
+      onSubmit={onSubmit}
+      noValidate
+    >
       <fieldset className="seg-field">
         <legend>
           {entry.kind === "neu"
@@ -356,11 +359,11 @@ function DecisionForm({ entry, onDone }: { entry: Case; onDone: (next: Case) => 
           {error}
         </p>
       )}
-      <div className="project-actions">
-        <button type="submit" className="button button-primary" disabled={busy}>
+      <WindowActions>
+        <button type="submit" form={formId} className="button button-primary" disabled={busy}>
           {choice === "pruefen" ? "Übernehmen" : "Übernehmen und abschließen"}
         </button>
-      </div>
+      </WindowActions>
       {confirmDialog}
     </form>
   );
@@ -368,6 +371,7 @@ function DecisionForm({ entry, onDone }: { entry: Case; onDone: (next: Case) => 
 
 function NoteForm({ entry, onDone }: { entry: Case; onDone: (next: Case) => void }) {
   const [text, setText] = useState("");
+  const saved = useWindowSaved();
   const [error, setError] = useState<string | null>(null);
   const onSubmit = (event: FormEvent) => {
     event.preventDefault();
@@ -379,6 +383,7 @@ function NoteForm({ entry, onDone }: { entry: Case; onDone: (next: Case) => void
       (next) => {
         setText("");
         setError(null);
+        saved();
         onDone(next);
       },
       (problem: unknown) =>
@@ -423,7 +428,7 @@ const CASE_SUMMARY: Record<CaseKind, string> = {
     "Das Konto der Person in Entra war nicht mehr aktiv. Heute steht das unter „Austritte“.",
 };
 
-/** Prüfblatt eines Vorgangs: was zu entscheiden ist, Angaben, Entscheidung und Verlauf. */
+/** Fenster eines Vorgangs: was zu entscheiden ist, Angaben, Entscheidung und Verlauf. */
 function CaseSheet({
   caseId,
   canEdit,
@@ -468,15 +473,22 @@ function CaseSheet({
   };
   if (!shown) {
     return (
-      <ReviewSheet label="Vorgang" title="Vorgang" {...nav}>
+      // Mit Rechten gleich in voller Breite, sonst springt das Fenster nach dem Laden
+      <ReviewDialog
+        label="Vorgang"
+        title="Vorgang"
+        {...nav}
+        question="Entscheidung"
+        decide={canEdit && !failed ? <p role="status">Wird geladen …</p> : undefined}
+      >
         {failed ? (
           <p role="alert" className="hint-box hint-bad">
             {failed}
           </p>
         ) : (
-          <p role="status">Wird geladen …</p>
+          !canEdit && <p role="status">Wird geladen …</p>
         )}
-      </ReviewSheet>
+      </ReviewDialog>
     );
   }
   const open = shown.status !== "fertig";
@@ -484,7 +496,7 @@ function CaseSheet({
   const loanLike =
     shown.kind === "rueckgabe" || shown.kind === "ueberfaellig" || shown.kind === "person_inaktiv";
   return (
-    <ReviewSheet
+    <ReviewDialog
       label={`Vorgang ${shown.number}: ${shown.title}`}
       badges={
         <>
@@ -602,7 +614,8 @@ function CaseSheet({
           )}
         </>
       }
-      actions={
+      question="Entscheidung"
+      decide={
         canEdit && open ? (
           <>
             <Feedback
@@ -662,7 +675,7 @@ function CaseSheet({
   );
 }
 
-/** Zeile der Vorgangstabelle. Die ganze Zeile öffnet das Prüfblatt, für Tastatur und
+/** Zeile der Vorgangstabelle. Die ganze Zeile öffnet das Fenster, für Tastatur und
  *  Screenreader zählt der Verweis im Titel. */
 function CaseRow({
   entry,
@@ -753,7 +766,7 @@ const CASE_GROUP_OF: Record<Exclude<CaseGroup, "keine">, (row: CaseSummary) => s
 };
 
 /** IT-Bestand › Vorgänge: Eingang für neue und fehlende Geräte aus NinjaOne. Die Tabelle nutzt
- *  die ganze Breite, ein Vorgang öffnet als Prüfblatt von rechts (`?auswahl=`). Alte Adressen
+ *  die ganze Breite, ein Vorgang öffnet als Fenster (`?auswahl=`). Alte Adressen
  *  `/bestand/vorgaenge/<id>` (`caseId`) leitet die Seite dorthin um. */
 export function CasesPage({ caseId, roles }: { caseId: number | null; roles: readonly string[] }) {
   const canEdit = roles.includes(INVENTORY_EDITOR_ROLE);

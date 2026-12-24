@@ -13,7 +13,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -22,6 +22,7 @@ from werkbank.core.bulk import MAX_DB_ID, BulkId, BulkResult
 from werkbank.core.deps import DbDep, require_roles
 from werkbank.core.roles import Role
 from werkbank.core.sessions import CurrentUser, now_utc
+from werkbank.core.xlsx import XLSX_TYPE, Cell, Sheet, workbook
 from werkbank.modules.inventory.models import InventoryDepartment
 from werkbank.modules.inventory.personnel_list import KEEP
 from werkbank.modules.licensing.accounts import planned_accounts
@@ -347,6 +348,76 @@ def _leave_quota(request: Request, user: CurrentUser, db: Session, item: Deviati
     return result
 
 
+# Höchstzahl gewählter Zeilen beim Excel-Export
+MAX_EXPORT = 20_000
+DeviationKey = Annotated[str, Field(min_length=1, max_length=200)]
+
+
+class DeviationExportIn(BaseModel):
+    # None: alle offenen bzw. alle bewusst so gelassenen
+    keys: list[DeviationKey] | None = Field(default=None, max_length=MAX_EXPORT)
+    accepted: bool = False
+
+
+LEVEL_LABELS = {"warnung": "Warnung", "hinweis": "Hinweis"}
+
+
+@router.post("/export")
+def export_deviations(
+    request: Request, body: DeviationExportIn, user: Reader, db: DbDep
+) -> Response:
+    """Abweichungen als Excel-Datei: alle offenen, alle gelassenen oder die gewählten."""
+    seen = {row.key: row for row in db.scalars(select(LicDeviationSeen))}
+    ctx = context(db)
+    wanted = None if body.keys is None else set(body.keys)
+    table: list[list[Cell]] = [
+        [
+            "Stufe",
+            "Art",
+            "Betrifft",
+            "Anmeldename",
+            "Einzelheiten",
+            "Geplant",
+            "In Entra",
+            "Stelle",
+            "Abteilung",
+            "Kontingent",
+            "Seit",
+            "Grund für „so lassen“",
+        ]
+    ]
+    for item in compute(db, include_accepted=True):
+        accepted = is_accepted(item, seen)
+        chosen = accepted == body.accepted if wanted is None else item.key in wanted
+        if not chosen:
+            continue
+        row = _out(ctx, item, seen, accepted)
+        table.append(
+            [
+                LEVEL_LABELS.get(row.level, row.level),
+                row.title,
+                row.subject,
+                row.person_upn,
+                row.detail,
+                ", ".join(group.package_name for group in row.planned),
+                ", ".join(group.package_name for group in row.in_entra),
+                f"{row.position.number} {row.position.title}" if row.position else "",
+                row.position.department if row.position else "",
+                row.quota_name,
+                row.first_seen.date() if row.first_seen else None,
+                row.accepted_reason,
+            ]
+        )
+    count = len(table) - 1
+    _audit(db, request, user, "abweichungen_exportiert", "abweichung", "mehrere", {"zeilen": count})
+    db.commit()
+    return Response(
+        content=workbook([Sheet(name="Abgleich mit Entra", rows=table)]),
+        media_type=XLSX_TYPE,
+        headers={"Content-Disposition": 'attachment; filename="lizenz-abgleich.xlsx"'},
+    )
+
+
 @router.post("/fix")
 def fix(request: Request, body: FixIn, user: Manager, db: DbDep) -> DeviationOut:
     """Korrigiert den Plan der Stelle, wie in der Liste angeboten."""
@@ -461,7 +532,6 @@ NOT_ADOPTABLE = {
     "ueberplant": "Betrifft eine Lizenz, keine einzelne Person",
 }
 
-DeviationKey = Annotated[str, Field(min_length=1, max_length=200)]
 PackageIds = Annotated[list[Annotated[int, Field(ge=1, le=MAX_DB_ID)]], Field(max_length=100)]
 
 

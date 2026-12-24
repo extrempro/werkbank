@@ -1,6 +1,6 @@
 /**
  * Zusammenführung prüfen (IT-Bestand und Lizenzverwaltung): was beim Zusammenlegen der
- * Stellenpläne eine Entscheidung braucht. Liste mit Prüfblatt; die Aktionen je Vorgang kommen
+ * Stellenpläne eine Entscheidung braucht. Liste mit Fenster je Vorgang; die Aktionen je Vorgang kommen
  * vom Server.
  */
 import { useEffect, useState } from "react";
@@ -10,14 +10,12 @@ import { ConfirmButton, useConfirm } from "../../components/ConfirmDialog";
 import { Feedback, type FeedbackMessage } from "../../components/Feedback";
 import { ChoiceCards, Field } from "../../components/Field";
 import { FilterBar } from "../../components/FilterBar";
+import { FormDialog } from "../../components/FormDialog";
 import { InfoTip } from "../../components/InfoTip";
 import { Link } from "../../components/Link";
 import { PersonName } from "../../components/PersonName";
-import {
-  ReviewSheet,
-  useReviewSelection,
-  type ReviewSelection,
-} from "../../components/ReviewSheet";
+import { ReviewDialog, WindowActions, type ReviewChoice } from "../../components/ReviewDialog";
+import { useReviewSelection, type ReviewSelection } from "../../components/ReviewSheet";
 import { rowLink } from "../../components/rowLink";
 import { ClarifyHead } from "../licensing/shared";
 import {
@@ -156,9 +154,16 @@ export function MergeReviewPage({
           text: errorText(problem, "Der Excel-Export ist fehlgeschlagen."),
         }),
     );
+  // Offenes Fenster für die Auswahl
+  const [bulkForm, setBulkForm] = useState<"lassen" | "abteilung" | null>(null);
   const [bulkReason, setBulkReason] = useState("");
   const [bulkDept, setBulkDept] = useState("");
   const bulkChosen = departments.find((dept) => String(dept.id) === bulkDept);
+  const closeBulk = () => {
+    setBulkForm(null);
+    setBulkReason("");
+    setBulkDept("");
+  };
   const bulk = useBulkRun<ReviewBulk>({
     preview: previewReviewBulk,
     apply: applyReviewBulk,
@@ -167,8 +172,7 @@ export function MergeReviewPage({
     onMessage: setMessage,
     onDone: () => {
       selection.clear();
-      setBulkReason("");
-      setBulkDept("");
+      closeBulk();
       setReload((value) => value + 1);
     },
     onExport: (ids) => void exportRows(ids),
@@ -449,63 +453,17 @@ export function MergeReviewPage({
           total={matchingIds.length}
           noun={["Vorgang", "Vorgänge"]}
         >
-          <label className="filter-field">
-            Grund
-            <input
-              type="text"
-              value={bulkReason}
-              maxLength={300}
-              onChange={(event) => setBulkReason(event.target.value)}
-            />
-          </label>
           <button
             type="button"
             className="button button-secondary"
-            disabled={bulk.busy || bulkReason.trim().length < 3}
-            onClick={() =>
-              bulk.run(
-                { ids: selection.ids, action: "lassen", reason: bulkReason.trim() },
-                {
-                  title: `Bewusst so lassen: ${noun(selection.count)}?`,
-                  action: "{n} so lassen",
-                  verb: "so gelassen",
-                },
-              )
-            }
+            onClick={() => setBulkForm("lassen")}
           >
             Bewusst so lassen
           </button>
-          <label className="filter-field">
-            Abteilung für Kostenstellen
-            <select value={bulkDept} onChange={(event) => setBulkDept(event.target.value)}>
-              <option value="">bitte wählen</option>
-              {departments.map((dept) => (
-                <option key={dept.id} value={dept.id}>
-                  {dept.name}
-                </option>
-              ))}
-            </select>
-          </label>
           <button
             type="button"
             className="button button-secondary"
-            disabled={bulk.busy || !bulkChosen}
-            onClick={() =>
-              bulkChosen &&
-              bulk.run(
-                {
-                  ids: selection.ids,
-                  action: "abteilung",
-                  department_id: bulkChosen.id,
-                  remember: true,
-                },
-                {
-                  title: `Abteilung „${bulkChosen.name}“ für ${noun(selection.count)}?`,
-                  action: "{n} zuordnen",
-                  verb: "zugeordnet",
-                },
-              )
-            }
+            onClick={() => setBulkForm("abteilung")}
           >
             Abteilung zuordnen
           </button>
@@ -517,6 +475,109 @@ export function MergeReviewPage({
             Auswahl exportieren
           </button>
         </SelectionBar>
+      )}
+      {bulkForm === "lassen" && selection.count > 0 && (
+        <FormDialog
+          narrow
+          title={`Bewusst so lassen: ${noun(selection.count)}`}
+          dirty={bulkReason !== ""}
+          busy={bulk.busy}
+          onClose={closeBulk}
+          onSubmit={(event) => {
+            event.preventDefault();
+            bulk.run(
+              { ids: selection.ids, action: "lassen", reason: bulkReason.trim() },
+              {
+                title: `Bewusst so lassen: ${noun(selection.count)}?`,
+                action: "{n} so lassen",
+                verb: "so gelassen",
+              },
+            );
+          }}
+          actions={
+            <button
+              type="submit"
+              className="button button-primary"
+              disabled={bulk.busy || bulkReason.trim().length < 3}
+            >
+              Weiter zur Vorschau
+            </button>
+          }
+        >
+          <Field label="Grund" required hint="Gilt für alle gewählten Vorgänge.">
+            {(control) => (
+              <input
+                {...control}
+                type="text"
+                value={bulkReason}
+                maxLength={300}
+                onChange={(event) => setBulkReason(event.target.value)}
+              />
+            )}
+          </Field>
+          <p className="form-effect">
+            Die Vorgänge verschwinden aus den offenen und aus den Aufgaben. Du findest sie unter
+            „entschieden“ und kannst sie dort wieder öffnen.
+          </p>
+        </FormDialog>
+      )}
+      {bulkForm === "abteilung" && selection.count > 0 && (
+        <FormDialog
+          narrow
+          title={`Abteilung zuordnen: ${noun(selection.count)}`}
+          dirty={bulkDept !== ""}
+          busy={bulk.busy}
+          onClose={closeBulk}
+          onSubmit={(event) => {
+            event.preventDefault();
+            if (!bulkChosen) {
+              return;
+            }
+            bulk.run(
+              {
+                ids: selection.ids,
+                action: "abteilung",
+                department_id: bulkChosen.id,
+                remember: true,
+              },
+              {
+                title: `Abteilung „${bulkChosen.name}“ für ${noun(selection.count)}?`,
+                action: "{n} zuordnen",
+                verb: "zugeordnet",
+              },
+            );
+          }}
+          actions={
+            <button
+              type="submit"
+              className="button button-primary"
+              disabled={bulk.busy || !bulkChosen}
+            >
+              Weiter zur Vorschau
+            </button>
+          }
+        >
+          <Field label="Abteilung" required hint="Nur für Vorgänge „Kostenstelle ohne Abteilung“.">
+            {(control) => (
+              <select
+                {...control}
+                value={bulkDept}
+                onChange={(event) => setBulkDept(event.target.value)}
+              >
+                <option value="">bitte wählen</option>
+                {departments.map((dept) => (
+                  <option key={dept.id} value={dept.id}>
+                    {dept.name}
+                  </option>
+                ))}
+              </select>
+            )}
+          </Field>
+          <p className="form-effect">
+            Stellen ohne Abteilung bekommen diese Abteilung. Die Werkbank merkt sich die
+            Kostenstellen für den nächsten Abgleich mit der Personalliste.
+          </p>
+        </FormDialog>
       )}
       {review.current && (
         <ReviewDetail
@@ -577,7 +638,7 @@ function PositionCard({
 
 type Run = (call: () => Promise<unknown>, text: string) => void;
 
-/** Prüfblatt eines Vorgangs: was nicht stimmt, die Stellen und was du tun kannst. */
+/** Fenster eines Vorgangs: was nicht stimmt, die Stellen und was gelten soll. */
 function ReviewDetail({
   item,
   area,
@@ -603,8 +664,43 @@ function ReviewDetail({
   };
   const offered = new Set(item.actions.map((entry) => entry.action));
   const [first, second] = item.positions;
+  const choices: ReviewChoice[] = [];
+  if (item.status === "offen") {
+    if (offered.has("zusammenfuehren") && first && second) {
+      choices.push({
+        value: "zusammenfuehren",
+        label: "Zusammenführen",
+        hint: "Es ist dieselbe Stelle, eine davon geht in der anderen auf.",
+        body: <MergeAction item={item} busy={busy} run={run} />,
+      });
+    }
+    if (offered.has("abteilung")) {
+      choices.push({
+        value: "abteilung",
+        label: "Abteilung setzen",
+        hint: "Die Kostenstelle gehört zu einer vorhandenen Abteilung.",
+        body: <DepartmentAction item={item} departments={departments} busy={busy} run={run} />,
+      });
+    }
+    if (offered.has("umbenennen")) {
+      choices.push({
+        value: "umbenennen",
+        label: "Abteilung umbenennen",
+        hint: "Die Abteilung ist richtig, nur der Name passt nicht.",
+        body: <RenameAction item={item} busy={busy} run={run} />,
+      });
+    }
+    if (offered.has("kontingente")) {
+      choices.push({
+        value: "kontingente",
+        label: "Kontingente verschieben",
+        hint: "Sie gehören zu einer anderen Abteilung.",
+        body: <QuotaAction item={item} departments={departments} busy={busy} run={run} />,
+      });
+    }
+  }
   return (
-    <ReviewSheet
+    <ReviewDialog
       label={`Vorgang: ${item.kind_label}`}
       badges={
         <span className={item.status === "offen" ? "pill pill-todo" : "pill pill-ok"}>
@@ -649,22 +745,8 @@ function ReviewDetail({
           </>
         ) : undefined
       }
-      actions={
-        item.status === "offen" ? (
-          <>
-            {offered.has("zusammenfuehren") && first && second && (
-              <MergeAction item={item} busy={busy} run={run} />
-            )}
-            {offered.has("abteilung") && (
-              <DepartmentAction item={item} departments={departments} busy={busy} run={run} />
-            )}
-            {offered.has("umbenennen") && <RenameAction item={item} busy={busy} run={run} />}
-            {offered.has("kontingente") && (
-              <QuotaAction item={item} departments={departments} busy={busy} run={run} />
-            )}
-          </>
-        ) : undefined
-      }
+      busy={busy}
+      choices={choices}
       keep={
         offered.has("lassen") || item.status === "gelassen"
           ? {
@@ -736,7 +818,7 @@ function MergeAction({ item, busy, run }: { item: PositionReview; busy: boolean;
           )}
         </Field>
       )}
-      <div className="actions">
+      <WindowActions>
         <ConfirmButton
           className="button button-primary"
           disabled={busy || !kept || !gone}
@@ -757,7 +839,7 @@ function MergeAction({ item, busy, run }: { item: PositionReview; busy: boolean;
         >
           Zusammenführen
         </ConfirmButton>
-      </div>
+      </WindowActions>
     </div>
   );
 }
@@ -830,7 +912,7 @@ function DepartmentAction({
         />
         Kostenstelle für den Abgleich mit der Personalliste merken
       </label>
-      <div className="actions">
+      <WindowActions>
         <ConfirmButton
           className="button button-primary"
           disabled={busy || !chosen}
@@ -849,7 +931,7 @@ function DepartmentAction({
         >
           Abteilung setzen
         </ConfirmButton>
-      </div>
+      </WindowActions>
     </div>
   );
 }
@@ -869,7 +951,7 @@ function RenameAction({ item, busy, run }: { item: PositionReview; busy: boolean
           />
         )}
       </Field>
-      <div className="actions">
+      <WindowActions>
         <ConfirmButton
           className="button button-primary"
           disabled={busy || !name.trim() || name.trim() === item.department}
@@ -884,7 +966,7 @@ function RenameAction({ item, busy, run }: { item: PositionReview; busy: boolean
         >
           Umbenennen
         </ConfirmButton>
-      </div>
+      </WindowActions>
     </div>
   );
 }
@@ -922,7 +1004,7 @@ function QuotaAction({
           </select>
         )}
       </Field>
-      <div className="actions">
+      <WindowActions>
         <ConfirmButton
           className="button button-primary"
           disabled={busy || !chosen}
@@ -941,7 +1023,7 @@ function QuotaAction({
         >
           Kontingente verschieben
         </ConfirmButton>
-      </div>
+      </WindowActions>
     </div>
   );
 }

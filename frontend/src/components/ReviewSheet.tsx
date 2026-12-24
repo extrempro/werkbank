@@ -1,13 +1,13 @@
 import { useState, type ReactNode } from "react";
 import { replaceParams } from "../modules/monitoring/fortigate/params";
-import { useSearchParam } from "../router";
+import { setLeaveGuard, useSearchParam } from "../router";
 import { ConfirmButton } from "./ConfirmDialog";
 import { DetailSheet, pageWithArrows, SheetPager } from "./DetailSheet";
 import { Field } from "./Field";
 import { ReadingModeButton } from "./ReadingMode";
 
-/* Prüfblatt (design.md „Prüfen und entscheiden“): ein Eintrag einer Arbeitsliste als Blatt von
-   rechts, mit festem Aufbau: Kopf mit Blättern, was nicht stimmt, Gegenüberstellung, Betroffene,
+/* Prüfblatt (design.md „Prüfen und entscheiden“) für Listen, in denen man vor allem liest; wo man
+   etwas wählt oder einträgt, `ReviewDialog` (Fenster). Ein Eintrag als Blatt von rechts, mit festem Aufbau: Kopf mit Blättern, was nicht stimmt, Gegenüberstellung, Betroffene,
    „Was du tun kannst“, „Bewusst so lassen“, Verlauf. Die Auswahl steht in der Adresse
    (`?auswahl=`), Zurück und Esc schließen. */
 
@@ -34,6 +34,8 @@ export function useReviewSelection<T>(items: readonly T[], keyOf: (item: T) => s
     /** Nach einer Entscheidung: der Eintrag fällt aus der Liste, weiter mit dem nächsten
         (sonst dem vorigen, sonst schließen). Vor dem Neuladen aufrufen. */
     advance: () => {
+      // Die Eingaben sind gerade gespeichert, der Wächter soll nicht mehr fragen
+      setLeaveGuard(null);
       const following = items[index + 1] ?? items[index - 1];
       if (following === undefined) {
         close();
@@ -59,6 +61,8 @@ export interface ReviewKeep {
   onReopen: () => void;
   /** Was „so lassen“ bewirkt (Satz im Bestätigungsdialog) */
   effect?: string;
+  /** Lässt sich hier nicht wieder öffnen: im Fenster vorher fragen */
+  final?: boolean;
   /** Hinweis am Feld „Grund“ */
   hint?: string;
   /** Weitere Angaben zwischen Grund und Knopf, z. B. wie lange es gilt */
@@ -180,33 +184,7 @@ export function ReviewSheet({
 function KeepSection({ keep }: { keep: ReviewKeep }) {
   const [reason, setReason] = useState("");
   if (keep.accepted) {
-    return (
-      <section aria-labelledby="review-kept">
-        <h3 id="review-kept">Bewusst so gelassen</h3>
-        <p>
-          {keep.reason}
-          <span className="fg-sub">
-            {keep.by}
-            {keep.by && keep.at ? " · " : ""}
-            {keep.at}
-          </span>
-        </p>
-        {keep.canEdit && (
-          <ConfirmButton
-            className="button button-secondary"
-            disabled={keep.busy}
-            confirm={{
-              title: "Wieder als offen führen?",
-              text: "Der Eintrag steht dann wieder bei den offenen und in den Aufgaben.",
-              action: "Wieder öffnen",
-            }}
-            onConfirm={keep.onReopen}
-          >
-            Wieder öffnen
-          </ConfirmButton>
-        )}
-      </section>
-    );
+    return <KeptSection keep={keep} />;
   }
   if (!keep.canEdit) {
     return null;
@@ -242,6 +220,37 @@ function KeepSection({ keep }: { keep: ReviewKeep }) {
           So lassen
         </ConfirmButton>
       </div>
+    </section>
+  );
+}
+
+/** „Bewusst so gelassen“: Grund, wer und wann, dazu „Wieder öffnen“. */
+export function KeptSection({ keep }: { keep: ReviewKeep }) {
+  return (
+    <section aria-labelledby="review-kept">
+      <h3 id="review-kept">Bewusst so gelassen</h3>
+      <p>
+        {keep.reason}
+        <span className="fg-sub">
+          {keep.by}
+          {keep.by && keep.at ? " · " : ""}
+          {keep.at}
+        </span>
+      </p>
+      {keep.canEdit && (
+        <ConfirmButton
+          className="button button-secondary"
+          disabled={keep.busy}
+          confirm={{
+            title: "Wieder als offen führen?",
+            text: "Der Eintrag steht dann wieder bei den offenen und in den Aufgaben.",
+            action: "Wieder öffnen",
+          }}
+          onConfirm={keep.onReopen}
+        >
+          Wieder öffnen
+        </ConfirmButton>
+      )}
     </section>
   );
 }

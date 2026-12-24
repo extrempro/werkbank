@@ -1,5 +1,7 @@
 """Lizenzverwaltung: Abweichungen mit Zusammenhang, Korrekturen am Plan, „bewusst so lassen“."""
 
+import io
+import zipfile
 from collections.abc import Iterator
 from typing import Any
 
@@ -454,7 +456,11 @@ def test_adopt_only_what_was_shown(manager: tuple[TestClient, FakeDirectory], db
     ]
     done = client.post(f"{BASE}/deviations/adopt", json={"items": [anna]}, headers=HEADERS)
     assert done.json()["affected"] == 0
-    for body in ({"items": []}, {"items": [{**anna, "position_id": 2_147_483_648}]}):
+    invalid: tuple[dict[str, Any], ...] = (
+        {"items": []},
+        {"items": [{**anna, "position_id": 2_147_483_648}]},
+    )
+    for body in invalid:
         assert (
             client.post(f"{BASE}/deviations/adopt", json=body, headers=HEADERS).status_code == 422
         )
@@ -493,3 +499,43 @@ def test_adopt_leaves_several_places_alone(
     assert {row["reason"] for row in preview["blocked"]} == {
         "Steht auf mehreren Stellen oder Kontingenten"
     }
+
+
+@pytest.mark.db
+def test_export(manager: tuple[TestClient, FakeDirectory], db: Session) -> None:
+    client, directory = manager
+    _adopt_setup(client, directory)
+
+    def text(body: dict[str, Any], who: TestClient = client) -> str:
+        response = who.post(f"{BASE}/deviations/export", json=body, headers=HEADERS)
+        assert response.status_code == 200, response.text
+        assert response.headers["content-disposition"].endswith('"lizenz-abgleich.xlsx"')
+        with zipfile.ZipFile(io.BytesIO(response.content)) as archive:
+            return " ".join(
+                archive.read(name).decode() for name in archive.namelist() if name.endswith(".xml")
+            )
+
+    entries = client.get(f"{BASE}/deviations").json()["entries"]
+    anna = next(entry for entry in entries if entry["subject"] == "Anna")
+    everything = text({})
+    assert "Stelle Anna" in everything and "Stelle Bert" in everything
+    assert "Anmeldename" in everything and "p1@example.com" in everything
+    chosen = text({"keys": [anna["key"]]})
+    assert "Stelle Anna" in chosen and "Stelle Bert" not in chosen
+    # Bewusst so gelassene: eigene Liste mit Grund; exportieren darf auch, wer nur liest
+    client.post(
+        f"{BASE}/deviations/accept",
+        json={"key": anna["key"], "reason": "Absprache"},
+        headers=HEADERS,
+    )
+    reader = client_for(["Lizenzen.Leser"], "lz-leser")
+    assert "Stelle Anna" not in text({}, reader)
+    left = text({"accepted": True}, reader)
+    assert "Absprache" in left and "Stelle Bert" not in left
+    audit = db.scalars(
+        select(AuditLog).where(AuditLog.action == "lizenzen.abweichungen_exportiert")
+    ).all()
+    assert len(audit) == 4 and audit[1].details == {"zeilen": 1}
+    # Ohne Rolle für die Lizenzverwaltung nichts
+    other = client_for(["Bestand.Reader"], "ohne-recht")
+    assert other.post(f"{BASE}/deviations/export", json={}, headers=HEADERS).status_code == 403
