@@ -11,6 +11,9 @@ const stack: object[] = [];
 let outsideOpen = 0;
 // Fokus-Ziel in der App eines Dialogs, der zuging, während die App noch `inert` war
 let waiting: HTMLElement | null = null;
+// Beim Schließen bleibt die Seite stehen. Nach einem Klick in eine Tabellenzeile hatte der ganze
+// Tabellenrahmen den Fokus; ihn zurückzugeben rückte sonst die lange Tabelle ins Bild.
+const STAY: FocusOptions = { preventScroll: true };
 
 /**
  * Verhalten eines modalen Dialogs: Fokus beim Öffnen hinein (auf `initial` oder das erste
@@ -90,11 +93,11 @@ export function useModal(
         if (app?.inert && app.contains(before)) {
           waiting = before;
         } else {
-          before.focus();
+          before.focus(STAY);
         }
       } else if (outsideOpen === 0 && waiting?.isConnected) {
         // z. B. „Verwerfen“: Rückfrage und Maske gehen zusammen zu
-        waiting.focus();
+        waiting.focus(STAY);
       }
       if (outsideOpen === 0) {
         waiting = null;

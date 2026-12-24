@@ -624,7 +624,9 @@ def test_export(manager: tuple[TestClient, FakeDirectory], db: Session) -> None:
     left = text({"accepted": True}, reader)
     assert "Absprache" in left and "Stelle Bert" not in left
     audit = db.scalars(
-        select(AuditLog).where(AuditLog.action == "lizenzen.abweichungen_exportiert")
+        select(AuditLog)
+        .where(AuditLog.action == "lizenzen.abweichungen_exportiert")
+        .order_by(AuditLog.id)
     ).all()
     assert len(audit) == 4 and audit[1].details == {"zeilen": 1}
     # Ohne Rolle für die Lizenzverwaltung nichts

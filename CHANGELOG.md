@@ -4,6 +4,12 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.322.1] – 2026-12-24
+
+### Behoben
+
+- **Fenster, Dialoge und Blätter:** Beim Schließen rückte die Seite weiter, wenn man vorher in eine Tabellenzeile geklickt hatte: Der Fokus kehrte zum Rahmen der langen Tabelle zurück, und der Browser holte sie ins Bild. `useModal` gibt den Fokus jetzt zurück, ohne zu scrollen; das gilt für alle modalen Bausteine. Unit- und E2E-Test.
+
 ## [0.322.0] – 2026-12-24
 
 ### Hinzugefügt
