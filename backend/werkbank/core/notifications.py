@@ -258,6 +258,11 @@ KINDS: dict[str, KindInfo] = {
         "Neuer Vorgang im Eingang, z. B. ein neues Gerät in NinjaOne",
         (Role.INVENTORY_EDITOR,),
     ),
+    "bestand.austritt_neu": KindInfo(
+        "IT-Bestand",
+        "Neuer Austritt: Ein Konto ist in Entra deaktiviert oder gelöscht",
+        (Role.INVENTORY_EDITOR, Role.LICENSE_MANAGER, Role.SOFTWARE_MANAGER),
+    ),
     "bestand.abgleich_fehlgeschlagen": KindInfo(
         "IT-Bestand",
         "Abgleich mit NinjaOne ist fehlgeschlagen",

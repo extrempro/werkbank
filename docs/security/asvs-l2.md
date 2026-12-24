@@ -741,6 +741,26 @@ Geändert: `GET/POST /api/inventory/floors/{id}/rooms/split` (`modules/inventory
 
 **Ohne Fund geprüft:** Dauer, Regeln und Ziel des Scans unverändert; FAIL-Treffer, abgeschnittener Bericht, dreimal kein Bericht und kaum benutzte Sitzung lassen den Job weiter scheitern; kein Artefakt aus dem angemeldeten Scan; Rechte des Workflows unverändert (`contents: read`).
 
+## Nachprüfung vom 23.12.2026 (0.318.0: ein Austritt je Person)
+
+Geändert: neue Endpunkte `/api/inventory/exits` für IT-Bestand, Lizenzverwaltung und Software (`inventory/exits.py`, `exits_api.py`), Migration 0166, der stündliche Abgleich legt Austritte statt einzelner Vorgänge an (`inventory/entra_sync.py`). Geprüft gegen die laufende Testinstanz mit zehn Rollen, gleichzeitigen Anfragen und nachgestelltem Abgleich, dazu unabhängiger Prüfer.
+
+| # | Fund | Schwere | Stand |
+|---|---|---|---|
+| P200 | War die Stelle schon frei oder neu besetzt, ließ „Kein Austritt“ oder das wieder aktive Konto die Rückgabe entfallen; die Geräte gingen still auf die Nachfolge über, und beim Wiederöffnen fehlte die Rückgabe (V2.3). | hoch | ✅ Eine Rückgabe entfällt nur, wenn alle Geräte noch bei der Person sind; sonst bleibt sie offen; Test |
+| P201 | Abgleich und gleichzeitige Änderung einer Stelle konnten sich gegenseitig sperren; der Lauf brach ab (V15.4, V16.5). | mittel | ✅ Der Abgleich nimmt je Person zuerst dieselbe Sperre wie die Oberfläche |
+| P202 | Die Löschfrist von 12 Monaten griff bei „Kein Austritt“ nicht (V14.2). | mittel | ✅ Es zählt nur, ob noch etwas an der Person hängt; Test |
+| P203 | Bekam eine Person nach dem Abschluss nur noch eine Lizenz, blieb der Austritt auch bei wieder aktivem Konto offen (V2.3). | mittel | ✅ Solche Personen fragt der Abgleich wieder ab; Test |
+| P204 | Der Abgleich arbeitete mit Stellen von vor der Abfrage in Entra; ein Wechsel dazwischen brach den Lauf ab oder trug einen falschen Namen ein (V15.4). | niedrig | ✅ Je Person unter der Sperre neu gelesen; Test |
+| P205 | Ein Eintrag in der Rückgabe konnte verloren gehen, wenn sie im selben Moment entfiel (V15.4). | niedrig | ✅ Eintragen nimmt dieselbe Sperre |
+| P206 | Die Glocke meldete Austritte auch Rollen, die sie nicht öffnen dürfen; einen Austritt nur mit Software konnte niemand als „Kein Austritt“ schließen (V8.2). | niedrig | ✅ Meldung nach den Teilen; `Software.Manager` entscheidet, wenn es nur um Software geht; Test |
+| P207 | Der Grund bei „Kein Austritt“ war für alle Leserollen sichtbar und ließ sich mit unsichtbaren Zeichen umgehen (V14.2, V2.2). | niedrig | ✅ Nur für Rollen, die entscheiden; unsichtbare Zeichen 422; Test |
+| P208 | `Lizenzen.Verwaltung` kann mit „Kein Austritt“ eine noch nicht begonnene Rückgabe entfallen lassen, ohne Rückgaben zu sehen. | Info | Bewusst so: gemeinsamer Stellenplan; nur solange alle Geräte noch bei der Person sind, mit Verlauf je Gerät |
+
+**Ohne Fund geprüft:** alle Endpunkte mit erlaubten und fremden Rollen und ohne Anmeldung (403, 404 bzw. 401); Einzelheiten nur zum eigenen Bereich, auch in Aufgaben und Export; fremde Stellen 409, fremde Austritte 404; fehlender, fremder und leerer Origin 403; zu lange, falsche und riesige Werte 4xx; HTML nur als Text; Audit und Meldungen ohne Namen; parallele Schritte und Abgleiche: höchstens ein Austritt und eine Rückgabe je Person; Ausfall von Entra ändert nichts; Migration 0166 vor und zurück.
+
+**Nicht geprüft:** echte Verbindung zu Entra.
+
 ## Nachprüfung vom 23.12.2026 (0.317.0: Geräte beim Personenwechsel)
 
 Geändert: Verlässt eine Person mit Konto ihre Stelle, ist je Gerät eine Entscheidung Pflicht (`inventory/person_change.py`), auf jedem Weg, der die Person ändert; Rückgaben entstehen dabei sofort oder werden ergänzt (`inventory/issues.py`). Neue Abfragen `GET /api/inventory/positions/{id}/devices` und `POST /api/licensing/positions/devices`. Geprüft gegen die laufende Testinstanz mit allen Rollen und gleichzeitigen Anfragen, dazu unabhängiger Prüfer.

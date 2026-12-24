@@ -27,7 +27,7 @@ from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
 from pydantic import BaseModel, Field, field_validator
-from sqlalchemy import func, or_, select
+from sqlalchemy import and_, func, or_, select
 from sqlalchemy.orm import Session
 
 from werkbank.config import Settings
@@ -134,6 +134,8 @@ CONFIRM_LINK = "link"
 
 RETURN_OPEN = "offen"
 RETURN_DONE = "abgeschlossen"
+# Ohne Geräte geschlossen: Das Konto ist wieder aktiv, oder es war kein Austritt
+RETURN_DROPPED = "entfallen"
 ITEM_OPEN = "offen"
 ITEM_BACK = "zurueck"
 ITEM_MISSING = "fehlt"
@@ -1670,7 +1672,7 @@ def open_return(db: Session, oid: str) -> InventoryReturn | None:
     ).first()
 
 
-def _missing_since(db: Session, oid: str, since: datetime) -> set[int]:
+def missing_since(db: Session, oid: str, since: datetime) -> set[int]:
     """Geräte, die bei einer seit ``since`` abgeschlossenen Rückgabe der Person fehlten."""
     return set(
         db.scalars(
@@ -1777,7 +1779,7 @@ def ensure_exit_return(db: Session, oid: str, name: str, since: datetime | None 
     und kommt nicht noch einmal; sonst entstünde mit jedem Abgleich eine neue Rückgabe.
     """
     lock_changes(db)
-    skip = _missing_since(db, oid, since) if since is not None else None
+    skip = missing_since(db, oid, since) if since is not None else None
     running = open_return(db, oid)
     if running is not None:
         devices = _open_devices(db, oid, skip)
@@ -1786,14 +1788,72 @@ def ensure_exit_return(db: Session, oid: str, name: str, since: datetime | None 
     return create_return(db, oid, name, REASON_EXIT, None, skip=skip) is not None
 
 
+def drop_exit_return(db: Session, oid: str) -> None:
+    """Doch kein Austritt: Die von selbst angelegte Rückgabe entfällt, die Geräte bleiben.
+
+    Nur solange noch bei keinem Gerät etwas eingetragen ist und alle noch bei der Person sind.
+    Ist ihre Stelle schon frei oder neu besetzt, bleibt die Rückgabe offen: Sonst gingen die
+    Geräte still auf die Nachfolge über. ``lock_changes`` ist vorher aufzurufen.
+    """
+    row = open_return(db, oid)
+    if row is None or row.reason != REASON_EXIT:
+        return
+    items = _return_items(db, row.id)
+    own = {device_id for device_id, _, _ in _person_devices(db, oid)}
+    if any(item.state != ITEM_OPEN or item.hardware_id not in own for item in items):
+        return
+    row.state = RETURN_DROPPED
+    row.closed_at = now_utc()
+    for item in items:
+        add_event(db, item.hardware_id, None, f"Rückgabe {row.number} entfällt, kein Austritt")
+
+
+def detach_missing(
+    db: Session, user: CurrentUser, position: InventoryPosition, since: datetime
+) -> None:
+    """Die Stelle wird frei: Was bei der Rückgabe fehlte, hängt danach an keiner Stelle mehr."""
+    if position.person_oid is None:
+        return
+    for device in db.scalars(
+        select(InventoryHardware)
+        .where(
+            InventoryHardware.position_id == position.id,
+            InventoryHardware.id.in_(missing_since(db, position.person_oid, since)),
+        )
+        .order_by(InventoryHardware.id)
+        .with_for_update()
+    ):
+        device.position_id = None
+        text = f"Nicht zurückgegeben, nicht mehr an {position_label(position)}"
+        add_event(db, device.id, user, text)
+
+
+def exit_returns(db: Session, oid: str, since: datetime) -> list[ReturnOut]:
+    """Rückgaben der Person im Austritt: die offene und was seit ``since`` abgeschlossen ist."""
+    rows = db.scalars(
+        select(InventoryReturn)
+        .where(
+            InventoryReturn.person_oid == oid,
+            or_(
+                InventoryReturn.state == RETURN_OPEN,
+                and_(InventoryReturn.state == RETURN_DONE, InventoryReturn.closed_at >= since),
+            ),
+        )
+        .order_by(InventoryReturn.id)
+    ).all()
+    return [return_out(db, row) for row in rows]
+
+
 ReturnState = Literal["offen", "abgeschlossen", "alle"]
 
 
 def filtered_returns(db: Session, state: str, q: str, ticket: str = "") -> list[ReturnSummary]:
     """Rückgaben nach Status und Suche (Nummer, Person)."""
     query = select(InventoryReturn)
-    if state != "alle":
-        query = query.where(InventoryReturn.state == state)
+    if state == RETURN_OPEN:
+        query = query.where(InventoryReturn.state == RETURN_OPEN)
+    elif state != "alle":
+        query = query.where(InventoryReturn.state != RETURN_OPEN)
     term = q.strip().casefold()
     if term:
         pattern = f"%{escape_like(term)}%"
@@ -1896,6 +1956,8 @@ def update_return_item(
     user: Editor,
     db: DbDep,
 ) -> ReturnOut:
+    # Nicht, während „Kein Austritt“ oder der Abgleich die Rückgabe gerade schließt
+    lock_changes(db)
     row = _return(db, return_id)
     if row.state != RETURN_OPEN:
         raise _conflict("Die Rückgabe ist schon abgeschlossen.")

@@ -117,6 +117,7 @@ export const INVENTORY_MASTER_PATH = "/bestand/stammdaten";
 export const INVENTORY_LOCATIONS_PATH = "/bestand/standorte";
 export const INVENTORY_POSITIONS_PATH = "/bestand/stellen";
 export const INVENTORY_CASES_PATH = "/bestand/vorgaenge";
+export const EXITS_PATH = "/bestand/austritte";
 export const INVENTORY_WORKPLACES_PATH = "/bestand/arbeitsplaetze";
 export const INVENTORY_LOANS_PATH = "/bestand/verleih";
 export const INVENTORY_ISSUES_PATH = "/bestand/ausgaben";
@@ -211,6 +212,8 @@ export function areasFor(
   roles: readonly string[],
   projects: readonly NavProject[] = [],
 ): NavArea[] {
+  // Austritte: jeder Bereich mit einem Teil sieht sie, im Menü stehen sie nur einmal
+  const exitsItem = { path: EXITS_PATH, label: "Austritte", icon: "rueckgabe" as const };
   const areas: NavArea[] = [
     {
       id: START_AREA,
@@ -283,6 +286,8 @@ export function areasFor(
             ? [{ path: LICENSING_CASES_PATH, label: "Vorgänge", icon: "vorgaenge" as const }]
             : []),
           accountItems[0]!,
+          // Mit Rechten im IT-Bestand stehen die Austritte dort
+          ...(hasAny(roles, [...INVENTORY_ROLES, ...SOFTWARE_ROLES]) ? [] : [exitsItem]),
         ],
       });
       // Seltenes in eine eingeklappte Gruppe wie im IT-Bestand, damit das Menü kurz bleibt
@@ -508,6 +513,7 @@ export function areasFor(
               title: null,
               items: [
                 { path: INVENTORY_CASES_PATH, label: "Vorgänge", icon: "vorgaenge" },
+                exitsItem,
                 { path: INVENTORY_STATISTICS_PATH, label: "Statistik", icon: "statistik" },
               ],
             },
@@ -555,7 +561,7 @@ export function areasFor(
           ]
         : [
             ...(software
-              ? [{ title: "Bestand", items: [...softwareItem, responsibilityItem] }]
+              ? [{ title: "Bestand", items: [...softwareItem, responsibilityItem, exitsItem] }]
               : []),
             ...netzGroup,
           ],

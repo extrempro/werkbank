@@ -79,6 +79,7 @@ import {
   INVENTORY_CASES_PATH,
   INVENTORY_ISSUES_PATH,
   INVENTORY_LOANS_PATH,
+  EXITS_PATH,
   INVENTORY_RETURNS_PATH,
   INVENTORY_STATISTICS_PATH,
   INVENTORY_MERGE_PATH,
@@ -177,6 +178,7 @@ import { TicketsOverviewPage } from "../modules/tickets/TicketsOverviewPage";
 import { ticketNavRoles, useTicketAccess } from "../modules/tickets/useTicketAccess";
 import { LoansPage } from "../modules/inventory/LoansPage";
 import { IssuesPage } from "../modules/inventory/IssuesPage";
+import { ExitsPage } from "../modules/inventory/ExitsPage";
 import { ReturnsPage } from "../modules/inventory/ReturnsPage";
 import { parseIssuePath, parseReturnPath } from "../modules/inventory/issuesApi";
 import { InventoryStatisticsPage } from "../modules/inventory/StatisticsPage";
@@ -727,6 +729,8 @@ export function Layout({ me }: LayoutProps) {
     page = <IssuesPage issueId={issueRoute.id} roles={me.roles} />;
   } else if (returnRoute !== null && items.some((item) => item.path === INVENTORY_RETURNS_PATH)) {
     page = <ReturnsPage returnId={returnRoute.id} roles={me.roles} />;
+  } else if (path === EXITS_PATH && current) {
+    page = <ExitsPage roles={me.roles} />;
   } else if (path === RESPONSIBILITIES_PATH && current) {
     page = <ResponsibilitiesPage />;
   } else if (

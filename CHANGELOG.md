@@ -4,6 +4,25 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.318.0] – 2026-12-23
+
+### Hinzugefügt
+
+- **Austritte** (`/bestand/austritte`): ein Vorgang je Person, sobald Entra ihr Konto deaktiviert oder löscht, mit Stelle, Geräten, Lizenz, Kontingent und Software. Jeder Bereich erledigt seinen Teil, dann schließt er sich selbst. „Kein Austritt“ mit Grund; bei wieder aktivem Konto schließt er sich, bei gelöschtem öffnet er sich wieder. Migration 0166 (zwei neue Tabellen), `modules/inventory/exits.py`, `exits_api.py`, `ExitsPage.tsx`. Aufgabe je Bereich, Glocke „Neuer Austritt“, Folien unter „Was ist neu“.
+
+### Geändert
+
+- **Lizenzverwaltung:** Zu Personen mit offenem Austritt gibt es keine einzelnen Meldungen im Abgleich und bei „Konten ohne Stelle“.
+- **Rückgabe:** Neuer Stand „Entfallen“ für von selbst angelegte Rückgaben, wenn es kein Austritt war und noch bei keinem Gerät etwas eingetragen ist.
+
+### Entfernt
+
+- Vorgänge „Person nicht mehr aktiv“ im IT-Bestand; offene schließt der Abgleich mit dem Hinweis auf den Austritt, erledigte bleiben lesbar.
+
+### Sicherheit
+
+- Nachprüfung mit unabhängigem Prüfer in docs/security/asvs-l2.md.
+
 ## [0.317.0] – 2026-12-23
 
 ### Hinzugefügt

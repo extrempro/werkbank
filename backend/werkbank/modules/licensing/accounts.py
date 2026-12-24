@@ -22,6 +22,7 @@ from werkbank.core.notifications import Event
 from werkbank.core.roles import Role
 from werkbank.core.sessions import CurrentUser, now_utc
 from werkbank.core.tasks import TaskItem, counted
+from werkbank.modules.inventory.exits import open_oids
 from werkbank.modules.inventory.models import InventoryPosition
 from werkbank.modules.licensing.entra import LicenseDirectory, Member
 from werkbank.modules.licensing.models import (
@@ -123,8 +124,8 @@ def placed_oids(db: Session) -> set[str]:
 
 
 def without_position(db: Session) -> list[LicAccount]:
-    """Konten ohne Stelle und ohne Kontingent, nach Name."""
-    placed = placed_oids(db)
+    """Konten ohne Stelle und ohne Kontingent, nach Name; ohne Personen im Austritt."""
+    placed = placed_oids(db) | open_oids(db)
     rows = db.scalars(select(LicAccount).order_by(func.lower(LicAccount.name), LicAccount.oid))
     return [row for row in rows if row.oid not in placed]
 

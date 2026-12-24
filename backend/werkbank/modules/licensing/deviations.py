@@ -12,6 +12,7 @@ from datetime import datetime
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
+from werkbank.modules.inventory.exits import open_oids
 from werkbank.modules.licensing.accounts import wanted_oids
 from werkbank.modules.licensing.models import (
     LicDeviationSeen,
@@ -117,8 +118,10 @@ def is_accepted(item: Deviation, rows: dict[str, LicDeviationSeen]) -> bool:
 
 def compute(db: Session, include_accepted: bool = False) -> list[Deviation]:
     """Abweichungen; nur Pakete, deren Mitglieder schon einmal gelesen wurden. Bewusst so
-    gelassene (und seitdem unveränderte) fehlen, außer mit `include_accepted`."""
-    found = _compute(db)
+    gelassene (und seitdem unveränderte) fehlen, außer mit `include_accepted`. Zu Personen mit
+    offenem Austritt gibt es keine: Dort steht alles beisammen."""
+    leaving = open_oids(db)
+    found = [item for item in _compute(db) if item.person_oid not in leaving]
     if include_accepted:
         return found
     rows = accepted(db)

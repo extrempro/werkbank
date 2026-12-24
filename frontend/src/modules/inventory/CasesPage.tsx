@@ -1,4 +1,4 @@
-import { ErrorSummary, Field, type Problem } from "../../components/Field";
+import { Field } from "../../components/Field";
 import { useEffect, useId, useState, type FormEvent } from "react";
 import { PersonName } from "../../components/PersonName";
 import { rowLink } from "../../components/rowLink";
@@ -11,16 +11,9 @@ import {
   useReviewSelection,
   type ReviewSelection,
 } from "../../components/ReviewSheet";
+import { EXITS_PATH } from "../../navigation";
 import { MoreButton, useDebounced, usePagedList } from "./paged";
 import { EventList } from "./parts";
-import {
-  deviceProblems,
-  DevicesError,
-  devicesPart,
-  PersonDevices,
-  useLeavingDevices,
-} from "./PersonDevices";
-import { PersonPicker } from "./PersonPicker";
 import {
   addCaseNote,
   applyCaseBulk,
@@ -52,7 +45,6 @@ import {
   type CaseFilter,
   type CaseKind,
   type CaseSummary,
-  type Person,
   type DecisionInput,
   type LookupItem,
   type SyncStatus,
@@ -163,19 +155,9 @@ function DecisionForm({ entry, onDone }: { entry: Case; onDone: (next: Case) => 
   // Gewählte Stelle, Arbeitsplatz, Raum oder Gerät (Auswahl mit Suche)
   const [target, setTarget] = useState<LookupItem | null>(null);
   const [dueOn, setDueOn] = useState("");
-  const [person, setPerson] = useState<Person | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [ask, confirmDialog] = useConfirm();
-  const [problems, setProblems] = useState<Problem[]>([]);
-  // Die Person verlässt die Stelle: je Gerät entscheiden
-  const placeId = entry.facts.position_id;
-  const leaving = useLeavingDevices(
-    entry.kind === "person_inaktiv" && placeId && (choice === "frei" || choice === "nachfolge")
-      ? { area: "bestand", ids: [placeId] }
-      : null,
-  );
-
   const onSubmit = (event: FormEvent) => {
     event.preventDefault();
     if (!choice) {
@@ -205,13 +187,6 @@ function DecisionForm({ entry, onDone }: { entry: Case; onDone: (next: Case) => 
     if (choice === "lager" && target) {
       body.room_id = target.id;
     }
-    if (choice === "nachfolge") {
-      if (!person) {
-        setError("Bitte wähle die neue Person.");
-        return;
-      }
-      body.person_oid = person.oid;
-    }
     if (choice === "verlaengert") {
       if (!dueOn || dueOn < today()) {
         setError("Bitte wähle ein neues Rückgabedatum ab heute.");
@@ -219,12 +194,6 @@ function DecisionForm({ entry, onDone }: { entry: Case; onDone: (next: Case) => 
       }
       body.due_on = dueOn;
     }
-    const missing = deviceProblems(leaving.places, leaving.choices);
-    setProblems(missing);
-    if (missing.length > 0) {
-      return;
-    }
-    Object.assign(body, devicesPart(leaving.places, leaving.choices));
     const option = options.find((item) => item.id === choice);
     setError(null);
     ask(
@@ -237,7 +206,6 @@ function DecisionForm({ entry, onDone }: { entry: Case; onDone: (next: Case) => 
         setBusy(true);
         return decideCase(entry.id, body).then(onDone, (problem: unknown) => {
           setError(errorText(problem, "Die Entscheidung konnte nicht gespeichert werden."));
-          leaving.reload();
           setBusy(false);
         });
       },
@@ -250,7 +218,6 @@ function DecisionForm({ entry, onDone }: { entry: Case; onDone: (next: Case) => 
     setChoice(id);
     setInfo(null);
     setError(null);
-    setProblems([]);
     if (id === "gleich" && entry.hint) {
       const hint = entry.hint;
       setTarget({
@@ -277,13 +244,11 @@ function DecisionForm({ entry, onDone }: { entry: Case; onDone: (next: Case) => 
             ? "Was soll mit dem Gerät passieren?"
             : entry.kind === "monitor"
               ? "Wo gehört der Monitor hin?"
-              : entry.kind === "person_inaktiv"
-                ? "Wie geht es weiter?"
-                : entry.kind === "rueckgabe"
-                  ? "Wie sind die Geräte zurückgekommen?"
-                  : entry.kind === "ueberfaellig"
-                    ? "Wie geht es mit dem Verleih weiter?"
-                    : "Was ist mit dem Gerät?"}
+              : entry.kind === "rueckgabe"
+                ? "Wie sind die Geräte zurückgekommen?"
+                : entry.kind === "ueberfaellig"
+                  ? "Wie geht es mit dem Verleih weiter?"
+                  : "Was ist mit dem Gerät?"}
         </legend>
         {groupOptions(options).map((group) => (
           <div
@@ -356,22 +321,6 @@ function DecisionForm({ entry, onDone }: { entry: Case; onDone: (next: Case) => 
           onChange={setTarget}
         />
       )}
-      {choice === "nachfolge" && (
-        <PersonPicker
-          value={person}
-          onChange={setPerson}
-          label="Neue Person"
-          hint="Person aus Entra."
-        />
-      )}
-      <ErrorSummary problems={problems} />
-      <PersonDevices
-        places={leaving.places}
-        choices={leaving.choices}
-        onChange={leaving.setChoices}
-        successor={choice === "nachfolge" ? (person?.name ?? "die neue Person") : ""}
-        problems={problems}
-      />
       {choice === "verlaengert" && (
         <Field label="Neues Rückgabedatum">
           {(control) => (
@@ -402,14 +351,13 @@ function DecisionForm({ entry, onDone }: { entry: Case; onDone: (next: Case) => 
           abschließen.
         </p>
       )}
-      <DevicesError error={leaving.error} reload={leaving.reload} />
       {error && (
         <p role="alert" className="hint-box hint-bad">
           {error}
         </p>
       )}
       <div className="project-actions">
-        <button type="submit" className="button button-primary" disabled={busy || !leaving.ready}>
+        <button type="submit" className="button button-primary" disabled={busy}>
           {choice === "pruefen" ? "Übernehmen" : "Übernehmen und abschließen"}
         </button>
       </div>
@@ -472,7 +420,7 @@ const CASE_SUMMARY: Record<CaseKind, string> = {
   rueckgabe: "Geräte aus einem Verleih sind zurück und sollten geprüft werden.",
   ueberfaellig: "Ein Verleih ist über das Rückgabedatum hinaus.",
   person_inaktiv:
-    "Das Konto der Person in Entra ist nicht mehr aktiv, sie ist aber noch eingetragen.",
+    "Das Konto der Person in Entra war nicht mehr aktiv. Heute steht das unter „Austritte“.",
 };
 
 /** Prüfblatt eines Vorgangs: was zu entscheiden ist, Angaben, Entscheidung und Verlauf. */
@@ -687,7 +635,14 @@ function CaseSheet({
                 </button>
               )}
             </div>
-            <DecisionForm key={shown.id} entry={shown} onDone={onDecided} />
+            {shown.kind === "person_inaktiv" ? (
+              <p>
+                Hier ist nichts mehr zu entscheiden, es geht unter{" "}
+                <Link to={EXITS_PATH}>Austritte</Link> weiter.
+              </p>
+            ) : (
+              <DecisionForm key={shown.id} entry={shown} onDone={onDecided} />
+            )}
           </>
         ) : undefined
       }

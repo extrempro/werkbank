@@ -25,7 +25,7 @@ from sqlalchemy import (
 )
 from sqlalchemy import text as sql_text
 from sqlalchemy.dialects.postgresql import JSONB
-from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from werkbank.db import Base
 
@@ -664,6 +664,62 @@ class InventoryPersonState(Base):
     state: Mapped[str] = mapped_column(String(12), default="aktiv", server_default="aktiv")
     inactive_since: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     checked_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class InventoryExit(Base):
+    """Austritt: alles, was an einer Person mit inaktivem Konto hängt, in einem Vorgang.
+
+    Je Person und Zeitraum der Inaktivität höchstens einer; ``over`` ist gesetzt, sobald das
+    Konto wieder aktiv ist. Was noch offen ist, rechnet `exits.py` aus dem Bestand; die Teile
+    halten fest, was es gab und wer es wann erledigt hat.
+    """
+
+    __tablename__ = "inventory_exits"
+    __table_args__ = (
+        Index(
+            "uq_inventory_exits_running",
+            "person_oid",
+            unique=True,
+            postgresql_where=sql_text("NOT over"),
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    person_oid: Mapped[str] = mapped_column(String(36), index=True)
+    person_name: Mapped[str] = mapped_column(String(200), default="", server_default="")
+    person_upn: Mapped[str] = mapped_column(String(200), default="", server_default="")
+    # deaktiviert oder geloescht
+    reason: Mapped[str] = mapped_column(String(12))
+    since: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    # offen, abgeschlossen, kein_austritt oder wieder_aktiv
+    state: Mapped[str] = mapped_column(
+        String(16), default="offen", server_default="offen", index=True
+    )
+    over: Mapped[bool] = mapped_column(Boolean, default=False, server_default=sql_text("false"))
+    # Grund bei „Kein Austritt“
+    note: Mapped[str] = mapped_column(String(300), default="", server_default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    closed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    closed_by: Mapped[str] = mapped_column(String(200), default="", server_default="")
+    parts: Mapped[list[InventoryExitPart]] = relationship(
+        cascade="all, delete-orphan", passive_deletes=True, lazy="selectin"
+    )
+
+
+class InventoryExitPart(Base):
+    """Ein Teil des Austritts: stelle, geraete, lizenz, kontingent oder software."""
+
+    __tablename__ = "inventory_exit_parts"
+
+    exit_id: Mapped[int] = mapped_column(
+        ForeignKey("inventory_exits.id", ondelete="CASCADE"), primary_key=True
+    )
+    kind: Mapped[str] = mapped_column(String(12), primary_key=True)
+    done_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # Leer: Die Werkbank hat es beim Abgleich erkannt
+    done_by: Mapped[str] = mapped_column(String(200), default="", server_default="")
+    # Teil „stelle“: IDs der Stellen, die vorerst besetzt bleiben
+    kept: Mapped[list[int]] = mapped_column(JSONB, default=list, server_default=sql_text("'[]'"))
 
 
 class InventoryAccessory(Base):

@@ -369,52 +369,13 @@ describe("Vorgänge: Person nicht mehr aktiv", () => {
     },
   };
 
-  it("bietet bei einer Stelle die Nachfolge mit Person aus Entra an", async () => {
-    const next = "bbbbbbbb-2222-3333-4444-555555555555";
-    const calls = stubFetch({
-      ...routes,
-      "GET /api/inventory/cases/9": personCase,
-      "GET /api/inventory/positions/4/devices": null,
-      "GET /api/inventory/people": [{ oid: next, name: "Nils Nachfolge", upn: "nils@example.com" }],
-      "POST /api/inventory/cases/9/decide": { ...personCase, status: "fertig" },
-    });
+  it("verweist auf die Austritte und bietet keine Entscheidung an", async () => {
+    stubFetch({ ...routes, "GET /api/inventory/cases/9": personCase });
     openAt(9, ["Bestand.Editor"]);
     expect(await screen.findByText("deaktiviert")).toBeTruthy();
-    expect(screen.getByRole("link", { name: /ST-004 Sachbearbeitung/ })).toBeTruthy();
-    expect(screen.queryByRole("button", { name: /^Geklärt/ })).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: /^Neue Person eintragen/ }));
-    // Erst wenn die Geräte der Person bekannt sind, geht es weiter
-    await vi.waitFor(() =>
-      expect(
-        screen.getByRole<HTMLButtonElement>("button", { name: "Übernehmen und abschließen" })
-          .disabled,
-      ).toBe(false),
+    expect(screen.getByRole("link", { name: /Austritte/ }).getAttribute("href")).toBe(
+      "/bestand/austritte",
     );
-    fireEvent.click(screen.getByRole("button", { name: "Übernehmen und abschließen" }));
-    expect((await screen.findByRole("alert")).textContent).toContain("neue Person");
-    fireEvent.change(screen.getByRole("combobox", { name: "Neue Person" }), {
-      target: { value: "nils" },
-    });
-    fireEvent.click(await screen.findByRole("option", { name: /Nils Nachfolge/ }));
-    fireEvent.click(screen.getByRole("button", { name: "Übernehmen und abschließen" }));
-    await confirmDecision();
-    await vi.waitFor(() =>
-      expect(calls.find((call) => call.url.endsWith("/decide"))?.body).toEqual({
-        decision: "nachfolge",
-        person_oid: next,
-      }),
-    );
-  });
-
-  it("bietet beim Verleih nur „Geklärt“ an", async () => {
-    const loanCase: Case = {
-      ...personCase,
-      facts: { ...personCase.facts, position_id: undefined, loan_id: 3, loan_number: "L-003" },
-    };
-    stubFetch({ ...routes, "GET /api/inventory/cases/9": loanCase });
-    openAt(9, ["Bestand.Editor"]);
-    expect(await screen.findByRole("button", { name: /^Geklärt/ })).toBeTruthy();
-    expect(screen.queryByRole("button", { name: /^Stelle frei machen/ })).toBeNull();
-    expect(screen.getByRole("link", { name: "L-003" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /^(Geklärt|Stelle frei|Neue Person)/ })).toBeNull();
   });
 });

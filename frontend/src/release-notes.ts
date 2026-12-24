@@ -40,6 +40,40 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.318.0",
+    date: "2026-12-23",
+    summary: "Geht eine Person, steht alles Offene zu ihr in einem Austritt.",
+    sections: [
+      {
+        area: "IT-Bestand › Austritte (neu)",
+        entries: [
+          "Ist ein Konto in Entra deaktiviert oder gelöscht, entsteht ein Austritt mit Stelle, Geräten, Lizenz, Kontingent und Software. Jeder Bereich erledigt seinen Teil, danach schließt er sich von selbst.",
+          "Du machst dort die Stelle frei, vermerkst Geräte als zurück oder fehlend und nimmst die Person aus Kontingenten und Nutzerlisten.",
+          "Kein Austritt, zum Beispiel eine längere Abwesenheit? Trag den Grund ein und schließ ihn. Wird das Konto wieder aktiv, schließt er sich selbst.",
+          "Die Vorgänge „Person nicht mehr aktiv“ gibt es nicht mehr. Offene gehen in den Austritten weiter.",
+        ],
+        images: [
+          {
+            file: "0.318.0-austritt-vorher.webp",
+            label: "Vorher",
+            alt: "Liste der Vorgänge mit je einem Vorgang „Person nicht mehr aktiv“ für jede Stelle derselben Person",
+          },
+          {
+            file: "0.318.0-austritt-nachher.webp",
+            label: "Nachher",
+            alt: "Blatt „Austritt“ einer Person mit den Teilen Stelle, Geräte, Lizenz, Kontingent und Software",
+          },
+        ],
+      },
+      {
+        area: "Lizenzverwaltung",
+        entries: [
+          "Solange ein Austritt offen ist, gibt es zu der Person keine einzelnen Meldungen im Abgleich und bei „Konten ohne Stelle“.",
+        ],
+      },
+    ],
+  },
+  {
     version: "0.317.0",
     date: "2026-12-23",
     summary: "Wechselt die Person einer Stelle, entscheidest du je Gerät, was damit passiert.",

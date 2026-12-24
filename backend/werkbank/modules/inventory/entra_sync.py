@@ -1,10 +1,11 @@
 """Abgleich der Personen im IT-Bestand mit Entra, jede Stunde.
 
-Geprüft werden die Personen, die eine Stelle besetzen oder einen offenen Verleih haben.
+Geprüft werden die Personen, die eine Stelle besetzen oder einen offenen Verleih haben, dazu die
+aus Kontingenten und Nutzerlisten, deren Konto dort als inaktiv auffällt (`exits.candidates`).
 - Konto aktiv: Name und Anmeldename werden nachgezogen (mit Verlaufseintrag); war die Person
-  vorher inaktiv, schließen sich offene Vorgänge „Person nicht mehr aktiv“ von selbst.
-- Konto deaktiviert oder gelöscht: je Stelle und je offenem Verleih ein Vorgang „Person nicht
-  mehr aktiv“, einmal je Zeitraum der Inaktivität.
+  vorher inaktiv, schließt sich ihr Austritt von selbst.
+- Konto deaktiviert oder gelöscht: ein Austritt je Person und Zeitraum der Inaktivität, mit der
+  Rückgabe ihrer Geräte (`exits.py`).
 Lässt sich Entra nicht erreichen, ändert der Lauf nichts.
 """
 
@@ -17,6 +18,14 @@ from sqlalchemy.orm import Session
 
 from werkbank.config import Settings
 from werkbank.core.sessions import now_utc
+from werkbank.modules.inventory.exits import (
+    DELETED,
+    DISABLED,
+    account_active,
+    account_inactive,
+    candidates,
+    forget_old,
+)
 from werkbank.modules.inventory.models import (
     InventoryCase,
     InventoryEvent,
@@ -31,12 +40,12 @@ from werkbank.modules.inventory.people import (
     PersonLookup,
     graph_person_lookup,
 )
+from werkbank.modules.inventory.person_change import lock_changes
 from werkbank.modules.inventory.sync import (
     CASE_PERSON,
     OPEN_STATES,
     STATE_DONE,
     _event,
-    _new_case,
 )
 
 logger = logging.getLogger(__name__)
@@ -45,8 +54,8 @@ ENTRA_SYNC = "bestand.entra"
 ENTRA_SYNC_INTERVAL = timedelta(hours=1)
 PEOPLE_MAX = 2000
 STATE_ACTIVE = "aktiv"
-STATE_DISABLED = "deaktiviert"
-STATE_DELETED = "geloescht"
+STATE_DISABLED = DISABLED
+STATE_DELETED = DELETED
 REASON_LABELS = {
     STATE_DISABLED: "in Entra deaktiviert",
     STATE_DELETED: "in Entra nicht mehr vorhanden",
@@ -61,27 +70,53 @@ def _staff_event(db: Session, position_id: int, text: str) -> None:
     )
 
 
-def _open_loans(db: Session) -> list[InventoryLoan]:
+def _open_loans(db: Session, oid: str | None = None) -> list[InventoryLoan]:
+    query = select(InventoryLoan).where(InventoryLoan.returned_on.is_(None))
+    if oid is not None:
+        query = query.where(InventoryLoan.person_oid == oid)
+    return list(
+        db.scalars(query.order_by(InventoryLoan.id).execution_options(populate_existing=True)).all()
+    )
+
+
+def _positions_of(db: Session, oid: str) -> list[InventoryPosition]:
     return list(
         db.scalars(
-            select(InventoryLoan)
-            .where(InventoryLoan.returned_on.is_(None))
-            .order_by(InventoryLoan.id)
+            select(InventoryPosition)
+            .where(InventoryPosition.person_oid == oid)
+            .order_by(InventoryPosition.id)
+            .execution_options(populate_existing=True)
         ).all()
     )
 
 
-def person_cases(db: Session, oid: str) -> list[InventoryCase]:
-    return list(
-        db.scalars(
-            select(InventoryCase)
-            .where(
-                InventoryCase.kind == CASE_PERSON,
-                InventoryCase.facts["person_oid"].astext == oid,
-            )
-            .order_by(InventoryCase.id)
-        ).all()
+def left_as_is(db: Session, oid: str, since: datetime) -> set[int]:
+    """Stellen, die ein früherer Vorgang „Person nicht mehr aktiv“ so gelassen hat."""
+    facts = db.scalars(
+        select(InventoryCase.facts).where(
+            InventoryCase.kind == CASE_PERSON,
+            InventoryCase.facts["person_oid"].astext == oid,
+            InventoryCase.decision == "lassen",
+            InventoryCase.created_at >= since,
+        )
     )
+    ids = (item.get("position_id") for item in facts)
+    return {item for item in ids if isinstance(item, int)}
+
+
+def _close_old_cases(db: Session) -> None:
+    """Bis 0.317 gab es je Stelle und Verleih einen Vorgang; offene gehen im Austritt auf."""
+    for case in db.scalars(
+        select(InventoryCase).where(
+            InventoryCase.kind == CASE_PERSON, InventoryCase.status.in_(OPEN_STATES)
+        )
+    ):
+        case.decision = "austritt"
+        case.status = STATE_DONE
+        case.closed_at = now_utc()
+        _event(
+            db, "Erledigt: Wer nicht mehr aktiv ist, steht jetzt unter „Austritte“", case_id=case.id
+        )
 
 
 def _sync_names(
@@ -130,82 +165,20 @@ def _sync_names(
     return changed
 
 
-def _reactivated(db: Session, oid: str, name: str) -> None:
-    for case in person_cases(db, oid):
-        if case.status not in OPEN_STATES:
-            continue
-        case.decision = "wieder_aktiv"
-        case.status = STATE_DONE
-        case.closed_at = now_utc()
-        _event(db, f"Erledigt: Das Konto von {name} ist in Entra wieder aktiv", case_id=case.id)
-
-
-def _inactive_cases(
-    db: Session,
-    oid: str,
-    state: InventoryPersonState,
-    positions: list[InventoryPosition],
-    loans: list[InventoryLoan],
-) -> int:
-    """Je Stelle und Verleih ein Vorgang, falls es seit Beginn der Inaktivität noch keinen gibt."""
-    since = state.inactive_since or now_utc()
-    existing = [case for case in person_cases(db, oid) if case.created_at >= since]
-    reason = REASON_LABELS.get(state.state, state.state)
-    created = 0
-    base: dict[str, Any] = {
-        "person_oid": oid,
-        "person": state.name,
-        "upn": state.upn,
-        "reason": state.state,
-    }
-    for position in positions:
-        if any(case.facts.get("position_id") == position.id for case in existing):
-            continue
-        _new_case(
-            db,
-            CASE_PERSON,
-            f"Person nicht mehr aktiv: {state.name} (Stelle {position.number})",
-            {
-                **base,
-                "position_id": position.id,
-                "position_number": position.number,
-                "position_name": position.name,
-            },
-            f"{state.name} ist {reason}",
-        )
-        _staff_event(db, position.id, f"{state.name} ist {reason}")
-        created += 1
-    for loan in loans:
-        if any(case.facts.get("loan_id") == loan.id for case in existing):
-            continue
-        _new_case(
-            db,
-            CASE_PERSON,
-            f"Person nicht mehr aktiv: {state.name} (Verleih {loan.number})",
-            {**base, "loan_id": loan.id, "loan_number": loan.number},
-            f"{state.name} ist {reason}",
-        )
-        created += 1
-    return created
-
-
 def run_entra_sync(
     db: Session, lookup: PersonLookup, now: datetime | None = None
 ) -> tuple[int, int]:
-    """Ein Lauf; liefert (geänderte Angaben, neue Vorgänge). Bei Fehlern in Entra: nichts."""
+    """Ein Lauf; liefert (geänderte Angaben, neue Austritte). Bei Fehlern in Entra: nichts."""
     now = now or now_utc()
-    positions: dict[str, list[InventoryPosition]] = {}
-    for position in db.scalars(
-        select(InventoryPosition)
-        .where(InventoryPosition.person_oid.is_not(None))
-        .order_by(InventoryPosition.id)
-    ).all():
-        if position.person_oid:
-            positions.setdefault(position.person_oid, []).append(position)
-    loans: dict[str, list[InventoryLoan]] = {}
-    for loan in _open_loans(db):
-        loans.setdefault(loan.person_oid, []).append(loan)
-    oids = sorted(set(positions) | set(loans))[:PEOPLE_MAX]
+    placed = db.scalars(
+        select(InventoryPosition.person_oid).where(InventoryPosition.person_oid.is_not(None))
+    )
+    extra = candidates(db)
+    lending = {loan.person_oid for loan in _open_loans(db)}
+    everyone = sorted({oid for oid in placed if oid} | lending | set(extra))
+    oids = everyone[:PEOPLE_MAX]
+    if len(everyone) > len(oids):
+        logger.warning("Abgleich mit Entra prüft nur %d von %d Personen", len(oids), len(everyone))
 
     found: dict[str, Person | None] = {}
     try:
@@ -218,22 +191,24 @@ def run_entra_sync(
     changed = created = 0
     for oid in oids:
         person = found[oid]
-        own_positions = positions.get(oid, [])
-        own_loans = loans.get(oid, [])
+        # Zuerst die Reihe, dann der frische Stand: Die Abfragen in Entra dauern, inzwischen
+        # kann die Stelle anders besetzt sein
+        lock_changes(db)
+        own_positions = _positions_of(db, oid)
+        own_loans = _open_loans(db, oid)
         state = db.get(InventoryPersonState, oid)
         if state is None:
             first = (own_positions[0].person_name if own_positions else "") or (
-                own_loans[0].person_name if own_loans else ""
+                own_loans[0].person_name if own_loans else extra.get(oid, "")
             )
-            state = InventoryPersonState(oid=oid, name=first, upn="", state=STATE_ACTIVE)
+            state = InventoryPersonState(oid=oid, name=first[:200], upn="", state=STATE_ACTIVE)
             db.add(state)
         state.checked_at = now
         if person is not None and person.enabled:
             changed += _sync_names(db, person, own_positions, own_loans)
             state.name = (person.name or person.upn)[:200]
             state.upn = person.upn[:200]
-            if state.state != STATE_ACTIVE:
-                _reactivated(db, oid, state.name)
+            account_active(db, oid, now)
             state.state = STATE_ACTIVE
             state.inactive_since = None
         else:
@@ -245,13 +220,16 @@ def run_entra_sync(
                 state.inactive_since = now
             state.state = new_state
             db.flush()
-            created += _inactive_cases(db, oid, state, own_positions, own_loans)
-            # Rückgabe aller Geräte der Person automatisch anlegen (nicht noch einmal für
-            # Geräte, die seit der Deaktivierung schon als fehlend entschieden sind)
-            from werkbank.modules.inventory.issues import ensure_exit_return
-
-            ensure_exit_return(db, oid, state.name, state.inactive_since)
+            if account_inactive(
+                db, oid, state.name, state.upn, new_state, state.inactive_since, now
+            ):
+                created += 1
+                for position in own_positions:
+                    _staff_event(db, position.id, f"{state.name} ist {REASON_LABELS[new_state]}")
         db.commit()
+    _close_old_cases(db)
+    forget_old(db, now)
+    db.commit()
     return changed, created
 
 

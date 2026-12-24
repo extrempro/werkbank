@@ -790,7 +790,7 @@ export const AREAS: readonly Area[] = [
             blocks: [
               {
                 kind: "text",
-                text: "Einmal in der Stunde liest die Werkbank die Mitglieder der Lizenzgruppen und vergleicht sie mit den Stellen. Mit „Jetzt abgleichen“ geht es sofort. Die Werkbank ändert dabei nichts in Entra; was sie findet, setzt du selbst in Entra um oder passt die Planung an.",
+                text: "Einmal in der Stunde liest die Werkbank die Mitglieder der Lizenzgruppen und vergleicht sie mit den Stellen. Mit „Jetzt abgleichen“ geht es sofort. Die Werkbank ändert dabei nichts in Entra; was sie findet, setzt du selbst in Entra um oder passt die Planung an. Zu Personen mit offenem Austritt meldet der Abgleich nichts, dort steht alles beisammen.",
               },
               {
                 kind: "list",
@@ -931,7 +931,7 @@ export const AREAS: readonly Area[] = [
               },
               {
                 kind: "text",
-                text: "Mehrere Konten hakst du an und ordnest sie auf einmal ein: entweder jedes nach seinem Vorschlag oder alle als dieselbe Art. Ist das Datum für die erneute Prüfung erreicht, steht das Konto wieder in den Aufgaben und in der Glocke. Gehört ein Konto doch einer Person mit Stelle, trag die Person bei der Stelle ein; dann verschwindet es aus der Liste.",
+                text: "Mehrere Konten hakst du an und ordnest sie auf einmal ein: entweder jedes nach seinem Vorschlag oder alle als dieselbe Art. Ist das Datum für die erneute Prüfung erreicht, steht das Konto wieder in den Aufgaben und in der Glocke. Gehört ein Konto doch einer Person mit Stelle, trag die Person bei der Stelle ein; dann verschwindet es aus der Liste. Wer gerade austritt, steht nicht hier, sondern unter „Austritte“.",
               },
               {
                 kind: "text",
@@ -2308,6 +2308,48 @@ export const AREAS: readonly Area[] = [
     ],
     parts: [
       {
+        title: "Austritte",
+        roles: [
+          INVENTORY_READER,
+          INVENTORY_EDITOR,
+          LICENSE_READER,
+          LICENSE_MANAGER,
+          SOFTWARE_READER,
+          SOFTWARE_MANAGER,
+        ],
+        topics: [
+          {
+            id: "austritte",
+            title: "Austritte",
+            blocks: [
+              {
+                kind: "text",
+                text: "Deaktiviert oder löscht Entra ein Konto, legt die Werkbank einen Austritt für die Person an. Darin steht alles, was noch an ihr hängt: Stelle, Geräte, Lizenz, Kontingent und Software. Jeder Bereich erledigt seinen Teil. Sind alle Teile erledigt, schließt sich der Austritt von selbst.",
+              },
+              {
+                kind: "steps",
+                items: [
+                  "Öffne „Austritte“ und klick auf die Person. „Für dich offen“ zeigt nur, wo dein Bereich noch etwas zu tun hat.",
+                  "Stelle: „Stelle frei machen“ oder „Vorerst so lassen“. Ein geplantes Lizenzpaket bleibt für die Nachfolge an der Stelle.",
+                  "Geräte: Wähle je Gerät „Zurück“ oder „Fehlt“ und schließ dann die Rückgabe ab. Zustand, Raum und Zubehör trägst du in der Rückgabe selbst ein.",
+                  "Lizenz: Nimm die Person in Entra aus der Lizenzgruppe. Der stündliche Abgleich hakt es ab.",
+                  "Kontingent und Software: Nimm die Person mit einem Klick aus allen Kontingenten oder Nutzerlisten. Folgt eine Nutzerliste der Gruppe, ändert sie sich nur über Entra.",
+                ],
+              },
+              {
+                kind: "hint",
+                text: "Ist es kein Austritt, zum Beispiel eine längere Abwesenheit? Klapp unten „Kein Austritt“ auf und trag kurz den Grund ein, ohne Angaben zu Gesundheit oder Familie. Eine noch nicht begonnene Rückgabe entfällt, außer die Stelle ist schon frei. Wird das Konto wieder aktiv, schließt sich der Austritt von selbst. Wird es gelöscht, öffnet er sich wieder.",
+              },
+              {
+                kind: "text",
+                text: "Du kannst auch wie gewohnt in deinem Bereich arbeiten, etwa die Stelle neu besetzen: Der Austritt merkt es. Ein fehlendes Gerät bleibt als „nicht zurückgegeben“ vermerkt. Solange der Austritt offen ist, gibt es zur Person keine einzelnen Meldungen im Abgleich der Lizenzverwaltung und bei „Konten ohne Stelle“. Einzelheiten siehst du nur zu deinem Bereich. Wer nur eine Lizenz hat, aber weder Stelle, Geräte, Kontingent noch Software, bekommt keinen Austritt, sondern bleibt im Abgleich. Geschlossene Austritte löscht die Werkbank nach 12 Monaten.",
+              },
+            ],
+            links: [{ to: "/bestand/austritte", label: "Zu den Austritten" }],
+          },
+        ],
+      },
+      {
         title: "Vorgänge",
         roles: [INVENTORY_READER, INVENTORY_EDITOR],
         topics: [
@@ -2481,11 +2523,7 @@ export const AREAS: readonly Area[] = [
             blocks: [
               {
                 kind: "text",
-                text: "Einmal in der Stunde prüft die Werkbank alle Personen an Stellen und in offenen Verleihen gegen Entra. Ändert sich dort der Name oder der Anmeldename, übernimmt sie das und schreibt es in den Verlauf. Ist ein Konto deaktiviert oder gelöscht, entsteht je Stelle und je Verleih ein Vorgang „Person nicht mehr aktiv“.",
-              },
-              {
-                kind: "hint",
-                text: "Im Vorgang zu einer Stelle wählst du „Stelle frei machen“, „Neue Person eintragen“ oder „Erst mal so lassen“ (zum Beispiel in der Elternzeit). Bei den ersten beiden wählst du dazu je Gerät, was damit passiert. Beim Verleih trägst du die Rückgabe wie gewohnt ein; dann schließt sich der Vorgang selbst. Wird das Konto wieder aktiv, schließen sich offene Vorgänge ebenfalls von selbst.",
+                text: "Einmal in der Stunde prüft die Werkbank alle Personen an Stellen und in offenen Verleihen gegen Entra. Ändert sich dort der Name oder der Anmeldename, übernimmt sie das und schreibt es in den Verlauf. Ist ein Konto deaktiviert oder gelöscht, entsteht ein Austritt mit allem, was an der Person hängt. Mehr dazu unter „Austritte“.",
               },
               {
                 kind: "text",
@@ -2782,7 +2820,7 @@ export const AREAS: readonly Area[] = [
             blocks: [
               {
                 kind: "text",
-                text: "Eine Rückgabe sammelt alle Geräte einer Person: an ihren Stellen und aus offenen Verleihen. Wird das Konto der Person in Entra deaktiviert, legt die Werkbank die Rückgabe selbst an. Bei einem Personenwechsel kommen nur die Geräte hinein, die du dort wählst. Du kannst sie auch von Hand starten; läuft schon eine, kommen die übrigen Geräte der Person dazu.",
+                text: "Eine Rückgabe sammelt alle Geräte einer Person: an ihren Stellen und aus offenen Verleihen. Wird das Konto der Person in Entra deaktiviert, legt die Werkbank die Rückgabe selbst an und zeigt sie auch im Austritt. Bei einem Personenwechsel kommen nur die Geräte hinein, die du dort wählst. Du kannst sie auch von Hand starten; läuft schon eine, kommen die übrigen Geräte der Person dazu.",
               },
               {
                 kind: "steps",
@@ -2795,7 +2833,7 @@ export const AREAS: readonly Area[] = [
               },
               {
                 kind: "text",
-                text: "Beim Abschließen werden zurückgegebene Geräte von der Stelle gelöst und, wenn du einen Raum gewählt hast, dort eingetragen. Geräte aus einem Verleih werden dort zurückgetragen. Was fehlt, bleibt an der Stelle und steht im Verlauf des Geräts; ist die Stelle inzwischen frei oder neu besetzt, hängt das Gerät an keiner Stelle mehr. Eine neue Rückgabe legt die Werkbank dafür nicht an, solange das Konto deaktiviert bleibt.",
+                text: "Beim Abschließen werden zurückgegebene Geräte von der Stelle gelöst und, wenn du einen Raum gewählt hast, dort eingetragen. Geräte aus einem Verleih werden dort zurückgetragen. Was fehlt, bleibt an der Stelle und steht im Verlauf des Geräts; ist die Stelle inzwischen frei oder neu besetzt, hängt das Gerät an keiner Stelle mehr. Eine neue Rückgabe legt die Werkbank dafür nicht an, solange das Konto deaktiviert bleibt. War es doch kein Austritt, steht eine noch nicht begonnene Rückgabe unter „Abgeschlossen“ als „Entfallen“.",
               },
             ],
             links: [{ to: "/bestand/rueckgaben", label: "Zur Rückgabe" }],

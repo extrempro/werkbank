@@ -1716,8 +1716,6 @@ export interface DecisionOption {
   id: string;
   label: string;
   hint: string;
-  /** Nur für Vorgänge zu einer Stelle oder zu einem Verleih */
-  only?: "stelle" | "verleih";
   /** Überschrift der Gruppe, wenn die Möglichkeiten gruppiert stehen */
   group?: string;
 }
@@ -1791,32 +1789,8 @@ export const DECISION_OPTIONS: Record<CaseKind, DecisionOption[]> = {
       hint: "Steht im Verlauf der Geräte. Reparieren oder ausmustern kannst du danach.",
     },
   ],
-  person_inaktiv: [
-    {
-      id: "frei",
-      label: "Stelle frei machen",
-      hint: "Die Person wird aus der Stelle entfernt. Die Geräte bleiben an der Stelle.",
-      only: "stelle",
-    },
-    {
-      id: "nachfolge",
-      label: "Neue Person eintragen",
-      hint: "Die Stelle bekommt eine neue Person aus Entra.",
-      only: "stelle",
-    },
-    {
-      id: "lassen",
-      label: "Erst mal so lassen",
-      hint: "Die Person bleibt eingetragen, zum Beispiel in der Elternzeit.",
-      only: "stelle",
-    },
-    {
-      id: "geklaert",
-      label: "Geklärt",
-      hint: "Die Rückgabe trägst du beim Verleih ein; dann schließt sich der Vorgang selbst.",
-      only: "verleih",
-    },
-  ],
+  // Seit 0.318 als Austritt (ExitsPage)
+  person_inaktiv: [],
   ueberfaellig: [
     {
       id: "verlaengert",
@@ -1856,10 +1830,6 @@ export interface DecisionInput {
   hardware_id?: number;
   /** bei „verlaengert“: neues Rückgabedatum (JJJJ-MM-TT) */
   due_on?: string;
-  /** bei „nachfolge“: neue Person (Objekt-ID aus Entra) */
-  person_oid?: string;
-  /** bei „frei“ und „nachfolge“: was je Gerät der bisherigen Person passiert */
-  devices?: DeviceChoice[];
 }
 
 export interface SyncRun {
@@ -2243,19 +2213,11 @@ export function groupOptions(
   return groups;
 }
 
-/** Entscheidungen, die zu diesem Vorgang passen (bei „Person nicht mehr aktiv“: Stelle oder Verleih). */
 /** Möglichkeiten eines Vorgangs: die der Server anbietet, mit Text und Erklärung von hier. */
-export function decisionOptions(entry: {
-  kind: CaseKind;
-  facts: NinjaFacts;
-  options?: string[];
-}): DecisionOption[] {
+export function decisionOptions(entry: { kind: CaseKind; options?: string[] }): DecisionOption[] {
   const offered = entry.options;
-  if (offered) {
-    return DECISION_OPTIONS[entry.kind].filter((option) => offered.includes(option.id));
-  }
-  const context = entry.facts.loan_id !== undefined ? "verleih" : "stelle";
-  return DECISION_OPTIONS[entry.kind].filter((option) => !option.only || option.only === context);
+  const all = DECISION_OPTIONS[entry.kind];
+  return offered ? all.filter((option) => offered.includes(option.id)) : all;
 }
 
 export const CASE_KIND_SHORT: Record<CaseKind, string> = {
