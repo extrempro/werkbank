@@ -14,6 +14,7 @@ import httpx
 
 from werkbank.config import Settings
 from werkbank.core.deps import SettingsDep
+from werkbank.core.hidden_chars import strip_direction
 from werkbank.modules.m365_config.utcm import (
     GRAPH_URL,
     UtcmClient,
@@ -53,7 +54,7 @@ def search_term(query: str) -> str:
 
 
 def _text(value: Any, limit: int) -> str:
-    return value.strip()[:limit] if isinstance(value, str) else ""
+    return strip_direction(value).strip()[:limit] if isinstance(value, str) else ""
 
 
 def _phone(item: dict[str, Any]) -> str:

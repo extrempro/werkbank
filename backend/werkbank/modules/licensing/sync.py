@@ -7,7 +7,7 @@ auch alle Konten des Tenants für „Konten ohne Stelle“.
 from datetime import timedelta
 from typing import Any
 
-from sqlalchemy import delete, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
 from werkbank.config import Settings
@@ -16,9 +16,11 @@ from werkbank.modules.licensing.accounts import refresh_accounts
 from werkbank.modules.licensing.deviations import record_seen
 from werkbank.modules.licensing.entra import (
     DirectoryError,
+    GroupRead,
     LicenseDirectory,
     SkuPlans,
     graph_directory,
+    read_group,
     services_of,
 )
 from werkbank.modules.licensing.models import LicGroupMember, LicPackage
@@ -35,15 +37,17 @@ def refresh_package(
     db: Session, row: LicPackage, directory: LicenseDirectory, plans: dict[str, SkuPlans]
 ) -> None:
     """Liest Name, Lizenz, Dienste und Mitglieder der Gruppe neu."""
-    now = now_utc()
-    try:
-        info = directory.group(row.group_oid)
-    except DirectoryError as exc:
-        row.fetch_error = str(exc)[:300]
-        return
+    _store(db, row, read_group(directory, row.group_oid), plans)
+
+
+def _store(db: Session, row: LicPackage, fetched: GroupRead, plans: dict[str, SkuPlans]) -> None:
+    info = fetched.info
     if info is None:
+        if fetched.error:
+            row.fetch_error = fetched.error
+            return
         row.fetch_error = "Die Gruppe gibt es in Entra nicht mehr."
-        row.fetched_at = now
+        row.fetched_at = fetched.at
         row.members = None
         if row.id is not None:
             db.execute(delete(LicGroupMember).where(LicGroupMember.package_id == row.id))
@@ -62,18 +66,16 @@ def refresh_package(
         row.sku_id = ""
         row.services = []
         row.fetch_error = "Die Gruppe weist keine Lizenz zu."
-    try:
-        members = directory.members(row.group_oid)
-    except DirectoryError as exc:
+    row.fetched_at = fetched.at
+    if fetched.members is None:
         # Mitglieder vom letzten Mal bleiben stehen; der Abgleich nennt den Stand
-        row.fetch_error = f"Mitglieder nicht lesbar: {exc}"[:300]
-        row.fetched_at = now
+        row.fetch_error = fetched.error
         return
-    row.members = len(members)
+    row.members = len(fetched.members)
     db.flush()
     db.execute(delete(LicGroupMember).where(LicGroupMember.package_id == row.id))
     seen: set[str] = set()
-    for member in members:
+    for member in fetched.members:
         oid = member.oid.lower()
         if oid in seen:
             continue
@@ -89,22 +91,33 @@ def refresh_package(
                 enabled=member.enabled,
             )
         )
-    row.fetched_at = now
 
 
 def refresh_packages(db: Session, directory: LicenseDirectory) -> int:
-    rows = packages(db)
-    if not rows:
+    # Zwei Läufe (Knopf und stündlicher Abgleich) nacheinander; sperrt keine Zeilen
+    db.execute(select(func.pg_advisory_xact_lock(func.hashtext("lizenzen-pakete"))))
+    groups = {row.id: row.group_oid for row in packages(db)}
+    if not groups:
         return 0
+    # Erst alles aus Entra lesen, dann sperren und ändern
+    readable, plans = True, dict[str, SkuPlans]()
     try:
         plans = directory.sku_plans()
+        found = {row_id: read_group(directory, oid) for row_id, oid in groups.items()}
     except DirectoryError as exc:
-        for row in rows:
-            row.fetch_error = str(exc)[:300]
-        return 0
+        readable, error = False, str(exc)[:300]
+        found = {row_id: GroupRead(now_utc(), error=error) for row_id, oid in groups.items()}
+    rows = db.scalars(
+        select(LicPackage)
+        .where(LicPackage.id.in_(groups))
+        .order_by(LicPackage.id)
+        .with_for_update(key_share=True)
+        .execution_options(populate_existing=True)
+    ).all()
+    # Inzwischen gelöschte Pakete fehlen hier
     for row in rows:
-        refresh_package(db, row, directory, plans)
-    return len(rows)
+        _store(db, row, found[row.id], plans)
+    return len(rows) if readable else 0
 
 
 def sync_job(db: Session, settings: Settings, payload: dict[str, Any]) -> None:
