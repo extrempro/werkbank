@@ -4,6 +4,10 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+### Sicherheit
+
+- **Abhängigkeiten (Dependabot):** `uvicorn` 0.58.0, für die Entwicklung `mypy` 2.5.0. Drei Testhelfer haben dafür eine genauere Typangabe. Nachprüfung der Lieferkette in docs/security/asvs-l2.md (P225).
+
 ## [0.320.0] – 2026-12-24
 
 ### Geändert
