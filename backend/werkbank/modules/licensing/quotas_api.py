@@ -13,18 +13,20 @@ from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from werkbank.core.bulk import MAX_DB_ID, MAX_IDS, BulkPreview, BulkResult, Plan
+from werkbank.core.bulk import MAX_DB_ID, MAX_IDS, BulkId, BulkPreview, BulkResult, Plan
 from werkbank.core.deps import DbDep, require_roles
 from werkbank.core.roles import Role
 from werkbank.core.sessions import CurrentUser
 from werkbank.core.xlsx import XLSX_TYPE, Cell, Sheet, workbook
-from werkbank.modules.inventory.models import InventoryDepartment
+from werkbank.modules.inventory.models import InventoryDepartment, InventoryPosition
+from werkbank.modules.inventory.personnel_list import KEEP
 from werkbank.modules.licensing.accounts import DELETED_KEEP
 from werkbank.modules.licensing.api import PersonIn, _audit, line
 from werkbank.modules.licensing.deviations import compute
 from werkbank.modules.licensing.models import (
     LicGroupMember,
     LicPackage,
+    LicPosition,
     LicQuota,
     LicQuotaMember,
 )
@@ -87,6 +89,8 @@ class QuotaOut(BaseModel):
     amount: int
     note: str
     sort: int
+    # Offene Abweichungen zu Personen dieses Kontingents (ohne bewusst so gelassene)
+    issues: int
     members: list[QuotaMemberOut]
 
 
@@ -120,6 +124,7 @@ def _quota_out(db: Session, rows: list[LicQuota]) -> list[QuotaOut]:
                 amount=row.amount,
                 note=row.note,
                 sort=row.sort,
+                issues=sum(1 for item in found if item.quota_id == row.id),
                 members=[
                     QuotaMemberOut(
                         id=member.id,
@@ -145,7 +150,10 @@ def _quota_out(db: Session, rows: list[LicQuota]) -> list[QuotaOut]:
                                 f"{item.title}: {item.detail}"
                                 for item in found
                                 if item.person_oid == member.person_oid
-                                and item.quota_id in (row.id, None)
+                                and (
+                                    item.quota_id in (row.id, None)
+                                    or item.kind == "doppelte_stelle"
+                                )
                                 and item.kind != "nicht_in_gruppe"
                             }
                         ),
@@ -160,7 +168,11 @@ def _quota_out(db: Session, rows: list[LicQuota]) -> list[QuotaOut]:
 def _check_refs(db: Session, body: QuotaIn) -> None:
     if db.get(InventoryDepartment, body.department_id) is None:
         raise HTTPException(status_code=422, detail="Diese Abteilung gibt es nicht.")
-    if body.package_id is not None and db.get(LicPackage, body.package_id) is None:
+    # Festhalten, damit das Paket nicht gleichzeitig gelöscht wird
+    if (
+        body.package_id is not None
+        and db.get(LicPackage, body.package_id, with_for_update=KEEP) is None
+    ):
         raise HTTPException(status_code=422, detail="Dieses Paket gibt es nicht.")
 
 
@@ -179,6 +191,42 @@ def quota_rows(db: Session, department_id: int | None) -> list[LicQuota]:
 def list_quotas(user: Reader, db: DbDep, department_id: DepartmentFilter = None) -> list[QuotaOut]:
     """Kontingente aller Abteilungen (oder einer), nach Abteilung sortiert."""
     return _quota_out(db, quota_rows(db, department_id))
+
+
+class PlaceRef(BaseModel):
+    id: int
+    name: str
+
+
+class PlacesOut(BaseModel):
+    """Wo eine Person schon steht, für die Warnung beim Zuordnen."""
+
+    positions: list[PlaceRef]
+    quotas: list[PlaceRef]
+
+
+@router.get("/people/{oid}/places")
+def person_places(
+    oid: Annotated[str, Path(min_length=36, max_length=36, pattern=r"^[0-9a-fA-F-]{36}$")],
+    user: Manager,
+    db: DbDep,
+) -> PlacesOut:
+    positions = db.scalars(
+        select(LicPosition)
+        .join(InventoryPosition, InventoryPosition.id == LicPosition.inventory_position_id)
+        .where(func.lower(InventoryPosition.person_oid) == oid.lower())
+        .order_by(InventoryPosition.number)
+    )
+    quotas = db.scalars(
+        select(LicQuota)
+        .join(LicQuotaMember, LicQuotaMember.quota_id == LicQuota.id)
+        .where(func.lower(LicQuotaMember.person_oid) == oid.lower())
+        .order_by(LicQuota.name, LicQuota.id)
+    )
+    return PlacesOut(
+        positions=[PlaceRef(id=row.id, name=f"{row.number} {row.title}") for row in positions],
+        quotas=[PlaceRef(id=row.id, name=row.name) for row in quotas],
+    )
 
 
 @router.post("/quotas", status_code=status.HTTP_201_CREATED)
@@ -275,7 +323,7 @@ def remove_member(
 
 class MemberBulk(BaseModel):
     # Kennungen der Zuordnungen (QuotaMemberOut.id) in diesem Kontingent
-    ids: list[int] = Field(min_length=1, max_length=MAX_IDS)
+    ids: list[BulkId] = Field(min_length=1, max_length=MAX_IDS)
     action: Literal["entfernen", "verschieben"]
     target_quota_id: int | None = Field(default=None, ge=1, le=MAX_DB_ID)
 

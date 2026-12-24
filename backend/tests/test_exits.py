@@ -243,7 +243,7 @@ def test_single_messages_are_quiet_while_open(db: Session) -> None:
     post(client, row, "none", reason="Kommt zurück")
     db.expire_all()
     assert [item.oid for item in without_position(db)] == [OID]
-    assert {item.kind for item in compute(db)} == {"deaktiviert", "ohne_stelle"}
+    assert {item.kind for item in compute(db)} == set()
     assert pack.id
 
 

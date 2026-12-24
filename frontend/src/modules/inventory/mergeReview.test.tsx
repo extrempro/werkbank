@@ -98,7 +98,7 @@ describe("Zusammenführung prüfen", () => {
       "POST /api/stellenplan/reviews/1/zusammenfuehren": { ...PERSON, status: "erledigt" },
     });
     render(<MergeReviewPage area="Lizenzverwaltung" />);
-    expect(screen.getByText("Lizenzverwaltung")).toBeTruthy();
+    expect(screen.getByRole("heading", { level: 1, name: "Zu klären" })).toBeTruthy();
     const table = await screen.findByRole("table", { name: "Vorgänge" });
     expect(within(table).getByText("ST-011 Sachbearbeitung, ST-012 Sachbearbeitung")).toBeTruthy();
     fireEvent.click(

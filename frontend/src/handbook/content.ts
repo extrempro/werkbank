@@ -674,7 +674,9 @@ export const AREAS: readonly Area[] = [
                 items: [
                   "Pakete: Ein Paket ist eine Lizenzgruppe in Entra, zum Beispiel E3 mit allen Diensten oder E3 eingeschränkt. Die Werkbank liest, welche Lizenz die Gruppe vergibt und welche Dienste darin eingeschaltet sind.",
                   "Stellen: Die Stellen teilt sich die Lizenzverwaltung mit dem IT-Bestand (gemeinsamer Stellenplan). Jede Stelle hat eine Nummer, eine Abteilung und eine Gruppe und plant Pakete oder keine Lizenz. Sitzt jemand auf der Stelle, wählst du die Person aus Entra.",
-                  "Übersicht: Je Lizenzart siehst du, wie viele Stellen sie planen, wie viele gekauft und zugewiesen sind und wie viele nach dem Plan frei bleiben. Darunter stehen die geplanten Lizenzen je Abteilung und Gruppe.",
+                  "Übersicht: Je Lizenz siehst du, wie viele geplant, gekauft und zugewiesen sind und wie viele nach dem Plan frei bleiben. Der Pfeil davor klappt die Pakete auf. Ein Klick auf die Lizenz zeigt, woraus „Geplant“ besteht (Stellen, davon frei und vorgehalten, Kontingente, Konten ohne Stelle), und den Verlauf je Monat. Gekaufte Lizenzen ohne Paket stehen am Ende. Die Tabelle je Abteilung klappst du darunter auf.",
+                  "Zu klären: Alles, was eine Entscheidung braucht, in Reitern: „Abgleich mit Entra“, „Konten ohne Stelle“ und, solange dort etwas offen ist, „Vorgänge“ und „Zusammenführung prüfen“. Die Zahl im Menü ist die Summe.",
+                  "Lizenzen einrichten: Pakete, Abgleich mit der Personalliste und Kontoarten brauchst du selten, deshalb stehen sie eingeklappt unten im Menü.",
                 ],
               },
               {
@@ -742,7 +744,7 @@ export const AREAS: readonly Area[] = [
               {
                 kind: "steps",
                 items: [
-                  "Öffne „Zusammenführung prüfen“ (in der Lizenzverwaltung oder im IT-Bestand unter „Verwaltung“).",
+                  "Öffne „Zusammenführung prüfen“ (in der Lizenzverwaltung unter „Zu klären“, solange etwas offen ist, oder im IT-Bestand unter „Verwaltung“).",
                   "Klick auf einen Vorgang. Rechts öffnet sich ein Blatt mit dem, was nicht passt, und den betroffenen Stellen nebeneinander.",
                   "Doppelte Stelle: Dieselbe Person steht vermutlich mehrmals im Stellenplan, mit demselben Konto, einmal mit Konto und einmal nur als Name, als Name mit vertauschtem Vor- und Nachnamen oder mit zwei Konten. Ist ein Name im anderen enthalten (weiterer Vorname oder Doppelname, etwa „Anna Muster“ und „Anna Maria Muster-Beispiel“), schlägt die Werkbank das Paar mit dem Grund „ähnlicher Name“ vor; prüf dann, ob es wirklich dieselbe Person ist. Zusätze in Klammern wie „(Extern)“ zählen beim Vergleich nicht. Führe zusammen; ein Konto in Entra geht dabei vor einem Namen, bei zwei Konten bleibt das der Stelle, die du behältst. Gesucht wird nach jedem Abgleich mit der Personalliste und mit „Doppelte Stellen suchen“.",
                   "Gleiche Person auf mehreren Stellen oder Verknüpfung widerspricht der Person: Wähle, welche Stelle bleibt, und führe zusammen. Geräte, Arbeitsplätze, Ausgaben, Pakete und Verlauf wandern mit, die andere Stelle wird gelöscht. Plant sie ein anderes Basispaket, entfällt es; das steht im Ergebnis.",
@@ -773,7 +775,7 @@ export const AREAS: readonly Area[] = [
                 items: [
                   "Wähle „Stelle anlegen“ oder klick auf eine Stelle.",
                   "Trag die Stelle ein und wähle die Abteilung, dazu auf Wunsch Beschäftigungsgruppe und Gruppe. Eine neue Stelle bekommt ihre Nummer aus dem Nummernkreis „Stellen“ und gilt auch im IT-Bestand.",
-                  "Wähle die Person aus Entra. Hat sie kein Konto, kannst du den Namen als Text eintragen; ist die Stelle frei, lässt du beides leer.",
+                  "Wähle die Person aus Entra. Steht sie schon auf einer Stelle oder in einem Kontingent, erscheint eine Warnung; speichern kannst du trotzdem. Hat sie kein Konto, kannst du den Namen als Text eintragen; ist die Stelle frei, lässt du beides leer.",
                   "Wähle das Basispaket oder „kein Basispaket“, hak bei Bedarf Zusatzpakete an und speichere.",
                 ],
               },
@@ -798,12 +800,12 @@ export const AREAS: readonly Area[] = [
                   "Geplant, aber nicht in der Gruppe: Die Stelle plant ein Paket, die Person ist aber nicht in dessen Gruppe. Bei mehreren Paketen gilt das je Paket.",
                   "In einer anderen Paketgruppe als geplant: zum Beispiel E3 eingeschränkt geplant, aber in E3 mit allen Diensten.",
                   "In einer Paketgruppe, Stelle plant keine Lizenz.",
-                  "In einer Paketgruppe ohne Stelle oder Kontingent: Die Person hat eine Lizenz, steht aber auf keiner Stelle und in keinem Kontingent.",
+                  "In einer Paketgruppe, aber kein Konto des Tenants: zum Beispiel ein Gast. Konten des Tenants ohne Stelle stehen nur unter „Konten ohne Stelle“.",
                   "Kontingent überbucht: mehr Personen zugeordnet als vorgesehen.",
                   "Konto deaktiviert, aber in einer Paketgruppe: Die Lizenz ist belegt, wird aber nicht genutzt.",
                   "In mehreren Basispaketen: zum Beispiel in E3 und F3 zugleich. Basis- und Zusatzpaket zusammen sind in Ordnung.",
                   "In einer Paketgruppe, die für die Person nicht geplant ist: zusätzlich zu dem, was ihre Stellen und Kontingente planen.",
-                  "Person auf mehreren Stellen und Stelle frei, aber Lizenz geplant: Das sind Hinweise, sie können gewollt sein.",
+                  "Person auf mehreren Stellen oder Kontingenten: Das ist ein Hinweis, es kann gewollt sein. Eine freie Stelle mit Paket ist keine Abweichung; das Paket bleibt für die Nachfolge vorgehalten.",
                   "Mehr geplant als gekauft: für eine Lizenzart.",
                 ],
               },
@@ -816,7 +818,7 @@ export const AREAS: readonly Area[] = [
                 items: [
                   "Klick auf eine Abweichung: Rechts öffnet sich ein Blatt, die Liste bleibt stehen. Mit den Pfeiltasten ↑↓ oder „Vorige“ und „Nächste“ gehst du die Abweichungen durch, Esc oder Zurück im Browser schließt das Blatt. Die Adresse zeigt auf die geöffnete Abweichung, du kannst sie also weitergeben.",
                   "Oben steht, was nicht passt, darunter „Geplant“ und „In Entra“ nebeneinander, mit Person und Stelle.",
-                  "Unter „Was du tun kannst“ passt du den Plan der Stelle mit einem Klick an Entra an, zum Beispiel auf das Paket, in dem die Person tatsächlich ist. Danach springt das Blatt zur nächsten Abweichung.",
+                  "Unter „Was du tun kannst“ passt du den Plan der Stelle mit einem Klick an Entra an, zum Beispiel auf das Paket, in dem die Person tatsächlich ist. Steht jemand doppelt, nimmst du die Person hier auch direkt aus dem Kontingent. Danach springt das Blatt zur nächsten Abweichung.",
                   "Soll stattdessen Entra angepasst werden, stehen dort die Gruppen und der Anmeldename zum Kopieren und ein Link ins Entra Admin Center. Die Werkbank selbst ändert nichts in Entra.",
                   "Ist eine Abweichung gewollt, wähle „Bewusst so lassen“ mit einem Grund. Sie verschwindet aus den offenen und aus den Aufgaben, bis sich an ihr etwas ändert. Unter „Stufe: Bewusst so gelassen“ findest du sie wieder und kannst sie wieder öffnen.",
                 ],
@@ -867,7 +869,7 @@ export const AREAS: readonly Area[] = [
             blocks: [
               {
                 kind: "text",
-                text: "Hier stehen offene Vorgänge aus früheren Abgleichen der Lizenzverwaltung. Neue entstehen nicht mehr: Der gemeinsame Abgleich klärt solche Fragen gleich in seiner Vorschau. Unter „Vorgänge“ arbeitest du die alten durch: Klick auf eine Zeile, dann öffnet sich rechts ein Blatt mit dem, was nicht passt, und darunter „Was du tun kannst“. Mit ↑↓ oder „Vorige“ und „Nächste“ blätterst du, nach einer Entscheidung springt das Blatt zum nächsten offenen Vorgang. Mehrere gleiche Vorgänge erledigst du über die Auswahl auf einmal.",
+                text: "Hier stehen offene Vorgänge aus früheren Abgleichen der Lizenzverwaltung. Neue entstehen nicht mehr: Der gemeinsame Abgleich klärt solche Fragen gleich in seiner Vorschau. Unter „Zu klären“ › „Vorgänge“ arbeitest du die alten durch; der Reiter erscheint nur, solange welche offen sind: Klick auf eine Zeile, dann öffnet sich rechts ein Blatt mit dem, was nicht passt, und darunter „Was du tun kannst“. Mit ↑↓ oder „Vorige“ und „Nächste“ blätterst du, nach einer Entscheidung springt das Blatt zum nächsten offenen Vorgang. Mehrere gleiche Vorgänge erledigst du über die Auswahl auf einmal.",
               },
               {
                 kind: "list",
@@ -890,14 +892,15 @@ export const AREAS: readonly Area[] = [
             blocks: [
               {
                 kind: "text",
-                text: "Ein Kontingent ist eine feste Menge eines Pakets für eine Abteilung, zum Beispiel zehnmal E3 für Aushilfen ohne eigene Stelle. Die Seite zeigt die Kontingente nach Abteilung.",
+                text: "Ein Kontingent ist eine feste Menge eines Pakets für eine Abteilung, zum Beispiel zehnmal E3 für Aushilfen ohne eigene Stelle. Die Seite zeigt oben, wie viele Plätze vergeben, frei und überbucht sind, darunter die Kontingente nach Abteilung. Du suchst nach Kontingent, Abteilung oder Person und filterst nach „Zu klären“, „Überbucht“ und „Mit freien Plätzen“.",
               },
               {
                 kind: "steps",
                 items: [
-                  "Öffne „Kontingente“ und wähle bei Bedarf eine Abteilung.",
                   "Leg mit „Kontingent anlegen“ Abteilung, Bereich, Paket und Menge fest.",
-                  "Ordne unter „Person zuordnen“ die Personen aus Entra zu.",
+                  "Klick auf das Kontingent. Rechts öffnet sich ein Blatt mit den Personen; mit „Vorige“ und „Nächste“ blätterst du.",
+                  "Ordne unter „Person zuordnen“ die Personen aus Entra zu. Steht jemand schon auf einer Stelle oder in einem anderen Kontingent, erscheint eine Warnung; zuordnen kannst du trotzdem.",
+                  "Abteilung, Bereich, Paket und Menge änderst du mit „Kontingent bearbeiten“ in einem Dialog.",
                 ],
               },
               {
@@ -922,12 +925,16 @@ export const AREAS: readonly Area[] = [
               {
                 kind: "steps",
                 items: [
-                  "Öffne „Konten ohne Stelle“ und klick auf ein Konto.",
+                  "Öffne „Zu klären“ › „Konten ohne Stelle“ und klick auf ein Konto.",
                   "Wähle die Art. Passt der Name zu einem Muster, steht dort schon ein Vorschlag.",
                   "Trag einen Grund ein, auf Wunsch die zuständige Person und ein Datum für die erneute Prüfung.",
-                  "Hake „Lizenz gewollt“ an, wenn das Konto eine Lizenz haben soll, zum Beispiel ein Dienstkonto mit Postfach. Dann warnt der Abgleich nicht mehr, dass es ohne Stelle in einer Lizenzgruppe ist.",
+                  "Soll das Konto eine Lizenz haben, zum Beispiel ein Dienstkonto mit Postfach, wähle unter „Gewollte Lizenz“ das Paket. Es zählt dann in der Übersicht als geplant, wie eine Stelle mit Paket.",
                   "Bestätige mit „Einordnen“. Das Blatt springt zum nächsten Konto.",
                 ],
+              },
+              {
+                kind: "text",
+                text: "Passt die Lizenz in Entra nicht zur Einordnung, steht das Konto auf „Lizenz prüfen“: Es ist in einer Lizenzgruppe, die nicht gewollt ist, fehlt in der gewollten, oder es ist noch kein Paket gewählt. Ein Zusatzpaket neben dem gewollten Paket ist in Ordnung. Wird ein Konto mit gewollter Lizenz in Entra deaktiviert, steht es einmal auf „erneut prüfen“. Ändere die Einordnung oder die Gruppe in Entra; die Werkbank selbst ändert dort nichts. Eine Glocke gibt es dafür nicht, nur die Zahl unter „Zu klären“.",
               },
               {
                 kind: "text",
@@ -935,7 +942,7 @@ export const AREAS: readonly Area[] = [
               },
               {
                 kind: "text",
-                text: "Die Arten und ihre Namensmuster legst du unter „Einstellungen“ fest. Ein Muster wie „svc-*“ passt zu jedem Anmeldenamen, der mit „svc-“ beginnt. Lesen dürfen alle mit Zugang zur Lizenzverwaltung, einordnen und die Arten ändern die Lizenzverwaltung und die IT-Admins.",
+                text: "Die Arten und ihre Namensmuster legst du unter „Lizenzen einrichten“ › „Kontoarten“ fest. Ein Muster wie „svc-*“ passt zu jedem Anmeldenamen, der mit „svc-“ beginnt. Lesen dürfen alle mit Zugang zur Lizenzverwaltung, einordnen und die Arten ändern die Lizenzverwaltung und die IT-Admins. IT-Admins ohne Rechte an der Lizenzverwaltung sehen unter „Zu klären“ nur die Konten ohne Stelle.",
               },
             ],
             links: [{ to: "/m365/lizenzverwaltung/konten", label: "Zu den Konten ohne Stelle" }],
@@ -946,7 +953,7 @@ export const AREAS: readonly Area[] = [
             blocks: [
               {
                 kind: "text",
-                text: "„Gekaufte Lizenzen“ zeigt je Lizenz aus dem Tenant: gekauft, zugewiesen, frei, Einheiten in der Kulanzfrist oder gesperrt, den nächsten Stichtag des Abos und ob es ein Testabo ist. Hinweise markieren Lizenzen, die aufgebraucht oder überbucht sind oder deren Stichtag in höchstens 30 Tagen liegt. Lizenzen ohne Stichtag, etwa kostenlose, zählen oben bei „Gekauft“ und „Zugewiesen“ nicht mit; sie tragen den Hinweis „ohne Stichtag, nicht mitgezählt“.",
+                text: "„Gekaufte Lizenzen“ öffnest du in der Übersicht über „Alle gekauften Lizenzen“. Die Seite zeigt je Lizenz aus dem Tenant: gekauft, zugewiesen, frei, Einheiten in der Kulanzfrist oder gesperrt, den nächsten Stichtag des Abos und ob es ein Testabo ist. Hinweise markieren Lizenzen, die aufgebraucht oder überbucht sind oder deren Stichtag in höchstens 30 Tagen liegt. Lizenzen ohne Stichtag, etwa kostenlose, zählen oben bei „Gekauft“ und „Zugewiesen“ nicht mit; sie tragen den Hinweis „ohne Stichtag, nicht mitgezählt“.",
               },
               {
                 kind: "text",

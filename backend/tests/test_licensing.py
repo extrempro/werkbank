@@ -388,8 +388,9 @@ def test_positions(manager: tuple[TestClient, FakeDirectory], db: Session) -> No
         overview["positions"] == 3 and overview["filled"] == 1 and overview["without_license"] == 0
     )
     row = next(r for r in overview["departments"] if r["department"] == "Abt Fachgruppe A")
-    assert row["total"] == 2
-    assert row["counts"]["Gruppe 2"] == {"Microsoft 365 E3": 1}
+    assert row["counts"] == {str(e3["id"]): 2}
+    split = sums["Microsoft 365 E3"]["planned_split"]
+    assert split == {"positions": 2, "free_positions": 1, "quotas": 0, "accounts": 0}
 
     # Geplante Pakete halten die Stelle (eine Regel für beide Bereiche und die Personalliste)
     held = client.delete(f"{BASE}/positions/{third['id']}", headers=HEADERS)
@@ -471,7 +472,6 @@ def test_deviations_notifications_and_tasks(
         [
             "anderes_paket",
             "nicht_in_gruppe",
-            "frei_mit_lizenz",
             "doppelte_stelle",
             "ohne_stelle",
             "deaktiviert",
@@ -508,13 +508,16 @@ def test_deviations_notifications_and_tasks(
     assert "In einer Paketgruppe, Stelle plant keine Lizenz" in events[0].title
 
     overview = client.get(f"{BASE}/overview").json()
-    assert overview["warnings"] >= 6 and overview["hints"] == 2
-    assert {row["name"]: row["members"] for row in overview["packages"]}["E3 full"] == 2
+    packs = {pack["name"]: pack for row in overview["licenses"] for pack in row["packages"]}
+    assert packs["E3 full"]["members"] == 2
 
     tasks = client.get("/api/tasks").json()["tasks"]
     task = next(entry for entry in tasks if entry["title"].startswith("Lizenz-Abweichung"))
     assert (task["module"], task["area"]) == ("Microsoft 365", "Lizenzverwaltung")
-    assert task["count"] == overview["warnings"]
+    # „Zu klären“ in der Übersicht ist dieselbe Zahl wie im Menü
+    assert overview["todo"] == sum(
+        entry["count"] for entry in tasks if entry["area"] == "Lizenzverwaltung"
+    )
 
     # Gruppe in Entra gelöscht: Mitglieder fallen weg
     del directory.groups[GROUP_LIMITED]
@@ -582,6 +585,7 @@ def test_quotas(manager: tuple[TestClient, FakeDirectory], db: Session) -> None:
     # Geplant zählt die Menge des Kontingents
     overview = client.get(f"{BASE}/overview").json()
     assert overview["licenses"][0]["planned"] == 1
+    assert overview["licenses"][0]["planned_split"]["quotas"] == 1
     assert client.get(f"{BASE}/packages").json()[0]["planned"] == 1
 
     removed = client.delete(f"{url}/{quota['id']}/members/{MAX}", headers=HEADERS)
@@ -728,7 +732,9 @@ def test_basis_and_extra_packages(manager: tuple[TestClient, FakeDirectory], db:
     rows = {row["title"]: row for row in client.get(f"{BASE}/positions").json()}
     assert rows["A"]["deviations"] == ["nicht_in_gruppe"]
     overview = client.get(f"{BASE}/overview").json()
-    planned = {row["name"]: row["planned"] for row in overview["packages"]}
+    planned = {
+        row["name"]: row["planned"] for lic in overview["licenses"] for row in lic["packages"]
+    }
     assert planned["E3 full"] == 1 and planned["Zusatz A"] == 1
 
     # In beiden Gruppen: keine Abweichung, auch nicht „mehrere Basispakete“

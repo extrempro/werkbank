@@ -13,7 +13,7 @@ from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 from werkbank.modules.inventory.exits import open_oids
-from werkbank.modules.licensing.accounts import wanted_oids
+from werkbank.modules.licensing.accounts import account_oids, planned_accounts
 from werkbank.modules.licensing.models import (
     LicDeviationSeen,
     LicGroupMember,
@@ -33,13 +33,13 @@ KINDS: dict[str, tuple[str, str]] = {
     "nicht_in_gruppe": ("warnung", "Geplant, aber nicht in der Gruppe"),
     "anderes_paket": ("warnung", "In einer anderen Paketgruppe als geplant"),
     "ohne_plan": ("warnung", "In einer Paketgruppe, Stelle plant keine Lizenz"),
-    "ohne_stelle": ("warnung", "In einer Paketgruppe ohne Stelle oder Kontingent"),
+    # Nur, wer nicht unter „Konten ohne Stelle“ steht, z. B. Gäste
+    "ohne_stelle": ("warnung", "In einer Paketgruppe, aber kein Konto des Tenants"),
     "kontingent_voll": ("warnung", "Kontingent überbucht"),
     "deaktiviert": ("warnung", "Konto deaktiviert, aber in einer Paketgruppe"),
     "mehrere_pakete": ("warnung", "In mehreren Basispaketen"),
     "ungeplant": ("warnung", "In einer Paketgruppe, die für die Person nicht geplant ist"),
     "doppelte_stelle": ("hinweis", "Person auf mehreren Stellen oder Kontingenten"),
-    "frei_mit_lizenz": ("hinweis", "Stelle frei, aber Lizenz geplant"),
     "ueberplant": ("warnung", "Mehr geplant als gekauft"),
 }
 
@@ -86,9 +86,13 @@ def _make(
 
 
 def planned_by_sku(
-    positions: list[LicPosition], quotas: list[LicQuota], packs: dict[int, LicPackage]
+    positions: list[LicPosition],
+    quotas: list[LicQuota],
+    packs: dict[int, LicPackage],
+    accounts: dict[int, int],
 ) -> dict[str, int]:
-    """Geplante Lizenzen je Lizenzart: Stellen mit Paket und die Menge der Kontingente."""
+    """Geplante Lizenzen je Lizenzart: Stellen mit Paket (auch freie), die Menge der Kontingente
+    und Konten ohne Stelle mit gewolltem Paket (``accounts``)."""
     planned: dict[str, int] = defaultdict(int)
     for row in positions:
         for sku in {packs[pid].sku_id for pid in row.package_ids if pid in packs}:
@@ -97,6 +101,9 @@ def planned_by_sku(
     for quota in quotas:
         if quota.package_id and quota.package_id in packs and packs[quota.package_id].sku_id:
             planned[packs[quota.package_id].sku_id] += quota.amount
+    for package_id, count in accounts.items():
+        if package_id in packs and packs[package_id].sku_id:
+            planned[packs[package_id].sku_id] += count
     return planned
 
 
@@ -143,8 +150,8 @@ def _compute(db: Session) -> list[Deviation]:
         if row.person_oid:
             by_person[row.person_oid].append(row)
 
-    # Konten ohne Stelle, die eingeordnet sind und eine Lizenz haben sollen (z. B. Dienstkonto)
-    wanted = wanted_oids(db)
+    # Konten ohne Stelle klärt man samt ihrer Lizenz nur dort (accounts.py)
+    known = account_oids(db)
     quotas = {row.id: row for row in db.scalars(select(LicQuota))}
     quota_members: dict[str, list[LicQuotaMember]] = defaultdict(list)
     members_of_quota: dict[int, int] = defaultdict(int)
@@ -176,17 +183,6 @@ def _compute(db: Session) -> list[Deviation]:
     for row in positions:
         label = f"{row.number} {row.title}"
         planned = row.package_ids
-        if row.person_oid is None and not row.person_text and planned:
-            found.append(
-                _make(
-                    "frei_mit_lizenz",
-                    str(row.id),
-                    label,
-                    f"Plant „{names(planned)}“",
-                    position_id=row.id,
-                    package_id=planned[0],
-                )
-            )
         if not row.person_oid:
             continue
         person = row.person_name or row.person_upn or row.person_oid
@@ -237,7 +233,10 @@ def _compute(db: Session) -> list[Deviation]:
     for oid, members in members_by_oid.items():
         first = members[0]
         person = first.name or first.upn or oid
-        if oid not in by_person and oid not in quota_members and oid not in wanted:
+        placed = oid in by_person or oid in quota_members
+        if not placed and oid in known:
+            continue
+        if not placed:
             found.append(
                 _make(
                     "ohne_stelle",
@@ -309,7 +308,7 @@ def _compute(db: Session) -> list[Deviation]:
                     name or oid,
                     ", ".join(places),
                     position_id=rows[0].id if rows else None,
-                    quota_id=in_quotas[0].quota_id if in_quotas and not rows else None,
+                    quota_id=in_quotas[0].quota_id if in_quotas else None,
                     person_oid=oid,
                 )
             )
@@ -359,7 +358,7 @@ def _compute(db: Session) -> list[Deviation]:
                 )
             )
 
-    by_sku = planned_by_sku(positions, list(quotas.values()), packs)
+    by_sku = planned_by_sku(positions, list(quotas.values()), packs, planned_accounts(db))
     for lic in db.scalars(select(TenantLicense).where(TenantLicense.sku_id.in_(list(by_sku)))):
         if by_sku[lic.sku_id] > lic.total:
             found.append(

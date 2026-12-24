@@ -378,6 +378,11 @@ class LicAccount(Base):
     license_wanted: Mapped[bool] = mapped_column(
         Boolean, default=False, server_default=sql_text("false")
     )
+    # Welches Paket das Konto haben soll; zählt als geplant. Leer trotz `license_wanted`: aus der
+    # Zeit, als es nur ja oder nein gab, oder das Paket wurde gelöscht
+    license_package_id: Mapped[int | None] = mapped_column(
+        ForeignKey("lic_packages.id", ondelete="SET NULL"), index=True
+    )
     classified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     classified_by: Mapped[str] = mapped_column(String(200), default="", server_default="")
     classified_by_id: Mapped[uuid.UUID | None] = mapped_column(Uuid)

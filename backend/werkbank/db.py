@@ -26,7 +26,8 @@ class Base(DeclarativeBase):
 @lru_cache
 def get_engine() -> Engine:
     """Erzeugt die Engine beim ersten Zugriff."""
-    return create_engine(get_settings().sqlalchemy_url(), pool_pre_ping=True)
+    # Fehler nennen keine Werte: Namen und Gründe gehören nicht ins Protokoll des Servers
+    return create_engine(get_settings().sqlalchemy_url(), pool_pre_ping=True, hide_parameters=True)
 
 
 def get_sessionmaker() -> sessionmaker[Session]:

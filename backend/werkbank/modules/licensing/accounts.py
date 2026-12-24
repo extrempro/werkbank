@@ -2,14 +2,16 @@
 
 Der stündliche Abgleich liest alle Mitglieder des Tenants (keine Gäste) in `lic_accounts`. Wer
 weder auf einer Stelle noch in einem Kontingent steht, landet in der Liste „Konten ohne Stelle“
-und wird dort eingeordnet (Art, Grund, zuständig, erneut prüfen am, Lizenz gewollt). Die Arten
-sind einstellbar; ihre Namensmuster liefern Vorschläge.
+und wird dort eingeordnet (Art, Grund, zuständig, erneut prüfen am, gewolltes Paket). Die Arten
+sind einstellbar; ihre Namensmuster liefern Vorschläge. Auch ihre Lizenz klärt man nur hier: Der
+Abgleich meldet zu diesen Konten nichts, und ein gewolltes Paket zählt als geplant.
 
 Glocke: ein neues Konto ohne Stelle (nicht aus dem Ausgangsstand) und eine fällige erneute
 Prüfung, je einmal. Aufgabe: offene und fällige Konten.
 """
 
 from collections.abc import Iterable
+from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from fnmatch import fnmatchcase
 
@@ -27,7 +29,10 @@ from werkbank.modules.inventory.models import InventoryPosition
 from werkbank.modules.licensing.entra import LicenseDirectory, Member
 from werkbank.modules.licensing.models import (
     LicAccount,
+    LicAccountEvent,
     LicAccountKind,
+    LicGroupMember,
+    LicPackage,
     LicQuotaMember,
 )
 
@@ -66,6 +71,8 @@ def refresh_accounts(db: Session, directory: LicenseDirectory) -> int:
         row.name = member.name[:200]
         row.upn = member.upn[:200]
         row.mail = member.mail[:200]
+        if row.enabled and not member.enabled and row.license_package_id is not None:
+            _recheck_disabled(db, row, now)
         row.enabled = member.enabled
         row.last_seen = now
     gone = [oid for oid in known if oid not in seen]
@@ -74,6 +81,23 @@ def refresh_accounts(db: Session, directory: LicenseDirectory) -> int:
     refresh_quota_members(db, {member.oid.lower(): member for member in members}, now)
     db.flush()
     return len(seen)
+
+
+def _recheck_disabled(db: Session, row: LicAccount, now: datetime) -> None:
+    """Konto mit gewollter Lizenz wurde deaktiviert: heute erneut prüfen, sonst bliebe sie belegt.
+
+    Einmal beim Wechsel; wer das Konto danach neu einordnet, hat entschieden.
+    """
+    today = now.date()
+    if row.recheck_on is None or row.recheck_on > today:
+        row.recheck_on = today
+    db.add(
+        LicAccountEvent(
+            account_id=row.id,
+            user_name="Abgleich mit Entra",
+            text="In Entra deaktiviert, die gewollte Lizenz bitte erneut prüfen",
+        )
+    )
 
 
 def refresh_quota_members(db: Session, accounts: dict[str, Member], now: datetime) -> int:
@@ -150,28 +174,94 @@ def suggest(row: LicAccount, all_kinds: Iterable[LicAccountKind]) -> LicAccountK
     return None
 
 
-def status_of(row: LicAccount, today: date) -> str:
-    """offen (nicht eingeordnet), faellig (erneut prüfen erreicht) oder eingeordnet."""
+@dataclass(frozen=True)
+class GroupState:
+    """Stand der Lizenzgruppen laut letztem Abgleich."""
+
+    # Konto → Paketnummern
+    by_oid: dict[str, set[int]]
+    # Pakete, deren Gruppe gelesen werden konnte
+    synced: set[int]
+    # Zusatzpakete
+    extras: set[int]
+
+
+def group_state(db: Session) -> GroupState:
+    by_oid: dict[str, set[int]] = {}
+    for oid, package_id in db.execute(select(LicGroupMember.oid, LicGroupMember.package_id)).all():
+        by_oid.setdefault(oid.lower(), set()).add(package_id)
+    packs = list(db.scalars(select(LicPackage)))
+    return GroupState(
+        by_oid=by_oid,
+        synced={row.id for row in packs if row.fetched_at is not None and row.members is not None},
+        extras={row.id for row in packs if row.kind == "zusatz"},
+    )
+
+
+def license_issue(row: LicAccount, state: GroupState) -> str:
+    """Was an der Lizenz eines eingeordneten Kontos nicht passt; leer, wenn alles stimmt.
+
+    ungewollt: in einer Lizenzgruppe, die nicht gewollt ist. fehlt: nicht in der gewollten.
+    paket_offen: Lizenz gewollt, aber noch kein Paket gewählt. Ein Zusatzpaket neben dem gewollten
+    Paket ist in Ordnung, denn wählbar ist nur eines. Ungelesene Gruppen ergeben kein „fehlt“.
+    """
+    if row.kind_id is None:
+        return ""
+    wanted = row.license_package_id
+    if row.license_wanted and wanted is None:
+        return "paket_offen"
+    groups = state.by_oid.get(row.oid, set())
+    if wanted is None:
+        return "ungewollt" if groups else ""
+    if wanted not in groups:
+        if groups:
+            return "ungewollt"
+        return "fehlt" if wanted in state.synced else ""
+    return "ungewollt" if groups - {wanted} - state.extras else ""
+
+
+def status_of(row: LicAccount, today: date, state: GroupState | None) -> str:
+    """offen (nicht eingeordnet), faellig (erneut prüfen erreicht), lizenz (Lizenz passt nicht)
+    oder eingeordnet. Ohne Stand der Gruppen bleibt die Lizenz außen vor."""
     if row.kind_id is None:
         return "offen"
     if row.recheck_on is not None and row.recheck_on <= today:
         return "faellig"
-    return "eingeordnet"
+    return "lizenz" if state is not None and license_issue(row, state) else "eingeordnet"
 
 
 def today_local() -> date:
     return now_utc().date()
 
 
-def wanted_oids(db: Session) -> set[str]:
-    """Eingeordnete Konten, für die eine Lizenz gewollt ist (der Abgleich warnt dann nicht)."""
-    return set(
-        db.scalars(
-            select(LicAccount.oid).where(
-                LicAccount.kind_id.is_not(None), LicAccount.license_wanted.is_(True)
-            )
+def account_oids(db: Session) -> set[str]:
+    """Alle Konten aus dem letzten Abgleich; andere Mitglieder der Gruppen sind z. B. Gäste."""
+    return set(db.scalars(select(LicAccount.oid)))
+
+
+def planned_accounts(db: Session) -> dict[int, int]:
+    """Paket → wie viele eingeordnete Konten ohne Stelle es haben sollen."""
+    placed = placed_oids(db)
+    result: dict[int, int] = {}
+    for oid, package_id in db.execute(
+        select(LicAccount.oid, LicAccount.license_package_id).where(
+            LicAccount.kind_id.is_not(None), LicAccount.license_package_id.is_not(None)
         )
-    )
+    ).all():
+        if oid not in placed and package_id is not None:
+            result[package_id] = result.get(package_id, 0) + 1
+    return result
+
+
+def account_states(db: Session) -> dict[int, str]:
+    """Konto → Stand, für alle Konten ohne Stelle."""
+    today, state = today_local(), group_state(db)
+    return {row.id: status_of(row, today, state) for row in without_position(db)}
+
+
+def accounts_todo(db: Session) -> int:
+    """Konten ohne Stelle, die eine Entscheidung brauchen."""
+    return sum(1 for state in account_states(db).values() if state != "eingeordnet")
 
 
 def account_notifications(db: Session, settings: Settings, now: datetime) -> Iterable[Event]:
@@ -180,7 +270,7 @@ def account_notifications(db: Session, settings: Settings, now: datetime) -> Ite
         return
     today = now.date()
     for row in without_position(db):
-        state = status_of(row, today)
+        state = status_of(row, today, None)
         if state == "offen" and not row.baseline:
             yield Event(
                 kind=NOTIFY_KIND,
@@ -201,16 +291,14 @@ def account_tasks(db: Session, user: CurrentUser, settings: Settings) -> list[Ta
     """Offene und fällige Konten ohne Stelle für alle, die einordnen dürfen."""
     if not user.has_any_role(*EDIT_ROLES):
         return []
-    today = today_local()
-    states = [status_of(row, today) for row in without_position(db)]
-    todo = sum(1 for state in states if state in ("offen", "faellig"))
+    todo = accounts_todo(db)
     if not todo:
         return []
     return [
         TaskItem(
             module="Microsoft 365",
             area=MODULE_LABEL,
-            title=counted(todo, "Konto einer Stelle zuordnen", "Konten einer Stelle zuordnen"),
+            title=counted(todo, "Konto ohne Stelle klären", "Konten ohne Stelle klären"),
             subtitle="Konten in Entra ohne Stelle und ohne Kontingent",
             link=ACCOUNTS_LINK,
             count=todo,

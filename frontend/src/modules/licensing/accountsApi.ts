@@ -4,11 +4,12 @@ import type { BulkDone, BulkPreview } from "../../components/Bulk";
 /** Konten ohne Stelle: Konten in Entra ohne Stelle im Stellenplan und ohne Kontingent. */
 const BASE = "/api/licensing/accounts";
 
-export type AccountStatus = "offen" | "faellig" | "eingeordnet";
+export type AccountStatus = "offen" | "faellig" | "lizenz" | "eingeordnet";
 
 export const ACCOUNT_STATUS_LABELS: Record<AccountStatus, string> = {
   offen: "offen",
   faellig: "erneut prüfen",
+  lizenz: "Lizenz prüfen",
   eingeordnet: "eingeordnet",
 };
 
@@ -40,6 +41,11 @@ export interface Account {
   responsible_name: string;
   recheck_on: string | null;
   license_wanted: boolean;
+  /** Gewolltes Paket; ohne Paket bei `license_wanted` ist es noch zu wählen (Altbestand) */
+  license_package_id: number | null;
+  license_package_name: string;
+  /** Was an der Lizenz eines eingeordneten Kontos nicht passt; leer, wenn alles stimmt */
+  license_issue: "" | "ungewollt" | "fehlt" | "paket_offen";
   classified_at: string | null;
   classified_by: string;
   classified_by_oid: string | null;
@@ -51,6 +57,7 @@ export interface AccountList {
   can_edit: boolean;
   counts: Record<AccountStatus, number>;
   kinds: AccountKind[];
+  packages: { id: number; name: string }[];
   items: Account[];
 }
 
@@ -66,7 +73,8 @@ export interface ClassifyBody {
   reason: string;
   responsible_oid: string | null;
   recheck_on: string | null;
-  license_wanted: boolean;
+  /** Gewolltes Paket; null: keine Lizenz */
+  license_package_id: number | null;
 }
 
 export interface BulkClassifyBody {
@@ -74,7 +82,7 @@ export interface BulkClassifyBody {
   /** Feste Art; null: je Konto den Vorschlag übernehmen */
   kind_id: number | null;
   reason: string;
-  license_wanted: boolean;
+  license_package_id: number | null;
 }
 
 export interface KindBody {

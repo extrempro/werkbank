@@ -8,12 +8,21 @@ import { usagePercent } from "./api";
 export const NEARLY_FULL_PERCENT = 95;
 
 /** Balken „vergeben von Menge“. Als SVG, weil die Breite ohne Inline-Style gesetzt wird. */
-export function UsageBar({ assigned, quantity }: { assigned: number; quantity: number | null }) {
+export function UsageBar({
+  assigned,
+  quantity,
+  warnFrom = NEARLY_FULL_PERCENT,
+}: {
+  assigned: number;
+  quantity: number | null;
+  /** Ab wie viel Prozent der Balken warnt. */
+  warnFrom?: number;
+}) {
   const percent = usagePercent(assigned, quantity);
   if (percent === null) {
     return null;
   }
-  const over = percent >= NEARLY_FULL_PERCENT;
+  const over = percent >= warnFrom;
   return (
     <svg
       className="budget-track software-track"

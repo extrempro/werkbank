@@ -265,6 +265,7 @@ import { ScrollTop } from "./ScrollTop";
 import { loadNavPrefs, recordVisit } from "../navPrefs";
 import { AccountMenu, ACCOUNT_PATH } from "./nav/AccountMenu";
 import { AreaBar } from "./nav/AreaBar";
+import { PageTabsContext, pageTabs } from "./PageTabs";
 import { MobileNav } from "./nav/MobileNav";
 import { QuickSearch } from "./nav/QuickSearch";
 import { SideMenu } from "./nav/SideMenu";
@@ -424,15 +425,26 @@ export function Layout({ me }: LayoutProps) {
   }, []);
 
   // Zähler in der Navigation: Aufgaben, die auf genau diese Seite führen; bei „Start“ alle.
-  const badgeFor = (target: string): number =>
-    target === "/"
-      ? taskCount
-      : (tasks ?? [])
-          .filter((task) => task.link === target)
-          .reduce((sum, task) => sum + task.count, 0);
+  const tasksOn = (target: string): number =>
+    (tasks ?? [])
+      .filter(
+        (task) =>
+          task.link === target ||
+          // Wer auch den IT-Bestand pflegt, bekommt die Aufgabe dort; der Reiter zählt sie auch
+          (target === LICENSING_MERGE_PATH && task.link === INVENTORY_MERGE_PATH),
+      )
+      .reduce((sum, task) => sum + task.count, 0);
   // Geprüft wird gegen alle Seiten; angezeigt werden nur die des gewählten Bereichs.
   const areas = areasFor(navRoles, navProjects);
   const items = allNavItems(areas.flatMap((area) => area.groups));
+  // Ein Menüpunkt mit weiteren Seiten zählt deren Aufgaben mit.
+  const badgeFor = (target: string): number =>
+    target === "/"
+      ? taskCount
+      : [target, ...(items.find((item) => item.path === target)?.pages ?? []).map((p) => p.path)]
+          .map(tasksOn)
+          .reduce((sum, count) => sum + count, 0);
+  const tabs = pageTabs(items, path, tasksOn);
   const currentArea = areaForPath(areas, path);
   // Punkt in der Bereichsleiste: Es gibt Aufgaben auf einer Seite des Bereichs (nicht bei Start).
   const hasOpen = (area: NavArea): boolean =>
@@ -650,7 +662,11 @@ export function Layout({ me }: LayoutProps) {
   } else if (path === LICENSING_QUOTAS_PATH && current) {
     page = <LicenseQuotasPage />;
   } else if (path === LICENSING_ACCOUNTS_PATH && current) {
-    page = <LicenseAccountsPage />;
+    page = (
+      <LicenseAccountsPage
+        accountsOnly={!items.some((item) => item.path === LICENSING_DEVIATIONS_PATH)}
+      />
+    );
   } else if (path === LICENSING_SETTINGS_PATH && current) {
     page = <LicensingSettingsPage />;
   } else if (path === LICENSING_MERGE_PATH && current) {
@@ -1053,7 +1069,7 @@ export function Layout({ me }: LayoutProps) {
             )}
           </div>
           <main id="inhalt" className="app-main" tabIndex={-1}>
-            {page}
+            <PageTabsContext.Provider value={{ path, tabs }}>{page}</PageTabsContext.Provider>
             {(pin || helpLink) && (
               <TitlePin containerId="inhalt" path={path} pin={pin} help={helpLink} />
             )}

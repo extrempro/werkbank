@@ -7,6 +7,19 @@ export interface NavItem {
   icon: IconName;
   /** Kurzer Zusatz klein hinter dem Namen, z. B. „pausiert“ bei einem Projekt. */
   detail?: string;
+  /**
+   * Weitere Seiten, die zu diesem Menüpunkt gehören, aber nicht im Menü stehen. Sie sind über
+   * Schnellsuche, Anheften und Links erreichbar; der Menüpunkt bleibt auf ihnen hervorgehoben
+   * und zählt ihre Aufgaben mit.
+   */
+  pages?: readonly NavItem[];
+  /**
+   * Gesetzt: Die Seite zeigt eine Reiterleiste über sich selbst (unter diesem Namen) und ihre
+   * `pages` (siehe `components/PageTabs`).
+   */
+  tab?: string;
+  /** Als Reiter nur zeigen, solange etwas offen ist (oder die Seite selbst offen ist). */
+  whenOpen?: boolean;
 }
 
 /** Ein Projekt im Menü (aus der Projektliste vom Server, nur sichtbare Projekte). */
@@ -259,60 +272,79 @@ export function areasFor(
       });
     }
     // Konten ohne Stelle: auch IT-Admins (ordnen mit ein), ohne den Rest der Lizenzverwaltung
-    const accountEditor = roles.includes(LICENSE_MANAGER) || roles.includes(ADMIN);
-    const accountItems = [
-      { path: LICENSING_ACCOUNTS_PATH, label: "Konten ohne Stelle", icon: "benutzer" as const },
-      ...(accountEditor
-        ? [
-            {
-              path: LICENSING_SETTINGS_PATH,
-              label: "Einstellungen",
-              icon: "einstellungen" as const,
-            },
-          ]
-        : []),
-    ];
+    const manager = roles.includes(LICENSE_MANAGER);
+    const kindsItem: NavItem = {
+      path: LICENSING_SETTINGS_PATH,
+      label: "Kontoarten",
+      icon: "einstellungen",
+    };
     if (hasAny(roles, LICENSE_ROLES)) {
       groups.push({
         title: "Lizenzverwaltung",
         items: [
-          { path: LICENSING_PATH, label: "Übersicht", icon: "uebersicht" },
+          {
+            path: LICENSING_PATH,
+            label: "Übersicht",
+            icon: "uebersicht",
+            pages: [{ path: LICENSES_PATH, label: "Gekaufte Lizenzen", icon: "lizenzen" }],
+          },
+          {
+            path: LICENSING_DEVIATIONS_PATH,
+            label: "Zu klären",
+            icon: "vorgaenge",
+            tab: "Abgleich mit Entra",
+            pages: [
+              { path: LICENSING_ACCOUNTS_PATH, label: "Konten ohne Stelle", icon: "benutzer" },
+              ...(manager
+                ? [
+                    {
+                      path: LICENSING_CASES_PATH,
+                      label: "Vorgänge",
+                      icon: "vorgaenge" as const,
+                      whenOpen: true,
+                    },
+                    {
+                      path: LICENSING_MERGE_PATH,
+                      label: "Zusammenführung prüfen",
+                      icon: "stellen" as const,
+                      whenOpen: true,
+                    },
+                  ]
+                : []),
+            ],
+          },
           { path: LICENSING_POSITIONS_PATH, label: "Stellen", icon: "benutzer" },
           { path: LICENSING_QUOTAS_PATH, label: "Kontingente", icon: "statistik" },
-          { path: LICENSING_DEVIATIONS_PATH, label: "Abgleich mit Entra", icon: "aenderungen" },
-          { path: LICENSING_PACKAGES_PATH, label: "Pakete", icon: "lizenzen" },
-          { path: LICENSES_PATH, label: "Gekaufte Lizenzen", icon: "lizenzen" },
-          ...(roles.includes(LICENSE_MANAGER)
-            ? [{ path: LICENSING_CASES_PATH, label: "Vorgänge", icon: "vorgaenge" as const }]
-            : []),
-          accountItems[0]!,
           // Mit Rechten im IT-Bestand stehen die Austritte dort
           ...(hasAny(roles, [...INVENTORY_ROLES, ...SOFTWARE_ROLES]) ? [] : [exitsItem]),
         ],
       });
       // Seltenes in eine eingeklappte Gruppe wie im IT-Bestand, damit das Menü kurz bleibt
-      const rare = [
-        ...(roles.includes(LICENSE_MANAGER)
-          ? [
-              {
-                path: LICENSING_IMPORT_PATH,
-                label: "Abgleich Personalliste",
-                icon: "import" as const,
-              },
-              {
-                path: LICENSING_MERGE_PATH,
-                label: "Zusammenführung prüfen",
-                icon: "stellen" as const,
-              },
-            ]
-          : []),
-        ...accountItems.slice(1),
-      ];
-      if (rare.length > 0) {
-        groups.push({ title: "Lizenzen verwalten", collapsed: true, items: rare });
-      }
+      groups.push({
+        title: "Lizenzen einrichten",
+        collapsed: true,
+        items: [
+          { path: LICENSING_PACKAGES_PATH, label: "Pakete", icon: "lizenzen" },
+          ...(manager
+            ? [
+                {
+                  path: LICENSING_IMPORT_PATH,
+                  label: "Abgleich Personalliste",
+                  icon: "import" as const,
+                },
+              ]
+            : []),
+          ...(manager || roles.includes(ADMIN) ? [kindsItem] : []),
+        ],
+      });
     } else if (roles.includes(ADMIN)) {
-      groups.push({ title: "Lizenzverwaltung", items: accountItems });
+      groups.push({
+        title: "Lizenzverwaltung",
+        items: [
+          { path: LICENSING_ACCOUNTS_PATH, label: "Zu klären", icon: "vorgaenge" },
+          kindsItem,
+        ],
+      });
     }
     // Der Lizenz-Verwalter sieht den Tenant ohne Zertifikate und Secrets.
     if (hasAny(roles, [TENANT_READER, LICENSE_MANAGER])) {
@@ -714,8 +746,9 @@ export function navigationFor(roles: readonly string[]): NavGroup[] {
   return areasFor(roles).flatMap((area) => area.groups);
 }
 
+/** Alle Seiten einer Navigation: die Menüpunkte und ihre weiteren Seiten. */
 export function allNavItems(groups: readonly NavGroup[]): NavItem[] {
-  return groups.flatMap((group) => group.items);
+  return groups.flatMap((group) => group.items.flatMap((item) => [item, ...(item.pages ?? [])]));
 }
 
 /**
@@ -730,7 +763,8 @@ export function activeNavPath(items: readonly NavItem[], path: string): string |
       best = item.path;
     }
   }
-  return best;
+  // Seiten ohne eigenen Menüpunkt gehören zu dem, unter dem sie hängen
+  return items.find((item) => item.pages?.some((page) => page.path === best))?.path ?? best;
 }
 
 /** Bereich, zu dem ein Pfad gehört. Unbekannte Pfade (Konto, Neuigkeiten) zählen zum ersten. */
@@ -749,7 +783,9 @@ export interface NavEntry {
 
 export function navEntries(areas: readonly NavArea[]): NavEntry[] {
   return areas.flatMap((area) =>
-    area.groups.flatMap((group) => group.items.map((item) => ({ item, area, group: group.title }))),
+    area.groups.flatMap((group) =>
+      allNavItems([group]).map((item) => ({ item, area, group: group.title })),
+    ),
   );
 }
 
@@ -780,7 +816,9 @@ export function searchPages(areas: readonly NavArea[], query: string, limit = 12
   const scored: { entry: NavEntry; score: number; index: number }[] = [];
   navEntries(areas).forEach((entry, index) => {
     const label = fold(entry.item.label);
-    const context = fold(`${entry.group ?? ""} ${entry.area.label} ${entry.area.short}`);
+    const context = fold(
+      `${entry.item.tab ?? ""} ${entry.group ?? ""} ${entry.area.label} ${entry.area.short}`,
+    );
     let score = 0;
     for (const word of words) {
       if (label.startsWith(word) || label.includes(` ${word}`)) {

@@ -42,6 +42,7 @@ import {
   useLeavingDevices,
 } from "../inventory/PersonDevices";
 import { PersonPicker } from "../inventory/PersonPicker";
+import { PlacesHint } from "./PlacesHint";
 import { replaceParams } from "../monitoring/fortigate/params";
 import {
   applyPositionBulk,
@@ -420,6 +421,7 @@ function PositionEditor({
               set("person", next ? { oid: next.oid, name: next.name, upn: next.upn } : null)
             }
           />
+          {form.person?.oid !== before && <PlacesHint person={form.person} positionId={id} />}
           {!form.person && (
             <Field
               label="Name ohne Konto in Entra"
