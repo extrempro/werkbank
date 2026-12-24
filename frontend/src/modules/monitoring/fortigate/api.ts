@@ -1,4 +1,4 @@
-import { deleteJson, getJson, postJson, putJson } from "../../../api";
+import { deleteJson, getJson, jsonBody, postJson, putJson } from "../../../api";
 
 /* IT-Monitoring › FortiGate (nur lesend) und Verwaltung › FortiGate. */
 
@@ -254,7 +254,7 @@ export async function downloadCleanupList(
     method: "POST",
     credentials: "same-origin",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
+    body: jsonBody({
       items,
       disabled: filter.disabled,
       groups: filter.groups,

@@ -6,6 +6,7 @@ Lizenzgruppen (Stand des letzten Abrufs) verglichen. Abweichungen:
 - ``nur_liste``: steht in der Liste, ist aber in keiner Lizenzgruppe des Kontingents
 - ``nur_gruppe``: ist in einer Lizenzgruppe, steht aber nicht in der Liste
 - ``deaktiviert``: steht in der Liste, das Konto ist in Entra deaktiviert
+- ``gast``: steht in der Liste von Hand, das Konto ist in Entra kein Mitglied, sondern Gast
 
 „Bewusst so lassen“ (SoftwareDecision) nimmt eine Abweichung aus den offenen. Ohne Lizenzgruppe
 gibt es keine Abweichungen der ersten beiden Arten, ebenso wenn sich eine Lizenzgruppe des
@@ -33,6 +34,7 @@ KINDS: dict[str, str] = {
     "nur_liste": "fehlt in der Gruppe",
     "nur_gruppe": "nur in der Gruppe",
     "deaktiviert": "Konto deaktiviert",
+    "gast": "Konto ist Gast",
 }
 
 # Stand des Abgleichs je Kontingent
@@ -164,6 +166,8 @@ def mismatches(db: Session, software_ids: list[int] | None = None) -> list[Misma
         for oid, user in listed.items():
             if user.entra_state == "deaktiviert":
                 add(quota, oid, user.name, user.upn, "deaktiviert", [])
+            if not follows and user.entra_state == "gast":
+                add(quota, oid, user.name, user.upn, "gast", [])
             if not follows and entry.state == COMPARE_OK and oid not in entry.members:
                 add(quota, oid, user.name, user.upn, "nur_liste", group_names)
         for oid, (member, names) in entry.members.items():

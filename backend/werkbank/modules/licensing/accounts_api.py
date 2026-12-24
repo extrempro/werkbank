@@ -368,6 +368,8 @@ def _summary(
 def classify_account(
     request: Request, account_id: AccountId, body: ClassifyIn, user: Editor, db: DbDep
 ) -> AccountOut:
+    # Erst das Paket, dann das Konto: gleiche Reihenfolge wie beim Löschen eines Pakets
+    pack = _wanted_package(db, body.license_package_id)
     row = _open_account(db, account_id, body.seen)
     kind = _kind(db, body.kind_id)
     if body.recheck_on is not None and body.recheck_on <= today_local():
@@ -375,7 +377,6 @@ def classify_account(
             status_code=422, detail="„Erneut prüfen am“ muss in der Zukunft liegen."
         )
     responsible = _responsible(db, body.responsible_oid, row.responsible_oid)
-    pack = _wanted_package(db, body.license_package_id)
     _classify(row, kind, body.reason, responsible, body.recheck_on, pack, user)
     _event(
         db,
@@ -556,6 +557,8 @@ def bulk_preview(body: BulkClassify, user: Editor, db: DbDep) -> BulkPreview:
 
 @router.post("/bulk/apply")
 def bulk_apply(request: Request, body: BulkClassify, user: Editor, db: DbDep) -> BulkResult:
+    # Erst das Paket, dann die Konten: gleiche Reihenfolge wie beim Löschen eines Pakets
+    _wanted_package(db, body.license_package_id)
     # Erst sperren, dann planen: Eine gleichzeitige Einordnung ist danach fertig und zu sehen
     db.scalars(
         select(LicAccount)
