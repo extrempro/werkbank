@@ -8,7 +8,7 @@ Einzelheiten ändern.
 """
 
 from collections import Counter
-from collections.abc import Iterable
+from collections.abc import Collection, Iterable
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Annotated, Literal
@@ -16,6 +16,7 @@ from typing import Annotated, Literal
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import select
+from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import Session
 
 from werkbank.core.bulk import MAX_DB_ID, BulkId, BulkResult
@@ -24,7 +25,7 @@ from werkbank.core.roles import Role
 from werkbank.core.sessions import CurrentUser, now_utc
 from werkbank.core.xlsx import XLSX_TYPE, Cell, Sheet, workbook
 from werkbank.modules.inventory.models import InventoryDepartment
-from werkbank.modules.inventory.personnel_list import KEEP
+from werkbank.modules.inventory.person_change import lock_changes
 from werkbank.modules.licensing.accounts import planned_accounts
 from werkbank.modules.licensing.api import _audit, _event, line, packages_label
 from werkbank.modules.licensing.deviations import (
@@ -297,6 +298,15 @@ def list_deviations(user: Reader, db: DbDep) -> DeviationListOut:
     )
 
 
+def _hold(db: Session) -> None:
+    """Zuerst aufrufen, vor jedem Lesen: Ein gleichzeitiger Personenwechsel, eine zweite Korrektur
+    oder das Löschen eines Pakets ist danach fertig und zu sehen, oder wartet auf diese."""
+    lock_changes(db)
+    db.scalars(
+        select(LicPackage).order_by(LicPackage.id).with_for_update(read=True, key_share=True)
+    ).all()
+
+
 def _find(db: Session, key: str) -> Deviation:
     for item in compute(db, include_accepted=True):
         if item.key == key:
@@ -421,7 +431,17 @@ def export_deviations(
 @router.post("/fix")
 def fix(request: Request, body: FixIn, user: Manager, db: DbDep) -> DeviationOut:
     """Korrigiert den Plan der Stelle, wie in der Liste angeboten."""
+    _hold(db)
     item = _find(db, body.key)
+    if item.position_id is not None:
+        # Auch die Stelle selbst: Eine Mehrfachänderung der Pakete ist danach fertig und zu sehen
+        db.scalar(
+            select(LicPosition.id)
+            .where(LicPosition.id == item.position_id)
+            .with_for_update(key_share=True)
+        )
+        db.expire_all()
+        item = _find(db, body.key)
     ctx = context(db)
     chosen = dict(_fixes(ctx, item)).get(body.action)
     if chosen is not None and (
@@ -436,8 +456,7 @@ def fix(request: Request, body: FixIn, user: Manager, db: DbDep) -> DeviationOut
         return _leave_quota(request, user, db, item)
     if chosen is None or item.position_id is None:
         raise HTTPException(status_code=422, detail="Diese Korrektur passt nicht zur Abweichung.")
-    # Festhalten, damit die Stelle nicht gleichzeitig gelöscht wird
-    position = db.get(LicPosition, item.position_id, with_for_update=KEEP, populate_existing=True)
+    position = db.get(LicPosition, item.position_id)
     if position is None:
         raise HTTPException(status_code=404, detail="Die Stelle gibt es nicht mehr.")
     before = packages_label(position.packages) or "keine Lizenz"
@@ -460,6 +479,8 @@ def fix(request: Request, body: FixIn, user: Manager, db: DbDep) -> DeviationOut
 
 class AcceptIn(BaseModel):
     key: str = Field(min_length=1, max_length=200)
+    # Einzelheiten, die die Person vor sich hatte: Nur dieser Stand wird so gelassen
+    detail: str = Field(max_length=5000)
     reason: str = Field(min_length=1, max_length=300)
 
     @field_validator("reason")
@@ -472,24 +493,48 @@ class AcceptIn(BaseModel):
 
 
 def _seen(db: Session, item: Deviation) -> LicDeviationSeen:
-    row = db.get(LicDeviationSeen, item.key)
-    if row is None:
-        now = now_utc()
-        row = LicDeviationSeen(key=item.key, first_seen=now, last_seen=now, baseline=False)
-        db.add(row)
-    return row
+    now = now_utc()
+    # Der stündliche Abgleich kann denselben Eintrag gerade anlegen
+    db.execute(
+        pg_insert(LicDeviationSeen)
+        .values(key=item.key, first_seen=now, last_seen=now, baseline=False)
+        .on_conflict_do_nothing()
+    )
+    return db.scalars(
+        select(LicDeviationSeen)
+        .where(LicDeviationSeen.key == item.key)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    ).one()
+
+
+def _trace(item: Deviation) -> dict[str, object]:
+    """Worum es im Protokoll geht: nur Nummern, keine Namen."""
+    found = {
+        "art": item.kind,
+        "stelle": item.position_id,
+        "kontingent": item.quota_id,
+        "paket": item.package_id,
+    }
+    return {key: value for key, value in found.items() if value is not None}
 
 
 @router.post("/accept")
 def accept(request: Request, body: AcceptIn, user: Manager, db: DbDep) -> DeviationOut:
     """Bewusst so lassen: ausgeblendet, bis sich die Einzelheiten ändern."""
+    _hold(db)
     item = _find(db, body.key)
+    if body.detail != item.detail:
+        raise HTTPException(
+            status_code=409,
+            detail="Der Stand hat sich inzwischen geändert. Lade die Liste neu und prüfe noch mal.",
+        )
     row = _seen(db, item)
     row.accepted_at = now_utc()
     row.accepted_by = user.display_name
     row.accepted_reason = body.reason
     row.accepted_detail = item.detail[:500]
-    _audit(db, request, user, "abweichung_so_gelassen", "abweichung", item.kind, None)
+    _audit(db, request, user, "abweichung_so_gelassen", "abweichung", item.kind, _trace(item))
     db.commit()
     seen = {entry.key: entry for entry in db.scalars(select(LicDeviationSeen))}
     return _out(context(db), item, seen, True)
@@ -502,13 +547,14 @@ class ReopenIn(BaseModel):
 @router.post("/reopen")
 def reopen(request: Request, body: ReopenIn, user: Manager, db: DbDep) -> DeviationOut:
     """„So lassen“ zurücknehmen."""
+    _hold(db)
     item = _find(db, body.key)
     row = _seen(db, item)
     row.accepted_at = None
     row.accepted_by = ""
     row.accepted_reason = ""
     row.accepted_detail = ""
-    _audit(db, request, user, "abweichung_wieder_offen", "abweichung", item.kind, None)
+    _audit(db, request, user, "abweichung_wieder_offen", "abweichung", item.kind, _trace(item))
     db.commit()
     seen = {entry.key: entry for entry in db.scalars(select(LicDeviationSeen))}
     return _out(context(db), item, seen, False)
@@ -521,6 +567,7 @@ MAX_ADOPT = 500
 # Abweichungen, bei denen die Person in Gruppen ist, die der Plan nicht kennt
 ADOPTABLE = {"anderes_paket", "ohne_plan", "ungeplant"}
 SEVERAL_BASIS = "In Entra in mehreren Basispaketen, geplant sein darf nur eines"
+PARTLY_ACCEPTED = "An dieser Stelle ist etwas bewusst so gelassen"
 SEVERAL_PLACES = "Steht auf mehreren Stellen oder Kontingenten"
 NOT_ADOPTABLE = {
     "nicht_in_gruppe": "In keiner weiteren Lizenzgruppe, es gibt nichts zu übernehmen",
@@ -629,16 +676,22 @@ def _places(db: Session, ctx: Context) -> dict[str, int]:
 
 
 def _adoptable(
-    db: Session, ctx: Context, items: list[Deviation]
+    db: Session, ctx: Context, deviations: list[Deviation], wanted: Collection[str] | None = None
 ) -> tuple[dict[int, LicPosition], list[AdoptBlocked]]:
     """Stellen, deren Plan sich anpassen lässt (je Stelle einmal, auch bei mehreren
-    Abweichungen), und was nicht geht mit Grund."""
+    Abweichungen), und was nicht geht mit Grund. `deviations` sind alle, `wanted` die gewählten."""
     seen = {row.key: row for row in db.scalars(select(LicDeviationSeen))}
+    # Übernommen wird der ganze Plan einer Stelle; eine begründete Ausnahme ginge dabei verloren
+    kept = {item.position_id for item in deviations if is_accepted(item, seen)} - {None}
     places = _places(db, ctx)
     found: dict[int, LicPosition] = {}
     blocked: dict[tuple[str, str], AdoptBlocked] = {}
-    for item in items:
+    for item in deviations:
+        if wanted is not None and item.key not in wanted:
+            continue
         reason = _adopt_blocker(ctx, item, places, is_accepted(item, seen))
+        if reason is None and item.position_id in kept:
+            reason = PARTLY_ACCEPTED
         if reason is None and item.position_id is not None:
             found[item.position_id] = ctx.positions[item.position_id]
         elif reason is not None:
@@ -679,9 +732,9 @@ def _license_change(db: Session, ctx: Context, positions: list[LicPosition]) -> 
 def adopt_preview(body: AdoptPreviewIn, user: Manager, db: DbDep) -> AdoptPreview:
     """Was das Übernehmen der Gruppen aus Entra ändern würde, je Stelle; ändert nichts."""
     wanted = set(body.keys)
-    items = [item for item in compute(db, include_accepted=True) if item.key in wanted]
+    deviations = compute(db, include_accepted=True)
     ctx = context(db)
-    found, blocked = _adoptable(db, ctx, items)
+    found, blocked = _adoptable(db, ctx, deviations, wanted)
     lines = []
     for position in found.values():
         after = _adopted(ctx, position)
@@ -707,7 +760,7 @@ def adopt_preview(body: AdoptPreviewIn, user: Manager, db: DbDep) -> AdoptPrevie
         lines=lines,
         blocked=sorted(blocked, key=lambda row: (row.reason, row.subject.lower())),
         licenses=_license_change(db, ctx, [row for row in found.values() if row.id not in skip]),
-        gone=len(wanted - {item.key for item in items}),
+        gone=len(wanted - {item.key for item in deviations}),
     )
 
 
@@ -717,6 +770,7 @@ def adopt(request: Request, body: AdoptIn, user: Manager, db: DbDep) -> BulkResu
     noch genau so ist wie in der Vorschau; der Rest wird übersprungen und gezählt."""
     wanted = {item.position_id: item for item in body.items}
     # Festhalten, bevor gerechnet wird: Zwei gleichzeitige Übernahmen laufen nacheinander
+    _hold(db)
     db.scalars(
         select(LicPosition)
         .where(LicPosition.id.in_(wanted))
@@ -727,7 +781,7 @@ def adopt(request: Request, body: AdoptIn, user: Manager, db: DbDep) -> BulkResu
     items = [item for item in compute(db, include_accepted=True) if item.position_id in wanted]
     ctx = context(db)
     found, _ = _adoptable(db, ctx, items)
-    changed = 0
+    changed: list[int] = []
     for position_id, item in sorted(wanted.items()):
         position = found.get(position_id)
         if position is None or position.person_oid != item.person_oid:
@@ -746,8 +800,8 @@ def adopt(request: Request, body: AdoptIn, user: Manager, db: DbDep) -> BulkResu
             f"Lizenz geplant (Abgleich, mehrere Stellen): {before} → "
             f"{packages_label(position.packages)}",
         )
-        changed += 1
-    skipped = len(wanted) - changed
+        changed.append(position_id)
+    skipped = len(wanted) - len(changed)
     _audit(
         db,
         request,
@@ -755,7 +809,7 @@ def adopt(request: Request, body: AdoptIn, user: Manager, db: DbDep) -> BulkResu
         "abweichungen_uebernommen",
         "stelle",
         "mehrere",
-        {"stellen": changed, "uebersprungen": skipped},
+        {"stellen": len(changed), "uebersprungen": skipped, "stellen_ids": changed},
     )
     db.commit()
-    return BulkResult(affected=changed, unchanged=0, skipped=skipped)
+    return BulkResult(affected=len(changed), unchanged=0, skipped=skipped)

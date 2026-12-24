@@ -369,15 +369,38 @@ def test_bulk_responsible_and_recheck(db: Session, directory: Directory) -> None
     newer = later + timedelta(days=1)
     assert apply({"recheck_on": newer.isoformat()})["affected"] == 1
     assert (row.responsible_oid, row.recheck_on) == (INA, newer)
-    # Vergangenes Datum und unbekannte Person: abgelehnt, schon in der Vorschau
+    # Wer zuständig ist, steht im Verlauf
+    texts = [event["text"] for event in api.get(f"{BASE}/{row.id}/events").json()]
+    assert f"zuständig {row.responsible_name}" in texts[0]
+    # Vergangenes Datum, unbekannte und deaktivierte Person: abgelehnt, schon in der Vorschau
     invalid: list[dict[str, object]] = [
         {"recheck_on": today_local().isoformat()},
         {"responsible_oid": "99999999-9999-9999-9999-999999999999"},
+        {"responsible_oid": SVC},
     ]
+    service = db.scalars(select(LicAccount).where(LicAccount.oid == SVC)).one()
+    service.enabled = False
+    db.commit()
     for extra in invalid:
         for step in ("preview", "apply"):
             response = api.post(f"{BASE}/bulk/{step}", json={**base, **extra}, headers=HEADERS)
             assert response.status_code == 422, (extra, step)
+
+
+@pytest.mark.db
+def test_bulk_only_shown_suggestion(db: Session, directory: Directory) -> None:
+    """Passt der angezeigte Vorschlag nicht mehr, wird das Konto übersprungen."""
+    api = client(["Werkbank.Admin"], directory)
+    api.post(f"{BASE}/refresh", headers=HEADERS)
+    row = db.scalars(select(LicAccount).where(LicAccount.oid == SVC)).one()
+    body: dict[str, object] = {"ids": [row.id], "reason": "Nach Vorschlag"}
+    stale = {**body, "suggested": {row.id: kind_id(db, "Sonstiges")}}
+    preview = api.post(f"{BASE}/bulk/preview", json=stale, headers=HEADERS).json()
+    assert preview["affected"] == 0
+    assert "Vorschlag inzwischen geändert" in [row["reason"] for row in preview["groups"]]
+    assert api.post(f"{BASE}/bulk/apply", json=stale, headers=HEADERS).json()["affected"] == 0
+    shown = {**body, "suggested": {row.id: kind_id(db, "Dienstkonto")}}
+    assert api.post(f"{BASE}/bulk/apply", json=shown, headers=HEADERS).json()["affected"] == 1
 
 
 @pytest.mark.db

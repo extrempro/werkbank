@@ -327,8 +327,9 @@ export const fixDeviation = (item: Deviation, fix: DeviationFix): Promise<Deviat
     after: fix.after,
     quota_id: item.quota_id,
   });
-export const acceptDeviation = (key: string, reason: string): Promise<Deviation> =>
-  postJson(`${BASE}/deviations/accept`, { key, reason });
+export const acceptDeviation = (item: Deviation, reason: string): Promise<Deviation> =>
+  // `detail`: nur der angezeigte Stand wird so gelassen
+  postJson(`${BASE}/deviations/accept`, { key: item.key, detail: item.detail, reason });
 export const reopenDeviation = (key: string): Promise<Deviation> =>
   postJson(`${BASE}/deviations/reopen`, { key });
 

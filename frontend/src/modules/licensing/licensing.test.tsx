@@ -739,6 +739,7 @@ describe("Abgleich", () => {
     await screen.findByText("Bewusst so gelassen.");
     expect(calls.find((call) => call.url.endsWith("/deviations/accept"))?.body).toEqual({
       key: "ohne_stelle:x",
+      detail: "In E3 full",
       reason: "Externer Dienstleister",
     });
   });

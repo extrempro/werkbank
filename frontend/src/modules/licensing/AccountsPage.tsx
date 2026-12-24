@@ -604,6 +604,11 @@ export function AccountsPage({
                     .filter((item) => selection.ids.includes(item.id))
                     .map((item) => [item.id, item.classified_at]),
                 ),
+                suggested: Object.fromEntries(
+                  items
+                    .filter((item) => selection.ids.includes(item.id) && item.kind_id === null)
+                    .map((item) => [item.id, item.suggestion?.kind_id ?? null]),
+                ),
               },
               {
                 title: `${noun(selection.count)} einordnen?`,

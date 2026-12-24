@@ -18,6 +18,8 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 ### Behoben
 
 - **Abgleich mit Entra:** „Gruppen aus Entra übernehmen“ plante ein Paket doppelt, wenn es schon auf einer anderen Stelle oder in einem Kontingent der Person stand.
+- **Abgleich mit Entra:** Korrigieren und „Bewusst so lassen“ gelten nur noch für den Stand, der angezeigt war; gleichzeitige Änderungen an derselben Stelle laufen nacheinander.
+- **Konten ohne Stelle:** Der Verlauf nennt die zuständige Person; deaktivierte Konten lassen sich nicht neu als zuständig eintragen.
 - Meldungen („Gespeichert“, Fehler) lagen hinter offenen Fenstern.
 
 ### Sicherheit

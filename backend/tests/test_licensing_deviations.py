@@ -3,6 +3,7 @@
 import io
 import zipfile
 from collections.abc import Iterator
+from concurrent.futures import ThreadPoolExecutor
 from typing import Any
 
 import pytest
@@ -26,8 +27,14 @@ from tests.test_licensing import db as licensing_db  # noqa: F401
 from tests.test_licensing import manager as licensing_manager  # noqa: F401
 from tests.test_m365_api import client_for
 from werkbank.core.models import AuditLog
+from werkbank.modules.inventory.person_change import lock_changes
 from werkbank.modules.licensing.entra import GroupInfo, Member
-from werkbank.modules.licensing.models import LicDeviationSeen, LicPosition, LicPositionEvent
+from werkbank.modules.licensing.models import (
+    LicDeviationSeen,
+    LicPackage,
+    LicPosition,
+    LicPositionEvent,
+)
 
 INA = Member(PERSON, "Ina Beispiel", "ina@example.com", "Ina", "Beispiel", True)
 
@@ -135,15 +142,17 @@ def test_context_fix_and_accept(manager: tuple[TestClient, FakeDirectory], db: S
     )
     # Bewusst so lassen: aus Übersicht und Liste „offen“ raus, bis sich etwas ändert
     key = _entries(client)["nicht_in_gruppe"]["key"]
-    assert (
-        client.post(
-            f"{BASE}/deviations/accept", json={"key": key, "reason": " "}, headers=HEADERS
-        ).status_code
-        == 422
-    )
+    detail = _entries(client)["nicht_in_gruppe"]["detail"]
+    for body, code in (
+        ({"key": key, "detail": detail, "reason": " "}, 422),
+        # Nur der Stand, den die Person gesehen hat
+        ({"key": key, "detail": "früherer Stand", "reason": "ok"}, 409),
+    ):
+        response = client.post(f"{BASE}/deviations/accept", json=body, headers=HEADERS)
+        assert response.status_code == code
     kept = client.post(
         f"{BASE}/deviations/accept",
-        json={"key": key, "reason": "Kommt nächste Woche"},
+        json={"key": key, "detail": detail, "reason": "Kommt nächste Woche"},
         headers=HEADERS,
     ).json()
     assert kept["accepted"] and kept["accepted_reason"] == "Kommt nächste Woche"
@@ -160,7 +169,7 @@ def test_context_fix_and_accept(manager: tuple[TestClient, FakeDirectory], db: S
     # Zurücknehmen
     client.post(
         f"{BASE}/deviations/accept",
-        json={"key": key, "reason": "Kommt nächste Woche"},
+        json={"key": key, "detail": detail, "reason": "Kommt nächste Woche"},
         headers=HEADERS,
     )
     reopened = client.post(f"{BASE}/deviations/reopen", json={"key": key}, headers=HEADERS).json()
@@ -268,7 +277,7 @@ def test_deviation_rights(db: Session) -> None:
     assert reader.get(f"{BASE}/deviations").status_code == 200
     for path, body in (
         ("/deviations/fix", {"key": "x", "action": "plan_leeren"}),
-        ("/deviations/accept", {"key": "x", "reason": "y"}),
+        ("/deviations/accept", {"key": "x", "detail": "", "reason": "y"}),
         ("/deviations/reopen", {"key": "x"}),
         ("/deviations/adopt/preview", {"keys": ["x"]}),
         ("/deviations/adopt", {"items": []}),
@@ -336,6 +345,14 @@ def _adopt_setup(
 
 def _keys(client: TestClient) -> list[str]:
     return [entry["key"] for entry in client.get(f"{BASE}/deviations").json()["entries"]]
+
+
+def _accept(client: TestClient, key: str) -> None:
+    entries = client.get(f"{BASE}/deviations").json()["entries"]
+    detail = next(entry["detail"] for entry in entries if entry["key"] == key)
+    body = {"key": key, "detail": detail, "reason": "Bleibt vorerst so"}
+    done = client.post(f"{BASE}/deviations/accept", json=body, headers=HEADERS)
+    assert done.status_code == 200, done.text
 
 
 def _preview(client: TestClient, keys: list[str], skip: list[int] | None = None) -> dict[str, Any]:
@@ -411,7 +428,11 @@ def test_adopt_groups_for_several(manager: tuple[TestClient, FakeDirectory], db:
         .where(AuditLog.action == "lizenzen.abweichungen_uebernommen")
         .order_by(AuditLog.id.desc())
     ).first()
-    assert audit is not None and audit.details == {"stellen": 2, "uebersprungen": 1}
+    assert audit is not None and audit.details == {
+        "stellen": 2,
+        "uebersprungen": 1,
+        "stellen_ids": sorted([stellen["Anna"], stellen["Bert"]]),
+    }
     # Noch einmal: Es gibt nichts mehr zu tun
     again = client.post(f"{BASE}/deviations/adopt", json={"items": items}, headers=HEADERS)
     assert again.json()["affected"] == 0
@@ -450,7 +471,7 @@ def test_adopt_only_what_was_shown(manager: tuple[TestClient, FakeDirectory], db
         assert done.status_code == 200 and done.json()["affected"] == 0, item
     # Bewusst so gelassen: nicht nebenbei mitnehmen
     key = next(key for key in _keys(client) if key.startswith(f"anderes_paket:{stellen['Anna']}:"))
-    client.post(f"{BASE}/deviations/accept", json={"key": key, "reason": "ok"}, headers=HEADERS)
+    _accept(client, key)
     assert _preview(client, [key])["blocked"] == [
         {"subject": "Anna", "reason": "Ist bewusst so gelassen"}
     ]
@@ -464,6 +485,76 @@ def test_adopt_only_what_was_shown(manager: tuple[TestClient, FakeDirectory], db
         assert (
             client.post(f"{BASE}/deviations/adopt", json=body, headers=HEADERS).status_code == 422
         )
+
+
+@pytest.mark.db
+def test_adopt_keeps_accepted_exceptions(
+    manager: tuple[TestClient, FakeDirectory], db: Session
+) -> None:
+    """Ist an der Stelle etwas anderes bewusst so gelassen, wird ihr Plan nicht mehrfach ersetzt."""
+    client, directory = manager
+    packs, stellen, _ = _adopt_setup(client, directory)
+    row = db.get(LicPosition, stellen["Anna"])
+    visio = db.get(LicPackage, packs["Visio"])
+    assert row is not None and visio is not None
+    row.packages = [*row.packages, visio]
+    db.commit()
+    keys = [key for key in _keys(client) if f":{stellen['Anna']}:" in key]
+    other = next(key for key in keys if key.startswith("anderes_paket:"))
+    items = _items(_preview(client, [other]))
+    assert len(keys) == 2 and len(items) == 1
+    _accept(client, next(key for key in keys if key != other))
+    preview = _preview(client, [other])
+    assert preview["lines"] == [] and preview["blocked"] == [
+        {"subject": "Anna", "reason": "An dieser Stelle ist etwas bewusst so gelassen"}
+    ]
+    done = client.post(f"{BASE}/deviations/adopt", json={"items": items}, headers=HEADERS)
+    assert done.json()["affected"] == 0
+    db.expire_all()
+    assert packs["Visio"] in row.package_ids
+    audit = db.scalars(
+        select(AuditLog)
+        .where(AuditLog.action == "lizenzen.abweichung_so_gelassen")
+        .order_by(AuditLog.id.desc())
+    ).first()
+    assert audit is not None and audit.details is not None
+    assert audit.details["stelle"] == stellen["Anna"]
+
+
+@pytest.mark.db
+def test_fix_waits_for_person_change(
+    manager: tuple[TestClient, FakeDirectory], db: Session
+) -> None:
+    """Wechselt gerade die Person der Stelle, gilt die Korrektur für die alte nicht mehr."""
+    client, directory = manager
+    packs, stellen, people = _adopt_setup(client, directory)
+    entry = next(
+        item
+        for item in client.get(f"{BASE}/deviations").json()["entries"]
+        if item["key"].startswith(f"anderes_paket:{stellen['Anna']}:")
+    )
+    body = {
+        "key": entry["key"],
+        "action": entry["fixes"][0]["action"],
+        "after": entry["fixes"][0]["after"],
+    }
+    lock_changes(db)
+    row = db.get(LicPosition, stellen["Anna"])
+    assert row is not None
+    row.person_oid = people["Fred"].oid
+    db.flush()
+    with ThreadPoolExecutor(1) as pool:
+        waiting = pool.submit(
+            lambda: client.post(f"{BASE}/deviations/fix", json=body, headers=HEADERS)
+        )
+        try:
+            with pytest.raises(TimeoutError):
+                waiting.result(timeout=0.5)
+        finally:
+            db.commit()
+        assert waiting.result(timeout=20).status_code in (404, 409, 422)
+    db.expire_all()
+    assert row.package_ids == [packs["E3 limited"]]
 
 
 @pytest.mark.db
@@ -525,7 +616,7 @@ def test_export(manager: tuple[TestClient, FakeDirectory], db: Session) -> None:
     # Bewusst so gelassene: eigene Liste mit Grund; exportieren darf auch, wer nur liest
     client.post(
         f"{BASE}/deviations/accept",
-        json={"key": anna["key"], "reason": "Absprache"},
+        json={"key": anna["key"], "detail": anna["detail"], "reason": "Absprache"},
         headers=HEADERS,
     )
     reader = client_for(["Lizenzen.Leser"], "lz-leser")

@@ -713,7 +713,7 @@ function DeviationDetail({
         effect:
           "Die Abweichung verschwindet aus den offenen und aus den Aufgaben. Ändert sich an ihr etwas, ist sie wieder offen.",
         onAccept: (reason) =>
-          run(() => acceptDeviation(item.key, reason), "Bewusst so gelassen.", false),
+          run(() => acceptDeviation(item, reason), "Bewusst so gelassen.", false),
         onReopen: () => run(() => reopenDeviation(item.key), "Wieder offen.", true),
       }}
     >
