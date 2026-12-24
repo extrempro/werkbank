@@ -214,6 +214,8 @@ def _clean_attrs(kind: str, attrs: object, allowed: dict[str, Any]) -> dict[str,
         if check is None:
             # Unbekannte Eigenschaften (z. B. aus Erweiterungen des Editors) fallen weg
             continue
+        if isinstance(value, str):
+            value = strip_direction(value)
         if not check(value):
             raise ContentError(f"Wert von „{key}“ an „{kind}“ ist nicht erlaubt.")
         result[key] = value

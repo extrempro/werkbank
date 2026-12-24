@@ -8,11 +8,12 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ### Hinzugefügt
 
-- **IT-Bestand › Rückgabe:** Fehlte ein Gerät bei der Rückgabe und meldet es sich später wieder in NinjaOne, legt der Abgleich eine neue Rückgabe an oder ergänzt die offene, solange das Konto der Person inaktiv ist. Voraussetzung: vorher mindestens 7 Tage kein Kontakt, in NinjaOne gefehlt oder dort neu angemeldet. Nicht, wenn das Gerät inzwischen jemand anders hat oder der Austritt „Kein Austritt“ ist.
+- **IT-Bestand › Rückgabe:** Fehlte ein Gerät bei der Rückgabe und meldet es sich später wieder in NinjaOne, legt der Abgleich eine neue Rückgabe an oder ergänzt die offene, solange das Konto der Person inaktiv ist. Voraussetzung: vorher mindestens 7 Tage kein Kontakt, in NinjaOne gefehlt oder dort neu angemeldet. Nicht, wenn der Verbleib inzwischen bekannt ist (andere Stelle, Arbeitsplatz, Raum, Verleih, laufende Ausgabe) oder der Austritt „Kein Austritt“ ist.
+- **IT-Bestand › Rückgabe:** Ein Gerät, das als „fehlt“ abgeschlossen wird, steht danach in keinem Raum mehr; der letzte Raum steht im Verlauf.
 
 ### Sicherheit
 
-- **Unsichtbare Zeichen, die die Schreibrichtung ändern** (Unicode-Bidi), kommen in keinen Text mehr: Die Oberfläche entfernt sie vor dem Senden, der Server lehnt JSON-Anfragen damit mit 422 ab (`core/hidden_chars.py`). Texte aus Entra, NinjaOne, Excel-Dateien, Betreff und Absendername von Mails werden bereinigt.
+- **Unsichtbare Zeichen, die die Schreibrichtung ändern** (Unicode-Bidi), kommen in keinen Text mehr: Die Oberfläche entfernt sie vor dem Senden, der Server lehnt JSON-Anfragen damit mit 422 ab (`core/hidden_chars.py`). Texte aus Entra, NinjaOne und Excel-Dateien, Doku-Seiten, Betreff und Absendername von Mails werden bereinigt; der Text von Mails bleibt, wie er kam.
 - Nachprüfung mit unabhängigem Prüfer in docs/security/asvs-l2.md.
 
 ## [0.322.2] – 2026-12-24

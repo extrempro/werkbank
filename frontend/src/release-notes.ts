@@ -48,6 +48,7 @@ export const RELEASES: readonly Release[] = [
         area: "IT-Bestand › Rückgabe",
         entries: [
           "Fehlte ein Gerät bei der Rückgabe und meldet es sich später wieder in NinjaOne, legt die Werkbank eine neue Rückgabe an. Das gilt, solange das Konto der Person inaktiv ist und niemand anders das Gerät hat.",
+          "Schließt du ein Gerät als „fehlt“ ab, steht es danach in keinem Raum mehr. Der letzte Raum bleibt im Verlauf.",
         ],
       },
       {

@@ -751,6 +751,21 @@ Geändert: `GET/POST /api/inventory/floors/{id}/rooms/split` (`modules/inventory
 
 **Ohne Fund geprüft:** Dauer, Regeln und Ziel des Scans unverändert; FAIL-Treffer, abgeschnittener Bericht, dreimal kein Bericht und kaum benutzte Sitzung lassen den Job weiter scheitern; kein Artefakt aus dem angemeldeten Scan; Rechte des Workflows unverändert (`contents: read`).
 
+## Nachprüfung vom 24.12.2026 (0.323.0: wieder aufgetauchte Geräte, Richtungszeichen)
+
+Geändert: neue Schicht `core/hidden_chars.py` vor allen JSON-Anfragen, Bereinigung von Texten aus anderen Systemen, `found_again` in `inventory/issues.py` aus dem Abgleich mit NinjaOne und aus „Ist dasselbe Gerät“. Keine Migration, keine neuen Endpunkte und Rechte. Berührte sicherheitskritische Pfade: `main.py`, `core/auth.py` (nur der Anzeigename), `inventory/issues.py`, `tickets/access.py`, Versionsangaben. Geprüft durch einen unabhängigen Prüfer gegen die laufende Testinstanz; Entra und NinjaOne nachgebaut.
+
+| # | Fund | Schwere | Stand |
+|---|---|---|---|
+| P243 | JSON über der Höchstgröße ergab 500 statt 413 (V16.5). | mittel | ✅ vor dem Merge behoben; Test |
+| P244 | Eine neue Rückgabe entstand auch, wenn das Gerät inzwischen verliehen und zurück, im Lager oder in einer Ausgabe war (V2.3). | mittel | ✅ vor dem Merge behoben: nur bei unbekanntem Verbleib; Test |
+| P245 | „Ist dasselbe Gerät“ prüfte nicht, ob der Kontakt nach der Rückgabe lag; Kontakte in der Zukunft zählten (V2.2). | niedrig | ✅ vor dem Merge behoben; Test |
+| P246 | War das Konto wieder aktiv, der Abgleich aber noch nicht gelaufen, blieb die neue Rückgabe offen (V2.3). | niedrig | ✅ vor dem Merge behoben: Sie entfällt; Test |
+| P247 | Brach der Abgleich zwischen Bestand und Rückgabe ab, ging der Treffer verloren (V15.4). | niedrig | ✅ vor dem Merge behoben: ein Schritt, gleiche Sperre wie Rückgabe und Personenwechsel |
+| P248 | Formelergebnisse in Excel, Monitorzeilen aus NinjaOne, Links in der Doku, Betreff im Mail-Protokoll und der Anzeigename bei der Anmeldung wurden nicht bereinigt (V1.2). | niedrig | ✅ vor dem Merge behoben |
+
+**Ohne Fund geprüft:** rund 35 Wege, die Prüfung über Kodierung, Escapes, Content-Type und doppelte Header zu umgehen; Laufzeit des regulären Ausdrucks bei 8 MB; 300 Verbindungsabbrüche; CSRF; 160 Runden mit bis zu zehn gleichzeitigen Aktionen ohne Verklemmung oder 500, höchstens eine offene Rückgabe je Person; keine Wiederholung je Abgleich; Rechte. **Nicht geprüft:** echtes NinjaOne und Microsoft Graph, Live-Bearbeitung der Doku. **Bewusst so:** Der Text von Mails bleibt unverändert.
+
 ## Nachprüfung vom 24.12.2026 (0.322.2: Gäste in Nutzerlisten, gleichzeitige Änderungen)
 
 Geändert: Kontostand `gast` in den Nutzerlisten der Software, Sperren bei Kontingenten und bei den Abgleichen mit Entra. Keine Migration, keine neuen Endpunkte und Rechte. Berührter sicherheitskritischer Pfad: Versionsangaben. Geprüft durch einen unabhängigen Prüfer gegen die laufende Testinstanz mit mehreren Rollen und ohne Anmeldung, mit gleichzeitigen Anfragen; Entra nachgebaut.

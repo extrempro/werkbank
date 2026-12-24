@@ -10,6 +10,7 @@ import json
 import re
 from email.message import Message as EmailMessageHeaders
 
+from fastapi import HTTPException
 from starlette.responses import JSONResponse
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
@@ -69,19 +70,28 @@ class HiddenCharsMiddleware:
         # Die Größe begrenzt schon die Schicht darüber (bodylimit.py)
         held: list[Message] = []
         parts: list[bytes] = []
-        more = True
+        more, failed = True, None
         while more:
-            message = await receive()
+            try:
+                message = await receive()
+            except HTTPException as exc:
+                # Zu groß (bodylimit.py): Beim Lesen in der Anwendung melden, sonst wäre es ein 500
+                failed = exc
+                break
             held.append(message)
             if message["type"] != "http.request":
                 break
             parts.append(message.get("body") or b"")
             more = message.get("more_body", False)
-        if _has_direction(b"".join(parts)):
+        if failed is None and _has_direction(b"".join(parts)):
             await JSONResponse({"detail": MESSAGE}, status_code=422)(scope, receive, send)
             return
 
         async def replay() -> Message:
-            return held.pop(0) if held else await receive()
+            if held:
+                return held.pop(0)
+            if failed is not None:
+                raise failed
+            return await receive()
 
         await self.app(scope, replay, send)

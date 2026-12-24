@@ -14,9 +14,9 @@ auch außerhalb der Auswahl; so entstehen bei einer geänderten Auswahl keine Vo
 """
 
 import logging
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from datetime import datetime, timedelta
-from typing import Any
+from typing import Any, TypeGuard
 
 from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
@@ -44,6 +44,7 @@ from werkbank.modules.inventory.ninja import (
     NinjaConfig,
     NinjaDevice,
     NinjaError,
+    contact_of,
     fetch_devices,
 )
 from werkbank.modules.inventory.staff import next_number
@@ -130,8 +131,8 @@ class SyncResult:
     new_cases: int = 0
     missing_cases: int = 0
     monitors_added: int = 0
-    # Geräte, die sich nach längerer Zeit wieder gemeldet haben
-    back: list[int] = field(default_factory=list)
+    # Rückgaben für Geräte, die sich nach längerer Zeit wieder gemeldet haben
+    returns: int = 0
 
 
 def _event(
@@ -206,6 +207,9 @@ def _apply(db: Session, row: InventoryHardware, device: NinjaDevice, now: dateti
         row.serial = device.serial
         changed = True
     facts = device.facts()
+    if not _plausible(device.last_contact, now):
+        # Der letzte brauchbare Zeitpunkt bleibt als Vergleich (siehe _is_back)
+        facts["last_contact"] = (row.ninja_facts or {}).get("last_contact")
     if row.ninja_facts != facts:
         row.ninja_facts = facts
         changed = True
@@ -214,17 +218,19 @@ def _apply(db: Session, row: InventoryHardware, device: NinjaDevice, now: dateti
     return changed
 
 
-def _is_back(row: InventoryHardware, device: NinjaDevice) -> bool:
+def _plausible(contact: datetime | None, now: datetime) -> TypeGuard[datetime]:
+    """Zeitpunkt vorhanden und nicht in der Zukunft (falsch gestellte Uhr)."""
+    return contact is not None and contact <= now + timedelta(minutes=10)
+
+
+def _is_back(row: InventoryHardware, device: NinjaDevice, now: datetime) -> bool:
     """Meldet sich das Gerät nach längerer Stille wieder? Vor ``_apply`` aufzurufen."""
-    if device.last_contact is None:
+    if not _plausible(device.last_contact, now):
         return False
     if row.ninja_missing_since is not None:
         return device.last_contact > row.ninja_missing_since
-    try:
-        before = datetime.fromisoformat((row.ninja_facts or {}).get("last_contact") or "")
-        return device.last_contact - before >= QUIET
-    except TypeError, ValueError:
-        return False
+    before = contact_of(row.ninja_facts or {})
+    return before is not None and device.last_contact - before >= QUIET
 
 
 def _hostname_hint(db: Session, hostname: str) -> InventoryHardware | None:
@@ -411,6 +417,12 @@ def apply_devices(
     db: Session, devices: list[NinjaDevice], now: datetime, scope: NinjaScope | None = None
 ) -> SyncResult:
     """Gleicht den Bestand mit der Liste aus NinjaOne ab (ohne Commit)."""
+    from werkbank.modules.inventory.issues import found_again
+    from werkbank.modules.inventory.person_change import lock_changes
+
+    # Vor der ersten Änderung: Rückgaben und Personenwechsel nehmen dieselbe Sperre zuerst
+    lock_changes(db)
+    back: dict[int, datetime | None] = {}
     result = SyncResult(devices=len(devices))
     seen: set[int] = set()
     ignored = set(db.scalars(select(InventoryNinjaIgnore.ninja_id)).all())
@@ -436,8 +448,8 @@ def apply_devices(
                     hardware_id=row.id,
                 )
         if row is not None:
-            if _is_back(row, device):
-                result.back.append(row.id)
+            if _is_back(row, device, now):
+                back[row.id] = device.last_contact
             if _apply(db, row, device, now):
                 result.updated += 1
             added, cases = apply_monitors(db, row, device.monitors)
@@ -505,6 +517,9 @@ def apply_devices(
         )
         _event(db, "In NinjaOne nicht mehr gefunden", hardware_id=row.id)
         result.missing_cases += 1
+    for hardware_id, contact in back.items():
+        if found_again(db, hardware_id, contact) is not None:
+            result.returns += 1
     return result
 
 
@@ -517,7 +532,6 @@ def run_sync(
         return None
     now = now_utc()
     run = InventorySyncRun(started_at=now, status=STATUS_OK)
-    back: list[int] = []
     try:
         devices = fetch(config)
         linked = db.scalar(
@@ -535,7 +549,6 @@ def run_sync(
         run.updated = result.updated + result.monitors_added
         run.new_cases = result.new_cases
         run.missing_cases = result.missing_cases
-        back = result.back
     except NinjaError as exc:
         db.rollback()
         run = InventorySyncRun(started_at=now, status=STATUS_FAILED, error=str(exc)[:ERROR_MAX])
@@ -548,12 +561,6 @@ def run_sync(
         )
     )
     db.commit()
-    from werkbank.modules.inventory.issues import found_again
-
-    # Erst jetzt: Rückgaben sperren in anderer Reihenfolge als der Abgleich
-    for hardware_id in back:
-        found_again(db, hardware_id)
-        db.commit()
     return run
 
 

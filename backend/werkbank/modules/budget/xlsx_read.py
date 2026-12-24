@@ -242,7 +242,7 @@ def _cells(root: ElementTree.Element, shared: list[str], dates: set[int]) -> She
                 inline = cell.find("m:is", NS)
                 value = _text(inline) if inline is not None else None
             elif kind in ("str", "e"):
-                value = text if kind == "str" else None
+                value = strip_direction(text) if kind == "str" and text else None
             elif kind == "b":
                 value = text == "1"
             elif kind == "d" and text:

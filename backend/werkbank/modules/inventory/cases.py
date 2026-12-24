@@ -46,6 +46,7 @@ from werkbank.modules.inventory.models import (
     InventoryNinjaIgnore,
     InventorySyncRun,
 )
+from werkbank.modules.inventory.ninja import contact_of
 from werkbank.modules.inventory.places import room_place
 from werkbank.modules.inventory.search import escape_like
 from werkbank.modules.inventory.sync import (
@@ -671,6 +672,11 @@ def decide_case(
     db: DbDep,
 ) -> CaseOut:
     """Führt die Entscheidung aus und schließt den Vorgang (außer bei „prüfen“)."""
+    if body.decision == "gleich":
+        # Kann eine Rückgabe ergeben: gleiche Reihenfolge der Sperren wie dort
+        from werkbank.modules.inventory.person_change import lock_changes
+
+        lock_changes(db)
     row = _case(db, case_id)
     _open(row)
     options = DECISIONS.get(row.kind, {})
@@ -745,6 +751,9 @@ def decide_case(
             row.hardware_id = target.id
             details["geraet"] = target.id
             _close(db, user, row, "gleich", f"Entschieden: Ist dasselbe Gerät wie „{target.name}“")
+            from werkbank.modules.inventory.issues import found_again
+
+            found_again(db, target.id, contact_of(facts))
         else:  # uebergehen
             if row.ninja_id is not None and db.get(InventoryNinjaIgnore, row.ninja_id) is None:
                 facts = row.facts or {}
@@ -788,13 +797,6 @@ def decide_case(
             )
     _audit(db, request, user, "vorgang_entschieden", "vorgang", row.id, details)
     db.commit()
-    if body.decision == "gleich" and row.hardware_id is not None:
-        # Neu in NinjaOne angemeldet: Fehlte es bei einer Rückgabe, kommt es in eine neue. Erst
-        # jetzt, weil Rückgaben in anderer Reihenfolge sperren
-        from werkbank.modules.inventory.issues import found_again
-
-        found_again(db, row.hardware_id)
-        db.commit()
     db.refresh(row)
     return case_out(db, row)
 

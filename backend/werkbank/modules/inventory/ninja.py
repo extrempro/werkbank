@@ -101,6 +101,18 @@ def _text(value: Any, limit: int = TEXT_MAX) -> str:
     return " ".join(strip_direction(value).split())[:limit] if isinstance(value, str) else ""
 
 
+def contact_of(facts: dict[str, Any]) -> datetime | None:
+    """Letzter Kontakt aus gespeicherten Kenndaten (Ergebnis von ``facts``)."""
+    value = facts.get("last_contact")
+    if not isinstance(value, str):
+        return None
+    try:
+        moment = datetime.fromisoformat(value)
+    except ValueError:
+        return None
+    return moment if moment.tzinfo else moment.replace(tzinfo=UTC)
+
+
 def _moment(value: Any) -> datetime | None:
     """NinjaOne liefert Zeitpunkte als Sekunden seit 1970 (auch mit Nachkommastellen)."""
     if isinstance(value, bool) or not isinstance(value, int | float):
