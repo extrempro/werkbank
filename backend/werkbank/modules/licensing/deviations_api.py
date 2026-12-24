@@ -7,6 +7,8 @@ und Anmeldename zum Kopieren). „Bewusst so lassen“ blendet eine Abweichung a
 Einzelheiten ändern.
 """
 
+from collections import Counter
+from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Annotated, Literal
@@ -16,14 +18,21 @@ from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from werkbank.core.bulk import MAX_DB_ID
+from werkbank.core.bulk import MAX_DB_ID, BulkId, BulkResult
 from werkbank.core.deps import DbDep, require_roles
 from werkbank.core.roles import Role
 from werkbank.core.sessions import CurrentUser, now_utc
 from werkbank.modules.inventory.models import InventoryDepartment
 from werkbank.modules.inventory.personnel_list import KEEP
+from werkbank.modules.licensing.accounts import planned_accounts
 from werkbank.modules.licensing.api import _audit, _event, line, packages_label
-from werkbank.modules.licensing.deviations import KINDS, Deviation, compute, is_accepted
+from werkbank.modules.licensing.deviations import (
+    KINDS,
+    Deviation,
+    compute,
+    is_accepted,
+    planned_by_sku,
+)
 from werkbank.modules.licensing.models import (
     LicDeviationSeen,
     LicGroupMember,
@@ -33,6 +42,8 @@ from werkbank.modules.licensing.models import (
     LicQuotaMember,
 )
 from werkbank.modules.licensing.sync import packages
+from werkbank.modules.tenant.models import TenantLicense
+from werkbank.modules.tenant.names import license_name
 
 router = APIRouter(prefix="/api/licensing/deviations")
 
@@ -105,33 +116,52 @@ class DeviationListOut(BaseModel):
 
 
 @dataclass
-class _Context:
+class Context:
     packs: dict[int, LicPackage]
     groups_of: dict[str, set[int]]
     upn_of: dict[str, str]
     positions: dict[int, LicPosition]
     departments: dict[int, str]
     quotas: dict[int, LicQuota]
+    # Was für eine Person insgesamt geplant ist: alle Stellen und Kontingente
+    planned_of: dict[str, set[int]]
+    # Personen, deren Konto in Entra deaktiviert ist
+    disabled: set[str]
 
 
-def _context(db: Session) -> _Context:
+def context(db: Session) -> Context:
     packs = {row.id: row for row in db.scalars(select(LicPackage))}
     groups_of: dict[str, set[int]] = {}
     upn_of: dict[str, str] = {}
+    disabled: set[str] = set()
     for member in db.scalars(select(LicGroupMember)):
         groups_of.setdefault(member.oid, set()).add(member.package_id)
         upn_of.setdefault(member.oid, member.upn)
-    return _Context(
+        if not member.enabled:
+            disabled.add(member.oid)
+    positions = {row.id: row for row in db.scalars(select(LicPosition))}
+    quotas = {row.id: row for row in db.scalars(select(LicQuota))}
+    planned_of: dict[str, set[int]] = {}
+    for row in positions.values():
+        if row.person_oid:
+            planned_of.setdefault(row.person_oid, set()).update(row.package_ids)
+    for entry in db.scalars(select(LicQuotaMember)):
+        quota = quotas.get(entry.quota_id)
+        if quota is not None and quota.package_id is not None:
+            planned_of.setdefault(entry.person_oid, set()).add(quota.package_id)
+    return Context(
         packs=packs,
         groups_of=groups_of,
         upn_of=upn_of,
-        positions={row.id: row for row in db.scalars(select(LicPosition))},
+        positions=positions,
         departments={row.id: row.name for row in db.scalars(select(InventoryDepartment))},
-        quotas={row.id: row for row in db.scalars(select(LicQuota))},
+        quotas=quotas,
+        planned_of=planned_of,
+        disabled=disabled,
     )
 
 
-def _group(ctx: _Context, package_id: int) -> GroupOut | None:
+def _group(ctx: Context, package_id: int) -> GroupOut | None:
     pack = ctx.packs.get(package_id)
     if pack is None:
         return None
@@ -143,12 +173,12 @@ def _group(ctx: _Context, package_id: int) -> GroupOut | None:
     )
 
 
-def _groups(ctx: _Context, ids: set[int] | list[int]) -> list[GroupOut]:
+def _groups(ctx: Context, ids: set[int] | list[int]) -> list[GroupOut]:
     found = [_group(ctx, pid) for pid in sorted(ids)]
     return [item for item in found if item is not None]
 
 
-def _after(ctx: _Context, item: Deviation, action: str, packs: list[int]) -> str:
+def _after(ctx: Context, item: Deviation, action: str, packs: list[int]) -> str:
     """Was nach der Korrektur gilt; die Seite zeigt es und schickt es zum Vergleich zurück."""
     quota = ctx.quotas.get(item.quota_id) if item.quota_id else None
     if action == "aus_kontingent" and quota:
@@ -156,7 +186,19 @@ def _after(ctx: _Context, item: Deviation, action: str, packs: list[int]) -> str
     return packages_label([ctx.packs[pid] for pid in packs]) or "keine Lizenz"
 
 
-def _fixes(ctx: _Context, item: Deviation) -> list[tuple[str, list[int]]]:
+def one_basis(ctx: Context, ids: Iterable[int]) -> bool:
+    """Geplant sein darf höchstens ein Basispaket."""
+    return sum(1 for pid in ids if ctx.packs[pid].kind == "basis") <= 1
+
+
+def extra_groups(ctx: Context, person_oid: str | None) -> set[int]:
+    """Lizenzgruppen der Person, die für sie nirgends geplant sind, weder auf einer anderen
+    Stelle noch in einem Kontingent."""
+    oid = person_oid or ""
+    return ctx.groups_of.get(oid, set()) - ctx.planned_of.get(oid, set())
+
+
+def _fixes(ctx: Context, item: Deviation) -> list[tuple[str, list[int]]]:
     """Mögliche Korrekturen am Plan der Stelle: (Aktion, Pakete danach)."""
     position = ctx.positions.get(item.position_id) if item.position_id else None
     if item.quota_id is not None and item.person_oid is not None:
@@ -165,32 +207,28 @@ def _fixes(ctx: _Context, item: Deviation) -> list[tuple[str, list[int]]]:
         return []
     planned = position.package_ids
     groups = ctx.groups_of.get(position.person_oid or "", set())
-
-    def one_basis(ids: list[int]) -> bool:
-        return sum(1 for pid in ids if ctx.packs[pid].kind == "basis") <= 1
+    extra = extra_groups(ctx, position.person_oid)
 
     if item.kind == "nicht_in_gruppe" and item.package_id in planned:
         return [("paket_entfernen", [pid for pid in planned if pid != item.package_id])]
     if item.kind == "anderes_paket" and item.package_id in planned:
         # Die Gruppen, in denen die Person ist, ohne Plan: statt des geplanten Pakets
-        extra = sorted(groups - set(planned))
         after = sorted({*[pid for pid in planned if pid != item.package_id], *extra})
-        if extra and all(pid in ctx.packs for pid in after) and one_basis(after):
+        if extra and all(pid in ctx.packs for pid in after) and one_basis(ctx, after):
             return [("paket_tauschen", after)]
         return []
     if item.kind == "ohne_plan" and not planned and groups:
         after = sorted(groups)
-        return [("gruppen_uebernehmen", after)] if one_basis(after) else []
+        return [("gruppen_uebernehmen", after)] if one_basis(ctx, after) else []
     if item.kind == "ungeplant":
-        extra = sorted(groups - set(planned))
         after = sorted({*planned, *extra})
-        if extra and one_basis(after):
+        if extra and one_basis(ctx, after):
             return [("zusatz_uebernehmen", after)]
     return []
 
 
 def _out(
-    ctx: _Context, item: Deviation, seen: dict[str, LicDeviationSeen], accepted: bool
+    ctx: Context, item: Deviation, seen: dict[str, LicDeviationSeen], accepted: bool
 ) -> DeviationOut:
     position = ctx.positions.get(item.position_id) if item.position_id else None
     quota = ctx.quotas.get(item.quota_id) if item.quota_id else None
@@ -247,7 +285,7 @@ def _out(
 def list_deviations(user: Reader, db: DbDep) -> DeviationListOut:
     seen = {row.key: row for row in db.scalars(select(LicDeviationSeen))}
     stamps = [row.fetched_at for row in packages(db) if row.fetched_at is not None]
-    ctx = _context(db)
+    ctx = context(db)
     return DeviationListOut(
         entries=[
             _out(ctx, item, seen, is_accepted(item, seen))
@@ -292,7 +330,7 @@ def _leave_quota(request: Request, user: CurrentUser, db: Session, item: Deviati
     )
     if member is None:
         raise HTTPException(status_code=409, detail="Die Person ist nicht mehr im Kontingent.")
-    ctx = _context(db)
+    ctx = context(db)
     seen = {row.key: row for row in db.scalars(select(LicDeviationSeen))}
     result = _out(ctx, item, seen, False)
     db.delete(member)
@@ -313,7 +351,7 @@ def _leave_quota(request: Request, user: CurrentUser, db: Session, item: Deviati
 def fix(request: Request, body: FixIn, user: Manager, db: DbDep) -> DeviationOut:
     """Korrigiert den Plan der Stelle, wie in der Liste angeboten."""
     item = _find(db, body.key)
-    ctx = _context(db)
+    ctx = context(db)
     chosen = dict(_fixes(ctx, item)).get(body.action)
     if chosen is not None and (
         body.after != _after(ctx, item, body.action, chosen)
@@ -346,7 +384,7 @@ def fix(request: Request, body: FixIn, user: Manager, db: DbDep) -> DeviationOut
     )
     db.commit()
     seen = {row.key: row for row in db.scalars(select(LicDeviationSeen))}
-    return _out(_context(db), item, seen, False)
+    return _out(context(db), item, seen, False)
 
 
 class AcceptIn(BaseModel):
@@ -383,7 +421,7 @@ def accept(request: Request, body: AcceptIn, user: Manager, db: DbDep) -> Deviat
     _audit(db, request, user, "abweichung_so_gelassen", "abweichung", item.kind, None)
     db.commit()
     seen = {entry.key: entry for entry in db.scalars(select(LicDeviationSeen))}
-    return _out(_context(db), item, seen, True)
+    return _out(context(db), item, seen, True)
 
 
 class ReopenIn(BaseModel):
@@ -402,4 +440,252 @@ def reopen(request: Request, body: ReopenIn, user: Manager, db: DbDep) -> Deviat
     _audit(db, request, user, "abweichung_wieder_offen", "abweichung", item.kind, None)
     db.commit()
     seen = {entry.key: entry for entry in db.scalars(select(LicDeviationSeen))}
-    return _out(_context(db), item, seen, False)
+    return _out(context(db), item, seen, False)
+
+
+# --- Mehrfach: Gruppen aus Entra in den Plan übernehmen ----------------------------------------
+
+# Höchstzahl je Anfrage; das Fenster zeigt jede Stelle einzeln
+MAX_ADOPT = 500
+# Abweichungen, bei denen die Person in Gruppen ist, die der Plan nicht kennt
+ADOPTABLE = {"anderes_paket", "ohne_plan", "ungeplant"}
+SEVERAL_BASIS = "In Entra in mehreren Basispaketen, geplant sein darf nur eines"
+SEVERAL_PLACES = "Steht auf mehreren Stellen oder Kontingenten"
+NOT_ADOPTABLE = {
+    "nicht_in_gruppe": "In keiner weiteren Lizenzgruppe, es gibt nichts zu übernehmen",
+    "ohne_stelle": "Hat keine Stelle",
+    "kontingent_voll": "Betrifft ein Kontingent, keine einzelne Person",
+    "deaktiviert": "Das Konto ist deaktiviert",
+    "mehrere_pakete": SEVERAL_BASIS,
+    "doppelte_stelle": SEVERAL_PLACES,
+    "ueberplant": "Betrifft eine Lizenz, keine einzelne Person",
+}
+
+DeviationKey = Annotated[str, Field(min_length=1, max_length=200)]
+PackageIds = Annotated[list[Annotated[int, Field(ge=1, le=MAX_DB_ID)]], Field(max_length=100)]
+
+
+class AdoptPreviewIn(BaseModel):
+    keys: list[DeviationKey] = Field(min_length=1, max_length=MAX_ADOPT)
+    # Im Fenster abgewählte Stellen: stehen weiter in der Liste, zählen aber nicht mit
+    skip: list[BulkId] = Field(default=[], max_length=MAX_ADOPT)
+
+
+class AdoptLine(BaseModel):
+    position: PlaceOut
+    person_oid: str
+    person_name: str
+    before: str
+    after: str
+    # Pakete davor und danach; das Fenster schickt sie zurück, nur dieser Stand wird geändert
+    before_ids: list[int]
+    after_ids: list[int]
+
+
+class AdoptBlocked(BaseModel):
+    subject: str
+    reason: str
+
+
+class AdoptLicense(BaseModel):
+    name: str
+    before: int
+    after: int
+    total: int
+
+
+class AdoptPreview(BaseModel):
+    lines: list[AdoptLine]
+    blocked: list[AdoptBlocked]
+    # Nur Lizenzen, deren geplante Zahl sich ändert
+    licenses: list[AdoptLicense]
+    # Abweichungen, die es seit dem Laden der Liste nicht mehr gibt
+    gone: int
+
+
+class AdoptItem(BaseModel):
+    position_id: BulkId
+    person_oid: str = Field(min_length=1, max_length=36)
+    before_ids: PackageIds
+    after_ids: PackageIds
+
+
+class AdoptIn(BaseModel):
+    items: list[AdoptItem] = Field(min_length=1, max_length=MAX_ADOPT)
+
+
+def _adopted(ctx: Context, position: LicPosition) -> list[int]:
+    """Plan der Stelle nach dem Übernehmen: ohne Pakete, deren Gruppe der Person fehlt, dafür mit
+    ihren ungeplanten Gruppen. Noch nie gelesene Paketgruppen bleiben, über sie weiß man nichts."""
+    groups = ctx.groups_of.get(position.person_oid or "", set())
+    kept = {
+        pid
+        for pid in position.package_ids
+        if pid in groups or ctx.packs[pid].fetched_at is None or ctx.packs[pid].members is None
+    }
+    return sorted(kept | extra_groups(ctx, position.person_oid))
+
+
+def _adopt_blocker(
+    ctx: Context, item: Deviation, places: dict[str, int], accepted: bool
+) -> str | None:
+    """Warum sich zu dieser Abweichung nichts übernehmen lässt; None: es geht."""
+    if accepted:
+        return "Ist bewusst so gelassen"
+    if item.quota_id is not None and item.kind in ADOPTABLE:
+        return "Geplant über ein Kontingent, nicht über eine Stelle"
+    if item.kind not in ADOPTABLE:
+        return NOT_ADOPTABLE.get(item.kind, "Hier gibt es nichts zu übernehmen")
+    position = ctx.positions.get(item.position_id or 0)
+    if position is None or not position.person_oid:
+        return "Hat keine Stelle"
+    if position.person_oid in ctx.disabled:
+        return NOT_ADOPTABLE["deaktiviert"]
+    if places.get(position.person_oid, 0) > 1:
+        # Welche Stelle das Paket bekommt, kann nur ein Mensch entscheiden
+        return SEVERAL_PLACES
+    if not one_basis(ctx, _adopted(ctx, position)):
+        return SEVERAL_BASIS
+    return None
+
+
+def _places(db: Session, ctx: Context) -> dict[str, int]:
+    """Auf wie vielen Stellen und Kontingenten eine Person steht."""
+    counts: Counter[str] = Counter(
+        row.person_oid for row in ctx.positions.values() if row.person_oid
+    )
+    counts.update(db.scalars(select(LicQuotaMember.person_oid)))
+    return counts
+
+
+def _adoptable(
+    db: Session, ctx: Context, items: list[Deviation]
+) -> tuple[dict[int, LicPosition], list[AdoptBlocked]]:
+    """Stellen, deren Plan sich anpassen lässt (je Stelle einmal, auch bei mehreren
+    Abweichungen), und was nicht geht mit Grund."""
+    seen = {row.key: row for row in db.scalars(select(LicDeviationSeen))}
+    places = _places(db, ctx)
+    found: dict[int, LicPosition] = {}
+    blocked: dict[tuple[str, str], AdoptBlocked] = {}
+    for item in items:
+        reason = _adopt_blocker(ctx, item, places, is_accepted(item, seen))
+        if reason is None and item.position_id is not None:
+            found[item.position_id] = ctx.positions[item.position_id]
+        elif reason is not None:
+            who = item.person_oid or item.key
+            blocked[(who, reason)] = AdoptBlocked(subject=item.subject, reason=reason)
+    return found, list(blocked.values())
+
+
+def _license_change(db: Session, ctx: Context, positions: list[LicPosition]) -> list[AdoptLicense]:
+    """Geplante Lizenzen davor und danach, gezählt wie in der Übersicht."""
+
+    def skus(ids: Iterable[int]) -> set[str]:
+        return {ctx.packs[pid].sku_id for pid in ids if ctx.packs[pid].sku_id}
+
+    delta: Counter[str] = Counter()
+    for position in positions:
+        delta.update(skus(_adopted(ctx, position)))
+        delta.subtract(skus(position.package_ids))
+    changed = {sku: count for sku, count in delta.items() if count}
+    if not changed:
+        return []
+    planned = planned_by_sku(
+        list(ctx.positions.values()), list(ctx.quotas.values()), ctx.packs, planned_accounts(db)
+    )
+    rows = [
+        AdoptLicense(
+            name=license_name(lic.part_number),
+            before=planned.get(lic.sku_id, 0),
+            after=planned.get(lic.sku_id, 0) + changed[lic.sku_id],
+            total=lic.total,
+        )
+        for lic in db.scalars(select(TenantLicense).where(TenantLicense.sku_id.in_(changed)))
+    ]
+    return sorted(rows, key=lambda row: row.name.lower())
+
+
+@router.post("/adopt/preview")
+def adopt_preview(body: AdoptPreviewIn, user: Manager, db: DbDep) -> AdoptPreview:
+    """Was das Übernehmen der Gruppen aus Entra ändern würde, je Stelle; ändert nichts."""
+    wanted = set(body.keys)
+    items = [item for item in compute(db, include_accepted=True) if item.key in wanted]
+    ctx = context(db)
+    found, blocked = _adoptable(db, ctx, items)
+    lines = []
+    for position in found.values():
+        after = _adopted(ctx, position)
+        lines.append(
+            AdoptLine(
+                position=PlaceOut(
+                    id=position.id,
+                    number=position.number,
+                    title=position.title,
+                    department=ctx.departments.get(position.department_id or 0, ""),
+                ),
+                person_oid=position.person_oid or "",
+                person_name=position.person_name or position.person_upn,
+                before=packages_label(position.packages),
+                after=packages_label([ctx.packs[pid] for pid in after]),
+                before_ids=sorted(position.package_ids),
+                after_ids=after,
+            )
+        )
+    lines.sort(key=lambda row: (row.person_name.lower(), row.position.id))
+    skip = set(body.skip)
+    return AdoptPreview(
+        lines=lines,
+        blocked=sorted(blocked, key=lambda row: (row.reason, row.subject.lower())),
+        licenses=_license_change(db, ctx, [row for row in found.values() if row.id not in skip]),
+        gone=len(wanted - {item.key for item in items}),
+    )
+
+
+@router.post("/adopt")
+def adopt(request: Request, body: AdoptIn, user: Manager, db: DbDep) -> BulkResult:
+    """Übernimmt die Gruppen aus Entra in den Plan der gewählten Stellen. Geändert wird nur, was
+    noch genau so ist wie in der Vorschau; der Rest wird übersprungen und gezählt."""
+    wanted = {item.position_id: item for item in body.items}
+    # Festhalten, bevor gerechnet wird: Zwei gleichzeitige Übernahmen laufen nacheinander
+    db.scalars(
+        select(LicPosition)
+        .where(LicPosition.id.in_(wanted))
+        .order_by(LicPosition.id)
+        .with_for_update(key_share=True)
+        .execution_options(populate_existing=True)
+    ).all()
+    items = [item for item in compute(db, include_accepted=True) if item.position_id in wanted]
+    ctx = context(db)
+    found, _ = _adoptable(db, ctx, items)
+    changed = 0
+    for position_id, item in sorted(wanted.items()):
+        position = found.get(position_id)
+        if position is None or position.person_oid != item.person_oid:
+            continue
+        after = _adopted(ctx, position)
+        if sorted(position.package_ids) != sorted(item.before_ids) or after != sorted(
+            item.after_ids
+        ):
+            continue
+        before = packages_label(position.packages)
+        position.packages = [ctx.packs[pid] for pid in after]
+        _event(
+            db,
+            position.id,
+            user,
+            f"Lizenz geplant (Abgleich, mehrere Stellen): {before} → "
+            f"{packages_label(position.packages)}",
+        )
+        changed += 1
+    skipped = len(wanted) - changed
+    _audit(
+        db,
+        request,
+        user,
+        "abweichungen_uebernommen",
+        "stelle",
+        "mehrere",
+        {"stellen": changed, "uebersprungen": skipped},
+    )
+    db.commit()
+    return BulkResult(affected=changed, unchanged=0, skipped=skipped)
