@@ -217,7 +217,7 @@ class SoftwareUser(Base):
     upn: Mapped[str] = mapped_column(String(256), default="", server_default="")
     since: Mapped[date | None] = mapped_column(Date)
     note: Mapped[str] = mapped_column(String(300), default="", server_default="")
-    # Stand in Entra beim letzten Abgleich: aktiv, deaktiviert oder geloescht
+    # Stand in Entra beim letzten Abgleich: aktiv, deaktiviert, gast oder geloescht
     entra_state: Mapped[str] = mapped_column(String(12), default="aktiv", server_default="aktiv")
     # Seit wann das Konto in Entra fehlt (gelöscht); nach 30 Tagen fällt der Eintrag weg
     missing_since: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
@@ -235,7 +235,7 @@ class SoftwareDecision(Base):
         ForeignKey("software_quotas.id", ondelete="CASCADE"), index=True
     )
     oid: Mapped[str] = mapped_column(String(36))
-    # nur_liste, nur_gruppe, deaktiviert
+    # nur_liste, nur_gruppe, deaktiviert, gast
     kind: Mapped[str] = mapped_column(String(12))
     reason: Mapped[str] = mapped_column(String(300))
     decided_by_oid: Mapped[str] = mapped_column(String(64), default="", server_default="")

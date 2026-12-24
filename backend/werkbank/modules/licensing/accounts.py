@@ -51,6 +51,9 @@ def refresh_accounts(db: Session, directory: LicenseDirectory) -> int:
 
     Beim ersten Lesen (Tabelle leer) gilt alles als Ausgangsstand. Wirft DirectoryError.
     """
+    # Zwei Läufe (Knopf und stündlicher Abgleich) nacheinander: Sonst legen beide dasselbe Konto
+    # an, oder der ältere Stand überholt den neueren. Sperrt nur weitere Läufe, keine Zeilen
+    db.execute(select(func.pg_advisory_xact_lock(func.hashtext("lizenzen-konten"))))
     members = directory.users()
     if not members:
         # Eine leere Antwort ist eher ein Fehler als ein leerer Tenant: nichts wegwerfen
