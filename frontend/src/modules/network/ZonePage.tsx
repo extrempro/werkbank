@@ -3,6 +3,8 @@ import { ApiError, errorText } from "../../api";
 import { BackLink } from "../../components/BackLink";
 import { DokuBacklinks } from "../doku/DokuBacklinks";
 import { SelectionBar, useBulkRun, useSelection } from "../../components/Bulk";
+import { Field } from "../../components/Field";
+import { BulkDialog } from "../../components/BulkDialog";
 import { useConfirm } from "../../components/ConfirmDialog";
 import { DetailSheet } from "../../components/DetailSheet";
 import { Feedback, type FeedbackMessage } from "../../components/Feedback";
@@ -115,7 +117,7 @@ export function ZonePage({ id }: { id: number }) {
   const [bulkOpen, setBulkOpen] = useState(false);
   const [bulkAction, setBulkAction] = useState<BulkAction>("");
   const [bulkTtl, setBulkTtl] = useState("");
-  const [bulkOn, setBulkOn] = useState("ja");
+  const [bulkOn, setBulkOn] = useState("");
   const [ask, confirmDialog] = useConfirm();
   const selected = useSearchParam("auswahl");
   const sortGroup = useSortGroup<Sort, Group>({
@@ -206,35 +208,36 @@ export function ZonePage({ id }: { id: number }) {
       }),
     );
   };
-  const bulk = useBulkRun<RecordBulk>({
+  const closeBulk = () => {
+    setBulkOpen(false);
+    setBulkAction("");
+    setBulkTtl("");
+    setBulkOn("");
+  };
+  const bulkActions = {
     preview: previewRecordBulk,
     apply: applyRecordBulk,
     noun,
-    ask,
     onMessage: setMessage,
     onDone: () => {
       selection.clear();
-      setBulkOpen(false);
+      closeBulk();
       reload();
     },
-    onExport: (ids) => exportRows(ids),
+    onExport: () => void exportRows(selection.ids),
     failText: "Die Einträge ließen sich nicht ändern.",
-  });
+  };
+  const bulk = useBulkRun<RecordBulk>({ ...bulkActions, ask });
   const ttlNumber = bulkTtl.trim() === "" ? null : Number(bulkTtl);
   const ttlValid = ttlNumber === null || (Number.isInteger(ttlNumber) && ttlNumber >= 0);
-  const runEdit = () => {
-    const ids = selection.ids;
-    const labels = {
-      title: `${noun(selection.count)} ändern?`,
-      action: "{n} ändern",
-      verb: "geändert",
-    };
-    if (bulkAction === "ttl" && ttlValid) {
-      bulk.run({ ids, action: "ttl", ttl: ttlNumber }, labels);
-    } else if (bulkAction === "pruefung" || bulkAction === "aktiv") {
-      bulk.run({ ids, action: bulkAction, on: bulkOn === "ja" }, labels);
-    }
-  };
+  const editBody: RecordBulk | null =
+    bulkAction === "ttl"
+      ? ttlValid
+        ? { ids: selection.ids, action: "ttl", ttl: ttlNumber }
+        : null
+      : bulkAction !== "" && bulkOn !== ""
+        ? { ids: selection.ids, action: bulkAction, on: bulkOn === "ja" }
+        : null;
   const open = (value: number | "neu" | "zone" | "datei") =>
     replaceParams({ auswahl: String(value) });
   const close = () => replaceParams({ auswahl: "" });
@@ -575,8 +578,7 @@ export function ZonePage({ id }: { id: number }) {
           <button
             type="button"
             className="button button-secondary"
-            aria-expanded={bulkOpen}
-            onClick={() => setBulkOpen(!bulkOpen)}
+            onClick={() => setBulkOpen(true)}
           >
             Bearbeiten
           </button>
@@ -608,50 +610,65 @@ export function ZonePage({ id }: { id: number }) {
         </SelectionBar>
       )}
       {canEdit && bulkOpen && selection.count > 0 && (
-        <div className="actions bulk-edit" role="group" aria-label="Mehrere Einträge bearbeiten">
-          <label className="filter-field">
-            Was ändern?
-            <select
-              value={bulkAction}
-              onChange={(event) => setBulkAction(event.target.value as BulkAction)}
-            >
-              <option value="">bitte wählen</option>
-              <option value="ttl">TTL</option>
-              <option value="pruefung">Im Abgleich prüfen</option>
-              <option value="aktiv">Aktiv</option>
-            </select>
-          </label>
+        <BulkDialog<RecordBulk>
+          {...bulkActions}
+          title={`${noun(selection.count)} bearbeiten`}
+          sub="Ein Feld auf einmal."
+          dirty={bulkAction !== ""}
+          body={editBody}
+          action="{n} ändern"
+          verb="geändert"
+          onClose={closeBulk}
+        >
+          <Field label="Feld">
+            {(control) => (
+              <select
+                {...control}
+                value={bulkAction}
+                onChange={(event) => {
+                  setBulkAction(event.target.value as BulkAction);
+                  setBulkOn("");
+                  setBulkTtl("");
+                }}
+              >
+                <option value="">bitte wählen</option>
+                <option value="ttl">TTL</option>
+                <option value="pruefung">Im Abgleich prüfen</option>
+                <option value="aktiv">Aktiv</option>
+              </select>
+            )}
+          </Field>
           {bulkAction === "ttl" && (
-            <label className="filter-field">
-              Neue TTL (leer: wie die Zone)
-              <input
-                type="number"
-                inputMode="numeric"
-                min={0}
-                value={bulkTtl}
-                aria-invalid={ttlValid ? undefined : true}
-                onChange={(event) => setBulkTtl(event.target.value)}
-              />
-            </label>
+            <Field label="Neue TTL" hint="Leer lassen: wie die Zone.">
+              {(control) => (
+                <input
+                  {...control}
+                  type="number"
+                  inputMode="numeric"
+                  min={0}
+                  value={bulkTtl}
+                  aria-invalid={ttlValid ? undefined : true}
+                  onChange={(event) => setBulkTtl(event.target.value)}
+                />
+              )}
+            </Field>
           )}
           {(bulkAction === "pruefung" || bulkAction === "aktiv") && (
-            <label className="filter-field">
-              Neuer Wert
-              <select value={bulkOn} onChange={(event) => setBulkOn(event.target.value)}>
-                <option value="ja">ja</option>
-                <option value="nein">nein</option>
-              </select>
-            </label>
+            <Field label="Neuer Wert">
+              {(control) => (
+                <select
+                  {...control}
+                  value={bulkOn}
+                  onChange={(event) => setBulkOn(event.target.value)}
+                >
+                  <option value="">bitte wählen</option>
+                  <option value="ja">ja</option>
+                  <option value="nein">nein</option>
+                </select>
+              )}
+            </Field>
           )}
-          <button
-            type="button"
-            className="button button-primary"
-            disabled={bulkAction === "" || (bulkAction === "ttl" && !ttlValid) || bulk.busy}
-            onClick={runEdit}
-          >
-            Vorschau und bestätigen
-          </button>
-        </div>
+        </BulkDialog>
       )}
       {(selectedRecord || (canEdit && selected === "neu")) && (
         <DetailSheet

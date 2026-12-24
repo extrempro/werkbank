@@ -229,7 +229,7 @@ describe("Hardware-Liste", () => {
 });
 
 describe("Hardware mehrfach bearbeiten", () => {
-  it("wählt alle Treffer, zeigt die Vorschau und mustert nach Bestätigung aus", async () => {
+  it("wählt alle Treffer, zeigt die Vorschau und mustert im selben Fenster aus", async () => {
     const kinds = [{ id: 1, name: "Notebook" }];
     const calls = stubFetch({
       // Bulk-Routen vor der Liste: stubFetch vergleicht mit startsWith
@@ -258,13 +258,11 @@ describe("Hardware mehrfach bearbeiten", () => {
     expect(screen.getByText("3 Geräte ausgewählt")).toBeTruthy();
 
     fireEvent.click(screen.getByRole("button", { name: "Ausmustern" }));
-    const panel = screen.getByRole("group", { name: "Mehrere Geräte ausmustern" });
-    const start = within(panel).getByRole("button", { name: "Vorschau und bestätigen" });
-    expect(start).toBeDisabled();
+    const panel = screen.getByRole("dialog", { name: "3 Geräte ausmustern" });
+    expect(within(panel).getByRole("button", { name: "ausmustern" })).toBeDisabled();
     fireEvent.change(within(panel).getByLabelText("Grund"), { target: { value: "3" } });
     fireEvent.change(within(panel).getByLabelText("Verbleib"), { target: { value: "entsorgt" } });
-    fireEvent.click(start);
-    expect(await screen.findByRole("alertdialog", { name: "3 Geräte ausmustern?" })).toBeTruthy();
+    const run = await within(panel).findByRole("button", { name: "2 Geräte ausmustern" });
     expect(screen.getByText(/Datenträger nicht als gelöscht bestätigt/)).toBeTruthy();
     const preview = calls.find((call) => call.url.endsWith("/bulk/preview"));
     expect(preview?.body).toMatchObject({
@@ -273,7 +271,7 @@ describe("Hardware mehrfach bearbeiten", () => {
       retire: { reason_id: 3, whereabouts: "entsorgt", wiped: false },
     });
 
-    await confirmDialog("2 Geräte ausmustern");
+    fireEvent.click(run);
     expect(await screen.findByText("2 Geräte ausgemustert, 1 übersprungen.")).toBeTruthy();
     expect(calls.some((call) => call.url.endsWith("/bulk/apply"))).toBe(true);
   });

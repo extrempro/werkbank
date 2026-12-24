@@ -703,21 +703,21 @@ test("Mehrere Budgetposten bearbeiten, exportieren und löschen", async ({
   const bar = page.getByRole("region", { name: "Auswahl" });
   await expect(bar).toContainText("2 Budgetposten ausgewählt");
   await bar.getByRole("button", { name: "Bearbeiten" }).click();
-  await page.getByLabel("Feld").selectOption("partner_id");
-  await page
+  const edit = page.getByRole("dialog", { name: "2 Budgetposten bearbeiten" });
+  await edit.getByLabel("Feld").selectOption("partner_id");
+  await edit
     .getByLabel("Neuer Wert")
     .selectOption({ label: `Neuer Partner ${suffix}` });
-  await page.getByRole("button", { name: "Vorschau und bestätigen" }).click();
-  const dialog = page.getByRole("alertdialog");
-  await expect(dialog).toContainText("2 werden geändert");
+  await expect(edit).toContainText("2 werden geändert");
   await expectNoA11yViolations(page);
-  await dialog.getByRole("button", { name: "2 Budgetposten ändern" }).click();
+  await edit.getByRole("button", { name: "2 Budgetposten ändern" }).click();
   await expect(
     page.getByRole("status").filter({ hasText: "2 Budgetposten geändert" }),
   ).toBeVisible();
 
   await page.getByRole("button", { name: "Angezeigte wählen" }).click();
   await bar.getByRole("button", { name: "Löschen" }).click();
+  const dialog = page.getByRole("alertdialog");
   await expect(dialog).toContainText("2 werden gelöscht");
   await dialog.getByRole("button", { name: "2 Budgetposten löschen" }).click();
   await expect(
@@ -1124,19 +1124,18 @@ test("Mehrere Verträge und Partner bearbeiten, exportieren und löschen", async
   const bar = page.getByRole("region", { name: "Auswahl" });
   await expect(bar).toContainText("2 Verträge ausgewählt");
   await bar.getByRole("button", { name: "Bearbeiten" }).click();
-  const edit = page.getByRole("group", { name: "Mehrere Verträge bearbeiten" });
+  const edit = page.getByRole("dialog", { name: "2 Verträge bearbeiten" });
   await edit.getByLabel("Feld").selectOption("dpa_status");
   await edit.getByLabel("Neuer Wert").selectOption("vorhanden");
   await expectNoA11yViolations(page);
-  await edit.getByRole("button", { name: "Vorschau und bestätigen" }).click();
-  const dialog = page.getByRole("alertdialog");
-  await expect(dialog).toContainText("2 werden geändert");
-  await dialog.getByRole("button", { name: "2 Verträge ändern" }).click();
+  await expect(edit).toContainText("2 werden geändert");
+  await edit.getByRole("button", { name: "2 Verträge ändern" }).click();
   await expect(
     page.getByRole("status").filter({ hasText: "2 Verträge geändert" }),
   ).toBeVisible();
   await page.getByRole("button", { name: "Angezeigte wählen" }).click();
   await bar.getByRole("button", { name: "Löschen" }).click();
+  const dialog = page.getByRole("alertdialog");
   await dialog.getByRole("button", { name: "2 Verträge löschen" }).click();
   await expect(
     page.getByRole("status").filter({ hasText: "2 Verträge gelöscht" }),
@@ -1152,15 +1151,12 @@ test("Mehrere Verträge und Partner bearbeiten, exportieren und löschen", async
   await expect(bar).toContainText("2 Partner ausgewählt");
   await expectNoA11yViolations(page);
   await bar.getByRole("button", { name: "Bearbeiten" }).click();
-  const partnerEdit = page.getByRole("group", {
-    name: "Mehrere Partner bearbeiten",
+  const partnerEdit = page.getByRole("dialog", {
+    name: "2 Partner bearbeiten",
   });
   await partnerEdit.getByLabel("Feld").selectOption("active");
   await partnerEdit.getByLabel("Neuer Wert").selectOption("nein");
-  await partnerEdit
-    .getByRole("button", { name: "Vorschau und bestätigen" })
-    .click();
-  await dialog.getByRole("button", { name: "2 Partner ändern" }).click();
+  await partnerEdit.getByRole("button", { name: "2 Partner ändern" }).click();
   await expect(
     page.getByRole("status").filter({ hasText: "2 Partner geändert" }),
   ).toBeVisible();

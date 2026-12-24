@@ -1,5 +1,6 @@
 import { useEffect, useEffectEvent, useId, useState, type FormEvent, type ReactNode } from "react";
 import { errorText } from "../api";
+import { setLeaveGuard } from "../router";
 import {
   BULK_TYPE_LIMIT,
   bulkDoneText,
@@ -21,7 +22,7 @@ type Loaded = { key: string; preview: BulkPreview | null; error: string | null }
  * Felder, darunter die Vorschau des Servers, sobald sie vollständig sind. Der Knopf nennt die Zahl
  * der Einträge und führt aus; ein zweites Fenster zum Bestätigen gibt es nicht.
  */
-export function BulkDialog<B extends { ids: (number | string)[] }>({
+export function BulkDialog<B extends object>({
   title,
   sub,
   narrow = true,
@@ -69,7 +70,7 @@ export function BulkDialog<B extends { ids: (number | string)[] }>({
   onDone: (done: BulkDone) => void;
   onMessage: (message: FeedbackMessage) => void;
   /** „Ganze Liste als Excel“ */
-  onExport?: (ids: B["ids"]) => void;
+  onExport?: () => void;
   failText: string;
 }) {
   const [loaded, setLoaded] = useState<Loaded | null>(null);
@@ -125,6 +126,7 @@ export function BulkDialog<B extends { ids: (number | string)[] }>({
     setError(null);
     apply(body).then(
       (done) => {
+        setLeaveGuard(null);
         onDone(done);
         onMessage({ kind: "status", text: bulkDoneText(done, noun, verb) });
       },
@@ -171,13 +173,9 @@ export function BulkDialog<B extends { ids: (number | string)[] }>({
         {shown && (
           <div aria-busy={!current}>
             <BulkSummary preview={shown} showChange={!danger} />
-            {onExport && previewBody && (
+            {onExport && (
               <p>
-                <button
-                  type="button"
-                  className="button button-ghost with-icon"
-                  onClick={() => onExport(previewBody.ids)}
-                >
+                <button type="button" className="button button-ghost with-icon" onClick={onExport}>
                   <Icon name="herunterladen" small />
                   Ganze Liste als Excel
                 </button>

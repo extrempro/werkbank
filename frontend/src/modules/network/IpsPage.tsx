@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
 import { errorText, formatDateTime } from "../../api";
 import { SelectionBar, useBulkRun, useSelection } from "../../components/Bulk";
+import { Field } from "../../components/Field";
+import { BulkDialog } from "../../components/BulkDialog";
 import { useConfirm } from "../../components/ConfirmDialog";
 import { DetailSheet } from "../../components/DetailSheet";
 import { Feedback, type FeedbackMessage } from "../../components/Feedback";
@@ -517,20 +519,24 @@ export function IpsPage() {
         text: errorText(problem, "Der Excel-Export ist fehlgeschlagen."),
       }),
     );
-  const bulk = useBulkRun<AddressBulk>({
+  const closeBulk = () => {
+    setBulkOpen(false);
+    setBulkPurpose("");
+  };
+  const bulkActions = {
     preview: previewAddressBulk,
     apply: applyAddressBulk,
     noun: adressen,
-    ask,
     onMessage: setMessage,
     onDone: () => {
       selection.clear();
-      setBulkOpen(false);
+      closeBulk();
       reload();
     },
-    onExport: (ids) => exportRows(ids),
+    onExport: () => void exportRows(selection.ids),
     failText: "Die Adressen ließen sich nicht ändern.",
-  });
+  };
+  const bulk = useBulkRun<AddressBulk>({ ...bulkActions, ask });
   const external = data?.external ?? [];
   const review = useReviewSelection(external, (row) => `extern:${row.key}`);
 
@@ -898,8 +904,7 @@ export function IpsPage() {
           <button
             type="button"
             className="button button-secondary"
-            aria-expanded={bulkOpen}
-            onClick={() => setBulkOpen(!bulkOpen)}
+            onClick={() => setBulkOpen(true)}
           >
             Bearbeiten
           </button>
@@ -931,40 +936,37 @@ export function IpsPage() {
         </SelectionBar>
       )}
       {canEdit && bulkOpen && selection.count > 0 && (
-        <div className="actions bulk-edit" role="group" aria-label="Mehrere Adressen bearbeiten">
-          <label className="filter-field">
-            Neuer Zweck
-            <select
-              value={bulkPurpose}
-              onChange={(event) => setBulkPurpose(event.target.value as Purpose | "")}
-            >
-              <option value="">bitte wählen</option>
-              {PURPOSES.map((key) => (
-                <option key={key} value={key}>
-                  {purposes[key]}
-                </option>
-              ))}
-            </select>
-          </label>
-          <button
-            type="button"
-            className="button button-primary"
-            disabled={bulkPurpose === "" || bulk.busy}
-            onClick={() =>
-              bulkPurpose !== "" &&
-              bulk.run(
-                { ids: selection.ids, action: "zweck", purpose: bulkPurpose },
-                {
-                  title: `${adressen(selection.count)} ändern?`,
-                  action: "{n} ändern",
-                  verb: "geändert",
-                },
-              )
-            }
-          >
-            Vorschau und bestätigen
-          </button>
-        </div>
+        <BulkDialog<AddressBulk>
+          {...bulkActions}
+          title={`${adressen(selection.count)} bearbeiten`}
+
+          dirty={bulkPurpose !== ""}
+          body={
+            bulkPurpose === ""
+              ? null
+              : { ids: selection.ids, action: "zweck", purpose: bulkPurpose }
+          }
+          action="{n} ändern"
+          verb="geändert"
+          onClose={closeBulk}
+        >
+          <Field label="Neuer Zweck">
+            {(control) => (
+              <select
+                {...control}
+                value={bulkPurpose}
+                onChange={(event) => setBulkPurpose(event.target.value as Purpose | "")}
+              >
+                <option value="">bitte wählen</option>
+                {PURPOSES.map((key) => (
+                  <option key={key} value={key}>
+                    {purposes[key]}
+                  </option>
+                ))}
+              </select>
+            )}
+          </Field>
+        </BulkDialog>
       )}
       {data && (
         <section className="ip-external" aria-labelledby="ip-extern-titel">

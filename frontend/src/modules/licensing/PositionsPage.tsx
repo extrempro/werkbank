@@ -682,7 +682,7 @@ export function PositionsPage() {
           onClose={() => setBulkOpen(false)}
           onDone={bulkDone}
           onMessage={setMessage}
-          onExport={(ids) => void exportRows(ids)}
+          onExport={() => void exportRows(selection.ids)}
         />
       )}
       {confirmDialog}

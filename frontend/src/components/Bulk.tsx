@@ -219,6 +219,14 @@ export interface BulkDone {
   queued?: boolean;
 }
 
+/** Auswahl „leeren“ in „Mehrere bearbeiten“: eigener Wert, damit nichts ungewählt schon leert. */
+export const BULK_CLEAR = "leeren";
+
+/** Wert für den Server: „leeren“ wird leer. */
+export function bulkValueOf(value: string): string {
+  return value === BULK_CLEAR ? "" : value;
+}
+
 /** Rückmeldung nach dem Ausführen, z. B. „3 Stellen geändert, 1 übersprungen.“ */
 export function bulkDoneText(
   done: BulkDone,

@@ -1,11 +1,12 @@
 import { useConfirm } from "../../components/ConfirmDialog";
 import {
-  BULK_QUEUED,
-  BULK_TYPE_LIMIT,
-  BulkSummary,
+  BULK_CLEAR,
+  bulkValueOf,
   SelectionBar,
+  useBulkRun,
   useSelection,
 } from "../../components/Bulk";
+import { BulkDialog } from "../../components/BulkDialog";
 import { ColumnResetButton, useColumnResize } from "../../components/ColumnResize";
 import { rowLink } from "../../components/rowLink";
 import { useEffect, useRef, useState } from "react";
@@ -73,7 +74,6 @@ import { fetchProjectChoices, type ProjectChoice } from "../projects/api";
 import { Feedback } from "../../components/Feedback";
 import { Field } from "../../components/Field";
 import { itemPath, linkedYear, PdfLink, quickInvoicesPath } from "./links";
-import { Icon } from "../../components/Icon";
 
 function amount(cents: number | null): string {
   return cents === null ? "–" : formatEuro(cents);
@@ -272,7 +272,6 @@ export function ItemsPage({
   const [bulkField, setBulkField] = useState<ItemBulkField | "">("");
   const [bulkValue, setBulkValue] = useState("");
   const [bulkOpen, setBulkOpen] = useState(false);
-  const [bulkBusy, setBulkBusy] = useState(false);
   const [ask, confirmDialog] = useConfirm();
   const [message, setMessage] = useState<{ kind: "status" | "alert"; text: string } | null>(null);
 
@@ -513,72 +512,25 @@ export function ItemsPage({
         text: errorText(problem, "Der Excel-Export ist fehlgeschlagen."),
       }),
     );
-  // Mehrfachaktion: erst die Vorschau vom Server, dann der Dialog mit Zusammenfassung
-  const runBulk = (body: ItemBulk, title: string, action: string, danger: boolean) => {
-    setBulkBusy(true);
-    previewItemBulk(body)
-      .then((preview) => {
-        ask(
-          {
-            title,
-            action:
-              preview.affected === 0 ? "Schließen" : action.replace("{n}", noun(preview.affected)),
-            danger,
-            typeToConfirm:
-              danger && preview.affected >= BULK_TYPE_LIMIT ? String(preview.affected) : undefined,
-            text: (
-              <>
-                <BulkSummary preview={preview} showChange={!danger} />
-                <p>
-                  <button
-                    type="button"
-                    className="button button-ghost with-icon"
-                    onClick={() => void exportRows(body.ids)}
-                  >
-                    <Icon name="herunterladen" small />
-                    Ganze Liste als Excel
-                  </button>
-                </p>
-              </>
-            ),
-          },
-          () =>
-            preview.affected === 0
-              ? undefined
-              : applyItemBulk(body).then(
-                  (done) => {
-                    selection.clear();
-                    setBulkOpen(false);
-                    if (done.queued) {
-                      setMessage({ kind: "status", text: `${noun(done.affected)} ${BULK_QUEUED}` });
-                      return;
-                    }
-                    const skipped = done.skipped > 0 ? `, ${done.skipped} übersprungen` : "";
-                    setMessage({
-                      kind: "status",
-                      text: `${noun(done.affected)} ${
-                        body.action === "loeschen"
-                          ? "gelöscht"
-                          : body.action === "abschliessen"
-                            ? "abgeschlossen"
-                            : "geändert"
-                      }${skipped}.`,
-                    });
-                    setRound((current) => current + 1);
-                  },
-                  (problem: unknown) =>
-                    setMessage({
-                      kind: "alert",
-                      text: errorText(problem, "Die Budgetposten ließen sich nicht ändern."),
-                    }),
-                ),
-        );
-      })
-      .catch((problem: unknown) =>
-        setMessage({ kind: "alert", text: errorText(problem, "Die Vorschau ist fehlgeschlagen.") }),
-      )
-      .finally(() => setBulkBusy(false));
+  const closeBulk = () => {
+    setBulkOpen(false);
+    setBulkField("");
+    setBulkValue("");
   };
+  const bulkActions = {
+    preview: previewItemBulk,
+    apply: applyItemBulk,
+    noun,
+    onMessage: setMessage,
+    onDone: () => {
+      selection.clear();
+      closeBulk();
+      setRound((current) => current + 1);
+    },
+    onExport: () => void exportRows(selection.ids),
+    failText: "Die Budgetposten ließen sich nicht ändern.",
+  };
+  const bulk = useBulkRun<ItemBulk>({ ...bulkActions, ask });
 
   return (
     <div className="page page-wide budget-page">
@@ -917,8 +869,7 @@ export function ItemsPage({
                 <button
                   type="button"
                   className="button button-secondary"
-                  aria-expanded={bulkOpen}
-                  onClick={() => setBulkOpen(!bulkOpen)}
+                  onClick={() => setBulkOpen(true)}
                 >
                   Bearbeiten
                 </button>
@@ -926,13 +877,15 @@ export function ItemsPage({
                   <button
                     type="button"
                     className="button button-secondary"
-                    disabled={bulkBusy}
+                    disabled={bulk.busy}
                     onClick={() =>
-                      runBulk(
+                      bulk.run(
                         { ids: selection.ids, action: "abschliessen", year: shownYear },
-                        `${noun(selection.count)} für ${overview.year_name} abschließen?`,
-                        "{n} abschließen",
-                        false,
+                        {
+                          title: `${noun(selection.count)} für ${overview.year_name} abschließen?`,
+                          action: "{n} abschließen",
+                          verb: "abgeschlossen",
+                        },
                       )
                     }
                   >
@@ -949,13 +902,16 @@ export function ItemsPage({
                 <button
                   type="button"
                   className="button button-secondary button-danger"
-                  disabled={bulkBusy}
+                  disabled={bulk.busy}
                   onClick={() =>
-                    runBulk(
+                    bulk.run(
                       { ids: selection.ids, action: "loeschen" },
-                      `${noun(selection.count)} löschen?`,
-                      "{n} löschen",
-                      true,
+                      {
+                        title: `${noun(selection.count)} löschen?`,
+                        action: "{n} löschen",
+                        verb: "gelöscht",
+                        danger: true,
+                      },
                     )
                   }
                 >
@@ -964,100 +920,101 @@ export function ItemsPage({
               </SelectionBar>
             )}
             {canEdit && bulkOpen && selection.count > 0 && (
-              <div
-                className="actions bulk-edit"
-                role="group"
-                aria-label="Mehrere Budgetposten bearbeiten"
+              <BulkDialog<ItemBulk>
+                {...bulkActions}
+                title={`${noun(selection.count)} bearbeiten`}
+                sub="Ein Feld auf einmal."
+                dirty={bulkField !== ""}
+                body={
+                  bulkField === "" || bulkValue === ""
+                    ? null
+                    : {
+                        ids: selection.ids,
+                        action: "setzen",
+                        field: bulkField,
+                        value: bulkValueOf(bulkValue),
+                      }
+                }
+                action="{n} ändern"
+                verb="geändert"
+                onClose={closeBulk}
               >
-                <label className="filter-field">
-                  Feld
-                  <select
-                    value={bulkField}
-                    onChange={(event) => {
-                      setBulkField(event.target.value as ItemBulkField | "");
-                      setBulkValue("");
-                    }}
-                  >
-                    <option value="">bitte wählen</option>
-                    <option value="account_id">Konto</option>
-                    <option value="partner_id">Partner</option>
-                    <option value="project_id">IT-Projekt</option>
-                    <option value="active">Aktiv oder stillgelegt</option>
-                    <option value="plan_type">Planart</option>
-                    <option value="tag_add">Tag hinzufügen</option>
-                    <option value="tag_remove">Tag entfernen</option>
-                  </select>
-                </label>
-                {bulkField !== "" && (
-                  <label className="filter-field">
-                    Neuer Wert
+                <Field label="Feld">
+                  {(control) => (
                     <select
-                      value={bulkValue}
-                      onChange={(event) => setBulkValue(event.target.value)}
+                      {...control}
+                      value={bulkField}
+                      onChange={(event) => {
+                        setBulkField(event.target.value as ItemBulkField | "");
+                        setBulkValue("");
+                      }}
                     >
-                      <option value="">
-                        {bulkField === "project_id" ? "kein IT-Projekt" : "bitte wählen"}
-                      </option>
-                      {bulkField === "account_id" &&
-                        accounts.map((account) => (
-                          <option key={account.id} value={account.id}>
-                            {account.number} {account.name}
-                          </option>
-                        ))}
-                      {bulkField === "partner_id" &&
-                        partners.map((partner) => (
-                          <option key={partner.id} value={partner.id}>
-                            {partner.name}
-                          </option>
-                        ))}
-                      {bulkField === "project_id" &&
-                        projects
-                          .filter((project) => project.status !== "abgeschlossen")
-                          .map((project) => (
-                            <option key={project.id} value={project.id}>
-                              {project.name}
+                      <option value="">bitte wählen</option>
+                      <option value="account_id">Konto</option>
+                      <option value="partner_id">Partner</option>
+                      <option value="project_id">IT-Projekt</option>
+                      <option value="active">Aktiv oder stillgelegt</option>
+                      <option value="plan_type">Planart</option>
+                      <option value="tag_add">Tag hinzufügen</option>
+                      <option value="tag_remove">Tag entfernen</option>
+                    </select>
+                  )}
+                </Field>
+                {bulkField !== "" && (
+                  <Field label="Neuer Wert">
+                    {(control) => (
+                      <select
+                        {...control}
+                        value={bulkValue}
+                        onChange={(event) => setBulkValue(event.target.value)}
+                      >
+                        <option value="">bitte wählen</option>
+                        {bulkField === "project_id" && (
+                          <option value={BULK_CLEAR}>kein IT-Projekt</option>
+                        )}
+                        {bulkField === "account_id" &&
+                          accounts.map((account) => (
+                            <option key={account.id} value={account.id}>
+                              {account.number} {account.name}
                             </option>
                           ))}
-                      {bulkField === "active" && (
-                        <>
-                          <option value="ja">aktiv</option>
-                          <option value="nein">stillgelegt</option>
-                        </>
-                      )}
-                      {bulkField === "plan_type" &&
-                        PLAN_TYPES.map((entry) => (
-                          <option key={entry} value={entry}>
-                            {PLAN_TYPE_LABELS[entry]}
-                          </option>
-                        ))}
-                      {(bulkField === "tag_add" || bulkField === "tag_remove") &&
-                        knownTags.map((tag) => (
-                          <option key={tag.id} value={tag.tag}>
-                            {tag.tag}
-                          </option>
-                        ))}
-                    </select>
-                  </label>
+                        {bulkField === "partner_id" &&
+                          partners.map((partner) => (
+                            <option key={partner.id} value={partner.id}>
+                              {partner.name}
+                            </option>
+                          ))}
+                        {bulkField === "project_id" &&
+                          projects
+                            .filter((project) => project.status !== "abgeschlossen")
+                            .map((project) => (
+                              <option key={project.id} value={project.id}>
+                                {project.name}
+                              </option>
+                            ))}
+                        {bulkField === "active" && (
+                          <>
+                            <option value="ja">aktiv</option>
+                            <option value="nein">stillgelegt</option>
+                          </>
+                        )}
+                        {bulkField === "plan_type" &&
+                          PLAN_TYPES.map((entry) => (
+                            <option key={entry} value={entry}>
+                              {PLAN_TYPE_LABELS[entry]}
+                            </option>
+                          ))}
+                        {(bulkField === "tag_add" || bulkField === "tag_remove") &&
+                          knownTags.map((tag) => (
+                            <option key={tag.id} value={tag.tag}>
+                              {tag.tag}
+                            </option>
+                          ))}
+                      </select>
+                    )}
+                  </Field>
                 )}
-                <button
-                  type="button"
-                  className="button button-primary"
-                  disabled={
-                    !bulkField || bulkBusy || (bulkField !== "project_id" && bulkValue === "")
-                  }
-                  onClick={() =>
-                    bulkField &&
-                    runBulk(
-                      { ids: selection.ids, action: "setzen", field: bulkField, value: bulkValue },
-                      `${noun(selection.count)} ändern?`,
-                      "{n} ändern",
-                      false,
-                    )
-                  }
-                >
-                  Vorschau und bestätigen
-                </button>
-              </div>
+              </BulkDialog>
             )}
           </div>
         </div>

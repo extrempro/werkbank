@@ -8,14 +8,9 @@ import {
 import { rowLink } from "../../components/rowLink";
 import { errorText, formatDateTime } from "../../api";
 import { FilterBar } from "../../components/FilterBar";
-import {
-  BULK_QUEUED,
-  BulkSummary,
-  SelectionBar,
-  useSelection,
-  type Selection,
-} from "../../components/Bulk";
-import { useConfirm } from "../../components/ConfirmDialog";
+import { SelectionBar, useSelection, type Selection } from "../../components/Bulk";
+import { Field } from "../../components/Field";
+import { BulkDialog } from "../../components/BulkDialog";
 import { Feedback, type FeedbackMessage } from "../../components/Feedback";
 import { InfoTip } from "../../components/InfoTip";
 import { Link } from "../../components/Link";
@@ -58,7 +53,6 @@ import {
   type TicketStatus,
   type View,
 } from "./api";
-import { Icon } from "../../components/Icon";
 
 /** Wert in der Auswahl für „niemand“ bzw. „keine Kategorie“ (an den Server geht leer). */
 const NOBODY = "-";
@@ -169,12 +163,10 @@ export function TicketsPage({ access }: { access: TicketAccess }) {
   } | null>(null);
   const [round, setRound] = useState(0);
   const [message, setMessage] = useState<FeedbackMessage | null>(null);
-  const [ask, confirmDialog] = useConfirm();
   // Mehrfachbearbeitung: Feld und neuer Wert, Personen und Kategorien für die Auswahl
   const [bulkOpen, setBulkOpen] = useState(false);
   const [bulkField, setBulkField] = useState<TicketBulk["field"] | "">("");
   const [bulkValue, setBulkValue] = useState("");
-  const [bulkBusy, setBulkBusy] = useState(false);
   const [people, setPeople] = useState<{ oid: string; name: string }[]>([]);
   const [categories, setCategories] = useState<{ id: number; label: string }[]>([]);
   const [failed, setFailed] = useState<string | null>(null);
@@ -253,7 +245,7 @@ export function TicketsPage({ access }: { access: TicketAccess }) {
   const selection = useSelection(visibleNumbers, current?.numbers ?? visibleNumbers);
   const noun = (count: number) => `${count} ${count === 1 ? "Ticket" : "Tickets"}`;
   const openBulk = () => {
-    setBulkOpen(!bulkOpen);
+    setBulkOpen(true);
     if (people.length === 0) {
       fetchAssignable().then(setPeople, () => setPeople([]));
     }
@@ -276,63 +268,10 @@ export function TicketsPage({ access }: { access: TicketAccess }) {
       );
     }
   };
-  const runBulk = (body: TicketBulk) => {
-    setBulkBusy(true);
-    previewTicketBulk(body)
-      .then((preview) =>
-        ask(
-          {
-            title: `${noun(body.numbers.length)} ändern?`,
-            action: preview.affected === 0 ? "Schließen" : `${noun(preview.affected)} ändern`,
-            text: (
-              <>
-                <BulkSummary preview={preview} />
-                <p className="small">Die Melder bekommen dazu keine Mail.</p>
-                {canExport && (
-                  <p>
-                    <button
-                      type="button"
-                      className="button button-ghost with-icon"
-                      onClick={() => void exportTickets(body.numbers)}
-                    >
-                      <Icon name="herunterladen" small />
-                      Ganze Liste als Excel
-                    </button>
-                  </p>
-                )}
-              </>
-            ),
-          },
-          () =>
-            preview.affected === 0
-              ? undefined
-              : applyTicketBulk(body).then(
-                  (done) => {
-                    selection.clear();
-                    setBulkOpen(false);
-                    if (done.queued) {
-                      setMessage({ kind: "status", text: `${noun(done.affected)} ${BULK_QUEUED}` });
-                      return;
-                    }
-                    const skipped = done.skipped > 0 ? `, ${done.skipped} übersprungen` : "";
-                    setMessage({
-                      kind: "status",
-                      text: `${noun(done.affected)} geändert${skipped}.`,
-                    });
-                    setRound((value) => value + 1);
-                  },
-                  (problem: unknown) =>
-                    setMessage({
-                      kind: "alert",
-                      text: errorText(problem, "Die Tickets ließen sich nicht ändern."),
-                    }),
-                ),
-        ),
-      )
-      .catch((problem: unknown) =>
-        setMessage({ kind: "alert", text: errorText(problem, "Die Vorschau ist fehlgeschlagen.") }),
-      )
-      .finally(() => setBulkBusy(false));
+  const closeBulk = () => {
+    setBulkOpen(false);
+    setBulkField("");
+    setBulkValue("");
   };
   const filtered = view !== "open" || area !== null || search.trim() !== "" || sortGroup.changed;
   const showArea = access.areas.length > 1;
@@ -504,12 +443,7 @@ export function TicketsPage({ access }: { access: TicketAccess }) {
         )}
         {canBulk && (
           <SelectionBar selection={selection} total={total} noun={["Ticket", "Tickets"]}>
-            <button
-              type="button"
-              className="button button-secondary"
-              aria-expanded={bulkOpen}
-              onClick={openBulk}
-            >
+            <button type="button" className="button button-secondary" onClick={openBulk}>
               Bearbeiten
             </button>
             {canExport && (
@@ -531,88 +465,117 @@ export function TicketsPage({ access }: { access: TicketAccess }) {
           </SelectionBar>
         )}
         {canBulk && bulkOpen && selection.count > 0 && (
-          <div className="actions bulk-edit" role="group" aria-label="Mehrere Tickets bearbeiten">
-            <label className="filter-field">
-              Feld
-              <select
-                value={bulkField}
-                onChange={(event) => {
-                  setBulkField(event.target.value as TicketBulk["field"] | "");
-                  setBulkValue("");
-                }}
-              >
-                <option value="">bitte wählen</option>
-                <option value="status">Status</option>
-                <option value="assignee">Zuständig</option>
-                <option value="priority">Priorität</option>
-                <option value="category">Kategorie</option>
-              </select>
-            </label>
-            {bulkField !== "" && (
-              <label className="filter-field">
-                Neuer Wert
-                <select value={bulkValue} onChange={(event) => setBulkValue(event.target.value)}>
+          <BulkDialog<TicketBulk>
+            title={`${noun(selection.count)} bearbeiten`}
+            sub="Ein Feld auf einmal."
+            dirty={bulkField !== ""}
+            body={
+              bulkField === "" || bulkValue === ""
+                ? null
+                : {
+                    numbers: selection.ids,
+                    field: bulkField,
+                    value: bulkValue === NOBODY ? "" : bulkValue,
+                  }
+            }
+            preview={previewTicketBulk}
+            apply={applyTicketBulk}
+            noun={noun}
+            action="{n} ändern"
+            verb="geändert"
+            onClose={closeBulk}
+            onDone={() => {
+              selection.clear();
+              closeBulk();
+              setRound((value) => value + 1);
+            }}
+            onMessage={setMessage}
+            onExport={
+              canExport
+                ? () =>
+                    void exportTickets(selection.ids).catch((problem: unknown) =>
+                      setMessage({
+                        kind: "alert",
+                        text: errorText(problem, "Der Excel-Export ist fehlgeschlagen."),
+                      }),
+                    )
+                : undefined
+            }
+            failText="Die Tickets ließen sich nicht ändern."
+          >
+            <Field label="Feld">
+              {(control) => (
+                <select
+                  {...control}
+                  value={bulkField}
+                  onChange={(event) => {
+                    setBulkField(event.target.value as TicketBulk["field"] | "");
+                    setBulkValue("");
+                  }}
+                >
                   <option value="">bitte wählen</option>
-                  {bulkField === "status" &&
-                    (["in_progress", "waiting", "solved", "closed"] as TicketStatus[]).map(
-                      (key) => (
-                        <option key={key} value={key}>
-                          {STATUS_LABELS[key]}
-                        </option>
-                      ),
+                  <option value="status">Status</option>
+                  <option value="assignee">Zuständig</option>
+                  <option value="priority">Priorität</option>
+                  <option value="category">Kategorie</option>
+                </select>
+              )}
+            </Field>
+            {bulkField !== "" && (
+              <Field label="Neuer Wert">
+                {(control) => (
+                  <select
+                    {...control}
+                    value={bulkValue}
+                    onChange={(event) => setBulkValue(event.target.value)}
+                  >
+                    <option value="">bitte wählen</option>
+                    {bulkField === "status" &&
+                      (["in_progress", "waiting", "solved", "closed"] as TicketStatus[]).map(
+                        (key) => (
+                          <option key={key} value={key}>
+                            {STATUS_LABELS[key]}
+                          </option>
+                        ),
+                      )}
+                    {bulkField === "priority" &&
+                      (Object.keys(PRIORITY_LABELS) as (keyof typeof PRIORITY_LABELS)[]).map(
+                        (key) => (
+                          <option key={key} value={key}>
+                            {PRIORITY_LABELS[key]}
+                          </option>
+                        ),
+                      )}
+                    {bulkField === "assignee" && (
+                      <>
+                        <option value="ich">Mir zuweisen</option>
+                        <option value={NOBODY}>Niemand</option>
+                        {people
+                          .filter((person) => person.oid !== access.oid)
+                          .map((person) => (
+                            <option key={person.oid} value={person.oid}>
+                              {person.name}
+                            </option>
+                          ))}
+                      </>
                     )}
-                  {bulkField === "priority" &&
-                    (Object.keys(PRIORITY_LABELS) as (keyof typeof PRIORITY_LABELS)[]).map(
-                      (key) => (
-                        <option key={key} value={key}>
-                          {PRIORITY_LABELS[key]}
-                        </option>
-                      ),
-                    )}
-                  {bulkField === "assignee" && (
-                    <>
-                      <option value="ich">Mir zuweisen</option>
-                      <option value={NOBODY}>Niemand</option>
-                      {people
-                        .filter((person) => person.oid !== access.oid)
-                        .map((person) => (
-                          <option key={person.oid} value={person.oid}>
-                            {person.name}
+                    {bulkField === "category" && (
+                      <>
+                        <option value={NOBODY}>keine Kategorie</option>
+                        {categories.map((entry) => (
+                          <option key={entry.id} value={entry.id}>
+                            {entry.label}
                           </option>
                         ))}
-                    </>
-                  )}
-                  {bulkField === "category" && (
-                    <>
-                      <option value={NOBODY}>keine Kategorie</option>
-                      {categories.map((entry) => (
-                        <option key={entry.id} value={entry.id}>
-                          {entry.label}
-                        </option>
-                      ))}
-                    </>
-                  )}
-                </select>
-              </label>
+                      </>
+                    )}
+                  </select>
+                )}
+              </Field>
             )}
-            <button
-              type="button"
-              className="button button-primary"
-              disabled={!bulkField || bulkValue === "" || bulkBusy}
-              onClick={() =>
-                bulkField &&
-                runBulk({
-                  numbers: selection.ids,
-                  field: bulkField,
-                  value: bulkValue === NOBODY ? "" : bulkValue,
-                })
-              }
-            >
-              Vorschau und bestätigen
-            </button>
-          </div>
+            <p className="form-effect">Die Melder bekommen dazu keine Mail.</p>
+          </BulkDialog>
         )}
-        {confirmDialog}
         <Feedback message={message} onClose={() => setMessage(null)} />
         {hasMore && (
           <p className="detail-body">

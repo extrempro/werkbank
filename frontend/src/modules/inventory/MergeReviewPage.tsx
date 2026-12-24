@@ -174,7 +174,7 @@ export function MergeReviewPage({
       closeBulk();
       setReload((value) => value + 1);
     },
-    onExport: (ids: number[]) => void exportRows(ids),
+    onExport: () => void exportRows(selection.ids),
     failText: "Die Vorgänge ließen sich nicht ändern.",
   };
   const review = useReviewSelection(ordered, (item) => String(item.id));

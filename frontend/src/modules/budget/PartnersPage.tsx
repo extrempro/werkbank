@@ -2,13 +2,8 @@ import { Field } from "../../components/Field";
 import { useEffect, useState, type FormEvent } from "react";
 import { rowLink } from "../../components/rowLink";
 import { errorText } from "../../api";
-import {
-  BULK_QUEUED,
-  BULK_TYPE_LIMIT,
-  BulkSummary,
-  SelectionBar,
-  useSelection,
-} from "../../components/Bulk";
+import { SelectionBar, useBulkRun, useSelection } from "../../components/Bulk";
+import { BulkDialog } from "../../components/BulkDialog";
 import { useConfirm } from "../../components/ConfirmDialog";
 import { Link } from "../../components/Link";
 import { FilterBar } from "../../components/FilterBar";
@@ -36,8 +31,7 @@ import {
   type Partner,
 } from "./api";
 import { BudgetHead, ReadOnlyNote, useRevealOnMount } from "./shared";
-import { Feedback } from "../../components/Feedback";
-import { Icon } from "../../components/Icon";
+import { Feedback, type FeedbackMessage } from "../../components/Feedback";
 
 interface FormProps {
   /** null: neuen Partner anlegen. */
@@ -233,7 +227,6 @@ export function PartnersPage({ roles }: { roles: readonly string[] }) {
   const [bulkOpen, setBulkOpen] = useState(false);
   const [bulkField, setBulkField] = useState<PartnerBulk["field"] | "">("");
   const [bulkValue, setBulkValue] = useState("");
-  const [bulkBusy, setBulkBusy] = useState(false);
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState<PartnerFilter>("alle");
   const sortGroup = useSortGroup<PartnerSort, PartnerGroup>({
@@ -294,63 +287,26 @@ export function PartnersPage({ roles }: { roles: readonly string[] }) {
     exportPartners(chosen).catch((problem: unknown) =>
       setAlert(errorText(problem, "Der Excel-Export ist fehlgeschlagen.")),
     );
-  // Mehrfachaktion: erst die Vorschau vom Server, dann der Dialog mit Zusammenfassung
-  const runBulk = (body: PartnerBulk, title: string, action: string, danger: boolean) => {
-    setBulkBusy(true);
-    setAlert(null);
-    previewPartnerBulk(body)
-      .then((preview) =>
-        ask(
-          {
-            title,
-            action:
-              preview.affected === 0 ? "Schließen" : action.replace("{n}", noun(preview.affected)),
-            danger,
-            typeToConfirm:
-              danger && preview.affected >= BULK_TYPE_LIMIT ? String(preview.affected) : undefined,
-            text: (
-              <>
-                <BulkSummary preview={preview} showChange={!danger} />
-                <p>
-                  <button
-                    type="button"
-                    className="button button-ghost with-icon"
-                    onClick={() => void exportRows(body.ids)}
-                  >
-                    <Icon name="herunterladen" small />
-                    Ganze Liste als Excel
-                  </button>
-                </p>
-              </>
-            ),
-          },
-          () =>
-            preview.affected === 0
-              ? undefined
-              : applyPartnerBulk(body).then(
-                  (result) => {
-                    selection.clear();
-                    setBulkOpen(false);
-                    if (result.queued) {
-                      setStatus(`${noun(result.affected)} ${BULK_QUEUED}`);
-                      return;
-                    }
-                    const skipped = result.skipped > 0 ? `, ${result.skipped} übersprungen` : "";
-                    setStatus(
-                      `${noun(result.affected)} ${
-                        body.action === "loeschen" ? "gelöscht" : "geändert"
-                      }${skipped}.`,
-                    );
-                    setRound((current) => current + 1);
-                  },
-                  (problem: unknown) =>
-                    setAlert(errorText(problem, "Die Partner ließen sich nicht ändern.")),
-                ),
-        ),
-      )
-      .catch((problem: unknown) => setAlert(errorText(problem, "Die Vorschau ist fehlgeschlagen.")))
-      .finally(() => setBulkBusy(false));
+  const closeBulk = () => {
+    setBulkOpen(false);
+    setBulkField("");
+    setBulkValue("");
   };
+  const bulkActions = {
+    preview: previewPartnerBulk,
+    apply: applyPartnerBulk,
+    noun,
+    onMessage: (next: FeedbackMessage) =>
+      next.kind === "alert" ? setAlert(next.text) : setStatus(next.text),
+    onDone: () => {
+      selection.clear();
+      closeBulk();
+      setRound((current) => current + 1);
+    },
+    onExport: () => void exportRows(selection.ids),
+    failText: "Die Partner ließen sich nicht ändern.",
+  };
+  const bulk = useBulkRun<PartnerBulk>({ ...bulkActions, ask });
 
   useEffect(() => {
     let active = true;
@@ -609,8 +565,7 @@ export function PartnersPage({ roles }: { roles: readonly string[] }) {
           <button
             type="button"
             className="button button-secondary"
-            aria-expanded={bulkOpen}
-            onClick={() => setBulkOpen(!bulkOpen)}
+            onClick={() => setBulkOpen(true)}
           >
             Bearbeiten
           </button>
@@ -624,13 +579,16 @@ export function PartnersPage({ roles }: { roles: readonly string[] }) {
           <button
             type="button"
             className="button button-secondary button-danger"
-            disabled={bulkBusy}
+            disabled={bulk.busy}
             onClick={() =>
-              runBulk(
+              bulk.run(
                 { ids: selection.ids, action: "loeschen" },
-                `${noun(selection.count)} löschen?`,
-                "{n} löschen",
-                true,
+                {
+                  title: `${noun(selection.count)} löschen?`,
+                  action: "{n} löschen",
+                  verb: "gelöscht",
+                  danger: true,
+                },
               )
             }
           >
@@ -639,49 +597,53 @@ export function PartnersPage({ roles }: { roles: readonly string[] }) {
         </SelectionBar>
       )}
       {canEdit && bulkOpen && selection.count > 0 && (
-        <div className="actions bulk-edit" role="group" aria-label="Mehrere Partner bearbeiten">
-          <label className="filter-field">
-            Feld
-            <select
-              value={bulkField}
-              onChange={(event) => {
-                setBulkField(event.target.value as PartnerBulk["field"] | "");
-                setBulkValue("");
-              }}
-            >
-              <option value="">bitte wählen</option>
-              <option value="active">Aktiv oder stillgelegt</option>
-              <option value="is_contract_partner">Vertragspartner</option>
-              <option value="is_invoicer">Rechnungssteller</option>
-            </select>
-          </label>
-          {bulkField !== "" && (
-            <label className="filter-field">
-              Neuer Wert
-              <select value={bulkValue} onChange={(event) => setBulkValue(event.target.value)}>
+        <BulkDialog<PartnerBulk>
+          {...bulkActions}
+          title={`${noun(selection.count)} bearbeiten`}
+          sub="Ein Feld auf einmal."
+          dirty={bulkField !== ""}
+          body={
+            bulkField === "" || bulkValue === ""
+              ? null
+              : { ids: selection.ids, action: "setzen", field: bulkField, value: bulkValue }
+          }
+          action="{n} ändern"
+          verb="geändert"
+          onClose={closeBulk}
+        >
+          <Field label="Feld">
+            {(control) => (
+              <select
+                {...control}
+                value={bulkField}
+                onChange={(event) => {
+                  setBulkField(event.target.value as PartnerBulk["field"] | "");
+                  setBulkValue("");
+                }}
+              >
                 <option value="">bitte wählen</option>
-                <option value="ja">{bulkField === "active" ? "aktiv" : "ja"}</option>
-                <option value="nein">{bulkField === "active" ? "stillgelegt" : "nein"}</option>
+                <option value="active">Aktiv oder stillgelegt</option>
+                <option value="is_contract_partner">Vertragspartner</option>
+                <option value="is_invoicer">Rechnungssteller</option>
               </select>
-            </label>
+            )}
+          </Field>
+          {bulkField !== "" && (
+            <Field label="Neuer Wert">
+              {(control) => (
+                <select
+                  {...control}
+                  value={bulkValue}
+                  onChange={(event) => setBulkValue(event.target.value)}
+                >
+                  <option value="">bitte wählen</option>
+                  <option value="ja">{bulkField === "active" ? "aktiv" : "ja"}</option>
+                  <option value="nein">{bulkField === "active" ? "stillgelegt" : "nein"}</option>
+                </select>
+              )}
+            </Field>
           )}
-          <button
-            type="button"
-            className="button button-primary"
-            disabled={!bulkField || bulkValue === "" || bulkBusy}
-            onClick={() =>
-              bulkField &&
-              runBulk(
-                { ids: selection.ids, action: "setzen", field: bulkField, value: bulkValue },
-                `${noun(selection.count)} ändern?`,
-                "{n} ändern",
-                false,
-              )
-            }
-          >
-            Vorschau und bestätigen
-          </button>
-        </div>
+        </BulkDialog>
       )}
       <Feedback
         message={

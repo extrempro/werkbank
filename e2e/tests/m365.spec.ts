@@ -1,6 +1,7 @@
 import { expect, test } from "@playwright/test";
 import {
   chooseStatus,
+  confirmDialog,
   expectNoA11yViolations,
   expectStatus,
   loginAs,
@@ -281,20 +282,21 @@ test("Einstellungen: mehrere wählen und die Kritikalität mit Vorschau setzen",
   await expectSelectionBarBelowList(page);
   await expectNoA11yViolations(page);
   await page.getByRole("button", { name: "Bearbeiten" }).click();
-  const edit = page.getByRole("group", {
-    name: "Mehrere Einstellungen bearbeiten",
+  const edit = page.getByRole("dialog", {
+    name: "2 Einstellungen bearbeiten",
   });
   await edit
     .getByRole("combobox", { name: "Feld" })
     .selectOption("criticality");
   await edit.getByRole("combobox", { name: "Neuer Wert" }).selectOption("hoch");
+  await expect(
+    edit.getByRole("button", { name: "2 Einstellungen ändern" }),
+  ).toBeEnabled();
   await expectNoA11yViolations(page);
-  await edit.getByRole("button", { name: "Vorschau und bestätigen" }).click();
-  const dialog = page.getByRole("alertdialog");
-  await expect(dialog).toContainText("hoch");
-  await expectNoA11yViolations(page);
-  await dialog.getByRole("button", { name: "Abbrechen" }).click();
-  await expect(dialog).toHaveCount(0);
+  // Abbrechen fragt nach, weil etwas gewählt ist
+  await edit.getByRole("button", { name: "Abbrechen" }).click();
+  await confirmDialog(page, "Verwerfen");
+  await expect(edit).toHaveCount(0);
 });
 
 test("Änderung im Prüfblatt bewerten und weiter zur nächsten", async ({

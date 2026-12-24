@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
 import { errorText } from "../../api";
 import { SelectionBar, useBulkRun, useSelection } from "../../components/Bulk";
+import { Field } from "../../components/Field";
+import { BulkDialog } from "../../components/BulkDialog";
 import { useConfirm } from "../../components/ConfirmDialog";
 import { DetailSheet } from "../../components/DetailSheet";
 import { Feedback, type FeedbackMessage } from "../../components/Feedback";
@@ -219,47 +221,42 @@ export function ResponsibilitiesPage() {
         text: errorText(problem, "Der Excel-Export ist fehlgeschlagen."),
       }),
     );
-  const bulk = useBulkRun<SubjectBulk>({
+  const closeBulk = () => {
+    setBulkOpen(false);
+    setBulkAction("");
+    setBulkRole("");
+    setBulkPerson(null);
+    setBulkNew(null);
+  };
+  const bulkActions = {
     preview: previewSubjectBulk,
     apply: applySubjectBulk,
     noun,
-    ask,
     onMessage: setMessage,
     onDone: () => {
       selection.clear();
-      setBulkOpen(false);
+      closeBulk();
       reload();
     },
-    onExport: (ids) => void exportRows(ids),
+    onExport: () => void exportRows(selection.ids),
     failText: "Die Einträge ließen sich nicht ändern.",
-  });
-  const ref = targetRef;
-  const bulkReady =
-    bulkPerson !== null &&
-    (bulkAction === "entfernen" ||
-      (bulkAction === "hinzufuegen" && bulkRole !== "") ||
-      (bulkAction === "ersetzen" && bulkNew !== null));
-  const runEdit = () => {
-    if (!bulkPerson || !bulkReady) {
-      return;
+  };
+  const bulk = useBulkRun<SubjectBulk>({ ...bulkActions, ask });
+  const editBody = (): SubjectBulk | null => {
+    if (!bulkPerson) {
+      return null;
     }
     const ids = selection.ids;
+    const person = targetRef(bulkPerson);
     if (bulkAction === "hinzufuegen") {
-      bulk.run(
-        { ids, action: "hinzufuegen", role_id: Number(bulkRole), person: ref(bulkPerson) },
-        { title: `${noun(selection.count)} ändern?`, action: "{n} ändern", verb: "geändert" },
-      );
-    } else if (bulkAction === "entfernen") {
-      bulk.run(
-        { ids, action: "entfernen", person: ref(bulkPerson) },
-        { title: `${noun(selection.count)} ändern?`, action: "{n} ändern", verb: "geändert" },
-      );
-    } else if (bulkNew) {
-      bulk.run(
-        { ids, action: "ersetzen", person: ref(bulkPerson), new_person: ref(bulkNew) },
-        { title: `${noun(selection.count)} ändern?`, action: "{n} ändern", verb: "geändert" },
-      );
+      return bulkRole === ""
+        ? null
+        : { ids, action: "hinzufuegen", role_id: Number(bulkRole), person };
     }
+    if (bulkAction === "ersetzen") {
+      return bulkNew && { ids, action: "ersetzen", person, new_person: targetRef(bulkNew) };
+    }
+    return bulkAction === "entfernen" ? { ids, action: "entfernen", person } : null;
   };
   const open = (id: number | "neu" | "team-neu") => replaceParams({ auswahl: String(id) });
   const close = () => replaceParams({ auswahl: "" });
@@ -497,8 +494,7 @@ export function ResponsibilitiesPage() {
           <button
             type="button"
             className="button button-secondary"
-            aria-expanded={bulkOpen}
-            onClick={() => setBulkOpen(!bulkOpen)}
+            onClick={() => setBulkOpen(true)}
           >
             Bearbeiten
           </button>
@@ -530,22 +526,33 @@ export function ResponsibilitiesPage() {
         </SelectionBar>
       )}
       {canEditAny && bulkOpen && selection.count > 0 && (
-        <div className="actions bulk-edit" role="group" aria-label="Mehrere Einträge bearbeiten">
-          <label className="filter-field">
-            Was ändern?
-            <select
-              value={bulkAction}
-              onChange={(event) => {
-                setBulkAction(event.target.value as BulkAction);
-                setBulkNew(null);
-              }}
-            >
-              <option value="">bitte wählen</option>
-              <option value="hinzufuegen">Stelle oder Person mit Rolle eintragen</option>
-              <option value="ersetzen">Stelle oder Person ersetzen</option>
-              <option value="entfernen">Stelle oder Person austragen</option>
-            </select>
-          </label>
+        <BulkDialog<SubjectBulk>
+          {...bulkActions}
+          title={`${noun(selection.count)} bearbeiten`}
+
+          dirty={bulkAction !== ""}
+          body={editBody()}
+          action="{n} ändern"
+          verb="geändert"
+          onClose={closeBulk}
+        >
+          <Field label="Was ändern?">
+            {(control) => (
+              <select
+                {...control}
+                value={bulkAction}
+                onChange={(event) => {
+                  setBulkAction(event.target.value as BulkAction);
+                  setBulkNew(null);
+                }}
+              >
+                <option value="">bitte wählen</option>
+                <option value="hinzufuegen">Stelle oder Person mit Rolle eintragen</option>
+                <option value="ersetzen">Stelle oder Person ersetzen</option>
+                <option value="entfernen">Stelle oder Person austragen</option>
+              </select>
+            )}
+          </Field>
           {bulkAction !== "" && (
             <TargetPicker
               key={`von-${bulkAction}`}
@@ -563,29 +570,26 @@ export function ResponsibilitiesPage() {
             />
           )}
           {bulkAction === "hinzufuegen" && (
-            <label className="filter-field">
-              Rolle
-              <select value={bulkRole} onChange={(event) => setBulkRole(event.target.value)}>
-                <option value="">bitte wählen</option>
-                {roles
-                  .filter((role) => role.offered)
-                  .map((role) => (
-                    <option key={role.id} value={role.id}>
-                      {role.name}
-                    </option>
-                  ))}
-              </select>
-            </label>
+            <Field label="Rolle">
+              {(control) => (
+                <select
+                  {...control}
+                  value={bulkRole}
+                  onChange={(event) => setBulkRole(event.target.value)}
+                >
+                  <option value="">bitte wählen</option>
+                  {roles
+                    .filter((role) => role.offered)
+                    .map((role) => (
+                      <option key={role.id} value={role.id}>
+                        {role.name}
+                      </option>
+                    ))}
+                </select>
+              )}
+            </Field>
           )}
-          <button
-            type="button"
-            className="button button-primary"
-            disabled={!bulkReady || bulk.busy}
-            onClick={runEdit}
-          >
-            Vorschau und bestätigen
-          </button>
-        </div>
+        </BulkDialog>
       )}
       {sheetOpen && (
         <DetailSheet

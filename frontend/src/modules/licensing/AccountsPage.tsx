@@ -612,7 +612,7 @@ export function AccountsPage({
             setReload((value) => value + 1);
           }}
           onMessage={setMessage}
-          onExport={(ids) => void exportRows(ids)}
+          onExport={() => void exportRows(selection.ids)}
           failText="Die Konten ließen sich nicht einordnen."
         >
           <Field

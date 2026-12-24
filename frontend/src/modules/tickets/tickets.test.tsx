@@ -723,14 +723,15 @@ describe("TicketsPage: mehrere Tickets", () => {
     // Nur die Bereichsverwaltung exportiert
     expect(within(bar).queryByRole("button", { name: "Auswahl exportieren" })).toBeNull();
     fireEvent.click(within(bar).getByRole("button", { name: "Bearbeiten" }));
-    const panel = within(screen.getByRole("group", { name: "Mehrere Tickets bearbeiten" }));
+    const dialog = screen.getByRole("dialog", { name: "3 Tickets bearbeiten" });
+    const panel = within(dialog);
     fireEvent.change(panel.getByLabelText("Feld"), { target: { value: "status" } });
     fireEvent.change(panel.getByLabelText("Neuer Wert"), { target: { value: "solved" } });
-    fireEvent.click(panel.getByRole("button", { name: "Vorschau und bestätigen" }));
-    const dialog = await screen.findByRole("alertdialog", { name: "3 Tickets ändern?" });
+    const run = await panel.findByRole("button", { name: "2 Tickets ändern" });
     expect(dialog).toHaveTextContent("Die Melder bekommen dazu keine Mail.");
     expect(dialog).toHaveTextContent("nur lesen in diesem Bereich");
-    fireEvent.click(within(dialog).getByRole("button", { name: "2 Tickets ändern" }));
+    expect(panel.queryByRole("button", { name: "Ganze Liste als Excel" })).toBeNull();
+    fireEvent.click(run);
     expect(await screen.findByText("2 Tickets geändert, 1 übersprungen.")).toBeTruthy();
     expect(calls.find((call) => call.url.endsWith("/bulk/apply"))?.body).toEqual({
       numbers: [1042, 1043, 1044],

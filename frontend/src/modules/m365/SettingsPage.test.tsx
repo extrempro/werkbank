@@ -240,27 +240,23 @@ describe("SettingsPage: mehrere Einstellungen", () => {
     expect(screen.getByText("2 Einstellungen ausgewählt")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Alle 3 Treffer wählen" })).toBeTruthy();
     const edit = screen.getByRole("button", { name: "Bearbeiten" });
-    expect(edit).toHaveAttribute("aria-expanded", "false");
     // Die Leiste trägt nur Aktionen, keine Felder
     expect(
       within(screen.getByRole("region", { name: "Auswahl" })).queryByRole("combobox"),
     ).toBeNull();
     fireEvent.click(edit);
-    expect(edit).toHaveAttribute("aria-expanded", "true");
-    const group = within(screen.getByRole("group", { name: "Mehrere Einstellungen bearbeiten" }));
-    const confirm = group.getByRole("button", { name: "Vorschau und bestätigen" });
-    expect(confirm).toBeDisabled();
+    const group = within(screen.getByRole("dialog", { name: "2 Einstellungen bearbeiten" }));
+    expect(group.getByRole("button", { name: "ändern" })).toBeDisabled();
     fireEvent.change(group.getByRole("combobox", { name: "Feld" }), {
       target: { value: "criticality" },
     });
-    expect(confirm).toBeDisabled();
+    expect(group.getByRole("button", { name: "ändern" })).toBeDisabled();
     fireEvent.change(group.getByRole("combobox", { name: "Neuer Wert" }), {
       target: { value: "hoch" },
     });
-    fireEvent.click(confirm);
-    const dialog = await screen.findByRole("alertdialog");
-    expect(dialog).toHaveTextContent("hoch");
-    fireEvent.click(within(dialog).getByRole("button", { name: "Für 2 Einstellungen setzen" }));
+    const run = await group.findByRole("button", { name: "2 Einstellungen ändern" });
+    expect(group.getByRole("cell", { name: "hoch" })).toBeTruthy();
+    fireEvent.click(run);
     await screen.findByText("2 Einstellungen geändert.");
     expect(calls.find((call) => call.url.includes("/settings/bulk/apply"))?.body).toEqual({
       ids: [2, 3],
@@ -268,7 +264,7 @@ describe("SettingsPage: mehrere Einstellungen", () => {
       value: "hoch",
     });
     // Nach dem Ausführen ist die Bearbeitung wieder zu
-    expect(screen.queryByRole("group", { name: "Mehrere Einstellungen bearbeiten" })).toBeNull();
+    expect(screen.queryByRole("dialog", { name: "2 Einstellungen bearbeiten" })).toBeNull();
   });
 
   it("leert die Kritikalität und setzt Verantwortlich über Feld und Wert", async () => {
@@ -308,32 +304,27 @@ describe("SettingsPage: mehrere Einstellungen", () => {
     await screen.findByRole("list", { name: "Eigenschaften von MFA für alle" });
     fireEvent.click(screen.getByRole("button", { name: "Angezeigte wählen" }));
     fireEvent.click(screen.getByRole("button", { name: "Bearbeiten" }));
-    let group = within(screen.getByRole("group", { name: "Mehrere Einstellungen bearbeiten" }));
+    let group = within(screen.getByRole("dialog", { name: "2 Einstellungen bearbeiten" }));
     fireEvent.change(group.getByRole("combobox", { name: "Feld" }), {
       target: { value: "criticality" },
     });
     fireEvent.change(group.getByRole("combobox", { name: "Neuer Wert" }), {
       target: { value: "leeren" },
     });
-    fireEvent.click(group.getByRole("button", { name: "Vorschau und bestätigen" }));
-    let dialog = await screen.findByRole("alertdialog");
-    fireEvent.click(within(dialog).getByRole("button", { name: "Für 2 Einstellungen setzen" }));
+    fireEvent.click(await group.findByRole("button", { name: "2 Einstellungen ändern" }));
     await screen.findByText("2 Einstellungen geändert.");
     expect(calls.at(-1)?.body).toEqual({ ids: [2, 3], field: "criticality", value: "" });
 
     fireEvent.click(screen.getByRole("button", { name: "Angezeigte wählen" }));
     fireEvent.click(screen.getByRole("button", { name: "Bearbeiten" }));
-    group = within(screen.getByRole("group", { name: "Mehrere Einstellungen bearbeiten" }));
+    group = within(screen.getByRole("dialog", { name: "2 Einstellungen bearbeiten" }));
     fireEvent.change(group.getByRole("combobox", { name: "Feld" }), {
       target: { value: "owner" },
     });
     fireEvent.change(group.getByRole("textbox", { name: "Neuer Wert" }), {
       target: { value: "  Team Identität  " },
     });
-    fireEvent.click(group.getByRole("button", { name: "Vorschau und bestätigen" }));
-    dialog = await screen.findByRole("alertdialog");
-    expect(dialog).toHaveTextContent("Verantwortlich für 2 Einstellungen setzen?");
-    fireEvent.click(within(dialog).getByRole("button", { name: "Für 2 Einstellungen setzen" }));
+    fireEvent.click(await group.findByRole("button", { name: "2 Einstellungen ändern" }));
     await waitFor(() =>
       expect(calls.at(-1)?.body).toEqual({ ids: [2, 3], field: "owner", value: "Team Identität" }),
     );

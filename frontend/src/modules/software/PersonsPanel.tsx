@@ -2,9 +2,10 @@
  * Personen eines Kontingents: Nutzerliste und Lizenzgruppe in einer Liste, mit Prüfblatt und
  * Mehrfachaktionen. Was geht und was es bewirkt, sagt der Server.
  */
-import { useState, type FormEvent } from "react";
+import { useState, type ComponentProps, type FormEvent } from "react";
 import { errorText, formatDateTime } from "../../api";
 import { SelectionBar, useBulkRun, useSelection } from "../../components/Bulk";
+import { BulkDialog } from "../../components/BulkDialog";
 import { ConfirmButton, useConfirm } from "../../components/ConfirmDialog";
 import type { FeedbackMessage } from "../../components/Feedback";
 import { Field } from "../../components/Field";
@@ -253,38 +254,38 @@ export function PersonsPanel({
         text: errorText(problem, "Der Excel-Export ist fehlgeschlagen."),
       }),
     );
-  const bulk = useBulkRun<PersonBulk>({
-    preview: (body) => previewPersons(softwareId, quota.id, body),
-    apply: (body) => applyPersons(softwareId, quota.id, body),
+  const bulkProps = {
+    preview: (body: PersonBulk) => previewPersons(softwareId, quota.id, body),
+    apply: (body: PersonBulk) => applyPersons(softwareId, quota.id, body),
     noun,
-    ask,
     onMessage: setMessage,
     onDone: () => {
+      setDialog(null);
       selection.clear();
       onChanged();
     },
-    onExport: exportRows,
+    onExport: () => exportRows(selection.ids),
     failText: "Die Personen ließen sich nicht ändern.",
-  });
-  const runBulk = (decision: PersonDecision & { action: BulkAction }) => {
-    const text = BULK[decision.action];
-    setDialog(null);
-    setPhoneAction("");
+  };
+  const bulk = useBulkRun<PersonBulk>({ ...bulkProps, ask });
+  const runBulk = (action: BulkAction) => {
+    const text = BULK[action];
     bulk.run(
-      { ids: selection.ids, ...decision },
+      { ids: selection.ids, action },
       {
         title: `${noun(selection.count)} ${text.title}`,
         action: text.action,
         verb: text.verb,
-        danger: decision.action === "aus_liste",
+        danger: action === "aus_liste",
       },
     );
   };
   const startBulk = (action: BulkAction) => {
+    setPhoneAction("");
     if (action === "verschieben" || action === "bewusst") {
       setDialog(action);
     } else {
-      runBulk({ action });
+      runBulk(action);
     }
   };
   const bulkActions = (Object.keys(BULK) as BulkAction[]).filter((action) =>
@@ -615,11 +616,11 @@ export function PersonsPanel({
       {(dialog === "verschieben" || dialog === "bewusst") && (
         <BulkInputDialog
           key={dialog}
-          action={dialog}
-          count={selection.count}
+          {...bulkProps}
+          kind={dialog}
+          ids={selection.ids}
           otherQuotas={otherQuotas}
           onClose={() => setDialog(null)}
-          onNext={runBulk}
         />
       )}
       {review.current && (
@@ -780,67 +781,55 @@ function QuotaSelect({
   );
 }
 
-/** Kontingent oder Grund für mehrere Personen; danach folgt die Vorschau. */
+/** Kontingent oder Grund für mehrere Personen, mit der Vorschau im selben Fenster. */
 function BulkInputDialog({
-  action,
-  count,
+  kind,
+  ids,
   otherQuotas,
-  onClose,
-  onNext,
+  ...actions
 }: {
-  action: "verschieben" | "bewusst";
-  count: number;
+  kind: "verschieben" | "bewusst";
+  ids: string[];
   otherQuotas: readonly Quota[];
-  onClose: () => void;
-  onNext: (decision: PersonDecision & { action: BulkAction }) => void;
-}) {
-  const [target, setTarget] = useState(
-    otherQuotas.length === 1 ? String(otherQuotas[0]?.id ?? "") : "",
-  );
+} & Pick<
+  ComponentProps<typeof BulkDialog<PersonBulk>>,
+  "preview" | "apply" | "noun" | "onMessage" | "onDone" | "onExport" | "failText" | "onClose"
+>) {
+  const first = otherQuotas.length === 1 ? String(otherQuotas[0]?.id ?? "") : "";
+  const [target, setTarget] = useState(first);
   const [reason, setReason] = useState("");
-  const ready = action === "verschieben" ? target !== "" : reason.trim() !== "";
-  const onSubmit = (event: FormEvent) => {
-    event.preventDefault();
-    if (ready) {
-      onNext(
-        action === "verschieben"
-          ? { action, target_quota_id: Number(target) }
-          : { action, reason: reason.trim() },
-      );
-    }
-  };
+  const moving = kind === "verschieben";
+  const move: PersonBulk | null =
+    target === "" ? null : { ids, action: "verschieben", target_quota_id: Number(target) };
+  const keep: PersonBulk | null =
+    reason.trim() === "" ? null : { ids, action: "bewusst", reason: reason.trim() };
   return (
-    <Dialog
-      id="mehrfach-titel"
-      title={`${noun(count)} ${action === "verschieben" ? "verschieben" : "bewusst so lassen"}`}
-      onClose={onClose}
+    <BulkDialog<PersonBulk>
+      {...actions}
+      title={`${actions.noun(ids.length)} ${moving ? "verschieben" : "bewusst so lassen"}`}
+      dirty={moving ? target !== first : reason !== ""}
+      body={moving ? move : keep}
+      // Der Grund ändert die Vorschau nicht, sie steht deshalb sofort da
+      previewBody={moving ? move : { ids, action: "bewusst", reason: "Vorschau" }}
+      action={BULK[kind].action}
+      verb={BULK[kind].verb}
     >
-      <form className="feedback-body settings-form" onSubmit={onSubmit} noValidate>
-        {action === "verschieben" ? (
-          <QuotaSelect quotas={otherQuotas} value={target} onChange={setTarget} />
-        ) : (
-          <Field label="Grund" hint="Zum Beispiel: Vertretung, Testkonto, Lizenz läuft bald aus.">
-            {(control) => (
-              <input
-                {...control}
-                type="text"
-                maxLength={300}
-                value={reason}
-                onChange={(event) => setReason(event.target.value)}
-              />
-            )}
-          </Field>
-        )}
-        <div className="confirm-actions">
-          <button type="button" className="button button-secondary" onClick={onClose}>
-            Abbrechen
-          </button>
-          <button type="submit" className="button button-primary" disabled={!ready}>
-            Weiter zur Vorschau
-          </button>
-        </div>
-      </form>
-    </Dialog>
+      {moving ? (
+        <QuotaSelect quotas={otherQuotas} value={target} onChange={setTarget} />
+      ) : (
+        <Field label="Grund" hint="Zum Beispiel: Vertretung, Testkonto, Lizenz läuft bald aus.">
+          {(control) => (
+            <input
+              {...control}
+              type="text"
+              maxLength={300}
+              value={reason}
+              onChange={(event) => setReason(event.target.value)}
+            />
+          )}
+        </Field>
+      )}
+    </BulkDialog>
   );
 }
 
