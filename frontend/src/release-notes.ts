@@ -40,7 +40,7 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
-    version: "0.323.0",
+    version: "0.322.3",
     date: "2026-12-24",
     summary: "Wieder aufgetauchte Geräte landen in einer neuen Rückgabe.",
     sections: [

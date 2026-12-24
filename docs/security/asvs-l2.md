@@ -751,7 +751,7 @@ Geändert: `GET/POST /api/inventory/floors/{id}/rooms/split` (`modules/inventory
 
 **Ohne Fund geprüft:** Dauer, Regeln und Ziel des Scans unverändert; FAIL-Treffer, abgeschnittener Bericht, dreimal kein Bericht und kaum benutzte Sitzung lassen den Job weiter scheitern; kein Artefakt aus dem angemeldeten Scan; Rechte des Workflows unverändert (`contents: read`).
 
-## Nachprüfung vom 24.12.2026 (0.323.0: wieder aufgetauchte Geräte, Richtungszeichen)
+## Nachprüfung vom 24.12.2026 (0.322.3: wieder aufgetauchte Geräte, Richtungszeichen)
 
 Geändert: neue Schicht `core/hidden_chars.py` vor allen JSON-Anfragen, Bereinigung von Texten aus anderen Systemen, `found_again` in `inventory/issues.py` aus dem Abgleich mit NinjaOne und aus „Ist dasselbe Gerät“. Keine Migration, keine neuen Endpunkte und Rechte. Berührte sicherheitskritische Pfade: `main.py`, `core/auth.py` (nur der Anzeigename), `inventory/issues.py`, `tickets/access.py`, Versionsangaben. Geprüft durch einen unabhängigen Prüfer gegen die laufende Testinstanz; Entra und NinjaOne nachgebaut.
 
