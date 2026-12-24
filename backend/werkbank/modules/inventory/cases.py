@@ -788,6 +788,13 @@ def decide_case(
             )
     _audit(db, request, user, "vorgang_entschieden", "vorgang", row.id, details)
     db.commit()
+    if body.decision == "gleich" and row.hardware_id is not None:
+        # Neu in NinjaOne angemeldet: Fehlte es bei einer Rückgabe, kommt es in eine neue. Erst
+        # jetzt, weil Rückgaben in anderer Reihenfolge sperren
+        from werkbank.modules.inventory.issues import found_again
+
+        found_again(db, row.hardware_id)
+        db.commit()
     db.refresh(row)
     return case_out(db, row)
 

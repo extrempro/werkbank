@@ -80,6 +80,7 @@ from werkbank.modules.inventory.models import (
     InventoryKind,
     InventoryLoan,
     InventoryLoanItem,
+    InventoryPersonState,
     InventoryPosition,
     InventoryReturn,
     InventoryReturnItem,
@@ -1786,6 +1787,60 @@ def ensure_exit_return(db: Session, oid: str, name: str, since: datetime | None 
         _add_items(db, running, None, devices, f"Rückgabe {running.number} ergänzt")
         return False
     return create_return(db, oid, name, REASON_EXIT, None, skip=skip) is not None
+
+
+def found_again(db: Session, hardware_id: int) -> InventoryReturn | None:
+    """Ein Gerät meldet sich nach längerer Stille wieder in NinjaOne.
+
+    Fehlte es zuletzt bei der Rückgabe einer Person, deren Konto weiter inaktiv ist, kommt es noch
+    einmal in eine Rückgabe. Nicht, wenn es inzwischen jemand anders hat oder der Austritt als
+    „Kein Austritt“ geschlossen ist.
+    """
+    from werkbank.modules.inventory.exits import EXIT_NONE, find, running, settle
+
+    lock_changes(db)
+    device = db.get(InventoryHardware, hardware_id, with_for_update=True, populate_existing=True)
+    if device is None or device.status == STATUS_RETIRED:
+        return None
+    last = db.execute(
+        select(InventoryReturnItem.state, InventoryReturn)
+        .join(InventoryReturn, InventoryReturn.id == InventoryReturnItem.return_id)
+        .where(
+            InventoryReturnItem.hardware_id == device.id, InventoryReturn.state != RETURN_DROPPED
+        )
+        .order_by(InventoryReturn.id.desc())
+        .limit(1)
+    ).first()
+    if last is None or last[0] != ITEM_MISSING or last[1].state != RETURN_DONE:
+        return None
+    oid, name = last[1].person_oid, last[1].person_name
+    person = db.get(InventoryPersonState, oid, populate_existing=True)
+    leaving = running(db, oid)
+    if person is None or person.inactive_since is None:
+        return None
+    if leaving is not None and leaving.state == EXIT_NONE:
+        return None
+    origin = next((entry for entry in _person_devices(db, oid) if entry[0] == device.id), None)
+    if origin is None:
+        lent = db.scalar(
+            select(InventoryLoanItem.id)
+            .where(
+                InventoryLoanItem.hardware_id == device.id, InventoryLoanItem.returned_on.is_(None)
+            )
+            .limit(1)
+        )
+        if device.position_id is not None or device.workplace_id is not None or lent is not None:
+            return None
+        origin = (device.id, None, None)
+    add_event(db, device.id, None, "Wieder aufgetaucht: Kontakt in NinjaOne nach längerer Zeit")
+    row = open_return(db, oid)
+    if row is None:
+        row = _new_return(db, oid, name, REASON_EXIT, None, [origin])
+    else:
+        _add_items(db, row, None, [origin], f"Rückgabe {row.number} ergänzt")
+    if leaving is not None:
+        settle(leaving, find(db, [oid])[oid], now_utc())
+    return row
 
 
 def drop_exit_return(db: Session, oid: str) -> None:

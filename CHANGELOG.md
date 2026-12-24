@@ -4,6 +4,17 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.323.0] – 2026-12-24
+
+### Hinzugefügt
+
+- **IT-Bestand › Rückgabe:** Fehlte ein Gerät bei der Rückgabe und meldet es sich später wieder in NinjaOne, legt der Abgleich eine neue Rückgabe an oder ergänzt die offene, solange das Konto der Person inaktiv ist. Voraussetzung: vorher mindestens 7 Tage kein Kontakt, in NinjaOne gefehlt oder dort neu angemeldet. Nicht, wenn das Gerät inzwischen jemand anders hat oder der Austritt „Kein Austritt“ ist.
+
+### Sicherheit
+
+- **Unsichtbare Zeichen, die die Schreibrichtung ändern** (Unicode-Bidi), kommen in keinen Text mehr: Die Oberfläche entfernt sie vor dem Senden, der Server lehnt JSON-Anfragen damit mit 422 ab (`core/hidden_chars.py`). Texte aus Entra, NinjaOne, Excel-Dateien, Betreff und Absendername von Mails werden bereinigt.
+- Nachprüfung mit unabhängigem Prüfer in docs/security/asvs-l2.md.
+
 ## [0.322.2] – 2026-12-24
 
 ### Behoben

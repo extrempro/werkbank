@@ -40,6 +40,25 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.323.0",
+    date: "2026-12-24",
+    summary: "Wieder aufgetauchte Geräte landen in einer neuen Rückgabe.",
+    sections: [
+      {
+        area: "IT-Bestand › Rückgabe",
+        entries: [
+          "Fehlte ein Gerät bei der Rückgabe und meldet es sich später wieder in NinjaOne, legt die Werkbank eine neue Rückgabe an. Das gilt, solange das Konto der Person inaktiv ist und niemand anders das Gerät hat.",
+        ],
+      },
+      {
+        area: "Überall",
+        entries: [
+          "Unsichtbare Zeichen, die die Schreibrichtung umdrehen, entfernt die Werkbank beim Speichern. Sie hängen manchmal an kopierten Texten und können die Anzeige verfälschen.",
+        ],
+      },
+    ],
+  },
+  {
     version: "0.322.2",
     date: "2026-12-24",
     summary: "Gäste bleiben auch in den Nutzerlisten der Software.",

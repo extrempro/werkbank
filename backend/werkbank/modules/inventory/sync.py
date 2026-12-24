@@ -14,7 +14,7 @@ auch außerhalb der Auswahl; so entstehen bei einer geänderten Auswahl keine Vo
 """
 
 import logging
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from typing import Any
 
@@ -66,6 +66,8 @@ OPEN_STATES = (STATE_NEW, STATE_WORK)
 SOURCE_NINJA = "ninja"
 KEEP_RUNS_DAYS = 90
 ERROR_MAX = 500
+# So lange muss ein Gerät still gewesen sein, damit es als wieder aufgetaucht gilt
+QUIET = timedelta(days=7)
 
 
 def load_ninja_config(
@@ -128,6 +130,8 @@ class SyncResult:
     new_cases: int = 0
     missing_cases: int = 0
     monitors_added: int = 0
+    # Geräte, die sich nach längerer Zeit wieder gemeldet haben
+    back: list[int] = field(default_factory=list)
 
 
 def _event(
@@ -208,6 +212,19 @@ def _apply(db: Session, row: InventoryHardware, device: NinjaDevice, now: dateti
     row.ninja_seen_at = now
     row.ninja_missing_since = None
     return changed
+
+
+def _is_back(row: InventoryHardware, device: NinjaDevice) -> bool:
+    """Meldet sich das Gerät nach längerer Stille wieder? Vor ``_apply`` aufzurufen."""
+    if device.last_contact is None:
+        return False
+    if row.ninja_missing_since is not None:
+        return device.last_contact > row.ninja_missing_since
+    try:
+        before = datetime.fromisoformat((row.ninja_facts or {}).get("last_contact") or "")
+        return device.last_contact - before >= QUIET
+    except TypeError, ValueError:
+        return False
 
 
 def _hostname_hint(db: Session, hostname: str) -> InventoryHardware | None:
@@ -419,6 +436,8 @@ def apply_devices(
                     hardware_id=row.id,
                 )
         if row is not None:
+            if _is_back(row, device):
+                result.back.append(row.id)
             if _apply(db, row, device, now):
                 result.updated += 1
             added, cases = apply_monitors(db, row, device.monitors)
@@ -498,6 +517,7 @@ def run_sync(
         return None
     now = now_utc()
     run = InventorySyncRun(started_at=now, status=STATUS_OK)
+    back: list[int] = []
     try:
         devices = fetch(config)
         linked = db.scalar(
@@ -515,6 +535,7 @@ def run_sync(
         run.updated = result.updated + result.monitors_added
         run.new_cases = result.new_cases
         run.missing_cases = result.missing_cases
+        back = result.back
     except NinjaError as exc:
         db.rollback()
         run = InventorySyncRun(started_at=now, status=STATUS_FAILED, error=str(exc)[:ERROR_MAX])
@@ -527,6 +548,12 @@ def run_sync(
         )
     )
     db.commit()
+    from werkbank.modules.inventory.issues import found_again
+
+    # Erst jetzt: Rückgaben sperren in anderer Reihenfolge als der Abgleich
+    for hardware_id in back:
+        found_again(db, hardware_id)
+        db.commit()
     return run
 
 

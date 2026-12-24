@@ -19,6 +19,7 @@ from werkbank.core.branding import router as branding_router
 from werkbank.core.catchup import router as catchup_router
 from werkbank.core.color_themes import router as color_themes_router
 from werkbank.core.csrf import OriginCheckMiddleware
+from werkbank.core.hidden_chars import HiddenCharsMiddleware
 from werkbank.core.navigation import router as navigation_router
 from werkbank.core.notifications import router as notifications_router
 from werkbank.core.permission_tasks import permission_tasks
@@ -223,6 +224,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         software_search,
     ]
     # Reihenfolge: zuletzt hinzugefügt = äußerste Schicht. Sicherheits-Header immer setzen.
+    app.add_middleware(HiddenCharsMiddleware)
     app.add_middleware(
         BodyLimitMiddleware, max_bytes=max(settings.request_body_max_mb, 1) * 1024 * 1024
     )
