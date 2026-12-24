@@ -4,6 +4,20 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.322.2] – 2026-12-24
+
+### Behoben
+
+- **Software, Nutzerlisten:** Wird ein Konto in Entra zum Gast, bleibt die Person in der Liste und steht unter „Zu klären“ (Abweichung `gast`), statt als gelöscht zu gelten und nach 30 Tagen zu entfallen. Folgt das Kontingent der Gruppe, zeigt die Liste nur „Konto ist Gast“.
+- **Software, „Bewusst so lassen“:** Die Entscheidung zu einem Gast oder deaktivierten Konto endet, sobald sich der Stand in Entra ändert.
+- **M365-Kontingente, Pakete, Konten ohne Stelle:** Gleichzeitige Änderungen führen nicht mehr zu Serverfehlern.
+- **Abgleiche (Lizenzverwaltung, Software):** Laufen Knopf und stündlicher Abgleich zugleich, warten sie aufeinander. Entra wird gelesen, bevor etwas gesperrt ist. Auch sehr viele Abweichungen brechen den Abgleich nicht mehr ab.
+- **Stammdaten:** Eine Abteilung mit Kontingenten lässt sich nicht löschen und nennt jetzt den Grund (vorher Serverfehler).
+
+### Sicherheit
+
+- Nachprüfung mit unabhängigem Prüfer in docs/security/asvs-l2.md.
+
 ## [0.322.1] – 2026-12-24
 
 ### Behoben

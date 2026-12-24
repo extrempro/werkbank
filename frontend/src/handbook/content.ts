@@ -3022,7 +3022,7 @@ export const AREAS: readonly Area[] = [
               },
               {
                 kind: "text",
-                text: "Konten, die in Entra gelöscht sind, stehen noch 30 Tage als „in Entra gelöscht“ in der Liste und fallen danach von selbst heraus. Deaktivierte Konten bleiben, bis du sie entfernst.",
+                text: "Konten, die in Entra gelöscht sind, stehen noch 30 Tage als „in Entra gelöscht“ in der Liste und fallen danach von selbst heraus. Deaktivierte Konten bleiben, bis du sie entfernst. Ist ein Konto in Entra jetzt Gast, bleibt die Person und steht unter „Zu klären“: Nimm sie aus der Liste oder lass sie bewusst so. Folgt das Kontingent der Gruppe, siehst du nur den Hinweis „Konto ist Gast“.",
               },
               {
                 kind: "text",

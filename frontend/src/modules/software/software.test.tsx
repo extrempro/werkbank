@@ -451,6 +451,23 @@ describe("Nutzer & Lizenzen", () => {
     expect(screen.getByText("Einrichtung").closest("details")!.open).toBe(false);
   });
 
+  it("nennt Gäste: von Hand zu klären, bei „folgt der Gruppe“ nur als Stand", async () => {
+    const guest: QuotaPerson = {
+      ...tom,
+      entra_state: "gast",
+      issues: [{ kind: "gast", label: "Konto ist Gast" }],
+    };
+    const member: QuotaPerson = { ...base, entra_state: "gast" };
+    stubFetch(routes({ ...persons, items: [guest, member] }));
+    const table = await open();
+    expect(within(table).getAllByText("Konto ist Gast")).toHaveLength(2);
+    fireEvent.click(within(table).getByText("Tom Test"));
+    const sheet = await screen.findByRole("dialog", { name: "Person: Tom Test" });
+    expect(within(sheet).getByText(/sondern ein Gast/)).toBeTruthy();
+    const out = within(sheet).getByRole("button", { name: "Aus der Liste nehmen" });
+    expect(out.className).toContain("button-primary");
+  });
+
   it("filtert, was zu klären ist, und sortiert über den Spaltenkopf", async () => {
     stubFetch(routes());
     const table = await open();

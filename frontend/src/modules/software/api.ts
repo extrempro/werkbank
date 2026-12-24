@@ -425,12 +425,12 @@ export interface QuotaPerson {
   groups: string[];
   since: string | null;
   note: string;
-  entra_state: "aktiv" | "deaktiviert" | "geloescht";
+  entra_state: "aktiv" | "deaktiviert" | "gast" | "geloescht";
   position: string;
   department: string;
   status: "passt" | "offen" | "bewusst" | "ungeprueft";
   issues: {
-    kind: "nur_liste" | "nur_gruppe" | "deaktiviert" | "zugang" | "abgang";
+    kind: "nur_liste" | "nur_gruppe" | "deaktiviert" | "gast" | "zugang" | "abgang";
     label: string;
   }[];
   reason: string;

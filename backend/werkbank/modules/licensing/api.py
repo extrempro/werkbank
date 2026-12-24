@@ -431,8 +431,20 @@ def delete_package(
     )
     for position_id in affected:
         _event(db, position_id, user, f"Paket „{row.name}“ gelöscht, nicht mehr geplant")
+    # Kontingente und Konten in fester Reihenfolge sperren, bevor das Löschen sie ändert
+    db.scalars(
+        select(LicQuota.id)
+        .where(LicQuota.package_id == row.id)
+        .order_by(LicQuota.id)
+        .with_for_update()
+    ).all()
     accounts = list(
-        db.scalars(select(LicAccount.id).where(LicAccount.license_package_id == row.id))
+        db.scalars(
+            select(LicAccount.id)
+            .where(LicAccount.license_package_id == row.id)
+            .order_by(LicAccount.id)
+            .with_for_update()
+        )
     )
     for account_id in accounts:
         db.add(
