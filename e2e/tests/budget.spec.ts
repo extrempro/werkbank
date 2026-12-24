@@ -188,7 +188,7 @@ test("Budgetverwalter legt ein Konto an und plant es", async ({ page }) => {
     page.getByRole("heading", { level: 1, name: "Verträge" }),
   ).toBeVisible();
   await page.getByRole("button", { name: "Vertrag anlegen" }).click();
-  const contractForm = page.getByRole("region", { name: "Vertrag anlegen" });
+  const contractForm = page.getByRole("dialog", { name: "Vertrag anlegen" });
   await contractForm
     .getByRole("textbox", { name: /^Bezeichnung/ })
     .fill(`Wartung ${number}`);
@@ -614,7 +614,7 @@ test("Kosten eines Vertrags mit eigenen Anteilen auf die Posten verteilen", asyn
 
   await page.goto("/budget/vertraege");
   await page.getByRole("button", { name: "Vertrag anlegen" }).click();
-  const form = page.getByRole("region", { name: "Vertrag anlegen" });
+  const form = page.getByRole("dialog", { name: "Vertrag anlegen" });
   await form
     .getByRole("textbox", { name: /^Bezeichnung/ })
     .fill(`Betreuung ${suffix}`);
@@ -627,8 +627,9 @@ test("Kosten eines Vertrags mit eigenen Anteilen auf die Posten verteilen", asyn
   const lastItem = form.getByLabel(new RegExp(`· Lizenzen ${suffix}$`));
   await expect(lastItem).toBeVisible();
   const covered = await lastItem.evaluate((field) => {
-    window.scrollTo(0, document.documentElement.scrollHeight);
-    const bar = field.closest("form")!.querySelector(".form-actions")!;
+    const body = field.closest(".form-dialog-body")!;
+    body.scrollTo(0, body.scrollHeight);
+    const bar = field.closest("form")!.querySelector(".form-dialog-foot")!;
     return (
       bar.getBoundingClientRect().top < field.getBoundingClientRect().bottom
     );

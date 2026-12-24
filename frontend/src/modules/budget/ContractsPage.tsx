@@ -1,5 +1,4 @@
 import { BackLink } from "../../components/BackLink";
-import { IconButton } from "../../components/IconButton";
 import { InfoTip } from "../../components/InfoTip";
 import { rowLink } from "../../components/rowLink";
 import { useEffect, useRef, useState, type CSSProperties, type FormEvent } from "react";
@@ -13,6 +12,8 @@ import {
   useSelection,
 } from "../../components/Bulk";
 import { BulkDialog } from "../../components/BulkDialog";
+import { FormDialog } from "../../components/FormDialog";
+import { useDirty } from "../../components/useDirty";
 import { useConfirm } from "../../components/ConfirmDialog";
 import { Link } from "../../components/Link";
 import { SplitHandle, useSplit } from "../../components/SplitHandle";
@@ -28,7 +29,7 @@ import {
   type SortOption,
 } from "../../components/SortGroup";
 import { BUDGET_CONTRACTS_PATH } from "../../navigation";
-import { navigate, viewParam } from "../../router";
+import { navigate, setLeaveGuard, viewParam } from "../../router";
 import {
   applyContractBulk,
   BUDGET_EDITOR_ROLES,
@@ -109,8 +110,6 @@ function shareInput(bp: number | undefined): string {
 const ITEM_CHOICES_MAX = 20;
 
 function ContractForm({ contract, partners, items, yearLabel, onSaved, onCancel }: FormProps) {
-  const heading = useRef<HTMLHeadingElement>(null);
-  useEffect(() => heading.current?.focus(), []);
   const [title, setTitle] = useState(contract?.title ?? "");
   const [partnerId, setPartnerId] = useState(contract ? String(contract.partner_id) : "");
   const [itemIds, setItemIds] = useState<number[]>(contract?.items.map((entry) => entry.id) ?? []);
@@ -140,6 +139,25 @@ function ContractForm({ contract, partners, items, yearLabel, onSaved, onCancel 
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [tried, setTried] = useState(false);
+
+  const dirty = useDirty([
+    title,
+    partnerId,
+    itemIds,
+    ownShares,
+    shareTexts,
+    invoicerId,
+    dpa,
+    number,
+    amount,
+    interval,
+    startsOn,
+    endsOn,
+    renewal,
+    notice,
+    cancelledTo,
+    note,
+  ]);
 
   // Stillgelegte Einträge stehen nur zur Wahl, wenn der Vertrag sie schon nutzt.
   const partnerChoices = partners.filter(
@@ -287,7 +305,10 @@ function ContractForm({ contract, partners, items, yearLabel, onSaved, onCancel 
     setBusy(true);
     setError(null);
     (contract ? updateContract(contract.id, update) : createContract(update))
-      .then(onSaved)
+      .then((saved) => {
+        setLeaveGuard(null);
+        onSaved(saved);
+      })
       .catch((failure: unknown) => {
         setError(errorText(failure, "Der Vertrag konnte nicht gespeichert werden."));
         setBusy(false);
@@ -297,345 +318,345 @@ function ContractForm({ contract, partners, items, yearLabel, onSaved, onCancel 
   const gross = "problem" in amountRead ? null : amountRead.gross_cents;
   const perYear = PAYMENTS_PER_YEAR[interval];
   return (
-    <section className="panel budget-pane" aria-labelledby="vertrag-formular-titel">
-      <div className="panel-head case-head">
+    <FormDialog
+      title={contract ? `${contract.title} bearbeiten` : "Vertrag anlegen"}
+      sub={contract ? contract.partner_name : undefined}
+      dirty={dirty}
+      busy={busy}
+      error={error}
+      onClose={onCancel}
+      onSubmit={onSubmit}
+      actions={
+        <button type="submit" className="button button-primary" disabled={busy}>
+          {contract ? "Änderungen speichern" : "Vertrag anlegen"}
+        </button>
+      }
+    >
+      <RequiredNote />
+      <ErrorSummary problems={shown} />
+      <div className="budget-item-columns">
         <div>
-          <p className="small">Verträge</p>
-          <h2 id="vertrag-formular-titel" ref={heading} tabIndex={-1}>
-            {contract ? `${contract.title} bearbeiten` : "Vertrag anlegen"}
-          </h2>
-        </div>
-        <IconButton
-          icon="schliessen"
-          className="case-close"
-          label="Maske schließen"
-          onClick={onCancel}
-        />
-      </div>
-      <form className="detail-body settings-form budget-form" onSubmit={onSubmit} noValidate>
-        <RequiredNote />
-        <ErrorSummary problems={shown} />
-        <FormStep title="Vertrag und Partner">
-          <Field
-            label="Bezeichnung"
-            id="vertrag-titel"
-            required
-            wide
-            error={problemFor(shown, "vertrag-titel")}
-          >
-            {(control) => (
-              <input
-                {...control}
-                type="text"
-                value={title}
-                maxLength={160}
-                onChange={(event) => setTitle(event.target.value)}
-              />
-            )}
-          </Field>
-          <ListPicker
-            label="Vertragspartner"
-            id="vertrag-partner"
-            required
-            placeholder="Name des Partners …"
-            options={partnerChoices.map((entry) => ({ id: entry.id, label: entry.name }))}
-            value={partnerId}
-            onChange={setPartnerId}
-            error={problemFor(shown, "vertrag-partner")}
-          />
-          <ListPicker
-            label="Rechnungssteller"
-            hint="Leer lassen, wenn der Vertragspartner die Rechnungen schreibt."
-            placeholder="Name des Rechnungsstellers …"
-            options={invoicerChoices.map((entry) => ({ id: entry.id, label: entry.name }))}
-            value={invoicerId}
-            onChange={setInvoicerId}
-          />
-          <Field label="Vertragsnummer">
-            {(control) => (
-              <input
-                {...control}
-                type="text"
-                value={number}
-                maxLength={60}
-                onChange={(event) => setNumber(event.target.value)}
-              />
-            )}
-          </Field>
-          <Segmented
-            label="Auftragsverarbeitungsvertrag (AVV)"
-            info={<InfoTip term="budget.avv" />}
-            value={dpa}
-            options={(Object.keys(DPA_LABELS) as DpaStatus[]).map((key) => ({
-              value: key,
-              label: DPA_LABELS[key],
-            }))}
-            onChange={setDpa}
-          />
-        </FormStep>
-        <FormStep title="Kosten">
-          <div className="form-wide form-field">
-            <span className="form-label" id="vertrag-turnus">
-              Turnus
-            </span>
-            <div className="segmented" role="group" aria-labelledby="vertrag-turnus">
-              {(Object.keys(INTERVAL_LABELS) as ContractInterval[]).map((key) => (
-                <button
-                  key={key}
-                  type="button"
-                  aria-pressed={interval === key}
-                  onClick={() => setInterval(key)}
-                >
-                  {INTERVAL_TITLES[key]}
-                </button>
-              ))}
-            </div>
-          </div>
-          <AmountFields
-            legend={AMOUNT_LABELS[interval]}
-            id="vertrag-betrag"
-            value={amount}
-            onChange={setAmount}
-            error={problemFor(shown, "vertrag-betrag")}
-          />
-          <p className="form-wide form-summary" role="status">
-            {gross !== null
-              ? interval === "einmalig"
-                ? `Brutto ${formatEuro(gross)} einmal zum Beginn.`
-                : `Brutto ${formatEuro(gross)} ${INTERVAL_EACH[interval]}${
-                    perYear > 1
-                      ? ` · im Jahr ${formatEuro(gross * perYear)} (${perYear} Zahlungen)`
-                      : ""
-                  } = Soll je ${yearLabel}, nach einer Kündigung nur bis zum Kündigungstag.`
-              : "Fürs Budget zählt das Brutto."}
-          </p>
-        </FormStep>
-        <FormStep title="Laufzeit und Kündigung">
-          <Field
-            label="Beginn"
-            id="vertrag-beginn"
-            required
-            error={problemFor(shown, "vertrag-beginn")}
-          >
-            {(control) => (
-              <input
-                {...control}
-                type="date"
-                value={startsOn}
-                onChange={(event) => setStartsOn(event.target.value)}
-              />
-            )}
-          </Field>
-          <Field
-            label="Ende der Laufzeit"
-            id="vertrag-ende"
-            hint={
-              hasTerm
-                ? "Leer lassen, wenn der Vertrag unbefristet ist."
-                : "Leer lassen, wenn der Vertrag unbefristet ist. Mit einem Ende kommen Verlängerung und Kündigungsfrist dazu."
-            }
-            error={problemFor(shown, "vertrag-ende")}
-          >
-            {(control) => (
-              <input
-                {...control}
-                type="date"
-                value={endsOn}
-                onChange={(event) => setEndsOn(event.target.value)}
-              />
-            )}
-          </Field>
-          {hasTerm && (
-            <>
-              <Field
-                label="Verlängert sich um (Monate)"
-                id="vertrag-verlaengerung"
-                error={problemFor(shown, "vertrag-verlaengerung")}
-              >
-                {(control) => (
-                  <input
-                    {...control}
-                    type="text"
-                    inputMode="numeric"
-                    value={renewal}
-                    onChange={(event) => setRenewal(event.target.value)}
-                  />
-                )}
-              </Field>
-              <Field label="Kündigungsfrist">
-                {(control) => (
-                  <select
-                    {...control}
-                    value={notice}
-                    onChange={(event) => setNotice(event.target.value)}
+          <FormStep title="Vertrag und Partner">
+            <Field
+              label="Bezeichnung"
+              id="vertrag-titel"
+              required
+              wide
+              error={problemFor(shown, "vertrag-titel")}
+            >
+              {(control) => (
+                <input
+                  {...control}
+                  type="text"
+                  value={title}
+                  maxLength={160}
+                  onChange={(event) => setTitle(event.target.value)}
+                />
+              )}
+            </Field>
+            <ListPicker
+              label="Vertragspartner"
+              id="vertrag-partner"
+              required
+              placeholder="Name des Partners …"
+              options={partnerChoices.map((entry) => ({ id: entry.id, label: entry.name }))}
+              value={partnerId}
+              onChange={setPartnerId}
+              error={problemFor(shown, "vertrag-partner")}
+            />
+            <ListPicker
+              label="Rechnungssteller"
+              hint="Leer lassen, wenn der Vertragspartner die Rechnungen schreibt."
+              placeholder="Name des Rechnungsstellers …"
+              options={invoicerChoices.map((entry) => ({ id: entry.id, label: entry.name }))}
+              value={invoicerId}
+              onChange={setInvoicerId}
+            />
+            <Field label="Vertragsnummer">
+              {(control) => (
+                <input
+                  {...control}
+                  type="text"
+                  value={number}
+                  maxLength={60}
+                  onChange={(event) => setNumber(event.target.value)}
+                />
+              )}
+            </Field>
+            <Segmented
+              wide
+              label="Auftragsverarbeitungsvertrag (AVV)"
+              info={<InfoTip term="budget.avv" />}
+              value={dpa}
+              options={(Object.keys(DPA_LABELS) as DpaStatus[]).map((key) => ({
+                value: key,
+                label: DPA_LABELS[key],
+              }))}
+              onChange={setDpa}
+            />
+          </FormStep>
+          <FormStep title="Kosten">
+            <div className="form-wide form-field">
+              <span className="form-label" id="vertrag-turnus">
+                Turnus
+              </span>
+              <div className="segmented" role="group" aria-labelledby="vertrag-turnus">
+                {(Object.keys(INTERVAL_LABELS) as ContractInterval[]).map((key) => (
+                  <button
+                    key={key}
+                    type="button"
+                    aria-pressed={interval === key}
+                    onClick={() => setInterval(key)}
                   >
-                    <option value="">keine</option>
-                    {noticeChoices.map((months) => (
-                      <option key={months} value={months}>
-                        {months === 1 ? "1 Monat" : `${months} Monate`} zum Laufzeitende
-                      </option>
-                    ))}
-                  </select>
-                )}
-              </Field>
-            </>
-          )}
-          {contract && (
-            <Field label="Gekündigt zum" hint="Danach zählt das Soll nichts mehr.">
+                    {INTERVAL_TITLES[key]}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <AmountFields
+              legend={AMOUNT_LABELS[interval]}
+              id="vertrag-betrag"
+              value={amount}
+              onChange={setAmount}
+              error={problemFor(shown, "vertrag-betrag")}
+            />
+            <p className="form-wide form-summary" role="status">
+              {gross !== null
+                ? interval === "einmalig"
+                  ? `Brutto ${formatEuro(gross)} einmal zum Beginn.`
+                  : `Brutto ${formatEuro(gross)} ${INTERVAL_EACH[interval]}${
+                      perYear > 1
+                        ? ` · im Jahr ${formatEuro(gross * perYear)} (${perYear} Zahlungen)`
+                        : ""
+                    } = Soll je ${yearLabel}, nach einer Kündigung nur bis zum Kündigungstag.`
+                : "Fürs Budget zählt das Brutto."}
+            </p>
+          </FormStep>
+        </div>
+        <div>
+          <FormStep title="Laufzeit und Kündigung">
+            <Field
+              label="Beginn"
+              id="vertrag-beginn"
+              required
+              error={problemFor(shown, "vertrag-beginn")}
+            >
               {(control) => (
                 <input
                   {...control}
                   type="date"
-                  value={cancelledTo}
-                  onChange={(event) => setCancelledTo(event.target.value)}
+                  value={startsOn}
+                  onChange={(event) => setStartsOn(event.target.value)}
                 />
               )}
             </Field>
-          )}
-          <Field label="Notiz" wide>
-            {(control) => (
-              <input
-                {...control}
-                type="text"
-                value={note}
-                maxLength={500}
-                onChange={(event) => setNote(event.target.value)}
-              />
-            )}
-          </Field>
-        </FormStep>
-        <FormStep title={`Budgetposten (${itemIds.length} zugeordnet)`} hint="freiwillig">
-          <p className="small budget-muted form-wide">
-            Der Vertrag wird den Posten nur zugeordnet. Ins Budget gehen seine Kosten über die
-            Rechnungen auf diese Posten. Ein Posten hat höchstens einen Vertrag.
-          </p>
-          <Field label="Budgetposten suchen" wide>
-            {(control) => (
-              <input
-                {...control}
-                type="search"
-                value={itemSearch}
-                placeholder="Nummer, Name oder Konto"
-                onChange={(event) => setItemSearch(event.target.value)}
-              />
-            )}
-          </Field>
-          {!searching && (
-            <p className="small budget-muted form-wide">
-              {partnerId === ""
-                ? "Wähl oben den Vertragspartner; dann stehen hier seine Budgetposten. Andere findest du über die Suche."
-                : "Hier stehen die Budgetposten des Vertragspartners. Andere findest du über die Suche."}
-            </p>
-          )}
-          {itemChoices.length === 0 ? (
-            <p className="small budget-muted form-wide">
-              {searching
-                ? "Kein Budgetposten passt zur Suche."
-                : "Der Vertragspartner hat keine freien Budgetposten."}
-            </p>
-          ) : (
-            <ul className="budget-choices form-wide">
-              {itemChoices.map((entry) => (
-                <li key={entry.id}>
-                  <label className="check-label">
-                    <input
-                      type="checkbox"
-                      className="check"
-                      checked={itemIds.includes(entry.id)}
-                      onChange={() => toggleItem(entry.id)}
-                    />
-                    {entry.number} · {entry.account_number} · {entry.name}
-                  </label>
-                </li>
-              ))}
-            </ul>
-          )}
-          {moreCandidates > 0 && (
-            <p className="small budget-muted form-wide" role="status">
-              {moreCandidates === 1
-                ? "1 weiterer Budgetposten passt; grenz die Suche ein."
-                : `${moreCandidates} weitere Budgetposten passen; grenz die Suche ein.`}
-            </p>
-          )}
-          {splitting && (
-            <div className="form-wide form-field">
-              <span className="form-label" id="vertrag-aufteilung">
-                Aufteilung der Kosten <InfoTip term="budget.anteil" />
-              </span>
-              <div className="segmented" role="group" aria-labelledby="vertrag-aufteilung">
-                <button type="button" aria-pressed={!ownShares} onClick={() => setOwnShares(false)}>
-                  Nach den Beträgen der Posten
-                </button>
-                <button type="button" aria-pressed={ownShares} onClick={startOwnShares}>
-                  Eigene Anteile
-                </button>
-              </div>
-              <ul className="budget-shares" aria-label="Anteile der Budgetposten">
-                {itemIds.map((id, index) => {
-                  const entry = items.find((candidate) => candidate.id === id);
-                  const name = entry ? `${entry.number} ${entry.name}` : `Budgetposten ${id}`;
-                  return (
-                    <li key={id}>
-                      {ownShares ? (
-                        <Field
-                          label={`Anteil ${name} (%)`}
-                          id={index === 0 ? "vertrag-anteile" : undefined}
-                          className="narrow"
-                        >
-                          {(control) => (
-                            <input
-                              {...control}
-                              type="text"
-                              inputMode="decimal"
-                              value={shareTexts[id] ?? ""}
-                              onChange={(event) =>
-                                setShareTexts({ ...shareTexts, [id]: event.target.value })
-                              }
-                            />
-                          )}
-                        </Field>
-                      ) : (
-                        <span>
-                          {name}: <strong>{formatShare(autoShares[id] ?? 0)}</strong>
-                        </span>
-                      )}
-                    </li>
-                  );
-                })}
-              </ul>
-              <p className="small budget-muted" aria-live="polite">
-                {ownShares
-                  ? `Zusammen ${formatShare(ownSum)}. Die Anteile müssen 100 % ergeben.`
-                  : "Die Kosten verteilen sich im Verhältnis der erwarteten Kosten der Posten."}
-              </p>
-              {problemFor(shown, "vertrag-anteile") && (
-                <p className="field-error">{problemFor(shown, "vertrag-anteile")}</p>
+            <Field
+              label="Ende der Laufzeit"
+              id="vertrag-ende"
+              hint={
+                hasTerm
+                  ? "Leer lassen, wenn der Vertrag unbefristet ist."
+                  : "Leer lassen, wenn der Vertrag unbefristet ist. Mit einem Ende kommen Verlängerung und Kündigungsfrist dazu."
+              }
+              error={problemFor(shown, "vertrag-ende")}
+            >
+              {(control) => (
+                <input
+                  {...control}
+                  type="date"
+                  value={endsOn}
+                  onChange={(event) => setEndsOn(event.target.value)}
+                />
               )}
-            </div>
-          )}
-          {hiddenItems.length > 0 && (
+            </Field>
+            {hasTerm && (
+              <>
+                <Field
+                  label="Verlängert sich um (Monate)"
+                  id="vertrag-verlaengerung"
+                  error={problemFor(shown, "vertrag-verlaengerung")}
+                >
+                  {(control) => (
+                    <input
+                      {...control}
+                      type="text"
+                      inputMode="numeric"
+                      value={renewal}
+                      onChange={(event) => setRenewal(event.target.value)}
+                    />
+                  )}
+                </Field>
+                <Field label="Kündigungsfrist">
+                  {(control) => (
+                    <select
+                      {...control}
+                      value={notice}
+                      onChange={(event) => setNotice(event.target.value)}
+                    >
+                      <option value="">keine</option>
+                      {noticeChoices.map((months) => (
+                        <option key={months} value={months}>
+                          {months === 1 ? "1 Monat" : `${months} Monate`} zum Laufzeitende
+                        </option>
+                      ))}
+                    </select>
+                  )}
+                </Field>
+              </>
+            )}
+            {contract && (
+              <Field label="Gekündigt zum" hint="Danach zählt das Soll nichts mehr.">
+                {(control) => (
+                  <input
+                    {...control}
+                    type="date"
+                    value={cancelledTo}
+                    onChange={(event) => setCancelledTo(event.target.value)}
+                  />
+                )}
+              </Field>
+            )}
+            <Field label="Notiz" wide>
+              {(control) => (
+                <input
+                  {...control}
+                  type="text"
+                  value={note}
+                  maxLength={500}
+                  onChange={(event) => setNote(event.target.value)}
+                />
+              )}
+            </Field>
+          </FormStep>
+          <FormStep title={`Budgetposten (${itemIds.length} zugeordnet)`} hint="freiwillig">
             <p className="small budget-muted form-wide">
-              {hiddenItems.length === 1
-                ? "1 Budgetposten hat schon einen anderen Vertrag und steht deshalb nicht zur Wahl."
-                : `${hiddenItems.length} Budgetposten haben schon einen anderen Vertrag und stehen deshalb nicht zur Wahl.`}
+              Der Vertrag wird den Posten nur zugeordnet. Ins Budget gehen seine Kosten über die
+              Rechnungen auf diese Posten. Ein Posten hat höchstens einen Vertrag.
             </p>
-          )}
-        </FormStep>
-        {error && (
-          <p role="alert" className="hint-box hint-bad">
-            {error}
-          </p>
-        )}
-        <div className="form-actions">
-          <button type="submit" className="button button-primary" disabled={busy}>
-            {contract ? "Änderungen speichern" : "Vertrag anlegen"}
-          </button>
-          <button type="button" className="button button-secondary" onClick={onCancel}>
-            Abbrechen
-          </button>
+            <Field label="Budgetposten suchen" wide>
+              {(control) => (
+                <input
+                  {...control}
+                  type="search"
+                  value={itemSearch}
+                  placeholder="Nummer, Name oder Konto"
+                  onChange={(event) => setItemSearch(event.target.value)}
+                />
+              )}
+            </Field>
+            {!searching && (
+              <p className="small budget-muted form-wide">
+                {partnerId === ""
+                  ? "Wähl zuerst den Vertragspartner; dann stehen hier seine Budgetposten. Andere findest du über die Suche."
+                  : "Hier stehen die Budgetposten des Vertragspartners. Andere findest du über die Suche."}
+              </p>
+            )}
+            {itemChoices.length === 0 &&
+            !searching &&
+            partnerId === "" ? null : itemChoices.length === 0 ? (
+              <p className="small budget-muted form-wide">
+                {searching
+                  ? "Kein Budgetposten passt zur Suche."
+                  : "Der Vertragspartner hat keine freien Budgetposten."}
+              </p>
+            ) : (
+              <ul className="budget-choices form-wide">
+                {itemChoices.map((entry) => (
+                  <li key={entry.id}>
+                    <label className="check-label">
+                      <input
+                        type="checkbox"
+                        className="check"
+                        checked={itemIds.includes(entry.id)}
+                        onChange={() => toggleItem(entry.id)}
+                      />
+                      {entry.number} · {entry.account_number} · {entry.name}
+                    </label>
+                  </li>
+                ))}
+              </ul>
+            )}
+            {moreCandidates > 0 && (
+              <p className="small budget-muted form-wide" role="status">
+                {moreCandidates === 1
+                  ? "1 weiterer Budgetposten passt; grenz die Suche ein."
+                  : `${moreCandidates} weitere Budgetposten passen; grenz die Suche ein.`}
+              </p>
+            )}
+            {splitting && (
+              <div className="form-wide form-field">
+                <span className="form-label" id="vertrag-aufteilung">
+                  Aufteilung der Kosten <InfoTip term="budget.anteil" />
+                </span>
+                <div className="segmented" role="group" aria-labelledby="vertrag-aufteilung">
+                  <button
+                    type="button"
+                    aria-pressed={!ownShares}
+                    onClick={() => setOwnShares(false)}
+                  >
+                    Nach den Beträgen der Posten
+                  </button>
+                  <button type="button" aria-pressed={ownShares} onClick={startOwnShares}>
+                    Eigene Anteile
+                  </button>
+                </div>
+                <ul className="budget-shares" aria-label="Anteile der Budgetposten">
+                  {itemIds.map((id, index) => {
+                    const entry = items.find((candidate) => candidate.id === id);
+                    const name = entry ? `${entry.number} ${entry.name}` : `Budgetposten ${id}`;
+                    return (
+                      <li key={id}>
+                        {ownShares ? (
+                          <Field
+                            label={`Anteil ${name} (%)`}
+                            id={index === 0 ? "vertrag-anteile" : undefined}
+                            className="narrow"
+                          >
+                            {(control) => (
+                              <input
+                                {...control}
+                                type="text"
+                                inputMode="decimal"
+                                value={shareTexts[id] ?? ""}
+                                onChange={(event) =>
+                                  setShareTexts({ ...shareTexts, [id]: event.target.value })
+                                }
+                              />
+                            )}
+                          </Field>
+                        ) : (
+                          <span>
+                            {name}: <strong>{formatShare(autoShares[id] ?? 0)}</strong>
+                          </span>
+                        )}
+                      </li>
+                    );
+                  })}
+                </ul>
+                <p className="small budget-muted" aria-live="polite">
+                  {ownShares
+                    ? `Zusammen ${formatShare(ownSum)}. Die Anteile müssen 100 % ergeben.`
+                    : "Die Kosten verteilen sich im Verhältnis der erwarteten Kosten der Posten."}
+                </p>
+                {problemFor(shown, "vertrag-anteile") && (
+                  <p className="field-error">{problemFor(shown, "vertrag-anteile")}</p>
+                )}
+              </div>
+            )}
+            {hiddenItems.length > 0 && (
+              <p className="small budget-muted form-wide">
+                {hiddenItems.length === 1
+                  ? "1 Budgetposten hat schon einen anderen Vertrag und steht deshalb nicht zur Wahl."
+                  : `${hiddenItems.length} Budgetposten haben schon einen anderen Vertrag und stehen deshalb nicht zur Wahl.`}
+              </p>
+            )}
+          </FormStep>
         </div>
-      </form>
-    </section>
+      </div>
+      <p className="small form-effect">
+        Wirkt auf: Plan und Hochrechnung der zugeordneten Budgetposten sowie die Kündigungstermine.
+      </p>
+    </FormDialog>
   );
 }
 
@@ -686,7 +707,7 @@ type ContractFilter = (typeof CONTRACT_FILTERS)[number];
 const SPLIT_KEY = "werkbank-vertraege-breite";
 
 /** IT-Budget › Verträge: Tabelle mit Ansicht rechts. Ein gewählter Vertrag (eigene Adresse)
- *  öffnet neben der Tabelle; anlegen und bearbeiten ebenfalls dort. */
+ *  öffnet neben der Tabelle; anlegen und bearbeiten im Fenster. */
 export function ContractsPage({
   roles,
   selectedId,
@@ -705,7 +726,7 @@ export function ContractsPage({
   const [partnerFilter, setPartnerFilter] = useState("");
   const [intervalFilter, setIntervalFilter] = useState<ContractInterval | "">("");
   const [year, setYear] = useState<number | null>(rememberedYear);
-  // Maske in der Ansicht: neuer Vertrag oder der gewählte
+  // Maske im Fenster: neuer Vertrag oder der gewählte
   const [form, setForm] = useState<
     { kind: "neu"; round: number } | { kind: "bearbeiten"; id: number } | null
   >(null);
@@ -828,8 +849,7 @@ export function ContractsPage({
   const label = data?.yearLabel ?? "Geschäftsjahr";
   const selected =
     selectedId === undefined ? null : (all.find((entry) => entry.id === selectedId) ?? null);
-  const paneOpen =
-    form !== null || (selectedId !== undefined && (selected !== null || data !== null));
+  const paneOpen = selectedId !== undefined && (selected !== null || data !== null);
   const filtered =
     needle !== "" || filter !== "laufend" || partnerFilter !== "" || intervalFilter !== "";
   const partnersInList = [...new Map(all.map((entry) => [entry.partner_id, entry.partner_name]))]
@@ -1151,7 +1171,7 @@ export function ContractsPage({
                             <ContractRow
                               key={entry.id}
                               entry={entry}
-                              selected={entry.id === selectedId && form?.kind !== "neu"}
+                              selected={entry.id === selectedId}
                               pick={
                                 canEdit
                                   ? {
@@ -1306,13 +1326,13 @@ export function ContractsPage({
                 >
                   Alle Verträge
                 </BackLink>
-                {form === null && selectedId !== undefined && !selected && (
+                {selectedId !== undefined && !selected && (
                   <p className="panel panel-empty">
                     Diesen Vertrag gibt es nicht.{" "}
                     <Link to={BUDGET_CONTRACTS_PATH}>Zu den Verträgen</Link>
                   </p>
                 )}
-                {form === null && selected && (
+                {selected && (
                   <ContractDetail
                     contract={selected}
                     year={data.list.year}
@@ -1332,21 +1352,21 @@ export function ContractsPage({
                     onClose={closeView}
                   />
                 )}
-                {canEdit && form !== null && (form.kind === "neu" || selected) && (
-                  <ContractForm
-                    key={form.kind === "neu" ? `neu-${form.round}` : `vertrag-${form.id}`}
-                    contract={form.kind === "bearbeiten" ? selected : null}
-                    partners={data.partners}
-                    items={data.items}
-                    yearLabel={label}
-                    onSaved={onSaved}
-                    onCancel={() => setForm(null)}
-                  />
-                )}
               </>
             )}
           </div>
         </div>
+      )}
+      {data && canEdit && form !== null && (form.kind === "neu" || selected) && (
+        <ContractForm
+          key={form.kind === "neu" ? `neu-${form.round}` : `vertrag-${form.id}`}
+          contract={form.kind === "bearbeiten" ? selected : null}
+          partners={data.partners}
+          items={data.items}
+          yearLabel={label}
+          onSaved={onSaved}
+          onCancel={() => setForm(null)}
+        />
       )}
     </div>
   );
