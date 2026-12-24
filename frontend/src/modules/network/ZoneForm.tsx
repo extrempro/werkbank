@@ -2,6 +2,9 @@ import { useEffect, useState, type FormEvent } from "react";
 import { errorText } from "../../api";
 import { ChoiceCards, ErrorSummary, Field, RequiredNote, problemFor } from "../../components/Field";
 import type { Problem } from "../../components/Field";
+import { FormDialog } from "../../components/FormDialog";
+import { useDirty } from "../../components/useDirty";
+import { setLeaveGuard } from "../../router";
 import { InfoTip } from "../../components/InfoTip";
 import {
   createZone,
@@ -16,17 +19,20 @@ import {
 
 const ZONE_RE = /^[a-z0-9_]([a-z0-9_-]{0,62})(\.[a-z0-9_-]{1,63})*$/;
 
-/** Zone anlegen oder ändern (im Blatt von rechts). */
+/** Zone anlegen oder ändern (im Fenster). */
 export function ZoneForm({
   zone,
   canPickContract,
   onSaved,
   onCancel,
+  onDelete,
 }: {
   zone: Zone | null;
   canPickContract: boolean;
   onSaved: (zone: Zone, text: string) => void;
   onCancel: () => void;
+  /** Nur bei einer vorhandenen Zone */
+  onDelete?: () => void;
 }) {
   const [name, setName] = useState(zone?.name ?? "");
   const [kind, setKind] = useState<ZoneKind>(zone?.kind ?? "oeffentlich");
@@ -41,6 +47,7 @@ export function ZoneForm({
   const [problems, setProblems] = useState<Problem[]>([]);
   const [failure, setFailure] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const dirty = useDirty([name, kind, check, provider, contract, ttl, note]);
 
   useEffect(() => {
     if (!canPickContract) {
@@ -91,24 +98,45 @@ export function ZoneForm({
     setBusy(true);
     setFailure(null);
     (zone ? updateZone(zone.id, input) : createZone(input))
-      .then((saved) =>
-        onSaved(saved, zone ? "Die Zone ist gespeichert." : "Die Zone ist angelegt."),
-      )
-      .catch((problem: unknown) =>
-        setFailure(errorText(problem, "Die Zone ließ sich nicht speichern.")),
-      )
-      .finally(() => setBusy(false));
+      .then((saved) => {
+        setLeaveGuard(null);
+        onSaved(saved, zone ? "Die Zone ist gespeichert." : "Die Zone ist angelegt.");
+      })
+      .catch((problem: unknown) => {
+        setFailure(errorText(problem, "Die Zone ließ sich nicht speichern."));
+        setBusy(false);
+      });
   };
 
   return (
-    <form className="form-grid" onSubmit={submit} noValidate>
+    <FormDialog
+      title={zone ? `Zone ${zone.name} bearbeiten` : "Zone anlegen"}
+      narrow
+      dirty={dirty}
+      busy={busy}
+      error={failure}
+      onClose={onCancel}
+      onSubmit={submit}
+      actions={
+        <>
+          <button type="submit" className="button button-primary" disabled={busy}>
+            {zone ? "Änderungen speichern" : "Zone anlegen"}
+          </button>
+          {onDelete && (
+            <button
+              type="button"
+              className="button button-secondary button-danger"
+              disabled={busy}
+              onClick={onDelete}
+            >
+              Zone löschen
+            </button>
+          )}
+        </>
+      }
+    >
       <RequiredNote />
       <ErrorSummary problems={problems} />
-      {failure && (
-        <p role="alert" className="hint-box hint-bad field-wide">
-          {failure}
-        </p>
-      )}
       <Field
         label="Name der Zone"
         id="zone-name"
@@ -235,14 +263,12 @@ export function ZoneForm({
           />
         )}
       </Field>
-      <div className="actions field-wide">
-        <button type="button" className="button button-secondary" onClick={onCancel}>
-          Abbrechen
-        </button>
-        <button type="submit" className="button button-primary" disabled={busy}>
-          {zone ? "Speichern" : "Zone anlegen"}
-        </button>
-      </div>
-    </form>
+      {zone && (
+        <p className="form-effect">
+          <strong>Wirkt auf:</strong> den Abgleich dieser Zone und die TTL der Einträge ohne eigene
+          TTL. Im DNS selbst ändert sich nichts.
+        </p>
+      )}
+    </FormDialog>
   );
 }

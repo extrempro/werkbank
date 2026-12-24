@@ -1,7 +1,11 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { errorText } from "../../api";
 import { ErrorSummary, Field, RequiredNote, problemFor } from "../../components/Field";
 import type { Problem } from "../../components/Field";
+import { CreateActions, CreatedNote } from "../../components/CreateActions";
+import { FormDialog } from "../../components/FormDialog";
+import { useDirty } from "../../components/useDirty";
+import { setLeaveGuard } from "../../router";
 import { ListChoice } from "../../components/ListChoice";
 import { fetchContractChoices, type ContractChoice } from "./api";
 import {
@@ -19,17 +23,20 @@ import {
 const CIDR_RE = /^[0-9a-fA-F:.]+\/\d{1,3}$/;
 const ADDRESS_RE = /^[0-9a-fA-F:.]+$/;
 
-/** Block anlegen oder ändern (im Blatt von rechts). */
+/** Block anlegen oder ändern (im Fenster). */
 export function BlockForm({
   block,
   canPickContract,
   onSaved,
   onCancel,
+  onDelete,
 }: {
   block: IpBlock | null;
   canPickContract: boolean;
   onSaved: (text: string) => void;
   onCancel: () => void;
+  /** Nur bei einem vorhandenen Block */
+  onDelete?: () => void;
 }) {
   const [cidr, setCidr] = useState(block?.cidr ?? "");
   const [label, setLabel] = useState(block?.label ?? "");
@@ -40,6 +47,7 @@ export function BlockForm({
   const [problems, setProblems] = useState<Problem[]>([]);
   const [failure, setFailure] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const dirty = useDirty([cidr, label, provider, contract, note]);
 
   useEffect(() => {
     if (!canPickContract) {
@@ -80,22 +88,45 @@ export function BlockForm({
     setBusy(true);
     setFailure(null);
     (block ? updateBlock(block.id, input) : createBlock(input))
-      .then(() => onSaved(block ? "Der Block ist gespeichert." : "Der Block ist angelegt."))
-      .catch((problem: unknown) =>
-        setFailure(errorText(problem, "Der Block ließ sich nicht speichern.")),
-      )
-      .finally(() => setBusy(false));
+      .then(() => {
+        setLeaveGuard(null);
+        onSaved(block ? "Der Block ist gespeichert." : "Der Block ist angelegt.");
+      })
+      .catch((problem: unknown) => {
+        setFailure(errorText(problem, "Der Block ließ sich nicht speichern."));
+        setBusy(false);
+      });
   };
 
   return (
-    <form className="form-grid" onSubmit={submit} noValidate>
+    <FormDialog
+      title={block ? `Block ${block.cidr} bearbeiten` : "Block anlegen"}
+      narrow
+      dirty={dirty}
+      busy={busy}
+      error={failure}
+      onClose={onCancel}
+      onSubmit={submit}
+      actions={
+        <>
+          <button type="submit" className="button button-primary" disabled={busy}>
+            {block ? "Änderungen speichern" : "Block anlegen"}
+          </button>
+          {onDelete && (
+            <button
+              type="button"
+              className="button button-secondary button-danger"
+              disabled={busy}
+              onClick={onDelete}
+            >
+              Block löschen
+            </button>
+          )}
+        </>
+      }
+    >
       <RequiredNote />
       <ErrorSummary problems={problems} />
-      {failure && (
-        <p role="alert" className="hint-box hint-bad field-wide">
-          {failure}
-        </p>
-      )}
       <Field
         label="Netz"
         id="block-cidr"
@@ -174,24 +205,18 @@ export function BlockForm({
           />
         )}
       </Field>
-      <div className="actions field-wide">
-        <button type="button" className="button button-secondary" onClick={onCancel}>
-          Abbrechen
-        </button>
-        <button type="submit" className="button button-primary" disabled={busy}>
-          {block ? "Speichern" : "Block anlegen"}
-        </button>
-      </div>
-    </form>
+    </FormDialog>
   );
 }
 
-/** Adresse eintragen oder ändern (im Blatt von rechts). */
+/** Adresse eintragen oder ändern (im Fenster). */
 export function AddressForm({
   item,
   address: preset,
   purposes,
-  canEdit,
+  notice = null,
+  context,
+  history,
   onSaved,
   onCancel,
 }: {
@@ -199,8 +224,14 @@ export function AddressForm({
   /** vorbelegt, z. B. aus einer freien Kachel */
   address: string;
   purposes: Record<Purpose, string>;
-  canEdit: boolean;
-  onSaved: (text: string, id: number) => void;
+  /** Rückmeldung zur eben eingetragenen Adresse */
+  notice?: string | null;
+  /** Was über die Adresse schon bekannt ist (DNS, Firewall), über den Feldern */
+  context?: ReactNode;
+  /** Verlauf der Adresse, unter den Feldern */
+  history?: ReactNode;
+  /** next: Die Maske bleibt für die nächste Adresse offen. */
+  onSaved: (address: string, next: boolean) => void;
   onCancel: () => void;
 }) {
   const [address, setAddress] = useState(item?.address ?? preset);
@@ -215,9 +246,6 @@ export function AddressForm({
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
-    if (!canEdit) {
-      return;
-    }
     let active = true;
     fetchSoftwareChoices()
       .then((list) => active && setSoftwares(list))
@@ -225,10 +253,11 @@ export function AddressForm({
     return () => {
       active = false;
     };
-  }, [canEdit]);
+  }, []);
 
-  const submit = (event: FormEvent) => {
-    event.preventDefault();
+  const dirty = useDirty([address, purpose, service, target, software, note]);
+
+  const save = (next: boolean) => {
     const clean = address.trim();
     const found: Problem[] = [];
     if (!ADDRESS_RE.test(clean)) {
@@ -253,24 +282,54 @@ export function AddressForm({
     setBusy(true);
     setFailure(null);
     (item ? updateAddress(item.id, input) : createAddress(input))
-      .then((saved) =>
-        onSaved(item ? "Die Adresse ist gespeichert." : "Die Adresse ist eingetragen.", saved.id),
-      )
-      .catch((problem: unknown) =>
-        setFailure(errorText(problem, "Die Adresse ließ sich nicht speichern.")),
-      )
-      .finally(() => setBusy(false));
+      .then(() => {
+        setLeaveGuard(null);
+        onSaved(clean, next);
+      })
+      .catch((problem: unknown) => {
+        setFailure(errorText(problem, "Die Adresse ließ sich nicht speichern."));
+        setBusy(false);
+      });
   };
 
   return (
-    <form className="form-grid" onSubmit={submit} noValidate>
-      {canEdit && <RequiredNote />}
+    <FormDialog
+      title={
+        item
+          ? `Adresse ${item.address} bearbeiten`
+          : preset
+            ? `Adresse ${preset} eintragen`
+            : "Adresse eintragen"
+      }
+      sub={item?.block}
+      narrow
+      dirty={dirty}
+      busy={busy}
+      error={failure}
+      onClose={onCancel}
+      onSubmit={(event) => {
+        event.preventDefault();
+        save(false);
+      }}
+      actions={
+        item || preset ? (
+          <button type="submit" className="button button-primary" disabled={busy}>
+            {item ? "Änderungen speichern" : "Adresse eintragen"}
+          </button>
+        ) : (
+          <CreateActions
+            label="Adresse eintragen"
+            nextLabel="Eintragen und nächste erfassen"
+            busy={busy}
+            onNext={() => save(true)}
+          />
+        )
+      }
+    >
+      <CreatedNote text={notice} />
+      {context}
+      <RequiredNote />
       <ErrorSummary problems={problems} />
-      {failure && (
-        <p role="alert" className="hint-box hint-bad field-wide">
-          {failure}
-        </p>
-      )}
       <Field
         label="Adresse"
         id="ip-address"
@@ -287,7 +346,6 @@ export function AddressForm({
             maxLength={45}
             autoComplete="off"
             spellCheck={false}
-            readOnly={!canEdit}
             onChange={(event) => setAddress(event.target.value)}
           />
         )}
@@ -297,7 +355,6 @@ export function AddressForm({
           <select
             {...control}
             value={purpose}
-            disabled={!canEdit}
             onChange={(event) => setPurpose(event.target.value as Purpose)}
           >
             {PURPOSES.map((key) => (
@@ -315,7 +372,6 @@ export function AddressForm({
             type="text"
             value={service}
             maxLength={120}
-            readOnly={!canEdit}
             onChange={(event) => setService(event.target.value)}
           />
         )}
@@ -327,24 +383,21 @@ export function AddressForm({
             type="text"
             value={target}
             maxLength={200}
-            readOnly={!canEdit}
             onChange={(event) => setTarget(event.target.value)}
           />
         )}
       </Field>
-      {canEdit && (
-        <ListChoice
-          compact
-          label="Software (freiwillig)"
-          none="Keine Software"
-          unit="Software"
-          placeholder="Name der Software …"
-          hint="Wer zuständig ist, kommt aus den Zuständigkeiten der Software."
-          options={softwares.map((entry) => ({ id: entry.id, label: entry.name }))}
-          value={software}
-          onChange={setSoftware}
-        />
-      )}
+      <ListChoice
+        compact
+        label="Software (freiwillig)"
+        none="Keine Software"
+        unit="Software"
+        placeholder="Name der Software …"
+        hint="Wer zuständig ist, kommt aus den Zuständigkeiten der Software."
+        options={softwares.map((entry) => ({ id: entry.id, label: entry.name }))}
+        value={software}
+        onChange={setSoftware}
+      />
       <Field label="Notiz (freiwillig)" wide>
         {(control) => (
           <textarea
@@ -352,21 +405,11 @@ export function AddressForm({
             rows={3}
             value={note}
             maxLength={1000}
-            readOnly={!canEdit}
             onChange={(event) => setNote(event.target.value)}
           />
         )}
       </Field>
-      {canEdit && (
-        <div className="actions field-wide">
-          <button type="button" className="button button-secondary" onClick={onCancel}>
-            Abbrechen
-          </button>
-          <button type="submit" className="button button-primary" disabled={busy}>
-            {item ? "Speichern" : "Adresse eintragen"}
-          </button>
-        </div>
-      )}
-    </form>
+      {history}
+    </FormDialog>
   );
 }

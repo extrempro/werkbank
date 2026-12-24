@@ -4,6 +4,12 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.328.0] – 2026-12-24
+
+### Geändert
+
+- **IT-Bestand › Netz:** DNS-Zonen, DNS-Einträge, IP-Blöcke und öffentliche Adressen im Fenster (`FormDialog`) anlegen und bearbeiten. Das Blatt eines Eintrags und einer Adresse zeigt die Angaben nur noch zum Lesen, mit „Bearbeiten“. DNS-Einträge und Adressen: „Anlegen und nächsten eintragen“ bzw. „Eintragen und nächste erfassen“. „Zonendatei einlesen“ bleibt ein Blatt.
+
 ## [0.327.0] – 2026-12-24
 
 ### Geändert

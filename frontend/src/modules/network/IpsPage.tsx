@@ -25,7 +25,7 @@ import {
   type SortOption,
 } from "../../components/SortGroup";
 import { MONITORING_FORTIGATE_OBJECTS_PATH, NETZ_DNS_PATH } from "../../navigation";
-import { useSearchParam } from "../../router";
+import { setLeaveGuard, useSearchParam } from "../../router";
 import { replaceParams } from "../monitoring/fortigate/params";
 import { AddressForm, BlockForm } from "./IpForms";
 import {
@@ -429,6 +429,13 @@ export function IpsPage() {
   const [bulkPurpose, setBulkPurpose] = useState<Purpose | "">("");
   const [ask, confirmDialog] = useConfirm();
   const selected = useSearchParam("auswahl") ?? "";
+  // Die Adresse im Blatt wird gerade im Fenster bearbeitet
+  const [editing, setEditing] = useState(false);
+  // Neue Adresse: je Runde eine leere Maske, mit Rückmeldung zur vorigen
+  const [created, setCreated] = useState<{ round: number; notice: string | null }>({
+    round: 0,
+    notice: null,
+  });
   const sortGroup = useSortGroup<Sort, Group>({
     storageKey: "werkbank-netz-ips-ansicht",
     sorts: SORTS,
@@ -454,8 +461,18 @@ export function IpsPage() {
   }, [round]);
 
   const reload = () => setRound((current) => current + 1);
-  const open = (value: string) => replaceParams({ auswahl: value });
-  const close = () => replaceParams({ auswahl: "" });
+  const open = (value: string) => {
+    setEditing(false);
+    replaceParams({ auswahl: value });
+  };
+  const close = () => {
+    setEditing(false);
+    replaceParams({ auswahl: "" });
+  };
+  const closeCreate = () => {
+    setCreated({ round: 0, notice: null });
+    close();
+  };
   const canEdit = data?.can_edit ?? false;
   const purposes = data?.purposes ?? ({} as Record<Purpose, string>);
   const all = data?.addresses ?? [];
@@ -547,6 +564,20 @@ export function IpsPage() {
     freeAddress === null
       ? undefined
       : data?.blocks.flatMap((block) => block.free_used).find((use) => use.address === freeAddress);
+  // Freie Adresse: was DNS und Firewall schon über sie sagen
+  const freeFacts = data && freeUse && (
+    <div className="field-wide">
+      <Hints hints={freeUse.hints} />
+      <dl className="facts">
+        <DnsFacts dns={freeUse.dns} />
+        <FirewallFacts
+          firewall={freeUse.firewall}
+          details={data.firewall_details}
+          at={data.firewall_at}
+        />
+      </dl>
+    </div>
+  );
   const columns = canEdit ? 6 : 5;
 
   const removeBlock = (block: IpBlock) =>
@@ -564,6 +595,7 @@ export function IpsPage() {
       () =>
         deleteBlock(block.id)
           .then(() => {
+            setLeaveGuard(null);
             close();
             setMessage({ kind: "status", text: "Der Block ist gelöscht." });
             reload();
@@ -1057,66 +1089,57 @@ export function IpsPage() {
         />
       )}
       {data && canEdit && (selected === "block-neu" || selectedBlock) && (
-        <DetailSheet
-          label={selectedBlock ? `Block ${selectedBlock.cidr} bearbeiten` : "Block anlegen"}
-          onClose={close}
-        >
-          <div className="detail-body">
-            <p className="module-label">Öffentliche IPs</p>
-            <h2>{selectedBlock ? "Block bearbeiten" : "Block anlegen"}</h2>
-            <BlockForm
-              key={selected}
-              block={selectedBlock}
-              canPickContract={data.can_pick_contract}
-              onCancel={close}
-              onSaved={(note) => {
-                close();
-                setMessage({ kind: "status", text: note });
-                reload();
-              }}
-            />
-            {selectedBlock && (
-              <div className="actions">
-                <button
-                  type="button"
-                  className="button button-secondary button-danger"
-                  onClick={() => removeBlock(selectedBlock)}
-                >
-                  Block löschen
-                </button>
-              </div>
-            )}
-          </div>
-        </DetailSheet>
+        <BlockForm
+          key={selected}
+          block={selectedBlock}
+          canPickContract={data.can_pick_contract}
+          onCancel={close}
+          onDelete={selectedBlock ? () => removeBlock(selectedBlock) : undefined}
+          onSaved={(note) => {
+            close();
+            setMessage({ kind: "status", text: note });
+            reload();
+          }}
+        />
       )}
-      {data && (selectedItem || freeAddress !== null || (canEdit && selected === "ip-neu")) && (
-        <DetailSheet
-          label={
-            selectedItem
-              ? `Adresse ${selectedItem.address}`
-              : freeAddress
-                ? `Adresse ${freeAddress}`
-                : "Adresse eintragen"
-          }
-          onClose={close}
-        >
+      {data && (selectedItem || (freeAddress !== null && !canEdit)) && (
+        <DetailSheet label={`Adresse ${selectedItem?.address ?? freeAddress}`} onClose={close}>
           <div className="detail-body">
             <p className="module-label">{selectedItem ? selectedItem.block : "Öffentliche IPs"}</p>
-            <h2 className="mono dns-wrap">
-              {selectedItem?.address ?? freeAddress ?? "Adresse eintragen"}
-            </h2>
-            {selectedItem && <Hints hints={selectedItem.hints} />}
-            {freeUse && <Hints hints={freeUse.hints} />}
-            {(selectedItem || freeUse) && (
+            <h2 className="mono dns-wrap">{selectedItem?.address ?? freeAddress}</h2>
+            {selectedItem ? <Hints hints={selectedItem.hints} /> : freeFacts}
+            {selectedItem && (
               <dl className="facts">
-                <DnsFacts dns={(selectedItem?.dns ?? freeUse?.dns) as IpDns} />
+                <div>
+                  <dt>Zweck</dt>
+                  <dd>{purposes[selectedItem.purpose]}</dd>
+                </div>
+                {selectedItem.service && (
+                  <div>
+                    <dt>Dienst</dt>
+                    <dd>{selectedItem.service}</dd>
+                  </div>
+                )}
+                {selectedItem.target && (
+                  <div>
+                    <dt>Ziel intern</dt>
+                    <dd>{selectedItem.target}</dd>
+                  </div>
+                )}
+                <DnsFacts dns={selectedItem.dns} />
                 <FirewallFacts
-                  firewall={(selectedItem?.firewall ?? freeUse?.firewall) as IpFirewall}
+                  firewall={selectedItem.firewall}
                   details={data.firewall_details}
                   at={data.firewall_at}
                 />
-                {selectedItem && <ResponsibleFacts item={selectedItem} />}
-                {selectedItem?.updated_by && (
+                <ResponsibleFacts item={selectedItem} />
+                {selectedItem.note && (
+                  <div>
+                    <dt>Notiz</dt>
+                    <dd>{selectedItem.note}</dd>
+                  </div>
+                )}
+                {selectedItem.updated_by && (
                   <div>
                     <dt>Zuletzt geändert</dt>
                     <dd>
@@ -1132,20 +1155,26 @@ export function IpsPage() {
                 )}
               </dl>
             )}
-            {(selectedItem || canEdit) && (
-              <AddressForm
-                key={selected}
-                item={selectedItem}
-                address={freeAddress ?? ""}
-                purposes={purposes}
-                canEdit={canEdit}
-                onCancel={close}
-                onSaved={(note, id) => {
-                  setMessage({ kind: "status", text: note });
-                  replaceParams({ auswahl: `ip-${id}` });
-                  reload();
-                }}
-              />
+            {selectedItem && canEdit && (
+              <div className="actions">
+                <button
+                  type="button"
+                  className="button button-secondary"
+                  onClick={() => {
+                    setMessage(null);
+                    setEditing(true);
+                  }}
+                >
+                  Bearbeiten
+                </button>
+                <button
+                  type="button"
+                  className="button button-secondary button-danger"
+                  onClick={() => releaseAddress(selectedItem)}
+                >
+                  Adresse freigeben
+                </button>
+              </div>
             )}
             {selectedItem && (
               <DokuBacklinks key={`doku-${selectedItem.id}`} kind="ip" id={selectedItem.id} />
@@ -1156,19 +1185,46 @@ export function IpsPage() {
                 address={(selectedItem?.address ?? freeAddress) as string}
               />
             )}
-            {selectedItem && canEdit && (
-              <div className="actions">
-                <button
-                  type="button"
-                  className="button button-secondary button-danger"
-                  onClick={() => releaseAddress(selectedItem)}
-                >
-                  Adresse freigeben
-                </button>
-              </div>
-            )}
           </div>
         </DetailSheet>
+      )}
+      {data && canEdit && selectedItem && editing && (
+        <AddressForm
+          key={`bearbeiten-${selectedItem.id}`}
+          item={selectedItem}
+          address=""
+          purposes={purposes}
+          onCancel={() => setEditing(false)}
+          onSaved={() => {
+            setEditing(false);
+            setMessage({ kind: "status", text: "Die Adresse ist gespeichert." });
+            reload();
+          }}
+        />
+      )}
+      {data && canEdit && (freeAddress !== null || selected === "ip-neu") && (
+        <AddressForm
+          key={`${selected}-${created.round}`}
+          item={null}
+          address={freeAddress ?? ""}
+          purposes={purposes}
+          notice={created.notice}
+          context={freeFacts}
+          history={
+            freeAddress && <AddressHistory key={`verlauf-${freeAddress}`} address={freeAddress} />
+          }
+          onCancel={closeCreate}
+          onSaved={(address, next) => {
+            const text = `Die Adresse ${address} ist eingetragen.`;
+            if (next) {
+              setCreated({ round: created.round + 1, notice: text });
+            } else {
+              closeCreate();
+              setMessage({ kind: "status", text });
+            }
+            reload();
+          }}
+        />
       )}
       {confirmDialog}
       <Feedback message={message} onClose={() => setMessage(null)} />

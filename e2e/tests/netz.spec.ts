@@ -70,10 +70,35 @@ test("Netz: Zone anlegen, Zonendatei einlesen und Eintrag ändern", async ({
   await page.getByRole("button", { name: "mail", exact: true }).click();
   const record = page.getByRole("dialog", { name: `Eintrag mail.${name}` });
   await expect(record.getByText("noch nicht geprüft")).toBeVisible();
-  await record.getByLabel(/^Wert/).fill("192.0.2.21");
-  await record.getByRole("button", { name: "Speichern" }).click();
-  await expect(page.getByText("Der Eintrag ist gespeichert.")).toBeVisible();
+  await record.getByRole("button", { name: "Bearbeiten" }).click();
+  const edit = page.getByRole("dialog", { name: "Eintrag mail A bearbeiten" });
+  await edit.getByLabel(/^Wert/).fill("192.0.2.21");
   await expectNoA11yViolations(page);
+  await edit.getByRole("button", { name: "Änderungen speichern" }).click();
+  await expect(page.getByText("Der Eintrag ist gespeichert.")).toBeVisible();
+  await expect(record.getByText("192.0.2.21")).toBeVisible();
+  await expectNoA11yViolations(page);
+  await page.getByRole("button", { name: "Detail schließen" }).click();
+
+  // Zwei Einträge nacheinander anlegen, das Fenster bleibt dazwischen offen
+  await page.getByRole("button", { name: "Eintrag anlegen" }).click();
+  const add = page.getByRole("dialog", { name: "Eintrag anlegen" });
+  await add.getByLabel(/^Name/).fill("eins");
+  await add.getByLabel(/^Wert/).fill("192.0.2.31");
+  await add
+    .getByRole("button", { name: "Anlegen und nächsten eintragen" })
+    .click();
+  await expect(
+    add.getByText(`Der Eintrag eins.${name} (A) ist angelegt.`),
+  ).toBeVisible();
+  await expect(add.getByLabel(/^Name/)).toHaveValue("");
+  await add.getByLabel(/^Name/).fill("zwei");
+  await add.getByLabel(/^Wert/).fill("192.0.2.32");
+  await add
+    .getByRole("button", { name: "Eintrag anlegen", exact: true })
+    .click();
+  await expect(add).toHaveCount(0);
+  await expect(page.getByText("9 Einträge", { exact: true })).toBeVisible();
 });
 
 test("Netz: Lesende sehen Zonen, ändern aber nichts", async ({ page }) => {
@@ -288,12 +313,17 @@ test("Öffentliche IPs: Block, Kacheln, Adresse eintragen und freigeben", async 
   const tiles = page.getByRole("list", { name: `Adressen von ${cidr}` });
   await expect(tiles.getByRole("listitem")).toHaveCount(8);
   await tiles.getByRole("button", { name: `${used} frei` }).click();
-  const sheet = page.getByRole("dialog", { name: `Adresse ${used}` });
+  const sheet = page.getByRole("dialog", {
+    name: `Adresse ${used} eintragen`,
+  });
   await sheet.getByLabel(/Zweck/).selectOption("vpn");
   await sheet.getByLabel(/Dienst/).fill("VPN-Zugang");
   await expectNoA11yViolations(page);
   await sheet.getByRole("button", { name: "Adresse eintragen" }).click();
-  await expect(page.getByText("Die Adresse ist eingetragen.")).toBeVisible();
+  await expect(
+    page.getByText(`Die Adresse ${used} ist eingetragen.`),
+  ).toBeVisible();
+  await tiles.getByRole("button", { name: `${used} VPN-Zugang` }).click();
   const verlauf = page
     .getByRole("dialog", { name: `Adresse ${used}` })
     .getByRole("region", { name: "Verlauf" });
@@ -312,7 +342,10 @@ test("Öffentliche IPs: Block, Kacheln, Adresse eintragen und freigeben", async 
     .getByRole("region", { name: "Eingetragene Adressen" })
     .getByRole("button", { name: used })
     .click();
-  const detail = page.getByRole("dialog", { name: `Adresse ${used}` });
+  const detail = page.getByRole("dialog", {
+    name: `Adresse ${used}`,
+    exact: true,
+  });
   await detail.getByRole("button", { name: "Adresse freigeben" }).click();
   await page
     .getByRole("alertdialog")

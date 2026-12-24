@@ -3123,7 +3123,8 @@ export const AREAS: readonly Area[] = [
                 kind: "list",
                 items: [
                   "Die Liste der Zonen zeigt je Zone die Zahl der Einträge und der offenen Abweichungen. Ein Klick auf eine Zeile öffnet die Zone.",
-                  "In der Zone filterst du nach „Mit Abweichung“, „Ohne Prüfung“ und „Nicht aktiv“, sortierst und gruppierst nach Typ oder Stand. Ein Klick auf einen Eintrag öffnet ihn als Blatt von rechts.",
+                  "In der Zone filterst du nach „Mit Abweichung“, „Ohne Prüfung“ und „Nicht aktiv“, sortierst und gruppierst nach Typ oder Stand. Ein Klick auf einen Eintrag öffnet ihn als Blatt von rechts; mit „Bearbeiten“ änderst du ihn in einem Fenster.",
+                  "Mehrere Einträge hintereinander: „Anlegen und nächsten eintragen“ lässt das Fenster offen. Alles, was du hier änderst, gilt nur in der Werkbank und für den Abgleich, im DNS selbst ändert sich nichts.",
                   "„Zonendatei einlesen“ liest eine Datei im BIND-Format, wie sie DNS-Anbieter zum Herunterladen anbieten. Du siehst vorher, was neu dazukommt und was wegfällt. „Ergänzen“ behält vorhandene Einträge, „Ersetzen“ macht die Zone gleich der Datei. Zeilen, die sich nicht lesen lassen, werden übersprungen und genannt.",
                   "„Zonendatei herunterladen“ gibt dir die Zone im selben Format, etwa als Sicherung oder zum Vergleich beim Anbieter.",
                   "Über die Kästchen wählst du mehrere Einträge und änderst TTL, „Im Abgleich prüfen“ oder „Aktiv“ auf einmal, exportierst sie nach Excel oder löschst sie.",
@@ -3212,7 +3213,8 @@ export const AREAS: readonly Area[] = [
               {
                 kind: "list",
                 items: [
-                  "Kleine IPv4-Blöcke (bis 256 Adressen) zeigen jede Adresse als Kachel. Ein Klick auf eine Kachel öffnet die Adresse als Blatt von rechts; bei einer freien Kachel trägst du sie dort ein. Größere Blöcke und IPv6 stehen nur in der Liste.",
+                  "Kleine IPv4-Blöcke (bis 256 Adressen) zeigen jede Adresse als Kachel. Ein Klick auf eine Kachel öffnet die Adresse als Blatt von rechts; bei einer freien Kachel trägst du sie in einem Fenster ein. Größere Blöcke und IPv6 stehen nur in der Liste.",
+                  "Mehrere Adressen hintereinander: „Adresse eintragen“ und dann „Eintragen und nächste erfassen“.",
                   "Im Blatt siehst du, welche Namen mit A oder AAAA hierher zeigen, welche per CNAME dazukommen und was der Reverse-Eintrag (PTR) sagt. Den PTR liest die Werkbank nur, wenn du die passende Reverse-Zone unter DNS-Zonen pflegst.",
                   "Die Liste „Eingetragene Adressen“ filterst du nach „Mit Hinweis“, sortierst und gruppierst nach Block oder Zweck. Über die Kästchen änderst du den Zweck mehrerer Adressen, exportierst sie nach Excel oder gibst sie frei.",
                   "„Außerhalb eurer Blöcke“ zeigt Namen deiner öffentlichen Zonen, die auf fremde Adressen zeigen, etwa beim Hoster. Öffne einen Eintrag und bestätige ihn mit Grund; ändern sich Name oder Adresse, ist er wieder offen.",
