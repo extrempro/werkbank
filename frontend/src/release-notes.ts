@@ -40,7 +40,7 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
-    version: "0.322.2",
+    version: "0.322.1",
     date: "2026-12-24",
     summary: "Nach dem Schließen eines Fensters bleibt die Seite stehen.",
     sections: [
